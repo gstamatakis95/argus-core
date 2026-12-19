@@ -16,9 +16,9 @@ Docs 01 to 03 are Markdown snapshots of the three design docs, exported after th
 | Consensus discovery: why the schema changed between runs, the vote over three readings that fixed it, the less noisy stability measurement | [09-consensus-discovery.md](09-consensus-discovery.md) | |
 | Features to adopt from Hindsight and Graphiti: comparison with what is built, our storage layer against theirs, prioritized list with value and effort | [10-hindsight-graphiti-features.md](10-hindsight-graphiti-features.md) | |
 | Knowledge passes as built: entity resolution beyond the name, contradiction handling for any fact, entity summaries backed by quotes; the scenario evaluation and its gates | [11-knowledge-passes.md](11-knowledge-passes.md) | |
-| Elasticsearch read side and the Debezium change stream: what lives where and why, the read models, hybrid search, both time axes, freshness, operations, what was not moved | [12-elasticsearch-and-cdc.md](12-elasticsearch-and-cdc.md) | |
+| (Superseded by 22) Elasticsearch read side and the Debezium change stream: what lives where and why, the read models, hybrid search, both time axes, freshness, operations, what was not moved | [12-elasticsearch-and-cdc.md](12-elasticsearch-and-cdc.md) | |
 | The bitemporal graph: valid time and transaction time on every row, the versions log, corrections against changes in the world, timelines, time read from text, source deletion, duplicate merging, time-travel reads, the temporal gates | [13-bitemporal.md](13-bitemporal.md) | |
-| Past reads from Elasticsearch: how a request with `valid_at` / `tx_at` is answered without Postgres, exactness to the microsecond, read models per point, what it costs, what still reads Postgres | [14-past-reads-from-elasticsearch.md](14-past-reads-from-elasticsearch.md) | |
+| (Superseded by 22) Past reads from Elasticsearch: how a request with `valid_at` / `tx_at` is answered without Postgres, exactness to the microsecond, read models per point, what it costs, what still reads Postgres | [14-past-reads-from-elasticsearch.md](14-past-reads-from-elasticsearch.md) | |
 | Valid time read by Claude during extraction: the prompt, the checks, who is believed, live results against the rule reader | [15-valid-time-from-claude.md](15-valid-time-from-claude.md) | |
 | Ask the graph: questions in plain words answered with cited facts and source quotes, how a time in the question is read on each axis, the chat screen, the optional model writer, limits | [16-ask-the-graph.md](16-ask-the-graph.md) | |
 | Change alerts: what raises one (contradicted, ended, changed), who is told and why, watches and their scope, how the scan reads the versions log, end dates, the alerts screen | [17-change-alerts.md](17-change-alerts.md) | |
@@ -26,6 +26,7 @@ Docs 01 to 03 are Markdown snapshots of the three design docs, exported after th
 | Aligning the ontology to standards and exporting it: the offline matcher against schema.org and FIBO, how good it is on a labelled set, the Standards review screen, review status and mappings in OWL, SHACL, SSSOM and JSON-LD exports | [19-standards-alignment.md](19-standards-alignment.md) | |
 | The timeline screen: the graph and one entity on both time axes, two sliders, what is highlighted (corrections, denials, contradictions), the film route behind it, how to demo it | [20-timeline.md](20-timeline.md) | |
 | Active learning for review: the learner, the review order with spot checks, what a verdict changes, the Learning screen, the offline benchmark and its gates | [21-active-learning.md](21-active-learning.md) | |
+| Neo4j as the only store: why, the data model (rows as nodes, references as relationships), how SQLAlchemy queries become Cypher, both time axes, search on Neo4j indexes, paths, how it is tested. Replaces the storage in 12 and 14 | [22-neo4j.md](22-neo4j.md) | |
 
 ```mermaid
 flowchart LR

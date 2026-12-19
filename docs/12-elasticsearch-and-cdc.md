@@ -1,5 +1,7 @@
 # Elasticsearch read side and the Debezium change stream
 
+> **Superseded (19 December 2026).** Elasticsearch, Postgres and Debezium were removed; Neo4j is now the only store. See [22-neo4j.md](22-neo4j.md). This doc is kept as a record of the earlier design.
+
 Built on 16 December 2026. Elasticsearch now answers the reads of the service: the workbench lists and their filters and counts, the search box, the entity page, the instance graph, the quality page, hybrid search for people and agents, and time travel on both time axes. Postgres is left with the writes. Debezium carries every committed change from Postgres to Elasticsearch through Kafka. Without Elasticsearch configured the service behaves as before, and hybrid search runs in process.
 
 This implements items 2 (hybrid search with rank fusion) and 6 (agent retrieval tools) of [10-hindsight-graphiti-features.md](10-hindsight-graphiti-features.md) on Elasticsearch instead of pgvector.

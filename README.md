@@ -24,7 +24,7 @@ flowchart LR
 
 Read this before trusting any number.
 
-- Everything in the list under "What is here" is implemented and covered by tests (58 pass, 1 Postgres test runs when a database URL is set).
+- Everything in the list under "What is here" is implemented and covered by tests. CI runs the suite twice: on the embedded SQLite store and with every store in Neo4j.
 - Scores exist for two backends on **synthetic gold data**, and for the Claude backend on five public benchmarks: the offline heuristic backend and the live Claude backend (Haiku 5.5, Opus 5.5, Fable 5.2 as judge). They prove the pipeline, the store, the review loop and the evaluation harness work end to end. Neither tells you how the service does on real calls; no real data is available.
 - **Claude backend, live, synthetic data (rerun 16 December 2026 with consensus discovery):** every hard gate passes on all four runs. Insurance passes 21 of 21 gates on both splits, SaaS 20 of 21. Strict triple F1 against the gold schema is 0.99 to 1.00 with no hallucinated fact. Seed stability of schema edges, which failed everywhere before (0.52 to 0.65 against 0.85), is now 0.93 on SaaS and 0.87 on insurance: discovery takes three independent readings of the corpus and keeps what a majority agrees on ([docs/09-consensus-discovery.md](docs/09-consensus-discovery.md)). Still failing: question coverage on SaaS (0.77 against 0.80).
 - **Public benchmarks, live (16 December 2026), zero-shot:** DialogRE F1 0.66 with pairs given and 0.53 end to end; Re-DocRED 0.27 (best published zero-shot 0.19, supervised 0.80); Text2KGBench 0.42 (published baseline 0.30) with no hallucination; LLMs4OL taxonomy 0.59 on MatOnto and 0.95 on schema.org; Schema-Guided Dialogue slot F1 0.68 and value F1 0.81. Protocol, caveats and sources: [docs/07-public-benchmarks.md](docs/07-public-benchmarks.md).
@@ -36,7 +36,7 @@ Read this before trusting any number.
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
-pip install -e ".[dev,postgres,claude,mcp,report]"
+pip install -e ".[dev,neo4j,claude,mcp,report]"
 pytest -q
 
 ontosvc gold generate                 # synthetic gold sets into data/gold
@@ -52,9 +52,9 @@ ontosvc validate                      # tier 3 validity checks, exit 1 on violat
 ontosvc mcp                           # MCP server on stdio
 ```
 
-SQLite is the default store. Set `ONTOSVC_DATABASE_URL=postgresql+psycopg://...` for Postgres.
+Neo4j is the service's only database: rows, links between them, both time axes, full-text and vector search. Set `ONTOSVC_DATABASE_URL=neo4j://neo4j:<password>@localhost:7687`. Without it the store is an embedded SQLite file, which is what tests, offline evaluations and a one-person demo use.
 
-`docker compose up -d` starts the full stack: Postgres 16 for the writes, Elasticsearch for the reads and search, and Debezium with Kafka carrying every committed change from one to the other. With `ONTOSVC_ES_URL` unset the service reads from the database and searches in process, so SQLite and Postgres-only installs keep working. See [docs/12-elasticsearch-and-cdc.md](docs/12-elasticsearch-and-cdc.md).
+`docker compose up -d` starts Neo4j 2026.11 and the API. `ontosvc db copy sqlite:///demo.db neo4j://...` moves an existing store. See [docs/22-neo4j.md](docs/22-neo4j.md).
 
 The workbench has an **Ask** screen: a question in plain words, an answer made only of facts on record, each with the sentence it came from. It reads time on both axes ("which plan was Acme on in March?", "what did we believe on 1 April?"). No model is called. See [docs/16-ask-the-graph.md](docs/16-ask-the-graph.md).
 
@@ -65,8 +65,8 @@ ontosvc ask "Which plan was Juniper Retail on in March?" --db sqlite:///ask.db
 
 ```bash
 ontosvc search query "acme renewal" --trace   # hybrid search: BM25 and vectors, fused by reciprocal rank
-ontosvc search status                         # index and row counts per read model
-ontosvc cdc status                            # connector state, replication lag, projector checkpoint
+ontosvc search status                         # search documents against rows, per kind
+ontosvc db status                             # which store, what it holds
 ```
 
 ## Workbench
@@ -147,7 +147,8 @@ Spend is capped. Every call is priced before it is sent at its worst case, and t
 | `src/ontosvc/backends/` | `heuristic` (offline, deterministic) and `claude` |
 | `src/ontosvc/api.py`, `static/` | FastAPI service and review UI |
 | `src/ontosvc/mcp_server.py` | MCP tools for agents that consume the ontology |
-| `src/ontosvc/search/` | Elasticsearch read models, hybrid search, time travel on both axes, the Debezium change stream and its projector |
+| `src/ontosvc/db/` | The stores behind `store.py`: Neo4j (SQLAlchemy expressions compiled to Cypher), embedded SQLite, in-memory snapshots of past points |
+| `src/ontosvc/search/` | Hybrid search (full-text and vector, fused by reciprocal rank) on Neo4j indexes or in process, on both time axes |
 | `src/ontosvc/export.py`, `validate.py` | OWL, SHACL, LinkML, JSON Schema, and tier 3 checks |
 | `src/ontosvc/evals/` | Gold generator, alignment, metrics, reviewer simulation, gates, report |
 | `src/ontosvc/evals/bench/` | Public benchmark loaders, metric adapters, judge audit and report |

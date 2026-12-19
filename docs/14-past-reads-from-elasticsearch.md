@@ -1,5 +1,7 @@
 # Past reads from Elasticsearch
 
+> **Superseded (19 December 2026).** Elasticsearch, Postgres and Debezium were removed; Neo4j is now the only store. See [22-neo4j.md](22-neo4j.md). This doc is kept as a record of the earlier design.
+
 Built on 17 December 2026. A request that names a point in time (`valid_at`, `tx_at`, or both) is now answered from Elasticsearch on every ordinary route. Before this change such a request fell back to Postgres: the store read the `versions` table and rebuilt the point from it. Now the version log is read from the `versions` index, the workbench reads get read models of the point built from it, and Postgres is not queried at all.
 
 This closes the gap listed in [12-elasticsearch-and-cdc.md](12-elasticsearch-and-cdc.md) and [13-bitemporal.md](13-bitemporal.md). No model was called for this work.

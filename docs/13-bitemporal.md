@@ -1,5 +1,7 @@
 # The bitemporal graph: two time axes on everything
 
+> **Storage changed (19 December 2026).** The model below is unchanged, but it now lives in Neo4j only: the `versions` log, the current rows and the op log are nodes, and Postgres, Elasticsearch and Debezium are gone. Past points are rebuilt in memory from the `versions` log. Where this doc says Postgres or Elasticsearch, read [22-neo4j.md](22-neo4j.md).
+
 Built on 16 December 2026. This is item 1 of the list in [10-hindsight-graphiti-features.md](10-hindsight-graphiti-features.md), taken further than that list proposed: the whole model is bitemporal, not only the read path. Everything here runs without a model call, and nothing in this document was measured with one.
 
 ## Result
@@ -254,7 +256,7 @@ Also run on the final code: `pytest` (all pass, Postgres test skipped locally an
 | File | Holds |
 | --- | --- |
 | `store.py` | `versions`, views, `acting`, effective-dated updates, `close_valid`, snapshots |
-| `bitemporal.py` | Interval arithmetic, `Temporal` (snapshot, history, range, learned, diff, check), Elasticsearch mapping |
+| `bitemporal.py` | Interval arithmetic, `Temporal` (snapshot, history, range, learned, diff, check) |
 | `temporal.py` | Time-expression resolver |
 | `population.py` | Valid time of new facts, timeline reconciliation |
 | `dedupe.py`, `cascade.py` | Duplicate merging, source deletion |
