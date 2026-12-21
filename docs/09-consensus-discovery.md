@@ -142,4 +142,4 @@ ontosvc eval --domain saas_support --split test --backend claude --no-ablations 
 python scripts/stability_figures.py
 ```
 
-Spend for this work: $27.21 (ledger `.ontosvc-stab/spend.json`). All live runs of the project so far: $96.33 of the $100 cap (`eval_results/meta/spend.json`).
+Spend for this work: $27.21 (the `.ontosvc-stab` ledger, summed in `eval_results/meta/spend.json`). All live runs of the project so far: $96.33 of the $100 cap (`eval_results/meta/spend.json`).

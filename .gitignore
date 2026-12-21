@@ -5,11 +5,6 @@ __pycache__/
 .venv/
 .cache/
 runs/
-.ontosvc/llm_cache.jsonl
-.ontosvc/spend.lock
-.ontosvc*/llm_cache.jsonl
-.ontosvc*/spend.lock
-.ontosvc-h/
-.ontosvc-ins-h/
-.ontosvc*/uploads/
 .argus/
+# Local state of runs (LLM cache, spend ledger, uploads); totals of past live runs are in eval_results/meta/spend.json
+.ontosvc*/
