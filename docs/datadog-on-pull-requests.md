@@ -21,7 +21,7 @@ passes. The regular `ci` workflow never depends on Datadog.
 ## What it needs once
 
 - **GitHub secrets** `DD_API_KEY` and `DD_APP_KEY` on the repository. The values live in 1Password, vault `argus`,
-  items `datadog/api-key` and `datadog/app-key` (`op://argus/datadog/api-key/...`). The application key needs the
+  items `datadog/api-key` and `datadog/app-key` (read them with `op item get "datadog/api-key" --vault argus --fields credential --reveal`: an `op://` reference cannot name an item whose title contains a slash). The application key needs the
   `code_analysis_read` scope only.
 - **The Datadog GitHub App** installed on the repository with *Pull requests: write*, *Checks: write*, *Contents: read*
   and the pull request webhooks (Datadog's default installation has all of them). Datadog posts the comments through
