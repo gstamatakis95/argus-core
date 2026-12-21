@@ -1,0 +1,4 @@
+# Datadog Code Coverage (.github/workflows/datadog.yml uploads coverage.xml from the test job).
+schema-version: v1
+ignore:
+  - "tests/**"
