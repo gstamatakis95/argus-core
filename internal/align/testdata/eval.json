@@ -1,0 +1,1110 @@
+{
+ "domains": {
+  "saas_support": {
+   "slots": 68,
+   "with_accepted_term": 23,
+   "with_no_term": 31,
+   "hit@1": 0.826,
+   "hit@3": 0.87,
+   "mrr": 0.841,
+   "suggested": 19,
+   "suggestion_precision": 0.842,
+   "suggestion_recall": 0.696,
+   "restraint": 0.903,
+   "ece": 0.159,
+   "judged": 37
+  },
+  "insurance_claims": {
+   "slots": 50,
+   "with_accepted_term": 12,
+   "with_no_term": 24,
+   "hit@1": 0.75,
+   "hit@3": 0.833,
+   "mrr": 0.792,
+   "suggested": 9,
+   "suggestion_precision": 0.889,
+   "suggestion_recall": 0.667,
+   "restraint": 0.958,
+   "ece": 0.214,
+   "judged": 17
+  }
+ },
+ "all": {
+  "slots": 118,
+  "with_accepted_term": 35,
+  "with_no_term": 55,
+  "hit@1": 0.8,
+  "hit@3": 0.857,
+  "mrr": 0.824,
+  "suggested": 28,
+  "suggestion_precision": 0.857,
+  "suggestion_recall": 0.686,
+  "restraint": 0.927,
+  "ece": 0.163,
+  "judged": 54
+ },
+ "rows": [
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "account",
+   "vocab": "schema",
+   "top": "schema:Organization",
+   "conf": 0.9522609780435402,
+   "rank": 1
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "account",
+   "vocab": "fibo",
+   "top": "cmns-org:Organization",
+   "conf": 0.9522609780435402,
+   "rank": 1
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "bug",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "bug",
+   "vocab": "fibo",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "competitor",
+   "vocab": "schema",
+   "top": "schema:Organization",
+   "conf": 0.8094218313370091,
+   "rank": 1
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "competitor",
+   "vocab": "fibo",
+   "top": "cmns-org:Organization",
+   "conf": 0.8094218313370091,
+   "rank": 1
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "contact",
+   "vocab": "schema",
+   "top": "schema:Person",
+   "conf": 0.5933193353601983,
+   "rank": 1
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "contact",
+   "vocab": "fibo",
+   "top": "fibo-fnd-aap-ppl:Person",
+   "conf": 0.8193201428149307,
+   "rank": 1
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "feature",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "feature",
+   "vocab": "fibo",
+   "top": "cmns-org:Capability",
+   "conf": 0.4639198209613329,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "feature request",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "feature request",
+   "vocab": "fibo",
+   "top": "fibo-fnd-arr-rep:Request",
+   "conf": 0.7979479496053786,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "integration",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "integration",
+   "vocab": "fibo",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "issue",
+   "vocab": "schema",
+   "top": "schema:PublicationIssue",
+   "conf": 0.15660259458837017,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "issue",
+   "vocab": "fibo",
+   "top": "fibo-cae-ce-act:PriorityIssue",
+   "conf": 0.14343250874384825,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "outage",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "outage",
+   "vocab": "fibo",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "person",
+   "vocab": "schema",
+   "top": "schema:Person",
+   "conf": 0.6980227474825863,
+   "rank": 1
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "person",
+   "vocab": "fibo",
+   "top": "fibo-fnd-aap-ppl:Person",
+   "conf": 0.9639060503705067,
+   "rank": 1
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "plan",
+   "vocab": "schema",
+   "top": "schema:ExercisePlan",
+   "conf": 0.16308235207612973,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "plan",
+   "vocab": "fibo",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "region",
+   "vocab": "schema",
+   "top": "schema:DefinedRegion",
+   "conf": 0.18001066942947214,
+   "rank": 1
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "region",
+   "vocab": "fibo",
+   "top": "cmns-loc:Region",
+   "conf": 0.5189658959638138,
+   "rank": 1
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "support agent",
+   "vocab": "schema",
+   "top": "schema:Person",
+   "conf": 0.5933193353601983,
+   "rank": 1
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "support agent",
+   "vocab": "fibo",
+   "top": "fibo-fnd-aap-ppl:Person",
+   "conf": 0.8193201428149307,
+   "rank": 1
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "team",
+   "vocab": "schema",
+   "top": "schema:SportsTeam",
+   "conf": 0.16627716881027566,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "team",
+   "vocab": "fibo",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "ticket",
+   "vocab": "schema",
+   "top": "schema:Ticket",
+   "conf": 0.6122785128257169,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "class",
+   "label": "ticket",
+   "vocab": "fibo",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "account",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "account",
+   "vocab": "fibo",
+   "top": "fibo-fbc-pas-caa:hasCorrespondingAccount",
+   "conf": 0.10362445791645725,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "annual contract value",
+   "vocab": "schema",
+   "top": "schema:value",
+   "conf": 0.2611138459141849,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "annual contract value",
+   "vocab": "fibo",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "breaks",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "breaks",
+   "vocab": "fibo",
+   "top": "cmns-pts:directlyAffects",
+   "conf": 0.15972086978854727,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "comparing us with",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "comparing us with",
+   "vocab": "fibo",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "email",
+   "vocab": "schema",
+   "top": "schema:email",
+   "conf": 0.6980227474825863,
+   "rank": 1
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "email",
+   "vocab": "fibo",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "filed on",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "filed on",
+   "vocab": "fibo",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "from",
+   "vocab": "schema",
+   "top": "schema:worksFor",
+   "conf": 0.6496333615572587,
+   "rank": 1
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "from",
+   "vocab": "fibo",
+   "top": "fibo-fnd-org-fm:isEmployedBy",
+   "conf": 0.5209946483689322,
+   "rank": 1
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "job title",
+   "vocab": "schema",
+   "top": "schema:jobTitle",
+   "conf": 0.6980227474825863,
+   "rank": 1
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "job title",
+   "vocab": "fibo",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "monthly price",
+   "vocab": "schema",
+   "top": "schema:price",
+   "conf": 0.42532333219597723,
+   "rank": 1
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "monthly price",
+   "vocab": "fibo",
+   "top": "fibo-loan-ln-ln:hasCost",
+   "conf": 0.4639198209613329,
+   "rank": 3
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "operates out of",
+   "vocab": "schema",
+   "top": "schema:addressRegion",
+   "conf": 0.10047685593215391,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "operates out of",
+   "vocab": "fibo",
+   "top": "cmns-loc:hasRegion",
+   "conf": 0.38951008904787127,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "owner",
+   "vocab": "schema",
+   "top": "schema:owner",
+   "conf": 0.6980227474825863,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "owner",
+   "vocab": "fibo",
+   "top": "fibo-fnd-oac-own:isOwnedBy",
+   "conf": 0.6496333615572587,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "priority",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "priority",
+   "vocab": "fibo",
+   "top": "fibo-fbc-dae-gty:hasPriorityLevel",
+   "conf": 0.15420488328173387,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "relies on",
+   "vocab": "schema",
+   "top": "schema:educationalUse",
+   "conf": 0.09450723435111463,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "relies on",
+   "vocab": "fibo",
+   "top": "cmns-cxtdsg:uses",
+   "conf": 0.4639198209613329,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "renewal date",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "renewal date",
+   "vocab": "fibo",
+   "top": "fibo-fbc-fct-breg:hasRenewalDate",
+   "conf": 0.5189658959638138,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "seat count",
+   "vocab": "schema",
+   "top": "schema:seatNumber",
+   "conf": 0.10533561433030698,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "seat count",
+   "vocab": "fibo",
+   "top": "fibo-fnd-dt-fd:hasCount",
+   "conf": 0.27855861130772647,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "severity",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "severity",
+   "vocab": "fibo",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "status",
+   "vocab": "schema",
+   "top": "schema:status",
+   "conf": 0.5474071691248015,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "status",
+   "vocab": "fibo",
+   "top": "fibo-fbc-fct-breg:hasEntityStatus",
+   "conf": 0.1915635951085572,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "subscribes to",
+   "vocab": "schema",
+   "top": "schema:isBasedOn",
+   "conf": 0.10985576685259578,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "subscribes to",
+   "vocab": "fibo",
+   "top": "cmns-pts:actsOn",
+   "conf": 0.1749955952249416,
+   "rank": null
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "team",
+   "vocab": "schema",
+   "top": "schema:memberOf",
+   "conf": 0.6496333615572587,
+   "rank": 1
+  },
+  {
+   "domain": "saas_support",
+   "kind": "property",
+   "label": "team",
+   "vocab": "fibo",
+   "top": "cmns-col:isMemberOf",
+   "conf": 0.4639198209613329,
+   "rank": 1
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "class",
+   "label": "adjuster",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "class",
+   "label": "adjuster",
+   "vocab": "fibo",
+   "top": "cmns-pts:Party",
+   "conf": 0.4411210115692417,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "class",
+   "label": "auto policy",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "class",
+   "label": "auto policy",
+   "vocab": "fibo",
+   "top": "fibo-fbc-dae-gty:InsurancePolicy",
+   "conf": 0.7486321232430109,
+   "rank": 1
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "class",
+   "label": "claim",
+   "vocab": "schema",
+   "top": "schema:Claim",
+   "conf": 0.5189658959638138,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "class",
+   "label": "claim",
+   "vocab": "fibo",
+   "top": "fibo-fnd-law-lcap:Claim",
+   "conf": 0.5189658959638138,
+   "rank": 1
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "class",
+   "label": "contractor",
+   "vocab": "schema",
+   "top": "schema:AutoBodyShop",
+   "conf": 0.19008128898239718,
+   "rank": 2
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "class",
+   "label": "contractor",
+   "vocab": "fibo",
+   "top": "fibo-fnd-pas-pas:Supplier",
+   "conf": 0.4639198209613329,
+   "rank": 1
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "class",
+   "label": "coverage",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "class",
+   "label": "coverage",
+   "vocab": "fibo",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "class",
+   "label": "home policy",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "class",
+   "label": "home policy",
+   "vocab": "fibo",
+   "top": "fibo-fbc-dae-gty:InsurancePolicy",
+   "conf": 0.7486321232430109,
+   "rank": 1
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "class",
+   "label": "office",
+   "vocab": "schema",
+   "top": "schema:GovernmentOffice",
+   "conf": 0.16863101301394298,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "class",
+   "label": "office",
+   "vocab": "fibo",
+   "top": "fibo-be-fct-fct:FamilyOffice",
+   "conf": 0.1530731977678401,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "class",
+   "label": "party",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "class",
+   "label": "party",
+   "vocab": "fibo",
+   "top": "cmns-pts:Party",
+   "conf": 0.5189658959638138,
+   "rank": 1
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "class",
+   "label": "policy",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "class",
+   "label": "policy",
+   "vocab": "fibo",
+   "top": "fibo-fbc-dae-gty:InsurancePolicy",
+   "conf": 0.8807436744035422,
+   "rank": 1
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "class",
+   "label": "policyholder",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "class",
+   "label": "policyholder",
+   "vocab": "fibo",
+   "top": "fibo-fbc-dae-gty:Policyholder",
+   "conf": 0.9292684636482598,
+   "rank": 1
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "adjuster",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "adjuster",
+   "vocab": "fibo",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "annual premium",
+   "vocab": "schema",
+   "top": "schema:estimatedCost",
+   "conf": 0.2573459367773642,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "annual premium",
+   "vocab": "fibo",
+   "top": "fibo-loan-ln-ln:hasCost",
+   "conf": 0.4639198209613329,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "carries",
+   "vocab": "schema",
+   "top": "schema:rangeIncludes",
+   "conf": 0.1431853550819846,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "carries",
+   "vocab": "fibo",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "claim amount",
+   "vocab": "schema",
+   "top": "schema:amount",
+   "conf": 0.2878458486444152,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "claim amount",
+   "vocab": "fibo",
+   "top": "fibo-fnd-acc-cur:hasAmount",
+   "conf": 0.26499442355384917,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "deductible",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "deductible",
+   "vocab": "fibo",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "email",
+   "vocab": "schema",
+   "top": "schema:email",
+   "conf": 0.6980227474825863,
+   "rank": 1
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "email",
+   "vocab": "fibo",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "excludes",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "excludes",
+   "vocab": "fibo",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "expiry date",
+   "vocab": "schema",
+   "top": "schema:expires",
+   "conf": 0.25541802708076466,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "expiry date",
+   "vocab": "fibo",
+   "top": "fibo-fbc-fct-breg:hasExpiryDate",
+   "conf": 0.5189658959638138,
+   "rank": 1
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "invokes",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "invokes",
+   "vocab": "fibo",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "made against",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "made against",
+   "vocab": "fibo",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "made under",
+   "vocab": "schema",
+   "top": "schema:underName",
+   "conf": 0.08476849814375621,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "made under",
+   "vocab": "fibo",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "office",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "office",
+   "vocab": "fibo",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "policyholder",
+   "vocab": "schema",
+   "top": null,
+   "conf": 0.0,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "policyholder",
+   "vocab": "fibo",
+   "top": "fibo-fnd-rel-rel:isHeldBy",
+   "conf": 0.4639198209613329,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "rating",
+   "vocab": "schema",
+   "top": "schema:ratingValue",
+   "conf": 0.2952296155873446,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "rating",
+   "vocab": "fibo",
+   "top": "fibo-fnd-arr-rt:hasRating",
+   "conf": 0.5189658959638138,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "status",
+   "vocab": "schema",
+   "top": "schema:status",
+   "conf": 0.5474071691248015,
+   "rank": null
+  },
+  {
+   "domain": "insurance_claims",
+   "kind": "property",
+   "label": "status",
+   "vocab": "fibo",
+   "top": "fibo-fbc-fct-breg:hasEntityStatus",
+   "conf": 0.1915635951085572,
+   "rank": null
+  }
+ ]
+}

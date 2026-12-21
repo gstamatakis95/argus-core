@@ -1,0 +1,548 @@
+{
+ "version": "0.1.0",
+ "seq": 28,
+ "classes": [
+  {
+   "id": "cls_20b7dae8c6974530",
+   "label": "adjuster",
+   "definition": "A party on our staff who assesses claims.",
+   "aliases": [
+    "claims handler"
+   ],
+   "parent": "cls_7061155c91ce4e72",
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [
+    "cls_017e82a2025c452c"
+   ],
+   "key": null,
+   "examples": [
+    "Bruno Petrov",
+    "Dana Kowalski",
+    "Farah Jansen"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_d634233933944b79",
+   "label": "auto policy",
+   "definition": "A policy that covers a vehicle.",
+   "aliases": [
+    "motor policy"
+   ],
+   "parent": "cls_dbbc2b357f57409d",
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [
+    "cls_9dd82b4520284025"
+   ],
+   "key": null,
+   "examples": [
+    "AP-1001",
+    "AP-1972",
+    "AP-2857"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_9763c52bc4a34b1f",
+   "label": "claim",
+   "definition": "A request for payment under a policy.",
+   "aliases": [
+    "loss report"
+   ],
+   "parent": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [],
+   "key": null,
+   "examples": [
+    "CLM-1263",
+    "CLM-1277",
+    "CLM-1804"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_1e6b40ab54624c01",
+   "label": "contractor",
+   "definition": "A vendor that repairs buildings.",
+   "aliases": [
+    "body shop",
+    "builder",
+    "repair shop",
+    "supplier",
+    "vendor"
+   ],
+   "parent": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [],
+   "key": null,
+   "examples": [
+    "Beacon Collision",
+    "Beacon Motors",
+    "Keystone Builders"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_0967e8ef07654679",
+   "label": "coverage",
+   "definition": "A kind of protection in a policy.",
+   "aliases": [
+    "cover type"
+   ],
+   "parent": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [],
+   "key": null,
+   "examples": [
+    "Collision",
+    "Flood",
+    "Glass"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_9dd82b4520284025",
+   "label": "home policy",
+   "definition": "A policy that covers a dwelling.",
+   "aliases": [
+    "property policy"
+   ],
+   "parent": "cls_dbbc2b357f57409d",
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [
+    "cls_d634233933944b79"
+   ],
+   "key": null,
+   "examples": [
+    "HP-3342",
+    "HP-3422",
+    "HP-5021"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_9326ad69d1be4238",
+   "label": "office",
+   "definition": "One of our locations.",
+   "aliases": [],
+   "parent": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [],
+   "key": null,
+   "examples": [
+    "Graz",
+    "Porto"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_7061155c91ce4e72",
+   "label": "party",
+   "definition": "Anyone involved in a policy or claim.",
+   "aliases": [],
+   "parent": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [],
+   "key": null,
+   "examples": [
+    "Diego Mensah"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_dbbc2b357f57409d",
+   "label": "policy",
+   "definition": "An insurance agreement.",
+   "aliases": [],
+   "parent": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [],
+   "key": null,
+   "examples": [
+    "AP-1001",
+    "AP-1972",
+    "AP-2857"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_017e82a2025c452c",
+   "label": "policyholder",
+   "definition": "A party who holds a policy with us.",
+   "aliases": [
+    "member"
+   ],
+   "parent": "cls_7061155c91ce4e72",
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [
+    "cls_20b7dae8c6974530"
+   ],
+   "key": "prp_ae114119953f48af",
+   "examples": [
+    "Bruno Lindqvist",
+    "Bruno Rahimi",
+    "Diego Mensah"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  }
+ ],
+ "properties": [
+  {
+   "id": "prp_8718e0a994414fcc",
+   "kind": "object",
+   "label": "adjuster",
+   "domain": "cls_9763c52bc4a34b1f",
+   "range": "cls_20b7dae8c6974530",
+   "definition": "Relates things as in: | CLM-3549 | HP-5021 | Farah Jansen | $59,000 | paid |",
+   "aliases": [
+    "assigned to",
+    "handled by",
+    "sits with",
+    "~working"
+   ],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_6ee98b64a6c84881",
+   "kind": "data",
+   "label": "annual premium",
+   "domain": "cls_dbbc2b357f57409d",
+   "range": "money",
+   "definition": "Relates things as in: Its annual premium is USD 3,000.",
+   "aliases": [
+    "costs"
+   ],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_134aeba29a4b434b",
+   "kind": "object",
+   "label": "carries",
+   "domain": "cls_dbbc2b357f57409d",
+   "range": "cls_0967e8ef07654679",
+   "definition": "Relates things as in: It carries the Liability coverage.",
+   "aliases": [
+    "comes with",
+    "includes",
+    "~part of"
+   ],
+   "cardinality": "many",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_84ab92400b4b467e",
+   "kind": "data",
+   "label": "claim amount",
+   "domain": "cls_9763c52bc4a34b1f",
+   "range": "money",
+   "definition": "Relates things as in: | CLM-3549 | HP-5021 | Farah Jansen | $59,000 | paid |",
+   "aliases": [],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_01af93e12ac240ff",
+   "kind": "data",
+   "label": "deductible",
+   "domain": "cls_dbbc2b357f57409d",
+   "range": "money",
+   "definition": "Relates things as in: AP-1001's deductible is $1,000.",
+   "aliases": [],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_ae114119953f48af",
+   "kind": "data",
+   "label": "email",
+   "domain": "cls_017e82a2025c452c",
+   "range": "string",
+   "definition": "Relates things as in: And my email is [EMAIL_0afbcad8].",
+   "aliases": [
+    "reached at"
+   ],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_841a6c3e5adb443d",
+   "kind": "object",
+   "label": "excludes",
+   "domain": "cls_dbbc2b357f57409d",
+   "range": "cls_0967e8ef07654679",
+   "definition": "Relates things as in: AP-1001 excludes the Glass coverage.",
+   "aliases": [],
+   "cardinality": "many",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_48ab22e4d7524618",
+   "kind": "data",
+   "label": "expiry date",
+   "domain": "cls_dbbc2b357f57409d",
+   "range": "date",
+   "definition": "Relates things as in: It expires on October 19, 2027.",
+   "aliases": [
+    "expires on"
+   ],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_9edaf5f5f1004edd",
+   "kind": "object",
+   "label": "invokes",
+   "domain": "cls_9763c52bc4a34b1f",
+   "range": "cls_0967e8ef07654679",
+   "definition": "Relates things as in: CLM-3257 invokes the Liability coverage.",
+   "aliases": [],
+   "cardinality": "many",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_d8bcfad34b3e4642",
+   "kind": "object",
+   "label": "made against",
+   "domain": "cls_9763c52bc4a34b1f",
+   "range": "cls_dbbc2b357f57409d",
+   "definition": "Relates things as in: Our claim CLM-3257 falls under AP-450.",
+   "aliases": [
+    "falls under",
+    "filed under",
+    "policy"
+   ],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_1cf36a1389714a44",
+   "kind": "object",
+   "label": "made under",
+   "domain": "cls_9763c52bc4a34b1f",
+   "range": "cls_0967e8ef07654679",
+   "definition": "Relates things as in: The claim CLM-2133 was made under the Liability coverage.",
+   "aliases": [],
+   "cardinality": "many",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_a5c7e77226fd41a8",
+   "kind": "object",
+   "label": "office",
+   "domain": "cls_20b7dae8c6974530",
+   "range": "cls_9326ad69d1be4238",
+   "definition": "Relates things as in: | Bruno Petrov | Graz |",
+   "aliases": [
+    "sits in"
+   ],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_3d01134bf77940eb",
+   "kind": "object",
+   "label": "policyholder",
+   "domain": "cls_dbbc2b357f57409d",
+   "range": "cls_017e82a2025c452c",
+   "definition": "Relates things as in: It belongs to Kofi Rahimi.",
+   "aliases": [
+    "belongs to",
+    "held by",
+    "in the name of",
+    "~holds",
+    "~took out"
+   ],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_2451c1bc4efa4434",
+   "kind": "data",
+   "label": "rating",
+   "domain": "cls_1e6b40ab54624c01",
+   "range": "integer",
+   "definition": "Relates things as in: Redline Motors's rating is 3.",
+   "aliases": [],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_d7fe2b79247e4eb2",
+   "kind": "data",
+   "label": "status",
+   "domain": "cls_9763c52bc4a34b1f",
+   "range": "enum",
+   "definition": "Relates things as in: CLM-3935's status is open.",
+   "aliases": [],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [
+    "approved",
+    "denied",
+    "open",
+    "paid"
+   ],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  }
+ ]
+}

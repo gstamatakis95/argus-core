@@ -1,0 +1,39 @@
+# curie_map:
+#   cmns-loc: "https://www.omg.org/spec/Commons/Locations/"
+#   cmns-org: "https://www.omg.org/spec/Commons/Organizations/"
+#   fibo-fbc-fct-breg: "https://spec.edmcouncil.org/fibo/ontology/FBC/FunctionalEntities/BusinessRegistries/"
+#   fibo-fnd-aap-ppl: "https://spec.edmcouncil.org/fibo/ontology/FND/AgentsAndPeople/People/"
+#   fibo-fnd-arr-rep: "https://spec.edmcouncil.org/fibo/ontology/FND/Arrangements/Reporting/"
+#   fibo-fnd-oac-own: "https://spec.edmcouncil.org/fibo/ontology/FND/OwnershipAndControl/Ownership/"
+#   fibo-fnd-org-fm: "https://spec.edmcouncil.org/fibo/ontology/FND/Organizations/FormalOrganizations/"
+#   ont: "https://ontosvc.example/ont/"
+#   schema: "https://schema.org/"
+#   semapv: "https://w3id.org/semapv/vocab/"
+#   skos: "http://www.w3.org/2004/02/skos/core#"
+# mapping_set_id: "https://ontosvc.example/ont/mappings"
+# mapping_set_version: "0.1.0"
+# license: "https://creativecommons.org/publicdomain/zero/1.0/"
+# mapping_tool: "ontosvc align"
+# mapping_date: "2026-12-21"
+subject_id	subject_label	subject_type	predicate_id	object_id	object_label	mapping_justification	confidence	reviewer_label	mapping_date	comment
+ont:cls_8a76173fd1c74b19	account	owl:Class	skos:closeMatch	cmns-org:Organization	organization	semapv:LexicalMatching	0.95	dana	2026-12-21	accepted by a reviewer
+ont:cls_8a76173fd1c74b19	account	owl:Class	skos:closeMatch	schema:Organization	Organization	semapv:LexicalMatching	0.95	dana	2026-12-21	accepted by a reviewer
+ont:cls_0050fd29f9a14a7e	competitor	owl:Class	skos:broadMatch	cmns-org:Organization	organization	semapv:LexicalMatching	0.81	dana	2026-12-21	accepted by a reviewer
+ont:cls_0050fd29f9a14a7e	competitor	owl:Class	skos:broadMatch	schema:Organization	Organization	semapv:LexicalMatching	0.81	dana	2026-12-21	accepted by a reviewer
+ont:cls_8d35e85281dc40da	contact	owl:Class	skos:broadMatch	fibo-fnd-aap-ppl:Person	person	semapv:LexicalMatching	0.82	dana	2026-12-21	accepted by a reviewer
+ont:cls_8d35e85281dc40da	contact	owl:Class	skos:broadMatch	schema:Person	Person	semapv:LexicalMatching	0.59			suggested, not reviewed
+ont:cls_9e90671900e44864	feature request	owl:Class	skos:broadMatch	fibo-fnd-arr-rep:Request	request	semapv:LexicalMatching	0.80	dana	2026-12-21	accepted by a reviewer
+ont:cls_af29d78aba3249c4	person	owl:Class	skos:exactMatch	schema:Person	Person	semapv:LexicalMatching	0.70	dana	2026-12-21	accepted by a reviewer
+ont:cls_b6b77cbb54244777	region	owl:Class	skos:exactMatch	cmns-loc:Region	region	semapv:LexicalMatching	0.52			suggested, not reviewed
+ont:cls_9d75a2ebd600419c	support agent	owl:Class	skos:broadMatch	fibo-fnd-aap-ppl:Person	person	semapv:LexicalMatching	0.82	dana	2026-12-21	accepted by a reviewer
+ont:cls_9d75a2ebd600419c	support agent	owl:Class	skos:broadMatch	schema:Person	Person	semapv:LexicalMatching	0.59			suggested, not reviewed
+ont:cls_be1bddabee7b4158	ticket	owl:Class	skos:exactMatch	schema:Ticket	Ticket	semapv:LexicalMatching	0.61	dana	2026-12-21	accepted by a reviewer
+ont:prp_b5a1f0c71ded4cd6	email	owl:DatatypeProperty	skos:exactMatch	schema:email	email	semapv:LexicalMatching	0.70	dana	2026-12-21	accepted by a reviewer
+ont:prp_475b9b971ba441ee	from	owl:ObjectProperty	skos:closeMatch	fibo-fnd-org-fm:isEmployedBy	is employed by	semapv:LexicalMatching	0.52			suggested, not reviewed
+ont:prp_475b9b971ba441ee	from	owl:ObjectProperty	skos:closeMatch	schema:worksFor	worksFor	semapv:LexicalMatching	0.65	dana	2026-12-21	accepted by a reviewer
+ont:prp_93498f52deac4b1b	job title	owl:DatatypeProperty	skos:exactMatch	schema:jobTitle	jobTitle	semapv:LexicalMatching	0.70	dana	2026-12-21	accepted by a reviewer
+ont:prp_8e70f80b664148bf	owner	owl:ObjectProperty	skos:closeMatch	fibo-fnd-oac-own:isOwnedBy	is owned by	semapv:LexicalMatching	0.65	dana	2026-12-21	accepted by a reviewer
+ont:prp_8e70f80b664148bf	owner	owl:ObjectProperty	skos:exactMatch	schema:owner	owner	semapv:LexicalMatching	0.70	dana	2026-12-21	accepted by a reviewer
+ont:prp_949457a27a8b4d2d	renewal date	owl:DatatypeProperty	skos:exactMatch	fibo-fbc-fct-breg:hasRenewalDate	has renewal date	semapv:LexicalMatching	0.52			suggested, not reviewed
+ont:prp_54dcbc443d514857	status	owl:DatatypeProperty	skos:exactMatch	schema:status	status	semapv:LexicalMatching	0.55			suggested, not reviewed
+ont:prp_9e88d2a33c9d4bd0	team	owl:ObjectProperty	skos:closeMatch	schema:memberOf	memberOf	semapv:LexicalMatching	0.65	dana	2026-12-21	accepted by a reviewer

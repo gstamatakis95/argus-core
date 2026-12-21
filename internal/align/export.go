@@ -1,0 +1,471 @@
+// What alignment adds to the exports (the port of align/rdf.py): mapping axioms in OWL, an SSSOM mapping table,
+// a JSON-LD context, and the instance graph restated in standard terms. Extras plugs them into the registry's
+// export.
+
+package align
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+	"unicode"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
+)
+
+// SEMAPV is the namespace of the mapping justifications SSSOM uses.
+const SEMAPV = "https://w3id.org/semapv/vocab/"
+
+// usedPrefixes are the prefixes of the mapped terms.
+func usedPrefixes(rows []Mapping) map[string]bool {
+	used := map[string]bool{}
+	for _, r := range rows {
+		used[strings.SplitN(r.Term, ":", 2)[0]] = true
+	}
+	return used
+}
+
+// BindVocabularies binds the prefixes of the vocabularies the mapped terms come from, and align.
+func BindVocabularies(g *rdf.Graph, reg *Registry, rows []Mapping) {
+	used := usedPrefixes(rows)
+	for _, v := range reg.List() {
+		for p, ns := range v.Prefixes {
+			if used[p] {
+				g.Bind(p, ns)
+			}
+		}
+	}
+	g.Bind("align", registry.ALIGN)
+}
+
+// pyFloat writes a float as Python's str does.
+func pyFloat(x float64) string {
+	s := strconv.FormatFloat(x, 'f', -1, 64)
+	if !strings.ContainsAny(s, ".eE") {
+		s += ".0"
+	}
+	return s
+}
+
+// AddMappings writes mappings into an OWL graph. An accepted mapping becomes a SKOS mapping assertion and, where
+// the relation has one, the OWL axiom a reasoner can use (exactMatch: equivalence, broadMatch: subsumption). Every
+// mapping, accepted or merely suggested, is also an annotated axiom carrying its status and confidence, so no tool
+// takes a suggestion for a fact.
+func AddMappings(g *rdf.Graph, o *registry.Ontology, reg *Registry, rows []Mapping) int {
+	BindVocabularies(g, reg, rows)
+	rdfType, ann := rdf.I(rdf.RDF+"type"), rdf.I(rdf.OWL+"AnnotationProperty")
+	for _, p := range []string{"confidence", "status", "decidedBy", "decidedAt", "evidence"} {
+		g.Add(rdf.I(registry.ALIGN+p), rdfType, ann)
+	}
+	al := func(p string) rdf.Term { return rdf.I(registry.ALIGN + p) }
+	n := 0
+	for _, r := range rows {
+		if o.Get(r.ElementID) == nil || r.Relation == "" {
+			continue
+		}
+		s, t, pred := registry.IRI(r.ElementID), rdf.I(r.IRI), rdf.I(rdf.SKOS+r.Relation)
+		if r.Status == "accepted" {
+			addAccepted(g, reg, r, s, t, pred)
+		}
+		ax := g.NewBNode()
+		g.Add(ax, rdfType, rdf.I(rdf.OWL+"Axiom"))
+		g.Add(ax, rdf.I(rdf.OWL+"annotatedSource"), s)
+		g.Add(ax, rdf.I(rdf.OWL+"annotatedProperty"), pred)
+		g.Add(ax, rdf.I(rdf.OWL+"annotatedTarget"), t)
+		g.Add(ax, al("status"), rdf.L(r.Status))
+		g.Add(ax, al("confidence"), rdf.Typed(pyFloat(pyRound(r.Confidence, 3)), rdf.XSD+"decimal"))
+		if r.DecidedBy != nil && *r.DecidedBy != "" {
+			g.Add(ax, al("decidedBy"), rdf.L(*r.DecidedBy))
+			g.Add(ax, al("decidedAt"), rdf.DateTime(deref(r.DecidedAt)))
+		}
+		for _, w := range r.Why {
+			g.Add(ax, al("evidence"), rdf.L(w))
+		}
+		n++
+	}
+	return n
+}
+
+// addAccepted writes the assertion and axiom of an accepted mapping, and names the standard term.
+func addAccepted(g *rdf.Graph, reg *Registry, r Mapping, s, t, pred rdf.Term) {
+	isClass := r.ElementKind == "class"
+	g.Add(s, pred, t)
+	switch {
+	case r.Relation == "exactMatch" && isClass:
+		g.Add(s, rdf.I(rdf.OWL+"equivalentClass"), t)
+	case r.Relation == "exactMatch":
+		g.Add(s, rdf.I(rdf.OWL+"equivalentProperty"), t)
+	case r.Relation == "broadMatch" && isClass:
+		g.Add(s, rdf.I(rdf.RDFS+"subClassOf"), t)
+	case r.Relation == "broadMatch":
+		g.Add(s, rdf.I(rdf.RDFS+"subPropertyOf"), t)
+	}
+	g.Add(t, rdf.I(rdf.RDFS+"label"), rdf.L(r.Label))
+	if v, ok := reg.ByID[r.Vocab]; ok {
+		g.Add(t, rdf.I(rdf.RDFS+"isDefinedBy"), rdf.I(v.Homepage))
+	}
+}
+
+// tsvField quotes a field as Python's csv writer does with a tab delimiter.
+func tsvField(s string) string {
+	if strings.ContainsAny(s, "\t\"\n\r") {
+		return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
+	}
+	return s
+}
+
+// labelOf is the label of an element.
+func labelOf(o *registry.Ontology, id string) string {
+	if c, ok := o.Classes[id]; ok {
+		return c.Label
+	}
+	if p, ok := o.Properties[id]; ok {
+		return p.Label
+	}
+	return ""
+}
+
+// subjectType is the OWL type of a mapped element.
+func subjectType(o *registry.Ontology, r Mapping) string {
+	if r.ElementKind == "class" {
+		return "owl:Class"
+	}
+	if p, ok := o.Properties[r.ElementID]; ok && p.Kind == "object" {
+		return "owl:ObjectProperty"
+	}
+	return "owl:DatatypeProperty"
+}
+
+// sssomRow is one line of the mapping table.
+func sssomRow(o *registry.Ontology, r Mapping) []string {
+	just := "semapv:LexicalMatching"
+	if r.Origin == "human" {
+		just = "semapv:ManualMappingCuration"
+	}
+	comment := "suggested, not reviewed"
+	if r.Status == "accepted" {
+		comment = "accepted by a reviewer"
+	}
+	if r.Note != nil && *r.Note != "" {
+		comment += "; " + *r.Note
+	}
+	at := deref(r.DecidedAt)
+	return []string{"ont:" + r.ElementID, labelOf(o, r.ElementID), subjectType(o, r), "skos:" + r.Relation, r.Term,
+		r.Label, just, strconv.FormatFloat(r.Confidence, 'f', 2, 64), deref(r.DecidedBy), at[:min(10, len(at))],
+		comment}
+}
+
+// SSSOM writes the mappings as an SSSOM table (https://w3id.org/sssom), the interchange format mapping tools
+// read. today is the mapping date of the set.
+func SSSOM(o *registry.Ontology, reg *Registry, rows []Mapping, ontNS, today string) string {
+	prefixes := map[string]string{"ont": ontNS, "skos": rdf.SKOS, "semapv": SEMAPV}
+	used := usedPrefixes(rows)
+	for _, v := range reg.List() {
+		for p, ns := range v.Prefixes {
+			if used[p] {
+				prefixes[p] = ns
+			}
+		}
+	}
+	keys := make([]string, 0, len(prefixes))
+	for p := range prefixes {
+		keys = append(keys, p)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	b.WriteString("# curie_map:\n")
+	for _, p := range keys {
+		fmt.Fprintf(&b, "#   %s: \"%s\"\n", p, prefixes[p])
+	}
+	fmt.Fprintf(&b, "# mapping_set_id: \"%smappings\"\n# mapping_set_version: \"%s\"\n", ontNS, o.VersionString())
+	b.WriteString("# license: \"https://creativecommons.org/publicdomain/zero/1.0/\"\n")
+	fmt.Fprintf(&b, "# mapping_tool: \"ontosvc align\"\n# mapping_date: \"%s\"\n", today)
+	b.WriteString("subject_id\tsubject_label\tsubject_type\tpredicate_id\tobject_id\tobject_label\t" +
+		"mapping_justification\tconfidence\treviewer_label\tmapping_date\tcomment\n")
+	sorted := append([]Mapping(nil), rows...)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		a, c := sorted[i], sorted[j]
+		if a.ElementKind != c.ElementKind {
+			return a.ElementKind < c.ElementKind
+		}
+		if la, lc := labelOf(o, a.ElementID), labelOf(o, c.ElementID); la != lc {
+			return la < lc
+		}
+		return a.Term < c.Term
+	})
+	for _, r := range sorted {
+		fields := sssomRow(o, r)
+		for i := range fields {
+			fields[i] = tsvField(fields[i])
+		}
+		b.WriteString(strings.Join(fields, "\t") + "\n")
+	}
+	return b.String()
+}
+
+// jsonKV is one key and value of an ordered JSON object.
+type jsonKV struct {
+	K string
+	V any
+}
+
+// jsonObj is a JSON object that keeps its key order.
+type jsonObj []jsonKV
+
+// MarshalJSON writes the object in key order.
+func (o jsonObj) MarshalJSON() ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteString("{")
+	for i, kv := range o {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		k, err := marshal(kv.K)
+		if err != nil {
+			return nil, err
+		}
+		v, err := marshal(kv.V)
+		if err != nil {
+			return nil, err
+		}
+		b.Write(k)
+		b.WriteString(":")
+		b.Write(v)
+	}
+	b.WriteString("}")
+	return b.Bytes(), nil
+}
+
+// marshal writes JSON without HTML escapes, as Python's json does.
+func marshal(v any) ([]byte, error) {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimRight(b.Bytes(), "\n"), nil
+}
+
+// has tells whether an ordered object has a key.
+func (o jsonObj) has(k string) bool {
+	for _, kv := range o {
+		if kv.K == k {
+			return true
+		}
+	}
+	return false
+}
+
+// contextKey names an element in a JSON-LD context: UpperCamel for classes, lowerCamel for properties.
+func contextKey(label string, isClass bool) string {
+	var b strings.Builder
+	for _, w := range strings.Fields(strings.ReplaceAll(label, "-", " ")) {
+		r := []rune(w)
+		b.WriteString(strings.ToUpper(string(r[:1])) + string(r[1:]))
+	}
+	s := []rune(b.String())
+	if isClass || len(s) == 0 {
+		return string(s)
+	}
+	return string(unicode.ToLower(s[0])) + string(s[1:])
+}
+
+// bestExact picks, per element, the accepted exact (else close) match, schema.org first.
+func bestExact(rows []Mapping) map[string]Mapping {
+	order := map[string]int{"exactMatch": 0, "closeMatch": 1}
+	rank := func(r Mapping) [2]int {
+		n := 0
+		if r.Vocab != "schema" {
+			n = 1
+		}
+		return [2]int{order[r.Relation], n}
+	}
+	best := map[string]Mapping{}
+	for _, r := range rows {
+		if _, ok := order[r.Relation]; r.Status != "accepted" || !ok {
+			continue
+		}
+		cur, ok := best[r.ElementID]
+		a, c := rank(r), rank(cur)
+		if !ok || a[0] < c[0] || (a[0] == c[0] && a[1] < c[1]) {
+			best[r.ElementID] = r
+		}
+	}
+	return best
+}
+
+// JSONLDContext writes a JSON-LD context that names every class and property by its label and points it at the
+// standard IRI where an exact or close match was accepted, and at our own IRI otherwise.
+func JSONLDContext(o *registry.Ontology, rows []Mapping, ontNS string) (string, error) {
+	best := bestExact(rows)
+	ctx := jsonObj{{"ont", ontNS}}
+	for _, c := range o.ActiveClasses() {
+		v := "ont:" + c.ID
+		if b, ok := best[c.ID]; ok {
+			v = b.IRI
+		}
+		ctx = append(ctx, jsonKV{contextKey(c.Label, true), v})
+	}
+	for _, p := range o.ActiveProperties("") {
+		k := contextKey(p.Label, false)
+		if ctx.has(k) {
+			k += "Of" + contextKey(o.Classes[p.Domain].Label, true)
+		}
+		id := "ont:" + p.ID
+		if b, ok := best[p.ID]; ok {
+			id = b.IRI
+		}
+		d := jsonObj{{"@id", id}}
+		switch {
+		case p.Kind == "object":
+			d = append(d, jsonKV{"@type", "@id"})
+		case p.Range == "date":
+			d = append(d, jsonKV{"@type", rdf.XSD + "date"})
+		case p.Range == "integer" || p.Range == "boolean":
+			d = append(d, jsonKV{"@type", rdf.XSD + p.Range})
+		}
+		ctx = append(ctx, jsonKV{k, d})
+	}
+	raw, err := marshal(jsonObj{{"@context", ctx}})
+	if err != nil {
+		return "", err
+	}
+	var out bytes.Buffer
+	if err := json.Indent(&out, raw, "", "  "); err != nil {
+		return "", err
+	}
+	return out.String(), nil
+}
+
+// Restate returns the instance graph in standard terms: every entity also typed with the standard classes its
+// class maps to (exact, close or broader), every fact repeated with the standard property.
+func Restate(kb *rdf.Graph, reg *Registry, rows []Mapping) *rdf.Graph {
+	g := rdf.NewGraph()
+	for p, ns := range kb.Prefixes() {
+		g.Bind(p, ns)
+	}
+	BindVocabularies(g, reg, rows)
+	cls, prop := map[rdf.Term][]rdf.Term{}, map[rdf.Term][]rdf.Term{}
+	for _, r := range rows {
+		if r.Status != "accepted" || !contains([]string{"exactMatch", "closeMatch", "broadMatch"}, r.Relation) {
+			continue
+		}
+		m := prop
+		if r.ElementKind == "class" {
+			m = cls
+		}
+		u := registry.IRI(r.ElementID)
+		m[u] = append(m[u], rdf.I(r.IRI))
+	}
+	rdfType := rdf.I(rdf.RDF + "type")
+	for _, t := range kb.Triples() {
+		g.Add(t.S, t.P, t.O)
+		if t.P == rdfType {
+			for _, x := range cls[t.O] {
+				g.Add(t.S, rdfType, x)
+			}
+			continue
+		}
+		for _, x := range prop[t.P] {
+			g.Add(t.S, x, t.O)
+		}
+	}
+	return g
+}
+
+// Extras plugs alignment into the registry's export: the mapping axioms of the OWL export and the sssom and
+// jsonld-context formats. Review tags and the instance formats go to Next (the review and knowledge domains'
+// own extras) when it is set.
+type Extras struct {
+	Al   *Aligner
+	Next registry.Extras
+}
+
+var _ registry.Extras = (*Extras)(nil)
+
+// bound returns the aligner bound to the context's scope, reading the given ontology when it has no source.
+func (e *Extras) bound(ctx context.Context, o *registry.Ontology) (*Aligner, error) {
+	sc, ok := scope.From(ctx)
+	if !ok {
+		sc = e.Al.St.Scope()
+	}
+	a, err := e.Al.For(ctx, sc)
+	if err != nil {
+		return nil, err
+	}
+	if a.Onto == nil {
+		a.Onto = StaticOntology{O: o}
+	}
+	return a, nil
+}
+
+// rows returns the mappings an export carries (mappings: accepted, all, none).
+func (e *Extras) rows(ctx context.Context, o *registry.Ontology, mappings string) ([]Mapping, error) {
+	if mappings == "none" {
+		return []Mapping{}, nil
+	}
+	a, err := e.bound(ctx, o)
+	if err != nil {
+		return nil, err
+	}
+	if mappings == "all" {
+		return a.Mappings(ctx, "accepted", "suggested")
+	}
+	return a.Mappings(ctx, "accepted")
+}
+
+// ReviewTags returns the review tags of Next, else of the aligner's tag port.
+func (e *Extras) ReviewTags(ctx context.Context) (map[string]registry.ReviewTag, error) {
+	if e.Next != nil {
+		return e.Next.ReviewTags(ctx)
+	}
+	return e.Al.reviewTags(ctx)
+}
+
+// AddMappings writes the mappings into an OWL export.
+func (e *Extras) AddMappings(ctx context.Context, g *rdf.Graph, o *registry.Ontology, mappings string) error {
+	rows, err := e.rows(ctx, o, mappings)
+	if err != nil {
+		return err
+	}
+	reg, err := Vocabularies()
+	if err != nil {
+		return err
+	}
+	AddMappings(g, o, reg, rows)
+	return nil
+}
+
+// ExportData writes the sssom and jsonld-context formats; the instance formats go to Next.
+func (e *Extras) ExportData(ctx context.Context, o *registry.Ontology, format, mappings string,
+	review bool) (string, string, error) {
+	switch format {
+	case "sssom", "jsonld-context":
+	default:
+		if e.Next == nil {
+			return "", "", fmt.Errorf("format %s needs the knowledge domain", format)
+		}
+		return e.Next.ExportData(ctx, o, format, mappings, review)
+	}
+	rows, err := e.rows(ctx, o, mappings)
+	if err != nil {
+		return "", "", err
+	}
+	reg, err := Vocabularies()
+	if err != nil {
+		return "", "", err
+	}
+	if format == "sssom" {
+		return SSSOM(o, reg, rows, rdf.ONT, store.Now()[:10]), "text/tab-separated-values", nil
+	}
+	s, err := JSONLDContext(o, rows, rdf.ONT)
+	return s, "application/ld+json", err
+}
