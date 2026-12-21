@@ -21,7 +21,7 @@ Nothing waits for a person. Agent output is readable as soon as it commits. Peop
 | Redis available: caches now, a Netflix-style graph index possibly later | **Option**, not decided | [Scaling path](#scaling-path) |
 | No batch jobs: one incremental pipeline for backfill and live data | **Decided** 21 Dec 2026 | [No batch jobs](#no-batch-jobs) |
 | Bitemporal model (valid time and transaction time on every row) | **Decided** 16 Dec 2026, **built** ([13](13-bitemporal.md)), storage-independent | [Bitemporal model](#the-bitemporal-model) |
-| Live demo: SEC EDGAR filings of the Dow 30, with Wikipedia and Wikidata as the offline scoring benchmark | **Decided** 21 Dec 2026 (it replaced the Wikipedia live demo), **plan only** ([26](26-edgar-live-demo.md)) | [The live demo](#the-live-demo-sec-edgar) |
+| Live demo: no live showcase source; SEC EDGAR was planned and dropped; Wikipedia and Wikidata stay as the offline scoring benchmark | **Decided** 21 Dec 2026 | [The live demo](#the-live-demo) |
 | Runs locally in Kubernetes first, then Cloudflare (edge) and AWS (data, compute), and must always run locally end to end | **Decided** 21 Dec 2026 | [Deployment](#deployment-local-kubernetes-first-then-cloudflare-and-aws) |
 | One repository, two areas: `core/` (logic, interfaces, UI, lab) and `platform/` (API, MCP, adapters, hosting); core never depends on platform | **Decided** 21 Dec 2026; boundary **planned** in [24](24-core-and-platform.md), not moved yet | [Core and platform](#one-repository-two-areas-core-and-platform) |
 | Citus schema, distribution key, traversal limits | **Out of the plan**: George stopped the Citus test on 21 Dec 2026; one Postgres (RDS) until sharding is really needed | [Graph queries](#graph-queries-without-a-graph-database) |
@@ -116,7 +116,7 @@ The Redis graph index would follow the pattern Netflix describes for its real-ti
 - The historical backfill is a replayer feeding the same queue as live data, so there is one code path.
 - The relay runs all the time and works in small batches. It is not a nightly job.
 - Base backups of Postgres are upkeep of the store, started by an alarm, not data jobs.
-- The EDGAR backfill is the same: a replayer over the submissions lists feeding the live queue. A full Wikidata dump load (158 GB, benchmark only) is in no phase.
+- A full Wikidata dump load (158 GB, benchmark only) is in no phase.
 
 ## Deployment: local Kubernetes first, then Cloudflare and AWS
 
@@ -141,16 +141,10 @@ George's rule (21 December 2026): the logic, the interfaces, the UI and local ex
 - Code from argus (the edge Worker shell, Cloudflare and Datadog Terraform, local-run tools) is borrowed and adapted ([24](24-core-and-platform.md) section 2a).
 - The layout, the module-by-module mapping, the interfaces I1 to I6, the AWS security design and the order of the move are in [24](24-core-and-platform.md). Plan only: nothing has moved yet.
 
-## The live demo: SEC EDGAR
+## The live demo
 
-[![Diagram: The live demo](diagrams/26-edgar-live-demo/01-overview.svg)](diagrams/26-edgar-live-demo/01-overview.d2)
-
-- **Why EDGAR** (George agreed, 21 December 2026): filings are public and live, the schema has to be discovered from the text, and facts change and contradict each other over time (restatements, guidance, executives, deals). Wikipedia and Wikidata stay as the offline scoring benchmark ([23](23-wikipedia-live-demo-on-cloudflare.md)).
-- **Slice**: the Dow 30. About 560 filings a year for the LLM, once bank prospectus supplements are filtered out (*measured*: 47,383 filings in a year, 38,382 of them `424B2`).
-- **Time**: transaction time is the SEC acceptance timestamp; valid time is the XBRL period or the event date. A later filing with a different value for the same period is a correction on the transaction axis (Apple alone: 431 such periods in its XBRL history).
-- **Numbers from XBRL with no LLM; narrative from the LLM**, only on 8-K items, press releases and changed 10-K and 10-Q sections.
-- **Edge**: a poller, a pacing object (5 requests a second, half the SEC limit, with a declared User-Agent from config) and one object per filing on Cloudflare; the worker on AWS pulls from the Queue.
-- **Cost**: about $0.20 to backfill a quarter and about $1 a year live, inside the $3.30 left. Gates E1 to E7 are in [26](26-edgar-live-demo.md) section 8.
+- **SEC EDGAR was dropped** (George, 21 December 2026, the same day it was planned): no EDGAR code, config or User-Agent remains. The work focuses on the platform offering (multi-tenant SaaS with bring-your-own-key).
+- Wikipedia and Wikidata stay as the offline scoring benchmark ([23](23-wikipedia-live-demo-on-cloudflare.md)). No live showcase source is chosen.
 
 ## What changes in the code
 
@@ -169,7 +163,7 @@ The code on `main` stores everything in Neo4j. Nothing below has started.
 
 | Date | Decision | Docs |
 | --- | --- | --- |
-| 21 Dec 2026 | Live demo moves to SEC EDGAR (Dow 30); Wikipedia and Wikidata kept as the offline scoring benchmark | [26](26-edgar-live-demo.md) |
+| 21 Dec 2026 | A live demo on SEC EDGAR was planned, then dropped the same day to focus on the platform offering; Wikipedia and Wikidata kept as the offline scoring benchmark | this page |
 | 21 Dec 2026 | Hosting: Cloudflare at the edge (Worker, DOs, Queues, R2, Access, Tunnel), AWS for data and compute (RDS, OpenSearch instead of Elasticsearch, k3s, Bedrock), Datadog for observability; Citus test stopped | [24](24-core-and-platform.md) |
 | 21 Dec 2026 | One repository with two areas, `core/` and `platform/` (argus not used); all infrastructure as code, safe to open-source | this doc, [24](24-core-and-platform.md) |
 | 21 Dec 2026 | No graph database. Postgres (single, then Citus) is the source of truth; Elasticsearch for text and vector search (no pgvector, demo included); outbox relay, no Kafka; Redis optional; no batch jobs; local k8s first, Cloudflare later, always runnable locally; Wikipedia demo | this doc, [23](23-wikipedia-live-demo-on-cloudflare.md) |
@@ -182,8 +176,7 @@ The code on `main` stores everything in Neo4j. Nothing below has started.
 
 ## Open questions
 
-1. The contact address for the SEC User-Agent, and the EDGAR slice and backfill depth ([26](26-edgar-live-demo.md) section 9).
-2. Is multi-hop traversal on one Postgres fast enough on the demo data, and from how many hops is a Redis graph index worth it? (to be measured in step M4 of [24](24-core-and-platform.md))
-3. Edge details still open in [24](24-core-and-platform.md) section 8: TypeScript at the edge, AI Gateway in front of Bedrock, the AWS region.
-4. Freshness target for search after a write: is about one second acceptable?
-5. LLM budget for the demo beyond the $3.30 left.
+1. Is multi-hop traversal on one Postgres fast enough on the demo data, and from how many hops is a Redis graph index worth it? (to be measured in step M4 of [24](24-core-and-platform.md))
+2. Edge details still open in [24](24-core-and-platform.md) section 8: TypeScript at the edge, AI Gateway in front of Bedrock, the AWS region.
+3. Freshness target for search after a write: is about one second acceptable?
+4. LLM budget for the demo beyond the $3.30 left.

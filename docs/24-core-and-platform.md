@@ -44,8 +44,8 @@ The root `pyproject.toml` is a uv workspace with both packages as members, so `u
 | Embedded store for experiments (SQLite, in-memory) | **owns** | uses in unit tests only |
 | Postgres and OpenSearch adapters, the outbox relay | | **owns** |
 | Evals, gold data, benchmarks, agent loops | **owns** | runs some as smoke checks |
-| Live sources: mapping an EDGAR filing ([26](26-edgar-live-demo.md)) or a Wikipedia edit (the benchmark, doc 23 section 2) to facts on both time axes | **owns** (business logic) | uses |
-| Live sources: polling EDGAR, pacing, the queue | a fixture replayer, a mock EDGAR and an optional dev-only live reader | **owns** the production tap |
+| Live sources: mapping a Wikipedia edit (the benchmark, doc 23 section 2) to facts on both time axes | **owns** (business logic) | uses |
+| Live sources: polling, pacing, the queue | a fixture replayer and an optional dev-only live reader | **owns** the production tap |
 | Workbench UI (static files) | **owns** | serves the same files |
 | HTTP API behind the UI | **owns** the router and the contract (no auth) | mounts it; owns auth, sessions, rate limits, CORS |
 | MCP server | | **owns** (wraps the agent tools) |
@@ -132,7 +132,6 @@ The lab router contains no auth, no sessions and no deployment settings. It bind
 
 ## 5. Wikipedia: the mapping is logic, the stream is infrastructure
 
-> The live source is now SEC EDGAR ([26](26-edgar-live-demo.md) section 5): a poller, a pacing object and one object per filing replace the stream tap and the per-page debounce below. The split is the same: the mapping is in `core/`, the polling is in `platform/edge`. Wikipedia stays as the offline benchmark.
 
 [![Diagram: 5. Wikipedia: the mapping is logic, the stream is infrastructure](diagrams/24-core-and-platform/05-5-wikipedia-mapping-logic-stream.svg)](diagrams/24-core-and-platform/05-5-wikipedia-mapping-logic-stream.d2)
 
@@ -153,7 +152,7 @@ George chose AWS for hosting first (6.1), then asked to use his Cloudflare accou
 | Edge gateway: auth, rate limits, caching past reads, MCP pass-through | **Cloudflare** Worker (from argus, 2a) | past reads never change, so they cache at the edge forever |
 | Admin and reviewer login | **Cloudflare Access** | SSO in front of write routes and admin pages with no code |
 | Abuse protection for the public Ask box | **Cloudflare Turnstile** | stops scripted questions that would spend LLM budget |
-| Live-source ingestion: EDGAR poller, pacing and per-filing objects ([26](26-edgar-live-demo.md) section 5) | **Cloudflare** Durable Objects | alarms, a shared rate limiter and an idempotent object per filing are what DOs are for |
+| Live-source ingestion: poller, pacing and per-item objects | **Cloudflare** Durable Objects | alarms, a shared rate limiter and an idempotent object per filing are what DOs are for |
 | Queue between the edge and the worker | **Cloudflare Queues** (pull consumer from AWS) | replaces SQS; the producer is already on Cloudflare |
 | Raw event archive, public exports and dataset downloads | **Cloudflare R2** | no egress fees, which matters once the data is public |
 | Origin connection | **Cloudflare Tunnel** (`cloudflared` on the k3s node), reached from the Worker through a **Workers VPC** binding | the AWS node opens no inbound port at all, and no zone is needed: George chose the free `workers.dev` hostname for now ([25](25-integrations-setup.md)) |
@@ -208,7 +207,7 @@ What the numbers say:
 - **A and B cost the same**, so B saves nothing and makes backups our job. George chose A on 21 December 2026.
 - **Search is half the bill.** If the demo's vectors fit in 2 GiB (about 100,000 vectors of 384 dimensions is about 150 MB, so they should), t3.small.search brings A down to **about $90**. Measure on the slice first.
 - **Commitments.** A one-year Savings Plan or reserved instances cut the compute and database lines by about 30%, to **about $85** for A. Worth it only once the demo is running every day.
-- **Not included:** the LLM. The EDGAR slice (Dow 30) is about $1 a year live and about $0.20 for a quarter of backfill on Haiku ([26](26-edgar-live-demo.md) section 7). The Wikipedia firehose would be about $32 a day, and is out of scope. Data transfer out stays inside the free 100 GB a month at demo traffic.
+- **Not included:** the LLM. The Wikipedia firehose would be about $32 a day, and is out of scope. Data transfer out stays inside the free 100 GB a month at demo traffic.
 - **Option C** is what "keep it up through a node failure" costs. Without a NAT gateway (public subnets for the nodes) it stays near $430. A NAT gateway would add $33.
 - **Citus** is out of the plan (George stopped the test on 21 December). If it is ever needed, it runs on EKS or EC2 with the local kind chart.
 
