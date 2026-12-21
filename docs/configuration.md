@@ -74,7 +74,7 @@ These set the deployment layer of the per-namespace settings ([doc 23](23-go-por
 | `ARGUS_EXTRACT_VALID_TIME` | `true` | Read valid time from the text during extraction. |
 | `ARGUS_TIME_SOURCE` | `backend` | Who is believed on valid time: the backend or the date rules. |
 | `ARGUS_GLEANINGS` | `1` | Extra extraction passes over the same text. |
-| `ARGUS_UPLOAD_DISCOVERY` | `true` | Run schema discovery after an upload is read. |
+| `ARGUS_UPLOAD_DISCOVERY` | `true` | Look for new classes and properties in a dropped file before extracting from it. |
 | `ARGUS_RESOLUTION` | `auto` | How entities are resolved to one another. |
 | `ARGUS_CONTRADICTION` | `rules` | How contradictions are found: `rules` or `llm`. |
 | `ARGUS_SUMMARIES` | `template` | How entity summaries are written: `template` or `llm`. |
@@ -82,7 +82,7 @@ These set the deployment layer of the per-namespace settings ([doc 23](23-go-por
 | `ARGUS_EMBEDDER` | `hash` | The embedder for vector search (`hash` needs no model). |
 | `ARGUS_REVIEW_MODE` | `incremental` | `incremental` (nothing waits for a person) or `gated`. |
 | `ARGUS_COMMIT_THRESHOLD` | `0.75` | Confidence at or above which an agent's change is applied without a flag. |
-| `ARGUS_UPLOAD_MAX_MB` | `50` | Largest upload. |
+| `ARGUS_UPLOAD_MAX_MB` | `50` | The largest file the workbench accepts. |
 | `ARGUS_ALIGN_EMBEDDER` | `none` | Embedder for standards alignment; `none` keeps it lexical. |
 
 ## Telemetry (opt-in, both packages)

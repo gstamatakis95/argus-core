@@ -15,11 +15,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/settings"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
@@ -122,7 +124,15 @@ func migrate(ctx context.Context) error {
 		return err
 	}
 	sd.Close()
-	slog.Info("migrations applied", "schemas", []string{jobs.Schema, settings.Schema})
+	ing, err := db.Open(ctx, u, "ingest")
+	if err != nil {
+		return err
+	}
+	defer ing.Close()
+	if err := ing.Migrate(ctx, store.Migrations(), ingest.Migrations()); err != nil {
+		return err
+	}
+	slog.Info("migrations applied", "schemas", []string{jobs.Schema, settings.Schema, "ingest"})
 	return nil
 }
 
