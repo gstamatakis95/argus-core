@@ -117,6 +117,27 @@ George set the order on 21 December 2026: retrieval starts from Postgres and use
 
 Core alone keeps search in process. The same five steps run against its in-process index in place of OpenSearch.
 
+### Search recipes
+
+The ranking is built from composable search recipes, after Graphiti's search (George, 21 December 2026: "that sounds good as a core"). A recipe has four parts:
+
+- **Methods**: BM25, vector similarity and graph distance from the anchors.
+- **Scopes**: what is searched, from facts (edges), entities and passages to community summaries once those exist.
+- **A reranker**: reciprocal rank fusion, maximal marginal relevance (for diversity), distance from a center node, or a cross-encoder through the LLM domain's `decide` or a ranking plug-in.
+- **Limits**: hops, fan-out, results per scope.
+
+A caller can pass a center node, for example the entity on screen, and results near it rank higher.
+
+Every method filters on both time axes inside the query. A fact that was not valid at the question's valid time, or not yet recorded or already corrected at its transaction time, is never a candidate. It is not filtered out afterwards.
+
+On top of Graphiti we add:
+
+- **Time-aware scoring**: when the question asks about a period, a fact whose validity overlaps it gets a boost. A recent correction can outrank the version it replaced when the question is about "now".
+- **Review-aware scoring**: accepted facts rank above unreviewed ones, rejected facts are left out, and a person's edit outranks an agent's.
+- **Explanations**: every result carries why it ranked, meaning the score of each method, its rank in each list, the fused score, and the path from the anchor. The ask screen can show this, and evaluations can check it.
+- **Recipes per tenant and per step**: recipes are typed Go values registered by name in code, with no YAML. A tenant setting picks the name, as LLM routes do. For example, ask can use a deeper expansion than the search box.
+- **Evaluation**: each recipe is scored by the offline retrieval gates (hit@k, MRR, citation precision on both time axes), so a recipe change has to show its numbers.
+
 ## What stays out of Go
 
 - The workbench UI stays JavaScript, and the Cloudflare edge Worker stays TypeScript.
