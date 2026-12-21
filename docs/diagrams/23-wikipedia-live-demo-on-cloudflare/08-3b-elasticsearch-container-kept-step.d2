@@ -1,0 +1,27 @@
+# docs/23-wikipedia-live-demo-on-cloudflare.md: 3b. Elasticsearch in a Container, kept in step by an outbox relay
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+App: "Container: Postgres + ontosvc + relay" {
+  W: "ontosvc write\none transaction"
+  T: "data tables\nversions" {shape: cylinder}
+  O: "outbox\nid, txid, kind, key, vid, doc" {shape: cylinder}
+  R: "relay process\n(supervised, same image)"
+}
+ESC: "Container: Elasticsearch 9, own Durable Object" {
+  IDX: "current index per kind\nversions index\n_relay position doc" {shape: cylinder}
+}
+ROUTE: "Worker route\nes.internal"
+SNAP: "R2: ES snapshot repository\nhourly via SLM" {shape: cylinder}
+Q: "ontosvc search\nBM25 + kNN,\nfusion in Python"
+
+App.W -> App.T
+App.W -> App.O
+App.R -> App.O: "rows with txid below\npg_snapshot_xmin"
+App.R -> ROUTE: "_bulk, version_type=external_gte\nplus the new relay position"
+ROUTE -> ESC.IDX
+ESC.IDX -> SNAP
+Q -> ROUTE

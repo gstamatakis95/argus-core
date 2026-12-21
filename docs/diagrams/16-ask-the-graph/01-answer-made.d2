@@ -1,0 +1,31 @@
+# docs/16-ask-the-graph.md: How an answer is made
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+Q: "Question" {style.border-radius: 999}
+T: "Read the time\nasktime.py"
+U: "Find what is named\nentities, properties, classes"
+R: "Anything\nrecognised?" {shape: diamond}
+F: "Read facts at the point\nS.view(valid_at, tx_at)"
+H: "Hybrid search\nBM25 + vectors, fused by rank"
+S: "Select and rank"
+W: "Write sentences,\neach with a citation number"
+C: "Compare with today\nwhen the point is in the past"
+A: "Answer + numbered facts + quotes + timeline" {style.border-radius: 999}
+M: "Model words the same facts"
+
+Q -> T
+T -> U
+U -> R
+R -> F: "entity or property"
+R -> H: "nothing, present day"
+F -> S
+H -> S
+S -> W
+W -> C
+C -> A
+W -> M: "mode=claude, optional" {style.stroke-dash: 3}
+M -> A: "kept only if every [n] was given" {style.stroke-dash: 3}

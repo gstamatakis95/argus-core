@@ -1,0 +1,22 @@
+# docs/06-workbench.md: Graph of entities
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+A: "All live facts\nthat link two entities"
+F: "Filters\nrelation, class, review status,\nconfidence, needs a look, hidden nodes"
+E: "One link per\nsubject, relation, object\n(facts counted on the link)"
+Q: "Focus?" {shape: diamond}
+T: "Top N entities\nby number of neighbours"
+B: "Walk 1 or 2 steps\nfrom the focused entities,\nbest connected first, up to N"
+O: "Nodes, links between them,\nand for each node how many\nneighbours are not drawn"
+
+A -> F
+F -> E
+E -> Q
+Q -> T: "no"
+Q -> B: "yes"
+T -> O
+B -> O

@@ -1,0 +1,20 @@
+# docs/22-neo4j.md: Both time axes
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+R: "request with valid_at / tx_at"
+V: "S.view(point)"
+K: "snapshot for\nthis point cached?" {shape: diamond}
+M: "MemBackend"
+L: "read versions where\ntx_from <= tx_at < tx_to\nand valid time holds"
+A: "same Store methods,\nsame expressions,\nevaluated in Python"
+
+R -> V
+V -> K
+K -> M: "yes"
+K -> L: "no"
+L -> M
+M -> A

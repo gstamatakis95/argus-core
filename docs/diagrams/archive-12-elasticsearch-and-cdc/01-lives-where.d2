@@ -1,0 +1,35 @@
+# docs/archive/12-elasticsearch-and-cdc.md: What lives where
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+W: "Write side: Postgres" {
+  OL: "op log\nappend-only" {shape: cylinder}
+  CUR: "current rows\nentities, facts, evidence,\nreview status, sources" {shape: cylinder}
+  WF: "workflow\nchange sets, review items,\nrules, team tables" {shape: cylinder}
+}
+S: "Change stream" {
+  DBZ: "Debezium\nreads the WAL"
+  K: "Kafka topic\nonto.cdc" {style.double-border: true}
+  PR: "Projector\nontosvc cdc run"
+}
+R: "Read side: Elasticsearch" {
+  I1: "entities" {shape: cylinder}
+  I2: "facts" {shape: cylinder}
+  I3: "documents, chunks" {shape: cylinder}
+  I4: "schema, oplog" {shape: cylinder}
+  I5: "versions\nevery belief, both time axes" {shape: cylinder}
+}
+AG: "Agents\ndiscovery, population"
+UIW: "Workbench\nedits, reviews"
+UIR: "Workbench, API, MCP tools"
+
+S.DBZ -> S.K
+S.K -> S.PR
+AG -> W: "write"
+UIW -> W: "write"
+W -> S.DBZ
+S.PR -> R
+R -> UIR: "lists, facets, search,\ngraph, quality, time travel"

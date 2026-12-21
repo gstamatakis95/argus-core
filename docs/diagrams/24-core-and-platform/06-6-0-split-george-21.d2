@@ -1,0 +1,36 @@
+# docs/24-core-and-platform.md: 6.0 The split (George, 21 December 2026)
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+CFE: "Cloudflare" {
+  DNS: "DNS, CDN, WAF,\nAccess, Turnstile"
+  GW: "edge Worker\nUI assets, auth, limits,\nedge cache, MCP pass-through"
+  TAP: "tap DO + page DOs"
+  Q: "Queue" {style.double-border: true}
+  R2: "R2" {shape: cylinder}
+  AIG: "AI Gateway"
+}
+AWS: "AWS (one VPC)" {
+  K3S: "k3s node: ontoplatform api,\nworker, relay, cloudflared"
+  RDS: "RDS Postgres" {shape: cylinder}
+  OS: "OpenSearch" {shape: cylinder}
+  BR: "Bedrock"
+}
+U: "users and agents"
+DD: "Datadog"
+
+U -> CFE
+CFE.DNS -> CFE.GW
+CFE.TAP -> CFE.Q
+AWS.K3S -> AWS.RDS
+AWS.K3S -> AWS.OS
+CFE.GW -> AWS.K3S: "Tunnel"
+CFE.Q -> AWS.K3S: "pull"
+AWS.K3S -> CFE.AIG
+CFE.AIG -> AWS.BR
+CFE.TAP -> CFE.R2
+DD -- CFE: "agent, Logpush,\nAWS integration" {style.stroke-dash: 3}
+DD -- AWS: "agent, APM, LLM Obs" {style.stroke-dash: 3}

@@ -1,0 +1,27 @@
+# docs/README.md: Docs
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+S: "01 Survey\nliterature, candidate algorithm"
+A: "03 Architecture\nservice, storage, review workflow"
+E: "02 Evaluation criteria\nmetric definitions, release gates"
+O: "00 Design overview\ncurrent design, 21 Dec"
+N: "22 Neo4j (the store on main today)"
+X: "archive/\n12 and 14: Elasticsearch + Debezium" {class: muted}
+T: "13 Bitemporal model"
+W: "23 Wikipedia demo"
+H: "24 core and platform, 25 integrations\nhosting: Cloudflare edge + AWS"
+
+S -> A: "algorithm choices"
+E -> S: "single source of gates"
+E -> A: "single source of gates"
+A -> S: "v1 decisions: review every schema op,\nPostgres as store"
+O -> A: "supersedes storage in"
+O -> N: "supersedes"
+O -> T: "builds on"
+O -> W: "demo plan"
+O -> H: "where it runs"
+O -> X: "supersedes"

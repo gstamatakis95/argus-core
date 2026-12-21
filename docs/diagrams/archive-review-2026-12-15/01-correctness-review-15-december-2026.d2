@@ -1,0 +1,19 @@
+# docs/archive/review-2026-12-15.md: Correctness review, 15 December 2026
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+
+C: "Claims and citations"
+OK: "Confirmed as written\n(EDC, KGGen, KARMA, GoLLIE, SPIRES,\nDialogRE, ER clustering, SCION, AutoOntic)"
+FIX: "Corrected\n(AutoSchemaKG, OLLM framing, SCION cost,\nWebNLG modes, Text2KGBench conformance)"
+M: "Metric definitions"
+MF: "Tightened\n(taxonomic F1, alignment, kappa, reasoner)"
+X: "Cross-doc consistency"
+XF: "Aligned to the evaluation doc\n(gates, splits, gold sizes, v1 review rule)"
+
+C -> OK
+C -> FIX
+M -> MF
+X -> XF

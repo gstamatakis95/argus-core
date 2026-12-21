@@ -1,0 +1,28 @@
+# docs/22-neo4j.md: What changed in one picture
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+Before: "Before: three systems and a pipe" {
+  API1: "API and agents"
+  PG: "Postgres\nrows, versions log, op log" {shape: cylinder}
+  DBZ: "Debezium\nKafka Connect"
+  K: "Kafka\nonto.cdc" {shape: cylinder}
+  P: "projector"
+  ES: "Elasticsearch\n8 read models,\nper-point sets" {shape: cylinder}
+}
+After: "After: one database" {
+  API2: "API and agents"
+  N: "Neo4j 2026.11\nrows as nodes, links as relationships,\nversions log, search nodes with\nfull-text and vector indexes" {shape: cylinder}
+}
+
+Before.API1 -> Before.PG: "writes"
+Before.PG -> Before.DBZ: "WAL"
+Before.DBZ -> Before.K
+Before.K -> Before.P
+Before.P -> Before.ES
+Before.API1 -> Before.ES: "lists, search, past"
+After.API2 -> After.N: "writes, reads, search, paths"
+Before -- After: {style.opacity: 0}

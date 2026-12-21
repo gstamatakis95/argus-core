@@ -2,7 +2,7 @@
 
 Built on 17 December 2026 for the demo. The workbench has a new screen, **Timeline**, with two sliders. One moves the day in the world (valid time). The other moves what the knowledge base knew (transaction time). The graph, the list of changes and the story of the selected entity follow both sliders without a request per move. No model was called for this work.
 
-It builds on the bitemporal model ([13-bitemporal.md](13-bitemporal.md)), the past reads ([14-past-reads-from-elasticsearch.md](14-past-reads-from-elasticsearch.md)) and the graph view ([06-workbench.md](06-workbench.md)).
+It builds on the bitemporal model ([13-bitemporal.md](13-bitemporal.md)), the past reads ([14-past-reads-from-elasticsearch.md](archive/14-past-reads-from-elasticsearch.md)) and the graph view ([06-workbench.md](06-workbench.md)).
 
 ![The timeline on 10 June 2026](img/timeline/timeline-world.png)
 
@@ -38,21 +38,7 @@ Keyboard: left and right arrows step through knowledge, Shift with the arrows ju
 
 ### What counts as a step
 
-```mermaid
-flowchart TD
-  V["Every version of every fact in view<br/>(one row of the versions log each)"] --> E["One event per version:<br/>learned, denied, ended, re-dated,<br/>withdrawn, edited, or only more support"]
-  E --> S{"Who wrote it?"}
-  S -- "an agent run" --> R["Step of that run<br/>labelled with the source it read:<br/>Read tcall-044"]
-  S -- "bookkeeping just before a run's first fact" --> R
-  S -- "a person" --> P["Step of that person's sitting<br/>(a gap over two minutes starts a new one):<br/>Maria Keller corrected 1 fact"]
-  R --> D{"Did anything a reader<br/>would see change?"}
-  P --> D
-  D -- "no, only more support" --> X["Left out"]
-  D -- "yes" --> K["A stop on the slider,<br/>with its tally and its sources"]
-  K --> F{"More than 240 steps?"}
-  F -- "yes" --> M["Neighbours are folded together<br/>so the rail stays usable"]
-  F -- "no" --> O["Shown one by one"]
-```
+[![Diagram: What counts as a step](diagrams/20-timeline/01-counts-as-step.svg)](diagrams/20-timeline/01-counts-as-step.d2)
 
 The source behind a step is found through the evidence rows the same run wrote. A step in the entity view lists only the sources that said something about that entity, so one account with 12 relevant calls has 12 steps, not 73.
 
@@ -60,21 +46,7 @@ The source behind a step is found through the evidence rows the same run wrote. 
 
 The highlights compare the point you are at with one other point. Which one depends on the slider you moved last, shown by the coloured edge on that slider's row.
 
-```mermaid
-flowchart LR
-  subgraph K["You moved: what we knew"]
-    direction TB
-    K1["this day,<br/>the step before"] --> K2["this day,<br/>this step"]
-  end
-  subgraph W["You moved: the world"]
-    direction TB
-    W1["the day before the latest change,<br/>same knowledge"] --> W2["this day,<br/>same knowledge"]
-  end
-  subgraph P["You pinned a point"]
-    direction TB
-    P1["the pinned day<br/>and step"] --> P2["this day,<br/>this step"]
-  end
-```
+[![Diagram: What is highlighted](diagrams/20-timeline/02-highlighted.svg)](diagrams/20-timeline/02-highlighted.d2)
 
 | Mark | Graph | List | Story of an entity | When |
 | --- | --- | --- | --- | --- |
@@ -87,21 +59,7 @@ flowchart LR
 
 The last row exists because stepping through knowledge with the day fixed would otherwise hide most of what a source said. A call from June about a plan that ended in March changes nothing on today's graph, but it is news, so the list shows it and offers the jump.
 
-```mermaid
-flowchart TD
-  A["One fact, two points:<br/>A (the other point) and B (here)"] --> H{"Holds at A?<br/>Holds at B?"}
-  H -- "no, yes" --> N{"Asserted or denied?"}
-  N -- asserted --> NEW["+ new"]
-  N -- denied --> DEN["× denied"]
-  H -- "yes, no" --> G["− gone:<br/>withdrawn, re-dated away, or ended"]
-  H -- "same on both sides" --> T{"Does knowledge differ<br/>between A and B?"}
-  T -- no --> Z["no mark"]
-  T -- yes --> M{"Believed on both sides<br/>with different dates?"}
-  M -- yes --> RD["~ dates corrected"]
-  M -- no --> U{"Unknown at A,<br/>known at B?"}
-  U -- yes --> EL["· learned about another time"]
-  U -- no --> Z
-```
+[![Diagram: What is highlighted](diagrams/20-timeline/03-highlighted.svg)](diagrams/20-timeline/03-highlighted.d2)
 
 A fact holds at a point when the version believed at that moment is committed, superseded or held back, and its valid interval contains the day. This is the rule the store applies to a request with `valid_at` and `tx_at` (`Store._snapshot`), which is why the browser's frames equal the service's answers.
 
@@ -143,44 +101,9 @@ Entities we had not heard of at the chosen moment are not drawn. Entities we kne
 
 ## How it works
 
-```mermaid
-flowchart LR
-  subgraph Store["Service"]
-    L[("versions log<br/>Postgres, or the<br/>versions index in<br/>Elasticsearch")]
-    F["GET /temporal/film<br/>timeline_api.py"]
-    L -- "svc.history()" --> F
-  end
-  subgraph Browser["Browser: js/timeline.js"]
-    M["Model<br/>facts with every version,<br/>steps, pairs"]
-    FR["Frame at (day, step)<br/>at(), changes(), conflicts()"]
-    C["Canvas<br/>fixed layout, fades"]
-    LI["What changed"]
-    ST["Story of an entity"]
-    M --> FR --> C
-    FR --> LI
-    FR --> ST
-  end
-  F -- "once per slice" --> M
-  SL["Two sliders,<br/>keys, play"] --> FR
-```
+[![Diagram: How it works](diagrams/20-timeline/04-works.svg)](diagrams/20-timeline/04-works.d2)
 
-```mermaid
-sequenceDiagram
-  participant U as Person
-  participant B as Browser
-  participant S as Service
-  U->>B: open Timeline
-  B->>S: GET /temporal/film?focus=&limit=150
-  S-->>B: nodes, facts with all versions, steps, pairs
-  B->>B: lay out every link ever held (once)
-  loop every move of a slider
-    U->>B: drag, arrow key, or play
-    B->>B: frame at (day, step), diff with the other point
-    B-->>U: graph fades, list and story update
-  end
-  U->>B: "Open the workbench at this point"
-  B->>S: every other screen now sends valid_at and tx_at
-```
+[![Diagram: How it works](diagrams/20-timeline/05-works.svg)](diagrams/20-timeline/05-works.d2)
 
 ### The route
 

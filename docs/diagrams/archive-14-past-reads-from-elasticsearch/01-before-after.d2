@@ -1,0 +1,30 @@
+# docs/archive/14-past-reads-from-elasticsearch.md: Before and after
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+B: "Before" {
+  R1: "GET /ui/facts?tx_at=..."
+  S1: "store: snapshot of the point"
+  PG1: "Postgres" {shape: cylinder}
+  X1: "lists, facets, graph\ncomputed in process\non every request"
+}
+A: "After" {
+  R2: "GET /ui/facts?tx_at=..."
+  V2: "views: read models\nof the point"
+  AS: "onto-asof-key-*\nElasticsearch" {shape: cylinder}
+  BLD: "build, once per point,\nin the background"
+  VI: "onto-versions\nonto-oplog, onto-blobs" {shape: cylinder}
+  PG2: "Postgres" {shape: cylinder}
+}
+
+B.R1 -> B.S1
+B.S1 -> B.PG1: "SELECT ... FROM versions"
+B.S1 -> B.X1
+A.R2 -> A.V2
+A.V2 -> A.AS: "one query"
+A.BLD -> A.VI: "scan"
+A.BLD -> A.AS
+A.PG2 -- A.V2: "not read" {style.stroke-dash: 3}

@@ -1,0 +1,27 @@
+# docs/09-consensus-discovery.md: Vote
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+G: "A class found in some readings"
+Q1: "In a majority\nof readings?" {shape: diamond}
+K: "Keep"
+Q2: "Do the sources define the term\nin a quoted glossary sentence?" {shape: diamond}
+Q3: "Is it a kind of its parent in some readings\nand another name for that parent in the rest?" {shape: diamond}
+X: "Drop, recorded in the run's consensus report"
+Q4: "Are most of its instances, in other readings,\ninstances of classes that already share a parent?" {shape: diamond}
+F: "Fold into that parent as an alias"
+C: "Class of its own"
+
+G -> Q1
+Q1 -> K: "yes"
+Q1 -> Q2: "no"
+Q2 -> K: "yes"
+Q2 -> Q3: "no"
+Q3 -> K: "yes"
+Q3 -> X: "no"
+K -> Q4
+Q4 -> F: "yes"
+Q4 -> C: "no"

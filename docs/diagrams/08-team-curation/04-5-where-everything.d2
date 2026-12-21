@@ -1,0 +1,42 @@
+# docs/08-team-curation.md: 5. Where everything is
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+Use: "Use" {
+  OV: "Overview"
+  GL: "Glossary"
+  FA: "Facts"
+  SO: "Sources"
+}
+Curate: "Curate" {
+  IN: "Inbox\nassigned, owned, notifications"
+  RV: "Review\nnext, agents' doubts,\nconflicts, schema changes"
+  PP: "Proposals"
+  DI: "Discussions"
+}
+Oversee: "Oversee" {
+  QU: "Quality"
+  HI: "History\nversions, compare, log"
+  TE: "Team\npeople, roles, activity"
+  GU: "Guidance"
+}
+EN: "EN"
+ON: "ON"
+
+Use.OV -- Use.GL: "- ON[Ontology]"
+Use.GL -- Use.FA: "- EN[Entities]"
+Use.FA -- Use.SO
+Curate.IN -> Curate.RV
+Curate.IN -> Curate.PP
+Curate.IN -> Curate.DI
+Curate.RV -> EN
+Curate.RV -> Use.FA
+Curate.PP -> Oversee.HI
+Oversee.QU -> Curate.RV
+ON -> Curate.PP
+EN -> Curate.DI: "speech-bubble mark:\ndiscuss or assign" {style.stroke-dash: 3}
+Use.FA -> Curate.DI: "speech-bubble mark:\ndiscuss or assign" {style.stroke-dash: 3}
+ON -> Curate.DI: "speech-bubble mark:\ndiscuss or assign" {style.stroke-dash: 3}

@@ -1,0 +1,22 @@
+# docs/archive/14-past-reads-from-elasticsearch.md: Life of a set
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+__start_root: {class: start}
+Building: "Building" {style.border-radius: 999}
+Ready: "Ready" {style.border-radius: 999}
+__end_root: {class: end}
+Gone: "Gone" {style.border-radius: 999}
+
+__start_root -> Building: "first read of the point"
+Building -> Ready: "five aliases added in one call"
+Building -> __end_root: "build failed (reads stay in process, next read retries)"
+Ready -> Ready: "read (marks it used)"
+Ready -> Gone: "unused for ONTOSVC_ASOF_TTL_S"
+Ready -> Gone: "more than ONTOSVC_ASOF_KEEP sets, this one least recently used"
+Ready -> Gone: "a purge erased source text"
+Gone -> Building: "a read misses it"
+Gone -> __end_root

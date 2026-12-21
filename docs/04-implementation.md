@@ -4,50 +4,7 @@ This is the as-built companion to the three design docs. Scores are in [05-evalu
 
 ## The service in one picture
 
-```mermaid
-flowchart TB
-  subgraph Sources
-    T[Call transcripts<br/>JSON, VTT, SRT, text]
-    C[Confluence pages<br/>storage format, REST v2]
-  end
-  subgraph Ingestion
-    P[Parsers<br/>turns, sections, tables] --> R[PII redaction<br/>stable tokens, reversible map]
-    R --> K[Chunks with offsets<br/>idempotent, revisioned]
-  end
-  subgraph Agents["Agent loops (shared code, pluggable model backend)"]
-    D[Discovery loop<br/>finds schema changes and applies them]
-    Q[Population loop<br/>extracts facts against the live schema]
-  end
-  subgraph Governance
-    CS[Change sets<br/>typed ops with evidence, already applied]
-    RQ[Review items<br/>flagged facts, conflicts, re-typing, lock conflicts]
-    TG[Review tags<br/>UNREVIEWED, REVIEWED, ACCEPTED, REJECTED]
-    RL[Rules and locks<br/>learned from every decision]
-  end
-  subgraph Store["Store (PostgreSQL or SQLite)"]
-    OL[(Append-only op log)]
-    KB[(Entities, assertions, evidence)]
-  end
-  T & C --> P
-  K --> D & Q
-  D -- "applied at once" --> OL
-  D --> CS
-  Q -- "available at once" --> KB
-  Q -- "worth a look" --> RQ
-  CS -- "human confirms, edits, removes<br/>later, as corrections" --> OL
-  RQ -- "human confirms, edits, rejects<br/>later, as corrections" --> KB
-  CS & RQ --> TG
-  CS & RQ --> RL
-  RL --> D & Q
-  OL -- "fold = ontology version" --> Q
-  OL & KB --> X[Exports<br/>OWL, SHACL, LinkML, JSON Schema, SPARQL]
-  subgraph Interfaces
-    API[HTTP API] --- UI[Review UI]
-    MCP[MCP server] --- CLI[CLI]
-  end
-  Interfaces --- Governance
-  Interfaces --- Store
-```
+[![Diagram: The service in one picture](diagrams/04-implementation/01-service-one-picture.svg)](diagrams/04-implementation/01-service-one-picture.d2)
 
 | Module | Role |
 | --- | --- |
@@ -67,35 +24,11 @@ flowchart TB
 
 ## Discovery loop
 
-```mermaid
-flowchart LR
-  A[Open, schema-aware extraction<br/>mentions, facts, type hints] --> G[Grounding filter<br/>quote must be verbatim]
-  G --> O[Observe<br/>type words, predicates, pairs, values]
-  O --> CC[Canonicalise classes<br/>synonym hints, shared instances,<br/>embedding neighbours + backend verdict]
-  CC --> H[Hierarchy<br/>stated is-a, head nouns,<br/>instance cover, backend choose-parent]
-  H --> PP[Canonicalise properties<br/>shared-subject agreement, inverse detection,<br/>functional compatibility, signature fallback]
-  PP --> CN[Constraints<br/>domain, range, cardinality, enum, keys, disjointness]
-  CN --> F[Filter<br/>rejected signatures, forbidden terms]
-  F --> V{Valid on a copy?}
-  V -- yes --> CS[Proposed change set<br/>confidence, support, evidence per op]
-  V -- "touches a locked element" --> LC[Lock-conflict review item]
-  V -- "cycle, duplicate" --> X[Dropped]
-```
+[![Diagram: Discovery loop](diagrams/04-implementation/02-discovery-loop.svg)](diagrams/04-implementation/02-discovery-loop.d2)
 
 With a model backend, discovery adds a consolidation stage between extraction and observation. It was added after the first live run, where pairwise merge checks alone left several properties per relation (see [05-evaluation-report.md](05-evaluation-report.md)).
 
-```mermaid
-flowchart TD
-  V[Raw vocabulary from open extraction] --> TP[Type pass, asked 3 times<br/>each type word: class, value or drop; canonical word; parent]
-  TP --> TV{{Majority vote}}
-  TV --> SIG[Predicate rows keyed by wording and type signature<br/>subject type -> object type or datatype]
-  SIG --> PP2[Predicate pass, asked 3 times<br/>canonical wording, inverse, single-valued]
-  PP2 --> PV{{Majority vote on co-clustering and orientation}}
-  TV --> OUT[Merge edges for classes, parent hints, literal type words]
-  PV --> OUT2[Merge edges for properties with orientation, cardinality reading]
-  OUT --> REST[Existing stages: thresholds, hierarchy, constraints]
-  OUT2 --> REST
-```
+[![Diagram: Discovery loop](diagrams/04-implementation/03-discovery-loop.svg)](diagrams/04-implementation/03-discovery-loop.d2)
 
 - The passes only add merge edges, parent candidates and value-word marks. Evidence thresholds, lock checks, reviewer rules (`cannot_merge`, forbidden terms) and the validity check on a copy still decide what is applied.
 - A predicate is keyed by wording and type signature, so "belongs to" between a ticket and an account and "belongs to" between a person and an account are separate candidates.
@@ -107,47 +40,13 @@ A discovery run applies every valid op at once and records them as an `applied` 
 
 ## Population loop
 
-```mermaid
-flowchart LR
-  E[Closed extraction<br/>against the live version] --> G[Grounding filter]
-  G --> M[Schema mapping<br/>label and alias, inverse wording,<br/>signature, embedding]
-  M -- no match --> U[Unmapped log<br/>input to the next discovery run]
-  M --> ER[Entity resolution<br/>name blocking, class compatibility,<br/>must-link and cannot-link rules]
-  ER --> VA[Validation<br/>domain, range, datatype, enum]
-  VA --> CF[Confidence<br/>calibrator over backend confidence,<br/>verifier verdict, support, mapping route]
-  VA --> TI[Type narrowing<br/>a property implies the class<br/>of what it connects]
-  TI --> CF
-  CF --> DEC{Fits the schema,<br/>no conflicting value?}
-  DEC -- yes --> CM[Available at once, tagged UNREVIEWED<br/>functional values superseded by date]
-  DEC -- no --> HD[Held with a review item<br/>the only facts that wait]
-  CM --> LC{Confidence under<br/>the threshold?}
-  LC -- yes --> FL[Flagged: review item opened,<br/>fact stays available]
-  LC -- no --> AU[Audit sample<br/>25% until calibrated, then 2%]
-```
+[![Diagram: Population loop](diagrams/04-implementation/04-population-loop.svg)](diagrams/04-implementation/04-population-loop.d2)
 
 ## The human loop is incremental, not a gate
 
 Nothing a consumer needs waits for a person. Schema changes and facts are live when a run finishes. People then fix, modify, resolve and update at their own pace, and each of those actions is recorded as a human op, so it is locked against later agent runs and teaches a rule.
 
-```mermaid
-sequenceDiagram
-  participant Agent as Discovery
-  participant Log as Op log
-  participant Pop as Population
-  participant KB as Knowledge base
-  participant Rev as Reviewer
-  Agent->>Log: add class "client", add property ... (applied, version 0.1.0)
-  Pop->>KB: facts available at once, tagged UNREVIEWED
-  Note over KB: consumers can already read everything
-  Rev->>Log: later: rename "client" to "customer" (human op, element locked, old label kept as alias, same id)
-  Rev->>Log: later: remove "dog" (deprecated, rule: never add again)
-  Log->>KB: instances brought in line (re-typed, re-validated)
-  Agent--xLog: next run tries to rename "customer" back (refused: locked)
-  Agent->>Rev: lock-conflict item instead
-  Rev->>KB: fix a fact's status to negated
-  Note over Pop: rule: this wording under this property reads as negated
-  Pop->>KB: later documents apply the rule
-```
+[![Diagram: The human loop is incremental, not a gate](diagrams/04-implementation/05-human-loop-incremental-not-gate.svg)](diagrams/04-implementation/05-human-loop-incremental-not-gate.d2)
 
 What a review action does to a live change set:
 
@@ -164,17 +63,7 @@ After any correction the service re-validates agent facts against the corrected 
 
 Every fact, entity, class and property carries one of four tags, returned as `review` by the API and the MCP tools and filterable with `?review=` on `/assertions` and `/entities`.
 
-```mermaid
-stateDiagram-v2
-  [*] --> UNREVIEWED: an agent produced it
-  [*] --> REVIEWED: a person created it
-  UNREVIEWED --> ACCEPTED: a person confirmed it unchanged
-  UNREVIEWED --> REVIEWED: a person changed it
-  UNREVIEWED --> REJECTED: a person rejected it
-  ACCEPTED --> REVIEWED: a person changed it later
-  ACCEPTED --> REJECTED
-  REVIEWED --> REJECTED
-```
+[![Diagram: Review tags](diagrams/04-implementation/06-review-tags.svg)](diagrams/04-implementation/06-review-tags.d2)
 
 ACCEPTED and REVIEWED items are locked against agent runs. REJECTED items leave the live view and are kept for audit: a rejected fact is blocked from coming back, a rejected entity name is not created again, a rejected class or property is deprecated and not proposed again. Tags are set by the review actions above and can be set directly with `POST /review/tags`.
 
@@ -184,18 +73,7 @@ Confirmed-as-is agent ops stay agent-authored and are not locked; edits and dire
 
 ## Versioning
 
-```mermaid
-stateDiagram-v2
-  [*] --> applied: discovery run, ops live, version bumped
-  applied --> partially_reviewed: some ops looked at
-  partially_reviewed --> reviewed: all ops looked at
-  applied --> reviewed
-  applied --> reverted: inverse ops appended
-  [*] --> proposed: curator draft, or gated mode
-  proposed --> accepted: ops applied, version bumped
-  proposed --> rejected: nothing applied
-  accepted --> reverted
-```
+[![Diagram: Versioning](diagrams/04-implementation/07-versioning.svg)](diagrams/04-implementation/07-versioning.d2)
 
 The ontology at any version is the fold of the op log up to that version. A change set bumps the major number for merge, split, deprecate and domain or range changes, minor for additions and constraint changes, patch otherwise. Revert appends inverse ops; nothing is deleted.
 

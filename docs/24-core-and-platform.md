@@ -28,51 +28,11 @@ Later on 21 December George also asked for a hybrid: use his Cloudflare account 
 6. **Two ways to run it locally, end to end, and both must always work.** `pip install -e core && ontosvc lab` runs the lab alone: SQLite, the UI, the heuristic or Claude backend, and the recorded Wikipedia fixture. `make up` starts kind with Postgres, OpenSearch, the production app, and the Cloudflare Worker code under `workerd` (Miniflare), with R2 emulated by SeaweedFS, built from the same commit. No cloud account is needed for either.
 7. **Modular by ports and adapters.** Core defines the ports (Protocols); every outside system is an adapter chosen by configuration; the platform's composition root wires them. Section 3a lists the patterns.
 
-```mermaid
-flowchart LR
-  subgraph R["ontology-1"]
-    direction LR
-    subgraph C["core/ (ontosvc), runs alone"]
-      direction TB
-      CORE["domain model, algorithms,<br/>bitemporal rules, Service use cases"]
-      IFACE["interfaces (Protocols)<br/>Store, SearchIndex, StepBackend,<br/>Embedder, SourceEvent, AgentTool"]
-      LAB["lab<br/>SQLite store, in-memory search,<br/>evals, agent loops, fixtures"]
-      UIA["lab router (no auth)<br/>+ workbench UI"]
-      CONF["conformance suites<br/>ontosvc.testing"]
-      CORE --- IFACE
-      LAB --> CORE
-      UIA --> CORE
-    end
-    subgraph P["platform/ (ontoplatform)"]
-      direction TB
-      APP["production app<br/>mounts the lab router,<br/>auth, limits, OTEL"]
-      MCP["MCP server<br/>wraps the agent tools"]
-      ADP["adapters<br/>Postgres store, OpenSearch index,<br/>outbox relay"]
-      EDGE["edge (TypeScript Worker)<br/>gateway, Wikipedia tap and<br/>debounce on Durable Objects"]
-      DEP["deploy: kind locally;<br/>Terraform for Cloudflare,<br/>AWS and Datadog"]
-    end
-  end
-  P -- "imports public modules" --> C
-  ADP -. "must pass" .-> CONF
-  C -. "never imports" .-x P
-```
+[![Diagram: In short](diagrams/24-core-and-platform/01-short.svg)](diagrams/24-core-and-platform/01-short.d2)
 
 ## 1. The layout
 
-```mermaid
-flowchart TB
-  ROOT["ontology-1/"] --> CO["core/<br/>pyproject.toml (ontosvc)"]
-  ROOT --> PL["platform/<br/>pyproject.toml (ontoplatform)"]
-  ROOT --> SH["pyproject.toml (uv workspace),<br/>Makefile, docs/, contracts/, .github/"]
-  CO --> C1["src/ontosvc/<br/>core modules, interfaces,<br/>lab/http router, agent_tools,<br/>testing, static UI"]
-  CO --> C2["tests/, evals data,<br/>fixtures/wiki/"]
-  PL --> P1["src/ontoplatform/api<br/>FastAPI app, auth, MCP transport"]
-  PL --> P2["src/ontoplatform/adapters<br/>postgres, opensearch, relay"]
-  PL --> P3["src/ontoplatform/ingest<br/>queue pull consumer, gate,<br/>calls the core wiki mapper"]
-  PL --> P6["edge/ (TypeScript Worker)<br/>gateway, tap DO, debounce DO,<br/>wrangler.jsonc"]
-  PL --> P4["deploy/local (kind, Helm chart),<br/>deploy/terraform/{bootstrap, aws,<br/>cloudflare, datadog}"]
-  PL --> P5["tests/ (conformance on Postgres<br/>and OpenSearch, tap, MCP)"]
-```
+[![Diagram: 1. The layout](diagrams/24-core-and-platform/02-1-layout.svg)](diagrams/24-core-and-platform/02-1-layout.d2)
 
 The root `pyproject.toml` is a uv workspace with both packages as members, so `uv sync` installs both for development. `platform/` depends on `ontosvc` through the workspace, never through a published version, so both halves always come from the same commit.
 
@@ -136,17 +96,7 @@ These are what `platform/` may rely on. Each has a check in CI, so it cannot dri
 | I5 | **Agent tools**: name, JSON schema, function | `ontosvc.agent_tools` registry | a schema snapshot; the MCP server lists exactly this registry |
 | I6 | **Configuration**: `ONTOSVC_*` environment variables | one table in `docs/` plus `config.py` | a test that every `ONTOSVC_` read in code is documented |
 
-```mermaid
-sequenceDiagram
-  autonumber
-  participant Dev as one PR
-  participant CJ as CI job "core"
-  participant PJ as CI job "platform"
-  Dev->>CJ: install core/ alone,<br/>tests, evals, conformance on SQLite,<br/>snapshots I3, I4, I5
-  Dev->>PJ: install the workspace,<br/>import-linter (I1),<br/>conformance on Postgres + OpenSearch (I2),<br/>tap output vs SourceEvent (I4),<br/>MCP tools equal the registry (I5)
-  CJ-->>Dev: green
-  PJ-->>Dev: green, merge
-```
+[![Diagram: 3. The interfaces across the boundary](diagrams/24-core-and-platform/03-3-interfaces-across-boundary.svg)](diagrams/24-core-and-platform/03-3-interfaces-across-boundary.d2)
 
 ### 3a. Design patterns
 
@@ -170,20 +120,7 @@ Rules that keep the boundary honest:
 
 ## 4. The UI: one router, two servers
 
-```mermaid
-flowchart LR
-  subgraph L["Laptop, core alone"]
-    B1["browser"] --> LS["ontosvc lab<br/>(uvicorn, localhost only)"]
-    LS --> R1["lab router"] --> SV1["Service"] --> ST1[("SQLite")]
-    LS --> UI1["static UI"]
-  end
-  subgraph P["Production, platform"]
-    B2["browser"] --> PA["ontoplatform api<br/>auth, sessions, limits"]
-    PA --> R2["same lab router"] --> SV2["Service"] --> ST2[("RDS Postgres<br/>+ OpenSearch")]
-    PA --> UI2["same static UI"]
-    AG["agents"] --> MC["MCP"] --> TOOLS["agent_tools"] --> SV2
-  end
-```
+[![Diagram: 4. The UI: one router, two servers](diagrams/24-core-and-platform/04-4-ui-one-router-two.svg)](diagrams/24-core-and-platform/04-4-ui-one-router-two.d2)
 
 | Option | What it means | Verdict |
 | --- | --- | --- |
@@ -195,25 +132,7 @@ The lab router contains no auth, no sessions and no deployment settings. It bind
 
 ## 5. Wikipedia: the mapping is logic, the stream is infrastructure
 
-```mermaid
-flowchart LR
-  subgraph CF["platform/edge on Cloudflare"]
-    ES["EventStreams"] --> TAP["tap Durable Object<br/>SSE with Last-Event-ID resume,<br/>pacing, OAuth token"]
-    TAP --> DEB["page Durable Object<br/>15-minute alarm per page,<br/>sha1 no-op drop"]
-    DEB --> Q[["Cloudflare Queue"]]
-    TAP --> R2[("R2: raw events")]
-  end
-  subgraph AWS["platform on AWS (k3s)"]
-    W["worker<br/>HTTP pull consumer,<br/>ack after commit"]
-  end
-  subgraph CO["core/"]
-    MAP["wiki mapper<br/>SourceEvent to facts,<br/>valid and tx time rules,<br/>reverts, gates"]
-    REP["fixture replayer<br/>and dev live reader"]
-    REP --> MAP
-  end
-  Q -- "pull over HTTPS" --> W
-  W -- "calls" --> MAP
-```
+[![Diagram: 5. Wikipedia: the mapping is logic, the stream is infrastructure](diagrams/24-core-and-platform/05-5-wikipedia-mapping-logic-stream.svg)](diagrams/24-core-and-platform/05-5-wikipedia-mapping-logic-stream.d2)
 
 Everything in doc 23 section 2 is business logic and goes in `core/`: the time mapping, revert handling, the gates, the Wikidata statement diff and the infobox parser. People can experiment with it offline on recorded events. The parts that keep a connection alive for weeks belong in `platform/`. They run on Cloudflare, because Durable Objects fit them exactly (doc 23 section 3): one object holds the stream and its resume position, and one object per page holds the debounce timer. The tap emits `SourceEvent` (I4), and the core replayer emits the same type from a fixture file, so the mapper cannot tell the two apart.
 
@@ -243,32 +162,7 @@ George chose AWS for hosting first (6.1), then asked to use his Cloudflare accou
 | Backups and OpenSearch snapshots | **AWS** (RDS PITR, S3) | OpenSearch Service snapshots only to S3 |
 | Observability | **Datadog** (6c) | one view over both clouds |
 
-```mermaid
-flowchart LR
-  U["users and agents"] --> CFE
-  subgraph CFE["Cloudflare"]
-    direction TB
-    DNS["DNS, CDN, WAF,<br/>Access, Turnstile"] --> GW["edge Worker<br/>UI assets, auth, limits,<br/>edge cache, MCP pass-through"]
-    TAP["tap DO + page DOs"] --> Q[["Queue"]]
-    R2[("R2")]
-    AIG["AI Gateway"]
-  end
-  subgraph AWS["AWS (one VPC)"]
-    direction TB
-    K3S["k3s node: ontoplatform api,<br/>worker, relay, cloudflared"]
-    RDS[("RDS Postgres")]
-    OS[("OpenSearch")]
-    BR["Bedrock"]
-    K3S --> RDS
-    K3S --> OS
-  end
-  GW -- "Tunnel" --> K3S
-  Q -- "pull" --> K3S
-  K3S --> AIG --> BR
-  TAP --> R2
-  DD["Datadog"] -. "agent, Logpush,<br/>AWS integration" .- CFE
-  DD -. "agent, APM, LLM Obs" .- AWS
-```
+[![Diagram: 6.0 The split (George, 21 December 2026)](diagrams/24-core-and-platform/06-6-0-split-george-21.svg)](diagrams/24-core-and-platform/06-6-0-split-george-21.d2)
 
 ### 6.1 The single-provider comparison (history)
 
@@ -305,15 +199,7 @@ George agreed on 21 December 2026 to AWS, RDS for PostgreSQL, and OpenSearch, ch
 | **Total a month** | | **about $118** | **about $115** | **about $430** |
 | Backups and upgrades | | AWS (RDS PITR, OpenSearch snapshots) | ours (WAL-G to S3, snapshots to S3) | AWS, with failover |
 
-```mermaid
-pie showData
-  title Option A, about $118 a month
-  "OpenSearch t3.medium" : 56
-  "RDS db.t4g.small" : 26
-  "k3s app node" : 27
-  "Network" : 4
-  "SQS, S3, logs" : 5
-```
+[![Diagram: 6a. Cost of the hybrid, without Citus](diagrams/24-core-and-platform/07-6a-cost-hybrid-without-citus.svg)](diagrams/24-core-and-platform/07-6a-cost-hybrid-without-citus.chart.yaml)
 
 What the numbers say:
 
@@ -339,26 +225,7 @@ George's rules (21 December 2026): all infrastructure as code, in this repositor
 | `cloudflare` | `cloudflare/cloudflare` | DNS, WAF rules, Access apps and policies, Turnstile, the Tunnel, R2 buckets, Queues, AI Gateway, Logpush jobs to Datadog. The Worker itself is deployed by `wrangler` from the same CI job |
 | `datadog` | `DataDog/datadog` | the AWS and Cloudflare integrations, monitors, SLOs, dashboards, log pipelines, Synthetics, LLM Observability settings |
 
-```mermaid
-flowchart LR
-  subgraph GH["GitHub (public repo)"]
-    PR["pull request"] --> PLAN["plan jobs<br/>read-only credentials"]
-    MAIN["merge to main"] --> APPLY["apply job<br/>environment 'prod'<br/>needs George's approval"]
-  end
-  subgraph AWS["George's AWS account"]
-    OIDC["IAM OIDC provider"] --> RO["role: plan (read-only)"]
-    OIDC --> RW["role: deploy<br/>permission boundary"]
-    ST[("S3 state bucket<br/>versioned, encrypted,<br/>native lock file")]
-    SM["Secrets Manager"]
-  end
-  CFT["Cloudflare API tokens<br/>(read / edit), scoped to one zone<br/>and the account's Workers, R2, Queues"]
-  DDK["Datadog API + app keys"]
-  PLAN -- "OIDC" --> OIDC
-  APPLY -- "OIDC" --> OIDC
-  PLAN -. "env secret: read token" .-> CFT
-  APPLY -. "env secret: edit token,<br/>Datadog keys" .-> CFT & DDK
-  RW --> ST
-```
+[![Diagram: 6b. Infrastructure as code, and a setup that is safe to open-source](diagrams/24-core-and-platform/08-6b-infrastructure-as-code-setup.svg)](diagrams/24-core-and-platform/08-6b-infrastructure-as-code-setup.d2)
 
 | Concern | Design |
 | --- | --- |
@@ -380,31 +247,7 @@ Before the repository goes public: a `SECURITY.md` with a private reporting addr
 
 George has a Datadog account with every feature enabled and expects to use it heavily. It is the one place to see both clouds. All of it is configured as code in the `datadog` stack (6b), starting from argus's Datadog Terraform (2a).
 
-```mermaid
-flowchart LR
-  subgraph AWS["AWS"]
-    AG["Datadog Agent on k3s<br/>(Operator / Helm)"]
-    APP["ontoplatform api, worker, relay<br/>ddtrace: APM, logs, profiler,<br/>LLM Observability"]
-    RDS[("RDS")] 
-    OS[("OpenSearch")]
-    APP --> AG
-    AG -- "DBM, OpenSearch check" --> RDS & OS
-  end
-  subgraph CF["Cloudflare"]
-    WK["edge Worker, DOs, Queues"]
-    LP["Logpush: HTTP requests,<br/>WAF events, Workers trace events"]
-    WK --> LP
-  end
-  subgraph UI["Browser"]
-    RUM["RUM + Session Replay<br/>(inputs masked)"]
-  end
-  DD["Datadog"]
-  AG --> DD
-  LP --> DD
-  RUM --> DD
-  INT["AWS integration (CloudWatch metrics,<br/>RDS, OpenSearch, EC2, Bedrock)<br/>Cloudflare integration (analytics)"] --> DD
-  DD --> MON["monitors, SLOs, dashboards,<br/>Synthetics, CI Visibility"]
-```
+[![Diagram: 6c. Datadog](diagrams/24-core-and-platform/09-6c-datadog.svg)](diagrams/24-core-and-platform/09-6c-datadog.d2)
 
 | Feature | What we use it for |
 | --- | --- |
@@ -422,21 +265,7 @@ Rules: API and app keys never enter the repository (6b); the Agent reads its key
 
 ## 7. Order of the move
 
-```mermaid
-gantt
-  title Splitting ontology-1 into core and platform (durations are estimates)
-  dateFormat YYYY-MM-DD
-  axisFormat %d %b
-  section core
-  M1 move to core/, interfaces, lab router, agent_tools :m1, 2027-01-04, 5d
-  M2 delete Neo4j, contracts and snapshots, core-only CI job :m2, after m1, 3d
-  section platform
-  M3 api app, MCP, kind cluster, edge Worker from argus :m3, after m2, 6d
-  M4 Postgres and OpenSearch adapters, relay, conformance green :m4, after m3, 7d
-  M5 tap and debounce DOs, queue consumer (doc 23 phases on kind) :m5, after m4, 6d
-  section cloud
-  M6 Terraform for bootstrap, AWS, Cloudflare, Datadog, doc 23 phase C :m6, after m5, 6d
-```
+[![Diagram: 7. Order of the move](diagrams/24-core-and-platform/10-7-order-move.svg)](diagrams/24-core-and-platform/10-7-order-move.chart.yaml)
 
 | Step | Area | Done when |
 | --- | --- | --- |

@@ -1,0 +1,36 @@
+# docs/04-implementation.md: Population loop
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+E: "Closed extraction\nagainst the live version"
+G: "Grounding filter"
+M: "Schema mapping\nlabel and alias, inverse wording,\nsignature, embedding"
+U: "Unmapped log\ninput to the next discovery run"
+ER: "Entity resolution\nname blocking, class compatibility,\nmust-link and cannot-link rules"
+VA: "Validation\ndomain, range, datatype, enum"
+CF: "Confidence\ncalibrator over backend confidence,\nverifier verdict, support, mapping route"
+TI: "Type narrowing\na property implies the class\nof what it connects"
+DEC: "Fits the schema,\nno conflicting value?" {shape: diamond}
+CM: "Available at once, tagged UNREVIEWED\nfunctional values superseded by date"
+HD: "Held with a review item\nthe only facts that wait"
+LC: "Confidence under\nthe threshold?" {shape: diamond}
+FL: "Flagged: review item opened,\nfact stays available"
+AU: "Audit sample\n25% until calibrated, then 2%"
+
+E -> G
+G -> M
+M -> U: "no match"
+M -> ER
+ER -> VA
+VA -> CF
+VA -> TI
+TI -> CF
+CF -> DEC
+DEC -> CM: "yes"
+DEC -> HD: "no"
+CM -> LC
+LC -> FL: "yes"
+LC -> AU: "no"

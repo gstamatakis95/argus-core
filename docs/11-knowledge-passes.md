@@ -16,19 +16,7 @@ On the two synthetic gold corpora the passes merge nothing and retire nothing, w
 
 ## Where the passes sit
 
-```mermaid
-flowchart LR
-  P["Population run<br/>facts and entities from documents"] --> R["1 Entity resolution<br/>resolution.py"]
-  R --> C["2 Contradiction handling<br/>contradiction.py"]
-  C --> S["3 Entity summaries<br/>summaries.py"]
-  R -- "strong pair" --> M[("entity_merges<br/>what was moved, for undo")]
-  R -- "weaker pair" --> Q["Review queue<br/>Possible duplicates"]
-  C -- "ordered in time,<br/>older fact not locked" --> L[("fact_links<br/>which fact ended which")]
-  C -- "no dates, or a person<br/>confirmed the older fact" --> Q2["Review queue<br/>Possibly out of date"]
-  S --> V[("entity_summaries<br/>versioned")]
-  Q & Q2 -- "a person decides" --> RL["Rules<br/>must-link, cannot-link,<br/>not-a-contradiction"]
-  RL --> R & C
-```
+[![Diagram: Where the passes sit](diagrams/11-knowledge-passes/01-where-passes-sit.svg)](diagrams/11-knowledge-passes/01-where-passes-sit.d2)
 
 The order matters. Two records of one company have to be joined before a denial in one document can be matched with the statement in another, and summaries are written last so that they describe the result.
 
@@ -46,21 +34,7 @@ The defaults make no model call, whichever backend the service runs on.
 
 Population resolves a name while it reads one document: normalised name, aliases, one-edit spelling variants. That misses "IBM" and "International Business Machines", and it cannot tell that two contacts with the same email are one person. Doc 08 lists this as a limit: look-alike detection compared names only.
 
-```mermaid
-flowchart TB
-  A["Two active entities<br/>of related classes"] --> B{"Blocked together?<br/>shared name token, acronym,<br/>or the same key value"}
-  B -- no --> X["Not compared"]
-  B -- yes --> E["Evidence"]
-  E --> K["Key<br/>same value of the class's<br/>identifying property"]
-  E --> N["Name<br/>company suffix 0.97, acronym 0.85,<br/>initial 0.85, contains 0.80,<br/>close spelling 0.80 and up"]
-  E --> F["Shared facts<br/>same property, same other end;<br/>rare ones count for more"]
-  E --> G["Shared company<br/>mentioned in documents with<br/>the same other entities"]
-  E --> V["Against<br/>different key values, different value of a<br/>single-valued property, different numbers in<br/>the names, a fact linking the two, a cannot-link rule"]
-  K & N & F & G & V --> D{"Decision"}
-  D -- "same key, or name at least 0.85<br/>and context at least 0.5,<br/>nothing against, not both locked" --> M["Merge now<br/>recorded, can be undone"]
-  D -- "score at least 0.55, or strong<br/>evidence with something against" --> SG["Suggest to a reviewer<br/>with the evidence"]
-  D -- otherwise --> SK["Leave alone"]
-```
+[![Diagram: Entity resolution beyond the name](diagrams/11-knowledge-passes/02-entity-resolution-beyond-name.svg)](diagrams/11-knowledge-passes/02-entity-resolution-beyond-name.d2)
 
 - **Key.** A class can declare an identifying property with the existing `set_key` op (for example email on person). Equal values merge; different values keep two entities apart, however alike their names are.
 - **Context.** `context = min(1, shared facts / 2 + shared company / 4)`, where each shared fact counts `1 / log2(1 + how many entities have it)`. Two accounts that both use a feature every account uses share almost nothing.
@@ -85,25 +59,7 @@ Population already retires the old value of a single-valued property when a newe
 | A person confirmed the older fact | The Jira fact is locked, a newer call says "switched from Jira to Zendesk" | Nothing changes. The item proposes the change and the date |
 | The replacing wording is in the older document | "Moved from Teams to Slack" (March), "integrates with Teams" (September) | Nothing. An older source cannot end what a newer one says |
 
-```mermaid
-sequenceDiagram
-  participant Feb as Call, 1 Feb
-  participant Jun as Call, 1 June
-  participant Pop as Population
-  participant Con as Contradiction pass
-  participant KB as Knowledge base
-  participant Rev as Reviewer
-  Feb->>Pop: "Globex integrates with Slack."
-  Pop->>KB: fact A (Slack), valid from 1 Feb
-  Jun->>Pop: "We moved from Slack to Teams last month."
-  Pop->>KB: fact B (Teams), valid from 1 June
-  Con->>KB: read current facts of Globex, "integrates with"
-  Note over Con: B's quote says "moved from Slack to",<br/>A's value is Slack, B is newer
-  Con->>KB: A: valid to 1 June, status superseded (kept)
-  Con->>KB: fact_links: B ended A, reason replacement, the wording
-  Rev->>KB: later: undo
-  KB-->>Rev: A is current again and locked, rule: never end A because of B
-```
+[![Diagram: Contradiction handling for any fact](diagrams/11-knowledge-passes/03-contradiction-handling-any-fact.svg)](diagrams/11-knowledge-passes/03-contradiction-handling-any-fact.d2)
 
 Nothing is deleted. Ending a fact is one function, `contradiction.close_fact`, which sets `valid_to` and the status `superseded` and logs the op. It calls the store's `close_valid` when the store has one, so it follows the bitemporal store being built in parallel without a change here. `contradiction.on_facts_removed` reopens a fact when the fact that ended it is removed, which is what a cascade from a deleted document needs.
 
@@ -113,18 +69,7 @@ The judgement "does the newer fact end the older one" is a backend step. The rul
 
 ## Entity summaries backed by quotes
 
-```mermaid
-flowchart LR
-  F["Facts of the entity<br/>current, ended, denied, asked for;<br/>rejected ones left out"] --> W["Write sentences<br/>templates, or a backend"]
-  W --> CK{"Does the sentence cite<br/>at least one of these facts?"}
-  CK -- no --> DR["Dropped and counted"]
-  CK -- yes --> AT["Attach the quotes of the cited facts<br/>and the number of passages"]
-  AT --> ST[("New version<br/>earlier versions kept")]
-  F -. "hash of facts, state,<br/>review tag, evidence" .-> H{"Changed since<br/>the current version?"}
-  H -- no --> SKIP["Left as it is"]
-  H -- "yes, written by the agent" --> W
-  H -- "yes, written by a person" --> STALE["Marked out of date,<br/>text untouched"]
-```
+[![Diagram: Entity summaries backed by quotes](diagrams/11-knowledge-passes/04-entity-summaries-backed-quotes.svg)](diagrams/11-knowledge-passes/04-entity-summaries-backed-quotes.d2)
 
 - **Sentences.** The offline writer makes one sentence per property and direction for what holds now, and marks the rest: "Earlier: … (until date)" for an ended fact, "Denied: …", "Denied earlier: …", "Asked for: …", "Discussed as a possibility: …". Current sentences come first, then by number of supporting passages. At most 12.
 - **Proof.** Each sentence carries the ids of its facts, up to two quotes with document, offsets and speaker, and `proof_count`, the number of distinct passages behind it. The summary's own `proof_count` is the number of distinct passages behind the entity. `summaries.proof_counts` gives the same number per fact.
@@ -132,16 +77,7 @@ flowchart LR
 - **Freshness.** A read compares the hash at once, so a summary says it is out of date before any refresh has run. A refresh rewrites only entities whose facts changed.
 - **People.** A person can write the text. That version is locked, is never overwritten, is marked out of date when the facts change, and can be handed back to the agents.
 
-```mermaid
-stateDiagram-v2
-  [*] --> Generated: first facts arrive
-  Generated --> Generated: facts change, new version
-  Generated --> Written: a person edits the text
-  Written --> OutOfDate: facts change
-  OutOfDate --> Written: the person edits again
-  Written --> Generated: handed back
-  OutOfDate --> Generated: handed back
-```
+[![Diagram: Entity summaries backed by quotes](diagrams/11-knowledge-passes/05-entity-summaries-backed-quotes.svg)](diagrams/11-knowledge-passes/05-entity-summaries-backed-quotes.d2)
 
 ![An entity page with its summary; a sentence opened to show the quote behind it](img/knowledge/01-summary.png)
 
@@ -173,41 +109,7 @@ stateDiagram-v2
 
 Three new tables, defined like the others and written only through the store's insert and update, with no deletes. The bitemporal work in progress versions every such write on the transaction axis, so these tables get that axis without code here.
 
-```mermaid
-erDiagram
-  entities ||--o{ entity_summaries : "has versions"
-  entities ||--o{ entity_merges : "source and target"
-  assertions ||--o{ fact_links : "a ended b"
-  entity_summaries {
-    string entity_id
-    int version
-    bool current
-    text text
-    json sentences
-    int proof_count
-    string source_hash
-    bool stale
-    bool locked
-    string origin
-  }
-  entity_merges {
-    string source_id
-    string target_id
-    float score
-    json evidence
-    json moved
-    string status
-  }
-  fact_links {
-    string kind
-    string a_id
-    string b_id
-    string reason
-    text detail
-    string ended_at
-    string status
-  }
-```
+[![Diagram: Storage](diagrams/11-knowledge-passes/06-storage.svg)](diagrams/11-knowledge-passes/06-storage.d2)
 
 ## How it was measured
 

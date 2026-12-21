@@ -1,0 +1,11 @@
+# docs/24-core-and-platform.md: 6a. Cost of the hybrid, without Citus
+kind: bar
+title: Option A, about $118 a month
+unit: US dollars a month
+format: ${:g}
+bars:
+- [OpenSearch t3.medium, 56.0]
+- [RDS db.t4g.small, 26.0]
+- [k3s app node, 27.0]
+- [Network, 4.0]
+- ['SQS, S3, logs', 5.0]

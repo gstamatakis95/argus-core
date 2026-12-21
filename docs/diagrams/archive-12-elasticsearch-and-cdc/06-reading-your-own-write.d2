@@ -1,0 +1,20 @@
+# docs/archive/12-elasticsearch-and-cdc.md: Reading your own write
+...@../style
+
+shape: sequence_diagram
+
+B: "Browser"
+API: "API"
+PG: "Postgres"
+P: "Projector"
+ES: "Elasticsearch"
+B -> API: "PATCH entity"
+API -> PG: "update row (commit)"
+API -> PG: "marker row: seq 42 (commit)"
+API -> B: "200, cookie onto_sync=epoch.42" {style.stroke-dash: 3}
+PG -> P: "the update, then marker 42, in commit order" {style.stroke-dash: 3}
+P -> ES: "rebuilt documents, checkpoint seq 42"
+B -> API: "GET list (cookie says 42)"
+API -> ES: "checkpoint at 42 yet? wait up to ONTOSVC_SYNC_WAIT_MS"
+API -> ES: "query"
+API -> B: "the list with the edit in it" {style.stroke-dash: 3}

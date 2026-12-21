@@ -1,0 +1,33 @@
+# docs/00-design-overview.md: Deployment: local Kubernetes first, then Cloudflare and AWS
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+K8S: "Local Kubernetes (kind) — always supported" {
+  WD: "workerd\nedge Worker, tap and page DOs"
+  API: "ontoplatform api\n+ lab router"
+  WRK: "worker"
+  RLY: "outbox relay"
+  PGS: "Postgres" {shape: cylinder}
+  OSS: "OpenSearch" {shape: cylinder}
+  S3L: "SeaweedFS\nas R2" {shape: cylinder}
+}
+CLOUD: "Production" {
+  CF: "Cloudflare: DNS, WAF, Access,\nedge Worker, tap and page DOs,\nQueues, R2, Tunnel"
+  AWS: "AWS: k3s node (api, worker, relay),\nRDS Postgres, OpenSearch, Bedrock"
+  DD: "Datadog: APM, logs,\nLLM Observability, RUM"
+}
+
+K8S.WD -> K8S.API
+K8S.API -> K8S.PGS
+K8S.WD -> K8S.S3L
+K8S.WRK -> K8S.PGS
+K8S.RLY -> K8S.PGS
+K8S.RLY -> K8S.OSS
+K8S.API -> K8S.OSS
+CLOUD.CF -> CLOUD.AWS: "Tunnel, queue pull"
+CLOUD.DD -- CLOUD.CF: {style.stroke-dash: 3}
+CLOUD.DD -- CLOUD.AWS: {style.stroke-dash: 3}
+K8S -> CLOUD: "same images, same Worker,\nsame config keys" {style.stroke-width: 3}

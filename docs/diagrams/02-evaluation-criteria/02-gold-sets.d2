@@ -1,0 +1,19 @@
+# docs/02-evaluation-criteria.md: Gold sets
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+L1: "Layer 1: public benchmarks\ncomparability per component"
+USE: "Scores per release"
+L2: "Layer 2: synthetic known-answer set\nscale and regression"
+L3: "Layer 3: real annotated set\nrelease authority"
+SPLIT: "60/20/20: dev, test, locked holdout"
+PROD: "Production corrections"
+
+L1 -> USE
+L2 -> USE
+L3 -> USE
+L3 -> SPLIT
+PROD -> L3: "adjudicated"

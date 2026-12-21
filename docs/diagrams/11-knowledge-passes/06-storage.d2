@@ -1,0 +1,43 @@
+# docs/11-knowledge-passes.md: Storage
+...@../style
+
+direction: right
+
+entities: "entities"
+entity_summaries: "entity_summaries" {
+  shape: sql_table
+  entity_id: "string"
+  version: "int"
+  current: "bool"
+  text: "text"
+  sentences: "json"
+  proof_count: "int"
+  source_hash: "string"
+  stale: "bool"
+  locked: "bool"
+  origin: "string"
+}
+entity_merges: "entity_merges" {
+  shape: sql_table
+  source_id: "string"
+  target_id: "string"
+  score: "float"
+  evidence: "json"
+  moved: "json"
+  status: "string"
+}
+assertions: "assertions"
+fact_links: "fact_links" {
+  shape: sql_table
+  kind: "string"
+  a_id: "string"
+  b_id: "string"
+  reason: "string"
+  detail: "text"
+  ended_at: "string"
+  status: "string"
+}
+
+entities -> entity_summaries: "has versions" {source-arrowhead.shape: cf-one-required; target-arrowhead.shape: cf-many}
+entities -> entity_merges: "source and target" {source-arrowhead.shape: cf-one-required; target-arrowhead.shape: cf-many}
+assertions -> fact_links: "a ended b" {source-arrowhead.shape: cf-one-required; target-arrowhead.shape: cf-many}

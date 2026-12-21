@@ -1,0 +1,26 @@
+# docs/23-wikipedia-live-demo-on-cloudflare.md: What happens when the container goes away
+...@../style
+
+shape: sequence_diagram
+
+CF: "Cloudflare host"
+C: "Container (Postgres + ontosvc)"
+D: "Database DO"
+R: "R2"
+P: "Ingest pipeline (Queues, StreamTap)"
+CF."Planned drain (host restart, rollout)"
+CF -> C: "1. SIGTERM, up to 15 min grace"
+C -> C: "2. stop ontosvc, pg_ctl stop -m fast"
+C -> R: "3. push last WAL segment"
+C -> D: "4. monitor() settles" {style.stroke-dash: 3}
+D -> C: "5. start(containerSnapshot) on a new host"
+C -> R: "6. wal-fetch from the snapshot's backup point to the end"
+C -> C: "7. Postgres opens, nothing lost"
+CF."Crash (OOM, host failure)"
+CF -> C: "8. container dies without warning" {style.stroke-dash: 3; target-arrowhead.shape: cross}
+D -> C: "9. start(containerSnapshot)"
+C -> R: "10. wal-fetch to the last archived segment"
+C."commits from the last ≤ 15 s are gone"
+C -> P: "11. read ingest_cursor (last applied job id)"
+P -> C: "12. queues re-deliver unacked jobs, StreamTap replays R2 events after the cursor"
+C."Wikipedia and Wikidata data is complete again"

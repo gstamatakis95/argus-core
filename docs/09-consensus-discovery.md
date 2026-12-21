@@ -25,14 +25,7 @@ All hard gates pass in every run. The one gate still failing is competency-quest
 
 Open extraction is sampled from a language model. Ask it twice about the same sentence and it says "contact" once and "person" once, "raised a ticket" once and "opened a ticket" once. One extraction of the corpus, cleaned up into a schema, is therefore one draw from a distribution of schemas. The earlier diagnosis (in [07-public-benchmarks.md](07-public-benchmarks.md)) showed that the variance is born in the extraction sample (edge overlap 0.46 when only the extraction is resampled) and much less in the consolidation (0.84).
 
-```mermaid
-flowchart LR
-  D[Same 45 documents] --> E1[Extraction sample A]
-  D --> E2[Extraction sample B]
-  E1 --> C1[Consolidate, cluster] --> S1["Schema A<br/>contact works at account<br/>account raised ticket"]
-  E2 --> C2[Consolidate, cluster] --> S2["Schema B<br/>person works for account<br/>ticket opened by account"]
-  S1 -. "edge Jaccard 0.55 to 0.65" .- S2
-```
+[![Diagram: The problem](diagrams/09-consensus-discovery/01-problem.svg)](diagrams/09-consensus-discovery/01-problem.d2)
 
 The unstable edges fell into five groups, and each needed its own answer:
 
@@ -48,21 +41,7 @@ The unstable edges fell into five groups, and each needed its own answer:
 
 Discovery with the Claude backend now makes three complete, independent readings of the corpus and merges them. Each reading has its own extraction sample and its own sample of the two consolidation passes. Before, one reading asked each consolidation pass three times and voted inside the reading. The three Opus consolidation samples are now spread over three readings instead, so the vote covers the extraction variance too, and the only added model cost is two more cheap extraction passes.
 
-```mermaid
-flowchart TB
-  D[Documents] --> X1[Reading 1<br/>extract, consolidate, cluster]
-  D --> X2[Reading 2<br/>extract, consolidate, cluster]
-  D --> X3[Reading 3<br/>extract, consolidate, cluster]
-  X1 --> A
-  X2 --> A
-  X3 --> A
-  subgraph M[consensus.merge, no model call]
-    A[1. Align<br/>classes by label, type words and shared instances<br/>properties by shared subject and object pairs, either direction]
-    A --> V[2. Vote<br/>keep what a majority of readings contain]
-    V --> R[3. Decide<br/>label, direction, parent, domain, range, datatype<br/>on pooled counts with fixed tie breaks]
-  end
-  R --> O[One change set, applied at once<br/>humans correct afterwards]
-```
+[![Diagram: The change](diagrams/09-consensus-discovery/02-change.svg)](diagrams/09-consensus-discovery/02-change.d2)
 
 ### Align
 
@@ -70,19 +49,7 @@ The readings saw the same documents, so they name the same entities. Two propert
 
 ### Vote
 
-```mermaid
-flowchart TD
-  G[A class found in some readings] --> Q1{In a majority<br/>of readings?}
-  Q1 -- yes --> K[Keep]
-  Q1 -- no --> Q2{Do the sources define the term<br/>in a quoted glossary sentence?}
-  Q2 -- yes --> K
-  Q2 -- no --> Q3{Is it a kind of its parent in some readings<br/>and another name for that parent in the rest?}
-  Q3 -- yes --> K
-  Q3 -- no --> X[Drop, recorded in the run's consensus report]
-  K --> Q4{Are most of its instances, in other readings,<br/>instances of classes that already share a parent?}
-  Q4 -- yes --> F[Fold into that parent as an alias]
-  Q4 -- no --> C[Class of its own]
-```
+[![Diagram: Vote](diagrams/09-consensus-discovery/03-vote.svg)](diagrams/09-consensus-discovery/03-vote.d2)
 
 - **Majority.** A property or class that one reading of three found is dropped. In the SaaS run this removed `has type` on account and a stray `plan` attribute; on insurance a `document` class and a `name` attribute.
 - **Stated knowledge needs one reading.** "A party is ..." in a glossary is a fact of the sources. If one reading quoted it, the class is kept. The insurance class `party` was found by six of nine readings and is in the gold schema.
@@ -112,15 +79,7 @@ Two smaller changes make the readings themselves more alike: the example sentenc
 
 The gate compared three runs, which is three pairs. The same code measured twice gave 0.53 and 0.82, so the number could not tell a fix from luck. The three gate runs of consensus discovery contain nine readings, and those are exchangeable samples of one corpus. Any three of them form a run that could have happened, and any two disjoint triples form a pair of runs.
 
-```mermaid
-flowchart LR
-  subgraph G[Three gate runs, nine readings]
-    r1((1)) --- r2((2)) --- r3((3)) --- r4((4)) --- r5((5)) --- r6((6)) --- r7((7)) --- r8((8)) --- r9((9))
-  end
-  G --> P["Pairs of disjoint triples<br/>for example {1,5,9} against {2,4,7}<br/>840 exist, 400 are drawn"]
-  P --> S[Schema of each triple<br/>same merge and ops as a real run]
-  S --> J[Mean Jaccard over the pairs = gate value<br/>10th percentile and minimum reported beside it]
-```
+[![Diagram: A less noisy stability number](diagrams/09-consensus-discovery/04-less-noisy-stability-number.svg)](diagrams/09-consensus-discovery/04-less-noisy-stability-number.d2)
 
 The mean over 400 pairs estimates the same quantity as the three-run number, the expected agreement of two independent runs, from the same model calls. The gate now reads this mean when the backend makes several readings. The plain three-run number is still computed and reported (`stability_edge_3_runs`), and it also passes on both domains: 0.93 and 0.87. The definition is in [02-evaluation-criteria.md](02-evaluation-criteria.md).
 

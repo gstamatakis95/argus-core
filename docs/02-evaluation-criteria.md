@@ -16,24 +16,7 @@ A release of the extractor is accepted only if it passes five evaluation tiers a
 | T4 Grounding | Is every fact backed by a source span? | Provenance precision, hallucination rate | Hard floor |
 | T5 Human effort | How much does a reviewer have to change? | Edit distance per 100 facts, minutes per document, acceptance rate | Product SLO |
 
-```mermaid
-flowchart LR
-  P["Pipeline build"] --> H["Eval harness<br/>pinned gold, embedder, judge, seeds"]
-  G[("Gold sets<br/>public, synthetic, real")] --> H
-  H --> AL["Alignment m<br/>strict, fuzzy, continuous"]
-  AL --> T1["T1 Schema<br/>class, relation, taxonomic F1"]
-  AL --> T2["T2 Instances<br/>triple F1, B-cubed, linking"]
-  H --> T3["T3 Validity<br/>OWL profile, SHACL, locks"]
-  H --> T4["T4 Grounding<br/>provenance precision"]
-  RL[("Review log")] --> T5["T5 Human effort<br/>WEC@100, ECE, churn"]
-  T1 --> GATE{"Release gates"}
-  T2 --> GATE
-  T3 -- "hard: 0 violations" --> GATE
-  T4 -- "hard floor" --> GATE
-  T5 --> GATE
-  GATE -- "all pass, no significant regression" --> SHIP["Ship"]
-  GATE -- "any fail" --> BLOCK["Block release"]
-```
+[![Diagram: Summary](diagrams/02-evaluation-criteria/01-summary.svg)](diagrams/02-evaluation-criteria/01-summary.d2)
 
 Scope: inputs are customer call transcripts (speaker-turned, ASR noise) and Confluence-style pages. Outputs are an OWL 2 / RDFS schema plus an instance graph, each fact carrying provenance. Numbers marked *(guess)* in this doc are starting thresholds to calibrate on the first gold set, not commitments.
 
@@ -192,14 +175,7 @@ Target churn is under 2% per run on a stable domain *(guess)*; unrequested chang
 
 No public benchmark covers ontology plus instance extraction from sales or support calls, so the plan is three layers: public benchmarks for comparability, a synthetic known-answer set for scale, and a small real annotated set that is the release authority.
 
-```mermaid
-flowchart TB
-  L1["Layer 1: public benchmarks<br/>comparability per component"] --> USE["Scores per release"]
-  L2["Layer 2: synthetic known-answer set<br/>scale and regression"] --> USE
-  L3["Layer 3: real annotated set<br/>release authority"] --> USE
-  L3 --> SPLIT["60/20/20: dev, test, locked holdout"]
-  PROD["Production corrections"] -- "adjudicated" --> L3
-```
+[![Diagram: Gold sets](diagrams/02-evaluation-criteria/02-gold-sets.svg)](diagrams/02-evaluation-criteria/02-gold-sets.d2)
 
 **Layer 1: public benchmarks (comparability, per component).**
 

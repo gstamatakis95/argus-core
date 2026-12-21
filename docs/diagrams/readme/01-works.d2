@@ -1,0 +1,18 @@
+# README.md: How it works
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+S: "Calls, files,\nwiki pages"
+A: "Agents\ndiscover the schema,\nextract the facts"
+G: "Bitemporal\nknowledge graph" {shape: cylinder}
+U: "Workbench, Ask,\nAPI, MCP, exports"
+P: "People" {style.border-radius: 999}
+
+S -> A
+A -> G: "usable at once,\ntagged UNREVIEWED"
+G -> U
+P -> G: "fix, merge, accept, reject"
+G -> A: "locks and learned rules"

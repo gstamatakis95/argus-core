@@ -1,0 +1,29 @@
+# docs/16-ask-the-graph.md: Where the code is
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+UI: "static/app" {
+  J: "js/ask.js\nAskView, citations, chips, timeline strip"
+  C: "ask.css\nloaded by ask.js"
+}
+PY: "src/ontosvc" {
+  A: "ask.py\nunderstand, read, select, write, routes, MCP tool"
+  T: "asktime.py\ntime expressions and their axis"
+  RP: "evals/replay.py\nthe dated demo"
+}
+EX: "explore.py facts\n(Elasticsearch views or in-process)"
+SR: "search/api.py run_search\n(fallback only)"
+TA: "temporal_api.py timeline, labels"
+BT: "bitemporal log\nlearned(), versions_of()"
+CL: "backends/claude.py _call"
+
+UI.J -> PY.A
+PY.A -> PY.T
+PY.A -> EX
+PY.A -> SR
+PY.A -> TA
+PY.A -> BT
+PY.A -> CL: "optional" {style.stroke-dash: 3}

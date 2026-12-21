@@ -1,0 +1,28 @@
+# docs/05-evaluation-report.md: Live Claude backend
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+X: "Open extraction on train\nHaiku, parallel, cached"
+V: "Raw vocabulary\ntype words, predicate wordings per type signature"
+T: "Type pass x3\nclass, value or drop; canonical word; parent"
+PV: "Predicate pass x3\ncanonical wording, inverse, single-valued"
+M1: "Majority vote" {shape: hexagon}
+O: "Observations\nmerge edges, parent hints, literal types"
+C: "Class clusters\nevidence thresholds, pairwise checks"
+H: "Hierarchy\nstated, cover rule, head noun, voted parents; Opus picks"
+PR: "Properties\ndomain and range, cardinality, datatype, keys"
+CS: "Change set, applied at once\nhumans correct afterwards"
+
+X -> V
+V -> T
+T -> PV
+T -> M1
+PV -> M1
+M1 -> O
+O -> C
+C -> H
+H -> PR
+PR -> CS

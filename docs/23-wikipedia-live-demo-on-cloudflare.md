@@ -20,34 +20,7 @@ Constraints carried over from earlier decisions: no graph database; Postgres is 
 6. **Valid time comes from the world (qualifiers or text). Transaction time is the revision timestamp:** the moment Wikipedia started believing the claim. A revert is a correction on the transaction axis, not a change in the world. This makes "what did Wikipedia say about X on 1 March 2025" a native as-of query.
 7. **There is one pipeline, not a batch job plus a stream.** The historical backfill is a replayer that feeds old revisions, in timestamp order, into the same queue the live stream uses.
 
-```mermaid
-flowchart LR
-  subgraph Sources["Wikimedia"]
-    ES["EventStreams<br/>recentchange (SSE)"]
-    WD["Wikidata<br/>entity JSON, SPARQL"]
-    WP["Wikipedia<br/>revisions, diffs (REST)"]
-  end
-  subgraph CF["Cloudflare"]
-    TAP["Stream tap<br/>Durable Object"]
-    DEB["Per-page debounce<br/>Durable Objects"]
-    Q["Queues"]
-    GATE["Gate Worker<br/>Wikidata, infobox, LLM?"]
-    SVC["ontosvc<br/>Container (Python)"]
-    UI["Workbench UI<br/>Workers static assets"]
-    R2[("R2<br/>raw event archive")]
-    PG[("Postgres 18<br/>self-hosted in the same Container,<br/>WAL and backups in R2")]
-    OBX["Outbox relay<br/>(in the app Container)"]
-    ESC[("Elasticsearch<br/>own Container,<br/>snapshots in R2")]
-  end
-  ES --> TAP --> DEB --> Q --> GATE --> SVC --> PG
-  TAP --> R2
-  WD --> GATE
-  WP --> SVC
-  UI --> SVC
-  PG -- "WAL every 15 s" --> R2
-  PG -- outbox --> OBX --> ESC
-  SVC -- "search" --> ESC
-```
+[![Diagram: The answer in short](diagrams/23-wikipedia-live-demo-on-cloudflare/01-answer-short.svg)](diagrams/23-wikipedia-live-demo-on-cloudflare/01-answer-short.d2)
 
 ## 1. Data sources and the demo slice
 
@@ -88,22 +61,7 @@ A second slice that could be swapped in is football clubs and their managers and
 
 ## 2. How Wikipedia's time maps onto valid time and transaction time
 
-```mermaid
-flowchart TB
-  subgraph Valid["Valid time: when it was true in the world"]
-    V1["Wikidata qualifiers<br/>P580 start, P582 end, P585 point in time<br/>with their precision (year, month, day)"]
-    V2["Infobox fields with dates<br/>e.g. 'key_people = Tim Cook (CEO, 2011–)'"]
-    V3["Prose: Claude or the rule resolver<br/>'In March 2024 the company moved its HQ to…'"]
-    V4["Nothing stated:<br/>valid_from unknown, lower bound = first revision<br/>time_source = assumed"]
-  end
-  subgraph Tx["Transaction time: when the record believed it"]
-    T1["tx_from = timestamp of the revision<br/>that first asserted the claim"]
-    T2["tx_to = timestamp of the revision<br/>that removed or corrected it"]
-    T3["ingested_at = our wall clock<br/>(audit only, measures lag)"]
-  end
-  V1 & V2 & V3 & V4 --> F["one fact version<br/>(valid_from, valid_to, tx_from, tx_to)"]
-  T1 & T2 & T3 --> F
-```
+[![Diagram: 2. How Wikipedia's time maps onto valid time and transaction time](diagrams/23-wikipedia-live-demo-on-cloudflare/02-2-wikipedia-s-time-maps.svg)](diagrams/23-wikipedia-live-demo-on-cloudflare/02-2-wikipedia-s-time-maps.d2)
 
 ### The rule
 
@@ -125,72 +83,13 @@ The alternative, using our ingest time as transaction time, is purer but kills t
 | Page moved or renamed | "Facebook, Inc." to "Meta Platforms" | the rename itself is a fact with a valid time | `rev_dt` | alias plus a `name` fact |
 | Wikidata items merged | duplicate item redirected | none | `rev_dt` | existing `merged` status, `MERGED_INTO` |
 
-```mermaid
-stateDiagram-v2
-  [*] --> Pending: edit arrives
-  Pending --> Pending: more edits within 15 min (debounce)
-  Pending --> Dropped: head sha1 = base sha1 (net no-op, revert inside window)
-  Pending --> Extract: quiet for 15 min, or 60 min max
-  Extract --> Believed: facts written, tx_from = rev_dt
-  Believed --> Corrected: later revert or fix, tx_to = rev_dt of the fix
-  Believed --> Ended: world change, valid_to set
-  Dropped --> [*]
-  Corrected --> [*]
-  Ended --> [*]
-```
+[![Diagram: What each kind of edit means](diagrams/23-wikipedia-live-demo-on-cloudflare/03-each-kind-edit-means.svg)](diagrams/23-wikipedia-live-demo-on-cloudflare/03-each-kind-edit-means.d2)
 
 The 15-minute debounce does two jobs. Most vandalism on popular pages is reverted within minutes, so it never reaches the LLM. A burst of edits by one editor becomes one diff from the first base revision to the last head. When the head sha1 equals the base sha1, the burst undid itself and costs nothing.
 
 ## 3. How each piece maps onto Cloudflare
 
-```mermaid
-flowchart TB
-  subgraph Edge["Cloudflare Workers platform"]
-    direction TB
-    TAP["StreamTap DO<br/>holds the SSE connection,<br/>stores Last-Event-ID,<br/>alarm reconnects every 30 s if dead"]
-    WL[("KV: watchlist<br/>~7,200 Wikidata ids,<br/>496 enwiki page ids")]
-    ARC[("R2: raw events<br/>NDJSON per hour")]
-    PD["PageDebouncer DO<br/>one per page,<br/>alarm after 15 quiet minutes"]
-    RP["Replayer DO<br/>walks history cursors<br/>with alarms (backfill)"]
-    QI[["Queue: page-jobs"]]
-    QD[["Dead-letter queue"]]
-    GW["Gate Worker (consumer)<br/>Wikidata diff, infobox parse,<br/>decides whether the LLM is needed"]
-    QX[["Queue: text-jobs"]]
-    API["API Worker<br/>routes, auth, static UI"]
-    AI["Workers AI<br/>embeddings (EmbeddingGemma)"]
-    ESR["es.internal route<br/>(Worker binding)"]
-  end
-  subgraph Ctr["Cloudflare Container (one instance, durable_object policy)"]
-    SVC["ontosvc (FastAPI, unchanged Python)<br/>extraction, resolution, alerts, Ask,<br/>bitemporal writes"]
-    PG[("Postgres 18<br/>data, versions, outbox<br/>localhost:5432")]
-    WALG["WAL-G<br/>archive_command, restore_command"]
-    OR["outbox relay process"]
-  end
-  subgraph Ctr2["Cloudflare Container (Elasticsearch DO)"]
-    ESN[("Elasticsearch 9<br/>BM25 + kNN,<br/>versions index")]
-  end
-  BK[("R2: WAL segments,<br/>base backups,<br/>ES snapshots")]
-  LLM["Claude API<br/>Haiku 5.5"]
-
-  TAP -- filter --> WL
-  TAP --> ARC
-  TAP --> PD --> QI
-  RP --> QI
-  QI --> GW
-  GW -- "structured facts (free)" --> SVC
-  GW -- "prose changed" --> QX --> SVC
-  QI -. "after 5 failures" .-> QD
-  SVC --> LLM
-  SVC -- "localhost" --> PG
-  PG --> WALG --> BK
-  API -- "reads, writes, Ask, review actions" --> SVC
-  SVC --> AI
-  PG -- "outbox rows" --> OR
-  OR -- "_bulk to es.internal" --> ESR
-  SVC -- "http://es.internal:9200<br/>interceptOutboundHttp" --> ESR
-  ESR -- "getTcpPort(9200).fetch()" --> ESN
-  ESN -- "snapshot repository" --> BK
-```
+[![Diagram: 3. How each piece maps onto Cloudflare](diagrams/23-wikipedia-live-demo-on-cloudflare/04-3-each-piece-maps-onto.svg)](diagrams/23-wikipedia-live-demo-on-cloudflare/04-3-each-piece-maps-onto.d2)
 
 | Piece | Cloudflare product | Why it fits | Limits that matter (checked December 2026) |
 | --- | --- | --- | --- |
@@ -248,34 +147,7 @@ No. We checked the current Cloudflare docs and changelog on 21 December 2026. D1
 
 ### The recommended design
 
-```mermaid
-flowchart TB
-  subgraph DO["Database Durable Object (one, named 'db')"]
-    CTL["controller<br/>start / restore, alarms,<br/>snapshot handles in DO storage"]
-  end
-  subgraph C["Container: durable_object policy, standard-2 (1 vCPU, 6 GiB, 12 GB disk)"]
-    SUP["supervisor (s6 or tini)"]
-    PG[("Postgres 18<br/>data, versions, outbox<br/>on local disk")]
-    APP["ontosvc<br/>(FastAPI)"]
-    WG["WAL-G"]
-    SUP --> PG
-    SUP --> APP
-    APP -- "localhost:5432" --> PG
-    PG -- "archive_command<br/>every segment or 15 s" --> WG
-  end
-  subgraph R2["R2 bucket (S3 API)"]
-    WAL[("WAL segments,<br/>compressed")]
-    BB[("base backups,<br/>delta")]
-  end
-  SNAP[("Container snapshot<br/>filesystem, 30-day TTL,<br/>renewed on restore")]
-  CTL -- "start(containerSnapshot)" --> C
-  CTL -- "alarm every 6 h or 1 GB of WAL:<br/>exec wal-g backup-push" --> WG
-  CTL -- "after each base backup:<br/>snapshotContainer()" --> SNAP
-  WG --> WAL
-  WG --> BB
-  W["Workers (API, Gate)"] -- "getTcpPort(8000).fetch()<br/>HTTP to ontosvc" --> APP
-  W -. "getTcpPort(5432).connect()<br/>raw TCP, read-only role (optional)" .-> PG
-```
+[![Diagram: The recommended design](diagrams/23-wikipedia-live-demo-on-cloudflare/05-recommended-design.svg)](diagrams/23-wikipedia-live-demo-on-cloudflare/05-recommended-design.d2)
 
 Why ontosvc and Postgres share one container: Workers can open HTTP and raw TCP connections into a container through its Durable Object (`getTcpPort(port).fetch()` and `.connect()`). But Cloudflare documents no way for one container to open a TCP connection to another. A container's outbound intercepts cover HTTP only, so HTTP can be routed to another container through a Worker (that is how ontosvc reaches Elasticsearch, section 3b), but the Postgres wire protocol cannot. So ontosvc talks to Postgres over localhost. The Workers talk to ontosvc over HTTP. A read-only Worker can open a raw TCP connection to Postgres through the Durable Object if we ever need one. Hyperdrive does not apply here, because it needs a database reachable on a network address.
 
@@ -293,31 +165,7 @@ Settings that matter:
 
 ### What happens when the container goes away
 
-```mermaid
-sequenceDiagram
-  autonumber
-  participant CF as Cloudflare host
-  participant C as Container (Postgres + ontosvc)
-  participant D as Database DO
-  participant R as R2
-  participant P as Ingest pipeline (Queues, StreamTap)
-  Note over CF,C: Planned drain (host restart, rollout)
-  CF->>C: SIGTERM, up to 15 min grace
-  C->>C: stop ontosvc, pg_ctl stop -m fast
-  C->>R: push last WAL segment
-  C-->>D: monitor() settles
-  D->>C: start(containerSnapshot) on a new host
-  C->>R: wal-fetch from the snapshot's backup point to the end
-  C->>C: Postgres opens, nothing lost
-  Note over CF,C: Crash (OOM, host failure)
-  CF--xC: container dies without warning
-  D->>C: start(containerSnapshot)
-  C->>R: wal-fetch to the last archived segment
-  Note over C: commits from the last ≤ 15 s are gone
-  C->>P: read ingest_cursor (last applied job id)
-  P->>C: queues re-deliver unacked jobs, StreamTap replays R2 events after the cursor
-  Note over C,P: Wikipedia and Wikidata data is complete again
-```
+[![Diagram: What happens when the container goes away](diagrams/23-wikipedia-live-demo-on-cloudflare/06-happens-when-container-goes-away.svg)](diagrams/23-wikipedia-live-demo-on-cloudflare/06-happens-when-container-goes-away.d2)
 
 The pipeline makes the crash window harmless for ingested data. Each job writes its facts and the job's `(page, head_rev)` key into an `ingest_cursor` table in the same transaction. A job whose transaction was lost was never acked from the queue, so the queue delivers it again. And because writes are idempotent by `(page, head_rev, fact key)`, replaying anything twice writes nothing new. The only things a crash can lose for good are human review actions from the last 15 seconds. To protect those too, the API Worker puts review actions on a Queue before ontosvc applies them, so they are delivered again in the same way (an op id makes them idempotent).
 
@@ -325,14 +173,7 @@ One limit to know: the disk. An instance has at most 20 GB, so Postgres can hold
 
 ### Citus on Containers: why it is blocked
 
-```mermaid
-flowchart LR
-  CO["Citus coordinator<br/>container A"] -- "needs Postgres TCP<br/>to every worker" --x W1["Citus worker<br/>container B"]
-  CO --x W2["Citus worker<br/>container C"]
-  WK["Worker / Durable Object"] -- "getTcpPort().connect()<br/>works into one container" --> CO
-  WK --> W1
-  WK --> W2
-```
+[![Diagram: Citus on Containers: why it is blocked](diagrams/23-wikipedia-live-demo-on-cloudflare/07-citus-containers-why-blocked.svg)](diagrams/23-wikipedia-live-demo-on-cloudflare/07-citus-containers-why-blocked.d2)
 
 Citus needs the coordinator to open many Postgres connections to every worker node, and the workers need them to each other for repartition joins. A Worker can open TCP into any container, but a container cannot open TCP to another container. Inbound TCP to Workers through Spectrum is in private beta. It might one day allow a container to dial a Worker that relays to another container, but relaying every shard query through a Worker would be slow and fragile. Running all Citus nodes in one container is possible, but pointless: one machine with 4 vCPUs and 20 GB of disk is not scale-out.
 
@@ -347,26 +188,7 @@ So for scale-out on Cloudflare only, the choices today are:
 
 George decided (21 December 2026) that the demo should have the same split as the full system: Postgres (later Citus) holds the data, and Elasticsearch does text and vector search. pgvector is dropped.
 
-```mermaid
-flowchart LR
-  subgraph App["Container: Postgres + ontosvc + relay"]
-    W["ontosvc write<br/>one transaction"]
-    T[("data tables<br/>versions")]
-    O[("outbox<br/>id, txid, kind, key, vid, doc")]
-    R["relay process<br/>(supervised, same image)"]
-    W --> T
-    W --> O
-    R -- "rows with txid below<br/>pg_snapshot_xmin" --> O
-  end
-  ROUTE["Worker route<br/>es.internal"]
-  subgraph ESC["Container: Elasticsearch 9, own Durable Object"]
-    IDX[("current index per kind<br/>versions index<br/>_relay position doc")]
-  end
-  SNAP[("R2: ES snapshot repository<br/>hourly via SLM")]
-  R -- "_bulk, version_type=external_gte<br/>plus the new relay position" --> ROUTE --> IDX
-  IDX --> SNAP
-  Q["ontosvc search<br/>BM25 + kNN,<br/>fusion in Python"] --> ROUTE
-```
+[![Diagram: 3b. Elasticsearch in a Container, kept in step by an outbox relay](diagrams/23-wikipedia-live-demo-on-cloudflare/08-3b-elasticsearch-container-kept-step.svg)](diagrams/23-wikipedia-live-demo-on-cloudflare/08-3b-elasticsearch-container-kept-step.d2)
 
 How it works:
 
@@ -395,38 +217,7 @@ Sizing and limits for the demo:
 
 George's rule (21 December 2026): the stack must first work on a local Kubernetes cluster before it moves to Cloudflare, and the demo must always be playable locally. So every Cloudflare piece has a local stand-in, the images are the same, and the Cloudflare-specific code sits behind small adapters.
 
-```mermaid
-flowchart TB
-  subgraph Local["Local: kind or k3d cluster (laptop or CI)"]
-    direction TB
-    LE["edge Deployment<br/>workerd via Miniflare (wrangler dev)<br/>StreamTap, PageDebouncer, Replayer DOs,<br/>Queues, KV, Gate Worker, API Worker, UI"]
-    LA["app StatefulSet (PVC)<br/>Postgres 18 + ontosvc + relay<br/>same image"]
-    LS["es StatefulSet (PVC)<br/>Elasticsearch 9, same image"]
-    LM[("MinIO<br/>stands in for R2:<br/>WAL, base backups,<br/>ES snapshots, event archive")]
-    LX["embedder: EmbeddingGemma<br/>on CPU (open weights)"]
-    LF[("recorded events<br/>NDJSON fixture")]
-    LE -- "SVC_URL (k8s Service)" --> LA
-    LA -- "es.internal Service" --> LS
-    LA --> LM
-    LS --> LM
-    LF --> LE
-    LA --> LX
-  end
-  subgraph CFP["Cloudflare"]
-    direction TB
-    CE["Workers, Durable Objects, Queues, KV,<br/>static assets"]
-    CA["Container: same app image<br/>(Database DO)"]
-    CS["Container: same ES image<br/>(Elasticsearch DO)"]
-    CR[("R2")]
-    CX["Workers AI<br/>EmbeddingGemma"]
-    CE -- "container binding" --> CA
-    CA -- "es.internal via intercept" --> CS
-    CA --> CR
-    CS --> CR
-    CA --> CX
-  end
-  Local == "same images, same Worker code,<br/>adapters choose the binding" ==> CFP
-```
+[![Diagram: 3c. Local Kubernetes first, and always playable locally](diagrams/23-wikipedia-live-demo-on-cloudflare/09-3c-local-kubernetes-first-always.svg)](diagrams/23-wikipedia-live-demo-on-cloudflare/09-3c-local-kubernetes-first-always.d2)
 
 | Cloudflare piece | Local stand-in | Adapter needed |
 | --- | --- | --- |
@@ -464,36 +255,13 @@ The repository's own SaaS evaluation run made 242 model calls with 1,064,861 inp
 | E. B on Workers AI `qwen3-30b-a3b` | as B | 2,000 / 800 | $0.0004, and the first ~290 calls a day fit in the 10,000 free neurons | $20/day | $0 within the free allocation |
 | F. B through the Batch API (backfill only) | as B | as B | $0.0003 | not for live | backfill only |
 
-```mermaid
-xychart-beta
-  title "LLM cost per day if every English Wikipedia article edit were read ($)"
-  x-axis ["A whole article", "B changed paragraphs", "C B + gates", "E Workers AI", "D Wikidata only"]
-  y-axis "US dollars per day" 0 --> 180
-  bar [165, 32, 11, 20, 0]
-```
+[![Diagram: Options per edit](diagrams/23-wikipedia-live-demo-on-cloudflare/10-options-per-edit.svg)](diagrams/23-wikipedia-live-demo-on-cloudflare/10-options-per-edit.chart.yaml)
 
 The whole firehose is out of reach on the current budget whatever the option. The slice with option C costs about 3 cents a day.
 
 ### The gates, in order
 
-```mermaid
-flowchart TD
-  E["debounced page job<br/>(base rev to head rev)"] --> S{"head sha1 = base sha1?"}
-  S -- yes --> X1["drop: the burst undid itself"]
-  S -- no --> W{"Wikidata item?"}
-  W -- yes --> WD["diff statements and qualifiers<br/>write facts, no model ($0)"]
-  W -- no --> B{"bot, or only categories,<br/>references, templates, whitespace?"}
-  B -- yes --> X2["record the revision, no extraction"]
-  B -- no --> IB{"infobox changed?"}
-  IB -- yes --> IP["parse infobox fields<br/>(mwparserfromhell), map to properties ($0)"]
-  IB -- no --> P{"prose changed by more than<br/>a sentence in a section we care about?"}
-  IP --> P
-  P -- no --> X3["done"]
-  P -- yes --> K{"does the changed text mention<br/>a slice entity or a watched property?"}
-  K -- no --> X3
-  K -- yes --> L["LLM extraction on the diff window<br/>Haiku 5.5, schema in a cached prefix"]
-  L --> V["verify against Wikidata where it overlaps:<br/>agree = confidence up, disagree = change alert"]
-```
+[![Diagram: The gates, in order](diagrams/23-wikipedia-live-demo-on-cloudflare/11-gates-order.svg)](diagrams/23-wikipedia-live-demo-on-cloudflare/11-gates-order.d2)
 
 Further levers, roughly in order of value:
 
@@ -518,33 +286,7 @@ This fits, but there is no room for a second large run. Every live run that call
 
 ## 5. The live path, step by step
 
-```mermaid
-sequenceDiagram
-  autonumber
-  participant ES as EventStreams
-  participant TAP as StreamTap DO
-  participant PD as PageDebouncer DO
-  participant Q as Queue page-jobs
-  participant G as Gate Worker
-  participant WM as Wikimedia APIs
-  participant S as ontosvc Container
-  participant PG as Postgres
-  ES->>TAP: SSE event (id, wiki, page, rev, sha1, bot)
-  TAP->>TAP: in watchlist? else drop
-  TAP->>PD: append(rev, sha1, rev_dt)
-  Note over TAP: every 100 events or 5 s:<br/>save Last-Event-ID, append to R2
-  PD->>PD: set alarm now + 15 min (cap 60 min after first)
-  PD->>Q: job(page, base_rev, head_rev, revs[])
-  Q->>G: batch of jobs
-  G->>WM: Wikidata entity JSON at base and head
-  G->>S: structured facts (no model)
-  G->>WM: Wikipedia compare(base, head) with OAuth token
-  G->>S: diff windows that pass the gates
-  S->>S: extract (Haiku), resolve, verify against Wikidata
-  S->>PG: one transaction: versions with tx_from = rev_dt, ingested_at = now
-  S-->>G: ack
-  G-->>Q: ack (or retry, dead-letter after 5)
-```
+[![Diagram: 5. The live path, step by step](diagrams/23-wikipedia-live-demo-on-cloudflare/12-5-live-path-step-step.svg)](diagrams/23-wikipedia-live-demo-on-cloudflare/12-5-live-path-step-step.d2)
 
 Properties this gives:
 
@@ -555,22 +297,7 @@ Properties this gives:
 
 ### The backfill uses the same path
 
-```mermaid
-flowchart LR
-  subgraph Hist["History (Phase 1 and 2)"]
-    WDH["Wikidata revisions<br/>of the 7,200 items"]
-    WPH["Wikipedia snapshots<br/>of 100 articles, quarterly"]
-  end
-  RP["Replayer DO<br/>cursor per page,<br/>oldest first, alarms pace it<br/>to the rate limit"]
-  LIVE["StreamTap DO<br/>(Phase 3)"]
-  Q[["Queue page-jobs"]]
-  REST["gates, ontosvc, Postgres<br/>(identical for both)"]
-  WDH --> RP
-  WPH --> RP
-  RP --> Q
-  LIVE --> Q
-  Q --> REST
-```
+[![Diagram: The backfill uses the same path](diagrams/23-wikipedia-live-demo-on-cloudflare/13-backfill-uses-same-path.svg)](diagrams/23-wikipedia-live-demo-on-cloudflare/13-backfill-uses-same-path.d2)
 
 The replayer finishes a page's history before that page goes live, so transaction times stay in order. There is one code path to test, and "rebuild from scratch" is "reset the cursors".
 
@@ -582,24 +309,7 @@ The current `main` stores everything in Neo4j (doc 22). George has since ruled o
 2. **Every write is one transaction in Postgres**: the versions rows, the projection rows and an outbox row, which the relay carries to Elasticsearch (section 3b) without Debezium or Kafka.
 3. **Search lives in Elasticsearch**, as in the full system: BM25 and kNN on documents that carry both time axes, so as-of searches are filters. Postgres needs no search indexes and no pgvector.
 
-```mermaid
-flowchart LR
-  subgraph Now["Demo (Phases 1 to 3): Cloudflare only"]
-    A1["ontosvc"] -- localhost --> P1[("Postgres 18 in the same Container")]
-    P1 -- "outbox relay" --> E1[("Elasticsearch<br/>Container")]
-    A1 -- "search" --> E1
-    P1 -- "WAL-G" --> R1[("R2")]
-    W1["Workers"] -- "HTTP via the Durable Object" --> A1
-  end
-  subgraph Later["Scale-out (Phase 4), once containers can reach each other"]
-    A2["ontosvc"] --> C[("Citus coordinator<br/>container")]
-    C --> S1[("worker 1<br/>container")]
-    C --> S2[("worker 2<br/>container")]
-    C --> S3[("worker n<br/>container")]
-    C & S1 & S2 & S3 -- "WAL-G each" --> R2b[("R2")]
-  end
-  Now -- "same schema,<br/>create_distributed_table,<br/>copy" --> Later
-```
+[![Diagram: 6. Storage: single Postgres now, Citus later](diagrams/23-wikipedia-live-demo-on-cloudflare/14-6-storage-single-postgres-now.svg)](diagrams/23-wikipedia-live-demo-on-cloudflare/14-6-storage-single-postgres-now.d2)
 
 Each Citus node in that picture would be the single-node design from section 3a: its own Durable Object, its own WAL in R2. The only missing piece is the network between the containers.
 
@@ -607,29 +317,7 @@ The store code needs a Postgres backend again. `db/backends.py` has `Neo4jBacken
 
 ## 7. Phases
 
-```mermaid
-gantt
-  title Phases from a local cluster to live ingestion on Cloudflare (durations are estimates)
-  dateFormat YYYY-MM-DD
-  axisFormat %d %b
-  section Phase L: local Kubernetes, no model calls
-  kind cluster, images, MinIO, Miniflare edge    :l1, 2027-01-04, 4d
-  Postgres + WAL-G, Elasticsearch + relay, drills :l2, after l1, 4d
-  StreamTap from the laptop, 7-day tap, fixture  :l3, after l1, 7d
-  section Phase 1: Wikidata only, $0 (local)
-  Postgres backend (follows the Citus schema)    :p1a, after l2, 5d
-  Wikidata slice and its history via replayer    :p1b, after p1a, 4d
-  section Phase 2: text backfill, about $0.85 (local)
-  Gates and infobox parser                       :p2a, after p1b, 4d
-  Calibration and backfill of 100 articles       :p2b, after p2a, 4d
-  section Phase 3: live (local)
-  Debouncers, live tap, 72-hour soak             :p3, after p2b, 5d
-  section Phase C: move to Cloudflare
-  Workers, DOs, Queues, two Containers, R2       :c1, after p3, 4d
-  Restore drills and gates on Cloudflare         :c2, after c1, 3d
-  section Phase 4: scale-out, later
-  Citus, wider slice, new budget                 :p4, after c2, 10d
-```
+[![Diagram: 7. Phases](diagrams/23-wikipedia-live-demo-on-cloudflare/15-7-phases.svg)](diagrams/23-wikipedia-live-demo-on-cloudflare/15-7-phases.chart.yaml)
 
 | Phase | What is built | Exit criteria (all must hold) | LLM cost |
 | --- | --- | --- | --- |

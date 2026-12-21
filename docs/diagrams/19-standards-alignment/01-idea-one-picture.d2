@@ -1,0 +1,28 @@
+# docs/19-standards-alignment.md: The idea in one picture
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+Yours: "Learned ontology" {
+  C: "classes and properties\nlabels, aliases, definitions,\nhierarchy, domain and range"
+}
+Std: "Standard vocabularies (shipped, offline)" {
+  S: "schema.org\n922 classes, 1,468 properties"
+  F: "FIBO + OMG Commons\n2,371 classes, 956 properties"
+  X: "any OWL / RDFS file\nontosvc align add-vocab"
+}
+M: "Matcher\nname, meaning, structure"
+Q: "alignments\nbitemporal" {shape: cylinder}
+UI: "Standards screen\naccept, reject, pick, no equivalent"
+E: "Exports\nOWL, SHACL, SSSOM,\nJSON-LD context, instances"
+
+Yours.C -> M
+Std.S -> M
+Std.F -> M
+Std.X -> M: {style.stroke-dash: 3}
+M -> Q: "ranked candidates\nrelation + confidence + evidence"
+Q -> UI
+UI -> Q: "decisions (never overwritten\nby the matcher)"
+Q -> E

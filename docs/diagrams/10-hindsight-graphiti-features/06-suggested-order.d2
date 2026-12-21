@@ -1,0 +1,24 @@
+# docs/10-hindsight-graphiti-features.md: Suggested order
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+S0: "Storage groundwork\npgvector, tsvector, move list filters to SQL"
+I2: "2 Hybrid search"
+I1: "1 Two timelines, as-of queries"
+I3: "3 Contradiction handling"
+I6: "6 Agent retrieval interface"
+I5: "5 Entity resolution with co-occurrence and keys"
+I4: "4 Entity summaries with evidence"
+P2: "P2 items as demand appears\n7 scopes, 8 delete, 13 webhooks first"
+
+S0 -> I2
+I1 -> I3
+I2 -> I6
+I2 -> I5
+I3 -> I4
+I5 -> I4
+I6 -> P2
+I4 -> P2

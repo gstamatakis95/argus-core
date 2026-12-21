@@ -1,0 +1,19 @@
+# docs/11-knowledge-passes.md: Entity summaries backed by quotes
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+__start_root: {class: start}
+Generated: "Generated" {style.border-radius: 999}
+Written: "Written" {style.border-radius: 999}
+OutOfDate: "OutOfDate" {style.border-radius: 999}
+
+__start_root -> Generated: "first facts arrive"
+Generated -> Generated: "facts change, new version"
+Generated -> Written: "a person edits the text"
+Written -> OutOfDate: "facts change"
+OutOfDate -> Written: "the person edits again"
+Written -> Generated: "handed back"
+OutOfDate -> Generated: "handed back"

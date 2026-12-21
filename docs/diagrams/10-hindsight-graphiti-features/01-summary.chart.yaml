@@ -1,0 +1,11 @@
+# docs/10-hindsight-graphiti-features.md: Summary
+kind: quadrant
+title: Where each project is strong
+quadrants: [Target, 'Governed, hard to query', Neither, 'Fast to query, little governance']
+points:
+- [ontosvc today, 0.2, 0.88]
+- [Graphiti, 0.78, 0.45]
+- [Hindsight, 0.88, 0.22]
+- [ontosvc with P1, 0.7, 0.9]
+x: [Weak retrieval for agents, Strong retrieval for agents]
+y: [Weak schema and governance, Strong schema and governance]

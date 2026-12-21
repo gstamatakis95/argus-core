@@ -1,0 +1,23 @@
+# docs/15-valid-time-from-claude.md: Who is believed
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+A: "Fact from the backend"
+B: "Property is date-valued?" {shape: diamond}
+Z: "No valid time from wording:\nholds from the day of the source"
+C: "time_read" {shape: diamond}
+R: "Use the backend's interval\nrule = backend, or backend+until when it read an end"
+Q: "Rule-based reader on the quote"
+U: "Use the rules' interval"
+
+A -> B
+B -> Z: "yes"
+B -> C: "no"
+C -> R: "read"
+C -> Z: "none"
+C -> Q: "dropped, or unset\n(backend does not read time)"
+Q -> U: "found"
+Q -> Z: "nothing"

@@ -1,0 +1,37 @@
+# docs/23-wikipedia-live-demo-on-cloudflare.md: The gates, in order
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+E: "debounced page job\n(base rev to head rev)"
+S: "head sha1 = base sha1?" {shape: diamond}
+X1: "drop: the burst undid itself"
+W: "Wikidata item?" {shape: diamond}
+WD: "diff statements and qualifiers\nwrite facts, no model (\$0)"
+B: "bot, or only categories,\nreferences, templates, whitespace?" {shape: diamond}
+X2: "record the revision, no extraction"
+IB: "infobox changed?" {shape: diamond}
+IP: "parse infobox fields\n(mwparserfromhell), map to properties (\$0)"
+P: "prose changed by more than\na sentence in a section we care about?" {shape: diamond}
+X3: "done"
+K: "does the changed text mention\na slice entity or a watched property?" {shape: diamond}
+L: "LLM extraction on the diff window\nHaiku 5.5, schema in a cached prefix"
+V: "verify against Wikidata where it overlaps:\nagree = confidence up, disagree = change alert"
+
+E -> S
+S -> X1: "yes"
+S -> W: "no"
+W -> WD: "yes"
+W -> B: "no"
+B -> X2: "yes"
+B -> IB: "no"
+IB -> IP: "yes"
+IB -> P: "no"
+IP -> P
+P -> X3: "no"
+P -> K: "yes"
+K -> X3: "no"
+K -> L: "yes"
+L -> V

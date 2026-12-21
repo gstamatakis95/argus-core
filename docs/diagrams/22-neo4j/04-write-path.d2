@@ -1,0 +1,17 @@
+# docs/22-neo4j.md: The write path
+...@../style
+
+shape: sequence_diagram
+
+C: "caller"
+S: "Store"
+N: "Neo4j (one transaction)"
+C -> S: "1. st.update(assertions, id, status=\"committed\")"
+S -> N: "2. MATCH rows, SET n += \$vals, RETURN properties(n)"
+S -> N: "3. close the open version (tx_to = now)"
+S -> N: "4. CREATE the new version (tx_from = now, prev_vid)"
+S -> N: "5. CREATE oplog entry (seq from _counter)"
+S -> N: "6. links: delete old SUBJECT/OBJECT..., MERGE new ones (one statement)"
+N -> S: "7. commit" {style.stroke-dash: 3}
+S -> C: "8. row as stored" {style.stroke-dash: 3}
+S."backend.generation += 1\n(search notices at once)"

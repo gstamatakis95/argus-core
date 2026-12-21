@@ -1,0 +1,24 @@
+# docs/19-standards-alignment.md: Data model and code
+...@../style
+
+direction: right
+
+ELEMENT: "ELEMENT"
+ALIGNMENT: "ALIGNMENT" {
+  shape: sql_table
+  id: "string"
+  element_id: "string"
+  vocab: "string"
+  term: "string"
+  relation: "string"
+  confidence: "float"
+  signals: "json"
+  status: "string"
+  origin: "string"
+  decided_by: "string"
+  decided_at: "string"
+}
+VOCAB_TERM: "VOCAB_TERM"
+
+ELEMENT -> ALIGNMENT: "has candidates" {source-arrowhead.shape: cf-one-required; target-arrowhead.shape: cf-many}
+VOCAB_TERM -> ALIGNMENT: "is proposed for" {source-arrowhead.shape: cf-one-required; target-arrowhead.shape: cf-many}

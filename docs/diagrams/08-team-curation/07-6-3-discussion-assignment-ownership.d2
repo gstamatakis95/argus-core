@@ -1,0 +1,15 @@
+# docs/08-team-curation.md: 6.3 Discussion, assignment, ownership
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+
+__start_root: {class: start}
+Open: "Open" {style.border-radius: 999}
+Resolved: "Resolved" {style.border-radius: 999}
+
+__start_root -> Open: "someone comments"
+Open -> Open: "reply (thread participants, owner\nand assignee are notified)"
+Open -> Resolved: "anyone resolves"
+Resolved -> Open: "a reply, or reopen"

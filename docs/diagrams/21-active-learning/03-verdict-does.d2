@@ -1,0 +1,18 @@
+# docs/21-active-learning.md: What a verdict does
+...@../style
+
+shape: sequence_diagram
+
+R: "Reviewer"
+API: "Review API"
+A: "Active.sync"
+DB: "Store"
+R -> API: "Reject \"HP-9399 excludes Liability\""
+API -> DB: "fact rejected, tag, block rule, example"
+API."Returns at once. Nothing else waits."
+R -> API: "next page of the queue"
+API -> A: "anything new?"
+A -> DB: "record what the model believed about this fact before the verdict"
+A -> A: "refit on all verdicts"
+A -> DB: "rewrite confidence of unchecked agent facts that moved by 0.02 or more"
+API -> R: "re-ordered queue, \"re-scored 15 unchecked facts\"" {style.stroke-dash: 3}

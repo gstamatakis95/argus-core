@@ -1,0 +1,63 @@
+# docs/04-implementation.md: The service in one picture
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+Sources: "Sources" {
+  T: "Call transcripts\nJSON, VTT, SRT, text"
+  C: "Confluence pages\nstorage format, REST v2"
+}
+Ingestion: "Ingestion" {
+  P: "Parsers\nturns, sections, tables"
+  R: "PII redaction\nstable tokens, reversible map"
+  K: "Chunks with offsets\nidempotent, revisioned"
+}
+Agents: "Agent loops (shared code, pluggable model backend)" {
+  D: "Discovery loop\nfinds schema changes and applies them"
+  Q: "Population loop\nextracts facts against the live schema"
+}
+Governance: "Governance" {
+  CS: "Change sets\ntyped ops with evidence, already applied"
+  RQ: "Review items\nflagged facts, conflicts, re-typing, lock conflicts"
+  TG: "Review tags\nUNREVIEWED, REVIEWED, ACCEPTED, REJECTED"
+  RL: "Rules and locks\nlearned from every decision"
+}
+Store: "Store (PostgreSQL or SQLite)" {
+  OL: "Append-only op log" {shape: cylinder}
+  KB: "Entities, assertions, evidence" {shape: cylinder}
+}
+Interfaces: "Interfaces" {
+  API: "HTTP API"
+  UI: "Review UI"
+  MCP: "MCP server"
+  CLI: "CLI"
+}
+X: "Exports\nOWL, SHACL, LinkML, JSON Schema, SPARQL"
+
+Ingestion.P -> Ingestion.R
+Ingestion.R -> Ingestion.K
+Sources.T -> Ingestion.P
+Sources.C -> Ingestion.P
+Ingestion.K -> Agents.D
+Ingestion.K -> Agents.Q
+Agents.D -> Store.OL: "applied at once"
+Agents.D -> Governance.CS
+Agents.Q -> Store.KB: "available at once"
+Agents.Q -> Governance.RQ: "worth a look"
+Governance.CS -> Store.OL: "human confirms, edits, removes\nlater, as corrections"
+Governance.RQ -> Store.KB: "human confirms, edits, rejects\nlater, as corrections"
+Governance.CS -> Governance.TG
+Governance.RQ -> Governance.TG
+Governance.CS -> Governance.RL
+Governance.RQ -> Governance.RL
+Governance.RL -> Agents.D
+Governance.RL -> Agents.Q
+Store.OL -> Agents.Q: "fold = ontology version"
+Store.OL -> X
+Store.KB -> X
+Interfaces.API -- Interfaces.UI
+Interfaces.MCP -- Interfaces.CLI
+Interfaces -- Governance
+Interfaces -- Store

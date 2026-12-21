@@ -1,0 +1,7 @@
+# docs/13-bitemporal.md: The two axes
+kind: quadrant
+title: One fact on the plane
+quadrants: [What we believe now about now, What we believe now about the past, What we used to believe about the
+    past, What we used to believe about the present]
+x: [Earlier in the world, Later in the world (valid time)]
+y: [We knew less, We know more (transaction time)]

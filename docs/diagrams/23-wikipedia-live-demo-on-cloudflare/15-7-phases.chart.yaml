@@ -1,0 +1,28 @@
+# docs/23-wikipedia-live-demo-on-cloudflare.md: 7. Phases
+kind: schedule
+title: Phases from a local cluster to live ingestion on Cloudflare (durations are estimates)
+sections:
+- name: 'Phase L: local Kubernetes, no model calls'
+  tasks:
+  - {id: l1, name: 'kind cluster, images, MinIO, Miniflare edge', start: '2027-01-04', days: 4}
+  - {id: l2, name: 'Postgres + WAL-G, Elasticsearch + relay, drills', after: l1, days: 4}
+  - {id: l3, name: 'StreamTap from the laptop, 7-day tap, fixture', after: l1, days: 7}
+- name: 'Phase 1: Wikidata only, $0 (local)'
+  tasks:
+  - {id: p1a, name: Postgres backend (follows the Citus schema), after: l2, days: 5}
+  - {id: p1b, name: Wikidata slice and its history via replayer, after: p1a, days: 4}
+- name: 'Phase 2: text backfill, about $0.85 (local)'
+  tasks:
+  - {id: p2a, name: Gates and infobox parser, after: p1b, days: 4}
+  - {id: p2b, name: Calibration and backfill of 100 articles, after: p2a, days: 4}
+- name: 'Phase 3: live (local)'
+  tasks:
+  - {id: p3, name: 'Debouncers, live tap, 72-hour soak', after: p2b, days: 5}
+- name: 'Phase C: move to Cloudflare'
+  tasks:
+  - {id: c1, name: 'Workers, DOs, Queues, two Containers, R2', after: p3, days: 4}
+  - {id: c2, name: Restore drills and gates on Cloudflare, after: c1, days: 3}
+- name: 'Phase 4: scale-out, later'
+  tasks:
+  - {id: p4, name: 'Citus, wider slice, new budget', after: c2, days: 10}
+start: '2027-01-04'

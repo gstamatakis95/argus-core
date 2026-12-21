@@ -1,0 +1,25 @@
+# docs/00-design-overview.md: No batch jobs
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+IN: "Inputs" {
+  L: "Live edits\n(EventStreams)"
+  H: "History\n(replayer: old revisions\nin timestamp order)"
+  U: "Uploads and syncs"
+}
+Q: "One queue" {style.double-border: true}
+X: "Same extraction path"
+PG: "Postgres" {shape: cylinder}
+RL: "Relay\n(continuous)"
+ES: "OpenSearch" {shape: cylinder}
+
+IN.L -> Q
+IN.H -> Q
+IN.U -> Q
+Q -> X
+X -> PG
+PG -> RL
+RL -> ES

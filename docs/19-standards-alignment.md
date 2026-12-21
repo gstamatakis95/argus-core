@@ -12,25 +12,7 @@ Nothing here calls a model. Matching the demo ontology against 5,717 standard te
 
 ## The idea in one picture
 
-```mermaid
-flowchart LR
-  subgraph Yours["Learned ontology"]
-    C["classes and properties<br/>labels, aliases, definitions,<br/>hierarchy, domain and range"]
-  end
-  subgraph Std["Standard vocabularies (shipped, offline)"]
-    S["schema.org<br/>922 classes, 1,468 properties"]
-    F["FIBO + OMG Commons<br/>2,371 classes, 956 properties"]
-    X["any OWL / RDFS file<br/>ontosvc align add-vocab"]
-  end
-  C --> M["Matcher<br/>name, meaning, structure"]
-  S --> M
-  F --> M
-  X -.-> M
-  M -- "ranked candidates<br/>relation + confidence + evidence" --> Q[("alignments<br/>bitemporal")]
-  Q --> UI["Standards screen<br/>accept, reject, pick, no equivalent"]
-  UI -- "decisions (never overwritten<br/>by the matcher)" --> Q
-  Q --> E["Exports<br/>OWL, SHACL, SSSOM,<br/>JSON-LD context, instances"]
-```
+[![Diagram: The idea in one picture](diagrams/19-standards-alignment/01-idea-one-picture.svg)](diagrams/19-standards-alignment/01-idea-one-picture.d2)
 
 Three rules hold everywhere:
 
@@ -66,33 +48,7 @@ It is stored in the state directory, appears as a third column on the screen, an
 
 For a learned element *e* and a standard term *t* of the same kind, four signals in [0, 1]:
 
-```mermaid
-flowchart TB
-  subgraph N["name"]
-    n1["equal normalised names = 1<br/>(label, or an alias at 0.92)"]
-    n2["else IDF-weighted token overlap;<br/>a qualifier of theirs that our own<br/>description supports does not count against"]
-    n3["character trigrams for spelling variants"]
-  end
-  subgraph H["head"]
-    h1["their name is the head of ours<br/>auto policy → policy<br/>(we are the narrower thing)"]
-  end
-  subgraph Me["meaning"]
-    m1["IDF-weighted cosine of the two definitions"]
-    m2["our definition uses their name"]
-    m3["optional: sentence-embedding cosine,<br/>as standard deviations above the mean"]
-  end
-  subgraph St["structure"]
-    s1["class: sits under the match of our parent"]
-    s2["class: our properties exist on their class"]
-    s3["property: domain fits the match of our domain class"]
-    s4["property: range fits the datatype or the range class"]
-  end
-  N --> R
-  H --> R
-  Me --> R
-  St --> R
-  R["raw = (0.62 · max(name, 0.8 · head) + 0.38 · meaning) · guard<br/>+ 0.24 · (structure − 0.5)<br/>guard = 0.7 + 0.3 · min(1, meaning / 0.3)"] --> K["confidence = σ(a · raw + b)<br/>fitted on labelled data"]
-```
+[![Diagram: The matcher](diagrams/19-standards-alignment/02-matcher.svg)](diagrams/19-standards-alignment/02-matcher.d2)
 
 - **guard** discounts a name that matches with no support from the definitions. This is the homonym problem: a SaaS
   *account* ("an organization that pays for a subscription") has the same name as FIBO's `Account` ("container for
@@ -172,24 +128,7 @@ matcher that makes them worse fails CI.
 
 A new entry, **Standards**, sits under Ontology in the navigation (`#/standards`).
 
-```mermaid
-stateDiagram-v2
-  [*] --> nothing: matcher finds no candidate
-  [*] --> unsure: best candidate under 0.5
-  [*] --> suggested: best candidate at 0.5 or more
-  suggested --> accepted: Accept (A), bulk accept, or ✓ in the list
-  unsure --> accepted: Accept
-  nothing --> accepted: pick a term by hand
-  suggested --> suggested: Reject (X), next candidate moves up
-  suggested --> no_equivalent: No equivalent (N)
-  unsure --> no_equivalent: No equivalent (N)
-  nothing --> no_equivalent: No equivalent (N)
-  accepted --> suggested: Undo (U)
-  no_equivalent --> suggested: Undo (U)
-  accepted --> accepted: change the relation
-  note right of accepted: exported
-  note right of no_equivalent: never asked again
-```
+[![Diagram: Reviewing: the Standards screen](diagrams/19-standards-alignment/03-reviewing-standards-screen.svg)](diagrams/19-standards-alignment/03-reviewing-standards-screen.d2)
 
 What is on the screen:
 
@@ -229,18 +168,7 @@ so has both time axes like every other table.
 
 ## Exports
 
-```mermaid
-flowchart LR
-  A[("alignments")] --> O
-  T[("review_tags")] --> O
-  T --> I
-  ON["ontology version"] --> O["OWL (Turtle)<br/>classes, properties,<br/>rev:status on each,<br/>skos + owl mapping axioms"]
-  ON --> SH["SHACL shapes<br/>now with sh:name and sh:description"]
-  A --> SS["SSSOM TSV<br/>one row per accepted mapping"]
-  A --> CX["JSON-LD context<br/>labels → standard IRIs"]
-  A --> I["Instances (Turtle or JSON-LD)<br/>entities also typed with the mapped classes,<br/>facts repeated with the mapped properties,<br/>rev:status on each entity"]
-  KB[("entities and facts")] --> I
-```
+[![Diagram: Exports](diagrams/19-standards-alignment/04-exports.svg)](diagrams/19-standards-alignment/04-exports.d2)
 
 From the screen (**Export** opens a drawer with a preview of each file, mappings and review lines highlighted), from
 the API, or from the command line:
@@ -311,24 +239,7 @@ schema.org or FIBO.
 
 ## Data model and code
 
-```mermaid
-erDiagram
-  ELEMENT ||--o{ ALIGNMENT : "has candidates"
-  VOCAB_TERM ||--o{ ALIGNMENT : "is proposed for"
-  ALIGNMENT {
-    string id
-    string element_id "class or property"
-    string vocab "schema, fibo, ..."
-    string term "CURIE, or - for no equivalent"
-    string relation "exactMatch ... relatedMatch"
-    float confidence
-    json signals "name, head, meaning, structure, why"
-    string status "suggested, accepted, rejected, no_match"
-    string origin "agent or human"
-    string decided_by
-    string decided_at
-  }
-```
+[![Diagram: Data model and code](diagrams/19-standards-alignment/05-data-model-code.svg)](diagrams/19-standards-alignment/05-data-model-code.d2)
 
 One accepted row at most per element and vocabulary. Rows go through `Store.insert / update / delete`, so each has
 a version history on both time axes.

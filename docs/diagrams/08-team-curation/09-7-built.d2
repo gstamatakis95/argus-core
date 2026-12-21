@@ -1,0 +1,40 @@
+# docs/08-team-curation.md: 7. How it is built
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+Browser: "Browser" {
+  T: "team.js\nidentity, heartbeat, marks,\ndiscussion, assign, views, export"
+  W: "work.js: inbox, discussions, team"
+  PJ: "proposals.js"
+  QJ: "quality.js: quality, glossary"
+  RJ: "review.js: next, conflicts"
+  HJ: "history.js: compare"
+}
+Service: "ontosvc (FastAPI)" {
+  G: "TeamGate (ASGI middleware)\nidentity, role check,\nstale-edit check, signs the write"
+  TR: "team.py\n/ui/team routes"
+  X: "explore.py /ui"
+  A: "api.py"
+  R: "review.py\nlocks, rules, audit log"
+  S: "store\ncore tables" {shape: cylinder}
+  TS: "team_* tables\nmembers, comments, assignments,\nowners, notifications, views,\nproposals, events" {shape: cylinder}
+}
+
+Browser.W -> Browser.T
+Browser.PJ -> Browser.T
+Browser.QJ -> Browser.T
+Browser.RJ -> Browser.T
+Browser.HJ -> Browser.T
+Service.G -> Service.TR
+Service.G -> Service.X
+Service.G -> Service.A
+Service.TR -> Service.R
+Service.X -> Service.R
+Service.A -> Service.R
+Service.R -> Service.S
+Service.TR -> Service.TS
+Service.TR -> Service.S: "reads" {style.stroke-dash: 3}
+Browser.T -> Service.G: "every request"

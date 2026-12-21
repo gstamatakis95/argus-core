@@ -1,0 +1,34 @@
+# docs/23-wikipedia-live-demo-on-cloudflare.md: The recommended design
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+DO: "Database Durable Object (one, named 'db')" {
+  CTL: "controller\nstart / restore, alarms,\nsnapshot handles in DO storage"
+}
+C: "Container: durable_object policy, standard-2 (1 vCPU, 6 GiB, 12 GB disk)" {
+  SUP: "supervisor (s6 or tini)"
+  PG: "Postgres 18\ndata, versions, outbox\non local disk" {shape: cylinder}
+  APP: "ontosvc\n(FastAPI)"
+  WG: "WAL-G"
+}
+R2: "R2 bucket (S3 API)" {
+  WAL: "WAL segments,\ncompressed" {shape: cylinder}
+  BB: "base backups,\ndelta" {shape: cylinder}
+}
+SNAP: "Container snapshot\nfilesystem, 30-day TTL,\nrenewed on restore" {shape: cylinder}
+W: "Workers (API, Gate)"
+
+C.SUP -> C.PG
+C.SUP -> C.APP
+C.APP -> C.PG: "localhost:5432"
+C.PG -> C.WG: "archive_command\nevery segment or 15 s"
+DO.CTL -> C: "start(containerSnapshot)"
+DO.CTL -> C.WG: "alarm every 6 h or 1 GB of WAL:\nexec wal-g backup-push"
+DO.CTL -> SNAP: "after each base backup:\nsnapshotContainer()"
+C.WG -> R2.WAL
+C.WG -> R2.BB
+W -> C.APP: "getTcpPort(8000).fetch()\nHTTP to ontosvc"
+W -> C.PG: "getTcpPort(5432).connect()\nraw TCP, read-only role (optional)" {style.stroke-dash: 3}

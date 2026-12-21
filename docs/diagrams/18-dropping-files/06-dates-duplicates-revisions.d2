@@ -1,0 +1,19 @@
+# docs/18-dropping-files.md: Dates, duplicates, revisions
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+D: "file dropped"
+S: "same name\nseen before?" {shape: diamond}
+N: "new source, revision 1"
+C: "same text?" {shape: diamond}
+U: "nothing to do:\n'Already here', no run"
+R: "revision n+1\nold revision superseded,\nits evidence re-pointed or sent to review"
+
+D -> S
+S -> N: "no"
+S -> C: "yes"
+C -> U: "yes"
+C -> R: "no"

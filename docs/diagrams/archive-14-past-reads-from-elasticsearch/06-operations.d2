@@ -1,0 +1,18 @@
+# docs/archive/14-past-reads-from-elasticsearch.md: Operations
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+U: "upgrade the service"
+Q: "versions index\nrebuilt yet?" {shape: diamond}
+F: "past reads fall back to the\nversions table, as before"
+E: "past reads come from Elasticsearch"
+S: "ontosvc cdc setup\n(or cdc run, which also rebuilds)"
+
+U -> Q
+Q -> F: "no"
+Q -> E: "yes"
+F -> S
+S -> E

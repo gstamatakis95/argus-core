@@ -1,0 +1,26 @@
+# docs/03-architecture.md: Summary
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+SRC: "Sources\ntranscripts, Confluence"
+ING: "Ingestion\nnormalize, redact, chunk"
+DISC: "Discovery loop (TBox)\nextract, define, canonicalize,\nhierarchy, constraints"
+POP: "Population loop (ABox)\nclosed extraction, ground,\nresolve, validate"
+REV: "Human review\nqueue, UI, Curator agent"
+STORE: "Postgres\nversions log, TBox, ABox,\nevidence, outbox to OpenSearch" {shape: cylinder}
+EVAL: "Evals\nCI gates on frozen gold"
+
+SRC -> ING
+ING -> DISC
+ING -> POP
+DISC -> REV: "change set (every TBox op)"
+POP -> REV: "uncertain facts, violations"
+POP -> STORE: "facts above calibrated threshold"
+REV -> STORE: "accepted ops"
+REV -> DISC: "rules: pin, forbid, must-merge"
+REV -> POP: "rules and few-shot examples"
+STORE -> POP: "accepted ontology version"
+STORE -> EVAL

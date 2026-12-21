@@ -1,0 +1,33 @@
+# docs/24-core-and-platform.md: 6c. Datadog
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+
+AWS: "AWS" {
+  AG: "Datadog Agent on k3s\n(Operator / Helm)"
+  APP: "ontoplatform api, worker, relay\nddtrace: APM, logs, profiler,\nLLM Observability"
+  RDS: "RDS" {shape: cylinder}
+  OS: "OpenSearch" {shape: cylinder}
+}
+CF: "Cloudflare" {
+  WK: "edge Worker, DOs, Queues"
+  LP: "Logpush: HTTP requests,\nWAF events, Workers trace events"
+}
+UI: "Browser" {
+  RUM: "RUM + Session Replay\n(inputs masked)"
+}
+DD: "Datadog"
+INT: "AWS integration (CloudWatch metrics,\nRDS, OpenSearch, EC2, Bedrock)\nCloudflare integration (analytics)"
+MON: "monitors, SLOs, dashboards,\nSynthetics, CI Visibility"
+
+AWS.APP -> AWS.AG
+AWS.AG -> AWS.RDS: "DBM, OpenSearch check"
+AWS.AG -> AWS.OS: "DBM, OpenSearch check"
+CF.WK -> CF.LP
+AWS.AG -> DD
+CF.LP -> DD
+UI.RUM -> DD
+INT -> DD
+DD -> MON

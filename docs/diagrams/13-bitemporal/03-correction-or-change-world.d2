@@ -1,0 +1,20 @@
+# docs/13-bitemporal.md: Correction or change in the world
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+C: "Correction: update(...)" {
+  c1: "v1: plan = Starter\nvalid 10 Jan →\ntx 09:00 → 09:30"
+  c2: "v2: plan = Scale\nvalid 10 Jan →\ntx 09:30 →"
+}
+E: "Change in the world: update(..., _effective='2026-04-01')" {
+  e1: "v1: plan = Starter\nvalid 10 Jan →\ntx 09:00 → 09:30"
+  e2: "v2: plan = Starter\nvalid 10 Jan → 1 Apr\ntx 09:30 →"
+  e3: "v3: plan = Scale\nvalid 1 Apr →\ntx 09:30 →"
+}
+
+C.c1 -> C.c2
+E.e1 -> E.e2
+E.e1 -> E.e3

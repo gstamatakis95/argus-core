@@ -1,0 +1,27 @@
+# docs/15-valid-time-from-claude.md: What changed
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+T: "Chunk of a call or page\n+ date of the document"
+X: "Claude extraction (Haiku)\nfact + quote +\nvalid_from, valid_to, time_phrase"
+G: "Time well formed\nand grounded?" {shape: diamond}
+M: "time_read = read"
+N: "time_read = none"
+D: "time_read = dropped"
+P: "Population"
+H: "Heuristic backend\n(does not read time)"
+S: "Fact with valid interval\nand who read it" {shape: cylinder}
+
+T -> X
+X -> G
+G -> M: "yes"
+G -> N: "no time given"
+G -> D: "failed a check"
+M -> P
+N -> P
+D -> P
+H -> P: "time_read unset"
+P -> S

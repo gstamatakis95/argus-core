@@ -1,0 +1,27 @@
+# docs/08-team-curation.md: 4. Features and priorities
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+
+P: "People and roles" {class: accent-1}
+O: "Ownership and assignment" {class: accent-1}
+D: "Discussion and mentions" {class: accent-1}
+Q: "Prioritised queue\nscope: mine" {class: accent-1}
+I: "Inbox and notifications" {class: accent-1}
+PR: "Proposals" {class: accent-2}
+SE: "Stale-edit check\npresence" {class: accent-2}
+QD: "Quality dashboard" {class: accent-2}
+CV: "Compare versions" {class: accent-3}
+
+P -> O
+P -> D
+O -> Q
+O -> I
+D -> I
+P -> PR
+D -> PR
+P -> SE
+Q -> QD
+PR -> CV

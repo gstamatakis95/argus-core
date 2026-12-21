@@ -1,0 +1,23 @@
+# docs/08-team-curation.md: 6.1 People and roles
+...@../style
+
+shape: sequence_diagram
+
+P: "Person" {shape: person}
+G: "Gate (team.py, in front of every route)"
+API: "Core API and /ui routes"
+DB: "Store"
+P -> G: "POST /ontology/ops (token or declared name, \"seen at\" time)"
+G -> DB: "who is this, what is their role"
+g1: "alt [role too low]" {
+  G -> P: "403 This needs the steward role. Propose the change instead." {style.stroke-dash: 3}
+}
+g2: "else [someone else changed the target since \"seen at\"]" {
+  G -> P: "409 with who, when and what they changed" {style.stroke-dash: 3}
+}
+g3: "else [allowed]" {
+  G -> API: "same request, reviewer set to the member's name"
+  API -> DB: "apply through the review module (locks, rules, audit log)"
+  API -> P: "result" {style.stroke-dash: 3}
+  G -> DB: "notify the owner and the assignee of what changed"
+}

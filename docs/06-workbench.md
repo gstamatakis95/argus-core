@@ -13,30 +13,7 @@ ontosvc demo            # loads 74 synthetic calls and wiki pages, runs both age
 
 ## What is on each screen
 
-```mermaid
-flowchart LR
-  subgraph Use
-    OV[Overview<br/>what exists, how much is reviewed]
-    ON[Ontology<br/>outline, map, inspector]
-    EN[Entities<br/>list and entity page]
-    GR[Graph<br/>entities and the facts that link them]
-    FA[Facts<br/>explorer with filters]
-    SO[Sources<br/>documents with evidence highlighted]
-  end
-  subgraph Correct
-    RV[Review<br/>what the agents doubted,<br/>schema changes to confirm]
-    HI[History<br/>versions, diff, undo, activity log]
-    GU[Guidance<br/>plain-language edits, learned rules,<br/>competency questions]
-  end
-  S((Search)) --> ON & EN & FA & SO
-  OV --> RV
-  ON <--> EN
-  EN <--> FA
-  FA -- "click a quote" --> SO
-  SO -- "click a passage" --> FA
-  RV --> FA & ON
-  HI --> ON
-```
+[![Diagram: What is on each screen](diagrams/06-workbench/01-each-screen.svg)](diagrams/06-workbench/01-each-screen.d2)
 
 | Screen | You can |
 | --- | --- |
@@ -54,19 +31,7 @@ flowchart LR
 
 Every fact, entity, class and property carries one of four statuses. The glyph is the same everywhere.
 
-```mermaid
-stateDiagram-v2
-  direction LR
-  [*] --> UNREVIEWED: an agent created it
-  [*] --> REVIEWED: a person created it
-  UNREVIEWED --> ACCEPTED: confirmed as it is
-  UNREVIEWED --> REVIEWED: edited, renamed, merged, re-typed
-  UNREVIEWED --> REJECTED: wrong
-  ACCEPTED --> REVIEWED: edited later
-  ACCEPTED --> REJECTED
-  REVIEWED --> REJECTED
-  REJECTED --> UNREVIEWED: status set back by hand
-```
+[![Diagram: Review status](diagrams/06-workbench/02-review-status.svg)](diagrams/06-workbench/02-review-status.d2)
 
 | Status | Glyph | Meaning | Effect |
 | --- | --- | --- | --- |
@@ -83,20 +48,7 @@ Every fact shows the quote it came from, set in a serif face so that source word
 
 ![A quote opened in its source](img/workbench/source-drawer.png)
 
-```mermaid
-sequenceDiagram
-  actor P as Person
-  participant UI as Workbench
-  participant API as /ui routes (explore.py)
-  participant DB as Store
-  P->>UI: click the quote under a fact
-  UI->>API: GET /ui/documents/{doc}
-  API->>DB: document, segments, evidence spans, mentions
-  API-->>UI: body + spans [start, end, fact ids] + mentions [start, end, entity]
-  UI-->>P: transcript with the passage highlighted and scrolled into view
-  P->>UI: click another highlighted passage
-  UI-->>P: the facts extracted from that passage
-```
+[![Diagram: From a fact back to the words](diagrams/06-workbench/03-fact-back-words.svg)](diagrams/06-workbench/03-fact-back-words.d2)
 
 The full source page shows the same thing the other way round: the text on the left, the facts it produced on the right.
 
@@ -108,38 +60,7 @@ The full source page shows the same thing the other way round: the text on the l
 
 Every fix goes through the same review module as the API and the MCP server, so the result is the same whoever makes it.
 
-```mermaid
-flowchart TB
-  subgraph Fix["What a person does in the UI"]
-    A1[Set a status, one or many]
-    A2[Edit a fact]
-    A3[Rename an entity, edit aliases]
-    A4[Merge entities, or mark two as different]
-    A5[Change an entity's class]
-    A6[Rename, redefine, move, merge, retire a class or property]
-    A7[Reject a live schema change]
-    A8[Undo a version]
-  end
-  subgraph Eff["What the service does"]
-    E1[Tag REVIEWED, ACCEPTED or REJECTED and lock the item]
-    E2[Keep the old fact as rejected, add the corrected one with the same evidence]
-    E3[Append to the audit log, never overwrite]
-    E4[Apply the op, bump the ontology version, migrate affected facts]
-  end
-  subgraph Learn["What later agent runs do differently"]
-    L1[The name always resolves to that entity]
-    L2[Those two names are never merged]
-    L3[The same wording is not read the old way]
-    L4[The rejected class, property or fact is not proposed again]
-    L5[Locked elements are left alone; a conflicting proposal becomes a review item]
-  end
-  A1 --> E1 --> L5
-  A2 --> E2 --> L3
-  A3 & A4 --> E3 --> L1 & L2
-  A5 --> E3
-  A6 & A8 --> E4 --> L5
-  A7 --> E4 --> L4
-```
+[![Diagram: Correcting things](diagrams/06-workbench/04-correcting-things.svg)](diagrams/06-workbench/04-correcting-things.d2)
 
 The rules that corrections produce are listed in plain sentences under Guidance, where they can be forgotten again.
 
@@ -176,30 +97,11 @@ The ontology map shows classes. The **Graph** screen shows the instances: every 
 
 ![The whole graph](img/workbench/graph-whole.png)
 
-```mermaid
-flowchart LR
-  W["Whole graph<br/>most connected entities first,<br/>up to the chosen cap"] -- "double-click a node,<br/>or find an entity" --> N["Neighbourhood<br/>the focused entities<br/>and what they link to"]
-  N -- "Show more neighbours<br/>on any node" --> N
-  N -- "1 step / 2 steps" --> N
-  N -- "Back to the whole graph" --> W
-  W -- "click a node" --> P["Node panel<br/>what is known, linked to,<br/>mentioned in"]
-  N -- "click a link" --> L["Link panel<br/>the facts behind it,<br/>status, confidence, quotes"]
-  L -- "click a quote" --> S["Source drawer<br/>opened at those words"]
-  P -- "source" --> S
-```
+[![Diagram: Graph of entities](diagrams/06-workbench/05-graph-entities.svg)](diagrams/06-workbench/05-graph-entities.d2)
 
 **It never draws everything at once.** The server answers with a bounded slice, 150 entities by default and up to 600 on request (the API allows 800). With no focus that is the most connected entities that pass the filters. With a focus it is the neighbourhood of the focused entities, one or two steps out. Every node says how many of its neighbours were left out (the `+8` after a name), and one click brings them in. The line under the canvas always says how much of the whole is on screen.
 
-```mermaid
-flowchart TB
-  A["All live facts<br/>that link two entities"] --> F["Filters<br/>relation, class, review status,<br/>confidence, needs a look, hidden nodes"]
-  F --> E["One link per<br/>subject, relation, object<br/>(facts counted on the link)"]
-  E --> Q{"Focus?"}
-  Q -- "no" --> T["Top N entities<br/>by number of neighbours"]
-  Q -- "yes" --> B["Walk 1 or 2 steps<br/>from the focused entities,<br/>best connected first, up to N"]
-  T --> O["Nodes, links between them,<br/>and for each node how many<br/>neighbours are not drawn"]
-  B --> O
-```
+[![Diagram: Graph of entities](diagrams/06-workbench/06-graph-entities.svg)](diagrams/06-workbench/06-graph-entities.d2)
 
 | What you see | What it means |
 | --- | --- |
@@ -265,27 +167,7 @@ The Timeline screen plays the graph, or one entity, back on both time axes: one 
 
 ## How it is built
 
-```mermaid
-flowchart LR
-  subgraph Browser
-    M[main.js<br/>shell, routing, search]
-    V[views: overview, ontology, entities,<br/>facts, sources, review, history, guidance]
-    U[ui.js<br/>API client, status glyph and picker,<br/>pickers, dialogs]
-    M --> V --> U
-  end
-  subgraph Service["ontosvc (FastAPI)"]
-    X["explore.py<br/>/ui read models and small writes"]
-    A["api.py<br/>core API"]
-    R[review.py<br/>locks, rules, tags]
-    S[(store.py)]
-    X --> R
-    A --> R
-    X --> S
-    R --> S
-  end
-  U -- "GET /ui/graph, /ui/facts, /ui/entities,<br/>/ui/documents, /ui/search, /ui/history ..." --> X
-  U -- "POST /review/tags, /ontology/ops,<br/>/changesets/{id}/decisions ..." --> A
-```
+[![Diagram: How it is built](diagrams/06-workbench/07-built.svg)](diagrams/06-workbench/07-built.d2)
 
 - **No build step.** The UI is plain ES modules under `src/ontosvc/static/app/`, shipped inside the Python package. Preact with htm (13 KB, vendored) renders it. The two typefaces (Familjen Grotesk, Newsreader; both SIL Open Font License) are vendored too, so the UI makes no outside request.
 - **`explore.py`** holds what a screen needs and the core API did not have: rows joined with labels, counts and facets for filters, paging, document text with evidence and mention offsets, search across everything, a grouped activity log, rules as sentences. It also adds the few writes that were missing (edit a fact by id, rename an entity, bulk merge and re-type, add a fact or entity by hand, keep two entities apart). All are documented at `/docs` under the tag "workbench".

@@ -20,24 +20,7 @@ Every alert carries the two facts involved, when each holds, the quote from the 
 
 ## Who is told
 
-```mermaid
-flowchart LR
-  EV["An event<br/>about a fact or an entity"] --> W{"Does anyone watch<br/>the entity, its class,<br/>the property or the fact?"}
-  W -- yes --> SC{"Inside the<br/>scope of the watch?"}
-  SC -- "every change" --> T["Tell them<br/>(You watch Lumen Freight)"]
-  SC -- "key details: single-valued only" --> T
-  SC -- "chosen details" --> T
-  EV --> F{"Does it end a fact?"}
-  F -- yes --> R["Whoever confirmed or edited it<br/>(You confirmed this fact)"]
-  F -- yes --> AS["Whoever has the fact or<br/>its entity assigned"]
-  F -- "yes, and it is a contradiction<br/>or an end date" --> O["The owner of the<br/>entity's class"]
-  T --> X{"Their own change?"}
-  R --> X
-  AS --> X
-  O --> X
-  X -- no --> D["One alert per person and event"]
-  X -- yes --> N["Nothing"]
-```
+[![Diagram: Who is told](diagrams/17-change-alerts/01-who-told.svg)](diagrams/17-change-alerts/01-who-told.d2)
 
 - A watch on an entity covers facts about it. With the scope "every change" it also covers facts that point at it.
 - A watch on a class covers every entity of that class and of its subclasses.
@@ -48,23 +31,7 @@ flowchart LR
 
 Nothing in the write path knows about alerts. The scan reads the append-only `versions` table of [the bitemporal store](13-bitemporal.md) from where the last scan stopped and compares each new version of a fact or entity with the version before it. A change made by an agent run, a person, a cascade after a source deletion or a script is therefore seen the same way.
 
-```mermaid
-flowchart TB
-  subgraph writes["Any write, by anyone"]
-    P["Population run"] --> V[("versions<br/>append-only")]
-    H["A person's edit"] --> V
-    C["Contradiction pass"] --> V
-    X["Source deletion cascade"] --> V
-  end
-  V -- "versions after the cursor<br/>(facts and entities)" --> S["scan()"]
-  RI[("review_items<br/>open contradictions")] -- "state" --> S
-  AE[("assertions<br/>current, with valid_to")] -- "state" --> S
-  S --> TI["tidy<br/>one alert per thing that happened"]
-  TI --> AU["audience<br/>watches, reviewers, owners, preferences"]
-  AU --> AL[("alerts")]
-  AU --> NO[("team_notifications<br/>bell and inbox, holds the read state")]
-  S -. "closes facts whose end has passed" .-> AE
-```
+[![Diagram: How changes are found](diagrams/17-change-alerts/02-changes-are-found.svg)](diagrams/17-change-alerts/02-changes-are-found.d2)
 
 How a version pair is read:
 
@@ -86,16 +53,7 @@ The scan is idempotent. Each alert has a key made of the event, the fact and the
 
 ## End dates
 
-```mermaid
-stateDiagram-v2
-  [*] --> Current: fact with valid_to in the future
-  Current --> EndsSoon: valid_to inside the notice period
-  EndsSoon --> Ended: valid_to has passed (scan closes the fact)
-  Current --> Ended: valid_to has passed
-  EndsSoon --> Current: "It still holds" (end moved or removed)
-  Ended --> Current: "It still holds" (end moved or removed)
-  Ended --> [*]
-```
+[![Diagram: End dates](diagrams/17-change-alerts/03-end-dates.svg)](diagrams/17-change-alerts/03-end-dates.d2)
 
 A fact whose end has passed was still stored as current, because nothing visited it. The scan now closes it the way a replaced fact is closed (status `superseded`, a version with the reason "expired: its stated end date passed", an entry in the change log) and raises "Ended". If the fact does still hold, "It still holds" on the alert moves the end to a later day or removes it; that is a person's edit, so the fact is locked against the agents and both steps stay in the history. This needs the curator role.
 
@@ -127,23 +85,7 @@ Dark mode follows the system setting:
 
 ## Life of an alert
 
-```mermaid
-sequenceDiagram
-  participant Src as New call
-  participant Pop as Population
-  participant V as versions
-  participant Al as Alerts
-  participant UI as George's workbench
-  Src->>Pop: "Lumen Freight is on Summit."
-  Pop->>V: Launch superseded, Summit committed
-  UI->>Al: GET /ui/team/alerts/count (every 10 s)
-  Al->>V: anything after the cursor?
-  V-->>Al: two new fact versions
-  Al->>Al: one "Changed" event, George watches Lumen Freight
-  Al-->>UI: 1 unread, newest title
-  UI->>UI: toast, count in the navigation, bell
-  UI->>Al: POST /{id}/state done
-```
+[![Diagram: Life of an alert](diagrams/17-change-alerts/04-life-alert.svg)](diagrams/17-change-alerts/04-life-alert.d2)
 
 ## API
 

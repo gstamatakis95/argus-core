@@ -1,0 +1,23 @@
+# docs/16-ask-the-graph.md: One request
+...@../style
+
+shape: sequence_diagram
+
+UI: "Ask screen"
+API: "GET /ask"
+E: "ask.py"
+R: "Read side (Elasticsearch or in-process)"
+L: "Version log"
+UI -> API: "q, ids of the previous answer, time bar point"
+API -> E: "ask()"
+E -> E: "read the time, find entities and properties"
+E -> R: "facts of the entity at (valid_at, tx_at)"
+R -> E: "facts with evidence" {style.stroke-dash: 3}
+E -> R: "the same for today (only if the point is in the past)"
+E -> L: "when each cited fact was first on record"
+E -> UI: "answer text with [n], citations, comparison, timeline, follow-ups" {style.stroke-dash: 3}
+g1: "opt [writer = Claude]" {
+  UI -> API: "the same question, mode=claude"
+  API -> E: "numbered facts and quotes to the model"
+  E -> UI: "model's wording, or the rules answer if a citation is off" {style.stroke-dash: 3}
+}

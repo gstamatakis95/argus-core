@@ -1,0 +1,41 @@
+# docs/22-neo4j.md: Search
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+Write: "Write" {
+  W: "any write"
+  VL: "versions log" {shape: cylinder}
+}
+Refresh: "refresh (before every search, cheap when nothing changed)" {
+  G: "backend generation\nchanged?" {shape: diamond}
+  Skip: "skip"
+  CUR: "versions with tx_from or tx_to\nafter the cursor (5 s overlap)"
+  DEP: "dependency map (project.py):\nwhich documents they touch"
+  BLD: "rebuild those documents:\nhead, body, f_* filters, vector"
+  SN: "_search_entities, _search_facts,\n_search_chunks, _search_documents,\n_search_schema nodes" {shape: cylinder}
+}
+Query: "Query" {
+  Q: "search('acme renewal', kinds, filters)"
+  FT: "Cypher SEARCH ... FULLTEXT INDEX\n(Lucene, standard-folding)"
+  VE: "Cypher SEARCH ... VECTOR INDEX\nWHERE n._ns = \$ns"
+  RRF: "reciprocal rank fusion, k = 60"
+  RES: "results with the document JSON"
+}
+
+Write.W -> Write.VL
+Refresh.G -> Refresh.Skip: "no"
+Refresh.G -> Refresh.CUR: "yes"
+Refresh.CUR -> Refresh.DEP
+Refresh.DEP -> Refresh.BLD
+Refresh.BLD -> Refresh.SN
+Query.Q -> Query.FT
+Query.Q -> Query.VE
+Query.FT -> Query.RRF
+Query.VE -> Query.RRF
+Query.RRF -> Query.RES
+Write.VL -> Refresh.G
+Refresh.SN -> Query.FT
+Refresh.SN -> Query.VE

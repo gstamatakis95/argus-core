@@ -1,0 +1,21 @@
+# docs/23-wikipedia-live-demo-on-cloudflare.md: The backfill uses the same path
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+Hist: "History (Phase 1 and 2)" {
+  WDH: "Wikidata revisions\nof the 7,200 items"
+  WPH: "Wikipedia snapshots\nof 100 articles, quarterly"
+}
+RP: "Replayer DO\ncursor per page,\noldest first, alarms pace it\nto the rate limit"
+LIVE: "StreamTap DO\n(Phase 3)"
+Q: "Queue page-jobs" {style.double-border: true}
+REST: "gates, ontosvc, Postgres\n(identical for both)"
+
+Hist.WDH -> RP
+Hist.WPH -> RP
+RP -> Q
+LIVE -> Q
+Q -> REST

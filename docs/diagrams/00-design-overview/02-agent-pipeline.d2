@@ -1,0 +1,42 @@
+# docs/00-design-overview.md: The agent pipeline
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+DISC: "Discovery loop (TBox)" {
+  d1: "Schema-aware open extraction"
+  d2: "Define new types"
+  d3: "Canonicalise:\n3 readings, majority vote"
+  d4: "Hierarchy and constraints"
+}
+POPX: "Population loop (ABox)" {
+  p1: "Closed extraction against\nthe current schema"
+  p2: "Ground: quote must be\nin the cited span"
+  p3: "Valid time from text\n(rules + Claude)"
+  p4: "Entity resolution,\ncontradictions, dedupe"
+  p5: "SHACL checks,\ncalibrated confidence"
+}
+D0: "Document arrives\n(upload, sync, Wikipedia edit)"
+N: "Normalise and segment\nspeaker turns, sections"
+CQ: "Ontology exists?" {shape: diamond}
+PG: "Postgres" {shape: cylinder}
+Q: "Review queue,\nordered by active learning"
+
+D0 -> N
+N -> CQ
+CQ -> DISC: "no (cold start)"
+CQ -> POPX: "yes"
+DISC.d1 -> DISC.d2
+DISC.d2 -> DISC.d3
+DISC.d3 -> DISC.d4
+POPX.p1 -> POPX.p2
+POPX.p2 -> POPX.p3
+POPX.p3 -> POPX.p4
+POPX.p4 -> POPX.p5
+DISC -> PG: "change set, applied at once"
+POPX -> PG: "facts with evidence,\nboth time axes"
+PG -> Q
+Q -> DISC: "verdicts become locks\nand rules"
+Q -> POPX: "verdicts become locks\nand rules"

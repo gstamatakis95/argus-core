@@ -1,0 +1,23 @@
+# docs/00-design-overview.md: Read paths
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+Q: "A request"
+K: "What kind?" {shape: diamond}
+PRI: "Postgres primary\n(read your writes)" {shape: cylinder}
+REP: "Postgres read replica" {shape: cylinder}
+ESQ: "OpenSearch" {shape: cylinder}
+TR: "how deep?" {shape: diamond}
+RG: "Redis graph index" {shape: cylinder}
+
+Q -> K
+K -> PRI: "one row by id,\ncurrent lists for agents"
+K -> REP: "screens, exports,\ntime travel"
+K -> ESQ: "search box, hybrid search,\nAsk chat retrieval, facets"
+K -> TR: "k-hop, paths,\nneighbourhoods"
+TR -> ESQ: "1 hop"
+TR -> REP: "2 to 3 hops,\npaths"
+TR -> RG: "deep or wide,\nhot paths (later)"

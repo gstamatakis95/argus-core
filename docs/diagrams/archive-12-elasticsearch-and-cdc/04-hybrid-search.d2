@@ -1,0 +1,25 @@
+# docs/archive/12-elasticsearch-and-cdc.md: Hybrid search
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+Q: "query"
+L: "BM25\nfuzzy, phrase, typed prefix"
+EM: "embed"
+KN: "nearest neighbours\nHNSW, cosine"
+FI: "filters: class, property, entity,\nreview status, valid time, transaction time"
+RRF: "reciprocal rank fusion\nscore = sum of 1 / (60 + rank)"
+B: "token budget"
+OUT: "results, each with both time axes\nand, with trace, the rank in each list"
+
+Q -> L
+Q -> EM
+EM -> KN
+FI -> L
+FI -> KN
+L -> RRF: "rank list"
+KN -> RRF: "rank list"
+RRF -> B
+B -> OUT

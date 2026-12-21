@@ -1,0 +1,30 @@
+# docs/24-core-and-platform.md: In short
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+R: "ontology-1" {
+  C: "core/ (ontosvc), runs alone" {
+    CORE: "domain model, algorithms,\nbitemporal rules, Service use cases"
+    IFACE: "interfaces (Protocols)\nStore, SearchIndex, StepBackend,\nEmbedder, SourceEvent, AgentTool"
+    LAB: "lab\nSQLite store, in-memory search,\nevals, agent loops, fixtures"
+    UIA: "lab router (no auth)\n+ workbench UI"
+    CONF: "conformance suites\nontosvc.testing"
+  }
+  P: "platform/ (ontoplatform)" {
+    APP: "production app\nmounts the lab router,\nauth, limits, OTEL"
+    MCP: "MCP server\nwraps the agent tools"
+    ADP: "adapters\nPostgres store, OpenSearch index,\noutbox relay"
+    EDGE: "edge (TypeScript Worker)\ngateway, Wikipedia tap and\ndebounce on Durable Objects"
+    DEP: "deploy: kind locally;\nTerraform for Cloudflare,\nAWS and Datadog"
+  }
+}
+
+R.C.CORE -- R.C.IFACE
+R.C.LAB -> R.C.CORE
+R.C.UIA -> R.C.CORE
+R.P -> R.C: "imports public modules"
+R.P.ADP -> R.C.CONF: "must pass" {style.stroke-dash: 3}
+R.C -> R.P: "never imports" {style.stroke-dash: 3; target-arrowhead.shape: cross}

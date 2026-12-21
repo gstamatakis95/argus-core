@@ -25,16 +25,7 @@ Release gates: **17 of 17** temporal gates pass (`ontosvc eval-temporal`), the 1
 
 ## The two axes
 
-```mermaid
-quadrantChart
-    title One fact on the plane
-    x-axis "Earlier in the world" --> "Later in the world (valid time)"
-    y-axis "We knew less" --> "We know more (transaction time)"
-    quadrant-1 "What we believe now about now"
-    quadrant-2 "What we believe now about the past"
-    quadrant-3 "What we used to believe about the past"
-    quadrant-4 "What we used to believe about the present"
-```
+[![Diagram: The two axes](diagrams/13-bitemporal/01-two-axes.svg)](diagrams/13-bitemporal/01-two-axes.chart.yaml)
 
 - **Valid time** `[valid_from, valid_to)`: when the statement was true in the world. Read from the text when it says so, otherwise the date of the source.
 - **Transaction time** `[tx_from, tx_to)`: when the service believed it. Set by the store, never by a caller, strictly increasing, microsecond precision.
@@ -49,17 +40,7 @@ Here is a real one from the demo data. The seat count of one account, valid time
 
 ## Storage
 
-```mermaid
-flowchart LR
-  W["Any write<br/>Store.insert / update / delete<br/>apply_ops (schema)"] --> TX{{"one database transaction"}}
-  TX --> V[("versions<br/>append-only, one row per version<br/>THE RECORD")]
-  TX --> P[("existing tables<br/>= versions where tx_to is null<br/>projection of current belief")]
-  TX --> B[("blobs<br/>source text by sha-256")]
-  V -- "Debezium, outbox event router" --> K["Kafka"]
-  K --> ES[("Elasticsearch<br/>one document per version<br/>valid and tx as date_range")]
-  ES --> Q["Time-travel reads, ranges,<br/>timelines, diffs, search"]
-  P --> N["Present-time reads and<br/>transactional checks"]
-```
+[![Diagram: Storage](diagrams/13-bitemporal/02-storage.svg)](diagrams/13-bitemporal/02-storage.d2)
 
 The `versions` table:
 
@@ -95,18 +76,7 @@ Time-travel reads on the ordinary routes are served by the store itself ([see th
 
 ## Correction or change in the world
 
-```mermaid
-flowchart TB
-  subgraph C["Correction: update(...)"]
-    direction LR
-    c1["v1: plan = Starter<br/>valid 10 Jan →<br/>tx 09:00 → 09:30"] --> c2["v2: plan = Scale<br/>valid 10 Jan →<br/>tx 09:30 →"]
-  end
-  subgraph E["Change in the world: update(..., _effective='2026-04-01')"]
-    direction LR
-    e1["v1: plan = Starter<br/>valid 10 Jan →<br/>tx 09:00 → 09:30"] --> e2["v2: plan = Starter<br/>valid 10 Jan → 1 Apr<br/>tx 09:30 →"]
-    e1 --> e3["v3: plan = Scale<br/>valid 1 Apr →<br/>tx 09:30 →"]
-  end
-```
+[![Diagram: Correction or change in the world](diagrams/13-bitemporal/03-correction-or-change-world.svg)](diagrams/13-bitemporal/03-correction-or-change-world.d2)
 
 A correction says "we were wrong": the old version is closed on the transaction axis and is only visible to someone looking at earlier knowledge. A change in the world says "it was true, then it changed": both slices are believed now, with disjoint valid intervals. The invariant checked after every evaluation step is that no two versions of one thing that are believed at the same moment overlap in valid time.
 
@@ -114,19 +84,7 @@ Schema follows the same rule. A class or property has a valid interval; a schema
 
 ## Timelines for single-valued properties
 
-```mermaid
-sequenceDiagram
-  participant D1 as Call, 25 Jan
-  participant D2 as Call, 15 Mar
-  participant D3 as Call, 20 Feb (arrives last)
-  participant T as Timeline of "seat count"
-  D1->>T: 73
-  Note over T: 73 from 25 Jan, open
-  D2->>T: 404
-  Note over T: 73 from 25 Jan to 15 Mar<br/>404 from 15 Mar, open
-  D3->>T: 120
-  Note over T: 73 from 25 Jan to 20 Feb<br/>120 from 20 Feb to 15 Mar<br/>404 from 15 Mar, open
-```
+[![Diagram: Timelines for single-valued properties](diagrams/13-bitemporal/04-timelines-single-valued-properties.svg)](diagrams/13-bitemporal/04-timelines-single-valued-properties.d2)
 
 A new statement ends the value that holds on the day it starts, and ends itself where the next known value starts. The result does not depend on arrival order (gate B4). Three cases go to a reviewer instead of being resolved: two values that start on the same day, a statement with no known start that overlaps another, and any change that would touch a fact a person locked. A denial ("no longer on Scale") closes the matching fact on the stated day. A repeat of the same value extends the interval and adds its evidence; it does not create a second fact.
 
@@ -147,17 +105,7 @@ The backend contract has optional `valid_from` and `valid_to` on each extracted 
 
 ## Source deletion
 
-```mermaid
-flowchart TB
-  D["DELETE /documents/{id}"] --> X["Close document, segments, chunks,<br/>mentions, evidence (transaction axis)"]
-  X --> F{"Does the fact have<br/>other evidence?"}
-  F -- "no, agent fact" --> R["Status retracted<br/>timeline neighbours rejoined"]
-  F -- "no, a person locked or wrote it" --> H["Kept, review item 'orphaned'"]
-  F -- "yes" --> K["Kept, start re-dated to the<br/>earliest remaining source"]
-  X --> EN["Entities with nothing left: orphaned"]
-  R & K --> S["Summaries and contradiction links<br/>told through on_facts_removed"]
-  D -. "purge=true" .-> PG["Text blobs and quotes destroyed.<br/>Structure of history remains"]
-```
+[![Diagram: Source deletion](diagrams/13-bitemporal/05-source-deletion.svg)](diagrams/13-bitemporal/05-source-deletion.d2)
 
 A view at a time before the deletion shows the document, its text and the facts exactly as they were. Purge is the only operation in the service that destroys information, and it is opt-in per call.
 
@@ -184,14 +132,7 @@ Two facts are duplicates when they have the same subject, property, assertion st
 
 In RDF, the history export writes one `rdf:Statement` per fact version with `bt:validFrom`, `bt:validTo`, `bt:txFrom`, `bt:txTo` (namespace `https://ontosvc.example/bitemporal#`) and PROV attribution. A point export is a plain graph of what held there. Classes and properties carry their validity as annotations.
 
-```mermaid
-flowchart LR
-  R["Request<br/>?valid_at=2026-04-15"] --> M["TimeTravel middleware<br/>sets the view for the request"]
-  M --> S["Store reads<br/>rows / get / count / ontology"]
-  S -- "no view" --> P[("current projection")]
-  S -- "view" --> SN[("snapshot of that point<br/>from versions")]
-  M -- "POST, PUT, DELETE under a view" --> E["409: the past is read-only"]
-```
+[![Diagram: Reading](diagrams/13-bitemporal/06-reading.svg)](diagrams/13-bitemporal/06-reading.d2)
 
 ## In the workbench
 
@@ -244,7 +185,7 @@ Also run on the final code: `pytest` (all pass, Postgres test skipped locally an
 
 ## Limits
 
-- **Time travel on the ordinary routes is served from Elasticsearch** when it is configured (since 17 December 2026, [14-past-reads-from-elasticsearch.md](14-past-reads-from-elasticsearch.md)). Without Elasticsearch the store rebuilds the point from the `versions` table as described here; that costs time proportional to the table size on first use of each point.
+- **Time travel on the ordinary routes is served from Elasticsearch** when it is configured (since 17 December 2026, [14-past-reads-from-elasticsearch.md](archive/14-past-reads-from-elasticsearch.md)). Without Elasticsearch the store rebuilds the point from the `versions` table as described here; that costs time proportional to the table size on first use of each point.
 - `versions`, `oplog` and `blobs` are logs and are not versioned themselves. Team presence pings and token hashes are deliberately left out of versions.
 - An effective date for a row cannot be in the future.
 - Which of two same-day values wins is not decided by the service; it asks. Those conflicts depend on arrival order, the committed timeline does not.

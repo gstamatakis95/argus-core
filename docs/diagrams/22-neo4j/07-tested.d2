@@ -1,0 +1,16 @@
+# docs/22-neo4j.md: How it is tested
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+
+CI: "CI" {
+  T1: "job test\nSQLite store\nfull pytest + 5 evals"
+  T2: "job neo4j\nNeo4j service container\nONTOSVC_MEMORY_STORE_URL set:\nevery store a test opens is a\nfresh namespace in Neo4j"
+}
+P: "full pytest on Neo4j,\neval-temporal --strict,\neval-knowledge"
+N: "tests/test_neo4j.py:\nURL parsing, expression compiler,\nlinks and merges, time travel and\ncascade, search, paths"
+
+CI.T2 -> P
+CI.T1 -> N

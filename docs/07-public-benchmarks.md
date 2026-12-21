@@ -54,31 +54,7 @@ These are not customer support or insurance calls, several samples are a few hun
 
 ## What each benchmark measures
 
-```mermaid
-flowchart LR
-  subgraph Inputs
-    T[Call transcripts]
-    D[Documents]
-  end
-  subgraph Pipeline
-    DISC[Discovery<br/>induce classes and properties]
-    TAX[Taxonomy<br/>place types under parents]
-    POP[Population<br/>closed-schema extraction]
-    GR[Grounding and evidence<br/>quote plus cited context]
-    ER[Entity resolution]
-  end
-  T --> DISC
-  D --> DISC
-  DISC --> TAX --> POP --> GR --> ER
-  SGD([Schema-Guided Dialogue<br/>slot schema induction]) -. measures .-> DISC
-  SGD -. measures .-> POP
-  L4([LLMs4OL Task C<br/>is-a pairs]) -. measures .-> TAX
-  DRE([DialogRE<br/>relations in dialogue]) -. measures .-> POP
-  RED([Re-DocRED<br/>relations in documents]) -. measures .-> POP
-  RED -. measures .-> ER
-  T2K([Text2KGBench<br/>ontology-driven triples]) -. measures .-> POP
-  AUD([Fable audit<br/>on DialogRE and Re-DocRED]) -. measures .-> GR
-```
+[![Diagram: What each benchmark measures](diagrams/07-public-benchmarks/01-each-benchmark-measures.svg)](diagrams/07-public-benchmarks/01-each-benchmark-measures.d2)
 
 | Benchmark | Input | What the service is given | What is scored | Why it fits |
 | --- | --- | --- | --- | --- |
@@ -92,19 +68,7 @@ Not run: MultiWOZ (same task as Schema-Guided Dialogue, smaller schema), the OLL
 
 ## Protocol
 
-```mermaid
-flowchart TD
-  A[Pick benchmarks, verify licence and download source] --> B[Loaders and metric adapters]
-  B --> C[Dev split: small fixed sample]
-  C --> D{Weak result?}
-  D -- yes --> E[Change prompts or algorithm] --> C
-  D -- no --> F[Freeze configuration<br/>commit b833d36, code hash in every result file]
-  F --> G[Test split, run once]
-  G --> H[Fable audit of a sample]
-  G --> I[Compare with published numbers]
-  H --> J[This report]
-  I --> J
-```
+[![Diagram: Protocol](diagrams/07-public-benchmarks/02-protocol.svg)](diagrams/07-public-benchmarks/02-protocol.d2)
 
 - **Models.** Extraction and verification `claude-haiku-5-5` at effort `medium` with 1 gleaning pass; schema consolidation and taxonomy `claude-opus-5-5`; audit judge `claude-fable-5-2`. No fine-tuning and no in-context examples from any benchmark.
 - **Dev and test.** All tuning used small fixed samples of each benchmark's dev split (for Schema-Guided Dialogue a dev service, for LLMs4OL one half of the public pairs). The test samples were run once, after the configuration was frozen in commit `b833d36`; each result file records the hash of the source tree it ran on.
@@ -333,17 +297,7 @@ Discovery is run several times on the same corpus with different sampling seeds;
 
 The judge reads only what a fact cites. A quote such as "It was approved on Monday" does not say who or what, and a table cell does not carry its column header, so correct facts were being marked as not entailed. Each evidence record now stores context lines next to the quote: the table header for table rows, the resolved speaker for transcript turns, and the nearest sentence that names an argument the quote only refers to by pronoun. The workbench shows the context above the quote.
 
-```mermaid
-flowchart LR
-  Q["quote: 'It was approved on Monday.'"] --> J1{Judge, quote only}
-  J1 -- "who? what?" --> X[not entailed]
-  C1["speaker: Agent (Dana Lee)"] --> E2
-  C2["earlier: 'Your claim CL-204 for the roof...'"] --> E2
-  C3["table header: Claim | Status | Date"] --> E2
-  Q --> E2[cited evidence = context lines + quote]
-  E2 --> J2{Judge, cited evidence}
-  J2 --> OK[entailed]
-```
+[![Diagram: Evidence that stands on its own](diagrams/07-public-benchmarks/03-cited-evidence.svg)](diagrams/07-public-benchmarks/03-cited-evidence.d2)
 
 | Corpus | Judge acceptance before | After | Sample |
 | --- | --- | --- | --- |

@@ -13,20 +13,7 @@ Research of 16 December 2026. No model calls were made for this document. It com
 
 Both projects are built for an agent that needs to *read* a knowledge base quickly. `ontosvc` is built to *produce a correct one* and to let people govern it. So the overlap is uneven:
 
-```mermaid
-quadrantChart
-  title Where each project is strong
-  x-axis "Weak retrieval for agents" --> "Strong retrieval for agents"
-  y-axis "Weak schema and governance" --> "Strong schema and governance"
-  quadrant-1 "Target"
-  quadrant-2 "Governed, hard to query"
-  quadrant-3 "Neither"
-  quadrant-4 "Fast to query, little governance"
-  "ontosvc today": [0.2, 0.88]
-  "Graphiti": [0.78, 0.45]
-  "Hindsight": [0.88, 0.22]
-  "ontosvc with P1": [0.7, 0.9]
-```
+[![Diagram: Summary](diagrams/10-hindsight-graphiti-features/01-summary.svg)](diagrams/10-hindsight-graphiti-features/01-summary.chart.yaml)
 
 - What we have and they do not: a discovered and versioned ontology, an op log with locks, review tags, team curation, calibrated confidence, validation (SHACL and native), OWL and LinkML export, formal evaluation gates.
 - What they have and we do not: hybrid retrieval, a full two-timeline model for facts, summaries per entity, scoping of data by tag or group, and a richer agent interface.
@@ -35,33 +22,7 @@ The recommendation is the six P1 items below. None of them needs a new database.
 
 ## What each project does
 
-```mermaid
-flowchart LR
-  subgraph H["Hindsight"]
-    direction TB
-    HR["retain<br/>chunk, extract facts,<br/>resolve entities, link"] --> HS[("PostgreSQL + pgvector<br/>facts, entities, links,<br/>observations")]
-    HS --> HC["consolidation (background)<br/>facts become observations<br/>with quotes and proof count"]
-    HC --> HS
-    HS --> HQ["recall<br/>semantic + BM25 + graph + temporal,<br/>RRF, cross-encoder, token budget"]
-    HQ --> HF["reflect, mental models, pages<br/>standing answers kept fresh"]
-  end
-  subgraph G["Graphiti"]
-    direction TB
-    GE["add_episode<br/>extract nodes and edges,<br/>dedupe, typed by Pydantic models"] --> GS[("Graph database<br/>Neo4j, FalkorDB, Neptune, Relate")]
-    GE --> GI["edge resolution<br/>a contradicted fact gets invalid_at,<br/>it is not deleted"]
-    GI --> GS
-    GS --> GC["build_communities<br/>label propagation + summaries"]
-    GS --> GQ["search<br/>semantic + BM25 + BFS,<br/>RRF, MMR, node distance, cross-encoder"]
-  end
-  subgraph O["ontosvc"]
-    direction TB
-    OD["discovery<br/>3-reading consensus,<br/>schema as typed ops"] --> OS[("PostgreSQL or SQLite<br/>op log, entities, assertions,<br/>evidence, review")]
-    OP["population<br/>closed extraction, grounding,<br/>resolution, validation, calibration"] --> OS
-    OS --> OR["review and team curation<br/>tags, locks, rules, proposals"]
-    OR --> OS
-    OS --> OX["exports, SPARQL, MCP, workbench"]
-  end
-```
+[![Diagram: What each project does](diagrams/10-hindsight-graphiti-features/02-each-project-does.svg)](diagrams/10-hindsight-graphiti-features/02-each-project-does.d2)
 
 ## Storage: what we use and what they use
 
@@ -75,21 +36,7 @@ Our storage is one relational database and nothing else.
 | Keyword search | Substring match in Python (`explore.py`) | BM25 in Postgres | Full-text index of the graph database |
 | Schema history | Append-only `oplog`; a version is the fold of the log | None (no schema) | None (types are passed in code on each call) |
 
-```mermaid
-flowchart TB
-  subgraph Now["ontosvc today"]
-    A1["API, CLI, MCP, workbench"] --> A2["SQLAlchemy Core"]
-    A2 --> A3[("PostgreSQL or SQLite<br/>26 tables")]
-    A2 -. "per request, in memory" .-> A4["rdflib graph<br/>SPARQL, graph view"]
-  end
-  subgraph Next["Recommended"]
-    B1["API, CLI, MCP, workbench"] --> B2["SQLAlchemy Core"]
-    B2 --> B3[("PostgreSQL<br/>+ tsvector full text<br/>+ pgvector<br/>+ recursive CTE traversal")]
-    B2 -. "tests and demos" .-> B5[("SQLite + FTS5,<br/>vectors in process")]
-    B3 -. "optional one-way export" .-> B4[("Neo4j or FalkorDB<br/>for teams that want Cypher")]
-  end
-  Now --> Next
-```
+[![Diagram: Storage: what we use and what they use](diagrams/10-hindsight-graphiti-features/03-storage-we-use-they-use.svg)](diagrams/10-hindsight-graphiti-features/03-storage-we-use-they-use.d2)
 
 **Recommendation: stay on Postgres, add pgvector and full-text indexes, and do not adopt a graph database.** Hindsight is the evidence that the retrieval features we want work on Postgres alone. A graph database would bring fast multi-hop traversal and Cypher, but our graph is small (tens of classes, thousands of entities), the op log, locks and review tables are relational by nature, and a second store means two things to keep consistent. If a customer wants the graph in Neo4j, a one-way export is a small job because `export.py` already produces the RDF graph.
 
@@ -112,38 +59,11 @@ Effort: S is up to a day, M is two to four days, L is a week or more. "Model cos
 
 How items 1 and 3 change a fact's life:
 
-```mermaid
-sequenceDiagram
-  participant D1 as Call, 3 March
-  participant D2 as Call, 9 June
-  participant P as Population
-  participant KB as Knowledge base
-  participant U as Consumer
-  D1->>P: "Acme is on the Team plan"
-  P->>KB: fact A, valid from 3 March, believed from ingest time
-  D2->>P: "Acme moved to Enterprise"
-  P->>KB: fact B, valid from 9 June
-  P->>KB: fact A closed: valid to 9 June (kept, not deleted)
-  U->>KB: what is Acme's plan as of 1 May?
-  KB-->>U: Team (fact A)
-  U->>KB: what did we believe on 5 June, before the second call was read?
-  KB-->>U: Team, still open
-  Note over KB: today only the first question can be answered,<br/>and only by reading valid_from and valid_to by hand
-```
+[![Diagram: P1: copy these](diagrams/10-hindsight-graphiti-features/04-p1-copy-these.svg)](diagrams/10-hindsight-graphiti-features/04-p1-copy-these.d2)
 
 How item 2 would work on Postgres:
 
-```mermaid
-flowchart LR
-  Q["query"] --> S["semantic<br/>pgvector"]
-  Q --> K["keyword<br/>tsvector, BM25-like rank"]
-  Q --> G["graph<br/>neighbours of matched entities,<br/>recursive CTE"]
-  Q --> T["time<br/>dates parsed from the query,<br/>valid_from and valid_to"]
-  S & K & G & T --> F["reciprocal rank fusion"]
-  F --> R["optional rerank<br/>MMR or local cross-encoder"]
-  R --> B["trim to token budget"]
-  B --> O["facts with evidence, review tag,<br/>confidence, per-arm scores"]
-```
+[![Diagram: P1: copy these](diagrams/10-hindsight-graphiti-features/05-p1-copy-these.svg)](diagrams/10-hindsight-graphiti-features/05-p1-copy-these.d2)
 
 One thing we can do better than both projects here: results can carry the review tag and calibrated confidence, so an agent can ask for ACCEPTED facts only.
 
@@ -186,17 +106,7 @@ One thing we can do better than both projects here: results can carry the review
 
 ## Suggested order
 
-```mermaid
-flowchart LR
-  S0["Storage groundwork<br/>pgvector, tsvector, move list filters to SQL"] --> I2["2 Hybrid search"]
-  I1["1 Two timelines, as-of queries"] --> I3["3 Contradiction handling"]
-  I2 --> I6["6 Agent retrieval interface"]
-  I2 --> I5["5 Entity resolution with co-occurrence and keys"]
-  I3 --> I4["4 Entity summaries with evidence"]
-  I5 --> I4
-  I6 --> P2["P2 items as demand appears<br/>7 scopes, 8 delete, 13 webhooks first"]
-  I4 --> P2
-```
+[![Diagram: Suggested order](diagrams/10-hindsight-graphiti-features/06-suggested-order.svg)](diagrams/10-hindsight-graphiti-features/06-suggested-order.d2)
 
 Items 1, 2, 5 and 6 need no model calls, so they can be built and tested on the heuristic backend inside the remaining budget. Items 3 and 4 add calls and should get a gate each in the evaluation (for example: share of superseded facts correctly closed; share of summary sentences supported by a quote) before they are turned on by default.
 

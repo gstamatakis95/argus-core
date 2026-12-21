@@ -1,0 +1,15 @@
+# docs/13-bitemporal.md: Timelines for single-valued properties
+...@../style
+
+shape: sequence_diagram
+
+D1: "Call, 25 Jan"
+D2: "Call, 15 Mar"
+D3: "Call, 20 Feb (arrives last)"
+T: "Timeline of \"seat count\""
+D1 -> T: "73"
+T."73 from 25 Jan, open"
+D2 -> T: "404"
+T."73 from 25 Jan to 15 Mar\n404 from 15 Mar, open"
+D3 -> T: "120"
+T."73 from 25 Jan to 20 Feb\n120 from 20 Feb to 15 Mar\n404 from 15 Mar, open"

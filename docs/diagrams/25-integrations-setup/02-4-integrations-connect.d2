@@ -1,0 +1,39 @@
+# docs/25-integrations-setup.md: 4. How the integrations connect
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+GH: "GitHub" {
+  ENV: "environment prod\n(secrets, approval)"
+  WF: "workflows: CI, plan, apply,\nwrangler deploy"
+}
+AWS: "AWS" {
+  OIDC: "OIDC provider + roles"
+  SM: "Secrets Manager"
+  NODE: "k3s node\napp, Agent, cloudflared"
+  DDR: "IAM role for Datadog"
+}
+CF: "Cloudflare" {
+  WK: "edge Worker, DOs"
+  Q: "Queues" {style.double-border: true}
+  TUN: "Tunnel"
+  LP: "Logpush"
+}
+DD: "Datadog" {
+  INT: "AWS and Cloudflare\nintegrations"
+  IN: "APM, logs, LLM Obs, RUM"
+}
+
+GH.WF -> AWS.OIDC: "OIDC"
+GH.ENV -> GH.WF: "CF token, DD keys"
+GH.WF -> CF: "API token"
+GH.WF -> DD: "API + app key"
+AWS.NODE -> AWS.SM: "reads at start"
+AWS.NODE -> CF.TUN: "outbound only"
+CF.TUN -> CF.WK
+AWS.NODE -> CF.Q: "pull token"
+AWS.NODE -> DD.IN: "Agent"
+CF.LP -> DD.IN
+DD.INT -> AWS.DDR: "assumes"

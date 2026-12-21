@@ -1,0 +1,19 @@
+# docs/archive/12-elasticsearch-and-cdc.md: Rebuilding without downtime
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+A: "alias onto-facts"
+O: "onto-facts-old\nserving" {shape: cylinder}
+RB: "ontosvc search reindex"
+N: "onto-facts-new" {shape: cylinder}
+P: "Projector"
+
+A -> O
+RB -> N: "1 create, 2 fill from Postgres"
+P -> O: "writes to both while the rebuild runs"
+P -> N: "writes to both while the rebuild runs"
+RB -> A: "3 move alias, 4 drop old"
+A -> N: {style.stroke-dash: 3}

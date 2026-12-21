@@ -1,0 +1,35 @@
+# docs/23-wikipedia-live-demo-on-cloudflare.md: 3c. Local Kubernetes first, and always playable locally
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+Local: "Local: kind or k3d cluster (laptop or CI)" {
+  LE: "edge Deployment\nworkerd via Miniflare (wrangler dev)\nStreamTap, PageDebouncer, Replayer DOs,\nQueues, KV, Gate Worker, API Worker, UI"
+  LA: "app StatefulSet (PVC)\nPostgres 18 + ontosvc + relay\nsame image"
+  LS: "es StatefulSet (PVC)\nElasticsearch 9, same image"
+  LM: "MinIO\nstands in for R2:\nWAL, base backups,\nES snapshots, event archive" {shape: cylinder}
+  LX: "embedder: EmbeddingGemma\non CPU (open weights)"
+  LF: "recorded events\nNDJSON fixture" {shape: cylinder}
+}
+CFP: "Cloudflare" {
+  CE: "Workers, Durable Objects, Queues, KV,\nstatic assets"
+  CA: "Container: same app image\n(Database DO)"
+  CS: "Container: same ES image\n(Elasticsearch DO)"
+  CR: "R2" {shape: cylinder}
+  CX: "Workers AI\nEmbeddingGemma"
+}
+
+Local.LE -> Local.LA: "SVC_URL (k8s Service)"
+Local.LA -> Local.LS: "es.internal Service"
+Local.LA -> Local.LM
+Local.LS -> Local.LM
+Local.LF -> Local.LE
+Local.LA -> Local.LX
+CFP.CE -> CFP.CA: "container binding"
+CFP.CA -> CFP.CS: "es.internal via intercept"
+CFP.CA -> CFP.CR
+CFP.CS -> CFP.CR
+CFP.CA -> CFP.CX
+Local -> CFP: "same images, same Worker code,\nadapters choose the binding" {style.stroke-width: 3}

@@ -1,0 +1,21 @@
+# docs/archive/12-elasticsearch-and-cdc.md: Two time axes
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+V: "onto-versions: one document per belief" {
+  A1: "Acme, plan, Launch\nvalid 2026-01-01 to 2026-06-01\nbelieved 2026-02-10 to 2026-07-02"
+  A2: "Acme, plan, Launch\nvalid 2026-01-01 to 2026-04-01\nbelieved 2026-07-02 onwards"
+  A3: "Acme, plan, Summit\nvalid 2026-04-01 onwards\nbelieved 2026-07-02 onwards"
+}
+Q1: "valid_at 2026-05-01\ntx_at 2026-03-01"
+Q2: "valid_at 2026-05-01\nno tx: current belief"
+Q3: "valid_from 2026-03-01, valid_to 2026-05-01\ntx_from 2026-01-01, tx_to 2026-12-31"
+
+Q1 -> V.A1: "Launch (what we believed then)"
+Q2 -> V.A3: "Summit (what we believe now)"
+Q3 -> V.A1: "all three: any overlap on both axes"
+Q3 -> V.A2: "all three: any overlap on both axes"
+Q3 -> V.A3: "all three: any overlap on both axes"

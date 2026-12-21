@@ -1,0 +1,27 @@
+# docs/18-dropping-files.md: Stages
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+__start_root: {class: start}
+queued: "queued" {style.border-radius: 999}
+reading: "reading" {style.border-radius: 999}
+failed: "failed" {style.border-radius: 999}
+done: "done" {style.border-radius: 999}
+schema: "schema" {style.border-radius: 999}
+facts: "facts" {style.border-radius: 999}
+__end_root: {class: end}
+
+__start_root -> queued: "accepted (202)"
+queued -> reading: "worker picks it up"
+reading -> failed: "cannot be read (scan, password, damaged)"
+reading -> done: "same content already here (duplicate)"
+reading -> schema: "stored as a source revision"
+schema -> facts: "discovery finished"
+schema -> done: "no ontology yet (stored, waiting)"
+facts -> done: "facts and entities counted"
+facts -> failed: "extraction failed (the source is kept)"
+done -> __end_root
+failed -> __end_root

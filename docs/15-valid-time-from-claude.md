@@ -15,19 +15,7 @@ It was checked with a live run that cost $0.37, which brings the total to $96.70
 
 ## What changed
 
-```mermaid
-flowchart LR
-  T["Chunk of a call or page<br/>+ date of the document"] --> X["Claude extraction (Haiku)<br/>fact + quote +<br/>valid_from, valid_to, time_phrase"]
-  X --> G{"Time well formed<br/>and grounded?"}
-  G -- "yes" --> M["time_read = read"]
-  G -- "no time given" --> N["time_read = none"]
-  G -- "failed a check" --> D["time_read = dropped"]
-  M --> P["Population"]
-  N --> P
-  D --> P
-  H["Heuristic backend<br/>(does not read time)"] -- "time_read unset" --> P
-  P --> S[("Fact with valid interval<br/>and who read it")]
-```
+[![Diagram: What changed](diagrams/15-valid-time-from-claude/01-changed.svg)](diagrams/15-valid-time-from-claude/01-changed.d2)
 
 The extraction prompt has one new rule, *Valid time*, and each fact in the answer has three new fields:
 
@@ -61,17 +49,7 @@ In the live runs Claude returned 102 valid times across the benchmark and none f
 
 ## Who is believed
 
-```mermaid
-flowchart TD
-  A["Fact from the backend"] --> B{"Property is date-valued?"}
-  B -- "yes" --> Z["No valid time from wording:<br/>holds from the day of the source"]
-  B -- "no" --> C{"time_read"}
-  C -- "read" --> R["Use the backend's interval<br/>rule = backend, or backend+until when it read an end"]
-  C -- "none" --> Z
-  C -- "dropped, or unset<br/>(backend does not read time)" --> Q["Rule-based reader on the quote"]
-  Q -- "found" --> U["Use the rules' interval"]
-  Q -- "nothing" --> Z
-```
+[![Diagram: Who is believed](diagrams/15-valid-time-from-claude/02-who-believed.svg)](diagrams/15-valid-time-from-claude/02-who-believed.d2)
 
 The important decision is the `none` branch. My first version let the rules fill in whenever Claude gave no time. The live run showed that this is worse than either reader alone on statements that have no time: the rules invented a time for 5 of 7 of them, each from a date that belongs to something else in the sentence. So Claude's "no time" is now believed, and the rules read only when the backend does not read time at all or its reading failed a check.
 

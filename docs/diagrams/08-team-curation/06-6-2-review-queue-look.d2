@@ -1,0 +1,30 @@
+# docs/08-team-curation.md: 6.2 The review queue: what to look at next
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+U: "Unreviewed item"
+S: "Score" {shape: diamond}
+M: "Mine: assigned to me,\nor in a class I own"
+E: "Everyone's"
+A: "Accept"
+F: "Fix or reject"
+D: "Discuss: ask the person who knows"
+T: "Take it, or hand it to someone"
+L: "Locked against agent changes,\nleaves the queue,\ncloses its assignment"
+
+U -> S
+S -> M
+S -> E
+M -> A
+E -> A
+M -> F
+E -> F
+M -> D
+E -> D
+M -> T
+E -> T
+A -> L
+F -> L

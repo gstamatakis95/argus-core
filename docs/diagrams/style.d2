@@ -1,0 +1,62 @@
+# Shared look of every diagram in docs/. Imported at the top of each source with `...@../style`.
+# Colours are set only through the two theme palettes below, so every diagram follows light and dark
+# mode (d2 writes both palettes into the SVG behind a prefers-color-scheme media query). The palettes
+# follow the workbench's own colours (src/ontosvc/static/app/app.css). Rendering flags live in
+# tools/diagrams.py.
+vars: {
+  d2-config: {
+    theme-overrides: {
+      N1: "#13262c"
+      N2: "#3c5056"
+      N3: "#6a7c80"
+      N4: "#f6ecd2"
+      N5: "#c6d0cc"
+      N6: "#e7ecea"
+      N7: "#ffffff"
+      B1: "#3d52cf"
+      B2: "#4357d4"
+      B3: "#8b97e4"
+      B4: "#eef0fa"
+      B5: "#f4f6fc"
+      B6: "#fbfcfd"
+      AA2: "#17734d"
+      AA4: "#e3f2ea"
+      AA5: "#eaf5ef"
+      AB4: "#f4e7c8"
+      AB5: "#faf3e3"
+    }
+    dark-theme-overrides: {
+      N1: "#e3ebe8"
+      N2: "#bccbc9"
+      N3: "#8ea1a2"
+      N4: "#3b3014"
+      N5: "#2b4047"
+      N6: "#1f3138"
+      N7: "#0e191c"
+      B1: "#93a5ff"
+      B2: "#7f92f5"
+      B3: "#5568d8"
+      B4: "#172038"
+      B5: "#131b2f"
+      B6: "#13222a"
+      AA2: "#62c99d"
+      AA4: "#12301f"
+      AA5: "#11291f"
+      AB4: "#3b2f12"
+      AB5: "#2c240f"
+    }
+  }
+}
+
+classes: {
+  # Accents for a node a diagram wants to set apart. Mid-tone strokes read on both backgrounds.
+  accent-1: {style: {stroke: "#4a63e0"; stroke-width: 2}}
+  accent-2: {style: {stroke: "#2f9a6b"; stroke-width: 2}}
+  accent-3: {style: {stroke: "#c58a1c"; stroke-width: 2}}
+  accent-4: {style: {stroke: "#c4506d"; stroke-width: 2}}
+  accent-5: {style: {stroke: "#8f63c9"; stroke-width: 2}}
+  muted: {style: {stroke-dash: 3; opacity: 0.75}}
+  start: {shape: circle; width: 14; height: 14; label: ""; style: {fill: "#7b8b8d"; stroke: "#7b8b8d"}}
+  end: {shape: circle; width: 18; height: 18; label: ""; style: {fill: "#7b8b8d"; stroke: "#7b8b8d"; double-border: true}}
+}
+

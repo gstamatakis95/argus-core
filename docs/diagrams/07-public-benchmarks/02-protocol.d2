@@ -1,0 +1,29 @@
+# docs/07-public-benchmarks.md: Protocol
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+A: "Pick benchmarks, verify licence and download source"
+B: "Loaders and metric adapters"
+C: "Dev split: small fixed sample"
+D: "Weak result?" {shape: diamond}
+E: "Change prompts or algorithm"
+F: "Freeze configuration\ncommit b833d36, code hash in every result file"
+G: "Test split, run once"
+H: "Fable audit of a sample"
+I: "Compare with published numbers"
+J: "This report"
+
+A -> B
+B -> C
+C -> D
+D -> E: "yes"
+E -> C
+D -> F: "no"
+F -> G
+G -> H
+G -> I
+H -> J
+I -> J

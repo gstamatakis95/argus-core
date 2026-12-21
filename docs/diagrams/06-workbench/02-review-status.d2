@@ -1,0 +1,22 @@
+# docs/06-workbench.md: Review status
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+__start_root: {class: start}
+UNREVIEWED: "UNREVIEWED" {style.border-radius: 999}
+REVIEWED: "REVIEWED" {style.border-radius: 999}
+ACCEPTED: "ACCEPTED" {style.border-radius: 999}
+REJECTED: "REJECTED" {style.border-radius: 999}
+
+__start_root -> UNREVIEWED: "an agent created it"
+__start_root -> REVIEWED: "a person created it"
+UNREVIEWED -> ACCEPTED: "confirmed as it is"
+UNREVIEWED -> REVIEWED: "edited, renamed, merged, re-typed"
+UNREVIEWED -> REJECTED: "wrong"
+ACCEPTED -> REVIEWED: "edited later"
+ACCEPTED -> REJECTED
+REVIEWED -> REJECTED
+REJECTED -> UNREVIEWED: "status set back by hand"

@@ -1,0 +1,32 @@
+# docs/20-timeline.md: What is highlighted
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+A: "One fact, two points:\nA (the other point) and B (here)"
+H: "Holds at A?\nHolds at B?" {shape: diamond}
+N: "Asserted or denied?" {shape: diamond}
+NEW: "+ new"
+DEN: "× denied"
+G: "− gone:\nwithdrawn, re-dated away, or ended"
+T: "Does knowledge differ\nbetween A and B?" {shape: diamond}
+Z: "no mark"
+M: "Believed on both sides\nwith different dates?" {shape: diamond}
+RD: "~ dates corrected"
+U: "Unknown at A,\nknown at B?" {shape: diamond}
+EL: "· learned about another time"
+
+A -> H
+H -> N: "no, yes"
+N -> NEW: "asserted"
+N -> DEN: "denied"
+H -> G: "yes, no"
+H -> T: "same on both sides"
+T -> Z: "no"
+T -> M: "yes"
+M -> RD: "yes"
+M -> U: "no"
+U -> EL: "yes"
+U -> Z: "no"

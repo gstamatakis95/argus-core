@@ -21,29 +21,7 @@ The first cards are facts worded "excludes". The demo team rejected ten of them,
 
 ## How it works
 
-```mermaid
-flowchart LR
-  subgraph People
-    V["Accept / Reject / Edit<br/>(any screen)"]
-  end
-  subgraph Service
-    T[("review tags<br/>+ op log")]
-    S["sync<br/>on the next read"]
-    E[("learn_events<br/>what was believed<br/>before each verdict")]
-    L["Learner<br/>Bayesian logistic model"]
-    C[("assertions.confidence<br/>unchecked agent facts only")]
-    Q["Review order<br/>fix + learn + known trouble<br/>+ spot checks"]
-  end
-  V --> T --> S
-  S -- "1. score the new verdicts<br/>with the old model" --> E
-  S -- "2. refit" --> L
-  L -- "3. rewrite what moved by 0.02 or more" --> C
-  L --> Q
-  C --> Q
-  Q -- "next facts to check" --> V
-  E --> P["Learning screen"]
-  L --> P
-```
+[![Diagram: How it works](diagrams/21-active-learning/01-works.svg)](diagrams/21-active-learning/01-works.d2)
 
 ### The learner
 
@@ -69,14 +47,7 @@ For each unchecked fact (`acquisition`):
 
 The first 40 places are picked greedily, each pick treated as already answered, so the first page is not fifteen copies of one question. Entities, classes and properties keep the fixed formula; a property whose facts people keep rejecting gets extra risk and says so.
 
-```mermaid
-flowchart TB
-  A["Unchecked fact"] --> B{"Every 5th place?"}
-  B -- yes --> SC["Spot check:<br/>next fact in a fixed random order"]
-  B -- no --> SCORE["score = 0.7 fix + 0.2 learn + 0.1 trouble"]
-  SCORE --> G["take the best,<br/>update the model's uncertainty<br/>as if it were answered"]
-  G --> B
-```
+[![Diagram: The review order](diagrams/21-active-learning/02-review-order.svg)](diagrams/21-active-learning/02-review-order.d2)
 
 ### Spot checks, and why they are needed
 
@@ -89,22 +60,7 @@ Two things fixed it:
 
 ### What a verdict does
 
-```mermaid
-sequenceDiagram
-  participant R as Reviewer
-  participant API as Review API
-  participant A as Active.sync
-  participant DB as Store
-  R->>API: Reject "HP-9399 excludes Liability"
-  API->>DB: fact rejected, tag, block rule, example
-  Note over API,DB: Returns at once. Nothing else waits.
-  R->>API: next page of the queue
-  API->>A: anything new?
-  A->>DB: record what the model believed about this fact before the verdict
-  A->>A: refit on all verdicts
-  A->>DB: rewrite confidence of unchecked agent facts that moved by 0.02 or more
-  API-->>R: re-ordered queue, "re-scored 15 unchecked facts"
-```
+[![Diagram: What a verdict does](diagrams/21-active-learning/03-verdict-does.svg)](diagrams/21-active-learning/03-verdict-does.d2)
 
 - The refit happens on the next read of the queue or the Learning screen, not inside the write. It is skipped when nothing changed and while a request looks at a past point in time.
 - Only unchecked, unlocked agent facts are re-scored. A reviewed fact is never touched.

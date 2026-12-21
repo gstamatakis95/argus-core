@@ -1,0 +1,19 @@
+# docs/20-timeline.md: How it works
+...@../style
+
+shape: sequence_diagram
+
+U: "Person"
+B: "Browser"
+S: "Service"
+U -> B: "open Timeline"
+B -> S: "GET /temporal/film?focus=&limit=150"
+S -> B: "nodes, facts with all versions, steps, pairs" {style.stroke-dash: 3}
+B -> B: "lay out every link ever held (once)"
+g1: "loop [every move of a slider]" {
+  U -> B: "drag, arrow key, or play"
+  B -> B: "frame at (day, step), diff with the other point"
+  B -> U: "graph fades, list and story update" {style.stroke-dash: 3}
+}
+U -> B: "Open the workbench at this point"
+B -> S: "every other screen now sends valid_at and tx_at"

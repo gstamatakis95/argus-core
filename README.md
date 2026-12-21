@@ -28,14 +28,7 @@ Agents read your sources, work out the ontology (the kinds of things, their prop
 
 ## How it works
 
-```mermaid
-flowchart LR
-  S["Calls, files,<br/>wiki pages"] --> A["Agents<br/>discover the schema,<br/>extract the facts"]
-  A -- "usable at once,<br/>tagged UNREVIEWED" --> G[("Bitemporal<br/>knowledge graph")]
-  G --> U["Workbench, Ask,<br/>API, MCP, exports"]
-  P(["People"]) -- "fix, merge, accept, reject" --> G
-  G -- "locks and learned rules" --> A
-```
+[![Diagram: How it works](docs/diagrams/readme/01-works.svg)](docs/diagrams/readme/01-works.d2)
 
 ## Try it in two minutes
 

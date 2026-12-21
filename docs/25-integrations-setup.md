@@ -29,27 +29,7 @@ Rebuilding from nothing therefore means: clone, fill in the example files, set t
 
 ## 2. Who does what, in order
 
-```mermaid
-sequenceDiagram
-  autonumber
-  participant G as George (once, by hand)
-  participant GH as GitHub
-  participant AWS as AWS
-  participant CF as Cloudflare
-  participant DD as Datadog
-  participant TF as Terraform in CI
-  G->>AWS: Organizations, Identity Center, org stack (section 7),<br/>Bedrock model access for Claude
-  G->>CF: Workers Paid plan, R2 on (no zone yet: workers.dev),<br/>Zero Trust team name, two API tokens
-  G->>DD: reuse the argus org (EU),<br/>new keys under argus-dev
-  G->>GH: environment "prod" with George as reviewer,<br/>environment secrets (section 6), branch protection
-  G->>AWS: run the bootstrap stack from his machine
-  AWS-->>GH: OIDC provider and roles exist
-  TF->>AWS: aws stack: VPC, RDS, OpenSearch, k3s node, S3, Secrets Manager
-  TF->>CF: cloudflare stack: DNS, WAF, Access, Tunnel, R2, Queues, Logpush
-  TF->>DD: datadog stack: AWS and Cloudflare integrations, monitors, RUM
-  TF->>CF: wrangler deploy of the edge Worker and its secrets
-  G->>AWS: put runtime secret values in Secrets Manager (section 6)
-```
+[![Diagram: 2. Who does what, in order](diagrams/25-integrations-setup/01-2-who-does-order.svg)](diagrams/25-integrations-setup/01-2-who-does-order.d2)
 
 ## 3. Per service
 
@@ -124,39 +104,7 @@ New, because we now have AWS, which argus did not: the **AWS integration** (Clou
 
 ## 4. How the integrations connect
 
-```mermaid
-flowchart LR
-  subgraph GH["GitHub"]
-    ENV["environment prod<br/>(secrets, approval)"]
-    WF["workflows: CI, plan, apply,<br/>wrangler deploy"]
-  end
-  subgraph AWS["AWS"]
-    OIDC["OIDC provider + roles"]
-    SM["Secrets Manager"]
-    NODE["k3s node<br/>app, Agent, cloudflared"]
-    DDR["IAM role for Datadog"]
-  end
-  subgraph CF["Cloudflare"]
-    WK["edge Worker, DOs"]
-    Q[["Queues"]]
-    TUN["Tunnel"]
-    LP["Logpush"]
-  end
-  subgraph DD["Datadog"]
-    INT["AWS and Cloudflare<br/>integrations"]
-    IN["APM, logs, LLM Obs, RUM"]
-  end
-  WF -- "OIDC" --> OIDC
-  ENV -- "CF token, DD keys" --> WF
-  WF -- "API token" --> CF
-  WF -- "API + app key" --> DD
-  NODE -- "reads at start" --> SM
-  NODE -- "outbound only" --> TUN --> WK
-  NODE -- "pull token" --> Q
-  NODE -- "Agent" --> IN
-  LP --> IN
-  INT -- "assumes" --> DDR
-```
+[![Diagram: 4. How the integrations connect](diagrams/25-integrations-setup/02-4-integrations-connect.svg)](diagrams/25-integrations-setup/02-4-integrations-connect.d2)
 
 ## 5. Ready to open-source
 
@@ -192,18 +140,7 @@ No secret is ever written to a file in the repository, printed in a workflow log
 
 George's personal account becomes the **management account** of a new AWS Organization. Nothing of this project runs in it: it only holds the organisation, IAM Identity Center, billing and the organisation-wide trail. The demo runs in a **member account** created by the organisation, so it gets its own bill, its own limits and its own blast radius, and George's personal resources stay where they are.
 
-```mermaid
-flowchart TB
-  MA["Management account<br/>(George's personal account)<br/>Organizations, IAM Identity Center,<br/>consolidated billing, org CloudTrail"]
-  MA --> R["Root"]
-  R --> SEC["OU Security"]
-  R --> WL["OU Workloads"]
-  R --> SB["OU Sandbox (later)"]
-  SEC --> LOG["account argus-log-archive<br/>CloudTrail and Config logs<br/>(optional for the demo)"]
-  WL --> DEV["account argus-dev<br/>the demo: Terraform state,<br/>VPC, RDS, OpenSearch, k3s, Bedrock"]
-  WL --> PROD["account argus-prod<br/>(later, same stacks)"]
-  SCP["SCPs on Workloads"] -.-> WL
-```
+[![Diagram: 7. AWS Organizations, starting from George's personal account](diagrams/25-integrations-setup/03-7-aws-organizations-starting-george.svg)](diagrams/25-integrations-setup/03-7-aws-organizations-starting-george.d2)
 
 | Step | Who | What |
 | --- | --- | --- |

@@ -1,0 +1,22 @@
+# docs/25-integrations-setup.md: 2. Who does what, in order
+...@../style
+
+shape: sequence_diagram
+
+G: "George (once, by hand)"
+GH: "GitHub"
+AWS: "AWS"
+CF: "Cloudflare"
+DD: "Datadog"
+TF: "Terraform in CI"
+G -> AWS: "1. Organizations, Identity Center, org stack (section 7),\nBedrock model access for Claude"
+G -> CF: "2. Workers Paid plan, R2 on (no zone yet: workers.dev),\nZero Trust team name, two API tokens"
+G -> DD: "3. reuse the argus org (EU),\nnew keys under argus-dev"
+G -> GH: "4. environment \"prod\" with George as reviewer,\nenvironment secrets (section 6), branch protection"
+G -> AWS: "5. run the bootstrap stack from his machine"
+AWS -> GH: "6. OIDC provider and roles exist" {style.stroke-dash: 3}
+TF -> AWS: "7. aws stack: VPC, RDS, OpenSearch, k3s node, S3, Secrets Manager"
+TF -> CF: "8. cloudflare stack: DNS, WAF, Access, Tunnel, R2, Queues, Logpush"
+TF -> DD: "9. datadog stack: AWS and Cloudflare integrations, monitors, RUM"
+TF -> CF: "10. wrangler deploy of the edge Worker and its secrets"
+G -> AWS: "11. put runtime secret values in Secrets Manager (section 6)"

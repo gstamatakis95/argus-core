@@ -1,0 +1,27 @@
+# docs/00-design-overview.md: What lives where
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+
+PG: "Postgres: transactional core" {
+  V: "versions\nappend-only record,\nboth time axes" {shape: cylinder}
+  CUR: "current rows\nentities, facts, evidence,\nreview status" {shape: cylinder}
+  OP: "op log, change sets,\nlocks, rules, team tables" {shape: cylinder}
+  OB: "outbox\none row per change" {shape: cylinder}
+  BL: "blobs\nsource text by sha-256" {shape: cylinder}
+  ADJ: "edges by subject and object\nfor traversal" {shape: cylinder}
+}
+ESX: "OpenSearch: read side" {
+  S1: "entities, facts, documents, chunks\nBM25 + dense_vector" {shape: cylinder}
+  S2: "versions index\ndate_range on valid and tx" {shape: cylinder}
+  S3: "neighbourhood docs\n1-hop per entity" {shape: cylinder}
+}
+RDX: "Redis (optional)" {
+  R1: "hot read cache,\nrate limits" {shape: cylinder}
+  R2: "graph index\nadjacency, later" {shape: cylinder}
+}
+
+PG.OB -> ESX: "relay"
+PG.OB -> RDX.R2: "relay, later" {style.stroke-dash: 3}

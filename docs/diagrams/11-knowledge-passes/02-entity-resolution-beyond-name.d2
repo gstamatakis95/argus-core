@@ -1,0 +1,37 @@
+# docs/11-knowledge-passes.md: Entity resolution beyond the name
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+A: "Two active entities\nof related classes"
+B: "Blocked together?\nshared name token, acronym,\nor the same key value" {shape: diamond}
+X: "Not compared"
+E: "Evidence"
+K: "Key\nsame value of the class's\nidentifying property"
+N: "Name\ncompany suffix 0.97, acronym 0.85,\ninitial 0.85, contains 0.80,\nclose spelling 0.80 and up"
+F: "Shared facts\nsame property, same other end;\nrare ones count for more"
+G: "Shared company\nmentioned in documents with\nthe same other entities"
+V: "Against\ndifferent key values, different value of a\nsingle-valued property, different numbers in\nthe names, a fact linking the two, a cannot-link rule"
+D: "Decision" {shape: diamond}
+M: "Merge now\nrecorded, can be undone"
+SG: "Suggest to a reviewer\nwith the evidence"
+SK: "Leave alone"
+
+A -> B
+B -> X: "no"
+B -> E: "yes"
+E -> K
+E -> N
+E -> F
+E -> G
+E -> V
+K -> D
+N -> D
+F -> D
+G -> D
+V -> D
+D -> M: "same key, or name at least 0.85\nand context at least 0.5,\nnothing against, not both locked"
+D -> SG: "score at least 0.55, or strong\nevidence with something against"
+D -> SK: "otherwise"

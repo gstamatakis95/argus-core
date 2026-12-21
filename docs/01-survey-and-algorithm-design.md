@@ -123,30 +123,7 @@ The literature handles evolution as "propose an edit, validate it, then apply it
 
 Recommendation: a guided-open extraction pipeline with EDC-style canonicalization against a versioned ontology, where every schema change (from the evolution agent or a human) is an operation in one append-only log. Working name: Curated Canonicalization Loop (CCL).
 
-```mermaid
-flowchart LR
-  subgraph DOC["Per-document pipeline"]
-    direction TB
-    S1["1 Ingest and segment"] --> S2["2 Extract candidates<br/>(guided-open, k=3 samples)"]
-    S2 --> S3["3 Define and canonicalize<br/>(EDC, top-5 or none)"]
-    S3 --> S4["4 Resolve entities<br/>(blocking + set clustering)"]
-    S4 --> S5["5 Verify facts<br/>(entailment, SHACL, conflicts)"]
-    S5 --> S6["6 Commit<br/>(bi-temporal store)"]
-  end
-  subgraph ONT["Ontology loop (batch)"]
-    direction TB
-    EV["Evolution agent<br/>cluster, conceptualize, propose ops"]
-    RV["Human review queue"]
-    LOG[("Append-only op log<br/>ontology = fold over log")]
-    EV -- "every op in v1" --> RV
-    RV -- "typed, locked ops" --> LOG
-    EV -. "after v1: confident additive ops" .-> LOG
-  end
-  S3 -- "unmatched types" --> EV
-  S5 -- "contradictions, low confidence" --> RV
-  LOG -- "definitions, examples, hard constraints" --> S2
-  LOG --> S3
-```
+[![Diagram: Recommended algorithm design](diagrams/01-survey-and-algorithm-design/01-recommended-algorithm-design.svg)](diagrams/01-survey-and-algorithm-design/01-recommended-algorithm-design.d2)
 
 The left column runs per document; the right column is the ontology loop that runs in batches. Unmatched types from step 3 feed the evolution agent, proposals go to a human (after version 1, confident additive ones can apply automatically), whose edits land in the same log that guides the next run.
 

@@ -1,0 +1,23 @@
+# docs/20-timeline.md: What is highlighted
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+
+K: "You moved: what we knew" {
+  K1: "this day,\nthe step before"
+  K2: "this day,\nthis step"
+}
+W: "You moved: the world" {
+  W1: "the day before the latest change,\nsame knowledge"
+  W2: "this day,\nsame knowledge"
+}
+P: "You pinned a point" {
+  P1: "the pinned day\nand step"
+  P2: "this day,\nthis step"
+}
+
+K.K1 -> K.K2
+W.W1 -> W.W2
+P.P1 -> P.P2

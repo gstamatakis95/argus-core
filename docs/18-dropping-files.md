@@ -30,49 +30,13 @@ Done. Each file links to its source, the Sources list has reloaded by itself, an
 
 ## What happens to a file
 
-```mermaid
-sequenceDiagram
-  actor P as Person
-  participant UI as Workbench
-  participant API as POST /ui/uploads
-  participant W as Upload worker
-  participant PG as Postgres
-  participant ES as Elasticsearch
-  P->>UI: drops files
-  UI->>API: one request per file, the body is the file
-  API->>PG: runs row, kind upload, status queued
-  API-->>UI: 202 with the upload id
-  Note over UI,API: the person is free again here
-  W->>W: read the file into text and segments
-  W->>PG: source revision, segments, chunks (text in blobs by sha-256)
-  W->>PG: discovery run over the new sources
-  W->>PG: population run: entities, facts, evidence
-  PG-->>ES: change stream (Debezium), eventually
-  loop every 0.7 s while something is in flight
-    UI->>API: GET /ui/uploads?ids=
-    API-->>UI: stage of each file
-  end
-  UI->>UI: reload every open list when a file is done
-```
+[![Diagram: What happens to a file](diagrams/18-dropping-files/01-happens-file.svg)](diagrams/18-dropping-files/01-happens-file.d2)
 
 The request carries the raw bytes (no multipart form, so no extra dependency), the name in the query string, and the day the file was last changed. It is answered as soon as the bytes are on disk and a row exists. One worker thread does the rest.
 
 ### Stages
 
-```mermaid
-stateDiagram-v2
-  [*] --> queued: accepted (202)
-  queued --> reading: worker picks it up
-  reading --> failed: cannot be read (scan, password, damaged)
-  reading --> done: same content already here (duplicate)
-  reading --> schema: stored as a source revision
-  schema --> facts: discovery finished
-  schema --> done: no ontology yet (stored, waiting)
-  facts --> done: facts and entities counted
-  facts --> failed: extraction failed (the source is kept)
-  done --> [*]
-  failed --> [*]
-```
+[![Diagram: Stages](diagrams/18-dropping-files/02-stages.svg)](diagrams/18-dropping-files/02-stages.d2)
 
 The state of an upload is a row in the existing `runs` table (`kind = upload`). The stage is in `stats.stage`, the file's name, size, sha-256 and who dropped it are in `params`. No table was added. Because the row is written through the store it has a history on the transaction axis like any other row, and it flows to Elasticsearch with the rest.
 
@@ -80,44 +44,13 @@ The state of an upload is a row in the existing `runs` table (`kind = upload`). 
 
 Files dropped together are read one by one and then extracted together: one discovery run and one population run for the batch, not one per file. Discovery sees more at once, and a model backend is called once per batch.
 
-```mermaid
-flowchart LR
-  subgraph one["per file"]
-    A["parse<br/>files.py"] --> B["redact PII"] --> C["store revision,<br/>segments, chunks"]
-  end
-  subgraph batch["once per batch"]
-    D["discovery<br/>new classes and properties"] --> E["population<br/>entities, facts, evidence"] --> F["knowledge passes<br/>duplicates, contradictions, summaries"]
-  end
-  C --> D
-  X["a file that cannot be read"] -.-> Y["failed, with the reason;<br/>the rest of the batch goes on"]
-```
+[![Diagram: Batches](diagrams/18-dropping-files/03-batches.svg)](diagrams/18-dropping-files/03-batches.d2)
 
 ## Reading each kind of file
 
 Every file becomes the same thing a connector produces: one canonical text body and segments with character offsets into it. From there nothing knows it was a file. Evidence cites offsets, so a fact from page 7 of a PDF opens at the words it came from.
 
-```mermaid
-flowchart TB
-  PDF[".pdf"] --> P1["pypdf: lines with position and type size"]
-  P1 --> P2["drop running heads and page numbers"]
-  P2 --> P3["larger type becomes a heading,<br/>line gaps become paragraphs"]
-  P1 --> P4["layout pass: aligned columns become tables"]
-  P3 --> PAGE
-  P4 --> PAGE
-  DOCX[".docx"] --> D1["zip + XML: heading styles, lists, tables"] --> PAGE
-  PPTX[".pptx"] --> S1["zip + XML: one section per slide"] --> PAGE
-  MD[".md"] --> PAGE
-  HTML[".html"] --> H1["structured reader,<br/>plain-text fallback"] --> PAGE
-  TXT[".txt"] --> T1{"speaker lines?"}
-  T1 -- "yes" --> CALL
-  T1 -- "no" --> PAGE
-  VTT[".vtt .srt"] --> CALL
-  JSON[".json"] --> J1{"turns or storage?"}
-  J1 -- "turns" --> CALL
-  J1 -- "storage" --> PAGE
-  PAGE["page: sections and tables"]
-  CALL["transcript: speaker turns"]
-```
+[![Diagram: Reading each kind of file](diagrams/18-dropping-files/04-reading-each-kind-file.svg)](diagrams/18-dropping-files/04-reading-each-kind-file.d2)
 
 | File | What is kept | Notes |
 | --- | --- | --- |
@@ -133,16 +66,7 @@ flowchart TB
 
 A PDF stores positioned glyphs, not paragraphs. Read naively, a sentence is cut wherever the page wrapped it, and a table becomes a run of loose words. Both hurt extraction: the offline backend reads sentence by sentence and only understands real tables, and a model backend does better with intact sentences too.
 
-```mermaid
-flowchart LR
-  R["raw lines<br/>y position, type size"] --> H{"type larger<br/>than body?"}
-  H -- yes --> HD["heading<br/>largest size = level 1"]
-  H -- no --> G{"gap to previous line<br/>> 1.35 x usual?"}
-  G -- yes --> NP["new paragraph"]
-  G -- no --> J["join to previous line<br/>re-join hyphenated words"]
-  L["layout text<br/>(columns kept as spaces)"] --> T{"3+ columns aligned<br/>over 2+ rows?"}
-  T -- yes --> MT["Markdown table,<br/>placed where its words sit"]
-```
+[![Diagram: Why PDFs get three passes](diagrams/18-dropping-files/05-why-pdfs-get-three-passes.svg)](diagrams/18-dropping-files/05-why-pdfs-get-three-passes.d2)
 
 The plain pass keeps the reading order of multi-column pages. The layout pass keeps the columns of a table. A table found by the layout pass replaces the matching words of the plain pass only when they match word for word; otherwise the text is left as it was. A PDF with no headings is cut into one section per page, named "Page n".
 
@@ -154,14 +78,7 @@ The sample PDF as a source. Headings, paragraphs and the table are back, evidenc
 
 Valid time needs a date for the source. It is taken, in this order, from the file itself (PDF and Office metadata, or the `date` of a JSON export), from the day the file was last changed on the person's disk, or from the day it was dropped. Which one was used is stored as `meta.date_source` and shown on the source page.
 
-```mermaid
-flowchart TB
-  D["file dropped"] --> S{"same name<br/>seen before?"}
-  S -- no --> N["new source, revision 1"]
-  S -- yes --> C{"same text?"}
-  C -- yes --> U["nothing to do:<br/>'Already here', no run"]
-  C -- no --> R["revision n+1<br/>old revision superseded,<br/>its evidence re-pointed or sent to review"]
-```
+[![Diagram: Dates, duplicates, revisions](diagrams/18-dropping-files/06-dates-duplicates-revisions.svg)](diagrams/18-dropping-files/06-dates-duplicates-revisions.d2)
 
 The source's stable id is `upload:<file name>`, so dropping a changed file with the same name makes a new revision, with the existing revalidation of evidence. Dropping the same file again is recognised after parsing (same text) and nothing is extracted twice.
 
@@ -173,39 +90,11 @@ Four files at once: the scan is refused with the reason, the picture never leave
 
 Population needs classes to extract against. On an empty database, discovery runs over every source that has not been read yet, not just the new batch. With the offline backend a single small file rarely repeats itself enough to propose a class, so the file is stored and marked "waiting for an ontology". When later files arrive and classes appear, every waiting source is read in that same batch, and the earlier uploads show their counts.
 
-```mermaid
-flowchart LR
-  A["first file,<br/>empty ontology"] --> B["discovery over<br/>all unread sources"]
-  B --> C{"any classes?"}
-  C -- no --> W["stored, waiting<br/>(nothing failed)"]
-  C -- yes --> P["population over the batch<br/>and everything waiting"]
-  W -. "next drop" .-> B
-```
+[![Diagram: When there is no ontology yet](diagrams/18-dropping-files/07-when-there-no-ontology-yet.svg)](diagrams/18-dropping-files/07-when-there-no-ontology-yet.d2)
 
 ## Where the data lives
 
-```mermaid
-flowchart LR
-  subgraph disk["API host"]
-    SP["spool: the file's bytes,<br/>only until it is read"]
-  end
-  subgraph pg["Postgres (write side)"]
-    RU["runs: the upload and its stage"]
-    DO["documents, segments, chunks"]
-    BL["blobs: text by sha-256"]
-    VE["versions: both time axes"]
-  end
-  subgraph es["Elasticsearch (read side)"]
-    RM["read models: sources, facts, entities"]
-    VI["versions index"]
-  end
-  SP --> DO
-  RU --> VE
-  DO --> BL
-  DO --> VE
-  VE -- "Debezium" --> RM
-  VE -- "Debezium" --> VI
-```
+[![Diagram: Where the data lives](diagrams/18-dropping-files/08-where-data-lives.svg)](diagrams/18-dropping-files/08-where-data-lives.d2)
 
 The original file is not kept. Its bytes wait in a spool directory (`ONTOSVC_UPLOAD_DIR`, default `.ontosvc/uploads`) until the worker has read them, then they are deleted; what stays is the text, in `blobs`, and the file's sha-256, name and size in the source's `meta.upload`. The progress endpoint reads Postgres directly, so the tray is never behind. The lists come from Elasticsearch when it is configured and are eventually consistent; the page reloads them once when a file finishes and once more 1.5 seconds later.
 

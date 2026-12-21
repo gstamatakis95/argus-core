@@ -1,0 +1,21 @@
+# docs/16-ask-the-graph.md: The model writer
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+R: "Rules answer\n+ numbered facts"
+S: "status\nanswered?" {shape: diamond}
+K: "Keep rules answer"
+M: "Haiku 5.5\nwords the answer"
+V: "cites only\ngiven numbers,\nat least one?" {shape: diamond}
+U: "Show model wording"
+
+R -> S
+S -> K: "no"
+S -> M: "yes"
+M -> V
+V -> U: "yes"
+V -> K: "no"
+M -> K: "budget, credentials,\nerror" {style.stroke-dash: 3}

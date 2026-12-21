@@ -1,0 +1,27 @@
+# docs/09-consensus-discovery.md: The change
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+M: "consensus.merge, no model call" {
+  V: "2. Vote\nkeep what a majority of readings contain"
+  R: "3. Decide\nlabel, direction, parent, domain, range, datatype\non pooled counts with fixed tie breaks"
+}
+D: "Documents"
+X1: "Reading 1\nextract, consolidate, cluster"
+X2: "Reading 2\nextract, consolidate, cluster"
+X3: "Reading 3\nextract, consolidate, cluster"
+A: "1. Align\nclasses by label, type words and shared instances\nproperties by shared subject and object pairs, either direction"
+O: "One change set, applied at once\nhumans correct afterwards"
+
+D -> X1
+D -> X2
+D -> X3
+X1 -> A
+X2 -> A
+X3 -> A
+A -> M.V
+M.V -> M.R
+M.R -> O

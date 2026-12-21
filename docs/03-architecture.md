@@ -26,20 +26,7 @@ Build a Python service where agents turn transcripts and Confluence pages into a
 
 **Status of the repo.** [gstamatakis95/ontology-1](https://github.com/gstamatakis95/ontology-1) holds only a README and a license as of today, so this design starts from scratch. Sections mark guesses with **Guess:** and questions with **Open question:**.
 
-```mermaid
-flowchart LR
-  SRC["Sources<br/>transcripts, Confluence"] --> ING["Ingestion<br/>normalize, redact, chunk"]
-  ING --> DISC["Discovery loop (TBox)<br/>extract, define, canonicalize,<br/>hierarchy, constraints"]
-  ING --> POP["Population loop (ABox)<br/>closed extraction, ground,<br/>resolve, validate"]
-  DISC -- "change set (every TBox op)" --> REV["Human review<br/>queue, UI, Curator agent"]
-  POP -- "uncertain facts, violations" --> REV
-  POP -- "facts above calibrated threshold" --> STORE[("Postgres<br/>versions log, TBox, ABox,<br/>evidence, outbox to OpenSearch")]
-  REV -- "accepted ops" --> STORE
-  REV -- "rules: pin, forbid, must-merge" --> DISC
-  REV -- "rules and few-shot examples" --> POP
-  STORE -- "accepted ontology version" --> POP
-  STORE --> EVAL["Evals<br/>CI gates on frozen gold"]
-```
+[![Diagram: Summary](diagrams/03-architecture/01-summary.svg)](diagrams/03-architecture/01-summary.d2)
 
 Confident instance facts commit directly, uncertain ones and every schema change wait for a reviewer, and each review decision returns to both loops as a rule.
 

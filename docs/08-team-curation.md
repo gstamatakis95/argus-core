@@ -15,20 +15,7 @@ ontosvc demo            # sample data plus a five-person team with work in fligh
 
 A single reviewer with a list of facts does not need much. A team does, because five new problems appear the moment a second person joins:
 
-```mermaid
-flowchart LR
-  subgraph One["One reviewer"]
-    A1[Sees everything] --> A2[Fixes what they notice]
-  end
-  subgraph Team["A team"]
-    B1["Who looks at what?<br/>(two people on the same fact,<br/>nobody on the hard class)"]
-    B2["Where do we disagree?<br/>(a question has nowhere to live,<br/>so it is settled in chat and lost)"]
-    B3["Who may change the schema?<br/>(a rename breaks someone's query)"]
-    B4["Did someone change this under me?<br/>(last write wins, silently)"]
-    B5["Are we getting anywhere?<br/>(no view of coverage or of<br/>how right the agents are)"]
-  end
-  One -- "second person joins" --> Team
-```
+[![Diagram: 1. The problem](diagrams/08-team-curation/01-1-problem.svg)](diagrams/08-team-curation/01-1-problem.d2)
 
 | Problem | Without help | Feature that answers it |
 | --- | --- | --- |
@@ -49,17 +36,7 @@ Four personas, named after the role they hold in the product.
 | **Maria, the steward** | Owns the meaning of the model. Decides what a class is and whether two are the same. | Is the schema coherent? Who wants to change it and why? What did the agents add overnight? | Steward |
 | **George, the admin** | Runs the deployment. | Who has access, with which role? Is review keeping up? Can I get the data out? | Admin |
 
-```mermaid
-flowchart TB
-  subgraph Roles["What each role adds to the one below"]
-    direction LR
-    V["Viewer<br/>read, search, export<br/>comment and mention<br/>propose, vote, save views"]
-    C["Curator<br/>review and correct entities and facts<br/>merge, re-type<br/>assign work"]
-    S["Steward<br/>edit classes and properties directly<br/>apply or decline proposals<br/>undo versions, run agents, set owners"]
-    A["Admin<br/>people, roles, access tokens"]
-    V --> C --> S --> A
-  end
-```
+[![Diagram: 2. Who uses it](diagrams/08-team-curation/02-2-who-uses.svg)](diagrams/08-team-curation/02-2-who-uses.d2)
 
 ## 3. Jobs to be done
 
@@ -100,25 +77,7 @@ Priority is by how many jobs a feature unblocks and whether other features depen
 | **P2** | Export of entities, facts and glossary with the screen's filters | J12 | |
 | **P2** | Team page: who owns what, activity feed across corrections and talk | J8, J13 | |
 
-```mermaid
-flowchart LR
-  P[People and roles] --> O[Ownership and assignment]
-  P --> D[Discussion and mentions]
-  O --> Q[Prioritised queue<br/>scope: mine]
-  O --> I[Inbox and notifications]
-  D --> I
-  P --> PR[Proposals]
-  D --> PR
-  P --> SE[Stale-edit check<br/>presence]
-  Q --> QD[Quality dashboard]
-  PR --> CV[Compare versions]
-  classDef p0 fill:#dfe3f8,stroke:#2a3fcb,color:#13262c
-  classDef p1 fill:#d3ebdd,stroke:#17734d,color:#13262c
-  classDef p2 fill:#f4e7c8,stroke:#a16400,color:#13262c
-  class P,O,D,Q,I p0
-  class PR,SE,QD p1
-  class CV p2
-```
+[![Diagram: 4. Features and priorities](diagrams/08-team-curation/03-4-features-priorities.svg)](diagrams/08-team-curation/03-4-features-priorities.d2)
 
 Considered and left out, with the reason:
 
@@ -132,32 +91,7 @@ Considered and left out, with the reason:
 
 ## 5. Where everything is
 
-```mermaid
-flowchart LR
-  subgraph Use
-    OV[Overview] --- ON[Ontology] --- GL[Glossary] --- EN[Entities] --- FA[Facts] --- SO[Sources]
-  end
-  subgraph Curate
-    IN[Inbox<br/>assigned, owned, notifications]
-    RV[Review<br/>next, agents' doubts,<br/>conflicts, schema changes]
-    PP[Proposals]
-    DI[Discussions]
-  end
-  subgraph Oversee
-    QU[Quality]
-    HI[History<br/>versions, compare, log]
-    TE[Team<br/>people, roles, activity]
-    GU[Guidance]
-  end
-  IN --> RV
-  IN --> PP
-  IN --> DI
-  RV --> EN & FA
-  PP --> HI
-  QU --> RV
-  ON --> PP
-  EN & FA & ON -. "speech-bubble mark:<br/>discuss or assign" .-> DI
-```
+[![Diagram: 5. Where everything is](diagrams/08-team-curation/04-5-where-everything.svg)](diagrams/08-team-curation/04-5-where-everything.d2)
 
 New screens are Inbox, Proposals, Discussions, Quality, Glossary and Team. Review gained two tabs (what to review next, conflicts) and History one (compare). Every existing list and page gained the speech-bubble mark that opens discussion and assignment for that item.
 
@@ -176,25 +110,7 @@ The first person added becomes the admin. After that an admin adds people and se
 
 In both modes the service writes the acting member's name on every change, whatever name the request body carries. In members mode that makes the audit log trustworthy: a person cannot sign a change as someone else.
 
-```mermaid
-sequenceDiagram
-  actor P as Person
-  participant G as Gate (team.py, in front of every route)
-  participant API as Core API and /ui routes
-  participant DB as Store
-  P->>G: POST /ontology/ops (token or declared name, "seen at" time)
-  G->>DB: who is this, what is their role
-  alt role too low
-    G-->>P: 403 This needs the steward role. Propose the change instead.
-  else someone else changed the target since "seen at"
-    G-->>P: 409 with who, when and what they changed
-  else allowed
-    G->>API: same request, reviewer set to the member's name
-    API->>DB: apply through the review module (locks, rules, audit log)
-    API-->>P: result
-    G->>DB: notify the owner and the assignee of what changed
-  end
-```
+[![Diagram: 6.1 People and roles](diagrams/08-team-curation/05-6-1-people-roles.svg)](diagrams/08-team-curation/05-6-1-people-roles.d2)
 
 A refused write says what to do instead:
 
@@ -216,17 +132,7 @@ score = 100 × (0.45 × uncertainty + 0.25 × impact + 0.30 × risk)
 
 Each card shows the score, the bar of its three parts, and the reasons in words, so the order is never a mystery. "Mine" narrows the queue to what is assigned to you or sits in a class you own.
 
-```mermaid
-flowchart LR
-  U[Unreviewed item] --> S{Score}
-  S --> M["Mine: assigned to me,<br/>or in a class I own"]
-  S --> E[Everyone's]
-  M & E --> A[Accept]
-  M & E --> F[Fix or reject]
-  M & E --> D["Discuss: ask the person who knows"]
-  M & E --> T[Take it, or hand it to someone]
-  A & F --> L[Locked against agent changes,<br/>leaves the queue,<br/>closes its assignment]
-```
+[![Diagram: 6.2 The review queue: what to look at next](diagrams/08-team-curation/06-6-2-review-queue-look.svg)](diagrams/08-team-curation/06-6-2-review-queue-look.d2)
 
 The existing queue of the agents' own doubts is still there as the second tab.
 
@@ -240,14 +146,7 @@ Ownership is for classes: the owner is accountable for the class, its subclasses
 
 ![Assigning a selection](img/team/05-bulk-assign.png)
 
-```mermaid
-stateDiagram-v2
-  direction LR
-  [*] --> Open: someone comments
-  Open --> Open: reply (thread participants, owner<br/>and assignee are notified)
-  Open --> Resolved: anyone resolves
-  Resolved --> Open: a reply, or reopen
-```
+[![Diagram: 6.3 Discussion, assignment, ownership](diagrams/08-team-curation/07-6-3-discussion-assignment-ownership.svg)](diagrams/08-team-curation/07-6-3-discussion-assignment-ownership.d2)
 
 ### 6.4 Inbox and notifications
 
@@ -296,18 +195,7 @@ A proposal is one or more schema changes with a title and a reason. Changes are 
 
 ![A proposal with its preview, votes and discussion](img/team/09-proposal.png)
 
-```mermaid
-stateDiagram-v2
-  direction LR
-  [*] --> Open: anyone proposes
-  Open --> Open: votes and discussion<br/>(ontology unchanged, still fully usable)
-  Open --> Applied: a steward applies<br/>(new version, can be undone)
-  Open --> Declined: a steward declines, with a note
-  Open --> Withdrawn: the author withdraws
-  Applied --> [*]
-  Declined --> [*]
-  Withdrawn --> [*]
-```
+[![Diagram: 6.7 Proposals](diagrams/08-team-curation/08-6-7-proposals.svg)](diagrams/08-team-curation/08-6-7-proposals.d2)
 
 Votes are advisory. The decision is a steward's, and it is recorded with their name and note. Stewards can still edit directly; a proposal is for the change that deserves a second opinion, and the way in for people who may not edit.
 
@@ -354,35 +242,7 @@ More screens:
 
 ## 7. How it is built
 
-```mermaid
-flowchart LR
-  subgraph Browser
-    T["team.js<br/>identity, heartbeat, marks,<br/>discussion, assign, views, export"]
-    W["work.js: inbox, discussions, team"]
-    PJ["proposals.js"]
-    QJ["quality.js: quality, glossary"]
-    RJ["review.js: next, conflicts"]
-    HJ["history.js: compare"]
-    W & PJ & QJ & RJ & HJ --> T
-  end
-  subgraph Service["ontosvc (FastAPI)"]
-    G["TeamGate (ASGI middleware)<br/>identity, role check,<br/>stale-edit check, signs the write"]
-    TR["team.py<br/>/ui/team routes"]
-    X["explore.py /ui"]
-    A["api.py"]
-    R["review.py<br/>locks, rules, audit log"]
-    S[("store<br/>core tables")]
-    TS[("team_* tables<br/>members, comments, assignments,<br/>owners, notifications, views,<br/>proposals, events")]
-    G --> TR & X & A
-    TR --> R
-    X --> R
-    A --> R
-    R --> S
-    TR --> TS
-    TR -. reads .-> S
-  end
-  T -- "every request" --> G
-```
+[![Diagram: 7. How it is built](diagrams/08-team-curation/09-7-built.svg)](diagrams/08-team-curation/09-7-built.d2)
 
 - **One new module, `src/ontosvc/team.py`.** It owns eight tables of its own (`team_*`) and never alters the core ones. Every correction still goes through the review module, so locks, learned rules and the audit log behave exactly as for the core API. `api.py` gained two lines that mount it.
 - **The gate** is an ASGI middleware in front of every route. It resolves who is acting, checks the role for the path, checks for a stale edit, sets `reviewer` to the member's name in the body and query string, and after a successful write notifies the owner and assignee.

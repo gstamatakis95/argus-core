@@ -1,0 +1,21 @@
+# docs/00-design-overview.md: One repository, two areas: core and platform
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+
+O: "core/ (ontosvc), runs alone" {
+  O1: "library: agents, store,\nbitemporal model, evals"
+  O2: "Workbench UI"
+  O3: "ontosvc lab: local server for the UI,\nSQLite, recorded Wikipedia fixture"
+  O4: "interfaces and conformance tests"
+}
+A: "platform/ (ontoplatform)" {
+  A1: "Production API, MCP, auth,\nrouting"
+  A2: "Postgres and OpenSearch adapters,\noutbox relay, Wikipedia tap"
+  A3: "local kind cluster,\nAWS in Terraform"
+}
+
+A -> O: "imports public modules"
+O -> A: "never imports" {style.stroke-dash: 3; target-arrowhead.shape: cross}

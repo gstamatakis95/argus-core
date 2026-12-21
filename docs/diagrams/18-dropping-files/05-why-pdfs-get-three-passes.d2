@@ -1,0 +1,24 @@
+# docs/18-dropping-files.md: Why PDFs get three passes
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+R: "raw lines\ny position, type size"
+H: "type larger\nthan body?" {shape: diamond}
+HD: "heading\nlargest size = level 1"
+G: "gap to previous line\n> 1.35 x usual?" {shape: diamond}
+NP: "new paragraph"
+J: "join to previous line\nre-join hyphenated words"
+L: "layout text\n(columns kept as spaces)"
+T: "3+ columns aligned\nover 2+ rows?" {shape: diamond}
+MT: "Markdown table,\nplaced where its words sit"
+
+R -> H
+H -> HD: "yes"
+H -> G: "no"
+G -> NP: "yes"
+G -> J: "no"
+L -> T
+T -> MT: "yes"

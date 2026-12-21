@@ -23,21 +23,7 @@ The numbers above are from the dated demo: 80 synthetic calls about 8 accounts. 
 
 ## How an answer is made
 
-```mermaid
-flowchart LR
-  Q(["Question"]) --> T["Read the time<br/>asktime.py"]
-  T --> U["Find what is named<br/>entities, properties, classes"]
-  U --> R{"Anything<br/>recognised?"}
-  R -- "entity or property" --> F["Read facts at the point<br/>S.view(valid_at, tx_at)"]
-  R -- "nothing, present day" --> H["Hybrid search<br/>BM25 + vectors, fused by rank"]
-  F --> S["Select and rank"]
-  H --> S
-  S --> W["Write sentences,<br/>each with a citation number"]
-  W --> C["Compare with today<br/>when the point is in the past"]
-  C --> A(["Answer + numbered facts + quotes + timeline"])
-  W -. "mode=claude, optional" .-> M["Model words the same facts"]
-  M -. "kept only if every [n] was given" .-> A
-```
+[![Diagram: How an answer is made](diagrams/16-ask-the-graph/01-answer-made.svg)](diagrams/16-ask-the-graph/01-answer-made.d2)
 
 1. **Read the time.** `asktime.py` finds time expressions and resolves them against today. Each one goes to an axis: next to belief words ("what did we believe", "as we knew", "on record") it is a moment of knowledge, otherwise a day or period in the world.
 2. **Find what is named.** Entity names and aliases are matched as whole phrases, longest first; a partial name ("Juniper") or a typo ("Junipr Retail") is resolved if only one entity fits, and offered as a choice if several do. Properties match by their label and aliases after stemming. A class word that is the other end of a property of a named entity names that property: "which plan is Juniper Retail on" finds *subscribes to* through its range class.
@@ -47,29 +33,9 @@ flowchart LR
 
 ### Which axis a date belongs to
 
-```mermaid
-flowchart TD
-  D["A date or period in the question"] --> B{"Belief words near it?<br/>believe, knew, on record, the system said"}
-  B -- no --> V["Valid time<br/>a day: what held on it<br/>a period: what held at any moment of it"]
-  B -- yes --> K["Transaction time<br/>what was on record by the end of it"]
-  K --> W{"Another date for the world?"}
-  W -- no --> SD["World = the same day<br/>(what we thought was true then)"]
-  W -- yes --> BO["Both: belief of one day<br/>about another day"]
-```
+[![Diagram: Which axis a date belongs to](diagrams/16-ask-the-graph/02-which-axis-date-belongs.svg)](diagrams/16-ask-the-graph/02-which-axis-date-belongs.d2)
 
-```mermaid
-quadrantChart
-  title Four questions about one fact
-  x-axis "World: earlier" --> "World: today"
-  y-axis "Knowledge: earlier" --> "Knowledge: today"
-  quadrant-1 "What is true now"
-  quadrant-2 "What we now know was true then"
-  quadrant-3 "What we believed then, about then"
-  quadrant-4 "What we expected then, about now"
-  "Which plan is it on?": [0.85, 0.88]
-  "Which plan was it on in March?": [0.25, 0.85]
-  "What did we believe on 1 April?": [0.3, 0.3]
-```
+[![Diagram: Which axis a date belongs to](diagrams/16-ask-the-graph/03-which-axis-date-belongs.svg)](diagrams/16-ask-the-graph/03-which-axis-date-belongs.chart.yaml)
 
 What decides the point, strongest first: a scope set by hand on the answer's chips, a time in the question, the time bar at the top of the workbench. The answer always states which point it used and why.
 
@@ -115,27 +81,7 @@ When the graph cannot answer, it says so:
 
 ## One request
 
-```mermaid
-sequenceDiagram
-  participant UI as Ask screen
-  participant API as GET /ask
-  participant E as ask.py
-  participant R as Read side (Elasticsearch or in-process)
-  participant L as Version log
-  UI->>API: q, ids of the previous answer, time bar point
-  API->>E: ask()
-  E->>E: read the time, find entities and properties
-  E->>R: facts of the entity at (valid_at, tx_at)
-  R-->>E: facts with evidence
-  E->>R: the same for today (only if the point is in the past)
-  E->>L: when each cited fact was first on record
-  E-->>UI: answer text with [n], citations, comparison, timeline, follow-ups
-  opt writer = Claude
-    UI->>API: the same question, mode=claude
-    API->>E: numbered facts and quotes to the model
-    E-->>UI: model's wording, or the rules answer if a citation is off
-  end
-```
+[![Diagram: One request](diagrams/16-ask-the-graph/04-one-request.svg)](diagrams/16-ask-the-graph/04-one-request.d2)
 
 The screen always shows the rules answer first. With the writer set to Claude it then asks again and swaps the text when the model's answer passes the check, so the facts and quotes are on screen while the model writes.
 
@@ -168,16 +114,7 @@ The model receives the question, the scope, and the numbered facts with their qu
 
 Only answers with status `answered` are sent to the model. When nothing on record fits the question, the rules answer is kept: in the live check the model answered that case by discussing the facts it was given ("Fact [3] says...") instead of answering.
 
-```mermaid
-flowchart LR
-  R["Rules answer<br/>+ numbered facts"] --> S{"status<br/>answered?"}
-  S -- no --> K["Keep rules answer"]
-  S -- yes --> M["Haiku 5.5<br/>words the answer"]
-  M --> V{"cites only<br/>given numbers,<br/>at least one?"}
-  V -- yes --> U["Show model wording"]
-  V -- no --> K
-  M -. "budget, credentials,<br/>error" .-> K
-```
+[![Diagram: The model writer](diagrams/16-ask-the-graph/05-model-writer.svg)](diagrams/16-ask-the-graph/05-model-writer.d2)
 
 #### Live check (2026-12-17)
 
@@ -200,25 +137,7 @@ What the first run changed: the model wrote ISO dates and phrases such as "retri
 
 ## Where the code is
 
-```mermaid
-flowchart TB
-  subgraph UI["static/app"]
-    J["js/ask.js<br/>AskView, citations, chips, timeline strip"]
-    C["ask.css<br/>loaded by ask.js"]
-  end
-  subgraph PY["src/ontosvc"]
-    A["ask.py<br/>understand, read, select, write, routes, MCP tool"]
-    T["asktime.py<br/>time expressions and their axis"]
-    RP["evals/replay.py<br/>the dated demo"]
-  end
-  J --> A
-  A --> T
-  A --> EX["explore.py facts<br/>(Elasticsearch views or in-process)"]
-  A --> SR["search/api.py run_search<br/>(fallback only)"]
-  A --> TA["temporal_api.py timeline, labels"]
-  A --> BT["bitemporal log<br/>learned(), versions_of()"]
-  A -. optional .-> CL["backends/claude.py _call"]
-```
+[![Diagram: Where the code is](diagrams/16-ask-the-graph/06-where-code.svg)](diagrams/16-ask-the-graph/06-where-code.d2)
 
 The feature touches four existing files, a few lines each: `api.py` (install the routes), `mcp_server.py` (register the tool), `cli.py` (`ask`, `--backdate`), `static/app/js/main.js` (navigation entry and route). Its styles are in their own file, and its class names that could collide with `app.css` are prefixed `ak-`.
 

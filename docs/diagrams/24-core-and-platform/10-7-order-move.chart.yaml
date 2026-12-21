@@ -1,0 +1,17 @@
+# docs/24-core-and-platform.md: 7. Order of the move
+kind: schedule
+title: Splitting ontology-1 into core and platform (durations are estimates)
+sections:
+- name: core
+  tasks:
+  - {id: m1, name: 'M1 move to core/, interfaces, lab router, agent_tools', start: '2027-01-04', days: 5}
+  - {id: m2, name: 'M2 delete Neo4j, contracts and snapshots, core-only CI job', after: m1, days: 3}
+- name: platform
+  tasks:
+  - {id: m3, name: 'M3 api app, MCP, kind cluster, edge Worker from argus', after: m2, days: 6}
+  - {id: m4, name: 'M4 Postgres and OpenSearch adapters, relay, conformance green', after: m3, days: 7}
+  - {id: m5, name: 'M5 tap and debounce DOs, queue consumer (doc 23 phases on kind)', after: m4, days: 6}
+- name: cloud
+  tasks:
+  - {id: m6, name: 'M6 Terraform for bootstrap, AWS, Cloudflare, Datadog, doc 23 phase C', after: m5, days: 6}
+start: '2027-01-04'

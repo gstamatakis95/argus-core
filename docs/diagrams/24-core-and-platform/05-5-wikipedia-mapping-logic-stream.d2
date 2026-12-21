@@ -1,0 +1,29 @@
+# docs/24-core-and-platform.md: 5. Wikipedia: the mapping is logic, the stream is infrastructure
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+CF: "platform/edge on Cloudflare" {
+  ES: "EventStreams"
+  TAP: "tap Durable Object\nSSE with Last-Event-ID resume,\npacing, OAuth token"
+  DEB: "page Durable Object\n15-minute alarm per page,\nsha1 no-op drop"
+  Q: "Cloudflare Queue" {style.double-border: true}
+  R2: "R2: raw events" {shape: cylinder}
+}
+AWS: "platform on AWS (k3s)" {
+  W: "worker\nHTTP pull consumer,\nack after commit"
+}
+CO: "core/" {
+  MAP: "wiki mapper\nSourceEvent to facts,\nvalid and tx time rules,\nreverts, gates"
+  REP: "fixture replayer\nand dev live reader"
+}
+
+CF.ES -> CF.TAP
+CF.TAP -> CF.DEB
+CF.DEB -> CF.Q
+CF.TAP -> CF.R2
+CO.REP -> CO.MAP
+CF.Q -> AWS.W: "pull over HTTPS"
+AWS.W -> CO.MAP: "calls"

@@ -1,0 +1,26 @@
+# docs/13-bitemporal.md: Source deletion
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+D: "DELETE /documents/{id}"
+X: "Close document, segments, chunks,\nmentions, evidence (transaction axis)"
+F: "Does the fact have\nother evidence?" {shape: diamond}
+R: "Status retracted\ntimeline neighbours rejoined"
+H: "Kept, review item 'orphaned'"
+K: "Kept, start re-dated to the\nearliest remaining source"
+EN: "Entities with nothing left: orphaned"
+S: "Summaries and contradiction links\ntold through on_facts_removed"
+PG: "Text blobs and quotes destroyed.\nStructure of history remains"
+
+D -> X
+X -> F
+F -> R: "no, agent fact"
+F -> H: "no, a person locked or wrote it"
+F -> K: "yes"
+X -> EN
+R -> S
+K -> S
+D -> PG: "purge=true" {style.stroke-dash: 3}

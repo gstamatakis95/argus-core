@@ -1,0 +1,21 @@
+# docs/04-implementation.md: Review tags
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+__start_root: {class: start}
+UNREVIEWED: "UNREVIEWED" {style.border-radius: 999}
+REVIEWED: "REVIEWED" {style.border-radius: 999}
+ACCEPTED: "ACCEPTED" {style.border-radius: 999}
+REJECTED: "REJECTED" {style.border-radius: 999}
+
+__start_root -> UNREVIEWED: "an agent produced it"
+__start_root -> REVIEWED: "a person created it"
+UNREVIEWED -> ACCEPTED: "a person confirmed it unchanged"
+UNREVIEWED -> REVIEWED: "a person changed it"
+UNREVIEWED -> REJECTED: "a person rejected it"
+ACCEPTED -> REVIEWED: "a person changed it later"
+ACCEPTED -> REJECTED
+REVIEWED -> REJECTED

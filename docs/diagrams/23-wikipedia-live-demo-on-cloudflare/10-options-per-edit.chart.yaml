@@ -1,0 +1,12 @@
+# docs/23-wikipedia-live-demo-on-cloudflare.md: Options per edit
+kind: bar
+title: LLM cost per day if every English Wikipedia article edit were read ($)
+keep_order: true
+unit: US dollars per day
+max: 180.0
+bars:
+- [A whole article, 165.0]
+- [B changed paragraphs, 32.0]
+- [C B + gates, 11.0]
+- [E Workers AI, 20.0]
+- [D Wikidata only, 0.0]

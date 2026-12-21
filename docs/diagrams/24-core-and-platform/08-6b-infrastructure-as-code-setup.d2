@@ -1,0 +1,33 @@
+# docs/24-core-and-platform.md: 6b. Infrastructure as code, and a setup that is safe to open-source
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+GH: "GitHub (public repo)" {
+  PR: "pull request"
+  PLAN: "plan jobs\nread-only credentials"
+  MAIN: "merge to main"
+  APPLY: "apply job\nenvironment 'prod'\nneeds George's approval"
+}
+AWS: "George's AWS account" {
+  OIDC: "IAM OIDC provider"
+  RO: "role: plan (read-only)"
+  RW: "role: deploy\npermission boundary"
+  ST: "S3 state bucket\nversioned, encrypted,\nnative lock file" {shape: cylinder}
+  SM: "Secrets Manager"
+}
+CFT: "Cloudflare API tokens\n(read / edit), scoped to one zone\nand the account's Workers, R2, Queues"
+DDK: "Datadog API + app keys"
+
+GH.PR -> GH.PLAN
+GH.MAIN -> GH.APPLY
+AWS.OIDC -> AWS.RO
+AWS.OIDC -> AWS.RW
+GH.PLAN -> AWS.OIDC: "OIDC"
+GH.APPLY -> AWS.OIDC: "OIDC"
+GH.PLAN -> CFT: "env secret: read token" {style.stroke-dash: 3}
+GH.APPLY -> CFT: "env secret: edit token,\nDatadog keys" {style.stroke-dash: 3}
+GH.APPLY -> DDK: "env secret: edit token,\nDatadog keys" {style.stroke-dash: 3}
+AWS.RW -> AWS.ST

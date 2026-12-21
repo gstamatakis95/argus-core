@@ -1,0 +1,20 @@
+# docs/10-hindsight-graphiti-features.md: P1: copy these
+...@../style
+
+shape: sequence_diagram
+
+D1: "Call, 3 March"
+D2: "Call, 9 June"
+P: "Population"
+KB: "Knowledge base"
+U: "Consumer"
+D1 -> P: "Acme is on the Team plan"
+P -> KB: "fact A, valid from 3 March, believed from ingest time"
+D2 -> P: "Acme moved to Enterprise"
+P -> KB: "fact B, valid from 9 June"
+P -> KB: "fact A closed: valid to 9 June (kept, not deleted)"
+U -> KB: "what is Acme's plan as of 1 May?"
+KB -> U: "Team (fact A)" {style.stroke-dash: 3}
+U -> KB: "what did we believe on 5 June, before the second call was read?"
+KB -> U: "Team, still open" {style.stroke-dash: 3}
+KB."today only the first question can be answered,\nand only by reading valid_from and valid_to by hand"
