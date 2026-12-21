@@ -26,6 +26,7 @@ func (g *Gateway) registryRoutes() {
 	g.handle("GET /changesets", g.changesets)
 	g.handle("GET /changesets/{id}", g.changeset)
 	g.handle("POST /changesets/{id}/revert", g.revert)
+	g.handle("POST /changesets/{id}/decisions", g.decide)
 }
 
 // OntologyView is the ontology with a review tag on every class and property (ontology_view).

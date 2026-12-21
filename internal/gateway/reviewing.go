@@ -20,6 +20,8 @@ func (g *Gateway) knowledgeRoutes() {
 	g.handle("POST /review/items/{id}/decision", g.decideItem)
 	g.handle("GET /rules", g.ruleRows)
 	g.handle("DELETE /rules/{id}", g.deleteRule)
+	g.handle("POST /curator", g.curatorRoute)
+	g.handle("POST /curator/{id}/apply", g.curatorApply)
 }
 
 // sourceRoutes registers the run and document routes.
