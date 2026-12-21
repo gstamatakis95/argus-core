@@ -38,9 +38,9 @@ Nothing waits for a person. Agent output is readable as soon as it commits. Peop
 | Bitemporal model (valid time and transaction time on every row) | **Decided** 16 Dec 2026, **built** ([13](13-bitemporal.md)), storage-independent | [Bitemporal model](#the-bitemporal-model) |
 | First target: a Wikipedia demo, later fed by live edits | **Decided** 21 Dec 2026, **plan only** ([23](23-wikipedia-live-demo-on-cloudflare.md)) | [Wikipedia demo](#the-wikipedia-demo) |
 | Runs locally in Kubernetes first, Cloudflare later, and must always run locally | **Decided** 21 Dec 2026 | [Deployment](#deployment-local-kubernetes-first-cloudflare-later) |
-| Two repositories: logic and UI in `ontology-1`, hosting and deployment in `argus`, which is never required to run `ontology-1` | **Decided** 21 Dec 2026; exact boundary **pending** (plan thread) | [Two repositories](#two-repositories-logic-here-hosting-in-argus) |
+| One repository, two areas: `core/` (logic, interfaces, UI, lab) and `platform/` (API, MCP, adapters, hosting); core never depends on platform | **Decided** 21 Dec 2026; boundary **planned** in [24](24-core-and-platform.md), not moved yet | [Core and platform](#one-repository-two-areas-core-and-platform) |
 | Citus schema, distribution key, traversal limits | **Pending**: thread "Test Citus-only storage for graph queries" is benchmarking (Citus 14, 4 workers, read replicas, about 934k entities and 5.2M edge versions). No verdict yet | [Graph queries](#graph-queries-without-a-graph-database) |
-| Postgres and Elasticsearch on Cloudflare (self-hosted in Containers, WAL in R2), local k8s manifests | **Pending**: [PR 24](https://github.com/gstamatakis95/ontology-1/pull/24) (self-hosted Postgres in a Container) is open; Elasticsearch in a Container, the outbox relay and local k8s are being folded into it | [Deployment](#deployment-local-kubernetes-first-cloudflare-later) |
+| Postgres and Elasticsearch on Cloudflare (self-hosted in Containers, WAL in R2), local k8s manifests | **Planned** in [23](23-wikipedia-live-demo-on-cloudflare.md) sections 3a to 3c (PR 24, merged). **Provider decided** 21 Dec 2026: AWS with RDS and OpenSearch ([24](24-core-and-platform.md) section 6) | [Deployment](#deployment-local-kubernetes-first-cloudflare-later) |
 | The code on `main` | **Still Neo4j-only** ([22](22-neo4j.md)). Moving it back to Postgres + Elasticsearch has not started | [What changes in the code](#what-changes-in-the-code) |
 
 ## The agent pipeline
@@ -296,36 +296,37 @@ flowchart TB
 What is settled and what is not:
 
 - **Settled**: Cloudflare has no Postgres product (D1 is SQLite), so Postgres is self-hosted in a Container with its WAL and base backups in R2 (PR 24). ontosvc runs in a Container, not in Python Workers.
-- **Pending (PR 24 follow-up)**: how the Elasticsearch Container keeps its data (snapshots to R2, rebuild from Postgres), how the relay reaches it from the ontosvc Container, the local k8s manifests, and the cost.
+- **Planned** in [23](23-wikipedia-live-demo-on-cloudflare.md) sections 3b and 3c: Elasticsearch snapshots to R2 and rebuild from Postgres, the relay reaching it over an outbound intercept, the local kind setup, and the cost.
+- **Decided, provider** (George, 21 December 2026): AWS. RDS for PostgreSQL, Amazon OpenSearch Service (OpenSearch replaces Elasticsearch everywhere, local included), and the app on k3s with the same manifests as local kind. About $118 a month ([24](24-core-and-platform.md) section 6a). Citus deferred until really needed.
 - **Known limit**: Cloudflare documents no container-to-container networking, so Citus cannot run across Containers today, and the same limit may force ontosvc, the relay and Elasticsearch to talk through a Worker. Scale-out on Cloudflare is an open question for George in doc 23.
 
-## Two repositories: logic here, hosting in argus
+## One repository, two areas: core and platform
 
-George's rule (21 December 2026): `ontology-1` holds the service, its logic and the UI; [gstamatakis95/argus](https://github.com/gstamatakis95/argus) holds hosting, infrastructure and deployment, and is repurposed from its earlier Wikipedia project for this one. `argus` is complementary: nobody should ever need it to run `ontology-1`.
+George's rule (21 December 2026): the logic, the interfaces, the UI and local experiments (algorithms, data structures, POCs, agent loops) must never depend on MCP, routing, deployment or infrastructure. He then chose to keep both in this repository, as two areas, rather than move the service to [gstamatakis95/argus](https://github.com/gstamatakis95/argus), which is left as it is.
 
 ```mermaid
 flowchart LR
-  subgraph O["ontology-1 (self-sufficient)"]
+  subgraph O["core/ (ontosvc), runs alone"]
     direction TB
-    O1["ontosvc: agents, store, relay,<br/>API, MCP, evals"]
+    O1["library: agents, store,<br/>bitemporal model, evals"]
     O2["Workbench UI"]
-    O3["Dockerfile, docker compose,<br/>plain local k8s manifests"]
-    O4["Tests and gates (CI)"]
+    O3["ontosvc lab: local server for the UI,<br/>SQLite, recorded Wikipedia fixture"]
+    O4["interfaces and conformance tests"]
   end
-  subgraph A["argus (optional, depends on ontology-1)"]
+  subgraph A["platform/ (ontoplatform)"]
     direction TB
-    A1["Cloudflare Workers, Durable Objects,<br/>Queues, Container configs"]
-    A2["Postgres and Elasticsearch<br/>container images, WAL-G to R2"]
-    A3["Wikipedia stream tap,<br/>debounce, gate"]
-    A4["Deploy pipelines, environments,<br/>secrets wiring"]
+    A1["Production API, MCP, auth,<br/>routing"]
+    A2["Postgres and OpenSearch adapters,<br/>outbox relay, Wikipedia tap"]
+    A3["local kind cluster,<br/>AWS in Terraform"]
   end
-  O -- "published images,<br/>config keys, API contract" --> A
-  A -. "never imported by" .-x O
+  A -- "imports public modules" --> O
+  O -. "never imports" .-x A
 ```
 
-- Dependencies point one way: `argus` consumes `ontology-1` images and its documented config keys; `ontology-1` never imports or calls anything from `argus`.
-- What runs locally (compose and a minimal k8s setup) stays in `ontology-1`, so "always runnable locally" holds without `argus`. Production-grade and Cloudflare deployment lives in `argus`.
-- **Pending**: the exact boundary (for example where the Wikipedia ingest pieces and the k8s manifests sit) is being designed in the thread "Plan live Wikipedia demo on Cloudflare". This section follows that plan once it lands.
+- Dependencies point one way, enforced by import-linter and by a CI job that installs and tests `core/` alone.
+- `ontosvc lab` runs the core alone (SQLite, the UI, the recorded fixture). `make up` runs the platform on local kind. Both must always work.
+- All AWS infrastructure is Terraform, deployed from GitHub Actions through OIDC with no stored keys, and nothing account-specific is committed, so the repository can be open-sourced.
+- The layout, the module-by-module mapping, the interfaces I1 to I6, the AWS security design and the order of the move are in [24](24-core-and-platform.md). Plan only: nothing has moved yet.
 
 ## The Wikipedia demo
 
@@ -372,7 +373,8 @@ flowchart LR
 
 | Date | Decision | Docs |
 | --- | --- | --- |
-| 21 Dec 2026 | Two repositories: `ontology-1` for logic and UI, `argus` for hosting and deployment, optional for running `ontology-1` | this doc |
+| 21 Dec 2026 | Hosting on AWS: RDS for PostgreSQL, OpenSearch instead of Elasticsearch, app on k3s like local kind; Citus deferred | [24](24-core-and-platform.md) |
+| 21 Dec 2026 | One repository with two areas, `core/` and `platform/` (argus not used); all infrastructure as code, safe to open-source | this doc, [24](24-core-and-platform.md) |
 | 21 Dec 2026 | No graph database. Postgres (single, then Citus) is the source of truth; Elasticsearch for text and vector search (no pgvector, demo included); outbox relay, no Kafka; Redis optional; no batch jobs; local k8s first, Cloudflare later, always runnable locally; Wikipedia demo | this doc, [23](23-wikipedia-live-demo-on-cloudflare.md) |
 | 17 Dec 2026 | Neo4j alone for everything (built 19 Dec, PR 22). **Superseded** on 21 Dec | [22](22-neo4j.md) |
 | 17 Dec 2026 | Demo scope: file drop, Ask chat, change alerts, standards alignment, active learning, timeline. No live connectors, no multi-tenant or SSO | [16](16-ask-the-graph.md) to [21](21-active-learning.md) |
@@ -385,6 +387,6 @@ flowchart LR
 
 1. Transaction time for Wikipedia: the revision timestamp (recommended) or our ingest time? ([23](23-wikipedia-live-demo-on-cloudflare.md))
 2. Is multi-hop traversal on Citus fast enough, and from how many hops is a Redis graph index worth it? (Citus thread)
-3. Scale-out on Cloudflare: wait for container networking, or put the database tier outside Cloudflare? ([23](23-wikipedia-live-demo-on-cloudflare.md))
+3. When does the demo need Citus? Deferred by George until it is really needed ([24](24-core-and-platform.md) section 6a).
 4. Freshness target for search after a write: is about one second acceptable?
 5. LLM budget for the demo beyond the $3.30 left.
