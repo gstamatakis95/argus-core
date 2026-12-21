@@ -1,5 +1,5 @@
 // The upload routes (uploads.py), the alert badge, and the lists the shell asks for on every screen whose Python
-// screens are not ported yet (saved views, conflicts, competency questions), which answer empty.
+// screens are not ported yet (competency questions), which answer empty.
 
 package gateway
 
@@ -10,8 +10,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
 // uploadRoutes registers the upload, alert badge and empty list routes.
@@ -20,9 +22,7 @@ func (g *Gateway) uploadRoutes() {
 	g.handle("GET /ui/uploads", g.uploads)
 	g.handle("GET /ui/uploads/{id}", g.oneUpload)
 	g.handle("GET /ui/team/alerts/count", g.alertCount)
-	g.handle("GET /ui/team/views", emptyList)
 	g.handle("GET /competency-questions", emptyList)
-	g.handle("GET /ui/team/conflicts", g.conflicts)
 }
 
 // emptyList answers an empty list.
@@ -104,11 +104,16 @@ func (g *Gateway) oneUpload(c *call) (any, error) {
 	return v, err
 }
 
-// alertCount answers GET /ui/team/alerts/count: the actor's open and unread alerts.
+// alertCount answers GET /ui/team/alerts/count: the actor's open and unread alerts, after a scan for new changes.
 func (g *Gateway) alertCount(c *call) (any, error) {
 	a, err := g.D.Alerts.For(c.ctx, scoped(c.ctx))
 	if err != nil {
 		return nil, err
+	}
+	if store.ViewOf(c.ctx) == nil {
+		if _, err := a.Scan(c.ctx, alerts.ScanOptions{IfChanged: true}); err != nil {
+			return nil, err
+		}
 	}
 	open, unread, latest, err := a.Count(c.ctx, c.actor())
 	if err != nil {
@@ -116,18 +121,4 @@ func (g *Gateway) alertCount(c *call) (any, error) {
 	}
 	l := pickAll(latest, "id", "kind", "title", "created_at")
 	return map[string]any{"open": open, "unread": unread, "latest": l}, nil
-}
-
-// conflicts answers GET /ui/team/conflicts. Only the counts are ported; the lists come back empty.
-func (g *Gateway) conflicts(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	n, err := r.Conflicts(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"counts": n, "values": []any{}, "contradictions": []any{}, "duplicates": []any{},
-		"schema": []any{}, "locks": []any{}}, nil
 }

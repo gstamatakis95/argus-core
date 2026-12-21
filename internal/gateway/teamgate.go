@@ -1,0 +1,458 @@
+// The team gate in front of every route (team.TeamGate): it works out who is acting, refuses a write the person's
+// role does not allow, refuses a write over something another person changed since the caller last loaded it
+// (unless forced), stamps the member's name on the write, and afterwards tells the owner and the assignee of what
+// changed.
+
+package gateway
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-core/internal/review"
+)
+
+// gateOpen are the paths the gate lets through untouched.
+var gateOpen = []string{"/app/", "/docs", "/openapi.json", "/redoc", "/health", "/classic"}
+
+// idSeg matches a path segment that is an id.
+var idSeg = regexp.MustCompile(`^[a-z]{3}_[0-9a-f]{16}$`)
+
+// stampReviewer matches the paths whose reviewer query parameter is the actor's.
+var stampReviewer = regexp.MustCompile(`/(revert|apply)$|^/ontology/pin/|/retype$`)
+
+// decideRe matches the proposal decisions only a steward may take.
+var decideRe = regexp.MustCompile(`^proposals/[^/]+/(apply|decline)$`)
+
+// requiredRole is the least role that may make a write.
+func requiredRole(path string, data map[string]any) string {
+	if rest, ok := strings.CutPrefix(path, "/ui/team/"); ok {
+		switch {
+		case strings.HasPrefix(rest, "members"):
+			return "admin"
+		case strings.HasPrefix(rest, "owners") || decideRe.MatchString(rest):
+			return "steward"
+		case strings.HasPrefix(rest, "assign"):
+			return "curator"
+		}
+		return "viewer"
+	}
+	if strings.HasPrefix(path, "/review/tags") {
+		items, _ := data["items"].([]any)
+		if items == nil {
+			items = []any{data}
+		}
+		for _, it := range items {
+			if m, ok := it.(map[string]any); ok && (m["kind"] == "class" || m["kind"] == "property") {
+				return "steward"
+			}
+		}
+		return "curator"
+	}
+	for _, p := range []string{"/ui/entities", "/ui/facts", "/review/items", "/entities", "/ui/uploads"} {
+		if strings.HasPrefix(path, p) {
+			return "curator"
+		}
+	}
+	return "steward"
+}
+
+// writeTargets are the ids of the existing things a write is about.
+func writeTargets(path string, data map[string]any) map[string]bool {
+	out := map[string]bool{}
+	for _, seg := range strings.Split(path, "/") {
+		if idSeg.MatchString(seg) {
+			out[seg] = true
+		}
+	}
+	for _, k := range []string{"id", "target", "source", "a", "b"} {
+		if s, ok := data[k].(string); ok {
+			out[s] = true
+		}
+	}
+	for _, k := range []string{"ids", "sources"} {
+		xs, _ := data[k].([]any)
+		for _, x := range xs {
+			if s, ok := x.(string); ok {
+				out[s] = true
+			}
+		}
+	}
+	items, _ := data["items"].([]any)
+	for _, it := range items {
+		if m, ok := it.(map[string]any); ok {
+			if s, ok := m["id"].(string); ok {
+				out[s] = true
+			}
+		}
+	}
+	opTargets(data, out)
+	return out
+}
+
+// opTargets adds the existing elements the ops of a write name.
+func opTargets(data map[string]any, out map[string]bool) {
+	ops, _ := data["ops"].([]any)
+	for _, op := range ops {
+		m, ok := op.(map[string]any)
+		if !ok || m["op"] == "add_class" || m["op"] == "add_property" {
+			continue
+		}
+		for _, k := range []string{"target", "source"} {
+			if s, ok := m[k].(string); ok {
+				out[s] = true
+			}
+		}
+	}
+}
+
+// gated is what the gate settled about a request.
+type gated struct {
+	r       *http.Request
+	actor   string
+	targets map[string]bool
+}
+
+// gateway401 is the refusal without a personal token.
+const gateway401 = "A personal access token is required. Ask an admin of this workbench for one."
+
+// gate runs the team gate; it writes the refusal and returns nil when the request may not go on.
+func (g *Gateway) gate(w http.ResponseWriter, r *http.Request) *gated {
+	path := r.URL.Path
+	if path == "/" || hasAnyPrefix(path, gateOpen) {
+		return &gated{r: r}
+	}
+	rv, err := g.D.R(r.Context())
+	if err != nil {
+		return &gated{r: r}
+	}
+	member, enforce, refused := g.whoIs(r, rv)
+	if refused {
+		writeJSON(w, http.StatusUnauthorized, detail(gateway401))
+		return nil
+	}
+	actor, _ := url.QueryUnescape(r.Header.Get("x-ontosvc-actor"))
+	if member != nil {
+		actor = store.Str(member, "name")
+	}
+	r.Header.Set("x-ontosvc-actor", url.PathEscape(actor))
+	if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
+		return &gated{r: r}
+	}
+	return g.gateWrite(w, r, rv, member, enforce, actor)
+}
+
+// hasAnyPrefix tells whether s starts with one of the prefixes.
+func hasAnyPrefix(s string, prefixes []string) bool {
+	for _, p := range prefixes {
+		if strings.HasPrefix(s, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// whoIs finds the member acting: by personal token in members mode, by declared name otherwise. refused is true
+// when members mode needs a token the request lacks.
+func (g *Gateway) whoIs(r *http.Request, rv *review.Review) (store.Row, bool, bool) {
+	ctx := r.Context()
+	if accessMode() != "members" {
+		name, _ := url.QueryUnescape(r.Header.Get("x-ontosvc-actor"))
+		m, err := rv.Member(ctx, name)
+		if err != nil || m == nil {
+			return nil, false, false
+		}
+		return m, true, false
+	}
+	bearer, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	m, err := rv.MemberByToken(ctx, bearer)
+	if err != nil {
+		m = nil
+	}
+	service := g.Token != "" && bearer == g.Token
+	if m == nil && !service {
+		ms, _ := rv.Members(ctx)
+		if len(ms) > 0 || g.Token != "" {
+			return nil, false, true
+		}
+	}
+	if m != nil && g.Token != "" {
+		r.Header.Set("Authorization", "Bearer "+g.Token)
+	}
+	return m, m != nil, false
+}
+
+// gateWrite checks the role and stale edits of a write and stamps the member's name on it.
+func (g *Gateway) gateWrite(w http.ResponseWriter, r *http.Request, rv *review.Review, member store.Row,
+	enforce bool, actor string) *gated {
+	path := r.URL.Path
+	raw, _ := io.ReadAll(r.Body)
+	var data map[string]any
+	_ = json.Unmarshal(raw, &data)
+	if enforce && (path != "/ui/team/members" || hasMembers(r.Context(), rv)) {
+		need, role := requiredRole(path, data), store.Str(member, "role")
+		if review.Rank(role) < review.Rank(need) {
+			hint := ""
+			if need == "steward" {
+				hint = "propose the change instead, or "
+			}
+			writeJSON(w, http.StatusForbidden, detail("This needs the "+need+" role. You are a "+role+": "+hint+
+				"ask an admin to change your role."))
+			return nil
+		}
+	}
+	targets := map[string]bool{}
+	if !strings.HasPrefix(path, "/ui/team/") && !strings.HasPrefix(path, "/runs") {
+		targets = writeTargets(path, data)
+	}
+	if seen := r.Header.Get("x-ontosvc-seen"); seen != "" && len(targets) > 0 && actor != "" &&
+		r.Header.Get("x-ontosvc-force") != "1" {
+		if clash, err := g.stale(r.Context(), rv, targets, seen, actor); err == nil && clash != nil {
+			writeJSON(w, http.StatusConflict, map[string]any{"detail": str(clash["by"]) +
+				" changed this while you had it open.", "conflict": clash})
+			return nil
+		}
+	}
+	if member != nil {
+		raw = stampBody(raw, data, path, actor)
+		stampQuery(r, path, actor)
+	}
+	r.Body = io.NopCloser(bytes.NewReader(raw))
+	r.ContentLength = int64(len(raw))
+	return &gated{r: r, actor: actor, targets: targets}
+}
+
+// hasMembers tells whether anyone is on the team.
+func hasMembers(ctx context.Context, rv *review.Review) bool {
+	ms, err := rv.Members(ctx)
+	return err == nil && len(ms) > 0
+}
+
+// stampBody writes the actor as the reviewer of a JSON body.
+func stampBody(raw []byte, data map[string]any, path, actor string) []byte {
+	if data == nil {
+		return raw
+	}
+	changed := false
+	if _, ok := data["reviewer"]; ok || !strings.HasPrefix(path, "/ui/team/") {
+		data["reviewer"], changed = actor, true
+	}
+	items, _ := data["items"].([]any)
+	for _, it := range items {
+		m, ok := it.(map[string]any)
+		if !ok {
+			continue
+		}
+		_, hasKind := m["kind"]
+		_, hasReview := m["review"]
+		if hasKind && hasReview {
+			m["reviewer"], changed = actor, true
+		}
+	}
+	if !changed {
+		return raw
+	}
+	b, err := json.Marshal(data)
+	if err != nil {
+		return raw
+	}
+	return b
+}
+
+// stampQuery writes the actor as the reviewer query parameter where the route reads one.
+func stampQuery(r *http.Request, path, actor string) {
+	q := r.URL.Query()
+	if _, ok := q["reviewer"]; !ok && !stampReviewer.MatchString(path) {
+		return
+	}
+	q.Set("reviewer", actor)
+	r.URL.RawQuery = q.Encode()
+}
+
+// statusWriter remembers the status of the answer.
+type statusWriter struct {
+	http.ResponseWriter
+	code int
+}
+
+// WriteHeader records the status.
+func (s *statusWriter) WriteHeader(code int) {
+	s.code = code
+	s.ResponseWriter.WriteHeader(code)
+}
+
+// afterWrite tells the owner and the assignee when someone else changes what they look after.
+func (g *Gateway) afterWrite(ctx context.Context, actor string, targets map[string]bool) {
+	if len(targets) == 0 || actor == "" {
+		return
+	}
+	if err := g.tellChange(ctx, actor, targets); err != nil {
+		slog.Warn("gateway: a change notification was missed", "err", err)
+	}
+}
+
+// tellChange notifies the owners and the assignees of the targets.
+func (g *Gateway) tellChange(ctx context.Context, actor string, targets map[string]bool) error {
+	rv, err := g.D.R(ctx)
+	if err != nil {
+		return err
+	}
+	reg, err := g.D.Reg(ctx)
+	if err != nil {
+		return err
+	}
+	o, err := reg.Ontology(ctx, "")
+	if err != nil {
+		return err
+	}
+	own, err := rv.OwnerMap(ctx, o)
+	if err != nil {
+		return err
+	}
+	ids := sortedKeys(targets)
+	for _, tid := range ids[:min(20, len(ids))] {
+		el := o.Get(tid)
+		if el == nil || own[tid] == "" || own[tid] == actor {
+			continue
+		}
+		if err := rv.Notify(ctx, own[tid], "change", actor+" changed “"+elementLabel(el)+"”, which you own",
+			"#/ontology/"+tid, actor); err != nil {
+			return err
+		}
+	}
+	return tellAssignees(ctx, rv, actor, ids)
+}
+
+// tellAssignees notifies the people the targets are assigned to.
+func tellAssignees(ctx context.Context, rv *review.Review, actor string, ids []string) error {
+	as, err := rv.Store().Rows(ctx, review.Assignments, store.Query{Where: expr.And(expr.In("target_id", ids...),
+		expr.Eq("status", "open"))})
+	if err != nil || len(as) == 0 {
+		return err
+	}
+	describe, err := rv.Describer(ctx)
+	if err != nil {
+		return err
+	}
+	for _, a := range as {
+		if store.Str(a, "assignee") == actor {
+			continue
+		}
+		label, link, err := describe(store.Str(a, "target_kind"), store.Str(a, "target_id"))
+		if err != nil {
+			return err
+		}
+		if err := rv.Notify(ctx, store.Str(a, "assignee"), "change", actor+" changed “"+label+
+			"”, which is assigned to you", link, actor); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// staleHit is a change someone made since the caller loaded the thing.
+type staleHit struct {
+	kind, at, by string
+	row          store.Row
+}
+
+// stale tells who else changed one of the targets since seen: nil when nobody did, or the newest change is the
+// caller's own.
+func (g *Gateway) stale(ctx context.Context, rv *review.Review, targets map[string]bool, seen, actor string) (
+	map[string]any, error) {
+	ids := sortedKeys(targets)
+	items, err := rv.Store().Rows(ctx, review.Items, store.Query{Where: expr.In("id", ids...)})
+	if err != nil {
+		return nil, err
+	}
+	for _, it := range items {
+		targets[store.Str(it, "target_id")] = true
+	}
+	ids = sortedKeys(targets)
+	last, err := g.lastOp(ctx, targets, seen)
+	if err != nil {
+		return nil, err
+	}
+	tags, err := rv.Store().Rows(ctx, review.ReviewTags, store.Query{Where: expr.And(expr.In("target_id", ids...),
+		expr.Gt("at", seen))})
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range tags {
+		last = append(last, staleHit{"tag", store.Str(t, "at"), store.Str(t, "by"), t})
+	}
+	if len(last) == 0 {
+		return nil, nil
+	}
+	best := last[0]
+	for _, h := range last[1:] {
+		if h.at > best.at {
+			best = h
+		}
+	}
+	if best.by == actor {
+		return nil, nil
+	}
+	if best.kind == "tag" && last[0].kind == "op" && last[0].by == best.by {
+		best = last[0]
+	}
+	text := "Marked it " + strings.ToLower(store.Str(best.row, "tag"))
+	if best.kind == "op" {
+		w, err := g.load(ctx)
+		if err != nil {
+			return nil, err
+		}
+		text = describeOp(store.Map(best.row, "op"), w.label)
+	}
+	return map[string]any{"by": best.by, "at": best.at, "text": text}, nil
+}
+
+// lastOp is the newest person's op since seen, in either log, that touches one of the targets.
+func (g *Gateway) lastOp(ctx context.Context, targets map[string]bool, seen string) ([]staleHit, error) {
+	k, err := g.D.K(ctx)
+	if err != nil {
+		return nil, err
+	}
+	reg, err := g.D.Reg(ctx)
+	if err != nil {
+		return nil, err
+	}
+	where := expr.And(expr.Gt("created_at", seen), expr.Eq("author_kind", "human"))
+	q := store.Query{Where: where, Order: []expr.Order{expr.Desc("seq")}, Limit: 400}
+	a, err := k.Store().Rows(ctx, knowledge.Oplog, q)
+	if err != nil {
+		return nil, err
+	}
+	t, err := reg.St.Rows(ctx, registry.OpLog, q)
+	if err != nil {
+		return nil, err
+	}
+	var best store.Row
+	for _, r := range append(a, t...) {
+		op := store.Map(r, "op")
+		hit := false
+		for _, f := range []string{"id", "target", "source"} {
+			if s, ok := op[f].(string); ok && targets[s] {
+				hit = true
+			}
+		}
+		if hit && (best == nil || store.Str(r, "created_at") > store.Str(best, "created_at")) {
+			best = r
+		}
+	}
+	if best == nil {
+		return nil, nil
+	}
+	return []staleHit{{"op", store.Str(best, "created_at"), store.Str(best, "author"), best}}, nil
+}

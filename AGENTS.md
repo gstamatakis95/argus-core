@@ -37,6 +37,6 @@ ontosvc eval-knowledge && ontosvc eval-temporal --out /tmp/eval --strict
 ontosvc eval-align --strict --known-fail ece                    # ECE is a known miss, docs/19
 python tools/conformance.py                                     # golden HTTP cases (also in pytest); --base-url for other implementations
 ontosvc eval-active --out /tmp/eval --strict --known-fail A4   # A4 is a known miss, docs/21
-tools/ui-suites.sh                                              # needs Node and Playwright (NODE_PATH)
+UI_PG_URL=postgres://... tools/ui-suites.sh                        # argus demo per suite: needs Go, psql, Node and Playwright (NODE_PATH)
 python tools/diagrams.py
 ```

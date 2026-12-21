@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -25,19 +24,11 @@ import (
 
 // DemoOptions say what the demo seeds.
 type DemoOptions struct {
-	GoldDir string // the folder of the gold sets (data/gold)
-	Domain  string // saas_support or insurance_claims
-	Alerts  bool   // also seed the alerts demo
-	Log     func(format string, args ...any)
-}
-
-// goldDoc is one document of a gold set.
-type goldDoc struct {
-	ID         string          `json:"id"`
-	SourceType string          `json:"source_type"`
-	Title      string          `json:"title"`
-	Date       string          `json:"date"`
-	Raw        json.RawMessage `json:"raw"`
+	GoldDir  string // the folder of the gold sets (data/gold)
+	Domain   string // saas_support, insurance_claims, knowledge or temporal
+	Alerts   bool   // also seed the alerts demo
+	Backdate bool   // temporal only: learn each call the day after it took place
+	Log      func(format string, args ...any)
 }
 
 // Demo fills an empty scope with the sample corpus and the demo team; a scope with documents is left as it is.
@@ -55,10 +46,7 @@ func (d *Domains) Demo(ctx context.Context, o DemoOptions) error {
 		}
 		return err
 	}
-	if err := d.demoCorpus(ctx, g, o); err != nil {
-		return err
-	}
-	if err := d.demoTeam(ctx); err != nil {
+	if err := d.demoData(ctx, o); err != nil {
 		return err
 	}
 	if o.Alerts {
@@ -83,50 +71,51 @@ func (d *Domains) Demo(ctx context.Context, o DemoOptions) error {
 	return err
 }
 
-// demoCorpus ingests the gold set's documents and runs discovery and population.
-func (d *Domains) demoCorpus(ctx context.Context, g *ingest.Ingest, o DemoOptions) error {
-	if o.Domain != "saas_support" && o.Domain != "insurance_claims" {
-		return fmt.Errorf("demo domain %q is not ported yet (saas_support, insurance_claims)", o.Domain)
+// demoData seeds the domain's data and its team: a demo of its own, else a gold set.
+func (d *Domains) demoData(ctx context.Context, o DemoOptions) error {
+	seeded, err := d.demoDomain(ctx, o)
+	if err != nil || seeded {
+		return err
 	}
-	raw, err := os.ReadFile(filepath.Join(o.GoldDir, o.Domain+".json"))
+	return d.demoGoldSet(ctx, o)
+}
+
+// demoGoldSet seeds a gold-set domain: the corpus, the team and a review history to learn from.
+func (d *Domains) demoGoldSet(ctx context.Context, o DemoOptions) error {
+	dg, err := d.demoCorpus(ctx, o)
 	if err != nil {
 		return err
 	}
-	var gold struct {
-		Documents []goldDoc `json:"documents"`
-	}
-	if err := json.Unmarshal(raw, &gold); err != nil {
+	if err := d.demoTeam(ctx); err != nil {
 		return err
 	}
-	for _, doc := range gold.Documents {
-		if err := ingestGold(ctx, g, doc); err != nil {
-			return fmt.Errorf("%s: %w", doc.ID, err)
-		}
+	n, err := d.demoLearning(ctx, dg)
+	if err != nil {
+		return err
+	}
+	o.Log("%d facts reviewed by the demo team, so the Learning screen has a history", n)
+	return nil
+}
+
+// demoCorpus ingests the gold set's documents and runs discovery and population; it returns where each gold
+// piece landed, for the known answers of the learning demo.
+func (d *Domains) demoCorpus(ctx context.Context, o DemoOptions) (*demoGold, error) {
+	if o.Domain != "saas_support" && o.Domain != "insurance_claims" {
+		return nil, fmt.Errorf("demo domain %q is unknown (saas_support, insurance_claims, knowledge, temporal)",
+			o.Domain)
+	}
+	dg, err := d.ingestLocated(ctx, filepath.Join(o.GoldDir, o.Domain+".json"))
+	if err != nil {
+		return nil, err
 	}
 	for _, kind := range []string{"discovery", "population"} {
 		r, err := d.Extraction.Run(ctx, nil, kind, nil, &extraction.RunParams{Author: "demo"})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		o.Log("%s: %s %s", kind, store.Str(r, "status"), store.Str(r, "error"))
 	}
-	return nil
-}
-
-// ingestGold stores one gold document as the gold harness does.
-func ingestGold(ctx context.Context, g *ingest.Ingest, doc goldDoc) error {
-	if doc.SourceType == "transcript" {
-		_, err := g.Content(ctx, string(doc.Raw), "transcript_json", doc.ID, doc.Title, nil)
-		return err
-	}
-	var page struct {
-		Storage string `json:"storage"`
-	}
-	if err := json.Unmarshal(doc.Raw, &page); err != nil {
-		return err
-	}
-	_, err := g.Content(ctx, page.Storage, "confluence_storage", doc.ID, doc.Title, map[string]any{"date": doc.Date})
-	return err
+	return dg, nil
 }
 
 // demoMembers are the demo team.
@@ -161,10 +150,18 @@ func (d *Domains) demoTeam(ctx context.Context) error {
 	if err := demoWork(ctx, r); err != nil {
 		return err
 	}
-	if len(busy) > 0 {
-		return demoClassThread(ctx, r, busy[0])
+	if err := d.demoEntityThread(ctx, r); err != nil {
+		return err
 	}
-	return nil
+	if len(busy) > 0 {
+		if err := demoClassThread(ctx, r, busy[0]); err != nil {
+			return err
+		}
+	}
+	if err := d.demoProposal(ctx, r, busy); err != nil {
+		return err
+	}
+	return demoViews(ctx, r)
 }
 
 // busyClasses lists the active classes by how many entities they have, most first.
@@ -197,7 +194,7 @@ func (d *Domains) busyClasses(ctx context.Context) ([]*registry.ClassDef, error)
 
 // demoWork assigns the top facts of the queue and starts a discussion on the first.
 func demoWork(ctx context.Context, r *review.Review) error {
-	q, err := r.WorkQueue(ctx, review.QueueQuery{Actor: "George", Limit: 8})
+	q, err := r.WorkQueue(ctx, review.QueueQuery{Actor: "George", Limit: 8, Order: "classic"})
 	if err != nil {
 		return err
 	}

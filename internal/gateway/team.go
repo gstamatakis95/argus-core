@@ -196,13 +196,17 @@ func (g *Gateway) members(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	done, said, err := g.weekCounts(c, r)
+	if err != nil {
+		return nil, err
+	}
 	fresh := time.Now().UTC().Add(-90*time.Second).Format("2006-01-02T15:04:05.000") + "+00:00"
 	out := []map[string]any{}
 	for _, m := range all {
 		n := store.Str(m, "name")
 		out = append(out, map[string]any{"id": m["id"], "name": n, "email": m["email"], "role": m["role"],
 			"active": store.Bool(m, "active"), "last_seen": m["last_seen"],
-			"online": store.Str(m, "last_seen") > fresh, "changes_7d": 0, "comments_7d": 0,
+			"online": store.Str(m, "last_seen") > fresh, "changes_7d": done[n], "comments_7d": said[n],
 			"assigned": assigned[n], "owns": orEmpty(owned[n])})
 	}
 	return out, nil
@@ -427,43 +431,6 @@ func (g *Gateway) owner(c *call) (any, error) {
 		o = who
 	}
 	return map[string]any{"target_id": body.TargetID, "owner": o}, nil
-}
-
-// inbox answers GET /ui/team/inbox: the actor's notifications and assigned work. Owned classes, discussions and
-// proposals are not ported yet and come back empty.
-func (g *Gateway) inbox(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	actor := c.actor()
-	notes, err := r.Notifications(c.ctx, actor)
-	if err != nil {
-		return nil, err
-	}
-	notes = page(notes, 0, 60)
-	unread := 0
-	shown := make([]map[string]any, 0, len(notes))
-	for _, n := range notes {
-		if !store.Bool(n, "read") {
-			unread++
-		}
-		shown = append(shown, withScope(c.ctx, n))
-	}
-	open, err := r.OpenAssignments(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	work := []map[string]any{}
-	for _, a := range open {
-		if store.Str(a, "assignee") == actor {
-			work = append(work, map[string]any{"id": a["id"], "target_kind": a["target_kind"],
-				"target_id": a["target_id"], "label": a["target_id"], "link": "", "note": a["note"],
-				"by": a["assigned_by"], "at": a["created_at"]})
-		}
-	}
-	return map[string]any{"notifications": shown, "unread": unread, "assigned": work, "owned": []any{},
-		"discussions": []any{}, "proposals": []any{}}, nil
 }
 
 // read answers POST /ui/team/notifications/read.

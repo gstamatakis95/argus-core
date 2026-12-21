@@ -213,7 +213,7 @@ func oracleVerdicts(w *pipeline.World, g *pipeline.Gold, loc *pipeline.LocatedSe
 }
 
 // BuildActiveWorld reads one synthetic corpus with the agents and returns one row per extracted fact.
-func BuildActiveWorld(pe *pipeline.Env, ctx context.Context, domain string, seed int, noisy bool) (*AWorld, error) {
+func BuildActiveWorld(ctx context.Context, pe *pipeline.Env, domain string, seed int, noisy bool) (*AWorld, error) {
 	gs, err := goldSet(domain, seed)
 	if err != nil {
 		return nil, err

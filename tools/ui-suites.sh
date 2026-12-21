@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Run the workbench browser suites (tests/ui/*.js), each against a fresh `ontosvc demo` of its own.
+# Run the workbench browser suites (tests/ui/*.js), each against a fresh `argus demo` (the Go service) on a
+# Postgres database of its own, created for the run and dropped after it.
 #
-#   tools/ui-suites.sh                 # all 11 suites on the embedded store
-#   tools/ui-suites.sh smoke ask       # some of them
-#   SETTLE_MS=2000 ONTOSVC_DATABASE_URL=... tools/ui-suites.sh   # against another store (the demo uses --db)
+#   UI_PG_URL=postgres://argus:argus@localhost:5432/postgres?sslmode=disable tools/ui-suites.sh   # all 11 suites
+#   UI_PG_URL=... tools/ui-suites.sh smoke ask                                                     # some of them
 #
-# Needs Node 18+ and Playwright (NODE_PATH pointing at a node_modules with `playwright`). Screenshots go to
-# ${UI_SHOTS:-/tmp/ui-shots}/<suite>. Exit code: the number of failed suites.
+# UI_PG_URL (else ARGUS_TEST_DATABASE_URL) names a database the script can connect to with psql and create others
+# from; each suite's database has the same URL with another name. ARGUS_BIN uses a built binary instead of
+# building ./cmd/argus. Needs Go, psql, Node 18+ and Playwright (NODE_PATH pointing at a node_modules with
+# `playwright`). Screenshots go to ${UI_SHOTS:-/tmp/ui-shots}/<suite>. Exit code: the number of failed suites.
 set -u
 cd "$(dirname "$0")/.."
 declare -A ARGS=(
@@ -16,23 +18,47 @@ declare -A ARGS=(
 )
 suites=("$@")
 [ ${#suites[@]} -eq 0 ] && suites=(alerts ask graph knowledge learning smoke standards team temporal timeline uploads)
+base=${UI_PG_URL:-${ARGUS_TEST_DATABASE_URL:-}}
+if [ -z "$base" ]; then
+  echo "set UI_PG_URL to a Postgres URL (postgres://user:pass@host:port/db?...) the suites' databases are made from" >&2
+  exit 1
+fi
 work=$(mktemp -d)
 shots=${UI_SHOTS:-/tmp/ui-shots}
 export NODE_PATH=${NODE_PATH:-/opt/node-tools/node_modules}
 export NO_PROXY=${NO_PROXY:-localhost,127.0.0.1}
 port=${UI_PORT:-8790}
+argus=${ARGUS_BIN:-$work/argus}
+if [ -z "${ARGUS_BIN:-}" ] && ! go build -o "$argus" ./cmd/argus; then
+  echo "cannot build ./cmd/argus" >&2
+  exit 1
+fi
 failed=0
+# The URL of another database on the same server.
+db_url() {
+  echo "$base" | sed -E "s#^([a-z]+://[^/?]*)(/[^?]*)?#\1/$1#"
+}
 # One suite against a fresh demo database on its own port. Returns the suite's exit code.
 run_one() {
-  local s=$1 port=$2 db=${UI_DB_URL:-"sqlite:///$work/$1-$2.db"} env_extra=() pid rc
-  [ "$s" = team ] && env_extra=(ONTOSVC_DEMO_ALERTS=0)
-  env "${env_extra[@]}" ontosvc demo --db "$db" ${ARGS[$s]} --port "$port" >"$work/$s.log" 2>&1 &
+  local s=$1 port=$2 db="ui_$1_$2_$$" env_extra=() pid rc
+  [ "$s" = team ] && env_extra=(ARGUS_DEMO_ALERTS=0)
+  psql "$base" -qc "DROP DATABASE IF EXISTS $db" -c "CREATE DATABASE $db" >"$work/$s.db.log" 2>&1 || {
+    echo "cannot create database $db:"; cat "$work/$s.db.log"; return 1; }
+  # the suites expect no model: credentials of the environment are not passed to the demo
+  env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL -u ARGUS_ANTHROPIC_API_KEY \
+    -u ONTOSVC_ANTHROPIC_API_KEY -u OPENAI_API_KEY -u ARGUS_OPENAI_API_KEY "${env_extra[@]}" \
+    ARGUS_DATABASE_URL="$(db_url "$db")" "$argus" demo --addr "127.0.0.1:$port" ${ARGS[$s]} >"$work/$s.log" 2>&1 &
   pid=$!
-  for _ in $(seq 1 240); do curl -sf "http://127.0.0.1:$port/health" >/dev/null 2>&1 && break; sleep 1; done
+  for _ in $(seq 1 240); do
+    curl -sf "http://127.0.0.1:$port/health" >/dev/null 2>&1 && break
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 1
+  done
   mkdir -p "$shots/$s"
   node "tests/ui/$s.js" "http://127.0.0.1:$port" "$shots/$s" >"$work/$s.out" 2>&1
   rc=$?
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+  psql "$base" -qc "DROP DATABASE IF EXISTS $db" >/dev/null 2>&1
   return $rc
 }
 

@@ -1,0 +1,436 @@
+// The knowledge base API beside the workbench (app.py and lab/http/knowledge.py): entities and facts as rows, one
+// entity with its facts, running the knowledge passes, the summary writes, the scored duplicate pairs, and undoing
+// what the agents merged or ended.
+
+package gateway
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/extraction"
+	"github.com/gstamatakis95/argus-core/internal/ingest"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
+)
+
+// knowledgeAPIRoutes registers the routes.
+func (g *Gateway) knowledgeAPIRoutes() {
+	g.handle("GET /entities", g.entityRows)
+	g.handle("GET /entities/{id}", g.entityView)
+	g.handle("GET /assertions", g.assertionRows)
+	g.handle("POST /knowledge/run", g.knowledgeRun)
+	g.handle("GET /entities/{id}/summary/history", g.summaryHistory)
+	g.handle("POST /entities/{id}/summary/refresh", g.summaryRefresh)
+	g.handle("PUT /entities/{id}/summary", g.summaryWrite)
+	g.handle("POST /entities/{id}/summary/release", g.summaryRelease)
+	g.handle("GET /resolution/candidates", g.candidates)
+	g.handle("POST /resolution/merges/{id}/undo", g.mergeUndo)
+	g.handle("POST /contradictions/{id}/undo", g.contradictionUndo)
+	g.handle("POST /documents", g.addDocument)
+	g.handle("POST /runs/{kind}", g.startRun)
+}
+
+// entityRows answers GET /entities: active entities by name, with their review tags.
+func (g *Gateway) entityRows(c *call) (any, error) {
+	limit, err := c.qint("limit", 200)
+	if err != nil {
+		return nil, err
+	}
+	w, err := g.load(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	where := []expr.Expr{expr.Eq("status", "active")}
+	if cls := c.q("class_id", ""); cls != "" {
+		where = append(where, expr.In("class_id", append([]string{cls}, w.o.Descendants(cls)...)...))
+	}
+	rows, err := w.rows(knowledge.Entities, expr.And(where...), expr.Asc("name"))
+	if err != nil {
+		return nil, err
+	}
+	q, review := strings.ToLower(c.q("q", "")), strings.ToUpper(c.q("review", ""))
+	out := []store.Row{}
+	for _, e := range rows {
+		if q != "" && !strings.Contains(strings.ToLower(store.Str(e, "name")), q) {
+			continue
+		}
+		e["review"] = w.tagOf(e)
+		if review != "" && e["review"] != review {
+			continue
+		}
+		out = append(out, withScope(c.ctx, e))
+	}
+	return page(out, 0, limit), nil
+}
+
+// entityView answers GET /entities/{id}: the entity with its facts, their evidence and its summary.
+func (g *Gateway) entityView(c *call) (any, error) {
+	w, err := g.load(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	e, err := w.k.Entity(c.ctx, c.path("id"))
+	if err != nil || e == nil {
+		return nil, status(http.StatusNotFound, "no such entity")
+	}
+	id := store.Str(e, "id")
+	facts, err := w.rows(knowledge.Assertions, expr.Or(expr.Eq("subject_id", id), expr.Eq("object_id", id)))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]store.Row, 0, len(facts))
+	for _, a := range facts {
+		v, err := w.factRow(a)
+		if err != nil {
+			return nil, err
+		}
+		v["subject"], v["object"] = w.entName(a["subject_id"]), w.entName(a["object_id"])
+		out = append(out, v)
+	}
+	sum, err := w.k.NewSummaries(c.ctx, nil).Get(c.ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	var s any
+	if sum != nil {
+		s = withScope(c.ctx, sum)
+	}
+	v := withScope(c.ctx, e)
+	v["review"], v["class"], v["assertions"], v["summary"] = w.tagOf(e), w.className(store.Str(e, "class_id")), out, s
+	return v, nil
+}
+
+// factRow is a fact row with its review tag, property label and evidence.
+func (w *wb) factRow(a store.Row) (store.Row, error) {
+	ev, err := w.k.EvidenceFor(w.ctx, store.Str(a, "id"))
+	if err != nil {
+		return nil, err
+	}
+	evs := make([]store.Row, 0, len(ev))
+	for _, x := range ev {
+		evs = append(evs, withScope(w.ctx, x))
+	}
+	v := withScope(w.ctx, a)
+	pid := store.Str(a, "property_id")
+	v["review"], v["property"], v["evidence"] = w.tagOf(a), pid, evs
+	if p, ok := w.o.Properties[pid]; ok {
+		v["property"] = p.Label
+	}
+	return v, nil
+}
+
+// entName is the name of an entity, nil when there is none.
+func (w *wb) entName(id any) any {
+	s, _ := id.(string)
+	if s == "" {
+		return nil
+	}
+	if e, err := w.k.Entity(w.ctx, s); err == nil && e != nil {
+		return e["name"]
+	}
+	return nil
+}
+
+// assertionRows answers GET /assertions: facts with their review tags and evidence.
+func (g *Gateway) assertionRows(c *call) (any, error) {
+	limit, err := c.qint("limit", 200)
+	if err != nil {
+		return nil, err
+	}
+	w, err := g.load(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	var where []expr.Expr
+	for _, k := range []string{"subject_id", "property_id", "status"} {
+		if v := c.q(k, ""); v != "" {
+			where = append(where, expr.Eq(k, v))
+		}
+	}
+	rows, err := w.rows(knowledge.Assertions, expr.And(where...))
+	if err != nil {
+		return nil, err
+	}
+	review := strings.ToUpper(c.q("review", ""))
+	out := []store.Row{}
+	for _, a := range rows {
+		if len(out) >= max(limit, 0) {
+			break
+		}
+		if review != "" && w.tagOf(a) != review {
+			continue
+		}
+		ev, err := w.k.EvidenceFor(c.ctx, store.Str(a, "id"))
+		if err != nil {
+			return nil, err
+		}
+		v := withScope(c.ctx, a)
+		v["review"], v["evidence"] = w.tagOf(a), scopedRows(c.ctx, ev)
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+// scopedRows adds the scope to every row.
+func scopedRows(ctx context.Context, rows []store.Row) []store.Row {
+	out := make([]store.Row, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, withScope(ctx, r))
+	}
+	return out
+}
+
+// knowledgeRun answers POST /knowledge/run: entity resolution, contradiction handling and the summary refresh now.
+func (g *Gateway) knowledgeRun(c *call) (any, error) {
+	k, err := g.D.K(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	var only []string
+	for _, x := range strings.Split(c.q("only", ""), ",") {
+		if x != "" {
+			only = append(only, x)
+		}
+	}
+	return k.AfterPopulation(c.ctx, nil, only...)
+}
+
+// summaries is the summariser of the request; with summaries off, the template one.
+func summaries(ctx context.Context, k *knowledge.Knowledge) *knowledge.Summaries {
+	s := k.NewSummaries(ctx, nil)
+	if knowledge.ModesOf(ctx).Summaries == "off" {
+		s = s.WithMode("template")
+	}
+	return s
+}
+
+// summaryHistory answers GET /entities/{id}/summary/history.
+func (g *Gateway) summaryHistory(c *call) (any, error) {
+	k, err := g.D.K(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := summaries(c.ctx, k).History(c.ctx, c.path("id"))
+	if err != nil {
+		return nil, err
+	}
+	return scopedRows(c.ctx, rows), nil
+}
+
+// summaryRefresh answers POST /entities/{id}/summary/refresh.
+func (g *Gateway) summaryRefresh(c *call) (any, error) {
+	k, err := g.D.K(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	e, err := k.Entity(c.ctx, c.path("id"))
+	if err != nil || e == nil {
+		return nil, status(http.StatusNotFound, "no such entity")
+	}
+	s, id := summaries(c.ctx, k), store.Str(e, "id")
+	if _, err := s.Refresh(c.ctx, []string{id}, false); err != nil {
+		return nil, err
+	}
+	got, err := s.Get(c.ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if got == nil {
+		return map[string]any{"entity_id": id, "text": "", "sentences": []any{}}, nil
+	}
+	return withScope(c.ctx, got), nil
+}
+
+// summaryIn is the body of a hand-written summary.
+type summaryIn struct {
+	Text     *string `json:"text"`
+	Reviewer string  `json:"reviewer"`
+}
+
+// summaryWrite answers PUT /entities/{id}/summary: a person's own wording.
+func (g *Gateway) summaryWrite(c *call) (any, error) {
+	in := summaryIn{Reviewer: "reviewer"}
+	if err := c.decode(&in); err != nil {
+		return nil, err
+	}
+	if in.Text == nil {
+		return nil, status(http.StatusUnprocessableEntity, "text is required")
+	}
+	k, err := g.D.K(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	r, err := summaries(c.ctx, k).Write(c.ctx, c.path("id"), *in.Text, in.Reviewer)
+	if err != nil {
+		return nil, err
+	}
+	return withScope(c.ctx, r), nil
+}
+
+// summaryRelease answers POST /entities/{id}/summary/release: the summary goes back to the agents.
+func (g *Gateway) summaryRelease(c *call) (any, error) {
+	in := whoIn{Reviewer: "reviewer"}
+	if err := c.decode(&in); err != nil {
+		return nil, err
+	}
+	k, err := g.D.K(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	r, err := summaries(c.ctx, k).Release(c.ctx, c.path("id"), in.Reviewer)
+	if err != nil {
+		return nil, err
+	}
+	if r == nil {
+		return map[string]any{}, nil
+	}
+	return withScope(c.ctx, r), nil
+}
+
+// candidates answers GET /resolution/candidates: scored pairs and what a run would do with them.
+func (g *Gateway) candidates(c *call) (any, error) {
+	limit, err := c.qint("limit", 100)
+	if err != nil {
+		return nil, err
+	}
+	k, err := g.D.K(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	res := k.NewResolver(knowledge.DefaultResParams())
+	cands, err := res.Candidates(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	ents, err := k.Store().Rows(c.ctx, knowledge.Entities, store.Query{})
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]any{}
+	for _, e := range ents {
+		names[store.Str(e, "id")] = e["name"]
+	}
+	out := []map[string]any{}
+	for _, cd := range cands[:min(len(cands), max(limit, 0))] {
+		cd.Decision = res.Decision(cd)
+		out = append(out, candidateJSON(cd, names))
+	}
+	return out, nil
+}
+
+// candidateJSON is a scored pair with both names.
+func candidateJSON(cd *knowledge.Candidate, names map[string]any) map[string]any {
+	list := func(xs []string) []string {
+		if xs == nil {
+			return []string{}
+		}
+		return xs
+	}
+	return map[string]any{"a": cd.A, "b": cd.B, "score": cd.Score, "name": cd.Name, "name_reason": cd.NameReason,
+		"context": cd.Context, "key_equal": cd.KeyEqual, "vetoes": list(cd.Vetoes),
+		"shared_facts": list(cd.SharedFacts), "shared_company": list(cd.SharedCompany),
+		"names": []any{names[cd.A], names[cd.B]}, "decision": cd.Decision}
+}
+
+// mergeUndo answers POST /resolution/merges/{id}/undo: the source entity returns and the pair is kept apart.
+func (g *Gateway) mergeUndo(c *call) (any, error) {
+	in := whoIn{Reviewer: "reviewer"}
+	if err := c.decode(&in); err != nil {
+		return nil, err
+	}
+	k, err := g.D.K(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	src, dst, err := k.UndoMerge(c.ctx, c.path("id"), in.Reviewer)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := summaries(c.ctx, k).Refresh(c.ctx, nil, false); err != nil {
+		return nil, err
+	}
+	return map[string]any{"restored": src, "kept_apart_from": dst}, nil
+}
+
+// contradictionUndo answers POST /contradictions/{id}/undo: the ended fact is current again.
+func (g *Gateway) contradictionUndo(c *call) (any, error) {
+	in := whoIn{Reviewer: "reviewer"}
+	if err := c.decode(&in); err != nil {
+		return nil, err
+	}
+	k, err := g.D.K(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := k.UndoLink(c.ctx, c.path("id"), in.Reviewer)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := summaries(c.ctx, k).Refresh(c.ctx, nil, false); err != nil {
+		return nil, err
+	}
+	return map[string]any{"reopened": id}, nil
+}
+
+// documentIn is the body of POST /documents.
+type documentIn struct {
+	Format  *string         `json:"format"`
+	Content json.RawMessage `json:"content"`
+	Ref     *string         `json:"ref"`
+	Title   string          `json:"title"`
+	Meta    map[string]any  `json:"meta"`
+}
+
+// addDocument answers POST /documents (201): one source read now; the same ref again is a new revision.
+func (g *Gateway) addDocument(c *call) (any, error) {
+	var in documentIn
+	if err := c.decode(&in); err != nil {
+		return nil, err
+	}
+	if in.Format == nil || in.Ref == nil || len(in.Content) == 0 {
+		return nil, status(http.StatusUnprocessableEntity, "format, content and ref are required")
+	}
+	content := string(in.Content)
+	var s string
+	if json.Unmarshal(in.Content, &s) == nil {
+		content = s
+	}
+	in2, err := g.D.G(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := in2.Content(c.ctx, content, *in.Format, *in.Ref, in.Title, in.Meta)
+	if err != nil {
+		return nil, err
+	}
+	d, err := in2.Store().Get(c.ctx, ingest.Documents, id)
+	if err != nil {
+		return nil, err
+	}
+	return &Raw{Status: http.StatusCreated, JSON: map[string]any{"id": id, "revision": d["revision"]}}, nil
+}
+
+// runIn is the body of POST /runs/{kind}.
+type runIn struct {
+	DocIDs  []string `json:"doc_ids"`
+	OnlyNew bool     `json:"only_new"`
+	Wait    bool     `json:"wait"`
+}
+
+// startRun answers POST /runs/discovery and /runs/population (202). The run is done before the answer, with or
+// without wait.
+func (g *Gateway) startRun(c *call) (any, error) {
+	var in runIn
+	if err := c.decode(&in); err != nil {
+		return nil, err
+	}
+	r, err := g.D.Extraction.Run(c.ctx, nil, c.path("kind"), in.DocIDs, &extraction.RunParams{OnlyNew: in.OnlyNew})
+	if err != nil {
+		return nil, err
+	}
+	return &Raw{Status: http.StatusAccepted, JSON: withScope(c.ctx, r)}, nil
+}

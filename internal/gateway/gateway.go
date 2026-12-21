@@ -53,8 +53,16 @@ func (g *Gateway) routes() {
 	g.knowledgeRoutes()
 	g.workbenchRoutes()
 	g.teamRoutes()
+	g.teamWorkRoutes()
+	g.graphRoutes()
 	g.uploadRoutes()
 	g.kbRoutes()
+	g.alignRoutes()
+	g.temporalRoutes()
+	g.filmRoutes()
+	g.knowledgeAPIRoutes()
+	g.alertRoutes()
+	g.askRoutes()
 }
 
 // noView are the paths that always read the present.
@@ -63,16 +71,21 @@ var noView = []string{"/ui/team/pulse", "/ui/team/me", "/ui/team/notifications",
 
 // ServeHTTP binds the request's scope, point in time and settings, then routes it.
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if g.Token != "" && r.Header.Get("Authorization") != "Bearer "+g.Token && strings.HasPrefix(r.URL.Path, "/ui") {
-		writeJSON(w, http.StatusUnauthorized, detail("missing or wrong bearer token"))
-		return
-	}
 	s, err := labScope(r)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, detail(err.Error()))
 		return
 	}
 	ctx := scope.With(r.Context(), s)
+	gt := g.gate(w, r.WithContext(ctx))
+	if gt == nil {
+		return
+	}
+	r = gt.r
+	if g.Token != "" && r.Header.Get("Authorization") != "Bearer "+g.Token && strings.HasPrefix(r.URL.Path, "/ui") {
+		writeJSON(w, http.StatusUnauthorized, detail("missing or wrong bearer token"))
+		return
+	}
 	if ctx, err = viewOf(ctx, r); err != nil {
 		var he *httpError
 		if errors.As(err, &he) {
@@ -87,7 +100,11 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("x-ontosvc-now", store.Now())
-	g.mux.ServeHTTP(w, r.WithContext(ctx))
+	sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
+	g.mux.ServeHTTP(sw, r.WithContext(ctx))
+	if sw.code < 300 && len(gt.targets) > 0 {
+		g.afterWrite(ctx, gt.actor, gt.targets)
+	}
 }
 
 // labScope is the lab's rule: the default tenant and the namespace the browser chose.

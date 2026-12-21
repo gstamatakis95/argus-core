@@ -1,7 +1,7 @@
 # CI for argus-core.
 #
 #   core  installs the package alone, checks the boundary, runs the suite, the contract snapshots and the offline gates.
-#   ui    the 11 workbench browser suites, each against a fresh `ontosvc demo` (Playwright, Chromium).
+#   ui    the 11 workbench browser suites, each against a fresh `argus demo` on its own Postgres database (Playwright, Chromium).
 #   go    the Go port (docs/23): generated code is current, vet, lint (tools/gostyle too) and tests on Postgres.
 #   docs  D2 diagrams and charts are current (tools/diagrams.py).
 #
@@ -37,19 +37,27 @@ jobs:
 
   ui:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: {POSTGRES_USER: argus, POSTGRES_PASSWORD: argus, POSTGRES_DB: argus_test}
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U argus" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      GOTOOLCHAIN: auto
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with: {python-version: "3.12"}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with: {node-version: "22"}
-      - run: pip install -e ".[dev]"
       - name: Playwright with Chromium
         run: |
           mkdir -p /tmp/node-tools && cd /tmp/node-tools && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1
           npx playwright install --with-deps chromium
       - run: tools/ui-suites.sh
-        env: {NODE_PATH: /tmp/node-tools/node_modules, UI_SHOTS: /tmp/ui-shots}
+        env:
+          NODE_PATH: /tmp/node-tools/node_modules
+          UI_SHOTS: /tmp/ui-shots
+          UI_PG_URL: postgres://argus:argus@localhost:5432/argus_test?sslmode=disable
 
   go:
     runs-on: ubuntu-latest
