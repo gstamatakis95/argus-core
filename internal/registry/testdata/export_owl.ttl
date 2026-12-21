@@ -1,0 +1,78 @@
+@prefix bt: <https://ontosvc.example/bitemporal#> .
+@prefix ont: <https://ontosvc.example/ont/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+bt:validFrom a owl:AnnotationProperty .
+
+bt:validTo a owl:AnnotationProperty .
+
+ont: a owl:Ontology ;
+    owl:versionInfo "1.2.3" .
+
+ont:c_team a owl:Class ;
+    rdfs:label "team" ;
+    rdfs:subClassOf ont:c_org .
+
+ont:p_owner a owl:ObjectProperty ;
+    rdfs:label "owned by" ;
+    rdfs:domain ont:c_acc ;
+    rdfs:range ont:c_person ;
+    owl:inverseOf ont:p_sub ;
+    bt:validFrom "2026-02-01T10:00:00+00:00"^^xsd:dateTime ;
+    bt:validTo "2027-01-01"^^xsd:date .
+
+ont:p_seats a owl:DatatypeProperty,
+        owl:FunctionalProperty ;
+    rdfs:label "seat count" ;
+    rdfs:domain ont:c_acc ;
+    rdfs:range xsd:integer ;
+    skos:definition "yes" .
+
+ont:p_since a owl:DatatypeProperty ;
+    rdfs:label "since" ;
+    rdfs:domain ont:c_org ;
+    rdfs:range xsd:date .
+
+ont:p_tier a owl:DatatypeProperty ;
+    rdfs:label "tier" ;
+    rdfs:domain ont:c_plan ;
+    rdfs:range xsd:string .
+
+ont:p_name a owl:DatatypeProperty ;
+    rdfs:label "name" ;
+    rdfs:domain ont:c_org ;
+    rdfs:range xsd:string .
+
+ont:p_sub a owl:FunctionalProperty,
+        owl:ObjectProperty ;
+    rdfs:label "subscribes to" ;
+    rdfs:domain ont:c_acc ;
+    rdfs:range ont:c_plan ;
+    skos:altLabel "on plan" .
+
+ont:c_person a owl:Class ;
+    rdfs:label "Persön \"quoted\"" ;
+    owl:disjointWith ont:c_org ;
+    skos:definition "it's a person" .
+
+ont:c_plan a owl:Class ;
+    rdfs:label "plan" ;
+    bt:validFrom "2026-01-01"^^xsd:date .
+
+ont:c_acc a owl:Class ;
+    rdfs:label "account" ;
+    rdfs:subClassOf ont:c_org ;
+    skos:altLabel "client",
+        "customer: paying" ;
+    skos:definition "A customer organisation that holds a contract with us, including its billing details, its seats and the people who may log in: everything a support agent needs to know before answering a ticket." .
+
+ont:c_org a owl:Class ;
+    rdfs:label "organization" ;
+    owl:disjointWith ont:c_person ;
+    owl:hasKey ( ont:p_name ) ;
+    skos:definition "A legal body: company, NGO or agency." .
+

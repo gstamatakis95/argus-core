@@ -1,0 +1,349 @@
+{
+ "ancestors": {
+  "c_org": [],
+  "c_acc": [
+   "c_org"
+  ],
+  "c_plan": [],
+  "c_person": [],
+  "c_team": [
+   "c_org"
+  ],
+  "c_sub": [
+   "c_team",
+   "c_org"
+  ]
+ },
+ "children": {
+  "c_org": [
+   "c_acc",
+   "c_team"
+  ],
+  "c_acc": [],
+  "c_plan": [],
+  "c_person": [],
+  "c_team": [
+   "c_sub"
+  ],
+  "c_sub": []
+ },
+ "descendants": {
+  "c_org": [
+   "c_acc",
+   "c_team",
+   "c_sub"
+  ],
+  "c_acc": [],
+  "c_plan": [],
+  "c_person": [],
+  "c_team": [
+   "c_sub"
+  ],
+  "c_sub": []
+ },
+ "depth": {
+  "c_org": 0,
+  "c_acc": 1,
+  "c_plan": 0,
+  "c_person": 0,
+  "c_team": 1,
+  "c_sub": 2
+ },
+ "lca": [
+  [
+   [
+    "c_sub",
+    "c_acc"
+   ],
+   "c_org"
+  ],
+  [
+   [
+    "c_person",
+    "c_acc"
+   ],
+   null
+  ],
+  [
+   [
+    "nope"
+   ],
+   null
+  ],
+  [
+   [
+    "c_sub",
+    "nope",
+    "c_team"
+   ],
+   "c_team"
+  ]
+ ],
+ "is_a": [
+  [
+   "c_org",
+   "c_org",
+   true
+  ],
+  [
+   "c_org",
+   "c_acc",
+   false
+  ],
+  [
+   "c_org",
+   "c_plan",
+   false
+  ],
+  [
+   "c_org",
+   "c_person",
+   false
+  ],
+  [
+   "c_org",
+   "c_team",
+   false
+  ],
+  [
+   "c_org",
+   "c_sub",
+   false
+  ],
+  [
+   "c_org",
+   "",
+   false
+  ],
+  [
+   "c_acc",
+   "c_org",
+   true
+  ],
+  [
+   "c_acc",
+   "c_acc",
+   true
+  ],
+  [
+   "c_acc",
+   "c_plan",
+   false
+  ],
+  [
+   "c_acc",
+   "c_person",
+   false
+  ],
+  [
+   "c_acc",
+   "c_team",
+   false
+  ],
+  [
+   "c_acc",
+   "c_sub",
+   false
+  ],
+  [
+   "c_acc",
+   "",
+   false
+  ],
+  [
+   "c_plan",
+   "c_org",
+   false
+  ],
+  [
+   "c_plan",
+   "c_acc",
+   false
+  ],
+  [
+   "c_plan",
+   "c_plan",
+   true
+  ],
+  [
+   "c_plan",
+   "c_person",
+   false
+  ],
+  [
+   "c_plan",
+   "c_team",
+   false
+  ],
+  [
+   "c_plan",
+   "c_sub",
+   false
+  ],
+  [
+   "c_plan",
+   "",
+   false
+  ],
+  [
+   "c_person",
+   "c_org",
+   false
+  ],
+  [
+   "c_person",
+   "c_acc",
+   false
+  ],
+  [
+   "c_person",
+   "c_plan",
+   false
+  ],
+  [
+   "c_person",
+   "c_person",
+   true
+  ],
+  [
+   "c_person",
+   "c_team",
+   false
+  ],
+  [
+   "c_person",
+   "c_sub",
+   false
+  ],
+  [
+   "c_person",
+   "",
+   false
+  ],
+  [
+   "c_team",
+   "c_org",
+   true
+  ],
+  [
+   "c_team",
+   "c_acc",
+   false
+  ],
+  [
+   "c_team",
+   "c_plan",
+   false
+  ],
+  [
+   "c_team",
+   "c_person",
+   false
+  ],
+  [
+   "c_team",
+   "c_team",
+   true
+  ],
+  [
+   "c_team",
+   "c_sub",
+   false
+  ],
+  [
+   "c_team",
+   "",
+   false
+  ],
+  [
+   "c_sub",
+   "c_org",
+   true
+  ],
+  [
+   "c_sub",
+   "c_acc",
+   false
+  ],
+  [
+   "c_sub",
+   "c_plan",
+   false
+  ],
+  [
+   "c_sub",
+   "c_person",
+   false
+  ],
+  [
+   "c_sub",
+   "c_team",
+   true
+  ],
+  [
+   "c_sub",
+   "c_sub",
+   true
+  ],
+  [
+   "c_sub",
+   "",
+   false
+  ],
+  [
+   "",
+   "c_org",
+   false
+  ],
+  [
+   "",
+   "c_acc",
+   false
+  ],
+  [
+   "",
+   "c_plan",
+   false
+  ],
+  [
+   "",
+   "c_person",
+   false
+  ],
+  [
+   "",
+   "c_team",
+   false
+  ],
+  [
+   "",
+   "c_sub",
+   false
+  ],
+  [
+   "",
+   "",
+   false
+  ]
+ ],
+ "find_class": {
+  "Accounts": "c_acc",
+  "CLIENT": "c_acc",
+  "nope": null,
+  "Organization": "c_org"
+ },
+ "find_property": {
+  "Seat Counts|None": "p_seats",
+  "Seat Counts|data": "p_seats",
+  "Seat Counts|object": null,
+  "on plan|None": "p_sub",
+  "on plan|data": null,
+  "on plan|object": "p_sub",
+  "~on plan|None": "p_sub",
+  "~on plan|data": null,
+  "~on plan|object": "p_sub",
+  "name|None": "p_name",
+  "name|data": "p_name",
+  "name|object": null
+ }
+}

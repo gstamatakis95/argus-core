@@ -1,0 +1,156 @@
+{
+ "ops": [
+  [
+   {
+    "op": "add_class",
+    "id": "c_org",
+    "label": "organization",
+    "definition": "A legal body: company, NGO or agency."
+   },
+   "seed"
+  ],
+  [
+   {
+    "op": "add_class",
+    "id": "c_acc",
+    "label": "account",
+    "parent": "c_org",
+    "aliases": [
+     "client",
+     "customer: paying"
+    ],
+    "definition": "A customer organisation that holds a contract with us, including its billing details, its seats and the people who may log in: everything a support agent needs to know before answering a ticket.",
+    "examples": [
+     "Acme"
+    ]
+   },
+   "agent"
+  ],
+  [
+   {
+    "op": "add_class",
+    "id": "c_plan",
+    "label": "plan",
+    "valid_from": "2026-01-01"
+   },
+   "agent"
+  ],
+  [
+   {
+    "op": "add_class",
+    "id": "c_person",
+    "label": "Persön \"quoted\"",
+    "definition": "it's a person"
+   },
+   "human"
+  ],
+  [
+   {
+    "op": "add_property",
+    "id": "p_sub",
+    "kind": "object",
+    "label": "subscribes to",
+    "domain": "c_acc",
+    "range": "c_plan",
+    "cardinality": "one",
+    "aliases": [
+     "~on plan"
+    ]
+   },
+   "agent"
+  ],
+  [
+   {
+    "op": "add_property",
+    "id": "p_seats",
+    "kind": "data",
+    "label": "seat count",
+    "domain": "c_acc",
+    "range": "integer",
+    "cardinality": "one",
+    "unit": "seats",
+    "definition": "yes"
+   },
+   "agent"
+  ],
+  [
+   {
+    "op": "add_property",
+    "id": "p_tier",
+    "kind": "data",
+    "label": "tier",
+    "domain": "c_plan",
+    "range": "enum",
+    "enum_values": [
+     "gold",
+     "silver",
+     "1.0",
+     "null"
+    ]
+   },
+   "agent"
+  ],
+  [
+   {
+    "op": "add_property",
+    "id": "p_owner",
+    "kind": "object",
+    "label": "owned by",
+    "domain": "c_acc",
+    "range": "c_person",
+    "inverse": "p_sub",
+    "valid_from": "2026-02-01T10:00:00.000000+00:00",
+    "valid_to": "2027-01-01"
+   },
+   "agent"
+  ],
+  [
+   {
+    "op": "add_property",
+    "id": "p_name",
+    "kind": "data",
+    "label": "name",
+    "domain": "c_org",
+    "range": "string"
+   },
+   "agent"
+  ],
+  [
+   {
+    "op": "add_property",
+    "id": "p_since",
+    "kind": "data",
+    "label": "since",
+    "domain": "c_org",
+    "range": "date"
+   },
+   "agent"
+  ],
+  [
+   {
+    "op": "set_key",
+    "target": "c_org",
+    "property": "p_name"
+   },
+   "agent"
+  ],
+  [
+   {
+    "op": "add_class",
+    "id": "c_team",
+    "label": "team",
+    "parent": "c_org"
+   },
+   "agent"
+  ],
+  [
+   {
+    "op": "set_disjoint",
+    "a": "c_person",
+    "b": "c_org"
+   },
+   "agent"
+  ]
+ ],
+ "version": "1.2.3"
+}

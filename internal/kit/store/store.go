@@ -161,6 +161,14 @@ func (s *Store) Acting(ctx context.Context, kind, author, reason string, atomic 
 	return context.WithValue(ctx, actorKey{}, &a)
 }
 
+// TxOf returns the transaction time an atomic Acting context fixes for its writes, empty when there is none.
+func TxOf(ctx context.Context) string {
+	if a := actorOf(ctx); a != nil {
+		return a.tx
+	}
+	return ""
+}
+
 // actorOf returns the actor of a context, or nil.
 func actorOf(ctx context.Context) *Actor {
 	a, _ := ctx.Value(actorKey{}).(*Actor)

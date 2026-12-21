@@ -1,0 +1,75 @@
+@prefix ont: <https://ontosvc.example/ont/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ont:c_accShape a sh:NodeShape ;
+    sh:description "A customer organisation that holds a contract with us, including its billing details, its seats and the people who may log in: everything a support agent needs to know before answering a ticket." ;
+    sh:name "account" ;
+    sh:property [ sh:class ont:c_plan ;
+            sh:maxCount 1 ;
+            sh:name "subscribes to" ;
+            sh:path ont:p_sub ],
+        [ sh:datatype xsd:integer ;
+            sh:maxCount 1 ;
+            sh:name "seat count" ;
+            sh:path ont:p_seats ],
+        [ sh:class ont:c_person ;
+            sh:name "owned by" ;
+            sh:path ont:p_owner ] ;
+    sh:targetClass ont:c_acc .
+
+ont:c_orgShape a sh:NodeShape ;
+    sh:description "A legal body: company, NGO or agency." ;
+    sh:name "organization" ;
+    sh:not [ sh:class ont:c_person ] ;
+    sh:property [ sh:datatype xsd:date ;
+            sh:name "since" ;
+            sh:path ont:p_since ],
+        [ sh:datatype xsd:string ;
+            sh:name "name" ;
+            sh:path ont:p_name ] ;
+    sh:targetClass ont:c_org .
+
+ont:c_personShape a sh:NodeShape ;
+    sh:description "it's a person" ;
+    sh:name "Persön \"quoted\"" ;
+    sh:not [ sh:class ont:c_org ] ;
+    sh:targetClass ont:c_person .
+
+ont:c_planShape a sh:NodeShape ;
+    sh:name "plan" ;
+    sh:property [ sh:datatype xsd:string ;
+            sh:in ( "gold" "silver" "1.0" "null" ) ;
+            sh:name "tier" ;
+            sh:path ont:p_tier ] ;
+    sh:targetClass ont:c_plan .
+
+ont:c_teamShape a sh:NodeShape ;
+    sh:name "team" ;
+    sh:targetClass ont:c_team .
+
+ont:p_nameDomainShape a sh:NodeShape ;
+    sh:class ont:c_org ;
+    sh:targetSubjectsOf ont:p_name .
+
+ont:p_ownerDomainShape a sh:NodeShape ;
+    sh:class ont:c_acc ;
+    sh:targetSubjectsOf ont:p_owner .
+
+ont:p_seatsDomainShape a sh:NodeShape ;
+    sh:class ont:c_acc ;
+    sh:targetSubjectsOf ont:p_seats .
+
+ont:p_sinceDomainShape a sh:NodeShape ;
+    sh:class ont:c_org ;
+    sh:targetSubjectsOf ont:p_since .
+
+ont:p_subDomainShape a sh:NodeShape ;
+    sh:class ont:c_acc ;
+    sh:targetSubjectsOf ont:p_sub .
+
+ont:p_tierDomainShape a sh:NodeShape ;
+    sh:class ont:c_plan ;
+    sh:targetSubjectsOf ont:p_tier .
+

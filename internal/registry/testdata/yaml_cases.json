@@ -1,0 +1,194 @@
+[
+ {
+  "value": "",
+  "yaml": "k:\n  description: ''\n  list:\n  - ''\n? ''\n: true\n"
+ },
+ {
+  "value": "yes",
+  "yaml": "k:\n  description: 'yes'\n  list:\n  - 'yes'\n'yes': true\n"
+ },
+ {
+  "value": "No",
+  "yaml": "k:\n  description: 'No'\n  list:\n  - 'No'\n'No': true\n"
+ },
+ {
+  "value": "1",
+  "yaml": "k:\n  description: '1'\n  list:\n  - '1'\n'1': true\n"
+ },
+ {
+  "value": "0.5",
+  "yaml": "k:\n  description: '0.5'\n  list:\n  - '0.5'\n'0.5': true\n"
+ },
+ {
+  "value": "1.0.0",
+  "yaml": "k:\n  description: 1.0.0\n  list:\n  - 1.0.0\n1.0.0: true\n"
+ },
+ {
+  "value": "null",
+  "yaml": "k:\n  description: 'null'\n  list:\n  - 'null'\n'null': true\n"
+ },
+ {
+  "value": "~",
+  "yaml": "k:\n  description: '~'\n  list:\n  - '~'\n'~': true\n"
+ },
+ {
+  "value": "2026-01-01",
+  "yaml": "k:\n  description: '2026-01-01'\n  list:\n  - '2026-01-01'\n'2026-01-01': true\n"
+ },
+ {
+  "value": "<<",
+  "yaml": "k:\n  description: '<<'\n  list:\n  - '<<'\n'<<': true\n"
+ },
+ {
+  "value": "=",
+  "yaml": "k:\n  description: '='\n  list:\n  - '='\n'=': true\n"
+ },
+ {
+  "value": "- x",
+  "yaml": "k:\n  description: '- x'\n  list:\n  - '- x'\n'- x': true\n"
+ },
+ {
+  "value": "a: b",
+  "yaml": "k:\n  description: 'a: b'\n  list:\n  - 'a: b'\n'a: b': true\n"
+ },
+ {
+  "value": "a:b",
+  "yaml": "k:\n  description: a:b\n  list:\n  - a:b\na:b: true\n"
+ },
+ {
+  "value": "#x",
+  "yaml": "k:\n  description: '#x'\n  list:\n  - '#x'\n'#x': true\n"
+ },
+ {
+  "value": "a #b",
+  "yaml": "k:\n  description: 'a #b'\n  list:\n  - 'a #b'\n'a #b': true\n"
+ },
+ {
+  "value": "x#y",
+  "yaml": "k:\n  description: x#y\n  list:\n  - x#y\nx#y: true\n"
+ },
+ {
+  "value": "'q'",
+  "yaml": "k:\n  description: '''q'''\n  list:\n  - '''q'''\n'''q''': true\n"
+ },
+ {
+  "value": "\"dq\"",
+  "yaml": "k:\n  description: '\"dq\"'\n  list:\n  - '\"dq\"'\n'\"dq\"': true\n"
+ },
+ {
+  "value": "it's",
+  "yaml": "k:\n  description: it's\n  list:\n  - it's\nit's: true\n"
+ },
+ {
+  "value": " lead",
+  "yaml": "k:\n  description: ' lead'\n  list:\n  - ' lead'\n' lead': true\n"
+ },
+ {
+  "value": "trail ",
+  "yaml": "k:\n  description: 'trail '\n  list:\n  - 'trail '\n'trail ': true\n"
+ },
+ {
+  "value": "multi\nline",
+  "yaml": "k:\n  description: 'multi\n\n    line'\n  list:\n  - 'multi\n\n    line'\n? 'multi\n\n  line'\n: true\n"
+ },
+ {
+  "value": "Persön",
+  "yaml": "k:\n  description: \"Pers\\xF6n\"\n  list:\n  - \"Pers\\xF6n\"\n\"Pers\\xF6n\": true\n"
+ },
+ {
+  "value": "tab\there",
+  "yaml": "k:\n  description: \"tab\\there\"\n  list:\n  - \"tab\\there\"\n\"tab\\there\": true\n"
+ },
+ {
+  "value": "emoji 😀",
+  "yaml": "k:\n  description: \"emoji \\U0001F600\"\n  list:\n  - \"emoji \\U0001F600\"\n\"emoji \\U0001F600\": true\n"
+ },
+ {
+  "value": "@at",
+  "yaml": "k:\n  description: '@at'\n  list:\n  - '@at'\n'@at': true\n"
+ },
+ {
+  "value": "%pct",
+  "yaml": "k:\n  description: '%pct'\n  list:\n  - '%pct'\n'%pct': true\n"
+ },
+ {
+  "value": "`tick",
+  "yaml": "k:\n  description: '`tick'\n  list:\n  - '`tick'\n'`tick': true\n"
+ },
+ {
+  "value": "[x]",
+  "yaml": "k:\n  description: '[x]'\n  list:\n  - '[x]'\n'[x]': true\n"
+ },
+ {
+  "value": "{x}",
+  "yaml": "k:\n  description: '{x}'\n  list:\n  - '{x}'\n'{x}': true\n"
+ },
+ {
+  "value": "!bang",
+  "yaml": "k:\n  description: '!bang'\n  list:\n  - '!bang'\n'!bang': true\n"
+ },
+ {
+  "value": "&amp",
+  "yaml": "k:\n  description: '&amp'\n  list:\n  - '&amp'\n'&amp': true\n"
+ },
+ {
+  "value": "*star",
+  "yaml": "k:\n  description: '*star'\n  list:\n  - '*star'\n'*star': true\n"
+ },
+ {
+  "value": "?q",
+  "yaml": "k:\n  description: ?q\n  list:\n  - ?q\n?q: true\n"
+ },
+ {
+  "value": "? q",
+  "yaml": "k:\n  description: '? q'\n  list:\n  - '? q'\n'? q': true\n"
+ },
+ {
+  "value": ":colon",
+  "yaml": "k:\n  description: :colon\n  list:\n  - :colon\n:colon: true\n"
+ },
+ {
+  "value": "---",
+  "yaml": "k:\n  description: '---'\n  list:\n  - '---'\n'---': true\n"
+ },
+ {
+  "value": "...",
+  "yaml": "k:\n  description: '...'\n  list:\n  - '...'\n'...': true\n"
+ },
+ {
+  "value": "-1",
+  "yaml": "k:\n  description: '-1'\n  list:\n  - '-1'\n'-1': true\n"
+ },
+ {
+  "value": "0x1F",
+  "yaml": "k:\n  description: '0x1F'\n  list:\n  - '0x1F'\n'0x1F': true\n"
+ },
+ {
+  "value": "ok, fine",
+  "yaml": "k:\n  description: ok, fine\n  list:\n  - ok, fine\nok, fine: true\n"
+ },
+ {
+  "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "yaml": "k:\n  description: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n  list:\n  - xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx: true\n"
+ },
+ {
+  "value": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word",
+  "yaml": "k:\n  description: word word word word word word word word word word word word word word\n    word word word word word word word word word word word word word word word word\n  list:\n  - word word word word word word word word word word word word word word word word\n    word word word word word word word word word word word word word word\n? word word word word word word word word word word word word word word word word\n  word word word word word word word word word word word word word word\n: true\n"
+ },
+ {
+  "value": "wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd",
+  "yaml": "k:\n  description: \"w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6\\\n    rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6\\\n    rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6\\\n    rd w\\xF6rd\"\n  list:\n  - \"w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6\\\n    rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6\\\n    rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6\\\n    rd\"\n? \"w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd\\\n  \\ w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6\\\n  rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6rd w\\xF6\\\n  rd\"\n: true\n"
+ },
+ {
+  "value": "it's it's it's it's it's it's it's it's it's it's it's it's it's it's it's it's it's it's it's it's it's it's it's it's it's",
+  "yaml": "k:\n  description: it's it's it's it's it's it's it's it's it's it's it's it's it's it's\n    it's it's it's it's it's it's it's it's it's it's it's\n  list:\n  - it's it's it's it's it's it's it's it's it's it's it's it's it's it's it's it's\n    it's it's it's it's it's it's it's it's it's\n? it's it's it's it's it's it's it's it's it's it's it's it's it's it's it's it's\n  it's it's it's it's it's it's it's it's it's\n: true\n"
+ },
+ {
+  "value": "A customer: long text long text long text long text long text long text long text long text long text long text long text long text",
+  "yaml": "k:\n  description: 'A customer: long text long text long text long text long text long\n    text long text long text long text long text long text long text'\n  list:\n  - 'A customer: long text long text long text long text long text long text long\n    text long text long text long text long text long text'\n? 'A customer: long text long text long text long text long text long text long text\n  long text long text long text long text long text'\n: true\n"
+ },
+ {
+  "value": "line one\nline two that is long x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x ",
+  "yaml": "k:\n  description: 'line one\n\n    line two that is long x x x x x x x x x x x x x x x x x x x x x x x x x x x x\n    x x x x x x x x x x x x '\n  list:\n  - 'line one\n\n    line two that is long x x x x x x x x x x x x x x x x x x x x x x x x x x x x\n    x x x x x x x x x x x x '\n? 'line one\n\n  line two that is long x x x x x x x x x x x x x x x x x x x x x x x x x x x x x\n  x x x x x x x x x x x '\n: true\n"
+ }
+]

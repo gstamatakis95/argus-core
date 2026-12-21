@@ -1,0 +1,86 @@
+// Export parity: the OWL and SHACL graphs equal, triple for triple, the ones rdflib made from the same ontology,
+// and the JSON Schema, LinkML and JSON exports equal Python's byte for byte.
+
+package registry
+
+import (
+	"context"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
+)
+
+// exportOntology folds the ops the Python exports were made from.
+func exportOntology(t *testing.T) *Ontology {
+	t.Helper()
+	var d struct {
+		Ops [][2]any `json:"ops"`
+	}
+	golden(t, "export_ops.json", &d)
+	o := New()
+	for _, pair := range d.Ops {
+		if _, err := o.Apply(pair[0].(map[string]any), pair[1].(string)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o.Version = [3]int{1, 2, 3}
+	return o
+}
+
+// readFile reads a testdata file.
+func readFile(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile("testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// sameGraph compares a graph with rdflib's N-Triples, blank nodes aside.
+func sameGraph(t *testing.T, name string, g *rdf.Graph) {
+	t.Helper()
+	want, err := rdf.ParseNTriples(readFile(t, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, exp := g.Canonical(), want.Canonical(); !reflect.DeepEqual(got, exp) {
+		t.Errorf("%s differs\n got:\n%s\nwant:\n%s", name, strings.Join(got, "\n"), strings.Join(exp, "\n"))
+	}
+	back, err := rdf.ParseNTriples(g.NTriples())
+	if err != nil || !reflect.DeepEqual(back.Canonical(), g.Canonical()) {
+		t.Errorf("%s: N-Triples output does not read back (%v)", name, err)
+	}
+}
+
+// TestGraphExportsMatchRDFLib compares the OWL and SHACL graphs with rdflib's.
+func TestGraphExportsMatchRDFLib(t *testing.T) {
+	o := exportOntology(t)
+	sameGraph(t, "export_owl.nt", ToOWL(o, nil))
+	sameGraph(t, "export_shacl.nt", ToSHACL(o))
+}
+
+// TestTextExportsMatchPython compares JSON Schema, LinkML and JSON byte for byte.
+func TestTextExportsMatchPython(t *testing.T) {
+	o := exportOntology(t)
+	for format, file := range map[string]string{"jsonschema": "export_jsonschema.json",
+		"linkml": "export_linkml.yaml", "json": "export_ontology.json"} {
+		got, _, err := Export(context.Background(), o, format, ExportOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := readFile(t, file); got != want {
+			t.Errorf("%s differs\n got:\n%s\nwant:\n%s", format, got, want)
+		}
+	}
+	if _, _, err := Export(context.Background(), o, "sssom", ExportOptions{}); err == nil ||
+		err.Error() != "format sssom needs the database, not only an ontology version" {
+		t.Errorf("sssom without the database: %v", err)
+	}
+	if _, _, err := Export(context.Background(), o, "nope", ExportOptions{}); err == nil {
+		t.Error("unknown format accepted")
+	}
+}
