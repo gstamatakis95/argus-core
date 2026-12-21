@@ -1,0 +1,24 @@
+# platform/README.md
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+edge: "Edge Worker (Cloudflare)\nauth, UI assets, source taps"
+queue: "Queue\n(Cloudflare Queues, pull;\nlocally the edge buffer)" {shape: queue}
+node: "App node (k3s on EC2; kind locally)" {
+  api: "argus api\nFastAPI: lab routes + /mcp"
+  worker: "argus worker\npull -> handler by source -> ack"
+  relay: "argus relay\nfollows the version log"
+}
+pg: "Postgres (RDS)\nsource of truth + version log (outbox)" {shape: cylinder}
+os: "OpenSearch\nlexical + kNN read side" {shape: cylinder}
+
+edge -> node.api: "x-argus-edge-auth\n(via Tunnel)"
+edge -> queue: "source events"
+queue -> node.worker: "pull / ack"
+node.worker -> pg: "facts, one tx"
+node.api -> pg: "reads, writes"
+pg -> node.relay: "version log"
+node.relay -> os: "index"
+node.api -> os: "search"

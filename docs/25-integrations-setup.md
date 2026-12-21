@@ -92,7 +92,7 @@ George asked (21 December 2026) to carry over at least the Datadog integrations 
 | **Monitors (35), SLOs (4), one dashboard set, log indexes and pipelines, log- and span-based metrics, metric metadata** | **adapt**: our own monitors (API latency and errors, relay lag W9, stream gaps and freshness W5 and W6, LLM spend W7, RDS, OpenSearch health); Argus's Lance and ingest dashboards dropped | datadog stack, HCL only, with argus's offline guard (`make datadog-check`) |
 | **CI Visibility and Test Optimization** (JUnit from CI, its own API key `argus-ci`), **DORA** deployment events | **keep** | datadog stack makes the CI key; GitHub workflows upload |
 | **Source Code Integration** (full commit SHA and repository URL on every signal) | **keep**; links work once the repository is public | `DD_GIT_COMMIT_SHA` and `DD_GIT_REPOSITORY_URL` set at build |
-| **Software Catalog** (a system and its services) | **keep**: system `ontology-1`, services api, worker, relay, edge | datadog stack |
+| **Software Catalog** (a system and its services) | **keep**: system `argus`, services api, worker, relay, edge | datadog stack |
 | **Code Security** (CycloneDX SBOM upload) | **keep**, and add Datadog's dependency scanning for the Python and TypeScript lockfiles | CI step |
 | **Alert webhook** (alerts written back as logs) | **keep** | datadog stack |
 | **Profiler** (ddprof in the Rust images) | **adapt**: the Python profiler in `ddtrace` | `DD_PROFILING_ENABLED` |
@@ -177,14 +177,14 @@ George's goal: delete the old argus repository and give this project its name. I
 
 | Step | Who | What | Notes |
 | --- | --- | --- | --- |
-| 1 | the argus decommission thread | take argus off Cloudflare and retire its Datadog monitors, keys and RUM apps | already running |
-| 2 | Claude | copy what we borrow from argus (doc 24 section 2a) into `platform/` | before the old repository goes away |
-| 3 | George | archive `gstamatakis95/argus`, then delete it once nothing points at it | deleting frees the name |
-| 4 | George, or Claude with his go-ahead | rename `gstamatakis95/ontology-1` to `gstamatakis95/argus` | GitHub redirects the old URL, clones and API calls, as long as no new repository takes the name `ontology-1` |
+| 1 | the argus decommission thread | take argus off Cloudflare and retire its Datadog monitors, keys and RUM apps | done 2026-12-21 |
+| 2 | Claude | copy what we borrow from argus (doc 24 section 2a) into `platform/` | done (PR 31) |
+| 3 | George | archive `gstamatakis95/argus`, then delete it once nothing points at it | done 2026-12-21: backed up on George's Mac, deleted |
+| 4 | George, or Claude with his go-ahead | rename `gstamatakis95/ontology-1` to `gstamatakis95/argus` | GitHub redirects the old URL, clones and API calls, as long as no new repository takes the name `ontology-1`; done 2026-12-21 |
 | 5 | Claude | rename in code: packages `ontosvc` to `argus` and `ontoplatform` to `argus_platform`, the CLI `ontosvc` to `argus`, environment variables `ONTOSVC_*` to `ARGUS_*` (the old names read for one release, with a warning), Datadog `service` and `system` tags, Terraform resource names | one PR; breaking changes are acceptable (George) |
 | 6 | Claude | update the GitHub OIDC trust (`repo:gstamatakis95/argus:environment:prod`) and the Datadog Source Code Integration | the OIDC subject contains the repository name, so CI deploys fail until this is changed |
 
-The renames in step 5 come after the platform exists (step M3 of [24](24-core-and-platform.md)), so the code moves only once. Until then the docs say "argus (this repository, today ontology-1)".
+The renames in step 5 come after the platform exists (step M3 of [24](24-core-and-platform.md)), so the code moves only once. Steps 1 to 4 are done: this repository is now `gstamatakis95/argus`, and the old name redirects. Step 6 is done for the OIDC trust (the AWS org thread created the deploy role for `repo:gstamatakis95/argus:environment:prod`).
 
 ## 9. Open questions for George
 

@@ -157,7 +157,14 @@ def test_the_queue_orders_by_doubt_impact_and_trouble(c):
         assert i["score"] == round(100 * (0.45 * p["uncertainty"] + 0.25 * p["impact"] + 0.30 * p["risk"])) and i["reasons"]
         assert ("fact" in i) == (i["kind"] == "fact")
     facts = [i for i in q["items"] if i["kind"] == "fact"]
-    assert facts[0]["fact"]["evidence"] and facts[0]["fact"]["confidence"] <= facts[-1]["fact"]["confidence"]
+    assert facts[0]["fact"]["evidence"]
+    # doubt raises the rank: with impact and risk equal, the less confident fact never scores lower. (Comparing the
+    # first and last fact's confidence was flaky: a confident fact with high impact or risk can rightly come first.)
+    for a in facts:
+        for b in facts:
+            same = a["parts"]["impact"] == b["parts"]["impact"] and a["parts"]["risk"] == b["parts"]["risk"]
+            if same and a["fact"]["confidence"] < b["fact"]["confidence"]:
+                assert a["score"] >= b["score"]
     # mine: what I own or am assigned; reviewing an item takes it off the queue
     assert c.get("/ui/team/queue", params={"scope": "mine"}, headers=as_("Maria")).json()["total"] == 0
     c.post("/ui/team/owners", json={"target_id": account["id"], "owner": "Maria"}, headers=as_("George"))

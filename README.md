@@ -1,4 +1,4 @@
-# ontology-1
+# Argus
 
 **Turn calls, documents and wiki pages into a living knowledge graph that your team can correct.**
 
@@ -35,7 +35,7 @@ Agents read your sources, work out the ontology (the kinds of things, their prop
 You need Python 3.11 or newer. No API key and no database are required: the demo uses an offline extraction backend and an embedded SQLite file.
 
 ```bash
-git clone https://github.com/gstamatakis95/ontology-1 && cd ontology-1
+git clone https://github.com/gstamatakis95/argus && cd argus
 python -m venv .venv && . .venv/bin/activate
 pip install -e core
 ontosvc demo            # loads sample calls and pages, runs both agents, opens http://127.0.0.1:8000
