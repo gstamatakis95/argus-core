@@ -52,15 +52,17 @@ const check = (name, ok, detail = "") => { console.log(`${ok ? "ok  " : "FAIL"} 
   check("queue is ordered by score", (await page.locator(".next .score b").allTextContents()).map(Number).join() === q0.items.map(i => i.score).join());
   await snap("02-review-next");
   await page.locator(".next").first().locator(".marks").first().click();
-  await page.waitForSelector(".talk-drawer .say");
+  // The demo discusses one fact near the top, but equal scores are ordered by random ids: the first may have no thread yet.
+  const fact0 = q0.items[0].id;
+  const before = (await get(`/ui/team/comments?target_id=${fact0}`)).length;
+  await page.waitForSelector(before ? ".talk-drawer .say" : ".talk-drawer .compose textarea");
   await page.fill(".talk-drawer .compose textarea", "Checked the recording: the later statement wins. @Pri");
   await page.waitForSelector(".compose .results a");
   await snap("03-discussion-mention");
   await page.keyboard.press("Enter");
   await page.click(".talk-drawer .compose >> text=Comment"); await settle();
-  const fact0 = q0.items[0].id;
   let threads = await get(`/ui/team/comments?target_id=${fact0}`);
-  check("comment with a mention", threads.length === 2 && threads[1].comments[0].mentions.join() === "Priya Nair", JSON.stringify(threads.map(t => t.comments.map(c => c.mentions))));
+  check("comment with a mention", threads.length === before + 1 && threads[before].comments[0].mentions.join() === "Priya Nair", JSON.stringify(threads.map(t => t.comments.map(c => c.mentions))));
   check("the mentioned person is notified", (await get("/ui/team/inbox", "Priya Nair")).notifications.some(n => n.kind === "mention" && n.actor === "Maria Keller"));
   await page.locator(".talk-drawer .thread").first().locator("text=Resolve").click(); await settle();
   threads = await get(`/ui/team/comments?target_id=${fact0}`);
