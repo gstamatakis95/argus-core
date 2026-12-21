@@ -1,12 +1,12 @@
 // Command argus runs Argus core: every domain in one process by default, or one domain per process when deployed
-// apart. Subcommands: serve, migrate, reap and version. Settings come from ARGUS_* environment variables, listed in
+// apart. Subcommands: serve, migrate, reap, version and the evaluations. Settings come from ARGUS_* environment
+// variables, listed in
 // docs/configuration.md, with flags for the few that change per run.
 package main
 
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -18,13 +18,12 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/align"
+	"github.com/gstamatakis95/argus-core/internal/evals"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
-	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
-	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/llm"
@@ -42,10 +41,19 @@ var version = "dev"
 const usage = `usage: argus <command> [flags]
 
 commands:
-  serve     run the domains and the health check on one address
+  serve     run every domain, the REST gateway and the workbench on one address
+  demo      fill a fresh database with the sample corpus, then serve it
   migrate   apply every pending Postgres migration and exit
   reap      return expired job leases, end stale uploads and drop old finished jobs
   version   print the version
+
+evaluations (no model is called; they need ARGUS_DATABASE_URL):
+  eval            run the gold-set evaluation and the release gates
+  eval-knowledge  score entity resolution, contradictions and summaries on the planted scenario
+  eval-temporal   temporal correctness gates on both time axes
+  eval-active     active review order against the fixed queue
+  eval-align      score the alignment matcher on the labelled set
+  bench           public benchmarks: list, run
 `
 
 // main runs a subcommand until it returns or the process is told to stop.
@@ -70,6 +78,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	switch args[0] {
 	case "serve":
 		return serve(ctx, args[1:])
+	case "demo":
+		return demo(ctx, args[1:], out)
 	case "migrate":
 		return migrate(ctx)
 	case "reap":
@@ -77,6 +87,9 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	case "version":
 		_, err := fmt.Fprintln(out, version)
 		return err
+	case "eval", "eval-knowledge", "eval-temporal", "eval-active", "eval-align", "bench":
+		return evals.Run(ctx, args[0], args[1:], evals.Env{DatabaseURL: config.Get("DATABASE_URL", ""), Out: out,
+			Err: os.Stderr})
 	case "-h", "--help", "help":
 		_, err := fmt.Fprint(out, usage)
 		return err
@@ -92,43 +105,6 @@ func databaseURL() (string, error) {
 		return "", db.ErrNoURL
 	}
 	return u, nil
-}
-
-// serve runs the mounted domains on one address until ctx ends.
-func serve(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	addr := fs.String("addr", config.Get("ADDR", "127.0.0.1:8080"), "address to listen on (ARGUS_ADDR)")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	srv := rpc.NewServer(nil)
-	kset.InstallLLM()
-	if u, err := databaseURL(); err == nil {
-		sd, err := settings.Open(ctx, u)
-		if err != nil {
-			return err
-		}
-		defer sd.Close()
-		svc := settings.NewService(&settings.Store{DB: sd}, config.Duration("SETTINGS_TTL", 5*time.Second))
-		kset.Install(svc.Resolver)
-		srv.Mount(svc.Mount())
-	}
-	o := llm.Options{}
-	if u := config.Get("DATABASE_URL", ""); u != "" {
-		d, err := db.Open(ctx, u, llm.Schema)
-		if err != nil {
-			return err
-		}
-		defer d.Close()
-		o.DB = d
-	}
-	l, err := llm.Build(ctx, o)
-	if err != nil {
-		return err
-	}
-	srv.Mount(l.Mount)
-	slog.Info("argus serving", "addr", *addr, "version", version)
-	return srv.Serve(ctx, *addr)
 }
 
 // domainSchemas lists each domain's Postgres schema and its own migrations (the store base comes first).

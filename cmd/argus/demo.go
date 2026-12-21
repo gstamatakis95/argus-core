@@ -1,0 +1,41 @@
+// The demo subcommand: fill a fresh database with the sample corpus through the Go domains, then serve it.
+
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+
+	"github.com/gstamatakis95/argus-core/internal/alerts"
+	"github.com/gstamatakis95/argus-core/internal/gateway"
+)
+
+// demo seeds the demo data and serves the result unless --serve=false.
+func demo(ctx context.Context, args []string, out io.Writer) error {
+	var domain, gold string
+	var serveAfter bool
+	f, err := parseServe("demo", args, func(fs *flag.FlagSet) {
+		fs.StringVar(&domain, "domain", "saas_support", "saas_support | insurance_claims")
+		fs.StringVar(&gold, "gold", "data/gold", "folder of the gold sets")
+		fs.BoolVar(&serveAfter, "serve", true, "serve the workbench after seeding")
+	})
+	if err != nil {
+		return err
+	}
+	d, err := openDomains(ctx)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	logf := func(format string, a ...any) { _, _ = fmt.Fprintf(out, format+"\n", a...) }
+	if err := d.Demo(ctx, gateway.DemoOptions{GoldDir: gold, Domain: domain, Alerts: alerts.DemoEnabled(),
+		Log: logf}); err != nil {
+		return err
+	}
+	if !serveAfter {
+		return nil
+	}
+	return runServer(ctx, d, f)
+}

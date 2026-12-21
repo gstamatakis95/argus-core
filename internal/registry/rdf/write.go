@@ -88,16 +88,36 @@ func (g *Graph) inlineable() map[Term]bool {
 	return out
 }
 
-// subjects lists the subjects written at the top level, in order.
+// subjects lists the subjects written at the top level in rdflib's order: members of rdfs:Class first, then
+// named nodes before blank ones, the least referenced first (references count uses as an object), then by value.
 func (w *turtle) subjects() []Term {
 	seen := map[Term]bool{}
+	refs := map[Term]int{}
 	var out []Term
 	for _, t := range w.g.Triples() {
+		refs[t.O]++
 		if !seen[t.S] && !w.inline[t.S] {
 			seen[t.S] = true
 			out = append(out, t.S)
 		}
 	}
+	top := map[Term]bool{}
+	for _, s := range w.g.Subjects(I(RDF+"type"), I(RDFS+"Class")) {
+		top[s] = true
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if top[a] != top[b] {
+			return top[a]
+		}
+		if (a.Kind == BNode) != (b.Kind == BNode) {
+			return b.Kind == BNode
+		}
+		if !top[a] && refs[a] != refs[b] {
+			return refs[a] < refs[b]
+		}
+		return lessTerm(a, b)
+	})
 	return out
 }
 
@@ -119,14 +139,24 @@ func (w *turtle) predicates(s Term, depth int) string {
 		}
 		byPred[t.P] = append(byPred[t.P], t.O)
 	}
-	typ := I(RDF + "type")
-	sort.SliceStable(preds, func(i, j int) bool { return preds[i] == typ && preds[j] != typ })
+	rank := map[Term]int{I(RDF + "type"): 0, I(RDFS + "label"): 1}
+	sort.SliceStable(preds, func(i, j int) bool {
+		ri, ok := rank[preds[i]]
+		if !ok {
+			ri = 2
+		}
+		rj, ok := rank[preds[j]]
+		if !ok {
+			rj = 2
+		}
+		return ri < rj
+	})
 	ind := strings.Repeat("    ", depth)
 	parts := make([]string, len(preds))
 	for i, p := range preds {
-		name := w.term(p, depth)
-		if p == typ {
-			name = "a"
+		name := "a"
+		if p != I(RDF+"type") {
+			name = w.term(p, depth)
 		}
 		objs := make([]string, len(byPred[p]))
 		for k, o := range byPred[p] {
@@ -151,6 +181,9 @@ func (w *turtle) term(t Term, depth int) string {
 			return "_:" + t.Value
 		}
 		if items, ok := w.list(t); ok {
+			if _, bound := w.g.prefixes["rdf"]; bound {
+				w.used["rdf"] = true
+			}
 			parts := make([]string, len(items))
 			for i, x := range items {
 				parts[i] = w.term(x, depth)

@@ -1,0 +1,1693 @@
+{
+"dialogre_docs": [
+{
+"id": "dialogre-dev-0",
+"kind": "transcript",
+"turns": [
+{
+"speaker": "Speaker 1",
+"text": "Hi Anna, this is my brother Tom."
+},
+{
+"speaker": "Speaker 2",
+"text": "Nice to meet you Tom! I work at Central Perk."
+},
+{
+"speaker": "Speaker 3",
+"text": "Tom lives in Boston with his wife Mary."
+}
+],
+"text": "",
+"title": "",
+"focus": [
+"Anna",
+"Boston",
+"Mary",
+"Speaker 1",
+"Speaker 2",
+"Tom"
+],
+"focus_pairs": [
+[
+"Speaker 1",
+"Tom"
+],
+[
+"Tom",
+"Boston"
+],
+[
+"Tom",
+"Mary"
+],
+[
+"Speaker 2",
+"Anna"
+]
+]
+},
+{
+"id": "dialogre-dev-2",
+"kind": "transcript",
+"turns": [
+{
+"speaker": "Speaker 1",
+"text": "My boss Ross is a doctor."
+},
+{
+"speaker": "Speaker 2",
+"text": "Ross is the best!"
+}
+],
+"text": "",
+"title": "",
+"focus": [
+"Ross",
+"Speaker 1",
+"Speaker 2",
+"doctor"
+],
+"focus_pairs": [
+[
+"Ross",
+"doctor"
+],
+[
+"Speaker 1",
+"Ross"
+],
+[
+"Speaker 2",
+"Ross"
+]
+]
+},
+{
+"id": "dialogre-dev-1",
+"kind": "transcript",
+"turns": [
+{
+"speaker": "Speaker 1",
+"text": "Joey is my roommate."
+},
+{
+"speaker": "Speaker 2",
+"text": "Hey Joey, how are you doing?"
+},
+{
+"speaker": "Unknown",
+"text": "This line has no speaker label at all and is quite long, it goes on: and on"
+}
+],
+"text": "",
+"title": "",
+"focus": [
+"Joey",
+"Speaker 1",
+"Speaker 2"
+],
+"focus_pairs": [
+[
+"Speaker 1",
+"Joey"
+],
+[
+"Speaker 2",
+"Joey"
+]
+]
+}
+],
+"dialogre_gold": {
+"dialogre-dev-0": [
+{
+"x": "Speaker 1",
+"y": "Tom",
+"r": [
+"per:siblings"
+]
+},
+{
+"x": "Tom",
+"y": "Boston",
+"r": [
+"per:place_of_residence"
+]
+},
+{
+"x": "Tom",
+"y": "Mary",
+"r": [
+"per:spouse"
+]
+},
+{
+"x": "Speaker 2",
+"y": "Anna",
+"r": [
+"per:alternate_names"
+]
+}
+],
+"dialogre-dev-2": [
+{
+"x": "Ross",
+"y": "doctor",
+"r": [
+"per:title"
+]
+},
+{
+"x": "Speaker 1",
+"y": "Ross",
+"r": [
+"per:boss"
+]
+},
+{
+"x": "Speaker 2",
+"y": "Ross",
+"r": [
+"per:positive_impression"
+]
+}
+],
+"dialogre-dev-1": [
+{
+"x": "Speaker 1",
+"y": "Joey",
+"r": [
+"per:roommate"
+]
+},
+{
+"x": "Speaker 2",
+"y": "Joey",
+"r": []
+}
+]
+},
+"dialogre_preds": {
+"dialogre-dev-0": [
+{
+"s": [
+"Speaker 1"
+],
+"p": "per:siblings",
+"o": [
+"Tom"
+],
+"status": "asserted",
+"confidence": 0.9,
+"state": "committed",
+"quote": "",
+"context": ""
+},
+{
+"s": [
+"Tom"
+],
+"p": "per:spouse",
+"o": [
+"Mary"
+],
+"status": "asserted",
+"confidence": 0.9,
+"state": "committed",
+"quote": "",
+"context": ""
+},
+{
+"s": [
+"Speaker 2"
+],
+"p": "per:alternate_names",
+"o": [
+"Anna"
+],
+"status": "asserted",
+"confidence": 0.9,
+"state": "committed",
+"quote": "",
+"context": ""
+},
+{
+"s": [
+"Anna"
+],
+"p": "per:place_of_work",
+"o": [
+"Central Perk"
+],
+"status": "asserted",
+"confidence": 0.9,
+"state": "committed",
+"quote": "",
+"context": ""
+},
+{
+"s": [
+"Tom"
+],
+"p": "per:children",
+"o": [
+"Mary"
+],
+"status": "asserted",
+"confidence": 0.9,
+"state": "committed",
+"quote": "",
+"context": ""
+},
+{
+"s": [
+"Boston"
+],
+"p": "gpe:residents_of_place",
+"o": [
+"Tom"
+],
+"status": "asserted",
+"confidence": 0.5,
+"state": "committed",
+"quote": "",
+"context": ""
+}
+],
+"dialogre-dev-2": [
+{
+"s": [
+"Speaker 1"
+],
+"p": "per:roommate",
+"o": [
+"Joey"
+],
+"status": "asserted",
+"confidence": 0.9,
+"state": "committed",
+"quote": "",
+"context": ""
+},
+{
+"s": [
+"Speaker 2"
+],
+"p": "per:friends",
+"o": [
+"Joey"
+],
+"status": "hedged",
+"confidence": 0.9,
+"state": "committed",
+"quote": "",
+"context": ""
+}
+],
+"dialogre-dev-1": [
+{
+"s": [
+"Ross"
+],
+"p": "per:subordinate",
+"o": [
+"Speaker 1"
+],
+"status": "asserted",
+"confidence": 0.9,
+"state": "committed",
+"quote": "",
+"context": ""
+},
+{
+"s": [
+"Ross"
+],
+"p": "per:title",
+"o": [
+"Doctor",
+"doctor"
+],
+"status": "asserted",
+"confidence": 0.9,
+"state": "committed",
+"quote": "",
+"context": ""
+}
+]
+},
+"dialogre_score": {
+"p": 0.8,
+"r": 0.5,
+"f1": 0.6154,
+"tp": 4,
+"n_pred": 5,
+"n_gold": 8,
+"n_docs": 3,
+"f1_ci95": [
+0.0,
+0.8889
+],
+"per_relation": {
+"per:alternate_names": {
+"p": 1.0,
+"r": 1.0,
+"f1": 1.0,
+"tp": 1,
+"n_pred": 1,
+"n_gold": 1
+},
+"per:boss": {
+"p": 0.0,
+"r": 0.0,
+"f1": 0.0,
+"tp": 0,
+"n_pred": 0,
+"n_gold": 1
+},
+"per:children": {
+"p": 0.0,
+"r": 0.0,
+"f1": 0.0,
+"tp": 0,
+"n_pred": 1,
+"n_gold": 0
+},
+"per:place_of_residence": {
+"p": 1.0,
+"r": 1.0,
+"f1": 1.0,
+"tp": 1,
+"n_pred": 1,
+"n_gold": 1
+},
+"per:positive_impression": {
+"p": 0.0,
+"r": 0.0,
+"f1": 0.0,
+"tp": 0,
+"n_pred": 0,
+"n_gold": 1
+},
+"per:roommate": {
+"p": 0.0,
+"r": 0.0,
+"f1": 0.0,
+"tp": 0,
+"n_pred": 0,
+"n_gold": 1
+},
+"per:siblings": {
+"p": 1.0,
+"r": 1.0,
+"f1": 1.0,
+"tp": 1,
+"n_pred": 1,
+"n_gold": 1
+},
+"per:spouse": {
+"p": 1.0,
+"r": 1.0,
+"f1": 1.0,
+"tp": 1,
+"n_pred": 1,
+"n_gold": 1
+},
+"per:title": {
+"p": 0.0,
+"r": 0.0,
+"f1": 0.0,
+"tp": 0,
+"n_pred": 0,
+"n_gold": 1
+}
+},
+"errors_sample": [
+{
+"doc": "dialogre-dev-0",
+"x": "Tom",
+"y": "Mary",
+"gold": [
+"per:spouse"
+],
+"pred": [
+"per:children",
+"per:spouse"
+]
+},
+{
+"doc": "dialogre-dev-2",
+"x": "Ross",
+"y": "doctor",
+"gold": [
+"per:title"
+],
+"pred": []
+},
+{
+"doc": "dialogre-dev-2",
+"x": "Speaker 1",
+"y": "Ross",
+"gold": [
+"per:boss"
+],
+"pred": []
+},
+{
+"doc": "dialogre-dev-2",
+"x": "Speaker 2",
+"y": "Ross",
+"gold": [
+"per:positive_impression"
+],
+"pred": []
+},
+{
+"doc": "dialogre-dev-1",
+"x": "Speaker 1",
+"y": "Joey",
+"gold": [
+"per:roommate"
+],
+"pred": []
+}
+]
+},
+"dialogre_score_06": {
+"p": 0.75,
+"r": 0.375,
+"f1": 0.5,
+"tp": 3,
+"n_pred": 4,
+"n_gold": 8,
+"n_docs": 3,
+"f1_ci95": [
+0.0,
+0.75
+],
+"per_relation": {
+"per:alternate_names": {
+"p": 1.0,
+"r": 1.0,
+"f1": 1.0,
+"tp": 1,
+"n_pred": 1,
+"n_gold": 1
+},
+"per:boss": {
+"p": 0.0,
+"r": 0.0,
+"f1": 0.0,
+"tp": 0,
+"n_pred": 0,
+"n_gold": 1
+},
+"per:children": {
+"p": 0.0,
+"r": 0.0,
+"f1": 0.0,
+"tp": 0,
+"n_pred": 1,
+"n_gold": 0
+},
+"per:place_of_residence": {
+"p": 0.0,
+"r": 0.0,
+"f1": 0.0,
+"tp": 0,
+"n_pred": 0,
+"n_gold": 1
+},
+"per:positive_impression": {
+"p": 0.0,
+"r": 0.0,
+"f1": 0.0,
+"tp": 0,
+"n_pred": 0,
+"n_gold": 1
+},
+"per:roommate": {
+"p": 0.0,
+"r": 0.0,
+"f1": 0.0,
+"tp": 0,
+"n_pred": 0,
+"n_gold": 1
+},
+"per:siblings": {
+"p": 1.0,
+"r": 1.0,
+"f1": 1.0,
+"tp": 1,
+"n_pred": 1,
+"n_gold": 1
+},
+"per:spouse": {
+"p": 1.0,
+"r": 1.0,
+"f1": 1.0,
+"tp": 1,
+"n_pred": 1,
+"n_gold": 1
+},
+"per:title": {
+"p": 0.0,
+"r": 0.0,
+"f1": 0.0,
+"tp": 0,
+"n_pred": 0,
+"n_gold": 1
+}
+},
+"errors_sample": [
+{
+"doc": "dialogre-dev-0",
+"x": "Tom",
+"y": "Boston",
+"gold": [
+"per:place_of_residence"
+],
+"pred": []
+},
+{
+"doc": "dialogre-dev-0",
+"x": "Tom",
+"y": "Mary",
+"gold": [
+"per:spouse"
+],
+"pred": [
+"per:children",
+"per:spouse"
+]
+},
+{
+"doc": "dialogre-dev-2",
+"x": "Ross",
+"y": "doctor",
+"gold": [
+"per:title"
+],
+"pred": []
+},
+{
+"doc": "dialogre-dev-2",
+"x": "Speaker 1",
+"y": "Ross",
+"gold": [
+"per:boss"
+],
+"pred": []
+},
+{
+"doc": "dialogre-dev-2",
+"x": "Speaker 2",
+"y": "Ross",
+"gold": [
+"per:positive_impression"
+],
+"pred": []
+},
+{
+"doc": "dialogre-dev-1",
+"x": "Speaker 1",
+"y": "Joey",
+"gold": [
+"per:roommate"
+],
+"pred": []
+}
+]
+},
+"redocred_docs": [
+{
+"id": "redocred-dev-0",
+"kind": "page",
+"turns": [],
+"text": "Alpha Town is a town in Beta County, Gammaland. It was founded by John Smith (born 1901).",
+"title": "Encyclopedia abstract",
+"focus": [
+"Alpha Town",
+"Beta County",
+"Gammaland",
+"John Smith",
+"1901"
+],
+"focus_pairs": []
+},
+{
+"id": "redocred-dev-1",
+"kind": "page",
+"turns": [],
+"text": "Delta Band is a band from Gammaland. Its singer Ann Lee is married to Bob Lee.",
+"title": "Encyclopedia abstract",
+"focus": [
+"Delta Band",
+"Gammaland",
+"Ann Lee",
+"Bob Lee"
+],
+"focus_pairs": []
+}
+],
+"redocred_gold": {
+"redocred-dev-0": {
+"entities": [
+[
+"Alpha Town"
+],
+[
+"Beta County"
+],
+[
+"Gammaland"
+],
+[
+"John Smith",
+"Smith"
+],
+[
+"1901"
+]
+],
+"triples": [
+[
+0,
+"P131",
+1
+],
+[
+0,
+"P17",
+2
+],
+[
+1,
+"P150",
+0
+],
+[
+3,
+"P569",
+4
+]
+]
+},
+"redocred-dev-1": {
+"entities": [
+[
+"Delta Band"
+],
+[
+"Gammaland"
+],
+[
+"Ann Lee"
+],
+[
+"Bob Lee"
+]
+],
+"triples": [
+[
+0,
+"P17",
+1
+],
+[
+2,
+"P26",
+3
+],
+[
+2,
+"P27",
+1
+],
+[
+3,
+"P26",
+2
+]
+]
+}
+},
+"redocred_preds": {
+"redocred-dev-0": [
+{
+"s": [
+"Alpha Town"
+],
+"p": "P131",
+"o": [
+"Beta County"
+],
+"status": "asserted",
+"confidence": 0.9,
+"state": "committed",
+"quote": "",
+"context": ""
+},
+{
+"s": [
+"Alpha Town"
+],
+"p": "P17",
+"o": [
+"Nowhere"
+],
+"status": "asserted",
+"confidence": 0.9,
+"state": "committed",
+"quote": "",
+"context": ""
+},
+{
+"s": [
+"John Smith",
+"Smith"
+],
+"p": "P569",
+"o": [
+"1901"
+],
+"status": "asserted",
+"confidence": 0.9,
+"state": "committed",
+"quote": "",
+"context": ""
+},
+{
+"s": [
+"Beta County"
+],
+"p": "P131",
+"o": [
+"Gammaland"
+],
+"status": "asserted",
+"confidence": 0.9,
+"state": "committed",
+"quote": "",
+"context": ""
+}
+],
+"redocred-dev-1": [
+{
+"s": [
+"Ann Lee"
+],
+"p": "P26",
+"o": [
+"Bob Lee"
+],
+"status": "asserted",
+"confidence": 0.9,
+"state": "committed",
+"quote": "",
+"context": ""
+},
+{
+"s": [
+"Delta Band"
+],
+"p": "P17",
+"o": [
+"Gammaland"
+],
+"status": "negated",
+"confidence": 0.9,
+"state": "committed",
+"quote": "",
+"context": ""
+}
+]
+},
+"redocred_score": {
+"p": 0.625,
+"r": 0.625,
+"f1": 0.625,
+"tp": 5,
+"n_pred": 8,
+"n_gold": 8,
+"n_docs": 2,
+"f1_ci95": [
+0.6,
+0.6667
+],
+"recall_per_relation": {
+"P17": 0.0,
+"P26": 1.0,
+"P569": 1.0,
+"P131": 1.0,
+"P150": 1.0,
+"P27": 0.0
+},
+"errors_sample": [
+{
+"doc": "redocred-dev-0",
+"kind": "fp",
+"s": "Alpha Town",
+"p": "P17",
+"o": [
+"Nowhere"
+],
+"arguments_found": false
+},
+{
+"doc": "redocred-dev-0",
+"kind": "fp",
+"s": "Beta County",
+"p": "P131",
+"o": [
+"Gammaland"
+],
+"arguments_found": true
+},
+{
+"doc": "redocred-dev-0",
+"kind": "fp",
+"s": "Gammaland",
+"p": "P150",
+"o": [
+"Beta County"
+],
+"arguments_found": true
+}
+]
+},
+"text2kg_docs": {
+"1_university": [
+{
+"id": "1_university_1",
+"kind": "page",
+"turns": [],
+"text": "Aarhus Airport is located in Tirstrup and opened on 01 January 1925.",
+"title": "Sentence",
+"focus": [],
+"focus_pairs": []
+}
+],
+"2_musicalwork": [
+{
+"id": "2_musicalwork_1",
+"kind": "page",
+"turns": [],
+"text": "Aarhus Airport is located in Tirstrup and opened on 01 January 1925.",
+"title": "Sentence",
+"focus": [],
+"focus_pairs": []
+}
+],
+"3_airport": [
+{
+"id": "3_airport_1",
+"kind": "page",
+"turns": [],
+"text": "Aarhus Airport is located in Tirstrup and opened on 01 January 1925.",
+"title": "Sentence",
+"focus": [],
+"focus_pairs": []
+}
+],
+"4_building": [
+{
+"id": "4_building_1",
+"kind": "page",
+"turns": [],
+"text": "Aarhus Airport is located in Tirstrup and opened on 01 January 1925.",
+"title": "Sentence",
+"focus": [],
+"focus_pairs": []
+}
+],
+"5_athlete": [
+{
+"id": "5_athlete_2",
+"kind": "page",
+"turns": [],
+"text": "The runway length of Abilene Airport is 2195.0.",
+"title": "Sentence",
+"focus": [],
+"focus_pairs": []
+}
+],
+"6_politician": [
+{
+"id": "6_politician_2",
+"kind": "page",
+"turns": [],
+"text": "The runway length of Abilene Airport is 2195.0.",
+"title": "Sentence",
+"focus": [],
+"focus_pairs": []
+}
+],
+"7_company": [
+{
+"id": "7_company_1",
+"kind": "page",
+"turns": [],
+"text": "Aarhus Airport is located in Tirstrup and opened on 01 January 1925.",
+"title": "Sentence",
+"focus": [],
+"focus_pairs": []
+}
+],
+"8_celestialbody": [
+{
+"id": "8_celestialbody_1",
+"kind": "page",
+"turns": [],
+"text": "Aarhus Airport is located in Tirstrup and opened on 01 January 1925.",
+"title": "Sentence",
+"focus": [],
+"focus_pairs": []
+}
+],
+"9_astronaut": [
+{
+"id": "9_astronaut_2",
+"kind": "page",
+"turns": [],
+"text": "The runway length of Abilene Airport is 2195.0.",
+"title": "Sentence",
+"focus": [],
+"focus_pairs": []
+}
+],
+"10_comicscharacter": [
+{
+"id": "10_comicscharacter_2",
+"kind": "page",
+"turns": [],
+"text": "The runway length of Abilene Airport is 2195.0.",
+"title": "Sentence",
+"focus": [],
+"focus_pairs": []
+}
+],
+"11_meanoftransportation": [
+{
+"id": "11_meanoftransportation_1",
+"kind": "page",
+"turns": [],
+"text": "Aarhus Airport is located in Tirstrup and opened on 01 January 1925.",
+"title": "Sentence",
+"focus": [],
+"focus_pairs": []
+}
+],
+"12_monument": [
+{
+"id": "12_monument_1",
+"kind": "page",
+"turns": [],
+"text": "Aarhus Airport is located in Tirstrup and opened on 01 January 1925.",
+"title": "Sentence",
+"focus": [],
+"focus_pairs": []
+}
+],
+"13_food": [
+{
+"id": "13_food_1",
+"kind": "page",
+"turns": [],
+"text": "Aarhus Airport is located in Tirstrup and opened on 01 January 1925.",
+"title": "Sentence",
+"focus": [],
+"focus_pairs": []
+}
+],
+"14_writtenwork": [
+{
+"id": "14_writtenwork_1",
+"kind": "page",
+"turns": [],
+"text": "Aarhus Airport is located in Tirstrup and opened on 01 January 1925.",
+"title": "Sentence",
+"focus": [],
+"focus_pairs": []
+}
+],
+"15_sportsteam": [
+{
+"id": "15_sportsteam_1",
+"kind": "page",
+"turns": [],
+"text": "Aarhus Airport is located in Tirstrup and opened on 01 January 1925.",
+"title": "Sentence",
+"focus": [],
+"focus_pairs": []
+}
+],
+"16_city": [
+{
+"id": "16_city_1",
+"kind": "page",
+"turns": [],
+"text": "Aarhus Airport is located in Tirstrup and opened on 01 January 1925.",
+"title": "Sentence",
+"focus": [],
+"focus_pairs": []
+}
+],
+"17_artist": [
+{
+"id": "17_artist_1",
+"kind": "page",
+"turns": [],
+"text": "Aarhus Airport is located in Tirstrup and opened on 01 January 1925.",
+"title": "Sentence",
+"focus": [],
+"focus_pairs": []
+}
+],
+"18_scientist": [
+{
+"id": "18_scientist_1",
+"kind": "page",
+"turns": [],
+"text": "Aarhus Airport is located in Tirstrup and opened on 01 January 1925.",
+"title": "Sentence",
+"focus": [],
+"focus_pairs": []
+}
+],
+"19_film": [
+{
+"id": "19_film_2",
+"kind": "page",
+"turns": [],
+"text": "The runway length of Abilene Airport is 2195.0.",
+"title": "Sentence",
+"focus": [],
+"focus_pairs": []
+}
+]
+},
+"text2kg_preds": {
+"1_university_1": [
+{
+"s": [
+"Aarhus Airport"
+],
+"p": "location",
+"o": [
+"Tirstrup"
+],
+"status": "asserted",
+"confidence": 0.9,
+"state": "committed",
+"quote": "",
+"context": ""
+},
+{
+"s": [
+"Aarhus Airport"
+],
+"p": "opened",
+"o": [
+"1925",
+"1925-01-01"
+],
+"status": "asserted",
+"confidence": 0.9,
+"state": "committed",
+"quote": "",
+"context": ""
+},
+{
+"s": [
+"Aarhus Airport"
+],
+"p": "location",
+"o": [
+"Tirstrup"
+],
+"status": "asserted",
+"confidence": 0.9,
+"state": "committed",
+"quote": "",
+"context": ""
+},
+{
+"s": [
+"Mars"
+],
+"p": "runwayLength",
+"o": [
+"12"
+],
+"status": "asserted",
+"confidence": 0.9,
+"state": "committed",
+"quote": "",
+"context": ""
+}
+]
+},
+"text2kg_gold": {
+"1_university_1": {
+"sent": "Aarhus Airport is located in Tirstrup and opened on 01 January 1925.",
+"triples": [
+[
+"Aarhus Airport",
+"location",
+"Tirstrup"
+],
+[
+"Aarhus Airport",
+"opened",
+"01 January 1925"
+]
+]
+}
+},
+"text2kg_schema": [
+"location",
+"runwayLength",
+"opened"
+],
+"text2kg_strict": {
+"p": 0.3333,
+"r": 0.5,
+"f1": 0.4,
+"n_sentences": 1,
+"ontology_conformance": 1.0,
+"subject_hallucination": 0.3333,
+"object_hallucination": 0.3333,
+"errors_sample": [
+{
+"sent": "Aarhus Airport is located in Tirstrup and opened on 01 January 1925.",
+"gold": [
+[
+"aarhusairport",
+"location",
+"tirstrup"
+],
+[
+"aarhusairport",
+"opened",
+"01january1925"
+]
+],
+"pred": [
+[
+"aarhusairport",
+"location",
+"tirstrup"
+],
+[
+"aarhusairport",
+"opened",
+"1925"
+],
+[
+"mars",
+"runwaylength",
+"12"
+]
+]
+}
+]
+},
+"text2kg_relaxed": {
+"p": 0.6667,
+"r": 1.0,
+"f1": 0.8,
+"n_sentences": 1,
+"ontology_conformance": 1.0,
+"subject_hallucination": 0.3333,
+"object_hallucination": 0.3333,
+"errors_sample": [
+{
+"sent": "Aarhus Airport is located in Tirstrup and opened on 01 January 1925.",
+"gold": [
+[
+"aarhusairport",
+"location",
+"tirstrup"
+],
+[
+"aarhusairport",
+"opened",
+"1925"
+]
+],
+"pred": [
+[
+"aarhusairport",
+"location",
+"tirstrup"
+],
+[
+"aarhusairport",
+"opened",
+"1925"
+],
+[
+"mars",
+"runwaylength",
+"12"
+]
+]
+}
+]
+},
+"sgd": {
+"Hotels_4": {
+"docs": [
+{
+"id": "sgd-1_00002",
+"title": "Call 1_00002",
+"turns": [
+{
+"speaker": "Customer",
+"text": "I need a hotel in Rome."
+},
+{
+"speaker": "Agent",
+"text": "Hotel Roma is a nice hotel in Rome."
+}
+]
+},
+{
+"id": "sgd-1_00000",
+"title": "Call 1_00000",
+"turns": [
+{
+"speaker": "Customer",
+"text": "I need a hotel in Paris."
+},
+{
+"speaker": "Agent",
+"text": "Hotel Lumiere is a nice hotel in Paris."
+}
+]
+}
+],
+"gold": {
+"location": {
+"sgd-1_00002": [
+"Rome"
+],
+"sgd-1_00000": [
+"Paris"
+]
+},
+"hotel_name": {
+"sgd-1_00002": [
+"Hotel Roma"
+],
+"sgd-1_00000": [
+"Hotel Lumiere"
+]
+}
+}
+},
+"Buses_3": {
+"docs": [
+{
+"id": "sgd-1_00002",
+"title": "Call 1_00002",
+"turns": [
+{
+"speaker": "Customer",
+"text": "I need a hotel in Rome."
+},
+{
+"speaker": "Agent",
+"text": "Hotel Roma is a nice hotel in Rome."
+}
+]
+},
+{
+"id": "sgd-1_00000",
+"title": "Call 1_00000",
+"turns": [
+{
+"speaker": "Customer",
+"text": "I need a hotel in Paris."
+},
+{
+"speaker": "Agent",
+"text": "Hotel Lumiere is a nice hotel in Paris."
+}
+]
+}
+],
+"gold": {
+"location": {
+"sgd-1_00002": [
+"Rome"
+],
+"sgd-1_00000": [
+"Paris"
+]
+},
+"hotel_name": {
+"sgd-1_00002": [
+"Hotel Roma"
+],
+"sgd-1_00000": [
+"Hotel Lumiere"
+]
+}
+}
+},
+"Homes_2": {
+"docs": [
+{
+"id": "sgd-1_00002",
+"title": "Call 1_00002",
+"turns": [
+{
+"speaker": "Customer",
+"text": "I need a hotel in Rome."
+},
+{
+"speaker": "Agent",
+"text": "Hotel Roma is a nice hotel in Rome."
+}
+]
+},
+{
+"id": "sgd-1_00000",
+"title": "Call 1_00000",
+"turns": [
+{
+"speaker": "Customer",
+"text": "I need a hotel in Paris."
+},
+{
+"speaker": "Agent",
+"text": "Hotel Lumiere is a nice hotel in Paris."
+}
+]
+}
+],
+"gold": {
+"location": {
+"sgd-1_00002": [
+"Rome"
+],
+"sgd-1_00000": [
+"Paris"
+]
+},
+"hotel_name": {
+"sgd-1_00002": [
+"Hotel Roma"
+],
+"sgd-1_00000": [
+"Hotel Lumiere"
+]
+}
+}
+}
+},
+"sgd_induced": {
+"slots": {
+"property: hotel / located in": {
+"kind": "property",
+"values": {
+"sgd-1_00002": [
+[
+"Rome"
+]
+],
+"sgd-1_00000": [
+[
+"Paris, Europe"
+],
+[
+"Pari"
+]
+]
+}
+},
+"class: hotel": {
+"kind": "class",
+"values": {
+"sgd-1_00002": [
+[
+"Hotel Roma"
+]
+],
+"sgd-1_00000": [
+[
+"Lumiere"
+]
+]
+}
+},
+"class: city": {
+"kind": "class",
+"values": {
+"sgd-1_00002": [
+[
+"Rome"
+]
+]
+}
+}
+}
+},
+"sgd_score": {
+"slot": {
+"p": 1.0,
+"r": 1.0,
+"f1": 1.0,
+"induced": 2,
+"correct": 2,
+"gold": 2,
+"gold_covered": 2
+},
+"value": {
+"p": 1.0,
+"r": 1.0,
+"f1": 1.0
+},
+"mapping": {
+"property: hotel / located in": {
+"gold": "location",
+"best_candidate": "location",
+"values": 3,
+"matched": 3
+},
+"class: hotel": {
+"gold": "hotel_name",
+"best_candidate": "hotel_name",
+"values": 2,
+"matched": 1
+}
+},
+"gold_missed": []
+},
+"llms4ol": {
+"schemaorg/dev": {
+"types": [
+"Author",
+"Country",
+"Event",
+"Festival",
+"Person",
+"Place",
+"Thing"
+],
+"gold": [
+[
+"Event",
+"Festival"
+],
+[
+"Person",
+"Author"
+],
+[
+"Place",
+"Country"
+],
+[
+"Thing",
+"Event"
+],
+[
+"Thing",
+"Person"
+],
+[
+"Thing",
+"Place"
+]
+]
+},
+"schemaorg/heldout": {
+"types": [
+"Airport",
+"City",
+"Concert",
+"Event",
+"Place",
+"Thing"
+],
+"gold": [
+[
+"Event",
+"Concert"
+],
+[
+"Place",
+"Airport"
+],
+[
+"Place",
+"City"
+],
+[
+"Thing",
+"Event"
+],
+[
+"Thing",
+"Place"
+]
+]
+},
+"matonto/dev": {
+"types": [
+"Author",
+"Country",
+"Event",
+"Festival",
+"Person",
+"Place",
+"Thing"
+],
+"gold": [
+[
+"Event",
+"Festival"
+],
+[
+"Person",
+"Author"
+],
+[
+"Place",
+"Country"
+],
+[
+"Thing",
+"Event"
+],
+[
+"Thing",
+"Person"
+],
+[
+"Thing",
+"Place"
+]
+]
+},
+"matonto/heldout": {
+"types": [
+"Airport",
+"City",
+"Concert",
+"Event",
+"Place",
+"Thing"
+],
+"gold": [
+[
+"Event",
+"Concert"
+],
+[
+"Place",
+"Airport"
+],
+[
+"Place",
+"City"
+],
+[
+"Thing",
+"Event"
+],
+[
+"Thing",
+"Place"
+]
+]
+}
+},
+"llms4ol_score": {
+"p": 0.3333,
+"r": 0.1667,
+"f1": 0.2222,
+"tp": 1,
+"n_pred": 3,
+"n_gold": 6,
+"errors_sample": {
+"false_positive": [
+[
+"City",
+"Place"
+],
+[
+"Place",
+"City"
+]
+],
+"missed": [
+[
+"Event",
+"Festival"
+],
+[
+"Person",
+"Author"
+],
+[
+"Place",
+"Country"
+],
+[
+"Thing",
+"Event"
+],
+[
+"Thing",
+"Person"
+]
+]
+}
+},
+"prf_counts": {
+"p": 0.7,
+"r": 0.6364,
+"f1": 0.6667,
+"tp": 7,
+"n_pred": 10,
+"n_gold": 11,
+"n_docs": 4,
+"f1_ci95": [
+0.2857,
+0.8571
+]
+},
+"stable": [
+"k3",
+"k12",
+"k2",
+"k9",
+"k19",
+"k6",
+"k7"
+]
+}

@@ -298,3 +298,9 @@ func lowerSet(label string, aliases []string) map[string]bool {
 	}
 	return out
 }
+
+// Clashing are the ids of the live facts that cannot all be true: two values for a property that takes one, or
+// the same statement both asserted and denied (active.clashing, for the active-review evaluation).
+func Clashing(ctx context.Context, rows []store.Row, o *registry.Ontology) map[string]bool {
+	return clashing(ctx, rows, o)
+}
