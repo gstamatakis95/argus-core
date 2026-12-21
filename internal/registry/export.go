@@ -48,6 +48,14 @@ func IRI(id string) rdf.Term {
 	return rdf.I(rdf.ONT + id)
 }
 
+// Datatype is the XSD datatype of a data property's range, xsd:string when the range is unknown.
+func Datatype(rng string) rdf.Term {
+	if d, ok := xsdOf[rng]; ok {
+		return xsd(d)
+	}
+	return xsd("string")
+}
+
 // xsd is an XSD datatype IRI.
 func xsd(name string) rdf.Term {
 	return rdf.I(rdf.XSD + name)

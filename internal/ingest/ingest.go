@@ -410,7 +410,7 @@ func (g *Ingest) SyncDirectory(ctx context.Context, root string) ([]string, erro
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return nil, invalid("cannot read the folder: %v", err)
 	}
 	sort.Strings(paths)
 	dir, err := os.OpenRoot(root)

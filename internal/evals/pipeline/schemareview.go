@@ -21,9 +21,8 @@ import (
 // reviewer is the oracle's name.
 const reviewer = "oracle"
 
-// weights are review.WEIGHTS, the tier 5 cost of each kind of correction.
-var weights = map[string]int{"accept": 0, "rename": 1, "edit_definition": 1, "retype": 2, "redomain": 2, "merge": 2,
-	"split": 3, "move": 2, "delete": 1, "add": 3}
+// weights are the tier 5 cost of each kind of correction.
+var weights = review.CorrectionCost
 
 // omapKey is a kind and a normalised label.
 type omapKey struct{ kind, label string }

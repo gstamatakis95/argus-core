@@ -37,6 +37,15 @@ func Migrations() fs.FS {
 type Ledger interface {
 	port.Ledger
 	Spend(ctx context.Context, runID string) (*llmv1.SpendResponse, error)
+	Totals(ctx context.Context) (Totals, error)
+}
+
+// Totals are the answered calls of a scope, with their tokens and cost.
+type Totals struct {
+	Calls        int64
+	InputTokens  int64
+	OutputTokens int64
+	CostUSD      float64
 }
 
 // scopeOf returns the scope of a call: the context's, else the call context's, else the default.
@@ -57,6 +66,8 @@ type entry struct {
 	step  string
 	model string
 	cost  float64
+	in    int64
+	out   int64
 }
 
 // MemoryLedger keeps spend in memory.
@@ -76,7 +87,8 @@ func (m *MemoryLedger) Add(ctx context.Context, call *port.Call) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.entries = append(m.entries, entry{scope: scopeOf(ctx, call.Context), run: call.Context.GetRunId(),
-		step: call.Context.GetStep(), model: call.Model, cost: call.Usage.GetCostUsd()})
+		step: call.Context.GetStep(), model: call.Model, cost: call.Usage.GetCostUsd(),
+		in: int64(call.Usage.GetInputTokens()), out: int64(call.Usage.GetOutputTokens())})
 	return nil
 }
 
@@ -95,6 +107,21 @@ func (m *MemoryLedger) Spend(ctx context.Context, runID string) (*llmv1.SpendRes
 		out.ByModel[e.model] += e.cost
 	}
 	return out, nil
+}
+
+// Totals sums the scope's calls.
+func (m *MemoryLedger) Totals(ctx context.Context) (Totals, error) {
+	s := scopeOf(ctx, nil)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var t Totals
+	for _, e := range m.entries {
+		if e.scope == s {
+			t.Calls, t.InputTokens, t.OutputTokens = t.Calls+1, t.InputTokens+e.in, t.OutputTokens+e.out
+			t.CostUSD += e.cost
+		}
+	}
+	return t, nil
 }
 
 // PGLedger keeps spend in the domain's Postgres schema.
@@ -153,4 +180,16 @@ func (l PGLedger) Spend(ctx context.Context, runID string) (*llmv1.SpendResponse
 		return rows.Err()
 	})
 	return out, err
+}
+
+// Totals sums the scope's calls.
+func (l PGLedger) Totals(ctx context.Context) (Totals, error) {
+	var t Totals
+	s := scopeOf(ctx, nil)
+	err := l.DB.InTx(ctx, s, func(ctx context.Context, tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT count(*), coalesce(sum(input_tokens), 0), coalesce(sum(output_tokens), 0),
+			coalesce(sum(cost_usd), 0) FROM spend WHERE tenant = $1 AND namespace = $2`, s.Tenant,
+			s.Namespace).Scan(&t.Calls, &t.InputTokens, &t.OutputTokens, &t.CostUSD)
+	})
+	return t, err
 }

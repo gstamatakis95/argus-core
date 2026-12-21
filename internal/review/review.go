@@ -66,6 +66,7 @@ type Graph interface {
 	Corrected(ctx context.Context) (map[string]bool, error)
 	Stamp(ctx context.Context) (string, error)
 	Rescore(ctx context.Context, conf map[string]float64, ids []string, author, reason string) error
+	SetCalibrator(ctx context.Context, weights []any) error
 }
 
 // Schema is what review needs of the registry domain. Every call works in the scope the context carries.

@@ -448,30 +448,42 @@ func (x *instances) review(ctx context.Context, g *rdf.Graph) error {
 	if err != nil {
 		return err
 	}
-	r, err := x.d.R(ctx)
+	tags, err := x.tags(ctx)
 	if err != nil {
 		return err
 	}
-	tagRows, err := r.Store().Rows(ctx, review.ReviewTags, store.Query{})
-	if err != nil {
-		return err
-	}
-	tags := map[string]store.Row{}
-	for _, t := range tagRows {
-		tags[store.Str(t, "target_id")] = t
-	}
-	annotate(g, ents, tags)
+	typ := rdf.I(rdf.RDF + "type")
+	annotate(g, ents, tags, func(id string) (rdf.Term, bool) {
+		u := rdf.I(rdf.RES + id)
+		return u, len(g.Objects(u, typ)) > 0
+	})
 	return nil
 }
 
-// annotate writes the review state of every entity that is in the graph.
-func annotate(g *rdf.Graph, ents []store.Row, tags map[string]store.Row) {
-	typ := rdf.I(rdf.RDF + "type")
+// tags reads the review tag rows by their target.
+func (x *instances) tags(ctx context.Context) (map[string]store.Row, error) {
+	r, err := x.d.R(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.Store().Rows(ctx, review.ReviewTags, store.Query{})
+	if err != nil {
+		return nil, err
+	}
+	tags := map[string]store.Row{}
+	for _, t := range rows {
+		tags[store.Str(t, "target_id")] = t
+	}
+	return tags, nil
+}
+
+// annotate writes the review state of every row (an entity or a fact) that node finds in the graph.
+func annotate(g *rdf.Graph, rows []store.Row, tags map[string]store.Row, node func(id string) (rdf.Term, bool)) {
 	rev := func(n string) rdf.Term { return rdf.I(rdf.REV + n) }
 	first := true
-	for _, e := range ents {
-		u := rdf.I(rdf.RES + store.Str(e, "id"))
-		if len(g.Objects(u, typ)) == 0 {
+	for _, e := range rows {
+		u, ok := node(store.Str(e, "id"))
+		if !ok {
 			continue
 		}
 		if first {
