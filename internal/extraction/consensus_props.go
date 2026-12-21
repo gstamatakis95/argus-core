@@ -109,33 +109,9 @@ func (m *merger) propScore(a, b pitem) (float64, bool, bool) {
 func (m *merger) scoreDir(a, b pitem, flip bool) (float64, bool) {
 	pa, pb := m.pr(a), m.pr(b)
 	sa, qb := pairSet(pa, false), pairSet(pb, flip)
-	inter := 0
-	for k := range sa {
-		if qb[k] {
-			inter++
-		}
-	}
-	ov := 0.0
-	if len(sa) > 0 && len(qb) > 0 {
-		ov = float64(inter) / float64(min(len(sa), len(qb)))
-	}
-	kb := map[pkey]bool{}
-	for k := range m.keys[b] {
-		kb[pkey{k.w, k.inv != flip}] = true
-	}
-	same := 0.0
-	if kb[pkey{PredKey(pa.label), false}] && m.keys[a][pkey{PredKey(pb.label), flip}] {
-		same = 1
-	}
-	shared := false
-	for k := range m.keys[a] {
-		shared = shared || kb[k]
-	}
-	db, rb := m.dom[b], m.rng[b]
-	if flip {
-		db, rb = m.rng[b], m.dom[b]
-	}
-	typed := m.related(m.dom[a], db) && (pa.kind == "data" || m.related(m.rng[a], rb))
+	inter, ov := overlap(sa, qb)
+	same, shared := m.labelsAgree(a, b, flip)
+	typed := m.typesAgree(a, b, flip, pa.kind == "data")
 	switch {
 	case pa.bound != "" && pa.bound == pb.bound:
 		return 4, true
@@ -145,6 +121,48 @@ func (m *merger) scoreDir(a, b pitem, flip bool) (float64, bool) {
 		return 1 + ov + same, true
 	}
 	return 0, false
+}
+
+// typesAgree tells whether two properties have related domains and, unless data, related ranges, with b read
+// in direction flip.
+func (m *merger) typesAgree(a, b pitem, flip, data bool) bool {
+	db, rb := m.dom[b], m.rng[b]
+	if flip {
+		db, rb = m.rng[b], m.dom[b]
+	}
+	return m.related(m.dom[a], db) && (data || m.related(m.rng[a], rb))
+}
+
+// overlap counts the pairs two properties share and their share of the smaller set.
+func overlap(sa, qb map[pair]bool) (int, float64) {
+	inter := 0
+	for k := range sa {
+		if qb[k] {
+			inter++
+		}
+	}
+	if len(sa) == 0 || len(qb) == 0 {
+		return inter, 0
+	}
+	return inter, float64(inter) / float64(min(len(sa), len(qb)))
+}
+
+// labelsAgree tells (as 1 or 0) whether each of two properties has the other's label among its wordings, and
+// whether they share any wording, with b read in direction flip.
+func (m *merger) labelsAgree(a, b pitem, flip bool) (float64, bool) {
+	kb := map[pkey]bool{}
+	for k := range m.keys[b] {
+		kb[pkey{k.w, k.inv != flip}] = true
+	}
+	same := 0.0
+	if kb[pkey{PredKey(m.pr(a).label), false}] && m.keys[a][pkey{PredKey(m.pr(b).label), flip}] {
+		same = 1
+	}
+	shared := false
+	for k := range m.keys[a] {
+		shared = shared || kb[k]
+	}
+	return same, shared
 }
 
 // pgroup is one aligned group of properties: its members, sorted, with their orientation.
@@ -268,8 +286,8 @@ func (pl *pooled) wordingOrder(classWords strset) []pkey {
 		}
 	}
 	slices.SortFunc(order, func(a, b pkey) int {
-		return cmp.Or(cmp.Compare(len(strings.Fields(a.w)), len(strings.Fields(b.w))), cmp.Compare(rlen(a.w), rlen(b.w)),
-			cmpK(a, b))
+		return cmp.Or(cmp.Compare(len(strings.Fields(a.w)), len(strings.Fields(b.w))),
+			cmp.Compare(rlen(a.w), rlen(b.w)), cmpK(a, b))
 	})
 	rest := slices.DeleteFunc(slices.Clone(pl.order), func(kf pkey) bool { return slices.Contains(order, kf) })
 	slices.SortFunc(rest, func(a, b pkey) int { return cmp.Or(cmp.Compare(pl.total[b], pl.total[a]), cmpK(a, b)) })
@@ -502,42 +520,54 @@ func (m *merger) absorb(props []*prop) []*prop {
 			out = append(out, dp)
 			continue
 		}
-		named := map[pair]bool{}
-		for k := range dp.pairs {
-			named[pair{k[0], NameKey(k[1])}] = true
-		}
-		var best *prop
-		bestN := 0
-		for _, op := range props {
-			if op.kind != "object" || !m.related(dp.domain, op.domain) {
-				continue
-			}
-			inter := 0
-			for k := range named {
-				if _, ok := op.pairs[k]; ok {
-					inter++
-				}
-			}
-			if inter >= 2 && 2*inter >= len(named) && (best == nil || inter > bestN) {
-				best, bestN = op, inter
-			}
-		}
+		best := m.relationOf(dp, props)
 		if best == nil {
 			out = append(out, dp)
 			continue
 		}
-		have := strset{}
-		for _, a := range append([]string{best.label}, best.aliases...) {
-			have[PredKey(trimTilde(a))] = true
-		}
-		for _, a := range append([]string{dp.label}, dp.aliases...) {
-			if !strings.HasPrefix(a, "~") && !have[PredKey(a)] {
-				best.aliases = append(best.aliases, a)
-			}
-		}
-		sort.Strings(best.aliases)
+		fold(dp, best)
 		m.add("properties_dropped", map[string]any{"labels": []string{dp.label}, "readings": dp.readings,
 			"why": fmt.Sprintf("same pairs as relation %s", pyRepr(best.label))})
 	}
 	return out
+}
+
+// relationOf is the relation whose pairs cover at least half of a literal column's (subject, named value) pairs,
+// the one with most in common; nil when none does.
+func (m *merger) relationOf(dp *prop, props []*prop) *prop {
+	named := map[pair]bool{}
+	for k := range dp.pairs {
+		named[pair{k[0], NameKey(k[1])}] = true
+	}
+	var best *prop
+	bestN := 0
+	for _, op := range props {
+		if op.kind != "object" || !m.related(dp.domain, op.domain) {
+			continue
+		}
+		inter := 0
+		for k := range named {
+			if _, ok := op.pairs[k]; ok {
+				inter++
+			}
+		}
+		if inter >= 2 && 2*inter >= len(named) && (best == nil || inter > bestN) {
+			best, bestN = op, inter
+		}
+	}
+	return best
+}
+
+// fold adds a literal column's wordings to the relation it is folded into.
+func fold(dp, rel *prop) {
+	have := strset{}
+	for _, a := range append([]string{rel.label}, rel.aliases...) {
+		have[PredKey(trimTilde(a))] = true
+	}
+	for _, a := range append([]string{dp.label}, dp.aliases...) {
+		if !strings.HasPrefix(a, "~") && !have[PredKey(a)] {
+			rel.aliases = append(rel.aliases, a)
+		}
+	}
+	sort.Strings(rel.aliases)
 }

@@ -41,15 +41,6 @@ func (c *counter[K]) get(k K) float64 {
 	return c.n[k]
 }
 
-// has tells whether a key is present.
-func (c *counter[K]) has(k K) bool {
-	if c == nil {
-		return false
-	}
-	_, ok := c.n[k]
-	return ok
-}
-
 // size is the number of keys.
 func (c *counter[K]) size() int {
 	if c == nil {
@@ -187,13 +178,6 @@ func (s strset) subset(o strset) bool {
 		}
 	}
 	return true
-}
-
-// clone copies a set.
-func (s strset) clone() strset {
-	out := strset{}
-	out.union(s)
-	return out
 }
 
 // members is one group of a union-find: members in insertion order, each with its orientation.

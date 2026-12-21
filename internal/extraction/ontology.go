@@ -7,6 +7,7 @@ package extraction
 import (
 	"context"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
@@ -25,12 +26,20 @@ func withOntology(ctx context.Context, o *registry.Ontology) context.Context {
 	return context.WithValue(ctx, ontoKey{}, o)
 }
 
-// Ontology returns the ontology fixed on the context, else the registry's latest.
+// Ontology returns the ontology fixed on the context, else the registry's latest in the context's scope.
 func (s OntologySource) Ontology(ctx context.Context) (knowledge.Ontology, error) {
 	if o, ok := ctx.Value(ontoKey{}).(*registry.Ontology); ok && o != nil {
 		return OntoView{O: o}, nil
 	}
-	o, err := s.Reg.Ontology(ctx, "")
+	reg := s.Reg
+	if sc, ok := scope.From(ctx); ok && sc != reg.St.Scope() {
+		st, err := reg.St.For(ctx, sc)
+		if err != nil {
+			return nil, err
+		}
+		reg = registry.NewStore(st)
+	}
+	o, err := reg.Ontology(ctx, "")
 	if err != nil {
 		return nil, err
 	}

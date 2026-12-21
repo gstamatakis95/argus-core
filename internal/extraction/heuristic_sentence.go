@@ -86,7 +86,7 @@ func (r *reader) hint(s string, off int) bool {
 		kind string
 	}{{isaRx, "subclass"}, {isaPlRx, "subclass"}, {synRx, "synonym"}, {syn2Rx, "synonym"}} {
 		m := h.re.search(s)
-		if m != nil && !(h.kind == "subclass" && strings.Contains(m.text(), "also")) {
+		if alsoSub := h.kind == "subclass" && m != nil && strings.Contains(m.text(), "also"); m != nil && !alsoSub {
 			r.out.Hints = append(r.out.Hints, TypeHint{Kind: h.kind, A: strings.ToLower(m.group(1)),
 				B: strings.ToLower(m.group(2)), Quote: s, Start: off, End: off + rlen(s)})
 			return true
@@ -207,14 +207,14 @@ func (st *sent) pronoun(role string) {
 	}
 	w := strings.ToLower(pron.group(1))
 	ref := ""
-	switch {
-	case w == "we" || w == "our":
+	switch w {
+	case "we", "our":
 		if role != "internal" {
 			ref = st.r.we[st.speaker]
 		}
-	case w == "i" || w == "my":
+	case "i", "my":
 		ref = st.speaker
-	case w == "they" || w == "their" || w == "it" || w == "its":
+	case "they", "their", "it", "its":
 		ref = st.r.lastSubject
 	}
 	if ref != "" {
@@ -307,23 +307,8 @@ func (st *sent) verbAttributes(live []*ent) {
 		if st.usedVals[vi] {
 			continue
 		}
-		var prev []*ent
-		for _, x := range live {
-			if x.ae <= v.Start {
-				prev = append(prev, x)
-			}
-		}
-		if len(prev) == 0 {
-			continue
-		}
-		subj := prev[len(prev)-1]
-		between := false
-		for _, x := range live {
-			if x != subj && x.bs >= subj.ae && x.ae <= v.Start {
-				between = true
-			}
-		}
-		if between {
+		subj := subjectBefore(live, v.Start)
+		if subj == nil {
 			continue
 		}
 		numeric := v.Datatype == "integer" || v.Datatype == "number"
@@ -337,10 +322,30 @@ func (st *sent) verbAttributes(live []*ent) {
 		} else {
 			pred = cleanConnector(sl(s, subj.ae, v.Start))
 		}
-		if pred != "" && !(unit == nil && numeric && function[pred]) {
+		if fn := unit == nil && numeric && function[pred]; pred != "" && !fn {
 			st.fact(subj, pred, nil, &lit{sl(s, v.Start, v.End), v.Datatype, v.End}, 0.8)
 		}
 	}
+}
+
+// subjectBefore is the last entity ending by start, or nil when there is none or another entity lies between it
+// and start.
+func subjectBefore(live []*ent, start int) *ent {
+	var subj *ent
+	for _, x := range live {
+		if x.ae <= start {
+			subj = x
+		}
+	}
+	if subj == nil {
+		return nil
+	}
+	for _, x := range live {
+		if x != subj && x.bs >= subj.ae && x.ae <= start {
+			return nil
+		}
+	}
+	return subj
 }
 
 // relations reads a relation between each two consecutive entities from the words between them.

@@ -41,19 +41,21 @@ between during`)
 	adv        = set("currently now also just really still already actually recently probably definitely")
 	hypPhrases = []string{"thinking about", "considering", "planning to", "looking to", "interested in"}
 	negRx      = compile(`\b(not|never|no longer|n't)\b`, regexp2.IgnoreCase)
-	mayVerb    = `(?<!\d )(?<!\bin )(?<!\bof )(?<!\bsince )(?<!\buntil )(?<!\bfrom )(?<!\bto )(?<!\bearly )(?<!\blate )may(?! \d)`
-	hypRx      = compile(`\b(might|`+mayVerb+`|if|thinking about|considering|would|planning to)\b`, regexp2.IgnoreCase)
-	hedgeRx    = compile(hedgePat, regexp2.IgnoreCase)
-	reqRx      = compile(`^(?:[\w ]+, |[A-Za-z]+ ){0,2}(could you|can you|please|would you)\b`, regexp2.IgnoreCase)
-	namePat    = `\b[A-Z][A-Za-z0-9]*(?:-\d+)?(?: (?:of |& )?[A-Z][A-Za-z0-9]*(?:-\d+)?)*`
-	nameRx     = compile(namePat, regexp2.None)
-	pronRx     = compile(`\b([Ww]e|[Oo]ur|I|[Mm]y|[Tt]hey|[Tt]heir|[Ii]t|[Ii]ts)\b`, regexp2.None)
-	sentRx     = compile(`(?<=[.?!])\s+(?=[A-Z\["'])`, regexp2.None)
-	prefixRx   = compile(`(?:^|\s)(the|our|a|an|this|that|their|your)\s+((?:[a-z]+\s){1,3})$`, regexp2.IgnoreCase)
-	glossRx    = compile(`^(?:-\s*)?([A-Z][a-z]+(?: [a-z]+){0,2}): (.+)$`, regexp2.None)
-	genusRx    = compile(`^(?:An?|The) ([a-z]+(?: [a-z]+)?) (?:that|which|who|where|caused|for|on|in|of|we|or|to)\b`, 0)
-	isaRx      = compile(isaPat, regexp2.IgnoreCase)
-	isaPlRx    = compile(`\b([A-Z][a-z]+(?: [a-z]+){0,2}) are (?:a |an )?(?:kind|type|sort)s? of ([a-z]+(?: [a-z]+){0,2})\.`, 0)
+	mayVerb    = `(?<!\d )(?<!\bin )(?<!\bof )(?<!\bsince )(?<!\buntil )(?<!\bfrom )(?<!\bto )` +
+		`(?<!\bearly )(?<!\blate )may(?! \d)`
+	hypRx    = compile(`\b(might|`+mayVerb+`|if|thinking about|considering|would|planning to)\b`, regexp2.IgnoreCase)
+	hedgeRx  = compile(hedgePat, regexp2.IgnoreCase)
+	reqRx    = compile(`^(?:[\w ]+, |[A-Za-z]+ ){0,2}(could you|can you|please|would you)\b`, regexp2.IgnoreCase)
+	namePat  = `\b[A-Z][A-Za-z0-9]*(?:-\d+)?(?: (?:of |& )?[A-Z][A-Za-z0-9]*(?:-\d+)?)*`
+	nameRx   = compile(namePat, regexp2.None)
+	pronRx   = compile(`\b([Ww]e|[Oo]ur|I|[Mm]y|[Tt]hey|[Tt]heir|[Ii]t|[Ii]ts)\b`, regexp2.None)
+	sentRx   = compile(`(?<=[.?!])\s+(?=[A-Z\["'])`, regexp2.None)
+	prefixRx = compile(`(?:^|\s)(the|our|a|an|this|that|their|your)\s+((?:[a-z]+\s){1,3})$`, regexp2.IgnoreCase)
+	glossRx  = compile(`^(?:-\s*)?([A-Z][a-z]+(?: [a-z]+){0,2}): (.+)$`, regexp2.None)
+	genusRx  = compile(`^(?:An?|The) ([a-z]+(?: [a-z]+)?) (?:that|which|who|where|caused|for|on|in|of|we|or|to)\b`, 0)
+	isaRx    = compile(isaPat, regexp2.IgnoreCase)
+	isaPlRx  = compile(`\b([A-Z][a-z]+(?: [a-z]+){0,2}) are (?:a |an )?(?:kind|type|sort)s? of `+
+		`([a-z]+(?: [a-z]+){0,2})\.`, 0)
 	synRx      = compile(`\b([A-Z][a-z]+(?: [a-z]+){0,2}) are also called ([a-z]+(?: [a-z]+){0,2})\.`, regexp2.None)
 	syn2Rx     = compile(syn2Pat, regexp2.IgnoreCase)
 	lowWordRx  = compile(`\b[a-z]+\b`, regexp2.None)
@@ -120,20 +122,29 @@ func cleanConnector(c string) string {
 	if m := trailDetRx.search(c); m != nil && !anyIn(pySplit(m.group(1)), function) {
 		c = upto(c, m.start())
 	}
+	toks := contentWords(c)
+	if len(toks) == 0 || len(toks) > 5 {
+		return ""
+	}
+	return strings.Join(toks, " ")
+}
+
+// connectorLead are the words dropped from the front of a connector.
+var connectorLead = map[string]bool{"that": true, "and": true, "then": true, "who": true, "which": true}
+
+// contentWords drops auxiliaries, negations, modals and adverbs from a connector, and its leading
+// conjunctions and relative pronouns.
+func contentWords(c string) []string {
 	var toks []string
 	for _, t := range pySplit(c) {
 		if !aux[t] && !neg[t] && !modal[t] && !adv[t] {
 			toks = append(toks, t)
 		}
 	}
-	for len(toks) > 0 && (toks[0] == "that" || toks[0] == "and" || toks[0] == "then" || toks[0] == "who" ||
-		toks[0] == "which") {
+	for len(toks) > 0 && connectorLead[toks[0]] {
 		toks = toks[1:]
 	}
-	if len(toks) == 0 || len(toks) > 5 {
-		return ""
-	}
-	return strings.Join(toks, " ")
+	return toks
 }
 
 // anyIn tells whether any word is in the set.
@@ -378,32 +389,42 @@ func (h *Heuristic) ClusterEntities(_ context.Context, names []string) ([][]int,
 	return groups, nil
 }
 
-// readTable reads a Markdown table: the first column names the entity, every other cell is a fact about it.
-func readTable(text string, off int, out *Extraction) {
-	type cell struct {
-		text string
-		pos  int
-	}
-	type row struct {
-		line  string
-		pos   int
-		cells []cell
-	}
-	var rows []row
+// tableCell is one cell of a Markdown table row, stripped, with its offset in the text.
+type tableCell struct {
+	text string
+	pos  int
+}
+
+// tableRow is one row of a Markdown table: its line, offset and cells.
+type tableRow struct {
+	line  string
+	pos   int
+	cells []tableCell
+}
+
+// tableRows splits the Markdown table rows of a text (separator rows left out) into cells.
+func tableRows(text string) []tableRow {
+	var rows []tableRow
 	pos := 0
 	for _, ln := range strings.Split(text, "\n") {
 		if strings.HasPrefix(ln, "|") && strings.Trim(ln, "|- ") != "" {
-			var cells []cell
+			var cells []tableCell
 			p := 1
 			for _, c := range strings.Split(strings.Trim(pyStrip(ln), "|"), "|") {
 				lead := rlen(c) - rlen(strings.TrimLeftFunc(c, isSpaceRune))
-				cells = append(cells, cell{pyStrip(c), pos + p + lead})
+				cells = append(cells, tableCell{pyStrip(c), pos + p + lead})
 				p += rlen(c) + 1
 			}
-			rows = append(rows, row{ln, pos, cells})
+			rows = append(rows, tableRow{ln, pos, cells})
 		}
 		pos += rlen(ln) + 1
 	}
+	return rows
+}
+
+// readTable reads a Markdown table: the first column names the entity, every other cell is a fact about it.
+func readTable(text string, off int, out *Extraction) {
+	rows := tableRows(text)
 	if len(rows) < 2 {
 		return
 	}
@@ -427,18 +448,23 @@ func readTable(text string, off int, out *Extraction) {
 			f := &RawFact{Subject: name, SubjectType: ht, Predicate: strings.ToLower(header[j]),
 				Quote: pyStrip(rw.line), Start: off + rw.pos, End: off + rw.pos + rlen(rw.line), Confidence: 0.9,
 				Status: "asserted"}
-			vals := findValues(c.text)
-			switch {
-			case len(vals) > 0 && vals[0].Start == 0 && vals[0].End == rlen(c.text):
-				f.Value, f.HasValue, f.Datatype = c.text, true, vals[0].Datatype
-			case nameRx.fullmatch(c.text):
-				out.Mentions = append(out.Mentions, Mention{Text: c.text, Start: off + c.pos,
-					End: off + c.pos + rlen(c.text)})
-				f.Object, f.HasObject = c.text, true
-			default:
-				f.Value, f.HasValue = c.text, true
-			}
+			readCell(c, off, f, out)
 			out.Facts = append(out.Facts, f)
 		}
+	}
+}
+
+// readCell makes a table cell the fact's value, or its object when it reads as a name.
+func readCell(c tableCell, off int, f *RawFact, out *Extraction) {
+	vals := findValues(c.text)
+	switch {
+	case len(vals) > 0 && vals[0].Start == 0 && vals[0].End == rlen(c.text):
+		f.Value, f.HasValue, f.Datatype = c.text, true, vals[0].Datatype
+	case nameRx.fullmatch(c.text):
+		out.Mentions = append(out.Mentions, Mention{Text: c.text, Start: off + c.pos,
+			End: off + c.pos + rlen(c.text)})
+		f.Object, f.HasObject = c.text, true
+	default:
+		f.Value, f.HasValue = c.text, true
 	}
 }

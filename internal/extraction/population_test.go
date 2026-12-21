@@ -23,8 +23,8 @@ func openKnowledge(t *testing.T, reg *registry.Store, review knowledge.Review) *
 	t.Helper()
 	d := dbtest.Schema(t, store.Migrations(), knowledge.Migrations())
 	modes := knowledge.Modes{Resolution: "off", Contradiction: "off", Summaries: "off"}
-	k, err := knowledge.Open(context.Background(), d, scope.Default, knowledge.Options{Registry: OntologySource{Reg: reg},
-		Review: review, Modes: &modes})
+	opts := knowledge.Options{Registry: OntologySource{Reg: reg}, Review: review, Modes: &modes}
+	k, err := knowledge.Open(context.Background(), d, scope.Default, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,8 @@ func TestHeuristicPopulationMatchesPython(t *testing.T) {
 	reg := openRegistry(t)
 	ctx := context.Background()
 	review := knowledge.NewMemReview()
-	if _, err := NewDiscovery(docs, reg, review, NewHeuristic(), DefaultParams()).Run(ctx, fx.Train, "", ""); err != nil {
+	disc := NewDiscovery(docs, reg, review, NewHeuristic(), DefaultParams())
+	if _, err := disc.Run(ctx, fx.Train, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	k := openKnowledge(t, reg, review)
@@ -95,8 +96,8 @@ func dumpABox(t *testing.T, k *knowledge.Knowledge, o *registry.Ontology) ([]str
 		if aliases == nil {
 			aliases = []string{}
 		}
-		outE = append(outE, entLine(map[string]any{"name": store.Str(e, "name"), "class": labelOf(o, store.Str(e, "class_id")),
-			"aliases": aliases, "status": store.Str(e, "status")}))
+		outE = append(outE, entLine(map[string]any{"name": store.Str(e, "name"),
+			"class": labelOf(o, store.Str(e, "class_id")), "aliases": aliases, "status": store.Str(e, "status")}))
 	}
 	facts, err := k.Store().Rows(ctx, knowledge.Assertions, store.Query{})
 	if err != nil {
@@ -108,7 +109,7 @@ func dumpABox(t *testing.T, k *knowledge.Knowledge, o *registry.Ontology) ([]str
 		if err != nil {
 			t.Fatal(err)
 		}
-		obj := any(nilIfEmpty(store.Str(a, "value_norm")))
+		obj := nilIfEmpty(store.Str(a, "value_norm"))
 		if oid := store.Str(a, "object_id"); oid != "" {
 			obj = name[oid]
 		}

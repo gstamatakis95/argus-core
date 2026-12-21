@@ -224,15 +224,6 @@ func (m *match) has(i int) bool {
 	return g != nil && len(g.Captures) > 0
 }
 
-// gstart is where group i starts, -1 when it did not take part.
-func (m *match) gstart(i int) int {
-	g := m.m.GroupByNumber(i)
-	if g == nil || len(g.Captures) == 0 {
-		return -1
-	}
-	return g.Index
-}
-
 // gend is where group i ends, -1 when it did not take part.
 func (m *match) gend(i int) int {
 	g := m.m.GroupByNumber(i)

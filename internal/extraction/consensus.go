@@ -517,7 +517,8 @@ func (m *merger) parents() {
 	}
 	order := slices.Clone(m.clOrder)
 	sort.Slice(order, func(i, j int) bool {
-		return cmp.Or(cmp.Compare(len(m.cl[order[j]].inst), len(m.cl[order[i]].inst)), cmp.Compare(order[i], order[j])) < 0
+		a, b := order[i], order[j]
+		return cmp.Or(cmp.Compare(len(m.cl[b].inst), len(m.cl[a].inst)), cmp.Compare(a, b)) < 0
 	})
 	for _, w := range order {
 		m.pickParent(w, direct[w], has)
@@ -729,7 +730,7 @@ func (m *merger) summary(props []*prop) {
 	m.report["classes"] = classes
 	var ps []any
 	for _, p := range props {
-		r := any(nilIfBlank(p.rng))
+		r := nilIfBlank(p.rng)
 		if p.rng == "" {
 			r = nilIfBlank(p.datatype)
 		}

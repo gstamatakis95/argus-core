@@ -136,22 +136,11 @@ func (pp *Population) assert(ctx context.Context, dx *DocExtraction, pl planned,
 		f = &cp
 		pp.inc("status_rule_applied", 1)
 	}
-	var violations []string
-	norm := ""
-	if p.Kind == "data" {
-		norm, violations = checkValue(p, pl.literalOf())
-	}
-	narrowed, err := pp.narrow(ctx, p, sid, oid)
+	norm, violations, narrowed, err := pp.validate(ctx, pl, p, sid, oid)
 	if err != nil {
 		return err
 	}
 	typeInferred = typeInferred || narrowed
-	if s := pp.classOf(sid); !pp.o.IsA(s, p.Domain) {
-		violations = append(violations, fmt.Sprintf("domain: %s is not a %s", pp.label(s), pp.label(p.Domain)))
-	}
-	if o := pp.classOf(oid); p.Kind == "object" && !pp.o.IsA(o, p.Range) {
-		violations = append(violations, fmt.Sprintf("range: %s is not a %s", pp.label(o), pp.label(p.Range)))
-	}
 	okey := oid
 	if okey == "" {
 		okey = norm
@@ -166,6 +155,28 @@ func (pp *Population) assert(ctx context.Context, dx *DocExtraction, pl planned,
 		return nil
 	}
 	return pp.write(ctx, dx, pl, f, p, sid, oid, violations, typeInferred)
+}
+
+// validate normalises the value, narrows the entities' types the property implies and lists what breaks the
+// schema.
+func (pp *Population) validate(ctx context.Context, pl planned, p *registry.PropertyDef, sid, oid string) (string,
+	[]string, bool, error) {
+	var violations []string
+	norm := ""
+	if p.Kind == "data" {
+		norm, violations = checkValue(p, pl.literalOf())
+	}
+	narrowed, err := pp.narrow(ctx, p, sid, oid)
+	if err != nil {
+		return "", nil, false, err
+	}
+	if s := pp.classOf(sid); !pp.o.IsA(s, p.Domain) {
+		violations = append(violations, fmt.Sprintf("domain: %s is not a %s", pp.label(s), pp.label(p.Domain)))
+	}
+	if o := pp.classOf(oid); p.Kind == "object" && !pp.o.IsA(o, p.Range) {
+		violations = append(violations, fmt.Sprintf("range: %s is not a %s", pp.label(o), pp.label(p.Range)))
+	}
+	return norm, violations, narrowed, nil
 }
 
 // features are the signals the calibrator scores a new fact by.
@@ -328,6 +339,11 @@ func (pp *Population) validTime(dx *DocExtraction, f *RawFact, p *registry.Prope
 		pp.inc("time_none_by_backend", 1)
 		return day, "", nil
 	}
+	return pp.rulesTime(f, day, lit)
+}
+
+// rulesTime is the valid interval the rules read in the quote; a denial starts on the stated day.
+func (pp *Population) rulesTime(f *RawFact, day, lit string) (string, string, map[string]any) {
 	h := knowledge.Resolve(f.Quote, day, lit, f.Value, f.Object)
 	if !h.Found() {
 		return day, "", nil

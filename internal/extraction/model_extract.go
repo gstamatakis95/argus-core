@@ -125,7 +125,8 @@ func propLine(p SchemaProperty) string {
 func schemaText(s *SchemaView) string {
 	lines := renderSchema(s)
 	if len(s.TypeLexicon) > 0 {
-		lines = append(lines, "Type words seen so far: "+strings.Join(s.TypeLexicon[:min(60, len(s.TypeLexicon))], ", "))
+		lex := s.TypeLexicon[:min(60, len(s.TypeLexicon))]
+		lines = append(lines, "Type words seen so far: "+strings.Join(lex, ", "))
 	}
 	if len(s.Forbidden) > 0 {
 		lines = append(lines, "Reviewers rejected these as types or properties, never use them: "+
@@ -434,7 +435,8 @@ func (b *Model) CanonPredicates(ctx context.Context, preds []PredWording, sample
 		if ot == "" {
 			ot = "?"
 		}
-		lines[i] = fmt.Sprintf("P%d | %s | %s -> %s | %d facts | e.g. %s", i, p.Label, st, ot, p.N, sl(p.Example, 0, 160))
+		lines[i] = fmt.Sprintf("P%d | %s | %s -> %s | %d facts | e.g. %s", i, p.Label, st, ot, p.N,
+			sl(p.Example, 0, 160))
 	}
 	data, err := b.call(ctx, "canon_preds", canonPredsSystem, "Predicates\n"+strings.Join(lines, "\n"), sample,
 		objSchema(map[string]any{"predicates": tArray(objSchema(map[string]any{"id": tInteger, "canonical": tString,
@@ -497,6 +499,21 @@ func (b *Model) Curate(ctx context.Context, message string, classes, props []map
 	if !on(ctx, "curate") {
 		return nil, nil
 	}
+	cl, pr := curateLists(classes, props)
+	data, err := b.call(ctx, "curate", curateSystem, "Classes: "+pyReprList(cl)+"\nProperties: "+pyReprList(pr)+
+		"\nRequest: "+message, 0, curateSchema())
+	if err != nil {
+		return nil, err
+	}
+	var ops []map[string]any
+	for _, o := range glist(data, "ops") {
+		ops = append(ops, curateOp(o))
+	}
+	return ops, nil
+}
+
+// curateLists describes the live classes (with their parents) and properties for the curate prompt.
+func curateLists(classes, props []map[string]any) ([]string, []string) {
 	ids := map[string]string{}
 	for _, c := range classes {
 		ids[gstr(c, "id")] = gstr(c, "label")
@@ -516,36 +533,32 @@ func (b *Model) Curate(ctx context.Context, message string, classes, props []map
 			pr = append(pr, gstr(p, "label"))
 		}
 	}
-	data, err := b.call(ctx, "curate", curateSystem, "Classes: "+pyReprList(cl)+"\nProperties: "+pyReprList(pr)+
-		"\nRequest: "+message, 0, curateSchema())
-	if err != nil {
-		return nil, err
-	}
-	var ops []map[string]any
-	for _, o := range glist(data, "ops") {
-		op := map[string]any{}
-		for k, v := range o {
-			if s, ok := v.(string); ok && s == "" {
-				continue
-			}
-			if xs, ok := v.([]any); ok && len(xs) == 0 {
-				continue
-			}
-			if v != nil {
-				op[k] = v
-			}
+	return cl, pr
+}
+
+// curateOp drops an answered op's empty fields and turns a split's labels into new classes.
+func curateOp(o map[string]any) map[string]any {
+	op := map[string]any{}
+	for k, v := range o {
+		if s, ok := v.(string); ok && s == "" {
+			continue
 		}
-		if op["op"] == "split" {
-			var into []any
-			xs, _ := o["into"].([]any)
-			for _, x := range xs {
-				into = append(into, map[string]any{"label": x})
-			}
-			op["into"] = into
+		if xs, ok := v.([]any); ok && len(xs) == 0 {
+			continue
 		}
-		ops = append(ops, op)
+		if v != nil {
+			op[k] = v
+		}
 	}
-	return ops, nil
+	if op["op"] == "split" {
+		var into []any
+		xs, _ := o["into"].([]any)
+		for _, x := range xs {
+			into = append(into, map[string]any{"label": x})
+		}
+		op["into"] = into
+	}
+	return op
 }
 
 const curateSystem = "Turn an ontology edit request into a list of operations. Refer to elements by their " +

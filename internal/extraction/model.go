@@ -22,8 +22,8 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
-	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/ports/llm"
 )
 
@@ -175,27 +175,7 @@ func (b *Model) call(ctx context.Context, step, system, user string, sample int,
 	map[string]any, error) {
 	spec := llm.Resolve(ctx, step, b.cfg.Models)
 	k := b.key(step, spec, system, user, sample)
-	for {
-		b.st.mu.Lock()
-		if v, ok := b.st.cache[k]; ok {
-			b.st.usage.CacheHits++
-			b.st.mu.Unlock()
-			return v, nil
-		}
-		w, busy := b.st.inflight[k]
-		if !busy {
-			b.st.inflight[k] = make(chan struct{})
-			b.st.mu.Unlock()
-			break
-		}
-		b.st.mu.Unlock()
-		<-w
-		b.st.mu.Lock()
-		v, ok := b.st.cache[k]
-		b.st.mu.Unlock()
-		if !ok {
-			return nil, nil
-		}
+	if v, done := b.await(k); done {
 		return v, nil
 	}
 	defer func() {
@@ -212,6 +192,28 @@ func (b *Model) call(ctx context.Context, step, system, user string, sample int,
 	b.st.cache[k] = out
 	b.st.mu.Unlock()
 	return out, nil
+}
+
+// await returns the answer to a prompt when there is one, or waits for the thread that asks it; when nobody
+// asks it yet, the caller claims it (done is false) and must release it.
+func (b *Model) await(k string) (map[string]any, bool) {
+	b.st.mu.Lock()
+	if v, ok := b.st.cache[k]; ok {
+		b.st.usage.CacheHits++
+		b.st.mu.Unlock()
+		return v, true
+	}
+	w, busy := b.st.inflight[k]
+	if !busy {
+		b.st.inflight[k] = make(chan struct{})
+		b.st.mu.Unlock()
+		return nil, false
+	}
+	b.st.mu.Unlock()
+	<-w
+	b.st.mu.Lock()
+	defer b.st.mu.Unlock()
+	return b.st.cache[k], true
 }
 
 // request sends one structured request to the LLM port.

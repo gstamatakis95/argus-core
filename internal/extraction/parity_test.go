@@ -112,7 +112,7 @@ func loadFixture(t *testing.T) (*fixture, *MemDocs) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 	zr, err := gzip.NewReader(fh)
 	if err != nil {
 		t.Fatal(err)

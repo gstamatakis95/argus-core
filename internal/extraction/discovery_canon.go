@@ -255,6 +255,12 @@ func (d *Discovery) predVocabulary(dxs []*DocExtraction) []PredWording {
 	return out
 }
 
+// predMember is one predicate of a reading's group and whether the reading inverts it.
+type predMember struct {
+	k   string
+	inv bool
+}
+
 // canonPreds runs the predicate pass and keeps the groups and directions a majority agrees on.
 func (d *Discovery) canonPreds(ctx context.Context, cons Consolidator, dxs []*DocExtraction, idx []int, need int) {
 	plist := d.predVocabulary(dxs)
@@ -268,37 +274,53 @@ func (d *Discovery) canonPreds(ctx context.Context, cons Consolidator, dxs []*Do
 		d.fail(err)
 		return r
 	}) {
-		type member struct {
-			k   string
-			inv bool
-		}
-		grp := map[string][]member{}
-		for _, k := range sortedKeys(res) {
-			pc := res[k]
-			grp[pc.Canonical] = append(grp[pc.Canonical], member{k, pc.Inverse})
-			if single[k] == nil {
-				single[k] = &[2]int{}
-			}
-			single[k][b2i(pc.SingleValued)]++
-		}
-		for _, ms := range grp {
-			for _, x := range ms {
-				for _, y := range ms {
-					if x.k < y.k {
-						p := [2]string{x.k, y.k}
-						if pco[p] == nil {
-							pco[p] = &[2]int{}
-						}
-						pco[p][b2i(x.inv != y.inv)]++
-					}
-				}
-			}
-		}
+		countPredReading(res, pco, single)
 	}
 	pg := newGroups[string]()
 	for _, p := range plist {
 		pg.add(p.Key)
 	}
+	unionPreds(pg, pco, need)
+	for _, root := range pg.roots() {
+		g := pg.mem[root]
+		for _, m := range g.keys {
+			d.predCanon[m] = predCanon{root, g.flip[m]}
+		}
+	}
+	for k, v := range single {
+		d.predSingle[k] = v[1] >= need
+	}
+}
+
+// countPredReading adds one reading's co-grouped predicate pairs (by relative direction) and its
+// single-valued votes to the tallies.
+func countPredReading(res map[string]PredCanon, pco map[[2]string]*[2]int, single map[string]*[2]int) {
+	grp := map[string][]predMember{}
+	for _, k := range sortedKeys(res) {
+		pc := res[k]
+		grp[pc.Canonical] = append(grp[pc.Canonical], predMember{k, pc.Inverse})
+		if single[k] == nil {
+			single[k] = &[2]int{}
+		}
+		single[k][b2i(pc.SingleValued)]++
+	}
+	for _, ms := range grp {
+		for _, x := range ms {
+			for _, y := range ms {
+				if x.k < y.k {
+					p := [2]string{x.k, y.k}
+					if pco[p] == nil {
+						pco[p] = &[2]int{}
+					}
+					pco[p][b2i(x.inv != y.inv)]++
+				}
+			}
+		}
+	}
+}
+
+// unionPreds joins the predicate pairs enough readings grouped, in the direction most of them chose.
+func unionPreds(pg *groups[string], pco map[[2]string]*[2]int, need int) {
 	keys := make([][2]string, 0, len(pco))
 	for p := range pco {
 		keys = append(keys, p)
@@ -318,15 +340,6 @@ func (d *Discovery) canonPreds(ctx context.Context, cons Consolidator, dxs []*Do
 		if v[0]+v[1] >= need && n >= need {
 			pg.union(p[0], p[1], flip)
 		}
-	}
-	for _, root := range pg.roots() {
-		g := pg.mem[root]
-		for _, m := range g.keys {
-			d.predCanon[m] = predCanon{root, g.flip[m]}
-		}
-	}
-	for k, v := range single {
-		d.predSingle[k] = v[1] >= need
 	}
 }
 

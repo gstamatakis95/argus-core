@@ -243,6 +243,11 @@ func (pp *Population) mapObjectProp(pred, s, o string) (propRef, string, bool) {
 	if s == "" || o == "" {
 		return propRef{}, "", false
 	}
+	return pp.bySignature(s, o)
+}
+
+// bySignature is the only object property between two classes, in either direction.
+func (pp *Population) bySignature(s, o string) (propRef, string, bool) {
 	var sig []propRef
 	for _, p := range pp.o.ActiveProperties("object") {
 		if pp.o.IsA(s, p.Domain) && pp.o.IsA(o, p.Range) {

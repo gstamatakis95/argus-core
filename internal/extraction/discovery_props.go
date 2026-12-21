@@ -417,18 +417,10 @@ func (d *Discovery) mergeSame(ctx context.Context, strong []*prop) []*prop {
 	for i, a := range strong {
 		for j := i + 1; j < len(strong); j++ {
 			b := strong[j]
-			if merged[j] || merged[i] || a.kind != b.kind || (a.bound != "" && b.bound != "") {
+			if merged[j] || merged[i] || !d.alignable(a, b) {
 				continue
 			}
-			if !(d.under(a.domain, b.domain) && (a.kind == "data" || d.under(a.rng, b.rng))) {
-				continue
-			}
-			v, conf := d.same(ctx, d.propCard(a), d.propCard(b))
-			if v == "different" && conf >= 0.8 {
-				continue
-			}
-			nested := d.sigKeys && (v == "narrower" || v == "broader") && conf >= 0.8
-			if (v == "same" && conf >= 0.8) || nested || d.compatible(a, b) {
+			if d.sameProp(ctx, a, b) {
 				absorb(a, b)
 				merged[j] = true
 			}
@@ -441,6 +433,24 @@ func (d *Discovery) mergeSame(ctx context.Context, strong []*prop) []*prop {
 		}
 	}
 	return out
+}
+
+// alignable tells whether two candidates have one kind, not both a bound, and b's types under a's.
+func (d *Discovery) alignable(a, b *prop) bool {
+	if a.kind != b.kind || (a.bound != "" && b.bound != "") {
+		return false
+	}
+	return d.under(a.domain, b.domain) && (a.kind == "data" || d.under(a.rng, b.rng))
+}
+
+// sameProp asks the backend whether two candidates are one property, falling back to their pairs.
+func (d *Discovery) sameProp(ctx context.Context, a, b *prop) bool {
+	v, conf := d.same(ctx, d.propCard(a), d.propCard(b))
+	if v == "different" && conf >= 0.8 {
+		return false
+	}
+	nested := d.sigKeys && (v == "narrower" || v == "broader") && conf >= 0.8
+	return (v == "same" && conf >= 0.8) || nested || d.compatible(a, b)
 }
 
 // compatible is the extensional test: both look functional, share subjects and never disagree on one.
@@ -505,6 +515,12 @@ func absorb(a, b *prop) {
 	a.boundInv = a.boundInv || b.boundInv
 }
 
+// fallbackHit is a strong property a weak one could join, and whether it joins reversed.
+type fallbackHit struct {
+	s   *prop
+	inv bool
+}
+
 // fallback: a rare predicate between the same types joins the only strong match as an alias.
 func (d *Discovery) fallback(strong, weak []*prop) {
 	for _, w := range weak {
@@ -512,36 +528,11 @@ func (d *Discovery) fallback(strong, weak []*prop) {
 		if !ok {
 			continue
 		}
-		type hit struct {
-			s   *prop
-			inv bool
-		}
-		var hits []hit
+		var hits []fallbackHit
 		if w.kind == "object" {
-			do, _, _ := w.sigO.top()
-			for _, s := range strong {
-				if s.kind == "object" && d.under(ds, s.domain) && d.under(do, s.rng) {
-					hits = append(hits, hit{s, false})
-				}
-			}
-			for _, s := range strong {
-				if s.kind == "object" && d.under(ds, s.rng) && d.under(do, s.domain) {
-					hits = append(hits, hit{s, true})
-				}
-			}
+			hits = d.objectHits(w, ds, strong)
 		} else {
-			dt, _, ok := w.dtypes.top()
-			if !ok {
-				dt = "string"
-			}
-			for _, s := range strong {
-				if s.kind != "data" || !d.under(ds, s.domain) {
-					continue
-				}
-				if st, _, _ := s.dtypes.top(); st == dt && dt != "string" {
-					hits = append(hits, hit{s, false})
-				}
-			}
+			hits = d.dataHits(w, ds, strong)
 		}
 		if len(hits) == 1 {
 			for _, m := range w.members {
@@ -555,34 +546,45 @@ func (d *Discovery) fallback(strong, weak []*prop) {
 	}
 }
 
+// objectHits lists the strong relations whose types fit a weak relation's, either way round.
+func (d *Discovery) objectHits(w *prop, ds string, strong []*prop) []fallbackHit {
+	var hits []fallbackHit
+	do, _, _ := w.sigO.top()
+	for _, s := range strong {
+		if s.kind == "object" && d.under(ds, s.domain) && d.under(do, s.rng) {
+			hits = append(hits, fallbackHit{s, false})
+		}
+	}
+	for _, s := range strong {
+		if s.kind == "object" && d.under(ds, s.rng) && d.under(do, s.domain) {
+			hits = append(hits, fallbackHit{s, true})
+		}
+	}
+	return hits
+}
+
+// dataHits lists the strong attributes with a weak attribute's domain and its (non-string) datatype.
+func (d *Discovery) dataHits(w *prop, ds string, strong []*prop) []fallbackHit {
+	var hits []fallbackHit
+	dt, _, ok := w.dtypes.top()
+	if !ok {
+		dt = "string"
+	}
+	for _, s := range strong {
+		if s.kind != "data" || !d.under(ds, s.domain) {
+			continue
+		}
+		if st, _, _ := s.dtypes.top(); st == dt && dt != "string" {
+			hits = append(hits, fallbackHit{s, false})
+		}
+	}
+	return hits
+}
+
 // finish sets cardinality, aliases, datatype, key and definition.
 func (d *Discovery) finish(ctx context.Context, c *prop) {
 	subjects := c.subjects()
-	single := 0
-	for _, v := range c.bySD {
-		if len(v) == 1 {
-			single++
-		}
-	}
-	share := float64(single) / float64(max(1, len(c.bySD)))
-	perSubject := float64(len(c.pairs)) / float64(max(1, len(subjects)))
-	c.cardinality = "many"
-	if share >= d.p.FunctionalShare && perSubject <= 1.5 && len(subjects) >= 4 {
-		c.cardinality = "one"
-	}
-	votes, yes := 0, 0
-	for _, m := range c.members {
-		if v, ok := d.predSingle[m]; ok {
-			votes++
-			yes += b2i(v)
-		}
-	}
-	if votes > 0 {
-		c.cardinality = "many"
-		if yes*2 > votes && share >= 0.8 {
-			c.cardinality = "one"
-		}
-	}
+	c.cardinality = d.cardinality(c, len(subjects))
 	al := strset{}
 	for _, m := range c.members {
 		if c.labels[m] != c.label {
@@ -602,6 +604,38 @@ func (d *Discovery) finish(ctx context.Context, c *prop) {
 		d.finishData(c, subjects)
 	}
 	c.definition = d.define(ctx, ConceptCard{Label: c.label, Kind: "property"}, quotes(c.ev))
+}
+
+// cardinality decides whether a property is functional ("one") or not ("many") from its pairs and, when the
+// backend voted on its predicates, from those votes.
+func (d *Discovery) cardinality(c *prop, subjects int) string {
+	single := 0
+	for _, v := range c.bySD {
+		if len(v) == 1 {
+			single++
+		}
+	}
+	share := float64(single) / float64(max(1, len(c.bySD)))
+	perSubject := float64(len(c.pairs)) / float64(max(1, subjects))
+	votes, yes := 0, 0
+	for _, m := range c.members {
+		if v, ok := d.predSingle[m]; ok {
+			votes++
+			yes += b2i(v)
+		}
+	}
+	if votes > 0 {
+		return oneIf(yes*2 > votes && share >= 0.8)
+	}
+	return oneIf(share >= d.p.FunctionalShare && perSubject <= 1.5 && subjects >= 4)
+}
+
+// oneIf names a functional cardinality when ok holds, else a multi-valued one.
+func oneIf(ok bool) string {
+	if ok {
+		return "one"
+	}
+	return "many"
 }
 
 // finishData sets an attribute's datatype, enum values and whether it is a key.
@@ -626,14 +660,18 @@ func (d *Discovery) finishData(c *prop, subjects strset) {
 		}
 		byVal[p[1]][p[0]] = true
 	}
-	key := dt == "string" && len(subjects) >= 5 && len(byVal) >= len(subjects)
+	c.isKey = dt == "string" && len(subjects) >= 5 && len(byVal) >= len(subjects) && uniqueCodes(byVal)
+}
+
+// uniqueCodes tells whether every value belongs to one subject and looks like a code.
+func uniqueCodes(byVal map[string]strset) bool {
 	for v, ss := range byVal {
 		if len(ss) != 1 || !strings.ContainsFunc(v, func(r rune) bool {
 			return unicode.IsDigit(r) || r == '@' ||
 				r == '['
 		}) {
-			key = false
+			return false
 		}
 	}
-	c.isKey = key
+	return true
 }

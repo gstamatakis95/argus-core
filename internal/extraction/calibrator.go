@@ -75,8 +75,8 @@ func Prior(f map[string]any) float64 {
 func vector(f map[string]any) []float64 {
 	p0 := math.Min(0.99, math.Max(0.01, Prior(f)))
 	return []float64{1, math.Log(p0 / (1 - p0)), b2f(fbool(f, "verified", true)),
-		math.Log(math.Max(1, fnum(f, "support", 1))), b2f(f["mapped_by"] == "signature"), b2f(fbool(f, "pronoun", false)),
-		b2f(fbool(f, "type_inferred", false)), b2f(fbool(f, "table", false))}
+		math.Log(math.Max(1, fnum(f, "support", 1))), b2f(f["mapped_by"] == "signature"),
+		b2f(fbool(f, "pronoun", false)), b2f(fbool(f, "type_inferred", false)), b2f(fbool(f, "table", false))}
 }
 
 // b2f is 1 for true.

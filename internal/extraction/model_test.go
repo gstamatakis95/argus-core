@@ -87,25 +87,42 @@ func TestModelExtractKeepsOnlyVerbatimQuotes(t *testing.T) {
 	if sl(modelText, f.Start, f.End) != "We are on the Summit plan." {
 		t.Fatalf("span %d..%d", f.Start, f.End)
 	}
-	names := map[string]bool{}
-	for _, m := range ex.Mentions {
-		names[m.Text] = true
-	}
-	if len(names) != 2 || !names["Acme Corp"] || !names["Summit"] {
-		t.Fatalf("mentions %v", names)
-	}
-	c := g.calls[0]
-	if c.GetModel().GetModel() != "claude-haiku-5-5" || c.GetContext().GetStep() != "extract" || c.GetOutputSchema() == nil {
-		t.Fatalf("request %v", c)
-	}
-	if len(g.calls) != 2 || !strings.Contains(userText(g.calls[1]), "A first pass over this text already reported") {
-		t.Fatalf("no gleaning pass: %d calls", len(g.calls))
-	}
+	checkMentions(t, ex, "Acme Corp", "Summit")
+	checkExtractCalls(t, g)
 	if _, err := b.Extract(context.Background(), modelChunk(modelText), &SchemaView{}, map[string]any{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(g.calls) != 2 || b.Usage().CacheHits != 2 {
 		t.Fatalf("the same prompts were asked again: %d calls, %d hits", len(g.calls), b.Usage().CacheHits)
+	}
+}
+
+// checkMentions fails unless an extraction mentions exactly the given names.
+func checkMentions(t *testing.T, ex *Extraction, want ...string) {
+	t.Helper()
+	names := map[string]bool{}
+	for _, m := range ex.Mentions {
+		names[m.Text] = true
+	}
+	ok := len(names) == len(want)
+	for _, w := range want {
+		ok = ok && names[w]
+	}
+	if !ok {
+		t.Fatalf("mentions %v", names)
+	}
+}
+
+// checkExtractCalls fails unless the extract step asked the fast model with a schema, then gleaned once.
+func checkExtractCalls(t *testing.T, g *fakeGen) {
+	t.Helper()
+	c := g.calls[0]
+	if c.GetModel().GetModel() != "claude-haiku-5-5" || c.GetContext().GetStep() != "extract" ||
+		c.GetOutputSchema() == nil {
+		t.Fatalf("request %v", c)
+	}
+	if len(g.calls) != 2 || !strings.Contains(userText(g.calls[1]), "A first pass over this text already reported") {
+		t.Fatalf("no gleaning pass: %d calls", len(g.calls))
 	}
 }
 
@@ -189,7 +206,7 @@ func TestModelKeepsAGroundedValidTime(t *testing.T) {
 	if !strings.Contains(c.GetSystem(), "Valid time.") || !strings.Contains(userText(c), "dated 2026-06-09") {
 		t.Fatal("no valid-time rule or date in the request")
 	}
-	fact := c.GetOutputSchema().AsMap()["properties"].(map[string]any)["facts"].(map[string]any)["items"].(map[string]any)
+	fact := factSchema(c)
 	if _, ok := fact["properties"].(map[string]any)["valid_from"]; !ok {
 		t.Fatal("no valid_from in the schema")
 	}
@@ -234,11 +251,17 @@ func TestModelWithValidTimeOff(t *testing.T) {
 	if strings.Contains(c.GetSystem(), "Valid time.") || strings.Contains(c.GetSystem(), "{time}") {
 		t.Fatal("valid-time rule in the request")
 	}
-	fact := c.GetOutputSchema().AsMap()["properties"].(map[string]any)["facts"].(map[string]any)["items"].(map[string]any)
+	fact := factSchema(c)
 	if _, ok := fact["properties"].(map[string]any)["valid_from"]; ok {
 		t.Fatal("valid_from in the schema")
 	}
 	if f.ValidFrom != "" {
 		t.Fatalf("%+v", f)
 	}
+}
+
+// factSchema is the schema of one fact in a request's answer schema.
+func factSchema(c *llmv1.GenerateRequest) map[string]any {
+	props := c.GetOutputSchema().AsMap()["properties"].(map[string]any)
+	return props["facts"].(map[string]any)["items"].(map[string]any)
 }

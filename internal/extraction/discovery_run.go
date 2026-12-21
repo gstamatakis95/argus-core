@@ -263,21 +263,7 @@ func (d *Discovery) dropRejected(ctx context.Context, o *registry.Ontology, ops 
 
 // OpSignature is the label-based identity of a proposal, stable across runs (ids of new elements are not).
 func OpSignature(op registry.Op, o *registry.Ontology) string {
-	lab := func(x any) string {
-		s, _ := x.(string)
-		if el := o.Get(s); el != nil && s != "" {
-			if c, ok := el.(*registry.ClassDef); ok {
-				return textutil.NormLabel(c.Label)
-			}
-			if p, ok := el.(*registry.PropertyDef); ok {
-				return textutil.NormLabel(p.Label)
-			}
-		}
-		if x == nil {
-			return ""
-		}
-		return textutil.NormLabel(fmt.Sprint(x))
-	}
+	lab := func(x any) string { return sigLabel(o, x) }
 	str := func(k string) string { s, _ := op[k].(string); return s }
 	switch k := str("op"); k {
 	case "add_class":
@@ -305,6 +291,23 @@ func OpSignature(op registry.Op, o *registry.Ontology) string {
 		}
 		return k + "|" + strings.Join(parts, "|")
 	}
+}
+
+// sigLabel is the normalised label of the element an op field names, or of the field's own text.
+func sigLabel(o *registry.Ontology, x any) string {
+	s, _ := x.(string)
+	if el := o.Get(s); el != nil && s != "" {
+		if c, ok := el.(*registry.ClassDef); ok {
+			return textutil.NormLabel(c.Label)
+		}
+		if p, ok := el.(*registry.PropertyDef); ok {
+			return textutil.NormLabel(p.Label)
+		}
+	}
+	if x == nil {
+		return ""
+	}
+	return textutil.NormLabel(fmt.Sprint(x))
 }
 
 // propose validates the ops on a copy, records the change set and applies it when auto-apply is on.
@@ -381,8 +384,9 @@ func (d *Discovery) lockConflicts(ctx context.Context, locks []proposed) error {
 	}
 	for _, lc := range locks {
 		target, _ := lc.op["target"].(string)
-		if _, err := d.review.AddItem(ctx, knowledge.Item{Kind: "lock_conflict", TargetID: target, Status: "open",
-			Priority: 0.9, Confidence: lc.confidence, Payload: map[string]any{"op": lc.op, "error": lc.err}}); err != nil {
+		it := knowledge.Item{Kind: "lock_conflict", TargetID: target, Status: "open", Priority: 0.9,
+			Confidence: lc.confidence, Payload: map[string]any{"op": lc.op, "error": lc.err}}
+		if _, err := d.review.AddItem(ctx, it); err != nil {
 			return err
 		}
 	}

@@ -128,26 +128,35 @@ func CiteContext(body string, f *RawFact, transcript bool) string {
 		if name == "" || strings.Contains(nq, textutil.NormText(name)) || rlen(textutil.NormText(name)) < 2 {
 			continue
 		}
-		hits := compile(escape(name), regexp2.IgnoreCase).finditer(body)
-		if len(hits) == 0 {
-			continue
-		}
-		h := hits[0].start()
-		for _, m := range hits {
-			if m.start() < f.Start {
-				h = m.start()
-			}
-		}
-		s := sentenceAt(body, h, h+rlen(name))
-		if s != "" && !contains(lines, s) && textutil.NormText(s) != nq {
-			tag := "later: "
-			if h < f.Start {
-				tag = "earlier: "
-			}
-			lines = append(lines, tag+upto(s, 300))
+		if l := nameContext(body, name, f.Start, nq, lines); l != "" {
+			lines = append(lines, l)
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// nameContext is the sentence nearest before start (else the first) that names name, tagged earlier or later,
+// or "" when there is none new.
+func nameContext(body, name string, start int, nq string, lines []string) string {
+	hits := compile(escape(name), regexp2.IgnoreCase).finditer(body)
+	if len(hits) == 0 {
+		return ""
+	}
+	h := hits[0].start()
+	for _, m := range hits {
+		if m.start() < start {
+			h = m.start()
+		}
+	}
+	s := sentenceAt(body, h, h+rlen(name))
+	if s == "" || contains(lines, s) || textutil.NormText(s) == nq {
+		return ""
+	}
+	tag := "later: "
+	if h < start {
+		tag = "earlier: "
+	}
+	return tag + upto(s, 300)
 }
 
 // contains tells whether a list holds a string.
@@ -188,8 +197,9 @@ func Ground(text string, ex *Extraction) (*Extraction, int) {
 		target := f.target()
 		if target != "" && !strings.Contains(nq, textutil.NormText(target)) &&
 			!strings.Contains(strings.ReplaceAll(nq, " ", ""), NameKey(target)) {
-			if !(f.HasObject && strings.Contains(ntext, textutil.NormText(target)) &&
-				(pronounRx.search(f.Quote) != nil || speakers[target])) {
+			referred := f.HasObject && strings.Contains(ntext, textutil.NormText(target)) &&
+				(pronounRx.search(f.Quote) != nil || speakers[target])
+			if !referred {
 				dropped++
 				continue
 			}

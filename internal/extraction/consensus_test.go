@@ -48,7 +48,8 @@ func tprop(label, domain, rng string, pairs []pair, forms map[string]map[string]
 var tpairs = []pair{{"acme", "t1"}, {"acme", "t2"}, {"bolt", "t3"}, {"core", "t4"}}
 
 // reading is one test reading of the corpus.
-func reading(word string, nWord float64, other string, nOther float64, reverse bool, extra *prop, split bool) *Discovery {
+func reading(word string, nWord float64, other string, nOther float64, reverse bool, extra *prop,
+	split bool) *Discovery {
 	d := &Discovery{cl: map[string]*cluster{}, parent: map[string]string{}, surface: map[string]*counter[string]{}}
 	d.cl["account"] = tcls("account", []string{"acme", "bolt", "core"}, nil, false)
 	d.cl["ticket"] = tcls("ticket", []string{"t1", "t2", "t3", "t4"}, nil, false)

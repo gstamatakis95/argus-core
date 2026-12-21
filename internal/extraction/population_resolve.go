@@ -48,14 +48,8 @@ func (pp *Population) resolve(ctx context.Context, name, cls string) (string, bo
 	if pp.noEntity[k] {
 		return "", false, nil
 	}
-	if forced := pp.mustLink[k]; forced != "" {
-		e, err := pp.k.Entity(ctx, forced)
-		if err != nil {
-			return "", false, err
-		}
-		if e != nil {
-			return store.Str(e, "id"), false, nil
-		}
+	if id, err := pp.forced(ctx, k); id != "" || err != nil {
+		return id, false, err
 	}
 	cands, err := pp.candidates(ctx, name, k)
 	if err != nil {
@@ -78,13 +72,29 @@ func (pp *Population) resolve(ctx context.Context, name, cls string) (string, bo
 		}
 		return e.id, false, pp.typeConflict(ctx, e, name, cls)
 	}
+	id, err := pp.add(ctx, name, cls)
+	return id, err == nil, err
+}
+
+// forced is the entity a reviewer's must-link rule ties a name to, "" when there is none.
+func (pp *Population) forced(ctx context.Context, k string) (string, error) {
+	id := pp.mustLink[k]
+	if id == "" {
+		return "", nil
+	}
+	e, err := pp.k.Entity(ctx, id)
+	return store.Str(e, "id"), err
+}
+
+// add adds a new entity and indexes it.
+func (pp *Population) add(ctx context.Context, name, cls string) (string, error) {
 	id, err := pp.k.AddEntity(ctx, knowledge.NewEntity{ClassID: cls, Name: name, Origin: "agent"})
 	if err != nil {
-		return "", false, err
+		return "", err
 	}
 	pp.indexEntity(&pent{id: id, name: name, class: cls, status: "active", aliases: []string{}})
 	pp.inc("entities_created", 1)
-	return id, true, nil
+	return id, nil
 }
 
 // candidates are the active entities with the name; a long name nobody has gets the near misses the backend
@@ -96,11 +106,16 @@ func (pp *Population) candidates(ctx context.Context, name, k string) ([]*pent, 
 			cands = append(cands, e)
 		}
 	}
-	n := rlen(k)
-	if len(cands) > 0 || !pp.p.FuzzyNames || n < 8 {
+	if len(cands) > 0 || !pp.p.FuzzyNames || rlen(k) < 8 {
 		return cands, nil
 	}
-	var near []*pent
+	return pp.nearMisses(ctx, name, k)
+}
+
+// nearMisses are the entities one edit away from a name that the backend clusters with it.
+func (pp *Population) nearMisses(ctx context.Context, name, k string) ([]*pent, error) {
+	n := rlen(k)
+	var cands, near []*pent
 	for _, kk := range pp.entKeys {
 		if d := rlen(kk) - n; d >= -1 && d <= 1 && edit1(kk, k) {
 			near = append(near, pp.entIx[kk]...)
