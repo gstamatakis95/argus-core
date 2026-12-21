@@ -1,0 +1,294 @@
+// Review tags set by hand (review.tag), a person's direct schema edits (review.human_ops) and how a decision on
+// a schema op carries over to the tag of the element it is about (review._tag_op). ACCEPTED locks a target
+// against later agent runs; REJECTED takes it out of the live view.
+
+package review
+
+import (
+	"context"
+	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
+)
+
+// elementOf returns the kind (class or property) and label of an element, ok false when there is none.
+func elementOf(o *registry.Ontology, id string) (string, string, bool) {
+	if c, ok := o.Classes[id]; ok {
+		return "class", c.Label, true
+	}
+	if p, ok := o.Properties[id]; ok {
+		return "property", p.Label, true
+	}
+	return "", "", false
+}
+
+// Tag sets a review tag by hand. On a fact, ACCEPTED commits and REJECTED rejects it; on an entity ACCEPTED locks
+// it and REJECTED sets it aside; on a class or property ACCEPTED locks it and REJECTED deprecates it.
+func (r *Review) Tag(ctx context.Context, kind, id, tag, reviewer string) (map[string]any, error) {
+	telemetry.Count("argus.review.decisions", 1, map[string]string{"kind": kind,
+		"action": "tag:" + strings.ToLower(tag)})
+	ctx = r.acting(ctx, reviewer, "tag")
+	var err error
+	switch kind {
+	case "fact":
+		err = r.tagFact(ctx, id, tag, reviewer)
+	case "entity":
+		if err = r.needGraph(); err == nil {
+			err = r.tagEntity(ctx, id, tag, reviewer)
+		}
+	case "class", "property":
+		var res map[string]any
+		res, err = r.tagElement(ctx, kind, id, tag, reviewer)
+		if res != nil || err != nil {
+			return res, err
+		}
+	default:
+		return nil, invalid("unknown kind '%s' (fact, entity, class, property)", kind)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"kind": kind, "id": id, "review": tag}, nil
+}
+
+// tagEntity tags an entity after checking the tag.
+func (r *Review) tagEntity(ctx context.Context, id, tag, reviewer string) error {
+	if !validTag(tag) {
+		return invalid("unknown review tag '%s'", tag)
+	}
+	return r.graph.ReviewEntity(ctx, id, tag, reviewer, "tag")
+}
+
+// validTag tells whether a tag is one of the four.
+func validTag(tag string) bool {
+	for _, t := range TagNames {
+		if t == tag {
+			return true
+		}
+	}
+	return false
+}
+
+// tagFact tags a fact and settles its open review items.
+func (r *Review) tagFact(ctx context.Context, id, tag, reviewer string) error {
+	if err := r.needGraph(); err != nil {
+		return err
+	}
+	a, err := r.graph.Fact(ctx, id)
+	if err != nil {
+		return err
+	}
+	if a == nil {
+		return notFound(id)
+	}
+	switch tag {
+	case "ACCEPTED":
+		err = r.graph.AcceptFact(ctx, id, reviewer, "tag")
+	case "REJECTED":
+		err = r.graph.RejectFact(ctx, id, reviewer, "other", "tag")
+	default:
+		err = r.SetTag(ctx, "fact", id, tag, reviewer)
+	}
+	if err != nil {
+		return err
+	}
+	status := map[string]string{"ACCEPTED": "accepted", "REJECTED": "rejected"}[tag]
+	if status == "" {
+		status = "superseded"
+	}
+	_, err = r.update(ctx, Items, expr.And(expr.Eq("target_id", id), expr.Eq("status", "open")),
+		store.Row{"status": status, "decided_by": reviewer, "decided_at": store.Now()})
+	return err
+}
+
+// tagElement tags a class or property; a rejection deprecates it and returns what that change did.
+func (r *Review) tagElement(ctx context.Context, kind, id, tag, reviewer string) (map[string]any, error) {
+	if err := r.needSchema(); err != nil {
+		return nil, err
+	}
+	o, err := r.schema.Ontology(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if o.Get(id) == nil {
+		return nil, notFound(id)
+	}
+	if !validTag(tag) {
+		return nil, invalid("unknown review tag '%s'", tag)
+	}
+	switch tag {
+	case "REJECTED":
+		return r.HumanOps(ctx, []registry.Op{{"op": "deprecate", "target": id}}, reviewer, "rejected in review")
+	case "ACCEPTED":
+		if err := r.schema.Lock(ctx, id, reviewer); err != nil {
+			return nil, err
+		}
+	}
+	return nil, r.SetTag(ctx, kind, id, tag, reviewer)
+}
+
+// TagTarget is one target of a bulk tag.
+type TagTarget struct {
+	Kind string
+	ID   string
+}
+
+// TagFailed is a target a bulk tag could not tag, and why.
+type TagFailed struct {
+	TagTarget
+	Error string
+}
+
+// TagMany tags many targets; each succeeds or fails on its own.
+func (r *Review) TagMany(ctx context.Context, targets []TagTarget, tag, reviewer string) (int, []TagFailed, error) {
+	done := 0
+	var failed []TagFailed
+	for _, t := range targets {
+		if _, err := r.Tag(ctx, t.Kind, t.ID, tag, reviewer); err != nil {
+			if !isUserError(err) {
+				return done, failed, err
+			}
+			failed = append(failed, TagFailed{t, err.Error()})
+			continue
+		}
+		done++
+	}
+	return done, failed, nil
+}
+
+// HumanOps applies a person's schema edits at once as an accepted change set; what they touch is locked, and
+// structure edits also steer later discovery runs (force_parent, forbid_type and forbid_property rules).
+func (r *Review) HumanOps(ctx context.Context, ops []registry.Op, reviewer, rationale string) (map[string]any,
+	error) {
+	if err := r.needSchema(); err != nil {
+		return nil, err
+	}
+	ctx = r.acting(ctx, reviewer, "human ops")
+	res, err := r.schema.Change(ctx, ops, "human", reviewer, rationale)
+	if err != nil {
+		return nil, err
+	}
+	for _, op := range res.Applied {
+		if err := r.afterHumanOp(ctx, op, reviewer); err != nil {
+			return nil, err
+		}
+	}
+	failed := []any{}
+	for _, f := range res.Failed {
+		failed = append(failed, map[string]any{"op": f.Op, "error": f.Err})
+	}
+	return map[string]any{"changeset_id": res.ChangesetID, "applied": len(res.Applied), "version": res.Version,
+		"failed": failed, "migration": map[string]any{}}, nil
+}
+
+// afterHumanOp tags what one applied edit touched and records the rule it teaches.
+func (r *Review) afterHumanOp(ctx context.Context, op registry.Op, reviewer string) error {
+	o, err := r.schema.Ontology(ctx)
+	if err != nil {
+		return err
+	}
+	k := registry.Kind(op)
+	status := "edited"
+	if k == "deprecate" {
+		status = "rejected"
+	}
+	if err := r.tagOp(ctx, o, op, status, reviewer); err != nil {
+		return err
+	}
+	target, _ := op["target"].(string)
+	switch {
+	case k == "set_parent" && op["parent"] != nil && op["parent"] != "":
+		parent, _ := op["parent"].(string)
+		_, child, _ := elementOf(o, target)
+		_, par, _ := elementOf(o, parent)
+		_, err = r.AddRule(ctx, "force_parent", map[string]any{"child": child, "parent": par}, reviewer, "human")
+	case k == "deprecate":
+		kind, label, _ := elementOf(o, target)
+		rule := "forbid_property"
+		if kind == "class" {
+			rule = "forbid_type"
+		}
+		_, err = r.AddRule(ctx, rule, map[string]any{"label": label}, reviewer, "human")
+	}
+	return err
+}
+
+// tagOp carries a decision on a schema op over to the review tag of the class or property it is about.
+func (r *Review) tagOp(ctx context.Context, o *registry.Ontology, op registry.Op, status, reviewer string) error {
+	tag := map[string]string{"accepted": "ACCEPTED", "edited": "REVIEWED", "rejected": "REJECTED"}[status]
+	target, _ := op["id"].(string)
+	if target == "" {
+		target, _ = op["target"].(string)
+	}
+	if tag == "" || target == "" {
+		return nil
+	}
+	k := registry.Kind(op)
+	adds := k == "add_class" || k == "add_property"
+	if tag == "REJECTED" && !adds && k != "deprecate" {
+		tag = "REVIEWED"
+	}
+	tags, err := r.Tags(ctx)
+	if err != nil {
+		return err
+	}
+	if cur := tags[target]; tag == "ACCEPTED" && (!adds || cur == "REVIEWED" || cur == "REJECTED") {
+		return nil
+	}
+	if kind, _, ok := elementOf(o, target); ok {
+		return r.SetTag(ctx, kind, target, tag, reviewer)
+	}
+	return nil
+}
+
+// sigLabel is the normalised label of an element an op names by id, else of the value itself.
+func sigLabel(o *registry.Ontology, x any) string {
+	s, isStr := x.(string)
+	if isStr {
+		if _, l, ok := elementOf(o, s); ok {
+			return textutil.NormLabel(l)
+		}
+	}
+	if x == nil || s == "" && isStr {
+		return ""
+	}
+	return textutil.NormLabel(pyStrOf(x))
+}
+
+// OpSignature is the label-based identity of a proposed op, stable across runs (ids of new elements are not).
+func OpSignature(op registry.Op, o *registry.Ontology) string {
+	lab := func(x any) string { return sigLabel(o, x) }
+	str := func(k string) string { s, _ := op[k].(string); return s }
+	switch k := registry.Kind(op); k {
+	case "add_class":
+		return "add_class|" + textutil.NormLabel(str("label"))
+	case "add_property":
+		kind := str("kind")
+		if kind == "" {
+			kind = "object"
+		}
+		return "add_property|" + kind + "|" + textutil.NormLabel(str("label")) + "|" + lab(op["domain"])
+	case "add_alias":
+		return "add_alias|" + lab(op["target"]) + "|" + textutil.NormLabel(strings.TrimLeft(str("alias"), "~"))
+	case "set_parent":
+		return "set_parent|" + lab(op["target"]) + "|" + lab(op["parent"])
+	case "set_disjoint":
+		a, b := lab(op["a"]), lab(op["b"])
+		if b < a {
+			a, b = b, a
+		}
+		return "set_disjoint|" + a + "|" + b
+	default:
+		parts := []string{}
+		for _, f := range []string{"target", "source", "property"} {
+			if truthy(op[f]) {
+				parts = append(parts, lab(op[f]))
+			}
+		}
+		return k + "|" + strings.Join(parts, "|")
+	}
+}

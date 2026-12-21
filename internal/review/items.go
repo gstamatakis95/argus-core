@@ -1,0 +1,169 @@
+// Deciding review items (review.decide_item): accept, reject, edit or defer. A fact item commits, rejects or
+// corrects the fact; a retype item moves the entity; a duplicate item merges or keeps apart; a contradiction item
+// retires the older fact or keeps both; a lock-conflict item applies the agent's op as a person's or remembers
+// that it was refused.
+
+package review
+
+import (
+	"context"
+	"errors"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
+)
+
+// EditIn is what a reviewer changes with an edit verdict.
+type EditIn struct {
+	Fact         knowledge.FactEdit
+	SubjectClass string
+	ClassID      string
+	ValidTo      string
+}
+
+// statusOf is the item status a decision leaves.
+var statusOf = map[string]string{"accept": "accepted", "reject": "rejected", "edit": "edited"}
+
+// isUserError tells whether an error is the caller's (an unknown id, a refused op or a bad value).
+func isUserError(err error) bool {
+	var ke *registry.KeyError
+	var oe *registry.OpError
+	return errors.Is(err, ErrNotFound) || errors.Is(err, ErrInvalid) || errors.Is(err, knowledge.ErrNotFound) ||
+		errors.Is(err, knowledge.ErrInvalid) || errors.As(err, &ke) || errors.As(err, &oe)
+}
+
+// Item reads one review item; nil when there is none.
+func (r *Review) Item(ctx context.Context, id string) (store.Row, error) {
+	return r.st.Get(ctx, Items, id)
+}
+
+// DecideItem decides an open review item and returns its new status and what the decision did.
+func (r *Review) DecideItem(ctx context.Context, id, action, reviewer, reason string, edit EditIn) (string,
+	map[string]any, error) {
+	it, err := r.st.Get(ctx, Items, id)
+	if err != nil {
+		return "", nil, err
+	}
+	if it == nil {
+		return "", nil, notFound(id)
+	}
+	if s := store.Str(it, "status"); s != "open" {
+		return "", nil, invalid("item is already %s", s)
+	}
+	if _, ok := statusOf[action]; !ok && action != "defer" {
+		return "", nil, invalid("unknown action %s", action)
+	}
+	telemetry.Count("argus.review.decisions", 1, map[string]string{"kind": store.Str(it, "kind"), "action": action})
+	ctx = r.acting(ctx, reviewer, "decide item")
+	if action == "defer" {
+		_, err := r.update(ctx, Items, expr.Eq("id", id), store.Row{"status": "deferred", "decided_by": reviewer,
+			"decided_at": store.Now()})
+		return "deferred", map[string]any{}, err
+	}
+	result, err := r.decideKind(ctx, itemOf(it), action, reviewer, reason, edit)
+	if err != nil {
+		return "", nil, err
+	}
+	status := statusOf[action]
+	_, err = r.update(ctx, Items, expr.Eq("id", id), store.Row{"status": status, "reason": nullable(reason),
+		"decided_by": reviewer, "decided_at": store.Now()})
+	return status, result, err
+}
+
+// nullable is nil for an empty string.
+func nullable(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// decideKind carries out a decision on an item of its kind.
+func (r *Review) decideKind(ctx context.Context, it knowledge.Item, action, reviewer, reason string, edit EditIn) (
+	map[string]any, error) {
+	if it.Kind == "lock_conflict" {
+		return r.decideLock(ctx, it, action, reviewer, reason)
+	}
+	if err := r.needGraph(); err != nil {
+		return nil, err
+	}
+	yes := action == "accept" || action == "edit"
+	switch it.Kind {
+	case "retype":
+		if !yes {
+			return map[string]any{}, nil
+		}
+		cls := edit.ClassID
+		if cls == "" {
+			cls = store.Str(it.Payload, "suggested")
+		}
+		if cls == "" {
+			return nil, invalid("a class_id is required")
+		}
+		return map[string]any{}, r.graph.Retype(ctx, it.TargetID, cls, reviewer)
+	case "duplicate":
+		return r.graph.DecideDuplicate(ctx, it, yes, reviewer)
+	case "contradiction":
+		return r.graph.DecideContradiction(ctx, it, yes, reviewer, edit.ValidTo)
+	}
+	return r.decideFact(ctx, it, action, reviewer, reason, edit)
+}
+
+// decideLock answers an agent's proposal to change a locked element.
+func (r *Review) decideLock(ctx context.Context, it knowledge.Item, action, reviewer, reason string) (
+	map[string]any, error) {
+	op, _ := it.Payload["op"].(map[string]any)
+	if action == "accept" {
+		return r.HumanOps(ctx, []registry.Op{op}, reviewer, "accepted lock override proposal")
+	}
+	if err := r.needSchema(); err != nil {
+		return nil, err
+	}
+	o, err := r.schema.Ontology(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if reason == "" {
+		reason = "other"
+	}
+	_, err = r.AddRule(ctx, "rejected_op", map[string]any{"signature": OpSignature(op, o), "reason": reason},
+		reviewer, "review")
+	return map[string]any{}, err
+}
+
+// decideFact accepts, rejects or corrects the fact an item is about.
+func (r *Review) decideFact(ctx context.Context, it knowledge.Item, action, reviewer, reason string, edit EditIn) (
+	map[string]any, error) {
+	a, err := r.graph.Fact(ctx, it.TargetID)
+	if err != nil {
+		return nil, err
+	}
+	if a == nil {
+		return nil, notFound(it.TargetID)
+	}
+	switch action {
+	case "accept":
+		return map[string]any{}, r.graph.AcceptFact(ctx, it.TargetID, reviewer, "decide item")
+	case "reject":
+		if reason == "" {
+			reason = "other"
+		}
+		return map[string]any{}, r.graph.RejectFact(ctx, it.TargetID, reviewer, reason, "decide item")
+	}
+	if edit.SubjectClass != "" {
+		if err := r.graph.Retype(ctx, store.Str(a, "subject_id"), edit.SubjectClass, reviewer); err != nil {
+			return nil, err
+		}
+	}
+	if reason == "" {
+		reason = "wrong_value"
+	}
+	nid, err := r.graph.EditFact(ctx, it.TargetID, edit.Fact, reviewer, reason)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"assertion_id": nid}, nil
+}

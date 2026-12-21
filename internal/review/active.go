@@ -1,0 +1,510 @@
+// The part of active.py that lives in the service (Active): it reads the verdicts given since the last look,
+// records what the service believed about each just before it was given, refits, writes the new confidence on
+// the unchecked agent facts the refit moved, and re-scores the fact items of the work queue. Nothing here blocks
+// anything: facts are live from the start, a verdict only changes what is shown first and how sure the service
+// says it is about the rest.
+
+package review
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/registry"
+)
+
+// LearnerAuthor is the name the learner writes confidences under.
+const LearnerAuthor = "active-learning"
+
+// minMove is the least change of confidence that is written; chunk is how many verdicts are taken in before the
+// model is refitted when many arrive at once.
+const (
+	minMove = 0.02
+	chunk   = 5
+)
+
+// Active keeps the learner of one scope in step with the review log.
+type Active struct {
+	mu      sync.Mutex
+	weights Weights
+	sig     string
+	model   *Learner
+	labels  []Labelled
+	known   map[string]bool
+	pool    []FactRow
+	groups  map[string]*[2]int
+	spot    map[string]bool
+}
+
+// active returns the learner of the domain's scope, making it on first use.
+func (r *Review) active() *Active {
+	r.learn.mu.Lock()
+	defer r.learn.mu.Unlock()
+	k := r.st.Scope().Key()
+	if a, ok := r.learn.by[k]; ok {
+		return a
+	}
+	a := &Active{weights: r.weights, model: Fit(nil, nil, nil), known: map[string]bool{},
+		groups: map[string]*[2]int{}, spot: map[string]bool{}}
+	r.learn.by[k] = a
+	return a
+}
+
+// factRows is every agent fact as the learner reads it, with the raw rows and the fact tags.
+type factRows struct {
+	order []string
+	rows  map[string]FactRow
+	raw   map[string]store.Row
+	tags  map[string]store.Row
+	o     *registry.Ontology
+}
+
+// signature changes whenever a verdict is given or the graph changes.
+func (a *Active) signature(ctx context.Context, r *Review) (string, error) {
+	tags, err := r.tagRows(ctx, "fact")
+	if err != nil {
+		return "", err
+	}
+	last := ""
+	for _, t := range tags {
+		last = max(last, store.Str(t, "at"))
+	}
+	stamp, err := r.graph.Stamp(ctx)
+	return fmt.Sprintf("%d|%s|%s", len(tags), last, stamp), err
+}
+
+// readRows reads the agent facts with the class of their subject and whether they clash.
+func (a *Active) readRows(ctx context.Context, r *Review) (*factRows, error) {
+	v, err := r.look(ctx)
+	if err != nil {
+		return nil, err
+	}
+	all, liveRows, err := r.liveFacts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	clash := clashing(ctx, liveRows, v.o)
+	out := &factRows{rows: map[string]FactRow{}, raw: map[string]store.Row{}, o: v.o}
+	for _, f := range all {
+		if store.Str(f, "origin") != "agent" {
+			continue
+		}
+		id := store.Str(f, "id")
+		cls := ""
+		if s := v.resolve(store.Str(f, "subject_id")); s != nil {
+			cls = store.Str(s, "class_id")
+		}
+		out.order = append(out.order, id)
+		out.raw[id] = f
+		out.rows[id] = FactRow{ID: id, Features: store.Map(f, "features"), PropertyID: store.Str(f, "property_id"),
+			AssertionStatus: store.Str(f, "assertion_status"), ClassID: cls, Clash: clash[id]}
+	}
+	out.tags, err = r.tagRows(ctx, "fact")
+	return out, err
+}
+
+// unchecked tells whether nobody has decided about a fact yet.
+func (fr *factRows) unchecked(id string) bool {
+	a := fr.raw[id]
+	t, ok := fr.tags[id]
+	return live(a) && !store.Bool(a, "locked") && (!ok || store.Str(t, "tag") == "UNREVIEWED")
+}
+
+// all is every agent fact row, in order.
+func (fr *factRows) all() []FactRow {
+	out := make([]FactRow, 0, len(fr.order))
+	for _, id := range fr.order {
+		out = append(out, fr.rows[id])
+	}
+	return out
+}
+
+// Sync takes in the verdicts given since the last call: it records what the service believed about each just
+// before, refits and rewrites the confidence of the unchecked agent facts the refit moved. It is cheap when
+// nothing happened and never runs while the call looks at the past. It returns what changed, nil for nothing.
+func (a *Active) Sync(ctx context.Context, r *Review, force bool) (map[string]any, error) {
+	if store.ViewOf(ctx) != nil || r.graph == nil {
+		return nil, nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	sig, err := a.signature(ctx, r)
+	if err != nil || (sig == a.sig && !force) {
+		return nil, err
+	}
+	fr, err := a.readRows(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	fresh, err := a.takeIn(ctx, r, fr)
+	if err != nil {
+		return nil, err
+	}
+	delta, err := a.rescore(ctx, r, fr, fresh)
+	if err != nil {
+		return nil, err
+	}
+	a.sig, err = a.signature(ctx, r)
+	return delta, err
+}
+
+// takeIn records the fresh verdicts, chunk by chunk, with what the model believed just before each, and refits.
+func (a *Active) takeIn(ctx context.Context, r *Review, fr *factRows) ([]string, error) {
+	evs, err := r.st.Rows(ctx, LearnEvents, store.Query{})
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	for _, e := range evs {
+		seen[store.Str(e, "fact_id")] = true
+	}
+	edited, err := r.graph.Corrected(ctx)
+	if err != nil {
+		return nil, err
+	}
+	audits, err := r.rows(ctx, Items, expr.Eq("kind", "audit"))
+	if err != nil {
+		return nil, err
+	}
+	audited := map[string]bool{}
+	for _, it := range audits {
+		audited[store.Str(it, "target_id")] = true
+	}
+	verdict, fresh, known := a.verdicts(fr, seen)
+	all := fr.all()
+	for k := 0; k < len(fresh); k += chunk {
+		part := fresh[k:min(k+chunk, len(fresh))]
+		model := Fit(known, all, SpotSample(fr.order, labelledSet(known)))
+		rows := make([]FactRow, len(part))
+		for j, id := range part {
+			rows[j] = fr.rows[id]
+		}
+		p, _, _ := model.Predict(rows)
+		if err := a.record(ctx, r, fr, part, p, verdict, edited, audited, len(known)); err != nil {
+			return nil, err
+		}
+		for _, id := range part {
+			known = append(known, Labelled{Row: fr.rows[id], Kept: verdict[id]})
+		}
+	}
+	a.spot = SpotSample(fr.order, labelledSet(known))
+	a.model = Fit(known, all, a.spot)
+	a.labels, a.known = known, labelledSet(known)
+	return fresh, nil
+}
+
+// verdicts reads the verdicts on agent facts: the ones taken in before (known) and the fresh ones, oldest first.
+func (a *Active) verdicts(fr *factRows, seen map[string]bool) (map[string]bool, []string, []Labelled) {
+	verdict := map[string]bool{}
+	var ids []string
+	for id, t := range fr.tags {
+		tag := store.Str(t, "tag")
+		if _, ok := fr.rows[id]; ok && (tag == "ACCEPTED" || tag == "REJECTED") {
+			verdict[id] = tag == "ACCEPTED"
+			ids = append(ids, id)
+		}
+	}
+	at := func(id string) string { return store.Str(fr.tags[id], "at") }
+	sort.Slice(ids, func(i, j int) bool {
+		if at(ids[i]) != at(ids[j]) {
+			return at(ids[i]) < at(ids[j])
+		}
+		return ids[i] < ids[j]
+	})
+	var fresh []string
+	var known []Labelled
+	for _, id := range ids {
+		if seen[id] {
+			known = append(known, Labelled{Row: fr.rows[id], Kept: verdict[id]})
+		} else {
+			fresh = append(fresh, id)
+		}
+	}
+	return verdict, fresh, known
+}
+
+// labelledSet is the set of ids with a verdict.
+func labelledSet(ls []Labelled) map[string]bool {
+	out := make(map[string]bool, len(ls))
+	for _, l := range ls {
+		out[l.Row.ID] = true
+	}
+	return out
+}
+
+// record writes one learn event per fresh verdict.
+func (a *Active) record(ctx context.Context, r *Review, fr *factRows, part []string, p []float64,
+	verdict, edited, audited map[string]bool, before int) error {
+	rows := make([]store.Row, len(part))
+	for j, id := range part {
+		v := "rejected"
+		switch {
+		case verdict[id]:
+			v = "accepted"
+		case edited[id]:
+			v = "edited"
+		}
+		t := fr.tags[id]
+		rows[j] = store.Row{"fact_id": id, "label": verdict[id], "verdict": v, "p0": PriorOf(fr.rows[id].Features),
+			"p": p[j], "n_before": before, "property_id": fr.rows[id].PropertyID, "reviewer": t["by"],
+			"audit": audited[id], "decided_at": t["at"]}
+	}
+	return r.st.InsertMany(ctx, LearnEvents, rows)
+}
+
+// rescore rewrites the confidence the refit moved on the unchecked facts and keeps the snapshot and last delta.
+func (a *Active) rescore(ctx context.Context, r *Review, fr *factRows, fresh []string) (map[string]any, error) {
+	a.pool = a.pool[:0]
+	for _, id := range fr.order {
+		if fr.unchecked(id) {
+			a.pool = append(a.pool, fr.rows[id])
+		}
+	}
+	a.groups = map[string]*[2]int{}
+	for _, l := range a.labels {
+		for _, g := range GroupsOf(l.Row) {
+			if a.groups[g] == nil {
+				a.groups[g] = &[2]int{}
+			}
+			if l.Kept {
+				a.groups[g][0]++
+			} else {
+				a.groups[g][1]++
+			}
+		}
+	}
+	p, _, _ := a.model.Predict(a.pool)
+	moved := a.moved(fr, p)
+	if err := a.write(ctx, r, fr, moved); err != nil {
+		return nil, err
+	}
+	if len(fresh) == 0 && len(moved) == 0 {
+		return nil, nil
+	}
+	return a.keepDelta(ctx, r, fresh, moved, p)
+}
+
+// move is one confidence the refit changed.
+type move struct {
+	id       string
+	from     any
+	to       float64
+	fromSet  bool
+	fromRead float64
+}
+
+// moved lists the unchecked facts whose confidence moves by at least minMove (or had none).
+func (a *Active) moved(fr *factRows, p []float64) []move {
+	var out []move
+	for i, row := range a.pool {
+		old := fr.raw[row.ID]["confidence"]
+		nv := pyRound(p[i], 4)
+		of := store.Float(fr.raw[row.ID], "confidence")
+		if old == nil || math.Abs(nv-of) >= minMove {
+			out = append(out, move{id: row.ID, from: old, to: nv, fromSet: old != nil, fromRead: of})
+		}
+	}
+	return out
+}
+
+// write writes the moved confidences through the knowledge domain, under the learner's name.
+func (a *Active) write(ctx context.Context, r *Review, fr *factRows, moved []move) error {
+	if len(moved) == 0 {
+		return nil
+	}
+	conf := map[string]float64{}
+	ids := make([]string, 0, len(moved))
+	for _, m := range moved {
+		conf[m.id] = m.to
+		ids = append(ids, m.id)
+		fr.raw[m.id]["confidence"] = m.to
+	}
+	return r.graph.Rescore(ctx, conf, ids, LearnerAuthor, "confidence re-scored from review verdicts")
+}
+
+// keepDelta stores the snapshot of the refit and, after fresh verdicts, what the last one changed.
+func (a *Active) keepDelta(ctx context.Context, r *Review, fresh []string, moved []move, p []float64) (
+	map[string]any, error) {
+	down, up := 0, 0
+	for _, m := range moved {
+		if m.fromSet && m.to < m.fromRead {
+			down++
+		}
+		if m.fromSet && m.to > m.fromRead {
+			up++
+		}
+	}
+	top := append([]move(nil), moved...)
+	shift := func(m move) float64 {
+		if !m.fromSet || m.fromRead == 0 {
+			return 0
+		}
+		return math.Abs(m.to - m.fromRead)
+	}
+	sort.SliceStable(top, func(i, j int) bool { return shift(top[i]) > shift(top[j]) })
+	tops := []any{}
+	for _, m := range top[:min(8, len(top))] {
+		tops = append(tops, map[string]any{"id": m.id, "from": m.from, "to": m.to})
+	}
+	var because any
+	if len(fresh) > 0 {
+		because = fresh[len(fresh)-1]
+	}
+	now := store.Now()
+	delta := map[string]any{"at": now, "verdicts": len(fresh), "labels": len(a.labels), "moved": len(moved),
+		"down": down, "up": up, "because": because, "top": tops}
+	wrong := 0.0
+	for _, x := range p {
+		wrong += 1 - x
+	}
+	snaps, err := a.get(ctx, r, "snapshots")
+	if err != nil {
+		return nil, err
+	}
+	list, _ := snaps.([]any)
+	list = append(list, map[string]any{"n": len(a.labels), "at": now, "pool": len(a.pool),
+		"wrong_left": pyRound(wrong, 2), "moved": len(moved)})
+	if err := a.set(ctx, r, "snapshots", list[max(0, len(list)-400):]); err != nil {
+		return nil, err
+	}
+	if len(fresh) > 0 {
+		if err := a.set(ctx, r, "last", delta); err != nil {
+			return nil, err
+		}
+	}
+	return delta, nil
+}
+
+// get reads a value of the learner's state; nil when there is none.
+func (a *Active) get(ctx context.Context, r *Review, key string) (any, error) {
+	row, err := r.st.Get(ctx, LearnState, key)
+	if err != nil || row == nil {
+		return nil, err
+	}
+	return row["value"], nil
+}
+
+// set writes a value of the learner's state.
+func (a *Active) set(ctx context.Context, r *Review, key string, value any) error {
+	n, err := r.update(ctx, LearnState, expr.Eq("key", key), store.Row{"value": value})
+	if err != nil || n > 0 {
+		return err
+	}
+	_, err = r.st.Insert(ctx, LearnState, store.Row{"key": key, "value": value})
+	return err
+}
+
+// group returns the kept and wrong counts of a group.
+func (a *Active) group(g string) (int, int) {
+	if c := a.groups[g]; c != nil {
+		return c[0], c[1]
+	}
+	return 0, 0
+}
+
+// Rerank re-scores the fact items of the work queue in place by the learner, and raises properties people keep
+// rejecting. It returns how many verdicts the learner has and what the last one changed.
+func (a *Active) Rerank(ctx context.Context, r *Review, items []*QueueItem, o *registry.Ontology) (
+	map[string]any, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var facts []*QueueItem
+	var rows []FactRow
+	for _, it := range items {
+		if it.Kind == "fact" {
+			facts = append(facts, it)
+			rows = append(rows, FactRow{ID: it.ID, Features: store.Map(it.fact, "features"),
+				PropertyID: store.Str(it.fact, "property_id"), AssertionStatus: store.Str(it.fact, "assertion_status"),
+				ClassID: it.classID, Clash: it.clash, Impact: it.Parts["impact"], Risk: it.Parts["risk"]})
+		}
+	}
+	scored := map[string]Scored{}
+	for _, s := range Acquisition(a.model, rows, a.weights, 40) {
+		scored[s.ID] = s
+	}
+	labels := map[string]string{}
+	for _, p := range o.PropertyList() {
+		labels[p.ID] = p.Label
+	}
+	for i, it := range facts {
+		a.rescoreItem(it, rows[i], scored[it.ID], labels)
+	}
+	for _, it := range items {
+		if it.Kind == "property" {
+			a.raiseProperty(it)
+		}
+	}
+	last, err := a.get(ctx, r, "last")
+	return map[string]any{"labels": len(a.labels), "last": last}, err
+}
+
+// rescoreItem puts the learner's score, parts and reasons on a fact item.
+func (a *Active) rescoreItem(it *QueueItem, row FactRow, sc Scored, labels map[string]string) {
+	var keep []string
+	for _, why := range it.Reasons {
+		if !strings.HasPrefix(why, "low confidence") && why != "not reviewed yet" {
+			keep = append(keep, why)
+		}
+	}
+	it.Score = sc.Score
+	it.Parts = map[string]float64{"uncertainty": sc.Parts["wrong"]}
+	for k, v := range sc.Parts {
+		it.Parts[k] = v
+	}
+	it.Spot = sc.Spot
+	it.Learn = map[string]float64{"p": pyRound(sc.P, 3), "p0": pyRound(PriorOf(row.Features), 3),
+		"teaches": float64(sc.Teaches), "sd": pyRound(sc.SD, 2)}
+	it.Reasons = append(a.why(row, sc, labels), keep...)
+	if len(it.Reasons) == 0 {
+		it.Reasons = []string{"not reviewed yet"}
+	}
+}
+
+// why says why the learner put a fact where it is.
+func (a *Active) why(row FactRow, sc Scored, labels map[string]string) []string {
+	var why []string
+	prop := row.PropertyID
+	pl, ok := labels[prop]
+	if !ok {
+		pl = "this property"
+	}
+	pred := ""
+	if truthy(row.Features["predicate"]) {
+		pred = pyStrOf(row.Features["predicate"])
+	}
+	for _, g := range [][2]string{{"pred:" + prop + "|" + pred, "with this wording"}, {"prop:" + prop, "of " + pl}} {
+		kept, wrong := a.group(g[0])
+		if wrong >= 2 && wrong > kept {
+			why = append(why, fmt.Sprintf("people rejected %d of %d checked facts %s", wrong, kept+wrong, g[1]))
+			break
+		}
+	}
+	p0 := PriorOf(row.Features)
+	if p0-sc.P >= 0.1 {
+		why = append(why, fmt.Sprintf("confidence lowered from %.2f to %.2f by reviews", p0, sc.P))
+	} else if sc.P < 0.75 {
+		why = append(why, fmt.Sprintf("low confidence (%.2f)", sc.P))
+	}
+	if sc.Teaches >= 3 {
+		why = append(why, fmt.Sprintf("your answer re-scores about %d similar facts", sc.Teaches))
+	}
+	return why
+}
+
+// raiseProperty raises the risk of a property people keep rejecting facts of.
+func (a *Active) raiseProperty(it *QueueItem) {
+	kept, wrong := a.group("prop:" + it.ID)
+	if wrong < 3 || wrong < 2*kept {
+		return
+	}
+	it.Parts["risk"] = pyRound(math.Min(1, it.Parts["risk"]+0.6), 2)
+	it.Score = classicScore(it.Parts)
+	it.Reasons = append([]string{fmt.Sprintf("people rejected %d of %d checked facts that use it", wrong,
+		kept+wrong)}, it.Reasons...)
+}

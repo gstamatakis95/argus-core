@@ -5,6 +5,7 @@ syntax = "proto3";
 package argus.review.v1;
 
 import "argus/common/v1/common.proto";
+import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/review/v1;reviewv1";
@@ -25,6 +26,8 @@ service ReviewService {
   rpc ListProposals(ListProposalsRequest) returns (ListProposalsResponse);
   rpc Assign(AssignRequest) returns (AssignResponse);
   rpc Quality(QualityRequest) returns (QualityResponse);
+  rpc ResolveThread(ResolveThreadRequest) returns (Comment);
+  rpc DecideProposal(DecideProposalRequest) returns (Proposal);
 }
 
 enum TargetKind {
@@ -34,6 +37,10 @@ enum TargetKind {
   TARGET_KIND_ENTITY = 3;
   TARGET_KIND_FACT = 4;
   TARGET_KIND_MAPPING = 5;
+  TARGET_KIND_CLASS = 6;     // TERM is read as a class too
+  TARGET_KIND_PROPERTY = 7;  // STATEMENT is read as a property too
+  TARGET_KIND_PROPOSAL = 8;
+  TARGET_KIND_DOCUMENT = 9;
 }
 
 message Target { TargetKind kind = 1; string id = 2; }
@@ -47,10 +54,26 @@ message Item {
   string state = 6;   // open, decided
   string assignee = 7;
   google.protobuf.Timestamp created_at = 8;
+  // The work queue's view of the item (team.work_queue): score 0..100, why, the parts of the score, the owner,
+  // whether it is a spot check, and what the learner believes about it (p, p0, teaches, sd).
+  int32 score = 9;
+  repeated string reasons = 10;
+  map<string, double> parts = 11;
+  string owner = 12;
+  bool spot = 13;
+  map<string, double> learn = 14;
+  google.protobuf.Struct detail = 15;  // the fact, entity or element the item is about
 }
 
-message QueueRequest { argus.common.v1.Scope scope = 1; string member_id = 2; int32 limit = 3; }
-message QueueResponse { repeated Item items = 1; double expected_errors_left = 2; }
+// scope_filter: all, mine (owned or assigned to member_id) or unassigned. order: active (default) or classic.
+message QueueRequest {
+  argus.common.v1.Scope scope = 1; string member_id = 2; int32 limit = 3;
+  string kind = 4; string scope_filter = 5; int32 offset = 6; string order = 7;
+}
+message QueueResponse {
+  repeated Item items = 1; double expected_errors_left = 2;
+  int32 total = 3; map<string, int32> facets = 4; string order = 5; google.protobuf.Struct learned = 6;
+}
 
 enum Verdict {
   VERDICT_UNSPECIFIED = 0;
@@ -60,28 +83,72 @@ enum Verdict {
   VERDICT_SKIP = 4;
 }
 
-message DecideRequest { argus.common.v1.Scope scope = 1; string item_id = 2; Verdict verdict = 3; string note = 4; argus.common.v1.Author author = 5; bool lock = 6; }
-message DecideResponse { Item item = 1; int32 rescored = 2; }
-message TagRequest { argus.common.v1.Scope scope = 1; repeated Target targets = 2; argus.common.v1.ReviewStatus status = 3; argus.common.v1.Author author = 4; }
-message TagResponse { int32 tagged = 1; }
+// Edit is what a reviewer changes when the verdict is edit: a fact's property, object, value or status, the
+// subject's class, the class of a retype item, or the end of a contradicted fact.
+message Edit {
+  string property_id = 1; string object_id = 2; google.protobuf.Value value = 3; string assertion_status = 4;
+  string subject_class = 5; string class_id = 6; string valid_to = 7;
+}
+message DecideRequest {
+  argus.common.v1.Scope scope = 1; string item_id = 2; Verdict verdict = 3; string note = 4;
+  argus.common.v1.Author author = 5; bool lock = 6; string reason = 7; Edit edit = 8;
+}
+// status: accepted, rejected, edited or deferred; result holds what the decision did (assertion_id, merged, ...).
+message DecideResponse { Item item = 1; int32 rescored = 2; string status = 3; google.protobuf.Struct result = 4; }
+message TagRequest {
+  argus.common.v1.Scope scope = 1; repeated Target targets = 2; argus.common.v1.ReviewStatus status = 3;
+  argus.common.v1.Author author = 4;
+}
+message TagFailure { Target target = 1; string error = 2; }
+message TagResponse { int32 tagged = 1; repeated TagFailure failed = 2; }
 message CalibrateRequest { argus.common.v1.Scope scope = 1; }
-message CalibrateResponse { double ece_before = 1; double ece_after = 2; int32 verdicts = 3; }
+message CalibrateResponse {
+  double ece_before = 1; double ece_after = 2; int32 verdicts = 3; bool fitted = 4; repeated double weights = 5;
+}
 message LearningRequest { argus.common.v1.Scope scope = 1; }
-message LearningResponse { repeated string lessons = 1; map<string, double> error_rate_by_reason = 2; int32 verdicts = 3; }
+// overview is everything the Learning screen shows (active.overview), in its JSON shape.
+message LearningResponse {
+  repeated string lessons = 1; map<string, double> error_rate_by_reason = 2; int32 verdicts = 3;
+  google.protobuf.Struct overview = 4;
+}
 
-message Member { argus.common.v1.Scope scope = 1; string id = 2; string name = 3; string role = 4; repeated string areas = 5; }
+// A member of the team. token is only set when the member is made (the one time it can be shown).
+message Member {
+  argus.common.v1.Scope scope = 1; string id = 2; string name = 3; string role = 4; repeated string areas = 5;
+  string email = 6; optional bool active = 7; string token = 8; argus.common.v1.Author author = 9;
+}
 message ListMembersRequest { argus.common.v1.Scope scope = 1; }
 message ListMembersResponse { repeated Member members = 1; }
-message Comment { string id = 1; string thread_id = 2; Target target = 3; string author_id = 4; string body = 5; google.protobuf.Timestamp at = 6; bool resolved = 7; }
+message Comment {
+  string id = 1; string thread_id = 2; Target target = 3; string author_id = 4; string body = 5;
+  google.protobuf.Timestamp at = 6; bool resolved = 7; repeated string mentions = 8; string resolved_by = 9;
+}
 message CommentRequest { argus.common.v1.Scope scope = 1; Target target = 2; string thread_id = 3; string body = 4; argus.common.v1.Author author = 5; }
 message ListCommentsRequest { argus.common.v1.Scope scope = 1; Target target = 2; bool open_only = 3; }
 message ListCommentsResponse { repeated Comment comments = 1; }
-message Proposal { string id = 1; string title = 2; string body = 3; string state = 4; repeated string registry_statement_ids = 5; map<string, string> votes = 6; string author_id = 7; }
+// state: open, applied, declined or withdrawn. ops are the registry ops as JSON.
+message Proposal {
+  string id = 1; string title = 2; string body = 3; string state = 4; repeated string registry_statement_ids = 5;
+  map<string, string> votes = 6; string author_id = 7; bytes ops = 8; string base_version = 9;
+  string version_after = 10; string changeset_id = 11; string decided_by = 12; repeated string problems = 13;
+  google.protobuf.Timestamp created_at = 14;
+}
 message ProposeRequest { argus.common.v1.Scope scope = 1; string title = 2; string body = 3; bytes registry_statements = 4; argus.common.v1.Author author = 5; }
 message VoteRequest { argus.common.v1.Scope scope = 1; string proposal_id = 2; string vote = 3; argus.common.v1.Author author = 4; }
 message ListProposalsRequest { argus.common.v1.Scope scope = 1; string state = 2; }
 message ListProposalsResponse { repeated Proposal proposals = 1; }
-message AssignRequest { argus.common.v1.Scope scope = 1; repeated Target targets = 2; string member_id = 3; }
+message AssignRequest {
+  argus.common.v1.Scope scope = 1; repeated Target targets = 2; string member_id = 3; string note = 4;
+  argus.common.v1.Author author = 5;
+}
 message AssignResponse { int32 assigned = 1; }
 message QualityRequest { argus.common.v1.Scope scope = 1; }
-message QualityResponse { map<string, double> metrics = 1; }
+message QualityResponse { map<string, double> metrics = 1; google.protobuf.Struct report = 2; }
+message ResolveThreadRequest {
+  argus.common.v1.Scope scope = 1; string thread_id = 2; bool resolved = 3; argus.common.v1.Author author = 4;
+}
+// action: apply, decline or withdraw.
+message DecideProposalRequest {
+  argus.common.v1.Scope scope = 1; string proposal_id = 2; string action = 3; string note = 4;
+  argus.common.v1.Author author = 5;
+}
