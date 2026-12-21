@@ -1,6 +1,6 @@
 # Human-in-the-loop ontology service: architecture
 
-> **Storage superseded (21 December 2026).** The current design is in [00-design-overview.md](00-design-overview.md): Postgres (single instance, then Citus, optional read replicas) is the source of truth, Elasticsearch handles text and vector search instead of pgvector, a transactional outbox relay syncs them without Kafka, no batch jobs, local Kubernetes first and Cloudflare later. The pipeline and review sections below still hold, apart from the 15 December change above.
+> **Storage superseded (21 December 2026).** The current design is in [00-design-overview.md](00-design-overview.md): Postgres (one instance, RDS in production, optional read replicas; Citus deferred) is the source of truth, OpenSearch handles text and vector search instead of pgvector, a transactional outbox relay syncs them without Kafka, no batch jobs, end to end in local Kubernetes, and in production Cloudflare (edge) plus AWS (data and compute), observed with Datadog. The pipeline and review sections below still hold, apart from the 15 December change above.
 
 > **Change of 15 December 2026 (after this snapshot).** This doc says every schema change is reviewed before it applies and that only confident facts auto-commit. That is no longer the default. Schema changes and facts are available at once, tagged UNREVIEWED, and people fix, modify, resolve and update afterwards; their edits are locked against later agent runs. The gated flow is still available as a setting. See [04-implementation.md](04-implementation.md).
 
@@ -33,7 +33,7 @@ flowchart LR
   ING --> POP["Population loop (ABox)<br/>closed extraction, ground,<br/>resolve, validate"]
   DISC -- "change set (every TBox op)" --> REV["Human review<br/>queue, UI, Curator agent"]
   POP -- "uncertain facts, violations" --> REV
-  POP -- "facts above calibrated threshold" --> STORE[("Postgres, then Citus<br/>versions log, TBox, ABox,<br/>evidence, outbox to Elasticsearch")]
+  POP -- "facts above calibrated threshold" --> STORE[("Postgres<br/>versions log, TBox, ABox,<br/>evidence, outbox to OpenSearch")]
   REV -- "accepted ops" --> STORE
   REV -- "rules: pin, forbid, must-merge" --> DISC
   REV -- "rules and few-shot examples" --> POP
@@ -68,7 +68,7 @@ Ingestion turns every source into immutable, revisioned `Document` records split
 1. **Connectors** implement one interface: `list_changed(since) -> [SourceRef]` and `fetch(ref) -> RawDoc`. v1 ships Confluence (REST v2, page version as revision, storage-format HTML to Markdown), transcript files (VTT, SRT, JSON with speaker and timestamp) and a generic upload endpoint.
 2. **Normalize** to a canonical Markdown body plus a segment list. Transcripts keep one segment per speaker turn with `speaker`, `role` (customer or internal, from a participant list or a classifier) and `t_start`. Confluence keeps heading paths and tables.
 3. **Redact PII** before any LLM call with a pluggable step ([Presidio](https://github.com/microsoft/presidio) by default), keeping a reversible token map in a separate table.
-4. **Chunk** by structure: whole speaker turns grouped to about 1,200 tokens (the size SCION uses) with one turn of overlap, or one Confluence section per chunk. Store chunk embeddings in Elasticsearch (updated 21 December 2026; originally pgvector).
+4. **Chunk** by structure: whole speaker turns grouped to about 1,200 tokens (the size SCION uses) with one turn of overlap, or one Confluence section per chunk. Store chunk embeddings in OpenSearch (updated 21 December 2026; originally pgvector).
 5. **Version.** A changed page creates a new revision. Facts whose evidence spans the old revision are re-validated, not deleted.
 6. **Schedule** with a durable job queue. Each document moves through `fetched → normalized → chunked → extracted → resolved`, and each step is idempotent on `(document_id, revision, pipeline_version)`.
 
@@ -107,16 +107,16 @@ The pipeline is a deterministic workflow of narrow LLM steps with typed inputs a
 
 ## Storage and versioning
 
-Postgres is the single source of truth (one instance for the demo, Citus distributed by `entity_id` later, with optional read replicas), and every row is bitemporal: an append-only `versions` log with valid and transaction intervals, plus a projection of current belief. The ontology is event-sourced on top of that, so history, diff, rollback and audit come from one mechanism. Elasticsearch is the read side for search, fed by a transactional outbox. (Updated 21 December 2026; the live doc was edited the same way.)
+Postgres is the single source of truth (one instance, RDS in production; Citus distributed by `entity_id` only if ever needed; optional read replicas), and every row is bitemporal: an append-only `versions` log with valid and transaction intervals, plus a projection of current belief. The ontology is event-sourced on top of that, so history, diff, rollback and audit come from one mechanism. OpenSearch is the read side for search, fed by a transactional outbox. (Updated 21 December 2026; the live doc was edited the same way.)
 
 | Store | Holds | Why |
 | --- | --- | --- |
-| Postgres, then Citus | Versions log, current rows, op log and change sets, locks, rules, review and team tables, edges indexed both ways, an outbox table | Transactions across schema and instances; locks hold against concurrent agent runs; agents read their own writes at once. Traversal and paths run as recursive SQL |
+| Postgres (RDS in production) | Versions log, current rows, op log and change sets, locks, rules, review and team tables, edges indexed both ways, an outbox table | Transactions across schema and instances; locks hold against concurrent agent runs; agents read their own writes at once. Traversal and paths run as recursive SQL |
 | Postgres read replicas (optional) | Copies of the above | Screens, exports and time travel without loading the primary |
-| Elasticsearch | Entities, facts, documents and chunks with BM25 and dense vectors; a versions index with both time axes; 1-hop neighbourhood documents | Full-text, vector and hybrid search, list facets. Embeddings live here only, no pgvector |
-| Outbox relay | No data of its own | Reads outbox rows written in the same transaction as each change and bulk-indexes them into Elasticsearch, idempotent by version id. Replaces Debezium and Kafka |
+| OpenSearch (Amazon OpenSearch Service in production) | Entities, facts, documents and chunks with BM25 and dense vectors; a versions index with both time axes; 1-hop neighbourhood documents | Full-text, vector and hybrid search, list facets. Embeddings live here only, no pgvector |
+| Outbox relay | No data of its own | Reads outbox rows written in the same transaction as each change and bulk-indexes them into OpenSearch, idempotent by version id. Replaces Debezium and Kafka |
 | Redis (optional) | Caches; later perhaps a graph index (adjacency per entity, Netflix-style) | Rebuildable from Postgres at any time; the graph index is an option, not a decision |
-| Object storage (R2 on Cloudflare) | Raw payloads, WAL and base backups, exports | Cheap, immutable, re-processable |
+| Object storage (S3 or R2) | Raw payloads, WAL and base backups, exports | Cheap, immutable, re-processable |
 
 **Change operations.** A change set is an ordered list of ops: `add_class`, `rename`, `set_parent`, `merge(a, b)`, `split(a, [b, c], rule)`, `deprecate`, `add_property`, `set_domain_range`, `add_constraint`, plus ABox ops `assert`, `retract`, `merge_entities`, `retype_entity`. Each op stores its inputs, author (agent run id or user id), evidence ids and rationale. Ops are invertible so a change set can be reverted.
 
@@ -126,7 +126,7 @@ Postgres is the single source of truth (one instance for the demo, Citus distrib
 - An agent run writes to its own proposal branch off a pinned base version. Review merges the accepted ops onto `main` and rebases on conflict. A conflict is two ops touching the same element id.
 - Every ABox assertion records the ontology version it was extracted under. A major bump triggers a migration job: deterministic ops (rename, merge) are rewritten in SQL, and semantic ones (split) re-run extraction only on affected evidence.
 
-**No graph database or triple store.** Decided 21 December 2026, after a Neo4j-only store was built and then ruled out. Graph queries run on Postgres and Citus; whether multi-hop traversal is fast enough, and where a Redis graph index would pay off, is being benchmarked. Until that verdict, latency claims for deep traversal are open.
+**No graph database or triple store.** Decided 21 December 2026, after a Neo4j-only store was built and then ruled out. Graph queries run as recursive SQL on Postgres; Citus and a Redis graph index are deferred until a measured need. Latency claims for deep traversal are open.
 
 ## Human review workflow
 
