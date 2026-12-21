@@ -9,12 +9,16 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/alerts"
+	"github.com/gstamatakis95/argus-core/internal/align"
+	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
@@ -22,8 +26,11 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/llm"
+	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/internal/search"
 	"github.com/gstamatakis95/argus-core/internal/settings"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
@@ -124,7 +131,30 @@ func serve(ctx context.Context, args []string) error {
 	return srv.Serve(ctx, *addr)
 }
 
-// migrate applies the queue's migrations; each domain adds its own here as it is ported.
+// domainSchemas lists each domain's Postgres schema and its own migrations (the store base comes first).
+func domainSchemas() []struct {
+	name string
+	fs   []fs.FS
+} {
+	base := store.Migrations()
+	return []struct {
+		name string
+		fs   []fs.FS
+	}{
+		{settings.Schema, settings.Migrations()},
+		{registry.Schema, []fs.FS{base, registry.Migrations()}},
+		{"ingest", []fs.FS{base, ingest.Migrations()}},
+		{"knowledge", []fs.FS{base, knowledge.Migrations()}},
+		{"extraction", []fs.FS{base, extraction.Migrations()}},
+		{llm.Schema, []fs.FS{base, llm.Migrations()}},
+		{review.DBSchema, []fs.FS{base, review.Migrations()}},
+		{search.DBSchema, []fs.FS{base, search.Migrations()}},
+		{alerts.Schema, []fs.FS{base, alerts.Migrations()}},
+		{align.Schema, []fs.FS{base, align.Migrations()}},
+	}
+}
+
+// migrate applies the queue's migrations and then every domain's, each in its own schema.
 func migrate(ctx context.Context) error {
 	u, err := databaseURL()
 	if err != nil {
@@ -135,38 +165,25 @@ func migrate(ctx context.Context) error {
 		return err
 	}
 	d.Close()
-	sd, err := settings.Open(ctx, u)
-	if err != nil {
-		return err
+	names := []string{jobs.Schema}
+	for _, sch := range domainSchemas() {
+		if err := migrateSchema(ctx, u, sch.name, sch.fs); err != nil {
+			return fmt.Errorf("migrate %s: %w", sch.name, err)
+		}
+		names = append(names, sch.name)
 	}
-	sd.Close()
-	ing, err := db.Open(ctx, u, "ingest")
-	if err != nil {
-		return err
-	}
-	defer ing.Close()
-	if err := ing.Migrate(ctx, store.Migrations(), ingest.Migrations()); err != nil {
-		return err
-	}
-	ld, err := db.Open(ctx, u, llm.Schema)
-	if err != nil {
-		return err
-	}
-	defer ld.Close()
-	if err := ld.Migrate(ctx, store.Migrations(), llm.Migrations()); err != nil {
-		return err
-	}
-	rd, err := db.Open(ctx, u, review.DBSchema)
-	if err != nil {
-		return err
-	}
-	defer rd.Close()
-	if err := rd.Migrate(ctx, store.Migrations(), review.Migrations()); err != nil {
-		return err
-	}
-	slog.Info("migrations applied", "schemas", []string{jobs.Schema, settings.Schema, "ingest", llm.Schema,
-		review.DBSchema})
+	slog.Info("migrations applied", "schemas", names)
 	return nil
+}
+
+// migrateSchema opens one schema and applies its migrations.
+func migrateSchema(ctx context.Context, url, schema string, fsys []fs.FS) error {
+	d, err := db.Open(ctx, url, schema)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.Migrate(ctx, fsys...)
 }
 
 // reap runs one pass of the job reaper.

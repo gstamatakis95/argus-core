@@ -1,0 +1,157 @@
+{
+ "schema:Organization": {
+  "id": "schema:Organization",
+  "iri": "https://schema.org/Organization",
+  "vocab": "schema",
+  "kind": "class",
+  "label": "Organization",
+  "comment": "An organization such as a school, NGO, corporation, club, etc.",
+  "path": [
+   {
+    "id": "schema:Thing",
+    "label": "Thing"
+   },
+   {
+    "id": "schema:Organization",
+    "label": "Organization"
+   }
+  ],
+  "parents": [
+   {
+    "id": "schema:Thing",
+    "label": "Thing"
+   }
+  ],
+  "vocab_name": "schema.org",
+  "properties": [
+   {
+    "id": "schema:acceptedPaymentMethod",
+    "label": "acceptedPaymentMethod"
+   },
+   {
+    "id": "schema:actionableFeedbackPolicy",
+    "label": "actionableFeedbackPolicy"
+   },
+   {
+    "id": "schema:address",
+    "label": "address"
+   },
+   {
+    "id": "schema:agentInteractionStatistic",
+    "label": "agentInteractionStatistic"
+   },
+   {
+    "id": "schema:aggregateRating",
+    "label": "aggregateRating"
+   },
+   {
+    "id": "schema:alumni",
+    "label": "alumni"
+   },
+   {
+    "id": "schema:areaServed",
+    "label": "areaServed"
+   },
+   {
+    "id": "schema:authorizedRepresentative",
+    "label": "authorizedRepresentative"
+   },
+   {
+    "id": "schema:award",
+    "label": "award"
+   },
+   {
+    "id": "schema:brand",
+    "label": "brand"
+   },
+   {
+    "id": "schema:companyRegistration",
+    "label": "companyRegistration"
+   },
+   {
+    "id": "schema:contactPoint",
+    "label": "contactPoint"
+   },
+   {
+    "id": "schema:correctionsPolicy",
+    "label": "correctionsPolicy"
+   },
+   {
+    "id": "schema:department",
+    "label": "department"
+   }
+  ],
+  "more_properties": 55,
+  "inherited_properties": 13,
+  "children": 20
+ },
+ "schema:worksFor": {
+  "id": "schema:worksFor",
+  "iri": "https://schema.org/worksFor",
+  "vocab": "schema",
+  "kind": "property",
+  "label": "worksFor",
+  "comment": "Organizations that the person works for.",
+  "path": [
+   {
+    "id": "schema:worksFor",
+    "label": "worksFor"
+   }
+  ],
+  "parents": [],
+  "vocab_name": "schema.org",
+  "domains": [
+   {
+    "id": "schema:Person",
+    "label": "Person"
+   }
+  ],
+  "ranges": [
+   {
+    "id": "schema:Organization",
+    "label": "Organization"
+   }
+  ]
+ },
+ "fibo-fbc-dae-gty:InsurancePolicy": {
+  "id": "fibo-fbc-dae-gty:InsurancePolicy",
+  "iri": "https://spec.edmcouncil.org/fibo/ontology/FBC/DebtAndEquities/Guaranty/InsurancePolicy",
+  "vocab": "fibo",
+  "kind": "class",
+  "label": "insurance policy",
+  "comment": "contract that (1) puts an indemnity cover into effect, (2) serves as a legal evidence of the insurance agreement, (3) sets out the exact terms on which the indemnity cover has been provided, and (4) states associated information such as the (a) specific risks and perils covered, (b) duration of coverage, (c) amount of premium, (d) mode of premium payment, and (e) deductibles, if any",
+  "path": [
+   {
+    "id": "cmns-pts:Situation",
+    "label": "situation"
+   },
+   {
+    "id": "fibo-fnd-agr-agr:Agreement",
+    "label": "agreement"
+   },
+   {
+    "id": "fibo-fnd-agr-ctr:Contract",
+    "label": "contract"
+   },
+   {
+    "id": "fibo-fnd-agr-ctr:WrittenContract",
+    "label": "written contract"
+   },
+   {
+    "id": "fibo-fbc-dae-gty:InsurancePolicy",
+    "label": "insurance policy"
+   }
+  ],
+  "parents": [
+   {
+    "id": "fibo-fnd-agr-ctr:WrittenContract",
+    "label": "written contract"
+   }
+  ],
+  "vocab_name": "FIBO",
+  "properties": [],
+  "more_properties": 0,
+  "inherited_properties": 20,
+  "children": 1
+ }
+}

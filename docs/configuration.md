@@ -94,6 +94,7 @@ The Go port ([doc 23](23-go-port.md)) reads `ARGUS_<NAME>` and falls back to the
 | `ARGUS_JOBS_KEEP_DONE_DAYS` | `7` | `argus reap`: finished jobs older than this are deleted. |
 | `ARGUS_SETTINGS_TTL` | `5s` | How long a process keeps a namespace's stored settings before reading them again. A Put on the same process is seen at once. |
 | `ARGUS_DEMO_ALERTS` | `true` | The alerts demo seed (`alerts.SeedDemo`): seed watches and a few calls that raise alerts; `false` leaves them out. |
+| `ARGUS_STATE_DIR` | `.ontosvc` | Local state; more standard vocabularies for alignment are read from its `vocab` folder (gzip JSON, the format of the shipped ones). |
 
 ### Namespace settings: the deployment layer
 
@@ -115,7 +116,7 @@ These set the deployment layer of the per-namespace settings ([doc 23](23-go-por
 | `ARGUS_REVIEW_MODE` | `incremental` | `incremental` (nothing waits for a person) or `gated`. |
 | `ARGUS_COMMIT_THRESHOLD` | `0.75` | Confidence at or above which an agent's change is applied without a flag. |
 | `ARGUS_UPLOAD_MAX_MB` | `50` | The largest file the workbench accepts. |
-| `ARGUS_ALIGN_EMBEDDER` | `none` | Embedder for standards alignment; `none` keeps it lexical. |
+| `ARGUS_ALIGN_EMBEDDER` | `none` | Embedder for standards alignment; `none` keeps it lexical (`auto` falls back to it; the Go build has no sentence embedder, so `m2v:` and `st:` models are refused). |
 
 ## Telemetry (opt-in, both packages)
 

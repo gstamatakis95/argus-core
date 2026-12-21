@@ -1,0 +1,200 @@
+_:Ndbd46599ad004d35a90197e1bb6d512b <https://ontosvc.example/align#confidence> "0.952"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+<https://ontosvc.example/ont/cls_8a76173fd1c74b19> <http://www.w3.org/2004/02/skos/core#closeMatch> <https://www.omg.org/spec/Commons/Organizations/Organization> .
+<https://schema.org/Person> <http://www.w3.org/2000/01/rdf-schema#label> "Person" .
+_:Ncae6621465dd49a78dff12a1e3178db8 <http://www.w3.org/2002/07/owl#annotatedSource> <https://ontosvc.example/ont/cls_0050fd29f9a14a7e> .
+<https://ontosvc.example/ont/cls_be1bddabee7b4158> <http://www.w3.org/2002/07/owl#equivalentClass> <https://schema.org/Ticket> .
+_:Ndbd46599ad004d35a90197e1bb6d512b <https://ontosvc.example/align#evidence> "our own description names this term" .
+<https://ontosvc.example/ont/prp_93498f52deac4b1b> <http://www.w3.org/2002/07/owl#equivalentProperty> <https://schema.org/jobTitle> .
+_:N522047c91b734149ade097735186b904 <http://www.w3.org/2002/07/owl#annotatedProperty> <http://www.w3.org/2004/02/skos/core#broadMatch> .
+<https://ontosvc.example/ont/prp_93498f52deac4b1b> <http://www.w3.org/2004/02/skos/core#exactMatch> <https://schema.org/jobTitle> .
+<https://spec.edmcouncil.org/fibo/ontology/FND/AgentsAndPeople/People/Person> <http://www.w3.org/2000/01/rdf-schema#label> "person" .
+_:N63a8c66152f54f8eb206dc1c39a9b6f3 <https://ontosvc.example/align#decidedBy> "dana" .
+_:N4aba99be906143949d0422e39f92b598 <https://ontosvc.example/align#confidence> "0.698"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+<https://ontosvc.example/ont/cls_9d75a2ebd600419c> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://spec.edmcouncil.org/fibo/ontology/FND/AgentsAndPeople/People/Person> .
+_:N2987f6c9bac44a7dbe84fcd01c676f74 <https://ontosvc.example/align#status> "accepted" .
+_:N831ea0a6e4684d2f8c209e0630ded077 <https://ontosvc.example/align#decidedAt> "2026-12-21T20:37:34.119000+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+_:N2987f6c9bac44a7dbe84fcd01c676f74 <http://www.w3.org/2002/07/owl#annotatedTarget> <https://schema.org/worksFor> .
+<https://ontosvc.example/ont/cls_9d75a2ebd600419c> <http://www.w3.org/2004/02/skos/core#broadMatch> <https://spec.edmcouncil.org/fibo/ontology/FND/AgentsAndPeople/People/Person> .
+<https://ontosvc.example/ont/cls_be1bddabee7b4158> <http://www.w3.org/2004/02/skos/core#exactMatch> <https://schema.org/Ticket> .
+_:N193f9d2c6bbc4569a54bdd3868b83e31 <http://www.w3.org/2002/07/owl#annotatedSource> <https://ontosvc.example/ont/cls_9d75a2ebd600419c> .
+_:N1da12bbf2de94053a65c97e76a9cd8f2 <https://ontosvc.example/align#evidence> "same name as the alias “owned by”" .
+_:N63a8c66152f54f8eb206dc1c39a9b6f3 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Axiom> .
+_:N831ea0a6e4684d2f8c209e0630ded077 <https://ontosvc.example/align#decidedBy> "dana" .
+<https://spec.edmcouncil.org/fibo/ontology/FND/Arrangements/Reporting/Request> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://spec.edmcouncil.org/fibo/> .
+_:N2987f6c9bac44a7dbe84fcd01c676f74 <https://ontosvc.example/align#decidedBy> "dana" .
+_:N831ea0a6e4684d2f8c209e0630ded077 <http://www.w3.org/2002/07/owl#annotatedSource> <https://ontosvc.example/ont/cls_8a76173fd1c74b19> .
+_:Ne802a10aa7b34f5a973a2ed0e1545978 <https://ontosvc.example/align#status> "accepted" .
+_:N2987f6c9bac44a7dbe84fcd01c676f74 <https://ontosvc.example/align#decidedAt> "2026-12-21T20:37:34.146000+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+_:N193f9d2c6bbc4569a54bdd3868b83e31 <https://ontosvc.example/align#decidedAt> "2026-12-21T20:37:34.138000+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+_:N193f9d2c6bbc4569a54bdd3868b83e31 <http://www.w3.org/2002/07/owl#annotatedProperty> <http://www.w3.org/2004/02/skos/core#broadMatch> .
+_:N2987f6c9bac44a7dbe84fcd01c676f74 <http://www.w3.org/2002/07/owl#annotatedProperty> <http://www.w3.org/2004/02/skos/core#closeMatch> .
+<https://ontosvc.example/align#decidedAt> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#AnnotationProperty> .
+_:N522047c91b734149ade097735186b904 <https://ontosvc.example/align#decidedBy> "dana" .
+_:N193f9d2c6bbc4569a54bdd3868b83e31 <http://www.w3.org/2002/07/owl#annotatedTarget> <https://spec.edmcouncil.org/fibo/ontology/FND/AgentsAndPeople/People/Person> .
+_:N9c2f94103b23492bb6c2ab4f15e15f3d <https://ontosvc.example/align#status> "accepted" .
+_:N4aba99be906143949d0422e39f92b598 <http://www.w3.org/2002/07/owl#annotatedTarget> <https://schema.org/owner> .
+_:N9336c12bb75e422baa2b3624defbdc0c <https://ontosvc.example/align#decidedBy> "dana" .
+<https://ontosvc.example/align#evidence> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#AnnotationProperty> .
+_:Ne802a10aa7b34f5a973a2ed0e1545978 <http://www.w3.org/2002/07/owl#annotatedTarget> <https://schema.org/email> .
+<https://ontosvc.example/ont/cls_9e90671900e44864> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://spec.edmcouncil.org/fibo/ontology/FND/Arrangements/Reporting/Request> .
+<https://ontosvc.example/ont/cls_af29d78aba3249c4> <http://www.w3.org/2002/07/owl#equivalentClass> <https://schema.org/Person> .
+<https://ontosvc.example/ont/prp_b5a1f0c71ded4cd6> <http://www.w3.org/2004/02/skos/core#exactMatch> <https://schema.org/email> .
+_:N9336c12bb75e422baa2b3624defbdc0c <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Axiom> .
+_:Ncae6621465dd49a78dff12a1e3178db8 <http://www.w3.org/2002/07/owl#annotatedTarget> <https://www.omg.org/spec/Commons/Organizations/Organization> .
+<https://schema.org/memberOf> <http://www.w3.org/2000/01/rdf-schema#label> "memberOf" .
+_:N4aba99be906143949d0422e39f92b598 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Axiom> .
+<https://ontosvc.example/ont/prp_8e70f80b664148bf> <http://www.w3.org/2004/02/skos/core#exactMatch> <https://schema.org/owner> .
+_:Nebce579f5d134c4e86b7f249a6a93af9 <https://ontosvc.example/align#evidence> "its domain fits the match of contact; its range fits a enum value" .
+_:N63a8c66152f54f8eb206dc1c39a9b6f3 <https://ontosvc.example/align#status> "accepted" .
+<https://spec.edmcouncil.org/fibo/ontology/FND/OwnershipAndControl/Ownership/isOwnedBy> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://spec.edmcouncil.org/fibo/> .
+_:Ncae6621465dd49a78dff12a1e3178db8 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Axiom> .
+_:Ne802a10aa7b34f5a973a2ed0e1545978 <https://ontosvc.example/align#confidence> "0.698"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+<https://ontosvc.example/ont/cls_af29d78aba3249c4> <http://www.w3.org/2004/02/skos/core#exactMatch> <https://schema.org/Person> .
+_:Ne802a10aa7b34f5a973a2ed0e1545978 <https://ontosvc.example/align#evidence> "same name" .
+<https://spec.edmcouncil.org/fibo/ontology/FND/OwnershipAndControl/Ownership/isOwnedBy> <http://www.w3.org/2000/01/rdf-schema#label> "is owned by" .
+<https://ontosvc.example/ont/prp_9e88d2a33c9d4bd0> <http://www.w3.org/2004/02/skos/core#closeMatch> <https://schema.org/memberOf> .
+_:N193f9d2c6bbc4569a54bdd3868b83e31 <https://ontosvc.example/align#status> "accepted" .
+<https://schema.org/memberOf> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://schema.org> .
+_:N9336c12bb75e422baa2b3624defbdc0c <https://ontosvc.example/align#decidedAt> "2026-12-21T20:37:34.157000+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+<https://www.omg.org/spec/Commons/Organizations/Organization> <http://www.w3.org/2000/01/rdf-schema#label> "organization" .
+_:N193f9d2c6bbc4569a54bdd3868b83e31 <https://ontosvc.example/align#decidedBy> "dana" .
+_:Nebce579f5d134c4e86b7f249a6a93af9 <http://www.w3.org/2002/07/owl#annotatedSource> <https://ontosvc.example/ont/prp_93498f52deac4b1b> .
+_:Ncae6621465dd49a78dff12a1e3178db8 <https://ontosvc.example/align#evidence> "its parent class “account” matches this term" .
+<https://schema.org/owner> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://schema.org> .
+_:Ndbd46599ad004d35a90197e1bb6d512b <https://ontosvc.example/align#decidedAt> "2026-12-21T20:37:34.115000+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+_:N1da12bbf2de94053a65c97e76a9cd8f2 <https://ontosvc.example/align#evidence> "its range fits the match of support agent" .
+<https://ontosvc.example/ont/cls_8d35e85281dc40da> <http://www.w3.org/2004/02/skos/core#broadMatch> <https://spec.edmcouncil.org/fibo/ontology/FND/AgentsAndPeople/People/Person> .
+_:Ne802a10aa7b34f5a973a2ed0e1545978 <https://ontosvc.example/align#decidedAt> "2026-12-21T20:37:34.143000+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+_:Nebce579f5d134c4e86b7f249a6a93af9 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Axiom> .
+<https://ontosvc.example/align#decidedBy> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#AnnotationProperty> .
+_:N1da12bbf2de94053a65c97e76a9cd8f2 <http://www.w3.org/2002/07/owl#annotatedSource> <https://ontosvc.example/ont/prp_8e70f80b664148bf> .
+_:N00a65d7b00544fa587473f9d8cf93e65 <https://ontosvc.example/align#evidence> "“request” is the head of the name: a broader term" .
+_:N63a8c66152f54f8eb206dc1c39a9b6f3 <http://www.w3.org/2002/07/owl#annotatedSource> <https://ontosvc.example/ont/cls_af29d78aba3249c4> .
+_:N9c2f94103b23492bb6c2ab4f15e15f3d <http://www.w3.org/2002/07/owl#annotatedProperty> <http://www.w3.org/2004/02/skos/core#exactMatch> .
+_:N1da12bbf2de94053a65c97e76a9cd8f2 <https://ontosvc.example/align#confidence> "0.65"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+_:N40081b0d44b14562b90c78455d575edf <https://ontosvc.example/align#decidedAt> "2026-12-21T20:37:34.127000+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+_:N40081b0d44b14562b90c78455d575edf <https://ontosvc.example/align#confidence> "0.819"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+_:Ndbd46599ad004d35a90197e1bb6d512b <https://ontosvc.example/align#status> "accepted" .
+_:N63a8c66152f54f8eb206dc1c39a9b6f3 <https://ontosvc.example/align#evidence> "4 of its properties exist on this term" .
+_:N1da12bbf2de94053a65c97e76a9cd8f2 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Axiom> .
+_:N522047c91b734149ade097735186b904 <https://ontosvc.example/align#status> "accepted" .
+_:N9c2f94103b23492bb6c2ab4f15e15f3d <https://ontosvc.example/align#evidence> "1 of its properties exist on this term" .
+_:N00a65d7b00544fa587473f9d8cf93e65 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Axiom> .
+_:N2987f6c9bac44a7dbe84fcd01c676f74 <https://ontosvc.example/align#confidence> "0.65"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+_:Ndbd46599ad004d35a90197e1bb6d512b <https://ontosvc.example/align#decidedBy> "dana" .
+_:N63a8c66152f54f8eb206dc1c39a9b6f3 <https://ontosvc.example/align#evidence> "same name" .
+_:N4aba99be906143949d0422e39f92b598 <https://ontosvc.example/align#decidedAt> "2026-12-21T20:37:34.152000+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+_:N00a65d7b00544fa587473f9d8cf93e65 <http://www.w3.org/2002/07/owl#annotatedSource> <https://ontosvc.example/ont/cls_9e90671900e44864> .
+_:Ndbd46599ad004d35a90197e1bb6d512b <http://www.w3.org/2002/07/owl#annotatedSource> <https://ontosvc.example/ont/cls_8a76173fd1c74b19> .
+_:N4aba99be906143949d0422e39f92b598 <https://ontosvc.example/align#status> "accepted" .
+<https://schema.org/Organization> <http://www.w3.org/2000/01/rdf-schema#label> "Organization" .
+_:N9336c12bb75e422baa2b3624defbdc0c <https://ontosvc.example/align#evidence> "its domain fits the match of support agent" .
+_:Ncae6621465dd49a78dff12a1e3178db8 <https://ontosvc.example/align#decidedBy> "dana" .
+<https://ontosvc.example/ont/cls_9e90671900e44864> <http://www.w3.org/2004/02/skos/core#broadMatch> <https://spec.edmcouncil.org/fibo/ontology/FND/Arrangements/Reporting/Request> .
+_:Nebce579f5d134c4e86b7f249a6a93af9 <http://www.w3.org/2002/07/owl#annotatedProperty> <http://www.w3.org/2004/02/skos/core#exactMatch> .
+_:N522047c91b734149ade097735186b904 <https://ontosvc.example/align#confidence> "0.809"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+_:N4aba99be906143949d0422e39f92b598 <http://www.w3.org/2002/07/owl#annotatedSource> <https://ontosvc.example/ont/prp_8e70f80b664148bf> .
+_:N00a65d7b00544fa587473f9d8cf93e65 <https://ontosvc.example/align#decidedAt> "2026-12-21T20:37:34.130000+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+_:N9c2f94103b23492bb6c2ab4f15e15f3d <https://ontosvc.example/align#decidedBy> "dana" .
+<https://ontosvc.example/ont/prp_475b9b971ba441ee> <http://www.w3.org/2004/02/skos/core#closeMatch> <https://schema.org/worksFor> .
+<https://ontosvc.example/ont/cls_0050fd29f9a14a7e> <http://www.w3.org/2004/02/skos/core#broadMatch> <https://schema.org/Organization> .
+<https://ontosvc.example/ont/prp_8e70f80b664148bf> <http://www.w3.org/2002/07/owl#equivalentProperty> <https://schema.org/owner> .
+_:N522047c91b734149ade097735186b904 <http://www.w3.org/2002/07/owl#annotatedSource> <https://ontosvc.example/ont/cls_0050fd29f9a14a7e> .
+_:N9336c12bb75e422baa2b3624defbdc0c <https://ontosvc.example/align#evidence> "same name as the alias “member of”" .
+_:N831ea0a6e4684d2f8c209e0630ded077 <https://ontosvc.example/align#evidence> "same name as the alias “organization”" .
+_:N522047c91b734149ade097735186b904 <https://ontosvc.example/align#decidedAt> "2026-12-21T20:37:34.122000+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+_:N4aba99be906143949d0422e39f92b598 <https://ontosvc.example/align#evidence> "same name" .
+<https://schema.org/Person> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://schema.org> .
+_:N40081b0d44b14562b90c78455d575edf <https://ontosvc.example/align#evidence> "its parent class “person” matches this term" .
+_:N9c2f94103b23492bb6c2ab4f15e15f3d <https://ontosvc.example/align#evidence> "same name" .
+_:N2987f6c9bac44a7dbe84fcd01c676f74 <http://www.w3.org/2002/07/owl#annotatedSource> <https://ontosvc.example/ont/prp_475b9b971ba441ee> .
+_:N1da12bbf2de94053a65c97e76a9cd8f2 <https://ontosvc.example/align#status> "accepted" .
+_:N1da12bbf2de94053a65c97e76a9cd8f2 <https://ontosvc.example/align#decidedBy> "dana" .
+<https://schema.org/owner> <http://www.w3.org/2000/01/rdf-schema#label> "owner" .
+_:N00a65d7b00544fa587473f9d8cf93e65 <https://ontosvc.example/align#status> "accepted" .
+<https://schema.org/Ticket> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://schema.org> .
+_:N4aba99be906143949d0422e39f92b598 <http://www.w3.org/2002/07/owl#annotatedProperty> <http://www.w3.org/2004/02/skos/core#exactMatch> .
+_:Ncae6621465dd49a78dff12a1e3178db8 <http://www.w3.org/2002/07/owl#annotatedProperty> <http://www.w3.org/2004/02/skos/core#broadMatch> .
+_:N40081b0d44b14562b90c78455d575edf <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Axiom> .
+_:N9336c12bb75e422baa2b3624defbdc0c <http://www.w3.org/2002/07/owl#annotatedTarget> <https://schema.org/memberOf> .
+_:Nebce579f5d134c4e86b7f249a6a93af9 <https://ontosvc.example/align#decidedBy> "dana" .
+<https://schema.org/worksFor> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://schema.org> .
+<https://spec.edmcouncil.org/fibo/ontology/FND/Arrangements/Reporting/Request> <http://www.w3.org/2000/01/rdf-schema#label> "request" .
+_:N831ea0a6e4684d2f8c209e0630ded077 <https://ontosvc.example/align#status> "accepted" .
+_:N63a8c66152f54f8eb206dc1c39a9b6f3 <http://www.w3.org/2002/07/owl#annotatedTarget> <https://schema.org/Person> .
+<https://ontosvc.example/ont/cls_8d35e85281dc40da> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://spec.edmcouncil.org/fibo/ontology/FND/AgentsAndPeople/People/Person> .
+_:N40081b0d44b14562b90c78455d575edf <http://www.w3.org/2002/07/owl#annotatedTarget> <https://spec.edmcouncil.org/fibo/ontology/FND/AgentsAndPeople/People/Person> .
+_:N00a65d7b00544fa587473f9d8cf93e65 <https://ontosvc.example/align#decidedBy> "dana" .
+_:N00a65d7b00544fa587473f9d8cf93e65 <https://ontosvc.example/align#confidence> "0.798"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+_:N63a8c66152f54f8eb206dc1c39a9b6f3 <https://ontosvc.example/align#decidedAt> "2026-12-21T20:37:34.133000+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+_:N2987f6c9bac44a7dbe84fcd01c676f74 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Axiom> .
+_:N40081b0d44b14562b90c78455d575edf <http://www.w3.org/2002/07/owl#annotatedProperty> <http://www.w3.org/2004/02/skos/core#broadMatch> .
+_:Nebce579f5d134c4e86b7f249a6a93af9 <https://ontosvc.example/align#evidence> "same name" .
+_:N9336c12bb75e422baa2b3624defbdc0c <https://ontosvc.example/align#status> "accepted" .
+<https://ontosvc.example/ont/cls_0050fd29f9a14a7e> <http://www.w3.org/2004/02/skos/core#broadMatch> <https://www.omg.org/spec/Commons/Organizations/Organization> .
+_:N193f9d2c6bbc4569a54bdd3868b83e31 <https://ontosvc.example/align#confidence> "0.819"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+_:N4aba99be906143949d0422e39f92b598 <https://ontosvc.example/align#evidence> "its domain fits the match of ticket; its range fits the match of support agent" .
+_:N831ea0a6e4684d2f8c209e0630ded077 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Axiom> .
+_:Ndbd46599ad004d35a90197e1bb6d512b <http://www.w3.org/2002/07/owl#annotatedProperty> <http://www.w3.org/2004/02/skos/core#closeMatch> .
+_:N9c2f94103b23492bb6c2ab4f15e15f3d <http://www.w3.org/2002/07/owl#annotatedTarget> <https://schema.org/Ticket> .
+_:N831ea0a6e4684d2f8c209e0630ded077 <http://www.w3.org/2002/07/owl#annotatedProperty> <http://www.w3.org/2004/02/skos/core#closeMatch> .
+_:Ncae6621465dd49a78dff12a1e3178db8 <https://ontosvc.example/align#decidedAt> "2026-12-21T20:37:34.125000+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+<https://schema.org/Ticket> <http://www.w3.org/2000/01/rdf-schema#label> "Ticket" .
+_:N9c2f94103b23492bb6c2ab4f15e15f3d <https://ontosvc.example/align#confidence> "0.612"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+_:N4aba99be906143949d0422e39f92b598 <https://ontosvc.example/align#decidedBy> "dana" .
+_:Nebce579f5d134c4e86b7f249a6a93af9 <http://www.w3.org/2002/07/owl#annotatedTarget> <https://schema.org/jobTitle> .
+_:N00a65d7b00544fa587473f9d8cf93e65 <https://ontosvc.example/align#evidence> "the definitions use the same words" .
+_:Ne802a10aa7b34f5a973a2ed0e1545978 <https://ontosvc.example/align#evidence> "its domain fits the match of contact; its range fits a string value" .
+_:N831ea0a6e4684d2f8c209e0630ded077 <https://ontosvc.example/align#confidence> "0.952"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+_:N40081b0d44b14562b90c78455d575edf <https://ontosvc.example/align#decidedBy> "dana" .
+_:Ndbd46599ad004d35a90197e1bb6d512b <http://www.w3.org/2002/07/owl#annotatedTarget> <https://schema.org/Organization> .
+_:N831ea0a6e4684d2f8c209e0630ded077 <https://ontosvc.example/align#evidence> "our own description names this term" .
+_:N9336c12bb75e422baa2b3624defbdc0c <http://www.w3.org/2002/07/owl#annotatedProperty> <http://www.w3.org/2004/02/skos/core#closeMatch> .
+_:N00a65d7b00544fa587473f9d8cf93e65 <http://www.w3.org/2002/07/owl#annotatedProperty> <http://www.w3.org/2004/02/skos/core#broadMatch> .
+<https://ontosvc.example/ont/cls_0050fd29f9a14a7e> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://schema.org/Organization> .
+_:Ne802a10aa7b34f5a973a2ed0e1545978 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Axiom> .
+_:Ndbd46599ad004d35a90197e1bb6d512b <https://ontosvc.example/align#evidence> "same name as the alias “organization”" .
+<https://schema.org/jobTitle> <http://www.w3.org/2000/01/rdf-schema#label> "jobTitle" .
+_:Ne802a10aa7b34f5a973a2ed0e1545978 <http://www.w3.org/2002/07/owl#annotatedProperty> <http://www.w3.org/2004/02/skos/core#exactMatch> .
+_:N522047c91b734149ade097735186b904 <https://ontosvc.example/align#evidence> "its parent class “account” matches this term" .
+<https://schema.org/worksFor> <http://www.w3.org/2000/01/rdf-schema#label> "worksFor" .
+_:N1da12bbf2de94053a65c97e76a9cd8f2 <https://ontosvc.example/align#decidedAt> "2026-12-21T20:37:34.155000+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+_:N522047c91b734149ade097735186b904 <http://www.w3.org/2002/07/owl#annotatedTarget> <https://schema.org/Organization> .
+_:Nebce579f5d134c4e86b7f249a6a93af9 <https://ontosvc.example/align#status> "accepted" .
+_:N193f9d2c6bbc4569a54bdd3868b83e31 <https://ontosvc.example/align#evidence> "its parent class “person” matches this term" .
+<https://spec.edmcouncil.org/fibo/ontology/FND/AgentsAndPeople/People/Person> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://spec.edmcouncil.org/fibo/> .
+_:N1da12bbf2de94053a65c97e76a9cd8f2 <http://www.w3.org/2002/07/owl#annotatedTarget> <https://spec.edmcouncil.org/fibo/ontology/FND/OwnershipAndControl/Ownership/isOwnedBy> .
+<https://ontosvc.example/ont/cls_8a76173fd1c74b19> <http://www.w3.org/2004/02/skos/core#closeMatch> <https://schema.org/Organization> .
+_:N2987f6c9bac44a7dbe84fcd01c676f74 <https://ontosvc.example/align#evidence> "same name as the alias “work for”" .
+_:N9336c12bb75e422baa2b3624defbdc0c <http://www.w3.org/2002/07/owl#annotatedSource> <https://ontosvc.example/ont/prp_9e88d2a33c9d4bd0> .
+_:N40081b0d44b14562b90c78455d575edf <http://www.w3.org/2002/07/owl#annotatedSource> <https://ontosvc.example/ont/cls_8d35e85281dc40da> .
+<https://schema.org/jobTitle> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://schema.org> .
+_:N193f9d2c6bbc4569a54bdd3868b83e31 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Axiom> .
+_:N9c2f94103b23492bb6c2ab4f15e15f3d <http://www.w3.org/2002/07/owl#annotatedSource> <https://ontosvc.example/ont/cls_be1bddabee7b4158> .
+_:N00a65d7b00544fa587473f9d8cf93e65 <http://www.w3.org/2002/07/owl#annotatedTarget> <https://spec.edmcouncil.org/fibo/ontology/FND/Arrangements/Reporting/Request> .
+_:N2987f6c9bac44a7dbe84fcd01c676f74 <https://ontosvc.example/align#evidence> "its domain fits the match of contact; its range fits the match of account" .
+_:N1da12bbf2de94053a65c97e76a9cd8f2 <http://www.w3.org/2002/07/owl#annotatedProperty> <http://www.w3.org/2004/02/skos/core#closeMatch> .
+<https://www.omg.org/spec/Commons/Organizations/Organization> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://spec.edmcouncil.org/fibo/> .
+_:N9c2f94103b23492bb6c2ab4f15e15f3d <https://ontosvc.example/align#decidedAt> "2026-12-21T20:37:34.141000+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+_:Ne802a10aa7b34f5a973a2ed0e1545978 <http://www.w3.org/2002/07/owl#annotatedSource> <https://ontosvc.example/ont/prp_b5a1f0c71ded4cd6> .
+_:N63a8c66152f54f8eb206dc1c39a9b6f3 <http://www.w3.org/2002/07/owl#annotatedProperty> <http://www.w3.org/2004/02/skos/core#exactMatch> .
+_:Ncae6621465dd49a78dff12a1e3178db8 <https://ontosvc.example/align#status> "accepted" .
+<https://ontosvc.example/align#status> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#AnnotationProperty> .
+_:N831ea0a6e4684d2f8c209e0630ded077 <http://www.w3.org/2002/07/owl#annotatedTarget> <https://www.omg.org/spec/Commons/Organizations/Organization> .
+_:Ne802a10aa7b34f5a973a2ed0e1545978 <https://ontosvc.example/align#decidedBy> "dana" .
+_:Nebce579f5d134c4e86b7f249a6a93af9 <https://ontosvc.example/align#confidence> "0.698"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+<https://ontosvc.example/ont/cls_0050fd29f9a14a7e> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://www.omg.org/spec/Commons/Organizations/Organization> .
+<https://schema.org/Organization> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://schema.org> .
+_:N63a8c66152f54f8eb206dc1c39a9b6f3 <https://ontosvc.example/align#confidence> "0.698"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+_:Ndbd46599ad004d35a90197e1bb6d512b <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Axiom> .
+_:Ncae6621465dd49a78dff12a1e3178db8 <https://ontosvc.example/align#confidence> "0.809"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+<https://ontosvc.example/ont/prp_8e70f80b664148bf> <http://www.w3.org/2004/02/skos/core#closeMatch> <https://spec.edmcouncil.org/fibo/ontology/FND/OwnershipAndControl/Ownership/isOwnedBy> .
+<https://ontosvc.example/ont/prp_b5a1f0c71ded4cd6> <http://www.w3.org/2002/07/owl#equivalentProperty> <https://schema.org/email> .
+<https://schema.org/email> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://schema.org> .
+_:N9336c12bb75e422baa2b3624defbdc0c <https://ontosvc.example/align#confidence> "0.65"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+<https://schema.org/email> <http://www.w3.org/2000/01/rdf-schema#label> "email" .
+_:N40081b0d44b14562b90c78455d575edf <https://ontosvc.example/align#status> "accepted" .
+_:Nebce579f5d134c4e86b7f249a6a93af9 <https://ontosvc.example/align#decidedAt> "2026-12-21T20:37:34.149000+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+<https://ontosvc.example/align#confidence> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#AnnotationProperty> .
+_:N522047c91b734149ade097735186b904 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Axiom> .
+_:N9c2f94103b23492bb6c2ab4f15e15f3d <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Axiom> .

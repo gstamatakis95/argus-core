@@ -1,0 +1,34 @@
+{
+ "works for": [
+  "schema:worksFor",
+  "schema:encodingFormat",
+  "schema:temporalCoverage",
+  "schema:validFor",
+  "schema:workHours",
+  "schema:workExample",
+  "schema:workFeatured",
+  "schema:workLocation",
+  "schema:workPerformed",
+  "schema:workPresented",
+  "schema:exampleOfWork",
+  "schema:reservationFor"
+ ],
+ "insurance policy": [
+  "fibo-fbc-dae-gty:InsurancePolicy",
+  "fibo-fbc-dae-gty:Insurer",
+  "fibo-fbc-dae-gty:Policyholder",
+  "fibo-be-tr-tr:TrustBeneficiary",
+  "fibo-fnd-law-lcap:Policy",
+  "fibo-sec-dbt-bnd:BondInsurance",
+  "fibo-fnd-law-lcap:ReportingPolicy",
+  "schema:InsuranceAgency",
+  "fibo-fbc-fct-fse:InsuranceCompany",
+  "fibo-fbc-fct-fse:InsuranceService",
+  "schema:BoardingPolicyType",
+  "schema:HealthInsurancePlan"
+ ],
+ "organisation": [],
+ "email": [
+  "fibo-fnd-plc-vrt:ElectronicMailAddress"
+ ]
+}

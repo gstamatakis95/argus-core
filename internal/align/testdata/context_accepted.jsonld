@@ -1,0 +1,89 @@
+{
+  "@context": {
+    "ont": "https://ontosvc.example/ont/",
+    "Account": "https://schema.org/Organization",
+    "Bug": "ont:cls_deab8a6b7fc54bd0",
+    "Competitor": "ont:cls_0050fd29f9a14a7e",
+    "Contact": "ont:cls_8d35e85281dc40da",
+    "Feature": "ont:cls_00fd943377354006",
+    "FeatureRequest": "ont:cls_9e90671900e44864",
+    "Integration": "ont:cls_3e46f66187564995",
+    "Issue": "ont:cls_ff3b226f1b5548ea",
+    "Outage": "ont:cls_4e875a3634234dc1",
+    "Person": "https://schema.org/Person",
+    "Plan": "ont:cls_bbfcf5ff61544786",
+    "Region": "ont:cls_b6b77cbb54244777",
+    "SupportAgent": "ont:cls_9d75a2ebd600419c",
+    "Team": "ont:cls_d203d97876ee468e",
+    "Ticket": "https://schema.org/Ticket",
+    "account": {
+      "@id": "ont:prp_34ffc03d3d1b4560",
+      "@type": "@id"
+    },
+    "annualContractValue": {
+      "@id": "ont:prp_b3bc8b12a816493f"
+    },
+    "breaks": {
+      "@id": "ont:prp_d5eb6ef2582d41c4",
+      "@type": "@id"
+    },
+    "comparingUsWith": {
+      "@id": "ont:prp_55070b6f639f4724",
+      "@type": "@id"
+    },
+    "email": {
+      "@id": "https://schema.org/email"
+    },
+    "filedOn": {
+      "@id": "ont:prp_9d698a1cf9914724",
+      "@type": "http://www.w3.org/2001/XMLSchema#date"
+    },
+    "from": {
+      "@id": "https://schema.org/worksFor",
+      "@type": "@id"
+    },
+    "jobTitle": {
+      "@id": "https://schema.org/jobTitle"
+    },
+    "monthlyPrice": {
+      "@id": "ont:prp_da37b3eec00748bc"
+    },
+    "operatesOutOf": {
+      "@id": "ont:prp_234b023675bf49e3",
+      "@type": "@id"
+    },
+    "owner": {
+      "@id": "https://schema.org/owner",
+      "@type": "@id"
+    },
+    "priority": {
+      "@id": "ont:prp_f995cb749ef04755"
+    },
+    "reliesOn": {
+      "@id": "ont:prp_526f181bbe5d4a12",
+      "@type": "@id"
+    },
+    "renewalDate": {
+      "@id": "ont:prp_949457a27a8b4d2d",
+      "@type": "http://www.w3.org/2001/XMLSchema#date"
+    },
+    "seatCount": {
+      "@id": "ont:prp_b6da90f45d2a4f22",
+      "@type": "http://www.w3.org/2001/XMLSchema#integer"
+    },
+    "severity": {
+      "@id": "ont:prp_f9debb2a722e4336"
+    },
+    "status": {
+      "@id": "ont:prp_54dcbc443d514857"
+    },
+    "subscribesTo": {
+      "@id": "ont:prp_ddbe81d37bb64627",
+      "@type": "@id"
+    },
+    "team": {
+      "@id": "https://schema.org/memberOf",
+      "@type": "@id"
+    }
+  }
+}
