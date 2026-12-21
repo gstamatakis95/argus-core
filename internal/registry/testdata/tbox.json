@@ -1,0 +1,274 @@
+{
+ "ontology": {
+  "version": "0.0.0",
+  "seq": 0,
+  "classes": [
+   {
+    "id": "c_person",
+    "label": "Persön \"quoted\"",
+    "definition": "it's a person",
+    "aliases": [],
+    "parent": null,
+    "status": "accepted",
+    "origin": "human",
+    "locked": true,
+    "disjoint_with": [
+     "c_org"
+    ],
+    "key": null,
+    "examples": [],
+    "merged_into": null,
+    "valid_from": null,
+    "valid_to": null
+   },
+   {
+    "id": "c_acc",
+    "label": "Organizations",
+    "definition": "A customer organisation that holds a contract with us, including its billing details, its seats and the people who may log in: everything a support agent needs to know before answering a ticket.",
+    "aliases": [
+     "client",
+     "customer: paying"
+    ],
+    "parent": "c_org",
+    "status": "accepted",
+    "origin": "agent",
+    "locked": false,
+    "disjoint_with": [],
+    "key": null,
+    "examples": [
+     "Acme"
+    ],
+    "merged_into": null,
+    "valid_from": null,
+    "valid_to": null
+   },
+   {
+    "id": "c_org",
+    "label": "organization",
+    "definition": "A legal body: company, NGO or agency.",
+    "aliases": [],
+    "parent": null,
+    "status": "accepted",
+    "origin": "seed",
+    "locked": false,
+    "disjoint_with": [
+     "c_person"
+    ],
+    "key": "p_name",
+    "examples": [],
+    "merged_into": null,
+    "valid_from": null,
+    "valid_to": null
+   },
+   {
+    "id": "c_plan",
+    "label": "plan",
+    "definition": "",
+    "aliases": [],
+    "parent": null,
+    "status": "accepted",
+    "origin": "agent",
+    "locked": false,
+    "disjoint_with": [
+     "c_plan"
+    ],
+    "key": "p_gone",
+    "examples": [],
+    "merged_into": null,
+    "valid_from": "2026-01-01",
+    "valid_to": null
+   },
+   {
+    "id": "c_team",
+    "label": "team",
+    "definition": "",
+    "aliases": [],
+    "parent": "c_gone",
+    "status": "accepted",
+    "origin": "agent",
+    "locked": false,
+    "disjoint_with": [],
+    "key": null,
+    "examples": [],
+    "merged_into": null,
+    "valid_from": null,
+    "valid_to": null
+   },
+   {
+    "id": "c_loop1",
+    "label": "loop one",
+    "parent": "c_loop2"
+   },
+   {
+    "id": "c_loop2",
+    "label": "loop two",
+    "parent": "c_loop1"
+   }
+  ],
+  "properties": [
+   {
+    "id": "p_name",
+    "kind": "data",
+    "label": "name",
+    "domain": "c_gone",
+    "range": "string",
+    "definition": "",
+    "aliases": [],
+    "cardinality": "many",
+    "inverse": null,
+    "enum_values": [],
+    "unit": null,
+    "status": "accepted",
+    "origin": "agent",
+    "locked": false,
+    "merged_into": null,
+    "valid_from": null,
+    "valid_to": null
+   },
+   {
+    "id": "p_owner",
+    "kind": "object",
+    "label": "owned by",
+    "domain": "c_acc",
+    "range": "c_person",
+    "definition": "",
+    "aliases": [],
+    "cardinality": "many",
+    "inverse": "p_sub",
+    "enum_values": [],
+    "unit": null,
+    "status": "accepted",
+    "origin": "agent",
+    "locked": false,
+    "merged_into": null,
+    "valid_from": "2026-02-01T10:00:00.000000+00:00",
+    "valid_to": "2027-01-01"
+   },
+   {
+    "id": "p_seats",
+    "kind": "data",
+    "label": "seat count",
+    "domain": "c_acc",
+    "range": "integer",
+    "definition": "yes",
+    "aliases": [],
+    "cardinality": "one",
+    "inverse": null,
+    "enum_values": [],
+    "unit": "seats",
+    "status": "accepted",
+    "origin": "agent",
+    "locked": false,
+    "merged_into": null,
+    "valid_from": null,
+    "valid_to": null
+   },
+   {
+    "id": "p_since",
+    "kind": "data",
+    "label": "since",
+    "domain": "c_org",
+    "range": "date",
+    "definition": "",
+    "aliases": [],
+    "cardinality": "many",
+    "inverse": null,
+    "enum_values": [],
+    "unit": null,
+    "status": "accepted",
+    "origin": "agent",
+    "locked": false,
+    "merged_into": null,
+    "valid_from": null,
+    "valid_to": null
+   },
+   {
+    "id": "p_sub",
+    "kind": "object",
+    "label": "subscribes to",
+    "domain": "c_acc",
+    "range": "c_gone",
+    "definition": "",
+    "aliases": [
+     "~on plan"
+    ],
+    "cardinality": "one",
+    "inverse": null,
+    "enum_values": [],
+    "unit": null,
+    "status": "accepted",
+    "origin": "agent",
+    "locked": false,
+    "merged_into": null,
+    "valid_from": null,
+    "valid_to": null
+   },
+   {
+    "id": "p_tier",
+    "kind": "data",
+    "label": "tier",
+    "domain": "c_plan",
+    "range": "enum",
+    "definition": "",
+    "aliases": [],
+    "cardinality": "many",
+    "inverse": null,
+    "enum_values": [
+     "gold",
+     "silver",
+     "1.0",
+     "null"
+    ],
+    "unit": null,
+    "status": "accepted",
+    "origin": "agent",
+    "locked": false,
+    "merged_into": null,
+    "valid_from": null,
+    "valid_to": null
+   }
+  ]
+ },
+ "violations": [
+  {
+   "check": "acyclic",
+   "target": "c_loop1",
+   "detail": "cycle through loop one"
+  },
+  {
+   "check": "acyclic",
+   "target": "c_loop2",
+   "detail": "cycle through loop two"
+  },
+  {
+   "check": "disjoint",
+   "target": "c_plan",
+   "detail": "plan is disjoint with its own ancestor"
+  },
+  {
+   "check": "tbox_refs",
+   "target": "c_plan",
+   "detail": "plan: key property missing"
+  },
+  {
+   "check": "tbox_refs",
+   "target": "c_team",
+   "detail": "team: parent c_gone is not an active class"
+  },
+  {
+   "check": "tbox_refs",
+   "target": "c_org",
+   "detail": "duplicate class label organization"
+  },
+  {
+   "check": "tbox_refs",
+   "target": "p_name",
+   "detail": "name: domain is not an active class"
+  },
+  {
+   "check": "tbox_refs",
+   "target": "p_sub",
+   "detail": "subscribes to: range is not an active class"
+  }
+ ]
+}

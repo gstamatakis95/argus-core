@@ -1,0 +1,241 @@
+{
+ "changesets": [
+  "cha_6513270e269e0d37",
+  "cha_2217beaddbc496cb"
+ ],
+ "change_ops": [
+  [
+   "cha_2217beaddbc496cb",
+   0,
+   "cha_8f6d05584ef8aa38",
+   "accepted",
+   null
+  ],
+  [
+   "cha_2217beaddbc496cb",
+   1,
+   "cha_ae97ba94d0eda82f",
+   "skipped",
+   "missing: unknown any 'nope'"
+  ],
+  [
+   "cha_6513270e269e0d37",
+   0,
+   "cha_36f675cc81e74ef5",
+   "accepted",
+   null
+  ],
+  [
+   "cha_6513270e269e0d37",
+   1,
+   "cha_1600a35a099950d8",
+   "accepted",
+   null
+  ],
+  [
+   "cha_6513270e269e0d37",
+   2,
+   "cha_6b0d549b6f03675a",
+   "accepted",
+   null
+  ],
+  [
+   "cha_6513270e269e0d37",
+   3,
+   "cha_3d9c172411e20b8f",
+   "accepted",
+   null
+  ]
+ ],
+ "versions": [
+  [
+   "change_ops",
+   "cha_1600a35a099950d8",
+   "v_0f21ddb66cad4a26"
+  ],
+  [
+   "change_ops",
+   "cha_36f675cc81e74ef5",
+   "v_8d116ece1738f7d9"
+  ],
+  [
+   "change_ops",
+   "cha_3d9c172411e20b8f",
+   "v_f28c105d1fb17c23"
+  ],
+  [
+   "change_ops",
+   "cha_6b0d549b6f03675a",
+   "v_90c192cfd3ac94af"
+  ],
+  [
+   "change_ops",
+   "cha_8f6d05584ef8aa38",
+   "v_1a61dbe22e44158b"
+  ],
+  [
+   "change_ops",
+   "cha_ae97ba94d0eda82f",
+   "v_923a736994e3bf91"
+  ],
+  [
+   "change_sets",
+   "cha_2217beaddbc496cb",
+   "v_301850c5a38fd547"
+  ],
+  [
+   "change_sets",
+   "cha_2217beaddbc496cb",
+   "v_6b4cb2424a23d596"
+  ],
+  [
+   "change_sets",
+   "cha_6513270e269e0d37",
+   "v_0c5c7fd0a6a3a450"
+  ],
+  [
+   "change_sets",
+   "cha_6513270e269e0d37",
+   "v_a170b33839263059"
+  ],
+  [
+   "class",
+   "c_acc",
+   "v_1818e811892f902b"
+  ],
+  [
+   "class",
+   "c_org",
+   "v_d23f0824128b2f33"
+  ],
+  [
+   "class",
+   "cls_3898d190f9ebdacc",
+   "v_8a6a63ec24ede6a4"
+  ],
+  [
+   "class",
+   "cls_8e81973e0becd7b0",
+   "v_922766581e27a1c0"
+  ],
+  [
+   "class",
+   "cls_f2a74de452e6b438",
+   "v_9531985d5d9dc9f8"
+  ],
+  [
+   "property",
+   "p_sub",
+   "v_e8e25d940ed90475"
+  ]
+ ],
+ "ontology": {
+  "version": "1.0.0",
+  "seq": 5,
+  "classes": [
+   {
+    "id": "cls_3898d190f9ebdacc",
+    "label": "a1",
+    "definition": "",
+    "aliases": [],
+    "parent": "c_acc",
+    "status": "accepted",
+    "origin": "human",
+    "locked": true,
+    "disjoint_with": [],
+    "key": null,
+    "examples": [],
+    "merged_into": null,
+    "valid_from": null,
+    "valid_to": null
+   },
+   {
+    "id": "cls_8e81973e0becd7b0",
+    "label": "a2",
+    "definition": "",
+    "aliases": [],
+    "parent": "c_acc",
+    "status": "accepted",
+    "origin": "human",
+    "locked": true,
+    "disjoint_with": [],
+    "key": null,
+    "examples": [],
+    "merged_into": null,
+    "valid_from": null,
+    "valid_to": null
+   },
+   {
+    "id": "c_acc",
+    "label": "account",
+    "definition": "",
+    "aliases": [
+     "client"
+    ],
+    "parent": "c_org",
+    "status": "accepted",
+    "origin": "human",
+    "locked": true,
+    "disjoint_with": [],
+    "key": null,
+    "examples": [],
+    "merged_into": null,
+    "valid_from": null,
+    "valid_to": null
+   },
+   {
+    "id": "c_org",
+    "label": "organization",
+    "definition": "",
+    "aliases": [],
+    "parent": null,
+    "status": "accepted",
+    "origin": "human",
+    "locked": true,
+    "disjoint_with": [],
+    "key": null,
+    "examples": [],
+    "merged_into": null,
+    "valid_from": null,
+    "valid_to": null
+   },
+   {
+    "id": "cls_f2a74de452e6b438",
+    "label": "plan",
+    "definition": "",
+    "aliases": [],
+    "parent": null,
+    "status": "accepted",
+    "origin": "human",
+    "locked": true,
+    "disjoint_with": [],
+    "key": null,
+    "examples": [],
+    "merged_into": null,
+    "valid_from": null,
+    "valid_to": null
+   }
+  ],
+  "properties": [
+   {
+    "id": "p_sub",
+    "kind": "object",
+    "label": "subscribes to",
+    "domain": "c_acc",
+    "range": "c_org",
+    "definition": "",
+    "aliases": [],
+    "cardinality": "one",
+    "inverse": null,
+    "enum_values": [],
+    "unit": null,
+    "status": "accepted",
+    "origin": "human",
+    "locked": true,
+    "merged_into": null,
+    "valid_from": null,
+    "valid_to": null
+   }
+  ]
+ }
+}

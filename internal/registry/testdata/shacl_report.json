@@ -1,0 +1,110 @@
+{
+ "data": "<https://ontosvc.example/id/e1> <https://ontosvc.example/ont/p_name> \"Acme\"^^<http://www.w3.org/2001/XMLSchema#string> .\n<https://ontosvc.example/id/e1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontosvc.example/ont/c_org> .\n<https://ontosvc.example/id/e1> <https://ontosvc.example/ont/p_sub> <https://ontosvc.example/id/e2> .\n<https://ontosvc.example/id/e4> <https://ontosvc.example/ont/p_since> \"2026-13-45\"^^<http://www.w3.org/2001/XMLSchema#date> .\n<https://ontosvc.example/id/e1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontosvc.example/ont/c_acc> .\n<https://ontosvc.example/id/e1> <https://ontosvc.example/ont/p_seats> \"40\"^^<http://www.w3.org/2001/XMLSchema#integer> .\n<https://ontosvc.example/id/e2> <https://ontosvc.example/ont/p_tier> \"gold\" .\n<https://ontosvc.example/id/e4> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontosvc.example/ont/c_org> .\n<https://ontosvc.example/id/e1> <http://www.w3.org/2000/01/rdf-schema#label> \"e1\" .\n<https://ontosvc.example/id/e4> <https://ontosvc.example/ont/p_since> \"2026-01-01\"^^<http://www.w3.org/2001/XMLSchema#date> .\n<https://ontosvc.example/id/e1> <https://ontosvc.example/ont/p_seats> \"7\"^^<http://www.w3.org/2001/XMLSchema#decimal> .\n<https://ontosvc.example/id/e5> <http://www.w3.org/2000/01/rdf-schema#label> \"e5\" .\n<https://ontosvc.example/id/e1> <https://ontosvc.example/ont/p_sub> <https://ontosvc.example/id/e5> .\n<https://ontosvc.example/id/e5> <https://ontosvc.example/ont/p_tier> \"silver\"@en .\n<https://ontosvc.example/id/e5> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontosvc.example/ont/c_plan> .\n<https://ontosvc.example/id/e2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontosvc.example/ont/c_plan> .\n<https://ontosvc.example/id/e9> <https://ontosvc.example/ont/p_name> \"ghost\" .\n<https://ontosvc.example/id/e4> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontosvc.example/ont/c_person> .\n<https://ontosvc.example/id/e4> <http://www.w3.org/2000/01/rdf-schema#label> \"e4\" .\n<https://ontosvc.example/id/e1> <https://ontosvc.example/ont/p_seats> \"forty\" .\n<https://ontosvc.example/id/e3> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontosvc.example/ont/c_person> .\n<https://ontosvc.example/id/e1> <https://ontosvc.example/ont/p_owner> <https://ontosvc.example/id/e2> .\n<https://ontosvc.example/id/e5> <https://ontosvc.example/ont/p_tier> \"bronze\" .\n<https://ontosvc.example/id/e3> <http://www.w3.org/2000/01/rdf-schema#label> \"e3\" .\n<https://ontosvc.example/id/e3> <https://ontosvc.example/ont/p_name> \"Dana\" .\n<https://ontosvc.example/id/e2> <http://www.w3.org/2000/01/rdf-schema#label> \"e2\" .\n",
+ "conforms": false,
+ "results": [
+  {
+   "focus": "https://ontosvc.example/id/e1",
+   "path": "https://ontosvc.example/ont/p_owner",
+   "message": "Value does not have class ont:c_person",
+   "severity": "http://www.w3.org/ns/shacl#Violation",
+   "component": "http://www.w3.org/ns/shacl#ClassConstraintComponent",
+   "value": "https://ontosvc.example/id/e2"
+  },
+  {
+   "focus": "https://ontosvc.example/id/e3",
+   "path": "None",
+   "message": "Value does not have class ont:c_org",
+   "severity": "http://www.w3.org/ns/shacl#Violation",
+   "component": "http://www.w3.org/ns/shacl#ClassConstraintComponent",
+   "value": "https://ontosvc.example/id/e3"
+  },
+  {
+   "focus": "https://ontosvc.example/id/e9",
+   "path": "None",
+   "message": "Value does not have class ont:c_org",
+   "severity": "http://www.w3.org/ns/shacl#Violation",
+   "component": "http://www.w3.org/ns/shacl#ClassConstraintComponent",
+   "value": "https://ontosvc.example/id/e9"
+  },
+  {
+   "focus": "https://ontosvc.example/id/e1",
+   "path": "https://ontosvc.example/ont/p_seats",
+   "message": "Value is not Literal with datatype xsd:integer",
+   "severity": "http://www.w3.org/ns/shacl#Violation",
+   "component": "http://www.w3.org/ns/shacl#DatatypeConstraintComponent",
+   "value": "7"
+  },
+  {
+   "focus": "https://ontosvc.example/id/e1",
+   "path": "https://ontosvc.example/ont/p_seats",
+   "message": "Value is not Literal with datatype xsd:integer",
+   "severity": "http://www.w3.org/ns/shacl#Violation",
+   "component": "http://www.w3.org/ns/shacl#DatatypeConstraintComponent",
+   "value": "forty"
+  },
+  {
+   "focus": "https://ontosvc.example/id/e4",
+   "path": "https://ontosvc.example/ont/p_since",
+   "message": "Value is not Literal with datatype xsd:date",
+   "severity": "http://www.w3.org/ns/shacl#Violation",
+   "component": "http://www.w3.org/ns/shacl#DatatypeConstraintComponent",
+   "value": "2026-13-45"
+  },
+  {
+   "focus": "https://ontosvc.example/id/e5",
+   "path": "https://ontosvc.example/ont/p_tier",
+   "message": "Value is not Literal with datatype xsd:string",
+   "severity": "http://www.w3.org/ns/shacl#Violation",
+   "component": "http://www.w3.org/ns/shacl#DatatypeConstraintComponent",
+   "value": "silver"
+  },
+  {
+   "focus": "https://ontosvc.example/id/e5",
+   "path": "https://ontosvc.example/ont/p_tier",
+   "message": "Value Literal(\"bronze\") not in list ['Literal(\"gold\")', 'Literal(\"1.0\")', 'Literal(\"silver\")', 'Literal(\"null\")']",
+   "severity": "http://www.w3.org/ns/shacl#Violation",
+   "component": "http://www.w3.org/ns/shacl#InConstraintComponent",
+   "value": "bronze"
+  },
+  {
+   "focus": "https://ontosvc.example/id/e5",
+   "path": "https://ontosvc.example/ont/p_tier",
+   "message": "Value Literal(\"silver\", lang=en) not in list ['Literal(\"gold\")', 'Literal(\"1.0\")', 'Literal(\"silver\")', 'Literal(\"null\")']",
+   "severity": "http://www.w3.org/ns/shacl#Violation",
+   "component": "http://www.w3.org/ns/shacl#InConstraintComponent",
+   "value": "silver"
+  },
+  {
+   "focus": "https://ontosvc.example/id/e1",
+   "path": "https://ontosvc.example/ont/p_seats",
+   "message": "More than 1 values on id:e1->ont:p_seats",
+   "severity": "http://www.w3.org/ns/shacl#Violation",
+   "component": "http://www.w3.org/ns/shacl#MaxCountConstraintComponent",
+   "value": null
+  },
+  {
+   "focus": "https://ontosvc.example/id/e1",
+   "path": "https://ontosvc.example/ont/p_sub",
+   "message": "More than 1 values on id:e1->ont:p_sub",
+   "severity": "http://www.w3.org/ns/shacl#Violation",
+   "component": "http://www.w3.org/ns/shacl#MaxCountConstraintComponent",
+   "value": null
+  },
+  {
+   "focus": "https://ontosvc.example/id/e4",
+   "path": "None",
+   "message": "Node id:e4 must not conform to shape [ sh:class ont:c_org ]",
+   "severity": "http://www.w3.org/ns/shacl#Violation",
+   "component": "http://www.w3.org/ns/shacl#NotConstraintComponent",
+   "value": "https://ontosvc.example/id/e4"
+  },
+  {
+   "focus": "https://ontosvc.example/id/e4",
+   "path": "None",
+   "message": "Node id:e4 must not conform to shape [ sh:class ont:c_person ]",
+   "severity": "http://www.w3.org/ns/shacl#Violation",
+   "component": "http://www.w3.org/ns/shacl#NotConstraintComponent",
+   "value": "https://ontosvc.example/id/e4"
+  }
+ ]
+}

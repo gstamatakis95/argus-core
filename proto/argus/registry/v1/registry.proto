@@ -173,7 +173,9 @@ message Deprecate {
 
 message SetValidity {
   string target = 1;
-  argus.common.v1.Validity validity = 2;
+  argus.common.v1.Validity validity = 2;  // a bound left unset keeps its value
+  bool clear_from = 3;                    // make the start unbounded
+  bool clear_to = 4;                      // make the end unbounded
 }
 
 message SetDomainRange {
@@ -205,6 +207,15 @@ message Lock {
   bool locked = 2;
 }
 
+// Restore is the inverse of an applied op, as the log records it: elements put back as they were (JSON array of
+// classes and properties) and ids the op added, removed.
+message Restore {
+  repeated string remove = 1;
+  string elements_json = 2;
+}
+
+message Noop {}
+
 message Op {
   oneof op {
     AddClass add_class = 1;
@@ -223,7 +234,11 @@ message Op {
     SetDisjoint set_disjoint = 14;
     SetKey set_key = 15;
     Lock lock = 16;
+    Restore restore = 17;
+    Noop noop = 18;
   }
+  // effective is the day the change happens in the world (any op); without it the change is a correction.
+  string effective = 19;
 }
 
 message ChangeSet {
@@ -234,12 +249,16 @@ message ChangeSet {
   repeated Op ops = 5;
   string created_at = 6;
   bool undone = 7;
+  string status = 8;  // accepted, rejected, reverted, proposed ...
+  string kind = 9;    // human, agent, seed, revert, discovery ...
+  Version base_version = 10;
 }
 
 message GetOntologyRequest {
   argus.common.v1.Scope scope = 1;
   argus.common.v1.TimePoint at = 2;
   bool include_inactive = 3;
+  Version version = 4;  // unset means the latest
 }
 message GetOntologyResponse { Ontology ontology = 1; }
 
@@ -313,6 +332,7 @@ message UndoRequest {
   argus.common.v1.Scope scope = 1;
   string change_set_id = 2;
   argus.common.v1.Author author = 3;
+  bool force = 4;  // undo even when later ops touched the same elements (they come back as failures otherwise)
 }
 
 message ListChangeSetsRequest {
@@ -337,6 +357,7 @@ message ElementChange {
   repeated string fields = 3;
   string before_json = 4;
   string after_json = 5;
+  string label = 6;
 }
 
 message DiffResponse {
@@ -368,14 +389,16 @@ message ValidateResponse {
   bool conforms = 1;
   repeated Issue issues = 2;
   map<string, int32> counts = 3;
+  Version version = 4;
 }
 
 message ExportRequest {
   argus.common.v1.Scope scope = 1;
   string format = 2;
   string mappings = 3;
-  bool review = 4;
+  optional bool review = 4;  // unset means true: the OWL export carries review status
   argus.common.v1.TimePoint at = 5;
+  Version version = 6;  // unset means the latest
 }
 message ExportResponse {
   string filename = 1;

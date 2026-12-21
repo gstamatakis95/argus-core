@@ -1,0 +1,75 @@
+<https://ontosvc.example/ont/p_tierDomainShape> <http://www.w3.org/ns/shacl#class> <https://ontosvc.example/ont/c_plan> .
+_:N8b8a5e96ce7f47d6b6d0d7d1a9a3ed3c <http://www.w3.org/ns/shacl#class> <https://ontosvc.example/ont/c_person> .
+_:N3ce53dae8f874ea8b938fd25393ebbf2 <http://www.w3.org/ns/shacl#datatype> <http://www.w3.org/2001/XMLSchema#integer> .
+<https://ontosvc.example/ont/c_accShape> <http://www.w3.org/ns/shacl#property> _:N2af62dc135eb4039beca7f6698a4f294 .
+<https://ontosvc.example/ont/c_planShape> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/shacl#NodeShape> .
+<https://ontosvc.example/ont/c_personShape> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/shacl#NodeShape> .
+_:N2af62dc135eb4039beca7f6698a4f294 <http://www.w3.org/ns/shacl#class> <https://ontosvc.example/ont/c_plan> .
+_:N3ce53dae8f874ea8b938fd25393ebbf2 <http://www.w3.org/ns/shacl#maxCount> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+_:N2af62dc135eb4039beca7f6698a4f294 <http://www.w3.org/ns/shacl#path> <https://ontosvc.example/ont/p_sub> .
+<https://ontosvc.example/ont/c_planShape> <http://www.w3.org/ns/shacl#targetClass> <https://ontosvc.example/ont/c_plan> .
+<https://ontosvc.example/ont/c_personShape> <http://www.w3.org/ns/shacl#description> "it's a person" .
+<https://ontosvc.example/ont/p_subDomainShape> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/shacl#NodeShape> .
+_:Nf435c7fad75d499eb1962bfddaee6be4 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> _:Ndd83e7bb4b124c299897dc97cd2fe156 .
+_:Nc7aa373980494c1db95c331354d597a4 <http://www.w3.org/ns/shacl#in> _:Nf435c7fad75d499eb1962bfddaee6be4 .
+<https://ontosvc.example/ont/c_orgShape> <http://www.w3.org/ns/shacl#description> "A legal body: company, NGO or agency." .
+<https://ontosvc.example/ont/p_ownerDomainShape> <http://www.w3.org/ns/shacl#class> <https://ontosvc.example/ont/c_acc> .
+<https://ontosvc.example/ont/c_accShape> <http://www.w3.org/ns/shacl#description> "A customer organisation that holds a contract with us, including its billing details, its seats and the people who may log in: everything a support agent needs to know before answering a ticket." .
+_:N2af62dc135eb4039beca7f6698a4f294 <http://www.w3.org/ns/shacl#name> "subscribes to" .
+_:N008df272df9941d7b5ccd7ec98f5fee9 <http://www.w3.org/ns/shacl#datatype> <http://www.w3.org/2001/XMLSchema#date> .
+_:N008df272df9941d7b5ccd7ec98f5fee9 <http://www.w3.org/ns/shacl#path> <https://ontosvc.example/ont/p_since> .
+<https://ontosvc.example/ont/p_sinceDomainShape> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/shacl#NodeShape> .
+<https://ontosvc.example/ont/c_planShape> <http://www.w3.org/ns/shacl#property> _:Nc7aa373980494c1db95c331354d597a4 .
+_:N392c8cbc90cc44a68db1dc6fbd7404ae <http://www.w3.org/ns/shacl#name> "name" .
+_:N3005f5def83a40abbb9fac448dd11efe <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> <http://www.w3.org/1999/02/22-rdf-syntax-ns#nil> .
+_:N392c8cbc90cc44a68db1dc6fbd7404ae <http://www.w3.org/ns/shacl#datatype> <http://www.w3.org/2001/XMLSchema#string> .
+<https://ontosvc.example/ont/c_orgShape> <http://www.w3.org/ns/shacl#property> _:N392c8cbc90cc44a68db1dc6fbd7404ae .
+<https://ontosvc.example/ont/c_personShape> <http://www.w3.org/ns/shacl#targetClass> <https://ontosvc.example/ont/c_person> .
+<https://ontosvc.example/ont/c_accShape> <http://www.w3.org/ns/shacl#name> "account" .
+<https://ontosvc.example/ont/p_seatsDomainShape> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/shacl#NodeShape> .
+<https://ontosvc.example/ont/c_accShape> <http://www.w3.org/ns/shacl#property> _:N8b8a5e96ce7f47d6b6d0d7d1a9a3ed3c .
+<https://ontosvc.example/ont/c_planShape> <http://www.w3.org/ns/shacl#name> "plan" .
+<https://ontosvc.example/ont/p_subDomainShape> <http://www.w3.org/ns/shacl#targetSubjectsOf> <https://ontosvc.example/ont/p_sub> .
+_:Nc7aa373980494c1db95c331354d597a4 <http://www.w3.org/ns/shacl#name> "tier" .
+_:N008df272df9941d7b5ccd7ec98f5fee9 <http://www.w3.org/ns/shacl#name> "since" .
+_:N4d983a0dbcaf4e3da3bd3fef2a64d976 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> "1.0" .
+_:Nc7aa373980494c1db95c331354d597a4 <http://www.w3.org/ns/shacl#path> <https://ontosvc.example/ont/p_tier> .
+<https://ontosvc.example/ont/c_accShape> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/shacl#NodeShape> .
+<https://ontosvc.example/ont/c_accShape> <http://www.w3.org/ns/shacl#targetClass> <https://ontosvc.example/ont/c_acc> .
+<https://ontosvc.example/ont/c_orgShape> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/shacl#NodeShape> .
+<https://ontosvc.example/ont/p_nameDomainShape> <http://www.w3.org/ns/shacl#targetSubjectsOf> <https://ontosvc.example/ont/p_name> .
+_:N3ce53dae8f874ea8b938fd25393ebbf2 <http://www.w3.org/ns/shacl#name> "seat count" .
+<https://ontosvc.example/ont/p_nameDomainShape> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/shacl#NodeShape> .
+<https://ontosvc.example/ont/p_subDomainShape> <http://www.w3.org/ns/shacl#class> <https://ontosvc.example/ont/c_acc> .
+<https://ontosvc.example/ont/p_seatsDomainShape> <http://www.w3.org/ns/shacl#targetSubjectsOf> <https://ontosvc.example/ont/p_seats> .
+<https://ontosvc.example/ont/c_teamShape> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/shacl#NodeShape> .
+<https://ontosvc.example/ont/c_orgShape> <http://www.w3.org/ns/shacl#not> _:N53f74aace63c41f6bcd753458563be66 .
+<https://ontosvc.example/ont/c_orgShape> <http://www.w3.org/ns/shacl#name> "organization" .
+<https://ontosvc.example/ont/p_ownerDomainShape> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/shacl#NodeShape> .
+_:Nbb067332a1ae46a295845ff9e7b5ccb5 <http://www.w3.org/ns/shacl#class> <https://ontosvc.example/ont/c_org> .
+_:N8b8a5e96ce7f47d6b6d0d7d1a9a3ed3c <http://www.w3.org/ns/shacl#path> <https://ontosvc.example/ont/p_owner> .
+<https://ontosvc.example/ont/p_ownerDomainShape> <http://www.w3.org/ns/shacl#targetSubjectsOf> <https://ontosvc.example/ont/p_owner> .
+<https://ontosvc.example/ont/c_orgShape> <http://www.w3.org/ns/shacl#property> _:N008df272df9941d7b5ccd7ec98f5fee9 .
+_:N3005f5def83a40abbb9fac448dd11efe <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> "null" .
+<https://ontosvc.example/ont/c_teamShape> <http://www.w3.org/ns/shacl#targetClass> <https://ontosvc.example/ont/c_team> .
+<https://ontosvc.example/ont/c_teamShape> <http://www.w3.org/ns/shacl#name> "team" .
+<https://ontosvc.example/ont/c_accShape> <http://www.w3.org/ns/shacl#property> _:N3ce53dae8f874ea8b938fd25393ebbf2 .
+<https://ontosvc.example/ont/c_personShape> <http://www.w3.org/ns/shacl#name> "Persön \"quoted\"" .
+<https://ontosvc.example/ont/c_orgShape> <http://www.w3.org/ns/shacl#targetClass> <https://ontosvc.example/ont/c_org> .
+_:Ndd83e7bb4b124c299897dc97cd2fe156 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> "silver" .
+_:N3ce53dae8f874ea8b938fd25393ebbf2 <http://www.w3.org/ns/shacl#path> <https://ontosvc.example/ont/p_seats> .
+_:N392c8cbc90cc44a68db1dc6fbd7404ae <http://www.w3.org/ns/shacl#path> <https://ontosvc.example/ont/p_name> .
+_:Ndd83e7bb4b124c299897dc97cd2fe156 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> _:N4d983a0dbcaf4e3da3bd3fef2a64d976 .
+<https://ontosvc.example/ont/p_tierDomainShape> <http://www.w3.org/ns/shacl#targetSubjectsOf> <https://ontosvc.example/ont/p_tier> .
+<https://ontosvc.example/ont/p_nameDomainShape> <http://www.w3.org/ns/shacl#class> <https://ontosvc.example/ont/c_org> .
+<https://ontosvc.example/ont/p_seatsDomainShape> <http://www.w3.org/ns/shacl#class> <https://ontosvc.example/ont/c_acc> .
+_:Nc7aa373980494c1db95c331354d597a4 <http://www.w3.org/ns/shacl#datatype> <http://www.w3.org/2001/XMLSchema#string> .
+_:N8b8a5e96ce7f47d6b6d0d7d1a9a3ed3c <http://www.w3.org/ns/shacl#name> "owned by" .
+_:N4d983a0dbcaf4e3da3bd3fef2a64d976 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> _:N3005f5def83a40abbb9fac448dd11efe .
+_:N53f74aace63c41f6bcd753458563be66 <http://www.w3.org/ns/shacl#class> <https://ontosvc.example/ont/c_person> .
+<https://ontosvc.example/ont/c_personShape> <http://www.w3.org/ns/shacl#not> _:Nbb067332a1ae46a295845ff9e7b5ccb5 .
+<https://ontosvc.example/ont/p_tierDomainShape> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/shacl#NodeShape> .
+_:N2af62dc135eb4039beca7f6698a4f294 <http://www.w3.org/ns/shacl#maxCount> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://ontosvc.example/ont/p_sinceDomainShape> <http://www.w3.org/ns/shacl#targetSubjectsOf> <https://ontosvc.example/ont/p_since> .
+<https://ontosvc.example/ont/p_sinceDomainShape> <http://www.w3.org/ns/shacl#class> <https://ontosvc.example/ont/c_org> .
+_:Nf435c7fad75d499eb1962bfddaee6be4 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> "gold" .

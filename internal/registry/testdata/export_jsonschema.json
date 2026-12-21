@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "extraction-1.2.3",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "entities",
+    "facts"
+  ],
+  "properties": {
+    "entities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type",
+          "quote"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "Pers\u00f6n \"quoted\"",
+              "account",
+              "organization",
+              "plan",
+              "team"
+            ]
+          },
+          "quote": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "subject",
+          "property",
+          "status",
+          "quote"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "property": {
+            "enum": [
+              "name",
+              "owned by",
+              "seat count",
+              "since",
+              "subscribes to",
+              "tier"
+            ]
+          },
+          "object": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "asserted",
+              "negated",
+              "hypothetical",
+              "requested"
+            ]
+          },
+          "quote": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "unmapped": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

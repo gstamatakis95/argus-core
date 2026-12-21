@@ -1,0 +1,538 @@
+// Persistence of the ontology (the TBox half of ontosvc/store.py and the change-set use cases of review.py): the
+// op log folds into every version, each applied op also writes a version of every class or property it changed,
+// and change sets record who changed what and why.
+
+package registry
+
+import (
+	"context"
+	"embed"
+	"errors"
+	"fmt"
+	"io/fs"
+	"reflect"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+)
+
+// Schema is the registry's Postgres schema.
+const Schema = "registry"
+
+//go:embed migrations/*.sql
+var migrationFiles embed.FS
+
+// Migrations returns the registry's own migrations (apply after store.Migrations).
+func Migrations() fs.FS {
+	sub, err := fs.Sub(migrationFiles, "migrations")
+	if err != nil {
+		panic(err)
+	}
+	return sub
+}
+
+// Tables of the registry.
+var (
+	OpLog = &store.Table{Name: "oplog", Key: "seq", Serial: true, Unversioned: true, Columns: store.Cols(
+		"seq", store.Integer, "layer", store.Text, "changeset_id", store.Text, "op", store.JSON, "inverse", store.JSON,
+		"author_kind", store.Text, "author", store.Text, "version", store.Text, "created_at", store.Text)}
+	ChangeSets = &store.Table{Name: "change_sets", Columns: store.Cols(
+		"id", store.Text, "status", store.Text, "kind", store.Text, "author", store.Text, "base_version", store.Text,
+		"version_after", store.Text, "rationale", store.Text, "run_id", store.Text, "stats", store.JSON,
+		"created_at", store.Text, "decided_at", store.Text)}
+	ChangeOps = &store.Table{Name: "change_ops", Columns: store.Cols(
+		"id", store.Text, "changeset_id", store.Text, "idx", store.Integer, "op", store.JSON, "status", store.Text,
+		"confidence", store.Real, "support", store.Integer, "evidence", store.JSON, "reason", store.Text,
+		"note", store.Text)}
+)
+
+// Store is the registry over the bitemporal store of one scope.
+type Store struct {
+	St *store.Store
+}
+
+// NewStore wraps a kit store that was opened with the registry's tables.
+func NewStore(st *store.Store) *Store {
+	return &Store{St: st}
+}
+
+// Tables lists the tables to open a kit store with.
+func Tables() []*store.Table {
+	return []*store.Table{OpLog, ChangeSets, ChangeOps}
+}
+
+// tboxLog reads the TBox op log in order.
+func (s *Store) tboxLog(ctx context.Context, where expr.Expr) ([]store.Row, error) {
+	return s.St.Rows(ctx, OpLog, store.Query{Where: expr.And(expr.Eq("layer", "tbox"), where),
+		Order: []expr.Order{expr.Asc("seq")}})
+}
+
+// Ontology folds the op log into an ontology. An empty version means the latest. Under a view the log is read up
+// to the viewed transaction time, and an element that was not valid at the viewed valid time counts as retired.
+func (s *Store) Ontology(ctx context.Context, version string) (*Ontology, error) {
+	log, err := s.tboxLog(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	p := store.ViewOf(ctx)
+	vnow := bitemporal.Today()
+	if p != nil && p.ValidAt != "" {
+		vnow = p.ValidAt
+	}
+	o, found, err := foldLog(log, version, vnow)
+	if err != nil {
+		return nil, err
+	}
+	if version == "0.0.0" {
+		return New(), nil
+	}
+	if !found {
+		return nil, &KeyError{Key: "unknown ontology version " + version}
+	}
+	if p != nil && p.ValidAt != "" {
+		retireAt(o, p.ValidAt)
+	}
+	return o, nil
+}
+
+// foldLog replays log rows up to the last op of a version (all when empty), skipping changes in the world that
+// had not happened yet at vnow.
+func foldLog(log []store.Row, version, vnow string) (*Ontology, bool, error) {
+	o := New()
+	found := version == "" || version == "0.0.0"
+	skipped := false
+	for i, r := range log {
+		op := store.Map(r, "op")
+		if eff := str(op, "effective"); eff != "" && eff > vnow {
+			skipped = true
+		} else if _, err := o.Apply(op, store.Str(r, "author_kind")); err != nil && !skipped {
+			return nil, false, err
+		}
+		v, err := ParseVersion(store.Str(r, "version"))
+		if err != nil {
+			return nil, false, err
+		}
+		o.Version, o.Seq = v, store.Int(r, "seq")
+		if version != "" && store.Str(r, "version") == version &&
+			(i+1 == len(log) || store.Str(log[i+1], "version") != version) {
+			return o, true, nil
+		}
+	}
+	return o, found, nil
+}
+
+// retireAt marks retired every element that did not apply at a valid time, and brings back one retired later.
+func retireAt(o *Ontology, at string) {
+	var els []Element
+	for _, c := range o.ClassList() {
+		els = append(els, c)
+	}
+	for _, p := range o.PropertyList() {
+		els = append(els, p)
+	}
+	for _, el := range els {
+		f := el.common()
+		switch {
+		case !bitemporal.Contains(deref(*f.ValidFrom), deref(*f.ValidTo), at):
+			*f.Status = "deprecated"
+		case *f.Status == "deprecated" && deref(*f.ValidTo) != "" && deref(*f.MergedInto) == "":
+			*f.Status = "accepted"
+		}
+	}
+}
+
+// MaxSeq is the newest sequence number of the TBox log.
+func (s *Store) MaxSeq(ctx context.Context) (int64, error) {
+	got, err := s.St.Aggregate(ctx, OpLog, expr.Eq("layer", "tbox"), store.Agg{Fn: "max", Col: "seq"})
+	if err != nil || len(got) == 0 {
+		return 0, err
+	}
+	return store.Int(store.Row{"v": got[0]}, "v"), nil
+}
+
+// VersionInfo is one version of the ontology: its change set, when it was made and how many ops it has.
+type VersionInfo struct {
+	Version     string `json:"version"`
+	ChangesetID string `json:"changeset_id"`
+	CreatedAt   string `json:"created_at"`
+	Ops         int    `json:"ops"`
+}
+
+// Versions lists every version in order.
+func (s *Store) Versions(ctx context.Context) ([]VersionInfo, error) {
+	log, err := s.tboxLog(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	var out []VersionInfo
+	idx := map[string]int{}
+	for _, r := range log {
+		v := store.Str(r, "version")
+		i, ok := idx[v]
+		if !ok {
+			i = len(out)
+			idx[v] = i
+			out = append(out, VersionInfo{Version: v, ChangesetID: store.Str(r, "changeset_id"),
+				CreatedAt: store.Str(r, "created_at")})
+		}
+		out[i].Ops++
+	}
+	return out, nil
+}
+
+// Failed is an op that was refused and why.
+type Failed struct {
+	Index int
+	Op    Op
+	Err   string
+	Code  string
+}
+
+// step is one stretch of schema change to version: the state before, after, and its effective day.
+type step struct {
+	before, after *Ontology
+	effective     string
+}
+
+// applyRun is the state of one ApplyOps call.
+type applyRun struct {
+	o, before *Ontology
+	applied   []Op
+	failed    []Failed
+	rows      []store.Row
+	steps     []step
+}
+
+// ApplyOps applies ops to the latest ontology in order. It returns the applied ops (with effective dates
+// normalised), the refused ones and the new version; nothing is written when no op applies.
+func (s *Store) ApplyOps(ctx context.Context, ops []Op, authorKind, author, changesetID string) (
+	[]Op, []Failed, string, error) {
+	o, err := s.Ontology(ctx, "")
+	if err != nil {
+		return nil, nil, "", err
+	}
+	run := &applyRun{o: o, before: o.Copy()}
+	for i, op := range ops {
+		if err := run.one(i, op, authorKind, changesetID, author); err != nil {
+			return nil, nil, "", err
+		}
+	}
+	if len(run.applied) == 0 {
+		return nil, run.failed, o.VersionString(), nil
+	}
+	version := VersionString(Bump(o.Version, BumpLevel(run.applied)))
+	return run.applied, run.failed, version, s.writeRun(ctx, run, version, authorKind, author)
+}
+
+// one applies one op of a run.
+func (r *applyRun) one(i int, op Op, kind, changesetID, author string) error {
+	if truthy(op, "effective") {
+		eff, err := bitemporal.NormTime(str(op, "effective"))
+		if err != nil {
+			return err
+		}
+		op = cloneMap(op)
+		op["effective"] = eff
+		r.steps = append(r.steps, step{before: r.before, after: r.o.Copy()})
+		r.before = r.o.Copy()
+	}
+	inv, err := r.o.Apply(op, kind)
+	var oe *OpError
+	if errors.As(err, &oe) {
+		r.failed = append(r.failed, Failed{Index: i, Op: op, Err: err.Error(), Code: oe.Code})
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	r.applied = append(r.applied, op)
+	if eff := str(op, "effective"); eff != "" {
+		r.steps = append(r.steps, step{before: r.before, after: r.o.Copy(), effective: eff})
+		r.before = r.o.Copy()
+	}
+	r.rows = append(r.rows, store.Row{"layer": "tbox", "changeset_id": nullable(changesetID), "op": op,
+		"inverse": inv, "author_kind": kind, "author": author})
+	return nil
+}
+
+// writeRun appends the run's ops to the log and versions every class and property they changed, in one
+// transaction at one transaction time.
+func (s *Store) writeRun(ctx context.Context, run *applyRun, version, authorKind, author string) error {
+	var kinds []string
+	for _, a := range run.applied {
+		if !contains(kinds, Kind(a)) {
+			kinds = append(kinds, Kind(a))
+		}
+	}
+	ctx = s.St.Acting(ctx, authorKind, author, strings.Join(kinds, ", "), true)
+	ts := store.TxOf(ctx)
+	for _, r := range run.rows {
+		r["version"], r["created_at"] = version, ts
+	}
+	return s.St.DB().InTx(ctx, s.St.Scope(), func(ctx context.Context, tx pgx.Tx) error {
+		if err := s.St.InsertMany(ctx, OpLog, run.rows); err != nil {
+			return err
+		}
+		for _, st := range append(run.steps, step{before: run.before, after: run.o}) {
+			if err := s.emitSchema(ctx, tx, st, ts); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// emitSchema writes a version of every class and property that differs between two states.
+func (s *Store) emitSchema(ctx context.Context, tx pgx.Tx, st step, ts string) error {
+	var classes, props []store.Item
+	for _, c := range st.after.ClassList() {
+		if b, ok := st.before.Classes[c.ID]; !ok || !reflect.DeepEqual(b, c) {
+			classes = append(classes, item(c.ID, c, c.ValidFrom, c.ValidTo))
+		}
+	}
+	for _, c := range st.before.ClassList() {
+		if _, ok := st.after.Classes[c.ID]; !ok {
+			classes = append(classes, store.Item{ID: c.ID})
+		}
+	}
+	for _, p := range st.after.PropertyList() {
+		if b, ok := st.before.Properties[p.ID]; !ok || !reflect.DeepEqual(b, p) {
+			props = append(props, item(p.ID, p, p.ValidFrom, p.ValidTo))
+		}
+	}
+	for _, p := range st.before.PropertyList() {
+		if _, ok := st.after.Properties[p.ID]; !ok {
+			props = append(props, store.Item{ID: p.ID})
+		}
+	}
+	if err := s.St.Emit(ctx, tx, "class", classes, false, ts, st.effective); err != nil {
+		return err
+	}
+	return s.St.Emit(ctx, tx, "property", props, false, ts, st.effective)
+}
+
+// item makes the version item of an element.
+func item(id string, el any, from, to *string) store.Item {
+	return store.Item{ID: id, Data: asMap(el), ValidFrom: deref(from), ValidTo: deref(to)}
+}
+
+// nullable maps the empty string to nil.
+func nullable(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// cloneMap copies an op deeply through JSON.
+func cloneMap(op Op) Op {
+	return store.Normalize(op).(map[string]any)
+}
+
+// Result is what applying a change set returns.
+type Result struct {
+	ChangesetID string
+	Applied     []Op
+	Failed      []Failed
+	Version     string
+	Conflicts   []store.Row
+}
+
+// fillIDs gives new classes, properties and split parts an id, as the Python human_ops does.
+func fillIDs(ops []Op) {
+	for _, op := range ops {
+		k := Kind(op)
+		if _, ok := op["id"]; !ok && (k == "add_class" || k == "add_property") {
+			prefix := "cls"
+			if k == "add_property" {
+				prefix = "prp"
+			}
+			op["id"] = textutil.NewID(prefix)
+		}
+		parts, _ := op["into"].([]any)
+		for _, part := range parts {
+			if pm, ok := part.(map[string]any); ok {
+				if _, has := pm["id"]; !has {
+					pm["id"] = textutil.NewID("cls")
+				}
+			}
+		}
+	}
+}
+
+// Change applies ops at once as one change set (Python's human_ops for a person; the same flow for an agent or a
+// seed). The change set is accepted when any op applied, rejected otherwise; each op is recorded with its status.
+func (s *Store) Change(ctx context.Context, ops []Op, authorKind, author, rationale string) (*Result, error) {
+	base, err := s.Ontology(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	fillIDs(ops)
+	kind := authorKind
+	cs, err := s.St.Insert(ctx, ChangeSets, store.Row{"status": "accepted", "kind": kind, "author": author,
+		"base_version": base.VersionString(), "rationale": rationale, "decided_at": store.Now()})
+	if err != nil {
+		return nil, err
+	}
+	applied, failed, version, err := s.ApplyOps(ctx, ops, authorKind, author, cs)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.St.InsertMany(ctx, ChangeOps, changeOpRows(cs, ops, applied, failed)); err != nil {
+		return nil, err
+	}
+	vals := store.Row{"version_after": nil, "status": "rejected"}
+	if len(applied) > 0 {
+		vals = store.Row{"version_after": version, "status": "accepted"}
+	}
+	if _, err := s.St.Update(ctx, ChangeSets, expr.Eq("id", cs), "", vals); err != nil {
+		return nil, err
+	}
+	return &Result{ChangesetID: cs, Applied: applied, Failed: failed, Version: version}, nil
+}
+
+// changeOpRows records each op of a change set: accepted when it applied, skipped with its error otherwise.
+func changeOpRows(cs string, ops, applied []Op, failed []Failed) []store.Row {
+	rows := make([]store.Row, len(ops))
+	for i, op := range ops {
+		status := "skipped"
+		for _, a := range applied {
+			if reflect.DeepEqual(store.Normalize(a), store.Normalize(op)) {
+				status = "accepted"
+			}
+		}
+		var note any
+		for _, f := range failed {
+			if f.Index == i && !truthy(op, "effective") {
+				note = f.Err
+			}
+		}
+		rows[i] = store.Row{"changeset_id": cs, "idx": i, "op": op, "confidence": 1.0, "support": 0,
+			"evidence": []any{}, "status": status, "note": note}
+	}
+	return rows
+}
+
+// DryRun applies ops to a copy of the latest ontology and reports what would fail and the version it would make.
+func (s *Store) DryRun(ctx context.Context, ops []Op, authorKind string) (*Result, *Ontology, error) {
+	o, err := s.Ontology(ctx, "")
+	if err != nil {
+		return nil, nil, err
+	}
+	fillIDs(ops)
+	sim := o.Copy()
+	res := &Result{Version: o.VersionString()}
+	for i, op := range ops {
+		_, err := sim.Apply(op, authorKind)
+		var oe *OpError
+		switch {
+		case errors.As(err, &oe):
+			res.Failed = append(res.Failed, Failed{Index: i, Op: op, Err: err.Error(), Code: oe.Code})
+		case err != nil:
+			return nil, nil, err
+		default:
+			res.Applied = append(res.Applied, op)
+		}
+	}
+	if len(res.Applied) > 0 {
+		res.Version = VersionString(Bump(o.Version, BumpLevel(res.Applied)))
+	}
+	return res, sim, nil
+}
+
+// Revert undoes a change set by applying the inverses of its ops, newest first, as a new change set. Without
+// force it refuses when a later op touched the same elements, and returns those ops as conflicts.
+func (s *Store) Revert(ctx context.Context, csID, reviewer string, force bool) (*Result, error) {
+	log, err := s.tboxLog(ctx, expr.Eq("changeset_id", csID))
+	if err != nil {
+		return nil, err
+	}
+	if len(log) == 0 {
+		return nil, &KeyError{Key: fmt.Sprintf("change set %s has no applied ops", csID)}
+	}
+	later, err := s.laterTouching(ctx, log)
+	if err != nil {
+		return nil, err
+	}
+	if len(later) > 0 && !force {
+		return &Result{Conflicts: later}, nil
+	}
+	base, err := s.Ontology(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	cs, err := s.St.Insert(ctx, ChangeSets, store.Row{"status": "accepted", "kind": "revert", "author": reviewer,
+		"rationale": "Revert " + csID, "base_version": base.VersionString(), "decided_at": store.Now()})
+	if err != nil {
+		return nil, err
+	}
+	inverse := make([]Op, 0, len(log))
+	for i := len(log) - 1; i >= 0; i-- {
+		inverse = append(inverse, store.Map(log[i], "inverse"))
+	}
+	applied, failed, version, err := s.ApplyOps(ctx, inverse, "seed", reviewer, cs)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.St.Update(ctx, ChangeSets, expr.Eq("id", cs), "", store.Row{"version_after": version}); err != nil {
+		return nil, err
+	}
+	_, err = s.St.Update(ctx, ChangeSets, expr.Eq("id", csID), "", store.Row{"status": "reverted"})
+	return &Result{ChangesetID: cs, Applied: applied, Failed: failed, Version: version}, err
+}
+
+// laterTouching returns the ops after a change set's last one that touch what it touched or added.
+func (s *Store) laterTouching(ctx context.Context, log []store.Row) ([]store.Row, error) {
+	mine := map[string]bool{}
+	for _, r := range log {
+		for _, i := range Touched(store.Map(r, "op")) {
+			mine[i] = true
+		}
+		for _, i := range strList(store.Map(r, "inverse"), "remove") {
+			mine[i] = true
+		}
+	}
+	rows, err := s.tboxLog(ctx, expr.Gt("seq", store.Int(log[len(log)-1], "seq")))
+	if err != nil {
+		return nil, err
+	}
+	var out []store.Row
+	for _, r := range rows {
+		for _, i := range Touched(store.Map(r, "op")) {
+			if mine[i] {
+				out = append(out, store.Row{"seq": r["seq"], "op": r["op"]})
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+// ChangeSetRows lists change sets, newest first.
+func (s *Store) ChangeSetRows(ctx context.Context) ([]store.Row, error) {
+	return s.St.Rows(ctx, ChangeSets, store.Query{Order: []expr.Order{expr.Desc("created_at")}})
+}
+
+// OpsOf returns the ops of a change set: its recorded ops, else the ops of the log.
+func (s *Store) OpsOf(ctx context.Context, csID string) ([]Op, error) {
+	rows, err := s.St.Rows(ctx, ChangeOps, store.Query{Where: expr.Eq("changeset_id", csID),
+		Order: []expr.Order{expr.Asc("idx")}})
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		if rows, err = s.tboxLog(ctx, expr.Eq("changeset_id", csID)); err != nil {
+			return nil, err
+		}
+	}
+	out := make([]Op, len(rows))
+	for i, r := range rows {
+		out[i] = store.Map(r, "op")
+	}
+	return out, nil
+}
