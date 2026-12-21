@@ -1,5 +1,7 @@
 # The bitemporal graph: two time axes on everything
 
+> **Storage changed again (21 December 2026).** The model is unchanged. It will live in Postgres (then Citus) again, with Elasticsearch for search fed by an outbox relay instead of Debezium and Kafka. See [00-design-overview.md](00-design-overview.md).
+
 > **Storage changed (19 December 2026).** The model below is unchanged, but it now lives in Neo4j only: the `versions` log, the current rows and the op log are nodes, and Postgres, Elasticsearch and Debezium are gone. Past points are rebuilt in memory from the `versions` log. Where this doc says Postgres or Elasticsearch, read [22-neo4j.md](22-neo4j.md).
 
 Built on 16 December 2026. This is item 1 of the list in [10-hindsight-graphiti-features.md](10-hindsight-graphiti-features.md), taken further than that list proposed: the whole model is bitemporal, not only the read path. Everything here runs without a model call, and nothing in this document was measured with one.

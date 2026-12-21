@@ -1,5 +1,7 @@
 # Neo4j as the only store
 
+> **Superseded (21 December 2026).** George ruled out graph databases. Postgres (single, then Citus) is the source of truth, Elasticsearch handles text and vector search, and an outbox relay syncs them. See [00-design-overview.md](00-design-overview.md). This doc still describes what the code on `main` runs until the move back is built.
+
 Status: built 19 December 2026 on branch `claude/project-thread-7uzjq3`. Replaces Postgres, Elasticsearch and the Debezium change stream described in [12](12-elasticsearch-and-cdc.md) and [14](14-past-reads-from-elasticsearch.md); those two docs are kept as history.
 
 George's decision (17 December 2026, confirmed on a decision card): one database, Neo4j, for everything. Keep both time axes on every row, cascade on deletion of a source, full-text and vector search, and time travel.

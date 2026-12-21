@@ -1,5 +1,7 @@
 # Past reads from Elasticsearch
 
+> **Superseded twice.** On 21 December 2026 the design returned to Postgres + Elasticsearch with an outbox relay instead of Debezium and Kafka. Past reads come from Postgres for exact answers and from the Elasticsearch versions index for search and lists. See [00-design-overview.md](00-design-overview.md).
+
 > **Superseded (19 December 2026).** Elasticsearch, Postgres and Debezium were removed; Neo4j is now the only store. See [22-neo4j.md](22-neo4j.md). This doc is kept as a record of the earlier design.
 
 Built on 17 December 2026. A request that names a point in time (`valid_at`, `tx_at`, or both) is now answered from Elasticsearch on every ordinary route. Before this change such a request fell back to Postgres: the store read the `versions` table and rebuilt the point from it. Now the version log is read from the `versions` index, the workbench reads get read models of the point built from it, and Postgres is not queried at all.

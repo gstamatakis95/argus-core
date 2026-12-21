@@ -24,6 +24,7 @@ flowchart LR
 
 Read this before trusting any number.
 
+- **Design change, 21 December 2026:** no graph database. The target store is Postgres (single, then Citus) with Elasticsearch for text and vector search, synced by an outbox relay without Kafka. The code below still runs on Neo4j until that move is built. Current design: [docs/00-design-overview.md](docs/00-design-overview.md).
 - Everything in the list under "What is here" is implemented and covered by tests. CI runs the suite twice: on the embedded SQLite store and with every store in Neo4j.
 - Scores exist for two backends on **synthetic gold data**, and for the Claude backend on five public benchmarks: the offline heuristic backend and the live Claude backend (Haiku 5.5, Opus 5.5, Fable 5.2 as judge). They prove the pipeline, the store, the review loop and the evaluation harness work end to end. Neither tells you how the service does on real calls; no real data is available.
 - **Claude backend, live, synthetic data (rerun 16 December 2026 with consensus discovery):** every hard gate passes on all four runs. Insurance passes 21 of 21 gates on both splits, SaaS 20 of 21. Strict triple F1 against the gold schema is 0.99 to 1.00 with no hallucinated fact. Seed stability of schema edges, which failed everywhere before (0.52 to 0.65 against 0.85), is now 0.93 on SaaS and 0.87 on insurance: discovery takes three independent readings of the corpus and keeps what a majority agrees on ([docs/09-consensus-discovery.md](docs/09-consensus-discovery.md)). Still failing: question coverage on SaaS (0.77 against 0.80).
@@ -52,7 +53,7 @@ ontosvc validate                      # tier 3 validity checks, exit 1 on violat
 ontosvc mcp                           # MCP server on stdio
 ```
 
-Neo4j is the service's only database: rows, links between them, both time axes, full-text and vector search. Set `ONTOSVC_DATABASE_URL=neo4j://neo4j:<password>@localhost:7687`. Without it the store is an embedded SQLite file, which is what tests, offline evaluations and a one-person demo use.
+Today Neo4j is the service's only database (the target design moves back to Postgres + Elasticsearch, see [docs/00-design-overview.md](docs/00-design-overview.md)): rows, links between them, both time axes, full-text and vector search. Set `ONTOSVC_DATABASE_URL=neo4j://neo4j:<password>@localhost:7687`. Without it the store is an embedded SQLite file, which is what tests, offline evaluations and a one-person demo use.
 
 `docker compose up -d` starts Neo4j 2026.11 and the API. `ontosvc db copy sqlite:///demo.db neo4j://...` moves an existing store. See [docs/22-neo4j.md](docs/22-neo4j.md).
 
@@ -155,7 +156,7 @@ Spend is capped. Every call is priced before it is sent at its worst case, and t
 
 ## Docs
 
-Start at [docs/README.md](docs/README.md). The as-built description is [docs/04-implementation.md](docs/04-implementation.md) the scores on synthetic data are in [docs/05-evaluation-report.md](docs/05-evaluation-report.md) and the public benchmark results in [docs/07-public-benchmarks.md](docs/07-public-benchmarks.md).
+Start at [docs/00-design-overview.md](docs/00-design-overview.md) for the current design, then [docs/README.md](docs/README.md) for the index. The as-built description is [docs/04-implementation.md](docs/04-implementation.md) the scores on synthetic data are in [docs/05-evaluation-report.md](docs/05-evaluation-report.md) and the public benchmark results in [docs/07-public-benchmarks.md](docs/07-public-benchmarks.md).
 
 ## License
 
