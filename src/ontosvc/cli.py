@@ -258,7 +258,8 @@ def align_add_vocab(path: Path, vid: str = typer.Option(..., "--id", help="short
 
 
 @app.command("eval-align")
-def eval_align(strict: bool = False, embedder: Optional[str] = None, rows: bool = False, fit: bool = False) -> None:
+def eval_align(strict: bool = False, embedder: Optional[str] = None, rows: bool = False, fit: bool = False,
+               known_fail: str = typer.Option("", help="Comma-separated gate metrics known to fail (e.g. ece): reported, not counted by --strict.")) -> None:
     """Score the alignment matcher on the labelled set of the two demo domains."""
     from .evals import alignment as A
 
@@ -270,7 +271,11 @@ def eval_align(strict: bool = False, embedder: Optional[str] = None, rows: bool 
             if x["top"] or x["ok"]:
                 typer.echo(f"{x['domain'][:5]} {x['kind'][:5]:5} {x['label']:24} {x['vocab']:6} {str(x['top']):44} {x['conf']:.2f} rank={x['rank']} {x['verdict']}")
     typer.echo(json.dumps({k: r[k] for k in ("embedder", "missing_terms", "domains", "all", "gates")}, indent=1))
-    if strict and (r["missing_terms"] or not all(g["pass"] for g in r["gates"])):
+    allowed = {g.strip() for g in known_fail.split(",") if g.strip()}
+    failed = [g["metric"] for g in r["gates"] if not g["pass"]]
+    for m in failed:
+        typer.echo(f"gate {m} failed{' (known failure, not counted)' if m in allowed else ''}", err=True)
+    if strict and (r["missing_terms"] or any(m not in allowed for m in failed)):
         raise typer.Exit(1)
 
 

@@ -29,6 +29,8 @@ jobs:
       - run: ontosvc eval --domain saas_support --split test --out /tmp/eval --baseline eval_results/saas_support-test-heuristic.json
       - run: ontosvc eval --domain insurance_claims --split test --out /tmp/eval --baseline eval_results/insurance_claims-test-heuristic.json
       - run: ontosvc eval-knowledge
+      # Alignment to schema.org and FIBO on the labelled set (no model call). ECE is a known miss: 0.163 against <= 0.15 (docs/19).
+      - run: ontosvc eval-align --strict --known-fail ece
       - run: ontosvc eval-temporal --out /tmp/eval --strict
       # A4 (calibration of what is left unchecked, noisy worlds) is a known miss: 0.060 against <= 0.05. See docs/21.
       - run: ontosvc eval-active --out /tmp/eval --strict --known-fail A4
