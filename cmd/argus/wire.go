@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/bench"
+	"github.com/gstamatakis95/argus-core/internal/evals"
 	"github.com/gstamatakis95/argus-core/internal/gateway"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
@@ -65,6 +67,9 @@ func openDomains(ctx context.Context) (*gateway.Domains, error) {
 func runServer(ctx context.Context, d *gateway.Domains, f *serveFlags) error {
 	srv := rpc.NewServer(nil)
 	srv.Mount(d.Mounts()...)
+	if u, err := databaseURL(); err == nil {
+		srv.Mount(evals.NewService(u).Mount(), bench.NewService(u).Mount())
+	}
 	gateway.Version = version
 	ui := static.App()
 	if f.static != "" {
