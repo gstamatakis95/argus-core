@@ -1,0 +1,244 @@
+// The model backend against a fake generator (tests/test_claude_backend.py): request shape, model per step,
+// one request per prompt, refusal handling, gleaning, targeted extraction and valid time.
+
+package extraction
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"sync"
+	"testing"
+
+	"google.golang.org/protobuf/types/known/structpb"
+
+	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
+)
+
+// fakeGen answers by the first key found in the system prompt.
+type fakeGen struct {
+	mu      sync.Mutex
+	answers map[string]any
+	stop    string
+	calls   []*llmv1.GenerateRequest
+}
+
+// Generate records the request and answers it.
+func (g *fakeGen) Generate(_ context.Context, req *llmv1.GenerateRequest) (*llmv1.GenerateResponse, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.calls = append(g.calls, req)
+	for k, v := range g.answers {
+		if strings.Contains(req.GetSystem(), k) {
+			b, _ := json.Marshal(v)
+			var m map[string]any
+			_ = json.Unmarshal(b, &m)
+			st, _ := structpb.NewStruct(m)
+			return &llmv1.GenerateResponse{Structured: st, StopReason: g.stop,
+				Usage: &llmv1.Usage{InputTokens: 1000, OutputTokens: 200}}, nil
+		}
+	}
+	return &llmv1.GenerateResponse{StopReason: "end_turn"}, nil
+}
+
+// userText is the user message of a request.
+func userText(r *llmv1.GenerateRequest) string {
+	return r.GetMessages()[0].GetContent()[0].GetText()
+}
+
+const modelText = "Dana: We are on the Summit plan. Sam: Acme Corp is not on the Apex plan."
+
+// modelAnswers are the canned answers per step.
+func modelAnswers() map[string]any {
+	return map[string]any{
+		"You extract knowledge": map[string]any{
+			"mentions": []any{map[string]any{"text": "Acme Corp", "type": "account"},
+				map[string]any{"text": "Summit", "type": "plan"}},
+			"facts": []any{
+				map[string]any{"subject": "Acme Corp", "subject_type": "account", "predicate": "subscribes to",
+					"object": "Summit", "object_type": "plan", "value": "", "datatype": "", "status": "asserted",
+					"quote": "We are on the Summit plan.", "speaker": "Dana", "confidence": 0.9},
+				map[string]any{"subject": "Acme Corp", "subject_type": "account", "predicate": "subscribes to",
+					"object": "Zenith", "object_type": "plan", "value": "", "datatype": "", "status": "asserted",
+					"quote": "This sentence is not in the text.", "speaker": "", "confidence": 0.9}},
+			"hints": []any{}},
+		"Two candidate ontology elements": map[string]any{"verdict": "same", "confidence": 0.93},
+		"Check one extracted fact":        map[string]any{"supported": true, "confidence": 0.88},
+	}
+}
+
+// modelChunk is the test chunk.
+func modelChunk(text string) Chunk {
+	return Chunk{ID: "c1", DocID: "d1", End: rlen(text), Text: text, SourceType: "transcript"}
+}
+
+// TestModelExtractKeepsOnlyVerbatimQuotes drops a fact with an invented quote and locates the rest.
+func TestModelExtractKeepsOnlyVerbatimQuotes(t *testing.T) {
+	g := &fakeGen{answers: modelAnswers()}
+	b := NewModel(g, DefaultModelConfig())
+	ex, err := b.Extract(context.Background(), modelChunk(modelText), &SchemaView{}, map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ex.Facts) != 1 || ex.Facts[0].Object != "Summit" {
+		t.Fatalf("facts %+v", ex.Facts)
+	}
+	f := ex.Facts[0]
+	if sl(modelText, f.Start, f.End) != "We are on the Summit plan." {
+		t.Fatalf("span %d..%d", f.Start, f.End)
+	}
+	names := map[string]bool{}
+	for _, m := range ex.Mentions {
+		names[m.Text] = true
+	}
+	if len(names) != 2 || !names["Acme Corp"] || !names["Summit"] {
+		t.Fatalf("mentions %v", names)
+	}
+	c := g.calls[0]
+	if c.GetModel().GetModel() != "claude-haiku-5-5" || c.GetContext().GetStep() != "extract" || c.GetOutputSchema() == nil {
+		t.Fatalf("request %v", c)
+	}
+	if len(g.calls) != 2 || !strings.Contains(userText(g.calls[1]), "A first pass over this text already reported") {
+		t.Fatalf("no gleaning pass: %d calls", len(g.calls))
+	}
+	if _, err := b.Extract(context.Background(), modelChunk(modelText), &SchemaView{}, map[string]any{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(g.calls) != 2 || b.Usage().CacheHits != 2 {
+		t.Fatalf("the same prompts were asked again: %d calls, %d hits", len(g.calls), b.Usage().CacheHits)
+	}
+}
+
+// TestModelSchemaStepsUseTheStrongModel resolves the judgement steps to their own default model.
+func TestModelSchemaStepsUseTheStrongModel(t *testing.T) {
+	g := &fakeGen{answers: modelAnswers()}
+	b := NewModel(g, DefaultModelConfig())
+	v, c, err := b.SameConcept(context.Background(), ConceptCard{Label: "client"}, ConceptCard{Label: "customer"})
+	if err != nil || v != "same" || c != 0.93 {
+		t.Fatalf("%s %v %v", v, c, err)
+	}
+	if m := g.calls[len(g.calls)-1].GetModel().GetModel(); m != "claude-opus-5-5" {
+		t.Fatalf("model %s", m)
+	}
+}
+
+// TestModelRefusalDegradesToTheConservativeAnswer treats a refusal as no answer.
+func TestModelRefusalDegradesToTheConservativeAnswer(t *testing.T) {
+	g := &fakeGen{answers: modelAnswers(), stop: "refusal"}
+	b := NewModel(g, DefaultModelConfig())
+	ok, c, err := b.Verify(context.Background(), &RawFact{Subject: "a", Predicate: "p", Object: "b", HasObject: true},
+		"text")
+	if err != nil || ok || c != 0 {
+		t.Fatalf("%v %v %v", ok, c, err)
+	}
+	if f := b.Failures(); len(f) != 1 || f[0]["stop_reason"] != "refusal" {
+		t.Fatalf("failures %v", f)
+	}
+}
+
+// TestModelTargetedExtractionListsThePairs puts the pairs of interest in the prompt.
+func TestModelTargetedExtractionListsThePairs(t *testing.T) {
+	g := &fakeGen{answers: modelAnswers()}
+	b := NewModel(g, DefaultModelConfig())
+	_, err := b.Extract(context.Background(), modelChunk(modelText), &SchemaView{},
+		map[string]any{"focus_pairs": []any{[]any{"Acme Corp", "Summit"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(userText(g.calls[0]), `"Acme Corp" -> "Summit"`) {
+		t.Fatal(userText(g.calls[0]))
+	}
+}
+
+const timedText = "Sam: When did you move? Dana: We moved to the Summit plan. That was on the 14th of April. " +
+	"Renewal is 3 March 2027."
+
+// timedFact is a fact answer with valid-time fields.
+func timedFact(kw map[string]any) map[string]any {
+	f := map[string]any{"subject": "Acme Corp", "subject_type": "account", "predicate": "subscribes to",
+		"object": "Summit", "object_type": "plan", "value": "", "datatype": "", "status": "asserted",
+		"quote": "We moved to the Summit plan.", "speaker": "Dana", "confidence": 0.9, "valid_from": "",
+		"valid_to": "", "time_phrase": ""}
+	for k, v := range kw {
+		f[k] = v
+	}
+	return f
+}
+
+// extractTimed extracts the timed text with one canned fact.
+func extractTimed(t *testing.T, fact map[string]any, validTime bool) (*Model, *fakeGen, *RawFact) {
+	t.Helper()
+	g := &fakeGen{answers: map[string]any{"You extract knowledge": map[string]any{"mentions": []any{},
+		"facts": []any{fact}, "hints": []any{}}}}
+	cfg := DefaultModelConfig()
+	cfg.Gleanings, cfg.ValidTime = 0, validTime
+	b := NewModel(g, cfg)
+	ex, err := b.Extract(context.Background(), modelChunk(timedText), &SchemaView{},
+		map[string]any{"date": "2026-06-09"})
+	if err != nil || len(ex.Facts) != 1 {
+		t.Fatalf("%v %v", ex, err)
+	}
+	return b, g, ex.Facts[0]
+}
+
+// TestModelKeepsAGroundedValidTime asks for valid time and keeps one said in the next sentence.
+func TestModelKeepsAGroundedValidTime(t *testing.T) {
+	b, g, f := extractTimed(t, timedFact(map[string]any{"valid_from": "2026-04-14",
+		"time_phrase": "on the 14th of April"}), true)
+	c := g.calls[0]
+	if !strings.Contains(c.GetSystem(), "Valid time.") || !strings.Contains(userText(c), "dated 2026-06-09") {
+		t.Fatal("no valid-time rule or date in the request")
+	}
+	fact := c.GetOutputSchema().AsMap()["properties"].(map[string]any)["facts"].(map[string]any)["items"].(map[string]any)
+	if _, ok := fact["properties"].(map[string]any)["valid_from"]; !ok {
+		t.Fatal("no valid_from in the schema")
+	}
+	if f.ValidFrom != "2026-04-14" || f.ValidTo != "" || f.TimePhrase != "on the 14th of April" {
+		t.Fatalf("%+v", f)
+	}
+	if s := b.TimeStats(); len(s) != 1 || s["kept"] != 1 {
+		t.Fatalf("time stats %v", s)
+	}
+}
+
+// TestModelDropsAnUngroundedOrMalformedValidTime counts why each bad interval was dropped.
+func TestModelDropsAnUngroundedOrMalformedValidTime(t *testing.T) {
+	for _, c := range []struct {
+		fields map[string]any
+		why    string
+	}{
+		{map[string]any{"valid_from": "2026-04-14", "time_phrase": "in mid April"}, "no_phrase"},
+		{map[string]any{"valid_from": "2026-04-14"}, "no_phrase"},
+		{map[string]any{"valid_from": "April 14", "time_phrase": "on the 14th of April"}, "bad_date"},
+		{map[string]any{"valid_from": "2026-04-14", "valid_to": "2026-04-01", "time_phrase": "on the 14th of April"},
+			"empty_interval"},
+		{map[string]any{"predicate": "renewal date", "object": "", "value": "3 March 2027", "datatype": "date",
+			"quote": "Renewal is 3 March 2027.", "valid_from": "2027-03-03", "time_phrase": "3 March 2027"},
+			"phrase_is_value"},
+	} {
+		b, _, f := extractTimed(t, timedFact(c.fields), true)
+		if f.ValidFrom != "" || f.ValidTo != "" || f.TimePhrase != "" {
+			t.Errorf("%s: kept %+v", c.why, f)
+		}
+		if s := b.TimeStats(); len(s) != 1 || s[c.why] != 1 {
+			t.Errorf("%s: time stats %v", c.why, s)
+		}
+	}
+}
+
+// TestModelWithValidTimeOff leaves the valid-time rule and fields out of the request.
+func TestModelWithValidTimeOff(t *testing.T) {
+	_, g, f := extractTimed(t, timedFact(map[string]any{"valid_from": "2026-04-14",
+		"time_phrase": "on the 14th of April"}), false)
+	c := g.calls[0]
+	if strings.Contains(c.GetSystem(), "Valid time.") || strings.Contains(c.GetSystem(), "{time}") {
+		t.Fatal("valid-time rule in the request")
+	}
+	fact := c.GetOutputSchema().AsMap()["properties"].(map[string]any)["facts"].(map[string]any)["items"].(map[string]any)
+	if _, ok := fact["properties"].(map[string]any)["valid_from"]; ok {
+		t.Fatal("valid_from in the schema")
+	}
+	if f.ValidFrom != "" {
+		t.Fatalf("%+v", f)
+	}
+}

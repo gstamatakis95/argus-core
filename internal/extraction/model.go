@@ -1,0 +1,478 @@
+// The model backend (backends/claude.py): the same narrow steps as the heuristic backend, answered by a model
+// through the LLM port. Every call resolves its model, effort and token limit for its step (extract, verify,
+// cluster, define, same_concept, choose_parent, curate, canon_types, canon_preds, taxonomy) from the request's
+// Models, and a step the settings turn off falls back to the rule-based answer. Spend caps, provider choice and
+// the ledger live in the LLM domain; this backend keeps one answer per distinct prompt in memory, so threads that
+// ask the same question at once make one request.
+
+package extraction
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"sync"
+
+	"google.golang.org/protobuf/types/known/structpb"
+
+	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/ports/llm"
+)
+
+//go:embed prompts/*.txt
+var promptFiles embed.FS
+
+// prompt reads one of the system prompts, verbatim from the Python backend.
+func prompt(name string) string {
+	b, err := promptFiles.ReadFile("prompts/" + name + ".txt")
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
+}
+
+var (
+	extractSystem    = prompt("extract")
+	timeRule         = prompt("time")
+	openMode         = prompt("open")
+	closedMode       = prompt("closed")
+	canonTypesSystem = prompt("canon_types")
+	canonPredsSystem = prompt("canon_preds")
+	taxonomySystem   = prompt("taxonomy")
+)
+
+// promptVersion is part of every cache key.
+const promptVersion = "ccl-prompts-3"
+
+// ModelConfig configures the model backend.
+type ModelConfig struct {
+	Models      *commonv1.Models
+	Gleanings   int
+	Views       int
+	Workers     int
+	ValidTime   bool
+	BudgetUSD   float64
+	RunID       string
+	CacheSalt   string
+	SampleSalts map[string]string
+}
+
+// DefaultModelConfig is the Python backend's configuration: one gleaning pass, three readings, eight workers and
+// valid time read by the model.
+func DefaultModelConfig() ModelConfig {
+	return ModelConfig{Gleanings: 1, Views: 3, Workers: 8, ValidTime: true}
+}
+
+// modelState is what the readings of one model backend share: the answers, the counters and in-flight requests.
+type modelState struct {
+	mu        sync.Mutex
+	cache     map[string]map[string]any
+	inflight  map[string]chan struct{}
+	usage     Usage
+	failures  []map[string]any
+	timeStats map[string]int
+}
+
+// Model is the model backend.
+type Model struct {
+	gen  llm.Generator
+	cfg  ModelConfig
+	st   *modelState
+	view int
+	h    *Heuristic
+}
+
+// NewModel makes a model backend over the LLM port.
+func NewModel(gen llm.Generator, cfg ModelConfig) *Model {
+	return &Model{gen: gen, cfg: cfg, h: NewHeuristic(), st: &modelState{cache: map[string]map[string]any{},
+		inflight: map[string]chan struct{}{}, timeStats: map[string]int{}}}
+}
+
+// Name names the backend by its extraction and judgement models.
+func (b *Model) Name() string {
+	ctx := context.Background()
+	return "model:" + llm.Resolve(ctx, "extract", b.cfg.Models).GetModel() + "+" +
+		llm.Resolve(ctx, "same_concept", b.cfg.Models).GetModel()
+}
+
+// Usage is what the backend's requests used so far.
+func (b *Model) Usage() Usage {
+	b.st.mu.Lock()
+	defer b.st.mu.Unlock()
+	return b.st.usage
+}
+
+// Failures lists the requests that gave no usable answer (refusal, cut off, no or invalid JSON).
+func (b *Model) Failures() []map[string]any {
+	b.st.mu.Lock()
+	defer b.st.mu.Unlock()
+	return append([]map[string]any(nil), b.st.failures...)
+}
+
+// TimeStats counts the valid times the model gave: kept, or dropped and why.
+func (b *Model) TimeStats() map[string]int {
+	b.st.mu.Lock()
+	defer b.st.mu.Unlock()
+	out := map[string]int{}
+	for k, v := range b.st.timeStats {
+		out[k] = v
+	}
+	return out
+}
+
+// NeedsLexiconPasses is false: a model names types in its own words.
+func (b *Model) NeedsLexiconPasses() bool { return false }
+
+// IndependentVerifier is true: verify is a second model reading the span.
+func (b *Model) IndependentVerifier() bool { return true }
+
+// Workers is how many requests may run at once when the pipeline prefetches.
+func (b *Model) Workers() int { return b.cfg.Workers }
+
+// ConsensusSamples is the number of independent answers per consolidation pass.
+func (b *Model) ConsensusSamples() int { return 3 }
+
+// DiscoveryViews is the number of independent readings discovery merges.
+func (b *Model) DiscoveryViews() int { return b.cfg.Views }
+
+// ForView is the same backend (answers, counters) drawing a separate extraction sample for reading i.
+func (b *Model) ForView(i int) Backend {
+	c := *b
+	c.view = i
+	return &c
+}
+
+// on tells whether a step may call a model under the effective settings.
+func on(ctx context.Context, step string) bool {
+	return kset.LLMOn(ctx, step)
+}
+
+// key is the cache key of one request.
+func (b *Model) key(step string, spec *commonv1.ModelSpec, system, user string, sample int) string {
+	salt := promptVersion + b.cfg.CacheSalt + b.cfg.SampleSalts[step]
+	if b.view > 0 && step == "extract" {
+		salt += fmt.Sprintf("#v%d", b.view)
+	}
+	if sample > 0 {
+		salt += fmt.Sprintf("#s%d", sample)
+	}
+	raw, _ := json.Marshal([]any{salt, step, spec.GetModel(), spec.GetEffort(), system, user})
+	h := sha256.Sum256(raw)
+	return hex.EncodeToString(h[:])
+}
+
+// call asks one step, once per distinct prompt even when threads ask at the same time; nil when the model gave
+// no usable answer.
+func (b *Model) call(ctx context.Context, step, system, user string, sample int, schema map[string]any) (
+	map[string]any, error) {
+	spec := llm.Resolve(ctx, step, b.cfg.Models)
+	k := b.key(step, spec, system, user, sample)
+	for {
+		b.st.mu.Lock()
+		if v, ok := b.st.cache[k]; ok {
+			b.st.usage.CacheHits++
+			b.st.mu.Unlock()
+			return v, nil
+		}
+		w, busy := b.st.inflight[k]
+		if !busy {
+			b.st.inflight[k] = make(chan struct{})
+			b.st.mu.Unlock()
+			break
+		}
+		b.st.mu.Unlock()
+		<-w
+		b.st.mu.Lock()
+		v, ok := b.st.cache[k]
+		b.st.mu.Unlock()
+		if !ok {
+			return nil, nil
+		}
+		return v, nil
+	}
+	defer func() {
+		b.st.mu.Lock()
+		close(b.st.inflight[k])
+		delete(b.st.inflight, k)
+		b.st.mu.Unlock()
+	}()
+	out, err := b.request(ctx, step, spec, system, user, schema)
+	if err != nil || out == nil {
+		return nil, err
+	}
+	b.st.mu.Lock()
+	b.st.cache[k] = out
+	b.st.mu.Unlock()
+	return out, nil
+}
+
+// request sends one structured request to the LLM port.
+func (b *Model) request(ctx context.Context, step string, spec *commonv1.ModelSpec, system, user string,
+	schema map[string]any) (map[string]any, error) {
+	st, err := structpb.NewStruct(schema)
+	if err != nil {
+		return nil, err
+	}
+	cc := &llmv1.CallContext{Step: step, RunId: b.cfg.RunID, BudgetUsd: b.cfg.BudgetUSD}
+	if s, ok := scope.From(ctx); ok {
+		cc.Scope = &commonv1.Scope{Tenant: s.Tenant, Namespace: s.Namespace}
+	}
+	resp, err := b.gen.Generate(ctx, &llmv1.GenerateRequest{Context: cc, Model: spec, System: system,
+		MaxTokens: spec.GetMaxTokens(), OutputSchema: st, Messages: []*llmv1.Message{{Role: "user",
+			Content: []*llmv1.ContentPart{{Part: &llmv1.ContentPart_Text{Text: user}}}}}})
+	if err != nil {
+		return nil, err
+	}
+	b.st.mu.Lock()
+	defer b.st.mu.Unlock()
+	u := resp.GetUsage()
+	b.st.usage.Calls++
+	b.st.usage.InputTokens += int(u.GetInputTokens() + u.GetCacheReadTokens() + u.GetCacheWriteTokens())
+	b.st.usage.OutputTokens += int(u.GetOutputTokens())
+	b.st.usage.CostUSD = pyRound(b.st.usage.CostUSD+u.GetCostUsd(), 6)
+	if r := resp.GetStopReason(); r == "refusal" || r == "max_tokens" {
+		b.st.failures = append(b.st.failures, map[string]any{"step": step, "stop_reason": r})
+		return nil, nil
+	}
+	if resp.GetStructured() != nil {
+		return resp.GetStructured().AsMap(), nil
+	}
+	for _, p := range resp.GetContent() {
+		if t := p.GetText(); t != "" {
+			var out map[string]any
+			if json.Unmarshal([]byte(t), &out) != nil {
+				b.st.failures = append(b.st.failures, map[string]any{"step": step, "stop_reason": "invalid_json"})
+				return nil, nil
+			}
+			return out, nil
+		}
+	}
+	b.st.failures = append(b.st.failures, map[string]any{"step": step, "stop_reason": "no_text"})
+	return nil, nil
+}
+
+// pyJSON writes a value the way Python's json.dumps(ensure_ascii=False) does for strings and flat objects.
+func pyJSON(v any) string {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+	s := strings.TrimSuffix(buf.String(), "\n")
+	if m, ok := v.(map[string]any); ok {
+		parts := make([]string, 0, len(m))
+		for _, k := range sortedKeys(m) {
+			parts = append(parts, pyJSON(k)+": "+pyJSON(m[k]))
+		}
+		return "{" + strings.Join(parts, ", ") + "}"
+	}
+	if xs, ok := v.([]any); ok {
+		parts := make([]string, len(xs))
+		for i, x := range xs {
+			parts[i] = pyJSON(x)
+		}
+		return "[" + strings.Join(parts, ", ") + "]"
+	}
+	return s
+}
+
+// gstr reads a string field of an answer.
+func gstr(m map[string]any, k string) string {
+	if s, ok := m[k].(string); ok {
+		return s
+	}
+	if m[k] == nil {
+		return ""
+	}
+	return fmt.Sprint(m[k])
+}
+
+// gnum reads a number field of an answer, def when missing.
+func gnum(m map[string]any, k string, def float64) float64 {
+	return fnum(m, k, def)
+}
+
+// glist reads a list field of an answer.
+func glist(m map[string]any, k string) []map[string]any {
+	xs, _ := m[k].([]any)
+	var out []map[string]any
+	for _, x := range xs {
+		if mm, ok := x.(map[string]any); ok {
+			out = append(out, mm)
+		}
+	}
+	return out
+}
+
+// Define writes a one-sentence glossary definition.
+func (b *Model) Define(ctx context.Context, card ConceptCard, usages []string) (string, error) {
+	if card.Definition != "" {
+		return card.Definition, nil
+	}
+	if !on(ctx, "define") {
+		return b.h.Define(ctx, card, usages)
+	}
+	var us []string
+	for _, u := range usages[:min(5, len(usages))] {
+		us = append(us, "- "+u)
+	}
+	user := fmt.Sprintf("Term (%s): %s\nExamples: %s\nUsages:\n", card.kind(), card.Label,
+		pyReprList(card.Examples[:min(5, len(card.Examples))])) + strings.Join(us, "\n")
+	data, err := b.call(ctx, "define", "Write a one-sentence glossary definition for a term in a business ontology. "+
+		"Say what it is, not how often it appears. No examples, no hedging.", user, 0,
+		objSchema(map[string]any{"definition": tString}))
+	if err != nil {
+		return "", err
+	}
+	if d := gstr(data, "definition"); d != "" {
+		return d, nil
+	}
+	return card.Label + " (definition pending review).", nil
+}
+
+// cardText renders a concept card for a prompt.
+func cardText(c ConceptCard) string {
+	def := c.Definition
+	if def == "" {
+		def = "n/a"
+	}
+	ex := strings.Join(c.Examples[:min(6, len(c.Examples))], ", ")
+	if ex == "" {
+		ex = "n/a"
+	}
+	return "label: " + c.Label + "\ndefinition: " + def + "\nexamples: " + ex
+}
+
+// SameConcept decides how A relates to B: same, narrower, broader or different.
+func (b *Model) SameConcept(ctx context.Context, a, c ConceptCard) (string, float64, error) {
+	if !on(ctx, "same_concept") {
+		return b.h.SameConcept(ctx, a, c)
+	}
+	data, err := b.call(ctx, "same_concept", "Two candidate ontology elements were found in business documents. "+
+		"Decide how A relates to B: same (one concept, two wordings; for properties, the same relation, or its "+
+		"inverse with the arguments swapped), narrower (every A is a B), broader (every B is an A), or different. "+
+		"Opposites (includes vs excludes) are different. Give your confidence from 0 to 1.",
+		"Kind: "+a.kind()+"\nA\n"+cardText(a)+"\n\nB\n"+cardText(c), 0, objSchema(map[string]any{
+			"verdict": tEnum("same", "narrower", "broader", "different"), "confidence": tNumber}))
+	if err != nil || data == nil {
+		return "different", 0, err
+	}
+	return gstr(data, "verdict"), gnum(data, "confidence", 0), nil
+}
+
+// ChooseParent picks the direct parent among candidates; -1 when none qualifies.
+func (b *Model) ChooseParent(ctx context.Context, child ConceptCard, cands []ConceptCard) (int, float64, error) {
+	if len(cands) == 0 {
+		return -1, 0, nil
+	}
+	if !on(ctx, "choose_parent") {
+		return b.h.ChooseParent(ctx, child, cands)
+	}
+	opts := make([]string, len(cands))
+	for i, c := range cands {
+		def := c.Definition
+		if def == "" {
+			def = "n/a"
+		}
+		opts[i] = fmt.Sprintf("%d. %s: %s", i, c.Label, def)
+	}
+	data, err := b.call(ctx, "choose_parent", "Pick the direct parent class (is-a) for a class in a business "+
+		"ontology. Answer with the index of the most specific candidate such that every instance of the class is "+
+		"an instance of it, or -1 when none qualifies. Part-of and related-to are not is-a.",
+		"Class\n"+cardText(child)+"\n\nCandidates\n"+strings.Join(opts, "\n"), 0,
+		objSchema(map[string]any{"index": tInteger, "confidence": tNumber}))
+	if err != nil {
+		return -1, 0, err
+	}
+	i := int(gnum(data, "index", -1))
+	if data == nil || i < 0 || i >= len(cands) {
+		return -1, gnum(data, "confidence", 0), nil
+	}
+	return i, gnum(data, "confidence", 0), nil
+}
+
+// factText renders a fact for a prompt.
+func factText(f *RawFact) string {
+	tail := f.Value
+	if f.HasObject {
+		tail = f.Object
+	} else if !f.HasValue {
+		tail = "None"
+	}
+	return "(" + f.Subject + ") -[" + f.Predicate + "]-> (" + tail + "), status: " + f.Status
+}
+
+// Verify checks one fact against its span with a second model reading.
+func (b *Model) Verify(ctx context.Context, f *RawFact, span string) (bool, float64, error) {
+	if !on(ctx, "verify") {
+		return b.h.Verify(ctx, f, span)
+	}
+	c := ""
+	if f.Context != "" {
+		c = "Text before the span (use it only to resolve pronouns, speakers and table column headers):\n" +
+			f.Context + "\n\n"
+	}
+	data, err := b.call(ctx, "verify", "Check one extracted fact against its source span. supported is true only "+
+		"when the span states the fact with that status, once pronouns and column headers are resolved from the "+
+		"text before it. The fact's predicate may be a paraphrase of the span's wording.",
+		c+"Span: "+span+"\nFact: "+factText(f), 0, objSchema(map[string]any{"supported": tBool,
+			"confidence": tNumber}))
+	if err != nil || data == nil {
+		return false, 0, err
+	}
+	ok, _ := data["supported"].(bool)
+	return ok, gnum(data, "confidence", 0), nil
+}
+
+// ClusterEntities groups records that name one real-world entity; every index lands in exactly one group.
+func (b *Model) ClusterEntities(ctx context.Context, names []string) ([][]int, error) {
+	if !on(ctx, "cluster") {
+		return b.h.ClusterEntities(ctx, names)
+	}
+	lines := make([]string, len(names))
+	for i, n := range names {
+		lines[i] = fmt.Sprintf("%d. %s", i, pyJSON(map[string]any{"name": n}))
+	}
+	data, err := b.call(ctx, "cluster", "Group records that refer to the same real-world entity (spelling and "+
+		"transcription variants of one name). Different people or companies with similar names stay apart. "+
+		"Every index appears in exactly one group.", strings.Join(lines, "\n"), 0, objSchema(map[string]any{
+		"groups": tArray(tArray(tInteger))}))
+	if err != nil {
+		return nil, err
+	}
+	xs, _ := data["groups"].([]any)
+	seen := map[int]bool{}
+	var out [][]int
+	for _, g := range xs {
+		ys, _ := g.([]any)
+		grp := []int{}
+		for _, y := range ys {
+			i := int(fnum(map[string]any{"i": y}, "i", -1))
+			seen[i] = true
+			if i >= 0 && i < len(names) {
+				grp = append(grp, i)
+			}
+		}
+		out = append(out, grp)
+	}
+	for i := range names {
+		if !seen[i] {
+			out = append(out, []int{i})
+		}
+	}
+	return out, nil
+}
+
+var (
+	_ Backend      = (*Model)(nil)
+	_ Consolidator = (*Model)(nil)
+	_ Viewer       = (*Model)(nil)
+	_ traits       = (*Model)(nil)
+)

@@ -1,0 +1,564 @@
+// Extraction and consolidation by the model backend: the extraction prompt with the schema, optional valid time
+// and targeted pairs or entities, gleaning passes that ask only for what the first answer missed, grounding of
+// mentions and quotes in the chunk, and the global consolidation passes over the vocabulary.
+
+package extraction
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+)
+
+var (
+	tString  = map[string]any{"type": "string"}
+	tNumber  = map[string]any{"type": "number"}
+	tBool    = map[string]any{"type": "boolean"}
+	tInteger = map[string]any{"type": "integer"}
+)
+
+// tEnum is a string schema with fixed values.
+func tEnum(vals ...string) map[string]any {
+	return map[string]any{"type": "string", "enum": strsAny(vals)}
+}
+
+// tArray is an array schema.
+func tArray(items map[string]any) map[string]any {
+	return map[string]any{"type": "array", "items": items}
+}
+
+// objSchema is a closed object schema whose properties are all required, in sorted order.
+func objSchema(props map[string]any) map[string]any {
+	return map[string]any{"type": "object", "properties": props, "required": strsAny(sortedKeys(props)),
+		"additionalProperties": false}
+}
+
+// extractSchema is the answer schema of the extraction step, with the valid-time fields when asked.
+func extractSchema(timed bool) map[string]any {
+	fact := map[string]any{"subject": tString, "subject_type": tString, "predicate": tString, "object": tString,
+		"object_type": tString, "value": tString,
+		"datatype": tEnum("", "string", "integer", "number", "money", "date", "boolean"),
+		"status":   tEnum("asserted", "negated", "hypothetical", "requested"), "quote": tString, "speaker": tString,
+		"confidence": tNumber}
+	if timed {
+		fact["valid_from"], fact["valid_to"], fact["time_phrase"] = tString, tString, tString
+	}
+	return objSchema(map[string]any{
+		"mentions": tArray(objSchema(map[string]any{"text": tString, "type": tString})),
+		"facts":    tArray(objSchema(fact)),
+		"hints": tArray(objSchema(map[string]any{"kind": tEnum("subclass", "synonym", "definition"), "a": tString,
+			"b": tString, "quote": tString}))})
+}
+
+// Prepare reads the document's title, date, head and targets (with what the rules need, for a fallback).
+func (b *Model) Prepare(ctx context.Context, chunks []Chunk) map[string]any {
+	out := b.h.Prepare(ctx, chunks)
+	out["title"], out["date"], out["head"] = "", "", ""
+	if len(chunks) == 0 {
+		return out
+	}
+	meta := chunks[0].DocMeta
+	out["title"], out["date"] = gstr(meta, "title"), gstr(meta, "date")
+	out["head"] = sl(chunks[0].Text, 0, 400)
+	out["focus_entities"], out["focus_pairs"] = meta["focus_entities"], meta["focus_pairs"]
+	return out
+}
+
+// renderSchema writes the slice of the ontology shown to the extractor.
+func renderSchema(s *SchemaView) []string {
+	lines := []string{"", "Classes:"}
+	for _, c := range s.Classes {
+		var extra []string
+		if len(c.Aliases) > 0 {
+			extra = append(extra, "also: "+strings.Join(c.Aliases, ", "))
+		}
+		if c.Parent != "" {
+			extra = append(extra, "kind of "+c.Parent)
+		}
+		if len(c.Examples) > 0 {
+			extra = append(extra, "e.g. "+strings.Join(c.Examples[:min(3, len(c.Examples))], ", "))
+		}
+		line := "- " + c.Label + ": " + c.Definition
+		if len(extra) > 0 {
+			line += " (" + strings.Join(extra, "; ") + ")"
+		}
+		lines = append(lines, line)
+	}
+	lines = append(lines, "Properties:")
+	for _, p := range s.Properties {
+		lines = append(lines, propLine(p))
+	}
+	if len(s.Classes) == 0 && len(s.Properties) == 0 {
+		lines = []string{"", "The ontology is empty so far."}
+	}
+	return lines
+}
+
+// propLine writes one property of the schema.
+func propLine(p SchemaProperty) string {
+	var al, inv []string
+	for _, a := range p.Aliases {
+		if strings.HasPrefix(a, "~") {
+			inv = append(inv, a[1:])
+		} else {
+			al = append(al, a)
+		}
+	}
+	enum := ""
+	if len(p.EnumValues) > 0 {
+		enum = "; one of " + pyReprList(p.EnumValues)
+	}
+	line := "- " + p.Label + " (" + p.Domain + " -> " + p.Range + enum + "): " + p.Definition
+	if len(al) > 0 {
+		line += " Also worded: " + strings.Join(al, ", ") + "."
+	}
+	if len(inv) > 0 {
+		line += " Inverse wordings (swap subject and object): " + strings.Join(inv, ", ") + "."
+	}
+	return line
+}
+
+// schemaText is the schema part of the extraction prompt.
+func schemaText(s *SchemaView) string {
+	lines := renderSchema(s)
+	if len(s.TypeLexicon) > 0 {
+		lines = append(lines, "Type words seen so far: "+strings.Join(s.TypeLexicon[:min(60, len(s.TypeLexicon))], ", "))
+	}
+	if len(s.Forbidden) > 0 {
+		lines = append(lines, "Reviewers rejected these as types or properties, never use them: "+
+			strings.Join(s.Forbidden, ", "))
+	}
+	if len(s.Examples) > 0 {
+		lines = append(lines, "Reviewer corrections to learn from:")
+		for _, e := range s.Examples[max(0, len(s.Examples)-12):] {
+			lines = append(lines, "- "+pyJSON(e))
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// extractPrompts are the system and user prompts of one chunk's extraction.
+func (b *Model) extractPrompts(ch Chunk, s *SchemaView, docCtx map[string]any) (string, string) {
+	mode, tr := openMode, ""
+	if s.Closed {
+		mode = closedMode
+	}
+	if b.cfg.ValidTime {
+		tr = timeRule
+	}
+	system := strings.NewReplacer("{time}", tr, "{mode}", mode, "{schema}", schemaText(s)).Replace(extractSystem)
+	date := gstr(docCtx, "date")
+	if date == "" {
+		date = "unknown"
+	}
+	user := "Document: " + gstr(docCtx, "title") + " (" + ch.SourceType + ", dated " + date + ")\nText:\n<<<\n" +
+		ch.Text + "\n>>>"
+	if pairs := anyPairs(docCtx["focus_pairs"]); len(pairs) > 0 {
+		var ls []string
+		for _, p := range pairs {
+			ls = append(ls, "- "+pyJSON(p[0])+" -> "+pyJSON(p[1]))
+		}
+		user += "\nPairs of interest (subject -> object):\n" + strings.Join(ls, "\n") + focusPairsNote
+	} else if es, _ := docCtx["focus_entities"].([]any); len(es) > 0 {
+		user += "\nEntities of interest: " + pyJSON(es) + focusEntitiesNote
+	}
+	return system, user
+}
+
+const focusPairsNote = "\nGo through the pairs one by one. For each, decide which relations of the schema hold from " +
+	"the subject to the object according to the text, stated outright or made plain by how the participants talk " +
+	"to and about each other, and report each as a fact with the two names exactly as listed. Most pairs hold at " +
+	"least one relation, a pair can hold several, and a pair with none is skipped. For a relation that is plain " +
+	"from the whole conversation, quote the one sentence that shows it best."
+
+const focusEntitiesNote = "\nGo through these entities pair by pair and report every relation from the schema that " +
+	"the text states or makes plain between two of them, in both directions where both hold. Name them exactly as " +
+	"listed. A fact about an entity that is not listed is not needed."
+
+const gleanNote = "\nRead the text again and report only what is missing from that list: facts and relations the " +
+	"text states or makes plain that are not in it. Do not repeat or reword a fact from the list. Return empty " +
+	"lists when nothing is missing."
+
+// anyPairs reads a list of name pairs.
+func anyPairs(v any) [][2]any {
+	var out [][2]any
+	switch xs := v.(type) {
+	case []any:
+		for _, x := range xs {
+			if p, ok := x.([]any); ok && len(p) >= 2 {
+				out = append(out, [2]any{p[0], p[1]})
+			}
+		}
+	case [][2]string:
+		for _, p := range xs {
+			out = append(out, [2]any{p[0], p[1]})
+		}
+	}
+	return out
+}
+
+// tailOf is what a fact of an answer says about its subject: the object, else the value.
+func tailOf(f map[string]any) string {
+	if o := gstr(f, "object"); o != "" {
+		return o
+	}
+	return gstr(f, "value")
+}
+
+// factKeyOf identifies a fact of an answer for gleaning.
+func factKeyOf(f map[string]any) [3]string {
+	return [3]string{strings.ToLower(gstr(f, "subject")), strings.ToLower(gstr(f, "predicate")),
+		strings.ToLower(tailOf(f))}
+}
+
+// Extract reads one chunk; a gleaning pass shows the first answer and asks only for what it missed.
+func (b *Model) Extract(ctx context.Context, ch Chunk, s *SchemaView, docCtx map[string]any) (*Extraction, error) {
+	if !on(ctx, "extract") {
+		return b.h.Extract(ctx, ch, s, docCtx)
+	}
+	system, user := b.extractPrompts(ch, s, docCtx)
+	schema := extractSchema(b.cfg.ValidTime)
+	data, err := b.call(ctx, "extract", system, user, 0, schema)
+	if err != nil {
+		return nil, err
+	}
+	for i := 0; data != nil && i < b.cfg.Gleanings; i++ {
+		more, err := b.glean(ctx, system, user, schema, data)
+		if err != nil {
+			return nil, err
+		}
+		if more == nil {
+			break
+		}
+		data = more
+	}
+	out := &Extraction{}
+	if data == nil {
+		return out, nil
+	}
+	b.mentions(ch, data, out)
+	for _, f := range glist(data, "facts") {
+		if rf := b.rawFact(ch, f); rf != nil {
+			out.Facts = append(out.Facts, rf)
+		}
+	}
+	for _, h := range glist(data, "hints") {
+		q := pyStrip(gstr(h, "quote"))
+		pos := 0
+		if q != "" {
+			pos = max(0, find(ch.Text, q, 0))
+		}
+		if gstr(h, "a") != "" && gstr(h, "b") != "" {
+			out.Hints = append(out.Hints, TypeHint{Kind: gstr(h, "kind"), A: gstr(h, "a"), B: gstr(h, "b"), Quote: q,
+				Start: pos, End: pos + rlen(q)})
+		}
+	}
+	return out, nil
+}
+
+// glean asks for the facts the answer so far missed; nil when it found nothing new.
+func (b *Model) glean(ctx context.Context, system, user string, schema, data map[string]any) (map[string]any,
+	error) {
+	var found []string
+	have := map[[3]string]bool{}
+	for _, f := range glist(data, "facts") {
+		found = append(found, "- ("+gstr(f, "subject")+") -["+gstr(f, "predicate")+"]-> ("+tailOf(f)+")")
+		have[factKeyOf(f)] = true
+	}
+	listing := strings.Join(found, "\n")
+	if listing == "" {
+		listing = "(none)"
+	}
+	more, err := b.call(ctx, "extract", system, user+"\n\nA first pass over this text already reported these facts:\n"+
+		listing+gleanNote, 0, schema)
+	if err != nil {
+		return nil, err
+	}
+	var fresh []any
+	for _, f := range glist(more, "facts") {
+		if !have[factKeyOf(f)] {
+			fresh = append(fresh, f)
+		}
+	}
+	if len(fresh) == 0 {
+		return nil, nil
+	}
+	join := func(k string, extra []any) []any {
+		a, _ := data[k].([]any)
+		return append(append([]any(nil), a...), extra...)
+	}
+	mm, _ := more["mentions"].([]any)
+	hh, _ := more["hints"].([]any)
+	return map[string]any{"mentions": join("mentions", mm), "facts": join("facts", fresh),
+		"hints": join("hints", hh)}, nil
+}
+
+// mentions grounds every mention of the answer at each place the chunk names it.
+func (b *Model) mentions(ch Chunk, data map[string]any, out *Extraction) {
+	seen := map[[2]int]bool{}
+	for _, m := range glist(data, "mentions") {
+		name := pyStrip(gstr(m, "text"))
+		if name == "" {
+			continue
+		}
+		n := rlen(name)
+		for at := find(ch.Text, name, 0); at >= 0; at = find(ch.Text, name, at+n) {
+			if !seen[[2]int{at, at + n}] {
+				seen[[2]int{at, at + n}] = true
+				out.Mentions = append(out.Mentions, Mention{Text: name, Start: at, End: at + n,
+					TypeLabel: strings.ToLower(gstr(m, "type"))})
+			}
+		}
+	}
+}
+
+// rawFact reads one fact of the answer, nil when its quote is not in the chunk or it says nothing.
+func (b *Model) rawFact(ch Chunk, f map[string]any) *RawFact {
+	quote := pyStrip(gstr(f, "quote"))
+	pos := -1
+	if quote != "" {
+		pos = find(ch.Text, quote, 0)
+	}
+	if pos < 0 || gstr(f, "subject") == "" || gstr(f, "predicate") == "" {
+		return nil
+	}
+	obj, val := pyStrip(gstr(f, "object")), pyStrip(gstr(f, "value"))
+	if obj == "" && val == "" {
+		return nil
+	}
+	status := gstr(f, "status")
+	if status == "" {
+		status = "asserted"
+	}
+	rf := &RawFact{Subject: pyStrip(gstr(f, "subject")), SubjectType: strings.ToLower(gstr(f, "subject_type")),
+		Predicate: strings.ToLower(pyStrip(gstr(f, "predicate"))), ObjectType: strings.ToLower(gstr(f, "object_type")),
+		Status: status, Quote: quote, Start: pos, End: pos + rlen(quote), Speaker: gstr(f, "speaker"),
+		Confidence: max(0, min(1, gnum(f, "confidence", 0.8)))}
+	if obj != "" {
+		rf.Object, rf.HasObject = obj, true
+	} else {
+		rf.Value, rf.HasValue, rf.Datatype = val, true, gstr(f, "datatype")
+	}
+	if b.cfg.ValidTime {
+		b.validTime(rf, f, ch.Text, val)
+	}
+	return rf
+}
+
+// validTime keeps the valid interval the model read only when it is well formed and grounded: both days parse,
+// from is before to, the phrase it cites is in the text and is not the fact's own value. Anything else is
+// dropped (and counted), and the rule-based reader gets its turn downstream.
+func (b *Model) validTime(rf *RawFact, f map[string]any, text, value string) {
+	vf, vt, phrase := pyStrip(gstr(f, "valid_from")), pyStrip(gstr(f, "valid_to")), pyStrip(gstr(f, "time_phrase"))
+	if vf == "" && vt == "" {
+		rf.TimeRead = "none"
+		return
+	}
+	why := ""
+	days := [2]string{}
+	for i, v := range []string{vf, vt} {
+		if v == "" {
+			continue
+		}
+		d, err := time.Parse("2006-01-02", v)
+		if err != nil {
+			why = "bad_date"
+			break
+		}
+		days[i] = d.Format("2006-01-02")
+	}
+	switch {
+	case why != "":
+	case days[0] != "" && days[1] != "" && days[0] >= days[1]:
+		why = "empty_interval"
+	case phrase == "" || !strings.Contains(textutil.NormText(text), textutil.NormText(phrase)):
+		why = "no_phrase"
+	case value != "" && strings.Contains(textutil.NormText(value), textutil.NormText(phrase)):
+		why = "phrase_is_value"
+	}
+	b.st.mu.Lock()
+	defer b.st.mu.Unlock()
+	if why != "" {
+		b.st.timeStats[why]++
+		rf.TimeRead = "dropped"
+		return
+	}
+	b.st.timeStats["kept"]++
+	rf.ValidFrom, rf.ValidTo, rf.TimePhrase, rf.TimeRead = days[0], days[1], phrase, "read"
+}
+
+// CanonTypes is one global pass over every type word: label to canonical label, kind and parent.
+func (b *Model) CanonTypes(ctx context.Context, types []TypeWord, sample int) (map[string]TypeCanon, error) {
+	if !on(ctx, "canon_types") {
+		return nil, nil
+	}
+	lines := make([]string, len(types))
+	for i, t := range types {
+		lines[i] = fmt.Sprintf("T%d | %s | %d entities | e.g. %s", i, t.Label, t.N,
+			strings.Join(t.Examples[:min(4, len(t.Examples))], ", "))
+	}
+	data, err := b.call(ctx, "canon_types", canonTypesSystem, "Type words\n"+strings.Join(lines, "\n"), sample,
+		objSchema(map[string]any{"types": tArray(objSchema(map[string]any{"id": tInteger,
+			"kind": tEnum("class", "value", "drop"), "canonical": tString, "parent": tString}))}))
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]TypeCanon{}
+	for _, t := range glist(data, "types") {
+		id := int(gnum(t, "id", -1))
+		if id < 0 || id >= len(types) {
+			continue
+		}
+		lab := types[id].Label
+		c := strings.ToLower(pyStrip(firstNonEmpty(gstr(t, "canonical"), lab)))
+		out[lab] = TypeCanon{Canonical: c, Kind: gstr(t, "kind"), Parent: strings.ToLower(pyStrip(gstr(t, "parent")))}
+	}
+	return out, nil
+}
+
+// CanonPredicates is one global pass over every predicate wording per type signature: key to canonical wording,
+// whether it reads backwards and whether it is single valued.
+func (b *Model) CanonPredicates(ctx context.Context, preds []PredWording, sample int) (map[string]PredCanon, error) {
+	if !on(ctx, "canon_preds") {
+		return nil, nil
+	}
+	lines := make([]string, len(preds))
+	for i, p := range preds {
+		st, ot := p.SubjectType, p.ObjectType
+		if st == "" {
+			st = "?"
+		}
+		if ot == "" {
+			ot = "?"
+		}
+		lines[i] = fmt.Sprintf("P%d | %s | %s -> %s | %d facts | e.g. %s", i, p.Label, st, ot, p.N, sl(p.Example, 0, 160))
+	}
+	data, err := b.call(ctx, "canon_preds", canonPredsSystem, "Predicates\n"+strings.Join(lines, "\n"), sample,
+		objSchema(map[string]any{"predicates": tArray(objSchema(map[string]any{"id": tInteger, "canonical": tString,
+			"inverse": tBool, "single_valued": tBool}))}))
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]PredCanon{}
+	for _, q := range glist(data, "predicates") {
+		id := int(gnum(q, "id", -1))
+		c := strings.ToLower(pyStrip(gstr(q, "canonical")))
+		if id < 0 || id >= len(preds) || c == "" {
+			continue
+		}
+		inv, _ := q["inverse"].(bool)
+		one, _ := q["single_valued"].(bool)
+		out[preds[id].Key] = PredCanon{Canonical: c, Inverse: inv, SingleValued: one}
+	}
+	return out, nil
+}
+
+// ProposeParents is the taxonomy step on a bare list of type names: each type's direct parents among the others.
+func (b *Model) ProposeParents(ctx context.Context, types []string, sample int) (map[string][]string, error) {
+	if !on(ctx, "taxonomy") {
+		return map[string][]string{}, nil
+	}
+	lines := make([]string, len(types))
+	for i, t := range types {
+		lines[i] = fmt.Sprintf("T%d | %s", i, t)
+	}
+	data, err := b.call(ctx, "taxonomy", taxonomySystem, "Types\n"+strings.Join(lines, "\n"), sample,
+		objSchema(map[string]any{"types": tArray(objSchema(map[string]any{"id": tInteger,
+			"parents": tArray(tInteger)}))}))
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]string{}
+	for _, t := range glist(data, "types") {
+		id := int(gnum(t, "id", -1))
+		if id < 0 || id >= len(types) {
+			continue
+		}
+		var ps []string
+		xs, _ := t["parents"].([]any)
+		for _, x := range xs {
+			if p := int(fnum(map[string]any{"p": x}, "p", -1)); p >= 0 && p < len(types) && p != id {
+				ps = append(ps, types[p])
+			}
+		}
+		if len(ps) > 0 {
+			out[types[id]] = ps
+		}
+	}
+	return out, nil
+}
+
+// Curate turns an ontology edit request into operations that refer to elements by label.
+func (b *Model) Curate(ctx context.Context, message string, classes, props []map[string]any) ([]map[string]any,
+	error) {
+	if !on(ctx, "curate") {
+		return nil, nil
+	}
+	ids := map[string]string{}
+	for _, c := range classes {
+		ids[gstr(c, "id")] = gstr(c, "label")
+	}
+	var cl, pr []string
+	for _, c := range classes {
+		if gstr(c, "status") != "deprecated" {
+			par, ok := ids[gstr(c, "parent")]
+			if !ok {
+				par = "none"
+			}
+			cl = append(cl, gstr(c, "label")+" (parent: "+par+")")
+		}
+	}
+	for _, p := range props {
+		if gstr(p, "status") != "deprecated" {
+			pr = append(pr, gstr(p, "label"))
+		}
+	}
+	data, err := b.call(ctx, "curate", curateSystem, "Classes: "+pyReprList(cl)+"\nProperties: "+pyReprList(pr)+
+		"\nRequest: "+message, 0, curateSchema())
+	if err != nil {
+		return nil, err
+	}
+	var ops []map[string]any
+	for _, o := range glist(data, "ops") {
+		op := map[string]any{}
+		for k, v := range o {
+			if s, ok := v.(string); ok && s == "" {
+				continue
+			}
+			if xs, ok := v.([]any); ok && len(xs) == 0 {
+				continue
+			}
+			if v != nil {
+				op[k] = v
+			}
+		}
+		if op["op"] == "split" {
+			var into []any
+			xs, _ := o["into"].([]any)
+			for _, x := range xs {
+				into = append(into, map[string]any{"label": x})
+			}
+			op["into"] = into
+		}
+		ops = append(ops, op)
+	}
+	return ops, nil
+}
+
+const curateSystem = "Turn an ontology edit request into a list of operations. Refer to elements by their " +
+	"label. Fields that an operation does not use are empty strings; 'into' lists the new class labels " +
+	"of a split. Ops: rename(target,label), merge(source,target), split(source,into), " +
+	"set_parent(target,parent), deprecate(target), add_class(label,parent), lock(target), " +
+	"set_definition(target,definition), add_alias(target,alias)."
+
+// curateSchema is the answer schema of the curate step.
+func curateSchema() map[string]any {
+	return objSchema(map[string]any{"ops": tArray(objSchema(map[string]any{
+		"op": tEnum("rename", "merge", "split", "set_parent", "deprecate", "add_class", "lock", "set_definition",
+			"add_alias"),
+		"target": tString, "source": tString, "label": tString, "parent": tString, "definition": tString,
+		"alias": tString, "into": tArray(tString)}))})
+}

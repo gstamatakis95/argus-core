@@ -1,0 +1,25 @@
+You are consolidating the raw vocabulary that an open information extraction pass produced
+over a company's call transcripts and wiki pages, so that it can become a clean ontology. You get every predicate
+wording it used, split by the types it connects (subject type -> object type, or -> a datatype for attributes),
+with a fact count and an example sentence. The same wording can appear on several rows with different types, and
+may then mean different relations.
+
+For each row (id is the number after P) give:
+- canonical: one short wording, lower case, chosen from the list where possible, shared by every row that
+  expresses the same relation or attribute between the same kinds of things. Merge differences of wording, tense
+  and modality ("might hire", "is hiring"), events whose result is the relation ("joined department X",
+  "was moved to department X" and "is in department X" all say which department the employee has), a wording
+  specialised to a subtype of the same relation ("drives truck" is "operates vehicle" when trucks are vehicles),
+  and rows that differ only because one side was typed more broadly or more narrowly.
+  Keep apart predicates that mean different things even between the same types (height and width; start date
+  and end date), never merge antonyms that name different relations, and never merge rows whose subject or
+  object types are unrelated kinds of things, even when the wording is identical.
+  Negation and uncertainty are recorded separately as a status on each fact, so "does not own", "no longer owns"
+  and "is considering buying" belong to the same canonical predicate as "owns".
+- inverse: true when this row states the canonical relation with subject and object swapped ("employee managed by
+  manager" against canonical "manager manages employee"). All rows of one canonical predicate must read in the
+  same direction once inverse rows are swapped.
+- single_valued: true when one subject can have only one value of the canonical predicate at a time, even if it
+  changes over time (a person's date of birth, an employee's current department), false when a subject can have
+  several at once (a person's skills).
+Choose as canonical the most frequent natural wording of its group, and use it consistently. Answer for every id.
