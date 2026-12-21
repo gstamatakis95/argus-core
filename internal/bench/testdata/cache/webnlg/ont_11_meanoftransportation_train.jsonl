@@ -1,0 +1,2 @@
+{"id": "11_meanoftransportation_1", "sent": "Aarhus Airport is located in Tirstrup and opened on 01 January 1925.", "triples": [{"sub": "Aarhus Airport", "rel": "location", "obj": "Tirstrup"}, {"sub": "Aarhus Airport", "rel": "opened", "obj": "01 January 1925"}]}
+{"id": "11_meanoftransportation_2", "sent": "The runway length of Abilene Airport is 2195.0.", "triples": [{"sub": "Abilene Airport", "rel": "runwayLength", "obj": "2195.0"}]}

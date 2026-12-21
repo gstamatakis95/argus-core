@@ -31,6 +31,18 @@ func NewMT19937(seed uint64) *MT19937 {
 	return g
 }
 
+// NewMT19937Key seeds a generator from an init_by_array key, the 32-bit words of the seed lowest first, as
+// CPython does for a large integer or a string seed.
+func NewMT19937Key(key []uint32) *MT19937 {
+	if len(key) == 0 {
+		key = []uint32{0}
+	}
+	g := &MT19937{}
+	g.initGenrand(initSeed)
+	g.initByArray(key)
+	return g
+}
+
 // initGenrand fills the state from one 32-bit seed.
 func (g *MT19937) initGenrand(s uint32) {
 	g.mt[0] = s

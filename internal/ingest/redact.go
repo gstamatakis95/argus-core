@@ -128,3 +128,8 @@ func remap(pos int, edits []Edit) int {
 	}
 	return pos + shift
 }
+
+// Remap moves an offset of a text to where it lands after redaction (Python's ingest._remap).
+func Remap(pos int, edits []Edit) int {
+	return remap(pos, edits)
+}

@@ -1,0 +1,1 @@
+[{"parent": "Thing", "child": "Place"}, {"parent": "Place", "child": "City"}, {"parent": "Place", "child": "Country"}, {"parent": "Thing", "child": "Person"}, {"parent": "Person", "child": "Author"}, {"parent": "Thing", "child": "Event"}, {"parent": "Event", "child": "Concert"}, {"parent": "Event", "child": "Festival"}, {"parent": "Place", "child": "Airport"}]
