@@ -33,5 +33,6 @@ Docs 01 to 03 are Markdown snapshots of the three design docs, exported after th
 | Active learning for review: the learner, the review order with spot checks, what a verdict changes, the Learning screen, the offline benchmark and its gates | [21-active-learning.md](21-active-learning.md) | |
 | (History: Neo4j was removed on 21 December 2026) Neo4j as the only store: why, the data model (rows as nodes, references as relationships), how SQLAlchemy queries become Cypher, both time axes, search on Neo4j indexes, paths, how it is tested. Replaces the storage in 12 and 14 | [22-neo4j.md](22-neo4j.md) | |
 | Every setting (`ONTOSVC_*`), checked by `tests/test_contracts.py` | [configuration.md](configuration.md) | |
+| Datadog on pull requests: static analysis, SCA, Test Optimization and coverage comments, opt-in through the `DD_API_KEY` secret | [datadog-on-pull-requests.md](datadog-on-pull-requests.md) | |
 
 Every diagram is a D2 or chart source under [diagrams/](diagrams/) with its SVG next to it; click a diagram to open its source. `python tools/diagrams.py --write` redraws them and `python tools/diagrams.py` (CI job `docs`) checks them. Superseded docs are in [archive/](archive/README.md).
