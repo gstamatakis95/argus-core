@@ -5,23 +5,24 @@
 
 direction: down
 
-S: "01 Survey\nliterature, candidate algorithm"
-A: "03 Architecture\nservice, storage, review workflow"
-E: "02 Evaluation criteria\nmetric definitions, release gates"
-O: "00 Design overview\ncurrent design, 21 Dec"
-N: "22 Neo4j (the store on main today)"
-X: "archive/\n12 and 14: Elasticsearch + Debezium" {class: muted}
-T: "13 Bitemporal model"
-W: "23 Wikipedia demo"
-H: "24 core and platform, 25 integrations\nhosting: Cloudflare edge + AWS"
-
-S -> A: "algorithm choices"
-E -> S: "single source of gates"
-E -> A: "single source of gates"
-A -> S: "v1 decisions: review every schema op,\nPostgres as store"
-O -> A: "supersedes storage in"
-O -> N: "supersedes"
-O -> T: "builds on"
-O -> W: "demo plan"
-O -> H: "where it runs"
-O -> X: "supersedes"
+core: "argus-core (this repository)" {
+  S: "01 Survey\nliterature, candidate algorithm"
+  E: "02 Evaluation criteria\nmetric definitions, release gates"
+  A: "03 Architecture\nservice, review workflow"
+  I: "04 Implementation, 05 Evaluation report,\n07 Public benchmarks, 09 Consensus discovery"
+  T: "13 Bitemporal model"
+  F: "Features: 06 Workbench, 08 Team curation,\n11 Knowledge passes, 15 to 21"
+  U: "usage, configuration"
+  X: "archive/, 22 Neo4j: history" {class: muted}
+  S -> A: "algorithm choices"
+  E -> S: "single source of gates"
+  E -> I: "gates scored"
+  A -> I: "as built"
+  T -> F: "both time axes"
+}
+platform: "argus-platform" {
+  O: "00 Design overview"
+  H: "24 core and platform, 25 integrations,\n27 observability"
+}
+platform.O -> core.T: "builds on"
+platform.H -> core.U: "pins a release, runs\nthe core suite on its stores"

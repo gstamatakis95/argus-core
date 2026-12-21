@@ -1,6 +1,6 @@
 # Configuration
 
-Every setting is an environment variable. This table is interface I6 of [doc 24](24-core-and-platform.md): `core/tests/test_contracts.py` fails when the code reads an `ONTOSVC_*` or `ARGUS_*` variable that is not listed here. Nothing here holds a secret in the repository: credentials come from the environment the SDKs already read, from Secrets Manager or from Worker secrets.
+Every setting is an environment variable. This table is interface I6 of [argus-platform doc 24](https://github.com/gstamatakis95/argus-platform/blob/main/docs/24-core-and-platform.md): `tests/test_contracts.py` fails when the code reads an `ONTOSVC_*` variable that is not listed here. The platform's `ARGUS_*` variables are listed in [argus-platform](https://github.com/gstamatakis95/argus-platform/blob/main/docs/configuration.md). Nothing here holds a secret in the repository: credentials come from the environment the SDKs already read, from Secrets Manager or from Worker secrets.
 
 ## Core (`ontosvc`)
 
@@ -44,27 +44,9 @@ Every setting is an environment variable. This table is interface I6 of [doc 24]
 | `ONTOSVC_BENCH_CACHE` | `~/.cache/ontosvc-bench` | Where public benchmark data is downloaded. |
 | `ONTOSVC_UPDATE_CONTRACTS` | empty | Tests: `1` rewrites the snapshots in `contracts/` after an intended change. |
 
-## Platform (`ontoplatform`)
-
-| Variable | Default | What it does |
-| --- | --- | --- |
-| `ARGUS_ENV` | `local` | Where it runs: `local`, `dev`, `test`, or a cloud environment name. Tags telemetry; auth can be off only for `local`, `dev` and `test`. |
-| `ARGUS_REQUIRE_AUTH` | `1` | Every request needs the edge secret or the API token, except health checks. `0` only for local runs. |
-| `ARGUS_ORIGIN_SHARED_SECRET` | none | The secret the edge Worker sends in `x-argus-edge-auth` (the Worker's `ORIGIN_SHARED_SECRET`). From Secrets Manager in the cloud. |
-| `ARGUS_API_TOKEN` | none | A bearer token for callers that do not come through the edge (scripts, the worker's own checks). |
-| `ARGUS_LOG_LEVEL` | `INFO` | Log level of the platform processes (JSON lines on stdout). |
-| `ARGUS_RELAY_INTERVAL_S` | `1.0` | How often the relay follows the version log into OpenSearch. |
-| `ARGUS_QUEUE_URL` | `http://127.0.0.1:8787/internal/queue` | Where the worker pulls changes: the edge Worker's local buffer, or `https://api.cloudflare.com/client/v4/accounts/<id>/queues/<id>` in the cloud. |
-| `ARGUS_QUEUE_TOKEN` | none | Bearer token for the queue: the edge's `ORIGIN_SHARED_SECRET` locally, a Queues API token in the cloud. |
-| `ARGUS_QUEUE_BATCH` | `20` | Messages per pull. |
-| `ARGUS_WIKI_USER_AGENT` | `argus/0.1 (...)` | User-Agent for Wikimedia APIs; the contact is appended. |
-| `ARGUS_WIKI_CONTACT` | none | Contact for the User-Agent (an e-mail or URL), never committed. |
-| `ARGUS_TEST_PG_URL` | none | Tests: a Postgres server for the adapter tests. |
-| `ARGUS_TEST_OS_URL` | none | Tests: an OpenSearch server for the adapter tests. |
-
 ## Telemetry (opt-in, both packages)
 
-Core alone: off unless `ARGUS_TELEMETRY` names a sink. The platform: every integration on by default (George, 21 December 2026); `ARGUS_TELEMETRY=none` turns it off. How it works: [doc 27](27-observability.md).
+Core alone: off unless `ARGUS_TELEMETRY` names a sink. The platform: every integration on by default (George, 21 December 2026); `ARGUS_TELEMETRY=none` turns it off. How it works: [doc 27](https://github.com/gstamatakis95/argus-platform/blob/main/docs/27-observability.md).
 
 | Variable | Default | What it does |
 | --- | --- | --- |

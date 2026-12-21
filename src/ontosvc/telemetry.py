@@ -14,7 +14,7 @@ names `datadog`, so the platform has every integration on unless `ARGUS_TELEMETR
 A sink that fails to load or raises is replaced by `none` with one warning: telemetry never fails a request.
 
 Metric names are a closed catalogue (`METRICS`) and tags a closed low-cardinality set (`TAGS`): no query text,
-title, user, e-mail or IP address ever becomes a tag. `platform/tests/test_observability.py` checks that every
+title, user, e-mail or IP address ever becomes a tag. `argus-platform's tests/test_observability.py` checks that every
 `argus.*` metric the Terraform dashboards and monitors read is in the catalogue.
 """
 from __future__ import annotations
@@ -44,7 +44,7 @@ class Metric:
 
 
 # The closed catalogue. A new metric needs an entry here, then a widget or a monitor in
-# platform/deploy/terraform/datadog that reads it.
+# argus-platform's deploy/terraform/datadog that reads it.
 METRICS: dict[str, Metric] = {
     # HTTP API (the lab router and the platform API share it)
     "argus.http.requests": Metric("count", "request", "HTTP requests served", ("route", "method", "status_class")),

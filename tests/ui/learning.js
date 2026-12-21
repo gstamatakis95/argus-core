@@ -2,7 +2,7 @@
 // Drives the real UI and checks every claim on screen against the API.
 //
 //   ontosvc demo --db sqlite:///learn.db --domain insurance_claims --port 8767 &     (a throwaway database: this test edits it)
-//   node core/tests/ui/learning.js http://127.0.0.1:8767 [screenshot-dir]
+//   node tests/ui/learning.js http://127.0.0.1:8767 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright. It is not part of the pytest run.
 const { chromium } = require("playwright");

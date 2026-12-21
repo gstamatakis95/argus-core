@@ -2,7 +2,7 @@
 // Drives the real UI against the planted scenario and checks every write through the API.
 //
 //   ontosvc demo --db sqlite:///kn.db --domain knowledge --port 8766 &     (throwaway database: this test edits it)
-//   node core/tests/ui/knowledge.js http://127.0.0.1:8766 [screenshot-dir]
+//   node tests/ui/knowledge.js http://127.0.0.1:8766 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright. It is not part of the pytest run.
 const { chromium } = require("playwright");

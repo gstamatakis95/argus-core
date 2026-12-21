@@ -35,9 +35,9 @@ Agents read your sources, work out the ontology (the kinds of things, their prop
 You need Python 3.11 or newer. No API key and no database are required: the demo uses an offline extraction backend and an embedded SQLite file.
 
 ```bash
-git clone https://github.com/gstamatakis95/argus && cd argus
+git clone https://github.com/gstamatakis95/argus-core && cd argus-core
 python -m venv .venv && . .venv/bin/activate
-pip install -e core
+pip install -e .
 ontosvc demo            # loads sample calls and pages, runs both agents, opens http://127.0.0.1:8000
 ```
 
@@ -49,26 +49,34 @@ ontosvc discover && ontosvc populate
 ontosvc lab
 ```
 
-To use Claude for extraction, run `pip install -e "core[claude]"` and set `ONTOSVC_BACKEND=claude` with your Anthropic credentials. Vertex and Bedrock also work. Spend is capped by `ONTOSVC_BUDGET_USD`. See [Running with Claude](docs/usage.md#running-with-claude).
+To use Claude for extraction, run `pip install -e ".[claude]"` and set `ONTOSVC_BACKEND=claude` with your Anthropic credentials. Vertex and Bedrock also work. Spend is capped by `ONTOSVC_BUDGET_USD`. See [Running with Claude](docs/usage.md#running-with-claude).
 
 ## How good is it
 
 Scores so far come from synthetic gold data and five public benchmarks, not from real customer calls. On synthetic data with the Claude backend, every hard release gate passes and strict triple F1 is 0.99 to 1.00. On public benchmarks, zero-shot results match or beat the published baselines on Text2KGBench (0.42 against 0.30) and Re-DocRED (0.27 against 0.19). Details: [evaluation report](docs/05-evaluation-report.md) and [public benchmarks](docs/07-public-benchmarks.md).
 
+## Use it as a library
+
+`pip install "argus-core @ git+https://github.com/gstamatakis95/argus-core@v0.2.0"` gives you the `ontosvc` package and command. Its ports are entry points: a store backend per URL scheme (`ontosvc.backends`), a search index (`ontosvc.search_indexes`) and a telemetry sink (`ontosvc.telemetry_sinks`). Every row carries a tenant and a namespace; `ontosvc.scope.Scope` and `ontosvc.db.scoped.ScopedBackend` keep reads and writes inside one. The model client is passed in, so a host can bring its own key, gateway or base URL (`ONTOSVC_LLM_BASE_URL`).
+
 ## Status
 
-The service, the workbench and the evaluations above are built and tested. Today the code stores data in SQLite or Neo4j. The planned production setup is Postgres with OpenSearch, run locally on Kubernetes and hosted on AWS. That work is planned, not built: see the [design overview](docs/00-design-overview.md).
+The extraction, the workbench, the evaluations and the namespaces are built and tested here, on SQLite. The hosted, multi-tenant service (Postgres with row-level security, OpenSearch, Google sign-in, bring-your-own-key, MCP, Cloudflare and AWS) lives in [argus-platform](https://github.com/gstamatakis95/argus-platform), which pins a tagged release of this repository and runs this test suite against its stores.
 
 ## Learn more
 
 | | |
 | --- | --- |
-| [Design overview](docs/00-design-overview.md) | The current architecture, with diagrams: start here |
-| [Docs index](docs/README.md) | Every design note, from the algorithm survey to each feature |
+| [Docs index](docs/README.md) | Every design note, from the algorithm survey to each feature: start here |
+| [Platform](https://github.com/gstamatakis95/argus-platform) | The hosted service, its design overview and its infrastructure |
 | [Workbench](docs/06-workbench.md) | The screens, and how corrections feed back to the agents |
 | [Bitemporal model](docs/13-bitemporal.md) | Valid time and transaction time on every fact |
 | [Commands and settings](docs/usage.md) | Every CLI command, the review API, evaluations, Claude and cloud credentials, code layout |
 | [Implementation](docs/04-implementation.md) | CLI commands, backends, settings, what is not built |
+
+## Contributing
+
+[AGENTS.md](AGENTS.md) has the layout, the checks CI runs and the rules for changing the code.
 
 ## License
 

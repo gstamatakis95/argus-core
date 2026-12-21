@@ -1,6 +1,6 @@
 # The bitemporal graph: two time axes on everything
 
-> **Storage changed again (21 December 2026).** The model is unchanged. It will live in Postgres (then Citus) again, with Elasticsearch for search fed by an outbox relay instead of Debezium and Kafka. See [00-design-overview.md](00-design-overview.md).
+> **Storage changed again (21 December 2026).** The model is unchanged. It will live in Postgres (then Citus) again, with Elasticsearch for search fed by an outbox relay instead of Debezium and Kafka. See [00-design-overview.md](https://github.com/gstamatakis95/argus-platform/blob/main/docs/00-design-overview.md).
 
 > **Storage changed (19 December 2026).** The model below is unchanged, but it now lives in Neo4j only: the `versions` log, the current rows and the op log are nodes, and Postgres, Elasticsearch and Debezium are gone. Past points are rebuilt in memory from the `versions` log. Where this doc says Postgres or Elasticsearch, read [22-neo4j.md](22-neo4j.md).
 
@@ -181,7 +181,7 @@ Read these numbers for what they are:
 - The 51 time expressions are not held out. 8 were added after the resolver was written (it got 0.83 on the set at that point and was extended until it reached 1.0), and 5 more after writing this document showed that "until the end of June" was read as 1 June. Expect more wordings like that on real calls.
 - No model was called for the numbers in this document. How well Claude extracts valid times was measured afterwards: see [15](15-valid-time-from-claude.md).
 
-Also run on the final code: `pytest` (all pass, Postgres test skipped locally and run in CI), `ontosvc eval-knowledge` (all gates), the four synthetic-gold evaluations against their committed baselines (no regression; calibration error moved slightly because the calibrator now sees a temporal feature), and `node core/tests/ui/temporal.js` (13 checks in a browser). CI now runs `ontosvc eval-temporal --strict`.
+Also run on the final code: `pytest` (all pass, Postgres test skipped locally and run in CI), `ontosvc eval-knowledge` (all gates), the four synthetic-gold evaluations against their committed baselines (no regression; calibration error moved slightly because the calibrator now sees a temporal feature), and `node tests/ui/temporal.js` (13 checks in a browser). CI now runs `ontosvc eval-temporal --strict`.
 
 ## Limits
 
@@ -204,7 +204,7 @@ Also run on the final code: `pytest` (all pass, Postgres test skipped locally an
 | `population.py` | Valid time of new facts, timeline reconciliation |
 | `dedupe.py`, `cascade.py` | Duplicate merging, source deletion |
 | `temporal_api.py`, `mcp_server.py`, `export.py` | API, MCP tools, RDF |
-| `evals/temporal.py`, `core/tests/test_bitemporal.py`, `core/tests/ui/temporal.js` | Gates and tests |
+| `evals/temporal.py`, `tests/test_bitemporal.py`, `tests/ui/temporal.js` | Gates and tests |
 | `static/app/js/temporal.js` | Time bar, timeline, two-axis chart, compare page |
 
 Try it: `ontosvc demo --db sqlite:///t.db --domain temporal --port 8765`, then open an account and move the clock.

@@ -2,7 +2,7 @@
 // what lands on the Sources page, a file that cannot be read, a file dropped twice, removing a source.
 //
 //   ontosvc demo --db sqlite:///drop.db --port 8767 &
-//   node core/tests/ui/uploads.js http://127.0.0.1:8767 [screenshot-dir]
+//   node tests/ui/uploads.js http://127.0.0.1:8767 [screenshot-dir]
 //
 // Uses the sample files in data/samples/drop. Needs Node 18+ and Playwright. Not part of the pytest run.
 // The test changes data: run it against a fresh demo database.

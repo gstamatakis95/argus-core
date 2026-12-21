@@ -1,13 +1,13 @@
 # Using ontosvc: commands, review API, evaluation, Claude settings, code layout
 
-The reference that used to live in the top-level README. For the current design see [00-design-overview.md](00-design-overview.md).
+The reference that used to live in the top-level README. The hosted, multi-tenant service built on this package is [argus-platform](https://github.com/gstamatakis95/argus-platform).
 
 ## Quick start
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
-pip install -e "core[dev,claude,report]"   # the lab alone; `uv sync --all-packages` adds the platform
-pytest -q core/tests
+pip install -e ".[dev,claude,report]"   # the library, the lab and the workbench
+pytest -q tests
 
 ontosvc gold generate                 # synthetic gold sets into data/gold
 ontosvc ingest path/to/transcripts-or-pages   # also .pdf, .docx, .pptx, .md
@@ -19,12 +19,12 @@ ontosvc demo                          # or: load sample data, run both agents, o
 ontosvc export owl                    # owl | shacl | linkml | jsonschema | json | sssom | jsonld-context | instances
 ontosvc align run                     # suggest mappings to schema.org and FIBO; review them at #/standards (docs/19)
 ontosvc validate                      # tier 3 validity checks, exit 1 on violation
-ontoplatform mcp                      # MCP server on stdio (platform/; the tools are ontosvc.agent_tools)
+ontoplatform mcp                      # MCP server on stdio (argus-platform; the tools are ontosvc.agent_tools)
 ```
 
-The repository has two areas ([doc 24](24-core-and-platform.md)). `core/` is this package, `ontosvc`: the logic, the lab and the workbench, on an embedded SQLite store with search in process. It never needs a server. `platform/` is `ontoplatform`, the production service: Postgres for the store, OpenSearch for search, the API with auth, MCP, and the edge Worker on Cloudflare. Every setting is listed in [configuration.md](configuration.md).
+This repository is `argus-core`, the package `ontosvc`: the logic, the lab and the workbench, on an embedded SQLite store with search in process. It never needs a server. Every row carries a tenant and a namespace (`ONTOSVC_TENANT`, `ONTOSVC_NAMESPACE`, both `default`), and the workbench switches namespaces from its header. The production service, `ontoplatform` in [argus-platform](https://github.com/gstamatakis95/argus-platform), adds Postgres with row-level security, OpenSearch, sign-in, MCP and the hosting. Every setting is listed in [configuration.md](configuration.md).
 
-`docker compose -f core/docker-compose.yml up -d` runs the lab in a container. `make up` runs the production stack on local Kubernetes.
+`docker compose up -d` runs the lab in a container. The production stack runs locally from argus-platform.
 
 The workbench has an **Ask** screen: a question in plain words, an answer made only of facts on record, each with the sentence it came from. It reads time on both axes ("which plan was Acme on in March?", "what did we believe on 1 April?"). No model is called. See [docs/16-ask-the-graph.md](16-ask-the-graph.md).
 
@@ -108,18 +108,18 @@ Spend is capped. Every call is priced before it is sent at its worst case, and t
 
 | Path | What it does |
 | --- | --- |
-| `core/src/ontosvc/ingest.py` | Transcript and page parsing, segmentation, Confluence sync |
-| `core/src/ontosvc/files.py`, `uploads.py` | Reading PDF, Word, slides, Markdown, text and HTML; files dropped on the workbench are stored and extracted in the background |
-| `core/src/ontosvc/discovery.py` | Open extraction, canonicalisation, hierarchy, constraints, change sets |
-| `core/src/ontosvc/population.py` | Closed extraction, entity resolution, validation, calibrated commit |
-| `core/src/ontosvc/ontology.py`, `store.py` | Event-sourced ontology, semver, locks, instance graph |
-| `core/src/ontosvc/review.py` | Accept, edit, reject, revert, and the rules learned from them |
-| `core/src/ontosvc/backends/` | `heuristic` (offline, deterministic) and `claude` |
-| `core/src/ontosvc/lab/http/app.py`, `static/` | FastAPI service and review UI |
-| `core/src/ontosvc/agent_tools.py` | MCP tools for agents that consume the ontology |
-| `core/src/ontosvc/db/` | The stores behind `store.py`: Neo4j (SQLAlchemy expressions compiled to Cypher), embedded SQLite, in-memory snapshots of past points |
-| `core/src/ontosvc/search/` | Hybrid search (full-text and vector, fused by reciprocal rank) on Neo4j indexes or in process, on both time axes |
-| `core/src/ontosvc/export.py`, `validate.py` | OWL, SHACL, LinkML, JSON Schema, and tier 3 checks |
-| `core/src/ontosvc/evals/` | Gold generator, alignment, metrics, reviewer simulation, gates, report |
-| `core/src/ontosvc/evals/bench/` | Public benchmark loaders, metric adapters, judge audit and report |
+| `src/ontosvc/ingest.py` | Transcript and page parsing, segmentation, Confluence sync |
+| `src/ontosvc/files.py`, `uploads.py` | Reading PDF, Word, slides, Markdown, text and HTML; files dropped on the workbench are stored and extracted in the background |
+| `src/ontosvc/discovery.py` | Open extraction, canonicalisation, hierarchy, constraints, change sets |
+| `src/ontosvc/population.py` | Closed extraction, entity resolution, validation, calibrated commit |
+| `src/ontosvc/ontology.py`, `store.py` | Event-sourced ontology, semver, locks, instance graph |
+| `src/ontosvc/review.py` | Accept, edit, reject, revert, and the rules learned from them |
+| `src/ontosvc/backends/` | `heuristic` (offline, deterministic) and `claude` |
+| `src/ontosvc/lab/http/app.py`, `static/` | FastAPI service and review UI |
+| `src/ontosvc/agent_tools.py` | MCP tools for agents that consume the ontology |
+| `src/ontosvc/db/` | The stores behind `store.py`: embedded SQLite, in-memory snapshots of past points, the `ontosvc.backends` entry point for others (argus-platform registers Postgres), and `scoped.py`, the tenant and namespace wall |
+| `src/ontosvc/search/` | Hybrid search (full-text and vector, fused by reciprocal rank) in process, or on an index registered under `ontosvc.search_indexes` (OpenSearch in argus-platform), on both time axes |
+| `src/ontosvc/export.py`, `validate.py` | OWL, SHACL, LinkML, JSON Schema, and tier 3 checks |
+| `src/ontosvc/evals/` | Gold generator, alignment, metrics, reviewer simulation, gates, report |
+| `src/ontosvc/evals/bench/` | Public benchmark loaders, metric adapters, judge audit and report |
 

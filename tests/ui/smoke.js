@@ -2,7 +2,7 @@
 // result of every write through the API.
 //
 //   ontosvc demo --db sqlite:///smoke.db --port 8765 &      (use a throwaway database: this test edits it)
-//   node core/tests/ui/smoke.js http://127.0.0.1:8765 [screenshot-dir]
+//   node tests/ui/smoke.js http://127.0.0.1:8765 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright (npm i playwright). It is not part of the pytest run.
 const { chromium } = require("playwright");

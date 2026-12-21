@@ -1,6 +1,6 @@
 # Elasticsearch read side and the Debezium change stream
 
-> **Superseded twice.** On 21 December 2026 the design returned to Postgres + Elasticsearch, close to this doc, but with a transactional outbox relay instead of Debezium and Kafka, Citus to scale Postgres, and no pgvector. See [00-design-overview.md](../00-design-overview.md). The read models here are the starting point for restoring Elasticsearch.
+> **Superseded twice.** On 21 December 2026 the design returned to Postgres + Elasticsearch, close to this doc, but with a transactional outbox relay instead of Debezium and Kafka, Citus to scale Postgres, and no pgvector. See [00-design-overview.md](https://github.com/gstamatakis95/argus-platform/blob/main/docs/00-design-overview.md). The read models here are the starting point for restoring Elasticsearch.
 
 > **Superseded (19 December 2026).** Elasticsearch, Postgres and Debezium were removed; Neo4j is now the only store. See [22-neo4j.md](../22-neo4j.md). This doc is kept as a record of the earlier design.
 

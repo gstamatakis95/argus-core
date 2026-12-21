@@ -3,7 +3,7 @@
 // another person sees. Drives the real UI and checks every write through the API.
 //
 //   ontosvc demo --db sqlite:///alerts.db --domain temporal --port 8767 &     (a throwaway database: this test edits it)
-//   node core/tests/ui/alerts.js http://127.0.0.1:8767 [screenshot-dir]
+//   node tests/ui/alerts.js http://127.0.0.1:8767 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright. It is not part of the pytest run.
 const { chromium } = require("playwright");

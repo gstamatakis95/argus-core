@@ -4,7 +4,7 @@
 //
 //   ONTOSVC_DEMO_ALERTS=0 ontosvc demo --db sqlite:///team.db --port 8766 &     (a throwaway database: this test edits it;
 //                                           without the alert demo calls, which would change the order of the review queue)
-//   node core/tests/ui/team.js http://127.0.0.1:8766 [screenshot-dir]
+//   node tests/ui/team.js http://127.0.0.1:8766 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright. It is not part of the pytest run.
 const { chromium } = require("playwright");

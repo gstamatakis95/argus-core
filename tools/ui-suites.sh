@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the workbench browser suites (core/tests/ui/*.js), each against a fresh `ontosvc demo` of its own.
+# Run the workbench browser suites (tests/ui/*.js), each against a fresh `ontosvc demo` of its own.
 #
 #   tools/ui-suites.sh                 # all 11 suites on the embedded store
 #   tools/ui-suites.sh smoke ask       # some of them
@@ -30,7 +30,7 @@ run_one() {
   pid=$!
   for _ in $(seq 1 240); do curl -sf "http://127.0.0.1:$port/health" >/dev/null 2>&1 && break; sleep 1; done
   mkdir -p "$shots/$s"
-  node "core/tests/ui/$s.js" "http://127.0.0.1:$port" "$shots/$s" >"$work/$s.out" 2>&1
+  node "tests/ui/$s.js" "http://127.0.0.1:$port" "$shots/$s" >"$work/$s.out" 2>&1
   rc=$?
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
   return $rc

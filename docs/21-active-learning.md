@@ -146,12 +146,12 @@ What the ablations say, plainly:
 
 | | |
 |---|---|
-| `core/src/ontosvc/active.py` | learner, review order, sync, Learning overview, `GET /ui/learn`, demo seed |
-| `core/src/ontosvc/team.py` | `work_queue(order="active" \| "classic")` calls the learner; `GET /ui/team/queue?order=` |
-| `core/src/ontosvc/evals/active.py` | noisy extractor, worlds, simulated sessions, gates |
-| `core/src/ontosvc/static/app/js/learn.js` | Learning screen, score and chips for the queue |
-| `core/tests/test_active.py` | 9 tests, in pytest |
-| `core/tests/ui/learning.js` | 28 browser checks (one depends on the state of the corpus), also takes the screenshots: `ontosvc demo --db sqlite:///learn.db --domain insurance_claims --port 8767`, then `NODE_PATH=$(npm root -g) node core/tests/ui/learning.js http://127.0.0.1:8767 shots` |
+| `src/ontosvc/active.py` | learner, review order, sync, Learning overview, `GET /ui/learn`, demo seed |
+| `src/ontosvc/team.py` | `work_queue(order="active" \| "classic")` calls the learner; `GET /ui/team/queue?order=` |
+| `src/ontosvc/evals/active.py` | noisy extractor, worlds, simulated sessions, gates |
+| `src/ontosvc/static/app/js/learn.js` | Learning screen, score and chips for the queue |
+| `tests/test_active.py` | 9 tests, in pytest |
+| `tests/ui/learning.js` | 28 browser checks (one depends on the state of the corpus), also takes the screenshots: `ontosvc demo --db sqlite:///learn.db --domain insurance_claims --port 8767`, then `NODE_PATH=$(npm root -g) node tests/ui/learning.js http://127.0.0.1:8767 shots` |
 | `scripts/active_charts.py` | the two charts above |
 | Tables | `learn_events`, `learn_state` (not versioned: one is a log, the other can be rebuilt) |
 

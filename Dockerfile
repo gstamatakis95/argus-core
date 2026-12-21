@@ -1,6 +1,6 @@
 # The lab in a container: the workbench and its API on the embedded SQLite store, no auth (one machine only).
-# Build from the core/ directory: docker build -t ontosvc-lab core/
-# The production image is platform/deploy/images/app.Dockerfile.
+# Build from the repository root: docker build -t ontosvc-lab .
+# The production image is deploy/images/app.Dockerfile in argus-platform.
 FROM python:3.12-slim
 WORKDIR /app
 COPY pyproject.toml ./

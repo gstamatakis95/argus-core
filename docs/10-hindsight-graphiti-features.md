@@ -1,6 +1,6 @@
 # Features to adopt from Hindsight and Graphiti
 
-> **Storage note (21 December 2026).** The storage comparison below predates the current design: Postgres or Citus plus Elasticsearch with an outbox relay, no graph database, no pgvector. See [00-design-overview.md](00-design-overview.md).
+> **Storage note (21 December 2026).** The storage comparison below predates the current design: Postgres or Citus plus Elasticsearch with an outbox relay, no graph database, no pgvector. See [00-design-overview.md](https://github.com/gstamatakis95/argus-platform/blob/main/docs/00-design-overview.md).
 
 Research of 16 December 2026. No model calls were made for this document. It compares two open-source projects with what `ontosvc` has on `main` after PR 8, and ranks what is worth copying.
 

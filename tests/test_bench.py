@@ -38,7 +38,7 @@ def test_every_reference_number_has_a_source():
 
 
 def test_report_from_committed_results(tmp_path: Path):
-    results = Path(__file__).resolve().parents[2] / "eval_results" / "bench"  # the repository root
+    results = Path(__file__).resolve().parents[1] / "eval_results" / "bench"  # the repository root
     out = write_report(results, tmp_path / "bench.md")
     text = out.read_text(encoding="utf-8")
     assert "## Results at a glance" in text and "diagrams/07-public-benchmarks/" in text and "## Sources" in text

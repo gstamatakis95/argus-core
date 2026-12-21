@@ -3,8 +3,8 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "ontosvc"
-version = "0.1.0"
+name = "argus-core"
+version = "0.2.0"
 description = "Argus core: ontology and knowledge extraction with human review on two time axes (library, lab and workbench UI)"
 requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
@@ -34,9 +34,18 @@ dev = ["pytest>=8.0"]
 [project.scripts]
 ontosvc = "ontosvc.cli:app"
 
+[project.urls]
+Homepage = "https://github.com/gstamatakis95/argus-core"
+Platform = "https://github.com/gstamatakis95/argus-platform"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
 ontosvc = ["static/*.html", "static/app/*", "static/app/**/*", "align/data/*"]
 
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["tests"]

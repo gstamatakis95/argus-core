@@ -1,9 +1,9 @@
 # The lab on one machine: the workbench and its API on the embedded SQLite store, no auth.
 #
-#   docker compose -f core/docker-compose.yml up -d     # http://localhost:8000
+#   docker compose -f docker-compose.yml up -d     # http://localhost:8000
 #
 # The production stack (Postgres, OpenSearch, the platform app, the edge Worker) runs on local Kubernetes: `make up`
-# from the repository root (platform/deploy/local).
+# in argus-platform (deploy/local).
 services:
   lab:
     build: .

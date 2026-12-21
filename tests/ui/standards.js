@@ -2,7 +2,7 @@
 // picking a term by hand, the keyboard pass, bulk accept, matching again, and the export drawer.
 //
 //   ontosvc demo --db sqlite:///standards.db --port 8767 &
-//   node core/tests/ui/standards.js http://127.0.0.1:8767 [screenshot-dir]
+//   node tests/ui/standards.js http://127.0.0.1:8767 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright, and a fresh demo database (the test decides mappings). Not part of the pytest run.
 const { chromium } = require("playwright");

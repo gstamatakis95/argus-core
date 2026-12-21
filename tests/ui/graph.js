@@ -2,7 +2,7 @@
 // link, walking a neighbourhood, filters, hiding, saved views, a narrow screen, and a 600-node stress run.
 //
 //   ontosvc demo --db sqlite:///graph.db --port 8766 &
-//   node core/tests/ui/graph.js http://127.0.0.1:8766 [screenshot-dir]
+//   node tests/ui/graph.js http://127.0.0.1:8766 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright. It is not part of the pytest run.
 const { chromium } = require("playwright");

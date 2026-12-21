@@ -1,4 +1,4 @@
-"""The core/platform boundary (docs/24 section 3, interface I1), checked on the source without installing anything.
+"""The core/platform boundary (argus-platform docs/24 section 3, interface I1), checked on the source without installing anything.
 
   1. core (ontosvc) never imports the platform (ontoplatform).
   2. Only the lab router (ontosvc.lab) imports web frameworks; domain modules stay free of FastAPI and Starlette.
@@ -13,8 +13,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CORE = ROOT / "core" / "src" / "ontosvc"
-PLATFORM = ROOT / "platform" / "src" / "ontoplatform"
+CORE = ROOT / "src" / "ontosvc"
+# argus-platform runs this file against its own package: python check_boundary.py <path to src/ontoplatform>
+PLATFORM = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "missing"
 WEB = ("fastapi", "starlette", "uvicorn")
 PUBLIC = ("ontosvc.interfaces", "ontosvc.service", "ontosvc.agent_tools", "ontosvc.lab.http", "ontosvc.config", "ontosvc.store", "ontosvc.telemetry",
           "ontosvc.wiki", "ontosvc.testing", "ontosvc.cli")
@@ -58,7 +59,7 @@ def main() -> int:
         pkg = package_of(f, PLATFORM, "ontoplatform")
         for line, mod in imports(f, pkg):
             if mod.split(".")[0] == "ontosvc" and mod != "ontosvc" and not any(mod == p or mod.startswith(p + ".") for p in PUBLIC):
-                bad.append(f"{f.relative_to(ROOT)}:{line}: platform imports private core module {mod} (public: {', '.join(PUBLIC)})")
+                bad.append(f"{f}:{line}: platform imports private core module {mod} (public: {', '.join(PUBLIC)})")
     for b in bad:
         print(b)
     print(f"boundary: {'FAILED, ' + str(len(bad)) + ' violation(s)' if bad else 'ok'}", file=sys.stderr)

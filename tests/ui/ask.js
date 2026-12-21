@@ -1,6 +1,6 @@
 // Ask the graph, end to end in a browser. Start the dated demo first:
 //   ontosvc demo --db sqlite:///ask.db --domain temporal --backdate --port 8765
-//   node core/tests/ui/ask.js [base url] [directory for screenshots]
+//   node tests/ui/ask.js [base url] [directory for screenshots]
 const { chromium } = require("playwright");
 
 const base = process.argv[2] || "http://localhost:8765", shots = process.argv[3];
