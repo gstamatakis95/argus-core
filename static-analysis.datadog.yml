@@ -9,6 +9,10 @@ rulesets:
   - github-actions
   - javascript-best-practices
   - javascript-common-security
+  - go-best-practices
+  - go-security
+  - go-inclusive
 ignore:
   - data/**
   - eval_results/**
+  - gen/**
