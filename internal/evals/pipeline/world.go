@@ -82,8 +82,19 @@ type World struct {
 	Docs extraction.Docs
 }
 
-// NewWorld opens every domain in a fresh namespace.
+// NewWorld opens every domain in a fresh namespace, with the knowledge passes off.
 func (e *Env) NewWorld(ctx context.Context) (*World, error) {
+	return e.newWorld(ctx, knowledge.Modes{Resolution: "off", Contradiction: "off", Summaries: "off"})
+}
+
+// NewServiceWorld opens every domain as the service runs them: the knowledge passes in their default modes
+// (resolution auto, contradiction rules, summaries template) and source deletion cascading into knowledge.
+func (e *Env) NewServiceWorld(ctx context.Context) (*World, error) {
+	return e.newWorld(ctx, knowledge.Modes{Resolution: "auto", Contradiction: "rules", Summaries: "template"})
+}
+
+// newWorld opens every domain in a fresh namespace with the given knowledge modes.
+func (e *Env) newWorld(ctx context.Context, modes knowledge.Modes) (*World, error) {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	sp, err := scope.New("eval", "w"+hex.EncodeToString(b))
@@ -96,13 +107,12 @@ func (e *Env) NewWorld(ctx context.Context) (*World, error) {
 		return nil, err
 	}
 	w := &World{Ctx: ctx, Reg: registry.NewStore(rs)}
-	if w.Ing, err = ingest.Open(ctx, e.ing, sp, ingest.Options{}); err != nil {
+	if w.Ing, err = ingest.Open(ctx, e.ing, sp, ingest.Options{Derived: derived{w}}); err != nil {
 		return nil, err
 	}
 	if w.Rv, err = review.Open(ctx, e.rv, sp, review.Options{}); err != nil {
 		return nil, err
 	}
-	modes := knowledge.Modes{Resolution: "off", Contradiction: "off", Summaries: "off"}
 	w.K, err = knowledge.Open(ctx, e.kn, sp, knowledge.Options{Registry: extraction.OntologySource{Reg: w.Reg},
 		Review: w.Rv, Docs: extraction.KnowledgeDocs{G: w.Ing}, Modes: &modes})
 	if err != nil {
@@ -111,6 +121,48 @@ func (e *Env) NewWorld(ctx context.Context) (*World, error) {
 	w.Rv.SetPorts(review.KnowledgeGraph{K: w.K}, review.RegistrySchema{St: rs})
 	w.Docs = extraction.IngestDocs{G: w.Ing}
 	return w, nil
+}
+
+// derived is the knowledge domain as ingest needs it, for source deletion.
+type derived struct{ w *World }
+
+// SourcesRemoved settles what was derived from deleted documents.
+func (d derived) SourcesRemoved(ctx context.Context, docIDs []string, ref, kind, author string, purge bool) (
+	*ingest.Removal, error) {
+	r, err := d.w.K.SourcesRemoved(ctx, docIDs, ref, kind, author, purge)
+	if err != nil {
+		return nil, err
+	}
+	out := ingest.Removal(*r)
+	return &out, nil
+}
+
+// Revised is not used by the evaluations, which never revise a source.
+func (derived) Revised(context.Context, string, string, string, int) error {
+	return nil
+}
+
+// Counts is not used by the evaluations.
+func (derived) Counts(context.Context, string) (int, int, error) {
+	return 0, 0, nil
+}
+
+// SeedGold seeds the gold ontology, as the gold-schema setting does.
+func (w *World) SeedGold(g *Gold) error {
+	return seedGoldOntology(w, g)
+}
+
+// Read ingests one transcript and runs population and the knowledge passes on it, as the service does.
+func (w *World) Read(be extraction.Backend, content, ref string) (string, error) {
+	id, err := w.Ing.Content(w.Ctx, content, "transcript_json", ref, "", nil)
+	if err != nil {
+		return "", err
+	}
+	if _, err := w.Populate(be, extraction.DefaultPopParams(), []string{id}); err != nil {
+		return "", err
+	}
+	_, err = w.K.AfterPopulation(w.Ctx, nil)
+	return id, err
 }
 
 // Ontology is the latest ontology.
@@ -143,4 +195,9 @@ func (w *World) Discover(be extraction.Backend, p extraction.Params, ids []strin
 // Populate runs population over documents.
 func (w *World) Populate(be extraction.Backend, p extraction.PopParams, ids []string) (map[string]any, error) {
 	return extraction.NewPopulation(w.Docs, w.Reg, w.K, be, p).Run(w.Ctx, ids, "")
+}
+
+// KnowledgeDB is the scratch knowledge schema, for evaluations that drive that domain alone.
+func (e *Env) KnowledgeDB() *db.DB {
+	return e.kn
 }
