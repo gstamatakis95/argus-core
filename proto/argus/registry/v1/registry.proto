@@ -1,0 +1,384 @@
+// The ontology registry, phase 1: a parity port of today's ontology. The model is classes with one parent each and
+// object or data properties, changed only by typed operations recorded as change sets; every change bumps a
+// semantic version (major, minor or patch by what it touches). Agent operations never touch an element a person
+// has locked, and a person's edit locks what it touches. Reads take a TimePoint, so any version can be read on
+// either time axis. Validation runs today's checks (TBox, ABox, locks, SHACL over the exported shapes); export
+// writes OWL, SHACL, JSON Schema, LinkML, SSOM, JSON-LD contexts and instance graphs.
+//
+// Phase 2 (the reasoner: entailment, part-of, explanations and why-not) extends this service later; its draft
+// contract is kept outside the repository until then.
+syntax = "proto3";
+
+package argus.registry.v1;
+
+import "argus/common/v1/common.proto";
+
+option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/registry/v1;registryv1";
+
+service RegistryService {
+  rpc GetOntology(GetOntologyRequest) returns (GetOntologyResponse);
+  rpc GetElement(GetElementRequest) returns (GetElementResponse);
+  rpc FindElement(FindElementRequest) returns (GetElementResponse);
+  rpc Hierarchy(HierarchyRequest) returns (HierarchyResponse);
+  rpc IsA(IsARequest) returns (IsAResponse);
+  rpc Apply(ApplyRequest) returns (ApplyResponse);
+  rpc Undo(UndoRequest) returns (ApplyResponse);
+  rpc ListChangeSets(ListChangeSetsRequest) returns (ListChangeSetsResponse);
+  rpc Diff(DiffRequest) returns (DiffResponse);
+  rpc Validate(ValidateRequest) returns (ValidateResponse);
+  rpc Export(ExportRequest) returns (ExportResponse);
+}
+
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_ACCEPTED = 1;
+  STATUS_DEPRECATED = 2;
+  STATUS_MERGED = 3;
+}
+
+enum Origin {
+  ORIGIN_UNSPECIFIED = 0;
+  ORIGIN_AGENT = 1;
+  ORIGIN_HUMAN = 2;
+  ORIGIN_SEED = 3;
+}
+
+enum PropertyKind {
+  PROPERTY_KIND_UNSPECIFIED = 0;
+  PROPERTY_KIND_OBJECT = 1;
+  PROPERTY_KIND_DATA = 2;
+}
+
+enum Cardinality {
+  CARDINALITY_UNSPECIFIED = 0;
+  CARDINALITY_ONE = 1;
+  CARDINALITY_MANY = 2;
+}
+
+message ClassDef {
+  string id = 1;
+  string label = 2;
+  string definition = 3;
+  repeated string aliases = 4;
+  string parent = 5;
+  Status status = 6;
+  Origin origin = 7;
+  bool locked = 8;
+  repeated string disjoint_with = 9;
+  string key = 10;
+  repeated string examples = 11;
+  string merged_into = 12;
+  argus.common.v1.Validity validity = 13;
+  argus.common.v1.ReviewStatus review = 14;
+}
+
+message PropertyDef {
+  string id = 1;
+  PropertyKind kind = 2;
+  string label = 3;
+  string domain = 4;
+  string range = 5;
+  string definition = 6;
+  repeated string aliases = 7;
+  Cardinality cardinality = 8;
+  string inverse = 9;
+  repeated string enum_values = 10;
+  string unit = 11;
+  Status status = 12;
+  Origin origin = 13;
+  bool locked = 14;
+  string merged_into = 15;
+  argus.common.v1.Validity validity = 16;
+  argus.common.v1.ReviewStatus review = 17;
+}
+
+message Version {
+  int32 major = 1;
+  int32 minor = 2;
+  int32 patch = 3;
+}
+
+message Ontology {
+  Version version = 1;
+  repeated ClassDef classes = 2;
+  repeated PropertyDef properties = 3;
+}
+
+message AddClass {
+  string id = 1;
+  string label = 2;
+  string definition = 3;
+  repeated string aliases = 4;
+  string parent = 5;
+  repeated string examples = 6;
+  argus.common.v1.Validity validity = 7;
+}
+
+message AddProperty {
+  string id = 1;
+  PropertyKind kind = 2;
+  string label = 3;
+  string domain = 4;
+  string range = 5;
+  string definition = 6;
+  repeated string aliases = 7;
+  Cardinality cardinality = 8;
+  string inverse = 9;
+  repeated string enum_values = 10;
+  string unit = 11;
+  argus.common.v1.Validity validity = 12;
+}
+
+message Rename {
+  string target = 1;
+  string label = 2;
+}
+
+message SetDefinition {
+  string target = 1;
+  string definition = 2;
+}
+
+message Alias {
+  string target = 1;
+  string alias = 2;
+}
+
+message SetParent {
+  string target = 1;
+  string parent = 2;
+}
+
+message Merge {
+  string source = 1;
+  string target = 2;
+}
+
+message SplitPart {
+  string id = 1;
+  string label = 2;
+  string definition = 3;
+}
+
+message Split {
+  string source = 1;
+  repeated SplitPart into = 2;
+  bool keep_source = 3;
+}
+
+message Deprecate {
+  string target = 1;
+  string effective = 2;
+}
+
+message SetValidity {
+  string target = 1;
+  argus.common.v1.Validity validity = 2;
+}
+
+message SetDomainRange {
+  string target = 1;
+  string domain = 2;
+  string range = 3;
+  repeated string enum_values = 4;
+  bool set_enum_values = 5;
+}
+
+message SetCardinality {
+  string target = 1;
+  Cardinality cardinality = 2;
+}
+
+message SetDisjoint {
+  string a = 1;
+  string b = 2;
+  bool value = 3;
+}
+
+message SetKey {
+  string target = 1;
+  string property = 2;
+}
+
+message Lock {
+  string target = 1;
+  bool locked = 2;
+}
+
+message Op {
+  oneof op {
+    AddClass add_class = 1;
+    AddProperty add_property = 2;
+    Rename rename = 3;
+    SetDefinition set_definition = 4;
+    Alias add_alias = 5;
+    Alias remove_alias = 6;
+    SetParent set_parent = 7;
+    Merge merge = 8;
+    Split split = 9;
+    Deprecate deprecate = 10;
+    SetValidity set_validity = 11;
+    SetDomainRange set_domain_range = 12;
+    SetCardinality set_cardinality = 13;
+    SetDisjoint set_disjoint = 14;
+    SetKey set_key = 15;
+    Lock lock = 16;
+  }
+}
+
+message ChangeSet {
+  string id = 1;
+  Version version = 2;
+  argus.common.v1.Author author = 3;
+  string reason = 4;
+  repeated Op ops = 5;
+  string created_at = 6;
+  bool undone = 7;
+}
+
+message GetOntologyRequest {
+  argus.common.v1.Scope scope = 1;
+  argus.common.v1.TimePoint at = 2;
+  bool include_inactive = 3;
+}
+message GetOntologyResponse { Ontology ontology = 1; }
+
+message GetElementRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  argus.common.v1.TimePoint at = 3;
+}
+
+message FindElementRequest {
+  argus.common.v1.Scope scope = 1;
+  string label = 2;
+  PropertyKind property_kind = 3;
+  bool classes_only = 4;
+  argus.common.v1.TimePoint at = 5;
+}
+
+message GetElementResponse {
+  oneof element {
+    ClassDef class_def = 1;
+    PropertyDef property_def = 2;
+  }
+  string resolved_id = 3;
+}
+
+message HierarchyRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  argus.common.v1.TimePoint at = 3;
+}
+message HierarchyResponse {
+  repeated string ancestors = 1;
+  repeated string children = 2;
+  repeated string descendants = 3;
+  int32 depth = 4;
+}
+
+message IsARequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  string ancestor = 3;
+  argus.common.v1.TimePoint at = 4;
+  repeated string common_of = 5;
+}
+message IsAResponse {
+  bool holds = 1;
+  string lowest_common_ancestor = 2;
+}
+
+message ApplyRequest {
+  argus.common.v1.Scope scope = 1;
+  repeated Op ops = 2;
+  argus.common.v1.Author author = 3;
+  string reason = 4;
+  bool dry_run = 5;
+}
+
+message OpFailure {
+  int32 index = 1;
+  string code = 2;
+  string message = 3;
+}
+
+message ApplyResponse {
+  ChangeSet change_set = 1;
+  Version version = 2;
+  repeated OpFailure failures = 3;
+}
+
+message UndoRequest {
+  argus.common.v1.Scope scope = 1;
+  string change_set_id = 2;
+  argus.common.v1.Author author = 3;
+}
+
+message ListChangeSetsRequest {
+  argus.common.v1.Scope scope = 1;
+  argus.common.v1.PageRequest page = 2;
+  string element_id = 3;
+}
+message ListChangeSetsResponse {
+  repeated ChangeSet change_sets = 1;
+  argus.common.v1.PageResponse page = 2;
+}
+
+message DiffRequest {
+  argus.common.v1.Scope scope = 1;
+  Version from = 2;
+  Version to = 3;
+}
+
+message ElementChange {
+  string id = 1;
+  string kind = 2;
+  repeated string fields = 3;
+  string before_json = 4;
+  string after_json = 5;
+}
+
+message DiffResponse {
+  repeated ElementChange added = 1;
+  repeated ElementChange removed = 2;
+  repeated ElementChange changed = 3;
+}
+
+enum Severity {
+  SEVERITY_UNSPECIFIED = 0;
+  SEVERITY_INFO = 1;
+  SEVERITY_WARNING = 2;
+  SEVERITY_VIOLATION = 3;
+}
+
+message Issue {
+  string check = 1;
+  Severity severity = 2;
+  string target = 3;
+  string message = 4;
+  map<string, string> detail = 5;
+}
+
+message ValidateRequest {
+  argus.common.v1.Scope scope = 1;
+  bool shacl = 2;
+}
+message ValidateResponse {
+  bool conforms = 1;
+  repeated Issue issues = 2;
+  map<string, int32> counts = 3;
+}
+
+message ExportRequest {
+  argus.common.v1.Scope scope = 1;
+  string format = 2;
+  string mappings = 3;
+  bool review = 4;
+  argus.common.v1.TimePoint at = 5;
+}
+message ExportResponse {
+  string filename = 1;
+  string media_type = 2;
+  bytes body = 3;
+}

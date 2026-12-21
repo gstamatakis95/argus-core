@@ -1,0 +1,137 @@
+# 23. The Go port
+
+Argus core is moving from Python to Go. George asked for it on 21 December 2026, along with three things that go with it. First, core is split into domains that talk to each other only through protobuf contracts over gRPC. Second, the ontology registry becomes a Postgres-backed OWL and SHACL service. Third, everything that can move to Go does. The port happens in two phases. Phase 1 ports today's behaviour, unchanged, and ships it. Phase 2 adds the registry's new reasoning on top: entailment, part-of questions such as "is A a component of B", explanations and why-not.
+
+This doc covers the foundations every domain builds on, the contracts, and how the port is accepted. The Python package stays the reference until every domain is ported and the acceptance checks below pass. Then it is deleted.
+
+## Domains
+
+[![Diagram: The domains and how they talk](diagrams/23-go-port/01-domains.svg)](diagrams/23-go-port/01-domains.d2)
+
+Each domain owns one protobuf package, `argus.<domain>.v1` under `proto/`, and one Postgres schema. A domain reads another's data only through that domain's service.
+
+The gateway serves the REST paths and JSON the workbench uses today (`contracts/ui-api.openapi.json`), so the browser UI does not change.
+
+The binary is `argus`. One process runs every domain by default, and a deployment can run one domain per process instead. Calls inside one process skip the network: a generated Connect handler has the same methods as its client, so the caller holds the handler directly.
+
+| Domain | What it owns (from the Python package) |
+| --- | --- |
+| registry | the ontology model and its operations, change sets and semantic versions, diff, validation, every export format |
+| ingest | uploads, documents, segments, chunks, PII map |
+| extraction | discovery, population, the consensus passes, the heuristic and model backends |
+| knowledge | entities, mentions, assertions, evidence, resolution, contradictions, summaries |
+| review | review tags and items, team features, active learning |
+| search | hybrid search and the index that follows the version log |
+| ask | cited answers on both time axes and the MCP tools |
+| alerts | watches, scans and alerts |
+| align | alignment to schema.org and FIBO |
+| evals, bench | the offline gates and the public benchmarks |
+| llm | every model call, described below |
+| workbench | the gateway and the static UI |
+
+## The shared kit
+
+Every domain is built on the same packages under `internal/kit`, which are this PR:
+
+- **bitemporal**: valid time and transaction time, ported from `bitemporal.py` (points, intervals, Allen relations, normalising dates).
+- **store**: the bitemporal store, ported from `store.py`. Every write also appends a version in the same transaction. A plain update is a correction. An update with an effective date ends the old version in the world and opens a new one. Reads under a view (`valid_at`, `tx_at`) are rebuilt from the versions table. Long text is hashed into a blobs table.
+- **scope**: tenant and namespace. Every row carries both.
+- **db**: one schema per domain, with goose migrations written as plain SQL files embedded in the binary and applied under an advisory lock. Every transaction sets `argus.tenant` and `argus.namespace`, and row-level security checks them (the `scope_wall` policy). A test connects as a plain role and checks that one tenant can neither read nor write another tenant's rows.
+- **textutil**: ids, label normalising and the hashing embedder. Seeded ids come from a port of CPython's MT19937, so a seed gives the same ids in Go as in Python.
+- **expr**: filter and order expressions that render to SQL or run on rows in memory.
+- **rpc**: the server and the interceptor (next section).
+- **jobs**: the work queue (below).
+
+The ports under `ports/` are the seams where the platform plugs in its own adapters:
+
+- **telemetry**: a closed metric catalogue, with sinks `none`, `log` and `memory`. Datadog registers from the platform.
+- **blob**: document bytes, stored in a local folder by default. The platform registers S3.
+- **llm**: every model call.
+
+## One call
+
+[![Diagram: One call between two domains](diagrams/23-go-port/02-one-call.svg)](diagrams/23-go-port/02-one-call.d2)
+
+One interceptor wraps every call on both ends:
+
+- The client side copies the context's scope into the `Argus-Tenant` and `Argus-Namespace` headers.
+- The server side authenticates the caller. Core uses `Local`, which trusts the machine it runs on. The platform plugs in its token check.
+- A caller bound to a tenant cannot name another tenant.
+- The handler's context carries the principal and the scope.
+- Every call is counted in `argus.rpc.requests` and timed in `argus.rpc.latency`.
+
+ConnectRPC serves gRPC, gRPC-Web and Connect JSON from one handler, over HTTP/1.1 and cleartext HTTP/2.
+
+## The LLM domain
+
+[![Diagram: The LLM domain](diagrams/23-go-port/03-llm.svg)](diagrams/23-go-port/03-llm.d2)
+
+George asked for a way to add any upstream provider later, not only Anthropic, Bedrock and OpenAI. The design he approved:
+
+- **One contract**: `argus.llm.v1` offers generate, stream, embed and decide. Decide means choosing one of a fixed set of options. Tool calls and structured output go inside generate.
+- **Typed Go adapters** are registered in code, one per provider and capability. They are not described in YAML or a template language. A provider that speaks plain JSON over HTTP is about 100 lines on the shared helper (`ports/llm/httpx.go`), which handles auth headers, JSON, and marking 429 and 5xx responses as transient with Retry-After.
+- **Out-of-process plug-ins** cover providers in other languages. A plug-in serves `argus.llm.v1.ProviderService` over gRPC and states which capabilities it offers.
+- **Hooks** run in order: before_request, after_response, on_tool_call and on_error. Built-in hooks record telemetry, retry with backoff and enforce the budget against a ledger. On the platform they also carry the per-tenant spend ledger, redaction and caching.
+- **Routes** are plain settings. `ARGUS_LLM_ROUTES=generate=anthropic,bedrock;embed=bedrock;judge=anthropic` lists providers per capability or step, first choice first and the rest as fallbacks. The platform installs a route function per tenant.
+
+## The job queue
+
+[![Diagram: A job's life](diagrams/23-go-port/04-job-states.svg)](diagrams/23-go-port/04-job-states.d2)
+
+Background work has no queue service. Postgres holds the queue: the `jobs` table in schema `argus_ops`. The bytes stay in blob storage, and a job holds their key.
+
+The table is the one in argus-platform's `contracts/jobs.sql`, agreed with the platform on 21 December 2026, and the two must stay identical. Either side changes it only with a new numbered migration.
+
+- **`claim_jobs`** takes work. It takes an advisory lock, returns expired leases to the queue, and then takes the oldest ready job of each tenant that is below its running cap, using `FOR UPDATE SKIP LOCKED`. One busy tenant cannot starve the others.
+- **Running a job.** A heartbeat extends the lease every third of its length. If the lease is lost, the handler's context is cancelled.
+- **Finishing.** `finish_job` changes the job only when the caller still holds the lease. A worker that lost its job therefore changes nothing.
+- **Retries** wait 15 s × 2^(n−1), capped at one hour, plus up to 20% jitter. A job that runs out of attempts, or whose handler returns `jobs.Fatal(err)`, goes to `dead`.
+- **Waking workers.** `NOTIFY argus_jobs` carries the job's kind. Workers also poll, so a lost notification costs at most one poll interval.
+- **`argus reap`** returns expired leases, kills waiting jobs whose upload never completed, and deletes done jobs after `ARGUS_JOBS_KEEP_DONE_DAYS`.
+
+## Code rules
+
+George set these rules for the Go code:
+
+- a function's cyclomatic complexity is at most 15;
+- every function and method has a doc comment;
+- every file starts with a comment;
+- there are no comments inside function bodies;
+- lines are at most 120 characters.
+
+CI enforces them in two places. `.golangci.yml` covers complexity (`cyclop`, `gocyclo`), line length (`lll`), doc comments (`revive`), `gosec` and the formatters. `tools/gostyle` covers the rules golangci-lint cannot express: top comments, doc comments on unexported functions and no comments in bodies.
+
+A file's top comment that is not the package doc is separated from `package` by a blank line. That keeps it from being read as the package doc.
+
+## What stays out of Go
+
+- The workbench UI stays JavaScript, and the Cloudflare edge Worker stays TypeScript.
+- PDF text: the pure-Go readers are weaker than `pypdf`. The ingest domain compares them on our fixtures before picking one, and falls back to a plug-in if none is good enough.
+- Sentence embeddings for alignment: `hugot` (pure Go or ONNX Runtime) or a model2vec lookup table. Both are off by default today anyway.
+- No Go library does SHACL or OWL reasoning. Phase 1 needs neither, because core runs only its own checks and validates against its own exported shapes. Phase 2 brings its own SHACL Core validator and OWL 2 EL/RL rules. Those are checked against the W3C test suites and, in tests only, against pyshacl, owlrl and ELK as reference implementations.
+
+## Order and acceptance
+
+[![Diagram: The order of the port](diagrams/23-go-port/05-order.svg)](diagrams/23-go-port/05-order.d2)
+
+After this PR, the domains are ported in parallel, one PR each. A domain is done when four checks pass:
+
+1. Its ported tests pass, both pytest cases rewritten in Go and the original pytest run against the Go gateway.
+2. The workbench's 11 browser suites pass against the Go gateway.
+3. The offline evaluation baselines are met.
+4. The heuristic backend gives the same output from Go as from Python on the evaluation corpora.
+
+The Python package is deleted only after every domain passes.
+
+## Running it
+
+```sh
+go build ./cmd/argus
+ARGUS_DATABASE_URL=postgres://localhost:5432/argus argus migrate
+argus serve --addr 127.0.0.1:8080
+ARGUS_TEST_DATABASE_URL=postgres://localhost:5432/argus_test go test ./...
+golangci-lint run ./... && go run ./tools/gostyle .
+buf lint && buf generate   # after editing proto/
+```
+
+Tests that need Postgres are skipped when `ARGUS_TEST_DATABASE_URL` is unset. CI's `go` job runs them against a Postgres service.

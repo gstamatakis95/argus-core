@@ -1,0 +1,19 @@
+# docs/23-go-port.md: A job's life
+...@../style
+
+direction: right
+
+waiting: "waiting\npresigned, no blob yet"
+ready: "ready"
+running: "running\nleased to one worker"
+done: "done\nresult kept"
+dead: "dead\nwaits for a person"
+
+waiting -> ready: "upload confirmed (HEAD)"
+waiting -> dead: "reap: past presign TTL"
+ready -> running: "claim_jobs: fair per tenant,\nSKIP LOCKED"
+running -> done: "handler ok"
+running -> ready: "error: retry after\n15 s x 2^(n-1), max 1 h"
+running -> ready: "lease expired (reap)"
+running -> dead: "fatal error or\nout of attempts"
+dead -> ready: "requeue"

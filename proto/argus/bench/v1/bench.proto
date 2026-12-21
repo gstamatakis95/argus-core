@@ -1,0 +1,24 @@
+// Bench: public benchmarks (Text2KGBench, WebNLG, DocRED, Wikidata-scored sets), scored the way their papers
+// score them, and compared with the published numbers.
+syntax = "proto3";
+
+package argus.bench.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/bench/v1;benchv1";
+
+service BenchService {
+  rpc ListBenchmarks(ListBenchmarksRequest) returns (ListBenchmarksResponse);
+  rpc Run(RunRequest) returns (stream Progress);
+  rpc Report(ReportRequest) returns (ReportResponse);
+}
+
+message Benchmark { string id = 1; string name = 2; string task = 3; string license = 4; map<string, double> published = 5; }
+message ListBenchmarksRequest {}
+message ListBenchmarksResponse { repeated Benchmark benchmarks = 1; }
+message RunRequest { string benchmark_id = 1; string backend = 2; int32 sample = 3; double budget_usd = 4; int64 seed = 5; }
+message Score { string metric = 1; double value = 2; double published = 3; double ci_low = 4; double ci_high = 5; }
+message Progress { int32 done = 1; int32 total = 2; repeated Score scores = 3; google.protobuf.Timestamp at = 4; double spend_usd = 5; }
+message ReportRequest { repeated string benchmark_ids = 1; }
+message ReportResponse { string markdown = 1; repeated Score scores = 2; }

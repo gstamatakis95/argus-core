@@ -1,0 +1,29 @@
+# docs/23-go-port.md: The LLM domain
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+
+Caller: "any domain\n(step: extract, verify, judge ...)"
+Service: "llm.Service" {
+  Before: "before_request hooks\nbudget, redaction, cache"
+  Route: "route\nstep, then capability,\nper tenant"
+  Provider: "provider call"
+  After: "after_response hooks\nledger, telemetry"
+  Err: "on_error hooks\nretry with backoff,\nor fall back"
+  Before -> Route -> Provider -> After
+  Provider -> Err: "error"
+  Err -> Provider: "retry / next provider"
+}
+Adapters: "Typed Go adapters, registered in code" {
+  A: "Anthropic"
+  B: "Bedrock"
+  O: "OpenAI-compatible"
+  H: "any HTTP provider\n(~100 lines on the shared helper)"
+}
+Plugin: "Out-of-process plug-in\nany language, speaks\nargus.llm.v1.ProviderService"
+
+Caller -> Service.Before
+Service.Provider -> Adapters
+Service.Provider -> Plugin: "gRPC"

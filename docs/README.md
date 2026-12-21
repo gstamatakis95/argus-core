@@ -32,6 +32,7 @@ Docs 01 to 03 are Markdown snapshots of the three design docs, exported after th
 | The timeline screen: the graph and one entity on both time axes, two sliders, what is highlighted (corrections, denials, contradictions), the film route behind it, how to demo it | [20-timeline.md](20-timeline.md) | |
 | Active learning for review: the learner, the review order with spot checks, what a verdict changes, the Learning screen, the offline benchmark and its gates | [21-active-learning.md](21-active-learning.md) | |
 | (History: Neo4j was removed on 21 December 2026) Neo4j as the only store: why, the data model (rows as nodes, references as relationships), how SQLAlchemy queries become Cypher, both time axes, search on Neo4j indexes, paths, how it is tested. Replaces the storage in 12 and 14 | [22-neo4j.md](22-neo4j.md) | |
+| The Go port: core split into domains that talk gRPC, the shared kit (bitemporal store, scope, Postgres migrations), the Postgres job queue, the pluggable LLM domain, code rules, the order of the port and how it is accepted | [23-go-port.md](23-go-port.md) | |
 | Every setting (`ONTOSVC_*`), checked by `tests/test_contracts.py` | [configuration.md](configuration.md) | |
 
 Every diagram is a D2 or chart source under [diagrams/](diagrams/) with its SVG next to it; click a diagram to open its source. `python tools/diagrams.py --write` redraws them and `python tools/diagrams.py` (CI job `docs`) checks them. Superseded docs are in [archive/](archive/README.md).

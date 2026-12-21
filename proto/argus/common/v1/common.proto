@@ -1,0 +1,76 @@
+// Types every Argus domain shares: the scope wall, the two time axes, provenance and review state.
+syntax = "proto3";
+
+package argus.common.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1;commonv1";
+
+// Scope is the tenant and namespace every row, version and message carries. Servers take it from the
+// authenticated caller when one is present and refuse a request whose scope differs from it.
+message Scope {
+  string tenant = 1;     // 1-63 of a-z 0-9 _ - ; "default" on a laptop
+  string namespace = 2;  // one knowledge graph of the tenant; "default" unless more are made
+}
+
+// TimePoint picks a point on both time axes. Unset fields mean "now".
+//   valid_at  when something is true in the world (valid time)
+//   known_at  what the system had recorded at that moment (transaction time)
+message TimePoint {
+  google.protobuf.Timestamp valid_at = 1;
+  google.protobuf.Timestamp known_at = 2;
+}
+
+// Validity is the valid-time interval of a statement, half open [from, to). Unset means unbounded.
+message Validity {
+  google.protobuf.Timestamp from = 1;
+  google.protobuf.Timestamp to = 2;
+}
+
+enum AuthorKind {
+  AUTHOR_KIND_UNSPECIFIED = 0;
+  AUTHOR_KIND_AGENT = 1;
+  AUTHOR_KIND_HUMAN = 2;
+  AUTHOR_KIND_SEED = 3;
+  AUTHOR_KIND_IMPORT = 4;
+}
+
+message Author {
+  AuthorKind kind = 1;
+  string id = 2;  // member id, agent run id or importer name
+}
+
+// ReviewStatus is the non-blocking review tag on anything an agent wrote: it is usable at once, people tag it later.
+enum ReviewStatus {
+  REVIEW_STATUS_UNSPECIFIED = 0;
+  REVIEW_STATUS_UNREVIEWED = 1;
+  REVIEW_STATUS_REVIEWED = 2;
+  REVIEW_STATUS_ACCEPTED = 3;
+  REVIEW_STATUS_REJECTED = 4;
+}
+
+// Span points at the exact text a statement was read from.
+message Span {
+  string doc_id = 1;
+  int32 start = 2;
+  int32 end = 3;
+  string quote = 4;
+}
+
+message Provenance {
+  Author author = 1;
+  repeated Span evidence = 2;
+  double confidence = 3;  // calibrated probability in [0, 1]; 0 means not given
+  string run_id = 4;
+}
+
+message PageRequest {
+  int32 size = 1;     // 0 means the server default
+  string cursor = 2;  // opaque, from PageResponse.next
+}
+
+message PageResponse {
+  string next = 1;  // empty when there is nothing more
+  int64 total = 2;  // -1 when not counted
+}

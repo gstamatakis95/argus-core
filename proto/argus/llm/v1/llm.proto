@@ -1,0 +1,180 @@
+// The LLM domain: every model call goes through it. Capabilities are generate (chat, with tools and structured
+// output), stream, embed and decide (pick one of a closed set of options, for decision-style endpoints). Each
+// capability is routed to a provider on its own, per tenant.
+//
+// Providers are typed Go adapters registered in code (Anthropic, Bedrock, any OpenAI-compatible server), or an
+// out-of-process plug-in that serves ProviderService below, written in any language. Every call passes a hook
+// chain (before_request, after_response, on_tool_call, on_error) that carries the spend ledger, budget caps,
+// observability, redaction, caching, retries and fallback.
+syntax = "proto3";
+
+package argus.llm.v1;
+
+import "argus/common/v1/common.proto";
+import "google/protobuf/struct.proto";
+
+option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1;llmv1";
+
+// LLMService is what the other domains call.
+service LLMService {
+  rpc Generate(GenerateRequest) returns (GenerateResponse);
+  rpc Stream(GenerateRequest) returns (stream StreamEvent);
+  rpc Embed(EmbedRequest) returns (EmbedResponse);
+  rpc Decide(DecideRequest) returns (DecideResponse);
+  rpc Providers(ProvidersRequest) returns (ProvidersResponse);
+  rpc Spend(SpendRequest) returns (SpendResponse);
+}
+
+// ProviderService is what an out-of-process provider plug-in serves. The same messages, minus routing.
+service ProviderService {
+  rpc Describe(DescribeRequest) returns (ProviderInfo);
+  rpc Generate(GenerateRequest) returns (GenerateResponse);
+  rpc Stream(GenerateRequest) returns (stream StreamEvent);
+  rpc Embed(EmbedRequest) returns (EmbedResponse);
+  rpc Decide(DecideRequest) returns (DecideResponse);
+}
+
+enum Capability {
+  CAPABILITY_UNSPECIFIED = 0;
+  CAPABILITY_GENERATE = 1;
+  CAPABILITY_EMBED = 2;
+  CAPABILITY_DECIDE = 3;
+}
+
+// CallContext says who calls and why; it drives routing, budgets, the ledger and telemetry tags.
+message CallContext {
+  argus.common.v1.Scope scope = 1;
+  string step = 2;         // extract, verify, cluster, merge, hierarchy, curate, judge, ask, summarise, ...
+  string run_id = 3;
+  double budget_usd = 4;   // hard cap for this call's run; 0 means the configured default
+  string provider = 5;     // force a provider by name; empty means route
+  string payer = 6;        // byok or platform (set by the platform)
+}
+
+message ContentPart {
+  oneof part {
+    string text = 1;
+    ToolUse tool_use = 2;
+    ToolResult tool_result = 3;
+    bytes image_png = 4;
+  }
+  bool cache = 5;  // ask the provider to cache the prompt up to here (prompt caching where supported)
+}
+
+message Message {
+  string role = 1;  // user, assistant
+  repeated ContentPart content = 2;
+}
+
+message Tool {
+  string name = 1;
+  string description = 2;
+  google.protobuf.Struct input_schema = 3;  // JSON Schema
+}
+
+message ToolUse {
+  string id = 1;
+  string name = 2;
+  google.protobuf.Struct input = 3;
+}
+
+message ToolResult {
+  string tool_use_id = 1;
+  string content = 2;
+  bool is_error = 3;
+}
+
+message GenerateRequest {
+  CallContext context = 1;
+  string model = 2;  // a model id, or an alias the router knows (fast, strong, judge)
+  string system = 3;
+  repeated Message messages = 4;
+  repeated Tool tools = 5;
+  google.protobuf.Struct output_schema = 6;  // structured output: the answer must validate against it
+  int32 max_tokens = 7;
+  double temperature = 8;
+  repeated string stop = 9;
+  map<string, string> options = 10;  // provider-specific settings, passed through
+}
+
+message Usage {
+  int32 input_tokens = 1;
+  int32 output_tokens = 2;
+  int32 cache_read_tokens = 3;
+  int32 cache_write_tokens = 4;
+  double cost_usd = 5;
+}
+
+message GenerateResponse {
+  repeated ContentPart content = 1;
+  google.protobuf.Struct structured = 2;  // when output_schema was given
+  string stop_reason = 3;  // end_turn, max_tokens, tool_use, stop_sequence, refusal
+  Usage usage = 4;
+  string model = 5;
+  string provider = 6;
+  bool cached = 7;  // answered from the response cache
+}
+
+message StreamEvent {
+  oneof event {
+    string text_delta = 1;
+    ToolUse tool_use = 2;
+    GenerateResponse done = 3;
+  }
+}
+
+message EmbedRequest {
+  CallContext context = 1;
+  string model = 2;
+  repeated string texts = 3;
+  string purpose = 4;  // query or document, for models that embed them differently
+}
+
+message Vector { repeated float values = 1; }
+
+message EmbedResponse {
+  repeated Vector vectors = 1;
+  string model = 2;
+  string provider = 3;
+  Usage usage = 4;
+}
+
+// Decide asks for one choice out of a closed set (a label, a yes or no, a routing decision).
+message DecideRequest {
+  CallContext context = 1;
+  string model = 2;
+  string question = 3;
+  repeated string options = 4;
+  string input = 5;  // the text to decide about
+  map<string, string> options_help = 6;  // option -> what it means
+}
+
+message DecideResponse {
+  string choice = 1;  // one of the options
+  map<string, double> scores = 2;  // when the provider gives them
+  string rationale = 3;
+  Usage usage = 4;
+  string provider = 5;
+}
+
+message ProviderInfo {
+  string name = 1;
+  repeated Capability capabilities = 2;
+  repeated string models = 3;
+  string version = 4;
+}
+
+message DescribeRequest {}
+message ProvidersRequest { argus.common.v1.Scope scope = 1; }
+message ProvidersResponse {
+  repeated ProviderInfo providers = 1;
+  map<string, string> routes = 2;  // capability or step -> provider, for this scope
+}
+
+message SpendRequest { argus.common.v1.Scope scope = 1; string run_id = 2; }
+message SpendResponse {
+  double total_usd = 1;
+  map<string, double> by_step = 2;
+  map<string, double> by_model = 3;
+  double cap_usd = 4;
+}

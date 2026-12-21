@@ -1,0 +1,21 @@
+# docs/23-go-port.md: One call between two domains
+...@../style
+
+shape: sequence_diagram
+
+caller: "extraction"
+icpt_c: "client interceptor"
+icpt_s: "server interceptor"
+handler: "registry handler"
+pg: "Postgres"
+
+caller -> icpt_c: "Apply(ops) with ctx scope acme/kb1"
+icpt_c -> icpt_s: "gRPC, headers Argus-Tenant + Argus-Namespace"
+icpt_s -> icpt_s: "Authenticate (Local in core, token check on the platform)"
+icpt_s -> icpt_s: "tenant must be the caller's, else PermissionDenied"
+icpt_s -> handler: "ctx carries principal + scope"
+handler -> pg: "BEGIN; set_config('argus.tenant', ...); writes"
+pg -> handler: "row-level security confines every row"
+handler -> icpt_s: "response"
+icpt_s -> icpt_s: "argus.rpc.requests, argus.rpc.latency"
+icpt_s -> caller: "response"

@@ -1,0 +1,309 @@
+// Appending versions. A plain change is a correction: the open version is closed at the transaction time and the
+// new state takes over its valid interval. With an effective day the change happened in the world: the open
+// version is replaced by two, the old state up to that day and the new state from it, both believed from now on.
+// A thing can therefore have several open versions, whose valid intervals never overlap.
+
+package store
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"reflect"
+	"sort"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+)
+
+// Item is one change to append: the id of a thing, its new state (nil for a removal) and its valid interval.
+type Item struct {
+	ID        string
+	Data      map[string]any
+	ValidFrom string
+	ValidTo   string
+}
+
+// Clean is the state of a row as a version stores it: dropped columns left out, hashed columns replaced by the
+// hash of their text (the text goes to blobs), and every value rounded through JSON.
+func Clean(t *Table, r Row, blobs map[string]string) map[string]any {
+	d := map[string]any{}
+	for k, v := range r {
+		if k == "tenant" || k == "namespace" || contains(t.Dropped, k) {
+			continue
+		}
+		d[k] = v
+	}
+	for _, col := range t.Hashed {
+		v, ok := d[col].(string)
+		delete(d, col)
+		if !ok {
+			d[col+"_sha"] = nil
+			continue
+		}
+		sum := sha256.Sum256([]byte(v))
+		h := hex.EncodeToString(sum[:])
+		d[col+"_sha"] = h
+		if blobs != nil {
+			blobs[h] = v
+		}
+	}
+	m, _ := Normalize(d).(map[string]any)
+	return m
+}
+
+// contains tells whether a list holds a value.
+func contains(xs []string, v string) bool {
+	for _, x := range xs {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}
+
+// record appends versions for rows written to a table and for keys removed from it.
+func (s *Store) record(ctx context.Context, tx pgx.Tx, t *Table, after []Row, gone []string, fresh bool,
+	effective string) error {
+	at := s.tick(ctx)
+	text := map[string]string{}
+	items := make([]Item, 0, len(after)+len(gone))
+	for _, r := range after {
+		from, to := s.validOf(ctx, t, r, at)
+		items = append(items, Item{ID: toString(r[t.KeyCol()]), Data: Clean(t, r, text), ValidFrom: from, ValidTo: to})
+	}
+	for _, g := range gone {
+		items = append(items, Item{ID: g})
+	}
+	if err := s.saveBlobs(ctx, tx, text); err != nil {
+		return err
+	}
+	return s.Emit(ctx, tx, t.Name, items, fresh, at, effective)
+}
+
+// validOf is the valid interval of a row: its own valid_from and valid_to, the table's rule, or from the moment
+// it was made.
+func (s *Store) validOf(ctx context.Context, t *Table, r Row, tx string) (string, string) {
+	if t.Has("valid_from") {
+		return Str(r, "valid_from"), Str(r, "valid_to")
+	}
+	if t.ValidOf != nil {
+		return t.ValidOf(ctx, s, r, tx)
+	}
+	for _, k := range []string{"at", "created_at"} {
+		if v := Str(r, k); v != "" {
+			return v, ""
+		}
+	}
+	return tx, ""
+}
+
+// saveBlobs stores text by its hash, once.
+func (s *Store) saveBlobs(ctx context.Context, tx pgx.Tx, text map[string]string) error {
+	for _, h := range sortedKeys(text) {
+		_, err := tx.Exec(ctx, "INSERT INTO blobs (tenant, namespace, sha, text) VALUES ($1, $2, $3, $4) "+
+			"ON CONFLICT DO NOTHING", s.scope.Tenant, s.scope.Namespace, h, text[h])
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Emit appends versions of one kind of thing at transaction time txAt (a new tick when empty). fresh skips the
+// lookup of open versions, for things that are new.
+func (s *Store) Emit(ctx context.Context, tx pgx.Tx, kind string, items []Item, fresh bool,
+	txAt, effective string) error {
+	if len(items) == 0 {
+		return nil
+	}
+	if txAt == "" {
+		txAt = s.tick(ctx)
+	}
+	opens := map[string][]Row{}
+	if !fresh {
+		var err error
+		if opens, err = s.openVersions(ctx, tx, kind, items); err != nil {
+			return err
+		}
+	}
+	e := emitter{s: s, kind: kind, tx: txAt, actor: actorOf(ctx), effective: effective, at: effective}
+	if e.at == "" {
+		e.at = bitemporal.Today()
+	}
+	for _, it := range items {
+		if err := e.item(ctx, tx, it, opens[it.ID]); err != nil {
+			return err
+		}
+	}
+	return e.flush(ctx, tx)
+}
+
+// openVersions returns the open versions of the things being changed.
+func (s *Store) openVersions(ctx context.Context, tx pgx.Tx, kind string, items []Item) (map[string][]Row, error) {
+	ids := make([]string, len(items))
+	for i, it := range items {
+		ids[i] = it.ID
+	}
+	out := map[string][]Row{}
+	for start := 0; start < len(ids); start += 400 {
+		var args []any
+		w := s.scoped(expr.And(expr.Eq("kind", kind), expr.In("id", ids[start:min(len(ids), start+400)]...),
+			expr.IsNull("tx_to")))
+		rows, err := tx.Query(ctx, "SELECT * FROM versions WHERE "+w.SQL(&args), args...)
+		if err != nil {
+			return nil, err
+		}
+		got, err := collect(rows)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range got {
+			out[Str(r, "id")] = append(out[Str(r, "id")], r)
+		}
+	}
+	return out, nil
+}
+
+type emitter struct {
+	s         *Store
+	kind      string
+	tx        string
+	at        string
+	effective string
+	actor     *Actor
+	close     []string
+	add       []Row
+}
+
+// item decides what one change does to the open versions of its thing.
+func (e *emitter) item(ctx context.Context, tx pgx.Tx, it Item, mine []Row) error {
+	if it.Data == nil {
+		for _, o := range mine {
+			e.close = append(e.close, Str(o, "vid"))
+		}
+		return nil
+	}
+	o := pickOpen(mine, e.at)
+	if o != nil && reflect.DeepEqual(Map(o, "data"), it.Data) &&
+		(e.effective != "" || (Str(o, "valid_from") == it.ValidFrom && Str(o, "valid_to") == it.ValidTo)) {
+		return nil
+	}
+	if e.effective != "" && o != nil && bitemporal.Lo(Str(o, "valid_from")) < e.effective &&
+		e.effective < bitemporal.Hi(Str(o, "valid_to")) {
+		e.split(it, o)
+		return nil
+	}
+	if o != nil && Str(o, "tx_from") == e.tx {
+		_, err := tx.Exec(ctx, "UPDATE versions SET data = $1, valid_from = $2, valid_to = $3 WHERE tenant = $4 AND "+
+			"namespace = $5 AND vid = $6", it.Data, nullable(it.ValidFrom), nullable(it.ValidTo), e.s.scope.Tenant,
+			e.s.scope.Namespace, Str(o, "vid"))
+		o["data"], o["valid_from"], o["valid_to"] = it.Data, nullable(it.ValidFrom), nullable(it.ValidTo)
+		return err
+	}
+	if o != nil {
+		e.close = append(e.close, Str(o, "vid"))
+	}
+	e.newVersion(it.ID, it.Data, it.ValidFrom, it.ValidTo, o)
+	return nil
+}
+
+// split replaces an open version by the old state up to the effective day and the new state from it.
+func (e *emitter) split(it Item, o Row) {
+	e.close = append(e.close, Str(o, "vid"))
+	old := map[string]any{}
+	for k, v := range Map(o, "data") {
+		old[k] = v
+	}
+	if _, ok := old["valid_to"]; ok {
+		old["valid_to"] = e.effective
+	}
+	e.newVersion(it.ID, old, Str(o, "valid_from"), e.effective, o)
+	e.newVersion(it.ID, it.Data, e.effective, Str(o, "valid_to"), o)
+}
+
+// pickOpen chooses the open version a change applies to: the one valid at the moment, else the latest.
+func pickOpen(mine []Row, at string) Row {
+	for _, x := range mine {
+		if bitemporal.Contains(Str(x, "valid_from"), Str(x, "valid_to"), at) {
+			return x
+		}
+	}
+	if len(mine) == 0 {
+		return nil
+	}
+	sorted := append([]Row(nil), mine...)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		return bitemporal.Lo(Str(sorted[i], "valid_from")) < bitemporal.Lo(Str(sorted[j], "valid_from"))
+	})
+	return sorted[len(sorted)-1]
+}
+
+// newVersion queues a version to insert.
+func (e *emitter) newVersion(id string, data map[string]any, from, to string, prev Row) {
+	kind, author, reason := "system", "pipeline", ""
+	if v, ok := data["origin"].(string); ok && v != "" {
+		kind = v
+	}
+	if e.actor != nil {
+		kind, author, reason = firstNonEmpty(e.actor.Kind, kind), firstNonEmpty(e.actor.Author, author), e.actor.Reason
+	}
+	if len(reason) > 200 {
+		reason = reason[:200]
+	}
+	r := Row{"vid": textutil.NewID("v"), "kind": e.kind, "id": id, "valid_from": nullable(from),
+		"valid_to": nullable(to), "tx_from": e.tx, "tx_to": nil, "data": data, "author_kind": kind, "author": author,
+		"reason": nullable(reason), "prev_vid": nil}
+	if prev != nil {
+		r["prev_vid"] = prev["vid"]
+	}
+	e.add = append(e.add, r)
+}
+
+// flush closes the replaced versions and inserts the new ones.
+func (e *emitter) flush(ctx context.Context, tx pgx.Tx) error {
+	for start := 0; start < len(e.close); start += 400 {
+		_, err := tx.Exec(ctx, "UPDATE versions SET tx_to = $1 WHERE tenant = $2 AND namespace = $3 AND vid = ANY($4)",
+			e.tx, e.s.scope.Tenant, e.s.scope.Namespace, e.close[start:min(len(e.close), start+400)])
+		if err != nil {
+			return err
+		}
+	}
+	if len(e.add) == 0 {
+		return nil
+	}
+	_, err := e.s.execInsert(ctx, tx, Versions, Versions.names(), e.add)
+	return err
+}
+
+// nullable maps the empty string to NULL.
+func nullable(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// firstNonEmpty returns the first non-empty string.
+func firstNonEmpty(xs ...string) string {
+	for _, x := range xs {
+		if x != "" {
+			return x
+		}
+	}
+	return ""
+}
+
+// toString formats a key value.
+func toString(v any) string {
+	switch x := v.(type) {
+	case string:
+		return x
+	case nil:
+		return ""
+	}
+	return expr.Format(v)
+}

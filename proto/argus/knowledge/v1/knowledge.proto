@@ -1,0 +1,130 @@
+// Knowledge: the instance graph. Entities and facts with evidence, on both time axes (valid time and transaction
+// time), entity resolution and merges, contradictions, near-duplicate facts and summaries. Committed facts are
+// projected into the registry as individuals and property assertions, so the reasoner answers over them.
+syntax = "proto3";
+
+package argus.knowledge.v1;
+
+import "argus/common/v1/common.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/knowledge/v1;knowledgev1";
+
+service KnowledgeService {
+  rpc WriteFacts(WriteFactsRequest) returns (WriteFactsResponse);
+  rpc GetEntity(GetEntityRequest) returns (EntityView);
+  rpc ListEntities(ListEntitiesRequest) returns (ListEntitiesResponse);
+  rpc ListFacts(ListFactsRequest) returns (ListFactsResponse);
+  rpc FactHistory(FactHistoryRequest) returns (FactHistoryResponse);
+  rpc EditFact(EditFactRequest) returns (Fact);
+  rpc SetValidity(SetValidityRequest) returns (Fact);
+  rpc Retype(RetypeRequest) returns (Entity);
+  rpc Neighbours(NeighboursRequest) returns (NeighboursResponse);
+  rpc Paths(PathsRequest) returns (PathsResponse);
+  // Resolution
+  rpc MergeCandidates(MergeCandidatesRequest) returns (MergeCandidatesResponse);
+  rpc Merge(MergeRequest) returns (MergeResponse);
+  rpc UndoMerge(UndoMergeRequest) returns (MergeResponse);
+  // Knowledge passes
+  rpc Contradictions(ContradictionsRequest) returns (ContradictionsResponse);
+  rpc Duplicates(DuplicatesRequest) returns (DuplicatesResponse);
+  rpc Summary(SummaryRequest) returns (SummaryResponse);
+  // Time
+  rpc Snapshot(SnapshotRequest) returns (ListFactsResponse);
+  rpc Diff(DiffRequest) returns (DiffResponse);
+  rpc Timeline(TimelineRequest) returns (TimelineResponse);
+  rpc Watch(WatchRequest) returns (stream FactEvent);
+}
+
+message Entity {
+  string id = 1;
+  string name = 2;
+  string class_iri = 3;
+  repeated string aliases = 4;
+  argus.common.v1.Validity validity = 5;
+  argus.common.v1.ReviewStatus review = 6;
+  bool locked = 7;
+  string merged_into = 8;
+  google.protobuf.Timestamp recorded_at = 9;
+}
+
+message Value {
+  oneof v {
+    string entity_id = 1;
+    string text = 2;
+    double number = 3;
+    google.protobuf.Timestamp date = 4;
+    bool boolean = 5;
+  }
+  string unit = 6;
+  string raw = 7;  // as read
+}
+
+message Fact {
+  string id = 1;
+  string subject_id = 2;
+  string property_iri = 3;
+  Value object = 4;
+  argus.common.v1.Validity validity = 5;
+  string time_source = 6;  // stated, document_date, model, rule
+  argus.common.v1.Provenance provenance = 7;
+  argus.common.v1.ReviewStatus review = 8;
+  string status = 9;  // committed, proposed, retracted
+  bool negated = 10;
+  bool locked = 11;
+  google.protobuf.Timestamp recorded_at = 12;
+  google.protobuf.Timestamp retracted_at = 13;
+  string supersedes = 14;
+}
+
+message WriteFactsRequest {
+  argus.common.v1.Scope scope = 1;
+  repeated Entity entities = 2;
+  repeated Fact facts = 3;
+  argus.common.v1.Author author = 4;
+  string run_id = 5;
+}
+
+message WriteFactsResponse {
+  repeated string entity_ids = 1;
+  repeated string fact_ids = 2;
+  int32 merged_duplicates = 3;
+  int32 contradictions = 4;
+}
+
+message GetEntityRequest { argus.common.v1.Scope scope = 1; string id = 2; argus.common.v1.TimePoint at = 3; }
+message EntityView { Entity entity = 1; repeated Fact facts = 2; repeated Fact incoming = 3; string summary = 4; }
+message ListEntitiesRequest { argus.common.v1.Scope scope = 1; string class_iri = 2; argus.common.v1.TimePoint at = 3; argus.common.v1.PageRequest page = 4; string query = 5; }
+message ListEntitiesResponse { repeated Entity entities = 1; argus.common.v1.PageResponse page = 2; }
+message ListFactsRequest { argus.common.v1.Scope scope = 1; string subject_id = 2; string property_iri = 3; argus.common.v1.TimePoint at = 4; argus.common.v1.PageRequest page = 5; argus.common.v1.ReviewStatus review = 6; }
+message ListFactsResponse { repeated Fact facts = 1; argus.common.v1.PageResponse page = 2; }
+message FactHistoryRequest { argus.common.v1.Scope scope = 1; string fact_id = 2; }
+message FactHistoryResponse { repeated Fact versions = 1; }
+message EditFactRequest { argus.common.v1.Scope scope = 1; string fact_id = 2; Value object = 3; argus.common.v1.Author author = 4; string reason = 5; }
+message SetValidityRequest { argus.common.v1.Scope scope = 1; string fact_id = 2; argus.common.v1.Validity validity = 3; argus.common.v1.Author author = 4; }
+message RetypeRequest { argus.common.v1.Scope scope = 1; string entity_id = 2; string class_iri = 3; argus.common.v1.Author author = 4; }
+message NeighboursRequest { argus.common.v1.Scope scope = 1; string entity_id = 2; int32 depth = 3; argus.common.v1.TimePoint at = 4; int32 limit = 5; }
+message Edge { string from = 1; string to = 2; string property_iri = 3; string fact_id = 4; }
+message NeighboursResponse { repeated Entity entities = 1; repeated Edge edges = 2; }
+message PathsRequest { argus.common.v1.Scope scope = 1; string from = 2; string to = 3; int32 max_length = 4; argus.common.v1.TimePoint at = 5; }
+message PathsResponse { message P { repeated Edge edges = 1; } repeated P paths = 1; }
+message MergeCandidate { string a = 1; string b = 2; double score = 3; repeated string reasons = 4; }
+message MergeCandidatesRequest { argus.common.v1.Scope scope = 1; int32 limit = 2; }
+message MergeCandidatesResponse { repeated MergeCandidate candidates = 1; }
+message MergeRequest { argus.common.v1.Scope scope = 1; string survivor = 2; repeated string merged = 3; argus.common.v1.Author author = 4; }
+message MergeResponse { string merge_id = 1; Entity survivor = 2; int32 facts_moved = 3; }
+message UndoMergeRequest { argus.common.v1.Scope scope = 1; string merge_id = 2; argus.common.v1.Author author = 3; }
+message Contradiction { string id = 1; Fact a = 2; Fact b = 3; string kind = 4; string resolution = 5; }
+message ContradictionsRequest { argus.common.v1.Scope scope = 1; argus.common.v1.PageRequest page = 2; }
+message ContradictionsResponse { repeated Contradiction items = 1; argus.common.v1.PageResponse page = 2; }
+message DuplicatesRequest { argus.common.v1.Scope scope = 1; int32 limit = 2; }
+message DuplicatesResponse { message Group { repeated Fact facts = 1; double score = 2; } repeated Group groups = 1; }
+message SummaryRequest { argus.common.v1.Scope scope = 1; string entity_id = 2; bool refresh = 3; }
+message SummaryResponse { string text = 1; repeated string fact_ids = 2; google.protobuf.Timestamp at = 3; }
+message SnapshotRequest { argus.common.v1.Scope scope = 1; argus.common.v1.TimePoint at = 2; argus.common.v1.PageRequest page = 3; }
+message DiffRequest { argus.common.v1.Scope scope = 1; argus.common.v1.TimePoint from = 2; argus.common.v1.TimePoint to = 3; }
+message DiffResponse { repeated Fact added = 1; repeated Fact removed = 2; repeated Fact changed = 3; }
+message TimelineRequest { argus.common.v1.Scope scope = 1; string entity_id = 2; }
+message TimelineResponse { message Band { string property_iri = 1; repeated Fact versions = 2; } Entity entity = 1; repeated Band bands = 2; }
+message WatchRequest { argus.common.v1.Scope scope = 1; int64 after_seq = 2; }
+message FactEvent { int64 seq = 1; string kind = 2; Fact fact = 3; Entity entity = 4; }

@@ -1,0 +1,129 @@
+// Tests of the bitemporal store against Postgres: versions on every write, corrections against changes in the
+// world, reads of the past, the scope wall and the invariants.
+
+package store_test
+
+import (
+	"context"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+)
+
+var things = &store.Table{Name: "things", World: true, Hashed: []string{"body"}, Columns: store.Cols(
+	"id", store.Text, "name", store.Text, "n", store.Integer, "body", store.Text, "meta", store.JSON,
+	"valid_from", store.Text, "valid_to", store.Text, "created_at", store.Text)}
+
+var log = &store.Table{Name: "log", Key: "seq", Serial: true, Unversioned: true, Columns: store.Cols(
+	"seq", store.Integer, "what", store.Text, "created_at", store.Text)}
+
+var testMigrations = fstest.MapFS{"00100_things.sql": {Data: []byte(`
+-- +goose Up
+CREATE TABLE things (tenant text NOT NULL, namespace text NOT NULL, id text NOT NULL, name text, n bigint,
+  body text, meta jsonb, valid_from text, valid_to text, created_at text, PRIMARY KEY (tenant, namespace, id));
+SELECT scope_wall('things');
+CREATE TABLE log (tenant text NOT NULL, namespace text NOT NULL, seq bigserial, what text, created_at text,
+  PRIMARY KEY (tenant, namespace, seq));
+SELECT scope_wall('log');
+-- +goose Down
+DROP TABLE log;
+DROP TABLE things;
+`)}}
+
+// open makes a store over a fresh schema.
+func open(t *testing.T) (*store.Store, context.Context) {
+	d := dbtest.Schema(t, store.Migrations(), testMigrations)
+	ctx := context.Background()
+	s, err := store.Open(ctx, d, scope.Default, things, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, ctx
+}
+
+// must panics on an error, which fails the test.
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+
+// TestVersionsAndTimeTravel writes, corrects and changes a thing, then reads it back at earlier points.
+func TestVersionsAndTimeTravel(t *testing.T) {
+	s, ctx := open(t)
+	ctx = s.Acting(ctx, "human", "ana", "test", false)
+	id := must(s.Insert(ctx, things, store.Row{"name": "Acme", "n": 1, "body": "long text",
+		"meta": map[string]any{"k": []any{"a"}}, "valid_from": "2020-01-01"}))
+	before := bitemporal.Today()
+	time.Sleep(2 * time.Millisecond)
+	must(s.Update(ctx, things, expr.Eq("id", id), "", store.Row{"n": 2}))
+	must(s.Update(ctx, things, expr.Eq("id", id), "2024-06-01", store.Row{"name": "Acme Corp"}))
+	vs := must(s.VersionsOf(ctx, "things", id))
+	if len(vs) != 4 {
+		t.Fatalf("want 4 versions (insert, correction, split in two), got %d", len(vs))
+	}
+	past := must(s.Rows(store.WithView(ctx, bitemporal.Point{TxAt: before}), things, store.Query{}))
+	if len(past) != 1 || store.Int(past[0], "n") != 1 || store.Str(past[0], "body") != "long text" {
+		t.Fatalf("as believed before the correction: %v", past)
+	}
+	world := must(s.Rows(store.WithView(ctx, bitemporal.Point{ValidAt: "2023-01-01"}), things, store.Query{}))
+	if len(world) != 1 || store.Str(world[0], "name") != "Acme" {
+		t.Fatalf("as true in 2023: %v", world)
+	}
+	viewed := store.WithView(ctx, bitemporal.Point{ValidAt: "2023-01-01"})
+	if _, err := s.Insert(viewed, things, store.Row{}); err == nil {
+		t.Fatal("writes under a view must be refused")
+	}
+	bad := must(s.Invariants(ctx, things))
+	for k, v := range bad {
+		if len(v) > 0 {
+			t.Fatalf("%s: %v", k, v)
+		}
+	}
+	h := must(s.History(ctx, "things", id))
+	if _, ok := store.Map(h[1], "changed")["n"]; !ok {
+		t.Fatalf("history shows the change of n: %v", h[1]["changed"])
+	}
+}
+
+// TestDeleteAggregateAndScope checks removal, aggregates, serial keys and that another scope sees nothing.
+func TestDeleteAggregateAndScope(t *testing.T) {
+	s, ctx := open(t)
+	for i := 0; i < 3; i++ {
+		must(s.Insert(ctx, things, store.Row{"name": "x", "n": i}))
+	}
+	r := store.Row{"what": "a"}
+	must(s.Insert(ctx, log, r))
+	if store.Int(r, "seq") == 0 {
+		t.Fatal("a serial key is filled in")
+	}
+	agg := must(s.Aggregate(ctx, things, nil, store.Agg{Fn: "max", Col: "n"}, store.Agg{Fn: "count"}))
+	if store.Int(store.Row{"v": agg[0]}, "v") != 2 || agg[1].(int64) != 3 {
+		t.Fatalf("aggregates %v", agg)
+	}
+	if n := must(s.Delete(ctx, things, expr.Eq("n", 0))); n != 1 {
+		t.Fatalf("deleted %d", n)
+	}
+	other := must(s.For(ctx, scope.Scope{Tenant: "acme", Namespace: "default"}))
+	if n := must(other.Count(ctx, things, nil)); n != 0 {
+		t.Fatalf("another scope sees %d rows", n)
+	}
+	g := must(s.GroupBy(ctx, things, nil, "name"))
+	if len(g) != 1 || g[0].N != 2 {
+		t.Fatalf("groups %v", g)
+	}
+	if err := s.KVSet(ctx, "k", map[string]any{"a": 1}); err != nil {
+		t.Fatal(err)
+	}
+	v := must(s.KVGet(ctx, "k", nil))
+	if v.(map[string]any)["a"].(float64) != 1 {
+		t.Fatalf("kv %v", v)
+	}
+}

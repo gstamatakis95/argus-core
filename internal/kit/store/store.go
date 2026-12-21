@@ -1,0 +1,213 @@
+// Package store is the bitemporal row store every domain builds on (the port of ontosvc/store.py).
+//
+// The version log is the system of record: one row per version of every row of every versioned table, with a
+// valid interval (true in the world) and a transaction interval (believed by us). A write never destroys anything:
+// it closes the open version and appends a new one, in the same transaction as the change to the table, which is
+// the current-belief projection. Reads under a view (WithView) answer as of any point of the two-axis plane from
+// the log, and writes under a view are refused.
+//
+// A Store is bound to one scope. Every statement it sends carries tenant and namespace, and every transaction sets
+// them for row-level security.
+package store
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+)
+
+// Row is one row: column name to value.
+type Row = expr.Row
+
+// ErrReadOnlyView is returned for a write while the context looks at a past point.
+var ErrReadOnlyView = errors.New("this request looks at a past or hypothetical point in time; writes are refused")
+
+// Store is the bitemporal store of one domain, bound to one scope.
+type Store struct {
+	db     *db.DB
+	scope  scope.Scope
+	tables map[string]*Table
+	shared *shared
+}
+
+type shared struct {
+	mu     sync.Mutex
+	lastUS map[scope.Scope]int64
+	snaps  *snapCache
+}
+
+// Open makes a store over a domain's database for one scope. The tables are the domain's own, besides the
+// store's versions, blobs and kv.
+func Open(ctx context.Context, d *db.DB, s scope.Scope, tables ...*Table) (*Store, error) {
+	st := &Store{db: d, scope: s, tables: map[string]*Table{}, shared: &shared{lastUS: map[scope.Scope]int64{},
+		snaps: newSnapCache(8)}}
+	for _, t := range append(tables, Versions, Blobs, KV) {
+		st.tables[t.Name] = t
+	}
+	return st, st.loadClock(ctx)
+}
+
+// For returns the same store bound to another scope, sharing the pool and caches.
+func (s *Store) For(ctx context.Context, sc scope.Scope) (*Store, error) {
+	out := &Store{db: s.db, scope: sc, tables: s.tables, shared: s.shared}
+	return out, out.loadClock(ctx)
+}
+
+// Scope is the scope the store is bound to.
+func (s *Store) Scope() scope.Scope {
+	return s.scope
+}
+
+// DB is the domain database.
+func (s *Store) DB() *db.DB {
+	return s.db
+}
+
+// Table returns a table by name.
+func (s *Store) Table(name string) *Table {
+	return s.tables[name]
+}
+
+// loadClock starts the transaction clock after the newest transaction time already written in this scope.
+func (s *Store) loadClock(ctx context.Context) error {
+	s.shared.mu.Lock()
+	_, ok := s.shared.lastUS[s.scope]
+	s.shared.mu.Unlock()
+	if ok {
+		return nil
+	}
+	var last *string
+	err := s.tx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		return tx.QueryRow(ctx, "SELECT max(tx_from) FROM versions WHERE tenant = $1 AND namespace = $2",
+			s.scope.Tenant, s.scope.Namespace).Scan(&last)
+	})
+	if err != nil {
+		return err
+	}
+	var us int64
+	if last != nil {
+		us = microsOf(*last)
+	}
+	s.shared.mu.Lock()
+	s.shared.lastUS[s.scope] = us
+	s.shared.mu.Unlock()
+	return nil
+}
+
+// microsOf reads a transaction time as microseconds since the epoch.
+func microsOf(ts string) int64 {
+	t, err := time.Parse("2006-01-02T15:04:05.999999-07:00", ts)
+	if err != nil {
+		return 0
+	}
+	return t.UnixMicro()
+}
+
+// tick returns a new transaction time, strictly later than every earlier one in this scope, unless the context
+// carries the fixed time of an atomic action.
+func (s *Store) tick(ctx context.Context) string {
+	if a := actorOf(ctx); a != nil && a.tx != "" {
+		return a.tx
+	}
+	s.shared.mu.Lock()
+	defer s.shared.mu.Unlock()
+	us := max(time.Now().UnixMicro(), s.shared.lastUS[s.scope]+1)
+	s.shared.lastUS[s.scope] = us
+	return bitemporal.Micros(time.UnixMicro(us))
+}
+
+// tx runs fn in a transaction confined to the store's scope.
+func (s *Store) tx(ctx context.Context, fn func(ctx context.Context, tx pgx.Tx) error) error {
+	return s.db.InTx(ctx, s.scope, fn)
+}
+
+// InTx groups several writes into one database transaction.
+func (s *Store) InTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	return s.tx(ctx, func(ctx context.Context, _ pgx.Tx) error { return fn(ctx) })
+}
+
+// Actor is who writes and why; every version written under it carries them.
+type Actor struct {
+	Kind   string
+	Author string
+	Reason string
+	tx     string
+}
+
+type actorKey struct{}
+type viewKey struct{}
+
+// Acting returns a context whose writes are stamped with the actor. With atomic, every version written under it
+// gets one transaction time, so no point of the transaction axis shows a half-done operation.
+func (s *Store) Acting(ctx context.Context, kind, author, reason string, atomic bool) context.Context {
+	a := Actor{Kind: kind, Author: author, Reason: reason}
+	if cur := actorOf(ctx); cur != nil {
+		if a.Reason == "" {
+			a.Reason = cur.Reason
+		}
+		a.tx = cur.tx
+	}
+	if atomic && a.tx == "" {
+		a.tx = s.tick(ctx)
+	}
+	return context.WithValue(ctx, actorKey{}, &a)
+}
+
+// actorOf returns the actor of a context, or nil.
+func actorOf(ctx context.Context) *Actor {
+	a, _ := ctx.Value(actorKey{}).(*Actor)
+	return a
+}
+
+// WithView returns a context whose reads answer as of a point of the plane and whose writes are refused. The
+// point "now, latest belief" is no view at all.
+func WithView(ctx context.Context, p bitemporal.Point) context.Context {
+	if p.IsNow() {
+		return context.WithValue(ctx, viewKey{}, (*bitemporal.Point)(nil))
+	}
+	return context.WithValue(ctx, viewKey{}, &p)
+}
+
+// ViewOf returns the point a context looks at, or nil for now.
+func ViewOf(ctx context.Context) *bitemporal.Point {
+	p, _ := ctx.Value(viewKey{}).(*bitemporal.Point)
+	return p
+}
+
+// writable refuses writes under a view.
+func writable(ctx context.Context) error {
+	if ViewOf(ctx) != nil {
+		return ErrReadOnlyView
+	}
+	return nil
+}
+
+// Holds tells whether a row's valid interval is open at a moment: at, else the viewed valid time, else now. A row
+// whose start is in the future still counts as the latest statement when no moment is asked for.
+func Holds(ctx context.Context, r Row, at string) bool {
+	if at == "" {
+		if v := ViewOf(ctx); v != nil {
+			at = v.ValidAt
+		}
+	}
+	if at == "" {
+		if Str(r, "valid_to") == "" {
+			return true
+		}
+		return bitemporal.Contains("", Str(r, "valid_to"), bitemporal.Today())
+	}
+	return bitemporal.Contains(Str(r, "valid_from"), Str(r, "valid_to"), at)
+}
+
+// Now is the current instant as written in created_at columns (milliseconds, +00:00).
+func Now() string {
+	return time.Now().UTC().Format("2006-01-02T15:04:05.000") + "+00:00"
+}

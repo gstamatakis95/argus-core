@@ -1,0 +1,59 @@
+# Lint rules for the Go code. House rules golangci-lint cannot express (a top comment in every file, a doc comment
+# on every function, no comments inside bodies) are checked by tools/gostyle, which CI runs next to this.
+version: "2"
+run:
+  timeout: 5m
+linters:
+  default: standard
+  enable:
+    - cyclop
+    - gocyclo
+    - lll
+    - revive
+    - gosec
+    - errorlint
+    - bodyclose
+    - misspell
+    - unconvert
+  settings:
+    cyclop:
+      max-complexity: 15
+    gocyclo:
+      min-complexity: 16
+    lll:
+      line-length: 120
+      tab-width: 4
+    revive:
+      rules:
+        - name: exported
+          arguments: ["checkPrivateReceivers"]
+        - name: package-comments
+        - name: var-naming
+        - name: indent-error-flow
+        - name: error-return
+        - name: error-strings
+        - name: receiver-naming
+        - name: unused-parameter
+          disabled: true
+    gosec:
+      excludes:
+        - G115
+        - G404
+  exclusions:
+    generated: strict
+    paths:
+      - gen/
+    rules:
+      - path: _test\.go
+        linters: [gosec]
+      - path: (ports/blob/file\.go|tools/)
+        text: "G304|G703"
+        linters: [gosec]
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/gstamatakis95/argus-core

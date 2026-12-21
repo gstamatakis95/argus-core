@@ -1,0 +1,41 @@
+// Alerts: watches on entities, terms and queries, and alerts when something a person relies on is contradicted,
+// ends or changes. Fed by the knowledge and registry change feeds (no batch scan).
+syntax = "proto3";
+
+package argus.alerts.v1;
+
+import "argus/common/v1/common.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/alerts/v1;alertsv1";
+
+service AlertsService {
+  rpc Watch(PutWatchRequest) returns (WatchDef);
+  rpc Unwatch(UnwatchRequest) returns (UnwatchResponse);
+  rpc ListWatches(ListWatchesRequest) returns (ListWatchesResponse);
+  rpc ListAlerts(ListAlertsRequest) returns (ListAlertsResponse);
+  rpc SetState(SetStateRequest) returns (Alert);
+  rpc Stream(StreamRequest) returns (stream Alert);
+}
+
+message WatchDef { string id = 1; string member_id = 2; string target_kind = 3; string target_id = 4; repeated string kinds = 5; }
+message PutWatchRequest { argus.common.v1.Scope scope = 1; WatchDef watch = 2; }
+message UnwatchRequest { argus.common.v1.Scope scope = 1; string id = 2; }
+message UnwatchResponse {}
+message ListWatchesRequest { argus.common.v1.Scope scope = 1; string member_id = 2; }
+message ListWatchesResponse { repeated WatchDef watches = 1; }
+message Alert {
+  string id = 1;
+  string kind = 2;  // contradicted, ended, changed, ending_soon
+  string target_id = 3;
+  string title = 4;
+  string detail = 5;
+  string state = 6;  // new, read, done, snoozed
+  google.protobuf.Timestamp at = 7;
+  google.protobuf.Timestamp snoozed_until = 8;
+  repeated string fact_ids = 9;
+}
+message ListAlertsRequest { argus.common.v1.Scope scope = 1; string member_id = 2; string state = 3; argus.common.v1.PageRequest page = 4; }
+message ListAlertsResponse { repeated Alert alerts = 1; argus.common.v1.PageResponse page = 2; int32 unread = 3; }
+message SetStateRequest { argus.common.v1.Scope scope = 1; string id = 2; string state = 3; google.protobuf.Timestamp snooze_until = 4; }
+message StreamRequest { argus.common.v1.Scope scope = 1; string member_id = 2; }

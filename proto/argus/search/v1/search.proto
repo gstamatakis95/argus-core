@@ -1,0 +1,36 @@
+// Search: hybrid lexical + vector search over entities, facts, terms and documents. It follows the other
+// domains' change feeds into its index (in-process locally, OpenSearch on the platform). Embeddings go through
+// the embedder port: static vectors in core, Bedrock on the platform.
+syntax = "proto3";
+
+package argus.search.v1;
+
+import "argus/common/v1/common.proto";
+
+option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/search/v1;searchv1";
+
+service SearchService {
+  rpc Search(SearchRequest) returns (SearchResponse);
+  rpc Similar(SimilarRequest) returns (SearchResponse);
+  rpc Status(StatusRequest) returns (StatusResponse);
+  rpc Reindex(ReindexRequest) returns (StatusResponse);
+  rpc Embed(EmbedRequest) returns (EmbedResponse);
+}
+
+message SearchRequest {
+  argus.common.v1.Scope scope = 1;
+  string query = 2;
+  repeated string kinds = 3;  // entity, fact, term, document
+  argus.common.v1.TimePoint at = 4;
+  int32 limit = 5;
+  double vector_weight = 6;  // 0 lexical only, 1 vector only; default from config
+}
+
+message Hit { string kind = 1; string id = 2; string title = 3; string snippet = 4; double score = 5; map<string, string> fields = 6; }
+message SearchResponse { repeated Hit hits = 1; int64 total = 2; }
+message SimilarRequest { argus.common.v1.Scope scope = 1; string entity_id = 2; int32 limit = 3; }
+message StatusRequest { argus.common.v1.Scope scope = 1; }
+message StatusResponse { int64 documents = 1; map<string, int64> lag = 2; string backend = 3; string embedder = 4; }
+message ReindexRequest { argus.common.v1.Scope scope = 1; }
+message EmbedRequest { repeated string texts = 1; }
+message EmbedResponse { message Vector { repeated float values = 1; } repeated Vector vectors = 1; string model = 2; }
