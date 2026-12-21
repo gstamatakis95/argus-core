@@ -137,7 +137,11 @@ const check = (name, ok, detail = "") => { console.log(`${ok ? "ok  " : "FAIL"} 
     await page.goto(`${base}/#/timeline/${held.s}?on=${held.versions[held.versions.length - 1].vf.slice(0, 10)}`); await page.waitForSelector(".tl-story .bar"); await page.waitForTimeout(900);
     await page.waitForTimeout(shots ? 4000 : 0);
     const side = await page.textContent(".tl-side");
-    check("statements that cannot both be true are listed and marked", /Cannot both be true/i.test(side) && (await page.$$eval(".tl-change.conflict", e => e.length)) === 2 && (await page.$$eval(".tl-story .bar.clash", e => e.length)) === 2, side.slice(0, 200));
+    // which entity holds one back differs from demo to demo, and some have a second conflict on the same day: the
+    // held statement must be among those listed, and every one listed must be marked in the story
+    const listed = await page.$$eval(".tl-change.conflict", e => e.map(x => x.textContent)), marked = await page.$$eval(".tl-story .bar.clash", e => e.length);
+    const own = film.facts.filter(f => f.s === held.s && f.p === held.p).map(f => String(f.value ?? "")).filter(Boolean);
+    check("statements that cannot both be true are listed and marked", /Cannot both be true/i.test(side) && listed.length >= 2 && marked === listed.length && listed.some(x => x.includes(String(held.value))) && listed.filter(x => own.some(v => x.includes(v))).length >= 2, `${listed.length} listed, ${marked} marked, held ${held.label} ${held.value}: ${side.slice(0, 200)}`);
     await snap("timeline-conflict");
   }
 
