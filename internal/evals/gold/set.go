@@ -5,6 +5,7 @@ package gold
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 )
 
 // Fact is a KB fact, or a fact a piece of text states (with its status).
@@ -144,7 +145,7 @@ func (s *Set) CompetencyQuestions() []Question {
 
 // Load reads a gold set from a JSON file.
 func Load(path string) (*Set, error) {
-	b, err := os.ReadFile(path) // #nosec G304 -- a path the operator names
+	b, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return nil, err
 	}

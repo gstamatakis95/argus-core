@@ -83,9 +83,6 @@ func plain(text string) Piece {
 	return Piece{Text: text, Mentions: []Mention{}, Facts: []Fact{}}
 }
 
-// statusKey maps a status to its template key.
-var statusKey = map[string]string{"negated": "neg", "hypothetical": "hyp", "requested": "req"}
-
 // planned is a fact to say with a status.
 type planned struct {
 	f      *Fact

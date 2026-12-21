@@ -1,5 +1,6 @@
 // Command argus runs Argus core: every domain in one process by default, or one domain per process when deployed
-// apart. Subcommands: serve, migrate, reap and version. Settings come from ARGUS_* environment variables, listed in
+// apart. Subcommands: serve, migrate, reap, version and the evaluations. Settings come from ARGUS_* environment
+// variables, listed in
 // docs/configuration.md, with flags for the few that change per run.
 package main
 
@@ -18,6 +19,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/align"
+	"github.com/gstamatakis95/argus-core/internal/evals"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
@@ -46,6 +48,14 @@ commands:
   migrate   apply every pending Postgres migration and exit
   reap      return expired job leases, end stale uploads and drop old finished jobs
   version   print the version
+
+evaluations (no model is called; they need ARGUS_DATABASE_URL):
+  eval            run the gold-set evaluation and the release gates
+  eval-knowledge  score entity resolution, contradictions and summaries on the planted scenario
+  eval-temporal   temporal correctness gates on both time axes
+  eval-active     active review order against the fixed queue
+  eval-align      score the alignment matcher on the labelled set
+  bench           public benchmarks: list, run, report
 `
 
 // main runs a subcommand until it returns or the process is told to stop.
@@ -77,6 +87,9 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	case "version":
 		_, err := fmt.Fprintln(out, version)
 		return err
+	case "eval", "eval-knowledge", "eval-temporal", "eval-active", "eval-align", "bench":
+		return evals.Run(ctx, args[0], args[1:], evals.Env{DatabaseURL: config.Get("DATABASE_URL", ""), Out: out,
+			Err: os.Stderr})
 	case "-h", "--help", "help":
 		_, err := fmt.Fprint(out, usage)
 		return err

@@ -4,12 +4,10 @@ package metrics
 
 import (
 	"encoding/json"
+	"os"
 	"reflect"
 	"testing"
 )
-
-// lsapCases are matrices and the pairs scipy's linear_sum_assignment(-m) returned.
-const lsapCases = `[{"m": [[0.0, 0.25, 0.75], [0.5, 0.0, 0.5], [0.5, 0.25, 0.75]], "pairs": [[0, 2], [1, 0], [2, 1]]}, {"m": [[0.0, 0.5, 0.5, 0.5, 0.5, 0.75], [1.0, 0.25, 0.75, 0.75, 0.25, 0.0], [1.0, 0.25, 0.25, 1.0, 0.5, 0.5], [0.75, 0.0, 0.75, 0.25, 0.0, 0.75]], "pairs": [[0, 5], [1, 0], [2, 3], [3, 2]]}, {"m": [[1.0, 0.25, 0.75, 0.25], [0.75, 0.75, 0.25, 0.75], [0.75, 0.75, 0.75, 0.5], [0.75, 1.0, 0.0, 0.75], [0.5, 0.5, 0.25, 0.75], [0.25, 0.75, 0.25, 0.5]], "pairs": [[0, 0], [1, 3], [2, 2], [3, 1]]}, {"m": [[0.5, 0.5, 0.25, 0.25, 0.75], [0.75, 0.5, 1.0, 0.25, 0.75], [0.25, 1.0, 0.5, 0.5, 1.0], [0.75, 0.75, 0.0, 0.25, 0.0], [0.25, 0.25, 0.75, 0.25, 0.25]], "pairs": [[0, 4], [1, 2], [2, 1], [3, 0], [4, 3]]}, {"m": [[0.5, 0.75, 1.0], [0.75, 0.25, 0.5], [0.75, 0.0, 0.75], [0.25, 0.5, 0.75], [0.75, 0.5, 0.5], [0.25, 0.5, 0.25], [0.5, 0.5, 0.75]], "pairs": [[0, 1], [1, 0], [2, 2]]}]`
 
 // TestAssignMatchesScipy maximises each matrix and compares the pairs.
 func TestAssignMatchesScipy(t *testing.T) {
@@ -17,7 +15,11 @@ func TestAssignMatchesScipy(t *testing.T) {
 		M     [][]float64 `json:"m"`
 		Pairs [][2]int    `json:"pairs"`
 	}
-	if err := json.Unmarshal([]byte(lsapCases), &cases); err != nil {
+	b, err := os.ReadFile("testdata/lsap.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &cases); err != nil {
 		t.Fatal(err)
 	}
 	for i, c := range cases {

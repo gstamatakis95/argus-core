@@ -17,7 +17,8 @@ import (
 var (
 	fillers = []string{"", "", "", "So ", "Right, ", "Um, ", "Yeah, ", "Okay so ", "And ", "Just to confirm, ",
 		"From what I can see, "}
-	tails     = []string{"", "", "", "", ", as far as I know", ", if I remember correctly", " at the moment", ", by the way"}
+	tails = []string{"", "", "", "", ", as far as I know", ", if I remember correctly", " at the moment",
+		", by the way"}
 	smallTalk = []string{"Thanks for joining today.", "Can you hear me okay?", "Let me share my screen.",
 		"Sorry, my dog is barking.", "Give me one second.", "Happy Friday, by the way.",
 		"I was in Lisbon last week so I am catching up.", "That makes sense.", "Okay, got it.",
@@ -240,26 +241,13 @@ func (w *Writer) sentence(f *Fact, status, speakerEnt, weEnt string, decorate bo
 		return nil
 	}
 	tpl := strings.TrimPrefix(pyrand.Choice(w.rng, tpls), "~")
-	pron := ""
-	if strings.HasPrefix(tpl, "{s}") && status != "requested" {
-		pron = w.pronoun(f.S, speakerEnt, weEnt)
-	}
-	if pron != "" && strings.Contains(tpl, " no longer ") {
-		pron = ""
-	}
 	pword := ""
-	if pron != "" {
+	if pron := w.subjectPronoun(tpl, f, status, speakerEnt, weEnt); pron != "" {
 		pword, tpl = agree(tpl, pron)
 	}
 	out, mentions := w.fill(tpl, f, spec, pword)
 	w.lastSubject = f.S
-	pre, tail := "", ""
-	if decorate && w.spoken {
-		pre = pyrand.Choice(w.rng, fillers)
-		if status == "asserted" {
-			tail = pyrand.Choice(w.rng, tails)
-		}
-	}
+	pre, tail := w.decoration(status, decorate)
 	lead := len(mentions) > 0 && mentions[0].Start == 0 && mentions[0].Kind != "pronoun"
 	if pre == "" && unicode.IsLower(rune(out[0])) && !lead {
 		out = strings.ToUpper(out[:1]) + out[1:]
@@ -274,6 +262,30 @@ func (w *Writer) sentence(f *Fact, status, speakerEnt, weEnt string, decorate bo
 		mentions[i].End += len(pre)
 	}
 	return &Piece{Text: pre + out + tail + end, Mentions: mentions, Facts: []Fact{stated(f, status)}}
+}
+
+// subjectPronoun is the pronoun that stands for the subject at the start of a template, or "".
+func (w *Writer) subjectPronoun(tpl string, f *Fact, status, speakerEnt, weEnt string) string {
+	if !strings.HasPrefix(tpl, "{s}") || status == "requested" {
+		return ""
+	}
+	pron := w.pronoun(f.S, speakerEnt, weEnt)
+	if strings.Contains(tpl, " no longer ") {
+		return ""
+	}
+	return pron
+}
+
+// decoration draws the spoken filler before a sentence and the tail after an assertion.
+func (w *Writer) decoration(status string, decorate bool) (string, string) {
+	if !decorate || !w.spoken {
+		return "", ""
+	}
+	pre, tail := pyrand.Choice(w.rng, fillers), ""
+	if status == "asserted" {
+		tail = pyrand.Choice(w.rng, tails)
+	}
+	return pre, tail
 }
 
 // stated is the fact a piece states: subject, property, kind, object or value and status.
