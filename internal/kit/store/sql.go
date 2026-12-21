@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -91,15 +92,21 @@ func decode(v any) any {
 	return v
 }
 
-// encode prepares a value for a column of the given kind.
+// encode prepares a value for a column of the given kind. A string bound for a JSON column is sent as a JSON
+// string, since the driver would take its text for JSON.
 func encode(t *Table, col string, v any) any {
 	if v == nil {
 		return nil
 	}
-	if t.colType(col) == JSON {
-		return Normalize(v)
+	if t.colType(col) != JSON {
+		return v
 	}
-	return v
+	n := Normalize(v)
+	if str, ok := n.(string); ok {
+		b, _ := json.Marshal(str)
+		return string(b)
+	}
+	return n
 }
 
 // insertSQL builds an INSERT of rows that share the same columns, returning the stored rows.

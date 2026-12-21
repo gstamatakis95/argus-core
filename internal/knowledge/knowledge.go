@@ -1,0 +1,343 @@
+// Package knowledge is the instance graph (the port of ontosvc's knowledge passes and the ABox side of its store):
+// entities, mentions, assertions (facts) and evidence on both time axes, entity resolution and merges that can be
+// undone, contradiction handling, merging near-duplicate facts, quote-backed entity summaries, neighbourhoods and
+// paths, and the derived-data side of deleting a source.
+//
+// The passes run after population, in order (resolution, contradiction, summaries), and each can run on its own at
+// any time. None calls a model unless switched to model mode (ARGUS_RESOLUTION auto|suggest|off,
+// ARGUS_CONTRADICTION rules|model|off, ARGUS_SUMMARIES template|model|off); a model call takes the request's Models
+// and resolves them with llm.Resolve.
+package knowledge
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/config"
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-core/ports/llm"
+)
+
+// Tags are the review tags, in order.
+var Tags = []string{"UNREVIEWED", "REVIEWED", "ACCEPTED", "REJECTED"}
+
+// ErrNotFound is returned for an entity, fact or merge that does not exist.
+var ErrNotFound = errors.New("not found")
+
+// notFound wraps ErrNotFound with the id that was looked for.
+func notFound(id string) error {
+	return fmt.Errorf("%w: %s", ErrNotFound, id)
+}
+
+// Modes say how each pass runs.
+type Modes struct {
+	Resolution    string
+	Contradiction string
+	Summaries     string
+}
+
+// ModesFromEnv reads the modes from ARGUS_RESOLUTION, ARGUS_CONTRADICTION and ARGUS_SUMMARIES.
+func ModesFromEnv() Modes {
+	return Modes{Resolution: config.Get("RESOLUTION", "auto"), Contradiction: config.Get("CONTRADICTION", "rules"),
+		Summaries: config.Get("SUMMARIES", "template")}
+}
+
+// Options are the seams of a Knowledge; nil ports get the in-memory implementations.
+type Options struct {
+	Registry Registry
+	Review   Review
+	Docs     Docs
+	LLM      llm.Generator
+	Judge    Judge
+	Modes    *Modes
+}
+
+// Knowledge is the knowledge domain bound to one scope.
+type Knowledge struct {
+	st     *store.Store
+	reg    Registry
+	review Review
+	docs   Docs
+	judge  Judge
+	modes  Modes
+}
+
+// Open makes the knowledge domain over its database for one scope.
+func Open(ctx context.Context, d *db.DB, s scope.Scope, o Options) (*Knowledge, error) {
+	st, err := store.Open(ctx, d, s, Tables...)
+	if err != nil {
+		return nil, err
+	}
+	k := &Knowledge{st: st, reg: o.Registry, review: o.Review, docs: o.Docs, judge: o.Judge, modes: ModesFromEnv()}
+	if k.judge == nil && o.LLM != nil {
+		k.judge = LLMJudge{Gen: o.LLM}
+	}
+	if k.reg == nil {
+		k.reg = NewMemOntology()
+	}
+	if k.review == nil {
+		k.review = NewMemReview()
+	}
+	if k.docs == nil {
+		k.docs = NewMemDocs()
+	}
+	if o.Modes != nil {
+		k.modes = *o.Modes
+	}
+	return k, nil
+}
+
+// For returns the same domain bound to another scope.
+func (k *Knowledge) For(ctx context.Context, s scope.Scope) (*Knowledge, error) {
+	if s == k.st.Scope() {
+		return k, nil
+	}
+	st, err := k.st.For(ctx, s)
+	if err != nil {
+		return nil, err
+	}
+	out := *k
+	out.st = st
+	return &out, nil
+}
+
+// Store is the underlying bitemporal store.
+func (k *Knowledge) Store() *store.Store {
+	return k.st
+}
+
+// SetModes changes how the passes run.
+func (k *Knowledge) SetModes(m Modes) {
+	k.modes = m
+}
+
+// Review is the review port in use.
+func (k *Knowledge) Review() Review {
+	return k.review
+}
+
+// ctx prepares a context for store writes: the document source for valid time of mentions and evidence.
+func (k *Knowledge) ctx(ctx context.Context) context.Context {
+	return withDocs(ctx, k.docs)
+}
+
+// onto reads the ontology as of the context's view.
+func (k *Knowledge) onto(ctx context.Context) (Ontology, error) {
+	return k.reg.Ontology(ctx)
+}
+
+type actorKey struct{}
+
+type actor struct {
+	kind, author string
+}
+
+// acting stamps who writes and why on every version written under the returned context.
+func (k *Knowledge) acting(ctx context.Context, kind, author, reason string, atomic bool) context.Context {
+	ctx = k.st.Acting(ctx, kind, author, reason, atomic)
+	return context.WithValue(ctx, actorKey{}, actor{kind: kind, author: author})
+}
+
+// actorOf returns who the context acts as, with defaults.
+func actorOf(ctx context.Context, kind, author string) (string, string) {
+	a, _ := ctx.Value(actorKey{}).(actor)
+	if a.kind != "" {
+		kind = a.kind
+	}
+	if a.author != "" {
+		author = a.author
+	}
+	return kind, author
+}
+
+// logABox appends an op to the ABox log.
+func (k *Knowledge) logABox(ctx context.Context, op map[string]any, kind, author string) error {
+	_, err := k.st.Insert(ctx, Oplog, store.Row{"layer": "abox", "op": op, "author_kind": kind, "author": author,
+		"version": "", "created_at": bitemporal.Today()})
+	return err
+}
+
+// get reads one row by id.
+func (k *Knowledge) get(ctx context.Context, t *store.Table, id string) (store.Row, error) {
+	return k.st.Get(ctx, t, id)
+}
+
+// rows reads rows matching a filter in the order they were made.
+func (k *Knowledge) rows(ctx context.Context, t *store.Table, where expr.Expr) ([]store.Row, error) {
+	q := store.Query{Where: where}
+	if t.Has("created_at") {
+		q.Order = []expr.Order{expr.Asc("created_at"), expr.Asc("id")}
+	} else if t.Has("id") {
+		q.Order = []expr.Order{expr.Asc("id")}
+	}
+	return k.st.Rows(ctx, t, q)
+}
+
+// update changes the rows matching a filter.
+func (k *Knowledge) update(ctx context.Context, t *store.Table, where expr.Expr, vals store.Row) (int, error) {
+	return k.st.Update(k.ctx(ctx), t, where, "", vals)
+}
+
+// insert writes one row and returns its id.
+func (k *Knowledge) insert(ctx context.Context, t *store.Table, r store.Row) (string, error) {
+	return k.st.Insert(k.ctx(ctx), t, r)
+}
+
+// Entity returns an entity row, following merge redirects; nil when there is none.
+func (k *Knowledge) Entity(ctx context.Context, id string) (store.Row, error) {
+	seen := map[string]bool{}
+	for id != "" && !seen[id] {
+		seen[id] = true
+		e, err := k.get(ctx, Entities, id)
+		if err != nil || e == nil {
+			return nil, err
+		}
+		if store.Str(e, "status") != "merged" || store.Str(e, "merged_into") == "" {
+			return e, nil
+		}
+		id = store.Str(e, "merged_into")
+	}
+	return nil, nil
+}
+
+// NewEntity describes an entity to add.
+type NewEntity struct {
+	ClassID   string
+	Name      string
+	Origin    string
+	Aliases   []string
+	Author    string
+	ValidFrom string
+	ValidTo   string
+	ID        string
+}
+
+// AddEntity adds an entity and logs it.
+func (k *Knowledge) AddEntity(ctx context.Context, e NewEntity) (string, error) {
+	if e.Origin == "" {
+		e.Origin = "agent"
+	}
+	if e.Author == "" {
+		e.Author = "pipeline"
+	}
+	o, err := k.onto(ctx)
+	if err != nil {
+		return "", err
+	}
+	aliases := make([]any, 0, len(e.Aliases))
+	for _, a := range e.Aliases {
+		aliases = append(aliases, a)
+	}
+	r := store.Row{"class_id": e.ClassID, "name": e.Name, "norm": textutil.NormName(e.Name), "aliases": aliases,
+		"status": "active", "origin": e.Origin, "locked": e.Origin == "human", "ontology_version": o.Version(),
+		"valid_from": nullable(e.ValidFrom), "valid_to": nullable(e.ValidTo)}
+	if e.ID != "" {
+		r["id"] = e.ID
+	}
+	id, err := k.insert(k.acting(ctx, e.Origin, e.Author, "add entity", false), Entities, r)
+	if err != nil {
+		return "", err
+	}
+	return id, k.logABox(ctx, map[string]any{"op": "add_entity", "id": id, "class": e.ClassID, "name": e.Name},
+		e.Origin, e.Author)
+}
+
+// Span is a piece of evidence: where in which document a statement was read.
+type Span struct {
+	DocID    string
+	Revision int
+	Start    int
+	End      int
+	Quote    string
+	Speaker  string
+	Context  string
+}
+
+// AddEvidence attaches a span to a fact or entity.
+func (k *Knowledge) AddEvidence(ctx context.Context, targetKind, targetID string, sp Span) (string, error) {
+	if sp.Revision == 0 {
+		sp.Revision = 1
+	}
+	return k.insert(ctx, Evidence, store.Row{"target_kind": targetKind, "target_id": targetID, "doc_id": sp.DocID,
+		"revision": sp.Revision, "start": sp.Start, "end": sp.End, "quote": sp.Quote, "speaker": nullable(sp.Speaker),
+		"context": nullable(sp.Context)})
+}
+
+// EvidenceFor lists the evidence of a target in text order.
+func (k *Knowledge) EvidenceFor(ctx context.Context, targetID string) ([]store.Row, error) {
+	return k.st.Rows(ctx, Evidence, store.Query{Where: expr.Eq("target_id", targetID),
+		Order: []expr.Order{expr.Asc("start"), expr.Asc("id")}})
+}
+
+// CloseValid ends the valid interval of a fact at validTo: the world moved on and the fact stays believed for the
+// interval it had. A committed fact whose end has passed becomes superseded.
+func (k *Knowledge) CloseValid(ctx context.Context, id, validTo, reason, byID string) (bool, error) {
+	row, err := k.get(ctx, Assertions, id)
+	if err != nil || row == nil {
+		return false, err
+	}
+	if vf := store.Str(row, "valid_from"); vf != "" && validTo < vf {
+		return false, nil
+	}
+	vals := store.Row{"valid_to": validTo}
+	if store.Str(row, "status") == "committed" && validTo <= bitemporal.Today() {
+		vals["status"] = "superseded"
+	}
+	kind, author := actorOf(ctx, "agent", "pipeline")
+	if reason == "" {
+		reason = "valid interval closed"
+	}
+	if _, err := k.update(k.acting(ctx, kind, author, reason, false), Assertions, expr.Eq("id", id), vals); err != nil {
+		return false, err
+	}
+	op := map[string]any{"op": "supersede", "id": id, "valid_to": validTo, "by": nullable(byID), "reason": reason}
+	return true, k.logABox(ctx, op, kind, author)
+}
+
+// tagOf is the review tag of a fact or entity: its tag, else REJECTED for a rejected row, REVIEWED for a person's,
+// UNREVIEWED for an agent's.
+func tagOf(r store.Row, tags map[string]string) string {
+	if t, ok := tags[store.Str(r, "id")]; ok {
+		return t
+	}
+	if store.Str(r, "status") == "rejected" {
+		return "REJECTED"
+	}
+	if store.Str(r, "origin") == "human" {
+		return "REVIEWED"
+	}
+	return "UNREVIEWED"
+}
+
+// nullable maps the empty string to nil.
+func nullable(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// aliasesOf reads the aliases of an entity row.
+func aliasesOf(e store.Row) []string {
+	return store.Strings(e, "aliases")
+}
+
+// namesOf is the name of an entity followed by its aliases.
+func namesOf(e store.Row) []string {
+	return append([]string{store.Str(e, "name")}, aliasesOf(e)...)
+}
+
+// anyList turns strings into a JSON array value.
+func anyList(xs []string) []any {
+	out := make([]any, len(xs))
+	for i, x := range xs {
+		out[i] = x
+	}
+	return out
+}
