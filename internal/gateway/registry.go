@@ -1,0 +1,287 @@
+// The ontology routes: the ontology with its review tags, versions, diff, every export format, direct human edits
+// and pins, validation, and the change sets with their ops and reverts.
+
+package gateway
+
+import (
+	"context"
+	"net/http"
+	"reflect"
+	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/registry"
+)
+
+// registryRoutes registers the ontology and change set routes.
+func (g *Gateway) registryRoutes() {
+	g.handle("GET /ontology", g.getOntology)
+	g.handle("GET /ontology/versions", g.versions)
+	g.handle("GET /ontology/diff", g.diff)
+	g.handle("GET /ontology/export", g.export)
+	g.handle("POST /ontology/ops", g.ops)
+	g.handle("POST /ontology/pin/{target}", g.pin)
+	g.handle("GET /validate", g.validate)
+	g.handle("GET /changesets", g.changesets)
+	g.handle("GET /changesets/{id}", g.changeset)
+	g.handle("POST /changesets/{id}/revert", g.revert)
+	g.handle("POST /changesets/{id}/decisions", g.decide)
+}
+
+// OntologyView is the ontology with a review tag on every class and property (ontology_view).
+func (g *Gateway) OntologyView(ctx context.Context, version string) (map[string]any, error) {
+	reg, err := g.D.Reg(ctx)
+	if err != nil {
+		return nil, err
+	}
+	o, err := reg.Ontology(ctx, version)
+	if err != nil {
+		return nil, err
+	}
+	r, err := g.D.R(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tags, err := r.Tags(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d := toMap(o.ToDict())
+	for _, k := range []string{"classes", "properties"} {
+		for _, el := range d[k].([]any) {
+			m := el.(map[string]any)
+			m["review"] = reviewOf(m, tags)
+		}
+	}
+	return d, nil
+}
+
+// reviewOf is an element's tag, else REVIEWED for what people or the seed made.
+func reviewOf(m map[string]any, tags map[string]string) string {
+	if t := tags[str(m["id"])]; t != "" {
+		return t
+	}
+	if o := str(m["origin"]); o == "human" || o == "seed" {
+		return "REVIEWED"
+	}
+	return "UNREVIEWED"
+}
+
+// getOntology answers GET /ontology.
+func (g *Gateway) getOntology(c *call) (any, error) {
+	return g.OntologyView(c.ctx, c.q("version", ""))
+}
+
+// versions answers GET /ontology/versions.
+func (g *Gateway) versions(c *call) (any, error) {
+	reg, err := g.D.Reg(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	vs, err := reg.Versions(c.ctx)
+	if vs == nil {
+		vs = []registry.VersionInfo{}
+	}
+	return vs, err
+}
+
+// diff answers GET /ontology/diff.
+func (g *Gateway) diff(c *call) (any, error) {
+	reg, err := g.D.Reg(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	from, ok := c.r.URL.Query()["from"]
+	if !ok {
+		return nil, status(http.StatusUnprocessableEntity, "from is required")
+	}
+	a, err := reg.Ontology(c.ctx, from[0])
+	if err != nil {
+		return nil, err
+	}
+	b, err := reg.Ontology(c.ctx, c.q("to", ""))
+	if err != nil {
+		return nil, err
+	}
+	return registry.Diff(a, b).JSON(), nil
+}
+
+// export answers GET /ontology/export.
+func (g *Gateway) export(c *call) (any, error) {
+	reg, err := g.D.Reg(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	o, err := reg.Ontology(c.ctx, c.q("version", ""))
+	if err != nil {
+		return nil, err
+	}
+	text, media, err := registry.Export(c.ctx, o, c.q("format", "owl"), registry.ExportOptions{
+		Mappings: c.q("mappings", "accepted"), Review: c.qbool("review", true), Point: store.ViewOf(c.ctx),
+		Store: true, Extras: g.D.Registry.Extras})
+	if err != nil {
+		if strings.HasPrefix(err.Error(), "unknown format") || strings.HasPrefix(err.Error(), "format ") {
+			return nil, status(http.StatusBadRequest, "%s", err.Error())
+		}
+		return nil, err
+	}
+	return &Raw{Media: media, Body: text}, nil
+}
+
+// opsIn is the body of direct human edits.
+type opsIn struct {
+	Ops       []registry.Op `json:"ops"`
+	Reviewer  string        `json:"reviewer"`
+	Rationale string        `json:"rationale"`
+}
+
+// ops answers POST /ontology/ops.
+func (g *Gateway) ops(c *call) (any, error) {
+	in := opsIn{Reviewer: "reviewer"}
+	if err := c.decode(&in); err != nil {
+		return nil, err
+	}
+	if in.Ops == nil {
+		return nil, status(http.StatusUnprocessableEntity, "ops is required")
+	}
+	return g.HumanOps(c.ctx, in.Ops, in.Reviewer, in.Rationale)
+}
+
+// HumanOps applies direct human edits at once and migrates the knowledge graph after them (human_ops).
+func (g *Gateway) HumanOps(ctx context.Context, ops []registry.Op, reviewer, rationale string) (map[string]any,
+	error) {
+	r, err := g.D.R(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.HumanOps(ctx, ops, reviewer, rationale)
+	if err != nil {
+		return nil, err
+	}
+	failed, _ := res["failed"].([]any)
+	var applied []registry.Op
+	for _, op := range ops {
+		if !failedOp(failed, op) {
+			applied = append(applied, op)
+		}
+	}
+	mig, err := g.migrate(ctx, applied, reviewer)
+	if err != nil {
+		return nil, err
+	}
+	res["migration"] = mig
+	return res, nil
+}
+
+// failedOp tells whether an op is among the failed ones.
+func failedOp(failed []any, op registry.Op) bool {
+	for _, f := range failed {
+		if m, ok := f.(map[string]any); ok && reflect.DeepEqual(m["op"], op) {
+			return true
+		}
+	}
+	return false
+}
+
+// pin answers POST /ontology/pin/{target}.
+func (g *Gateway) pin(c *call) (any, error) {
+	return g.HumanOps(c.ctx, []registry.Op{{"op": "lock", "target": c.path("target")}}, c.q("reviewer", "reviewer"),
+		"pin")
+}
+
+// validate answers GET /validate.
+func (g *Gateway) validate(c *call) (any, error) {
+	reg, err := g.D.Reg(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := reg.Validate(c.ctx, g.D.Registry.ABox, c.qbool("shacl", true))
+	if err != nil {
+		return nil, err
+	}
+	if v.Violations == nil {
+		v.Violations = []registry.Violation{}
+	}
+	if v.Counts == nil {
+		v.Counts = map[string]int{}
+	}
+	return v, nil
+}
+
+// withScope adds the tenant and namespace columns a Python row carries.
+func withScope(ctx context.Context, r store.Row) store.Row {
+	s := scoped(ctx)
+	r["tenant"], r["namespace"] = s.Tenant, s.Namespace
+	return r
+}
+
+// changesets answers GET /changesets.
+func (g *Gateway) changesets(c *call) (any, error) {
+	reg, err := g.D.Reg(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	var where expr.Expr
+	if s := c.q("status", ""); s != "" {
+		where = expr.Eq("status", s)
+	}
+	rows, err := reg.St.Rows(c.ctx, registry.ChangeSets, store.Query{Where: where,
+		Order: []expr.Order{expr.Desc("created_at")}, Limit: 200})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]store.Row, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, withScope(c.ctx, r))
+	}
+	return out, nil
+}
+
+// changeset answers GET /changesets/{id}.
+func (g *Gateway) changeset(c *call) (any, error) {
+	reg, err := g.D.Reg(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	cs, err := reg.St.Get(c.ctx, registry.ChangeSets, c.path("id"))
+	if err != nil {
+		return nil, err
+	}
+	if cs == nil {
+		return nil, status(http.StatusNotFound, "no such change set")
+	}
+	ops, err := reg.St.Rows(c.ctx, registry.ChangeOps, store.Query{Where: expr.Eq("changeset_id", c.path("id")),
+		Order: []expr.Order{expr.Asc("idx")}})
+	if err != nil {
+		return nil, err
+	}
+	list := make([]store.Row, 0, len(ops))
+	for _, op := range ops {
+		list = append(list, withScope(c.ctx, op))
+	}
+	cs = withScope(c.ctx, cs)
+	cs["ops"] = list
+	return cs, nil
+}
+
+// revert answers POST /changesets/{id}/revert.
+func (g *Gateway) revert(c *call) (any, error) {
+	reg, err := g.D.Reg(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	res, err := reg.Revert(c.ctx, c.path("id"), c.q("reviewer", "reviewer"), c.qbool("force", false))
+	if err != nil {
+		return nil, err
+	}
+	if res.ChangesetID == "" {
+		conflicts := make([]map[string]any, 0, len(res.Conflicts))
+		for _, r := range res.Conflicts {
+			conflicts = append(conflicts, map[string]any{"seq": r["seq"], "op": r["op"]})
+		}
+		return map[string]any{"reverted": false, "conflicts": conflicts}, nil
+	}
+	return map[string]any{"reverted": true, "changeset_id": res.ChangesetID, "version": res.Version,
+		"failed": len(res.Failed)}, nil
+}
