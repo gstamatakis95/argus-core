@@ -59,6 +59,37 @@ The Go port ([doc 23](23-go-port.md)) reads `ARGUS_<NAME>` and falls back to the
 | `ARGUS_MODEL_<STEP>` | per step ([doc 23](23-go-port.md#choosing-the-model)) | The default model for one step (extract, verify, judge, answer, rerank ...), over the built-in default; a request's own model overrides it. |
 | `ARGUS_EFFORT_<STEP>` | per step | The default effort for one step: `low`, `medium`, `high` or `max`. |
 | `ARGUS_PROVIDER_<STEP>` | empty | Pin one step to a provider. |
+| `ARGUS_LLM_PLUGINS` | empty | Out-of-process providers: plug-in URLs separated by commas. Each serves `argus.llm.v1.ProviderService` and is registered under the name it gives ([example](../examples/llm-plugin/README.md)). |
+| `ARGUS_LLM_RETRIES` | `4` | Tries per provider for a transient error (429, 5xx, overload) before the route falls back to its next provider. |
+| `ARGUS_LLM_RETRY_BASE` | `1s` | First wait between retries; it doubles each time, unless the upstream sends Retry-After. |
+| `ARGUS_LLM_TIMEOUT` | `10m` | Longest a single model request may take, streams included. |
+| `ARGUS_BUDGET_USD` | `10` | Spend cap per run, or per scope for calls without a run id; a call's own `budget_usd` overrides it. Spend is kept in the `llm` schema when there is a database, else in memory. |
+| `ARGUS_PRICES` | built in | JSON `{"model": [input, output]}` in USD per million tokens, over the built-in Claude list prices. A key matches any model id that contains it. Unknown Claude ids on `anthropic` cost the most expensive price, as in Python; unknown ids elsewhere cost nothing. |
+| `ARGUS_ANTHROPIC_API_KEY` | `ANTHROPIC_API_KEY` | Key for the Anthropic Messages API. The `anthropic` provider is registered when a key, a token or a base URL is set. |
+| `ARGUS_ANTHROPIC_AUTH_TOKEN` | `ANTHROPIC_AUTH_TOKEN` | Bearer token, used when no key is set. |
+| `ARGUS_ANTHROPIC_BASE_URL` | `ARGUS_LLM_BASE_URL`, then `ANTHROPIC_BASE_URL`, then `https://api.anthropic.com` | Send Messages API requests here (a gateway in front of the API). |
+| `ARGUS_LLM_BASE_URL` | empty | The old spelling of `ARGUS_ANTHROPIC_BASE_URL`. |
+| `ARGUS_ANTHROPIC_VERSION` | `2023-06-01` | The `anthropic-version` header. |
+| `ARGUS_ANTHROPIC_MODELS` | empty | Model map, `fast=<id>;strong=<id>;judge=<id>;*=<id>`: aliases and ids to the ids sent. The aliases default to Haiku, Opus and Fable. |
+| `ARGUS_ANTHROPIC_FALLBACKS` | `1` | Ask for the server-side refusal fallback on the models Python enables it for (Opus 5.5, Fable 5.2). A request turns it off with the option `fallbacks=off`. |
+| `ARGUS_OPENAI_BASE_URL` | `OPENAI_BASE_URL`, then `https://api.openai.com/v1` | Any server that speaks the OpenAI chat completions and embeddings API. The `openai` provider is registered when a base URL or a key is set. |
+| `ARGUS_OPENAI_API_KEY` | `OPENAI_API_KEY` | Bearer key for that server. |
+| `ARGUS_OPENAI_MODELS` | empty | Model map as for Anthropic; `*=<id>` sends every chat call to one model. |
+| `ARGUS_OPENAI_EMBED_MODEL` | `text-embedding-3-small` | Embedding model, used when the request names no embedding model. |
+| `ARGUS_OPENAI_MAX_TOKENS_FIELD` | `max_tokens` | The field the output cap is sent in (`max_completion_tokens` for servers that want it). |
+| `ARGUS_OPENAI_SEND_EFFORT` | `1` | Send the spec's effort as `reasoning_effort`; `0` for servers that reject it. |
+| `ARGUS_BEDROCK_REGION` | empty (`ARGUS_LLM_REGION` when `ARGUS_LLM_PROVIDER=bedrock`) | Region for Amazon Bedrock. The `bedrock` provider is registered when it is set; credentials come from the AWS default chain (an IAM role). |
+| `ARGUS_LLM_PROVIDER` | empty | Python's provider switch (`anthropic`, `bedrock`, `vertex`); in Go only `bedrock` matters, to read `ARGUS_LLM_REGION`. |
+| `ARGUS_LLM_REGION` | empty | Region for Bedrock, with `ARGUS_LLM_PROVIDER=bedrock`. |
+| `ARGUS_BEDROCK_ENDPOINT` | empty | Bedrock runtime endpoint override (a VPC endpoint). |
+| `ARGUS_BEDROCK_MODELS` | empty | Model map as for Anthropic, to Bedrock model or inference profile ids. |
+| `ARGUS_BEDROCK_MODEL_PREFIX` | `global.anthropic.` | Put before a bare Claude id that the model map does not name. |
+| `ARGUS_BEDROCK_EMBED_MODEL` | `amazon.titan-embed-text-v2:0` | Embedding model: Titan Text Embeddings v2 or a `cohere.embed-*` model. |
+| `ARGUS_BEDROCK_EMBED_DIM` | `1024` | Titan v2 vector size (256, 512 or 1024). |
+| `ARGUS_HASH_DIM` | `1024` | Size of the offline hashing embedder, provider `hash`, which is always registered. |
+| `ARGUS_HTTP_LLM_URL` | empty | Base URL of a provider that speaks the generic JSON API of `internal/llm/httpjson` (`/chat`, `/embed`, `/decide`). |
+| `ARGUS_HTTP_LLM_NAME` | `http` | Its provider name in routes. |
+| `ARGUS_HTTP_LLM_TOKEN` | empty | Its bearer token. |
 | `ARGUS_JOBS_WAITING_TTL` | `1h` | `argus reap`: a job still waiting for its upload after this long goes to `dead`. |
 | `ARGUS_JOBS_KEEP_DONE_DAYS` | `7` | `argus reap`: finished jobs older than this are deleted. |
 | `ARGUS_SETTINGS_TTL` | `5s` | How long a process keeps a namespace's stored settings before reading them again. A Put on the same process is seen at once. |

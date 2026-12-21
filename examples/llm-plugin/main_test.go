@@ -1,0 +1,52 @@
+// Tests that the example plug-in serves its three capabilities through the port's plug-in client.
+
+package main
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"connectrpc.com/connect"
+
+	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-core/internal/llm"
+	"github.com/gstamatakis95/argus-core/internal/llm/adapter"
+	port "github.com/gstamatakis95/argus-core/ports/llm"
+)
+
+// TestEcho dials the plug-in and calls stream, embed and decide on it.
+func TestEcho(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.Handle(llm.ProviderHandler(echo{emb: textutil.NewHashEmbedder(8)}))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	ctx := context.Background()
+	p, err := port.DialPlugin(ctx, srv.Client(), srv.URL, connect.WithProtoJSON())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Info().GetCapabilities()) != 3 {
+		t.Fatalf("capabilities %v", p.Info())
+	}
+	var deltas string
+	req := &llmv1.GenerateRequest{Messages: []*llmv1.Message{{Role: "user",
+		Content: []*llmv1.ContentPart{adapter.TextPart("hello plug-in world")}}}}
+	err = p.Stream(ctx, req, func(ev *llmv1.StreamEvent) error {
+		deltas += ev.GetTextDelta()
+		return nil
+	})
+	if err != nil || deltas != "hello plug-in world" {
+		t.Fatalf("%q %v", deltas, err)
+	}
+	e, err := p.Embed(ctx, &llmv1.EmbedRequest{Texts: []string{"a"}})
+	if err != nil || len(e.GetVectors()[0].GetValues()) != 8 {
+		t.Fatalf("%v %v", e, err)
+	}
+	d, err := p.Decide(ctx, &llmv1.DecideRequest{Options: []string{"billing", "outage"}, Input: "the outage again"})
+	if err != nil || d.GetChoice() != "outage" {
+		t.Fatalf("%v %v", d, err)
+	}
+}

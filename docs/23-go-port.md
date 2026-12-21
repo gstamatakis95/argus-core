@@ -185,6 +185,8 @@ Versions are kept in schema `settings` behind the same row-level scope wall as e
 - the `settings` guard hook in the LLM domain refuses any call to a step that is off, with `ErrLLMOff`;
 - each domain asks `settings.LLMOn(ctx, step)` before it plans a model step, and falls back to its rule-based path: heuristic extraction, rule contradictions, template summaries, the `rules` answer writer and RRF in place of a cross-encoder.
 
+**Budget.** `llm.budget_usd` caps a namespace's model spend per run: the guard hands it to any call that has no budget of its own, and the budget hook after it enforces the cap.
+
 **Models** in the record (`llm.models`, with `all` and per-step choices) feed into `ports/llm.Resolve` as the scope layer. A request's own `model` field still wins, so the order for a model is: built-in default, `ARGUS_MODEL_<STEP>`, tenant, namespace, request overrides, then the request's model field.
 
 ## What stays out of Go
