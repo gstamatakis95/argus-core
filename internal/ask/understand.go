@@ -1,0 +1,526 @@
+// Understanding a question: the entities, properties and classes it names (Lexicon and understand of
+// ontosvc/ask.py). Names are anchored in Postgres: the lexicon is every active entity's name and aliases as
+// currently believed, so a renamed or merged entity is still found; a name given in part or misspelt is read by
+// its words, and a follow-up carries the previous answer's entities.
+
+package ask
+
+import (
+	"context"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/search"
+)
+
+// Lexicon is the names of everything in the graph, for finding them in a question.
+type Lexicon struct {
+	O       *search.Schema
+	ents    map[string]map[string]any
+	names   map[string][]string
+	byToken map[string]map[string]bool
+	tokens  []string
+	longest int
+	classes []form
+	props   []form
+	vocab   map[string]bool
+}
+
+// form is a class or property and the stemmed word forms of its label and aliases.
+type form struct {
+	c     search.Class
+	p     search.Property
+	forms [][]string
+}
+
+// propStop are the small words left out of a property's forms.
+var propStop = map[string]bool{"to": true, "of": true, "by": true, "in": true, "for": true, "on": true, "at": true,
+	"is": true, "has": true}
+
+// NewLexicon reads the active entities as currently believed.
+func NewLexicon(ctx context.Context, k *store.Store, o *search.Schema) (*Lexicon, error) {
+	q := store.Query{Where: expr.Eq("status", "active"),
+		Order: []expr.Order{expr.Asc("created_at"), expr.Asc("id")}}
+	rows, err := k.Rows(store.WithView(ctx, bitemporal.Point{}), knowledge.Entities, q)
+	if err != nil {
+		return nil, err
+	}
+	lx := &Lexicon{O: o, ents: map[string]map[string]any{}, names: map[string][]string{},
+		byToken: map[string]map[string]bool{}, longest: 1, vocab: map[string]bool{}}
+	for _, e := range rows {
+		lx.addEntity(e)
+	}
+	lx.schemaForms()
+	return lx, nil
+}
+
+// addEntity indexes one entity by its names and the words of its name.
+func (lx *Lexicon) addEntity(e store.Row) {
+	id, cid := store.Str(e, "id"), store.Str(e, "class_id")
+	var label any
+	if c, ok := lx.O.Class(cid); ok {
+		label = c.Label
+	}
+	lx.ents[id] = map[string]any{"id": id, "name": store.Str(e, "name"), "class_id": e["class_id"], "class": label}
+	for _, n := range append([]string{store.Str(e, "name")}, store.Strings(e, "aliases")...) {
+		k := key(n)
+		ks := keyStr(k)
+		if len(k) > 0 && !contains(lx.names[ks], id) {
+			lx.names[ks] = append(lx.names[ks], id)
+			lx.longest = max(lx.longest, len(k))
+		}
+	}
+	for _, t := range key(store.Str(e, "name")) {
+		if len(t) > 2 && !stopWords[t] {
+			if lx.byToken[t] == nil {
+				lx.byToken[t] = map[string]bool{}
+				lx.tokens = append(lx.tokens, t)
+			}
+			lx.byToken[t][id] = true
+		}
+	}
+}
+
+// schemaForms stems the labels and aliases of the active classes and properties; an alias that is only a class
+// word names the class, not the property.
+func (lx *Lexicon) schemaForms() {
+	cwords := map[string]bool{}
+	for _, c := range lx.O.ActiveClasses() {
+		f := form{c: c}
+		for _, n := range append([]string{c.Label}, c.Aliases...) {
+			if n == "" {
+				continue
+			}
+			var st []string
+			for _, t := range key(n) {
+				st = append(st, stem(t))
+			}
+			f.forms = append(f.forms, st)
+			cwords[keyStr(st)] = true
+		}
+		lx.classes = append(lx.classes, f)
+	}
+	for _, p := range lx.O.ActiveProperties("") {
+		f := form{p: p}
+		for _, n := range append([]string{p.Label}, p.Aliases...) {
+			if n == "" {
+				continue
+			}
+			st := []string{}
+			for _, t := range key(n) {
+				if !propStop[t] {
+					st = append(st, stem(t))
+				}
+			}
+			if !cwords[keyStr(st)] {
+				f.forms = append(f.forms, st)
+			}
+		}
+		lx.props = append(lx.props, f)
+	}
+	for _, fs := range [][]form{lx.classes, lx.props} {
+		for _, f := range fs {
+			for _, x := range f.forms {
+				for _, t := range x {
+					lx.vocab[t] = true
+				}
+			}
+		}
+	}
+}
+
+// contains tells whether a list holds a string.
+func contains(xs []string, v string) bool {
+	for _, x := range xs {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}
+
+// word is one word of a question.
+type word struct {
+	raw, n, s, used string
+	i, j            int
+	cap             bool
+}
+
+// Understood is what a question names.
+type Understood struct {
+	Entities   []map[string]any
+	Properties []map[string]any
+	Classes    []map[string]any
+	Ambiguous  []map[string]any
+	Notes      []string
+	Carried    bool
+	Filter     map[string]any
+	Count      bool
+	Listing    bool
+	YesNo      bool
+	Keywords   []string
+}
+
+var (
+	followRe = regexp.MustCompile(`(?i)^\s*(?:and|what about|how about|then|also|same)\b|` +
+		`\b(?:it|its|it's|they|their|them|that|those|this one|the same)\b`)
+	countRe   = regexp.MustCompile(`(?i)\bhow many\b|\bnumber of\b|\bcount\b`)
+	listingRe = regexp.MustCompile(`(?i)^\s*(?:list|show|name)\b|\b(?:are there|do we have|exist)\b`)
+	yesnoRe   = regexp.MustCompile(`(?i)^\s*(?:does|do|did|is|are|was|were|has|have|had)\b`)
+)
+
+// understand reads what a question names; spans are the stretches already read as times.
+func (lx *Lexicon) understand(question string, spans [][2]int, ctxEnts, ctxProps []string) *Understood {
+	u := &Understood{}
+	words := lx.words(question, spans)
+	lx.names1(words, u)
+	free := make([]*word, 0, len(words))
+	for _, w := range words {
+		if w.used == "" {
+			free = append(free, w)
+		}
+	}
+	lx.classesOf(free, u)
+	props := lx.propsOf(free)
+	if len(u.Entities) == 0 && len(u.Ambiguous) == 0 {
+		lx.partial(free, u)
+	}
+	if len(u.Entities) == 0 && len(u.Ambiguous) == 0 && len(ctxEnts) > 0 && followRe.MatchString(question) {
+		for _, id := range ctxEnts {
+			if e, ok := lx.ents[id]; ok && len(u.Entities) < 2 {
+				u.Entities = append(u.Entities, e)
+			}
+		}
+		u.Carried = len(u.Entities) > 0
+	}
+	u.Entities = dedupe(u.Entities)
+	props = lx.impliedProps(props, u, ctxProps)
+	u.Properties = topProps(props)
+	u.Filter = filterOf(question)
+	u.Count, u.Listing, u.YesNo = countRe.MatchString(question), listingRe.MatchString(question),
+		yesnoRe.MatchString(question)
+	for _, w := range free {
+		if !stopWords[w.n] && len(w.n) > 2 {
+			u.Keywords = append(u.Keywords, w.n)
+		}
+	}
+	u.Entities, u.Classes = u.Entities[:min(3, len(u.Entities))], u.Classes[:min(3, len(u.Classes))]
+	return u
+}
+
+// words splits a question into words, marking those inside a time expression.
+func (lx *Lexicon) words(question string, spans [][2]int) []*word {
+	var out []*word
+	for _, ix := range askWordRe.FindAllStringIndex(question, -1) {
+		raw := question[ix[0]:ix[1]]
+		w := &word{raw: raw, n: norm(raw), i: ix[0], j: ix[1]}
+		for _, sp := range spans {
+			if sp[0] <= w.i && w.i < sp[1] {
+				w.used = "time"
+			}
+		}
+		w.s = stem(w.n)
+		w.cap = isUpper(raw) && w.i > 0
+		out = append(out, w)
+	}
+	return out
+}
+
+// isUpper tells whether a word starts with a capital letter.
+func isUpper(raw string) bool {
+	return raw != "" && raw[0] >= 'A' && raw[0] <= 'Z'
+}
+
+// names1 finds the longest runs of words that are a name or an alias.
+func (lx *Lexicon) names1(words []*word, u *Understood) {
+	for n := min(lx.longest, len(words)); n >= 1; n-- {
+		for k := 0; k+n <= len(words); k++ {
+			win := words[k : k+n]
+			if anyUsed(win) {
+				continue
+			}
+			ks := make([]string, n)
+			for i, w := range win {
+				ks[i] = w.n
+			}
+			ids := lx.names[keyStr(ks)]
+			if len(ids) == 0 {
+				continue
+			}
+			if n == 1 && (stopWords[ks[0]] || len(ks[0]) < 3 || (lx.vocab[win[0].s] && !isUpper(win[0].raw))) {
+				continue
+			}
+			raws := make([]string, n)
+			for i, w := range win {
+				w.used, raws[i] = "entity", w.raw
+			}
+			if len(ids) == 1 {
+				u.Entities = append(u.Entities, lx.ents[ids[0]])
+				continue
+			}
+			opts := []any{}
+			for _, id := range ids[:min(6, len(ids))] {
+				opts = append(opts, lx.ents[id])
+			}
+			u.Ambiguous = append(u.Ambiguous, map[string]any{"text": strings.Join(raws, " "), "options": opts})
+		}
+	}
+}
+
+// anyUsed tells whether any word of a window is already read.
+func anyUsed(ws []*word) bool {
+	for _, w := range ws {
+		if w.used != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// classesOf finds the classes the free words name.
+func (lx *Lexicon) classesOf(free []*word, u *Understood) {
+	stems := make([]string, len(free))
+	for i, w := range free {
+		stems[i] = w.s
+	}
+	for _, c := range lx.classes {
+		for _, f := range c.forms {
+			n := len(f)
+			if n == 0 {
+				continue
+			}
+			hit := -1
+			for k := 0; k+n <= len(stems); k++ {
+				if keyStr(stems[k:k+n]) == keyStr(f) {
+					hit = k
+					break
+				}
+			}
+			if hit >= 0 {
+				u.Classes = append(u.Classes, map[string]any{"id": c.c.ID, "label": c.c.Label})
+				break
+			}
+		}
+	}
+}
+
+// scored is a property and how well the question names it.
+type scored struct {
+	sc float64
+	p  search.Property
+}
+
+// propsOf scores the properties by the share of their words in the question.
+func (lx *Lexicon) propsOf(free []*word) []scored {
+	sset := map[string]bool{}
+	for _, w := range free {
+		if !stopWords[w.n] {
+			sset[w.s] = true
+		}
+	}
+	var out []scored
+	for _, p := range lx.props {
+		best := 0.0
+		for _, f := range p.forms {
+			got := 0
+			for _, t := range f {
+				if sset[t] {
+					got++
+				}
+			}
+			if got > 0 {
+				best = max(best, float64(got)/float64(len(f))+0.05*float64(got))
+			}
+		}
+		if best >= 0.5 {
+			out = append(out, scored{best, p.p})
+		}
+	}
+	return out
+}
+
+// partial reads a name given in part ("Juniper") or with a typo ("Junipr Retail") by its words.
+func (lx *Lexicon) partial(free []*word, u *Understood) {
+	cs := lx.coulds(free)
+	if len(cs) == 0 {
+		return
+	}
+	ids := copySet(cs[0].ids)
+	for _, c := range cs[1:] {
+		for id := range ids {
+			if !c.ids[id] {
+				delete(ids, id)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		ids = cs[0].ids
+	}
+	var raws []string
+	fuzzy := false
+	for _, c := range cs {
+		if overlaps(c.ids, ids) {
+			c.w.used = "entity"
+			raws = append(raws, c.w.raw)
+			fuzzy = fuzzy || c.fuzzy
+		}
+	}
+	text := strings.Join(raws, " ")
+	lx.readPartial(u, ids, text, fuzzy)
+}
+
+// could is a word that may be part of a name, the entities it may name and whether it was read through a typo.
+type could struct {
+	w     *word
+	ids   map[string]bool
+	fuzzy bool
+}
+
+// coulds are the free words that may be part of a name.
+func (lx *Lexicon) coulds(free []*word) []could {
+	var cs []could
+	for _, w := range free {
+		if stopWords[w.n] || len(w.n) < 4 || lx.vocab[w.s] {
+			continue
+		}
+		ids, fuzzy := copySet(lx.byToken[w.n]), false
+		if len(ids) == 0 && (w.cap || len(w.n) > 5) {
+			if c, ok := closeMatch(w.n, lx.tokens, 0.82); ok {
+				ids, fuzzy = copySet(lx.byToken[c]), true
+			}
+		}
+		if len(ids) > 0 {
+			cs = append(cs, could{w, ids, fuzzy})
+		}
+	}
+	return cs
+}
+
+// readPartial records what a partial name was read as.
+func (lx *Lexicon) readPartial(u *Understood, ids map[string]bool, text string, fuzzy bool) {
+	list := make([]string, 0, len(ids))
+	for id := range ids {
+		list = append(list, id)
+	}
+	sort.SliceStable(list, func(i, j int) bool { return s(lx.ents[list[i]]["name"]) < s(lx.ents[list[j]]["name"]) })
+	switch {
+	case len(list) == 1:
+		e := lx.ents[list[0]]
+		u.Entities = append(u.Entities, e)
+		if fuzzy || keyStr(key(text)) != keyStr(key(s(e["name"]))) {
+			u.Notes = append(u.Notes, "Read “"+text+"” as "+s(e["name"])+".")
+		}
+	case len(list) <= 6:
+		opts := []any{}
+		for _, id := range list {
+			opts = append(opts, lx.ents[id])
+		}
+		u.Ambiguous = append(u.Ambiguous, map[string]any{"text": text, "options": opts})
+	}
+}
+
+// copySet copies a set.
+func copySet(in map[string]bool) map[string]bool {
+	out := make(map[string]bool, len(in))
+	for k := range in {
+		out[k] = true
+	}
+	return out
+}
+
+// overlaps tells whether two sets share a member.
+func overlaps(a, b map[string]bool) bool {
+	for k := range a {
+		if b[k] {
+			return true
+		}
+	}
+	return false
+}
+
+// dedupe keeps the first of each entity.
+func dedupe(es []map[string]any) []map[string]any {
+	seen := map[string]bool{}
+	var out []map[string]any
+	for _, e := range es {
+		if id := s(e["id"]); !seen[id] {
+			seen[id] = true
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// impliedProps adds the properties a class word implies for a named entity ("which plan is Acme on"), or the
+// previous answer's properties for a follow-up.
+func (lx *Lexicon) impliedProps(props []scored, u *Understood, ctxProps []string) []scored {
+	o := lx.O
+	if len(props) == 0 && len(u.Entities) > 0 && len(u.Classes) > 0 {
+		for _, p := range o.ActiveProperties("object") {
+			for _, e := range u.Entities {
+				for _, c := range u.Classes {
+					if links(o, p, s(e["class_id"]), s(c["id"])) {
+						props = append(props, scored{0.6, p})
+					}
+				}
+			}
+		}
+	}
+	if len(props) == 0 && u.Carried && len(ctxProps) > 0 && len(u.Classes) == 0 {
+		for _, id := range ctxProps {
+			if p, ok := o.Property(id); ok {
+				props = append(props, scored{0.5, p})
+			}
+		}
+	}
+	return props
+}
+
+// links tells whether a property links an entity's class to a named class, either way round.
+func links(o *search.Schema, p search.Property, ec, cc string) bool {
+	return (o.IsA(ec, p.Domain) && (o.IsA(cc, p.Range) || o.IsA(p.Range, cc))) ||
+		(o.IsA(ec, p.Range) && (o.IsA(cc, p.Domain) || o.IsA(p.Domain, cc)))
+}
+
+// topProps keeps the best-named properties, at most three.
+func topProps(props []scored) []map[string]any {
+	sort.SliceStable(props, func(i, j int) bool { return props[i].sc > props[j].sc })
+	out := []map[string]any{}
+	if len(props) == 0 {
+		return out
+	}
+	top, seen := props[0].sc, map[string]bool{}
+	for _, x := range props {
+		if x.sc >= top-0.26 && !seen[x.p.ID] && len(out) < 3 {
+			seen[x.p.ID] = true
+			out = append(out, map[string]any{"id": x.p.ID, "label": x.p.Label, "kind": x.p.Kind,
+				"cardinality": x.p.Cardinality, "range": x.p.Range, "domain": x.p.Domain})
+		}
+	}
+	return out
+}
+
+// filterOf reads a numeric condition ("more than 500").
+func filterOf(question string) map[string]any {
+	mm := cmpRe.FindStringSubmatch(question)
+	if mm == nil {
+		return nil
+	}
+	n, _ := strconv.ParseFloat(strings.ReplaceAll(mm[2], ",", ""), 64)
+	switch strings.ToLower(mm[3]) {
+	case "k":
+		n *= 1e3
+	case "m":
+		n *= 1e6
+	}
+	op := map[string]string{"more than": ">", "over": ">", "above": ">", "greater than": ">", "at least": ">=",
+		"less than": "<", "under": "<", "below": "<", "fewer than": "<", "at most": "<=",
+		"exactly": "=="}[strings.ToLower(mm[1])]
+	return map[string]any{"op": op, "n": n, "label": strings.ToLower(mm[1]) + " " + mm[2] + mm[3]}
+}

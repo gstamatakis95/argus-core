@@ -23,6 +23,11 @@ message AskRequest {
   repeated Turn history = 4;
   bool use_model = 5;  // false: rules only (offline)
   argus.common.v1.Models models = 6;
+  string world = 7;  // a day or "now", set by hand: beats the question and the time bar
+  string known_at = 8;  // an instant or "now", set by hand
+  repeated string ctx_entities = 9;  // the previous answer's context, for a follow-up
+  repeated string ctx_properties = 10;
+  string today = 11;  // a fixed day for "today" (tests and replays); default the current day
 }
 
 message Turn { string role = 1; string text = 2; }
@@ -39,9 +44,20 @@ message AskEvent {
   }
 }
 
-message Final { string answer = 1; repeated Citation citations = 2; string time_reading = 3; double spend_usd = 4; }
+message Final {
+  string answer = 1;
+  repeated Citation citations = 2;
+  string time_reading = 3;
+  double spend_usd = 4;
+  string status = 5;  // answered, partial, none, ambiguous
+  string writer = 6;  // rules or model
+  string result_json = 7;  // the whole answer in the JSON shape of the REST API (interpretation, compare, timeline, ...)
+}
 message SuggestRequest { argus.common.v1.Scope scope = 1; }
-message SuggestResponse { repeated string questions = 1; }
+message SuggestResponse {
+  repeated string questions = 1;
+  string result_json = 2;  // groups and the extent of both axes, in the JSON shape of the REST API
+}
 message Tool { string name = 1; string description = 2; string input_schema_json = 3; }
 message ListToolsRequest {}
 message ListToolsResponse { repeated Tool tools = 1; }
