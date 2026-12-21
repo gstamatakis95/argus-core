@@ -61,6 +61,29 @@ The Go port ([doc 23](23-go-port.md)) reads `ARGUS_<NAME>` and falls back to the
 | `ARGUS_PROVIDER_<STEP>` | empty | Pin one step to a provider. |
 | `ARGUS_JOBS_WAITING_TTL` | `1h` | `argus reap`: a job still waiting for its upload after this long goes to `dead`. |
 | `ARGUS_JOBS_KEEP_DONE_DAYS` | `7` | `argus reap`: finished jobs older than this are deleted. |
+| `ARGUS_SETTINGS_TTL` | `5s` | How long a process keeps a namespace's stored settings before reading them again. A Put on the same process is seen at once. |
+
+### Namespace settings: the deployment layer
+
+These set the deployment layer of the per-namespace settings ([doc 23](23-go-port.md#settings-per-namespace)). A tenant's or namespace's stored settings override them, and a request's `Argus-Settings` header overrides those. Unset means the built-in default.
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `ARGUS_LLM_OFF` | `false` | `true` turns every model step off: text, vector and graph search and the rule-based passes still run. |
+| `ARGUS_BACKEND` | `heuristic` | Extraction backend: `heuristic` (no model) or `llm`. |
+| `ARGUS_EXTRACT_VALID_TIME` | `true` | Read valid time from the text during extraction. |
+| `ARGUS_TIME_SOURCE` | `backend` | Who is believed on valid time: the backend or the date rules. |
+| `ARGUS_GLEANINGS` | `1` | Extra extraction passes over the same text. |
+| `ARGUS_UPLOAD_DISCOVERY` | `true` | Run schema discovery after an upload is read. |
+| `ARGUS_RESOLUTION` | `auto` | How entities are resolved to one another. |
+| `ARGUS_CONTRADICTION` | `rules` | How contradictions are found: `rules` or `llm`. |
+| `ARGUS_SUMMARIES` | `template` | How entity summaries are written: `template` or `llm`. |
+| `ARGUS_SEARCH_RECIPE` | `default` | The search recipe a namespace uses unless a request names another. |
+| `ARGUS_EMBEDDER` | `hash` | The embedder for vector search (`hash` needs no model). |
+| `ARGUS_REVIEW_MODE` | `incremental` | `incremental` (nothing waits for a person) or `gated`. |
+| `ARGUS_COMMIT_THRESHOLD` | `0.75` | Confidence at or above which an agent's change is applied without a flag. |
+| `ARGUS_UPLOAD_MAX_MB` | `50` | Largest upload. |
+| `ARGUS_ALIGN_EMBEDDER` | `none` | Embedder for standards alignment; `none` keeps it lexical. |
 
 ## Telemetry (opt-in, both packages)
 

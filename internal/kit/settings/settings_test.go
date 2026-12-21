@@ -1,0 +1,147 @@
+// Tests of settings layering: fields merge by path, every layer overrides the one below, the sources name each
+// field's layer, an LLM-free namespace turns every model step off and the guard refuses those calls.
+
+package settings
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"google.golang.org/protobuf/proto"
+
+	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/ports/llm"
+)
+
+// fixed returns a source that always answers st.
+func fixed(st *settingsv1.Settings) Source {
+	return func(context.Context, scope.Scope) (*settingsv1.Settings, error) { return st, nil }
+}
+
+// TestMergeRecordsPaths merges nested fields, maps and lists and names each field's layer.
+func TestMergeRecordsPaths(t *testing.T) {
+	dst := &settingsv1.Settings{Llm: &settingsv1.LLM{DisabledSteps: []string{"extract"},
+		Models: &commonv1.Models{Steps: map[string]*commonv1.ModelSpec{"merge": {Model: "a"}}}}}
+	src := &settingsv1.Settings{Llm: &settingsv1.LLM{DisabledSteps: []string{"verify"},
+		Models: &commonv1.Models{Steps: map[string]*commonv1.ModelSpec{"judge": {Model: "b"}}}},
+		Search: &settingsv1.Search{Limit: proto.Int32(5)}}
+	sources := map[string]string{}
+	Merge(dst, src, LayerNamespace, sources)
+	if got := dst.GetLlm().GetDisabledSteps(); len(got) != 1 || got[0] != "verify" {
+		t.Fatalf("lists are replaced, got %v", got)
+	}
+	if len(dst.GetLlm().GetModels().GetSteps()) != 2 {
+		t.Fatalf("maps merge by key, got %v", dst.GetLlm().GetModels().GetSteps())
+	}
+	if sources["search.limit"] != LayerNamespace || sources["llm.disabled_steps"] != LayerNamespace {
+		t.Fatalf("sources %v", sources)
+	}
+}
+
+// TestLayersOverrideInOrder checks default < deployment < tenant < namespace < request.
+func TestLayersOverrideInOrder(t *testing.T) {
+	t.Setenv("ARGUS_SEARCH_RECIPE", "deploy")
+	t.Setenv("ONTOSVC_SEARCH_RECIPE", "")
+	r := &Resolver{
+		Tenant: fixed(&settingsv1.Settings{Search: &settingsv1.Search{Limit: proto.Int32(7)}}),
+		Namespace: fixed(&settingsv1.Settings{Search: &settingsv1.Search{Limit: proto.Int32(9),
+			MaxHops: proto.Int32(1)}}),
+	}
+	over := &settingsv1.Settings{Search: &settingsv1.Search{MaxHops: proto.Int32(3)}}
+	ctx := WithOverrides(context.Background(), over)
+	st, src, err := r.Resolve(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := st.GetSearch()
+	if s.GetRecipe() != "deploy" || s.GetLimit() != 9 || s.GetMaxHops() != 3 || s.GetFanOut() != 50 {
+		t.Fatalf("effective search %v", s)
+	}
+	want := map[string]string{"search.recipe": LayerDeployment, "search.limit": LayerNamespace,
+		"search.max_hops": LayerRequest, "search.fan_out": LayerDefault}
+	for k, v := range want {
+		if src[k] != v {
+			t.Fatalf("source of %s = %q, want %q", k, src[k], v)
+		}
+	}
+}
+
+// TestResolverCachesUntilForget reads a scope's stored layers once until Forget.
+func TestResolverCachesUntilForget(t *testing.T) {
+	n := 0
+	r := &Resolver{TTL: 1 << 40, Namespace: func(context.Context, scope.Scope) (*settingsv1.Settings, error) {
+		n++
+		return nil, nil
+	}}
+	ctx := context.Background()
+	_, _, _ = r.Resolve(ctx, nil)
+	_, _, _ = r.Resolve(ctx, nil)
+	r.Forget(scope.Default)
+	_, _, _ = r.Resolve(ctx, nil)
+	if n != 2 {
+		t.Fatalf("read the namespace layer %d times, want 2", n)
+	}
+}
+
+// TestLLMFreeNamespace turns models off for a namespace, checks every step is off and the guard refuses a call;
+// a request can turn one step back on only by turning models on.
+func TestLLMFreeNamespace(t *testing.T) {
+	prev := Current()
+	defer Install(prev)
+	Install(&Resolver{Namespace: fixed(&settingsv1.Settings{Llm: &settingsv1.LLM{Off: proto.Bool(true)}})})
+	ctx := context.Background()
+	st := Effective(ctx)
+	if off := StepsOff(st, Steps()); len(off) != len(Steps()) || len(off) == 0 {
+		t.Fatalf("steps off %v of %v", off, Steps())
+	}
+	call := &llm.Call{Context: &llmv1.CallContext{Step: "extract"}}
+	if err := (Guard{}).BeforeRequest(ctx, call); !errors.Is(err, ErrLLMOff) {
+		t.Fatalf("guard let a call through: %v", err)
+	}
+	on := WithOverrides(ctx, &settingsv1.Settings{Llm: &settingsv1.LLM{Off: proto.Bool(false),
+		DisabledSteps: []string{"*"}, EnabledSteps: []string{"answer"}}})
+	if !LLMOn(on, "answer") || LLMOn(on, "extract") {
+		t.Fatal("request override did not turn only answer on")
+	}
+}
+
+// TestScopeModelsFeedLLM checks a namespace's model choice reaches ports/llm and a request still wins.
+func TestScopeModelsFeedLLM(t *testing.T) {
+	prev := Current()
+	defer Install(prev)
+	defer llm.SetScopeModels(nil)
+	Install(&Resolver{Namespace: fixed(&settingsv1.Settings{Llm: &settingsv1.LLM{Models: &commonv1.Models{
+		All: &commonv1.ModelSpec{Effort: "low"}, Steps: map[string]*commonv1.ModelSpec{"curate": {Model: "m-ns"}}}}})})
+	InstallLLM()
+	ctx := context.Background()
+	got := llm.Resolve(ctx, "curate", nil)
+	if got.GetModel() != "m-ns" || got.GetEffort() != "low" {
+		t.Fatalf("namespace models ignored: %v", got)
+	}
+	got = llm.Resolve(ctx, "curate", &commonv1.Models{All: &commonv1.ModelSpec{Model: "m-req"}})
+	if got.GetModel() != "m-req" {
+		t.Fatalf("request model lost: %v", got)
+	}
+}
+
+// TestValidate refuses unknown steps and values out of range.
+func TestValidate(t *testing.T) {
+	if err := Validate(Defaults()); err != nil {
+		t.Fatalf("defaults are invalid: %v", err)
+	}
+	bad := &settingsv1.Settings{Llm: &settingsv1.LLM{DisabledSteps: []string{"nope"}},
+		Search:  &settingsv1.Search{Reranker: proto.String("x"), MaxHops: proto.Int32(99)},
+		Review:  &settingsv1.Review{Mode: proto.String("blocking")},
+		Uploads: &settingsv1.Uploads{MaxMb: proto.Int32(0)}}
+	err := Validate(bad)
+	if err == nil {
+		t.Fatal("bad settings passed")
+	}
+	if n := len(err.(interface{ Unwrap() []error }).Unwrap()); n != 5 {
+		t.Fatalf("got %d problems, want 5: %v", n, err)
+	}
+}

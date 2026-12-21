@@ -20,13 +20,13 @@ func TestResolveLayers(t *testing.T) {
 		t.Fatalf("fallback default %v", m)
 	}
 	t.Setenv("ARGUS_EFFORT_EXTRACT", "high")
-	SetTenantModels(func(_ context.Context, s scope.Scope, step string) *commonv1.ModelSpec {
+	SetScopeModels(func(_ context.Context, s scope.Scope, step string) *commonv1.ModelSpec {
 		if s.Tenant == "acme" && step == "extract" {
 			return &commonv1.ModelSpec{Model: strong}
 		}
 		return nil
 	})
-	defer SetTenantModels(nil)
+	defer SetScopeModels(nil)
 	ctx := scope.With(context.Background(), scope.Scope{Tenant: "acme", Namespace: "default"})
 	m := Resolve(ctx, "extract", nil)
 	if m.GetModel() != strong || m.GetEffort() != "high" || m.GetMaxTokens() != 16000 {

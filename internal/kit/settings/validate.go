@@ -1,0 +1,116 @@
+// Checks on settings before they are saved or used as overrides: numbers in range, names from known sets and
+// model steps that exist. Fields left unset are never checked.
+
+package settings
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-core/ports/llm"
+)
+
+// Steps lists every model step the settings can turn off, in order.
+func Steps() []string {
+	out := slices.Sorted(maps.Keys(llm.Defaults))
+	return slices.DeleteFunc(out, func(s string) bool { return s == "default" })
+}
+
+// Known values of the fields that take a name.
+var (
+	ReviewModes = []string{"incremental", "gated"}
+	Rerankers   = []string{"rrf", "mmr", "cross_encoder", "node_distance", "none"}
+	Backends    = []string{"heuristic", "llm", "claude"}
+)
+
+// Validate reports every problem with the set fields of st, joined; nil settings are valid.
+func Validate(st *settingsv1.Settings) error {
+	if st == nil {
+		return nil
+	}
+	var errs []error
+	errs = append(errs, validateLLM(st.GetLlm())...)
+	errs = append(errs, validateSearch(st.GetSearch())...)
+	errs = append(errs, validateRest(st)...)
+	return errors.Join(errs...)
+}
+
+// validateLLM checks the step names and the budget.
+func validateLLM(l *settingsv1.LLM) []error {
+	if l == nil {
+		return nil
+	}
+	var errs []error
+	known := Steps()
+	for _, s := range append(slices.Clone(l.GetDisabledSteps()), l.GetEnabledSteps()...) {
+		if s != "*" && !slices.Contains(known, s) {
+			errs = append(errs, fmt.Errorf("llm: unknown step %q (known: %v)", s, known))
+		}
+	}
+	for s := range l.GetModels().GetSteps() {
+		if !slices.Contains(known, s) {
+			errs = append(errs, fmt.Errorf("llm.models: unknown step %q", s))
+		}
+	}
+	if l.BudgetUsd != nil && l.GetBudgetUsd() < 0 {
+		errs = append(errs, errors.New("llm.budget_usd must not be negative"))
+	}
+	return errs
+}
+
+// validateSearch checks the search knobs.
+func validateSearch(s *settingsv1.Search) []error {
+	if s == nil {
+		return nil
+	}
+	var errs []error
+	if s.VectorWeight != nil && (s.GetVectorWeight() < 0 || s.GetVectorWeight() > 1) {
+		errs = append(errs, errors.New("search.vector_weight must be between 0 and 1"))
+	}
+	if s.Reranker != nil && !slices.Contains(Rerankers, s.GetReranker()) {
+		errs = append(errs, fmt.Errorf("search.reranker must be one of %v", Rerankers))
+	}
+	errs = append(errs, inRange("search.max_hops", s.MaxHops, 0, 6)...)
+	errs = append(errs, inRange("search.fan_out", s.FanOut, 1, 1000)...)
+	errs = append(errs, inRange("search.limit", s.Limit, 1, 500)...)
+	return errs
+}
+
+// validateRest checks extraction, review and uploads.
+func validateRest(st *settingsv1.Settings) []error {
+	var errs []error
+	ex := st.GetExtraction()
+	if ex == nil {
+		ex = &settingsv1.Extraction{}
+	}
+	if ex.Backend != nil && !slices.Contains(Backends, ex.GetBackend()) {
+		errs = append(errs, fmt.Errorf("extraction.backend must be one of %v", Backends))
+	}
+	errs = append(errs, inRange("extraction.readings", ex.Readings, 1, 9)...)
+	errs = append(errs, inRange("extraction.gleanings", ex.Gleanings, 0, 5)...)
+	rv := st.GetReview()
+	if rv == nil {
+		rv = &settingsv1.Review{}
+	}
+	if rv.Mode != nil && !slices.Contains(ReviewModes, rv.GetMode()) {
+		errs = append(errs, fmt.Errorf("review.mode must be one of %v", ReviewModes))
+	}
+	if rv.CommitThreshold != nil && (rv.GetCommitThreshold() < 0 || rv.GetCommitThreshold() > 1) {
+		errs = append(errs, errors.New("review.commit_threshold must be between 0 and 1"))
+	}
+	if up := st.GetUploads(); up != nil {
+		errs = append(errs, inRange("uploads.max_mb", up.MaxMb, 1, 2048)...)
+	}
+	return errs
+}
+
+// inRange checks a set whole number against bounds.
+func inRange(name string, v *int32, lo, hi int32) []error {
+	if v == nil || (*v >= lo && *v <= hi) {
+		return nil
+	}
+	return []error{fmt.Errorf("%s must be between %d and %d", name, lo, hi)}
+}
