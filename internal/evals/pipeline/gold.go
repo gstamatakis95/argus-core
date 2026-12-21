@@ -253,3 +253,13 @@ func strs(xs []string) []any {
 	}
 	return out
 }
+
+// IngestGold ingests gold documents and locates every tagged piece in the stored bodies.
+func IngestGold(w *World, g *Gold, docs []*gold.Document) (*LocatedSet, error) {
+	return ingestGold(w, g, docs)
+}
+
+// All lists the located documents in ingest order.
+func (l *LocatedSet) All() []*Located {
+	return l.all()
+}

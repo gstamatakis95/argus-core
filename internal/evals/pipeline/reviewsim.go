@@ -740,3 +740,16 @@ func slope(xs, ys []float64) float64 {
 	}
 	return num / den
 }
+
+// StateFacts is reviewer_sim._state: every live fact once, in gold ids, by id.
+func StateFacts(w *World, g *Gold, loc *LocatedSet, cfg Config) (map[string]PredFact, error) {
+	fs, err := stateFacts(w, g, loc, cfg, newEmbedCache())
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]PredFact{}
+	for _, f := range fs {
+		out[f.ID] = f
+	}
+	return out, nil
+}

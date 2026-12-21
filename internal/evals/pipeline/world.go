@@ -201,3 +201,8 @@ func (w *World) Populate(be extraction.Backend, p extraction.PopParams, ids []st
 func (e *Env) KnowledgeDB() *db.DB {
 	return e.kn
 }
+
+// AcceptAll accepts every proposal of a discovery run, as a reviewer who reads none of them would.
+func (w *World) AcceptAll(res *extraction.Result, reviewer string) error {
+	return accept(w, res, reviewer)
+}
