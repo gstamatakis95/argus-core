@@ -1,6 +1,6 @@
 # One repository, two areas: `core/` for the logic and the lab, `platform/` for the service, hosted on Cloudflare and AWS, observed with Datadog
 
-Status: plan only, 21 December 2026. No code was moved and no infrastructure was changed. This doc sets the boundary between the two areas of ontology-1, the interfaces across it, which parts run on Cloudflare and which on AWS, the cost, the Datadog setup, and the order of the move. Doc 23 (the live Wikipedia demo) still holds for the pipeline itself. This doc decides where each part of it lives.
+Status, 21 December 2026: **M1 and M2 are built** (the code is in `core/` and `platform/`, routes live in `ontosvc/lab/http/`, the agent tools are a registry in `ontosvc/agent_tools.py`, Neo4j is deleted, the store and search ports take adapters through entry points, `tools/check_boundary.py` and the `core` CI job enforce the boundary, and `contracts/` holds the I3, I4 and I5 snapshots). The edge Worker (`platform/edge/`) and the Terraform stacks (`platform/deploy/terraform/`) are written and tested offline; nothing is deployed. The plan below is unchanged otherwise. Deviation: `data/`, `eval_results/` and `scripts/` stay at the repository root, because the commands and many docs use those paths.
 
 ## What George decided
 

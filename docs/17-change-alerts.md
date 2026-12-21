@@ -106,8 +106,8 @@ All under `/ui/team/alerts`. The caller is the team member named by the team gat
 
 ## How it is built
 
-- `src/ontosvc/alerts.py`: tables `alert_watches`, `alerts`, `alert_prefs`; the scan; routes; the demo seed. Mounted from `api.py` in two lines.
-- `src/ontosvc/static/app/js/alerts.js` and `alerts.css`: the screen, the watch control, the navigation count, the entity strip. The module loads its own stylesheet. Other files change by a few lines each: `main.js` (route, navigation entry), `entities.js` and `ontology.js` (the Watch button).
+- `core/src/ontosvc/alerts.py`: tables `alert_watches`, `alerts`, `alert_prefs`; the scan; routes; the demo seed. Mounted from `api.py` in two lines.
+- `core/src/ontosvc/static/app/js/alerts.js` and `alerts.css`: the screen, the watch control, the navigation count, the entity strip. The module loads its own stylesheet. Other files change by a few lines each: `main.js` (route, navigation entry), `entities.js` and `ontology.js` (the Watch button).
 - It follows the store rules of doc 13: writes go through `Store.insert` and `Store.update` inside `store.acting`, so alerts, watches and the closing of ended facts are versioned like everything else.
 - Routes are under `/ui/team` so that the team gate names the caller and the workbench treats them as present-only: alerts are about now, whatever point in time the screens look at.
 
@@ -121,8 +121,8 @@ The demo seeds watches for the five sample people and reads six short calls thro
 
 ## Checks
 
-- `pytest tests/test_alerts.py`: 9 tests. Baseline and idempotence, scopes, late watchers, denial of a confirmed and of an unconfirmed fact, own changes, renames, end dates with a moved clock, keeping an ended fact, read state shared with the inbox, snooze and done, watches on a class, a property and a fact, the demo seed.
-- `node tests/ui/alerts.js http://127.0.0.1:PORT [screenshot-dir]`: 38 browser checks against a fresh demo database, including a live alert after a new call. Not in CI, like the other browser tests.
+- `pytest core/tests/test_alerts.py`: 9 tests. Baseline and idempotence, scopes, late watchers, denial of a confirmed and of an unconfirmed fact, own changes, renames, end dates with a moved clock, keeping an ended fact, read state shared with the inbox, snooze and done, watches on a class, a property and a fact, the demo seed.
+- `node core/tests/ui/alerts.js http://127.0.0.1:PORT [screenshot-dir]`: 38 browser checks against a fresh demo database, including a live alert after a new call. Not in CI, like the other browser tests.
 
 ## Limits
 

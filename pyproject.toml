@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ontosvc"
+version = "0.1.0"
+description = "Argus core: ontology and knowledge extraction with human review on two time axes (library, lab and workbench UI)"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+dependencies = [
+  "fastapi>=0.110",
+  "uvicorn>=0.29",
+  "sqlalchemy>=2.0",
+  "pydantic>=2.6",
+  "numpy>=1.26",
+  "scipy>=1.11",
+  "rdflib>=7.0",
+  "pyshacl>=0.25",
+  "httpx>=0.27",
+  "beautifulsoup4>=4.12",
+  "pyyaml>=6.0",
+  "typer>=0.12",
+  "pypdf>=4.0",  # text, positions and type sizes out of PDF files (files.py)
+]
+
+[project.optional-dependencies]
+claude = ["anthropic>=1.0"]
+embeddings = ["sentence-transformers>=3.0"]  # semantic vectors for hybrid search (ONTOSVC_EMBEDDER=st:<model>)
+align = ["model2vec>=0.4"]  # optional sentence embeddings for the standards matcher (ONTOSVC_ALIGN_EMBEDDER=auto)
+report = ["matplotlib>=3.8"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+ontosvc = "ontosvc.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ontosvc = ["static/*.html", "static/app/*", "static/app/**/*", "align/data/*"]
+

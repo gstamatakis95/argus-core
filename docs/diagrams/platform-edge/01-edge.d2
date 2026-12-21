@@ -1,0 +1,22 @@
+# platform/edge/README.md
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+es: EventStreams {shape: cloud}
+tap: "WikiTap DO (one, named tap)" {
+  sqlite: "tracked (wiki, title, page_id)\nmeta: last_event_id, counts"
+}
+page: "PageDebouncer DO (one per wiki:page_id)"
+r2: "R2 RAW\nraw/<wiki>/<yyyy>/<mm>/<dd>/<hh>/<rev_id>.json" {shape: cylinder}
+q: Queue CHANGES {shape: queue}
+buf: "QueueBuffer DO (env local only)"
+py: Python worker {shape: rectangle}
+es -> tap: "SSE, Last-Event-ID"
+tap -> r2: "1. archive"
+tap -> page: "2. add(event)"
+page -> q: "alarm: one SourceEvent per burst"
+q -> py: "HTTP pull + ack (Cloudflare API)"
+q -> buf: "local push consumer"
+buf -> py: "/internal/queue/messages/{pull,ack}"

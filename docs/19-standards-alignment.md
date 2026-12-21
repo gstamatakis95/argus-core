@@ -31,7 +31,7 @@ Three rules hold everywhere:
 | schema.org | 922 classes, 1,468 properties | `schemaorg-current-https.jsonld`, fetched 2026-12-17 | CC BY-SA 3.0 |
 | FIBO (production quickstart) with the OMG Commons ontologies it imports | 2,371 classes, 956 properties | `prod.fibo-quickstart.ttl`, fetched 2026-12-17 | MIT |
 
-Each is shipped as a compact gzip JSON file (151 KB and 189 KB) in `src/ontosvc/align/data/`, holding IRI, label,
+Each is shipped as a compact gzip JSON file (151 KB and 189 KB) in `core/src/ontosvc/align/data/`, holding IRI, label,
 definition, parents, domains and ranges. `scripts/build_vocab.py` rebuilds them from the publishers' RDF. FIBO was
 chosen as the domain vocabulary because the insurance demo domain maps onto it (insurance policy, policyholder, claim,
 party) and because its Commons layer covers organisations, people, places and roles.
@@ -86,7 +86,7 @@ deviations a term stands above the mean for that element.
 
 ## How good is it
 
-`src/ontosvc/evals/alignment.py` holds a labelled set over the two synthetic demo domains: for each of 59 learned
+`core/src/ontosvc/evals/alignment.py` holds a labelled set over the two synthetic demo domains: for each of 59 learned
 elements and each vocabulary (118 *slots*), the standard terms a careful reviewer would accept, terms that are
 defensible but a matter of taste (left out of every score), or nothing. 35 slots have an accepted term; 55 have none.
 
@@ -121,7 +121,7 @@ Read these with care:
   does not find them either. A model call would; none was made (budget).
 - No public alignment benchmark (OAEI) was run.
 
-The pytest suite pins floors on these numbers (`tests/test_align.py::test_labelled_set_floors`), so a change to the
+The pytest suite pins floors on these numbers (`core/tests/test_align.py::test_labelled_set_floors`), so a change to the
 matcher that makes them worse fails CI.
 
 ## Reviewing: the Standards screen
@@ -246,15 +246,15 @@ a version history on both time axes.
 
 | File | What |
 |---|---|
-| `src/ontosvc/align/vocab.py` | vocabulary format, loader, registry, importer from any RDF graph |
-| `src/ontosvc/align/matcher.py` | signals, scoring, calibration, relation, inheritance, term search |
-| `src/ontosvc/align/service.py` | `alignments` table, refresh, decisions, bulk accept, the read model of the screen |
-| `src/ontosvc/align/rdf.py` | mapping axioms, SSSOM, JSON-LD context, instance graph in standard terms |
-| `src/ontosvc/align/api.py` | routes under `/ui/align` |
-| `src/ontosvc/export.py` | review annotations, new formats, `export(o, fmt, store, mappings, review)` |
-| `src/ontosvc/static/app/js/align.js`, `align.css` | the screen; the stylesheet is loaded by the module, so `app.css` is untouched |
-| `src/ontosvc/evals/alignment.py` | labelled set, metrics, gates, calibration fit |
-| `tests/test_align.py` (9 tests), `tests/ui/standards.js` (35 browser checks) | |
+| `core/src/ontosvc/align/vocab.py` | vocabulary format, loader, registry, importer from any RDF graph |
+| `core/src/ontosvc/align/matcher.py` | signals, scoring, calibration, relation, inheritance, term search |
+| `core/src/ontosvc/align/service.py` | `alignments` table, refresh, decisions, bulk accept, the read model of the screen |
+| `core/src/ontosvc/align/rdf.py` | mapping axioms, SSSOM, JSON-LD context, instance graph in standard terms |
+| `core/src/ontosvc/align/api.py` | routes under `/ui/align` |
+| `core/src/ontosvc/export.py` | review annotations, new formats, `export(o, fmt, store, mappings, review)` |
+| `core/src/ontosvc/static/app/js/align.js`, `align.css` | the screen; the stylesheet is loaded by the module, so `app.css` is untouched |
+| `core/src/ontosvc/evals/alignment.py` | labelled set, metrics, gates, calibration fit |
+| `core/tests/test_align.py` (9 tests), `core/tests/ui/standards.js` (35 browser checks) | |
 
 Commands: `ontosvc align run | show | accept | vocabularies | add-vocab`, `ontosvc eval-align`. `ontosvc demo`
 runs the matcher once, so the screen has suggestions when it opens.
@@ -266,8 +266,8 @@ Settings: `ONTOSVC_ALIGN_EMBEDDER` = `none` (default) | `auto` | `m2v:<model>` |
 ```
 ontosvc demo --db sqlite:///standards.db                    # then open http://127.0.0.1:8000/#/standards
 ontosvc demo --db sqlite:///ins.db --domain insurance_claims    # the domain where FIBO has more to say
-pytest tests/test_align.py
-node tests/ui/standards.js http://127.0.0.1:8000 shots/     # fresh demo database; writes the screenshots above
+pytest core/tests/test_align.py
+node core/tests/ui/standards.js http://127.0.0.1:8000 shots/     # fresh demo database; writes the screenshots above
 ```
 
 ## Not built

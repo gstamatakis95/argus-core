@@ -8,13 +8,13 @@ No model was called for this work. Everything below was run with the offline `he
 
 | Question | Answer | How it was checked |
 | --- | --- | --- |
-| Can files be dropped anywhere on the window? | Yes. The whole window is the target, on every screen. A button on the Sources page opens the file chooser for people who do not drag. Folders are walked to their files | `tests/ui/uploads.js` (31 checks, real Chromium) |
+| Can files be dropped anywhere on the window? | Yes. The whole window is the target, on every screen. A button on the Sources page opens the file chooser for people who do not drag. Folders are walked to their files | `core/tests/ui/uploads.js` (31 checks, real Chromium) |
 | Is progress shown? | Yes. A tray shows each file with the stage it is at: sending (with percent), reading, ontology, facts, and then what was found. It survives a page reload | same |
 | Does a PDF keep its structure? | Headings (from type size), paragraphs (from the gaps between lines) and tables (from column positions) are rebuilt. Running heads and page numbers are dropped | `test_pdf_keeps_headings_paragraphs_and_tables`, `test_pdf_without_headings_is_cut_by_page_and_loses_running_heads` |
 | Does it follow the rules of the store? | Yes. Every write goes through `Store.insert/update`, so the upload, the source and the facts are on both time axes under the name of the person who dropped the file. Removing the source cascades | `test_a_dropped_pdf_becomes_a_source_with_facts`, `test_removing_an_uploaded_source_takes_its_facts_with_it` |
-| Does it reach Elasticsearch? | Yes, on Postgres 16, Debezium 3.7.1, Kafka 4.3.2 and Elasticsearch 9.5.8: the dropped PDF, its facts and the upload's own history arrive through the change stream, and the lists answer the same from both sides | `tests/test_cdc_e2e.py`, step 4e |
+| Does it reach Elasticsearch? | Yes, on Postgres 16, Debezium 3.7.1, Kafka 4.3.2 and Elasticsearch 9.5.8: the dropped PDF, its facts and the upload's own history arrive through the change stream, and the lists answer the same from both sides | `core/tests/test_cdc_e2e.py`, step 4e |
 | How long does it take? | With the offline backend, three sample files (a PDF, a Word file and a call) are sources with 32 facts in about a second. With the Claude backend it takes as long as extraction takes, and costs what extraction costs | measured on the demo database |
-| Did anything regress? | No. The full Python suite passes, and the existing workbench browser test passes | `pytest`, `node tests/ui/smoke.js` |
+| Did anything regress? | No. The full Python suite passes, and the existing workbench browser test passes | `pytest`, `node core/tests/ui/smoke.js` |
 
 ![Dragging files over the window](img/drop/01-drag-over.png)
 
@@ -143,7 +143,7 @@ With `ONTOSVC_BACKEND=claude` every drop calls the model for discovery and extra
 ## Try it
 
 ```bash
-pip install -e ".[dev]"
+pip install -e "core[dev]"
 ontosvc demo                      # http://127.0.0.1:8000
 # drag the files in data/samples/drop onto the window
 ```
@@ -164,10 +164,10 @@ ontosvc demo                      # http://127.0.0.1:8000
 
 | Path | What |
 | --- | --- |
-| `src/ontosvc/files.py` | Readers for every format |
-| `src/ontosvc/uploads.py` | Accepting, the worker, progress, the `/ui/uploads` routes |
-| `src/ontosvc/static/app/js/uploads.js` | Drop layer, tray, file button, "Added by hand lately" |
-| `tests/test_uploads.py` | 13 tests, in the pytest run |
-| `tests/ui/uploads.js` | 31 browser checks, not in CI; second argument is a screenshot directory |
-| `tests/test_cdc_e2e.py` step 4e | The dropped file through the real change stream |
+| `core/src/ontosvc/files.py` | Readers for every format |
+| `core/src/ontosvc/uploads.py` | Accepting, the worker, progress, the `/ui/uploads` routes |
+| `core/src/ontosvc/static/app/js/uploads.js` | Drop layer, tray, file button, "Added by hand lately" |
+| `core/tests/test_uploads.py` | 13 tests, in the pytest run |
+| `core/tests/ui/uploads.js` | 31 browser checks, not in CI; second argument is a screenshot directory |
+| `core/tests/test_cdc_e2e.py` step 4e | The dropped file through the real change stream |
 | `data/samples/drop/` | Sample files |

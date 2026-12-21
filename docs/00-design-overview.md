@@ -157,7 +157,7 @@ The code on `main` stores everything in Neo4j. Nothing below has started.
 [![Diagram: What changes in the code](diagrams/00-design-overview/14-changes-code.svg)](diagrams/00-design-overview/14-changes-code.d2)
 
 1. Bring `SqlBackend` up on Postgres again, with rows keyed by `entity_id` and the outbox table written in the same transaction.
-2. Port the Elasticsearch read models and hybrid search removed in PR 22 to OpenSearch (`src/ontosvc/search/elastic.py`, `views.py`, `asof.py`, `history.py` and their tests are in git history at commit `134d945`), fed by the relay instead of Debezium and Kafka.
+2. Port the Elasticsearch read models and hybrid search removed in PR 22 to OpenSearch (`core/src/ontosvc/search/elastic.py`, `views.py`, `asof.py`, `history.py` and their tests are in git history at commit `134d945`), fed by the relay instead of Debezium and Kafka.
 3. Write the relay (`ontosvc relay run`) with its lag metric.
 4. Replace the Neo4j services in `docker-compose.yml` and CI with Postgres and OpenSearch; add the kind setup (moves to `platform/`, [24](24-core-and-platform.md)).
 5. Keep the embedded SQLite store for tests and offline evaluations.

@@ -1,11 +1,11 @@
 # The workbench: reviewing and using the ontology
 
-The workbench is the web UI served at `/` by `ontosvc serve`. It is for two kinds of people at once: those who want to **use** what the agents extracted (browse the ontology, look up an entity, check a fact against its source) and those who **correct** it. Nothing in it is a gate. Everything on screen is already live; review is a set of fixes on live data.
+The workbench is the web UI served at `/` by `ontosvc lab`. It is for two kinds of people at once: those who want to **use** what the agents extracted (browse the ontology, look up an entity, check a fact against its source) and those who **correct** it. Nothing in it is a gate. Everything on screen is already live; review is a set of fixes on live data.
 
 Try it on the sample data:
 
 ```bash
-pip install -e .
+pip install -e core
 ontosvc demo            # loads 74 synthetic calls and wiki pages, runs both agents, serves http://127.0.0.1:8000
 ```
 
@@ -137,7 +137,7 @@ It is drawn on a canvas with a small force layout written for this page (`js/gra
 
 ![Dark mode](img/workbench/graph-dark.png)
 
-Routes: `GET /ui/instances/graph` (parameters `focus`, `depth`, `class_id`, `property_id`, `review`, `min_conf`, `flagged`, `hide`, `limit`) and `GET /ui/instances/facts?ids=`. Both are read-only and live in `src/ontosvc/graphview.py`.
+Routes: `GET /ui/instances/graph` (parameters `focus`, `depth`, `class_id`, `property_id`, `review`, `min_conf`, `flagged`, `hide`, `limit`) and `GET /ui/instances/facts?ids=`. Both are read-only and live in `core/src/ontosvc/graphview.py`.
 
 ## Timeline
 
@@ -169,7 +169,7 @@ The Timeline screen plays the graph, or one entity, back on both time axes: one 
 
 [![Diagram: How it is built](diagrams/06-workbench/07-built.svg)](diagrams/06-workbench/07-built.d2)
 
-- **No build step.** The UI is plain ES modules under `src/ontosvc/static/app/`, shipped inside the Python package. Preact with htm (13 KB, vendored) renders it. The two typefaces (Familjen Grotesk, Newsreader; both SIL Open Font License) are vendored too, so the UI makes no outside request.
+- **No build step.** The UI is plain ES modules under `core/src/ontosvc/static/app/`, shipped inside the Python package. Preact with htm (13 KB, vendored) renders it. The two typefaces (Familjen Grotesk, Newsreader; both SIL Open Font License) are vendored too, so the UI makes no outside request.
 - **`explore.py`** holds what a screen needs and the core API did not have: rows joined with labels, counts and facets for filters, paging, document text with evidence and mention offsets, search across everything, a grouped activity log, rules as sentences. It also adds the few writes that were missing (edit a fact by id, rename an entity, bulk merge and re-type, add a fact or entity by hand, keep two entities apart). All are documented at `/docs` under the tag "workbench".
 - **The map** is a small deterministic force layout, computed in the browser from the class hierarchy and the object properties. The same ontology always draws the same way. Nodes can be dragged; the outline on the left is the keyboard and screen-reader route to the same classes.
 - **Access.** If `ONTOSVC_API_TOKEN` is set the UI asks for it once and keeps it for the browser tab. The name under "Reviewing as" is recorded with every change. Since the team features ([08-team-curation.md](08-team-curation.md)) the name is chosen from the team list, and with `ONTOSVC_ACCESS=members` each person signs in with a personal token and their role is enforced.
@@ -177,9 +177,9 @@ The Timeline screen plays the graph, or one entity, back on both time axes: one 
 
 ## Tests
 
-- `tests/test_workbench.py` covers the `/ui` routes: joins, filters, evidence offsets, and each write with its audit entry and learned rule.
-- `tests/ui/smoke.js` drives the real UI in a browser (Playwright) through 25 checks: rename a class, add a class, set and bulk-set statuses, merge, rename an entity, correct a fact, open a quote in its source, keyboard review, review queue, reject a schema change, undo a version, plain-language edit, search, old versions, phone width. It also produced the screenshots on this page. It needs Node and Playwright and is not part of `pytest`.
-- `tests/ui/graph.js` does the same for the graph screen through 24 checks: the whole graph, a node, a link and the source behind it, growing a neighbourhood, every filter, hiding, saved views, zoom and keyboard, phone width, and a 600-entity stress run.
+- `core/tests/test_workbench.py` covers the `/ui` routes: joins, filters, evidence offsets, and each write with its audit entry and learned rule.
+- `core/tests/ui/smoke.js` drives the real UI in a browser (Playwright) through 25 checks: rename a class, add a class, set and bulk-set statuses, merge, rename an entity, correct a fact, open a quote in its source, keyboard review, review queue, reject a schema change, undo a version, plain-language edit, search, old versions, phone width. It also produced the screenshots on this page. It needs Node and Playwright and is not part of `pytest`.
+- `core/tests/ui/graph.js` does the same for the graph screen through 24 checks: the whole graph, a node, a link and the source behind it, growing a neighbourhood, every filter, hiding, saved views, zoom and keyboard, phone width, and a 600-entity stress run.
 
 ## Limits
 

@@ -12,11 +12,11 @@ This implements items 2 (hybrid search with rank fusion) and 6 (agent retrieval 
 
 | Question | Answer | How it was checked |
 | --- | --- | --- |
-| Do the screens show the same from Elasticsearch as from Postgres? | Yes, for every moved read: same totals, same rows, same facet counts, same order wherever the sort key decides it | `tests/test_elasticsearch.py` compares the moved endpoints over about 50 parameter combinations on a real cluster |
-| Does a change in Postgres reach Elasticsearch through Debezium? | Yes. A bulk load of 1,300 rows was fully searchable 0.5 s after the last commit | `tests/test_cdc_e2e.py` on Postgres 16, Debezium 3.7.1, Kafka 4.3.2, Elasticsearch 9.5.8 |
+| Do the screens show the same from Elasticsearch as from Postgres? | Yes, for every moved read: same totals, same rows, same facet counts, same order wherever the sort key decides it | `core/tests/test_elasticsearch.py` compares the moved endpoints over about 50 parameter combinations on a real cluster |
+| Does a change in Postgres reach Elasticsearch through Debezium? | Yes. A bulk load of 1,300 rows was fully searchable 0.5 s after the last commit | `core/tests/test_cdc_e2e.py` on Postgres 16, Debezium 3.7.1, Kafka 4.3.2, Elasticsearch 9.5.8 |
 | How stale is a read after a write? | A person who edits sees their edit in the next read: the write and the read together took 0.43 to 0.48 s in five runs. Other readers see it within about the same time | same test |
 | How much faster are the reads? | At 200,000 facts the lists, the search box and the graph answer in 30 to 150 ms instead of 3 to 7 s (40 to 145 times faster). The entity page and the facts of one entity are 10 to 12 times faster. The quality page is 2.7 times faster and still slow at 3.7 s | `scripts/bench_reads.py`, results in `eval_results/search/` |
-| Does the workbench still work end to end on this path? | Yes. The four browser suites (workbench, graph, team, knowledge) pass with every read coming from Elasticsearch | `tests/ui/*.js` against the compose stack |
+| Does the workbench still work end to end on this path? | Yes. The four browser suites (workbench, graph, team, knowledge) pass with every read coming from Elasticsearch | `core/tests/ui/*.js` against the compose stack |
 | Does anything change without Elasticsearch? | No. All earlier tests pass unchanged on SQLite; hybrid search runs in process | `pytest` |
 
 No model was called for this work.
@@ -64,7 +64,7 @@ The event is only a signal of what changed. The projector rebuilds each affected
 
 [![Diagram: Which change rebuilds what](../diagrams/archive-12-elasticsearch-and-cdc/03-which-change-rebuilds.svg)](../diagrams/archive-12-elasticsearch-and-cdc/03-which-change-rebuilds.d2)
 
-The map is `Projector.affected()` in `src/ontosvc/search/project.py`. When a fact is pointed at another entity the stream does not carry the old row, so the projector reads the old ends from the fact document that is still in the index before it overwrites it.
+The map is `Projector.affected()` in `core/src/ontosvc/search/project.py`. When a fact is pointed at another entity the stream does not carry the old row, so the projector reads the old ends from the fact document that is still in the index before it overwrites it.
 
 ### Deleting a source
 
@@ -199,10 +199,10 @@ These still read Postgres and load tables. They were left out to keep this chang
 
 | Test file | Needs | Covers |
 | --- | --- | --- |
-| `tests/test_search.py` | nothing | embedder, rank fusion, time filters, in-process hybrid search through the API, the dependency map, Debezium event decoding, connector configuration, MCP tools |
-| `tests/test_elasticsearch.py` | Elasticsearch | every moved read compared with the database, the stream fed with hand-made Debezium events, cascade on source deletion, derived history and time travel on both axes, the `versions` table contract, rebuild and stale-write protection, and the reads at past points (doc 14) |
-| `tests/test_cdc_e2e.py` | Postgres, Kafka, Debezium Connect, Elasticsearch | agents write to Postgres only and everything appears in Elasticsearch; read-your-own-write through the API; history from the stream; source deletion; rebuild while the stream runs |
-| `tests/ui/*.js` | the compose stack and a browser | the four browser suites on the Elasticsearch path |
+| `core/tests/test_search.py` | nothing | embedder, rank fusion, time filters, in-process hybrid search through the API, the dependency map, Debezium event decoding, connector configuration, MCP tools |
+| `core/tests/test_elasticsearch.py` | Elasticsearch | every moved read compared with the database, the stream fed with hand-made Debezium events, cascade on source deletion, derived history and time travel on both axes, the `versions` table contract, rebuild and stale-write protection, and the reads at past points (doc 14) |
+| `core/tests/test_cdc_e2e.py` | Postgres, Kafka, Debezium Connect, Elasticsearch | agents write to Postgres only and everything appears in Elasticsearch; read-your-own-write through the API; history from the stream; source deletion; rebuild while the stream runs |
+| `core/tests/ui/*.js` | the compose stack and a browser | the four browser suites on the Elasticsearch path |
 | `scripts/bench_reads.py` | Postgres, Elasticsearch | read latency on a synthetic knowledge base |
 
 CI runs the first two in the main job (with an Elasticsearch service) and the third in its own job on the compose stack.

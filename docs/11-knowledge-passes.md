@@ -133,8 +133,8 @@ The gold corpora cannot score these passes, because they contain no duplicate un
 
 Other checks:
 
-- `pytest`: 20 new tests in `tests/test_knowledge.py`, including the whole loop over HTTP on text that goes through extraction, and the two model steps against a fake client.
-- `tests/ui/knowledge.js` (Playwright, 23 checks, not part of `pytest`): drives the real UI through every action above and checks each write through the API. It produced the screenshots here.
+- `pytest`: 20 new tests in `core/tests/test_knowledge.py`, including the whole loop over HTTP on text that goes through extraction, and the two model steps against a fake client.
+- `core/tests/ui/knowledge.js` (Playwright, 23 checks, not part of `pytest`): drives the real UI through every action above and checks each write through the API. It produced the screenshots here.
 - The existing release gates on both synthetic domains: unchanged against the committed baselines.
 
 ## Limits
@@ -151,10 +151,10 @@ Other checks:
 ## Reproducing
 
 ```bash
-pytest -q tests/test_knowledge.py
+pytest -q core/tests/test_knowledge.py
 ontosvc eval-knowledge --out eval_results/knowledge-scenario.json
 
 # the scenario in the workbench, and the browser test
 ontosvc demo --db sqlite:///kn.db --domain knowledge --port 8766 &
-node tests/ui/knowledge.js http://127.0.0.1:8766 shots/
+node core/tests/ui/knowledge.js http://127.0.0.1:8766 shots/
 ```

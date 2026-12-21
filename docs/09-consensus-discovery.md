@@ -1,6 +1,6 @@
 # Consensus discovery: a schema that does not change between runs
 
-16 December 2026. This document describes why two discovery runs over the same documents used to give different schemas, the change that fixed it, and how the fix was measured. The code is `src/ontosvc/consensus.py` and `Discovery._consensus` in `src/ontosvc/discovery.py`. The numbers come from `eval_results/` and can be redrawn with `python scripts/stability_figures.py`.
+16 December 2026. This document describes why two discovery runs over the same documents used to give different schemas, the change that fixed it, and how the fix was measured. The code is `core/src/ontosvc/consensus.py` and `Discovery._consensus` in `core/src/ontosvc/discovery.py`. The numbers come from `eval_results/` and can be redrawn with `python scripts/stability_figures.py`.
 
 ## Result
 

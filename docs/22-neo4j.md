@@ -26,7 +26,7 @@ The service code was written against SQLAlchemy tables. It still is: the tables 
 
 [![Diagram: How the code reaches the database](diagrams/22-neo4j/02-code-reaches-database.svg)](diagrams/22-neo4j/02-code-reaches-database.d2)
 
-One interface, three implementations (`src/ontosvc/db/backends.py`):
+One interface, three implementations (`core/src/ontosvc/db/backends.py`):
 
 | Method | Returns |
 | --- | --- |
@@ -36,7 +36,7 @@ One interface, three implementations (`src/ontosvc/db/backends.py`):
 | `update(table, where, values)`, `update_rows(...)` | keys changed, or the changed rows |
 | `delete(table, where)` | keys removed |
 
-The expression compiler (`src/ontosvc/db/expr.py`) handles what the code base uses: comparisons, `IS NULL`, `IN`, `LIKE`/`ILIKE` (as regular expressions), `contains`/`startswith`/`endswith`, `AND`/`OR`/`NOT`, `lower`, `upper`, `coalesce`, `substr`, `length`, string concatenation, labels, literals and bound parameters. Missing values sort last when ascending, as in Postgres. Anything else raises `Unsupported` instead of guessing; no caller hits it.
+The expression compiler (`core/src/ontosvc/db/expr.py`) handles what the code base uses: comparisons, `IS NULL`, `IN`, `LIKE`/`ILIKE` (as regular expressions), `contains`/`startswith`/`endswith`, `AND`/`OR`/`NOT`, `lower`, `upper`, `coalesce`, `substr`, `length`, string concatenation, labels, literals and bound parameters. Missing values sort last when ascending, as in Postgres. Anything else raises `Unsupported` instead of guessing; no caller hits it.
 
 ## The data model in Neo4j
 
@@ -87,20 +87,20 @@ New, because the data is now a graph: `GET /ui/instances/paths?a=<entity>&b=<ent
 docker compose up -d              # neo4j:2026.11 and the API on http://127.0.0.1:8000
 # or against your own Neo4j:
 export ONTOSVC_DATABASE_URL="neo4j://neo4j:<password>@localhost:7687"   # optional ?ns=<name>
-ontosvc serve
+ontosvc lab
 ontosvc db status                 # what the store holds
 ontosvc db copy sqlite:///demo.db neo4j://neo4j:<password>@localhost:7687   # move an existing store
 ```
 
-URL forms: `neo4j://`, `neo4j+s://`, `bolt://`, `bolt+s://`, with an optional database path and `?ns=` namespace. `pip install -e ".[neo4j]"` adds the driver.
+URL forms: `neo4j://`, `neo4j+s://`, `bolt://`, `bolt+s://`, with an optional database path and `?ns=` namespace. `pip install -e "core[neo4j]"` adds the driver.
 
 ## How it is tested
 
 [![Diagram: How it is tested](diagrams/22-neo4j/07-tested.svg)](diagrams/22-neo4j/07-tested.d2)
 
 - `ONTOSVC_MEMORY_STORE_URL=neo4j://...` makes every in-memory store (`sqlite://`) that tests and evals open land in Neo4j under a random namespace, wiped at exit. That runs the whole suite and the evals against Neo4j without touching a test.
-- `ONTOSVC_TEST_NEO4J_URL` enables `tests/test_neo4j.py`.
-- The browser suites (`tests/ui/*.js`) are not in CI; see the results section.
+- `ONTOSVC_TEST_NEO4J_URL` enables `core/tests/test_neo4j.py`.
+- The browser suites (`core/tests/ui/*.js`) are not in CI; see the results section.
 
 ## Results
 

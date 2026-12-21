@@ -1,0 +1,58 @@
+# platform/deploy/terraform/README.md
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+
+github: GitHub (public repository) {
+  pr: pull request
+  dispatch: "workflow_dispatch\nstack + plan|apply"
+  plan: "plan jobs\nread-only"
+  apply: "apply job\nenvironment prod\n(owner approves)"
+  envsecrets: "environment prod secrets\nCloudflare edit token,\nDatadog keys"
+  reposecrets: "repository secrets\nCloudflare read token,\nDatadog read app key"
+  pr -> plan
+  dispatch -> plan
+  dispatch -> apply
+  reposecrets -> plan: env
+  envsecrets -> apply: env
+}
+
+owner: Owner's machine {
+  boot: "tf.sh bootstrap apply\n(once)"
+}
+
+aws: AWS account {
+  oidc: IAM OIDC provider
+  plan_role: "argus-plan\nReadOnlyAccess"
+  deploy_role: "argus-deploy\nadmin inside boundary"
+  claude_role: "argus-claude\nread-only inside boundary"
+  boundary: argus-boundary
+  state: "S3 state bucket\nversioned, encrypted,\nnative lock files" {shape: cylinder}
+  stack_aws: "aws stack\nVPC, RDS, OpenSearch,\nk3s node, Secrets Manager"
+  oidc -> plan_role
+  oidc -> deploy_role
+  boundary -> deploy_role: caps
+  boundary -> claude_role: caps
+  deploy_role -> stack_aws: applies
+  deploy_role -> state: reads, writes
+  plan_role -> state: reads
+}
+
+cloudflare: Cloudflare account {
+  stack_cf: "cloudflare stack\nR2, Queue, Tunnel, Access,\nTurnstile, Logpush"
+}
+
+datadog: Datadog (EU) {
+  stack_dd: "datadog stack\nintegrations, monitors,\nSLO, dashboard"
+}
+
+owner.boot -> aws.oidc: creates
+owner.boot -> aws.state: creates
+github.plan -> aws.oidc: OIDC token
+github.apply -> aws.oidc: "OIDC token\n(environment:prod only)"
+github.apply -> cloudflare.stack_cf: API token
+github.apply -> datadog.stack_dd: API + app key
+cloudflare.stack_cf -> aws.stack_aws: "tunnel token,\norigin secret\n(Secrets Manager)"
+datadog.stack_dd -> aws.stack_aws: "assumes its IAM role\n(external id)"

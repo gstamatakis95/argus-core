@@ -12,12 +12,12 @@ The whole graph on 10 June 2026 with everything known today. On that day one acc
 
 | Question | Answer | How it was checked |
 | --- | --- | --- |
-| Does the graph drawn at a point equal what the service answers for that point? | Yes, at 20 points of the plane in the browser and at 28 or more in the server test | `tests/ui/timeline.js` (compares with `/ui/instances/graph?valid_at=&tx_at=`), `tests/test_timeline.py::test_the_film_reproduces_every_time_travel_read` |
+| Does the graph drawn at a point equal what the service answers for that point? | Yes, at 20 points of the plane in the browser and at 28 or more in the server test | `core/tests/ui/timeline.js` (compares with `/ui/instances/graph?valid_at=&tx_at=`), `core/tests/test_timeline.py::test_the_film_reproduces_every_time_travel_read` |
 | Does scrubbing wait for the network? | No. One request loads the slice; every frame after that is worked out in the browser | Design, and the same browser test: it moves the sliders with the route answered once |
-| Is it smooth on more than the demo? | About 42 ms a step, including two animation frames of waiting, on a synthetic slice of 400 entities, 6,000 facts and 18,000 versions in headless Chromium in the build container | The last check of `tests/ui/timeline.js` (limit 120 ms) |
+| Is it smooth on more than the demo? | About 42 ms a step, including two animation frames of waiting, on a synthetic slice of 400 entities, 6,000 facts and 18,000 versions in headless Chromium in the build container | The last check of `core/tests/ui/timeline.js` (limit 120 ms) |
 | Are corrections and contradictions marked? | Yes. Dates corrected by an agent or a person, facts withdrawn, statements denied, and two statements that cannot both be true each have their own mark, in the graph, in the list and in the entity's story | Browser checks on the demo's two corrections by people and its one disagreement between sources |
-| Does it read from Elasticsearch when that is on? | It reads the version log through `svc.history()`, the same reader as the other `/temporal` routes. A parity test is in `tests/test_elasticsearch.py`; it runs in CI only, because this build container has no Docker | `test_the_timeline_film_is_the_same_from_the_index` |
-| Did anything regress? | No. The full pytest suite and the older time-travel browser suite (13 checks) pass | `pytest`, `node tests/ui/temporal.js` |
+| Does it read from Elasticsearch when that is on? | It reads the version log through `svc.history()`, the same reader as the other `/temporal` routes. A parity test is in `core/tests/test_elasticsearch.py`; it runs in CI only, because this build container has no Docker | `test_the_timeline_film_is_the_same_from_the_index` |
+| Did anything regress? | No. The full pytest suite and the older time-travel browser suite (13 checks) pass | `pytest`, `node core/tests/ui/temporal.js` |
 
 Limits that matter are listed under [What is not built](#what-is-not-built).
 
@@ -107,7 +107,7 @@ Entities we had not heard of at the chosen moment are not drawn. Entities we kne
 
 ### The route
 
-`GET /temporal/film?focus=<entity id>&limit=<n>` (in `src/ontosvc/timeline_api.py`) always answers with the whole record of its slice, whatever point the caller is looking at.
+`GET /temporal/film?focus=<entity id>&limit=<n>` (in `core/src/ontosvc/film.py`) always answers with the whole record of its slice, whatever point the caller is looking at.
 
 | Field | Content |
 | --- | --- |
@@ -123,10 +123,10 @@ Merged entities are followed to the one that survives. The route is read-only an
 
 | File | What it holds |
 | --- | --- |
-| `src/ontosvc/timeline_api.py` | The route, the cutting of steps, and `seed_story` for the demo |
-| `src/ontosvc/static/app/js/timeline.js` | The model functions (`prepare`, `at`, `changes`, `conflicts`, `worldDays`, `edgesAt`), the canvas stage, the slider track, the list, the story, the screen |
-| `src/ontosvc/static/app/timeline.css` | Its styles. The module loads this file itself, so `app.css` is untouched |
-| `tests/test_timeline.py`, `tests/ui/timeline.js` | Server tests (in pytest) and the browser suite (28 checks, also takes the screenshots of this page) |
+| `core/src/ontosvc/film.py` | The route, the cutting of steps, and `seed_story` for the demo |
+| `core/src/ontosvc/static/app/js/timeline.js` | The model functions (`prepare`, `at`, `changes`, `conflicts`, `worldDays`, `edgesAt`), the canvas stage, the slider track, the list, the story, the screen |
+| `core/src/ontosvc/static/app/timeline.css` | Its styles. The module loads this file itself, so `app.css` is untouched |
+| `core/tests/test_timeline.py`, `core/tests/ui/timeline.js` | Server tests (in pytest) and the browser suite (28 checks, also takes the screenshots of this page) |
 
 Three other files changed by a line or two each: `main.js` (import, one entry in the navigation, one route), `ui.js` (the film route is exempt from the clock in the top bar, like `/temporal/history`), and `temporal.js` (the link on the entity page). Four other threads were building in the same UI, so everything else lives in files of its own.
 
@@ -136,9 +136,9 @@ Three other files changed by a line or two each: `main.js` (import, one entry in
 ontosvc demo --db sqlite:///t.db --domain temporal --port 8765
 # open http://127.0.0.1:8765/#/timeline
 
-NODE_PATH=$(npm root -g) node tests/ui/timeline.js http://127.0.0.1:8765          # 28 checks
-NODE_PATH=$(npm root -g) node tests/ui/timeline.js http://127.0.0.1:8765 shots/   # and the screenshots
-pytest tests/test_timeline.py
+NODE_PATH=$(npm root -g) node core/tests/ui/timeline.js http://127.0.0.1:8765          # 28 checks
+NODE_PATH=$(npm root -g) node core/tests/ui/timeline.js http://127.0.0.1:8765 shots/   # and the screenshots
+pytest core/tests/test_timeline.py
 ```
 
 A path through the demo that shows everything in about two minutes:

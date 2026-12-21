@@ -37,7 +37,7 @@ You need Python 3.11 or newer. No API key and no database are required: the demo
 ```bash
 git clone https://github.com/gstamatakis95/ontology-1 && cd ontology-1
 python -m venv .venv && . .venv/bin/activate
-pip install -e .
+pip install -e core
 ontosvc demo            # loads sample calls and pages, runs both agents, opens http://127.0.0.1:8000
 ```
 
@@ -46,10 +46,10 @@ Then drag your own files onto the window, or feed it a folder:
 ```bash
 ontosvc ingest path/to/transcripts-or-pages   # .json .vtt .srt .txt .md .html .pdf .docx .pptx
 ontosvc discover && ontosvc populate
-ontosvc serve
+ontosvc lab
 ```
 
-To use Claude for extraction, run `pip install -e ".[claude]"` and set `ONTOSVC_BACKEND=claude` with your Anthropic credentials. Vertex and Bedrock also work. Spend is capped by `ONTOSVC_BUDGET_USD`. See [Running with Claude](docs/usage.md#running-with-claude).
+To use Claude for extraction, run `pip install -e "core[claude]"` and set `ONTOSVC_BACKEND=claude` with your Anthropic credentials. Vertex and Bedrock also work. Spend is capped by `ONTOSVC_BUDGET_USD`. See [Running with Claude](docs/usage.md#running-with-claude).
 
 ## How good is it
 

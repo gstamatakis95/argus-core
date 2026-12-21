@@ -1,0 +1,763 @@
+[
+ {
+  "description": "Answer a question from the graph with numbered citations: each cited fact comes with its valid interval, review\nstatus and source quotes. Times in the question are understood (\"in March\", \"what did we believe on 1 June\").\nvalid_at / tx_at set the point when the question names none. No model is called.",
+  "input_schema": {
+   "properties": {
+    "question": {
+     "title": "Question",
+     "type": "string"
+    },
+    "tx_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tx At"
+    },
+    "valid_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Valid At"
+    }
+   },
+   "required": [
+    "question"
+   ],
+   "title": "ask_graph_args",
+   "type": "object"
+  },
+  "name": "ask_graph"
+ },
+ {
+  "description": "What differs between two points in time. Vary valid time to see how the world changed; vary tx time to see\nwhat we learned or corrected. kind: assertions, entities, class, property, evidence, review_tags.",
+  "input_schema": {
+   "properties": {
+    "from_tx": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "From Tx"
+    },
+    "from_valid": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "From Valid"
+    },
+    "kind": {
+     "default": "assertions",
+     "title": "Kind",
+     "type": "string"
+    },
+    "to_tx": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "To Tx"
+    },
+    "to_valid": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "To Valid"
+    }
+   },
+   "title": "diff_points_args",
+   "type": "object"
+  },
+  "name": "diff_points"
+ },
+ {
+  "description": "One entity along valid time: for each property, the values it had and from when to when, as believed at tx_at.",
+  "input_schema": {
+   "properties": {
+    "entity_id": {
+     "title": "Entity Id",
+     "type": "string"
+    },
+    "tx_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tx At"
+    }
+   },
+   "required": [
+    "entity_id"
+   ],
+   "title": "entity_timeline_args",
+   "type": "object"
+  },
+  "name": "entity_timeline"
+ },
+ {
+  "description": "Every version of one fact, oldest belief first: its valid interval, when we believed it (tx_from, tx_to),\nwho changed it, why, and which fields changed.",
+  "input_schema": {
+   "properties": {
+    "fact_id": {
+     "title": "Fact Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "fact_id"
+   ],
+   "title": "fact_history_args",
+   "type": "object"
+  },
+  "name": "fact_history"
+ },
+ {
+  "description": "Time travel: the facts as the system believed them at tx_at (transaction time) that held in the world at valid_at (valid time).\nLeave tx_at out for the current belief. `query` narrows to facts whose wording matches.",
+  "input_schema": {
+   "properties": {
+    "limit": {
+     "default": 30,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "property_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Property Id"
+    },
+    "query": {
+     "default": "",
+     "title": "Query",
+     "type": "string"
+    },
+    "subject_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Subject Id"
+    },
+    "tx_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tx At"
+    },
+    "valid_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Valid At"
+    }
+   },
+   "title": "facts_as_of_args",
+   "type": "object"
+  },
+  "name": "facts_as_of"
+ },
+ {
+  "description": "Fact versions whose valid interval overlaps [valid_from, valid_to) and whose belief interval overlaps [tx_from, tx_to).",
+  "input_schema": {
+   "properties": {
+    "limit": {
+     "default": 100,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "tx_from": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tx From"
+    },
+    "tx_to": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tx To"
+    },
+    "valid_from": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Valid From"
+    },
+    "valid_to": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Valid To"
+    }
+   },
+   "title": "facts_in_range_args",
+   "type": "object"
+  },
+  "name": "facts_in_range"
+ },
+ {
+  "description": "Everything known about one entity: a summary whose sentences cite source quotes, then its facts, their status\nand the source quotes that support them. Each fact carries valid_from / valid_to. With valid_at only the facts\nthat held on that day are returned; with tx_at, what we believed at that instant.",
+  "input_schema": {
+   "properties": {
+    "entity_id": {
+     "title": "Entity Id",
+     "type": "string"
+    },
+    "tx_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tx At"
+    },
+    "valid_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Valid At"
+    }
+   },
+   "required": [
+    "entity_id"
+   ],
+   "title": "get_entity_args",
+   "type": "object"
+  },
+  "name": "get_entity"
+ },
+ {
+  "description": "The accepted ontology: classes with parents and definitions, relations and attributes with domain and range.\nvalid_at / tx_at: the ontology as it applied on a day in the world, as we had it at an instant.",
+  "input_schema": {
+   "properties": {
+    "tx_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tx At"
+    },
+    "valid_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Valid At"
+    },
+    "version": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Version"
+    }
+   },
+   "title": "get_ontology_args",
+   "type": "object"
+  },
+  "name": "get_ontology"
+ },
+ {
+  "description": "The entities linked to this one and the facts that link them, up to two steps away.",
+  "input_schema": {
+   "properties": {
+    "depth": {
+     "default": 1,
+     "title": "Depth",
+     "type": "integer"
+    },
+    "entity_id": {
+     "title": "Entity Id",
+     "type": "string"
+    },
+    "limit": {
+     "default": 40,
+     "title": "Limit",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "entity_id"
+   ],
+   "title": "neighbours_args",
+   "type": "object"
+  },
+  "name": "neighbours"
+ },
+ {
+  "description": "Propose an ontology edit in plain language (rename, merge, split, move under, add class, define).\nCreates a draft change set for a human to approve; returns the parsed operations and a diff.",
+  "input_schema": {
+   "properties": {
+    "author": {
+     "default": "agent",
+     "title": "Author",
+     "type": "string"
+    },
+    "request": {
+     "title": "Request",
+     "type": "string"
+    }
+   },
+   "required": [
+    "request"
+   ],
+   "title": "propose_edit_args",
+   "type": "object"
+  },
+  "name": "propose_edit"
+ },
+ {
+  "description": "Facts waiting for human review, most useful first.",
+  "input_schema": {
+   "properties": {
+    "limit": {
+     "default": 20,
+     "title": "Limit",
+     "type": "integer"
+    }
+   },
+   "title": "review_queue_args",
+   "type": "object"
+  },
+  "name": "review_queue"
+ },
+ {
+  "description": "Hybrid search (keywords and meaning, fused by reciprocal rank) over entities, facts, source passages and the schema.\nkinds: any of entities, facts, chunks, schema, documents. budget_tokens caps the size of the answer.\nvalid_at: only what held in the world at that time. tx_at: what the system believed at that time. trace: show which retriever found what.",
+  "input_schema": {
+   "properties": {
+    "budget_tokens": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Budget Tokens"
+    },
+    "kinds": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Kinds"
+    },
+    "limit": {
+     "default": 10,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "mode": {
+     "default": "hybrid",
+     "title": "Mode",
+     "type": "string"
+    },
+    "query": {
+     "title": "Query",
+     "type": "string"
+    },
+    "trace": {
+     "default": false,
+     "title": "Trace",
+     "type": "boolean"
+    },
+    "tx_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tx At"
+    },
+    "valid_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Valid At"
+    }
+   },
+   "required": [
+    "query"
+   ],
+   "title": "search_args",
+   "type": "object"
+  },
+  "name": "search"
+ },
+ {
+  "description": "Find entities by name. Returns id, name, class and aliases.",
+  "input_schema": {
+   "properties": {
+    "limit": {
+     "default": 20,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "query": {
+     "title": "Query",
+     "type": "string"
+    },
+    "tx_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tx At"
+    },
+    "valid_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Valid At"
+    }
+   },
+   "required": [
+    "query"
+   ],
+   "title": "search_entities_args",
+   "type": "object"
+  },
+  "name": "search_entities"
+ },
+ {
+  "description": "Find facts by meaning or wording, each with confidence, review status, both time axes and up to three source quotes.\nNarrow by entity, property, class or review status (comma-separated: ACCEPTED, REVIEWED, UNREVIEWED).",
+  "input_schema": {
+   "properties": {
+    "budget_tokens": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Budget Tokens"
+    },
+    "class_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Class Id"
+    },
+    "entity_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Entity Id"
+    },
+    "limit": {
+     "default": 15,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "property_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Property Id"
+    },
+    "query": {
+     "title": "Query",
+     "type": "string"
+    },
+    "review": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Review"
+    },
+    "trace": {
+     "default": false,
+     "title": "Trace",
+     "type": "boolean"
+    },
+    "valid_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Valid At"
+    }
+   },
+   "required": [
+    "query"
+   ],
+   "title": "search_facts_args",
+   "type": "object"
+  },
+  "name": "search_facts"
+ },
+ {
+  "description": "Counts and review-effort numbers.",
+  "input_schema": {
+   "properties": {},
+   "title": "service_metrics_args",
+   "type": "object"
+  },
+  "name": "service_metrics"
+ },
+ {
+  "description": "Run a read-only SPARQL SELECT over the committed knowledge base: the facts that hold at valid_at as\nbelieved at tx_at (default: now). With history=true every version of every fact is also loaded as an\nrdf:Statement with bt:validFrom, bt:validTo, bt:txFrom, bt:txTo (prefix bt: <https://ontosvc.example/bitemporal#>),\nso a query can range over both time axes.",
+  "input_schema": {
+   "properties": {
+    "history": {
+     "default": false,
+     "title": "History",
+     "type": "boolean"
+    },
+    "query": {
+     "title": "Query",
+     "type": "string"
+    },
+    "tx_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tx At"
+    },
+    "valid_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Valid At"
+    }
+   },
+   "required": [
+    "query"
+   ],
+   "title": "sparql_args",
+   "type": "object"
+  },
+  "name": "sparql"
+ },
+ {
+  "description": "Versions that began in a window of transaction time: what was discovered, corrected or retired then.",
+  "input_schema": {
+   "properties": {
+    "kind": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": "assertions",
+     "title": "Kind"
+    },
+    "limit": {
+     "default": 100,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "tx_from": {
+     "title": "Tx From",
+     "type": "string"
+    },
+    "tx_to": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tx To"
+    }
+   },
+   "required": [
+    "tx_from"
+   ],
+   "title": "what_changed_args",
+   "type": "object"
+  },
+  "name": "what_changed"
+ }
+]

@@ -5,7 +5,7 @@ The [workbench](06-workbench.md) lets one person browse and correct what the age
 One rule shapes everything here and is not up for trade: **review never blocks**. Agent output is usable the moment it lands. Everything below helps people correct it incrementally, find where their minute is best spent, and not step on each other.
 
 ```bash
-pip install -e .
+pip install -e core
 ontosvc demo            # sample data plus a five-person team with work in flight, at http://127.0.0.1:8000
 ```
 
@@ -244,7 +244,7 @@ More screens:
 
 [![Diagram: 7. How it is built](diagrams/08-team-curation/09-7-built.svg)](diagrams/08-team-curation/09-7-built.d2)
 
-- **One new module, `src/ontosvc/team.py`.** It owns eight tables of its own (`team_*`) and never alters the core ones. Every correction still goes through the review module, so locks, learned rules and the audit log behave exactly as for the core API. `api.py` gained two lines that mount it.
+- **One new module, `core/src/ontosvc/team.py`.** It owns eight tables of its own (`team_*`) and never alters the core ones. Every correction still goes through the review module, so locks, learned rules and the audit log behave exactly as for the core API. `api.py` gained two lines that mount it.
 - **The gate** is an ASGI middleware in front of every route. It resolves who is acting, checks the role for the path, checks for a stale edit, sets `reviewer` to the member's name in the body and query string, and after a successful write notifies the owner and assignee.
 - **Applying a proposal** calls the same `human_ops` as a direct edit. The result is an ordinary version: it appears in History and can be undone there.
 - **No build step**, as before: plain ES modules, Preact with htm.
@@ -265,8 +265,8 @@ All are documented at `/docs` under the tag "team".
 
 ## 8. Tests
 
-- `tests/test_team.py` (8 tests, part of `pytest`): role enforcement and signed writes, members mode with personal tokens, stale edits, discussion with mentions, assignment, ownership and the inbox, queue ordering and its formula, conflict detection and settlement, the whole proposal life cycle, quality numbers, saved views, glossary and exports.
-- `tests/ui/team.js` (Playwright, 41 checks, not part of `pytest`): drives the real UI through every feature above as four different people, including two browser sessions at once, and produces the screenshots on this page. `tests/ui/smoke.js` still covers the earlier screens.
+- `core/tests/test_team.py` (8 tests, part of `pytest`): role enforcement and signed writes, members mode with personal tokens, stale edits, discussion with mentions, assignment, ownership and the inbox, queue ordering and its formula, conflict detection and settlement, the whole proposal life cycle, quality numbers, saved views, glossary and exports.
+- `core/tests/ui/team.js` (Playwright, 41 checks, not part of `pytest`): drives the real UI through every feature above as four different people, including two browser sessions at once, and produces the screenshots on this page. `core/tests/ui/smoke.js` still covers the earlier screens.
 
 ## 9. Limits
 

@@ -15,9 +15,9 @@ This closes the gap listed in [12-elasticsearch-and-cdc.md](12-elasticsearch-and
 | Do past reads answer the same from Elasticsearch as from the `versions` table? | Yes. Same totals, rows, facets and counts at four points of the plane (transaction time only, valid time only, both) for the entity, fact and source lists, the entity page, the ontology map, the instance graph, the metrics and the quality page | `test_every_read_at_a_past_point_answers_the_same_from_elasticsearch` |
 | Is Postgres left alone? | Yes. A listener on the write database sees no statement during a past read, on 13 routes at four points, whether the point's read models exist yet or not | `test_a_past_read_does_not_touch_the_write_database`, and the same check in the end-to-end test on real Postgres |
 | Is the log read exactly? | Yes. Snapshot, history, range, learned, diff and axes return the same versions from the index as from the table, including at transaction times that differ by less than a millisecond | `test_the_version_log_reads_the_same_from_the_index_to_the_microsecond` |
-| Does it work through the real change stream? | Yes, on Postgres 16, Debezium 3.7.1, Kafka 4.3.2 and Elasticsearch 9.5.8: reads before a rename, before a source deletion and on the valid axis match, a deleted source is readable at a point before its deletion, and a purge removes its text everywhere | `tests/test_cdc_e2e.py`, steps 4b to 4d |
+| Does it work through the real change stream? | Yes, on Postgres 16, Debezium 3.7.1, Kafka 4.3.2 and Elasticsearch 9.5.8: reads before a rename, before a source deletion and on the valid axis match, a deleted source is readable at a point before its deletion, and a purge removes its text everywhere | `core/tests/test_cdc_e2e.py`, steps 4b to 4d |
 | What does a past read cost? | The first read of a point costs about what it did from Postgres. Once the point's read models are built, in the background, reads cost what a present-day read costs. Numbers are under [What it costs](#what-it-costs) | `scripts/bench_past_reads.py` |
-| Does the workbench work at a past point on this path? | Yes. The time-travel browser suite (13 checks: timeline, two-axis chart, fact history, moving the clock on both axes, the compare page) passes against Postgres with every read from Elasticsearch | `node tests/ui/temporal.js` against `ontosvc serve` with `ONTOSVC_ES_URL` set |
+| Does the workbench work at a past point on this path? | Yes. The time-travel browser suite (13 checks: timeline, two-axis chart, fact history, moving the clock on both axes, the compare page) passes against Postgres with every read from Elasticsearch | `node core/tests/ui/temporal.js` against `ontosvc lab` with `ONTOSVC_ES_URL` set |
 | Did anything regress? | No. The full suite passes with Postgres and Elasticsearch, and `ontosvc eval-temporal --strict`, both synthetic-gold evaluations and `eval-knowledge` pass against their baselines | `pytest`, the CI gates run locally |
 
 Five defects that were already on `main` surfaced while building this and are fixed here. They are listed under [Defects found on the way](#defects-found-on-the-way). The first one lost data in the `versions` index.
@@ -175,11 +175,11 @@ Each set is five small indices with one shard each. With the default of six poin
 
 | File | What is in it |
 | --- | --- |
-| `src/ontosvc/search/history.py` | `EsTemporal`: the version log read from Elasticsearch |
-| `src/ontosvc/search/asof.py` | `AsOf`: read models of past points, background builds, eviction |
-| `src/ontosvc/search/views.py` | `for_request()`: live read models, those of the viewed point, or none |
-| `src/ontosvc/store.py` | `view(..., history=)`, `view_history()`, the snapshot filled from a reader |
-| `src/ontosvc/search/project.py`, `elastic.py` | `row` and `raw` on version documents, the `blobs` model, index revisions, `scan()` |
-| `src/ontosvc/search/cdc.py` | `blobs` in the stream, the fix for large versions, sets dropped on a purge |
-| `src/ontosvc/temporal_api.py`, `mcp_server.py`, `service.py` | The middleware and the tools pass the reader; `/temporal` reads use it |
+| `core/src/ontosvc/search/history.py` | `EsTemporal`: the version log read from Elasticsearch |
+| `core/src/ontosvc/search/asof.py` | `AsOf`: read models of past points, background builds, eviction |
+| `core/src/ontosvc/search/views.py` | `for_request()`: live read models, those of the viewed point, or none |
+| `core/src/ontosvc/store.py` | `view(..., history=)`, `view_history()`, the snapshot filled from a reader |
+| `core/src/ontosvc/search/project.py`, `elastic.py` | `row` and `raw` on version documents, the `blobs` model, index revisions, `scan()` |
+| `core/src/ontosvc/search/cdc.py` | `blobs` in the stream, the fix for large versions, sets dropped on a purge |
+| `core/src/ontosvc/temporal_views.py`, `mcp_server.py`, `service.py` | The middleware and the tools pass the reader; `/temporal` reads use it |
 | `scripts/bench_past_reads.py` | The measurement above |

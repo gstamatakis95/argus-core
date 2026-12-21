@@ -1,0 +1,140 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://argus.invalid/contracts/source-event.schema.json",
+	"title": "SourceEvent",
+	"description": "One debounced burst of changes to one Wikipedia or Wikidata page, as the edge tap puts it on the CHANGES queue and as the core fixture replayer emits it. Transaction time is rev_dt. Producer: platform/edge (src/tap/page.ts). Consumers: the core wiki mapper, through the platform queue adapter.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": [
+		"schema_version",
+		"source",
+		"wiki",
+		"page_id",
+		"title",
+		"namespace",
+		"rev_id",
+		"parent_rev_id",
+		"rev_dt",
+		"sha1",
+		"bot",
+		"user",
+		"comment",
+		"kind",
+		"event_id",
+		"first_rev_id",
+		"revs_in_burst",
+		"raw"
+	],
+	"properties": {
+		"schema_version": {
+			"const": 1
+		},
+		"source": {
+			"enum": [
+				"wikipedia",
+				"wikidata"
+			]
+		},
+		"wiki": {
+			"description": "MediaWiki database name, e.g. enwiki or wikidatawiki.",
+			"type": "string",
+			"pattern": "^[a-z][a-z0-9_]*wiki$"
+		},
+		"page_id": {
+			"description": "MediaWiki page id. null when the stream does not carry it (recentchange) and the tracked entry gave none.",
+			"type": [
+				"integer",
+				"null"
+			],
+			"minimum": 1
+		},
+		"title": {
+			"description": "Normalised title (spaces, first letter upper case). For Wikidata items the Q-id, e.g. Q312.",
+			"type": "string",
+			"minLength": 1
+		},
+		"namespace": {
+			"description": "Always 0 today (articles, Wikidata items).",
+			"type": "integer"
+		},
+		"rev_id": {
+			"description": "Head revision of the burst. null only for a log event without a revision (delete or restore from recentchange).",
+			"type": [
+				"integer",
+				"null"
+			],
+			"minimum": 1
+		},
+		"parent_rev_id": {
+			"description": "The revision before the burst (parent of first_rev_id): diff parent_rev_id..rev_id once. null for a page creation or when unknown.",
+			"type": [
+				"integer",
+				"null"
+			],
+			"minimum": 0
+		},
+		"rev_dt": {
+			"description": "Timestamp of the head revision (RFC 3339, UTC): the transaction time.",
+			"type": "string",
+			"format": "date-time"
+		},
+		"sha1": {
+			"description": "Base-36 SHA-1 of the head revision's content; null when the stream does not carry it (recentchange).",
+			"type": [
+				"string",
+				"null"
+			],
+			"pattern": "^[0-9a-z]{1,40}$"
+		},
+		"bot": {
+			"type": "boolean"
+		},
+		"user": {
+			"description": "User name of the head revision's editor. Never an IP address: logged-out editors are \"anonymous\". May be empty (hidden).",
+			"type": "string",
+			"not": {
+				"anyOf": [
+					{
+						"pattern": "^\\d{1,3}(\\.\\d{1,3}){3}$"
+					},
+					{
+						"pattern": "^[0-9A-Fa-f]*:[0-9A-Fa-f:]*:[0-9A-Fa-f:]*$"
+					}
+				]
+			}
+		},
+		"comment": {
+			"type": "string"
+		},
+		"kind": {
+			"enum": [
+				"edit",
+				"new",
+				"delete",
+				"restore"
+			]
+		},
+		"event_id": {
+			"description": "EventStreams meta.id of the head event.",
+			"type": "string",
+			"minLength": 1
+		},
+		"first_rev_id": {
+			"description": "First revision of the burst; equals rev_id for a burst of one.",
+			"type": [
+				"integer",
+				"null"
+			],
+			"minimum": 1
+		},
+		"revs_in_burst": {
+			"description": "Events coalesced into this message.",
+			"type": "integer",
+			"minimum": 1
+		},
+		"raw": {
+			"description": "The head event exactly as EventStreams sent it (also archived in R2), or {\"truncated\": true, \"event_id\": …} past the queue's message size.",
+			"type": "object"
+		}
+	}
+}

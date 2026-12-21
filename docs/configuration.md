@@ -1,0 +1,63 @@
+# Configuration
+
+Every setting is an environment variable. This table is interface I6 of [doc 24](24-core-and-platform.md): `core/tests/test_contracts.py` fails when the code reads an `ONTOSVC_*` or `ARGUS_*` variable that is not listed here. Nothing here holds a secret in the repository: credentials come from the environment the SDKs already read, from Secrets Manager or from Worker secrets.
+
+## Core (`ontosvc`)
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `ONTOSVC_DATABASE_URL` | `sqlite:///ontosvc.db` | The store. A SQLite file or `sqlite://` (memory) in the lab; `postgresql://user@host:5432/db` with the platform installed. |
+| `ONTOSVC_SEARCH_URL` | empty | The search engine. Empty: search runs in process. `opensearch+http://host:9200` (or `opensearch+https://...`) with the platform installed. |
+| `ONTOSVC_MEMORY_STORE_URL` | empty | Tests: open every store that would live in memory (`sqlite://`) at this URL instead, in a namespace of its own removed at exit. This is how the whole suite runs on Postgres (interface I2). |
+| `ONTOSVC_BACKEND` | `heuristic` | The extraction backend: `heuristic` (rules, no model call) or `claude`. |
+| `ONTOSVC_API_TOKEN` | empty | Lab only: an optional bearer token for the HTTP API. The platform does its own auth. |
+| `ONTOSVC_ACCESS` | `open` | `open`: people choose who they are; `members`: every request needs a personal access token. |
+| `ONTOSVC_COMMIT_THRESHOLD` | `0.75` | Below this confidence a fact is flagged for a look (incremental mode) or held (gated mode). |
+| `ONTOSVC_REVIEW_MODE` | `incremental` | `incremental`: agents' output is applied at once and people correct it; `gated`: held for review. |
+| `ONTOSVC_STATE_DIR` | `.ontosvc` | Where local state lives (uploads, vocabulary caches). |
+| `ONTOSVC_UPLOAD_DIR` | `<state dir>/uploads` | Where a dropped file waits until it is read. |
+| `ONTOSVC_UPLOAD_MAX_MB` | `50` | The largest file the workbench accepts. |
+| `ONTOSVC_UPLOAD_DISCOVERY` | `1` | Look for new classes and properties in a dropped file before extracting from it. |
+| `ONTOSVC_DEMO_ALERTS` | `1` | `ontosvc demo`: seed watches and alerts (0 leaves them out). |
+| `ONTOSVC_EMBEDDER` | `hash` | Vectors for hybrid search: `hash`, `hash-<dims>` or `st:<sentence-transformers model>`. |
+| `ONTOSVC_ALIGN_EMBEDDER` | `none` | Sentence embeddings for the standards matcher: `none`, `auto` or `m2v:<model2vec model>`. |
+| `ONTOSVC_RESOLUTION` | `auto` | Entity resolution: `auto` (merge strong pairs, suggest the rest), `suggest`, `off`. |
+| `ONTOSVC_CONTRADICTION` | `rules` | Contradiction handling: `rules`, `model`, `off`. |
+| `ONTOSVC_SUMMARIES` | `template` | Entity summaries: `template`, `model`, `off`. |
+| `ONTOSVC_TIME_SOURCE` | `backend` | Who sets valid time on extracted facts: `backend` (the model), `rules`, `both`. |
+| `ONTOSVC_EXTRACT_VALID_TIME` | `1` | Ask the model for valid time while extracting. |
+| `ONTOSVC_DISCOVERY_VIEWS` | `3` | Independent readings that discovery merges by majority vote (1 turns consensus off). |
+| `ONTOSVC_ASK_BACKEND` | empty | `claude`: the Ask screen writes answers with Claude even when extraction uses rules. |
+| `ONTOSVC_LLM_PROVIDER` | `anthropic` | Where Claude is called: `anthropic`, `bedrock` or `vertex`. |
+| `ONTOSVC_LLM_REGION` | empty | Region for Bedrock or Vertex. |
+| `ONTOSVC_GCP_PROJECT` | empty | Project for Vertex. |
+| `ONTOSVC_BUDGET_USD` | `10` | Hard cap on model spend per process; calls stop when it is reached. |
+| `ONTOSVC_PRICES` | built in | JSON `{"model": [input, output]}` prices per million tokens, for providers with other prices. |
+| `ONTOSVC_LLM_WORKERS` | `8` | Parallel extraction calls per run. |
+| `ONTOSVC_LLM_MAX_CONCURRENCY` | `8` | Model calls in flight per process. |
+| `ONTOSVC_GLEANINGS` | `1` | Extra extraction passes over the same text. |
+| `ONTOSVC_MODEL_<STEP>` | per step | The model for one step (for example `ONTOSVC_MODEL_ANSWER`, default `claude-haiku-5-5`). |
+| `ONTOSVC_EFFORT_<STEP>` | per step | The effort for one step (for example `ONTOSVC_EFFORT_ANSWER`, default `low`). |
+| `ONTOSVC_BENCH_CACHE` | `~/.cache/ontosvc-bench` | Where public benchmark data is downloaded. |
+| `ONTOSVC_UPDATE_CONTRACTS` | empty | Tests: `1` rewrites the snapshots in `contracts/` after an intended change. |
+
+## Platform (`ontoplatform`)
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `ARGUS_ENV` | `local` | Where it runs: `local`, `dev`, `test`, or a cloud environment name. Tags telemetry; auth can be off only for `local`, `dev` and `test`. |
+| `ARGUS_REQUIRE_AUTH` | `1` | Every request needs the edge secret or the API token, except health checks. `0` only for local runs. |
+| `ARGUS_ORIGIN_SHARED_SECRET` | none | The secret the edge Worker sends in `x-argus-edge-auth` (the Worker's `ORIGIN_SHARED_SECRET`). From Secrets Manager in the cloud. |
+| `ARGUS_API_TOKEN` | none | A bearer token for callers that do not come through the edge (scripts, the worker's own checks). |
+| `ARGUS_TELEMETRY` | `off` | `datadog`: ddtrace (APM, logs, LLM Observability) and DogStatsD metrics. |
+| `ARGUS_LOG_LEVEL` | `INFO` | Log level of the platform processes (JSON lines on stdout). |
+| `ARGUS_RELAY_INTERVAL_S` | `1.0` | How often the relay follows the version log into OpenSearch. |
+| `ARGUS_QUEUE_URL` | `http://127.0.0.1:8787/internal/queue` | Where the worker pulls changes: the edge Worker's local buffer, or `https://api.cloudflare.com/client/v4/accounts/<id>/queues/<id>` in the cloud. |
+| `ARGUS_QUEUE_TOKEN` | none | Bearer token for the queue: the edge's `ORIGIN_SHARED_SECRET` locally, a Queues API token in the cloud. |
+| `ARGUS_QUEUE_BATCH` | `20` | Messages per pull. |
+| `ARGUS_WIKI_USER_AGENT` | `argus/0.1 (...)` | User-Agent for Wikimedia APIs; the contact is appended. |
+| `ARGUS_WIKI_CONTACT` | none | Contact for the User-Agent (an e-mail or URL), never committed. |
+| `ARGUS_TEST_PG_URL` | none | Tests: a Postgres server for the adapter tests. |
+| `ARGUS_TEST_OS_URL` | none | Tests: an OpenSearch server for the adapter tests. |
+
+Datadog's own variables (`DD_API_KEY`, `DD_AGENT_HOST`, `DD_SERVICE`, `DD_ENV`, `DD_VERSION`) are read by ddtrace and the Agent.

@@ -1,0 +1,19 @@
+# The lab on one machine: the workbench and its API on the embedded SQLite store, no auth.
+#
+#   docker compose -f core/docker-compose.yml up -d     # http://localhost:8000
+#
+# The production stack (Postgres, OpenSearch, the platform app, the edge Worker) runs on local Kubernetes: `make up`
+# from the repository root (platform/deploy/local).
+services:
+  lab:
+    build: .
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: [labdata:/data]
+    environment:
+      ONTOSVC_BACKEND: ${ONTOSVC_BACKEND:-heuristic}
+      ONTOSVC_BUDGET_USD: ${ONTOSVC_BUDGET_USD:-10}
+      # Model credentials come from the environment the SDK already reads; pass through whichever you use.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+
+volumes:
+  labdata:

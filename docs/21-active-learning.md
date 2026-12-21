@@ -146,11 +146,15 @@ What the ablations say, plainly:
 
 | | |
 |---|---|
-| `src/ontosvc/active.py` | learner, review order, sync, Learning overview, `GET /ui/learn`, demo seed |
-| `src/ontosvc/team.py` | `work_queue(order="active" \| "classic")` calls the learner; `GET /ui/team/queue?order=` |
-| `src/ontosvc/evals/active.py` | noisy extractor, worlds, simulated sessions, gates |
-| `src/ontosvc/static/app/js/learn.js` | Learning screen, score and chips for the queue |
-| `tests/test_active.py` | 9 tests, in pytest |
-| `tests/ui/learning.js` | 28 browser checks (one depends on the state of the corpus), also takes the screenshots: `ontosvc demo --db sqlite:///learn.db --domain insurance_claims --port 8767`, then `NODE_PATH=$(npm root -g) node tests/ui/learning.js http://127.0.0.1:8767 shots` |
+| `core/src/ontosvc/active.py` | learner, review order, sync, Learning overview, `GET /ui/learn`, demo seed |
+| `core/src/ontosvc/team.py` | `work_queue(order="active" \| "classic")` calls the learner; `GET /ui/team/queue?order=` |
+| `core/src/ontosvc/evals/active.py` | noisy extractor, worlds, simulated sessions, gates |
+| `core/src/ontosvc/static/app/js/learn.js` | Learning screen, score and chips for the queue |
+| `core/tests/test_active.py` | 9 tests, in pytest |
+| `core/tests/ui/learning.js` | 28 browser checks (one depends on the state of the corpus), also takes the screenshots: `ontosvc demo --db sqlite:///learn.db --domain insurance_claims --port 8767`, then `NODE_PATH=$(npm root -g) node core/tests/ui/learning.js http://127.0.0.1:8767 shots` |
 | `scripts/active_charts.py` | the two charts above |
 | Tables | `learn_events`, `learn_state` (not versioned: one is a log, the other can be rebuilt) |
+
+## Known gap: gate A4 (21 December 2026)
+
+Gate A4 (calibration error of the confidence on facts still unchecked after 20% of the budget, noisy worlds, limit 0.05) used to pass or fail from run to run: values from 0.041 to 0.063. The cause was not the learner but the run itself. Ties in the review order are broken by id, ids were random, and extraction ran on eight threads, so each run reviewed a slightly different order. `ontosvc eval-active` now draws ids from a seeded generator and extracts on one worker, so the numbers repeat: A4 is **0.060**, a real miss. CI reports it and runs with `--known-fail A4` until the confidence model of the noisy worlds is improved; every other gate must pass.
