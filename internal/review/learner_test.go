@@ -1,0 +1,192 @@
+// The learner and the review order (tests/test_active.py, the parts without a service): before any verdict the
+// learner repeats the out-of-the-box confidence, rejections of one wording move only that wording, suspects do
+// not drag the baseline down, spot checks take every fifth place, examples spread over properties, and the scores.
+
+package review
+
+import (
+	"fmt"
+	"math"
+	"slices"
+	"testing"
+)
+
+// fact is a fact row as the Python tests build it.
+func fact(i int, prop, pred string, conf float64) FactRow {
+	return FactRow{ID: fmt.Sprintf("f%03d", i), Features: map[string]any{"backend_conf": conf, "predicate": pred,
+		"support": 1.0, "verify_conf": 0.0}, PropertyID: prop, AssertionStatus: "asserted", ClassID: "c1",
+		Impact: 0.5}
+}
+
+// TestBeforeAnyVerdictTheLearnerRepeatsThePrior ports
+// test_before_any_verdict_the_learner_repeats_the_out_of_the_box_confidence.
+func TestBeforeAnyVerdictTheLearnerRepeatsThePrior(t *testing.T) {
+	var rows []FactRow
+	for i, c := range []float64{0.55, 0.7, 0.85, 0.95} {
+		rows = append(rows, fact(i, "p1", "has", c))
+	}
+	model := Fit(nil, rows, nil)
+	p, _, v := model.Predict(rows)
+	for i, r := range rows {
+		if pyRound(p[i], 4) != pyRound(PriorOf(r.Features), 4) || v[i] <= 0 {
+			t.Fatalf("fact %d: p %v prior %v var %v", i, p[i], PriorOf(r.Features), v[i])
+		}
+	}
+	w := DefaultWeights()
+	w.SpotEvery = 0
+	order := Acquisition(model, rows, w, 40)
+	if order[0].ID != "f000" {
+		t.Fatalf("first %s", order[0].ID)
+	}
+	for i := 1; i < len(order); i++ {
+		if order[i].Score > order[i-1].Score {
+			t.Fatalf("scores not descending: %+v", order)
+		}
+	}
+}
+
+// TestRejectionsOfOneWordingLowerThatWording ports
+// test_rejections_of_one_wording_lower_that_wording_and_leave_the_rest.
+func TestRejectionsOfOneWordingLowerThatWording(t *testing.T) {
+	var bad, good []FactRow
+	for i := range 10 {
+		bad = append(bad, fact(i, "p_excl", "exclud", 0.85))
+		good = append(good, fact(100+i, "p_carry", "carri", 0.85))
+	}
+	rows := append(append([]FactRow(nil), bad...), good...)
+	before, _, _ := Fit(nil, rows, nil).Predict(rows)
+	var lab []Labelled
+	for _, r := range bad[:3] {
+		lab = append(lab, Labelled{Row: r})
+	}
+	model := Fit(lab, rows, nil)
+	after, _, _ := model.Predict(rows)
+	for i := 3; i < 10; i++ {
+		if !(after[i] < 0.5 && 0.5 < before[i]) {
+			t.Fatalf("fact %d: before %v after %v", i, before[i], after[i])
+		}
+	}
+	for i := 10; i < 20; i++ {
+		if math.Abs(after[i]-before[i]) >= 0.08 {
+			t.Fatalf("other property moved: %v -> %v", before[i], after[i])
+		}
+	}
+	w := DefaultWeights()
+	w.SpotEvery = 0
+	top := Acquisition(model, append(append([]FactRow(nil), bad[3:]...), good...), w, 40)
+	for _, o := range top[:7] {
+		if o.ID >= "f010" {
+			t.Fatalf("top 7 %+v", top[:7])
+		}
+	}
+	if top[0].Parts["wrong"] <= 0.5 {
+		t.Fatalf("wrong %v", top[0].Parts)
+	}
+	mw, sd := model.Weight("pred:p_excl|exclud")
+	_, sd0 := Fit(nil, rows, nil).Weight("pred:p_excl|exclud")
+	if mw >= -0.5 || sd >= sd0 {
+		t.Fatalf("weight %v sd %v (prior sd %v)", mw, sd, sd0)
+	}
+}
+
+// TestSuspectsDoNotDragTheBaselineDown ports test_suspects_found_by_the_queue_do_not_drag_the_baseline_down.
+func TestSuspectsDoNotDragTheBaselineDown(t *testing.T) {
+	var rows []FactRow
+	for i := range 200 {
+		rows = append(rows, fact(i, fmt.Sprintf("p%d", i%20), fmt.Sprintf("w%d", i%20), 0.85))
+	}
+	var wrong []Labelled
+	spot := map[string]bool{}
+	for _, r := range rows[:12] {
+		wrong = append(wrong, Labelled{Row: r})
+		spot[r.ID] = true
+	}
+	naive := Fit(wrong, rows, spot)
+	aware := Fit(wrong, rows, map[string]bool{})
+	var untouched []FactRow
+	for i, r := range rows {
+		if i%20 >= 12 {
+			untouched = append(untouched, r)
+		}
+	}
+	mean := func(l *Learner) float64 {
+		p, _, _ := l.Predict(untouched)
+		s := 0.0
+		for _, x := range p {
+			s += x
+		}
+		return s / float64(len(p))
+	}
+	pn, pa := mean(naive), mean(aware)
+	if !(pa > pn+0.15 && pa > 0.6) {
+		t.Fatalf("naive %v aware %v", pn, pa)
+	}
+}
+
+// TestSpotChecksTakeEveryFifthPlace ports test_spot_checks_take_every_fifth_place_and_form_a_fair_sample.
+func TestSpotChecksTakeEveryFifthPlace(t *testing.T) {
+	var rows []FactRow
+	var ids []string
+	for i := range 30 {
+		rows = append(rows, fact(i, "p1", "has", 0.5+float64(i)/100))
+		ids = append(ids, rows[i].ID)
+	}
+	order := Acquisition(Fit(nil, rows, nil), rows, DefaultWeights(), 20)
+	var spots []int
+	for k, o := range order[:20] {
+		if o.Spot {
+			spots = append(spots, k)
+		}
+	}
+	if !slices.Equal(spots, []int{4, 9, 14, 19}) {
+		t.Fatalf("spots at %v", spots)
+	}
+	lot := Lottery(ids)
+	for _, k := range spots {
+		if !slices.Contains(lot[:24], order[k].ID) {
+			t.Fatalf("spot %s not from the front of the lottery", order[k].ID)
+		}
+	}
+	got := SpotSample(ids, map[string]bool{lot[0]: true, lot[1]: true, lot[2]: true, lot[7]: true})
+	if len(got) != 3 || !got[lot[0]] || !got[lot[1]] || !got[lot[2]] {
+		t.Fatalf("spot sample %v", got)
+	}
+}
+
+// TestExamplesAreSpreadOverProperties ports test_examples_for_the_extractor_are_spread_over_properties.
+func TestExamplesAreSpreadOverProperties(t *testing.T) {
+	var payloads []map[string]any
+	for i := range 10 {
+		payloads = append(payloads, map[string]any{"property": "a", "quote": fmt.Sprintf("a%d", i)})
+	}
+	payloads = append(payloads, map[string]any{"property": "b", "quote": "b0"},
+		map[string]any{"property": "c", "quote": "c0"})
+	picked := PickExamples(payloads, 6)
+	props := map[any]bool{}
+	for _, p := range picked {
+		props[p["property"]] = true
+	}
+	if len(picked) != 6 || len(props) != 3 || picked[0]["quote"] != "a9" {
+		t.Fatalf("picked %v", picked)
+	}
+}
+
+// TestMetrics ports test_metrics.
+func TestMetrics(t *testing.T) {
+	eq := func(p *float64, v float64) bool { return p != nil && *p == v }
+	if !eq(Brier([]float64{1, 0}, []bool{true, false}), 0) || !eq(Brier([]float64{0.5}, []bool{true}), 0.25) {
+		t.Fatal("brier")
+	}
+	if !eq(AUROC([]float64{0.9, 0.8, 0.2}, []bool{true, true, false}), 1) ||
+		!eq(AUROC([]float64{0.5, 0.5}, []bool{true, false}), 0.5) {
+		t.Fatal("auroc")
+	}
+	y := []bool{true, true, true, true, true, true, true, true, false, false}
+	p := []float64{0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8}
+	if !eq(ECE(p, y, 10), 0) {
+		t.Fatalf("ece %v", *ECE(p, y, 10))
+	}
+	if Brier(nil, nil) != nil || AUROC([]float64{0.4}, []bool{true}) != nil {
+		t.Fatal("empty scores")
+	}
+}

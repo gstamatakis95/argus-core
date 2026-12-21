@@ -1,0 +1,551 @@
+// Package search is hybrid search over the knowledge graph and its sources (the port of ontosvc/search). Retrieval
+// runs in the order docs/23-go-port.md sets: anchor in Postgres (ids, names, aliases, trigrams), fall back to the
+// index for anchors only when nothing anchors, expand in Postgres with a bitemporal recursive CTE at the
+// question's point, rank inside the expanded subgraph (BM25, vectors and graph distance, fused by reciprocal
+// rank and reranked as the recipe says), and hydrate from the store. Core keeps the index in process; the
+// platform plugs OpenSearch in behind the Index port. Every result carries why it ranked.
+package search
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/ports/llm"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
+)
+
+// ErrInvalid marks a request that cannot be searched as asked.
+var ErrInvalid = errors.New("invalid search")
+
+// invalid wraps ErrInvalid with the message the Python service gives.
+func invalid(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
+}
+
+// Searchable are the kinds a search may ask for.
+var Searchable = []string{"entities", "facts", "chunks", "schema", "documents"}
+
+// Options are the seams of a Service.
+type Options struct {
+	Knowledge *knowledge.Knowledge
+	Registry  Registry
+	Sources   Sources
+	Index     Index
+	DB        *db.DB
+	Embed     llm.Embedder
+	Decide    llm.Decider
+	Graph     func(*store.Store) Graph
+}
+
+// Service is the search domain.
+type Service struct {
+	o      Options
+	follow *Follower
+	mu     sync.Mutex
+	embeds map[scope.Scope]Embedder
+	past   map[string]*Local
+	pastQ  []string
+	graphs map[scope.Scope]Graph
+}
+
+// New makes the search domain; a nil index is the in-process one, a nil registry an empty ontology.
+func New(o Options) *Service {
+	if o.Index == nil {
+		o.Index = NewLocal()
+	}
+	if o.Registry == nil {
+		o.Registry = StaticRegistry{}
+	}
+	if o.Graph == nil {
+		o.Graph = func(st *store.Store) Graph { return &PGGraph{St: st} }
+	}
+	return &Service{o: o, follow: NewFollower(o.Index, o.DB), embeds: map[scope.Scope]Embedder{},
+		past: map[string]*Local{}, graphs: map[scope.Scope]Graph{}}
+}
+
+// Bound is the search domain bound to one scope.
+type Bound struct {
+	s *Service
+	K *knowledge.Knowledge
+	P *Projector
+}
+
+// For binds the domain to the context's scope (its own when the context has none).
+func (s *Service) For(ctx context.Context) (*Bound, error) {
+	k := s.o.Knowledge
+	if sc, ok := scope.From(ctx); ok {
+		var err error
+		if k, err = k.For(ctx, sc); err != nil {
+			return nil, err
+		}
+	}
+	x := &Explorer{K: k.Store(), Review: k.Review(), Sources: s.o.Sources, Registry: s.o.Registry}
+	b := &Bound{s: s, K: k, P: &Projector{X: x}}
+	emb, err := s.embedder(ctx, k.Store().Scope())
+	if err != nil {
+		return nil, err
+	}
+	b.P.Embedder = emb
+	return b, nil
+}
+
+// Explorer is the bound read models.
+func (b *Bound) Explorer() *Explorer {
+	return b.P.X
+}
+
+// embedder returns the scope's embedder, rebuilding the index when the setting named another one.
+func (s *Service) embedder(ctx context.Context, sc scope.Scope) (Embedder, error) {
+	spec := kset.Effective(ctx).GetSearch().GetEmbedder()
+	e, err := MakeEmbedder(ctx, spec, s.o.Embed, nil)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if old, ok := s.embeds[sc]; ok && old.Name() == e.Name() {
+		return old, nil
+	}
+	if _, ok := s.embeds[sc]; ok {
+		s.follow.mu.Lock()
+		delete(s.follow.state, sc)
+		s.follow.mu.Unlock()
+	}
+	s.embeds[sc] = e
+	return e, nil
+}
+
+// graph returns the scope's graph.
+func (b *Bound) graph() Graph {
+	b.s.mu.Lock()
+	defer b.s.mu.Unlock()
+	sc := b.K.Store().Scope()
+	g, ok := b.s.graphs[sc]
+	if !ok {
+		g = b.s.o.Graph(b.K.Store())
+		b.s.graphs[sc] = g
+	}
+	return g
+}
+
+// Refresh brings the index up to date with the version log.
+func (b *Bound) Refresh(ctx context.Context, force bool) (map[string]int, error) {
+	return b.s.follow.Refresh(store.WithView(ctx, bitemporal.Point{}), b.P, force)
+}
+
+// Reindex rebuilds documents from the rows.
+func (b *Bound) Reindex(ctx context.Context, kinds []string) (map[string]int, error) {
+	return b.s.follow.Rebuild(store.WithView(ctx, bitemporal.Point{}), b.P, kinds)
+}
+
+// Status says how many documents are indexed, how far behind the log the index is, and what ranks them.
+func (b *Bound) Status(ctx context.Context) (map[string]any, error) {
+	if _, err := b.Refresh(ctx, false); err != nil {
+		return nil, err
+	}
+	counts, err := b.s.o.Index.Counts(ctx, b.K.Store().Scope())
+	if err != nil {
+		return nil, err
+	}
+	lag, err := b.s.follow.Lag(ctx, b.P)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"engine": b.s.o.Index.Name(), "embedder": b.P.Embedder.Name(), "documents": counts,
+		"lag_seconds": lag, "store": "postgresql"}, nil
+}
+
+// Request is one search.
+type Request struct {
+	Q            string
+	Kinds        []string
+	Mode         string
+	Limit        int
+	Filters      map[string]map[string]any
+	When         When
+	BudgetTokens int
+	Trace        bool
+	Recipe       string
+	Center       string
+	Models       *commonv1.Models
+	ForAsk       bool
+	VectorWeight *float64
+}
+
+// check validates a request the way the Python service does.
+func (r *Request) check() error {
+	if r.Mode == "" {
+		r.Mode = "hybrid"
+	}
+	if r.Mode != "hybrid" && r.Mode != "lexical" && r.Mode != "vector" {
+		return invalid("mode is one of hybrid, lexical, vector")
+	}
+	for _, k := range r.Kinds {
+		if !slices.Contains(Searchable, k) {
+			return invalid("unknown kind '%s' (entities, facts, chunks, schema, documents)", k)
+		}
+	}
+	if err := r.When.Check(); err != nil {
+		return invalid("%s", err.Error())
+	}
+	if r.When.TxFrom != "" || r.When.TxTo != "" {
+		return invalid("transaction time is searched at a point: give tx_at (and optionally valid_at)")
+	}
+	return nil
+}
+
+// plan is what one search works with once anchored and expanded.
+type plan struct {
+	r       Recipe
+	req     Request
+	ix      Index
+	sc      scope.Scope
+	qvec    []float32
+	anchors []Anchor
+	reach   *Reach
+	near    map[string]bool
+	weights map[string]float64
+}
+
+// Search runs one search: one ranked list per kind, merged into one list.
+func (b *Bound) Search(ctx context.Context, req Request) (map[string]any, error) {
+	t0 := time.Now()
+	if err := req.check(); err != nil {
+		return nil, err
+	}
+	ctx, end := telemetry.Span(ctx, "argus.search", req.Mode, map[string]string{"mode": req.Mode})
+	out, err := b.search(ctx, req, t0)
+	end(err)
+	telemetry.Timed("argus.search.latency", t0, map[string]string{"mode": req.Mode})
+	if err == nil {
+		telemetry.Count("argus.search.queries", 1, map[string]string{"mode": req.Mode})
+		telemetry.Histogram("argus.search.results", float64(len(out["results"].([]map[string]any))),
+			map[string]string{"mode": req.Mode})
+	}
+	return out, err
+}
+
+// search is Search without the telemetry.
+func (b *Bound) search(ctx context.Context, req Request, t0 time.Time) (map[string]any, error) {
+	r, err := ForCall(ctx, req.Recipe, req.ForAsk)
+	if err != nil {
+		return nil, invalid("%s", err.Error())
+	}
+	if len(req.Kinds) == 0 {
+		req.Kinds = r.Scopes
+	}
+	if req.Limit <= 0 {
+		req.Limit = r.Limit
+	}
+	req.Q = strings.TrimSpace(req.Q)
+	tr := map[string]any{"mode": req.Mode, "engine": b.s.o.Index.Name(), "embedder": b.P.Embedder.Name(),
+		"retrievers": []map[string]any{}, "recipe": r.Name}
+	if req.Q == "" {
+		out := map[string]any{"query": req.Q, "results": []map[string]any{}, "by_kind": map[string]any{}}
+		if req.Trace {
+			out["trace"] = tr
+		}
+		return out, nil
+	}
+	p, err := b.prepare(ctx, r, req)
+	if err != nil {
+		return nil, err
+	}
+	if req.When.TxAt != "" {
+		tr["engine"] = "in-process"
+	}
+	return b.run(ctx, p, tr, t0)
+}
+
+// prepare picks the index for the time asked, embeds the query, anchors and expands.
+func (b *Bound) prepare(ctx context.Context, r Recipe, req Request) (*plan, error) {
+	p := &plan{r: r, req: req, sc: b.K.Store().Scope(), ix: b.s.o.Index}
+	if req.When.TxAt != "" {
+		ix, err := b.pastIndex(ctx, req.When)
+		if err != nil {
+			return nil, err
+		}
+		p.ix = ix
+	} else if _, err := b.Refresh(ctx, false); err != nil {
+		return nil, err
+	}
+	w := r.VectorWeight
+	if req.VectorWeight != nil {
+		w = *req.VectorWeight
+	}
+	p.weights = map[string]float64{"lexical": 2 * (1 - w), "vector": 2 * w, "graph": 1}
+	if req.Mode != "lexical" && w > 0 {
+		vs, err := b.P.Embedder.Embed(ctx, []string{req.Q})
+		if err != nil {
+			return nil, err
+		}
+		p.qvec = vs[0]
+	}
+	if err := b.anchor(ctx, p); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// anchor finds the anchors (Postgres first, the index only when nothing anchors) and walks from them.
+func (b *Bound) anchor(ctx context.Context, p *plan) error {
+	if !p.r.Anchor && p.req.Center == "" {
+		return nil
+	}
+	var err error
+	if p.r.Anchor {
+		if p.anchors, err = b.graph().Anchor(ctx, p.req.Q, 5); err != nil {
+			return err
+		}
+		if len(p.anchors) == 0 {
+			if p.anchors, err = b.fallbackAnchors(ctx, p); err != nil {
+				return err
+			}
+		}
+	}
+	ids := make([]string, 0, len(p.anchors)+1)
+	for _, a := range p.anchors {
+		ids = append(ids, a.ID)
+	}
+	if p.req.Center != "" && !slices.Contains(ids, p.req.Center) {
+		ids = append(ids, p.req.Center)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	pt := bitemporal.Point{ValidAt: p.req.When.ValidAt, TxAt: p.req.When.TxAt}
+	if p.reach, err = b.graph().Expand(ctx, ids, pt, max(0, p.r.MaxHops), max(1, p.r.FanOut)); err != nil {
+		return err
+	}
+	if len(p.anchors) > 0 {
+		p.near = map[string]bool{}
+		for n := range p.reach.Nodes {
+			p.near[n] = true
+		}
+	}
+	return nil
+}
+
+// fallbackAnchors asks the index for entities that match the query strongly: a lexical hit, or a vector at least
+// half-way similar. It returns anchor ids and nothing else.
+func (b *Bound) fallbackAnchors(ctx context.Context, p *plan) ([]Anchor, error) {
+	got, err := p.ix.Rank(ctx, p.sc, Query{Kind: "entities", Text: p.req.Q, Vec: p.qvec, Size: 3})
+	if err != nil {
+		return nil, err
+	}
+	var out []Anchor
+	seen := map[string]bool{}
+	for _, m := range []string{"lexical", "vector"} {
+		for _, id := range got.Lists[m] {
+			if seen[id] || (m == "vector" && got.Scores[m][id] < 0.5) {
+				continue
+			}
+			seen[id] = true
+			out = append(out, Anchor{ID: id, Name: got.Docs[id].Str("name"), Score: got.Scores[m][id], Via: "index"})
+		}
+	}
+	return out[:min(3, len(out))], nil
+}
+
+// pastIndex is an in-process index of the documents as they were at a point of transaction time.
+func (b *Bound) pastIndex(ctx context.Context, w When) (*Local, error) {
+	sc := b.K.Store().Scope()
+	key := sc.Key() + "|" + w.ValidAt + "|" + w.TxAt
+	b.s.mu.Lock()
+	ix, ok := b.s.past[key]
+	b.s.mu.Unlock()
+	if ok {
+		return ix, nil
+	}
+	pt, err := bitemporal.PointOf(w.ValidAt, w.TxAt)
+	if err != nil {
+		return nil, invalid("%s", err.Error())
+	}
+	vctx := store.WithView(ctx, pt)
+	ix = NewLocal()
+	for _, kind := range Kinds {
+		docs, err := b.P.Build(vctx, kind, nil)
+		if err != nil {
+			return nil, err
+		}
+		if err := ix.Put(ctx, sc, kind, docs); err != nil {
+			return nil, err
+		}
+	}
+	b.s.mu.Lock()
+	defer b.s.mu.Unlock()
+	for len(b.s.pastQ) >= 4 {
+		delete(b.s.past, b.s.pastQ[0])
+		b.s.pastQ = b.s.pastQ[1:]
+	}
+	b.s.past[key], b.s.pastQ = ix, append(b.s.pastQ, key)
+	return ix, nil
+}
+
+// run ranks every kind and merges the lists.
+func (b *Bound) run(ctx context.Context, p *plan, tr map[string]any, t0 time.Time) (map[string]any, error) {
+	byKind := map[string]any{}
+	var merged []map[string]any
+	var retrievers []map[string]any
+	for _, kind := range p.req.Kinds {
+		rows, rs, err := b.rankKind(ctx, p, kind)
+		if err != nil {
+			return nil, err
+		}
+		byKind[kind] = rows
+		merged = append(merged, rows...)
+		retrievers = append(retrievers, rs...)
+	}
+	sort.SliceStable(merged, func(i, j int) bool {
+		a, c := merged[i]["score"].(float64), merged[j]["score"].(float64)
+		if a != c {
+			return a > c
+		}
+		return str(merged[i]["id"]) < str(merged[j]["id"])
+	})
+	merged = merged[:min(len(merged), p.req.Limit)]
+	if merged == nil {
+		merged = []map[string]any{}
+	}
+	out := map[string]any{"query": p.req.Q, "results": merged, "by_kind": byKind, "anchors": anchorList(p.anchors),
+		"recipe": p.r.Name}
+	if p.req.BudgetTokens > 0 {
+		kept, used := budget(merged, p.req.BudgetTokens)
+		out["results"], out["tokens"], out["budget_tokens"] = kept, used, p.req.BudgetTokens
+	}
+	if p.req.Trace {
+		if retrievers == nil {
+			retrievers = []map[string]any{}
+		}
+		tr["retrievers"] = retrievers
+		tr["took_ms"] = float64(time.Since(t0).Microseconds()/100) / 10
+		tr["fusion"] = map[string]any{"method": "reciprocal rank", "k": RRFK}
+		tr["reranker"] = p.r.Reranker
+		out["trace"] = tr
+	}
+	return out, nil
+}
+
+// anchorList is the anchors as JSON values.
+func anchorList(as []Anchor) []map[string]any {
+	out := make([]map[string]any, len(as))
+	for i, a := range as {
+		out[i] = map[string]any{"id": a.ID, "name": a.Name, "score": a.Score, "via": a.Via}
+	}
+	return out
+}
+
+// budget keeps results until their text would pass the token budget (four characters a token), always one.
+func budget(rows []map[string]any, tokens int) ([]map[string]any, int) {
+	used := 0
+	kept := []map[string]any{}
+	for _, r := range rows {
+		cost := max(1, len([]rune(str(r["text"])+str(r["label"])))/4)
+		if len(kept) > 0 && used+cost > tokens {
+			break
+		}
+		kept = append(kept, r)
+		used += cost
+	}
+	return kept, used
+}
+
+// rankKind ranks one kind: the methods, fusion, boosts and reranker, then the presented rows.
+func (b *Bound) rankKind(ctx context.Context, p *plan, kind string) ([]map[string]any, []map[string]any, error) {
+	q := Query{Kind: kind, Text: p.req.Q, Vec: p.qvec, Size: max(p.r.Pool, 1), Filters: p.req.Filters[kind],
+		When: p.req.When.Valid(), Methods: p.r.Methods}
+	if p.near != nil && p.r.Subgraph[kind] {
+		q.Near = p.near
+	}
+	got, err := p.ix.Rank(ctx, p.sc, q)
+	if err != nil {
+		return nil, nil, err
+	}
+	order := make([]string, 0, 3)
+	lists := map[string][]string{}
+	var rs []map[string]any
+	for _, m := range got.Order {
+		if p.req.Mode == "hybrid" || (p.req.Mode == "lexical" && m == "lexical") || (p.req.Mode == "vector" &&
+			m == "vector") {
+			order, lists[m] = append(order, m), got.Lists[m]
+			rs = append(rs, map[string]any{"kind": kind, "retriever": m, "hits": len(got.Lists[m])})
+		}
+	}
+	if p.reach != nil && slices.Contains(p.r.Methods, "graph") && p.req.Mode == "hybrid" {
+		lists["graph"] = graphList(kind, got, lists, p.reach)
+		order = append(order, "graph")
+		rs = append(rs, map[string]any{"kind": kind, "retriever": "graph", "hits": len(lists["graph"])})
+	}
+	fused := RRF(order, lists, p.weights)
+	b.explain(fused, got, kind, p)
+	fused = b.rerank(ctx, fused, got, kind, p)
+	rows := make([]map[string]any, 0, min(len(fused), p.req.Limit))
+	for _, f := range fused[:min(len(fused), p.req.Limit)] {
+		row := Present(kind, got.Docs[f.ID])
+		row["score"], row["explain"] = f.Score, f.Explain
+		if p.req.Trace {
+			row["ranks"] = f.Ranks
+		}
+		rows = append(rows, row)
+	}
+	return rows, rs, nil
+}
+
+// graphList orders the candidates the other methods found by hops from the anchors.
+func graphList(kind string, got Ranked, lists map[string][]string, reach *Reach) []string {
+	seen := map[string]bool{}
+	var ids []string
+	for _, l := range lists {
+		for _, id := range l {
+			if !seen[id] {
+				seen[id] = true
+				if _, ok := hopsOf(kind, got.Docs[id], reach); ok {
+					ids = append(ids, id)
+				}
+			}
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool {
+		a, _ := hopsOf(kind, got.Docs[ids[i]], reach)
+		c, _ := hopsOf(kind, got.Docs[ids[j]], reach)
+		if a != c {
+			return a < c
+		}
+		return ids[i] < ids[j]
+	})
+	return ids
+}
+
+// hopsOf is how many hops from the anchors a document is: an entity's own, a fact's nearest end's.
+func hopsOf(kind string, d Doc, reach *Reach) (int, bool) {
+	if reach == nil || d == nil {
+		return 0, false
+	}
+	switch kind {
+	case "entities":
+		h, ok := reach.Nodes[d.Str("id")]
+		return h, ok
+	case "facts":
+		best, found := 0, false
+		for _, e := range d.Strings("ends") {
+			if h, ok := reach.Nodes[e]; ok && (!found || h < best) {
+				best, found = h, true
+			}
+		}
+		return best, found
+	}
+	return 0, false
+}

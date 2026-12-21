@@ -1,0 +1,3718 @@
+{
+"saas_support": {
+"cls_8a76173fd1c74b19": {
+"fibo": [
+{
+"term": "cmns-org:Organization",
+"vocab": "fibo",
+"confidence": 0.952,
+"relation": "closeMatch",
+"signals": {
+"name": 0.92,
+"head": 0.0,
+"meaning": 0.85,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.85
+},
+"why": [
+"same name as the alias “organization”",
+"our own description names this term"
+],
+"raw": 0.8934
+},
+{
+"term": "fibo-fbc-pas-caa:Account",
+"vocab": "fibo",
+"confidence": 0.519,
+"relation": "exactMatch",
+"signals": {
+"name": 1.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name"
+],
+"raw": 0.434
+},
+{
+"term": "fibo-fnd-pas-pas:Client",
+"vocab": "fibo",
+"confidence": 0.464,
+"relation": "closeMatch",
+"signals": {
+"name": 0.92,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name as the alias “client”"
+],
+"raw": 0.39928
+},
+{
+"term": "fibo-fnd-pas-pas:Customer",
+"vocab": "fibo",
+"confidence": 0.464,
+"relation": "closeMatch",
+"signals": {
+"name": 0.92,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name as the alias “customer”"
+],
+"raw": 0.39928
+},
+{
+"term": "fibo-fbc-pas-caa:CustomerAccount",
+"vocab": "fibo",
+"confidence": 0.442,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.888,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.385309
+},
+{
+"term": "fibo-fnd-pas-pas:ClientIdentifier",
+"vocab": "fibo",
+"confidence": 0.27,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.352,
+"head": 0.0,
+"meaning": 0.201,
+"structure": 0.5,
+"gloss": 0.201,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “client”"
+],
+"raw": 0.265517
+},
+{
+"term": "fibo-fnd-pas-pas:CustomerIdentifier",
+"vocab": "fibo",
+"confidence": 0.259,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.328,
+"head": 0.0,
+"meaning": 0.209,
+"structure": 0.5,
+"gloss": 0.209,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “customer”"
+],
+"raw": 0.256826
+},
+{
+"term": "fibo-fbc-pas-caa:InvestmentAccount",
+"vocab": "fibo",
+"confidence": 0.161,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.373,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.16195
+},
+{
+"term": "fibo-fbc-pas-caa:CustomerAccountHolder",
+"vocab": "fibo",
+"confidence": 0.16,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.37,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.16077
+},
+{
+"term": "fibo-loan-spc-crd:CardAccount",
+"vocab": "fibo",
+"confidence": 0.152,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.347,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.150766
+}
+],
+"schema": [
+{
+"term": "schema:Organization",
+"vocab": "schema",
+"confidence": 0.952,
+"relation": "closeMatch",
+"signals": {
+"name": 0.92,
+"head": 0.0,
+"meaning": 0.85,
+"structure": 0.5,
+"gloss": 0.198,
+"mention": 0.85
+},
+"why": [
+"same name as the alias “organization”",
+"our own description names this term"
+],
+"raw": 0.8934
+},
+{
+"term": "schema:BankAccount",
+"vocab": "schema",
+"confidence": 0.163,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.379,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.164279
+},
+{
+"term": "schema:DepositAccount",
+"vocab": "schema",
+"confidence": 0.15,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.343,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.149062
+}
+]
+},
+"cls_00fd943377354006": {
+"fibo": [
+{
+"term": "cmns-org:Capability",
+"vocab": "fibo",
+"confidence": 0.464,
+"relation": "closeMatch",
+"signals": {
+"name": 0.92,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name as the alias “capability”"
+],
+"raw": 0.39928
+},
+{
+"term": "fibo-fnd-law-lcap:ContractualCapability",
+"vocab": "fibo",
+"confidence": 0.169,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.395,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “capability”"
+],
+"raw": 0.171621
+},
+{
+"term": "fibo-sec-dbt-dbti:CallFeature",
+"vocab": "fibo",
+"confidence": 0.165,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.384,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.166843
+},
+{
+"term": "fibo-sec-dbt-dbti:PutFeature",
+"vocab": "fibo",
+"confidence": 0.162,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.377,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.16349
+}
+]
+},
+"cls_ff3b226f1b5548ea": {
+"schema": [
+{
+"term": "schema:PublicationIssue",
+"vocab": "schema",
+"confidence": 0.157,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.362,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.156893
+},
+{
+"term": "schema:ComicIssue",
+"vocab": "schema",
+"confidence": 0.14,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.314,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.136277
+}
+],
+"fibo": [
+{
+"term": "fibo-cae-ce-act:PriorityIssue",
+"vocab": "fibo",
+"confidence": 0.143,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.324,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.140619
+}
+]
+},
+"cls_af29d78aba3249c4": {
+"fibo": [
+{
+"term": "fibo-fnd-aap-ppl:Person",
+"vocab": "fibo",
+"confidence": 0.964,
+"relation": "exactMatch",
+"signals": {
+"name": 1.0,
+"head": 0.0,
+"meaning": 0.682,
+"structure": 0.75,
+"gloss": 0.682,
+"mention": 0.0
+},
+"why": [
+"same name",
+"the definitions use the same words",
+"1 of its properties exist on this term"
+],
+"raw": 0.939349
+},
+{
+"term": "cmns-org:LegalPerson",
+"vocab": "fibo",
+"confidence": 0.155,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.356,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.154622
+}
+],
+"schema": [
+{
+"term": "schema:Person",
+"vocab": "schema",
+"confidence": 0.698,
+"relation": "exactMatch",
+"signals": {
+"name": 1.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name",
+"4 of its properties exist on this term"
+],
+"raw": 0.554
+}
+]
+},
+"cls_bbfcf5ff61544786": {
+"schema": [
+{
+"term": "schema:ExercisePlan",
+"vocab": "schema",
+"confidence": 0.163,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.379,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.164493
+},
+{
+"term": "schema:PlanAction",
+"vocab": "schema",
+"confidence": 0.155,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.357,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.15506
+},
+{
+"term": "schema:FloorPlan",
+"vocab": "schema",
+"confidence": 0.145,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.329,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.142947
+}
+]
+},
+"cls_b6b77cbb54244777": {
+"fibo": [
+{
+"term": "cmns-loc:Region",
+"vocab": "fibo",
+"confidence": 0.519,
+"relation": "exactMatch",
+"signals": {
+"name": 1.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name"
+],
+"raw": 0.434
+},
+{
+"term": "cmns-loc:Territory",
+"vocab": "fibo",
+"confidence": 0.464,
+"relation": "closeMatch",
+"signals": {
+"name": 0.92,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name as the alias “territory”"
+],
+"raw": 0.39928
+},
+{
+"term": "cmns-loc:GeographicRegion",
+"vocab": "fibo",
+"confidence": 0.16,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.371,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.161185
+}
+],
+"schema": [
+{
+"term": "schema:DefinedRegion",
+"vocab": "schema",
+"confidence": 0.18,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.422,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.183264
+}
+]
+},
+"cls_d203d97876ee468e": {
+"schema": [
+{
+"term": "schema:SportsTeam",
+"vocab": "schema",
+"confidence": 0.166,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.387,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.16815
+}
+]
+},
+"cls_be1bddabee7b4158": {
+"schema": [
+{
+"term": "schema:Ticket",
+"vocab": "schema",
+"confidence": 0.612,
+"relation": "exactMatch",
+"signals": {
+"name": 1.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.75,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name",
+"1 of its properties exist on this term"
+],
+"raw": 0.494
+}
+]
+},
+"cls_deab8a6b7fc54bd0": {},
+"cls_0050fd29f9a14a7e": {
+"fibo": [
+{
+"term": "cmns-org:Organization",
+"vocab": "fibo",
+"confidence": 0.809,
+"relation": "broadMatch",
+"signals": {
+"name": 0.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"inherited": 1.0
+},
+"why": [
+"its parent class “account” matches this term"
+],
+"raw": 0.0
+}
+],
+"schema": [
+{
+"term": "schema:Organization",
+"vocab": "schema",
+"confidence": 0.809,
+"relation": "broadMatch",
+"signals": {
+"name": 0.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"inherited": 1.0
+},
+"why": [
+"its parent class “account” matches this term"
+],
+"raw": 0.0
+}
+]
+},
+"cls_8d35e85281dc40da": {
+"fibo": [
+{
+"term": "fibo-fnd-aap-ppl:Person",
+"vocab": "fibo",
+"confidence": 0.819,
+"relation": "broadMatch",
+"signals": {
+"name": 0.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"inherited": 1.0
+},
+"why": [
+"its parent class “person” matches this term"
+],
+"raw": 0.0
+},
+{
+"term": "fibo-fnd-aap-ppl:Contact",
+"vocab": "fibo",
+"confidence": 0.443,
+"relation": "exactMatch",
+"signals": {
+"name": 1.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.3,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name"
+],
+"raw": 0.386
+},
+{
+"term": "fibo-fnd-aap-ppl:ContactRecord",
+"vocab": "fibo",
+"confidence": 0.111,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.326,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.3,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.093603
+}
+],
+"schema": [
+{
+"term": "schema:Person",
+"vocab": "schema",
+"confidence": 0.593,
+"relation": "broadMatch",
+"signals": {
+"name": 0.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"inherited": 1.0
+},
+"why": [
+"its parent class “person” matches this term"
+],
+"raw": 0.0
+},
+{
+"term": "schema:ContactPoint",
+"vocab": "schema",
+"confidence": 0.208,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.349,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.75,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"1 of its properties exist on this term"
+],
+"raw": 0.211268
+},
+{
+"term": "schema:ContactPage",
+"vocab": "schema",
+"confidence": 0.114,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.34,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.3,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.099475
+}
+]
+},
+"cls_9e90671900e44864": {
+"fibo": [
+{
+"term": "fibo-fnd-arr-rep:Request",
+"vocab": "fibo",
+"confidence": 0.798,
+"relation": "broadMatch",
+"signals": {
+"name": 0.555,
+"head": 0.822,
+"meaning": 0.607,
+"structure": 0.5,
+"gloss": 0.607,
+"mention": 0.0
+},
+"why": [
+"“request” is the head of the name: a broader term",
+"the definitions use the same words"
+],
+"raw": 0.638349
+}
+]
+},
+"cls_3e46f66187564995": {},
+"cls_4e875a3634234dc1": {},
+"cls_9d75a2ebd600419c": {
+"fibo": [
+{
+"term": "fibo-fnd-aap-ppl:Person",
+"vocab": "fibo",
+"confidence": 0.819,
+"relation": "broadMatch",
+"signals": {
+"name": 0.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"inherited": 1.0
+},
+"why": [
+"its parent class “person” matches this term"
+],
+"raw": 0.0
+},
+{
+"term": "cmns-pts:Agent",
+"vocab": "fibo",
+"confidence": 0.218,
+"relation": "broadMatch",
+"signals": {
+"name": 0.439,
+"head": 0.775,
+"meaning": 0.0,
+"structure": 0.3,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"“agent” is the head of the name: a broader term"
+],
+"raw": 0.221223
+}
+],
+"schema": [
+{
+"term": "schema:Person",
+"vocab": "schema",
+"confidence": 0.593,
+"relation": "broadMatch",
+"signals": {
+"name": 0.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"inherited": 1.0
+},
+"why": [
+"its parent class “person” matches this term"
+],
+"raw": 0.0
+}
+]
+},
+"prp_34ffc03d3d1b4560": {
+"fibo": [
+{
+"term": "fibo-fbc-pas-caa:hasCorrespondingAccount",
+"vocab": "fibo",
+"confidence": 0.104,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.3,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.3,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.08227
+}
+]
+},
+"prp_b3bc8b12a816493f": {
+"schema": [
+{
+"term": "schema:value",
+"vocab": "schema",
+"confidence": 0.261,
+"relation": "broadMatch",
+"signals": {
+"name": 0.23,
+"head": 0.692,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"“value” is the head of the name: a broader term",
+"its range fits a money value"
+],
+"raw": 0.258238
+}
+]
+},
+"prp_d5eb6ef2582d41c4": {
+"fibo": [
+{
+"term": "cmns-pts:directlyAffects",
+"vocab": "fibo",
+"confidence": 0.16,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.37,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “affect”"
+],
+"raw": 0.160582
+}
+]
+},
+"prp_55070b6f639f4724": {},
+"prp_b5a1f0c71ded4cd6": {
+"schema": [
+{
+"term": "schema:email",
+"vocab": "schema",
+"confidence": 0.698,
+"relation": "exactMatch",
+"signals": {
+"name": 1.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name",
+"its domain fits the match of contact; its range fits a string value"
+],
+"raw": 0.554
+}
+]
+},
+"prp_9d698a1cf9914724": {},
+"prp_475b9b971ba441ee": {
+"schema": [
+{
+"term": "schema:worksFor",
+"vocab": "schema",
+"confidence": 0.65,
+"relation": "closeMatch",
+"signals": {
+"name": 0.92,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name as the alias “work for”",
+"its domain fits the match of contact; its range fits the match of account"
+],
+"raw": 0.51928
+},
+{
+"term": "schema:acquiredFrom",
+"vocab": "schema",
+"confidence": 0.158,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.325,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"its range fits the match of account"
+],
+"raw": 0.159078
+},
+{
+"term": "schema:availableFrom",
+"vocab": "schema",
+"confidence": 0.118,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.449,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.125,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.104849
+},
+{
+"term": "schema:availableAtOrFrom",
+"vocab": "schema",
+"confidence": 0.113,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.378,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.225,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.098082
+},
+{
+"term": "schema:fromLocation",
+"vocab": "schema",
+"confidence": 0.108,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.358,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.225,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.089569
+},
+{
+"term": "schema:originatesFrom",
+"vocab": "schema",
+"confidence": 0.108,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.357,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.225,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.088887
+},
+{
+"term": "schema:ownedFrom",
+"vocab": "schema",
+"confidence": 0.106,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.405,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.125,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.085705
+},
+{
+"term": "schema:validFrom",
+"vocab": "schema",
+"confidence": 0.103,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.395,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.125,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.081354
+},
+{
+"term": "schema:sourcedFrom",
+"vocab": "schema",
+"confidence": 0.102,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.335,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.225,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.079271
+}
+],
+"fibo": [
+{
+"term": "fibo-fnd-org-fm:isEmployedBy",
+"vocab": "fibo",
+"confidence": 0.521,
+"relation": "closeMatch",
+"signals": {
+"name": 0.92,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.65,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name as the alias “employed by”",
+"its domain fits the match of contact"
+],
+"raw": 0.43528
+},
+{
+"term": "cmns-qtu:isDerivedFrom",
+"vocab": "fibo",
+"confidence": 0.17,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.398,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.172543
+},
+{
+"term": "fibo-fnd-dt-oc:isOutputFrom",
+"vocab": "fibo",
+"confidence": 0.163,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.379,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.164681
+},
+{
+"term": "fibo-fnd-pas-pas:buysFrom",
+"vocab": "fibo",
+"confidence": 0.124,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.415,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.225,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.114018
+},
+{
+"term": "fibo-fnd-aap-ppl:isPointOfContactFor",
+"vocab": "fibo",
+"confidence": 0.086,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.31,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “work for”"
+],
+"raw": 0.050452
+},
+{
+"term": "fibo-fnd-acc-cur:isPriceFor",
+"vocab": "fibo",
+"confidence": 0.084,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.301,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “work for”"
+],
+"raw": 0.046728
+}
+]
+},
+"prp_93498f52deac4b1b": {
+"schema": [
+{
+"term": "schema:jobTitle",
+"vocab": "schema",
+"confidence": 0.698,
+"relation": "exactMatch",
+"signals": {
+"name": 1.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name",
+"its domain fits the match of contact; its range fits a enum value"
+],
+"raw": 0.554
+},
+{
+"term": "schema:title",
+"vocab": "schema",
+"confidence": 0.314,
+"relation": "broadMatch",
+"signals": {
+"name": 0.522,
+"head": 0.809,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"“title” is the head of the name: a broader term",
+"its range fits a enum value"
+],
+"raw": 0.298769
+}
+]
+},
+"prp_da37b3eec00748bc": {
+"fibo": [
+{
+"term": "fibo-loan-ln-ln:hasCost",
+"vocab": "fibo",
+"confidence": 0.464,
+"relation": "closeMatch",
+"signals": {
+"name": 0.92,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name as the alias “cost”"
+],
+"raw": 0.39928
+},
+{
+"term": "fibo-der-drc-bsc:hasAdditionalCosts",
+"vocab": "fibo",
+"confidence": 0.282,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.357,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “cost”",
+"its range fits a money value"
+],
+"raw": 0.275013
+},
+{
+"term": "fibo-fnd-acc-cur:hasPrice",
+"vocab": "fibo",
+"confidence": 0.257,
+"relation": "broadMatch",
+"signals": {
+"name": 0.334,
+"head": 0.733,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"“has price” is the head of the name: a broader term"
+],
+"raw": 0.254652
+}
+],
+"schema": [
+{
+"term": "schema:price",
+"vocab": "schema",
+"confidence": 0.425,
+"relation": "broadMatch",
+"signals": {
+"name": 0.334,
+"head": 0.733,
+"meaning": 0.0,
+"structure": 1.0,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"“price” is the head of the name: a broader term",
+"its range fits a money value"
+],
+"raw": 0.374652
+},
+{
+"term": "schema:estimatedCost",
+"vocab": "schema",
+"confidence": 0.257,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.311,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “cost”",
+"its range fits a money value"
+],
+"raw": 0.255148
+}
+]
+},
+"prp_234b023675bf49e3": {
+"fibo": [
+{
+"term": "cmns-loc:hasRegion",
+"vocab": "fibo",
+"confidence": 0.39,
+"relation": "closeMatch",
+"signals": {
+"name": 0.92,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.3,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name as the alias “region”"
+],
+"raw": 0.35128
+}
+],
+"schema": [
+{
+"term": "schema:addressRegion",
+"vocab": "schema",
+"confidence": 0.1,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.371,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “region”"
+],
+"raw": 0.07686
+},
+{
+"term": "schema:eligibleRegion",
+"vocab": "schema",
+"confidence": 0.086,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.307,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “region”"
+],
+"raw": 0.049145
+}
+]
+},
+"prp_8e70f80b664148bf": {
+"schema": [
+{
+"term": "schema:owner",
+"vocab": "schema",
+"confidence": 0.698,
+"relation": "exactMatch",
+"signals": {
+"name": 1.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name",
+"its domain fits the match of ticket; its range fits the match of support agent"
+],
+"raw": 0.554
+}
+],
+"fibo": [
+{
+"term": "fibo-fnd-oac-own:isOwnedBy",
+"vocab": "fibo",
+"confidence": 0.65,
+"relation": "closeMatch",
+"signals": {
+"name": 0.92,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name as the alias “owned by”",
+"its range fits the match of support agent"
+],
+"raw": 0.51928
+},
+{
+"term": "fibo-fnd-oac-oac:isOwnedAndControlledBy",
+"vocab": "fibo",
+"confidence": 0.265,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.326,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “owned by”",
+"its range fits the match of support agent"
+],
+"raw": 0.261392
+},
+{
+"term": "fibo-be-oac-cctl:isWhollyOwnedBy",
+"vocab": "fibo",
+"confidence": 0.124,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.374,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.3,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “owned by”"
+],
+"raw": 0.114173
+},
+{
+"term": "fibo-be-oac-cown:hasBeneficialOwner",
+"vocab": "fibo",
+"confidence": 0.11,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.324,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.3,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.092782
+}
+]
+},
+"prp_f995cb749ef04755": {
+"fibo": [
+{
+"term": "fibo-fbc-dae-gty:hasPriorityLevel",
+"vocab": "fibo",
+"confidence": 0.154,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.355,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.154017
+}
+]
+},
+"prp_526f181bbe5d4a12": {
+"fibo": [
+{
+"term": "cmns-cxtdsg:uses",
+"vocab": "fibo",
+"confidence": 0.464,
+"relation": "closeMatch",
+"signals": {
+"name": 0.92,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name as the alias “use”"
+],
+"raw": 0.39928
+},
+{
+"term": "cmns-sfc:isEnabledBy",
+"vocab": "fibo",
+"confidence": 0.151,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.345,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “enabled”"
+],
+"raw": 0.149925
+},
+{
+"term": "fibo-loan-spc-crd:usesCurrency",
+"vocab": "fibo",
+"confidence": 0.136,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.303,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “use”"
+],
+"raw": 0.131439
+}
+],
+"schema": [
+{
+"term": "schema:educationalUse",
+"vocab": "schema",
+"confidence": 0.095,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.346,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “use”"
+],
+"raw": 0.066173
+},
+{
+"term": "schema:potentialUse",
+"vocab": "schema",
+"confidence": 0.09,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.329,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “use”"
+],
+"raw": 0.058598
+}
+]
+},
+"prp_949457a27a8b4d2d": {
+"fibo": [
+{
+"term": "fibo-fbc-fct-breg:hasRenewalDate",
+"vocab": "fibo",
+"confidence": 0.519,
+"relation": "exactMatch",
+"signals": {
+"name": 1.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name"
+],
+"raw": 0.434
+},
+{
+"term": "cmns-dt:hasDate",
+"vocab": "fibo",
+"confidence": 0.24,
+"relation": "broadMatch",
+"signals": {
+"name": 0.229,
+"head": 0.692,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"“has date” is the head of the name: a broader term"
+],
+"raw": 0.240148
+}
+]
+},
+"prp_b6da90f45d2a4f22": {
+"fibo": [
+{
+"term": "fibo-fnd-dt-fd:hasCount",
+"vocab": "fibo",
+"confidence": 0.279,
+"relation": "broadMatch",
+"signals": {
+"name": 0.46,
+"head": 0.784,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"“has count” is the head of the name: a broader term"
+],
+"raw": 0.272185
+}
+],
+"schema": [
+{
+"term": "schema:seatNumber",
+"vocab": "schema",
+"confidence": 0.105,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.376,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.175,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “seat”"
+],
+"raw": 0.08515
+},
+{
+"term": "schema:seatSection",
+"vocab": "schema",
+"confidence": 0.091,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.318,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.175,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “seat”"
+],
+"raw": 0.059903
+},
+{
+"term": "schema:ticketedSeat",
+"vocab": "schema",
+"confidence": 0.087,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.301,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.175,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “seat”"
+],
+"raw": 0.052763
+}
+]
+},
+"prp_f9debb2a722e4336": {},
+"prp_54dcbc443d514857": {
+"schema": [
+{
+"term": "schema:status",
+"vocab": "schema",
+"confidence": 0.547,
+"relation": "exactMatch",
+"signals": {
+"name": 1.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name",
+"its range fits a enum value"
+],
+"raw": 0.452
+},
+{
+"term": "schema:eventStatus",
+"vocab": "schema",
+"confidence": 0.208,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.445,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"its range fits a enum value"
+],
+"raw": 0.211314
+},
+{
+"term": "schema:actionStatus",
+"vocab": "schema",
+"confidence": 0.206,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.441,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"its range fits a enum value"
+],
+"raw": 0.209505
+},
+{
+"term": "schema:paymentStatus",
+"vocab": "schema",
+"confidence": 0.204,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.438,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"its range fits a enum value"
+],
+"raw": 0.208124
+},
+{
+"term": "schema:legalStatus",
+"vocab": "schema",
+"confidence": 0.202,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.432,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"its range fits a enum value"
+],
+"raw": 0.205505
+},
+{
+"term": "schema:orderStatus",
+"vocab": "schema",
+"confidence": 0.187,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.397,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"its range fits a enum value"
+],
+"raw": 0.190153
+},
+{
+"term": "schema:reservationStatus",
+"vocab": "schema",
+"confidence": 0.168,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.351,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"its range fits a enum value"
+],
+"raw": 0.170446
+},
+{
+"term": "schema:certificationStatus",
+"vocab": "schema",
+"confidence": 0.163,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.336,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"its range fits a enum value"
+],
+"raw": 0.164025
+},
+{
+"term": "schema:incentiveStatus",
+"vocab": "schema",
+"confidence": 0.158,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.324,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"its range fits a enum value"
+],
+"raw": 0.158585
+},
+{
+"term": "schema:serverStatus",
+"vocab": "schema",
+"confidence": 0.151,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.305,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"its range fits a enum value"
+],
+"raw": 0.150158
+}
+],
+"fibo": [
+{
+"term": "fibo-fbc-fct-breg:hasEntityStatus",
+"vocab": "fibo",
+"confidence": 0.192,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.45,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.195294
+},
+{
+"term": "fibo-fbc-fct-breg:hasRegistrationStatus",
+"vocab": "fibo",
+"confidence": 0.158,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.365,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.158447
+},
+{
+"term": "fibo-sec-eq-eq:hasSharePaymentStatus",
+"vocab": "fibo",
+"confidence": 0.143,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.323,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.140191
+}
+]
+},
+"prp_ddbe81d37bb64627": {
+"fibo": [
+{
+"term": "cmns-pts:actsOn",
+"vocab": "fibo",
+"confidence": 0.175,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.41,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “on”"
+],
+"raw": 0.177854
+},
+{
+"term": "fibo-fbc-dae-dbt:isBasedOn",
+"vocab": "fibo",
+"confidence": 0.174,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.407,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “on”"
+],
+"raw": 0.176565
+},
+{
+"term": "fibo-fnd-law-lcap:isConferredOn",
+"vocab": "fibo",
+"confidence": 0.136,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.301,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “on”"
+],
+"raw": 0.13084
+},
+{
+"term": "fibo-fbc-dae-dbt:isInterestOn",
+"vocab": "fibo",
+"confidence": 0.114,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.423,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “on”"
+],
+"raw": 0.099536
+},
+{
+"term": "fibo-fnd-arr-rep:reportsOn",
+"vocab": "fibo",
+"confidence": 0.095,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.349,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “on”"
+],
+"raw": 0.067622
+},
+{
+"term": "fibo-sec-sec-lst:isTradedOn",
+"vocab": "fibo",
+"confidence": 0.094,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.344,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “on”"
+],
+"raw": 0.065223
+},
+{
+"term": "fibo-ind-fx-fx:isPremiumOn",
+"vocab": "fibo",
+"confidence": 0.093,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.339,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “on”"
+],
+"raw": 0.063025
+}
+],
+"schema": [
+{
+"term": "schema:isBasedOn",
+"vocab": "schema",
+"confidence": 0.11,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.407,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “on”"
+],
+"raw": 0.092565
+},
+{
+"term": "schema:isStoreOn",
+"vocab": "schema",
+"confidence": 0.097,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.357,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “on”"
+],
+"raw": 0.07089
+},
+{
+"term": "schema:publishedOn",
+"vocab": "schema",
+"confidence": 0.096,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.353,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “on”"
+],
+"raw": 0.06933
+},
+{
+"term": "schema:exercisePlan",
+"vocab": "schema",
+"confidence": 0.095,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.349,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “plan”"
+],
+"raw": 0.067333
+},
+{
+"term": "schema:addOn",
+"vocab": "schema",
+"confidence": 0.089,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.322,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “on”"
+],
+"raw": 0.055694
+},
+{
+"term": "schema:isPlanForApartment",
+"vocab": "schema",
+"confidence": 0.087,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.315,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “plan”"
+],
+"raw": 0.052794
+}
+]
+},
+"prp_9e88d2a33c9d4bd0": {
+"schema": [
+{
+"term": "schema:memberOf",
+"vocab": "schema",
+"confidence": 0.65,
+"relation": "closeMatch",
+"signals": {
+"name": 0.92,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name as the alias “member of”",
+"its domain fits the match of support agent"
+],
+"raw": 0.51928
+},
+{
+"term": "schema:inSupportOf",
+"vocab": "schema",
+"confidence": 0.168,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.585,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “member of”"
+],
+"raw": 0.169837
+},
+{
+"term": "schema:sportsTeam",
+"vocab": "schema",
+"confidence": 0.105,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.387,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.08415
+},
+{
+"term": "schema:homeTeam",
+"vocab": "schema",
+"confidence": 0.103,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.379,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.080477
+},
+{
+"term": "schema:awayTeam",
+"vocab": "schema",
+"confidence": 0.091,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.33,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.059365
+},
+{
+"term": "schema:member",
+"vocab": "schema",
+"confidence": 0.088,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.319,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “member of”"
+],
+"raw": 0.054644
+}
+],
+"fibo": [
+{
+"term": "cmns-col:isMemberOf",
+"vocab": "fibo",
+"confidence": 0.464,
+"relation": "closeMatch",
+"signals": {
+"name": 0.92,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name as the alias “member of”"
+],
+"raw": 0.39928
+},
+{
+"term": "cmns-col:hasMember",
+"vocab": "fibo",
+"confidence": 0.142,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.319,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “member of”"
+],
+"raw": 0.138644
+},
+{
+"term": "fibo-be-oac-cpty:isControllingMemberOf",
+"vocab": "fibo",
+"confidence": 0.11,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.406,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “member of”"
+],
+"raw": 0.092159
+},
+{
+"term": "fibo-be-plc-plc:isManagingMemberOf",
+"vocab": "fibo",
+"confidence": 0.105,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.388,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “member of”"
+],
+"raw": 0.08439
+}
+]
+}
+},
+"insurance_claims": {
+"cls_9763c52bc4a34b1f": {
+"fibo": [
+{
+"term": "fibo-fnd-law-lcap:Claim",
+"vocab": "fibo",
+"confidence": 0.519,
+"relation": "exactMatch",
+"signals": {
+"name": 1.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name"
+],
+"raw": 0.434
+},
+{
+"term": "fibo-fnd-arr-rep:Report",
+"vocab": "fibo",
+"confidence": 0.251,
+"relation": "broadMatch",
+"signals": {
+"name": 0.42,
+"head": 0.72,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"“report” is the head of the name: a broader term"
+],
+"raw": 0.250041
+}
+],
+"schema": [
+{
+"term": "schema:Claim",
+"vocab": "schema",
+"confidence": 0.519,
+"relation": "exactMatch",
+"signals": {
+"name": 1.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name"
+],
+"raw": 0.434
+},
+{
+"term": "schema:Report",
+"vocab": "schema",
+"confidence": 0.251,
+"relation": "broadMatch",
+"signals": {
+"name": 0.42,
+"head": 0.72,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"“report” is the head of the name: a broader term"
+],
+"raw": 0.250041
+},
+{
+"term": "schema:ClaimReview",
+"vocab": "schema",
+"confidence": 0.14,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.313,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.135843
+}
+]
+},
+"cls_1e6b40ab54624c01": {
+"fibo": [
+{
+"term": "fibo-fnd-pas-pas:Supplier",
+"vocab": "fibo",
+"confidence": 0.464,
+"relation": "closeMatch",
+"signals": {
+"name": 0.92,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name as the alias “supplier”"
+],
+"raw": 0.39928
+}
+],
+"schema": [
+{
+"term": "schema:AutoBodyShop",
+"vocab": "schema",
+"confidence": 0.19,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.447,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “body shop”"
+],
+"raw": 0.193782
+},
+{
+"term": "schema:GeneralContractor",
+"vocab": "schema",
+"confidence": 0.188,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.442,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.192
+},
+{
+"term": "schema:RoofingContractor",
+"vocab": "schema",
+"confidence": 0.153,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.352,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.152812
+}
+]
+},
+"cls_0967e8ef07654679": {},
+"cls_9326ad69d1be4238": {
+"schema": [
+{
+"term": "schema:GovernmentOffice",
+"vocab": "schema",
+"confidence": 0.169,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.394,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.170809
+},
+{
+"term": "schema:PostOffice",
+"vocab": "schema",
+"confidence": 0.152,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.349,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.151326
+},
+{
+"term": "schema:PhysiciansOffice",
+"vocab": "schema",
+"confidence": 0.139,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.312,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.135199
+}
+],
+"fibo": [
+{
+"term": "fibo-be-fct-fct:FamilyOffice",
+"vocab": "fibo",
+"confidence": 0.153,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.352,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.152646
+}
+]
+},
+"cls_7061155c91ce4e72": {
+"fibo": [
+{
+"term": "cmns-pts:Party",
+"vocab": "fibo",
+"confidence": 0.519,
+"relation": "exactMatch",
+"signals": {
+"name": 1.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name"
+],
+"raw": 0.434
+},
+{
+"term": "fibo-fnd-agr-ctr:ContractParty",
+"vocab": "fibo",
+"confidence": 0.153,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.353,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.153027
+},
+{
+"term": "fibo-der-drc-swp:SwapParty",
+"vocab": "fibo",
+"confidence": 0.136,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.303,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.131393
+},
+{
+"term": "fibo-be-oac-exec:PrincipalParty",
+"vocab": "fibo",
+"confidence": 0.136,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.302,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.131185
+}
+]
+},
+"cls_dbbc2b357f57409d": {
+"fibo": [
+{
+"term": "fibo-fbc-dae-gty:InsurancePolicy",
+"vocab": "fibo",
+"confidence": 0.881,
+"relation": "closeMatch",
+"signals": {
+"name": 0.894,
+"head": 0.0,
+"meaning": 0.48,
+"structure": 0.5,
+"gloss": 0.48,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"the definitions use the same words"
+],
+"raw": 0.736928
+},
+{
+"term": "fibo-fnd-law-lcap:Policy",
+"vocab": "fibo",
+"confidence": 0.519,
+"relation": "exactMatch",
+"signals": {
+"name": 1.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name"
+],
+"raw": 0.434
+},
+{
+"term": "fibo-fnd-law-lcap:ReportingPolicy",
+"vocab": "fibo",
+"confidence": 0.162,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.377,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.163702
+}
+]
+},
+"cls_20b7dae8c6974530": {
+"fibo": [
+{
+"term": "cmns-pts:Party",
+"vocab": "fibo",
+"confidence": 0.441,
+"relation": "broadMatch",
+"signals": {
+"name": 0.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"inherited": 1.0
+},
+"why": [
+"its parent class “party” matches this term"
+],
+"raw": 0.0
+}
+]
+},
+"cls_d634233933944b79": {
+"fibo": [
+{
+"term": "fibo-fbc-dae-gty:InsurancePolicy",
+"vocab": "fibo",
+"confidence": 0.749,
+"relation": "broadMatch",
+"signals": {
+"name": 0.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"inherited": 1.0
+},
+"why": [
+"its parent class “policy” matches this term"
+],
+"raw": 0.0
+},
+{
+"term": "fibo-fnd-law-lcap:Policy",
+"vocab": "fibo",
+"confidence": 0.519,
+"relation": "broadMatch",
+"signals": {
+"name": 0.428,
+"head": 0.771,
+"meaning": 0.85,
+"structure": 0.3,
+"gloss": 0.0,
+"mention": 0.85
+},
+"why": [
+"“policy” is the head of the name: a broader term",
+"our own description names this term",
+"“policy”, its parent, already preferred another term"
+],
+"raw": 0.434
+}
+]
+},
+"cls_9dd82b4520284025": {
+"fibo": [
+{
+"term": "fibo-fbc-dae-gty:InsurancePolicy",
+"vocab": "fibo",
+"confidence": 0.749,
+"relation": "broadMatch",
+"signals": {
+"name": 0.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"inherited": 1.0
+},
+"why": [
+"its parent class “policy” matches this term"
+],
+"raw": 0.0
+},
+{
+"term": "fibo-fnd-law-lcap:Policy",
+"vocab": "fibo",
+"confidence": 0.519,
+"relation": "broadMatch",
+"signals": {
+"name": 0.542,
+"head": 0.778,
+"meaning": 0.85,
+"structure": 0.3,
+"gloss": 0.0,
+"mention": 0.85
+},
+"why": [
+"“policy” is the head of the name: a broader term",
+"our own description names this term",
+"“policy”, its parent, already preferred another term"
+],
+"raw": 0.434
+}
+]
+},
+"cls_017e82a2025c452c": {
+"fibo": [
+{
+"term": "fibo-fbc-dae-gty:Policyholder",
+"vocab": "fibo",
+"confidence": 0.929,
+"relation": "exactMatch",
+"signals": {
+"name": 1.0,
+"head": 0.0,
+"meaning": 0.673,
+"structure": 0.3,
+"gloss": 0.673,
+"mention": 0.0
+},
+"why": [
+"same name",
+"the definitions use the same words"
+],
+"raw": 0.827639
+},
+{
+"term": "cmns-pts:Party",
+"vocab": "fibo",
+"confidence": 0.441,
+"relation": "broadMatch",
+"signals": {
+"name": 0.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"inherited": 1.0
+},
+"why": [
+"its parent class “party” matches this term"
+],
+"raw": 0.0
+},
+{
+"term": "fibo-be-oac-exec:BoardMember",
+"vocab": "fibo",
+"confidence": 0.41,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.301,
+"head": 0.0,
+"meaning": 0.595,
+"structure": 0.3,
+"gloss": 0.595,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “member”",
+"the definitions use the same words"
+],
+"raw": 0.364704
+},
+{
+"term": "cmns-org:OrganizationMember",
+"vocab": "fibo",
+"confidence": 0.294,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.415,
+"head": 0.0,
+"meaning": 0.246,
+"structure": 0.3,
+"gloss": 0.246,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “member”"
+],
+"raw": 0.284389
+}
+]
+},
+"prp_8718e0a994414fcc": {},
+"prp_6ee98b64a6c84881": {
+"fibo": [
+{
+"term": "fibo-loan-ln-ln:hasCost",
+"vocab": "fibo",
+"confidence": 0.464,
+"relation": "closeMatch",
+"signals": {
+"name": 0.92,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name as the alias “cost”"
+],
+"raw": 0.39928
+},
+{
+"term": "fibo-ind-mkt-bas:hasPremium",
+"vocab": "fibo",
+"confidence": 0.304,
+"relation": "broadMatch",
+"signals": {
+"name": 0.472,
+"head": 0.789,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"“has premium” is the head of the name: a broader term",
+"its range fits a money value"
+],
+"raw": 0.291905
+},
+{
+"term": "fibo-der-drc-bsc:hasAdditionalCosts",
+"vocab": "fibo",
+"confidence": 0.282,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.357,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “cost”",
+"its range fits a money value"
+],
+"raw": 0.275013
+}
+],
+"schema": [
+{
+"term": "schema:estimatedCost",
+"vocab": "schema",
+"confidence": 0.257,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.311,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “cost”",
+"its range fits a money value"
+],
+"raw": 0.255148
+}
+]
+},
+"prp_134aeba29a4b434b": {
+"schema": [
+{
+"term": "schema:rangeIncludes",
+"vocab": "schema",
+"confidence": 0.143,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.323,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “include”"
+],
+"raw": 0.140302
+}
+]
+},
+"prp_84ab92400b4b467e": {
+"schema": [
+{
+"term": "schema:amount",
+"vocab": "schema",
+"confidence": 0.288,
+"relation": "broadMatch",
+"signals": {
+"name": 0.382,
+"head": 0.753,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"“amount” is the head of the name: a broader term",
+"its range fits a money value"
+],
+"raw": 0.279391
+}
+],
+"fibo": [
+{
+"term": "fibo-fnd-acc-cur:hasAmount",
+"vocab": "fibo",
+"confidence": 0.265,
+"relation": "broadMatch",
+"signals": {
+"name": 0.382,
+"head": 0.753,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"“has amount” is the head of the name: a broader term"
+],
+"raw": 0.261391
+}
+]
+},
+"prp_01af93e12ac240ff": {},
+"prp_ae114119953f48af": {
+"schema": [
+{
+"term": "schema:email",
+"vocab": "schema",
+"confidence": 0.698,
+"relation": "exactMatch",
+"signals": {
+"name": 1.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name",
+"its range fits a string value"
+],
+"raw": 0.554
+}
+]
+},
+"prp_841a6c3e5adb443d": {},
+"prp_48ab22e4d7524618": {
+"fibo": [
+{
+"term": "fibo-fbc-fct-breg:hasExpiryDate",
+"vocab": "fibo",
+"confidence": 0.519,
+"relation": "exactMatch",
+"signals": {
+"name": 1.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name"
+],
+"raw": 0.434
+},
+{
+"term": "cmns-dt:hasDate",
+"vocab": "fibo",
+"confidence": 0.248,
+"relation": "broadMatch",
+"signals": {
+"name": 0.281,
+"head": 0.713,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"“has date” is the head of the name: a broader term"
+],
+"raw": 0.247383
+}
+],
+"schema": [
+{
+"term": "schema:expires",
+"vocab": "schema",
+"confidence": 0.255,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.308,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"shares words with the alias “expire on”",
+"its range fits a date value"
+],
+"raw": 0.253556
+}
+]
+},
+"prp_9edaf5f5f1004edd": {},
+"prp_d8bcfad34b3e4642": {},
+"prp_1cf36a1389714a44": {
+"schema": [
+{
+"term": "schema:underName",
+"vocab": "schema",
+"confidence": 0.085,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.303,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.047362
+}
+]
+},
+"prp_a5c7e77226fd41a8": {},
+"prp_3d01134bf77940eb": {
+"fibo": [
+{
+"term": "fibo-fnd-rel-rel:isHeldBy",
+"vocab": "fibo",
+"confidence": 0.464,
+"relation": "closeMatch",
+"signals": {
+"name": 0.92,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name as the alias “held by”"
+],
+"raw": 0.39928
+},
+{
+"term": "cmns-dsg:isNameOf",
+"vocab": "fibo",
+"confidence": 0.157,
+"relation": "broadMatch",
+"signals": {
+"name": 0.355,
+"head": 0.694,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"“is name of” is the head of the name: a broader term"
+],
+"raw": 0.157021
+}
+]
+},
+"prp_2451c1bc4efa4434": {
+"fibo": [
+{
+"term": "fibo-fnd-arr-rt:hasRating",
+"vocab": "fibo",
+"confidence": 0.519,
+"relation": "exactMatch",
+"signals": {
+"name": 1.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name"
+],
+"raw": 0.434
+}
+],
+"schema": [
+{
+"term": "schema:ratingValue",
+"vocab": "schema",
+"confidence": 0.295,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.38,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"its range fits a integer value"
+],
+"raw": 0.285021
+},
+{
+"term": "schema:bestRating",
+"vocab": "schema",
+"confidence": 0.272,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.338,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 1.0,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"its range fits a integer value"
+],
+"raw": 0.266778
+},
+{
+"term": "schema:contentRating",
+"vocab": "schema",
+"confidence": 0.116,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.402,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.2,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.102329
+},
+{
+"term": "schema:reviewRating",
+"vocab": "schema",
+"confidence": 0.106,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.365,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.2,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.086301
+},
+{
+"term": "schema:certificationRating",
+"vocab": "schema",
+"confidence": 0.1,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.342,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.2,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.076405
+},
+{
+"term": "schema:aggregateRating",
+"vocab": "schema",
+"confidence": 0.097,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.327,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.2,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.069826
+},
+{
+"term": "schema:starRating",
+"vocab": "schema",
+"confidence": 0.091,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.305,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.2,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.060417
+}
+]
+},
+"prp_d7fe2b79247e4eb2": {
+"schema": [
+{
+"term": "schema:status",
+"vocab": "schema",
+"confidence": 0.547,
+"relation": "exactMatch",
+"signals": {
+"name": 1.0,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"same name",
+"its range fits a enum value"
+],
+"raw": 0.452
+},
+{
+"term": "schema:eventStatus",
+"vocab": "schema",
+"confidence": 0.208,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.445,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"its range fits a enum value"
+],
+"raw": 0.211314
+},
+{
+"term": "schema:actionStatus",
+"vocab": "schema",
+"confidence": 0.206,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.441,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"its range fits a enum value"
+],
+"raw": 0.209505
+},
+{
+"term": "schema:paymentStatus",
+"vocab": "schema",
+"confidence": 0.204,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.438,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"its range fits a enum value"
+],
+"raw": 0.208124
+},
+{
+"term": "schema:legalStatus",
+"vocab": "schema",
+"confidence": 0.202,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.432,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"its range fits a enum value"
+],
+"raw": 0.205505
+},
+{
+"term": "schema:orderStatus",
+"vocab": "schema",
+"confidence": 0.187,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.397,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"its range fits a enum value"
+],
+"raw": 0.190153
+},
+{
+"term": "schema:reservationStatus",
+"vocab": "schema",
+"confidence": 0.168,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.351,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"its range fits a enum value"
+],
+"raw": 0.170446
+},
+{
+"term": "schema:certificationStatus",
+"vocab": "schema",
+"confidence": 0.163,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.336,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"its range fits a enum value"
+],
+"raw": 0.164025
+},
+{
+"term": "schema:incentiveStatus",
+"vocab": "schema",
+"confidence": 0.158,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.324,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"its range fits a enum value"
+],
+"raw": 0.158585
+},
+{
+"term": "schema:serverStatus",
+"vocab": "schema",
+"confidence": 0.151,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.305,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.575,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words",
+"its range fits a enum value"
+],
+"raw": 0.150158
+}
+],
+"fibo": [
+{
+"term": "fibo-fbc-fct-breg:hasEntityStatus",
+"vocab": "fibo",
+"confidence": 0.192,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.45,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.195294
+},
+{
+"term": "fibo-fbc-fct-breg:hasRegistrationStatus",
+"vocab": "fibo",
+"confidence": 0.158,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.365,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.5,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.158447
+},
+{
+"term": "fibo-sec-eq-eq:hasSharePaymentStatus",
+"vocab": "fibo",
+"confidence": 0.089,
+"relation": "relatedMatch",
+"signals": {
+"name": 0.323,
+"head": 0.0,
+"meaning": 0.0,
+"structure": 0.15,
+"gloss": 0.0,
+"mention": 0.0
+},
+"why": [
+"the names share words"
+],
+"raw": 0.056191
+}
+]
+}
+}
+}

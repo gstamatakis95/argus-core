@@ -1,0 +1,766 @@
+{
+ "version": "0.1.0",
+ "seq": 36,
+ "classes": [
+  {
+   "id": "cls_8a76173fd1c74b19",
+   "label": "account",
+   "definition": "An organization that pays for a subscription.",
+   "aliases": [
+    "client",
+    "customer",
+    "organization"
+   ],
+   "parent": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [],
+   "key": null,
+   "examples": [
+    "Brightwater Energy",
+    "Carebase",
+    "DeskPilot"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_deab8a6b7fc54bd0",
+   "label": "bug",
+   "definition": "An issue caused by a fault in the software.",
+   "aliases": [
+    "defect"
+   ],
+   "parent": "cls_ff3b226f1b5548ea",
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [],
+   "key": null,
+   "examples": [
+    "BUG-338"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_0050fd29f9a14a7e",
+   "label": "competitor",
+   "definition": "An organization that sells a product competing with ours.",
+   "aliases": [
+    "rival vendor"
+   ],
+   "parent": "cls_8a76173fd1c74b19",
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [],
+   "key": null,
+   "examples": [
+    "Carebase",
+    "DeskPilot",
+    "HelpHive"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_8d35e85281dc40da",
+   "label": "contact",
+   "definition": "A person who works at an account and talks to us.",
+   "aliases": [
+    "stakeholder"
+   ],
+   "parent": "cls_af29d78aba3249c4",
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [
+    "cls_9d75a2ebd600419c"
+   ],
+   "key": "prp_b5a1f0c71ded4cd6",
+   "examples": [
+    "Aisha Mensah",
+    "Aisha Rahimi",
+    "Dana Mensah"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_00fd943377354006",
+   "label": "feature",
+   "definition": "A unit of product functionality.",
+   "aliases": [
+    "capability"
+   ],
+   "parent": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [],
+   "key": null,
+   "examples": [
+    "Audit Log",
+    "Auto Triage",
+    "Bulk Export"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_9e90671900e44864",
+   "label": "feature request",
+   "definition": "An issue that asks for functionality that does not exist yet.",
+   "aliases": [
+    "enhancement request"
+   ],
+   "parent": "cls_ff3b226f1b5548ea",
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [],
+   "key": null,
+   "examples": [
+    "FR-2291",
+    "FR-4563",
+    "FR-9579"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_3e46f66187564995",
+   "label": "integration",
+   "definition": "A feature that links our product to a third-party system.",
+   "aliases": [
+    "connector"
+   ],
+   "parent": "cls_00fd943377354006",
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [],
+   "key": null,
+   "examples": [
+    "Jiraffe",
+    "Pagerlink",
+    "Salesbridge"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_ff3b226f1b5548ea",
+   "label": "issue",
+   "definition": "Something wrong or missing in the product.",
+   "aliases": [
+    "problem"
+   ],
+   "parent": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [],
+   "key": null,
+   "examples": [
+    "BUG-3665",
+    "INC-4385"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_4e875a3634234dc1",
+   "label": "outage",
+   "definition": "An issue where a service is unavailable.",
+   "aliases": [
+    "incident"
+   ],
+   "parent": "cls_ff3b226f1b5548ea",
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [],
+   "key": null,
+   "examples": [
+    "INC-1831",
+    "INC-4385"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_af29d78aba3249c4",
+   "label": "person",
+   "definition": "A human being we interact with.",
+   "aliases": [],
+   "parent": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [],
+   "key": null,
+   "examples": [
+    "Aisha Rahimi",
+    "Luca Whitfield",
+    "Tomas Duarte"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_bbfcf5ff61544786",
+   "label": "plan",
+   "definition": "A priced bundle of features that an account subscribes to.",
+   "aliases": [
+    "subscription tier"
+   ],
+   "parent": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [],
+   "key": null,
+   "examples": [
+    "Apex",
+    "Launch",
+    "Scale"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_b6b77cbb54244777",
+   "label": "region",
+   "definition": "A sales geography.",
+   "aliases": [
+    "territory"
+   ],
+   "parent": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [],
+   "key": null,
+   "examples": [
+    "APAC",
+    "EMEA",
+    "LATAM"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_9d75a2ebd600419c",
+   "label": "support agent",
+   "definition": "A person on our staff who handles tickets.",
+   "aliases": [
+    "support rep"
+   ],
+   "parent": "cls_af29d78aba3249c4",
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [
+    "cls_8d35e85281dc40da"
+   ],
+   "key": null,
+   "examples": [
+    "Anika Ishikawa",
+    "Bruno Petrov",
+    "Luca Whitfield"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_d203d97876ee468e",
+   "label": "team",
+   "definition": "A group of our staff.",
+   "aliases": [
+    "squad"
+   ],
+   "parent": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [],
+   "key": null,
+   "examples": [
+    "Billing",
+    "Onboarding",
+    "Platform"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "cls_be1bddabee7b4158",
+   "label": "ticket",
+   "definition": "A support record opened for an account.",
+   "aliases": [
+    "case"
+   ],
+   "parent": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "disjoint_with": [],
+   "key": null,
+   "examples": [
+    "TCK-1762",
+    "TCK-2328",
+    "TCK-3057"
+   ],
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  }
+ ],
+ "properties": [
+  {
+   "id": "prp_34ffc03d3d1b4560",
+   "kind": "object",
+   "label": "account",
+   "domain": "cls_be1bddabee7b4158",
+   "range": "cls_8a76173fd1c74b19",
+   "definition": "Relates things as in: | TCK-4664 | Juniper Labs | Luca Whitfield | low | resolved |",
+   "aliases": [
+    "came in from",
+    "opened by",
+    "raised by",
+    "~opened",
+    "~raised"
+   ],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_b3bc8b12a816493f",
+   "kind": "data",
+   "label": "annual contract value",
+   "domain": "cls_8a76173fd1c74b19",
+   "range": "money",
+   "definition": "Relates things as in: Yeah, our annual contract value is USD 206,000.",
+   "aliases": [
+    "pays"
+   ],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_d5eb6ef2582d41c4",
+   "kind": "object",
+   "label": "breaks",
+   "domain": "cls_ff3b226f1b5548ea",
+   "range": "cls_00fd943377354006",
+   "definition": "Relates things as in: FR-2291 breaks the feature Auto Triage.",
+   "aliases": [
+    "affects",
+    "impacts",
+    "~affected by"
+   ],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_55070b6f639f4724",
+   "kind": "object",
+   "label": "comparing us with",
+   "domain": "cls_8a76173fd1c74b19",
+   "range": "cls_0050fd29f9a14a7e",
+   "definition": "Relates things as in: Ironclad Retail is comparing us with HelpHive.",
+   "aliases": [
+    "evaluating",
+    "got a quote from"
+   ],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_b5a1f0c71ded4cd6",
+   "kind": "data",
+   "label": "email",
+   "domain": "cls_8d35e85281dc40da",
+   "range": "string",
+   "definition": "Relates things as in: From what I can see, my email is [EMAIL_0648612e].",
+   "aliases": [],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_9d698a1cf9914724",
+   "kind": "data",
+   "label": "filed on",
+   "domain": "cls_be1bddabee7b4158",
+   "range": "date",
+   "definition": "Relates things as in: TCK-7580 was filed on 2026-11-20.",
+   "aliases": [],
+   "cardinality": "many",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_475b9b971ba441ee",
+   "kind": "object",
+   "label": "from",
+   "domain": "cls_8d35e85281dc40da",
+   "range": "cls_8a76173fd1c74b19",
+   "definition": "Relates things as in: | Elena Lindqvist | Ironclad Retail | CTO | [EMAIL_ce40153f] |",
+   "aliases": [
+    "account",
+    "employed by",
+    "works at",
+    "works for"
+   ],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_93498f52deac4b1b",
+   "kind": "data",
+   "label": "job title",
+   "domain": "cls_8d35e85281dc40da",
+   "range": "enum",
+   "definition": "Relates things as in: And my job title is IT Director, by the way.",
+   "aliases": [],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [
+    "cto",
+    "head of support",
+    "it director",
+    "operations manager",
+    "procurement lead"
+   ],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_da37b3eec00748bc",
+   "kind": "data",
+   "label": "monthly price",
+   "domain": "cls_bbfcf5ff61544786",
+   "range": "money",
+   "definition": "Relates things as in: | Apex | $8,000 |",
+   "aliases": [
+    "costs"
+   ],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_234b023675bf49e3",
+   "kind": "object",
+   "label": "operates out of",
+   "domain": "cls_8a76173fd1c74b19",
+   "range": "cls_b6b77cbb54244777",
+   "definition": "Relates things as in: Juniper Media is based in EMEA.",
+   "aliases": [
+    "based in",
+    "located in",
+    "region"
+   ],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_8e70f80b664148bf",
+   "kind": "object",
+   "label": "owner",
+   "domain": "cls_be1bddabee7b4158",
+   "range": "cls_9d75a2ebd600419c",
+   "definition": "Relates things as in: Luca Whitfield is handling TCK-6163.",
+   "aliases": [
+    "assigned to",
+    "owned by",
+    "sits with",
+    "~handling"
+   ],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_f995cb749ef04755",
+   "kind": "data",
+   "label": "priority",
+   "domain": "cls_be1bddabee7b4158",
+   "range": "enum",
+   "definition": "Relates things as in: | TCK-4664 | Juniper Labs | Luca Whitfield | low | resolved |",
+   "aliases": [],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [
+    "high",
+    "low",
+    "medium",
+    "urgent"
+   ],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_526f181bbe5d4a12",
+   "kind": "object",
+   "label": "relies on",
+   "domain": "cls_8a76173fd1c74b19",
+   "range": "cls_00fd943377354006",
+   "definition": "Relates things as in: Lumen Freight has enabled Auto Triage.",
+   "aliases": [
+    "enabled",
+    "try",
+    "uses",
+    "~enable for",
+    "~used by"
+   ],
+   "cardinality": "many",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_949457a27a8b4d2d",
+   "kind": "data",
+   "label": "renewal date",
+   "domain": "cls_8a76173fd1c74b19",
+   "range": "date",
+   "definition": "Relates things as in: So we renew on March 18, 2027.",
+   "aliases": [
+    "renews on"
+   ],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_b6da90f45d2a4f22",
+   "kind": "data",
+   "label": "seat count",
+   "domain": "cls_8a76173fd1c74b19",
+   "range": "integer",
+   "definition": "Relates things as in: We are licensed for 562 seats.",
+   "aliases": [
+    "seats"
+   ],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_f9debb2a722e4336",
+   "kind": "data",
+   "label": "severity",
+   "domain": "cls_ff3b226f1b5548ea",
+   "range": "string",
+   "definition": "Relates things as in: The severity of INC-8167 is major.",
+   "aliases": [],
+   "cardinality": "many",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_54dcbc443d514857",
+   "kind": "data",
+   "label": "status",
+   "domain": "cls_be1bddabee7b4158",
+   "range": "enum",
+   "definition": "Relates things as in: | TCK-4664 | Juniper Labs | Luca Whitfield | low | resolved |",
+   "aliases": [],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [
+    "open",
+    "pending",
+    "resolved"
+   ],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_ddbe81d37bb64627",
+   "kind": "object",
+   "label": "subscribes to",
+   "domain": "cls_8a76173fd1c74b19",
+   "range": "cls_bbfcf5ff61544786",
+   "definition": "Relates things as in: They moved to Launch.",
+   "aliases": [
+    "moved to",
+    "on",
+    "plan",
+    "signed up for",
+    "switch to",
+    "upgraded to"
+   ],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "id": "prp_9e88d2a33c9d4bd0",
+   "kind": "object",
+   "label": "team",
+   "domain": "cls_9d75a2ebd600419c",
+   "range": "cls_d203d97876ee468e",
+   "definition": "Relates things as in: Rafael Fischer is a member of the Billing team.",
+   "aliases": [
+    "a member of",
+    "belongs to",
+    "sits in"
+   ],
+   "cardinality": "one",
+   "inverse": null,
+   "enum_values": [],
+   "unit": null,
+   "status": "accepted",
+   "origin": "agent",
+   "locked": false,
+   "merged_into": null,
+   "valid_from": null,
+   "valid_to": null
+  }
+ ]
+}

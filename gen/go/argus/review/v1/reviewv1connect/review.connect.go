@@ -68,6 +68,12 @@ const (
 	ReviewServiceAssignProcedure = "/argus.review.v1.ReviewService/Assign"
 	// ReviewServiceQualityProcedure is the fully-qualified name of the ReviewService's Quality RPC.
 	ReviewServiceQualityProcedure = "/argus.review.v1.ReviewService/Quality"
+	// ReviewServiceResolveThreadProcedure is the fully-qualified name of the ReviewService's
+	// ResolveThread RPC.
+	ReviewServiceResolveThreadProcedure = "/argus.review.v1.ReviewService/ResolveThread"
+	// ReviewServiceDecideProposalProcedure is the fully-qualified name of the ReviewService's
+	// DecideProposal RPC.
+	ReviewServiceDecideProposalProcedure = "/argus.review.v1.ReviewService/DecideProposal"
 )
 
 // ReviewServiceClient is a client for the argus.review.v1.ReviewService service.
@@ -87,6 +93,8 @@ type ReviewServiceClient interface {
 	ListProposals(context.Context, *connect.Request[v1.ListProposalsRequest]) (*connect.Response[v1.ListProposalsResponse], error)
 	Assign(context.Context, *connect.Request[v1.AssignRequest]) (*connect.Response[v1.AssignResponse], error)
 	Quality(context.Context, *connect.Request[v1.QualityRequest]) (*connect.Response[v1.QualityResponse], error)
+	ResolveThread(context.Context, *connect.Request[v1.ResolveThreadRequest]) (*connect.Response[v1.Comment], error)
+	DecideProposal(context.Context, *connect.Request[v1.DecideProposalRequest]) (*connect.Response[v1.Proposal], error)
 }
 
 // NewReviewServiceClient constructs a client for the argus.review.v1.ReviewService service. By
@@ -184,25 +192,39 @@ func NewReviewServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(reviewServiceMethods.ByName("Quality")),
 			connect.WithClientOptions(opts...),
 		),
+		resolveThread: connect.NewClient[v1.ResolveThreadRequest, v1.Comment](
+			httpClient,
+			baseURL+ReviewServiceResolveThreadProcedure,
+			connect.WithSchema(reviewServiceMethods.ByName("ResolveThread")),
+			connect.WithClientOptions(opts...),
+		),
+		decideProposal: connect.NewClient[v1.DecideProposalRequest, v1.Proposal](
+			httpClient,
+			baseURL+ReviewServiceDecideProposalProcedure,
+			connect.WithSchema(reviewServiceMethods.ByName("DecideProposal")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // reviewServiceClient implements ReviewServiceClient.
 type reviewServiceClient struct {
-	queue         *connect.Client[v1.QueueRequest, v1.QueueResponse]
-	decide        *connect.Client[v1.DecideRequest, v1.DecideResponse]
-	tag           *connect.Client[v1.TagRequest, v1.TagResponse]
-	calibrate     *connect.Client[v1.CalibrateRequest, v1.CalibrateResponse]
-	learning      *connect.Client[v1.LearningRequest, v1.LearningResponse]
-	listMembers   *connect.Client[v1.ListMembersRequest, v1.ListMembersResponse]
-	putMember     *connect.Client[v1.Member, v1.Member]
-	addComment    *connect.Client[v1.CommentRequest, v1.Comment]
-	listComments  *connect.Client[v1.ListCommentsRequest, v1.ListCommentsResponse]
-	propose       *connect.Client[v1.ProposeRequest, v1.Proposal]
-	vote          *connect.Client[v1.VoteRequest, v1.Proposal]
-	listProposals *connect.Client[v1.ListProposalsRequest, v1.ListProposalsResponse]
-	assign        *connect.Client[v1.AssignRequest, v1.AssignResponse]
-	quality       *connect.Client[v1.QualityRequest, v1.QualityResponse]
+	queue          *connect.Client[v1.QueueRequest, v1.QueueResponse]
+	decide         *connect.Client[v1.DecideRequest, v1.DecideResponse]
+	tag            *connect.Client[v1.TagRequest, v1.TagResponse]
+	calibrate      *connect.Client[v1.CalibrateRequest, v1.CalibrateResponse]
+	learning       *connect.Client[v1.LearningRequest, v1.LearningResponse]
+	listMembers    *connect.Client[v1.ListMembersRequest, v1.ListMembersResponse]
+	putMember      *connect.Client[v1.Member, v1.Member]
+	addComment     *connect.Client[v1.CommentRequest, v1.Comment]
+	listComments   *connect.Client[v1.ListCommentsRequest, v1.ListCommentsResponse]
+	propose        *connect.Client[v1.ProposeRequest, v1.Proposal]
+	vote           *connect.Client[v1.VoteRequest, v1.Proposal]
+	listProposals  *connect.Client[v1.ListProposalsRequest, v1.ListProposalsResponse]
+	assign         *connect.Client[v1.AssignRequest, v1.AssignResponse]
+	quality        *connect.Client[v1.QualityRequest, v1.QualityResponse]
+	resolveThread  *connect.Client[v1.ResolveThreadRequest, v1.Comment]
+	decideProposal *connect.Client[v1.DecideProposalRequest, v1.Proposal]
 }
 
 // Queue calls argus.review.v1.ReviewService.Queue.
@@ -275,6 +297,16 @@ func (c *reviewServiceClient) Quality(ctx context.Context, req *connect.Request[
 	return c.quality.CallUnary(ctx, req)
 }
 
+// ResolveThread calls argus.review.v1.ReviewService.ResolveThread.
+func (c *reviewServiceClient) ResolveThread(ctx context.Context, req *connect.Request[v1.ResolveThreadRequest]) (*connect.Response[v1.Comment], error) {
+	return c.resolveThread.CallUnary(ctx, req)
+}
+
+// DecideProposal calls argus.review.v1.ReviewService.DecideProposal.
+func (c *reviewServiceClient) DecideProposal(ctx context.Context, req *connect.Request[v1.DecideProposalRequest]) (*connect.Response[v1.Proposal], error) {
+	return c.decideProposal.CallUnary(ctx, req)
+}
+
 // ReviewServiceHandler is an implementation of the argus.review.v1.ReviewService service.
 type ReviewServiceHandler interface {
 	Queue(context.Context, *connect.Request[v1.QueueRequest]) (*connect.Response[v1.QueueResponse], error)
@@ -292,6 +324,8 @@ type ReviewServiceHandler interface {
 	ListProposals(context.Context, *connect.Request[v1.ListProposalsRequest]) (*connect.Response[v1.ListProposalsResponse], error)
 	Assign(context.Context, *connect.Request[v1.AssignRequest]) (*connect.Response[v1.AssignResponse], error)
 	Quality(context.Context, *connect.Request[v1.QualityRequest]) (*connect.Response[v1.QualityResponse], error)
+	ResolveThread(context.Context, *connect.Request[v1.ResolveThreadRequest]) (*connect.Response[v1.Comment], error)
+	DecideProposal(context.Context, *connect.Request[v1.DecideProposalRequest]) (*connect.Response[v1.Proposal], error)
 }
 
 // NewReviewServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -385,6 +419,18 @@ func NewReviewServiceHandler(svc ReviewServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(reviewServiceMethods.ByName("Quality")),
 		connect.WithHandlerOptions(opts...),
 	)
+	reviewServiceResolveThreadHandler := connect.NewUnaryHandler(
+		ReviewServiceResolveThreadProcedure,
+		svc.ResolveThread,
+		connect.WithSchema(reviewServiceMethods.ByName("ResolveThread")),
+		connect.WithHandlerOptions(opts...),
+	)
+	reviewServiceDecideProposalHandler := connect.NewUnaryHandler(
+		ReviewServiceDecideProposalProcedure,
+		svc.DecideProposal,
+		connect.WithSchema(reviewServiceMethods.ByName("DecideProposal")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/argus.review.v1.ReviewService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ReviewServiceQueueProcedure:
@@ -415,6 +461,10 @@ func NewReviewServiceHandler(svc ReviewServiceHandler, opts ...connect.HandlerOp
 			reviewServiceAssignHandler.ServeHTTP(w, r)
 		case ReviewServiceQualityProcedure:
 			reviewServiceQualityHandler.ServeHTTP(w, r)
+		case ReviewServiceResolveThreadProcedure:
+			reviewServiceResolveThreadHandler.ServeHTTP(w, r)
+		case ReviewServiceDecideProposalProcedure:
+			reviewServiceDecideProposalHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -478,4 +528,12 @@ func (UnimplementedReviewServiceHandler) Assign(context.Context, *connect.Reques
 
 func (UnimplementedReviewServiceHandler) Quality(context.Context, *connect.Request[v1.QualityRequest]) (*connect.Response[v1.QualityResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.review.v1.ReviewService.Quality is not implemented"))
+}
+
+func (UnimplementedReviewServiceHandler) ResolveThread(context.Context, *connect.Request[v1.ResolveThreadRequest]) (*connect.Response[v1.Comment], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.review.v1.ReviewService.ResolveThread is not implemented"))
+}
+
+func (UnimplementedReviewServiceHandler) DecideProposal(context.Context, *connect.Request[v1.DecideProposalRequest]) (*connect.Response[v1.Proposal], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.review.v1.ReviewService.DecideProposal is not implemented"))
 }

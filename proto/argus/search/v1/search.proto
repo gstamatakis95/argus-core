@@ -25,10 +25,42 @@ message SearchRequest {
   int32 limit = 5;
   double vector_weight = 6;  // 0 lexical only, 1 vector only; default from config
   argus.common.v1.Models models = 7;  // embed and rerank
+  string recipe = 8;  // a registered recipe name; default from settings (search.recipe)
+  string center = 9;  // an entity id: results near it rank higher
+  string mode = 10;  // hybrid (default), lexical or vector
 }
 
-message Hit { string kind = 1; string id = 2; string title = 3; string snippet = 4; double score = 5; map<string, string> fields = 6; }
-message SearchResponse { repeated Hit hits = 1; int64 total = 2; }
+message Hit {
+  string kind = 1;
+  string id = 2;
+  string title = 3;
+  string snippet = 4;
+  double score = 5;
+  map<string, string> fields = 6;
+  Explanation explanation = 7;  // why it ranked where it did
+}
+
+// Why a result ranked: the score and rank of each method, the fused score, the reranker, the boosts applied and the
+// path of facts from the anchor it was reached from.
+message Explanation {
+  map<string, MethodScore> methods = 1;
+  double fused = 2;
+  string reranker = 3;
+  string recipe = 4;
+  string anchor = 5;
+  int32 hops = 6;
+  repeated string path = 7;
+  map<string, double> boosts = 8;
+}
+
+message MethodScore { double score = 1; int32 rank = 2; }
+message SearchResponse {
+  repeated Hit hits = 1;
+  int64 total = 2;
+  repeated string anchors = 3;  // the entity ids retrieval started from
+  string recipe = 4;
+  string result_json = 5;  // the whole result in the JSON shape of the REST API (results, by_kind, trace)
+}
 message SimilarRequest { argus.common.v1.Scope scope = 1; string entity_id = 2; int32 limit = 3; argus.common.v1.Models models = 4; }
 message StatusRequest { argus.common.v1.Scope scope = 1; }
 message StatusResponse { int64 documents = 1; map<string, int64> lag = 2; string backend = 3; string embedder = 4; }

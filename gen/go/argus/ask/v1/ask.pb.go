@@ -34,6 +34,11 @@ type AskRequest struct {
 	History       []*Turn                `protobuf:"bytes,4,rep,name=history,proto3" json:"history,omitempty"`
 	UseModel      bool                   `protobuf:"varint,5,opt,name=use_model,json=useModel,proto3" json:"use_model,omitempty"` // false: rules only (offline)
 	Models        *v1.Models             `protobuf:"bytes,6,opt,name=models,proto3" json:"models,omitempty"`
+	World         string                 `protobuf:"bytes,7,opt,name=world,proto3" json:"world,omitempty"`                                // a day or "now", set by hand: beats the question and the time bar
+	KnownAt       string                 `protobuf:"bytes,8,opt,name=known_at,json=knownAt,proto3" json:"known_at,omitempty"`             // an instant or "now", set by hand
+	CtxEntities   []string               `protobuf:"bytes,9,rep,name=ctx_entities,json=ctxEntities,proto3" json:"ctx_entities,omitempty"` // the previous answer's context, for a follow-up
+	CtxProperties []string               `protobuf:"bytes,10,rep,name=ctx_properties,json=ctxProperties,proto3" json:"ctx_properties,omitempty"`
+	Today         string                 `protobuf:"bytes,11,opt,name=today,proto3" json:"today,omitempty"` // a fixed day for "today" (tests and replays); default the current day
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -108,6 +113,41 @@ func (x *AskRequest) GetModels() *v1.Models {
 		return x.Models
 	}
 	return nil
+}
+
+func (x *AskRequest) GetWorld() string {
+	if x != nil {
+		return x.World
+	}
+	return ""
+}
+
+func (x *AskRequest) GetKnownAt() string {
+	if x != nil {
+		return x.KnownAt
+	}
+	return ""
+}
+
+func (x *AskRequest) GetCtxEntities() []string {
+	if x != nil {
+		return x.CtxEntities
+	}
+	return nil
+}
+
+func (x *AskRequest) GetCtxProperties() []string {
+	if x != nil {
+		return x.CtxProperties
+	}
+	return nil
+}
+
+func (x *AskRequest) GetToday() string {
+	if x != nil {
+		return x.Today
+	}
+	return ""
 }
 
 type Turn struct {
@@ -366,6 +406,9 @@ type Final struct {
 	Citations     []*Citation            `protobuf:"bytes,2,rep,name=citations,proto3" json:"citations,omitempty"`
 	TimeReading   string                 `protobuf:"bytes,3,opt,name=time_reading,json=timeReading,proto3" json:"time_reading,omitempty"`
 	SpendUsd      float64                `protobuf:"fixed64,4,opt,name=spend_usd,json=spendUsd,proto3" json:"spend_usd,omitempty"`
+	Status        string                 `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`                           // answered, partial, none, ambiguous
+	Writer        string                 `protobuf:"bytes,6,opt,name=writer,proto3" json:"writer,omitempty"`                           // rules or model
+	ResultJson    string                 `protobuf:"bytes,7,opt,name=result_json,json=resultJson,proto3" json:"result_json,omitempty"` // the whole answer in the JSON shape of the REST API (interpretation, compare, timeline, ...)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -428,6 +471,27 @@ func (x *Final) GetSpendUsd() float64 {
 	return 0
 }
 
+func (x *Final) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *Final) GetWriter() string {
+	if x != nil {
+		return x.Writer
+	}
+	return ""
+}
+
+func (x *Final) GetResultJson() string {
+	if x != nil {
+		return x.ResultJson
+	}
+	return ""
+}
+
 type SuggestRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
@@ -475,6 +539,7 @@ func (x *SuggestRequest) GetScope() *v1.Scope {
 type SuggestResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Questions     []string               `protobuf:"bytes,1,rep,name=questions,proto3" json:"questions,omitempty"`
+	ResultJson    string                 `protobuf:"bytes,2,opt,name=result_json,json=resultJson,proto3" json:"result_json,omitempty"` // groups and the extent of both axes, in the JSON shape of the REST API
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -514,6 +579,13 @@ func (x *SuggestResponse) GetQuestions() []string {
 		return x.Questions
 	}
 	return nil
+}
+
+func (x *SuggestResponse) GetResultJson() string {
+	if x != nil {
+		return x.ResultJson
+	}
+	return ""
 }
 
 type Tool struct {
@@ -780,7 +852,7 @@ var File_argus_ask_v1_ask_proto protoreflect.FileDescriptor
 
 const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"\n" +
-	"\x16argus/ask/v1/ask.proto\x12\fargus.ask.v1\x1a\x1cargus/common/v1/common.proto\"\xfe\x01\n" +
+	"\x16argus/ask/v1/ask.proto\x12\fargus.ask.v1\x1a\x1cargus/common/v1/common.proto\"\x8f\x03\n" +
 	"\n" +
 	"AskRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1a\n" +
@@ -788,7 +860,13 @@ const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"\x02at\x18\x03 \x01(\v2\x1a.argus.common.v1.TimePointR\x02at\x12,\n" +
 	"\ahistory\x18\x04 \x03(\v2\x12.argus.ask.v1.TurnR\ahistory\x12\x1b\n" +
 	"\tuse_model\x18\x05 \x01(\bR\buseModel\x12/\n" +
-	"\x06models\x18\x06 \x01(\v2\x17.argus.common.v1.ModelsR\x06models\".\n" +
+	"\x06models\x18\x06 \x01(\v2\x17.argus.common.v1.ModelsR\x06models\x12\x14\n" +
+	"\x05world\x18\a \x01(\tR\x05world\x12\x19\n" +
+	"\bknown_at\x18\b \x01(\tR\aknownAt\x12!\n" +
+	"\fctx_entities\x18\t \x03(\tR\vctxEntities\x12%\n" +
+	"\x0ectx_properties\x18\n" +
+	" \x03(\tR\rctxProperties\x12\x14\n" +
+	"\x05today\x18\v \x01(\tR\x05today\".\n" +
 	"\x04Turn\x12\x12\n" +
 	"\x04role\x18\x01 \x01(\tR\x04role\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\"o\n" +
@@ -803,16 +881,22 @@ const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"\x05token\x18\x03 \x01(\tH\x00R\x05token\x124\n" +
 	"\bcitation\x18\x04 \x01(\v2\x16.argus.ask.v1.CitationH\x00R\bcitation\x12+\n" +
 	"\x05final\x18\x05 \x01(\v2\x13.argus.ask.v1.FinalH\x00R\x05finalB\x03\n" +
-	"\x01e\"\x95\x01\n" +
+	"\x01e\"\xe6\x01\n" +
 	"\x05Final\x12\x16\n" +
 	"\x06answer\x18\x01 \x01(\tR\x06answer\x124\n" +
 	"\tcitations\x18\x02 \x03(\v2\x16.argus.ask.v1.CitationR\tcitations\x12!\n" +
 	"\ftime_reading\x18\x03 \x01(\tR\vtimeReading\x12\x1b\n" +
-	"\tspend_usd\x18\x04 \x01(\x01R\bspendUsd\">\n" +
+	"\tspend_usd\x18\x04 \x01(\x01R\bspendUsd\x12\x16\n" +
+	"\x06status\x18\x05 \x01(\tR\x06status\x12\x16\n" +
+	"\x06writer\x18\x06 \x01(\tR\x06writer\x12\x1f\n" +
+	"\vresult_json\x18\a \x01(\tR\n" +
+	"resultJson\">\n" +
 	"\x0eSuggestRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"/\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"P\n" +
 	"\x0fSuggestResponse\x12\x1c\n" +
-	"\tquestions\x18\x01 \x03(\tR\tquestions\"h\n" +
+	"\tquestions\x18\x01 \x03(\tR\tquestions\x12\x1f\n" +
+	"\vresult_json\x18\x02 \x01(\tR\n" +
+	"resultJson\"h\n" +
 	"\x04Tool\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12*\n" +

@@ -35,6 +35,9 @@ type SearchRequest struct {
 	Limit         int32                  `protobuf:"varint,5,opt,name=limit,proto3" json:"limit,omitempty"`
 	VectorWeight  float64                `protobuf:"fixed64,6,opt,name=vector_weight,json=vectorWeight,proto3" json:"vector_weight,omitempty"` // 0 lexical only, 1 vector only; default from config
 	Models        *v1.Models             `protobuf:"bytes,7,opt,name=models,proto3" json:"models,omitempty"`                                   // embed and rerank
+	Recipe        string                 `protobuf:"bytes,8,opt,name=recipe,proto3" json:"recipe,omitempty"`                                   // a registered recipe name; default from settings (search.recipe)
+	Center        string                 `protobuf:"bytes,9,opt,name=center,proto3" json:"center,omitempty"`                                   // an entity id: results near it rank higher
+	Mode          string                 `protobuf:"bytes,10,opt,name=mode,proto3" json:"mode,omitempty"`                                      // hybrid (default), lexical or vector
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -118,6 +121,27 @@ func (x *SearchRequest) GetModels() *v1.Models {
 	return nil
 }
 
+func (x *SearchRequest) GetRecipe() string {
+	if x != nil {
+		return x.Recipe
+	}
+	return ""
+}
+
+func (x *SearchRequest) GetCenter() string {
+	if x != nil {
+		return x.Center
+	}
+	return ""
+}
+
+func (x *SearchRequest) GetMode() string {
+	if x != nil {
+		return x.Mode
+	}
+	return ""
+}
+
 type Hit struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
@@ -126,6 +150,7 @@ type Hit struct {
 	Snippet       string                 `protobuf:"bytes,4,opt,name=snippet,proto3" json:"snippet,omitempty"`
 	Score         float64                `protobuf:"fixed64,5,opt,name=score,proto3" json:"score,omitempty"`
 	Fields        map[string]string      `protobuf:"bytes,6,rep,name=fields,proto3" json:"fields,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Explanation   *Explanation           `protobuf:"bytes,7,opt,name=explanation,proto3" json:"explanation,omitempty"` // why it ranked where it did
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -202,17 +227,181 @@ func (x *Hit) GetFields() map[string]string {
 	return nil
 }
 
+func (x *Hit) GetExplanation() *Explanation {
+	if x != nil {
+		return x.Explanation
+	}
+	return nil
+}
+
+// Why a result ranked: the score and rank of each method, the fused score, the reranker, the boosts applied and the
+// path of facts from the anchor it was reached from.
+type Explanation struct {
+	state         protoimpl.MessageState  `protogen:"open.v1"`
+	Methods       map[string]*MethodScore `protobuf:"bytes,1,rep,name=methods,proto3" json:"methods,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Fused         float64                 `protobuf:"fixed64,2,opt,name=fused,proto3" json:"fused,omitempty"`
+	Reranker      string                  `protobuf:"bytes,3,opt,name=reranker,proto3" json:"reranker,omitempty"`
+	Recipe        string                  `protobuf:"bytes,4,opt,name=recipe,proto3" json:"recipe,omitempty"`
+	Anchor        string                  `protobuf:"bytes,5,opt,name=anchor,proto3" json:"anchor,omitempty"`
+	Hops          int32                   `protobuf:"varint,6,opt,name=hops,proto3" json:"hops,omitempty"`
+	Path          []string                `protobuf:"bytes,7,rep,name=path,proto3" json:"path,omitempty"`
+	Boosts        map[string]float64      `protobuf:"bytes,8,rep,name=boosts,proto3" json:"boosts,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"fixed64,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Explanation) Reset() {
+	*x = Explanation{}
+	mi := &file_argus_search_v1_search_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Explanation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Explanation) ProtoMessage() {}
+
+func (x *Explanation) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_search_v1_search_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Explanation.ProtoReflect.Descriptor instead.
+func (*Explanation) Descriptor() ([]byte, []int) {
+	return file_argus_search_v1_search_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *Explanation) GetMethods() map[string]*MethodScore {
+	if x != nil {
+		return x.Methods
+	}
+	return nil
+}
+
+func (x *Explanation) GetFused() float64 {
+	if x != nil {
+		return x.Fused
+	}
+	return 0
+}
+
+func (x *Explanation) GetReranker() string {
+	if x != nil {
+		return x.Reranker
+	}
+	return ""
+}
+
+func (x *Explanation) GetRecipe() string {
+	if x != nil {
+		return x.Recipe
+	}
+	return ""
+}
+
+func (x *Explanation) GetAnchor() string {
+	if x != nil {
+		return x.Anchor
+	}
+	return ""
+}
+
+func (x *Explanation) GetHops() int32 {
+	if x != nil {
+		return x.Hops
+	}
+	return 0
+}
+
+func (x *Explanation) GetPath() []string {
+	if x != nil {
+		return x.Path
+	}
+	return nil
+}
+
+func (x *Explanation) GetBoosts() map[string]float64 {
+	if x != nil {
+		return x.Boosts
+	}
+	return nil
+}
+
+type MethodScore struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Score         float64                `protobuf:"fixed64,1,opt,name=score,proto3" json:"score,omitempty"`
+	Rank          int32                  `protobuf:"varint,2,opt,name=rank,proto3" json:"rank,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MethodScore) Reset() {
+	*x = MethodScore{}
+	mi := &file_argus_search_v1_search_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MethodScore) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MethodScore) ProtoMessage() {}
+
+func (x *MethodScore) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_search_v1_search_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MethodScore.ProtoReflect.Descriptor instead.
+func (*MethodScore) Descriptor() ([]byte, []int) {
+	return file_argus_search_v1_search_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *MethodScore) GetScore() float64 {
+	if x != nil {
+		return x.Score
+	}
+	return 0
+}
+
+func (x *MethodScore) GetRank() int32 {
+	if x != nil {
+		return x.Rank
+	}
+	return 0
+}
+
 type SearchResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Hits          []*Hit                 `protobuf:"bytes,1,rep,name=hits,proto3" json:"hits,omitempty"`
 	Total         int64                  `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
+	Anchors       []string               `protobuf:"bytes,3,rep,name=anchors,proto3" json:"anchors,omitempty"` // the entity ids retrieval started from
+	Recipe        string                 `protobuf:"bytes,4,opt,name=recipe,proto3" json:"recipe,omitempty"`
+	ResultJson    string                 `protobuf:"bytes,5,opt,name=result_json,json=resultJson,proto3" json:"result_json,omitempty"` // the whole result in the JSON shape of the REST API (results, by_kind, trace)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SearchResponse) Reset() {
 	*x = SearchResponse{}
-	mi := &file_argus_search_v1_search_proto_msgTypes[2]
+	mi := &file_argus_search_v1_search_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -224,7 +413,7 @@ func (x *SearchResponse) String() string {
 func (*SearchResponse) ProtoMessage() {}
 
 func (x *SearchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_search_v1_search_proto_msgTypes[2]
+	mi := &file_argus_search_v1_search_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -237,7 +426,7 @@ func (x *SearchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchResponse.ProtoReflect.Descriptor instead.
 func (*SearchResponse) Descriptor() ([]byte, []int) {
-	return file_argus_search_v1_search_proto_rawDescGZIP(), []int{2}
+	return file_argus_search_v1_search_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *SearchResponse) GetHits() []*Hit {
@@ -254,6 +443,27 @@ func (x *SearchResponse) GetTotal() int64 {
 	return 0
 }
 
+func (x *SearchResponse) GetAnchors() []string {
+	if x != nil {
+		return x.Anchors
+	}
+	return nil
+}
+
+func (x *SearchResponse) GetRecipe() string {
+	if x != nil {
+		return x.Recipe
+	}
+	return ""
+}
+
+func (x *SearchResponse) GetResultJson() string {
+	if x != nil {
+		return x.ResultJson
+	}
+	return ""
+}
+
 type SimilarRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
@@ -266,7 +476,7 @@ type SimilarRequest struct {
 
 func (x *SimilarRequest) Reset() {
 	*x = SimilarRequest{}
-	mi := &file_argus_search_v1_search_proto_msgTypes[3]
+	mi := &file_argus_search_v1_search_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -278,7 +488,7 @@ func (x *SimilarRequest) String() string {
 func (*SimilarRequest) ProtoMessage() {}
 
 func (x *SimilarRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_search_v1_search_proto_msgTypes[3]
+	mi := &file_argus_search_v1_search_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -291,7 +501,7 @@ func (x *SimilarRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SimilarRequest.ProtoReflect.Descriptor instead.
 func (*SimilarRequest) Descriptor() ([]byte, []int) {
-	return file_argus_search_v1_search_proto_rawDescGZIP(), []int{3}
+	return file_argus_search_v1_search_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *SimilarRequest) GetScope() *v1.Scope {
@@ -331,7 +541,7 @@ type StatusRequest struct {
 
 func (x *StatusRequest) Reset() {
 	*x = StatusRequest{}
-	mi := &file_argus_search_v1_search_proto_msgTypes[4]
+	mi := &file_argus_search_v1_search_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -343,7 +553,7 @@ func (x *StatusRequest) String() string {
 func (*StatusRequest) ProtoMessage() {}
 
 func (x *StatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_search_v1_search_proto_msgTypes[4]
+	mi := &file_argus_search_v1_search_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -356,7 +566,7 @@ func (x *StatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatusRequest.ProtoReflect.Descriptor instead.
 func (*StatusRequest) Descriptor() ([]byte, []int) {
-	return file_argus_search_v1_search_proto_rawDescGZIP(), []int{4}
+	return file_argus_search_v1_search_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *StatusRequest) GetScope() *v1.Scope {
@@ -378,7 +588,7 @@ type StatusResponse struct {
 
 func (x *StatusResponse) Reset() {
 	*x = StatusResponse{}
-	mi := &file_argus_search_v1_search_proto_msgTypes[5]
+	mi := &file_argus_search_v1_search_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -390,7 +600,7 @@ func (x *StatusResponse) String() string {
 func (*StatusResponse) ProtoMessage() {}
 
 func (x *StatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_search_v1_search_proto_msgTypes[5]
+	mi := &file_argus_search_v1_search_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -403,7 +613,7 @@ func (x *StatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatusResponse.ProtoReflect.Descriptor instead.
 func (*StatusResponse) Descriptor() ([]byte, []int) {
-	return file_argus_search_v1_search_proto_rawDescGZIP(), []int{5}
+	return file_argus_search_v1_search_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *StatusResponse) GetDocuments() int64 {
@@ -443,7 +653,7 @@ type ReindexRequest struct {
 
 func (x *ReindexRequest) Reset() {
 	*x = ReindexRequest{}
-	mi := &file_argus_search_v1_search_proto_msgTypes[6]
+	mi := &file_argus_search_v1_search_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -455,7 +665,7 @@ func (x *ReindexRequest) String() string {
 func (*ReindexRequest) ProtoMessage() {}
 
 func (x *ReindexRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_search_v1_search_proto_msgTypes[6]
+	mi := &file_argus_search_v1_search_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -468,7 +678,7 @@ func (x *ReindexRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReindexRequest.ProtoReflect.Descriptor instead.
 func (*ReindexRequest) Descriptor() ([]byte, []int) {
-	return file_argus_search_v1_search_proto_rawDescGZIP(), []int{6}
+	return file_argus_search_v1_search_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ReindexRequest) GetScope() *v1.Scope {
@@ -488,7 +698,7 @@ type EmbedRequest struct {
 
 func (x *EmbedRequest) Reset() {
 	*x = EmbedRequest{}
-	mi := &file_argus_search_v1_search_proto_msgTypes[7]
+	mi := &file_argus_search_v1_search_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -500,7 +710,7 @@ func (x *EmbedRequest) String() string {
 func (*EmbedRequest) ProtoMessage() {}
 
 func (x *EmbedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_search_v1_search_proto_msgTypes[7]
+	mi := &file_argus_search_v1_search_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -513,7 +723,7 @@ func (x *EmbedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EmbedRequest.ProtoReflect.Descriptor instead.
 func (*EmbedRequest) Descriptor() ([]byte, []int) {
-	return file_argus_search_v1_search_proto_rawDescGZIP(), []int{7}
+	return file_argus_search_v1_search_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *EmbedRequest) GetTexts() []string {
@@ -540,7 +750,7 @@ type EmbedResponse struct {
 
 func (x *EmbedResponse) Reset() {
 	*x = EmbedResponse{}
-	mi := &file_argus_search_v1_search_proto_msgTypes[8]
+	mi := &file_argus_search_v1_search_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -552,7 +762,7 @@ func (x *EmbedResponse) String() string {
 func (*EmbedResponse) ProtoMessage() {}
 
 func (x *EmbedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_search_v1_search_proto_msgTypes[8]
+	mi := &file_argus_search_v1_search_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -565,7 +775,7 @@ func (x *EmbedResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EmbedResponse.ProtoReflect.Descriptor instead.
 func (*EmbedResponse) Descriptor() ([]byte, []int) {
-	return file_argus_search_v1_search_proto_rawDescGZIP(), []int{8}
+	return file_argus_search_v1_search_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *EmbedResponse) GetVectors() []*EmbedResponse_Vector {
@@ -591,7 +801,7 @@ type EmbedResponse_Vector struct {
 
 func (x *EmbedResponse_Vector) Reset() {
 	*x = EmbedResponse_Vector{}
-	mi := &file_argus_search_v1_search_proto_msgTypes[11]
+	mi := &file_argus_search_v1_search_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -603,7 +813,7 @@ func (x *EmbedResponse_Vector) String() string {
 func (*EmbedResponse_Vector) ProtoMessage() {}
 
 func (x *EmbedResponse_Vector) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_search_v1_search_proto_msgTypes[11]
+	mi := &file_argus_search_v1_search_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -616,7 +826,7 @@ func (x *EmbedResponse_Vector) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EmbedResponse_Vector.ProtoReflect.Descriptor instead.
 func (*EmbedResponse_Vector) Descriptor() ([]byte, []int) {
-	return file_argus_search_v1_search_proto_rawDescGZIP(), []int{8, 0}
+	return file_argus_search_v1_search_proto_rawDescGZIP(), []int{10, 0}
 }
 
 func (x *EmbedResponse_Vector) GetValues() []float32 {
@@ -630,7 +840,7 @@ var File_argus_search_v1_search_proto protoreflect.FileDescriptor
 
 const file_argus_search_v1_search_proto_rawDesc = "" +
 	"\n" +
-	"\x1cargus/search/v1/search.proto\x12\x0fargus.search.v1\x1a\x1cargus/common/v1/common.proto\"\x81\x02\n" +
+	"\x1cargus/search/v1/search.proto\x12\x0fargus.search.v1\x1a\x1cargus/common/v1/common.proto\"\xc5\x02\n" +
 	"\rSearchRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x14\n" +
 	"\x05query\x18\x02 \x01(\tR\x05query\x12\x14\n" +
@@ -638,20 +848,47 @@ const file_argus_search_v1_search_proto_rawDesc = "" +
 	"\x02at\x18\x04 \x01(\v2\x1a.argus.common.v1.TimePointR\x02at\x12\x14\n" +
 	"\x05limit\x18\x05 \x01(\x05R\x05limit\x12#\n" +
 	"\rvector_weight\x18\x06 \x01(\x01R\fvectorWeight\x12/\n" +
-	"\x06models\x18\a \x01(\v2\x17.argus.common.v1.ModelsR\x06models\"\xe4\x01\n" +
+	"\x06models\x18\a \x01(\v2\x17.argus.common.v1.ModelsR\x06models\x12\x16\n" +
+	"\x06recipe\x18\b \x01(\tR\x06recipe\x12\x16\n" +
+	"\x06center\x18\t \x01(\tR\x06center\x12\x12\n" +
+	"\x04mode\x18\n" +
+	" \x01(\tR\x04mode\"\xa4\x02\n" +
 	"\x03Hit\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x14\n" +
 	"\x05title\x18\x03 \x01(\tR\x05title\x12\x18\n" +
 	"\asnippet\x18\x04 \x01(\tR\asnippet\x12\x14\n" +
 	"\x05score\x18\x05 \x01(\x01R\x05score\x128\n" +
-	"\x06fields\x18\x06 \x03(\v2 .argus.search.v1.Hit.FieldsEntryR\x06fields\x1a9\n" +
+	"\x06fields\x18\x06 \x03(\v2 .argus.search.v1.Hit.FieldsEntryR\x06fields\x12>\n" +
+	"\vexplanation\x18\a \x01(\v2\x1c.argus.search.v1.ExplanationR\vexplanation\x1a9\n" +
 	"\vFieldsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"P\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb3\x03\n" +
+	"\vExplanation\x12C\n" +
+	"\amethods\x18\x01 \x03(\v2).argus.search.v1.Explanation.MethodsEntryR\amethods\x12\x14\n" +
+	"\x05fused\x18\x02 \x01(\x01R\x05fused\x12\x1a\n" +
+	"\breranker\x18\x03 \x01(\tR\breranker\x12\x16\n" +
+	"\x06recipe\x18\x04 \x01(\tR\x06recipe\x12\x16\n" +
+	"\x06anchor\x18\x05 \x01(\tR\x06anchor\x12\x12\n" +
+	"\x04hops\x18\x06 \x01(\x05R\x04hops\x12\x12\n" +
+	"\x04path\x18\a \x03(\tR\x04path\x12@\n" +
+	"\x06boosts\x18\b \x03(\v2(.argus.search.v1.Explanation.BoostsEntryR\x06boosts\x1aX\n" +
+	"\fMethodsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.argus.search.v1.MethodScoreR\x05value:\x028\x01\x1a9\n" +
+	"\vBoostsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x01R\x05value:\x028\x01\"7\n" +
+	"\vMethodScore\x12\x14\n" +
+	"\x05score\x18\x01 \x01(\x01R\x05score\x12\x12\n" +
+	"\x04rank\x18\x02 \x01(\x05R\x04rank\"\xa3\x01\n" +
 	"\x0eSearchResponse\x12(\n" +
 	"\x04hits\x18\x01 \x03(\v2\x14.argus.search.v1.HitR\x04hits\x12\x14\n" +
-	"\x05total\x18\x02 \x01(\x03R\x05total\"\xa2\x01\n" +
+	"\x05total\x18\x02 \x01(\x03R\x05total\x12\x18\n" +
+	"\aanchors\x18\x03 \x03(\tR\aanchors\x12\x16\n" +
+	"\x06recipe\x18\x04 \x01(\tR\x06recipe\x12\x1f\n" +
+	"\vresult_json\x18\x05 \x01(\tR\n" +
+	"resultJson\"\xa2\x01\n" +
 	"\x0eSimilarRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1b\n" +
 	"\tentity_id\x18\x02 \x01(\tR\bentityId\x12\x14\n" +
@@ -696,53 +933,61 @@ func file_argus_search_v1_search_proto_rawDescGZIP() []byte {
 	return file_argus_search_v1_search_proto_rawDescData
 }
 
-var file_argus_search_v1_search_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_argus_search_v1_search_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_argus_search_v1_search_proto_goTypes = []any{
 	(*SearchRequest)(nil),        // 0: argus.search.v1.SearchRequest
 	(*Hit)(nil),                  // 1: argus.search.v1.Hit
-	(*SearchResponse)(nil),       // 2: argus.search.v1.SearchResponse
-	(*SimilarRequest)(nil),       // 3: argus.search.v1.SimilarRequest
-	(*StatusRequest)(nil),        // 4: argus.search.v1.StatusRequest
-	(*StatusResponse)(nil),       // 5: argus.search.v1.StatusResponse
-	(*ReindexRequest)(nil),       // 6: argus.search.v1.ReindexRequest
-	(*EmbedRequest)(nil),         // 7: argus.search.v1.EmbedRequest
-	(*EmbedResponse)(nil),        // 8: argus.search.v1.EmbedResponse
-	nil,                          // 9: argus.search.v1.Hit.FieldsEntry
-	nil,                          // 10: argus.search.v1.StatusResponse.LagEntry
-	(*EmbedResponse_Vector)(nil), // 11: argus.search.v1.EmbedResponse.Vector
-	(*v1.Scope)(nil),             // 12: argus.common.v1.Scope
-	(*v1.TimePoint)(nil),         // 13: argus.common.v1.TimePoint
-	(*v1.Models)(nil),            // 14: argus.common.v1.Models
-	(*v1.ModelSpec)(nil),         // 15: argus.common.v1.ModelSpec
+	(*Explanation)(nil),          // 2: argus.search.v1.Explanation
+	(*MethodScore)(nil),          // 3: argus.search.v1.MethodScore
+	(*SearchResponse)(nil),       // 4: argus.search.v1.SearchResponse
+	(*SimilarRequest)(nil),       // 5: argus.search.v1.SimilarRequest
+	(*StatusRequest)(nil),        // 6: argus.search.v1.StatusRequest
+	(*StatusResponse)(nil),       // 7: argus.search.v1.StatusResponse
+	(*ReindexRequest)(nil),       // 8: argus.search.v1.ReindexRequest
+	(*EmbedRequest)(nil),         // 9: argus.search.v1.EmbedRequest
+	(*EmbedResponse)(nil),        // 10: argus.search.v1.EmbedResponse
+	nil,                          // 11: argus.search.v1.Hit.FieldsEntry
+	nil,                          // 12: argus.search.v1.Explanation.MethodsEntry
+	nil,                          // 13: argus.search.v1.Explanation.BoostsEntry
+	nil,                          // 14: argus.search.v1.StatusResponse.LagEntry
+	(*EmbedResponse_Vector)(nil), // 15: argus.search.v1.EmbedResponse.Vector
+	(*v1.Scope)(nil),             // 16: argus.common.v1.Scope
+	(*v1.TimePoint)(nil),         // 17: argus.common.v1.TimePoint
+	(*v1.Models)(nil),            // 18: argus.common.v1.Models
+	(*v1.ModelSpec)(nil),         // 19: argus.common.v1.ModelSpec
 }
 var file_argus_search_v1_search_proto_depIdxs = []int32{
-	12, // 0: argus.search.v1.SearchRequest.scope:type_name -> argus.common.v1.Scope
-	13, // 1: argus.search.v1.SearchRequest.at:type_name -> argus.common.v1.TimePoint
-	14, // 2: argus.search.v1.SearchRequest.models:type_name -> argus.common.v1.Models
-	9,  // 3: argus.search.v1.Hit.fields:type_name -> argus.search.v1.Hit.FieldsEntry
-	1,  // 4: argus.search.v1.SearchResponse.hits:type_name -> argus.search.v1.Hit
-	12, // 5: argus.search.v1.SimilarRequest.scope:type_name -> argus.common.v1.Scope
-	14, // 6: argus.search.v1.SimilarRequest.models:type_name -> argus.common.v1.Models
-	12, // 7: argus.search.v1.StatusRequest.scope:type_name -> argus.common.v1.Scope
-	10, // 8: argus.search.v1.StatusResponse.lag:type_name -> argus.search.v1.StatusResponse.LagEntry
-	12, // 9: argus.search.v1.ReindexRequest.scope:type_name -> argus.common.v1.Scope
-	15, // 10: argus.search.v1.EmbedRequest.model:type_name -> argus.common.v1.ModelSpec
-	11, // 11: argus.search.v1.EmbedResponse.vectors:type_name -> argus.search.v1.EmbedResponse.Vector
-	0,  // 12: argus.search.v1.SearchService.Search:input_type -> argus.search.v1.SearchRequest
-	3,  // 13: argus.search.v1.SearchService.Similar:input_type -> argus.search.v1.SimilarRequest
-	4,  // 14: argus.search.v1.SearchService.Status:input_type -> argus.search.v1.StatusRequest
-	6,  // 15: argus.search.v1.SearchService.Reindex:input_type -> argus.search.v1.ReindexRequest
-	7,  // 16: argus.search.v1.SearchService.Embed:input_type -> argus.search.v1.EmbedRequest
-	2,  // 17: argus.search.v1.SearchService.Search:output_type -> argus.search.v1.SearchResponse
-	2,  // 18: argus.search.v1.SearchService.Similar:output_type -> argus.search.v1.SearchResponse
-	5,  // 19: argus.search.v1.SearchService.Status:output_type -> argus.search.v1.StatusResponse
-	5,  // 20: argus.search.v1.SearchService.Reindex:output_type -> argus.search.v1.StatusResponse
-	8,  // 21: argus.search.v1.SearchService.Embed:output_type -> argus.search.v1.EmbedResponse
-	17, // [17:22] is the sub-list for method output_type
-	12, // [12:17] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	16, // 0: argus.search.v1.SearchRequest.scope:type_name -> argus.common.v1.Scope
+	17, // 1: argus.search.v1.SearchRequest.at:type_name -> argus.common.v1.TimePoint
+	18, // 2: argus.search.v1.SearchRequest.models:type_name -> argus.common.v1.Models
+	11, // 3: argus.search.v1.Hit.fields:type_name -> argus.search.v1.Hit.FieldsEntry
+	2,  // 4: argus.search.v1.Hit.explanation:type_name -> argus.search.v1.Explanation
+	12, // 5: argus.search.v1.Explanation.methods:type_name -> argus.search.v1.Explanation.MethodsEntry
+	13, // 6: argus.search.v1.Explanation.boosts:type_name -> argus.search.v1.Explanation.BoostsEntry
+	1,  // 7: argus.search.v1.SearchResponse.hits:type_name -> argus.search.v1.Hit
+	16, // 8: argus.search.v1.SimilarRequest.scope:type_name -> argus.common.v1.Scope
+	18, // 9: argus.search.v1.SimilarRequest.models:type_name -> argus.common.v1.Models
+	16, // 10: argus.search.v1.StatusRequest.scope:type_name -> argus.common.v1.Scope
+	14, // 11: argus.search.v1.StatusResponse.lag:type_name -> argus.search.v1.StatusResponse.LagEntry
+	16, // 12: argus.search.v1.ReindexRequest.scope:type_name -> argus.common.v1.Scope
+	19, // 13: argus.search.v1.EmbedRequest.model:type_name -> argus.common.v1.ModelSpec
+	15, // 14: argus.search.v1.EmbedResponse.vectors:type_name -> argus.search.v1.EmbedResponse.Vector
+	3,  // 15: argus.search.v1.Explanation.MethodsEntry.value:type_name -> argus.search.v1.MethodScore
+	0,  // 16: argus.search.v1.SearchService.Search:input_type -> argus.search.v1.SearchRequest
+	5,  // 17: argus.search.v1.SearchService.Similar:input_type -> argus.search.v1.SimilarRequest
+	6,  // 18: argus.search.v1.SearchService.Status:input_type -> argus.search.v1.StatusRequest
+	8,  // 19: argus.search.v1.SearchService.Reindex:input_type -> argus.search.v1.ReindexRequest
+	9,  // 20: argus.search.v1.SearchService.Embed:input_type -> argus.search.v1.EmbedRequest
+	4,  // 21: argus.search.v1.SearchService.Search:output_type -> argus.search.v1.SearchResponse
+	4,  // 22: argus.search.v1.SearchService.Similar:output_type -> argus.search.v1.SearchResponse
+	7,  // 23: argus.search.v1.SearchService.Status:output_type -> argus.search.v1.StatusResponse
+	7,  // 24: argus.search.v1.SearchService.Reindex:output_type -> argus.search.v1.StatusResponse
+	10, // 25: argus.search.v1.SearchService.Embed:output_type -> argus.search.v1.EmbedResponse
+	21, // [21:26] is the sub-list for method output_type
+	16, // [16:21] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_argus_search_v1_search_proto_init() }
@@ -756,7 +1001,7 @@ func file_argus_search_v1_search_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_search_v1_search_proto_rawDesc), len(file_argus_search_v1_search_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

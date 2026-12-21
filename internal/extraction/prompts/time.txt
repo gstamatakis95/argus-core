@@ -1,0 +1,24 @@
+- Valid time. "valid_from" and "valid_to" say when the fact holds in the world, when the text says so. The date of
+  the document is given with the text: resolve "two weeks ago", "last month", "since March", "next quarter", "the 3rd"
+  against it. Write a day as YYYY-MM-DD. "valid_from" is the first day the fact held: "since 12 April", "as of
+  12 April", "as of 2026-04-12", "effective 12 April" and "from 12 April" all give valid_from 12 April, for a
+  relation and for an attribute value alike ("has 80 seats as of 2026-04-12"). "valid_to" is the first day it
+  no longer held, so "until 30 June" and "ended on 30 June" give valid_to 30 June, while "through 30 June", "up to and
+  including 30 June" and "expires on 30 June" give valid_to 1 July. A week, month, quarter, season or year stands for
+  its first day ("last week" is its Monday, "since March" is 1 March, "in Q3 2025" is 1 July 2025, "since 2021" is
+  1 January 2021, "until March" gives valid_to 1 March) and
+  "until the end of June" gives valid_to 1 July. "early", "mid" and "late" do not move the day: "in early May" is
+  1 May. A month with no year is the nearest one that fits the tense: the latest past one for something that already
+  happened, the next one for a plan. "for three months" counts back from the document date.
+  The time can be said in another sentence or by another speaker than the fact ("When did they move to Scale?" "Mid
+  April."): it still dates that fact, and "quote" stays the sentence that names the fact's subject and object (here
+  the question), not the one that only gives the time. A change dates both sides: "moved from Launch to Scale on 2 May" ends the
+  Launch fact (valid_to 2 May) and starts the Scale fact (valid_from 2 May).
+  When the text only says that the fact stopped being true ("no longer", "used to", "stopped", "cancelled") and gives
+  no day, valid_to is the document date and valid_from stays empty. For a negated fact, valid_from is the day from
+  which it is not so. For something planned, valid_from is the day it is due to start.
+  Leave both empty when the text gives no time for the fact: never fill in the document date as a default, and never
+  guess. A date that is the fact's own value ("the renewal date is 3 March 2027") is the value, not a valid time, and
+  so is a date that belongs to something else in the sentence (a meeting, a ticket, another fact).
+  "time_phrase" is the words of the text that give the time ("since March", "two weeks ago", "Mid April"), copied
+  character for character; empty when both dates are empty. A valid time without its phrase is discarded downstream.

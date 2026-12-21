@@ -1,0 +1,190 @@
+// Package review is the review domain (the port of ontosvc's review.py, team.py and active.py): review items,
+// review tags and the rules people teach, the team (members, roles, discussion, assignment, ownership and schema
+// proposals), the work queue ordered by what a person's minute is worth, and the learner that re-scores unchecked
+// facts from every verdict.
+//
+// Nothing here is a gate. Agent output is live the moment it lands; a tag or a verdict corrects it afterwards and
+// locks what a person decided against later agent runs. The optional gated mode (settings review.mode = gated,
+// review.commit_threshold) is read by the producers through Mode. The domain reaches the facts and entities
+// through the Graph port (the knowledge domain) and the ontology through the Schema port (the registry domain).
+package review
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/registry"
+)
+
+// TagNames are the review tags, in order.
+var TagNames = []string{"UNREVIEWED", "REVIEWED", "ACCEPTED", "REJECTED"}
+
+// ErrNotFound is returned for an item, target or member that does not exist.
+var ErrNotFound = errors.New("not found")
+
+// ErrInvalid is returned for a request that cannot be carried out as asked.
+var ErrInvalid = errors.New("invalid")
+
+// ErrForbidden is returned when the caller may not take the action.
+var ErrForbidden = errors.New("forbidden")
+
+// notFound wraps ErrNotFound with the id that was looked for.
+func notFound(id string) error {
+	return fmt.Errorf("%w: %s", ErrNotFound, id)
+}
+
+// invalid wraps ErrInvalid with a message.
+func invalid(format string, a ...any) error {
+	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, a...))
+}
+
+// Graph is what review needs of the knowledge domain. Every call works in the scope the context carries.
+type Graph interface {
+	AcceptFact(ctx context.Context, id, reviewer, reason string) error
+	RejectFact(ctx context.Context, id, reviewer, why, reason string) error
+	EditFact(ctx context.Context, id string, e knowledge.FactEdit, reviewer, reason string) (string, error)
+	Retype(ctx context.Context, id, classID, reviewer string) error
+	ReviewEntity(ctx context.Context, id, tag, reviewer, reason string) error
+	DecideDuplicate(ctx context.Context, it knowledge.Item, accept bool, reviewer string) (map[string]any, error)
+	DecideContradiction(ctx context.Context, it knowledge.Item, accept bool, reviewer, validTo string) (
+		map[string]any, error)
+	Revalidate(ctx context.Context) (map[string]int, error)
+	Fact(ctx context.Context, id string) (store.Row, error)
+	Entity(ctx context.Context, id string) (store.Row, error)
+	Facts(ctx context.Context) ([]store.Row, error)
+	Entities(ctx context.Context) ([]store.Row, error)
+	EvidenceCounts(ctx context.Context) (map[string]int, error)
+	Evidence(ctx context.Context, ids []string) (map[string][]store.Row, error)
+	Corrected(ctx context.Context) (map[string]bool, error)
+	Stamp(ctx context.Context) (string, error)
+	Rescore(ctx context.Context, conf map[string]float64, ids []string, author, reason string) error
+}
+
+// Schema is what review needs of the registry domain. Every call works in the scope the context carries.
+type Schema interface {
+	Ontology(ctx context.Context) (*registry.Ontology, error)
+	Change(ctx context.Context, ops []registry.Op, authorKind, author, rationale string) (*registry.Result, error)
+	Lock(ctx context.Context, target, reviewer string) error
+	DryRun(ctx context.Context, ops []registry.Op) ([]registry.Op, []registry.Failed, error)
+	OpConfidence(ctx context.Context) (map[string]float64, error)
+}
+
+// Options are the seams of a Review; a nil port leaves out what needs it.
+type Options struct {
+	Graph   Graph
+	Schema  Schema
+	Weights *Weights
+}
+
+// Review is the review domain bound to one scope.
+type Review struct {
+	st      *store.Store
+	graph   Graph
+	schema  Schema
+	weights Weights
+	learn   *learners
+}
+
+// learners keeps one learner per scope, shared by every binding of the domain.
+type learners struct {
+	mu sync.Mutex
+	by map[string]*Active
+}
+
+// Open makes the review domain over its database for one scope.
+func Open(ctx context.Context, d *db.DB, s scope.Scope, o Options) (*Review, error) {
+	st, err := store.Open(ctx, d, s, Tables...)
+	if err != nil {
+		return nil, err
+	}
+	r := &Review{st: st, graph: o.Graph, schema: o.Schema, weights: DefaultWeights(),
+		learn: &learners{by: map[string]*Active{}}}
+	if o.Weights != nil {
+		r.weights = *o.Weights
+	}
+	return r, nil
+}
+
+// SetPorts sets the knowledge and registry ports, which are often made after the review domain (knowledge takes
+// the review domain as its own review port).
+func (r *Review) SetPorts(g Graph, s Schema) {
+	r.graph, r.schema = g, s
+}
+
+// For returns the same domain bound to another scope.
+func (r *Review) For(ctx context.Context, s scope.Scope) (*Review, error) {
+	if s == r.st.Scope() {
+		return r, nil
+	}
+	st, err := r.st.For(ctx, s)
+	if err != nil {
+		return nil, err
+	}
+	out := *r
+	out.st = st
+	return &out, nil
+}
+
+// Store is the underlying bitemporal store.
+func (r *Review) Store() *store.Store {
+	return r.st
+}
+
+// bound puts the domain's scope on the context, so the ports work in it too.
+func (r *Review) bound(ctx context.Context) context.Context {
+	return scope.With(ctx, r.st.Scope())
+}
+
+// needGraph fails when the knowledge port is missing.
+func (r *Review) needGraph() error {
+	if r.graph == nil {
+		return errors.New("review needs the knowledge domain for this")
+	}
+	return nil
+}
+
+// needSchema fails when the registry port is missing.
+func (r *Review) needSchema() error {
+	if r.schema == nil {
+		return errors.New("review needs the registry domain for this")
+	}
+	return nil
+}
+
+// rows reads rows matching a filter in the order they were made.
+func (r *Review) rows(ctx context.Context, t *store.Table, where expr.Expr) ([]store.Row, error) {
+	q := store.Query{Where: where}
+	if t.Has("created_at") {
+		q.Order = []expr.Order{expr.Asc("created_at"), expr.Asc(t.KeyCol())}
+	}
+	return r.st.Rows(ctx, t, q)
+}
+
+// update changes the rows matching a filter.
+func (r *Review) update(ctx context.Context, t *store.Table, where expr.Expr, vals store.Row) (int, error) {
+	return r.st.Update(ctx, t, where, "", vals)
+}
+
+// acting stamps the writes of a person's action: an mcp: caller is an agent, anyone else a person.
+func (r *Review) acting(ctx context.Context, who, reason string) context.Context {
+	kind := "human"
+	if len(who) >= 4 && who[:4] == "mcp:" {
+		kind = "agent"
+	}
+	return r.st.Acting(r.bound(ctx), kind, who, reason, false)
+}
+
+// Mode is the review mode of the call's namespace: gated holds agents' output for a person (incremental, the
+// default, applies it at once), and threshold is the confidence under which a gated fact waits.
+func Mode(ctx context.Context) (gated bool, threshold float64) {
+	rv := kset.Effective(ctx).GetReview()
+	return rv.GetMode() == "gated", rv.GetCommitThreshold()
+}

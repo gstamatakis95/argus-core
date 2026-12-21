@@ -1,0 +1,429 @@
+[
+ {
+  "element_id": "cls_8a76173fd1c74b19",
+  "element_kind": "class",
+  "row": "ali_7612d6820ae54cf5",
+  "term": "schema:Organization",
+  "iri": "https://schema.org/Organization",
+  "label": "Organization",
+  "comment": "An organization such as a school, NGO, corporation, club, etc.",
+  "vocab": "schema",
+  "relation": "closeMatch",
+  "confidence": 0.9523,
+  "status": "accepted",
+  "origin": "agent",
+  "why": [
+   "same name as the alias “organization”",
+   "our own description names this term"
+  ],
+  "signals": {
+   "name": 0.92,
+   "head": 0.0,
+   "meaning": 0.85,
+   "structure": 0.5,
+   "gloss": 0.198,
+   "mention": 0.85
+  },
+  "decided_by": "dana",
+  "decided_at": "2026-12-21T20:37:34.115+00:00",
+  "note": null
+ },
+ {
+  "element_id": "cls_8a76173fd1c74b19",
+  "element_kind": "class",
+  "row": "ali_19849363ee2d4700",
+  "term": "cmns-org:Organization",
+  "iri": "https://www.omg.org/spec/Commons/Organizations/Organization",
+  "label": "organization",
+  "comment": "framework of authority within which a person, persons, or groups of people act, or are designated to act, towards some purpose, such as to meet a need or pursue collective goals",
+  "vocab": "fibo",
+  "relation": "closeMatch",
+  "confidence": 0.9523,
+  "status": "accepted",
+  "origin": "agent",
+  "why": [
+   "same name as the alias “organization”",
+   "our own description names this term"
+  ],
+  "signals": {
+   "name": 0.92,
+   "head": 0.0,
+   "meaning": 0.85,
+   "structure": 0.5,
+   "gloss": 0.0,
+   "mention": 0.85
+  },
+  "decided_by": "dana",
+  "decided_at": "2026-12-21T20:37:34.119+00:00",
+  "note": null
+ },
+ {
+  "element_id": "cls_0050fd29f9a14a7e",
+  "element_kind": "class",
+  "row": "ali_5d616f0c0c9a4c68",
+  "term": "schema:Organization",
+  "iri": "https://schema.org/Organization",
+  "label": "Organization",
+  "comment": "An organization such as a school, NGO, corporation, club, etc.",
+  "vocab": "schema",
+  "relation": "broadMatch",
+  "confidence": 0.8094,
+  "status": "accepted",
+  "origin": "agent",
+  "why": [
+   "its parent class “account” matches this term"
+  ],
+  "signals": {
+   "name": 0.0,
+   "head": 0.0,
+   "meaning": 0.0,
+   "structure": 1.0,
+   "inherited": 1.0
+  },
+  "decided_by": "dana",
+  "decided_at": "2026-12-21T20:37:34.122+00:00",
+  "note": null
+ },
+ {
+  "element_id": "cls_0050fd29f9a14a7e",
+  "element_kind": "class",
+  "row": "ali_d5241c31be8b4b06",
+  "term": "cmns-org:Organization",
+  "iri": "https://www.omg.org/spec/Commons/Organizations/Organization",
+  "label": "organization",
+  "comment": "framework of authority within which a person, persons, or groups of people act, or are designated to act, towards some purpose, such as to meet a need or pursue collective goals",
+  "vocab": "fibo",
+  "relation": "broadMatch",
+  "confidence": 0.8094,
+  "status": "accepted",
+  "origin": "agent",
+  "why": [
+   "its parent class “account” matches this term"
+  ],
+  "signals": {
+   "name": 0.0,
+   "head": 0.0,
+   "meaning": 0.0,
+   "structure": 1.0,
+   "inherited": 1.0
+  },
+  "decided_by": "dana",
+  "decided_at": "2026-12-21T20:37:34.125+00:00",
+  "note": null
+ },
+ {
+  "element_id": "cls_8d35e85281dc40da",
+  "element_kind": "class",
+  "row": "ali_533ac12bd8ae4418",
+  "term": "fibo-fnd-aap-ppl:Person",
+  "iri": "https://spec.edmcouncil.org/fibo/ontology/FND/AgentsAndPeople/People/Person",
+  "label": "person",
+  "comment": "individual human being, with consciousness of self",
+  "vocab": "fibo",
+  "relation": "broadMatch",
+  "confidence": 0.8193,
+  "status": "accepted",
+  "origin": "agent",
+  "why": [
+   "its parent class “person” matches this term"
+  ],
+  "signals": {
+   "name": 0.0,
+   "head": 0.0,
+   "meaning": 0.0,
+   "structure": 1.0,
+   "inherited": 1.0
+  },
+  "decided_by": "dana",
+  "decided_at": "2026-12-21T20:37:34.127+00:00",
+  "note": null
+ },
+ {
+  "element_id": "cls_9e90671900e44864",
+  "element_kind": "class",
+  "row": "ali_fb3cd36859084c63",
+  "term": "fibo-fnd-arr-rep:Request",
+  "iri": "https://spec.edmcouncil.org/fibo/ontology/FND/Arrangements/Reporting/Request",
+  "label": "request",
+  "comment": "event in which some party asks another party for something at some point in time",
+  "vocab": "fibo",
+  "relation": "broadMatch",
+  "confidence": 0.7979,
+  "status": "accepted",
+  "origin": "agent",
+  "why": [
+   "“request” is the head of the name: a broader term",
+   "the definitions use the same words"
+  ],
+  "signals": {
+   "name": 0.555,
+   "head": 0.822,
+   "meaning": 0.607,
+   "structure": 0.5,
+   "gloss": 0.607,
+   "mention": 0.0
+  },
+  "decided_by": "dana",
+  "decided_at": "2026-12-21T20:37:34.130+00:00",
+  "note": null
+ },
+ {
+  "element_id": "cls_af29d78aba3249c4",
+  "element_kind": "class",
+  "row": "ali_35a910ac96b14865",
+  "term": "schema:Person",
+  "iri": "https://schema.org/Person",
+  "label": "Person",
+  "comment": "A person (alive, dead, undead, or fictional).",
+  "vocab": "schema",
+  "relation": "exactMatch",
+  "confidence": 0.698,
+  "status": "accepted",
+  "origin": "agent",
+  "why": [
+   "same name",
+   "4 of its properties exist on this term"
+  ],
+  "signals": {
+   "name": 1.0,
+   "head": 0.0,
+   "meaning": 0.0,
+   "structure": 1.0,
+   "gloss": 0.0,
+   "mention": 0.0
+  },
+  "decided_by": "dana",
+  "decided_at": "2026-12-21T20:37:34.133+00:00",
+  "note": null
+ },
+ {
+  "element_id": "cls_9d75a2ebd600419c",
+  "element_kind": "class",
+  "row": "ali_f25050f13d3d4551",
+  "term": "fibo-fnd-aap-ppl:Person",
+  "iri": "https://spec.edmcouncil.org/fibo/ontology/FND/AgentsAndPeople/People/Person",
+  "label": "person",
+  "comment": "individual human being, with consciousness of self",
+  "vocab": "fibo",
+  "relation": "broadMatch",
+  "confidence": 0.8193,
+  "status": "accepted",
+  "origin": "agent",
+  "why": [
+   "its parent class “person” matches this term"
+  ],
+  "signals": {
+   "name": 0.0,
+   "head": 0.0,
+   "meaning": 0.0,
+   "structure": 1.0,
+   "inherited": 1.0
+  },
+  "decided_by": "dana",
+  "decided_at": "2026-12-21T20:37:34.138+00:00",
+  "note": null
+ },
+ {
+  "element_id": "cls_be1bddabee7b4158",
+  "element_kind": "class",
+  "row": "ali_05c2ccf2ae25403d",
+  "term": "schema:Ticket",
+  "iri": "https://schema.org/Ticket",
+  "label": "Ticket",
+  "comment": "Used to describe a ticket to an event, a flight, a bus ride, etc.",
+  "vocab": "schema",
+  "relation": "exactMatch",
+  "confidence": 0.6123,
+  "status": "accepted",
+  "origin": "agent",
+  "why": [
+   "same name",
+   "1 of its properties exist on this term"
+  ],
+  "signals": {
+   "name": 1.0,
+   "head": 0.0,
+   "meaning": 0.0,
+   "structure": 0.75,
+   "gloss": 0.0,
+   "mention": 0.0
+  },
+  "decided_by": "dana",
+  "decided_at": "2026-12-21T20:37:34.141+00:00",
+  "note": null
+ },
+ {
+  "element_id": "prp_b5a1f0c71ded4cd6",
+  "element_kind": "property",
+  "row": "ali_4f6b61974a244920",
+  "term": "schema:email",
+  "iri": "https://schema.org/email",
+  "label": "email",
+  "comment": "Email address.",
+  "vocab": "schema",
+  "relation": "exactMatch",
+  "confidence": 0.698,
+  "status": "accepted",
+  "origin": "agent",
+  "why": [
+   "same name",
+   "its domain fits the match of contact; its range fits a string value"
+  ],
+  "signals": {
+   "name": 1.0,
+   "head": 0.0,
+   "meaning": 0.0,
+   "structure": 1.0,
+   "gloss": 0.0,
+   "mention": 0.0
+  },
+  "decided_by": "dana",
+  "decided_at": "2026-12-21T20:37:34.143+00:00",
+  "note": null
+ },
+ {
+  "element_id": "prp_475b9b971ba441ee",
+  "element_kind": "property",
+  "row": "ali_78ff0df74ce142e8",
+  "term": "schema:worksFor",
+  "iri": "https://schema.org/worksFor",
+  "label": "worksFor",
+  "comment": "Organizations that the person works for.",
+  "vocab": "schema",
+  "relation": "closeMatch",
+  "confidence": 0.6496,
+  "status": "accepted",
+  "origin": "agent",
+  "why": [
+   "same name as the alias “work for”",
+   "its domain fits the match of contact; its range fits the match of account"
+  ],
+  "signals": {
+   "name": 0.92,
+   "head": 0.0,
+   "meaning": 0.0,
+   "structure": 1.0,
+   "gloss": 0.0,
+   "mention": 0.0
+  },
+  "decided_by": "dana",
+  "decided_at": "2026-12-21T20:37:34.146+00:00",
+  "note": null
+ },
+ {
+  "element_id": "prp_93498f52deac4b1b",
+  "element_kind": "property",
+  "row": "ali_2d3d147bff9b4704",
+  "term": "schema:jobTitle",
+  "iri": "https://schema.org/jobTitle",
+  "label": "jobTitle",
+  "comment": "The job title of the person (for example, Financial Manager).",
+  "vocab": "schema",
+  "relation": "exactMatch",
+  "confidence": 0.698,
+  "status": "accepted",
+  "origin": "agent",
+  "why": [
+   "same name",
+   "its domain fits the match of contact; its range fits a enum value"
+  ],
+  "signals": {
+   "name": 1.0,
+   "head": 0.0,
+   "meaning": 0.0,
+   "structure": 1.0,
+   "gloss": 0.0,
+   "mention": 0.0
+  },
+  "decided_by": "dana",
+  "decided_at": "2026-12-21T20:37:34.149+00:00",
+  "note": null
+ },
+ {
+  "element_id": "prp_8e70f80b664148bf",
+  "element_kind": "property",
+  "row": "ali_36a52dbdd3034126",
+  "term": "schema:owner",
+  "iri": "https://schema.org/owner",
+  "label": "owner",
+  "comment": "A person or organization who owns this Thing.",
+  "vocab": "schema",
+  "relation": "exactMatch",
+  "confidence": 0.698,
+  "status": "accepted",
+  "origin": "agent",
+  "why": [
+   "same name",
+   "its domain fits the match of ticket; its range fits the match of support agent"
+  ],
+  "signals": {
+   "name": 1.0,
+   "head": 0.0,
+   "meaning": 0.0,
+   "structure": 1.0,
+   "gloss": 0.0,
+   "mention": 0.0
+  },
+  "decided_by": "dana",
+  "decided_at": "2026-12-21T20:37:34.152+00:00",
+  "note": null
+ },
+ {
+  "element_id": "prp_8e70f80b664148bf",
+  "element_kind": "property",
+  "row": "ali_7d00c2b3f2a04e8d",
+  "term": "fibo-fnd-oac-own:isOwnedBy",
+  "iri": "https://spec.edmcouncil.org/fibo/ontology/FND/OwnershipAndControl/Ownership/isOwnedBy",
+  "label": "is owned by",
+  "comment": "indicates something that someone owns",
+  "vocab": "fibo",
+  "relation": "closeMatch",
+  "confidence": 0.6496,
+  "status": "accepted",
+  "origin": "agent",
+  "why": [
+   "same name as the alias “owned by”",
+   "its range fits the match of support agent"
+  ],
+  "signals": {
+   "name": 0.92,
+   "head": 0.0,
+   "meaning": 0.0,
+   "structure": 1.0,
+   "gloss": 0.0,
+   "mention": 0.0
+  },
+  "decided_by": "dana",
+  "decided_at": "2026-12-21T20:37:34.155+00:00",
+  "note": null
+ },
+ {
+  "element_id": "prp_9e88d2a33c9d4bd0",
+  "element_kind": "property",
+  "row": "ali_dea63277f4fe4f99",
+  "term": "schema:memberOf",
+  "iri": "https://schema.org/memberOf",
+  "label": "memberOf",
+  "comment": "An Organization (or ProgramMembership) to which this Person or Organization belongs.",
+  "vocab": "schema",
+  "relation": "closeMatch",
+  "confidence": 0.6496,
+  "status": "accepted",
+  "origin": "agent",
+  "why": [
+   "same name as the alias “member of”",
+   "its domain fits the match of support agent"
+  ],
+  "signals": {
+   "name": 0.92,
+   "head": 0.0,
+   "meaning": 0.0,
+   "structure": 1.0,
+   "gloss": 0.0,
+   "mention": 0.0
+  },
+  "decided_by": "dana",
+  "decided_at": "2026-12-21T20:37:34.157+00:00",
+  "note": null
+ }
+]

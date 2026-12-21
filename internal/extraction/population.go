@@ -1,0 +1,387 @@
+// Instance population (population.py): closed extraction against the latest accepted ontology, grounding,
+// schema mapping, entity resolution, validation and calibrated confidence, then the fact is written through the
+// knowledge domain. Confident, valid, asserted facts are live at once; a low score only flags a fact for a look,
+// and what breaks the schema waits for review. Nothing is silently dropped except what a human rule blocks.
+
+package extraction
+
+import (
+	"context"
+	"fmt"
+	"sort"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/registry"
+)
+
+// PopParams are the knobs of a population run.
+type PopParams struct {
+	CommitThreshold   float64
+	AuditRate         float64
+	AuditRateCold     float64
+	EmbedMap          float64
+	FuzzyNames        bool
+	UseRules          bool
+	Temporal          bool
+	TimeSource        string
+	HoldLowConfidence bool
+}
+
+// DefaultPopParams are population.py's defaults (time read by the backend).
+func DefaultPopParams() PopParams {
+	return PopParams{CommitThreshold: 0.75, AuditRate: 0.02, AuditRateCold: 0.25, EmbedMap: 0.8, FuzzyNames: true,
+		UseRules: true, Temporal: true, TimeSource: "backend"}
+}
+
+// propRef is an object property a predicate wording maps to, and whether the wording reads it backwards.
+type propRef struct {
+	id  string
+	inv bool
+}
+
+// pent is an entity as population tracks it during a run.
+type pent struct {
+	id, name, class, status string
+	aliases                 []string
+	locked                  bool
+}
+
+// classVec is a class's label embedding.
+type classVec struct {
+	id string
+	v  []float32
+}
+
+// Population is one population run.
+type Population struct {
+	docs   Docs
+	reg    *registry.Store
+	k      *knowledge.Knowledge
+	be     Backend
+	p      PopParams
+	emb    *textutil.HashEmbedder
+	stats  map[string]int
+	keys   []string
+	o      *registry.Ontology
+	clsIx  map[string]string
+	objIx  map[string][]propRef
+	dataIx map[string][]string
+	clsVec []classVec
+
+	ents       map[string]*pent
+	entIx      map[string][]*pent
+	entKeys    []string
+	cannotLink map[[2]string]bool
+	mustLink   map[string]string
+	noEntity   map[string]bool
+	blocked    map[[3]string]bool
+	polarity   map[[2]string]string
+	cal        Calibrator
+	inferred   map[string]bool
+	unmapped   []store.Row
+	runID      string
+}
+
+// NewPopulation prepares a population run over the documents, the registry's ontology and the knowledge domain.
+func NewPopulation(docs Docs, reg *registry.Store, k *knowledge.Knowledge, be Backend, p PopParams) *Population {
+	return &Population{docs: docs, reg: reg, k: k, be: be, p: p, emb: textutil.NewHashEmbedder(1024),
+		stats: map[string]int{}}
+}
+
+// inc adds to a counter of the run's stats, remembering the order keys first appeared.
+func (pp *Population) inc(k string, n int) {
+	if _, ok := pp.stats[k]; !ok {
+		pp.keys = append(pp.keys, k)
+	}
+	pp.stats[k] += n
+}
+
+// Unmapped is what the last run read that the ontology has no class or property for.
+func (pp *Population) Unmapped() []store.Row {
+	return pp.unmapped
+}
+
+// Run populates the knowledge base from documents and returns the run's stats.
+func (pp *Population) Run(ctx context.Context, docIDs []string, runID string) (map[string]any, error) {
+	o, err := pp.reg.Ontology(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	if len(o.ActiveClasses()) == 0 {
+		return nil, ErrNoOntology
+	}
+	pp.runID = runID
+	pp.index(o)
+	ctx = withOntology(ctx, o)
+	if err := pp.loadEntities(ctx); err != nil {
+		return nil, err
+	}
+	if pp.cal, err = LoadCalibrator(ctx, pp.k); err != nil {
+		return nil, err
+	}
+	var review knowledge.Review
+	if pp.p.UseRules {
+		review = pp.k.Review()
+	}
+	view, err := SchemaViewOf(ctx, o, review, true, nil)
+	if err != nil {
+		return nil, err
+	}
+	Prefetch(ctx, pp.docs, pp.be, docIDs, view, true)
+	reason := "population"
+	if runID != "" {
+		reason = "run " + runID
+	}
+	ctx = pp.k.Store().Acting(ctx, "agent", "population", reason, false)
+	for _, id := range docIDs {
+		dx, err := ExtractDocument(ctx, pp.docs, pp.be, id, view)
+		if err != nil {
+			return nil, err
+		}
+		pp.inc("dropped_ungrounded", dx.Dropped)
+		if err := pp.document(ctx, dx); err != nil {
+			return nil, err
+		}
+		if err := pp.docs.MarkExtracted(ctx, id); err != nil {
+			return nil, err
+		}
+	}
+	n, _, err := pp.k.MergeDuplicates(ctx, nil, "near-duplicate facts")
+	if err != nil {
+		return nil, err
+	}
+	pp.inc("duplicates_merged", n)
+	out := map[string]any{}
+	for k, v := range pp.stats {
+		out[k] = v
+	}
+	out["ontology_version"], out["backend"] = o.VersionString(), pp.be.Name()
+	return out, nil
+}
+
+// index builds the label indexes of the ontology's active classes and properties.
+func (pp *Population) index(o *registry.Ontology) {
+	pp.o = o
+	pp.clsIx, pp.objIx, pp.dataIx, pp.clsVec = map[string]string{}, map[string][]propRef{}, map[string][]string{}, nil
+	for _, c := range o.ActiveClasses() {
+		for _, lab := range append([]string{c.Label}, c.Aliases...) {
+			if _, ok := pp.clsIx[textutil.NormLabel(lab)]; !ok {
+				pp.clsIx[textutil.NormLabel(lab)] = c.ID
+			}
+		}
+		pp.clsVec = append(pp.clsVec, classVec{id: c.ID, v: pp.emb.Embed(c.Label)})
+	}
+	for _, p := range o.ActiveProperties("") {
+		for _, lab := range append([]string{p.Label}, p.Aliases...) {
+			if p.Kind == "object" {
+				inv := len(lab) > 0 && lab[0] == '~'
+				k := PredKey(trimTilde(lab))
+				pp.objIx[k] = append(pp.objIx[k], propRef{id: p.ID, inv: inv})
+			} else {
+				pp.dataIx[PredKey(lab)] = append(pp.dataIx[PredKey(lab)], p.ID)
+			}
+		}
+	}
+}
+
+// trimTilde drops leading inverse markers.
+func trimTilde(s string) string {
+	for len(s) > 0 && s[0] == '~' {
+		s = s[1:]
+	}
+	return s
+}
+
+// mapClass maps a type word to a class: by label or alias, else by label embedding.
+func (pp *Population) mapClass(label string) string {
+	if label == "" {
+		return ""
+	}
+	k := textutil.NormLabel(label)
+	if id, ok := pp.clsIx[k]; ok {
+		return id
+	}
+	v := pp.emb.Embed(label)
+	best, score := "", 0.0
+	for i, c := range pp.clsVec {
+		if s := textutil.Cosine(v, c.v); i == 0 || s > score {
+			best, score = c.id, s
+		}
+	}
+	if best != "" && score >= pp.p.EmbedMap {
+		pp.clsIx[k] = best
+		return best
+	}
+	return ""
+}
+
+// compatible tells whether a class satisfies a domain or range: it sits on the same branch.
+func (pp *Population) compatible(cid, required string) bool {
+	return cid == "" || pp.o.IsA(cid, required) || pp.o.IsA(required, cid)
+}
+
+// mapObjectProp maps a predicate between two classes to an object property: by label (fitting the signature
+// when the classes are known), else the only property between the two classes.
+func (pp *Population) mapObjectProp(pred, s, o string) (propRef, string, bool) {
+	cands := pp.objIx[PredKey(pred)]
+	for _, c := range cands {
+		p := pp.o.Properties[c.id]
+		a, b := s, o
+		if c.inv {
+			a, b = o, s
+		}
+		if pp.compatible(a, p.Domain) && pp.compatible(b, p.Range) {
+			return c, "label", true
+		}
+	}
+	if len(cands) > 0 && (s == "" || o == "") {
+		return cands[0], "label", true
+	}
+	if s == "" || o == "" {
+		return propRef{}, "", false
+	}
+	return pp.bySignature(s, o)
+}
+
+// bySignature is the only object property between two classes, in either direction.
+func (pp *Population) bySignature(s, o string) (propRef, string, bool) {
+	var sig []propRef
+	for _, p := range pp.o.ActiveProperties("object") {
+		if pp.o.IsA(s, p.Domain) && pp.o.IsA(o, p.Range) {
+			sig = append(sig, propRef{id: p.ID})
+		} else if pp.o.IsA(o, p.Domain) && pp.o.IsA(s, p.Range) {
+			sig = append(sig, propRef{id: p.ID, inv: true})
+		}
+	}
+	if len(sig) == 1 {
+		return sig[0], "signature", true
+	}
+	return propRef{}, "", false
+}
+
+// mapDataProp maps a predicate of a class to a data property: by label (preferring a fitting datatype), else
+// the only property of the class with a datatype that fits a typed value.
+func (pp *Population) mapDataProp(pred, s, dtype string) (string, string, bool) {
+	var fits, typed []string
+	for _, id := range pp.dataIx[PredKey(pred)] {
+		if pp.compatible(s, pp.o.Properties[id].Domain) {
+			fits = append(fits, id)
+			if knowledge.Compatible(pp.o.Properties[id].Range, dtype) {
+				typed = append(typed, id)
+			}
+		}
+	}
+	if len(typed) > 0 {
+		return typed[0], "label", true
+	}
+	if len(fits) > 0 {
+		return fits[0], "label", true
+	}
+	if s == "" || (dtype != "date" && dtype != "money" && dtype != "integer" && dtype != "number") {
+		return "", "", false
+	}
+	var sig []string
+	for _, p := range pp.o.ActiveProperties("data") {
+		if pp.o.IsA(s, p.Domain) && knowledge.Compatible(p.Range, dtype) {
+			sig = append(sig, p.ID)
+		}
+	}
+	if len(sig) == 1 {
+		return sig[0], "signature", true
+	}
+	return "", "", false
+}
+
+// loadEntities indexes the active entities by name and alias and reads the human rules.
+func (pp *Population) loadEntities(ctx context.Context) error {
+	pp.ents, pp.entIx, pp.entKeys = map[string]*pent{}, map[string][]*pent{}, nil
+	rows, err := pp.k.Store().Rows(ctx, knowledge.Entities, store.Query{Where: expr.Eq("status", "active"),
+		Order: []expr.Order{expr.Asc("created_at"), expr.Asc("id")}})
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		pp.indexEntity(&pent{id: store.Str(r, "id"), name: store.Str(r, "name"), class: store.Str(r, "class_id"),
+			status: store.Str(r, "status"), aliases: store.Strings(r, "aliases"), locked: store.Bool(r, "locked")})
+	}
+	pp.cannotLink, pp.mustLink, pp.noEntity = map[[2]string]bool{}, map[string]string{}, map[string]bool{}
+	pp.blocked, pp.polarity = map[[3]string]bool{}, map[[2]string]string{}
+	if !pp.p.UseRules {
+		return nil
+	}
+	rules, err := pp.k.Review().ActiveRules(ctx, "")
+	if err != nil {
+		return err
+	}
+	for _, r := range rules {
+		pp.rule(r)
+	}
+	return nil
+}
+
+// rule reads one human rule.
+func (pp *Population) rule(r knowledge.Rule) {
+	s := func(k string) string { return fmt.Sprint(r.Payload[k]) }
+	switch r.Kind {
+	case "cannot_link":
+		pp.cannotLink[pair2(s("a"), s("b"))] = true
+	case "must_link":
+		pp.mustLink[NameKey(s("name"))] = s("entity_id")
+	case "forbid_entity":
+		pp.noEntity[NameKey(s("name"))] = true
+	case "block_fact":
+		pp.blocked[[3]string{s("subject"), s("property"), s("object")}] = true
+	case "predicate_status":
+		pp.polarity[[2]string{s("predicate"), s("property")}] = s("status")
+	}
+}
+
+// pair2 is an unordered pair.
+func pair2(a, b string) [2]string {
+	if b < a {
+		a, b = b, a
+	}
+	return [2]string{a, b}
+}
+
+// indexEntity adds an entity to the name index under its name and aliases.
+func (pp *Population) indexEntity(e *pent) {
+	pp.ents[e.id] = e
+	for _, n := range append([]string{e.name}, e.aliases...) {
+		k := NameKey(n)
+		if _, ok := pp.entIx[k]; !ok {
+			pp.entKeys = append(pp.entKeys, k)
+		}
+		if !containsEnt(pp.entIx[k], e) {
+			pp.entIx[k] = append(pp.entIx[k], e)
+		}
+	}
+}
+
+// containsEnt tells whether a list holds an entity.
+func containsEnt(es []*pent, e *pent) bool {
+	for _, x := range es {
+		if x.id == e.id {
+			return true
+		}
+	}
+	return false
+}
+
+// sortedTypes lists the classes counted for a name, most counted first, ties by id.
+func sortedTypes(c map[string]int) []string {
+	out := make([]string, 0, len(c))
+	for k := range c {
+		out = append(out, k)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if c[out[i]] != c[out[j]] {
+			return c[out[i]] > c[out[j]]
+		}
+		return out[i] < out[j]
+	})
+	return out
+}

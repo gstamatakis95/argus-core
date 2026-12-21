@@ -1,0 +1,174 @@
+// Reading one document: every chunk through the backend and the grounding filter, offsets made document-level,
+// facts deduplicated, and each fact's speaker and cited context read from the stored body.
+
+package extraction
+
+import (
+	"context"
+	"sync"
+
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
+)
+
+// Document is what extraction needs of a stored document.
+type Document struct {
+	ID         string
+	Title      string
+	SourceType string
+	Body       string
+	Date       string
+	Revision   int
+	Status     string
+}
+
+// Docs reads documents and their chunks from the ingest domain.
+type Docs interface {
+	Document(ctx context.Context, id string) (*Document, error)
+	Chunks(ctx context.Context, id string) ([]Chunk, error)
+	MarkExtracted(ctx context.Context, id string) error
+	LatestDocs(ctx context.Context, onlyNew bool) ([]string, error)
+}
+
+// DocExtraction is what was read from one document, with document-level offsets.
+type DocExtraction struct {
+	DocID      string
+	SourceType string
+	Date       string
+	Revision   int
+	Mentions   []Mention
+	Facts      []*RawFact
+	Hints      []TypeHint
+	Dropped    int
+}
+
+// factKey identifies a fact inside one document for deduplication.
+type factKey struct {
+	start         int
+	subject, pred string
+	target        string
+}
+
+// ExtractDocument reads every chunk of a document.
+func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, schema *SchemaView) (*DocExtraction,
+	error) {
+	doc, err := docs.Document(ctx, docID)
+	if err != nil {
+		return nil, err
+	}
+	chunks, err := docs.Chunks(ctx, docID)
+	if err != nil {
+		return nil, err
+	}
+	dc := be.Prepare(ctx, chunks)
+	out := &DocExtraction{DocID: docID, SourceType: doc.SourceType, Date: doc.Date, Revision: doc.Revision}
+	seenF := map[factKey]bool{}
+	seenM := map[[2]int]bool{}
+	transcript := doc.SourceType == "transcript"
+	for _, ch := range chunks {
+		raw, err := be.Extract(ctx, ch, schema, dc)
+		if err != nil {
+			return nil, err
+		}
+		ex, dropped := Ground(ch.Text, raw)
+		out.Dropped += dropped
+		for _, m := range ex.Mentions {
+			m.Start, m.End = m.Start+ch.Start, m.End+ch.Start
+			if k := [2]int{m.Start, m.End}; !seenM[k] {
+				seenM[k] = true
+				out.Mentions = append(out.Mentions, m)
+			}
+		}
+		for _, f := range ex.Facts {
+			f.Start, f.End = f.Start+ch.Start, f.End+ch.Start
+			if transcript {
+				if sp := SpeakerAt(doc.Body, f.Start); sp != "" {
+					f.Speaker = sp
+				}
+			}
+			f.CitedContext = CiteContext(doc.Body, f, transcript)
+			k := factKey{f.Start, NameKey(f.Subject), f.Predicate, f.Object}
+			if f.Object == "" {
+				k.target = f.Value
+			}
+			if !seenF[k] {
+				seenF[k] = true
+				out.Facts = append(out.Facts, f)
+			}
+		}
+		for _, h := range ex.Hints {
+			h.Start, h.End = h.Start+ch.Start, h.End+ch.Start
+			out.Hints = append(out.Hints, h)
+		}
+	}
+	return out, nil
+}
+
+// EvidenceOf is the evidence span of a fact read from a document.
+func EvidenceOf(dx *DocExtraction, f *RawFact) knowledge.Span {
+	return knowledge.Span{DocID: dx.DocID, Revision: dx.Revision, Start: f.Start, End: f.End, Quote: f.Quote,
+		Speaker: f.Speaker, Context: f.CitedContext}
+}
+
+// Prefetch warms a caching backend in parallel: every chunk's extraction and, optionally, every grounded fact's
+// verification. The sequential pipeline then reads the answers from the backend's cache, so results do not
+// depend on timing. A no-op for a backend with one worker or none (the heuristic one).
+func Prefetch(ctx context.Context, docs Docs, be Backend, docIDs []string, schema *SchemaView, verify bool) {
+	n := workers(be)
+	if n <= 1 {
+		return
+	}
+	type job struct {
+		ch Chunk
+		dc map[string]any
+	}
+	var jobs []job
+	for _, d := range docIDs {
+		chunks, err := docs.Chunks(ctx, d)
+		if err != nil {
+			continue
+		}
+		dc := be.Prepare(ctx, chunks)
+		for _, ch := range chunks {
+			jobs = append(jobs, job{ch, dc})
+		}
+	}
+	facts := make([][]*RawFact, len(jobs))
+	parallel(n, len(jobs), func(i int) {
+		raw, err := be.Extract(ctx, jobs[i].ch, schema, jobs[i].dc)
+		if err != nil {
+			return
+		}
+		ex, _ := Ground(jobs[i].ch.Text, raw)
+		facts[i] = ex.Facts
+	})
+	if !verify {
+		return
+	}
+	var all []*RawFact
+	for _, fs := range facts {
+		all = append(all, fs...)
+	}
+	parallel(n, len(all), func(i int) {
+		_, _, _ = be.Verify(ctx, all[i], all[i].Quote)
+	})
+}
+
+// parallel runs fn over [0, n) on at most w goroutines.
+func parallel(w, n int, fn func(i int)) {
+	var wg sync.WaitGroup
+	next := make(chan int)
+	for range min(w, max(n, 1)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				fn(i)
+			}
+		}()
+	}
+	for i := range n {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+}

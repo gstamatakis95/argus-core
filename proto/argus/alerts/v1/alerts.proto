@@ -1,10 +1,11 @@
-// Alerts: watches on entities, terms and queries, and alerts when something a person relies on is contradicted,
-// ends or changes. Fed by the knowledge and registry change feeds (no batch scan).
+// Alerts: watches on entities, classes, properties and facts, and alerts when something a person relies on is
+// contradicted, ends or changes. Fed by the knowledge change feed (the version log), read by Scan and by Stream.
 syntax = "proto3";
 
 package argus.alerts.v1;
 
 import "argus/common/v1/common.proto";
+import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/alerts/v1;alertsv1";
@@ -16,26 +17,150 @@ service AlertsService {
   rpc ListAlerts(ListAlertsRequest) returns (ListAlertsResponse);
   rpc SetState(SetStateRequest) returns (Alert);
   rpc Stream(StreamRequest) returns (stream Alert);
+  // Who watches a target, the caller's own watch and the properties a watch on it can be narrowed to.
+  rpc Watching(WatchingRequest) returns (WatchingResponse);
+  // Find what changed since the last scan and tell the people concerned.
+  rpc Scan(ScanRequest) returns (ScanResponse);
+  // The open and unread count of a person, with the five newest unread.
+  rpc Count(CountRequest) returns (CountResponse);
+  rpc MarkRead(MarkReadRequest) returns (MarkReadResponse);
+  rpc DoneAll(DoneAllRequest) returns (DoneAllResponse);
+  // The answer to an expiry alert when the fact still holds: a later end, or none.
+  rpc Extend(ExtendRequest) returns (ExtendResponse);
+  rpc GetPrefs(GetPrefsRequest) returns (Prefs);
+  rpc PutPrefs(PutPrefsRequest) returns (Prefs);
 }
 
-message WatchDef { string id = 1; string member_id = 2; string target_kind = 3; string target_id = 4; repeated string kinds = 5; }
-message PutWatchRequest { argus.common.v1.Scope scope = 1; WatchDef watch = 2; }
-message UnwatchRequest { argus.common.v1.Scope scope = 1; string id = 2; }
-message UnwatchResponse {}
+message WatchDef {
+  string id = 1;
+  string member_id = 2;
+  string target_kind = 3;  // entity, class, property, fact
+  string target_id = 4;
+  repeated string kinds = 5;  // contradiction, expiry, change; empty is every kind
+  string scope = 6;  // all, key, custom
+  repeated string properties = 7;  // custom scope: property ids
+  google.protobuf.Timestamp created_at = 8;
+  // As listed: the target's label and link, the entity's class, the picked properties' labels, alerts raised.
+  string label = 9;
+  string link = 10;
+  string hint = 11;
+  repeated string property_labels = 12;
+  int32 alerts = 13;
+}
+// With watch.id the watch is changed in place: fields names the fields to change (scope, properties, kinds),
+// empty changes the ones that are set. Without it the caller's watch on the target is made or replaced.
+message PutWatchRequest { argus.common.v1.Scope scope = 1; WatchDef watch = 2; repeated string fields = 3; }
+message UnwatchRequest { argus.common.v1.Scope scope = 1; string id = 2; string member_id = 3; }
+message UnwatchResponse { string removed = 1; }
 message ListWatchesRequest { argus.common.v1.Scope scope = 1; string member_id = 2; }
 message ListWatchesResponse { repeated WatchDef watches = 1; }
+
+// Why a person got an alert.
+message Why {
+  string type = 1;  // watch, reviewed, assigned, owned
+  string text = 2;
+  string watch_id = 3;
+  string target_kind = 4;
+  string target_id = 5;
+}
+
 message Alert {
   string id = 1;
-  string kind = 2;  // contradicted, ended, changed, ending_soon
-  string target_id = 3;
+  string kind = 2;  // contradiction, expiry, change
+  string target_id = 3;  // the entity
   string title = 4;
   string detail = 5;
-  string state = 6;  // new, read, done, snoozed
-  google.protobuf.Timestamp at = 7;
+  string state = 6;  // open, done
+  google.protobuf.Timestamp at = 7;  // when the alert was raised
   google.protobuf.Timestamp snoozed_until = 8;
   repeated string fact_ids = 9;
+  // retired, conflict, expired, expiring, replaced, ended, added, removed, corrected, restored, dated, renamed,
+  // retyped, merged
+  string event = 10;
+  string member_id = 11;
+  string fact_id = 12;
+  string other_fact_id = 13;
+  string entity_id = 14;
+  string property_id = 15;
+  google.protobuf.Struct payload = 16;  // before, after, entity, by and what the event adds
+  repeated Why why = 17;
+  string dedupe = 18;
+  string notification_id = 19;
+  bool read = 20;
+  bool snoozed = 21;
+  google.protobuf.Timestamp event_at = 22;
+  google.protobuf.Timestamp done_at = 23;
 }
-message ListAlertsRequest { argus.common.v1.Scope scope = 1; string member_id = 2; string state = 3; argus.common.v1.PageRequest page = 4; }
-message ListAlertsResponse { repeated Alert alerts = 1; argus.common.v1.PageResponse page = 2; int32 unread = 3; }
-message SetStateRequest { argus.common.v1.Scope scope = 1; string id = 2; string state = 3; google.protobuf.Timestamp snooze_until = 4; }
+message Counts {
+  int32 all = 1;
+  int32 contradiction = 2;
+  int32 expiry = 3;
+  int32 change = 4;
+  int32 done = 5;
+  int32 snoozed = 6;
+}
+// state: open (default), done, snoozed or all.
+message ListAlertsRequest {
+  argus.common.v1.Scope scope = 1;
+  string member_id = 2;
+  string state = 3;
+  argus.common.v1.PageRequest page = 4;
+  string kind = 5;
+  string entity_id = 6;
+}
+message ListAlertsResponse {
+  repeated Alert alerts = 1;
+  argus.common.v1.PageResponse page = 2;
+  int32 unread = 3;
+  Counts counts = 4;  // open by kind, done and snoozed
+  int32 watches = 5;
+  bool member = 6;
+}
+// state: open or done; read marks it read; snoozed hides it for snooze_days (0 wakes it, default 1) or until
+// snooze_until.
+message SetStateRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  string state = 3;
+  google.protobuf.Timestamp snooze_until = 4;
+  string member_id = 5;
+  optional int32 snooze_days = 6;
+}
 message StreamRequest { argus.common.v1.Scope scope = 1; string member_id = 2; }
+
+message KeyProperty { string id = 1; string label = 2; bool key = 3; int32 facts = 4; }
+message WatchingRequest { argus.common.v1.Scope scope = 1; string member_id = 2; string kind = 3; string id = 4; }
+message WatchingResponse {
+  WatchDef watch = 1;
+  repeated string others = 2;
+  repeated KeyProperty properties = 3;
+  bool member = 4;
+}
+// today moves the clock for end dates; since replays the version log from a past transaction time; if_changed
+// skips the scan when nothing was written since the last one.
+message ScanRequest {
+  argus.common.v1.Scope scope = 1;
+  string today = 2;
+  string since = 3;
+  repeated string skip = 4;
+  bool if_changed = 5;
+}
+message ScanResponse { int32 events = 1; int32 alerts = 2; map<string, int32> by_kind = 3; string skipped = 4; }
+message CountRequest { argus.common.v1.Scope scope = 1; string member_id = 2; }
+message CountResponse { int32 open = 1; int32 unread = 2; repeated Alert latest = 3; }
+message MarkReadRequest { argus.common.v1.Scope scope = 1; string member_id = 2; repeated string ids = 3; }
+message MarkReadResponse { int32 read = 1; }
+message DoneAllRequest { argus.common.v1.Scope scope = 1; string member_id = 2; repeated string ids = 3; }
+message DoneAllResponse { int32 done = 1; }
+message ExtendRequest { argus.common.v1.Scope scope = 1; string member_id = 2; string id = 3; string valid_to = 4; }
+message ExtendResponse { string fact_id = 1; string valid_to = 2; }
+message Prefs { bool reviewed = 1; bool assigned = 2; bool owned = 3; int32 soon_days = 4; }
+message GetPrefsRequest { argus.common.v1.Scope scope = 1; string member_id = 2; }
+message PutPrefsRequest {
+  argus.common.v1.Scope scope = 1;
+  string member_id = 2;
+  optional bool reviewed = 3;
+  optional bool assigned = 4;
+  optional bool owned = 5;
+  optional int32 soon_days = 6;  // 0 to 60
+}

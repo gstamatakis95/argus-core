@@ -138,6 +138,16 @@ func (k *Knowledge) Review() Review {
 	return k.review
 }
 
+// Docs is the document port in use.
+func (k *Knowledge) Docs() Docs {
+	return k.docs
+}
+
+// Ontology reads the ontology as of the context's view, from the registry port in use.
+func (k *Knowledge) Ontology(ctx context.Context) (Ontology, error) {
+	return k.onto(ctx)
+}
+
 // ctx prepares a context for store writes: the document source for valid time of mentions and evidence.
 func (k *Knowledge) ctx(ctx context.Context) context.Context {
 	return withDocs(ctx, k.docs)
