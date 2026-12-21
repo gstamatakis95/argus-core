@@ -103,6 +103,20 @@ CI enforces them in two places. `.golangci.yml` covers complexity (`cyclop`, `go
 
 A file's top comment that is not the package doc is separated from `package` by a blank line. That keeps it from being read as the package doc.
 
+## Retrieval for ask and search
+
+George set the order on 21 December 2026: retrieval starts from Postgres and uses OpenSearch only where it is better. Postgres is the source of truth for both time axes, and OpenSearch ranks inside a subgraph that Postgres has already chosen.
+
+[![Diagram: How ask and search retrieve](diagrams/23-go-port/06-retrieval.svg)](diagrams/23-go-port/06-retrieval.d2)
+
+1. **Anchor in Postgres.** Find the entities the question names by id, name or alias, with trigram matching, within the tenant and namespace.
+2. **Fall back to OpenSearch** only when nothing anchors, as with fuzzy or semantic questions. OpenSearch returns anchor ids and nothing else.
+3. **Expand in Postgres** with bitemporal recursive CTEs at the question's time point on both axes, capping hops and fan-out.
+4. **Rank in OpenSearch**: facts and passages are ranked by hybrid text and vector search, filtered to the ids of the expanded subgraph.
+5. **Hydrate from Postgres**: the cited rows are read from Postgres as of the time point, so every citation is exact.
+
+Core alone keeps search in process. The same five steps run against its in-process index in place of OpenSearch.
+
 ## What stays out of Go
 
 - The workbench UI stays JavaScript, and the Cloudflare edge Worker stays TypeScript.

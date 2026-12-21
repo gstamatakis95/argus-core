@@ -1,0 +1,21 @@
+# docs/23-go-port.md: How ask and search retrieve
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+
+direction: down
+
+Q: "question, scope, time point"
+A: "1. Anchor in Postgres\nids, names, aliases (trigram),\ntenant + namespace"
+F: "2. Fallback: OpenSearch\nonly to find anchor ids for\nfuzzy or semantic questions"
+E: "3. Expand in Postgres\nbitemporal recursive CTEs on both axes,\nhop and fan-out caps"
+R: "4. Rank in OpenSearch\nfacts and passages, hybrid text + vector,\nfiltered to the expanded ids"
+H: "5. Hydrate from Postgres\nthe cited rows, as of the time point"
+Ans: "cited answer"
+
+Q -> A
+A -> F: "no anchor"
+A -> E: "anchors"
+F -> E: "anchor ids"
+E -> R: "subgraph ids"
+R -> H: "top ids"
+H -> Ans
