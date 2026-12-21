@@ -9,8 +9,9 @@
 # Results go to the EU site (datadoghq.eu). Every action is pinned to a commit SHA.
 name: datadog
 on:
+  # Code Security refuses the pull_request event: it scans pushes (every branch, so every PR's commits) and links the
+  # results to the PR. Tests and coverage run on the PR and on main.
   push:
-    branches: [main]
   pull_request:
 permissions:
   contents: read
@@ -18,6 +19,7 @@ env:
   DD_SITE: datadoghq.eu
 jobs:
   code-security:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     env:
       DD_API_KEY: ${{ secrets.DD_API_KEY }}
@@ -45,6 +47,7 @@ jobs:
         run: echo "No DD_API_KEY secret; Datadog Code Security skipped."
 
   tests:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
       DD_API_KEY: ${{ secrets.DD_API_KEY }}
