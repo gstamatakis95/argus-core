@@ -87,6 +87,16 @@ METRICS: dict[str, Metric] = {
     "argus.relay.errors": Metric("count", "error", "Follower refreshes that failed"),
     # the platform worker that pulls changes from the edge queue (ontoplatform/ingest/worker.py)
     "argus.worker.batch_size": Metric("gauge", "message", "Messages in the last batch the worker pulled"),
+    # platform components (ontoplatform API, MCP and flags; the edge Worker sends argus.edge.*). Listed here so the
+    # platform dashboard and monitors stay inside the closed catalogue.
+    "argus.auth.requests": Metric("count", "request", "Requests checked for a sign-in or machine token",
+                                  ("method", "outcome")),
+    "argus.mcp.calls": Metric("count", "call", "MCP tool calls through the AgentCore Gateway", ("tool", "outcome")),
+    "argus.flags.evaluations": Metric("count", "evaluation", "Feature flag evaluations", ("flag", "variant")),
+    "argus.edge.rate_limited": Metric("count", "request", "Requests the edge Worker refused for rate limit", ("route",)),
+    "argus.edge.turnstile": Metric("count", "check", "Turnstile checks at the edge Worker", ("outcome",)),
+    "argus.tenant.llm_cost_usd": Metric("count", "dollar", "Model spend by tenant and who pays (BYOK or platform)",
+                                        ("tenant", "payer")),
     # the live change tap (edge Worker reports it; listed so dashboards and monitors stay in the catalogue)
     "argus.tap.last_event_age_seconds": Metric("gauge", "second", "Age of the last change event the tap received"),
     # the knowledge base itself, sampled once a minute by sinks that poll (Service.metrics)

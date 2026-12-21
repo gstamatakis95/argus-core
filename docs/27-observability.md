@@ -101,7 +101,7 @@ The `op://` path is the 1Password convention of [25](25-integrations-setup.md). 
 
 All in `platform/deploy/terraform/datadog`, applied per environment (dev for now):
 
-- **Dashboards**: "Argus · Overview" (edge, API, relay, tap, LLM spend, RDS, OpenSearch) and "Argus · App" (`dashboard_app.tf`: every metric of the catalogue, in the order work flows).
+- **Dashboards**: "Argus · Overview" (edge, API, relay, tap, LLM spend, RDS, OpenSearch), "Argus · App" (`dashboard_app.tf`: every metric of the catalogue, in the order work flows) and "Argus · Platform" (`dashboard_platform.tf`: one group per managed component, see the table below).
 - **Monitors**: API p95 latency and 5xx rate, relay lag (W9), tap freshness (W5, W6), LLM spend per day (W7), RDS storage, OpenSearch red and yellow. New: model call failures, calls refused by the budget, failing runs, follower errors, Ask p95 latency and review backlog.
 - **SLO** (API availability), **Synthetics** (`/health`, once `synthetics_health_url` is set), the **Software Catalog** (system `argus` and four services), a **RUM application** for the workbench, and **percentiles** on every distribution.
 - **Organisation-wide objects** (the catalogue and the percentiles) belong to one state only, `catalog_env` (default `dev`).
@@ -116,10 +116,35 @@ All in `platform/deploy/terraform/datadog`, applied per environment (dev for now
 | AWS integration: resource collection, Cloud Security scanning | on | none: Describe and List calls are free |
 | Agent checks on the node: Postgres (Database Monitoring), OpenSearch | with the Agent | none |
 | Anthropic usage and cost | opt-in (`manage_anthropic_integration`, Admin API key, write-only) | none |
-| **AWS CloudWatch metric polling** | **off** (`aws_cloudwatch_metrics = false`) | AWS bills `GetMetricData` at $0.01 per 1,000 metrics. RDS and OpenSearch numbers come from the Agent instead |
+| **AWS CloudWatch metric polling** | **on for four namespaces only**: `AWS/Cognito`, `AWS/Bedrock-AgentCore`, `AWS/RDS`, `AWS/S3` (George, 2026-12-21; `aws_metric_namespaces`) | AWS bills `GetMetricData` at $0.01 per 1,000 metrics: about $1 to $3 a month at this size. OpenSearch, Fargate and Bedrock come from the Agent and LLM Observability instead, at no charge |
 | Cloudflare Logpush, AWS Lambda log forwarder | not set up | Logpush past the Workers Paid allowance, and Lambda invocations, are billed |
 
 The Cloudflare integration already exists in the organisation (kept from the old argus, with the token `argus-datadog-cloudflare`). Import it into the dev state before the first apply (`terraform import 'datadog_integration_cloudflare_account.argus[0]' <id>`) instead of creating a second one.
+
+### What tracks each platform component
+
+Every component of the platform has a group on "Argus · Platform". Nothing on the list is untrackable; the only
+choice was where the number comes from, and app-side telemetry wins wherever it exists because it is free.
+
+[![Diagram: where each platform component's numbers come from](diagrams/27-observability/04-platform-components.svg)](diagrams/27-observability/04-platform-components.d2)
+
+| Component | Source in Datadog | Metrics on the dashboard |
+| --- | --- | --- |
+| Worker rate limiting, Turnstile | the edge Worker sends counts | `argus.edge.rate_limited{route}`, `argus.edge.turnstile{outcome}`, `cloudflare.workers.*` |
+| Cognito (Google sign-in) | CloudWatch `AWS/Cognito` + the API | `aws.cognito.federation_successes`, `token_refresh_successes`, `federation_throttles`; `argus.auth.requests{method,outcome}` |
+| Bedrock AgentCore Gateway (MCP) | CloudWatch `AWS/Bedrock-AgentCore` + the API | `aws.bedrock_agentcore.{invocations,system_errors,user_errors,throttles,latency}`; `argus.mcp.calls{tool,outcome}` |
+| Fargate services | Agent sidecar in each task (FireLens for logs) | `ecs.fargate.cpu.percent`, `ecs.fargate.mem.usage`, `ecs.fargate.mem.limit` by container; APM per `DD_SERVICE` |
+| S3 uploads | the app + CloudWatch `AWS/S3` (daily storage metrics, free in CloudWatch) | `argus.uploads.*`; `aws.s3.bucket_size_bytes`, `aws.s3.number_of_objects` |
+| Bedrock LLM and embeddings, BYOK calls | LLM Observability (ddtrace botocore and anthropic integrations) | `ml_obs.span.duration{span_kind:llm}`, `ml_obs.span.embedding.input.tokens`; `argus.tenant.llm_cost_usd{tenant,payer}` |
+| Datadog AI Gateway (platform-paid traffic) | the gateway's own LLM Observability spans, `ml_app:datadog-ai-gateway`, headers `x-dd-tag-ml_app` and `x-dd-tag-tenant` | `ml_obs.span.llm.cost` (nanodollars), `ml_obs.span.llm.{input,output}.tokens`, `ml_obs.span{error:1}`, `ml_obs.span.duration` |
+| Feature flags (OpenFeature) | the API, through the Datadog provider's hooks | `argus.flags.evaluations{flag,variant}` |
+| RDS PostgreSQL | CloudWatch `AWS/RDS` for the host + Database Monitoring on the cluster-checks Agent | `aws.rds.*`; `postgresql.percent_usage_connections`, `queries.time`, `deadlocks` |
+| OpenSearch | the elastic check on the cluster-checks Agent, tagged `opensearch_domain` | `elasticsearch.cluster_status`, `unassigned_shards`, `number_of_nodes`, `search.query.total` |
+
+Not verified yet, because nothing is deployed: the Datadog names of the `AWS/Bedrock-AgentCore` metrics
+(`aws.bedrock_agentcore.*` follows Datadog's usual mapping; Datadog lists the namespace as available) and whether
+custom tags such as `tenant` reach the AI Gateway's `ml_obs.*` metrics (so per-tenant spend comes from
+`argus.tenant.llm_cost_usd`, which the platform sends for both payers).
 
 ## 5. What was verified, and what was not
 
