@@ -18,6 +18,7 @@ import (
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/settings"
+	"github.com/gstamatakis95/argus-core/ports/access"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
@@ -30,63 +31,51 @@ const (
 	SettingsHeader = "Argus-Settings"
 )
 
-// Principal is who is calling.
-type Principal struct {
-	Subject string
-	Kind    string
-	Roles   []string
-	Tenant  string
-}
+// Principal is who is calling (ports/access).
+type Principal = access.Principal
 
-// Authenticator turns a call's headers into a principal. The platform plugs in a token check; core's default,
-// Local, trusts the machine it runs on.
-type Authenticator interface {
-	Authenticate(ctx context.Context, h http.Header) (Principal, error)
-}
+// Authenticator turns a call's headers into a principal (ports/access).
+type Authenticator = access.Authenticator
 
-// Local accepts every caller as the local user, the default of a single-user run.
-type Local struct{}
-
-// Authenticate returns the local user.
-func (Local) Authenticate(context.Context, http.Header) (Principal, error) {
-	return Principal{Subject: "local", Kind: "human", Roles: []string{"admin"}}, nil
-}
-
-// principalKey is the context key of the caller.
-type principalKey struct{}
+// Local accepts every caller as the local user (ports/access).
+type Local = access.Local
 
 // WithPrincipal returns a context that carries the caller.
 func WithPrincipal(ctx context.Context, p Principal) context.Context {
-	return context.WithValue(ctx, principalKey{}, p)
+	return access.WithPrincipal(ctx, p)
 }
 
-// PrincipalOf returns the caller a context carries.
+// PrincipalOf returns the caller bound to ctx.
 func PrincipalOf(ctx context.Context) (Principal, bool) {
-	p, ok := ctx.Value(principalKey{}).(Principal)
-	return p, ok
+	return access.PrincipalOf(ctx)
 }
 
-// Interceptor authenticates, scopes and measures every call.
+// Interceptor authenticates, scopes, authorizes and measures every call.
 type Interceptor struct {
-	Auth Authenticator
+	Auth  Authenticator
+	Authz access.Authorizer
 }
 
-// NewInterceptor builds the interceptor; a nil authenticator means Local.
+// NewInterceptor builds the interceptor; a nil authenticator means Local, and every call is allowed until Authz
+// is set.
 func NewInterceptor(a Authenticator) *Interceptor {
 	if a == nil {
 		a = Local{}
 	}
-	return &Interceptor{Auth: a}
+	return &Interceptor{Auth: a, Authz: access.AllowAll{}}
 }
 
-// admit authenticates a call and binds its principal and scope to the context.
-func (i *Interceptor) admit(ctx context.Context, h http.Header) (context.Context, error) {
+// admit authenticates and authorizes a call and binds its principal, scope and settings overrides to the context.
+func (i *Interceptor) admit(ctx context.Context, procedure string, h http.Header) (context.Context, error) {
 	p, err := i.Auth.Authenticate(ctx, h)
 	if err != nil {
 		return ctx, connect.NewError(connect.CodeUnauthenticated, err)
 	}
 	s, err := scopeOf(h, p)
 	if err != nil {
+		return ctx, err
+	}
+	if err := i.authorize(ctx, p, procedure, s); err != nil {
 		return ctx, err
 	}
 	ctx = scope.With(WithPrincipal(ctx, p), s)
@@ -106,6 +95,22 @@ func overrides(ctx context.Context, raw string) (context.Context, error) {
 		return ctx, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	return settings.WithOverrides(ctx, o), nil
+}
+
+// authorize asks the Authorizer whether p may call procedure in scope s.
+func (i *Interceptor) authorize(ctx context.Context, p Principal, procedure string, s scope.Scope) error {
+	if i.Authz == nil {
+		return nil
+	}
+	ok, reason, err := i.Authz.Check(ctx, p, access.ActionOf(procedure),
+		access.Resource{Tenant: s.Tenant, Namespace: s.Namespace})
+	if err != nil {
+		return connect.NewError(connect.CodeUnavailable, err)
+	}
+	if !ok {
+		return connect.NewError(connect.CodePermissionDenied, errors.New(reason))
+	}
+	return nil
 }
 
 // scopeOf reads the call's scope from its headers; a principal bound to a tenant may not name another.
@@ -132,7 +137,7 @@ func (i *Interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 			return next(ctx, req)
 		}
 		start := time.Now()
-		ctx, err := i.admit(ctx, req.Header())
+		ctx, err := i.admit(ctx, req.Spec().Procedure, req.Header())
 		var resp connect.AnyResponse
 		if err == nil {
 			resp, err = next(ctx, req)
@@ -155,7 +160,7 @@ func (i *Interceptor) WrapStreamingClient(next connect.StreamingClientFunc) conn
 func (i *Interceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
 	return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
 		start := time.Now()
-		ctx, err := i.admit(ctx, conn.RequestHeader())
+		ctx, err := i.admit(ctx, conn.Spec().Procedure, conn.RequestHeader())
 		if err == nil {
 			err = next(ctx, conn)
 		}

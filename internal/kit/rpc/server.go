@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // Mount builds a domain's handler with the shared interceptor; pass the generated NewXxxServiceHandler.
@@ -29,6 +31,11 @@ func NewServer(auth Authenticator) *Server {
 		_, _ = w.Write([]byte("ok\n"))
 	})
 	return s
+}
+
+// Authorize makes every call ask a before its handler runs (core allows all calls until this is set).
+func (s *Server) Authorize(a access.Authorizer) {
+	s.Interceptor.Authz = a
 }
 
 // Mount adds domain handlers to the mux.

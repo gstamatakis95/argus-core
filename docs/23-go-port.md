@@ -54,9 +54,10 @@ The ports under `ports/` are the seams where the platform plugs in its own adapt
 
 One interceptor wraps every call on both ends:
 
-- The client side copies the context's scope into the `Argus-Tenant` and `Argus-Namespace` headers.
-- The server side authenticates the caller. Core uses `Local`, which trusts the machine it runs on. The platform plugs in its token check.
+- The client side copies the context's scope into the `Argus-Tenant` and `Argus-Namespace` headers, and the request's settings overrides into `Argus-Settings`.
+- The server side authenticates the caller through `ports/access`. Core uses `Local`, which trusts the machine it runs on. The platform plugs in its token check.
 - A caller bound to a tenant cannot name another tenant.
+- The server asks the `access.Authorizer` whether the caller may take the call's action on the tenant and namespace. Each domain registers an action per procedure: `ontology.read`, `ontology.edit`, `settings.manage` and so on, the names the platform's permission model uses. An unregistered procedure is checked under its own name. Core's default, `AllowAll`, allows every call, and the platform sets its own with `Server.Authorize`.
 - The handler's context carries the principal and the scope.
 - Every call is counted in `argus.rpc.requests` and timed in `argus.rpc.latency`.
 
