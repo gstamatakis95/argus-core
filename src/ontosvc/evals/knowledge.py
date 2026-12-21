@@ -148,7 +148,7 @@ def build(store: Store | None = None) -> tuple[Store, dict[str, str], list[dict[
         key = date or "undated"
         if key not in doc_of:
             doc_of[key] = st.insert(S.documents, source_ref=f"scenario-{key}", source_type="transcript", title=f"Call of {key}",
-                                    revision=1, body="", meta={"date": date}, status="extracted", tenant="default")
+                                    revision=1, body="", meta={"date": date}, status="extracted")
             body[key] = ""
         start = len(body[key])  # the quote sits at this offset of the document, as real evidence does
         body[key] += quote + "\n"

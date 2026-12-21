@@ -68,6 +68,10 @@ class ClaudeConfig:
     region: str | None = None
     project_id: str | None = None
     prices: dict[str, tuple[float, float]] = field(default_factory=lambda: dict(PRICES))
+    # Where requests go and what they carry, for a gateway in front of the provider (the platform's per-tenant key,
+    # spend cap and logs live there). Core only knows a base URL and extra headers; empty means the provider itself.
+    base_url: str | None = None
+    headers: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def from_env(cls) -> "ClaudeConfig":
@@ -77,7 +81,8 @@ class ClaudeConfig:
                 workers=int(os.environ.get("ONTOSVC_LLM_WORKERS", "8")), gleanings=int(os.environ.get("ONTOSVC_GLEANINGS", "1")),
                 views=int(os.environ.get("ONTOSVC_DISCOVERY_VIEWS", "3")),
                 valid_time=os.environ.get("ONTOSVC_EXTRACT_VALID_TIME", "1").lower() not in ("0", "false", "no", "off"),
-                region=os.environ.get("ONTOSVC_LLM_REGION"), project_id=os.environ.get("ONTOSVC_GCP_PROJECT"))
+                region=os.environ.get("ONTOSVC_LLM_REGION"), project_id=os.environ.get("ONTOSVC_GCP_PROJECT"),
+                base_url=os.environ.get("ONTOSVC_LLM_BASE_URL") or None)
         for step in DEFAULT_MODELS:  # platform model ids differ on Vertex and Bedrock: set them per step
             if v := os.environ.get(f"ONTOSVC_MODEL_{step.upper()}"):
                 c.models[step] = v
@@ -92,7 +97,10 @@ def make_client(cfg: ClaudeConfig) -> Any:
     import anthropic
 
     if cfg.provider == "anthropic":
-        return anthropic.Anthropic(max_retries=8)  # API key, auth token, profile or workload identity federation
+        kw: dict[str, Any] = {"base_url": cfg.base_url} if cfg.base_url else {}
+        if cfg.headers:
+            kw["default_headers"] = dict(cfg.headers)
+        return anthropic.Anthropic(max_retries=8, **kw)  # API key, auth token, profile or workload identity federation
     if cfg.provider == "vertex":
         kw = {k: v for k, v in (("region", cfg.region), ("project_id", cfg.project_id)) if v}
         return anthropic.AnthropicVertex(**kw)  # Application Default Credentials: a GCP service account

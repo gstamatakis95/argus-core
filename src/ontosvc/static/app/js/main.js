@@ -22,6 +22,7 @@ import { AskView } from "./ask.js";
 import { DropLayer, UploadTray, restoreUploads } from "./uploads.js";
 import { StandardsView } from "./align.js";
 import { TimelineView } from "./timeline.js";
+import { NamespacePicker } from "./namespace.js";
 
 const NAV = [["overview", "Overview"], ["ask", "Ask"], ["ontology", "Ontology"], ["standards", "Standards"], ["glossary", "Glossary"], ["entities", "Entities"], ["graph", "Graph"], ["timeline", "Timeline"], ["facts", "Facts"], ["sources", "Sources"], null,
   ["inbox", "Inbox"], ["review", "Review"], ["proposals", "Proposals"], ["discussions", "Discussions"], null, ["quality", "Quality"], ["learning", "Learning"], ["time", "Time"], ["history", "History"], ["team", "Team"], ["guidance", "Guidance"]];
@@ -115,6 +116,7 @@ function App() {
   return html`<div class="shell">
     <aside class="rail">
       <a class="brand" href="#/overview"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="#fff" stroke-width="2"/><path d="M10 2a8 8 0 0 1 0 16z" fill="#fff"/></svg><span>Ontology workbench</span></a>
+      <${NamespacePicker}/>
       <nav aria-label="Sections">${NAV.map(n => n ? html`<a href=${href(n[0])} aria-current=${route.view === n[0] ? "page" : null}>${n[1]}${n[0] === "review" && open > 0 ? html`<span class="count">${open}</span>` : n[0] === "inbox" && team.unread > 0 ? html`<span class="count pill">${team.unread}</span>` : n[0] === "alerts" ? html`<${AlertCount}/>` : null}</a>` : html`<hr/>`)}</nav>
       <div class="foot"><${Identity}/>
         <span>${team.me && team.me.member ? "Every change you make is recorded under your name." : "Your name is recorded with every change you make."}</span><a href="/docs" target="_blank" rel="noopener" style="text-decoration:underline">API reference</a></div>

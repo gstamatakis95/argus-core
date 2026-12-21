@@ -18,8 +18,8 @@ from ..ontology import Ontology
 from . import vocab as V
 from .matcher import RELATIONS, SUGGEST_AT, Matcher, get_index
 
-alignments = sa.Table(
-    "alignments", S.md, sa.Column("id", sa.String(40), primary_key=True), sa.Column("element_id", sa.String(40), index=True),
+alignments = S._t(
+    "alignments", sa.Column("id", sa.String(40), primary_key=True), sa.Column("element_id", sa.String(40), index=True),
     sa.Column("element_kind", sa.String(12)), sa.Column("vocab", sa.String(40)), sa.Column("term", sa.String(200)),
     sa.Column("relation", sa.String(20)), sa.Column("confidence", sa.Float), sa.Column("signals", sa.JSON),
     sa.Column("status", sa.String(12), index=True),  # suggested | accepted | rejected | no_match

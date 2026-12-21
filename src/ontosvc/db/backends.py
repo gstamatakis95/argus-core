@@ -34,14 +34,18 @@ from . import expr as X
 Row = dict[str, Any]
 
 
+SCOPE_COLUMNS = ("tenant", "namespace")  # part of every primary key (ontosvc/scope.py), never what names a row
+
+
 def key_of(table: sa.Table) -> str:
-    pk = list(table.primary_key.columns)
+    """The column that names a row within its scope."""
+    pk = [c for c in table.primary_key.columns if c.name not in SCOPE_COLUMNS]
     return pk[0].name if len(pk) == 1 else ("id" if "id" in table.c else pk[0].name)
 
 
 def autoinc(table: sa.Table) -> str | None:
     """The column a store numbers itself (the op log's sequence), if any."""
-    pk = list(table.primary_key.columns)
+    pk = [c for c in table.primary_key.columns if c.name not in SCOPE_COLUMNS]
     if len(pk) == 1 and isinstance(pk[0].type, sa.Integer) and pk[0].autoincrement in (True, "auto"):
         return pk[0].name
     return None
@@ -220,7 +224,9 @@ class SqlBackend(Backend):
                 have = {c["name"] for c in insp.get_columns(t.name)}
                 for c in t.c:
                     if c.name not in have:
-                        cx.execute(sa.text(f'ALTER TABLE "{t.name}" ADD COLUMN "{c.name}" {c.type.compile(self.engine.dialect)}'))
+                        dflt = c.server_default.arg if c.server_default is not None else None  # type: ignore[attr-defined]
+                        extra = f" NOT NULL DEFAULT '{dflt}'" if isinstance(dflt, str) else ""
+                        cx.execute(sa.text(f'ALTER TABLE "{t.name}" ADD COLUMN "{c.name}" {c.type.compile(self.engine.dialect)}{extra}'))
 
     def close(self):
         self.engine.dispose()

@@ -7,6 +7,8 @@ Every setting is an environment variable. This table is interface I6 of [doc 24]
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `ONTOSVC_DATABASE_URL` | `sqlite:///ontosvc.db` | The store. A SQLite file or `sqlite://` (memory) in the lab; `postgresql://user@host:5432/db` with the platform installed. |
+| `ONTOSVC_TENANT` | `default` | The tenant this process's store is bound to (ontosvc/scope.py). Every row carries it; reads and writes never cross it. |
+| `ONTOSVC_NAMESPACE` | `default` | The namespace (one knowledge graph of the tenant) this process's store is bound to. |
 | `ONTOSVC_SEARCH_URL` | empty | The search engine. Empty: search runs in process. `opensearch+http://host:9200` (or `opensearch+https://...`) with the platform installed. |
 | `ONTOSVC_MEMORY_STORE_URL` | empty | Tests: open every store that would live in memory (`sqlite://`) at this URL instead, in a namespace of its own removed at exit. This is how the whole suite runs on Postgres (interface I2). |
 | `ONTOSVC_BACKEND` | `heuristic` | The extraction backend: `heuristic` (rules, no model call) or `claude`. |
@@ -30,6 +32,7 @@ Every setting is an environment variable. This table is interface I6 of [doc 24]
 | `ONTOSVC_ASK_BACKEND` | empty | `claude`: the Ask screen writes answers with Claude even when extraction uses rules. |
 | `ONTOSVC_LLM_PROVIDER` | `anthropic` | Where Claude is called: `anthropic`, `bedrock` or `vertex`. |
 | `ONTOSVC_LLM_REGION` | empty | Region for Bedrock or Vertex. |
+| `ONTOSVC_LLM_BASE_URL` | empty | Send Claude requests to this URL instead of the provider (a gateway in front of it; the platform uses one for per-tenant keys and spend caps). Provider `anthropic` only. |
 | `ONTOSVC_GCP_PROJECT` | empty | Project for Vertex. |
 | `ONTOSVC_BUDGET_USD` | `10` | Hard cap on model spend per process; calls stop when it is reached. |
 | `ONTOSVC_PRICES` | built in | JSON `{"model": [input, output]}` prices per million tokens, for providers with other prices. |

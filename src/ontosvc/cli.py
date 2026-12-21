@@ -38,10 +38,10 @@ def lab(host: str = "127.0.0.1", port: int = 8000, db: Optional[str] = None, bac
     """Serve the workbench UI and its HTTP API on this machine (no auth; binds to localhost by default)."""
     import uvicorn
 
-    from .lab.http import create_app
+    from .lab.http.scoped import lab_apps
 
     _banner(host, port)
-    uvicorn.run(create_app(_svc(db, backend)), host=host, port=port)
+    uvicorn.run(lab_apps(_svc(db, backend)), host=host, port=port)
 
 
 app.command("serve", hidden=True, help="Old name of `lab`.")(lab)
@@ -116,10 +116,10 @@ def demo(db: str = typer.Option("sqlite:///demo.db", help="Database to fill. Use
     if serve_after:
         import uvicorn
 
-        from .lab.http import create_app
+        from .lab.http.scoped import lab_apps
 
         _banner(host, port)
-        uvicorn.run(create_app(svc), host=host, port=port)
+        uvicorn.run(lab_apps(svc), host=host, port=port)
 
 
 @app.command()

@@ -38,16 +38,36 @@ md = sa.MetaData()
 J = sa.JSON
 
 
-def _t(name: str, *cols: sa.Column) -> sa.Table:
-    return sa.Table(name, md, *cols)
+def _t(name: str, *cols: Any, **kw: Any) -> sa.Table:
+    """A table of the store. Every table carries the scope (ontosvc/scope.py): `tenant` and `namespace` columns,
+    part of the primary key (so ids, content hashes and natural keys may repeat across scopes) and of every unique
+    constraint (a name is unique within one namespace). Only the op log's own sequence number stays global."""
+    from .scope import DEFAULT_NAMESPACE, DEFAULT_TENANT
+
+    out: list[Any] = []
+    pk = [c for c in cols if isinstance(c, sa.Column) and c.primary_key]
+    seq = len(pk) == 1 and isinstance(pk[0].type, sa.Integer) and pk[0].autoincrement in (True, "auto")
+    for c in cols:
+        if isinstance(c, sa.Column) and c.unique:
+            c.unique = None
+            out += [c, sa.UniqueConstraint(c.name, "tenant", "namespace")]
+        elif isinstance(c, sa.UniqueConstraint):
+            names = [getattr(x, "name", x) for x in c._pending_colargs]  # type: ignore[attr-defined]
+            out.append(sa.UniqueConstraint(*names, "tenant", "namespace"))
+        else:
+            out.append(c)
+    cols_, cons = [c for c in out if isinstance(c, sa.Column)], [c for c in out if not isinstance(c, sa.Column)]
+    out = cols_ + [sa.Column("tenant", sa.String(64), nullable=False, default=DEFAULT_TENANT, server_default=DEFAULT_TENANT, primary_key=not seq),
+            sa.Column("namespace", sa.String(64), nullable=False, default=DEFAULT_NAMESPACE, server_default=DEFAULT_NAMESPACE,
+                      primary_key=not seq)] + cons
+    return sa.Table(name, md, *out, **kw)
 
 
 def _id() -> sa.Column:
     return sa.Column("id", sa.String(40), primary_key=True)
 
 
-documents = _t("documents", _id(), sa.Column("tenant", sa.String(40), default="default"),
-               sa.Column("source_type", sa.String(20)), sa.Column("source_ref", sa.String(400), index=True),
+documents = _t("documents", _id(), sa.Column("source_type", sa.String(20)), sa.Column("source_ref", sa.String(400), index=True),
                sa.Column("title", sa.String(400)), sa.Column("revision", sa.Integer, default=1),
                sa.Column("body", sa.Text), sa.Column("meta", J), sa.Column("status", sa.String(20), default="chunked"),
                sa.Column("created_at", sa.String(40)), sa.UniqueConstraint("source_ref", "revision"))
@@ -197,11 +217,18 @@ def _w(where: tuple[Any, ...] | list[Any]) -> list[Any]:
 
 
 class Store:
-    def __init__(self, url: str = "sqlite://"):
+    def __init__(self, url: str = "sqlite://", scope: Any = None, backend: Any = None):
+        """A store bound to one tenant and namespace (`scope`, default: ONTOSVC_TENANT / ONTOSVC_NAMESPACE, else the
+        default scope). `backend` shares an open backend between the stores of several scopes (one database, many
+        tenants); without it the backend is opened from `url`."""
         from .db.backends import open_backend
+        from .db.scoped import ScopedBackend
+        from .scope import Scope
 
         self.url = url or "sqlite://"
-        self.db = open_backend(self.url)
+        self.scope = scope if isinstance(scope, Scope) else Scope.parse(scope) if isinstance(scope, str) else Scope.from_env()
+        self.backend = backend if backend is not None else open_backend(self.url)
+        self.db = ScopedBackend(self.backend, self.scope)
         self.db.ensure(list(md.sorted_tables))
         self._ensured = set(md.tables)
         self._lock = threading.RLock()

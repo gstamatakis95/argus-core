@@ -274,7 +274,7 @@ def ingest(store: Store, raw: RawDoc, redactor: Redactor | None = None, max_char
         return prev[0]["id"]
     revision = prev[0]["revision"] + 1 if prev else 1
     doc_id = store.insert(S.documents, source_type=raw.source_type, source_ref=raw.source_ref, title=raw.title,
-                          revision=revision, body=raw.body, meta=raw.meta, status="chunked", tenant="default")
+                          revision=revision, body=raw.body, meta=raw.meta, status="chunked")
     store.insert_many(S.segments, [dict(doc_id=doc_id, idx=i, start=s.start, end=s.end, kind=s.kind, speaker=s.speaker,
                                         role=s.role, heading=s.heading, t_start=s.t_start, meta=s.meta)
                                    for i, s in enumerate(raw.segments)])
