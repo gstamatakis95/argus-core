@@ -17,7 +17,7 @@ R: "ontology-1" {
     APP: "production app\nmounts the lab router,\nauth, limits, OTEL"
     MCP: "MCP server\nwraps the agent tools"
     ADP: "adapters\nPostgres store, OpenSearch index,\noutbox relay"
-    EDGE: "edge (TypeScript Worker)\ngateway, Wikipedia tap and\ndebounce on Durable Objects"
+    EDGE: "edge (TypeScript Worker)\ngateway, EDGAR poller, pacing\nand filing Durable Objects"
     DEP: "deploy: kind locally;\nTerraform for Cloudflare,\nAWS and Datadog"
   }
 }

@@ -1,5 +1,7 @@
 # Plan: a live Wikipedia demo of the bitemporal graph, hosted on Cloudflare
 
+> **Superseded as the live demo on 21 December 2026.** George agreed to make SEC EDGAR filings the live demo ([26](26-edgar-live-demo.md)). Wikipedia and Wikidata stay as the **offline scoring benchmark**: the S&P 500 slice, the time mapping (section 2) and gates W1 to W4 still hold for that. The hosting sections were replaced by the Cloudflare edge + AWS data tier hybrid ([24](24-core-and-platform.md) section 6).
+
 Status: plan only, 21 December 2026. No code and no infrastructure were changed. Every number marked *measured* was measured on 21 December 2026 from this project's cloud container. Every number marked *estimate* still has to be checked in Phase L.
 
 Revised 21 December 2026, after George asked whether "Postgres-D1" could keep everything on Cloudflare, and said he is happy to pay for Containers and self-host Postgres, and Citus if needed. D1 is still SQLite only, so the plan now self-hosts Postgres in a Cloudflare Container, with its write-ahead log and base backups in R2 (section 3a). PlanetScale is kept as the fallback.

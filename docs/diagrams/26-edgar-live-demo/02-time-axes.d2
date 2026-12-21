@@ -1,0 +1,17 @@
+# docs/26-edgar-live-demo.md: 3. Filing dates on the two time axes
+...@../style
+
+shape: sequence_diagram
+
+CO: "Company"
+SEC: "EDGAR"
+G: "argus graph"
+CO -> SEC: "28 Oct: 8-K Item 2.02 press release,\nQ3 revenue 94.9 (accepted 16:30:12)"
+SEC -> G: "fact revenue[Q3] = 94.9\nvalid [1 Jul, 30 Sep), tx from 28 Oct 16:30:12"
+CO -> SEC: "1 Nov: 10-Q with XBRL,\nQ3 revenue 94.9"
+SEC -> G: "same value: new evidence on the same version,\nno new version"
+CO -> SEC: "3 Feb: 10-K recasts Q3\nfor a segment change: 94.1"
+SEC -> G: "correction on the tx axis: version 1 closed at 3 Feb,\nversion 2 = 94.1, same valid interval"
+CO -> SEC: "10 Mar: 10-K/A amends the 10-K"
+SEC -> G: "amendment: corrections tied to the\namended accession, cited both ways"
+G."Ask: what was Q3 revenue as known on 1 Dec? 94.9.\nAs known today? 94.1, restated on 3 Feb."

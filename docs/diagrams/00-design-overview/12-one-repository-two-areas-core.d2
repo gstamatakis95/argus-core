@@ -8,12 +8,12 @@ direction: right
 O: "core/ (ontosvc), runs alone" {
   O1: "library: agents, store,\nbitemporal model, evals"
   O2: "Workbench UI"
-  O3: "ontosvc lab: local server for the UI,\nSQLite, recorded Wikipedia fixture"
+  O3: "ontosvc lab: local server for the UI,\nSQLite, recorded EDGAR and\nWikipedia fixtures"
   O4: "interfaces and conformance tests"
 }
 A: "platform/ (ontoplatform)" {
   A1: "Production API, MCP, auth,\nrouting"
-  A2: "Postgres and OpenSearch adapters,\noutbox relay, Wikipedia tap"
+  A2: "Postgres and OpenSearch adapters,\noutbox relay, EDGAR poller"
   A3: "local kind cluster,\nAWS in Terraform"
 }
 
