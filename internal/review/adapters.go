@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -168,6 +169,27 @@ func (g KnowledgeGraph) EvidenceCounts(ctx context.Context) (map[string]int, err
 	return k.EvidenceCounts(ctx)
 }
 
+// Evidence reads the evidence of some targets, in the order of their start.
+func (g KnowledgeGraph) Evidence(ctx context.Context, ids []string) (map[string][]store.Row, error) {
+	out := map[string][]store.Row{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	k, err := g.k(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := k.Store().Rows(ctx, knowledge.Evidence, store.Query{Where: expr.In("target_id", ids...),
+		Order: []expr.Order{expr.Asc("start")}})
+	if err != nil {
+		return nil, err
+	}
+	for _, ev := range rows {
+		out[store.Str(ev, "target_id")] = append(out[store.Str(ev, "target_id")], ev)
+	}
+	return out, nil
+}
+
 // Corrected returns the ids of the facts a person corrected with an edit.
 func (g KnowledgeGraph) Corrected(ctx context.Context) (map[string]bool, error) {
 	k, err := g.k(ctx)
@@ -255,6 +277,29 @@ func (s RegistrySchema) DryRun(ctx context.Context, ops []registry.Op) ([]regist
 		return nil, nil, err
 	}
 	return res.Applied, res.Failed, nil
+}
+
+// OpConfidence is the confidence an agent proposed each class or property with, by element id.
+func (s RegistrySchema) OpConfidence(ctx context.Context) (map[string]float64, error) {
+	r, err := s.reg(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.St.Rows(ctx, registry.ChangeOps, store.Query{Order: []expr.Order{expr.Asc("changeset_id"),
+		expr.Asc("idx")}})
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]float64{}
+	for _, row := range rows {
+		op := store.Map(row, "op")
+		if k := registry.Kind(op); k == "add_class" || k == "add_property" {
+			if id := store.Str(op, "id"); id != "" && row["confidence"] != nil {
+				out[id] = store.Float(row, "confidence")
+			}
+		}
+	}
+	return out, nil
 }
 
 // RegistryExtras adds the review tags to another set of registry extras (which may be nil).

@@ -18,7 +18,8 @@ func fact(i int, prop, pred string, conf float64) FactRow {
 		Impact: 0.5}
 }
 
-// TestBeforeAnyVerdictTheLearnerRepeatsThePrior ports test_before_any_verdict_the_learner_repeats_the_out_of_the_box_confidence.
+// TestBeforeAnyVerdictTheLearnerRepeatsThePrior ports
+// test_before_any_verdict_the_learner_repeats_the_out_of_the_box_confidence.
 func TestBeforeAnyVerdictTheLearnerRepeatsThePrior(t *testing.T) {
 	var rows []FactRow
 	for i, c := range []float64{0.55, 0.7, 0.85, 0.95} {
@@ -44,7 +45,8 @@ func TestBeforeAnyVerdictTheLearnerRepeatsThePrior(t *testing.T) {
 	}
 }
 
-// TestRejectionsOfOneWordingLowerThatWording ports test_rejections_of_one_wording_lower_that_wording_and_leave_the_rest.
+// TestRejectionsOfOneWordingLowerThatWording ports
+// test_rejections_of_one_wording_lower_that_wording_and_leave_the_rest.
 func TestRejectionsOfOneWordingLowerThatWording(t *testing.T) {
 	var bad, good []FactRow
 	for i := range 10 {

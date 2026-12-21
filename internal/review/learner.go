@@ -393,8 +393,8 @@ func Brier(p []float64, y []bool) *float64 {
 		return nil
 	}
 	s := 0.0
-	for i := range n {
-		d := p[i] - b2f(y[i])
+	for i, yi := range y[:n] {
+		d := p[i] - b2f(yi)
 		s += d * d
 	}
 	v := pyRound(s/float64(n), 4)
@@ -445,9 +445,9 @@ func AUROC(p []float64, y []bool) *float64 {
 	n := min(len(p), len(y))
 	ps := make([]pair, n)
 	pos := 0
-	for i := range n {
-		ps[i] = pair{p[i], y[i]}
-		if y[i] {
+	for i, yi := range y[:n] {
+		ps[i] = pair{p[i], yi}
+		if yi {
 			pos++
 		}
 	}

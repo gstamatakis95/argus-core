@@ -172,29 +172,38 @@ func (k *Knowledge) Revalidate(ctx context.Context) (map[string]int, error) {
 	return out, nil
 }
 
-// revalidateOne checks one fact and holds, releases or re-normalises it.
-func (k *Knowledge) revalidateOne(ctx context.Context, o Ontology, cls map[string]string, a store.Row,
-	out map[string]int) error {
+// recheckable gives the property of an agent fact a schema change may hold or release: not locked, of a live
+// property, and not held for another reason.
+func recheckable(o Ontology, a store.Row) (Property, bool) {
 	if store.Bool(a, "locked") || store.Str(a, "origin") != "agent" {
-		return nil
+		return Property{}, false
 	}
 	p, ok := o.Property(store.Str(a, "property_id"))
 	if !ok || p.Status == "deprecated" {
+		return Property{}, false
+	}
+	held := len(store.List(store.Map(a, "features"), "violations")) > 0
+	return p, store.Str(a, "status") != "pending" || held
+}
+
+// renormalised tells whether a re-check gives a data fact a new normalised value.
+func renormalised(a, upd store.Row) bool {
+	vn, ok := upd["value_norm"]
+	return ok && vn != a["value_norm"]
+}
+
+// revalidateOne checks one fact and holds, releases or re-normalises it.
+func (k *Knowledge) revalidateOne(ctx context.Context, o Ontology, cls map[string]string, a store.Row,
+	out map[string]int) error {
+	p, ok := recheckable(o, a)
+	if !ok {
 		return nil
 	}
 	feats := copyMap(store.Map(a, "features"))
-	had := store.List(feats, "violations")
 	status := store.Str(a, "status")
-	if status == "pending" && len(had) == 0 {
-		return nil
-	}
 	v, upd := schemaViolations(o, cls, p, a)
-	if len(v) == 0 {
-		if vn, ok := upd["value_norm"]; ok && vn != a["value_norm"] {
-			out["renormalised"]++
-		} else {
-			delete(upd, "value_norm")
-		}
+	if len(v) == 0 && renormalised(a, upd) {
+		out["renormalised"]++
 	} else {
 		delete(upd, "value_norm")
 	}

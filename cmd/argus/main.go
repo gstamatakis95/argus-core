@@ -23,6 +23,7 @@ import (
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/llm"
+	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/internal/settings"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
@@ -155,7 +156,16 @@ func migrate(ctx context.Context) error {
 	if err := ld.Migrate(ctx, store.Migrations(), llm.Migrations()); err != nil {
 		return err
 	}
-	slog.Info("migrations applied", "schemas", []string{jobs.Schema, settings.Schema, "ingest", llm.Schema})
+	rd, err := db.Open(ctx, u, review.DBSchema)
+	if err != nil {
+		return err
+	}
+	defer rd.Close()
+	if err := rd.Migrate(ctx, store.Migrations(), review.Migrations()); err != nil {
+		return err
+	}
+	slog.Info("migrations applied", "schemas", []string{jobs.Schema, settings.Schema, "ingest", llm.Schema,
+		review.DBSchema})
 	return nil
 }
 

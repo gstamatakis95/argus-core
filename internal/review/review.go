@@ -62,6 +62,7 @@ type Graph interface {
 	Facts(ctx context.Context) ([]store.Row, error)
 	Entities(ctx context.Context) ([]store.Row, error)
 	EvidenceCounts(ctx context.Context) (map[string]int, error)
+	Evidence(ctx context.Context, ids []string) (map[string][]store.Row, error)
 	Corrected(ctx context.Context) (map[string]bool, error)
 	Stamp(ctx context.Context) (string, error)
 	Rescore(ctx context.Context, conf map[string]float64, ids []string, author, reason string) error
@@ -73,6 +74,7 @@ type Schema interface {
 	Change(ctx context.Context, ops []registry.Op, authorKind, author, rationale string) (*registry.Result, error)
 	Lock(ctx context.Context, target, reviewer string) error
 	DryRun(ctx context.Context, ops []registry.Op) ([]registry.Op, []registry.Failed, error)
+	OpConfidence(ctx context.Context) (map[string]float64, error)
 }
 
 // Options are the seams of a Review; a nil port leaves out what needs it.

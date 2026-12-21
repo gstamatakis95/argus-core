@@ -245,20 +245,23 @@ func (r *Review) tagOp(ctx context.Context, o *registry.Ontology, op registry.Op
 	return nil
 }
 
+// sigLabel is the normalised label of an element an op names by id, else of the value itself.
+func sigLabel(o *registry.Ontology, x any) string {
+	s, isStr := x.(string)
+	if isStr {
+		if _, l, ok := elementOf(o, s); ok {
+			return textutil.NormLabel(l)
+		}
+	}
+	if x == nil || s == "" && isStr {
+		return ""
+	}
+	return textutil.NormLabel(pyStrOf(x))
+}
+
 // OpSignature is the label-based identity of a proposed op, stable across runs (ids of new elements are not).
 func OpSignature(op registry.Op, o *registry.Ontology) string {
-	lab := func(x any) string {
-		s, isStr := x.(string)
-		if isStr {
-			if _, l, ok := elementOf(o, s); ok {
-				return textutil.NormLabel(l)
-			}
-		}
-		if x == nil || s == "" && isStr {
-			return ""
-		}
-		return textutil.NormLabel(pyStrOf(x))
-	}
+	lab := func(x any) string { return sigLabel(o, x) }
 	str := func(k string) string { s, _ := op[k].(string); return s }
 	switch k := registry.Kind(op); k {
 	case "add_class":

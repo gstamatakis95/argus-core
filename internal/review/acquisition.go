@@ -97,7 +97,8 @@ func Acquisition(model *Learner, rows []FactRow, w Weights, greedy int) []Scored
 	}
 	learn := learnOf(c, alive, noise, w.LearnScale)
 	teaches := teachCounts(c, v, noise)
-	g := greedyPicks{w: w, fix: fix, risk: risk, noise: noise, alive: alive, c: c, cur: append([]float64(nil), learn...)}
+	g := greedyPicks{w: w, fix: fix, risk: risk, noise: noise, alive: alive, c: c,
+		cur: append([]float64(nil), learn...)}
 	g.shown = make([]float64, n)
 	for i := range g.shown {
 		g.shown[i] = w.Fix*fix[i] + w.Learn*learn[i] + w.Risk*risk[i]
