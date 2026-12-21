@@ -27,6 +27,7 @@ from typing import Any
 from . import asktime
 from . import bitemporal as bt
 from . import store as S
+from . import telemetry
 from .explore import Explorer
 
 USABLE = ("committed", "superseded", "pending")
@@ -454,9 +455,26 @@ def suggestions(svc: Any) -> dict[str, Any]:
 
 
 # ---- the answer ---------------------------------------------------------------------------------------------------
-def ask(svc: Any, question: str, valid_at: str | None = None, tx_at: str | None = None, world: str | None = None, known_at: str | None = None,
-        ctx_entities: list[str] | None = None, ctx_properties: list[str] | None = None, mode: str = "rules",
-        today: dt.date | None = None) -> dict[str, Any]:
+def ask(svc: Any, question: str, *args: Any, **kwargs: Any) -> dict[str, Any]:
+    """Answer one question (`_ask`), with its outcome and latency reported to telemetry."""
+    t0 = time.perf_counter()
+    outcome = "error"
+    try:
+        with telemetry.span("argus.ask", resource=str(kwargs.get("mode", "rules"))):
+            out = _ask(svc, question, *args, **kwargs)
+        outcome = str(out.get("status") or "ok")
+        return out
+    except ValueError:
+        outcome = "rejected"
+        raise
+    finally:
+        telemetry.count("argus.ask.questions", outcome=outcome)
+        telemetry.histogram("argus.ask.latency", time.perf_counter() - t0, outcome=outcome)
+
+
+def _ask(svc: Any, question: str, valid_at: str | None = None, tx_at: str | None = None, world: str | None = None,
+         known_at: str | None = None, ctx_entities: list[str] | None = None, ctx_properties: list[str] | None = None,
+         mode: str = "rules", today: dt.date | None = None) -> dict[str, Any]:
     """Answer one question.
 
     Three things can say which point in time to read, strongest first: `world` / `known_at`, set by the person by hand

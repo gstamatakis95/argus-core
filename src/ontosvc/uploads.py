@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 
+from . import telemetry
 from . import files as F
 from . import ingest as I
 from . import store as S
@@ -52,6 +53,17 @@ class Uploads:
     def accept(self, name: str, data: bytes, by: str = "", modified: str | None = None) -> dict[str, Any]:
         """Store the bytes and queue the work. Returns the upload as the UI shows it."""
         name = clean_name(name)
+        fmt = F.kind_of(name) or "unsupported"
+        try:
+            out = self._accept(name, data, by, modified)
+        except (ValueError, OverflowError):
+            telemetry.count("argus.uploads.files", format=fmt, outcome="refused")
+            raise
+        telemetry.count("argus.uploads.files", format=fmt, outcome="accepted")
+        telemetry.count("argus.uploads.bytes", len(data), format=fmt)
+        return out
+
+    def _accept(self, name: str, data: bytes, by: str, modified: str | None) -> dict[str, Any]:
         if F.kind_of(name) is None:
             raise ValueError(f"{name}: this kind of file is not read. Drop {', '.join(s[1:] for s in F.SUPPORTED)}.")
         if not data:

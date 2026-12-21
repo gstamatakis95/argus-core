@@ -2,17 +2,21 @@
 locks and rules apply whether the caller is the UI, a script or an agent over MCP."""
 from __future__ import annotations
 
+import json
+import os
+import time
 from pathlib import Path
 from typing import Any
 
 import sqlalchemy as sa
-from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from ontosvc import __version__
 from ontosvc import store as S
+from ontosvc import telemetry as T
 from ontosvc.export import export
 from ontosvc.ontology import OpError, diff
 from ontosvc.service import Service
@@ -106,7 +110,29 @@ class MergeIn(BaseModel):
     reviewer: str = "reviewer"
 
 
+RUM_SDK = "https://www.datadoghq-browser-agent.com/eu1/v7/datadog-rum.js"
+
+
+def rum_snippet(html: str) -> str:
+    """Datadog RUM and Session Replay in the workbench, only when ARGUS_RUM_APPLICATION_ID and ARGUS_RUM_CLIENT_TOKEN
+    are set (both are public by design). Typed input is masked; page text stays visible."""
+    app_id, token = os.environ.get("ARGUS_RUM_APPLICATION_ID", ""), os.environ.get("ARGUS_RUM_CLIENT_TOKEN", "")
+    if not app_id or not token:
+        return html
+    cfg = {"applicationId": app_id, "clientToken": token, "site": os.environ.get("ARGUS_RUM_SITE", "datadoghq.eu"),
+           "service": os.environ.get("DD_SERVICE", "argus-web"), "env": os.environ.get("DD_ENV", "dev"),
+           "version": __version__, "sessionSampleRate": 100,
+           "sessionReplaySampleRate": int(os.environ.get("ARGUS_RUM_REPLAY_RATE", "100")),
+           "trackUserInteractions": True, "trackResources": True, "trackLongTasks": True,
+           "defaultPrivacyLevel": "mask-user-input"}
+    # the API is same-origin, so its traces join the browser session (allowedTracingUrls)
+    tag = (f'<script src="{RUM_SDK}"></script><script>(function(c){{c.allowedTracingUrls=[location.origin];'
+           f"window.DD_RUM && window.DD_RUM.init(c);}})({json.dumps(cfg)});</script>")
+    return html.replace("</head>", tag + "</head>", 1)
+
+
 def create_app(service: Service | None = None) -> FastAPI:
+    T.sink()  # first, so a sink that patches libraries (datadog) sees the engine and the app being made
     svc = service or Service()
     st = svc.store
     app = FastAPI(title="Ontology service", version=__version__,
@@ -126,6 +152,29 @@ def create_app(service: Service | None = None) -> FastAPI:
 
     dep = [Depends(auth)]
 
+    # Telemetry (ontosvc/telemetry.py): off unless ARGUS_TELEMETRY names a sink, so this costs nothing by default.
+    if T.enabled():
+        T.add_gauge_source(T.service_gauges(svc))
+
+        @app.middleware("http")
+        async def _telemetry(request: Request, call_next: Any) -> Any:
+            in_flight[0] += 1
+            T.gauge("argus.http.in_flight", in_flight[0])
+            t0 = time.perf_counter()
+            code = 500
+            try:
+                response = await call_next(request)
+                code = response.status_code
+                return response
+            finally:
+                in_flight[0] -= 1
+                route = getattr(request.scope.get("route"), "path", None) or "unmatched"
+                tags = {"route": route, "method": request.method, "status_class": T.status_class(code)}
+                T.count("argus.http.requests", **tags)
+                T.histogram("argus.http.latency", time.perf_counter() - t0, **tags)
+
+    in_flight = [0]
+
     @app.get("/health")
     def health() -> dict[str, Any]:
         return {"status": "ok", "version": __version__, "backend": svc.backend.name, "ontology_version": st.ontology().version_str}
@@ -135,7 +184,7 @@ def create_app(service: Service | None = None) -> FastAPI:
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     def ui() -> str:
         """The workbench: browse, search, correct. Its data comes from the /ui routes in explore.py."""
-        return (static / "app" / "index.html").read_text(encoding="utf-8")
+        return rum_snippet((static / "app" / "index.html").read_text(encoding="utf-8"))
 
     @app.get("/classic", response_class=HTMLResponse, include_in_schema=False)
     def classic_ui() -> str:

@@ -1,0 +1,25 @@
+# docs/27-observability.md: 2. Agent and agentless modes of the datadog sink
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+
+APP: "argus process (ARGUS_TELEMETRY=datadog)" {
+  TR: "ddtrace\npatch_all: FastAPI, SQLAlchemy, psycopg,\nhttpx, botocore, anthropic, opensearch"
+  LLM: "LLM Observability\nworkflows: runs, Ask\nretrievals: search"
+  MET: "argus.* metrics\ncounts, gauges, distributions"
+  LOGS: "JSON logs\nwith dd.trace_id"
+}
+AGENT: "Datadog Agent\n(k3s DaemonSet, or a container locally)" {class: accent-2}
+DD: "Datadog (EU site)" {shape: cloud}
+
+APP.TR -> AGENT: "agent mode: traces,\nprofiles, runtime metrics"
+APP.MET -> AGENT: "agent: DogStatsD :8125"
+APP.LOGS -> AGENT: "agent: stdout"
+APP.LLM -> AGENT: "agent"
+AGENT -> DD
+
+APP.MET -> DD: "agentless: /api/v1/series,\ndistribution_points" {style.stroke-dash: 3}
+APP.LOGS -> DD: "agentless: logs intake" {style.stroke-dash: 3}
+APP.LLM -> DD: "agentless: LLM Obs intake" {style.stroke-dash: 3}

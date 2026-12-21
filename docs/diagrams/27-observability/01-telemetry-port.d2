@@ -1,0 +1,24 @@
+# docs/27-observability.md: 1. One port, a sink chosen at start
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+
+CORE: "core (ontosvc): never imports a vendor library" {
+  HOOKS: "hooks\nHTTP middleware, Claude backend,\nruns, search, Ask, uploads,\nreview, follower"
+  PORT: "ontosvc.telemetry\ncount / gauge / histogram / span / llm_call\nclosed METRICS catalogue + tag allow list" {class: accent-1}
+  HOOKS -> PORT
+}
+SINKS: "sinks (ARGUS_TELEMETRY)" {
+  NONE: "none (default)\nno-op, nothing imported"
+  LOG: "log\nJSON lines"
+  MEM: "memory\ntests"
+  DD: "datadog\nontoplatform.observability\n(entry point ontosvc.telemetry_sinks)" {class: accent-2}
+}
+CORE.PORT -> SINKS.NONE
+CORE.PORT -> SINKS.LOG
+CORE.PORT -> SINKS.MEM
+CORE.PORT -> SINKS.DD
+FAIL: "a sink that fails to load:\none warning, then none" {class: muted}
+SINKS.DD -> FAIL: "import error,\nno API key" {style.stroke-dash: 3}

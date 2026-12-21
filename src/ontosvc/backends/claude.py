@@ -18,10 +18,12 @@ import json
 import os
 import re
 import threading
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .. import telemetry
 from ..text import norm_text
 from .base import BudgetExceeded, ConceptCard, Extraction, Mention, RawFact, SchemaView, TypeHint, Usage
 
@@ -341,6 +343,7 @@ class ClaudeBackend:
             with self._lock:
                 if key in self.cache:
                     self.usage.cache_hits += 1
+                    telemetry.count("argus.llm.cache_hits", step=step)
                     return self.cache[key]
                 waiter = self._inflight.get(key)
                 if waiter is None:
@@ -361,6 +364,7 @@ class ClaudeBackend:
         max_tokens = MAX_TOKENS[step]
         worst = ((len(system) + len(user)) / 2.5 * p_in + max_tokens * p_out) / 1e6
         if self.ledger.spent + worst > self.cfg.budget_usd:
+            telemetry.count("argus.llm.budget_exceeded", step=step)
             raise BudgetExceeded(f"budget ${self.cfg.budget_usd:.2f} reached: spent ${self.ledger.spent:.4f}, "
                                  f"next {step} call could cost up to ${worst:.4f}")
         kwargs: dict[str, Any] = dict(
@@ -368,15 +372,26 @@ class ClaudeBackend:
             system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
             messages=[{"role": "user", "content": user}],
             output_config={"effort": self.cfg.effort[step], "format": {"type": "json_schema", "schema": schema}})
-        with _SLOTS:  # organisations have a cap on concurrent requests; nested thread pools must not exceed it
-            if self.cfg.provider == "anthropic" and any(m in model for m in SERVER_FALLBACK_MODELS):
-                # a safety decline is re-run on a fallback model inside the same request
-                resp = self.client.beta.messages.create(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **kwargs)
-            else:
-                resp = self.client.messages.create(**kwargs)
+        t0 = time.perf_counter()
+        with _SLOTS, telemetry.span("argus.llm.request", resource=step, step=step, model=model, provider=self.cfg.provider):
+            try:
+                if self.cfg.provider == "anthropic" and any(m in model for m in SERVER_FALLBACK_MODELS):
+                    # a safety decline is re-run on a fallback model inside the same request
+                    resp = self.client.beta.messages.create(betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+                                                            **kwargs)
+                else:
+                    resp = self.client.messages.create(**kwargs)
+            except Exception:
+                telemetry.llm_call(step=step, model=model, provider=self.cfg.provider, latency_s=time.perf_counter() - t0,
+                                   outcome="error")
+                raise
         u = resp.usage
-        cost = (u.input_tokens * p_in + (getattr(u, "cache_read_input_tokens", 0) or 0) * p_in * 0.1
-                + (getattr(u, "cache_creation_input_tokens", 0) or 0) * p_in * 1.25 + u.output_tokens * p_out) / 1e6
+        cache_read = getattr(u, "cache_read_input_tokens", 0) or 0
+        cache_write = getattr(u, "cache_creation_input_tokens", 0) or 0
+        cost = (u.input_tokens * p_in + cache_read * p_in * 0.1 + cache_write * p_in * 1.25 + u.output_tokens * p_out) / 1e6
+        telemetry.llm_call(step=step, model=model, provider=self.cfg.provider, latency_s=time.perf_counter() - t0,
+                           outcome=str(resp.stop_reason or "ok"), input_tokens=u.input_tokens, cache_read_tokens=cache_read,
+                           cache_write_tokens=cache_write, output_tokens=u.output_tokens, cost_usd=cost)
         self.ledger.add(model, cost)
         with self._lock:
             self.usage.calls += 1

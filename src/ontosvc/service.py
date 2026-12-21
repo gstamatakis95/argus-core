@@ -7,6 +7,7 @@ from typing import Any
 
 from . import ingest as I
 from . import store as S
+from . import telemetry
 from .config import Settings, make_backend
 from .discovery import Discovery
 from .discovery import Params as DParams
@@ -51,7 +52,9 @@ class Service:
             raw = I.parse_confluence_storage(content, ref, title, meta)
         else:
             raise ValueError(f"unknown format {fmt!r} (transcript_json, vtt, srt, transcript_text, confluence_storage)")
-        return I.ingest(self.store, raw, self.redactor)
+        doc_id = I.ingest(self.store, raw, self.redactor)
+        telemetry.count("argus.ingest.documents", format=fmt)
+        return doc_id
 
     def sync_directory(self, path: str) -> list[str]:
         return I.sync(self.store, I.DirectoryConnector(path), redactor=self.redactor)
@@ -75,6 +78,24 @@ class Service:
     def execute_run(self, run_id: str) -> dict[str, Any]:
         run = self.store.get(S.runs, run_id)
         assert run is not None
+        with telemetry.span("argus.run", resource=run["kind"], kind=run["kind"], run_id=run_id), \
+                telemetry.timed("argus.run.duration", kind=run["kind"]) as t:
+            out = self._execute_run(run, run_id)
+            t["outcome"] = out["status"]
+        telemetry.count("argus.runs", kind=run["kind"], outcome=out["status"])
+        stats = out.get("stats") or {}
+        docs = stats.get("documents")
+        if isinstance(docs, (int, float)):
+            telemetry.count("argus.run.documents", docs, kind=run["kind"])
+        for key, outcome in (("committed", "committed"), ("flagged", "flagged"), ("queued", "queued"), ("superseded", "superseded"),
+                             ("conflicts", "conflict"), ("dropped_ungrounded", "dropped")):
+            if isinstance(stats.get(key), (int, float)) and run["kind"] == "population":
+                telemetry.count("argus.extraction.facts", stats[key], outcome=outcome)
+        if run["kind"] == "discovery" and isinstance(stats.get("ops"), (int, float)):
+            telemetry.count("argus.discovery.ops", stats["ops"])
+        return out
+
+    def _execute_run(self, run: dict[str, Any], run_id: str) -> dict[str, Any]:
         self.store.update(S.runs, S.runs.c.id == run_id, status="running")
         try:
             p = run["params"] or {}

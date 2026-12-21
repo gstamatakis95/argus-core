@@ -18,6 +18,7 @@ from collections import defaultdict
 from typing import Any, Iterable
 
 from .. import store as S
+from .. import telemetry
 from .project import KINDS
 
 INDEX_ENTRY_POINTS = "ontosvc.search_indexes"
@@ -135,6 +136,24 @@ class LogIndex:
         process is noticed at once (read your own writes), one in another process within two seconds."""
         if not force and self._quiet():
             return {}
+        t0 = time.perf_counter()
+        try:
+            out = self._refresh(force)
+        except Exception:
+            telemetry.count("argus.relay.errors")
+            raise
+        if out:
+            telemetry.count("argus.relay.batches")
+            telemetry.count("argus.relay.versions", out.get("versions", 0))
+            telemetry.count("argus.relay.ops", out.get("ops", 0))
+            telemetry.histogram("argus.relay.batch.duration", time.perf_counter() - t0)
+            # how far behind the log the read side was when this batch started (0 once it has caught up)
+            telemetry.gauge("argus.relay.lag_seconds", max(0.0, time.time() - _secs(out.get("_oldest", "")))
+                            if out.get("_oldest") else 0.0)
+            out.pop("_oldest", None)
+        return out
+
+    def _refresh(self, force: bool) -> dict[str, Any]:
         with self.lock:
             if not force and self._quiet():
                 return {}
@@ -182,7 +201,9 @@ class LogIndex:
             self._seen = {r["vid"]: r["tx_to"] for r in rows if (r["tx_from"] or "") > edge or (r["tx_to"] or "") > edge}
             self.set_state(tx=newest, seq=max([int(st.get("seq") or 0), *(int(r["seq"]) for r in ops)]))
             self.last = {"versions": len(fresh), "ops": len(ops), "written": stats, "took_ms": round((time.time() - t0) * 1000, 1), "at": S.now()}
-            return self.last
+            oldest = min([*(r["tx_from"] or "" for r in fresh if r["tx_from"]), *(r.get("created_at") or "" for r in ops if r.get("created_at"))],
+                         default="")
+            return {**self.last, "_oldest": oldest}
 
     def status(self) -> dict[str, Any]:
         self.refresh()

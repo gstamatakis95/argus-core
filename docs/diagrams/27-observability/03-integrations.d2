@@ -1,0 +1,27 @@
+# docs/27-observability.md: 3. What reaches Datadog, and what it costs outside Datadog
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+
+FREE: "on by default: no charge on AWS or Cloudflare" {
+  APPT: "app telemetry\nAPM, metrics, logs, LLM Obs"
+  RUM: "RUM + Session Replay\n(workbench)"
+  CF: "Cloudflare integration\nWorkers analytics (GraphQL)"
+  AWSR: "AWS integration:\nresource collection, CSPM\n(Describe and List calls)"
+  AG: "Agent checks on the node:\nPostgres DBM, OpenSearch"
+  CAT: "Software Catalog,\ndashboards, monitors, SLO"
+}
+OPT: "opt-in" {
+  ANT: "Anthropic usage and cost\n(Admin API key)"
+  SYN: "Synthetics /health\n(synthetics_health_url)"
+}
+PAID: "off: AWS or Cloudflare would bill it" {
+  CW: "CloudWatch metric polling\n(GetMetricData per metric)\naws_cloudwatch_metrics" {class: accent-4}
+  LP: "Logpush beyond the Workers Paid\nallowance, Lambda log forwarder" {class: accent-4}
+}
+DD: "Datadog" {shape: cloud}
+FREE -> DD
+OPT -> DD
+PAID -> DD: "only if turned on" {style.stroke-dash: 3}

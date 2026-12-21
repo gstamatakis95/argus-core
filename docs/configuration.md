@@ -49,7 +49,6 @@ Every setting is an environment variable. This table is interface I6 of [doc 24]
 | `ARGUS_REQUIRE_AUTH` | `1` | Every request needs the edge secret or the API token, except health checks. `0` only for local runs. |
 | `ARGUS_ORIGIN_SHARED_SECRET` | none | The secret the edge Worker sends in `x-argus-edge-auth` (the Worker's `ORIGIN_SHARED_SECRET`). From Secrets Manager in the cloud. |
 | `ARGUS_API_TOKEN` | none | A bearer token for callers that do not come through the edge (scripts, the worker's own checks). |
-| `ARGUS_TELEMETRY` | `off` | `datadog`: ddtrace (APM, logs, LLM Observability) and DogStatsD metrics. |
 | `ARGUS_LOG_LEVEL` | `INFO` | Log level of the platform processes (JSON lines on stdout). |
 | `ARGUS_RELAY_INTERVAL_S` | `1.0` | How often the relay follows the version log into OpenSearch. |
 | `ARGUS_QUEUE_URL` | `http://127.0.0.1:8787/internal/queue` | Where the worker pulls changes: the edge Worker's local buffer, or `https://api.cloudflare.com/client/v4/accounts/<id>/queues/<id>` in the cloud. |
@@ -60,4 +59,21 @@ Every setting is an environment variable. This table is interface I6 of [doc 24]
 | `ARGUS_TEST_PG_URL` | none | Tests: a Postgres server for the adapter tests. |
 | `ARGUS_TEST_OS_URL` | none | Tests: an OpenSearch server for the adapter tests. |
 
-Datadog's own variables (`DD_API_KEY`, `DD_AGENT_HOST`, `DD_SERVICE`, `DD_ENV`, `DD_VERSION`) are read by ddtrace and the Agent.
+## Telemetry (opt-in, both packages)
+
+Core alone: off unless `ARGUS_TELEMETRY` names a sink. The platform: every integration on by default (George, 21 December 2026); `ARGUS_TELEMETRY=none` turns it off. How it works: [doc 27](27-observability.md).
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `ARGUS_TELEMETRY` | `none` for core alone, `datadog` with the platform installed | The sink of core's telemetry port (`none` opts out anywhere): `none` (also `off`), `log` (JSON lines on the `argus.telemetry` logger), `memory` (tests), `datadog` (needs `pip install ontoplatform[datadog]`). A sink that cannot start leaves telemetry off with one warning. |
+| `ARGUS_DD_MODE` | `auto` | `agent` (an Agent at `DD_AGENT_HOST` or `DD_TRACE_AGENT_URL`: APM, profiler, DogStatsD), `agentless` (straight to the Datadog API with `DD_API_KEY`: metrics, logs, LLM Observability, no APM traces), `auto` (agentless when there is a key and no Agent address). |
+| `ARGUS_DD_LLMOBS` | `1` | LLM Observability (ml app `DD_LLMOBS_ML_APP`, default `argus`). |
+| `ARGUS_DD_LOGS` | `1` | JSON logs on stdout with trace ids; agentless also posts them to the logs intake. |
+| `ARGUS_DD_PROFILING` | `1` | The continuous profiler (agent mode only). |
+| `ARGUS_DD_GAUGE_INTERVAL_S` | `60` | How often the knowledge base gauges (`argus.kb.*`) are sampled. |
+| `ARGUS_RUM_APPLICATION_ID` | none | With `ARGUS_RUM_CLIENT_TOKEN`: Real User Monitoring and Session Replay in the workbench (typed input masked). Both are public by design; the datadog Terraform stack outputs them. |
+| `ARGUS_RUM_CLIENT_TOKEN` | none | See above. |
+| `ARGUS_RUM_SITE` | `datadoghq.eu` | Datadog site of the browser SDK. |
+| `ARGUS_RUM_REPLAY_RATE` | `100` | Percent of RUM sessions with Session Replay. |
+
+Datadog's own variables are read by ddtrace, the `datadog` client and the Agent: `DD_API_KEY` (agentless only, from Secrets Manager or 1Password, never committed), `DD_SITE` (default `datadoghq.eu`), `DD_ENV` (default `ARGUS_ENV`), `DD_SERVICE` (default `argus-api`), `DD_VERSION`, `DD_AGENT_HOST`, `DD_DOGSTATSD_PORT`, `DD_TRACE_ENABLED`, `DD_LLMOBS_ML_APP`.

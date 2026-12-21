@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .. import telemetry
 from .core import When
 
 
@@ -31,7 +32,10 @@ def run_search(svc: Any, q: str, kinds: list[str] | None, mode: str, limit: int,
     """One hybrid search per kind (filters differ by kind), merged into one ranked list."""
     kinds = kinds or ["entities", "facts", "chunks", "schema"]
     s = svc.search
-    parts = [s.search(q, [k], mode, limit, filters.get(k) or None, when, None, trace) for k in kinds]
+    with telemetry.span("argus.search", resource=mode, mode=mode, kinds=",".join(kinds), limit=limit,
+                        past=bool(when.valid_at or when.tx_at)), telemetry.timed("argus.search.latency", mode=mode):
+        parts = [s.search(q, [k], mode, limit, filters.get(k) or None, when, None, trace) for k in kinds]
+    telemetry.count("argus.search.queries", mode=mode)
     merged = sorted((r for p in parts for r in p["results"]), key=lambda r: (-r["score"], r["id"]))[:limit]
     out: dict[str, Any] = {"query": q.strip(), "results": merged, "by_kind": {k: v for p in parts for k, v in p["by_kind"].items()}}
     if budget_tokens:
@@ -43,6 +47,7 @@ def run_search(svc: Any, q: str, kinds: list[str] | None, mode: str, limit: int,
             kept.append(r)
             used += cost
         out.update(results=kept, tokens=used, budget_tokens=budget_tokens)
+    telemetry.histogram("argus.search.results", len(out["results"]), mode=mode)
     if trace:
         out["trace"] = {**parts[0]["trace"], "retrievers": [x for p in parts for x in p["trace"]["retrievers"]],
                         "took_ms": round(sum(p["trace"].get("took_ms", 0) for p in parts), 1)} if parts and "trace" in parts[0] else {}

@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CORE = ROOT / "core" / "src" / "ontosvc"
 PLATFORM = ROOT / "platform" / "src" / "ontoplatform"
 WEB = ("fastapi", "starlette", "uvicorn")
-PUBLIC = ("ontosvc.interfaces", "ontosvc.service", "ontosvc.agent_tools", "ontosvc.lab.http", "ontosvc.config", "ontosvc.store",
+PUBLIC = ("ontosvc.interfaces", "ontosvc.service", "ontosvc.agent_tools", "ontosvc.lab.http", "ontosvc.config", "ontosvc.store", "ontosvc.telemetry",
           "ontosvc.wiki", "ontosvc.testing", "ontosvc.cli")
 
 

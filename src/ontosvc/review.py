@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import telemetry
 from . import store as S
 from .backends.base import StepBackend
 from .ontology import Ontology, OpError, apply_op, diff, touched
@@ -50,6 +51,8 @@ class Review:
                          accept_rest: bool = False) -> dict[str, Any]:
         """decisions: [{op_id, action: accept|reject|edit, op?: edited op, reason?: code, note?}]."""
         st = self.store
+        for d in decisions:
+            telemetry.count("argus.review.decisions", kind="schema", action=d.get("action"))
         cs = st.get(S.change_sets, cs_id)
         if cs is None:
             raise KeyError(cs_id)
@@ -220,6 +223,7 @@ class Review:
     def tag(self, kind: str, target_id: str, tag: str, reviewer: str) -> dict[str, Any]:
         """Set a review tag by hand. ACCEPTED locks the target against later agent runs. REJECTED takes it out of
         the live view: a fact is rejected, an entity is set aside, a class or property is deprecated."""
+        telemetry.count("argus.review.decisions", kind=kind, action=f"tag:{tag.lower()}")
         st = self.store
         if kind == "fact":
             a = st.get(S.assertions, target_id)
@@ -435,6 +439,7 @@ class Review:
             raise KeyError(item_id)
         if it["status"] != "open":
             raise ValueError(f"item is already {it['status']}")
+        telemetry.count("argus.review.decisions", kind=it["kind"], action=action)
         if action == "defer":
             st.update(S.review_items, S.review_items.c.id == item_id, status="deferred", decided_by=reviewer, decided_at=now())
             return {"status": "deferred"}
