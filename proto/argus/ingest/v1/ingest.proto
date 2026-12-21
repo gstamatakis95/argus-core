@@ -35,6 +35,10 @@ message Block {
   int32 level = 4;
   string speaker = 5;  // transcripts
   google.protobuf.Timestamp spoken_at = 6;
+  string heading = 7;   // pages: the heading path, "Top > Sub"
+  string role = 8;      // transcripts: the speaker's role
+  string t_start = 9;   // transcripts: the offset into the recording as written ("00:00:09")
+  map<string, string> meta = 10;  // tables: header, n_rows; PDF pages: page (values JSON-encoded unless strings)
 }
 
 message Document {
@@ -47,7 +51,9 @@ message Document {
   string sha256 = 7;
   google.protobuf.Timestamp authored_at = 8;   // valid-time anchor for what it says
   google.protobuf.Timestamp recorded_at = 9;   // transaction time
-  map<string, string> metadata = 10;
+  map<string, string> metadata = 10;  // values JSON-encoded unless strings (date, format, pages, upload, ...)
+  int32 revision = 11;  // 1, 2, ... per source_ref; a changed body is a new revision
+  string status = 12;   // chunked, extracted, superseded
 }
 
 message UploadChunk {
@@ -62,9 +68,10 @@ message UploadHeader {
   string filename = 2;
   string content_type = 3;
   int64 size = 4;
-  bool extract = 5;  // start population on the new document (default true)
+  optional bool extract = 5;  // start population on the new document (default true)
   argus.common.v1.Author author = 6;
   argus.common.v1.Models models = 7;  // for the extraction it starts
+  string modified = 8;  // last-modified day of the file (YYYY-MM-DD); dates the source when the file has no date
 }
 
 message UploadResponse {
@@ -81,6 +88,9 @@ message ParseRequest {
 
 message ParseResponse { Document document = 1; repeated string warnings = 2; }
 
+// With document.metadata["format"] set to transcript_json, vtt, srt, transcript_text or confluence_storage, the body
+// is parsed in that format (title and the other metadata are kept); without it the body and blocks are stored as
+// given. Either way PII is redacted, and the same text under the same source_ref is the same document.
 message PutDocumentRequest {
   argus.common.v1.Scope scope = 1;
   Document document = 2;
@@ -88,23 +98,68 @@ message PutDocumentRequest {
   argus.common.v1.Models models = 4;
 }
 message GetDocumentRequest { argus.common.v1.Scope scope = 1; string id = 2; }
-message ListDocumentsRequest { argus.common.v1.Scope scope = 1; argus.common.v1.PageRequest page = 2; string query = 3; }
+message ListDocumentsRequest {
+  argus.common.v1.Scope scope = 1;
+  argus.common.v1.PageRequest page = 2;
+  string query = 3;        // words in the title or body
+  string source_type = 4;  // transcript or page
+}
 message ListDocumentsResponse { repeated Document documents = 1; argus.common.v1.PageResponse page = 2; }
-message DeleteDocumentRequest { argus.common.v1.Scope scope = 1; string id = 2; argus.common.v1.Author author = 3; }
-message DeleteDocumentResponse { int32 facts_retracted = 1; int32 entities_retracted = 2; }
+message DeleteDocumentRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  argus.common.v1.Author author = 3;
+  bool purge = 4;  // also erase the stored text from the version log (irreversible)
+}
+message DeleteDocumentResponse {
+  int32 facts_retracted = 1;
+  int32 entities_retracted = 2;  // same as entities_orphaned
+  repeated string documents = 3;  // every revision of the source
+  int32 evidence = 4;
+  int32 mentions = 5;
+  int32 facts_kept = 6;
+  int32 facts_flagged = 7;
+  int32 entities_orphaned = 8;
+  int32 timelines_rejoined = 9;
+  optional int32 purged_versions = 10;
+}
 
 message Upload {
   string id = 1;
   string filename = 2;
-  string state = 3;  // received, parsed, extracting, done, failed
+  string state = 3;  // queued, running, done, failed
   string error = 4;
   string document_id = 5;
-  string run_id = 6;
+  string run_id = 6;  // the extraction run that read it
   google.protobuf.Timestamp at = 7;
+  int64 size = 8;
+  string kind = 9;  // what a person calls the file: PDF, Word document, Slides, ...
+  string by = 10;
+  google.protobuf.Timestamp finished_at = 11;
+  string stage = 12;  // queued, reading, schema, facts, linking, done, failed
+  string title = 13;
+  string source_type = 14;
+  optional int32 revision = 15;
+  optional int32 pages = 16;
+  optional int32 chars = 17;
+  optional int32 facts = 18;
+  optional int32 entities = 19;
+  bool duplicate = 20;  // the same text was stored and read before
+  bool pending = 21;    // stored, not read yet: there is no ontology to read it with
+  string note = 22;
 }
 
-message ListUploadsRequest { argus.common.v1.Scope scope = 1; argus.common.v1.PageRequest page = 2; }
-message ListUploadsResponse { repeated Upload uploads = 1; argus.common.v1.PageResponse page = 2; }
+message ListUploadsRequest {
+  argus.common.v1.Scope scope = 1;
+  argus.common.v1.PageRequest page = 2;
+  repeated string ids = 3;  // only these uploads
+}
+message ListUploadsResponse {
+  repeated Upload uploads = 1;
+  argus.common.v1.PageResponse page = 2;
+  repeated string accepts = 3;  // file extensions the readers know
+  int32 max_mb = 4;
+}
 
 message WatchRequest { argus.common.v1.Scope scope = 1; int64 after_seq = 2; }
 message DocumentEvent {

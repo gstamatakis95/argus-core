@@ -54,9 +54,10 @@ The ports under `ports/` are the seams where the platform plugs in its own adapt
 
 One interceptor wraps every call on both ends:
 
-- The client side copies the context's scope into the `Argus-Tenant` and `Argus-Namespace` headers.
-- The server side authenticates the caller. Core uses `Local`, which trusts the machine it runs on. The platform plugs in its token check.
+- The client side copies the context's scope into the `Argus-Tenant` and `Argus-Namespace` headers, and the request's settings overrides into `Argus-Settings`.
+- The server side authenticates the caller through `ports/access`. Core uses `Local`, which trusts the machine it runs on. The platform plugs in its token check.
 - A caller bound to a tenant cannot name another tenant.
+- The server asks the `access.Authorizer` whether the caller may take the call's action on the tenant and namespace. Each domain registers an action per procedure: `ontology.read`, `ontology.edit`, `settings.manage` and so on, the names the platform's permission model uses. An unregistered procedure is checked under its own name. Core's default, `AllowAll`, allows every call, and the platform sets its own with `Server.Authorize`.
 - The handler's context carries the principal and the scope.
 - Every call is counted in `argus.rpc.requests` and timed in `argus.rpc.latency`.
 
@@ -184,6 +185,8 @@ Versions are kept in schema `settings` behind the same row-level scope wall as e
 
 - the `settings` guard hook in the LLM domain refuses any call to a step that is off, with `ErrLLMOff`;
 - each domain asks `settings.LLMOn(ctx, step)` before it plans a model step, and falls back to its rule-based path: heuristic extraction, rule contradictions, template summaries, the `rules` answer writer and RRF in place of a cross-encoder.
+
+**Budget.** `llm.budget_usd` caps a namespace's model spend per run: the guard hands it to any call that has no budget of its own, and the budget hook after it enforces the cap.
 
 **Models** in the record (`llm.models`, with `all` and per-step choices) feed into `ports/llm.Resolve` as the scope layer. A request's own `model` field still wins, so the order for a model is: built-in default, `ARGUS_MODEL_<STEP>`, tenant, namespace, request overrides, then the request's model field.
 

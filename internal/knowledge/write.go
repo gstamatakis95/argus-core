@@ -1,0 +1,618 @@
+// Writing facts (the knowledge side of population.py). Extraction maps what it read to the ontology; here a fact
+// takes its place in the store: the same statement again adds support to the fact already there, a value of a
+// single-valued property takes its place on the timeline (it ends the value that held when it starts and ends
+// itself where the next known value starts, so sources can arrive in any order), a denial ends the statement it
+// denies, and a fact that breaks the schema waits for review.
+
+package knowledge
+
+import (
+	"context"
+	"fmt"
+	"sort"
+
+	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+)
+
+// FactIn is one fact to write.
+type FactIn struct {
+	SubjectID       string
+	PropertyID      string
+	ObjectID        string
+	Value           any
+	AssertionStatus string
+	ValidFrom       string
+	ValidTo         string
+	Confidence      float64
+	Status          string
+	Speaker         string
+	Origin          string
+	Locked          bool
+	Features        map[string]any
+	RunID           string
+	Evidence        []Span
+}
+
+// WriteStats counts what writing did.
+type WriteStats map[string]int
+
+// ResolveEntity finds the entity a name of a class refers to, or adds it: an existing id (followed through merges),
+// else an active entity with the same normalised name and class, else a new one.
+func (k *Knowledge) ResolveEntity(ctx context.Context, e NewEntity) (string, bool, error) {
+	if e.ID != "" {
+		got, err := k.Entity(ctx, e.ID)
+		if err != nil || got != nil {
+			return store.Str(got, "id"), false, err
+		}
+	}
+	rows, err := k.rows(ctx, Entities, expr.And(expr.Eq("norm", textutil.NormName(e.Name)),
+		expr.Eq("class_id", e.ClassID), expr.Eq("status", "active")))
+	if err != nil {
+		return "", false, err
+	}
+	if len(rows) > 0 {
+		return store.Str(rows[0], "id"), false, nil
+	}
+	id, err := k.AddEntity(ctx, e)
+	return id, true, err
+}
+
+// WriteFact writes one fact and returns its id (the id of the fact it added support to, when it was there).
+func (k *Knowledge) WriteFact(ctx context.Context, f FactIn, stats WriteStats) (string, error) {
+	o, err := k.onto(ctx)
+	if err != nil {
+		return "", err
+	}
+	p, ok := o.Property(f.PropertyID)
+	if !ok {
+		return "", invalid("unknown property %s", f.PropertyID)
+	}
+	if f.AssertionStatus == "" {
+		f.AssertionStatus = "asserted"
+	}
+	if f.Origin == "" {
+		f.Origin = "agent"
+	}
+	w := &writer{k: k, o: o, p: p, f: f, stats: stats}
+	if err := w.check(ctx); err != nil {
+		return "", err
+	}
+	same, err := w.same(ctx)
+	if err != nil || same != nil {
+		return store.Str(same, "id"), err
+	}
+	return w.insert(ctx)
+}
+
+type writer struct {
+	k          *Knowledge
+	o          Ontology
+	p          Property
+	f          FactIn
+	stats      WriteStats
+	valueNorm  string
+	violations []string
+	okey       string
+}
+
+// check normalises the value and lists schema violations.
+func (w *writer) check(ctx context.Context) error {
+	if w.p.Kind == "data" {
+		w.checkValue()
+	}
+	s, err := w.k.get(ctx, Entities, w.f.SubjectID)
+	if err != nil {
+		return err
+	}
+	if s == nil {
+		return notFound(w.f.SubjectID)
+	}
+	if cls := store.Str(s, "class_id"); !w.o.IsA(cls, w.p.Domain) {
+		w.violations = append(w.violations, fmt.Sprintf("domain: %s is not a %s", w.label(cls), w.label(w.p.Domain)))
+	}
+	w.okey = w.valueNorm
+	if w.p.Kind == "object" {
+		ob, err := w.k.get(ctx, Entities, w.f.ObjectID)
+		if err != nil {
+			return err
+		}
+		if ob == nil {
+			return notFound(w.f.ObjectID)
+		}
+		if cls := store.Str(ob, "class_id"); !w.o.IsA(cls, w.p.Range) {
+			w.violations = append(w.violations, fmt.Sprintf("range: %s is not a %s", w.label(cls), w.label(w.p.Range)))
+		}
+		w.okey = w.f.ObjectID
+	}
+	return nil
+}
+
+// checkValue normalises a data value and lists its datatype and enum violations.
+func (w *writer) checkValue() {
+	w.f.ObjectID = ""
+	rng := w.p.Range
+	if rng == "string" {
+		rng = ""
+	}
+	dtype, norm := Normalize(w.f.Value, rng)
+	w.valueNorm = norm
+	if w.p.Range == "string" && dtype != "string" {
+		_, w.valueNorm = Normalize(w.f.Value, "")
+	} else if !Compatible(w.p.Range, dtype) {
+		w.violations = append(w.violations, fmt.Sprintf("datatype: expected %s, got %s", w.p.Range, dtype))
+	}
+	if w.p.Range == "enum" && len(w.p.EnumValues) > 0 && !containsStr(w.p.EnumValues, w.valueNorm) {
+		w.violations = append(w.violations, fmt.Sprintf("enum: '%s' not in %s", w.valueNorm, pyList(w.p.EnumValues)))
+	}
+}
+
+// label is a class's label, its id when unknown.
+func (w *writer) label(cls string) string {
+	if c, ok := w.o.Class(cls); ok {
+		return c.Label
+	}
+	return cls
+}
+
+// functional tells whether the fact is an asserted value of a single-valued property.
+func (w *writer) functional() bool {
+	return w.f.AssertionStatus == "asserted" && w.p.Cardinality == "one"
+}
+
+// timeline lists the asserted, live values of the subject's property, besides one fact.
+func (w *writer) timeline(ctx context.Context, self string) ([]store.Row, error) {
+	rows, err := w.k.rows(ctx, Assertions, expr.And(expr.Eq("subject_id", w.f.SubjectID),
+		expr.Eq("property_id", w.p.ID), expr.In("status", "committed", "superseded")))
+	if err != nil {
+		return nil, err
+	}
+	var out []store.Row
+	for _, a := range rows {
+		if store.Str(a, "assertion_status") == "asserted" && store.Str(a, "id") != self {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+// reconcile places a value of a single-valued property on its timeline and returns its status, end and the reason
+// it waits (conflict) when it does.
+func (w *writer) reconcile(ctx context.Context, date, self, validTo string) (string, string, string, error) {
+	tl, err := w.timeline(ctx, self)
+	if err != nil {
+		return "", "", "", err
+	}
+	status, reason := "committed", ""
+	for _, a := range tl {
+		conflict, err := w.against(ctx, a, date, self, &validTo)
+		if err != nil {
+			return "", "", "", err
+		}
+		if conflict {
+			status, reason = "pending", "conflict"
+			w.stats["conflicts"]++
+		}
+	}
+	if status == "committed" && validTo != "" && validTo <= bitemporal.Today() {
+		status = "superseded"
+	}
+	return status, validTo, reason, nil
+}
+
+// against places the new value against one value on the timeline: the new one ends before a later one, ends an
+// earlier one that is still open (unless a person locked it), or conflicts with it.
+func (w *writer) against(ctx context.Context, a store.Row, date, self string, validTo *string) (bool, error) {
+	af, at := store.Str(a, "valid_from"), store.Str(a, "valid_to")
+	switch {
+	case date == "":
+		return *validTo == "" || af == "" || af < *validTo, nil
+	case af == "":
+		return at == "" || at > date, nil
+	case af > date:
+		if *validTo == "" || af < *validTo {
+			*validTo = af
+		}
+	case af == date:
+		return true, nil
+	case at == "" || at > date:
+		if store.Bool(a, "locked") {
+			return true, nil
+		}
+		if _, err := w.k.CloseValid(ctx, store.Str(a, "id"), date, "a later statement replaced it", self); err != nil {
+			return false, err
+		}
+		w.stats["superseded"]++
+	}
+	return false, nil
+}
+
+// same finds the fact this one restates and adds support to it; nil when there is none.
+func (w *writer) same(ctx context.Context) (store.Row, error) {
+	rows, err := w.k.rows(ctx, Assertions, expr.And(expr.Eq("subject_id", w.f.SubjectID),
+		expr.Eq("property_id", w.p.ID)))
+	if err != nil {
+		return nil, err
+	}
+	var same []store.Row
+	for _, a := range rows {
+		ok, err := w.restates(ctx, a)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			same = append(same, a)
+		}
+	}
+	if len(same) == 0 {
+		return nil, nil
+	}
+	sort.SliceStable(same, func(i, j int) bool {
+		ri, rj := store.Str(same[i], "status") == "rejected", store.Str(same[j], "status") == "rejected"
+		if ri != rj {
+			return !ri
+		}
+		ei, ej := store.Str(same[i], "valid_to") != "", store.Str(same[j], "valid_to") != ""
+		if ei != ej {
+			return !ei
+		}
+		return store.Str(same[i], "created_at") < store.Str(same[j], "created_at")
+	})
+	a := same[0]
+	if store.Str(a, "status") == "rejected" {
+		w.stats["rule_blocked"]++
+		return a, nil
+	}
+	w.stats["support_added"]++
+	return a, w.support(ctx, a)
+}
+
+// restates tells whether an existing fact says the same as the one being written, in the same period.
+func (w *writer) restates(ctx context.Context, a store.Row) (bool, error) {
+	key := store.Str(a, "object_id")
+	if key == "" {
+		key = store.Str(a, "value_norm")
+	}
+	st := store.Str(a, "status")
+	if key != w.okey || store.Str(a, "assertion_status") != w.f.AssertionStatus || st == "retracted" || st == "merged" {
+		return false, nil
+	}
+	vf, at := w.f.ValidFrom, store.Str(a, "valid_to")
+	if !w.endedBefore(st, at) {
+		return true, nil
+	}
+	tl, err := w.timeline(ctx, store.Str(a, "id"))
+	if err != nil {
+		return false, err
+	}
+	for _, o := range tl {
+		if of := store.Str(o, "valid_from"); of != "" && at <= of && of <= vf {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// endedBefore tells whether an existing value of a single-valued property ended before the new statement's start.
+func (w *writer) endedBefore(status, validTo string) bool {
+	vf := w.f.ValidFrom
+	return w.functional() && vf != "" && validTo != "" && validTo <= vf && status == "superseded"
+}
+
+// support adds the new evidence and what it tells about time to a fact already there.
+func (w *writer) support(ctx context.Context, a store.Row) error {
+	id := store.Str(a, "id")
+	have, err := w.k.EvidenceFor(ctx, id)
+	if err != nil {
+		return err
+	}
+	feats := copyMap(store.Map(a, "features"))
+	for _, sp := range w.f.Evidence {
+		if hasSpan(have, sp) {
+			continue
+		}
+		if _, err := w.k.AddEvidence(ctx, "assertion", id, sp); err != nil {
+			return err
+		}
+		feats["support"] = supportOf(store.Row{"features": feats}) + 1
+	}
+	upd := store.Row{"features": feats, "confidence": max(store.Float(a, "confidence"), w.f.Confidence)}
+	if err := w.moreTime(ctx, a, upd); err != nil {
+		return err
+	}
+	if store.Str(a, "status") == "pending" && !store.Bool(a, "locked") && w.f.Status != "pending" &&
+		len(store.List(feats, "violations")) == 0 && len(w.violations) == 0 {
+		if err := w.commitPending(ctx, a, upd); err != nil {
+			return err
+		}
+	}
+	_, err = w.k.update(ctx, Assertions, expr.Eq("id", id), upd)
+	return err
+}
+
+// hasSpan tells whether a fact already has evidence at the same place.
+func hasSpan(have []store.Row, sp Span) bool {
+	for _, e := range have {
+		if store.Str(e, "doc_id") == sp.DocID && store.Int(e, "start") == int64(sp.Start) {
+			return true
+		}
+	}
+	return false
+}
+
+// moreTime widens what is known about a fact's period from a new statement of it.
+func (w *writer) moreTime(ctx context.Context, a store.Row, upd store.Row) error {
+	vf, at, locked := store.Str(a, "valid_from"), store.Str(a, "valid_to"), store.Bool(a, "locked")
+	nf, nt := w.f.ValidFrom, w.f.ValidTo
+	if nf != "" && !locked && ((vf == "" && at != "" && nf < at) || (vf != "" && nf < vf)) {
+		earlier := vf != ""
+		upd["valid_from"], vf = nf, nf
+		st := store.Str(a, "status")
+		if earlier && w.functional() && (st == "committed" || st == "superseded") {
+			if err := w.endEarlier(ctx, a, vf); err != nil {
+				return err
+			}
+		}
+	}
+	w.statedEnd(a, upd, vf, nt)
+	return nil
+}
+
+// statedEnd takes an end the wording states when it is earlier than the one known and after the start.
+func (w *writer) statedEnd(a, upd store.Row, vf, nt string) {
+	at := store.Str(a, "valid_to")
+	rule := store.Str(store.Map(w.f.Features, "temporal"), "rule")
+	if nt == "" || store.Bool(a, "locked") || (at != "" && nt >= at) || (vf != "" && nt <= vf) || rule == "" {
+		return
+	}
+	upd["valid_to"] = nt
+	if store.Str(a, "status") == "committed" && nt <= bitemporal.Today() {
+		upd["status"] = "superseded"
+	}
+}
+
+// endEarlier ends the values that held when a fact turned out to start earlier than known.
+func (w *writer) endEarlier(ctx context.Context, a store.Row, vf string) error {
+	tl, err := w.timeline(ctx, store.Str(a, "id"))
+	if err != nil {
+		return err
+	}
+	for _, o := range tl {
+		of, ot := store.Str(o, "valid_from"), store.Str(o, "valid_to")
+		if of != "" && of < vf && (ot == "" || ot > vf) && !store.Bool(o, "locked") {
+			if _, err := w.k.CloseValid(ctx, store.Str(o, "id"), vf, "the next value started earlier than known",
+				store.Str(a, "id")); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// commitPending makes a waiting fact live once a new statement backs it.
+func (w *writer) commitPending(ctx context.Context, a, upd store.Row) error {
+	vf := store.Str(a, "valid_from")
+	if v, ok := upd["valid_from"].(string); ok {
+		vf = v
+	}
+	vt := store.Str(a, "valid_to")
+	if v, ok := upd["valid_to"].(string); ok {
+		vt = v
+	}
+	status := "committed"
+	if w.functional() {
+		var err error
+		if status, vt, _, err = w.reconcile(ctx, vf, store.Str(a, "id"), vt); err != nil {
+			return err
+		}
+	}
+	if status == "pending" {
+		return nil
+	}
+	upd["status"], upd["valid_to"] = status, nullable(vt)
+	w.stats["committed"]++
+	return w.k.review.SupersedeOpen(ctx, store.Str(a, "id"))
+}
+
+// insert writes a new fact with its evidence.
+func (w *writer) insert(ctx context.Context) (string, error) {
+	status, reason := "committed", ""
+	if len(w.violations) > 0 || w.f.Status == "pending" {
+		status = "pending"
+	}
+	vt := w.f.ValidTo
+	var err error
+	switch {
+	case status == "committed" && w.functional():
+		if status, vt, reason, err = w.reconcile(ctx, w.f.ValidFrom, "", vt); err != nil {
+			return "", err
+		}
+	case status == "committed" && vt != "" && vt <= bitemporal.Today():
+		status = "superseded"
+	}
+	if status == "committed" {
+		if status, vt, err = w.denials(ctx, vt); err != nil {
+			return "", err
+		}
+	}
+	id, err := w.store(ctx, status, vt)
+	if err != nil {
+		return "", err
+	}
+	return id, w.queue(ctx, id, status, reason)
+}
+
+// denials settles a committed statement against denials: a value denied later ends then, and a denial ends the
+// matching statements.
+func (w *writer) denials(ctx context.Context, vt string) (string, string, error) {
+	status := "committed"
+	if w.f.AssertionStatus == "asserted" && !w.functional() && w.f.ValidFrom != "" && vt == "" {
+		var err error
+		if vt, err = w.deniedLater(ctx); err != nil {
+			return "", "", err
+		}
+		if vt != "" && vt <= bitemporal.Today() {
+			status = "superseded"
+		}
+	}
+	if w.f.AssertionStatus == "negated" && w.f.ValidFrom != "" {
+		if err := w.endDenied(ctx); err != nil {
+			return "", "", err
+		}
+	}
+	return status, vt, nil
+}
+
+// deniedLater is the day a denial read before this statement ends it, empty when there is none.
+func (w *writer) deniedLater(ctx context.Context) (string, error) {
+	rows, err := w.k.rows(ctx, Assertions, expr.And(expr.Eq("subject_id", w.f.SubjectID),
+		expr.Eq("property_id", w.p.ID), expr.Eq("status", "committed")))
+	if err != nil {
+		return "", err
+	}
+	out := ""
+	for _, a := range rows {
+		if factValue(a) == w.okey && store.Str(a, "assertion_status") == "negated" &&
+			store.Str(a, "valid_from") > w.f.ValidFrom && (out == "" || store.Str(a, "valid_from") < out) {
+			out = store.Str(a, "valid_from")
+		}
+	}
+	return out, nil
+}
+
+// endDenied ends the matching statements on the day a denial starts (never one a person locked).
+func (w *writer) endDenied(ctx context.Context) error {
+	rows, err := w.k.rows(ctx, Assertions, expr.And(expr.Eq("subject_id", w.f.SubjectID),
+		expr.Eq("property_id", w.p.ID), expr.Eq("status", "committed")))
+	if err != nil {
+		return err
+	}
+	vf := w.f.ValidFrom
+	for _, a := range rows {
+		at := store.Str(a, "valid_to")
+		if factValue(a) == w.okey && store.Str(a, "assertion_status") == "asserted" && !store.Bool(a, "locked") &&
+			store.Str(a, "valid_from") < vf && (at == "" || at > vf) {
+			if _, err := w.k.CloseValid(ctx, store.Str(a, "id"), vf, "later denied", ""); err != nil {
+				return err
+			}
+			w.stats["superseded"]++
+		}
+	}
+	return nil
+}
+
+// store inserts the fact row, its evidence and its log entry.
+func (w *writer) store(ctx context.Context, status, vt string) (string, error) {
+	feats := copyMap(w.f.Features)
+	if _, ok := feats["support"]; !ok {
+		feats["support"] = 1
+	}
+	if len(w.violations) > 0 {
+		feats["violations"] = anyList(w.violations)
+	}
+	var value any
+	if w.p.Kind == "data" {
+		value = w.f.Value
+	}
+	r := store.Row{"subject_id": w.f.SubjectID, "property_id": w.p.ID, "object_id": nullable(w.f.ObjectID),
+		"value": value, "value_norm": nullable(w.valueNorm), "assertion_status": w.f.AssertionStatus,
+		"confidence": w.f.Confidence, "status": status, "speaker": nullable(w.f.Speaker),
+		"valid_from": nullable(w.f.ValidFrom), "valid_to": nullable(vt), "ontology_version": w.o.Version(),
+		"origin": w.f.Origin, "locked": w.f.Locked, "features": feats, "run_id": nullable(w.f.RunID)}
+	id, err := w.k.insert(ctx, Assertions, r)
+	if err != nil {
+		return "", err
+	}
+	for _, sp := range w.f.Evidence {
+		if _, err := w.k.AddEvidence(ctx, "assertion", id, sp); err != nil {
+			return "", err
+		}
+	}
+	op := map[string]any{"op": "assert", "id": id, "s": w.f.SubjectID, "p": w.p.ID, "o": nullable(w.okey),
+		"status": status}
+	return id, w.k.logABox(ctx, op, w.f.Origin, "population")
+}
+
+// queue opens a review item for a fact that waits.
+func (w *writer) queue(ctx context.Context, id, status, reason string) error {
+	if status != "pending" {
+		w.stats["committed"]++
+		return nil
+	}
+	kind := "assertion"
+	switch {
+	case len(w.violations) > 0:
+		kind = "violation"
+	case reason != "":
+		kind = reason
+	}
+	quote, doc := "", ""
+	if len(w.f.Evidence) > 0 {
+		quote, doc = w.f.Evidence[0].Quote, w.f.Evidence[0].DocID
+	}
+	w.stats["queued"]++
+	if len(w.violations) > 0 {
+		w.stats["violations_queued"]++
+	}
+	conf := w.f.Confidence
+	_, err := w.k.review.AddItem(ctx, Item{Kind: kind, TargetID: id, Status: "open", Confidence: conf,
+		Priority: pyRound(1-absf(conf-0.5), 3), Payload: map[string]any{"violations": anyList(w.violations),
+			"quote": quote, "doc_id": doc}})
+	return err
+}
+
+// absf is the absolute value.
+func absf(x float64) float64 {
+	if x < 0 {
+		return -x
+	}
+	return x
+}
+
+// pyList writes strings the way Python shows a list of them.
+func pyList(xs []string) string {
+	out := "["
+	for i, x := range xs {
+		if i > 0 {
+			out += ", "
+		}
+		out += "'" + x + "'"
+	}
+	return out + "]"
+}
+
+// AfterPopulation runs the passes in order (resolution, contradiction, summaries), each in its mode, and returns
+// what each did. only limits it to some of them.
+func (k *Knowledge) AfterPopulation(ctx context.Context, models *commonv1.Models, only ...string) (
+	map[string]map[string]int, error) {
+	todo := map[string]bool{"resolution": true, "contradiction": true, "summaries": true}
+	if len(only) > 0 {
+		todo = map[string]bool{}
+		for _, o := range only {
+			todo[o] = true
+		}
+	}
+	out := map[string]map[string]int{}
+	var err error
+	if todo["resolution"] && k.modesFor(ctx).Resolution != "off" {
+		p := DefaultResParams()
+		p.AutoMerge = k.modesFor(ctx).Resolution == "auto"
+		if out["resolution"], err = k.NewResolver(p).Run(ctx, ""); err != nil {
+			return nil, err
+		}
+	}
+	if todo["contradiction"] && k.modesFor(ctx).Contradiction != "off" {
+		if out["contradiction"], err = k.Contradictions(ctx, models); err != nil {
+			return nil, err
+		}
+	}
+	if todo["summaries"] && k.modesFor(ctx).Summaries != "off" {
+		if out["summaries"], err = k.NewSummaries(ctx, models).Refresh(ctx, nil, false); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}

@@ -1,0 +1,258 @@
+{
+ "normalize": [
+  [
+   "12 March 2026",
+   null,
+   "date",
+   "2026-03-12"
+  ],
+  [
+   "2026-03-12",
+   "date",
+   "date",
+   "2026-03-12"
+  ],
+  [
+   "March 3, 2026",
+   null,
+   "date",
+   "2026-03-03"
+  ],
+  [
+   "$1,200",
+   null,
+   "money",
+   "1200.00 USD"
+  ],
+  [
+   "$40k",
+   null,
+   "money",
+   "40000.00 USD"
+  ],
+  [
+   "1,200.50 EUR",
+   null,
+   "money",
+   "1200.50 EUR"
+  ],
+  [
+   "300 euros",
+   null,
+   "money",
+   "300.00 EUR"
+  ],
+  [
+   "42",
+   null,
+   "integer",
+   "42"
+  ],
+  [
+   "1,234",
+   "integer",
+   "integer",
+   "1234"
+  ],
+  [
+   "3.50",
+   "number",
+   "number",
+   "3.5"
+  ],
+  [
+   "1e5",
+   null,
+   "string",
+   "1e5"
+  ],
+  [
+   "yes",
+   "boolean",
+   "boolean",
+   "true"
+  ],
+  [
+   "No",
+   "boolean",
+   "boolean",
+   "false"
+  ],
+  [
+   "John.Smith@Acme.example",
+   null,
+   "string",
+   "John.Smith@Acme.example"
+  ],
+  [
+   "  Gold   Plan ",
+   "enum",
+   "enum",
+   "gold plan"
+  ],
+  [
+   "Hello  World",
+   null,
+   "string",
+   "hello world"
+  ],
+  [
+   40,
+   null,
+   "integer",
+   "40"
+  ],
+  [
+   true,
+   null,
+   "string",
+   "true"
+  ],
+  [
+   "0.1",
+   "number",
+   "number",
+   "0.1"
+  ],
+  [
+   "007",
+   "integer",
+   "integer",
+   "7"
+  ]
+ ],
+ "find": [
+  [
+   "Acme pays $1,200 a month since 12 March 2026 for 40 seats.",
+   [
+    [
+     10,
+     16,
+     "money",
+     "1200.00 USD"
+    ],
+    [
+     31,
+     44,
+     "date",
+     "2026-03-12"
+    ],
+    [
+     49,
+     51,
+     "integer",
+     "40"
+    ]
+   ]
+  ],
+  [
+   "Renewal on 2026-09-01, budget 300 euros, 3.5 FTE.",
+   [
+    [
+     11,
+     21,
+     "date",
+     "2026-09-01"
+    ],
+    [
+     30,
+     39,
+     "money",
+     "300.00 EUR"
+    ],
+    [
+     41,
+     44,
+     "number",
+     "3.5"
+    ]
+   ]
+  ],
+  [
+   "No numbers here.",
+   []
+  ],
+  [
+   "Between 1,000 and 2,500.75 users, about $40k.",
+   [
+    [
+     8,
+     13,
+     "integer",
+     "1000"
+    ],
+    [
+     18,
+     26,
+     "number",
+     "2500.75"
+    ],
+    [
+     40,
+     44,
+     "money",
+     "40000.00 USD"
+    ]
+   ]
+  ]
+ ],
+ "tolerant": [
+  [
+   "100",
+   "101",
+   "integer",
+   true
+  ],
+  [
+   "100",
+   "110",
+   "integer",
+   false
+  ],
+  [
+   "100.00 USD",
+   "100.50 USD",
+   "money",
+   true
+  ],
+  [
+   "a",
+   "A",
+   "string",
+   true
+  ],
+  [
+   "2026-01-01",
+   "2026-01-02",
+   "date",
+   false
+  ]
+ ],
+ "compatible": [
+  [
+   "number",
+   "integer",
+   true
+  ],
+  [
+   "string",
+   "enum",
+   true
+  ],
+  [
+   "integer",
+   "number",
+   false
+  ],
+  [
+   "date",
+   "date",
+   true
+  ],
+  [
+   "money",
+   "integer",
+   false
+  ]
+ ]
+}

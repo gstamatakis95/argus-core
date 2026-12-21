@@ -145,3 +145,22 @@ func TestValidate(t *testing.T) {
 		t.Fatalf("got %d problems, want 5: %v", n, err)
 	}
 }
+
+// TestGuardGivesNamespaceBudget hands the namespace's budget to a call that has none of its own.
+func TestGuardGivesNamespaceBudget(t *testing.T) {
+	prev := Current()
+	defer Install(prev)
+	Install(&Resolver{Namespace: fixed(&settingsv1.Settings{Llm: &settingsv1.LLM{BudgetUsd: proto.Float64(2.5)}})})
+	call := &llm.Call{}
+	if err := (Guard{}).BeforeRequest(context.Background(), call); err != nil {
+		t.Fatal(err)
+	}
+	if call.Context.GetBudgetUsd() != 2.5 {
+		t.Fatalf("budget %v, want 2.5", call.Context.GetBudgetUsd())
+	}
+	own := &llm.Call{Context: &llmv1.CallContext{BudgetUsd: 1}}
+	_ = (Guard{}).BeforeRequest(context.Background(), own)
+	if own.Context.GetBudgetUsd() != 1 {
+		t.Fatal("the call's own budget was replaced")
+	}
+}

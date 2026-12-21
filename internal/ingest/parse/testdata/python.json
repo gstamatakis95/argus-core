@@ -1,0 +1,1052 @@
+{
+ "Northwind review.docx": {
+  "body": "# Northwind Robotics account review\nThis note was prepared after the quarterly review with Northwind Robotics and it covers how the account uses the product today and what was raised.\nNorthwind Robotics relies on Smart Routing. Northwind Robotics operates out of the EMEA territory. Priya Nakamura works at Northwind Robotics.\n## Open tickets\nNorthwind Robotics opened TCK-9101. The ticket TCK-9102 came in from Northwind Robotics.\n| Customer | Plan | Region | Seats |\n|---|---|---|---|\n| Northwind Robotics | Summit | EMEA | 320 |\n| Halcyon Freight | Launch | APAC | 85 |\n",
+  "meta": {
+   "date": "2026-09-14",
+   "format": "docx"
+  },
+  "segments": [
+   {
+    "end": 327,
+    "heading": "Northwind Robotics account review",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 0,
+    "t_start": ""
+   },
+   {
+    "end": 573,
+    "heading": "Northwind Robotics account review > Open tickets",
+    "kind": "table",
+    "meta": {
+     "header": [
+      "Customer",
+      "Plan",
+      "Region",
+      "Seats"
+     ],
+     "n_rows": 2
+    },
+    "role": "",
+    "speaker": "",
+    "start": 432,
+    "t_start": ""
+   },
+   {
+    "end": 573,
+    "heading": "Northwind Robotics account review > Open tickets",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 327,
+    "t_start": ""
+   }
+  ],
+  "source_ref": "Northwind review.docx",
+  "source_type": "page",
+  "title": "Northwind Robotics account review"
+ },
+ "c.json": {
+  "body": "A: Hello there.\n",
+  "meta": {
+   "format": "json",
+   "id": "call-9"
+  },
+  "segments": [
+   {
+    "end": 15,
+    "heading": "",
+    "kind": "turn",
+    "meta": {},
+    "role": "",
+    "speaker": "A",
+    "start": 3,
+    "t_start": ""
+   }
+  ],
+  "source_ref": "call-9",
+  "source_type": "transcript",
+  "title": "Call nine"
+ },
+ "call-halcyon.txt": {
+  "body": "Dana Agent: Thanks for calling, how can I help?\nSam Rivera: Hi, this is Sam Rivera from Halcyon Freight. Halcyon Freight relies on Smart Routing. It has been slow since Monday, mostly in the mornings.\nDana Agent: I am sorry about that. Halcyon Freight opened TCK-9200. I can see it here.\nSam Rivera: Thanks. Halcyon Freight operates out of the APAC territory.\n",
+  "meta": {
+   "format": "txt"
+  },
+  "segments": [
+   {
+    "end": 47,
+    "heading": "",
+    "kind": "turn",
+    "meta": {},
+    "role": "",
+    "speaker": "Dana Agent",
+    "start": 12,
+    "t_start": "00:00:03"
+   },
+   {
+    "end": 200,
+    "heading": "",
+    "kind": "turn",
+    "meta": {},
+    "role": "",
+    "speaker": "Sam Rivera",
+    "start": 60,
+    "t_start": "00:00:09"
+   },
+   {
+    "end": 287,
+    "heading": "",
+    "kind": "turn",
+    "meta": {},
+    "role": "",
+    "speaker": "Dana Agent",
+    "start": 213,
+    "t_start": "00:00:21"
+   },
+   {
+    "end": 359,
+    "heading": "",
+    "kind": "turn",
+    "meta": {},
+    "role": "",
+    "speaker": "Sam Rivera",
+    "start": 300,
+    "t_start": "00:00:30"
+   }
+  ],
+  "source_ref": "call-halcyon.txt",
+  "source_type": "transcript",
+  "title": "call halcyon"
+ },
+ "chrome-print.pdf": {
+  "body": "# Quarterly report\nHalcyon Freight relies on Smart Routing. The account has grown in the last quarter and expects to add seats before renewal, which is due in the spring of next year.\n## Accounts\n| Customer | Plan | Seats |\n|---|---|---|\n| Acme Corp | Summit | 250 |\n| Globex | Launch | 40 |\nFirst point Second point\n12/21/26, 746 PM Chrome page\nfile:///tmp/ingref/t.html 1/1\n",
+  "meta": {
+   "date": "2026-12-21",
+   "format": "pdf",
+   "pages": 1
+  },
+  "segments": [
+   {
+    "end": 184,
+    "heading": "Quarterly report",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 0,
+    "t_start": ""
+   },
+   {
+    "end": 292,
+    "heading": "Quarterly report > Accounts",
+    "kind": "table",
+    "meta": {
+     "header": [
+      "Customer",
+      "Plan",
+      "Seats"
+     ],
+     "n_rows": 2
+    },
+    "role": "",
+    "speaker": "",
+    "start": 196,
+    "t_start": ""
+   },
+   {
+    "end": 377,
+    "heading": "Quarterly report > Accounts",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 184,
+    "t_start": ""
+   }
+  ],
+  "source_ref": "chrome-print.pdf",
+  "source_type": "page",
+  "title": "Chrome page"
+ },
+ "copperfield-libreoffice.pdf": {
+  "body": "# Copperfield Health onboarding notes\nThese notes were written after the onboarding workshop with Copperfield Health, and they record what the customer has switched on so far and who the team should talk to.\nCopperfield Health relies on Live Dashboards. The account Copperfield Health uses the Salesbridge connector. Copperfield Health operates out of the Nordics territory. Copperfield Health’s renewal date is 2027-05-14. Ingrid Solberg works at Copperfield Health.\n## Tickets raised during onboarding\nCopperfield Health opened TCK-9310. The ticket TCK-9311 came in from Copperfield Health.\n",
+  "meta": {
+   "date": "2026-12-21",
+   "format": "pdf",
+   "pages": 1
+  },
+  "segments": [
+   {
+    "end": 468,
+    "heading": "Copperfield Health onboarding notes",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 0,
+    "t_start": ""
+   },
+   {
+    "end": 593,
+    "heading": "Copperfield Health onboarding notes > Tickets raised during onboarding",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 468,
+    "t_start": ""
+   }
+  ],
+  "source_ref": "copperfield-libreoffice.pdf",
+  "source_type": "page",
+  "title": "Copperfield Health onboarding notes"
+ },
+ "copperfield-onboarding.docx": {
+  "body": "# Copperfield Health onboarding notes\nThese notes were written after the onboarding workshop with Copperfield Health, and they record what the customer has switched on so far and who the team should talk to.\nCopperfield Health relies on Live Dashboards. The account Copperfield Health uses the Salesbridge connector. Copperfield Health operates out of the Nordics territory. Copperfield Health’s renewal date is 2027-05-14. Ingrid Solberg works at Copperfield Health.\n## Tickets raised during onboarding\nCopperfield Health opened TCK-9310. The ticket TCK-9311 came in from Copperfield Health.\n",
+  "meta": {
+   "date": "2026-12-17",
+   "format": "docx"
+  },
+  "segments": [
+   {
+    "end": 468,
+    "heading": "Copperfield Health onboarding notes",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 0,
+    "t_start": ""
+   },
+   {
+    "end": 593,
+    "heading": "Copperfield Health onboarding notes > Tickets raised during onboarding",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 468,
+    "t_start": ""
+   }
+  ],
+  "source_ref": "copperfield-onboarding.docx",
+  "source_type": "page",
+  "title": "Copperfield Health onboarding notes"
+ },
+ "cp.txt": {
+  "body": "café “quoted” text\n",
+  "meta": {
+   "format": "txt"
+  },
+  "segments": [
+   {
+    "end": 19,
+    "heading": "",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 0,
+    "t_start": ""
+   }
+  ],
+  "source_ref": "cp.txt",
+  "source_type": "page",
+  "title": "cp"
+ },
+ "deck.pptx": {
+  "body": "## Renewal plan\nNorthwind Robotics relies on Smart Routing.\n",
+  "meta": {
+   "format": "pptx",
+   "slides": 1
+  },
+  "segments": [
+   {
+    "end": 60,
+    "heading": "Renewal plan",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 0,
+    "t_start": ""
+   }
+  ],
+  "source_ref": "deck.pptx",
+  "source_type": "page",
+  "title": "Renewal plan"
+ },
+ "empty.pdf": {
+  "error": "This PDF has no text in it. It is probably a scan: only PDFs with selectable text can be read (there is no OCR)."
+ },
+ "halcyon-freight-call.txt": {
+  "body": "Luca Whitfield: Hello, thanks for making the time.\nMara Okafor: Hi, this is Mara Okafor from Halcyon Freight.\nMara Okafor: Sure, go ahead. Halcyon Freight relies on Smart Routing. Halcyon Freight has not enabled the Slackline integration.\nLuca Whitfield: Give me one second. The account Halcyon Freight uses the Pagerlink connector. Halcyon Freight operates out of the APAC territory.\nLuca Whitfield: Halcyon Freight's renewal date is 2027-09-12. Mara Okafor works at Halcyon Freight.\nMara Okafor: Right, we are considering enabling the feature Bulk Export. Halcyon Freight opened TCK-9400.\nLuca Whitfield: Thanks, I think that covers everything.\n",
+  "meta": {
+   "format": "txt"
+  },
+  "segments": [
+   {
+    "end": 50,
+    "heading": "",
+    "kind": "turn",
+    "meta": {},
+    "role": "",
+    "speaker": "Luca Whitfield",
+    "start": 16,
+    "t_start": "00:00:02"
+   },
+   {
+    "end": 109,
+    "heading": "",
+    "kind": "turn",
+    "meta": {},
+    "role": "",
+    "speaker": "Mara Okafor",
+    "start": 64,
+    "t_start": "00:00:08"
+   },
+   {
+    "end": 238,
+    "heading": "",
+    "kind": "turn",
+    "meta": {},
+    "role": "",
+    "speaker": "Mara Okafor",
+    "start": 123,
+    "t_start": "00:00:15"
+   },
+   {
+    "end": 384,
+    "heading": "",
+    "kind": "turn",
+    "meta": {},
+    "role": "",
+    "speaker": "Luca Whitfield",
+    "start": 255,
+    "t_start": "00:00:31"
+   },
+   {
+    "end": 484,
+    "heading": "",
+    "kind": "turn",
+    "meta": {},
+    "role": "",
+    "speaker": "Luca Whitfield",
+    "start": 401,
+    "t_start": "00:00:47"
+   },
+   {
+    "end": 590,
+    "heading": "",
+    "kind": "turn",
+    "meta": {},
+    "role": "",
+    "speaker": "Mara Okafor",
+    "start": 498,
+    "t_start": "00:01:02"
+   },
+   {
+    "end": 646,
+    "heading": "",
+    "kind": "turn",
+    "meta": {},
+    "role": "",
+    "speaker": "Luca Whitfield",
+    "start": 607,
+    "t_start": "00:01:15"
+   }
+  ],
+  "source_ref": "halcyon-freight-call.txt",
+  "source_type": "transcript",
+  "title": "halcyon freight call"
+ },
+ "northwind-account-review.pdf": {
+  "body": "# Northwind Robotics account review\nThis note was prepared after the quarterly business review with Northwind Robotics. It covers how the account uses the product today, what was raised in the meeting, and what the team agreed to follow up on before the renewal conversation starts in earnest.\nNorthwind Robotics relies on Smart Routing. The account Northwind Robotics uses the Pagerlink connector. Northwind Robotics operates out of the EMEA territory. Northwind Robotics’s renewal date is 2027-06-30. Priya Nakamura works at Northwind Robotics.\n## Open tickets\nNorthwind Robotics opened TCK-9101. The ticket TCK-9102 came in from Northwind Robotics.\n## Other accounts discussed\n| Customer | Plan | Region | Seats | Renewal date |\n|---|---|---|---|---|\n| Northwind Robotics | Summit | EMEA | 320 | 2027-06-30 |\n| Halcyon Freight | Launch | APAC | 85 | 2027-09-12 |\n| Copperfield Health | Apex | Nordics | 410 | 14 May 2027 |\n",
+  "meta": {
+   "date": "2026-12-17",
+   "format": "pdf",
+   "pages": 1
+  },
+  "segments": [
+   {
+    "end": 547,
+    "heading": "Northwind Robotics account review",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 0,
+    "t_start": ""
+   },
+   {
+    "end": 652,
+    "heading": "Northwind Robotics account review > Open tickets",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 547,
+    "t_start": ""
+   },
+   {
+    "end": 926,
+    "heading": "Northwind Robotics account review > Other accounts discussed",
+    "kind": "table",
+    "meta": {
+     "header": [
+      "Customer",
+      "Plan",
+      "Region",
+      "Seats",
+      "Renewal date"
+     ],
+     "n_rows": 3
+    },
+    "role": "",
+    "speaker": "",
+    "start": 680,
+    "t_start": ""
+   },
+   {
+    "end": 926,
+    "heading": "Northwind Robotics account review > Other accounts discussed",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 652,
+    "t_start": ""
+   }
+  ],
+  "source_ref": "northwind-account-review.pdf",
+  "source_type": "page",
+  "title": "Northwind Robotics account review"
+ },
+ "note.pdf": {
+  "body": "# Northwind Robotics account review\nThis note was prepared after the quarterly review with Northwind Robotics and it covers how the account uses the product today and what was raised.\nNorthwind Robotics relies on Smart Routing. Northwind Robotics operates out of the EMEA territory. Priya Nakamura works at Northwind Robotics.\n## Open tickets\nNorthwind Robotics opened TCK-9101. The ticket TCK-9102 came in from Northwind Robotics.\n| Customer | Plan | Region | Seats |\n|---|---|---|---|\n| Northwind Robotics | Summit | EMEA | 320 |\n| Halcyon Freight | Launch | APAC | 85 |\n",
+  "meta": {
+   "format": "pdf",
+   "pages": 1
+  },
+  "segments": [
+   {
+    "end": 327,
+    "heading": "Northwind Robotics account review",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 0,
+    "t_start": ""
+   },
+   {
+    "end": 573,
+    "heading": "Northwind Robotics account review > Open tickets",
+    "kind": "table",
+    "meta": {
+     "header": [
+      "Customer",
+      "Plan",
+      "Region",
+      "Seats"
+     ],
+     "n_rows": 2
+    },
+    "role": "",
+    "speaker": "",
+    "start": 432,
+    "t_start": ""
+   },
+   {
+    "end": 573,
+    "heading": "Northwind Robotics account review > Open tickets",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 327,
+    "t_start": ""
+   }
+  ],
+  "source_ref": "note.pdf",
+  "source_type": "page",
+  "title": "Northwind Robotics account review"
+ },
+ "notes.md": {
+  "body": "# Plans\nSummit is a plan.\n# not a heading\n## Regions\n| Region | Lead |\n|---|---|\n| EMEA | Priya |\n",
+  "meta": {
+   "format": "md"
+  },
+  "segments": [
+   {
+    "end": 42,
+    "heading": "Plans",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 0,
+    "t_start": ""
+   },
+   {
+    "end": 98,
+    "heading": "Plans > Regions",
+    "kind": "table",
+    "meta": {
+     "header": [
+      "Region",
+      "Lead"
+     ],
+     "n_rows": 1
+    },
+    "role": "",
+    "speaker": "",
+    "start": 53,
+    "t_start": ""
+   },
+   {
+    "end": 98,
+    "heading": "Plans > Regions",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 42,
+    "t_start": ""
+   }
+  ],
+  "source_ref": "notes.md",
+  "source_type": "page",
+  "title": "Plans"
+ },
+ "p.json": {
+  "body": "# Plans\nThe Summit plan costs $900.\n| Plan | Price |\n|---|---|\n| Summit | $900 |\nloose\ntext\nin macro\nx\n- one\n- two nested\n",
+  "meta": {
+   "format": "json",
+   "id": "conf-1",
+   "space": "S"
+  },
+  "segments": [
+   {
+    "end": 81,
+    "heading": "Plans",
+    "kind": "table",
+    "meta": {
+     "header": [
+      "Plan",
+      "Price"
+     ],
+     "n_rows": 1
+    },
+    "role": "",
+    "speaker": "",
+    "start": 36,
+    "t_start": ""
+   },
+   {
+    "end": 122,
+    "heading": "Plans",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 0,
+    "t_start": ""
+   }
+  ],
+  "source_ref": "conf-1",
+  "source_type": "page",
+  "title": "Plans"
+ },
+ "page.html": {
+  "body": "Plans\nSummit is a plan.\nLoose words in a section.\n",
+  "meta": {
+   "format": "html"
+  },
+  "segments": [
+   {
+    "end": 50,
+    "heading": "Plans page",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 0,
+    "t_start": ""
+   }
+  ],
+  "source_ref": "page.html",
+  "source_type": "page",
+  "title": "Plans page"
+ },
+ "q4-renewals.md": {
+  "body": "# Q4 renewals\n## Accounts up for renewal\n| Customer | Plan | Region | Seats | Renewal date |\n|---|---|---|---|---|\n| Northwind Robotics | Summit | EMEA | 320 | 2027-06-30 |\n| Halcyon Freight | Launch | APAC | 85 | 2027-09-12 |\n| Copperfield Health | Apex | Nordics | 410 | 14 May 2027 |\n## Notes\nNorthwind Robotics relies on Bulk Export. Halcyon Freight relies on Live Dashboards.\n",
+  "meta": {
+   "format": "md"
+  },
+  "segments": [
+   {
+    "end": 14,
+    "heading": "Q4 renewals",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 0,
+    "t_start": ""
+   },
+   {
+    "end": 287,
+    "heading": "Q4 renewals > Accounts up for renewal",
+    "kind": "table",
+    "meta": {
+     "header": [
+      "Customer",
+      "Plan",
+      "Region",
+      "Seats",
+      "Renewal date"
+     ],
+     "n_rows": 3
+    },
+    "role": "",
+    "speaker": "",
+    "start": 41,
+    "t_start": ""
+   },
+   {
+    "end": 287,
+    "heading": "Q4 renewals > Accounts up for renewal",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 14,
+    "t_start": ""
+   },
+   {
+    "end": 381,
+    "heading": "Q4 renewals > Notes",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 287,
+    "t_start": ""
+   }
+  ],
+  "source_ref": "q4-renewals.md",
+  "source_type": "page",
+  "title": "Q4 renewals"
+ },
+ "q4-renewals.pptx": {
+  "body": "## Q4 renewals\n## Accounts up for renewal\n| Customer | Plan | Region | Seats | Renewal date |\n|---|---|---|---|---|\n| Northwind Robotics | Summit | EMEA | 320 | 2027-06-30 |\n| Halcyon Freight | Launch | APAC | 85 | 2027-09-12 |\n| Copperfield Health | Apex | Nordics | 410 | 14 May 2027 |\n## Notes\nNorthwind Robotics relies on Bulk Export. Halcyon Freight relies on Live Dashboards.\n",
+  "meta": {
+   "date": "2026-12-17",
+   "format": "pptx",
+   "slides": 3
+  },
+  "segments": [
+   {
+    "end": 15,
+    "heading": "Q4 renewals",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 0,
+    "t_start": ""
+   },
+   {
+    "end": 288,
+    "heading": "Accounts up for renewal",
+    "kind": "table",
+    "meta": {
+     "header": [
+      "Customer",
+      "Plan",
+      "Region",
+      "Seats",
+      "Renewal date"
+     ],
+     "n_rows": 3
+    },
+    "role": "",
+    "speaker": "",
+    "start": 42,
+    "t_start": ""
+   },
+   {
+    "end": 288,
+    "heading": "Accounts up for renewal",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 15,
+    "t_start": ""
+   },
+   {
+    "end": 382,
+    "heading": "Notes",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 288,
+    "t_start": ""
+   }
+  ],
+  "source_ref": "q4-renewals.pptx",
+  "source_type": "page",
+  "title": "Q4 renewals"
+ },
+ "readme.txt": {
+  "body": "Note: this is prose.\nSummit is a plan.\nWarning: prices change.\n",
+  "meta": {
+   "format": "txt"
+  },
+  "segments": [
+   {
+    "end": 63,
+    "heading": "",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 0,
+    "t_start": ""
+   }
+  ],
+  "source_ref": "readme.txt",
+  "source_type": "page",
+  "title": "readme"
+ },
+ "reportlab.pdf": {
+  "body": "# Renewal notes\nNorthwind Robotics relies on Smart Routing. Northwind Robotics relies on Smart Routing. Northwind Robotics relies on Smart Routing. Northwind Robotics relies on Smart Routing. Northwind Robotics relies on Smart Routing. Northwind Robotics relies on Smart Routing. Northwind Robotics relies on Smart Routing. Northwind Robotics relies on Smart Routing.\n## Tickets\nTicket\nOwner\nState\nTCK-1\nDana\nopen\nTCK-2\nSam\nclosed More text after the table that continues for a while to wrap over lines. More text after the table that continues for a while to wrap over lines. More text after the table that continues for a while to wrap over lines. More text after the table that continues for a while to wrap over lines.\n",
+  "meta": {
+   "date": "2026-12-21",
+   "format": "pdf",
+   "pages": 1
+  },
+  "segments": [
+   {
+    "end": 368,
+    "heading": "Renewal notes",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 0,
+    "t_start": ""
+   },
+   {
+    "end": 723,
+    "heading": "Renewal notes > Tickets",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 368,
+    "t_start": ""
+   }
+  ],
+  "source_ref": "reportlab.pdf",
+  "source_type": "page",
+  "title": "Reportlab doc"
+ },
+ "s.srt": {
+  "body": "Dana: Hi there Sam: hello\n",
+  "meta": {
+   "format": "srt"
+  },
+  "segments": [
+   {
+    "end": 25,
+    "heading": "",
+    "kind": "turn",
+    "meta": {},
+    "role": "",
+    "speaker": "Dana",
+    "start": 6,
+    "t_start": "00:00:01,000"
+   }
+  ],
+  "source_ref": "s.srt",
+  "source_type": "transcript",
+  "title": "s"
+ },
+ "scan4.pdf": {
+  "body": "Freight relies on Smart Routing in region 1. Halcyon Freight\nFreight relies on Smart Routing in region 2. Halcyon Freight\nFreight relies on Smart Routing in region 3. Halcyon Freight\nFreight relies on Smart Routing in region 4. Halcyon Freight\n",
+  "meta": {
+   "format": "pdf",
+   "pages": 4
+  },
+  "segments": [
+   {
+    "end": 61,
+    "heading": "Page 1",
+    "kind": "section",
+    "meta": {
+     "page": 1
+    },
+    "role": "",
+    "speaker": "",
+    "start": 0,
+    "t_start": ""
+   },
+   {
+    "end": 122,
+    "heading": "Page 2",
+    "kind": "section",
+    "meta": {
+     "page": 2
+    },
+    "role": "",
+    "speaker": "",
+    "start": 61,
+    "t_start": ""
+   },
+   {
+    "end": 183,
+    "heading": "Page 3",
+    "kind": "section",
+    "meta": {
+     "page": 3
+    },
+    "role": "",
+    "speaker": "",
+    "start": 122,
+    "t_start": ""
+   },
+   {
+    "end": 244,
+    "heading": "Page 4",
+    "kind": "section",
+    "meta": {
+     "page": 4
+    },
+    "role": "",
+    "speaker": "",
+    "start": 183,
+    "t_start": ""
+   }
+  ],
+  "source_ref": "scan4.pdf",
+  "source_type": "page",
+  "title": "scan4"
+ },
+ "scanned-contract.pdf": {
+  "error": "This PDF has no text in it. It is probably a scan: only PDFs with selectable text can be read (there is no OCR)."
+ },
+ "transcript.txt": {
+  "body": "Dana Agent: hi\nSam: hello there\nDana Agent: how are you\nSam: fine continued line\n",
+  "meta": {
+   "format": "txt"
+  },
+  "segments": [
+   {
+    "end": 14,
+    "heading": "",
+    "kind": "turn",
+    "meta": {},
+    "role": "",
+    "speaker": "Dana Agent",
+    "start": 12,
+    "t_start": ""
+   },
+   {
+    "end": 31,
+    "heading": "",
+    "kind": "turn",
+    "meta": {},
+    "role": "",
+    "speaker": "Sam",
+    "start": 20,
+    "t_start": ""
+   },
+   {
+    "end": 55,
+    "heading": "",
+    "kind": "turn",
+    "meta": {},
+    "role": "",
+    "speaker": "Dana Agent",
+    "start": 44,
+    "t_start": ""
+   },
+   {
+    "end": 80,
+    "heading": "",
+    "kind": "turn",
+    "meta": {},
+    "role": "",
+    "speaker": "Sam",
+    "start": 61,
+    "t_start": ""
+   }
+  ],
+  "source_ref": "transcript.txt",
+  "source_type": "transcript",
+  "title": "transcript"
+ },
+ "unicode_notes.markdown": {
+  "body": "# Café ünïcode\nA line with multiple spaces and ’quotes’.\n## Sub\n| a | b |\n| --- | --- |\n| x | y |\ntext right after\n### Deeper\nZ\n# Top again\nmore\n",
+  "meta": {
+   "format": "markdown"
+  },
+  "segments": [
+   {
+    "end": 57,
+    "heading": "Café ünïcode",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 0,
+    "t_start": ""
+   },
+   {
+    "end": 98,
+    "heading": "Café ünïcode > Sub",
+    "kind": "table",
+    "meta": {
+     "header": [
+      "a",
+      "b"
+     ],
+     "n_rows": 1
+    },
+    "role": "",
+    "speaker": "",
+    "start": 64,
+    "t_start": ""
+   },
+   {
+    "end": 115,
+    "heading": "Café ünïcode > Sub",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 57,
+    "t_start": ""
+   },
+   {
+    "end": 128,
+    "heading": "Café ünïcode > Sub > Deeper",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 115,
+    "t_start": ""
+   },
+   {
+    "end": 145,
+    "heading": "Top again",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 128,
+    "t_start": ""
+   }
+  ],
+  "source_ref": "unicode_notes.markdown",
+  "source_type": "page",
+  "title": "Café ünïcode"
+ },
+ "v.vtt": {
+  "body": "Dana: We renew in March. and also April\nSam: Fine by me.\n",
+  "meta": {
+   "format": "vtt"
+  },
+  "segments": [
+   {
+    "end": 39,
+    "heading": "",
+    "kind": "turn",
+    "meta": {},
+    "role": "",
+    "speaker": "Dana",
+    "start": 6,
+    "t_start": "00:00:01.000"
+   },
+   {
+    "end": 56,
+    "heading": "",
+    "kind": "turn",
+    "meta": {},
+    "role": "",
+    "speaker": "Sam",
+    "start": 45,
+    "t_start": "00:00:05.500"
+   }
+  ],
+  "source_ref": "v.vtt",
+  "source_type": "transcript",
+  "title": "v"
+ },
+ "weird html.htm": {
+  "body": "Intro\npara one para two\n| a | b |\n|---|---|\n| c|d | é |\n## Second\n### Third\ntail words\nafter br\n",
+  "meta": {
+   "format": "htm"
+  },
+  "segments": [
+   {
+    "end": 56,
+    "heading": "weird html.htm",
+    "kind": "table",
+    "meta": {
+     "header": [
+      "a",
+      "b"
+     ],
+     "n_rows": 1
+    },
+    "role": "",
+    "speaker": "",
+    "start": 24,
+    "t_start": ""
+   },
+   {
+    "end": 56,
+    "heading": "weird html.htm",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 0,
+    "t_start": ""
+   },
+   {
+    "end": 66,
+    "heading": "Second",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 56,
+    "t_start": ""
+   },
+   {
+    "end": 96,
+    "heading": "Second > Third",
+    "kind": "section",
+    "meta": {},
+    "role": "",
+    "speaker": "",
+    "start": 66,
+    "t_start": ""
+   }
+  ],
+  "source_ref": "weird html.htm",
+  "source_type": "page",
+  "title": "weird html"
+ }
+}

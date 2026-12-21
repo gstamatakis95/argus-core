@@ -1,0 +1,584 @@
+[
+ [
+  "Acme has been on Scale since March.",
+  "2026-06-09",
+  [],
+  "2026-03-01",
+  null,
+  "since",
+  "since March",
+  false
+ ],
+ [
+  "Acme has been on Scale since 12 April 2026.",
+  "2026-06-09",
+  [],
+  "2026-04-12",
+  null,
+  "since",
+  "since 12 April 2026",
+  false
+ ],
+ [
+  "Since 2026-04-12 Acme is on Scale.",
+  "2026-06-09",
+  [],
+  "2026-04-12",
+  null,
+  "since",
+  "Since 2026-04-12",
+  false
+ ],
+ [
+  "Acme moved to Scale two weeks ago.",
+  "2026-06-09",
+  [],
+  "2026-05-26",
+  null,
+  "relative",
+  "two weeks ago",
+  false
+ ],
+ [
+  "Acme upgraded three months ago.",
+  "2026-06-09",
+  [],
+  "2026-03-09",
+  null,
+  "relative",
+  "three months ago",
+  false
+ ],
+ [
+  "Last month Acme signed up for Scale.",
+  "2026-06-09",
+  [],
+  "2026-05-01",
+  null,
+  "relative",
+  "Last month",
+  false
+ ],
+ [
+  "Acme signed up for Scale last quarter.",
+  "2026-06-09",
+  [],
+  "2026-01-01",
+  null,
+  "relative",
+  "last quarter",
+  false
+ ],
+ [
+  "Acme signed up yesterday.",
+  "2026-06-09",
+  [],
+  "2026-06-08",
+  null,
+  "relative",
+  "yesterday",
+  false
+ ],
+ [
+  "As of yesterday the owner is Dana.",
+  "2026-06-09",
+  [],
+  "2026-06-08",
+  null,
+  "since",
+  "As of yesterday",
+  false
+ ],
+ [
+  "As of 1 May 2026 Acme is on Scale.",
+  "2026-06-09",
+  [],
+  "2026-05-01",
+  null,
+  "since",
+  "As of 1 May 2026",
+  false
+ ],
+ [
+  "Effective 2026-07-01 Acme is on Summit.",
+  "2026-06-09",
+  [],
+  "2026-07-01",
+  null,
+  "since",
+  "Effective 2026-07-01",
+  false
+ ],
+ [
+  "Acme will be on Summit starting next month.",
+  "2026-06-09",
+  [],
+  "2026-07-01",
+  null,
+  "since",
+  "starting next month",
+  false
+ ],
+ [
+  "Acme moves to Summit next quarter.",
+  "2026-06-09",
+  [],
+  "2026-07-01",
+  null,
+  "relative",
+  "next quarter",
+  false
+ ],
+ [
+  "Starting in 2 weeks Bob is the owner.",
+  "2026-06-09",
+  [],
+  "2026-06-23",
+  null,
+  "since",
+  "Starting in 2 weeks",
+  false
+ ],
+ [
+  "Acme has been a customer since 2021.",
+  "2026-06-09",
+  [],
+  "2021-01-01",
+  null,
+  "since",
+  "since 2021",
+  false
+ ],
+ [
+  "Acme joined in Q3 2025.",
+  "2026-06-09",
+  [],
+  "2025-07-01",
+  null,
+  "at",
+  "in Q3 2025",
+  false
+ ],
+ [
+  "Acme joined in March 2025.",
+  "2026-06-09",
+  [],
+  "2025-03-01",
+  null,
+  "at",
+  "in March 2025",
+  false
+ ],
+ [
+  "Acme joined on March 3, 2025.",
+  "2026-06-09",
+  [],
+  "2025-03-03",
+  null,
+  "at",
+  "on March 3, 2025",
+  false
+ ],
+ [
+  "Acme joined on 3rd of March 2025.",
+  "2026-06-09",
+  [],
+  "2025-03-03",
+  null,
+  "at",
+  "on 3rd of March 2025",
+  false
+ ],
+ [
+  "Since November Acme uses Audit Log.",
+  "2026-01-20",
+  [],
+  "2025-11-01",
+  null,
+  "since",
+  "Since November",
+  false
+ ],
+ [
+  "Acme is on Launch until 30 June 2026.",
+  "2026-06-09",
+  [],
+  null,
+  "2026-06-30",
+  "until",
+  "until 30 June 2026",
+  false
+ ],
+ [
+  "The contract runs through 30 June 2026.",
+  "2026-06-09",
+  [],
+  null,
+  "2026-07-01",
+  "until",
+  "runs through 30 June 2026",
+  false
+ ],
+ [
+  "Acme stays on Launch through the end of 2026.",
+  "2026-06-09",
+  [],
+  null,
+  "2027-01-01",
+  "until",
+  "through the end of 2026",
+  false
+ ],
+ [
+  "Acme was on Launch until March 2026.",
+  "2026-06-09",
+  [],
+  null,
+  "2026-03-01",
+  "until+ended",
+  "until March 2026",
+  true
+ ],
+ [
+  "Acme was on Launch from January 2025 to March 2026.",
+  "2026-06-09",
+  [],
+  "2025-01-01",
+  "2026-03-01",
+  "from_to+ended",
+  "January 2025 to March 2026",
+  true
+ ],
+ [
+  "Acme was on Launch from 2025-01-15 until 2026-03-02.",
+  "2026-06-09",
+  [],
+  "2025-01-15",
+  "2026-03-02",
+  "from_to+ended",
+  "2025-01-15 until 2026-03-02",
+  true
+ ],
+ [
+  "Between March 2025 and May 2025 Bob was the owner.",
+  "2026-06-09",
+  [],
+  "2025-03-01",
+  "2025-05-01",
+  "from_to",
+  "March 2025 and May 2025",
+  false
+ ],
+ [
+  "Acme no longer uses Audit Log.",
+  "2026-06-09",
+  [],
+  null,
+  "2026-06-09",
+  "ended",
+  "no longer",
+  true
+ ],
+ [
+  "Acme used to be on Launch.",
+  "2026-06-09",
+  [],
+  null,
+  "2026-06-09",
+  "ended",
+  "used to",
+  true
+ ],
+ [
+  "Acme stopped using Audit Log in May.",
+  "2026-06-09",
+  [],
+  null,
+  "2026-05-01",
+  "at+ended",
+  "in May",
+  true
+ ],
+ [
+  "Acme cancelled two weeks ago.",
+  "2026-06-09",
+  [],
+  null,
+  "2026-05-26",
+  "relative+ended",
+  "two weeks ago",
+  true
+ ],
+ [
+  "Acme is on Scale.",
+  "2026-06-09",
+  [],
+  null,
+  null,
+  "",
+  "",
+  false
+ ],
+ [
+  "Acme has 2024 seats.",
+  "2026-06-09",
+  [],
+  null,
+  null,
+  "",
+  "",
+  false
+ ],
+ [
+  "The renewal date is 3 March 2027.",
+  "2026-06-09",
+  [],
+  null,
+  null,
+  "",
+  "",
+  false
+ ],
+ [
+  "Acme may move to Scale.",
+  "2026-06-09",
+  [],
+  null,
+  null,
+  "",
+  "",
+  false
+ ],
+ [
+  "Acme pays 1,200 per month.",
+  "2026-06-09",
+  [],
+  null,
+  null,
+  "",
+  "",
+  false
+ ],
+ [
+  "We met Acme and they are on Scale.",
+  "2026-06-09",
+  [],
+  null,
+  null,
+  "",
+  "",
+  false
+ ],
+ [
+  "Ticket TCK-2026 is assigned to Dana.",
+  "2026-06-09",
+  [],
+  null,
+  null,
+  "",
+  "",
+  false
+ ],
+ [
+  "Acme has been on Scale for three months.",
+  "2026-06-09",
+  [],
+  "2026-03-09",
+  null,
+  "since",
+  "has been on Scale for three months",
+  false
+ ],
+ [
+  "Acme switched to Scale at the beginning of the year.",
+  "2026-06-09",
+  [],
+  "2026-01-01",
+  null,
+  "at",
+  "at the beginning of the year",
+  false
+ ],
+ [
+  "Acme renewed on the 3rd.",
+  "2026-06-09",
+  [],
+  "2026-06-03",
+  null,
+  "at",
+  "on the 3rd",
+  false
+ ],
+ [
+  "Acme left us in early May.",
+  "2026-06-09",
+  [],
+  null,
+  "2026-05-01",
+  "at+ended",
+  "in early May",
+  true
+ ],
+ [
+  "Acme moved to Scale the week before last.",
+  "2026-06-09",
+  [],
+  "2026-05-25",
+  null,
+  "relative",
+  "the week before last",
+  false
+ ],
+ [
+  "Acme joined a year and a half ago.",
+  "2026-06-09",
+  [],
+  "2024-12-09",
+  null,
+  "relative",
+  "a year and a half ago",
+  false
+ ],
+ [
+  "Acme has been with us since the summer of 2024.",
+  "2026-06-09",
+  [],
+  "2024-06-01",
+  null,
+  "since",
+  "since the summer of 2024",
+  false
+ ],
+ [
+  "Acme is on Scale until the end of June.",
+  "2026-06-09",
+  [],
+  null,
+  "2026-07-01",
+  "until",
+  "until the end of June",
+  false
+ ],
+ [
+  "Acme stays on Launch through the end of Q2.",
+  "2026-06-09",
+  [],
+  null,
+  "2026-07-01",
+  "until",
+  "through the end of Q2",
+  false
+ ],
+ [
+  "Acme has used Smart Routing for the last two months.",
+  "2026-06-09",
+  [],
+  "2026-04-09",
+  null,
+  "since",
+  "for the last two months",
+  false
+ ],
+ [
+  "Acme is on Launch until the start of July.",
+  "2026-06-09",
+  [],
+  null,
+  "2026-07-01",
+  "until",
+  "until the start of July",
+  false
+ ],
+ [
+  "Q2 was a good quarter for Acme.",
+  "2026-06-09",
+  [],
+  null,
+  null,
+  "",
+  "",
+  false
+ ],
+ [
+  "Acme will be on Summit by the end of June.",
+  "2026-06-09",
+  [],
+  "2026-07-01",
+  null,
+  "since",
+  "by the end of June",
+  false
+ ],
+ [
+  "The renewal date is 3 March 2027.",
+  "2026-06-09",
+  [],
+  null,
+  null,
+  "",
+  "",
+  false
+ ],
+ [
+  "renewal on 3 March 2027, on Scale since 2026-04-12",
+  "2026-06-09",
+  [
+   "3 March 2027"
+  ],
+  "2026-04-12",
+  null,
+  "since",
+  "since 2026-04-12",
+  false
+ ],
+ [
+  "Since the 0th of May we are on Scale.",
+  "2026-06-09",
+  [],
+  "2026-05-01",
+  null,
+  "since",
+  "Since the 0th of May",
+  false
+ ],
+ [
+  "We have been on Scale since Sept. 3 and moved in q3 of 2025.",
+  "2026-06-09",
+  [],
+  "2025-09-03",
+  null,
+  "since",
+  "since Sept. 3",
+  false
+ ],
+ [
+  "From the end of 2024 through 2025 Acme was on Launch; they churned last week.",
+  "2026-06-09",
+  [],
+  "2024-12-31",
+  "2026-01-01",
+  "from_to+ended",
+  "the end of 2024 through 2025",
+  true
+ ],
+ [
+  "Until tomorrow, Acme stays; in a couple of weeks' time they move.",
+  "2026-02-28",
+  [],
+  null,
+  null,
+  "",
+  "",
+  false
+ ],
+ [
+  "Back in winter 2023 they used to be on Scale, ending in March.",
+  "2026-06-09",
+  [],
+  "2023-12-01",
+  "2026-04-01",
+  "at+ended",
+  "Back in winter 2023",
+  true
+ ]
+]

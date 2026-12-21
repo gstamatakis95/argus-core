@@ -18,6 +18,7 @@ import (
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/settings"
+	"github.com/gstamatakis95/argus-core/ports/access"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
@@ -100,5 +101,46 @@ func checkOverrides(ctx context.Context, t *testing.T, client llmv1connect.LLMSe
 	_, err = client.Providers(bad, connect.NewRequest(&llmv1.ProvidersRequest{}))
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("bad overrides: %v", err)
+	}
+}
+
+// denyWrites refuses every action named "llm.write" and records what it was asked.
+type denyWrites struct{ seen []string }
+
+// Check refuses llm.write.
+func (d *denyWrites) Check(_ context.Context, _ access.Principal, action string, r access.Resource) (bool,
+	string, error) {
+	d.seen = append(d.seen, action+"@"+r.Tenant+"/"+r.Namespace)
+	return action != "llm.write", "writes are not allowed", nil
+}
+
+// TestAuthorizerSeesActionAndResource checks the interceptor asks the authorizer with the registered action.
+func TestAuthorizerSeesActionAndResource(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	authz := &denyWrites{}
+	srv := NewServer(tenantBound{})
+	srv.Authorize(authz)
+	srv.Mount(func(opts ...connect.HandlerOption) (string, http.Handler) {
+		return llmv1connect.NewLLMServiceHandler(fakeLLM{}, opts...)
+	})
+	go func() { _ = srv.ServeListener(ctx, ln) }()
+	access.Register(map[string]string{llmv1connect.LLMServiceSpendProcedure: "llm.write"})
+	client := llmv1connect.NewLLMServiceClient(HTTPClient(), "http://"+ln.Addr().String(), ClientOptions()...)
+	callCtx := scope.With(ctx, scope.Scope{Tenant: "acme", Namespace: "kb1"})
+	if _, err := client.Providers(callCtx, connect.NewRequest(&llmv1.ProvidersRequest{})); err != nil {
+		t.Fatal(err)
+	}
+	_, err = client.Spend(callCtx, connect.NewRequest(&llmv1.SpendRequest{}))
+	if connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("refused action: %v", err)
+	}
+	want := llmv1connect.LLMServiceProvidersProcedure + "@acme/kb1"
+	if len(authz.seen) != 2 || authz.seen[0] != want {
+		t.Fatalf("authorizer saw %v", authz.seen)
 	}
 }

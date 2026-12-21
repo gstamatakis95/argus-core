@@ -1,0 +1,91 @@
+// Package access is the access port: who is calling (Authenticator, Principal) and whether they may do what they
+// ask (Authorizer). Core's defaults trust the local machine and allow everything; the platform plugs in its own
+// token check and permission model. The RPC interceptor authenticates every call, names its action and resource,
+// and asks the Authorizer before the handler runs.
+package access
+
+import (
+	"context"
+	"net/http"
+	"sync"
+)
+
+// Principal is who is calling.
+type Principal struct {
+	Subject string
+	Kind    string
+	Roles   []string
+	Tenant  string
+}
+
+// Authenticator turns a call's headers into a principal.
+type Authenticator interface {
+	Authenticate(ctx context.Context, h http.Header) (Principal, error)
+}
+
+// Local accepts every caller as the local user, the default of a single-user run.
+type Local struct{}
+
+// Authenticate returns the local user.
+func (Local) Authenticate(context.Context, http.Header) (Principal, error) {
+	return Principal{Subject: "local", Kind: "human", Roles: []string{"admin"}}, nil
+}
+
+// Resource is what a call acts on: one namespace of one tenant.
+type Resource struct {
+	Tenant    string
+	Namespace string
+}
+
+// Authorizer decides whether a principal may take an action on a resource. A refusal carries a reason that is
+// safe to show the caller; an error means the decision could not be made.
+type Authorizer interface {
+	Check(ctx context.Context, p Principal, action string, r Resource) (allowed bool, reason string, err error)
+}
+
+// AllowAll allows every call, core's default.
+type AllowAll struct{}
+
+// Check allows the call.
+func (AllowAll) Check(context.Context, Principal, string, Resource) (bool, string, error) {
+	return true, "", nil
+}
+
+// principalKey is the context key of the caller.
+type principalKey struct{}
+
+// WithPrincipal returns a context that carries the caller.
+func WithPrincipal(ctx context.Context, p Principal) context.Context {
+	return context.WithValue(ctx, principalKey{}, p)
+}
+
+// PrincipalOf returns the caller bound to ctx.
+func PrincipalOf(ctx context.Context) (Principal, bool) {
+	p, ok := ctx.Value(principalKey{}).(Principal)
+	return p, ok
+}
+
+var (
+	actionsMu sync.RWMutex
+	actions   = map[string]string{}
+)
+
+// Register names the action of RPC procedures, as "/argus.settings.v1.SettingsService/Put" -> "settings.manage".
+// Domains register their procedures when their package loads; later registrations win.
+func Register(byProcedure map[string]string) {
+	actionsMu.Lock()
+	defer actionsMu.Unlock()
+	for p, a := range byProcedure {
+		actions[p] = a
+	}
+}
+
+// ActionOf returns the action registered for a procedure, else the procedure itself.
+func ActionOf(procedure string) string {
+	actionsMu.RLock()
+	defer actionsMu.RUnlock()
+	if a, ok := actions[procedure]; ok {
+		return a
+	}
+	return procedure
+}

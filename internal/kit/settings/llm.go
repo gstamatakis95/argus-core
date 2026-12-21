@@ -9,6 +9,7 @@ import (
 	"fmt"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/ports/llm"
 )
@@ -36,11 +37,19 @@ type Guard struct{}
 // Name names the hook.
 func (Guard) Name() string { return "settings" }
 
-// BeforeRequest refuses a call to a step that is off.
+// BeforeRequest refuses a call to a step that is off, and gives a call without its own budget the namespace's
+// llm.budget_usd, which the budget hook after it enforces.
 func (Guard) BeforeRequest(ctx context.Context, call *llm.Call) error {
+	st := Effective(ctx)
 	step := call.Context.GetStep()
-	if !LLMOn(ctx, step) {
+	if !llmOn(st.GetLlm(), step) {
 		return fmt.Errorf("%w (step %q)", ErrLLMOff, step)
+	}
+	if b := st.GetLlm().GetBudgetUsd(); b > 0 && call.Context.GetBudgetUsd() <= 0 {
+		if call.Context == nil {
+			call.Context = &llmv1.CallContext{}
+		}
+		call.Context.BudgetUsd = b
 	}
 	return nil
 }

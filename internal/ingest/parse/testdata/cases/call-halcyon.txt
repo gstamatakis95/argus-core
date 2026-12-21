@@ -1,0 +1,6 @@
+[00:00:03] Dana Agent: Thanks for calling, how can I help?
+[00:00:09] Sam Rivera: Hi, this is Sam Rivera from Halcyon Freight. Halcyon Freight relies on Smart Routing.
+It has been slow since Monday, mostly in the
+mornings.
+[00:00:21] Dana Agent: I am sorry about that. Halcyon Freight opened TCK-9200. I can see it here.
+[00:00:30] Sam Rivera: Thanks. Halcyon Freight operates out of the APAC territory.

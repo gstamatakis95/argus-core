@@ -1,0 +1,44 @@
+# An LLM provider plug-in in Go
+
+Argus calls every model through the LLM domain. Typed adapters for Anthropic, Bedrock and OpenAI-compatible
+servers are built in. A provider that is not built in can run as its own process: a plug-in. A plug-in serves
+`argus.llm.v1.ProviderService` (see `proto/argus/llm/v1/llm.proto`) over gRPC, gRPC-Web or Connect, in any
+language.
+
+This example is a plug-in written in Go. It uses `internal/llm.ServeProvider`, so the plug-in is only its
+provider value. The provider implements the same capability interfaces as the built-in adapters
+(`ports/llm`):
+
+- `Generate` answers a chat request. Here it repeats the last user message.
+- `Stream` sends text deltas, then a final event with the whole answer. A provider without `Stream` still
+  streams: the server answers once through `Generate`.
+- `Embed` turns texts into vectors. Here it uses the hashing embedder.
+- `Decide` picks one of a closed set of options.
+
+`Describe` is answered for you. It lists the capabilities the value implements, so leave out a method to stop
+offering that capability.
+
+## Run it
+
+```sh
+go run ./examples/llm-plugin --addr 127.0.0.1:9090
+ARGUS_LLM_PLUGINS=http://127.0.0.1:9090 ARGUS_LLM_ROUTES='generate=echo;decide=echo' argus serve
+```
+
+`ARGUS_LLM_PLUGINS` lists plug-in URLs, separated by commas. Argus asks each one what it offers when it
+starts, and registers it under the name it gives. Routes then use that name like any built-in provider, as
+first choice or as a fallback.
+
+## What a request carries
+
+Every request has the model settings already resolved: `model` (an id or alias), `effort`, `max_tokens`,
+`temperature`, `thinking_budget_tokens` and provider `options`. These are the built-in default for the step,
+overridden by the deployment, the tenant and the caller. Map them onto your upstream's fields. The
+`context` names the step, the run and the scope, and is there for logging. Budgets and the spend ledger are
+kept by Argus from the `usage` you return, so fill in token counts and `cost_usd` when you know them.
+
+## Errors
+
+Return a Connect error with code `Unavailable` or `ResourceExhausted` for overload and rate limits. Argus
+retries those with backoff, then falls back to the next provider of the route. Any other error fails the call.
+`ProviderServer` already maps `ports/llm.Transient` errors to `Unavailable`.
