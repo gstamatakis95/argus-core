@@ -12,7 +12,7 @@ const path = require("path");
 
 const base = process.argv[2] || "http://127.0.0.1:8767";
 const shots = process.argv[3];
-const dir = path.join(__dirname, "..", "..", "..", "data", "samples", "drop");
+const dir = path.join(__dirname, "..", "..", "data", "samples", "drop");
 const get = async p => (await fetch(base + p, { headers: { "x-onto-sync": "now" } })).json();
 let failed = 0;
 const check = (name, ok, detail = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " " + detail}`); if (!ok) failed++; };
