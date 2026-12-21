@@ -29,6 +29,26 @@ func (g *Gateway) sourceRoutes() {
 	g.handle("GET /runs", g.runs)
 	g.handle("GET /runs/{id}", g.run)
 	g.handle("GET /documents/{id}", g.rawDocument)
+	g.handle("DELETE /documents/{id}", g.removeDocument)
+	g.handle("GET /ui/learn", g.learn)
+}
+
+// removeDocument answers DELETE /documents/{id}: the source goes, and what rested only on it is retracted.
+func (g *Gateway) removeDocument(c *call) (any, error) {
+	in, err := g.D.G(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	return in.DeleteDocument(c.ctx, c.path("id"), c.q("reviewer", "reviewer"), "human", c.qbool("purge", false))
+}
+
+// learn answers GET /ui/learn: what the Learning screen shows.
+func (g *Gateway) learn(c *call) (any, error) {
+	r, err := g.D.R(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	return r.Overview(c.ctx)
 }
 
 // tagIn is one tag a person sets.
