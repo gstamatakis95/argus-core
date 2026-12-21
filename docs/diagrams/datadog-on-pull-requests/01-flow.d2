@@ -1,0 +1,21 @@
+# docs/datadog-on-pull-requests.md: what Datadog does on a pull request
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+
+PR: "pull request\nopened or pushed" {shape: page}
+GHA: "GitHub Actions: workflow datadog\n(skipped without DD_API_KEY)" {
+  SA: "static analysis\n+ secrets (diff-aware)" {class: accent-1}
+  SCA: "Software Composition\nAnalysis (dependencies)" {class: accent-1}
+  T: "pytest --ddtrace\nTest Optimization" {class: accent-2}
+  COV: "datadog-ci coverage upload\n(cobertura + PR diff)" {class: accent-2}
+}
+DD: "Datadog (datadoghq.eu)" {shape: cloud}
+APP: "Datadog GitHub App\n(pull requests: write, checks: write)"
+CMT: "PR comments\nreview comments on changed lines,\none summary of tests and coverage" {shape: page}
+PR -> GHA
+GHA -> DD: "results"
+DD -> APP
+APP -> CMT
