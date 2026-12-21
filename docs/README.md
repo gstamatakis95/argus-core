@@ -27,6 +27,7 @@ Docs 01 to 03 are Markdown snapshots of the three design docs, exported after th
 | The timeline screen: the graph and one entity on both time axes, two sliders, what is highlighted (corrections, denials, contradictions), the film route behind it, how to demo it | [20-timeline.md](20-timeline.md) | |
 | Active learning for review: the learner, the review order with spot checks, what a verdict changes, the Learning screen, the offline benchmark and its gates | [21-active-learning.md](21-active-learning.md) | |
 | Neo4j as the only store: why, the data model (rows as nodes, references as relationships), how SQLAlchemy queries become Cypher, both time axes, search on Neo4j indexes, paths, how it is tested. Replaces the storage in 12 and 14 | [22-neo4j.md](22-neo4j.md) | |
+| Plan for a live Wikipedia demo on Cloudflare: data sources and the S&P 500 slice, how revision timestamps map onto valid and transaction time, what runs on Workers, Durable Objects, Queues and Containers and what cannot (Postgres), LLM cost per edit and how to cut it, phases and gates. Plan only | [23-wikipedia-live-demo-on-cloudflare.md](23-wikipedia-live-demo-on-cloudflare.md) | |
 
 ```mermaid
 flowchart LR
