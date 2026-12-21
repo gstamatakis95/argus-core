@@ -369,6 +369,7 @@ type UploadHeader struct {
 	Size          int64                  `protobuf:"varint,4,opt,name=size,proto3" json:"size,omitempty"`
 	Extract       bool                   `protobuf:"varint,5,opt,name=extract,proto3" json:"extract,omitempty"` // start population on the new document (default true)
 	Author        *v1.Author             `protobuf:"bytes,6,opt,name=author,proto3" json:"author,omitempty"`
+	Models        *v1.Models             `protobuf:"bytes,7,opt,name=models,proto3" json:"models,omitempty"` // for the extraction it starts
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -441,6 +442,13 @@ func (x *UploadHeader) GetExtract() bool {
 func (x *UploadHeader) GetAuthor() *v1.Author {
 	if x != nil {
 		return x.Author
+	}
+	return nil
+}
+
+func (x *UploadHeader) GetModels() *v1.Models {
+	if x != nil {
+		return x.Models
 	}
 	return nil
 }
@@ -622,6 +630,7 @@ type PutDocumentRequest struct {
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	Document      *Document              `protobuf:"bytes,2,opt,name=document,proto3" json:"document,omitempty"`
 	Extract       bool                   `protobuf:"varint,3,opt,name=extract,proto3" json:"extract,omitempty"`
+	Models        *v1.Models             `protobuf:"bytes,4,opt,name=models,proto3" json:"models,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -675,6 +684,13 @@ func (x *PutDocumentRequest) GetExtract() bool {
 		return x.Extract
 	}
 	return false
+}
+
+func (x *PutDocumentRequest) GetModels() *v1.Models {
+	if x != nil {
+		return x.Models
+	}
+	return nil
 }
 
 type GetDocumentRequest struct {
@@ -1294,14 +1310,15 @@ const file_argus_ingest_v1_ingest_proto_rawDesc = "" +
 	"\vUploadChunk\x127\n" +
 	"\x06header\x18\x01 \x01(\v2\x1d.argus.ingest.v1.UploadHeaderH\x00R\x06header\x12\x14\n" +
 	"\x04data\x18\x02 \x01(\fH\x00R\x04dataB\x06\n" +
-	"\x04part\"\xda\x01\n" +
+	"\x04part\"\x8b\x02\n" +
 	"\fUploadHeader\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1a\n" +
 	"\bfilename\x18\x02 \x01(\tR\bfilename\x12!\n" +
 	"\fcontent_type\x18\x03 \x01(\tR\vcontentType\x12\x12\n" +
 	"\x04size\x18\x04 \x01(\x03R\x04size\x12\x18\n" +
 	"\aextract\x18\x05 \x01(\bR\aextract\x12/\n" +
-	"\x06author\x18\x06 \x01(\v2\x17.argus.common.v1.AuthorR\x06author\"\x99\x01\n" +
+	"\x06author\x18\x06 \x01(\v2\x17.argus.common.v1.AuthorR\x06author\x12/\n" +
+	"\x06models\x18\a \x01(\v2\x17.argus.common.v1.ModelsR\x06models\"\x99\x01\n" +
 	"\x0eUploadResponse\x12\x1b\n" +
 	"\tupload_id\x18\x01 \x01(\tR\buploadId\x125\n" +
 	"\bdocument\x18\x02 \x01(\v2\x19.argus.ingest.v1.DocumentR\bdocument\x12\x15\n" +
@@ -1312,11 +1329,12 @@ const file_argus_ingest_v1_ingest_proto_rawDesc = "" +
 	"\x04data\x18\x02 \x01(\fR\x04data\"b\n" +
 	"\rParseResponse\x125\n" +
 	"\bdocument\x18\x01 \x01(\v2\x19.argus.ingest.v1.DocumentR\bdocument\x12\x1a\n" +
-	"\bwarnings\x18\x02 \x03(\tR\bwarnings\"\x93\x01\n" +
+	"\bwarnings\x18\x02 \x03(\tR\bwarnings\"\xc4\x01\n" +
 	"\x12PutDocumentRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x125\n" +
 	"\bdocument\x18\x02 \x01(\v2\x19.argus.ingest.v1.DocumentR\bdocument\x12\x18\n" +
-	"\aextract\x18\x03 \x01(\bR\aextract\"R\n" +
+	"\aextract\x18\x03 \x01(\bR\aextract\x12/\n" +
+	"\x06models\x18\x04 \x01(\v2\x17.argus.common.v1.ModelsR\x06models\"R\n" +
 	"\x12GetDocumentRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\"\x8c\x01\n" +
@@ -1409,8 +1427,9 @@ var file_argus_ingest_v1_ingest_proto_goTypes = []any{
 	(*timestamppb.Timestamp)(nil),  // 20: google.protobuf.Timestamp
 	(*v1.Scope)(nil),               // 21: argus.common.v1.Scope
 	(*v1.Author)(nil),              // 22: argus.common.v1.Author
-	(*v1.PageRequest)(nil),         // 23: argus.common.v1.PageRequest
-	(*v1.PageResponse)(nil),        // 24: argus.common.v1.PageResponse
+	(*v1.Models)(nil),              // 23: argus.common.v1.Models
+	(*v1.PageRequest)(nil),         // 24: argus.common.v1.PageRequest
+	(*v1.PageResponse)(nil),        // 25: argus.common.v1.PageResponse
 }
 var file_argus_ingest_v1_ingest_proto_depIdxs = []int32{
 	20, // 0: argus.ingest.v1.Block.spoken_at:type_name -> google.protobuf.Timestamp
@@ -1422,45 +1441,47 @@ var file_argus_ingest_v1_ingest_proto_depIdxs = []int32{
 	4,  // 6: argus.ingest.v1.UploadChunk.header:type_name -> argus.ingest.v1.UploadHeader
 	21, // 7: argus.ingest.v1.UploadHeader.scope:type_name -> argus.common.v1.Scope
 	22, // 8: argus.ingest.v1.UploadHeader.author:type_name -> argus.common.v1.Author
-	2,  // 9: argus.ingest.v1.UploadResponse.document:type_name -> argus.ingest.v1.Document
-	2,  // 10: argus.ingest.v1.ParseResponse.document:type_name -> argus.ingest.v1.Document
-	21, // 11: argus.ingest.v1.PutDocumentRequest.scope:type_name -> argus.common.v1.Scope
-	2,  // 12: argus.ingest.v1.PutDocumentRequest.document:type_name -> argus.ingest.v1.Document
-	21, // 13: argus.ingest.v1.GetDocumentRequest.scope:type_name -> argus.common.v1.Scope
-	21, // 14: argus.ingest.v1.ListDocumentsRequest.scope:type_name -> argus.common.v1.Scope
-	23, // 15: argus.ingest.v1.ListDocumentsRequest.page:type_name -> argus.common.v1.PageRequest
-	2,  // 16: argus.ingest.v1.ListDocumentsResponse.documents:type_name -> argus.ingest.v1.Document
-	24, // 17: argus.ingest.v1.ListDocumentsResponse.page:type_name -> argus.common.v1.PageResponse
-	21, // 18: argus.ingest.v1.DeleteDocumentRequest.scope:type_name -> argus.common.v1.Scope
-	22, // 19: argus.ingest.v1.DeleteDocumentRequest.author:type_name -> argus.common.v1.Author
-	20, // 20: argus.ingest.v1.Upload.at:type_name -> google.protobuf.Timestamp
-	21, // 21: argus.ingest.v1.ListUploadsRequest.scope:type_name -> argus.common.v1.Scope
-	23, // 22: argus.ingest.v1.ListUploadsRequest.page:type_name -> argus.common.v1.PageRequest
-	14, // 23: argus.ingest.v1.ListUploadsResponse.uploads:type_name -> argus.ingest.v1.Upload
-	24, // 24: argus.ingest.v1.ListUploadsResponse.page:type_name -> argus.common.v1.PageResponse
-	21, // 25: argus.ingest.v1.WatchRequest.scope:type_name -> argus.common.v1.Scope
-	2,  // 26: argus.ingest.v1.DocumentEvent.document:type_name -> argus.ingest.v1.Document
-	3,  // 27: argus.ingest.v1.IngestService.Upload:input_type -> argus.ingest.v1.UploadChunk
-	6,  // 28: argus.ingest.v1.IngestService.Parse:input_type -> argus.ingest.v1.ParseRequest
-	8,  // 29: argus.ingest.v1.IngestService.PutDocument:input_type -> argus.ingest.v1.PutDocumentRequest
-	9,  // 30: argus.ingest.v1.IngestService.GetDocument:input_type -> argus.ingest.v1.GetDocumentRequest
-	10, // 31: argus.ingest.v1.IngestService.ListDocuments:input_type -> argus.ingest.v1.ListDocumentsRequest
-	12, // 32: argus.ingest.v1.IngestService.DeleteDocument:input_type -> argus.ingest.v1.DeleteDocumentRequest
-	15, // 33: argus.ingest.v1.IngestService.ListUploads:input_type -> argus.ingest.v1.ListUploadsRequest
-	17, // 34: argus.ingest.v1.IngestService.Watch:input_type -> argus.ingest.v1.WatchRequest
-	5,  // 35: argus.ingest.v1.IngestService.Upload:output_type -> argus.ingest.v1.UploadResponse
-	7,  // 36: argus.ingest.v1.IngestService.Parse:output_type -> argus.ingest.v1.ParseResponse
-	2,  // 37: argus.ingest.v1.IngestService.PutDocument:output_type -> argus.ingest.v1.Document
-	2,  // 38: argus.ingest.v1.IngestService.GetDocument:output_type -> argus.ingest.v1.Document
-	11, // 39: argus.ingest.v1.IngestService.ListDocuments:output_type -> argus.ingest.v1.ListDocumentsResponse
-	13, // 40: argus.ingest.v1.IngestService.DeleteDocument:output_type -> argus.ingest.v1.DeleteDocumentResponse
-	16, // 41: argus.ingest.v1.IngestService.ListUploads:output_type -> argus.ingest.v1.ListUploadsResponse
-	18, // 42: argus.ingest.v1.IngestService.Watch:output_type -> argus.ingest.v1.DocumentEvent
-	35, // [35:43] is the sub-list for method output_type
-	27, // [27:35] is the sub-list for method input_type
-	27, // [27:27] is the sub-list for extension type_name
-	27, // [27:27] is the sub-list for extension extendee
-	0,  // [0:27] is the sub-list for field type_name
+	23, // 9: argus.ingest.v1.UploadHeader.models:type_name -> argus.common.v1.Models
+	2,  // 10: argus.ingest.v1.UploadResponse.document:type_name -> argus.ingest.v1.Document
+	2,  // 11: argus.ingest.v1.ParseResponse.document:type_name -> argus.ingest.v1.Document
+	21, // 12: argus.ingest.v1.PutDocumentRequest.scope:type_name -> argus.common.v1.Scope
+	2,  // 13: argus.ingest.v1.PutDocumentRequest.document:type_name -> argus.ingest.v1.Document
+	23, // 14: argus.ingest.v1.PutDocumentRequest.models:type_name -> argus.common.v1.Models
+	21, // 15: argus.ingest.v1.GetDocumentRequest.scope:type_name -> argus.common.v1.Scope
+	21, // 16: argus.ingest.v1.ListDocumentsRequest.scope:type_name -> argus.common.v1.Scope
+	24, // 17: argus.ingest.v1.ListDocumentsRequest.page:type_name -> argus.common.v1.PageRequest
+	2,  // 18: argus.ingest.v1.ListDocumentsResponse.documents:type_name -> argus.ingest.v1.Document
+	25, // 19: argus.ingest.v1.ListDocumentsResponse.page:type_name -> argus.common.v1.PageResponse
+	21, // 20: argus.ingest.v1.DeleteDocumentRequest.scope:type_name -> argus.common.v1.Scope
+	22, // 21: argus.ingest.v1.DeleteDocumentRequest.author:type_name -> argus.common.v1.Author
+	20, // 22: argus.ingest.v1.Upload.at:type_name -> google.protobuf.Timestamp
+	21, // 23: argus.ingest.v1.ListUploadsRequest.scope:type_name -> argus.common.v1.Scope
+	24, // 24: argus.ingest.v1.ListUploadsRequest.page:type_name -> argus.common.v1.PageRequest
+	14, // 25: argus.ingest.v1.ListUploadsResponse.uploads:type_name -> argus.ingest.v1.Upload
+	25, // 26: argus.ingest.v1.ListUploadsResponse.page:type_name -> argus.common.v1.PageResponse
+	21, // 27: argus.ingest.v1.WatchRequest.scope:type_name -> argus.common.v1.Scope
+	2,  // 28: argus.ingest.v1.DocumentEvent.document:type_name -> argus.ingest.v1.Document
+	3,  // 29: argus.ingest.v1.IngestService.Upload:input_type -> argus.ingest.v1.UploadChunk
+	6,  // 30: argus.ingest.v1.IngestService.Parse:input_type -> argus.ingest.v1.ParseRequest
+	8,  // 31: argus.ingest.v1.IngestService.PutDocument:input_type -> argus.ingest.v1.PutDocumentRequest
+	9,  // 32: argus.ingest.v1.IngestService.GetDocument:input_type -> argus.ingest.v1.GetDocumentRequest
+	10, // 33: argus.ingest.v1.IngestService.ListDocuments:input_type -> argus.ingest.v1.ListDocumentsRequest
+	12, // 34: argus.ingest.v1.IngestService.DeleteDocument:input_type -> argus.ingest.v1.DeleteDocumentRequest
+	15, // 35: argus.ingest.v1.IngestService.ListUploads:input_type -> argus.ingest.v1.ListUploadsRequest
+	17, // 36: argus.ingest.v1.IngestService.Watch:input_type -> argus.ingest.v1.WatchRequest
+	5,  // 37: argus.ingest.v1.IngestService.Upload:output_type -> argus.ingest.v1.UploadResponse
+	7,  // 38: argus.ingest.v1.IngestService.Parse:output_type -> argus.ingest.v1.ParseResponse
+	2,  // 39: argus.ingest.v1.IngestService.PutDocument:output_type -> argus.ingest.v1.Document
+	2,  // 40: argus.ingest.v1.IngestService.GetDocument:output_type -> argus.ingest.v1.Document
+	11, // 41: argus.ingest.v1.IngestService.ListDocuments:output_type -> argus.ingest.v1.ListDocumentsResponse
+	13, // 42: argus.ingest.v1.IngestService.DeleteDocument:output_type -> argus.ingest.v1.DeleteDocumentResponse
+	16, // 43: argus.ingest.v1.IngestService.ListUploads:output_type -> argus.ingest.v1.ListUploadsResponse
+	18, // 44: argus.ingest.v1.IngestService.Watch:output_type -> argus.ingest.v1.DocumentEvent
+	37, // [37:45] is the sub-list for method output_type
+	29, // [29:37] is the sub-list for method input_type
+	29, // [29:29] is the sub-list for extension type_name
+	29, // [29:29] is the sub-list for extension extendee
+	0,  // [0:29] is the sub-list for field type_name
 }
 
 func init() { file_argus_ingest_v1_ingest_proto_init() }

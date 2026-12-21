@@ -64,6 +64,7 @@ message UploadHeader {
   int64 size = 4;
   bool extract = 5;  // start population on the new document (default true)
   argus.common.v1.Author author = 6;
+  argus.common.v1.Models models = 7;  // for the extraction it starts
 }
 
 message UploadResponse {
@@ -80,7 +81,12 @@ message ParseRequest {
 
 message ParseResponse { Document document = 1; repeated string warnings = 2; }
 
-message PutDocumentRequest { argus.common.v1.Scope scope = 1; Document document = 2; bool extract = 3; }
+message PutDocumentRequest {
+  argus.common.v1.Scope scope = 1;
+  Document document = 2;
+  bool extract = 3;
+  argus.common.v1.Models models = 4;
+}
 message GetDocumentRequest { argus.common.v1.Scope scope = 1; string id = 2; }
 message ListDocumentsRequest { argus.common.v1.Scope scope = 1; argus.common.v1.PageRequest page = 2; string query = 3; }
 message ListDocumentsResponse { repeated Document documents = 1; argus.common.v1.PageResponse page = 2; }

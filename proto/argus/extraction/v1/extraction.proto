@@ -32,7 +32,7 @@ message RunOptions {
   int32 readings = 2;  // consensus readings for discovery (default 3)
   double budget_usd = 3;  // hard cap for this run
   bool read_valid_time = 4;
-  map<string, string> models = 5;  // stage -> model id (extract, verify, cluster, merge, judge)
+  argus.common.v1.Models models = 5;  // the model and its settings, for every stage or per stage
 }
 
 message StartDiscoveryRequest {

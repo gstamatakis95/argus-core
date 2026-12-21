@@ -436,6 +436,7 @@ type WriteFactsRequest struct {
 	Facts         []*Fact                `protobuf:"bytes,3,rep,name=facts,proto3" json:"facts,omitempty"`
 	Author        *v1.Author             `protobuf:"bytes,4,opt,name=author,proto3" json:"author,omitempty"`
 	RunId         string                 `protobuf:"bytes,5,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	Models        *v1.Models             `protobuf:"bytes,6,opt,name=models,proto3" json:"models,omitempty"` // resolution, contradiction and summary passes
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -503,6 +504,13 @@ func (x *WriteFactsRequest) GetRunId() string {
 		return x.RunId
 	}
 	return ""
+}
+
+func (x *WriteFactsRequest) GetModels() *v1.Models {
+	if x != nil {
+		return x.Models
+	}
+	return nil
 }
 
 type WriteFactsResponse struct {
@@ -1661,6 +1669,7 @@ type MergeCandidatesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	Limit         int32                  `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	Models        *v1.Models             `protobuf:"bytes,3,opt,name=models,proto3" json:"models,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1707,6 +1716,13 @@ func (x *MergeCandidatesRequest) GetLimit() int32 {
 		return x.Limit
 	}
 	return 0
+}
+
+func (x *MergeCandidatesRequest) GetModels() *v1.Models {
+	if x != nil {
+		return x.Models
+	}
+	return nil
 }
 
 type MergeCandidatesResponse struct {
@@ -2021,6 +2037,7 @@ type ContradictionsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	Page          *v1.PageRequest        `protobuf:"bytes,2,opt,name=page,proto3" json:"page,omitempty"`
+	Models        *v1.Models             `protobuf:"bytes,3,opt,name=models,proto3" json:"models,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2065,6 +2082,13 @@ func (x *ContradictionsRequest) GetScope() *v1.Scope {
 func (x *ContradictionsRequest) GetPage() *v1.PageRequest {
 	if x != nil {
 		return x.Page
+	}
+	return nil
+}
+
+func (x *ContradictionsRequest) GetModels() *v1.Models {
+	if x != nil {
+		return x.Models
 	}
 	return nil
 }
@@ -2125,6 +2149,7 @@ type DuplicatesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	Limit         int32                  `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	Models        *v1.Models             `protobuf:"bytes,3,opt,name=models,proto3" json:"models,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2171,6 +2196,13 @@ func (x *DuplicatesRequest) GetLimit() int32 {
 		return x.Limit
 	}
 	return 0
+}
+
+func (x *DuplicatesRequest) GetModels() *v1.Models {
+	if x != nil {
+		return x.Models
+	}
+	return nil
 }
 
 type DuplicatesResponse struct {
@@ -2222,6 +2254,7 @@ type SummaryRequest struct {
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	EntityId      string                 `protobuf:"bytes,2,opt,name=entity_id,json=entityId,proto3" json:"entity_id,omitempty"`
 	Refresh       bool                   `protobuf:"varint,3,opt,name=refresh,proto3" json:"refresh,omitempty"`
+	Models        *v1.Models             `protobuf:"bytes,4,opt,name=models,proto3" json:"models,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2275,6 +2308,13 @@ func (x *SummaryRequest) GetRefresh() bool {
 		return x.Refresh
 	}
 	return false
+}
+
+func (x *SummaryRequest) GetModels() *v1.Models {
+	if x != nil {
+		return x.Models
+	}
+	return nil
 }
 
 type SummaryResponse struct {
@@ -2937,13 +2977,14 @@ const file_argus_knowledge_v1_knowledge_proto_rawDesc = "" +
 	"\fretracted_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\vretractedAt\x12\x1e\n" +
 	"\n" +
 	"supersedes\x18\x0e \x01(\tR\n" +
-	"supersedes\"\xf1\x01\n" +
+	"supersedes\"\xa2\x02\n" +
 	"\x11WriteFactsRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x126\n" +
 	"\bentities\x18\x02 \x03(\v2\x1a.argus.knowledge.v1.EntityR\bentities\x12.\n" +
 	"\x05facts\x18\x03 \x03(\v2\x18.argus.knowledge.v1.FactR\x05facts\x12/\n" +
 	"\x06author\x18\x04 \x01(\v2\x17.argus.common.v1.AuthorR\x06author\x12\x15\n" +
-	"\x06run_id\x18\x05 \x01(\tR\x05runId\"\xa3\x01\n" +
+	"\x06run_id\x18\x05 \x01(\tR\x05runId\x12/\n" +
+	"\x06models\x18\x06 \x01(\v2\x17.argus.common.v1.ModelsR\x06models\"\xa3\x01\n" +
 	"\x12WriteFactsResponse\x12\x1d\n" +
 	"\n" +
 	"entity_ids\x18\x01 \x03(\tR\tentityIds\x12\x19\n" +
@@ -3030,10 +3071,11 @@ const file_argus_knowledge_v1_knowledge_proto_rawDesc = "" +
 	"\x01a\x18\x01 \x01(\tR\x01a\x12\f\n" +
 	"\x01b\x18\x02 \x01(\tR\x01b\x12\x14\n" +
 	"\x05score\x18\x03 \x01(\x01R\x05score\x12\x18\n" +
-	"\areasons\x18\x04 \x03(\tR\areasons\"\\\n" +
+	"\areasons\x18\x04 \x03(\tR\areasons\"\x8d\x01\n" +
 	"\x16MergeCandidatesRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x14\n" +
-	"\x05limit\x18\x02 \x01(\x05R\x05limit\"]\n" +
+	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12/\n" +
+	"\x06models\x18\x03 \x01(\v2\x17.argus.common.v1.ModelsR\x06models\"]\n" +
 	"\x17MergeCandidatesResponse\x12B\n" +
 	"\n" +
 	"candidates\x18\x01 \x03(\v2\".argus.knowledge.v1.MergeCandidateR\n" +
@@ -3059,25 +3101,28 @@ const file_argus_knowledge_v1_knowledge_proto_rawDesc = "" +
 	"\x04kind\x18\x04 \x01(\tR\x04kind\x12\x1e\n" +
 	"\n" +
 	"resolution\x18\x05 \x01(\tR\n" +
-	"resolution\"w\n" +
+	"resolution\"\xa8\x01\n" +
 	"\x15ContradictionsRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x120\n" +
-	"\x04page\x18\x02 \x01(\v2\x1c.argus.common.v1.PageRequestR\x04page\"\x84\x01\n" +
+	"\x04page\x18\x02 \x01(\v2\x1c.argus.common.v1.PageRequestR\x04page\x12/\n" +
+	"\x06models\x18\x03 \x01(\v2\x17.argus.common.v1.ModelsR\x06models\"\x84\x01\n" +
 	"\x16ContradictionsResponse\x127\n" +
 	"\x05items\x18\x01 \x03(\v2!.argus.knowledge.v1.ContradictionR\x05items\x121\n" +
-	"\x04page\x18\x02 \x01(\v2\x1d.argus.common.v1.PageResponseR\x04page\"W\n" +
+	"\x04page\x18\x02 \x01(\v2\x1d.argus.common.v1.PageResponseR\x04page\"\x88\x01\n" +
 	"\x11DuplicatesRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x14\n" +
-	"\x05limit\x18\x02 \x01(\x05R\x05limit\"\xa9\x01\n" +
+	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12/\n" +
+	"\x06models\x18\x03 \x01(\v2\x17.argus.common.v1.ModelsR\x06models\"\xa9\x01\n" +
 	"\x12DuplicatesResponse\x12D\n" +
 	"\x06groups\x18\x01 \x03(\v2,.argus.knowledge.v1.DuplicatesResponse.GroupR\x06groups\x1aM\n" +
 	"\x05Group\x12.\n" +
 	"\x05facts\x18\x01 \x03(\v2\x18.argus.knowledge.v1.FactR\x05facts\x12\x14\n" +
-	"\x05score\x18\x02 \x01(\x01R\x05score\"u\n" +
+	"\x05score\x18\x02 \x01(\x01R\x05score\"\xa6\x01\n" +
 	"\x0eSummaryRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1b\n" +
 	"\tentity_id\x18\x02 \x01(\tR\bentityId\x12\x18\n" +
-	"\arefresh\x18\x03 \x01(\bR\arefresh\"l\n" +
+	"\arefresh\x18\x03 \x01(\bR\arefresh\x12/\n" +
+	"\x06models\x18\x04 \x01(\v2\x17.argus.common.v1.ModelsR\x06models\"l\n" +
 	"\x0fSummaryResponse\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x19\n" +
 	"\bfact_ids\x18\x02 \x03(\tR\afactIds\x12*\n" +
@@ -3200,9 +3245,10 @@ var file_argus_knowledge_v1_knowledge_proto_goTypes = []any{
 	(*v1.Provenance)(nil),            // 47: argus.common.v1.Provenance
 	(*v1.Scope)(nil),                 // 48: argus.common.v1.Scope
 	(*v1.Author)(nil),                // 49: argus.common.v1.Author
-	(*v1.TimePoint)(nil),             // 50: argus.common.v1.TimePoint
-	(*v1.PageRequest)(nil),           // 51: argus.common.v1.PageRequest
-	(*v1.PageResponse)(nil),          // 52: argus.common.v1.PageResponse
+	(*v1.Models)(nil),                // 50: argus.common.v1.Models
+	(*v1.TimePoint)(nil),             // 51: argus.common.v1.TimePoint
+	(*v1.PageRequest)(nil),           // 52: argus.common.v1.PageRequest
+	(*v1.PageResponse)(nil),          // 53: argus.common.v1.PageResponse
 }
 var file_argus_knowledge_v1_knowledge_proto_depIdxs = []int32{
 	44,  // 0: argus.knowledge.v1.Entity.validity:type_name -> argus.common.v1.Validity
@@ -3219,119 +3265,124 @@ var file_argus_knowledge_v1_knowledge_proto_depIdxs = []int32{
 	0,   // 11: argus.knowledge.v1.WriteFactsRequest.entities:type_name -> argus.knowledge.v1.Entity
 	2,   // 12: argus.knowledge.v1.WriteFactsRequest.facts:type_name -> argus.knowledge.v1.Fact
 	49,  // 13: argus.knowledge.v1.WriteFactsRequest.author:type_name -> argus.common.v1.Author
-	48,  // 14: argus.knowledge.v1.GetEntityRequest.scope:type_name -> argus.common.v1.Scope
-	50,  // 15: argus.knowledge.v1.GetEntityRequest.at:type_name -> argus.common.v1.TimePoint
-	0,   // 16: argus.knowledge.v1.EntityView.entity:type_name -> argus.knowledge.v1.Entity
-	2,   // 17: argus.knowledge.v1.EntityView.facts:type_name -> argus.knowledge.v1.Fact
-	2,   // 18: argus.knowledge.v1.EntityView.incoming:type_name -> argus.knowledge.v1.Fact
-	48,  // 19: argus.knowledge.v1.ListEntitiesRequest.scope:type_name -> argus.common.v1.Scope
-	50,  // 20: argus.knowledge.v1.ListEntitiesRequest.at:type_name -> argus.common.v1.TimePoint
-	51,  // 21: argus.knowledge.v1.ListEntitiesRequest.page:type_name -> argus.common.v1.PageRequest
-	0,   // 22: argus.knowledge.v1.ListEntitiesResponse.entities:type_name -> argus.knowledge.v1.Entity
-	52,  // 23: argus.knowledge.v1.ListEntitiesResponse.page:type_name -> argus.common.v1.PageResponse
-	48,  // 24: argus.knowledge.v1.ListFactsRequest.scope:type_name -> argus.common.v1.Scope
-	50,  // 25: argus.knowledge.v1.ListFactsRequest.at:type_name -> argus.common.v1.TimePoint
-	51,  // 26: argus.knowledge.v1.ListFactsRequest.page:type_name -> argus.common.v1.PageRequest
-	45,  // 27: argus.knowledge.v1.ListFactsRequest.review:type_name -> argus.common.v1.ReviewStatus
-	2,   // 28: argus.knowledge.v1.ListFactsResponse.facts:type_name -> argus.knowledge.v1.Fact
-	52,  // 29: argus.knowledge.v1.ListFactsResponse.page:type_name -> argus.common.v1.PageResponse
-	48,  // 30: argus.knowledge.v1.FactHistoryRequest.scope:type_name -> argus.common.v1.Scope
-	2,   // 31: argus.knowledge.v1.FactHistoryResponse.versions:type_name -> argus.knowledge.v1.Fact
-	48,  // 32: argus.knowledge.v1.EditFactRequest.scope:type_name -> argus.common.v1.Scope
-	1,   // 33: argus.knowledge.v1.EditFactRequest.object:type_name -> argus.knowledge.v1.Value
-	49,  // 34: argus.knowledge.v1.EditFactRequest.author:type_name -> argus.common.v1.Author
-	48,  // 35: argus.knowledge.v1.SetValidityRequest.scope:type_name -> argus.common.v1.Scope
-	44,  // 36: argus.knowledge.v1.SetValidityRequest.validity:type_name -> argus.common.v1.Validity
-	49,  // 37: argus.knowledge.v1.SetValidityRequest.author:type_name -> argus.common.v1.Author
-	48,  // 38: argus.knowledge.v1.RetypeRequest.scope:type_name -> argus.common.v1.Scope
-	49,  // 39: argus.knowledge.v1.RetypeRequest.author:type_name -> argus.common.v1.Author
-	48,  // 40: argus.knowledge.v1.NeighboursRequest.scope:type_name -> argus.common.v1.Scope
-	50,  // 41: argus.knowledge.v1.NeighboursRequest.at:type_name -> argus.common.v1.TimePoint
-	0,   // 42: argus.knowledge.v1.NeighboursResponse.entities:type_name -> argus.knowledge.v1.Entity
-	17,  // 43: argus.knowledge.v1.NeighboursResponse.edges:type_name -> argus.knowledge.v1.Edge
-	48,  // 44: argus.knowledge.v1.PathsRequest.scope:type_name -> argus.common.v1.Scope
-	50,  // 45: argus.knowledge.v1.PathsRequest.at:type_name -> argus.common.v1.TimePoint
-	41,  // 46: argus.knowledge.v1.PathsResponse.paths:type_name -> argus.knowledge.v1.PathsResponse.P
-	48,  // 47: argus.knowledge.v1.MergeCandidatesRequest.scope:type_name -> argus.common.v1.Scope
-	21,  // 48: argus.knowledge.v1.MergeCandidatesResponse.candidates:type_name -> argus.knowledge.v1.MergeCandidate
-	48,  // 49: argus.knowledge.v1.MergeRequest.scope:type_name -> argus.common.v1.Scope
-	49,  // 50: argus.knowledge.v1.MergeRequest.author:type_name -> argus.common.v1.Author
-	0,   // 51: argus.knowledge.v1.MergeResponse.survivor:type_name -> argus.knowledge.v1.Entity
-	48,  // 52: argus.knowledge.v1.UndoMergeRequest.scope:type_name -> argus.common.v1.Scope
-	49,  // 53: argus.knowledge.v1.UndoMergeRequest.author:type_name -> argus.common.v1.Author
-	2,   // 54: argus.knowledge.v1.Contradiction.a:type_name -> argus.knowledge.v1.Fact
-	2,   // 55: argus.knowledge.v1.Contradiction.b:type_name -> argus.knowledge.v1.Fact
-	48,  // 56: argus.knowledge.v1.ContradictionsRequest.scope:type_name -> argus.common.v1.Scope
-	51,  // 57: argus.knowledge.v1.ContradictionsRequest.page:type_name -> argus.common.v1.PageRequest
-	27,  // 58: argus.knowledge.v1.ContradictionsResponse.items:type_name -> argus.knowledge.v1.Contradiction
-	52,  // 59: argus.knowledge.v1.ContradictionsResponse.page:type_name -> argus.common.v1.PageResponse
-	48,  // 60: argus.knowledge.v1.DuplicatesRequest.scope:type_name -> argus.common.v1.Scope
-	42,  // 61: argus.knowledge.v1.DuplicatesResponse.groups:type_name -> argus.knowledge.v1.DuplicatesResponse.Group
-	48,  // 62: argus.knowledge.v1.SummaryRequest.scope:type_name -> argus.common.v1.Scope
-	46,  // 63: argus.knowledge.v1.SummaryResponse.at:type_name -> google.protobuf.Timestamp
-	48,  // 64: argus.knowledge.v1.SnapshotRequest.scope:type_name -> argus.common.v1.Scope
-	50,  // 65: argus.knowledge.v1.SnapshotRequest.at:type_name -> argus.common.v1.TimePoint
-	51,  // 66: argus.knowledge.v1.SnapshotRequest.page:type_name -> argus.common.v1.PageRequest
-	48,  // 67: argus.knowledge.v1.DiffRequest.scope:type_name -> argus.common.v1.Scope
-	50,  // 68: argus.knowledge.v1.DiffRequest.from:type_name -> argus.common.v1.TimePoint
-	50,  // 69: argus.knowledge.v1.DiffRequest.to:type_name -> argus.common.v1.TimePoint
-	2,   // 70: argus.knowledge.v1.DiffResponse.added:type_name -> argus.knowledge.v1.Fact
-	2,   // 71: argus.knowledge.v1.DiffResponse.removed:type_name -> argus.knowledge.v1.Fact
-	2,   // 72: argus.knowledge.v1.DiffResponse.changed:type_name -> argus.knowledge.v1.Fact
-	48,  // 73: argus.knowledge.v1.TimelineRequest.scope:type_name -> argus.common.v1.Scope
-	0,   // 74: argus.knowledge.v1.TimelineResponse.entity:type_name -> argus.knowledge.v1.Entity
-	43,  // 75: argus.knowledge.v1.TimelineResponse.bands:type_name -> argus.knowledge.v1.TimelineResponse.Band
-	48,  // 76: argus.knowledge.v1.WatchRequest.scope:type_name -> argus.common.v1.Scope
-	2,   // 77: argus.knowledge.v1.FactEvent.fact:type_name -> argus.knowledge.v1.Fact
-	0,   // 78: argus.knowledge.v1.FactEvent.entity:type_name -> argus.knowledge.v1.Entity
-	17,  // 79: argus.knowledge.v1.PathsResponse.P.edges:type_name -> argus.knowledge.v1.Edge
-	2,   // 80: argus.knowledge.v1.DuplicatesResponse.Group.facts:type_name -> argus.knowledge.v1.Fact
-	2,   // 81: argus.knowledge.v1.TimelineResponse.Band.versions:type_name -> argus.knowledge.v1.Fact
-	3,   // 82: argus.knowledge.v1.KnowledgeService.WriteFacts:input_type -> argus.knowledge.v1.WriteFactsRequest
-	5,   // 83: argus.knowledge.v1.KnowledgeService.GetEntity:input_type -> argus.knowledge.v1.GetEntityRequest
-	7,   // 84: argus.knowledge.v1.KnowledgeService.ListEntities:input_type -> argus.knowledge.v1.ListEntitiesRequest
-	9,   // 85: argus.knowledge.v1.KnowledgeService.ListFacts:input_type -> argus.knowledge.v1.ListFactsRequest
-	11,  // 86: argus.knowledge.v1.KnowledgeService.FactHistory:input_type -> argus.knowledge.v1.FactHistoryRequest
-	13,  // 87: argus.knowledge.v1.KnowledgeService.EditFact:input_type -> argus.knowledge.v1.EditFactRequest
-	14,  // 88: argus.knowledge.v1.KnowledgeService.SetValidity:input_type -> argus.knowledge.v1.SetValidityRequest
-	15,  // 89: argus.knowledge.v1.KnowledgeService.Retype:input_type -> argus.knowledge.v1.RetypeRequest
-	16,  // 90: argus.knowledge.v1.KnowledgeService.Neighbours:input_type -> argus.knowledge.v1.NeighboursRequest
-	19,  // 91: argus.knowledge.v1.KnowledgeService.Paths:input_type -> argus.knowledge.v1.PathsRequest
-	22,  // 92: argus.knowledge.v1.KnowledgeService.MergeCandidates:input_type -> argus.knowledge.v1.MergeCandidatesRequest
-	24,  // 93: argus.knowledge.v1.KnowledgeService.Merge:input_type -> argus.knowledge.v1.MergeRequest
-	26,  // 94: argus.knowledge.v1.KnowledgeService.UndoMerge:input_type -> argus.knowledge.v1.UndoMergeRequest
-	28,  // 95: argus.knowledge.v1.KnowledgeService.Contradictions:input_type -> argus.knowledge.v1.ContradictionsRequest
-	30,  // 96: argus.knowledge.v1.KnowledgeService.Duplicates:input_type -> argus.knowledge.v1.DuplicatesRequest
-	32,  // 97: argus.knowledge.v1.KnowledgeService.Summary:input_type -> argus.knowledge.v1.SummaryRequest
-	34,  // 98: argus.knowledge.v1.KnowledgeService.Snapshot:input_type -> argus.knowledge.v1.SnapshotRequest
-	35,  // 99: argus.knowledge.v1.KnowledgeService.Diff:input_type -> argus.knowledge.v1.DiffRequest
-	37,  // 100: argus.knowledge.v1.KnowledgeService.Timeline:input_type -> argus.knowledge.v1.TimelineRequest
-	39,  // 101: argus.knowledge.v1.KnowledgeService.Watch:input_type -> argus.knowledge.v1.WatchRequest
-	4,   // 102: argus.knowledge.v1.KnowledgeService.WriteFacts:output_type -> argus.knowledge.v1.WriteFactsResponse
-	6,   // 103: argus.knowledge.v1.KnowledgeService.GetEntity:output_type -> argus.knowledge.v1.EntityView
-	8,   // 104: argus.knowledge.v1.KnowledgeService.ListEntities:output_type -> argus.knowledge.v1.ListEntitiesResponse
-	10,  // 105: argus.knowledge.v1.KnowledgeService.ListFacts:output_type -> argus.knowledge.v1.ListFactsResponse
-	12,  // 106: argus.knowledge.v1.KnowledgeService.FactHistory:output_type -> argus.knowledge.v1.FactHistoryResponse
-	2,   // 107: argus.knowledge.v1.KnowledgeService.EditFact:output_type -> argus.knowledge.v1.Fact
-	2,   // 108: argus.knowledge.v1.KnowledgeService.SetValidity:output_type -> argus.knowledge.v1.Fact
-	0,   // 109: argus.knowledge.v1.KnowledgeService.Retype:output_type -> argus.knowledge.v1.Entity
-	18,  // 110: argus.knowledge.v1.KnowledgeService.Neighbours:output_type -> argus.knowledge.v1.NeighboursResponse
-	20,  // 111: argus.knowledge.v1.KnowledgeService.Paths:output_type -> argus.knowledge.v1.PathsResponse
-	23,  // 112: argus.knowledge.v1.KnowledgeService.MergeCandidates:output_type -> argus.knowledge.v1.MergeCandidatesResponse
-	25,  // 113: argus.knowledge.v1.KnowledgeService.Merge:output_type -> argus.knowledge.v1.MergeResponse
-	25,  // 114: argus.knowledge.v1.KnowledgeService.UndoMerge:output_type -> argus.knowledge.v1.MergeResponse
-	29,  // 115: argus.knowledge.v1.KnowledgeService.Contradictions:output_type -> argus.knowledge.v1.ContradictionsResponse
-	31,  // 116: argus.knowledge.v1.KnowledgeService.Duplicates:output_type -> argus.knowledge.v1.DuplicatesResponse
-	33,  // 117: argus.knowledge.v1.KnowledgeService.Summary:output_type -> argus.knowledge.v1.SummaryResponse
-	10,  // 118: argus.knowledge.v1.KnowledgeService.Snapshot:output_type -> argus.knowledge.v1.ListFactsResponse
-	36,  // 119: argus.knowledge.v1.KnowledgeService.Diff:output_type -> argus.knowledge.v1.DiffResponse
-	38,  // 120: argus.knowledge.v1.KnowledgeService.Timeline:output_type -> argus.knowledge.v1.TimelineResponse
-	40,  // 121: argus.knowledge.v1.KnowledgeService.Watch:output_type -> argus.knowledge.v1.FactEvent
-	102, // [102:122] is the sub-list for method output_type
-	82,  // [82:102] is the sub-list for method input_type
-	82,  // [82:82] is the sub-list for extension type_name
-	82,  // [82:82] is the sub-list for extension extendee
-	0,   // [0:82] is the sub-list for field type_name
+	50,  // 14: argus.knowledge.v1.WriteFactsRequest.models:type_name -> argus.common.v1.Models
+	48,  // 15: argus.knowledge.v1.GetEntityRequest.scope:type_name -> argus.common.v1.Scope
+	51,  // 16: argus.knowledge.v1.GetEntityRequest.at:type_name -> argus.common.v1.TimePoint
+	0,   // 17: argus.knowledge.v1.EntityView.entity:type_name -> argus.knowledge.v1.Entity
+	2,   // 18: argus.knowledge.v1.EntityView.facts:type_name -> argus.knowledge.v1.Fact
+	2,   // 19: argus.knowledge.v1.EntityView.incoming:type_name -> argus.knowledge.v1.Fact
+	48,  // 20: argus.knowledge.v1.ListEntitiesRequest.scope:type_name -> argus.common.v1.Scope
+	51,  // 21: argus.knowledge.v1.ListEntitiesRequest.at:type_name -> argus.common.v1.TimePoint
+	52,  // 22: argus.knowledge.v1.ListEntitiesRequest.page:type_name -> argus.common.v1.PageRequest
+	0,   // 23: argus.knowledge.v1.ListEntitiesResponse.entities:type_name -> argus.knowledge.v1.Entity
+	53,  // 24: argus.knowledge.v1.ListEntitiesResponse.page:type_name -> argus.common.v1.PageResponse
+	48,  // 25: argus.knowledge.v1.ListFactsRequest.scope:type_name -> argus.common.v1.Scope
+	51,  // 26: argus.knowledge.v1.ListFactsRequest.at:type_name -> argus.common.v1.TimePoint
+	52,  // 27: argus.knowledge.v1.ListFactsRequest.page:type_name -> argus.common.v1.PageRequest
+	45,  // 28: argus.knowledge.v1.ListFactsRequest.review:type_name -> argus.common.v1.ReviewStatus
+	2,   // 29: argus.knowledge.v1.ListFactsResponse.facts:type_name -> argus.knowledge.v1.Fact
+	53,  // 30: argus.knowledge.v1.ListFactsResponse.page:type_name -> argus.common.v1.PageResponse
+	48,  // 31: argus.knowledge.v1.FactHistoryRequest.scope:type_name -> argus.common.v1.Scope
+	2,   // 32: argus.knowledge.v1.FactHistoryResponse.versions:type_name -> argus.knowledge.v1.Fact
+	48,  // 33: argus.knowledge.v1.EditFactRequest.scope:type_name -> argus.common.v1.Scope
+	1,   // 34: argus.knowledge.v1.EditFactRequest.object:type_name -> argus.knowledge.v1.Value
+	49,  // 35: argus.knowledge.v1.EditFactRequest.author:type_name -> argus.common.v1.Author
+	48,  // 36: argus.knowledge.v1.SetValidityRequest.scope:type_name -> argus.common.v1.Scope
+	44,  // 37: argus.knowledge.v1.SetValidityRequest.validity:type_name -> argus.common.v1.Validity
+	49,  // 38: argus.knowledge.v1.SetValidityRequest.author:type_name -> argus.common.v1.Author
+	48,  // 39: argus.knowledge.v1.RetypeRequest.scope:type_name -> argus.common.v1.Scope
+	49,  // 40: argus.knowledge.v1.RetypeRequest.author:type_name -> argus.common.v1.Author
+	48,  // 41: argus.knowledge.v1.NeighboursRequest.scope:type_name -> argus.common.v1.Scope
+	51,  // 42: argus.knowledge.v1.NeighboursRequest.at:type_name -> argus.common.v1.TimePoint
+	0,   // 43: argus.knowledge.v1.NeighboursResponse.entities:type_name -> argus.knowledge.v1.Entity
+	17,  // 44: argus.knowledge.v1.NeighboursResponse.edges:type_name -> argus.knowledge.v1.Edge
+	48,  // 45: argus.knowledge.v1.PathsRequest.scope:type_name -> argus.common.v1.Scope
+	51,  // 46: argus.knowledge.v1.PathsRequest.at:type_name -> argus.common.v1.TimePoint
+	41,  // 47: argus.knowledge.v1.PathsResponse.paths:type_name -> argus.knowledge.v1.PathsResponse.P
+	48,  // 48: argus.knowledge.v1.MergeCandidatesRequest.scope:type_name -> argus.common.v1.Scope
+	50,  // 49: argus.knowledge.v1.MergeCandidatesRequest.models:type_name -> argus.common.v1.Models
+	21,  // 50: argus.knowledge.v1.MergeCandidatesResponse.candidates:type_name -> argus.knowledge.v1.MergeCandidate
+	48,  // 51: argus.knowledge.v1.MergeRequest.scope:type_name -> argus.common.v1.Scope
+	49,  // 52: argus.knowledge.v1.MergeRequest.author:type_name -> argus.common.v1.Author
+	0,   // 53: argus.knowledge.v1.MergeResponse.survivor:type_name -> argus.knowledge.v1.Entity
+	48,  // 54: argus.knowledge.v1.UndoMergeRequest.scope:type_name -> argus.common.v1.Scope
+	49,  // 55: argus.knowledge.v1.UndoMergeRequest.author:type_name -> argus.common.v1.Author
+	2,   // 56: argus.knowledge.v1.Contradiction.a:type_name -> argus.knowledge.v1.Fact
+	2,   // 57: argus.knowledge.v1.Contradiction.b:type_name -> argus.knowledge.v1.Fact
+	48,  // 58: argus.knowledge.v1.ContradictionsRequest.scope:type_name -> argus.common.v1.Scope
+	52,  // 59: argus.knowledge.v1.ContradictionsRequest.page:type_name -> argus.common.v1.PageRequest
+	50,  // 60: argus.knowledge.v1.ContradictionsRequest.models:type_name -> argus.common.v1.Models
+	27,  // 61: argus.knowledge.v1.ContradictionsResponse.items:type_name -> argus.knowledge.v1.Contradiction
+	53,  // 62: argus.knowledge.v1.ContradictionsResponse.page:type_name -> argus.common.v1.PageResponse
+	48,  // 63: argus.knowledge.v1.DuplicatesRequest.scope:type_name -> argus.common.v1.Scope
+	50,  // 64: argus.knowledge.v1.DuplicatesRequest.models:type_name -> argus.common.v1.Models
+	42,  // 65: argus.knowledge.v1.DuplicatesResponse.groups:type_name -> argus.knowledge.v1.DuplicatesResponse.Group
+	48,  // 66: argus.knowledge.v1.SummaryRequest.scope:type_name -> argus.common.v1.Scope
+	50,  // 67: argus.knowledge.v1.SummaryRequest.models:type_name -> argus.common.v1.Models
+	46,  // 68: argus.knowledge.v1.SummaryResponse.at:type_name -> google.protobuf.Timestamp
+	48,  // 69: argus.knowledge.v1.SnapshotRequest.scope:type_name -> argus.common.v1.Scope
+	51,  // 70: argus.knowledge.v1.SnapshotRequest.at:type_name -> argus.common.v1.TimePoint
+	52,  // 71: argus.knowledge.v1.SnapshotRequest.page:type_name -> argus.common.v1.PageRequest
+	48,  // 72: argus.knowledge.v1.DiffRequest.scope:type_name -> argus.common.v1.Scope
+	51,  // 73: argus.knowledge.v1.DiffRequest.from:type_name -> argus.common.v1.TimePoint
+	51,  // 74: argus.knowledge.v1.DiffRequest.to:type_name -> argus.common.v1.TimePoint
+	2,   // 75: argus.knowledge.v1.DiffResponse.added:type_name -> argus.knowledge.v1.Fact
+	2,   // 76: argus.knowledge.v1.DiffResponse.removed:type_name -> argus.knowledge.v1.Fact
+	2,   // 77: argus.knowledge.v1.DiffResponse.changed:type_name -> argus.knowledge.v1.Fact
+	48,  // 78: argus.knowledge.v1.TimelineRequest.scope:type_name -> argus.common.v1.Scope
+	0,   // 79: argus.knowledge.v1.TimelineResponse.entity:type_name -> argus.knowledge.v1.Entity
+	43,  // 80: argus.knowledge.v1.TimelineResponse.bands:type_name -> argus.knowledge.v1.TimelineResponse.Band
+	48,  // 81: argus.knowledge.v1.WatchRequest.scope:type_name -> argus.common.v1.Scope
+	2,   // 82: argus.knowledge.v1.FactEvent.fact:type_name -> argus.knowledge.v1.Fact
+	0,   // 83: argus.knowledge.v1.FactEvent.entity:type_name -> argus.knowledge.v1.Entity
+	17,  // 84: argus.knowledge.v1.PathsResponse.P.edges:type_name -> argus.knowledge.v1.Edge
+	2,   // 85: argus.knowledge.v1.DuplicatesResponse.Group.facts:type_name -> argus.knowledge.v1.Fact
+	2,   // 86: argus.knowledge.v1.TimelineResponse.Band.versions:type_name -> argus.knowledge.v1.Fact
+	3,   // 87: argus.knowledge.v1.KnowledgeService.WriteFacts:input_type -> argus.knowledge.v1.WriteFactsRequest
+	5,   // 88: argus.knowledge.v1.KnowledgeService.GetEntity:input_type -> argus.knowledge.v1.GetEntityRequest
+	7,   // 89: argus.knowledge.v1.KnowledgeService.ListEntities:input_type -> argus.knowledge.v1.ListEntitiesRequest
+	9,   // 90: argus.knowledge.v1.KnowledgeService.ListFacts:input_type -> argus.knowledge.v1.ListFactsRequest
+	11,  // 91: argus.knowledge.v1.KnowledgeService.FactHistory:input_type -> argus.knowledge.v1.FactHistoryRequest
+	13,  // 92: argus.knowledge.v1.KnowledgeService.EditFact:input_type -> argus.knowledge.v1.EditFactRequest
+	14,  // 93: argus.knowledge.v1.KnowledgeService.SetValidity:input_type -> argus.knowledge.v1.SetValidityRequest
+	15,  // 94: argus.knowledge.v1.KnowledgeService.Retype:input_type -> argus.knowledge.v1.RetypeRequest
+	16,  // 95: argus.knowledge.v1.KnowledgeService.Neighbours:input_type -> argus.knowledge.v1.NeighboursRequest
+	19,  // 96: argus.knowledge.v1.KnowledgeService.Paths:input_type -> argus.knowledge.v1.PathsRequest
+	22,  // 97: argus.knowledge.v1.KnowledgeService.MergeCandidates:input_type -> argus.knowledge.v1.MergeCandidatesRequest
+	24,  // 98: argus.knowledge.v1.KnowledgeService.Merge:input_type -> argus.knowledge.v1.MergeRequest
+	26,  // 99: argus.knowledge.v1.KnowledgeService.UndoMerge:input_type -> argus.knowledge.v1.UndoMergeRequest
+	28,  // 100: argus.knowledge.v1.KnowledgeService.Contradictions:input_type -> argus.knowledge.v1.ContradictionsRequest
+	30,  // 101: argus.knowledge.v1.KnowledgeService.Duplicates:input_type -> argus.knowledge.v1.DuplicatesRequest
+	32,  // 102: argus.knowledge.v1.KnowledgeService.Summary:input_type -> argus.knowledge.v1.SummaryRequest
+	34,  // 103: argus.knowledge.v1.KnowledgeService.Snapshot:input_type -> argus.knowledge.v1.SnapshotRequest
+	35,  // 104: argus.knowledge.v1.KnowledgeService.Diff:input_type -> argus.knowledge.v1.DiffRequest
+	37,  // 105: argus.knowledge.v1.KnowledgeService.Timeline:input_type -> argus.knowledge.v1.TimelineRequest
+	39,  // 106: argus.knowledge.v1.KnowledgeService.Watch:input_type -> argus.knowledge.v1.WatchRequest
+	4,   // 107: argus.knowledge.v1.KnowledgeService.WriteFacts:output_type -> argus.knowledge.v1.WriteFactsResponse
+	6,   // 108: argus.knowledge.v1.KnowledgeService.GetEntity:output_type -> argus.knowledge.v1.EntityView
+	8,   // 109: argus.knowledge.v1.KnowledgeService.ListEntities:output_type -> argus.knowledge.v1.ListEntitiesResponse
+	10,  // 110: argus.knowledge.v1.KnowledgeService.ListFacts:output_type -> argus.knowledge.v1.ListFactsResponse
+	12,  // 111: argus.knowledge.v1.KnowledgeService.FactHistory:output_type -> argus.knowledge.v1.FactHistoryResponse
+	2,   // 112: argus.knowledge.v1.KnowledgeService.EditFact:output_type -> argus.knowledge.v1.Fact
+	2,   // 113: argus.knowledge.v1.KnowledgeService.SetValidity:output_type -> argus.knowledge.v1.Fact
+	0,   // 114: argus.knowledge.v1.KnowledgeService.Retype:output_type -> argus.knowledge.v1.Entity
+	18,  // 115: argus.knowledge.v1.KnowledgeService.Neighbours:output_type -> argus.knowledge.v1.NeighboursResponse
+	20,  // 116: argus.knowledge.v1.KnowledgeService.Paths:output_type -> argus.knowledge.v1.PathsResponse
+	23,  // 117: argus.knowledge.v1.KnowledgeService.MergeCandidates:output_type -> argus.knowledge.v1.MergeCandidatesResponse
+	25,  // 118: argus.knowledge.v1.KnowledgeService.Merge:output_type -> argus.knowledge.v1.MergeResponse
+	25,  // 119: argus.knowledge.v1.KnowledgeService.UndoMerge:output_type -> argus.knowledge.v1.MergeResponse
+	29,  // 120: argus.knowledge.v1.KnowledgeService.Contradictions:output_type -> argus.knowledge.v1.ContradictionsResponse
+	31,  // 121: argus.knowledge.v1.KnowledgeService.Duplicates:output_type -> argus.knowledge.v1.DuplicatesResponse
+	33,  // 122: argus.knowledge.v1.KnowledgeService.Summary:output_type -> argus.knowledge.v1.SummaryResponse
+	10,  // 123: argus.knowledge.v1.KnowledgeService.Snapshot:output_type -> argus.knowledge.v1.ListFactsResponse
+	36,  // 124: argus.knowledge.v1.KnowledgeService.Diff:output_type -> argus.knowledge.v1.DiffResponse
+	38,  // 125: argus.knowledge.v1.KnowledgeService.Timeline:output_type -> argus.knowledge.v1.TimelineResponse
+	40,  // 126: argus.knowledge.v1.KnowledgeService.Watch:output_type -> argus.knowledge.v1.FactEvent
+	107, // [107:127] is the sub-list for method output_type
+	87,  // [87:107] is the sub-list for method input_type
+	87,  // [87:87] is the sub-list for extension type_name
+	87,  // [87:87] is the sub-list for extension extendee
+	0,   // [0:87] is the sub-list for field type_name
 }
 
 func init() { file_argus_knowledge_v1_knowledge_proto_init() }

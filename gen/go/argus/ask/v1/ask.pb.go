@@ -33,6 +33,7 @@ type AskRequest struct {
 	At            *v1.TimePoint          `protobuf:"bytes,3,opt,name=at,proto3" json:"at,omitempty"`
 	History       []*Turn                `protobuf:"bytes,4,rep,name=history,proto3" json:"history,omitempty"`
 	UseModel      bool                   `protobuf:"varint,5,opt,name=use_model,json=useModel,proto3" json:"use_model,omitempty"` // false: rules only (offline)
+	Models        *v1.Models             `protobuf:"bytes,6,opt,name=models,proto3" json:"models,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -100,6 +101,13 @@ func (x *AskRequest) GetUseModel() bool {
 		return x.UseModel
 	}
 	return false
+}
+
+func (x *AskRequest) GetModels() *v1.Models {
+	if x != nil {
+		return x.Models
+	}
+	return nil
 }
 
 type Turn struct {
@@ -653,6 +661,7 @@ type CallToolRequest struct {
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	ArgumentsJson string                 `protobuf:"bytes,3,opt,name=arguments_json,json=argumentsJson,proto3" json:"arguments_json,omitempty"`
+	Models        *v1.Models             `protobuf:"bytes,4,opt,name=models,proto3" json:"models,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -706,6 +715,13 @@ func (x *CallToolRequest) GetArgumentsJson() string {
 		return x.ArgumentsJson
 	}
 	return ""
+}
+
+func (x *CallToolRequest) GetModels() *v1.Models {
+	if x != nil {
+		return x.Models
+	}
+	return nil
 }
 
 type CallToolResponse struct {
@@ -764,14 +780,15 @@ var File_argus_ask_v1_ask_proto protoreflect.FileDescriptor
 
 const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"\n" +
-	"\x16argus/ask/v1/ask.proto\x12\fargus.ask.v1\x1a\x1cargus/common/v1/common.proto\"\xcd\x01\n" +
+	"\x16argus/ask/v1/ask.proto\x12\fargus.ask.v1\x1a\x1cargus/common/v1/common.proto\"\xfe\x01\n" +
 	"\n" +
 	"AskRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1a\n" +
 	"\bquestion\x18\x02 \x01(\tR\bquestion\x12*\n" +
 	"\x02at\x18\x03 \x01(\v2\x1a.argus.common.v1.TimePointR\x02at\x12,\n" +
 	"\ahistory\x18\x04 \x03(\v2\x12.argus.ask.v1.TurnR\ahistory\x12\x1b\n" +
-	"\tuse_model\x18\x05 \x01(\bR\buseModel\".\n" +
+	"\tuse_model\x18\x05 \x01(\bR\buseModel\x12/\n" +
+	"\x06models\x18\x06 \x01(\v2\x17.argus.common.v1.ModelsR\x06models\".\n" +
 	"\x04Turn\x12\x12\n" +
 	"\x04role\x18\x01 \x01(\tR\x04role\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\"o\n" +
@@ -802,11 +819,12 @@ const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"\x11input_schema_json\x18\x03 \x01(\tR\x0finputSchemaJson\"\x12\n" +
 	"\x10ListToolsRequest\"=\n" +
 	"\x11ListToolsResponse\x12(\n" +
-	"\x05tools\x18\x01 \x03(\v2\x12.argus.ask.v1.ToolR\x05tools\"z\n" +
+	"\x05tools\x18\x01 \x03(\v2\x12.argus.ask.v1.ToolR\x05tools\"\xab\x01\n" +
 	"\x0fCallToolRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12%\n" +
-	"\x0earguments_json\x18\x03 \x01(\tR\rargumentsJson\"N\n" +
+	"\x0earguments_json\x18\x03 \x01(\tR\rargumentsJson\x12/\n" +
+	"\x06models\x18\x04 \x01(\v2\x17.argus.common.v1.ModelsR\x06models\"N\n" +
 	"\x10CallToolResponse\x12\x1f\n" +
 	"\vresult_json\x18\x01 \x01(\tR\n" +
 	"resultJson\x12\x19\n" +
@@ -846,32 +864,35 @@ var file_argus_ask_v1_ask_proto_goTypes = []any{
 	(*CallToolResponse)(nil),  // 11: argus.ask.v1.CallToolResponse
 	(*v1.Scope)(nil),          // 12: argus.common.v1.Scope
 	(*v1.TimePoint)(nil),      // 13: argus.common.v1.TimePoint
-	(*v1.Span)(nil),           // 14: argus.common.v1.Span
+	(*v1.Models)(nil),         // 14: argus.common.v1.Models
+	(*v1.Span)(nil),           // 15: argus.common.v1.Span
 }
 var file_argus_ask_v1_ask_proto_depIdxs = []int32{
 	12, // 0: argus.ask.v1.AskRequest.scope:type_name -> argus.common.v1.Scope
 	13, // 1: argus.ask.v1.AskRequest.at:type_name -> argus.common.v1.TimePoint
 	1,  // 2: argus.ask.v1.AskRequest.history:type_name -> argus.ask.v1.Turn
-	14, // 3: argus.ask.v1.Citation.span:type_name -> argus.common.v1.Span
-	2,  // 4: argus.ask.v1.AskEvent.citation:type_name -> argus.ask.v1.Citation
-	4,  // 5: argus.ask.v1.AskEvent.final:type_name -> argus.ask.v1.Final
-	2,  // 6: argus.ask.v1.Final.citations:type_name -> argus.ask.v1.Citation
-	12, // 7: argus.ask.v1.SuggestRequest.scope:type_name -> argus.common.v1.Scope
-	7,  // 8: argus.ask.v1.ListToolsResponse.tools:type_name -> argus.ask.v1.Tool
-	12, // 9: argus.ask.v1.CallToolRequest.scope:type_name -> argus.common.v1.Scope
-	0,  // 10: argus.ask.v1.AskService.Ask:input_type -> argus.ask.v1.AskRequest
-	5,  // 11: argus.ask.v1.AskService.Suggest:input_type -> argus.ask.v1.SuggestRequest
-	8,  // 12: argus.ask.v1.AskService.ListTools:input_type -> argus.ask.v1.ListToolsRequest
-	10, // 13: argus.ask.v1.AskService.CallTool:input_type -> argus.ask.v1.CallToolRequest
-	3,  // 14: argus.ask.v1.AskService.Ask:output_type -> argus.ask.v1.AskEvent
-	6,  // 15: argus.ask.v1.AskService.Suggest:output_type -> argus.ask.v1.SuggestResponse
-	9,  // 16: argus.ask.v1.AskService.ListTools:output_type -> argus.ask.v1.ListToolsResponse
-	11, // 17: argus.ask.v1.AskService.CallTool:output_type -> argus.ask.v1.CallToolResponse
-	14, // [14:18] is the sub-list for method output_type
-	10, // [10:14] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	14, // 3: argus.ask.v1.AskRequest.models:type_name -> argus.common.v1.Models
+	15, // 4: argus.ask.v1.Citation.span:type_name -> argus.common.v1.Span
+	2,  // 5: argus.ask.v1.AskEvent.citation:type_name -> argus.ask.v1.Citation
+	4,  // 6: argus.ask.v1.AskEvent.final:type_name -> argus.ask.v1.Final
+	2,  // 7: argus.ask.v1.Final.citations:type_name -> argus.ask.v1.Citation
+	12, // 8: argus.ask.v1.SuggestRequest.scope:type_name -> argus.common.v1.Scope
+	7,  // 9: argus.ask.v1.ListToolsResponse.tools:type_name -> argus.ask.v1.Tool
+	12, // 10: argus.ask.v1.CallToolRequest.scope:type_name -> argus.common.v1.Scope
+	14, // 11: argus.ask.v1.CallToolRequest.models:type_name -> argus.common.v1.Models
+	0,  // 12: argus.ask.v1.AskService.Ask:input_type -> argus.ask.v1.AskRequest
+	5,  // 13: argus.ask.v1.AskService.Suggest:input_type -> argus.ask.v1.SuggestRequest
+	8,  // 14: argus.ask.v1.AskService.ListTools:input_type -> argus.ask.v1.ListToolsRequest
+	10, // 15: argus.ask.v1.AskService.CallTool:input_type -> argus.ask.v1.CallToolRequest
+	3,  // 16: argus.ask.v1.AskService.Ask:output_type -> argus.ask.v1.AskEvent
+	6,  // 17: argus.ask.v1.AskService.Suggest:output_type -> argus.ask.v1.SuggestResponse
+	9,  // 18: argus.ask.v1.AskService.ListTools:output_type -> argus.ask.v1.ListToolsResponse
+	11, // 19: argus.ask.v1.AskService.CallTool:output_type -> argus.ask.v1.CallToolResponse
+	16, // [16:20] is the sub-list for method output_type
+	12, // [12:16] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_argus_ask_v1_ask_proto_init() }

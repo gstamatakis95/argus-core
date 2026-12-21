@@ -22,6 +22,7 @@ message AskRequest {
   argus.common.v1.TimePoint at = 3;
   repeated Turn history = 4;
   bool use_model = 5;  // false: rules only (offline)
+  argus.common.v1.Models models = 6;
 }
 
 message Turn { string role = 1; string text = 2; }
@@ -44,5 +45,10 @@ message SuggestResponse { repeated string questions = 1; }
 message Tool { string name = 1; string description = 2; string input_schema_json = 3; }
 message ListToolsRequest {}
 message ListToolsResponse { repeated Tool tools = 1; }
-message CallToolRequest { argus.common.v1.Scope scope = 1; string name = 2; string arguments_json = 3; }
+message CallToolRequest {
+  argus.common.v1.Scope scope = 1;
+  string name = 2;
+  string arguments_json = 3;
+  argus.common.v1.Models models = 4;
+}
 message CallToolResponse { string result_json = 1; bool is_error = 2; }

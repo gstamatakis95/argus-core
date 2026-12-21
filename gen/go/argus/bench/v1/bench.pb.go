@@ -10,6 +10,7 @@
 package benchv1
 
 import (
+	v1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -188,6 +189,7 @@ type RunRequest struct {
 	Sample        int32                  `protobuf:"varint,3,opt,name=sample,proto3" json:"sample,omitempty"`
 	BudgetUsd     float64                `protobuf:"fixed64,4,opt,name=budget_usd,json=budgetUsd,proto3" json:"budget_usd,omitempty"`
 	Seed          int64                  `protobuf:"varint,5,opt,name=seed,proto3" json:"seed,omitempty"`
+	Models        *v1.Models             `protobuf:"bytes,6,opt,name=models,proto3" json:"models,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -255,6 +257,13 @@ func (x *RunRequest) GetSeed() int64 {
 		return x.Seed
 	}
 	return 0
+}
+
+func (x *RunRequest) GetModels() *v1.Models {
+	if x != nil {
+		return x.Models
+	}
+	return nil
 }
 
 type Score struct {
@@ -509,7 +518,7 @@ var File_argus_bench_v1_bench_proto protoreflect.FileDescriptor
 
 const file_argus_bench_v1_bench_proto_rawDesc = "" +
 	"\n" +
-	"\x1aargus/bench/v1/bench.proto\x12\x0eargus.bench.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe3\x01\n" +
+	"\x1aargus/bench/v1/bench.proto\x12\x0eargus.bench.v1\x1a\x1cargus/common/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe3\x01\n" +
 	"\tBenchmark\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
@@ -523,7 +532,7 @@ const file_argus_bench_v1_bench_proto_rawDesc = "" +
 	"\x16ListBenchmarksResponse\x129\n" +
 	"\n" +
 	"benchmarks\x18\x01 \x03(\v2\x19.argus.bench.v1.BenchmarkR\n" +
-	"benchmarks\"\x94\x01\n" +
+	"benchmarks\"\xc5\x01\n" +
 	"\n" +
 	"RunRequest\x12!\n" +
 	"\fbenchmark_id\x18\x01 \x01(\tR\vbenchmarkId\x12\x18\n" +
@@ -531,7 +540,8 @@ const file_argus_bench_v1_bench_proto_rawDesc = "" +
 	"\x06sample\x18\x03 \x01(\x05R\x06sample\x12\x1d\n" +
 	"\n" +
 	"budget_usd\x18\x04 \x01(\x01R\tbudgetUsd\x12\x12\n" +
-	"\x04seed\x18\x05 \x01(\x03R\x04seed\"\x83\x01\n" +
+	"\x04seed\x18\x05 \x01(\x03R\x04seed\x12/\n" +
+	"\x06models\x18\x06 \x01(\v2\x17.argus.common.v1.ModelsR\x06models\"\x83\x01\n" +
 	"\x05Score\x12\x16\n" +
 	"\x06metric\x18\x01 \x01(\tR\x06metric\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x01R\x05value\x12\x1c\n" +
@@ -577,25 +587,27 @@ var file_argus_bench_v1_bench_proto_goTypes = []any{
 	(*ReportRequest)(nil),          // 6: argus.bench.v1.ReportRequest
 	(*ReportResponse)(nil),         // 7: argus.bench.v1.ReportResponse
 	nil,                            // 8: argus.bench.v1.Benchmark.PublishedEntry
-	(*timestamppb.Timestamp)(nil),  // 9: google.protobuf.Timestamp
+	(*v1.Models)(nil),              // 9: argus.common.v1.Models
+	(*timestamppb.Timestamp)(nil),  // 10: google.protobuf.Timestamp
 }
 var file_argus_bench_v1_bench_proto_depIdxs = []int32{
-	8, // 0: argus.bench.v1.Benchmark.published:type_name -> argus.bench.v1.Benchmark.PublishedEntry
-	0, // 1: argus.bench.v1.ListBenchmarksResponse.benchmarks:type_name -> argus.bench.v1.Benchmark
-	4, // 2: argus.bench.v1.Progress.scores:type_name -> argus.bench.v1.Score
-	9, // 3: argus.bench.v1.Progress.at:type_name -> google.protobuf.Timestamp
-	4, // 4: argus.bench.v1.ReportResponse.scores:type_name -> argus.bench.v1.Score
-	1, // 5: argus.bench.v1.BenchService.ListBenchmarks:input_type -> argus.bench.v1.ListBenchmarksRequest
-	3, // 6: argus.bench.v1.BenchService.Run:input_type -> argus.bench.v1.RunRequest
-	6, // 7: argus.bench.v1.BenchService.Report:input_type -> argus.bench.v1.ReportRequest
-	2, // 8: argus.bench.v1.BenchService.ListBenchmarks:output_type -> argus.bench.v1.ListBenchmarksResponse
-	5, // 9: argus.bench.v1.BenchService.Run:output_type -> argus.bench.v1.Progress
-	7, // 10: argus.bench.v1.BenchService.Report:output_type -> argus.bench.v1.ReportResponse
-	8, // [8:11] is the sub-list for method output_type
-	5, // [5:8] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	8,  // 0: argus.bench.v1.Benchmark.published:type_name -> argus.bench.v1.Benchmark.PublishedEntry
+	0,  // 1: argus.bench.v1.ListBenchmarksResponse.benchmarks:type_name -> argus.bench.v1.Benchmark
+	9,  // 2: argus.bench.v1.RunRequest.models:type_name -> argus.common.v1.Models
+	4,  // 3: argus.bench.v1.Progress.scores:type_name -> argus.bench.v1.Score
+	10, // 4: argus.bench.v1.Progress.at:type_name -> google.protobuf.Timestamp
+	4,  // 5: argus.bench.v1.ReportResponse.scores:type_name -> argus.bench.v1.Score
+	1,  // 6: argus.bench.v1.BenchService.ListBenchmarks:input_type -> argus.bench.v1.ListBenchmarksRequest
+	3,  // 7: argus.bench.v1.BenchService.Run:input_type -> argus.bench.v1.RunRequest
+	6,  // 8: argus.bench.v1.BenchService.Report:input_type -> argus.bench.v1.ReportRequest
+	2,  // 9: argus.bench.v1.BenchService.ListBenchmarks:output_type -> argus.bench.v1.ListBenchmarksResponse
+	5,  // 10: argus.bench.v1.BenchService.Run:output_type -> argus.bench.v1.Progress
+	7,  // 11: argus.bench.v1.BenchService.Report:output_type -> argus.bench.v1.ReportResponse
+	9,  // [9:12] is the sub-list for method output_type
+	6,  // [6:9] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_argus_bench_v1_bench_proto_init() }

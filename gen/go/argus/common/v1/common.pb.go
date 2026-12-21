@@ -591,6 +591,155 @@ func (x *PageResponse) GetTotal() int64 {
 	return 0
 }
 
+// ModelSpec picks the model for a call and how it runs. Every field is optional: what is empty falls back to the
+// step's route (ARGUS_LLM_ROUTES, then the tenant's settings). model is a model id or an alias the router knows
+// (fast, strong, judge); effort is low, medium, high or max for models that have it.
+type ModelSpec struct {
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	Provider             string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	Model                string                 `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
+	Effort               string                 `protobuf:"bytes,3,opt,name=effort,proto3" json:"effort,omitempty"`
+	MaxTokens            int32                  `protobuf:"varint,4,opt,name=max_tokens,json=maxTokens,proto3" json:"max_tokens,omitempty"`
+	Temperature          *float64               `protobuf:"fixed64,5,opt,name=temperature,proto3,oneof" json:"temperature,omitempty"`
+	ThinkingBudgetTokens int32                  `protobuf:"varint,6,opt,name=thinking_budget_tokens,json=thinkingBudgetTokens,proto3" json:"thinking_budget_tokens,omitempty"`
+	Options              map[string]string      `protobuf:"bytes,7,rep,name=options,proto3" json:"options,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // provider-specific settings, passed through
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *ModelSpec) Reset() {
+	*x = ModelSpec{}
+	mi := &file_argus_common_v1_common_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ModelSpec) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ModelSpec) ProtoMessage() {}
+
+func (x *ModelSpec) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_common_v1_common_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ModelSpec.ProtoReflect.Descriptor instead.
+func (*ModelSpec) Descriptor() ([]byte, []int) {
+	return file_argus_common_v1_common_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ModelSpec) GetProvider() string {
+	if x != nil {
+		return x.Provider
+	}
+	return ""
+}
+
+func (x *ModelSpec) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
+func (x *ModelSpec) GetEffort() string {
+	if x != nil {
+		return x.Effort
+	}
+	return ""
+}
+
+func (x *ModelSpec) GetMaxTokens() int32 {
+	if x != nil {
+		return x.MaxTokens
+	}
+	return 0
+}
+
+func (x *ModelSpec) GetTemperature() float64 {
+	if x != nil && x.Temperature != nil {
+		return *x.Temperature
+	}
+	return 0
+}
+
+func (x *ModelSpec) GetThinkingBudgetTokens() int32 {
+	if x != nil {
+		return x.ThinkingBudgetTokens
+	}
+	return 0
+}
+
+func (x *ModelSpec) GetOptions() map[string]string {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+// Models is what a request that may call models carries: one spec for every step, and overrides per step
+// (extract, verify, cluster, merge, judge, answer, summarize, resolve, rerank, embed ...).
+type Models struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	All           *ModelSpec             `protobuf:"bytes,1,opt,name=all,proto3" json:"all,omitempty"`
+	Steps         map[string]*ModelSpec  `protobuf:"bytes,2,rep,name=steps,proto3" json:"steps,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Models) Reset() {
+	*x = Models{}
+	mi := &file_argus_common_v1_common_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Models) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Models) ProtoMessage() {}
+
+func (x *Models) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_common_v1_common_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Models.ProtoReflect.Descriptor instead.
+func (*Models) Descriptor() ([]byte, []int) {
+	return file_argus_common_v1_common_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *Models) GetAll() *ModelSpec {
+	if x != nil {
+		return x.All
+	}
+	return nil
+}
+
+func (x *Models) GetSteps() map[string]*ModelSpec {
+	if x != nil {
+		return x.Steps
+	}
+	return nil
+}
+
 var File_argus_common_v1_common_proto protoreflect.FileDescriptor
 
 const file_argus_common_v1_common_proto_rawDesc = "" +
@@ -626,7 +775,27 @@ const file_argus_common_v1_common_proto_rawDesc = "" +
 	"\x06cursor\x18\x02 \x01(\tR\x06cursor\"8\n" +
 	"\fPageResponse\x12\x12\n" +
 	"\x04next\x18\x01 \x01(\tR\x04next\x12\x14\n" +
-	"\x05total\x18\x02 \x01(\x03R\x05total*\x85\x01\n" +
+	"\x05total\x18\x02 \x01(\x03R\x05total\"\xe0\x02\n" +
+	"\tModelSpec\x12\x1a\n" +
+	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
+	"\x05model\x18\x02 \x01(\tR\x05model\x12\x16\n" +
+	"\x06effort\x18\x03 \x01(\tR\x06effort\x12\x1d\n" +
+	"\n" +
+	"max_tokens\x18\x04 \x01(\x05R\tmaxTokens\x12%\n" +
+	"\vtemperature\x18\x05 \x01(\x01H\x00R\vtemperature\x88\x01\x01\x124\n" +
+	"\x16thinking_budget_tokens\x18\x06 \x01(\x05R\x14thinkingBudgetTokens\x12A\n" +
+	"\aoptions\x18\a \x03(\v2'.argus.common.v1.ModelSpec.OptionsEntryR\aoptions\x1a:\n" +
+	"\fOptionsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0e\n" +
+	"\f_temperature\"\xc6\x01\n" +
+	"\x06Models\x12,\n" +
+	"\x03all\x18\x01 \x01(\v2\x1a.argus.common.v1.ModelSpecR\x03all\x128\n" +
+	"\x05steps\x18\x02 \x03(\v2\".argus.common.v1.Models.StepsEntryR\x05steps\x1aT\n" +
+	"\n" +
+	"StepsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
+	"\x05value\x18\x02 \x01(\v2\x1a.argus.common.v1.ModelSpecR\x05value:\x028\x01*\x85\x01\n" +
 	"\n" +
 	"AuthorKind\x12\x1b\n" +
 	"\x17AUTHOR_KIND_UNSPECIFIED\x10\x00\x12\x15\n" +
@@ -654,7 +823,7 @@ func file_argus_common_v1_common_proto_rawDescGZIP() []byte {
 }
 
 var file_argus_common_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_argus_common_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_argus_common_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_argus_common_v1_common_proto_goTypes = []any{
 	(AuthorKind)(0),               // 0: argus.common.v1.AuthorKind
 	(ReviewStatus)(0),             // 1: argus.common.v1.ReviewStatus
@@ -666,21 +835,29 @@ var file_argus_common_v1_common_proto_goTypes = []any{
 	(*Provenance)(nil),            // 7: argus.common.v1.Provenance
 	(*PageRequest)(nil),           // 8: argus.common.v1.PageRequest
 	(*PageResponse)(nil),          // 9: argus.common.v1.PageResponse
-	(*timestamppb.Timestamp)(nil), // 10: google.protobuf.Timestamp
+	(*ModelSpec)(nil),             // 10: argus.common.v1.ModelSpec
+	(*Models)(nil),                // 11: argus.common.v1.Models
+	nil,                           // 12: argus.common.v1.ModelSpec.OptionsEntry
+	nil,                           // 13: argus.common.v1.Models.StepsEntry
+	(*timestamppb.Timestamp)(nil), // 14: google.protobuf.Timestamp
 }
 var file_argus_common_v1_common_proto_depIdxs = []int32{
-	10, // 0: argus.common.v1.TimePoint.valid_at:type_name -> google.protobuf.Timestamp
-	10, // 1: argus.common.v1.TimePoint.known_at:type_name -> google.protobuf.Timestamp
-	10, // 2: argus.common.v1.Validity.from:type_name -> google.protobuf.Timestamp
-	10, // 3: argus.common.v1.Validity.to:type_name -> google.protobuf.Timestamp
+	14, // 0: argus.common.v1.TimePoint.valid_at:type_name -> google.protobuf.Timestamp
+	14, // 1: argus.common.v1.TimePoint.known_at:type_name -> google.protobuf.Timestamp
+	14, // 2: argus.common.v1.Validity.from:type_name -> google.protobuf.Timestamp
+	14, // 3: argus.common.v1.Validity.to:type_name -> google.protobuf.Timestamp
 	0,  // 4: argus.common.v1.Author.kind:type_name -> argus.common.v1.AuthorKind
 	5,  // 5: argus.common.v1.Provenance.author:type_name -> argus.common.v1.Author
 	6,  // 6: argus.common.v1.Provenance.evidence:type_name -> argus.common.v1.Span
-	7,  // [7:7] is the sub-list for method output_type
-	7,  // [7:7] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	12, // 7: argus.common.v1.ModelSpec.options:type_name -> argus.common.v1.ModelSpec.OptionsEntry
+	10, // 8: argus.common.v1.Models.all:type_name -> argus.common.v1.ModelSpec
+	13, // 9: argus.common.v1.Models.steps:type_name -> argus.common.v1.Models.StepsEntry
+	10, // 10: argus.common.v1.Models.StepsEntry.value:type_name -> argus.common.v1.ModelSpec
+	11, // [11:11] is the sub-list for method output_type
+	11, // [11:11] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_argus_common_v1_common_proto_init() }
@@ -688,13 +865,14 @@ func file_argus_common_v1_common_proto_init() {
 	if File_argus_common_v1_common_proto != nil {
 		return
 	}
+	file_argus_common_v1_common_proto_msgTypes[8].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_common_v1_common_proto_rawDesc), len(file_argus_common_v1_common_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   8,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

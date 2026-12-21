@@ -526,7 +526,7 @@ func (x *ToolResult) GetIsError() bool {
 type GenerateRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Context       *CallContext           `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
-	Model         string                 `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"` // a model id, or an alias the router knows (fast, strong, judge)
+	Model         *v1.ModelSpec          `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
 	System        string                 `protobuf:"bytes,3,opt,name=system,proto3" json:"system,omitempty"`
 	Messages      []*Message             `protobuf:"bytes,4,rep,name=messages,proto3" json:"messages,omitempty"`
 	Tools         []*Tool                `protobuf:"bytes,5,rep,name=tools,proto3" json:"tools,omitempty"`
@@ -576,11 +576,11 @@ func (x *GenerateRequest) GetContext() *CallContext {
 	return nil
 }
 
-func (x *GenerateRequest) GetModel() string {
+func (x *GenerateRequest) GetModel() *v1.ModelSpec {
 	if x != nil {
 		return x.Model
 	}
-	return ""
+	return nil
 }
 
 func (x *GenerateRequest) GetSystem() string {
@@ -908,7 +908,7 @@ func (*StreamEvent_Done) isStreamEvent_Event() {}
 type EmbedRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Context       *CallContext           `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
-	Model         string                 `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
+	Model         *v1.ModelSpec          `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
 	Texts         []string               `protobuf:"bytes,3,rep,name=texts,proto3" json:"texts,omitempty"`
 	Purpose       string                 `protobuf:"bytes,4,opt,name=purpose,proto3" json:"purpose,omitempty"` // query or document, for models that embed them differently
 	unknownFields protoimpl.UnknownFields
@@ -952,11 +952,11 @@ func (x *EmbedRequest) GetContext() *CallContext {
 	return nil
 }
 
-func (x *EmbedRequest) GetModel() string {
+func (x *EmbedRequest) GetModel() *v1.ModelSpec {
 	if x != nil {
 		return x.Model
 	}
-	return ""
+	return nil
 }
 
 func (x *EmbedRequest) GetTexts() []string {
@@ -1089,7 +1089,7 @@ func (x *EmbedResponse) GetUsage() *Usage {
 type DecideRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Context       *CallContext           `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
-	Model         string                 `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
+	Model         *v1.ModelSpec          `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
 	Question      string                 `protobuf:"bytes,3,opt,name=question,proto3" json:"question,omitempty"`
 	Options       []string               `protobuf:"bytes,4,rep,name=options,proto3" json:"options,omitempty"`
 	Input         string                 `protobuf:"bytes,5,opt,name=input,proto3" json:"input,omitempty"`                                                                                                          // the text to decide about
@@ -1135,11 +1135,11 @@ func (x *DecideRequest) GetContext() *CallContext {
 	return nil
 }
 
-func (x *DecideRequest) GetModel() string {
+func (x *DecideRequest) GetModel() *v1.ModelSpec {
 	if x != nil {
 		return x.Model
 	}
-	return ""
+	return nil
 }
 
 func (x *DecideRequest) GetQuestion() string {
@@ -1602,10 +1602,10 @@ const file_argus_llm_v1_llm_proto_rawDesc = "" +
 	"ToolResult\x12\x1e\n" +
 	"\vtool_use_id\x18\x01 \x01(\tR\ttoolUseId\x12\x18\n" +
 	"\acontent\x18\x02 \x01(\tR\acontent\x12\x19\n" +
-	"\bis_error\x18\x03 \x01(\bR\aisError\"\xe6\x03\n" +
+	"\bis_error\x18\x03 \x01(\bR\aisError\"\x82\x04\n" +
 	"\x0fGenerateRequest\x123\n" +
-	"\acontext\x18\x01 \x01(\v2\x19.argus.llm.v1.CallContextR\acontext\x12\x14\n" +
-	"\x05model\x18\x02 \x01(\tR\x05model\x12\x16\n" +
+	"\acontext\x18\x01 \x01(\v2\x19.argus.llm.v1.CallContextR\acontext\x120\n" +
+	"\x05model\x18\x02 \x01(\v2\x1a.argus.common.v1.ModelSpecR\x05model\x12\x16\n" +
 	"\x06system\x18\x03 \x01(\tR\x06system\x121\n" +
 	"\bmessages\x18\x04 \x03(\v2\x15.argus.llm.v1.MessageR\bmessages\x12(\n" +
 	"\x05tools\x18\x05 \x03(\v2\x12.argus.llm.v1.ToolR\x05tools\x12<\n" +
@@ -1641,10 +1641,10 @@ const file_argus_llm_v1_llm_proto_rawDesc = "" +
 	"text_delta\x18\x01 \x01(\tH\x00R\ttextDelta\x122\n" +
 	"\btool_use\x18\x02 \x01(\v2\x15.argus.llm.v1.ToolUseH\x00R\atoolUse\x124\n" +
 	"\x04done\x18\x03 \x01(\v2\x1e.argus.llm.v1.GenerateResponseH\x00R\x04doneB\a\n" +
-	"\x05event\"\x89\x01\n" +
+	"\x05event\"\xa5\x01\n" +
 	"\fEmbedRequest\x123\n" +
-	"\acontext\x18\x01 \x01(\v2\x19.argus.llm.v1.CallContextR\acontext\x12\x14\n" +
-	"\x05model\x18\x02 \x01(\tR\x05model\x12\x14\n" +
+	"\acontext\x18\x01 \x01(\v2\x19.argus.llm.v1.CallContextR\acontext\x120\n" +
+	"\x05model\x18\x02 \x01(\v2\x1a.argus.common.v1.ModelSpecR\x05model\x12\x14\n" +
 	"\x05texts\x18\x03 \x03(\tR\x05texts\x12\x18\n" +
 	"\apurpose\x18\x04 \x01(\tR\apurpose\" \n" +
 	"\x06Vector\x12\x16\n" +
@@ -1653,10 +1653,10 @@ const file_argus_llm_v1_llm_proto_rawDesc = "" +
 	"\avectors\x18\x01 \x03(\v2\x14.argus.llm.v1.VectorR\avectors\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x1a\n" +
 	"\bprovider\x18\x03 \x01(\tR\bprovider\x12)\n" +
-	"\x05usage\x18\x04 \x01(\v2\x13.argus.llm.v1.UsageR\x05usage\"\xb7\x02\n" +
+	"\x05usage\x18\x04 \x01(\v2\x13.argus.llm.v1.UsageR\x05usage\"\xd3\x02\n" +
 	"\rDecideRequest\x123\n" +
-	"\acontext\x18\x01 \x01(\v2\x19.argus.llm.v1.CallContextR\acontext\x12\x14\n" +
-	"\x05model\x18\x02 \x01(\tR\x05model\x12\x1a\n" +
+	"\acontext\x18\x01 \x01(\v2\x19.argus.llm.v1.CallContextR\acontext\x120\n" +
+	"\x05model\x18\x02 \x01(\v2\x1a.argus.common.v1.ModelSpecR\x05model\x12\x1a\n" +
 	"\bquestion\x18\x03 \x01(\tR\bquestion\x12\x18\n" +
 	"\aoptions\x18\x04 \x03(\tR\aoptions\x12\x14\n" +
 	"\x05input\x18\x05 \x01(\tR\x05input\x12O\n" +
@@ -1767,6 +1767,7 @@ var file_argus_llm_v1_llm_proto_goTypes = []any{
 	nil,                       // 27: argus.llm.v1.SpendResponse.ByModelEntry
 	(*v1.Scope)(nil),          // 28: argus.common.v1.Scope
 	(*structpb.Struct)(nil),   // 29: google.protobuf.Struct
+	(*v1.ModelSpec)(nil),      // 30: argus.common.v1.ModelSpec
 }
 var file_argus_llm_v1_llm_proto_depIdxs = []int32{
 	28, // 0: argus.llm.v1.CallContext.scope:type_name -> argus.common.v1.Scope
@@ -1776,56 +1777,59 @@ var file_argus_llm_v1_llm_proto_depIdxs = []int32{
 	29, // 4: argus.llm.v1.Tool.input_schema:type_name -> google.protobuf.Struct
 	29, // 5: argus.llm.v1.ToolUse.input:type_name -> google.protobuf.Struct
 	1,  // 6: argus.llm.v1.GenerateRequest.context:type_name -> argus.llm.v1.CallContext
-	3,  // 7: argus.llm.v1.GenerateRequest.messages:type_name -> argus.llm.v1.Message
-	4,  // 8: argus.llm.v1.GenerateRequest.tools:type_name -> argus.llm.v1.Tool
-	29, // 9: argus.llm.v1.GenerateRequest.output_schema:type_name -> google.protobuf.Struct
-	22, // 10: argus.llm.v1.GenerateRequest.options:type_name -> argus.llm.v1.GenerateRequest.OptionsEntry
-	2,  // 11: argus.llm.v1.GenerateResponse.content:type_name -> argus.llm.v1.ContentPart
-	29, // 12: argus.llm.v1.GenerateResponse.structured:type_name -> google.protobuf.Struct
-	8,  // 13: argus.llm.v1.GenerateResponse.usage:type_name -> argus.llm.v1.Usage
-	5,  // 14: argus.llm.v1.StreamEvent.tool_use:type_name -> argus.llm.v1.ToolUse
-	9,  // 15: argus.llm.v1.StreamEvent.done:type_name -> argus.llm.v1.GenerateResponse
-	1,  // 16: argus.llm.v1.EmbedRequest.context:type_name -> argus.llm.v1.CallContext
-	12, // 17: argus.llm.v1.EmbedResponse.vectors:type_name -> argus.llm.v1.Vector
-	8,  // 18: argus.llm.v1.EmbedResponse.usage:type_name -> argus.llm.v1.Usage
-	1,  // 19: argus.llm.v1.DecideRequest.context:type_name -> argus.llm.v1.CallContext
-	23, // 20: argus.llm.v1.DecideRequest.options_help:type_name -> argus.llm.v1.DecideRequest.OptionsHelpEntry
-	24, // 21: argus.llm.v1.DecideResponse.scores:type_name -> argus.llm.v1.DecideResponse.ScoresEntry
-	8,  // 22: argus.llm.v1.DecideResponse.usage:type_name -> argus.llm.v1.Usage
-	0,  // 23: argus.llm.v1.ProviderInfo.capabilities:type_name -> argus.llm.v1.Capability
-	28, // 24: argus.llm.v1.ProvidersRequest.scope:type_name -> argus.common.v1.Scope
-	16, // 25: argus.llm.v1.ProvidersResponse.providers:type_name -> argus.llm.v1.ProviderInfo
-	25, // 26: argus.llm.v1.ProvidersResponse.routes:type_name -> argus.llm.v1.ProvidersResponse.RoutesEntry
-	28, // 27: argus.llm.v1.SpendRequest.scope:type_name -> argus.common.v1.Scope
-	26, // 28: argus.llm.v1.SpendResponse.by_step:type_name -> argus.llm.v1.SpendResponse.ByStepEntry
-	27, // 29: argus.llm.v1.SpendResponse.by_model:type_name -> argus.llm.v1.SpendResponse.ByModelEntry
-	7,  // 30: argus.llm.v1.LLMService.Generate:input_type -> argus.llm.v1.GenerateRequest
-	7,  // 31: argus.llm.v1.LLMService.Stream:input_type -> argus.llm.v1.GenerateRequest
-	11, // 32: argus.llm.v1.LLMService.Embed:input_type -> argus.llm.v1.EmbedRequest
-	14, // 33: argus.llm.v1.LLMService.Decide:input_type -> argus.llm.v1.DecideRequest
-	18, // 34: argus.llm.v1.LLMService.Providers:input_type -> argus.llm.v1.ProvidersRequest
-	20, // 35: argus.llm.v1.LLMService.Spend:input_type -> argus.llm.v1.SpendRequest
-	17, // 36: argus.llm.v1.ProviderService.Describe:input_type -> argus.llm.v1.DescribeRequest
-	7,  // 37: argus.llm.v1.ProviderService.Generate:input_type -> argus.llm.v1.GenerateRequest
-	7,  // 38: argus.llm.v1.ProviderService.Stream:input_type -> argus.llm.v1.GenerateRequest
-	11, // 39: argus.llm.v1.ProviderService.Embed:input_type -> argus.llm.v1.EmbedRequest
-	14, // 40: argus.llm.v1.ProviderService.Decide:input_type -> argus.llm.v1.DecideRequest
-	9,  // 41: argus.llm.v1.LLMService.Generate:output_type -> argus.llm.v1.GenerateResponse
-	10, // 42: argus.llm.v1.LLMService.Stream:output_type -> argus.llm.v1.StreamEvent
-	13, // 43: argus.llm.v1.LLMService.Embed:output_type -> argus.llm.v1.EmbedResponse
-	15, // 44: argus.llm.v1.LLMService.Decide:output_type -> argus.llm.v1.DecideResponse
-	19, // 45: argus.llm.v1.LLMService.Providers:output_type -> argus.llm.v1.ProvidersResponse
-	21, // 46: argus.llm.v1.LLMService.Spend:output_type -> argus.llm.v1.SpendResponse
-	16, // 47: argus.llm.v1.ProviderService.Describe:output_type -> argus.llm.v1.ProviderInfo
-	9,  // 48: argus.llm.v1.ProviderService.Generate:output_type -> argus.llm.v1.GenerateResponse
-	10, // 49: argus.llm.v1.ProviderService.Stream:output_type -> argus.llm.v1.StreamEvent
-	13, // 50: argus.llm.v1.ProviderService.Embed:output_type -> argus.llm.v1.EmbedResponse
-	15, // 51: argus.llm.v1.ProviderService.Decide:output_type -> argus.llm.v1.DecideResponse
-	41, // [41:52] is the sub-list for method output_type
-	30, // [30:41] is the sub-list for method input_type
-	30, // [30:30] is the sub-list for extension type_name
-	30, // [30:30] is the sub-list for extension extendee
-	0,  // [0:30] is the sub-list for field type_name
+	30, // 7: argus.llm.v1.GenerateRequest.model:type_name -> argus.common.v1.ModelSpec
+	3,  // 8: argus.llm.v1.GenerateRequest.messages:type_name -> argus.llm.v1.Message
+	4,  // 9: argus.llm.v1.GenerateRequest.tools:type_name -> argus.llm.v1.Tool
+	29, // 10: argus.llm.v1.GenerateRequest.output_schema:type_name -> google.protobuf.Struct
+	22, // 11: argus.llm.v1.GenerateRequest.options:type_name -> argus.llm.v1.GenerateRequest.OptionsEntry
+	2,  // 12: argus.llm.v1.GenerateResponse.content:type_name -> argus.llm.v1.ContentPart
+	29, // 13: argus.llm.v1.GenerateResponse.structured:type_name -> google.protobuf.Struct
+	8,  // 14: argus.llm.v1.GenerateResponse.usage:type_name -> argus.llm.v1.Usage
+	5,  // 15: argus.llm.v1.StreamEvent.tool_use:type_name -> argus.llm.v1.ToolUse
+	9,  // 16: argus.llm.v1.StreamEvent.done:type_name -> argus.llm.v1.GenerateResponse
+	1,  // 17: argus.llm.v1.EmbedRequest.context:type_name -> argus.llm.v1.CallContext
+	30, // 18: argus.llm.v1.EmbedRequest.model:type_name -> argus.common.v1.ModelSpec
+	12, // 19: argus.llm.v1.EmbedResponse.vectors:type_name -> argus.llm.v1.Vector
+	8,  // 20: argus.llm.v1.EmbedResponse.usage:type_name -> argus.llm.v1.Usage
+	1,  // 21: argus.llm.v1.DecideRequest.context:type_name -> argus.llm.v1.CallContext
+	30, // 22: argus.llm.v1.DecideRequest.model:type_name -> argus.common.v1.ModelSpec
+	23, // 23: argus.llm.v1.DecideRequest.options_help:type_name -> argus.llm.v1.DecideRequest.OptionsHelpEntry
+	24, // 24: argus.llm.v1.DecideResponse.scores:type_name -> argus.llm.v1.DecideResponse.ScoresEntry
+	8,  // 25: argus.llm.v1.DecideResponse.usage:type_name -> argus.llm.v1.Usage
+	0,  // 26: argus.llm.v1.ProviderInfo.capabilities:type_name -> argus.llm.v1.Capability
+	28, // 27: argus.llm.v1.ProvidersRequest.scope:type_name -> argus.common.v1.Scope
+	16, // 28: argus.llm.v1.ProvidersResponse.providers:type_name -> argus.llm.v1.ProviderInfo
+	25, // 29: argus.llm.v1.ProvidersResponse.routes:type_name -> argus.llm.v1.ProvidersResponse.RoutesEntry
+	28, // 30: argus.llm.v1.SpendRequest.scope:type_name -> argus.common.v1.Scope
+	26, // 31: argus.llm.v1.SpendResponse.by_step:type_name -> argus.llm.v1.SpendResponse.ByStepEntry
+	27, // 32: argus.llm.v1.SpendResponse.by_model:type_name -> argus.llm.v1.SpendResponse.ByModelEntry
+	7,  // 33: argus.llm.v1.LLMService.Generate:input_type -> argus.llm.v1.GenerateRequest
+	7,  // 34: argus.llm.v1.LLMService.Stream:input_type -> argus.llm.v1.GenerateRequest
+	11, // 35: argus.llm.v1.LLMService.Embed:input_type -> argus.llm.v1.EmbedRequest
+	14, // 36: argus.llm.v1.LLMService.Decide:input_type -> argus.llm.v1.DecideRequest
+	18, // 37: argus.llm.v1.LLMService.Providers:input_type -> argus.llm.v1.ProvidersRequest
+	20, // 38: argus.llm.v1.LLMService.Spend:input_type -> argus.llm.v1.SpendRequest
+	17, // 39: argus.llm.v1.ProviderService.Describe:input_type -> argus.llm.v1.DescribeRequest
+	7,  // 40: argus.llm.v1.ProviderService.Generate:input_type -> argus.llm.v1.GenerateRequest
+	7,  // 41: argus.llm.v1.ProviderService.Stream:input_type -> argus.llm.v1.GenerateRequest
+	11, // 42: argus.llm.v1.ProviderService.Embed:input_type -> argus.llm.v1.EmbedRequest
+	14, // 43: argus.llm.v1.ProviderService.Decide:input_type -> argus.llm.v1.DecideRequest
+	9,  // 44: argus.llm.v1.LLMService.Generate:output_type -> argus.llm.v1.GenerateResponse
+	10, // 45: argus.llm.v1.LLMService.Stream:output_type -> argus.llm.v1.StreamEvent
+	13, // 46: argus.llm.v1.LLMService.Embed:output_type -> argus.llm.v1.EmbedResponse
+	15, // 47: argus.llm.v1.LLMService.Decide:output_type -> argus.llm.v1.DecideResponse
+	19, // 48: argus.llm.v1.LLMService.Providers:output_type -> argus.llm.v1.ProvidersResponse
+	21, // 49: argus.llm.v1.LLMService.Spend:output_type -> argus.llm.v1.SpendResponse
+	16, // 50: argus.llm.v1.ProviderService.Describe:output_type -> argus.llm.v1.ProviderInfo
+	9,  // 51: argus.llm.v1.ProviderService.Generate:output_type -> argus.llm.v1.GenerateResponse
+	10, // 52: argus.llm.v1.ProviderService.Stream:output_type -> argus.llm.v1.StreamEvent
+	13, // 53: argus.llm.v1.ProviderService.Embed:output_type -> argus.llm.v1.EmbedResponse
+	15, // 54: argus.llm.v1.ProviderService.Decide:output_type -> argus.llm.v1.DecideResponse
+	44, // [44:55] is the sub-list for method output_type
+	33, // [33:44] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_argus_llm_v1_llm_proto_init() }

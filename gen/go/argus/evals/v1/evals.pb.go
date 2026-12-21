@@ -10,6 +10,7 @@
 package evalsv1
 
 import (
+	v1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -33,6 +34,7 @@ type RunRequest struct {
 	Backend       string                 `protobuf:"bytes,4,opt,name=backend,proto3" json:"backend,omitempty"`
 	KnownFail     []string               `protobuf:"bytes,5,rep,name=known_fail,json=knownFail,proto3" json:"known_fail,omitempty"`
 	BudgetUsd     float64                `protobuf:"fixed64,6,opt,name=budget_usd,json=budgetUsd,proto3" json:"budget_usd,omitempty"`
+	Models        *v1.Models             `protobuf:"bytes,7,opt,name=models,proto3" json:"models,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -107,6 +109,13 @@ func (x *RunRequest) GetBudgetUsd() float64 {
 		return x.BudgetUsd
 	}
 	return 0
+}
+
+func (x *RunRequest) GetModels() *v1.Models {
+	if x != nil {
+		return x.Models
+	}
+	return nil
 }
 
 type Gate struct {
@@ -609,7 +618,7 @@ var File_argus_evals_v1_evals_proto protoreflect.FileDescriptor
 
 const file_argus_evals_v1_evals_proto_rawDesc = "" +
 	"\n" +
-	"\x1aargus/evals/v1/evals.proto\x12\x0eargus.evals.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa8\x01\n" +
+	"\x1aargus/evals/v1/evals.proto\x12\x0eargus.evals.v1\x1a\x1cargus/common/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd9\x01\n" +
 	"\n" +
 	"RunRequest\x12\x14\n" +
 	"\x05suite\x18\x01 \x01(\tR\x05suite\x12\x16\n" +
@@ -619,7 +628,8 @@ const file_argus_evals_v1_evals_proto_rawDesc = "" +
 	"\n" +
 	"known_fail\x18\x05 \x03(\tR\tknownFail\x12\x1d\n" +
 	"\n" +
-	"budget_usd\x18\x06 \x01(\x01R\tbudgetUsd\"\xbd\x01\n" +
+	"budget_usd\x18\x06 \x01(\x01R\tbudgetUsd\x12/\n" +
+	"\x06models\x18\a \x01(\v2\x17.argus.common.v1.ModelsR\x06models\"\xbd\x01\n" +
 	"\x04Gate\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06metric\x18\x02 \x01(\tR\x06metric\x12\x14\n" +
@@ -690,30 +700,32 @@ var file_argus_evals_v1_evals_proto_goTypes = []any{
 	(*CompareRequest)(nil),        // 7: argus.evals.v1.CompareRequest
 	(*CompareResponse)(nil),       // 8: argus.evals.v1.CompareResponse
 	nil,                           // 9: argus.evals.v1.Result.MetricsEntry
-	(*timestamppb.Timestamp)(nil), // 10: google.protobuf.Timestamp
+	(*v1.Models)(nil),             // 10: argus.common.v1.Models
+	(*timestamppb.Timestamp)(nil), // 11: google.protobuf.Timestamp
 }
 var file_argus_evals_v1_evals_proto_depIdxs = []int32{
-	0,  // 0: argus.evals.v1.Result.request:type_name -> argus.evals.v1.RunRequest
-	1,  // 1: argus.evals.v1.Result.gates:type_name -> argus.evals.v1.Gate
-	9,  // 2: argus.evals.v1.Result.metrics:type_name -> argus.evals.v1.Result.MetricsEntry
-	10, // 3: argus.evals.v1.Result.at:type_name -> google.protobuf.Timestamp
-	2,  // 4: argus.evals.v1.RunProgress.result:type_name -> argus.evals.v1.Result
-	2,  // 5: argus.evals.v1.ListResponse.results:type_name -> argus.evals.v1.Result
-	1,  // 6: argus.evals.v1.CompareResponse.regressions:type_name -> argus.evals.v1.Gate
-	1,  // 7: argus.evals.v1.CompareResponse.improvements:type_name -> argus.evals.v1.Gate
-	0,  // 8: argus.evals.v1.EvalsService.Run:input_type -> argus.evals.v1.RunRequest
-	4,  // 9: argus.evals.v1.EvalsService.Get:input_type -> argus.evals.v1.GetRequest
-	5,  // 10: argus.evals.v1.EvalsService.List:input_type -> argus.evals.v1.ListRequest
-	7,  // 11: argus.evals.v1.EvalsService.Compare:input_type -> argus.evals.v1.CompareRequest
-	3,  // 12: argus.evals.v1.EvalsService.Run:output_type -> argus.evals.v1.RunProgress
-	2,  // 13: argus.evals.v1.EvalsService.Get:output_type -> argus.evals.v1.Result
-	6,  // 14: argus.evals.v1.EvalsService.List:output_type -> argus.evals.v1.ListResponse
-	8,  // 15: argus.evals.v1.EvalsService.Compare:output_type -> argus.evals.v1.CompareResponse
-	12, // [12:16] is the sub-list for method output_type
-	8,  // [8:12] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	10, // 0: argus.evals.v1.RunRequest.models:type_name -> argus.common.v1.Models
+	0,  // 1: argus.evals.v1.Result.request:type_name -> argus.evals.v1.RunRequest
+	1,  // 2: argus.evals.v1.Result.gates:type_name -> argus.evals.v1.Gate
+	9,  // 3: argus.evals.v1.Result.metrics:type_name -> argus.evals.v1.Result.MetricsEntry
+	11, // 4: argus.evals.v1.Result.at:type_name -> google.protobuf.Timestamp
+	2,  // 5: argus.evals.v1.RunProgress.result:type_name -> argus.evals.v1.Result
+	2,  // 6: argus.evals.v1.ListResponse.results:type_name -> argus.evals.v1.Result
+	1,  // 7: argus.evals.v1.CompareResponse.regressions:type_name -> argus.evals.v1.Gate
+	1,  // 8: argus.evals.v1.CompareResponse.improvements:type_name -> argus.evals.v1.Gate
+	0,  // 9: argus.evals.v1.EvalsService.Run:input_type -> argus.evals.v1.RunRequest
+	4,  // 10: argus.evals.v1.EvalsService.Get:input_type -> argus.evals.v1.GetRequest
+	5,  // 11: argus.evals.v1.EvalsService.List:input_type -> argus.evals.v1.ListRequest
+	7,  // 12: argus.evals.v1.EvalsService.Compare:input_type -> argus.evals.v1.CompareRequest
+	3,  // 13: argus.evals.v1.EvalsService.Run:output_type -> argus.evals.v1.RunProgress
+	2,  // 14: argus.evals.v1.EvalsService.Get:output_type -> argus.evals.v1.Result
+	6,  // 15: argus.evals.v1.EvalsService.List:output_type -> argus.evals.v1.ListResponse
+	8,  // 16: argus.evals.v1.EvalsService.Compare:output_type -> argus.evals.v1.CompareResponse
+	13, // [13:17] is the sub-list for method output_type
+	9,  // [9:13] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_argus_evals_v1_evals_proto_init() }

@@ -86,7 +86,7 @@ message ToolResult {
 
 message GenerateRequest {
   CallContext context = 1;
-  string model = 2;  // a model id, or an alias the router knows (fast, strong, judge)
+  argus.common.v1.ModelSpec model = 2;
   string system = 3;
   repeated Message messages = 4;
   repeated Tool tools = 5;
@@ -125,7 +125,7 @@ message StreamEvent {
 
 message EmbedRequest {
   CallContext context = 1;
-  string model = 2;
+  argus.common.v1.ModelSpec model = 2;
   repeated string texts = 3;
   string purpose = 4;  // query or document, for models that embed them differently
 }
@@ -142,7 +142,7 @@ message EmbedResponse {
 // Decide asks for one choice out of a closed set (a label, a yes or no, a routing decision).
 message DecideRequest {
   CallContext context = 1;
-  string model = 2;
+  argus.common.v1.ModelSpec model = 2;
   string question = 3;
   repeated string options = 4;
   string input = 5;  // the text to decide about

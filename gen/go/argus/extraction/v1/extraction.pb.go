@@ -82,7 +82,7 @@ type RunOptions struct {
 	Readings      int32                  `protobuf:"varint,2,opt,name=readings,proto3" json:"readings,omitempty"`                     // consensus readings for discovery (default 3)
 	BudgetUsd     float64                `protobuf:"fixed64,3,opt,name=budget_usd,json=budgetUsd,proto3" json:"budget_usd,omitempty"` // hard cap for this run
 	ReadValidTime bool                   `protobuf:"varint,4,opt,name=read_valid_time,json=readValidTime,proto3" json:"read_valid_time,omitempty"`
-	Models        map[string]string      `protobuf:"bytes,5,rep,name=models,proto3" json:"models,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // stage -> model id (extract, verify, cluster, merge, judge)
+	Models        *v1.Models             `protobuf:"bytes,5,opt,name=models,proto3" json:"models,omitempty"` // the model and its settings, for every stage or per stage
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -145,7 +145,7 @@ func (x *RunOptions) GetReadValidTime() bool {
 	return false
 }
 
-func (x *RunOptions) GetModels() map[string]string {
+func (x *RunOptions) GetModels() *v1.Models {
 	if x != nil {
 		return x.Models
 	}
@@ -928,18 +928,15 @@ var File_argus_extraction_v1_extraction_proto protoreflect.FileDescriptor
 
 const file_argus_extraction_v1_extraction_proto_rawDesc = "" +
 	"\n" +
-	"$argus/extraction/v1/extraction.proto\x12\x13argus.extraction.v1\x1a\x1cargus/common/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa7\x02\n" +
+	"$argus/extraction/v1/extraction.proto\x12\x13argus.extraction.v1\x1a\x1cargus/common/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd8\x01\n" +
 	"\n" +
 	"RunOptions\x126\n" +
 	"\abackend\x18\x01 \x01(\x0e2\x1c.argus.extraction.v1.BackendR\abackend\x12\x1a\n" +
 	"\breadings\x18\x02 \x01(\x05R\breadings\x12\x1d\n" +
 	"\n" +
 	"budget_usd\x18\x03 \x01(\x01R\tbudgetUsd\x12&\n" +
-	"\x0fread_valid_time\x18\x04 \x01(\bR\rreadValidTime\x12C\n" +
-	"\x06models\x18\x05 \x03(\v2+.argus.extraction.v1.RunOptions.ModelsEntryR\x06models\x1a9\n" +
-	"\vModelsEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd4\x01\n" +
+	"\x0fread_valid_time\x18\x04 \x01(\bR\rreadValidTime\x12/\n" +
+	"\x06models\x18\x05 \x01(\v2\x17.argus.common.v1.ModelsR\x06models\"\xd4\x01\n" +
 	"\x15StartDiscoveryRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12!\n" +
 	"\fdocument_ids\x18\x02 \x03(\tR\vdocumentIds\x129\n" +
@@ -1032,7 +1029,7 @@ func file_argus_extraction_v1_extraction_proto_rawDescGZIP() []byte {
 }
 
 var file_argus_extraction_v1_extraction_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_argus_extraction_v1_extraction_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_argus_extraction_v1_extraction_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_argus_extraction_v1_extraction_proto_goTypes = []any{
 	(Backend)(0),                   // 0: argus.extraction.v1.Backend
 	(*RunOptions)(nil),             // 1: argus.extraction.v1.RunOptions
@@ -1047,7 +1044,7 @@ var file_argus_extraction_v1_extraction_proto_goTypes = []any{
 	(*Mention)(nil),                // 10: argus.extraction.v1.Mention
 	(*Triple)(nil),                 // 11: argus.extraction.v1.Triple
 	(*PreviewResponse)(nil),        // 12: argus.extraction.v1.PreviewResponse
-	nil,                            // 13: argus.extraction.v1.RunOptions.ModelsEntry
+	(*v1.Models)(nil),              // 13: argus.common.v1.Models
 	(*v1.Scope)(nil),               // 14: argus.common.v1.Scope
 	(*v1.Author)(nil),              // 15: argus.common.v1.Author
 	(*timestamppb.Timestamp)(nil),  // 16: google.protobuf.Timestamp
@@ -1058,7 +1055,7 @@ var file_argus_extraction_v1_extraction_proto_goTypes = []any{
 }
 var file_argus_extraction_v1_extraction_proto_depIdxs = []int32{
 	0,  // 0: argus.extraction.v1.RunOptions.backend:type_name -> argus.extraction.v1.Backend
-	13, // 1: argus.extraction.v1.RunOptions.models:type_name -> argus.extraction.v1.RunOptions.ModelsEntry
+	13, // 1: argus.extraction.v1.RunOptions.models:type_name -> argus.common.v1.Models
 	14, // 2: argus.extraction.v1.StartDiscoveryRequest.scope:type_name -> argus.common.v1.Scope
 	1,  // 3: argus.extraction.v1.StartDiscoveryRequest.options:type_name -> argus.extraction.v1.RunOptions
 	15, // 4: argus.extraction.v1.StartDiscoveryRequest.author:type_name -> argus.common.v1.Author
@@ -1112,7 +1109,7 @@ func file_argus_extraction_v1_extraction_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_extraction_v1_extraction_proto_rawDesc), len(file_argus_extraction_v1_extraction_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   13,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

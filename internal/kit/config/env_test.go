@@ -37,7 +37,11 @@ func TestEverySettingIsDocumented(t *testing.T) {
 		t.Fatal(err)
 	}
 	for n := range names {
-		if !strings.Contains(string(doc), "`ARGUS_"+n+"`") {
+		want := "`ARGUS_" + n + "`"
+		if strings.HasSuffix(n, "_") {
+			want = "`ARGUS_" + n + "<"
+		}
+		if !strings.Contains(string(doc), want) {
 			t.Errorf("ARGUS_%s is read but not listed in docs/configuration.md", n)
 		}
 	}

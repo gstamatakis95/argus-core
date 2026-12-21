@@ -4,6 +4,7 @@ syntax = "proto3";
 
 package argus.evals.v1;
 
+import "argus/common/v1/common.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/evals/v1;evalsv1";
@@ -22,6 +23,7 @@ message RunRequest {
   string backend = 4;
   repeated string known_fail = 5;
   double budget_usd = 6;
+  argus.common.v1.Models models = 7;
 }
 
 message Gate { string id = 1; string metric = 2; double value = 3; double threshold = 4; string op = 5; bool hard = 6; bool passed = 7; bool known_fail = 8; }

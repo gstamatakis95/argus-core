@@ -74,3 +74,23 @@ message PageResponse {
   string next = 1;  // empty when there is nothing more
   int64 total = 2;  // -1 when not counted
 }
+
+// ModelSpec picks the model for a call and how it runs. Every field is optional: what is empty falls back to the
+// step's route (ARGUS_LLM_ROUTES, then the tenant's settings). model is a model id or an alias the router knows
+// (fast, strong, judge); effort is low, medium, high or max for models that have it.
+message ModelSpec {
+  string provider = 1;
+  string model = 2;
+  string effort = 3;
+  int32 max_tokens = 4;
+  optional double temperature = 5;
+  int32 thinking_budget_tokens = 6;
+  map<string, string> options = 7;  // provider-specific settings, passed through
+}
+
+// Models is what a request that may call models carries: one spec for every step, and overrides per step
+// (extract, verify, cluster, merge, judge, answer, summarize, resolve, rerank, embed ...).
+message Models {
+  ModelSpec all = 1;
+  map<string, ModelSpec> steps = 2;
+}

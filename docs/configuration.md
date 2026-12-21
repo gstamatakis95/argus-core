@@ -56,6 +56,9 @@ The Go port ([doc 23](23-go-port.md)) reads `ARGUS_<NAME>` and falls back to the
 | `ARGUS_TENANT` | `default` | The tenant of a single-tenant run. |
 | `ARGUS_NAMESPACE` | `default` | The namespace of a single-tenant run. |
 | `ARGUS_LLM_ROUTES` | empty | Which providers serve each capability or step, first choice first: `generate=anthropic,bedrock;embed=bedrock;judge=anthropic`. A step overrides its capability. |
+| `ARGUS_MODEL_<STEP>` | per step ([doc 23](23-go-port.md#choosing-the-model)) | The default model for one step (extract, verify, judge, answer, rerank ...), over the built-in default; a request's own model overrides it. |
+| `ARGUS_EFFORT_<STEP>` | per step | The default effort for one step: `low`, `medium`, `high` or `max`. |
+| `ARGUS_PROVIDER_<STEP>` | empty | Pin one step to a provider. |
 | `ARGUS_JOBS_WAITING_TTL` | `1h` | `argus reap`: a job still waiting for its upload after this long goes to `dead`. |
 | `ARGUS_JOBS_KEEP_DONE_DAYS` | `7` | `argus reap`: finished jobs older than this are deleted. |
 

@@ -34,6 +34,7 @@ type SearchRequest struct {
 	At            *v1.TimePoint          `protobuf:"bytes,4,opt,name=at,proto3" json:"at,omitempty"`
 	Limit         int32                  `protobuf:"varint,5,opt,name=limit,proto3" json:"limit,omitempty"`
 	VectorWeight  float64                `protobuf:"fixed64,6,opt,name=vector_weight,json=vectorWeight,proto3" json:"vector_weight,omitempty"` // 0 lexical only, 1 vector only; default from config
+	Models        *v1.Models             `protobuf:"bytes,7,opt,name=models,proto3" json:"models,omitempty"`                                   // embed and rerank
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -108,6 +109,13 @@ func (x *SearchRequest) GetVectorWeight() float64 {
 		return x.VectorWeight
 	}
 	return 0
+}
+
+func (x *SearchRequest) GetModels() *v1.Models {
+	if x != nil {
+		return x.Models
+	}
+	return nil
 }
 
 type Hit struct {
@@ -251,6 +259,7 @@ type SimilarRequest struct {
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	EntityId      string                 `protobuf:"bytes,2,opt,name=entity_id,json=entityId,proto3" json:"entity_id,omitempty"`
 	Limit         int32                  `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
+	Models        *v1.Models             `protobuf:"bytes,4,opt,name=models,proto3" json:"models,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -304,6 +313,13 @@ func (x *SimilarRequest) GetLimit() int32 {
 		return x.Limit
 	}
 	return 0
+}
+
+func (x *SimilarRequest) GetModels() *v1.Models {
+	if x != nil {
+		return x.Models
+	}
+	return nil
 }
 
 type StatusRequest struct {
@@ -465,6 +481,7 @@ func (x *ReindexRequest) GetScope() *v1.Scope {
 type EmbedRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Texts         []string               `protobuf:"bytes,1,rep,name=texts,proto3" json:"texts,omitempty"`
+	Model         *v1.ModelSpec          `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -502,6 +519,13 @@ func (*EmbedRequest) Descriptor() ([]byte, []int) {
 func (x *EmbedRequest) GetTexts() []string {
 	if x != nil {
 		return x.Texts
+	}
+	return nil
+}
+
+func (x *EmbedRequest) GetModel() *v1.ModelSpec {
+	if x != nil {
+		return x.Model
 	}
 	return nil
 }
@@ -606,14 +630,15 @@ var File_argus_search_v1_search_proto protoreflect.FileDescriptor
 
 const file_argus_search_v1_search_proto_rawDesc = "" +
 	"\n" +
-	"\x1cargus/search/v1/search.proto\x12\x0fargus.search.v1\x1a\x1cargus/common/v1/common.proto\"\xd0\x01\n" +
+	"\x1cargus/search/v1/search.proto\x12\x0fargus.search.v1\x1a\x1cargus/common/v1/common.proto\"\x81\x02\n" +
 	"\rSearchRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x14\n" +
 	"\x05query\x18\x02 \x01(\tR\x05query\x12\x14\n" +
 	"\x05kinds\x18\x03 \x03(\tR\x05kinds\x12*\n" +
 	"\x02at\x18\x04 \x01(\v2\x1a.argus.common.v1.TimePointR\x02at\x12\x14\n" +
 	"\x05limit\x18\x05 \x01(\x05R\x05limit\x12#\n" +
-	"\rvector_weight\x18\x06 \x01(\x01R\fvectorWeight\"\xe4\x01\n" +
+	"\rvector_weight\x18\x06 \x01(\x01R\fvectorWeight\x12/\n" +
+	"\x06models\x18\a \x01(\v2\x17.argus.common.v1.ModelsR\x06models\"\xe4\x01\n" +
 	"\x03Hit\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x14\n" +
@@ -626,11 +651,12 @@ const file_argus_search_v1_search_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"P\n" +
 	"\x0eSearchResponse\x12(\n" +
 	"\x04hits\x18\x01 \x03(\v2\x14.argus.search.v1.HitR\x04hits\x12\x14\n" +
-	"\x05total\x18\x02 \x01(\x03R\x05total\"q\n" +
+	"\x05total\x18\x02 \x01(\x03R\x05total\"\xa2\x01\n" +
 	"\x0eSimilarRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1b\n" +
 	"\tentity_id\x18\x02 \x01(\tR\bentityId\x12\x14\n" +
-	"\x05limit\x18\x03 \x01(\x05R\x05limit\"=\n" +
+	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12/\n" +
+	"\x06models\x18\x04 \x01(\v2\x17.argus.common.v1.ModelsR\x06models\"=\n" +
 	"\rStatusRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"\xd8\x01\n" +
 	"\x0eStatusResponse\x12\x1c\n" +
@@ -642,9 +668,10 @@ const file_argus_search_v1_search_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\">\n" +
 	"\x0eReindexRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"$\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"V\n" +
 	"\fEmbedRequest\x12\x14\n" +
-	"\x05texts\x18\x01 \x03(\tR\x05texts\"\x88\x01\n" +
+	"\x05texts\x18\x01 \x03(\tR\x05texts\x120\n" +
+	"\x05model\x18\x02 \x01(\v2\x1a.argus.common.v1.ModelSpecR\x05model\"\x88\x01\n" +
 	"\rEmbedResponse\x12?\n" +
 	"\avectors\x18\x01 \x03(\v2%.argus.search.v1.EmbedResponse.VectorR\avectors\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x1a \n" +
@@ -685,32 +712,37 @@ var file_argus_search_v1_search_proto_goTypes = []any{
 	(*EmbedResponse_Vector)(nil), // 11: argus.search.v1.EmbedResponse.Vector
 	(*v1.Scope)(nil),             // 12: argus.common.v1.Scope
 	(*v1.TimePoint)(nil),         // 13: argus.common.v1.TimePoint
+	(*v1.Models)(nil),            // 14: argus.common.v1.Models
+	(*v1.ModelSpec)(nil),         // 15: argus.common.v1.ModelSpec
 }
 var file_argus_search_v1_search_proto_depIdxs = []int32{
 	12, // 0: argus.search.v1.SearchRequest.scope:type_name -> argus.common.v1.Scope
 	13, // 1: argus.search.v1.SearchRequest.at:type_name -> argus.common.v1.TimePoint
-	9,  // 2: argus.search.v1.Hit.fields:type_name -> argus.search.v1.Hit.FieldsEntry
-	1,  // 3: argus.search.v1.SearchResponse.hits:type_name -> argus.search.v1.Hit
-	12, // 4: argus.search.v1.SimilarRequest.scope:type_name -> argus.common.v1.Scope
-	12, // 5: argus.search.v1.StatusRequest.scope:type_name -> argus.common.v1.Scope
-	10, // 6: argus.search.v1.StatusResponse.lag:type_name -> argus.search.v1.StatusResponse.LagEntry
-	12, // 7: argus.search.v1.ReindexRequest.scope:type_name -> argus.common.v1.Scope
-	11, // 8: argus.search.v1.EmbedResponse.vectors:type_name -> argus.search.v1.EmbedResponse.Vector
-	0,  // 9: argus.search.v1.SearchService.Search:input_type -> argus.search.v1.SearchRequest
-	3,  // 10: argus.search.v1.SearchService.Similar:input_type -> argus.search.v1.SimilarRequest
-	4,  // 11: argus.search.v1.SearchService.Status:input_type -> argus.search.v1.StatusRequest
-	6,  // 12: argus.search.v1.SearchService.Reindex:input_type -> argus.search.v1.ReindexRequest
-	7,  // 13: argus.search.v1.SearchService.Embed:input_type -> argus.search.v1.EmbedRequest
-	2,  // 14: argus.search.v1.SearchService.Search:output_type -> argus.search.v1.SearchResponse
-	2,  // 15: argus.search.v1.SearchService.Similar:output_type -> argus.search.v1.SearchResponse
-	5,  // 16: argus.search.v1.SearchService.Status:output_type -> argus.search.v1.StatusResponse
-	5,  // 17: argus.search.v1.SearchService.Reindex:output_type -> argus.search.v1.StatusResponse
-	8,  // 18: argus.search.v1.SearchService.Embed:output_type -> argus.search.v1.EmbedResponse
-	14, // [14:19] is the sub-list for method output_type
-	9,  // [9:14] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	14, // 2: argus.search.v1.SearchRequest.models:type_name -> argus.common.v1.Models
+	9,  // 3: argus.search.v1.Hit.fields:type_name -> argus.search.v1.Hit.FieldsEntry
+	1,  // 4: argus.search.v1.SearchResponse.hits:type_name -> argus.search.v1.Hit
+	12, // 5: argus.search.v1.SimilarRequest.scope:type_name -> argus.common.v1.Scope
+	14, // 6: argus.search.v1.SimilarRequest.models:type_name -> argus.common.v1.Models
+	12, // 7: argus.search.v1.StatusRequest.scope:type_name -> argus.common.v1.Scope
+	10, // 8: argus.search.v1.StatusResponse.lag:type_name -> argus.search.v1.StatusResponse.LagEntry
+	12, // 9: argus.search.v1.ReindexRequest.scope:type_name -> argus.common.v1.Scope
+	15, // 10: argus.search.v1.EmbedRequest.model:type_name -> argus.common.v1.ModelSpec
+	11, // 11: argus.search.v1.EmbedResponse.vectors:type_name -> argus.search.v1.EmbedResponse.Vector
+	0,  // 12: argus.search.v1.SearchService.Search:input_type -> argus.search.v1.SearchRequest
+	3,  // 13: argus.search.v1.SearchService.Similar:input_type -> argus.search.v1.SimilarRequest
+	4,  // 14: argus.search.v1.SearchService.Status:input_type -> argus.search.v1.StatusRequest
+	6,  // 15: argus.search.v1.SearchService.Reindex:input_type -> argus.search.v1.ReindexRequest
+	7,  // 16: argus.search.v1.SearchService.Embed:input_type -> argus.search.v1.EmbedRequest
+	2,  // 17: argus.search.v1.SearchService.Search:output_type -> argus.search.v1.SearchResponse
+	2,  // 18: argus.search.v1.SearchService.Similar:output_type -> argus.search.v1.SearchResponse
+	5,  // 19: argus.search.v1.SearchService.Status:output_type -> argus.search.v1.StatusResponse
+	5,  // 20: argus.search.v1.SearchService.Reindex:output_type -> argus.search.v1.StatusResponse
+	8,  // 21: argus.search.v1.SearchService.Embed:output_type -> argus.search.v1.EmbedResponse
+	17, // [17:22] is the sub-list for method output_type
+	12, // [12:17] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_argus_search_v1_search_proto_init() }

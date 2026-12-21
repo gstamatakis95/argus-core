@@ -74,6 +74,23 @@ George asked for a way to add any upstream provider later, not only Anthropic, B
 - **Hooks** run in order: before_request, after_response, on_tool_call and on_error. Built-in hooks record telemetry, retry with backoff and enforce the budget against a ledger. On the platform they also carry the per-tenant spend ledger, redaction and caching.
 - **Routes** are plain settings. `ARGUS_LLM_ROUTES=generate=anthropic,bedrock;embed=bedrock;judge=anthropic` lists providers per capability or step, first choice first and the rest as fallbacks. The platform installs a route function per tenant.
 
+### Choosing the model
+
+George set two rules on 21 December 2026. Every request or API that may call a model takes the model and its settings as parameters, for example Opus with effort high. And every model choice has a good default that users and services can override.
+
+- **What a request carries.** `argus.common.v1.ModelSpec` holds provider, model (an id or an alias such as fast, strong or judge), effort, max tokens, temperature, thinking budget and provider options. `argus.common.v1.Models` holds one spec for every step plus overrides per step.
+- **Which requests take it.** The LLM domain's generate, embed and decide take a `ModelSpec`. Every request elsewhere that can lead to a model call takes `Models`: extraction runs and previews, ask, MCP tool calls, uploads and documents that start an extraction, the knowledge passes (write, merge candidates, contradictions, duplicates, summaries), search and similar (embeddings and reranking), evals and bench runs.
+- **On the REST gateway**, the same parameters are `model`, `effort` and `models` (per step) in the query or the JSON body.
+- **How a spec is resolved** (`ports/llm/models.go`). The layers apply in this order, and each later layer overrides the earlier ones field by field:
+  1. the built-in defaults per step, which are the settings the Python backend was tuned and evaluated with (Haiku for extract and verify, Opus with high effort for the canonicalisation steps, Fable for judge);
+  2. the deployment's `ARGUS_MODEL_<STEP>`, `ARGUS_EFFORT_<STEP>` and `ARGUS_PROVIDER_<STEP>`;
+  3. the tenant's own settings, which the platform installs;
+  4. the request's spec for every step;
+  5. the request's spec for this step.
+
+  A request that sets only effort keeps the default model. A spec that names a provider pins the call to that provider.
+- **What the platform still checks.** It applies budgets and allowed-model lists per tenant in its before_request hook, so an override can never exceed what a tenant may spend.
+
 ## The job queue
 
 [![Diagram: A job's life](diagrams/23-go-port/04-job-states.svg)](diagrams/23-go-port/04-job-states.d2)

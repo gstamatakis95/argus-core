@@ -12,12 +12,13 @@ import (
 
 // Stream answers a chat request as events; providers that cannot stream answer once, as a single done event.
 func (s *Service) Stream(ctx context.Context, req *llmv1.GenerateRequest, emit func(*llmv1.StreamEvent) error) error {
-	route := s.route(req.GetContext(), llmv1.Capability_CAPABILITY_GENERATE)
+	m := s.prepareGenerate(ctx, req)
+	route := s.route(withProvider(req.GetContext(), m), llmv1.Capability_CAPABILITY_GENERATE)
 	if len(route) == 0 {
 		return ErrNoProvider
 	}
 	p := route[0]
-	call := &Call{Capability: llmv1.Capability_CAPABILITY_GENERATE, Context: req.GetContext(), Model: req.GetModel(),
+	call := &Call{Capability: llmv1.Capability_CAPABILITY_GENERATE, Context: req.GetContext(), Model: m.GetModel(),
 		Provider: p.Info().GetName(), Request: req, Started: time.Now(), Attempt: 1}
 	if err := s.before(ctx, call); err != nil {
 		return err

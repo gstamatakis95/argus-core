@@ -13,6 +13,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
 )
 
@@ -57,7 +58,7 @@ func (s *Service) RouteWith(fn RouteFunc) {
 
 // Generate answers a chat request.
 func (s *Service) Generate(ctx context.Context, req *llmv1.GenerateRequest) (*llmv1.GenerateResponse, error) {
-	resp, err := s.do(ctx, llmv1.Capability_CAPABILITY_GENERATE, req.GetContext(), req.GetModel(), req,
+	resp, err := s.do(ctx, llmv1.Capability_CAPABILITY_GENERATE, s.prepareGenerate(ctx, req), req,
 		func(ctx context.Context, p Provider, r proto.Message) (proto.Message, error) {
 			return p.(Generator).Generate(ctx, r.(*llmv1.GenerateRequest))
 		})
@@ -69,7 +70,7 @@ func (s *Service) Generate(ctx context.Context, req *llmv1.GenerateRequest) (*ll
 
 // Embed turns texts into vectors.
 func (s *Service) Embed(ctx context.Context, req *llmv1.EmbedRequest) (*llmv1.EmbedResponse, error) {
-	resp, err := s.do(ctx, llmv1.Capability_CAPABILITY_EMBED, req.GetContext(), req.GetModel(), req,
+	resp, err := s.do(ctx, llmv1.Capability_CAPABILITY_EMBED, s.prepareEmbed(ctx, req), req,
 		func(ctx context.Context, p Provider, r proto.Message) (proto.Message, error) {
 			return p.(Embedder).Embed(ctx, r.(*llmv1.EmbedRequest))
 		})
@@ -81,7 +82,7 @@ func (s *Service) Embed(ctx context.Context, req *llmv1.EmbedRequest) (*llmv1.Em
 
 // Decide picks one of a closed set of options; a provider's choice outside the set is an error.
 func (s *Service) Decide(ctx context.Context, req *llmv1.DecideRequest) (*llmv1.DecideResponse, error) {
-	resp, err := s.do(ctx, llmv1.Capability_CAPABILITY_DECIDE, req.GetContext(), req.GetModel(), req,
+	resp, err := s.do(ctx, llmv1.Capability_CAPABILITY_DECIDE, s.prepareDecide(ctx, req), req,
 		func(ctx context.Context, p Provider, r proto.Message) (proto.Message, error) {
 			out, err := p.(Decider).Decide(ctx, r.(*llmv1.DecideRequest))
 			if err == nil && !inSet(out.GetChoice(), req.GetOptions()) {
@@ -108,8 +109,10 @@ func inSet(v string, options []string) bool {
 type invoke func(ctx context.Context, p Provider, req proto.Message) (proto.Message, error)
 
 // do runs one call along its route, with hooks, retries and fallback.
-func (s *Service) do(ctx context.Context, c llmv1.Capability, cc *llmv1.CallContext, model string, req proto.Message,
+func (s *Service) do(ctx context.Context, c llmv1.Capability, m *commonv1.ModelSpec, req proto.Message,
 	fn invoke) (proto.Message, error) {
+	cc := withProvider(contextOf(req), m)
+	model := m.GetModel()
 	route := s.route(cc, c)
 	if len(route) == 0 {
 		return nil, ErrNoProvider
@@ -295,5 +298,51 @@ func (s *Service) Providers() *llmv1.ProvidersResponse {
 	for k, v := range s.routes {
 		out.Routes[k] = fmt.Sprint(v)
 	}
+	return out
+}
+
+// prepareGenerate resolves a chat request's model settings in place and returns them.
+func (s *Service) prepareGenerate(ctx context.Context, req *llmv1.GenerateRequest) *commonv1.ModelSpec {
+	req.Model = ResolveSpec(ctx, req.GetContext().GetStep(), req.GetModel())
+	if req.GetMaxTokens() == 0 {
+		req.MaxTokens = req.GetModel().GetMaxTokens()
+	}
+	return req.GetModel()
+}
+
+// prepareEmbed resolves an embedding request's model settings in place and returns them.
+func (s *Service) prepareEmbed(ctx context.Context, req *llmv1.EmbedRequest) *commonv1.ModelSpec {
+	step := req.GetContext().GetStep()
+	if step == "" {
+		step = "embed"
+	}
+	req.Model = ResolveSpec(ctx, step, req.GetModel())
+	return req.GetModel()
+}
+
+// prepareDecide resolves a decision request's model settings in place and returns them.
+func (s *Service) prepareDecide(ctx context.Context, req *llmv1.DecideRequest) *commonv1.ModelSpec {
+	req.Model = ResolveSpec(ctx, req.GetContext().GetStep(), req.GetModel())
+	return req.GetModel()
+}
+
+// contextOf returns the call context any request carries.
+func contextOf(req proto.Message) *llmv1.CallContext {
+	if r, ok := req.(interface{ GetContext() *llmv1.CallContext }); ok {
+		return r.GetContext()
+	}
+	return nil
+}
+
+// withProvider pins the route to the provider a model spec names, unless the call context already names one.
+func withProvider(cc *llmv1.CallContext, m *commonv1.ModelSpec) *llmv1.CallContext {
+	if m.GetProvider() == "" || cc.GetProvider() != "" {
+		return cc
+	}
+	out := &llmv1.CallContext{}
+	if cc != nil {
+		out = proto.Clone(cc).(*llmv1.CallContext)
+	}
+	out.Provider = m.GetProvider()
 	return out
 }

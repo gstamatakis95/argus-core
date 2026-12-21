@@ -83,6 +83,7 @@ message WriteFactsRequest {
   repeated Fact facts = 3;
   argus.common.v1.Author author = 4;
   string run_id = 5;
+  argus.common.v1.Models models = 6;  // resolution, contradiction and summary passes
 }
 
 message WriteFactsResponse {
@@ -109,17 +110,26 @@ message NeighboursResponse { repeated Entity entities = 1; repeated Edge edges =
 message PathsRequest { argus.common.v1.Scope scope = 1; string from = 2; string to = 3; int32 max_length = 4; argus.common.v1.TimePoint at = 5; }
 message PathsResponse { message P { repeated Edge edges = 1; } repeated P paths = 1; }
 message MergeCandidate { string a = 1; string b = 2; double score = 3; repeated string reasons = 4; }
-message MergeCandidatesRequest { argus.common.v1.Scope scope = 1; int32 limit = 2; }
+message MergeCandidatesRequest { argus.common.v1.Scope scope = 1; int32 limit = 2; argus.common.v1.Models models = 3; }
 message MergeCandidatesResponse { repeated MergeCandidate candidates = 1; }
 message MergeRequest { argus.common.v1.Scope scope = 1; string survivor = 2; repeated string merged = 3; argus.common.v1.Author author = 4; }
 message MergeResponse { string merge_id = 1; Entity survivor = 2; int32 facts_moved = 3; }
 message UndoMergeRequest { argus.common.v1.Scope scope = 1; string merge_id = 2; argus.common.v1.Author author = 3; }
 message Contradiction { string id = 1; Fact a = 2; Fact b = 3; string kind = 4; string resolution = 5; }
-message ContradictionsRequest { argus.common.v1.Scope scope = 1; argus.common.v1.PageRequest page = 2; }
+message ContradictionsRequest {
+  argus.common.v1.Scope scope = 1;
+  argus.common.v1.PageRequest page = 2;
+  argus.common.v1.Models models = 3;
+}
 message ContradictionsResponse { repeated Contradiction items = 1; argus.common.v1.PageResponse page = 2; }
-message DuplicatesRequest { argus.common.v1.Scope scope = 1; int32 limit = 2; }
+message DuplicatesRequest { argus.common.v1.Scope scope = 1; int32 limit = 2; argus.common.v1.Models models = 3; }
 message DuplicatesResponse { message Group { repeated Fact facts = 1; double score = 2; } repeated Group groups = 1; }
-message SummaryRequest { argus.common.v1.Scope scope = 1; string entity_id = 2; bool refresh = 3; }
+message SummaryRequest {
+  argus.common.v1.Scope scope = 1;
+  string entity_id = 2;
+  bool refresh = 3;
+  argus.common.v1.Models models = 4;
+}
 message SummaryResponse { string text = 1; repeated string fact_ids = 2; google.protobuf.Timestamp at = 3; }
 message SnapshotRequest { argus.common.v1.Scope scope = 1; argus.common.v1.TimePoint at = 2; argus.common.v1.PageRequest page = 3; }
 message DiffRequest { argus.common.v1.Scope scope = 1; argus.common.v1.TimePoint from = 2; argus.common.v1.TimePoint to = 3; }
