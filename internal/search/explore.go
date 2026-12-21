@@ -191,7 +191,38 @@ func (x *Explorer) Evidence(ctx context.Context, ids []string) (map[string][]map
 		}
 		out[store.Str(ev, "target_id")] = append(out[store.Str(ev, "target_id")], m)
 	}
+	for _, es := range out {
+		sort.SliceStable(es, func(i, j int) bool { return evidenceBefore(es[i], es[j], docs) })
+	}
 	return out, nil
+}
+
+// evidenceBefore orders evidence by its place in the text, then by when its document arrived (the order the
+// Python store keeps rows that start at the same place).
+func evidenceBefore(a, b map[string]any, docs map[string]Document) bool {
+	if sa, sb := intOf(a["start"]), intOf(b["start"]); sa != sb {
+		return sa < sb
+	}
+	da, db := docs[str(a["doc_id"])], docs[str(b["doc_id"])]
+	if da.CreatedAt != db.CreatedAt {
+		return da.CreatedAt < db.CreatedAt
+	}
+	return str(a["id"]) < str(b["id"])
+}
+
+// intOf reads a number as an int.
+func intOf(v any) int {
+	switch x := v.(type) {
+	case int:
+		return x
+	case int32:
+		return int(x)
+	case int64:
+		return int(x)
+	case float64:
+		return int(x)
+	}
+	return 0
 }
 
 // FactQuery filters the fact list.

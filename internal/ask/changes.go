@@ -1,0 +1,420 @@
+// What our knowledge gained, changed or dropped in a window of transaction time, and the timeline of the
+// (subject, property) pairs an answer sits inside, both read from the version log with names from current belief.
+
+package ask
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/search"
+)
+
+// labels names ids from current belief, so an old version still reads well (temporal_views.Labels).
+type labels struct {
+	ents map[string]store.Row
+	o    *search.Schema
+}
+
+// newLabels reads the entities and the ontology as currently believed.
+func newLabels(ctx context.Context, st *store.Store, o *search.Schema) (*labels, error) {
+	rows, err := st.RawRows(ctx, knowledge.Entities, store.Query{})
+	if err != nil {
+		return nil, err
+	}
+	l := &labels{ents: map[string]store.Row{}, o: o}
+	for _, e := range rows {
+		l.ents[store.Str(e, "id")] = e
+	}
+	return l, nil
+}
+
+// ent is the name of an entity, following merges; nil when there is none.
+func (l *labels) ent(id string) any {
+	seen := map[string]bool{}
+	for id != "" && !seen[id] {
+		e, ok := l.ents[id]
+		if !ok {
+			return nil
+		}
+		seen[id] = true
+		if store.Str(e, "status") != "merged" || store.Str(e, "merged_into") == "" {
+			return store.Str(e, "name")
+		}
+		id = store.Str(e, "merged_into")
+	}
+	return nil
+}
+
+// prop is the label of a property, or its id.
+func (l *labels) prop(id string) string {
+	r := l.o.Resolve(id)
+	if r == "" {
+		r = id
+	}
+	if p, ok := l.o.Property(r); ok {
+		return p.Label
+	}
+	return id
+}
+
+// fact names the ends, property and value of a version's data.
+func (l *labels) fact(d map[string]any) map[string]any {
+	var v any
+	switch {
+	case s(d["object_id"]) != "":
+		v = l.ent(s(d["object_id"]))
+	case truthy(d["value_norm"]):
+		v = d["value_norm"]
+	default:
+		v = d["value"]
+	}
+	return map[string]any{"id": d["id"], "subject": l.ent(s(d["subject_id"])), "property": l.prop(s(d["property_id"])),
+		"value": v, "assertion_status": d["assertion_status"], "state": d["status"]}
+}
+
+// truthy is Python truth for a JSON value.
+func truthy(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return false
+	case string:
+		return x != ""
+	case float64:
+		return x != 0
+	case bool:
+		return x
+	}
+	return true
+}
+
+// pyFmt writes a value as Python's f-string would.
+func pyFmt(v any) string {
+	if v == nil {
+		return "None"
+	}
+	return search.PyStr(v)
+}
+
+// changes answers what changed in our knowledge in the window of transaction time asked about.
+func (r *run) changes() (map[string]any, error) {
+	frm, to := s(r.known["from"]), s(r.known["at"])
+	st := r.a.B.K.Store()
+	ctx := store.WithView(r.ctx, bitemporal.Point{})
+	nf, _ := bitemporal.NormTime(frm)
+	nt, _ := bitemporal.NormTime(to)
+	vs, err := st.Learned(ctx, "assertions", nf, nt, 3000)
+	if err != nil {
+		return nil, err
+	}
+	vs = r.aboutNamed(vs)
+	if frm == "" {
+		sort.SliceStable(vs, func(i, j int) bool { return store.Str(vs[i], "tx_from") < store.Str(vs[j], "tx_from") })
+		vs = vs[max(0, len(vs)-40):]
+		r.notes = append(r.notes, "No start was named, so this covers the most recent changes on record.")
+	}
+	r.rd.reads = append(r.rd.reads, map[string]any{"step": "versions learned", "tx_from": nullable(frm),
+		"tx_to": nullable(to), "found": len(vs)})
+	label := orStr(s(r.known["label"]), "recently")
+	if len(vs) == 0 {
+		r.lines = append(r.lines, fmt.Sprintf("Nothing on record changed %s.", label))
+		out, err := r.finish()
+		if out != nil {
+			out["status"] = "none"
+		}
+		return out, err
+	}
+	lab, err := newLabels(ctx, st, r.o)
+	if err != nil {
+		return nil, err
+	}
+	r.lines = append(r.lines, changeHead(label, vs))
+	if err := r.changeLines(ctx, lab, vs); err != nil {
+		return nil, err
+	}
+	r.interp["intent"] = "changes"
+	return r.finish()
+}
+
+// aboutNamed keeps the versions about the named entities and properties.
+func (r *run) aboutNamed(vs []store.Row) []store.Row {
+	ids := map[string]bool{}
+	for _, e := range r.u.Entities {
+		ids[s(e["id"])] = true
+	}
+	var out []store.Row
+	for _, v := range vs {
+		d := store.Map(v, "data")
+		if len(ids) > 0 && !ids[s(d["subject_id"])] && !ids[s(d["object_id"])] {
+			continue
+		}
+		if len(r.pids) > 0 && !r.pids[s(d["property_id"])] {
+			continue
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// changeHead counts the new and the changed facts.
+func changeHead(label string, vs []store.Row) string {
+	newIDs, changedIDs, nNew := map[string]bool{}, map[string]bool{}, 0
+	for _, v := range vs {
+		if store.Str(v, "prev_vid") == "" && !truthy(v["prev_vid"]) {
+			newIDs[store.Str(v, "id")] = true
+			nNew++
+		} else {
+			changedIDs[store.Str(v, "id")] = true
+		}
+	}
+	were, was := "s were", " was"
+	a, b := were, were
+	if nNew == 1 {
+		a = was
+	}
+	if len(changedIDs) == 1 {
+		b = was
+	}
+	return fmt.Sprintf("%s%s, **%d** new fact%s learned and **%d** existing one%s changed.", strings.ToUpper(label[:1]),
+		label[1:], len(newIDs), a, len(changedIDs), b)
+}
+
+// isNew tells whether a version is the first of its fact.
+func isNew(v store.Row) bool {
+	return !truthy(v["prev_vid"])
+}
+
+// changeLines lists the latest version of each fact that changed, new facts first, most recent first.
+func (r *run) changeLines(ctx context.Context, lab *labels, vs []store.Row) error {
+	sorted := append([]store.Row{}, vs...)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		return store.Str(sorted[i], "tx_from") < store.Str(sorted[j], "tx_from")
+	})
+	var order []string
+	latest := map[string]store.Row{}
+	for _, v := range sorted {
+		id := store.Str(v, "id")
+		if _, ok := latest[id]; !ok {
+			order = append(order, id)
+		}
+		latest[id] = v
+	}
+	picks := make([]store.Row, 0, len(order))
+	for _, id := range order {
+		picks = append(picks, latest[id])
+	}
+	sort.SliceStable(picks, func(i, j int) bool {
+		a, b := picks[i], picks[j]
+		if isNew(a) != isNew(b) {
+			return isNew(a)
+		}
+		return store.Str(a, "tx_from") > store.Str(b, "tx_from")
+	})
+	picks = picks[:min(maxCited, len(picks))]
+	ids := make([]string, len(picks))
+	for i, v := range picks {
+		ids[i] = store.Str(v, "id")
+	}
+	got, err := r.rd.byIDs(ctx, ids, "")
+	if err != nil {
+		return err
+	}
+	facts := map[string]Fact{}
+	for _, f := range got {
+		facts[s(f["id"])] = f
+	}
+	for _, v := range picks {
+		r.lines = append(r.lines, r.changeLine(lab, v, facts[store.Str(v, "id")]))
+	}
+	if len(latest) > len(picks) {
+		k := len(latest) - len(picks)
+		pl := "s"
+		if k == 1 {
+			pl = ""
+		}
+		r.notes = append(r.notes, fmt.Sprintf("%d more fact%s changed in this window. The Time screen compares two "+
+			"points in full.", k, pl))
+	}
+	return nil
+}
+
+// changeLine is one change: what happened, when, and the fact as it stands.
+func (r *run) changeLine(lab *labels, v store.Row, f Fact) string {
+	d := lab.fact(store.Map(v, "data"))
+	what := "Learned"
+	if !isNew(v) {
+		what = map[string]string{"superseded": "Ended", "retracted": "Withdrawn", "rejected": "Rejected",
+			"merged": "Merged"}[s(d["state"])]
+		if what == "" {
+			what = "Changed"
+		}
+	}
+	on := nice(store.Str(v, "tx_from"))
+	if f != nil {
+		return fmt.Sprintf("- %s on %s: %s [%d]%s.", what, on, Sentence(f, false), r.cites.n(f, "answer"),
+			periodTail(v))
+	}
+	return fmt.Sprintf("- %s on %s: %s %s %s (no longer on record).", what, on, pyFmt(d["subject"]),
+		pyFmt(d["property"]), pyFmt(d["value"]))
+}
+
+// pair is a (subject, property) pair of an answer.
+type pair struct{ s, p string }
+
+// timelineOf draws bars along valid time for the (subject, property) pairs of the answer, when they are about one
+// subject and at most three properties.
+func (r *run) timelineOf(facts []Fact) (any, error) {
+	pairs, in, cited := pairsOf(facts)
+	subjects := map[string]bool{}
+	for _, p := range pairs {
+		subjects[p.s] = true
+	}
+	if len(pairs) == 0 || len(subjects) > 1 || len(pairs) > 3 {
+		return nil, nil
+	}
+	sid := pairs[0].s
+	ctx := store.WithView(r.ctx, bitemporal.Point{})
+	lab, err := newLabels(ctx, r.a.B.K.Store(), r.o)
+	if err != nil {
+		return nil, err
+	}
+	lanes, err := r.lanes(ctx, lab, sid)
+	if err != nil {
+		return nil, err
+	}
+	var out []any
+	total := 0
+	for _, ln := range lanes {
+		if ln.inverse || !in[pair{sid, ln.pid}] {
+			continue
+		}
+		if bars := barsOf(ln, cited); len(bars) > 0 {
+			total += len(bars)
+			out = append(out, map[string]any{"subject": lab.ent(sid), "property": ln.label, "bars": bars})
+		}
+	}
+	if len(out) == 0 || total < 2 {
+		return nil, nil
+	}
+	return map[string]any{"lanes": out[:min(4, len(out))], "at": nullable(r.vAt), "today": r.tday,
+		"known_at": nullable(r.tx)}, nil
+}
+
+// pairsOf are the (subject, property) pairs of the facts in order, as a list and a set, and the facts' ids.
+func pairsOf(facts []Fact) ([]pair, map[pair]bool, map[string]bool) {
+	var pairs []pair
+	in := map[pair]bool{}
+	cited := map[string]bool{}
+	for _, f := range facts {
+		cited[s(f["id"])] = true
+		k := pair{s(subj(f)["id"]), s(prop(f)["id"])}
+		if k.s != "" && !in[k] {
+			in[k] = true
+			pairs = append(pairs, k)
+		}
+	}
+	return pairs, in, cited
+}
+
+// barsOf are the dated bars of a lane in usable states, marked when cited.
+func barsOf(ln *lane, cited map[string]bool) []any {
+	var bars []any
+	for _, b := range ln.bars {
+		vf, vt := b["valid_from"], b["valid_to"]
+		if !usable[s(b["state"])] || (s(vf) == "" && s(vt) == "") {
+			continue
+		}
+		val := ""
+		if b["value"] != nil {
+			val = search.PyStr(b["value"])
+		}
+		bars = append(bars, map[string]any{"id": b["id"], "value": val, "valid_from": vf, "valid_to": vt,
+			"stance": b["assertion_status"], "state": b["state"], "cited": cited[s(b["id"])]})
+	}
+	return bars
+}
+
+// lane is one property of an entity along valid time.
+type lane struct {
+	pid     string
+	label   string
+	inverse bool
+	bars    []map[string]any
+}
+
+// lanes is the timeline of an entity as believed at tx: one lane per property, one bar per fact version.
+func (r *run) lanes(ctx context.Context, lab *labels, sid string) ([]*lane, error) {
+	st := r.a.B.K.Store()
+	hist, err := st.VersionsOf(ctx, "entities", sid)
+	if err != nil || len(hist) == 0 {
+		return nil, err
+	}
+	vs, err := st.Range(ctx, store.Window{Kind: "assertions", Limit: 200000})
+	if err != nil {
+		return nil, err
+	}
+	byKey := map[string]*lane{}
+	var lanes []*lane
+	for _, v := range vs {
+		d := store.Map(v, "data")
+		if !r.onLane(v, d, sid) {
+			continue
+		}
+		inverse := s(d["object_id"]) == sid && s(d["subject_id"]) != sid
+		k := s(d["property_id"])
+		if inverse {
+			k += "~"
+		}
+		ln := byKey[k]
+		if ln == nil {
+			ln = &lane{pid: s(d["property_id"]), label: lab.prop(s(d["property_id"])), inverse: inverse}
+			byKey[k] = ln
+			lanes = append(lanes, ln)
+		}
+		ln.add(v, lab.fact(d))
+	}
+	for _, ln := range lanes {
+		sort.SliceStable(ln.bars, func(i, j int) bool {
+			a, b := ln.bars[i], ln.bars[j]
+			la, lb := bitemporal.Lo(s(a["valid_from"])), bitemporal.Lo(s(b["valid_from"]))
+			if la != lb {
+				return la < lb
+			}
+			return s(a["tx_from"]) < s(b["tx_from"])
+		})
+	}
+	sort.SliceStable(lanes, func(i, j int) bool {
+		if lanes[i].inverse != lanes[j].inverse {
+			return !lanes[i].inverse
+		}
+		return lanes[i].label < lanes[j].label
+	})
+	return lanes, nil
+}
+
+// onLane tells whether a fact version is about the entity, believed at tx and not merged away.
+func (r *run) onLane(v store.Row, d map[string]any, sid string) bool {
+	if s(d["subject_id"]) != sid && s(d["object_id"]) != sid || s(d["status"]) == "merged" {
+		return false
+	}
+	txTo := store.Str(v, "tx_to")
+	if r.tx == "" {
+		return txTo == ""
+	}
+	return bitemporal.Contains(store.Str(v, "tx_from"), txTo, r.tx)
+}
+
+// add puts a version on the lane as a bar.
+func (ln *lane) add(v store.Row, f map[string]any) {
+	val := f["value"]
+	if ln.inverse {
+		val = f["subject"]
+	}
+	ln.bars = append(ln.bars, map[string]any{"id": v["id"], "valid_from": v["valid_from"], "valid_to": v["valid_to"],
+		"tx_from": v["tx_from"], "value": val, "state": f["state"], "assertion_status": f["assertion_status"]})
+}
