@@ -62,6 +62,38 @@ func (p *Plugin) Generate(ctx context.Context, req *llmv1.GenerateRequest) (*llm
 	return r.Msg, nil
 }
 
+// Stream forwards a chat request as a stream; a plug-in that does not implement Stream answers once, through
+// Generate, as a single done event.
+func (p *Plugin) Stream(ctx context.Context, req *llmv1.GenerateRequest, emit func(*llmv1.StreamEvent) error) error {
+	if !p.Offers(llmv1.Capability_CAPABILITY_GENERATE) {
+		return errNotOffered
+	}
+	st, err := p.client.Stream(ctx, connect.NewRequest(req))
+	if err != nil {
+		return transientIf(err)
+	}
+	defer func() { _ = st.Close() }()
+	sent := false
+	for st.Receive() {
+		sent = true
+		if err := emit(st.Msg()); err != nil {
+			return err
+		}
+	}
+	err = st.Err()
+	if !sent && connect.CodeOf(err) == connect.CodeUnimplemented {
+		r, gerr := p.Generate(ctx, req)
+		if gerr != nil {
+			return gerr
+		}
+		return emit(&llmv1.StreamEvent{Event: &llmv1.StreamEvent_Done{Done: r}})
+	}
+	if err != nil {
+		return transientIf(err)
+	}
+	return nil
+}
+
 // Embed forwards an embedding request.
 func (p *Plugin) Embed(ctx context.Context, req *llmv1.EmbedRequest) (*llmv1.EmbedResponse, error) {
 	if !p.Offers(llmv1.Capability_CAPABILITY_EMBED) {
