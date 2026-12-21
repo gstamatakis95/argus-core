@@ -210,7 +210,8 @@ func demoWork(ctx context.Context, r *review.Review) error {
 	if len(facts) == 0 {
 		return nil
 	}
-	if _, err := r.Assign(ctx, facts, "Tomás Ortiz", "Please check these against the call", "Maria Keller"); err != nil {
+	note := "Please check these against the call"
+	if _, err := r.Assign(ctx, facts, "Tomás Ortiz", note, "Maria Keller"); err != nil {
 		return err
 	}
 	t, err := r.Comment(ctx, "fact", facts[0].ID, "The customer corrects this later in the same call. @[Tomás Ortiz] "+

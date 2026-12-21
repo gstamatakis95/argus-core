@@ -52,6 +52,7 @@ func (g *Gateway) routes() {
 	g.sourceRoutes()
 	g.knowledgeRoutes()
 	g.workbenchRoutes()
+	g.teamRoutes()
 }
 
 // noView are the paths that always read the present.

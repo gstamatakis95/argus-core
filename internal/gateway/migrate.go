@@ -131,7 +131,8 @@ func retypeOne(ctx context.Context, k *knowledge.Knowledge, o *registry.Ontology
 		return err
 	}
 	if len(parts) == 0 {
-		if _, err := st.Update(ctx, knowledge.Entities, expr.Eq("id", id), "", store.Row{"status": "untyped"}); err != nil {
+		vals := store.Row{"status": "untyped"}
+		if _, err := st.Update(ctx, knowledge.Entities, expr.Eq("id", id), "", vals); err != nil {
 			return err
 		}
 	}

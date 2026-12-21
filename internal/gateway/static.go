@@ -50,11 +50,7 @@ func (g *Gateway) health(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	backend := "heuristic"
-	if kset.LLMOn(c.ctx, "extract") && kset.Effective(c.ctx).GetExtraction().GetBackend() == "model" {
-		backend = "model"
-	}
-	return map[string]any{"status": "ok", "version": Version, "backend": backend,
+	return map[string]any{"status": "ok", "version": Version, "backend": backendName(c.ctx),
 		"ontology_version": o.VersionString()}, nil
 }
 
@@ -158,4 +154,12 @@ func (g *Gateway) addNamespace(c *call) (any, error) {
 		}
 	}
 	return g.nsAnswer(c.ctx)
+}
+
+// backendName is the extraction backend the request's settings choose.
+func backendName(ctx context.Context) string {
+	if kset.LLMOn(ctx, "extract") && kset.Effective(ctx).GetExtraction().GetBackend() == "model" {
+		return "model"
+	}
+	return "heuristic"
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/align"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
+	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -286,8 +287,5 @@ func (l lateExtractor) ext() (extraction.Extractor, error) {
 
 // blobDir is where dropped files wait: ARGUS_BLOB_DIR, else a folder under the temp dir.
 func blobDir() string {
-	if v := os.Getenv("ARGUS_BLOB_DIR"); v != "" {
-		return v
-	}
-	return filepath.Join(os.TempDir(), "argus-blobs")
+	return config.Get("BLOB_DIR", filepath.Join(os.TempDir(), "argus-blobs"))
 }

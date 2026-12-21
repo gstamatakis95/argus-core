@@ -78,7 +78,8 @@ func runServer(ctx context.Context, d *gateway.Domains, f *serveFlags) error {
 			slog.Error("upload worker stopped", "err", err)
 		}
 	}()
-	slog.Info("argus serving", "addr", f.addr, "version", version, "ui", "http://"+strings.TrimPrefix(f.addr, "http://"))
+	slog.Info("argus serving", "addr", f.addr, "version", version,
+		"ui", "http://"+strings.TrimPrefix(f.addr, "http://"))
 	err := srv.Serve(ctx, f.addr)
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil

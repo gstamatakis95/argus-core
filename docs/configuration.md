@@ -53,6 +53,10 @@ The Go port ([doc 23](23-go-port.md)) reads `ARGUS_<NAME>` and falls back to the
 | `ARGUS_DATABASE_URL` | none | Postgres, for example `postgres://user@host:5432/argus`. Each domain works in its own schema; the job queue in `argus_ops`. `argus migrate` applies every pending migration. |
 | `ARGUS_TEST_DATABASE_URL` | none | Tests: a Postgres server where each test makes and drops its own schema. Tests that need Postgres are skipped without it. |
 | `ARGUS_ADDR` | `127.0.0.1:8080` | Where `argus serve` listens (gRPC, gRPC-Web, Connect JSON and the health check on one port). |
+| `ARGUS_STATIC_DIR` | empty | `argus serve`: serve the workbench UI from this folder instead of the copy built into the binary (`src/ontosvc/static/app`). |
+| `ARGUS_API_TOKEN` | `ONTOSVC_API_TOKEN` | `argus serve`: an optional bearer token for the REST routes under `/ui`. |
+| `ARGUS_ACCESS` | `ONTOSVC_ACCESS` | `open` or `members`, as for the lab: what `/ui/team/me` reports and the role of an unknown actor. |
+| `ARGUS_BLOB_DIR` | a folder under the temp dir | Where dropped files wait until they are read. |
 | `ARGUS_TENANT` | `default` | The tenant of a single-tenant run. |
 | `ARGUS_NAMESPACE` | `default` | The namespace of a single-tenant run. |
 | `ARGUS_LLM_ROUTES` | empty | Which providers serve each capability or step, first choice first: `generate=anthropic,bedrock;embed=bedrock;judge=anthropic`. A step overrides its capability. |
