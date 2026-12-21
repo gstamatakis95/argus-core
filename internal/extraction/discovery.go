@@ -1,0 +1,280 @@
+// Schema discovery (the port of discovery.py): extract, define, canonicalize, induce hierarchy and constraints,
+// propose. The output is one change set (a diff against the accepted version) whose ops carry support, confidence
+// and evidence; with auto-apply it is live at once and stays open to review.
+//
+// Canonicalisation combines three signals, in the EDC spirit of "define, then match": lexical (normalised
+// labels, aliases, head nouns, embedding neighbours confirmed by the backend), definitional (glossary
+// definitions, "X is a kind of Y" and "also called" statements) and extensional (which instances carry a type
+// word, and which subject-object pairs a predicate connects).
+
+package extraction
+
+import (
+	"context"
+	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/registry"
+)
+
+// Params tune discovery; DefaultParams are the Python defaults.
+type Params struct {
+	MinInstances    int
+	MinDocs         int
+	MinPairs        int
+	SynContainment  float64
+	CoverShare      float64
+	PairOverlap     float64
+	FunctionalShare float64
+	MaxPasses       int
+	EmbedNeighbours float64
+	AutoApply       bool
+	Views           int
+}
+
+// DefaultParams are discovery's defaults.
+func DefaultParams() Params {
+	return Params{MinInstances: 2, MinDocs: 2, MinPairs: 3, SynContainment: 0.8, CoverShare: 0.8, PairOverlap: 0.5,
+		FunctionalShare: 0.95, MaxPasses: 3, EmbedNeighbours: 0.7, AutoApply: true}
+}
+
+// evRow is one evidence entry of an observation or an op.
+type evRow = map[string]any
+
+// typeObs is what was seen of one type word.
+type typeObs struct {
+	labels     *counter[string]
+	inst, docs strset
+	ev         []evRow
+	definition string
+}
+
+// pair is a subject and an object (or value) key.
+type pair [2]string
+
+// predObs is what was seen of one predicate wording.
+type predObs struct {
+	labels   *counter[string]
+	pairs    map[pair]strset
+	pairKeys []pair
+	anyPairs map[pair]bool
+	bySD     map[pair]strset
+	docs     strset
+	ev       []evRow
+	dtypes   *counter[string]
+}
+
+// newPredObs makes an empty predicate observation.
+func newPredObs() *predObs {
+	return &predObs{labels: newCounter[string](), pairs: map[pair]strset{}, anyPairs: map[pair]bool{},
+		bySD: map[pair]strset{}, docs: strset{}, dtypes: newCounter[string]()}
+}
+
+// addPair records that a pair was asserted in a document.
+func (o *predObs) addPair(p pair, doc string) {
+	if _, ok := o.pairs[p]; !ok {
+		o.pairs[p] = strset{}
+		o.pairKeys = append(o.pairKeys, p)
+	}
+	o.pairs[p][doc] = true
+}
+
+// hint is a subclass, synonym or genus statement found in a source.
+type hint struct {
+	kind, a, b string
+	ev         evRow
+}
+
+// rules are the reviewers' rules discovery follows.
+type rules struct {
+	forbidType, forbidProp strset
+	cannot                 map[[2]string]bool
+	must                   [][2]string
+	forceParent            map[string]string
+}
+
+// Discovery is one discovery over a set of documents.
+type Discovery struct {
+	docs     Docs
+	reg      *registry.Store
+	review   knowledge.Review
+	backend  Backend
+	p        Params
+	embedder *textutil.HashEmbedder
+	err      error
+
+	rules
+	sigKeys      bool
+	typeCanon    map[string]string
+	typeParent   map[string]string
+	literalTypes strset
+	droppedTypes strset
+	predCanon    map[string]predCanon
+	predSingle   map[string]bool
+
+	types   map[string]*typeObs
+	surface map[string]*counter[string]
+	entType map[string]*counter[string]
+	rels    map[string]*predObs
+	atts    map[string]*predObs
+	hints   []hint
+
+	cl      map[string]*cluster
+	clOrder []string
+	t2c     map[string]string
+	parent  map[string]string
+	props   []*prop
+	report  map[string]any
+	dxs     []*DocExtraction
+}
+
+// predCanon is a wording's canonical group and its orientation in it.
+type predCanon struct {
+	root string
+	flip bool
+}
+
+// NewDiscovery prepares a discovery; review may be nil (no rules, no review items).
+func NewDiscovery(docs Docs, reg *registry.Store, review knowledge.Review, be Backend, p Params) *Discovery {
+	return &Discovery{docs: docs, reg: reg, review: review, backend: be, p: p,
+		embedder: textutil.NewHashEmbedder(1024)}
+}
+
+// fail keeps the first error a backend step returned.
+func (d *Discovery) fail(err error) {
+	if err != nil && d.err == nil {
+		d.err = err
+	}
+}
+
+// same asks the backend whether two cards are one concept.
+func (d *Discovery) same(ctx context.Context, a, b ConceptCard) (string, float64) {
+	v, c, err := d.backend.SameConcept(ctx, a, b)
+	d.fail(err)
+	if err != nil {
+		return "different", 0
+	}
+	return v, c
+}
+
+// define asks the backend for a definition.
+func (d *Discovery) define(ctx context.Context, card ConceptCard, usages []string) string {
+	s, err := d.backend.Define(ctx, card, usages)
+	d.fail(err)
+	return s
+}
+
+// typesGet returns the observation of a type word, adding it when new (a defaultdict access).
+func (d *Discovery) typesGet(k string) *typeObs {
+	t, ok := d.types[k]
+	if !ok {
+		t = &typeObs{labels: newCounter[string](), inst: strset{}, docs: strset{}}
+		d.types[k] = t
+	}
+	return t
+}
+
+// surf returns the surface forms of an entity key, adding it when new.
+func (d *Discovery) surf(k string) *counter[string] {
+	c, ok := d.surface[k]
+	if !ok {
+		c = newCounter[string]()
+		d.surface[k] = c
+	}
+	return c
+}
+
+// examplesOf lists the most common surface forms of the first three instances.
+func (d *Discovery) examplesOf(inst strset) []string {
+	var out []string
+	for i, e := range inst.sorted() {
+		if i == 3 {
+			break
+		}
+		if s := d.surf(e); s.size() > 0 {
+			k, _, _ := s.top()
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// loadRules reads the reviewers' rules.
+func (d *Discovery) loadRules(ctx context.Context) error {
+	d.rules = rules{forbidType: strset{}, forbidProp: strset{}, cannot: map[[2]string]bool{},
+		forceParent: map[string]string{}}
+	if d.review == nil {
+		return nil
+	}
+	rs, err := d.review.ActiveRules(ctx, "")
+	if err != nil {
+		return err
+	}
+	for _, r := range rs {
+		p := r.Payload
+		s := func(k string) string { v, _ := p[k].(string); return v }
+		switch r.Kind {
+		case "forbid_type", "forbid_term":
+			d.forbidType[textutil.NormLabel(s("label"))] = true
+		case "forbid_property":
+			d.forbidProp[PredKey(s("label"))] = true
+		case "cannot_merge":
+			a, b := textutil.NormLabel(s("a")), textutil.NormLabel(s("b"))
+			d.cannot[[2]string{a, b}], d.cannot[[2]string{b, a}] = true, true
+		case "must_merge":
+			d.must = append(d.must, [2]string{textutil.NormLabel(s("a")), textutil.NormLabel(s("b"))})
+		case "force_parent":
+			d.forceParent[textutil.NormLabel(s("child"))] = textutil.NormLabel(s("parent"))
+		}
+	}
+	return nil
+}
+
+// mayMerge tells whether a rule keeps two type words apart.
+func (d *Discovery) mayMerge(a, b string) bool {
+	return !d.cannot[[2]string{a, b}]
+}
+
+// typeStatement tells whether a predicate key says what kind of thing something is ("X is a Y"): evidence for a
+// class, never a property of its own.
+func typeStatement(k string) bool {
+	switch k {
+	case "a", "an", "kind of", "typ of", "a kind of", "a typ of", "instanc of", "an instanc of", "exampl of",
+		"an exampl of":
+		return true
+	}
+	return false
+}
+
+// CanonicalWording is the label of a predicate, chosen from its surface forms by a rule that does not depend on
+// sampling noise: among the forms used at least half as often as the most frequent one, the shortest, then the
+// first in alphabetical order.
+func CanonicalWording(forms *counter[string]) string {
+	top := 0.0
+	for _, k := range forms.keys {
+		top = max(top, forms.n[k])
+	}
+	best := ""
+	for _, f := range forms.keys {
+		if 2*forms.n[f] < top {
+			continue
+		}
+		if best == "" || wordingLess(f, best) {
+			best = f
+		}
+	}
+	return best
+}
+
+// wordingLess orders wordings by word count, length, then text.
+func wordingLess(a, b string) bool {
+	la, lb := len(strings.Fields(a)), len(strings.Fields(b))
+	if la != lb {
+		return la < lb
+	}
+	if rlen(a) != rlen(b) {
+		return rlen(a) < rlen(b)
+	}
+	return a < b
+}
