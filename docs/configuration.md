@@ -114,7 +114,8 @@ These set the deployment layer of the per-namespace settings ([doc 23](23-go-por
 | `ARGUS_REVIEW_MODE` | `incremental` | `incremental` (nothing waits for a person) or `gated`. |
 | `ARGUS_COMMIT_THRESHOLD` | `0.75` | Confidence at or above which an agent's change is applied without a flag. |
 | `ARGUS_UPLOAD_MAX_MB` | `50` | The largest file the workbench accepts. |
-| `ARGUS_ALIGN_EMBEDDER` | `none` | Embedder for standards alignment; `none` keeps it lexical. |
+| `ARGUS_ALIGN_EMBEDDER` | `none` | Embedder for standards alignment; `none` keeps it lexical (`auto` falls back to it; the Go build has no sentence embedder, so `m2v:` and `st:` models are refused). |
+| `ARGUS_STATE_DIR` | `.ontosvc` | Local state; more standard vocabularies for alignment are read from its `vocab` folder (gzip JSON, the format of the shipped ones). |
 
 ## Telemetry (opt-in, both packages)
 

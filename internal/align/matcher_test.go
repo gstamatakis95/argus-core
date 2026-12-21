@@ -8,11 +8,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 )
 
 // demo reads the ontology the Python heuristic agents learned from a demo corpus.
@@ -147,6 +149,11 @@ func TestMatcherRanksReadsRelationsAndResistsHomonyms(t *testing.T) {
 	if works.Term.ID != "schema:worksFor" || works.Signals.Get("structure") != 1.0 {
 		t.Errorf("from: %+v", works)
 	}
+	checkHomonyms(t, o, res)
+}
+
+// checkHomonyms checks that a ledger account is not a customer and that an outage has no counterpart.
+func checkHomonyms(t *testing.T, o *registry.Ontology, res map[string]*ByVocab) {
 	fibo := res[byLabel(t, o, "class", "account")].Get("fibo")
 	if fibo[0].Term.ID != "cmns-org:Organization" {
 		t.Errorf("fibo account: %s", fibo[0].Term.ID)
@@ -181,7 +188,7 @@ func TestMatcherIsDeterministic(t *testing.T) {
 		}
 		return b.String()
 	}
-	if run() != run() {
+	if a, b := run(), run(); a != b {
 		t.Error("two runs differ")
 	}
 }
@@ -201,7 +208,8 @@ func TestVocabulariesAndSearch(t *testing.T) {
 	if p := reg.Find("schema:Organization").Parents; !reflect.DeepEqual(p, []string{"schema:Thing"}) {
 		t.Errorf("parents %v", p)
 	}
-	if !contains(reg.ByID["fibo"].Ancestors("fibo-fbc-dae-gty:InsurancePolicy", 12), "fibo-fnd-agr-ctr:WrittenContract") {
+	anc := reg.ByID["fibo"].Ancestors("fibo-fbc-dae-gty:InsurancePolicy", 12)
+	if !contains(anc, "fibo-fnd-agr-ctr:WrittenContract") {
 		t.Error("insurance policy is not a written contract")
 	}
 	if m := CheckGold(reg); len(m) > 0 {
@@ -221,5 +229,46 @@ func TestVocabulariesAndSearch(t *testing.T) {
 		if fmt.Sprint(got) != fmt.Sprint(want[q]) {
 			t.Errorf("search %q: got %v want %v", q, got, want[q])
 		}
+	}
+}
+
+// TestAVocabularyCanBeAddedFromAnyRDFFile ports test_a_vocabulary_can_be_added_from_any_rdf_file.
+func TestAVocabularyCanBeAddedFromAnyRDFFile(t *testing.T) {
+	const crm, rdfs = "<https://example.org/crm#", "<http://www.w3.org/2000/01/rdf-schema#"
+	const typ, owl = "<http://www.w3.org/1999/02/22-rdf-syntax-ns#type>", "<http://www.w3.org/2002/07/owl#"
+	nt := strings.Join([]string{
+		crm + "SupportTicket> " + typ + " " + owl + "Class> .",
+		crm + "SupportTicket> " + rdfs + "label> \"support ticket\" .",
+		crm + "SupportTicket> " + rdfs + "comment> \"A record of a customer problem handled by support.\" .",
+		crm + "assignedTo> " + typ + " " + owl + "ObjectProperty> .",
+		crm + "assignedTo> " + rdfs + "label> \"assigned to\" .",
+		crm + "assignedTo> " + rdfs + "domain> " + crm + "SupportTicket> .", ""}, "\n")
+	g, err := rdf.ParseNTriples(nt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := FromGraph(g, "crm", "CRM", "https://example.org/crm#", "crm")
+	if len(v.Terms) != 2 || !reflect.DeepEqual(v.Terms["crm:assignedTo"].Domains, []string{"crm:SupportTicket"}) {
+		t.Fatalf("terms %v", v.Terms)
+	}
+	t.Setenv("ARGUS_STATE_DIR", t.TempDir())
+	if err := Dump(v, filepath.Join(UserDir(), "crm.json.gz")); err != nil {
+		t.Fatal(err)
+	}
+	reg, err := Vocabularies()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reg.Find("crm:SupportTicket") == nil || reg.Find("crm:SupportTicket").Label != "support ticket" {
+		t.Fatal("the added vocabulary is not loaded")
+	}
+	o := demo(t, "saas_support")
+	ix, err := GetIndex("none")
+	if err != nil {
+		t.Fatal(err)
+	}
+	top := NewMatcher(o, ix, nil, 5).Run()[byLabel(t, o, "property", "owner")].Get("crm")
+	if len(top) == 0 || top[0].Term.ID != "crm:assignedTo" || top[0].Confidence < SuggestAt {
+		t.Errorf("owner in crm: %v", top)
 	}
 }

@@ -1,0 +1,206 @@
+// Align: mappings from the learned ontology to standard vocabularies (schema.org, FIBO and any added by the
+// operator), suggested by the offline matcher and decided by people. The Standards screen reads View; Refresh,
+// Decide and BulkAccept are schema-level decisions (ontology.edit, the steward role). Exports with mappings go
+// through RegistryService.Export, which reads Mappings when the two domains run in separate processes.
+syntax = "proto3";
+
+package argus.align.v1;
+
+import "argus/common/v1/common.proto";
+
+option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/align/v1;alignv1";
+
+service AlignService {
+  rpc View(ViewRequest) returns (ViewResponse);
+  rpc Refresh(RefreshRequest) returns (RefreshResponse);
+  rpc Decide(DecideRequest) returns (DecideResponse);
+  rpc BulkAccept(BulkAcceptRequest) returns (BulkAcceptResponse);
+  rpc SearchTerms(SearchTermsRequest) returns (SearchTermsResponse);
+  rpc GetTerm(GetTermRequest) returns (GetTermResponse);
+  rpc ListVocabularies(ListVocabulariesRequest) returns (ListVocabulariesResponse);
+  rpc Mappings(MappingsRequest) returns (MappingsResponse);
+}
+
+message Vocabulary {
+  string id = 1;
+  string name = 2;
+  string version = 3;
+  string license = 4;
+  string homepage = 5;
+  string about = 6;
+  int32 classes = 7;
+  int32 properties = 8;
+}
+
+message Term {
+  string id = 1;  // CURIE, e.g. schema:Organization
+  string iri = 2;
+  string vocab = 3;
+  string kind = 4;  // class | property
+  string label = 5;
+  string comment = 6;
+}
+
+// SlotTerm is one row of a slot joined with its standard term.
+message SlotTerm {
+  string row = 1;
+  string term = 2;
+  string iri = 3;
+  string label = 4;
+  string comment = 5;
+  string vocab = 6;
+  string relation = 7;  // exactMatch | closeMatch | broadMatch | narrowMatch | relatedMatch
+  double confidence = 8;
+  string status = 9;  // suggested | accepted | rejected
+  string origin = 10;  // agent | human
+  repeated string why = 11;
+  map<string, double> signals = 12;
+  optional string decided_by = 13;
+  optional string decided_at = 14;
+  optional string note = 15;
+}
+
+message NoMatch {
+  optional string by = 1;
+  optional string at = 2;
+}
+
+// Slot is one element and one vocabulary.
+message Slot {
+  string state = 1;  // accepted | no_match | suggested | weak | none
+  SlotTerm accepted = 2;
+  NoMatch no_match = 3;
+  SlotTerm suggestion = 4;
+  repeated SlotTerm alternatives = 5;
+  repeated SlotTerm rejected = 6;
+}
+
+message Ref {
+  optional string id = 1;  // unset for the datatype range of a data property
+  string label = 2;
+}
+
+message Element {
+  string id = 1;
+  string kind = 2;  // class | property
+  string label = 3;
+  string definition = 4;
+  repeated string aliases = 5;
+  bool locked = 6;
+  string review = 7;
+  map<string, Slot> slots = 8;  // by vocabulary
+  bool unmatched = 9;  // the last matching run did not see it
+  Ref parent = 10;  // classes
+  int32 depth = 11;  // classes
+  Ref domain = 12;  // properties
+  Ref range = 13;  // properties
+  string pkind = 14;  // properties: object | data
+}
+
+message State {
+  string at = 1;
+  string ontology_version = 2;
+  string embedder = 3;
+  int32 suggestions = 4;
+  map<string, string> vocabularies = 5;  // id -> version
+}
+
+message Counts { map<string, int32> states = 1; }
+
+message Relation {
+  string id = 1;
+  string help = 2;
+}
+
+message ViewRequest {
+  argus.common.v1.Scope scope = 1;
+  argus.common.v1.TimePoint at = 2;
+}
+message ViewResponse {
+  repeated Vocabulary vocabularies = 1;
+  repeated Element elements = 2;
+  map<string, Counts> counts = 3;
+  State state = 4;  // unset before the first matching run
+  int32 stale = 5;
+  double suggest_at = 6;
+  repeated Relation relations = 7;
+}
+
+message RefreshRequest {
+  argus.common.v1.Scope scope = 1;
+  string reviewer = 2;  // default "reviewer"
+}
+message RefreshResponse { State state = 1; }
+
+message DecideRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;  // the class or property
+  string vocab = 3;
+  string action = 4;  // accept | reject | no_match | reset
+  string term = 5;
+  string relation = 6;
+  string note = 7;
+  string reviewer = 8;  // default "reviewer"
+}
+message DecideResponse {
+  string state = 1;
+  string term = 2;
+  string relation = 3;
+}
+
+message BulkAcceptRequest {
+  argus.common.v1.Scope scope = 1;
+  optional double min_confidence = 2;  // default 0.9
+  string vocab = 3;
+  string kind = 4;
+  string reviewer = 5;  // default "reviewer"
+}
+message BulkItem {
+  string element = 1;
+  string term = 2;
+}
+message BulkAcceptResponse {
+  int32 accepted = 1;
+  repeated BulkItem items = 2;
+}
+
+message SearchTermsRequest {
+  string q = 1;
+  string kind = 2;
+  string vocab = 3;
+  int32 limit = 4;  // default 12, at most 40
+}
+message SearchTermsResponse { repeated Term terms = 1; }
+
+message GetTermRequest { string id = 1; }
+message TermRef {
+  string id = 1;
+  string label = 2;
+}
+message GetTermResponse {
+  Term term = 1;
+  repeated TermRef path = 2;
+  repeated TermRef parents = 3;
+  string vocab_name = 4;
+  repeated TermRef properties = 5;  // classes
+  optional int32 more_properties = 6;  // classes
+  optional int32 inherited_properties = 7;  // classes
+  optional int32 children = 8;  // classes
+  repeated TermRef domains = 9;  // properties
+  repeated TermRef ranges = 10;  // properties
+}
+
+message ListVocabulariesRequest {}
+message ListVocabulariesResponse { repeated Vocabulary vocabularies = 1; }
+
+message MappingsRequest {
+  argus.common.v1.Scope scope = 1;
+  string mappings = 2;  // accepted (default) | all
+  argus.common.v1.TimePoint at = 3;
+}
+message Mapping {
+  string element_id = 1;
+  string element_kind = 2;
+  SlotTerm term = 3;
+}
+message MappingsResponse { repeated Mapping mappings = 1; }

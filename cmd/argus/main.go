@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/align"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
@@ -155,7 +156,16 @@ func migrate(ctx context.Context) error {
 	if err := ld.Migrate(ctx, store.Migrations(), llm.Migrations()); err != nil {
 		return err
 	}
-	slog.Info("migrations applied", "schemas", []string{jobs.Schema, settings.Schema, "ingest", llm.Schema})
+	ad, err := db.Open(ctx, u, align.Schema)
+	if err != nil {
+		return err
+	}
+	defer ad.Close()
+	if err := ad.Migrate(ctx, store.Migrations(), align.Migrations()); err != nil {
+		return err
+	}
+	slog.Info("migrations applied", "schemas", []string{jobs.Schema, settings.Schema, "ingest", llm.Schema,
+		align.Schema})
 	return nil
 }
 

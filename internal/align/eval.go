@@ -35,11 +35,11 @@ var Gold = map[string]map[goldKey]map[string]goldSlot{
 		{"class", "bug"}: {},
 		{"class", "competitor"}: {
 			"schema": {{"schema:Organization", "schema:Corporation"}, {}},
-			"fibo": {{"cmns-org:Organization"}, {"cmns-org:FormalOrganization"}},
+			"fibo":   {{"cmns-org:Organization"}, {"cmns-org:FormalOrganization"}},
 		},
 		{"class", "contact"}: {
 			"schema": {{"schema:Person"}, {}},
-			"fibo": {{"fibo-fnd-aap-ppl:Person", "fibo-fnd-aap-ppl:Contact"}, {}},
+			"fibo":   {{"fibo-fnd-aap-ppl:Person", "fibo-fnd-aap-ppl:Contact"}, {}},
 		},
 		{"class", "feature"}: {
 			"fibo": {{}, {"cmns-org:Capability"}},
@@ -49,29 +49,29 @@ var Gold = map[string]map[goldKey]map[string]goldSlot{
 		},
 		{"class", "integration"}: {
 			"schema": {{}, {"schema:SoftwareApplication"}},
-			"fibo": {{}, {"cmns-org:Capability"}},
+			"fibo":   {{}, {"cmns-org:Capability"}},
 		},
-		{"class", "issue"}: {},
+		{"class", "issue"}:  {},
 		{"class", "outage"}: {},
 		{"class", "person"}: {
 			"schema": {{"schema:Person"}, {}},
-			"fibo": {{"fibo-fnd-aap-ppl:Person"}, {}},
+			"fibo":   {{"fibo-fnd-aap-ppl:Person"}, {}},
 		},
 		{"class", "plan"}: {
 			"schema": {{}, {"schema:Offer", "schema:Product", "schema:Service"}},
-			"fibo": {{}, {"fibo-fnd-pas-pas:Product"}},
+			"fibo":   {{}, {"fibo-fnd-pas-pas:Product"}},
 		},
 		{"class", "region"}: {
 			"schema": {{"schema:DefinedRegion", "schema:Place", "schema:AdministrativeArea"}, {}},
-			"fibo": {{"cmns-loc:GeographicRegion", "cmns-loc:Region"}, {"cmns-loc:Territory"}},
+			"fibo":   {{"cmns-loc:GeographicRegion", "cmns-loc:Region"}, {"cmns-loc:Territory"}},
 		},
 		{"class", "support agent"}: {
 			"schema": {{"schema:Person"}, {}},
-			"fibo": {{"fibo-fnd-aap-ppl:Person"}, {"fibo-fnd-org-fm:Employee"}},
+			"fibo":   {{"fibo-fnd-aap-ppl:Person"}, {"fibo-fnd-org-fm:Employee"}},
 		},
 		{"class", "team"}: {
 			"schema": {{}, {"schema:Organization"}},
-			"fibo": {{"cmns-org:OrganizationalSubUnit"}, {"cmns-org:Organization"}},
+			"fibo":   {{"cmns-org:OrganizationalSubUnit"}, {"cmns-org:Organization"}},
 		},
 		{"class", "ticket"}: {},
 		{"property", "account"}: {
@@ -84,27 +84,27 @@ var Gold = map[string]map[goldKey]map[string]goldSlot{
 		{"property", "comparing us with"}: {},
 		{"property", "email"}: {
 			"schema": {{"schema:email"}, {}},
-			"fibo": {{"fibo-fnd-plc-vrt:hasElectronicMailAddress"}, {}},
+			"fibo":   {{"fibo-fnd-plc-vrt:hasElectronicMailAddress"}, {}},
 		},
 		{"property", "filed on"}: {
 			"schema": {{}, {"schema:dateCreated", "schema:dateIssued"}},
 		},
 		{"property", "from"}: {
 			"schema": {{"schema:worksFor"}, {}},
-			"fibo": {{"fibo-fnd-org-fm:isEmployedBy"}, {}},
+			"fibo":   {{"fibo-fnd-org-fm:isEmployedBy"}, {}},
 		},
 		{"property", "job title"}: {
 			"schema": {{"schema:jobTitle"}, {}},
 		},
 		{"property", "monthly price"}: {
 			"schema": {{"schema:price"}, {}},
-			"fibo": {{"fibo-fnd-acc-cur:hasPrice"}, {"fibo-loan-ln-ln:hasCost"}},
+			"fibo":   {{"fibo-fnd-acc-cur:hasPrice"}, {"fibo-loan-ln-ln:hasCost"}},
 		},
 		{"property", "operates out of"}: {
 			"schema": {{"schema:location", "schema:areaServed"}, {}},
-			"fibo": {{}, {"cmns-loc:hasCoverageArea", "cmns-org:isDomiciledIn"}},
+			"fibo":   {{}, {"cmns-loc:hasCoverageArea", "cmns-org:isDomiciledIn"}},
 		},
-		{"property", "owner"}: {},
+		{"property", "owner"}:    {},
 		{"property", "priority"}: {},
 		{"property", "relies on"}: {
 			"fibo": {{}, {"cmns-cxtdsg:uses"}},
@@ -113,20 +113,20 @@ var Gold = map[string]map[goldKey]map[string]goldSlot{
 			"fibo": {{}, {"fibo-fbc-fct-breg:hasRenewalDate"}},
 		},
 		{"property", "seat count"}: {},
-		{"property", "severity"}: {},
+		{"property", "severity"}:   {},
 		{"property", "status"}: {
 			"schema": {{}, {"schema:status"}},
 		},
 		{"property", "subscribes to"}: {},
 		{"property", "team"}: {
 			"schema": {{"schema:memberOf"}, {}},
-			"fibo": {{"cmns-col:isMemberOf"}, {}},
+			"fibo":   {{"cmns-col:isMemberOf"}, {}},
 		},
 	},
 	"insurance_claims": {
 		{"class", "adjuster"}: {
 			"schema": {{}, {"schema:Person"}},
-			"fibo": {{}, {"cmns-pts:Party", "fibo-fnd-org-fm:Employee"}},
+			"fibo":   {{}, {"cmns-pts:Party", "fibo-fnd-org-fm:Employee"}},
 		},
 		{"class", "auto policy"}: {
 			"fibo": {{"fibo-fbc-dae-gty:InsurancePolicy"}, {}},
@@ -148,17 +148,17 @@ var Gold = map[string]map[goldKey]map[string]goldSlot{
 		},
 		{"class", "office"}: {
 			"schema": {{}, {"schema:Place", "schema:LocalBusiness"}},
-			"fibo": {{}, {"fibo-be-le-fbo:Branch", "cmns-loc:Location", "cmns-loc:PhysicalLocation"}},
+			"fibo":   {{}, {"fibo-be-le-fbo:Branch", "cmns-loc:Location", "cmns-loc:PhysicalLocation"}},
 		},
 		{"class", "party"}: {
-			"fibo": {{"cmns-pts:Party"}, {}},
+			"fibo":   {{"cmns-pts:Party"}, {}},
 			"schema": {{}, {"schema:Person", "schema:Organization"}},
 		},
 		{"class", "policy"}: {
 			"fibo": {{"fibo-fbc-dae-gty:InsurancePolicy"}, {}},
 		},
 		{"class", "policyholder"}: {
-			"fibo": {{"fibo-fbc-dae-gty:Policyholder"}, {}},
+			"fibo":   {{"fibo-fbc-dae-gty:Policyholder"}, {}},
 			"schema": {{}, {"schema:Person"}},
 		},
 		{"property", "adjuster"}: {},
@@ -168,21 +168,21 @@ var Gold = map[string]map[goldKey]map[string]goldSlot{
 		{"property", "carries"}: {},
 		{"property", "claim amount"}: {
 			"schema": {{}, {"schema:amount"}},
-			"fibo": {{}, {"fibo-fnd-acc-cur:hasAmount", "fibo-fnd-acc-cur:hasMonetaryAmount"}},
+			"fibo":   {{}, {"fibo-fnd-acc-cur:hasAmount", "fibo-fnd-acc-cur:hasMonetaryAmount"}},
 		},
 		{"property", "deductible"}: {},
 		{"property", "email"}: {
 			"schema": {{"schema:email"}, {}},
-			"fibo": {{"fibo-fnd-plc-vrt:hasElectronicMailAddress"}, {}},
+			"fibo":   {{"fibo-fnd-plc-vrt:hasElectronicMailAddress"}, {}},
 		},
 		{"property", "excludes"}: {},
 		{"property", "expiry date"}: {
 			"schema": {{}, {"schema:expires", "schema:validThrough"}},
-			"fibo": {{"fibo-fnd-arr-doc:hasExpirationDate", "fibo-fbc-fct-breg:hasExpiryDate"}, {}},
+			"fibo":   {{"fibo-fnd-arr-doc:hasExpirationDate", "fibo-fbc-fct-breg:hasExpiryDate"}, {}},
 		},
-		{"property", "invokes"}: {},
+		{"property", "invokes"}:      {},
 		{"property", "made against"}: {},
-		{"property", "made under"}: {},
+		{"property", "made under"}:   {},
 		{"property", "office"}: {
 			"schema": {{"schema:workLocation"}, {}},
 		},
@@ -191,7 +191,7 @@ var Gold = map[string]map[goldKey]map[string]goldSlot{
 		},
 		{"property", "rating"}: {
 			"schema": {{}, {"schema:ratingValue", "schema:aggregateRating"}},
-			"fibo": {{}, {"fibo-fnd-arr-rt:hasRating", "fibo-fnd-arr-rt:hasRatingScore"}},
+			"fibo":   {{}, {"fibo-fnd-arr-rt:hasRating", "fibo-fnd-arr-rt:hasRatingScore"}},
 		},
 		{"property", "status"}: {
 			"schema": {{}, {"schema:status"}},
@@ -253,7 +253,8 @@ func EvalSlots(o *registry.Ontology, domain string, ix *Index) []EvalRow {
 			}
 			if len(cands) > 0 {
 				top := cands[0]
-				r.Top, r.Conf, r.Raw, r.Inherited = top.Term.ID, top.Confidence, top.Raw, top.Signals.Get("inherited") != 0
+				r.Top, r.Conf, r.Raw = top.Term.ID, top.Confidence, top.Raw
+				r.Inherited = top.Signals.Get("inherited") != 0
 				r.Verdict = map[bool]string{true: "true", false: "false"}[contains(s[0], top.Term.ID)]
 				if contains(s[1], top.Term.ID) {
 					r.Verdict = "maybe"

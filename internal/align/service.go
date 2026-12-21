@@ -50,6 +50,9 @@ func Tables() []*store.Table {
 	return []*store.Table{Alignments}
 }
 
+// Schema is the align domain's Postgres schema.
+const Schema = "align"
+
 // NoTerm is the term of a no_match row: a person said this vocabulary has nothing for the element.
 const NoTerm = "-"
 
@@ -489,13 +492,13 @@ type RelationView struct {
 
 // View is the Standards screen: every element with its slots, and the counts per vocabulary and state.
 type View struct {
-	Vocabularies []VocabMeta                `json:"vocabularies"`
-	Elements     []any                      `json:"elements"`
-	Counts       map[string]map[string]int  `json:"counts"`
-	State        *State                     `json:"state"`
-	Stale        int                        `json:"stale"`
-	SuggestAt    float64                    `json:"suggest_at"`
-	Relations    []RelationView             `json:"relations"`
+	Vocabularies []VocabMeta               `json:"vocabularies"`
+	Elements     []any                     `json:"elements"`
+	Counts       map[string]map[string]int `json:"counts"`
+	State        *State                    `json:"state"`
+	Stale        int                       `json:"stale"`
+	SuggestAt    float64                   `json:"suggest_at"`
+	Relations    []RelationView            `json:"relations"`
 }
 
 // refOf names a class of the ontology, nil when it is not one.

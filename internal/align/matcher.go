@@ -609,10 +609,9 @@ func (m *Matcher) name(p *Profile, i int) nameMatch {
 		for _, tn := range m.ix.names[i] {
 			var s float64
 			h := "overlap"
-			switch {
-			case tn == nm.name:
+			if tn == nm.name {
 				s, h = 1.0, "equal"
-			default:
+			} else {
 				s, out.head = m.overlap(p, nm, tn, out.head)
 				if s == 0 && !sharesWord(nm.name, tn) && len([]rune(nm.name)) > 5 && len([]rune(tn)) > 5 {
 					if d := trigramDice(nm.name, tn); d >= 0.72 {
