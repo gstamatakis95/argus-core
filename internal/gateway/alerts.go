@@ -1,0 +1,286 @@
+// The alert routes beside the list, the count and the watch panel (lab/http/alerts.py): scanning now, reading and
+// closing alerts, snoozing and extending them, the caller's watches and their notification preferences. They live
+// under /ui/team, so the team gate names the caller.
+
+package gateway
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/gstamatakis95/argus-core/internal/alerts"
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+)
+
+// alertRoutes registers the alert routes.
+func (g *Gateway) alertRoutes() {
+	g.handle("POST /ui/team/alerts/scan", g.alertScan)
+	g.handle("POST /ui/team/alerts/read", g.alertRead)
+	g.handle("POST /ui/team/alerts/done", g.alertDone)
+	g.handle("GET /ui/team/alerts/watches", g.myWatches)
+	g.handle("POST /ui/team/alerts/watches", g.watch)
+	g.handle("PATCH /ui/team/alerts/watches/{id}", g.patchWatch)
+	g.handle("DELETE /ui/team/alerts/watches/{id}", g.unwatch)
+	g.handle("GET /ui/team/alerts/prefs", g.getPrefs)
+	g.handle("PUT /ui/team/alerts/prefs", g.setPrefs)
+	g.handle("POST /ui/team/alerts/{id}/state", g.alertState)
+	g.handle("POST /ui/team/alerts/{id}/snooze", g.alertSnooze)
+	g.handle("POST /ui/team/alerts/{id}/extend", g.alertExtend)
+}
+
+// alertsOf is the alerts domain of the request's scope.
+func (g *Gateway) alertsOf(c *call) (*alerts.Alerts, error) {
+	return g.D.Alerts.For(c.ctx, scoped(c.ctx))
+}
+
+// alertErr maps the alerts domain's refusals to 403; the rest go through classify.
+func alertErr(err error) error {
+	if errors.Is(err, alerts.ErrForbidden) {
+		return status(http.StatusForbidden, "%s", err.Error())
+	}
+	return err
+}
+
+// alertScan answers POST /ui/team/alerts/scan; today moves the clock for end dates.
+func (g *Gateway) alertScan(c *call) (any, error) {
+	today := c.q("today", "")
+	if today != "" {
+		t, err := bitemporal.NormTime(today)
+		if err != nil {
+			return nil, status(http.StatusBadRequest, "%s", err.Error())
+		}
+		today = t
+	}
+	a, err := g.alertsOf(c)
+	if err != nil {
+		return nil, err
+	}
+	if store.ViewOf(c.ctx) != nil {
+		return map[string]any{"skipped": "looking at the past"}, nil
+	}
+	r, err := a.Scan(c.ctx, alerts.ScanOptions{Today: today})
+	if err != nil {
+		return nil, alertErr(err)
+	}
+	if r.Skipped != "" {
+		return map[string]any{"skipped": r.Skipped}, nil
+	}
+	by := r.ByKind
+	if by == nil {
+		by = map[string]int{}
+	}
+	return map[string]any{"events": r.Events, "alerts": r.Alerts, "by_kind": by}, nil
+}
+
+// idsIn is a body naming alerts; none means all.
+type idsIn struct {
+	IDs []string `json:"ids"`
+}
+
+// alertRead answers POST /ui/team/alerts/read.
+func (g *Gateway) alertRead(c *call) (any, error) {
+	var in idsIn
+	if err := c.decode(&in); err != nil {
+		return nil, err
+	}
+	a, err := g.alertsOf(c)
+	if err != nil {
+		return nil, err
+	}
+	n, err := a.MarkRead(c.ctx, c.actor(), in.IDs)
+	if err != nil {
+		return nil, alertErr(err)
+	}
+	return map[string]any{"read": n}, nil
+}
+
+// alertDone answers POST /ui/team/alerts/done.
+func (g *Gateway) alertDone(c *call) (any, error) {
+	var in idsIn
+	if err := c.decode(&in); err != nil {
+		return nil, err
+	}
+	a, err := g.alertsOf(c)
+	if err != nil {
+		return nil, err
+	}
+	n, err := a.DoneAll(c.ctx, c.actor(), in.IDs)
+	if err != nil {
+		return nil, alertErr(err)
+	}
+	return map[string]any{"done": n}, nil
+}
+
+// myWatches answers GET /ui/team/alerts/watches.
+func (g *Gateway) myWatches(c *call) (any, error) {
+	a, err := g.alertsOf(c)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := a.MyWatches(c.ctx, c.actor())
+	if err != nil {
+		return nil, alertErr(err)
+	}
+	return scopedRows(c.ctx, rows), nil
+}
+
+// watchIn is the body of POST /ui/team/alerts/watches.
+type watchIn struct {
+	Kind       *string  `json:"kind"`
+	ID         *string  `json:"id"`
+	Scope      string   `json:"scope"`
+	Properties []string `json:"properties"`
+	Kinds      []string `json:"kinds"`
+}
+
+// watch answers POST /ui/team/alerts/watches (201).
+func (g *Gateway) watch(c *call) (any, error) {
+	in := watchIn{Scope: "all"}
+	if err := c.decode(&in); err != nil {
+		return nil, err
+	}
+	if in.Kind == nil || in.ID == nil {
+		return nil, status(http.StatusUnprocessableEntity, "kind and id are required")
+	}
+	a, err := g.alertsOf(c)
+	if err != nil {
+		return nil, err
+	}
+	w, err := a.Watch(c.ctx, c.actor(), alerts.WatchIn{Kind: *in.Kind, ID: *in.ID, Scope: in.Scope,
+		Properties: in.Properties, Kinds: in.Kinds})
+	if err != nil {
+		return nil, alertErr(err)
+	}
+	return &Raw{Status: http.StatusCreated, JSON: withScope(c.ctx, w)}, nil
+}
+
+// watchPatchIn is the body of PATCH /ui/team/alerts/watches/{id}.
+type watchPatchIn struct {
+	Scope      *string   `json:"scope"`
+	Properties *[]string `json:"properties"`
+	Kinds      *[]string `json:"kinds"`
+}
+
+// patchWatch answers PATCH /ui/team/alerts/watches/{id}.
+func (g *Gateway) patchWatch(c *call) (any, error) {
+	var in watchPatchIn
+	if err := c.decode(&in); err != nil {
+		return nil, err
+	}
+	a, err := g.alertsOf(c)
+	if err != nil {
+		return nil, err
+	}
+	w, err := a.PatchWatch(c.ctx, c.actor(), c.path("id"), alerts.WatchPatch{Scope: in.Scope,
+		Properties: in.Properties, Kinds: in.Kinds})
+	if err != nil {
+		return nil, alertErr(err)
+	}
+	return withScope(c.ctx, w), nil
+}
+
+// unwatch answers DELETE /ui/team/alerts/watches/{id}.
+func (g *Gateway) unwatch(c *call) (any, error) {
+	a, err := g.alertsOf(c)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.Unwatch(c.ctx, c.actor(), c.path("id")); err != nil {
+		return nil, alertErr(err)
+	}
+	return map[string]any{"removed": c.path("id")}, nil
+}
+
+// getPrefs answers GET /ui/team/alerts/prefs.
+func (g *Gateway) getPrefs(c *call) (any, error) {
+	a, err := g.alertsOf(c)
+	if err != nil {
+		return nil, err
+	}
+	return a.GetPrefs(c.ctx, c.actor())
+}
+
+// prefsIn is the body of PUT /ui/team/alerts/prefs.
+type prefsIn struct {
+	Reviewed *bool `json:"reviewed"`
+	Assigned *bool `json:"assigned"`
+	Owned    *bool `json:"owned"`
+	SoonDays *int  `json:"soon_days"`
+}
+
+// setPrefs answers PUT /ui/team/alerts/prefs.
+func (g *Gateway) setPrefs(c *call) (any, error) {
+	var in prefsIn
+	if err := c.decode(&in); err != nil {
+		return nil, err
+	}
+	a, err := g.alertsOf(c)
+	if err != nil {
+		return nil, err
+	}
+	return a.SetPrefs(c.ctx, c.actor(), alerts.PrefsIn{Reviewed: in.Reviewed, Assigned: in.Assigned, Owned: in.Owned,
+		SoonDays: in.SoonDays})
+}
+
+// alertState answers POST /ui/team/alerts/{id}/state.
+func (g *Gateway) alertState(c *call) (any, error) {
+	var in struct {
+		State *string `json:"state"`
+	}
+	if err := c.decode(&in); err != nil {
+		return nil, err
+	}
+	if in.State == nil {
+		return nil, status(http.StatusUnprocessableEntity, "state is required")
+	}
+	a, err := g.alertsOf(c)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.SetState(c.ctx, c.actor(), c.path("id"), *in.State); err != nil {
+		return nil, alertErr(err)
+	}
+	return map[string]any{"id": c.path("id"), "state": *in.State}, nil
+}
+
+// alertSnooze answers POST /ui/team/alerts/{id}/snooze; 0 days wakes it up.
+func (g *Gateway) alertSnooze(c *call) (any, error) {
+	in := struct {
+		Days int `json:"days"`
+	}{Days: 1}
+	if err := c.decode(&in); err != nil {
+		return nil, err
+	}
+	if in.Days < 0 || in.Days > 90 {
+		return nil, status(http.StatusUnprocessableEntity, "days must be between 0 and 90")
+	}
+	a, err := g.alertsOf(c)
+	if err != nil {
+		return nil, err
+	}
+	until, err := a.Snooze(c.ctx, c.actor(), c.path("id"), in.Days)
+	if err != nil {
+		return nil, alertErr(err)
+	}
+	return map[string]any{"id": c.path("id"), "snoozed_until": nilIfEmpty(until)}, nil
+}
+
+// alertExtend answers POST /ui/team/alerts/{id}/extend: the fact holds longer, or until a source says otherwise.
+func (g *Gateway) alertExtend(c *call) (any, error) {
+	var in struct {
+		ValidTo *string `json:"valid_to"`
+	}
+	if err := c.decode(&in); err != nil {
+		return nil, err
+	}
+	a, err := g.alertsOf(c)
+	if err != nil {
+		return nil, err
+	}
+	fid, vt, err := a.Extend(c.ctx, c.actor(), c.path("id"), deref(in.ValidTo))
+	if err != nil {
+		return nil, alertErr(err)
+	}
+	return map[string]any{"fact_id": fid, "valid_to": nilIfEmpty(vt)}, nil
+}

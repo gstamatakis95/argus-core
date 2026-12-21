@@ -91,4 +91,4 @@ var LearnState = &store.Table{Name: "learn_state", Key: "key", Unversioned: true
 
 // Tables lists every table of the schema.
 var Tables = []*store.Table{Items, Rules, ReviewTags, Members, Comments, Assignments, Owners, Notifications,
-	Proposals, Events, LearnEvents, LearnState}
+	Proposals, Events, LearnEvents, LearnState, SavedViews}

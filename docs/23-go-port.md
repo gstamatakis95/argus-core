@@ -210,6 +210,31 @@ After this PR, the domains are ported in parallel, one PR each. A domain is done
 
 The Python package is deleted only after every domain passes.
 
+## Where the port stands
+
+`argus demo` seeds the same data sets as `ontosvc demo` (`--domain saas_support | insurance_claims | knowledge | temporal`, and `--backdate` for the temporal one). The 11 browser suites run against it in CI (`tools/ui-suites.sh`, one fresh Postgres database per suite).
+
+The gateway serves 142 of the 160 routes in `contracts/ui-api.openapi.json`. The browser suites use none of the 18 that are left, but the Python package stays until they are served or dropped on purpose:
+
+| Area | Routes still served only by Python |
+|---|---|
+| Search | `GET /search`, `GET /search/similar/{id}`, `GET /search/status`, `POST /search/reindex` |
+| Temporal | `GET /temporal/query`, `GET /temporal/export`, `POST /temporal/sparql` |
+| Entities and rules | `POST /entities/merge`, `POST /entities/{id}/retype`, `POST /rules` |
+| Competency questions | `POST /competency-questions`, `POST /competency-questions/run` |
+| Review | `GET /review/items`, `POST /review/calibrate` |
+| Sources and service | `GET /documents`, `POST /sources/sync`, `GET /log`, `GET /metrics` |
+
+Known differences in what is served:
+
+- `POST /runs/{kind}` runs to the end before it answers. Python answers with the queued run unless `wait` is set. `commit_threshold` is ignored.
+- Applying a proposal reports the number of operations in it as `applied` and never lists failures.
+- Drafting a proposal from plain words uses the rules only, with no model path.
+- `/ask/suggest` leaves out `spent_usd` and `budget_usd`.
+- Each domain keeps its own version log. Temporal reads that name no kind merge the knowledge, registry, ingest and review logs, and leave out alerts, alignment and extraction.
+- Path finding runs in process, not as a recursive query.
+- Not ported in evaluation: `eval-valid-time` (it needs a model), the benchmark report charts and the benchmark audit.
+
 ## Running it
 
 ```sh

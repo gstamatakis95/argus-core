@@ -161,6 +161,13 @@ func (s *Store) Acting(ctx context.Context, kind, author, reason string, atomic 
 	return context.WithValue(ctx, actorKey{}, &a)
 }
 
+// Backdated returns a context whose writes all carry the transaction time tx, written by the system under the
+// given author (evals/replay.clock). For seeding demos and tests only: callers keep the times they give in
+// increasing order.
+func Backdated(ctx context.Context, author, tx string) context.Context {
+	return context.WithValue(ctx, actorKey{}, &Actor{Kind: "system", Author: author, tx: tx})
+}
+
 // TxOf returns the transaction time an atomic Acting context fixes for its writes, empty when there is none.
 func TxOf(ctx context.Context) string {
 	if a := actorOf(ctx); a != nil {

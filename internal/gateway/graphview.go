@@ -1,0 +1,535 @@
+// The instance graph of the workbench (graphview.py, routes under /ui/instances): entities as nodes, the facts
+// that link two entities as edges, folded into one edge per subject, property and object. Every answer is a
+// bounded slice: the most connected entities that pass the filters, or the neighbourhood of the focused ones.
+
+package gateway
+
+import (
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/search"
+)
+
+// maxGraphNodes is the most nodes one answer draws.
+const maxGraphNodes = 800
+
+// reviewOrder ranks review tags, the least trusted first: an edge shows the least trusted of its facts.
+var reviewOrder = map[string]int{"REJECTED": 0, "UNREVIEWED": 1, "REVIEWED": 2, "ACCEPTED": 3}
+
+// graphRoutes registers the routes of the graph view.
+func (g *Gateway) graphRoutes() {
+	g.handle("GET /ui/instances/graph", g.instanceGraph)
+	g.handle("GET /ui/instances/facts", g.instanceFacts)
+	g.handle("GET /ui/instances/paths", g.instancePaths)
+}
+
+// csvList splits a comma-separated parameter, dropping empty parts.
+func csvList(v string) []string {
+	out := []string{}
+	for _, x := range strings.Split(v, ",") {
+		if x != "" {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// setOf is a set of strings.
+func setOf(xs []string) map[string]bool {
+	out := map[string]bool{}
+	for _, x := range xs {
+		out[x] = true
+	}
+	return out
+}
+
+// round2 rounds as Python's round(x, 2) does.
+func round2(x float64) float64 {
+	v, _ := strconv.ParseFloat(strconv.FormatFloat(x, 'f', 2, 64), 64)
+	return v
+}
+
+// graphQuery is what a graph request asks for.
+type graphQuery struct {
+	focus   []string
+	depth   int
+	classes map[string]bool
+	props   map[string]bool
+	want    map[string]bool
+	minConf float64
+	flagged bool
+	hidden  map[string]bool
+	limit   int
+}
+
+// graphQueryOf reads the graph parameters.
+func (w *wb) graphQueryOf(c *call) (*graphQuery, error) {
+	depth, err := c.qint("depth", 1)
+	if err != nil {
+		return nil, err
+	}
+	limit, err := c.qint("limit", 150)
+	if err != nil {
+		return nil, err
+	}
+	q := &graphQuery{depth: 1, limit: max(2, min(maxGraphNodes, limit)), props: setOf(csvList(c.q("property_id", ""))),
+		want: map[string]bool{}, hidden: setOf(csvList(c.q("hide", ""))), flagged: c.qbool("flagged", false)}
+	if depth >= 2 {
+		q.depth = 2
+	}
+	if f := qfloat(c, "min_conf"); f != nil {
+		q.minConf = *f
+	}
+	for _, r := range csvList(c.q("review", "")) {
+		q.want[strings.ToUpper(r)] = true
+	}
+	if cid := c.q("class_id", ""); cid != "" {
+		q.classes = map[string]bool{}
+		for _, x := range csvList(cid) {
+			q.classes[x] = true
+			for _, d := range w.o.Descendants(x) {
+				q.classes[d] = true
+			}
+		}
+	}
+	for _, f := range csvList(c.q("focus", "")) {
+		if e := search.Resolve(w.c.Ents, f); e != nil && !contains(q.focus, store.Str(e, "id")) {
+			q.focus = append(q.focus, store.Str(e, "id"))
+		}
+	}
+	return q, nil
+}
+
+// graphEdge is one edge: the facts between two entities under one property.
+type graphEdge struct {
+	m     map[string]any
+	facts []string
+}
+
+// graphBuild is the graph as it is folded together.
+type graphBuild struct {
+	w      *wb
+	q      *graphQuery
+	keep   map[string]bool
+	edges  map[string]*graphEdge
+	order  []string
+	byProp counter
+	adj    map[string]map[string]bool
+	nodes  []string
+}
+
+// okNode tells whether an entity passes the node filters.
+func (b *graphBuild) okNode(id string) bool {
+	if b.keep[id] {
+		return true
+	}
+	return !b.q.hidden[id] && (b.q.classes == nil || b.q.classes[store.Str(b.w.c.Ents[id], "class_id")])
+}
+
+// passes tells whether a fact passes the edge filters, with its tag, confidence and whether it is flagged.
+func (b *graphBuild) passes(a store.Row) (string, float64, bool, bool) {
+	tag := b.w.tagOf(a)
+	conf := 1.0
+	if a["confidence"] != nil {
+		conf = store.Float(a, "confidence")
+	}
+	flagged := truthyValue(store.Map(a, "features")["flagged"]) && tag == "UNREVIEWED"
+	if (len(b.q.want) > 0 && !b.q.want[tag]) || conf < b.q.minConf || (b.q.flagged && !flagged) {
+		return tag, conf, flagged, false
+	}
+	return tag, conf, flagged, true
+}
+
+// add folds one fact into its edge.
+func (b *graphBuild) add(a store.Row) {
+	s := search.Resolve(b.w.c.Ents, store.Str(a, "subject_id"))
+	ob := search.Resolve(b.w.c.Ents, store.Str(a, "object_id"))
+	if s == nil || ob == nil || store.Str(s, "id") == store.Str(ob, "id") {
+		return
+	}
+	tag, conf, flagged, ok := b.passes(a)
+	sid, oid, pid := store.Str(s, "id"), store.Str(ob, "id"), store.Str(a, "property_id")
+	if !ok || !b.okNode(sid) || !b.okNode(oid) {
+		return
+	}
+	b.byProp.add(pid)
+	if len(b.q.props) > 0 && !b.q.props[pid] {
+		return
+	}
+	k := sid + "|" + pid + "|" + oid
+	e := b.edges[k]
+	if e == nil {
+		label := pid
+		if p, ok := b.w.o.Properties[pid]; ok {
+			label = p.Label
+		}
+		e = &graphEdge{m: map[string]any{"id": k, "source": sid, "target": oid, "property_id": pid, "label": label,
+			"confidence": 0.0, "review": "ACCEPTED", "flagged": false, "stance": a["assertion_status"]}}
+		b.edges[k] = e
+		b.order = append(b.order, k)
+	}
+	e.facts = append(e.facts, store.Str(a, "id"))
+	e.m["confidence"] = max(e.m["confidence"].(float64), round2(conf))
+	e.m["flagged"] = e.m["flagged"].(bool) || flagged
+	if reviewOrder[tag] < reviewOrder[e.m["review"].(string)] {
+		e.m["review"] = tag
+	}
+	if store.Str(a, "assertion_status") == "asserted" {
+		e.m["stance"] = "asserted"
+	}
+}
+
+// link records the adjacency of every edge, nodes in the order they first appear.
+func (b *graphBuild) link() {
+	b.adj = map[string]map[string]bool{}
+	touch := func(x, y string) {
+		if b.adj[x] == nil {
+			b.adj[x] = map[string]bool{}
+			b.nodes = append(b.nodes, x)
+		}
+		b.adj[x][y] = true
+	}
+	for _, k := range b.order {
+		e := b.edges[k].m
+		touch(e["source"].(string), e["target"].(string))
+		touch(e["target"].(string), e["source"].(string))
+	}
+}
+
+// rank orders entities by how many neighbours they have, then by name.
+func (b *graphBuild) rank(ids []string) []string {
+	out := append([]string(nil), ids...)
+	sort.SliceStable(out, func(i, j int) bool {
+		di, dj := len(b.adj[out[i]]), len(b.adj[out[j]])
+		if di != dj {
+			return di > dj
+		}
+		return lower(store.Str(b.w.c.Ents[out[i]], "name")) < lower(store.Str(b.w.c.Ents[out[j]], "name"))
+	})
+	return out
+}
+
+// neighbours lists an entity's neighbours in the order they were linked.
+func (b *graphBuild) neighbours(n string) []string {
+	out := []string{}
+	for _, m := range b.nodes {
+		if b.adj[n][m] {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// choose picks the nodes to draw and how many could be reached.
+func (b *graphBuild) choose() ([]string, int) {
+	if len(b.q.focus) == 0 {
+		r := b.rank(b.nodes)
+		return r[:min(b.q.limit, len(r))], len(b.nodes)
+	}
+	chosen := append([]string(nil), b.q.focus...)
+	seen := setOf(chosen)
+	ring := append([]string(nil), b.q.focus...)
+	for range b.q.depth {
+		var next []string
+		for _, n := range ring {
+			for _, m := range b.rank(b.neighbours(n)) {
+				if !seen[m] {
+					seen[m] = true
+					next = append(next, m)
+				}
+			}
+		}
+		chosen = append(chosen, next...)
+		ring = next
+	}
+	return chosen[:min(len(chosen), max(b.q.limit, len(b.q.focus)))], len(seen)
+}
+
+// instanceGraph answers GET /ui/instances/graph.
+func (g *Gateway) instanceGraph(c *call) (any, error) {
+	w, err := g.load(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	q, err := w.graphQueryOf(c)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := w.rows(knowledge.Assertions, expr.In("status", "committed", "pending"), expr.Asc("created_at"),
+		expr.Asc("id"))
+	if err != nil {
+		return nil, err
+	}
+	b := &graphBuild{w: w, q: q, keep: setOf(q.focus), edges: map[string]*graphEdge{}}
+	for _, a := range rows {
+		if store.Str(a, "object_id") != "" {
+			b.add(a)
+		}
+	}
+	b.link()
+	return b.answer(), nil
+}
+
+// answer is the graph as the screen reads it.
+func (b *graphBuild) answer() map[string]any {
+	chosen, reachable := b.choose()
+	shown := setOf(chosen)
+	nfacts := 0
+	edges := []map[string]any{}
+	for _, k := range b.order {
+		e := b.edges[k]
+		nfacts += len(e.facts)
+		if shown[e.m["source"].(string)] && shown[e.m["target"].(string)] {
+			e.m["count"] = len(e.facts)
+			e.m["facts"] = e.facts[:min(25, len(e.facts))]
+			edges = append(edges, e.m)
+		}
+	}
+	sort.SliceStable(edges, func(i, j int) bool { return edges[i]["id"].(string) < edges[j]["id"].(string) })
+	nodes, byClass := b.nodeViews(chosen, shown)
+	focus := []map[string]any{}
+	for _, f := range b.q.focus {
+		focus = append(focus, map[string]any{"id": f, "name": b.w.c.Ents[f]["name"]})
+	}
+	return map[string]any{"nodes": nodes, "edges": edges,
+		"total":     map[string]any{"nodes": len(b.nodes), "edges": len(b.edges), "facts": nfacts},
+		"truncated": len(shown) < reachable, "reachable": reachable, "focus": focus,
+		"facets": map[string]any{"class": b.classFacet(byClass), "property": b.propertyFacet()}}
+}
+
+// nodeViews are the drawn nodes, with how many of each class are drawn.
+func (b *graphBuild) nodeViews(chosen []string, shown map[string]bool) ([]map[string]any, map[string]int) {
+	focus := setOf(b.q.focus)
+	byClass := map[string]int{}
+	nodes := []map[string]any{}
+	for _, n := range chosen {
+		e := b.w.c.Ents[n]
+		cid := store.Str(e, "class_id")
+		byClass[cid]++
+		more := 0
+		for m := range b.adj[n] {
+			if !shown[m] {
+				more++
+			}
+		}
+		nodes = append(nodes, map[string]any{"id": n, "name": e["name"], "class_id": e["class_id"],
+			"class": b.w.className(cid), "review": b.w.tagOf(e), "degree": len(b.adj[n]), "more": more,
+			"focus": focus[n]})
+	}
+	return nodes, byClass
+}
+
+// classFacet counts the linked entities by class, most first.
+func (b *graphBuild) classFacet(shown map[string]int) []map[string]any {
+	var all counter
+	for _, n := range b.nodes {
+		all.add(store.Str(b.w.c.Ents[n], "class_id"))
+	}
+	out := []map[string]any{}
+	for _, k := range all.common() {
+		label := k
+		if c, ok := b.w.o.Classes[k]; ok {
+			label = c.Label
+		}
+		out = append(out, map[string]any{"id": k, "label": label, "n": all.n[k], "shown": shown[k]})
+	}
+	return out
+}
+
+// propertyFacet counts the facts that passed the filters by property, most first.
+func (b *graphBuild) propertyFacet() []map[string]any {
+	out := []map[string]any{}
+	for _, k := range b.byProp.common() {
+		label := k
+		if p, ok := b.w.o.Properties[k]; ok {
+			label = p.Label
+		}
+		out = append(out, map[string]any{"id": k, "label": label, "n": b.byProp.n[k]})
+	}
+	return out
+}
+
+// instanceFacts answers GET /ui/instances/facts: the facts behind an edge, at most 25.
+func (g *Gateway) instanceFacts(c *call) (any, error) {
+	want := csvList(c.q("ids", ""))
+	want = want[:min(25, len(want))]
+	w, err := g.load(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	ev, err := w.evidence(want)
+	if err != nil {
+		return nil, err
+	}
+	out := []map[string]any{}
+	for _, fid := range want {
+		a, err := w.k.Store().Get(c.ctx, knowledge.Assertions, fid)
+		if err != nil {
+			return nil, err
+		}
+		if a != nil {
+			out = append(out, w.factWithEvidence(a, ev))
+		}
+	}
+	return out, nil
+}
+
+// pathEdge is one step of the walk: the fact and the entity at its other end.
+type pathEdge struct {
+	fact, other string
+}
+
+// pathStep is a node of the walk with the facts that led to it.
+type pathStep struct {
+	node string
+	path []string
+}
+
+// instancePaths answers GET /ui/instances/paths: the shortest chains of live facts between two entities.
+func (g *Gateway) instancePaths(c *call) (any, error) {
+	w, err := g.load(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	hops, err := c.qint("max_hops", 4)
+	if err != nil {
+		return nil, err
+	}
+	limit, err := c.qint("limit", 3)
+	if err != nil {
+		return nil, err
+	}
+	a, b := c.q("a", ""), c.q("b", "")
+	ea, eb := search.Resolve(w.c.Ents, a), search.Resolve(w.c.Ents, b)
+	if ea == nil || eb == nil {
+		missing := a
+		if ea != nil {
+			missing = b
+		}
+		return nil, status(http.StatusNotFound, "not found: '%s'", missing)
+	}
+	hops = max(1, min(hops, 6))
+	chains, err := w.walk(store.Str(ea, "id"), store.Str(eb, "id"), hops, max(1, min(limit, 10)))
+	if err != nil {
+		return nil, err
+	}
+	paths, err := w.pathViews(store.Str(ea, "id"), chains)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"from": map[string]any{"id": ea["id"], "name": ea["name"]},
+		"to": map[string]any{"id": eb["id"], "name": eb["name"]}, "max_hops": hops, "engine": "in-process",
+		"paths": paths}, nil
+}
+
+// walk is a breadth-first search over the live facts, in either direction, stopping at the first depth that
+// reaches b.
+func (w *wb) walk(a, b string, hops, limit int) ([][]string, error) {
+	rows, err := w.rows(knowledge.Assertions, expr.In("status", "committed", "pending"), expr.Asc("created_at"),
+		expr.Asc("id"))
+	if err != nil {
+		return nil, err
+	}
+	adj := map[string][]pathEdge{}
+	for _, f := range rows {
+		s, o := store.Str(f, "subject_id"), store.Str(f, "object_id")
+		if o == "" {
+			continue
+		}
+		adj[s] = append(adj[s], pathEdge{store.Str(f, "id"), o})
+		adj[o] = append(adj[o], pathEdge{store.Str(f, "id"), s})
+	}
+	var chains [][]string
+	frontier, seen := []pathStep{{node: a}}, map[string]int{a: 0}
+	for depth := range hops {
+		var next []pathStep
+		for _, st := range frontier {
+			for _, e := range adj[st.node] {
+				p := append(append([]string(nil), st.path...), e.fact)
+				d, ok := seen[e.other]
+				switch {
+				case e.other == b:
+					chains = append(chains, p)
+				case (!ok || d >= depth+1) && e.other != a:
+					seen[e.other] = depth + 1
+					next = append(next, pathStep{e.other, p})
+				}
+			}
+		}
+		if len(chains) > 0 {
+			break
+		}
+		frontier = next
+	}
+	return chains[:min(limit, len(chains))], nil
+}
+
+// pathViews describes each chain step by step, with a quote for each.
+func (w *wb) pathViews(from string, chains [][]string) ([]map[string]any, error) {
+	ids := map[string]bool{}
+	for _, ch := range chains {
+		for _, f := range ch {
+			ids[f] = true
+		}
+	}
+	want := make([]string, 0, len(ids))
+	for f := range ids {
+		want = append(want, f)
+	}
+	sort.Strings(want)
+	ev, err := w.evidence(want)
+	if err != nil {
+		return nil, err
+	}
+	facts := map[string]map[string]any{}
+	for _, fid := range want {
+		row, err := w.k.Store().Get(w.ctx, knowledge.Assertions, fid)
+		if err != nil {
+			return nil, err
+		}
+		if row != nil {
+			facts[fid] = w.factWithEvidence(row, ev)
+		}
+	}
+	out := []map[string]any{}
+	for _, ch := range chains {
+		if steps, ok := pathSteps(from, ch, facts); ok {
+			out = append(out, map[string]any{"hops": len(steps), "steps": steps})
+		}
+	}
+	return out, nil
+}
+
+// pathSteps describes one chain; false when one of its facts is gone.
+func pathSteps(at string, chain []string, facts map[string]map[string]any) ([]map[string]any, bool) {
+	steps := []map[string]any{}
+	for _, fid := range chain {
+		f, ok := facts[fid]
+		if !ok {
+			return nil, false
+		}
+		subj, _ := f["subject"].(map[string]any)
+		obj, _ := f["object"].(map[string]any)
+		forward := subj["id"] == at
+		if forward {
+			at, _ = obj["id"].(string)
+		} else {
+			at, _ = subj["id"].(string)
+		}
+		var quote any
+		if ev, _ := f["evidence"].([]map[string]any); len(ev) > 0 && ev[0] != nil {
+			quote = ev[0]["quote"]
+		}
+		prop, _ := f["property"].(map[string]any)
+		steps = append(steps, map[string]any{"fact": fid, "subject": subj["name"], "property": prop["label"],
+			"object": obj["name"], "forward": forward, "review": f["review"], "confidence": f["confidence"],
+			"quote": quote})
+	}
+	return steps, true
+}

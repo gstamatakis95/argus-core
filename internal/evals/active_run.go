@@ -502,7 +502,7 @@ func cachedWorld(ctx context.Context, pe *pipeline.Env, d string, s int, noisy b
 			}
 		}
 	}
-	w, err := BuildActiveWorld(pe, ctx, d, s, noisy)
+	w, err := BuildActiveWorld(ctx, pe, d, s, noisy)
 	if err != nil || file == "" {
 		return w, err
 	}
