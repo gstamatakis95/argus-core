@@ -9,6 +9,7 @@ Docs 01 to 03 are Markdown snapshots of the three design docs, exported after th
 | Doc | Snapshot | Live doc |
 | --- | --- | --- |
 | **Design overview, current (21 Dec 2026)**: the system at a glance, decided / built / pending, data model, bitemporal model, what lives where (Postgres/Citus, Elasticsearch, Redis), outbox relay, read paths, graph queries without a graph database, scaling path, no batch jobs, local k8s and Cloudflare, the Wikipedia demo, what changes in the code, decision log | [00-design-overview.md](00-design-overview.md) | [page](https://claude.ai/artifact/GCLvu4dzAGHTvfK6wmwSpL) |
+| Using `ontosvc`: every CLI command, the review API, evaluations, Claude and cloud credentials, code layout (moved from the top-level README) | [usage.md](usage.md) | |
 | Survey and algorithm design | [01-survey-and-algorithm-design.md](01-survey-and-algorithm-design.md) | [link](https://claude.ai/artifact/Sp3aVWZMKSLCFPeVzVeB3A) |
 | Formal evaluation criteria (authority on metrics and gates) | [02-evaluation-criteria.md](02-evaluation-criteria.md) | [link](https://claude.ai/artifact/AfTpZnqvtcjXtPfkyFdvry) |
 | Architecture (storage section superseded by 00) | [03-architecture.md](03-architecture.md) | [link](https://claude.ai/artifact/8Yamxr1exRUpgG9oYx8wAi) |

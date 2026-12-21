@@ -1,162 +1,81 @@
 # ontology-1
 
-A service that extracts an ontology (classes, relations, attributes, constraints) and its instances from customer call transcripts and wiki pages, and lets people correct both. Nothing waits for a person: the schema and the facts are available as soon as a run finishes, tagged UNREVIEWED. People fix, modify, resolve and update afterwards. What they touch is locked against later agent runs, and each correction becomes a rule, so the same mistake is not made twice.
+**Turn calls, documents and wiki pages into a living knowledge graph that your team can correct.**
+
+Agents read your sources, work out the ontology (the kinds of things, their properties and how they relate), and fill it with facts. Each fact points back to the sentence it came from. Nothing waits for a person: results are usable straight away, and people fix them whenever they have time. Every correction is locked against the agents and teaches them, so the same mistake is not made twice.
+
+![The graph of a sample knowledge base in the workbench](docs/img/workbench/graph-whole.png)
+
+## What you get
+
+- **An ontology that builds itself.** Classes, relations, attributes and constraints are discovered from the text, with or without a seed schema.
+- **Facts with receipts.** Every fact keeps the exact quote, speaker and source it came from.
+- **Two kinds of time.** Every fact records when it was true in the world and when we learned it. You can ask "what was true in March?" and "what did we believe on 1 April?".
+- **A workbench for people.** Browse, search, edit, merge and review. The review queue learns from every verdict.
+- **Answers in plain words.** The Ask screen answers questions using only facts on record, and quotes the source sentence for each one.
+- **Standards and exports.** Align the ontology to schema.org and FIBO, then export OWL, SHACL, LinkML, JSON Schema or JSON-LD. Agents can use it as MCP tools.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/img/ask/02-a-day-in-the-world.png" alt="Ask screen"><br><b>Ask</b>: cited answers on both time axes</td>
+<td width="50%"><img src="docs/img/timeline/timeline-world.png" alt="Timeline screen"><br><b>Timeline</b>: replay the graph as it was, and as we knew it</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/img/drop/02-progress.png" alt="Dropping files"><br><b>Drop files</b>: PDF, Word, slides, Markdown, HTML are read and extracted in the background</td>
+<td width="50%"><img src="docs/img/workbench/entity.png" alt="Entity page"><br><b>Entity page</b>: every fact with its quote and review status</td>
+</tr>
+</table>
+
+## How it works
 
 ```mermaid
 flowchart LR
-  T["Call transcripts<br/>(.json .vtt .srt .txt)"] --> I[Ingest and segment]
-  P["Wiki pages<br/>(.html .json, Confluence sync)"] --> I
-  I --> D["Discovery loop<br/>finds schema changes"]
-  I --> Q["Population loop<br/>extracts facts"]
-  D -- applied at once --> O[("Versioned ontology<br/>append-only op log")]
-  O --> Q
-  Q -- available at once --> G[("Instance graph<br/>every item tagged UNREVIEWED,<br/>REVIEWED, ACCEPTED or REJECTED")]
-  O --> X["API, OWL, SHACL, LinkML,<br/>JSON Schema, MCP"]
-  G --> X
-  R(["People, whenever they have time"]) -- "fix, rename, merge, remove" --> O
-  R -- "confirm, edit, reject" --> G
-  R -- corrections --> L["Locks and learned rules"]
-  L --> D
-  L --> Q
+  S["Calls, files,<br/>wiki pages"] --> A["Agents<br/>discover the schema,<br/>extract the facts"]
+  A -- "usable at once,<br/>tagged UNREVIEWED" --> G[("Bitemporal<br/>knowledge graph")]
+  G --> U["Workbench, Ask,<br/>API, MCP, exports"]
+  P(["People"]) -- "fix, merge, accept, reject" --> G
+  G -- "locks and learned rules" --> A
 ```
+
+## Try it in two minutes
+
+You need Python 3.11 or newer. No API key and no database are required: the demo uses an offline extraction backend and an embedded SQLite file.
+
+```bash
+git clone https://github.com/gstamatakis95/ontology-1 && cd ontology-1
+python -m venv .venv && . .venv/bin/activate
+pip install -e .
+ontosvc demo            # loads sample calls and pages, runs both agents, opens http://127.0.0.1:8000
+```
+
+Then drag your own files onto the window, or feed it a folder:
+
+```bash
+ontosvc ingest path/to/transcripts-or-pages   # .json .vtt .srt .txt .md .html .pdf .docx .pptx
+ontosvc discover && ontosvc populate
+ontosvc serve
+```
+
+To use Claude for extraction, run `pip install -e ".[claude]"` and set `ONTOSVC_BACKEND=claude` with your Anthropic credentials. Vertex and Bedrock also work. Spend is capped by `ONTOSVC_BUDGET_USD`. See [Running with Claude](docs/usage.md#running-with-claude).
+
+## How good is it
+
+Scores so far come from synthetic gold data and five public benchmarks, not from real customer calls. On synthetic data with the Claude backend, every hard release gate passes and strict triple F1 is 0.99 to 1.00. On public benchmarks, zero-shot results match or beat the published baselines on Text2KGBench (0.42 against 0.30) and Re-DocRED (0.27 against 0.19). Details: [evaluation report](docs/05-evaluation-report.md) and [public benchmarks](docs/07-public-benchmarks.md).
 
 ## Status
 
-Read this before trusting any number.
+The service, the workbench and the evaluations above are built and tested. Today the code stores data in SQLite or Neo4j. The planned production setup is Postgres with OpenSearch, run locally on Kubernetes and hosted on AWS. That work is planned, not built: see the [design overview](docs/00-design-overview.md).
 
-- **Design change, 21 December 2026:** no graph database. The target store is Postgres (single, then Citus) with Elasticsearch for text and vector search, synced by an outbox relay without Kafka. The code below still runs on Neo4j until that move is built. Current design: [docs/00-design-overview.md](docs/00-design-overview.md).
-- Everything in the list under "What is here" is implemented and covered by tests. CI runs the suite twice: on the embedded SQLite store and with every store in Neo4j.
-- Scores exist for two backends on **synthetic gold data**, and for the Claude backend on five public benchmarks: the offline heuristic backend and the live Claude backend (Haiku 5.5, Opus 5.5, Fable 5.2 as judge). They prove the pipeline, the store, the review loop and the evaluation harness work end to end. Neither tells you how the service does on real calls; no real data is available.
-- **Claude backend, live, synthetic data (rerun 16 December 2026 with consensus discovery):** every hard gate passes on all four runs. Insurance passes 21 of 21 gates on both splits, SaaS 20 of 21. Strict triple F1 against the gold schema is 0.99 to 1.00 with no hallucinated fact. Seed stability of schema edges, which failed everywhere before (0.52 to 0.65 against 0.85), is now 0.93 on SaaS and 0.87 on insurance: discovery takes three independent readings of the corpus and keeps what a majority agrees on ([docs/09-consensus-discovery.md](docs/09-consensus-discovery.md)). Still failing: question coverage on SaaS (0.77 against 0.80).
-- **Public benchmarks, live (16 December 2026), zero-shot:** DialogRE F1 0.66 with pairs given and 0.53 end to end; Re-DocRED 0.27 (best published zero-shot 0.19, supervised 0.80); Text2KGBench 0.42 (published baseline 0.30) with no hallucination; LLMs4OL taxonomy 0.59 on MatOnto and 0.95 on schema.org; Schema-Guided Dialogue slot F1 0.68 and value F1 0.81. Protocol, caveats and sources: [docs/07-public-benchmarks.md](docs/07-public-benchmarks.md).
-- All live runs together cost $96.33 of the $100 cap.
-- Heuristic backend: all 21 gates on the SaaS domain and 19 of 21 on insurance. Details for both are in [docs/05-evaluation-report.md](docs/05-evaluation-report.md).
-- Not built: see the list at the end of [docs/04-implementation.md](docs/04-implementation.md).
+## Learn more
 
-## Quick start
-
-```bash
-python -m venv .venv && . .venv/bin/activate
-pip install -e ".[dev,neo4j,claude,mcp,report]"
-pytest -q
-
-ontosvc gold generate                 # synthetic gold sets into data/gold
-ontosvc ingest path/to/transcripts-or-pages   # also .pdf, .docx, .pptx, .md
-ontosvc discover                      # finds schema changes and applies them
-ontosvc populate                      # extracts facts, available at once
-ontosvc serve                         # API and the workbench UI on http://127.0.0.1:8000
-ontosvc demo                          # or: load sample data, run both agents, open the workbench
-                                      # then drag files (data/samples/drop) onto the window: docs/18-dropping-files.md
-ontosvc export owl                    # owl | shacl | linkml | jsonschema | json | sssom | jsonld-context | instances
-ontosvc align run                     # suggest mappings to schema.org and FIBO; review them at #/standards (docs/19)
-ontosvc validate                      # tier 3 validity checks, exit 1 on violation
-ontosvc mcp                           # MCP server on stdio
-```
-
-Today Neo4j is the service's only database (the target design moves back to Postgres + Elasticsearch, see [docs/00-design-overview.md](docs/00-design-overview.md)): rows, links between them, both time axes, full-text and vector search. Set `ONTOSVC_DATABASE_URL=neo4j://neo4j:<password>@localhost:7687`. Without it the store is an embedded SQLite file, which is what tests, offline evaluations and a one-person demo use.
-
-`docker compose up -d` starts Neo4j 2026.11 and the API. `ontosvc db copy sqlite:///demo.db neo4j://...` moves an existing store. See [docs/22-neo4j.md](docs/22-neo4j.md).
-
-The workbench has an **Ask** screen: a question in plain words, an answer made only of facts on record, each with the sentence it came from. It reads time on both axes ("which plan was Acme on in March?", "what did we believe on 1 April?"). No model is called. See [docs/16-ask-the-graph.md](docs/16-ask-the-graph.md).
-
-```bash
-ontosvc demo --domain temporal --backdate --db sqlite:///ask.db   # then open http://127.0.0.1:8000/#/ask
-ontosvc ask "Which plan was Juniper Retail on in March?" --db sqlite:///ask.db
-```
-
-```bash
-ontosvc search query "acme renewal" --trace   # hybrid search: BM25 and vectors, fused by reciprocal rank
-ontosvc search status                         # search documents against rows, per kind
-ontosvc db status                             # which store, what it holds
-```
-
-## Workbench
-
-A web UI for browsing and correcting everything: the ontology as a map, entities and facts with links back to the source text, inline edit, merge and resolve, status filters and bulk actions, version history with undo. See [docs/06-workbench.md](docs/06-workbench.md).
-
-![The ontology map](docs/img/workbench/ontology-map.png)
-
-Change alerts tell each person when something they rely on changes: a fact a newer source contradicts, a fact whose end date has come, a detail of an entity they watch. See [docs/17-change-alerts.md](docs/17-change-alerts.md).
-
-The Timeline screen plays the graph, or one entity, back on both time axes (when a fact was true, and when we learned it), with corrections and contradictions marked. See [docs/20-timeline.md](docs/20-timeline.md).
-
-![The timeline](docs/img/timeline/timeline-world.png)
-
-## Review
-
-Review is a set of corrections on live data, not a gate.
-
-| You want to | Call |
+| | |
 | --- | --- |
-| Confirm, edit or remove a schema change that is already live | `POST /changesets/{id}/decisions` |
-| Edit the schema directly | `POST /ontology/ops` |
-| Confirm, edit or reject a fact from the review items | `POST /review/items/{id}/decision` |
-| Tag any fact, entity, class or property | `POST /review/tags`, or `POST /review/tags/bulk` for many |
-| Read only what people have confirmed | `GET /assertions?review=ACCEPTED` |
-
-Facts under the confidence threshold are available and get a review item. Only facts that would break validity are held. To hold everything for review instead, set `ONTOSVC_REVIEW_MODE=gated`.
-
-## Evaluation
-
-```bash
-ontosvc eval --domain saas_support --split test          # offline, free, about 15 s
-ontosvc eval --domain insurance_claims --split holdout
-ontosvc report                                           # docs/05-evaluation-report.md and charts
-```
-
-`ontosvc eval` runs all five tiers (schema, instances, validity, grounding, human edit cost with a simulated reviewer), the ablations and the 21 release gates. It exits 1 when a hard gate fails or when `--baseline` shows a regression.
-
-## Public benchmarks
-
-```bash
-ontosvc bench list                                             # the benchmarks, their settings and licences
-ontosvc bench run dialogre --split dev --setting standard      # dev for tuning; test once per frozen configuration
-ontosvc bench audit runs/bench-full/dialogre-standard-test-claude.json   # second opinion from the judge model
-ontosvc bench report                                           # docs/07-public-benchmarks.md and charts
-```
-
-Five public benchmarks run through the same pipeline as the service: DialogRE (relations in dialogue), Re-DocRED (relations in documents), Text2KGBench (ontology-driven triples), LLMs4OL 2025 Task C (taxonomy) and Schema-Guided Dialogue (inducing a schema from conversations and filling it). Data is downloaded on first use and never committed. DialogRE and the WebNLG sentences are licensed for non-commercial research only. Results against published numbers: [docs/07-public-benchmarks.md](docs/07-public-benchmarks.md).
-
-## Running with Claude
-
-```bash
-ontosvc eval --backend claude --domain saas_support --split test --budget-usd 15
-```
-
-The backend uses Haiku 5.5 for extraction, verification and clustering, Opus 5.5 for merge, hierarchy and curation decisions, and Fable 5.2 as the grounding judge. Override per step with `ONTOSVC_MODEL_<STEP>` and `ONTOSVC_EFFORT_<STEP>`.
-
-Credentials are whatever the SDK finds in the environment, so no key needs to be handed to the service:
-
-| `ONTOSVC_LLM_PROVIDER` | Credential | Also set |
-| --- | --- | --- |
-| `anthropic` (default) | Workload identity federation service account (`ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_IDENTITY_TOKEN_FILE`), or `ANTHROPIC_API_KEY` | |
-| `vertex` | Google service account through application default credentials | `ONTOSVC_GCP_PROJECT`, `ONTOSVC_LLM_REGION`, model ids per step |
-| `bedrock` | AWS IAM role | `ONTOSVC_LLM_REGION`, model ids per step |
-
-Spend is capped. Every call is priced before it is sent at its worst case, and the backend raises `BudgetExceeded` instead of sending a call that could cross `ONTOSVC_BUDGET_USD` (default 10). The running total is kept in `.ontosvc/spend.json` and survives restarts, and responses are cached on disk so a rerun does not pay twice.
-
-## What is here
-
-| Path | What it does |
-| --- | --- |
-| `src/ontosvc/ingest.py` | Transcript and page parsing, segmentation, Confluence sync |
-| `src/ontosvc/files.py`, `uploads.py` | Reading PDF, Word, slides, Markdown, text and HTML; files dropped on the workbench are stored and extracted in the background |
-| `src/ontosvc/discovery.py` | Open extraction, canonicalisation, hierarchy, constraints, change sets |
-| `src/ontosvc/population.py` | Closed extraction, entity resolution, validation, calibrated commit |
-| `src/ontosvc/ontology.py`, `store.py` | Event-sourced ontology, semver, locks, instance graph |
-| `src/ontosvc/review.py` | Accept, edit, reject, revert, and the rules learned from them |
-| `src/ontosvc/backends/` | `heuristic` (offline, deterministic) and `claude` |
-| `src/ontosvc/api.py`, `static/` | FastAPI service and review UI |
-| `src/ontosvc/mcp_server.py` | MCP tools for agents that consume the ontology |
-| `src/ontosvc/db/` | The stores behind `store.py`: Neo4j (SQLAlchemy expressions compiled to Cypher), embedded SQLite, in-memory snapshots of past points |
-| `src/ontosvc/search/` | Hybrid search (full-text and vector, fused by reciprocal rank) on Neo4j indexes or in process, on both time axes |
-| `src/ontosvc/export.py`, `validate.py` | OWL, SHACL, LinkML, JSON Schema, and tier 3 checks |
-| `src/ontosvc/evals/` | Gold generator, alignment, metrics, reviewer simulation, gates, report |
-| `src/ontosvc/evals/bench/` | Public benchmark loaders, metric adapters, judge audit and report |
-
-## Docs
-
-Start at [docs/00-design-overview.md](docs/00-design-overview.md) for the current design, then [docs/README.md](docs/README.md) for the index. The as-built description is [docs/04-implementation.md](docs/04-implementation.md) the scores on synthetic data are in [docs/05-evaluation-report.md](docs/05-evaluation-report.md) and the public benchmark results in [docs/07-public-benchmarks.md](docs/07-public-benchmarks.md).
+| [Design overview](docs/00-design-overview.md) | The current architecture, with diagrams: start here |
+| [Docs index](docs/README.md) | Every design note, from the algorithm survey to each feature |
+| [Workbench](docs/06-workbench.md) | The screens, and how corrections feed back to the agents |
+| [Bitemporal model](docs/13-bitemporal.md) | Valid time and transaction time on every fact |
+| [Commands and settings](docs/usage.md) | Every CLI command, the review API, evaluations, Claude and cloud credentials, code layout |
+| [Implementation](docs/04-implementation.md) | CLI commands, backends, settings, what is not built |
 
 ## License
 
