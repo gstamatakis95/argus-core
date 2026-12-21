@@ -201,8 +201,8 @@ func pyStr(v any) string {
 	return fmt.Sprint(v)
 }
 
-// truthy is Python's truth value of a decoded JSON value.
-func truthy(v any) bool {
+// Truthy is Python's truth value of a decoded JSON value.
+func Truthy(v any) bool {
 	switch x := v.(type) {
 	case nil:
 		return false
@@ -211,6 +211,10 @@ func truthy(v any) bool {
 	case bool:
 		return x
 	case float64:
+		return x != 0
+	case int:
+		return x != 0
+	case int64:
 		return x != 0
 	case []any:
 		return len(x) > 0
@@ -223,7 +227,7 @@ func truthy(v any) bool {
 // or returns the first truthy value, Python's `a or b`.
 func or(vals ...any) any {
 	for _, v := range vals {
-		if truthy(v) {
+		if Truthy(v) {
 			return v
 		}
 	}

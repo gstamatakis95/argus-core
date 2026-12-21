@@ -59,6 +59,8 @@ The Go port ([doc 23](23-go-port.md)) reads `ARGUS_<NAME>` and falls back to the
 | `ARGUS_MODEL_<STEP>` | per step ([doc 23](23-go-port.md#choosing-the-model)) | The default model for one step (extract, verify, judge, answer, rerank ...), over the built-in default; a request's own model overrides it. |
 | `ARGUS_EFFORT_<STEP>` | per step | The default effort for one step: `low`, `medium`, `high` or `max`. |
 | `ARGUS_PROVIDER_<STEP>` | empty | Pin one step to a provider. |
+| `ARGUS_UPLOAD_MAX_MB` | `50` | The largest file the workbench accepts (the Go ingest domain; `ONTOSVC_UPLOAD_MAX_MB` is still read). |
+| `ARGUS_UPLOAD_DISCOVERY` | `1` | Look for new classes and properties in a dropped file before extracting from it (the Go ingest domain). |
 | `ARGUS_JOBS_WAITING_TTL` | `1h` | `argus reap`: a job still waiting for its upload after this long goes to `dead`. |
 | `ARGUS_JOBS_KEEP_DONE_DAYS` | `7` | `argus reap`: finished jobs older than this are deleted. |
 

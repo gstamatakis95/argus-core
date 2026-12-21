@@ -177,7 +177,7 @@ func jsonExport(text, ref, st string) (RawDoc, error) {
 	if !ok {
 		return RawDoc{}, notExport
 	}
-	if id := d["id"]; truthy(id) {
+	if id := d["id"]; Truthy(id) {
 		ref = pyStr(id)
 	}
 	_, hasStorage := d["storage"]
