@@ -120,7 +120,7 @@ def to_owl(o: Ontology) -> Graph:
         for d in c.disjoint_with:
             g.add((u, OWL.disjointWith, iri(d)))
         if c.key:
-            lst = BNode()
+            lst = BNode(f"{c.id}__key")
             Collection(g, lst, [iri(c.key)])
             g.add((u, OWL.hasKey, lst))
         _validity(g, u, c)
@@ -155,7 +155,7 @@ def to_shacl(o: Ontology) -> Graph:
         for p in o.active_properties():
             if p.domain != c.id:
                 continue
-            ps = BNode()
+            ps = BNode(f"{c.id}__{p.id}")  # named after its class and property: the serialised order is stable
             g.add((shape, SH.property, ps))
             g.add((ps, SH.path, iri(p.id)))
             g.add((ps, SH.name, Literal(p.label)))
@@ -164,13 +164,13 @@ def to_shacl(o: Ontology) -> Graph:
             else:
                 g.add((ps, SH.datatype, XSD_OF[p.range]))
                 if p.range == "enum" and p.enum_values:
-                    lst = BNode()
+                    lst = BNode(f"{c.id}__{p.id}__in")
                     Collection(g, lst, [Literal(v) for v in p.enum_values])
                     g.add((ps, SH["in"], lst))
             if p.cardinality == "one":
                 g.add((ps, SH.maxCount, Literal(1)))
         for d in c.disjoint_with:
-            n = BNode()
+            n = BNode(f"{c.id}__not__{d}")
             g.add((shape, SH["not"], n))
             g.add((n, SH["class"], iri(d)))
     for p in o.active_properties():
