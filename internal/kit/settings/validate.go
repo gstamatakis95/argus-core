@@ -24,6 +24,9 @@ var (
 	ReviewModes = []string{"incremental", "gated"}
 	Rerankers   = []string{"rrf", "mmr", "cross_encoder", "node_distance", "none"}
 	Backends    = []string{"heuristic", "llm", "claude"}
+	Resolutions = []string{"auto", "suggest", "off"}
+	Contradicts = []string{"rules", "model", "off"}
+	Summaries   = []string{"template", "model", "off"}
 )
 
 // Validate reports every problem with the set fields of st, joined; nil settings are valid.
@@ -35,7 +38,28 @@ func Validate(st *settingsv1.Settings) error {
 	errs = append(errs, validateLLM(st.GetLlm())...)
 	errs = append(errs, validateSearch(st.GetSearch())...)
 	errs = append(errs, validateRest(st)...)
+	errs = append(errs, validateKnowledge(st.GetKnowledge())...)
 	return errors.Join(errs...)
+}
+
+// validateKnowledge checks the modes of the knowledge passes.
+func validateKnowledge(k *settingsv1.Knowledge) []error {
+	if k == nil {
+		return nil
+	}
+	var errs []error
+	errs = append(errs, oneOf("knowledge.resolution", k.Resolution, Resolutions)...)
+	errs = append(errs, oneOf("knowledge.contradiction", k.Contradiction, Contradicts)...)
+	errs = append(errs, oneOf("knowledge.summaries", k.Summaries, Summaries)...)
+	return errs
+}
+
+// oneOf checks a set name against its known values.
+func oneOf(name string, v *string, known []string) []error {
+	if v == nil || slices.Contains(known, *v) {
+		return nil
+	}
+	return []error{fmt.Errorf("%s must be one of %v", name, known)}
 }
 
 // validateLLM checks the step names and the budget.

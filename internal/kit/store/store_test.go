@@ -127,3 +127,19 @@ func TestDeleteAggregateAndScope(t *testing.T) {
 		t.Fatalf("kv %v", v)
 	}
 }
+
+// TestJSONColumnHoldsAString checks that a bare string (even one that reads as a number) round-trips in a JSON
+// column, live and in the version log.
+func TestJSONColumnHoldsAString(t *testing.T) {
+	s, ctx := open(t)
+	for _, v := range []string{"john.smith@acme.example", "40", "true"} {
+		id := must(s.Insert(ctx, things, store.Row{"name": "x", "meta": v}))
+		if got := must(s.Get(ctx, things, id))["meta"]; got != v {
+			t.Fatalf("live: %#v, want %#v", got, v)
+		}
+		vs := must(s.VersionsOf(ctx, "things", id))
+		if got := store.Map(vs[0], "data")["meta"]; got != v {
+			t.Fatalf("version: %#v, want %#v", got, v)
+		}
+	}
+}

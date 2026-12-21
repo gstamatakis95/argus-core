@@ -75,9 +75,9 @@ These set the deployment layer of the per-namespace settings ([doc 23](23-go-por
 | `ARGUS_TIME_SOURCE` | `backend` | Who is believed on valid time: the backend or the date rules. |
 | `ARGUS_GLEANINGS` | `1` | Extra extraction passes over the same text. |
 | `ARGUS_UPLOAD_DISCOVERY` | `true` | Look for new classes and properties in a dropped file before extracting from it. |
-| `ARGUS_RESOLUTION` | `auto` | How entities are resolved to one another. |
-| `ARGUS_CONTRADICTION` | `rules` | How contradictions are found: `rules` or `llm`. |
-| `ARGUS_SUMMARIES` | `template` | How entity summaries are written: `template` or `llm`. |
+| `ARGUS_RESOLUTION` | `auto` | Entity resolution after population: `auto` (merge strong pairs, suggest the rest), `suggest` (only suggest) or `off`. |
+| `ARGUS_CONTRADICTION` | `rules` | Contradiction handling: `rules` (wording rules only), `model` (also ask the model about pairs whose wording signals a change, step `contradict`) or `off`. |
+| `ARGUS_SUMMARIES` | `template` | Entity summaries: `template`, `model` (written by the model, step `summarize`; uncited sentences are dropped) or `off`. |
 | `ARGUS_SEARCH_RECIPE` | `default` | The search recipe a namespace uses unless a request names another. |
 | `ARGUS_EMBEDDER` | `hash` | The embedder for vector search (`hash` needs no model). |
 | `ARGUS_REVIEW_MODE` | `incremental` | `incremental` (nothing waits for a person) or `gated`. |
