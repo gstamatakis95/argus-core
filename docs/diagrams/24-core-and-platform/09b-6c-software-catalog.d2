@@ -1,0 +1,22 @@
+# docs/24-core-and-platform.md: 6c. Datadog Software Catalog (platform/deploy/terraform/datadog/catalog.tf)
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+
+SYS: "system:argus (owner team argus)" {
+  EDGE: "service:argus-edge\nCloudflare Worker (TS)\nplatform/edge"
+  API: "service:argus-api\nHTTP API + MCP tools (Python)\nontoplatform.api"
+  WORKER: "service:argus-worker\nqueue consumer, extraction\nontoplatform.ingest"
+  RELAY: "service:argus-relay\noutbox -> OpenSearch\nontoplatform.adapters"
+}
+PG: "RDS Postgres" {shape: cylinder}
+OS: "OpenSearch" {shape: cylinder}
+
+SYS.EDGE -> SYS.API: "dependsOn"
+SYS.WORKER -> SYS.EDGE: "dependsOn (pull queue)"
+SYS.API -> PG
+SYS.WORKER -> PG
+SYS.RELAY -> PG: "follows version log"
+SYS.RELAY -> OS: "indexes"

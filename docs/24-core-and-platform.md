@@ -251,6 +251,10 @@ George has a Datadog account with every feature enabled and expects to use it he
 
 [![Diagram: 6c. Datadog](diagrams/24-core-and-platform/09-6c-datadog.svg)](diagrams/24-core-and-platform/09-6c-datadog.d2)
 
+The Software Catalog groups the four deployed components under the system `argus` (`catalog.tf` in the `datadog` stack, owned by the prod state only, since entities are organisation-wide). The old argus entities were archived and its system definition deleted on 21 December 2026, so the names are free.
+
+[![Diagram: 6c. Software Catalog](diagrams/24-core-and-platform/09b-6c-software-catalog.svg)](diagrams/24-core-and-platform/09b-6c-software-catalog.d2)
+
 | Feature | What we use it for |
 | --- | --- |
 | **APM and profiling** (`ddtrace` in the Python app, trace headers from the edge Worker) | one trace from the edge through the API, Postgres and OpenSearch; the slow parts of a past read |
