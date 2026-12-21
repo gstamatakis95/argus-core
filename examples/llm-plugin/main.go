@@ -1,0 +1,109 @@
+// Command llm-plugin is an example out-of-process LLM provider written in Go. It serves argus.llm.v1.ProviderService
+// with internal/llm.ServeProvider: generate repeats the last user message (streamed word by word), embed uses the
+// hashing embedder and decide picks the option that shares the most words with the input. Replace the three methods
+// with calls to a real upstream; the server, the capability list and the error codes come from ProviderServer.
+package main
+
+import (
+	"context"
+	"flag"
+	"log/slog"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+
+	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-core/internal/llm"
+	"github.com/gstamatakis95/argus-core/internal/llm/adapter"
+)
+
+// echo is the example provider.
+type echo struct {
+	emb *textutil.HashEmbedder
+}
+
+// Info names the provider; the capabilities are found from the methods it implements.
+func (e echo) Info() *llmv1.ProviderInfo {
+	return &llmv1.ProviderInfo{Name: "echo", Version: "0.1.0", Models: []string{"echo-1"}}
+}
+
+// lastText is the text of the last message of a request.
+func lastText(req *llmv1.GenerateRequest) string {
+	msgs := req.GetMessages()
+	if len(msgs) == 0 {
+		return ""
+	}
+	return adapter.Text(msgs[len(msgs)-1].GetContent())
+}
+
+// Generate repeats the last message.
+func (e echo) Generate(_ context.Context, req *llmv1.GenerateRequest) (*llmv1.GenerateResponse, error) {
+	text := lastText(req)
+	return &llmv1.GenerateResponse{Content: []*llmv1.ContentPart{adapter.TextPart(text)}, StopReason: "end_turn",
+		Model: "echo-1", Provider: "echo", Usage: &llmv1.Usage{InputTokens: int32(len(strings.Fields(text)))}}, nil
+}
+
+// Stream repeats the last message word by word, then sends the whole answer.
+func (e echo) Stream(ctx context.Context, req *llmv1.GenerateRequest, emit func(*llmv1.StreamEvent) error) error {
+	for i, w := range strings.Fields(lastText(req)) {
+		if i > 0 {
+			w = " " + w
+		}
+		if err := emit(&llmv1.StreamEvent{Event: &llmv1.StreamEvent_TextDelta{TextDelta: w}}); err != nil {
+			return err
+		}
+	}
+	done, err := e.Generate(ctx, req)
+	if err != nil {
+		return err
+	}
+	return emit(&llmv1.StreamEvent{Event: &llmv1.StreamEvent_Done{Done: done}})
+}
+
+// Embed embeds with the hashing embedder.
+func (e echo) Embed(_ context.Context, req *llmv1.EmbedRequest) (*llmv1.EmbedResponse, error) {
+	out := &llmv1.EmbedResponse{Model: e.emb.Version(), Provider: "echo"}
+	for _, t := range req.GetTexts() {
+		out.Vectors = append(out.Vectors, &llmv1.Vector{Values: e.emb.Embed(t)})
+	}
+	return out, nil
+}
+
+// Decide picks the option with the most words in common with the input.
+func (e echo) Decide(_ context.Context, req *llmv1.DecideRequest) (*llmv1.DecideResponse, error) {
+	words := map[string]bool{}
+	for _, w := range strings.Fields(strings.ToLower(req.GetInput())) {
+		words[w] = true
+	}
+	out := &llmv1.DecideResponse{Provider: "echo", Scores: map[string]float64{}}
+	best := -1.0
+	for _, o := range req.GetOptions() {
+		score := 0.0
+		for _, w := range strings.Fields(strings.ToLower(o)) {
+			if words[w] {
+				score++
+			}
+		}
+		out.Scores[o] = score
+		if score > best {
+			out.Choice, best = o, score
+		}
+	}
+	return out, nil
+}
+
+// main serves the plug-in until it is told to stop.
+func main() {
+	addr := flag.String("addr", "127.0.0.1:9090", "address to serve on")
+	flag.Parse()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	slog.Info("llm plug-in serving", "addr", *addr)
+	if err := llm.ServeProvider(ctx, *addr, echo{emb: textutil.NewHashEmbedder(256)}); err != nil {
+		slog.Error("llm plug-in failed", "err", err)
+		stop()
+		os.Exit(1)
+	}
+}
