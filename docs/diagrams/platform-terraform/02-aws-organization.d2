@@ -1,0 +1,24 @@
+# platform/deploy/terraform/org/README.md
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+
+root: "Organization root" {
+  mgmt: "Management account\nOrganization, Identity Center,\nbilling, org trail, org state\n(no SCPs apply here)"
+  security: "OU Security\n(reserved: log archive)"
+  workloads: "OU Workloads\nSCPs: argus-guardrails,\nargus-no-iam-users, argus-regions" {
+    dev: "OU Dev" {
+      argusdev: "argus-dev\nbootstrap stack, then CI"
+    }
+    prod: "OU Prod" {
+      argusprod: "argus-prod\n(later)" {style.stroke-dash: 4}
+    }
+  }
+  suspended: "OU Suspended\nSCP argus-suspended (deny all)"
+}
+
+trail: "argus-org-trail\nall accounts, all regions" {shape: cylinder}
+root.mgmt -> trail: owns
+root.workloads.dev.argusdev -> trail: events

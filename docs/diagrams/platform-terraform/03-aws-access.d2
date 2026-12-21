@@ -1,0 +1,44 @@
+# platform/deploy/terraform/org/README.md
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+
+people: Who {
+  owner: "Owner\npassword + passkey\nin 1Password"
+  agent: "Coding agent\n(device code the\nowner approves)"
+  ci: "GitHub Actions\nrepo argus"
+}
+
+ic: "IAM Identity Center\neu-central-1" {
+  admins: "group argus-admins"
+  agents: "group argus-agents"
+  ps_admin: "AdministratorAccess\n8 h"
+  ps_ro: "ReadOnlyAccess"
+  ps_agent: "ArgusAgent\n1 h, read-only,\nno secret values"
+  admins -> ps_admin
+  admins -> ps_ro
+  agents -> ps_agent
+}
+
+dev: "argus-dev" {
+  oidc: "GitHub OIDC provider"
+  plan: "argus-plan\nread-only"
+  deploy: "argus-deploy\nadmin inside boundary\nenvironment prod only"
+  state: "Terraform state\nS3, versioned" {shape: cylinder}
+  oidc -> plan
+  oidc -> deploy
+  deploy -> state
+  plan -> state: reads
+}
+
+mgmt: "Management account"
+
+people.owner -> ic.admins
+people.owner -> ic.agents
+people.agent -> ic.ps_agent: "short session"
+ic.ps_admin -> mgmt
+ic.ps_admin -> dev
+ic.ps_agent -> dev
+people.ci -> dev.oidc: "OIDC token,\nno keys"
