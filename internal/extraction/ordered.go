@@ -114,6 +114,15 @@ func (c *counter[K]) update(o *counter[K]) {
 	}
 }
 
+// asMap is the counts as whole numbers, for a report.
+func (c *counter[K]) asMap() map[K]int {
+	out := map[K]int{}
+	for _, k := range c.keys {
+		out[k] = int(c.n[k])
+	}
+	return out
+}
+
 // clone copies a counter.
 func (c *counter[K]) clone() *counter[K] {
 	out := newCounter[K]()

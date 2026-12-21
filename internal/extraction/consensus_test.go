@@ -1,0 +1,143 @@
+// Consensus over independent readings (tests/test_consensus.py): alignment by shared pairs, majority vote,
+// pooled label and direction, a subclass kept against a synonym, a stated class kept on one reading.
+
+package extraction
+
+import (
+	"slices"
+	"testing"
+)
+
+// tcls is a test class of one reading.
+func tcls(label string, inst []string, members []string, stated bool) *cluster {
+	if members == nil {
+		members = []string{label}
+	}
+	c := &cluster{key: label, members: members, head: label, label: label, aliases: []string{}, inst: setOf(inst),
+		docs: setOf([]string{"d1", "d2"}), stated: stated}
+	if stated {
+		c.definition = label + " def"
+	}
+	return c
+}
+
+// tprop is a test property of one reading.
+func tprop(label, domain, rng string, pairs []pair, forms map[string]map[string]float64) *prop {
+	p := &prop{kind: "object", label: label, flip: map[string]bool{}, labels: map[string]string{},
+		pairs: map[pair]strset{}, docs: setOf([]string{"d1", "d2"}), sigS: newCounter[string](),
+		sigO: newCounter[string](), dtypes: newCounter[string](), forms: map[string]*counter[string]{},
+		domain: domain, rng: rng, cardinality: "many", aliases: []string{}}
+	for _, m := range sortedKeys(forms) {
+		p.members = append(p.members, m)
+		p.flip[m], p.labels[m] = false, label
+		c := newCounter[string]()
+		for _, w := range sortedKeys(forms[m]) {
+			c.add(w, forms[m][w])
+		}
+		p.forms[m] = c
+	}
+	for _, pr := range pairs {
+		p.addPair(pr, strset{"d1": true})
+	}
+	p.sigS.add(domain, float64(len(pairs)))
+	p.sigO.add(rng, float64(len(pairs)))
+	p.dtypes.add("string", float64(len(pairs)))
+	return p
+}
+
+var tpairs = []pair{{"acme", "t1"}, {"acme", "t2"}, {"bolt", "t3"}, {"core", "t4"}}
+
+// reading is one test reading of the corpus.
+func reading(word string, nWord float64, other string, nOther float64, reverse bool, extra *prop, split bool) *Discovery {
+	d := &Discovery{cl: map[string]*cluster{}, parent: map[string]string{}, surface: map[string]*counter[string]{}}
+	d.cl["account"] = tcls("account", []string{"acme", "bolt", "core"}, nil, false)
+	d.cl["ticket"] = tcls("ticket", []string{"t1", "t2", "t3", "t4"}, nil, false)
+	var im []string
+	if !split {
+		im = []string{"issue", "outage"}
+	}
+	d.cl["issue"] = tcls("issue", []string{"i1", "i2"}, im, false)
+	if split {
+		d.cl["outage"] = tcls("outage", []string{"o1", "o2"}, nil, false)
+		d.parent["outage"] = "issue"
+	}
+	if reverse {
+		var rp []pair
+		for _, p := range tpairs {
+			rp = append(rp, pair{p[1], p[0]})
+		}
+		d.props = []*prop{tprop("opened by", "ticket", "account", rp,
+			map[string]map[string]float64{"open by#ticket>account": {"opened by": 6}})}
+	} else {
+		d.props = []*prop{tprop(word, "account", "ticket", tpairs, map[string]map[string]float64{
+			word + "#account>ticket": {word: nWord}, other + "#account>ticket": {other: nOther}})}
+	}
+	if extra != nil {
+		d.props = append(d.props, extra)
+	}
+	d.clOrder = sortedKeys(d.cl)
+	return d
+}
+
+// TestMajorityAlignmentLabelAndDirection aligns three wordings in two directions into one property.
+func TestMajorityAlignmentLabelAndDirection(t *testing.T) {
+	junk := tprop("is a", "account", "ticket", []pair{{"acme", "x1"}, {"bolt", "x2"}, {"core", "x3"}},
+		map[string]map[string]float64{"a#account>ticket": {"is a": 3}})
+	views := []*Discovery{reading("opened", 9, "raised", 6, false, nil, true),
+		reading("raised", 8, "opened", 7, false, junk, true), reading("opened", 5, "raised", 5, true, nil, true)}
+	m := mergeViews(views, 0)
+	if len(m.props) != 1 {
+		t.Fatalf("want one property, got %d", len(m.props))
+	}
+	p := m.props[0]
+	if p.domain != "account" || p.label != "opened" || p.rng != "ticket" || p.readings != 3 {
+		t.Fatalf("got %s %s %s %d", p.domain, p.label, p.rng, p.readings)
+	}
+	if !slices.Contains(p.aliases, "~opened by") || !slices.Contains(p.aliases, "raised") {
+		t.Fatalf("aliases %v", p.aliases)
+	}
+	found := false
+	for _, d := range m.report["properties_dropped"].([]any) {
+		l, _ := d.(map[string]any)["labels"].([]string)
+		found = found || slices.Equal(l, []string{"is a"})
+	}
+	if !found {
+		t.Fatalf("junk not dropped: %v", m.report["properties_dropped"])
+	}
+}
+
+// TestSubclassBeatsSynonymAndStatedClassNeedsOneReading keeps a distinction one reading makes and a class the
+// sources define.
+func TestSubclassBeatsSynonymAndStatedClassNeedsOneReading(t *testing.T) {
+	views := []*Discovery{reading("opened", 9, "raised", 1, false, nil, true),
+		reading("opened", 9, "raised", 1, false, nil, false), reading("opened", 9, "raised", 1, false, nil, false)}
+	views[2].cl["party"] = tcls("party", nil, nil, true)
+	views[2].clOrder = sortedKeys(views[2].cl)
+	m := mergeViews(views, 0)
+	if m.parent["outage"] != "issue" {
+		t.Fatalf("outage parent %q", m.parent["outage"])
+	}
+	if c := m.cl["party"]; c == nil || c.readings != 1 {
+		t.Fatalf("party %v", c)
+	}
+	o := SchemaOfViews(views, DefaultParams())
+	byLabel := map[string]string{}
+	for _, c := range o.ActiveClasses() {
+		byLabel[c.Label] = c.ID
+	}
+	for _, l := range []string{"account", "ticket", "issue", "outage", "party"} {
+		if byLabel[l] == "" {
+			t.Fatalf("class %s missing: %v", l, byLabel)
+		}
+	}
+	if c := o.Classes[byLabel["outage"]]; c.Parent == nil || *c.Parent != byLabel["issue"] {
+		t.Fatal("outage is not under issue")
+	}
+	ok := false
+	for _, p := range o.ActiveProperties("object") {
+		ok = ok || (PredKey(p.Label) == "open" && p.Domain == byLabel["account"] && p.Range == byLabel["ticket"])
+	}
+	if !ok {
+		t.Fatal("no account open ticket property")
+	}
+}
