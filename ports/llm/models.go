@@ -1,0 +1,129 @@
+// Model choice for every call: good defaults per step, which a deployment, a tenant, a request and a step override in
+// turn. A ModelSpec is merged field by field, so a request that sets only effort keeps the default model. The
+// built-in defaults are the ones the Python backend was tuned and evaluated with.
+
+package llm
+
+import (
+	"context"
+	"maps"
+	"strings"
+	"sync"
+
+	"google.golang.org/protobuf/proto"
+
+	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/config"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+)
+
+const (
+	fast   = "claude-haiku-5-5"
+	strong = "claude-opus-5-5"
+	judge  = "claude-fable-5-2"
+)
+
+// spec builds a default ModelSpec.
+func spec(model, effort string, maxTokens int32) *commonv1.ModelSpec {
+	return &commonv1.ModelSpec{Model: model, Effort: effort, MaxTokens: maxTokens}
+}
+
+// Defaults are the built-in settings per step; "default" covers any step not listed.
+var Defaults = map[string]*commonv1.ModelSpec{
+	"default":       spec(fast, "low", 4000),
+	"extract":       spec(fast, "medium", 16000),
+	"verify":        spec(fast, "low", 2000),
+	"cluster":       spec(fast, "low", 4000),
+	"define":        spec(fast, "low", 2000),
+	"same_concept":  spec(strong, "medium", 3000),
+	"choose_parent": spec(strong, "medium", 3000),
+	"curate":        spec(strong, "medium", 6000),
+	"canon_types":   spec(strong, "high", 16000),
+	"canon_preds":   spec(strong, "high", 16000),
+	"taxonomy":      spec(strong, "high", 16000),
+	"judge":         spec(judge, "high", 6000),
+	"contradict":    spec(fast, "low", 2000),
+	"summarize":     spec(fast, "low", 6000),
+	"answer":        spec(fast, "low", 4000),
+	"rerank":        spec(fast, "low", 2000),
+}
+
+// TenantModels returns a tenant's own settings for a step, or nil; the platform installs one.
+type TenantModels func(ctx context.Context, s scope.Scope, step string) *commonv1.ModelSpec
+
+var (
+	tenantMu sync.RWMutex
+	tenantFn TenantModels
+)
+
+// SetTenantModels installs the source of per-tenant settings.
+func SetTenantModels(fn TenantModels) {
+	tenantMu.Lock()
+	defer tenantMu.Unlock()
+	tenantFn = fn
+}
+
+// Resolve gives the settings for one step: built-in defaults, then ARGUS_MODEL_<STEP>, ARGUS_EFFORT_<STEP> and
+// ARGUS_PROVIDER_<STEP>, then the tenant's settings, then the request's settings for every step, then the
+// request's settings for this step. Later layers win field by field.
+func Resolve(ctx context.Context, step string, req *commonv1.Models) *commonv1.ModelSpec {
+	out := &commonv1.ModelSpec{}
+	merge(out, Defaults["default"])
+	merge(out, Defaults[step])
+	merge(out, fromEnv(step))
+	tenantMu.RLock()
+	fn := tenantFn
+	tenantMu.RUnlock()
+	if s, ok := scope.From(ctx); ok && fn != nil {
+		merge(out, fn(ctx, s, step))
+	}
+	merge(out, req.GetAll())
+	merge(out, req.GetSteps()[step])
+	return out
+}
+
+// ResolveSpec is Resolve for a call that carries a single spec instead of per-step settings.
+func ResolveSpec(ctx context.Context, step string, req *commonv1.ModelSpec) *commonv1.ModelSpec {
+	return Resolve(ctx, step, &commonv1.Models{All: req})
+}
+
+// fromEnv reads a deployment's settings for a step.
+func fromEnv(step string) *commonv1.ModelSpec {
+	name := strings.ToUpper(step)
+	return &commonv1.ModelSpec{
+		Model:    config.Get("MODEL_"+name, ""),
+		Effort:   config.Get("EFFORT_"+name, ""),
+		Provider: config.Get("PROVIDER_"+name, ""),
+	}
+}
+
+// merge copies the fields src sets onto dst.
+func merge(dst, src *commonv1.ModelSpec) {
+	if src == nil {
+		return
+	}
+	if src.GetProvider() != "" {
+		dst.Provider = src.GetProvider()
+	}
+	if src.GetModel() != "" {
+		dst.Model = src.GetModel()
+	}
+	if src.GetEffort() != "" {
+		dst.Effort = src.GetEffort()
+	}
+	if src.GetMaxTokens() > 0 {
+		dst.MaxTokens = src.GetMaxTokens()
+	}
+	if src.Temperature != nil {
+		dst.Temperature = proto.Float64(src.GetTemperature())
+	}
+	if src.GetThinkingBudgetTokens() > 0 {
+		dst.ThinkingBudgetTokens = src.GetThinkingBudgetTokens()
+	}
+	if len(src.GetOptions()) > 0 {
+		if dst.Options == nil {
+			dst.Options = map[string]string{}
+		}
+		maps.Copy(dst.Options, src.GetOptions())
+	}
+}

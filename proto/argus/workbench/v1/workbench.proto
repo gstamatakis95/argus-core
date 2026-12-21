@@ -1,0 +1,28 @@
+// Workbench: the backend for the browser UI. It serves the static app and the screen-shaped reads that join
+// several domains (graph view, summary, history, timeline film). Browsers call every domain with the Connect
+// protocol (JSON over HTTP); this service only holds what is specific to a screen.
+syntax = "proto3";
+
+package argus.workbench.v1;
+
+import "argus/common/v1/common.proto";
+
+option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/workbench/v1;workbenchv1";
+
+service WorkbenchService {
+  rpc Summary(SummaryRequest) returns (SummaryResponse);
+  rpc Graph(GraphRequest) returns (GraphResponse);
+  rpc Film(FilmRequest) returns (stream FilmFrame);
+  rpc Me(MeRequest) returns (MeResponse);
+}
+
+message SummaryRequest { argus.common.v1.Scope scope = 1; }
+message SummaryResponse { map<string, int64> counts = 1; int64 registry_version = 2; repeated string recent = 3; }
+message GraphRequest { argus.common.v1.Scope scope = 1; string focus = 2; int32 depth = 3; bool schema = 4; argus.common.v1.TimePoint at = 5; }
+message Node { string id = 1; string label = 2; string kind = 3; map<string, string> attrs = 4; }
+message Link { string from = 1; string to = 2; string label = 3; bool inferred = 4; }
+message GraphResponse { repeated Node nodes = 1; repeated Link links = 2; }
+message FilmRequest { argus.common.v1.Scope scope = 1; string axis = 2; int32 frames = 3; }
+message FilmFrame { argus.common.v1.TimePoint at = 1; repeated Node nodes = 2; repeated Link links = 3; }
+message MeRequest { argus.common.v1.Scope scope = 1; }
+message MeResponse { string member_id = 1; string name = 2; string role = 3; repeated argus.common.v1.Scope scopes = 4; }

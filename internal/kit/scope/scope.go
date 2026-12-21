@@ -1,0 +1,91 @@
+// Package scope is the tenant and namespace every row, version and message carries. A tenant owns data ("default"
+// on a laptop); a namespace is one knowledge graph of a tenant. Stores are bound to one scope and every statement
+// they send is confined to it; Postgres row-level security is a second wall underneath.
+package scope
+
+import (
+	"context"
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/config"
+)
+
+const (
+	// DefaultTenant is the tenant of a single-user run.
+	DefaultTenant = "default"
+	// DefaultNamespace is the namespace used when none is named.
+	DefaultNamespace = "default"
+)
+
+var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+
+// Scope is a tenant and a namespace.
+type Scope struct {
+	Tenant    string `json:"tenant"`
+	Namespace string `json:"namespace"`
+}
+
+// Default is the default scope.
+var Default = Scope{Tenant: DefaultTenant, Namespace: DefaultNamespace}
+
+// CheckName validates a tenant or namespace name: 1 to 63 of a-z, 0-9, _ and -, starting with a letter or digit.
+func CheckName(kind, v string) error {
+	if !nameRe.MatchString(v) {
+		return fmt.Errorf("%s must be 1-63 characters of a-z, 0-9, '_' or '-', starting with a letter or digit "+
+			"(got %q)", kind, v)
+	}
+	return nil
+}
+
+// New validates and returns a scope; empty parts take the defaults.
+func New(tenant, namespace string) (Scope, error) {
+	if tenant == "" {
+		tenant = DefaultTenant
+	}
+	if namespace == "" {
+		namespace = DefaultNamespace
+	}
+	if err := CheckName("tenant", tenant); err != nil {
+		return Scope{}, err
+	}
+	if err := CheckName("namespace", namespace); err != nil {
+		return Scope{}, err
+	}
+	return Scope{Tenant: tenant, Namespace: namespace}, nil
+}
+
+// Parse reads "tenant/namespace", "tenant" (default namespace) or "" (the default scope).
+func Parse(key string) (Scope, error) {
+	t, ns, _ := strings.Cut(key, "/")
+	return New(t, ns)
+}
+
+// FromEnv reads ARGUS_TENANT and ARGUS_NAMESPACE.
+func FromEnv() (Scope, error) {
+	return New(config.Get("TENANT", ""), config.Get("NAMESPACE", ""))
+}
+
+// Key names the scope as tenant/namespace.
+func (s Scope) Key() string {
+	return s.Tenant + "/" + s.Namespace
+}
+
+// Slug names the scope as tenant--namespace, for index and file names.
+func (s Scope) Slug() string {
+	return s.Tenant + "--" + s.Namespace
+}
+
+type ctxKey struct{}
+
+// With returns a context that carries the scope of the caller.
+func With(ctx context.Context, s Scope) context.Context {
+	return context.WithValue(ctx, ctxKey{}, s)
+}
+
+// From returns the caller's scope from a context, and whether one was set.
+func From(ctx context.Context) (Scope, bool) {
+	s, ok := ctx.Value(ctxKey{}).(Scope)
+	return s, ok
+}

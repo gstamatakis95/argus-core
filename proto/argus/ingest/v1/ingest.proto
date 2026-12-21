@@ -1,0 +1,114 @@
+// Ingest: sources become documents. Files (PDF, DOCX, PPTX, HTML, Markdown, text, transcripts) are parsed into
+// text with block structure and offsets that every evidence span points into. Deleting a document cascades to
+// everything derived from it (knowledge domain, through the change feed).
+syntax = "proto3";
+
+package argus.ingest.v1;
+
+import "argus/common/v1/common.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1;ingestv1";
+
+service IngestService {
+  rpc Upload(stream UploadChunk) returns (UploadResponse);  // client stream: a file in chunks, then parse + extract
+  rpc Parse(ParseRequest) returns (ParseResponse);          // parse only, write nothing
+  rpc PutDocument(PutDocumentRequest) returns (Document);   // a document already as text (connectors, source events)
+  rpc GetDocument(GetDocumentRequest) returns (Document);
+  rpc ListDocuments(ListDocumentsRequest) returns (ListDocumentsResponse);
+  rpc DeleteDocument(DeleteDocumentRequest) returns (DeleteDocumentResponse);
+  rpc ListUploads(ListUploadsRequest) returns (ListUploadsResponse);
+  rpc Watch(WatchRequest) returns (stream DocumentEvent);
+}
+
+enum DocKind {
+  DOC_KIND_UNSPECIFIED = 0;
+  DOC_KIND_TRANSCRIPT = 1;
+  DOC_KIND_PAGE = 2;
+  DOC_KIND_FILE = 3;
+}
+
+message Block {
+  string kind = 1;  // heading, paragraph, table, cell, turn, slide, list_item
+  int32 start = 2;
+  int32 end = 3;
+  int32 level = 4;
+  string speaker = 5;  // transcripts
+  google.protobuf.Timestamp spoken_at = 6;
+}
+
+message Document {
+  string id = 1;
+  DocKind kind = 2;
+  string title = 3;
+  string source_ref = 4;  // file name, URL, connector id
+  string body = 5;
+  repeated Block blocks = 6;
+  string sha256 = 7;
+  google.protobuf.Timestamp authored_at = 8;   // valid-time anchor for what it says
+  google.protobuf.Timestamp recorded_at = 9;   // transaction time
+  map<string, string> metadata = 10;
+}
+
+message UploadChunk {
+  oneof part {
+    UploadHeader header = 1;
+    bytes data = 2;
+  }
+}
+
+message UploadHeader {
+  argus.common.v1.Scope scope = 1;
+  string filename = 2;
+  string content_type = 3;
+  int64 size = 4;
+  bool extract = 5;  // start population on the new document (default true)
+  argus.common.v1.Author author = 6;
+  argus.common.v1.Models models = 7;  // for the extraction it starts
+}
+
+message UploadResponse {
+  string upload_id = 1;
+  Document document = 2;
+  string run_id = 3;  // extraction run started for it
+  bool duplicate = 4;  // same bytes were uploaded before; document is the earlier one
+}
+
+message ParseRequest {
+  string filename = 1;
+  bytes data = 2;
+}
+
+message ParseResponse { Document document = 1; repeated string warnings = 2; }
+
+message PutDocumentRequest {
+  argus.common.v1.Scope scope = 1;
+  Document document = 2;
+  bool extract = 3;
+  argus.common.v1.Models models = 4;
+}
+message GetDocumentRequest { argus.common.v1.Scope scope = 1; string id = 2; }
+message ListDocumentsRequest { argus.common.v1.Scope scope = 1; argus.common.v1.PageRequest page = 2; string query = 3; }
+message ListDocumentsResponse { repeated Document documents = 1; argus.common.v1.PageResponse page = 2; }
+message DeleteDocumentRequest { argus.common.v1.Scope scope = 1; string id = 2; argus.common.v1.Author author = 3; }
+message DeleteDocumentResponse { int32 facts_retracted = 1; int32 entities_retracted = 2; }
+
+message Upload {
+  string id = 1;
+  string filename = 2;
+  string state = 3;  // received, parsed, extracting, done, failed
+  string error = 4;
+  string document_id = 5;
+  string run_id = 6;
+  google.protobuf.Timestamp at = 7;
+}
+
+message ListUploadsRequest { argus.common.v1.Scope scope = 1; argus.common.v1.PageRequest page = 2; }
+message ListUploadsResponse { repeated Upload uploads = 1; argus.common.v1.PageResponse page = 2; }
+
+message WatchRequest { argus.common.v1.Scope scope = 1; int64 after_seq = 2; }
+message DocumentEvent {
+  int64 seq = 1;
+  string kind = 2;  // put, deleted
+  Document document = 3;  // body omitted
+}

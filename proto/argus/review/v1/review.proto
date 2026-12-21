@@ -1,0 +1,87 @@
+// Review: people correct after the fact, never before. Review items, tags, the team (members, roles, comments,
+// proposals, votes, assignments) and the review queue that learns from verdicts (active learning, calibration).
+syntax = "proto3";
+
+package argus.review.v1;
+
+import "argus/common/v1/common.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/review/v1;reviewv1";
+
+service ReviewService {
+  rpc Queue(QueueRequest) returns (QueueResponse);  // ordered by expected value of a check
+  rpc Decide(DecideRequest) returns (DecideResponse);
+  rpc Tag(TagRequest) returns (TagResponse);
+  rpc Calibrate(CalibrateRequest) returns (CalibrateResponse);
+  rpc Learning(LearningRequest) returns (LearningResponse);
+  // Team
+  rpc ListMembers(ListMembersRequest) returns (ListMembersResponse);
+  rpc PutMember(Member) returns (Member);
+  rpc AddComment(CommentRequest) returns (Comment);
+  rpc ListComments(ListCommentsRequest) returns (ListCommentsResponse);
+  rpc Propose(ProposeRequest) returns (Proposal);
+  rpc Vote(VoteRequest) returns (Proposal);
+  rpc ListProposals(ListProposalsRequest) returns (ListProposalsResponse);
+  rpc Assign(AssignRequest) returns (AssignResponse);
+  rpc Quality(QualityRequest) returns (QualityResponse);
+}
+
+enum TargetKind {
+  TARGET_KIND_UNSPECIFIED = 0;
+  TARGET_KIND_TERM = 1;
+  TARGET_KIND_STATEMENT = 2;
+  TARGET_KIND_ENTITY = 3;
+  TARGET_KIND_FACT = 4;
+  TARGET_KIND_MAPPING = 5;
+}
+
+message Target { TargetKind kind = 1; string id = 2; }
+
+message Item {
+  string id = 1;
+  Target target = 2;
+  string reason = 3;  // low_confidence, contradiction, shacl, new_term, duplicate
+  double priority = 4;
+  double p_wrong = 5;
+  string state = 6;   // open, decided
+  string assignee = 7;
+  google.protobuf.Timestamp created_at = 8;
+}
+
+message QueueRequest { argus.common.v1.Scope scope = 1; string member_id = 2; int32 limit = 3; }
+message QueueResponse { repeated Item items = 1; double expected_errors_left = 2; }
+
+enum Verdict {
+  VERDICT_UNSPECIFIED = 0;
+  VERDICT_ACCEPT = 1;
+  VERDICT_REJECT = 2;
+  VERDICT_EDIT = 3;
+  VERDICT_SKIP = 4;
+}
+
+message DecideRequest { argus.common.v1.Scope scope = 1; string item_id = 2; Verdict verdict = 3; string note = 4; argus.common.v1.Author author = 5; bool lock = 6; }
+message DecideResponse { Item item = 1; int32 rescored = 2; }
+message TagRequest { argus.common.v1.Scope scope = 1; repeated Target targets = 2; argus.common.v1.ReviewStatus status = 3; argus.common.v1.Author author = 4; }
+message TagResponse { int32 tagged = 1; }
+message CalibrateRequest { argus.common.v1.Scope scope = 1; }
+message CalibrateResponse { double ece_before = 1; double ece_after = 2; int32 verdicts = 3; }
+message LearningRequest { argus.common.v1.Scope scope = 1; }
+message LearningResponse { repeated string lessons = 1; map<string, double> error_rate_by_reason = 2; int32 verdicts = 3; }
+
+message Member { argus.common.v1.Scope scope = 1; string id = 2; string name = 3; string role = 4; repeated string areas = 5; }
+message ListMembersRequest { argus.common.v1.Scope scope = 1; }
+message ListMembersResponse { repeated Member members = 1; }
+message Comment { string id = 1; string thread_id = 2; Target target = 3; string author_id = 4; string body = 5; google.protobuf.Timestamp at = 6; bool resolved = 7; }
+message CommentRequest { argus.common.v1.Scope scope = 1; Target target = 2; string thread_id = 3; string body = 4; argus.common.v1.Author author = 5; }
+message ListCommentsRequest { argus.common.v1.Scope scope = 1; Target target = 2; bool open_only = 3; }
+message ListCommentsResponse { repeated Comment comments = 1; }
+message Proposal { string id = 1; string title = 2; string body = 3; string state = 4; repeated string registry_statement_ids = 5; map<string, string> votes = 6; string author_id = 7; }
+message ProposeRequest { argus.common.v1.Scope scope = 1; string title = 2; string body = 3; bytes registry_statements = 4; argus.common.v1.Author author = 5; }
+message VoteRequest { argus.common.v1.Scope scope = 1; string proposal_id = 2; string vote = 3; argus.common.v1.Author author = 4; }
+message ListProposalsRequest { argus.common.v1.Scope scope = 1; string state = 2; }
+message ListProposalsResponse { repeated Proposal proposals = 1; }
+message AssignRequest { argus.common.v1.Scope scope = 1; repeated Target targets = 2; string member_id = 3; }
+message AssignResponse { int32 assigned = 1; }
+message QualityRequest { argus.common.v1.Scope scope = 1; }
+message QualityResponse { map<string, double> metrics = 1; }

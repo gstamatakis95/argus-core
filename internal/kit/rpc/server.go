@@ -1,0 +1,84 @@
+// The process side: one HTTP server, speaking HTTP/1.1 and cleartext HTTP/2, that mounts every domain's handler,
+// a health check and anything else (the REST gateway, the static UI) on one mux.
+
+package rpc
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"time"
+
+	"connectrpc.com/connect"
+)
+
+// Mount builds a domain's handler with the shared interceptor; pass the generated NewXxxServiceHandler.
+type Mount func(opts ...connect.HandlerOption) (string, http.Handler)
+
+// Server serves every mounted domain on one address.
+type Server struct {
+	Mux         *http.ServeMux
+	Interceptor *Interceptor
+}
+
+// NewServer builds a server whose calls are checked by auth (Local when nil).
+func NewServer(auth Authenticator) *Server {
+	s := &Server{Mux: http.NewServeMux(), Interceptor: NewInterceptor(auth)}
+	s.Mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("ok\n"))
+	})
+	return s
+}
+
+// Mount adds domain handlers to the mux.
+func (s *Server) Mount(mounts ...Mount) {
+	for _, m := range mounts {
+		path, h := m(connect.WithInterceptors(s.Interceptor))
+		s.Mux.Handle(path, h)
+	}
+}
+
+// Serve listens on addr until ctx ends, then drains for up to ten seconds.
+func (s *Server) Serve(ctx context.Context, addr string) error {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	return s.ServeListener(ctx, ln)
+}
+
+// ServeListener serves on an open listener until ctx ends.
+func (s *Server) ServeListener(ctx context.Context, ln net.Listener) error {
+	p := new(http.Protocols)
+	p.SetHTTP1(true)
+	p.SetUnencryptedHTTP2(true)
+	srv := &http.Server{Handler: s.Mux, Protocols: p, ReadHeaderTimeout: 10 * time.Second}
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(ln) }()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+	}
+	shut, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	err := srv.Shutdown(shut)
+	if e := <-done; !errors.Is(e, http.ErrServerClosed) && err == nil {
+		err = e
+	}
+	return err
+}
+
+// HTTPClient returns a client that speaks cleartext HTTP/2 to other argus processes, as gRPC needs.
+func HTTPClient() *http.Client {
+	p := new(http.Protocols)
+	p.SetUnencryptedHTTP2(true)
+	return &http.Client{Transport: &http.Transport{Protocols: p}}
+}
+
+// ClientOptions are the options every domain client is built with: the scope travels as headers and gRPC is used
+// on the wire.
+func ClientOptions() []connect.ClientOption {
+	return []connect.ClientOption{connect.WithGRPC(), connect.WithInterceptors(NewInterceptor(nil))}
+}

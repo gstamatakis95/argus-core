@@ -13,12 +13,14 @@ core: "argus-core (this repository)" {
   T: "13 Bitemporal model"
   F: "Features: 06 Workbench, 08 Team curation,\n11 Knowledge passes, 15 to 21"
   U: "usage, configuration"
+  G: "23 Go port\ndomains, gRPC, kit, job queue"
   X: "archive/, 22 Neo4j: history" {class: muted}
   S -> A: "algorithm choices"
   E -> S: "single source of gates"
   E -> I: "gates scored"
   A -> I: "as built"
   T -> F: "both time axes"
+  G -> F: "ports, same behaviour"
 }
 platform: "argus-platform" {
   O: "00 Design overview"

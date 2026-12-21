@@ -1,0 +1,101 @@
+// Extraction: the agents. Discovery proposes ontology changes (to the registry) from documents; population reads
+// entities and facts (to the knowledge domain). Every model call goes through the LLM port, which the platform
+// fills with the tenant's own key (BYOK) and core fills from the environment or the free offline heuristic.
+syntax = "proto3";
+
+package argus.extraction.v1;
+
+import "argus/common/v1/common.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/extraction/v1;extractionv1";
+
+service ExtractionService {
+  rpc StartDiscovery(StartDiscoveryRequest) returns (Run);
+  rpc StartPopulation(StartPopulationRequest) returns (Run);
+  rpc GetRun(GetRunRequest) returns (Run);
+  rpc ListRuns(ListRunsRequest) returns (ListRunsResponse);
+  rpc CancelRun(GetRunRequest) returns (Run);
+  rpc WatchRun(GetRunRequest) returns (stream RunEvent);
+  // One document, synchronously, writing nothing: what would be read from it.
+  rpc Preview(PreviewRequest) returns (PreviewResponse);
+}
+
+enum Backend {
+  BACKEND_UNSPECIFIED = 0;
+  BACKEND_HEURISTIC = 1;  // offline, free, deterministic
+  BACKEND_CLAUDE = 2;
+}
+
+message RunOptions {
+  Backend backend = 1;
+  int32 readings = 2;  // consensus readings for discovery (default 3)
+  double budget_usd = 3;  // hard cap for this run
+  bool read_valid_time = 4;
+  argus.common.v1.Models models = 5;  // the model and its settings, for every stage or per stage
+}
+
+message StartDiscoveryRequest {
+  argus.common.v1.Scope scope = 1;
+  repeated string document_ids = 2;  // empty: all
+  RunOptions options = 3;
+  argus.common.v1.Author author = 4;
+}
+
+message StartPopulationRequest {
+  argus.common.v1.Scope scope = 1;
+  repeated string document_ids = 2;
+  RunOptions options = 3;
+  argus.common.v1.Author author = 4;
+}
+
+message Run {
+  string id = 1;
+  string kind = 2;   // discovery, population
+  string state = 3;  // queued, running, done, failed, cancelled
+  google.protobuf.Timestamp started_at = 4;
+  google.protobuf.Timestamp finished_at = 5;
+  int32 documents = 6;
+  int32 statements_proposed = 7;
+  int32 facts_written = 8;
+  double spend_usd = 9;
+  string error = 10;
+  string registry_changeset_id = 11;
+}
+
+message GetRunRequest { argus.common.v1.Scope scope = 1; string id = 2; }
+message ListRunsRequest { argus.common.v1.Scope scope = 1; argus.common.v1.PageRequest page = 2; }
+message ListRunsResponse { repeated Run runs = 1; argus.common.v1.PageResponse page = 2; }
+
+message RunEvent {
+  string stage = 1;  // read, extract, verify, cluster, merge, hierarchy, ground, resolve, commit
+  int32 done = 2;
+  int32 total = 3;
+  string message = 4;
+  Run run = 5;
+}
+
+message PreviewRequest {
+  argus.common.v1.Scope scope = 1;
+  string document_id = 2;
+  string text = 3;  // instead of a document
+  RunOptions options = 4;
+}
+
+message Mention {
+  string text = 1;
+  string class_iri = 2;
+  argus.common.v1.Span span = 3;
+  double confidence = 4;
+}
+
+message Triple {
+  string subject = 1;
+  string predicate = 2;
+  string object = 3;
+  argus.common.v1.Span span = 4;
+  double confidence = 5;
+  argus.common.v1.Validity validity = 6;
+}
+
+message PreviewResponse { repeated Mention mentions = 1; repeated Triple triples = 2; double spend_usd = 3; }

@@ -44,6 +44,24 @@ Every setting is an environment variable. This table is interface I6 of [argus-p
 | `ONTOSVC_BENCH_CACHE` | `~/.cache/ontosvc-bench` | Where public benchmark data is downloaded. |
 | `ONTOSVC_UPDATE_CONTRACTS` | empty | Tests: `1` rewrites the snapshots in `contracts/` after an intended change. |
 
+## Core in Go (`argus`)
+
+The Go port ([doc 23](23-go-port.md)) reads `ARGUS_<NAME>` and falls back to the old `ONTOSVC_<NAME>` spelling until the Python package is deleted. `internal/kit/config`'s test fails when Go code reads a setting that is not listed here.
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `ARGUS_DATABASE_URL` | none | Postgres, for example `postgres://user@host:5432/argus`. Each domain works in its own schema; the job queue in `argus_ops`. `argus migrate` applies every pending migration. |
+| `ARGUS_TEST_DATABASE_URL` | none | Tests: a Postgres server where each test makes and drops its own schema. Tests that need Postgres are skipped without it. |
+| `ARGUS_ADDR` | `127.0.0.1:8080` | Where `argus serve` listens (gRPC, gRPC-Web, Connect JSON and the health check on one port). |
+| `ARGUS_TENANT` | `default` | The tenant of a single-tenant run. |
+| `ARGUS_NAMESPACE` | `default` | The namespace of a single-tenant run. |
+| `ARGUS_LLM_ROUTES` | empty | Which providers serve each capability or step, first choice first: `generate=anthropic,bedrock;embed=bedrock;judge=anthropic`. A step overrides its capability. |
+| `ARGUS_MODEL_<STEP>` | per step ([doc 23](23-go-port.md#choosing-the-model)) | The default model for one step (extract, verify, judge, answer, rerank ...), over the built-in default; a request's own model overrides it. |
+| `ARGUS_EFFORT_<STEP>` | per step | The default effort for one step: `low`, `medium`, `high` or `max`. |
+| `ARGUS_PROVIDER_<STEP>` | empty | Pin one step to a provider. |
+| `ARGUS_JOBS_WAITING_TTL` | `1h` | `argus reap`: a job still waiting for its upload after this long goes to `dead`. |
+| `ARGUS_JOBS_KEEP_DONE_DAYS` | `7` | `argus reap`: finished jobs older than this are deleted. |
+
 ## Telemetry (opt-in, both packages)
 
 Core alone: off unless `ARGUS_TELEMETRY` names a sink. The platform: every integration on by default (George, 21 December 2026); `ARGUS_TELEMETRY=none` turns it off. How it works: [doc 27](https://github.com/gstamatakis95/argus-platform/blob/main/docs/27-observability.md).
