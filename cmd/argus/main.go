@@ -19,6 +19,8 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
+	"github.com/gstamatakis95/argus-core/internal/settings"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
@@ -89,6 +91,17 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	srv := rpc.NewServer(nil)
+	kset.InstallLLM()
+	if u, err := databaseURL(); err == nil {
+		sd, err := settings.Open(ctx, u)
+		if err != nil {
+			return err
+		}
+		defer sd.Close()
+		svc := settings.NewService(&settings.Store{DB: sd}, config.Duration("SETTINGS_TTL", 5*time.Second))
+		kset.Install(svc.Resolver)
+		srv.Mount(svc.Mount())
+	}
 	slog.Info("argus serving", "addr", *addr, "version", version)
 	return srv.Serve(ctx, *addr)
 }
@@ -104,7 +117,12 @@ func migrate(ctx context.Context) error {
 		return err
 	}
 	d.Close()
-	slog.Info("migrations applied", "schemas", []string{jobs.Schema})
+	sd, err := settings.Open(ctx, u)
+	if err != nil {
+		return err
+	}
+	sd.Close()
+	slog.Info("migrations applied", "schemas", []string{jobs.Schema, settings.Schema})
 	return nil
 }
 

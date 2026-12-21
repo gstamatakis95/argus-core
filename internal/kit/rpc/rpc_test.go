@@ -1,5 +1,5 @@
 // Tests of the RPC wiring: a call over gRPC reaches the handler with the caller's scope, a bad tenant is refused
-// and every call is counted.
+// and every call is counted; settings overrides travel with the call and bad ones are refused.
 
 package rpc
 
@@ -11,10 +11,13 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1/llmv1connect"
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
@@ -23,11 +26,13 @@ type fakeLLM struct {
 	llmv1connect.UnimplementedLLMServiceHandler
 }
 
-// Providers names the caller's scope in a route.
+// Providers names the caller's scope and search recipe override in routes.
 func (fakeLLM) Providers(ctx context.Context, _ *connect.Request[llmv1.ProvidersRequest]) (
 	*connect.Response[llmv1.ProvidersResponse], error) {
 	s, _ := scope.From(ctx)
-	return connect.NewResponse(&llmv1.ProvidersResponse{Routes: map[string]string{"scope": s.Key()}}), nil
+	recipe := settings.OverridesOf(ctx).GetSearch().GetRecipe()
+	return connect.NewResponse(&llmv1.ProvidersResponse{Routes: map[string]string{"scope": s.Key(),
+		"recipe": recipe}}), nil
 }
 
 // tenantBound is an authenticator whose callers all belong to tenant "acme".
@@ -76,5 +81,24 @@ func TestScopeTravelsOverGRPC(t *testing.T) {
 	}
 	if n := mem.Total("argus.rpc.requests", map[string]string{"method": "Providers"}); n != 2 {
 		t.Fatalf("counted %v Providers calls, want 2", n)
+	}
+	checkOverrides(callCtx, t, client)
+}
+
+// checkOverrides sends settings overrides with a call: good ones reach the handler, bad ones are refused.
+func checkOverrides(ctx context.Context, t *testing.T, client llmv1connect.LLMServiceClient) {
+	t.Helper()
+	good := settings.WithOverrides(ctx, &settingsv1.Settings{Search: &settingsv1.Search{Recipe: proto.String("bm25")}})
+	resp, err := client.Providers(good, connect.NewRequest(&llmv1.ProvidersRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := resp.Msg.GetRoutes()["recipe"]; got != "bm25" {
+		t.Fatalf("handler saw recipe %q, want bm25", got)
+	}
+	bad := settings.WithOverrides(ctx, &settingsv1.Settings{Search: &settingsv1.Search{VectorWeight: proto.Float64(2)}})
+	_, err = client.Providers(bad, connect.NewRequest(&llmv1.ProvidersRequest{}))
+	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("bad overrides: %v", err)
 	}
 }

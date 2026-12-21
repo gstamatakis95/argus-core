@@ -1,0 +1,29 @@
+# docs/23-go-port.md: How a call's settings are resolved
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+
+direction: right
+
+L: "Layers, lowest first" {
+  direction: down
+  D: "1. Built-in defaults\nthe Python service's values"
+  P: "2. Deployment\nARGUS_* variables"
+  T: "3. Tenant\nset by the platform"
+  N: "4. Namespace\nstored, versioned\n(SettingsService.Put)"
+  R: "5. Request\nArgus-Settings header\nor REST settings field"
+  D -> P -> T -> N -> R
+}
+
+E: "Effective settings\n+ the layer of every field\n+ model steps that are off"
+
+U: "Users" {
+  direction: down
+  G: "Guard hook\nrefuses a model step\nthat is off"
+  M: "ports/llm Resolve\nmodel per step"
+  S: "search, ask, extraction,\nknowledge, review"
+}
+
+L.R -> E: "set fields win"
+E -> U.G
+E -> U.M
+E -> U.S

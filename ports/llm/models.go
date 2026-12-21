@@ -48,33 +48,38 @@ var Defaults = map[string]*commonv1.ModelSpec{
 	"rerank":        spec(fast, "low", 2000),
 }
 
-// TenantModels returns a tenant's own settings for a step, or nil; the platform installs one.
-type TenantModels func(ctx context.Context, s scope.Scope, step string) *commonv1.ModelSpec
+// ScopeModels returns the settings a scope adds for a step (the tenant's, the namespace's and the request's
+// settings overrides, already layered), or nil; internal/kit/settings installs one.
+type ScopeModels func(ctx context.Context, s scope.Scope, step string) *commonv1.ModelSpec
 
 var (
-	tenantMu sync.RWMutex
-	tenantFn TenantModels
+	scopeMu sync.RWMutex
+	scopeFn ScopeModels
 )
 
-// SetTenantModels installs the source of per-tenant settings.
-func SetTenantModels(fn TenantModels) {
-	tenantMu.Lock()
-	defer tenantMu.Unlock()
-	tenantFn = fn
+// SetScopeModels installs the source of per-scope settings.
+func SetScopeModels(fn ScopeModels) {
+	scopeMu.Lock()
+	defer scopeMu.Unlock()
+	scopeFn = fn
 }
 
 // Resolve gives the settings for one step: built-in defaults, then ARGUS_MODEL_<STEP>, ARGUS_EFFORT_<STEP> and
-// ARGUS_PROVIDER_<STEP>, then the tenant's settings, then the request's settings for every step, then the
-// request's settings for this step. Later layers win field by field.
+// ARGUS_PROVIDER_<STEP>, then the scope's settings (tenant, namespace, request overrides), then the request's
+// settings for every step, then the request's settings for this step. Later layers win field by field.
 func Resolve(ctx context.Context, step string, req *commonv1.Models) *commonv1.ModelSpec {
 	out := &commonv1.ModelSpec{}
 	merge(out, Defaults["default"])
 	merge(out, Defaults[step])
 	merge(out, fromEnv(step))
-	tenantMu.RLock()
-	fn := tenantFn
-	tenantMu.RUnlock()
-	if s, ok := scope.From(ctx); ok && fn != nil {
+	scopeMu.RLock()
+	fn := scopeFn
+	scopeMu.RUnlock()
+	if fn != nil {
+		s, ok := scope.From(ctx)
+		if !ok {
+			s = scope.Default
+		}
 		merge(out, fn(ctx, s, step))
 	}
 	merge(out, req.GetAll())

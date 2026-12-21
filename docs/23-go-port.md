@@ -155,6 +155,38 @@ On top of Graphiti we add:
 - **Recipes per tenant and per step**: recipes are typed Go values registered by name in code, with no YAML. A tenant setting picks the name, as LLM routes do. For example, ask can use a deeper expansion than the search box.
 - **Evaluation**: each recipe is scored by the offline retrieval gates (hit@k, MRR, citation precision on both time axes), so a recipe change has to show its numbers.
 
+## Settings per namespace
+
+Many people will turn most model features off and rely on text, vector and graph search alone (George, 21 December 2026). So every choice a feature makes is a field of one typed record, `argus.settings.v1.Settings`. That covers whether models run at all, which model each step uses, how entities are resolved, which search recipe runs and how it ranks. Each namespace has its own record, which anyone with access can read, and any request can override any part of it for that call only.
+
+[![Diagram: How a call's settings are resolved](diagrams/23-go-port/07-settings.svg)](diagrams/23-go-port/07-settings.d2)
+
+Settings are resolved in five layers. Each set field overrides the layer below it, and an unset field never does:
+
+1. built-in defaults, which are the Python service's values;
+2. the deployment's `ARGUS_*` variables ([configuration](configuration.md#namespace-settings-the-deployment-layer));
+3. the tenant's settings, which the platform supplies;
+4. the namespace's stored settings;
+5. the request's overrides, sent in the `Argus-Settings` header as protojson (or the `settings` field of a REST body).
+
+Messages merge field by field and maps key by key, and a list replaces the list below it. Overrides travel with every call a domain makes on the request's behalf, because the RPC interceptor copies the header onward. A bad override is refused with `invalid_argument` before the handler runs.
+
+`SettingsService` has four calls:
+
+- **Get** returns the namespace's stored record.
+- **Put** saves a new version, either whole or with `merge` set, which changes only the fields that are set. Values are checked first: step names must exist and numbers must be in range. Each version records who saved it.
+- **Effective** returns the result after all layers, with an optional set of overrides on top. It also returns the layer each field came from (for example `llm.off → namespace`) and every model step that is off, so a person can see why a namespace behaves as it does.
+- **History** lists earlier versions, newest first.
+
+Versions are kept in schema `settings` behind the same row-level scope wall as every other table. A process caches a namespace's record for `ARGUS_SETTINGS_TTL` and drops the cached copy on its own Put.
+
+**LLM-free namespaces.** `llm.off` turns every model step off. `llm.disabled_steps` turns off single steps, or all of them with `*`. `llm.enabled_steps` turns a step back on while models are on. Two things enforce this:
+
+- the `settings` guard hook in the LLM domain refuses any call to a step that is off, with `ErrLLMOff`;
+- each domain asks `settings.LLMOn(ctx, step)` before it plans a model step, and falls back to its rule-based path: heuristic extraction, rule contradictions, template summaries, the `rules` answer writer and RRF in place of a cross-encoder.
+
+**Models** in the record (`llm.models`, with `all` and per-step choices) feed into `ports/llm.Resolve` as the scope layer. A request's own `model` field still wins, so the order for a model is: built-in default, `ARGUS_MODEL_<STEP>`, tenant, namespace, request overrides, then the request's model field.
+
 ## What stays out of Go
 
 - The workbench UI stays JavaScript, and the Cloudflare edge Worker stays TypeScript.

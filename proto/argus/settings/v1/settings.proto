@@ -1,0 +1,122 @@
+// Settings per namespace. Every feature that has a choice (whether models are used at all, which model each step
+// uses, how entities are resolved, how search ranks) is one field here. Settings are resolved in layers, each set
+// field overriding the one below: built-in defaults, the deployment's ARGUS_* settings, the tenant's settings, the
+// namespace's stored settings, and finally the request's own overrides (the Argus-Settings header, or the
+// "settings" field of a REST body). Unset fields never override. Effective returns the result with the layer each
+// field came from, so a person can see why a namespace behaves as it does.
+syntax = "proto3";
+
+package argus.settings.v1;
+
+import "argus/common/v1/common.proto";
+
+option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1;settingsv1";
+
+service SettingsService {
+  rpc Get(GetRequest) returns (GetResponse);
+  rpc Put(PutRequest) returns (GetResponse);
+  rpc Effective(EffectiveRequest) returns (EffectiveResponse);
+  rpc History(HistoryRequest) returns (HistoryResponse);
+}
+
+// LLM: off turns every model step off (text, vector and graph search and the rule-based passes remain);
+// disabled_steps turns single steps off; models picks models for all steps or per step.
+message LLM {
+  optional bool off = 1;
+  repeated string disabled_steps = 2;
+  repeated string enabled_steps = 3;
+  argus.common.v1.Models models = 4;
+  optional double budget_usd = 5;
+}
+
+// Extraction: backend is heuristic (rules, no model) or model.
+message Extraction {
+  optional string backend = 1;
+  optional int32 readings = 2;
+  optional bool read_valid_time = 3;
+  optional string time_source = 4;
+  optional int32 gleanings = 5;
+  optional bool discovery_on_upload = 6;
+}
+
+// Knowledge passes: each mode is rules, model, auto, suggest or off as the pass allows.
+message Knowledge {
+  optional string resolution = 1;
+  optional string contradiction = 2;
+  optional string summaries = 3;
+}
+
+// Search: the recipe is a named, typed recipe registered in code; the rest tune it for this namespace.
+message Search {
+  optional string recipe = 1;
+  optional string embedder = 2;
+  optional double vector_weight = 3;
+  optional string reranker = 4;
+  optional int32 max_hops = 5;
+  optional int32 fan_out = 6;
+  optional int32 limit = 7;
+  optional bool opensearch_fallback = 8;
+}
+
+// Ask: writer is rules (cited facts, no model) or model.
+message Ask {
+  optional string writer = 1;
+  optional string recipe = 2;
+}
+
+// Review: mode is incremental (agents' output applies at once) or gated.
+message Review {
+  optional string mode = 1;
+  optional double commit_threshold = 2;
+}
+
+// Uploads.
+message Uploads {
+  optional int32 max_mb = 1;
+}
+
+// Align: the embedder used by the standards matcher (none by default).
+message Align {
+  optional string embedder = 1;
+}
+
+message Settings {
+  LLM llm = 1;
+  Extraction extraction = 2;
+  Knowledge knowledge = 3;
+  Search search = 4;
+  Ask ask = 5;
+  Review review = 6;
+  Uploads uploads = 7;
+  Align align = 8;
+}
+
+message GetRequest { argus.common.v1.Scope scope = 1; }
+message GetResponse {
+  Settings settings = 1;
+  string updated_at = 2;
+  argus.common.v1.Author updated_by = 3;
+}
+
+// Put replaces the namespace's stored settings; with merge, only the set fields change.
+message PutRequest {
+  argus.common.v1.Scope scope = 1;
+  Settings settings = 2;
+  bool merge = 3;
+  argus.common.v1.Author author = 4;
+}
+
+message EffectiveRequest {
+  argus.common.v1.Scope scope = 1;
+  Settings overrides = 2;  // what a request would add on top
+}
+
+// Source names the layer a field came from: default, deployment, tenant, namespace or request.
+message EffectiveResponse {
+  Settings settings = 1;
+  map<string, string> sources = 2;  // field path (llm.off, search.recipe ...) -> layer
+  repeated string llm_steps_off = 3;  // every model step that is off, after all layers
+}
+
+message HistoryRequest { argus.common.v1.Scope scope = 1; int32 limit = 2; }
+message HistoryResponse { repeated GetResponse versions = 1; }

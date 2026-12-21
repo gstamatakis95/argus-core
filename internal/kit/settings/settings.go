@@ -1,0 +1,238 @@
+// Defaults, the deployment layer and the resolver that layers them with the tenant's and namespace's settings and
+// the request's overrides.
+
+package settings
+
+import (
+	"context"
+	"slices"
+	"sync"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/config"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+)
+
+// Layer names, lowest first.
+const (
+	LayerDefault    = "default"
+	LayerDeployment = "deployment"
+	LayerTenant     = "tenant"
+	LayerNamespace  = "namespace"
+	LayerRequest    = "request"
+)
+
+// Defaults are the built-in settings: the ones the Python service shipped with.
+func Defaults() *settingsv1.Settings {
+	return &settingsv1.Settings{
+		Llm: &settingsv1.LLM{Off: proto.Bool(false)},
+		Extraction: &settingsv1.Extraction{Backend: proto.String("heuristic"), Readings: proto.Int32(3),
+			ReadValidTime: proto.Bool(true), TimeSource: proto.String("backend"), Gleanings: proto.Int32(1),
+			DiscoveryOnUpload: proto.Bool(true)},
+		Knowledge: &settingsv1.Knowledge{Resolution: proto.String("auto"), Contradiction: proto.String("rules"),
+			Summaries: proto.String("template")},
+		Search: &settingsv1.Search{Recipe: proto.String("default"), Embedder: proto.String("hash"),
+			VectorWeight: proto.Float64(0.5), Reranker: proto.String("rrf"), MaxHops: proto.Int32(2),
+			FanOut: proto.Int32(50), Limit: proto.Int32(20), OpensearchFallback: proto.Bool(true)},
+		Ask:     &settingsv1.Ask{Writer: proto.String("rules"), Recipe: proto.String("ask")},
+		Review:  &settingsv1.Review{Mode: proto.String("incremental"), CommitThreshold: proto.Float64(0.75)},
+		Uploads: &settingsv1.Uploads{MaxMb: proto.Int32(50)},
+		Align:   &settingsv1.Align{Embedder: proto.String("none")},
+	}
+}
+
+// str returns a set string setting, or nil.
+func str(name string) *string {
+	if v := config.Get(name, ""); v != "" {
+		return &v
+	}
+	return nil
+}
+
+// flag returns a set boolean setting, or nil.
+func flag(name string) *bool {
+	if config.Get(name, "") == "" {
+		return nil
+	}
+	return proto.Bool(config.Bool(name, false))
+}
+
+// whole returns a set whole-number setting, or nil.
+func whole(name string) *int32 {
+	if config.Get(name, "") == "" {
+		return nil
+	}
+	return proto.Int32(int32(config.Int(name, 0)))
+}
+
+// real returns a set number setting, or nil.
+func real(name string) *float64 {
+	if config.Get(name, "") == "" {
+		return nil
+	}
+	return proto.Float64(config.Float(name, 0))
+}
+
+// Deployment reads the deployment's ARGUS_* settings; unset variables leave fields unset.
+func Deployment() *settingsv1.Settings {
+	return &settingsv1.Settings{
+		Llm: &settingsv1.LLM{Off: flag("LLM_OFF")},
+		Extraction: &settingsv1.Extraction{Backend: str("BACKEND"), ReadValidTime: flag("EXTRACT_VALID_TIME"),
+			TimeSource: str("TIME_SOURCE"), Gleanings: whole("GLEANINGS"), DiscoveryOnUpload: flag("UPLOAD_DISCOVERY")},
+		Knowledge: &settingsv1.Knowledge{Resolution: str("RESOLUTION"), Contradiction: str("CONTRADICTION"),
+			Summaries: str("SUMMARIES")},
+		Search:  &settingsv1.Search{Recipe: str("SEARCH_RECIPE"), Embedder: str("EMBEDDER")},
+		Review:  &settingsv1.Review{Mode: str("REVIEW_MODE"), CommitThreshold: real("COMMIT_THRESHOLD")},
+		Uploads: &settingsv1.Uploads{MaxMb: whole("UPLOAD_MAX_MB")},
+		Align:   &settingsv1.Align{Embedder: str("ALIGN_EMBEDDER")},
+	}
+}
+
+// Source reads the stored settings of one layer for a scope; it returns nil when there are none.
+type Source func(ctx context.Context, s scope.Scope) (*settingsv1.Settings, error)
+
+// Resolver layers settings for a scope, keeping each scope's stored layers for a short while.
+type Resolver struct {
+	Tenant    Source
+	Namespace Source
+	TTL       time.Duration
+	mu        sync.Mutex
+	cache     map[string]cached
+}
+
+// cached is one scope's stored layers and when they were read.
+type cached struct {
+	tenant, namespace *settingsv1.Settings
+	at                time.Time
+}
+
+var (
+	currentMu sync.RWMutex
+	current   = &Resolver{}
+)
+
+// Install makes r the resolver Effective uses.
+func Install(r *Resolver) {
+	currentMu.Lock()
+	defer currentMu.Unlock()
+	current = r
+}
+
+// Current returns the installed resolver.
+func Current() *Resolver {
+	currentMu.RLock()
+	defer currentMu.RUnlock()
+	return current
+}
+
+// overridesKey is the context key of a request's overrides.
+type overridesKey struct{}
+
+// WithOverrides returns a context that carries a request's overrides, layered on any it already carries.
+func WithOverrides(ctx context.Context, o *settingsv1.Settings) context.Context {
+	if o == nil {
+		return ctx
+	}
+	merged := &settingsv1.Settings{}
+	Merge(merged, OverridesOf(ctx), LayerRequest, nil)
+	Merge(merged, o, LayerRequest, nil)
+	return context.WithValue(ctx, overridesKey{}, merged)
+}
+
+// OverridesOf returns the request's overrides, or nil.
+func OverridesOf(ctx context.Context) *settingsv1.Settings {
+	o, _ := ctx.Value(overridesKey{}).(*settingsv1.Settings)
+	return o
+}
+
+// Effective resolves the settings for the context's scope and overrides with the installed resolver.
+func Effective(ctx context.Context) *settingsv1.Settings {
+	out, _, _ := Current().Resolve(ctx, nil)
+	return out
+}
+
+// Resolve layers every source for the context's scope plus extra overrides and reports each field's layer.
+// A layer that fails to load is skipped and its error returned with the rest of the result.
+func (r *Resolver) Resolve(ctx context.Context, extra *settingsv1.Settings) (*settingsv1.Settings,
+	map[string]string, error) {
+	sources := map[string]string{}
+	out := &settingsv1.Settings{}
+	Merge(out, Defaults(), LayerDefault, sources)
+	Merge(out, Deployment(), LayerDeployment, sources)
+	s, ok := scope.From(ctx)
+	if !ok {
+		s = scope.Default
+	}
+	tenant, namespace, err := r.stored(ctx, s)
+	Merge(out, tenant, LayerTenant, sources)
+	Merge(out, namespace, LayerNamespace, sources)
+	Merge(out, OverridesOf(ctx), LayerRequest, sources)
+	Merge(out, extra, LayerRequest, sources)
+	return out, sources, err
+}
+
+// stored returns the tenant's and namespace's stored layers, from the cache when fresh.
+func (r *Resolver) stored(ctx context.Context, s scope.Scope) (*settingsv1.Settings, *settingsv1.Settings, error) {
+	r.mu.Lock()
+	c, ok := r.cache[s.Key()]
+	r.mu.Unlock()
+	if ok && time.Since(c.at) < r.TTL {
+		return c.tenant, c.namespace, nil
+	}
+	var err error
+	if r.Tenant != nil {
+		c.tenant, err = r.Tenant(ctx, s)
+	}
+	if r.Namespace != nil && err == nil {
+		c.namespace, err = r.Namespace(ctx, s)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	c.at = time.Now()
+	r.mu.Lock()
+	if r.cache == nil {
+		r.cache = map[string]cached{}
+	}
+	r.cache[s.Key()] = c
+	r.mu.Unlock()
+	return c.tenant, c.namespace, nil
+}
+
+// Forget drops a scope's cached layers, after its settings change.
+func (r *Resolver) Forget(s scope.Scope) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.cache, s.Key())
+}
+
+// LLMOn reports whether a model step may run under the effective settings: models are not off for the namespace
+// or the request, and the step is not disabled (an enabled step wins over a disabled one only when models are on).
+func LLMOn(ctx context.Context, step string) bool {
+	return llmOn(Effective(ctx).GetLlm(), step)
+}
+
+// llmOn applies the LLM settings to one step.
+func llmOn(l *settingsv1.LLM, step string) bool {
+	if l.GetOff() {
+		return false
+	}
+	if slices.Contains(l.GetEnabledSteps(), step) {
+		return true
+	}
+	return !slices.Contains(l.GetDisabledSteps(), step) && !slices.Contains(l.GetDisabledSteps(), "*")
+}
+
+// StepsOff lists the given steps that may not run under the settings.
+func StepsOff(st *settingsv1.Settings, steps []string) []string {
+	var out []string
+	for _, s := range steps {
+		if !llmOn(st.GetLlm(), s) {
+			out = append(out, s)
+		}
+	}
+	return out
+}

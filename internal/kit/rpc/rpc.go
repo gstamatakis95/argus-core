@@ -13,8 +13,11 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/encoding/protojson"
 
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
@@ -23,6 +26,8 @@ const (
 	TenantHeader = "Argus-Tenant"
 	// NamespaceHeader names the namespace a call works in.
 	NamespaceHeader = "Argus-Namespace"
+	// SettingsHeader carries a call's settings overrides as protojson argus.settings.v1.Settings.
+	SettingsHeader = "Argus-Settings"
 )
 
 // Principal is who is calling.
@@ -84,7 +89,23 @@ func (i *Interceptor) admit(ctx context.Context, h http.Header) (context.Context
 	if err != nil {
 		return ctx, err
 	}
-	return scope.With(WithPrincipal(ctx, p), s), nil
+	ctx = scope.With(WithPrincipal(ctx, p), s)
+	return overrides(ctx, h.Get(SettingsHeader))
+}
+
+// overrides binds the settings overrides of a call's header to the context after checking them.
+func overrides(ctx context.Context, raw string) (context.Context, error) {
+	if raw == "" {
+		return ctx, nil
+	}
+	o := &settingsv1.Settings{}
+	if err := protojson.Unmarshal([]byte(raw), o); err != nil {
+		return ctx, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if err := settings.Validate(o); err != nil {
+		return ctx, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	return settings.WithOverrides(ctx, o), nil
 }
 
 // scopeOf reads the call's scope from its headers; a principal bound to a tenant may not name another.
@@ -143,11 +164,16 @@ func (i *Interceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) co
 	}
 }
 
-// stamp copies the context's scope onto an outgoing call.
+// stamp copies the context's scope and settings overrides onto an outgoing call.
 func stamp(ctx context.Context, h http.Header) {
 	if s, ok := scope.From(ctx); ok {
 		h.Set(TenantHeader, s.Tenant)
 		h.Set(NamespaceHeader, s.Namespace)
+	}
+	if o := settings.OverridesOf(ctx); o != nil {
+		if b, err := protojson.Marshal(o); err == nil {
+			h.Set(SettingsHeader, string(b))
+		}
 	}
 }
 
