@@ -36,7 +36,7 @@ var Commands = map[string]string{
 	"eval-temporal":  "temporal correctness gates on both time axes",
 	"eval-active":    "active review order against the fixed queue",
 	"eval-align":     "score the alignment matcher on the labelled set",
-	"bench":          "public benchmarks: list, run, report",
+	"bench":          "public benchmarks: list, run",
 }
 
 // Run runs one eval subcommand.
