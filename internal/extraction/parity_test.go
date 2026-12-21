@@ -25,21 +25,21 @@ type pyMention struct {
 
 // pyFact is a fact as Python dumped it.
 type pyFact struct {
-	Subject      string   `json:"subject"`
-	SubjectType  *string  `json:"subject_type"`
-	Predicate    string   `json:"predicate"`
-	Object       *string  `json:"object"`
-	ObjectType   *string  `json:"object_type"`
-	Value        *string  `json:"value"`
-	Datatype     *string  `json:"datatype"`
-	Status       string   `json:"status"`
-	Quote        string   `json:"quote"`
-	Start        int      `json:"start"`
-	End          int      `json:"end"`
-	Speaker      *string  `json:"speaker"`
-	Confidence   float64  `json:"confidence"`
-	Context      string   `json:"context"`
-	CitedContext string   `json:"cited_context"`
+	Subject      string  `json:"subject"`
+	SubjectType  *string `json:"subject_type"`
+	Predicate    string  `json:"predicate"`
+	Object       *string `json:"object"`
+	ObjectType   *string `json:"object_type"`
+	Value        *string `json:"value"`
+	Datatype     *string `json:"datatype"`
+	Status       string  `json:"status"`
+	Quote        string  `json:"quote"`
+	Start        int     `json:"start"`
+	End          int     `json:"end"`
+	Speaker      *string `json:"speaker"`
+	Confidence   float64 `json:"confidence"`
+	Context      string  `json:"context"`
+	CitedContext string  `json:"cited_context"`
 }
 
 // pyDX is one document's extraction as Python dumped it.

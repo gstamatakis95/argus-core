@@ -319,9 +319,9 @@ func (h *Heuristic) SameConcept(_ context.Context, a, b ConceptCard) (string, fl
 	return "different", 0.6, nil
 }
 
-// suffix tells whether a ends with the words of b.
+// suffix tells whether a ends with the words of b (never with no words, as a[-0:] == [] is false in Python).
 func suffix(a, b []string) bool {
-	if len(b) > len(a) {
+	if len(b) == 0 || len(b) > len(a) {
 		return false
 	}
 	for i := range b {

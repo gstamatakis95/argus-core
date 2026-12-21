@@ -1,0 +1,464 @@
+// Classes: which type words are candidates, which name the same concept (stated synonyms, instance containment,
+// embedding neighbours the backend confirms, the backend's own consolidation, reviewers' must-merge rules), and
+// the is-a hierarchy between the clusters (stated subclasses and genus words, the backend's parents, the cover
+// rule and head nouns), each parent confirmed by the backend.
+
+package extraction
+
+import (
+	"context"
+	"sort"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-core/internal/registry"
+)
+
+// cluster is one class candidate: type words that name one concept.
+type cluster struct {
+	key, head, label, bound string
+	members, aliases        []string
+	inst, docs              strset
+	definition              string
+	ev                      []evRow
+	parent                  string
+	stated                  bool
+	parentConf              float64
+	hasParentConf           bool
+	readings                int
+}
+
+// card is the concept card of a type word.
+func (d *Discovery) card(tk string) ConceptCard {
+	t := d.typesGet(tk)
+	label := tk
+	if t.labels.size() > 0 {
+		label, _, _ = t.labels.top()
+	}
+	return ConceptCard{Label: label, Definition: t.definition, Examples: d.examplesOf(t.inst)}
+}
+
+// candidates are the type words with enough support (or a definition, or an existing class).
+func (d *Discovery) candidates(existing map[string]string) strset {
+	cand := strset{}
+	for k, t := range d.types {
+		_, known := existing[k]
+		if d.forbidType[k] || (!known && d.droppedTypes[k]) {
+			continue
+		}
+		if known || t.definition != "" || (len(t.inst) >= d.p.MinInstances && len(t.docs) >= d.p.MinDocs) {
+			cand[k] = true
+		}
+	}
+	return cand
+}
+
+// classes clusters the candidate type words into classes.
+func (d *Discovery) classes(ctx context.Context, o *registry.Ontology) {
+	existing := map[string]string{}
+	for _, c := range o.ActiveClasses() {
+		for _, lab := range append([]string{c.Label}, c.Aliases...) {
+			existing[textutil.NormLabel(lab)] = c.ID
+		}
+	}
+	cand := d.candidates(existing)
+	g := newGroups[string]()
+	for _, k := range cand.sorted() {
+		g.add(k)
+	}
+	hinted := map[[2]string]bool{}
+	for _, h := range d.hints {
+		if h.kind == "subclass" || h.kind == "genus" {
+			hinted[[2]string{h.a, h.b}], hinted[[2]string{h.b, h.a}] = true, true
+		}
+	}
+	d.statedSynonyms(cand, g)
+	d.containment(ctx, cand, g, hinted)
+	d.neighbours(ctx, cand, g)
+	for _, a := range sortedKeys(d.typeCanon) {
+		b := d.typeCanon[a]
+		_, ha := d.types[a]
+		_, hb := d.types[b]
+		if ha && hb && (cand[a] || cand[b]) && d.mayMerge(a, b) && !d.forbidType[a] && !d.forbidType[b] &&
+			!hinted[[2]string{a, b}] {
+			for _, k := range []string{a, b} {
+				if !cand[k] {
+					cand[k] = true
+					g.add(k)
+				}
+			}
+			g.union(a, b, false)
+		}
+	}
+	for _, m := range d.must {
+		if cand[m[0]] && cand[m[1]] {
+			g.union(m[0], m[1], false)
+		}
+	}
+	d.summarizeClasses(ctx, g, existing)
+}
+
+// statedSynonyms joins the aliases the sources state ("X are also called Y"), even without instances.
+func (d *Discovery) statedSynonyms(cand strset, g *groups[string]) {
+	for _, h := range d.hints {
+		a, b := h.a, h.b
+		if h.kind != "synonym" || !cand[a] || d.forbidType[b] || !d.mayMerge(a, b) {
+			continue
+		}
+		if !cand[b] {
+			cand[b] = true
+			g.add(b)
+			d.typesGet(b).labels.setDefault(b)
+		}
+		if !(d.typesGet(a).definition != "" && d.typesGet(b).definition != "") {
+			g.union(a, b, false)
+		}
+	}
+}
+
+// containment joins a type word to the one whose instances nearly all of its own also carry.
+func (d *Discovery) containment(ctx context.Context, cand strset, g *groups[string], hinted map[[2]string]bool) {
+	order := cand.sorted()
+	sort.SliceStable(order, func(i, j int) bool { return len(d.types[order[i]].inst) < len(d.types[order[j]].inst) })
+	for i, a := range order {
+		ia := d.types[a].inst
+		if len(ia) < d.p.MinInstances {
+			continue
+		}
+		bestN, best := 0, ""
+		others := append(append([]string(nil), order[i+1:]...), order[:i]...)
+		for _, b := range others {
+			ib := d.types[b].inst
+			if a == b || len(ib) < len(ia) || g.same(a, b) || !d.mayMerge(a, b) {
+				continue
+			}
+			inter := ia.inter(ib)
+			if inter < 2 || float64(inter)/float64(len(ia)) < d.p.SynContainment {
+				continue
+			}
+			if hinted[[2]string{a, b}] || (d.types[a].definition != "" && d.types[b].definition != "") {
+				continue
+			}
+			v, c := d.same(ctx, d.card(a), d.card(b))
+			if v == "narrower" || v == "broader" || (v == "different" && c >= 0.8) {
+				continue
+			}
+			if best == "" || inter > bestN {
+				bestN, best = inter, b
+			}
+		}
+		if best != "" {
+			g.union(best, a, false)
+		}
+	}
+}
+
+// neighbours joins type words whose embeddings are close when the backend says they are the same.
+func (d *Discovery) neighbours(ctx context.Context, cand strset, g *groups[string]) {
+	keys := cand.sorted()
+	vecs := make([][]float32, len(keys))
+	for i, k := range keys {
+		vecs[i] = d.embedder.Embed(d.card(k).Label + ". " + d.types[k].definition)
+	}
+	for i, a := range keys {
+		for j := i + 1; j < len(keys); j++ {
+			b := keys[j]
+			if g.same(a, b) || !d.mayMerge(a, b) || textutil.Cosine(vecs[i], vecs[j]) < d.p.EmbedNeighbours {
+				continue
+			}
+			if v, c := d.same(ctx, d.card(a), d.card(b)); v == "same" && c >= 0.8 {
+				g.union(a, b, false)
+			}
+		}
+	}
+}
+
+// summarizeClasses turns each group into a cluster, unless it lacks support.
+func (d *Discovery) summarizeClasses(ctx context.Context, g *groups[string], existing map[string]string) {
+	d.cl, d.clOrder, d.t2c = map[string]*cluster{}, nil, map[string]string{}
+	heads := strset{}
+	for _, v := range d.typeCanon {
+		heads[v] = true
+	}
+	for _, root := range g.roots() {
+		ms := append([]string(nil), g.mem[root].keys...)
+		sort.Strings(ms)
+		c := &cluster{key: root, members: ms, inst: strset{}, docs: strset{}}
+		var defined, canonHeads []string
+		for _, m := range ms {
+			if b, ok := existing[m]; ok && c.bound == "" {
+				c.bound = b
+			}
+			if d.types[m].definition != "" {
+				defined = append(defined, m)
+			}
+			if heads[m] {
+				canonHeads = append(canonHeads, m)
+			}
+			c.inst.union(d.types[m].inst)
+			c.docs.union(d.types[m].docs)
+		}
+		if c.bound == "" && len(defined) == 0 && (len(c.inst) < d.p.MinInstances || len(c.docs) < d.p.MinDocs) {
+			continue
+		}
+		c.head = d.headOf(ms, defined, canonHeads)
+		labels := map[string]string{}
+		for _, m := range ms {
+			labels[m] = m
+			if t := d.types[m]; t.labels.size() > 0 {
+				labels[m], _, _ = t.labels.top()
+			}
+		}
+		c.label = labels[c.head]
+		al := strset{}
+		for _, m := range ms {
+			if m != c.head {
+				al[labels[m]] = true
+			}
+		}
+		c.aliases = al.sorted()
+		if len(defined) > 0 {
+			c.definition, c.stated = d.types[defined[0]].definition, true
+		}
+		for _, m := range ms {
+			c.ev = append(c.ev, d.types[m].ev...)
+		}
+		if len(c.ev) > 3 {
+			c.ev = c.ev[:3]
+		}
+		d.cl[root] = c
+		d.clOrder = append(d.clOrder, root)
+		for _, m := range ms {
+			d.t2c[m] = root
+		}
+	}
+	for _, k := range d.clOrder {
+		c := d.cl[k]
+		if c.definition == "" {
+			c.definition = d.define(ctx, ConceptCard{Label: c.label, Examples: d.examplesOf(c.inst)}, quotes(c.ev))
+		}
+	}
+}
+
+// headOf picks the word that names a cluster: a defined one, else the backend's canonical one, else the one with
+// the most instances.
+func (d *Discovery) headOf(ms, defined, canonHeads []string) string {
+	if len(defined) > 0 {
+		return defined[0]
+	}
+	if len(canonHeads) > 0 {
+		return canonHeads[0]
+	}
+	best := ms[0]
+	for _, m := range ms[1:] {
+		if len(d.types[m].inst) > len(d.types[best].inst) {
+			best = m
+		}
+	}
+	return best
+}
+
+// quotes lists the quotes of evidence rows.
+func quotes(ev []evRow) []string {
+	out := make([]string, len(ev))
+	for i, e := range ev {
+		out[i], _ = e["quote"].(string)
+	}
+	return out
+}
+
+// hierarchy picks a parent for each cluster among the candidates the signals give, confirmed by the backend.
+func (d *Discovery) hierarchy(ctx context.Context) {
+	cands := map[string]*counter[string]{}
+	get := func(k string) *counter[string] {
+		if cands[k] == nil {
+			cands[k] = newCounter[string]()
+		}
+		return cands[k]
+	}
+	for _, h := range d.hints {
+		ca, cb := d.t2c[h.a], d.t2c[h.b]
+		if (h.kind == "subclass" || h.kind == "genus") && ca != "" && cb != "" && ca != cb {
+			w := 0.7
+			if h.kind == "subclass" {
+				w = 1.0
+			}
+			get(ca).add(cb, w)
+		}
+	}
+	for _, a := range sortedKeys(d.typeParent) {
+		ca, cb := d.t2c[a], d.t2c[d.typeParent[a]]
+		if ca != "" && cb != "" && ca != cb {
+			get(ca).add(cb, 0.9)
+		}
+	}
+	d.coverRule(get)
+	keys := sortedKeys(d.cl)
+	for _, a := range keys {
+		ta := pySplit(textutil.NormLabel(d.cl[a].label))
+		for _, b := range keys {
+			tb := pySplit(textutil.NormLabel(d.cl[b].label))
+			if a != b && len(ta) > len(tb) && len(tb) > 0 && suffix(ta, tb) {
+				get(a).add(b, 0.75)
+			}
+		}
+	}
+	d.pickParents(ctx, get)
+}
+
+// coverRule: a type word spanning several mostly disjoint types is their parent.
+func (d *Discovery) coverRule(get func(string) *counter[string]) {
+	keys := sortedKeys(d.cl)
+	for _, t := range keys {
+		it := d.cl[t].inst
+		if len(it) < 2 {
+			continue
+		}
+		var over []string
+		covered := strset{}
+		for _, c := range keys {
+			if x := d.cl[c].inst.and(it); c != t && len(x) > 0 {
+				over = append(over, c)
+				covered.union(x)
+			}
+		}
+		disjoint := true
+		for i, a := range over {
+			for _, b := range over[i+1:] {
+				ia, ib := d.cl[a].inst, d.cl[b].inst
+				if float64(ia.inter(ib)) > 0.2*float64(min(len(ia), len(ib))) {
+					disjoint = false
+				}
+			}
+		}
+		if len(over) < 2 || !disjoint || float64(len(covered))/float64(len(it)) < d.p.CoverShare {
+			continue
+		}
+		for _, c := range over {
+			ic := d.cl[c].inst
+			if !(ic.subset(it) && len(ic) > len(it)) {
+				get(c).add(t, 0.6+0.2*min(1.0, float64(ic.inter(it))/3))
+			}
+		}
+	}
+}
+
+// pickParents asks the backend to choose each cluster's parent, largest clusters first, never making a cycle.
+func (d *Discovery) pickParents(ctx context.Context, get func(string) *counter[string]) {
+	parent := map[string]string{}
+	cycle := func(child, par string) bool {
+		for cur := par; cur != ""; cur = parent[cur] {
+			if cur == child {
+				return true
+			}
+		}
+		return false
+	}
+	order := sortedKeys(d.cl)
+	sort.SliceStable(order, func(i, j int) bool { return len(d.cl[order[i]].inst) > len(d.cl[order[j]].inst) })
+	for _, child := range order {
+		c := d.cl[child]
+		if forced := d.forceParent[textutil.NormLabel(c.label)]; forced != "" && d.t2c[forced] != "" {
+			parent[child] = d.t2c[forced]
+			c.parentConf, c.hasParentConf = 1.0, true
+			continue
+		}
+		cs := get(child)
+		var ranked []string
+		for _, k := range byCount(cs) {
+			if !cycle(child, k) {
+				ranked = append(ranked, k)
+			}
+		}
+		if len(ranked) == 0 {
+			continue
+		}
+		cards := make([]ConceptCard, len(ranked))
+		for i, k := range ranked {
+			cards[i] = ConceptCard{Label: d.cl[k].label, Definition: d.cl[k].definition}
+		}
+		idx, conf, err := d.backend.ChooseParent(ctx, ConceptCard{Label: c.label, Definition: c.definition}, cards)
+		d.fail(err)
+		if err == nil && idx >= 0 && idx < len(ranked) {
+			parent[child] = ranked[idx]
+			c.parentConf, c.hasParentConf = min(0.95, max(conf, min(1.0, cs.get(ranked[idx]))*0.9)), true
+		}
+	}
+	for k, v := range parent {
+		d.cl[k].parent = v
+	}
+	d.parent = parent
+}
+
+// anc lists a cluster's ancestors.
+func (d *Discovery) anc(c string) []string {
+	var out []string
+	for cur := d.parent[c]; cur != "" && !contains(out, cur); cur = d.parent[cur] {
+		out = append(out, cur)
+	}
+	return out
+}
+
+// etype is the most specific supported type cluster of an entity.
+func (d *Discovery) etype(ek string) string {
+	counts := newCounter[string]()
+	if et := d.entType[ek]; et != nil {
+		for _, tk := range et.keys {
+			if c, ok := d.t2c[tk]; ok {
+				counts.add(c, et.n[tk])
+			}
+		}
+	}
+	if counts.size() == 0 {
+		return ""
+	}
+	ancestors := strset{}
+	for _, c := range counts.keys {
+		for _, a := range d.anc(c) {
+			ancestors[a] = true
+		}
+	}
+	leaf := newCounter[string]()
+	for _, c := range counts.keys {
+		if !ancestors[c] {
+			leaf.add(c, counts.n[c])
+		}
+	}
+	if leaf.size() == 0 {
+		leaf = counts
+	}
+	return byCount(leaf)[0]
+}
+
+// lca is the class that covers the types observed on one side of a property.
+func (d *Discovery) lca(counts *counter[string]) string {
+	total := counts.total()
+	var keep []string
+	for _, c := range counts.keys {
+		if counts.n[c]/total >= 0.1 {
+			keep = append(keep, c)
+		}
+	}
+	if len(keep) == 0 {
+		return ""
+	}
+	chains := make([][]string, len(keep))
+	for i, c := range keep {
+		chains[i] = append([]string{c}, d.anc(c)...)
+	}
+	for _, c := range chains[0] {
+		all := true
+		for _, ch := range chains[1:] {
+			all = all && contains(ch, c)
+		}
+		if all {
+			return c
+		}
+	}
+	k, _, _ := counts.top()
+	return k
+}
+
+// under tells whether two clusters sit on one branch.
+func (d *Discovery) under(a, b string) bool {
+	return a != "" && b != "" && (a == b || contains(d.anc(a), b) || contains(d.anc(b), a))
+}
