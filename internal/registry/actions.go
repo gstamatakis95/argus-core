@@ -1,4 +1,4 @@
-// The access actions of RegistryService: reads are ontology.read, changes are ontology.edit.
+// The access actions of RegistryService: reads are ontology.read, exports are export.run and changes are ontology.edit.
 
 package registry
 
@@ -19,7 +19,7 @@ func init() {
 		registryv1connect.RegistryServiceListChangeSetsProcedure: r,
 		registryv1connect.RegistryServiceDiffProcedure:           r,
 		registryv1connect.RegistryServiceValidateProcedure:       r,
-		registryv1connect.RegistryServiceExportProcedure:         r,
+		registryv1connect.RegistryServiceExportProcedure:         access.ExportRun,
 		registryv1connect.RegistryServiceApplyProcedure:          access.OntologyEdit,
 		registryv1connect.RegistryServiceUndoProcedure:           access.OntologyEdit,
 	})

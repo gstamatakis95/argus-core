@@ -469,7 +469,7 @@ func budget(rows []map[string]any, tokens int) ([]map[string]any, int) {
 // rankKind ranks one kind: the methods, fusion, boosts and reranker, then the presented rows.
 func (b *Bound) rankKind(ctx context.Context, p *plan, kind string) ([]map[string]any, []map[string]any, error) {
 	q := Query{Kind: kind, Text: p.req.Q, Vec: p.qvec, Size: max(p.r.Pool, 1), Filters: p.req.Filters[kind],
-		When: p.req.When.Valid(), Methods: p.r.Methods}
+		When: p.req.When.Valid(), Methods: p.r.Methods, Vectors: p.r.Reranker == "mmr"}
 	if p.near != nil && p.r.Subgraph[kind] {
 		q.Near = p.near
 	}

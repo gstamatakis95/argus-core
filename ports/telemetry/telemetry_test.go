@@ -2,7 +2,10 @@
 
 package telemetry
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 // TestCatalogueAndSinks checks tag cleaning, the memory sink and model call records.
 func TestCatalogueAndSinks(t *testing.T) {
@@ -10,7 +13,7 @@ func TestCatalogueAndSinks(t *testing.T) {
 	Use(m)
 	defer Use(Null{})
 	Count("argus.search.queries", 1, map[string]string{"mode": "hybrid", "query": "secret"})
-	Call(LLMCall{Step: "extract", Model: "m", Provider: "p", Outcome: "ok", InputTokens: 10})
+	Call(context.Background(), LLMCall{Step: "extract", Model: "m", Provider: "p", Outcome: "ok", InputTokens: 10})
 	if m.Total("argus.search.queries", map[string]string{"mode": "hybrid"}) != 1 || len(m.Calls) != 1 {
 		t.Fatalf("points %v", m.Points)
 	}

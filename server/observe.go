@@ -4,6 +4,7 @@
 package server
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"log/slog"
@@ -83,6 +84,16 @@ func routeName(pattern string) string {
 		return "unmatched"
 	}
 	return pattern
+}
+
+// SetRoute names the route a handler of Options.Wrap answers itself, for the request log and the metrics.
+func SetRoute(ctx context.Context, route string) {
+	rpc.SetRoute(ctx, route)
+}
+
+// Route is the route that answered the request of a context Options.Wrap saw, once it was answered.
+func Route(ctx context.Context) string {
+	return routeName(rpc.RouteOf(ctx))
 }
 
 // finish reports one answered request.

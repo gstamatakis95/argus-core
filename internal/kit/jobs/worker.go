@@ -19,6 +19,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
 // Handler runs one job and may return a result to keep with it. A nil error marks it done, a Fatal error kills it
@@ -182,6 +183,7 @@ func (w *Worker) claimAndStart(ctx context.Context, n int, slots chan struct{}, 
 	if err != nil {
 		return 0, err
 	}
+	telemetry.Gauge("argus.worker.batch_size", float64(len(got)), nil)
 	for _, j := range got {
 		slots <- struct{}{}
 		wg.Add(1)

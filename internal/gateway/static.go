@@ -37,7 +37,7 @@ func (g *Gateway) index(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write(b)
+	_, _ = w.Write(withRUM(b))
 }
 
 // health answers GET /health.

@@ -31,6 +31,9 @@ const (
 	SettingsHeader = "Argus-Settings"
 )
 
+// errTenant refuses a call into another tenant.
+var errTenant = errors.New("tenant is not the caller's")
+
 // Principal is who is calling (ports/access).
 type Principal = access.Principal
 
@@ -124,7 +127,7 @@ func scopeOf(h http.Header, p Principal) (scope.Scope, error) {
 		return s, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	if p.Tenant != "" && s.Tenant != p.Tenant {
-		return s, connect.NewError(connect.CodePermissionDenied, errors.New("tenant is not the caller's"))
+		return s, connect.NewError(connect.CodePermissionDenied, errTenant)
 	}
 	return s, nil
 }
@@ -137,7 +140,11 @@ func (i *Interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 			return next(ctx, req)
 		}
 		start := time.Now()
+		SetRoute(ctx, req.Spec().Procedure)
 		ctx, err := i.admit(ctx, req.Spec().Procedure, req.Header())
+		if err == nil {
+			ctx, err = i.enter(ctx, req)
+		}
 		var resp connect.AnyResponse
 		if err == nil {
 			resp, err = next(ctx, req)
@@ -145,6 +152,12 @@ func (i *Interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 		measure(req.Spec().Procedure, start, err)
 		return resp, err
 	}
+}
+
+// enter settles the scope a unary request names and binds it to the context.
+func (i *Interceptor) enter(ctx context.Context, req connect.AnyRequest) (context.Context, error) {
+	s, err := i.settle(ctx, req.Spec().Procedure, req.Any(), current(ctx))
+	return scope.With(ctx, s), err
 }
 
 // WrapStreamingClient stamps the scope on outgoing streams.
@@ -160,9 +173,13 @@ func (i *Interceptor) WrapStreamingClient(next connect.StreamingClientFunc) conn
 func (i *Interceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
 	return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
 		start := time.Now()
+		SetRoute(ctx, conn.Spec().Procedure)
 		ctx, err := i.admit(ctx, conn.Spec().Procedure, conn.RequestHeader())
 		if err == nil {
-			err = next(ctx, conn)
+			err = next(ctx, checkedConn{conn, func(msg any) error {
+				_, err := i.settle(ctx, conn.Spec().Procedure, msg, current(ctx))
+				return err
+			}})
 		}
 		measure(conn.Spec().Procedure, start, err)
 		return err

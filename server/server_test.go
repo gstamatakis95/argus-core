@@ -20,6 +20,7 @@ import (
 	core "github.com/gstamatakis95/argus-core/internal/search"
 	"github.com/gstamatakis95/argus-core/ports/scope"
 	"github.com/gstamatakis95/argus-core/ports/search"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
 	"github.com/gstamatakis95/argus-core/server"
 )
 
@@ -154,6 +155,20 @@ func TestTenantsStayApart(t *testing.T) {
 	}
 }
 
+// TestGaugesCoverEveryScope counts a file read for a tenant that is not the default one.
+func TestGaugesCoverEveryScope(t *testing.T) {
+	worker, _, _ := twoProcesses(t)
+	mem := &telemetry.Memory{}
+	telemetry.Use(mem)
+	defer telemetry.Use(telemetry.Null{})
+	if err := worker.Gauges(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if n := mem.Total("argus.kb.documents", nil); n != 1 {
+		t.Errorf("%v documents, want 1", n)
+	}
+}
+
 // TestRefusedFile tells a file core does not read from a failure.
 func TestRefusedFile(t *testing.T) {
 	t.Setenv("ARGUS_BLOB_DIR", t.TempDir())
@@ -172,11 +187,13 @@ func TestRefusedFile(t *testing.T) {
 func TestProbesWrapAndMCP(t *testing.T) {
 	ctx := context.Background()
 	var wrapped int
+	var route string
 	s := open(t, dbtest.Database(t), server.Options{Version: "1.2.3", AccessLog: true, Scope: tenantOf,
 		Wrap: func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				wrapped++
 				next.ServeHTTP(w, r)
+				route = server.Route(r.Context())
 			})
 		}})
 	ts := httptest.NewServer(s.Handler())
@@ -185,6 +202,9 @@ func TestProbesWrapAndMCP(t *testing.T) {
 	if code != http.StatusOK || ready["search"] != "in-process" || ready["version"] != "1.2.3" || wrapped != 1 ||
 		len(h.Get(server.RequestID)) != 32 {
 		t.Fatalf("ready %d %v, wrapped %d, headers %v", code, ready, wrapped, h)
+	}
+	if route != "/readyz" {
+		t.Errorf("the wrapper saw the route %q", route)
 	}
 	c, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil).Connect(ctx,
 		&mcp.StreamableClientTransport{Endpoint: ts.URL + "/mcp", DisableStandaloneSSE: true}, nil)

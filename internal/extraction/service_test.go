@@ -17,6 +17,7 @@ import (
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
 // openService makes the service over fresh schemas and the fixture's documents.
@@ -33,8 +34,27 @@ func openService(t *testing.T) (*Service, *fixture) {
 	return &Service{St: st, Reg: reg, K: k, Docs: docs, Gen: &fakeGen{}}, fx
 }
 
+// checkRunMetrics expects one discovery that worked and the facts of a population among what was sent.
+func checkRunMetrics(t *testing.T, mem *telemetry.Memory) {
+	t.Helper()
+	if n := mem.Total("argus.runs", map[string]string{"kind": "discovery", "outcome": "done"}); n != 1 {
+		t.Errorf("%v discovery runs were counted, want 1", n)
+	}
+	for _, m := range []string{"argus.run.documents", "argus.run.duration", "argus.discovery.ops"} {
+		if mem.Total(m, nil) == 0 {
+			t.Errorf("%s was not sent", m)
+		}
+	}
+	if mem.Total("argus.extraction.facts", map[string]string{"outcome": "committed"}) == 0 {
+		t.Error("no committed facts were counted")
+	}
+}
+
 // TestServiceRunsDiscoveryThenPopulation runs both kinds and reads them back.
 func TestServiceRunsDiscoveryThenPopulation(t *testing.T) {
+	mem := &telemetry.Memory{}
+	telemetry.Use(mem)
+	defer telemetry.Use(telemetry.Null{})
 	s, fx := openService(t)
 	ctx := context.Background()
 	if has, err := (Extractor{S: s}).HasOntology(ctx); err != nil || has {
@@ -47,6 +67,7 @@ func TestServiceRunsDiscoveryThenPopulation(t *testing.T) {
 	dID := discover(t, s, fx)
 	pID := populate(t, s, fx)
 	checkRuns(t, s)
+	checkRunMetrics(t, mem)
 	_, err := s.CancelRun(ctx, connect.NewRequest(&extractionv1.GetRunRequest{Id: pID}))
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("cancel a finished run: %v", err)

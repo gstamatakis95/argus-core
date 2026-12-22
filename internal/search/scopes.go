@@ -101,6 +101,7 @@ func (s *Service) relayScope(ctx context.Context) (int, float64, error) {
 	}
 	if n > 0 {
 		telemetry.Count("argus.relay.batches", 1, nil)
+		telemetry.Count("argus.relay.ops", float64(n), nil)
 		telemetry.Timed("argus.relay.batch.duration", t0, nil)
 	}
 	return n, lag, nil

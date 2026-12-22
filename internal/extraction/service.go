@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -24,6 +25,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/ports/llm"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
 // Service runs extraction over the domains it reads and writes.
@@ -182,7 +184,11 @@ func (s *Service) Run(ctx context.Context, sc *commonv1.Scope, kind string, docI
 	if _, err := b.st.Update(ctx, Runs, expr.Eq("id", id), "", store.Row{"status": "running"}); err != nil {
 		return nil, err
 	}
-	stats, runErr := s.execute(ctx, b, kind, docIDs, id, p)
+	start := time.Now()
+	rctx, end := telemetry.Span(ctx, "argus.run", kind, map[string]string{"kind": kind, "run_id": id})
+	stats, runErr := s.execute(rctx, b, kind, docIDs, id, p)
+	end(runErr)
+	report(kind, start, stats, runErr)
 	vals := store.Row{"status": "done", "stats": stats, "finished_at": store.Now()}
 	if runErr != nil {
 		vals = store.Row{"status": "failed", "error": runErr.Error(), "finished_at": store.Now()}
