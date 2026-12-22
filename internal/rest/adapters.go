@@ -53,6 +53,33 @@ func (d *Domains) Reg(ctx context.Context) (*registry.Store, error) {
 	return registry.NewStore(st), nil
 }
 
+// sourceText is review's Sources port over the ingest domain.
+type sourceText struct {
+	d *Domains
+}
+
+var _ review.Sources = sourceText{}
+
+// Source reads one document's text.
+func (x sourceText) Source(ctx context.Context, id string) (review.Source, error) {
+	g, err := x.d.G(ctx)
+	if err != nil {
+		return review.Source{}, err
+	}
+	row, err := g.Store().Get(ctx, ingest.Documents, id)
+	if err != nil {
+		return review.Source{}, err
+	}
+	if row == nil {
+		return review.Source{}, fmt.Errorf("%w: %s", review.ErrNotFound, id)
+	}
+	body := store.Str(row, "body")
+	if body == "" {
+		return review.Source{}, review.ErrNoText
+	}
+	return review.Source{Title: store.Str(row, "title"), Body: body, Revision: int(store.Int(row, "revision"))}, nil
+}
+
 // derived is ingest's DerivedData port over the knowledge and review domains.
 type derived struct {
 	d *Domains

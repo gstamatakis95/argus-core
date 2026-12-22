@@ -1,4 +1,4 @@
-// argus eval-knowledge (evals/knowledge.py): the three knowledge passes (entity resolution beyond the name,
+// The three knowledge passes (entity resolution beyond the name,
 // contradiction handling, entity summaries) scored on a small knowledge base with planted cases and known answers,
 // written straight to the store so the score does not depend on extraction. No model is called.
 

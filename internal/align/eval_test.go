@@ -1,4 +1,4 @@
-// The labelled-set evaluation (`argus eval-align`): the same numbers as Python on the same demo ontologies, and
+// The labelled-set evaluation (the alignment benchmark): the same numbers as Python on the same demo ontologies, and
 // the floors of tests/test_align.py.
 
 package align

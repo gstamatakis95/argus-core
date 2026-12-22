@@ -19,6 +19,8 @@ Short guides to how Argus works. Read them in order, or open the one you need.
 | Change it | |
 | --- | --- |
 | [Architecture](architecture.md) | The parts, how they talk, settings, jobs, using core as a library |
+| [Swapping a part](swapping-parts.md) | Another database, file store or model, and running with no server at all |
+| [The LLM Gateway](llm-gateway.md) | How models are called, chosen and paid for |
 | [Quality](quality.md) | How good the results are and how that is measured |
 | [Datadog on pull requests](datadog-on-pull-requests.md) | Optional review comments, test results and coverage |
 | [Archive](archive/README.md) | The long design notes behind all of this, with every measurement |

@@ -98,9 +98,17 @@ var Questions = &store.Table{Name: "competency_questions", Defaults: store.Row{"
 	Columns: store.Cols(
 		"id", store.Text, "text", store.Text, "sparql", store.Text, "expected", store.JSON, "status", store.Text)}
 
+// Suggestions are what agents suggest over the agent tools, waiting for a person's yes or no.
+var Suggestions = &store.Table{Name: "fact_suggestions", IDPrefix: "sug", Index: []string{"status", "signature"},
+	Defaults: store.Row{"times": 1}, Columns: store.Cols(
+		"id", store.Text, "kind", store.Text, "status", store.Text, "agent", store.Text, "why", store.Text,
+		"payload", store.JSON, "fact_id", store.Text, "result_id", store.Text, "signature", store.Text,
+		"times", store.Integer, "decided_by", store.Text, "note", store.Text, "created_at", store.Stamp,
+		"decided_at", store.Stamp)}
+
 // Tables lists every table of the schema.
 var Tables = []*store.Table{Items, Rules, ReviewTags, Members, Comments, Assignments, Owners, Notifications,
-	Proposals, Events, LearnEvents, LearnState, SavedViews, Questions}
+	Proposals, Events, LearnEvents, LearnState, SavedViews, Questions, Suggestions}
 
 // CorrectionCost is what each kind of correction costs a reviewer, in the evaluation's weighted edit cost.
 var CorrectionCost = map[string]int{"accept": 0, "rename": 1, "edit_definition": 1, "retype": 2, "redomain": 2,

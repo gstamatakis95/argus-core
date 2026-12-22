@@ -13,7 +13,7 @@ The workbench is the web UI. Everything on it is live data, and every fix goes t
 | Entities and Facts | Browse, filter, correct, accept or reject, one by one or in bulk |
 | Graph | The facts as a picture you can expand |
 | Sources | Read a call or a file with its facts marked in the text |
-| Review | What to check next, and why |
+| Review | What to check next, and why. What [agents suggest](review.md#facts-your-agents-suggest) |
 | Ask | Questions in plain words |
 | Timeline | The graph on another day |
 | Alerts | What changed among the things you watch |

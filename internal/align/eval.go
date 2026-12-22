@@ -372,7 +372,7 @@ type Gate struct {
 	Pass      bool     `json:"pass"`
 }
 
-// Gates checks the metrics against the thresholds `argus eval-align --strict` enforces.
+// Gates checks the metrics against the thresholds the alignment benchmark enforces.
 func Gates(m Metrics) []Gate {
 	var out []Gate
 	for _, g := range []struct {

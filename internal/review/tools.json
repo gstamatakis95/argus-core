@@ -1,0 +1,156 @@
+[
+  {
+    "name": "suggest_fact",
+    "writes": true,
+    "description": "Suggest a fact the graph does not have. It waits, apart from the facts, until a person accepts or rejects it, so nothing\nchanges now. Look the subject up first (search_entities, get_entity) and use its id when several things share a name.\nget_ontology lists the properties. Returns status waiting, already_known (with the fact's id) or rejected.",
+    "input_schema": {
+      "type": "object",
+      "title": "suggest_fact_args",
+      "required": [
+        "subject",
+        "property",
+        "object",
+        "why"
+      ],
+      "properties": {
+        "subject": {
+          "type": "string",
+          "description": "What the fact is about: the id or the exact name of an entity."
+        },
+        "property": {
+          "type": "string",
+          "description": "The id or label of a property of the ontology."
+        },
+        "object": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "What the fact points to (the id or exact name of an entity) or the value it states."
+        },
+        "subject_class": {
+          "type": "string",
+          "description": "The class of the subject. Give it only when the graph does not know the subject yet."
+        },
+        "object_class": {
+          "type": "string",
+          "description": "The class of the object. Give it only when the graph does not know the object yet."
+        },
+        "valid_from": {
+          "type": "string",
+          "description": "The day this became true, such as 2026-03-31."
+        },
+        "valid_to": {
+          "type": "string",
+          "description": "The day this stopped being true."
+        },
+        "negated": {
+          "type": "boolean",
+          "default": false,
+          "description": "True when the fact says that this is not so."
+        },
+        "why": {
+          "type": "string",
+          "description": "Why you believe this, in a sentence or two. The person who decides reads it."
+        },
+        "quote": {
+          "type": "string",
+          "description": "The words that support it, copied word for word."
+        },
+        "doc_id": {
+          "type": "string",
+          "description": "The id of the document in the knowledge base that holds the quote. The quote is checked against it."
+        },
+        "source": {
+          "type": "string",
+          "description": "Where else this can be checked, such as a page title or an address."
+        },
+        "agent": {
+          "type": "string",
+          "description": "Your name, shown to the person who decides."
+        }
+      }
+    }
+  },
+  {
+    "name": "report_wrong_answer",
+    "writes": true,
+    "description": "Report a fact or an answer that is wrong. A person accepts or rejects the report, so nothing changes now. Every citation\nof ask_graph has the id of its fact: pass it as fact_id. Add correct_to when you know what the fact should say, or\nended_on when it was true and stopped being true. Without either the report asks to remove the fact. When no single\nfact is wrong, give the question and the answer instead.",
+    "input_schema": {
+      "type": "object",
+      "title": "report_wrong_answer_args",
+      "required": [
+        "why"
+      ],
+      "properties": {
+        "fact_id": {
+          "type": "string",
+          "description": "The id of the wrong fact."
+        },
+        "correct_to": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "What the fact should point to (the id or exact name of an entity) or the right value."
+        },
+        "ended_on": {
+          "type": "string",
+          "description": "The day the fact stopped being true, such as 2026-03-31."
+        },
+        "question": {
+          "type": "string",
+          "description": "The question that was asked."
+        },
+        "answer": {
+          "type": "string",
+          "description": "The answer that was wrong."
+        },
+        "why": {
+          "type": "string",
+          "description": "Why you believe this, in a sentence or two. The person who decides reads it."
+        },
+        "quote": {
+          "type": "string",
+          "description": "The words that support it, copied word for word."
+        },
+        "doc_id": {
+          "type": "string",
+          "description": "The id of the document in the knowledge base that holds the quote. The quote is checked against it."
+        },
+        "source": {
+          "type": "string",
+          "description": "Where else this can be checked, such as a page title or an address."
+        },
+        "agent": {
+          "type": "string",
+          "description": "Your name, shown to the person who decides."
+        }
+      }
+    }
+  },
+  {
+    "name": "suggestion_status",
+    "description": "What became of the suggestions and reports agents made: waiting, accepted or rejected, with the note of the person who\ndecided and the id of the fact that came of it.",
+    "input_schema": {
+      "type": "object",
+      "title": "suggestion_status_args",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The id suggest_fact or report_wrong_answer returned. Without it the latest are listed."
+        },
+        "agent": {
+          "type": "string",
+          "description": "Only those made under this name."
+        },
+        "limit": {
+          "type": "integer",
+          "default": 20
+        }
+      }
+    }
+  }
+]

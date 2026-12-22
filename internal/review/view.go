@@ -111,7 +111,8 @@ func (v *view) fact(a store.Row, evidence []store.Row) map[string]any {
 		"confidence": a["confidence"], "state": a["status"], "review": tagOf(a, v.tags),
 		"flagged": truthy(f["flagged"]), "violations": viol, "support": f["support"],
 		"locked": store.Bool(a, "locked"), "origin": a["origin"], "speaker": a["speaker"],
-		"valid_from": a["valid_from"], "valid_to": a["valid_to"], "created_at": a["created_at"]}
+		"suggested_by": f["suggested_by"],
+		"valid_from":   a["valid_from"], "valid_to": a["valid_to"], "created_at": a["created_at"]}
 	if evidence != nil {
 		out["evidence"] = evidence[:min(4, len(evidence))]
 		out["evidence_count"] = len(evidence)

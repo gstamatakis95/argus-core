@@ -5,6 +5,7 @@ import { FactBody, Triple } from "./facts.js";
 import { DuplicateItem, ContradictionItem } from "./knowledge.js";
 import { useTeam, Avatar, Marks } from "./team.js";
 import { ActiveScore, LearnChip, LearnStrip } from "./learn.js";
+import { Suggestions } from "./suggestions.js";
 
 const KIND = { assertion: "Low confidence", audit: "Spot checks", conflict: "Conflicting values", violation: "Breaks a rule", retype: "Class in doubt", lock_conflict: "Clashes with your edits",
   duplicate: "Possible duplicates", contradiction: "Possibly out of date" };
@@ -186,12 +187,14 @@ function Conflicts() {
 export function ReviewView({ id, query, graph }) {
   const tab = query.tab || (id ? "schema" : "next");
   const con = useData(() => api("/ui/team/conflicts").then(d => d.total), []);
+  const sug = useData(() => api("/review/suggestions", { params: { limit: 0 } }).then(d => d.total), []);
   return html`<div>
-    <div class="page-head"><div><h1>Review</h1><p class="lede">A to-do list, not a gate. Everything below is already live and usable; this is where to spend attention first.</p></div></div>
+    <div class="page-head"><div><h1>Review</h1><p class="lede">${tab === "suggestions" ? "Facts that agents ask for. They are not in the graph, and only your Accept puts them there." : "A to-do list, not a gate. Everything below is already live and usable. This is where to spend attention first."}</p></div></div>
     <div class="toolbar"><div class="seg"><button aria-pressed=${tab === "next"} onClick=${() => go("review", null, {})}>What to review next</button>
+      <button aria-pressed=${tab === "suggestions"} onClick=${() => go("review", null, { tab: "suggestions" })}>Suggested by agents${sug.data ? html`<span class="n">${sug.data}</span>` : null}</button>
       <button aria-pressed=${tab === "doubts"} onClick=${() => go("review", null, { tab: "doubts" })}>The agents' doubts</button>
       <button aria-pressed=${tab === "conflicts"} onClick=${() => go("review", null, { tab: "conflicts" })}>Conflicts${con.data ? html`<span class="n">${con.data}</span>` : null}</button>
       <button aria-pressed=${tab === "schema"} onClick=${() => go("review", null, { tab: "schema" })}>Schema changes</button></div></div>
-    ${tab === "next" ? html`<${Next} query=${query} graph=${graph}/>` : tab === "doubts" ? html`<${Queue} query=${query} graph=${graph}/>` : tab === "conflicts" ? html`<${Conflicts}/>` : html`<${ChangeSets} id=${id} graph=${graph}/>`}
+    ${tab === "next" ? html`<${Next} query=${query} graph=${graph}/>` : tab === "suggestions" ? html`<${Suggestions} query=${query}/>` : tab === "doubts" ? html`<${Queue} query=${query} graph=${graph}/>` : tab === "conflicts" ? html`<${Conflicts}/>` : html`<${ChangeSets} id=${id} graph=${graph}/>`}
   </div>`;
 }

@@ -216,6 +216,7 @@ func (d *Domains) openKnowledge(ctx context.Context, o Options) error {
 		return err
 	}
 	d.Review.SetPorts(review.KnowledgeGraph{K: d.Knowledge}, review.RegistrySchema{St: d.RegStore})
+	d.Review.SetSources(sourceText{d: d})
 	return nil
 }
 

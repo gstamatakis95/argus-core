@@ -558,3 +558,11 @@ i.k.said { width: 2px; height: 12px; background: var(--ink); } i.k.main.dot { wi
 .ns-new { display: flex; flex-wrap: wrap; gap: 4px; }
 .ns-new button { color: #fff; font-size: 12px; }
 .ns-err { color: #ffb4a8; width: 100%; }
+/* suggestions of agents */
+.sg { padding: 12px 14px; }
+.sg-head { margin-bottom: 8px; }
+.sg-line { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 2px 0; }
+.sg-plain, .sg-plain:hover { cursor: default; background: none; border-left-color: var(--line); }
+.sg-source, .sg-decided { margin: 5px 0 0; }
+.sg-decide { margin-top: 12px; }
+@media (max-width: 600px) { .sg-line { grid-template-columns: minmax(0, 1fr); gap: 0; } }

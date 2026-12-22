@@ -1,8 +1,8 @@
 # Architecture
 
-Argus core is one Go binary and one Postgres database. Inside, it is a set of parts with clear borders.
+Argus core is one Go binary and one database, normally Postgres. Inside, it is a set of parts with clear borders.
 
-![The workbench, programs and agents reach the gateway. Behind it are ten parts on top of Postgres.](diagrams/domains.svg)
+![The workbench, programs and agents reach one address. Behind it are ten parts on top of Postgres.](diagrams/domains.svg)
 
 - Each part owns its tables and one contract under `proto/`. No part reads another's tables.
 - All parts run in one process by default. They can also run apart, because they already talk through their contracts.
@@ -25,7 +25,7 @@ srv, err := server.Open(ctx, server.Options{
 err = srv.Serve(ctx, ":8000")
 ```
 
-Leave an option out and core uses its own default, which needs nothing but Postgres. The hosted service, [argus-platform](https://github.com/gstamatakis95/argus-platform), is built this way.
+Leave an option out and core uses its own default, which needs nothing but a database. [Swapping a part](swapping-parts.md) lists what can be replaced and how to test a replacement. The hosted service, [argus-platform](https://github.com/gstamatakis95/argus-platform), is built this way.
 
 ## Settings
 
@@ -41,7 +41,7 @@ Everything can be switched off or tuned: whether models run, which model does wh
 
 ## Background work
 
-There is no queue service. Jobs are rows in a Postgres table, and files are in the file store.
+There is no queue service. Jobs are rows in a database table, and files are in the file store.
 
 ![Waiting, ready, running, done. A failed job goes back to ready, and after too many tries it is parked.](diagrams/jobs.svg)
 
@@ -49,5 +49,6 @@ A worker holds a job for a limited time and renews its claim while it works. If 
 
 ## Read more
 
+- [Swapping a part](swapping-parts.md): another database, file store or model
 - [The LLM Gateway](llm-gateway.md): how models are called
 - In the archive: [contracts, code rules and the move to Go](archive/23-go-port.md)
