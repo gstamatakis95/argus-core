@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/jq"
@@ -125,4 +126,61 @@ func (m *matcher) holds(ctx context.Context, data map[string]any, at time.Time) 
 	defer stop()
 	v, err := m.when.Run(ctx, data, nil, at)
 	return jq.True(v), err
+}
+
+// Reason says for one filter of a rule whether a change starts it, and when not, what did not fit.
+type Reason struct {
+	Rule    string
+	Version int
+	Starts  bool
+	Why     string
+}
+
+// Explain says for every filter of the set whether a change starts it.
+func (s *Set) Explain(ctx context.Context, c Change) ([]Reason, error) {
+	var out []Reason
+	data, err := c.Data(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range s.all() {
+		r := Reason{Rule: m.def.Rule, Version: m.def.Version, Why: m.misfit(c)}
+		if r.Why == "" && m.when != nil {
+			ok, err := m.holds(ctx, data, c.At)
+			if err != nil {
+				r.Why = "The condition could not be worked out: " + err.Error()
+			} else if !ok {
+				r.Why = "The condition does not hold: " + m.def.When
+			}
+		}
+		r.Starts = r.Why == ""
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// all lists the filters by rule.
+func (s *Set) all() []*matcher {
+	if s == nil {
+		return nil
+	}
+	out := slices.Clone(s.others)
+	for _, ms := range s.byProperty {
+		out = append(out, ms...)
+	}
+	slices.SortStableFunc(out, func(a, b *matcher) int { return strings.Compare(a.def.Rule, b.def.Rule) })
+	return out
+}
+
+// misfit says which part of the filter a change does not fit, empty when it fits.
+func (m *matcher) misfit(c Change) string {
+	switch {
+	case !m.kind.MatchString(c.Kind):
+		return "It waits for " + m.def.Type + " and this is " + c.Kind + "."
+	case m.property != nil && !m.property.MatchString(c.Property):
+		return "It waits for the property " + m.def.Property + "."
+	case m.class != nil && !slices.ContainsFunc(c.Classes, m.class.MatchString):
+		return "It waits for the class " + m.def.Class + "."
+	}
+	return ""
 }

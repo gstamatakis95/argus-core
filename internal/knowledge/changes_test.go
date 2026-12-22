@@ -210,7 +210,8 @@ func TestThings(t *testing.T) {
 	if err != nil || len(ms) != 1 || ms[0].Version != 2 {
 		t.Fatalf("%+v %v", ms, err)
 	}
-	if err := s.k.MergeEntities(s.ctx, s.ent("Person", "George S."), s.ent("Person", "George"), "human", "Ann"); err != nil {
+	from, into := s.ent("Person", "George S."), s.ent("Person", "George")
+	if err := s.k.MergeEntities(s.ctx, from, into, "human", "Ann"); err != nil {
 		t.Fatal(err)
 	}
 	s.want("both names are one person", "replaced George>George S. false")
@@ -268,4 +269,39 @@ func TestKnown(t *testing.T) {
 		!slices.Equal(v.Above("Api"), []string{"Api", "Service"}) {
 		t.Errorf("%+v %v", v, err)
 	}
+}
+
+// TestPast reads the changes back after they happened, and starts a rule on what holds already.
+func TestPast(t *testing.T) {
+	s := newServices(t)
+	s.say("ownedBy", "George", -50)
+	maria := s.say("ownedBy", "Maria", -10)
+	if _, err := s.k.EditFact(s.ctx, maria, FactEdit{ObjectID: s.ent("Person", "Eve")}, "Ann", "typo"); err != nil {
+		t.Fatal(err)
+	}
+	for _, entity := range []string{"", s.ent("Api", "Billing")} {
+		past, err := s.k.Past(s.ctx, entity, 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, p := range past {
+			if p.Change.Property == "ownedBy" {
+				got = append(got, p.Change.Kind+" "+shown(p.Data["before"])+">"+shown(p.Data["after"]))
+			}
+		}
+		want := []string{"argus.fact.corrected Maria>Eve", "argus.fact.replaced George>Maria",
+			"argus.fact.added >George"}
+		if !slices.Equal(got, want) {
+			t.Errorf("%q", got)
+		}
+	}
+	if _, err := s.k.StartNow(s.ctx, []flow.Def{every("ownedBy")}, 0); err == nil {
+		t.Error("more matches than allowed")
+	}
+	s.want("nothing was written")
+	if n, err := s.k.StartNow(s.ctx, []flow.Def{every("ownedBy")}, 10); err != nil || n != 1 {
+		t.Errorf("%d %v", n, err)
+	}
+	s.want("the owner of today", "replaced George>Eve true")
 }

@@ -157,30 +157,40 @@ func (k *Knowledge) match(ctx context.Context, changed []store.Changed) (int, er
 	if err != nil {
 		return 0, err
 	}
-	changes, err := k.changesOf(ctx, o, changed)
-	if err != nil {
+	r := k.reading(o, changed)
+	if err := r.all(ctx); err != nil {
 		return 0, err
 	}
 	total := 0
-	for _, c := range changes {
-		hits, data, err := k.hits(ctx, o, set, c)
+	for _, c := range r.out {
+		n, err := k.keep(ctx, o, set, c)
 		if err != nil {
 			return 0, err
 		}
-		for _, h := range hits {
-			r := store.Row{"rule_id": h.Rule, "rule_version": h.Version, "change": kept{Change: c, Data: data},
-				"fault": nullable(h.Fault), "due": c.Due.Format(time.RFC3339Nano), "created_at": store.Now()}
-			if _, err := k.st.Insert(ctx, ruleMatches, r); err != nil {
-				return 0, err
-			}
-		}
-		total += len(hits)
+		total += n
 	}
 	return total, nil
 }
 
+// keep writes a row for every rule that one change starts.
+func (k *Knowledge) keep(ctx context.Context, o Ontology, set *flow.Set, c Change) (int, error) {
+	hits, data, err := k.hits(ctx, o, set, c)
+	if err != nil {
+		return 0, err
+	}
+	for _, h := range hits {
+		r := store.Row{"rule_id": h.Rule, "rule_version": h.Version, "change": kept{Change: c, Data: data},
+			"fault": nullable(h.Fault), "due": c.Due.Format(time.RFC3339Nano), "created_at": store.Now()}
+		if _, err := k.st.Insert(ctx, ruleMatches, r); err != nil {
+			return 0, err
+		}
+	}
+	return len(hits), nil
+}
+
 // hits lists the rules a change starts, with what they see of it.
-func (k *Knowledge) hits(ctx context.Context, o Ontology, set *flow.Set, c Change) ([]flow.Hit, map[string]any, error) {
+func (k *Knowledge) hits(ctx context.Context, o Ontology, set *flow.Set, c Change) ([]flow.Hit, map[string]any,
+	error) {
 	e, err := k.Entity(ctx, c.Subject)
 	if err != nil || e == nil {
 		return nil, nil, err
@@ -219,8 +229,9 @@ func (k *Knowledge) Matches(ctx context.Context, limit int) ([]Match, error) {
 			return nil, err
 		}
 		due, _ := momentOf(store.Str(r, "due"))
-		out[i] = Match{ID: store.Str(r, "id"), Rule: store.Str(r, "rule_id"), Version: int(store.Int(r, "rule_version")),
-			Change: x.Change, Data: x.Data, Fault: store.Str(r, "fault"), Due: due}
+		out[i] = Match{ID: store.Str(r, "id"), Rule: store.Str(r, "rule_id"),
+			Version: int(store.Int(r, "rule_version")),
+			Change:  x.Change, Data: x.Data, Fault: store.Str(r, "fault"), Due: due}
 	}
 	return out, nil
 }

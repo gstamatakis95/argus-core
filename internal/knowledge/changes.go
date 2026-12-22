@@ -37,7 +37,13 @@ type reading struct {
 	o       Ontology
 	changed []store.Changed
 	lines   map[[2]string][]store.Row
+	now     time.Time
 	out     []Change
+}
+
+// reading starts to read what a transaction changed.
+func (k *Knowledge) reading(o Ontology, changed []store.Changed) *reading {
+	return &reading{k: k, o: o, changed: changed, lines: map[[2]string][]store.Row{}, now: time.Now().UTC()}
 }
 
 // believed tells whether a fact counts: stated, and not waiting, rejected or merged away.
@@ -61,10 +67,9 @@ func over(until string) bool {
 	return until != "" && until <= bitemporal.Today()
 }
 
-// changesOf reads the changes out of the rows a transaction wrote.
-func (k *Knowledge) changesOf(ctx context.Context, o Ontology, changed []store.Changed) ([]Change, error) {
-	r := &reading{k: k, o: o, changed: changed, lines: map[[2]string][]store.Row{}}
-	for _, c := range changed {
+// all reads the changes out of the rows.
+func (r *reading) all(ctx context.Context) error {
+	for _, c := range r.changed {
 		if c.New == nil {
 			continue
 		}
@@ -75,18 +80,18 @@ func (k *Knowledge) changesOf(ctx context.Context, o Ontology, changed []store.C
 			}
 		case Assertions.Name:
 			if err := r.fact(ctx, c.Old, c.New); err != nil {
-				return nil, err
+				return err
 			}
 		}
 	}
-	return r.out, nil
+	return nil
 }
 
 // add records a change. One that starts in the future is due then.
 func (r *reading) add(kind string, of, before, after store.Row, from string) {
 	c := Change{ID: textutil.NewID("chg"), Kind: kind, Subject: store.Str(of, "subject_id"),
 		Property: store.Str(of, "property_id"), Before: store.Str(before, "id"), After: store.Str(after, "id"),
-		Due: time.Now().UTC(), before: before, after: after}
+		Due: r.now, before: before, after: after}
 	if kind == flow.EntityAdded {
 		c.Subject = store.Str(of, "id")
 	}
