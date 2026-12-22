@@ -27,3 +27,14 @@ func TestCatalogueAndSinks(t *testing.T) {
 	}()
 	Count("argus.nope", 1, nil)
 }
+
+// TestTagValuesHoldNoSeparators checks that a value cannot start another tag or metric in what a sink writes.
+func TestTagValuesHoldNoSeparators(t *testing.T) {
+	m := &Memory{}
+	Use(m)
+	defer Use(Null{})
+	Count("argus.search.queries", 1, map[string]string{"mode": "a,b|c#d\ne"})
+	if got := m.Points[0].Tags["mode"]; got != "a_b_c_d_e" {
+		t.Fatalf("got %q", got)
+	}
+}
