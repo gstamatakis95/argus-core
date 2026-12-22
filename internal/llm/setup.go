@@ -27,7 +27,7 @@ import (
 
 // Options are what the domain is built with besides the settings.
 type Options struct {
-	DB         *db.DB
+	DB         db.DB
 	HTTPClient connect.HTTPClient
 }
 
@@ -51,7 +51,7 @@ func Build(ctx context.Context, o Options) (*Domain, error) {
 		if err := o.DB.Migrate(ctx, store.Migrations(), Migrations()); err != nil {
 			return nil, err
 		}
-		ledger = PGLedger{DB: o.DB}
+		ledger = DBLedger{DB: o.DB}
 	}
 	budget := config.Float("BUDGET_USD", 10)
 	s.Use(kset.Guard{}, port.Telemetry{},

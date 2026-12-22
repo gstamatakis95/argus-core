@@ -77,7 +77,7 @@ type Knowledge struct {
 }
 
 // Open makes the knowledge domain over its database for one scope.
-func Open(ctx context.Context, d *db.DB, s scope.Scope, o Options) (*Knowledge, error) {
+func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Knowledge, error) {
 	st, err := store.Open(ctx, d, s, Tables...)
 	if err != nil {
 		return nil, err

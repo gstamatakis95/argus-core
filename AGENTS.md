@@ -12,7 +12,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 | `proto/`, `gen/` | One protobuf package per domain, `argus.<domain>.v1`, and the code generated from it (`buf generate`) |
 | `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, evals, bench, llm, settings |
 | `internal/gateway/` | The REST routes the workbench uses, over the domains |
-| `internal/kit/` | What every domain builds on: the bitemporal store, scope, migrations, settings, RPC, the job queue |
+| `internal/kit/` | What every domain builds on: the database and queue interfaces with their Postgres and in-memory adapters, the bitemporal store, scope, migrations, settings, RPC, the job queue |
 | `workbench/app/` | The workbench UI: plain ES modules, Preact with htm, vendored, no build step, built into the binary |
 | `tests/ui/` | The 12 browser suites (`tools/ui-suites.sh`) |
 | `contracts/` | The UI's OpenAPI, the agent tools, the source event schema, and `conformance/`, golden HTTP cases |
@@ -38,7 +38,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 ## Checks (what CI runs)
 
 ```bash
-export ARGUS_TEST_DATABASE_URL="postgres://user@localhost:5432/argus_test"   # tests that need Postgres are skipped without it
+export ARGUS_TEST_DATABASE_URL="postgres://user@localhost:5432/argus_test"   # without it the tests run in memory
 buf lint && buf generate                       # generated code is current
 go vet ./... && golangci-lint run ./... && go run ./tools/gostyle .
 go test -race ./...

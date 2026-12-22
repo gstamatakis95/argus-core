@@ -10,8 +10,6 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -179,24 +177,16 @@ func (s *Store) hydrate(ctx context.Context, t *Table, rows []Row) error {
 // blobText reads stored text by hash.
 func (s *Store) blobText(ctx context.Context, shas []string) (map[string]string, error) {
 	out := map[string]string{}
-	err := s.tx(ctx, func(ctx context.Context, tx pgx.Tx) error {
-		for start := 0; start < len(shas); start += 400 {
-			rows, err := tx.Query(ctx, "SELECT sha, text FROM blobs WHERE tenant = $1 AND namespace = $2 AND "+
-				"sha = ANY($3)", s.scope.Tenant, s.scope.Namespace, shas[start:min(len(shas), start+400)])
-			if err != nil {
-				return err
-			}
-			got, err := collect(rows)
-			if err != nil {
-				return err
-			}
-			for _, r := range got {
-				out[Str(r, "sha")] = Str(r, "text")
-			}
+	for start := 0; start < len(shas); start += 400 {
+		got, err := s.liveRows(ctx, Blobs, Query{Where: expr.In("sha", shas[start:min(len(shas), start+400)]...)})
+		if err != nil {
+			return nil, err
 		}
-		return nil
-	})
-	return out, err
+		for _, r := range got {
+			out[Str(r, "sha")] = Str(r, "text")
+		}
+	}
+	return out, nil
 }
 
 // project keeps a table's own columns, after the table's snapshot fix for world reads.

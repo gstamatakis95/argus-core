@@ -1,160 +1,194 @@
-// Package db opens Postgres for one domain. Each domain owns a schema: its pool has search_path set to it, so a
-// domain's SQL names its own tables only, and its goose migrations (plain SQL files embedded in the binary) run in
-// it with their own version table. Every transaction sets the caller's scope as session settings that row-level
-// security policies check.
+// Package db is the database as the domains see it: rows of tables, in a scope, inside a transaction. Nothing here
+// names a product. An adapter implements DB and Tx (about ten row operations) and registers the URL schemes it
+// answers, so the database is chosen by its URL: postgres:// is db/pg, memory:// is db/mem. Everything above, the
+// bitemporal store included, is written against these interfaces and runs on any adapter that passes db/dbtest.
 package db
 
 import (
 	"context"
-	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"regexp"
-	"testing/fstest"
+	"strings"
+	"sync"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/jackc/pgx/v5/stdlib"
-	"github.com/pressly/goose/v3"
-	"github.com/pressly/goose/v3/lock"
-
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 )
 
-var schemaRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+// Row is one row: column name to value.
+type Row = expr.Row
 
-// DB is the pool of one domain's schema.
-type DB struct {
-	Pool   *pgxpool.Pool
-	Schema string
+// ColType is the kind of value a column holds.
+type ColType int
+
+const (
+	// Text holds strings, ISO-8601 times included.
+	Text ColType = iota
+	// Integer holds whole numbers, read back as int64.
+	Integer
+	// Real holds float64.
+	Real
+	// Boolean holds true or false.
+	Boolean
+	// JSON holds any decoded JSON value.
+	JSON
+	// Time holds a time.Time, in UTC and to the microsecond.
+	Time
+)
+
+// Column is one column of a table.
+type Column struct {
+	Name string
+	Type ColType
 }
 
-// Open connects to url with search_path set to schema, creating the schema when it is missing.
-func Open(ctx context.Context, url, schema string) (*DB, error) {
+// Table is what an adapter needs to know of a table. Every table also has the columns tenant and namespace, which
+// are part of its key and of every unique set of columns.
+type Table struct {
+	Name    string
+	Columns []Column
+	// Key is the column that identifies a row in its scope.
+	Key string
+	// Serial marks a key the database numbers itself, rising with every row.
+	Serial bool
+	// Global marks a table read across scopes, which holds no tenant data.
+	Global bool
+	// Unique lists further sets of columns that no two rows of a scope share.
+	Unique [][]string
+	// Index lists columns that rows are often looked up by, for adapters without a schema of their own.
+	Index []string
+}
+
+// TypeOf returns the kind of a column, Text when it is unknown.
+func (t *Table) TypeOf(col string) ColType {
+	for _, c := range t.Columns {
+		if c.Name == col {
+			return c.Type
+		}
+	}
+	return Text
+}
+
+// Names lists the column names.
+func (t *Table) Names() []string {
+	out := make([]string, len(t.Columns))
+	for i, c := range t.Columns {
+		out[i] = c.Name
+	}
+	return out
+}
+
+// Query selects rows: a filter, sort keys, a limit (0 is none) and the columns to return (empty is all).
+type Query struct {
+	Where expr.Expr
+	Order []expr.Order
+	Limit int
+	Cols  []string
+}
+
+// Agg is one aggregate over a column: count, min, max or sum (count with no column counts rows).
+type Agg struct {
+	Fn  string
+	Col string
+}
+
+// Group is one distinct combination of the grouping columns and the aggregates of its rows.
+type Group struct {
+	Keys []any
+	Aggs []any
+}
+
+// Tx is a transaction confined to one scope. Rows it returns belong to the caller.
+type Tx interface {
+	// Select returns the rows that match a query.
+	Select(ctx context.Context, t *Table, q Query) ([]Row, error)
+	// Aggregate computes aggregates per combination of the by columns. Without by there is one group, also when
+	// no row matches.
+	Aggregate(ctx context.Context, t *Table, where expr.Expr, by []string, aggs ...Agg) ([]Group, error)
+	// Insert writes rows with the named columns and returns them as stored.
+	Insert(ctx context.Context, t *Table, cols []string, rows []Row) ([]Row, error)
+	// InsertNew writes the rows whose key, and every unique set, is not taken, and says how many it wrote.
+	InsertNew(ctx context.Context, t *Table, cols []string, rows []Row) (int, error)
+	// Update sets values on the matching rows and returns them as they are after the change.
+	Update(ctx context.Context, t *Table, where expr.Expr, vals Row) ([]Row, error)
+	// Set is Update for callers that only need to know how many rows changed.
+	Set(ctx context.Context, t *Table, where expr.Expr, vals Row) (int, error)
+	// Delete removes the matching rows and returns their keys as text.
+	Delete(ctx context.Context, t *Table, where expr.Expr) ([]string, error)
+	// Lock takes a named lock until the transaction ends. Shared holders exclude only exclusive ones.
+	Lock(ctx context.Context, name string, shared bool) error
+}
+
+// DB is the database of one domain: a named schema with tables of its own.
+type DB interface {
+	// Schema names the domain's schema.
+	Schema() string
+	// Migrate brings the schema's tables up to date with the given migration files, merged in version order.
+	Migrate(ctx context.Context, fsys ...fs.FS) error
+	// InTx runs fn in a transaction confined to a scope, committed when fn returns nil. Inside fn the context
+	// carries the transaction, so a nested InTx on the same schema joins it.
+	InTx(ctx context.Context, s scope.Scope, fn func(ctx context.Context, tx Tx) error) error
+	// Explain shows, for people to read, the statement a query would run.
+	Explain(s scope.Scope, t *Table, q Query) string
+	// Ping checks the connection.
+	Ping(ctx context.Context) error
+	// Drop removes the schema and everything in it.
+	Drop(ctx context.Context) error
+	// Close releases the connections.
+	Close()
+}
+
+// Opener opens one schema of the database a URL names, creating the schema when it is missing.
+type Opener func(ctx context.Context, url, schema string) (DB, error)
+
+var (
+	// ErrNoURL is returned when no database URL is configured.
+	ErrNoURL = errors.New("no database URL: set ARGUS_DATABASE_URL (memory:// needs no server)")
+	// ErrDuplicate is wrapped by an insert that would break a key or a unique set.
+	ErrDuplicate = errors.New("duplicate row")
+
+	openersMu sync.RWMutex
+	openers   = map[string]Opener{}
+	schemaRe  = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+)
+
+// Register makes an adapter answer a URL scheme. Adapters call it when they are imported.
+func Register(scheme string, o Opener) {
+	openersMu.Lock()
+	defer openersMu.Unlock()
+	openers[scheme] = o
+}
+
+// Open opens a schema with the adapter the URL's scheme names.
+func Open(ctx context.Context, url, schema string) (DB, error) {
+	if url == "" {
+		return nil, ErrNoURL
+	}
 	if !schemaRe.MatchString(schema) {
 		return nil, fmt.Errorf("bad schema name %q", schema)
 	}
-	cfg, err := pgxpool.ParseConfig(url)
+	scheme, _, _ := strings.Cut(url, ":")
+	openersMu.RLock()
+	o := openers[scheme]
+	openersMu.RUnlock()
+	if o == nil {
+		return nil, fmt.Errorf("no database adapter for %s://", scheme)
+	}
+	return o(ctx, url, schema)
+}
+
+// Normalize rounds a value through JSON, so a value written and the same value read back compare equal.
+func Normalize(v any) any {
+	b, err := json.Marshal(v)
 	if err != nil {
-		return nil, err
+		return v
 	}
-	cfg.ConnConfig.RuntimeParams["search_path"] = schema
-	cfg.ConnConfig.Tracer = tracer{schema}
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		return nil, err
+	var out any
+	if json.Unmarshal(b, &out) != nil {
+		return v
 	}
-	if err := ensureSchema(ctx, pool, schema); err != nil {
-		pool.Close()
-		return nil, err
-	}
-	return &DB{Pool: pool, Schema: schema}, nil
+	return out
 }
-
-// ensureSchema creates the schema when it is missing, so a role without CREATE rights can open one that exists.
-func ensureSchema(ctx context.Context, pool *pgxpool.Pool, schema string) error {
-	var exists bool
-	err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT FROM pg_namespace WHERE nspname = $1)", schema).Scan(&exists)
-	if err != nil || exists {
-		return err
-	}
-	_, err = pool.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+pgx.Identifier{schema}.Sanitize())
-	return err
-}
-
-// Close closes the pool.
-func (d *DB) Close() {
-	d.Pool.Close()
-}
-
-// Migrate applies every pending migration of the given file systems, merged in version order, under a Postgres
-// advisory lock so that replicas starting together do not race.
-func (d *DB) Migrate(ctx context.Context, fsys ...fs.FS) error {
-	merged, err := MergeFS(fsys...)
-	if err != nil {
-		return err
-	}
-	sqldb := stdlib.OpenDBFromPool(d.Pool)
-	defer func() { _ = sqldb.Close() }()
-	locker, err := lock.NewPostgresSessionLocker()
-	if err != nil {
-		return err
-	}
-	p, err := goose.NewProvider(goose.DialectPostgres, sqldb, merged, goose.WithSessionLocker(locker),
-		goose.WithTableName("goose_db_version"), goose.WithDisableGlobalRegistry(true))
-	if err != nil {
-		return err
-	}
-	_, err = p.Up(ctx)
-	return err
-}
-
-// MergeFS joins the top-level .sql files of several file systems into one; two files with one name are an error.
-func MergeFS(fsys ...fs.FS) (fs.FS, error) {
-	out := fstest.MapFS{}
-	for _, f := range fsys {
-		entries, err := fs.ReadDir(f, ".")
-		if err != nil {
-			return nil, err
-		}
-		for _, e := range entries {
-			if e.IsDir() {
-				continue
-			}
-			if _, dup := out[e.Name()]; dup {
-				return nil, fmt.Errorf("migration %s appears twice", e.Name())
-			}
-			b, err := fs.ReadFile(f, e.Name())
-			if err != nil {
-				return nil, err
-			}
-			out[e.Name()] = &fstest.MapFile{Data: b}
-		}
-	}
-	return out, nil
-}
-
-type txKey struct{ schema string }
-
-// Querier is what both a pool and a transaction offer.
-type Querier interface {
-	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
-	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
-}
-
-// InTx runs fn in a transaction confined to a scope. Inside fn the context carries the transaction, so a nested
-// InTx on the same schema joins it instead of opening another.
-func (d *DB) InTx(ctx context.Context, s scope.Scope, fn func(ctx context.Context, tx pgx.Tx) error) error {
-	if tx, ok := ctx.Value(txKey{d.Schema}).(pgx.Tx); ok {
-		return fn(ctx, tx)
-	}
-	tx, err := d.Pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, "SELECT set_config('argus.tenant', $1, true), set_config('argus.namespace', $2, true)",
-		s.Tenant, s.Namespace); err != nil {
-		return err
-	}
-	if err := fn(context.WithValue(ctx, txKey{d.Schema}, tx), tx); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
-}
-
-// Ping checks the connection.
-func (d *DB) Ping(ctx context.Context) error {
-	return d.Pool.Ping(ctx)
-}
-
-// SQLDB opens a database/sql handle on the pool, for libraries that need one.
-func (d *DB) SQLDB() *sql.DB {
-	return stdlib.OpenDBFromPool(d.Pool)
-}
-
-// ErrNoURL is returned when no database URL is configured.
-var ErrNoURL = errors.New("no database URL: set ARGUS_DATABASE_URL")

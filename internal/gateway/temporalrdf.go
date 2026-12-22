@@ -206,6 +206,6 @@ func (g *Gateway) snapshotQuery(c *call) (any, error) {
 		example = vs[0]
 	}
 	s := scoped(c.ctx)
-	return map[string]any{"query": k.Store().SnapshotSQL("assertions", va, ta), "example_version": example,
+	return map[string]any{"query": k.Store().ExplainSnapshot("assertions", va, ta), "example_version": example,
 		"store": map[string]any{"engine": "postgresql", "tenant": s.Tenant, "namespace": s.Namespace}}, nil
 }
