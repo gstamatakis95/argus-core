@@ -38,12 +38,13 @@ func Migrations() fs.FS {
 	return sub
 }
 
-// Alignments is the table of candidates and decisions.
+// Alignments is the table of candidates and decisions. A term has one row in a slot. Postgres also holds a slot to one
+// accepted term, elsewhere the locks of Decide do.
 var Alignments = &store.Table{Name: "alignments", Columns: store.Cols(
 	"id", store.Text, "element_id", store.Text, "element_kind", store.Text, "vocab", store.Text, "term", store.Text,
 	"relation", store.Text, "confidence", store.Real, "signals", store.JSON, "status", store.Text,
 	"origin", store.Text, "decided_by", store.Text, "decided_at", store.Stamp, "note", store.Text,
-	"created_at", store.Stamp)}
+	"created_at", store.Stamp), Unique: [][]string{{"element_id", "vocab", "term"}}}
 
 // Tables lists the tables to open a kit store with.
 func Tables() []*store.Table {
@@ -203,10 +204,6 @@ func (a *Aligner) Refresh(ctx context.Context, by string) (*State, error) {
 		return nil, &ValueError{Msg: err.Error()}
 	}
 	res := NewMatcher(o, ix, nil, 5).Run()
-	decided, err := a.decidedTerms(ctx)
-	if err != nil {
-		return nil, err
-	}
 	var rows []store.Row
 	ids := make([]string, 0, len(res))
 	for _, el := range elements(o) {
@@ -214,19 +211,16 @@ func (a *Aligner) Refresh(ctx context.Context, by string) (*State, error) {
 		ids = append(ids, eid)
 		for _, vid := range res[eid].Order {
 			for _, c := range res[eid].Get(vid) {
-				if c.Confidence < 0.08 || decided[[2]string{eid, vid}][c.Term.ID] {
-					continue
+				if c.Confidence >= 0.08 {
+					rows = append(rows, suggestionRow(eid, kind, vid, c))
 				}
-				rows = append(rows, suggestionRow(eid, kind, vid, c))
 			}
 		}
 	}
 	actx := a.St.Acting(ctx, "agent", by, "alignment: suggestions refreshed", true)
-	err = a.St.InTx(actx, func(ctx context.Context) error {
-		if _, err := a.St.Delete(ctx, Alignments, expr.Eq("status", "suggested")); err != nil {
-			return err
-		}
-		return a.St.InsertMany(ctx, Alignments, rows)
+	err = a.St.InTx(actx, func(ctx context.Context) (err error) {
+		rows, err = a.suggest(ctx, rows)
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -242,6 +236,28 @@ func (a *Aligner) Refresh(ctx context.Context, by string) (*State, error) {
 	}
 	st.Elements = nil
 	return st, nil
+}
+
+// suggest replaces the undecided suggestions by new ones, without the terms people decided on, and returns those it
+// wrote. No decision is made while it runs.
+func (a *Aligner) suggest(ctx context.Context, rows []store.Row) ([]store.Row, error) {
+	if err := a.lock(ctx, lockSlots, false); err != nil {
+		return nil, err
+	}
+	decided, err := a.decidedTerms(ctx)
+	if err != nil {
+		return nil, err
+	}
+	fresh := make([]store.Row, 0, len(rows))
+	for _, r := range rows {
+		if !decided[[2]string{store.Str(r, "element_id"), store.Str(r, "vocab")}][store.Str(r, "term")] {
+			fresh = append(fresh, r)
+		}
+	}
+	if _, err := a.St.Delete(ctx, Alignments, expr.Eq("status", "suggested")); err != nil {
+		return nil, err
+	}
+	return fresh, a.St.InsertMany(ctx, Alignments, fresh)
 }
 
 // toAny turns a value into plain JSON values.
