@@ -60,7 +60,7 @@ func (s ProviderServer) Generate(ctx context.Context, r *connect.Request[gateway
 func (s ProviderServer) Stream(ctx context.Context, r *connect.Request[gatewayv1.GenerateRequest],
 	st *connect.ServerStream[gatewayv1.StreamEvent]) error {
 	if sp, ok := s.Provider.(port.Streamer); ok {
-		return codeOf(sp.Stream(ctx, r.Msg, st.Send))
+		return withUsage(sp.Stream(ctx, r.Msg, st.Send))
 	}
 	g, ok := s.Provider.(port.Generator)
 	if !ok {
@@ -71,6 +71,24 @@ func (s ProviderServer) Stream(ctx context.Context, r *connect.Request[gatewayv1
 		return codeOf(err)
 	}
 	return st.Send(&gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_Done{Done: out}})
+}
+
+// withUsage gives the error of a stream its code. What a broken stream has used goes with it as a detail, where Plugin
+// finds it.
+func withUsage(err error) error {
+	out := codeOf(err)
+	var broken *port.BrokenStream
+	if !errors.As(err, &broken) || broken.Usage == nil {
+		return out
+	}
+	var coded *connect.Error
+	if !errors.As(out, &coded) {
+		return out
+	}
+	if d, err := connect.NewErrorDetail(broken.Usage); err == nil {
+		coded.AddDetail(d)
+	}
+	return coded
 }
 
 // Embed turns texts into vectors.

@@ -232,21 +232,15 @@ func TestConverseStreamCut(t *testing.T) {
 		w.Header().Set("Content-Type", "application/vnd.amazon.eventstream")
 		_, _ = w.Write(buf.Bytes())
 	}}
-	var done *gatewayv1.GenerateResponse
 	err := serve(t, f).Stream(context.Background(), &gatewayv1.GenerateRequest{System: "Be brief",
-		Model: &commonv1.ModelSpec{Model: "claude-opus-5-5"}}, func(ev *gatewayv1.StreamEvent) error {
-		if ev.GetDone() != nil {
-			done = ev.GetDone()
-		}
-		return nil
-	})
+		Model: &commonv1.ModelSpec{Model: "claude-opus-5-5"}}, adaptertest.NoAnswer(t))
 	var tr *llmgateway.Transient
 	if !errors.As(err, &tr) {
 		t.Fatalf("want transient, got %v", err)
 	}
 	want := (2*4.0 + 3*20.0) / 1e6
-	if u := done.GetUsage(); u.GetInputTokens() != 2 || u.GetOutputTokens() != 3 ||
-		math.Abs(u.GetCostUsd()-want) > 1e-12 || done.GetStopReason() != adapter.Interrupted {
-		t.Fatalf("done %v", done)
+	if u := adaptertest.Used(err); u.GetInputTokens() != 2 || u.GetOutputTokens() != 3 ||
+		math.Abs(u.GetCostUsd()-want) > 1e-12 {
+		t.Fatalf("used %v", u)
 	}
 }

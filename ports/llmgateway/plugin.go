@@ -89,10 +89,23 @@ func (p *Plugin) Stream(ctx context.Context, req *gatewayv1.GenerateRequest, emi
 		}
 		return emit(&gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_Done{Done: r}})
 	}
-	if err != nil {
-		return transientIf(err)
+	return broken(err)
+}
+
+// broken is the error of a stream with the usage the plug-in sent with it, as an argus.llmgateway.v1.Usage detail.
+func broken(err error) error {
+	var coded *connect.Error
+	if !errors.As(err, &coded) {
+		return err
 	}
-	return nil
+	for _, d := range coded.Details() {
+		if v, bad := d.Value(); bad == nil {
+			if u, ok := v.(*gatewayv1.Usage); ok {
+				return &BrokenStream{Err: transientIf(err), Usage: u}
+			}
+		}
+	}
+	return transientIf(err)
 }
 
 // Embed forwards an embedding request.

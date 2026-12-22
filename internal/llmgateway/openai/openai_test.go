@@ -244,24 +244,15 @@ func TestStreamCut(t *testing.T) {
 	}
 	req := &gatewayv1.GenerateRequest{System: "Be brief"}
 	for _, c := range cases {
-		var done *gatewayv1.GenerateResponse
 		f := &fakeServer{answers: map[string]string{"/v1/chat/completions": c.body}}
-		err := serve(t, f).Stream(context.Background(), req, func(ev *gatewayv1.StreamEvent) error {
-			if ev.GetDone() != nil {
-				done = ev.GetDone()
-			}
-			return nil
-		})
+		err := serve(t, f).Stream(context.Background(), req, adaptertest.NoAnswer(t))
 		var tr *llmgateway.Transient
 		if err == nil || errors.As(err, &tr) != c.transient {
 			t.Errorf("%s: %v", c.name, err)
 		}
-		u := done.GetUsage()
+		u := adaptertest.Used(err)
 		if u.GetInputTokens() != c.in || u.GetOutputTokens() != c.out || (c.in > 0) != (u.GetCostUsd() > 0) {
 			t.Errorf("%s: usage %v", c.name, u)
-		}
-		if done != nil && (len(done.GetContent()) > 0 || done.GetStopReason() != adapter.Interrupted) {
-			t.Errorf("%s: the partial text looks like an answer: %v", c.name, done)
 		}
 	}
 }
