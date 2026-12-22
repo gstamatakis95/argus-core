@@ -125,9 +125,7 @@ func plain(s string) string {
 // sparql runs the query of a question and compares its rows. The rows that came back are not kept, because nothing
 // says which sources they rest on when one is deleted later.
 func (s *Service) sparql(ctx context.Context, run *pb.Run, q *pb.Question) (*pb.CheckResult, error) {
-	want := slices.Clone(q.Checks.Sparql.Rows)
-	slices.Sort(want)
-	want = slices.Compact(want)
+	want := spaced(q.Checks.Sparql.Rows)
 	out := &pb.CheckResult{Check: checkSparql, Expected: strings.Join(want, "\n")}
 	got, err := s.Querier.Rows(ctx, q.Checks.Sparql.Query, q.AsOf, knownAt(run))
 	if errors.Is(err, ErrInvalid) {
@@ -137,6 +135,7 @@ func (s *Service) sparql(ctx context.Context, run *pb.Run, q *pb.Question) (*pb.
 	if err != nil {
 		return nil, err
 	}
+	got = spaced(got)
 	hit := 0
 	for _, w := range want {
 		if slices.Contains(got, w) {
@@ -146,4 +145,18 @@ func (s *Service) sparql(ctx context.Context, run *pb.Run, q *pb.Question) (*pb.
 	out.Verdict = passed(hit == len(want) && len(got) == len(want))
 	out.Reason = fmt.Sprintf("%d of %d expected rows came back, and %d others", hit, len(want), len(got)-hit)
 	return out, nil
+}
+
+// spaced is rows with the values of each joined by " | ", however a person spaced them, sorted and without doubles.
+func spaced(rows []string) []string {
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		cells := strings.Split(r, "|")
+		for j, c := range cells {
+			cells[j] = strings.TrimSpace(c)
+		}
+		out[i] = strings.Join(cells, " | ")
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }

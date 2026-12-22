@@ -9,6 +9,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/align"
+	"github.com/gstamatakis95/argus-core/internal/answertests"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
@@ -46,6 +47,7 @@ func schemas() []schema {
 		{alerts.Schema, []fs.FS{base, alerts.Migrations()}},
 		{align.Schema, []fs.FS{base, align.Migrations()}},
 		{reasoner.Schema, []fs.FS{base, reasoner.Migrations()}},
+		{answertests.Schema, []fs.FS{base, answertests.Migrations()}},
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -29,6 +30,7 @@ const (
 	JobKind = "answertests.question"
 
 	defaultBudget = 1.0
+	maxBudget     = 100.0
 	defaultRuns   = 50
 	quiet         = 2 * time.Minute // how long a run may stand still before its lost questions are looked for
 	running       = "running"
@@ -77,10 +79,24 @@ func (s *Service) StartRun(ctx context.Context, sc scope.Scope, m *pb.StartRunRe
 		id := store.Str(r, "id")
 		b, _ := json.Marshal(payload{Run: run.Id, Result: id})
 		if _, err := s.Jobs.Enqueue(ctx, target, jobs.Job{Kind: JobKind, Payload: b, DedupeKey: id}); err != nil {
-			return nil, err
+			hctx = context.WithoutCancel(hctx)
+			return nil, errors.Join(err, st.InTx(hctx, func(ctx context.Context) error {
+				return dropRun(ctx, st, run.Id)
+			}))
 		}
 	}
 	return s.Run(ctx, sc.Tenant, run.Id)
+}
+
+// dropRun deletes a run with its results. A job that is still queued for it finds nothing to do.
+func dropRun(ctx context.Context, st *store.Store, id string) error {
+	for _, t := range []*store.Table{quotes, results} {
+		if _, err := st.Delete(ctx, t, expr.Eq("run_id", id)); err != nil {
+			return err
+		}
+	}
+	_, err := st.Delete(ctx, runs, expr.Eq("id", id))
+	return err
 }
 
 // target is the namespace a run tests, when the caller may ask in it and the rest of the request makes sense.
@@ -99,8 +115,8 @@ func (s *Service) target(ctx context.Context, sc scope.Scope, m *pb.StartRunRequ
 		return target, err
 	case !ok:
 		return target, refuse(ErrForbidden, "you may not ask in %s", name)
-	case m.BudgetUsd < 0:
-		return target, refuse(ErrInvalid, "a budget cannot be negative")
+	case !(m.BudgetUsd >= 0 && m.BudgetUsd <= maxBudget):
+		return target, refuse(ErrInvalid, "a budget is between 0 and %g dollars", maxBudget)
 	case m.KnownAt != nil && (!m.KnownAt.IsValid() || m.KnownAt.AsTime().After(time.Now())):
 		return target, refuse(ErrInvalid, "known_at must be in the past")
 	}
@@ -167,7 +183,7 @@ func runRow(ctx context.Context, st *store.Store, v *sight, id string) (store.Ro
 	return nil, refuse(ErrNotFound, "there is no run %s", id)
 }
 
-// Run reads a run. One that stood still for a while has its lost questions closed first.
+// Run reads a run.
 func (s *Service) Run(ctx context.Context, tenant, id string) (*pb.Run, error) {
 	ctx, st, err := s.home(ctx, tenant)
 	if err != nil {
@@ -177,15 +193,31 @@ func (s *Service) Run(ctx context.Context, tenant, id string) (*pb.Run, error) {
 	if err != nil {
 		return nil, err
 	}
-	out, err := counted(ctx, st, []store.Row{r})
-	if err != nil || out[0].State != pb.RunState_RUN_STATE_RUNNING {
-		return first(out), err
-	}
-	if n, err := s.sweep(ctx, st, tenant, r); err != nil || n == 0 {
-		return out[0], err
-	}
-	out, err = counted(ctx, st, []store.Row{r})
+	out, err := s.settled(ctx, st, tenant, []store.Row{r})
 	return first(out), err
+}
+
+// settled is counted, after the lost questions of the runs that stood still for a while were closed.
+func (s *Service) settled(ctx context.Context, st *store.Store, tenant string, rows []store.Row) ([]*pb.Run, error) {
+	out, err := counted(ctx, st, rows)
+	if err != nil {
+		return nil, err
+	}
+	closed := 0
+	for i, r := range rows {
+		if out[i].State != pb.RunState_RUN_STATE_RUNNING {
+			continue
+		}
+		n, err := s.sweep(ctx, st, tenant, r, out[i])
+		if err != nil {
+			return nil, err
+		}
+		closed += n
+	}
+	if closed == 0 {
+		return out, nil
+	}
+	return counted(ctx, st, rows)
 }
 
 // first is the first run of a list, nil when it is empty.
@@ -213,7 +245,7 @@ func (s *Service) Runs(ctx context.Context, tenant, datasetID string, limit int)
 	if err != nil {
 		return nil, err
 	}
-	return counted(ctx, st, rows[:min(limit, len(rows))])
+	return s.settled(ctx, st, tenant, rows[:min(limit, len(rows))])
 }
 
 // visible reads the rows of the runs that the caller may see, newest first.
@@ -248,7 +280,7 @@ func (s *Service) lastRuns(ctx context.Context, st *store.Store, tenant string) 
 			seen[id], newest = true, append(newest, r)
 		}
 	}
-	got, err := counted(ctx, st, newest)
+	got, err := s.settled(ctx, st, tenant, newest)
 	out := map[string]*pb.Run{}
 	for _, r := range got {
 		out[r.DatasetId] = r
@@ -385,7 +417,10 @@ func (s *Service) Results(ctx context.Context, tenant, runID string) (out []*pb.
 // Cancel stops a run. The question being asked right now still gets its result.
 func (s *Service) Cancel(ctx context.Context, tenant, id string) (*pb.Run, error) {
 	run, err := s.Run(ctx, tenant, id)
-	if err != nil || run.State != pb.RunState_RUN_STATE_RUNNING {
+	if err != nil {
+		return nil, err
+	}
+	if err := decides(ctx, tenant, run.Namespace); err != nil || run.State != pb.RunState_RUN_STATE_RUNNING {
 		return run, err
 	}
 	hctx, st, err := s.home(ctx, tenant)
@@ -412,10 +447,14 @@ func (s *Service) Correct(ctx context.Context, tenant string, m *pb.CorrectVerdi
 	}
 	var out *pb.Result
 	err = st.Exclusive(ctx, "result "+m.ResultId, func(ctx context.Context) error {
-		out, err = seen(ctx, st, sees(tenant), m.ResultId)
+		run, res, err := seen(ctx, st, sees(tenant), m.ResultId)
 		if err != nil {
 			return err
 		}
+		if err := decides(ctx, tenant, store.Str(run, "target")); err != nil {
+			return err
+		}
+		out = res
 		if !out.Done {
 			return refuse(ErrInvalid, "the question has no result yet")
 		}
@@ -436,27 +475,31 @@ func (s *Service) Correct(ctx context.Context, tenant string, m *pb.CorrectVerdi
 	return out, err
 }
 
-// seen reads one result when the caller may see it.
-func seen(ctx context.Context, st *store.Store, v *sight, id string) (*pb.Result, error) {
+// seen reads one result with the row of its run when the caller may see it.
+func seen(ctx context.Context, st *store.Store, v *sight, id string) (store.Row, *pb.Result, error) {
 	missing := refuse(ErrNotFound, "there is no result %s", id)
 	r, err := st.Get(ctx, results, id)
 	if err != nil || r == nil {
-		return nil, errors.Join(err, missing)
+		return nil, nil, errors.Join(err, missing)
 	}
-	if _, err := runRow(ctx, st, v, store.Str(r, "run_id")); errors.Is(err, ErrNotFound) {
-		return nil, missing
-	} else if err != nil {
-		return nil, err
+	run, err := runRow(ctx, st, v, store.Str(r, "run_id"))
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil, missing
+	}
+	if err != nil {
+		return nil, nil, err
 	}
 	if ok, err := v.may(ctx, store.Str(r, "about")); err != nil || !ok {
-		return nil, errors.Join(err, missing)
+		return nil, nil, errors.Join(err, missing)
 	}
-	return resultOf(r)
+	out, err := resultOf(r)
+	return run, out, err
 }
 
 // sweep closes the open questions of a run whose job died or is gone, once the run stood still for a while. A crashed
 // worker leaves such questions, and without this the run would never end.
-func (s *Service) sweep(ctx context.Context, st *store.Store, tenant string, run store.Row) (int, error) {
+func (s *Service) sweep(ctx context.Context, st *store.Store, tenant string, run store.Row, now *pb.Run) (
+	int, error) {
 	id := store.Str(run, "id")
 	last, err := st.Aggregate(ctx, results, expr.Eq("run_id", id), store.Agg{Fn: "max", Col: "finished_at"})
 	if err != nil {
@@ -466,7 +509,7 @@ func (s *Service) sweep(ctx context.Context, st *store.Store, tenant string, run
 	if t := stamp(last[0]); t != nil {
 		at = t
 	}
-	if time.Since(at.AsTime()) < quiet {
+	if time.Since(at.AsTime()) < quiet || !s.due(id, time.Now()) {
 		return 0, nil
 	}
 	open, err := st.Rows(ctx, results, store.Query{Where: expr.And(expr.Eq("run_id", id), expr.Eq("done", false))})
@@ -487,7 +530,7 @@ func (s *Service) sweep(ctx context.Context, st *store.Store, tenant string, run
 			return n, err
 		}
 		gone := failed("the work on this question was lost")
-		if err := closeResult(ctx, st, target.Namespace, res, gone, nil); err != nil {
+		if err := closeResult(ctx, st, now, res, gone); err != nil {
 			return n, err
 		}
 		n++
@@ -496,6 +539,22 @@ func (s *Service) sweep(ctx context.Context, st *store.Store, tenant string, run
 		slog.Warn("closed lost questions of an answer test run", "run", id, "questions", n)
 	}
 	return n, nil
+}
+
+// due says whether it is time to look for the lost questions of a run, and notes that it is done now. A run that only
+// waits in the queue also stands still, and looking up each of its jobs on every page would be slow.
+func (s *Service) due(run string, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if now.Sub(s.swept[run]) < quiet {
+		return false
+	}
+	maps.DeleteFunc(s.swept, func(_ string, at time.Time) bool { return now.Sub(at) >= quiet })
+	if s.swept == nil {
+		s.swept = map[string]time.Time{}
+	}
+	s.swept[run] = now
+	return true
 }
 
 // lost says whether the job of a result will never finish it.
@@ -511,75 +570,129 @@ func (s *Service) lost(ctx context.Context, target scope.Scope, result string) (
 	return j.State == jobs.Dead || j.State == jobs.Done, err
 }
 
-// closeResult writes what became of a question, once: a result that is already done stays as it is.
-func closeResult(ctx context.Context, st *store.Store, target string, res *pb.Result, got *outcome,
-	docs []string) error {
+// closeResult writes what became of a question, once: a result that is already done stays as it is. An answer that
+// quotes a deleted source is written without its words.
+func closeResult(ctx context.Context, st *store.Store, run *pb.Run, res *pb.Result, got *outcome) error {
 	res.Answer, res.Checks, res.Graded, res.Tries = got.answer, got.checks, got.verdict, got.tries
 	res.Error = got.err
-	body, err := toJSON(res)
-	if err != nil {
-		return err
-	}
 	byModel := false
 	for _, c := range got.checks {
 		byModel = byModel || c.ByModel
 	}
-	return st.InTx(ctx, func(ctx context.Context) error {
+	return st.Exclusive(ctx, "sources "+run.Namespace, func(ctx context.Context) error {
+		late, err := deleted(ctx, st, run, got.docs)
+		if err != nil {
+			return err
+		}
+		if late {
+			wordless(res)
+			got.docs = nil
+		}
+		body, err := toJSON(res)
+		if err != nil {
+			return err
+		}
 		n, err := st.Update(ctx, results, expr.And(expr.Eq("id", res.Id), expr.Eq("done", false)), "", store.Row{
-			"done": true, "verdict": got.verdict.String(), "by_model": byModel, "spend": got.spend, "body": body,
-			"finished_at": bitemporal.Today()})
+			"done": true, "verdict": got.verdict.String(), "by_model": byModel, "spend": res.SpendUsd + got.spend,
+			"body": body, "finished_at": bitemporal.Today()})
 		if err != nil || n == 0 {
 			return err
 		}
-		rows := make([]store.Row, len(docs))
-		for i, d := range docs {
-			rows[i] = store.Row{"result_id": res.Id, "run_id": res.RunId, "target": target, "doc_id": d}
+		rows := make([]store.Row, len(got.docs))
+		for i, d := range got.docs {
+			rows[i] = store.Row{"result_id": res.Id, "run_id": res.RunId, "target": run.Namespace, "doc_id": d}
 		}
 		return st.InsertMany(ctx, quotes, rows)
 	})
 }
 
-// Erase removes the words of the answers that quote deleted sources of a namespace. Their verdicts stay.
+// deleted says whether one of the sources of an answer is deleted. The question may have been asked before that, and a
+// run over what was known earlier, or a search that is behind, still finds a source that is long gone.
+func deleted(ctx context.Context, st *store.Store, run *pb.Run, docs []string) (bool, error) {
+	if len(docs) == 0 {
+		return false, nil
+	}
+	rows, err := st.Rows(ctx, removed, store.Query{Limit: 1, Where: expr.And(expr.Eq("target", run.Namespace),
+		expr.In("doc_id", docs...))})
+	return len(rows) > 0, err
+}
+
+// wordless takes the words of an answer out of a result, and the reasons of a model that may repeat them.
+func wordless(res *pb.Result) {
+	res.Answer = &pb.Answer{Status: res.Answer.GetStatus(), Writer: res.Answer.GetWriter(), Erased: true}
+	for _, c := range res.Checks {
+		if c.ByModel {
+			c.Reason = ""
+		}
+	}
+}
+
+// Returned forgets that sources of a namespace were deleted, because they are there again.
+func (s *Service) Returned(ctx context.Context, sc scope.Scope, docs []string) error {
+	ctx, st, err := s.home(ctx, sc.Tenant)
+	if err != nil || len(docs) == 0 {
+		return err
+	}
+	_, err = st.Delete(ctx, removed, expr.And(expr.Eq("target", sc.Namespace), expr.In("doc_id", docs...)))
+	return err
+}
+
+// Erase removes the words of the answers that quote deleted sources of a namespace. Their verdicts stay. It also
+// remembers the sources, for the answers that are under way.
 func (s *Service) Erase(ctx context.Context, sc scope.Scope, docs []string) error {
 	ctx, st, err := s.home(ctx, sc.Tenant)
 	if err != nil || len(docs) == 0 {
 		return err
 	}
 	where := expr.And(expr.Eq("target", sc.Namespace), expr.In("doc_id", docs...))
-	rows, err := st.Rows(ctx, quotes, store.Query{Where: where})
+	var rows []store.Row
+	err = st.Exclusive(ctx, "sources "+sc.Namespace, func(ctx context.Context) error {
+		if _, err := st.Delete(ctx, removed, where); err != nil {
+			return err
+		}
+		gone := make([]store.Row, len(docs))
+		for i, d := range docs {
+			gone[i] = store.Row{"target": sc.Namespace, "doc_id": d}
+		}
+		if err := st.InsertMany(ctx, removed, gone); err != nil {
+			return err
+		}
+		rows, err = st.Rows(ctx, quotes, store.Query{Where: where})
+		return err
+	})
 	if err != nil {
 		return err
 	}
 	for _, q := range rows {
-		id := store.Str(q, "result_id")
-		err := st.Exclusive(ctx, "result "+id, func(ctx context.Context) error {
-			r, err := st.Get(ctx, results, id)
-			if err != nil || r == nil {
-				return err
-			}
-			res, err := resultOf(r)
-			if err != nil {
-				return err
-			}
-			res.Answer = &pb.Answer{Status: res.Answer.GetStatus(), Writer: res.Answer.GetWriter(), Erased: true}
-			for _, c := range res.Checks {
-				if c.ByModel {
-					c.Reason = ""
-				}
-			}
-			body, err := toJSON(res)
-			if err != nil {
-				return err
-			}
-			_, err = st.Update(ctx, results, expr.Eq("id", id), "", store.Row{"body": body})
+		if err := eraseResult(ctx, st, store.Str(q, "result_id")); err != nil {
 			return err
-		})
-		if err != nil {
+		}
+		if _, err := st.Delete(ctx, quotes, expr.Eq("id", q["id"])); err != nil {
 			return err
 		}
 	}
-	_, err = st.Delete(ctx, quotes, where)
-	return err
+	return nil
+}
+
+// eraseResult takes the words out of a stored result.
+func eraseResult(ctx context.Context, st *store.Store, id string) error {
+	return st.Exclusive(ctx, "result "+id, func(ctx context.Context) error {
+		r, err := st.Get(ctx, results, id)
+		if err != nil || r == nil {
+			return err
+		}
+		res, err := resultOf(r)
+		if err != nil {
+			return err
+		}
+		wordless(res)
+		body, err := toJSON(res)
+		if err != nil {
+			return err
+		}
+		_, err = st.Update(ctx, results, expr.Eq("id", id), "", store.Row{"body": body})
+		return err
+	})
 }
 
 // author is who a message names, a person when it does not say.
