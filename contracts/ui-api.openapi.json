@@ -2463,6 +2463,28 @@
       },
       "description": "Successful Response"
      },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "No such change set"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "Not a draft of the curator, already decided, or nothing in it to apply"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -2579,6 +2601,17 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The request is larger than uploads.max_mb allows"
      },
      "422": {
       "content": {
@@ -5988,6 +6021,28 @@
       },
       "description": "Successful Response"
      },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "Not a time, or valid_from is not before valid_to"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "No such entity"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -8192,6 +8247,28 @@
       },
       "description": "Successful Response"
      },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "effective is not a time, or is in the future. Nothing was written"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "No such entity"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -8695,14 +8772,15 @@
       "schema": {
        "anyOf": [
         {
-         "type": "integer"
+         "type": "string"
         },
         {
          "type": "null"
         }
        ],
        "title": "Before"
-      }
+      },
+      "description": "The next_before of the page before this one. It is opaque: a place in the logs of the ontology and of the facts, read as one."
      },
      {
       "in": "query",
@@ -12592,6 +12670,39 @@
        }
       },
       "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The file is empty, or modified is not a day of the calendar"
+     },
+     "413": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The file is larger than uploads.max_mb"
+     },
+     "415": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "A kind of file that is not read"
      },
      "422": {
       "content": {
