@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/flow"
@@ -24,8 +25,18 @@ func (r *Rules) change(ctx context.Context, fn func(ctx context.Context) error) 
 	return r.st.Exclusive(ctx, "rules", fn)
 }
 
-// Save keeps a text as the draft of a rule. Without an id it makes a new rule, named as the text says.
-func (r *Rules) Save(ctx context.Context, by, id, src string) (Rule, error) {
+// unseen refuses to change a rule that somebody else changed after a person last looked at it. The zero time looks
+// away.
+func unseen(rule Rule, seen time.Time) error {
+	if seen.IsZero() || rule.UpdatedAt.Equal(seen.Truncate(time.Microsecond)) {
+		return nil
+	}
+	return refuse(ErrConflict, "%s changed this rule in the meantime, load it again", rule.UpdatedBy)
+}
+
+// Save keeps a text as the draft of a rule. Without an id it makes a new rule, named as the text says. Seen is when
+// the rule was last changed as far as the person knows.
+func (r *Rules) Save(ctx context.Context, by, id, src string, seen time.Time) (Rule, error) {
 	head, err := flow.Head(src)
 	if err != nil {
 		return Rule{}, refuse(ErrInvalid, "%s", err.Error())
@@ -33,7 +44,7 @@ func (r *Rules) Save(ctx context.Context, by, id, src string) (Rule, error) {
 	if id != "" && head.Name != id {
 		return Rule{}, refuse(ErrInvalid, "the name of a saved rule stays %s, make a new rule for another name", id)
 	}
-	err = r.change(ctx, func(ctx context.Context) error { return r.save(ctx, by, id, src, head) })
+	err = r.change(ctx, func(ctx context.Context) error { return r.save(ctx, by, id, src, head, seen) })
 	if err != nil {
 		return Rule{}, err
 	}
@@ -41,7 +52,7 @@ func (r *Rules) Save(ctx context.Context, by, id, src string) (Rule, error) {
 }
 
 // save writes the draft.
-func (r *Rules) save(ctx context.Context, by, id, src string, head *flow.Rule) error {
+func (r *Rules) save(ctx context.Context, by, id, src string, head *flow.Rule, seen time.Time) error {
 	row, err := r.st.Get(ctx, rulesTable, head.Name)
 	if err != nil {
 		return err
@@ -52,6 +63,11 @@ func (r *Rules) save(ctx context.Context, by, id, src string, head *flow.Rule) e
 		return refuse(ErrConflict, "there is a rule %s already, choose another name", head.Name)
 	case id != "" && !there:
 		return refuse(ErrNotFound, "there is no rule %s", id)
+	}
+	if there {
+		if err := unseen(ruleOf(row), seen); err != nil {
+			return err
+		}
 	}
 	now := store.Now()
 	title := head.Title
@@ -84,57 +100,101 @@ func (r *Rules) set(ctx context.Context, id, by string, vals store.Row) error {
 	return err
 }
 
-// Publish makes the draft of a rule live. With now it also starts for what the graph holds already, and says how many
-// runs that gives.
-func (r *Rules) Publish(ctx context.Context, by, id string, now bool) (Rule, int, error) {
+// Publishing says how a rule is published. With Now it also starts for what the graph holds already. With Drop the
+// runs that were held while it was paused end, else they go on. Seen is when the rule was last changed as far as the
+// person knows.
+type Publishing struct {
+	Now  bool
+	Drop bool
+	Seen time.Time
+}
+
+// Publish makes the draft of a rule live, and says how many runs Now gave. The rule is live here before the graph
+// matches against it, so there is never a match of a rule that nobody knows.
+func (r *Rules) Publish(ctx context.Context, by, id string, o Publishing) (Rule, int, error) {
+	r.catchUp(ctx)
 	w, _, err := r.world(ctx)
 	if err != nil {
 		return Rule{}, 0, err
 	}
-	started := 0
+	g, err := r.graph(ctx)
+	if err != nil {
+		return Rule{}, 0, err
+	}
+	var defs []flow.Def
 	err = r.change(ctx, func(ctx context.Context) error {
-		rule, err := r.row(ctx, id)
-		if err != nil {
-			return err
-		}
-		checked, problems := inspect(rule.newest(), w)
-		if len(problems) > 0 {
-			return refuse(ErrInvalid, "%s", problems.Error())
-		}
-		if rule.Changed || rule.Version == 0 {
-			if err := r.keepVersion(ctx, by, &rule); err != nil {
-				return err
-			}
-		}
-		if err := r.set(ctx, id, by, store.Row{"state": Live, "note": "", "version": rule.Version,
-			"source": rule.newest(), "draft": nil}); err != nil {
-			return err
-		}
-		if err := r.note(ctx, "rule:"+id, "published", by, fmt.Sprintf("version %d", rule.Version)); err != nil {
-			return err
-		}
-		if err := r.publishSet(ctx, w); err != nil || !now {
-			return err
-		}
-		g, err := r.graph(ctx)
-		if err != nil {
-			return err
-		}
-		started, err = g.StartNow(ctx, checked.Defs(id, rule.Version), maxStart)
-		if err != nil {
-			return refuse(ErrInvalid, "%s", err.Error())
-		}
-		return nil
+		var err error
+		defs, err = r.goLive(ctx, g, w, by, id, o)
+		return err
 	})
 	if err != nil {
 		return Rule{}, 0, err
 	}
-	if err := r.release(ctx, id); err != nil {
+	if err := r.hand(ctx, w); err != nil {
 		return Rule{}, 0, err
 	}
+	if err := r.release(ctx, id, o.Drop); err != nil {
+		return Rule{}, 0, err
+	}
+	started := 0
+	if o.Now {
+		if started, err = g.StartNow(ctx, defs, 2*maxStart); err != nil {
+			return Rule{}, 0, fmt.Errorf("the rule is live, but it did not start for what holds: %w", err)
+		}
+	}
 	r.catchUp(ctx)
+	if _, err := r.st.Update(ctx, rulesTable, expr.Eq("id", id), "", store.Row{"live_since": store.Now()}); err != nil {
+		return Rule{}, 0, err
+	}
 	rule, err := r.Get(ctx, id)
 	return rule, started, err
+}
+
+// goLive writes that the newest text of a rule is live, and gives what the rule waits for.
+func (r *Rules) goLive(ctx context.Context, g Graph, w flow.World, by, id string, o Publishing) ([]flow.Def, error) {
+	rule, err := r.row(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := unseen(rule, o.Seen); err != nil {
+		return nil, err
+	}
+	checked, problems := inspect(rule.newest(), w)
+	if len(problems) > 0 {
+		return nil, refuse(ErrInvalid, "%s", problems.Error())
+	}
+	if o.Now {
+		n, err := g.WouldStart(ctx, checked.Defs(id, rule.Version))
+		if err != nil {
+			return nil, err
+		}
+		if n > maxStart {
+			return nil, refuse(ErrInvalid, "the rule would start for %d things that are already in the graph, "+
+				"the most is %d", n, maxStart)
+		}
+	}
+	if rule.Changed || rule.Version == 0 {
+		if err := r.keepVersion(ctx, by, &rule); err != nil {
+			return nil, err
+		}
+	}
+	if err := r.set(ctx, id, by, store.Row{"state": Live, "note": "", "version": rule.Version,
+		"source": rule.newest(), "draft": nil}); err != nil {
+		return nil, err
+	}
+	return checked.Defs(id, rule.Version), r.note(ctx, "rule:"+id, "published", by,
+		fmt.Sprintf("version %d", rule.Version))
+}
+
+// hand gives the graph every live rule. When that fails the scope is remembered, and catchUp does it.
+func (r *Rules) hand(ctx context.Context, w flow.World) error {
+	err := r.change(ctx, func(ctx context.Context) error { return r.publishSet(ctx, w) })
+	if err != nil {
+		r.behind.Store(r.st.Scope(), true)
+		return err
+	}
+	r.behind.Delete(r.st.Scope())
+	return nil
 }
 
 // keepVersion writes the next version of a rule.
@@ -192,7 +252,7 @@ func (r *Rules) Sync(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return r.change(ctx, func(ctx context.Context) error { return r.publishSet(ctx, w) })
+	return r.hand(ctx, w)
 }
 
 // Pause stops a rule. Its open runs stay where they are until it is published again.
@@ -232,12 +292,12 @@ func (r *Rules) leave(ctx context.Context, id string, fn func(ctx context.Contex
 		if rule, err = r.row(ctx, id); err != nil {
 			return err
 		}
-		if err := fn(ctx, rule); err != nil {
-			return err
-		}
-		return r.publishSet(ctx, w)
+		return fn(ctx, rule)
 	})
 	if err != nil {
+		return Rule{}, err
+	}
+	if err := r.hand(ctx, w); err != nil {
 		return Rule{}, err
 	}
 	if rule, err = r.row(ctx, id); err == nil {
@@ -258,7 +318,7 @@ func (r *Rules) Restore(ctx context.Context, by, id string, version int) (Rule, 
 	if row == nil {
 		return Rule{}, refuse(ErrNotFound, "rule %s has no version %d", id, version)
 	}
-	return r.Save(ctx, by, id, store.Str(row, "source"))
+	return r.Save(ctx, by, id, store.Str(row, "source"), time.Time{})
 }
 
 // uses lists the live rules that call a tool.

@@ -22,8 +22,8 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/rules/builtin"
 )
 
-// followFor is how long the call after a save may take. What it leaves is taken a little later.
-const followFor = 10 * time.Second
+// followFor is how long one look at the matches of a scope may take. What it leaves is taken a little later.
+const followFor = 2 * time.Minute
 
 // rulesGraph is the knowledge domain of one scope as the rules service sees it.
 type rulesGraph struct {
@@ -55,7 +55,7 @@ func (g rulesGraph) Matches(ctx context.Context, limit int) ([]rules.Match, erro
 			return nil, err
 		}
 		out[i] = rules.Match{ID: m.ID, Rule: m.Rule, Version: m.Version, Change: b, Data: m.Data, Fault: m.Fault,
-			Due: m.Due}
+			Due: m.Due, Holds: m.Holds}
 	}
 	return out, nil
 }
@@ -85,6 +85,11 @@ func (g rulesGraph) Past(ctx context.Context, entity string, limit int) ([]rules
 		out[i] = rules.Event{At: p.Change.Due, Data: p.Data}
 	}
 	return out, nil
+}
+
+// WouldStart counts what already holds.
+func (g rulesGraph) WouldStart(ctx context.Context, defs []flow.Def) (int, error) {
+	return g.k.WouldStart(ctx, defs)
 }
 
 // StartNow matches what already holds.
@@ -149,27 +154,19 @@ func (d *Domains) openRules(ctx context.Context, o Options) error {
 	return err
 }
 
-// rulesMatched is called after a save that started rules, and makes the runs.
-func (d *Domains) rulesMatched(ctx context.Context, s scope.Scope) {
-	d.followRules(context.WithoutCancel(ctx), s, firstRetry)
-}
-
-// followRules takes the matches of a scope. They are saved, so after a failure it only has to be asked again later.
-func (d *Domains) followRules(ctx context.Context, s scope.Scope, next time.Duration) {
+// followRules takes the matches of a scope and makes the runs. It runs in the background after a save.
+func (d *Domains) followRules(ctx context.Context, s scope.Scope) error {
 	if d.Rules == nil {
-		return
+		return nil
 	}
 	ctx, stop := context.WithTimeout(ctx, followFor)
 	defer stop()
 	r, err := d.Rules.For(ctx, s)
-	if err == nil {
-		_, err = r.Follow(ctx)
-	}
 	if err != nil {
-		slog.WarnContext(ctx, "starting rules, trying again later", "tenant", s.Tenant, "namespace", s.Namespace,
-			"in", next, "error", err)
-		d.retry.later(s, next, func(n time.Duration) { d.followRules(context.Background(), s, n) })
+		return err
 	}
+	_, err = r.Follow(ctx)
+	return err
 }
 
 // ResumeRules takes the matches that a process left behind when it stopped, in every scope that has rules. A

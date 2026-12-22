@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
@@ -53,6 +54,8 @@ type Rules struct {
 	actions action.Source
 	perHour int
 	keep    time.Duration
+	// behind holds the scopes whose graph could not be given the current set of rules.
+	behind *sync.Map
 }
 
 // Open opens the service over its schema, which is migrated already.
@@ -72,7 +75,7 @@ func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Rules, error
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	r := &Rules{st: st, o: o, perHour: config.Int("RULES_PER_HOUR", 500),
+	r := &Rules{st: st, o: o, behind: &sync.Map{}, perHour: config.Int("RULES_PER_HOUR", 500),
 		keep: time.Duration(config.Int("RULES_KEEP_DAYS", 90)) * 24 * time.Hour}
 	r.actions = o.Actions(connections{r})
 	return r, nil
@@ -133,6 +136,10 @@ type Rule struct {
 	Asks   int `json:"asks"`
 	Failed int `json:"failed"`
 	Runs   int `json:"runs"`
+	// Held counts the runs that wait for the rule to be published again.
+	Held int `json:"held"`
+
+	since time.Time
 }
 
 // Shape says in short what a rule waits for and what it does.
@@ -147,7 +154,8 @@ func ruleOf(row store.Row) Rule {
 		State: store.Str(row, "state"), Note: store.Str(row, "note"), Version: int(store.Int(row, "version")),
 		Source: store.Str(row, "source"), Draft: store.Str(row, "draft"), Changed: row["draft"] != nil,
 		CreatedAt: timeOf(row, "created_at"), CreatedBy: store.Str(row, "created_by"),
-		UpdatedAt: timeOf(row, "updated_at"), UpdatedBy: store.Str(row, "updated_by")}
+		UpdatedAt: timeOf(row, "updated_at"), UpdatedBy: store.Str(row, "updated_by"),
+		since: timeOf(row, "live_since")}
 }
 
 // newest is the text a person last wrote.
@@ -212,28 +220,34 @@ func (r *Rules) List(ctx context.Context) ([]Rule, error) {
 	if err != nil {
 		return nil, err
 	}
-	counts, err := r.st.GroupBy(ctx, runsTable, nil, "rule_id", "state")
-	if err != nil {
-		return nil, err
-	}
 	out := make([]Rule, len(rows))
 	for i, row := range rows {
 		out[i] = ruleOf(row)
 		look(&out[i], w)
-		for _, c := range counts {
-			if c.Keys[0] != out[i].ID {
-				continue
-			}
-			out[i].Runs += int(c.N)
-			switch c.Keys[1] {
-			case RunAsks:
-				out[i].Asks = int(c.N)
-			case RunFailed:
-				out[i].Failed = int(c.N)
-			}
-		}
 	}
-	return out, nil
+	return out, r.tally(ctx, nil, out)
+}
+
+// tally counts the runs of some rules by state.
+func (r *Rules) tally(ctx context.Context, where expr.Expr, rules []Rule) error {
+	counts, err := r.st.GroupBy(ctx, runsTable, where, "rule_id", "state")
+	if err != nil {
+		return err
+	}
+	of := map[any]map[any]int{}
+	for _, c := range counts {
+		id := c.Keys[0]
+		if of[id] == nil {
+			of[id] = map[any]int{}
+		}
+		of[id][c.Keys[1]] += int(c.N)
+		of[id][""] += int(c.N)
+	}
+	for i := range rules {
+		n := of[rules[i].ID]
+		rules[i].Runs, rules[i].Asks, rules[i].Failed, rules[i].Held = n[""], n[RunAsks], n[RunFailed], n[RunHeld]
+	}
+	return nil
 }
 
 // row reads the row of a rule that was not deleted.
@@ -259,7 +273,9 @@ func (r *Rules) Get(ctx context.Context, id string) (Rule, error) {
 		return Rule{}, err
 	}
 	look(&rule, w)
-	return rule, nil
+	one := []Rule{rule}
+	err = r.tally(ctx, expr.Eq("rule_id", id), one)
+	return one[0], err
 }
 
 // Version is a published version of a rule.
@@ -371,8 +387,14 @@ func (r *Rules) Catalog(ctx context.Context) (Catalog, error) {
 	return out, nil
 }
 
-// catchUp takes matches that were left behind, as after a crash. A failure is logged, the matches stay.
+// catchUp gives the graph the rules when that failed before, and takes matches that were left behind, as after a
+// crash. A failure is logged, the matches stay.
 func (r *Rules) catchUp(ctx context.Context) {
+	if _, behind := r.behind.Load(r.st.Scope()); behind {
+		if err := r.Sync(ctx); err != nil {
+			slog.WarnContext(ctx, "giving the graph its rules", "error", err)
+		}
+	}
 	if _, err := r.Follow(ctx); err != nil {
 		slog.WarnContext(ctx, "taking the matches of rules", "error", err)
 	}

@@ -71,14 +71,14 @@ type Domains struct {
 	Aligner    *align.Aligner
 	Tests      *answertests.Service
 	Rules      *rules.Rules
-	retry      retries // scopes whose rules could not be started yet
+	followers  *followers // take what a save started
 	LLM        *llmgateway.Domain
 	Gen        port.Generator
 }
 
 // Close closes every database pool.
 func (d *Domains) Close() {
-	d.retry.stop()
+	d.followers.stop()
 	if d.Jobs != nil {
 		d.Jobs.Close()
 	}
@@ -103,6 +103,7 @@ func Open(ctx context.Context, o Options) (*Domains, error) {
 		return nil, db.ErrNoURL
 	}
 	d := &Domains{}
+	d.followers = newFollowers(d.followRules)
 	if err := d.openAll(ctx, o); err != nil {
 		d.Close()
 		return nil, err
@@ -251,7 +252,7 @@ func (d *Domains) openKnowledge(ctx context.Context, o Options) error {
 	}
 	d.Knowledge, err = knowledge.Open(ctx, kdb, scope.Default, knowledge.Options{
 		Registry: extraction.OntologySource{Reg: registry.NewStore(d.RegStore)}, Review: d.Review,
-		Docs: d.Docs, LLM: d.Gen, Matched: d.rulesMatched})
+		Docs: d.Docs, LLM: d.Gen, Matched: func(_ context.Context, s scope.Scope) { d.followers.follow(s) }})
 	if err != nil {
 		return err
 	}

@@ -43,12 +43,15 @@ type Match struct {
 	Data    map[string]any
 	Fault   string
 	Due     time.Time
+	Holds   bool
 }
 
 // kept is what a match keeps of the change.
 type kept struct {
 	Change Change         `json:"change"`
 	Data   map[string]any `json:"data"`
+	// Holds is set when the change is not new: it held already when a rule was published.
+	Holds bool `json:"holds,omitempty"`
 }
 
 // setCache holds the rules of each scope at their last known number.
@@ -180,7 +183,7 @@ func (k *Knowledge) match(ctx context.Context, changed []store.Changed) (int, er
 	}
 	total := 0
 	for _, c := range r.out {
-		n, err := k.keep(ctx, v, have.set, c)
+		n, err := k.keep(ctx, v, have.set, c, false)
 		if err != nil {
 			return 0, err
 		}
@@ -190,14 +193,15 @@ func (k *Knowledge) match(ctx context.Context, changed []store.Changed) (int, er
 }
 
 // keep writes a row for every rule that one change starts.
-func (k *Knowledge) keep(ctx context.Context, v *viewer, set *flow.Set, c Change) (int, error) {
+func (k *Knowledge) keep(ctx context.Context, v *viewer, set *flow.Set, c Change, holds bool) (int, error) {
 	hits, data, err := k.hits(ctx, v, set, c)
 	if err != nil {
 		return 0, err
 	}
 	for _, h := range hits {
-		r := store.Row{"rule_id": h.Rule, "rule_version": h.Version, "change": kept{Change: c, Data: data},
-			"fault": nullable(h.Fault), "due": c.Due.Format(time.RFC3339Nano), "created_at": store.Now()}
+		r := store.Row{"rule_id": h.Rule, "rule_version": h.Version,
+			"change": kept{Change: c, Data: data, Holds: holds},
+			"fault":  nullable(h.Fault), "due": c.Due.Format(time.RFC3339Nano), "created_at": store.Now()}
 		if _, err := k.st.Insert(ctx, ruleMatches, r); err != nil {
 			return 0, err
 		}
@@ -248,7 +252,7 @@ func (k *Knowledge) Matches(ctx context.Context, limit int) ([]Match, error) {
 		due, _ := momentOf(store.Str(r, "due"))
 		out[i] = Match{ID: store.Str(r, "id"), Rule: store.Str(r, "rule_id"),
 			Version: int(store.Int(r, "rule_version")),
-			Change:  x.Change, Data: x.Data, Fault: store.Str(r, "fault"), Due: due}
+			Change:  x.Change, Data: x.Data, Fault: store.Str(r, "fault"), Due: due, Holds: x.Holds}
 	}
 	return out, nil
 }

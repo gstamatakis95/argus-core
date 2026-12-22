@@ -129,26 +129,32 @@ func (k *Knowledge) steps(ctx context.Context, vs []store.Row) ([]written, error
 	return out, nil
 }
 
-// StartNow matches what holds today as if it had just been learned, writes the matches like any other and says how
-// many there are. It serves a rule that should also start for what was known before the rule.
-func (k *Knowledge) StartNow(ctx context.Context, defs []flow.Def, limit int) (int, error) {
+// present is what holds today, read as if it had just been learned.
+type present struct {
+	set     *flow.Set
+	v       *viewer
+	changes []Change
+}
+
+// holds reads what holds today for some rules.
+func (k *Knowledge) holds(ctx context.Context, defs []flow.Def) (*present, error) {
 	set, err := flow.NewSet(defs)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	o, err := k.onto(ctx)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	v, err := k.viewer(ctx, o)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	r := k.reading(o, nil)
 	if slices.ContainsFunc(defs, func(d flow.Def) bool { return strings.Contains(d.Type, "entity") }) {
 		things, err := k.rows(ctx, Entities, expr.Eq("status", "active"))
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
 		for _, e := range things {
 			r.add(flow.EntityAdded, e, nil, e, "")
@@ -156,17 +162,44 @@ func (k *Knowledge) StartNow(ctx context.Context, defs []flow.Def, limit int) (i
 	}
 	facts, err := k.current(ctx, expr.Eq("assertion_status", "asserted"))
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	for _, f := range facts {
 		if err := r.appeared(ctx, f); err != nil {
+			return nil, err
+		}
+	}
+	return &present{set: set, v: v, changes: r.out}, nil
+}
+
+// WouldStart counts the matches that StartNow would write.
+func (k *Knowledge) WouldStart(ctx context.Context, defs []flow.Def) (int, error) {
+	h, err := k.holds(ctx, defs)
+	if err != nil {
+		return 0, err
+	}
+	total := 0
+	for _, c := range h.changes {
+		hits, _, err := k.hits(ctx, h.v, h.set, c)
+		if err != nil {
 			return 0, err
 		}
+		total += len(hits)
+	}
+	return total, nil
+}
+
+// StartNow matches what holds today as if it had just been learned, writes the matches like any other and says how
+// many there are. It serves a rule that should also start for what was known before the rule.
+func (k *Knowledge) StartNow(ctx context.Context, defs []flow.Def, limit int) (int, error) {
+	h, err := k.holds(ctx, defs)
+	if err != nil {
+		return 0, err
 	}
 	total := 0
 	err = k.st.InTx(ctx, func(ctx context.Context) error {
-		for _, c := range r.out {
-			n, err := k.keep(ctx, v, set, c)
+		for _, c := range h.changes {
+			n, err := k.keep(ctx, h.v, h.set, c, true)
 			if err != nil {
 				return err
 			}

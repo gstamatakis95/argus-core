@@ -110,6 +110,8 @@ func (r *reading) fact(ctx context.Context, was, is store.Row) error {
 		return r.disputed(ctx, is)
 	case believed(is) && !believed(was):
 		return r.appeared(ctx, is)
+	case believed(is) && believed(was) && was["subject_id"] != is["subject_id"]:
+		return r.taken(ctx, is)
 	case believed(is) && believed(was):
 		return r.ended(ctx, was, is)
 	case believed(was) && !believed(is):
@@ -146,18 +148,46 @@ func (r *reading) disputed(ctx context.Context, is store.Row) error {
 	if !r.single(is) {
 		return nil
 	}
-	rows, err := r.line(ctx, is)
-	if err != nil {
-		return err
+	x, err := r.rival(ctx, is)
+	if err == nil && x != nil {
+		r.add(flow.Disputed, is, x, is, "")
 	}
-	for _, x := range rows {
-		if valueOfFact(x) != valueOfFact(is) && bitemporal.Overlaps(store.Str(x, "valid_from"),
-			store.Str(x, "valid_to"), store.Str(is, "valid_from"), store.Str(is, "valid_to")) {
+	return err
+}
+
+// clash tells whether two facts say different things of the same time.
+func clash(a, b store.Row) bool {
+	return valueOfFact(a) != valueOfFact(b) && bitemporal.Overlaps(store.Str(a, "valid_from"), store.Str(a, "valid_to"),
+		store.Str(b, "valid_from"), store.Str(b, "valid_to"))
+}
+
+// rival finds a believed fact that says something else.
+func (r *reading) rival(ctx context.Context, is store.Row) (store.Row, error) {
+	rows, err := r.line(ctx, is)
+	i := slices.IndexFunc(rows, func(x store.Row) bool { return clash(x, is) })
+	if err != nil || i < 0 {
+		return nil, err
+	}
+	return rows[i], nil
+}
+
+// taken reports a fact that came to another thing, as when two things turn out to be one. It is new there, unless the
+// thing has another value already. Then the two disagree.
+func (r *reading) taken(ctx context.Context, is store.Row) error {
+	if over(store.Str(is, "valid_to")) {
+		return nil
+	}
+	if r.single(is) {
+		x, err := r.rival(ctx, is)
+		if err != nil {
+			return err
+		}
+		if x != nil {
 			r.add(flow.Disputed, is, x, is, "")
 			return nil
 		}
 	}
-	return nil
+	return r.appeared(ctx, is)
 }
 
 // appeared reports a fact that is believed from now on. A fact that was over before it was saved changes nothing
@@ -283,9 +313,11 @@ func stands(c Change, before, after store.Row) bool {
 	case flow.Ended:
 		return believed(before) && store.Str(before, "valid_to") == c.Until
 	case flow.Disputed:
-		return waiting(after) && believed(before) && differs
+		return believed(before) && differs && (waiting(after) || believed(after) && clash(before, after))
+	case flow.Corrected:
+		differs = true
 	}
-	return believed(after) && !over(store.Str(after, "valid_to")) && differs
+	return differs && believed(after) && !over(store.Str(after, "valid_to"))
 }
 
 // factNow reads a fact, following what it was merged into.

@@ -177,6 +177,18 @@ func (g *Graph) Past(_ context.Context, entity string, limit int) ([]rules.Event
 	return out, nil
 }
 
+// WouldStart counts what StartNow would match.
+func (g *Graph) WouldStart(ctx context.Context, defs []flow.Def) (int, error) {
+	g.mu.Lock()
+	had := slices.Clone(g.matches)
+	g.mu.Unlock()
+	n, err := g.StartNow(ctx, defs, len(g.past))
+	g.mu.Lock()
+	g.matches = had
+	g.mu.Unlock()
+	return n, err
+}
+
 // StartNow matches the last change of every property and thing again.
 func (g *Graph) StartNow(ctx context.Context, defs []flow.Def, limit int) (int, error) {
 	set, err := flow.NewSet(defs)
@@ -198,6 +210,9 @@ func (g *Graph) StartNow(ctx context.Context, defs []flow.Def, limit int) (int, 
 			g.matches = g.matches[:had]
 			return 0, fmt.Errorf("more than %d matches: %w", limit, err)
 		}
+	}
+	for i := range g.matches[had:] {
+		g.matches[had+i].Holds = true
 	}
 	return total, nil
 }

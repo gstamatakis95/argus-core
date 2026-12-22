@@ -39,6 +39,7 @@ func newServices(t *testing.T, defs ...flow.Def) *services {
 	o.AddClass(Class{ID: "Service"}).AddClass(Class{ID: "Api", Parent: "Service"}).AddClass(Class{ID: "Person"})
 	o.AddProperty(Property{ID: "ownedBy", Kind: "object", Domain: "Service", Range: "Person", Cardinality: "one"})
 	o.AddProperty(Property{ID: "uses", Kind: "object", Domain: "Service", Range: "Service"})
+	o.AddProperty(Property{ID: "needs", Kind: "object", Domain: "Service", Range: "Service"})
 	o.AddProperty(Property{ID: "seats", Kind: "data", Domain: "Service", Range: "integer", Cardinality: "one"})
 	o.AddProperty(Property{ID: "ends", Kind: "data", Domain: "Service", Range: "date", Cardinality: "one"})
 	s := &services{t: t, ctx: context.Background()}
@@ -265,7 +266,7 @@ func TestKnown(t *testing.T) {
 		}
 	}
 	v, err := s.k.Vocabulary(s.ctx)
-	if err != nil || len(v.Properties()) != 4 || !slices.Equal(v.Classes(), []string{"Api", "Person", "Service"}) ||
+	if err != nil || len(v.Properties()) != 5 || !slices.Equal(v.Classes(), []string{"Api", "Person", "Service"}) ||
 		!slices.Equal(v.Above("Api"), []string{"Api", "Service"}) {
 		t.Errorf("%+v %v", v, err)
 	}
@@ -347,4 +348,45 @@ func TestNames(t *testing.T) {
 	if err != nil || facts["numberOfSeats"] != 5.0 {
 		t.Errorf("%v %v", facts, err)
 	}
+}
+
+// TestMerge finds out that two services are one. What the other one had is new for the one that stays, and starts
+// rules, unless both had an owner of their own.
+func TestMerge(t *testing.T) {
+	own := func(s *services, service, person string) {
+		if _, err := s.k.WriteFact(s.ctx, FactIn{SubjectID: s.ent("Api", service), PropertyID: "ownedBy",
+			ObjectID: s.ent("Person", person), ValidFrom: dayN(-9)}, WriteStats{}); err != nil {
+			s.t.Fatal(err)
+		}
+	}
+	for _, both := range []bool{false, true} {
+		s := newServices(t)
+		into := s.ent("Api", "Billing")
+		want := "added >Maria true"
+		if both {
+			own(s, "Billing", "George")
+			want = "disputed George>Maria true"
+		}
+		own(s, "Invoices", "Maria")
+		s.publish(every("ownedBy"))
+		if err := s.k.MergeEntities(s.ctx, s.ent("Api", "Invoices"), into, "human", "Ann"); err != nil {
+			t.Fatal(err)
+		}
+		s.want("the merge", want)
+	}
+}
+
+// TestOtherProperty corrects a fact by moving it to another property, for a rule on each of the two.
+func TestOtherProperty(t *testing.T) {
+	s := newServices(t)
+	id := s.say("uses", "Search", -9)
+	s.publish(every("uses"), every("needs"))
+	if _, err := s.k.EditFact(s.ctx, id, FactEdit{PropertyID: "needs"}, "Ann", "wrong word"); err != nil {
+		t.Fatal(err)
+	}
+	s.want("the correction", "corrected Search>Search true")
+	if n, err := s.k.WouldStart(s.ctx, []flow.Def{every("needs")}); err != nil || n != 1 {
+		t.Errorf("%d %v", n, err)
+	}
+	s.want("only counted")
 }

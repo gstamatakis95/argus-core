@@ -1,6 +1,7 @@
 // The bound on the work of an expression. It counts how many times the input can be repeated in the result: once for
-// each mention of the input, multiplied along a pipe. A rule is matched while a fact is being saved, so an expression
-// that could grow without end is refused.
+// each mention of the input, multiplied along a pipe. It also counts the lists that are gone through for each item of
+// another one. A rule is matched while a fact is being saved, so an expression that could grow without end is refused,
+// and one that would do too much with the data at hand is not run.
 
 package jq
 
@@ -11,82 +12,98 @@ import (
 )
 
 const (
+	// maxSize is the largest value an expression may give, about 1 MB as JSON.
+	maxSize = 1 << 20
+	// maxWork is how much an expression may write in all, its input times its growth.
+	maxWork = 64 << 20
 	// maxGrowth is the largest growth accepted.
 	maxGrowth = 5000
-	// perList is what going through a list counts for.
-	perList = 4
+	// maxLoops is how many lists may be gone through for each item of another one.
+	maxLoops = 3
 )
 
 // errTooMuch is what an expression that repeats its input too often is refused with.
 var errTooMuch = errors.New("this expression repeats its input too many times, split it into smaller steps")
 
 // bounded refuses an expression that could do too much work.
-func bounded(q *gojq.Query) error {
-	if growth(q) > maxGrowth {
-		return errTooMuch
+func bounded(q *gojq.Query) (cost, error) {
+	c := costOf(q)
+	if c.size > maxGrowth || c.loops > maxLoops {
+		return c, errTooMuch
+	}
+	return c, nil
+}
+
+// ErrTooBig is returned when a value or the work on it is too big.
+var ErrTooBig = errors.New("this gives more data than a rule can work with, about 1 MB")
+
+// Fits refuses a value that is too big. A value can hold the same part many times over, so it stops counting early.
+func Fits(v any) error {
+	if weigh(v, maxSize) < 0 {
+		return ErrTooBig
 	}
 	return nil
 }
 
-// capped keeps a count from overflowing.
-func capped(n int) int {
-	return min(n, maxGrowth+1)
+// affordable refuses to run an expression on more than it can handle.
+func (e *Expr) affordable(in any, vals []any) error {
+	left, items := maxWork/max(1, e.cost.size), 1
+	all := left
+	left -= len(e.src)
+	for _, v := range append([]any{in}, vals...) {
+		if left = weigh(v, left); left < 0 {
+			return ErrTooBig
+		}
+		items = max(items, longest(v))
+	}
+	if e.cost.splits {
+		items = max(items, all-left)
+	}
+	left = all / max(1, all-left)
+	for range e.cost.loops {
+		left /= items
+	}
+	if left == 0 {
+		return ErrTooBig
+	}
+	return nil
 }
 
-// growth is how many times a query can repeat its input.
-func growth(q *gojq.Query) int {
-	switch {
-	case q == nil:
-		return 0
-	case q.Term != nil:
-		return termGrowth(q.Term)
-	case q.Op == gojq.OpPipe:
-		return capped(max(1, growth(q.Left)) * max(1, growth(q.Right)))
+// longest is the length of the longest list in a value.
+func longest(v any) int {
+	n := 0
+	switch x := v.(type) {
+	case []any:
+		n = len(x)
+		for _, y := range x {
+			n = max(n, longest(y))
+		}
+	case map[string]any:
+		for _, y := range x {
+			n = max(n, longest(y))
+		}
 	}
-	return capped(growth(q.Left) + growth(q.Right))
+	return n
 }
 
-// termGrowth is how many times a term can repeat its input.
-func termGrowth(t *gojq.Term) int {
-	n := 1
-	switch t.Type {
-	case gojq.TermTypeFunc:
-		for _, a := range t.Func.Args {
-			n += growth(a)
+// weigh takes the size of a value off what is left, and gives up below zero.
+func weigh(v any, left int) int {
+	left -= 8
+	switch x := v.(type) {
+	case string:
+		left -= len(x)
+	case []any:
+		for _, y := range x {
+			if left = weigh(y, left); left < 0 {
+				break
+			}
 		}
-		if len(t.Func.Args) > 0 {
-			n *= perList
-		}
-	case gojq.TermTypeObject:
-		for _, kv := range t.Object.KeyVals {
-			n += growth(kv.Val)
-		}
-	case gojq.TermTypeArray:
-		n = max(1, growth(t.Array.Query))
-	case gojq.TermTypeQuery:
-		n = growth(t.Query)
-	case gojq.TermTypeUnary:
-		n = termGrowth(t.Unary.Term)
-	case gojq.TermTypeString:
-		for _, q := range t.Str.Queries {
-			n += growth(q)
-		}
-	case gojq.TermTypeIf:
-		n = ifGrowth(t.If)
-	}
-	for _, s := range t.SuffixList {
-		if s.Iter {
-			n *= perList
+	case map[string]any:
+		for k, y := range x {
+			if left = weigh(y, left-len(k)); left < 0 {
+				break
+			}
 		}
 	}
-	return capped(n)
-}
-
-// ifGrowth is how many times a choice can repeat its input.
-func ifGrowth(i *gojq.If) int {
-	n := growth(i.Cond) + growth(i.Then) + growth(i.Else)
-	for _, e := range i.Elif {
-		n += growth(e.Cond) + growth(e.Then)
-	}
-	return capped(n)
+	return left
 }

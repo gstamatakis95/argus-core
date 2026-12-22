@@ -230,6 +230,7 @@ type Rule struct {
 	Asks          int32                  `protobuf:"varint,16,opt,name=asks,proto3" json:"asks,omitempty"` // runs that wait for a person
 	Failed        int32                  `protobuf:"varint,17,opt,name=failed,proto3" json:"failed,omitempty"`
 	Runs          int32                  `protobuf:"varint,18,opt,name=runs,proto3" json:"runs,omitempty"`
+	Held          int32                  `protobuf:"varint,19,opt,name=held,proto3" json:"held,omitempty"` // runs that wait until the rule is published again
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -390,6 +391,13 @@ func (x *Rule) GetRuns() int32 {
 	return 0
 }
 
+func (x *Rule) GetHeld() int32 {
+	if x != nil {
+		return x.Held
+	}
+	return 0
+}
+
 type ListRulesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
@@ -531,11 +539,13 @@ func (x *GetRuleRequest) GetId() string {
 }
 
 // Without an id a new rule is made, named as the text says.
+// seen is updated_at of the rule as the person knows it. When it was changed after that, the call is refused.
 type SaveRuleRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
 	Source        string                 `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"`
+	Seen          *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=seen,proto3" json:"seen,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -591,12 +601,22 @@ func (x *SaveRuleRequest) GetSource() string {
 	return ""
 }
 
-// now also starts the rule for what the graph holds already.
+func (x *SaveRuleRequest) GetSeen() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Seen
+	}
+	return nil
+}
+
+// now also starts the rule for what the graph holds already. drop ends the runs that were held while it was paused, else
+// they go on. seen is as in SaveRuleRequest.
 type PublishRuleRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
 	Now           bool                   `protobuf:"varint,3,opt,name=now,proto3" json:"now,omitempty"`
+	Drop          bool                   `protobuf:"varint,4,opt,name=drop,proto3" json:"drop,omitempty"`
+	Seen          *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=seen,proto3" json:"seen,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -650,6 +670,20 @@ func (x *PublishRuleRequest) GetNow() bool {
 		return x.Now
 	}
 	return false
+}
+
+func (x *PublishRuleRequest) GetDrop() bool {
+	if x != nil {
+		return x.Drop
+	}
+	return false
+}
+
+func (x *PublishRuleRequest) GetSeen() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Seen
+	}
+	return nil
 }
 
 type PublishRuleResponse struct {
@@ -2756,7 +2790,7 @@ type Connection struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"` // slack, webhook, mcp
-	Url           string                 `protobuf:"bytes,3,opt,name=url,proto3" json:"url,omitempty"`
+	Url           string                 `protobuf:"bytes,3,opt,name=url,proto3" json:"url,omitempty"`   // of a web hook only the host, since the rest can be a key
 	Tools         []*RemoteTool          `protobuf:"bytes,4,rep,name=tools,proto3" json:"tools,omitempty"`
 	Secret        bool                   `protobuf:"varint,5,opt,name=secret,proto3" json:"secret,omitempty"` // whether one is kept, it is never shown
 	At            *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=at,proto3" json:"at,omitempty"`
@@ -2940,7 +2974,7 @@ func (x *ListConnectionsResponse) GetConnections() []*Connection {
 	return nil
 }
 
-// Without secret the one that is kept stays, an empty one takes it away. tools names the tools of an MCP server that
+// Without secret the one that is kept stays, an empty one takes it away. Without url the one that is kept stays. tools names the tools of an MCP server that
 // rules may call, and whether each may be repeated.
 type PutConnectionRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -3182,7 +3216,7 @@ const file_argus_rules_v1_rules_proto_rawDesc = "" +
 	"\x04when\x18\x04 \x01(\tR\x04when\"E\n" +
 	"\x05Shape\x12&\n" +
 	"\x02on\x18\x01 \x03(\v2\x16.argus.rules.v1.FilterR\x02on\x12\x14\n" +
-	"\x05tools\x18\x02 \x03(\tR\x05tools\"\xa8\x04\n" +
+	"\x05tools\x18\x02 \x03(\tR\x05tools\"\xbc\x04\n" +
 	"\x04Rule\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x18\n" +
@@ -3206,22 +3240,26 @@ const file_argus_rules_v1_rules_proto_rawDesc = "" +
 	"\x05shape\x18\x0f \x01(\v2\x15.argus.rules.v1.ShapeR\x05shape\x12\x12\n" +
 	"\x04asks\x18\x10 \x01(\x05R\x04asks\x12\x16\n" +
 	"\x06failed\x18\x11 \x01(\x05R\x06failed\x12\x12\n" +
-	"\x04runs\x18\x12 \x01(\x05R\x04runs\"@\n" +
+	"\x04runs\x18\x12 \x01(\x05R\x04runs\x12\x12\n" +
+	"\x04held\x18\x13 \x01(\x05R\x04held\"@\n" +
 	"\x10ListRulesRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"?\n" +
 	"\x11ListRulesResponse\x12*\n" +
 	"\x05rules\x18\x01 \x03(\v2\x14.argus.rules.v1.RuleR\x05rules\"N\n" +
 	"\x0eGetRuleRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"g\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"\x97\x01\n" +
 	"\x0fSaveRuleRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x16\n" +
-	"\x06source\x18\x03 \x01(\tR\x06source\"d\n" +
+	"\x06source\x18\x03 \x01(\tR\x06source\x12.\n" +
+	"\x04seen\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x04seen\"\xa8\x01\n" +
 	"\x12PublishRuleRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x10\n" +
-	"\x03now\x18\x03 \x01(\bR\x03now\"Y\n" +
+	"\x03now\x18\x03 \x01(\bR\x03now\x12\x12\n" +
+	"\x04drop\x18\x04 \x01(\bR\x04drop\x12.\n" +
+	"\x04seen\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x04seen\"Y\n" +
 	"\x13PublishRuleResponse\x12(\n" +
 	"\x04rule\x18\x01 \x01(\v2\x14.argus.rules.v1.RuleR\x04rule\x12\x18\n" +
 	"\astarted\x18\x02 \x01(\x05R\astarted\"b\n" +
@@ -3519,103 +3557,105 @@ var file_argus_rules_v1_rules_proto_depIdxs = []int32{
 	3,  // 6: argus.rules.v1.ListRulesResponse.rules:type_name -> argus.rules.v1.Rule
 	50, // 7: argus.rules.v1.GetRuleRequest.scope:type_name -> argus.common.v1.Scope
 	50, // 8: argus.rules.v1.SaveRuleRequest.scope:type_name -> argus.common.v1.Scope
-	50, // 9: argus.rules.v1.PublishRuleRequest.scope:type_name -> argus.common.v1.Scope
-	3,  // 10: argus.rules.v1.PublishRuleResponse.rule:type_name -> argus.rules.v1.Rule
-	50, // 11: argus.rules.v1.PauseRuleRequest.scope:type_name -> argus.common.v1.Scope
-	50, // 12: argus.rules.v1.DeleteRuleRequest.scope:type_name -> argus.common.v1.Scope
-	50, // 13: argus.rules.v1.RestoreRuleRequest.scope:type_name -> argus.common.v1.Scope
-	49, // 14: argus.rules.v1.Version.at:type_name -> google.protobuf.Timestamp
-	49, // 15: argus.rules.v1.Entry.at:type_name -> google.protobuf.Timestamp
-	50, // 16: argus.rules.v1.GetHistoryRequest.scope:type_name -> argus.common.v1.Scope
-	14, // 17: argus.rules.v1.GetHistoryResponse.versions:type_name -> argus.rules.v1.Version
-	15, // 18: argus.rules.v1.GetHistoryResponse.entries:type_name -> argus.rules.v1.Entry
-	51, // 19: argus.rules.v1.Step.with:type_name -> google.protobuf.Value
-	51, // 20: argus.rules.v1.Step.output:type_name -> google.protobuf.Value
-	18, // 21: argus.rules.v1.Step.fault:type_name -> argus.rules.v1.Fault
-	49, // 22: argus.rules.v1.Step.until:type_name -> google.protobuf.Timestamp
-	49, // 23: argus.rules.v1.Step.at:type_name -> google.protobuf.Timestamp
-	50, // 24: argus.rules.v1.TryRuleRequest.scope:type_name -> argus.common.v1.Scope
-	49, // 25: argus.rules.v1.Play.at:type_name -> google.protobuf.Timestamp
-	52, // 26: argus.rules.v1.Play.event:type_name -> google.protobuf.Struct
-	18, // 27: argus.rules.v1.Play.fault:type_name -> argus.rules.v1.Fault
-	19, // 28: argus.rules.v1.Play.steps:type_name -> argus.rules.v1.Step
-	49, // 29: argus.rules.v1.Miss.at:type_name -> google.protobuf.Timestamp
-	52, // 30: argus.rules.v1.Miss.event:type_name -> google.protobuf.Struct
-	0,  // 31: argus.rules.v1.TryRuleResponse.problems:type_name -> argus.rules.v1.Problem
-	21, // 32: argus.rules.v1.TryRuleResponse.plays:type_name -> argus.rules.v1.Play
-	22, // 33: argus.rules.v1.TryRuleResponse.misses:type_name -> argus.rules.v1.Miss
-	50, // 34: argus.rules.v1.WhyRequest.scope:type_name -> argus.common.v1.Scope
-	49, // 35: argus.rules.v1.Reasons.at:type_name -> google.protobuf.Timestamp
-	52, // 36: argus.rules.v1.Reasons.event:type_name -> google.protobuf.Struct
-	25, // 37: argus.rules.v1.Reasons.rules:type_name -> argus.rules.v1.RuleReason
-	26, // 38: argus.rules.v1.WhyResponse.changes:type_name -> argus.rules.v1.Reasons
-	28, // 39: argus.rules.v1.Action.input:type_name -> argus.rules.v1.Argument
-	50, // 40: argus.rules.v1.GetCatalogRequest.scope:type_name -> argus.common.v1.Scope
-	29, // 41: argus.rules.v1.Catalog.actions:type_name -> argus.rules.v1.Action
-	30, // 42: argus.rules.v1.Catalog.properties:type_name -> argus.rules.v1.Property
-	31, // 43: argus.rules.v1.Catalog.examples:type_name -> argus.rules.v1.Example
-	52, // 44: argus.rules.v1.Run.event:type_name -> google.protobuf.Struct
-	18, // 45: argus.rules.v1.Run.fault:type_name -> argus.rules.v1.Fault
-	49, // 46: argus.rules.v1.Run.due:type_name -> google.protobuf.Timestamp
-	49, // 47: argus.rules.v1.Run.created_at:type_name -> google.protobuf.Timestamp
-	49, // 48: argus.rules.v1.Run.updated_at:type_name -> google.protobuf.Timestamp
-	50, // 49: argus.rules.v1.ListRunsRequest.scope:type_name -> argus.common.v1.Scope
-	34, // 50: argus.rules.v1.ListRunsResponse.runs:type_name -> argus.rules.v1.Run
-	50, // 51: argus.rules.v1.GetRunRequest.scope:type_name -> argus.common.v1.Scope
-	34, // 52: argus.rules.v1.GetRunResponse.run:type_name -> argus.rules.v1.Run
-	19, // 53: argus.rules.v1.GetRunResponse.steps:type_name -> argus.rules.v1.Step
-	50, // 54: argus.rules.v1.AnswerRunRequest.scope:type_name -> argus.common.v1.Scope
-	52, // 55: argus.rules.v1.RemoteTool.input:type_name -> google.protobuf.Struct
-	52, // 56: argus.rules.v1.RemoteTool.output:type_name -> google.protobuf.Struct
-	40, // 57: argus.rules.v1.Connection.tools:type_name -> argus.rules.v1.RemoteTool
-	49, // 58: argus.rules.v1.Connection.at:type_name -> google.protobuf.Timestamp
-	50, // 59: argus.rules.v1.ListConnectionsRequest.scope:type_name -> argus.common.v1.Scope
-	41, // 60: argus.rules.v1.ListConnectionsResponse.connections:type_name -> argus.rules.v1.Connection
-	50, // 61: argus.rules.v1.PutConnectionRequest.scope:type_name -> argus.common.v1.Scope
-	48, // 62: argus.rules.v1.PutConnectionRequest.tools:type_name -> argus.rules.v1.PutConnectionRequest.ToolsEntry
-	40, // 63: argus.rules.v1.OfferToolsResponse.tools:type_name -> argus.rules.v1.RemoteTool
-	50, // 64: argus.rules.v1.DeleteConnectionRequest.scope:type_name -> argus.common.v1.Scope
-	4,  // 65: argus.rules.v1.RulesService.ListRules:input_type -> argus.rules.v1.ListRulesRequest
-	6,  // 66: argus.rules.v1.RulesService.GetRule:input_type -> argus.rules.v1.GetRuleRequest
-	7,  // 67: argus.rules.v1.RulesService.SaveRule:input_type -> argus.rules.v1.SaveRuleRequest
-	8,  // 68: argus.rules.v1.RulesService.PublishRule:input_type -> argus.rules.v1.PublishRuleRequest
-	10, // 69: argus.rules.v1.RulesService.PauseRule:input_type -> argus.rules.v1.PauseRuleRequest
-	11, // 70: argus.rules.v1.RulesService.DeleteRule:input_type -> argus.rules.v1.DeleteRuleRequest
-	13, // 71: argus.rules.v1.RulesService.RestoreRule:input_type -> argus.rules.v1.RestoreRuleRequest
-	16, // 72: argus.rules.v1.RulesService.GetHistory:input_type -> argus.rules.v1.GetHistoryRequest
-	20, // 73: argus.rules.v1.RulesService.TryRule:input_type -> argus.rules.v1.TryRuleRequest
-	24, // 74: argus.rules.v1.RulesService.Why:input_type -> argus.rules.v1.WhyRequest
-	32, // 75: argus.rules.v1.RulesService.GetCatalog:input_type -> argus.rules.v1.GetCatalogRequest
-	35, // 76: argus.rules.v1.RulesService.ListRuns:input_type -> argus.rules.v1.ListRunsRequest
-	37, // 77: argus.rules.v1.RulesService.GetRun:input_type -> argus.rules.v1.GetRunRequest
-	39, // 78: argus.rules.v1.RulesService.AnswerRun:input_type -> argus.rules.v1.AnswerRunRequest
-	42, // 79: argus.rules.v1.RulesService.ListConnections:input_type -> argus.rules.v1.ListConnectionsRequest
-	44, // 80: argus.rules.v1.RulesService.OfferTools:input_type -> argus.rules.v1.PutConnectionRequest
-	44, // 81: argus.rules.v1.RulesService.PutConnection:input_type -> argus.rules.v1.PutConnectionRequest
-	46, // 82: argus.rules.v1.RulesService.DeleteConnection:input_type -> argus.rules.v1.DeleteConnectionRequest
-	5,  // 83: argus.rules.v1.RulesService.ListRules:output_type -> argus.rules.v1.ListRulesResponse
-	3,  // 84: argus.rules.v1.RulesService.GetRule:output_type -> argus.rules.v1.Rule
-	3,  // 85: argus.rules.v1.RulesService.SaveRule:output_type -> argus.rules.v1.Rule
-	9,  // 86: argus.rules.v1.RulesService.PublishRule:output_type -> argus.rules.v1.PublishRuleResponse
-	3,  // 87: argus.rules.v1.RulesService.PauseRule:output_type -> argus.rules.v1.Rule
-	12, // 88: argus.rules.v1.RulesService.DeleteRule:output_type -> argus.rules.v1.DeleteRuleResponse
-	3,  // 89: argus.rules.v1.RulesService.RestoreRule:output_type -> argus.rules.v1.Rule
-	17, // 90: argus.rules.v1.RulesService.GetHistory:output_type -> argus.rules.v1.GetHistoryResponse
-	23, // 91: argus.rules.v1.RulesService.TryRule:output_type -> argus.rules.v1.TryRuleResponse
-	27, // 92: argus.rules.v1.RulesService.Why:output_type -> argus.rules.v1.WhyResponse
-	33, // 93: argus.rules.v1.RulesService.GetCatalog:output_type -> argus.rules.v1.Catalog
-	36, // 94: argus.rules.v1.RulesService.ListRuns:output_type -> argus.rules.v1.ListRunsResponse
-	38, // 95: argus.rules.v1.RulesService.GetRun:output_type -> argus.rules.v1.GetRunResponse
-	38, // 96: argus.rules.v1.RulesService.AnswerRun:output_type -> argus.rules.v1.GetRunResponse
-	43, // 97: argus.rules.v1.RulesService.ListConnections:output_type -> argus.rules.v1.ListConnectionsResponse
-	45, // 98: argus.rules.v1.RulesService.OfferTools:output_type -> argus.rules.v1.OfferToolsResponse
-	41, // 99: argus.rules.v1.RulesService.PutConnection:output_type -> argus.rules.v1.Connection
-	47, // 100: argus.rules.v1.RulesService.DeleteConnection:output_type -> argus.rules.v1.DeleteConnectionResponse
-	83, // [83:101] is the sub-list for method output_type
-	65, // [65:83] is the sub-list for method input_type
-	65, // [65:65] is the sub-list for extension type_name
-	65, // [65:65] is the sub-list for extension extendee
-	0,  // [0:65] is the sub-list for field type_name
+	49, // 9: argus.rules.v1.SaveRuleRequest.seen:type_name -> google.protobuf.Timestamp
+	50, // 10: argus.rules.v1.PublishRuleRequest.scope:type_name -> argus.common.v1.Scope
+	49, // 11: argus.rules.v1.PublishRuleRequest.seen:type_name -> google.protobuf.Timestamp
+	3,  // 12: argus.rules.v1.PublishRuleResponse.rule:type_name -> argus.rules.v1.Rule
+	50, // 13: argus.rules.v1.PauseRuleRequest.scope:type_name -> argus.common.v1.Scope
+	50, // 14: argus.rules.v1.DeleteRuleRequest.scope:type_name -> argus.common.v1.Scope
+	50, // 15: argus.rules.v1.RestoreRuleRequest.scope:type_name -> argus.common.v1.Scope
+	49, // 16: argus.rules.v1.Version.at:type_name -> google.protobuf.Timestamp
+	49, // 17: argus.rules.v1.Entry.at:type_name -> google.protobuf.Timestamp
+	50, // 18: argus.rules.v1.GetHistoryRequest.scope:type_name -> argus.common.v1.Scope
+	14, // 19: argus.rules.v1.GetHistoryResponse.versions:type_name -> argus.rules.v1.Version
+	15, // 20: argus.rules.v1.GetHistoryResponse.entries:type_name -> argus.rules.v1.Entry
+	51, // 21: argus.rules.v1.Step.with:type_name -> google.protobuf.Value
+	51, // 22: argus.rules.v1.Step.output:type_name -> google.protobuf.Value
+	18, // 23: argus.rules.v1.Step.fault:type_name -> argus.rules.v1.Fault
+	49, // 24: argus.rules.v1.Step.until:type_name -> google.protobuf.Timestamp
+	49, // 25: argus.rules.v1.Step.at:type_name -> google.protobuf.Timestamp
+	50, // 26: argus.rules.v1.TryRuleRequest.scope:type_name -> argus.common.v1.Scope
+	49, // 27: argus.rules.v1.Play.at:type_name -> google.protobuf.Timestamp
+	52, // 28: argus.rules.v1.Play.event:type_name -> google.protobuf.Struct
+	18, // 29: argus.rules.v1.Play.fault:type_name -> argus.rules.v1.Fault
+	19, // 30: argus.rules.v1.Play.steps:type_name -> argus.rules.v1.Step
+	49, // 31: argus.rules.v1.Miss.at:type_name -> google.protobuf.Timestamp
+	52, // 32: argus.rules.v1.Miss.event:type_name -> google.protobuf.Struct
+	0,  // 33: argus.rules.v1.TryRuleResponse.problems:type_name -> argus.rules.v1.Problem
+	21, // 34: argus.rules.v1.TryRuleResponse.plays:type_name -> argus.rules.v1.Play
+	22, // 35: argus.rules.v1.TryRuleResponse.misses:type_name -> argus.rules.v1.Miss
+	50, // 36: argus.rules.v1.WhyRequest.scope:type_name -> argus.common.v1.Scope
+	49, // 37: argus.rules.v1.Reasons.at:type_name -> google.protobuf.Timestamp
+	52, // 38: argus.rules.v1.Reasons.event:type_name -> google.protobuf.Struct
+	25, // 39: argus.rules.v1.Reasons.rules:type_name -> argus.rules.v1.RuleReason
+	26, // 40: argus.rules.v1.WhyResponse.changes:type_name -> argus.rules.v1.Reasons
+	28, // 41: argus.rules.v1.Action.input:type_name -> argus.rules.v1.Argument
+	50, // 42: argus.rules.v1.GetCatalogRequest.scope:type_name -> argus.common.v1.Scope
+	29, // 43: argus.rules.v1.Catalog.actions:type_name -> argus.rules.v1.Action
+	30, // 44: argus.rules.v1.Catalog.properties:type_name -> argus.rules.v1.Property
+	31, // 45: argus.rules.v1.Catalog.examples:type_name -> argus.rules.v1.Example
+	52, // 46: argus.rules.v1.Run.event:type_name -> google.protobuf.Struct
+	18, // 47: argus.rules.v1.Run.fault:type_name -> argus.rules.v1.Fault
+	49, // 48: argus.rules.v1.Run.due:type_name -> google.protobuf.Timestamp
+	49, // 49: argus.rules.v1.Run.created_at:type_name -> google.protobuf.Timestamp
+	49, // 50: argus.rules.v1.Run.updated_at:type_name -> google.protobuf.Timestamp
+	50, // 51: argus.rules.v1.ListRunsRequest.scope:type_name -> argus.common.v1.Scope
+	34, // 52: argus.rules.v1.ListRunsResponse.runs:type_name -> argus.rules.v1.Run
+	50, // 53: argus.rules.v1.GetRunRequest.scope:type_name -> argus.common.v1.Scope
+	34, // 54: argus.rules.v1.GetRunResponse.run:type_name -> argus.rules.v1.Run
+	19, // 55: argus.rules.v1.GetRunResponse.steps:type_name -> argus.rules.v1.Step
+	50, // 56: argus.rules.v1.AnswerRunRequest.scope:type_name -> argus.common.v1.Scope
+	52, // 57: argus.rules.v1.RemoteTool.input:type_name -> google.protobuf.Struct
+	52, // 58: argus.rules.v1.RemoteTool.output:type_name -> google.protobuf.Struct
+	40, // 59: argus.rules.v1.Connection.tools:type_name -> argus.rules.v1.RemoteTool
+	49, // 60: argus.rules.v1.Connection.at:type_name -> google.protobuf.Timestamp
+	50, // 61: argus.rules.v1.ListConnectionsRequest.scope:type_name -> argus.common.v1.Scope
+	41, // 62: argus.rules.v1.ListConnectionsResponse.connections:type_name -> argus.rules.v1.Connection
+	50, // 63: argus.rules.v1.PutConnectionRequest.scope:type_name -> argus.common.v1.Scope
+	48, // 64: argus.rules.v1.PutConnectionRequest.tools:type_name -> argus.rules.v1.PutConnectionRequest.ToolsEntry
+	40, // 65: argus.rules.v1.OfferToolsResponse.tools:type_name -> argus.rules.v1.RemoteTool
+	50, // 66: argus.rules.v1.DeleteConnectionRequest.scope:type_name -> argus.common.v1.Scope
+	4,  // 67: argus.rules.v1.RulesService.ListRules:input_type -> argus.rules.v1.ListRulesRequest
+	6,  // 68: argus.rules.v1.RulesService.GetRule:input_type -> argus.rules.v1.GetRuleRequest
+	7,  // 69: argus.rules.v1.RulesService.SaveRule:input_type -> argus.rules.v1.SaveRuleRequest
+	8,  // 70: argus.rules.v1.RulesService.PublishRule:input_type -> argus.rules.v1.PublishRuleRequest
+	10, // 71: argus.rules.v1.RulesService.PauseRule:input_type -> argus.rules.v1.PauseRuleRequest
+	11, // 72: argus.rules.v1.RulesService.DeleteRule:input_type -> argus.rules.v1.DeleteRuleRequest
+	13, // 73: argus.rules.v1.RulesService.RestoreRule:input_type -> argus.rules.v1.RestoreRuleRequest
+	16, // 74: argus.rules.v1.RulesService.GetHistory:input_type -> argus.rules.v1.GetHistoryRequest
+	20, // 75: argus.rules.v1.RulesService.TryRule:input_type -> argus.rules.v1.TryRuleRequest
+	24, // 76: argus.rules.v1.RulesService.Why:input_type -> argus.rules.v1.WhyRequest
+	32, // 77: argus.rules.v1.RulesService.GetCatalog:input_type -> argus.rules.v1.GetCatalogRequest
+	35, // 78: argus.rules.v1.RulesService.ListRuns:input_type -> argus.rules.v1.ListRunsRequest
+	37, // 79: argus.rules.v1.RulesService.GetRun:input_type -> argus.rules.v1.GetRunRequest
+	39, // 80: argus.rules.v1.RulesService.AnswerRun:input_type -> argus.rules.v1.AnswerRunRequest
+	42, // 81: argus.rules.v1.RulesService.ListConnections:input_type -> argus.rules.v1.ListConnectionsRequest
+	44, // 82: argus.rules.v1.RulesService.OfferTools:input_type -> argus.rules.v1.PutConnectionRequest
+	44, // 83: argus.rules.v1.RulesService.PutConnection:input_type -> argus.rules.v1.PutConnectionRequest
+	46, // 84: argus.rules.v1.RulesService.DeleteConnection:input_type -> argus.rules.v1.DeleteConnectionRequest
+	5,  // 85: argus.rules.v1.RulesService.ListRules:output_type -> argus.rules.v1.ListRulesResponse
+	3,  // 86: argus.rules.v1.RulesService.GetRule:output_type -> argus.rules.v1.Rule
+	3,  // 87: argus.rules.v1.RulesService.SaveRule:output_type -> argus.rules.v1.Rule
+	9,  // 88: argus.rules.v1.RulesService.PublishRule:output_type -> argus.rules.v1.PublishRuleResponse
+	3,  // 89: argus.rules.v1.RulesService.PauseRule:output_type -> argus.rules.v1.Rule
+	12, // 90: argus.rules.v1.RulesService.DeleteRule:output_type -> argus.rules.v1.DeleteRuleResponse
+	3,  // 91: argus.rules.v1.RulesService.RestoreRule:output_type -> argus.rules.v1.Rule
+	17, // 92: argus.rules.v1.RulesService.GetHistory:output_type -> argus.rules.v1.GetHistoryResponse
+	23, // 93: argus.rules.v1.RulesService.TryRule:output_type -> argus.rules.v1.TryRuleResponse
+	27, // 94: argus.rules.v1.RulesService.Why:output_type -> argus.rules.v1.WhyResponse
+	33, // 95: argus.rules.v1.RulesService.GetCatalog:output_type -> argus.rules.v1.Catalog
+	36, // 96: argus.rules.v1.RulesService.ListRuns:output_type -> argus.rules.v1.ListRunsResponse
+	38, // 97: argus.rules.v1.RulesService.GetRun:output_type -> argus.rules.v1.GetRunResponse
+	38, // 98: argus.rules.v1.RulesService.AnswerRun:output_type -> argus.rules.v1.GetRunResponse
+	43, // 99: argus.rules.v1.RulesService.ListConnections:output_type -> argus.rules.v1.ListConnectionsResponse
+	45, // 100: argus.rules.v1.RulesService.OfferTools:output_type -> argus.rules.v1.OfferToolsResponse
+	41, // 101: argus.rules.v1.RulesService.PutConnection:output_type -> argus.rules.v1.Connection
+	47, // 102: argus.rules.v1.RulesService.DeleteConnection:output_type -> argus.rules.v1.DeleteConnectionResponse
+	85, // [85:103] is the sub-list for method output_type
+	67, // [67:85] is the sub-list for method input_type
+	67, // [67:67] is the sub-list for extension type_name
+	67, // [67:67] is the sub-list for extension extendee
+	0,  // [0:67] is the sub-list for field type_name
 }
 
 func init() { file_argus_rules_v1_rules_proto_init() }

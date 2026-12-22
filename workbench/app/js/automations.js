@@ -77,7 +77,7 @@ function RuleHead({ rule, tab, children }) {
 function Editor({ rule, start, catalog }) {
   const [src, setSrc] = useState(start.source), [form, setForm] = useState(start.form), [problems, setProblems] = useState(start.problems);
   const [asText, setAsText] = useState(!start.form), [saved, setSaved] = useState(rule ? start.source : null), [busy, setBusy] = useState(false), [publish, setPublish] = useState(false);
-  const turn = useRef(0), timer = useRef();
+  const turn = useRef(0), timer = useRef(), seen = useRef(rule?.updated_at);
   const check = (body, wait = 350) => { const n = ++turn.current; setBusy(true); clearTimeout(timer.current);
     timer.current = setTimeout(async () => { try { const r = await api(AT + "/check", { method: "POST", body }); if (n !== turn.current) return;
       setProblems(r.problems); if (body.form) setSrc(r.source); else setForm(r.form); } catch (e) { if (n === turn.current) setProblems([{ line: 1, path: "", message: e.message }]); } finally { if (n === turn.current) setBusy(false); } }, wait); };
@@ -86,8 +86,9 @@ function Editor({ rule, start, catalog }) {
   const dirty = src !== saved;
   useEffect(() => { if (!rule || start.source === saved || dirty) return;   // another version came back, or someone else saved
     setSrc(start.source); setSaved(start.source); setForm(start.form); setProblems(start.problems); setAsText(!start.form); }, [start.source]);
-  const save = async () => { const r = await act(() => rule ? api(`${AT}/rules/${rule.id}`, { method: "PUT", body: { source: src } }) : api(AT + "/rules", { method: "POST", body: { source: src } }), rule ? "Saved. It takes effect when you publish it." : "Saved as a draft");
-    if (r) { setSaved(src); if (!rule) go("automations", r.id); } return r; };
+  useEffect(() => { if (rule && (rule.changed ? rule.draft : rule.source) === saved) seen.current = rule.updated_at; }, [rule?.updated_at, saved]);   // a pause changes no text
+  const save = async () => { const r = await act(() => rule ? api(`${AT}/rules/${rule.id}`, { method: "PUT", body: { source: src, seen: seen.current } }) : api(AT + "/rules", { method: "POST", body: { source: src } }), rule ? "Saved. It takes effect when you publish it." : "Saved as a draft");
+    if (r) { seen.current = r.updated_at; setSaved(src); if (!rule) go("automations", r.id); } return r; };
   const named = !!(form ? form.name : true);
   const buttons = html`<button class="btn" disabled=${busy || !dirty || !named} onClick=${save}>${rule ? "Save" : "Save draft"}</button>
     ${rule && html`<button class="btn primary" disabled=${busy || problems.length > 0 || (!dirty && !rule.changed && rule.state === "live")} title=${problems.length ? "Fix what is listed first" : null} onClick=${() => setPublish(true)}>Publish</button>`}`;
@@ -98,16 +99,19 @@ function Editor({ rule, start, catalog }) {
         <span class="small dim">${asText && !form ? "Only the file shows all of this rule." : asText ? "An Open Workflow file, version 1.1.0." : ""}</span><span class="grow"></span><span class="small dim" role="status">${busy ? "Checking" : problems.length ? "" : "No mistakes found"}</span></div>
       ${asText || !form ? html`<${FileEditor} src=${src} problems=${problems} onInput=${type}/>` : html`<${RuleForm} f=${form} edit=${edit} catalog=${catalog} problems=${problems} isNew=${!rule}/>`}
     </div><${Trial} src=${src} ready=${!busy && !problems.length} catalog=${catalog}/></div>
-    ${publish && html`<${PublishDialog} rule=${rule} save=${dirty ? save : null} onClose=${() => setPublish(false)}/>`}</div>`;
+    ${publish && html`<${PublishDialog} rule=${rule} seen=${seen} save=${dirty ? save : null} onClose=${() => setPublish(false)}/>`}</div>`;
 }
 
-function PublishDialog({ rule, save, onClose }) {
-  const [now, setNow] = useState(false);
+function PublishDialog({ rule, seen, save, onClose }) {
+  const [now, setNow] = useState(false), [drop, setDrop] = useState(false);
   const ok = async () => { if (save && !await save()) return;
-    if (await act(() => api(`${AT}/rules/${rule.id}/publish`, { method: "POST", body: { now } }), r => r.started ? `Live. It started ${plural(r.started, "time")} for what the graph holds.` : "Live. It starts with the next change that fits.")) onClose(); };
+    if (await act(() => api(`${AT}/rules/${rule.id}/publish`, { method: "POST", body: { now, drop, seen: seen.current } }), r => r.started ? `Live. It started ${plural(r.started, "time")} for what the graph holds.` : "Live. It starts with the next change that fits.")) onClose(); };
   return html`<${Modal} title="Publish this rule" onClose=${onClose}><p>From now on it starts with every change that fits.</p>
     <label class="row"><input type="checkbox" name="now" checked=${now} onChange=${e => setNow(e.target.checked)}/> Also start it once for what the graph holds already</label>
     <p class="help">Only what fits the rule counts, and each fact starts it once. Try the rule first to see how many that could be.</p>
+    ${rule.held > 0 && html`<fieldset class="editor" style="border:0;padding:0;margin:0"><legend>${plural(rule.held, "run")} ${rule.held === 1 ? "was" : "were"} held while it was paused</legend>
+      <label class="row"><input type="radio" name="held" checked=${!drop} onChange=${() => setDrop(false)}/> Go on with ${rule.held === 1 ? "it" : "them"}, where the change is still true</label>
+      <label class="row"><input type="radio" name="held" checked=${drop} onChange=${() => setDrop(true)}/> End ${rule.held === 1 ? "it" : "them"}, nothing more happens</label></fieldset>`}
     <div class="row"><button class="btn primary" onClick=${ok}>Publish</button><button class="btn quiet" onClick=${onClose}>Cancel</button></div><//>`;
 }
 
@@ -239,7 +243,7 @@ function Runs({ query, rules, catalog, one }) {
   const set = s => go("automations", one || null, { tab: "runs", state: s, rule: one ? "" : query.rule });
   const more = async () => { const r = await api(AT + "/runs", { params: { ...params, before: items[items.length - 1].id } }); setOlder([...older, ...r.items]); };
   const name = id => (rules || []).find(r => r.id === id)?.title || id;
-  return html`<div class="toolbar"><div class="seg" role="group" aria-label="Which runs">${[["", "All"], ["asks", "Need you"], ["failed", "Failed"], ["waiting", "Waiting"], ["finished", "Done"]].map(([k, l]) => html`<button aria-pressed=${state === k} onClick=${() => set(k)}>${l}</button>`)}</div></div>
+  return html`<div class="toolbar"><div class="seg" role="group" aria-label="Which runs">${[["", "All"], ["asks", "Need you"], ["failed", "Failed"], ["waiting", "Waiting"], ["held", "Held"], ["finished", "Done"]].map(([k, l]) => html`<button aria-pressed=${state === k} onClick=${() => set(k)}>${l}</button>`)}</div></div>
     <${Loading} state=${runs}>${() => html`<${Loading} state=${catalog}>${c => !items.length ? html`<div class="panel empty"><b>No runs${state ? " like this" : " yet"}</b>${state ? "" : "A run appears here each time a change starts a rule."}</div>`
       : html`<ul class="panel au-runs">${items.map(r => html`<${RunRow} key=${r.id} r=${r} title=${one ? null : name(r.rule)} catalog=${c}/>`)}</ul>${(runs.data.items.length === 50 && items.length % 50 === 0) && html`<p><button class="btn" onClick=${more}>Show older runs</button></p>`}`}<//>`}<//>`;
 }
@@ -259,7 +263,7 @@ function RunBody({ r, catalog }) {
     ${r.fault && html`<p class="err">${r.fault.title}. ${r.fault.detail || ""}</p>`}
     <${Loading} state=${state}>${d => html`<${Steps} steps=${d.steps} catalog=${catalog}/>`}<//>
     <div class="row">${r.state === "asks" && html`<button class="btn primary" onClick=${() => answer("sent", "The run goes on with the next step")}>It was carried out, go on</button><button class="btn" onClick=${() => answer("again", "It is tried again")}>It was not, try again</button>`}
-      ${r.state === "failed" && html`<button class="btn" onClick=${() => answer("again", "It is tried again")}>Try again</button>`}
+      ${r.state === "failed" && r.step !== "/schedule/on" && html`<button class="btn" onClick=${() => answer("again", "It is tried again")}>Try again</button>`}
       ${["asks", "waiting", "held"].includes(r.state) && html`<button class="btn quiet" onClick=${() => answer("stop", "The run was stopped")}>Stop this run</button>`}
       <span class="grow"></span>${r.event?.subject?.id && html`<a class="link small" href=${href("entities", r.event.subject.id)}>Open ${r.about}</a>`}<span class="small faint">version ${r.version}</span></div></div>`;
 }
@@ -300,7 +304,8 @@ function Connections() {
 }
 
 function ConnectionDialog({ c, onClose }) {
-  const [f, set] = useState({ name: c.name || (c.kind === "slack" ? "slack" : ""), url: c.url || "", secret: "" }), [tools, setTools] = useState(null), [busy, setBusy] = useState(false);
+  const [f, set] = useState({ name: c.name || (c.kind === "slack" ? "slack" : ""), url: c.url?.endsWith("/…") ? "" : c.url || "", secret: "" }), [tools, setTools] = useState(null), [busy, setBusy] = useState(false);
+  const masked = !c.isNew && c.url.endsWith("/…");   // the rest can be a key, so nobody can read it back
   const [on, setOn] = useState(Object.fromEntries((c.tools || []).map(t => [t.name, t.repeatable])));
   const body = () => ({ name: f.name, kind: c.kind, url: f.url, tools: on, ...(f.secret ? { secret: f.secret } : {}) });
   const input = k => e => set({ ...f, [k]: e.target.value });
@@ -309,7 +314,7 @@ function ConnectionDialog({ c, onClose }) {
   const pick = (n, yes) => { const o = { ...on }; if (yes) o[n] = false; else delete o[n]; setOn(o); };
   return html`<${Modal} title=${c.isNew ? `Connect ${c.kind === "slack" ? "Slack" : c.kind === "mcp" ? "an MCP server" : "a web hook"}` : `Change ${c.name}`} onClose=${onClose}><form class="editor au-dialog" onSubmit=${save}>
     ${c.kind !== "slack" && html`<label>Name, as rules call it<input class="field" name="name" ref=${c.isNew ? af : null} required disabled=${!c.isNew} pattern="[a-z0-9]([a-z0-9\\-]*[a-z0-9])?" title="Small letters, digits and dashes" value=${f.name} placeholder=${c.kind === "mcp" ? "tickets" : "pager"} onInput=${input("name")}/></label>
-      <label>Address<input class="field" name="url" type="url" required value=${f.url} placeholder="https://" onInput=${input("url")}/></label>`}
+      <label>Address<input class="field" name="url" type=${masked ? "text" : "url"} required=${!masked} value=${f.url} placeholder=${masked ? `${c.url} stays, or type another one` : "https://"} onInput=${input("url")}/></label>`}
     <label>${c.kind === "slack" ? "Bot token of your Slack app" : "Key, sent as a bearer token"}${c.kind === "slack" ? "" : ", if it needs one"}<input class="field" name="secret" type="password" autocomplete="off" required=${c.kind === "slack" && c.isNew} value=${f.secret} placeholder=${c.secret ? "The one you gave stays" : c.kind === "slack" ? "xoxb-" : ""} onInput=${input("secret")}/>
       ${c.kind === "slack" && html`<span class="help">The app needs the right chat:write, and it has to be in the channel.</span>`}</label>
     ${c.kind === "mcp" && html`<div class="stack"><div class="row"><button type="button" class="btn" disabled=${busy || !f.url || !f.name} onClick=${look}>Show its tools</button><span class="small dim">${plural(Object.keys(on).length, "tool")} chosen</span></div>

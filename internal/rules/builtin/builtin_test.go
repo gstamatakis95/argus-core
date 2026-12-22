@@ -85,6 +85,10 @@ func TestSlack(t *testing.T) {
 		a.Repeatable {
 		t.Errorf("%v %v %v", out, err, got)
 	}
+	loud := flow.Request{Run: "run_1", Key: "/do/0", With: map[string]any{"channel": "#ops", "text": "<!here> a & b"}}
+	if _, err := a.Do(t.Context(), loud); err != nil || got["text"] != "&lt;!here&gt; a &amp; b" {
+		t.Errorf("%v %v", got["text"], err)
+	}
 	for _, c := range []struct {
 		status        int
 		body          string

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -48,6 +49,8 @@ type bench struct {
 	fail  error
 	gone  bool
 	calls int
+	// during is called while a call is on its way, once.
+	during func()
 }
 
 // tell is an action that must not be carried out twice.
@@ -61,6 +64,10 @@ func (b *bench) tell() action.Source {
 			Output: func(map[string]*jq.Type) *jq.Type { return jq.StringType }},
 			Do: func(_ context.Context, q flow.Request) (any, error) {
 				b.calls++
+				if f := b.during; f != nil {
+					b.during = nil
+					f()
+				}
 				if b.fail != nil {
 					return nil, b.fail
 				}
@@ -126,10 +133,10 @@ func (b *bench) publish(src string) rules.Rule {
 	if _, err := b.r.Get(b.ctx, "owner"); err == nil {
 		id = "owner"
 	}
-	if _, err := b.r.Save(b.ctx, "Mia", id, src); err != nil {
+	if _, err := b.r.Save(b.ctx, "Mia", id, src, time.Time{}); err != nil {
 		b.t.Fatal(err)
 	}
-	rule, _, err := b.r.Publish(b.ctx, "Mia", "owner", false)
+	rule, _, err := b.r.Publish(b.ctx, "Mia", "owner", rules.Publishing{})
 	if err != nil {
 		b.t.Fatal(err)
 	}
@@ -273,7 +280,7 @@ func TestPause(t *testing.T) {
 	b.now = b.now.Add(time.Hour)
 	b.work()
 	b.run(rules.RunHeld)
-	if _, _, err := b.r.Publish(b.ctx, "Mia", "owner", false); err != nil {
+	if _, _, err := b.r.Publish(b.ctx, "Mia", "owner", rules.Publishing{}); err != nil {
 		t.Fatal(err)
 	}
 	b.work()
@@ -317,18 +324,18 @@ func TestVersions(t *testing.T) {
 	b, _ := newBench(t)
 	b.publish(owner)
 	bad := strings.Replace(quick, ".subject.name", ".subject.nam", 1)
-	rule, err := b.r.Save(b.ctx, "Mia", "owner", bad)
+	rule, err := b.r.Save(b.ctx, "Mia", "owner", bad, time.Time{})
 	if err != nil || len(rule.Problems) != 1 || !rule.Changed || rule.State != rules.Live {
 		t.Fatalf("%+v %v", rule, err)
 	}
-	if _, _, err := b.r.Publish(b.ctx, "Mia", "owner", false); !errors.Is(err, rules.ErrInvalid) {
+	if _, _, err := b.r.Publish(b.ctx, "Mia", "owner", rules.Publishing{}); !errors.Is(err, rules.ErrInvalid) {
 		t.Fatalf("published with a mistake: %v", err)
 	}
 	b.publish(quick)
 	if _, err := b.r.Restore(b.ctx, "Mia", "owner", 1); err != nil {
 		t.Fatal(err)
 	}
-	rule, _, err = b.r.Publish(b.ctx, "Mia", "owner", false)
+	rule, _, err = b.r.Publish(b.ctx, "Mia", "owner", rules.Publishing{})
 	if err != nil || rule.Version != 3 || rule.Source != owner {
 		t.Fatalf("%+v %v", rule, err)
 	}
@@ -347,10 +354,10 @@ func TestVersions(t *testing.T) {
 func TestSaveRefuses(t *testing.T) {
 	b, _ := newBench(t)
 	b.publish(owner)
-	if _, err := b.r.Save(b.ctx, "Mia", "", owner); !errors.Is(err, rules.ErrConflict) {
+	if _, err := b.r.Save(b.ctx, "Mia", "", owner, time.Time{}); !errors.Is(err, rules.ErrConflict) {
 		t.Errorf("a second rule with the name: %v", err)
 	}
-	if _, err := b.r.Save(b.ctx, "Mia", "", "do: ["); !errors.Is(err, rules.ErrInvalid) {
+	if _, err := b.r.Save(b.ctx, "Mia", "", "do: [", time.Time{}); !errors.Is(err, rules.ErrInvalid) {
 		t.Errorf("a text that is no rule: %v", err)
 	}
 }
@@ -359,10 +366,10 @@ func TestSaveRefuses(t *testing.T) {
 func TestStartNow(t *testing.T) {
 	b, _ := newBench(t)
 	b.own("Bob")
-	if _, err := b.r.Save(b.ctx, "Mia", "", quick); err != nil {
+	if _, err := b.r.Save(b.ctx, "Mia", "", quick, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, n, err := b.r.Publish(b.ctx, "Mia", "owner", true); err != nil || n != 1 {
+	if _, n, err := b.r.Publish(b.ctx, "Mia", "owner", rules.Publishing{Now: true}); err != nil || n != 1 {
 		t.Fatalf("%d %v", n, err)
 	}
 	b.work()
@@ -426,13 +433,167 @@ func TestStorm(t *testing.T) {
 	t.Setenv("ARGUS_RULES_PER_HOUR", "3")
 	b, _ := newBench(t)
 	b.publish(quick)
+	b.g.Matched = nil
 	for range 3 {
 		b.own("Bob")
 		b.own("Ann")
 	}
+	if n, err := b.r.Follow(b.ctx); n != 6 || err != nil {
+		t.Fatal(n, err)
+	}
 	rule, err := b.r.Get(b.ctx, "owner")
-	if err != nil || rule.State != rules.Paused || !strings.Contains(rule.Note, "3 times") {
+	if err != nil || rule.State != rules.Paused || !strings.Contains(rule.Note, "3 times") || rule.Held != 3 {
 		t.Errorf("%+v %v", rule, err)
+	}
+	if _, _, err := b.r.Publish(b.ctx, "Mia", "owner", rules.Publishing{}); err != nil {
+		t.Fatal(err)
+	}
+	b.own("Cid")
+	if n, err := b.r.Follow(b.ctx); n != 1 || err != nil {
+		t.Fatal(n, err)
+	}
+	rule, err = b.r.Get(b.ctx, "owner")
+	if err != nil || rule.State != rules.Live || rule.Held != 0 || rule.Runs != 7 {
+		t.Errorf("after publishing again: %+v %v", rule, err)
+	}
+}
+
+// TestDrop pauses a rule, and ends what was held when it is published again.
+func TestDrop(t *testing.T) {
+	b, _ := newBench(t)
+	b.publish(quick)
+	b.g.Matched = nil
+	b.own("Bob")
+	if _, err := b.r.Pause(b.ctx, "Mia", "owner", ""); err != nil {
+		t.Fatal(err)
+	}
+	b.run(rules.RunHeld)
+	if _, _, err := b.r.Publish(b.ctx, "Mia", "owner", rules.Publishing{Drop: true}); err != nil {
+		t.Fatal(err)
+	}
+	b.work()
+	if b.run(rules.RunStopped); b.calls != 0 {
+		t.Errorf("%d calls", b.calls)
+	}
+}
+
+// TestRefusedPublish asks a rule to start for too much. The rule that is live stays as it is, here and in the graph.
+func TestRefusedPublish(t *testing.T) {
+	b, _ := newBench(t)
+	b.publish(quick)
+	for i := range 501 {
+		if _, err := b.g.Add(b.ctx, "Person", fmt.Sprint("P", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	people := strings.Replace(quick, "type: argus.fact.replaced, class: Service, property: ownedBy",
+		"type: argus.entity.added", 1)
+	people = strings.Replace(people, `\(.after.value.name)`, "new", 1)
+	if rule, err := b.r.Save(b.ctx, "Mia", "owner", people, time.Time{}); err != nil || len(rule.Problems) != 0 {
+		t.Fatalf("%+v %v", rule, err)
+	}
+	if _, _, err := b.r.Publish(b.ctx, "Mia", "owner", rules.Publishing{Now: true}); !errors.Is(err, rules.ErrInvalid) {
+		t.Fatalf("started for more than 500 things: %v", err)
+	}
+	b.own("Bob")
+	b.work()
+	if run := b.run(rules.RunFinished); run.Version != 1 || len(b.told) != 1 {
+		t.Errorf("%+v, told %v", run, b.told)
+	}
+}
+
+// TestSeen refuses to save over, or to publish, what somebody else wrote in the meantime.
+func TestSeen(t *testing.T) {
+	b, _ := newBench(t)
+	first, err := b.r.Save(b.ctx, "Mia", "", owner, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := b.r.Save(b.ctx, "Leo", "owner", quick, first.UpdatedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.r.Save(b.ctx, "Mia", "owner", owner, first.UpdatedAt); !errors.Is(err, rules.ErrConflict) {
+		t.Errorf("saved over it: %v", err)
+	}
+	old := rules.Publishing{Seen: first.UpdatedAt}
+	if _, _, err := b.r.Publish(b.ctx, "Mia", "owner", old); !errors.Is(err, rules.ErrConflict) {
+		t.Errorf("published it unseen: %v", err)
+	}
+	if _, _, err := b.r.Publish(b.ctx, "Mia", "owner", rules.Publishing{Seen: second.UpdatedAt}); err != nil {
+		t.Error(err)
+	}
+}
+
+// twice is a rule with two calls.
+var twice = quick + `  - again: { call: 'tell:1.0.0@default', with: { text: again } }
+`
+
+// TestStopWins stops a run, and pauses its rule, while the first of two calls is on its way.
+func TestStopWins(t *testing.T) {
+	for state, act := range map[string]func(b *bench, run string) error{
+		rules.RunStopped: func(b *bench, run string) error {
+			_, _, err := b.r.Answer(b.ctx, "Mia", run, rules.AnswerStop)
+			return err
+		},
+		rules.RunHeld: func(b *bench, _ string) error {
+			_, err := b.r.Pause(b.ctx, "Mia", "owner", "")
+			return err
+		},
+	} {
+		b, _ := newBench(t)
+		b.publish(twice)
+		b.own("Bob")
+		id := b.run(rules.RunWaiting).ID
+		b.during = func() {
+			if err := act(b, id); err != nil {
+				t.Error(err)
+			}
+		}
+		b.work()
+		b.work()
+		if b.run(state); b.calls != 1 {
+			t.Errorf("%s: %d calls", state, b.calls)
+		}
+	}
+}
+
+// TestCondition does not run a rule again whose condition could not be worked out.
+func TestCondition(t *testing.T) {
+	b, _ := newBench(t)
+	b.publish(strings.Replace(quick, "property: ownedBy", "property: ownedBy, "+
+		"data: '${ (.after.value.name | tonumber) > 3 }'", 1))
+	b.own("Bob")
+	run := b.run(rules.RunFailed)
+	if _, _, err := b.r.Answer(b.ctx, "Mia", run.ID, rules.AnswerAgain); !errors.Is(err, rules.ErrConflict) {
+		t.Errorf("ran again: %v", err)
+	}
+	if b.work(); b.calls != 0 {
+		t.Errorf("%d calls", b.calls)
+	}
+}
+
+// TestLaterChange starts the clock of a run when its change is due, not when it was saved.
+func TestLaterChange(t *testing.T) {
+	b, at := newBench(t)
+	b.publish(owner)
+	b.g.Matched = nil
+	b.own("Bob")
+	ms, err := b.g.Matches(b.ctx, 1)
+	if err != nil || len(ms) != 1 {
+		t.Fatal(ms, err)
+	}
+	if err := b.g.Take(b.ctx, ms[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	day := b.now.AddDate(0, 0, 30).Truncate(time.Second)
+	ms[0].Due = day
+	b.g.Put(ms[0])
+	b.run(rules.RunWaiting)
+	b.now = day
+	b.work()
+	if b.run(rules.RunWaiting); !(*at)[len(*at)-1].Equal(day.Add(5 * time.Minute)) {
+		t.Errorf("goes on at %v", (*at)[len(*at)-1])
 	}
 }
 

@@ -32,6 +32,8 @@ type Graph interface {
 	Stands(ctx context.Context, change json.RawMessage) (bool, error)
 	// Past lists the last changes, of one entity or of the whole graph, the newest first.
 	Past(ctx context.Context, entity string, limit int) ([]Event, error)
+	// WouldStart counts what already holds and fits some rules.
+	WouldStart(ctx context.Context, defs []flow.Def) (int, error)
 	// StartNow matches what already holds against some rules, and fails when that gives more than limit matches.
 	StartNow(ctx context.Context, defs []flow.Def, limit int) (int, error)
 }
@@ -46,6 +48,8 @@ type Match struct {
 	// Fault says why the condition of the rule could not be worked out.
 	Fault string
 	Due   time.Time
+	// Holds is set for a match of what held already when the rule was published.
+	Holds bool
 }
 
 // Event is a change that happened.

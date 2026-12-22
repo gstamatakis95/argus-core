@@ -72,7 +72,7 @@ Argus runs a part of the specification itself: `call`, `wait`, `set`, `switch`, 
 | --- | --- | --- |
 | `log` | Writes a line to the log of the server | yes |
 | `webhook` | Sends a [CloudEvent](https://cloudevents.io) to a connected address | yes, with the same id |
-| `slack-post` | Posts to a Slack channel as your app | no, it asks you |
+| `slack-post` | Posts plain text to a Slack channel as your app. Nothing in the text can call people | no, it asks you |
 | `ask-model` | One question to a model, with the data you give it | yes |
 | `investigate` | An agent searches the graph and the documents, and reports. It may leave suggestions for a person | yes |
 | `graph-facts`, `graph-incoming` | Read more from the graph for the next step | yes |
@@ -80,7 +80,7 @@ Argus runs a part of the specification itself: `call`, `wait`, `set`, `switch`, 
 
 `ask-model` and `investigate` give back `summary`, `answer` and `unsure`. They need a [model](llm-gateway.md) and cost money, at most `ARGUS_RULES_BUDGET_USD` per run.
 
-An administrator connects Slack, web hooks and MCP servers under **Connections**. Keys are stored encrypted with `ARGUS_SECRETS_KEY` and are never shown again. Addresses inside your own network are refused unless `ARGUS_RULES_PRIVATE_HOSTS` allows them.
+An administrator connects Slack, web hooks and MCP servers under **Connections**. Keys are stored encrypted with `ARGUS_SECRETS_KEY` and are never shown again. Of a web hook people see the host only, since the rest of the address can be a key. Addresses inside your own network are refused unless `ARGUS_RULES_PRIVATE_HOSTS` allows them.
 
 ## Follow what happened
 
@@ -90,9 +90,13 @@ Every run shows its change, its steps, what was sent and what came back.
 
 - **Why did it start, or not?** Open a thing and follow **Which rules started for this**. For each change you see the live rules that fit, and the reason for those that did not.
   ![Changes of one account. Next to each stands which rules fit, and why the others did not.](img/automations/why.png)
-- **Pause** a rule and its runs are held. Publish it again and they go on.
+- **Pause** a rule and its runs are held, also those that begin while it is paused. When you publish it again you choose: they go on where the change is still true, or they end.
+- **Two people at once.** When somebody else changed the rule after you opened it, your save is refused and nothing is lost.
 - **History** keeps every version and who published it. You can bring an old one back.
-- A rule that starts more than `ARGUS_RULES_PER_HOUR` times in an hour pauses itself. So does a rule that no longer fits, for example because a class is gone.
+- A rule that starts more than `ARGUS_RULES_PER_HOUR` times in an hour pauses itself, and what comes after is held. So does a rule that no longer fits, for example because a class is gone.
+
+- A step can hand on about 1 MB. An expression that would go through more than it can handle fails the run with that message.
+- Runs are kept for `ARGUS_RULES_KEEP_DAYS` days. Until then they also show what a source said that was deleted since.
 
 ## Is anything missed?
 
@@ -100,7 +104,7 @@ No. The match is written in the same transaction as the change, so there is neve
 
 ![The fact and the match are saved together. Then a run and its job are made, then each step is written down. Whatever dies in between, the next start goes on from there.](diagrams/rules-safe.svg)
 
-Nothing polls the graph, and the database sends no signals. The code that saves a change looks the rules up in memory, which takes less than a tenth of a millisecond with 1,000 rules. Right after the save it hands the matches to the job queue. When the queue does not answer, it tries again until it does.
+Nothing polls the graph, and the database sends no signals. The code that saves a change looks the rules up in memory, which takes less than a tenth of a millisecond with 1,000 rules. Right after the save the matches go to the job queue, and nobody waits for that. When the queue does not answer, it tries again until it does.
 
 One thing cannot be known: whether a message arrived when the connection broke. If a repeat does no harm, argus repeats it. If it could, the run asks you.
 

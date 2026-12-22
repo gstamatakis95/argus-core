@@ -6,6 +6,7 @@ package rest
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/flow"
 	"github.com/gstamatakis95/argus-core/internal/rules"
@@ -82,6 +83,8 @@ func (g *API) withRules(fn func(c *call, r *rules.Rules) (any, error)) route {
 type sourceIn struct {
 	Source string `json:"source"`
 	Entity string `json:"entity"`
+	// Seen is updated_at of the rule as the person knows it.
+	Seen time.Time `json:"seen"`
 }
 
 // checkRule answers POST /ui/automations/check, for a text or for a form, which it writes as a text.
@@ -114,7 +117,7 @@ func saveRule(c *call, r *rules.Rules) (any, error) {
 	if err := c.decode(&in); err != nil {
 		return nil, err
 	}
-	rule, err := r.Save(c.ctx, c.actor(), c.path("id"), in.Source)
+	rule, err := r.Save(c.ctx, c.actor(), c.path("id"), in.Source, in.Seen)
 	if err != nil || c.path("id") != "" {
 		return rule, err
 	}
@@ -124,12 +127,15 @@ func saveRule(c *call, r *rules.Rules) (any, error) {
 // publishRule answers POST /ui/automations/rules/{id}/publish.
 func publishRule(c *call, r *rules.Rules) (any, error) {
 	var in struct {
-		Now bool `json:"now"`
+		Now  bool      `json:"now"`
+		Drop bool      `json:"drop"`
+		Seen time.Time `json:"seen"`
 	}
 	if err := c.decode(&in); err != nil {
 		return nil, err
 	}
-	rule, n, err := r.Publish(c.ctx, c.actor(), c.path("id"), in.Now)
+	rule, n, err := r.Publish(c.ctx, c.actor(), c.path("id"),
+		rules.Publishing{Now: in.Now, Drop: in.Drop, Seen: in.Seen})
 	return map[string]any{"rule": rule, "started": n}, err
 }
 

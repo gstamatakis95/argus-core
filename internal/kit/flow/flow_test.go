@@ -96,6 +96,9 @@ type host struct {
 }
 
 // Repeatable tells whether a tool may be called twice.
+func (h *host) Ready(context.Context) error { return nil }
+
+// Repeatable is what the test says of a tool.
 func (h *host) Repeatable(tool string) bool {
 	return slices.ContainsFunc(world().Tools, func(t Tool) bool { return t.Name == tool && t.Repeatable })
 }

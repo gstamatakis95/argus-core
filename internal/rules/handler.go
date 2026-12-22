@@ -7,10 +7,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	rulesv1 "github.com/gstamatakis95/argus-core/gen/go/argus/rules/v1"
@@ -116,12 +118,20 @@ func (h *Handler) GetRule(ctx context.Context, q *connect.Request[rulesv1.GetRul
 		func(r *Rules, m *rulesv1.GetRuleRequest) (any, error) { return r.Get(ctx, m.GetId()) })
 }
 
+// seenAt reads when a person last saw a rule change, the zero time when they do not say.
+func seenAt(t *timestamppb.Timestamp) time.Time {
+	if t == nil {
+		return time.Time{}
+	}
+	return t.AsTime()
+}
+
 // SaveRule keeps a draft.
 func (h *Handler) SaveRule(ctx context.Context, q *connect.Request[rulesv1.SaveRuleRequest]) (
 	*connect.Response[rulesv1.Rule], error) {
 	return answer[rulesv1.SaveRuleRequest, *rulesv1.SaveRuleRequest, rulesv1.Rule](ctx, h, q,
 		func(r *Rules, m *rulesv1.SaveRuleRequest) (any, error) {
-			return r.Save(ctx, who(ctx), m.GetId(), m.GetSource())
+			return r.Save(ctx, who(ctx), m.GetId(), m.GetSource(), seenAt(m.GetSeen()))
 		})
 }
 
@@ -130,7 +140,8 @@ func (h *Handler) PublishRule(ctx context.Context, q *connect.Request[rulesv1.Pu
 	*connect.Response[rulesv1.PublishRuleResponse], error) {
 	return answer[rulesv1.PublishRuleRequest, *rulesv1.PublishRuleRequest, rulesv1.PublishRuleResponse](ctx, h, q,
 		func(r *Rules, m *rulesv1.PublishRuleRequest) (any, error) {
-			rule, n, err := r.Publish(ctx, who(ctx), m.GetId(), m.GetNow())
+			rule, n, err := r.Publish(ctx, who(ctx), m.GetId(), Publishing{Now: m.GetNow(), Drop: m.GetDrop(),
+				Seen: seenAt(m.GetSeen())})
 			return fields{"rule": rule, "started": n}, err
 		})
 }

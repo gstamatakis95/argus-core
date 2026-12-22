@@ -7,6 +7,7 @@ package rules
 import (
 	"context"
 	"errors"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -32,7 +33,8 @@ type Connection struct {
 	UsedBy []string `json:"used_by"`
 }
 
-// ConnectionIn is a connection to save. A nil Secret keeps the one there is, an empty one takes it away. Tools names
+// ConnectionIn is a connection to save. An empty URL keeps the one there is. A nil Secret
+// does too, and an empty one takes it away. Tools names
 // the tools of an MCP server that rules may call, and whether each may be repeated.
 type ConnectionIn struct {
 	Name   string          `json:"name"`
@@ -113,7 +115,20 @@ func (r *Rules) Connections(ctx context.Context) ([]Connection, error) {
 		}
 		out[i].UsedBy = append(out[i].UsedBy, used...)
 	}
+	for i := range out {
+		out[i].URL = shown(out[i])
+	}
 	return out, nil
+}
+
+// shown is the address of a connection as people see it. Whoever knows the address of a web hook can often use it, so
+// only its host is shown.
+func shown(c Connection) string {
+	u, err := url.Parse(c.URL)
+	if c.Kind != action.Webhook || err != nil || strings.Trim(u.Path, "/")+u.RawQuery == "" {
+		return c.URL
+	}
+	return u.Scheme + "://" + u.Host + "/…"
 }
 
 // usedBy lists the live rules that use a connection. A web hook is named in an argument, so every rule that calls web
@@ -185,6 +200,9 @@ func (r *Rules) Connect(ctx context.Context, by string, in ConnectionIn) (Connec
 	if err != nil {
 		return Connection{}, err
 	}
+	if in.URL == "" {
+		in.URL = had.URL
+	}
 	if err := r.checkConnection(ctx, in, had, there); err != nil {
 		return Connection{}, err
 	}
@@ -213,7 +231,8 @@ func (r *Rules) Connect(ctx context.Context, by string, in ConnectionIn) (Connec
 			"secret": secret, "updated_at": store.Now(), "updated_by": by}); err != nil {
 			return err
 		}
-		return r.note(ctx, "connection:"+in.Name, "connected", by, in.URL)
+		return r.note(ctx, "connection:"+in.Name, "connected", by,
+			shown(Connection{Connection: action.Connection{Kind: in.Kind, URL: in.URL}}))
 	})
 	if err != nil {
 		return Connection{}, err
@@ -222,6 +241,7 @@ func (r *Rules) Connect(ctx context.Context, by string, in ConnectionIn) (Connec
 		return Connection{}, err
 	}
 	c, _, err := r.find(ctx, in.Name)
+	c.URL = shown(c)
 	return c, err
 }
 

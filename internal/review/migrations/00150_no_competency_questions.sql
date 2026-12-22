@@ -1,4 +1,5 @@
--- The competency questions moved to the answer tests, where a question may carry a query with the rows it must give.
+-- Answer tests take the place of the competency questions: a question there may carry a query with the rows it must
+-- give. Questions that were saved here are not carried over. Their old versions stay in the versions log.
 
 -- +goose Up
 DROP TABLE competency_questions;

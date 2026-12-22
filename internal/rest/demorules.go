@@ -5,8 +5,10 @@ package rest
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/flow"
+	"github.com/gstamatakis95/argus-core/internal/rules"
 )
 
 // demoRules writes two rules on the property that leads from most things to another, when the graph has one.
@@ -39,11 +41,11 @@ func (d *Domains) demoRules(ctx context.Context, log func(string, ...any)) error
 		if err != nil {
 			return err
 		}
-		if _, err := r.Save(ctx, "demo", "", src); err != nil {
+		if _, err := r.Save(ctx, "demo", "", src, time.Time{}); err != nil {
 			return err
 		}
 	}
-	_, n, err := r.Publish(ctx, "demo", note.Name, true)
+	_, n, err := r.Publish(ctx, "demo", note.Name, rules.Publishing{Now: true})
 	log("rules: 2, one of them live, started %d times", n)
 	return err
 }

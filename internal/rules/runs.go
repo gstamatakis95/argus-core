@@ -56,6 +56,7 @@ type Run struct {
 
 	turn   int64
 	tries  int64
+	begins time.Time
 	change json.RawMessage
 }
 
@@ -64,7 +65,7 @@ func runOf(row store.Row) (Run, error) {
 	out := Run{ID: store.Str(row, "id"), Rule: store.Str(row, "rule_id"), Version: int(store.Int(row, "rule_version")),
 		State: store.Str(row, "state"), About: store.Str(row, "about"), Step: store.Str(row, "step"),
 		Due: timeOf(row, "due"), CreatedAt: timeOf(row, "created_at"), UpdatedAt: timeOf(row, "updated_at"),
-		turn: store.Int(row, "turn"), tries: store.Int(row, "tries")}
+		turn: store.Int(row, "turn"), tries: store.Int(row, "tries"), begins: timeOf(row, "begins")}
 	var err error
 	if row["change"] != nil {
 		out.change, err = json.Marshal(row["change"])
@@ -202,60 +203,104 @@ func (r *Rules) Follow(ctx context.Context) (int, error) {
 	}
 }
 
-// begin makes the run of a match.
+// begin makes the run of a match. The run of a paused rule is held, and that of a deleted one is not made.
 func (r *Rules) begin(ctx context.Context, m Match) error {
 	id := "run_" + m.ID
 	row, err := r.st.Get(ctx, runsTable, id)
 	if err != nil {
 		return err
 	}
-	if row == nil {
-		rule, err := r.row(ctx, m.Rule)
-		if errors.Is(err, ErrNotFound) || err == nil && rule.State != Live {
+	if row != nil {
+		if store.Str(row, "state") != RunWaiting {
 			return nil
 		}
-		if err != nil {
-			return err
-		}
-		if ok, err := r.calm(ctx, rule); err != nil || !ok {
-			return err
-		}
-		if err := r.insertRun(ctx, id, m); err != nil {
-			return err
-		}
+		return r.enqueue(ctx, id, 1, m.Due)
 	}
-	if m.Fault != "" {
+	rule, err := r.row(ctx, m.Rule)
+	if errors.Is(err, ErrNotFound) {
 		return nil
 	}
-	return r.enqueue(ctx, id, 1, m.Due)
+	if err != nil {
+		return err
+	}
+	state := RunWaiting
+	if rule.State != Live {
+		state = RunHeld
+	} else if calm, err := r.calm(ctx, rule, m); err != nil {
+		return err
+	} else if !calm {
+		state = RunHeld
+	}
+	if m.Fault != "" {
+		state = RunFailed
+	}
+	if err := r.insertRun(ctx, id, state, m); err != nil {
+		return err
+	}
+	switch state {
+	case RunWaiting:
+		return r.enqueue(ctx, id, 1, m.Due)
+	case RunHeld:
+		return r.recheck(ctx, m.Rule)
+	}
+	return nil
 }
 
-// insertRun writes a new run. One whose condition could not be worked out has failed already.
-func (r *Rules) insertRun(ctx context.Context, id string, m Match) error {
+// recheck releases what was just held when the rule went live in the meantime.
+func (r *Rules) recheck(ctx context.Context, rule string) error {
+	now, err := r.row(ctx, rule)
+	if errors.Is(err, ErrNotFound) || err == nil && now.State != Live {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return r.release(ctx, rule, false)
+}
+
+// atFilter is where a run stopped whose condition could not be worked out.
+const atFilter = "/schedule/on"
+
+// insertRun writes a new run. Its clock begins when its change is due. When somebody else took the match at the same
+// moment, the run is there already.
+func (r *Rules) insertRun(ctx context.Context, id, state string, m Match) error {
 	subject, _ := m.Data["subject"].(map[string]any)
 	about, _ := subject["name"].(string)
 	now := store.Now()
-	row := store.Row{"id": id, "rule_id": m.Rule, "rule_version": m.Version, "state": RunWaiting, "about": about,
+	row := store.Row{"id": id, "rule_id": m.Rule, "rule_version": m.Version, "state": state, "about": about,
 		"change": m.Change, "event": m.Data, "turn": 1, "tries": 0, "step": "", "fault": nil, "due": stamp(m.Due),
-		"created_at": now, "updated_at": now}
+		"begins": max(now, stamp(m.Due)), "created_at": now, "updated_at": now}
 	if m.Fault != "" {
-		row["state"], row["step"] = RunFailed, "/schedule/on"
+		row["step"] = atFilter
 		row["fault"] = flow.Fault("expression", 400, "The condition could not be worked out", m.Fault)
 	}
 	_, err := r.st.Insert(ctx, runsTable, row)
+	if err == nil {
+		return nil
+	}
+	if there, again := r.st.Get(ctx, runsTable, id); again == nil && there != nil {
+		return nil
+	}
 	return err
 }
 
 // calm tells whether a rule may start another run. One that starts more than ARGUS_RULES_PER_HOUR in an hour is
-// paused, since something is wrong with it, or with what is being loaded.
-func (r *Rules) calm(ctx context.Context, rule Rule) (bool, error) {
-	since := stamp(r.o.Now().Add(-time.Hour))
-	n, err := r.st.Count(ctx, runsTable, expr.And(expr.Eq("rule_id", rule.ID), expr.Ge("created_at", since)))
+// paused, since something is wrong with it, or with what is being loaded. What held already when a person published the
+// rule does not count, and publishing it again starts a new count.
+func (r *Rules) calm(ctx context.Context, rule Rule, m Match) (bool, error) {
+	if m.Holds {
+		return true, nil
+	}
+	since := r.o.Now().Add(-time.Hour)
+	if rule.since.After(since) {
+		since = rule.since
+	}
+	n, err := r.st.Count(ctx, runsTable, expr.And(expr.Eq("rule_id", rule.ID), expr.Ge("created_at", stamp(since))))
 	if err != nil || n < r.perHour {
 		return err == nil, err
 	}
 	slog.WarnContext(ctx, "a rule was paused, it started too often", "rule", rule.ID, "runs", n)
-	return false, r.halt(ctx, rule.ID, fmt.Sprintf("It started %d times within an hour.", n))
+	return false, r.halt(ctx, rule.ID, fmt.Sprintf("It started %d times within an hour. What came after is held.", n))
 }
 
 // halt pauses a rule that is live, on the service's own account.
@@ -290,25 +335,31 @@ func (r *Rules) enqueue(ctx context.Context, run string, turn int64, at time.Tim
 
 // next makes the job of the next turn and then moves the run on. When the second step is missed, the job of this turn
 // comes back and does the same again.
-func (r *Rules) next(ctx context.Context, run Run, at time.Time, vals store.Row) error {
+func (r *Rules) next(ctx context.Context, run Run, at time.Time, vals store.Row) (bool, error) {
 	if err := r.enqueue(ctx, run.ID, run.turn+1, at); err != nil {
-		return err
+		return false, err
 	}
 	vals["turn"], vals["due"], vals["state"] = run.turn+1, stamp(at), RunWaiting
 	return r.moved(ctx, run, vals)
 }
 
-// moved changes a run that is still at the turn it was read at.
-func (r *Rules) moved(ctx context.Context, run Run, vals store.Row) error {
+// moved changes a run that is still as it was read, and tells whether it was. So a person who stops a run wins over
+// the turn that is on its way.
+func (r *Rules) moved(ctx context.Context, run Run, vals store.Row) (bool, error) {
 	vals["updated_at"] = store.Now()
-	_, err := r.st.Update(ctx, runsTable, expr.And(expr.Eq("id", run.ID), expr.Eq("turn", run.turn)), "", vals)
-	return err
+	n, err := r.st.Update(ctx, runsTable, expr.And(expr.Eq("id", run.ID), expr.Eq("turn", run.turn),
+		expr.Eq("state", run.State)), "", vals)
+	return n > 0, err
 }
 
-// release lets the held runs of a rule go on.
-func (r *Rules) release(ctx context.Context, rule string) error {
-	rows, err := r.st.Rows(ctx, runsTable, store.Query{Where: expr.And(expr.Eq("rule_id", rule),
-		expr.Eq("state", RunHeld))})
+// release lets the held runs of a rule go on, or ends them.
+func (r *Rules) release(ctx context.Context, rule string, drop bool) error {
+	where := expr.And(expr.Eq("rule_id", rule), expr.Eq("state", RunHeld))
+	if drop {
+		_, err := r.st.Update(ctx, runsTable, where, "", store.Row{"state": RunStopped, "updated_at": store.Now()})
+		return err
+	}
+	rows, err := r.st.Rows(ctx, runsTable, store.Query{Where: where, Order: []expr.Order{expr.Asc("created_at")}})
 	if err != nil {
 		return err
 	}
@@ -317,7 +368,11 @@ func (r *Rules) release(ctx context.Context, rule string) error {
 		if err != nil {
 			return err
 		}
-		if err := r.next(ctx, run, r.o.Now(), store.Row{"tries": 0}); err != nil {
+		at := r.o.Now()
+		if run.Due.After(at) {
+			at = run.Due
+		}
+		if _, err := r.next(ctx, run, at, store.Row{"tries": 0}); err != nil {
 			return err
 		}
 	}
@@ -347,29 +402,38 @@ func (r *Rules) Answer(ctx context.Context, by, id, answer string) (Run, []flow.
 	return r.Run(ctx, id)
 }
 
+// repeatable tells whether the call that a run stopped at can be made again.
+func (r Run) repeatable() bool {
+	return (r.State == RunAsks || r.State == RunFailed) && r.change != nil && r.Step != atFilter
+}
+
 // answer carries an answer out.
 func (r *Rules) answer(ctx context.Context, run Run, es []flow.Entry, answer string) error {
 	j := journal{st: r.st, run: run.ID}
 	at := slices.IndexFunc(es, func(e flow.Entry) bool { return e.Key == run.Step })
+	var ok bool
 	var err error
+	again := store.Row{"step": "", "fault": nil, "tries": 0}
 	switch {
 	case answer == AnswerStop && slices.Contains(open, run.State):
-		err = r.moved(ctx, run, store.Row{"state": RunStopped})
+		ok, err = r.moved(ctx, run, store.Row{"state": RunStopped})
 	case answer == AnswerSent && run.State == RunAsks && at >= 0:
 		e := es[at]
 		e.Status, e.Fault = flow.Done, nil
 		if err = j.Put(ctx, e); err == nil {
-			err = r.next(ctx, run, r.o.Now(), store.Row{"step": "", "fault": nil, "tries": 0})
+			ok, err = r.next(ctx, run, r.o.Now(), again)
 		}
-	case answer == AnswerAgain && (run.State == RunAsks || run.State == RunFailed):
-		if run.change == nil {
-			return refuse(ErrConflict, "this run cannot be run again")
-		}
+	case answer == AnswerAgain && run.repeatable():
 		if err = j.Drop(ctx, run.Step); err == nil {
-			err = r.next(ctx, run, r.o.Now(), store.Row{"step": "", "fault": nil, "tries": 0})
+			ok, err = r.next(ctx, run, r.o.Now(), again)
 		}
+	case answer == AnswerAgain && run.State == RunFailed:
+		return refuse(ErrConflict, "the condition of this run could not be worked out, there is nothing to run again")
 	default:
 		return refuse(ErrConflict, "a run that is %s cannot be answered with %s", run.State, answer)
+	}
+	if err == nil && !ok {
+		return refuse(ErrConflict, "the run went on in the meantime, look at it again")
 	}
 	return err
 }

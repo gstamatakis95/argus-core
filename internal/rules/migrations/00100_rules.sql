@@ -16,6 +16,7 @@ CREATE TABLE rules (
   created_by text NOT NULL,
   updated_at timestamptz NOT NULL,
   updated_by text NOT NULL,
+  live_since timestamptz,
   PRIMARY KEY (tenant, namespace, id)
 );
 SELECT scope_wall('rules');
@@ -63,6 +64,7 @@ CREATE TABLE rule_runs (
   step         text NOT NULL,
   fault        jsonb,
   due          timestamptz NOT NULL,
+  begins       timestamptz NOT NULL,
   created_at   timestamptz NOT NULL,
   updated_at   timestamptz NOT NULL,
   PRIMARY KEY (tenant, namespace, id)

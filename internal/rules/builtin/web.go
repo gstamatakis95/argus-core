@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/flow"
@@ -50,6 +51,17 @@ func post(ctx context.Context, c *http.Client, url, token, media string, v any) 
 	return reply{status: res.StatusCode, wait: res.Header.Get("Retry-After"), body: body}, err
 }
 
+// key reads the key of a connection. Without it nothing was sent, so the call can be made again later.
+func key(ctx context.Context, cs action.Connections, name string) (string, error) {
+	v, err := cs.Secret(ctx, name)
+	if err != nil {
+		f := flow.Fault("configuration", http.StatusServiceUnavailable, "The key of "+name+" could not be read", "")
+		f.Later = true
+		return "", f
+	}
+	return v, nil
+}
+
 // Webhook sends a CloudEvent to one of the web hooks an administrator connected. Its id is the same each time the
 // same call is sent, so the receiver can tell a repeat, and the call may be repeated.
 func Webhook(cs action.Connections, c *http.Client) action.Source {
@@ -80,7 +92,7 @@ func hook(ctx context.Context, cs action.Connections, c *http.Client, hooks []ac
 		return nil, flow.Fault("configuration", http.StatusNotFound, "This web hook is not connected",
 			text(r.With, "to"))
 	}
-	token, err := cs.Secret(ctx, hooks[i].Name)
+	token, err := key(ctx, cs, hooks[i].Name)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +138,7 @@ func Slack(cs action.Connections, c *http.Client, url string) action.Source {
 				if len(apps) == 0 {
 					return nil, flow.Fault("configuration", http.StatusNotFound, "Slack is not connected", "")
 				}
-				token, err := cs.Secret(ctx, apps[0].Name)
+				token, err := key(ctx, cs, apps[0].Name)
 				if err != nil {
 					return nil, err
 				}
@@ -135,9 +147,13 @@ func Slack(cs action.Connections, c *http.Client, url string) action.Source {
 	})
 }
 
+// bare takes the meaning from the signs that Slack reads as a link or as a call to everybody. The text can hold what a
+// document said, and a document must not be able to do either.
+var bare = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
+
 // say posts one message.
 func say(ctx context.Context, c *http.Client, url, token string, r flow.Request) (any, error) {
-	msg := map[string]any{"channel": text(r.With, "channel"), "text": text(r.With, "text")}
+	msg := map[string]any{"channel": text(r.With, "channel"), "text": bare.Replace(text(r.With, "text"))}
 	if t := text(r.With, "thread"); t != "" {
 		msg["thread_ts"] = t
 	}

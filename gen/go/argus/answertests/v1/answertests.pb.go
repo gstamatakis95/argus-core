@@ -1134,7 +1134,7 @@ type Result struct {
 	Checks        []*CheckResult         `protobuf:"bytes,8,rep,name=checks,proto3" json:"checks,omitempty"`
 	Correction    *Correction            `protobuf:"bytes,9,opt,name=correction,proto3" json:"correction,omitempty"`
 	SpendUsd      float64                `protobuf:"fixed64,10,opt,name=spend_usd,json=spendUsd,proto3" json:"spend_usd,omitempty"`
-	Tries         int32                  `protobuf:"varint,11,opt,name=tries,proto3" json:"tries,omitempty"` // how often it was asked: 3 when the first verdict differed from the baseline's
+	Tries         int32                  `protobuf:"varint,11,opt,name=tries,proto3" json:"tries,omitempty"` // how often it was asked: up to 3 times when the first verdict differed from the baseline's
 	Error         string                 `protobuf:"bytes,12,opt,name=error,proto3" json:"error,omitempty"`
 	FinishedAt    *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1951,7 +1951,7 @@ type StartRunRequest struct {
 	UseModel      bool                   `protobuf:"varint,5,opt,name=use_model,json=useModel,proto3" json:"use_model,omitempty"`
 	Grade         bool                   `protobuf:"varint,6,opt,name=grade,proto3" json:"grade,omitempty"`
 	Models        *v1.Models             `protobuf:"bytes,7,opt,name=models,proto3" json:"models,omitempty"`                                      // the step that grades is "grade"
-	BudgetUsd     float64                `protobuf:"fixed64,8,opt,name=budget_usd,json=budgetUsd,proto3" json:"budget_usd,omitempty"`             // 0 means 1 dollar
+	BudgetUsd     float64                `protobuf:"fixed64,8,opt,name=budget_usd,json=budgetUsd,proto3" json:"budget_usd,omitempty"`             // 0 means 1 dollar, at most 100
 	BaselineRunId string                 `protobuf:"bytes,9,opt,name=baseline_run_id,json=baselineRunId,proto3" json:"baseline_run_id,omitempty"` // an earlier run of the dataset. An answer that differs is asked again
 	Author        *v1.Author             `protobuf:"bytes,10,opt,name=author,proto3" json:"author,omitempty"`
 	unknownFields protoimpl.UnknownFields

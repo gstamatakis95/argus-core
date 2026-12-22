@@ -4,6 +4,7 @@ package outbound
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -16,7 +17,8 @@ func TestInside(t *testing.T) {
 	for a, want := range map[string]bool{"127.0.0.1": true, "10.1.2.3": true, "192.168.0.1": true,
 		"169.254.169.254": true,
 		"100.64.0.1":      true, "::1": true, "fd00::1": true, "::ffff:10.0.0.1": true,
-		"0.0.0.0": true, "8.8.8.8": false, "2606:4700::1111": false} {
+		"64:ff9b::a00:1": true, "2002:a00:1::1": true, "2001:0:1::1": true, "0.0.0.0": true,
+		"8.8.8.8": false, "2606:4700::1111": false} {
 		if got := inside(netip.MustParseAddr(a)); got != want {
 			t.Errorf("%s: %v", a, got)
 		}
@@ -41,6 +43,22 @@ func TestClient(t *testing.T) {
 		t.Fatalf("%v %v", res, err)
 	}
 	_ = res.Body.Close()
+}
+
+// TestLongAnswer stops reading an answer that does not end.
+func TestLongAnswer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(make([]byte, 5<<20))
+	}))
+	defer srv.Close()
+	res, err := Client(5*time.Second, true).Get(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if b, err := io.ReadAll(res.Body); err == nil {
+		t.Errorf("read %d bytes", len(b))
+	}
 }
 
 // TestCheckURL checks what people may type.

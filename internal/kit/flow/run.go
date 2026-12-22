@@ -49,6 +49,8 @@ type Request struct {
 // from there the next time.
 type Host interface {
 	Repeatable(tool string) bool
+	// Ready is asked right before a call, and its error stops the run before anything is written or sent.
+	Ready(ctx context.Context) error
 	Call(ctx context.Context, r Request) (any, error)
 }
 
@@ -169,6 +171,9 @@ func (r *run) value(ctx context.Context, v *Value, path string, in any, more map
 		vars[k] = x
 	}
 	out, err := v.resolve(func(e *jq.Expr) (any, error) { return e.Run(ctx, in, vars, r.clock) })
+	if err == nil {
+		err = jq.Fits(out)
+	}
 	if err == nil {
 		return out, nil
 	}
@@ -404,6 +409,9 @@ func (r *run) call(ctx context.Context, s *Step, in any, more map[string]any) (a
 			return nil, err
 		}
 		given, _ = v.(map[string]any)
+	}
+	if err := r.host.Ready(ctx); err != nil {
+		return nil, err
 	}
 	e := Entry{Key: key, Tool: s.Call.Tool, Status: Started, With: given, At: r.now()}
 	if !twice {

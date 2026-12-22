@@ -1488,11 +1488,30 @@
    },
    "AutomationPublish": {
     "properties": {
+     "drop": {
+      "default": false,
+      "description": "End the runs that were held while the rule was paused, instead of going on with them.",
+      "title": "Drop",
+      "type": "boolean"
+     },
      "now": {
       "default": false,
       "description": "Also start it for what the graph holds already.",
       "title": "Now",
       "type": "boolean"
+     },
+     "seen": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "updated_at of the rule as the person knows it. When it was changed after that, the answer is 409.",
+      "title": "Seen"
      }
     },
     "title": "AutomationPublish",
@@ -1518,6 +1537,19 @@
       "description": "Try it on the changes of this entity only.",
       "title": "Entity",
       "type": "string"
+     },
+     "seen": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "updated_at of the rule as the person knows it. When it was changed after that, the answer is 409.",
+      "title": "Seen"
      },
      "source": {
       "description": "The rule as an Open Workflow file.",

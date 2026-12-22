@@ -56,6 +56,8 @@ const get = async p => (await fetch(base + p)).json();
   await page.fill('.modal [name="name"]', "pager"); await page.fill('.modal [name="url"]', `http://127.0.0.1:${hook.address().port}/in`); await page.fill('.modal [name="secret"]', "s3cret");
   await button("Connect").click(); await page.waitForSelector('li[data-name="pager"]');
   check("a connection never shows its key", !JSON.stringify(await get("/ui/automations/connections")).includes("s3cret"));
+  check("a web hook shows its host only", (await get("/ui/automations/connections")).items[0].url === `http://127.0.0.1:${hook.address().port}/…`);
+  await page.locator('li[data-name="pager"]').getByRole("button", { name: "Change" }).click(); await page.fill('.modal [name="secret"]', "s3cret"); await button("Save").click(); await page.waitForSelector(".modal", { state: "detached" });
   await snap("connections");
 
   // ---- the form ----
@@ -120,11 +122,30 @@ const get = async p => (await fetch(base + p)).json();
   await page.locator(".au-step").last().getByRole("button", { name: "Move up" }).click(); await clean();
   check("steps can be moved", await page.locator(".au-step").first().locator('[name="wait"]').inputValue() === "2");
   await button("Publish").click(); await page.locator(".modal .btn.primary").click(); await page.waitForSelector(".modal", { state: "detached" }); await settle();
+
+  // ---- a run that is held while the rule is paused ----
+  const now = (await get(`/ui/facts?limit=400&entity=${fact.subject.id}`)).items.find(f => f.state === "committed" && f.property.label === "subscribes to" && f.subject.id === fact.subject.id && f.object.id === other.id);
+  await fetch(`${base}/ui/facts/${now.id}/edit`, { method: "POST", headers: { "content-type": "application/json", "x-argus-actor": "George" }, body: JSON.stringify({ edit: { object_id: fact.object.id }, reviewer: "George" }) });
+  await button("Pause").click(); await page.waitForSelector(".page-head .au-chip.warn");
+  for (let i = 0; i < 20 && !(await get(`/ui/automations/runs?rule=${id}&state=held`)).items.length; i++) await settle(250);
+  await page.reload(); await page.waitForSelector(".au-form"); await button("Publish").click(); await page.waitForSelector(".modal fieldset");
+  await snap("held");
+  await page.locator(".modal fieldset label").last().click(); await page.locator(".modal .btn.primary").click(); await page.waitForSelector(".page-head .au-chip.good");
+  const held = (await get(`/ui/automations/runs?rule=${id}`)).items.map(r => r.state);
+  check("held runs end when the person says so", held.join() === "stopped,finished" && called.length === 1, held.join());
   await page.locator(".seg button", { hasText: "History" }).click(); await page.waitForSelector(".au-hist li");
   check("both versions are kept", await page.locator(".au-hist li").count() === 2);
   await button("Show").last().click(); await snap("history");
   await button("Bring back").last().click(); await page.waitForSelector(".au-form"); await page.waitForFunction(() => document.querySelectorAll(".au-step").length === 1).catch(() => {});
   check("the first version is back as a draft", await page.locator(".au-step").count() === 1 && (await get(`/ui/automations/rules/${id}`)).changed);
+
+  // ---- two people at once ----
+  await page.fill('[name="title"]', "Mine"); await clean();
+  const theirs = file.replace("Tell the pager about a new plan", "Theirs");
+  await fetch(`${base}/ui/automations/rules/${id}`, { method: "PUT", headers: { "content-type": "application/json", "x-argus-actor": "Mia" }, body: JSON.stringify({ source: theirs }) });
+  await settle(); await button("Save").click(); await settle();
+  check("nobody saves over somebody else", (await get(`/ui/automations/rules/${id}`)).draft === theirs && /Mia changed this rule/.test(await text(page.locator(".toasts"))), await text(page.locator(".toasts")));
+
   await button("Pause").click(); await page.waitForSelector(".page-head .au-chip.warn");
   await button("Delete").click(); await page.waitForSelector('li[data-id="note-changes"]'); await settle();
   check("the rule is gone", !await page.locator(`li[data-id="${id}"]`).count());

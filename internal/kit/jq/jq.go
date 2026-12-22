@@ -31,6 +31,7 @@ type Expr struct {
 	out  *Type
 	vars []string
 	code *gojq.Code
+	cost cost
 }
 
 // Source is the text of the expression.
@@ -61,7 +62,8 @@ func Compile(src string, in *Type, vars Vars) (*Expr, error) {
 	if err != nil {
 		return nil, fmt.Errorf("this is not a valid jq expression: %w", err)
 	}
-	if err := bounded(q); err != nil {
+	price, err := bounded(q)
+	if err != nil {
 		return nil, err
 	}
 	c := &checker{vars: vars}
@@ -69,7 +71,7 @@ func Compile(src string, in *Type, vars Vars) (*Expr, error) {
 	if err != nil {
 		return nil, err
 	}
-	e := &Expr{src: src, out: out, vars: []string{clock}}
+	e := &Expr{src: src, out: out, vars: []string{clock}, cost: price}
 	for name := range vars {
 		e.vars = append(e.vars, name)
 	}
@@ -84,9 +86,15 @@ var ErrNothing = errors.New("the expression gave no value")
 func (e *Expr) Run(ctx context.Context, in any, vars map[string]any, now time.Time) (any, error) {
 	vals := make([]any, len(e.vars))
 	for i, name := range e.vars {
-		vals[i] = plain(vars[name])
+		vals[i] = vars[name]
 	}
 	vals[0] = float64(now.UnixMilli()) / 1000
+	if err := e.affordable(in, vals); err != nil {
+		return nil, err
+	}
+	for i, v := range vals {
+		vals[i] = plain(v)
+	}
 	v, ok := e.code.RunWithContext(ctx, plain(in), vals...).Next()
 	if !ok {
 		return nil, ErrNothing
@@ -94,7 +102,7 @@ func (e *Expr) Run(ctx context.Context, in any, vars map[string]any, now time.Ti
 	if err, bad := v.(error); bad {
 		return nil, err
 	}
-	return v, nil
+	return v, Fits(v)
 }
 
 // True tells whether jq counts a value as true: everything but null and false.

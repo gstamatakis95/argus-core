@@ -100,7 +100,7 @@ func remote(cs action.Connections, c *http.Client, s action.Connection, t action
 		Tool: flow.Tool{Name: flow.RemoteTool(s.URL, t.Name), Repeatable: t.Repeatable, Input: want,
 			Output: gives(give)},
 		Do: func(ctx context.Context, r flow.Request) (any, error) {
-			token, err := cs.Secret(ctx, s.Name)
+			token, err := key(ctx, cs, s.Name)
 			if err != nil {
 				return nil, err
 			}

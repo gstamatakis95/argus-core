@@ -7,6 +7,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
@@ -88,11 +89,17 @@ func TestAutomationRoutes(t *testing.T) {
 	l.want(live["state"] == "live" && live["version"] == 1.0, "live %v", live)
 
 	about := l.correctPlan()
-	if _, err := (&jobs.Worker{Store: l.d.Jobs, Kinds: []string{rules.JobKind}, Handler: l.d.Run}).RunOnce(
-		context.Background()); err != nil {
-		t.Fatal(err)
+	w := &jobs.Worker{Store: l.d.Jobs, Kinds: []string{rules.JobKind}, Handler: l.d.Run}
+	var runs []any
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		runs = l.obj("GET", at+"/runs", map[string]string{"rule": "plan-changed"}, nil)["items"].([]any)
+		if len(runs) == 1 && runs[0].(map[string]any)["state"] != "waiting" {
+			break
+		}
+		if _, err := w.RunOnce(context.Background()); err != nil {
+			t.Fatal(err)
+		}
 	}
-	runs := l.obj("GET", at+"/runs", map[string]string{"rule": "plan-changed"}, nil)["items"].([]any)
 	l.want(len(runs) == 1, "runs %v", runs)
 	run := runs[0].(map[string]any)
 	l.want(run["state"] == "finished" && run["about"] == about, "run %v", run)

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"syscall"
 	"time"
 )
@@ -17,13 +18,31 @@ import (
 // ErrInside is returned for an address inside the network of the process.
 var ErrInside = errors.New("this address is inside the private network")
 
-// shared is the address range that carriers and clouds use inside their networks (RFC 6598).
-var shared = netip.MustParsePrefix("100.64.0.0/10")
+// ranges are refused besides the private ones: what carriers and clouds use inside their networks (RFC 6598), and the
+// IPv6 addresses that stand for an IPv4 address (NAT64, 6to4 and Teredo), which could be a private one.
+var ranges = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("64:ff9b::/96"),
+	netip.MustParsePrefix("64:ff9b:1::/48"), netip.MustParsePrefix("2002::/16"), netip.MustParsePrefix("2001::/32")}
+
+// maxAnswer is how much of an answer is read before it counts as an error.
+const maxAnswer = 4 << 20
+
+// limited stops reading an answer that does not end.
+type limited struct{ next http.RoundTripper }
+
+// RoundTrip sends the request and limits the answer.
+func (l limited) RoundTrip(q *http.Request) (*http.Response, error) {
+	res, err := l.next.RoundTrip(q)
+	if err == nil {
+		res.Body = http.MaxBytesReader(nil, res.Body, maxAnswer)
+	}
+	return res, err
+}
 
 // inside tells whether an address is not one of the public internet.
 func inside(a netip.Addr) bool {
 	a = a.Unmap()
-	return !a.IsGlobalUnicast() || a.IsPrivate() || shared.Contains(a)
+	return !a.IsGlobalUnicast() || a.IsPrivate() ||
+		slices.ContainsFunc(ranges, func(p netip.Prefix) bool { return p.Contains(a) })
 }
 
 // guard refuses to connect to an address inside the network.
@@ -50,9 +69,8 @@ func Client(timeout time.Duration, private bool) *http.Client {
 	if private {
 		t.Proxy = http.ProxyFromEnvironment
 	}
-	return &http.Client{Timeout: timeout, Transport: t, CheckRedirect: func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
-	}}
+	stay := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &http.Client{Timeout: timeout, Transport: limited{t}, CheckRedirect: stay}
 }
 
 // CheckURL tells why an address cannot be used. Without private it has to be https.

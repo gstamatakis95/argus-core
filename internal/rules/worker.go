@@ -31,7 +31,15 @@ type host struct {
 	dry bool
 	// misfit is set once a call had arguments its action does not take.
 	misfit error
+	// ready tells right before a call why it must not be made any more. A trial has none.
+	ready func(ctx context.Context) error
 }
+
+// Why a call is not made any more: a person stopped the run, or the rule was paused.
+var (
+	errOver = errors.New("the run was stopped")
+	errHeld = errors.New("the rule was paused")
+)
 
 var _ flow.Host = (*host)(nil)
 
@@ -42,6 +50,14 @@ func (h *host) find(name string) (action.Action, bool) {
 		return action.Action{}, false
 	}
 	return h.actions[i], true
+}
+
+// Ready asks whether the run may still act.
+func (h *host) Ready(ctx context.Context) error {
+	if h.ready == nil {
+		return nil
+	}
+	return h.ready(ctx)
 }
 
 // Repeatable tells whether an action may be carried out twice.
@@ -87,9 +103,11 @@ func (r *Rules) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, error)
 		return nil, err
 	}
 	switch {
+	case t.Turn < run.turn || slices.Contains([]string{RunStopped, RunFinished, RunStale}, run.State):
+		return nil, nil
 	case t.Turn > run.turn:
 		return nil, errors.New("the run has not come to this turn yet")
-	case t.Turn < run.turn || run.State != RunWaiting:
+	case run.State != RunWaiting:
 		return nil, nil
 	}
 	return nil, b.turn(b.in(ctx), run)
@@ -100,11 +118,11 @@ func (r *Rules) turn(ctx context.Context, run Run) error {
 	rule, err := r.row(ctx, run.Rule)
 	switch {
 	case errors.Is(err, ErrNotFound):
-		return r.moved(ctx, run, store.Row{"state": RunStopped})
+		return r.end(ctx, run, store.Row{"state": RunStopped})
 	case err != nil:
 		return err
 	case rule.State != Live:
-		return r.moved(ctx, run, store.Row{"state": RunHeld})
+		return r.hold(ctx, run)
 	}
 	g, err := r.graph(ctx)
 	if err != nil {
@@ -115,9 +133,42 @@ func (r *Rules) turn(ctx context.Context, run Run) error {
 		return err
 	}
 	if !stands {
-		return r.moved(ctx, run, store.Row{"state": RunStale, "step": ""})
+		return r.end(ctx, run, store.Row{"state": RunStale, "step": ""})
 	}
 	return r.goOn(ctx, rule, run)
+}
+
+// end writes the last word of a turn. When a person was faster, theirs stays.
+func (r *Rules) end(ctx context.Context, run Run, vals store.Row) error {
+	_, err := r.moved(ctx, run, vals)
+	return err
+}
+
+// hold keeps a run until its rule is published again.
+func (r *Rules) hold(ctx context.Context, run Run) error {
+	if err := r.end(ctx, run, store.Row{"state": RunHeld}); err != nil {
+		return err
+	}
+	return r.recheck(ctx, run.Rule)
+}
+
+// may tells whether a run may still act: it was not stopped, and its rule is live.
+func (r *Rules) may(ctx context.Context, run Run) error {
+	row, err := r.st.Get(ctx, runsTable, run.ID)
+	if err != nil {
+		return err
+	}
+	if row == nil || store.Str(row, "state") != RunWaiting || store.Int(row, "turn") != run.turn {
+		return errOver
+	}
+	rule, err := r.row(ctx, run.Rule)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return errOver
+	case err == nil && rule.State != Live:
+		return errHeld
+	}
+	return err
 }
 
 // goOn runs the steps of a run with the version of the rule it started with.
@@ -134,10 +185,15 @@ func (r *Rules) goOn(ctx context.Context, rule Rule, run Run) error {
 	if len(problems) > 0 {
 		return r.misfit(ctx, rule, run, problems)
 	}
-	h := &host{actions: as}
-	res, err := flow.Run(ctx, checked, flow.Start{ID: run.ID, At: run.CreatedAt, Event: run.Event},
+	h := &host{actions: as, ready: func(ctx context.Context) error { return r.may(ctx, run) }}
+	res, err := flow.Run(ctx, checked, flow.Start{ID: run.ID, At: run.begins, Event: run.Event},
 		journal{st: r.st, run: run.ID}, h, r.o.Now)
-	if err != nil {
+	switch {
+	case errors.Is(err, errOver):
+		return nil
+	case errors.Is(err, errHeld):
+		return r.hold(ctx, run)
+	case err != nil:
 		return err
 	}
 	if err := r.settle(context.WithoutCancel(ctx), run, res); err != nil {
@@ -153,10 +209,10 @@ func (r *Rules) goOn(ctx context.Context, rule Rule, run Run) error {
 // for the repair. A run of an earlier version fails instead, since the rule has been changed after it.
 func (r *Rules) misfit(ctx context.Context, rule Rule, run Run, problems flow.Problems) error {
 	if rule.Version != run.Version {
-		return r.moved(ctx, run, store.Row{"state": RunFailed, "fault": flow.Fault("configuration",
+		return r.end(ctx, run, store.Row{"state": RunFailed, "fault": flow.Fault("configuration",
 			http.StatusConflict, "The version this run started with no longer fits", problems.Error())})
 	}
-	if err := r.moved(ctx, run, store.Row{"state": RunHeld}); err != nil {
+	if err := r.end(ctx, run, store.Row{"state": RunHeld}); err != nil {
 		return err
 	}
 	return r.halt(ctx, run.Rule, "It no longer fits: "+problems.Error())
@@ -170,7 +226,8 @@ func (r *Rules) settle(ctx context.Context, run Run, res flow.Result) error {
 	}
 	switch res.Outcome {
 	case flow.Asleep:
-		return r.next(ctx, run, res.Until, vals)
+		_, err := r.next(ctx, run, res.Until, vals)
+		return err
 	case flow.Later:
 		tries := int64(1)
 		if res.Key == run.Step {
@@ -178,10 +235,11 @@ func (r *Rules) settle(ctx context.Context, run Run, res flow.Result) error {
 		}
 		if tries > maxLater {
 			vals["state"] = RunFailed
-			return r.moved(ctx, run, vals)
+			return r.end(ctx, run, vals)
 		}
 		vals["tries"] = tries
-		return r.next(ctx, run, r.o.Now().Add(min(firstLater<<(tries-1), time.Hour)), vals)
+		_, err := r.next(ctx, run, r.o.Now().Add(min(firstLater<<(tries-1), time.Hour)), vals)
+		return err
 	case flow.Asks:
 		vals["state"] = RunAsks
 	case flow.Broken:
@@ -189,5 +247,5 @@ func (r *Rules) settle(ctx context.Context, run Run, res flow.Result) error {
 	default:
 		vals["state"], vals["step"] = RunFinished, ""
 	}
-	return r.moved(ctx, run, vals)
+	return r.end(ctx, run, vals)
 }

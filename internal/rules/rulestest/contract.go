@@ -144,7 +144,10 @@ func now(t *testing.T, w *world) {
 	if _, err := w.g.StartNow(w.ctx, defs, 0); err == nil || len(w.all()) != 0 {
 		t.Errorf("more than allowed: %v", err)
 	}
-	if n, err := w.g.StartNow(w.ctx, defs, 5); err != nil || n != 1 || len(w.all()) != 1 {
+	if n, err := w.g.WouldStart(w.ctx, defs); err != nil || n != 1 || len(w.all()) != 0 {
+		t.Errorf("counted %d, %v", n, err)
+	}
+	if n, err := w.g.StartNow(w.ctx, defs, 5); err != nil || n != 1 || len(w.all()) != 1 || !w.all()[0].Holds {
 		t.Errorf("%d %v", n, err)
 	}
 }

@@ -64,14 +64,28 @@ message Rule {
   int32 asks = 16;  // runs that wait for a person
   int32 failed = 17;
   int32 runs = 18;
+  int32 held = 19;  // runs that wait until the rule is published again
 }
 message ListRulesRequest { argus.common.v1.Scope scope = 1; }
 message ListRulesResponse { repeated Rule rules = 1; }
 message GetRuleRequest { argus.common.v1.Scope scope = 1; string id = 2; }
 // Without an id a new rule is made, named as the text says.
-message SaveRuleRequest { argus.common.v1.Scope scope = 1; string id = 2; string source = 3; }
-// now also starts the rule for what the graph holds already.
-message PublishRuleRequest { argus.common.v1.Scope scope = 1; string id = 2; bool now = 3; }
+// seen is updated_at of the rule as the person knows it. When it was changed after that, the call is refused.
+message SaveRuleRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  string source = 3;
+  google.protobuf.Timestamp seen = 4;
+}
+// now also starts the rule for what the graph holds already. drop ends the runs that were held while it was paused, else
+// they go on. seen is as in SaveRuleRequest.
+message PublishRuleRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  bool now = 3;
+  bool drop = 4;
+  google.protobuf.Timestamp seen = 5;
+}
 message PublishRuleResponse { Rule rule = 1; int32 started = 2; }
 message PauseRuleRequest { argus.common.v1.Scope scope = 1; string id = 2; string why = 3; }
 message DeleteRuleRequest { argus.common.v1.Scope scope = 1; string id = 2; }
@@ -188,7 +202,7 @@ message RemoteTool {
 message Connection {
   string name = 1;
   string kind = 2;  // slack, webhook, mcp
-  string url = 3;
+  string url = 3;  // of a web hook only the host, since the rest can be a key
   repeated RemoteTool tools = 4;
   bool secret = 5;  // whether one is kept, it is never shown
   google.protobuf.Timestamp at = 6;
@@ -197,7 +211,7 @@ message Connection {
 }
 message ListConnectionsRequest { argus.common.v1.Scope scope = 1; }
 message ListConnectionsResponse { repeated Connection connections = 1; }
-// Without secret the one that is kept stays, an empty one takes it away. tools names the tools of an MCP server that
+// Without secret the one that is kept stays, an empty one takes it away. Without url the one that is kept stays. tools names the tools of an MCP server that
 // rules may call, and whether each may be repeated.
 message PutConnectionRequest {
   argus.common.v1.Scope scope = 1;

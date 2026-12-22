@@ -32,7 +32,7 @@ var (
 	rulesTable = &store.Table{Name: "rules", Unversioned: true, Columns: store.Cols("id", store.Text,
 		"title", store.Text, "summary", store.Text, "state", store.Text, "note", store.Text, "version", store.Integer,
 		"source", store.Text, "draft", store.Text, "created_at", store.Stamp, "created_by", store.Text,
-		"updated_at", store.Stamp, "updated_by", store.Text)}
+		"updated_at", store.Stamp, "updated_by", store.Text, "live_since", store.Stamp)}
 	versionsTable = &store.Table{Name: "rule_versions", Unversioned: true, Columns: store.Cols("id", store.Text,
 		"rule_id", store.Text, "version", store.Integer, "source", store.Text, "published_at", store.Stamp,
 		"published_by", store.Text)}
@@ -42,7 +42,8 @@ var (
 	runsTable = &store.Table{Name: "rule_runs", Unversioned: true, Columns: store.Cols("id", store.Text,
 		"rule_id", store.Text, "rule_version", store.Integer, "state", store.Text, "about", store.Text,
 		"change", store.JSON, "event", store.JSON, "turn", store.Integer, "tries", store.Integer, "step", store.Text,
-		"fault", store.JSON, "due", store.Stamp, "created_at", store.Stamp, "updated_at", store.Stamp)}
+		"fault", store.JSON, "due", store.Stamp, "begins", store.Stamp, "created_at", store.Stamp,
+		"updated_at", store.Stamp)}
 	stepsTable = &store.Table{Name: "rule_steps", Unversioned: true, Columns: store.Cols("id", store.Text,
 		"run_id", store.Text, "entry", store.JSON, "created_at", store.Stamp)}
 	connectionsTable = &store.Table{Name: "rule_connections", Unversioned: true, Columns: store.Cols("id", store.Text,

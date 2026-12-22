@@ -106,7 +106,47 @@ func TestLeftOut(t *testing.T) {
 		refused(t, src, "")
 	}
 	refused(t, "."+strings.Repeat(" | [., .]", 13), "too many times")
+	refused(t, `.tags`+strings.Repeat(" | [.] | tostring", 20), "too many times")
+	refused(t, `[.tags[] | {a: ., b: "x"}`+strings.Repeat(` | {a: ., b: .a}`, 40)+`]`, "too many times")
 	refused(t, strings.Repeat(" ", 3000)+".", "characters long")
+}
+
+// TestTooBig refuses to run on more than an expression can handle, and to give back too much.
+func TestTooBig(t *testing.T) {
+	texts := func(n, size int) []any {
+		out := make([]any, n)
+		for i := range out {
+			out[i] = strings.Repeat("a", size)
+		}
+		return out
+	}
+	in := Record(map[string]*Type{"l": List(StringType), "s": StringType})
+	for _, c := range []struct {
+		src     string
+		n, size int
+		fits    bool
+	}{
+		{`.l | map(select(startswith("a"))) | length`, 1000, 100, true},
+		{`.l | map("\(.) \($context.s)") | length`, 100, 100, true},
+		{`.l | map("\(.) \($context.s)") | length`, 20000, 1000, false},
+		{`[.l[] | "\(.) \($context.s)"] | length`, 20000, 1000, false},
+		{`[.l[] + .l[]] | length`, 20, 10, true},
+		{`[.l[] + .l[]] | length`, 5000, 10, false},
+		{`["\(.l[])\(.l[])\(.l[])"] | length`, 300, 10, false},
+		{`. as $x | 1`, 1, 1, false},
+		{`.s | split("") | map($context.s) | join("") | length`, 1, 50000, false},
+		{`.l | join($context.s) | length`, 20000, 1000, false},
+		{`{a: .l, b: .l}`, 600, 1000, false},
+	} {
+		v := map[string]any{"l": texts(c.n, c.size), "s": strings.Repeat("b", c.size)}
+		e, err := Compile(c.src, in, Vars{"$context": in})
+		if err == nil {
+			_, err = e.Run(t.Context(), v, map[string]any{"$context": v}, time.Now())
+		}
+		if (err == nil) != c.fits {
+			t.Errorf("%s on %d texts: %v", c.src, c.n, err)
+		}
+	}
 }
 
 // TestUnion joins what is known on two paths.
