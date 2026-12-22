@@ -53,9 +53,9 @@ func spoken(s string) string {
 	return strings.Join(strings.Fields(strings.ReplaceAll(strings.ToLower(s), "_", " ")), " ")
 }
 
-// add makes a term known.
+// add makes a term known. A term that was known without a label gets one.
 func (n *names) add(k reasonerv1.TermKind, id, label string, aliases ...string) {
-	if _, ok := n.labels[k][id]; ok {
+	if old, ok := n.labels[k][id]; ok && (old != "" || label == "") {
 		return
 	}
 	n.labels[k][id] = label

@@ -18,6 +18,7 @@ func init() {
 		reasonerv1connect.ReasonerServiceWhyNotProcedure:         r,
 		reasonerv1connect.ReasonerServiceDescribeProcedure:       r,
 		reasonerv1connect.ReasonerServiceConsistencyProcedure:    r,
+		reasonerv1connect.ReasonerServiceValidateProcedure:       r,
 		reasonerv1connect.ReasonerServiceListStatementsProcedure: r,
 		reasonerv1connect.ReasonerServiceAssertProcedure:         access.OntologyEdit,
 		reasonerv1connect.ReasonerServiceRetractProcedure:        access.OntologyEdit,

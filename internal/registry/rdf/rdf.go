@@ -1,8 +1,9 @@
-// Package rdf is a small in-memory RDF graph for the registry's exports and its SHACL check: terms, triples,
-// prefixes, RDF lists, and deterministic Turtle and N-Triples output. It holds only what the exports need.
+// Package rdf is a small in-memory RDF graph: terms, triples, prefixes, RDF lists, deterministic Turtle and N-Triples
+// output for the exports, and readers of Turtle and RDF/XML for what comes in from outside.
 package rdf
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -106,13 +107,17 @@ type Triple struct {
 // Graph is a set of triples with prefix bindings.
 type Graph struct {
 	triples  map[Triple]bool
+	objects  map[[2]Term][]Term
+	subjects map[[2]Term][]Term
+	about    map[Term][]Triple
 	prefixes map[string]string
 	bnodes   int
 }
 
 // NewGraph makes an empty graph with the prefixes rdflib binds by default for the vocabularies used here.
 func NewGraph() *Graph {
-	g := &Graph{triples: map[Triple]bool{}, prefixes: map[string]string{}}
+	g := &Graph{triples: map[Triple]bool{}, objects: map[[2]Term][]Term{}, subjects: map[[2]Term][]Term{},
+		about: map[Term][]Triple{}, prefixes: map[string]string{}}
 	for p, ns := range map[string]string{"rdf": RDF, "rdfs": RDFS, "owl": OWL, "xsd": XSD} {
 		g.Bind(p, ns)
 	}
@@ -137,7 +142,14 @@ func (g *Graph) NewBNode() Term {
 
 // Add adds a triple.
 func (g *Graph) Add(s, p, o Term) {
-	g.triples[Triple{s, p, o}] = true
+	t := Triple{s, p, o}
+	if g.triples[t] {
+		return
+	}
+	g.triples[t] = true
+	g.about[s] = append(g.about[s], t)
+	g.objects[[2]Term{s, p}] = append(g.objects[[2]Term{s, p}], o)
+	g.subjects[[2]Term{p, o}] = append(g.subjects[[2]Term{p, o}], s)
 }
 
 // Has tells whether the graph holds a triple.
@@ -162,24 +174,14 @@ func (g *Graph) Triples() []Triple {
 
 // Objects returns the objects of a subject and predicate, in order.
 func (g *Graph) Objects(s, p Term) []Term {
-	var out []Term
-	for t := range g.triples {
-		if t.S == s && t.P == p {
-			out = append(out, t.O)
-		}
-	}
+	out := slices.Clone(g.objects[[2]Term{s, p}])
 	sort.Slice(out, func(i, j int) bool { return lessTerm(out[i], out[j]) })
 	return out
 }
 
 // Subjects returns the subjects with a predicate and object, in order.
 func (g *Graph) Subjects(p, o Term) []Term {
-	var out []Term
-	for t := range g.triples {
-		if t.P == p && t.O == o {
-			out = append(out, t.S)
-		}
-	}
+	out := slices.Clone(g.subjects[[2]Term{p, o}])
 	sort.Slice(out, func(i, j int) bool { return lessTerm(out[i], out[j]) })
 	return out
 }

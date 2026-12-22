@@ -19,6 +19,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/reasoner/engine"
+	"github.com/gstamatakis95/argus-core/internal/reasoner/shacl"
 )
 
 // Knowledge is what the reasoner asks the knowledge domain.
@@ -79,6 +80,9 @@ func invalid(err error) error {
 	if err == nil || errors.As(err, &ce) || errors.Is(err, context.Canceled) ||
 		errors.Is(err, context.DeadlineExceeded) {
 		return err
+	}
+	if errors.Is(err, engine.ErrTooMuch) || errors.Is(err, shacl.ErrTooMuch) {
+		return connect.NewError(connect.CodeResourceExhausted, err)
 	}
 	return connect.NewError(connect.CodeInvalidArgument, err)
 }

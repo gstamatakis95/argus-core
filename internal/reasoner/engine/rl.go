@@ -224,9 +224,12 @@ func (s *rlState) addSame(a, b int32, how derivation) {
 	s.merges = append(s.merges, x)
 }
 
-// run processes the queue until nothing new is derived.
+// run processes the queue until nothing new is derived, or too much is.
 func (s *rlState) run() {
 	for len(s.queue) > 0 {
+		if s.k.overflow = s.k.overflow || len(s.derivs) > maxDerived; s.k.overflow {
+			return
+		}
 		a := s.queue[0]
 		s.queue = s.queue[1:]
 		if a.kind == atomType {

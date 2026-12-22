@@ -4,6 +4,8 @@ package engine
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -227,5 +229,16 @@ func TestUnsupported(t *testing.T) {
 	if v, err := base(t, Has("r", symmetric), Linked("a", "r", "b")).Ask(Linked("b", "r", "a")); err != nil ||
 		v.Truth != yes {
 		t.Fatalf("symmetric: %v %v", v.Truth, err)
+	}
+}
+
+// TestTooMuch checks that a model that would outgrow the memory is refused.
+func TestTooMuch(t *testing.T) {
+	sts := Axioms()
+	for i := range 4000 {
+		sts = append(sts, Linked(fmt.Sprint("n", i), PartOf, fmt.Sprint("n", i+1)))
+	}
+	if _, err := Build(sts); !errors.Is(err, ErrTooMuch) {
+		t.Fatal(err)
 	}
 }

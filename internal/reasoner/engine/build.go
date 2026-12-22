@@ -4,6 +4,7 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -18,6 +19,13 @@ const (
 )
 
 const noStatement int32 = -1
+
+// maxDerived bounds what one model may hold, because a long chain of a relation that can be followed step by step gives
+// a link for every pair.
+const maxDerived = 2_000_000
+
+// ErrTooMuch is returned for statements from which too much follows.
+var ErrTooMuch = errors.New("too much follows from the statements to hold in one model")
 
 // Unsupported is a statement the rules cannot use.
 type Unsupported struct {
@@ -46,6 +54,9 @@ func Build(stmts []*reasonerv1.Statement) (*Model, error) {
 	}
 	m := &Model{k: k, el: classify(k)}
 	m.rl = saturate(k, m.el)
+	if k.overflow {
+		return nil, ErrTooMuch
+	}
 	return m, nil
 }
 
