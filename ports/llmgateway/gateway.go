@@ -132,7 +132,8 @@ func (s *Gateway) do(ctx context.Context, c gatewayv1.Capability, m *commonv1.Mo
 	return nil, last
 }
 
-// tryProvider calls one provider, retrying while the error hooks ask for it.
+// tryProvider calls one provider, retrying while the error hooks ask for it. Once it was tried as often as the gateway
+// allows, a call that a hook would try again moves on to the next provider.
 func (s *Gateway) tryProvider(ctx context.Context, call *Call, p Provider, fn invoke) (proto.Message, Decision,
 	error) {
 	for call.Attempt = 1; ; call.Attempt++ {
@@ -150,7 +151,10 @@ func (s *Gateway) tryProvider(ctx context.Context, call *Call, p Provider, fn in
 			return call.Response, Fail, nil
 		}
 		d, wait := s.onError(ctx, call)
-		if d != Retry || call.Attempt >= s.maxTries {
+		if d == Retry && call.Attempt >= s.maxTries {
+			d = Fallback
+		}
+		if d != Retry {
 			return nil, d, call.Err
 		}
 		if err := sleep(ctx, wait); err != nil {
@@ -227,6 +231,11 @@ func (s *Gateway) after(ctx context.Context, call *Call) error {
 			return err
 		}
 	}
+	return s.record(ctx, call)
+}
+
+// record runs the AfterResponse hooks.
+func (s *Gateway) record(ctx context.Context, call *Call) error {
 	for _, h := range s.chain() {
 		if a, ok := h.(AfterResponse); ok {
 			if err := a.AfterResponse(ctx, call); err != nil {

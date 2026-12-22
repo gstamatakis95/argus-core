@@ -20,8 +20,11 @@ type Telemetry struct{}
 // Name names the hook.
 func (Telemetry) Name() string { return "telemetry" }
 
-// AfterResponse records a successful call.
+// AfterResponse records a successful call. OnError records the others.
 func (Telemetry) AfterResponse(ctx context.Context, call *Call) error {
+	if call.Err != nil {
+		return nil
+	}
 	telemetry.Call(ctx, record(call, "ok"))
 	return nil
 }

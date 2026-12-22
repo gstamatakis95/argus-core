@@ -1,11 +1,14 @@
 // Streaming calls. The hooks run before the first event and after the last. A stream that has sent an event is
-// never retried or moved to another provider, since the caller has already seen part of an answer.
+// never retried or moved to another provider, since the caller has already seen part of an answer. One that breaks off
+// after it has produced something is still recorded as spend.
 
 package llmgateway
 
 import (
 	"context"
+	"errors"
 	"time"
+	"unicode/utf8"
 
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 )
@@ -24,37 +27,76 @@ func (s *Gateway) Stream(ctx context.Context, req *gatewayv1.GenerateRequest, em
 	if err := s.before(ctx, call); err != nil {
 		return err
 	}
-	done, err := s.streamFrom(ctx, p, call, emit)
+	got := &produced{}
+	err := s.streamFrom(ctx, p, call, func(ev *gatewayv1.StreamEvent) error {
+		got.note(ev)
+		return emit(ev)
+	})
 	if err != nil {
-		call.Err = err
-		s.onError(ctx, call)
-		return err
+		return s.brokeOff(ctx, call, got, err)
 	}
-	call.Response = done
+	call.Response = got.done
 	return s.after(ctx, call)
 }
 
-// streamFrom streams from one provider and returns the final response.
-func (s *Gateway) streamFrom(ctx context.Context, p Provider, call *Call, emit func(*gatewayv1.StreamEvent) error) (
-	*gatewayv1.GenerateResponse, error) {
+// brokeOff ends a call whose stream failed, or whose caller went away. What the provider had produced by then is
+// recorded also when the caller's context has ended.
+func (s *Gateway) brokeOff(ctx context.Context, call *Call, got *produced, err error) error {
+	ctx = context.WithoutCancel(ctx)
+	call.Err, call.Response = err, nil
+	if r := got.response(); r != nil {
+		call.Response, call.Usage = r, r.GetUsage()
+		if failed := s.record(ctx, call); failed != nil {
+			err = errors.Join(err, failed)
+		}
+	}
+	s.onError(ctx, call)
+	return err
+}
+
+// produced is what came out of a stream so far.
+type produced struct {
+	done  *gatewayv1.GenerateResponse
+	some  bool
+	chars int
+}
+
+// note counts one event.
+func (g *produced) note(ev *gatewayv1.StreamEvent) {
+	g.some = true
+	g.chars += utf8.RuneCountInString(ev.GetTextDelta())
+	if d := ev.GetDone(); d != nil {
+		g.done = d
+	}
+}
+
+// charsPerToken is how many characters a token has, roughly.
+const charsPerToken = 4
+
+// response is the final answer, or one with an estimate of the tokens when the stream ended before the provider said
+// how many it used. It is nil when nothing came out.
+func (g *produced) response() *gatewayv1.GenerateResponse {
+	if g.done != nil || !g.some {
+		return g.done
+	}
+	tokens := (g.chars + charsPerToken - 1) / charsPerToken
+	return &gatewayv1.GenerateResponse{Usage: &gatewayv1.Usage{OutputTokens: int32(tokens)}}
+}
+
+// streamFrom streams from one provider. The last event is the final response.
+func (s *Gateway) streamFrom(ctx context.Context, p Provider, call *Call,
+	emit func(*gatewayv1.StreamEvent) error) error {
 	req := call.Request.(*gatewayv1.GenerateRequest)
 	if r, ok := call.Response.(*gatewayv1.GenerateResponse); ok {
-		return r, emit(&gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_Done{Done: r}})
+		return emit(&gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_Done{Done: r}})
 	}
 	st, ok := p.(Streamer)
 	if !ok {
 		r, err := p.(Generator).Generate(ctx, req)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		return r, emit(&gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_Done{Done: r}})
+		return emit(&gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_Done{Done: r}})
 	}
-	var done *gatewayv1.GenerateResponse
-	err := st.Stream(ctx, req, func(ev *gatewayv1.StreamEvent) error {
-		if d := ev.GetDone(); d != nil {
-			done = d
-		}
-		return emit(ev)
-	})
-	return done, err
+	return st.Stream(ctx, req, emit)
 }
