@@ -1,6 +1,6 @@
 // Routing: which providers serve a capability, for a step and a scope. A route is an ordered list of provider
-// names; the first is used and the rest are fallbacks. Routes are plain settings: ARGUS_LLM_ROUTES holds entries
-// such as "generate=anthropic,bedrock;embed=bedrock;decide=internal;judge=anthropic", where a step name overrides
+// names. The first is used and the rest are fallbacks. Routes are plain settings: ARGUS_LLM_ROUTES holds entries
+// such as `generate=anthropic,bedrock;embed=bedrock;decide=internal;judge=anthropic`, where a step name overrides
 // its capability. The platform installs a per-tenant RouteFunc.
 
 package llmgateway

@@ -1,6 +1,6 @@
 // The content-stream interpreter. Its plain text follows pypdf's extract_text step by step, because the Python
 // reader was tuned on what pypdf returns: after every positioning operator and every shown string the text
-// matrix is compared with where it was at the last check; a vertical move of more than 0.8 of the type size ends
+// matrix is compared with where it was at the last check, a vertical move of more than 0.8 of the type size ends
 // the line, a horizontal move past the shown text plus a space adds a space. pypdf does not advance the text
 // matrix as glyphs are shown, and neither does this check. The layout runs follow the true text matrix.
 
@@ -237,7 +237,7 @@ func (p *pageReader) translate(tx, ty float64) {
 	p.ptm = mat{1, 0, 0, 1, tx, ty}.mul(p.ptm)
 }
 
-// textOp handles the text-showing and text-positioning operators; it reports whether it knew the operator.
+// textOp handles the text-showing and text-positioning operators, it reports whether it knew the operator.
 func (p *pageReader) textOp(op string, args []pdf.Value) bool {
 	return p.moveOp(op, nums(args)) || p.showOp(op, args)
 }
@@ -316,7 +316,7 @@ func (p *pageReader) showArray(a pdf.Value) {
 	}
 }
 
-// stateOp handles the state operators; it reports whether it knew the operator.
+// stateOp handles the state operators, it reports whether it knew the operator.
 func (p *pageReader) stateOp(op string, args []pdf.Value) bool {
 	n := nums(args)
 	return p.graphicsOp(op, n) || p.textStateOp(op, args, n)

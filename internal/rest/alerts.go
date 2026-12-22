@@ -34,7 +34,7 @@ func (g *API) alertsOf(c *call) (*alerts.Alerts, error) {
 	return g.D.Alerts.For(c.ctx, scoped(c.ctx))
 }
 
-// alertErr maps the alerts domain's refusals to 403; the rest go through classify.
+// alertErr maps the alerts domain's refusals to 403, the rest go through classify.
 func alertErr(err error) error {
 	if errors.Is(err, alerts.ErrForbidden) {
 		return status(http.StatusForbidden, "%s", err.Error())
@@ -42,7 +42,7 @@ func alertErr(err error) error {
 	return err
 }
 
-// alertScan answers POST /ui/team/alerts/scan; today moves the clock for end dates.
+// alertScan answers POST /ui/team/alerts/scan, today moves the clock for end dates.
 func (g *API) alertScan(c *call) (any, error) {
 	today := c.q("today", "")
 	if today != "" {
@@ -73,7 +73,7 @@ func (g *API) alertScan(c *call) (any, error) {
 	return map[string]any{"events": r.Events, "alerts": r.Alerts, "by_kind": by}, nil
 }
 
-// idsIn is a body naming alerts; none means all.
+// idsIn is a body naming alerts. None means all.
 type idsIn struct {
 	IDs []string `json:"ids"`
 }
@@ -244,7 +244,7 @@ func (g *API) alertState(c *call) (any, error) {
 	return map[string]any{"id": c.path("id"), "state": *in.State}, nil
 }
 
-// alertSnooze answers POST /ui/team/alerts/{id}/snooze; 0 days wakes it up.
+// alertSnooze answers POST /ui/team/alerts/{id}/snooze, 0 days wakes it up.
 func (g *API) alertSnooze(c *call) (any, error) {
 	in := struct {
 		Days int `json:"days"`

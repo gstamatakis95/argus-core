@@ -41,7 +41,7 @@ func newWorld(seed int64) *world {
 	return w
 }
 
-// class, role and node name things; the prefix keeps worlds apart.
+// class, role and node name things. The prefix keeps worlds apart.
 func (w *world) class(i int) string { return fmt.Sprintf("%sC%d", w.pre, i) }
 
 // role names a relation.

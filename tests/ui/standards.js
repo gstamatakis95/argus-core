@@ -54,7 +54,7 @@ const check = (name, ok, detail = "") => { console.log(`${ok ? "ok  " : "FAIL"} 
   check("the list shows it as decided", await row("account").locator(".al-chip.accepted").count() === 1);
   check("the selection moved to the next open suggestion", !/schema.*account.*Organization/.test(await page.locator(".al-sentence").innerText()) && await page.locator(".al-row .cell.cur .al-chip.suggested").count() === 1);
 
-  // ---- change the relation of a proposal before accepting; reject; no equivalent; undo ----
+  // ---- change the relation of a proposal before accepting, reject, no equivalent, undo ----
   await row("person").locator(".cell").first().click(); await settle();
   await page.locator(".al-sentence .relbtn").click(); await page.getByRole("menuitem", { name: /is nearly the same as/ }).click(); await settle(200);
   await page.keyboard.press("a"); await settle(700);

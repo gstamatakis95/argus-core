@@ -1,7 +1,7 @@
 // The review order of active.py (acquisition): each unchecked fact is scored by the chance it is wrong times what
 // hangs on it, by how much one verdict on it would teach the model about the other unchecked facts (the expected
 // reduction of their predictive variance) and by trouble already known. The first page is picked greedily, each
-// pick treated as answered, so a page is not fifteen copies of one question; every n-th place is a spot check
+// pick treated as answered, so a page is not fifteen copies of one question. Every n-th place is a spot check
 // drawn at random, so the queue also learns how right the rest is.
 
 package review

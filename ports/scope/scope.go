@@ -13,7 +13,7 @@ type Scope = scope.Scope
 // Default is the scope of a single-user run.
 var Default = scope.Default
 
-// New checks and returns a scope; empty parts take the defaults.
+// New checks and returns a scope. Empty parts take the defaults.
 func New(tenant, namespace string) (Scope, error) {
 	return scope.New(tenant, namespace)
 }

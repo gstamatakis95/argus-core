@@ -62,7 +62,7 @@ type feature struct {
 	w float32
 }
 
-// One embeds one text; an empty text gets the first unit vector, never the zero vector.
+// One embeds one text. An empty text gets the first unit vector, never the zero vector.
 func (h *HashEmbedder) One(text string) []float32 {
 	v := make([]float32, h.dims)
 	words := textutil.Words(camelRe.ReplaceAllString(text, "$1 $2"))

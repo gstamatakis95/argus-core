@@ -116,7 +116,7 @@ message ListAlertsResponse {
   int32 watches = 5;
   bool member = 6;
 }
-// state: open or done; read marks it read; snoozed hides it for snooze_days (0 wakes it, default 1) or until
+// state: open or done, read marks it read, snoozed hides it for snooze_days (0 wakes it, default 1) or until
 // snooze_until.
 message SetStateRequest {
   argus.common.v1.Scope scope = 1;
@@ -136,7 +136,7 @@ message WatchingResponse {
   repeated KeyProperty properties = 3;
   bool member = 4;
 }
-// today moves the clock for end dates; since replays the version log from a past transaction time; if_changed
+// today moves the clock for end dates, since replays the version log from a past transaction time, if_changed
 // skips the scan when nothing was written since the last one.
 message ScanRequest {
   argus.common.v1.Scope scope = 1;

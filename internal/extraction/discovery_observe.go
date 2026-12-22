@@ -29,7 +29,7 @@ func (d *Discovery) sigType(label string) string {
 	return k
 }
 
-// pkey is the observation key of a fact's predicate; empty for a type statement.
+// pkey is the observation key of a fact's predicate, empty for a type statement.
 func (d *Discovery) pkey(f *RawFact) string {
 	key := PredKey(f.Predicate)
 	if key == "" || typeStatement(key) {
@@ -232,7 +232,7 @@ func (d *Discovery) typeEv(label, ek string, dx *DocExtraction, start, end int, 
 }
 
 // canonicalize asks a consolidating backend, in two global passes, which type words and which predicate wordings
-// mean the same thing. The answers add merge edges, parent hints and literal-valued type words; evidence
+// mean the same thing. The answers add merge edges, parent hints and literal-valued type words, evidence
 // thresholds still apply.
 func (d *Discovery) canonicalize(ctx context.Context, dxs []*DocExtraction, samples []int) {
 	d.typeCanon, d.typeParent = map[string]string{}, map[string]string{}

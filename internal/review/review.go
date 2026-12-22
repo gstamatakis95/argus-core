@@ -3,7 +3,7 @@
 // proposals), the work queue ordered by what a person's minute is worth, and the learner that re-scores unchecked
 // facts from every verdict.
 //
-// Nothing here is a gate. Agent output is live the moment it lands; a tag or a verdict corrects it afterwards and
+// Nothing here is a gate. Agent output is live the moment it lands. A tag or a verdict corrects it afterwards and
 // locks what a person decided against later agent runs. The optional gated mode (settings review.mode = gated,
 // review.commit_threshold) is read by the producers through Mode. The domain reaches the facts and entities
 // through the Graph port (the knowledge domain) and the ontology through the Schema port (the registry domain).
@@ -99,7 +99,7 @@ type Schema interface {
 	OpConfidence(ctx context.Context) (map[string]float64, error)
 }
 
-// Options are the seams of a Review; a nil port leaves out what needs it.
+// Options are the seams of a Review. A nil port leaves out what needs it.
 type Options struct {
 	Graph  Graph
 	Schema Schema

@@ -23,7 +23,7 @@ type WatchIn struct {
 	Kinds      []string
 }
 
-// WatchPatch changes a watch; nil fields stay.
+// WatchPatch changes a watch, nil fields stay.
 type WatchPatch struct {
 	Scope      *string
 	Properties *[]string
@@ -146,7 +146,7 @@ func (a *Alerts) Watch(ctx context.Context, actor string, in WatchIn) (store.Row
 		in.Scope = "all"
 	}
 	if !slices.Contains([]string{"entity", "class", "property", "fact"}, in.Kind) || !validScope(in.Scope) {
-		return nil, invalid("kind is entity, class, property or fact; scope is all, key or custom")
+		return nil, invalid("kind is entity, class, property or fact. scope is all, key or custom")
 	}
 	l, err := a.base(ctx)
 	if err != nil {

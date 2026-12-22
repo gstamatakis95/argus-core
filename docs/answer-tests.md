@@ -20,6 +20,14 @@ The worst check decides. A question is only right when every check was graded an
 
 There are four ways to add questions: by hand on the **Answer tests** screen, from a CSV or JSON file, with **Save as test** under an answer on the Ask screen, or from a wrong answer that an agent reported and you accepted.
 
+A CSV file names its columns in the first row. Only `question` is needed. The others are `answer`, `statements`, `facts`, `unknown`, `as_of`, `tags` and `about`. A fact is written as subject, property and value with bars between them.
+
+```csv
+question,answer,facts,unknown
+Which plan is Acme Corp on?,Acme Corp is on Summit.,Acme Corp | subscribes to | Summit,
+Who founded Acme Corp?,,,yes
+```
+
 ## Run it
 
 Choose a namespace and start. Each question is a job of its own, so a long run survives a restart. A run has a budget, 1 dollar unless you say otherwise. When it is spent, argus words its answers by rules, the free checks go on and the rest is marked "not graded". A call to a model that is already under way is still paid, so a run can end slightly above its budget.

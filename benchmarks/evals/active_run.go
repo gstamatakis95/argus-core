@@ -1,5 +1,5 @@
 // The review sessions of the active-review evaluation: each ordering reviews a budget of facts, the learner is
-// fitted on the verdicts, and what is left is scored; then the worlds are pooled and the gates checked.
+// fitted on the verdicts, and what is left is scored, then the worlds are pooled and the gates checked.
 
 package evals
 

@@ -11,7 +11,7 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/search"
 )
 
-// a and b are two scopes of two tenants; c is another namespace of a's tenant.
+// a and b are two scopes of two tenants, c is another namespace of a's tenant.
 var (
 	a = search.Scope{Tenant: "ta", Namespace: "n1"}
 	b = search.Scope{Tenant: "tb", Namespace: "n1"}

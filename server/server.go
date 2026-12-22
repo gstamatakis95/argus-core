@@ -2,7 +2,7 @@
 // HTTP handler (gRPC, gRPC-Web, Connect JSON, the REST API, the workbench and MCP), with the work that goes on
 // beside it. cmd/argus is this package with core's defaults. A platform embeds it and plugs in where search
 // documents and files live (ports/search, ports/blob), who may call (ports/access) and what it sends to its
-// telemetry (ports/telemetry); everything else is core's.
+// telemetry (ports/telemetry). Everything else is core's.
 package server
 
 import (
@@ -30,7 +30,7 @@ import (
 	"github.com/gstamatakis95/argus-core/workbench"
 )
 
-// Options are the choices of one process; the zero value of each is core's default.
+// Options are the choices of one process. The zero value of each is core's default.
 type Options struct {
 	// DatabaseURL is the Postgres database every domain has a schema in (required).
 	DatabaseURL string
@@ -171,7 +171,7 @@ func (s *Server) Relay(ctx context.Context, every time.Duration) error {
 	return s.d.Search.Relay(ctx, every)
 }
 
-// RelayOnce refreshes every scope once; it returns how many documents were rewritten and the longest lag left.
+// RelayOnce refreshes every scope once. It returns how many documents were rewritten and the longest lag left.
 func (s *Server) RelayOnce(ctx context.Context) (int, float64, error) {
 	return s.d.Search.RelayOnce(ctx)
 }

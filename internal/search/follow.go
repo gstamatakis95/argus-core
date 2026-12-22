@@ -37,7 +37,7 @@ type Follower struct {
 	state map[scope.Scope]*followState
 }
 
-// followState is where one scope's index stands; mu is held while the scope is refreshed or rebuilt.
+// followState is where one scope's index stands, mu is held while the scope is refreshed or rebuilt.
 type followState struct {
 	port.State
 	mu      sync.Mutex
@@ -46,7 +46,7 @@ type followState struct {
 	checked time.Time
 }
 
-// NewFollower makes a follower over an index; d, when set, keeps the cursor in the search schema and the lock that
+// NewFollower makes a follower over an index, d, when set, keeps the cursor in the search schema and the lock that
 // lets one process at a time write a shared index.
 func NewFollower(ix Index, d db.DB) *Follower {
 	return &Follower{Index: ix, DB: d, state: map[scope.Scope]*followState{}}
@@ -71,7 +71,7 @@ func (f *Follower) forget(s scope.Scope) {
 	delete(f.state, s)
 }
 
-// Refresh applies what changed since the last refresh; cheap when nothing did: a new version in the log is seen
+// Refresh applies what changed since the last refresh. Cheap when nothing did: a new version in the log is seen
 // at once (read your own writes), a change of the schema within two seconds, and with force at once.
 func (f *Follower) Refresh(ctx context.Context, p *Projector, force bool) (map[string]int, error) {
 	s := p.X.K.Scope()
@@ -185,7 +185,7 @@ func (f *Follower) Rebuild(ctx context.Context, p *Projector, kinds []string) (m
 	return out, err
 }
 
-// rebuild builds kinds from the rows; the cursor is taken first, so nothing written meanwhile is missed. Building
+// rebuild builds kinds from the rows. The cursor is taken first, so nothing written meanwhile is missed. Building
 // some kinds only leaves the cursor where it was.
 func (f *Follower) rebuild(ctx context.Context, p *Projector, st *followState, kinds []string) (map[string]int, error) {
 	next, err := f.standing(ctx, p)

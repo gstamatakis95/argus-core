@@ -1,6 +1,6 @@
 // DialogRE (Yu et al., ACL 2020): relation extraction from multi-party dialogue, 36 relation types. Licence:
-// "intended for non-commercial research purpose only"; the data is downloaded for evaluation, never
-// redistributed. The standard setting gives the argument pairs of each dialogue (targeted extraction); the
+// "intended for non-commercial research purpose only". The data is downloaded for evaluation, never
+// redistributed. The standard setting gives the argument pairs of each dialogue (targeted extraction). The
 // end_to_end setting reads the dialogue with the schema only and projects its triples on the pairs. Both are
 // scored with micro F1 over the 36 relations.
 

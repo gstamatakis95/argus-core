@@ -36,7 +36,7 @@ var _ tool.Set = graphTools{}
 // graphTools offers what the routes serve to agents.
 type graphTools struct{ g *API }
 
-// graphArgs are the arguments of every tool here; each tool reads its own.
+// graphArgs are the arguments of every tool here. Each tool reads its own.
 type graphArgs struct {
 	Query    string
 	History  bool

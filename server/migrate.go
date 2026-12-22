@@ -31,7 +31,7 @@ type schema struct {
 	fs   []fs.FS
 }
 
-// schemas lists every schema; a domain's own migrations come after the store's base.
+// schemas lists every schema. A domain's own migrations come after the store's base.
 func schemas() []schema {
 	base := store.Migrations()
 	return []schema{

@@ -41,7 +41,7 @@ func (m *MemOntology) AddClass(c Class) *MemOntology {
 	return m
 }
 
-// AddProperty adds or replaces a property; cardinality defaults to many.
+// AddProperty adds or replaces a property, cardinality defaults to many.
 func (m *MemOntology) AddProperty(p Property) *MemOntology {
 	m.mu.Lock()
 	defer m.mu.Unlock()

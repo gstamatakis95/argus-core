@@ -50,6 +50,6 @@ buf lint && buf generate                       # generated code is current
 go vet ./... && golangci-lint run ./... && go run ./tools/gostyle .
 go test -race ./...
 UI_PG_URL=postgres://... tools/ui-suites.sh    # argus demo per suite: needs Go, psql, Node and Playwright (NODE_PATH)
-go run ./tools/diagrams -check && go run ./tools/prose docs README.md AGENTS.md benchmarks/README.md
+go run ./tools/diagrams -check && go run ./tools/prose .
 go run ./benchmarks                            # every offline suite against the committed results, about a minute
 ```

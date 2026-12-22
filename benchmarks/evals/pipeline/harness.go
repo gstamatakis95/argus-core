@@ -390,7 +390,7 @@ func (h *Harness) Stability(g *Gold, cfg Config) (M, error) {
 	out := M{"runs": cfg.StabilityRuns, "class_jaccard": same.classes(), "run_sets": same.lists(),
 		"edge_jaccard": same.edges(), "subsample_class_jaccard": nil, "subsample_edge_jaccard": nil}
 	method := "gate: same train corpus, shuffled order, fresh model samples for runs after the first, " +
-		"label-level class and edge sets; subsample: 85% samples"
+		"label-level class and edge sets, subsample: 85% samples"
 	if cfg.Subsample {
 		out["subsample_class_jaccard"], out["subsample_edge_jaccard"] = sub.classes(), sub.edges()
 	}

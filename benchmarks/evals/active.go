@@ -1,7 +1,7 @@
 // Does the active review order earn its keep? Synthetic corpora are read by
 // the agents, a reviewer who knows the gold answers works through a queue a batch at a time, and each ordering is
 // scored by how fast it finds the wrong facts and how well the confidence fits the facts nobody has looked at.
-// Natural worlds use the rule-based extractor as it is; noisy worlds wrap it so that some facts are corrupted on
+// Natural worlds use the rule-based extractor as it is, noisy worlds wrap it so that some facts are corrupted on
 // purpose, more often for some wordings, while their stated confidence barely moves.
 
 package evals
@@ -52,7 +52,7 @@ func unitHash(parts ...any) float64 {
 
 // Noisy is the rule-based extractor made to be wrong in patches: a fact is corrupted with probability base, times
 // hardMult when the first word of its predicate is one of the seed's hard words, times hedgedMult when it is not a
-// plain assertion. A relation moves to another entity nearby, a value changes a digit, else the status flips; the
+// plain assertion. A relation moves to another entity nearby, a value changes a digit, else the status flips. The
 // stated confidence drops by 0.15 for a third of them.
 type Noisy struct {
 	*extraction.Heuristic

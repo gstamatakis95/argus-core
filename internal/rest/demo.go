@@ -31,14 +31,14 @@ type DemoOptions struct {
 	Log      func(format string, args ...any)
 }
 
-// Demo fills an empty scope with the sample corpus and the demo team; a scope with documents is left as it is.
+// Demo fills an empty scope with the sample corpus and the demo team. A scope with documents is left as it is.
 func (d *Domains) Demo(ctx context.Context, o DemoOptions) error {
 	if o.Log == nil {
 		o.Log = func(string, ...any) {}
 	}
 	if n, err := d.Docs.Count(ctx, documents.Query{}); err != nil || n > 0 {
 		if n > 0 {
-			o.Log("this database already has documents; serving it as it is")
+			o.Log("this database already has documents, serving it as it is")
 		}
 		return err
 	}
@@ -93,7 +93,7 @@ func (d *Domains) demoGoldSet(ctx context.Context, o DemoOptions) error {
 	return nil
 }
 
-// demoCorpus ingests the gold set's documents and runs discovery and population; it returns where each gold
+// demoCorpus ingests the gold set's documents and runs discovery and population. It returns where each gold
 // piece landed, for the known answers of the learning demo.
 func (d *Domains) demoCorpus(ctx context.Context, o DemoOptions) (*demoGold, error) {
 	if o.Domain != "saas_support" && o.Domain != "insurance_claims" {

@@ -56,7 +56,7 @@ func Register(name string, factory func() (Sink, error)) {
 	sinks[name] = factory
 }
 
-// Configure switches to the named sink; an unknown or failing sink falls back to none with a warning.
+// Configure switches to the named sink. An unknown or failing sink falls back to none with a warning.
 func Configure(name string) {
 	mu.Lock()
 	defer mu.Unlock()
@@ -65,13 +65,13 @@ func Configure(name string) {
 	}
 	f, ok := sinks[name]
 	if !ok {
-		slog.Warn("unknown telemetry sink; telemetry is off", "sink", name)
+		slog.Warn("unknown telemetry sink, telemetry is off", "sink", name)
 		current = Null{}
 		return
 	}
 	s, err := f()
 	if err != nil {
-		slog.Warn("telemetry sink failed to start; telemetry is off", "sink", name, "err", err)
+		slog.Warn("telemetry sink failed to start, telemetry is off", "sink", name, "err", err)
 		s = Null{}
 	}
 	current = s
@@ -141,7 +141,7 @@ func Timed(name string, start time.Time, tags map[string]string) {
 	Histogram(name, time.Since(start).Seconds(), tags)
 }
 
-// Span starts a trace span; call the returned function with the outcome when it ends.
+// Span starts a trace span. Call the returned function with the outcome when it ends.
 func Span(ctx context.Context, name, resource string, tags map[string]string) (context.Context, func(err error)) {
 	cut := map[string]string{}
 	for k, v := range tags {
@@ -172,7 +172,7 @@ func Call(ctx context.Context, c LLMCall) {
 	Current().LLM(ctx, c)
 }
 
-// AddGaugeSource registers a function that reports gauges; sinks that poll call every source once a minute.
+// AddGaugeSource registers a function that reports gauges, sinks that poll call every source once a minute.
 func AddGaugeSource(fn func()) {
 	mu.Lock()
 	defer mu.Unlock()

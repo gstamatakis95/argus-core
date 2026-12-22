@@ -15,7 +15,7 @@ import (
 
 var _ SchemaMigrator = KnowledgeGraph{}
 
-// MigrateSchema applies the instance side of schema ops; retype calls back for each entity a person must type.
+// MigrateSchema applies the instance side of schema ops, retype calls back for each entity a person must type.
 func (g KnowledgeGraph) MigrateSchema(ctx context.Context, ops []registry.Op, o *registry.Ontology,
 	retype func(context.Context, string, map[string]any) error) (map[string]any, error) {
 	k, err := g.k(ctx)

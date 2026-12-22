@@ -105,7 +105,7 @@ func (r *reader) note(rdf.Triple) error {
 
 // imports says that other documents are not fetched.
 func (r *reader) imports(rdf.Triple) error {
-	return fmt.Errorf("other documents are not fetched; import that one by itself")
+	return fmt.Errorf("other documents are not fetched, import that one by itself")
 }
 
 // characteristics gives the characteristic each type of property stands for.
@@ -186,7 +186,7 @@ func (r *reader) equivalent(t rdf.Triple) error {
 	return err
 }
 
-// defined reads an expression that stands directly on a named class; on a blank node it is part of an axiom.
+// defined reads an expression that stands directly on a named class. On a blank node it is part of an axiom.
 func (r *reader) defined(t rdf.Triple) error {
 	if t.S.Kind == rdf.BNode {
 		return nil
@@ -305,7 +305,7 @@ func (r *reader) sameProperty(t rdf.Triple) error {
 	return err
 }
 
-// inverse reads owl:inverseOf between two properties; on a blank node it is an expression.
+// inverse reads owl:inverseOf between two properties. On a blank node it is an expression.
 func (r *reader) inverse(t rdf.Triple) error {
 	if t.S.Kind == rdf.BNode {
 		return nil

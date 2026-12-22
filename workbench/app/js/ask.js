@@ -137,7 +137,7 @@ function Evidence({ c, turn, hot, setHot }) {
         <${Status} status=${c.review}/><${Conf} value=${c.confidence}/>
         ${c.state === "pending" && html`<span class="tag">held for review</span>`}
       </div>
-      ${c.evidence.length ? c.evidence.map(e => html`<${Quote} ev=${{ ...e, context: null }} factId=${c.id}/>`) : html`<p class="faint small" style="margin-top:4px">A person entered this fact; it has no source quote.</p>`}
+      ${c.evidence.length ? c.evidence.map(e => html`<${Quote} ev=${{ ...e, context: null }} factId=${c.id}/>`) : html`<p class="faint small" style="margin-top:4px">A person entered this fact. It has no source quote.</p>`}
       <div class="acts small">
         ${c.evidence_count > c.evidence.length && html`<span class="faint">${c.evidence_count - c.evidence.length} more ${c.evidence_count - c.evidence.length === 1 ? "quote" : "quotes"}</span>`}
         <button class="link" onClick=${() => setHist(true)}>Every belief we held about this</button>
@@ -213,10 +213,10 @@ function Welcome({ onAsk, s }) {
     <ol class="how" aria-label="How an answer is made">
       <li><b>Reads the question</b><span>Finds the entities and properties you name, and the time you mean on each axis.</span></li>
       <li><b>Reads the graph at that point</b><span>The same facts every screen shows, as they held then and as we knew them then.</span></li>
-      <li><b>Cites every statement</b><span>Each sentence carries the number of a fact; each fact shows its source quotes.</span></li>
+      <li><b>Cites every statement</b><span>Each sentence carries the number of a fact. Each fact shows its source quotes.</span></li>
     </ol>
     ${s.data && s.data.questions.length > 0 && html`<div class="starters">${s.data.questions.map(x => html`<button onClick=${() => onAsk(x.q)}><span class="grp">${x.group}</span><span class="txt">${x.q}</span></button>`)}</div>`}
-    ${s.data && !s.data.questions.length && html`<div class="panel empty"><b>The graph is empty</b>Load sources first; then questions about them can be answered here.</div>`}
+    ${s.data && !s.data.questions.length && html`<div class="panel empty"><b>The graph is empty</b>Load sources first, then questions about them can be answered here.</div>`}
   </div>`;
 }
 

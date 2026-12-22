@@ -1,6 +1,6 @@
 // Deciding review items (review.decide_item): accept, reject, edit or defer. A fact item commits, rejects or
-// corrects the fact; a retype item moves the entity; a duplicate item merges or keeps apart; a contradiction item
-// retires the older fact or keeps both; a lock-conflict item applies the agent's op as a person's or remembers
+// corrects the fact, a retype item moves the entity. A duplicate item merges or keeps apart. A contradiction item
+// retires the older fact or keeps both. A lock-conflict item applies the agent's op as a person's or remembers
 // that it was refused, and so does a planned-conflict item.
 
 package review
@@ -35,7 +35,7 @@ func isUserError(err error) bool {
 		errors.Is(err, knowledge.ErrInvalid) || errors.As(err, &ke) || errors.As(err, &oe)
 }
 
-// Item reads one review item; nil when there is none.
+// Item reads one review item, nil when there is none.
 func (r *Review) Item(ctx context.Context, id string) (store.Row, error) {
 	return r.st.Get(ctx, Items, id)
 }

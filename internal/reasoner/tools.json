@@ -1,7 +1,7 @@
 [
  {
   "name": "is_a",
-  "description": "Whether every member of a class, or one entity, belongs to another class, with a proof in plain words. It follows the hierarchy, definitions and stated facts by rules; no model is called. \"unknown\" means that nothing says so and nothing rules it out: it is not a no.",
+  "description": "Whether every member of a class, or one entity, belongs to another class, with a proof in plain words. It follows the hierarchy, definitions and stated facts by rules. No model is called. \"unknown\" means that nothing says so and nothing rules it out: it is not a no.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -100,7 +100,7 @@
  },
  {
   "name": "why_not",
-  "description": "Why something is not known to hold: single statements that would make it follow, the ones with the fewest side effects first, or the contradiction that rules it out. Nothing is written; the statements are suggestions for a person.",
+  "description": "Why something is not known to hold: single statements that would make it follow, the ones with the fewest side effects first, or the contradiction that rules it out. Nothing is written. The statements are suggestions for a person.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -167,7 +167,7 @@
    "properties": {
     "shapes": {
      "type": "string",
-     "description": "More shapes to check, SHACL Core in Turtle. The prefixes sh, ont, id, xsd, rdf, rdfs and owl are known; ont:Customer names a class or relation by label, with underscores for spaces."
+     "description": "More shapes to check, SHACL Core in Turtle. The prefixes sh, ont, id, xsd, rdf, rdfs and owl are known, ont:Customer names a class or relation by label, with underscores for spaces."
     },
     "names": {
      "type": "array",

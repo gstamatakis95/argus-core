@@ -1,5 +1,5 @@
 -- The settings domain's table (schema "settings"): every saved version of a namespace's settings, newest last. The
--- latest row is the namespace layer; the older rows are its history.
+-- latest row is the namespace layer. The older rows are its history.
 
 -- +goose Up
 CREATE TABLE namespace_settings (

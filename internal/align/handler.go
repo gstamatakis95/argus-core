@@ -1,4 +1,4 @@
-// The AlignService handler (the port of lab/http/align.py): every call is bound to the caller's scope; unknown
+// The AlignService handler (the port of lab/http/align.py): every call is bound to the caller's scope. Unknown
 // elements and terms are not found, refused decisions are invalid arguments, and writes under a time-travel view
 // fail a precondition.
 
@@ -99,7 +99,7 @@ func (s *Service) View(ctx context.Context, req *connect.Request[alignv1.ViewReq
 	return connect.NewResponse(viewMsg(v)), nil
 }
 
-// Refresh runs the matcher again; decided rows are kept.
+// Refresh runs the matcher again. Decided rows are kept.
 func (s *Service) Refresh(ctx context.Context, req *connect.Request[alignv1.RefreshRequest]) (
 	*connect.Response[alignv1.RefreshResponse], error) {
 	a, ctx, err := s.bind(ctx, req.Msg.GetScope())

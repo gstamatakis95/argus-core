@@ -66,7 +66,7 @@ func (s *Server) ReadFile(ctx context.Context, sc search.Scope, f File) (map[str
 }
 
 // Gauges reports what the knowledge base holds, over every scope, as the argus.kb gauges. A process that serves can
-// hand it to telemetry.AddGaugeSource; one process per database is enough.
+// hand it to telemetry.AddGaugeSource. One process per database is enough.
 func (s *Server) Gauges(ctx context.Context) error {
 	return s.d.Gauges(ctx)
 }

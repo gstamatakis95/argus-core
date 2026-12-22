@@ -181,7 +181,7 @@ func TestRefusalHasNoStructuredAnswer(t *testing.T) {
 	}
 }
 
-// TestTransientErrors marks 429 and 529 transient with the upstream's Retry-After; 400 is not transient.
+// TestTransientErrors marks 429 and 529 transient with the upstream's Retry-After, 400 is not transient.
 func TestTransientErrors(t *testing.T) {
 	cases := []struct {
 		status    int

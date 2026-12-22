@@ -1,6 +1,6 @@
 // The ontology as search and ask read it: classes and properties with their labels, aliases and definitions, the
 // class tree and the same ordering rules as Python's ontology (active elements sorted by label). The registry domain
-// supplies it through the Registry port; StaticRegistry serves tests and a process without the registry.
+// supplies it through the Registry port, StaticRegistry serves tests and a process without the registry.
 
 package search
 
@@ -48,7 +48,7 @@ type Schema struct {
 	version string
 }
 
-// NewSchema builds a schema; status defaults to accepted and cardinality to many.
+// NewSchema builds a schema, status defaults to accepted and cardinality to many.
 func NewSchema(version string, classes []Class, props []Property) *Schema {
 	s := &Schema{classes: map[string]Class{}, props: map[string]Property{}, version: version}
 	for _, c := range classes {

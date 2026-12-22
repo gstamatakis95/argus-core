@@ -1,4 +1,4 @@
--- The job queue, in its own schema (argus_ops). Change it only by a new numbered migration. Bytes never sit in a job; blob_key names
+-- The job queue, in its own schema (argus_ops). Change it only by a new numbered migration. Bytes never sit in a job, blob_key names
 -- them in blob storage (S3 on the platform, a folder locally). A job is waiting (its blob is not uploaded yet),
 -- ready, running under a lease, done, or dead after its last attempt. claim_jobs() is the one way to take work:
 -- claims are serialised by an advisory lock, oldest first, at most one job per tenant per claim and never more

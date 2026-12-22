@@ -20,7 +20,7 @@ type Cmp struct {
 	Val any
 }
 
-// Eq is col = v; with a nil value it is col IS NULL.
+// Eq is col = v. With a nil value it is col IS NULL.
 func Eq(col string, v any) Expr {
 	if v == nil {
 		return IsNull(col)
@@ -93,7 +93,7 @@ type OneOf struct {
 	Vals  []any
 }
 
-// In is col IN (vals); an empty list matches nothing.
+// In is col IN (vals). An empty list matches nothing.
 func In[T any](col string, vals ...T) Expr {
 	xs := make([]any, len(vals))
 	for i, v := range vals {
@@ -133,10 +133,10 @@ type Junction struct {
 	Items []Expr
 }
 
-// And holds when every part holds; nil parts are skipped and no parts means true.
+// And holds when every part holds, nil parts are skipped and no parts means true.
 func And(items ...Expr) Expr { return Junction{Items: compact(items)} }
 
-// Or holds when one part holds; no parts means false.
+// Or holds when one part holds. No parts means false.
 func Or(items ...Expr) Expr { return Junction{Any: true, Items: compact(items)} }
 
 // compact drops nil expressions.
@@ -215,7 +215,7 @@ func compareNullable(a, b any) int {
 	return d
 }
 
-// Filter keeps the rows an expression matches; a nil expression keeps all.
+// Filter keeps the rows an expression matches. A nil expression keeps all.
 func Filter(rows []Row, e Expr) []Row {
 	if e == nil {
 		return rows

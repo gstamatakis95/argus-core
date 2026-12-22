@@ -96,7 +96,7 @@ const check = (name, ok, detail = "") => { console.log(`${ok ? "ok  " : "FAIL"} 
   await snap("timeline-pinned");
   await page.click("text=Unpin");
 
-  // a node opens its story; a bar opens the history of the fact
+  // a node opens its story, a bar opens the history of the fact
   await page.click(".tl-axis.tx .tl-value .btn"); await page.waitForTimeout(400);
   const busy = film.nodes.filter(x => x.class_id === "Account").sort((a, b) => film.facts.filter(f => f.s === b.id).length - film.facts.filter(f => f.s === a.id).length)[0];
   const pos = await page.evaluate(id => document.querySelector(".tl-stage canvas").__stage.at(id), busy.id);
