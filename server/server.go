@@ -43,7 +43,7 @@ type Options struct {
 	Blobs blob.Store
 	// Static is the workbench (the copy built into the binary).
 	Static fs.FS
-	// Token, when set, is the bearer token the routes under /ui need.
+	// Token, when set, is the bearer token the routes under /ui need, and the RPCs too when Authenticator is nil.
 	Token string
 	// Scope names the tenant and namespace of a REST or MCP request (LabScope).
 	Scope func(r *http.Request) (search.Scope, error)
@@ -117,6 +117,9 @@ func (s *Server) Handler() http.Handler {
 	srv.Mux.Handle("/mcp", s.scoped("/mcp", argusmcp.Handler(s.mcp())))
 	srv.Mux.HandleFunc("GET /readyz", s.ready)
 	var h http.Handler = srv.Mux
+	if s.o.Authenticator == nil {
+		h = gw.GuardRPC(h)
+	}
 	if s.o.Wrap != nil {
 		h = s.o.Wrap(h)
 	}

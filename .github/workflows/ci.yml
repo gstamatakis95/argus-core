@@ -1,7 +1,7 @@
 # CI for argus-core.
 #
 #   core  installs the package alone, checks the boundary, runs the suite, the contract snapshots and the offline gates.
-#   ui    the 11 workbench browser suites, each against a fresh `argus demo` on its own Postgres database (Playwright, Chromium).
+#   ui    the 12 workbench browser suites, each against a fresh `argus demo` on its own Postgres database (Playwright, Chromium).
 #   go    the Go port (docs/23): generated code is current, vet, lint (tools/gostyle too) and tests on Postgres.
 #   docs  D2 diagrams and charts are current (tools/diagrams.py).
 #

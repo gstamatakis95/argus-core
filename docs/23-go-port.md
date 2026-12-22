@@ -234,7 +234,7 @@ Versions are kept in schema `settings` behind the same row-level scope wall as e
 After this PR, the domains are ported in parallel, one PR each. A domain is done when four checks pass:
 
 1. Its ported tests pass, both pytest cases rewritten in Go and the original pytest run against the Go gateway.
-2. The workbench's 11 browser suites pass against the Go gateway.
+2. The workbench's browser suites pass against the Go gateway.
 3. The offline evaluation baselines are met.
 4. The heuristic backend gives the same output from Go as from Python on the evaluation corpora.
 
@@ -242,7 +242,7 @@ The Python package is deleted only after every domain passes.
 
 ## Where the port stands
 
-`argus demo` seeds the same data sets as `ontosvc demo` (`--domain saas_support | insurance_claims | knowledge | temporal`, and `--backdate` for the temporal one). The 11 browser suites run against it in CI (`tools/ui-suites.sh`, one fresh Postgres database per suite).
+`argus demo` seeds the same data sets as `ontosvc demo` (`--domain saas_support | insurance_claims | knowledge | temporal`, and `--backdate` for the temporal one). The 12 browser suites run against it in CI (`tools/ui-suites.sh`, one fresh Postgres database per suite).
 
 The gateway serves 158 of the 160 routes in `contracts/ui-api.openapi.json`. The two that are left, `POST /temporal/sparql` and `POST /competency-questions/run`, need a SPARQL engine. No screen uses them, but the Python package stays until they are served or dropped on purpose. Competency questions can already be stored and listed.
 
