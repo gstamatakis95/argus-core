@@ -200,14 +200,14 @@ func (f *follower) gone(ctx context.Context, changes []documents.Change) error {
 	if err != nil || len(rows) == len(ids) {
 		return err
 	}
+	got, err := f.b.k.SourcesRemoved(ctx, ids, c.SourceRef, c.ByKind, c.By, c.Purged)
+	if err != nil {
+		return err
+	}
 	if f.s.Gone != nil {
 		if err := f.s.Gone(ctx, ids); err != nil {
 			return err
 		}
-	}
-	got, err := f.b.k.SourcesRemoved(ctx, ids, c.SourceRef, c.ByKind, c.By, c.Purged)
-	if err != nil {
-		return err
 	}
 	for _, id := range ids {
 		if err := f.m.put(ctx, id, store.Row{"source_ref": c.SourceRef, "state": stateGone, "extracted": nil,
@@ -255,7 +255,13 @@ func (f *follower) arrived(ctx context.Context, c documents.Change) error {
 	if err != nil {
 		return err
 	}
-	if row == nil || store.Str(row, "stamp") != d.Stamp || store.Str(row, "state") == stateGone {
+	back := store.Str(row, "state") == stateGone
+	if back && f.s.Returned != nil {
+		if err := f.s.Returned(ctx, []string{c.DocID}); err != nil {
+			return err
+		}
+	}
+	if row == nil || back || store.Str(row, "stamp") != d.Stamp {
 		if err := f.remember(ctx, d, row == nil); err != nil {
 			return err
 		}
