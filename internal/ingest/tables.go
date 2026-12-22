@@ -29,8 +29,8 @@ var Documents = &store.Table{Name: "documents", Hashed: []string{"body"}, ValidO
 	Defaults: store.Row{"revision": 1, "status": "chunked"},
 	Unique:   [][]string{{"source_ref", "revision"}}, Columns: store.Cols(
 		"id", store.Text, "source_type", store.Text, "source_ref", store.Text, "title", store.Text,
-		"revision", store.Integer, "body", store.Text, "meta", store.JSON, "status", store.Text, "created_at",
-		store.Text)}
+		"revision", store.Integer, "body", store.Text, "meta", store.JSON, "status", store.Text,
+		"created_at", store.Stamp)}
 
 // Segments are the speaker turns, page sections and tables of a document, as offsets into its body.
 var Segments = &store.Table{Name: "segments", ValidOf: docValid, Index: []string{"doc_id"}, Columns: store.Cols(

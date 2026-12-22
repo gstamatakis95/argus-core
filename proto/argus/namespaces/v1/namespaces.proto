@@ -1,0 +1,68 @@
+// The namespaces of a tenant. A namespace is one knowledge graph: its ontology, sources, facts, reviews, settings and
+// their whole history. Clone copies one into new ones, as it is known now or as it was known at earlier moments, one new
+// namespace per moment. A clone is a namespace like any other: from then on the two sides change apart.
+syntax = "proto3";
+
+package argus.namespaces.v1;
+
+import "argus/common/v1/common.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/namespaces/v1;namespacesv1";
+
+service NamespacesService {
+  // List lists the namespaces of the caller's tenant, oldest first.
+  rpc List(ListRequest) returns (ListResponse);
+  // Create adds an empty namespace. A name that exists is left as it is.
+  rpc Create(CreateRequest) returns (Namespace);
+  // Clone starts copying the scope's namespace into every target and returns at once. All targets are accepted or none.
+  // Poll List until each is ready.
+  rpc Clone(CloneRequest) returns (CloneResponse);
+}
+
+enum State {
+  STATE_UNSPECIFIED = 0;
+  STATE_READY = 1;
+  STATE_CLONING = 2;  // the copy is under way; the namespace is not to be used yet
+  STATE_FAILED = 3;   // the copy was given up; cloning into the name again starts over
+}
+
+// Origin says what a clone was made from.
+message Origin {
+  string namespace = 1;
+  google.protobuf.Timestamp known_at = 2;  // the clone holds what was recorded up to this moment
+  argus.common.v1.Author by = 3;
+}
+
+message Namespace {
+  string name = 1;
+  string title = 2;
+  google.protobuf.Timestamp created_at = 3;
+  State state = 4;
+  Origin origin = 5;  // set on a clone
+  string error = 6;   // why a failed clone failed
+}
+
+message ListRequest { argus.common.v1.Scope scope = 1; }
+message ListResponse { repeated Namespace namespaces = 1; }
+
+message CreateRequest {
+  argus.common.v1.Scope scope = 1;  // the tenant counts
+  string name = 2;                  // 1-63 of a-z 0-9 _ -
+  string title = 3;
+}
+
+// Target is one clone to make. Its name must be new, empty or that of a failed clone.
+message Target {
+  string name = 1;
+  string title = 2;
+  google.protobuf.Timestamp known_at = 3;  // a moment in the past; unset means now
+}
+
+message CloneRequest {
+  argus.common.v1.Scope scope = 1;  // the namespace to clone
+  repeated Target targets = 2;      // 1 to 20
+  argus.common.v1.Author author = 3;
+}
+
+message CloneResponse { repeated Namespace namespaces = 1; }

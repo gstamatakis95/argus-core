@@ -163,6 +163,9 @@ func (x *tx) shape(t *db.Table, tb *table, cols []string, r db.Row) (db.Row, err
 		tb.serial++
 		out[t.Key] = tb.serial
 	}
+	if n, ok := out[t.Key].(int64); ok && t.Serial {
+		tb.serial = max(tb.serial, n)
+	}
 	return out, nil
 }
 

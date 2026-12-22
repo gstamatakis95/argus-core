@@ -58,6 +58,7 @@ func (g *API) routes() {
 	g.teamRoutes()
 	g.teamWorkRoutes()
 	g.graphRoutes()
+	g.namespaceRoutes()
 	g.uploadRoutes()
 	g.kbRoutes()
 	g.alignRoutes()
@@ -73,7 +74,7 @@ func (g *API) routes() {
 
 // noView are the paths that always read the present.
 var noView = []string{"/ui/team/pulse", "/ui/team/me", "/ui/team/notifications", "/temporal/diff", "/app/",
-	"/health"}
+	"/health", "/ui/namespaces"}
 
 // ServeHTTP binds the request's scope, point in time and settings, then routes it.
 func (g *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
