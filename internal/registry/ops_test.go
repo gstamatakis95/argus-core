@@ -1,7 +1,7 @@
 // Parity tests of the ops against traces recorded from the Python port (testdata/*, made by running ontology.py). The
 // trace departs from Python where Python was wrong: a refused op leaves no change behind (from step 64), a merge keeps
-// disjointness on both sides (step 74), and the name of a datatype is not an element that an op touches (step 45). Steps
-// 64 to 82 were regenerated from the Go code, so for them the trace is no longer an independent oracle.
+// disjointness on both sides (step 74), and the name of a datatype is not an element that an op touches (step 45).
+// Steps 64 to 82 were regenerated from the Go code, so for them the trace is no longer an independent oracle.
 
 package registry
 

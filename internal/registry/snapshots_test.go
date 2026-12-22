@@ -159,6 +159,59 @@ func TestCopiesAreThinned(t *testing.T) {
 	agree(ctx, t, reopened(t, s), "0.16.0", bitemporal.Point{})
 }
 
+// copies lists the seq and format of the stored copies.
+func copies(ctx context.Context, s *Store) [][2]int64 {
+	var out [][2]int64
+	for _, r := range must(s.St.Rows(ctx, Snapshots, store.Query{Order: []expr.Order{expr.Asc("seq")}})) {
+		out = append(out, [2]int64{store.Int(r, "seq"), store.Int(r, "format")})
+	}
+	return out
+}
+
+// TestAReaderStoresTheCopyItMissed reads a log whose copies all have an earlier format: the first reader leaves a copy
+// that the next one reads, a reader of another day leaves none, and a write removes the rest of the old copies.
+func TestAReaderStoresTheCopyItMissed(t *testing.T) {
+	s, ctx := openStore(t)
+	for _, ops := range [][]Op{baseOps(), syntheticOps(700), {{"op": "add_class", "id": "late", "label": "late"}}} {
+		_, _, _, err := s.ApplyOps(ctx, ops, "seed", "test", "")
+		check(t, err == nil, "error", err)
+	}
+	must(s.St.Update(ctx, Snapshots, nil, "", store.Row{"format": snapshotFormat - 1, "body": "unreadable"}))
+	old, head := copies(ctx, s), must(s.MaxSeq(ctx))
+	check(t, len(old) == 3, "copies", old)
+	agree(ctx, t, reopened(t, s), "0.1.0", bitemporal.Point{})
+	check(t, slices.Equal(copies(ctx, s), old), "copies after a read of an old version", copies(ctx, s))
+	agree(ctx, t, reopened(t, s), "", bitemporal.Point{})
+	old[2] = [2]int64{head, snapshotFormat}
+	check(t, slices.Equal(copies(ctx, s), old), "copies after a read", copies(ctx, s))
+	st := must(reopened(t, s).stored(ctx, noLimit, bitemporal.Today()))
+	check(t, st != nil && st.seq == head, "the next reader's copy", st)
+	agree(ctx, t, reopened(t, s), "", bitemporal.Point{})
+	must(s.Change(ctx, []Op{{"op": "add_class", "id": "later", "label": "later"}}, "seed", "test", ""))
+	want := [][2]int64{{head, snapshotFormat}, {head + 1, snapshotFormat}}
+	check(t, slices.Equal(copies(ctx, s), want), "copies after a write", copies(ctx, s))
+}
+
+// TestACopyIsRenewedOnTheDayOfAPlannedChange reads after a planned change took effect: the copy from before it is
+// replaced by one that is right now.
+func TestACopyIsRenewedOnTheDayOfAPlannedChange(t *testing.T) {
+	s, ctx := openStore(t)
+	must(s.Change(ctx, baseOps(), "seed", "test", ""))
+	soon := bitemporal.Micros(time.Now().Add(300 * time.Millisecond))
+	must(s.Change(ctx, []Op{{"op": "rename", "target": "c_org", "label": "firm", "effective": soon}}, "human", "g", ""))
+	before := copies(ctx, s)
+	time.Sleep(350 * time.Millisecond)
+	stored := func() *state { return must(reopened(t, s).stored(ctx, noLimit, bitemporal.Today())) }
+	head := must(s.MaxSeq(ctx))
+	st := stored()
+	check(t, st == nil || st.seq < head, "the copy from before the day", st)
+	must(s.St.Delete(ctx, Snapshots, expr.Lt("seq", head)))
+	agree(ctx, t, reopened(t, s), "", bitemporal.Point{})
+	st = stored()
+	check(t, st != nil && st.seq == head && st.o.Classes["c_org"].Label == "firm", "the copy after the day", st)
+	check(t, copies(ctx, s)[0] == before[len(before)-1], "copies", copies(ctx, s))
+}
+
 // TestWritersDoNotLoseEachOther runs writers in two processes at once, with readers: every version holds one change
 // set, every read follows the replay, and a reader never goes back in time.
 func TestWritersDoNotLoseEachOther(t *testing.T) {
