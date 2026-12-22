@@ -24,6 +24,29 @@ Reject three facts with the same wording and the others with that wording move t
 
 The **Learning** screen shows how often the service saw a verdict coming, and how many wrong facts it thinks are left.
 
+## Facts your agents suggest
+
+An agent that uses Argus over MCP or the API can find a gap or a mistake. It can say so, but it cannot change the graph. You choose whether to accept it.
+
+![An agent suggests a fact. It waits apart from the graph. You accept it and it goes in, or reject it and nothing changes.](diagrams/suggestions.svg)
+
+| The agent calls | To say | If you accept |
+| --- | --- | --- |
+| `suggest_fact` | A fact is missing | The fact is added |
+| `report_wrong_answer` with the right value | A fact is wrong | The value is replaced |
+| `report_wrong_answer` with an end day | A fact stopped being true | The fact ends on that day |
+| `report_wrong_answer` with only a fact | A fact was never true | The fact is removed |
+| `report_wrong_answer` with a question and an answer | An answer was wrong, and no single fact is to blame | The report is closed |
+| `suggestion_status` | What did you decide? | |
+
+You find them under **Review**, **Suggested by agents**. Each one says who suggests it, why, and which value it would replace. A quote is checked against its source. If the words are not there, the agent is told and nothing is kept. If the source cannot be read here, the quote is shown as not checked.
+
+![Suggestions waiting on the Review screen, with Accept and Reject.](img/active/04-suggestions.png)
+
+- The same suggestion is kept once, however often it is sent.
+- A rejected one stays rejected. The agent reads your note, and you can still accept it later.
+- An accepted fact is locked like any other you confirmed, and shows which agent suggested it.
+
 ## Alerts
 
 Watch an entity, a class or a property, and Argus tells you when it changes.

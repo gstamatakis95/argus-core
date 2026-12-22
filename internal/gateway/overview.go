@@ -24,6 +24,10 @@ func (g *Gateway) summary(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	suggested, err := w.r.OpenSuggestions(c.ctx)
+	if err != nil {
+		return nil, err
+	}
 	items, err := w.reviewRows(review.Items, expr.Eq("status", "open"))
 	if err != nil {
 		return nil, err
@@ -48,7 +52,7 @@ func (g *Gateway) summary(c *call) (any, error) {
 	}
 	mode, _ := review.Mode(c.ctx)
 	return map[string]any{"ontology_version": w.o.VersionString(), "backend": backendName(c.ctx),
-		"counts": m["counts"], "review": m["review"], "open_items": open.dict(),
+		"counts": m["counts"], "review": m["review"], "open_items": open.dict(), "suggestions": suggested,
 		"changesets_to_review": pickAll(page(sets, 0, 5), "id", "status", "kind", "author", "version_after",
 			"rationale", "created_at"),
 		"review_mode": modeName(mode), "recent": recent["items"],

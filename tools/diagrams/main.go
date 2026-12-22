@@ -23,6 +23,7 @@ var book = draw.Book{
 	"change-correction":  changeOrCorrection,
 	"review":             review,
 	"learning":           learning,
+	"suggestions":        suggestions,
 	"alerts":             alerts,
 	"ask":                ask,
 	"proof":              proof,

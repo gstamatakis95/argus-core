@@ -84,7 +84,7 @@ function App() {
   useEffect(() => bus.on("auth", () => setNeedToken(true)), []);
   useEffect(() => { window.scrollTo(0, 0); }, [route.view, route.id]);
   const g = graph.data, s = summary.data;
-  const open = s ? Object.values(s.open_items).reduce((a, b) => a + b, 0) + s.changesets_to_review.length : 0;
+  const open = s ? Object.values(s.open_items).reduce((a, b) => a + b, 0) + s.changesets_to_review.length + (s.suggestions || 0) : 0;
   const titles = Object.fromEntries(NAV.filter(Boolean));
   useEffect(() => { document.title = `${titles[route.view] || "Overview"} · Ontology workbench`; }, [route.view]);
   let view;

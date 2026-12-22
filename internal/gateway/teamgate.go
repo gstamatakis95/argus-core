@@ -60,7 +60,8 @@ func requiredRole(path string, data map[string]any) string {
 		}
 		return "curator"
 	}
-	for _, p := range []string{"/ui/entities", "/ui/facts", "/review/items", "/entities", "/ui/uploads"} {
+	for _, p := range []string{"/ui/entities", "/ui/facts", "/review/items", "/review/suggestions", "/entities",
+		"/ui/uploads"} {
 		if strings.HasPrefix(path, p) {
 			return "curator"
 		}

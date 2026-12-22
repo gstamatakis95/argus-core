@@ -14,6 +14,9 @@ export const Triple = ({ f, link = true }) => html`<span class="triple">
   ${f.assertion_status !== "asserted" && html`<span class="tag ${f.assertion_status}" title=${STANCE[f.assertion_status]}>${f.assertion_status}</span>`}
 </span>`;
 
+// Marks a fact that an agent suggested and a person accepted.
+export const SuggestedBy = ({ f }) => f.suggested_by ? html`<span class="tag why" title="An agent suggested this and a person accepted it">suggested by ${f.suggested_by}</span>` : null;
+
 export function FactEditor({ f, properties, onDone }) {
   const [pid, setPid] = useState(f.property.id);
   const prop = properties.find(p => p.id === pid) || f.property;
@@ -63,6 +66,7 @@ export function FactBody({ f, properties, quotes = 2, showTriple = true, editing
       <${StatusPicker} kind="fact" id=${f.id} status=${f.review}/>
       <${Lock} on=${f.locked}/>
       ${f.origin === "agent" && html`<${Conf} value=${f.confidence}/>`}
+      <${SuggestedBy} f=${f}/>
       ${f.flagged && !gone && f.review === "UNREVIEWED" && html`<span class="tag flag" title="The agents were not sure about this one">needs a look</span>`}
       ${f.state === "superseded" && html`<span class="tag" title="A newer value replaced this one">replaced${f.valid_to ? " on " + f.valid_to : ""}</span>`}
       ${f.state === "pending" && html`<span class="tag flag">held back</span>`}
@@ -186,6 +190,7 @@ export function FactsView({ query, graph }) {
         <td><${Triple} f=${f}/>
           <div class="fact-meta">
             ${f.subject && html`<span class="tag class">${f.subject.class}</span>`}
+            <${SuggestedBy} f=${f}/>
             ${f.flagged && !gone && f.review === "UNREVIEWED" && html`<span class="tag flag">needs a look</span>`}
             ${f.state === "superseded" && html`<span class="tag">replaced</span>`}
             <${Lock} on=${f.locked}/>
@@ -195,8 +200,8 @@ export function FactsView({ query, graph }) {
           ${editing === f.id && html`<${FactEditor} f=${f} properties=${props} onDone=${() => setEditing(null)}/>`}</td>
         <td>${f.evidence.slice(0, 1).map(ev => html`<${Quote} ev=${ev} factId=${f.id}/>`)}
           ${f.evidence_count > 1 && html`<span class="faint small">and ${plural(f.evidence_count - 1, "more source")}</span>`}
-          ${!f.evidence_count && html`<span class="faint small">Entered by a person</span>`}</td>
-        <td>${f.origin === "agent" ? html`<${Conf} value=${f.confidence}/>` : html`<span class="faint small">by hand</span>`}</td>
+          ${!f.evidence_count && html`<span class="faint small">${f.suggested_by ? "No source quote" : "Entered by a person"}</span>`}</td>
+        <td>${f.origin === "agent" ? html`<${Conf} value=${f.confidence}/>` : html`<span class="faint small">${f.origin === "suggested" ? "accepted" : "by hand"}</span>`}</td>
         <td><${StatusPicker} kind="fact" id=${f.id} status=${f.review}/></td></tr>`; })}</tbody></table>`
       : html`<div class="empty"><b>No facts match these filters</b>Clear a filter, or run the agents from the overview to extract more.</div>`}<//></div>
     ${state.data && html`<${Pager} total=${state.data.total} offset=${+q.offset} limit=${limit} noun="fact" onChange=${o => go("facts", null, { ...q, offset: o })}/>`}

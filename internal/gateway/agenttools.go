@@ -1,7 +1,7 @@
 // The agent tools that read across domains (the rest of Python's agent_tools.py): the ontology, one entity, the review
 // queue, the numbers of the service and SPARQL. Each answers with what the matching route serves, cut to what an agent
-// needs. They only read: propose_edit of the Python service is left out. Names, descriptions and input schemas are in
-// agenttools.json.
+// needs. They only read: what an agent wants to change goes through the tools of internal/review. Names, descriptions
+// and input schemas are in agenttools.json.
 
 package gateway
 
@@ -177,8 +177,8 @@ func (t graphTools) entity(ctx context.Context, in graphArgs) (any, error) {
 		if slices.Contains([]any{"rejected", "merged", "retracted"}, a["status"]) {
 			continue
 		}
-		f := only(a, "subject", "property", "object", "review", "assertion_status", "valid_from", "valid_to",
-			"confidence")
+		f := only(a, "id", "subject", "property", "object", "review", "assertion_status", "valid_from",
+			"valid_to", "confidence")
 		f["state"], f["evidence"] = a["status"], quotesOf(a["evidence"])
 		if f["object"] == nil || f["object"] == "" {
 			f["object"] = a["value_norm"]

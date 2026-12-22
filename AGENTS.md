@@ -14,7 +14,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 | `internal/gateway/` | The REST routes the workbench uses, over the domains |
 | `internal/kit/` | What every domain builds on: the database and queue interfaces with their Postgres and in-memory adapters, the bitemporal store, scope, migrations, settings, RPC, the job queue |
 | `workbench/app/` | The workbench UI: plain ES modules, Preact with htm, vendored, no build step, built into the binary |
-| `tests/ui/` | The 12 browser suites (`tools/ui-suites.sh`) |
+| `tests/ui/` | The 13 browser suites (`tools/ui-suites.sh`) |
 | `contracts/` | The UI's OpenAPI, the agent tools, the source event schema, and `conformance/`, golden HTTP cases |
 | `data/`, `eval_results/` | Gold sets and samples, committed evaluation results |
 | `docs/` | Short guides with their diagrams. `docs/archive/` holds the old design notes, which are not kept up to date |

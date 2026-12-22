@@ -28,6 +28,9 @@ service ReviewService {
   rpc Quality(QualityRequest) returns (QualityResponse);
   rpc ResolveThread(ResolveThreadRequest) returns (Comment);
   rpc DecideProposal(DecideProposalRequest) returns (Proposal);
+  // What agents suggest with the agent tools suggest_fact and report_wrong_answer
+  rpc ListSuggestions(ListSuggestionsRequest) returns (ListSuggestionsResponse);
+  rpc DecideSuggestion(DecideSuggestionRequest) returns (DecideSuggestionResponse);
 }
 
 enum TargetKind {
@@ -152,3 +155,23 @@ message DecideProposalRequest {
   argus.common.v1.Scope scope = 1; string proposal_id = 2; string action = 3; string note = 4;
   argus.common.v1.Author author = 5;
 }
+// A fact an agent suggests, or a fact or answer it reports as wrong. kind: add, correct, end, remove or answer. status:
+// open, accepted or rejected. detail is the whole suggestion in the JSON shape of the REST API (proposed, fact, replaces,
+// evidence, question, answer).
+message Suggestion {
+  string id = 1; string kind = 2; string status = 3; string agent = 4; string why = 5; int32 times = 6;
+  string fact_id = 7; string result_id = 8; string decided_by = 9; string note = 10;
+  google.protobuf.Timestamp created_at = 11; google.protobuf.Struct detail = 12;
+}
+message ListSuggestionsRequest {
+  argus.common.v1.Scope scope = 1; string state = 2; int32 offset = 3; int32 limit = 4;
+}
+message ListSuggestionsResponse {
+  repeated Suggestion suggestions = 1; int32 total = 2; map<string, int32> counts = 3;
+}
+// action: accept or reject. A rejected suggestion can still be accepted.
+message DecideSuggestionRequest {
+  argus.common.v1.Scope scope = 1; string suggestion_id = 2; string action = 3; string note = 4;
+  argus.common.v1.Author author = 5;
+}
+message DecideSuggestionResponse { string status = 1; string fact_id = 2; }

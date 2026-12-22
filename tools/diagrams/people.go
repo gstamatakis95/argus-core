@@ -1,4 +1,4 @@
-// The diagrams of docs/review.md: corrections, the order of the queue, and alerts.
+// The diagrams of docs/review.md: corrections, the order of the queue, what agents suggest, and alerts.
 package main
 
 import "github.com/gstamatakis95/argus-core/tools/draw"
@@ -38,6 +38,21 @@ func learning() *canvas {
 	l := c.Box(350, 176, 260, 74, draw.Store, "Learn from the verdict", "Facts like this one get a new score.")
 	c.Arrow("", p.Bottom(0), pt{X: 800, Y: 213}, l.Right(0))
 	c.Arrow("", l.Left(0), pt{X: 160, Y: 213}, a.Bottom(0))
+	return c
+}
+
+// suggestions follows a suggestion of an agent to a person's yes or no.
+func suggestions() *canvas {
+	c := draw.New(960, 300, "An agent suggests a fact, and a person accepts or rejects it")
+	agent := c.Box(30, 106, 200, 86, draw.Agent, "An agent", "suggests a fact, or reports a wrong answer")
+	wait := c.Box(290, 106, 200, 86, draw.Plain, "Waiting", "The graph does not change. Nobody sees it as a fact.")
+	you := c.Box(550, 106, 130, 86, draw.People, "You decide")
+	yes := c.Box(740, 30, 190, 86, draw.Store, "Accepted", "In the graph, locked, with the agent's name on it.")
+	no := c.Box(740, 182, 190, 86, draw.Quiet, "Rejected", "No fact changes. It does not come back.")
+	c.Across("", agent.Right(0), wait.X)
+	c.Across("", wait.Right(0), you.X)
+	c.Arrow("", you.Right(0), pt{X: 710, Y: 149}, pt{X: 710, Y: 73}, yes.Left(0))
+	c.Arrow("", you.Right(0), pt{X: 710, Y: 149}, pt{X: 710, Y: 225}, no.Left(0))
 	return c
 }
 
