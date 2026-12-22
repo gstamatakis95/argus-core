@@ -90,8 +90,10 @@ func TestExportsOfOddIDsReadBack(t *testing.T) {
 	want := map[string]string{"my class": "my%20class",
 		"x> a <https://evil.example/I": "x%3E%20a%20%3Chttps://evil.example/I",
 		"caf\u2013e":                   "caf\u2013e", "caf\u00e9": "caf\u00e9", "a\\b": "a%5Cb",
-		"-a.": "-a.", "\u00b7a": "\u00b7a", "a:b": "a:b"}
+		"-a.": "-a.", "\u00b7a": "\u00b7a", "a:b": "a:b", "my%20class": "my%2520class",
+		"50%": "50%25"}
 	for id, local := range want {
+		check(t, rdf.ElementID(local) == id, "the id read back from "+local, rdf.ElementID(local))
 		o := New()
 		_ = must(o.Apply(Op{"op": "add_class", "id": id, "label": "a"}, "seed"))
 		for name, g := range map[string]*rdf.Graph{"owl": ToOWL(o, nil), "shacl": ToSHACL(o)} {

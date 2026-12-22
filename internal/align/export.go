@@ -143,6 +143,11 @@ func subjectType(o *registry.Ontology, r Mapping) string {
 	return "owl:DatatypeProperty"
 }
 
+// ontCURIE is the short form of an element's IRI, which has the same encoding as in the other exports.
+func ontCURIE(id string) string {
+	return "ont:" + rdf.ElementName(id)
+}
+
 // sssomRow is one line of the mapping table.
 func sssomRow(o *registry.Ontology, r Mapping) []string {
 	just := "semapv:LexicalMatching"
@@ -157,7 +162,7 @@ func sssomRow(o *registry.Ontology, r Mapping) []string {
 		comment += "; " + *r.Note
 	}
 	at := deref(r.DecidedAt)
-	return []string{"ont:" + r.ElementID, labelOf(o, r.ElementID), subjectType(o, r), "skos:" + r.Relation, r.Term,
+	return []string{ontCURIE(r.ElementID), labelOf(o, r.ElementID), subjectType(o, r), "skos:" + r.Relation, r.Term,
 		r.Label, just, strconv.FormatFloat(r.Confidence, 'f', 2, 64), deref(r.DecidedBy), at[:min(10, len(at))],
 		comment}
 }
@@ -327,7 +332,7 @@ func JSONLDContext(o *registry.Ontology, rows []Mapping, ontNS string) (string, 
 	best := bestExact(rows)
 	ctx := jsonObj{{"ont", ontNS}}
 	for _, c := range o.ActiveClasses() {
-		v := "ont:" + c.ID
+		v := ontCURIE(c.ID)
 		if b, ok := best[c.ID]; ok {
 			v = b.IRI
 		}
@@ -335,7 +340,7 @@ func JSONLDContext(o *registry.Ontology, rows []Mapping, ontNS string) (string, 
 	}
 	for _, p := range o.ActiveProperties("") {
 		k := freeKey(ctx, o, p)
-		id := "ont:" + p.ID
+		id := ontCURIE(p.ID)
 		if b, ok := best[p.ID]; ok {
 			id = b.IRI
 		}
