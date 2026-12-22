@@ -151,7 +151,8 @@ func (pp *Population) plan(dx *DocExtraction, s *docState) ([]planned, map[strin
 			inferred[k] = need
 		}
 	}
-	for _, f := range dx.Facts {
+	for _, read := range dx.Facts {
+		f := pp.polarised(read)
 		sk := NameKey(f.Subject)
 		sCls := s.docType(sk)
 		isRel, ok := f.HasObject, ""

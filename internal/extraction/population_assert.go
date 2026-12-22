@@ -130,10 +130,8 @@ func (pp *Population) timeQualifier(dx *DocExtraction, f *RawFact, p *registry.P
 func (pp *Population) assert(ctx context.Context, dx *DocExtraction, pl planned, sid, oid string,
 	typeInferred bool) error {
 	f, p := pl.f, pp.o.Properties[pl.pid]
-	if learned := pp.polarity[[2]string{PredKey(f.Predicate), pl.pid}]; learned != "" && learned != f.Status {
-		cp := *f
-		cp.Status = learned
-		f = &cp
+	if learned := pp.polarity[[2]string{wordingOf(f), pl.pid}]; learned != "" && learned != f.Status {
+		f = relearned(f, learned)
 		pp.inc("status_rule_applied", 1)
 	}
 	norm, violations, narrowed, err := pp.validate(ctx, pl, p, sid, oid)
@@ -155,6 +153,17 @@ func (pp *Population) assert(ctx context.Context, dx *DocExtraction, pl planned,
 		return nil
 	}
 	return pp.write(ctx, dx, pl, f, p, sid, oid, violations, typeInferred)
+}
+
+// relearned is a fact with the status a person gave its wording. A denial that starts on a day becomes a fact that
+// ended on it when the sentence says that it no longer holds.
+func relearned(f *RawFact, status string) *RawFact {
+	cp := *f
+	cp.Status = status
+	if status == "asserted" && f.Status == "negated" && endedWording(f) {
+		cp.ValidFrom, cp.ValidTo = "", firstNonEmpty(f.ValidFrom, f.ValidTo)
+	}
+	return &cp
 }
 
 // validate normalises the value, narrows the entities' types the property implies and lists what breaks the
@@ -192,7 +201,7 @@ func (pp *Population) features(ctx context.Context, f *RawFact, how string, viol
 	}
 	feats := map[string]any{"backend_conf": f.Confidence, "verified": verified, "verify_conf": vc, "support": 1,
 		"mapped_by": how, "pronoun": f.Confidence < 0.75, "type_inferred": typeInferred,
-		"table": strings.HasPrefix(f.Quote, "|"), "predicate": PredKey(f.Predicate),
+		"table": strings.HasPrefix(f.Quote, "|"), "predicate": wordingOf(f),
 		"violations": anyStrings(violations)}
 	if len(tinfo) > 0 {
 		feats["temporal"] = tinfo
@@ -318,11 +327,36 @@ func absf(x float64) float64 {
 	return x
 }
 
-// validTime is a fact's valid interval and who read it. A date that is the fact's own value is never its valid
-// time. A backend that reads time is believed both ways: when it gives an interval and when it says the text
-// gives none; the rules read the quote when the backend reads no time. Without either the fact holds from the
-// day of the source. The time source "rules" ignores the backend; "both" also asks the rules when it found none.
+// validTime is a fact's valid interval and who read it. A fact whose sentence says that it no longer holds always ends,
+// also when the backend gave no date: on the day it stopped, else on the day of the source.
 func (pp *Population) validTime(dx *DocExtraction, f *RawFact, p *registry.PropertyDef, lit string) (string, string,
+	map[string]any) {
+	vf, vt, info := pp.readTime(dx, f, p, lit)
+	if !pp.p.Temporal || p.Range == "date" || f.Status != "asserted" || vt != "" || !endedWording(f) {
+		return vf, vt, info
+	}
+	if info["rule"] == "backend" {
+		if endedRx.search(f.TimePhrase) == nil {
+			return vf, vt, info
+		}
+		return "", vf, info
+	}
+	pp.inc("time_ended_by_wording", 1)
+	day := firstNonEmpty(dx.Date, store.Now()[:10])
+	h := knowledge.Resolve(f.Quote, day, lit, f.Value, f.Object)
+	vf, vt = h.ValidFrom, firstNonEmpty(h.ValidTo, day)
+	if vf >= vt {
+		vf = ""
+	}
+	return vf, vt, map[string]any{"rule": firstNonEmpty(h.Rule, "ended"),
+		"phrase": firstNonEmpty(h.Phrase, endedRx.search(straight(f.Quote)).text())}
+}
+
+// readTime is a fact's valid interval as the backend or the rules read it. A date that is the fact's own value is
+// never its valid time. A backend that reads time is believed both ways: when it gives an interval and when it says
+// the text gives none. The rules read the quote when the backend reads no time. Without either the fact holds from the
+// day of the source. The time source "rules" ignores the backend, and "both" also asks the rules when it found none.
+func (pp *Population) readTime(dx *DocExtraction, f *RawFact, p *registry.PropertyDef, lit string) (string, string,
 	map[string]any) {
 	day := dx.Date
 	if !pp.p.Temporal || p.Range == "date" {

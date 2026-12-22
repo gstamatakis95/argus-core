@@ -37,11 +37,10 @@ who the a an our their your this these those it they we you i not no new old cur
 just still only all some any each every than then so if as us me my its his her into over under after before
 between during`)
 	aux        = set("is are was were be been being am has have had do does did will 's")
-	neg        = set("not never n't")
+	neg        = set("not never neither nor")
 	modal      = set("might may could would should can")
 	adv        = set("currently now also just really still already actually recently probably definitely")
 	hypPhrases = []string{"thinking about", "considering", "planning to", "looking to", "interested in"}
-	negRx      = compile(`\b(not|never|no longer|n't)\b`, regexp2.IgnoreCase)
 	mayVerb    = `(?<!\d )(?<!\bin )(?<!\bof )(?<!\bsince )(?<!\buntil )(?<!\bfrom )(?<!\bto )` +
 		`(?<!\bearly )(?<!\blate )may(?! \d)`
 	hypRx    = compile(`\b(might|`+mayVerb+`|if|thinking about|considering|would|planning to)\b`, regexp2.IgnoreCase)
@@ -114,7 +113,7 @@ func PredKey(label string) string {
 
 // cleanConnector turns the words between two entities into a predicate, empty when they are not one.
 func cleanConnector(c string) string {
-	c = strings.ReplaceAll(strings.ReplaceAll(strings.ToLower(c), "n't", " not"), "'s", " ")
+	c = strings.ReplaceAll(negForms.Replace(strings.ToLower(c)), "'s", " ")
 	c = noLongerRx.sub(c, " ")
 	for _, ph := range hypPhrases {
 		c = strings.ReplaceAll(c, ph, " ")

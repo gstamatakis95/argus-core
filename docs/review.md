@@ -8,7 +8,7 @@ The same four statuses apply to facts, entities and the ontology itself. Each co
 
 - a rejected fact is not added again
 - two entities you keep apart are not joined again
-- a wording you corrected is read the new way next time
+- a wording you corrected is read the new way next time. What you teach about "works for" does not touch "doesn't work for" or "no longer works for"
 
 You can see what was learned under **Guidance**, and take it back.
 
