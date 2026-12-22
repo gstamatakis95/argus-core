@@ -107,7 +107,7 @@ func subGoals(sub, sup *reasonerv1.ClassExpr) ([]goal, error) {
 	}
 	g := goal{names: map[string]*reasonerv1.ClassExpr{}}
 	c, d := sub.GetNamed(), sup.GetNamed()
-	if c != "" && c == d {
+	if c != "" && (c == d || d == topIRI) {
 		g.assume = append(g.assume, SubClass(sub, sup))
 	}
 	if c == "" {
@@ -190,10 +190,13 @@ func typeGoals(n string, class *reasonerv1.ClassExpr, extra ...*reasonerv1.State
 	}
 	g := goal{assume: extra, names: map[string]*reasonerv1.ClassExpr{}}
 	d := class.GetNamed()
-	if d == "" {
+	switch d {
+	case "":
 		d = probeSup
 		g.names[d] = class
 		g.assume = append(append([]*reasonerv1.Statement{}, extra...), SubClass(class, Named(d)))
+	case topIRI:
+		g.assume = append(slices.Clone(extra), Typed(n, class))
 	}
 	g.find = func(m *Model) *hit { return m.typed(n, d) }
 	return []goal{g}, nil
@@ -227,7 +230,7 @@ func valueGoals(n string, class *reasonerv1.ClassExpr, extra []*reasonerv1.State
 func linkGoal(p *reasonerv1.PropertyAssertion) goal {
 	o := p.GetIndividual()
 	if l := p.GetLiteral(); l != nil {
-		o = LiteralKey(l)
+		o = ValueKey(l)
 	}
 	return goal{find: findLink(p.GetSubject(), p.GetProperty(), o)}
 }

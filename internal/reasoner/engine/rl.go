@@ -5,7 +5,10 @@
 
 package engine
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 type clash struct {
 	kind     string
@@ -28,8 +31,8 @@ type rlState struct {
 	merges     []atom
 	clashes    []clash
 	ix         rlIndex
-	negSet     map[atom]int32
-	maxRounds  int
+	negSet     map[atom]triple
+	steps      int
 	mergeEdges map[int32][]int32
 }
 
@@ -47,21 +50,19 @@ type rlIndex struct {
 	rangesDirec map[int32][]int
 }
 
-// saturate runs the RL rules to a fixpoint, restarting after each round that merged individuals.
-func saturate(k *kb, el *elState) *rlState {
-	s := &rlState{k: k, el: el, derivs: el.derivs, maxRounds: 64, mergeEdges: map[int32][]int32{}}
+// saturate runs the RL rules to a fixpoint, restarting after each round that merged individuals. Every such round
+// leaves fewer individuals, so it ends. When that takes more than the given steps, the model is marked as too much.
+func saturate(k *kb, el *elState, steps int) *rlState {
+	s := &rlState{k: k, el: el, derivs: el.derivs, steps: steps, mergeEdges: map[int32][]int32{}}
 	s.canon = make([]int32, k.nodes.size())
 	for i := range s.canon {
 		s.canon[i] = int32(i)
 	}
 	s.buildIndex()
-	for round := 0; round < s.maxRounds; round++ {
+	for again := true; again; again = !k.overflow && s.applyMerges() {
 		s.reset()
 		s.seed()
 		s.run()
-		if !s.applyMerges() {
-			break
-		}
 	}
 	s.checkDifferent()
 	if el.has(topConcept, bottomConcept) {
@@ -126,9 +127,9 @@ func (s *rlState) reset() {
 	s.types, s.typeList = map[int32]map[int32]bool{}, map[int32][]int32{}
 	s.rels, s.out, s.in = map[atom]bool{}, map[int32][]edge{}, map[int32][]edge{}
 	s.queue, s.merges, s.clashes = nil, nil, nil
-	s.negSet = map[atom]int32{}
+	s.negSet = map[atom]triple{}
 	for _, t := range s.k.negRels {
-		s.negSet[relAtom(t.r, s.canon[t.s], s.canon[t.o])] = t.src
+		s.negSet[relAtom(t.r, s.canon[t.s], s.canon[t.o])] = t
 	}
 }
 
@@ -152,22 +153,29 @@ func (s *rlState) seed() {
 	}
 }
 
-// rewritten derives an asserted fact. When its individuals were merged, it is derived by eq-rep from the original.
-func (s *rlState) rewritten(orig atom, src int32, nodes ...int32) derivation {
-	premises := []atom{}
+// merged lists, for the names that were merged into another one, that the two are the same.
+func (s *rlState) merged(nodes ...int32) []atom {
+	var out []atom
 	for _, n := range nodes {
-		if s.canon[n] != n {
-			premises = append(premises, sameAtom(n, s.canon[n]))
+		if x := sameAtom(n, s.canon[n]); s.canon[n] != n && !slices.Contains(out, x) {
+			out = append(out, x)
 		}
 	}
+	return out
+}
+
+// rewritten derives an asserted fact. When its individuals were merged, it is derived by eq-rep from the original.
+func (s *rlState) rewritten(orig atom, src int32, nodes ...int32) derivation {
+	premises := s.merged(nodes...)
+	stated := by("asserted", src)
 	if src == noStatement {
-		return by("nominal", src)
+		stated = by("nominal", src)
 	}
 	if len(premises) == 0 {
-		return by("asserted", src)
+		return stated
 	}
 	if _, ok := s.derivs[orig]; !ok {
-		s.derivs[orig] = by("asserted", src)
+		s.derivs[orig] = stated
 	}
 	return by("eq-rep", -1, append([]atom{orig}, premises...)...)
 }
@@ -210,7 +218,8 @@ func (s *rlState) addRel(r, a, b int32, how derivation) {
 	s.queue = append(s.queue, x)
 }
 
-// addSame records that two individuals are the same. The merge happens at the end of the round.
+// addSame records that two individuals are the same. The merge happens at the end of the round. A literal is the same
+// only as itself. An unnamed individual of a question stands for any value, so it may turn out to be a literal.
 func (s *rlState) addSame(a, b int32, how derivation) {
 	if a == b {
 		return
@@ -221,18 +230,30 @@ func (s *rlState) addSame(a, b int32, how derivation) {
 			detail: "two different literal values where only one is allowed", premises: how.premises, src: how.src})
 		return
 	}
+	if s.k.literal[a] && !s.isProbe(b) || s.k.literal[b] && !s.isProbe(a) {
+		s.clashes = append(s.clashes, clash{kind: "literal_individual",
+			detail: "a literal value and an individual where only one is allowed", premises: how.premises,
+			src: how.src})
+		return
+	}
 	if _, ok := s.derivs[x]; !ok {
 		s.derivs[x] = how
 	}
 	s.merges = append(s.merges, x)
 }
 
+// isProbe tells whether an individual is one of the unnamed ones of a question.
+func (s *rlState) isProbe(n int32) bool {
+	return strings.HasPrefix(s.k.nodes.name(n), probePrefix)
+}
+
 // run processes the queue until nothing new is derived, or too much is.
 func (s *rlState) run() {
 	for len(s.queue) > 0 {
-		if s.k.overflow = s.k.overflow || len(s.derivs) > maxDerived; s.k.overflow {
+		if s.k.overflow = s.k.overflow || len(s.derivs) > maxDerived || s.steps <= 0; s.k.overflow {
 			return
 		}
+		s.steps--
 		a := s.queue[0]
 		s.queue = s.queue[1:]
 		if a.kind == atomType {
@@ -304,7 +325,7 @@ func (s *rlState) typeRestrictions(n, c int32) {
 	t := typeAtom(n, c)
 	for _, i := range s.ix.hvByC[c] {
 		h := s.k.hasValueRHS[i]
-		s.addRel(h.role, n, s.canon[h.node], by("cls-hv1", h.src, t))
+		s.addRel(h.role, n, s.canon[h.node], by("cls-hv1", h.src, append([]atom{t}, s.merged(h.node)...)...))
 	}
 	for _, i := range s.ix.allByC[c] {
 		e := s.k.allRHS[i]
@@ -463,8 +484,9 @@ func (s *rlState) relClashes(r, a, b int32) {
 				relAtom(other, a, b))
 		}
 	}
-	if src, ok := s.negSet[x]; ok {
-		s.clash("negative_assertion", "a link that was stated not to hold is entailed", src, x)
+	if no, ok := s.negSet[x]; ok {
+		s.clash("negative_assertion", "a link that was stated not to hold is entailed", no.src,
+			append([]atom{x}, s.merged(no.s, no.o)...)...)
 	}
 }
 
@@ -640,9 +662,23 @@ func (s *rlState) checkDifferent() {
 				a, b := d.nodes[i], d.nodes[j]
 				if s.canon[a] == s.canon[b] {
 					s.clash("different_same", "individuals stated to be different are entailed to be the same",
-						d.src, sameAtom(a, s.canon[a]), sameAtom(b, s.canon[b]))
+						d.src, s.sameNames(a, b))
 				}
 			}
 		}
 	}
+}
+
+// sameNames is that two names of one individual are the same, with a derivation from what each was merged into.
+func (s *rlState) sameNames(a, b int32) atom {
+	x := sameAtom(a, b)
+	if _, ok := s.derivs[x]; ok {
+		return x
+	}
+	if a == b {
+		s.derivs[x] = by("nominal", noStatement)
+	} else {
+		s.derivs[x] = by("eq-trans", noStatement, s.merged(a, b)...)
+	}
+	return x
 }

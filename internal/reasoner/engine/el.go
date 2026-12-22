@@ -4,9 +4,17 @@
 
 package engine
 
+import "slices"
+
 type edge struct {
 	role int32
 	node int32
+}
+
+// inherited is a range of a role, by its position, with the statements that put the role below the one it is stated of.
+type inherited struct {
+	at  int
+	via []int32
 }
 
 type elState struct {
@@ -24,7 +32,7 @@ type elState struct {
 	inclUp     map[int32][]int
 	chainFirst map[int32][]int
 	chainSec   map[int32][]int
-	rangesUp   map[int32][]int
+	rangesUp   map[int32][]inherited
 	rangeNode  map[[2]int32]int32
 }
 
@@ -67,32 +75,34 @@ func (s *elState) index() {
 }
 
 // inheritedRanges lists, for every role, the ranges declared on it and on every role above it.
-func (s *elState) inheritedRanges() map[int32][]int {
+func (s *elState) inheritedRanges() map[int32][]inherited {
 	direct := map[int32][]int{}
 	for i, r := range s.k.ranges {
 		direct[r.role] = append(direct[r.role], i)
 	}
-	out := map[int32][]int{}
+	out := map[int32][]inherited{}
 	for r := int32(0); int(r) < s.k.roles.size(); r++ {
-		seen := map[int32]bool{}
-		s.collectRanges(r, direct, seen, out)
+		s.collectRanges(r, direct, out)
 	}
 	return out
 }
 
 // collectRanges walks up the role hierarchy from r, gathering ranges into out[root].
-func (s *elState) collectRanges(root int32, direct map[int32][]int, seen map[int32]bool, out map[int32][]int) {
-	stack := []int32{root}
-	for len(stack) > 0 {
-		r := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		if seen[r] {
-			continue
+func (s *elState) collectRanges(root int32, direct map[int32][]int, out map[int32][]inherited) {
+	via := map[int32][]int32{root: nil}
+	queue := []int32{root}
+	for len(queue) > 0 {
+		r := queue[0]
+		queue = queue[1:]
+		for _, i := range direct[r] {
+			out[root] = append(out[root], inherited{at: i, via: via[r]})
 		}
-		seen[r] = true
-		out[root] = append(out[root], direct[r]...)
 		for _, i := range s.inclUp[r] {
-			stack = append(stack, s.k.inclusions[i].sup)
+			inc := s.k.inclusions[i]
+			if _, ok := via[inc.sup]; !ok {
+				via[inc.sup] = append(slices.Clone(via[r]), inc.src)
+				queue = append(queue, inc.sup)
+			}
 		}
 	}
 }
@@ -256,9 +266,9 @@ func (s *elState) successor(filler, r int32) int32 {
 	s.k.rangeOrigin = append(s.k.rangeOrigin, rangeOrigin{node: n, filler: filler, role: r})
 	s.initConcept(n)
 	s.addSub(n, filler, derivation{rule: "el-filler"})
-	for _, i := range rs {
-		rg := s.k.ranges[i]
-		s.addSub(n, rg.concept, by("prp-rng", rg.src))
+	for _, r := range rs {
+		rg := s.k.ranges[r.at]
+		s.addSub(n, rg.concept, derivation{rule: "prp-rng", src: append(slices.Clone(r.via), rg.src)})
 	}
 	return n
 }
