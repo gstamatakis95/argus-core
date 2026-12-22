@@ -19,13 +19,9 @@ import (
 	"strconv"
 	"strings"
 
-	"google.golang.org/protobuf/encoding/protojson"
-
-	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
@@ -212,22 +208,7 @@ func overridesOf(ctx context.Context, r *http.Request) (context.Context, error) 
 			raw = string(m.Settings)
 		}
 	}
-	return withOverrides(ctx, raw)
-}
-
-// withOverrides binds settings overrides written as JSON, none when raw is empty.
-func withOverrides(ctx context.Context, raw string) (context.Context, error) {
-	if raw == "" {
-		return ctx, nil
-	}
-	o := &settingsv1.Settings{}
-	if err := protojson.Unmarshal([]byte(raw), o); err != nil {
-		return ctx, fmt.Errorf("settings: %w", err)
-	}
-	if err := kset.Validate(o); err != nil {
-		return ctx, err
-	}
-	return kset.WithOverrides(ctx, o), nil
+	return rpc.WithOverrides(ctx, raw)
 }
 
 // httpError is an error with its HTTP status.
@@ -327,12 +308,18 @@ func (c *call) qbool(name string, def bool) bool {
 	return def
 }
 
-// actor is the person the request acts for (x-argus-actor), reviewer when unset.
+// actorHeader names the person a request acts for, escaped as encodeURIComponent and url.PathEscape do.
+const actorHeader = "x-argus-actor"
+
+// actorOf is the person a request names, empty when it names none.
+func actorOf(r *http.Request) string {
+	name, _ := url.PathUnescape(r.Header.Get(actorHeader))
+	return name
+}
+
+// actor is the person the request acts for: the team member the gate found, else the one it names, else reviewer.
 func (c *call) actor() string {
-	if a, err := url.QueryUnescape(c.r.Header.Get("x-argus-actor")); err == nil && a != "" {
-		return a
-	}
-	return "reviewer"
+	return orDefault(c.member(), orDefault(actorOf(c.r), "reviewer"))
 }
 
 // memberKey is the context key of the name of the team member who acts.

@@ -38,15 +38,22 @@ func (s *Server) Authorize(a access.Authorizer) {
 	s.Interceptor.Authz = a
 }
 
+// MaxMessage is the largest message a call may send, 32 MB. A handler that takes whole files sets its own limit over
+// it, with connect.WithReadMaxBytes after the options it is given.
+const MaxMessage = 32 << 20
+
 // Mount adds domain handlers to the mux.
 func (s *Server) Mount(mounts ...Mount) {
 	for _, m := range mounts {
-		path, h := m(connect.WithInterceptors(s.Interceptor))
+		path, h := m(connect.WithInterceptors(s.Interceptor), connect.WithReadMaxBytes(MaxMessage))
 		s.Mux.Handle(path, h)
 	}
 }
 
-// Serve listens on addr until ctx ends, then drains for up to ten seconds.
+// Drain is how long open requests may take to end once a server stops.
+const Drain = 8 * time.Second
+
+// Serve listens on addr until ctx ends, then waits up to Drain for open requests.
 func (s *Server) Serve(ctx context.Context, addr string) error {
 	return ListenAndServe(ctx, addr, s.Mux)
 }
@@ -65,7 +72,7 @@ func ListenAndServe(ctx context.Context, addr string, h http.Handler) error {
 	return serveOn(ctx, ln, h)
 }
 
-// serveOn serves h on ln until ctx ends, then drains for up to ten seconds.
+// serveOn serves h on ln until ctx ends, then waits up to Drain for open requests.
 func serveOn(ctx context.Context, ln net.Listener, h http.Handler) error {
 	p := new(http.Protocols)
 	p.SetHTTP1(true)
@@ -78,7 +85,7 @@ func serveOn(ctx context.Context, ln net.Listener, h http.Handler) error {
 		return err
 	case <-ctx.Done():
 	}
-	shut, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	shut, cancel := context.WithTimeout(context.WithoutCancel(ctx), Drain)
 	defer cancel()
 	err := srv.Shutdown(shut)
 	if e := <-done; !errors.Is(e, http.ErrServerClosed) && err == nil {

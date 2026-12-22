@@ -4,7 +4,6 @@ package rest
 
 import (
 	"errors"
-	"net/url"
 	"strings"
 	"time"
 
@@ -27,12 +26,12 @@ func (g *API) upload(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	by, _ := url.QueryUnescape(c.r.Header.Get("x-argus-actor"))
 	mod := c.q("modified", "")
 	if _, err := time.Parse(time.DateOnly, mod); mod != "" && err != nil {
 		return nil, status(400, "modified must be a day of the calendar, written as YYYY-MM-DD")
 	}
-	v, err := in.Accept(c.ctx, ingest.Drop{Name: c.q("name", ""), Data: c.body, By: by, Modified: mod})
+	v, err := in.Accept(c.ctx, ingest.Drop{Name: c.q("name", ""), Data: c.body,
+		By: orDefault(c.member(), actorOf(c.r)), Modified: mod})
 	switch {
 	case errors.Is(err, ingest.ErrTooLarge):
 		return nil, status(413, "%s", err.Error())

@@ -75,8 +75,9 @@ func options(staticDir string) (server.Options, error) {
 	return o, nil
 }
 
-// drain is how long the process waits for running jobs once it serves no more.
-const drain = 20 * time.Second
+// drain is how long the process waits for running jobs once it serves no more. With rpc.Drain before it, which open
+// requests get, a stop takes at most 23 seconds. That leaves a margin in the 30 that Kubernetes gives a process.
+const drain = 15 * time.Second
 
 // beside runs serve with work next to it until ctx ends or one of them fails, and stops both. It returns once work has
 // ended, or after wait, so that what they share can be closed.

@@ -169,11 +169,11 @@ func (g *API) gate(w http.ResponseWriter, r *http.Request) *gated {
 	if err != nil {
 		return unchecked(w, err)
 	}
-	actor, _ := url.QueryUnescape(r.Header.Get("x-argus-actor"))
+	actor := actorOf(r)
 	if member != nil {
 		actor = store.Str(member, "name")
 	}
-	r.Header.Set("x-argus-actor", url.PathEscape(actor))
+	r.Header.Set(actorHeader, url.PathEscape(actor))
 	if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
 		return &gated{r: r, member: store.Str(member, "name")}
 	}
@@ -195,8 +195,7 @@ func hasAnyPrefix(s string, prefixes []string) bool {
 func (g *API) whoIs(r *http.Request, rv *review.Review) (store.Row, bool, error) {
 	ctx := r.Context()
 	if accessMode() != "members" {
-		name, _ := url.QueryUnescape(r.Header.Get("x-argus-actor"))
-		m, err := rv.Member(ctx, name)
+		m, err := rv.Member(ctx, actorOf(r))
 		return m, m != nil, err
 	}
 	bearer, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")

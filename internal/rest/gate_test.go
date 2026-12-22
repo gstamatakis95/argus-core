@@ -333,6 +333,53 @@ func TestBodiesAreBounded(t *testing.T) {
 	l.want(strings.Contains(says, "a.txt is larger than 1 MB."), "says %s", says)
 }
 
+// TestARequestDoesNotRaiseTheLimit sends more than the stored settings take, with settings of its own that would.
+func TestARequestDoesNotRaiseTheLimit(t *testing.T) {
+	t.Setenv("ARGUS_UPLOAD_MAX_MB", "1")
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	for path, n := range map[string]int{"/ui/uploads?name=a.txt": megabyte + 1,
+		"/documents": smallBody + 2*megabyte + 1} {
+		r := httptest.NewRequest("POST", path, io.MultiReader(bytes.NewReader(make([]byte, n))))
+		r.Header.Set(rpc.SettingsHeader, `{"uploads":{"max_mb":2048}}`)
+		w := httptest.NewRecorder()
+		srv.Config.Handler.ServeHTTP(w, r)
+		l.want(w.Code == 413, "%s: %d %s", path, w.Code, truncate(w.Body.String()))
+	}
+	l.want(maxDocument() == rpc.MaxMessage, "a small limit for files gives %d for a call", maxDocument())
+	t.Setenv("ARGUS_UPLOAD_MAX_MB", "100")
+	l.want(maxDocument() == smallBody+200*megabyte, "a limit of 100 MB gives %d for a call", maxDocument())
+}
+
+// TestANameWithAPlus writes as people whose names hold characters that a query and a path escape in different ways.
+func TestANameWithAPlus(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	l.team()
+	rv, err := d.R(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range [][2]string{{"A+B 100%", "viewer"}, {"C+D", "curator"}} {
+		if _, err := rv.AddMember(context.Background(), m[0], m[1], "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, out := l.as("A+B 100%", "POST", "/ui/team/alerts/scan?today=2099-01-01", "")
+	l.want(code == 403, "a viewer moved the clock: %d %v", code, out)
+	for i, who := range []string{"C+D", "E+F %2B"} {
+		g := New(d, nil)
+		r := httptest.NewRequest("GET", "/ui/overview", nil)
+		r.Header.Set(actorHeader, url.PathEscape(who))
+		gt := g.gate(httptest.NewRecorder(), r)
+		c := &call{ctx: context.WithValue(r.Context(), memberKey{}, gt.member), r: gt.r}
+		l.want(c.actor() == who && (gt.member == who) == (i == 0), "%s acts as %q, member %q", who, c.actor(),
+			gt.member)
+	}
+	code, out = l.upload("C%2BD", "name=a.txt", "text/plain", strings.NewReader("some words"))
+	l.want(code == 202 && out["by"] == "C+D", "%d %v", code, out)
+}
+
 // TestNegativeCountsAreRefused asks every list for a page before its first.
 func TestNegativeCountsAreRefused(t *testing.T) {
 	d, srv := serve(t)

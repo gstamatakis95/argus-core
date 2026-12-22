@@ -37,9 +37,9 @@ func limitBody(ctx context.Context, w http.ResponseWriter, r *http.Request) {
 	r.Body = &boundedBody{ReadCloser: http.MaxBytesReader(w, r.Body, limit), limit: limit, says: r.ContentLength}
 }
 
-// uploadLimit is the size of the largest file, with the overrides of the Argus-Settings header.
+// uploadLimit is the size of the largest file the stored settings take, or less when the Argus-Settings header says so.
 func uploadLimit(ctx context.Context, r *http.Request) int64 {
-	if o, err := withOverrides(ctx, r.Header.Get(rpc.SettingsHeader)); err == nil {
+	if o, err := rpc.WithOverrides(ctx, r.Header.Get(rpc.SettingsHeader)); err == nil {
 		ctx = o
 	}
 	return int64(kset.Effective(ctx).GetUploads().GetMaxMb()) * megabyte

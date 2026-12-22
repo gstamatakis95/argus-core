@@ -178,3 +178,30 @@ func TestWhoMayMoveTheClock(t *testing.T) {
 		}
 	}
 }
+
+// TestCallsAreBounded sends more than a call, a call with a file and a call of the agent tools may.
+func TestCallsAreBounded(t *testing.T) {
+	s := open(t, dbtest.Database(t), server.Options{})
+	h := s.Handler()
+	long := strings.Repeat("a", 33<<20)
+	for _, c := range []struct {
+		path, body string
+		code       int
+		want       string
+	}{
+		{"/argus.reasoner.v1.ReasonerService/IsPartOf", `{"part": "` + long + `"}`, 429, "resource_exhausted"},
+		{"/argus.ingest.v1.IngestService/Parse", `{"filename": "a.xyz", "data": "` + long + `"}`, 400, "xyz"},
+		{"/argus.ingest.v1.IngestService/Parse", `{"filename": "` + long + long + long + long + `"}`, 429,
+			"resource_exhausted"},
+		{"/mcp", `{"jsonrpc": "` + long[:5<<20] + `"}`, 413, ""},
+	} {
+		r := httptest.NewRequest(http.MethodPost, c.path, strings.NewReader(c.body))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Accept", "application/json, text/event-stream")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != c.code || !strings.Contains(w.Body.String(), c.want) {
+			t.Errorf("%s with %d bytes: %d %.200s", c.path, len(c.body), w.Code, w.Body)
+		}
+	}
+}
