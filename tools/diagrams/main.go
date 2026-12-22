@@ -45,6 +45,8 @@ var book = draw.Book{
 	"ontology-copies":    ontologyCopies,
 	"ontology-speed":     ontologySpeed,
 	"planned-change":     plannedChange,
+	"algorithm-steps":    algorithmSteps,
+	"algorithm-decides":  algorithmDecides,
 	"layers":             layers,
 	"new-document":       newDocument,
 	"bench-loop":         benchLoop,
