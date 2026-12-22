@@ -1,6 +1,6 @@
 # Usage
 
-The binary is `argus`. It needs a Postgres database (`ARGUS_DATABASE_URL`) and nothing else. Every setting is in [configuration.md](configuration.md). The hosted, multi-tenant service built on this module is [argus-platform](https://github.com/gstamatakis95/argus-platform).
+The binary is `argus`. It needs a Postgres database (`ARGUS_DATABASE_URL`) and nothing else. For a quick try, `memory://` in its place keeps everything in the process. Every setting is in [configuration.md](configuration.md). The hosted, multi-tenant service built on this module is [argus-platform](https://github.com/gstamatakis95/argus-platform).
 
 ## Commands
 
