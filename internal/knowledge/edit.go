@@ -5,8 +5,10 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -118,7 +120,8 @@ func (k *Knowledge) statusRule(ctx context.Context, a store.Row, pid, status, re
 	return err
 }
 
-// insertCorrection writes the person's fact that replaces a wrong one.
+// insertCorrection writes the person's fact that replaces a wrong one. It keeps the end the wrong one had of its own, so
+// that correcting a value that is over does not make it hold today.
 func (k *Knowledge) insertCorrection(ctx context.Context, a store.Row, p Property, e FactEdit, value, vnorm any) (
 	string, error) {
 	o, err := k.onto(ctx)
@@ -127,7 +130,7 @@ func (k *Knowledge) insertCorrection(ctx context.Context, a store.Row, p Propert
 	}
 	r := store.Row{"subject_id": a["subject_id"], "property_id": p.ID, "object_id": nil, "value": nil,
 		"value_norm": vnorm, "assertion_status": firstNonEmpty(e.AssertionStatus, store.Str(a, "assertion_status")),
-		"confidence": 1.0, "status": "committed", "speaker": a["speaker"], "valid_from": a["valid_from"],
+		"confidence": 1.0, "speaker": a["speaker"], "valid_from": a["valid_from"],
 		"valid_to": nil, "ontology_version": o.Version(), "origin": "human", "locked": true,
 		"features": map[string]any{}, "run_id": nil}
 	if p.Kind == "object" {
@@ -135,13 +138,18 @@ func (k *Knowledge) insertCorrection(ctx context.Context, a store.Row, p Propert
 	} else {
 		r["value"] = value
 	}
+	if end := ownEnd(a); end != "" {
+		r["valid_to"] = end
+		r["features"] = stampEnd(nil, cmp.Or(strings.TrimPrefix(endSource(a), endNext), endStated), "")
+	}
 	if p.Cardinality == "one" && store.Str(r, "assertion_status") == "asserted" {
 		vt, feats, err := k.place(ctx, r)
 		if err != nil {
 			return "", err
 		}
-		r["valid_to"], r["status"], r["features"] = nullable(vt), statusAt(vt), feats
+		r["valid_to"], r["features"] = nullable(vt), feats
 	}
+	r["status"] = statusAt(store.Str(r, "valid_to"))
 	return k.insert(ctx, Assertions, r)
 }
 

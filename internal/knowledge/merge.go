@@ -133,7 +133,7 @@ func (k *Knowledge) recorded(ctx context.Context, s, d store.Row, kind, author s
 	}
 	folds := make([]any, len(done))
 	for i, f := range done {
-		folds[i] = f.undo
+		folds[i] = f.fold
 	}
 	moved["folds"] = folds
 	r := store.Row{"source_id": src, "target_id": d["id"], "evidence": map[string]any{}, "moved": moved,

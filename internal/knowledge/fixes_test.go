@@ -285,6 +285,86 @@ func TestAcceptedValueTakesItsPlace(t *testing.T) {
 	}
 }
 
+// TestAnAcceptedPastValueLeavesTheCurrentOne accepts and corrects values that are over and have no known start, next to
+// an undated one that holds from today.
+func TestAnAcceptedPastValueLeavesTheCurrentOne(t *testing.T) {
+	today := store.Now()[:10]
+	for _, c := range []struct{ to, accepted, current string }{
+		{"2023-06-01", "..2023-06-01 superseded", "2024-01-01.. committed"},
+		{"2024-06-01", "..2024-06-01 superseded", "2024-01-01.. committed"},
+		{today, ".." + today + " superseded", "2024-01-01.. committed"},
+		{"", ".. committed", "2024-01-01.." + today + " superseded"},
+	} {
+		for _, edited := range []bool{false, true} {
+			e := accounts(t, "Acme")
+			cur := e.put(raw{s: "Acme", p: "p_sub", o: "P2", from: "2024-01-01", locked: true})
+			id := e.put(raw{s: "Acme", p: "p_sub", o: "P1", to: c.to, status: "pending"})
+			if edited {
+				id = must(e.k.EditFact(e.ctx, id, FactEdit{ObjectID: e.ids["P3"]}, "rev", ""))
+			} else if err := e.k.AcceptFact(e.ctx, id, "rev", ""); err != nil {
+				t.Fatal(err)
+			}
+			e.wantSpan("the accepted value", id, c.accepted)
+			e.wantSpan("the value that held", cur, c.current)
+		}
+	}
+}
+
+// TestUndoMergeTakesLaterFoldsApart merges two accounts whose facts have periods that do not touch, widens one so that
+// the duplicate pass folds them, and undoes the merge.
+func TestUndoMergeTakesLaterFoldsApart(t *testing.T) {
+	e := accounts(t, "Acme Inc", "Acme")
+	f1 := e.put(raw{s: "Acme Inc", p: "p_uses", o: "SSO", from: "2024-01-01"})
+	f2 := e.put(raw{s: "Acme", p: "p_uses", o: "SSO", from: "2022-01-01", to: "2022-06-01", status: "superseded"})
+	mid := must(e.k.merge(e.ctx, e.ids["Acme Inc"], e.ids["Acme"], "agent", "x", nil))
+	failIf(t, len(e.all(FactFolds)) != 0, "the merge folded facts that do not touch")
+	must(e.k.update(e.ctx, Assertions, expr.Eq("id", f1), store.Row{"valid_from": "2022-03-01"}))
+	n, _ := must2(e.k.MergeDuplicates(e.ctx, nil, ""))
+	failIf(t, n != 1 || len(e.all(FactFolds)) != 1, "%d facts folded", n)
+	e.undo(mid)
+	e.wantSpan("the source's fact", f1, "2022-03-01.. committed")
+	e.wantSpan("the target's fact", f2, "2022-01-01..2022-06-01 superseded")
+	for name, f := range map[string]string{"Acme Inc": f1, "Acme": f2} {
+		failIf(t, store.Str(e.row(Assertions, f), "subject_id") != e.ids[name] ||
+			len(must(e.k.EvidenceFor(e.ctx, f))) != 1, "%s: %v", name, e.row(Assertions, f))
+	}
+}
+
+// failsAt is a review that fails to close the questions of one fact.
+type failsAt struct {
+	Review
+	at string
+}
+
+// SupersedeOpen closes the questions about a fact.
+func (r failsAt) SupersedeOpen(ctx context.Context, id string) error {
+	if id == r.at {
+		return errors.New("boom")
+	}
+	return r.Review.SupersedeOpen(ctx, id)
+}
+
+// TestEachGroupOfDuplicatesFoldsOnItsOwn keeps the first fold of a pass when a later one fails, and takes back a whole
+// entity merge when one of its folds does.
+func TestEachGroupOfDuplicatesFoldsOnItsOwn(t *testing.T) {
+	e := accounts(t, "Alpha", "Beta")
+	e.put(raw{s: "Alpha", p: "p_uses", o: "SSO", from: "2024-01-01"})
+	first := e.put(raw{s: "Alpha", p: "p_uses", o: "SSO", from: "2024-01-01"})
+	e.put(raw{s: "Beta", p: "p_uses", o: "SSO", from: "2024-01-01"})
+	last := e.put(raw{s: "Beta", p: "p_uses", o: "SSO", from: "2024-01-01"})
+	real := e.k.review
+	e.k.review = failsAt{real, last}
+	n, folds, err := e.k.MergeDuplicates(e.ctx, nil, "")
+	failIf(t, err == nil || n != 1 || len(folds) != 1, "%d folded, %v", n, err)
+	failIf(t, store.Str(e.row(Assertions, first), "status") != "merged" ||
+		store.Str(e.row(Assertions, last), "status") != "committed", "%s and %s", e.span(first), e.span(last))
+	_, err = e.k.merge(e.ctx, e.ids["Alpha"], e.ids["Beta"], "agent", "x", nil)
+	failIf(t, err == nil || store.Str(e.row(Entities, e.ids["Alpha"]), "status") != "active", "half a merge: %v", err)
+	e.k.review = real
+	n, _ = must2(e.k.MergeDuplicates(e.ctx, nil, ""))
+	failIf(t, n != 1, "the next pass folded %d", n)
+}
+
 // TestMergeOfAMergedEntity repeats a merge and tries to merge a source that went somewhere else.
 func TestMergeOfAMergedEntity(t *testing.T) {
 	e := accounts(t, "Alpha", "Beta", "Gamma")

@@ -6,6 +6,7 @@ package knowledge
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"slices"
 
@@ -63,7 +64,7 @@ func (k *Knowledge) restore(ctx context.Context, m, s store.Row) error {
 	if err != nil {
 		return err
 	}
-	if err := k.unfold(ctx, m, merges); err != nil {
+	if err := k.unfold(ctx, m); err != nil {
 		return err
 	}
 	if _, err := k.update(ctx, Entities, expr.Eq("id", src), store.Row{"merged_into": nil,
@@ -172,29 +173,30 @@ func foldState(a store.Row) map[string]any {
 	}
 }
 
-// unfold takes apart the facts that this merge folded, and those a later merge folded across the line between the
-// source's facts and the target's.
-func (k *Knowledge) unfold(ctx context.Context, m store.Row, merges []store.Row) error {
-	mv := store.Map(m, "moved")
+// unfold takes apart the facts that this merge folded, and those that anything folded since across the line between
+// the source's facts and the target's: a later merge, or the duplicate pass.
+func (k *Knowledge) unfold(ctx context.Context, m store.Row) error {
+	mv, dst := store.Map(m, "moved"), store.Str(m, "target_id")
 	mine := map[string]bool{}
 	for _, id := range append(store.Strings(mv, "subjects"), store.Strings(mv, "objects")...) {
 		mine[id] = true
 	}
-	for i := len(merges) - 1; i >= 0; i-- {
-		o := merges[i]
-		own := o["id"] == m["id"]
-		if !own && store.Str(o, "status") != "applied" {
-			continue
-		}
-		folds := store.List(store.Map(o, "moved"), "folds")
-		for j := len(folds) - 1; j >= 0; j-- {
-			f, _ := folds[j].(map[string]any)
-			survivor := store.Str(f, "survivor")
-			if err := k.unfoldOne(ctx, f, func(loser string) bool {
-				return own || mine[loser] != mine[survivor]
-			}); err != nil {
-				return err
-			}
+	facts, err := k.rows(ctx, Assertions, expr.Or(expr.Eq("subject_id", dst), expr.Eq("object_id", dst)))
+	if err != nil || len(facts) == 0 {
+		return err
+	}
+	folds, err := k.st.Rows(ctx, FactFolds, store.Query{Where: expr.In("survivor_id", idsOf(facts)...),
+		Order: []expr.Order{expr.Desc("seq")}})
+	if err != nil {
+		return err
+	}
+	made := store.Strings(mv, "folds")
+	for _, f := range folds {
+		own, survivor := slices.Contains(made, fmt.Sprint(store.Int(f, "seq"))), store.Str(f, "survivor_id")
+		if err := k.unfoldOne(ctx, store.Map(f, "undo"), func(loser string) bool {
+			return own || mine[loser] != mine[survivor]
+		}); err != nil {
+			return err
 		}
 	}
 	return nil

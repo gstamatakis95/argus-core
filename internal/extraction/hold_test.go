@@ -1,5 +1,5 @@
-// Tests of what population does while a document is held: it writes, and never asks a model, because deletions and every
-// other writer wait for it.
+// Tests of what population does while a document is held: it writes, and never asks a model, because deletions and
+// every other writer wait for it.
 
 package extraction
 
@@ -78,7 +78,8 @@ func TestNoModelIsAskedWhileADocumentIsHeld(t *testing.T) {
 	docs := &heldDocs{MemDocs: NewMemDocs(), refuses: map[string]bool{"d0": true}}
 	be := &watchedBackend{Heuristic: NewHeuristic(), docs: docs}
 	ids := []string{"d0", "d1", "d2"}
-	for i, text := range []string{"Alice works for Northwind.", "Alice works for Northwind.", "Bob works for Nortwind."} {
+	for i, text := range []string{"Alice works for Northwind.", "Alice works for Northwind.",
+		"Bob works for Nortwind."} {
 		docs.Put(&Document{ID: ids[i], SourceType: "page", Body: text, Date: "2026-05-01", Revision: 1}, []Chunk{{
 			ID: ids[i] + "-0", DocID: ids[i], End: rlen(text), Text: text, SourceType: "page",
 			DocMeta:  map[string]any{"date": "2026-05-01"},
