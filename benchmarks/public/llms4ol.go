@@ -65,7 +65,8 @@ type ParentProposer interface {
 	ProposeParents(ctx context.Context, types []string, sample int) (map[string][]string, error)
 }
 
-// PredictParents asks for several independent proposals and keeps the pairs a majority voted for.
+// PredictParents asks for several independent proposals and keeps the pairs a majority voted for. A pair that one
+// proposal names twice is one vote.
 func PredictParents(ctx context.Context, be extraction.Backend, types []string, samples int) (map[Pair]bool, M,
 	error) {
 	pp, ok := be.(ParentProposer)
@@ -79,13 +80,17 @@ func PredictParents(ctx context.Context, be extraction.Backend, types []string, 
 		if err != nil {
 			return nil, nil, err
 		}
+		named := map[Pair]bool{}
 		for child, parents := range ans {
-			single[i] += len(parents)
 			for _, par := range parents {
 				if par != child {
-					votes[Pair{par, child}]++
+					named[Pair{par, child}] = true
 				}
 			}
+		}
+		single[i] = len(named)
+		for pc := range named {
+			votes[pc]++
 		}
 	}
 	out := map[Pair]bool{}

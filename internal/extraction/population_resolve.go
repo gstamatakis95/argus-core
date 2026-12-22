@@ -60,7 +60,8 @@ func (pp *Population) resolve(ctx context.Context, name, cls string) (string, bo
 			continue
 		}
 		if cls == "" || pp.o.IsA(cls, e.class) || pp.o.IsA(e.class, cls) {
-			return e.id, false, pp.join(ctx, e, name, k, cls)
+			pp.join(e, name, k, cls)
+			return e.id, false, nil
 		}
 	}
 	if cls == "" {
@@ -70,10 +71,11 @@ func (pp *Population) resolve(ctx context.Context, name, cls string) (string, bo
 		if pp.cannotLink[pair2(k, e.id)] || NameKey(e.name) != k || pp.disjoint(cls, e.class) {
 			continue
 		}
-		return e.id, false, pp.typeConflict(ctx, e, name, cls)
+		current := e.class
+		pp.later(func(ctx context.Context) error { return pp.typeConflict(ctx, e.id, name, current, cls) })
+		return e.id, false, nil
 	}
-	id, err := pp.add(ctx, name, cls)
-	return id, err == nil, err
+	return pp.add(ctx, name, cls), true, nil
 }
 
 // forced is the entity a reviewer's must-link rule ties a name to, "" when there is none.
@@ -87,14 +89,15 @@ func (pp *Population) forced(ctx context.Context, k string) (string, error) {
 }
 
 // add adds a new entity and indexes it.
-func (pp *Population) add(ctx context.Context, name, cls string) (string, error) {
-	id, err := pp.k.AddEntity(ctx, knowledge.NewEntity{ClassID: cls, Name: name, Origin: "agent"})
-	if err != nil {
-		return "", err
-	}
+func (pp *Population) add(ctx context.Context, name, cls string) string {
+	id := textutil.NewIDIn(ctx, knowledge.Entities.IDPrefix)
+	pp.later(func(ctx context.Context) error {
+		_, err := pp.k.AddEntity(ctx, knowledge.NewEntity{ID: id, ClassID: cls, Name: name, Origin: "agent"})
+		return err
+	})
 	pp.indexEntity(&pent{id: id, name: name, class: cls, status: "active", aliases: []string{}})
 	pp.inc("entities_created", 1)
-	return id, nil
+	return id
 }
 
 // candidates are the active entities with the name. A long name nobody has gets the near misses the backend
@@ -157,56 +160,66 @@ func containsInt(xs []int, x int) bool {
 
 // join links a name to an entity: a more specific class retypes it (unless a person fixed its type) and a new
 // wording of its name becomes an alias.
-func (pp *Population) join(ctx context.Context, e *pent, name, k, cls string) error {
+func (pp *Population) join(e *pent, name, k, cls string) {
 	if cls != "" && cls != e.class && pp.o.IsA(cls, e.class) && !e.locked {
-		if err := pp.retype(ctx, e, cls, ""); err != nil {
-			return err
-		}
+		pp.retype(e, cls, "")
 	}
 	if NameKey(e.name) == k || contains(e.aliases, name) {
-		return nil
+		return
 	}
 	e.aliases = append(e.aliases, name)
-	if _, err := pp.k.Store().Update(ctx, knowledge.Entities, expr.Eq("id", e.id), "",
-		store.Row{"aliases": anyStrings(e.aliases)}); err != nil {
-		return err
-	}
+	pp.later(func(ctx context.Context) error { return pp.alias(ctx, e.id, name) })
 	pp.indexEntity(e)
-	return nil
 }
 
-// retype gives an entity a more specific class and logs it.
-func (pp *Population) retype(ctx context.Context, e *pent, cls, why string) error {
-	if _, err := pp.k.Store().Update(ctx, knowledge.Entities, expr.Eq("id", e.id), "",
-		store.Row{"class_id": cls}); err != nil {
+// alias adds a wording to the names an entity has by now.
+func (pp *Population) alias(ctx context.Context, id, name string) error {
+	r, err := pp.k.Store().Get(ctx, knowledge.Entities, id)
+	if err != nil || r == nil {
 		return err
 	}
+	had := store.Strings(r, "aliases")
+	if contains(had, name) {
+		return nil
+	}
+	_, err = pp.k.Store().Update(ctx, knowledge.Entities, expr.Eq("id", id), "",
+		store.Row{"aliases": anyStrings(append(had, name))})
+	return err
+}
+
+// retype gives an entity a more specific class and logs it, unless a person fixed its type by then.
+func (pp *Population) retype(e *pent, cls, why string) {
 	op := map[string]any{"op": "retype_entity", "id": e.id, "from": e.class, "to": cls}
 	if why != "" {
 		op["why"] = why
 	}
-	if _, err := pp.k.Store().Insert(ctx, knowledge.Oplog, store.Row{"layer": "abox", "op": op,
-		"author_kind": "agent", "author": "population", "version": "", "created_at": bitemporal.Today()}); err != nil {
+	pp.later(func(ctx context.Context) error {
+		n, err := pp.k.Store().Update(ctx, knowledge.Entities, expr.And(expr.Eq("id", e.id),
+			expr.Eq("locked", false)), "", store.Row{"class_id": cls})
+		if err != nil || n == 0 {
+			return err
+		}
+		_, err = pp.k.Store().Insert(ctx, knowledge.Oplog, store.Row{"layer": "abox", "op": op,
+			"author_kind": "agent", "author": "population", "version": "", "created_at": bitemporal.Today()})
 		return err
-	}
+	})
 	e.class = cls
 	pp.inc("retyped", 1)
-	return nil
 }
 
 // typeConflict notes that one name was used with two unrelated classes: one thing, with a retype for review.
-func (pp *Population) typeConflict(ctx context.Context, e *pent, name, cls string) error {
+func (pp *Population) typeConflict(ctx context.Context, id, name, current, cls string) error {
 	items, err := pp.k.Review().Items(ctx, "retype")
 	if err != nil {
 		return err
 	}
 	open := false
 	for _, it := range items {
-		open = open || (it.TargetID == e.id && it.Status == "open")
+		open = open || (it.TargetID == id && it.Status == "open")
 	}
 	if !open {
-		if _, err := pp.k.Review().AddItem(ctx, knowledge.Item{Kind: "retype", TargetID: e.id, Status: "open",
-			Confidence: 0.5, Priority: 0.6, Payload: map[string]any{"suggested": cls, "current": e.class, "name": name,
+		if _, err := pp.k.Review().AddItem(ctx, knowledge.Item{Kind: "retype", TargetID: id, Status: "open",
+			Confidence: 0.5, Priority: 0.6, Payload: map[string]any{"suggested": cls, "current": current, "name": name,
 				"note": "the same name was used with two unrelated classes"}}); err != nil {
 			return err
 		}

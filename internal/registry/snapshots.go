@@ -7,9 +7,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"slices"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -17,7 +19,7 @@ import (
 
 const (
 	// snapshotFormat is raised when folding or the body changes, so that copies made before are ignored.
-	snapshotFormat = 1
+	snapshotFormat int64 = 2
 	// anchorEvery is the least number of ops between two copies that are kept.
 	anchorEvery = 500
 	// lockOps is the lock that writers of a scope's log hold.
@@ -271,7 +273,66 @@ func (s *Store) load(ctx context.Context, base *state, limit int64, day string) 
 		}
 	}
 	rows, _, err := s.after(ctx, emptyState(), limit)
-	return advanced(emptyState(), rows, day, err)
+	if st, err = advanced(emptyState(), rows, day, err); err != nil {
+		return nil, err
+	}
+	if limit == noLimit && s.writer(ctx) == nil {
+		s.keepReplayed(ctx, st, rows)
+	}
+	return st, nil
+}
+
+// keysOf gives each of some days a key: two days with one key have the same ontology, as Ontology reads it for a valid
+// time. An empty day is a read of now, which shows elements that no longer apply otherwise than a read for a valid
+// time, so it has a key of its own.
+func (s *Store) keysOf(ctx context.Context, days []string) ([]string, error) {
+	keys := make([]string, len(days))
+	var st *state
+	for i, day := range days {
+		if day == "" {
+			keys[i] = "now"
+			continue
+		}
+		day = instant(day)
+		if st == nil || !st.holds(day) {
+			var err error
+			if st, err = s.stateAt(ctx, noLimit, day); err != nil {
+				return nil, err
+			}
+		}
+		from, to := st.around(day)
+		keys[i] = from + " " + to
+	}
+	return keys, nil
+}
+
+// keepReplayed stores the copy that a reader missed, so that the next one need not replay the whole log too. That is so
+// after snapshotFormat was raised, and once a planned change has taken effect, until the next write. A state for
+// another day than today is not stored, there is one copy for an op. The copy only saves time, so the read goes on
+// when it cannot be stored. It takes no lock: another process may have stored the same copy meanwhile, and one that a
+// writer has passed goes with the next write.
+func (s *Store) keepReplayed(ctx context.Context, st *state, rows []store.Row) {
+	if st.seq == 0 || !st.holds(bitemporal.Today()) {
+		return
+	}
+	err := s.St.InTx(ctx, func(ctx context.Context) error {
+		row, err := s.copyOf(ctx, st, func(seq int64) int {
+			return len(slices.DeleteFunc(slices.Clone(rows), func(r store.Row) bool {
+				return store.Int(r, "seq") <= seq
+			}))
+		})
+		if err != nil {
+			return err
+		}
+		if _, err := s.St.Delete(ctx, Snapshots, expr.And(expr.Eq("seq", st.seq),
+			expr.Le("format", snapshotFormat))); err != nil {
+			return err
+		}
+		return s.St.InsertMany(ctx, Snapshots, []store.Row{row})
+	})
+	if err != nil && !errors.Is(err, db.ErrDuplicate) && ctx.Err() == nil {
+		slog.WarnContext(ctx, "the ontology copy of a read was not stored", "scope", s.St.Scope().Key(), "error", err)
+	}
 }
 
 // advanced is advance for rows that may have failed to load.
@@ -282,7 +343,7 @@ func advanced(st *state, rows []store.Row, day string, err error) (*state, error
 	return st.advance(rows, day)
 }
 
-// errGone is a copy that was thinned out between finding and reading it.
+// errGone is a copy that was thinned out or replaced between finding and reading it.
 var errGone = errors.New("the ontology copy is gone")
 
 // stored reads the newest stored copy that covers no more than limit and holds for a day, nil when there is none.
@@ -310,7 +371,9 @@ func (s *Store) newestCopy(ctx context.Context, limit int64, day string) (*state
 		if !st.holds(day) {
 			continue
 		}
-		rows, err := s.St.Rows(ctx, Snapshots, store.Query{Where: expr.Eq("seq", st.seq), Cols: []string{"body"}})
+		rows, err := s.St.Rows(ctx, Snapshots, store.Query{Where: expr.And(expr.Eq("seq", st.seq),
+			expr.Eq("format", snapshotFormat), expr.Eq("stamp", st.stamp), expr.Eq("holds_from", st.from),
+			expr.Eq("holds_to", st.to)), Cols: []string{"body"}})
 		if err != nil {
 			return nil, err
 		}
@@ -346,34 +409,42 @@ func readBody(text, version string, seq int64) (*Ontology, error) {
 
 // writeSnapshot stores the whole ontology as it is after a run of ops, in the run's transaction. The copy before it
 // goes, unless it is an anchor: anchors are spaced so that all copies together grow with the log, not with its
-// square, and a read of an old version replays a bounded stretch.
+// square, and a read of an old version replays a bounded stretch. Copies of an earlier format go too, since
+// nobody reads them.
 func (s *Store) writeSnapshot(ctx context.Context, ops int) error {
-	day := bitemporal.Today()
-	st, err := s.stateAt(ctx, noLimit, day)
+	st, err := s.stateAt(ctx, noLimit, bitemporal.Today())
 	if err != nil {
 		return err
 	}
-	prev, err := s.St.Rows(ctx, Snapshots, store.Query{Where: expr.Lt("seq", st.seq),
-		Order: []expr.Order{expr.Desc("seq")}, Limit: 1, Cols: []string{"anchor", "since"}})
+	row, err := s.copyOf(ctx, st, func(int64) int { return ops })
 	if err != nil {
 		return err
+	}
+	if _, err := s.St.Delete(ctx, Snapshots, expr.Or(expr.Eq("anchor", false), expr.Ge("seq", st.seq),
+		expr.Lt("format", snapshotFormat))); err != nil {
+		return err
+	}
+	return s.St.InsertMany(ctx, Snapshots, []store.Row{row})
+}
+
+// copyOf makes the row of a state. It is an anchor when enough ops passed since the last one. opsAfter counts the ops
+// after the copy before it.
+func (s *Store) copyOf(ctx context.Context, st *state, opsAfter func(seq int64) int) (store.Row, error) {
+	prev, err := s.St.Rows(ctx, Snapshots, store.Query{Where: expr.And(expr.Lt("seq", st.seq),
+		expr.Eq("format", snapshotFormat)), Order: []expr.Order{expr.Desc("seq")}, Limit: 1,
+		Cols: []string{"seq", "anchor", "since"}})
+	if err != nil {
+		return nil, err
 	}
 	since, anchor := 0, true
 	if len(prev) > 0 {
 		if !store.Bool(prev[0], "anchor") {
 			since = int(store.Int(prev[0], "since"))
 		}
-		since += ops
+		since += opsAfter(store.Int(prev[0], "seq"))
 		anchor = since >= max(anchorEvery, weight(st)/2)
 	}
 	text, err := json.Marshal(body{Classes: st.o.ClassList(), Properties: st.o.PropertyList()})
-	if err != nil {
-		return err
-	}
-	if _, err := s.St.Delete(ctx, Snapshots, expr.Or(expr.Eq("anchor", false), expr.Ge("seq", st.seq))); err != nil {
-		return err
-	}
-	return s.St.InsertMany(ctx, Snapshots, []store.Row{{"seq": st.seq, "format": snapshotFormat,
-		"version": st.o.VersionString(), "stamp": st.stamp, "anchor": anchor, "since": since,
-		"holds_from": st.from, "holds_to": st.to, "body": string(text)}})
+	return store.Row{"seq": st.seq, "format": snapshotFormat, "version": st.o.VersionString(), "stamp": st.stamp,
+		"anchor": anchor, "since": since, "holds_from": st.from, "holds_to": st.to, "body": string(text)}, err
 }

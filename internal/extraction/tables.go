@@ -34,7 +34,7 @@ var Unmapped = &store.Table{Name: "unmapped", Unversioned: true, Columns: store.
 
 // docReads holds what is remembered of each document: the stamp of the text that was seen and of the text population
 // read, how far the reading got, and what a deletion settled.
-var docReads = &store.Table{Name: "doc_reads", Columns: store.Cols(
+var docReads = &store.Table{Name: "doc_reads", Index: []string{"state"}, Columns: store.Cols(
 	"id", store.Text, "source_ref", store.Text, "stamp", store.Text, "extracted", store.Text, "state", store.Text,
 	"stage", store.Text, "note", store.Text, "error", store.Text, "stats", store.JSON, "updated_at", store.Stamp)}
 

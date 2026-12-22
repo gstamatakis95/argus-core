@@ -244,7 +244,7 @@ func (w *wb) attachFacts(pg []map[string]any) error {
 	if err != nil {
 		return err
 	}
-	items, err := w.reviewRows(review.Items, expr.And(expr.Eq("status", "open"), expr.In("target_id", ids...)))
+	items, err := w.reviewRows(review.Items, expr.And(inState(stateOpen), expr.In("target_id", ids...)))
 	if err != nil {
 		return err
 	}
@@ -317,7 +317,7 @@ func (g *API) editFact(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, err = w.r.Store().Update(c.ctx, review.Items, expr.And(expr.Eq("target_id", fid), expr.Eq("status", "open")),
+	_, err = w.r.Store().Update(c.ctx, review.Items, expr.And(expr.Eq("target_id", fid), inState(stateOpen)),
 		"", store.Row{"status": "edited", "decided_by": body.Reviewer, "decided_at": store.Now()})
 	if err != nil {
 		return nil, err
@@ -413,7 +413,8 @@ func (g *API) addFact(c *call) (any, error) {
 	}
 	ctx := w.k.Store().Acting(c.ctx, "human", body.Reviewer, "add fact", true)
 	var fid string
-	err = w.k.Store().InTx(ctx, func(ctx context.Context) error {
+	turn := "add fact:" + body.SubjectID + ":" + body.PropertyID
+	err = w.k.Store().Exclusive(ctx, turn, func(ctx context.Context) error {
 		if err := w.placeOnTimeline(ctx, body, row); err != nil {
 			return err
 		}
@@ -426,7 +427,7 @@ func (g *API) addFact(c *call) (any, error) {
 	if err := w.r.SetTag(c.ctx, "fact", fid, "REVIEWED", body.Reviewer); err != nil {
 		return nil, err
 	}
-	if err := w.logABox(map[string]any{"op": "assert", "id": fid, "manual": true}, body.Reviewer); err != nil {
+	if err := w.logABox(c.ctx, map[string]any{"op": "assert", "id": fid, "manual": true}, body.Reviewer); err != nil {
 		return nil, err
 	}
 	return &Raw{Status: 201, JSON: map[string]any{"assertion_id": fid}}, nil
@@ -485,8 +486,8 @@ func (w *wb) factTimes(body factNew, row store.Row) error {
 	if err != nil {
 		return status(400, "%v", err)
 	}
-	if vt != "" && vf >= vt {
-		return status(400, "valid_from must be before valid_to")
+	if err := checkSpan(vf, vt); err != nil {
+		return err
 	}
 	row["valid_from"], row["valid_to"] = vf, nilIfEmpty(vt)
 	return nil
@@ -512,11 +513,13 @@ func (w *wb) placeOnTimeline(ctx context.Context, body factNew, row store.Row) e
 }
 
 // fitBetween ends the asserted value that holds when a statement starts and returns where the statement ends: at
-// the start of the next known value, else where it was asked to.
+// the start of the next known value, else where it was asked to. A value that starts with the statement is replaced
+// from its first moment. It reads in the transaction of ctx.
 func (w *wb) fitBetween(ctx context.Context, row store.Row, pid, vf, vt string) (string, error) {
-	others, err := w.rows(knowledge.Assertions, expr.And(expr.Eq("subject_id", row["subject_id"]),
-		expr.Eq("property_id", pid), expr.In("status", "committed", "superseded")),
-		expr.Asc("created_at"), expr.Asc("id"))
+	others, err := w.k.Store().Rows(ctx, knowledge.Assertions, store.Query{
+		Where: expr.And(expr.Eq("subject_id", row["subject_id"]), expr.Eq("property_id", pid),
+			expr.In("status", "committed", "superseded")),
+		Order: []expr.Order{expr.Asc("created_at"), expr.Asc("id")}})
 	if err != nil {
 		return "", err
 	}
@@ -526,12 +529,12 @@ func (w *wb) fitBetween(ctx context.Context, row store.Row, pid, vf, vt string) 
 		}
 		of, ot := store.Str(o, "valid_from"), store.Str(o, "valid_to")
 		switch {
-		case of < vf && (ot == "" || ot > vf):
+		case (of == "" || !startsBefore(vf, of)) && (ot == "" || startsBefore(vf, ot)):
 			if _, err := w.k.CloseValid(ctx, store.Str(o, "id"), vf, "replaced by a person's statement",
 				""); err != nil {
 				return "", err
 			}
-		case of >= vf && (vt == "" || of < vt) && of > vf:
+		case of != "" && startsBefore(vf, of) && (vt == "" || startsBefore(of, vt)):
 			vt = of
 		}
 	}
@@ -561,7 +564,10 @@ var notFactKinds = map[string]bool{"retype": true, "lock_conflict": true, "plann
 
 // queue lists the open review items, most useful first, each with what it is about.
 func (w *wb) queue(kind string, offset, limit int) (map[string]any, error) {
-	items, err := w.reviewRows(review.Items, expr.Eq("status", "open"), expr.Desc("priority"),
+	if err := w.r.Reopen(w.ctx); err != nil {
+		return nil, err
+	}
+	items, err := w.reviewRows(review.Items, inState(stateOpen), expr.Desc("priority"),
 		expr.Asc("created_at"), expr.Asc("id"))
 	if err != nil {
 		return nil, err
@@ -674,25 +680,18 @@ func (w *wb) describeItem(kind string, p map[string]any) (map[string]any, error)
 		return map[string]any{"pair": ents, "evidence": firstOr(p["evidence"], map[string]any{}),
 			"resolved": len(seen) < 2}, nil
 	}
-	var facts []any
-	for _, id := range pair {
+	sides := make([]any, 2)
+	for i, id := range pair[:min(len(pair), len(sides))] {
 		f, err := w.contradictionFact(id)
 		if err != nil {
 			return nil, err
 		}
 		if f != nil {
-			facts = append(facts, f)
+			sides[i] = f
 		}
 	}
-	out := map[string]any{"newer": nil, "older": nil, "reason": p["reason"], "detail": p["detail"],
-		"note": p["note"], "valid_to": p["valid_to"]}
-	if len(facts) > 0 {
-		out["newer"] = facts[0]
-	}
-	if len(facts) > 1 {
-		out["older"] = facts[1]
-	}
-	return out, nil
+	return map[string]any{"newer": sides[0], "older": sides[1], "reason": p["reason"], "detail": p["detail"],
+		"note": p["note"], "valid_to": p["valid_to"]}, nil
 }
 
 // contradictionFact is one side of a contradiction item.

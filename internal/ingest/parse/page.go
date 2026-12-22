@@ -21,6 +21,19 @@ type pageBuilder struct {
 	title    string
 }
 
+// newPage starts a page inside the budgets of its file.
+func newPage(l *limits, title string) pageBuilder {
+	return pageBuilder{body: textBuf{l: l}, title: title}
+}
+
+// segment appends a segment under the current heading, whose words it repeats.
+func (p *pageBuilder) segment(s Segment) {
+	s.Heading = p.headingPath()
+	p.body.l.made(segmentPart)
+	p.body.l.wrote(len(s.Heading))
+	p.segs = append(p.segs, s)
+}
+
 // heading is one level of the heading path.
 type heading struct {
 	level int
@@ -47,8 +60,7 @@ func (p *pageBuilder) push(level int, text string) {
 // closeSection ends the current section when it holds words.
 func (p *pageBuilder) closeSection() {
 	if strip(p.body.since(p.secStart)) != "" {
-		p.segs = append(p.segs, Segment{Start: p.secStart[0], End: p.body.Len(), Kind: "section",
-			Heading: p.headingPath(), Meta: map[string]any{}})
+		p.segment(Segment{Start: p.secStart[0], End: p.body.Len(), Kind: "section", Meta: map[string]any{}})
 	}
 	p.secStart = p.body.mark()
 }
@@ -59,7 +71,7 @@ func (p *pageBuilder) table(start int, header []string, nRows int) {
 	for i, c := range header {
 		h[i] = c
 	}
-	p.segs = append(p.segs, Segment{Start: start, End: p.body.Len(), Kind: "table", Heading: p.headingPath(),
+	p.segment(Segment{Start: start, End: p.body.Len(), Kind: "table",
 		Meta: map[string]any{"header": h, "n_rows": nRows}})
 }
 
@@ -72,7 +84,7 @@ func cells(line string) []string {
 	return parts
 }
 
-// pageLines is the state of PageFromLines between lines.
+// pageLines is the state of pageFromLines between lines.
 type pageLines struct {
 	pageBuilder
 	tableStart int
@@ -128,11 +140,12 @@ func (p *pageLines) line(raw string) {
 	p.body.add(line, "\n")
 }
 
-// PageFromLines builds a page out of Markdown-shaped lines. Blank lines are dropped, so every offset points at
+// pageFromLines builds a page out of Markdown-shaped lines. Blank lines are dropped, so every offset points at
 // words. With no title, the first top heading names the page, else the reference.
-func PageFromLines(lines []string, ref, title string, meta map[string]any) RawDoc {
-	p := &pageLines{pageBuilder: pageBuilder{title: title}, tableStart: -1}
+func pageFromLines(l *limits, lines []string, ref, title string, meta map[string]any) RawDoc {
+	p := &pageLines{pageBuilder: newPage(l, title), tableStart: -1}
 	for _, raw := range lines {
+		l.tick(1 + len(raw)/64)
 		p.line(raw)
 	}
 	p.closeTable()
@@ -154,10 +167,11 @@ func PageFromLines(lines []string, ref, title string, meta map[string]any) RawDo
 }
 
 // textDoc reads plain text: a transcript when it looks like one, else a page.
-func textDoc(text, ref, title string, meta map[string]any) RawDoc {
+func textDoc(l *limits, text, ref, title string, meta map[string]any) RawDoc {
+	l.made(itemPart * (strings.Count(text, "\n") + strings.Count(text, "\r")))
 	lines := strings.Split(strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n"), "\n")
 	if LooksLikeTranscript(lines) {
-		return TranscriptFromLines(lines, ref, title, meta)
+		return transcriptFromLines(l, lines, ref, title, meta)
 	}
-	return PageFromLines(lines, ref, title, meta)
+	return pageFromLines(l, lines, ref, title, meta)
 }

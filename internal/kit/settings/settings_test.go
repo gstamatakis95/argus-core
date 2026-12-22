@@ -6,7 +6,9 @@ package settings
 import (
 	"context"
 	"errors"
+	"math"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -161,5 +163,81 @@ func TestGuardGivesNamespaceBudget(t *testing.T) {
 	_ = (Guard{}).BeforeRequest(context.Background(), own)
 	if own.Context.GetBudgetUsd() != 1 {
 		t.Fatal("the call's own budget was replaced")
+	}
+}
+
+// TestUnreadableSettingsTurnModelsOff checks that a namespace whose settings were never read gets no model call, that
+// the last settings read stand in while the store fails, and that Forget ends that.
+func TestUnreadableSettingsTurnModelsOff(t *testing.T) {
+	prev := Current()
+	defer Install(prev)
+	down := errors.New("the database is away")
+	fail := down
+	off := &settingsv1.Settings{Llm: &settingsv1.LLM{Off: proto.Bool(true)}}
+	stored := off
+	r := &Resolver{Namespace: func(context.Context, scope.Scope) (*settingsv1.Settings, error) { return stored, fail }}
+	Install(r)
+	ctx := WithOverrides(context.Background(), &settingsv1.Settings{Llm: &settingsv1.LLM{
+		EnabledSteps: []string{"extract"}}})
+	call := func() error {
+		return Guard{}.BeforeRequest(ctx, &llmgateway.Call{Context: &gatewayv1.CallContext{Step: "extract"}})
+	}
+	stored = nil
+	if err := call(); !errors.Is(err, ErrLLMOff) || !errors.Is(err, down) || LLMOn(ctx, "extract") {
+		t.Errorf("a call went through with unknown settings: %v", err)
+	}
+	if err := Known(ctx); !errors.Is(err, ErrUnreadable) || !errors.Is(err, down) {
+		t.Errorf("unreadable settings look like settings: %v", err)
+	}
+	fail = nil
+	if err := call(); err != nil || !LLMOn(ctx, "extract") {
+		t.Errorf("a call was refused with models on: %v", err)
+	}
+	stored = off
+	if err := call(); !errors.Is(err, ErrLLMOff) {
+		t.Errorf("a call went through with models off: %v", err)
+	}
+	if err := Known(ctx); err != nil {
+		t.Errorf("models that are off look unreadable: %v", err)
+	}
+	stored, fail = nil, down
+	if _, _, err := r.Resolve(ctx, nil); err != nil || LLMOn(ctx, "extract") {
+		t.Errorf("the last settings read do not stand in: %v", err)
+	}
+	r.Forget(scope.Default)
+	if err := call(); !errors.Is(err, down) {
+		t.Errorf("forgotten settings are still used: %v", err)
+	}
+}
+
+// TestValidateRefusesNaN refuses numbers that are none.
+func TestValidateRefusesNaN(t *testing.T) {
+	nan := proto.Float64(math.NaN())
+	for name, st := range map[string]*settingsv1.Settings{
+		"search.vector_weight":    {Search: &settingsv1.Search{VectorWeight: nan}},
+		"review.commit_threshold": {Review: &settingsv1.Review{CommitThreshold: nan}},
+		"llm.budget_usd":          {Llm: &settingsv1.LLM{BudgetUsd: nan}},
+	} {
+		if Validate(st) == nil {
+			t.Errorf("%s may be NaN", name)
+		}
+	}
+}
+
+// TestForgetDuringARead does not keep layers that were being read when the scope's settings changed.
+func TestForgetDuringARead(t *testing.T) {
+	r, reads := &Resolver{TTL: time.Hour}, 0
+	r.Namespace = func(_ context.Context, s scope.Scope) (*settingsv1.Settings, error) {
+		reads++
+		if reads == 1 {
+			r.Forget(s)
+		}
+		return &settingsv1.Settings{Search: &settingsv1.Search{Limit: proto.Int32(int32(reads))}}, nil
+	}
+	for want := int32(1); want <= 2; want++ {
+		got, _, err := r.Resolve(context.Background(), nil)
+		if err != nil || got.GetSearch().GetLimit() != want {
+			t.Fatalf("read %d gave %v %v", want, got.GetSearch(), err)
+		}
 	}
 }

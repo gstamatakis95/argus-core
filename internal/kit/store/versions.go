@@ -18,12 +18,26 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
 
-// Item is one change to append: the id of a thing, its new state (nil for a removal) and its valid interval.
+// Item is one change to append: the id of a thing, its new state (nil for a removal) and its valid interval. An
+// interval nobody stated (noStart, noEnd) is the one the thing has already.
 type Item struct {
 	ID        string
 	Data      map[string]any
 	ValidFrom string
 	ValidTo   string
+	noStart   bool
+	noEnd     bool
+}
+
+// over fills in the interval that nobody stated from the open version the change applies to, if there is one.
+func (it Item) over(o Row) Item {
+	if o != nil && it.noStart {
+		it.ValidFrom = Str(o, "valid_from")
+	}
+	if o != nil && it.noEnd {
+		it.ValidTo = Str(o, "valid_to")
+	}
+	return it
 }
 
 // Clean is the state of a row as a version stores it: dropped columns left out, hashed columns replaced by the
@@ -64,15 +78,32 @@ func contains(xs []string, v string) bool {
 	return false
 }
 
-// record appends versions for rows written to a table and for keys removed from it.
+// record appends versions for rows written to a table and for keys removed from it. fresh skips the lookup of open
+// versions, for things that are new.
 func (s *Store) record(ctx context.Context, tx db.Tx, t *Table, after []Row, gone []string, fresh bool,
 	effective string) error {
-	at := s.tick(ctx)
+	ids := append(make([]string, 0, len(after)+len(gone)), gone...)
+	for _, r := range after {
+		ids = append(ids, toString(r[t.KeyCol()]))
+	}
+	opens := map[string][]Row{}
+	if !fresh {
+		var err error
+		if opens, err = s.openVersions(ctx, tx, t.Name, ids); err != nil {
+			return err
+		}
+	}
+	at, err := s.tick(ctx, tx, t.Name, ids)
+	if err != nil {
+		return err
+	}
 	text := map[string]string{}
 	items := make([]Item, 0, len(after)+len(gone))
 	for _, r := range after {
 		from, to := s.validOf(ctx, t, r, at)
-		items = append(items, Item{ID: toString(r[t.KeyCol()]), Data: Clean(t, r, text), ValidFrom: from, ValidTo: to})
+		noStart := from == at && !t.Has("valid_from")
+		items = append(items, Item{ID: toString(r[t.KeyCol()]), Data: Clean(t, r, text), ValidFrom: from, ValidTo: to,
+			noStart: noStart, noEnd: noStart && t.ValidOf == nil})
 	}
 	for _, g := range gone {
 		items = append(items, Item{ID: g})
@@ -80,7 +111,7 @@ func (s *Store) record(ctx context.Context, tx db.Tx, t *Table, after []Row, gon
 	if err := s.saveBlobs(ctx, tx, text); err != nil {
 		return err
 	}
-	return s.emit(ctx, tx, t.Name, items, fresh, at, effective)
+	return s.emit(ctx, tx, t.Name, items, opens, at, effective)
 }
 
 // validOf is the valid interval of a row: its own valid_from and valid_to, the table's rule, or from the moment
@@ -111,29 +142,35 @@ func (s *Store) saveBlobs(ctx context.Context, tx db.Tx, text map[string]string)
 }
 
 // Emit appends versions of one kind of thing at transaction time txAt (a new tick when empty), for things that have
-// no table of their own.
+// no table of their own. A time other than TxOf is outside the promise of Settled, as Backdated is.
 func (s *Store) Emit(ctx context.Context, kind string, items []Item, txAt, effective string) error {
-	return s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
-		return s.emit(ctx, tx, kind, items, false, txAt, effective)
-	})
-}
-
-// emit appends versions in a transaction. fresh skips the lookup of open versions, for things that are new.
-func (s *Store) emit(ctx context.Context, tx db.Tx, kind string, items []Item, fresh bool,
-	txAt, effective string) error {
 	if len(items) == 0 {
 		return nil
 	}
-	if txAt == "" {
-		txAt = s.tick(ctx)
-	}
-	opens := map[string][]Row{}
-	if !fresh {
-		var err error
-		if opens, err = s.openVersions(ctx, tx, kind, items); err != nil {
+	return s.writing(ctx, func(ctx context.Context, tx db.Tx) error {
+		ids := make([]string, len(items))
+		for i, it := range items {
+			ids[i] = it.ID
+		}
+		opens, err := s.openVersions(ctx, tx, kind, ids)
+		if err != nil {
 			return err
 		}
-	}
+		at, err := s.tick(ctx, tx, kind, ids)
+		if err != nil {
+			return err
+		}
+		if txAt != "" && txAt != at && !s.gave(ctx, txAt) {
+			s.given(ctx, txAt)
+			at = txAt
+		}
+		return s.emit(ctx, tx, kind, items, opens, at, effective)
+	})
+}
+
+// emit appends versions in a transaction, in place of the open ones.
+func (s *Store) emit(ctx context.Context, tx db.Tx, kind string, items []Item, opens map[string][]Row,
+	txAt, effective string) error {
 	s.noteChanges(ctx, kind, items, opens)
 	e := emitter{s: s, kind: kind, tx: txAt, actor: actorOf(ctx), effective: effective, at: effective}
 	if e.at == "" {
@@ -148,11 +185,7 @@ func (s *Store) emit(ctx context.Context, tx db.Tx, kind string, items []Item, f
 }
 
 // openVersions returns the open versions of the things being changed.
-func (s *Store) openVersions(ctx context.Context, tx db.Tx, kind string, items []Item) (map[string][]Row, error) {
-	ids := make([]string, len(items))
-	for i, it := range items {
-		ids[i] = it.ID
-	}
+func (s *Store) openVersions(ctx context.Context, tx db.Tx, kind string, ids []string) (map[string][]Row, error) {
 	out := map[string][]Row{}
 	for start := 0; start < len(ids); start += 400 {
 		w := expr.And(expr.Eq("kind", kind), expr.In("id", ids[start:min(len(ids), start+400)]...),
@@ -188,6 +221,7 @@ func (e *emitter) item(ctx context.Context, tx db.Tx, it Item, mine []Row) error
 		return nil
 	}
 	o := pickOpen(mine, e.at)
+	it = it.over(o)
 	if o != nil && reflect.DeepEqual(Map(o, "data"), it.Data) &&
 		(e.effective != "" || (Str(o, "valid_from") == it.ValidFrom && Str(o, "valid_to") == it.ValidTo)) {
 		return nil
@@ -312,11 +346,12 @@ func toString(v any) string {
 
 // Redact rewrites the state kept in the versions a filter keeps, for erasing words that must not stay. redact gets a
 // version's kind and state and returns the new state and the hashes of stored text to delete with it. The versions
-// themselves stay, so counts and intervals still add up. It cannot be undone.
+// themselves stay, so counts and intervals still add up. It cannot be undone. Redacted changes with it, which tells
+// every process that what it keeps of the past may hold erased words.
 func (s *Store) Redact(ctx context.Context, where expr.Expr, redact func(kind string, data map[string]any) (
 	map[string]any, []string)) (int, error) {
 	n := 0
-	err := s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
+	err := s.writing(ctx, func(ctx context.Context, tx db.Tx) error {
 		vs, err := tx.Select(ctx, Versions.Spec(), Query{Where: where, Cols: []string{"vid", "kind", "data"}})
 		if err != nil {
 			return err
@@ -333,7 +368,24 @@ func (s *Store) Redact(ctx context.Context, where expr.Expr, redact func(kind st
 			}
 			n++
 		}
-		return nil
+		if n == 0 {
+			return nil
+		}
+		s.changesPast(ctx)
+		return s.KVSet(ctx, redactedKey, Now())
 	})
 	return n, err
+}
+
+// redactedKey is where the time of the last Redact is kept.
+const redactedKey = "store.redacted"
+
+// Redacted says when words were last erased from the scope's log, by any process, and is empty when none ever were.
+// Whoever keeps something made of the past drops it when this changes.
+func (s *Store) Redacted(ctx context.Context) (string, error) {
+	rows, err := s.liveRows(ctx, KV, Query{Where: expr.Eq("key", redactedKey)})
+	if err != nil || len(rows) == 0 {
+		return "", err
+	}
+	return Str(rows[0], "value"), nil
 }

@@ -536,6 +536,13 @@ func knownOf(r TimeRef, changes bool, intent string, tomorrow day) map[string]an
 
 // changeWindow is the window of knowledge a question about changes names.
 func changeWindow(r TimeRef, since bool, tomorrow day) map[string]any {
+	switch r.Lead {
+	case "after":
+		return map[string]any{"from": startInstant(r.End), "at": nil, "label": "after " + r.Label, "source": "question"}
+	case "before":
+		return map[string]any{"from": nil, "at": endInstant(r.Start), "label": "before " + r.Label,
+			"source": "question"}
+	}
 	var at any
 	label := "during " + r.Label
 	if !r.End.Before(tomorrow) || since {

@@ -8,7 +8,7 @@ The same four statuses apply to facts, entities and the ontology itself. Each co
 
 - a rejected fact is not added again
 - two entities you keep apart are not joined again
-- a wording you corrected is read the new way next time
+- a wording you corrected is read the new way next time. What you teach about "works for" does not touch "doesn't work for" or "no longer works for"
 
 You can see what was learned under **Guidance**, and take it back.
 
@@ -54,7 +54,7 @@ Watch an entity, a class or a property, and Argus tells you when it changes.
 
 ![A change is sorted by kind, then sent to those who watch, confirmed or own it.](diagrams/alerts.svg)
 
-Each alert shows the old and the new value, the quote behind it, and why you got it. From there you can decide a contradiction, keep a fact that was about to end, or snooze.
+Each alert shows the old and the new value, the quote behind it, and why you got it. From there you can decide a contradiction, keep a fact that was about to end, or snooze. A watch follows its entity when that is merged into another. Merging entities is no change to the facts that name them.
 
 ## Working as a team
 

@@ -226,6 +226,9 @@ func TestCompare(t *testing.T) {
 		{"2020-01-01^date", "2020-01-02^date", -1, true}, {"2020-01-01Z^date", "2020-01-01^date", 0, false},
 		{"2020-01-01T24:00:00Z^dateTime", "2020-01-02T00:00:00Z^dateTime", 0, true},
 		{"2020-01-01T10:00:00+02:00^dateTime", "2020-01-01T09:00:00Z^dateTime", -1, true},
+		{"12020-01-01T00:00:00Z^dateTime", "2020-01-01T00:00:00Z^dateTime", 1, true},
+		{"-0044-03-15T00:00:00Z^dateTime", "2020-01-01T00:00:00Z^dateTime", -1, true},
+		{"-0044-03-15^date", "12020-01-01^date", -1, true}, {"02020-01-01^date", "2020-01-01^date", 0, false},
 		{"2020-02-30^date", "2020-01-01^date", 0, false}, {"true^boolean", "0^boolean", 1, true},
 		{"2020-01-01^date", "2020-01-01T00:00:00^dateTime", 0, false},
 	} {

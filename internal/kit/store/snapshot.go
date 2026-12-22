@@ -1,6 +1,8 @@
 // Snapshots: the rows of a table as they were at a point of the plane, rebuilt from the version log and kept in
-// memory. A point in the past never changes, so its snapshot is kept. "Now" on the transaction axis moves with
-// every write, so such a snapshot is keyed by the newest transaction time too.
+// memory. A point well in the past never changes, so its snapshot is kept under the point alone. The latest belief, a
+// recent time and a future one move with every write, so their snapshots are kept under what the log holds as well, and
+// all of them under the last time that words were erased, by whichever process.
+// Tables without versions are never kept: nothing in the log tells that they changed.
 
 package store
 
@@ -9,17 +11,93 @@ import (
 	"context"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 )
+
+// inFlight is how long a write may take from its transaction time to its commit without a kept snapshot missing it.
+const inFlight = 10 * time.Minute
+
+// LongAgo tells whether a transaction time is so far back that no write under way can still end at or before it. What
+// was believed then never changes, but for words that are erased.
+func LongAgo(txAt string) bool {
+	return txAt != "" && txAt < bitemporal.Micros(time.Now().Add(-inFlight))
+}
 
 type snapKey struct {
 	scope   scope.Scope
 	validAt string
 	txAt    string
-	lastUS  int64
+	log     logState
+}
+
+// logState tells two states of the version log apart: its newest times, and how many versions began and ended in the
+// stretch before them. A write that commits after a later one leaves the newest times as they are, but not the counts.
+// For a point well in the past only the time of the last erasure counts.
+type logState struct {
+	newest   string
+	begun    int64
+	ended    int64
+	redacted string
+}
+
+// logKey names a state of the log that a view needs: whose log, and whether its point still moves.
+type logKey struct {
+	place  place
+	moving bool
+}
+
+// readLog is a state of the log, with how many transactions of this process had written before it was read.
+type readLog struct {
+	writes int64
+	state  logState
+}
+
+// logOf is the state of the log for the view of a context. It is read once per view, and again after a write of this
+// process, so that nobody misses what they wrote themselves.
+func (s *Store) logOf(ctx context.Context, moving bool) (logState, error) {
+	v, k, writes := viewOf(ctx), logKey{place{s.db, s.scope}, moving}, s.clock().writes.Load()
+	v.mu.Lock()
+	had, ok := v.logs[k]
+	v.mu.Unlock()
+	if ok && had.writes == writes {
+		return had.state, nil
+	}
+	state, err := s.logState(ctx, moving)
+	if err != nil {
+		return state, err
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.logs[k] = readLog{writes, state}
+	return state, nil
+}
+
+// logState reads the state of the log.
+func (s *Store) logState(ctx context.Context, moving bool) (logState, error) {
+	var out logState
+	err := s.tx(ctx, func(ctx context.Context, tx db.Tx) (err error) {
+		if out.redacted, err = s.Redacted(ctx); err != nil || !moving {
+			return err
+		}
+		if out.newest, err = newestIn(ctx, tx); err != nil || out.newest == "" {
+			return err
+		}
+		low := bitemporal.Micros(time.UnixMicro(microsOf(out.newest)).Add(-inFlight))
+		for col, n := range map[string]*int64{"tx_from": &out.begun, "tx_to": &out.ended} {
+			got, err := tx.Aggregate(ctx, Versions.Spec(), expr.Ge(col, low), nil, Agg{Fn: "count"})
+			if err != nil {
+				return err
+			}
+			*n, _ = got[0].Aggs[0].(int64)
+		}
+		return nil
+	})
+	return out, err
 }
 
 type snapCache struct {
@@ -72,14 +150,17 @@ func (c *snapCache) put(e *snapEntry, table string, rows []Row) {
 	e.tables[table] = rows
 }
 
-// snapshot returns every row of a table as it was at a point.
+// snapshot returns every row of a versioned table as it was at a point. Inside a transaction that writes, it reads the
+// log each time, since nothing of what it sees there is certain to stay.
 func (s *Store) snapshot(ctx context.Context, p bitemporal.Point, t *Table) ([]Row, error) {
-	k := snapKey{scope: s.scope, validAt: p.ValidAt, txAt: p.TxAt}
-	if p.TxAt == "" {
-		s.shared.mu.Lock()
-		k.lastUS = s.shared.lastUS[s.scope]
-		s.shared.mu.Unlock()
+	if g := s.group(ctx); g != nil && g.holds() {
+		return s.loadSnapshot(ctx, p, t)
 	}
+	state, err := s.logOf(ctx, !LongAgo(p.TxAt))
+	if err != nil {
+		return nil, err
+	}
+	k := snapKey{scope: s.scope, validAt: p.ValidAt, txAt: p.TxAt, log: state}
 	e := s.shared.snaps.entry(k)
 	if rows, ok := s.shared.snaps.get(e, t.Name); ok {
 		return rows, nil
@@ -94,13 +175,6 @@ func (s *Store) snapshot(ctx context.Context, p bitemporal.Point, t *Table) ([]R
 
 // loadSnapshot rebuilds a table at a point from the version log.
 func (s *Store) loadSnapshot(ctx context.Context, p bitemporal.Point, t *Table) ([]Row, error) {
-	if !t.Versioned() {
-		var w expr.Expr
-		if p.TxAt != "" && t.Has("created_at") {
-			w = expr.Le("created_at", p.TxAt)
-		}
-		return s.liveRows(ctx, t, Query{Where: w})
-	}
 	world := t.World && p.ValidAt != ""
 	vs, err := s.Snapshot(ctx, t.Name, p.ValidAt, p.TxAt, world)
 	if err != nil {

@@ -325,6 +325,11 @@ func (k *Knowledge) EvidenceFor(ctx context.Context, targetID string) ([]store.R
 // CloseValid ends the valid interval of a fact at validTo: the world moved on and the fact stays believed for the
 // interval it had. A committed fact whose end has passed becomes superseded.
 func (k *Knowledge) CloseValid(ctx context.Context, id, validTo, reason, byID string) (bool, error) {
+	return k.closeAt(ctx, id, validTo, reason, byID, "")
+}
+
+// closeAt does the work of CloseValid and records where the end came from, empty when the caller does not know.
+func (k *Knowledge) closeAt(ctx context.Context, id, validTo, reason, byID, source string) (bool, error) {
 	row, err := k.get(ctx, Assertions, id)
 	if err != nil || row == nil {
 		return false, err
@@ -332,7 +337,11 @@ func (k *Knowledge) CloseValid(ctx context.Context, id, validTo, reason, byID st
 	if vf := store.Str(row, "valid_from"); vf != "" && validTo < vf {
 		return false, nil
 	}
-	vals := store.Row{"valid_to": validTo}
+	kept := ""
+	if source == endNext {
+		kept = keptEnd(row)
+	}
+	vals := store.Row{"valid_to": validTo, "features": stampEnd(store.Map(row, "features"), source, kept)}
 	if store.Str(row, "status") == "committed" && validTo <= bitemporal.Today() {
 		vals["status"] = "superseded"
 	}

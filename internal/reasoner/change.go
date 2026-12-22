@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -41,18 +40,6 @@ func authorOf(ctx context.Context, by *commonv1.Author) *commonv1.Author {
 	return by
 }
 
-// checkAt is the day a change is judged at: today when the statements hold today, else the day the first one starts.
-func checkAt(sts []*reasonerv1.Statement) *commonv1.TimePoint {
-	now := time.Now()
-	for _, st := range sts {
-		from, to := st.GetValidity().GetFrom(), st.GetValidity().GetTo()
-		if from != nil && (from.AsTime().After(now) || to != nil && !to.AsTime().After(now)) {
-			return &commonv1.TimePoint{ValidAt: from}
-		}
-	}
-	return nil
-}
-
 // checkValidity refuses an interval that ends before it starts.
 func checkValidity(v *commonv1.Validity) error {
 	if v.GetFrom() != nil && v.GetTo() != nil && !v.GetTo().AsTime().After(v.GetFrom().AsTime()) {
@@ -81,47 +68,111 @@ func (s *Service) Assert(ctx context.Context, r *connect.Request[reasonerv1.Asse
 	return respond(out, err)
 }
 
-// assert judges the statements and writes them when they may be.
+// assert judges the statements and writes them when they may be. Each is judged at a moment at which it holds, together
+// with the others that hold then.
 func (s *Service) assert(ctx context.Context, sc scope.Scope, m *reasonerv1.AssertRequest) (
 	*reasonerv1.ChangeResponse, error) {
-	v, err := s.open(ctx, sc, checkAt(m.GetStatements()))
+	for i, in := range m.GetStatements() {
+		if err := checkValidity(in.GetValidity()); err != nil {
+			return nil, invalid(fmt.Errorf("statement %d: %w", i, err))
+		}
+	}
+	out := &reasonerv1.ChangeResponse{}
+	c := &addition{given: m.GetStatements(), resolved: make([][]*reasonerv1.Statement, len(m.GetStatements())),
+		views: make([]*view, len(m.GetStatements())), isNew: map[string]bool{}}
+	j, moments, err := s.judging(ctx, sc, m.GetStatements())
 	if err != nil {
 		return nil, err
 	}
-	out := &reasonerv1.ChangeResponse{}
-	var add, all []*reasonerv1.Statement
-	for i, in := range m.GetStatements() {
-		sts, fresh, err := v.resolve(ctx, in)
-		if err == nil {
-			err = checkValidity(in.GetValidity())
-		}
+	for _, p := range moments {
+		v, err := j.open(ctx, p)
 		if err != nil {
-			return nil, invalid(fmt.Errorf("statement %d: %w", i, err))
+			return nil, err
 		}
-		out.NewTerms = append(out.NewTerms, fresh...)
-		for _, st := range sts {
-			if old := sameAs(append(slices.Clone(v.sts), add...), st); old != nil {
-				all = append(all, old)
-				continue
-			}
-			st.Id, st.RecordedAt, st.RetractedAt, st.Text = textutil.NewID("st"), nil, nil, ""
-			add, all = append(add, st), append(all, st)
+		after, err := c.resolve(ctx, v, p, out)
+		if err != nil {
+			return nil, err
 		}
-	}
-	if err := v.judge(out, append(slices.Clone(v.sts), add...)); err != nil {
-		return nil, err
+		if err := v.judge(out, after); err != nil {
+			return nil, err
+		}
 	}
 	refused := len(out.GetContradictions()) > 0 && m.GetPolicy() != reasonerv1.Policy_POLICY_ACCEPT_ALL
 	if !m.GetDryRun() && !refused {
-		if err := s.Store.Add(ctx, sc, add, authorOf(ctx, m.GetAuthor())); err != nil {
+		if err := s.Store.Add(ctx, sc, c.fresh(), authorOf(ctx, m.GetAuthor())); err != nil {
 			return nil, err
 		}
 		out.Committed = true
 	}
-	for _, st := range all {
-		out.Statements = append(out.Statements, v.worded(st))
+	for i, sts := range c.resolved {
+		for _, st := range sts {
+			out.Statements = append(out.Statements, c.views[i].worded(st))
+		}
 	}
 	return out, nil
+}
+
+// addition is what becomes of the statements of a request: the statements each one is resolved to, the view that was
+// done in, and the ids of those that are not known yet.
+type addition struct {
+	given    []*reasonerv1.Statement
+	resolved [][]*reasonerv1.Statement
+	views    []*view
+	isNew    map[string]bool
+}
+
+// fresh lists the new statements in the order of the request.
+func (c *addition) fresh() []*reasonerv1.Statement {
+	var out []*reasonerv1.Statement
+	seen := map[string]bool{}
+	for _, st := range slices.Concat(c.resolved...) {
+		if c.isNew[st.GetId()] && !seen[st.GetId()] {
+			seen[st.GetId()] = true
+			out = append(out, st)
+		}
+	}
+	return out
+}
+
+// resolve resolves the statements that hold at a moment and returns what is known then with them. One that was resolved
+// at an earlier moment stays as it is, only the graph around its individuals is read for this moment too.
+func (c *addition) resolve(ctx context.Context, v *view, p *moment, out *reasonerv1.ChangeResponse) (
+	[]*reasonerv1.Statement, error) {
+	for _, st := range c.fresh() {
+		if err := v.learn(st); err != nil {
+			return nil, invalid(err)
+		}
+	}
+	var add []*reasonerv1.Statement
+	for _, i := range p.in {
+		if c.views[i] != nil {
+			for _, st := range c.resolved[i] {
+				if _, _, err := v.resolve(ctx, st); err != nil {
+					return nil, invalid(fmt.Errorf("statement %d: %w", i, err))
+				}
+				if c.isNew[st.GetId()] && !slices.Contains(add, st) {
+					add = append(add, st)
+				}
+			}
+			continue
+		}
+		sts, fresh, err := v.resolve(ctx, c.given[i])
+		if err != nil {
+			return nil, invalid(fmt.Errorf("statement %d: %w", i, err))
+		}
+		c.views[i] = v
+		out.NewTerms = append(out.NewTerms, fresh...)
+		for _, st := range sts {
+			if old := sameAs(slices.Concat(v.sts, add), st); old != nil {
+				c.resolved[i] = append(c.resolved[i], old)
+				continue
+			}
+			st.Id, st.RecordedAt, st.RetractedAt, st.Text = textutil.NewID("st"), nil, nil, ""
+			c.isNew[st.GetId()] = true
+			c.resolved[i], add = append(c.resolved[i], st), append(add, st)
+		}
+	}
+	return slices.Concat(v.sts, add), nil
 }
 
 // sameAs finds a statement that says the same for the same time.
@@ -141,8 +192,8 @@ func sameAs(sts []*reasonerv1.Statement, st *reasonerv1.Statement) *reasonerv1.S
 	return nil
 }
 
-// judge fills in what follows after a change and did not before, what no longer does, and the contradictions it
-// brings.
+// judge adds to the answer what follows after a change and did not before, what no longer does, and the contradictions
+// it brings. What the answer has already, from another moment, is not added again.
 func (v *view) judge(out *reasonerv1.ChangeResponse, after []*reasonerv1.Statement) error {
 	old, err := v.base()
 	if err != nil {
@@ -154,11 +205,15 @@ func (v *view) judge(out *reasonerv1.ChangeResponse, after []*reasonerv1.Stateme
 	}
 	was, is := old.Model.Facts(), next.Model.Facts()
 	gained, lost := engine.Missing(is, was), engine.Missing(was, is)
-	out.Truncated = len(gained) > maxChanges || len(lost) > maxChanges
-	out.Gained = v.entailments(gained[:min(len(gained), maxChanges)])
-	out.Lost = v.entailments(lost[:min(len(lost), maxChanges)])
+	var cutGained, cutLost bool
+	out.Gained, cutGained = v.changes(out.GetGained(), gained)
+	out.Lost, cutLost = v.changes(out.GetLost(), lost)
+	out.Truncated = out.GetTruncated() || cutGained || cutLost
 	had := map[string]bool{}
 	for _, c := range v.contradictions(old.Conflicts()) {
+		had[c.GetSubject()+c.GetText()] = true
+	}
+	for _, c := range out.GetContradictions() {
 		had[c.GetSubject()+c.GetText()] = true
 	}
 	w := *v
@@ -169,6 +224,26 @@ func (v *view) judge(out *reasonerv1.ChangeResponse, after []*reasonerv1.Stateme
 		}
 	}
 	return nil
+}
+
+// changes adds facts to those an answer lists already, each once, and tells whether some were left out because there
+// are too many.
+func (v *view) changes(listed []*reasonerv1.Entailment, facts []engine.Fact) ([]*reasonerv1.Entailment, bool) {
+	has := map[string]bool{}
+	for _, e := range listed {
+		has[e.GetSubject()+"\x00"+e.GetText()] = true
+	}
+	for _, f := range facts {
+		e := v.entailments([]engine.Fact{f})[0]
+		if has[e.GetSubject()+"\x00"+e.GetText()] {
+			continue
+		}
+		if len(listed) == maxChanges {
+			return listed, true
+		}
+		listed = append(listed, e)
+	}
+	return listed, false
 }
 
 // Retract ends statements that were added here.
@@ -205,16 +280,26 @@ func (s *Service) retract(ctx context.Context, sc scope.Scope, m *reasonerv1.Ret
 			return nil, connect.NewError(connect.CodeNotFound, errors.New(missing(id)))
 		}
 	}
-	v, err := s.open(ctx, sc, checkAt(live))
+	out := &reasonerv1.ChangeResponse{}
+	views := make([]*view, len(live))
+	j, moments, err := s.judging(ctx, sc, live)
 	if err != nil {
 		return nil, err
 	}
-	out := &reasonerv1.ChangeResponse{}
-	after := slices.DeleteFunc(slices.Clone(v.sts), func(st *reasonerv1.Statement) bool {
-		return gone[st.GetId()] != nil
-	})
-	if err := v.judge(out, after); err != nil {
-		return nil, err
+	for _, p := range moments {
+		v, err := j.open(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		for _, i := range p.in {
+			views[i] = v
+		}
+		after := slices.DeleteFunc(slices.Clone(v.sts), func(st *reasonerv1.Statement) bool {
+			return gone[st.GetId()] != nil
+		})
+		if err := v.judge(out, after); err != nil {
+			return nil, err
+		}
 	}
 	if !m.GetDryRun() {
 		if _, err := s.Store.Retract(ctx, sc, m.GetIds(), authorOf(ctx, m.GetAuthor())); err != nil {
@@ -222,8 +307,8 @@ func (s *Service) retract(ctx context.Context, sc scope.Scope, m *reasonerv1.Ret
 		}
 		out.Committed = true
 	}
-	for _, st := range live {
-		w := v.worded(st)
+	for i, st := range live {
+		w := views[i].worded(st)
 		if out.GetCommitted() {
 			w.RetractedAt = timestamppb.Now()
 		}

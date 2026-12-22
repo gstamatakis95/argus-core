@@ -7,6 +7,8 @@ package extraction
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"slices"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
@@ -26,6 +28,10 @@ const heldNote = "Stored, not read yet. There is no ontology, and the files so f
 const discoveryNote = "The ontology could not be updated from this file. Facts were extracted with the ontology " +
 	"as it was."
 
+// unreadNote is the error on a document with a part that gave no usable answer.
+const unreadNote = "The model gave no usable answer for a part of this file. What it did answer is stored, and the " +
+	"file is read again with the next one."
+
 // lesson is what the job carries.
 type lesson struct {
 	DocumentID string `json:"document_id"`
@@ -37,7 +43,8 @@ func LearnJob(docID, key string) jobs.Job {
 	return jobs.Job{Kind: JobKind, Payload: raw, DedupeKey: docID + "@" + key}
 }
 
-// Handle runs a job of JobKind.
+// Handle runs a job of JobKind. While the settings of its scope cannot be read it fails and is tried again, since a
+// document read without the model the namespace wants would count as read.
 func (s *Service) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
 	var l lesson
 	if err := json.Unmarshal(j.Payload, &l); err != nil {
@@ -45,6 +52,9 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, erro
 	}
 	if j.Scope.Tenant != "" {
 		ctx = scope.With(ctx, j.Scope)
+	}
+	if err := kset.Known(ctx); err != nil {
+		return nil, err
 	}
 	if _, err := s.Follow(ctx); err != nil {
 		return nil, err
@@ -83,7 +93,7 @@ type learner struct {
 
 // stage records what is being done.
 func (l *learner) stage(ctx context.Context, name string) error {
-	return l.m.put(ctx, l.id, store.Row{"state": stateReading, "stage": name, "note": nil, "error": nil})
+	return l.m.note(ctx, l.id, store.Row{"state": stateReading, "stage": name, "note": nil, "error": nil})
 }
 
 // unread lists the document and every other one that was not read yet.
@@ -130,7 +140,7 @@ func (l *learner) run(ctx context.Context) error {
 		}
 	}
 	if !has {
-		return l.m.put(ctx, l.id, store.Row{"state": stateHeld, "stage": nil, "note": heldNote})
+		return l.m.note(ctx, l.id, store.Row{"state": stateHeld, "stage": nil, "note": heldNote})
 	}
 	if err := l.stage(ctx, "facts"); err != nil {
 		return err
@@ -141,27 +151,44 @@ func (l *learner) run(ctx context.Context) error {
 	}
 	if store.Str(r, "status") != stateDone {
 		why, _, _ := strings.Cut(store.Str(r, "error"), "\n")
+		if store.Str(r, "status") == "cancelled" {
+			why = errCancelled.Error()
+		}
 		if why == "" {
 			why = "extraction failed"
 		}
-		return l.m.put(ctx, l.id, store.Row{"state": stateFailed, "stage": nil, "error": why})
+		err := l.m.note(context.WithoutCancel(ctx), l.id, store.Row{"state": stateFailed, "stage": nil, "error": why})
+		return errors.Join(err, ctx.Err())
 	}
-	return l.finish(ctx, todo, store.Str(r, "id"), note)
+	return l.finish(ctx, todo, r, note)
 }
 
 // finish records what each document that was read gave. The note is about the one that started the run.
-func (l *learner) finish(ctx context.Context, read []string, runID, note string) error {
+func (l *learner) finish(ctx context.Context, read []string, run store.Row, note string) error {
+	failed := store.Strings(store.Map(run, "stats"), "failed_documents")
 	for _, id := range read {
-		f, e, err := l.b.k.Yield(ctx, id)
-		if err != nil {
-			return err
-		}
-		vals := store.Row{"state": stateDone, "stage": nil, "note": nil, "error": nil,
-			"stats": map[string]any{"facts": f, "entities": e, "population_run": runID}}
-		if id == l.id {
-			vals["note"] = nullable(note)
-		}
-		if err := l.m.put(ctx, id, vals); err != nil {
+		if _, err := l.m.hold(ctx, id, func(ctx context.Context) error {
+			f, e, err := l.b.k.Yield(ctx, id)
+			if err != nil {
+				return err
+			}
+			vals := store.Row{"state": stateDone, "stage": nil, "note": nil, "error": nil,
+				"stats": map[string]any{"facts": f, "entities": e, "population_run": store.Str(run, "id")}}
+			if id == l.id {
+				vals["note"] = nullable(note)
+			}
+			r, err := l.m.st.Get(ctx, docReads, id)
+			if err != nil {
+				return err
+			}
+			switch {
+			case slices.Contains(failed, id):
+				vals["state"], vals["error"] = stateFailed, unreadNote
+			case store.Str(r, "extracted") == "":
+				vals = store.Row{"state": stateWaiting, "stage": nil}
+			}
+			return l.m.write(ctx, id, vals)
+		}); err != nil {
 			return err
 		}
 	}

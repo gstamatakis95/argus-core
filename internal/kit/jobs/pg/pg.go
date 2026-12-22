@@ -190,7 +190,8 @@ func (q *Store) Due(ctx context.Context, kinds []string) (bool, error) {
 
 // Claim takes work.
 func (q *Store) Claim(ctx context.Context, c jobs.Claim) ([]jobs.Job, error) {
-	return q.query(ctx, "SELECT * FROM claim_jobs($1, $2, $3, $4, $5)", c.Kinds, c.Worker, c.N, c.Cap, c.Lease)
+	return q.query(ctx, "SELECT * FROM claim_jobs($1, $2, $3, $4, $5)", c.Kinds, c.Worker, max(c.N, 0), c.Cap,
+		c.Lease)
 }
 
 // Extend renews a lease.

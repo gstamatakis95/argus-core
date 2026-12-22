@@ -50,12 +50,17 @@ func (m *MemDocs) Chunks(_ context.Context, id string) ([]Chunk, error) {
 }
 
 // MarkExtracted records that a document was read.
-func (m *MemDocs) MarkExtracted(_ context.Context, id string) error {
+func (m *MemDocs) MarkExtracted(_ context.Context, id, _ string) error {
 	m.Marked[id] = true
 	if d, ok := m.Docs[id]; ok {
 		d.Status = "extracted"
 	}
 	return nil
+}
+
+// Hold runs write: nothing is deleted or revised here.
+func (m *MemDocs) Hold(ctx context.Context, _, _ string, write func(ctx context.Context) error) (bool, error) {
+	return true, write(ctx)
 }
 
 // LatestDocs lists the documents in the order they were added.

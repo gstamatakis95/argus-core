@@ -20,6 +20,14 @@ Every change to an ontology goes into a log and makes a new version. A read does
 - Writers of one namespace take turns. A reader that has seen a change has therefore seen every change before it.
 - A copy is kept for good when at least 500 ops passed since the last kept one, and more for a large ontology. Without this, storage would grow with the square of the history.
 - Copies are derived data. Deleting them loses nothing, and the next read is only slower. A cloned namespace does not need them.
+- A copy can be missing: after an upgrade of Argus that changed how changes are applied, or on the day a planned change takes effect. The first read of the latest version then replays the log and stores the copy, so the next one is fast again.
+
+### After an upgrade that changes how changes are applied
+
+The log itself is never rewritten, and every version is worked out from it with the current rules. Two traces of the old rules can stay:
+
+- **History rows.** A class or property that was merged under the old rules keeps the old disjoint classes and key in its history until it changes the next time. The ontology itself is right.
+- **Taking back an old merge.** The undo of a change is stored with the change. Undoing a merge from before the upgrade therefore restores what the old rules had changed. A key that was moved, or a disjoint pair that was dropped, only under the new rules stays as it is.
 
 ## Past dates and planned changes
 

@@ -181,8 +181,9 @@ func (g RowGraph) links(ctx context.Context, p bitemporal.Point) (map[string][]l
 	var facts []store.Row
 	var err error
 	if p.IsNow() {
-		facts, err = g.St.RawRows(ctx, knowledge.Assertions, store.Query{Where: expr.Or(expr.IsNull("valid_to"),
-			expr.Gt("valid_to", validAt)), Order: []expr.Order{expr.Asc("id")}})
+		facts, err = g.St.RawRows(ctx, knowledge.Assertions, store.Query{Where: expr.And(
+			expr.Or(expr.IsNull("valid_from"), expr.Le("valid_from", bitemporal.Today())),
+			expr.Or(expr.IsNull("valid_to"), expr.Gt("valid_to", validAt))), Order: []expr.Order{expr.Asc("id")}})
 	} else {
 		live = append(live, "superseded")
 		var vs []store.Row

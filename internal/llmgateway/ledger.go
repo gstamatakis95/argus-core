@@ -1,6 +1,6 @@
 // The spend ledger behind the budget hook and the Spend call: in memory for a single process, or in the database so a
-// cap holds across runs and processes, as the Python ledger file did. Spend is kept per scope. A run id of ""
-// means all of the scope's spend.
+// cap holds across runs and processes, as the Python ledger file did. Spend is kept per scope. For the Spend report a
+// run id of "" means all of the scope's spend, for the budget cap it means this month's calls that named no run.
 
 package llmgateway
 
@@ -8,7 +8,9 @@ import (
 	"context"
 	"embed"
 	"io/fs"
+	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
@@ -59,8 +61,19 @@ func scopeOf(ctx context.Context, cc *gatewayv1.CallContext) scope.Scope {
 	return scope.Default
 }
 
-// entry is one answered call in memory.
+// capStart is since when spend counts toward the budget cap of a run. All of a run's spend does. The calls that name no
+// run never end, so for them the cap is one of each calendar month in UTC.
+func capStart(runID string, now time.Time) time.Time {
+	if runID != "" {
+		return time.Time{}
+	}
+	now = now.UTC()
+	return time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+}
+
+// entry is one paid call in memory.
 type entry struct {
+	at    time.Time
 	scope scope.Scope
 	run   string
 	step  string
@@ -76,17 +89,25 @@ type MemoryLedger struct {
 	entries []entry
 }
 
-// Spent returns a run's spend in the context's scope.
+// Spent returns a run's spend in the context's scope, that of this month's calls without a run when runID is "".
 func (m *MemoryLedger) Spent(ctx context.Context, runID string) (float64, error) {
-	r, err := m.Spend(ctx, runID)
-	return r.GetTotalUsd(), err
+	s := scopeOf(ctx, nil)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	total, since := 0.0, capStart(runID, time.Now())
+	for _, e := range m.entries {
+		if e.scope == s && e.run == runID && !e.at.Before(since) {
+			total += e.cost
+		}
+	}
+	return total, nil
 }
 
 // Add records a call's cost.
 func (m *MemoryLedger) Add(ctx context.Context, call *port.Call) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.entries = append(m.entries, entry{scope: scopeOf(ctx, call.Context), run: call.Context.GetRunId(),
+	m.entries = append(m.entries, entry{at: time.Now(), scope: scopeOf(ctx, call.Context), run: call.Context.GetRunId(),
 		step: call.Context.GetStep(), model: call.Model, cost: call.Usage.GetCostUsd(),
 		in: int64(call.Usage.GetInputTokens()), out: int64(call.Usage.GetOutputTokens())})
 	return nil
@@ -144,11 +165,15 @@ func ofRun(runID string) expr.Expr {
 	return expr.Eq("run_id", runID)
 }
 
-// Spent returns a run's spend in the context's scope.
+// Spent returns a run's spend in the context's scope, that of this month's calls without a run when runID is "".
 func (l DBLedger) Spent(ctx context.Context, runID string) (float64, error) {
 	var total float64
+	counts := expr.Eq("run_id", runID)
+	if since := capStart(runID, time.Now()); !since.IsZero() {
+		counts = expr.And(counts, expr.Ge("at", since))
+	}
 	err := l.DB.InTx(ctx, scopeOf(ctx, nil), func(ctx context.Context, tx db.Tx) error {
-		got, err := tx.Aggregate(ctx, spend, ofRun(runID), nil, db.Agg{Fn: "sum", Col: "cost_usd"})
+		got, err := tx.Aggregate(ctx, spend, counts, nil, db.Agg{Fn: "sum", Col: "cost_usd"})
 		if err == nil {
 			total = got[0].Aggs[0].(float64)
 		}
@@ -201,4 +226,26 @@ func (l DBLedger) Totals(ctx context.Context) (Totals, error) {
 		return err
 	})
 	return t, err
+}
+
+// writeTimeout is how long an answer waits for its cost to be written down.
+const writeTimeout = 10 * time.Second
+
+// softLedger is the ledger of the budget hook. The call it is asked to add was answered and paid already, so a failed
+// write is logged and counted, and the caller still gets the answer.
+type softLedger struct {
+	port.Ledger
+	failed atomic.Int64
+}
+
+// Add records a call's cost, also when the caller has gone away by now.
+func (l *softLedger) Add(ctx context.Context, call *port.Call) error {
+	write, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
+	defer cancel()
+	if err := l.Ledger.Add(write, call); err != nil {
+		slog.ErrorContext(ctx, "the cost of a model call is missing from the spend ledger", "error", err,
+			"failures", l.failed.Add(1), "step", call.Context.GetStep(), "run", call.Context.GetRunId(),
+			"model", call.Model, "cost_usd", call.Usage.GetCostUsd())
+	}
+	return nil
 }

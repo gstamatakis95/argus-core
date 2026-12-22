@@ -7,9 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
+	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 )
 
@@ -48,5 +50,46 @@ func TestRunHeuristic(t *testing.T) {
 				t.Errorf("%s: the slim file keeps %s", b.Name, quoted)
 			}
 		}
+	}
+}
+
+// refused is a backend that reads as the rules do and could not use one answer for each document.
+type refused struct {
+	*extraction.Heuristic
+	n atomic.Int32
+}
+
+// Prepare counts a document.
+func (r *refused) Prepare(ctx context.Context, chunks []extraction.Chunk) map[string]any {
+	r.n.Add(1)
+	return r.Heuristic.Prepare(ctx, chunks)
+}
+
+// Failures lists the answers it could not use.
+func (r *refused) Failures() []map[string]any {
+	out := make([]map[string]any, r.n.Load())
+	for i := range out {
+		out[i] = map[string]any{"step": "extract", "stop_reason": "refusal"}
+	}
+	return out
+}
+
+// TestUnusableAnswersArePublished counts what one backend, shared by every document, could not use during the run only.
+func TestUnusableAnswersArePublished(t *testing.T) {
+	ctx := context.Background()
+	env, err := pipeline.OpenEnv(ctx, dbtest.URL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer env.Close()
+	be, dir := &refused{Heuristic: extraction.NewHeuristic()}, t.TempDir()
+	be.n.Store(5)
+	res, _, err := Run(ctx, env, "dialogre", func() extraction.Backend { return be }, "model",
+		Options{Split: "dev", N: 2, Seed: 13}, dir, dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := int(be.n.Load()) - 5; n == 0 || res["failure_count"] != n || len(res["failures"].([]map[string]any)) != n {
+		t.Fatalf("%v failures of %d: %v", res["failure_count"], n, res["failures"])
 	}
 }

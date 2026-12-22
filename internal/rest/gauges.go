@@ -67,7 +67,7 @@ func (d *Domains) countScope(ctx context.Context, sums map[string]int) error {
 		where expr.Expr
 	}
 	todo := []count{{"entities", k.Store(), knowledge.Entities, expr.Eq("status", "active")},
-		{"review_open", rv.Store(), review.Items, expr.Eq("status", "open")},
+		{"review_open", rv.Store(), review.Items, inState(stateOpen)},
 		{"changesets_proposed", reg.St, registry.ChangeSets, expr.Eq("status", "proposed")},
 		{"changesets_unreviewed", reg.St, registry.ChangeSets, expr.In("status", "applied", "partially_reviewed")}}
 	for _, s := range factStatuses {

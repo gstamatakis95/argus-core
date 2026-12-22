@@ -5,6 +5,9 @@ package settings
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"log/slog"
 	"slices"
 	"sync"
 	"time"
@@ -104,6 +107,7 @@ type Resolver struct {
 	TTL       time.Duration
 	mu        sync.Mutex
 	cache     map[string]cached
+	forgotten map[string]int
 }
 
 // cached is one scope's stored layers and when they were read.
@@ -151,14 +155,30 @@ func OverridesOf(ctx context.Context) *settingsv1.Settings {
 	return o
 }
 
-// Effective resolves the settings for the context's scope and overrides with the installed resolver.
+// ErrUnreadable marks settings that are not known because a stored layer cannot be read. Models are off in what is
+// returned with it, which says nothing about what the namespace wants.
+var ErrUnreadable = errors.New("the stored settings cannot be read")
+
+// Known returns nil when the stored settings of the context's scope can be told, and an ErrUnreadable when they cannot.
+// Effective and LLMOn have no error to return, so to their callers unreadable settings look like models that are off.
+// Work whose result is kept, such as a job, asks here first and fails, to be tried again, instead of keeping what it
+// did without models.
+func Known(ctx context.Context) error {
+	_, _, err := Current().Resolve(ctx, nil)
+	return err
+}
+
+// Effective resolves the settings for the context's scope and overrides with the installed resolver. Models are off in
+// them while the stored settings are not known, see Resolve and Known.
 func Effective(ctx context.Context) *settingsv1.Settings {
 	out, _, _ := Current().Resolve(ctx, nil)
 	return out
 }
 
 // Resolve layers every source for the context's scope plus extra overrides and reports each field's layer.
-// A layer that fails to load is skipped and its error returned with the rest of the result.
+// When a stored layer cannot be read, the last one read stands in for it. When there is none, the layer is skipped, its
+// error, an ErrUnreadable, is returned with the rest of the result, and models are off in it, since the layer may turn
+// them off.
 func (r *Resolver) Resolve(ctx context.Context, extra *settingsv1.Settings) (*settingsv1.Settings,
 	map[string]string, error) {
 	sources := map[string]string{}
@@ -174,42 +194,66 @@ func (r *Resolver) Resolve(ctx context.Context, extra *settingsv1.Settings) (*se
 	Merge(out, namespace, LayerNamespace, sources)
 	Merge(out, OverridesOf(ctx), LayerRequest, sources)
 	Merge(out, extra, LayerRequest, sources)
+	if err != nil {
+		out.Llm.Off = proto.Bool(true)
+	}
 	return out, sources, err
 }
 
-// stored returns the tenant's and namespace's stored layers, from the cache when fresh.
+// stored returns the tenant's and namespace's stored layers: from the cache when fresh, and when they cannot be read,
+// as they were last read. Without that it returns the layers it could read, and the error.
 func (r *Resolver) stored(ctx context.Context, s scope.Scope) (*settingsv1.Settings, *settingsv1.Settings, error) {
 	r.mu.Lock()
 	c, ok := r.cache[s.Key()]
+	before := r.forgotten[s.Key()]
 	r.mu.Unlock()
 	if ok && time.Since(c.at) < r.TTL {
 		return c.tenant, c.namespace, nil
 	}
-	var err error
-	if r.Tenant != nil {
-		c.tenant, err = r.Tenant(ctx, s)
-	}
-	if r.Namespace != nil && err == nil {
-		c.namespace, err = r.Namespace(ctx, s)
+	fresh, err := r.load(ctx, s)
+	if err != nil && ok {
+		slog.WarnContext(ctx, "stored settings cannot be read, the last ones are used", "scope", s.Key(), "error", err)
+		return c.tenant, c.namespace, nil
 	}
 	if err != nil {
-		return nil, nil, err
+		slog.ErrorContext(ctx, "stored settings cannot be read, models are off", "scope", s.Key(), "error", err)
+		return fresh.tenant, fresh.namespace, fmt.Errorf("%w: %w", ErrUnreadable, err)
 	}
-	c.at = time.Now()
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	if r.cache == nil {
 		r.cache = map[string]cached{}
 	}
-	r.cache[s.Key()] = c
-	r.mu.Unlock()
-	return c.tenant, c.namespace, nil
+	if r.forgotten[s.Key()] == before {
+		r.cache[s.Key()] = fresh
+	}
+	return fresh.tenant, fresh.namespace, nil
 }
 
-// Forget drops a scope's cached layers, after its settings change.
+// load reads both stored layers of a scope.
+func (r *Resolver) load(ctx context.Context, s scope.Scope) (cached, error) {
+	var c cached
+	var tenantErr, namespaceErr error
+	if r.Tenant != nil {
+		c.tenant, tenantErr = r.Tenant(ctx, s)
+	}
+	if r.Namespace != nil {
+		c.namespace, namespaceErr = r.Namespace(ctx, s)
+	}
+	c.at = time.Now()
+	return c, errors.Join(tenantErr, namespaceErr)
+}
+
+// Forget drops a scope's cached layers, after its settings change. Layers that are being read at that moment may be the
+// old ones, so they are not kept either. Other processes see the change once their own copy is older than TTL.
 func (r *Resolver) Forget(s scope.Scope) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.cache, s.Key())
+	if r.forgotten == nil {
+		r.forgotten = map[string]int{}
+	}
+	r.forgotten[s.Key()]++
 }
 
 // LLMOn reports whether a model step may run under the effective settings: models are not off for the namespace

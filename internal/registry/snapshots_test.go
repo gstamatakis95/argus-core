@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -76,7 +77,7 @@ func reopened(t *testing.T, s *Store) *Store {
 // randomOps makes a change set over a few ids, so that many ops meet, clash, take effect later or are refused.
 func randomOps(r *rand.Rand, next *int) []Op {
 	pick := func(p string) string { return fmt.Sprintf("%s%d", p, r.IntN(*next+1)) }
-	days := []string{"2025-02-01", "2026-03-01", "2026-07-15", "2099-01-01"}
+	days := []string{"2025-02-01", "2026-03-01T00:00:00Z", "2026-07-15", "2099-01-01"}
 	var ops []Op
 	for range 1 + r.IntN(4) {
 		*next++
@@ -110,7 +111,7 @@ func TestReadsEqualTheReplay(t *testing.T) {
 			r := rand.New(rand.NewPCG(seed, 1))
 			next, versions := 0, []string{"", "0.0.0", "9.9.9"}
 			times := []string{"", "2020-01-01", "2099-01-01"}
-			days := []string{"", "2025-01-01", "2025-02-01", "2026-05-01", "2026-12-01", "2099-06-01"}
+			days := []string{"", "2025-01-01", "2025-02-01", "2026-03-01", "2026-05-01", "2099-06-01"}
 			var sets []string
 			for i := range 40 {
 				res := must(s.Change(ctx, randomOps(r, &next), []string{"agent", "human", "seed"}[r.IntN(3)], "r", ""))
@@ -119,7 +120,9 @@ func TestReadsEqualTheReplay(t *testing.T) {
 				}
 				versions, times = append(versions, res.Version), append(times, bitemporal.Today())
 				if i%9 == 8 {
-					_ = must(s.Revert(ctx, sets[r.IntN(len(sets))], "r", true))
+					at := r.IntN(len(sets))
+					_ = must(s.Revert(ctx, sets[at], "r", true))
+					sets = slices.Delete(sets, at, at+1)
 				}
 				cold := reopened(t, s)
 				for range 4 {
@@ -154,6 +157,86 @@ func TestCopiesAreThinned(t *testing.T) {
 	agree(ctx, t, cold, "0.16.0", bitemporal.Point{})
 	must(s.St.Delete(ctx, Snapshots, nil))
 	agree(ctx, t, reopened(t, s), "0.16.0", bitemporal.Point{})
+}
+
+// TestDaysWithOneKeyReadTheSame makes random histories and compares the ontologies of days that have the same key.
+func TestDaysWithOneKeyReadTheSame(t *testing.T) {
+	days := []string{"", "2024-12-31", "2025-01-01", "2025-02-01", "2025-06-01", "2026-03-01", "2026-05-01",
+		"2026-07-15T00:00:00.000001Z", "2027-01-01", "2098-12-31", "2099-01-01", "2100-01-01"}
+	shared := 0
+	for seed := range uint64(4) {
+		s, ctx := openStore(t)
+		r, next := rand.New(rand.NewPCG(seed, 2)), 0
+		for range 8 {
+			must(s.Change(ctx, randomOps(r, &next), "human", "r", ""))
+			first := map[string]*Ontology{}
+			for i, key := range must(s.keysOf(ctx, days)) {
+				o := must(s.Ontology(store.WithView(ctx, bitemporal.Point{ValidAt: days[i]}), ""))
+				if first[key] == nil {
+					first[key] = o
+					continue
+				}
+				shared++
+				if !sameOntology(first[key], o) {
+					t.Fatalf("seed %d: %s reads otherwise than another day with the key %q", seed, days[i], key)
+				}
+			}
+		}
+	}
+	check(t, shared > 30, "days that share a key", shared)
+}
+
+// copies lists the seq and format of the stored copies.
+func copies(ctx context.Context, s *Store) [][2]int64 {
+	var out [][2]int64
+	for _, r := range must(s.St.Rows(ctx, Snapshots, store.Query{Order: []expr.Order{expr.Asc("seq")}})) {
+		out = append(out, [2]int64{store.Int(r, "seq"), store.Int(r, "format")})
+	}
+	return out
+}
+
+// TestAReaderStoresTheCopyItMissed reads a log whose copies all have an earlier format: the first reader leaves a copy
+// that the next one reads, a reader of another day leaves none, and a write removes the rest of the old copies.
+func TestAReaderStoresTheCopyItMissed(t *testing.T) {
+	s, ctx := openStore(t)
+	for _, ops := range [][]Op{baseOps(), syntheticOps(700), {{"op": "add_class", "id": "late", "label": "late"}}} {
+		_, _, _, err := s.ApplyOps(ctx, ops, "seed", "test", "")
+		check(t, err == nil, "error", err)
+	}
+	must(s.St.Update(ctx, Snapshots, nil, "", store.Row{"format": snapshotFormat - 1, "body": "unreadable"}))
+	old, head := copies(ctx, s), must(s.MaxSeq(ctx))
+	check(t, len(old) == 3, "copies", old)
+	agree(ctx, t, reopened(t, s), "0.1.0", bitemporal.Point{})
+	check(t, slices.Equal(copies(ctx, s), old), "copies after a read of an old version", copies(ctx, s))
+	agree(ctx, t, reopened(t, s), "", bitemporal.Point{})
+	old[2] = [2]int64{head, snapshotFormat}
+	check(t, slices.Equal(copies(ctx, s), old), "copies after a read", copies(ctx, s))
+	st := must(reopened(t, s).stored(ctx, noLimit, bitemporal.Today()))
+	check(t, st != nil && st.seq == head, "the next reader's copy", st)
+	agree(ctx, t, reopened(t, s), "", bitemporal.Point{})
+	must(s.Change(ctx, []Op{{"op": "add_class", "id": "later", "label": "later"}}, "seed", "test", ""))
+	want := [][2]int64{{head, snapshotFormat}, {head + 1, snapshotFormat}}
+	check(t, slices.Equal(copies(ctx, s), want), "copies after a write", copies(ctx, s))
+}
+
+// TestACopyIsRenewedOnTheDayOfAPlannedChange reads after a planned change took effect: the copy from before it is
+// replaced by one that is right now.
+func TestACopyIsRenewedOnTheDayOfAPlannedChange(t *testing.T) {
+	s, ctx := openStore(t)
+	must(s.Change(ctx, baseOps(), "seed", "test", ""))
+	soon := bitemporal.Micros(time.Now().Add(300 * time.Millisecond))
+	must(s.Change(ctx, []Op{{"op": "rename", "target": "c_org", "label": "firm", "effective": soon}}, "human", "g", ""))
+	before := copies(ctx, s)
+	time.Sleep(350 * time.Millisecond)
+	stored := func() *state { return must(reopened(t, s).stored(ctx, noLimit, bitemporal.Today())) }
+	head := must(s.MaxSeq(ctx))
+	st := stored()
+	check(t, st == nil || st.seq < head, "the copy from before the day", st)
+	must(s.St.Delete(ctx, Snapshots, expr.Lt("seq", head)))
+	agree(ctx, t, reopened(t, s), "", bitemporal.Point{})
+	st = stored()
+	check(t, st != nil && st.seq == head && st.o.Classes["c_org"].Label == "firm", "the copy after the day", st)
+	check(t, copies(ctx, s)[0] == before[len(before)-1], "copies", copies(ctx, s))
 }
 
 // TestWritersDoNotLoseEachOther runs writers in two processes at once, with readers: every version holds one change

@@ -1,5 +1,6 @@
 // Reads. Without a view they hit the live tables. Under a view they are answered from a snapshot of the version
-// log at the viewed point, evaluated in memory with the same filters.
+// log at the viewed point, evaluated in memory with the same filters. A table without versions has no past: a view
+// shows its rows as they are, those made by the viewed time.
 
 package store
 
@@ -15,7 +16,14 @@ import (
 
 // Rows returns the rows of a table that match a query.
 func (s *Store) Rows(ctx context.Context, t *Table, q Query) ([]Row, error) {
-	if p := ViewOf(ctx); p != nil {
+	p := ViewOf(ctx)
+	if p != nil && !t.Versioned() {
+		if p.TxAt != "" && t.Has("created_at") {
+			q.Where = expr.And(q.Where, expr.Le("created_at", p.TxAt))
+		}
+		return s.liveRows(ctx, t, q)
+	}
+	if p != nil {
 		all, err := s.snapshot(ctx, *p, t)
 		if err != nil {
 			return nil, err

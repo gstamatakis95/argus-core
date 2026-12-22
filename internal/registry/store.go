@@ -7,11 +7,11 @@ package registry
 import (
 	"context"
 	"embed"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
@@ -19,6 +19,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 )
 
 // Schema is the registry's Postgres schema.
@@ -92,6 +93,7 @@ func (s *Store) Ontology(ctx context.Context, version string) (*Ontology, error)
 	if vnow == "" {
 		vnow = bitemporal.Today()
 	}
+	vnow = instant(vnow)
 	st, err := s.stateOf(store.WithView(ctx, bitemporal.Point{}), version, p.TxAt, vnow)
 	if err != nil {
 		return nil, err
@@ -109,6 +111,7 @@ func (s *Store) Ontology(ctx context.Context, version string) (*Ontology, error)
 // had not happened yet at vnow. Beside an op that names its day, what clashes with it or waits for it does not count.
 func foldLog(log []store.Row, version, vnow string) (*Ontology, bool, error) {
 	o := New()
+	vnow = instant(vnow)
 	found := version == "" || version == "0.0.0"
 	planned := false
 	for i, r := range log {
@@ -133,8 +136,18 @@ func foldLog(log []store.Row, version, vnow string) (*Ontology, bool, error) {
 	return o, found, nil
 }
 
+// instant writes a time as a full instant, a date as its midnight, so that it compares right with dates and instants
+// alike. What is not a time stays as it is.
+func instant(v string) string {
+	if c, err := bitemporal.Canon(v); err == nil {
+		return c
+	}
+	return v
+}
+
 // retireAt marks retired every element that did not apply at a valid time, and brings back one retired later.
 func retireAt(o *Ontology, at string) {
+	at = instant(at)
 	var els []Element
 	for _, c := range o.ClassList() {
 		els = append(els, c)
@@ -217,8 +230,51 @@ type applyRun struct {
 	agenda    *agenda
 }
 
+// dated returns an op with its effective date normalised, on a copy when it has one.
+func dated(op Op) (Op, error) {
+	if !truthy(op, "effective") {
+		return op, nil
+	}
+	eff, err := bitemporal.NormTime(str(op, "effective"))
+	if err != nil {
+		return nil, err
+	}
+	op = cloneMap(op)
+	op["effective"] = eff
+	return op, nil
+}
+
+// checkNewIDs refuses to add an element whose id cannot be part of an IRI as it is, and a part of a split with the id
+// of a property. Only new ops are checked: what is in the log already stays readable, and the exports escape its ids.
+func checkNewIDs(o *Ontology, op Op) error {
+	var ids []string
+	switch Kind(op) {
+	case "add_class", "add_property":
+		ids = append(ids, str(op, "id"))
+	case "split":
+		parts, _ := op["into"].([]any)
+		for _, p := range parts {
+			if m, ok := p.(map[string]any); ok {
+				ids = append(ids, str(m, "id"))
+			}
+		}
+	}
+	for _, id := range ids {
+		if _, ok := o.Properties[id]; ok {
+			return opErr("duplicate", "id %s exists", id)
+		}
+		if strings.ContainsFunc(id, rdf.NotInID) {
+			return opErr("invalid", "id %s has a percent sign or a character that an IRI cannot have", pyRepr(id))
+		}
+	}
+	return nil
+}
+
 // apply applies one op unless it is refused today or clashes with what is planned.
 func (r *applyRun) apply(op Op, kind string) (Op, error) {
+	if err := checkNewIDs(r.o, op); err != nil {
+		return nil, err
+	}
 	inv, err := r.o.Apply(op, kind)
 	if err != nil {
 		return nil, err
@@ -267,13 +323,11 @@ func (s *Store) applyOps(ctx context.Context, ops []Op, authorKind, author, chan
 
 // one applies one op of a run.
 func (r *applyRun) one(i int, op Op, kind, changesetID, author string) error {
-	if truthy(op, "effective") {
-		eff, err := bitemporal.NormTime(str(op, "effective"))
-		if err != nil {
-			return err
-		}
-		op = cloneMap(op)
-		op["effective"] = eff
+	op, err := dated(op)
+	if err != nil {
+		return err
+	}
+	if str(op, "effective") != "" {
 		r.steps = append(r.steps, step{before: r.before, after: r.o.Copy()})
 		r.before = r.o.Copy()
 	}
@@ -427,7 +481,7 @@ func (s *Store) change(ctx context.Context, ops []Op, authorKind, author, ration
 	if err != nil {
 		return nil, err
 	}
-	if err := s.St.InsertMany(ctx, ChangeOps, changeOpRows(cs, ops, applied, failed)); err != nil {
+	if err := s.St.InsertMany(ctx, ChangeOps, changeOpRows(cs, applied, failed)); err != nil {
 		return nil, err
 	}
 	vals := store.Row{"version_after": nil, "status": "rejected"}
@@ -440,33 +494,22 @@ func (s *Store) change(ctx context.Context, ops []Op, authorKind, author, ration
 	return &Result{ChangesetID: cs, Applied: applied, Failed: failed, Version: version}, nil
 }
 
-// opKey writes an op as JSON, whose keys are sorted, so that equal ops have equal keys.
-func opKey(op Op) string {
-	b, err := json.Marshal(op)
-	if err != nil {
-		return fmt.Sprint(op)
-	}
-	return string(b)
-}
-
-// changeOpRows records each op of a change set: accepted when it applied, skipped with its error otherwise.
-func changeOpRows(cs string, ops, applied []Op, failed []Failed) []store.Row {
-	rows := make([]store.Row, len(ops))
-	done, why := map[string]bool{}, map[int]string{}
-	for _, a := range applied {
-		done[opKey(a)] = true
-	}
+// changeOpRows records each op of a change set as it was tried, its effective date normalised: skipped with its error
+// when it was refused, accepted otherwise. Every op is either in failed or, in order, in applied.
+func changeOpRows(cs string, applied []Op, failed []Failed) []store.Row {
+	rows := make([]store.Row, len(applied)+len(failed))
+	refused := map[int]Failed{}
 	for _, f := range failed {
-		why[f.Index] = f.Err
+		refused[f.Index] = f
 	}
-	for i, op := range ops {
-		status := "skipped"
-		if done[opKey(op)] {
-			status = "accepted"
-		}
-		var note any
-		if w, ok := why[i]; ok && !truthy(op, "effective") {
-			note = w
+	next := 0
+	for i := range rows {
+		op, status, note := Op(nil), "accepted", any(nil)
+		if f, ok := refused[i]; ok {
+			op, status, note = f.Op, "skipped", f.Err
+		} else {
+			op = applied[next]
+			next++
 		}
 		rows[i] = store.Row{"changeset_id": cs, "idx": i, "op": op, "confidence": 1.0, "support": 0,
 			"evidence": []any{}, "status": status, "note": note}
@@ -488,7 +531,11 @@ func (s *Store) DryRun(ctx context.Context, ops []Op, authorKind string) (*Resul
 	run := &applyRun{o: o.Copy(), agenda: plan}
 	res := &Result{Version: o.VersionString()}
 	for i, op := range ops {
-		_, err := run.apply(op, authorKind)
+		op, err := dated(op)
+		if err != nil {
+			return nil, nil, err
+		}
+		_, err = run.apply(op, authorKind)
 		var oe *OpError
 		switch {
 		case errors.As(err, &oe):
@@ -504,7 +551,8 @@ func (s *Store) DryRun(ctx context.Context, ops []Op, authorKind string) (*Resul
 }
 
 // Revert undoes a change set by applying the inverses of its ops, newest first, as a new change set. Without
-// force it refuses when a later op touched the same elements, and returns those ops as conflicts.
+// force it refuses when a later op touched the same elements, and returns those ops as conflicts. A change set that is
+// already reverted is refused even with force, because undoing it again would only undo what came after.
 func (s *Store) Revert(ctx context.Context, csID, reviewer string, force bool) (res *Result, err error) {
 	err = s.exclusive(ctx, func(ctx context.Context) error {
 		res, err = s.revert(ctx, csID, reviewer, force)
@@ -521,6 +569,13 @@ func (s *Store) revert(ctx context.Context, csID, reviewer string, force bool) (
 	}
 	if len(log) == 0 {
 		return nil, &KeyError{Key: fmt.Sprintf("change set %s has no applied ops", csID)}
+	}
+	sets, err := s.St.Rows(ctx, ChangeSets, store.Query{Where: expr.Eq("id", csID)})
+	if err != nil {
+		return nil, err
+	}
+	if len(sets) > 0 && store.Str(sets[0], "status") == "reverted" {
+		return nil, opErr("reverted", "change set %s is already reverted", csID)
 	}
 	later, err := s.laterTouching(ctx, log)
 	if err != nil {
@@ -553,14 +608,18 @@ func (s *Store) revert(ctx context.Context, csID, reviewer string, force bool) (
 	return &Result{ChangesetID: cs, Applied: applied, Failed: failed, Version: version}, err
 }
 
-// laterTouching returns the ops after a change set's last one that touch what it touched or added.
+// changedBy returns the ids a log row touched: what its op names or carries, and what its inverse puts back or removes,
+// which includes elements that a merge, split or deprecation changed without naming them.
+func changedBy(r store.Row) []string {
+	return append(reached(store.Map(r, "op")), reached(store.Map(r, "inverse"))...)
+}
+
+// laterTouching returns the ops after a change set's last one that touched what it touched, or what undoing it would
+// put back.
 func (s *Store) laterTouching(ctx context.Context, log []store.Row) ([]store.Row, error) {
 	mine := map[string]bool{}
 	for _, r := range log {
-		for _, i := range Touched(store.Map(r, "op")) {
-			mine[i] = true
-		}
-		for _, i := range strList(store.Map(r, "inverse"), "remove") {
+		for _, i := range changedBy(r) {
 			mine[i] = true
 		}
 	}
@@ -570,11 +629,8 @@ func (s *Store) laterTouching(ctx context.Context, log []store.Row) ([]store.Row
 	}
 	var out []store.Row
 	for _, r := range rows {
-		for _, i := range Touched(store.Map(r, "op")) {
-			if mine[i] {
-				out = append(out, store.Row{"seq": r["seq"], "op": r["op"]})
-				break
-			}
+		if slices.ContainsFunc(changedBy(r), func(id string) bool { return mine[id] }) {
+			out = append(out, store.Row{"seq": r["seq"], "op": r["op"]})
 		}
 	}
 	return out, nil

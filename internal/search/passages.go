@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/docs"
@@ -22,21 +23,12 @@ func ofDocuments(kind string) bool {
 	return slices.Contains(port.DocumentKinds, kind)
 }
 
-// rankDocuments asks the document store for passages or documents. A store that cannot answer for the time asked
-// about finds nothing.
+// rankDocuments asks the document store for passages or documents of the time the search is about.
 func (b *Bound) rankDocuments(ctx context.Context, p *plan, q Query) (Ranked, error) {
 	out := Ranked{Lists: map[string][]string{}, Scores: map[string]map[string]float64{}, Docs: map[string]Doc{}}
 	r := b.P.X.Docs
 	if r.Store == nil {
 		return out, nil
-	}
-	ctx = store.WithView(ctx, bitemporal.Point{})
-	if p.req.When.TxAt != "" {
-		pt, err := bitemporal.PointOf(p.req.When.ValidAt, p.req.When.TxAt)
-		if err != nil {
-			return out, invalid("%s", err.Error())
-		}
-		ctx = store.WithView(ctx, pt)
 	}
 	dq := documents.SearchQuery{Text: q.Text, Whole: q.Kind == "documents", Pool: q.Size, Vectors: q.Vectors}
 	if q.Wants("bm25") {
@@ -52,8 +44,8 @@ func (b *Bound) rankDocuments(ctx context.Context, p *plan, q Query) (Ranked, er
 	if id, ok := q.Filters["doc_id"].(string); ok {
 		dq.DocIDs = []string{id}
 	}
-	got, err := r.Search(ctx, dq)
-	if err != nil && !errors.Is(err, documents.ErrUnsupported) {
+	got, err := searchAt(ctx, r, dq, documentsAt(p.req.When))
+	if err != nil {
 		return out, err
 	}
 	for _, m := range out.Order {
@@ -63,6 +55,50 @@ func (b *Bound) rankDocuments(ctx context.Context, p *plan, q Query) (Ranked, er
 		out.Docs[idOf(h)] = rowOf(h)
 	}
 	return out, nil
+}
+
+// documentsAt is the point at which documents are looked at. A document is valid from its date on and has no end, so
+// it belongs to a period when it is dated before the period ends. The start of a period leaves none out.
+func documentsAt(w When) bitemporal.Point {
+	at := bitemporal.Point{ValidAt: w.ValidAt, TxAt: w.TxAt}
+	if last := justBefore(w.ValidTo); last != "" && (at.ValidAt == "" || last < at.ValidAt) {
+		at.ValidAt = last
+	}
+	return at
+}
+
+// justBefore is the last moment before a normalised date or instant, empty for none.
+func justBefore(at string) string {
+	c, err := bitemporal.Canon(at)
+	if err != nil {
+		return ""
+	}
+	t, err := time.Parse(time.RFC3339Nano, c)
+	if err != nil {
+		return ""
+	}
+	return bitemporal.Micros(t.Add(-time.Microsecond))
+}
+
+// searchAt searches the documents of a point. A store without a history knows only the documents it has now: those
+// dated later than the valid time asked about are left out, and for an earlier transaction time it finds nothing.
+func searchAt(ctx context.Context, r docs.Reader, q documents.SearchQuery, at bitemporal.Point) ([]documents.Hit,
+	error) {
+	got, err := r.Search(store.WithView(ctx, at), q)
+	if !errors.Is(err, documents.ErrUnsupported) {
+		return got, err
+	}
+	if at.IsNow() || at.TxAt != "" {
+		return nil, nil
+	}
+	got, err = r.Search(store.WithView(ctx, bitemporal.Point{}), q)
+	if errors.Is(err, documents.ErrUnsupported) {
+		return nil, nil
+	}
+	return slices.DeleteFunc(got, func(h documents.Hit) bool {
+		day, err := bitemporal.NormTime(h.Document.Date)
+		return err == nil && day > at.ValidAt
+	}), err
 }
 
 // idOf is the id of what a hit found.

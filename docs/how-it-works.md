@@ -51,6 +51,8 @@ Sources overlap and disagree, so three passes run after every batch.
 
 ![Key, name, shared facts and counter-evidence decide whether to join, ask a person or leave apart.](diagrams/same-thing.svg)
 
+After each join the rest is compared again, so two entities that must stay apart cannot meet in a third one. A join can be undone: both entities get their own facts and evidence back, and what people changed since then stays.
+
 **Old facts are ended.** When a newer source says "we moved from Slack to Teams", the Slack fact gets an end date. It is not deleted. If the dates are unclear, or a person confirmed the older fact, a person is asked instead.
 
 **Entities are summarised.** Each sentence of a summary cites its facts. A sentence that cites nothing is dropped.

@@ -74,6 +74,45 @@ func who(ctx context.Context, member string) string {
 	return "reviewer"
 }
 
+// caller returns the domain for a call, and the name of the person it is for as the team has it.
+func (h *Handler) caller(ctx context.Context, sc *commonv1.Scope, member string) (*Alerts, string, error) {
+	a, err := h.bind(ctx, sc)
+	if err != nil {
+		return nil, "", err
+	}
+	actor, err := a.Person(ctx, who(ctx, member))
+	return a, actor, err
+}
+
+// readerKey marks the context of a caller who may not change the graph.
+type readerKey struct{}
+
+// WithReader returns a context whose caller may read and not change the graph, for a host that knows the roles of its
+// callers and has no Authorizer.
+func WithReader(ctx context.Context) context.Context {
+	return context.WithValue(ctx, readerKey{}, true)
+}
+
+// mayMove refuses a scan from another moment to a caller who may not change the graph: it can raise alerts for
+// everybody before their day.
+func (a *Alerts) mayMove(ctx context.Context, o ScanOptions) error {
+	if !o.moved() {
+		return nil
+	}
+	s := a.st.Scope()
+	ok, why, err := access.May(ctx, access.ReviewDecide, access.Resource{Tenant: s.Tenant, Namespace: s.Namespace})
+	if err != nil {
+		return connect.NewError(connect.CodeUnavailable, err)
+	}
+	if !ok {
+		return forbidden(why)
+	}
+	if ctx.Value(readerKey{}) != nil {
+		return forbidden(moveNeeds)
+	}
+	return nil
+}
+
 // reply wraps a message, or maps the error.
 func reply[T any](m *T, err error) (*connect.Response[T], error) {
 	if err != nil {
@@ -85,12 +124,11 @@ func reply[T any](m *T, err error) (*connect.Response[T], error) {
 // Watch makes or replaces the caller's watch on a target, or changes one by id.
 func (h *Handler) Watch(ctx context.Context, r *connect.Request[alertsv1.PutWatchRequest]) (
 	*connect.Response[alertsv1.WatchDef], error) {
-	a, err := h.bind(ctx, r.Msg.GetScope())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetWatch().GetMemberId())
 	if err != nil {
 		return nil, err
 	}
 	w := r.Msg.GetWatch()
-	actor := who(ctx, w.GetMemberId())
 	var row store.Row
 	if w.GetId() != "" {
 		row, err = a.PatchWatch(ctx, actor, w.GetId(), patchOf(w, r.Msg.GetFields()))
@@ -130,22 +168,22 @@ func patchOf(w *alertsv1.WatchDef, fields []string) WatchPatch {
 // Unwatch removes one of the caller's watches.
 func (h *Handler) Unwatch(ctx context.Context, r *connect.Request[alertsv1.UnwatchRequest]) (
 	*connect.Response[alertsv1.UnwatchResponse], error) {
-	a, err := h.bind(ctx, r.Msg.GetScope())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
 	if err != nil {
 		return nil, err
 	}
-	err = a.Unwatch(ctx, who(ctx, r.Msg.GetMemberId()), r.Msg.GetId())
+	err = a.Unwatch(ctx, actor, r.Msg.GetId())
 	return reply(&alertsv1.UnwatchResponse{Removed: r.Msg.GetId()}, err)
 }
 
 // ListWatches lists the caller's watches, newest first.
 func (h *Handler) ListWatches(ctx context.Context, r *connect.Request[alertsv1.ListWatchesRequest]) (
 	*connect.Response[alertsv1.ListWatchesResponse], error) {
-	a, err := h.bind(ctx, r.Msg.GetScope())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
 	if err != nil {
 		return nil, err
 	}
-	rows, err := a.MyWatches(ctx, who(ctx, r.Msg.GetMemberId()))
+	rows, err := a.MyWatches(ctx, actor)
 	out := &alertsv1.ListWatchesResponse{}
 	for _, w := range rows {
 		out.Watches = append(out.Watches, watchOf(w))
@@ -156,11 +194,11 @@ func (h *Handler) ListWatches(ctx context.Context, r *connect.Request[alertsv1.L
 // Watching says who watches a target.
 func (h *Handler) Watching(ctx context.Context, r *connect.Request[alertsv1.WatchingRequest]) (
 	*connect.Response[alertsv1.WatchingResponse], error) {
-	a, err := h.bind(ctx, r.Msg.GetScope())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
 	if err != nil {
 		return nil, err
 	}
-	got, err := a.Watching(ctx, who(ctx, r.Msg.GetMemberId()), r.Msg.GetKind(), r.Msg.GetId())
+	got, err := a.Watching(ctx, actor, r.Msg.GetKind(), r.Msg.GetId())
 	if err != nil {
 		return nil, codeOf(err)
 	}
@@ -178,7 +216,7 @@ func (h *Handler) Watching(ctx context.Context, r *connect.Request[alertsv1.Watc
 // ListAlerts looks for changes, then returns a page of the caller's alerts with the counts.
 func (h *Handler) ListAlerts(ctx context.Context, r *connect.Request[alertsv1.ListAlertsRequest]) (
 	*connect.Response[alertsv1.ListAlertsResponse], error) {
-	a, err := h.bind(ctx, r.Msg.GetScope())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
 	if err != nil {
 		return nil, err
 	}
@@ -186,7 +224,7 @@ func (h *Handler) ListAlerts(ctx context.Context, r *connect.Request[alertsv1.Li
 		return nil, codeOf(err)
 	}
 	size, off := pageOf(r.Msg.GetPage())
-	got, err := a.List(ctx, who(ctx, r.Msg.GetMemberId()), ListQuery{Kind: r.Msg.GetKind(), State: r.Msg.GetState(),
+	got, err := a.List(ctx, actor, ListQuery{Kind: r.Msg.GetKind(), State: r.Msg.GetState(),
 		EntityID: r.Msg.GetEntityId(), Limit: size, Offset: off})
 	if err != nil {
 		return nil, codeOf(err)
@@ -209,12 +247,11 @@ func (h *Handler) ListAlerts(ctx context.Context, r *connect.Request[alertsv1.Li
 // SetState opens, closes, reads or snoozes one of the caller's alerts and returns it.
 func (h *Handler) SetState(ctx context.Context, r *connect.Request[alertsv1.SetStateRequest]) (
 	*connect.Response[alertsv1.Alert], error) {
-	a, err := h.bind(ctx, r.Msg.GetScope())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
 	if err != nil {
 		return nil, err
 	}
 	m := r.Msg
-	actor := who(ctx, m.GetMemberId())
 	switch m.GetState() {
 	case "read":
 		if _, err = a.one(ctx, actor, m.GetId()); err == nil {
@@ -253,11 +290,10 @@ func snoozeDays(m *alertsv1.SetStateRequest) int {
 // Stream sends the caller's alerts as they are raised, looking for changes every StreamPoll, until the call ends.
 func (h *Handler) Stream(ctx context.Context, r *connect.Request[alertsv1.StreamRequest],
 	st *connect.ServerStream[alertsv1.Alert]) error {
-	a, err := h.bind(ctx, r.Msg.GetScope())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
 	if err != nil {
 		return err
 	}
-	actor := who(ctx, r.Msg.GetMemberId())
 	since := store.Now()
 	sent := map[string]bool{}
 	for {
@@ -284,7 +320,7 @@ func (h *Handler) Stream(ctx context.Context, r *connect.Request[alertsv1.Stream
 	}
 }
 
-// Scan looks for changes now.
+// Scan looks for changes now. Looking from another moment needs the right to change the graph.
 func (h *Handler) Scan(ctx context.Context, r *connect.Request[alertsv1.ScanRequest]) (
 	*connect.Response[alertsv1.ScanResponse], error) {
 	a, err := h.bind(ctx, r.Msg.GetScope())
@@ -292,8 +328,11 @@ func (h *Handler) Scan(ctx context.Context, r *connect.Request[alertsv1.ScanRequ
 		return nil, err
 	}
 	m := r.Msg
-	got, err := a.Scan(ctx, ScanOptions{Today: m.GetToday(), Since: m.GetSince(), Skip: m.GetSkip(),
-		IfChanged: m.GetIfChanged()})
+	o := ScanOptions{Today: m.GetToday(), Since: m.GetSince(), Skip: m.GetSkip(), IfChanged: m.GetIfChanged()}
+	if err := a.mayMove(ctx, o); err != nil {
+		return nil, codeOf(err)
+	}
+	got, err := a.Scan(ctx, o)
 	out := &alertsv1.ScanResponse{Events: int32(got.Events), Alerts: int32(got.Alerts), Skipped: got.Skipped,
 		ByKind: map[string]int32{}}
 	for k, v := range got.ByKind {
@@ -305,14 +344,14 @@ func (h *Handler) Scan(ctx context.Context, r *connect.Request[alertsv1.ScanRequ
 // Count looks for changes, then returns the caller's open and unread counts and the newest unread.
 func (h *Handler) Count(ctx context.Context, r *connect.Request[alertsv1.CountRequest]) (
 	*connect.Response[alertsv1.CountResponse], error) {
-	a, err := h.bind(ctx, r.Msg.GetScope())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
 	if err != nil {
 		return nil, err
 	}
 	if _, err := a.Scan(ctx, ScanOptions{IfChanged: true}); err != nil {
 		return nil, codeOf(err)
 	}
-	open, unread, latest, err := a.Count(ctx, who(ctx, r.Msg.GetMemberId()))
+	open, unread, latest, err := a.Count(ctx, actor)
 	out := &alertsv1.CountResponse{Open: int32(open), Unread: int32(unread)}
 	for _, row := range latest {
 		out.Latest = append(out.Latest, &alertsv1.Alert{Id: store.Str(row, "id"), Kind: store.Str(row, "kind"),
@@ -324,51 +363,51 @@ func (h *Handler) Count(ctx context.Context, r *connect.Request[alertsv1.CountRe
 // MarkRead reads the caller's alerts.
 func (h *Handler) MarkRead(ctx context.Context, r *connect.Request[alertsv1.MarkReadRequest]) (
 	*connect.Response[alertsv1.MarkReadResponse], error) {
-	a, err := h.bind(ctx, r.Msg.GetScope())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
 	if err != nil {
 		return nil, err
 	}
-	n, err := a.MarkRead(ctx, who(ctx, r.Msg.GetMemberId()), r.Msg.GetIds())
+	n, err := a.MarkRead(ctx, actor, r.Msg.GetIds())
 	return reply(&alertsv1.MarkReadResponse{Read: int32(n)}, err)
 }
 
 // DoneAll closes the caller's open alerts.
 func (h *Handler) DoneAll(ctx context.Context, r *connect.Request[alertsv1.DoneAllRequest]) (
 	*connect.Response[alertsv1.DoneAllResponse], error) {
-	a, err := h.bind(ctx, r.Msg.GetScope())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
 	if err != nil {
 		return nil, err
 	}
-	n, err := a.DoneAll(ctx, who(ctx, r.Msg.GetMemberId()), r.Msg.GetIds())
+	n, err := a.DoneAll(ctx, actor, r.Msg.GetIds())
 	return reply(&alertsv1.DoneAllResponse{Done: int32(n)}, err)
 }
 
 // Extend keeps a fact that ended or is about to.
 func (h *Handler) Extend(ctx context.Context, r *connect.Request[alertsv1.ExtendRequest]) (
 	*connect.Response[alertsv1.ExtendResponse], error) {
-	a, err := h.bind(ctx, r.Msg.GetScope())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
 	if err != nil {
 		return nil, err
 	}
-	fid, vt, err := a.Extend(ctx, who(ctx, r.Msg.GetMemberId()), r.Msg.GetId(), r.Msg.GetValidTo())
+	fid, vt, err := a.Extend(ctx, actor, r.Msg.GetId(), r.Msg.GetValidTo())
 	return reply(&alertsv1.ExtendResponse{FactId: fid, ValidTo: vt}, err)
 }
 
 // GetPrefs returns the caller's preferences.
 func (h *Handler) GetPrefs(ctx context.Context, r *connect.Request[alertsv1.GetPrefsRequest]) (
 	*connect.Response[alertsv1.Prefs], error) {
-	a, err := h.bind(ctx, r.Msg.GetScope())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
 	if err != nil {
 		return nil, err
 	}
-	p, err := a.GetPrefs(ctx, who(ctx, r.Msg.GetMemberId()))
+	p, err := a.GetPrefs(ctx, actor)
 	return reply(prefsOf(p), err)
 }
 
 // PutPrefs changes the caller's preferences.
 func (h *Handler) PutPrefs(ctx context.Context, r *connect.Request[alertsv1.PutPrefsRequest]) (
 	*connect.Response[alertsv1.Prefs], error) {
-	a, err := h.bind(ctx, r.Msg.GetScope())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
 	if err != nil {
 		return nil, err
 	}
@@ -378,6 +417,6 @@ func (h *Handler) PutPrefs(ctx context.Context, r *connect.Request[alertsv1.PutP
 		d := int(m.GetSoonDays())
 		in.SoonDays = &d
 	}
-	p, err := a.SetPrefs(ctx, who(ctx, m.GetMemberId()), in)
+	p, err := a.SetPrefs(ctx, actor, in)
 	return reply(prefsOf(p), err)
 }

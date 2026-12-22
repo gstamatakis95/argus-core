@@ -118,7 +118,11 @@ func (r *record) against(base *record) {
 	r.OK = true
 	for i, x := range r.Suites {
 		x.Baseline = base.Algorithms
-		x.OK = x.Error == "" && compare(x.Scores, base.Suites[i].Scores)
+		ok := false
+		if x.Error == "" {
+			x.Scores, ok = compare(x.Scores, base.Suites[i].Scores)
+		}
+		x.OK = ok
 		r.OK = r.OK && x.OK
 	}
 }
@@ -151,7 +155,7 @@ func cell(s *score) string {
 	if s == nil {
 		return "-"
 	}
-	out := num(s.Value)
+	out := s.figure()
 	if s.Change != "" {
 		out += " " + s.Change
 	}
@@ -174,6 +178,9 @@ func printContest(w io.Writer, runs []*record, all bool) {
 	total, differ := 0, 0
 	for i, x := range runs[0].Suites {
 		for _, s := range x.Scores {
+			if s.LeftOut {
+				continue
+			}
 			row, moved := []string{x.Suite, s.Name}, false
 			for _, r := range runs {
 				o := r.Suites[i].find(s.Name)

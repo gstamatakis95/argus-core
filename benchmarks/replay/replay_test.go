@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 
@@ -84,5 +86,86 @@ func TestBudget(t *testing.T) {
 	}
 	if _, err := Open(t.TempDir(), &counter{}, 0); err == nil {
 		t.Fatal("a run without a budget was accepted")
+	}
+}
+
+// script answers each call with the next of its lines: an error, or a stop reason.
+type script struct {
+	lines []string
+	n     int
+}
+
+// Generate gives the next line.
+func (s *script) Generate(context.Context, *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+	s.n++
+	if l := s.lines[s.n-1]; l != "error" {
+		return &gatewayv1.GenerateResponse{StopReason: l, Usage: &gatewayv1.Usage{CostUsd: 0.01}}, nil
+	}
+	return nil, errors.New("the model is down")
+}
+
+// TestAFailedAskLeavesItsPlace asks again after an error, a refusal and a cut-off answer. None of them is kept, and the
+// answer that came in the end is the first one for the next run, which pays nothing.
+func TestAFailedAskLeavesItsPlace(t *testing.T) {
+	dir, live := t.TempDir(), &script{lines: []string{"error", "refusal", "max_tokens", "good", "second"}}
+	v := open(t, dir, live, 1).Session()
+	if _, err := v.Generate(context.Background(), &gatewayv1.GenerateRequest{System: "p",
+		Model: &commonv1.ModelSpec{}}); err == nil {
+		t.Fatal("the error is gone")
+	}
+	for _, want := range []string{"refusal", "max_tokens", "good", "second"} {
+		if a := ask(t, v, "x", "p"); a != want {
+			t.Fatalf("answer %s, want %s", a, want)
+		}
+	}
+	s := open(t, dir, live, 1)
+	v = s.Session()
+	if a, b := ask(t, v, "x", "p"), ask(t, v, "x", "p"); a != "good" || b != "second" {
+		t.Fatalf("answers %s %s from disk", a, b)
+	}
+	if used, hits := s.Used(); used.Calls != 0 || hits != 2 {
+		t.Fatalf("%d calls, %d hits", used.Calls, hits)
+	}
+}
+
+// TestARefusalOnDiskIsAskedAgain meets an answer that an earlier version kept although it was cut off.
+func TestARefusalOnDiskIsAskedAgain(t *testing.T) {
+	dir := t.TempDir()
+	k, err := key(&gatewayv1.GenerateRequest{System: "p", Model: &commonv1.ModelSpec{}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := write(filepath.Join(dir, k[:2], k+"-0.json"), []byte(`{"stopReason": "max_tokens"}`)); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if a := ask(t, open(t, dir, &counter{}, 1).Session(), "x", "p"); a != "1" {
+			t.Fatalf("answer %s", a)
+		}
+	}
+}
+
+// TestSamplesKeepTheirAnswers draws named samples of one request in two orders, and finds the first sample where the
+// answers were kept before samples had names.
+func TestSamplesKeepTheirAnswers(t *testing.T) {
+	dir, live := t.TempDir(), &counter{}
+	if a := ask(t, open(t, dir, live, 1).Session(), "x", "p"); a != "1" {
+		t.Fatalf("answer %s", a)
+	}
+	draw := func(names ...string) map[string]string {
+		out, v := map[string]string{}, open(t, dir, live, 1).Session()
+		for _, n := range names {
+			r, err := v.Generate(WithSample(context.Background(), n), &gatewayv1.GenerateRequest{System: "p",
+				Model: &commonv1.ModelSpec{}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			out[n] = r.GetStopReason()
+		}
+		return out
+	}
+	first, second := draw("seed1", "", "seed2"), draw("seed2", "seed1", "")
+	if first[""] != "1" || first["seed1"] == first["seed2"] || !maps.Equal(first, second) || live.n.Load() != 3 {
+		t.Fatalf("first %v, then %v, %d calls", first, second, live.n.Load())
 	}
 }

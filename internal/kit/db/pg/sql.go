@@ -261,6 +261,31 @@ func (x *tx) Lock(ctx context.Context, name string, shared bool) error {
 	return err
 }
 
+// noLock is the code of a lock that did not come free within lock_timeout.
+const noLock = "55P03"
+
+// LockWithin takes an advisory lock alone within a wait. The try is a savepoint, so that running out of time leaves the
+// transaction as it was, and the limit does not outlive it.
+func (x *tx) LockWithin(ctx context.Context, name string, wait time.Duration) (bool, error) {
+	err := pgx.BeginFunc(ctx, x.pg, func(try pgx.Tx) error {
+		_, err := try.Exec(ctx, "SELECT set_config('lock_timeout', $1, true)",
+			fmt.Sprintf("%dms", max(1, wait.Milliseconds())))
+		if err != nil {
+			return err
+		}
+		if err := (&tx{pg: try, scope: x.scope}).Lock(ctx, name, false); err != nil {
+			return err
+		}
+		_, err = try.Exec(ctx, "SET LOCAL lock_timeout = DEFAULT")
+		return err
+	})
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == noLock {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // plain wraps a broken key or unique index in db.ErrDuplicate.
 func plain(err error) error {
 	var pe *pgconn.PgError

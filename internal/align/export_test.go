@@ -8,9 +8,11 @@ import (
 	"os"
 	"reflect"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 
+	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 )
 
@@ -70,6 +72,35 @@ func TestMappingExportsMatchPython(t *testing.T) {
 	}
 }
 
+// TestOddIDsHaveOneIRI exports an element whose id needs encoding: every format names it by the same IRI.
+func TestOddIDsHaveOneIRI(t *testing.T) {
+	o := registry.New()
+	for _, op := range []registry.Op{{"op": "add_class", "id": "my c%", "label": "c"},
+		{"op": "add_property", "id": "my p", "kind": "data", "label": "p", "domain": "my c%", "range": "string"}} {
+		if _, err := o.Apply(op, "seed"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reg, err := Vocabularies()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, err := JSONLDContext(o, nil, rdf.ONT)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := Mapping{ElementID: "my c%", ElementKind: "class", SlotTerm: SlotTerm{Term: "schema:Thing",
+		Relation: "exactMatch", Status: "accepted"}}
+	for text, want := range map[string]string{ctx: `"ont:my%20c%25"`, ctx + " ": `"ont:my%20p"`,
+		SSSOM(o, reg, []Mapping{row}, rdf.ONT, "2026-01-01"): "ont:my%20c%25\t",
+		registry.ToOWL(o, nil).Turtle():                      "<" + rdf.ONT + "my%20c%25>",
+		registry.ToSHACL(o).Turtle():                         "<" + rdf.ONT + "my%20c%25>"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %s in\n%s", want, text)
+		}
+	}
+}
+
 // TestTermInfoMatchesPython compares the term lookups of the screen.
 func TestTermInfoMatchesPython(t *testing.T) {
 	reg, err := Vocabularies()
@@ -94,5 +125,41 @@ func TestTermInfoMatchesPython(t *testing.T) {
 	}
 	if _, err := TermInfo(reg, "schema:Nope"); err == nil || err.Error() != "not found: 'schema:Nope'" {
 		t.Errorf("unknown term: %v", err)
+	}
+}
+
+// TestContextKeysStayApart names properties that share a label, also when their class is missing or the same.
+func TestContextKeysStayApart(t *testing.T) {
+	o := demo(t, "saas_support")
+	class := o.ActiveClasses()[0]
+	for i, p := range o.ActiveProperties("")[:4] {
+		p.Label, p.Domain = "shared name", class.ID
+		if i == 3 {
+			p.Domain = "gone"
+		}
+	}
+	want := 1 + len(o.ActiveClasses()) + len(o.ActiveProperties(""))
+	s, err := JSONLDContext(o, nil, "x:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Context map[string]any `json:"@context"`
+	}
+	if err := json.Unmarshal([]byte(s), &got); err != nil {
+		t.Fatal(err)
+	}
+	of := "sharedNameOf" + contextKey(class.Label, true)
+	if len(got.Context) != want || got.Context["sharedName"] == nil || got.Context[of] == nil ||
+		got.Context[of+"2"] == nil {
+		t.Fatalf("%d keys for %d elements in %s", len(got.Context), want, s)
+	}
+}
+
+// TestCheckGoldIsSorted lists the missing terms in one order.
+func TestCheckGoldIsSorted(t *testing.T) {
+	missing := CheckGold(&Registry{})
+	if len(missing) < 10 || !sort.StringsAreSorted(missing) {
+		t.Fatalf("%d missing terms, in no order", len(missing))
 	}
 }

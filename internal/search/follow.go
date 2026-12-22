@@ -1,8 +1,9 @@
 // Following the version log (the port of Python's search/follow.py). The knowledge store's version log is its
-// transactional outbox: every write appends versions in the same transaction as its rows. A refresh reads the
-// versions that opened or closed since its cursor (re-reading a few seconds behind it, so a slow transaction is
-// never missed), asks the dependency map which documents they touch and rewrites those. The schema carries a stamp, and
-// a new stamp rebuilds the kinds that name its elements. Passages are the document store's to follow. The state is
+// transactional outbox: every write appends versions in the same transaction as its rows. A refresh reads the versions
+// that opened or closed since its cursor, asks the dependency map which documents they touch and rewrites those. The
+// next cursor is taken once the writes under way have ended (store.Patience), so a slow transaction is never missed.
+// When one takes too long the cursor stays and the index is behind until a later refresh. The schema carries a stamp,
+// and a new stamp rebuilds the kinds that name its elements. Passages are the document store's to follow. The state is
 // kept per scope: in memory, in the search schema's index_state table when a database is given, and beside the
 // documents when the index is shared by processes (ports/search.Keeper), which then take turns through a database lock.
 
@@ -22,8 +23,8 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
-// overlap is how far behind the cursor versions are re-read.
-const overlap = 5 * time.Second
+// logPage is how many versions are read from the log at a time.
+const logPage = 2000
 
 // indexState is the table of cursors, one row per scope.
 var indexState = &db.Table{Name: "index_state", Unique: [][]string{{"tenant", "namespace"}}, Columns: []db.Column{
@@ -42,8 +43,8 @@ type followState struct {
 	port.State
 	mu      sync.Mutex
 	built   bool
-	seen    map[string]string
 	checked time.Time
+	log     store.Patience
 }
 
 // NewFollower makes a follower over an index, d, when set, keeps the cursor in the search schema and the lock that
@@ -58,7 +59,7 @@ func (f *Follower) stateOf(s scope.Scope) *followState {
 	defer f.mu.Unlock()
 	st := f.state[s]
 	if st == nil {
-		st = &followState{seen: map[string]string{}}
+		st = &followState{}
 		f.state[s] = st
 	}
 	return st
@@ -107,14 +108,14 @@ func (f *Follower) apply(ctx context.Context, p *Projector, st *followState) (ma
 	before := st.State
 	touched, err := f.changed(ctx, p, st)
 	if err != nil {
-		st.State, st.seen = before, map[string]string{}
+		st.State = before
 		return nil, err
 	}
 	out := map[string]int{}
 	for kind, ids := range touched {
 		n, err := f.write(ctx, p, s, kind, keys(ids))
 		if err != nil {
-			st.State, st.seen = before, map[string]string{}
+			st.State = before
 			return nil, err
 		}
 		out[kind] = n
@@ -185,15 +186,16 @@ func (f *Follower) Rebuild(ctx context.Context, p *Projector, kinds []string) (m
 	return out, err
 }
 
-// rebuild builds kinds from the rows. The cursor is taken first, so nothing written meanwhile is missed. Building
-// some kinds only leaves the cursor where it was.
+// rebuild builds kinds from the rows. The cursor is taken first, so nothing written meanwhile is missed. Building some
+// kinds only leaves the cursor where it was, and so does a write under way that takes too long: what came after the old
+// cursor is then applied once more. An index that was never built has no cursor to keep and waits.
 func (f *Follower) rebuild(ctx context.Context, p *Projector, st *followState, kinds []string) (map[string]int, error) {
-	next, err := f.standing(ctx, p)
-	if err != nil {
-		return nil, err
-	}
-	some := len(kinds) > 0
+	some, next := len(kinds) > 0, port.State{}
 	if !some {
+		var err error
+		if next, err = f.standing(ctx, p, st); err != nil {
+			return nil, err
+		}
 		kinds = Kinds
 	}
 	out := map[string]int{}
@@ -210,22 +212,47 @@ func (f *Follower) rebuild(ctx context.Context, p *Projector, st *followState, k
 	if some {
 		return out, nil
 	}
-	st.built, st.State, st.seen, st.checked = true, next, map[string]string{}, time.Now()
+	st.built, st.State, st.checked = true, next, time.Now()
 	return out, f.save(ctx, p.X.K.Scope(), st)
 }
 
 // standing is the state of an index built from the rows as they are now.
-func (f *Follower) standing(ctx context.Context, p *Projector) (port.State, error) {
+func (f *Follower) standing(ctx context.Context, p *Projector, was *followState) (port.State, error) {
 	st := port.State{Embedder: embedderName(p), BuiltAt: bitemporal.Today()}
 	var err error
-	if st.Cursor, err = cursorOf(ctx, p.X.K); err != nil {
+	if was.built {
+		st.Cursor, err = settledCursor(ctx, p.X.K, was)
+	} else {
+		err = was.log.Wait(ctx, p.X.K, bookmark(p.X.K, &st.Cursor))
+	}
+	if err != nil {
 		return st, err
 	}
 	st.Schema, err = schemaStamp(ctx, p)
 	return st, err
 }
 
-// cursorOf is the newest transaction time in the log.
+// bookmark notes the newest transaction time in the log. Once the writes under way have ended, no version that is
+// committed later begins or ends at or before it.
+func bookmark(k *store.Store, cur *string) func(ctx context.Context) error {
+	return func(ctx context.Context) (err error) {
+		*cur, err = cursorOf(ctx, k)
+		return err
+	}
+}
+
+// settledCursor is the bookmark to go on from: a new one, or the old one when a write under way takes too long.
+func settledCursor(ctx context.Context, k *store.Store, st *followState) (string, error) {
+	cur := ""
+	ok, err := st.log.Settled(ctx, k, bookmark(k, &cur))
+	if err != nil || !ok {
+		return st.Cursor, err
+	}
+	return cur, nil
+}
+
+// cursorOf is the newest transaction time in the log as it is now. A slow write may still commit behind it, so it says
+// whether there is something new and is no place to go on from.
 func cursorOf(ctx context.Context, k *store.Store) (string, error) {
 	got, err := k.Aggregate(context.WithoutCancel(ctx), store.Versions, nil, store.Agg{Fn: "max", Col: "tx_from"},
 		store.Agg{Fn: "max", Col: "tx_to"})
@@ -241,56 +268,101 @@ func cursorOf(ctx context.Context, k *store.Store) (string, error) {
 	return cur, nil
 }
 
-// changed reads the versions around the cursor and maps them to the documents they touch.
-func (f *Follower) changed(ctx context.Context, p *Projector, st *followState) (map[string]map[string]bool, error) {
-	low := ""
-	if st.Cursor != "" {
-		if t, err := time.Parse("2006-01-02T15:04:05.999999-07:00", st.Cursor); err == nil {
-			low = bitemporal.Micros(t.Add(-overlap))
+// touches are the ids of the documents to write again, per kind.
+type touches map[string]map[string]bool
+
+// merge adds the documents of another.
+func (t touches) merge(m map[string]map[string]bool) {
+	for k, ids := range m {
+		if t[k] == nil {
+			t[k] = map[string]bool{}
+		}
+		for id := range ids {
+			t[k][id] = true
 		}
 	}
-	vs, err := p.X.K.RawRows(ctx, store.Versions, store.Query{Where: expr.Or(expr.Ge("tx_from", low),
-		expr.Ge("tx_to", low)), Order: []expr.Order{expr.Asc("tx_from"), expr.Asc("vid")}})
+}
+
+// changed reads the versions since the cursor, maps them to the documents they touch and moves the cursor. It waits for
+// the writes under way only when the log grew, and reads nothing when they take too long.
+func (f *Follower) changed(ctx context.Context, p *Projector, st *followState) (touches, error) {
+	out, moved := touches{}, 0
+	next, err := cursorOf(ctx, p.X.K)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]map[string]bool{}
-	merge := func(m map[string]map[string]bool) {
-		for k, ids := range m {
-			if out[k] == nil {
-				out[k] = map[string]bool{}
-			}
-			for id := range ids {
-				out[k][id] = true
-			}
-		}
-	}
-	seen, moved := map[string]string{}, 0
-	for _, v := range vs {
-		vid, to := store.Str(v, "vid"), store.Str(v, "tx_to")
-		seen[vid] = to
-		if prev, ok := st.seen[vid]; ok && prev == to {
-			continue
-		}
-		moved++
-		data := store.Map(v, "data")
-		if data == nil {
-			data = map[string]any{"id": store.Str(v, "id")}
-		}
-		got, err := p.Affected(ctx, store.Str(v, "kind"), data, nil)
-		if err != nil {
+	if next != st.Cursor {
+		if next, err = settledCursor(ctx, p.X.K, st); err != nil {
 			return nil, err
 		}
-		merge(got)
-		for _, t := range []string{store.Str(v, "tx_from"), to} {
-			if t > st.Cursor {
-				st.Cursor = t
-			}
+	}
+	if next != st.Cursor {
+		if moved, err = readLog(ctx, p, st.Cursor, next, out); err != nil {
+			return nil, err
 		}
+		st.Cursor = next
 	}
 	telemetry.Count("argus.relay.versions", float64(moved), nil)
-	st.seen = seen
-	return out, f.stamps(ctx, p, st, merge)
+	return out, f.stamps(ctx, p, st, out.merge)
+}
+
+// readLog adds what the versions touch that began or ended after one transaction time and not after another, and counts
+// them.
+func readLog(ctx context.Context, p *Projector, after, upto string, out touches) (int, error) {
+	opened, err := eachPage(ctx, p, out, func(last store.Row) ([]store.Row, error) {
+		return p.X.K.LearnedAfter(ctx, store.MarkOf(last), "", justAfter(after), justAfter(upto), logPage)
+	})
+	if err != nil || after == "" {
+		return opened, err
+	}
+	closed, err := eachPage(ctx, p, out, func(last store.Row) ([]store.Row, error) {
+		where := []expr.Expr{expr.Le("tx_from", after), expr.Gt("tx_to", after), expr.Le("tx_to", upto)}
+		if last != nil {
+			to := store.Str(last, "tx_to")
+			where = append(where, expr.Ge("tx_to", to), expr.Or(expr.Gt("tx_to", to),
+				expr.Gt("vid", store.Str(last, "vid"))))
+		}
+		return p.X.K.RawRows(ctx, store.Versions, store.Query{Where: expr.And(where...),
+			Order: []expr.Order{expr.Asc("tx_to"), expr.Asc("vid")}, Limit: logPage})
+	})
+	return opened + closed, err
+}
+
+// justAfter is the next transaction time that there can be, empty for none.
+func justAfter(at string) string {
+	t, err := time.Parse(time.RFC3339Nano, at)
+	if err != nil {
+		return ""
+	}
+	return bitemporal.Micros(t.Add(time.Microsecond))
+}
+
+// eachPage reads versions page by page, next gets the last row of the page before it, and adds what they touch.
+func eachPage(ctx context.Context, p *Projector, out touches, next func(last store.Row) ([]store.Row, error)) (int,
+	error) {
+	n, last := 0, store.Row(nil)
+	for {
+		vs, err := next(last)
+		if err != nil {
+			return n, err
+		}
+		for _, v := range vs {
+			data := store.Map(v, "data")
+			if data == nil {
+				data = map[string]any{"id": store.Str(v, "id")}
+			}
+			got, err := p.Affected(ctx, store.Str(v, "kind"), data, nil)
+			if err != nil {
+				return n, err
+			}
+			out.merge(got)
+		}
+		n += len(vs)
+		if len(vs) < logPage {
+			return n, nil
+		}
+		last = vs[len(vs)-1]
+	}
 }
 
 // stamps adds the kinds that carry labels of the ontology when it moved.

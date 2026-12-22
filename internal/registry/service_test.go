@@ -123,6 +123,8 @@ func refusals(t *testing.T, c registryv1connect.RegistryServiceClient, ctx conte
 	check(t, len(other.GetOntology().GetClasses()) == 0, "another tenant sees", other)
 	_, err = c.GetElement(ctx, connect.NewRequest(&registryv1.GetElementRequest{Id: "nope"}))
 	check(t, connect.CodeOf(err) == connect.CodeNotFound, "unknown element", err)
+	_, err = c.Diff(ctx, connect.NewRequest(&registryv1.DiffRequest{}))
+	check(t, connect.CodeOf(err) == connect.CodeInvalidArgument, "diff from nothing", err)
 	_, err = c.Apply(ctx, connect.NewRequest(&registryv1.ApplyRequest{Ops: seedOps()}))
 	check(t, connect.CodeOf(err) == connect.CodeInvalidArgument, "no author", err)
 }

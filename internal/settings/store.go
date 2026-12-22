@@ -117,7 +117,13 @@ func versionOf(r db.Row) (*Version, error) {
 	return v, nil
 }
 
-// Save appends a version. With merge, the set fields of st are layered on the current version first.
+// alone keeps every other change of the scope's settings out until the transaction ends.
+func alone(ctx context.Context, tx db.Tx, sc scope.Scope) error {
+	return tx.Lock(ctx, "settings\x1f"+sc.Key(), false)
+}
+
+// Save appends a version. With merge, the set fields of st are layered on the current version first. Saves of one scope
+// run one after another, so a merge never works from a version that is no longer the current one.
 func (s *Store) Save(ctx context.Context, sc scope.Scope, st *settingsv1.Settings, merge bool,
 	by *commonv1.Author) (*Version, error) {
 	if st == nil {
@@ -126,6 +132,9 @@ func (s *Store) Save(ctx context.Context, sc scope.Scope, st *settingsv1.Setting
 	body := &settingsv1.Settings{}
 	var out *Version
 	err := s.DB.InTx(ctx, sc, func(ctx context.Context, tx db.Tx) error {
+		if err := alone(ctx, tx, sc); err != nil {
+			return err
+		}
 		if merge {
 			cur, err := s.Latest(ctx, sc)
 			if err != nil {

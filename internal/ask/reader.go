@@ -154,18 +154,25 @@ type cites struct {
 	byID map[string]int
 }
 
-// n is the number of a fact, citing it on first use.
+// n is the number of a fact, citing it on first use. A fact that was changed in place since the moment asked about is
+// cited again as it is today, since the card of the first citation shows what it was.
 func (c *cites) n(f Fact, role string) int {
 	if c.byID == nil {
 		c.byID = map[string]int{}
 	}
 	id := s(f["id"])
-	if n, ok := c.byID[id]; ok {
+	x := cite(f, len(c.list)+1, role)
+	if n, ok := c.byID[id]; ok && (role != "today" || sameCard(c.list[n-1], x)) {
 		return n
 	}
 	c.byID[id] = len(c.list) + 1
-	c.list = append(c.list, cite(f, len(c.list)+1, role))
+	c.list = append(c.list, x)
 	return c.byID[id]
+}
+
+// sameCard tells whether two citations of one fact say the same about it.
+func sameCard(a, b map[string]any) bool {
+	return a["text"] == b["text"] && s(a["valid_from"]) == s(b["valid_from"]) && s(a["valid_to"]) == s(b["valid_to"])
 }
 
 // passage cites a source passage around the first of the words it contains.

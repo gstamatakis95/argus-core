@@ -343,6 +343,9 @@ func what(prev, v store.Row) string {
 		return whatFirst(d)
 	}
 	p := store.Map(prev, "data")
+	if p["status"] == "pending" && d["status"] == "committed" {
+		return whatFirst(d)
+	}
 	if w := whatStatus(pyStrOr(p["status"]), pyStrOr(d["status"])); w != "" {
 		return w
 	}

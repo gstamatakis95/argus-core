@@ -6,6 +6,7 @@ package settings
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
@@ -109,5 +111,61 @@ func TestScopeWall(t *testing.T) {
 	}
 	if v != nil {
 		t.Fatalf("another tenant read %v", v.Settings)
+	}
+}
+
+// meeting is a database whose readers wait for each other for a moment, so that two changes that read before they lock
+// both see the state before either.
+type meeting struct {
+	db.DB
+	mu   sync.Mutex
+	here int
+	both chan struct{}
+}
+
+// meetingTx is a transaction of a meeting.
+type meetingTx struct {
+	db.Tx
+	m *meeting
+}
+
+// InTx runs fn in a transaction whose reads meet.
+func (m *meeting) InTx(ctx context.Context, s scope.Scope, fn func(context.Context, db.Tx) error) error {
+	return m.DB.InTx(ctx, s, func(ctx context.Context, tx db.Tx) error { return fn(ctx, meetingTx{tx, m}) })
+}
+
+// Select reads, then waits for the other reader or a moment.
+func (x meetingTx) Select(ctx context.Context, t *db.Table, q db.Query) ([]db.Row, error) {
+	rows, err := x.Tx.Select(ctx, t, q)
+	x.m.mu.Lock()
+	x.m.here++
+	if x.m.here == 2 {
+		close(x.m.both)
+	}
+	x.m.mu.Unlock()
+	select {
+	case <-x.m.both:
+	case <-time.After(150 * time.Millisecond):
+	}
+	return rows, err
+}
+
+// TestMergesAtOnce keeps the fields of both when two merges run at the same moment.
+func TestMergesAtOnce(t *testing.T) {
+	st := &Store{DB: &meeting{DB: dbtest.Schema(t, Migrations()...), both: make(chan struct{})}}
+	sc, ctx := scope.Scope{Tenant: "acme", Namespace: "kb1"}, context.Background()
+	var wg sync.WaitGroup
+	for _, s := range []*settingsv1.Settings{{Llm: &settingsv1.LLM{Off: proto.Bool(true)}},
+		{Search: &settingsv1.Search{Limit: proto.Int32(3)}}} {
+		wg.Go(func() {
+			if _, err := st.Save(ctx, sc, s, true, nil); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	v, err := st.Latest(ctx, sc)
+	if err != nil || !v.Settings.GetLlm().GetOff() || v.Settings.GetSearch().GetLimit() != 3 {
+		t.Fatalf("a merge was lost: %v %v", v, err)
 	}
 }

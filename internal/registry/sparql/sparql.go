@@ -51,11 +51,15 @@ type Answer struct {
 	Rows [][]*string
 }
 
-// Load copies graphs into one graph for questions. Blank nodes with the same id are the same node.
+// Load copies graphs into one graph for questions. Every graph numbers its own blank nodes, so those of two graphs are
+// never the same node, whatever their ids.
 func Load(ctx context.Context, graphs ...*rdf.Graph) (*Data, error) {
 	out := rdflib.NewGraph()
-	for _, g := range graphs {
+	for i, g := range graphs {
 		for _, t := range g.Triples() {
+			if len(graphs) > 1 {
+				t.S, t.O = apart(t.S, i), apart(t.O, i)
+			}
 			s, ok := term(t.S).(rdflib.Subject)
 			if !ok {
 				return nil, fmt.Errorf("a literal cannot be a subject: %q", t.S.Value)
@@ -66,6 +70,14 @@ func Load(ctx context.Context, graphs ...*rdf.Graph) (*Data, error) {
 		}
 	}
 	return &Data{g: out}, nil
+}
+
+// apart names a blank node after its graph too, and leaves any other term as it is.
+func apart(t rdf.Term, graph int) rdf.Term {
+	if t.Kind == rdf.BNode {
+		t.Value = fmt.Sprintf("g%d_%s", graph, t.Value)
+	}
+	return t
 }
 
 // term turns one of our terms into the engine's.

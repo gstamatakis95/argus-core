@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 )
 
 var isoRe = regexp.MustCompile(`^\d{4}(-\d{2}(-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?)?)?$`)
@@ -44,6 +47,36 @@ func (w When) Check() error {
 	return nil
 }
 
+// Norm refuses what Check refuses and dates that are not on the calendar, and writes every other bound the way stored
+// times are written: a month or a year as its first day, an instant in UTC with microseconds, a midnight as its date.
+// An index compares times as text, so it is given only bounds that went through here.
+func (w When) Norm() (When, error) {
+	if err := w.Check(); err != nil {
+		return w, err
+	}
+	for name, at := range map[string]*string{"valid_at": &w.ValidAt, "tx_at": &w.TxAt, "valid_from": &w.ValidFrom,
+		"valid_to": &w.ValidTo, "tx_from": &w.TxFrom, "tx_to": &w.TxTo} {
+		if *at == "" {
+			continue
+		}
+		n, err := bitemporal.NormTime(*at)
+		if err != nil || !onCalendar(n) {
+			return w, fmt.Errorf("%s is not a day of the calendar: '%s'", name, *at)
+		}
+		*at = bitemporal.Day(n)
+	}
+	return w, nil
+}
+
+// onCalendar tells whether a normalised time begins with a day of the years 1 to 9999.
+func onCalendar(n string) bool {
+	if len(n) < len(time.DateOnly) {
+		return false
+	}
+	t, err := time.Parse(time.DateOnly, n[:len(time.DateOnly)])
+	return err == nil && t.Year() >= 1
+}
+
 // Any tells whether any bound is set.
 func (w When) Any() bool {
 	return w != When{}
@@ -59,24 +92,18 @@ func (w When) Valid() When {
 	return When{ValidAt: w.ValidAt, ValidFrom: w.ValidFrom, ValidTo: w.ValidTo}
 }
 
-// Holds tests a projected document's intervals: a point must fall inside, a period must overlap.
+// Holds tests a projected document's intervals: a point must fall inside, a period must overlap. The bounds are those
+// of Norm.
 func (w When) Holds(d Doc) bool {
 	axes := []struct{ axis, at, from, to string }{{"valid", w.ValidAt, w.ValidFrom, w.ValidTo},
 		{"tx", w.TxAt, w.TxFrom, w.TxTo}}
 	for _, a := range axes {
-		lo, hi := d.Str(a.axis+"_from"), d.Str(a.axis+"_to")
-		if hi == "" {
-			hi = "9999"
-		}
+		lo, hi := bitemporal.Day(d.Str(a.axis+"_from")), bitemporal.Hi(bitemporal.Day(d.Str(a.axis+"_to")))
 		if a.at != "" && (a.at < lo || a.at >= hi) {
 			return false
 		}
 		if a.from != "" || a.to != "" {
-			to := a.to
-			if to == "" {
-				to = "9999"
-			}
-			if lo >= to || a.from >= hi {
+			if lo >= bitemporal.Hi(a.to) || a.from >= hi {
 				return false
 			}
 		}

@@ -245,7 +245,8 @@ func (r *Review) Conflicts(ctx context.Context) (map[string]int, error) {
 	if err != nil {
 		return nil, err
 	}
-	locks, err := r.st.Count(ctx, Items, expr.And(expr.Eq("status", "open"), expr.Eq("kind", "lock_conflict")))
+	locks, err := r.st.Count(ctx, Items, expr.And(expr.In("status", "open", deciding),
+		expr.Eq("kind", "lock_conflict")))
 	if err != nil {
 		return nil, err
 	}

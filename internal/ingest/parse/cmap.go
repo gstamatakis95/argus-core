@@ -20,18 +20,21 @@ type toUnicode struct {
 	spaces [4][][2]string
 	chars  map[string]string
 	ranges []cmapRange
+	l      *limits
 }
 
 // readToUnicode parses a ToUnicode stream, nil when it cannot be read. scratch is any dictionary, lent to the
 // interpreter for the resource dictionaries the CMap program opens.
-func readToUnicode(strm, scratch pdf.Value) (m *toUnicode) {
+func readToUnicode(l *limits, strm, scratch pdf.Value) (m *toUnicode) {
 	defer func() {
-		if recover() != nil {
+		if r := recover(); r != nil {
+			passStop(r)
 			m = nil
 		}
 	}()
-	m = &toUnicode{chars: map[string]string{}}
+	m = &toUnicode{chars: map[string]string{}, l: l}
 	pdf.Interpret(strm, func(stk *pdf.Stack, op string) {
+		l.tick(1)
 		switch op {
 		case "findresource":
 			stk.Pop()
@@ -122,32 +125,40 @@ func (m *toUnicode) lookup(code string) (string, bool) {
 }
 
 // decode splits raw into codes and maps each to text, codes the map lacks fall back to the font's encoding.
-func (m *toUnicode) decode(raw string, fallback int, enc pdf.TextEncoding) (string, []int) {
+func (m *toUnicode) decode(raw string, fallback int, char func(code string) string) (string, []int) {
 	var text []byte
 	var codes []int
+	ranges := len(m.spaces[0]) + len(m.spaces[1]) + len(m.spaces[2]) + len(m.spaces[3])
 	for len(raw) > 0 {
+		m.l.tick(1 + (len(m.ranges)+ranges)/8)
 		n := m.codeLen(raw, fallback)
 		code := raw[:n]
 		raw = raw[n:]
 		codes = append(codes, beUint(code))
-		if s, ok := m.lookup(code); ok {
-			text = append(text, s...)
-		} else if enc != nil {
-			text = append(text, enc.Decode(code)...)
+		s, ok := m.lookup(code)
+		if !ok {
+			s = char(code)
 		}
+		m.l.wrote(len(s))
+		text = append(text, s...)
 	}
 	return string(text), codes
 }
 
-// codeOf finds the code that maps to a text, for single-character entries.
+// codeOf finds the code that maps to a text, for single-character entries: the lowest one, so that every reading of a
+// file finds the same.
 func (m *toUnicode) codeOf(text string) (int, bool) {
 	if m == nil {
 		return 0, false
 	}
+	low, found := 0, false
 	for code, s := range m.chars {
-		if s == text {
-			return beUint(code), true
+		if n := beUint(code); s == text && (!found || n < low) {
+			low, found = n, true
 		}
+	}
+	if found {
+		return low, true
 	}
 	for _, r := range m.ranges {
 		if r.dst.Kind() != pdf.String {

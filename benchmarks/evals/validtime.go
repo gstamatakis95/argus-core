@@ -4,7 +4,8 @@
 // are specified by, which asks whether the model keeps to the same conventions. "natural" is calls written the way
 // people talk, where the time is in another sentence or said by the other speaker. It was written before the first
 // model run and not tuned against it. Every snippet is read once under the gold schema, then each fact is timed by
-// each reader. A fact the extractor missed counts against none of them.
+// each reader. A fact the extractor missed counts against none of them, so the share of statements it did not miss is a
+// score of its own.
 
 package evals
 
@@ -97,7 +98,7 @@ func factReading(status, from, to string) []string {
 
 // readTime times one fact with every reader.
 func readTime(f *extraction.RawFact, day string) map[string][]string {
-	h := knowledge.Resolve(f.Quote, day, f.Value, f.Object)
+	h := knowledge.ResolveFact(f.Quote, day, f.Statement())
 	byRules := factReading(f.Status, h.ValidFrom, h.ValidTo)
 	model := factReading(f.Status, f.ValidFrom, f.ValidTo)
 	out := map[string][]string{"rules": byRules, "model": model, "model_then_rules": model, "pipeline_default": model}
@@ -228,6 +229,8 @@ func RunValidTime(ctx context.Context, pe *pipeline.Env, be extraction.Backend, 
 	for _, n := range timeReaders {
 		v.tally[n] = &timeTally{}
 	}
+	unusable := &pipeline.Unusable{}
+	unusable.Watch(be)
 	read, err := readSnippets(ctx, w, be, schema, cases)
 	if err != nil {
 		return nil, err
@@ -240,8 +243,10 @@ func RunValidTime(ctx context.Context, pe *pipeline.Env, be extraction.Backend, 
 	for _, n := range timeReaders {
 		readers[n] = v.tally[n].json(v.scored)
 	}
-	return M{"set": set, "cases": len(cases), "statements": v.scored + v.missing, "scored": v.scored,
-		"missing": v.missing, "readers": readers, "rows": v.rows, "usage": be.Usage()}, nil
+	res := M{"set": set, "cases": len(cases), "statements": v.scored + v.missing, "scored": v.scored,
+		"missing": v.missing, "readers": readers, "rows": v.rows, "usage": be.Usage()}
+	unusable.Into(res)
+	return res, nil
 }
 
 // snippetReaders is how many snippets are read at the same time.

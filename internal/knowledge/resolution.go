@@ -192,9 +192,13 @@ func (r *Resolver) load(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	now, err := r.k.targets(ctx)
+	if err != nil {
+		return err
+	}
 	r.cannot = map[[2]string]bool{}
 	for _, ru := range rules {
-		r.cannot[pairKey(store.Str(ru.Payload, "a"), store.Str(ru.Payload, "b"))] = true
+		r.cannot[pairKey(now(store.Str(ru.Payload, "a")), now(store.Str(ru.Payload, "b")))] = true
 	}
 	return nil
 }
@@ -582,8 +586,19 @@ func (r *Resolver) Run(ctx context.Context, author string) (map[string]int, erro
 	return r.k.resolve(ctx, r, author)
 }
 
-// settledPairs returns the pairs already asked about and the pairs a person took apart.
+// targets returns a function from an entity's id to the id of the entity it was merged into, or its own.
+func (k *Knowledge) targets(ctx context.Context) (func(string) string, error) {
+	rows, err := k.rows(ctx, Entities, expr.Eq("status", "merged"))
+	return followed(rows), err
+}
+
+// settledPairs returns the pairs already asked about and the pairs a person took apart. An entity that was merged
+// stands for the one it was merged into.
 func (k *Knowledge) settledPairs(ctx context.Context) (map[[2]string]bool, map[[2]string]bool, error) {
+	now, err := k.targets(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
 	items, err := k.review.Items(ctx, "duplicate")
 	if err != nil {
 		return nil, nil, err
@@ -591,7 +606,7 @@ func (k *Knowledge) settledPairs(ctx context.Context) (map[[2]string]bool, map[[
 	known := map[[2]string]bool{}
 	for _, it := range items {
 		if p := store.Strings(it.Payload, "pair"); len(p) == 2 {
-			known[pairKey(p[0], p[1])] = true
+			known[pairKey(now(p[0]), now(p[1]))] = true
 		}
 	}
 	merges, err := k.rows(ctx, EntityMerges, expr.Eq("status", "undone"))
@@ -600,7 +615,7 @@ func (k *Knowledge) settledPairs(ctx context.Context) (map[[2]string]bool, map[[
 	}
 	undone := map[[2]string]bool{}
 	for _, m := range merges {
-		undone[pairKey(store.Str(m, "source_id"), store.Str(m, "target_id"))] = true
+		undone[pairKey(now(store.Str(m, "source_id")), now(store.Str(m, "target_id")))] = true
 	}
 	return known, undone, nil
 }

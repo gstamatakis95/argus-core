@@ -4,6 +4,9 @@
 package rest
 
 import (
+	"context"
+	"errors"
+	"net/http"
 	"regexp"
 	"strings"
 
@@ -191,15 +194,46 @@ func findElement(o *registry.Ontology, label string) string {
 	return ""
 }
 
+// takeDraft marks a curator's draft as accepted, so that it is applied once whoever else asks, and returns its ops. An
+// unknown one is a 404, and what is not a draft waiting to be applied a 409.
+func takeDraft(ctx context.Context, reg *registry.Store, id string) ([]store.Row, error) {
+	cs, err := reg.St.Get(ctx, registry.ChangeSets, id)
+	if err != nil {
+		return nil, err
+	}
+	if cs == nil {
+		return nil, notFoundErr(id)
+	}
+	if store.Str(cs, "kind") != "curator" {
+		return nil, status(http.StatusConflict, "this change set is not a draft of the curator")
+	}
+	if s := store.Str(cs, "status"); s != "proposed" {
+		return nil, status(http.StatusConflict, "this draft is already %s", s)
+	}
+	rows, err := reg.St.Rows(ctx, registry.ChangeOps, store.Query{Where: expr.And(expr.Eq("changeset_id", id),
+		expr.Eq("status", "proposed")), Order: []expr.Order{expr.Asc("idx")}})
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, status(http.StatusConflict, "this draft has nothing to apply")
+	}
+	n, err := reg.St.Update(ctx, registry.ChangeSets, expr.And(expr.Eq("id", id), expr.Eq("status", "proposed")), "",
+		store.Row{"status": "accepted", "decided_at": store.Now()})
+	if err == nil && n == 0 {
+		err = status(http.StatusConflict, "somebody else is applying this draft")
+	}
+	return rows, err
+}
+
 // curatorApply answers POST /curator/{id}/apply: the draft's ops apply as a person's edits.
 func (g *API) curatorApply(c *call) (any, error) {
 	reg, err := g.D.Reg(c.ctx)
 	if err != nil {
 		return nil, err
 	}
-	who, id := c.q("reviewer", "reviewer"), c.path("id")
-	rows, err := reg.St.Rows(c.ctx, registry.ChangeOps, store.Query{Where: expr.And(expr.Eq("changeset_id", id),
-		expr.Eq("status", "proposed")), Order: []expr.Order{expr.Asc("idx")}})
+	who, id := c.reviewer(), c.path("id")
+	rows, err := takeDraft(c.ctx, reg, id)
 	if err != nil {
 		return nil, err
 	}
@@ -209,7 +243,9 @@ func (g *API) curatorApply(c *call) (any, error) {
 	}
 	applied, failed, version, err := reg.ApplyOps(c.ctx, ops, "human", who, id)
 	if err != nil {
-		return nil, err
+		_, undone := reg.St.Update(c.ctx, registry.ChangeSets, expr.Eq("id", id), "", store.Row{"status": "proposed",
+			"decided_at": nil})
+		return nil, errors.Join(err, undone)
 	}
 	bad := map[int]bool{}
 	for _, f := range failed {
@@ -222,9 +258,9 @@ func (g *API) curatorApply(c *call) (any, error) {
 			return nil, err
 		}
 	}
-	vals := store.Row{"status": "rejected", "version_after": nil, "decided_at": store.Now()}
+	vals := store.Row{"status": "rejected"}
 	if len(applied) > 0 {
-		vals["status"], vals["version_after"] = "accepted", version
+		vals = store.Row{"version_after": version}
 	}
 	if _, err := reg.St.Update(c.ctx, registry.ChangeSets, expr.Eq("id", id), "", vals); err != nil {
 		return nil, err

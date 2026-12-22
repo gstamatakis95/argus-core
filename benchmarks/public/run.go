@@ -109,7 +109,9 @@ func runReDocRED(ctx context.Context, env *pipeline.Env, be pipeline.BackendFact
 		return nil, err
 	}
 	s := ScoreReDocRED(sch, preds, gold, 0)
-	return M{"scores": s, "headline": headline(s, len(docs)), "predictions": predsJSON(preds)}, nil
+	head, closed := headline(s, len(docs)), s["under_inverse_closure"].(M)
+	head["under_inverse_closure"] = M{"f1": closed["f1"], "p": closed["p"], "r": closed["r"]}
+	return M{"scores": s, "headline": head, "predictions": predsJSON(preds)}, nil
 }
 
 // avgOf is the mean of one metric over the ontologies that have it.
@@ -151,8 +153,7 @@ func runText2KG(ctx context.Context, env *pipeline.Env, be pipeline.BackendFacto
 		o.Log(fmt.Sprintf("    %s: F1 %v (dates by year %v)", part.Ontology, strict["f1"], relaxed["f1"]))
 	}
 	head := M{"sentences": sentences, "f1_dates_by_year": avgOf(per, "date_by_year", "f1")}
-	for _, m := range []string{"p", "r", "f1", "ontology_conformance", "subject_hallucination",
-		"object_hallucination"} {
+	for _, m := range []string{"p", "r", "f1", "subject_hallucination", "object_hallucination"} {
 		head[m] = avgOf(per, "strict", m)
 	}
 	return M{"scores": per, "headline": head, "predictions": predsJSON(all)}, nil
@@ -241,6 +242,8 @@ func Run(ctx context.Context, env *pipeline.Env, name string, be pipeline.Backen
 		o.Log = func(string) {}
 	}
 	t0 := time.Now()
+	unusable := &pipeline.Unusable{}
+	be = unusable.Factory(be)
 	res, err := spec.run(ctx, env, be, o)
 	if err != nil {
 		return nil, "", err
@@ -249,6 +252,7 @@ func Run(ctx context.Context, env *pipeline.Env, name string, be pipeline.Backen
 	res["benchmark"], res["split"], res["setting"], res["backend"] = name, o.Split, o.Setting, b.Name()
 	res["seed"], res["code"], res["license"] = o.Seed, gitHead(ctx), spec.License
 	res["seconds"], res["usage"], res["failures"] = metrics.Round(time.Since(t0).Seconds(), 1), b.Usage(), []any{}
+	unusable.Into(res)
 	fname := fmt.Sprintf("%s-%s-%s%s-%s.json", name, o.Setting, o.Split, suffix(tag), backend)
 	if err := Dump(filepath.Join(fullDir, fname), res); err != nil {
 		return nil, "", err

@@ -91,6 +91,11 @@ func (k *Knowledge) FindDuplicates(ctx context.Context, entityIDs []string) ([][
 	if len(entityIDs) > 0 {
 		w = expr.And(w, expr.Or(expr.In("subject_id", entityIDs...), expr.In("object_id", entityIDs...)))
 	}
+	return k.duplicatesIn(ctx, w)
+}
+
+// duplicatesIn returns the groups of near-duplicate facts among those that a filter selects.
+func (k *Knowledge) duplicatesIn(ctx context.Context, w expr.Expr) ([][]store.Row, error) {
 	rows, err := k.rows(ctx, Assertions, w)
 	if err != nil {
 		return nil, err
@@ -115,37 +120,93 @@ func (k *Knowledge) FindDuplicates(ctx context.Context, entityIDs []string) ([][
 	return groups, nil
 }
 
-// Group folds the facts of one subject, property and status into groups of near duplicates.
+// Group folds the facts of one subject, property and status into groups of near duplicates, survivor first. The
+// groups do not depend on the order of the facts, and folding them leaves nothing more to fold.
 func (p NearParams) Group(facts []store.Row) [][]store.Row {
-	if len(facts) < 2 {
-		return nil
-	}
 	keys := make(map[string]string, len(facts))
 	for _, a := range facts {
 		keys[store.Str(a, "id")] = valueKey(a)
 	}
-	used := map[string]bool{}
 	var out [][]store.Row
-	for _, a := range facts {
-		if used[store.Str(a, "id")] {
-			continue
-		}
-		g := []store.Row{a}
-		for _, b := range facts {
-			bid := store.Str(b, "id")
-			aid := store.Str(a, "id")
-			if bid != aid && !used[bid] && p.near(keys[aid], keys[bid]) && touchesAny(g, b) {
-				g = append(g, b)
+	for _, g := range p.joined(facts, keys) {
+		for _, f := range p.byLock(g, keys) {
+			if len(f) > 1 {
+				out = append(out, f)
 			}
-		}
-		if g = survivorFirst(g); len(g) > 1 {
-			for _, x := range g {
-				used[store.Str(x, "id")] = true
-			}
-			out = append(out, g)
 		}
 	}
 	return out
+}
+
+// joined splits facts into sets, joining two sets as long as a value of one is near a value of the other and their
+// periods touch.
+func (p NearParams) joined(facts []store.Row, keys map[string]string) [][]store.Row {
+	groups := make([][]store.Row, len(facts))
+	for i, a := range facts {
+		groups[i] = []store.Row{a}
+	}
+	for again := true; again; {
+		again = false
+		for i := 0; i < len(groups); i++ {
+			for j := i + 1; j < len(groups); {
+				if !p.linked(groups[i], groups[j], keys) {
+					j++
+					continue
+				}
+				groups[i] = append(groups[i], groups[j]...)
+				groups = slices.Delete(groups, j, j+1)
+				again = true
+			}
+		}
+	}
+	return groups
+}
+
+// linked tells whether two sets of facts name a near value and have periods that touch.
+func (p NearParams) linked(g, h []store.Row, keys map[string]string) bool {
+	near := slices.ContainsFunc(g, func(a store.Row) bool {
+		return slices.ContainsFunc(h, func(b store.Row) bool {
+			return p.near(keys[store.Str(a, "id")], keys[store.Str(b, "id")])
+		})
+	})
+	return near && slices.ContainsFunc(h, func(b store.Row) bool { return touchesAny(g, b) })
+}
+
+// byLock orders a set of duplicates, survivor first. A locked fact is a person's word and is never folded or widened,
+// so it only takes the facts whose period it covers. The others are duplicates among themselves.
+func (p NearParams) byLock(g []store.Row, keys map[string]string) [][]store.Row {
+	sort.SliceStable(g, func(i, j int) bool { return survivorLess(g[i], g[j]) })
+	locked := 0
+	for locked < len(g) && store.Bool(g[locked], "locked") {
+		locked++
+	}
+	if locked == 0 {
+		return [][]store.Row{g}
+	}
+	out := make([][]store.Row, locked)
+	for i := range out {
+		out[i] = []store.Row{g[i]}
+	}
+	var rest []store.Row
+	for _, x := range g[locked:] {
+		i := slices.IndexFunc(g[:locked], func(l store.Row) bool { return covers(l, x) })
+		if i < 0 {
+			rest = append(rest, x)
+			continue
+		}
+		out[i] = append(out[i], x)
+	}
+	for _, r := range p.joined(rest, keys) {
+		sort.SliceStable(r, func(i, j int) bool { return survivorLess(r[i], r[j]) })
+		out = append(out, r)
+	}
+	return out
+}
+
+// covers tells whether a fact's period holds all of another's. A start that is not known takes nothing away.
+func covers(l, x store.Row) bool {
+	return (store.Str(x, "valid_from") == "" || store.Str(l, "valid_from") <= store.Str(x, "valid_from")) &&
+		bitemporal.Hi(store.Str(x, "valid_to")) <= bitemporal.Hi(store.Str(l, "valid_to"))
 }
 
 // touchesAny tells whether a fact's valid interval overlaps or touches one of a group's.
@@ -157,31 +218,6 @@ func touchesAny(g []store.Row, b store.Row) bool {
 		}
 	}
 	return false
-}
-
-// survivorFirst orders a group: a person's fact, then the one with most support, then the oldest. Two locked facts
-// are both a person's word, so only the first locked one stays in the group.
-func survivorFirst(g []store.Row) []store.Row {
-	if len(g) < 2 {
-		return g
-	}
-	sort.SliceStable(g, func(i, j int) bool { return survivorLess(g[i], g[j]) })
-	locked := 0
-	for _, x := range g {
-		if store.Bool(x, "locked") {
-			locked++
-		}
-	}
-	if locked <= 1 {
-		return g
-	}
-	out := []store.Row{g[0]}
-	for _, x := range g[1:] {
-		if !store.Bool(x, "locked") {
-			out = append(out, x)
-		}
-	}
-	return out
 }
 
 // survivorLess compares two facts by the survivor rank.
@@ -223,13 +259,24 @@ type FactMerge struct {
 	Survivor      string   `json:"survivor"`
 	Merged        []string `json:"merged"`
 	EvidenceMoved int      `json:"evidence_moved"`
+	fold          string
 }
 
 // MergeFacts folds losers into the survivor, keeping the provenance of all of them, nil when nothing was folded.
 func (k *Knowledge) MergeFacts(ctx context.Context, survivorID string, loserIDs []string,
 	reason string) (*FactMerge, error) {
+	var out *FactMerge
+	err := k.st.InTx(ctx, func(ctx context.Context) (err error) {
+		out, err = k.fold(ctx, survivorID, loserIDs, reason)
+		return err
+	})
+	return out, err
+}
+
+// fold does the work of MergeFacts inside one database transaction.
+func (k *Knowledge) fold(ctx context.Context, survivorID string, loserIDs []string, reason string) (*FactMerge, error) {
 	sv, err := k.get(ctx, Assertions, survivorID)
-	if err != nil || sv == nil {
+	if err != nil || sv == nil || store.Str(sv, "status") == "merged" {
 		return nil, err
 	}
 	var losers []store.Row
@@ -247,23 +294,33 @@ func (k *Knowledge) MergeFacts(ctx context.Context, survivorID string, loserIDs 
 	}
 	kind, author := actorOf(ctx, "agent", "dedupe")
 	ctx = k.acting(ctx, kind, author, reason, true)
-	have, moved, err := k.moveEvidence(ctx, survivorID, losers)
+	undo := map[string]any{"survivor": survivorID, "before": foldState(sv)}
+	have, moved, err := k.moveEvidence(ctx, survivorID, losers, undo)
 	if err != nil {
 		return nil, err
 	}
 	if err := k.updateSurvivor(ctx, sv, losers, len(have)); err != nil {
 		return nil, err
 	}
+	if sv, err = k.get(ctx, Assertions, survivorID); err != nil {
+		return nil, err
+	}
+	undo["after"] = foldState(sv)
 	ids := idsOf(losers)
+	seq, err := k.insert(ctx, FactFolds, store.Row{"survivor_id": survivorID, "undo": undo})
+	if err != nil {
+		return nil, err
+	}
 	err = k.logABox(ctx, map[string]any{"op": "merge_facts", "id": survivorID, "merged": anyList(ids),
 		"reason": reason}, kind, author)
-	return &FactMerge{Survivor: survivorID, Merged: ids, EvidenceMoved: moved}, err
+	return &FactMerge{Survivor: survivorID, Merged: ids, EvidenceMoved: moved, fold: seq}, err
 }
 
 // moveEvidence moves the losers' evidence to the survivor (a passage it has already is dropped) and marks the
-// losers merged.
-func (k *Knowledge) moveEvidence(ctx context.Context, survivorID string, losers []store.Row) (map[[3]any]bool, int,
-	error) {
+// losers merged. What it does to each loser is noted in undo, without the words of the evidence, which a purge of the
+// source would not find there.
+func (k *Knowledge) moveEvidence(ctx context.Context, survivorID string, losers []store.Row, undo map[string]any) (
+	map[[3]any]bool, int, error) {
 	have := map[[3]any]bool{}
 	mine, err := k.EvidenceFor(ctx, survivorID)
 	if err != nil {
@@ -273,12 +330,16 @@ func (k *Knowledge) moveEvidence(ctx context.Context, survivorID string, losers 
 		have[passage(e)] = true
 	}
 	moved := 0
+	notes := make([]any, 0, len(losers))
 	for _, lo := range losers {
 		evs, err := k.EvidenceFor(ctx, store.Str(lo, "id"))
 		if err != nil {
 			return nil, 0, err
 		}
+		gave := []any{}
 		for _, e := range evs {
+			gave = append(gave, map[string]any{"id": e["id"], "doc_id": e["doc_id"], "start": e["start"],
+				"end": e["end"]})
 			if have[passage(e)] {
 				_, err = k.st.Delete(ctx, Evidence, expr.Eq("id", store.Str(e, "id")))
 			} else {
@@ -298,7 +359,9 @@ func (k *Knowledge) moveEvidence(ctx context.Context, survivorID string, losers 
 		if err != nil {
 			return nil, 0, err
 		}
+		notes = append(notes, map[string]any{"id": lo["id"], "status": lo["status"], "evidence": gave})
 	}
+	undo["own_evidence"], undo["losers"] = len(mine), notes
 	return have, moved, nil
 }
 
@@ -342,18 +405,32 @@ func unionInterval(sv store.Row, losers []store.Row, feats map[string]any, vals 
 	vf, vt := store.Str(sv, "valid_from"), store.Str(sv, "valid_to")
 	if u := bitemporal.Coalesce(ivs); len(u) == 1 {
 		vf, vt = u[0].From, u[0].To
+		vals["features"] = endOfUnion(all, feats, vt)
 	}
 	vals["valid_from"], vals["valid_to"], vals["confidence"] = nullable(vf), nullable(vt), conf
-	if store.Str(sv, "status") == "superseded" && vt == "" {
-		vals["status"] = "committed"
-	}
-	if store.Str(sv, "status") == "pending" && committed && len(store.List(store.Row{"v": feats["violations"]},
-		"v")) == 0 {
-		vals["status"] = "committed"
+	if store.Str(sv, "status") != "pending" || (committed && len(store.List(store.Row{"v": feats["violations"]},
+		"v")) == 0) {
+		vals["status"] = statusAt(vt)
 	}
 }
 
-// MergeDuplicates finds the groups and folds each one.
+// endOfUnion gives the survivor's features the source of the end the group has together.
+func endOfUnion(all []store.Row, feats map[string]any, vt string) map[string]any {
+	for _, x := range all {
+		if store.Str(x, "valid_to") != vt || vt == "" {
+			continue
+		}
+		src := endSource(x)
+		if src == "" && hasExplicitEnd(x) {
+			src = endStated
+		}
+		return stampEnd(feats, src, store.Str(store.Map(x, "features"), "kept_end"))
+	}
+	return stampEnd(feats, "", "")
+}
+
+// MergeDuplicates finds the groups and folds each one. A group is folded in a transaction of its own, so that nobody
+// waits for all of them, unless the caller has one open already.
 func (k *Knowledge) MergeDuplicates(ctx context.Context, entityIDs []string, reason string) (int, []FactMerge,
 	error) {
 	if reason == "" {
@@ -366,16 +443,39 @@ func (k *Knowledge) MergeDuplicates(ctx context.Context, entityIDs []string, rea
 	var out []FactMerge
 	n := 0
 	for _, g := range groups {
-		r, err := k.MergeFacts(ctx, store.Str(g[0], "id"), idsOf(g[1:]), reason)
+		done, err := k.foldGroup(ctx, idsOf(g), reason)
 		if err != nil {
-			return 0, nil, err
+			return n, out, err
 		}
-		if r != nil {
-			out = append(out, *r)
+		for _, r := range done {
+			out = append(out, r)
 			n += len(r.Merged)
 		}
 	}
 	return n, out, nil
+}
+
+// foldGroup folds facts that were found to be duplicates, as far as they still are.
+func (k *Knowledge) foldGroup(ctx context.Context, ids []string, reason string) ([]FactMerge, error) {
+	var out []FactMerge
+	err := k.st.InTx(ctx, func(ctx context.Context) error {
+		out = nil
+		groups, err := k.duplicatesIn(ctx, expr.And(expr.In("id", ids...), expr.In("status", dedupeLive...)))
+		if err != nil {
+			return err
+		}
+		for _, g := range groups {
+			r, err := k.fold(ctx, store.Str(g[0], "id"), idsOf(g[1:]), reason)
+			if err != nil {
+				return err
+			}
+			if r != nil {
+				out = append(out, *r)
+			}
+		}
+		return nil
+	})
+	return out, err
 }
 
 // passage identifies a piece of evidence by document and offsets.

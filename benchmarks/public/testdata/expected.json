@@ -874,7 +874,20 @@
 ],
 "arguments_found": true
 }
+],
+"under_inverse_closure": {
+"p": 0.7143,
+"r": 0.625,
+"f1": 0.6667,
+"tp": 5,
+"n_pred": 7,
+"n_gold": 8,
+"n_docs": 2,
+"f1_ci95": [
+0.6667,
+0.6667
 ]
+}
 },
 "text2kg_docs": {
 "1_university": [
@@ -1175,7 +1188,6 @@
 "r": 0.5,
 "f1": 0.4,
 "n_sentences": 1,
-"ontology_conformance": 1.0,
 "subject_hallucination": 0.3333,
 "object_hallucination": 0.3333,
 "errors_sample": [
@@ -1218,7 +1230,6 @@
 "r": 1.0,
 "f1": 0.8,
 "n_sentences": 1,
-"ontology_conformance": 1.0,
 "subject_hallucination": 0.3333,
 "object_hallucination": 0.3333,
 "errors_sample": [

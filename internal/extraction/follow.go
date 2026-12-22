@@ -34,6 +34,10 @@ const (
 // cursorKey is where the place in the feed is kept, per store.
 const cursorKey = "documents.cursor."
 
+// lockReads is the lock that Follow and what Learn writes take turns by, in this process or another. Learn asks the
+// model outside of it, to read, to verify and to tell names apart, so that a deletion never waits for a model.
+const lockReads = "doc_reads"
+
 // batch is how many changes are read at a time.
 const batch = 200
 
@@ -42,10 +46,38 @@ type marks struct {
 	st *store.Store
 }
 
-var _ Marks = marks{}
+var (
+	_ Marks  = marks{}
+	_ holder = marks{}
+)
 
 // put writes some columns of a document's row, creating it.
 func (m marks) put(ctx context.Context, id string, vals store.Row) error {
+	return m.st.Exclusive(ctx, lockReads, func(ctx context.Context) error { return m.write(ctx, id, vals) })
+}
+
+// hold runs fn while no change is applied, and not at all for a document whose deletion was applied.
+func (m marks) hold(ctx context.Context, id string, fn func(ctx context.Context) error) (bool, error) {
+	there := false
+	err := m.st.Exclusive(ctx, lockReads, func(ctx context.Context) error {
+		r, err := m.st.Get(ctx, docReads, id)
+		if err != nil || store.Str(r, "state") == stateGone {
+			return err
+		}
+		there = true
+		return fn(ctx)
+	})
+	return there, err
+}
+
+// note writes how far the reading of a document got. What a deletion settled stays as it is.
+func (m marks) note(ctx context.Context, id string, vals store.Row) error {
+	_, err := m.hold(ctx, id, func(ctx context.Context) error { return m.write(ctx, id, vals) })
+	return err
+}
+
+// write is put for a caller that holds the lock.
+func (m marks) write(ctx context.Context, id string, vals store.Row) error {
 	vals["updated_at"] = store.Now()
 	n, err := m.st.Update(ctx, docReads, expr.Eq("id", id), "", vals)
 	if err != nil || n > 0 {
@@ -56,9 +88,21 @@ func (m marks) put(ctx context.Context, id string, vals store.Row) error {
 	return err
 }
 
-// Mark records that population read a document.
+// Mark records that population read a document. The stamp that was seen stays, so that Follow still finds a text that
+// is newer than it.
 func (m marks) Mark(ctx context.Context, d documents.Document) error {
-	return m.put(ctx, d.ID, store.Row{"source_ref": d.SourceRef, "stamp": d.Stamp, "extracted": d.Stamp})
+	_, err := m.hold(ctx, d.ID, func(ctx context.Context) error {
+		vals := store.Row{"extracted": d.Stamp}
+		r, err := m.st.Get(ctx, docReads, d.ID)
+		if err != nil {
+			return err
+		}
+		if store.Str(r, "stamp") == "" {
+			vals["source_ref"], vals["stamp"] = d.SourceRef, d.Stamp
+		}
+		return m.write(ctx, d.ID, vals)
+	})
+	return err
 }
 
 // Marked maps the documents that population read to the stamp of what it read.
@@ -85,33 +129,39 @@ func wants(ctx context.Context, d documents.Document) bool {
 	return d.Meta["upload"] != nil
 }
 
-// Follow applies what happened to the documents of the context's scope since it last ran, and returns the documents
-// that wait to be read.
+// Follow applies what happened to the documents of the context's scope since it last ran, and returns every document
+// that waits to be read, the ones an earlier call found included.
 func (s *Service) Follow(ctx context.Context) ([]string, error) {
-	sc, err := scopeOf(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer lockOf(&s.following, sc)()
 	b, err := s.bind(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	f := &follower{b: b, m: marks{st: b.st}, s: s}
-	if !s.Read.Store.Capabilities().Feed {
-		seen, err := f.seen(ctx)
-		if err != nil {
-			return nil, err
-		}
-		changes, err := s.Read.Compare(ctx, seen)
-		if err != nil {
-			return nil, err
-		}
-		err = f.apply(ctx, changes)
-		return f.waiting, err
+	if s.Read.Store.Capabilities().Feed {
+		err = f.feed(ctx)
+	} else {
+		err = b.st.Exclusive(ctx, lockReads, f.compare)
 	}
-	err = f.feed(ctx)
-	return f.waiting, err
+	if err != nil {
+		return nil, err
+	}
+	return f.m.waiting(ctx)
+}
+
+// waiting lists the documents that wait to be read, the one that waits longest first.
+func (m marks) waiting(ctx context.Context) ([]string, error) {
+	rows, err := m.st.Rows(ctx, docReads, store.Query{Where: expr.Eq("state", stateWaiting),
+		Order: []expr.Order{expr.Asc("updated_at"), expr.Asc("id")}})
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, r := range rows {
+		if x := store.Str(r, "extracted"); x == "" || x != store.Str(r, "stamp") {
+			out = append(out, store.Str(r, "id"))
+		}
+	}
+	return out, nil
 }
 
 // lockOf takes a scope's lock out of a set of locks and returns the call that gives it back.
@@ -123,10 +173,22 @@ func lockOf(locks *sync.Map, sc scope.Scope) func() {
 
 // follower is one run of Follow.
 type follower struct {
-	s       *Service
-	b       *bound
-	m       marks
-	waiting []string
+	s *Service
+	b *bound
+	m marks
+}
+
+// compare applies what differs between the store and what was seen of it.
+func (f *follower) compare(ctx context.Context) error {
+	seen, err := f.seen(ctx)
+	if err != nil {
+		return err
+	}
+	changes, err := f.s.Read.Compare(ctx, seen)
+	if err != nil {
+		return err
+	}
+	return f.apply(ctx, changes)
 }
 
 // seen lists the documents that were there the last time.
@@ -145,25 +207,34 @@ func (f *follower) seen(ctx context.Context) (map[string]documents.Seen, error) 
 // feed applies the change feed from where the last run stopped. A run that is cut short applies its last batch
 // again, which changes nothing.
 func (f *follower) feed(ctx context.Context) error {
-	key := cursorKey + f.s.Read.Store.Name()
+	for more := true; more; {
+		err := f.b.st.Exclusive(ctx, lockReads, func(ctx context.Context) error {
+			var err error
+			more, err = f.next(ctx, cursorKey+f.s.Read.Store.Name())
+			return err
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// next applies one batch of the feed and moves the cursor kept under a key. It returns false at the end of the feed.
+func (f *follower) next(ctx context.Context, key string) (bool, error) {
 	at, err := f.b.st.KVGet(ctx, key, "")
 	if err != nil {
-		return err
+		return false, err
 	}
 	cursor, _ := at.(string)
-	for {
-		changes, err := f.s.Read.Changes(ctx, cursor, batch)
-		if err != nil || len(changes) == 0 {
-			return err
-		}
-		if err := f.apply(ctx, changes); err != nil {
-			return err
-		}
-		cursor = changes[len(changes)-1].Cursor
-		if err := f.b.st.KVSet(ctx, key, cursor); err != nil {
-			return err
-		}
+	changes, err := f.s.Read.Changes(ctx, cursor, batch)
+	if err != nil || len(changes) == 0 {
+		return false, err
 	}
+	if err := f.apply(ctx, changes); err != nil {
+		return false, err
+	}
+	return true, f.b.st.KVSet(ctx, key, changes[len(changes)-1].Cursor)
 }
 
 // apply applies changes in order. The revisions of one deleted source are settled together.
@@ -218,7 +289,7 @@ func (f *follower) gone(ctx context.Context, changes []documents.Change) error {
 	return nil
 }
 
-// remember starts the row of a new text, and lists the document as waiting when facts are to be read from it. A
+// remember starts the row of a new text, and has the document wait when facts are to be read from it. A
 // document that is news here, though facts were read from it before, counts as read.
 func (f *follower) remember(ctx context.Context, d *documents.Document, news bool) error {
 	vals := store.Row{"source_ref": d.SourceRef, "stamp": d.Stamp, "extracted": nil, "state": stateSeen, "stage": nil,
@@ -236,9 +307,21 @@ func (f *follower) remember(ctx context.Context, d *documents.Document, news boo
 	}
 	if wants(ctx, *d) && !d.Superseded {
 		vals["state"] = stateWaiting
-		f.waiting = append(f.waiting, d.ID)
 	}
 	return f.m.put(ctx, d.ID, vals)
+}
+
+// notice compares a document with its row. A new text is remembered, unless population read it before it was seen.
+func (f *follower) notice(ctx context.Context, d *documents.Document, row store.Row, back bool) error {
+	switch {
+	case row == nil || back:
+		return f.remember(ctx, d, row == nil)
+	case store.Str(row, "stamp") == d.Stamp:
+		return nil
+	case store.Str(row, "extracted") == d.Stamp:
+		return f.m.put(ctx, d.ID, store.Row{"stamp": d.Stamp})
+	}
+	return f.remember(ctx, d, false)
 }
 
 // arrived takes notice of a new or changed document. One that is not open to everyone counts as gone, because what
@@ -261,10 +344,8 @@ func (f *follower) arrived(ctx context.Context, c documents.Change) error {
 			return err
 		}
 	}
-	if row == nil || back || store.Str(row, "stamp") != d.Stamp {
-		if err := f.remember(ctx, d, row == nil); err != nil {
-			return err
-		}
+	if err := f.notice(ctx, d, row, back); err != nil {
+		return err
 	}
 	if c.Previous == "" {
 		return nil
@@ -292,7 +373,7 @@ func (s *Service) Known(ctx context.Context, docID string) error {
 	if err != nil {
 		return err
 	}
-	return b.docs.MarkExtracted(ctx, docID)
+	return b.docs.MarkExtracted(ctx, docID, "")
 }
 
 // Settled is what the deletion of documents did to the facts and entities read from them. It is empty until the

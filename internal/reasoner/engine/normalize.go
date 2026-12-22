@@ -7,8 +7,10 @@ package engine
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
+	"github.com/gstamatakis95/argus-core/internal/reasoner/xsd"
 )
 
 type polarity int
@@ -104,14 +106,36 @@ func (k *kb) node(iri string) int32 {
 	return k.nodes.id(iri)
 }
 
-// literalNode returns the node that stands for a literal value.
+// literalNode returns the node that stands for a literal value. Literals that write the same value share one node,
+// which is called by the first of them.
 func (k *kb) literalNode(l *reasonerv1.Literal) int32 {
-	n := k.nodes.id(LiteralKey(l))
-	k.literal[n] = true
+	value := ValueKey(l)
+	n, ok := k.nodes.lookup(value)
+	if !ok {
+		n = k.nodes.id(LiteralKey(l))
+		k.nodes.ids[value] = n
+		k.literal[n] = true
+	}
 	return n
 }
 
-// LiteralKey is the canonical text of a literal: "lexical"^^datatype or "lexical"@lang.
+// ValueKey is the same for literals of the same value, such as "1" and "01" as whole numbers.
+func ValueKey(l *reasonerv1.Literal) string {
+	if l.GetLang() != "" {
+		return fmt.Sprintf("%q@%s", l.GetLexical(), strings.ToLower(l.GetLang()))
+	}
+	name := strings.TrimPrefix(l.GetDatatype(), "http://www.w3.org/2001/XMLSchema#")
+	name = strings.TrimPrefix(name, "xsd:")
+	if name == l.GetDatatype() {
+		return LiteralKey(l)
+	}
+	if v, ok := xsd.Value(name, l.GetLexical()); ok {
+		return "value " + v
+	}
+	return LiteralKey(&reasonerv1.Literal{Lexical: l.GetLexical(), Datatype: "xsd:" + name})
+}
+
+// LiteralKey is the text of a literal as it is written: "lexical"^^datatype or "lexical"@lang.
 func LiteralKey(l *reasonerv1.Literal) string {
 	if l.GetLang() != "" {
 		return fmt.Sprintf("%q@%s", l.GetLexical(), l.GetLang())

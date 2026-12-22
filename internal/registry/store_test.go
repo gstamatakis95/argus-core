@@ -218,3 +218,94 @@ func TestSeededIDsMatchPython(t *testing.T) {
 func sortRows(rows [][]any) {
 	sort.Slice(rows, func(i, j int) bool { return fmt.Sprint(rows[i]) < fmt.Sprint(rows[j]) })
 }
+
+// one applies a single op as the seed and returns its change set.
+func one(ctx context.Context, s *Store, op Op) string {
+	return must(s.Change(ctx, []Op{op}, "seed", "test", "")).ChangesetID
+}
+
+// TestRevertSeesEveryLaterChange reverts without force where a later op changed what only an inverse names, on either
+// side, and where the later op is itself a revert.
+func TestRevertSeesEveryLaterChange(t *testing.T) {
+	s, ctx := openStore(t)
+	must(s.Change(ctx, append(baseOps(),
+		Op{"op": "add_class", "id": "c_ent", "label": "enterprise", "parent": "c_acc"}), "seed", "test", ""))
+	named := one(ctx, s, Op{"op": "set_definition", "target": "c_ent", "definition": "large"})
+	merged := one(ctx, s, Op{"op": "merge", "source": "c_acc", "target": "c_org"})
+	c := must(s.Revert(ctx, named, "rev", false))
+	check(t, len(c.Conflicts) == 1, "the merge moved c_ent", c)
+	one(ctx, s, Op{"op": "rename", "target": "c_ent", "label": "big account"})
+	c = must(s.Revert(ctx, merged, "rev", false))
+	check(t, len(c.Conflicts) == 1, "the rename changed a child of the merged class", c)
+	check(t, must(s.Ontology(ctx, "")).Classes["c_ent"].Label == "big account", "label", nil)
+
+	first := one(ctx, s, Op{"op": "rename", "target": "c_plan", "label": "tariff"})
+	second := one(ctx, s, Op{"op": "set_definition", "target": "c_plan", "definition": "x"})
+	must(s.Revert(ctx, first, "rev", true))
+	c = must(s.Revert(ctx, second, "rev", false))
+	check(t, len(c.Conflicts) == 1, "the first revert changed c_plan", c)
+	check(t, must(s.Ontology(ctx, "")).Classes["c_plan"].Label == "plan", "label", nil)
+}
+
+// TestRevertOnlyOnce refuses to revert a change set again, with force too.
+func TestRevertOnlyOnce(t *testing.T) {
+	s, ctx := openStore(t)
+	must(s.Change(ctx, baseOps(), "seed", "test", ""))
+	cs := one(ctx, s, Op{"op": "rename", "target": "c_plan", "label": "tariff"})
+	must(s.Revert(ctx, cs, "rev", false))
+	one(ctx, s, Op{"op": "rename", "target": "c_plan", "label": "offer"})
+	for _, force := range []bool{false, true} {
+		_, err := s.Revert(ctx, cs, "rev", force)
+		var oe *OpError
+		check(t, asOpError(err, &oe) && oe.Code == "reverted", "second revert", err)
+	}
+	check(t, must(s.Ontology(ctx, "")).Classes["c_plan"].Label == "offer", "label", nil)
+}
+
+// TestRevertIgnoresASharedDatatype reverts a range while a later op gave another property the same datatype.
+func TestRevertIgnoresASharedDatatype(t *testing.T) {
+	s, ctx := openStore(t)
+	must(s.Change(ctx, append(baseOps(), Op{"op": "add_property", "id": "p_code", "kind": "data", "label": "code",
+		"domain": "c_plan", "range": "integer"}), "seed", "test", ""))
+	cs := one(ctx, s, Op{"op": "set_domain_range", "target": "p_seats", "range": "string"})
+	one(ctx, s, Op{"op": "set_domain_range", "target": "p_code", "range": "string"})
+	c := must(s.Revert(ctx, cs, "rev", false))
+	check(t, len(c.Conflicts) == 0, "conflicts", c.Conflicts)
+}
+
+// TestChangeOpsSayWhatHappened checks the recorded status, note and op of planned, repeated and refused ops.
+func TestChangeOpsSayWhatHappened(t *testing.T) {
+	s, ctx := openStore(t)
+	must(s.Change(ctx, baseOps(), "seed", "test", ""))
+	res := must(s.Change(ctx, []Op{{"op": "deprecate", "target": "p_seats", "effective": "2031-05"},
+		{"op": "add_class", "id": "d1", "label": "d1"}, {"op": "add_class", "id": "d1", "label": "d1"},
+		{"op": "deprecate", "target": "nope", "effective": "2031"}}, "seed", "test", ""))
+	require(t, len(res.Applied) == 2 && len(res.Failed) == 2, "result", res)
+	rows := must(s.St.Rows(ctx, ChangeOps, store.Query{Where: expr.Eq("changeset_id", res.ChangesetID),
+		Order: []expr.Order{expr.Asc("idx")}}))
+	var got []string
+	for _, r := range rows {
+		got = append(got, store.Str(r, "status")+" "+str(store.Map(r, "op"), "effective")+" "+store.Str(r, "note"))
+	}
+	want := []string{"accepted 2031-05-01 ", "accepted  ", "skipped  duplicate: id d1 exists",
+		"skipped 2031-01-01 missing: unknown any 'nope'"}
+	check(t, reflect.DeepEqual(got, want), "rows", got)
+}
+
+// TestNewIDsMustFitAnIRI refuses new ids that an IRI cannot hold or a property has, and still reads and exports one
+// that is in the log.
+func TestNewIDsMustFitAnIRI(t *testing.T) {
+	s, ctx := openStore(t)
+	row := store.Row{"layer": "tbox", "op": Op{"op": "add_class", "id": "my class", "label": "old"},
+		"author_kind": "seed", "version": "0.1.0"}
+	require(t, s.St.InsertMany(ctx, OpLog, []store.Row{row}) == nil, "log", row)
+	must(s.Change(ctx, baseOps(), "seed", "test", ""))
+	ops := []Op{{"op": "add_class", "id": "a b", "label": "x"}, splitPlan(true, "ok", "x", "x>", "y"),
+		splitPlan(true, "ok", "x", "p_sub", "y"), {"op": "add_property", "id": "p\"", "kind": "data", "label": "x",
+			"domain": "c_org", "range": "string"}, {"op": "add_class", "id": "caf\u00e9/1", "label": "caf\u00e9"},
+		{"op": "add_class", "id": "a%20b", "label": "y"}}
+	res := must(s.Change(ctx, ops, "seed", "test", ""))
+	check(t, len(res.Failed) == 5 && len(res.Applied) == 1, "result", res)
+	o := must(s.Ontology(ctx, ""))
+	check(t, o.Classes["my class"] != nil && o.Properties["p_sub"] != nil, "ontology", o.ToDict())
+}

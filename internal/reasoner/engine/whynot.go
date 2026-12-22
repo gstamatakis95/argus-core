@@ -7,6 +7,8 @@ import (
 	"context"
 	"slices"
 
+	"google.golang.org/protobuf/proto"
+
 	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
 )
 
@@ -26,8 +28,12 @@ func (b *Base) WhyNot(ctx context.Context, st *reasonerv1.Statement, limit int) 
 	if f, ok := factOf(st); ok {
 		asked[f] = true
 	}
+	tries, err := b.candidates(st)
+	if err != nil {
+		return nil, err
+	}
 	var out []Repair
-	for i, c := range b.candidates(st) {
+	for i, c := range tries {
 		if i >= maxCandidates || !s.spend() {
 			break
 		}
@@ -82,8 +88,25 @@ func classLink(st *reasonerv1.Statement) (c, r, d string, ok bool) {
 	return c, some.GetProperty(), d, d != ""
 }
 
-// candidates are the statements worth trying, the asked one first.
-func (b *Base) candidates(st *reasonerv1.Statement) []*reasonerv1.Statement {
+// candidates are the statements worth trying, each once, the asked one first.
+func (b *Base) candidates(st *reasonerv1.Statement) ([]*reasonerv1.Statement, error) {
+	var out []*reasonerv1.Statement
+	seen := map[string]bool{}
+	for _, c := range b.proposals(st) {
+		said, err := proto.MarshalOptions{Deterministic: true}.Marshal(&reasonerv1.Statement{Axiom: c.GetAxiom()})
+		if err != nil {
+			return nil, err
+		}
+		if !seen[string(said)] {
+			seen[string(said)] = true
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+// proposals are the statements worth trying, the asked one first. One that several facts lead to is there for each.
+func (b *Base) proposals(st *reasonerv1.Statement) []*reasonerv1.Statement {
 	out := []*reasonerv1.Statement{st}
 	facts := make([]Fact, 0)
 	for f := range b.Model.Facts() {

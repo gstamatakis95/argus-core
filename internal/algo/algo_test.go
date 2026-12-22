@@ -3,6 +3,7 @@
 package algo
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -17,6 +18,14 @@ type polite struct {
 	Times int     `json:"times"`
 	Pitch float64 `json:"pitch"`
 	who   string
+}
+
+// Check refuses a greeting said less than never.
+func (p polite) Check() error {
+	if p.Times < 0 {
+		return errors.New("times must be 0 or more")
+	}
+	return nil
 }
 
 // Greet returns the greeting.
@@ -83,6 +92,9 @@ func TestRefused(t *testing.T) {
 		"test_greeting=rude:loud":          "not parameter=value",
 		"test_greeting=a,test_greeting=b":  "set twice",
 		"times=2":                          "unknown stage",
+		"test_greeting=polite:times=-1":    "0 or more",
+		"test_greeting=:times=1,times=3":   "set twice",
+		"test_greeting=:word=a,Word=b":     "set twice",
 	} {
 		if _, err := Parse(text); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want an error with %s", text, err, want)
@@ -112,6 +124,36 @@ func TestTextForm(t *testing.T) {
 	}
 	if c, err := Parse(""); err != nil || c.String() != "" {
 		t.Fatalf("no choices: %v %v", c, err)
+	}
+}
+
+// TestTextValuesReadBack checks that text which looks like something else, or holds a separator, survives.
+func TestTextValuesReadBack(t *testing.T) {
+	for _, word := range []string{"123", "true", "null", "", "a,b", "a:b=c", ` "x" `, `say "hi"`, "[1", "[1,2]",
+		`"open`, `\`, "é, ü"} {
+		c := Choices{"test_greeting": {Name: "polite", Params: map[string]any{"word": word, "times": 2.0}}}
+		again, err := Parse(c.String())
+		if err != nil || !reflect.DeepEqual(c, again) {
+			t.Errorf("%q: %s read back as %v (%v)", word, c, again, err)
+		}
+	}
+}
+
+// TestCheckAlone checks that parameters without a name must fit the algorithm that runs when nothing else names one.
+func TestCheckAlone(t *testing.T) {
+	loud := Choices{"test_greeting": {Params: map[string]any{"loud": true}}}
+	if err := loud.CheckAlone(nil); err == nil || !strings.Contains(err.Error(), "loud") {
+		t.Errorf("the standard algorithm has no such parameter: %v", err)
+	}
+	if err := loud.CheckAlone(map[string]string{"test_greeting": "rude"}); err != nil {
+		t.Errorf("an older setting picks the algorithm that has it: %v", err)
+	}
+	if err := loud.CheckAlone(map[string]string{"test_greeting": "off"}); err == nil {
+		t.Error("a setting that names no algorithm leaves the standard one")
+	}
+	named := Choices{"test_greeting": {Name: "rude", Params: map[string]any{"loud": true}}}
+	if err := named.CheckAlone(nil); err != nil {
+		t.Error(err)
 	}
 }
 

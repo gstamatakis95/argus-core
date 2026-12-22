@@ -158,11 +158,44 @@ func (c *checking) shapes(ctx context.Context) (*shacl.Shapes, error) {
 	return shacl.Parse(g)
 }
 
+// classPlaces and relationPlaces are the predicates whose objects are classes, and those whose objects are relations or
+// paths of relations.
+var (
+	classPlaces = map[string]bool{rdf.SH + "class": true, rdf.SH + "targetClass": true, rdfType: true,
+		rdf.RDFS + "subClassOf": true}
+	relationPlaces = map[string]bool{rdf.SH + "path": true, rdf.SH + "inversePath": true,
+		rdf.SH + "alternativePath": true, rdf.SH + "zeroOrMorePath": true, rdf.SH + "oneOrMorePath": true,
+		rdf.SH + "zeroOrOnePath": true, rdf.SH + "equals": true, rdf.SH + "disjoint": true, rdf.SH + "lessThan": true,
+		rdf.SH + "lessThanOrEquals": true, rdf.SH + "ignoredProperties": true, rdf.SH + "targetSubjectsOf": true,
+		rdf.SH + "targetObjectsOf": true}
+)
+
+// relationLists finds the blank nodes of the lists whose members are relations or paths.
+func relationLists(g *rdf.Graph) map[rdf.Term]bool {
+	out := map[rdf.Term]bool{}
+	var walk func(n rdf.Term)
+	walk = func(n rdf.Term) {
+		if n.Kind != rdf.BNode || out[n] {
+			return
+		}
+		out[n] = true
+		for _, t := range g.About(n) {
+			walk(t.O)
+		}
+	}
+	for _, t := range g.Triples() {
+		if relationPlaces[t.P.Value] {
+			walk(t.O)
+		}
+	}
+	return out
+}
+
 // adopt adds the caller's shapes to the others, with every name replaced by the id it stands for. Blank nodes get
 // names of their own.
 func (c *checking) adopt(g, own *rdf.Graph) error {
-	blank := map[rdf.Term]rdf.Term{}
-	resolve := func(t rdf.Term) (rdf.Term, error) {
+	blank, lists := map[rdf.Term]rdf.Term{}, relationLists(own)
+	resolve := func(t rdf.Term, kinds ...reasonerv1.TermKind) (rdf.Term, error) {
 		if t.Kind == rdf.BNode {
 			if _, ok := blank[t]; !ok {
 				blank[t] = g.NewBNode()
@@ -172,14 +205,21 @@ func (c *checking) adopt(g, own *rdf.Graph) error {
 		if t.Kind == rdf.Literal || len(own.About(t)) > 0 {
 			return t, nil
 		}
-		return c.known(t)
+		return c.known(t, kinds)
 	}
 	for _, t := range own.Triples() {
 		s, err := resolve(t.S)
 		if err != nil {
 			return err
 		}
-		o, err := resolve(t.O)
+		kinds := []reasonerv1.TermKind{classTerm, relationTerm}
+		switch {
+		case classPlaces[t.P.Value]:
+			kinds = kinds[:1]
+		case relationPlaces[t.P.Value] || lists[t.S] && t.P.Value == rdf.RDF+"first":
+			kinds = kinds[1:]
+		}
+		o, err := resolve(t.O, kinds...)
 		if err != nil {
 			return err
 		}
@@ -188,26 +228,52 @@ func (c *checking) adopt(g, own *rdf.Graph) error {
 	return nil
 }
 
-// known finds the element or entity an IRI of this scope names, other IRIs stay as they are.
-func (c *checking) known(t rdf.Term) (rdf.Term, error) {
-	space, kinds := rdf.ONT, []reasonerv1.TermKind{classTerm, relationTerm}
+// known finds the element or entity an IRI of this scope names, other IRIs stay as they are. kinds are the kinds of
+// element that its place in the shapes allows.
+func (c *checking) known(t rdf.Term, kinds []reasonerv1.TermKind) (rdf.Term, error) {
+	if name, ok := strings.CutPrefix(t.Value, rdf.RES); ok {
+		id, err := c.v.names.find(nodeTerm, name)
+		if err == nil && id == "" {
+			err = fmt.Errorf("%w: nothing is called %q", ErrName, name)
+		}
+		return rdf.I(rdf.RES + id), err
+	}
 	name, ok := strings.CutPrefix(t.Value, rdf.ONT)
 	if !ok {
-		space, kinds = rdf.RES, []reasonerv1.TermKind{nodeTerm}
-		if name, ok = strings.CutPrefix(t.Value, rdf.RES); !ok {
-			return t, nil
+		return t, nil
+	}
+	id, err := c.element(c.v.names.element(name, kinds...), kinds)
+	return rdf.I(rdf.ONT + id), err
+}
+
+// element finds the class or relation of a name. An id wins over a label, and a label that a class and a relation share
+// is an error where both could be meant.
+func (c *checking) element(name string, kinds []reasonerv1.TermKind) (string, error) {
+	for _, k := range kinds {
+		if c.v.names.known(k, name) {
+			return name, nil
 		}
 	}
+	var ids []string
 	for _, k := range kinds {
 		id, err := c.v.names.find(k, name)
 		if err != nil {
-			return t, err
+			return "", err
 		}
 		if id != "" {
-			return rdf.I(space + id), nil
+			ids = append(ids, id)
 		}
 	}
-	return t, fmt.Errorf("%w: nothing is called %q", ErrName, name)
+	switch {
+	case len(ids) == 1:
+		return ids[0], nil
+	case len(ids) > 1:
+		return "", fmt.Errorf("%w: %q is the class %s and the relation %s, use the id", ErrName, name, ids[0], ids[1])
+	case len(kinds) > 1:
+		return "", fmt.Errorf("%w: nothing is called %q", ErrName, name)
+	}
+	among := map[reasonerv1.TermKind]string{classTerm: "classes", relationTerm: "relations"}[kinds[0]]
+	return "", fmt.Errorf("%w: nothing is called %q among the %s", ErrName, name, among)
 }
 
 // only is the filter for the entities the request names, nil when it names none.
@@ -239,15 +305,16 @@ func (c *checking) reason() error {
 		}
 		sts = append(sts, st)
 	}
-	literals := map[string]rdf.Term{}
+	w := &written{terms: map[string]rdf.Term{}, value: map[string]string{}, own: map[[2]string]rdf.Term{},
+		said: map[[3]string]bool{}}
 	for _, t := range c.stated.Triples() {
-		if st := statementOf(t, literals); st != nil {
+		if st := w.statementOf(t); st != nil {
 			sts = append(sts, st)
 		}
 	}
 	for _, st := range c.v.sts {
 		if p := st.GetPropertyAssertion(); p.GetLiteral() != nil {
-			literals[engine.LiteralKey(p.GetLiteral())] = literalTerm(p.GetLiteral())
+			w.literal(p.GetLiteral(), literalTerm(p.GetLiteral()))
 		}
 	}
 	m, err := engine.Build(sts)
@@ -260,14 +327,52 @@ func (c *checking) reason() error {
 		c.full.Add(t.S, t.P, t.O)
 	}
 	for f := range m.Facts() {
-		addFact(c.full, f, literals)
+		w.addFact(c.full, f)
 	}
 	return nil
 }
 
-// statementOf writes a triple of the data as a statement, and remembers its literal, nil for triples that say nothing
-// about how entities relate.
-func statementOf(t rdf.Triple, literals map[string]rdf.Term) *reasonerv1.Statement {
+// written remembers how the data writes what the engine only knows by name: the terms that are no entities, and for the
+// literals, by subject and value, how a subject writes a value and which of its links to values are stated.
+type written struct {
+	terms map[string]rdf.Term
+	value map[string]string
+	own   map[[2]string]rdf.Term
+	said  map[[3]string]bool
+}
+
+// literal remembers a literal's term and value and returns the value.
+func (w *written) literal(l *reasonerv1.Literal, t rdf.Term) string {
+	name, value := engine.LiteralKey(l), engine.ValueKey(l)
+	if _, ok := w.terms[name]; !ok {
+		w.terms[name], w.value[name] = t, value
+	}
+	return value
+}
+
+// name is what the engine calls a node: the id of an entity, else a name that no id is.
+func (w *written) name(t rdf.Term) string {
+	if id, ok := strings.CutPrefix(t.Value, rdf.RES); ok && t.Kind == rdf.IRI {
+		return id
+	}
+	name := "<" + t.Value + ">"
+	if t.Kind == rdf.BNode {
+		name = "_:" + name
+	}
+	w.terms[name] = t
+	return name
+}
+
+// term is the term of a name.
+func (w *written) term(name string) rdf.Term {
+	if t, ok := w.terms[name]; ok {
+		return t
+	}
+	return rdf.I(rdf.RES + name)
+}
+
+// statementOf writes a triple of the data as a statement, nil for triples that say nothing about how entities relate.
+func (w *written) statementOf(t rdf.Triple) *reasonerv1.Statement {
 	s, entity := strings.CutPrefix(t.S.Value, rdf.RES)
 	if !entity {
 		return nil
@@ -283,13 +388,17 @@ func statementOf(t rdf.Triple, literals map[string]rdf.Term) *reasonerv1.Stateme
 		return nil
 	}
 	if t.O.Kind != rdf.Literal {
-		return engine.Linked(s, p, strings.TrimPrefix(t.O.Value, rdf.RES))
+		return engine.Linked(s, p, w.name(t.O))
 	}
 	l := &reasonerv1.Literal{Lexical: t.O.Value, Datatype: t.O.Datatype, Lang: t.O.Lang}
 	if short, ok := strings.CutPrefix(l.GetDatatype(), rdf.XSD); ok {
 		l.Datatype = "xsd:" + short
 	}
-	literals[engine.LiteralKey(l)] = t.O
+	value := w.literal(l, t.O)
+	w.said[[3]string{s, p, value}] = true
+	if _, ok := w.own[[2]string{s, value}]; !ok {
+		w.own[[2]string{s, value}] = t.O
+	}
 	return &reasonerv1.Statement{Axiom: &reasonerv1.Statement_PropertyAssertion{
 		PropertyAssertion: &reasonerv1.PropertyAssertion{Subject: s, Property: p,
 			Object: &reasonerv1.PropertyAssertion_Literal{Literal: l}}}}
@@ -308,20 +417,31 @@ func literalTerm(l *reasonerv1.Literal) rdf.Term {
 }
 
 // addFact adds what follows between named terms to the data.
-func addFact(g *rdf.Graph, f engine.Fact, literals map[string]rdf.Term) {
+func (w *written) addFact(g *rdf.Graph, f engine.Fact) {
 	switch {
 	case f.Relation == engine.IsA:
 		g.Add(rdf.I(rdf.ONT+f.Subject), rdf.I(rdf.RDFS+"subClassOf"), rdf.I(rdf.ONT+f.Object))
 	case f.Relation == engine.InstanceOf:
-		g.Add(rdf.I(rdf.RES+f.Subject), rdf.I(rdfType), rdf.I(rdf.ONT+f.Object))
+		g.Add(w.term(f.Subject), rdf.I(rdfType), rdf.I(rdf.ONT+f.Object))
 	case f.Every || f.Relation == engine.SameAs:
 	default:
-		o, ok := literals[f.Object]
-		if !ok {
-			o = rdf.I(rdf.RES + f.Object)
-		}
-		g.Add(rdf.I(rdf.RES+f.Subject), rdf.I(rdf.ONT+f.Relation), o)
+		w.addLink(g, f)
 	}
+}
+
+// addLink adds a link that follows. A value that the subject has already is not added again in another spelling, and a
+// new one is spelled as the subject spells it elsewhere.
+func (w *written) addLink(g *rdf.Graph, f engine.Fact) {
+	o := w.term(f.Object)
+	if value, ok := w.value[f.Object]; ok {
+		if w.said[[3]string{f.Subject, f.Relation, value}] {
+			return
+		}
+		if own, ok := w.own[[2]string{f.Subject, value}]; ok {
+			o = own
+		}
+	}
+	g.Add(w.term(f.Subject), rdf.I(rdf.ONT+f.Relation), o)
 }
 
 // iriRef finds the IRIs in a message.

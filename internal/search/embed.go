@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
@@ -16,34 +17,50 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
-// LLMEmbedder embeds through the LLM domain, with the model the request's Models give the embed step.
+// LLMEmbedder embeds through the LLM domain with one model. NewLLMEmbedder makes it.
 type LLMEmbedder struct {
-	E      llmgateway.Embedder
-	Models *commonv1.Models
-	dims   int
+	e     llmgateway.Embedder
+	model *commonv1.ModelSpec
+	dims  atomic.Int64
 }
 
-// Name is llm.
+// NewLLMEmbedder settles which model embeds: the one that the request, else the scope and the settings of the process,
+// give the embed step.
+func NewLLMEmbedder(ctx context.Context, e llmgateway.Embedder, models *commonv1.Models) *LLMEmbedder {
+	return &LLMEmbedder{e: e, model: llmgateway.Resolve(ctx, "embed", models)}
+}
+
+// Name is llm with the provider and the model, as far as they are settled. Vectors of two models cannot be compared,
+// so an index of vectors under another name is built again.
 func (l *LLMEmbedder) Name() string {
-	return "llm"
+	name := "llm"
+	for _, part := range []string{l.model.GetProvider(), l.model.GetModel()} {
+		if part != "" {
+			name += ":" + part
+		}
+	}
+	return name
 }
 
 // Dims is the size of the last vectors returned (0 before the first call).
 func (l *LLMEmbedder) Dims() int {
-	return l.dims
+	return int(l.dims.Load())
 }
 
-// Embed asks the LLM domain.
+// Embed asks the LLM domain. It gives one vector for each text or an error.
 func (l *LLMEmbedder) Embed(ctx context.Context, texts []string) ([][]float32, error) {
-	resp, err := l.E.Embed(ctx, &gatewayv1.EmbedRequest{Context: &gatewayv1.CallContext{Step: "embed"},
-		Model: llmgateway.Resolve(ctx, "embed", l.Models), Texts: texts})
+	resp, err := l.e.Embed(ctx, &gatewayv1.EmbedRequest{Context: &gatewayv1.CallContext{Step: "embed"},
+		Model: l.model, Texts: texts})
 	if err != nil {
 		return nil, err
+	}
+	if n := len(resp.GetVectors()); n != len(texts) {
+		return nil, fmt.Errorf("the model gave %d vectors for %d texts", n, len(texts))
 	}
 	out := make([][]float32, len(resp.GetVectors()))
 	for i, v := range resp.GetVectors() {
 		out[i] = v.GetValues()
-		l.dims = len(out[i])
+		l.dims.Store(int64(len(out[i])))
 	}
 	return out, nil
 }
@@ -64,7 +81,7 @@ func MakeEmbedder(ctx context.Context, spec string, e llmgateway.Embedder, model
 		if e == nil || !kset.LLMOn(ctx, "embed") {
 			return index.NewHashEmbedder(256), nil
 		}
-		return &LLMEmbedder{E: e, Models: models}, nil
+		return NewLLMEmbedder(ctx, e, models), nil
 	}
 	return nil, fmt.Errorf("unknown embedder %q (hash, hash-<dims>, llm)", spec)
 }

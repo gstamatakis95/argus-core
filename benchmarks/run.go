@@ -160,13 +160,35 @@ func runOne(ctx context.Context, o *options, s *suite, env *pipeline.Env, st *re
 		x.Error = err.Error()
 		return x
 	}
-	x.Scores = scoresOf(x.raw)
-	var base []score
-	if b, err := evals.Load(filepath.Join(o.results, s.baseline(o))); err == nil {
-		x.Baseline, base = s.baseline(o), scoresOf(b)
+	if x.Scores = scoresOf(x.raw); len(x.Scores) == 0 {
+		x.Error = "nothing was measured: the result has no gate and no headline number"
+		return x
 	}
-	x.OK = compare(x.Scores, base)
+	base, had, err := committed(filepath.Join(o.results, s.baseline(o)))
+	if err != nil {
+		x.Error = err.Error()
+		return x
+	}
+	if had {
+		x.Baseline = s.baseline(o)
+	} else {
+		x.Scores = floored(x.Scores)
+	}
+	x.Scores, x.OK = compare(x.Scores, base)
 	return x
+}
+
+// committed reads the scores of a committed result, and tells whether there is one. A file that is there and cannot be
+// read is an error: without it nothing would be compared.
+func committed(file string) ([]score, bool, error) {
+	b, err := evals.Load(file)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("the committed result %s cannot be read, restore or delete it: %w", file, err)
+	}
+	return scoresOf(b), true, nil
 }
 
 // saveBaselines makes a run's results the committed ones. A quick or a failed suite has no full result to commit.

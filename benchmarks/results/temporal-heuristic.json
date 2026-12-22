@@ -1,5 +1,6 @@
 {
  "append_only": {
+  "versions": 621,
   "violations": 0
  },
  "as_of_both_axes": {
@@ -21,6 +22,7 @@
  },
  "documents": 80,
  "duplicates": {
+  "accounts": 2,
   "evidence_after": 78,
   "evidence_before": 78,
   "left_after_merge": 0,

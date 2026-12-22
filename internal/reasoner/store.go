@@ -79,8 +79,22 @@ func (s *Store) At(ctx context.Context, sc scope.Scope, at *commonv1.TimePoint) 
 		known = expr.And(expr.Le("recorded_at", k.AsTime()),
 			expr.Or(expr.IsNull("retracted_at"), expr.Gt("retracted_at", k.AsTime())))
 	}
-	return s.read(ctx, sc, expr.And(expr.Or(expr.IsNull("valid_from"), expr.Le("valid_from", valid)),
-		expr.Or(expr.IsNull("valid_to"), expr.Gt("valid_to", valid)), known))
+	return s.read(ctx, sc, expr.And(validAt(valid), known))
+}
+
+// AtAny returns the statements that are not retracted and are valid at one of some times.
+func (s *Store) AtAny(ctx context.Context, sc scope.Scope, times []time.Time) ([]*reasonerv1.Statement, error) {
+	any := make([]expr.Expr, len(times))
+	for i, t := range times {
+		any[i] = validAt(t)
+	}
+	return s.read(ctx, sc, expr.And(expr.Or(any...), expr.IsNull("retracted_at")))
+}
+
+// validAt keeps the statements that are valid at a time.
+func validAt(t time.Time) expr.Expr {
+	return expr.And(expr.Or(expr.IsNull("valid_from"), expr.Le("valid_from", t)),
+		expr.Or(expr.IsNull("valid_to"), expr.Gt("valid_to", t)))
 }
 
 // Live returns the statements with these ids that are not retracted, whatever their valid time.

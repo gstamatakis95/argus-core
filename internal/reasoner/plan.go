@@ -121,10 +121,13 @@ func (p *plan) make() {
 }
 
 // newID is the id a term gets in the registry. It depends on the IRI only, so the same term keeps it when its document
-// is imported again.
+// is imported again. One of our own IRIs keeps its id, unless that is a new one that the registry would refuse.
 func (p *plan) newID(t *owl.Term, prefix string) string {
-	if id, ok := strings.CutPrefix(t.IRI, rdf.ONT); ok && id != "" {
-		return id
+	if name, ok := strings.CutPrefix(t.IRI, rdf.ONT); ok && name != "" {
+		id := p.names.element(name, classTerm, relationTerm)
+		if !strings.ContainsFunc(id, rdf.NotInID) || p.names.known(classTerm, id) || p.names.known(relationTerm, id) {
+			return id
+		}
 	}
 	sum := sha256.Sum256([]byte(t.IRI))
 	return prefix + "_" + hex.EncodeToString(sum[:8])

@@ -5,8 +5,10 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -32,7 +34,7 @@ func (k *Knowledge) EditFact(ctx context.Context, id string, e FactEdit, reviewe
 		return "", notFound(id)
 	}
 	switch store.Str(a, "status") {
-	case "rejected", "retracted", "superseded":
+	case "rejected", "retracted", "superseded", "merged":
 		return "", invalid("this fact is %s and can no longer be edited", store.Str(a, "status"))
 	}
 	o, err := k.onto(ctx)
@@ -48,9 +50,11 @@ func (k *Knowledge) EditFact(ctx context.Context, id string, e FactEdit, reviewe
 		return "", invalid("choose the entity this fact points to")
 	}
 	if e.ObjectID != "" {
-		if got, err := k.Entity(ctx, e.ObjectID); err != nil || got == nil {
+		got, err := k.Entity(ctx, e.ObjectID)
+		if err != nil || got == nil {
 			return "", firstErr(err, notFound(e.ObjectID))
 		}
+		e.ObjectID = store.Str(got, "id")
 	}
 	ctx = k.acting(ctx, "human", reviewer, "edit fact", true)
 	var out string
@@ -104,9 +108,11 @@ func (k *Knowledge) edit(ctx context.Context, a store.Row, p Property, e FactEdi
 		reviewer)
 }
 
-// statusRule remembers a corrected reading of a wording, so later extractions take the corrected status.
+// statusRule remembers a corrected reading of a wording, so later extractions take the corrected status. A wording
+// is the key of a predicate with its polarity. A fact from before the two were told apart has it as its predicate.
 func (k *Knowledge) statusRule(ctx context.Context, a store.Row, pid, status, reviewer string) error {
-	wording, _ := store.Map(a, "features")["predicate"].(string)
+	feats := store.Map(a, "features")
+	wording := cmp.Or(store.Str(feats, "wording"), store.Str(feats, "predicate"))
 	if wording == "" || status == "" || status == store.Str(a, "assertion_status") ||
 		pid != store.Str(a, "property_id") {
 		return nil
@@ -116,7 +122,8 @@ func (k *Knowledge) statusRule(ctx context.Context, a store.Row, pid, status, re
 	return err
 }
 
-// insertCorrection writes the person's fact that replaces a wrong one.
+// insertCorrection writes the person's fact that replaces a wrong one. It keeps the end the wrong one had of its own,
+// so that correcting a value that is over does not make it hold today.
 func (k *Knowledge) insertCorrection(ctx context.Context, a store.Row, p Property, e FactEdit, value, vnorm any) (
 	string, error) {
 	o, err := k.onto(ctx)
@@ -125,7 +132,7 @@ func (k *Knowledge) insertCorrection(ctx context.Context, a store.Row, p Propert
 	}
 	r := store.Row{"subject_id": a["subject_id"], "property_id": p.ID, "object_id": nil, "value": nil,
 		"value_norm": vnorm, "assertion_status": firstNonEmpty(e.AssertionStatus, store.Str(a, "assertion_status")),
-		"confidence": 1.0, "status": "committed", "speaker": a["speaker"], "valid_from": a["valid_from"],
+		"confidence": 1.0, "speaker": a["speaker"], "valid_from": a["valid_from"],
 		"valid_to": nil, "ontology_version": o.Version(), "origin": "human", "locked": true,
 		"features": map[string]any{}, "run_id": nil}
 	if p.Kind == "object" {
@@ -133,6 +140,18 @@ func (k *Knowledge) insertCorrection(ctx context.Context, a store.Row, p Propert
 	} else {
 		r["value"] = value
 	}
+	if end := ownEnd(a); end != "" {
+		r["valid_to"] = end
+		r["features"] = stampEnd(nil, cmp.Or(strings.TrimPrefix(endSource(a), endNext), endStated), "")
+	}
+	if p.Cardinality == "one" && store.Str(r, "assertion_status") == "asserted" {
+		vt, feats, err := k.place(ctx, r)
+		if err != nil {
+			return "", err
+		}
+		r["valid_to"], r["features"] = nullable(vt), feats
+	}
+	r["status"] = statusAt(store.Str(r, "valid_to"))
 	return k.insert(ctx, Assertions, r)
 }
 
@@ -192,48 +211,30 @@ func (k *Knowledge) reject(ctx context.Context, a store.Row, reviewer, reason st
 	return err
 }
 
-// commit accepts a fact unchanged: a single-valued property's other open statements are superseded.
+// commit accepts a fact unchanged. A value of a single-valued property takes its place on the timeline: it ends the
+// value that held when it starts, and ends itself where a later value starts.
 func (k *Knowledge) commit(ctx context.Context, a store.Row, reviewer string) error {
 	o, err := k.onto(ctx)
 	if err != nil {
 		return err
 	}
 	p, ok := o.Property(store.Str(a, "property_id"))
+	vals := store.Row{"locked": true, "confidence": 1.0, "status": statusAt(store.Str(a, "valid_to"))}
 	if ok && p.Cardinality == "one" && store.Str(a, "assertion_status") == "asserted" {
-		if err := k.supersedeOthers(ctx, a); err != nil {
+		vt, feats, err := k.place(ctx, a)
+		if err != nil {
 			return err
 		}
+		vals["status"], vals["valid_to"], vals["features"] = statusAt(vt), nullable(vt), feats
 	}
 	id := store.Str(a, "id")
-	if _, err := k.update(ctx, Assertions, expr.Eq("id", id), store.Row{"status": "committed", "locked": true,
-		"confidence": 1.0}); err != nil {
+	if _, err := k.update(ctx, Assertions, expr.Eq("id", id), vals); err != nil {
 		return err
 	}
 	if err := k.review.SetTag(ctx, "fact", id, "ACCEPTED", reviewer); err != nil {
 		return err
 	}
 	return k.logABox(ctx, map[string]any{"op": "approve", "id": id}, "human", reviewer)
-}
-
-// supersedeOthers ends the other open committed statements of a single-valued property.
-func (k *Knowledge) supersedeOthers(ctx context.Context, a store.Row) error {
-	others, err := k.rows(ctx, Assertions, expr.And(expr.Eq("subject_id", a["subject_id"]),
-		expr.Eq("property_id", a["property_id"]), expr.Eq("status", "committed")))
-	if err != nil {
-		return err
-	}
-	end := firstNonEmpty(store.Str(a, "valid_from"), store.Now()[:10])
-	for _, o := range others {
-		if store.Str(o, "id") == store.Str(a, "id") || store.Str(o, "assertion_status") != "asserted" ||
-			store.Str(o, "valid_to") != "" {
-			continue
-		}
-		if _, err := k.update(ctx, Assertions, expr.Eq("id", o["id"]), store.Row{"status": "superseded",
-			"valid_to": end}); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // Retype moves an entity to another class on a person's word: it is locked there, tagged REVIEWED and kept as a

@@ -25,6 +25,9 @@ func (s *Store) Clone(ctx context.Context, from, to scope.Scope, asOf time.Time)
 		return 0, err
 	}
 	return len(rows), s.DB.InTx(ctx, to, func(ctx context.Context, tx db.Tx) error {
+		if err := alone(ctx, tx, to); err != nil {
+			return err
+		}
 		if _, err := tx.Delete(ctx, saved, nil); err != nil {
 			return err
 		}

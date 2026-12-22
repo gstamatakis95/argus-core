@@ -208,13 +208,23 @@ func gateOf(g M, known map[string]bool) *evalsv1.Gate {
 	return out
 }
 
-// ReadGates reads the gates of any suite's result, in plain JSON values, leaving out those that have no value.
-func ReadGates(raw M) []*evalsv1.Gate {
+// ReadGate is a gate of a result. NoValue says that it could not be measured, and LeftOut that the run did not measure
+// it on purpose.
+type ReadGate struct {
+	*evalsv1.Gate
+	NoValue, LeftOut bool
+}
+
+// ReadGates reads the gates of any suite's result, in plain JSON values, with those that have no value.
+func ReadGates(raw M) []ReadGate {
 	gates, _ := raw["gates"].([]any)
-	var out []*evalsv1.Gate
+	var out []ReadGate
 	for _, x := range gates {
-		if g, ok := x.(M); ok && g["value"] != nil {
-			out = append(out, gateOf(g, nil))
+		if g, ok := x.(M); ok {
+			none := g["value"] == nil
+			r := ReadGate{Gate: gateOf(g, nil), NoValue: none, LeftOut: none && g["left_out"] == true}
+			r.Passed = r.Passed && !none
+			out = append(out, r)
 		}
 	}
 	return out

@@ -41,7 +41,8 @@ type FactIn struct {
 type WriteStats map[string]int
 
 // ResolveEntity finds the entity a name of a class refers to, or adds it: an existing id (followed through merges),
-// else an active entity with the same normalised name and class, else a new one.
+// else an active entity with the same normalised name and class, else the entity that one of that name was merged
+// into, else a new one.
 func (k *Knowledge) ResolveEntity(ctx context.Context, e NewEntity) (string, bool, error) {
 	if e.ID != "" {
 		got, err := k.Entity(ctx, e.ID)
@@ -57,8 +58,38 @@ func (k *Knowledge) ResolveEntity(ctx context.Context, e NewEntity) (string, boo
 	if len(rows) > 0 {
 		return store.Str(rows[0], "id"), false, nil
 	}
+	into, err := k.mergedInto(ctx, e)
+	if err != nil || into != "" {
+		return into, false, err
+	}
 	id, err := k.AddEntity(ctx, e)
 	return id, true, err
+}
+
+// mergedInto is the active entity that the merged entities of a name and class ended in, empty when there is none or
+// when they ended in different ones.
+func (k *Knowledge) mergedInto(ctx context.Context, e NewEntity) (string, error) {
+	rows, err := k.rows(ctx, Entities, expr.And(expr.Eq("norm", textutil.NormName(e.Name)),
+		expr.Eq("class_id", e.ClassID), expr.Eq("status", "merged")))
+	if err != nil {
+		return "", err
+	}
+	into := ""
+	for _, r := range rows {
+		got, err := k.Entity(ctx, store.Str(r, "id"))
+		if err != nil {
+			return "", err
+		}
+		id := store.Str(got, "id")
+		if store.Str(got, "status") != "active" || id == into {
+			continue
+		}
+		if into != "" {
+			return "", nil
+		}
+		into = id
+	}
+	return into, nil
 }
 
 // WriteFact writes one fact and returns its id (the id of the fact it added support to, when it was there). The
@@ -104,32 +135,36 @@ type writer struct {
 	valueNorm  string
 	violations []string
 	okey       string
+	endSource  string
+	keptEnd    string
 }
 
-// check normalises the value and lists schema violations.
+// check normalises the value, follows entities that were merged and lists schema violations.
 func (w *writer) check(ctx context.Context) error {
 	if w.p.Kind == "data" {
 		w.checkValue()
 	}
-	s, err := w.k.get(ctx, Entities, w.f.SubjectID)
+	s, err := w.k.Entity(ctx, w.f.SubjectID)
 	if err != nil {
 		return err
 	}
 	if s == nil {
 		return notFound(w.f.SubjectID)
 	}
+	w.f.SubjectID = store.Str(s, "id")
 	if cls := store.Str(s, "class_id"); !w.o.IsA(cls, w.p.Domain) {
 		w.violations = append(w.violations, fmt.Sprintf("domain: %s is not a %s", w.label(cls), w.label(w.p.Domain)))
 	}
 	w.okey = w.valueNorm
 	if w.p.Kind == "object" {
-		ob, err := w.k.get(ctx, Entities, w.f.ObjectID)
+		ob, err := w.k.Entity(ctx, w.f.ObjectID)
 		if err != nil {
 			return err
 		}
 		if ob == nil {
 			return notFound(w.f.ObjectID)
 		}
+		w.f.ObjectID = store.Str(ob, "id")
 		if cls := store.Str(ob, "class_id"); !w.o.IsA(cls, w.p.Range) {
 			w.violations = append(w.violations, fmt.Sprintf("range: %s is not a %s", w.label(cls), w.label(w.p.Range)))
 		}
@@ -229,7 +264,8 @@ func (w *writer) against(ctx context.Context, a store.Row, date, self string, va
 		if store.Bool(a, "locked") {
 			return true, nil
 		}
-		if _, err := w.k.CloseValid(ctx, store.Str(a, "id"), date, "a later statement replaced it", self); err != nil {
+		if _, err := w.k.closeAt(ctx, store.Str(a, "id"), date, "a later statement replaced it", self,
+			endNext); err != nil {
 			return false, err
 		}
 		w.stats["superseded"]++
@@ -246,7 +282,7 @@ func (w *writer) same(ctx context.Context) (store.Row, error) {
 	}
 	var same []store.Row
 	for _, a := range rows {
-		ok, err := w.restates(ctx, a)
+		ok, err := w.restates(ctx, a, rows)
 		if err != nil {
 			return nil, err
 		}
@@ -277,14 +313,20 @@ func (w *writer) same(ctx context.Context) (store.Row, error) {
 	return a, w.support(ctx, a)
 }
 
-// restates tells whether an existing fact says the same as the one being written, in the same period.
-func (w *writer) restates(ctx context.Context, a store.Row) (bool, error) {
-	key := store.Str(a, "object_id")
-	if key == "" {
-		key = store.Str(a, "value_norm")
-	}
+// saysOf is what a fact is about as the writer compares it: its object, else its normalised value.
+func saysOf(a store.Row) string {
+	return firstNonEmpty(store.Str(a, "object_id"), store.Str(a, "value_norm"))
+}
+
+// restates tells whether an existing fact says the same as the one being written, in the same period. rows are the
+// facts of the subject and property.
+func (w *writer) restates(ctx context.Context, a store.Row, rows []store.Row) (bool, error) {
 	st := store.Str(a, "status")
-	if key != w.okey || store.Str(a, "assertion_status") != w.f.AssertionStatus || st == "retracted" || st == "merged" {
+	if saysOf(a) != w.okey || store.Str(a, "assertion_status") != w.f.AssertionStatus || st == "retracted" ||
+		st == "merged" {
+		return false, nil
+	}
+	if st != "rejected" && w.reversedSince(a, rows) {
 		return false, nil
 	}
 	vf, at := w.f.ValidFrom, store.Str(a, "valid_to")
@@ -301,6 +343,35 @@ func (w *writer) restates(ctx context.Context, a store.Row) (bool, error) {
 		}
 	}
 	return true, nil
+}
+
+// reversedSince tells whether the opposite was said between an existing statement and the new one, so that the new one
+// starts another period: asserted again after a denial ended it, or denied again after it was asserted.
+func (w *writer) reversedSince(a store.Row, rows []store.Row) bool {
+	vf, at := w.f.ValidFrom, store.Str(a, "valid_to")
+	opposite := map[string]string{"asserted": "negated", "negated": "asserted"}[w.f.AssertionStatus]
+	ended := at != "" && at <= vf
+	if vf == "" || opposite == "" || (opposite == "negated" && !ended) {
+		return false
+	}
+	if opposite == "asserted" && ended {
+		return true
+	}
+	return w.firstBetween(rows, opposite, store.Str(a, "valid_from")) != ""
+}
+
+// firstBetween is the earliest day after from and before the new statement on which a believed statement of the same
+// value with the given assertion status starts, empty when there is none.
+func (w *writer) firstBetween(rows []store.Row, status, from string) string {
+	first := ""
+	for _, o := range rows {
+		st, of := store.Str(o, "status"), store.Str(o, "valid_from")
+		if (st == "committed" || st == "superseded") && store.Str(o, "assertion_status") == status &&
+			saysOf(o) == w.okey && of > from && of < w.f.ValidFrom && (first == "" || of < first) {
+			first = of
+		}
+	}
+	return first
 }
 
 // endedBefore tells whether an existing value of a single-valued property ended before the new statement's start.
@@ -376,6 +447,7 @@ func (w *writer) statedEnd(a, upd store.Row, vf, nt string) {
 		return
 	}
 	upd["valid_to"] = nt
+	upd["features"] = stampEnd(store.Map(upd, "features"), endStated, "")
 	if store.Str(a, "status") == "committed" && nt <= bitemporal.Today() {
 		upd["status"] = "superseded"
 	}
@@ -390,8 +462,8 @@ func (w *writer) endEarlier(ctx context.Context, a store.Row, vf string) error {
 	for _, o := range tl {
 		of, ot := store.Str(o, "valid_from"), store.Str(o, "valid_to")
 		if of != "" && of < vf && (ot == "" || ot > vf) && !store.Bool(o, "locked") {
-			if _, err := w.k.CloseValid(ctx, store.Str(o, "id"), vf, "the next value started earlier than known",
-				store.Str(a, "id")); err != nil {
+			if _, err := w.k.closeAt(ctx, store.Str(o, "id"), vf, "the next value started earlier than known",
+				store.Str(a, "id"), endNext); err != nil {
 				return err
 			}
 		}
@@ -409,12 +481,16 @@ func (w *writer) commitPending(ctx context.Context, a, upd store.Row) error {
 	if v, ok := upd["valid_to"].(string); ok {
 		vt = v
 	}
-	status := "committed"
+	status, was := "committed", vt
 	if w.functional() {
 		var err error
 		if status, vt, _, err = w.reconcile(ctx, vf, store.Str(a, "id"), vt); err != nil {
 			return err
 		}
+	}
+	if vt != was && status != "pending" {
+		now := store.Row{"features": upd["features"], "valid_to": nullable(was)}
+		upd["features"] = stampEnd(store.Map(upd, "features"), endNext, keptEnd(now))
 	}
 	if status == "pending" {
 		return nil
@@ -445,11 +521,23 @@ func (w *writer) insert(ctx context.Context) (string, error) {
 			return "", err
 		}
 	}
+	w.sourceOfEnd(vt)
 	id, err := w.store(ctx, status, vt)
 	if err != nil {
 		return "", err
 	}
 	return id, w.queue(ctx, id, status, reason)
+}
+
+// sourceOfEnd notes where the new fact's end came from, unless a denial gave it.
+func (w *writer) sourceOfEnd(vt string) {
+	switch {
+	case w.endSource != "" || vt == "":
+	case vt == w.f.ValidTo:
+		w.endSource = endStated
+	default:
+		w.endSource, w.keptEnd = endNext, w.f.ValidTo
+	}
 }
 
 // denials settles a committed statement against denials: a value denied later ends then, and a denial ends the
@@ -461,8 +549,8 @@ func (w *writer) denials(ctx context.Context, vt string) (string, string, error)
 		if vt, err = w.deniedLater(ctx); err != nil {
 			return "", "", err
 		}
-		if vt != "" && vt <= bitemporal.Today() {
-			status = "superseded"
+		if vt != "" {
+			status, w.endSource = statusAt(vt), endDenied
 		}
 	}
 	if w.f.AssertionStatus == "negated" && w.f.ValidFrom != "" {
@@ -490,7 +578,8 @@ func (w *writer) deniedLater(ctx context.Context) (string, error) {
 	return out, nil
 }
 
-// endDenied ends the matching statements on the day a denial starts (never one a person locked).
+// endDenied ends the matching statements on the day a denial starts, and an older denial on the day the value was
+// asserted again after it (never one a person locked).
 func (w *writer) endDenied(ctx context.Context) error {
 	rows, err := w.k.rows(ctx, Assertions, expr.And(expr.Eq("subject_id", w.f.SubjectID),
 		expr.Eq("property_id", w.p.ID), expr.Eq("status", "committed")))
@@ -502,10 +591,34 @@ func (w *writer) endDenied(ctx context.Context) error {
 		at := store.Str(a, "valid_to")
 		if factValue(a) == w.okey && store.Str(a, "assertion_status") == "asserted" && !store.Bool(a, "locked") &&
 			store.Str(a, "valid_from") < vf && (at == "" || at > vf) {
-			if _, err := w.k.CloseValid(ctx, store.Str(a, "id"), vf, "later denied", ""); err != nil {
+			if _, err := w.k.closeAt(ctx, store.Str(a, "id"), vf, "later denied", "", endDenied); err != nil {
 				return err
 			}
 			w.stats["superseded"]++
+		}
+	}
+	return w.endOldDenials(ctx)
+}
+
+// endOldDenials ends each earlier, still open denial of the value where the value was asserted again.
+func (w *writer) endOldDenials(ctx context.Context) error {
+	rows, err := w.k.rows(ctx, Assertions, expr.And(expr.Eq("subject_id", w.f.SubjectID),
+		expr.Eq("property_id", w.p.ID), expr.In("status", "committed", "superseded")))
+	if err != nil {
+		return err
+	}
+	for _, d := range rows {
+		if saysOf(d) != w.okey || store.Str(d, "assertion_status") != "negated" || store.Bool(d, "locked") ||
+			store.Str(d, "valid_to") != "" {
+			continue
+		}
+		again := w.firstBetween(rows, "asserted", store.Str(d, "valid_from"))
+		if again == "" {
+			continue
+		}
+		if _, err := w.k.closeAt(ctx, store.Str(d, "id"), again, "asserted again after a denial", "",
+			endDenied); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -513,7 +626,7 @@ func (w *writer) endDenied(ctx context.Context) error {
 
 // store inserts the fact row, its evidence and its log entry.
 func (w *writer) store(ctx context.Context, status, vt string) (string, error) {
-	feats := copyMap(w.f.Features)
+	feats := stampEnd(w.f.Features, w.endSource, w.keptEnd)
 	if _, ok := feats["support"]; !ok {
 		feats["support"] = 1
 	}

@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -44,7 +45,7 @@ type decideCtx struct {
 // undecided are the values that take a decision back.
 var undecided = store.Row{"status": "suggested", "decided_by": nil, "decided_at": nil}
 
-// checkDecision validates the element, vocabulary and relation, and reads the slot's rows.
+// checkDecision validates the element, vocabulary and relation.
 func (a *Aligner) checkDecision(ctx context.Context, d Decision) (*decideCtx, *Registry, error) {
 	o, err := a.Onto.Ontology(ctx)
 	if err != nil {
@@ -68,14 +69,37 @@ func (a *Aligner) checkDecision(ctx context.Context, d Decision) (*decideCtx, *R
 	dc := &decideCtx{d: d, kind: kind, label: label, rows: map[string]store.Row{},
 		slot:  expr.And(expr.Eq("element_id", d.ElementID), expr.Eq("vocab", d.Vocab)),
 		stamp: store.Row{"decided_by": d.By, "decided_at": store.Now()}}
+	return dc, reg, nil
+}
+
+// lockSlots names the lock that every decision holds shared and a refresh holds alone, since a refresh writes all
+// slots.
+const lockSlots = "alignments"
+
+// lock takes a named lock of the scope until the open transaction ends.
+func (a *Aligner) lock(ctx context.Context, name string, shared bool) error {
+	sc := a.St.Scope()
+	return a.St.DB().InTx(ctx, sc, func(ctx context.Context, tx db.Tx) error {
+		return tx.Lock(ctx, strings.Join([]string{Schema, a.St.DB().Schema(), sc.Key(), name}, "\x1f"), shared)
+	})
+}
+
+// openSlot keeps other decisions on the slot and refreshes out until the transaction ends, then reads the slot's rows.
+func (a *Aligner) openSlot(ctx context.Context, dc *decideCtx) error {
+	if err := a.lock(ctx, lockSlots, true); err != nil {
+		return err
+	}
+	if err := a.lock(ctx, lockSlots+"\x1f"+dc.d.ElementID+"\x1f"+dc.d.Vocab, false); err != nil {
+		return err
+	}
 	rows, err := a.St.Rows(ctx, Alignments, store.Query{Where: dc.slot})
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
 	for _, r := range rows {
 		dc.rows[store.Str(r, "term")] = r
 	}
-	return dc, reg, nil
+	return nil
 }
 
 // elementStatus is the status of a class or property.
@@ -88,8 +112,14 @@ func elementStatus(el registry.Element) string {
 
 // Decide applies a decision: accept and reject name a term, no_match is about the slot, reset takes back the
 // decision on the slot, or on one term when a term is given. Accepting a term returns any other accepted term
-// of the slot to the matcher, so a slot holds at most one.
+// of the slot to the matcher, or drops it when a person had picked it by hand, so a slot holds at most one.
 func (a *Aligner) Decide(ctx context.Context, d Decision) (*Decided, error) {
+	return a.decideWhen(ctx, d, nil)
+}
+
+// decideWhen is Decide for a slot that still is as the caller saw it. It decides nothing and returns nil when the
+// check says no.
+func (a *Aligner) decideWhen(ctx context.Context, d Decision, check func(*decideCtx) bool) (*Decided, error) {
 	dc, reg, err := a.checkDecision(ctx, d)
 	if err != nil {
 		return nil, err
@@ -97,7 +127,10 @@ func (a *Aligner) Decide(ctx context.Context, d Decision) (*Decided, error) {
 	var out *Decided
 	actx := a.St.Acting(ctx, "human", d.By, "alignment: "+d.Action, true)
 	err = a.St.InTx(actx, func(ctx context.Context) error {
-		var err error
+		err := a.openSlot(ctx, dc)
+		if err != nil || (check != nil && !check(dc)) {
+			return err
+		}
 		switch d.Action {
 		case "reset":
 			out, err = a.reset(ctx, dc)
@@ -149,17 +182,22 @@ func (a *Aligner) reset(ctx context.Context, dc *decideCtx) (*Decided, error) {
 	if _, err := a.St.Delete(ctx, Alignments, expr.And(dc.slot, expr.Eq("status", "no_match"))); err != nil {
 		return nil, err
 	}
-	_, err := a.St.Delete(ctx, Alignments, expr.And(dc.slot, expr.Eq("origin", "human"),
-		expr.Eq("status", "accepted")))
-	if err != nil {
-		return nil, err
+	return &Decided{State: "reset"}, a.withdraw(ctx, dc.slot)
+}
+
+// withdraw takes back the accepted mappings among the rows. One that the matcher put up is a suggestion again. One that
+// a person picked by hand goes away, since the matcher never suggested it.
+func (a *Aligner) withdraw(ctx context.Context, where expr.Expr) error {
+	accepted := expr.And(where, expr.Eq("status", "accepted"))
+	if _, err := a.St.Delete(ctx, Alignments, expr.And(accepted, expr.Eq("origin", "human"))); err != nil {
+		return err
 	}
-	return &Decided{State: "reset"}, a.update(ctx, expr.And(dc.slot, expr.Eq("status", "accepted")), undecided)
+	return a.update(ctx, accepted, undecided)
 }
 
 // noMatch records that the vocabulary has nothing for the element.
 func (a *Aligner) noMatch(ctx context.Context, dc *decideCtx) (*Decided, error) {
-	if err := a.update(ctx, expr.And(dc.slot, expr.Eq("status", "accepted")), undecided); err != nil {
+	if err := a.withdraw(ctx, dc.slot); err != nil {
 		return nil, err
 	}
 	if _, ok := dc.rows[NoTerm]; !ok {
@@ -201,7 +239,7 @@ func (a *Aligner) decideTerm(ctx context.Context, dc *decideCtx, reg *Registry) 
 	if _, err := a.St.Delete(ctx, Alignments, expr.And(dc.slot, expr.Eq("status", "no_match"))); err != nil {
 		return nil, err
 	}
-	err := a.update(ctx, expr.And(dc.slot, expr.Eq("status", "accepted"), expr.Ne("term", d.Term)), undecided)
+	err := a.withdraw(ctx, expr.And(dc.slot, expr.Ne("term", d.Term)))
 	if err != nil {
 		return nil, err
 	}
@@ -256,8 +294,18 @@ type Bulk struct {
 	Items    []BulkItem `json:"items"`
 }
 
+// stillSuggested tells whether nobody has decided on the slot or on the decision's term.
+func stillSuggested(dc *decideCtx) bool {
+	for _, r := range dc.rows {
+		if s := store.Str(r, "status"); s == "accepted" || s == "no_match" {
+			return false
+		}
+	}
+	return store.Str(dc.rows[dc.d.Term], "status") == "suggested"
+}
+
 // BulkAccept accepts the suggestion of every undecided slot whose confidence is at least minConfidence,
-// optionally only in one vocabulary or for one kind of element.
+// optionally only in one vocabulary or for one kind of element. A slot that a person decides meanwhile is left alone.
 func (a *Aligner) BulkAccept(ctx context.Context, minConfidence float64, vocab, kind, by string) (*Bulk, error) {
 	o, err := a.Onto.Ontology(ctx)
 	if err != nil {
@@ -282,11 +330,14 @@ func (a *Aligner) BulkAccept(ctx context.Context, minConfidence float64, vocab, 
 			if s.State != "suggested" || s.Suggestion.Confidence < minConfidence || (vocab != "" && vid != vocab) {
 				continue
 			}
-			if _, err := a.Decide(ctx, Decision{ElementID: id, Vocab: vid, Action: "accept",
-				Term: s.Suggestion.Term, By: by}); err != nil {
+			done, err := a.decideWhen(ctx, Decision{ElementID: id, Vocab: vid, Action: "accept",
+				Term: s.Suggestion.Term, By: by}, stillSuggested)
+			if err != nil {
 				return nil, err
 			}
-			out.Items = append(out.Items, BulkItem{Element: id, Term: s.Suggestion.Term})
+			if done != nil {
+				out.Items = append(out.Items, BulkItem{Element: id, Term: s.Suggestion.Term})
+			}
 		}
 	}
 	out.Accepted = len(out.Items)

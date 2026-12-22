@@ -1,6 +1,8 @@
 // Re-DocRED (Tan et al., EMNLP 2022): document-level relation extraction over Wikipedia abstracts, 96 relations,
 // the revision of DocRED that adds the missing triples. Licence: MIT. Two settings, both strict triple F1 at
-// entity level: end_to_end (text and schema only) and entities_given (the entity names are supplied).
+// entity level: end_to_end (text and schema only) and entities_given (the entity names are supplied). Published numbers
+// are strict, so the strict score is the headline. A second one looks at what a prediction means under the inverse
+// relations of the schema.
 
 package public
 
@@ -240,49 +242,91 @@ func matching(names []string, ents [][]string) []int {
 // missKey is a wrong prediction, counted once however many times it was read.
 type missKey struct{ s, p, o string }
 
-// scoreReDocDoc scores one document's predictions: hits, misses and the error sample.
-func scoreReDocDoc(ps []Pred, g DocTriples, errs []any) (map[Triple]bool, map[missKey]bool, []any) {
+// goldTriple is the first gold triple a prediction states, if any.
+func goldTriple(p Pred, want map[Triple]bool, ents [][]string) (Triple, bool) {
+	ts := matching(p.O, ents)
+	for _, h := range matching(p.S, ents) {
+		for _, t := range ts {
+			if k := (Triple{h, p.P, t}); want[k] {
+				return k, true
+			}
+		}
+	}
+	return Triple{}, false
+}
+
+// scoreReDocDoc scores one document's predictions: hits, misses and the error sample. A prediction comes with what it
+// entails. It hits every gold triple that any of them states, and is one miss when there is none.
+func scoreReDocDoc(ps [][]Pred, g DocTriples, errs []any) (map[Triple]bool, map[missKey]bool, []any) {
 	want := map[Triple]bool{}
 	for _, t := range g.Triples {
 		want[t] = true
 	}
 	hit, miss := map[Triple]bool{}, map[missKey]bool{}
-	for _, p := range ps {
-		hs, ts := matching(p.S, g.Entities), matching(p.O, g.Entities)
+	for _, readings := range ps {
 		found := false
-		for _, h := range hs {
-			for _, t := range ts {
-				if k := (Triple{h, p.P, t}); want[k] && !found {
-					hit[k], found = true, true
-				}
+		for _, q := range readings {
+			if k, ok := goldTriple(q, want, g.Entities); ok {
+				hit[k], found = true, true
 			}
 		}
 		if found {
 			continue
 		}
-		o := ""
+		p, o := readings[0], ""
 		if len(p.O) > 0 {
 			o = NK(p.O[0])
 		}
 		miss[missKey{NK(p.S[0]), p.P, o}] = true
 		if len(errs) < 40 {
 			errs = append(errs, M{"doc": g.ID, "kind": "fp", "s": p.S[0], "p": p.P, "o": p.O[:min(1, len(p.O))],
-				"arguments_found": len(hs) > 0 && len(ts) > 0})
+				"arguments_found": len(matching(p.S, g.Entities)) > 0 && len(matching(p.O, g.Entities)) > 0})
 		}
 	}
 	return hit, miss, errs
 }
 
-// ScoreReDocRED is strict triple F1 at entity level. An inferred inverse that is wrong is the same mistake as its
-// source, counted once through the source.
+// eachAlone takes every triple as a prediction of its own, also the inverse that another one entails, as the official
+// scorer does with a submission.
+func eachAlone(ps []Pred, s *Schema) [][]Pred {
+	var out [][]Pred
+	for _, p := range CloseInverses(ps, s) {
+		out = append(out, []Pred{p})
+	}
+	return out
+}
+
+// underClosure takes a triple and the inverse it entails as one prediction. An inverse that the gold does not have is
+// then the same mistake as its source, or no mistake at all when the source is right.
+func underClosure(ps []Pred, s *Schema) [][]Pred {
+	var out [][]Pred
+	for _, p := range ps {
+		out = append(out, CloseInverses([]Pred{p}, s))
+	}
+	return out
+}
+
+// ScoreReDocRED is strict triple F1 at entity level, as published numbers are: a triple counts when the gold has it.
+// The inverses that the predictions entail are part of what is scored. Next to it, under_inverse_closure is the score
+// with a prediction and its inverse counted as one.
 func ScoreReDocRED(s *Schema, preds Preds, gold []DocTriples, minConf float64) M {
+	out := scoreTriples(s, preds, gold, minConf, eachAlone)
+	closed := scoreTriples(s, preds, gold, minConf, underClosure)
+	delete(closed, "recall_per_relation")
+	delete(closed, "errors_sample")
+	out["under_inverse_closure"] = closed
+	return out
+}
+
+// scoreTriples scores every document, with the predictions of each put together in one way.
+func scoreTriples(s *Schema, preds Preds, gold []DocTriples, minConf float64,
+	group func([]Pred, *Schema) [][]Pred) M {
 	var counts []metrics.Counts
 	var errs []any
 	perRel := map[string]*[2]float64{}
 	var relOrder []string
 	for _, g := range gold {
-		ps := CloseInverses(assertedAbove(preds[g.ID], minConf), s)
-		hit, miss, e := scoreReDocDoc(ps, g, errs)
+		hit, miss, e := scoreReDocDoc(group(assertedAbove(preds[g.ID], minConf), s), g, errs)
 		errs = e
 		counts = append(counts, metrics.Counts{float64(len(hit)), float64(len(hit) + len(miss)),
 			float64(len(g.Triples))})

@@ -40,9 +40,14 @@ type schemaReview struct {
 	rest  bool
 	who   string
 	rows  []store.Row
-	owner map[int]string
 	out   map[string]string
-	fixes []registry.Op
+	fixes []schemaFix
+}
+
+// schemaFix is one correction and the op row it corrects.
+type schemaFix struct {
+	op    registry.Op
+	owner string
 }
 
 // decide answers POST /changesets/{id}/decisions.
@@ -75,8 +80,11 @@ func (g *API) decide(c *call) (any, error) {
 		return nil, err
 	}
 	sr := &schemaReview{w: w, csID: id, by: map[string]decision{}, rest: body.AcceptRest, who: body.Reviewer,
-		rows: rows, owner: map[int]string{}, out: map[string]string{}}
+		rows: rows, out: map[string]string{}}
 	for _, d := range body.Decisions {
+		if d.Action != "accept" && d.Action != "edit" && d.Action != "reject" {
+			return nil, status(400, "unknown action %s", d.Action)
+		}
 		sr.by[d.OpID] = d
 	}
 	return sr.correctApplied()
@@ -95,7 +103,7 @@ func (sr *schemaReview) correctApplied() (map[string]any, error) {
 			return nil, err
 		}
 	}
-	sort.SliceStable(sr.fixes, func(i, j int) bool { return sr.rank(sr.fixes[i]) < sr.rank(sr.fixes[j]) })
+	sort.SliceStable(sr.fixes, func(i, j int) bool { return sr.rank(sr.fixes[i].op) < sr.rank(sr.fixes[j].op) })
 	applied, failed, version, err := sr.applyFixes()
 	if err != nil {
 		return nil, err
@@ -171,8 +179,7 @@ func (sr *schemaReview) one(r store.Row, log []store.Row, rejected map[string]bo
 		return status(400, "unknown action %s", d.Action)
 	}
 	for _, f := range fixes {
-		sr.owner[len(sr.fixes)] = rid
-		sr.fixes = append(sr.fixes, f)
+		sr.fixes = append(sr.fixes, schemaFix{op: f, owner: rid})
 	}
 	return nil
 }
@@ -229,7 +236,11 @@ func (sr *schemaReview) applyFixes() ([]registry.Op, []registry.Failed, string, 
 	if err != nil {
 		return nil, nil, "", err
 	}
-	applied, failed, v, err := sr.w.reg.ApplyOps(ctx, sr.fixes, "human", sr.who, fcs)
+	ops := make([]registry.Op, len(sr.fixes))
+	for i, f := range sr.fixes {
+		ops[i] = f.op
+	}
+	applied, failed, v, err := sr.w.reg.ApplyOps(ctx, ops, "human", sr.who, fcs)
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -238,12 +249,12 @@ func (sr *schemaReview) applyFixes() ([]registry.Op, []registry.Failed, string, 
 		bad[f.Index] = f.Err
 	}
 	var rows []store.Row
-	for i, f := range sr.fixes {
+	for i, op := range ops {
 		s, note := "accepted", any(nil)
 		if m, ok := bad[i]; ok {
 			s, note = "skipped", m
 		}
-		rows = append(rows, store.Row{"changeset_id": fcs, "idx": i, "op": f, "confidence": 1.0, "support": 0,
+		rows = append(rows, store.Row{"changeset_id": fcs, "idx": i, "op": op, "confidence": 1.0, "support": 0,
 			"evidence": []any{}, "status": s, "note": note})
 	}
 	if err := st.InsertMany(ctx, registry.ChangeOps, rows); err != nil {
@@ -274,7 +285,7 @@ func (sr *schemaReview) record(failed []registry.Failed) error {
 		}
 	}
 	for _, f := range failed {
-		if err := sr.updateOp(sr.owner[f.Index], store.Row{"note": "correction failed: " + f.Err}); err != nil {
+		if err := sr.updateOp(sr.fixes[f.Index].owner, store.Row{"note": "correction failed: " + f.Err}); err != nil {
 			return err
 		}
 	}

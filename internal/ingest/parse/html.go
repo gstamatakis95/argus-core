@@ -6,6 +6,7 @@ package parse
 
 import (
 	"bytes"
+	"errors"
 	"regexp"
 	"strconv"
 	"strings"
@@ -37,54 +38,123 @@ var voidTags = map[string]bool{"area": true, "base": true, "br": true, "col": tr
 	"source": true, "track": true, "wbr": true, "basefont": true, "bgsound": true, "command": true, "frame": true,
 	"image": true, "isindex": true, "nextid": true, "spacer": true}
 
-// parseHTML builds the tree of a document. The root has no name, like BeautifulSoup's "[document]".
-func parseHTML(src string) *hnode {
+const (
+	// maxDepth is how deep elements may lie inside each other. The readers walk the tree by recursion, and a tree as
+	// deep as a file can spell would exhaust the stack, which nothing can recover from.
+	maxDepth = 512
+	// maxTag is the longest single tag or run of text, with room for a picture written into its tag.
+	maxTag = 32 << 20
+)
+
+// rawTags hold nothing but text, so they may open below maxDepth.
+var rawTags = map[string]bool{"script": true, "style": true}
+
+// treeBuilder is the state of parseHTML: the node that is open, how many elements of each name are, those that were not
+// opened because they lie too deep, and text not yet written to its node.
+type treeBuilder struct {
+	l     *limits
+	cur   *hnode
+	depth int
+	open  map[string]int
+	over  map[string]int
+	text  strings.Builder
+}
+
+// parseHTML builds the tree of a document. The root has no name, like BeautifulSoup's "[document]". An element deeper
+// than maxDepth is kept empty and what it holds goes to the element around it.
+func parseHTML(l *limits, src string) *hnode {
 	root := &hnode{kind: elemNode}
-	cur := root
+	t := &treeBuilder{l: l, cur: root, open: map[string]int{}, over: map[string]int{}}
 	z := html.NewTokenizer(strings.NewReader(src))
 	z.AllowCDATA(true)
+	if l != nil {
+		z.SetMaxBuf(maxTag)
+	}
 	for {
 		tt := z.Next()
 		if tt == html.ErrorToken {
+			t.flush()
+			if errors.Is(z.Err(), html.ErrBufferExceeded) {
+				refuse(tooMuch)
+			}
 			return root
 		}
-		tok := z.Token()
-		switch tt {
-		case html.TextToken:
-			appendText(cur, tok.Data)
-		case html.CommentToken:
-			cur.children = append(cur.children, &hnode{kind: commentNode, data: tok.Data, parent: cur})
-		case html.DoctypeToken:
-			cur.children = append(cur.children, &hnode{kind: doctypeNode, data: tok.Data, parent: cur})
-		case html.StartTagToken, html.SelfClosingTagToken:
-			n := &hnode{kind: elemNode, name: strings.ToLower(tok.Data), parent: cur}
-			cur.children = append(cur.children, n)
-			if tt == html.StartTagToken && !voidTags[n.name] {
-				cur = n
-			}
-		case html.EndTagToken:
-			cur = closeTag(cur, strings.ToLower(tok.Data))
-		}
+		t.token(tt, z)
 	}
 }
 
-// appendText adds text to a node, joining it to a string just before it.
-func appendText(n *hnode, s string) {
-	if k := len(n.children); k > 0 && n.children[k-1].kind == textNode {
-		n.children[k-1].data += s
+// token adds one token to the tree.
+func (t *treeBuilder) token(tt html.TokenType, z *html.Tokenizer) {
+	t.l.tick(1)
+	switch tt {
+	case html.TextToken:
+		t.text.Write(z.Text())
+	case html.CommentToken:
+		t.child(&hnode{kind: commentNode, data: string(z.Text())})
+	case html.DoctypeToken:
+		t.child(&hnode{kind: doctypeNode, data: string(z.Text())})
+	case html.StartTagToken, html.SelfClosingTagToken:
+		name, _ := z.TagName()
+		n := &hnode{kind: elemNode, name: string(name)}
+		t.child(n)
+		if tt == html.StartTagToken && !voidTags[n.name] {
+			t.enter(n)
+		}
+	case html.EndTagToken:
+		name, _ := z.TagName()
+		t.close(string(name))
+	}
+}
+
+// flush writes the text read so far as one string. An end tag that closes nothing does not part it.
+func (t *treeBuilder) flush() {
+	if t.text.Len() == 0 {
 		return
 	}
-	n.children = append(n.children, &hnode{kind: textNode, data: s, parent: n})
+	s := t.text.String()
+	t.text.Reset()
+	t.child(&hnode{kind: textNode, data: s})
 }
 
-// closeTag closes the nearest open tag of a name and returns the node that is open after it.
-func closeTag(cur *hnode, name string) *hnode {
-	for n := cur; n != nil && n.parent != nil; n = n.parent {
-		if n.name == name {
-			return n.parent
-		}
+// child appends a node to the open one.
+func (t *treeBuilder) child(n *hnode) {
+	t.flush()
+	if n.kind == textNode {
+		t.l.made(textPart)
+	} else {
+		t.l.made(nodePart)
 	}
-	return cur
+	n.parent = t.cur
+	t.cur.children = append(t.cur.children, n)
+}
+
+// enter opens an element, unless it lies too deep.
+func (t *treeBuilder) enter(n *hnode) {
+	if t.depth >= maxDepth && !rawTags[n.name] {
+		t.l.made(itemPart)
+		t.over[n.name]++
+		return
+	}
+	t.cur, t.depth = n, t.depth+1
+	t.open[n.name]++
+}
+
+// close closes the nearest open element of a name, and what is open inside it. A name that is not open is ignored.
+func (t *treeBuilder) close(name string) {
+	if t.over[name] > 0 {
+		t.over[name]--
+		return
+	}
+	if t.open[name] == 0 {
+		return
+	}
+	t.flush()
+	clear(t.over)
+	for closed := false; !closed; {
+		closed = t.cur.name == name
+		t.open[t.cur.name]--
+		t.cur, t.depth = t.cur.parent, t.depth-1
+	}
 }
 
 // skipText holds strings that get_text leaves out.
@@ -104,14 +174,17 @@ func (n *hnode) strings(out []string) []string {
 }
 
 // textOf is the words of a node on one line.
-func (n *hnode) textOf() string {
+func (n *hnode) textOf(l *limits) string {
+	l.tick(64)
 	var parts []string
 	for _, s := range n.strings(nil) {
 		if s = strip(s); s != "" {
 			parts = append(parts, s)
 		}
 	}
-	return strings.Join(fields(strings.Join(parts, " ")), " ")
+	out := strings.Join(fields(strings.Join(parts, " ")), " ")
+	l.wrote(len(out) + len(parts))
+	return out
 }
 
 // findAll lists the descendants (or with shallow, the children) whose name is one of names.
@@ -178,16 +251,16 @@ func (s *storage) element(c *hnode) {
 	case hTag.MatchString(c.name):
 		s.closeSection()
 		level, _ := strconv.Atoi(c.name[1:])
-		t := c.textOf()
+		t := c.textOf(s.body.l)
 		s.push(level, t)
 		s.body.add(strings.Repeat("#", level), " ", t, "\n")
 	case c.name == "p":
-		if t := c.textOf(); t != "" {
+		if t := c.textOf(s.body.l); t != "" {
 			s.body.add(t, "\n")
 		}
 	case c.name == "ul" || c.name == "ol":
 		for _, li := range c.findAll(true, "li") {
-			s.body.add("- ", li.textOf(), "\n")
+			s.body.add("- ", li.textOf(s.body.l), "\n")
 		}
 	case c.name == "table":
 		s.htmlTable(c)
@@ -204,7 +277,7 @@ func (s *storage) htmlTable(c *hnode) {
 		var row []string
 		has := false
 		for _, cell := range tr.findAll(false, "th", "td") {
-			t := cell.textOf()
+			t := cell.textOf(s.body.l)
 			row = append(row, t)
 			has = has || t != ""
 		}
@@ -226,12 +299,17 @@ func (s *storage) htmlTable(c *hnode) {
 // ConfluenceStorage converts Confluence storage-format XHTML to canonical Markdown with section and table
 // segments.
 func ConfluenceStorage(src, ref, title string, meta map[string]any) RawDoc {
-	return storageDoc(parseHTML(src), ref, title, meta)
+	return confluenceStorage(nil, src, ref, title, meta)
+}
+
+// confluenceStorage is ConfluenceStorage inside the budgets of a file.
+func confluenceStorage(l *limits, src, ref, title string, meta map[string]any) RawDoc {
+	return storageDoc(l, parseHTML(l, src), ref, title, meta)
 }
 
 // storageDoc lays out a parsed tree.
-func storageDoc(root *hnode, ref, title string, meta map[string]any) RawDoc {
-	s := &storage{pageBuilder{title: title}}
+func storageDoc(l *limits, root *hnode, ref, title string, meta map[string]any) RawDoc {
+	s := &storage{newPage(l, title)}
 	s.walk(root)
 	s.closeSection()
 	if meta == nil {
@@ -248,9 +326,9 @@ func storageDoc(root *hnode, ref, title string, meta map[string]any) RawDoc {
 var dropTags = map[string]bool{"script": true, "style": true, "noscript": true, "template": true, "svg": true,
 	"nav": true, "head": true}
 
-// HTML reads a web page: the structured reader where it covers the page's words, else every line of text.
-func HTML(text, ref, title string) (RawDoc, error) {
-	root := parseHTML(text)
+// readHTML reads a web page: the structured reader where it covers the page's words, else every line of text.
+func readHTML(l *limits, text, ref, title string) (RawDoc, error) {
+	root := parseHTML(l, text)
 	root.remove(nil)
 	docTitle := ""
 	if t := root.findAll(false, "title"); len(t) > 0 {
@@ -265,13 +343,13 @@ func HTML(text, ref, title string) (RawDoc, error) {
 			total += runeLen(ln)
 		}
 	}
-	raw := storageDoc(reparse(root), ref, firstOf(title, docTitle, ref), nil)
+	raw := storageDoc(l, reparse(l, root), ref, firstOf(title, docTitle, ref), nil)
 	if float64(runeLen(raw.Body)) < 0.6*float64(total) {
 		lines := make([]string, 0, 2*len(plain))
 		for _, ln := range plain {
 			lines = append(lines, ln, "")
 		}
-		raw = PageFromLines(lines, ref, firstOf(title, docTitle), nil)
+		raw = pageFromLines(l, lines, ref, firstOf(title, docTitle), nil)
 	}
 	if strip(raw.Body) == "" {
 		return raw, unreadable("This page has no text in it.")
@@ -280,10 +358,11 @@ func HTML(text, ref, title string) (RawDoc, error) {
 }
 
 // reparse serialises a cleaned tree and reads it again, as the Python reader does with str(soup).
-func reparse(root *hnode) *hnode {
+func reparse(l *limits, root *hnode) (out *hnode) {
 	var b bytes.Buffer
 	root.render(&b)
-	return parseHTML(b.String())
+	l.again(func() { out = parseHTML(l, b.String()) })
+	return out
 }
 
 // render writes a subtree back as markup.

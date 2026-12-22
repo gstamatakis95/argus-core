@@ -180,10 +180,10 @@ func literalText(v, rng string) string {
 	return v
 }
 
-// holdsNow tells whether a fact's valid interval is open now (store.holds with no view).
+// holdsNow tells whether a fact's valid interval is open on evalDay (store.holds with no view).
 func holdsNow(a store.Row) bool {
 	to := store.Str(a, "valid_to")
-	return to == "" || today() < to
+	return to == "" || evalDay < to
 }
 
 // patterns rewrites a question for the gold or the predicted side, nil when the alignment cannot.

@@ -1,0 +1,128 @@
+// Tests of what is kept inside the search domain: past indexes for a while, and the name of the embedding model.
+
+package search
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+
+	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/index"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
+)
+
+// TestPastIndexesAreKept checks when one goes, the number, that one key is kept once and that a purge drops those of
+// its scope.
+func TestPastIndexesAreKept(t *testing.T) {
+	s, here, there := New(Options{}), scope.Default, scope.Scope{Tenant: "other", Namespace: "one"}
+	put := func(key string, sc scope.Scope, until time.Time) {
+		s.keepPast(pastIndex{key: key, scope: sc, ix: index.NewLocal(), until: until})
+	}
+	put("over", here, time.Now().Add(-time.Second))
+	if s.pastOf("over", here, "") != nil || len(s.past) != 0 {
+		t.Error("an index whose time is over is still there")
+	}
+	for _, k := range []string{"a", "b", "b", "c", "d", "b"} {
+		put(k, here, time.Time{})
+	}
+	if len(s.past) != pastKept || s.pastOf("a", here, "") == nil {
+		t.Errorf("%d are kept", len(s.past))
+	}
+	put("e", there, time.Now().Add(time.Minute))
+	if len(s.past) != pastKept || s.pastOf("a", here, "") != nil || s.pastOf("b", here, "") == nil {
+		t.Error("the oldest makes room")
+	}
+	if s.pastOf("b", here, "now") != nil || len(s.past) != 1 || s.pastOf("e", there, "") == nil {
+		t.Errorf("%d are kept after a purge of one scope", len(s.past))
+	}
+}
+
+// vectors embeds with a fixed number of vectors for any texts, one each when negative.
+type vectors int
+
+// Embed answers with vectors of two numbers.
+func (n vectors) Embed(_ context.Context, r *gatewayv1.EmbedRequest) (*gatewayv1.EmbedResponse, error) {
+	out := &gatewayv1.EmbedResponse{}
+	count := int(n)
+	if count < 0 {
+		count = len(r.GetTexts())
+	}
+	for range count {
+		out.Vectors = append(out.Vectors, &gatewayv1.Vector{Values: []float32{1, 0}})
+	}
+	return out, nil
+}
+
+// TestAnEmbedderIsNamedByItsModel checks that vectors of two models never share an index.
+func TestAnEmbedderIsNamedByItsModel(t *testing.T) {
+	ctx := context.Background()
+	names := map[string]bool{}
+	for _, m := range []string{"small", "large"} {
+		e := NewLLMEmbedder(ctx, vectors(-1), &commonv1.Models{All: &commonv1.ModelSpec{Provider: "p", Model: m}})
+		names[e.Name()] = true
+		if e.Name() != "llm:p:"+m {
+			t.Errorf("named %s", e.Name())
+		}
+	}
+	if len(names) != 2 {
+		t.Errorf("names %v", names)
+	}
+}
+
+// TestAnEmbedderGivesAVectorForEachText checks the count, and that calls may run at once.
+func TestAnEmbedderGivesAVectorForEachText(t *testing.T) {
+	ctx := context.Background()
+	for _, n := range []vectors{0, 1, 3} {
+		if vs, err := NewLLMEmbedder(ctx, n, nil).Embed(ctx, []string{"a", "b"}); err == nil {
+			t.Errorf("%d vectors for two texts are taken: %v", n, vs)
+		}
+	}
+	e := NewLLMEmbedder(ctx, vectors(-1), nil)
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			if vs, err := e.Embed(ctx, []string{"a", "b"}); err != nil || len(vs) != 2 {
+				t.Errorf("%v %v", vs, err)
+			}
+		})
+	}
+	wg.Wait()
+	if e.Dims() != 2 {
+		t.Errorf("%d dimensions", e.Dims())
+	}
+}
+
+// TestUnreadableSettingsKeepTheEmbedder checks that a search fails while the settings cannot be read, and that the
+// embedder and the index of the namespace stay for the time after.
+func TestUnreadableSettingsKeepTheEmbedder(t *testing.T) {
+	prev := kset.Current()
+	defer kset.Install(prev)
+	var down error
+	kset.Install(&kset.Resolver{Namespace: func(context.Context, scope.Scope) (*settingsv1.Settings, error) {
+		return &settingsv1.Settings{Search: &settingsv1.Search{Embedder: proto.String("llm")}}, down
+	}})
+	s, ctx := New(Options{Embed: vectors(-1)}), scope.With(context.Background(), scope.Default)
+	want, err := s.embedder(ctx, scope.Default)
+	if err != nil || !strings.HasPrefix(want.Name(), "llm") {
+		t.Fatalf("%v %v", want, err)
+	}
+	state := s.follow.stateOf(scope.Default)
+	down = errors.New("the database is away")
+	kset.Current().Forget(scope.Default)
+	if e, err := s.embedder(ctx, scope.Default); !errors.Is(err, kset.ErrUnreadable) {
+		t.Errorf("searched with %v, %v", e, err)
+	}
+	down = nil
+	if e, err := s.embedder(ctx, scope.Default); err != nil || e != want || s.follow.stateOf(scope.Default) != state {
+		t.Errorf("the index starts over with %v, %v", e, err)
+	}
+}

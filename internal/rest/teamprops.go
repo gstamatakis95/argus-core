@@ -24,7 +24,7 @@ var proposalFields = []string{"id", "title", "status", "author", "created_at", "
 
 // proposalList lists the proposals in a state, newest first, with their votes and comments counted.
 func proposalList(c *call, r *review.Review, state string) ([]map[string]any, error) {
-	rows, err := r.ProposalsList(c.ctx, state)
+	rows, err := proposalRows(c, r, state)
 	if err != nil {
 		return nil, err
 	}
@@ -42,6 +42,7 @@ func proposalList(c *call, r *review.Review, state string) ([]map[string]any, er
 		for _, k := range proposalFields {
 			m[k] = p[k]
 		}
+		m["status"] = stateOf(p)
 		yes, no := 0, 0
 		for _, v := range store.Map(p, "votes") {
 			switch v {
@@ -250,13 +251,15 @@ func (g *API) proposal(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	p, err := w.r.Store().Get(c.ctx, review.Proposals, c.path("id"))
+	p, err := w.r.Proposal(c.ctx, c.path("id"))
 	if err != nil {
 		return nil, err
 	}
 	if p == nil {
 		return nil, status(http.StatusNotFound, "not found: '%s'", c.path("id"))
 	}
+	p = store.Copy(p)
+	p["status"] = stateOf(p)
 	out := withScope(c.ctx, store.Copy(p))
 	votes := store.Map(p, "votes")
 	members := make([]string, 0, len(votes))
@@ -395,9 +398,13 @@ func (w *wb) versionPeople(frm, to string) (map[string]any, error) {
 		return nil, err
 	}
 	people := map[string]any{}
-	inside := frm == "0.0.0"
+	inside, reached := frm == "0.0.0", to == "0.0.0"
 	for _, r := range rows {
 		v := store.Str(r, "version")
+		if reached && v != to {
+			break
+		}
+		reached = v == to
 		if inside && v != frm {
 			who := "Agents"
 			if store.Str(r, "author_kind") == "human" {
@@ -407,9 +414,6 @@ func (w *wb) versionPeople(frm, to string) (map[string]any, error) {
 		}
 		if v == frm {
 			inside = true
-		}
-		if v == to && !inside {
-			break
 		}
 	}
 	return people, nil
@@ -532,7 +536,7 @@ func lowerNames(label string, aliases []string) map[string]bool {
 
 // lockConflicts are the open review items of agent ops refused on locked elements.
 func (w *wb) lockConflicts() ([]any, error) {
-	rows, err := w.reviewRows(review.Items, expr.And(expr.Eq("status", "open"), expr.Eq("kind", "lock_conflict")),
+	rows, err := w.reviewRows(review.Items, expr.And(inState(stateOpen), expr.Eq("kind", "lock_conflict")),
 		expr.Asc("created_at"), expr.Asc("id"))
 	if err != nil {
 		return nil, err

@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -118,6 +119,34 @@ func (x *session) acquire(s *server) {
 		s.mu.Lock()
 	}
 	x.holders++
+}
+
+// acquireWithin is acquire for a transaction that gives up after a wait, and says whether it has the lock. It queues
+// for the lock like any other, so it gets its turn, and hands it back when the turn comes too late.
+func (x *session) acquireWithin(s *server, wait time.Duration) bool {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if x.holders == 0 {
+		turn, late := make(chan struct{}), make(chan struct{})
+		go func() {
+			s.mu.Lock()
+			select {
+			case turn <- struct{}{}:
+			case <-late:
+				s.mu.Unlock()
+			}
+		}()
+		limit := time.NewTimer(wait)
+		defer limit.Stop()
+		select {
+		case <-turn:
+		case <-limit.C:
+			close(late)
+			return false
+		}
+	}
+	x.holders++
+	return true
 }
 
 // release gives it back when the last writing transaction ends.

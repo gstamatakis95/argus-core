@@ -1,5 +1,18 @@
 {
  "components": {
+  "responses": {
+   "TooLarge": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "additionalProperties": true,
+       "type": "object"
+      }
+     }
+    },
+    "description": "The body of the request is larger than 4 MB"
+   }
+  },
   "schemas": {
    "AssignIn": {
     "properties": {
@@ -2105,6 +2118,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -2181,6 +2197,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -2334,6 +2353,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -2395,6 +2417,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -2462,6 +2487,31 @@
        }
       },
       "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "No such change set"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "Not a draft of the curator, already decided, or nothing in it to apply"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -2579,6 +2629,17 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The request is larger than uploads.max_mb allows"
      },
      "422": {
       "content": {
@@ -2883,6 +2944,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -3016,6 +3080,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -3141,6 +3208,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -3264,6 +3334,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -3333,6 +3406,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -3415,6 +3491,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -3826,6 +3905,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -3892,6 +3974,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -4150,6 +4235,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -4201,6 +4289,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -4220,6 +4311,7 @@
     "operationId": "review_items_review_items_get",
     "parameters": [
      {
+      "description": "open, accepted, rejected, edited, deferred or superseded. An item whose decision is being carried out counts and shows as open.",
       "in": "query",
       "name": "status",
       "required": false,
@@ -4355,6 +4447,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -4374,6 +4469,7 @@
     "operationId": "suggestions_review_suggestions_get",
     "parameters": [
      {
+      "description": "open, accepted or rejected, empty for every state. A suggestion whose decision is being carried out shows as open.",
       "in": "query",
       "name": "state",
       "required": false,
@@ -4500,6 +4596,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -4559,6 +4658,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -4617,6 +4719,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -4740,6 +4845,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -4918,6 +5026,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -4976,6 +5087,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -5388,6 +5502,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -5574,6 +5691,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -5917,6 +6037,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -5987,6 +6110,31 @@
        }
       },
       "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "Not a time, or valid_from is not before valid_to"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "No such entity"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -6115,6 +6263,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -6794,6 +6945,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -6967,6 +7121,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -7027,6 +7184,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -7177,6 +7337,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -7881,6 +8044,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -7941,6 +8107,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -8003,6 +8172,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -8063,6 +8235,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -8191,6 +8366,31 @@
        }
       },
       "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "effective is not a time, or is in the future. Nothing was written"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "No such entity"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -8450,6 +8650,20 @@
       },
       "description": "Successful Response"
      },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The fact cannot be stated, for example because it ends before it starts"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -8580,6 +8794,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -8695,14 +8912,15 @@
       "schema": {
        "anyOf": [
         {
-         "type": "integer"
+         "type": "string"
         },
         {
          "type": "null"
         }
        ],
        "title": "Before"
-      }
+      },
+      "description": "The next_before of the page before this one. It is opaque: a place in the logs of the ontology and of the facts, read as one."
      },
      {
       "in": "query",
@@ -9167,6 +9385,9 @@
        }
       },
       "description": "The namespaces"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      }
     }
    }
@@ -9239,6 +9460,9 @@
        }
       },
       "description": "A name is taken"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      }
     }
    }
@@ -9759,6 +9983,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -9869,6 +10096,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -9929,6 +10159,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -9991,6 +10224,20 @@
        }
       },
       "description": "Successful Response"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The team member who acts is a viewer, who may not look from another day"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -10104,6 +10351,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -10232,6 +10482,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -10372,6 +10625,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -10441,6 +10697,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -10512,6 +10771,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -10573,6 +10835,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -10632,6 +10897,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -10755,6 +11023,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -10824,6 +11095,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -11412,6 +11686,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -11482,6 +11759,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -11541,6 +11821,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -11603,6 +11886,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -11664,6 +11950,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -11686,6 +11975,7 @@
     "operationId": "proposals__ui_team_proposals_get",
     "parameters": [
      {
+      "description": "open, applied, declined or withdrawn, empty for every state. A proposal whose decision is being carried out counts and shows as open.",
       "in": "query",
       "name": "status",
       "required": false,
@@ -11787,6 +12077,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -11847,6 +12140,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -11978,6 +12274,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -12057,6 +12356,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -12117,6 +12419,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -12383,6 +12688,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -12592,6 +12900,39 @@
        }
       },
       "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The file is empty, or modified is not a day of the calendar"
+     },
+     "413": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The file is larger than uploads.max_mb"
+     },
+     "415": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "A kind of file that is not read"
      },
      "422": {
       "content": {
@@ -12922,6 +13263,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -13027,6 +13371,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -13150,6 +13497,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -13207,6 +13557,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -13385,6 +13738,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -13509,6 +13865,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -13576,6 +13935,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -13642,6 +14004,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {
@@ -13855,6 +14220,9 @@
       },
       "description": "Successful Response"
      },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -13912,6 +14280,9 @@
        }
       },
       "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
      },
      "422": {
       "content": {

@@ -52,3 +52,28 @@ func TestWatch(t *testing.T) {
 		t.Errorf("%d rows after the undo", len(rows))
 	}
 }
+
+// TestWatcherWrites has a watcher write in the transaction and again after it, under one atomic action, and checks
+// that the first write shares the action's time and the second comes after a bookmark taken in between.
+func TestWatcherWrites(t *testing.T) {
+	s, ctx := open(t)
+	mark := ""
+	s.Watch(func(ctx context.Context, s *store.Store, c []store.Changed) (func(context.Context), error) {
+		if c[0].ID != "a" {
+			return nil, nil
+		}
+		_, err := s.Insert(ctx, things, store.Row{"id": "inside"})
+		return func(ctx context.Context) {
+			mark = bookmark(ctx, t, s)
+			must(s.Insert(ctx, things, store.Row{"id": "after"}))
+		}, err
+	})
+	must(s.Insert(s.Acting(ctx, "human", "ana", "", true), things, store.Row{"id": "a"}))
+	at := func(id string) string { return store.Str(must(s.VersionsOf(ctx, "things", id))[0], "tx_from") }
+	if at("inside") != at("a") {
+		t.Errorf("the watcher wrote at %s, the action at %s", at("inside"), at("a"))
+	}
+	if mark != at("a") || at("after") <= mark {
+		t.Errorf("written after the commit at %s, behind the bookmark %s", at("after"), mark)
+	}
+}

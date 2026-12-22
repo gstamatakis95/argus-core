@@ -58,6 +58,19 @@ func (t *toolLog) OnToolCall(_ context.Context, _ *Call, use *gatewayv1.ToolUse)
 	return nil
 }
 
+// TestMoreRetriesThanAreMadeStillFallBack allows a provider more tries than the gateway makes. The next one answers.
+func TestMoreRetriesThanAreMadeStillFallBack(t *testing.T) {
+	a, b := &fake{name: "a", fails: 100}, &fake{name: "b"}
+	s := New(ParseRoutes("generate=a,b"))
+	s.Register(a)
+	s.Register(b)
+	s.Use(Backoff{Base: time.Nanosecond, Max: 6})
+	got, err := s.Generate(context.Background(), &gatewayv1.GenerateRequest{})
+	if err != nil || got.GetProvider() != "b" || a.calls != 4 || b.calls != 1 {
+		t.Fatalf("got %v err %v after %d and %d calls", got, err, a.calls, b.calls)
+	}
+}
+
 // TestRoutingFallbackBudget checks a route with a failing first provider, the budget and the tool hook.
 func TestRoutingFallbackBudget(t *testing.T) {
 	a, b := &fake{name: "a", fails: 10}, &fake{name: "b", cost: 0.6}

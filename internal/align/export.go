@@ -143,6 +143,11 @@ func subjectType(o *registry.Ontology, r Mapping) string {
 	return "owl:DatatypeProperty"
 }
 
+// ontCURIE is the short form of an element's IRI, which has the same encoding as in the other exports.
+func ontCURIE(id string) string {
+	return "ont:" + rdf.ElementName(id)
+}
+
 // sssomRow is one line of the mapping table.
 func sssomRow(o *registry.Ontology, r Mapping) []string {
 	just := "semapv:LexicalMatching"
@@ -157,7 +162,7 @@ func sssomRow(o *registry.Ontology, r Mapping) []string {
 		comment += "; " + *r.Note
 	}
 	at := deref(r.DecidedAt)
-	return []string{"ont:" + r.ElementID, labelOf(o, r.ElementID), subjectType(o, r), "skos:" + r.Relation, r.Term,
+	return []string{ontCURIE(r.ElementID), labelOf(o, r.ElementID), subjectType(o, r), "skos:" + r.Relation, r.Term,
 		r.Label, just, strconv.FormatFloat(r.Confidence, 'f', 2, 64), deref(r.DecidedBy), at[:min(10, len(at))],
 		comment}
 }
@@ -302,24 +307,40 @@ func bestExact(rows []Mapping) map[string]Mapping {
 	return best
 }
 
+// freeKey is a key for a property that its context does not have yet: the property's name, else with the class it
+// belongs to, else also with a number.
+func freeKey(ctx jsonObj, o *registry.Ontology, p *registry.PropertyDef) string {
+	k := contextKey(p.Label, false)
+	if !ctx.has(k) {
+		return k
+	}
+	of := p.ID
+	if c, ok := o.Classes[p.Domain]; ok {
+		of = contextKey(c.Label, true)
+	}
+	k += "Of" + of
+	free := k
+	for n := 2; ctx.has(free); n++ {
+		free = k + strconv.Itoa(n)
+	}
+	return free
+}
+
 // JSONLDContext writes a JSON-LD context that names every class and property by its label and points it at the
 // standard IRI where an exact or close match was accepted, and at our own IRI otherwise.
 func JSONLDContext(o *registry.Ontology, rows []Mapping, ontNS string) (string, error) {
 	best := bestExact(rows)
 	ctx := jsonObj{{"ont", ontNS}}
 	for _, c := range o.ActiveClasses() {
-		v := "ont:" + c.ID
+		v := ontCURIE(c.ID)
 		if b, ok := best[c.ID]; ok {
 			v = b.IRI
 		}
 		ctx = append(ctx, jsonKV{contextKey(c.Label, true), v})
 	}
 	for _, p := range o.ActiveProperties("") {
-		k := contextKey(p.Label, false)
-		if ctx.has(k) {
-			k += "Of" + contextKey(o.Classes[p.Domain].Label, true)
-		}
-		id := "ont:" + p.ID
+		k := freeKey(ctx, o, p)
+		id := ontCURIE(p.ID)
 		if b, ok := best[p.ID]; ok {
 			id = b.IRI
 		}
@@ -391,7 +412,8 @@ type Extras struct {
 
 var _ registry.Extras = (*Extras)(nil)
 
-// bound returns the aligner bound to the context's scope, reading the given ontology when it has no source.
+// bound returns the aligner bound to the context's scope and to the ontology being exported, which can be an older
+// version than the one the aligner reads by itself.
 func (e *Extras) bound(ctx context.Context, o *registry.Ontology) (*Aligner, error) {
 	sc, ok := scope.From(ctx)
 	if !ok {
@@ -401,9 +423,7 @@ func (e *Extras) bound(ctx context.Context, o *registry.Ontology) (*Aligner, err
 	if err != nil {
 		return nil, err
 	}
-	if a.Onto == nil {
-		a.Onto = StaticOntology{O: o}
-	}
+	a.Onto = StaticOntology{O: o}
 	return a, nil
 }
 

@@ -45,7 +45,7 @@ type Notification struct {
 	Read   bool
 }
 
-// Team is what alerts needs of the team and review side.
+// Team is what alerts needs of the team and review side. Notify stores the notification under its ID when it has one.
 type Team interface {
 	Members(ctx context.Context) ([]Member, error)
 	Tagged(ctx context.Context) (map[string]Tag, error)

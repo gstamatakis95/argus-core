@@ -61,7 +61,7 @@ func (c *changes) note(kind string, items []Item, opens map[string][]Row) {
 // watched runs a transaction and shows the watcher what it changed.
 func (s *Store) watched(ctx context.Context, fn func(ctx context.Context, tx db.Tx) error) error {
 	var committed func(ctx context.Context)
-	err := s.db.InTx(ctx, s.scope, func(ctx context.Context, tx db.Tx) error {
+	err := s.begin(ctx, func(ctx context.Context, tx db.Tx) error {
 		c := &changes{at: map[[2]string]int{}}
 		ctx = context.WithValue(ctx, changedKey{s.shared, s.scope}, c)
 		if err := fn(ctx, tx); err != nil || len(c.list) == 0 {

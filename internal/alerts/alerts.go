@@ -14,13 +14,15 @@
 // Nothing in the write path knows about alerts: Scan reads the knowledge domain's version log from where the last
 // scan stopped and compares each new version of a fact or an entity with the one before it. Open contradictions
 // and end dates are states, so they are checked on every scan. A scan is idempotent (one alert per person and
-// event) and calls no model.
+// event) and calls no model. What it found is delivered first. Only then are ended facts closed and the place in the
+// log moved, so a scan that fails half way is done again by the next one.
 package alerts
 
 import (
 	"context"
 	"sync"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -68,9 +70,43 @@ type Alerts struct {
 	sh   *sharedState
 }
 
+// sharedState is what the domain keeps for every scope of the process, and the clock.
 type sharedState struct {
+	mu     sync.Mutex
+	scopes map[scope.Scope]*scanning
+	clock  func() string
+}
+
+// newShared is the state of a domain that has scanned nothing yet.
+func newShared() *sharedState {
+	return &sharedState{scopes: map[scope.Scope]*scanning{}, clock: bitemporal.Today}
+}
+
+// scanning is what the scans of one scope share. mu is held during a scan, so a scan that waits for a slow write holds
+// up its own scope only.
+type scanning struct {
 	mu   sync.Mutex
-	seen map[scope.Scope]string
+	last seen
+	log  store.Patience
+}
+
+// of returns what the scans of a scope share.
+func (s *sharedState) of(sc scope.Scope) *scanning {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	x := s.scopes[sc]
+	if x == nil {
+		x = &scanning{}
+		s.scopes[sc] = x
+	}
+	return x
+}
+
+// seen is what the last whole scan of a scope looked at: the stamp from before it and the next stated end, when the
+// graph changes without a write.
+type seen struct {
+	stamp string
+	due   string
 }
 
 // Open makes the alerts domain over its database for one scope. Knowledge is required. A nil Team gets MemTeam.
@@ -89,7 +125,7 @@ func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Alerts, erro
 	if t == nil {
 		t = NewMemTeam()
 	}
-	return &Alerts{st: st, k: k, team: t, sh: &sharedState{seen: map[scope.Scope]string{}}}, nil
+	return &Alerts{st: st, k: k, team: t, sh: newShared()}, nil
 }
 
 // For returns the same domain bound to another scope.

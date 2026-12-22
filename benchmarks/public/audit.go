@@ -76,7 +76,7 @@ func loadAudit(ctx context.Context, r *recorded) (*auditSet, error) {
 			by[g.ID] = g
 		}
 		return &auditSet{schema: sch, docs: docs,
-			wrong: func(doc string, p Pred) bool { return wrongTriple(by[doc], p) }}, nil
+			wrong: func(doc string, p Pred) bool { return wrongTriple(sch, by[doc], p) }}, nil
 	}
 	return nil, fmt.Errorf("benchmark %q has no audit: dialogre or redocred", r.Benchmark)
 }
@@ -96,23 +96,18 @@ func wrongPair(pairs []PairGold, p Pred) bool {
 	return found
 }
 
-// wrongTriple tells whether a prediction is between annotated entities and in no gold triple.
-func wrongTriple(g DocTriples, p Pred) bool {
-	hs, ts := map[int]bool{}, map[int]bool{}
-	for i, e := range g.Entities {
-		if NamesMatch(p.S, e) {
-			hs[i] = true
-		}
-		if NamesMatch(p.O, e) {
-			ts[i] = true
-		}
-	}
+// wrongTriple tells whether a prediction is between annotated entities and neither it nor its inverse is a gold triple.
+func wrongTriple(s *Schema, g DocTriples, p Pred) bool {
+	want := map[Triple]bool{}
 	for _, t := range g.Triples {
-		if t.R == p.P && hs[t.H] && ts[t.T] {
+		want[t] = true
+	}
+	for _, q := range CloseInverses([]Pred{p}, s) {
+		if _, ok := goldTriple(q, want, g.Entities); ok {
 			return false
 		}
 	}
-	return len(hs) > 0 && len(ts) > 0
+	return len(matching(p.S, g.Entities)) > 0 && len(matching(p.O, g.Entities)) > 0
 }
 
 // sourceText is a document as the judge reads it.

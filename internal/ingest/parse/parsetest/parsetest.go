@@ -6,6 +6,7 @@ package parsetest
 import (
 	"archive/zip"
 	"bytes"
+	"compress/zlib"
 	"fmt"
 	"strings"
 )
@@ -66,6 +67,25 @@ func PDF(pages [][]Text) []byte {
 		kids = append(kids, fmt.Sprintf("%d 0 R", len(objs)))
 	}
 	objs[1] = fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", strings.Join(kids, " "), len(kids))
+	return RawPDF(objs...)
+}
+
+// Stream is a stream object of a PDF with entries of its dictionary beside the length.
+func Stream(entries, data string) string {
+	return fmt.Sprintf("<< %s /Length %d >>\nstream\n%s\nendstream", entries, len(data), data)
+}
+
+// Deflate compresses text as a PDF stream with FlateDecode holds it.
+func Deflate(data string) string {
+	var out bytes.Buffer
+	z := zlib.NewWriter(&out)
+	_, _ = z.Write([]byte(data))
+	_ = z.Close()
+	return out.String()
+}
+
+// RawPDF makes a PDF of objects written by hand, numbered from 1. The first is the catalog.
+func RawPDF(objs ...string) []byte {
 	var out bytes.Buffer
 	out.WriteString("%PDF-1.4\n")
 	offsets := make([]int, len(objs))
@@ -125,8 +145,8 @@ func NotePDF(withTable bool) []byte {
 	return PDF([][]Text{lines})
 }
 
-// zipOf packs files into a zip archive.
-func zipOf(files ...[2]string) []byte {
+// Zip packs files into a zip archive.
+func Zip(files ...[2]string) []byte {
 	var out bytes.Buffer
 	z := zip.NewWriter(&out)
 	for _, f := range files {
@@ -164,7 +184,7 @@ func DOCX() []byte {
 	}
 	body.WriteString("</w:tbl>")
 	w := `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"`
-	return zipOf([2]string{"word/document.xml", `<?xml version="1.0"?><w:document ` + w + `><w:body>` +
+	return Zip([2]string{"word/document.xml", `<?xml version="1.0"?><w:document ` + w + `><w:body>` +
 		body.String() + `</w:body></w:document>`},
 		[2]string{"docProps/core.xml", `<?xml version="1.0"?><cp:coreProperties xmlns:cp="http://schemas.` +
 			`openxmlformats.org/package/2006/metadata/core-properties" xmlns:dcterms="http://purl.org/dc/terms/">` +
@@ -180,5 +200,5 @@ func PPTX() []byte {
 		`</a:t></a:r></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:nvPr/></p:nvSpPr><p:txBody><a:p><a:r><a:t>` +
 		`Northwind Robotics relies on </a:t></a:r><a:r><a:t>Smart Routing.</a:t></a:r></a:p></p:txBody></p:sp>` +
 		`</p:spTree></p:cSld></p:sld>`
-	return zipOf([2]string{"ppt/slides/slide1.xml", slide})
+	return Zip([2]string{"ppt/slides/slide1.xml", slide})
 }

@@ -258,3 +258,38 @@ func TestImportMany(t *testing.T) {
 		t.Fatal(got.GetAddedCount())
 	}
 }
+
+// TestOddIDsComeBack imports the export of an ontology whose ids need encoding: every element is found again, also by
+// the shapes. An IRI of ours that would give a new element such an id gets another id.
+func TestOddIDsComeBack(t *testing.T) {
+	s, ctx := withRegistry(t), context.Background()
+	reg := s.Registry.(noData).Service
+	st, err := reg.St.For(ctx, scope.Scope{Tenant: acme.GetTenant(), Namespace: acme.GetNamespace()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, id := range []string{"a b", "a%20b", "50%"} {
+		op := map[string]any{"op": "add_class", "id": id, "label": fmt.Sprint("l", i)}
+		row := store.Row{"layer": "tbox", "op": op, "author_kind": "seed", "version": "0.1.0"}
+		if err := st.InsertMany(ctx, registry.OpLog, []store.Row{row}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o, err := registry.NewStore(st).Ontology(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := registry.ToOWL(o, nil).Turtle()
+	if got := importing(t, s, &reasonerv1.ImportRequest{Document: doc}); got.GetAddedCount() != 0 ||
+		outcomes(got, reasonerv1.ImportOutcome_IMPORT_OUTCOME_MATCHED) != "l0, l1, l2" {
+		t.Errorf("%v\nof %s", got, doc)
+	}
+	if got, said := validate(t, s, &reasonerv1.ValidateRequest{}); got.GetShapes() != 3 {
+		t.Errorf("%d shapes: %s", got.GetShapes(), said)
+	}
+	got := importing(t, s, &reasonerv1.ImportRequest{Document: `@prefix owl: <http://www.w3.org/2002/07/owl#> .
+		<https://argus.example/ont/new%20one> a owl:Class .`})
+	if got.GetAddedCount() != 1 || !got.GetCommitted() {
+		t.Errorf("a new class: %v", got)
+	}
+}

@@ -8,8 +8,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/reasoner/xsd"
 	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 )
 
@@ -33,27 +33,17 @@ var kinds = map[string]kind{"": text, rdf.XSD + "string": text, rdf.XSD + "decim
 	rdf.XSD + "double": float, rdf.XSD + "boolean": truth, rdf.XSD + "dateTime": moment,
 	rdf.XSD + "dateTimeStamp": moment, rdf.XSD + "date": day, rdf.XSD + "time": clock}
 
-// ranges gives the lowest and highest value of the whole-number datatypes. Empty means no limit.
-var ranges = map[string][2]string{"integer": {}, "long": {"-9223372036854775808", "9223372036854775807"},
-	"int": {"-2147483648", "2147483647"}, "short": {"-32768", "32767"}, "byte": {"-128", "127"},
-	"nonNegativeInteger": {"0", ""}, "positiveInteger": {"1", ""}, "nonPositiveInteger": {"", "0"},
-	"negativeInteger": {"", "-1"}, "unsignedLong": {"0", "18446744073709551615"}, "unsignedInt": {"0", "4294967295"},
-	"unsignedShort": {"0", "65535"}, "unsignedByte": {"0", "255"}}
-
-// zone is the optional time zone at the end of a date.
-const zone = `(Z|[+-](0\d|1[0-3]):[0-5]\d|[+-]14:00)?$`
-
 // forms are the texts of the datatypes that a pattern describes.
 var forms = map[string]*regexp.Regexp{
-	"decimal":    regexp.MustCompile(`^[+-]?(\d+(\.\d*)?|\.\d+)$`),
-	"float":      floatForm,
-	"double":     floatForm,
+	"decimal":    xsd.DecimalForm,
+	"float":      xsd.FloatForm,
+	"double":     xsd.FloatForm,
 	"boolean":    regexp.MustCompile(`^(true|false|1|0)$`),
-	"gYear":      regexp.MustCompile(`^-?([1-9]\d{3,}|0\d{3})` + zone),
-	"gYearMonth": regexp.MustCompile(`^-?([1-9]\d{3,}|0\d{3})-(0[1-9]|1[0-2])` + zone),
-	"gMonth":     regexp.MustCompile(`^--(0[1-9]|1[0-2])` + zone),
-	"gDay":       regexp.MustCompile(`^---(0[1-9]|[12]\d|3[01])` + zone),
-	"gMonthDay":  regexp.MustCompile(`^--(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])` + zone),
+	"gYear":      regexp.MustCompile(`^-?([1-9]\d{3,}|0\d{3})` + xsd.Zone),
+	"gYearMonth": regexp.MustCompile(`^-?([1-9]\d{3,}|0\d{3})-(0[1-9]|1[0-2])` + xsd.Zone),
+	"gMonth":     regexp.MustCompile(`^--(0[1-9]|1[0-2])` + xsd.Zone),
+	"gDay":       regexp.MustCompile(`^---(0[1-9]|[12]\d|3[01])` + xsd.Zone),
+	"gMonthDay":  regexp.MustCompile(`^--(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])` + xsd.Zone),
 	"duration": regexp.MustCompile(
 		`^-?P((\d+Y)?(\d+M)?(\d+D)?)(T(\d+H)?(\d+M)?(\d+(\.\d+)?S)?)?$`),
 	"hexBinary":     regexp.MustCompile(`^([0-9a-fA-F]{2})*$`),
@@ -61,12 +51,9 @@ var forms = map[string]*regexp.Regexp{
 	"language":      regexp.MustCompile(`^[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*$`),
 }
 
-// floatForm is the text of a float or double.
-var floatForm = regexp.MustCompile(`^([+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?|[+-]?INF|NaN)$`)
-
 // init adds the whole-number datatypes to the kinds.
 func init() {
-	for n := range ranges {
+	for n := range xsd.Integers {
 		kinds[rdf.XSD+n] = number
 	}
 }
@@ -90,18 +77,15 @@ func boolean(t rdf.Term) (value, ok bool) {
 	return t.Value == "true" || t.Value == "1", forms["boolean"].MatchString(t.Value)
 }
 
-// wholeForm is the text of a whole number.
-var wholeForm = regexp.MustCompile(`^[+-]?\d+$`)
-
 // valid tells whether a literal's text fits its datatype. Datatypes that are not known are not checked.
 func valid(t rdf.Term) bool {
 	n, ok := strings.CutPrefix(t.Datatype, rdf.XSD)
 	if !ok {
 		return true
 	}
-	if limits, whole := ranges[n]; whole {
+	if limits, whole := xsd.Integers[n]; whole {
 		v, ok := new(big.Int).SetString(strings.TrimPrefix(t.Value, "+"), 10)
-		return ok && wholeForm.MatchString(t.Value) && inside(v, limits)
+		return ok && xsd.WholeForm.MatchString(t.Value) && inside(v, limits)
 	}
 	if re, ok := forms[n]; ok && !re.MatchString(t.Value) {
 		return false
@@ -110,7 +94,7 @@ func valid(t rdf.Term) bool {
 		return !strings.HasSuffix(t.Value, "P") && !strings.HasSuffix(t.Value, "T")
 	}
 	if k := kinds[t.Datatype]; k == moment || k == day || k == clock {
-		_, _, ok := timeOf(t.Value, k)
+		_, _, ok := timeOf(t)
 		return ok
 	}
 	return true
@@ -130,28 +114,9 @@ func inside(v *big.Int, limits [2]string) bool {
 	return true
 }
 
-// layouts are the texts of dates and times, without their zone.
-var layouts = map[kind]string{moment: "2006-01-02T15:04:05", day: "2006-01-02", clock: "15:04:05"}
-
 // timeOf reads a date or time, and tells whether it has a zone.
-func timeOf(v string, k kind) (at time.Time, zoned, ok bool) {
-	next := k == moment && strings.Contains(v, "T24:00:00")
-	if next {
-		v = strings.Replace(v, "T24:00:00", "T00:00:00", 1)
-	}
-	if t, err := time.Parse(layouts[k], v); err == nil {
-		return plusDay(t, next), false, true
-	}
-	t, err := time.Parse(layouts[k]+"Z07:00", v)
-	return plusDay(t, next), true, err == nil
-}
-
-// plusDay moves a time that was written as 24:00 to the next day.
-func plusDay(t time.Time, next bool) time.Time {
-	if next {
-		return t.AddDate(0, 0, 1)
-	}
-	return t
+func timeOf(t rdf.Term) (at *big.Rat, zoned, ok bool) {
+	return xsd.Time(strings.TrimPrefix(t.Datatype, rdf.XSD), t.Value)
 }
 
 // compare orders two literals. They are not comparable when their datatypes do not go together, when the text of one
@@ -177,9 +142,9 @@ func compare(a, b rdf.Term) (int, bool) {
 		y, _ := boolean(b)
 		return strings.Compare(strconv.FormatBool(x), strconv.FormatBool(y)), true
 	case moment, day, clock:
-		x, zx, _ := timeOf(a.Value, ka)
-		y, zy, _ := timeOf(b.Value, kb)
-		return x.Compare(y), zx == zy
+		x, zx, _ := timeOf(a)
+		y, zy, _ := timeOf(b)
+		return x.Cmp(y), zx == zy
 	}
 	return 0, false
 }

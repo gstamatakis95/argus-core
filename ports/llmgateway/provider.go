@@ -3,8 +3,9 @@
 // A provider is a typed Go value registered in code. It implements the capability interfaces it supports
 // (Generator, Streamer, Embedder, Decider). An out-of-process plug-in that serves argus.llmgateway.v1.ProviderService
 // is wrapped by Plugin and works the same way. Each call passes the hook chain: BeforeRequest may change the request
-// or answer it (a cache), AfterResponse sees the answer (ledger, telemetry). OnToolCall sees each tool use the model
-// asks for. OnError decides whether to retry or fall back to the next provider of the route.
+// or answer it (a cache), AfterResponse sees the answer (ledger, telemetry) and AfterBrokenStream what a stream that
+// broke off has used. OnToolCall sees each tool use the model asks for. OnError decides whether to retry or fall back
+// to the next provider of the route.
 package llmgateway
 
 import (
@@ -23,7 +24,8 @@ type Generator interface {
 	Generate(ctx context.Context, req *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error)
 }
 
-// Streamer answers chat requests as a stream of events. The last event carries the full response.
+// Streamer answers chat requests as a stream of events. The last event carries the full response. A stream that breaks
+// off ends with an error instead, a *BrokenStream when the provider knows what it has used.
 type Streamer interface {
 	Stream(ctx context.Context, req *gatewayv1.GenerateRequest, emit func(*gatewayv1.StreamEvent) error) error
 }

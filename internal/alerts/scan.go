@@ -4,11 +4,15 @@ package alerts
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"slices"
 	"sort"
-	"strconv"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
@@ -37,10 +41,10 @@ type hearer struct {
 // watchHit tells whether a watch covers an event.
 func (l *look) watchHit(w store.Row, ev *event, path []string) bool {
 	k, t := store.Str(w, "target_kind"), store.Str(w, "target_id")
-	ids := ev.entIDs()
 	switch k {
 	case "entity":
-		return ids[t] || (t == ev.ObjectID && t != "" && store.Str(w, "scope") == "all" && ev.Event != "added")
+		return l.about(ev, t) || (t != "" && l.resolveEntity(k, t) == ev.ObjectID && store.Str(w, "scope") == "all" &&
+			ev.Event != "added")
 	case "class":
 		return slices.Contains(path, t)
 	case "property":
@@ -59,6 +63,17 @@ func (ev *event) entIDs() map[string]bool {
 	return map[string]bool{ev.EntityID: true}
 }
 
+// about tells whether an event is about a watched entity, or about the one it was merged into.
+func (l *look) about(ev *event, t string) bool {
+	ids := ev.entIDs()
+	return ids[t] || ids[l.resolveEntity("entity", t)]
+}
+
+// isState tells whether an event is a state that every scan checks, rather than news from the log.
+func isState(name string) bool {
+	return name == "conflict" || name == "expiring" || name == "expired"
+}
+
 // covers tells whether a watch covers an event: its target, its kinds, its start and its scope.
 func (l *look) covers(w store.Row, ev *event, path []string) bool {
 	if !l.watchHit(w, ev, path) {
@@ -67,8 +82,7 @@ func (l *look) covers(w store.Row, ev *event, path []string) bool {
 	if kinds := store.Strings(w, "kinds"); len(kinds) > 0 && !slices.Contains(kinds, ev.Kind) {
 		return false
 	}
-	state := ev.Event == "conflict" || ev.Event == "expiring" || ev.Event == "expired"
-	if !state && store.Str(w, "created_at") > ev.At {
+	if !isState(ev.Event) && store.Str(w, "created_at") > ev.At {
 		return false
 	}
 	k := store.Str(w, "target_kind")
@@ -96,8 +110,8 @@ func (l *look) watchWhy(w store.Row, ev *event, path []string, ent store.Row) (m
 	} else if k == "entity" {
 		label = nameOr(ent)
 	}
-	if k == "entity" && t == ev.ObjectID && !ev.entIDs()[t] {
-		label = nameOr(l.ents[t])
+	if k == "entity" && !l.about(ev, t) {
+		label = nameOr(l.resolve(t))
 	}
 	text := "You watch " + label
 	if k == "class" {
@@ -239,10 +253,13 @@ func (a *Alerts) deliver(ctx context.Context, events []*event, l *look) (map[str
 			continue
 		}
 		have[k] = true
-		if err := a.raise(ctx, w.ev, w.h); err != nil {
+		fresh, err := a.raise(ctx, w.ev, w.h)
+		if err != nil {
 			return nil, err
 		}
-		made[w.ev.Kind]++
+		if fresh {
+			made[w.ev.Kind]++
+		}
 	}
 	return made, nil
 }
@@ -271,15 +288,10 @@ func (a *Alerts) raised(ctx context.Context, events []*event) (map[string]bool, 
 	return have, nil
 }
 
-// raise writes one alert and its notification.
-func (a *Alerts) raise(ctx context.Context, ev *event, h hearer) error {
-	aid := textutil.NewID("alr")
-	actor := firstNonEmpty(ev.By, "Change alerts")
-	nid, err := a.team.Notify(ctx, Notification{Member: h.member, Kind: "alert", Text: ev.Title,
-		Link: "#/alerts/" + aid, Actor: actor})
-	if err != nil {
-		return err
-	}
+// raise writes one alert and its notification, both or neither. It returns false when another process raised the same
+// alert first, and then notifies nobody.
+func (a *Alerts) raise(ctx context.Context, ev *event, h hearer) (bool, error) {
+	aid, nid := textutil.NewID("alr"), textutil.NewID("not")
 	payload := map[string]any{}
 	for k, v := range ev.Payload {
 		payload[k] = v
@@ -289,12 +301,22 @@ func (a *Alerts) raise(ctx context.Context, ev *event, h hearer) error {
 	for i, w := range h.why {
 		why[i] = w
 	}
-	_, err = a.st.Insert(ctx, AlertRows, store.Row{"id": aid, "member": h.member, "kind": ev.Kind,
-		"event": ev.Event, "title": ev.Title, "fact_id": nullable(ev.FactID),
-		"other_fact_id": nullable(ev.OtherFactID), "entity_id": nullable(ev.EntityID),
-		"property_id": nullable(ev.PropertyID), "payload": payload, "why": why, "dedupe": ev.Dedupe,
-		"notification_id": nid, "state": "open", "event_at": ev.At})
-	return err
+	err := a.st.InTx(ctx, func(ctx context.Context) error {
+		if _, err := a.st.Insert(ctx, AlertRows, store.Row{"id": aid, "member": h.member, "kind": ev.Kind,
+			"event": ev.Event, "title": ev.Title, "fact_id": nullable(ev.FactID),
+			"other_fact_id": nullable(ev.OtherFactID), "entity_id": nullable(ev.EntityID),
+			"property_id": nullable(ev.PropertyID), "payload": payload, "why": why, "dedupe": ev.Dedupe,
+			"notification_id": nid, "state": "open", "event_at": ev.At}); err != nil {
+			return err
+		}
+		_, err := a.team.Notify(ctx, Notification{ID: nid, Member: h.member, Kind: "alert", Text: ev.Title,
+			Link: "#/alerts/" + aid, Actor: firstNonEmpty(ev.By, "Change alerts")})
+		return err
+	})
+	if errors.Is(err, db.ErrDuplicate) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // nullable maps the empty string to nil.
@@ -307,12 +329,18 @@ func nullable(s string) any {
 
 // ScanOptions say how a scan runs: Today moves the clock for end dates, Since replays the version log from a past
 // transaction time (alerts already raised are not raised again), Skip leaves events out, IfChanged skips the scan
-// when nothing was written since the last one.
+// when nothing was written since the last one. A scan with Today or Since raises alerts and closes no fact, and what
+// Skip leaves out is still news for the next scan.
 type ScanOptions struct {
 	Today     string
 	Since     string
 	Skip      []string
 	IfChanged bool
+}
+
+// moved tells whether the scan looks from another moment than now.
+func (o ScanOptions) moved() bool {
+	return o.Today != "" || o.Since != ""
 }
 
 // ScanResult is what a scan did.
@@ -323,15 +351,28 @@ type ScanResult struct {
 	Skipped string
 }
 
-// stamp is the newest version, the day and the number of open contradictions, which say whether anything
-// changed since the last scan.
+// stamp is the newest version, the day, the open contradictions, the watches and the preferences, which say whether
+// a scan can find anything the last one did not. It is read on every look at the bell, so it stays a few small reads.
 func (a *Alerts) stamp(ctx context.Context) (string, error) {
 	n, err := a.newest(ctx)
 	if err != nil {
 		return "", err
 	}
-	c, err := a.openConflicts(ctx)
-	return n + "|" + bitemporal.Today() + "|" + strconv.Itoa(c), err
+	open, err := a.openConflicts(ctx)
+	if err != nil {
+		return "", err
+	}
+	watches, err := a.st.Rows(ctx, Watches, store.Query{Order: []expr.Order{expr.Asc("id")}})
+	if err != nil {
+		return "", err
+	}
+	prefs, err := a.st.Rows(ctx, Prefs, store.Query{Order: []expr.Order{expr.Asc("member")}})
+	if err != nil {
+		return "", err
+	}
+	h := sha256.New()
+	err = json.NewEncoder(h).Encode([]any{n, a.sh.clock()[:10], open, watches, prefs})
+	return hex.EncodeToString(h.Sum(nil)), err
 }
 
 // Scan finds what changed since the last scan and tells the people concerned. It remembers the state from before
@@ -340,67 +381,93 @@ func (a *Alerts) Scan(ctx context.Context, o ScanOptions) (ScanResult, error) {
 	if store.ViewOf(ctx) != nil {
 		return ScanResult{Skipped: "looking at the past"}, nil
 	}
-	if o.Today != "" {
-		t, err := bitemporal.NormTime(o.Today)
+	for _, at := range []*string{&o.Today, &o.Since} {
+		t, err := bitemporal.NormTime(*at)
 		if err != nil {
 			return ScanResult{}, invalid("%v", err)
 		}
-		o.Today = t
+		*at = t
 	}
-	a.sh.mu.Lock()
-	defer a.sh.mu.Unlock()
-	sc := a.st.Scope()
+	at := a.sh.of(a.st.Scope())
+	at.mu.Lock()
+	defer at.mu.Unlock()
 	s, err := a.stamp(ctx)
 	if err != nil {
 		return ScanResult{}, err
 	}
-	if o.IfChanged && a.sh.seen[sc] == s {
+	if o.IfChanged && !o.moved() && at.last.stamp == s && (at.last.due == "" || a.sh.clock() < at.last.due) {
 		return ScanResult{Skipped: "nothing new"}, nil
 	}
-	res, err := a.scan(ctx, o)
-	if err == nil {
-		a.sh.seen[sc] = s
-	}
-	return res, err
-}
-
-// scan runs one scan under the lock.
-func (a *Alerts) scan(ctx context.Context, o ScanOptions) (ScanResult, error) {
 	l, err := a.lookups(ctx)
 	if err != nil {
 		return ScanResult{}, err
 	}
-	events, err := a.expiries(ctx, l, o.Today)
+	res, whole, err := a.scan(ctx, l, o)
+	if err == nil && whole && !o.moved() {
+		at.last = seen{stamp: s, due: l.due}
+	}
+	return res, err
+}
+
+// scan runs one scan under the lock and tells whether it was whole, with no news left out or still to be read.
+func (a *Alerts) scan(ctx context.Context, l *look, o ScanOptions) (ScanResult, bool, error) {
+	events, read, err := a.found(ctx, l, o)
 	if err != nil {
-		return ScanResult{}, err
+		return ScanResult{}, false, err
 	}
-	logged, err := a.fromLog(ctx, l, o.Since)
-	if err != nil {
-		return ScanResult{}, err
-	}
-	open, err := a.conflicts(ctx, l)
-	if err != nil {
-		return ScanResult{}, err
-	}
-	events, err = a.tidy(ctx, append(append(events, logged...), open...), l)
-	if err != nil {
-		return ScanResult{}, err
-	}
-	kept := events[:0:0]
-	for _, e := range events {
-		if !slices.Contains(o.Skip, e.Event) {
-			kept = append(kept, e)
-		}
-	}
+	kept, whole := leaveOut(events, o.Skip)
+	whole = whole && !read.behind
 	made := map[string]int{}
 	if len(l.members) > 0 {
 		if made, err = a.deliver(ctx, kept, l); err != nil {
-			return ScanResult{}, err
+			return ScanResult{}, false, err
+		}
+	}
+	if !o.moved() {
+		if err := a.closeEnded(ctx, kept); err != nil {
+			return ScanResult{}, false, err
+		}
+	}
+	if read.cursor != nil && whole {
+		if err := a.st.KVSet(ctx, cursorKey, *read.cursor); err != nil {
+			return ScanResult{}, false, err
 		}
 	}
 	n := 0
 	for _, v := range made {
 		n += v
 	}
-	return ScanResult{Events: len(kept), Alerts: n, ByKind: made}, nil
+	return ScanResult{Events: len(kept), Alerts: n, ByKind: made}, whole, nil
+}
+
+// found collects the events of a scan, and how far it read the log.
+func (a *Alerts) found(ctx context.Context, l *look, o ScanOptions) ([]*event, progress, error) {
+	events, err := a.expiries(ctx, l, firstNonEmpty(o.Today, a.sh.clock()))
+	if err != nil {
+		return nil, progress{}, err
+	}
+	logged, read, err := a.fromLog(ctx, l, o.Since)
+	if err != nil {
+		return nil, progress{}, err
+	}
+	open, err := a.conflicts(ctx, l)
+	if err != nil {
+		return nil, progress{}, err
+	}
+	events, err = a.tidy(ctx, append(append(events, logged...), open...), l)
+	return events, read, err
+}
+
+// leaveOut drops the events of some names and tells whether all news from the log stayed. States come back with the
+// next scan by themselves.
+func leaveOut(events []*event, skip []string) ([]*event, bool) {
+	kept, whole := events[:0:0], true
+	for _, e := range events {
+		if !slices.Contains(skip, e.Event) {
+			kept = append(kept, e)
+			continue
+		}
+		whole = whole && isState(e.Event)
+	}
+	return kept, whole
 }

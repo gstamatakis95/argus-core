@@ -130,6 +130,21 @@ func (s *Service) GetOntology(ctx context.Context, req *connect.Request[registry
 	return connect.NewResponse(&registryv1.GetOntologyResponse{Ontology: out}), nil
 }
 
+// OntologyKeys gives each of some valid times a key. GetOntology answers the same for two times with one key, as long
+// as nobody changes the ontology. It is for callers in this process that look at many times.
+func (s *Service) OntologyKeys(ctx context.Context, sc *commonv1.Scope, at []*commonv1.TimePoint) ([]string, error) {
+	st, err := s.storeFor(ctx, sc)
+	if err != nil {
+		return nil, err
+	}
+	days := make([]string, len(at))
+	for i, p := range at {
+		days[i] = Point(p).ValidAt
+	}
+	keys, err := st.keysOf(ctx, days)
+	return keys, rpcErr(err)
+}
+
 // elementResponse writes one element.
 func elementResponse(el Element, resolved string, tags map[string]ReviewTag) *registryv1.GetElementResponse {
 	out := &registryv1.GetElementResponse{ResolvedId: resolved}
@@ -399,23 +414,21 @@ func touches(ctx context.Context, st *Store, csID, element string) bool {
 		return false
 	}
 	for _, op := range ops {
-		if contains(Touched(op), element) || contains(strList(op, "remove"), element) {
+		if contains(reached(op), element) {
 			return true
-		}
-		elems, _ := op["elements"].([]any)
-		for _, e := range elems {
-			if m, ok := e.(map[string]any); ok && str(m, "id") == element {
-				return true
-			}
 		}
 	}
 	return false
 }
 
-// Diff compares two versions element by element (to defaults to the latest).
+// Diff compares two versions element by element. from is required, as the REST route requires it, and to defaults to
+// the latest.
 func (s *Service) Diff(ctx context.Context, req *connect.Request[registryv1.DiffRequest]) (
 	*connect.Response[registryv1.DiffResponse], error) {
 	m := req.Msg
+	if m.GetFrom() == nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("from is required"))
+	}
 	st, err := s.storeFor(ctx, m.GetScope())
 	if err != nil {
 		return nil, err

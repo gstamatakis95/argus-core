@@ -34,6 +34,9 @@ var RoleHelp = map[string]string{
 	"admin": "Also manages people, roles and access tokens",
 }
 
+// membersLock names the lock that changes to the team take turns under, so that names stay unique and an admin is left.
+const membersLock = "members"
+
 // Kinds are the kinds of target a comment or assignment may be about.
 var Kinds = []string{"fact", "entity", "class", "property", "proposal", "document"}
 
@@ -77,6 +80,24 @@ func (r *Review) Member(ctx context.Context, name string) (store.Row, error) {
 		}
 	}
 	return nil, nil
+}
+
+// teamName is a member's name as the team writes it. The name of someone who is not on the team stays as it is given.
+func (r *Review) teamName(ctx context.Context, name string) (string, error) {
+	m, err := r.Member(ctx, name)
+	if err != nil || m == nil {
+		return name, err
+	}
+	return store.Str(m, "name"), nil
+}
+
+// onTeam is a member's name as the team writes it, and an error for someone who is not on the team.
+func (r *Review) onTeam(ctx context.Context, name string) (string, error) {
+	m, err := r.Member(ctx, name)
+	if err != nil || m == nil {
+		return "", firstErr(err, invalid("“%s” is not on the team", name))
+	}
+	return store.Str(m, "name"), nil
 }
 
 // MemberByToken finds the active member a token belongs to, nil when there is none.
@@ -126,22 +147,26 @@ func (r *Review) AddMember(ctx context.Context, name, role, email, actor string)
 	if name == "" || Rank(role) < 0 {
 		return nil, invalid("a name and one of these roles are required: %s", strings.Join(Roles, ", "))
 	}
-	all, err := r.rows(ctx, Members, nil)
-	if err != nil {
-		return nil, err
-	}
-	for _, m := range all {
-		if strings.EqualFold(store.Str(m, "name"), name) {
-			return nil, invalid("“%s” is already on the team", name)
-		}
-	}
-	if len(all) == 0 {
-		role = "admin"
-	}
 	token := newToken()
 	ctx = r.acting(ctx, actor, "add member")
-	id, err := r.st.Insert(ctx, Members, store.Row{"name": name, "email": strings.TrimSpace(email), "role": role,
-		"token_hash": hashToken(token), "active": true})
+	var id string
+	err := r.st.Exclusive(ctx, membersLock, func(ctx context.Context) error {
+		all, err := r.rows(ctx, Members, nil)
+		if err != nil {
+			return err
+		}
+		for _, m := range all {
+			if strings.EqualFold(store.Str(m, "name"), name) {
+				return invalid("“%s” is already on the team", name)
+			}
+		}
+		if len(all) == 0 {
+			role = "admin"
+		}
+		id, err = r.st.Insert(ctx, Members, store.Row{"name": name, "email": strings.TrimSpace(email), "role": role,
+			"token_hash": hashToken(token), "active": true})
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -161,19 +186,23 @@ type MemberPatch struct {
 
 // PatchMember changes a member's role, activity or e-mail. The team keeps at least one admin.
 func (r *Review) PatchMember(ctx context.Context, id string, p MemberPatch, actor string) (store.Row, error) {
-	m, err := r.st.Get(ctx, Members, id)
-	if err != nil {
-		return nil, err
-	}
-	if m == nil {
-		return nil, notFound(id)
-	}
-	vals, err := r.memberVals(ctx, m, p)
-	if err != nil {
-		return nil, err
-	}
 	ctx = r.acting(ctx, actor, "patch member")
-	if _, err := r.update(ctx, Members, expr.Eq("id", id), vals); err != nil {
+	var m, vals store.Row
+	err := r.st.Exclusive(ctx, membersLock, func(ctx context.Context) error {
+		var err error
+		if m, err = r.st.Get(ctx, Members, id); err != nil {
+			return err
+		}
+		if m == nil {
+			return notFound(id)
+		}
+		if vals, err = r.memberVals(ctx, m, p); err != nil {
+			return err
+		}
+		_, err = r.update(ctx, Members, expr.Eq("id", id), vals)
+		return err
+	})
+	if err != nil {
 		return nil, err
 	}
 	if p.Role != nil && *p.Role != store.Str(m, "role") {
@@ -243,20 +272,24 @@ func (r *Review) event(ctx context.Context, kind, actor, text, link, target stri
 
 // notify tells a member something, unless the member did it or is not on the team.
 func (r *Review) notify(ctx context.Context, member, kind, text, link, actor string) error {
-	if member == "" || member == actor {
+	if member == "" || strings.EqualFold(member, actor) {
 		return nil
 	}
 	m, err := r.Member(ctx, member)
 	if err != nil || m == nil {
 		return err
 	}
-	_, err = r.st.Insert(ctx, Notifications, store.Row{"member": member, "kind": kind, "text": text, "link": link,
-		"actor": actor, "read": false})
+	_, err = r.st.Insert(ctx, Notifications, store.Row{"member": store.Str(m, "name"), "kind": kind, "text": text,
+		"link": link, "actor": actor, "read": false})
 	return err
 }
 
 // Notifications lists a member's notifications, newest first.
 func (r *Review) Notifications(ctx context.Context, member string) ([]store.Row, error) {
+	member, err := r.teamName(ctx, member)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := r.rows(ctx, Notifications, expr.Eq("member", member))
 	if err != nil {
 		return nil, err
@@ -309,8 +342,8 @@ func (r *Review) SetOwner(ctx context.Context, target, owner, actor string) erro
 		return notFound(target)
 	}
 	if owner != "" {
-		if m, err := r.Member(ctx, owner); err != nil || m == nil {
-			return firstErr(err, invalid("“%s” is not on the team", owner))
+		if owner, err = r.onTeam(ctx, owner); err != nil {
+			return err
 		}
 	}
 	ctx = r.acting(ctx, actor, "set owner")
@@ -345,7 +378,7 @@ func firstErr(errs ...error) error {
 }
 
 // OpenAssignments lists the open assignments, newest first. One closes itself once its fact or entity has been
-// reviewed or its fact is gone.
+// reviewed or its fact is gone. A look at the past leaves those out and writes nothing.
 func (r *Review) OpenAssignments(ctx context.Context) ([]store.Row, error) {
 	rows, err := r.rows(ctx, Assignments, expr.Eq("status", "open"))
 	if err != nil || len(rows) == 0 {
@@ -360,11 +393,15 @@ func (r *Review) OpenAssignments(ctx context.Context) ([]store.Row, error) {
 	if err != nil {
 		return nil, err
 	}
+	past := store.ViewOf(ctx) != nil
 	var keep []store.Row
 	for _, a := range rows {
 		k, id := store.Str(a, "target_kind"), store.Str(a, "target_id")
 		reviewed := tags[id] != "" && tags[id] != "UNREVIEWED"
 		if (k == "fact" || k == "entity") && (reviewed || gone[id]) {
+			if past {
+				continue
+			}
 			if _, err := r.update(ctx, Assignments, expr.Eq("id", store.Str(a, "id")), store.Row{"status": "done",
 				"done_at": store.Now()}); err != nil {
 				return nil, err
@@ -400,12 +437,14 @@ func (r *Review) goneFacts(ctx context.Context, rows []store.Row) (map[string]bo
 // Assign hands targets to a member (or takes them back with no assignee) and returns how many it moved.
 func (r *Review) Assign(ctx context.Context, targets []TagTarget, assignee, note, actor string) (int, error) {
 	if assignee != "" {
-		if m, err := r.Member(ctx, assignee); err != nil || m == nil {
-			return 0, firstErr(err, invalid("“%s” is not on the team", assignee))
+		var err error
+		if assignee, err = r.onTeam(ctx, assignee); err != nil {
+			return 0, err
 		}
 	}
 	ctx = r.acting(ctx, actor, "assign")
 	done := 0
+	var first TagTarget
 	for _, t := range targets {
 		if !slices.Contains(Kinds, t.Kind) || t.ID == "" {
 			continue
@@ -420,12 +459,15 @@ func (r *Review) Assign(ctx context.Context, targets []TagTarget, assignee, note
 				return 0, err
 			}
 		}
+		if done == 0 {
+			first = t
+		}
 		done++
 	}
 	if done == 0 || assignee == "" {
 		return done, nil
 	}
-	return done, r.toldAssigned(ctx, targets[0], done, assignee, note, actor)
+	return done, r.toldAssigned(ctx, first, done, assignee, note, actor)
 }
 
 // toldAssigned records an assignment in the feed and tells the assignee.
@@ -505,24 +547,21 @@ func (r *Review) Comment(ctx context.Context, kind, target, body, thread, actor 
 	if text == "" || !slices.Contains(Kinds, kind) {
 		return nil, invalid("write something first")
 	}
-	var root store.Row
-	if thread != "" {
-		var err error
-		if root, err = r.st.Get(ctx, Comments, thread); err != nil {
-			return nil, err
-		}
-		if root == nil || store.Str(root, "target_id") != target {
-			return nil, notFound(thread)
-		}
+	root, err := r.rootOf(ctx, thread, target)
+	if err != nil {
+		return nil, err
 	}
 	mentioned, err := r.mentions(ctx, text)
 	if err != nil {
 		return nil, err
 	}
+	if actor, err = r.teamName(ctx, actor); err != nil {
+		return nil, err
+	}
 	cid := textutil.NewID("com")
-	tid := thread
-	if tid == "" {
-		tid = cid
+	tid := cid
+	if root != nil {
+		tid = store.Str(root, "id")
 	}
 	ctx = r.acting(ctx, actor, "comment")
 	row := store.Row{"id": cid, "target_kind": kind, "target_id": target, "thread_id": tid, "body": text,
@@ -540,6 +579,27 @@ func (r *Review) Comment(ctx context.Context, kind, target, body, thread, actor 
 		return nil, err
 	}
 	return r.st.Get(ctx, Comments, cid)
+}
+
+// rootOf is the first comment of the thread that a reply joins, nil for a new thread. The thread may be named by any
+// of its comments.
+func (r *Review) rootOf(ctx context.Context, thread, target string) (store.Row, error) {
+	if thread == "" {
+		return nil, nil
+	}
+	root, err := r.st.Get(ctx, Comments, thread)
+	if err != nil {
+		return nil, err
+	}
+	if tid := store.Str(root, "thread_id"); root != nil && tid != thread {
+		if root, err = r.st.Get(ctx, Comments, tid); err != nil {
+			return nil, err
+		}
+	}
+	if root == nil || store.Str(root, "target_id") != target {
+		return nil, notFound(thread)
+	}
+	return root, nil
 }
 
 // mentions are the team members a text mentions, in the order first mentioned.

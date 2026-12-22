@@ -59,8 +59,11 @@ func (r *Rand) GetRandBits(k int) uint64 {
 	return hi<<32 | lo
 }
 
-// below is _randbelow(n): a uniform integer in [0, n) by rejection.
+// below is _randbelow(n): a uniform integer in [0, n) by rejection. It panics where Python raises, on an empty range.
 func (r *Rand) below(n int) int {
+	if n <= 0 {
+		panic("pyrand: a draw from an empty range")
+	}
 	k := bits.Len64(uint64(n))
 	x := r.GetRandBits(k)
 	for x >= uint64(n) {
@@ -97,9 +100,13 @@ func Shuffle[T any](r *Rand, x []T) {
 	}
 }
 
-// Sample is sample(population, k) as CPython 3.11 and later draw it.
+// Sample is sample(population, k) as CPython 3.11 and later draw it. It panics where Python raises, on a k below zero
+// or above the size of the population.
 func Sample[T any](r *Rand, pop []T, k int) []T {
 	n := len(pop)
+	if k < 0 || k > n {
+		panic("pyrand: a sample larger than the population, or negative")
+	}
 	out := make([]T, k)
 	setsize := 21
 	if k > 5 {

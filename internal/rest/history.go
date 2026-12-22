@@ -5,9 +5,13 @@
 package rest
 
 import (
+	"encoding/base64"
+	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -19,8 +23,48 @@ import (
 type histQuery struct {
 	layer      string
 	humansOnly bool
-	before     int
+	before     *logPlace
 	limit      int
+}
+
+// logPlace is a place in the two logs read as one. Each log numbers its own rows, so a number alone names no place.
+type logPlace struct {
+	at, layer string
+	seq       int64
+}
+
+// placeOf is the place of a log row.
+func placeOf(r store.Row) logPlace {
+	return logPlace{at: store.Str(r, "created_at"), layer: store.Str(r, "layer"), seq: store.Int(r, "seq")}
+}
+
+// row is a row at the place, for logBefore.
+func (p logPlace) row() store.Row {
+	return store.Row{"created_at": p.at, "layer": p.layer, "seq": p.seq}
+}
+
+// String writes the place as next_before gives it.
+func (p logPlace) String() string {
+	return base64.RawURLEncoding.EncodeToString([]byte(p.at + "|" + p.layer + "|" + strconv.FormatInt(p.seq, 10)))
+}
+
+// readPlace reads a next_before, nil when there is none.
+func readPlace(v string) (*logPlace, error) {
+	if v == "" {
+		return nil, nil
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(v)
+	parts := strings.Split(string(raw), "|")
+	if err == nil && len(parts) == 3 {
+		var seq int64
+		if seq, err = strconv.ParseInt(parts[2], 10, 64); err == nil {
+			_, err = bitemporal.Canon(parts[0])
+		}
+		if err == nil {
+			return &logPlace{at: parts[0], layer: parts[1], seq: seq}, nil
+		}
+	}
+	return nil, status(http.StatusUnprocessableEntity, "before must be the next_before of an earlier page")
 }
 
 // histGroup is one folded run of log entries.
@@ -37,7 +81,7 @@ func (g *API) historyRoute(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	before, err := c.qint("before", 0)
+	before, err := readPlace(c.q("before", ""))
 	if err != nil {
 		return nil, err
 	}
@@ -49,14 +93,15 @@ func (g *API) historyRoute(c *call) (any, error) {
 		limit: min(limit, 200)})
 }
 
-// logRows reads both op logs, newest first.
+// logRows reads both op logs from a place on, newest first. It is logBefore the other way round, so every row has one
+// place.
 func (w *wb) logRows(q histQuery) ([]store.Row, error) {
 	var where []expr.Expr
 	if q.humansOnly {
 		where = append(where, expr.Eq("author_kind", "human"))
 	}
-	if q.before > 0 {
-		where = append(where, expr.Lt("seq", q.before))
+	if q.before != nil {
+		where = append(where, expr.Le("created_at", q.before.at))
 	}
 	var out []store.Row
 	if q.layer != "abox" {
@@ -73,14 +118,12 @@ func (w *wb) logRows(q histQuery) ([]store.Row, error) {
 		}
 		out = append(out, a...)
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		a, b := store.Str(out[i], "created_at"), store.Str(out[j], "created_at")
-		if a != b {
-			return a > b
-		}
-		return store.Int(out[i], "seq") > store.Int(out[j], "seq")
-	})
-	return page(out, 0, 2000), nil
+	sort.Slice(out, func(i, j int) bool { return logBefore(out[j], out[i]) })
+	if q.before != nil {
+		from := q.before.row()
+		out = out[sort.Search(len(out), func(i int) bool { return logBefore(out[i], from) }):]
+	}
+	return out, nil
 }
 
 // history is the op log with consecutive entries of one change set or one agent run folded together.
@@ -97,7 +140,7 @@ func (w *wb) history(q histQuery) (map[string]any, error) {
 	for _, cs := range sets {
 		byID[store.Str(cs, "id")] = cs
 	}
-	groups, last := w.fold(rows, byID, q.limit)
+	groups, shown := w.fold(page(rows, 0, maxLogRows), byID, q.limit)
 	if err := w.factTexts(groups); err != nil {
 		return nil, err
 	}
@@ -112,24 +155,26 @@ func (w *wb) history(q histQuery) (map[string]any, error) {
 		items = append(items, g.out)
 	}
 	var next any
-	if len(groups) > 0 && last > 1 && len(groups) >= q.limit {
-		next = last
+	if shown > 0 && shown < len(rows) {
+		next = placeOf(rows[shown-1]).String()
 	}
 	return map[string]any{"items": items, "next_before": next}, nil
 }
 
-// fold groups log rows.
-func (w *wb) fold(rows []store.Row, sets map[string]store.Row, limit int) ([]*histGroup, int64) {
+// maxLogRows is how many log rows one page folds at most.
+const maxLogRows = 2000
+
+// fold groups log rows into at most limit groups and tells how many of the rows are in them.
+func (w *wb) fold(rows []store.Row, sets map[string]store.Row, limit int) ([]*histGroup, int) {
 	var groups []*histGroup
-	var last int64
-	for _, r := range rows {
+	for i, r := range rows {
 		key := groupKey(r)
 		var g *histGroup
 		if len(groups) > 0 && groups[len(groups)-1].key == key {
 			g = groups[len(groups)-1]
 		} else {
 			if len(groups) >= limit {
-				break
+				return groups, i
 			}
 			g = newGroup(r, key, sets)
 			groups = append(groups, g)
@@ -140,9 +185,8 @@ func (w *wb) fold(rows []store.Row, sets map[string]store.Row, limit int) ([]*hi
 			g.entries = append(g.entries, map[string]any{"seq": r["seq"], "text": describeOp(op, w.label),
 				"op": op["op"], "target": firstOf(op, "target", "id", "source"), "author_kind": r["author_kind"]})
 		}
-		last = store.Int(r, "seq")
 	}
-	return groups, last
+	return groups, len(rows)
 }
 
 // groupKey is what folds consecutive entries together.

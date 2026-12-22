@@ -8,6 +8,7 @@ package align
 
 import (
 	"math"
+	"sort"
 	"strconv"
 
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -199,7 +200,7 @@ var Gold = map[string]map[goldKey]map[string]goldSlot{
 	},
 }
 
-// CheckGold lists every term of the labelled set that the vocabularies lack.
+// CheckGold lists every term of the labelled set that the vocabularies lack, sorted.
 func CheckGold(reg *Registry) []string {
 	var out []string
 	for dom, g := range Gold {
@@ -213,6 +214,7 @@ func CheckGold(reg *Registry) []string {
 			}
 		}
 	}
+	sort.Strings(out)
 	return out
 }
 

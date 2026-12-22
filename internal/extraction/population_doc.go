@@ -5,7 +5,9 @@ package extraction
 
 import (
 	"context"
+	"fmt"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 )
@@ -78,7 +80,8 @@ func (pp *Population) unmap(docID, kind, label, context string) {
 	pp.unmapped = append(pp.unmapped, store.Row{"doc_id": docID, "kind": kind, "label": label, "context": context})
 }
 
-// document populates the knowledge base from one document's extraction.
+// document plans what one document's extraction adds to the knowledge base: it asks the backend what it has to and
+// lines up the writes, and writes nothing itself.
 func (pp *Population) document(ctx context.Context, dx *DocExtraction) error {
 	s := &docState{pp: pp, types: map[string]map[string]int{}, surface: map[string]string{}}
 	pp.typesOf(dx, s)
@@ -93,9 +96,7 @@ func (pp *Population) document(ctx context.Context, dx *DocExtraction) error {
 			pp.inferred[k] = true
 		}
 	}
-	if err := pp.mentions(ctx, dx, entOf); err != nil {
-		return err
-	}
+	pp.mentions(dx, entOf)
 	for _, pl := range plans {
 		sid, oid := entOf[pl.sk], ""
 		if pl.ok != "" {
@@ -151,7 +152,8 @@ func (pp *Population) plan(dx *DocExtraction, s *docState) ([]planned, map[strin
 			inferred[k] = need
 		}
 	}
-	for _, f := range dx.Facts {
+	for _, read := range dx.Facts {
+		f := pp.polarised(read)
 		sk := NameKey(f.Subject)
 		sCls := s.docType(sk)
 		isRel, ok := f.HasObject, ""
@@ -267,8 +269,9 @@ func (pp *Population) resolveAll(ctx context.Context, s *docState, plans []plann
 	return entOf, nil
 }
 
-// mentions records where the document names each resolved entity.
-func (pp *Population) mentions(ctx context.Context, dx *DocExtraction, entOf map[string]string) error {
+// mentions records where the document names each resolved entity. A document that is read again keeps the mentions that
+// are the same and loses the ones that are not found any more, unless a part of it could not be read.
+func (pp *Population) mentions(dx *DocExtraction, entOf map[string]string) {
 	var rows []store.Row
 	for _, m := range dx.Mentions {
 		if m.Pronoun {
@@ -283,8 +286,52 @@ func (pp *Population) mentions(ctx context.Context, dx *DocExtraction, entOf map
 				"entity_id": eid, "class_id": cls})
 		}
 	}
-	if len(rows) == 0 {
-		return nil
+	pp.later(func(ctx context.Context) error { return pp.rewrite(ctx, dx, rows) })
+}
+
+// rewrite brings the stored mentions of a document in line with the ones just read.
+func (pp *Population) rewrite(ctx context.Context, dx *DocExtraction, rows []store.Row) error {
+	st := pp.k.Store()
+	return st.InTx(ctx, func(ctx context.Context) error {
+		had, err := st.Rows(ctx, knowledge.Mentions, store.Query{Where: expr.Eq("doc_id", dx.DocID)})
+		if err != nil {
+			return err
+		}
+		fresh, stale := changedMentions(had, rows)
+		if len(stale) > 0 && dx.Failed == 0 {
+			if _, err := st.Delete(ctx, knowledge.Mentions, expr.In("id", stale...)); err != nil {
+				return err
+			}
+		}
+		if len(fresh) == 0 {
+			return nil
+		}
+		return st.InsertMany(ctx, knowledge.Mentions, fresh)
+	})
+}
+
+// changedMentions compares the mentions a document had with the ones just read: the rows that are new, and the ids of
+// those that are there no more.
+func changedMentions(had, read []store.Row) ([]store.Row, []string) {
+	key := func(r store.Row) string {
+		return fmt.Sprint(store.Int(r, "start"), store.Int(r, "end"), store.Str(r, "entity_id"),
+			store.Str(r, "class_id"), store.Str(r, "text"))
 	}
-	return pp.k.Store().InsertMany(ctx, knowledge.Mentions, rows)
+	left := map[string][]string{}
+	for _, r := range had {
+		left[key(r)] = append(left[key(r)], store.Str(r, "id"))
+	}
+	var fresh []store.Row
+	for _, r := range read {
+		if ids := left[key(r)]; len(ids) > 0 {
+			left[key(r)] = ids[1:]
+			continue
+		}
+		fresh = append(fresh, r)
+	}
+	var stale []string
+	for _, k := range sortedKeys(left) {
+		stale = append(stale, left[k]...)
+	}
+	return fresh, stale
 }

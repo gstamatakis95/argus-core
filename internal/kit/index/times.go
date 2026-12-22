@@ -29,24 +29,32 @@ func msOf(v string) (int64, bool) {
 	return 0, false
 }
 
-// Span is a half-open [from, to) as a range value. A missing bound is open, and an interval that opens and closes
-// inside one millisecond is stored as that millisecond.
+// Span is a half-open [from, to) as a range value. A missing bound is open. An interval that ends inside the
+// millisecond it began in, or not after its start at all, is stored as that millisecond and never as an open one.
 func Span(from, to any) map[string]any {
 	a, b := port.ISO(from), port.ISO(to)
 	out := map[string]any{"gte": port.MinT}
 	if a != "" {
 		out["gte"] = a
 	}
-	if b != "" && (a == "" || b > a) {
-		ma, okA := msOf(a)
-		mb, okB := msOf(b)
-		if a != "" && okA && okB && mb <= ma {
-			out["lte"] = a
-		} else {
-			out["lt"] = b
-		}
+	switch {
+	case b == "":
+	case a != "" && !later(a, b):
+		out["lte"] = a
+	default:
+		out["lt"] = b
 	}
 	return out
+}
+
+// later tells whether b is a later millisecond than a, by their text when one of them is not a time.
+func later(a, b string) bool {
+	ma, okA := msOf(a)
+	mb, okB := msOf(b)
+	if okA && okB {
+		return mb > ma
+	}
+	return b > a
 }
 
 // Times are both time axes of a row, as every projected document carries them.

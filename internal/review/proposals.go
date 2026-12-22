@@ -132,6 +132,9 @@ func (r *Review) Propose(ctx context.Context, title, rationale string, ops []reg
 	if err != nil {
 		return nil, nil, err
 	}
+	if actor, err = r.teamName(ctx, actor); err != nil {
+		return nil, nil, err
+	}
 	ctx = r.acting(ctx, actor, "propose")
 	pid, err := r.st.Insert(ctx, Proposals, store.Row{"id": textutil.NewID("tea"), "title": title,
 		"rationale": strings.TrimSpace(rationale), "ops": valid, "status": "open", "author": actor,
@@ -189,8 +192,15 @@ func (r *Review) tellProposal(ctx context.Context, o *registry.Ontology, ops []r
 
 // ProposalsList lists the proposals in a state (every state when empty), newest first, at most 200.
 func (r *Review) ProposalsList(ctx context.Context, state string) ([]store.Row, error) {
+	if err := r.reopen(ctx, Proposals); err != nil {
+		return nil, err
+	}
 	var where expr.Expr
-	if state != "" {
+	switch state {
+	case "":
+	case "open":
+		where = expr.In("status", "open", deciding)
+	default:
 		where = expr.Eq("status", state)
 	}
 	rows, err := r.rows(ctx, Proposals, where)
@@ -198,34 +208,64 @@ func (r *Review) ProposalsList(ctx context.Context, state string) ([]store.Row, 
 		return nil, err
 	}
 	slices.Reverse(rows)
-	return rows[:min(200, len(rows))], nil
+	return shownAll(rows[:min(200, len(rows))]), nil
+}
+
+// Proposal reads one proposal, nil when there is none.
+func (r *Review) Proposal(ctx context.Context, id string) (store.Row, error) {
+	if err := r.reopen(ctx, Proposals); err != nil {
+		return nil, err
+	}
+	p, err := r.st.Get(ctx, Proposals, id)
+	if err != nil || p == nil {
+		return nil, err
+	}
+	return shown(p), nil
+}
+
+// castVote puts a vote among the others of an open proposal and returns the proposal as it was. Votes on one
+// proposal are taken one at a time, since they are kept in one row.
+func (r *Review) castVote(ctx context.Context, pid, vote, actor string) (store.Row, error) {
+	var p store.Row
+	err := r.st.Exclusive(ctx, "vote:"+pid, func(ctx context.Context) error {
+		var err error
+		if p, err = r.st.Get(ctx, Proposals, pid); err != nil {
+			return err
+		}
+		if p == nil {
+			return notFound(pid)
+		}
+		votes := map[string]any{}
+		for k, v := range store.Map(p, "votes") {
+			if !strings.EqualFold(k, actor) {
+				votes[k] = v
+			}
+		}
+		if vote != "none" {
+			votes[actor] = vote
+		}
+		n, err := r.update(ctx, Proposals, expr.And(expr.Eq("id", pid), expr.Eq("status", "open")),
+			store.Row{"votes": votes})
+		if err == nil && n == 0 {
+			return invalid("this proposal is closed")
+		}
+		return err
+	})
+	return p, err
 }
 
 // Vote records a member's vote on an open proposal: approve, changes or none (taking a vote back).
 func (r *Review) Vote(ctx context.Context, pid, vote, actor string) (store.Row, error) {
-	p, err := r.st.Get(ctx, Proposals, pid)
-	if err != nil {
-		return nil, err
-	}
-	if p == nil {
-		return nil, notFound(pid)
-	}
-	if store.Str(p, "status") != "open" {
-		return nil, invalid("this proposal is closed")
-	}
 	if vote != "approve" && vote != "changes" && vote != "none" {
 		return nil, invalid("vote approve, changes or none")
 	}
-	votes := map[string]any{}
-	for k, v := range store.Map(p, "votes") {
-		votes[k] = v
-	}
-	delete(votes, actor)
-	if vote != "none" {
-		votes[actor] = vote
+	actor, err := r.teamName(ctx, actor)
+	if err != nil {
+		return nil, err
 	}
 	ctx = r.acting(ctx, actor, "vote")
-	if _, err := r.update(ctx, Proposals, expr.Eq("id", pid), store.Row{"votes": votes}); err != nil {
+	p, err := r.castVote(ctx, pid, vote, actor)
+	if err != nil {
 		return nil, err
 	}
 	if vote != "none" {
@@ -248,6 +288,9 @@ func (r *Review) Vote(ctx context.Context, pid, vote, actor string) (store.Row, 
 // DecideProposal applies, declines or withdraws an open proposal. Only its author may withdraw it. Applying it
 // fails when none of its ops apply any more.
 func (r *Review) DecideProposal(ctx context.Context, pid, action, note, actor string) (store.Row, error) {
+	if err := r.reopen(ctx, Proposals); err != nil {
+		return nil, err
+	}
 	p, err := r.st.Get(ctx, Proposals, pid)
 	if err != nil {
 		return nil, err
@@ -256,38 +299,50 @@ func (r *Review) DecideProposal(ctx context.Context, pid, action, note, actor st
 		return nil, notFound(pid)
 	}
 	if s := store.Str(p, "status"); s != "open" {
-		return nil, invalid("this proposal is already %s", s)
+		return nil, takenError("this proposal", s)
 	}
-	title, link, author := store.Str(p, "title"), "#/proposals/"+pid, store.Str(p, "author")
+	if actor, err = r.teamName(ctx, actor); err != nil {
+		return nil, err
+	}
 	ctx = r.acting(ctx, actor, "decide proposal")
 	switch action {
 	case "withdraw", "decline":
 		return r.closeProposal(ctx, p, action, note, actor)
 	case "apply":
-	default:
-		return nil, invalid("unknown action %s", action)
+		return r.applyProposal(ctx, p, note, actor)
 	}
-	var ops []registry.Op
-	for _, op := range store.List(p, "ops") {
-		if m, ok := op.(map[string]any); ok {
-			ops = append(ops, m)
-		}
+	return nil, invalid("unknown action %s", action)
+}
+
+// claimProposal gives an open proposal its next status, unless someone else decided it first. It returns what it set.
+func (r *Review) claimProposal(ctx context.Context, p store.Row, status, note, actor string) (store.Row, error) {
+	vals := store.Row{"status": status, "decided_by": actor, "decided_at": store.Now(), "decision_note": note}
+	won, err := r.claim(ctx, Proposals, p, vals)
+	if err != nil || won {
+		return vals, err
 	}
-	res, err := r.HumanOps(ctx, deepCopy(ops), actor, "Proposal “"+title+"” by "+author)
+	now, err := r.st.Get(ctx, Proposals, store.Str(p, "id"))
 	if err != nil {
 		return nil, err
 	}
-	if res["applied"] == 0 {
-		var errs []string
-		for _, f := range res["failed"].([]any) {
-			errs = append(errs, f.(map[string]any)["error"].(string))
-		}
-		return nil, invalid("none of the changes apply any more: %s", strings.Join(errs, "; "))
+	return nil, takenError("this proposal", store.Str(now, "status"))
+}
+
+// applyProposal applies a proposal's ops as a person's edit. When none applies the proposal stays open.
+func (r *Review) applyProposal(ctx context.Context, p store.Row, note, actor string) (store.Row, error) {
+	pid, title, author := store.Str(p, "id"), store.Str(p, "title"), store.Str(p, "author")
+	link := "#/proposals/" + pid
+	claimed, err := r.claimProposal(ctx, p, deciding, note, actor)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.proposedOps(ctx, p, actor)
+	if err != nil {
+		return nil, r.release(ctx, Proposals, p, claimed, err)
 	}
 	version, _ := res["version"].(string)
-	if _, err := r.update(ctx, Proposals, expr.Eq("id", pid), store.Row{"status": "applied", "decided_by": actor,
-		"decided_at": store.Now(), "decision_note": note, "changeset_id": res["changeset_id"],
-		"version_after": version}); err != nil {
+	if err := r.finish(ctx, Proposals, p, claimed, store.Row{"status": "applied",
+		"changeset_id": res["changeset_id"], "version_after": version}); err != nil {
 		return nil, err
 	}
 	if err := r.event(ctx, "proposal", actor, "applied “"+title+"” as version "+version, link, pid); err != nil {
@@ -300,19 +355,41 @@ func (r *Review) DecideProposal(ctx context.Context, pid, action, note, actor st
 	return r.st.Get(ctx, Proposals, pid)
 }
 
+// proposedOps carries out the ops of a proposal and returns what they did. It fails when none applies.
+func (r *Review) proposedOps(ctx context.Context, p store.Row, actor string) (map[string]any, error) {
+	var ops []registry.Op
+	for _, op := range store.List(p, "ops") {
+		if m, ok := op.(map[string]any); ok {
+			ops = append(ops, m)
+		}
+	}
+	res, err := r.HumanOps(ctx, deepCopy(ops), actor, "Proposal “"+store.Str(p, "title")+"” by "+
+		store.Str(p, "author"))
+	if err != nil {
+		return nil, err
+	}
+	if res["applied"] == 0 {
+		var errs []string
+		for _, f := range res["failed"].([]any) {
+			errs = append(errs, f.(map[string]any)["error"].(string))
+		}
+		return nil, invalid("none of the changes apply any more: %s", strings.Join(errs, "; "))
+	}
+	return res, nil
+}
+
 // closeProposal withdraws or declines a proposal.
 func (r *Review) closeProposal(ctx context.Context, p store.Row, action, note, actor string) (store.Row, error) {
 	pid, title, author := store.Str(p, "id"), store.Str(p, "title"), store.Str(p, "author")
 	link := "#/proposals/" + pid
 	status := "declined"
 	if action == "withdraw" {
-		if author != actor {
+		if !strings.EqualFold(author, actor) {
 			return nil, fmt.Errorf("%w: only its author can withdraw a proposal", ErrForbidden)
 		}
 		status = "withdrawn"
 	}
-	if _, err := r.update(ctx, Proposals, expr.Eq("id", pid), store.Row{"status": status, "decided_by": actor,
-		"decided_at": store.Now(), "decision_note": note}); err != nil {
+	if _, err := r.claimProposal(ctx, p, status, note, actor); err != nil {
 		return nil, err
 	}
 	verb := map[string]string{"withdrawn": "withdrew", "declined": "declined"}[status]

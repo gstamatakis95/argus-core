@@ -82,9 +82,14 @@ var Oplog = &store.Table{Name: "oplog", Key: "seq", Serial: true, Unversioned: t
 	"seq", store.Integer, "layer", store.Text, "changeset_id", store.Text, "op", store.JSON, "inverse", store.JSON,
 	"author_kind", store.Text, "author", store.Text, "version", store.Text, "created_at", store.Stamp)}
 
+// FactFolds records what each fold of duplicate facts did, in order, so it can be taken apart.
+var FactFolds = &store.Table{Name: "fact_folds", Key: "seq", Serial: true, Unversioned: true,
+	Index: []string{"survivor_id"}, Columns: store.Cols(
+		"seq", store.Integer, "survivor_id", store.Text, "undo", store.JSON, "created_at", store.Stamp)}
+
 // Tables lists every table of the schema.
 var Tables = []*store.Table{Entities, Mentions, Assertions, Evidence, EntityMerges, FactLinks, EntitySummaries,
-	Oplog}
+	FactFolds, Oplog}
 
 // liveAtTheTime shows a fact that was later superseded as live at a moment it held.
 func liveAtTheTime(r store.Row) {

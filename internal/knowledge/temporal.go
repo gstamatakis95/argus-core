@@ -8,6 +8,7 @@
 package knowledge
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -421,8 +422,15 @@ type resolver struct {
 }
 
 // Resolve reads the valid interval stated in a text, relative to the day of the source (YYYY-MM-DD). exclude lists
-// the fact's own value or object: a time expression inside one of them is the value, not the time the fact held.
+// the fact's own value or object, when they are all that is known of the fact.
 func Resolve(text, refDate string, exclude ...string) Hit {
+	return ResolveFact(text, refDate, Statement{Objects: slices.DeleteFunc(exclude,
+		func(x string) bool { return x == "" })})
+}
+
+// ResolveFact reads the valid interval that a text states for a fact. A time expression inside the fact's own value or
+// object is the value, not the time the fact held, and only wording about this fact ends it.
+func ResolveFact(text, refDate string, s Statement) Hit {
 	if len(refDate) > 10 {
 		refDate = refDate[:10]
 	}
@@ -432,7 +440,7 @@ func Resolve(text, refDate string, exclude ...string) Hit {
 	}
 	r := &resolver{text: []rune(text), ref: ref, ms: allMatches(tExpr, text)}
 	low := []rune(strings.ToLower(text))
-	for _, x := range exclude {
+	for _, x := range s.Objects {
 		if x == "" {
 			continue
 		}
@@ -446,7 +454,9 @@ func Resolve(text, refDate string, exclude ...string) Hit {
 		}
 	}
 	r.durations()
-	r.ended()
+	if cue, over := s.Ended(text); over {
+		r.ended(cue)
+	}
 	if r.hit.ValidFrom != "" && r.hit.ValidTo != "" && r.hit.ValidFrom >= r.hit.ValidTo {
 		return Hit{}
 	}
@@ -603,16 +613,25 @@ func (r *resolver) durations() {
 	r.hit.Rule, r.hit.Phrase = "since", d.m.String()
 }
 
-// ended reads wording that says the fact no longer holds on the day of the statement (or by the stated day).
-func (r *resolver) ended() {
-	e := search(tEnded, string(r.text))
-	if e == nil || r.excluded(e.start()) {
-		return
+// goneSince tells whether a start is when the fact stopped: "as of May, they stopped" and "no longer since March", but
+// not "on Scale since March, no longer needed".
+func (r *resolver) goneSince(cue string) bool {
+	if r.hit.Rule != "since" || strings.HasPrefix(cue, "was ") || strings.HasPrefix(cue, "were ") {
+		return false
 	}
+	text, phrase := Straight(string(r.text)), Straight(r.hit.Phrase)
+	low := strings.ToLower(phrase)
+	return strings.HasPrefix(low, "as ") || strings.HasPrefix(low, "effective") ||
+		strings.Index(text, phrase) > strings.Index(text, cue)
+}
+
+// ended ends the fact on the day of the statement, or by the stated day, for wording that says it no longer holds.
+func (r *resolver) ended(cue string) {
 	h := &r.hit
 	h.Ended = true
 	if h.ValidTo == "" {
-		if h.ValidFrom != "" && (h.Rule == "relative" || h.Rule == "at") && h.ValidFrom <= iso(r.ref) {
+		if h.ValidFrom != "" && (h.Rule == "relative" || h.Rule == "at" || r.goneSince(cue)) &&
+			h.ValidFrom <= iso(r.ref) {
 			h.ValidTo, h.ValidFrom = h.ValidFrom, ""
 		} else {
 			h.ValidTo = iso(r.ref)
@@ -623,5 +642,5 @@ func (r *resolver) ended() {
 	} else {
 		h.Rule = "ended"
 	}
-	h.Phrase = firstNonEmpty(h.Phrase, e.m.String())
+	h.Phrase = firstNonEmpty(h.Phrase, cue)
 }

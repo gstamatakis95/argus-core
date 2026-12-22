@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
@@ -191,6 +193,105 @@ func TestQualityCountsTheVerdicts(t *testing.T) {
 		wrong += b["wrong"].(int)
 	}
 	failIf(t, kept != 4 || wrong != 2, "bands kept %d wrong %d", kept, wrong)
+}
+
+// TestNamesAreKeptAsTheTeamWritesThem hands work, a class and a vote to members named in another case.
+func TestNamesAreKeptAsTheTeamWritesThem(t *testing.T) {
+	e := newEnv(t)
+	facts := e.world()
+	e.team()
+	must(e.r.Assign(e.ctx, []TagTarget{{"fact", facts[0]}}, "tom", "", "Maria"))
+	mine := must(e.r.WorkQueue(e.ctx, QueueQuery{Actor: "Tom", Scope: "mine", Order: "classic"}))
+	failIf(t, mine.Total != 1 || mine.Items[0].Assignee != "Tom", "Tom's queue: %v", mine.Items)
+	failIf(t, len(must(e.r.Notifications(e.ctx, "Tom"))) != 1, "Tom hears of it")
+	e.ok(e.r.SetOwner(e.ctx, "c_plan", " maria ", "George"))
+	own := must(e.r.OwnerMap(e.ctx, must(e.reg.Ontology(e.ctx, ""))))
+	failIf(t, own["c_plan"] != "Maria", "owner %q", own["c_plan"])
+	p, _ := must2(e.r.Propose(e.ctx, "Rename", "", []registry.Op{{"op": "rename", "target": "c_plan",
+		"label": "subscription"}}, "lena"))
+	must(e.r.Vote(e.ctx, store.Str(p, "id"), "changes", "Tom"))
+	p = must(e.r.Vote(e.ctx, store.Str(p, "id"), "approve", "tom"))
+	v := store.Map(p, "votes")
+	failIf(t, store.Str(p, "author") != "Lena" || len(v) != 1 || v["Tom"] != "approve", "one vote each: %v", p)
+}
+
+// TestAReplyToAReplyJoinsTheThread answers the second comment of a thread, which was resolved.
+func TestAReplyToAReplyJoinsTheThread(t *testing.T) {
+	e := newEnv(t)
+	e.world()
+	e.team()
+	acme := e.ids["Acme Corp"]
+	root := must(e.r.Comment(e.ctx, "entity", acme, "One", "", "Maria"))
+	reply := must(e.r.Comment(e.ctx, "entity", acme, "Two", store.Str(root, "id"), "Tom"))
+	must(e.r.Resolve(e.ctx, store.Str(root, "id"), true, "Maria"))
+	must(e.r.Comment(e.ctx, "entity", acme, "Three", store.Str(reply, "id"), "George"))
+	th := must(e.r.Threads(e.ctx, acme))
+	failIf(t, len(th) != 1 || len(th[0].Comments) != 3 || th[0].Resolved, "threads %v", th)
+	_, err := e.r.Comment(e.ctx, "entity", e.ids["Globex"], "Elsewhere", store.Str(reply, "id"), "George")
+	failIf(t, !errors.Is(err, ErrNotFound), "a thread of another target: %v", err)
+}
+
+// TestThePastShowsNoClosedAssignment reads the queue at a past point while an assignment is waiting to be closed.
+func TestThePastShowsNoClosedAssignment(t *testing.T) {
+	e := newEnv(t)
+	facts := e.world()
+	e.team()
+	must(e.r.Assign(e.ctx, []TagTarget{{"fact", facts[0]}, {"fact", facts[1]}}, "Tom", "", "Maria"))
+	must(e.r.Tag(e.ctx, "fact", facts[0], "ACCEPTED", "Tom"))
+	past := store.WithView(e.ctx, bitemporal.Point{TxAt: store.Now()})
+	must(e.r.WorkQueue(past, QueueQuery{Order: "classic"}))
+	open := must(e.r.OpenAssignments(past))
+	failIf(t, len(open) != 1 || store.Str(open[0], "target_id") != facts[1], "open %v", open)
+	n := must(e.r.Store().Count(e.ctx, Assignments, expr.Eq("status", "open")))
+	failIf(t, n != 2, "looking at the past closed an assignment")
+}
+
+// TestTheFeedNamesWhatWasAssigned skips a target of no known kind and tells of the one after it.
+func TestTheFeedNamesWhatWasAssigned(t *testing.T) {
+	e := newEnv(t)
+	e.world()
+	e.team()
+	n := must(e.r.Assign(e.ctx, []TagTarget{{"mapping", "zzz"}, {"entity", e.ids["Acme Corp"]}}, "Tom", "", "Maria"))
+	text := store.Str(must(e.r.Notifications(e.ctx, "Tom"))[0], "text")
+	failIf(t, n != 1 || !strings.Contains(text, "Acme Corp"), "%d: %s", n, text)
+}
+
+// TestNobodysQueueIsEmpty asks for the work of a caller without a name.
+func TestNobodysQueueIsEmpty(t *testing.T) {
+	e := newEnv(t)
+	e.world()
+	q := must(e.r.WorkQueue(e.ctx, QueueQuery{Scope: "mine", Order: "classic"}))
+	failIf(t, q.Total != 0, "%d items are nobody's", q.Total)
+}
+
+// TestEveryOpenItemCountsAsRisk opens two kinds of item on one fact and on one entity.
+func TestEveryOpenItemCountsAsRisk(t *testing.T) {
+	e := newEnv(t)
+	facts := e.world()
+	acme := e.ids["Acme Corp"]
+	for _, it := range [][2]string{{"audit", facts[0]}, {"assertion", facts[0]}, {"retype", acme},
+		{"duplicate", acme}} {
+		e.openItem(it[0], it[1], nil)
+	}
+	why := map[string][]string{}
+	for _, it := range must(e.r.WorkQueue(e.ctx, QueueQuery{Order: "classic", Limit: 200})).Items {
+		why[it.ID] = it.Reasons
+	}
+	failIf(t, !slices.Contains(why[facts[0]], "picked for a spot check"), "fact: %v", why[facts[0]])
+	failIf(t, !slices.Contains(why[acme], "seen under two classes"), "entity: %v", why[acme])
+}
+
+// TestARefusedChangeCannotBeEdited checks that an edit verdict on a refused change teaches no rule.
+func TestARefusedChangeCannotBeEdited(t *testing.T) {
+	e := newEnv(t)
+	for _, kind := range []string{"lock_conflict", "planned_conflict"} {
+		id := e.openItem(kind, "c_plan", map[string]any{"op": map[string]any{"op": "rename", "target": "c_plan",
+			"label": "tier"}})
+		_, _, err := e.r.DecideItem(e.ctx, id, "edit", "Maria", "", EditIn{})
+		failIf(t, !errors.Is(err, ErrInvalid), "%s: %v", kind, err)
+		failIf(t, store.Str(must(e.r.Item(e.ctx, id)), "status") != "open", "%s stays open", kind)
+	}
+	failIf(t, len(must(e.r.ActiveRules(e.ctx, "rejected_op"))) != 0, "a rule was taught")
 }
 
 // must2 is must for calls with two results.

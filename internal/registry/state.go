@@ -18,7 +18,9 @@ import (
 const noLimit int64 = math.MaxInt64
 
 // state is the fold of the log up to seq. An op may say it takes effect in the world on a day. The state is right
-// for a reader whose day is in [from, to), where the same ops have taken effect. It never changes once made.
+// for a reader whose day is in [from, to), where the same ops have taken effect. It never changes once made. The bounds
+// are dates or instants as the ops have them, and a reader's day is always a full instant (see instant), which
+// compares right with both.
 type state struct {
 	o        *Ontology
 	seq      int64
@@ -39,6 +41,32 @@ func stampOf(r store.Row) string {
 // holds tells whether the state is right for a reader on a day.
 func (f *state) holds(day string) bool {
 	return f.from <= day && (f.to == "" || day < f.to)
+}
+
+// around returns the days around a day for which the ontology reads the same: the same ops have taken effect, and the
+// same elements apply.
+func (f *state) around(day string) (from, to string) {
+	from, to = f.from, f.to
+	narrow := func(bound *string) {
+		if deref(bound) == "" {
+			return
+		}
+		switch b := instant(*bound); {
+		case b <= day:
+			from = max(from, b)
+		case to == "" || b < to:
+			to = b
+		}
+	}
+	for _, c := range f.o.Classes {
+		narrow(c.ValidFrom)
+		narrow(c.ValidTo)
+	}
+	for _, p := range f.o.Properties {
+		narrow(p.ValidFrom)
+		narrow(p.ValidTo)
+	}
+	return from, to
 }
 
 // planned tells whether an op of the log names the day it takes effect. What clashes with such an op, or waits for

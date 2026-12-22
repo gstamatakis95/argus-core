@@ -35,14 +35,18 @@ curl -H 'content-type: application/json' localhost:8080/argus.reasoner.v1.Reason
 
 Before anything is saved you see what would follow from it. A statement that causes a contradiction is refused unless you insist. With `dryRun` nothing is saved at all.
 
+Statements can hold for a period. Each is judged at a time when it holds, together with the others that hold then. "Rex is a car" until 2005 and "Rex is a person" from 2005 do not contradict each other, even when nothing can be both at once.
+
+One request can be judged at up to 20 such times. Statements that hold together share one, so a thousand statements that all hold today are fine. Thirty events that never overlap need two requests. The same limit holds when you retract statements.
+
 ## Checking and importing
 
-- **Check data against rules.** `Validate` takes SHACL shapes, such as "every customer uses at least one tool", and lists the entities that break them.
+- **Check data against rules.** `Validate` takes SHACL shapes, such as "every customer uses at least one tool", and lists the entities that break them. When a class and a relation share a label, `sh:class` means the class and `sh:path` the relation. Where both could be meant, use the id.
 - **Import an ontology.** `Import` reads OWL in Turtle or RDF/XML. It reports what it added, and what it had to skip and why.
 
 ## What it does not do
 
-It never says yes without a proof, but it can miss a yes. In a comparison with the HermiT reasoner it missed about 1 in 100, all in statements that mix "only" or "at most" with existence. Counting rules such as "at least two" are not supported.
+It never says yes without a proof, but it can miss a yes. In a comparison with the HermiT reasoner it missed about 1 in 100, all in statements that mix "only" or "at most" with existence. Values are compared by what they mean, so `1` and `01` are the same whole number. Counting rules such as "at least two" are not supported.
 
 ## Read more
 

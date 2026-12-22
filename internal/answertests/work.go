@@ -16,6 +16,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
@@ -116,8 +117,12 @@ func sameQuestion(a, b *pb.Question) bool {
 
 // settle asks a question, and asks again when a model took part and the verdict differs from the baseline's: models
 // vary, so one odd answer is not yet a change. It asks until two verdicts agree, and the most frequent one counts. With
-// an error comes an outcome that only says what was spent.
+// an error comes an outcome that only says what was spent. It is an error when the settings of the tested namespace
+// cannot be read, since the answer would then be one without models that nobody asked for.
 func (s *Service) settle(ctx context.Context, run *pb.Run, q *pb.Question, base pb.Verdict) (*outcome, error) {
+	if err := kset.Known(ctx); err != nil {
+		return &outcome{}, err
+	}
 	spent, tries := run.SpendUsd, []*outcome{}
 	for range maxTries {
 		got, err := s.once(ctx, run, q, spent)

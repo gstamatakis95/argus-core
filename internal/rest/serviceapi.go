@@ -103,7 +103,10 @@ func (g *API) reviewItems(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	where := expr.Eq("status", c.q("status", "open"))
+	if err := w.r.Reopen(w.ctx); err != nil {
+		return nil, err
+	}
+	where := inState(c.q("status", stateOpen))
 	if k := c.q("kind", ""); k != "" {
 		where = expr.And(where, expr.Eq("kind", k))
 	}
@@ -113,6 +116,7 @@ func (g *API) reviewItems(c *call) (any, error) {
 	}
 	rows = page(rows, 0, max(limit, 0))
 	for _, it := range rows {
+		it["status"] = stateOf(it)
 		if err := w.describeRow(it); err != nil {
 			return nil, err
 		}
@@ -195,11 +199,11 @@ func (g *API) mergeOne(c *call) (any, error) {
 	if in.Source == "" || in.Target == "" {
 		return nil, status(http.StatusUnprocessableEntity, "source and target are required")
 	}
-	w, err := g.load(c.ctx)
+	k, err := g.D.K(c.ctx)
 	if err != nil {
 		return nil, err
 	}
-	if err := w.mergeEntity(in.Source, in.Target, in.Reviewer); err != nil {
+	if _, err := k.MergeByPerson(c.ctx, in.Target, []string{in.Source}, in.Reviewer); err != nil {
 		return nil, err
 	}
 	return map[string]any{"merged": in.Source, "into": in.Target}, nil
@@ -215,7 +219,7 @@ func (g *API) retypeEntity(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := k.Retype(c.ctx, c.path("id"), cls, c.q("reviewer", "reviewer")); err != nil {
+	if _, err := k.Retype(c.ctx, c.path("id"), cls, c.reviewer()); err != nil {
 		return nil, err
 	}
 	if _, err := k.Revalidate(c.ctx); err != nil {

@@ -121,9 +121,9 @@ func (h *Handler) Upload(ctx context.Context, st *connect.ClientStream[ingestv1.
 }
 
 // Parse reads a file and writes nothing.
-func (h *Handler) Parse(_ context.Context, r *connect.Request[ingestv1.ParseRequest]) (
+func (h *Handler) Parse(ctx context.Context, r *connect.Request[ingestv1.ParseRequest]) (
 	*connect.Response[ingestv1.ParseResponse], error) {
-	raw, err := parse.Bytes(CleanName(r.Msg.GetFilename()), r.Msg.GetData(), "")
+	raw, err := parse.Bytes(ctx, CleanName(r.Msg.GetFilename()), r.Msg.GetData(), "")
 	if err != nil {
 		return nil, codeOf(err)
 	}
@@ -313,9 +313,9 @@ func (h *Handler) Watch(ctx context.Context, r *connect.Request[ingestv1.WatchRe
 	if poll <= 0 {
 		poll = 500 * time.Millisecond
 	}
-	after := r.Msg.GetAfterSeq()
+	after, log := r.Msg.GetAfterSeq(), &store.Patience{}
 	for {
-		evs, err := g.events(ctx, after, 500)
+		evs, err := g.settledEvents(ctx, log, after, 500)
 		if err != nil {
 			return codeOf(err)
 		}

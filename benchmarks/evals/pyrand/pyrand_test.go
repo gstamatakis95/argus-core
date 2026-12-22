@@ -22,5 +22,24 @@ func TestDrawsMatchPython(t *testing.T) {
 	}
 }
 
+// TestEmptyRangesPanic draws from nothing, where Python raises.
+func TestEmptyRangesPanic(t *testing.T) {
+	for name, draw := range map[string]func(r *Rand){
+		"choice":          func(r *Rand) { Choice(r, []int{}) },
+		"randrange":       func(r *Rand) { r.RandRange(3, 3) },
+		"sample":          func(r *Rand) { Sample(r, []int{1}, 2) },
+		"sample of a lot": func(r *Rand) { Sample(r, make([]int, 90), 91) },
+	} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("%s gave something", name)
+				}
+			}()
+			draw(New(1))
+		}()
+	}
+}
+
 // want is what Python printed.
 const want = "0.8334449827214513 6190 7 [0 1 5 3 6 9 8 4 7 2] [4 25 12 7] 361 0.2590084917154736 11 [6 2 7]"

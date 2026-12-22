@@ -41,6 +41,8 @@ If one clone in a request is refused, none of them is made.
 - The moment is in the future, or before the first record.
 - The namespace is itself still being cloned.
 
+A clone also fails when somebody puts something in the new namespace before the copy begins. What they put there stays.
+
 ## Deleting data
 
 **Deleting or purging a source does not reach the clones that already exist.** If a text has to go everywhere, delete it in each clone too.

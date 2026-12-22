@@ -25,7 +25,8 @@ type agenda struct {
 	views []*dayView
 }
 
-// agenda reads what is planned.
+// agenda reads what is planned. The day of a view is a full instant, so that it compares right with the dates and
+// instants of ops.
 func (s *Store) agenda(ctx context.Context) (*agenda, error) {
 	at := func(day string) (*state, error) { return s.stateAt(ctx, noLimit, day) }
 	a := &agenda{today: bitemporal.Today(), at: at}
@@ -33,7 +34,7 @@ func (s *Store) agenda(ctx context.Context) (*agenda, error) {
 	if err != nil || st.to == "" {
 		return a, err
 	}
-	for day := a.today; ; day = st.to {
+	for day := a.today; ; day = instant(st.to) {
 		if st, err = a.at(day); err != nil {
 			return nil, err
 		}
@@ -46,7 +47,7 @@ func (s *Store) agenda(ctx context.Context) (*agenda, error) {
 
 // include adds the view of a day, and today's when it is the first, with the ops applied so far.
 func (a *agenda) include(day string, applied []Op, author string) error {
-	for _, d := range []string{a.today, day} {
+	for _, d := range []string{a.today, instant(day)} {
 		if slices.ContainsFunc(a.views, func(v *dayView) bool { return v.day == d }) {
 			continue
 		}
@@ -98,7 +99,7 @@ func (a *agenda) admit(op Op, applied []Op, author string) error {
 			return err
 		}
 		if err != nil && (works || clash == nil) {
-			clash = opErr("planned", "clashes with a change planned for %s: %s", v.day, err)
+			clash = opErr("planned", "clashes with a change planned for %s: %s", bitemporal.Day(v.day), err)
 		}
 		if err != nil && works {
 			break

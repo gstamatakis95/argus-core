@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -32,7 +33,7 @@ const (
 // Active keeps the learner of one scope in step with the review log.
 type Active struct {
 	mu     sync.Mutex
-	sig    string
+	sig    signature
 	model  *Learner
 	labels []Labelled
 	known  map[string]bool
@@ -64,18 +65,24 @@ type factRows struct {
 	o     *registry.Ontology
 }
 
-// signature changes whenever a verdict is given or the graph changes.
-func (a *Active) signature(ctx context.Context, r *Review) (string, error) {
+// signature is what the learner has seen: seen changes whenever a verdict is given, stamp whenever the graph does.
+type signature struct {
+	seen  string
+	stamp string
+}
+
+// signature reads the signature of the verdicts and the graph as they are now.
+func (a *Active) signature(ctx context.Context, r *Review) (signature, error) {
 	tags, err := r.tagRows(ctx, "fact")
 	if err != nil {
-		return "", err
+		return signature{}, err
 	}
 	last := ""
 	for _, t := range tags {
 		last = max(last, store.Str(t, "at"))
 	}
 	stamp, err := r.graph.Stamp(ctx)
-	return fmt.Sprintf("%d|%s|%s", len(tags), last, stamp), err
+	return signature{seen: fmt.Sprintf("%d|%s", len(tags), last), stamp: stamp}, err
 }
 
 // readRows reads the agent facts with the class of their subject and whether they clash.
@@ -126,7 +133,8 @@ func (fr *factRows) all() []FactRow {
 
 // Sync takes in the verdicts given since the last call: it records what the service believed about each just
 // before, refits and rewrites the confidence of the unchecked agent facts the refit moved. It is cheap when
-// nothing happened and never runs while the call looks at the past. It returns what changed, nil for nothing.
+// nothing happened and never runs while the call looks at the past. It returns what changed, nil for nothing. The
+// verdicts it remembers as seen are those from before it read them, so one that lands meanwhile is taken in next time.
 func (a *Active) Sync(ctx context.Context, r *Review, force bool) (map[string]any, error) {
 	if store.ViewOf(ctx) != nil || r.graph == nil {
 		return nil, nil
@@ -145,24 +153,21 @@ func (a *Active) Sync(ctx context.Context, r *Review, force bool) (map[string]an
 	if err != nil {
 		return nil, err
 	}
-	delta, err := a.rescore(ctx, r, fr, fresh)
+	delta, wrote, err := a.rescore(ctx, r, fr, fresh)
 	if err != nil {
 		return nil, err
 	}
-	a.sig, err = a.signature(ctx, r)
-	return delta, err
+	if wrote {
+		if sig.stamp, err = r.graph.Stamp(ctx); err != nil {
+			return nil, err
+		}
+	}
+	a.sig = sig
+	return delta, nil
 }
 
 // takeIn records the fresh verdicts, chunk by chunk, with what the model believed just before each, and refits.
 func (a *Active) takeIn(ctx context.Context, r *Review, fr *factRows) ([]string, error) {
-	evs, err := r.st.Rows(ctx, LearnEvents, store.Query{})
-	if err != nil {
-		return nil, err
-	}
-	seen := map[string]bool{}
-	for _, e := range evs {
-		seen[store.Str(e, "fact_id")] = true
-	}
 	edited, err := r.graph.Corrected(ctx)
 	if err != nil {
 		return nil, err
@@ -174,6 +179,25 @@ func (a *Active) takeIn(ctx context.Context, r *Review, fr *factRows) ([]string,
 	audited := map[string]bool{}
 	for _, it := range audits {
 		audited[store.Str(it, "target_id")] = true
+	}
+	var fresh []string
+	err = r.st.Exclusive(ctx, "learn", func(ctx context.Context) error {
+		fresh, err = a.learn(ctx, r, fr, edited, audited)
+		return err
+	})
+	return fresh, err
+}
+
+// learn is the part of takeIn that one process does at a time, so that each verdict is recorded once.
+func (a *Active) learn(ctx context.Context, r *Review, fr *factRows, edited, audited map[string]bool) ([]string,
+	error) {
+	evs, err := r.st.Rows(ctx, LearnEvents, store.Query{})
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	for _, e := range evs {
+		seen[store.Str(e, "fact_id")] = true
 	}
 	verdict, fresh, known := a.verdicts(fr, seen)
 	all := fr.all()
@@ -257,8 +281,9 @@ func (a *Active) record(ctx context.Context, r *Review, fr *factRows, part []str
 	return r.st.InsertMany(ctx, LearnEvents, rows)
 }
 
-// rescore rewrites the confidence the refit moved on the unchecked facts and keeps the snapshot and last delta.
-func (a *Active) rescore(ctx context.Context, r *Review, fr *factRows, fresh []string) (map[string]any, error) {
+// rescore rewrites the confidence the refit moved on the unchecked facts and keeps the snapshot and last delta. It
+// also tells whether it wrote to the graph.
+func (a *Active) rescore(ctx context.Context, r *Review, fr *factRows, fresh []string) (map[string]any, bool, error) {
 	a.pool = a.pool[:0]
 	for _, id := range fr.order {
 		if fr.unchecked(id) {
@@ -279,14 +304,37 @@ func (a *Active) rescore(ctx context.Context, r *Review, fr *factRows, fresh []s
 		}
 	}
 	p, _, _ := a.model.Predict(a.pool)
-	moved := a.moved(fr, p)
-	if err := a.write(ctx, r, fr, moved); err != nil {
-		return nil, err
+	moved, err := a.undecided(ctx, r, a.moved(fr, p))
+	if err != nil {
+		return nil, false, err
+	}
+	if moved, err = a.write(ctx, r, moved); err != nil {
+		return nil, false, err
 	}
 	if len(fresh) == 0 && len(moved) == 0 {
+		return nil, false, nil
+	}
+	delta, err := a.keepDelta(ctx, r, fresh, moved, p)
+	return delta, len(moved) > 0, err
+}
+
+// undecided leaves out the moves of facts that a person decided or locked since the facts were read.
+func (a *Active) undecided(ctx context.Context, r *Review, moved []move) ([]move, error) {
+	if len(moved) == 0 {
 		return nil, nil
 	}
-	return a.keepDelta(ctx, r, fresh, moved, p)
+	facts, err := r.graph.Facts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	now := &factRows{raw: make(map[string]store.Row, len(facts))}
+	for _, f := range facts {
+		now.raw[store.Str(f, "id")] = f
+	}
+	if now.tags, err = r.tagRows(ctx, "fact"); err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(moved, func(m move) bool { return !now.unchecked(m.id) }), nil
 }
 
 // move is one confidence the refit changed.
@@ -312,19 +360,33 @@ func (a *Active) moved(fr *factRows, p []float64) []move {
 	return out
 }
 
-// write writes the moved confidences through the knowledge domain, under the learner's name.
-func (a *Active) write(ctx context.Context, r *Review, fr *factRows, moved []move) error {
+// write writes the moved confidences through the knowledge domain, under the learner's name. It returns the moves that
+// were really made, read back from the facts, since the knowledge domain leaves a fact alone that a person decided
+// just now.
+func (a *Active) write(ctx context.Context, r *Review, moved []move) ([]move, error) {
 	if len(moved) == 0 {
-		return nil
+		return nil, nil
 	}
 	conf := map[string]float64{}
 	ids := make([]string, 0, len(moved))
 	for _, m := range moved {
 		conf[m.id] = m.to
 		ids = append(ids, m.id)
-		fr.raw[m.id]["confidence"] = m.to
 	}
-	return r.graph.Rescore(ctx, conf, ids, LearnerAuthor, "confidence re-scored from review verdicts")
+	if err := r.graph.Rescore(ctx, conf, ids, LearnerAuthor, "confidence re-scored from review verdicts"); err != nil {
+		return nil, err
+	}
+	facts, err := r.graph.Facts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	written := make(map[string]bool, len(moved))
+	for _, f := range facts {
+		id := store.Str(f, "id")
+		to, ok := conf[id]
+		written[id] = ok && f["confidence"] != nil && store.Float(f, "confidence") == to
+	}
+	return slices.DeleteFunc(moved, func(m move) bool { return !written[m.id] }), nil
 }
 
 // keepDelta stores the snapshot of the refit and, after fresh verdicts, what the last one changed.
@@ -391,12 +453,7 @@ func (a *Active) get(ctx context.Context, r *Review, key string) (any, error) {
 
 // set writes a value of the learner's state.
 func (a *Active) set(ctx context.Context, r *Review, key string, value any) error {
-	n, err := r.update(ctx, LearnState, expr.Eq("key", key), store.Row{"value": value})
-	if err != nil || n > 0 {
-		return err
-	}
-	_, err = r.st.Insert(ctx, LearnState, store.Row{"key": key, "value": value})
-	return err
+	return r.upsert(ctx, LearnState, key, store.Row{"value": value})
 }
 
 // group returns the kept and wrong counts of a group.

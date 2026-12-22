@@ -304,9 +304,9 @@ func (h *Handler) Watch(ctx context.Context, r *connect.Request[knowledgev1.Watc
 	if err != nil {
 		return err
 	}
-	after := r.Msg.GetAfterSeq()
+	after, log := r.Msg.GetAfterSeq(), &store.Patience{}
 	for {
-		evs, err := k.Changes(ctx, after, 500)
+		evs, err := k.Changes(ctx, log, after, 500)
 		if err != nil {
 			return codeOf(err)
 		}
@@ -324,11 +324,20 @@ func (h *Handler) Watch(ctx context.Context, r *connect.Request[knowledgev1.Watc
 	}
 }
 
-// Changes reads at most limit ABox changes after a sequence number as events.
-func (k *Knowledge) Changes(ctx context.Context, after int64, limit int) ([]*knowledgev1.FactEvent, error) {
-	rows, err := k.st.Rows(ctx, Oplog, store.Query{Where: expr.And(expr.Eq("layer", "abox"),
-		expr.Gt("seq", after)), Order: []expr.Order{expr.Asc("seq")}, Limit: limit})
-	if err != nil {
+// Changes reads at most limit ABox changes after a sequence number as events. It reads them once the writes under way
+// have ended, so that no change with a lower number appears after them, and waits only when there is something to read.
+// When log runs out of patience there are none, and the next call has them.
+func (k *Knowledge) Changes(ctx context.Context, log *store.Patience, after int64, limit int) (
+	[]*knowledgev1.FactEvent, error) {
+	rows, err := k.logged(ctx, after, 1)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	ok, err := log.Settled(ctx, k.st, func(ctx context.Context) error {
+		rows, err = k.logged(ctx, after, limit)
+		return err
+	})
+	if err != nil || !ok {
 		return nil, err
 	}
 	c, err := k.newConv(ctx)
@@ -345,6 +354,12 @@ func (k *Knowledge) Changes(ctx context.Context, after int64, limit int) ([]*kno
 		out = append(out, ev)
 	}
 	return out, nil
+}
+
+// logged reads at most limit rows of the ABox log after a sequence number.
+func (k *Knowledge) logged(ctx context.Context, after int64, limit int) ([]store.Row, error) {
+	return k.st.Rows(ctx, Oplog, store.Query{Where: expr.And(expr.Eq("layer", "abox"), expr.Gt("seq", after)),
+		Order: []expr.Order{expr.Asc("seq")}, Limit: limit})
 }
 
 // touched fills an event with the fact or entity its op names.

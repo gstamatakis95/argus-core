@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -25,7 +24,7 @@ type EditIn struct {
 }
 
 // statusOf is the item status a decision leaves.
-var statusOf = map[string]string{"accept": "accepted", "reject": "rejected", "edit": "edited"}
+var statusOf = map[string]string{"accept": "accepted", "reject": "rejected", "edit": "edited", "defer": "deferred"}
 
 // isUserError tells whether an error is the caller's (an unknown id, a refused op or a bad value).
 func isUserError(err error) bool {
@@ -43,6 +42,9 @@ func (r *Review) Item(ctx context.Context, id string) (store.Row, error) {
 // DecideItem decides an open review item and returns its new status and what the decision did.
 func (r *Review) DecideItem(ctx context.Context, id, action, reviewer, reason string, edit EditIn) (string,
 	map[string]any, error) {
+	if err := r.reopen(ctx, Items); err != nil {
+		return "", nil, err
+	}
 	it, err := r.st.Get(ctx, Items, id)
 	if err != nil {
 		return "", nil, err
@@ -51,26 +53,46 @@ func (r *Review) DecideItem(ctx context.Context, id, action, reviewer, reason st
 		return "", nil, notFound(id)
 	}
 	if s := store.Str(it, "status"); s != "open" {
-		return "", nil, invalid("item is already %s", s)
+		return "", nil, takenError("this item", s)
 	}
-	if _, ok := statusOf[action]; !ok && action != "defer" {
+	status, ok := statusOf[action]
+	if !ok {
 		return "", nil, invalid("unknown action %s", action)
 	}
-	telemetry.Count("argus.review.decisions", 1, map[string]string{"kind": store.Str(it, "kind"), "action": action})
+	if action == "edit" && refusedKind(store.Str(it, "kind")) {
+		return "", nil, invalid("this change can only be accepted or rejected")
+	}
 	ctx = r.acting(ctx, reviewer, "decide item")
+	vals := store.Row{"status": status, "decided_by": reviewer, "decided_at": store.Now()}
+	if action != "defer" {
+		vals["status"], vals["reason"] = deciding, nullable(reason)
+	}
+	if won, err := r.claim(ctx, Items, it, vals); err != nil || !won {
+		return "", nil, firstErr(err, r.decidedAlready(ctx, id))
+	}
+	telemetry.Count("argus.review.decisions", 1, map[string]string{"kind": store.Str(it, "kind"), "action": action})
 	if action == "defer" {
-		_, err := r.update(ctx, Items, expr.Eq("id", id), store.Row{"status": "deferred", "decided_by": reviewer,
-			"decided_at": store.Now()})
-		return "deferred", map[string]any{}, err
+		return status, map[string]any{}, nil
 	}
 	result, err := r.decideKind(ctx, itemOf(it), action, reviewer, reason, edit)
 	if err != nil {
-		return "", nil, err
+		return "", nil, r.release(ctx, Items, it, vals, err)
 	}
-	status := statusOf[action]
-	_, err = r.update(ctx, Items, expr.Eq("id", id), store.Row{"status": status, "reason": nullable(reason),
-		"decided_by": reviewer, "decided_at": store.Now()})
-	return status, result, err
+	return status, result, r.finish(ctx, Items, it, vals, store.Row{"status": status})
+}
+
+// decidedAlready is the error for an item that someone else decided first.
+func (r *Review) decidedAlready(ctx context.Context, id string) error {
+	it, err := r.st.Get(ctx, Items, id)
+	if err != nil {
+		return err
+	}
+	return takenError("this item", store.Str(it, "status"))
+}
+
+// refusedKind tells whether items of a kind hold an agent's change that was refused.
+func refusedKind(kind string) bool {
+	return kind == "lock_conflict" || kind == "planned_conflict"
 }
 
 // nullable is nil for an empty string.
@@ -84,7 +106,7 @@ func nullable(s string) any {
 // decideKind carries out a decision on an item of its kind.
 func (r *Review) decideKind(ctx context.Context, it knowledge.Item, action, reviewer, reason string, edit EditIn) (
 	map[string]any, error) {
-	if it.Kind == "lock_conflict" || it.Kind == "planned_conflict" {
+	if refusedKind(it.Kind) {
 		return r.decideRefused(ctx, it, action, reviewer, reason)
 	}
 	if err := r.needGraph(); err != nil {

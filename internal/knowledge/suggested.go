@@ -194,8 +194,15 @@ func (k *Knowledge) EndSuggested(ctx context.Context, s Suggested, id, endedOn, 
 			if err := k.commit(ctx, a, reviewer); err != nil {
 				return err
 			}
+			placed, err := k.get(ctx, Assertions, id)
+			if err != nil {
+				return err
+			}
+			if vt := store.Str(placed, "valid_to"); vt != "" && vt < endedOn {
+				endedOn = vt
+			}
 		}
-		if _, err := k.CloseValid(ctx, id, endedOn, s.reason(), ""); err != nil {
+		if _, err := k.closeAt(ctx, id, endedOn, s.reason(), "", endPerson); err != nil {
 			return err
 		}
 		if err := k.confirm(ctx, id, reviewer); err != nil {

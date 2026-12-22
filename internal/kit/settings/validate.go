@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
@@ -83,7 +84,7 @@ func validateLLM(l *settingsv1.LLM) []error {
 			errs = append(errs, fmt.Errorf("llm.models: unknown step %q", s))
 		}
 	}
-	if l.BudgetUsd != nil && l.GetBudgetUsd() < 0 {
+	if b := l.GetBudgetUsd(); b < 0 || math.IsNaN(b) {
 		errs = append(errs, errors.New("llm.budget_usd must not be negative"))
 	}
 	return errs
@@ -95,9 +96,7 @@ func validateSearch(s *settingsv1.Search) []error {
 		return nil
 	}
 	var errs []error
-	if s.VectorWeight != nil && (s.GetVectorWeight() < 0 || s.GetVectorWeight() > 1) {
-		errs = append(errs, errors.New("search.vector_weight must be between 0 and 1"))
-	}
+	errs = append(errs, share("search.vector_weight", s.VectorWeight)...)
 	if s.Reranker != nil && !slices.Contains(Rerankers, s.GetReranker()) {
 		errs = append(errs, fmt.Errorf("search.reranker must be one of %v", Rerankers))
 	}
@@ -127,9 +126,7 @@ func validateRest(st *settingsv1.Settings) []error {
 	if rv.Mode != nil && !slices.Contains(ReviewModes, rv.GetMode()) {
 		errs = append(errs, fmt.Errorf("review.mode must be one of %v", ReviewModes))
 	}
-	if rv.CommitThreshold != nil && (rv.GetCommitThreshold() < 0 || rv.GetCommitThreshold() > 1) {
-		errs = append(errs, errors.New("review.commit_threshold must be between 0 and 1"))
-	}
+	errs = append(errs, share("review.commit_threshold", rv.CommitThreshold)...)
 	if up := st.GetUploads(); up != nil {
 		errs = append(errs, inRange("uploads.max_mb", up.MaxMb, 1, 2048)...)
 	}
@@ -142,4 +139,12 @@ func inRange(name string, v *int32, lo, hi int32) []error {
 		return nil
 	}
 	return []error{fmt.Errorf("%s must be between %d and %d", name, lo, hi)}
+}
+
+// share checks a set number between 0 and 1. NaN is not one.
+func share(name string, v *float64) []error {
+	if v == nil || (*v >= 0 && *v <= 1) {
+		return nil
+	}
+	return []error{fmt.Errorf("%s must be between 0 and 1", name)}
 }

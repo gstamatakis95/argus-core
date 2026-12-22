@@ -6,10 +6,13 @@ package ask
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/search"
@@ -108,15 +111,20 @@ func (r *run) changes() (map[string]any, error) {
 	ctx := store.WithView(r.ctx, bitemporal.Point{})
 	nf, _ := bitemporal.NormTime(frm)
 	nt, _ := bitemporal.NormTime(to)
-	vs, err := st.Learned(ctx, "assertions", nf, nt, 3000)
+	most := 0
+	if frm == "" {
+		most = recentChanges
+	}
+	vs, all, err := r.learned(ctx, st, nf, nt, most)
 	if err != nil {
 		return nil, err
 	}
-	vs = r.aboutNamed(vs)
 	if frm == "" {
-		sort.SliceStable(vs, func(i, j int) bool { return store.Str(vs[i], "tx_from") < store.Str(vs[j], "tx_from") })
-		vs = vs[max(0, len(vs)-40):]
 		r.notes = append(r.notes, "No start was named, so this covers the most recent changes on record.")
+	}
+	if !all {
+		r.notes = append(r.notes, "More changed in this window than one answer can read, so the oldest changes are "+
+			"left out of it.")
 	}
 	r.rd.reads = append(r.rd.reads, map[string]any{"step": "versions learned", "tx_from": nullable(frm),
 		"tx_to": nullable(to), "found": len(vs)})
@@ -141,24 +149,61 @@ func (r *run) changes() (map[string]any, error) {
 	return r.finish()
 }
 
-// aboutNamed keeps the versions about the named entities and properties.
-func (r *run) aboutNamed(vs []store.Row) []store.Row {
-	ids := map[string]bool{}
-	for _, e := range r.u.Entities {
-		ids[s(e["id"])] = true
+// recentChanges is how many changes an answer covers when the question names no start.
+const recentChanges = 40
+
+// changePage and maxChanges are how many versions one read of the log returns and one answer looks at.
+var changePage, maxChanges = 2000, 20000
+
+// learned reads the versions of facts about what the question names that began in [from, to), oldest first. It reads
+// the log from its end, so the newest are there whatever the log holds: at most most of them (0 for all). It returns
+// false when it stopped before the start of the window for having read too many.
+func (r *run) learned(ctx context.Context, st *store.Store, from, to string, most int) ([]store.Row, bool, error) {
+	w := []expr.Expr{expr.Eq("kind", "assertions"), r.named()}
+	if from != "" {
+		w = append(w, expr.Ge("tx_from", from))
+	}
+	if to != "" {
+		w = append(w, expr.Lt("tx_from", to))
 	}
 	var out []store.Row
-	for _, v := range vs {
-		d := store.Map(v, "data")
-		if len(ids) > 0 && !ids[s(d["subject_id"])] && !ids[s(d["object_id"])] {
-			continue
+	var before expr.Expr
+	all := false
+	for read := 0; !all && read < maxChanges && (most == 0 || len(out) < most); read += changePage {
+		page, err := st.RawRows(ctx, store.Versions, store.Query{Where: expr.And(append(w, before)...),
+			Order: []expr.Order{expr.Desc("tx_from"), expr.Desc("vid")}, Limit: changePage})
+		if err != nil {
+			return nil, false, err
 		}
-		if len(r.pids) > 0 && !r.pids[s(d["property_id"])] {
-			continue
+		out = append(out, page...)
+		if all = len(page) < changePage; !all {
+			last := store.MarkOf(page[len(page)-1])
+			before = expr.And(expr.Le("tx_from", last.TxFrom), expr.Or(expr.Lt("tx_from", last.TxFrom),
+				expr.Lt("vid", last.VID)))
 		}
-		out = append(out, v)
 	}
-	return out
+	if most > 0 && len(out) >= most {
+		out, all = out[:most], true
+	}
+	slices.Reverse(out)
+	return out, all, nil
+}
+
+// named selects the versions about the entities and properties the question names, nil when it names none. The database
+// does it, so that a question about one name does not read the changes of all others.
+func (r *run) named() expr.Expr {
+	var about, props expr.Expr
+	if len(r.u.Entities) > 0 {
+		ids := make([]string, len(r.u.Entities))
+		for i, e := range r.u.Entities {
+			ids[i] = s(e["id"])
+		}
+		about = expr.Or(expr.InField("data", "subject_id", ids...), expr.InField("data", "object_id", ids...))
+	}
+	if len(r.pids) > 0 {
+		props = expr.InField("data", "property_id", slices.Sorted(maps.Keys(r.pids))...)
+	}
+	return expr.And(about, props)
 }
 
 // changeHead counts the new and the changed facts.

@@ -380,7 +380,7 @@ func (r *Review) headline(ctx context.Context, b *qualityBuild, kept, wrong, con
 	if err != nil {
 		return nil, err
 	}
-	props, err := r.st.Count(ctx, Proposals, expr.Eq("status", "open"))
+	props, err := r.st.Count(ctx, Proposals, expr.In("status", "open", deciding))
 	if err != nil {
 		return nil, err
 	}

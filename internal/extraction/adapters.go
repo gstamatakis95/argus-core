@@ -20,6 +20,12 @@ type Marks interface {
 	Marked(ctx context.Context) (map[string]string, error)
 }
 
+// holder is what Marks can do besides when changes of the document store are followed next to them.
+type holder interface {
+	// hold runs fn while no change is applied, unless the document is known to be gone.
+	hold(ctx context.Context, id string, fn func(ctx context.Context) error) (bool, error)
+}
+
 // StoredDocs reads documents from a document store.
 type StoredDocs struct {
 	R     docs.Reader
@@ -43,7 +49,7 @@ func (d StoredDocs) Document(ctx context.Context, id string) (*Document, error) 
 		return nil, notRead(id, err)
 	}
 	return &Document{ID: id, Title: r.Title, SourceType: r.SourceType, Body: r.Body, Date: r.Date,
-		Revision: r.Revision}, nil
+		Revision: r.Revision, Stamp: r.Stamp}, nil
 }
 
 // Chunks reads a document's passages with their segments. For a store that does not say where a passage lies, it is
@@ -69,6 +75,9 @@ func (d StoredDocs) Chunks(ctx context.Context, id string) ([]Chunk, error) {
 			meta[k] = v
 		}
 		meta["title"], meta["revision"] = doc.Title, int64(doc.Revision)
+		if doc.Date != "" {
+			meta["date"] = doc.Date
+		}
 		out[i] = Chunk{ID: p.ID, DocID: id, Idx: p.Idx, Start: p.Start, End: p.End, Text: p.Text,
 			SourceType: doc.SourceType, DocMeta: meta}
 		for _, s := range p.Segments {
@@ -79,8 +88,31 @@ func (d StoredDocs) Chunks(ctx context.Context, id string) ([]Chunk, error) {
 	return out, nil
 }
 
+// Hold runs write while the document is there and still has the stamp.
+func (d StoredDocs) Hold(ctx context.Context, id, stamp string, write func(ctx context.Context) error) (bool, error) {
+	same := true
+	checked := func(ctx context.Context) error {
+		about, err := d.R.Documents(ctx, []string{id})
+		if err != nil {
+			return err
+		}
+		if doc, ok := about[id]; !ok || doc.Stamp != stamp {
+			same = false
+			return nil
+		}
+		return write(ctx)
+	}
+	h, ok := d.Marks.(holder)
+	if !ok {
+		err := checked(ctx)
+		return same, err
+	}
+	there, err := h.hold(ctx, id, checked)
+	return there && same, err
+}
+
 // MarkExtracted records that population read a document.
-func (d StoredDocs) MarkExtracted(ctx context.Context, id string) error {
+func (d StoredDocs) MarkExtracted(ctx context.Context, id, stamp string) error {
 	about, err := d.R.Documents(ctx, []string{id})
 	if err != nil {
 		return err
@@ -89,6 +121,7 @@ func (d StoredDocs) MarkExtracted(ctx context.Context, id string) error {
 	if !ok {
 		return notRead(id, documents.ErrNotFound)
 	}
+	doc.Stamp = firstNonEmpty(stamp, doc.Stamp)
 	return d.Marks.Mark(ctx, doc)
 }
 

@@ -49,7 +49,8 @@ type Options struct {
 	Blobs blob.Store
 	// Static is the workbench (the copy built into the binary).
 	Static fs.FS
-	// Token, when set, is the bearer token the routes under /ui need, and the RPCs too when Authenticator is nil.
+	// Token, when set, is the bearer token the routes under /ui need, and the RPCs and /mcp too when Authenticator is
+	// nil. A host with an Authenticator checks /mcp itself, in Wrap.
 	Token string
 	// Scope names the tenant and namespace of a REST or MCP request (LabScope).
 	Scope func(r *http.Request) (search.Scope, error)
@@ -120,7 +121,11 @@ func (s *Server) Handler() http.Handler {
 	gw := rest.New(s.d, s.o.Static)
 	gw.Token, gw.Scope = s.o.Token, s.o.Scope
 	srv.Mux.Handle("/", gw)
-	srv.Mux.Handle("/mcp", s.scoped("/mcp", argusmcp.Handler(s.mcp())))
+	tools := argusmcp.Handler(s.mcp())
+	if s.o.Authenticator == nil {
+		tools = gw.GuardTools(tools)
+	}
+	srv.Mux.Handle("/mcp", s.scoped("/mcp", http.MaxBytesHandler(tools, maxTool)))
 	srv.Mux.HandleFunc("GET /readyz", s.ready)
 	var h http.Handler = srv.Mux
 	if s.o.Authenticator == nil {
@@ -131,6 +136,9 @@ func (s *Server) Handler() http.Handler {
 	}
 	return observe(h, s.o.AccessLog)
 }
+
+// maxTool is the most a request to the agent tools may send, 4 MB.
+const maxTool = 4 << 20
 
 // scoped binds a request's scope to its context for a handler outside the REST API.
 func (s *Server) scoped(route string, next http.Handler) http.Handler {
@@ -155,7 +163,7 @@ func (s *Server) Stdio(ctx context.Context, sc search.Scope) error {
 	return argusmcp.Stdio(scope.With(ctx, sc), s.mcp())
 }
 
-// Serve listens on addr until ctx ends, then drains for up to ten seconds.
+// Serve listens on addr until ctx ends, then waits up to 8 seconds for open requests (rpc.Drain).
 func (s *Server) Serve(ctx context.Context, addr string) error {
 	return rpc.ListenAndServe(ctx, addr, s.Handler())
 }

@@ -6,6 +6,9 @@ package docs
 import (
 	"context"
 	"fmt"
+	"reflect"
+	"slices"
+	"sync"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -58,15 +61,71 @@ func (r Reader) List(ctx context.Context, q documents.Query) ([]documents.Docume
 	return out, nil
 }
 
-// Count says how many documents a query selects.
-func (r Reader) Count(ctx context.Context, q documents.Query) (int, error) {
-	q.At = at(ctx)
-	return r.Store.Count(ctx, scopeOf(ctx), q)
+// walled names a store and a scope of it.
+type walled struct {
+	store documents.Store
+	scope scope.Scope
 }
 
-// Passages reads the passages of documents, nil for every document.
+// wall is what was found out about the documents of a scope at one version of them: whether any has a list of readers.
+type wall struct {
+	version string
+	up      bool
+}
+
+// walls holds the last wall of every scope. A Reader is a value that is copied, so it cannot keep them itself.
+var walls sync.Map
+
+// Count says how many documents a query selects, of those List returns. The store counts them, unless some document of
+// the scope has a list of readers. The store has no question for that, so it is found out by listing, once per version
+// of the documents. A count about the past always lists.
+func (r Reader) Count(ctx context.Context, q documents.Query) (int, error) {
+	q.At, q.Offset, q.Limit, q.Body = at(ctx), 0, 0, false
+	if !q.At.Now() || !reflect.TypeOf(r.Store).Comparable() {
+		return r.listed(ctx, q)
+	}
+	version, err := r.Version(ctx)
+	if err != nil {
+		return 0, err
+	}
+	key := walled{r.Store, scopeOf(ctx)}
+	w, ok := walls.Load(key)
+	if !ok || w.(wall).version != version {
+		all, err := r.Store.List(ctx, key.scope, documents.Query{})
+		if err != nil {
+			return 0, err
+		}
+		w = wall{version, slices.ContainsFunc(all, func(d documents.Document) bool { return len(d.Readers) > 0 })}
+		walls.Store(key, w)
+	}
+	if w.(wall).up {
+		return r.listed(ctx, q)
+	}
+	return r.Store.Count(ctx, key.scope, q)
+}
+
+// listed counts what List returns.
+func (r Reader) listed(ctx context.Context, q documents.Query) (int, error) {
+	got, err := r.List(ctx, q)
+	return len(got), err
+}
+
+// Passages reads the passages of documents, nil for every document. A document List leaves out has none.
 func (r Reader) Passages(ctx context.Context, docIDs []string, segments bool) ([]documents.Passage, error) {
-	return r.Store.Passages(ctx, scopeOf(ctx), documents.PassageQuery{DocIDs: docIDs, Segments: segments, At: at(ctx)})
+	open, err := r.List(ctx, documents.Query{IDs: docIDs})
+	if err != nil {
+		return nil, err
+	}
+	ids := make(map[string]bool, len(open))
+	for _, d := range open {
+		ids[d.ID] = true
+	}
+	got, err := r.Store.Passages(ctx, scopeOf(ctx), documents.PassageQuery{DocIDs: docIDs, Segments: segments,
+		At: at(ctx)})
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(got, func(p documents.Passage) bool { return !ids[p.DocID] }), nil
 }
 
 // Documents reads documents by id, without their bodies. Ids that do not exist are left out.

@@ -24,14 +24,18 @@ func (p *Provider) Stream(ctx context.Context, req *gatewayv1.GenerateRequest, e
 	}
 	defer func() { _ = r.Close() }()
 	f := &folder{emit: emit}
-	if err := adapter.ReadSSE(r, f.event); err != nil {
-		return err
-	}
-	if !f.done {
-		return &llmgateway.Transient{Err: errors.New("the stream ended before message_stop")}
+	err = adapter.ReadSSE(r, f.event)
+	if err == nil && !f.done {
+		err = &llmgateway.Transient{Err: errors.New("the stream ended before message_stop")}
 	}
 	f.msg.Content = f.blocks
-	return emit(&gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_Done{Done: p.response(req, &f.msg)}})
+	resp := p.response(req, &f.msg)
+	if err != nil {
+		return adapter.BrokenStream(req, resp.GetUsage(), f.uncounted(), func(u *gatewayv1.Usage) {
+			p.cfg.Prices.Cost(resp.GetModel(), u, true)
+		}, err)
+	}
+	return emit(&gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_Done{Done: resp}})
 }
 
 // folder builds the answer from the events of a stream.
@@ -41,6 +45,19 @@ type folder struct {
 	blocks []contentBlock
 	inputs map[int][]byte
 	done   bool
+}
+
+// uncounted is the generated text that the API has not counted. The count of message_start is a first guess, the one of
+// message_delta, which comes with the stop reason, covers everything.
+func (f *folder) uncounted() string {
+	if f.msg.StopReason != "" {
+		return ""
+	}
+	out := ""
+	for i, b := range f.blocks {
+		out += b.Text + b.Name + string(f.inputs[i])
+	}
+	return out
 }
 
 // streamEvent is one event's data.

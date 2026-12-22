@@ -73,7 +73,10 @@ func (g *API) entityView(c *call) (any, error) {
 		return nil, err
 	}
 	e, err := w.k.Entity(c.ctx, c.path("id"))
-	if err != nil || e == nil {
+	if err != nil {
+		return nil, err
+	}
+	if e == nil {
 		return nil, status(http.StatusNotFound, "no such entity")
 	}
 	id := store.Str(e, "id")
@@ -227,7 +230,10 @@ func (g *API) summaryRefresh(c *call) (any, error) {
 		return nil, err
 	}
 	e, err := k.Entity(c.ctx, c.path("id"))
-	if err != nil || e == nil {
+	if err != nil {
+		return nil, err
+	}
+	if e == nil {
 		return nil, status(http.StatusNotFound, "no such entity")
 	}
 	s, id := summaries(c.ctx, k), store.Str(e, "id")

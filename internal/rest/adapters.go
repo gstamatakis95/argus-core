@@ -14,6 +14,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -122,8 +123,8 @@ func (d *Domains) LearnUpload(ctx context.Context, u ingest.UploadView) (UploadV
 	return vs[0], nil
 }
 
-// learnFrom queues the reading of a document that is still unread. The same text is queued once, and again names a
-// further try for one that was held back or failed.
+// learnFrom queues the reading of a document that is still unread. The same text is queued once, which is no error for
+// who asks again, and again names a further try for one that was held back or failed.
 func (d *Domains) learnFrom(ctx context.Context, docID, again string) error {
 	ps, err := d.Extraction.Progress(ctx, []string{docID})
 	if err != nil || !ps[docID].Unread() {
@@ -133,7 +134,9 @@ func (d *Domains) learnFrom(ctx context.Context, docID, again string) error {
 	if !ps[docID].Waiting() {
 		key += "@" + again
 	}
-	_, err = d.Jobs.Enqueue(ctx, scoped(ctx), extraction.LearnJob(docID, key))
+	if _, err = d.Jobs.Enqueue(ctx, scoped(ctx), extraction.LearnJob(docID, key)); errors.Is(err, jobs.ErrDuplicate) {
+		return nil
+	}
 	return err
 }
 

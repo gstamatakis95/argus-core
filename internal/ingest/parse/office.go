@@ -22,8 +22,16 @@ const (
 	nsDC = "http://purl.org/dc/terms/"
 )
 
-// MaxXML is the most one part of an Office file may unpack to. A zip bomb stops here.
-const MaxXML = 80 * 1024 * 1024
+const (
+	// MaxXML is the most the parts read of one Office file may unpack to together. A zip bomb stops here.
+	MaxXML = 80 * 1024 * 1024
+	// maxNesting is how deep elements may lie inside each other.
+	maxNesting = 1000
+	// maxAttrs is how many attributes one element may have.
+	maxAttrs = 1 << 16
+	// maxSlides is how many slides are read.
+	maxSlides = 2000
+)
 
 // xnode is one XML element as ElementTree sees it: its name, attributes, the text before its first child, and
 // its children.
@@ -49,6 +57,25 @@ func (n *xnode) attr(space, local string) (string, bool) {
 	return "", false
 }
 
+// asked keeps the attributes a reader asks for, the first of each: the style of a paragraph and the type of a
+// placeholder. Word writes many more on every element, and they are not worth their memory.
+func asked(all []xml.Attr) []xml.Attr {
+	var out []xml.Attr
+	var val, typ bool
+	for _, a := range all {
+		switch {
+		case !val && a.Name.Space == nsW && a.Name.Local == "val":
+			val = true
+		case !typ && a.Name.Space == "" && a.Name.Local == "type":
+			typ = true
+		default:
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
 // iter lists the element and its descendants in document order, as ElementTree's iter does.
 func (n *xnode) iter(out []*xnode) []*xnode {
 	out = append(out, n)
@@ -58,10 +85,12 @@ func (n *xnode) iter(out []*xnode) []*xnode {
 	return out
 }
 
-// iterTag lists the element and descendants with a name.
-func (n *xnode) iterTag(space, local string) []*xnode {
+// iterTag lists an element and its descendants with a name.
+func iterTag(l *limits, n *xnode, space, local string) []*xnode {
 	var out []*xnode
-	for _, x := range n.iter(nil) {
+	all := n.iter(nil)
+	l.tick(len(all))
+	for _, x := range all {
 		if x.is(space, local) {
 			out = append(out, x)
 		}
@@ -91,10 +120,20 @@ func (n *xnode) findAll(space, local string) []*xnode {
 }
 
 // parseXML builds the element tree of a document.
-func parseXML(data []byte) (*xnode, error) {
+func parseXML(l *limits, data []byte) (*xnode, error) {
+	if crowded(data) {
+		return nil, unreadable(tooOdd)
+	}
 	d := xml.NewDecoder(bytes.NewReader(data))
 	var stack []*xnode
 	var root *xnode
+	var text strings.Builder
+	settle := func() {
+		if k := len(stack); k > 0 && len(stack[k-1].children) == 0 {
+			stack[k-1].text = text.String()
+		}
+		text.Reset()
+	}
 	for {
 		tok, err := d.Token()
 		if errors.Is(err, io.EOF) {
@@ -105,7 +144,13 @@ func parseXML(data []byte) (*xnode, error) {
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
-			n := &xnode{space: t.Name.Space, local: t.Name.Local, attrs: t.Attr}
+			l.made(itemPart)
+			l.tick(len(t.Attr))
+			if len(stack) >= maxNesting {
+				return nil, unreadable(tooOdd)
+			}
+			settle()
+			n := &xnode{space: t.Name.Space, local: t.Name.Local, attrs: asked(t.Attr)}
 			if len(stack) > 0 {
 				p := stack[len(stack)-1]
 				p.children = append(p.children, n)
@@ -114,10 +159,11 @@ func parseXML(data []byte) (*xnode, error) {
 			}
 			stack = append(stack, n)
 		case xml.EndElement:
+			settle()
 			stack = stack[:len(stack)-1]
 		case xml.CharData:
 			if k := len(stack); k > 0 && len(stack[k-1].children) == 0 {
-				stack[k-1].text += string(t)
+				text.Write(t)
 			}
 		}
 	}
@@ -127,55 +173,80 @@ func parseXML(data []byte) (*xnode, error) {
 	return root, nil
 }
 
-// zipXML reads one part of an Office file, nil when it is missing.
-func zipXML(z *zip.Reader, name string) (*xnode, error) {
-	var f *zip.File
-	for _, x := range z.File {
-		if x.Name == name {
-			f = x
-			break
+// crowded tells whether one tag of a document has more attributes than maxAttrs. The decoder reads a whole tag before
+// it returns it, so this is looked at first.
+func crowded(data []byte) bool {
+	for len(data) > 0 {
+		tag := data
+		if i := bytes.IndexByte(data[1:], '<'); i >= 0 {
+			tag = data[:i+1]
 		}
+		if len(tag) > maxAttrs && bytes.Count(tag, []byte("=")) > maxAttrs {
+			return true
+		}
+		data = data[len(tag):]
 	}
+	return false
+}
+
+// officeFile is an open Office file: its parts by name and how much they may still unpack to.
+type officeFile struct {
+	l     *limits
+	names []string
+	parts map[string]*zip.File
+	left  int64
+}
+
+// part reads one part of an Office file, nil when it is missing.
+func (o *officeFile) part(name string) (*xnode, error) {
+	f := o.parts[name]
 	if f == nil {
 		return nil, nil
 	}
-	if f.UncompressedSize64 > MaxXML {
-		return nil, unreadable("This file unpacks to more than the reader accepts.")
+	if f.UncompressedSize64 > uint64(o.left) {
+		return nil, unreadable(tooMuch)
 	}
 	rc, err := f.Open()
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rc.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(rc, MaxXML+1))
+	raw, err := io.ReadAll(io.LimitReader(rc, o.left+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(raw) > MaxXML {
-		return nil, unreadable("This file unpacks to more than the reader accepts.")
+	if o.left -= int64(len(raw)); o.left < 0 {
+		return nil, unreadable(tooMuch)
 	}
 	head := raw[:min(len(raw), 2048)]
 	if bytes.Contains(head, []byte("<!DOCTYPE")) || bytes.Contains(head, []byte("<!ENTITY")) {
-		return nil, unreadable("This file has an unexpected structure and was not read.")
+		return nil, unreadable(tooOdd)
 	}
-	return parseXML(raw)
+	return parseXML(o.l, raw)
 }
 
 // office opens an Office file as a zip archive.
-func office(data []byte, what string) (*zip.Reader, error) {
+func office(l *limits, data []byte, what string) (*officeFile, error) {
 	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return nil, unreadable("This is not a readable " + what + ". Old binary formats (.doc, .ppt) are not " +
 			"supported: save it as .docx, .pptx or PDF.")
 	}
-	return z, nil
+	o := &officeFile{l: l, parts: make(map[string]*zip.File, len(z.File)), left: MaxXML}
+	for _, f := range z.File {
+		if o.parts[f.Name] == nil {
+			o.parts[f.Name] = f
+			o.names = append(o.names, f.Name)
+		}
+	}
+	return o, nil
 }
 
 var dayRe = pyre(`^\d{4}-\d{2}-\d{2}`)
 
 // coreDate is the day the file was last modified (or created), from its core properties.
-func coreDate(z *zip.Reader) (string, error) {
-	core, err := zipXML(z, "docProps/core.xml")
+func coreDate(o *officeFile) (string, error) {
+	core, err := o.part("docProps/core.xml")
 	if err != nil || core == nil {
 		return "", err
 	}
@@ -188,9 +259,11 @@ func coreDate(z *zip.Reader) (string, error) {
 }
 
 // wText is the words of a Word element: its text runs, with tabs and breaks as spaces.
-func wText(el *xnode) string {
+func wText(l *limits, el *xnode) string {
 	var b strings.Builder
-	for _, n := range el.iter(nil) {
+	all := el.iter(nil)
+	l.tick(len(all))
+	for _, n := range all {
 		switch {
 		case n.is(nsW, "t"):
 			b.WriteString(n.text)
@@ -198,6 +271,7 @@ func wText(el *xnode) string {
 			b.WriteString(" ")
 		}
 	}
+	l.wrote(b.Len())
 	return squash(b.String())
 }
 
@@ -227,8 +301,8 @@ func nonEmptyRows(rows [][]string) [][]string {
 var headingStyle = pyre(`(?i)^heading\s*(\d)`)
 
 // docxParagraph lays out one Word paragraph.
-func docxParagraph(el *xnode) []string {
-	text := wText(el)
+func docxParagraph(l *limits, el *xnode) []string {
+	text := wText(l, el)
 	if text == "" {
 		return []string{""}
 	}
@@ -254,12 +328,12 @@ func docxParagraph(el *xnode) []string {
 }
 
 // docxTable lays out one Word table.
-func docxTable(el *xnode) []string {
+func docxTable(l *limits, el *xnode) []string {
 	var rows [][]string
 	for _, tr := range el.findAll(nsW, "tr") {
 		var row []string
 		for _, c := range tr.findAll(nsW, "tc") {
-			row = append(row, strings.ReplaceAll(wText(c), "|", "/"))
+			row = append(row, strings.ReplaceAll(wText(l, c), "|", "/"))
 		}
 		rows = append(rows, row)
 	}
@@ -269,20 +343,20 @@ func docxTable(el *xnode) []string {
 	return append(append([]string{""}, mdTable(rows)...), "")
 }
 
-// DOCX reads a Word document.
-func DOCX(data []byte, ref, title string) (RawDoc, error) {
-	z, err := office(data, "Word document")
+// readDOCX reads a Word document.
+func readDOCX(l *limits, data []byte, ref, title string) (RawDoc, error) {
+	o, err := office(l, data, "Word document")
 	if err != nil {
 		return RawDoc{}, err
 	}
-	doc, err := zipXML(z, "word/document.xml")
+	doc, err := o.part("word/document.xml")
 	if err != nil {
 		return RawDoc{}, err
 	}
 	if doc == nil {
 		return RawDoc{}, unreadable("This is not a readable Word document (.docx).")
 	}
-	date, err := coreDate(z)
+	date, err := coreDate(o)
 	if err != nil {
 		return RawDoc{}, err
 	}
@@ -291,9 +365,9 @@ func DOCX(data []byte, ref, title string) (RawDoc, error) {
 		for _, el := range body.children {
 			switch {
 			case el.is(nsW, "p"):
-				lines = append(lines, docxParagraph(el)...)
+				lines = append(lines, docxParagraph(l, el)...)
 			case el.is(nsW, "tbl"):
-				lines = append(lines, docxTable(el)...)
+				lines = append(lines, docxTable(l, el)...)
 			}
 		}
 	}
@@ -305,9 +379,9 @@ func DOCX(data []byte, ref, title string) (RawDoc, error) {
 		meta["date"] = date
 	}
 	if LooksLikeTranscript(lines) {
-		return TranscriptFromLines(lines, ref, title, meta), nil
+		return transcriptFromLines(l, lines, ref, title, meta), nil
 	}
-	return PageFromLines(lines, ref, title, meta), nil
+	return pageFromLines(l, lines, ref, title, meta), nil
 }
 
 // anyText tells whether any line holds words.
@@ -320,28 +394,32 @@ func anyText(lines []string) bool {
 	return false
 }
 
-var slideName = regexp.MustCompile(`^ppt/slides/slide\d+\.xml$`)
+var (
+	slideName = regexp.MustCompile(`^ppt/slides/slide\d+\.xml$`)
+	numberRe  = regexp.MustCompile(`\d+`)
+)
 
 // slideNumber is the number in a slide's part name.
 func slideNumber(name string) int {
-	nums := regexp.MustCompile(`\d+`).FindAllString(name, -1)
+	nums := numberRe.FindAllString(name, -1)
 	n, _ := strconv.Atoi(nums[len(nums)-1])
 	return n
 }
 
 // aText is the words of a DrawingML element.
-func aText(el *xnode) string {
+func aText(l *limits, el *xnode) string {
 	var b strings.Builder
-	for _, t := range el.iterTag(nsA, "t") {
+	for _, t := range iterTag(l, el, nsA, "t") {
 		b.WriteString(t.text)
 	}
+	l.wrote(b.Len())
 	return squash(b.String())
 }
 
 // slideLines lays out one slide: its title as a "##" heading, then its paragraphs and tables.
-func slideLines(s *xnode, i int) []string {
-	head, rest := slideShapes(s)
-	rest = append(rest, slideTables(s)...)
+func slideLines(l *limits, s *xnode, i int) []string {
+	head, rest := slideShapes(l, s)
+	rest = append(rest, slideTables(l, s)...)
 	if head == "" && len(rest) == 0 {
 		return nil
 	}
@@ -359,14 +437,14 @@ func placeholder(sp *xnode) *xnode {
 }
 
 // slideShapes reads a slide's title and the paragraphs of its other shapes.
-func slideShapes(s *xnode) (string, []string) {
+func slideShapes(l *limits, s *xnode) (string, []string) {
 	head := ""
 	var rest []string
-	for _, sp := range s.iterTag(nsP, "sp") {
+	for _, sp := range iterTag(l, s, nsP, "sp") {
 		ph := placeholder(sp)
 		var paras []string
-		for _, p := range sp.iterTag(nsA, "p") {
-			if t := aText(p); t != "" {
+		for _, p := range iterTag(l, sp, nsA, "p") {
+			if t := aText(l, p); t != "" {
 				paras = append(paras, t)
 			}
 		}
@@ -384,14 +462,14 @@ func slideShapes(s *xnode) (string, []string) {
 }
 
 // slideTables reads a slide's tables as Markdown rows.
-func slideTables(s *xnode) []string {
+func slideTables(l *limits, s *xnode) []string {
 	var rest []string
-	for _, tbl := range s.iterTag(nsA, "tbl") {
+	for _, tbl := range iterTag(l, s, nsA, "tbl") {
 		var rows [][]string
 		for _, tr := range tbl.findAll(nsA, "tr") {
 			var row []string
 			for _, c := range tr.findAll(nsA, "tc") {
-				row = append(row, strings.ReplaceAll(aText(c), "|", "/"))
+				row = append(row, strings.ReplaceAll(aText(l, c), "|", "/"))
 			}
 			rows = append(rows, row)
 		}
@@ -402,30 +480,33 @@ func slideTables(s *xnode) []string {
 	return rest
 }
 
-// PPTX reads a PowerPoint file.
-func PPTX(data []byte, ref, title string) (RawDoc, error) {
-	z, err := office(data, "PowerPoint file")
+// readPPTX reads a PowerPoint file.
+func readPPTX(l *limits, data []byte, ref, title string) (RawDoc, error) {
+	o, err := office(l, data, "PowerPoint file")
 	if err != nil {
 		return RawDoc{}, err
 	}
 	var names []string
-	for _, f := range z.File {
-		if slideName.MatchString(f.Name) {
-			names = append(names, f.Name)
+	for _, n := range o.names {
+		if slideName.MatchString(n) {
+			names = append(names, n)
 		}
+	}
+	if len(names) > maxSlides {
+		return RawDoc{}, unreadable(tooParts)
 	}
 	sort.SliceStable(names, func(i, j int) bool { return slideNumber(names[i]) < slideNumber(names[j]) })
 	var lines []string
 	for i, n := range names {
-		s, err := zipXML(z, n)
+		s, err := o.part(n)
 		if err != nil {
 			return RawDoc{}, err
 		}
 		if s != nil {
-			lines = append(lines, slideLines(s, i+1)...)
+			lines = append(lines, slideLines(l, s, i+1)...)
 		}
 	}
-	date, err := coreDate(z)
+	date, err := coreDate(o)
 	if err != nil {
 		return RawDoc{}, err
 	}
@@ -436,5 +517,5 @@ func PPTX(data []byte, ref, title string) (RawDoc, error) {
 	if date != "" {
 		meta["date"] = date
 	}
-	return PageFromLines(lines, ref, title, meta), nil
+	return pageFromLines(l, lines, ref, title, meta), nil
 }

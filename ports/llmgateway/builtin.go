@@ -20,7 +20,7 @@ type Telemetry struct{}
 // Name names the hook.
 func (Telemetry) Name() string { return "telemetry" }
 
-// AfterResponse records a successful call.
+// AfterResponse records a successful call. OnError records the others.
 func (Telemetry) AfterResponse(ctx context.Context, call *Call) error {
 	telemetry.Call(ctx, record(call, "ok"))
 	return nil
@@ -86,7 +86,8 @@ type Ledger interface {
 // ErrBudget is returned when a call would go over the run's budget.
 var ErrBudget = errors.New("llm: the budget cap is reached")
 
-// Budget refuses calls once a run has spent its cap, and adds every answer's cost to the ledger.
+// Budget refuses calls once a run has spent its cap, and adds the cost of every answer and of every broken
+// stream to the ledger.
 type Budget struct {
 	Ledger     Ledger
 	DefaultCap float64
@@ -117,6 +118,11 @@ func (b Budget) BeforeRequest(ctx context.Context, call *Call) error {
 
 // AfterResponse adds the call's cost to the ledger.
 func (b Budget) AfterResponse(ctx context.Context, call *Call) error {
+	return b.Ledger.Add(ctx, call)
+}
+
+// AfterBrokenStream adds what a stream had cost when it broke off.
+func (b Budget) AfterBrokenStream(ctx context.Context, call *Call) error {
 	return b.Ledger.Add(ctx, call)
 }
 

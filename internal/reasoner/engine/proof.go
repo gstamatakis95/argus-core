@@ -173,6 +173,9 @@ func (p *prover) words(a atom) []Word {
 	case atomLink:
 		return slices.Concat(plain("every "), p.concept(a.b), link(k.roles.name(a.a)), plain("some "), p.concept(a.c))
 	case atomType:
+		if n, ok := k.nominal[a.b]; ok {
+			return p.words(sameAtom(a.a, n))
+		}
 		if a.b == bottomConcept {
 			return slices.Concat(p.node(a.a), plain(" cannot exist"))
 		}

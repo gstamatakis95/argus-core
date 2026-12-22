@@ -27,8 +27,44 @@ type Turn struct {
 	T       any
 }
 
-// BuildTranscript lays turns out as "Speaker: words" lines, one turn segment per line over the words.
-func BuildTranscript(ref, title string, turns []Turn, meta map[string]any) RawDoc {
+// turnList collects turns. What continues a turn is joined to it only when the next one starts, so a turn of many lines
+// is copied once.
+type turnList struct {
+	l     *limits
+	turns []Turn
+	rest  []string
+}
+
+// add starts a turn.
+func (t *turnList) add(x Turn) {
+	t.join()
+	t.l.made(itemPart)
+	t.turns = append(t.turns, x)
+}
+
+// more continues the last turn.
+func (t *turnList) more(words string) {
+	t.l.tick(1)
+	t.rest = append(t.rest, words)
+}
+
+// join gives the last turn what continued it.
+func (t *turnList) join() {
+	if len(t.rest) > 0 {
+		last := &t.turns[len(t.turns)-1]
+		last.Text = pyStr(last.Text) + " " + strings.Join(t.rest, " ")
+		t.rest = nil
+	}
+}
+
+// all returns the turns.
+func (t *turnList) all() []Turn {
+	t.join()
+	return t.turns
+}
+
+// buildTranscript lays turns out as "Speaker: words" lines, one turn segment per line over the words.
+func buildTranscript(l *limits, ref, title string, turns []Turn, meta map[string]any) RawDoc {
 	roles := map[string]any{}
 	if ps, ok := meta["participants"].([]any); ok {
 		for _, p := range ps {
@@ -37,7 +73,7 @@ func BuildTranscript(ref, title string, turns []Turn, meta map[string]any) RawDo
 			}
 		}
 	}
-	var body textBuf
+	body := textBuf{l: l}
 	segs := []Segment{}
 	for _, t := range turns {
 		text := ""
@@ -51,6 +87,7 @@ func BuildTranscript(ref, title string, turns []Turn, meta map[string]any) RawDo
 		prefix := speaker + ": "
 		start := body.Len() + runeLen(prefix)
 		body.add(prefix, text, "\n")
+		l.made(segmentPart)
 		segs = append(segs, Segment{Start: start, End: start + runeLen(text), Kind: "turn", Speaker: speaker,
 			Role: optStr(or(t.Role, roles[speaker])), TStart: optStr(t.T), Meta: map[string]any{}})
 	}
@@ -64,6 +101,11 @@ func BuildTranscript(ref, title string, turns []Turn, meta map[string]any) RawDo
 // TranscriptJSON reads a transcript export: {"id", "title", "turns": [{"speaker", "text", "role", "t"}], ...}.
 // Everything but the turns and the title is kept as metadata.
 func TranscriptJSON(d map[string]any, ref string) RawDoc {
+	return transcriptJSON(nil, d, ref)
+}
+
+// transcriptJSON is TranscriptJSON inside the budgets of a file.
+func transcriptJSON(l *limits, d map[string]any, ref string) RawDoc {
 	meta := map[string]any{}
 	for k, v := range d {
 		if k != "turns" && k != "title" {
@@ -88,7 +130,7 @@ func TranscriptJSON(d map[string]any, ref string) RawDoc {
 	if !ok {
 		title = ref
 	}
-	return BuildTranscript(ref, optStr(title), turns, meta)
+	return buildTranscript(l, ref, optStr(title), turns, meta)
 }
 
 // textOf is a turn's text as Python reads t.get("text", "").
@@ -105,36 +147,51 @@ func textOf(t map[string]any) any {
 
 // TranscriptJSONText parses a transcript export from JSON text.
 func TranscriptJSONText(data, ref string) (RawDoc, error) {
+	return transcriptJSONText(nil, data, ref)
+}
+
+// transcriptJSONText is TranscriptJSONText inside the budgets of a file.
+func transcriptJSONText(l *limits, data, ref string) (RawDoc, error) {
+	l.made(itemPart * jsonValues(data))
 	var d map[string]any
 	if err := json.Unmarshal([]byte(data), &d); err != nil {
 		return RawDoc{}, err
 	}
-	return TranscriptJSON(d, ref), nil
+	return transcriptJSON(l, d, ref), nil
+}
+
+// jsonValues counts the places in a JSON text where a value of a list or an object can start.
+func jsonValues(data string) int {
+	n, quoted := 0, false
+	for i := 0; i < len(data); i++ {
+		switch c := data[i]; {
+		case quoted && c == '\\':
+			i++
+		case c == '"':
+			quoted = !quoted
+		case !quoted && (c == ',' || c == '[' || c == '{'):
+			n++
+		}
+	}
+	return n
 }
 
 // VTTSRT reads WebVTT and SRT, which share the cue shape. Speakers come from <v Name> tags or a "Name:" prefix,
 // and a cue with no new speaker continues the turn before it.
 func VTTSRT(text, ref, title string, meta map[string]any) RawDoc {
-	var turns []Turn
+	return vttsrt(nil, text, ref, title, meta)
+}
+
+// vttsrt is VTTSRT inside the budgets of a file.
+func vttsrt(l *limits, text, ref, title string, meta map[string]any) RawDoc {
+	l.made(itemPart * strings.Count(text, "\n"))
+	t := &turnList{l: l}
 	for _, block := range blockRe.Split(strings.ReplaceAll(text, "\r\n", "\n"), -1) {
-		var lines []string
-		for _, ln := range strings.Split(strip(block), "\n") {
-			if strip(ln) != "" {
-				lines = append(lines, ln)
-			}
-		}
-		idx := -1
-		for i, ln := range lines {
-			if cueRe.MatchString(ln) {
-				idx = i
-				break
-			}
-		}
-		if idx < 0 {
+		l.tick(1 + len(block)/64)
+		t0, payload, ok := cue(block)
+		if !ok {
 			continue
 		}
-		t0 := cueRe.FindStringSubmatch(lines[idx])[1]
-		payload := strip(strings.Join(lines[idx+1:], " "))
 		speaker, said := "", tagRe.ReplaceAllString(payload, "")
 		m := voiceRe.FindStringSubmatch(payload)
 		if m == nil {
@@ -143,17 +200,32 @@ func VTTSRT(text, ref, title string, meta map[string]any) RawDoc {
 		if m != nil {
 			speaker, said = strip(m[1]), strip(m[2])
 		}
-		if len(turns) > 0 && (m == nil || speaker == turns[len(turns)-1].Speaker) {
-			last := &turns[len(turns)-1]
-			last.Text = last.Text.(string) + " " + said
+		if n := len(t.turns); n > 0 && (m == nil || speaker == t.turns[n-1].Speaker) {
+			t.more(said)
 			continue
 		}
 		if m == nil {
 			speaker = "Unknown"
 		}
-		turns = append(turns, Turn{Speaker: speaker, T: t0, Text: said})
+		t.add(Turn{Speaker: speaker, T: t0, Text: said})
 	}
-	return BuildTranscript(ref, firstOf(title, ref), turns, meta)
+	return buildTranscript(l, ref, firstOf(title, ref), t.all(), meta)
+}
+
+// cue reads the start time and the words of one subtitle, ok is false for a block that is none.
+func cue(block string) (start, words string, ok bool) {
+	var lines []string
+	for _, ln := range strings.Split(strip(block), "\n") {
+		if strip(ln) != "" {
+			lines = append(lines, ln)
+		}
+	}
+	for i, ln := range lines {
+		if m := cueRe.FindStringSubmatch(ln); m != nil {
+			return m[1], strip(strings.Join(lines[i+1:], " ")), true
+		}
+	}
+	return "", "", false
 }
 
 // firstOf returns the first non-empty string.
@@ -168,20 +240,27 @@ func firstOf(vals ...string) string {
 
 // TranscriptText reads "Name: words" lines, a line with no speaker continues the turn before it.
 func TranscriptText(text, ref, title string, meta map[string]any) RawDoc {
-	var turns []Turn
+	return transcriptText(nil, text, ref, title, meta)
+}
+
+// transcriptText is TranscriptText inside the budgets of a file.
+func transcriptText(l *limits, text, ref, title string, meta map[string]any) RawDoc {
+	l.made(itemPart * (strings.Count(text, "\n") + strings.Count(text, "\r")))
+	t := &turnList{l: l}
 	for _, ln := range splitLines(text) {
+		l.tick(1 + len(ln)/64)
 		s := strip(ln)
 		m := speakerRe.FindStringSubmatch(s)
 		switch {
 		case m != nil:
-			turns = append(turns, Turn{Speaker: strip(m[1]), Text: m[2]})
-		case s != "" && len(turns) > 0:
-			turns[len(turns)-1].Text = turns[len(turns)-1].Text.(string) + " " + s
+			t.add(Turn{Speaker: strip(m[1]), Text: m[2]})
+		case s != "" && len(t.turns) > 0:
+			t.more(s)
 		case s != "":
-			turns = append(turns, Turn{Speaker: "Unknown", Text: s})
+			t.add(Turn{Speaker: "Unknown", Text: s})
 		}
 	}
-	return BuildTranscript(ref, firstOf(title, ref), turns, meta)
+	return buildTranscript(l, ref, firstOf(title, ref), t.all(), meta)
 }
 
 // LooksLikeTranscript tells speaker-labelled lines ("Dana: hello") apart from prose: at least two people who
@@ -210,10 +289,11 @@ func LooksLikeTranscript(lines []string) bool {
 	return people >= 2 && turns >= 4 && float64(turns) >= 0.3*float64(len(full))
 }
 
-// TranscriptFromLines reads speaker-labelled lines with optional time stamps ("[00:00:09] Sam: hi").
-func TranscriptFromLines(lines []string, ref, title string, meta map[string]any) RawDoc {
-	var turns []Turn
+// transcriptFromLines reads speaker-labelled lines with optional time stamps ("[00:00:09] Sam: hi").
+func transcriptFromLines(l *limits, lines []string, ref, title string, meta map[string]any) RawDoc {
+	t := &turnList{l: l}
 	for _, ln := range lines {
+		l.tick(1 + len(ln)/64)
 		s := strip(ln)
 		if s == "" {
 			continue
@@ -226,16 +306,16 @@ func TranscriptFromLines(lines []string, ref, title string, meta map[string]any)
 		m := speakerRe.FindStringSubmatch(rest)
 		switch {
 		case m != nil && nameRe.MatchString(strip(m[1])):
-			var t any
+			var at any
 			if loc != nil {
-				t = strings.Trim(s[:loc[1]], " []()-–")
+				at = strings.Trim(s[:loc[1]], " []()-–")
 			}
-			turns = append(turns, Turn{Speaker: strip(m[1]), Text: m[2], T: t})
-		case len(turns) > 0:
-			turns[len(turns)-1].Text = turns[len(turns)-1].Text.(string) + " " + rest
+			t.add(Turn{Speaker: strip(m[1]), Text: m[2], T: at})
+		case len(t.turns) > 0:
+			t.more(rest)
 		default:
-			turns = append(turns, Turn{Speaker: "Unknown", Text: rest})
+			t.add(Turn{Speaker: "Unknown", Text: rest})
 		}
 	}
-	return BuildTranscript(ref, firstOf(title, ref), turns, meta)
+	return buildTranscript(l, ref, firstOf(title, ref), t.all(), meta)
 }

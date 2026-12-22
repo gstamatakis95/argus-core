@@ -28,10 +28,11 @@ func validClause(validAt string) expr.Expr {
 		expr.Or(expr.IsNull("valid_to"), expr.Gt("valid_to", validAt)))
 }
 
-// versions reads the version log.
+// versions reads the version log, by default in the order it was written: a thing's slices written at one time go by
+// their valid time.
 func (s *Store) versions(ctx context.Context, where expr.Expr, order []expr.Order, limit int) ([]Row, error) {
 	if len(order) == 0 {
-		order = []expr.Order{expr.Asc("tx_from")}
+		order = []expr.Order{expr.Asc("tx_from"), expr.Asc("valid_from"), expr.Asc("vid")}
 	}
 	return s.liveRows(ctx, Versions, Query{Where: where, Order: order, Limit: limit})
 }
@@ -42,7 +43,8 @@ func (s *Store) Snapshot(ctx context.Context, kind, validAt, txAt string, validF
 	if validAt != "" && validFilter {
 		w = expr.And(w, validClause(validAt))
 	}
-	return s.versions(ctx, w, []expr.Order{expr.Asc("id"), expr.Asc("tx_from")}, 0)
+	return s.versions(ctx, w, []expr.Order{expr.Asc("id"), expr.Asc("tx_from"), expr.Asc("valid_from"),
+		expr.Asc("vid")}, 0)
 }
 
 // ExplainSnapshot shows, for people to read, the statement behind Snapshot.
@@ -51,13 +53,14 @@ func (s *Store) ExplainSnapshot(kind, validAt, txAt string) string {
 		validClause(validAt)), Order: []expr.Order{expr.Asc("id"), expr.Asc("tx_from")}})
 }
 
-// VersionAt returns the latest version of one thing believed at txAt, or nil.
+// VersionAt returns the version of one thing believed at txAt, or nil. Of several valid-time slices it is the one that
+// holds now, else the latest.
 func (s *Store) VersionAt(ctx context.Context, kind, id, txAt string) (Row, error) {
 	rows, err := s.versions(ctx, expr.And(expr.Eq("kind", kind), expr.Eq("id", id), txClause(txAt)), nil, 0)
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
-	return rows[len(rows)-1], nil
+	return currentSlices(rows)[0], nil
 }
 
 // VersionsOf returns every version of one thing, oldest belief first.
@@ -97,13 +100,37 @@ type Window struct {
 	ValidTo   string
 	TxFrom    string
 	TxTo      string
+	After     Mark
 	Limit     int
 }
 
+// Mark is a place in the version log in the order of (tx_from, vid), the order Range and Learned return. An atomic
+// action gives many versions one tx_from, so a transaction time alone is no place to go on from: a reader that pages by
+// it skips the rest of the action or reads it twice. Page with the mark of the last row of a page. The empty mark is
+// the start.
+type Mark struct {
+	TxFrom string
+	VID    string
+}
+
+// MarkOf is the place of a version.
+func MarkOf(v Row) Mark {
+	return Mark{TxFrom: Str(v, "tx_from"), VID: Str(v, "vid")}
+}
+
+// clause selects the versions after the mark, nil for the empty one.
+func (m Mark) clause() expr.Expr {
+	if m.TxFrom == "" {
+		return nil
+	}
+	return expr.And(expr.Ge("tx_from", m.TxFrom), expr.Or(expr.Gt("tx_from", m.TxFrom), expr.Gt("vid", m.VID)))
+}
+
 // Range returns versions whose valid interval overlaps [ValidFrom, ValidTo) and whose belief interval overlaps
-// [TxFrom, TxTo).
+// [TxFrom, TxTo), in the order of their Mark. A caller that wants more than Limit asks again with After set to the
+// mark of the last row.
 func (s *Store) Range(ctx context.Context, w Window) ([]Row, error) {
-	var parts []expr.Expr
+	parts := []expr.Expr{w.After.clause()}
 	if w.Kind != "" {
 		parts = append(parts, expr.Eq("kind", w.Kind))
 	}
@@ -123,9 +150,15 @@ func (s *Store) Range(ctx context.Context, w Window) ([]Row, error) {
 	return s.versions(ctx, expr.And(parts...), order, limitOr(w.Limit, 5000))
 }
 
-// Learned returns the versions that began in a window of transaction time: what was discovered or corrected.
+// Learned returns the versions that began in a window of transaction time: what was discovered or corrected. It returns
+// at most limit of them (2000 when not positive), in the order of their Mark. LearnedAfter reads the next page.
 func (s *Store) Learned(ctx context.Context, kind, txFrom, txTo string, limit int) ([]Row, error) {
-	var parts []expr.Expr
+	return s.LearnedAfter(ctx, Mark{}, kind, txFrom, txTo, limit)
+}
+
+// LearnedAfter is Learned for the versions after a mark.
+func (s *Store) LearnedAfter(ctx context.Context, after Mark, kind, txFrom, txTo string, limit int) ([]Row, error) {
+	parts := []expr.Expr{after.clause()}
 	if kind != "" {
 		parts = append(parts, expr.Eq("kind", kind))
 	}
@@ -153,7 +186,8 @@ type Diff struct {
 	Changed []Row `json:"changed"`
 }
 
-// DiffPoints compares the snapshots of a kind at two points.
+// DiffPoints compares the snapshots of a kind at two points, thing by thing: a thing appears at most once, whatever its
+// number of valid-time slices, and not at all when both points hold the same versions of it.
 func (s *Store) DiffPoints(ctx context.Context, kind string, a, b bitemporal.Point, validFilter bool) (Diff, error) {
 	sa, err := s.Snapshot(ctx, kind, a.ValidAt, a.TxAt, validFilter && a.ValidAt != "")
 	if err != nil {
@@ -163,32 +197,68 @@ func (s *Store) DiffPoints(ctx context.Context, kind string, a, b bitemporal.Poi
 	if err != nil {
 		return Diff{}, err
 	}
-	ia, ib := byID(sa), byID(sb)
+	ida, was := byID(sa)
+	idb, is := byID(sb)
 	out := Diff{Added: []Row{}, Removed: []Row{}, Changed: []Row{}}
-	for _, v := range sb {
-		old, ok := ia[Str(v, "id")]
-		switch {
-		case !ok:
-			out.Added = append(out.Added, v)
-		case Str(old, "vid") != Str(v, "vid"):
-			if ch := changeOf(old, v); ch != nil {
-				out.Changed = append(out.Changed, ch)
-			}
+	for _, id := range idb {
+		if was[id] == nil {
+			out.Added = append(out.Added, currentSlices(is[id])[0])
+		} else if ch := changeOfThing(was[id], is[id]); ch != nil {
+			out.Changed = append(out.Changed, ch)
 		}
 	}
-	for _, v := range sa {
-		if _, ok := ib[Str(v, "id")]; !ok {
-			out.Removed = append(out.Removed, v)
+	for _, id := range ida {
+		if is[id] == nil {
+			out.Removed = append(out.Removed, currentSlices(was[id])[0])
 		}
 	}
 	return out, nil
 }
 
-// byID indexes versions by thing id, later ones winning.
-func byID(vs []Row) map[string]Row {
-	out := map[string]Row{}
+// byID groups versions by thing, and lists the things in the order they come.
+func byID(vs []Row) ([]string, map[string][]Row) {
+	var ids []string
+	out := map[string][]Row{}
 	for _, v := range vs {
-		out[Str(v, "id")] = v
+		id := Str(v, "id")
+		if out[id] == nil {
+			ids = append(ids, id)
+		}
+		out[id] = append(out[id], v)
+	}
+	return ids, out
+}
+
+// changeOfThing describes how a thing moved between two sets of slices, or nil when it did not. It compares the slices
+// that hold now, or when those are the same version, the latest ones that only one side has.
+func changeOfThing(was, is []Row) Row {
+	a, b := currentSlices(was)[0], currentSlices(is)[0]
+	if Str(a, "vid") == Str(b, "vid") {
+		gone, came := without(was, is), without(is, was)
+		if len(gone) == 0 && len(came) == 0 {
+			return nil
+		}
+		if len(gone) > 0 {
+			a = gone[len(gone)-1]
+		}
+		if len(came) > 0 {
+			b = came[len(came)-1]
+		}
+	}
+	return changeOf(a, b)
+}
+
+// without lists the versions of vs that are not among others.
+func without(vs, others []Row) []Row {
+	have := map[string]bool{}
+	for _, o := range others {
+		have[Str(o, "vid")] = true
+	}
+	var out []Row
+	for _, v := range vs {
+		if !have[Str(v, "vid")] {
+			out = append(out, v)
+		}
 	}
 	return out
 }

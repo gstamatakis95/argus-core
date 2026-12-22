@@ -1,6 +1,6 @@
-// Merging entities and taking a merge back. A merge re-points the source's mentions and facts to the target, keeps
-// the source as merged (so its id still resolves), folds the facts that became duplicates, and records exactly
-// which rows it moved, so that undoing it restores the state.
+// Merging entities. A merge re-points the source's mentions and facts to the target, keeps the source as merged (so
+// its id still resolves), folds the facts that became duplicates, and records exactly which rows it moved and which
+// facts it folded, so that undoing it (unmerge.go) restores the state.
 
 package knowledge
 
@@ -24,19 +24,52 @@ func invalid(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, a...))
 }
 
-// MergeEntities merges src into dst in one transaction time: aliases, mentions and facts move to dst.
-func (k *Knowledge) MergeEntities(ctx context.Context, src, dst, kind, author string) error {
-	ctx = k.acting(ctx, kind, author, fmt.Sprintf("merge entity %s into %s", src, dst), true)
+// mergeable reads the two entities of a merge, following the target through earlier merges. It returns nil for both
+// when there is nothing to merge: one does not exist, or the source is part of the target already. An entity that was
+// merged into another one, rejected or set aside cannot be merged.
+func (k *Knowledge) mergeable(ctx context.Context, src, dst string) (store.Row, store.Row, error) {
 	s, err := k.get(ctx, Entities, src)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	d, err := k.get(ctx, Entities, dst)
-	if err != nil || s == nil || d == nil || src == dst {
-		return err
+	d, err := k.Entity(ctx, dst)
+	if err != nil || s == nil || d == nil {
+		return nil, nil, err
 	}
+	at, err := k.Entity(ctx, src)
+	if err != nil || store.Str(at, "id") == store.Str(d, "id") {
+		return nil, nil, err
+	}
+	if store.Str(s, "status") == "merged" {
+		return nil, nil, invalid("%s was already merged into %s: merge that entity, or undo that merge first",
+			store.Str(s, "name"), firstNonEmpty(store.Str(at, "name"), "another entity"))
+	}
+	for _, e := range []store.Row{s, d} {
+		if st := store.Str(e, "status"); st == "rejected" || st == "orphaned" {
+			return nil, nil, invalid("%s is %s and cannot be merged", store.Str(e, "name"), st)
+		}
+	}
+	return s, d, nil
+}
+
+// MergeEntities merges src into dst in one transaction time: aliases, mentions and facts move to dst.
+func (k *Knowledge) MergeEntities(ctx context.Context, src, dst, kind, author string) error {
+	return k.st.InTx(ctx, func(ctx context.Context) error {
+		s, d, err := k.mergeable(ctx, src, dst)
+		if err != nil || s == nil {
+			return err
+		}
+		_, err = k.repoint(ctx, s, d, kind, author)
+		return err
+	})
+}
+
+// repoint does the work of MergeEntities on the two rows and returns the facts it folded.
+func (k *Knowledge) repoint(ctx context.Context, s, d store.Row, kind, author string) ([]FactMerge, error) {
+	src, dst := store.Str(s, "id"), store.Str(d, "id")
+	ctx = k.acting(ctx, kind, author, fmt.Sprintf("merge entity %s into %s", src, dst), true)
 	var aliases []string
-	for _, a := range append(append(aliasesOf(d), store.Str(s, "name")), aliasesOf(s)...) {
+	for _, a := range append(aliasesOf(d), namesOf(s)...) {
 		if !slices.Contains(aliases, a) && textutil.NormName(a) != store.Str(d, "norm") {
 			aliases = append(aliases, a)
 		}
@@ -55,29 +88,37 @@ func (k *Knowledge) MergeEntities(ctx context.Context, src, dst, kind, author st
 	}
 	for _, st := range steps {
 		if _, err := k.update(ctx, st.t, st.where, st.vals); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if err := k.logABox(ctx, map[string]any{"op": "merge_entities", "source": src, "target": dst}, kind,
 		author); err != nil {
-		return err
+		return nil, err
 	}
-	_, _, err = k.MergeDuplicates(ctx, []string{dst}, fmt.Sprintf("entity merge %s into %s", src, dst))
-	return err
+	_, folds, err := k.MergeDuplicates(ctx, []string{dst}, fmt.Sprintf("entity merge %s into %s", src, dst))
+	return folds, err
 }
 
-// merge merges and records which rows were re-pointed, so the merge can be taken back. It returns the merge id,
-// empty when there was nothing to merge.
+// merge merges and records which rows were re-pointed and which facts were folded, so the merge can be taken back. It
+// returns the merge id, empty when there was nothing to merge.
 func (k *Knowledge) merge(ctx context.Context, src, dst, kind, author string, ev *Candidate) (string, error) {
-	s, err := k.get(ctx, Entities, src)
-	if err != nil {
-		return "", err
-	}
-	d, err := k.get(ctx, Entities, dst)
-	if err != nil || s == nil || d == nil || src == dst {
-		return "", err
-	}
-	moved := map[string]any{"target_aliases": anyList(aliasesOf(d)), "target_locked": store.Bool(d, "locked")}
+	var id string
+	err := k.st.InTx(ctx, func(ctx context.Context) error {
+		s, d, err := k.mergeable(ctx, src, dst)
+		if err != nil || s == nil {
+			return err
+		}
+		id, err = k.recorded(ctx, s, d, kind, author, ev)
+		return err
+	})
+	return id, err
+}
+
+// recorded merges two entities and writes the record of it.
+func (k *Knowledge) recorded(ctx context.Context, s, d store.Row, kind, author string, ev *Candidate) (string, error) {
+	src := store.Str(s, "id")
+	moved := map[string]any{"target_aliases": anyList(aliasesOf(d)), "target_locked": store.Bool(d, "locked"),
+		"source_status": s["status"]}
 	for key, q := range map[string][2]any{"mentions": {Mentions, "entity_id"}, "subjects": {Assertions, "subject_id"},
 		"objects": {Assertions, "object_id"}} {
 		rows, err := k.rows(ctx, q[0].(*store.Table), expr.Eq(q[1].(string), src))
@@ -86,10 +127,16 @@ func (k *Knowledge) merge(ctx context.Context, src, dst, kind, author string, ev
 		}
 		moved[key] = anyList(idsOf(rows))
 	}
-	if err := k.MergeEntities(ctx, src, dst, kind, author); err != nil {
+	done, err := k.repoint(ctx, s, d, kind, author)
+	if err != nil {
 		return "", err
 	}
-	r := store.Row{"source_id": src, "target_id": dst, "evidence": map[string]any{}, "moved": moved,
+	folds := make([]any, len(done))
+	for i, f := range done {
+		folds[i] = f.fold
+	}
+	moved["folds"] = folds
+	r := store.Row{"source_id": src, "target_id": d["id"], "evidence": map[string]any{}, "moved": moved,
 		"status": "applied", "author_kind": kind, "author": author}
 	if ev != nil {
 		r["score"], r["evidence"] = ev.Score, toJSONMap(ev)
@@ -105,7 +152,8 @@ type MergeResult struct {
 }
 
 // MergeByPerson merges entities into a survivor on a person's word: the survivor is tagged REVIEWED and the
-// merged names are kept linked to it.
+// merged names are kept linked to it. An entity that is part of the survivor already is skipped, and one that was
+// merged into another entity is refused before anything is merged.
 func (k *Knowledge) MergeByPerson(ctx context.Context, survivor string, merged []string,
 	reviewer string) (*MergeResult, error) {
 	dst, err := k.Entity(ctx, survivor)
@@ -116,17 +164,19 @@ func (k *Knowledge) MergeByPerson(ctx context.Context, survivor string, merged [
 		return nil, notFound(survivor)
 	}
 	out := &MergeResult{}
-	for _, m := range merged {
-		src, err := k.get(ctx, Entities, m)
-		if err != nil {
+	srcs := make([]store.Row, len(merged))
+	for i, m := range merged {
+		if srcs[i], err = k.get(ctx, Entities, m); err != nil {
 			return nil, err
 		}
-		if src == nil {
+		if srcs[i] == nil {
 			return nil, notFound(m)
 		}
-		if m == store.Str(dst, "id") {
-			continue
+		if _, _, err := k.mergeable(ctx, m, store.Str(dst, "id")); err != nil {
+			return nil, err
 		}
+	}
+	for _, src := range srcs {
 		n, err := k.mergeOne(ctx, src, store.Str(dst, "id"), reviewer, out)
 		if err != nil {
 			return nil, err
@@ -159,103 +209,6 @@ func (k *Knowledge) mergeOne(ctx context.Context, src store.Row, dst, reviewer s
 	}
 	mv := store.Map(m, "moved")
 	return len(store.List(mv, "subjects")) + len(store.List(mv, "objects")), nil
-}
-
-// UndoMerge takes a merge back: the source returns with its mentions and facts, and the two are kept apart from
-// then on.
-func (k *Knowledge) UndoMerge(ctx context.Context, mergeID, reviewer string) (string, string, error) {
-	m, err := k.get(ctx, EntityMerges, mergeID)
-	if err != nil {
-		return "", "", err
-	}
-	if m == nil {
-		return "", "", notFound(mergeID)
-	}
-	if st := store.Str(m, "status"); st != "applied" {
-		return "", "", invalid("merge is already %s", st)
-	}
-	src, dst, mv := store.Str(m, "source_id"), store.Str(m, "target_id"), store.Map(m, "moved")
-	later, err := k.rows(ctx, EntityMerges, expr.And(expr.Eq("source_id", dst), expr.Eq("status", "applied")))
-	if err != nil {
-		return "", "", err
-	}
-	if len(later) > 0 {
-		return "", "", invalid("the entity this was merged into has itself been merged since: undo that merge first")
-	}
-	s, err := k.get(ctx, Entities, src)
-	if err != nil {
-		return "", "", err
-	}
-	if err := k.restore(ctx, src, dst, mv); err != nil {
-		return "", "", err
-	}
-	if _, err := k.update(ctx, EntityMerges, expr.Eq("id", mergeID), store.Row{"status": "undone",
-		"undone_by": reviewer, "undone_at": store.Now()}); err != nil {
-		return "", "", err
-	}
-	op := map[string]any{"op": "unmerge_entities", "source": src, "target": dst, "merge": mergeID}
-	if err := k.logABox(ctx, op, "human", reviewer); err != nil {
-		return "", "", err
-	}
-	return src, dst, k.keepApart(ctx, s, dst, reviewer)
-}
-
-// restore re-points what a merge moved back to the source.
-func (k *Knowledge) restore(ctx context.Context, src, dst string, mv map[string]any) error {
-	if _, err := k.update(ctx, Entities, expr.Eq("id", src), store.Row{"status": "active",
-		"merged_into": nil}); err != nil {
-		return err
-	}
-	if _, err := k.update(ctx, Entities, expr.Eq("id", dst), store.Row{"aliases": anyList(store.Strings(mv,
-		"target_aliases")), "locked": store.Bool(mv, "target_locked")}); err != nil {
-		return err
-	}
-	for _, step := range []struct {
-		t        *store.Table
-		col, key string
-	}{{Mentions, "entity_id", "mentions"}, {Assertions, "subject_id", "subjects"},
-		{Assertions, "object_id", "objects"}} {
-		ids := store.Strings(mv, step.key)
-		if len(ids) == 0 {
-			continue
-		}
-		if _, err := k.update(ctx, step.t, expr.And(expr.In("id", ids...), expr.Eq(step.col, dst)),
-			store.Row{step.col: src}); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// keepApart writes the cannot-link rules of an undone merge and turns off a must-link that would join them again.
-func (k *Knowledge) keepApart(ctx context.Context, s store.Row, dst, reviewer string) error {
-	d, err := k.get(ctx, Entities, dst)
-	if err != nil || s == nil || d == nil {
-		return err
-	}
-	src := store.Str(s, "id")
-	for _, p := range [][2]string{{store.Str(s, "name"), dst}, {store.Str(d, "name"), src}} {
-		if _, err := k.review.AddRule(ctx, "cannot_link", map[string]any{"a": nameKey(p[0]), "b": p[1]}, reviewer,
-			"review"); err != nil {
-			return err
-		}
-	}
-	rules, err := k.review.ActiveRules(ctx, "must_link")
-	if err != nil {
-		return err
-	}
-	keys := map[string]bool{}
-	for _, n := range namesOf(s) {
-		keys[nameKey(n)] = true
-	}
-	for _, r := range rules {
-		if store.Str(r.Payload, "entity_id") == dst && keys[nameKey(store.Str(r.Payload, "name"))] {
-			if err := k.review.DeactivateRule(ctx, r.ID); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }
 
 // Merges lists the merges, optionally of one status, oldest first.

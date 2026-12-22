@@ -17,11 +17,13 @@ import (
 
 	pb "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	_ "github.com/gstamatakis95/argus-core/internal/adapters"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/ports/access"
 )
@@ -664,5 +666,34 @@ func TestDue(t *testing.T) {
 	}
 	if len(s.swept) != 1 {
 		t.Fatalf("kept %v", s.swept)
+	}
+}
+
+// TestAQuestionWaitsForReadableSettings lets the settings of the tested namespace fail once: the question is not asked
+// until they can be read.
+func TestAQuestionWaitsForReadableSettings(t *testing.T) {
+	prev := kset.Current()
+	defer kset.Install(prev)
+	l := newLab(t)
+	id := l.dataset(expects("q"))
+	r := ok[*pb.Run](l)(l.s.StartRun(l.ctx, scope.Default, &pb.StartRunRequest{DatasetId: id, Namespace: "trial"}))
+	failed := false
+	kset.Install(&kset.Resolver{Namespace: func(_ context.Context, s scope.Scope) (*settingsv1.Settings, error) {
+		if s.Namespace == "trial" && !failed {
+			failed = true
+			return nil, errors.New("the database is away")
+		}
+		return nil, nil
+	}})
+	l.f.reply = func(q Asked) (*Reply, error) {
+		if !failed {
+			l.Error("asked before the settings were known")
+		}
+		return summit(q)
+	}
+	l.work()
+	rs, _, err := l.s.Results(l.ctx, "default", r.Id)
+	if err != nil || len(rs) != 1 || rs[0].Error != "" || len(l.f.asked) != 1 || !failed {
+		t.Fatalf("asked %d times: %v %v", len(l.f.asked), rs, err)
 	}
 }
