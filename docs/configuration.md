@@ -10,7 +10,7 @@ Every setting is an environment variable, `ARGUS_<NAME>`. A test in `internal/ki
 | `ARGUS_TEST_DATABASE_URL` | none | Tests: a Postgres server where each test makes and drops its own schema. Without it the tests run on the in-memory database, and the few that check Postgres itself are skipped. |
 | `ARGUS_ADDR` | `127.0.0.1:8080` | Where `argus serve` listens (gRPC, gRPC-Web, Connect JSON and the health check on one port). |
 | `ARGUS_STATIC_DIR` | empty | `argus serve`: serve the workbench UI from this folder instead of the copy built into the binary (`workbench/app`). |
-| `ARGUS_API_TOKEN` | empty | `argus serve`: an optional bearer token for the REST routes under `/ui`, the calls over the contracts and the agent tools at `/mcp`. |
+| `ARGUS_API_TOKEN` | empty | `argus serve`: an optional bearer token for the REST routes under `/ui`, the calls over the contracts and the agent tools at `/mcp`. The other REST routes, such as `/documents`, do not ask for it. |
 | `ARGUS_ACCESS` | `open` | `open`: people choose who they are. `members`: every request needs a personal access token, `/mcp` included. |
 | `ARGUS_BLOB_DIR` | a folder under the temp dir | Where dropped files wait until they are read. |
 | `ARGUS_TENANT` | `default` | The tenant of a single-tenant run. |
@@ -64,6 +64,19 @@ Every setting is an environment variable, `ARGUS_<NAME>`. A test in `internal/ki
 | `ARGUS_BENCH_CACHE` | `~/.cache/argus-bench` | Where public benchmark data is downloaded. |
 | `ARGUS_UPDATE_CONTRACTS` | empty | Tests: `1` records the golden HTTP cases of `contracts/conformance` again after an intended change. |
 
+### Stopping
+
+When `argus serve` is told to stop, it takes no new requests and gives open ones up to 8 seconds to end. Then it gives running jobs up to 15 seconds. A job that is still running is tried again later. Together that is at most 23 seconds, which fits the 30 seconds that Kubernetes waits by default (`terminationGracePeriodSeconds`).
+
+### Size of a request
+
+| Request | Largest body |
+| --- | --- |
+| A file for `/ui/uploads` | `uploads.max_mb` of the namespace |
+| `POST /documents` | 4 MB and twice `uploads.max_mb` |
+| Any other REST route, `/mcp` | 4 MB |
+| A call over a contract | 32 MB a message. For `IngestService` it is 4 MB and twice `ARGUS_UPLOAD_MAX_MB` when that is more. Larger files go through `Upload`, in chunks. |
+
 ### Namespace settings: the deployment layer
 
 These set the deployment layer of the per-namespace settings ([settings](architecture.md#settings)). A tenant's or namespace's stored settings override them, and a request's `Argus-Settings` header overrides those. Unset means the built-in default.
@@ -85,7 +98,7 @@ These set the deployment layer of the per-namespace settings ([settings](archite
 | `ARGUS_EMBEDDER` | `hash` | The embedder for vector search (`hash` needs no model). |
 | `ARGUS_REVIEW_MODE` | `incremental` | `incremental` (nothing waits for a person) or `gated`. |
 | `ARGUS_COMMIT_THRESHOLD` | `0.75` | Confidence at or above which an agent's change is applied without a flag. |
-| `ARGUS_UPLOAD_MAX_MB` | `50` | The largest file the workbench accepts. |
+| `ARGUS_UPLOAD_MAX_MB` | `50` | The largest file the workbench accepts. A stored setting can raise it for a namespace. The `Argus-Settings` header of a request can only lower it. |
 | `ARGUS_ALIGN_EMBEDDER` | `none` | Embedder for standards alignment. `none` keeps it lexical (`auto` falls back to it, the Go build has no sentence embedder, so `m2v:` and `st:` models are refused). |
 
 ## Telemetry (opt-in)

@@ -197,7 +197,7 @@ func read(l *limits, suf, st string, data []byte, ref string) (RawDoc, error) {
 
 // jsonExport reads a transcript ({"turns": [...]}) or a page ({"storage": "..."}) exported as JSON.
 func jsonExport(l *limits, text, ref, st string) (RawDoc, error) {
-	l.made(jsonValues(text))
+	l.made(itemPart * jsonValues(text))
 	var v any
 	if err := json.Unmarshal([]byte(text), &v); err != nil {
 		return RawDoc{}, unreadable("This is not valid JSON (" + err.Error() + ").")

@@ -6,7 +6,6 @@ package rest
 import (
 	"errors"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -98,9 +97,8 @@ func (g *API) mayCall(r *http.Request, s scope.Scope, action string) (bool, erro
 	}
 	need, role := roleFor(action), store.Str(member, "role")
 	if enforce && review.Rank(role) < review.Rank(need) {
-		who, _ := url.QueryUnescape(r.Header.Get("x-argus-actor"))
 		return false, connect.NewError(connect.CodePermissionDenied, errors.New("This needs the "+need+" role. "+
-			orDefault(who, "You")+" has the role "+role+": ask an admin to change it."))
+			orDefault(actorOf(r), "You")+" has the role "+role+": ask an admin to change it."))
 	}
 	return enforce && review.Rank(role) < review.Rank("curator"), nil
 }

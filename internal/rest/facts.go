@@ -244,7 +244,7 @@ func (w *wb) attachFacts(pg []map[string]any) error {
 	if err != nil {
 		return err
 	}
-	items, err := w.reviewRows(review.Items, expr.And(expr.Eq("status", "open"), expr.In("target_id", ids...)))
+	items, err := w.reviewRows(review.Items, expr.And(inState(stateOpen), expr.In("target_id", ids...)))
 	if err != nil {
 		return err
 	}
@@ -317,7 +317,7 @@ func (g *API) editFact(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, err = w.r.Store().Update(c.ctx, review.Items, expr.And(expr.Eq("target_id", fid), expr.Eq("status", "open")),
+	_, err = w.r.Store().Update(c.ctx, review.Items, expr.And(expr.Eq("target_id", fid), inState(stateOpen)),
 		"", store.Row{"status": "edited", "decided_by": body.Reviewer, "decided_at": store.Now()})
 	if err != nil {
 		return nil, err
@@ -564,7 +564,7 @@ var notFactKinds = map[string]bool{"retype": true, "lock_conflict": true, "plann
 
 // queue lists the open review items, most useful first, each with what it is about.
 func (w *wb) queue(kind string, offset, limit int) (map[string]any, error) {
-	items, err := w.reviewRows(review.Items, expr.Eq("status", "open"), expr.Desc("priority"),
+	items, err := w.reviewRows(review.Items, inState(stateOpen), expr.Desc("priority"),
 		expr.Asc("created_at"), expr.Asc("id"))
 	if err != nil {
 		return nil, err

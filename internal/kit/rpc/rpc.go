@@ -8,12 +8,14 @@ package rpc
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -82,20 +84,28 @@ func (i *Interceptor) admit(ctx context.Context, procedure string, h http.Header
 		return ctx, err
 	}
 	ctx = scope.With(access.WithAuthorizer(WithPrincipal(ctx, p), i.Authz), s)
-	return overrides(ctx, h.Get(SettingsHeader))
+	if ctx, err = WithOverrides(ctx, h.Get(SettingsHeader)); err != nil {
+		return ctx, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	return ctx, nil
 }
 
-// overrides binds the settings overrides of a call's header to the context after checking them.
-func overrides(ctx context.Context, raw string) (context.Context, error) {
+// WithOverrides binds the settings overrides of a request, written as JSON, to its context after checking them. None
+// when raw is empty. A request may lower the size of the largest file and never raise it, since that size protects the
+// process from the request.
+func WithOverrides(ctx context.Context, raw string) (context.Context, error) {
 	if raw == "" {
 		return ctx, nil
 	}
 	o := &settingsv1.Settings{}
 	if err := protojson.Unmarshal([]byte(raw), o); err != nil {
-		return ctx, connect.NewError(connect.CodeInvalidArgument, err)
+		return ctx, fmt.Errorf("settings: %w", err)
 	}
 	if err := settings.Validate(o); err != nil {
-		return ctx, connect.NewError(connect.CodeInvalidArgument, err)
+		return ctx, err
+	}
+	if up := o.GetUploads(); up != nil && up.MaxMb != nil {
+		up.MaxMb = proto.Int32(min(up.GetMaxMb(), settings.Effective(ctx).GetUploads().GetMaxMb()))
 	}
 	return settings.WithOverrides(ctx, o), nil
 }

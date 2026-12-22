@@ -134,6 +134,36 @@ func TestHostilePDFs(t *testing.T) {
 	})
 }
 
+// TestPicturesAreNoObjects reads a page with a picture whose bytes look like nothing but numbers, and refuses lists of
+// objects that call themselves a picture.
+func TestPicturesAreNoObjects(t *testing.T) {
+	t.Parallel()
+	dots := parsetest.Deflate("7 0 " + strings.Repeat("0 ", 1500000))
+	with := func(entries string) []byte { return pdfOf(plain, words, parsetest.Stream(entries+" "+flate, dots)) }
+	image := "/Type /XObject /Subtype /Image /Width 2000 /Height 1500 /BitsPerComponent 8 "
+	cases := map[string]hostile{
+		"a picture": {data: with(image + "/ColorSpace /DeviceGray"), body: "Enough words"},
+		"a picture with a palette": {data: with(image + `/ColorSpace [/Indexed /DeviceRGB 1 (>>\)\(%#(a))] ` +
+			"/DecodeParms << /Colors 1 >> /ID <00ff>"), body: "Enough words"},
+	}
+	for what, entries := range map[string]string{
+		"objects":               "/Type /ObjStm",
+		"both":                  "/Type /ObjStm /Subtype /Image",
+		"an escaped type":       "/Type /Obj#53tm /Subtype /Image",
+		"a comment":             "/Type /ObjStm % /Subtype /Image\n",
+		"a string":              "/Type /ObjStm /X (\n9 0 obj <<) /Subtype /Image",
+		"a dictionary inside":   "/Type /ObjStm /X \n9 0 obj << /Subtype /Image >>",
+		"a picture in a string": "/Type /ObjStm /X (/Subtype /Image)",
+	} {
+		cases[what] = hostile{data: with(entries + " /N 1 /First 4"), err: "unpacks to more"}
+	}
+	for what, c := range cases {
+		c.name = "a.pdf"
+		cases[what] = c
+	}
+	readAll(t, cases)
+}
+
 // slides makes a PowerPoint file of n slides with the same XML.
 func slides(n int, xml string) []byte {
 	files := make([][2]string, n)

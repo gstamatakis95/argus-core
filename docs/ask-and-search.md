@@ -16,6 +16,8 @@ Words are matched in any language, and with or without their accents: "cafe" fin
 
 The index helps to find and order. It never supplies the facts, so an answer is exact even when the index is a second behind.
 
+Vectors of two models cannot be compared, so the index of a scope is built again when its embedding model changes. After the upgrade that made the model part of the embedder's name, a deployment that embeds with a model builds each scope's index again once, in the first search of that scope.
+
 ## Which day is meant
 
 | The question says | Argus reads |

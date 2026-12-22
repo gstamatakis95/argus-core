@@ -5,6 +5,7 @@ package ask
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -111,6 +112,39 @@ func TestTheNewestChangesAreRead(t *testing.T) {
 	maxChanges = 14
 	if out := ask("What changed since January 2026?"); !strings.Contains(fmt.Sprint(out["notes"]), "left out") {
 		t.Errorf("notes %v", out["notes"])
+	}
+}
+
+// TestOnlyTheChangesOfANameAreRead: a question about one entity or property reads the versions about it and no others,
+// so it finds the oldest of them within one page of the log.
+func TestOnlyTheChangesOfANameAreRead(t *testing.T) {
+	pages, most := changePage, maxChanges
+	t.Cleanup(func() { changePage, maxChanges = pages, most })
+	env, a, _ := asking(t)
+	st := env.K.Store()
+	log, err := st.RawRows(env.Ctx, store.Versions, store.Query{Where: expr.Eq("kind", "assertions"),
+		Order: []expr.Order{expr.Asc("tx_from"), expr.Asc("vid")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := store.Map(log[0], "data")
+	subject, property := s(first["subject_id"]), s(first["property_id"])
+	for id, r := range map[string]*run{
+		subject:  {a: a, u: &Understood{Entities: []map[string]any{{"id": subject}}}},
+		property: {a: a, u: &Understood{}, pids: map[string]bool{property: true}},
+	} {
+		want := 0
+		for _, v := range log {
+			d := store.Map(v, "data")
+			if slices.Contains([]string{s(d["subject_id"]), s(d["object_id"]), s(d["property_id"])}, id) {
+				want++
+			}
+		}
+		changePage, maxChanges = want+1, want+1
+		got, all, err := r.learned(env.Ctx, st, "", "", 0)
+		if err != nil || !all || len(got) != want || want == len(log) || got[0]["vid"] != log[0]["vid"] {
+			t.Errorf("%s: read %d of %d changes, all %v, %v", id, len(got), want, all, err)
+		}
 	}
 }
 

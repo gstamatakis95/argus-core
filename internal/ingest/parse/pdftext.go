@@ -96,7 +96,7 @@ func (p *pageReader) visit(text string) {
 // flushLine ends the current printed line.
 func (k *lineSink) flushLine() {
 	if t := squash(k.cur.String()); t != "" {
-		k.l.made(1)
+		k.l.made(nodePart)
 		k.lines = append(k.lines, pdfLine{text: t, y: k.curY, size: k.curSize})
 	}
 	k.cur.Reset()
@@ -224,7 +224,7 @@ func (p *pageReader) show(raw string) {
 	m := p.tm.mul(p.g.ctm).mul(p.extra)
 	if strip(text) != "" {
 		sx, sy := scales(m)
-		p.sink.l.made(1)
+		p.sink.l.made(nodePart)
 		*p.runs = append(*p.runs, pdfRun{text: text, x: m[4], y: m[5], w: adv * sx, fontSize: p.g.fs * sy})
 	}
 	p.tm = mat{1, 0, 0, 1, adv, 0}.mul(p.tm)

@@ -28,7 +28,7 @@ func (g *API) summary(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	items, err := w.reviewRows(review.Items, expr.Eq("status", "open"))
+	items, err := w.reviewRows(review.Items, inState(stateOpen))
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +120,7 @@ func (w *wb) counts(byStatus *counter) (map[string]any, error) {
 			n++
 		}
 	}
-	open, err := w.r.Store().Count(w.ctx, review.Items, expr.Eq("status", "open"))
+	open, err := w.r.Store().Count(w.ctx, review.Items, inState(stateOpen))
 	if err != nil {
 		return nil, err
 	}

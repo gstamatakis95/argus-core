@@ -29,7 +29,7 @@ func newPage(l *limits, title string) pageBuilder {
 // segment appends a segment under the current heading, whose words it repeats.
 func (p *pageBuilder) segment(s Segment) {
 	s.Heading = p.headingPath()
-	p.body.l.made(segmentParts)
+	p.body.l.made(segmentPart)
 	p.body.l.wrote(len(s.Heading))
 	p.segs = append(p.segs, s)
 }
@@ -168,7 +168,7 @@ func pageFromLines(l *limits, lines []string, ref, title string, meta map[string
 
 // textDoc reads plain text: a transcript when it looks like one, else a page.
 func textDoc(l *limits, text, ref, title string, meta map[string]any) RawDoc {
-	l.made(strings.Count(text, "\n") + strings.Count(text, "\r"))
+	l.made(itemPart * (strings.Count(text, "\n") + strings.Count(text, "\r")))
 	lines := strings.Split(strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n"), "\n")
 	if LooksLikeTranscript(lines) {
 		return transcriptFromLines(l, lines, ref, title, meta)

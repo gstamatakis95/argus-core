@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 )
 
 // TestCommands checks version, help and an unknown command.
@@ -52,6 +54,13 @@ func TestStoppingWaitsForJobs(t *testing.T) {
 		return nil
 	}); err != nil || time.Since(start) > 10*time.Second {
 		t.Fatalf("stuck for %s, %v", time.Since(start), err)
+	}
+}
+
+// TestStoppingFitsTheGracePeriod: Kubernetes ends a process 30 seconds after it asked it to stop.
+func TestStoppingFitsTheGracePeriod(t *testing.T) {
+	if whole := rpc.Drain + drain; whole > 25*time.Second {
+		t.Errorf("stopping takes up to %s", whole)
 	}
 }
 

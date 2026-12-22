@@ -119,7 +119,11 @@ func (t *treeBuilder) flush() {
 // child appends a node to the open one.
 func (t *treeBuilder) child(n *hnode) {
 	t.flush()
-	t.l.made(1)
+	if n.kind == textNode {
+		t.l.made(textPart)
+	} else {
+		t.l.made(nodePart)
+	}
 	n.parent = t.cur
 	t.cur.children = append(t.cur.children, n)
 }
@@ -127,6 +131,7 @@ func (t *treeBuilder) child(n *hnode) {
 // enter opens an element, unless it lies too deep.
 func (t *treeBuilder) enter(n *hnode) {
 	if t.depth >= maxDepth && !rawTags[n.name] {
+		t.l.made(itemPart)
 		t.over[n.name]++
 		return
 	}
@@ -353,10 +358,11 @@ func readHTML(l *limits, text, ref, title string) (RawDoc, error) {
 }
 
 // reparse serialises a cleaned tree and reads it again, as the Python reader does with str(soup).
-func reparse(l *limits, root *hnode) *hnode {
+func reparse(l *limits, root *hnode) (out *hnode) {
 	var b bytes.Buffer
 	root.render(&b)
-	return parseHTML(l, b.String())
+	l.again(func() { out = parseHTML(l, b.String()) })
+	return out
 }
 
 // render writes a subtree back as markup.

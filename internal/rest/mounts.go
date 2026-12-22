@@ -29,6 +29,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/tool"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/namespaces"
@@ -45,7 +46,8 @@ func (d *Domains) Mounts() []rpc.Mount {
 		d.LLM.Mount,
 		d.Registry.Mount(),
 		func(opts ...connect.HandlerOption) (string, http.Handler) {
-			return ingestv1connect.NewIngestServiceHandler(&ingest.Handler{G: d.Ingest}, opts...)
+			return ingestv1connect.NewIngestServiceHandler(&ingest.Handler{G: d.Ingest},
+				append(opts, connect.WithReadMaxBytes(maxDocument()))...)
 		},
 		func(opts ...connect.HandlerOption) (string, http.Handler) {
 			return knowledgev1connect.NewKnowledgeServiceHandler(&knowledge.Handler{K: d.Knowledge}, opts...)
@@ -65,6 +67,14 @@ func (d *Domains) Mounts() []rpc.Mount {
 			return rulesv1connect.NewRulesServiceHandler(&rules.Handler{R: d.Rules}, opts...)
 		},
 	}
+}
+
+// maxDocument is the largest message with a document in it: a file of the size this deployment takes, written as JSON.
+// A namespace that takes larger ones gets them through Upload, in chunks.
+func maxDocument() int {
+	st := kset.Defaults()
+	kset.Merge(st, kset.Deployment(), kset.LayerDeployment, nil)
+	return max(rpc.MaxMessage, smallBody+2*int(st.GetUploads().GetMaxMb())*megabyte)
 }
 
 // JobHandlers are the handlers of core's own jobs by kind: reading a dropped file into the document store,
