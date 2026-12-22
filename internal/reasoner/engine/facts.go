@@ -136,6 +136,8 @@ func (m *Model) clashAt(c clash) string {
 		return ""
 	}
 	switch a := c.premises[0]; a.kind {
+	case atomSub:
+		return m.k.concepts.name(a.a)
 	case atomRel:
 		return m.k.nodes.name(a.b)
 	case atomType, atomSame:

@@ -62,6 +62,17 @@ func key1(c, r string) *reasonerv1.Statement {
 		HasKey: &reasonerv1.HasKey{Class: c, Properties: []string{r}}}}
 }
 
+// only is the class of the things that a property leads from to nothing but members of a class.
+func only(r, c string) *reasonerv1.ClassExpr {
+	return &reasonerv1.ClassExpr{Expr: &reasonerv1.ClassExpr_All{
+		All: &reasonerv1.Restriction{Property: r, Filler: Named(c)}}}
+}
+
+// none is the class of the things that have no value of a property.
+func none(r string) *reasonerv1.ClassExpr {
+	return &reasonerv1.ClassExpr{Expr: &reasonerv1.ClassExpr_MaxCard{MaxCard: &reasonerv1.Cardinality{Property: r}}}
+}
+
 const (
 	transitive = reasonerv1.Characteristic_CHARACTERISTIC_TRANSITIVE
 	functional = reasonerv1.Characteristic_CHARACTERISTIC_FUNCTIONAL
@@ -120,6 +131,12 @@ func TestAsk(t *testing.T) {
 			[]int{0, 1}},
 		{"domain of a class link", list(SubClass(Named("A"), SomeExpr("r", Named("B"))), domain("r", "D")),
 			isa("A", "D"), yes, []int{0, 1}},
+		{"a range says what everything leads to", list(valueRange("r", "A")), SubClass(Named(topIRI), only("r", "A")),
+			yes, []int{0}},
+		{"some and none", list(SubClass(Named("A"), SomeExpr("r", Named("B"))), SubClass(Named("A"), none("r"))),
+			isa("A", bottomIRI), yes, []int{0, 1}},
+		{"a link where none is allowed", list(Typed("a", none("r"))), Linked("a", "r", "b"), no, []int{0}},
+		{"everything is itself", nil, sameStatement("x", "x"), yes, nil},
 		{"asymmetric refuses the way back", list(Has("r", asymmetric), Linked("a", "r", "b")),
 			Linked("b", "r", "a"), no, []int{0, 1}},
 	} {
@@ -210,6 +227,18 @@ func TestConflicts(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, map[string][]int{"C": {2, 3, 4}, "x": {2, 5, 6}}) {
 		t.Fatalf("%v", got)
+	}
+}
+
+// TestNothing reports statements that leave no room for anything.
+func TestNothing(t *testing.T) {
+	b := base(t, isa(topIRI, "A"), isa("A", bottomIRI))
+	if b.Model.Consistent() {
+		t.Fatal("a world without anything was accepted")
+	}
+	cs := b.Conflicts()
+	if last := cs[len(cs)-1]; last.Subject != topIRI || !reflect.DeepEqual(last.Proof.Leaves(), []int{2, 3}) {
+		t.Fatalf("%v", cs)
 	}
 }
 

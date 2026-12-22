@@ -99,7 +99,6 @@ type hasValue struct {
 type maxCard struct {
 	concept int32
 	role    int32
-	n       uint32
 	filler  int32
 	src     int32
 }

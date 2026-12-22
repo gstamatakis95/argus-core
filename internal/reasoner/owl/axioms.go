@@ -26,7 +26,7 @@ func init() {
 		owl("oneOf"):                        (*reader).defined,
 		owl("disjointWith"):                 (*reader).disjoint,
 		owl("disjointUnionOf"):              (*reader).disjointUnion,
-		rdf.I(rdf.RDFS + "subPropertyOf"):   (*reader).subProperty,
+		subPropertyOf:                       (*reader).subProperty,
 		owl("equivalentProperty"):           (*reader).sameProperty,
 		owl("inverseOf"):                    (*reader).inverse,
 		owl("propertyChainAxiom"):           (*reader).chain,
@@ -37,7 +37,7 @@ func init() {
 		owl("sameAs"):                       (*reader).same,
 		owl("differentFrom"):                (*reader).different,
 		owl("imports"):                      (*reader).imports,
-		owl("onProperty"):                   (*reader).nothing,
+		owl("onProperty"):                   (*reader).defined,
 		owl("deprecated"):                   (*reader).nothing,
 		rdf.I(rdf.RDF + "first"):            (*reader).nothing,
 		rdf.I(rdf.RDF + "rest"):             (*reader).nothing,
@@ -62,12 +62,13 @@ func init() {
 	for _, n := range parts {
 		axioms[owl(n)] = (*reader).nothing
 	}
+	axioms[owl("sourceIndividual")] = (*reader).untyped
 }
 
 // parts are the predicates inside an expression or a list axiom, which are read with it.
 var parts = []string{"someValuesFrom", "allValuesFrom", "hasValue", "hasSelf", "onClass", "onProperties", "onDataRange",
 	"cardinality", "minCardinality", "maxCardinality", "qualifiedCardinality", "minQualifiedCardinality",
-	"maxQualifiedCardinality", "members", "distinctMembers", "sourceIndividual", "assertionProperty",
+	"maxQualifiedCardinality", "members", "distinctMembers", "assertionProperty",
 	"targetIndividual", "targetValue", "onDatatype", "withRestrictions", "datatypeComplementOf"}
 
 // triple reads one triple.
@@ -76,9 +77,19 @@ func (r *reader) triple(t rdf.Triple) {
 	if !ok {
 		read = (*reader).link
 	}
-	if err := read(r, t); err != nil {
+	err := errExtreme
+	if !extreme(t.S) && (!extreme(t.O) || t.P == owl("onProperty") || t.P == subPropertyOf) {
+		err = read(r, t)
+	}
+	if err != nil {
 		r.skip(says(t), err.Error())
 	}
+}
+
+// extreme tells whether a term is one of the properties that link everything or nothing.
+func extreme(t rdf.Term) bool {
+	return t == owl("topObjectProperty") || t == owl("topDataProperty") || t == owl("bottomObjectProperty") ||
+		t == owl("bottomDataProperty")
 }
 
 // nothing is for triples that are read elsewhere.
@@ -128,7 +139,7 @@ func (r *reader) typed(t rdf.Triple) error {
 	case owl("ReflexiveProperty"):
 		return fmt.Errorf("reflexive properties are not supported")
 	}
-	if builtin(t.O) && t.O != owl("Thing") {
+	if builtin(t.O) && t.O != owl("Thing") && t.O != owl("Nothing") {
 		return nil
 	}
 	if t.S.Kind != rdf.IRI {
@@ -180,7 +191,7 @@ func (r *reader) defined(t rdf.Triple) error {
 	if t.S.Kind == rdf.BNode {
 		return nil
 	}
-	e, err := r.combined(t.S, 0)
+	e, err := r.complex(t.S, 0)
 	if err == nil {
 		r.add(&reasonerv1.Statement{Axiom: &reasonerv1.Statement_EquivalentClasses{
 			EquivalentClasses: &reasonerv1.ClassList{Items: []*reasonerv1.ClassExpr{
@@ -268,8 +279,11 @@ func (r *reader) named(t rdf.Triple) (a, b string, err error) {
 
 // subProperty reads rdfs:subPropertyOf.
 func (r *reader) subProperty(t rdf.Triple) error {
-	if t.O == owl("topObjectProperty") || t.O == owl("topDataProperty") {
+	switch t.O {
+	case owl("topObjectProperty"), owl("topDataProperty"):
 		return nil
+	case owl("bottomObjectProperty"), owl("bottomDataProperty"):
+		return errExtreme
 	}
 	a, b, err := r.named(t)
 	if errors.Is(err, errNote) {
@@ -312,8 +326,11 @@ func (r *reader) properties(head rdf.Term) ([]string, error) {
 	}
 	out := make([]string, len(items))
 	for i, t := range items {
-		if t.Kind != rdf.IRI {
+		switch {
+		case t.Kind != rdf.IRI:
 			return nil, errInverse
+		case extreme(t):
+			return nil, errExtreme
 		}
 		out[i] = r.property(t)
 	}

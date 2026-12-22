@@ -102,7 +102,7 @@ Six published ontologies, each imported into an empty namespace on 22 December 2
 | FOAF | 84 | 57 | 64 | 0 | 0.05 s |
 | W3C Organization | 55 | 42 | 24 | 4 | 0.03 s |
 | Gene Ontology, generic slim | 149 | 140 | 39 | 0 | 0.1 s |
-| Cell Ontology, blood and immune slim | 1,242 | 1,105 | 2,299 | 65 | 1.8 s |
+| Cell Ontology, blood and immune slim | 1,242 | 1,105 | 2,299 | 66 | 1.8 s |
 
 Pizza is refused by default for the right reason. Its authors put in two classes that can have no instance, IceCream and CheesyVegetableTopping, to show what a reasoner finds, and those are the two that `Import` names.
 
@@ -138,7 +138,7 @@ Classes use the OWL 2 EL rules and individuals the OWL 2 RL rules. A class expre
 | or (left-hand side); only, not, at most 0 or 1 (right-hand side) | at most 2 or more, at least 2 or more, exactly |
 | kinds, chains and opposites of relations; transitive, symmetric, asymmetric, irreflexive, functional; domains, ranges, keys | arithmetic on values, SPARQL |
 
-- **It never says yes without a proof, but it can miss a yes.** The rules are not complete for every mix of the forms above. In the comparison below they missed about 1 in 80, all of them in statements that mix "only" or "at most" with existence.
+- **It never says yes without a proof, but it can miss a yes.** The rules are not complete for every mix of the forms above. In the comparison with HermiT below they missed about 1 in 100, all of them in statements that mix "only" or "at most" with existence.
 - **Cardinalities and keys of the ontology are not used as rules.** As rules they would make two entities one wherever extraction found a value too many. `Validate` checks the cardinalities instead; SHACL Core has no word for keys.
 
 ## How it is checked
@@ -146,8 +146,52 @@ Classes use the OWL 2 EL rules and individuals the OWL 2 RL rules. A class expre
 [![Diagram: How the engine is checked](diagrams/24-reasoner/05-checks.svg)](diagrams/24-reasoner/05-checks.d2)
 
 - **Random worlds** (every test run): 1,500 small made-up worlds, 9 statements that are true in each, 12 questions each. Nothing false in a world may follow from its statements, and every proof must stand on its own statements.
-- **HermiT** (by hand, it needs Java): 960 worlds of random statements. All 813 conclusions this engine drew are conclusions of HermiT too, and HermiT drew 10 more. `ARGUS_TEST_HERMIT=/path/to/HermiT.jar go test -run HermiT ./internal/reasoner/engine` runs a quarter of that; the jar is in the Python package owlready2.
-- **W3C test suites** (every test run): all 98 tests of SHACL Core, all 291 of Turtle and all 166 of RDF/XML pass.
+- **HermiT** (by hand, it needs Java): 960 worlds of random statements. All 815 conclusions this engine drew are conclusions of HermiT too, and HermiT drew 8 more. `ARGUS_TEST_HERMIT=/path/to/HermiT.jar go test -run HermiT ./internal/reasoner/engine` runs a quarter of that; the jar is in the Python package owlready2.
+- **ELK** (by hand, it needs Java): the whole Gene Ontology, 38,101 terms and 82,950 statements. Both reasoners draw the same 356,956 conclusions. See below.
+- **W3C test cases for OWL 2** (every test run): no wrong answer. See below.
+- **W3C test suites for the readers and SHACL** (every test run): all 98 tests of SHACL Core, all 291 of Turtle and all 166 of RDF/XML pass.
 - **Speed**: building the model of 10,000 classes with 13,000 statements takes about 50 ms on one core. Models are kept by their statements, so the same question again only reads the statements.
 
-Not done yet: comparison with ELK on a large published ontology, and the W3C test suites for OWL 2.
+### The W3C test cases for OWL 2
+
+The suite covers all of OWL 2, which is more than these rules are for. So a test can end in four ways: right, wrong, missed (everything was read, and a yes was not found), or refused (the test uses something the rules do not know, and the reader or the engine says so).
+
+| Tests | Right | Missed | Refused | Wrong |
+| --- | --- | --- | --- | --- |
+| Within the OWL 2 EL profile | 87 | 0 | 23 | 0 |
+| Within the OWL 2 RL profile | 98 | 0 | 17 | 0 |
+| All within OWL 2 DL | 171 | 3 | 211 | 0 |
+| Beyond OWL 2 DL | 186 | 12 | 87 | 1 (disputed) |
+
+- A test can be in both profiles, and both are part of the third row.
+- Most refusals are "or" on the right-hand side, negation on the left-hand side, restrictions on data values, classes that list their members, and counts above one. The suite was made to try these.
+- The three that are missed need reasoning by cases: "everything is a C or not a C", De Morgan's law, and one satisfiability puzzle.
+- The disputed one, `WebOnt-Ontology-003`, was proposed but never approved by the working group. It says that a car need not be an automobile right after both are declared the same class.
+- Seven documents refer to others, which are not fetched. Tests that count only under the RDF-based semantics are left out, because the engine follows the direct semantics.
+- Things without a name get one for the test. `Import` still lists them as skipped, because it could not recognise them the next time.
+
+The suite found six gaps, which are closed: "nothing" was read as an ordinary class, "only" could never be answered with a yes, "some" together with "none" was not seen as a contradiction for a class, a statement that nothing exists was accepted, the relations that link everything or nothing were read as ordinary ones, and a link was taken for an annotation when only a later axiom said what kind of relation it uses.
+
+### ELK on whole published ontologies
+
+[ELK](https://github.com/liveontologies/elk-reasoner) is a widely used reasoner for OWL 2 EL and shares no code with this one. Both get the same statements, and 2,000 more classes of the form "part of some X", so that the comparison covers relations too. Then everything above every class is compared, in both directions.
+
+[![Diagram: The comparison with ELK](diagrams/24-reasoner/08-elk.svg)](diagrams/24-reasoner/08-elk.d2)
+
+| Ontology | Statements, with the 2,000 classes | Conclusions of ELK | Different here | Time to build the model |
+| --- | --- | --- | --- | --- |
+| Gene Ontology, as published | 84,949 | 356,956 | 0 | 5 s |
+| Gene Ontology, without the stated parents of defined classes | 66,803 | 331,430 | 0 | 4 s |
+| Uberon, as published | 95,858 | 339,733 | 0 | 46 s |
+| Uberon, without the stated parents of defined classes | 75,204 | 315,853 | 0 | 44 s |
+
+- Published ontologies already state what a reasoner found. The second row of each takes those parents away, so they have to be found again.
+- The reader was checked on its own too: ELK on the Gene Ontology as read by the OWL API gives the same 355,356 conclusions as this reader and engine.
+- **Uberon is over the limit of a deployment.** Its dense part-whole relations give more than the 2,000,000 derived facts one model may hold, and the engine refuses it with that reason. The limit was raised for this comparison only.
+- Statements that ELK does not know are left out for both: ranges, "only", "not" and the like, opposites, and what is said about individuals.
+
+```bash
+ARGUS_TEST_ELK=/path/to/elk.jar ARGUS_TEST_ONTOLOGY=/path/to/go.owl go test -v -run ELK ./internal/reasoner/owl
+```
+
+`elk.jar` is in `elk-distribution-cli` 0.6.0 (group `io.github.liveontologies`) on Maven Central, `go.owl` at <http://purl.obolibrary.org/obo/go.owl> (release of 26 July 2026).

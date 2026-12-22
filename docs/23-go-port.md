@@ -225,7 +225,7 @@ Versions are kept in schema `settings` behind the same row-level scope wall as e
 - The workbench UI stays JavaScript, and the Cloudflare edge Worker stays TypeScript.
 - PDF text: the pure-Go readers are weaker than `pypdf`. The ingest domain compares them on our fixtures before picking one, and falls back to a plug-in if none is good enough.
 - Sentence embeddings for alignment: `hugot` (pure Go or ONNX Runtime) or a model2vec lookup table. Both are off by default today anyway.
-- No Go library does SHACL or OWL reasoning. Phase 1 needs neither, because core runs only its own checks and validates against its own exported shapes. Phase 2 brings its own OWL 2 EL/RL rules, which are built and checked against HermiT ([24](24-reasoner.md)), and its own SHACL Core validator, which passes the W3C test suite. The W3C test suites for OWL 2 and a comparison with ELK are still to come.
+- No Go library does SHACL or OWL reasoning. Phase 1 needs neither, because core runs only its own checks and validates against its own exported shapes. Phase 2 brings its own OWL 2 EL/RL rules, which are checked against HermiT, ELK and the W3C test cases for OWL 2 ([24](24-reasoner.md)), and its own SHACL Core validator, which passes the W3C test suite.
 
 ## Order and acceptance
 

@@ -19,8 +19,11 @@ const (
 	individual = reasonerv1.TermKind_TERM_KIND_INDIVIDUAL
 )
 
-// Thing is the class of everything, as the engine calls it.
-const Thing = "owl:Thing"
+// The class of everything and the class of nothing, as the engine calls them.
+const (
+	Thing   = "owl:Thing"
+	Nothing = "owl:Nothing"
+)
 
 // Term is one class, property or individual. Datatypes are the ranges of a data property.
 type Term struct {
@@ -62,11 +65,8 @@ func Read(g *rdf.Graph) *Document {
 		gone: map[rdf.Term]bool{}, used: map[rdf.Term]bool{}}
 	r.obsolete()
 	r.declare()
-	for _, t := range g.Triples() {
-		if !r.gone[t.S] && !r.gone[t.O] {
-			r.triple(t)
-		}
-	}
+	links := r.each(g.Triples(), func(t rdf.Triple) bool { return axioms[t.P] != nil })
+	r.each(links, func(rdf.Triple) bool { return true })
 	r.loose()
 	for _, t := range r.terms {
 		r.describe(t)
@@ -74,6 +74,22 @@ func Read(g *rdf.Graph) *Document {
 	}
 	slices.SortFunc(r.doc.Terms, func(a, b *Term) int { return strings.Compare(a.IRI, b.IRI) })
 	return r.doc
+}
+
+// each reads the triples that are wanted and returns the others. Axioms come before links, because an axiom can be the
+// only thing that says what kind of property a link has.
+func (r *reader) each(ts []rdf.Triple, wanted func(rdf.Triple) bool) []rdf.Triple {
+	var rest []rdf.Triple
+	for _, t := range ts {
+		switch {
+		case r.gone[t.S] || r.gone[t.O]:
+		case wanted(t):
+			r.triple(t)
+		default:
+			rest = append(rest, t)
+		}
+	}
+	return rest
 }
 
 // owl is a term of the OWL vocabulary.
@@ -86,6 +102,8 @@ var (
 	rdfType = rdf.I(rdf.RDF + "type")
 	domain  = rdf.I(rdf.RDFS + "domain")
 	ranges  = rdf.I(rdf.RDFS + "range")
+
+	subPropertyOf = rdf.I(rdf.RDFS + "subPropertyOf")
 )
 
 // obsolete leaves out the terms that are marked as deprecated.
@@ -146,8 +164,11 @@ func builtin(t rdf.Term) bool {
 // term makes a term known and returns its name. The first kind it is declared with stays, except that a class or
 // property may also be an individual.
 func (r *reader) term(t rdf.Term, k reasonerv1.TermKind) string {
-	if t == owl("Thing") {
+	switch t {
+	case owl("Thing"):
 		return Thing
+	case owl("Nothing"):
+		return Nothing
 	}
 	if old := r.terms[t.Value]; old == nil {
 		r.terms[t.Value] = &Term{IRI: t.Value, Kind: k}

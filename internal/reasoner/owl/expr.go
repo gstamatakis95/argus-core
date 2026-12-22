@@ -21,6 +21,7 @@ var (
 	errNote      = errors.New("it is about an annotation")
 	errUnknown   = errors.New("this word of OWL is not known")
 	errOneOf     = errors.New("classes that list their members are not supported")
+	errExtreme   = errors.New("the properties that link everything or nothing are not supported")
 	errDeep      = errors.New("the expression is nested too deep")
 )
 
@@ -40,6 +41,11 @@ func (r *reader) expr(t rdf.Term, depth int) (*reasonerv1.ClassExpr, error) {
 		return engine.Named(r.term(t, class)), nil
 	}
 	r.used[t] = true
+	return r.complex(t, depth)
+}
+
+// complex reads the expression a node stands for: a restriction or a combination of classes.
+func (r *reader) complex(t rdf.Term, depth int) (*reasonerv1.ClassExpr, error) {
 	if p, ok := r.g.Value(t, owl("onProperty")); ok {
 		return r.restriction(t, p, depth)
 	}
@@ -107,8 +113,11 @@ func (r *reader) list(head rdf.Term) ([]rdf.Term, error) {
 
 // restriction reads a restriction on a property.
 func (r *reader) restriction(t, p rdf.Term, depth int) (*reasonerv1.ClassExpr, error) {
-	if p.Kind != rdf.IRI {
+	switch {
+	case p.Kind != rdf.IRI:
 		return nil, errInverse
+	case extreme(p):
+		return nil, errExtreme
 	}
 	if known := r.terms[p.Value]; known != nil && known.Kind == data {
 		return nil, errDatatype

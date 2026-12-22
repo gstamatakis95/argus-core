@@ -64,6 +64,9 @@ func saturate(k *kb, el *elState) *rlState {
 		}
 	}
 	s.checkDifferent()
+	if el.has(topConcept, bottomConcept) {
+		s.clash("nothing", "the statements leave no room for anything", noStatement, subAtom(topConcept, bottomConcept))
+	}
 	return s
 }
 
@@ -474,7 +477,7 @@ func (s *rlState) clash(kind, detail string, src int32, premises ...atom) {
 	s.clashes = append(s.clashes, c)
 }
 
-// checkMaxCards applies cls-maxc1 and cls-maxc2 for an individual of a class with a max cardinality.
+// checkMaxCards applies cls-maxc2 for an individual of a class that allows one value at most.
 func (s *rlState) checkMaxCards(n, c int32) {
 	for _, i := range s.ix.maxByC[c] {
 		m := s.k.maxCards[i]
@@ -488,10 +491,6 @@ func (s *rlState) checkMaxCards(n, c int32) {
 			continue
 		}
 		first := append(s.valueOf(n, hits[0], m), typeAtom(n, c))
-		if m.n == 0 {
-			s.clash("max_cardinality", "a link exists where none is allowed", m.src, first...)
-			continue
-		}
 		for _, h := range hits[1:] {
 			s.addSame(hits[0], h, by("cls-maxc2", m.src, append(s.valueOf(n, h, m), first...)...))
 		}
