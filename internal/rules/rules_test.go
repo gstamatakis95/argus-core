@@ -442,7 +442,7 @@ func TestStorm(t *testing.T) {
 		t.Fatal(n, err)
 	}
 	rule, err := b.r.Get(b.ctx, "owner")
-	if err != nil || rule.State != rules.Paused || !strings.Contains(rule.Note, "3 times") || rule.Held != 3 {
+	if err != nil || rule.State != rules.Paused || !strings.Contains(rule.Note, "3 times") || rule.Held != 6 {
 		t.Errorf("%+v %v", rule, err)
 	}
 	if _, _, err := b.r.Publish(b.ctx, "Mia", "owner", rules.Publishing{}); err != nil {
@@ -455,6 +455,34 @@ func TestStorm(t *testing.T) {
 	rule, err = b.r.Get(b.ctx, "owner")
 	if err != nil || rule.State != rules.Live || rule.Held != 0 || rule.Runs != 7 {
 		t.Errorf("after publishing again: %+v %v", rule, err)
+	}
+}
+
+// TestPauseDuringTurn pauses a rule while the call before a wait is on its way. The run is held at once.
+// Published again, it does not make the call a second time, and goes on when the wait is over.
+func TestPauseDuringTurn(t *testing.T) {
+	b, _ := newBench(t)
+	b.publish(quick + "  - rest: { wait: PT5M }\n  - again: { call: 'tell:1.0.0@default', with: { text: again } }\n")
+	b.own("Bob")
+	b.run(rules.RunWaiting)
+	b.during = func() {
+		if _, err := b.r.Pause(b.ctx, "Mia", "owner", ""); err != nil {
+			t.Error(err)
+		}
+	}
+	b.work()
+	b.run(rules.RunHeld)
+	if _, _, err := b.r.Publish(b.ctx, "Mia", "owner", rules.Publishing{}); err != nil {
+		t.Fatal(err)
+	}
+	b.work()
+	if b.run(rules.RunWaiting); b.calls != 1 {
+		t.Errorf("%d calls", b.calls)
+	}
+	b.now = b.now.Add(10 * time.Minute)
+	b.work()
+	if b.run(rules.RunFinished); b.calls != 2 {
+		t.Errorf("%d calls after the wait", b.calls)
 	}
 }
 

@@ -237,9 +237,13 @@ func (r *Rules) publishSet(ctx context.Context, w flow.World) error {
 	return g.Publish(ctx, defs)
 }
 
-// stop writes that a rule is paused.
+// stop writes that a rule is paused, and holds its runs.
 func (r *Rules) stop(ctx context.Context, id, by, why string) error {
 	if err := r.set(ctx, id, by, store.Row{"state": Paused, "note": why}); err != nil {
+		return err
+	}
+	if _, err := r.st.Update(ctx, runsTable, expr.And(expr.Eq("rule_id", id), expr.Eq("state", RunWaiting)), "",
+		store.Row{"state": RunHeld, "updated_at": store.Now()}); err != nil {
 		return err
 	}
 	return r.note(ctx, "rule:"+id, "paused", by, why)

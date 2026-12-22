@@ -93,7 +93,7 @@ Every run shows its change, its steps, what was sent and what came back.
 - **Pause** a rule and its runs are held, also those that begin while it is paused. When you publish it again you choose: they go on where the change is still true, or they end.
 - **Two people at once.** When somebody else changed the rule after you opened it, your save is refused and nothing is lost.
 - **History** keeps every version and who published it. You can bring an old one back.
-- A rule that starts more than `ARGUS_RULES_PER_HOUR` times in an hour pauses itself, and what comes after is held. So does a rule that no longer fits, for example because a class is gone.
+- A rule that starts more than `ARGUS_RULES_PER_HOUR` times in an hour pauses itself, and its runs are held. So does a rule that no longer fits, for example because a class is gone.
 
 - A step can hand on about 1 MB. An expression that would go through more than it can handle fails the run with that message.
 - Runs are kept for `ARGUS_RULES_KEEP_DAYS` days. Until then they also show what a source said that was deleted since.

@@ -103,7 +103,7 @@ func (r *Rules) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, error)
 		return nil, err
 	}
 	switch {
-	case t.Turn < run.turn || slices.Contains([]string{RunStopped, RunFinished, RunStale}, run.State):
+	case t.Turn < run.turn || slices.Contains([]string{RunHeld, RunStopped, RunFinished, RunStale}, run.State):
 		return nil, nil
 	case t.Turn > run.turn:
 		return nil, errors.New("the run has not come to this turn yet")

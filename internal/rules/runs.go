@@ -300,7 +300,7 @@ func (r *Rules) calm(ctx context.Context, rule Rule, m Match) (bool, error) {
 		return err == nil, err
 	}
 	slog.WarnContext(ctx, "a rule was paused, it started too often", "rule", rule.ID, "runs", n)
-	return false, r.halt(ctx, rule.ID, fmt.Sprintf("It started %d times within an hour. What came after is held.", n))
+	return false, r.halt(ctx, rule.ID, fmt.Sprintf("It started %d times within an hour. Its runs are held.", n))
 }
 
 // halt pauses a rule that is live, on the service's own account.
@@ -336,10 +336,15 @@ func (r *Rules) enqueue(ctx context.Context, run string, turn int64, at time.Tim
 // next makes the job of the next turn and then moves the run on. When the second step is missed, the job of this turn
 // comes back and does the same again.
 func (r *Rules) next(ctx context.Context, run Run, at time.Time, vals store.Row) (bool, error) {
-	if err := r.enqueue(ctx, run.ID, run.turn+1, at); err != nil {
+	return r.to(ctx, run, run.turn+1, at, vals)
+}
+
+// to makes the job of a later turn and moves the run there.
+func (r *Rules) to(ctx context.Context, run Run, turn int64, at time.Time, vals store.Row) (bool, error) {
+	if err := r.enqueue(ctx, run.ID, turn, at); err != nil {
 		return false, err
 	}
-	vals["turn"], vals["due"], vals["state"] = run.turn+1, stamp(at), RunWaiting
+	vals["turn"], vals["due"], vals["state"] = turn, stamp(at), RunWaiting
 	return r.moved(ctx, run, vals)
 }
 
@@ -352,7 +357,8 @@ func (r *Rules) moved(ctx context.Context, run Run, vals store.Row) (bool, error
 	return n > 0, err
 }
 
-// release lets the held runs of a rule go on, or ends them.
+// release lets the held runs of a rule go on, or ends them. It skips a turn, since the job of the next one may be made
+// already when the rule was paused in the middle of a turn.
 func (r *Rules) release(ctx context.Context, rule string, drop bool) error {
 	where := expr.And(expr.Eq("rule_id", rule), expr.Eq("state", RunHeld))
 	if drop {
@@ -372,7 +378,7 @@ func (r *Rules) release(ctx context.Context, rule string, drop bool) error {
 		if run.Due.After(at) {
 			at = run.Due
 		}
-		if _, err := r.next(ctx, run, at, store.Row{"tries": 0}); err != nil {
+		if _, err := r.to(ctx, run, run.turn+2, at, store.Row{"tries": 0}); err != nil {
 			return err
 		}
 	}
