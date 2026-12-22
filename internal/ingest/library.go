@@ -254,7 +254,7 @@ func (l Library) Changes(ctx context.Context, s scope.Scope, after string, limit
 	if err != nil {
 		return nil, err
 	}
-	rows, err := g.settledEvents(ctx, seq, limit)
+	rows, err := g.allEvents(ctx, seq, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -268,13 +268,31 @@ func (l Library) Changes(ctx context.Context, s scope.Scope, after string, limit
 }
 
 // settledEvents reads rows of the feed after a number once the writes under way have ended, so that no row with a lower
-// number appears after them. It waits for writers only when there is something to read.
-func (g *Ingest) settledEvents(ctx context.Context, after int64, limit int) ([]store.Row, error) {
+// number appears after them. It waits for writers only when there is something to read. When log runs out of patience
+// there are none, and a later call from the same number has them.
+func (g *Ingest) settledEvents(ctx context.Context, log *store.Patience, after int64, limit int) ([]store.Row, error) {
 	rows, err := g.events(ctx, after, 1)
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
-	err = g.st.Settled(ctx, func(ctx context.Context) error {
+	ok, err := log.Settled(ctx, g.st, func(ctx context.Context) error {
+		rows, err = g.events(ctx, after, limit)
+		return err
+	})
+	if err != nil || !ok {
+		return nil, err
+	}
+	return rows, nil
+}
+
+// allEvents is settledEvents for a reader that takes an empty answer for the end of the feed: it goes on until it gets
+// through, and lets writers in between its waits.
+func (g *Ingest) allEvents(ctx context.Context, after int64, limit int) ([]store.Row, error) {
+	rows, err := g.events(ctx, after, 1)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	err = new(store.Patience).Wait(ctx, g.st, func(ctx context.Context) error {
 		rows, err = g.events(ctx, after, limit)
 		return err
 	})

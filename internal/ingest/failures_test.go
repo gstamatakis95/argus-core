@@ -350,3 +350,47 @@ func TestWatchSkipsNoSlowChange(t *testing.T) {
 		t.Errorf("watched %q", got)
 	}
 }
+
+// TestWatchDoesNotHoldWritersUp keeps a write open while someone watches: another writer goes on, and the watcher gets
+// every change in order once the slow one is there. In memory writers take turns anyway, so it needs Postgres.
+func TestWatchDoesNotHoldWritersUp(t *testing.T) {
+	dbtest.Server(t)
+	e := open(t)
+	put := func(ctx context.Context, ref string) error {
+		_, err := e.g.Ingest(ctx, parse.TranscriptText("Dana: "+ref, ref, "", nil))
+		return err
+	}
+	if err := put(e.ctx, "first"); err != nil {
+		t.Fatal(err)
+	}
+	commit := slowly(t, e, func(ctx context.Context) error { return put(ctx, "slow") })
+	ctx, cancel := context.WithTimeout(e.ctx, 30*time.Second)
+	defer cancel()
+	seen := make(chan string, 3)
+	c := client(t, e)
+	go func() {
+		defer close(seen)
+		w, err := c.Watch(ctx, connect.NewRequest(&ingestv1.WatchRequest{}))
+		for err == nil && w.Receive() {
+			seen <- w.Msg().GetDocument().GetSourceRef()
+		}
+	}()
+	time.Sleep(100 * time.Millisecond)
+	beside := make(chan error, 1)
+	go func() { beside <- put(e.ctx, "beside") }()
+	select {
+	case err := <-beside:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("a writer waits for as long as the slow one takes")
+	}
+	if n := len(seen); n != 0 {
+		t.Errorf("%d changes were read past a write under way", n)
+	}
+	commit()
+	if got := []string{<-seen, <-seen, <-seen}; !slices.Equal(got, []string{"first", "slow", "beside"}) {
+		t.Errorf("watched %q", got)
+	}
+}

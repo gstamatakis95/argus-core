@@ -313,9 +313,9 @@ func (h *Handler) Watch(ctx context.Context, r *connect.Request[ingestv1.WatchRe
 	if poll <= 0 {
 		poll = 500 * time.Millisecond
 	}
-	after := r.Msg.GetAfterSeq()
+	after, log := r.Msg.GetAfterSeq(), &store.Patience{}
 	for {
-		evs, err := g.settledEvents(ctx, after, 500)
+		evs, err := g.settledEvents(ctx, log, after, 500)
 		if err != nil {
 			return codeOf(err)
 		}
