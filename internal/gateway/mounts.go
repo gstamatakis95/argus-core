@@ -1,4 +1,4 @@
-// The Connect handlers of every open domain, for rpc.Server, and the worker that reads dropped files.
+// The Connect handlers of every open domain, for rpc.Server, and the worker that runs core's own jobs.
 
 package gateway
 
@@ -21,6 +21,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/tool"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/namespaces"
 	"github.com/gstamatakis95/argus-core/internal/reasoner"
 	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/internal/search"
@@ -47,13 +48,22 @@ func (d *Domains) Mounts() []rpc.Mount {
 		},
 		align.NewService(d.Aligner).Mount(),
 		d.Reasoner.Mount(),
+		(&namespaces.Handler{S: d.Namespaces}).Mount,
 	}
 }
 
-// Worker reads dropped files (jobs of kind ingest.parse) until ctx ends.
+// Worker reads dropped files (jobs of kind ingest.parse) and copies namespaces (namespace.clone) until ctx ends.
 func (d *Domains) Worker(ctx context.Context) error {
-	w := &jobs.Worker{DB: d.Jobs, Kinds: []string{ingest.JobKind}, Handler: d.ReadUpload}
+	w := &jobs.Worker{DB: d.Jobs, Kinds: []string{ingest.JobKind, namespaces.JobKind}, Handler: d.Run}
 	return w.Run(ctx)
+}
+
+// Run is the handler of core's own jobs.
+func (d *Domains) Run(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
+	if j.Kind == namespaces.JobKind {
+		return d.Namespaces.Copy(ctx, j)
+	}
+	return d.ReadUpload(ctx, j)
 }
 
 // ReadUpload is the handler of ingest.parse jobs.

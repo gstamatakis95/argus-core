@@ -16,7 +16,7 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/search"
 )
 
-// Work runs core's own jobs (ReadJob) until ctx ends.
+// Work runs core's own jobs (ReadJob and CloneJob) until ctx ends.
 func (s *Server) Work(ctx context.Context) error {
 	return s.d.Worker(ctx)
 }
@@ -24,6 +24,11 @@ func (s *Server) Work(ctx context.Context) error {
 // ReadUpload handles jobs of kind ReadJob: it reads a file dropped on the workbench and extracts from it.
 func (s *Server) ReadUpload(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
 	return s.d.ReadUpload(ctx, j)
+}
+
+// CloneNamespace handles jobs of kind CloneJob: it fills a new namespace from another one.
+func (s *Server) CloneNamespace(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
+	return s.d.Namespaces.Copy(ctx, j)
 }
 
 // ReadFile stores a file as a source of a scope, extracts from it and returns the upload as the workbench shows it

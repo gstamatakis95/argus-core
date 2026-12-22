@@ -558,3 +558,13 @@ i.k.said { width: 2px; height: 12px; background: var(--ink); } i.k.main.dot { wi
 .ns-new { display: flex; flex-wrap: wrap; gap: 4px; }
 .ns-new button { color: #fff; font-size: 12px; }
 .ns-err { color: #ffb4a8; width: 100%; }
+.modal { color: var(--ink); }
+.ns-picker .ns-clone { align-self: flex-start; border: 0; background: none; cursor: pointer; font: inherit; color: rgba(255,255,255,.85); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; padding: 2px 0; }
+.ns-origin { font-size: 11.5px; line-height: 1.35; }
+.ns-bad { color: var(--rose); margin: 0; }
+.modal p { margin: 0; } .modal form:has(.clone-list) { display: grid; gap: 12px; }
+.clone-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; max-height: 50vh; overflow: auto; }
+.clone-list > li { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+.clone-row label { display: grid; gap: 3px; } .clone-name { flex: 1 1 180px; }
+.clone-list > li > .grow { display: grid; gap: 1px; } .clone-list > li[data-state] { align-items: center; }
+.clone-state { min-width: 58px; font-size: 12.5px; color: var(--ink-2); } .clone-state.ready { color: var(--blue); font-weight: 600; } .clone-state.failed { color: var(--rose); font-weight: 600; }

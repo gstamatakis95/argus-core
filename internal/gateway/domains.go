@@ -23,6 +23,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/llm"
+	"github.com/gstamatakis95/argus-core/internal/namespaces"
 	"github.com/gstamatakis95/argus-core/internal/reasoner"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
@@ -49,6 +50,7 @@ type Domains struct {
 	RegStore   *store.Store
 	Registry   *registry.Service
 	Reasoner   *reasoner.Service
+	Namespaces *namespaces.Service
 	Ingest     *ingest.Ingest
 	Knowledge  *knowledge.Knowledge
 	Review     *review.Review
@@ -93,7 +95,8 @@ func Open(ctx context.Context, o Options) (*Domains, error) {
 // openAll opens the domains in dependency order.
 func (d *Domains) openAll(ctx context.Context, o Options) error {
 	steps := []func(context.Context, Options) error{d.openOps, d.openSettings, d.openLLM, d.openCore,
-		d.openExtraction, d.openSearch, d.openRest, d.openReasoner}
+		d.openExtraction, d.openSearch, d.openRest, d.openReasoner,
+		d.openNamespaces}
 	for _, step := range steps {
 		if err := step(ctx, o); err != nil {
 			return err

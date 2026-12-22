@@ -8951,6 +8951,142 @@
     ]
    }
   },
+  "/ui/namespaces": {
+   "get": {
+    "operationId": "namespaces_ui_namespaces_get",
+    "summary": "Namespaces",
+    "description": "The namespaces of the tenant, with the state of each (ready, cloning, failed) and where a clone came from.",
+    "tags": [
+     "workbench"
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The namespaces and the current one"
+     }
+    }
+   },
+   "post": {
+    "operationId": "add_namespace_ui_namespaces_post",
+    "summary": "Add Namespace",
+    "tags": [
+     "workbench"
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "title": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "name"
+        ]
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The namespaces"
+     }
+    }
+   }
+  },
+  "/ui/namespaces/clone": {
+   "post": {
+    "operationId": "clone_ui_namespaces_clone_post",
+    "summary": "Clone",
+    "description": "Clone the namespace of the request, one clone per target. as_of picks what was known at that moment, and without it the clone is of now. All targets are accepted or none, and the copying goes on in the background.",
+    "tags": [
+     "workbench"
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "targets": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            },
+            "title": {
+             "type": "string"
+            },
+            "as_of": {
+             "type": "string",
+             "description": "ISO 8601 time. Empty for now."
+            }
+           },
+           "required": [
+            "name"
+           ]
+          }
+         }
+        },
+        "required": [
+         "targets"
+        ]
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The namespaces, the new ones cloning"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "A name is taken"
+     }
+    }
+   }
+  },
   "/ui/queue": {
    "get": {
     "operationId": "queue_ui_queue_get",
