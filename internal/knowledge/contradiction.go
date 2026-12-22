@@ -10,14 +10,28 @@ package knowledge
 
 import (
 	"context"
+	"errors"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+)
+
+// lately is what may stand between "was" and "replaced".
+const lately = `(?:(?:\w+ly|now|just|since|also)\s+)?`
+
+// replaceVerb starts a cue whose old value ends where the sentence names what came instead. afterBe says that such a
+// verb is passive, so what follows it is not the old value.
+var (
+	replaceVerb = regexp.MustCompile(`(?i)^(?:replac|supersed|dropp|retir|cancel|got rid)`)
+	insteadWord = regexp.MustCompile(`(?i)(?:^|\s)(?:by|with|for|in favou?r of)\b`)
+	afterBe     = regexp.MustCompile(`(?i)\b(?:is|are|was|were|be|been|being|gets?|got)\s+` + lately + `$`)
 )
 
 var changeCues = []*regexp.Regexp{
@@ -26,7 +40,7 @@ var changeCues = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)\b(?:instead of|rather than|in place of|replac(?:es|ed|ing)|superseded?s?|` +
 		`dropp(?:ed|ing)|retir(?:ed|ing)|no longer (?:on|uses?|using|with|has|have)|stopped using|got rid of|` +
 		`cancell?ed)\s+(?P<old>[^.?!]*)`),
-	regexp.MustCompile(`(?i)(?P<old>[^.?!]*?)\s+\b(?:was|were|has been|have been|is being|got)\s+` +
+	regexp.MustCompile(`(?i)(?P<old>[^.?!]*?)\s+\b(?:was|were|has been|have been|is being|got)\s+` + lately +
 		`(?:replaced|superseded|swapped out|retired|dropped)\b`),
 	regexp.MustCompile(`(?i)\b(?:used to|formerly|previously|originally|until recently)\b(?P<old>[^.?!]*)`),
 }
@@ -65,8 +79,7 @@ func RuleContradicts(newF, oldF FactCard) (string, float64, string) {
 	for _, q := range newF.Quotes {
 		for _, rx := range changeCues {
 			for _, m := range rx.FindAllStringSubmatchIndex(q, -1) {
-				g := rx.SubexpIndex("old")
-				span := strings.ToLower(q[m[2*g]:m[2*g+1]])
+				span := strings.ToLower(oldSpan(q, m, rx.SubexpIndex("old")))
 				for _, n := range names {
 					if wordIn(span, n) {
 						return "contradicts", 0.85, truncate(strings.TrimSpace(q[m[0]:m[1]]), 200)
@@ -76,6 +89,22 @@ func RuleContradicts(newF, oldF FactCard) (string, float64, string) {
 		}
 	}
 	return "compatible", 0, ""
+}
+
+// oldSpan is the part of a matched sentence that names the value that ended. In "replaced Teams with Slack" it stops
+// before "with", and in "was replaced by Slack" what follows the verb is not the old value at all.
+func oldSpan(q string, m []int, group int) string {
+	span := q[m[2*group]:m[2*group+1]]
+	if !replaceVerb.MatchString(q[m[0]:m[1]]) || m[2*group] == m[0] {
+		return span
+	}
+	if afterBe.MatchString(q[:m[0]]) {
+		return ""
+	}
+	if at := insteadWord.FindStringIndex(span); at != nil {
+		return span[:at[0]]
+	}
+	return span
 }
 
 // wordIn tells whether a name occurs in a text with no letter or digit right before or after it.
@@ -176,23 +205,34 @@ func (c *contradictions) load(ctx context.Context) ([]store.Row, error) {
 	return live, c.loadSettled(ctx)
 }
 
-// loadSettled reads the pairs already linked or asked about, and the pairs a person said do not contradict.
+// loadSettled reads the pairs already linked or asked about, and the pairs a person said do not contradict. A fact that
+// was folded into another one stands for that one, so what was settled about it still is. A question that the fold
+// closed is asked again about the survivor.
 func (c *contradictions) loadSettled(ctx context.Context) error {
 	c.settled, c.keep = map[[2]string]bool{}, map[[2]string]bool{}
 	links, err := c.k.rows(ctx, FactLinks, nil)
 	if err != nil {
 		return err
 	}
+	now, err := c.k.survivors(ctx)
+	if err != nil {
+		return err
+	}
 	for _, l := range links {
-		c.settled[[2]string{store.Str(l, "a_id"), store.Str(l, "b_id")}] = true
+		c.settled[[2]string{now(store.Str(l, "a_id")), now(store.Str(l, "b_id"))}] = true
 	}
 	items, err := c.k.review.Items(ctx, "contradiction")
 	if err != nil {
 		return err
 	}
 	for _, it := range items {
-		if p := store.Strings(it.Payload, "pair"); len(p) == 2 {
-			c.settled[[2]string{p[0], p[1]}] = true
+		p := store.Strings(it.Payload, "pair")
+		if len(p) != 2 {
+			continue
+		}
+		c.settled[[2]string{p[0], p[1]}] = true
+		if it.Status != "superseded" {
+			c.settled[[2]string{now(p[0]), now(p[1])}] = true
 		}
 	}
 	rules, err := c.k.review.ActiveRules(ctx, "not_contradiction")
@@ -200,9 +240,63 @@ func (c *contradictions) loadSettled(ctx context.Context) error {
 		return err
 	}
 	for _, r := range rules {
-		c.keep[pairKey(store.Str(r.Payload, "a"), store.Str(r.Payload, "b"))] = true
+		c.keep[pairKey(now(store.Str(r.Payload, "a")), now(store.Str(r.Payload, "b")))] = true
 	}
 	return nil
+}
+
+// followed returns a function that follows the merges of a table's rows from an id to the row that stands for it now.
+func followed(rows []store.Row) func(string) string {
+	into := map[string]string{}
+	for _, r := range rows {
+		into[store.Str(r, "id")] = store.Str(r, "merged_into")
+	}
+	return func(id string) string {
+		seen := map[string]bool{}
+		for into[id] != "" && !seen[id] {
+			seen[id] = true
+			id = into[id]
+		}
+		return id
+	}
+}
+
+// survivors returns a function from a fact's id to the id of the fact it was folded into, or its own.
+func (k *Knowledge) survivors(ctx context.Context) (func(string) string, error) {
+	rows, err := k.rows(ctx, Assertions, expr.Eq("status", "merged"))
+	return followed(rows), err
+}
+
+// survivor reads a fact, following the folds it went through, nil when there is none.
+func (k *Knowledge) survivor(ctx context.Context, id string) (store.Row, error) {
+	seen := map[string]bool{}
+	for {
+		a, err := k.get(ctx, Assertions, id)
+		if err != nil || a == nil || store.Str(a, "status") != "merged" || seen[id] {
+			return a, err
+		}
+		seen[id] = true
+		id = store.Str(a, "merged_into")
+	}
+}
+
+// withFolded adds to some facts every fact that was folded into them.
+func (k *Knowledge) withFolded(ctx context.Context, ids []string) ([]string, error) {
+	out := slices.Clone(ids)
+	for next := ids; len(next) > 0; {
+		rows, err := k.rows(ctx, Assertions, expr.And(expr.Eq("status", "merged"), expr.In("merged_into", next...)))
+		if err != nil {
+			return nil, err
+		}
+		next = nil
+		for _, id := range idsOf(rows) {
+			if !slices.Contains(out, id) {
+				next = append(next, id)
+			}
+		}
+		out = append(out, next...)
+	}
+	return out, nil
 }
 
 // done tells whether a pair is settled.
@@ -273,7 +367,8 @@ func (c *contradictions) denial(ctx context.Context, p, n store.Row) error {
 	return c.ask(ctx, newF, oldF, "denial", "asserted and denied with no dates to order them", 0.5, "")
 }
 
-// singleValued keeps the newest dated value of a single-valued property; older dated ones end when it starts.
+// singleValued keeps the newest dated value of a single-valued property. Each older one ends when the next different
+// value starts.
 func (c *contradictions) singleValued(ctx context.Context, live []store.Row) error {
 	groups := groupBy(live, func(a store.Row) (string, bool) {
 		p, _ := c.o.Property(store.Str(a, "property_id"))
@@ -295,15 +390,23 @@ func (c *contradictions) singleValued(ctx context.Context, live []store.Row) err
 		if len(vals) < 2 || len(dated) < 2 {
 			continue
 		}
-		for i := 0; i+1 < len(dated); i++ {
-			oldF, newF := dated[i], dated[i+1]
-			if factValue(oldF) != factValue(newF) && store.Str(oldF, "valid_from") < store.Str(newF, "valid_from") &&
-				!c.done(newF, oldF) {
+		for i, oldF := range dated {
+			if newF := nextValue(oldF, dated[i+1:]); newF != nil && !c.done(newF, oldF) {
 				if err := c.apply(ctx, newF, oldF, "single_valued", "a newer value of a property that holds one value",
 					0.9); err != nil {
 					return err
 				}
 			}
+		}
+	}
+	return nil
+}
+
+// nextValue is the first of the later facts that starts after a fact and has another value, nil when there is none.
+func nextValue(a store.Row, later []store.Row) store.Row {
+	for _, b := range later {
+		if store.Str(b, "valid_from") > store.Str(a, "valid_from") && factValue(b) != factValue(a) {
+			return b
 		}
 	}
 	return nil
@@ -397,7 +500,11 @@ func (c *contradictions) apply(ctx context.Context, newF, oldF store.Row, reason
 		return c.ask(ctx, newF, oldF, reason, detail, conf,
 			"a person confirmed or edited the fact that would be retired")
 	}
-	if err := c.k.closeFact(ctx, oldF, newF, reason, detail, conf, "agent", c.author, ""); err != nil {
+	err := c.k.closeFact(ctx, oldF, newF, reason, detail, conf, "agent", c.author, "")
+	if errors.Is(err, ErrInvalid) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
 	c.closed[store.Str(oldF, "id")] = true
@@ -406,16 +513,27 @@ func (c *contradictions) apply(ctx context.Context, newF, oldF store.Row, reason
 	return nil
 }
 
-// closeFact ends the older fact where the newer begins (or at when) and links the two.
+// closeFact ends the older fact where the newer begins (or at when) and links the two. It returns ErrInvalid and links
+// nothing when the fact cannot end then.
 func (k *Knowledge) closeFact(ctx context.Context, oldF, newF store.Row, reason, detail string, conf float64,
 	kind, author, when string) error {
+	source := reason
+	if reason == "single_valued" {
+		source = endNext
+	}
 	if when == "" {
 		when = store.Str(newF, "valid_from")
+	} else if when != store.Str(newF, "valid_from") {
+		source = endPerson
 	}
-	if _, err := k.CloseValid(ctx, store.Str(oldF, "id"), when, reason, store.Str(newF, "id")); err != nil {
+	closed, err := k.closeAt(ctx, store.Str(oldF, "id"), when, reason, store.Str(newF, "id"), source)
+	if err != nil {
 		return err
 	}
-	_, err := k.insert(ctx, FactLinks, store.Row{"kind": "contradicts", "a_id": store.Str(newF, "id"),
+	if !closed {
+		return invalid("this fact starts on %s, so it cannot end on %s", store.Str(oldF, "valid_from"), when)
+	}
+	_, err = k.insert(ctx, FactLinks, store.Row{"kind": "contradicts", "a_id": store.Str(newF, "id"),
 		"b_id": store.Str(oldF, "id"), "reason": reason, "detail": detail, "confidence": conf,
 		"ended_at": nullable(when), "status": "applied", "author_kind": kind, "author": author})
 	return err
@@ -432,14 +550,19 @@ func (c *contradictions) ask(ctx context.Context, newF, oldF store.Row, reason, 
 	return err
 }
 
-// Links lists the contradiction links, optionally of one status and touching one fact, oldest first.
+// Links lists the contradiction links, optionally of one status and touching one fact or a fact folded into it, oldest
+// first.
 func (k *Knowledge) Links(ctx context.Context, factID, status string) ([]store.Row, error) {
 	w := []expr.Expr{expr.Eq("kind", "contradicts")}
 	if status != "" {
 		w = append(w, expr.Eq("status", status))
 	}
 	if factID != "" {
-		w = append(w, expr.Or(expr.Eq("a_id", factID), expr.Eq("b_id", factID)))
+		ids, err := k.withFolded(ctx, []string{factID})
+		if err != nil {
+			return nil, err
+		}
+		w = append(w, expr.Or(expr.In("a_id", ids...), expr.In("b_id", ids...)))
 	}
 	return k.rows(ctx, FactLinks, expr.And(w...))
 }
@@ -456,7 +579,7 @@ func (k *Knowledge) UndoLink(ctx context.Context, linkID, reviewer string) (stri
 	if st := store.Str(l, "status"); st != "applied" {
 		return "", invalid("link is already %s", st)
 	}
-	if err := k.reopen(ctx, l, "human", reviewer, true); err != nil {
+	if _, err := k.reopen(ctx, l, "human", reviewer, true); err != nil {
 		return "", err
 	}
 	if _, err := k.update(ctx, FactLinks, expr.Eq("id", linkID), store.Row{"status": "undone", "undone_by": reviewer,
@@ -468,14 +591,15 @@ func (k *Knowledge) UndoLink(ctx context.Context, linkID, reviewer string) (stri
 	return store.Str(l, "b_id"), err
 }
 
-// reopen makes the fact a link ended current again, when it is still as the link left it.
-func (k *Knowledge) reopen(ctx context.Context, l store.Row, kind, author string, byPerson bool) error {
-	a, err := k.get(ctx, Assertions, store.Str(l, "b_id"))
-	if err != nil || a == nil || store.Str(a, "status") != "superseded" ||
-		store.Str(a, "valid_to") != store.Str(l, "ended_at") {
-		return err
+// reopen makes the fact a link ended (or the one it was folded into) current again, when it is still as the link left
+// it, also when its end is still to come. It tells whether it did.
+func (k *Knowledge) reopen(ctx context.Context, l store.Row, kind, author string, byPerson bool) (bool, error) {
+	a, err := k.survivor(ctx, store.Str(l, "b_id"))
+	if err != nil || a == nil || (store.Str(a, "status") != "superseded" && store.Str(a, "status") != "committed") ||
+		store.Str(a, "valid_to") == "" || store.Str(a, "valid_to") != store.Str(l, "ended_at") {
+		return false, err
 	}
-	vals := store.Row{"status": "committed", "valid_to": nil}
+	vals := store.Row{"status": "committed", "valid_to": nil, "features": stampEnd(store.Map(a, "features"), "", "")}
 	op := map[string]any{"op": "reopen", "id": store.Str(a, "id"), "was_closed_by": store.Str(l, "a_id")}
 	if byPerson {
 		vals["locked"] = true
@@ -483,15 +607,15 @@ func (k *Knowledge) reopen(ctx context.Context, l store.Row, kind, author string
 		op["why"] = "the closing fact was removed"
 	}
 	if _, err := k.update(ctx, Assertions, expr.Eq("id", store.Str(a, "id")), vals); err != nil {
-		return err
+		return false, err
 	}
 	if err := k.logABox(ctx, op, kind, author); err != nil {
-		return err
+		return false, err
 	}
 	if byPerson {
-		return k.review.SetTag(ctx, "assertion", store.Str(a, "id"), "REVIEWED", author)
+		return true, k.review.SetTag(ctx, "assertion", store.Str(a, "id"), "REVIEWED", author)
 	}
-	return nil
+	return true, nil
 }
 
 // DecideContradiction answers a contradiction item: accept retires the older fact (at the proposed date, or at
@@ -506,7 +630,11 @@ func (k *Knowledge) DecideContradiction(ctx context.Context, it Item, action, re
 		_, err := k.review.AddRule(ctx, "not_contradiction", map[string]any{"a": p[0], "b": p[1]}, reviewer, "review")
 		return "", "", err
 	}
-	old, err := k.get(ctx, Assertions, p[1])
+	validTo, err := bitemporal.NormTime(validTo)
+	if err != nil {
+		return "", "", invalid("%v", err)
+	}
+	old, err := k.survivor(ctx, p[1])
 	if err != nil || old == nil || store.Str(old, "valid_to") != "" {
 		return "", "", err
 	}
@@ -521,12 +649,22 @@ func (k *Knowledge) DecideContradiction(ctx context.Context, it Item, action, re
 	if reason == "" {
 		reason = "contradiction"
 	}
-	newF := store.Row{"id": p[0]}
-	err = k.closeFact(ctx, old, newF, reason, store.Str(it.Payload, "detail"), 1.0, "human", reviewer, when)
-	return p[1], when, err
+	newF, err := k.survivor(ctx, p[0])
+	if err != nil {
+		return "", "", err
+	}
+	if newF == nil {
+		newF = store.Row{"id": p[0]}
+	}
+	if err := k.closeFact(ctx, old, newF, reason, store.Str(it.Payload, "detail"), 1.0, "human", reviewer,
+		when); err != nil {
+		return "", "", err
+	}
+	return store.Str(old, "id"), when, nil
 }
 
-// OnFactsRemoved makes current again every fact that a removed fact had ended, and returns how many.
+// OnFactsRemoved makes current again every fact that a removed fact, or one folded into it, had ended, and returns how
+// many.
 func (k *Knowledge) OnFactsRemoved(ctx context.Context, ids []string, author string) (int, error) {
 	if len(ids) == 0 {
 		return 0, nil
@@ -534,20 +672,21 @@ func (k *Knowledge) OnFactsRemoved(ctx context.Context, ids []string, author str
 	if author == "" {
 		author = "cascade"
 	}
+	ids, err := k.withFolded(ctx, ids)
+	if err != nil {
+		return 0, err
+	}
 	links, err := k.rows(ctx, FactLinks, expr.And(expr.In("a_id", ids...), expr.Eq("status", "applied")))
 	if err != nil {
 		return 0, err
 	}
 	n := 0
 	for _, l := range links {
-		a, err := k.get(ctx, Assertions, store.Str(l, "b_id"))
+		done, err := k.reopen(ctx, l, "agent", author, false)
 		if err != nil {
 			return 0, err
 		}
-		if a != nil && store.Str(a, "status") == "superseded" && store.Str(a, "valid_to") == store.Str(l, "ended_at") {
-			if err := k.reopen(ctx, l, "agent", author, false); err != nil {
-				return 0, err
-			}
+		if done {
 			n++
 		}
 		if _, err := k.update(ctx, FactLinks, expr.Eq("id", store.Str(l, "id")), store.Row{"status": "undone",

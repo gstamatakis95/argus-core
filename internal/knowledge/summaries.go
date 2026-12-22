@@ -16,6 +16,7 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-core/internal/algo"
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
@@ -42,6 +43,7 @@ type SumFact struct {
 }
 
 type sumContext struct {
+	at     string
 	o      Ontology
 	tags   map[string]string
 	byEnt  map[string][]store.Row
@@ -92,7 +94,11 @@ func (s *Summaries) context(ctx context.Context) (*sumContext, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &sumContext{o: o, tags: tags, byEnt: map[string][]store.Row{}, ev: map[string][]store.Row{},
+	at := bitemporal.Today()
+	if v := store.ViewOf(ctx); v != nil && v.ValidAt != "" {
+		at = v.ValidAt
+	}
+	c := &sumContext{at: at, o: o, tags: tags, byEnt: map[string][]store.Row{}, ev: map[string][]store.Row{},
 		ents: map[string]store.Row{}, titles: map[string]string{}}
 	rows, err := s.k.rows(ctx, Assertions, expr.In("status", "committed", "superseded"))
 	if err != nil {
@@ -175,7 +181,7 @@ func (s *Summaries) facts(eid string, c *sumContext) []*SumFact {
 		}
 		f := &SumFact{ID: store.Str(a, "id"), IDs: []string{store.Str(a, "id")}, Property: p.Label, Direction: dir,
 			Other: other, IsAttribute: p.Kind == "data", AssertionStatus: store.Str(a, "assertion_status"),
-			Ended: store.Str(a, "valid_to") != "", ValidFrom: store.Str(a, "valid_from"),
+			Ended: hasEnded(a, c.at), ValidFrom: store.Str(a, "valid_from"),
 			ValidTo: store.Str(a, "valid_to"), Review: tagOf(a, c.tags), Evidence: append([]store.Row(nil),
 				c.ev[store.Str(a, "id")]...)}
 		key := fmt.Sprintf("%s\x00%s\x00%s\x00%s\x00%v", p.ID, dir, firstNonEmpty(otherID, other), f.AssertionStatus,
@@ -191,16 +197,38 @@ func (s *Summaries) facts(eid string, c *sumContext) []*SumFact {
 	return out
 }
 
-// sourceHash is the signature of what a summary says: the facts, their state, tag, object and evidence count.
+// hasEnded tells whether a fact no longer holds at a moment. A fact whose end is still to come holds.
+func hasEnded(a store.Row, at string) bool {
+	vt := store.Str(a, "valid_to")
+	return store.Str(a, "status") == "superseded" || (vt != "" && vt <= at)
+}
+
+// sourceHash is the signature of what a summary says: the facts, their period and whether it is over, their state,
+// tag, object and evidence count.
 func sourceHash(facts []*SumFact, name string) string {
+	return signature(facts, name, true)
+}
+
+// upToDate tells whether a stored signature is the one of the facts. A summary written before the signature held the
+// start of a fact counts as up to date by what was in it then, so an upgrade marks no summary stale.
+func upToDate(stored string, facts []*SumFact, name string) bool {
+	return stored == sourceHash(facts, name) || stored == signature(facts, name, false)
+}
+
+// signature computes sourceHash, or its older form without the start and the state of the period.
+func signature(facts []*SumFact, name string, period bool) string {
 	type sig struct {
-		id, status, to, review, other string
-		n                             int
+		id, status, to, review, other, period string
+		n                                     int
 	}
 	var sigs []sig
 	for _, f := range facts {
+		held := ""
+		if period {
+			held = fmt.Sprintf(", %s, %t", asciiJSON(f.ValidFrom), f.Ended)
+		}
 		for _, id := range f.IDs {
-			sigs = append(sigs, sig{id, f.AssertionStatus, f.ValidTo, f.Review, f.Other, len(f.Evidence)})
+			sigs = append(sigs, sig{id, f.AssertionStatus, f.ValidTo, f.Review, f.Other, held, len(f.Evidence)})
 		}
 	}
 	sort.Slice(sigs, func(i, j int) bool {
@@ -215,8 +243,8 @@ func sourceHash(facts []*SumFact, name string) string {
 	})
 	parts := make([]string, len(sigs))
 	for i, g := range sigs {
-		parts[i] = fmt.Sprintf("[%s, %s, %s, %s, %s, %d]", asciiJSON(g.id), asciiJSON(g.status), asciiJSON(g.to),
-			asciiJSON(g.review), asciiJSON(g.other), g.n)
+		parts[i] = fmt.Sprintf("[%s, %s, %s, %s, %s, %d%s]", asciiJSON(g.id), asciiJSON(g.status), asciiJSON(g.to),
+			asciiJSON(g.review), asciiJSON(g.other), g.n, g.period)
 	}
 	sum := sha256.Sum256([]byte("[" + asciiJSON(name) + ", [" + strings.Join(parts, ", ") + "]]"))
 	return hex.EncodeToString(sum[:])
@@ -575,6 +603,10 @@ func (s *Summaries) refreshOne(ctx context.Context, c *sumContext, cur store.Row
 		return nil
 	}
 	if cur != nil && store.Bool(cur, "locked") {
+		if upToDate(store.Str(cur, "source_hash"), facts, store.Str(e, "name")) {
+			s.stats["unchanged"]++
+			return nil
+		}
 		return s.markStale(ctx, cur, h)
 	}
 	if len(facts) == 0 && cur == nil {
@@ -653,7 +685,7 @@ func (s *Summaries) Get(ctx context.Context, eid string) (store.Row, error) {
 		return nil, err
 	}
 	out := store.Copy(rows[0])
-	fresh := sourceHash(s.facts(store.Str(e, "id"), c), store.Str(e, "name")) == store.Str(out, "source_hash")
+	fresh := upToDate(store.Str(out, "source_hash"), s.facts(store.Str(e, "id"), c), store.Str(e, "name"))
 	out["stale"] = store.Bool(out, "stale") || !fresh
 	return out, nil
 }
