@@ -138,7 +138,7 @@ func (s *Server) scoped(route string, next http.Handler) http.Handler {
 
 // mcp makes the MCP server of the agent tools.
 func (s *Server) mcp() *mcp.Server {
-	return argusmcp.New(s.o.Version, s.d.Tool)
+	return argusmcp.New(s.o.Version, s.d.Tools(), s.d.Tool)
 }
 
 // Stdio serves MCP on standard input and output, in one scope, for an agent on the same machine.

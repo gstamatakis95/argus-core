@@ -104,12 +104,6 @@ func newService(t *testing.T) *Service {
 
 var acme = &commonv1.Scope{Tenant: "acme", Namespace: "kb1"}
 
-// partOf states that a is part of b.
-func partOf(a, b, relation string) *reasonerv1.Statement {
-	return &reasonerv1.Statement{Axiom: &reasonerv1.Statement_PartOf{
-		PartOf: &reasonerv1.PartOf{Part: a, Whole: b, Relation: relation}}}
-}
-
 // assert adds statements and fails the test when they are refused.
 func assert(t *testing.T, s *Service, sts ...*reasonerv1.Statement) *reasonerv1.ChangeResponse {
 	t.Helper()

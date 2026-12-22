@@ -212,19 +212,27 @@ func (s *Service) IsA(ctx context.Context, r *connect.Request[reasonerv1.IsARequ
 	if err != nil {
 		return nil, err
 	}
-	kind, sub, err := v.term(ctx, anyTerm, strings.TrimSpace(r.Msg.GetSub()))
+	st, err := v.isA(ctx, r.Msg.GetSub(), r.Msg.GetSup())
 	if err != nil {
-		return nil, invalid(err)
-	}
-	st := engine.SubClass(engine.Named(sub), engine.Named(r.Msg.GetSup()))
-	if kind == nodeTerm {
-		st = engine.Typed(sub, engine.Named(r.Msg.GetSup()))
+		return nil, err
 	}
 	q, err := v.prepare(ctx, st)
 	if err != nil {
 		return nil, err
 	}
 	return respond(q.answer())
+}
+
+// isA states that something is a member of a class, or every member of it when it is a class itself.
+func (v *view) isA(ctx context.Context, sub, sup string) (*reasonerv1.Statement, error) {
+	kind, id, err := v.term(ctx, anyTerm, strings.TrimSpace(sub))
+	if err != nil {
+		return nil, invalid(err)
+	}
+	if kind == nodeTerm {
+		return engine.Typed(id, engine.Named(sup)), nil
+	}
+	return engine.SubClass(engine.Named(id), engine.Named(sup)), nil
 }
 
 // IsPartOf says whether every member of a class, or one individual, is part of a member of another class, or of
@@ -236,8 +244,7 @@ func (s *Service) IsPartOf(ctx context.Context, r *connect.Request[reasonerv1.Is
 	if err != nil {
 		return nil, err
 	}
-	q, err := v.prepare(ctx, &reasonerv1.Statement{Axiom: &reasonerv1.Statement_PartOf{PartOf: &reasonerv1.PartOf{
-		Part: r.Msg.GetPart(), Whole: r.Msg.GetWhole(), Relation: r.Msg.GetRelation()}}})
+	q, err := v.prepare(ctx, partOf(r.Msg.GetPart(), r.Msg.GetWhole(), r.Msg.GetRelation()))
 	if err != nil {
 		return nil, err
 	}

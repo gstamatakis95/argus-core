@@ -18,6 +18,7 @@ import (
 	"github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1/askv1connect"
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/internal/kit/tool"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/search"
 	"github.com/gstamatakis95/argus-core/ports/llm"
@@ -25,8 +26,9 @@ import (
 
 // Handler serves AskService over the search domain; Gen, when set, is the model writer.
 type Handler struct {
-	S   *search.Service
-	Gen llm.Generator
+	S     *search.Service
+	Gen   llm.Generator
+	Extra []tool.Set
 }
 
 var _ askv1connect.AskServiceHandler = (*Handler)(nil)
@@ -172,10 +174,10 @@ func (h *Handler) Suggest(ctx context.Context, r *connect.Request[askv1.SuggestR
 }
 
 // ListTools lists the agent tools with their input schemas.
-func (h *Handler) ListTools(context.Context, *connect.Request[askv1.ListToolsRequest]) (
+func (h *Handler) ListTools(_ context.Context, _ *connect.Request[askv1.ListToolsRequest]) (
 	*connect.Response[askv1.ListToolsResponse], error) {
 	out := &askv1.ListToolsResponse{}
-	for _, t := range Tools() {
+	for _, t := range tool.All(Tools(), h.Extra) {
 		b, err := json.Marshal(t.InputSchema)
 		if err != nil {
 			return nil, err
@@ -193,7 +195,11 @@ func (h *Handler) CallTool(ctx context.Context, r *connect.Request[askv1.CallToo
 	if err != nil {
 		return nil, codeOf(err)
 	}
-	out, err := a.Call(ctx, r.Msg.GetName(), []byte(r.Msg.GetArgumentsJson()), r.Msg.GetModels())
+	name, args := r.Msg.GetName(), []byte(r.Msg.GetArgumentsJson())
+	out, err := a.Call(ctx, name, args, r.Msg.GetModels())
+	if errors.Is(err, ErrNoTool) {
+		out, err = tool.CallIn(ctx, h.Extra, name, args)
+	}
 	if err != nil {
 		return nil, codeOf(err)
 	}

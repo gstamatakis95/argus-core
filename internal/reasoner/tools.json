@@ -1,0 +1,195 @@
+[
+ {
+  "name": "is_a",
+  "description": "Whether every member of a class, or one entity, belongs to another class, with a proof in plain words. It follows the hierarchy, definitions and stated facts by rules; no model is called. \"unknown\" means that nothing says so and nothing rules it out: it is not a no.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "thing": {
+     "type": "string",
+     "description": "A class or an entity. An id, a label or an alias, in any case."
+    },
+    "kind": {
+     "type": "string",
+     "description": "The class it may belong to."
+    },
+    "valid_at": {
+     "type": "string",
+     "description": "The day or instant in the world to answer for, such as 2026-03-01. Now when left out."
+    },
+    "tx_at": {
+     "type": "string",
+     "description": "Answer from what was known at this instant. Now when left out."
+    }
+   },
+   "required": [
+    "thing",
+    "kind"
+   ]
+  }
+ },
+ {
+  "name": "is_part_of",
+  "description": "Whether something is part of something else, directly or through other parts, with a proof in plain words. Works for two classes, two entities or one of each. \"reading\" says how it was answered: every (every such part is in some such whole), instance, or whole_has (every such whole has such a part).",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "part": {
+     "type": "string",
+     "description": "The part: a class or an entity. An id, a label or an alias, in any case."
+    },
+    "whole": {
+     "type": "string",
+     "description": "The whole: a class or an entity."
+    },
+    "relation": {
+     "type": "string",
+     "description": "One kind of part-whole relation, such as \"component of\". Any when left out."
+    },
+    "valid_at": {
+     "type": "string",
+     "description": "The day or instant in the world to answer for, such as 2026-03-01. Now when left out."
+    },
+    "tx_at": {
+     "type": "string",
+     "description": "Answer from what was known at this instant. Now when left out."
+    }
+   },
+   "required": [
+    "part",
+    "whole"
+   ]
+  }
+ },
+ {
+  "name": "why",
+  "description": "Every independent reason why something holds, each with the fewest statements it needs. Use it to check a conclusion or to see what has to change for it to stop holding.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "subject": {
+     "type": "string",
+     "description": "What the question is about: a class or an entity. An id, a label or an alias, in any case."
+    },
+    "object": {
+     "type": "string",
+     "description": "The other end: a class or an entity. For is_a, a class."
+    },
+    "relation": {
+     "type": "string",
+     "description": "is_a (when left out), \"part of\", or any relation of the ontology by its label."
+    },
+    "limit": {
+     "type": "integer",
+     "description": "How many reasons at most (5)."
+    },
+    "valid_at": {
+     "type": "string",
+     "description": "The day or instant in the world to answer for, such as 2026-03-01. Now when left out."
+    },
+    "tx_at": {
+     "type": "string",
+     "description": "Answer from what was known at this instant. Now when left out."
+    }
+   },
+   "required": [
+    "subject",
+    "object"
+   ]
+  }
+ },
+ {
+  "name": "why_not",
+  "description": "Why something is not known to hold: single statements that would make it follow, the ones with the fewest side effects first, or the contradiction that rules it out. Nothing is written; the statements are suggestions for a person.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "subject": {
+     "type": "string",
+     "description": "What the question is about: a class or an entity. An id, a label or an alias, in any case."
+    },
+    "object": {
+     "type": "string",
+     "description": "The other end: a class or an entity. For is_a, a class."
+    },
+    "relation": {
+     "type": "string",
+     "description": "is_a (when left out), \"part of\", or any relation of the ontology by its label."
+    },
+    "limit": {
+     "type": "integer",
+     "description": "How many suggestions at most (5)."
+    },
+    "valid_at": {
+     "type": "string",
+     "description": "The day or instant in the world to answer for, such as 2026-03-01. Now when left out."
+    },
+    "tx_at": {
+     "type": "string",
+     "description": "Answer from what was known at this instant. Now when left out."
+    }
+   },
+   "required": [
+    "subject",
+    "object"
+   ]
+  }
+ },
+ {
+  "name": "describe_term",
+  "description": "Everything that follows about one class or entity: what it is, what it is part of, what it has. It includes what nobody stated directly.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "The class or entity. An id, a label or an alias, in any case."
+    },
+    "valid_at": {
+     "type": "string",
+     "description": "The day or instant in the world to answer for, such as 2026-03-01. Now when left out."
+    },
+    "tx_at": {
+     "type": "string",
+     "description": "Answer from what was known at this instant. Now when left out."
+    }
+   },
+   "required": [
+    "name"
+   ]
+  }
+ },
+ {
+  "name": "check_data",
+  "description": "Check the knowledge graph, together with what follows from it, against the ontology's SHACL shapes and optionally your own. Results name the entity at fault and say what is wrong in plain words.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "shapes": {
+     "type": "string",
+     "description": "More shapes to check, SHACL Core in Turtle. The prefixes sh, ont, id, xsd, rdf, rdfs and owl are known; ont:Customer names a class or relation by label, with underscores for spaces."
+    },
+    "names": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Check only these entities."
+    },
+    "limit": {
+     "type": "integer",
+     "description": "How many results at most (50)."
+    },
+    "valid_at": {
+     "type": "string",
+     "description": "The day or instant in the world to answer for, such as 2026-03-01. Now when left out."
+    },
+    "tx_at": {
+     "type": "string",
+     "description": "Answer from what was known at this instant. Now when left out."
+    }
+   },
+   "required": []
+  }
+ }
+]
