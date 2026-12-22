@@ -9,6 +9,7 @@ package extraction
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 
 	"github.com/dlclark/regexp2"
 
@@ -169,9 +170,9 @@ func findValues(text string) []knowledge.Literal {
 	return vals
 }
 
-// Heuristic is the rule-based backend.
+// Heuristic is the rule-based backend. Several documents may be read with one of them at the same time.
 type Heuristic struct {
-	usage Usage
+	calls atomic.Int64
 }
 
 // NewHeuristic makes the rule-based backend.
@@ -192,7 +193,7 @@ func (h *Heuristic) IndependentVerifier() bool { return false }
 func (h *Heuristic) Workers() int { return 0 }
 
 // Usage reports the calls made.
-func (h *Heuristic) Usage() Usage { return h.usage }
+func (h *Heuristic) Usage() Usage { return Usage{Calls: int(h.calls.Load())} }
 
 // Prepare finds which organisation each speaker says they are from, so "we" can be resolved.
 func (h *Heuristic) Prepare(_ context.Context, chunks []Chunk) map[string]any {
@@ -225,7 +226,7 @@ type reader struct {
 // Extract reads one chunk.
 func (h *Heuristic) Extract(_ context.Context, ch Chunk, schema *SchemaView, docCtx map[string]any) (*Extraction,
 	error) {
-	h.usage.Calls++
+	h.calls.Add(1)
 	r := &reader{lex: map[string]bool{}, low: map[string]bool{}, out: &Extraction{}}
 	for _, x := range schema.TypeLexicon {
 		r.lex[textutil.NormLabel(x)] = true
