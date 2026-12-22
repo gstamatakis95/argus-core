@@ -13,8 +13,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
-
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -72,13 +71,19 @@ func Load(t testing.TB) *Env {
 	ReadJSON(t, "world.json", &w)
 	d := dbtest.Schema(t, store.Migrations(), knowledge.Migrations())
 	ctx := context.Background()
-	err := d.InTx(ctx, scope.Default, func(ctx context.Context, tx pgx.Tx) error {
+	err := d.InTx(ctx, scope.Default, func(ctx context.Context, tx db.Tx) error {
 		for _, t := range []struct {
-			name string
-			rows []map[string]any
-		}{{"entities", w.Entities}, {"assertions", w.Assertions}, {"evidence", w.Evidence},
-			{"mentions", w.Mentions}, {"entity_summaries", w.EntitySummaries}, {"versions", w.Versions}} {
-			if err := insert(ctx, tx, t.name, t.rows); err != nil {
+			table *store.Table
+			rows  []map[string]any
+		}{{knowledge.Entities, w.Entities}, {knowledge.Assertions, w.Assertions}, {knowledge.Evidence, w.Evidence},
+			{knowledge.Mentions, w.Mentions}, {knowledge.EntitySummaries, w.EntitySummaries},
+			{store.Versions, w.Versions}} {
+			rows := make([]map[string]any, len(t.rows))
+			for i, r := range t.rows {
+				rows[i] = clean(r)
+			}
+			spec := t.table.Spec()
+			if _, err := tx.Insert(ctx, spec, spec.Names(), rows); err != nil {
 				return err
 			}
 		}
@@ -106,24 +111,6 @@ func Load(t testing.TB) *Env {
 		t.Fatal(err)
 	}
 	return &Env{Ctx: ctx, K: k, Schema: sch, Sources: src, World: &w}
-}
-
-// insert writes fixture rows into a table of the current scope.
-func insert(ctx context.Context, tx pgx.Tx, table string, rows []map[string]any) error {
-	for _, r := range rows {
-		r = clean(r)
-		r["tenant"], r["namespace"] = scope.Default.Tenant, scope.Default.Namespace
-		b, err := json.Marshal(r)
-		if err != nil {
-			return err
-		}
-		sql := "INSERT INTO " + pgx.Identifier{table}.Sanitize() + " SELECT * FROM jsonb_populate_record(NULL::" +
-			pgx.Identifier{table}.Sanitize() + ", $1::jsonb)"
-		if _, err := tx.Exec(ctx, sql, string(b)); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // clean drops the scope from a row and from a version's data.

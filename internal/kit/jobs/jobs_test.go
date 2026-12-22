@@ -1,55 +1,52 @@
-// Tests of the job queue against a real Postgres: enqueue and dedupe, fair claiming, retries, dead jobs, waiting
+// Tests of the job queue against every store: enqueue and dedupe, fair claiming, retries, dead jobs, waiting
 // jobs and leases.
 
-package jobs
+package jobs_test
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/db"
-	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
+	"github.com/gstamatakis95/argus-core/internal/kit/jobs/jobstest"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 )
 
-// open gives a fresh schema with the queue migrated.
-func open(t *testing.T) *db.DB {
-	return dbtest.Schema(t, Migrations())
-}
-
 // ok is a handler that finishes every job with no result.
-func ok(context.Context, Job) (json.RawMessage, error) {
+func ok(context.Context, jobs.Job) (json.RawMessage, error) {
 	return nil, nil
 }
 
 // TestEnqueueDedupeAndFairness checks dedupe keys, one job per tenant per claim and the running cap.
 func TestEnqueueDedupeAndFairness(t *testing.T) {
 	ctx := context.Background()
-	d := open(t)
+	q := jobstest.Store(t)
 	a, b := scope.Scope{Tenant: "a", Namespace: "default"}, scope.Scope{Tenant: "b", Namespace: "default"}
 	for i := 0; i < 6; i++ {
-		if _, err := Enqueue(ctx, d, a, Job{Kind: "file"}); err != nil {
+		if _, err := q.Enqueue(ctx, a, jobs.Job{Kind: "file"}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := Enqueue(ctx, d, b, Job{Kind: "file", DedupeKey: "doc1"}); err != nil {
+	if _, err := q.Enqueue(ctx, b, jobs.Job{Kind: "file", DedupeKey: "doc1"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Enqueue(ctx, d, b, Job{Kind: "file", DedupeKey: "doc1"}); !errors.Is(err, ErrDuplicate) {
+	if _, err := q.Enqueue(ctx, b, jobs.Job{Kind: "file", DedupeKey: "doc1"}); !errors.Is(err, jobs.ErrDuplicate) {
 		t.Fatalf("want duplicate, got %v", err)
 	}
 	other := scope.Scope{Tenant: "b", Namespace: "other"}
-	if _, err := Enqueue(ctx, d, other, Job{Kind: "file", DedupeKey: "doc1"}); err != nil {
+	if _, err := q.Enqueue(ctx, other, jobs.Job{Kind: "file", DedupeKey: "doc1"}); err != nil {
 		t.Fatalf("another namespace may queue the same key: %v", err)
 	}
 	var mu sync.Mutex
 	seen := map[string]int{}
-	w := &Worker{DB: d, Kinds: []string{"file"}, Concurrency: 4, Handler: func(ctx context.Context, j Job) (
+	w := &jobs.Worker{Store: q, Kinds: []string{"file"}, Concurrency: 4, Handler: func(ctx context.Context,
+		j jobs.Job) (
 		json.RawMessage, error) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -74,33 +71,33 @@ func TestEnqueueDedupeAndFairness(t *testing.T) {
 // TestRunningCap checks that a tenant at its cap gets nothing more until a job ends.
 func TestRunningCap(t *testing.T) {
 	ctx := context.Background()
-	d := open(t)
+	q := jobstest.Store(t)
 	for i := 0; i < 3; i++ {
-		_, _ = Enqueue(ctx, d, scope.Default, Job{Kind: "k"})
+		_, _ = q.Enqueue(ctx, scope.Default, jobs.Job{Kind: "k"})
 	}
 	for want, worker := range []string{"w1", "w2"} {
-		rows, err := d.Pool.Query(ctx, "SELECT * FROM claim_jobs('{k}', $1, 5, 1, '1 minute')", worker)
+		got, err := q.Claim(ctx, jobs.Claim{Kinds: []string{"k"}, Worker: worker, N: 5, Cap: 1, Lease: time.Minute})
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, _ := scan(rows)
 		if len(got) != 1-want {
 			t.Fatalf("claim %d took %d jobs with a cap of 1", want, len(got))
 		}
 	}
 }
 
-// TestRetryDeadAndRequeue checks backoff retries, death after the last attempt, Fatal, results and Requeue.
+// TestRetryDeadAndRequeue checks backoff retries, death after the last attempt, jobs.Fatal, results and Requeue.
 func TestRetryDeadAndRequeue(t *testing.T) {
 	ctx := context.Background()
-	d := open(t)
+	q := jobstest.Store(t)
 	s := scope.Default
-	id, _ := Enqueue(ctx, d, s, Job{Kind: "flaky", MaxAttempts: 2})
-	bad, _ := Enqueue(ctx, d, s, Job{Kind: "bad"})
-	w := &Worker{DB: d, Kinds: []string{"flaky", "bad"}, RunningCap: 5, Backoff: func(int) time.Duration { return 0 },
-		Handler: func(ctx context.Context, j Job) (json.RawMessage, error) {
+	id, _ := q.Enqueue(ctx, s, jobs.Job{Kind: "flaky", MaxAttempts: 2})
+	bad, _ := q.Enqueue(ctx, s, jobs.Job{Kind: "bad"})
+	w := &jobs.Worker{Store: q, Kinds: []string{"flaky", "bad"}, RunningCap: 5,
+		Backoff: func(int) time.Duration { return 0 },
+		Handler: func(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
 			if j.Kind == "bad" {
-				return nil, Fatal(errors.New("unreadable file"))
+				return nil, jobs.Fatal(errors.New("unreadable file"))
 			}
 			return nil, errors.New("try again")
 		}}
@@ -109,21 +106,22 @@ func TestRetryDeadAndRequeue(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	j, err := Get(ctx, d, s, id)
-	if err != nil || j.State != Dead || j.Attempts != 2 || j.LastError != "try again" {
+	j, err := q.Get(ctx, "default", id)
+	if err != nil || j.State != jobs.Dead || j.Attempts != 2 || j.LastError != "try again" {
 		t.Fatalf("flaky job %+v (%v)", j, err)
 	}
-	if j, _ = Get(ctx, d, s, bad); j.State != Dead || j.Attempts != 1 {
+	if j, _ = q.Get(ctx, "default", bad); j.State != jobs.Dead || j.Attempts != 1 {
 		t.Fatalf("bad job %+v", j)
 	}
-	if err := Requeue(ctx, d, s, id); err != nil {
+	if _, err := q.Requeue(ctx, []int64{id}, ""); err != nil {
 		t.Fatal(err)
 	}
-	w.Handler = func(context.Context, Job) (json.RawMessage, error) { return json.RawMessage(`{"n":1}`), nil }
+	w.Handler = func(context.Context, jobs.Job) (json.RawMessage, error) { return json.RawMessage(`{"n":1}`), nil }
 	if n, _ := w.RunOnce(ctx); n != 1 {
 		t.Fatalf("requeued job did not run")
 	}
-	if j, _ = Get(ctx, d, s, id); j.State != Done || string(j.Result) != `{"n": 1}` {
+	if j, _ = q.Get(ctx, "default", id); j.State != jobs.Done ||
+		strings.ReplaceAll(string(j.Result), " ", "") != `{"n":1}` {
 		t.Fatalf("requeued job %+v result %s", j, j.Result)
 	}
 }
@@ -131,19 +129,20 @@ func TestRetryDeadAndRequeue(t *testing.T) {
 // TestWaitingJobs checks that a waiting job is not claimed until MarkReady.
 func TestWaitingJobs(t *testing.T) {
 	ctx := context.Background()
-	d := open(t)
-	id, _ := Enqueue(ctx, d, scope.Default, Job{Kind: "upload", State: Waiting, BlobKey: "default/default/x.pdf"})
-	w := &Worker{DB: d, Kinds: []string{"upload"}, Handler: ok}
+	q := jobstest.Store(t)
+	id, _ := q.Enqueue(ctx, scope.Default, jobs.Job{Kind: "upload", State: jobs.Waiting,
+		BlobKey: "default/default/x.pdf"})
+	w := &jobs.Worker{Store: q, Kinds: []string{"upload"}, Handler: ok}
 	if n, _ := w.RunOnce(ctx); n != 0 {
 		t.Fatal("a waiting job was claimed")
 	}
-	if err := MarkReady(ctx, d, scope.Default, id); err != nil {
+	if err := q.MarkReady(ctx, "default", id); err != nil {
 		t.Fatal(err)
 	}
 	if n, _ := w.RunOnce(ctx); n != 1 {
 		t.Fatal("a ready job was not claimed")
 	}
-	if j, _ := Get(ctx, d, scope.Default, id); j.BlobKey != "default/default/x.pdf" || j.State != Done {
+	if j, _ := q.Get(ctx, "default", id); j.BlobKey != "default/default/x.pdf" || j.State != jobs.Done {
 		t.Fatalf("job %+v", j)
 	}
 }
@@ -151,30 +150,26 @@ func TestWaitingJobs(t *testing.T) {
 // TestExpiredLeaseIsTakenOver checks that a crashed worker's job returns and that its late finish changes nothing.
 func TestExpiredLeaseIsTakenOver(t *testing.T) {
 	ctx := context.Background()
-	d := open(t)
-	id, _ := Enqueue(ctx, d, scope.Default, Job{Kind: "k"})
-	rows, err := d.Pool.Query(ctx, "SELECT * FROM claim_jobs('{k}', 'dead', 1, 1, '1 millisecond')")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, err := scan(rows); err != nil || len(got) != 1 {
+	q := jobstest.Store(t)
+	id, _ := q.Enqueue(ctx, scope.Default, jobs.Job{Kind: "k"})
+	if got, err := q.Claim(ctx, jobs.Claim{Kinds: []string{"k"}, Worker: "dead", N: 1, Cap: 1,
+		Lease: time.Millisecond}); err != nil || len(got) != 1 {
 		t.Fatalf("claim %v %v", got, err)
 	}
 	time.Sleep(10 * time.Millisecond)
 	var ran atomic.Int32
-	w := &Worker{DB: d, Kinds: []string{"k"}, Handler: func(context.Context, Job) (json.RawMessage, error) {
+	w := &jobs.Worker{Store: q, Kinds: []string{"k"}, Handler: func(context.Context, jobs.Job) (json.RawMessage,
+		error) {
 		ran.Add(1)
 		return nil, nil
 	}}
 	if n, _ := w.RunOnce(ctx); n != 1 || ran.Load() != 1 {
 		t.Fatalf("expired lease not taken over")
 	}
-	var next *string
-	if err := d.Pool.QueryRow(ctx, "SELECT finish_job($1, 'dead', 'retry', 'late', NULL, '0')",
-		id).Scan(&next); err != nil || next != nil {
+	if next, err := q.Finish(ctx, id, "dead", jobs.Outcome{End: "retry", Error: "late"}); err != nil || next != "" {
 		t.Fatalf("late finish changed the job: %v %v", next, err)
 	}
-	if j, _ := Get(ctx, d, scope.Default, id); j.State != Done || j.Attempts != 2 {
+	if j, _ := q.Get(ctx, "default", id); j.State != jobs.Done || j.Attempts != 2 {
 		t.Fatalf("job %+v", j)
 	}
 }
@@ -183,16 +178,16 @@ func TestExpiredLeaseIsTakenOver(t *testing.T) {
 func TestRunWakesOnNotify(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	d := open(t)
+	q := jobstest.Store(t)
 	done := make(chan int64, 1)
-	w := &Worker{DB: d, Kinds: []string{"k"}, Poll: time.Minute, Handler: func(_ context.Context, j Job) (
+	w := &jobs.Worker{Store: q, Kinds: []string{"k"}, Poll: time.Minute, Handler: func(_ context.Context, j jobs.Job) (
 		json.RawMessage, error) {
 		done <- j.ID
 		return nil, nil
 	}}
 	go func() { _ = w.Run(ctx) }()
 	time.Sleep(200 * time.Millisecond)
-	id, _ := Enqueue(ctx, d, scope.Default, Job{Kind: "k"})
+	id, _ := q.Enqueue(ctx, scope.Default, jobs.Job{Kind: "k"})
 	select {
 	case got := <-done:
 		if got != id {
@@ -203,40 +198,39 @@ func TestRunWakesOnNotify(t *testing.T) {
 	}
 }
 
-// TestListenWakesAtOnce checks that a worker looks for jobs again once it listens, without any notification.
+// TestListenWakesAtOnce checks that a listener is woken as soon as it listens, without any notification.
 func TestListenWakesAtOnce(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	w := &Worker{DB: open(t), Kinds: []string{"k"}}
-	wake := make(chan struct{}, 1)
-	go func() { _ = w.listenOnce(ctx, wake) }()
+	q, wake := jobstest.Store(t), make(chan string, 1)
+	go func() { _ = q.Listen(ctx, func(kind string) { wake <- kind }) }()
 	select {
 	case <-wake:
 	case <-ctx.Done():
-		t.Fatal("the listener did not wake the worker")
+		t.Fatal("the listener was not woken")
 	}
 }
 
 // TestReap checks that the reaper kills stale waiting jobs, deletes old done jobs and returns expired leases.
 func TestReap(t *testing.T) {
 	ctx := context.Background()
-	d := open(t)
-	stale, _ := Enqueue(ctx, d, scope.Default, Job{Kind: "upload", State: Waiting})
-	finished, _ := Enqueue(ctx, d, scope.Default, Job{Kind: "k"})
-	w := &Worker{DB: d, Kinds: []string{"k"}, Handler: ok}
+	q := jobstest.Store(t)
+	stale, _ := q.Enqueue(ctx, scope.Default, jobs.Job{Kind: "upload", State: jobs.Waiting})
+	finished, _ := q.Enqueue(ctx, scope.Default, jobs.Job{Kind: "k"})
+	w := &jobs.Worker{Store: q, Kinds: []string{"k"}, Handler: ok}
 	_, _ = w.RunOnce(ctx)
 	time.Sleep(5 * time.Millisecond)
-	n, err := Reap(ctx, d, time.Millisecond, time.Millisecond)
+	n, err := q.Reap(ctx, time.Millisecond, time.Millisecond)
 	if err != nil || n != 2 {
 		t.Fatalf("reaped %d (%v), want 2", n, err)
 	}
-	if j, _ := Get(ctx, d, scope.Default, stale); j.State != Dead {
+	if j, _ := q.Get(ctx, "default", stale); j.State != jobs.Dead {
 		t.Fatalf("stale waiting job %+v", j)
 	}
-	if _, err := Get(ctx, d, scope.Default, finished); err == nil {
+	if _, err := q.Get(ctx, "default", finished); err == nil {
 		t.Fatal("old done job was kept")
 	}
-	if b := ExpBackoff(15*time.Second, time.Hour)(3); b < time.Minute || b > 72*time.Second {
+	if b := jobs.ExpBackoff(15*time.Second, time.Hour)(3); b < time.Minute || b > 72*time.Second {
 		t.Fatalf("backoff of attempt 3 is %v", b)
 	}
 }

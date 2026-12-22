@@ -7,9 +7,8 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
@@ -31,8 +30,8 @@ func (s *Store) InsertMany(ctx context.Context, t *Table, rows []Row) error {
 		return err
 	}
 	cols := s.fillNew(ctx, t, rows)
-	return s.tx(ctx, func(ctx context.Context, tx pgx.Tx) error {
-		stored, err := s.execInsert(ctx, tx, t, cols, rows)
+	return s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
+		stored, err := tx.Insert(ctx, t.Spec(), cols, rows)
 		if err != nil {
 			return err
 		}
@@ -48,7 +47,8 @@ func (s *Store) InsertMany(ctx context.Context, t *Table, rows []Row) error {
 	})
 }
 
-// fillNew gives rows an id and created_at when the table has them, and returns the union of their columns.
+// fillNew gives rows an id, created_at and the table's defaults where they are missing, and returns the union of
+// their columns.
 func (s *Store) fillNew(ctx context.Context, t *Table, rows []Row) []string {
 	seen := map[string]bool{}
 	for _, r := range rows {
@@ -57,6 +57,11 @@ func (s *Store) fillNew(ctx context.Context, t *Table, rows []Row) []string {
 		}
 		if t.Has("created_at") && r["created_at"] == nil {
 			r["created_at"] = Now()
+		}
+		for k, v := range t.Defaults {
+			if _, ok := r[k]; !ok {
+				r[k] = v
+			}
 		}
 		for k := range r {
 			if k != "tenant" && k != "namespace" && t.Has(k) {
@@ -79,8 +84,8 @@ func (s *Store) Update(ctx context.Context, t *Table, where expr.Expr, effective
 		return 0, err
 	}
 	n := 0
-	err = s.tx(ctx, func(ctx context.Context, tx pgx.Tx) error {
-		rows, err := s.execUpdate(ctx, tx, t, where, vals)
+	err = s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
+		rows, err := tx.Update(ctx, t.Spec(), where, vals)
 		if err != nil {
 			return err
 		}
@@ -118,8 +123,8 @@ func (s *Store) Delete(ctx context.Context, t *Table, where expr.Expr) (int, err
 		return 0, err
 	}
 	n := 0
-	err := s.tx(ctx, func(ctx context.Context, tx pgx.Tx) error {
-		ids, err := s.execDelete(ctx, tx, t, where)
+	err := s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
+		ids, err := tx.Delete(ctx, t.Spec(), where)
 		if err != nil {
 			return err
 		}

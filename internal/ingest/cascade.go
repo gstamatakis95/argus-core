@@ -11,8 +11,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -101,66 +99,31 @@ func (g *Ingest) remove(ctx context.Context, ids []string) error {
 var purgedKeys = map[string]bool{"quote": true, "context": true, "text": true, "title": true, "token": true,
 	"label": true, "speaker": true, "heading": true}
 
-// purgedVersion is one version whose words are being erased.
-type purgedVersion struct {
-	vid, kind, id string
-	data          map[string]any
-}
-
 // PurgeText erases the stored words of deleted sources from the version log of documents, segments, chunks and
 // the PII map: the versions stay (so counts and intervals still add up) with their text replaced by a marker, and
 // the hashed text they point at is deleted. It cannot be undone.
 func (g *Ingest) PurgeText(ctx context.Context, docIDs []string) (int, error) {
-	n := 0
-	s := g.st.Scope()
-	err := g.st.DB().InTx(ctx, s, func(ctx context.Context, tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, "SELECT vid, kind, id, data FROM versions WHERE tenant = $1 AND namespace = $2 "+
-			"AND kind = ANY($3) AND (data->>'doc_id' = ANY($4) OR (kind = 'documents' AND id = ANY($4)))",
-			s.Tenant, s.Namespace, []string{"documents", "segments", "chunks", "pii_map"}, docIDs)
-		if err != nil {
-			return err
-		}
-		vs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (purgedVersion, error) {
-			var v purgedVersion
-			err := r.Scan(&v.vid, &v.kind, &v.id, &v.data)
-			return v, err
-		})
-		if err != nil {
-			return err
-		}
-		for _, v := range vs {
-			if err := purgeOne(ctx, tx, g.st, v); err != nil {
-				return err
-			}
-			n++
-		}
-		return nil
-	})
-	return n, err
+	where := expr.And(expr.In("kind", "documents", "segments", "chunks", "pii_map"),
+		expr.Or(expr.InField("data", "doc_id", docIDs...), expr.And(expr.Eq("kind", "documents"),
+			expr.In("id", docIDs...))))
+	return g.st.Redact(ctx, where, purgeOne)
 }
 
-// purgeOne erases the words of one version and the hashed text it names.
-func purgeOne(ctx context.Context, tx pgx.Tx, st *store.Store, v purgedVersion) error {
-	s := st.Scope()
-	red := make(map[string]any, len(v.data))
-	for k, val := range v.data {
+// purgeOne erases the words of one version and names the hashed text it points at.
+func purgeOne(kind string, data map[string]any) (map[string]any, []string) {
+	red := make(map[string]any, len(data))
+	var shas []string
+	for k, val := range data {
 		red[k] = val
 		if purgedKeys[k] && parse.Truthy(val) {
 			red[k] = "[purged]"
 		}
-		sha, ok := val.(string)
-		if !strings.HasSuffix(k, "_sha") || !ok || sha == "" {
-			continue
-		}
-		if _, err := tx.Exec(ctx, "DELETE FROM blobs WHERE tenant = $1 AND namespace = $2 AND sha = $3",
-			s.Tenant, s.Namespace, sha); err != nil {
-			return err
+		if sha, ok := val.(string); ok && sha != "" && strings.HasSuffix(k, "_sha") {
+			shas = append(shas, sha)
 		}
 	}
-	if v.kind == "documents" {
-		red["meta"] = map[string]any{"date": store.Map(v.data, "meta")["date"]}
+	if kind == "documents" {
+		red["meta"] = map[string]any{"date": store.Map(data, "meta")["date"]}
 	}
-	_, err := tx.Exec(ctx, "UPDATE versions SET data = $1 WHERE tenant = $2 AND namespace = $3 AND vid = $4", red,
-		s.Tenant, s.Namespace, v.vid)
-	return err
+	return red, shas
 }

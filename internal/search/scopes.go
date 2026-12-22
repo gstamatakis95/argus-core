@@ -11,9 +11,15 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
+
+// served is the table of the scopes the database has served. It holds names only, so every scope may read it.
+var served = &db.Table{Name: "scopes", Global: true, Columns: []db.Column{{Name: "seen_at", Type: db.Time}}}
 
 // seenScopes remembers the scopes this process has recorded.
 type seenScopes struct {
@@ -31,8 +37,11 @@ func (s *Service) Touch(ctx context.Context, sc scope.Scope) error {
 	if s.scopes.seen[sc] {
 		return nil
 	}
-	if _, err := s.o.DB.Pool.Exec(ctx, `INSERT INTO scopes (tenant, namespace) VALUES ($1, $2)
-		ON CONFLICT DO NOTHING`, sc.Tenant, sc.Namespace); err != nil {
+	err := s.o.DB.InTx(ctx, sc, func(ctx context.Context, tx db.Tx) error {
+		_, err := tx.InsertNew(ctx, served, served.Names(), []db.Row{{"seen_at": time.Now()}})
+		return err
+	})
+	if err != nil {
 		return err
 	}
 	s.scopes.seen[sc] = true
@@ -45,21 +54,17 @@ func (s *Service) Scopes(ctx context.Context) ([]scope.Scope, error) {
 	if s.o.DB == nil {
 		return out, nil
 	}
-	rows, err := s.o.DB.Pool.Query(ctx, "SELECT tenant, namespace FROM scopes ORDER BY tenant, namespace")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var sc scope.Scope
-		if err := rows.Scan(&sc.Tenant, &sc.Namespace); err != nil {
-			return nil, err
+	err := s.o.DB.InTx(ctx, scope.Default, func(ctx context.Context, tx db.Tx) error {
+		rows, err := tx.Select(ctx, served, db.Query{Order: []expr.Order{expr.Asc("tenant"), expr.Asc("namespace")}})
+		for _, r := range rows {
+			sc := scope.Scope{Tenant: store.Str(r, "tenant"), Namespace: store.Str(r, "namespace")}
+			if sc != scope.Default {
+				out = append(out, sc)
+			}
 		}
-		if sc != scope.Default {
-			out = append(out, sc)
-		}
-	}
-	return out, rows.Err()
+		return err
+	})
+	return out, err
 }
 
 // RelayOnce refreshes every scope and reports how many documents it rewrote and the longest lag left, in

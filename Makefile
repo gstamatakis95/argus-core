@@ -1,13 +1,22 @@
 # Argus core: one entry point. `make` lists the targets.
 #
-# The inner loop is `make bench`: change the code, run it, read what moved. It needs Go and Docker, nothing else.
+# The inner loop is `make bench`: change the code, run it, read what moved. It needs Go and nothing else: benchmarks
+# and tests keep their data in memory. PG=1 runs the same thing on a scratch Postgres (Docker starts it).
 
 SHELL := /usr/bin/env bash
 .SHELLFLAGS := -eu -o pipefail -c
 .DEFAULT_GOAL := help
 
-# Scratch database for benchmarks and tests: in memory, on its own port, so it never touches the data of `make demo`.
-DB ?= postgres://argus:argus@localhost:55432/argus?sslmode=disable
+# The scratch Postgres has a port of its own, so it never meets another database.
+PG_URL ?= postgres://argus:argus@localhost:55432/argus?sslmode=disable
+PG ?=
+ifdef PG
+DB := $(PG_URL)
+NEEDS := db
+else
+DB := memory://
+NEEDS :=
+endif
 
 # What to run: make bench S="saas temporal" ARGS="--all" NOTE="stricter merge rule"
 S ?=
@@ -23,19 +32,19 @@ help: ## List the targets
 	@echo
 	@echo '  S="saas review" picks suites, NOTE="..." names a run in the history, ARGS="..." passes flags (go run ./benchmarks -h)'
 
-bench: db ## Inner loop, seconds: the quick suites against the committed results
+bench: $(NEEDS) ## Inner loop, about 5 seconds: the quick suites against the committed results
 	@$(BENCH) --quick $(ARGS) $(S)
 
-bench-full: db ## Every offline suite, all gates: run it before a pull request
+bench-full: $(NEEDS) ## Every offline suite and gate, about a minute
 	@$(BENCH) $(ARGS) $(S)
 
-bench-model: db ## Read with the real model (costs money, at most BUDGET=1 dollars; asked answers are kept and free)
+bench-model: $(NEEDS) ## Read with the real model (costs money, at most BUDGET=1 dollars, kept answers are free)
 	@$(BENCH) --quick --model --budget $(BUDGET) $(ARGS) $(S)
 
-bench-public: db ## Public benchmarks with the rules (downloads their data once)
+bench-public: $(NEEDS) ## Public benchmarks with the rules (downloads their data once)
 	@$(BENCH) $(ARGS) $(or $(S),public)
 
-bench-save: db ## Full run, then make its results the committed ones (review the diff)
+bench-save: $(NEEDS) ## Full run, then make its results the committed ones (review the diff)
 	@$(BENCH) --save $(ARGS) $(S)
 
 bench-list: ## What each suite measures
@@ -44,17 +53,17 @@ bench-list: ## What each suite measures
 bench-history: ## The last runs on this machine
 	@go run ./benchmarks history
 
-db: ## Start the scratch database (the bench and test targets do it for you)
-	@pg_isready -q -d "$(DB)" 2>/dev/null || docker compose --profile bench up -d --wait bench-db
+db: ## Start the scratch Postgres (PG=1 does it for you)
+	@pg_isready -q -d "$(PG_URL)" 2>/dev/null || docker compose --profile bench up -d --wait bench-db
 
-db-stop: ## Stop the scratch database and drop its data
+db-stop: ## Stop the scratch Postgres and drop its data
 	docker compose --profile bench rm -sf bench-db
 
-demo: ## The workbench with the sample corpus on http://localhost:8080
-	docker compose up -d --build
+demo: $(NEEDS) ## The workbench with the sample corpus on http://localhost:8080, gone when it stops
+	ARGUS_DATABASE_URL="$(DB)" go run ./cmd/argus demo $(ARGS)
 
-test: db ## Every Go test (ARGS="-short" skips the long ones, P=./internal/review for one package)
-	ARGUS_TEST_DATABASE_URL="$(DB)" go test $(ARGS) $(or $(P),./...)
+test: $(NEEDS) ## Every Go test (ARGS="-short" skips the long ones, P=./internal/review for one package)
+	ARGUS_TEST_DATABASE_URL="$(if $(PG),$(DB))" go test $(ARGS) $(or $(P),./...)
 
 lint: ## Vet, golangci-lint and the house rules
 	go vet ./...
@@ -63,5 +72,5 @@ lint: ## Vet, golangci-lint and the house rules
 
 check: lint test bench-full ## Everything to run before a pull request, except the browser suites
 
-ui: db ## The browser suites (SUITES="smoke graph" for some; needs Node and Playwright)
-	UI_PG_URL="$(DB)" tools/ui-suites.sh
+ui: $(NEEDS) ## The browser suites (S="smoke graph" for some, needs Node and Playwright)
+	UI_PG_URL="$(DB)" tools/ui-suites.sh $(S)

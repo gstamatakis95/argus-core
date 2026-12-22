@@ -19,6 +19,7 @@ import (
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-core/benchmarks/public"
 	"github.com/gstamatakis95/argus-core/benchmarks/replay"
+	_ "github.com/gstamatakis95/argus-core/internal/adapters" // the databases a URL can name
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/llm"
 )
@@ -27,11 +28,14 @@ import (
 var errWorse = errors.New("worse than the committed results")
 
 // scratchURL is the database URL with settings that suit scratch tables: commits do not wait for the disk, and each
-// domain has enough connections for suites that run at the same time.
+// domain has enough connections for suites that run at the same time. Other databases need nothing.
 func scratchURL(s string) (string, error) {
 	u, err := url.Parse(s)
 	if err != nil {
 		return "", err
+	}
+	if !strings.HasPrefix(u.Scheme, "postgres") {
+		return s, nil
 	}
 	q := u.Query()
 	for k, v := range map[string]string{"synchronous_commit": "off", "pool_max_conns": "16"} {
@@ -82,7 +86,7 @@ func run(ctx context.Context, o *options, picked []*suite, out, progress io.Writ
 	}
 	env, err := pipeline.OpenEnv(ctx, u)
 	if err != nil {
-		return fmt.Errorf("%w (is the database up? `make db` starts it)", err)
+		return fmt.Errorf("%w (`make db` starts a Postgres)", err)
 	}
 	defer env.Close()
 	var st *replay.Store

@@ -1,0 +1,347 @@
+// The contract of a database adapter, as a test every adapter runs.
+
+package dbtest
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"slices"
+	"sync"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+)
+
+// Things is the table the contract works on.
+var Things = &db.Table{Name: "things", Key: "id", Index: []string{"name"}, Unique: [][]string{{"name", "n"}},
+	Columns: []db.Column{{Name: "id"}, {Name: "name"}, {Name: "n", Type: db.Integer}, {Name: "x", Type: db.Real},
+		{Name: "ok", Type: db.Boolean}, {Name: "meta", Type: db.JSON}, {Name: "at", Type: db.Time}}}
+
+// Counted is a table the database numbers.
+var Counted = &db.Table{Name: "counted", Key: "seq", Serial: true, Columns: []db.Column{
+	{Name: "seq", Type: db.Integer}, {Name: "what"}}}
+
+// Shared is a table read across scopes.
+var Shared = &db.Table{Name: "shared", Global: true, Columns: []db.Column{{Name: "seen"}}}
+
+// Migrations create the contract's tables, for adapters that need them.
+var Migrations = fstest.MapFS{"00001_contract.sql": {Data: []byte(`
+-- +goose Up
+CREATE TABLE things (tenant text NOT NULL, namespace text NOT NULL, id text NOT NULL, name text, n bigint,
+  x double precision, ok boolean, meta jsonb, at timestamptz, PRIMARY KEY (tenant, namespace, id),
+  UNIQUE (tenant, namespace, name, n));
+CREATE TABLE counted (tenant text NOT NULL, namespace text NOT NULL, seq bigserial, what text,
+  PRIMARY KEY (tenant, namespace, seq));
+CREATE TABLE shared (tenant text NOT NULL, namespace text NOT NULL, seen text, PRIMARY KEY (tenant, namespace));
+-- +goose Down
+DROP TABLE shared;
+DROP TABLE counted;
+DROP TABLE things;
+`)}}
+
+var (
+	here  = scope.Scope{Tenant: "a", Namespace: "one"}
+	there = scope.Scope{Tenant: "b", Namespace: "one"}
+	when  = time.Date(2026, 12, 22, 8, 30, 0, 123456000, time.UTC)
+)
+
+// Run checks an adapter. open returns an empty schema with Migrations applied.
+func Run(t *testing.T, open func(t *testing.T) db.DB) {
+	for name, fn := range map[string]func(*testing.T, db.DB){"values": values, "filters": filters,
+		"aggregates": aggregates, "changes": changes, "unique": unique, "scopes": scopes, "rollback": rollback,
+		"nested": nested, "locks": locks} {
+		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	}
+}
+
+// in runs fn in a transaction of the first scope and fails the test on an error.
+func in(t *testing.T, d db.DB, fn func(ctx context.Context, tx db.Tx) error) {
+	t.Helper()
+	if err := d.InTx(context.Background(), here, fn); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// seed writes three things.
+func seed(t *testing.T, d db.DB) {
+	t.Helper()
+	in(t, d, func(ctx context.Context, tx db.Tx) error {
+		_, err := tx.Insert(ctx, Things, Things.Names(), []db.Row{
+			{"id": "1", "name": "ant", "n": 3, "x": 1.5, "ok": true,
+				"meta": map[string]any{"k": []any{"v"}}, "at": when},
+			{"id": "2", "name": "bee", "n": 1, "x": 2, "ok": false, "meta": "text"},
+			{"id": "3", "name": "ant", "n": 2}})
+		return err
+	})
+}
+
+// ids reads the ids a query finds.
+func ids(t *testing.T, d db.DB, q db.Query) []string {
+	t.Helper()
+	var out []string
+	in(t, d, func(ctx context.Context, tx db.Tx) error {
+		rows, err := tx.Select(ctx, Things, q)
+		for _, r := range rows {
+			out = append(out, r["id"].(string))
+		}
+		return err
+	})
+	return out
+}
+
+// values checks that each kind of column reads back as it should, and that a caller cannot change what is stored.
+func values(t *testing.T, d db.DB) {
+	seed(t, d)
+	want := db.Row{"id": "1", "name": "ant", "n": int64(3), "x": 1.5, "ok": true,
+		"meta": map[string]any{"k": []any{"v"}}, "at": when}
+	for range 2 {
+		in(t, d, func(ctx context.Context, tx db.Tx) error {
+			rows, err := tx.Select(ctx, Things, db.Query{Where: expr.Eq("id", "1")})
+			if err != nil {
+				return err
+			}
+			if len(rows) != 1 || !reflect.DeepEqual(rows[0], want) {
+				t.Fatalf("read %#v, want %#v", rows, want)
+			}
+			rows[0]["meta"].(map[string]any)["k"] = "changed"
+			return nil
+		})
+	}
+	in(t, d, func(ctx context.Context, tx db.Tx) error {
+		rows, err := tx.Select(ctx, Things, db.Query{Where: expr.Eq("id", "2"), Cols: []string{"meta", "x", "at"}})
+		if err == nil && !reflect.DeepEqual(rows[0], db.Row{"meta": "text", "x": 2.0, "at": nil}) {
+			t.Fatalf("read %#v", rows[0])
+		}
+		return err
+	})
+}
+
+// filters checks every kind of filter, the order and the limit.
+func filters(t *testing.T, d db.DB) {
+	seed(t, d)
+	asc := []expr.Order{expr.Asc("id")}
+	for name, c := range map[string]struct {
+		q    db.Query
+		want []string
+	}{
+		"all":      {db.Query{Order: asc}, []string{"1", "2", "3"}},
+		"equal":    {db.Query{Where: expr.Eq("name", "ant"), Order: asc}, []string{"1", "3"}},
+		"unequal":  {db.Query{Where: expr.Ne("x", 2.0), Order: asc}, []string{"1"}},
+		"range":    {db.Query{Where: expr.And(expr.Ge("n", 2), expr.Lt("n", 4)), Order: asc}, []string{"1", "3"}},
+		"null":     {db.Query{Where: expr.IsNull("x")}, []string{"3"}},
+		"not null": {db.Query{Where: expr.NotNull("meta"), Order: asc}, []string{"1", "2"}},
+		"in":       {db.Query{Where: expr.In("id", "3", "1", "1"), Order: asc}, []string{"1", "3"}},
+		"in none":  {db.Query{Where: expr.In[string]("id")}, nil},
+		"or":       {db.Query{Where: expr.Or(expr.Eq("id", "2"), expr.Eq("n", 3)), Order: asc}, []string{"1", "2"}},
+		"not":      {db.Query{Where: expr.Not(expr.Eq("name", "ant"))}, []string{"2"}},
+		"at":       {db.Query{Where: expr.Le("at", when)}, []string{"1"}},
+		"before":   {db.Query{Where: expr.Lt("at", when)}, nil},
+		"nulls":    {db.Query{Order: []expr.Order{expr.Asc("x")}}, []string{"3", "1", "2"}},
+		"last":     {db.Query{Order: []expr.Order{expr.Desc("x")}, Limit: 2}, []string{"2", "1"}},
+		"two keys": {db.Query{Order: []expr.Order{expr.Asc("name"), expr.Desc("n")}}, []string{"1", "3", "2"}},
+	} {
+		if got := ids(t, d, c.q); !slices.Equal(got, c.want) {
+			t.Errorf("%s: got %v, want %v", name, got, c.want)
+		}
+	}
+	in(t, d, func(ctx context.Context, tx db.Tx) error {
+		_, err := tx.Update(ctx, Things, expr.Eq("id", "3"), db.Row{"meta": map[string]any{"doc": "d1"}})
+		return err
+	})
+	if got := ids(t, d, db.Query{Where: expr.InField("meta", "doc", "d1", "d2")}); !slices.Equal(got, []string{"3"}) {
+		t.Errorf("field: got %v", got)
+	}
+}
+
+// aggregates checks counts, extremes and sums, with and without groups and rows.
+func aggregates(t *testing.T, d db.DB) {
+	aggs := []db.Agg{{Fn: "count"}, {Fn: "count", Col: "x"}, {Fn: "max", Col: "n"}, {Fn: "min", Col: "name"},
+		{Fn: "sum", Col: "n"}, {Fn: "sum", Col: "x"}}
+	check := func(want []db.Group, by ...string) {
+		t.Helper()
+		in(t, d, func(ctx context.Context, tx db.Tx) error {
+			got, err := tx.Aggregate(ctx, Things, nil, by, aggs...)
+			slices.SortFunc(got, func(a, b db.Group) int { return int(b.Aggs[0].(int64) - a.Aggs[0].(int64)) })
+			if err == nil && !reflect.DeepEqual(got, want) {
+				t.Errorf("got %#v, want %#v", got, want)
+			}
+			return err
+		})
+	}
+	check([]db.Group{{Aggs: []any{int64(0), int64(0), nil, nil, int64(0), 0.0}}})
+	seed(t, d)
+	check([]db.Group{{Aggs: []any{int64(3), int64(2), int64(3), "ant", int64(6), 3.5}}})
+	check([]db.Group{{Keys: []any{"ant"}, Aggs: []any{int64(2), int64(1), int64(3), "ant", int64(5), 1.5}},
+		{Keys: []any{"bee"}, Aggs: []any{int64(1), int64(1), int64(1), "bee", int64(1), 2.0}}}, "name")
+}
+
+// changes checks updates, deletes and the numbers a serial table gives.
+func changes(t *testing.T, d db.DB) {
+	seed(t, d)
+	in(t, d, func(ctx context.Context, tx db.Tx) error {
+		rows, err := tx.Update(ctx, Things, expr.Eq("name", "bee"), db.Row{"name": "cat", "x": nil})
+		if err != nil || len(rows) != 1 || rows[0]["name"] != "cat" || rows[0]["x"] != nil || rows[0]["n"] != int64(1) {
+			t.Errorf("update gave %v %v", rows, err)
+		}
+		if n, err := tx.Set(ctx, Things, expr.Eq("name", "ant"), db.Row{"ok": true}); err != nil || n != 2 {
+			t.Errorf("set changed %d rows, %v", n, err)
+		}
+		gone, err := tx.Delete(ctx, Things, expr.Eq("name", "cat"))
+		if err != nil || !slices.Equal(gone, []string{"2"}) {
+			t.Errorf("deleted %v, %v", gone, err)
+		}
+		a, err := tx.Insert(ctx, Counted, []string{"what"}, []db.Row{{"what": "x"}, {"what": "y"}})
+		if err != nil {
+			return err
+		}
+		if a[0]["seq"].(int64) >= a[1]["seq"].(int64) {
+			t.Errorf("serial numbers %v do not rise", a)
+		}
+		return nil
+	})
+	if got := ids(t, d, db.Query{Where: expr.Eq("name", "bee")}); len(got) != 0 {
+		t.Errorf("the old name still finds %v", got)
+	}
+}
+
+// unique checks that a key and a unique set hold, that a row without a value never clashes and that InsertNew skips.
+func unique(t *testing.T, d db.DB) {
+	seed(t, d)
+	add := func(r db.Row) error {
+		return d.InTx(context.Background(), here, func(ctx context.Context, tx db.Tx) error {
+			_, err := tx.Insert(ctx, Things, []string{"id", "name", "n"}, []db.Row{r})
+			return err
+		})
+	}
+	if err := add(db.Row{"id": "1"}); !errors.Is(err, db.ErrDuplicate) {
+		t.Errorf("a taken key gave %v", err)
+	}
+	if err := add(db.Row{"id": "4", "name": "bee", "n": 1}); !errors.Is(err, db.ErrDuplicate) {
+		t.Errorf("a taken pair gave %v", err)
+	}
+	for _, id := range []string{"5", "6"} {
+		if err := add(db.Row{"id": id, "name": "bee"}); err != nil {
+			t.Errorf("a pair without a number clashed: %v", err)
+		}
+	}
+	in(t, d, func(ctx context.Context, tx db.Tx) error {
+		n, err := tx.InsertNew(ctx, Things, []string{"id"}, []db.Row{{"id": "1"}, {"id": "7"}, {"id": "7"}})
+		if n != 1 {
+			t.Errorf("InsertNew wrote %d rows, want 1", n)
+		}
+		return err
+	})
+}
+
+// scopes checks that a scope sees its own rows only, except in a global table.
+func scopes(t *testing.T, d db.DB) {
+	seed(t, d)
+	err := d.InTx(context.Background(), there, func(ctx context.Context, tx db.Tx) error {
+		if rows, err := tx.Select(ctx, Things, db.Query{}); err != nil || len(rows) != 0 {
+			t.Errorf("the other scope sees %v, %v", rows, err)
+		}
+		if n, err := tx.Set(ctx, Things, nil, db.Row{"name": "stolen"}); err != nil || n != 0 {
+			t.Errorf("the other scope changed %d rows, %v", n, err)
+		}
+		_, err := tx.InsertNew(ctx, Shared, []string{"seen"}, []db.Row{{"seen": "b"}})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in(t, d, func(ctx context.Context, tx db.Tx) error {
+		for range 2 {
+			if _, err := tx.InsertNew(ctx, Shared, []string{"seen"}, []db.Row{{"seen": "a"}}); err != nil {
+				return err
+			}
+		}
+		rows, err := tx.Select(ctx, Shared, db.Query{Order: []expr.Order{expr.Asc("tenant")}})
+		if err == nil && (len(rows) != 2 || rows[0]["tenant"] != "a" || rows[1]["seen"] != "b") {
+			t.Errorf("global rows %v", rows)
+		}
+		return err
+	})
+}
+
+// rollback checks that a transaction that fails leaves nothing behind.
+func rollback(t *testing.T, d db.DB) {
+	seed(t, d)
+	boom := errors.New("boom")
+	err := d.InTx(context.Background(), here, func(ctx context.Context, tx db.Tx) error {
+		if _, err := tx.Delete(ctx, Things, expr.Eq("id", "1")); err != nil {
+			return err
+		}
+		if _, err := tx.Set(ctx, Things, expr.Eq("id", "2"), db.Row{"name": "x"}); err != nil {
+			return err
+		}
+		if _, err := tx.Insert(ctx, Things, []string{"id"}, []db.Row{{"id": "9"}}); err != nil {
+			return err
+		}
+		return boom
+	})
+	if !errors.Is(err, boom) {
+		t.Fatalf("got %v", err)
+	}
+	if got := ids(t, d, db.Query{Order: []expr.Order{expr.Asc("id")}}); !slices.Equal(got, []string{"1", "2", "3"}) {
+		t.Errorf("after a rollback there are %v", got)
+	}
+	if got := ids(t, d, db.Query{Where: expr.Eq("name", "bee")}); !slices.Equal(got, []string{"2"}) {
+		t.Errorf("the undone name finds %v", got)
+	}
+}
+
+// nested checks that a transaction inside another joins it, and sees and undoes its writes with it.
+func nested(t *testing.T, d db.DB) {
+	boom := errors.New("boom")
+	err := d.InTx(context.Background(), here, func(ctx context.Context, _ db.Tx) error {
+		inner := d.InTx(ctx, here, func(ctx context.Context, tx db.Tx) error {
+			_, err := tx.Insert(ctx, Things, []string{"id"}, []db.Row{{"id": "1"}})
+			return err
+		})
+		if inner != nil {
+			return inner
+		}
+		return d.InTx(ctx, here, func(ctx context.Context, tx db.Tx) error {
+			if rows, err := tx.Select(ctx, Things, db.Query{}); err != nil || len(rows) != 1 {
+				t.Errorf("a joined transaction sees %v, %v", rows, err)
+			}
+			return boom
+		})
+	})
+	if !errors.Is(err, boom) || len(ids(t, d, db.Query{})) != 0 {
+		t.Errorf("the outer transaction did not undo the inner one (%v)", err)
+	}
+}
+
+// locks checks that an exclusive lock keeps read-then-write steps apart.
+func locks(t *testing.T, d db.DB) {
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			err := d.InTx(context.Background(), here, func(ctx context.Context, tx db.Tx) error {
+				if err := tx.Lock(ctx, "count", false); err != nil {
+					return err
+				}
+				got, err := tx.Aggregate(ctx, Things, nil, nil, db.Agg{Fn: "count"})
+				if err != nil {
+					return err
+				}
+				id := expr.Format(got[0].Aggs[0])
+				_, err = tx.Insert(ctx, Things, []string{"id"}, []db.Row{{"id": id}})
+				return err
+			})
+			if err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if got := ids(t, d, db.Query{}); len(got) != 8 {
+		t.Errorf("%d rows, want 8", len(got))
+	}
+}

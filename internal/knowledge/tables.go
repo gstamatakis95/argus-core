@@ -24,18 +24,22 @@ func Migrations() fs.FS {
 }
 
 // Entities are the things the knowledge base knows about.
-var Entities = &store.Table{Name: "entities", World: true, IDPrefix: "ent", Columns: store.Cols(
-	"id", store.Text, "class_id", store.Text, "name", store.Text, "norm", store.Text, "aliases", store.JSON,
-	"status", store.Text, "merged_into", store.Text, "origin", store.Text, "locked", store.Boolean,
-	"ontology_version", store.Text, "created_at", store.Text, "valid_from", store.Text, "valid_to", store.Text)}
+var Entities = &store.Table{Name: "entities", World: true, IDPrefix: "ent",
+	Defaults: store.Row{"status": "active", "locked": false}, Index: []string{"norm", "class_id"}, Columns: store.Cols(
+		"id", store.Text, "class_id", store.Text, "name", store.Text, "norm", store.Text, "aliases", store.JSON,
+		"status", store.Text, "merged_into", store.Text, "origin", store.Text, "locked", store.Boolean,
+		"ontology_version", store.Text, "created_at", store.Text, "valid_from", store.Text, "valid_to", store.Text)}
 
 // Mentions are the places in a document where an entity is named.
-var Mentions = &store.Table{Name: "mentions", IDPrefix: "men", ValidOf: docValid, Columns: store.Cols(
-	"id", store.Text, "doc_id", store.Text, "start", store.Integer, "end", store.Integer, "text", store.Text,
-	"entity_id", store.Text, "class_id", store.Text)}
+var Mentions = &store.Table{Name: "mentions", IDPrefix: "men", ValidOf: docValid,
+	Index: []string{"entity_id", "doc_id"}, Columns: store.Cols(
+		"id", store.Text, "doc_id", store.Text, "start", store.Integer, "end", store.Integer, "text", store.Text,
+		"entity_id", store.Text, "class_id", store.Text)}
 
 // Assertions are the facts: a subject, a property and an object entity or a value, on both time axes.
 var Assertions = &store.Table{Name: "assertions", World: true, IDPrefix: "ass", SnapshotFix: liveAtTheTime,
+	Defaults: store.Row{"assertion_status": "asserted", "locked": false},
+	Index:    []string{"subject_id", "object_id"},
 	Columns: store.Cols(
 		"id", store.Text, "subject_id", store.Text, "property_id", store.Text, "object_id", store.Text,
 		"value", store.JSON, "value_norm", store.Text, "assertion_status", store.Text, "confidence", store.Real,
@@ -44,10 +48,11 @@ var Assertions = &store.Table{Name: "assertions", World: true, IDPrefix: "ass", 
 		"run_id", store.Text, "created_at", store.Text, "merged_into", store.Text)}
 
 // Evidence is the exact text a fact or entity was read from.
-var Evidence = &store.Table{Name: "evidence", IDPrefix: "evi", ValidOf: docValid, Columns: store.Cols(
-	"id", store.Text, "target_kind", store.Text, "target_id", store.Text, "doc_id", store.Text,
-	"revision", store.Integer, "start", store.Integer, "end", store.Integer, "quote", store.Text,
-	"speaker", store.Text, "context", store.Text)}
+var Evidence = &store.Table{Name: "evidence", IDPrefix: "evi", ValidOf: docValid,
+	Index: []string{"target_id", "doc_id"}, Columns: store.Cols(
+		"id", store.Text, "target_kind", store.Text, "target_id", store.Text, "doc_id", store.Text,
+		"revision", store.Integer, "start", store.Integer, "end", store.Integer, "quote", store.Text,
+		"speaker", store.Text, "context", store.Text)}
 
 // EntityMerges records every merge and exactly which rows it re-pointed, so it can be undone.
 var EntityMerges = &store.Table{Name: "entity_merges", IDPrefix: "ent", Columns: store.Cols(
@@ -63,11 +68,13 @@ var FactLinks = &store.Table{Name: "fact_links", IDPrefix: "fac", Columns: store
 	"created_at", store.Text)}
 
 // EntitySummaries are the quote-backed summaries, every version kept.
-var EntitySummaries = &store.Table{Name: "entity_summaries", IDPrefix: "ent", Columns: store.Cols(
-	"id", store.Text, "entity_id", store.Text, "version", store.Integer, "current", store.Boolean,
-	"text", store.Text, "sentences", store.JSON, "proof_count", store.Integer, "fact_count", store.Integer,
-	"source_hash", store.Text, "stale", store.Boolean, "locked", store.Boolean, "origin", store.Text,
-	"author", store.Text, "dropped", store.Integer, "created_at", store.Text)}
+var EntitySummaries = &store.Table{Name: "entity_summaries", IDPrefix: "ent",
+	Defaults: store.Row{"stale": false, "locked": false, "dropped": 0}, Index: []string{"entity_id"},
+	Columns: store.Cols(
+		"id", store.Text, "entity_id", store.Text, "version", store.Integer, "current", store.Boolean,
+		"text", store.Text, "sentences", store.JSON, "proof_count", store.Integer, "fact_count", store.Integer,
+		"source_hash", store.Text, "stale", store.Boolean, "locked", store.Boolean, "origin", store.Text,
+		"author", store.Text, "dropped", store.Integer, "created_at", store.Text)}
 
 // Oplog is the append-only ABox log: every change to entities and facts, in order.
 var Oplog = &store.Table{Name: "oplog", Key: "seq", Serial: true, Unversioned: true, Columns: store.Cols(

@@ -49,7 +49,7 @@ func scenarioOntology() *knowledge.MemOntology {
 // kworld is one scenario knowledge base in a namespace of its own.
 type kworld struct {
 	ctx    context.Context
-	d      *db.DB
+	d      db.DB
 	sp     scope.Scope
 	k      *knowledge.Knowledge
 	onto   *knowledge.MemOntology
@@ -69,7 +69,7 @@ func (w *kworld) open(j knowledge.Judge) (*knowledge.Knowledge, error) {
 }
 
 // buildScenario writes the scenario into a fresh namespace.
-func buildScenario(ctx context.Context, d *db.DB) (*kworld, error) {
+func buildScenario(ctx context.Context, d db.DB) (*kworld, error) {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	sp, err := scope.New("eval", "k"+hex.EncodeToString(b))
@@ -239,7 +239,7 @@ var kgates = []struct {
 }
 
 // RunKnowledge builds the scenario, runs the passes and checks every gate.
-func RunKnowledge(ctx context.Context, d *db.DB) (M, error) {
+func RunKnowledge(ctx context.Context, d db.DB) (M, error) {
 	w, err := buildScenario(ctx, d)
 	if err != nil {
 		return nil, err
@@ -404,7 +404,7 @@ func scorePairs(m M, merged, suggested map[[2]string]bool, same func([2]string) 
 
 // undoMerges builds the scenario again, merges, undoes every merge newest first and checks the state is the one
 // before and that the pairs stay apart afterwards. Without merges there is nothing to check.
-func undoMerges(ctx context.Context, d *db.DB, any bool) (bool, error) {
+func undoMerges(ctx context.Context, d db.DB, any bool) (bool, error) {
 	if !any {
 		return true, nil
 	}

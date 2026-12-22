@@ -12,9 +12,8 @@ import (
 	"reflect"
 	"sort"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
@@ -66,7 +65,7 @@ func contains(xs []string, v string) bool {
 }
 
 // record appends versions for rows written to a table and for keys removed from it.
-func (s *Store) record(ctx context.Context, tx pgx.Tx, t *Table, after []Row, gone []string, fresh bool,
+func (s *Store) record(ctx context.Context, tx db.Tx, t *Table, after []Row, gone []string, fresh bool,
 	effective string) error {
 	at := s.tick(ctx)
 	text := map[string]string{}
@@ -81,7 +80,7 @@ func (s *Store) record(ctx context.Context, tx pgx.Tx, t *Table, after []Row, go
 	if err := s.saveBlobs(ctx, tx, text); err != nil {
 		return err
 	}
-	return s.Emit(ctx, tx, t.Name, items, fresh, at, effective)
+	return s.emit(ctx, tx, t.Name, items, fresh, at, effective)
 }
 
 // validOf is the valid interval of a row: its own valid_from and valid_to, the table's rule, or from the moment
@@ -102,20 +101,25 @@ func (s *Store) validOf(ctx context.Context, t *Table, r Row, tx string) (string
 }
 
 // saveBlobs stores text by its hash, once.
-func (s *Store) saveBlobs(ctx context.Context, tx pgx.Tx, text map[string]string) error {
+func (s *Store) saveBlobs(ctx context.Context, tx db.Tx, text map[string]string) error {
+	rows := make([]Row, 0, len(text))
 	for _, h := range sortedKeys(text) {
-		_, err := tx.Exec(ctx, "INSERT INTO blobs (tenant, namespace, sha, text) VALUES ($1, $2, $3, $4) "+
-			"ON CONFLICT DO NOTHING", s.scope.Tenant, s.scope.Namespace, h, text[h])
-		if err != nil {
-			return err
-		}
+		rows = append(rows, Row{"sha": h, "text": text[h]})
 	}
-	return nil
+	_, err := tx.InsertNew(ctx, Blobs.Spec(), Blobs.names(), rows)
+	return err
 }
 
-// Emit appends versions of one kind of thing at transaction time txAt (a new tick when empty). fresh skips the
-// lookup of open versions, for things that are new.
-func (s *Store) Emit(ctx context.Context, tx pgx.Tx, kind string, items []Item, fresh bool,
+// Emit appends versions of one kind of thing at transaction time txAt (a new tick when empty), for things that have
+// no table of their own.
+func (s *Store) Emit(ctx context.Context, kind string, items []Item, txAt, effective string) error {
+	return s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
+		return s.emit(ctx, tx, kind, items, false, txAt, effective)
+	})
+}
+
+// emit appends versions in a transaction. fresh skips the lookup of open versions, for things that are new.
+func (s *Store) emit(ctx context.Context, tx db.Tx, kind string, items []Item, fresh bool,
 	txAt, effective string) error {
 	if len(items) == 0 {
 		return nil
@@ -143,21 +147,16 @@ func (s *Store) Emit(ctx context.Context, tx pgx.Tx, kind string, items []Item, 
 }
 
 // openVersions returns the open versions of the things being changed.
-func (s *Store) openVersions(ctx context.Context, tx pgx.Tx, kind string, items []Item) (map[string][]Row, error) {
+func (s *Store) openVersions(ctx context.Context, tx db.Tx, kind string, items []Item) (map[string][]Row, error) {
 	ids := make([]string, len(items))
 	for i, it := range items {
 		ids[i] = it.ID
 	}
 	out := map[string][]Row{}
 	for start := 0; start < len(ids); start += 400 {
-		var args []any
-		w := s.scoped(expr.And(expr.Eq("kind", kind), expr.In("id", ids[start:min(len(ids), start+400)]...),
-			expr.IsNull("tx_to")))
-		rows, err := tx.Query(ctx, "SELECT * FROM versions WHERE "+w.SQL(&args), args...)
-		if err != nil {
-			return nil, err
-		}
-		got, err := collect(rows)
+		w := expr.And(expr.Eq("kind", kind), expr.In("id", ids[start:min(len(ids), start+400)]...),
+			expr.IsNull("tx_to"))
+		got, err := tx.Select(ctx, Versions.Spec(), Query{Where: w})
 		if err != nil {
 			return nil, err
 		}
@@ -180,7 +179,7 @@ type emitter struct {
 }
 
 // item decides what one change does to the open versions of its thing.
-func (e *emitter) item(ctx context.Context, tx pgx.Tx, it Item, mine []Row) error {
+func (e *emitter) item(ctx context.Context, tx db.Tx, it Item, mine []Row) error {
 	if it.Data == nil {
 		for _, o := range mine {
 			e.close = append(e.close, Str(o, "vid"))
@@ -198,9 +197,8 @@ func (e *emitter) item(ctx context.Context, tx pgx.Tx, it Item, mine []Row) erro
 		return nil
 	}
 	if o != nil && Str(o, "tx_from") == e.tx {
-		_, err := tx.Exec(ctx, "UPDATE versions SET data = $1, valid_from = $2, valid_to = $3 WHERE tenant = $4 AND "+
-			"namespace = $5 AND vid = $6", it.Data, nullable(it.ValidFrom), nullable(it.ValidTo), e.s.scope.Tenant,
-			e.s.scope.Namespace, Str(o, "vid"))
+		_, err := tx.Set(ctx, Versions.Spec(), expr.Eq("vid", Str(o, "vid")), Row{"data": it.Data,
+			"valid_from": nullable(it.ValidFrom), "valid_to": nullable(it.ValidTo)})
 		o["data"], o["valid_from"], o["valid_to"] = it.Data, nullable(it.ValidFrom), nullable(it.ValidTo)
 		return err
 	}
@@ -264,10 +262,10 @@ func (e *emitter) newVersion(ctx context.Context, id string, data map[string]any
 }
 
 // flush closes the replaced versions and inserts the new ones.
-func (e *emitter) flush(ctx context.Context, tx pgx.Tx) error {
+func (e *emitter) flush(ctx context.Context, tx db.Tx) error {
 	for start := 0; start < len(e.close); start += 400 {
-		_, err := tx.Exec(ctx, "UPDATE versions SET tx_to = $1 WHERE tenant = $2 AND namespace = $3 AND vid = ANY($4)",
-			e.tx, e.s.scope.Tenant, e.s.scope.Namespace, e.close[start:min(len(e.close), start+400)])
+		_, err := tx.Set(ctx, Versions.Spec(), expr.In("vid", e.close[start:min(len(e.close), start+400)]...),
+			Row{"tx_to": e.tx})
 		if err != nil {
 			return err
 		}
@@ -275,7 +273,10 @@ func (e *emitter) flush(ctx context.Context, tx pgx.Tx) error {
 	if len(e.add) == 0 {
 		return nil
 	}
-	_, err := e.s.execInsert(ctx, tx, Versions, Versions.names(), e.add)
+	n, err := tx.InsertNew(ctx, Versions.Spec(), Versions.names(), e.add)
+	if err == nil && n != len(e.add) {
+		err = db.ErrDuplicate
+	}
 	return err
 }
 
@@ -306,4 +307,32 @@ func toString(v any) string {
 		return ""
 	}
 	return expr.Format(v)
+}
+
+// Redact rewrites the state kept in the versions a filter keeps, for erasing words that must not stay. redact gets a
+// version's kind and state and returns the new state and the hashes of stored text to delete with it. The versions
+// themselves stay, so counts and intervals still add up. It cannot be undone.
+func (s *Store) Redact(ctx context.Context, where expr.Expr, redact func(kind string, data map[string]any) (
+	map[string]any, []string)) (int, error) {
+	n := 0
+	err := s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
+		vs, err := tx.Select(ctx, Versions.Spec(), Query{Where: where, Cols: []string{"vid", "kind", "data"}})
+		if err != nil {
+			return err
+		}
+		for _, v := range vs {
+			data, shas := redact(Str(v, "kind"), Map(v, "data"))
+			if len(shas) > 0 {
+				if _, err := tx.Delete(ctx, Blobs.Spec(), expr.In("sha", shas...)); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.Set(ctx, Versions.Spec(), expr.Eq("vid", Str(v, "vid")), Row{"data": data}); err != nil {
+				return err
+			}
+			n++
+		}
+		return nil
+	})
+	return n, err
 }

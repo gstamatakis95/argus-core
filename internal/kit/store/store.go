@@ -6,8 +6,8 @@
 // the current-belief projection. Reads under a view (WithView) answer as of any point of the two-axis plane from
 // the log, and writes under a view are refused.
 //
-// A Store is bound to one scope. Every statement it sends carries tenant and namespace, and every transaction sets
-// them for row-level security.
+// It keeps rows through kit/db, so it runs on any database with an adapter. A Store is bound to one scope, and so is
+// every transaction it opens.
 package store
 
 import (
@@ -15,9 +15,8 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
@@ -33,7 +32,7 @@ var ErrReadOnlyView = errors.New("this request looks at a past or hypothetical p
 
 // Store is the bitemporal store of one domain, bound to one scope.
 type Store struct {
-	db     *db.DB
+	db     db.DB
 	scope  scope.Scope
 	tables map[string]*Table
 	shared *shared
@@ -47,7 +46,7 @@ type shared struct {
 
 // Open makes a store over a domain's database for one scope. The tables are the domain's own, besides the
 // store's versions, blobs and kv.
-func Open(ctx context.Context, d *db.DB, s scope.Scope, tables ...*Table) (*Store, error) {
+func Open(ctx context.Context, d db.DB, s scope.Scope, tables ...*Table) (*Store, error) {
 	st := &Store{db: d, scope: s, tables: map[string]*Table{}, shared: &shared{lastUS: map[scope.Scope]int64{},
 		snaps: newSnapCache(8)}}
 	for _, t := range append(tables, Versions, Blobs, KV) {
@@ -68,7 +67,7 @@ func (s *Store) Scope() scope.Scope {
 }
 
 // DB is the domain database.
-func (s *Store) DB() *db.DB {
+func (s *Store) DB() db.DB {
 	return s.db
 }
 
@@ -85,17 +84,13 @@ func (s *Store) loadClock(ctx context.Context) error {
 	if ok {
 		return nil
 	}
-	var last *string
-	err := s.tx(ctx, func(ctx context.Context, tx pgx.Tx) error {
-		return tx.QueryRow(ctx, "SELECT max(tx_from) FROM versions WHERE tenant = $1 AND namespace = $2",
-			s.scope.Tenant, s.scope.Namespace).Scan(&last)
-	})
+	got, err := s.liveAggregate(ctx, Versions, nil, []Agg{{Fn: "max", Col: "tx_from"}})
 	if err != nil {
 		return err
 	}
 	var us int64
-	if last != nil {
-		us = microsOf(*last)
+	if last, ok := got[0].(string); ok {
+		us = microsOf(last)
 	}
 	s.shared.mu.Lock()
 	s.shared.lastUS[s.scope] = us
@@ -126,16 +121,20 @@ func (s *Store) tick(ctx context.Context) string {
 }
 
 // tx runs fn in a transaction confined to the store's scope.
-func (s *Store) tx(ctx context.Context, fn func(ctx context.Context, tx pgx.Tx) error) error {
+func (s *Store) tx(ctx context.Context, fn func(ctx context.Context, tx db.Tx) error) error {
 	return s.db.InTx(ctx, s.scope, fn)
+}
+
+// Atomic groups writes into one database transaction, without the write lock InTx takes.
+func (s *Store) Atomic(ctx context.Context, fn func(ctx context.Context) error) error {
+	return s.tx(ctx, func(ctx context.Context, _ db.Tx) error { return fn(ctx) })
 }
 
 // InTx groups several writes into one database transaction. It holds the scope's write lock shared, so that
 // Settled can wait for it.
 func (s *Store) InTx(ctx context.Context, fn func(ctx context.Context) error) error {
-	return s.tx(ctx, func(ctx context.Context, tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))",
-			s.lockName()); err != nil {
+	return s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
+		if err := tx.Lock(ctx, s.lockName(), true); err != nil {
 			return err
 		}
 		return fn(ctx)
@@ -146,9 +145,8 @@ func (s *Store) InTx(ctx context.Context, fn func(ctx context.Context) error) er
 // times before it commits, so a reader that follows the version log with a cursor reads the newest time here:
 // nothing older can appear later. Keep fn short, and do not call it inside InTx.
 func (s *Store) Settled(ctx context.Context, fn func(ctx context.Context) error) error {
-	return s.tx(ctx, func(ctx context.Context, tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
-			s.lockName()); err != nil {
+	return s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
+		if err := tx.Lock(ctx, s.lockName(), false); err != nil {
 			return err
 		}
 		return fn(ctx)
@@ -157,7 +155,7 @@ func (s *Store) Settled(ctx context.Context, fn func(ctx context.Context) error)
 
 // lockName names the write lock of the store's schema and scope.
 func (s *Store) lockName() string {
-	return strings.Join([]string{"store", s.db.Schema, s.scope.Tenant, s.scope.Namespace}, "\x1f")
+	return strings.Join([]string{"store", s.db.Schema(), s.scope.Tenant, s.scope.Namespace}, "\x1f")
 }
 
 // Actor is who writes and why; every version written under it carries them.
@@ -248,7 +246,17 @@ func Holds(ctx context.Context, r Row, at string) bool {
 	return bitemporal.Contains(Str(r, "valid_from"), Str(r, "valid_to"), at)
 }
 
-// Now is the current instant as written in created_at columns (milliseconds, +00:00).
+// lastNow is the latest instant Now gave, in microseconds.
+var lastNow atomic.Int64
+
+// Now is the current instant as written in created_at columns, to the microsecond. Every call of a process gives a
+// later one, so rows written one after another keep their order.
 func Now() string {
-	return time.Now().UTC().Format("2006-01-02T15:04:05.000") + "+00:00"
+	for {
+		last, now := lastNow.Load(), time.Now().UnixMicro()
+		now = max(now, last+1)
+		if lastNow.CompareAndSwap(last, now) {
+			return bitemporal.Micros(time.UnixMicro(now))
+		}
+	}
 }

@@ -76,8 +76,7 @@ func (o *options) flags(w io.Writer) *flag.FlagSet {
 	fs.IntVar(&o.n, "n", 0, "documents of a public benchmark, by default its own number")
 	fs.BoolVar(&o.ablations, "ablations", false, "also score saas and insurance with one thing changed at a time")
 	fs.BoolVar(&o.verbose, "v", false, "print progress")
-	fs.StringVar(&o.db, "db", "postgres://argus:argus@localhost:55432/argus?sslmode=disable",
-		"database for the scratch tables")
+	fs.StringVar(&o.db, "db", "memory://", "database for the scratch tables, a postgres:// URL to test on Postgres")
 	fs.StringVar(&o.out, "out", "runs/bench", "folder for full results and the history (not committed)")
 	fs.StringVar(&o.results, "results", "benchmarks/results", "folder of the committed results")
 	fs.StringVar(&o.answers, "answers", ".argus/answers", "folder of the kept model answers")

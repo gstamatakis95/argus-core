@@ -26,13 +26,13 @@ func Migrations() fs.FS {
 }
 
 // Items are the review items: something an agent or a check wants a person to look at.
-var Items = &store.Table{Name: "review_items", Columns: store.Cols(
+var Items = &store.Table{Name: "review_items", Index: []string{"target_id"}, Columns: store.Cols(
 	"id", store.Text, "kind", store.Text, "target_id", store.Text, "payload", store.JSON, "status", store.Text,
 	"priority", store.Real, "confidence", store.Real, "reason", store.Text, "decided_by", store.Text,
 	"created_at", store.Text, "decided_at", store.Text)}
 
 // Rules are what people taught the agents: blocked facts, forbidden names, examples and more.
-var Rules = &store.Table{Name: "rules", Columns: store.Cols(
+var Rules = &store.Table{Name: "rules", Defaults: store.Row{"active": true}, Columns: store.Cols(
 	"id", store.Text, "kind", store.Text, "payload", store.JSON, "active", store.Boolean, "created_by", store.Text,
 	"source", store.Text, "created_at", store.Text)}
 
@@ -41,16 +41,19 @@ var ReviewTags = &store.Table{Name: "review_tags", Key: "target_id", Columns: st
 	"target_id", store.Text, "target_kind", store.Text, "tag", store.Text, "by", store.Text, "at", store.Text)}
 
 // Members are the people on the team. The token hash and presence are not versioned.
-var Members = &store.Table{Name: "team_members", Dropped: []string{"token_hash", "last_seen", "last_route"},
+var Members = &store.Table{Name: "team_members", Defaults: store.Row{"active": true},
+	Dropped: []string{"token_hash", "last_seen", "last_route"},
 	Columns: store.Cols("id", store.Text, "name", store.Text, "email", store.Text, "role", store.Text,
 		"token_hash", store.Text, "active", store.Boolean, "last_seen", store.Text, "last_route", store.Text,
 		"created_at", store.Text)}
 
 // Comments are the discussion threads: a thread is its first comment, replies carry its id.
-var Comments = &store.Table{Name: "team_comments", Columns: store.Cols(
-	"id", store.Text, "target_kind", store.Text, "target_id", store.Text, "thread_id", store.Text, "body", store.Text,
-	"author", store.Text, "mentions", store.JSON, "resolved", store.Boolean, "resolved_by", store.Text,
-	"created_at", store.Text)}
+var Comments = &store.Table{Name: "team_comments", Defaults: store.Row{"resolved": false},
+	Index: []string{"target_id"}, Columns: store.Cols(
+		"id", store.Text, "target_kind", store.Text, "target_id", store.Text, "thread_id", store.Text,
+		"body", store.Text,
+		"author", store.Text, "mentions", store.JSON, "resolved", store.Boolean, "resolved_by", store.Text,
+		"created_at", store.Text)}
 
 // Assignments are the work handed to a person.
 var Assignments = &store.Table{Name: "team_assignments", Columns: store.Cols(
@@ -63,9 +66,10 @@ var Owners = &store.Table{Name: "team_owners", Key: "target_id", Columns: store.
 	"target_id", store.Text, "owner", store.Text, "set_by", store.Text, "at", store.Text)}
 
 // Notifications are what a member is told.
-var Notifications = &store.Table{Name: "team_notifications", Columns: store.Cols(
-	"id", store.Text, "member", store.Text, "kind", store.Text, "text", store.Text, "link", store.Text,
-	"actor", store.Text, "read", store.Boolean, "created_at", store.Text)}
+var Notifications = &store.Table{Name: "team_notifications", Defaults: store.Row{"read": false},
+	Index: []string{"member"}, Columns: store.Cols(
+		"id", store.Text, "member", store.Text, "kind", store.Text, "text", store.Text, "link", store.Text,
+		"actor", store.Text, "read", store.Boolean, "created_at", store.Text)}
 
 // Proposals are schema changes people propose to each other.
 var Proposals = &store.Table{Name: "team_proposals", Columns: store.Cols(
@@ -90,8 +94,9 @@ var LearnState = &store.Table{Name: "learn_state", Key: "key", Unversioned: true
 	"key", store.Text, "value", store.JSON, "created_at", store.Text)}
 
 // Questions are the competency questions: what people need to ask of the knowledge, each with the query for it.
-var Questions = &store.Table{Name: "competency_questions", Columns: store.Cols(
-	"id", store.Text, "text", store.Text, "sparql", store.Text, "expected", store.JSON, "status", store.Text)}
+var Questions = &store.Table{Name: "competency_questions", Defaults: store.Row{"status": "active"},
+	Columns: store.Cols(
+		"id", store.Text, "text", store.Text, "sparql", store.Text, "expected", store.JSON, "status", store.Text)}
 
 // Tables lists every table of the schema.
 var Tables = []*store.Table{Items, Rules, ReviewTags, Members, Comments, Assignments, Owners, Notifications,

@@ -107,14 +107,14 @@ func reap(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	d, err := jobs.Open(ctx, u)
+	q, err := jobs.Open(ctx, u)
 	if err != nil {
 		return err
 	}
-	defer d.Close()
+	defer q.Close()
 	ttl := config.Duration("JOBS_WAITING_TTL", time.Hour)
 	keep := time.Duration(config.Int("JOBS_KEEP_DONE_DAYS", 7)) * 24 * time.Hour
-	n, err := jobs.Reap(ctx, d, ttl, keep)
+	n, err := q.Reap(ctx, ttl, keep)
 	if err == nil {
 		slog.Info("reaped jobs", "touched", n)
 	}

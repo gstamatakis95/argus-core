@@ -52,7 +52,7 @@ func (d *Domains) Mounts() []rpc.Mount {
 
 // Worker reads dropped files (jobs of kind ingest.parse) until ctx ends.
 func (d *Domains) Worker(ctx context.Context) error {
-	w := &jobs.Worker{DB: d.Jobs, Kinds: []string{ingest.JobKind}, Handler: d.ReadUpload}
+	w := &jobs.Worker{Store: d.Jobs, Kinds: []string{ingest.JobKind}, Handler: d.ReadUpload}
 	return w.Run(ctx)
 }
 
