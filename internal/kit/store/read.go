@@ -9,8 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 )
 
@@ -69,18 +68,15 @@ func (s *Store) Count(ctx context.Context, t *Table, where expr.Expr) (int, erro
 		rows, err := s.Rows(ctx, t, Query{Where: where})
 		return len(rows), err
 	}
-	var args []any
-	sql := fmt.Sprintf("SELECT count(*) FROM %s WHERE %s", expr.Quote(t.Name), s.scoped(where).SQL(&args))
-	var n int64
-	err := s.tx(ctx, func(ctx context.Context, tx pgx.Tx) error { return tx.QueryRow(ctx, sql, args...).Scan(&n) })
-	return int(n), err
+	got, err := s.liveAggregate(ctx, t, where, []Agg{{Fn: "count"}})
+	if err != nil {
+		return 0, err
+	}
+	return int(got[0].(int64)), nil
 }
 
-// Agg is one aggregate: min, max or count of a column (count with no column counts rows).
-type Agg struct {
-	Fn  string
-	Col string
-}
+// Agg is one aggregate: min, max, sum or count of a column (count with no column counts rows).
+type Agg = db.Agg
 
 // Aggregate computes aggregates over the matching rows.
 func (s *Store) Aggregate(ctx context.Context, t *Table, where expr.Expr, aggs ...Agg) ([]any, error) {
@@ -93,74 +89,22 @@ func (s *Store) Aggregate(ctx context.Context, t *Table, where expr.Expr, aggs .
 	}
 	out := make([]any, len(aggs))
 	for i, a := range aggs {
-		out[i] = aggregate(rows, a)
+		out[i] = db.Aggregate(t.Spec(), rows, a)
 	}
 	return out, nil
 }
 
-// liveAggregate computes aggregates in SQL.
+// liveAggregate computes aggregates in the database.
 func (s *Store) liveAggregate(ctx context.Context, t *Table, where expr.Expr, aggs []Agg) ([]any, error) {
-	parts := make([]string, len(aggs))
-	for i, a := range aggs {
-		col := "*"
-		if a.Col != "" {
-			col = expr.Quote(a.Col)
-		}
-		parts[i] = fmt.Sprintf("%s(%s) AS a%d", aggFn(a.Fn), col, i)
-	}
-	var args []any
-	sql := fmt.Sprintf("SELECT %s FROM %s WHERE %s", strings.Join(parts, ", "), expr.Quote(t.Name),
-		s.scoped(where).SQL(&args))
 	var out []any
-	err := s.tx(ctx, func(ctx context.Context, tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, sql, args...)
-		if err != nil {
-			return err
+	err := s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
+		got, err := tx.Aggregate(ctx, t.Spec(), where, nil, aggs...)
+		if err == nil {
+			out = got[0].Aggs
 		}
-		got, err := collect(rows)
-		if err != nil || len(got) == 0 {
-			return err
-		}
-		for i := range aggs {
-			out = append(out, got[0][fmt.Sprintf("a%d", i)])
-		}
-		return nil
+		return err
 	})
 	return out, err
-}
-
-// aggFn maps an aggregate name to its SQL function; anything unknown counts.
-func aggFn(fn string) string {
-	switch fn {
-	case "min", "max":
-		return fn
-	}
-	return "count"
-}
-
-// aggregate computes one aggregate in memory.
-func aggregate(rows []Row, a Agg) any {
-	if a.Fn == "count" {
-		n := int64(0)
-		for _, r := range rows {
-			if a.Col == "" || r[a.Col] != nil {
-				n++
-			}
-		}
-		return n
-	}
-	var best any
-	for _, r := range rows {
-		v := r[a.Col]
-		if v == nil {
-			continue
-		}
-		d, ok := expr.Compare(v, best)
-		if best == nil || (ok && ((a.Fn == "max" && d > 0) || (a.Fn == "min" && d < 0))) {
-			best = v
-		}
-	}
-	return best
 }
 
 // Group is one distinct combination of key values and how many rows have it.

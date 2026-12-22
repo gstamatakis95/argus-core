@@ -1,18 +1,12 @@
-// Tests that SQL rendering and in-memory evaluation agree.
+// Tests of filters and sort keys on rows in memory. The adapters' contract checks the same against databases.
 
 package expr
 
 import "testing"
 
-// TestMatchAndSQL checks a compound filter both ways.
-func TestMatchAndSQL(t *testing.T) {
+// TestMatch checks a compound filter.
+func TestMatch(t *testing.T) {
 	e := And(Eq("status", "committed"), Or(IsNull("tx_to"), Gt("seq", 3)), In("kind", "a", "b"), nil)
-	var args []any
-	sql := e.SQL(&args)
-	want := `("status" = $1) AND (("tx_to" IS NULL) OR ("seq" > $2)) AND ("kind" = ANY($3))`
-	if sql != want || len(args) != 3 {
-		t.Fatalf("SQL = %s %v", sql, args)
-	}
 	rows := []Row{{"status": "committed", "tx_to": nil, "seq": int64(1), "kind": "a"},
 		{"status": "committed", "tx_to": "x", "seq": 2.0, "kind": "a"},
 		{"status": "committed", "tx_to": "x", "seq": int64(9), "kind": "b"},

@@ -1,53 +1,24 @@
-// Package jobs is the work queue: one Postgres table in its own schema (argus_ops), taken with FOR UPDATE SKIP
-// LOCKED, with leases kept alive by a heartbeat, retries with backoff, a dead state for jobs out of attempts, and
-// fair claiming across tenants. The table is the one argus-platform's contracts/jobs.sql describes. Payloads stay
-// small; bytes live in blob storage and a job names their key.
+// Package jobs is the work queue. Store is the queue itself, behind an interface: jobs/pg keeps it in one Postgres
+// table, jobs/mem in memory, and the URL picks between them. Worker runs jobs from any Store under a lease kept
+// alive by a heartbeat, with retries, a dead state for jobs out of attempts, and fair claiming across tenants.
+// Payloads stay small: bytes live in blob storage and a job names their key.
 package jobs
 
 import (
 	"context"
-	"embed"
 	"encoding/json"
 	"errors"
-	"io/fs"
+	"fmt"
+	"strings"
+	"sync"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 )
 
-// Schema is the Postgres schema that holds the queue.
+// Schema is the database schema that holds the queue.
 const Schema = "argus_ops"
-
-// Channel is the LISTEN/NOTIFY channel; the payload is the kind of the job that became ready.
-const Channel = "argus_jobs"
-
-//go:embed migrations/*.sql
-var migrationFiles embed.FS
-
-// Migrations returns the queue's SQL migrations, applied in the argus_ops schema.
-func Migrations() fs.FS {
-	sub, err := fs.Sub(migrationFiles, "migrations")
-	if err != nil {
-		panic(err)
-	}
-	return sub
-}
-
-// Open connects to the queue's schema and applies its migrations.
-func Open(ctx context.Context, url string) (*db.DB, error) {
-	d, err := db.Open(ctx, url, Schema)
-	if err != nil {
-		return nil, err
-	}
-	if err := d.Migrate(ctx, Migrations()); err != nil {
-		d.Close()
-		return nil, err
-	}
-	return d, nil
-}
 
 // State is where a job is in its life.
 type State string
@@ -64,6 +35,9 @@ const (
 	// Dead jobs failed their last attempt, or a handler gave up on them, and wait for a person.
 	Dead State = "dead"
 )
+
+// States are the states in the order a job passes them.
+var States = []State{Waiting, Ready, Running, Done, Dead}
 
 // Job is one unit of work.
 type Job struct {
@@ -84,12 +58,8 @@ type Job struct {
 	FinishedAt  time.Time
 }
 
-// ErrDuplicate is returned by Enqueue when a job with the same kind and dedupe key already exists in the scope.
-var ErrDuplicate = errors.New("job already queued")
-
-// Enqueue adds a job in the scope; a job in state Waiting stays put until MarkReady. Workers are woken when it
-// commits ready.
-func Enqueue(ctx context.Context, d *db.DB, s scope.Scope, j Job) (int64, error) {
+// Fill sets what a new job leaves open: an empty payload, five attempts, ready to run now.
+func (j *Job) Fill() {
 	if len(j.Payload) == 0 {
 		j.Payload = json.RawMessage("{}")
 	}
@@ -102,115 +72,101 @@ func Enqueue(ctx context.Context, d *db.DB, s scope.Scope, j Job) (int64, error)
 	if j.State == "" {
 		j.State = Ready
 	}
-	var id int64
-	err := d.InTx(ctx, s, func(ctx context.Context, tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `INSERT INTO jobs (tenant, namespace, kind, state, payload, blob_key, dedupe_key,
-		  priority, max_attempts, run_after) VALUES ($1,$2,$3,$4,$5,NULLIF($6,''),NULLIF($7,''),$8,$9,$10)
-		  ON CONFLICT DO NOTHING RETURNING id`, s.Tenant, s.Namespace, j.Kind, string(j.State), []byte(j.Payload),
-			j.BlobKey, j.DedupeKey, j.Priority, j.MaxAttempts, j.RunAfter).Scan(&id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrDuplicate
-		}
-		return err
-	})
-	return id, err
 }
 
-// MarkReady releases a waiting job, for example once its upload is confirmed.
-func MarkReady(ctx context.Context, d *db.DB, s scope.Scope, id int64) error {
-	return update(ctx, d, s, `UPDATE jobs SET state = 'ready', run_after = now(), updated_at = now()
-	  WHERE id = $1 AND state = 'waiting'`, id)
+// Stat is how many jobs are in a state and the age of the oldest (of a ready job: since it could be claimed).
+type Stat struct {
+	Depth            int64   `json:"depth"`
+	OldestAgeSeconds float64 `json:"oldest_age_seconds"`
 }
 
-// Requeue sends a dead job back to the queue with a fresh set of attempts.
-func Requeue(ctx context.Context, d *db.DB, s scope.Scope, id int64) error {
-	return update(ctx, d, s, `UPDATE jobs SET state = 'ready', attempts = 0, run_after = now(), finished_at = NULL,
-	  updated_at = now() WHERE id = $1 AND state = 'dead'`, id)
+// Claim asks for work: up to N ready jobs of some kinds, at most one per tenant and never more than Cap running per
+// tenant, held by Worker for Lease.
+type Claim struct {
+	Kinds  []string
+	Worker string
+	N      int
+	Cap    int
+	Lease  time.Duration
 }
 
-// update runs one state change in the scope and reports pgx.ErrNoRows when no job was in the expected state.
-func update(ctx context.Context, d *db.DB, s scope.Scope, sql string, id int64) error {
-	return d.InTx(ctx, s, func(ctx context.Context, tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, sql, id)
-		if err == nil && tag.RowsAffected() == 0 {
-			return pgx.ErrNoRows
-		}
-		return err
-	})
+// Outcome is how a run ended: done, dead (give up now) or retry (after RetryIn, while attempts are left).
+type Outcome struct {
+	End     string
+	Error   string
+	Result  json.RawMessage
+	RetryIn time.Duration
 }
 
-// Get reads one job of the scope.
-func Get(ctx context.Context, d *db.DB, s scope.Scope, id int64) (Job, error) {
-	var j Job
-	err := d.InTx(ctx, s, func(ctx context.Context, tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, "SELECT * FROM jobs WHERE id = $1", id)
-		if err != nil {
-			return err
-		}
-		got, err := scan(rows)
-		if err != nil {
-			return err
-		}
-		if len(got) == 0 {
-			return pgx.ErrNoRows
-		}
-		j = got[0]
-		return nil
-	})
-	return j, err
+var (
+	// ErrDuplicate is returned by Enqueue when the scope already has a job of that kind with that dedupe key.
+	ErrDuplicate = errors.New("job already queued")
+	// ErrNotFound is returned for a job that does not exist or is not the tenant's.
+	ErrNotFound = errors.New("no such job")
+)
+
+// Store is the queue. Every method is safe for concurrent use, also by several processes when the adapter's storage
+// is shared. Package jobstest holds the contract an adapter must meet.
+type Store interface {
+	// Enqueue adds a job in a scope and wakes listeners when it is ready, or returns ErrDuplicate.
+	Enqueue(ctx context.Context, s scope.Scope, j Job) (int64, error)
+	// Find returns the job of a kind that has a dedupe key.
+	Find(ctx context.Context, s scope.Scope, kind, dedupe string) (int64, error)
+	// Get reads a job of a tenant, whatever its namespace.
+	Get(ctx context.Context, tenant string, id int64) (Job, error)
+	// SetBlob records where a waiting job's bytes go.
+	SetBlob(ctx context.Context, tenant string, id int64, key string) error
+	// MarkReady releases a waiting job. A job in another state stays as it is.
+	MarkReady(ctx context.Context, tenant string, id int64) error
+	// Park gives up on a waiting job.
+	Park(ctx context.Context, tenant string, id int64, reason string) error
+	// ParkUnhandled gives up on ready jobs of kinds not in handled and says how many.
+	ParkUnhandled(ctx context.Context, handled []string) (int64, error)
+	// Requeue gives dead jobs fresh attempts: those ids, that kind, or all of them when neither is given.
+	Requeue(ctx context.Context, ids []int64, kind string) (int64, error)
+	// Stats counts the jobs per state. A state without jobs may be missing.
+	Stats(ctx context.Context) (map[State]Stat, error)
+	// Reap returns expired leases to the queue (or kills jobs out of attempts), kills waiting jobs older than
+	// waitingTTL and deletes jobs done longer ago than keepDone. It says how many jobs it touched.
+	Reap(ctx context.Context, waitingTTL, keepDone time.Duration) (int, error)
+	// Claim takes work, after returning the expired leases of those kinds to the queue.
+	Claim(ctx context.Context, c Claim) ([]Job, error)
+	// Extend renews a lease and reports false when the worker no longer holds the job.
+	Extend(ctx context.Context, id int64, worker string, lease time.Duration) (bool, error)
+	// Finish records an outcome and returns the job's new state, empty when the worker no longer holds the job.
+	Finish(ctx context.Context, id int64, worker string, o Outcome) (State, error)
+	// Listen calls wake with the kind of each job that becomes ready, until ctx ends or listening fails.
+	Listen(ctx context.Context, wake func(kind string)) error
+	// Close releases the connections.
+	Close()
 }
 
-// row is one jobs row as Postgres returns it.
-type row struct {
-	ID          int64      `db:"id"`
-	Tenant      string     `db:"tenant"`
-	Namespace   string     `db:"namespace"`
-	Kind        string     `db:"kind"`
-	State       string     `db:"state"`
-	Payload     []byte     `db:"payload"`
-	BlobKey     *string    `db:"blob_key"`
-	DedupeKey   *string    `db:"dedupe_key"`
-	Priority    int        `db:"priority"`
-	Attempts    int        `db:"attempts"`
-	MaxAttempts int        `db:"max_attempts"`
-	RunAfter    time.Time  `db:"run_after"`
-	LeasedBy    *string    `db:"leased_by"`
-	LeaseUntil  *time.Time `db:"lease_until"`
-	LastError   *string    `db:"last_error"`
-	Result      []byte     `db:"result"`
-	CreatedAt   time.Time  `db:"created_at"`
-	UpdatedAt   time.Time  `db:"updated_at"`
-	FinishedAt  *time.Time `db:"finished_at"`
+// Opener opens the queue of the database a URL names, creating what it needs there.
+type Opener func(ctx context.Context, url string) (Store, error)
+
+var (
+	openersMu sync.RWMutex
+	openers   = map[string]Opener{}
+)
+
+// Register makes an adapter answer a URL scheme. Adapters call it when they are imported.
+func Register(scheme string, o Opener) {
+	openersMu.Lock()
+	defer openersMu.Unlock()
+	openers[scheme] = o
 }
 
-// scan reads jobs rows into Jobs.
-func scan(rows pgx.Rows) ([]Job, error) {
-	got, err := pgx.CollectRows(rows, pgx.RowToStructByName[row])
-	if err != nil {
-		return nil, err
+// Open opens the queue with the adapter the URL's scheme names.
+func Open(ctx context.Context, url string) (Store, error) {
+	if url == "" {
+		return nil, db.ErrNoURL
 	}
-	out := make([]Job, 0, len(got))
-	for _, r := range got {
-		out = append(out, Job{ID: r.ID, Scope: scope.Scope{Tenant: r.Tenant, Namespace: r.Namespace}, Kind: r.Kind,
-			State: State(r.State), Payload: r.Payload, BlobKey: deref(r.BlobKey), DedupeKey: deref(r.DedupeKey),
-			Priority: r.Priority, Attempts: r.Attempts, MaxAttempts: r.MaxAttempts, RunAfter: r.RunAfter,
-			LastError: deref(r.LastError), Result: r.Result, CreatedAt: r.CreatedAt, FinishedAt: when(r.FinishedAt)})
+	scheme, _, _ := strings.Cut(url, ":")
+	openersMu.RLock()
+	o := openers[scheme]
+	openersMu.RUnlock()
+	if o == nil {
+		return nil, fmt.Errorf("no queue adapter for %s://", scheme)
 	}
-	return out, nil
-}
-
-// when returns the time a nullable column holds, or the zero time for NULL.
-func when(p *time.Time) time.Time {
-	if p == nil {
-		return time.Time{}
-	}
-	return *p
-}
-
-// deref returns the string a nullable column holds, or "" for NULL.
-func deref(p *string) string {
-	if p == nil {
-		return ""
-	}
-	return *p
+	return o(ctx, url)
 }

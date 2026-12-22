@@ -14,7 +14,7 @@ import (
 )
 
 // SavedViews are the saved views: a screen's filters under a name, for their owner or for the whole team.
-var SavedViews = &store.Table{Name: "team_views", Columns: store.Cols(
+var SavedViews = &store.Table{Name: "team_views", Defaults: store.Row{"shared": false}, Columns: store.Cols(
 	"id", store.Text, "name", store.Text, "view", store.Text, "query", store.JSON, "owner", store.Text,
 	"shared", store.Boolean, "created_at", store.Text)}
 

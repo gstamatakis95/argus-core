@@ -7,16 +7,17 @@ package settings
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -38,7 +39,7 @@ func Migrations() []fs.FS {
 }
 
 // Open connects to the settings schema and applies its migrations.
-func Open(ctx context.Context, url string) (*db.DB, error) {
+func Open(ctx context.Context, url string) (db.DB, error) {
 	d, err := db.Open(ctx, url, Schema)
 	if err != nil {
 		return nil, err
@@ -57,9 +58,14 @@ type Version struct {
 	By        *commonv1.Author
 }
 
-// Store keeps namespace settings in Postgres.
+// saved is the table: a row per saved version, numbered as they came.
+var saved = &db.Table{Name: "namespace_settings", Key: "seq", Serial: true, Columns: []db.Column{
+	{Name: "seq", Type: db.Integer}, {Name: "body", Type: db.JSON}, {Name: "author_kind"}, {Name: "author"},
+	{Name: "created_at", Type: db.Time}}}
+
+// Store keeps namespace settings.
 type Store struct {
-	DB *db.DB
+	DB db.DB
 }
 
 // Latest returns the namespace's current version, or nil when it has never been saved.
@@ -77,36 +83,36 @@ func (s *Store) History(ctx context.Context, sc scope.Scope, limit int) ([]*Vers
 		limit = 50
 	}
 	var out []*Version
-	err := s.DB.InTx(ctx, sc, func(ctx context.Context, tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT body::text, coalesce(author_kind, ''), coalesce(author, ''), created_at
-			FROM namespace_settings WHERE tenant = $1 AND namespace = $2 ORDER BY seq DESC LIMIT $3`,
-			sc.Tenant, sc.Namespace, limit)
+	err := s.DB.InTx(ctx, sc, func(ctx context.Context, tx db.Tx) error {
+		rows, err := tx.Select(ctx, saved, db.Query{Order: []expr.Order{expr.Desc("seq")}, Limit: limit})
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			v, err := scanVersion(rows)
+		for _, r := range rows {
+			v, err := versionOf(r)
 			if err != nil {
 				return err
 			}
 			out = append(out, v)
 		}
-		return rows.Err()
+		return nil
 	})
 	return out, err
 }
 
-// scanVersion reads one row of namespace_settings.
-func scanVersion(rows pgx.Rows) (*Version, error) {
-	var body, kind, who string
+// versionOf reads one row of namespace_settings.
+func versionOf(r db.Row) (*Version, error) {
+	body, err := json.Marshal(r["body"])
+	if err != nil {
+		return nil, err
+	}
 	v := &Version{Settings: &settingsv1.Settings{}}
-	if err := rows.Scan(&body, &kind, &who, &v.UpdatedAt); err != nil {
+	if err := protojson.Unmarshal(body, v.Settings); err != nil {
 		return nil, err
 	}
-	if err := protojson.Unmarshal([]byte(body), v.Settings); err != nil {
-		return nil, err
-	}
+	v.UpdatedAt, _ = r["created_at"].(time.Time)
+	kind, _ := r["author_kind"].(string)
+	who, _ := r["author"].(string)
 	v.By = &commonv1.Author{Kind: commonv1.AuthorKind(commonv1.AuthorKind_value[kind]), Id: who}
 	return v, nil
 }
@@ -119,7 +125,7 @@ func (s *Store) Save(ctx context.Context, sc scope.Scope, st *settingsv1.Setting
 	}
 	body := &settingsv1.Settings{}
 	var out *Version
-	err := s.DB.InTx(ctx, sc, func(ctx context.Context, tx pgx.Tx) error {
+	err := s.DB.InTx(ctx, sc, func(ctx context.Context, tx db.Tx) error {
 		if merge {
 			cur, err := s.Latest(ctx, sc)
 			if err != nil {
@@ -134,10 +140,10 @@ func (s *Store) Save(ctx context.Context, sc scope.Scope, st *settingsv1.Setting
 		if err != nil {
 			return err
 		}
-		v := &Version{Settings: body, By: by}
-		err = tx.QueryRow(ctx, `INSERT INTO namespace_settings (tenant, namespace, body, author_kind, author)
-			VALUES ($1, $2, $3::jsonb, $4, $5) RETURNING created_at`, sc.Tenant, sc.Namespace, string(raw),
-			by.GetKind().String(), by.GetId()).Scan(&v.UpdatedAt)
+		v := &Version{Settings: body, By: by, UpdatedAt: time.Now().UTC().Truncate(time.Microsecond)}
+		_, err = tx.Insert(ctx, saved, []string{"body", "author_kind", "author", "created_at"}, []db.Row{{
+			"body": json.RawMessage(raw), "author_kind": by.GetKind().String(), "author": by.GetId(),
+			"created_at": v.UpdatedAt}})
 		out = v
 		return err
 	})

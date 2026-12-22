@@ -44,7 +44,7 @@ type Options struct {
 	Registry  Registry
 	Sources   Sources
 	Index     Index
-	DB        *db.DB
+	DB        db.DB
 	Embed     llm.Embedder
 	Decide    llm.Decider
 	Graph     func(*store.Store) Graph
@@ -71,7 +71,7 @@ func New(o Options) *Service {
 		o.Registry = StaticRegistry{}
 	}
 	if o.Graph == nil {
-		o.Graph = func(st *store.Store) Graph { return &PGGraph{St: st} }
+		o.Graph = func(st *store.Store) Graph { return RowGraph{St: st} }
 	}
 	return &Service{o: o, follow: NewFollower(o.Index, o.DB), embeds: map[scope.Scope]Embedder{},
 		past: map[string]*Local{}, graphs: map[scope.Scope]Graph{},

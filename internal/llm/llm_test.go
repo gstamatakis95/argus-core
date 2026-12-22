@@ -318,10 +318,10 @@ func TestProviderServerPlugin(t *testing.T) {
 	}
 }
 
-// TestPGLedger keeps spend in Postgres per scope and run.
-func TestPGLedger(t *testing.T) {
+// TestDBLedger keeps spend in Postgres per scope and run.
+func TestDBLedger(t *testing.T) {
 	d := dbtest.Schema(t, store.Migrations(), Migrations())
-	l := PGLedger{DB: d}
+	l := DBLedger{DB: d}
 	a := scope.With(context.Background(), scope.Scope{Tenant: "acme", Namespace: "default"})
 	b := scope.With(context.Background(), scope.Scope{Tenant: "globex", Namespace: "default"})
 	add := func(ctx context.Context, run, step, model string, cost float64) {

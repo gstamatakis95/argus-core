@@ -1,7 +1,7 @@
 // Trace spans of the SQL a request runs. A span carries the statement as written, with its placeholders and never
 // their values.
 
-package db
+package pg
 
 import (
 	"context"
