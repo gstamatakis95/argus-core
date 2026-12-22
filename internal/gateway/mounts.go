@@ -84,5 +84,5 @@ func (d *Domains) Tools() []tool.Tool {
 
 // toolsets are the tools of the domains besides Ask.
 func (d *Domains) toolsets() []tool.Set {
-	return []tool.Set{reasoner.Toolset{S: d.Reasoner}}
+	return []tool.Set{reasoner.Toolset{S: d.Reasoner}, graphTools{g: &Gateway{D: d}}}
 }

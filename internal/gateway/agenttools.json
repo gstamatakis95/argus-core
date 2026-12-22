@@ -1,0 +1,159 @@
+[
+ {
+  "description": "Everything known about one entity: a summary whose sentences cite source quotes, then its facts, their status\nand the source quotes that support them. Each fact carries valid_from / valid_to. With valid_at only the facts\nthat held on that day are returned; with tx_at, what we believed at that instant.",
+  "input_schema": {
+   "properties": {
+    "entity_id": {
+     "title": "Entity Id",
+     "type": "string"
+    },
+    "tx_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tx At"
+    },
+    "valid_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Valid At"
+    }
+   },
+   "required": [
+    "entity_id"
+   ],
+   "title": "get_entity_args",
+   "type": "object"
+  },
+  "name": "get_entity"
+ },
+ {
+  "description": "The accepted ontology: classes with parents and definitions, relations and attributes with domain and range.\nvalid_at / tx_at: the ontology as it applied on a day in the world, as we had it at an instant.",
+  "input_schema": {
+   "properties": {
+    "tx_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tx At"
+    },
+    "valid_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Valid At"
+    },
+    "version": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Version"
+    }
+   },
+   "title": "get_ontology_args",
+   "type": "object"
+  },
+  "name": "get_ontology"
+ },
+ {
+  "description": "Facts waiting for human review, most useful first.",
+  "input_schema": {
+   "properties": {
+    "limit": {
+     "default": 20,
+     "title": "Limit",
+     "type": "integer"
+    }
+   },
+   "title": "review_queue_args",
+   "type": "object"
+  },
+  "name": "review_queue"
+ },
+ {
+  "description": "Counts and review-effort numbers.",
+  "input_schema": {
+   "properties": {},
+   "title": "service_metrics_args",
+   "type": "object"
+  },
+  "name": "service_metrics"
+ },
+ {
+  "description": "Run a read-only SPARQL SELECT over the committed knowledge base: the facts that hold at valid_at as\nbelieved at tx_at (default: now). With history=true every version of every fact is also loaded as an\nrdf:Statement with bt:validFrom, bt:validTo, bt:txFrom, bt:txTo (prefix bt: <https://ontosvc.example/bitemporal#>),\nso a query can range over both time axes.",
+  "input_schema": {
+   "properties": {
+    "history": {
+     "default": false,
+     "title": "History",
+     "type": "boolean"
+    },
+    "query": {
+     "title": "Query",
+     "type": "string"
+    },
+    "tx_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tx At"
+    },
+    "valid_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Valid At"
+    }
+   },
+   "required": [
+    "query"
+   ],
+   "title": "sparql_args",
+   "type": "object"
+  },
+  "name": "sparql"
+ }
+]

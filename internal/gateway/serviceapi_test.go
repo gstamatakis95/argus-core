@@ -27,6 +27,7 @@ var calls = map[string]string{
 // client is a served gateway under test.
 type client struct {
 	t   *testing.T
+	d   *Domains
 	srv *httptest.Server
 }
 
@@ -81,7 +82,8 @@ func (l client) want(ok bool, format string, args ...any) {
 // loaded serves a gateway whose agents have read the four calls.
 func loaded(t *testing.T) client {
 	t.Helper()
-	l := client{t: t, srv: newServer(t)}
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
 	for _, ref := range []string{"call-1", "call-2", "call-3", "call-4"} {
 		text := strings.ReplaceAll(strings.ReplaceAll(calls[ref], ". ", ".\n"), "Agent:", "\nAgent:")
 		l.do(201, "POST", "/documents", nil, map[string]any{"format": "transcript_text", "content": text, "ref": ref,

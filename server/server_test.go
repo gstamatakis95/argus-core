@@ -213,7 +213,7 @@ func TestProbesWrapAndMCP(t *testing.T) {
 	}
 	defer func() { _ = c.Close() }()
 	tools, err := c.ListTools(ctx, nil)
-	if err != nil || len(tools.Tools) != 17 {
+	if err != nil || len(tools.Tools) != 22 {
 		t.Fatalf("tools %v (%v)", tools, err)
 	}
 	res, err := c.CallTool(ctx, &mcp.CallToolParams{Name: "ask_graph", Arguments: map[string]any{

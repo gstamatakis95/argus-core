@@ -1,0 +1,2383 @@
+@prefix bt: <https://ontosvc.example/bitemporal#> .
+@prefix id: <https://ontosvc.example/id/> .
+@prefix ont: <https://ontosvc.example/ont/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix rev: <https://ontosvc.example/review#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+bt:txFrom a owl:DatatypeProperty .
+
+bt:txTo a owl:DatatypeProperty .
+
+bt:validFrom a owl:DatatypeProperty .
+
+bt:validTo a owl:DatatypeProperty .
+
+id:v_0a919e930b3303fb a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 73 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_34bbdc26f5926f0a ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:reason "run run_0cdad16ceb948fd8" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-09-06T11:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-01-25"^^xsd:date ;
+    bt:validTo "2026-03-15"^^xsd:date ;
+    bt:versionOf id:ass_4de03704dcf3f529 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_0c806b6e19b0e178 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 404 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_34bbdc26f5926f0a ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.8e-01 ;
+    bt:previousVersion id:v_a4d04f8a6177b5bf ;
+    bt:reason "run run_2c52813b048a7da8" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-04-12T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-03-16"^^xsd:date ;
+    bt:versionOf id:ass_42b9dd1996ae1a60 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_0fc8790ac9beeafe a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 501 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_34bbdc26f5926f0a ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:previousVersion id:v_213ad6c25413d1fc ;
+    bt:reason "a later statement replaced it" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-04-06T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-03-15"^^xsd:date ;
+    bt:validTo "2026-03-16"^^xsd:date ;
+    bt:versionOf id:ass_d770c7fc2295a224 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_1576c6b7ffb4fdf3 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_1ac9b15032d1c15c ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_fa986fe148bc76ed ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_129704391d581495" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-09-06T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-09-05"^^xsd:date ;
+    bt:versionOf id:ass_9d5b089902d4a7d6 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_16a4b4ba8abd85f9 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 775 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_2631830c154388bf ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:reason "run run_5986ecb76720aeed" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-12-22T07:28:01.163438+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-12-20"^^xsd:date ;
+    bt:versionOf id:ass_761e12332ce94ea8 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_18cbcafe50e6c683 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 488 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_8dfe50e02aae7a94 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:reason "run run_8e54299695a2f0b6" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-09-06T10:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-09-05"^^xsd:date ;
+    bt:versionOf id:ass_28e82ca573209dbb ;
+    rev:status rev:UNREVIEWED .
+
+id:v_1b3996b0ee5b3234 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 390 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_c0fa08f691b0f5db ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:previousVersion id:v_e1d65292beb15140 ;
+    bt:reason "a later statement replaced it" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-02-28T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-21"^^xsd:date ;
+    bt:validTo "2026-02-27"^^xsd:date ;
+    bt:versionOf id:ass_fb88e26de4e6ae39 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_2be803d6d84530a5 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_4c3f130967c2e9e3 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_2631830c154388bf ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 7.65e-01 ;
+    bt:previousVersion id:v_90c63fcf8682cf11 ;
+    bt:reason "later denied" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-12-22T07:28:01.083811+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-03-18"^^xsd:date ;
+    bt:validTo "2026-12-20"^^xsd:date ;
+    bt:versionOf id:ass_3d0a9efe46c778b7 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_3219a568304f4617 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_69f036399d1c0be8 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_fc5ac2e4c5f1f011 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_46e5d6be83dd688e" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-09-06T12:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-01-28"^^xsd:date ;
+    bt:validTo "2026-04-02"^^xsd:date ;
+    bt:versionOf id:ass_bba852fcdb8a87db ;
+    rev:status rev:UNREVIEWED .
+
+id:v_3569902212125431 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 131 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_6080ae56ee6ae4f2 ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.8e-01 ;
+    bt:previousVersion id:v_8e71769135f6bc7f ;
+    bt:reason "a later statement replaced it" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-05-17T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-10"^^xsd:date ;
+    bt:validTo "2026-05-16"^^xsd:date ;
+    bt:versionOf id:ass_72751358c2e2e930 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_3e1fc7eb619285ae a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 665 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_2631830c154388bf ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:previousVersion id:v_0fd1d9dcb0a1ed57 ;
+    bt:reason "a later statement replaced it" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-04-21T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-17"^^xsd:date ;
+    bt:validTo "2026-04-20"^^xsd:date ;
+    bt:versionOf id:ass_5eb587b61969030b ;
+    rev:status rev:UNREVIEWED .
+
+id:v_429fdeb8de52cd3f a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_69f036399d1c0be8 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_8dfe50e02aae7a94 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "negated" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_4d18f0c1d7303d6f" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-12-22T07:28:00.998425+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-12-20"^^xsd:date ;
+    bt:versionOf id:ass_bc21bda3255f65d4 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_45463f736265fc93 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_cb8f1180d3ab6d9b ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_fc5ac2e4c5f1f011 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 9.46e-01 ;
+    bt:previousVersion id:v_eb988b942d7ed9f8 ;
+    bt:reason "run run_71b380594cbd097f" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-12-22T07:28:01.238832+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-05-02"^^xsd:date ;
+    bt:validTo "2026-12-28"^^xsd:date ;
+    bt:versionOf id:ass_992fa86ad2e8e084 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_4b818024daf364ae a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_69f036399d1c0be8 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_8dfe50e02aae7a94 ;
+    prov:wasAttributedTo "human:George" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 1e+00 ;
+    bt:previousVersion id:v_c023c5d11827c77f ;
+    bt:reason "tag" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-12-22T07:28:00.859766+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-03-18"^^xsd:date ;
+    bt:versionOf id:ass_ed2d0977d6f6bd1a ;
+    rev:reviewedAt "2026-12-22T07:28:00.866000+00:00"^^xsd:dateTime ;
+    rev:reviewedBy "George" ;
+    rev:status rev:ACCEPTED .
+
+id:v_4f77f84796303a08 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_1ac9b15032d1c15c ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_2c4778e98c4627d3 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_630e0241d5db17d3" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-06-11T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-06-10"^^xsd:date ;
+    bt:versionOf id:ass_98aa818bcdf8ea88 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_50a68a0b5faad292 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_cb8f1180d3ab6d9b ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_8dfe50e02aae7a94 ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:previousVersion id:v_e5c0463f9e30e303 ;
+    bt:reason "a later statement replaced it" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-07-25T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-06-09"^^xsd:date ;
+    bt:validTo "2026-07-20"^^xsd:date ;
+    bt:versionOf id:ass_e35116220ec7c9b4 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_559fe9b064589585 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 568 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_2631830c154388bf ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:previousVersion id:v_6b01a9569a2890e0 ;
+    bt:reason "a later statement replaced it" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-05-17T10:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-04-20"^^xsd:date ;
+    bt:validTo "2026-05-15"^^xsd:date ;
+    bt:versionOf id:ass_5553d4a087c7da27 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_60b3ec1e1dddec3c a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_9e2854b5b58530cc ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_c0fa08f691b0f5db ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_930851be2970746e" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-09-06T13:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-01-28"^^xsd:date ;
+    bt:validTo "2026-05-22"^^xsd:date ;
+    bt:versionOf id:ass_d077b5c3a511947d ;
+    rev:status rev:UNREVIEWED .
+
+id:v_63cc1835c393c9c7 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 96 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_fc5ac2e4c5f1f011 ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.32e-01 ;
+    bt:previousVersion id:v_bf102903443c3aa3 ;
+    bt:reason "a later statement replaced it" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-06-06T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-08"^^xsd:date ;
+    bt:validTo "2026-06-05"^^xsd:date ;
+    bt:versionOf id:ass_658442288470b554 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_662d36aa51a3e6df a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_904a40b0b76ff380 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_34bbdc26f5926f0a ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "negated" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_eaac23f9551ff8a7" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-06-21T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-06-16"^^xsd:date ;
+    bt:versionOf id:ass_a671729a1d0180d4 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_672a3ebe3f52b553 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 571 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_fa986fe148bc76ed ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 7.2e-01 ;
+    bt:previousVersion id:v_e20daf80ecb294f2 ;
+    bt:reason "a later statement replaced it" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-04-07T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-22"^^xsd:date ;
+    bt:validTo "2026-04-06"^^xsd:date ;
+    bt:versionOf id:ass_45d3b2dcfe15a4a8 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_6ac47be29b18c35e a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_c3f084c3756d758a ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_fc5ac2e4c5f1f011 ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:previousVersion id:v_9983b74d061a052e ;
+    bt:reason "a later statement replaced it" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-05-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-04-29"^^xsd:date ;
+    bt:validTo "2026-05-02"^^xsd:date ;
+    bt:versionOf id:ass_bdf0bf89d872ecc6 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_713d6541e5ff16d3 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 59 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_6080ae56ee6ae4f2 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:reason "run run_e47437b591738d1d" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-05-17T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-05-16"^^xsd:date ;
+    bt:versionOf id:ass_41a3255e2c34d08b ;
+    rev:status rev:UNREVIEWED .
+
+id:v_72adf42021879c29 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_904a40b0b76ff380 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_34bbdc26f5926f0a ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 7.65e-01 ;
+    bt:previousVersion id:v_24efc28af119f4ca ;
+    bt:reason "later denied" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-06-21T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-04-08"^^xsd:date ;
+    bt:validTo "2026-06-16"^^xsd:date ;
+    bt:versionOf id:ass_530336d3111f4dc6 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_7f9078e2fd0480b0 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 161 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_c0fa08f691b0f5db ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:previousVersion id:v_ead905a4dd98d800 ;
+    bt:reason "a later statement replaced it" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-07-09T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-27"^^xsd:date ;
+    bt:validTo "2026-07-08"^^xsd:date ;
+    bt:versionOf id:ass_df1d2d22cc5ce8d0 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_7fd2302877686d98 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_3c8fc3c4b83ccb85 ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_fa986fe148bc76ed ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 9.1e-01 ;
+    bt:previousVersion id:v_bfda8b30606f8dc1 ;
+    bt:reason "a later statement replaced it" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-09-06T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-06-13"^^xsd:date ;
+    bt:validTo "2026-09-05"^^xsd:date ;
+    bt:versionOf id:ass_3039c19886907c01 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_80f3d5aba6125b2b a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_60c6761f9d9a7c93 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_fa986fe148bc76ed ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:previousVersion id:v_26cb0700883c219e ;
+    bt:reason "later denied" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-06-16T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-03-31"^^xsd:date ;
+    bt:validTo "2026-06-08"^^xsd:date ;
+    bt:versionOf id:ass_715808aa7973248e ;
+    rev:status rev:UNREVIEWED .
+
+id:v_836478b27156c387 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_4c3f130967c2e9e3 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_2631830c154388bf ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "negated" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_6c218cabc45e5740" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-12-22T07:28:01.085112+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-12-20"^^xsd:date ;
+    bt:versionOf id:ass_c989e6500d8635da ;
+    rev:status rev:UNREVIEWED .
+
+id:v_83a5f6ed17dcaf81 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_1ac9b15032d1c15c ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_6080ae56ee6ae4f2 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_3194af0abf1fca6a" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-08-29T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-08-28"^^xsd:date ;
+    bt:versionOf id:ass_7af8ba1798975f0e ;
+    rev:status rev:UNREVIEWED .
+
+id:v_844950695b1b0038 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_69f036399d1c0be8 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_6080ae56ee6ae4f2 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 7.65e-01 ;
+    bt:reason "run run_1719fef5c4deb8d7" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-02-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-01-20"^^xsd:date ;
+    bt:versionOf id:ass_f5fc2af3ee445697 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_8afb5d8d8292d8e7 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_60c6761f9d9a7c93 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_8dfe50e02aae7a94 ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 7.65e-01 ;
+    bt:previousVersion id:v_d2a17285b9ec3f28 ;
+    bt:reason "later denied" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-05-06T10:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-12"^^xsd:date ;
+    bt:validTo "2026-04-16"^^xsd:date ;
+    bt:versionOf id:ass_d80cd85fccdc8cf4 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_917112d132cde675 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_3c8fc3c4b83ccb85 ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_fc5ac2e4c5f1f011 ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 9.1e-01 ;
+    bt:previousVersion id:v_220ca986f9a443c2 ;
+    bt:reason "a later statement replaced it" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-04-30T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-19"^^xsd:date ;
+    bt:validTo "2026-04-29"^^xsd:date ;
+    bt:versionOf id:ass_cac84950eb85af74 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_96fcf55d56b353f4 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_4c3f130967c2e9e3 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_2c4778e98c4627d3 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_6bc15f3b15d99918" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-09-06T15:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-01-25"^^xsd:date ;
+    bt:versionOf id:ass_51de2ed9a7d676b6 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_9a3ba0cb1c84a370 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_c3f084c3756d758a ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_34bbdc26f5926f0a ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.59e-01 ;
+    bt:previousVersion id:v_1f4dc7f68ca4d298 ;
+    bt:reason "a later statement replaced it" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-04-09T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-01-22"^^xsd:date ;
+    bt:validTo "2026-04-06"^^xsd:date ;
+    bt:versionOf id:ass_f208060d49568c8e ;
+    rev:status rev:UNREVIEWED .
+
+id:v_9d31a12c1f3480ca a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_60c6761f9d9a7c93 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_c0fa08f691b0f5db ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "negated" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_ca3632c2db64aa3f" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-06-12T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-06-02"^^xsd:date ;
+    bt:versionOf id:ass_f41756692d48e42b ;
+    rev:status rev:UNREVIEWED .
+
+id:v_a12fd8b9dc5c0114 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_60c6761f9d9a7c93 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_fa986fe148bc76ed ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "negated" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_ec35b4acaccc97f7" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-06-16T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-06-08"^^xsd:date ;
+    bt:versionOf id:ass_65cebc5e78ac79b6 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_a2202cd08bd50f91 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_5ec6500e6e65dee9 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_6080ae56ee6ae4f2 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_8b72bfaefbb6b595" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-03-24T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-03-23"^^xsd:date ;
+    bt:versionOf id:ass_2db37344fffc5bd2 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_a73118ff1c07c201 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 690 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_2631830c154388bf ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.8e-01 ;
+    bt:previousVersion id:v_4aa9d2505437c3a0 ;
+    bt:reason "a later statement replaced it" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-12-22T07:28:01.161760+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-05-15"^^xsd:date ;
+    bt:validTo "2026-12-20"^^xsd:date ;
+    bt:versionOf id:ass_fd2d1038c3353df8 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_ac724befcd341c79 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_5ec6500e6e65dee9 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_2c4778e98c4627d3 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "negated" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_9687a8af22378b54" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-06-13T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-05-24"^^xsd:date ;
+    bt:versionOf id:ass_296290a1a4d9f455 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_aff7a3430b0d44d7 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 481 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_c0fa08f691b0f5db ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:reason "run run_a7f1824c7e5fdad1" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-07-09T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-07-08"^^xsd:date ;
+    bt:versionOf id:ass_a3844a64625170bf ;
+    rev:status rev:UNREVIEWED .
+
+id:v_b1f48a6e3215c130 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_1ac9b15032d1c15c ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_8dfe50e02aae7a94 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 9.46e-01 ;
+    bt:previousVersion id:v_f5a4db586f9d5996 ;
+    bt:reason "run run_a19f5b934861bc5a" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-08-03T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-07-20"^^xsd:date ;
+    bt:validTo "2026-07-28"^^xsd:date ;
+    bt:versionOf id:ass_aa92ab47bf0f8475 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_b3b6548776a550cd a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_1ac9b15032d1c15c ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_34bbdc26f5926f0a ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.59e-01 ;
+    bt:previousVersion id:v_0a6f24cb1d592a77 ;
+    bt:reason "a later statement replaced it" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-05-30T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-04-06"^^xsd:date ;
+    bt:validTo "2026-05-29"^^xsd:date ;
+    bt:versionOf id:ass_e181b3abe0aac7c0 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_b453edb8ec30be78 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_9e727a421f4b0e98 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_fc5ac2e4c5f1f011 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 7.65e-01 ;
+    bt:reason "run run_bbaaa05415d2eedc" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-04-26T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-04-25"^^xsd:date ;
+    bt:versionOf id:ass_bfbff6d9ac802c06 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_b78e55431506dfb9 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_cb8f1180d3ab6d9b ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_2c4778e98c4627d3 ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:previousVersion id:v_abfc0b6be9c01957 ;
+    bt:reason "a later statement replaced it" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-06-11T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-05-17"^^xsd:date ;
+    bt:validTo "2026-06-10"^^xsd:date ;
+    bt:versionOf id:ass_987e1bd3c8271085 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_bae356b39b7b8834 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_cb8f1180d3ab6d9b ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_8dfe50e02aae7a94 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_5281c19a887d872e" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-12-22T07:28:00.898388+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-12-19"^^xsd:date ;
+    bt:versionOf id:ass_aee686aa8594b47c ;
+    rev:status rev:UNREVIEWED .
+
+id:v_bba6d72256dbcaa5 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_3c8fc3c4b83ccb85 ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_2631830c154388bf ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.59e-01 ;
+    bt:previousVersion id:v_77c7d4d238eaabb7 ;
+    bt:reason "run run_8ee3e05126efb2d4" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-02-28T10:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-09"^^xsd:date ;
+    bt:versionOf id:ass_a71b4ebf46e46486 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_bbd77b70a110180d a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_9e2854b5b58530cc ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_c0fa08f691b0f5db ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "negated" ;
+    bt:confidence 7.65e-01 ;
+    bt:reason "run run_72b92ff4a8c41a7f" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-06-03T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-05-22"^^xsd:date ;
+    bt:versionOf id:ass_d9d94d2734f8e2d5 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_c8434f62a2b615ed a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_4c3f130967c2e9e3 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_34bbdc26f5926f0a ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "negated" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_9e7ff884e8239877" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-07-10T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-06-24"^^xsd:date ;
+    bt:versionOf id:ass_beef80902fbad020 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_cbca4ffb3986200e a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_cb8f1180d3ab6d9b ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_34bbdc26f5926f0a ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_4bfe90a1419c1a49" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-05-30T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-05-29"^^xsd:date ;
+    bt:versionOf id:ass_c921326822dd3ebd ;
+    rev:status rev:UNREVIEWED .
+
+id:v_dd9d9e097817f92b a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_4c3f130967c2e9e3 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_34bbdc26f5926f0a ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_8cf060894edb4112" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-09-06T14:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-01-28"^^xsd:date ;
+    bt:validTo "2026-06-24"^^xsd:date ;
+    bt:versionOf id:ass_c9530e419485c91d ;
+    rev:status rev:UNREVIEWED .
+
+id:v_de38bcab30a04e37 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_c3f084c3756d758a ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_8dfe50e02aae7a94 ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:previousVersion id:v_0bf10713df043a7d ;
+    bt:reason "a later statement replaced it" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-12-22T07:28:00.896744+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-08-23"^^xsd:date ;
+    bt:validTo "2026-12-19"^^xsd:date ;
+    bt:versionOf id:ass_945d1cbcfaed0f8d ;
+    rev:status rev:UNREVIEWED .
+
+id:v_defad436750562a7 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 234 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_2c4778e98c4627d3 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:reason "run run_221eb5e9d97ca4cd" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-07-07T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-07-06"^^xsd:date ;
+    bt:versionOf id:ass_804efcda691d9c6b ;
+    rev:status rev:UNREVIEWED .
+
+id:v_e4fdd1b125f34a28 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 126 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_6080ae56ee6ae4f2 ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.32e-01 ;
+    bt:previousVersion id:v_84c8d5602fa95a33 ;
+    bt:reason "the next value started earlier than known" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-04-29T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-02"^^xsd:date ;
+    bt:validTo "2026-02-10"^^xsd:date ;
+    bt:versionOf id:ass_b9ac2b40fda553b8 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_e5f07631aa2921f1 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 112 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_fc5ac2e4c5f1f011 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:reason "run run_f6f872143a6a5497" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-06-06T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-06-05"^^xsd:date ;
+    bt:versionOf id:ass_90bd4811ff499fe3 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_e9e5cde2657baabd a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_5ec6500e6e65dee9 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_2631830c154388bf ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.59e-01 ;
+    bt:previousVersion id:v_f7cf78b1aa2bf500 ;
+    bt:reason "run run_a84d8ec59d9a8670" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-12-22T07:28:01.308583+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-14"^^xsd:date ;
+    bt:validTo "2026-12-22"^^xsd:date ;
+    bt:versionOf id:ass_41d98a9b0c37baa3 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_ea6609be974ee5b9 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_cb8f1180d3ab6d9b ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_2631830c154388bf ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 9.154e-01 ;
+    bt:previousVersion id:v_533c8f346e9d7cc9 ;
+    bt:reason "run run_120cc74086941fa1" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-02-23T10:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-01-29"^^xsd:date ;
+    bt:validTo "2026-02-09"^^xsd:date ;
+    bt:versionOf id:ass_732f7fb768fd17be ;
+    rev:status rev:UNREVIEWED .
+
+id:v_eac925c8c392dc8e a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_5ec6500e6e65dee9 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_2c4778e98c4627d3 ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 7.65e-01 ;
+    bt:previousVersion id:v_912d2ebdd04adb99 ;
+    bt:reason "later denied" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-06-13T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-28"^^xsd:date ;
+    bt:validTo "2026-05-24"^^xsd:date ;
+    bt:versionOf id:ass_6031db073a2d2b71 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_ecbc6a6c95a9bb42 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 344 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_2c4778e98c4627d3 ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:previousVersion id:v_dc77c9040ce9950b ;
+    bt:reason "a later statement replaced it" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-07-07T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-03-18"^^xsd:date ;
+    bt:validTo "2026-07-06"^^xsd:date ;
+    bt:versionOf id:ass_844c87ec08d04067 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_eef4ae7360ff79df a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_69f036399d1c0be8 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_fc5ac2e4c5f1f011 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "negated" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_b5ab3aabd0d4771e" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-04-12T10:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-04-02"^^xsd:date ;
+    bt:versionOf id:ass_bdec6275d2c0c8c9 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_ef03310a81af29c3 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 730 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_8dfe50e02aae7a94 ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.8e-01 ;
+    bt:previousVersion id:v_2f5427bd8ab9984a ;
+    bt:reason "the next value started earlier than known" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-07-17T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-04-15"^^xsd:date ;
+    bt:validTo "2026-04-30"^^xsd:date ;
+    bt:versionOf id:ass_71e636cd7c9a46e0 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_f30d813567a58dff a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_60c6761f9d9a7c93 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_8dfe50e02aae7a94 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "negated" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_de854939a791aeb8" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-05-06T10:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-04-16"^^xsd:date ;
+    bt:versionOf id:ass_44829b74afa9dfc4 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_f4656f0f4a2187de a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_3c8fc3c4b83ccb85 ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_c0fa08f691b0f5db ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 9.1e-01 ;
+    bt:previousVersion id:v_07db7a1226e82b65 ;
+    bt:reason "run run_c48f7831b2eba6d3" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-04-23T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-03-30"^^xsd:date ;
+    bt:versionOf id:ass_6f247b47f3f21420 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_f5526fe7b19afc9d a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 849 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_fa986fe148bc76ed ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:reason "run run_c8de4a17233849df" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-04-07T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-04-06"^^xsd:date ;
+    bt:versionOf id:ass_f2befce7ada2372b ;
+    rev:status rev:UNREVIEWED .
+
+id:v_f8d7398eb3a6be94 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_5ec6500e6e65dee9 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_fa986fe148bc76ed ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_5b2c419a089fca5e" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-05-06T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-04-20"^^xsd:date ;
+    bt:versionOf id:ass_d6e413d3706f4054 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_f9e2bfc14be509e9 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 614 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_8dfe50e02aae7a94 ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.8e-01 ;
+    bt:previousVersion id:v_732f7dbd2b1414d2 ;
+    bt:reason "a later statement replaced it" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-09-06T10:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-04-30"^^xsd:date ;
+    bt:validTo "2026-09-05"^^xsd:date ;
+    bt:versionOf id:ass_97047e932614bc47 ;
+    rev:status rev:UNREVIEWED .
+
+id:v_fab0b442cbd4f02f a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_60c6761f9d9a7c93 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_c0fa08f691b0f5db ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 7.65e-01 ;
+    bt:previousVersion id:v_b7f5827f1364b752 ;
+    bt:reason "later denied" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-06-12T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-01-15"^^xsd:date ;
+    bt:validTo "2026-06-02"^^xsd:date ;
+    bt:versionOf id:ass_68aba4070a23d2a0 ;
+    rev:status rev:UNREVIEWED .
+
+<https://ontosvc.example/ont/Account/v/v_bc3959086ab319e4> a bt:ElementVersion ;
+    rdfs:label "account" ;
+    rdfs:subClassOf ont:Organization ;
+    skos:definition "An organization that pays for a subscription." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:Account .
+
+<https://ontosvc.example/ont/Bug/v/v_6c073fe117d41dd4> a bt:ElementVersion ;
+    rdfs:label "bug" ;
+    rdfs:subClassOf ont:Issue ;
+    skos:definition "An issue caused by a fault in the software." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:Bug .
+
+<https://ontosvc.example/ont/Competitor/v/v_af277a4d7bb99ef4> a bt:ElementVersion ;
+    rdfs:label "competitor" ;
+    rdfs:subClassOf ont:Organization ;
+    skos:definition "An organization that sells a product competing with ours." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:Competitor .
+
+<https://ontosvc.example/ont/Contact/v/v_117a8562b7796abe> a bt:ElementVersion ;
+    rdfs:label "contact" ;
+    rdfs:subClassOf ont:Person ;
+    skos:definition "A person who works at an account and talks to us." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:Contact .
+
+<https://ontosvc.example/ont/Feature/v/v_6d75f29931c952b1> a bt:ElementVersion ;
+    rdfs:label "feature" ;
+    skos:definition "A unit of product functionality." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:Feature .
+
+<https://ontosvc.example/ont/FeatureRequest/v/v_d7fef7de7e08bb34> a bt:ElementVersion ;
+    rdfs:label "feature request" ;
+    rdfs:subClassOf ont:Issue ;
+    skos:definition "An issue that asks for functionality that does not exist yet." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:FeatureRequest .
+
+<https://ontosvc.example/ont/Integration/v/v_7867570b2a3e37a5> a bt:ElementVersion ;
+    rdfs:label "integration" ;
+    rdfs:subClassOf ont:Feature ;
+    skos:definition "A feature that links our product to a third-party system." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:Integration .
+
+<https://ontosvc.example/ont/Issue/v/v_533943ab4db34fcb> a bt:ElementVersion ;
+    rdfs:label "issue" ;
+    skos:definition "Something wrong or missing in the product." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:Issue .
+
+<https://ontosvc.example/ont/Organization/v/v_74cdd1fc7cc89f2d> a bt:ElementVersion ;
+    rdfs:label "organization" ;
+    skos:definition "A company or other legal body we deal with." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:Organization .
+
+<https://ontosvc.example/ont/Outage/v/v_58e9dc82a1f27e75> a bt:ElementVersion ;
+    rdfs:label "outage" ;
+    rdfs:subClassOf ont:Issue ;
+    skos:definition "An issue where a service is unavailable." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:Outage .
+
+<https://ontosvc.example/ont/Person/v/v_15541720c6e40d66> a bt:ElementVersion ;
+    rdfs:label "person" ;
+    skos:definition "A human being we interact with." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:Person .
+
+<https://ontosvc.example/ont/Plan/v/v_86d3aa3e479b8ac2> a bt:ElementVersion ;
+    rdfs:label "plan" ;
+    skos:definition "A priced bundle of features that an account subscribes to." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:Plan .
+
+<https://ontosvc.example/ont/Region/v/v_e3779b596ca12944> a bt:ElementVersion ;
+    rdfs:label "region" ;
+    skos:definition "A sales geography." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:Region .
+
+<https://ontosvc.example/ont/SupportAgent/v/v_017fc407ee16fbb4> a bt:ElementVersion ;
+    rdfs:label "support agent" ;
+    rdfs:subClassOf ont:Person ;
+    skos:definition "A person on our staff who handles tickets." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:SupportAgent .
+
+<https://ontosvc.example/ont/Team/v/v_3d379593bf451f14> a bt:ElementVersion ;
+    rdfs:label "team" ;
+    skos:definition "A group of our staff." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:Team .
+
+<https://ontosvc.example/ont/Ticket/v/v_c71e23005c5e06e4> a bt:ElementVersion ;
+    rdfs:label "ticket" ;
+    skos:definition "A support record opened for an account." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:Ticket .
+
+<https://ontosvc.example/ont/affects/v/v_52cc8d7e464ad30b> a bt:ElementVersion ;
+    rdfs:label "affects" ;
+    rdfs:domain ont:Issue ;
+    rdfs:range ont:Feature ;
+    skos:definition "A feature that an issue degrades or relates to." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:affects .
+
+<https://ontosvc.example/ont/assignedTo/v/v_87c3450f1aec641a> a bt:ElementVersion ;
+    rdfs:label "assigned to" ;
+    rdfs:domain ont:Ticket ;
+    rdfs:range ont:SupportAgent ;
+    skos:definition "The support agent responsible for a ticket." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:assignedTo .
+
+<https://ontosvc.example/ont/concerns/v/v_f694101d9ace84c5> a bt:ElementVersion ;
+    rdfs:label "concerns" ;
+    rdfs:domain ont:Ticket ;
+    rdfs:range ont:Issue ;
+    skos:definition "The issue a ticket is about." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:concerns .
+
+<https://ontosvc.example/ont/contractValue/v/v_737eb1f57071742a> a bt:ElementVersion ;
+    rdfs:label "annual contract value" ;
+    rdfs:domain ont:Account ;
+    rdfs:range xsd:string ;
+    skos:definition "Yearly contract value." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:contractValue .
+
+<https://ontosvc.example/ont/email/v/v_cda7a34654507b67> a bt:ElementVersion ;
+    rdfs:label "email" ;
+    rdfs:domain ont:Contact ;
+    rdfs:range xsd:string ;
+    skos:definition "Work email address of a contact." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:email .
+
+<https://ontosvc.example/ont/evaluates/v/v_580104b25138aed8> a bt:ElementVersion ;
+    rdfs:label "evaluates" ;
+    rdfs:domain ont:Account ;
+    rdfs:range ont:Competitor ;
+    skos:definition "A competitor that an account is comparing us with." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:evaluates .
+
+<https://ontosvc.example/ont/jobTitle/v/v_ecbb42e6b3b9b764> a bt:ElementVersion ;
+    rdfs:label "job title" ;
+    rdfs:domain ont:Contact ;
+    rdfs:range xsd:string ;
+    skos:definition "Role of a contact at their company." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:jobTitle .
+
+<https://ontosvc.example/ont/locatedIn/v/v_68442349d5a91f69> a bt:ElementVersion ;
+    rdfs:label "located in" ;
+    rdfs:domain ont:Account ;
+    rdfs:range ont:Region ;
+    skos:definition "The region an account is based in." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:locatedIn .
+
+<https://ontosvc.example/ont/memberOf/v/v_d0e6f8a5810fd90d> a bt:ElementVersion ;
+    rdfs:label "member of" ;
+    rdfs:domain ont:SupportAgent ;
+    rdfs:range ont:Team ;
+    skos:definition "The team a support agent belongs to." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:memberOf .
+
+<https://ontosvc.example/ont/monthlyPrice/v/v_80822ec14333f9b1> a bt:ElementVersion ;
+    rdfs:label "monthly price" ;
+    rdfs:domain ont:Plan ;
+    rdfs:range xsd:string ;
+    skos:definition "List price per month." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:monthlyPrice .
+
+<https://ontosvc.example/ont/openedOn/v/v_786951d097d6d432> a bt:ElementVersion ;
+    rdfs:label "opened on" ;
+    rdfs:domain ont:Ticket ;
+    rdfs:range xsd:date ;
+    skos:definition "Date a ticket was opened." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:openedOn .
+
+<https://ontosvc.example/ont/owns/v/v_5bc41c3254cbce73> a bt:ElementVersion ;
+    rdfs:label "owns" ;
+    rdfs:domain ont:Team ;
+    rdfs:range ont:Feature ;
+    skos:definition "A feature that a team maintains." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:owns .
+
+<https://ontosvc.example/ont/priority/v/v_025bd7f53ddb4f9d> a bt:ElementVersion ;
+    rdfs:label "priority" ;
+    rdfs:domain ont:Ticket ;
+    rdfs:range xsd:string ;
+    skos:definition "How urgent a ticket is." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:priority .
+
+<https://ontosvc.example/ont/raisedBy/v/v_48c10a6fcd0c776c> a bt:ElementVersion ;
+    rdfs:label "raised by" ;
+    rdfs:domain ont:Ticket ;
+    rdfs:range ont:Account ;
+    skos:definition "The account that opened a ticket." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:raisedBy .
+
+<https://ontosvc.example/ont/renewalDate/v/v_37c5ea4e1533b5c7> a bt:ElementVersion ;
+    rdfs:label "renewal date" ;
+    rdfs:domain ont:Account ;
+    rdfs:range xsd:date ;
+    skos:definition "Date the subscription renews." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:renewalDate .
+
+<https://ontosvc.example/ont/seatCount/v/v_71130253a7e47660> a bt:ElementVersion ;
+    rdfs:label "seat count" ;
+    rdfs:domain ont:Account ;
+    rdfs:range xsd:integer ;
+    skos:definition "Number of licensed seats." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:seatCount .
+
+<https://ontosvc.example/ont/severity/v/v_ef365efab94fd226> a bt:ElementVersion ;
+    rdfs:label "severity" ;
+    rdfs:domain ont:Issue ;
+    rdfs:range xsd:string ;
+    skos:definition "How bad an issue is." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:severity .
+
+<https://ontosvc.example/ont/status/v/v_b7af5f05c285369a> a bt:ElementVersion ;
+    rdfs:label "status" ;
+    rdfs:domain ont:Ticket ;
+    rdfs:range xsd:string ;
+    skos:definition "Workflow state of a ticket." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:status .
+
+<https://ontosvc.example/ont/subscribesTo/v/v_05a09e13c03f9e84> a bt:ElementVersion ;
+    rdfs:label "subscribes to" ;
+    rdfs:domain ont:Account ;
+    rdfs:range ont:Plan ;
+    skos:definition "The plan an account currently pays for." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:subscribesTo .
+
+<https://ontosvc.example/ont/uses/v/v_d0b865a08ee705a6> a bt:ElementVersion ;
+    rdfs:label "uses" ;
+    rdfs:domain ont:Account ;
+    rdfs:range ont:Feature ;
+    skos:definition "A feature that an account has enabled." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:uses .
+
+<https://ontosvc.example/ont/worksFor/v/v_dacdcf45bc932565> a bt:ElementVersion ;
+    rdfs:label "works for" ;
+    rdfs:domain ont:Contact ;
+    rdfs:range ont:Account ;
+    skos:definition "The account that employs a contact." ;
+    prov:wasAttributedTo "seed:gold" ;
+    bt:state "accepted" ;
+    bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:versionOf ont:worksFor .
+
+rev:REJECTED a owl:NamedIndividual,
+        rev:ReviewStatus ;
+    rdfs:label "Rejected" ;
+    skos:definition "rejected by a person; kept for audit" .
+
+rev:REVIEWED a owl:NamedIndividual,
+        rev:ReviewStatus ;
+    rdfs:label "Reviewed" ;
+    skos:definition "created or changed by a person" .
+
+rev:reviewedAt a owl:AnnotationProperty ;
+    rdfs:label "reviewed at" .
+
+rev:reviewedBy a owl:AnnotationProperty ;
+    rdfs:label "reviewed by" .
+
+rev:status a owl:AnnotationProperty ;
+    rdfs:label "review status" .
+
+id:v_07db7a1226e82b65 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_3c8fc3c4b83ccb85 ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_c0fa08f691b0f5db ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_9ae3b5797adc1f9e" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-04-04T10:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-04-23T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-03-30"^^xsd:date ;
+    bt:versionOf id:ass_6f247b47f3f21420 .
+
+id:v_0a6f24cb1d592a77 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_1ac9b15032d1c15c ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_34bbdc26f5926f0a ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.59e-01 ;
+    bt:previousVersion id:v_2c2547c21548e3f7 ;
+    bt:reason "run run_85025733dff3108e" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-04-13T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-05-30T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-04-06"^^xsd:date ;
+    bt:versionOf id:ass_e181b3abe0aac7c0 .
+
+id:v_0bf10713df043a7d a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_c3f084c3756d758a ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_8dfe50e02aae7a94 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_c3c60410c689ad28" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-08-24T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-12-22T07:28:00.896744+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-08-23"^^xsd:date ;
+    bt:versionOf id:ass_945d1cbcfaed0f8d .
+
+id:v_0fd1d9dcb0a1ed57 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 665 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_2631830c154388bf ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:reason "run run_ad2c17dba4dfe18e" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-02-18T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-04-21T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-17"^^xsd:date ;
+    bt:versionOf id:ass_5eb587b61969030b .
+
+id:v_1f4dc7f68ca4d298 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_c3f084c3756d758a ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_34bbdc26f5926f0a ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.59e-01 ;
+    bt:previousVersion id:v_a2f515399196a28e ;
+    bt:reason "run run_87060ff67159ea15" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-04-04T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-04-09T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-01-22"^^xsd:date ;
+    bt:versionOf id:ass_f208060d49568c8e .
+
+id:v_213ad6c25413d1fc a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 501 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_34bbdc26f5926f0a ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:reason "run run_9f745ca37cdb897b" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-03-16T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-04-06T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-03-15"^^xsd:date ;
+    bt:versionOf id:ass_d770c7fc2295a224 .
+
+id:v_220ca986f9a443c2 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_3c8fc3c4b83ccb85 ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_fc5ac2e4c5f1f011 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 9.1e-01 ;
+    bt:previousVersion id:v_3bc7ac9d5c903a8b ;
+    bt:reason "run run_e69cb0a30af4cc23" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-04-11T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-04-30T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-19"^^xsd:date ;
+    bt:versionOf id:ass_cac84950eb85af74 .
+
+id:v_24efc28af119f4ca a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_904a40b0b76ff380 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_34bbdc26f5926f0a ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 7.65e-01 ;
+    bt:reason "run run_e6b751705c5052b9" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-04-09T10:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-06-21T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-04-08"^^xsd:date ;
+    bt:versionOf id:ass_530336d3111f4dc6 .
+
+id:v_26cb0700883c219e a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_60c6761f9d9a7c93 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_fa986fe148bc76ed ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_ea86d40d20186556" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-04-18T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-06-16T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-03-31"^^xsd:date ;
+    bt:versionOf id:ass_715808aa7973248e .
+
+id:v_28025fbd4ee7f152 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 730 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_8dfe50e02aae7a94 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:reason "run run_c467559ad48446cc" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-04-24T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-04-30T10:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-04-23"^^xsd:date ;
+    bt:versionOf id:ass_71e636cd7c9a46e0 .
+
+id:v_2c2547c21548e3f7 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_1ac9b15032d1c15c ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_34bbdc26f5926f0a ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 7.65e-01 ;
+    bt:reason "run run_0b5cd8cb17e409c8" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-04-09T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-04-13T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-04-06"^^xsd:date ;
+    bt:versionOf id:ass_e181b3abe0aac7c0 .
+
+id:v_2f5427bd8ab9984a a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 730 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_8dfe50e02aae7a94 ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.8e-01 ;
+    bt:previousVersion id:v_7322a2aab40fbfe2 ;
+    bt:reason "a later statement replaced it" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-05-30T10:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-07-17T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-04-15"^^xsd:date ;
+    bt:validTo "2026-05-29"^^xsd:date ;
+    bt:versionOf id:ass_71e636cd7c9a46e0 .
+
+id:v_3429e6f633fbf917 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_5ec6500e6e65dee9 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_2631830c154388bf ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 7.65e-01 ;
+    bt:reason "run run_60fa65158e3e9c45" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-02-15T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-12-22T07:28:01.306712+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-14"^^xsd:date ;
+    bt:versionOf id:ass_41d98a9b0c37baa3 .
+
+id:v_38bc47392a0534a9 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_cb8f1180d3ab6d9b ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_fc5ac2e4c5f1f011 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_85258eab193b474f" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-05-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-05-24T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-05-02"^^xsd:date ;
+    bt:versionOf id:ass_992fa86ad2e8e084 .
+
+id:v_3bc7ac9d5c903a8b a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_3c8fc3c4b83ccb85 ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_fc5ac2e4c5f1f011 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_e15b405834b480a1" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-03-31T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-04-11T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-19"^^xsd:date ;
+    bt:versionOf id:ass_cac84950eb85af74 .
+
+id:v_4aa9d2505437c3a0 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 690 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_2631830c154388bf ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.8e-01 ;
+    bt:previousVersion id:v_b09918f14c25a66a ;
+    bt:reason "run run_b7ced266baf22519" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-05-18T10:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-12-22T07:28:01.161760+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-05-15"^^xsd:date ;
+    bt:versionOf id:ass_fd2d1038c3353df8 .
+
+id:v_533c8f346e9d7cc9 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_cb8f1180d3ab6d9b ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_2631830c154388bf ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.59e-01 ;
+    bt:previousVersion id:v_c14bca29cf7e3c06 ;
+    bt:reason "a later statement replaced it" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-02-13T10:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-02-23T10:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-01-29"^^xsd:date ;
+    bt:validTo "2026-02-12"^^xsd:date ;
+    bt:versionOf id:ass_732f7fb768fd17be .
+
+id:v_5851b75e9ce1bfa7 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 614 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_8dfe50e02aae7a94 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:reason "run run_3ee8edcfb2f769aa" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-05-30T10:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-07-17T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-05-29"^^xsd:date ;
+    bt:versionOf id:ass_97047e932614bc47 .
+
+id:v_6b01a9569a2890e0 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 568 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_2631830c154388bf ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:reason "run run_a033ad575f2a6c79" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-04-21T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-05-17T10:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-04-20"^^xsd:date ;
+    bt:versionOf id:ass_5553d4a087c7da27 .
+
+id:v_6c837a87e8b9c8b1 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 126 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_6080ae56ee6ae4f2 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.32e-01 ;
+    bt:previousVersion id:v_d9e2f134d4b5b95f ;
+    bt:reason "run run_27f6a1dd9df5efa3" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-02-09T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-03-05T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-02"^^xsd:date ;
+    bt:versionOf id:ass_b9ac2b40fda553b8 .
+
+id:v_7322a2aab40fbfe2 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 730 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_8dfe50e02aae7a94 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.8e-01 ;
+    bt:previousVersion id:v_28025fbd4ee7f152 ;
+    bt:reason "run run_7434438c4b4acb41" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-04-30T10:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-05-30T10:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-04-15"^^xsd:date ;
+    bt:versionOf id:ass_71e636cd7c9a46e0 .
+
+id:v_732f7dbd2b1414d2 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 614 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_8dfe50e02aae7a94 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.8e-01 ;
+    bt:previousVersion id:v_5851b75e9ce1bfa7 ;
+    bt:reason "run run_5312a52e9ed7e3bd" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-07-17T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-09-06T10:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-04-30"^^xsd:date ;
+    bt:versionOf id:ass_97047e932614bc47 .
+
+id:v_77c7d4d238eaabb7 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_3c8fc3c4b83ccb85 ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_2631830c154388bf ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 7.65e-01 ;
+    bt:reason "run run_2922172898d6a780" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-02-13T10:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-02-28T10:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-12"^^xsd:date ;
+    bt:versionOf id:ass_a71b4ebf46e46486 .
+
+id:v_7d2626daf578a2e1 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_1ac9b15032d1c15c ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_8dfe50e02aae7a94 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_910f0b429910685a" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-07-25T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-07-27T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-07-20"^^xsd:date ;
+    bt:versionOf id:ass_aa92ab47bf0f8475 .
+
+id:v_81b9770e29208d02 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 96 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_fc5ac2e4c5f1f011 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 7.2e-01 ;
+    bt:reason "run run_e541075ed8a864b6" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-03-13T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-03-28T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-08"^^xsd:date ;
+    bt:versionOf id:ass_658442288470b554 .
+
+id:v_84c8d5602fa95a33 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 126 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_6080ae56ee6ae4f2 ;
+    prov:wasAttributedTo "agent:pipeline" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.32e-01 ;
+    bt:previousVersion id:v_6c837a87e8b9c8b1 ;
+    bt:reason "a later statement replaced it" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-03-05T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-04-29T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-02"^^xsd:date ;
+    bt:validTo "2026-03-04"^^xsd:date ;
+    bt:versionOf id:ass_b9ac2b40fda553b8 .
+
+id:v_8e71769135f6bc7f a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 131 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_6080ae56ee6ae4f2 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.8e-01 ;
+    bt:previousVersion id:v_c732c954f223583f ;
+    bt:reason "run run_39694e054a148cea" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-04-29T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-05-17T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-10"^^xsd:date ;
+    bt:versionOf id:ass_72751358c2e2e930 .
+
+id:v_90c63fcf8682cf11 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_4c3f130967c2e9e3 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_2631830c154388bf ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 7.65e-01 ;
+    bt:reason "run run_525506de34fba63e" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-03-19T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-12-22T07:28:01.083811+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-03-18"^^xsd:date ;
+    bt:versionOf id:ass_3d0a9efe46c778b7 .
+
+id:v_912d2ebdd04adb99 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_5ec6500e6e65dee9 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_2c4778e98c4627d3 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 7.65e-01 ;
+    bt:reason "run run_d160f5ca8bdf6b97" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-03-01T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-06-13T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-28"^^xsd:date ;
+    bt:versionOf id:ass_6031db073a2d2b71 .
+
+id:v_95695377f6832080 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_3c8fc3c4b83ccb85 ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_fa986fe148bc76ed ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_49d01b95ad6d0f3d" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-07-16T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-07-22T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-07-15"^^xsd:date ;
+    bt:versionOf id:ass_3039c19886907c01 .
+
+id:v_9983b74d061a052e a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_c3f084c3756d758a ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_fc5ac2e4c5f1f011 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_80717c2d7eecbd19" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-04-30T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-05-20T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-04-29"^^xsd:date ;
+    bt:versionOf id:ass_bdf0bf89d872ecc6 .
+
+id:v_a2f515399196a28e a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_c3f084c3756d758a ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_34bbdc26f5926f0a ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 7.65e-01 ;
+    bt:reason "run run_4b7c442aa322f20f" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-03-04T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-04-04T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-03-03"^^xsd:date ;
+    bt:versionOf id:ass_f208060d49568c8e .
+
+id:v_a4d04f8a6177b5bf a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 404 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_34bbdc26f5926f0a ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:reason "run run_6146c74a74a1bc50" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-04-06T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-04-12T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-03-16"^^xsd:date ;
+    bt:versionOf id:ass_42b9dd1996ae1a60 .
+
+id:v_abfc0b6be9c01957 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_cb8f1180d3ab6d9b ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_2c4778e98c4627d3 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_4361d2fd1be2566d" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-05-18T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-06-11T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-05-17"^^xsd:date ;
+    bt:versionOf id:ass_987e1bd3c8271085 .
+
+id:v_aefd9d753c4a5919 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_cb8f1180d3ab6d9b ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_2631830c154388bf ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 7.65e-01 ;
+    bt:reason "run run_cf3ce49fee78185f" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-02-04T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-02-08T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-01-29"^^xsd:date ;
+    bt:versionOf id:ass_732f7fb768fd17be .
+
+id:v_b09918f14c25a66a a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 690 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_2631830c154388bf ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:reason "run run_f34870e4fe33d7da" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-05-17T10:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-05-18T10:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-05-15"^^xsd:date ;
+    bt:versionOf id:ass_fd2d1038c3353df8 .
+
+id:v_b7f5827f1364b752 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_60c6761f9d9a7c93 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_c0fa08f691b0f5db ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 7.65e-01 ;
+    bt:reason "run run_3277580fd6c680ab" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-02-06T10:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-06-12T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-01-15"^^xsd:date ;
+    bt:versionOf id:ass_68aba4070a23d2a0 .
+
+id:v_bf102903443c3aa3 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 96 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_fc5ac2e4c5f1f011 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.32e-01 ;
+    bt:previousVersion id:v_81b9770e29208d02 ;
+    bt:reason "run run_ae2177fb54cc7179" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-03-28T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-06-06T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-08"^^xsd:date ;
+    bt:versionOf id:ass_658442288470b554 .
+
+id:v_bfda8b30606f8dc1 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_3c8fc3c4b83ccb85 ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_fa986fe148bc76ed ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 9.1e-01 ;
+    bt:previousVersion id:v_95695377f6832080 ;
+    bt:reason "run run_0bb7da579aadb485" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-07-22T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-09-06T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-06-13"^^xsd:date ;
+    bt:versionOf id:ass_3039c19886907c01 .
+
+id:v_c023c5d11827c77f a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_69f036399d1c0be8 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_8dfe50e02aae7a94 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_e3f5f3614473246d" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-04-17T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-12-22T07:28:00.859766+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-03-18"^^xsd:date ;
+    bt:versionOf id:ass_ed2d0977d6f6bd1a .
+
+id:v_c14bca29cf7e3c06 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_cb8f1180d3ab6d9b ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_2631830c154388bf ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.59e-01 ;
+    bt:previousVersion id:v_aefd9d753c4a5919 ;
+    bt:reason "run run_06026dfd234c0cdf" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-02-08T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-02-13T10:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-01-29"^^xsd:date ;
+    bt:versionOf id:ass_732f7fb768fd17be .
+
+id:v_c732c954f223583f a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 131 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_6080ae56ee6ae4f2 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:reason "run run_599fa861a882bf0c" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-03-05T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-04-29T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-03-04"^^xsd:date ;
+    bt:versionOf id:ass_72751358c2e2e930 .
+
+id:v_d2a17285b9ec3f28 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_60c6761f9d9a7c93 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_8dfe50e02aae7a94 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 7.65e-01 ;
+    bt:reason "run run_8e4900868f7e7410" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-02-13T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-05-06T10:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-12"^^xsd:date ;
+    bt:versionOf id:ass_d80cd85fccdc8cf4 .
+
+id:v_d9e2f134d4b5b95f a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 126 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_6080ae56ee6ae4f2 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 7.2e-01 ;
+    bt:reason "run run_ecfea689a1df6fee" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-02-06T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-02-09T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-02"^^xsd:date ;
+    bt:versionOf id:ass_b9ac2b40fda553b8 .
+
+id:v_dc77c9040ce9950b a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 344 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_2c4778e98c4627d3 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:reason "run run_81f68651c5f04bea" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-05-22T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-07-07T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-03-18"^^xsd:date ;
+    bt:versionOf id:ass_844c87ec08d04067 .
+
+id:v_dc904e3511812783 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_cb8f1180d3ab6d9b ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_fc5ac2e4c5f1f011 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 9.1e-01 ;
+    bt:previousVersion id:v_38bc47392a0534a9 ;
+    bt:reason "run run_e98fe0e492f97f86" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-05-24T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-12-22T07:28:01.236912+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-05-02"^^xsd:date ;
+    bt:versionOf id:ass_992fa86ad2e8e084 .
+
+id:v_e1d65292beb15140 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 390 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_c0fa08f691b0f5db ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:reason "run run_ddb6ff90aaba656d" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-02-22T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-02-28T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-21"^^xsd:date ;
+    bt:versionOf id:ass_fb88e26de4e6ae39 .
+
+id:v_e20daf80ecb294f2 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 571 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_fa986fe148bc76ed ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 7.2e-01 ;
+    bt:reason "run run_e5159f1cfd553795" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-02-23T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-04-07T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-22"^^xsd:date ;
+    bt:versionOf id:ass_45d3b2dcfe15a4a8 .
+
+id:v_e5c0463f9e30e303 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_cb8f1180d3ab6d9b ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_8dfe50e02aae7a94 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:reason "run run_7b6567711c66f0bf" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-06-10T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-07-25T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-06-09"^^xsd:date ;
+    bt:versionOf id:ass_e35116220ec7c9b4 .
+
+id:v_ead905a4dd98d800 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object 161 ;
+    rdf:predicate ont:seatCount ;
+    rdf:subject id:ent_c0fa08f691b0f5db ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8e-01 ;
+    bt:reason "run run_ccf5001245577128" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-02-28T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-07-09T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-27"^^xsd:date ;
+    bt:versionOf id:ass_df1d2d22cc5ce8d0 .
+
+id:v_eb988b942d7ed9f8 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_cb8f1180d3ab6d9b ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_fc5ac2e4c5f1f011 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 9.1e-01 ;
+    bt:previousVersion id:v_dc904e3511812783 ;
+    bt:reason "run run_71b380594cbd097f" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-12-22T07:28:01.236912+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-12-22T07:28:01.238832+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-05-02"^^xsd:date ;
+    bt:validTo "2026-12-28"^^xsd:date ;
+    bt:versionOf id:ass_992fa86ad2e8e084 .
+
+id:v_f5a4db586f9d5996 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_1ac9b15032d1c15c ;
+    rdf:predicate ont:subscribesTo ;
+    rdf:subject id:ent_8dfe50e02aae7a94 ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 9.1e-01 ;
+    bt:previousVersion id:v_7d2626daf578a2e1 ;
+    bt:reason "run run_4b33beca094bde17" ;
+    bt:state "committed" ;
+    bt:txFrom "2026-07-27T09:00:00+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-08-03T09:00:00+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-07-20"^^xsd:date ;
+    bt:versionOf id:ass_aa92ab47bf0f8475 .
+
+id:v_f7cf78b1aa2bf500 a rdf:Statement,
+        bt:FactVersion ;
+    rdf:object id:ent_5ec6500e6e65dee9 ;
+    rdf:predicate ont:uses ;
+    rdf:subject id:ent_2631830c154388bf ;
+    prov:wasAttributedTo "agent:population" ;
+    bt:assertionStatus "asserted" ;
+    bt:confidence 8.5e-01 ;
+    bt:previousVersion id:v_3429e6f633fbf917 ;
+    bt:reason "run run_a84d8ec59d9a8670" ;
+    bt:state "superseded" ;
+    bt:txFrom "2026-12-22T07:28:01.306712+00:00"^^xsd:dateTime ;
+    bt:txTo "2026-12-22T07:28:01.308583+00:00"^^xsd:dateTime ;
+    bt:validFrom "2026-02-14"^^xsd:date ;
+    bt:validTo "2026-12-22"^^xsd:date ;
+    bt:versionOf id:ass_41d98a9b0c37baa3 .
+
+rev:ACCEPTED a owl:NamedIndividual,
+        rev:ReviewStatus ;
+    rdfs:label "Accepted" ;
+    skos:definition "confirmed unchanged by a person" .
+
+id:ent_9e2854b5b58530cc a ont:Feature ;
+    rdfs:label "Bulk Export" ;
+    rev:status rev:UNREVIEWED .
+
+id:ent_9e727a421f4b0e98 a ont:Feature ;
+    rdfs:label "Live Dashboards" ;
+    rev:status rev:UNREVIEWED .
+
+id:ent_904a40b0b76ff380 a ont:Feature ;
+    rdfs:label "Smart Routing" ;
+    rev:status rev:UNREVIEWED .
+
+rev:ReviewStatus a owl:Class ;
+    rdfs:label "review status" .
+
+id:ent_4c3f130967c2e9e3 a ont:Feature ;
+    rdfs:label "Sandbox Mode" ;
+    rev:status rev:UNREVIEWED .
+
+id:ent_c3f084c3756d758a a ont:Plan ;
+    rdfs:label "Launch" ;
+    rev:status rev:UNREVIEWED .
+
+id:ent_69f036399d1c0be8 a ont:Feature ;
+    rdfs:label "Custom Roles" ;
+    rev:status rev:UNREVIEWED .
+
+id:ent_60c6761f9d9a7c93 a ont:Feature ;
+    rdfs:label "Auto Triage" ;
+    rev:status rev:UNREVIEWED .
+
+id:ent_2c4778e98c4627d3 a ont:Account,
+        ont:Organization ;
+    rdfs:label "Vantage Foods" ;
+    ont:seatCount 234 ;
+    ont:subscribesTo id:ent_1ac9b15032d1c15c ;
+    ont:uses id:ent_4c3f130967c2e9e3 ;
+    rev:status rev:UNREVIEWED .
+
+id:ent_5ec6500e6e65dee9 a ont:Feature ;
+    rdfs:label "Audit Log" ;
+    rev:status rev:UNREVIEWED .
+
+id:ent_6080ae56ee6ae4f2 a ont:Account,
+        ont:Organization ;
+    rdfs:label "Saffron Labs" ;
+    ont:seatCount 59 ;
+    ont:subscribesTo id:ent_1ac9b15032d1c15c ;
+    ont:uses id:ent_5ec6500e6e65dee9,
+        id:ent_69f036399d1c0be8 ;
+    rev:status rev:UNREVIEWED .
+
+id:ent_fa986fe148bc76ed a ont:Account,
+        ont:Organization ;
+    rdfs:label "Brightwater Energy" ;
+    ont:seatCount 849 ;
+    ont:subscribesTo id:ent_1ac9b15032d1c15c ;
+    ont:uses id:ent_5ec6500e6e65dee9 ;
+    rev:status rev:UNREVIEWED .
+
+id:ent_1ac9b15032d1c15c a ont:Plan ;
+    rdfs:label "Scale" ;
+    rev:status rev:UNREVIEWED .
+
+id:ent_3c8fc3c4b83ccb85 a ont:Plan ;
+    rdfs:label "Apex" ;
+    rev:status rev:UNREVIEWED .
+
+id:ent_c0fa08f691b0f5db a ont:Account,
+        ont:Organization ;
+    rdfs:label "Pinecrest Media" ;
+    ont:seatCount 481 ;
+    ont:subscribesTo id:ent_3c8fc3c4b83ccb85 ;
+    rev:status rev:UNREVIEWED .
+
+id:ent_fc5ac2e4c5f1f011 a ont:Account,
+        ont:Organization ;
+    rdfs:label "Juniper Retail" ;
+    ont:seatCount 112 ;
+    ont:subscribesTo id:ent_cb8f1180d3ab6d9b ;
+    ont:uses id:ent_9e727a421f4b0e98 ;
+    rev:status rev:UNREVIEWED .
+
+id:ent_34bbdc26f5926f0a a ont:Account,
+        ont:Organization ;
+    rdfs:label "Juniper Labs" ;
+    ont:seatCount 404 ;
+    ont:subscribesTo id:ent_cb8f1180d3ab6d9b ;
+    rev:status rev:UNREVIEWED .
+
+id:ent_cb8f1180d3ab6d9b a ont:Plan ;
+    rdfs:label "Summit" ;
+    rev:status rev:UNREVIEWED .
+
+id:ent_2631830c154388bf a ont:Account,
+        ont:Organization ;
+    rdfs:label "Oakhaven Analytics" ;
+    ont:seatCount 775 ;
+    ont:subscribesTo id:ent_3c8fc3c4b83ccb85 ;
+    rev:status rev:UNREVIEWED .
+
+id:ent_8dfe50e02aae7a94 a ont:Account,
+        ont:Organization ;
+    rdfs:label "Lumen Freight" ;
+    ont:seatCount 488 ;
+    ont:subscribesTo id:ent_cb8f1180d3ab6d9b ;
+    ont:uses id:ent_69f036399d1c0be8 ;
+    rev:status rev:UNREVIEWED .
+
+rev:UNREVIEWED a owl:NamedIndividual,
+        rev:ReviewStatus ;
+    rdfs:label "Unreviewed" ;
+    skos:definition "made by an agent; nobody has looked at it" .
+

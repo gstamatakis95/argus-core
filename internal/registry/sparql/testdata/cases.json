@@ -1,0 +1,2088 @@
+{
+ "prefixes": "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nPREFIX prov: <http://www.w3.org/ns/prov#>\nPREFIX ont: <https://ontosvc.example/ont/>\nPREFIX id: <https://ontosvc.example/id/>\nPREFIX bt: <https://ontosvc.example/bitemporal#>\n",
+ "cases": [
+  {
+   "name": "one relation",
+   "query": "SELECT ?s ?o WHERE { ?s ont:subscribesTo ?o }",
+   "vars": [
+    "s",
+    "o"
+   ],
+   "rows": [
+    [
+     "https://ontosvc.example/id/ent_2c4778e98c4627d3",
+     "https://ontosvc.example/id/ent_1ac9b15032d1c15c"
+    ],
+    [
+     "https://ontosvc.example/id/ent_6080ae56ee6ae4f2",
+     "https://ontosvc.example/id/ent_1ac9b15032d1c15c"
+    ],
+    [
+     "https://ontosvc.example/id/ent_fa986fe148bc76ed",
+     "https://ontosvc.example/id/ent_1ac9b15032d1c15c"
+    ],
+    [
+     "https://ontosvc.example/id/ent_c0fa08f691b0f5db",
+     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85"
+    ],
+    [
+     "https://ontosvc.example/id/ent_2631830c154388bf",
+     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85"
+    ],
+    [
+     "https://ontosvc.example/id/ent_fc5ac2e4c5f1f011",
+     "https://ontosvc.example/id/ent_cb8f1180d3ab6d9b"
+    ],
+    [
+     "https://ontosvc.example/id/ent_34bbdc26f5926f0a",
+     "https://ontosvc.example/id/ent_cb8f1180d3ab6d9b"
+    ],
+    [
+     "https://ontosvc.example/id/ent_8dfe50e02aae7a94",
+     "https://ontosvc.example/id/ent_cb8f1180d3ab6d9b"
+    ]
+   ]
+  },
+  {
+   "name": "joined labels",
+   "query": "SELECT ?a ?p WHERE { ?s ont:subscribesTo ?o . ?s rdfs:label ?a . ?o rdfs:label ?p }",
+   "vars": [
+    "a",
+    "p"
+   ],
+   "rows": [
+    [
+     "Vantage Foods",
+     "Scale"
+    ],
+    [
+     "Saffron Labs",
+     "Scale"
+    ],
+    [
+     "Brightwater Energy",
+     "Scale"
+    ],
+    [
+     "Pinecrest Media",
+     "Apex"
+    ],
+    [
+     "Oakhaven Analytics",
+     "Apex"
+    ],
+    [
+     "Juniper Retail",
+     "Summit"
+    ],
+    [
+     "Juniper Labs",
+     "Summit"
+    ],
+    [
+     "Lumen Freight",
+     "Summit"
+    ]
+   ]
+  },
+  {
+   "name": "star",
+   "query": "SELECT * WHERE { ?s ont:seatCount ?n }",
+   "vars": [
+    "s",
+    "n"
+   ],
+   "rows": [
+    [
+     "https://ontosvc.example/id/ent_2c4778e98c4627d3",
+     "234"
+    ],
+    [
+     "https://ontosvc.example/id/ent_6080ae56ee6ae4f2",
+     "59"
+    ],
+    [
+     "https://ontosvc.example/id/ent_fa986fe148bc76ed",
+     "849"
+    ],
+    [
+     "https://ontosvc.example/id/ent_c0fa08f691b0f5db",
+     "481"
+    ],
+    [
+     "https://ontosvc.example/id/ent_fc5ac2e4c5f1f011",
+     "112"
+    ],
+    [
+     "https://ontosvc.example/id/ent_34bbdc26f5926f0a",
+     "404"
+    ],
+    [
+     "https://ontosvc.example/id/ent_2631830c154388bf",
+     "775"
+    ],
+    [
+     "https://ontosvc.example/id/ent_8dfe50e02aae7a94",
+     "488"
+    ]
+   ]
+  },
+  {
+   "name": "optional left open",
+   "query": "SELECT ?l ?n WHERE { ?s a ont:Organization ; rdfs:label ?l OPTIONAL { ?s ont:uses ?n } }",
+   "vars": [
+    "l",
+    "n"
+   ],
+   "rows": [
+    [
+     "Vantage Foods",
+     "https://ontosvc.example/id/ent_4c3f130967c2e9e3"
+    ],
+    [
+     "Saffron Labs",
+     "https://ontosvc.example/id/ent_5ec6500e6e65dee9"
+    ],
+    [
+     "Saffron Labs",
+     "https://ontosvc.example/id/ent_69f036399d1c0be8"
+    ],
+    [
+     "Brightwater Energy",
+     "https://ontosvc.example/id/ent_5ec6500e6e65dee9"
+    ],
+    [
+     "Pinecrest Media",
+     null
+    ],
+    [
+     "Juniper Retail",
+     "https://ontosvc.example/id/ent_9e727a421f4b0e98"
+    ],
+    [
+     "Juniper Labs",
+     null
+    ],
+    [
+     "Oakhaven Analytics",
+     null
+    ],
+    [
+     "Lumen Freight",
+     "https://ontosvc.example/id/ent_69f036399d1c0be8"
+    ]
+   ]
+  },
+  {
+   "name": "filter number",
+   "query": "SELECT ?l ?n WHERE { ?s ont:seatCount ?n ; rdfs:label ?l FILTER(?n > 200) }",
+   "vars": [
+    "l",
+    "n"
+   ],
+   "rows": [
+    [
+     "Vantage Foods",
+     "234"
+    ],
+    [
+     "Brightwater Energy",
+     "849"
+    ],
+    [
+     "Pinecrest Media",
+     "481"
+    ],
+    [
+     "Juniper Labs",
+     "404"
+    ],
+    [
+     "Oakhaven Analytics",
+     "775"
+    ],
+    [
+     "Lumen Freight",
+     "488"
+    ]
+   ]
+  },
+  {
+   "name": "filter between and not",
+   "query": "SELECT ?l WHERE { ?s ont:seatCount ?n ; rdfs:label ?l FILTER(?n >= 100 && !(?n > 500)) }",
+   "vars": [
+    "l"
+   ],
+   "rows": [
+    [
+     "Vantage Foods"
+    ],
+    [
+     "Pinecrest Media"
+    ],
+    [
+     "Juniper Retail"
+    ],
+    [
+     "Juniper Labs"
+    ],
+    [
+     "Lumen Freight"
+    ]
+   ]
+  },
+  {
+   "name": "regex",
+   "query": "SELECT ?l WHERE { ?s rdfs:label ?l FILTER regex(?l, '^j.*labs$', 'i') }",
+   "vars": [
+    "l"
+   ],
+   "rows": [
+    [
+     "Juniper Labs"
+    ]
+   ]
+  },
+  {
+   "name": "string functions",
+   "query": "SELECT ?l (UCASE(?l) AS ?u) (STRLEN(?l) AS ?n) (SUBSTR(?l, 1, 3) AS ?b) (CONCAT(?l, '!') AS ?c) WHERE { ?s a ont:Account ; rdfs:label ?l }",
+   "vars": [
+    "l",
+    "u",
+    "n",
+    "b",
+    "c"
+   ],
+   "rows": [
+    [
+     "Vantage Foods",
+     "VANTAGE FOODS",
+     "13",
+     "Van",
+     "Vantage Foods!"
+    ],
+    [
+     "Saffron Labs",
+     "SAFFRON LABS",
+     "12",
+     "Saf",
+     "Saffron Labs!"
+    ],
+    [
+     "Brightwater Energy",
+     "BRIGHTWATER ENERGY",
+     "18",
+     "Bri",
+     "Brightwater Energy!"
+    ],
+    [
+     "Pinecrest Media",
+     "PINECREST MEDIA",
+     "15",
+     "Pin",
+     "Pinecrest Media!"
+    ],
+    [
+     "Juniper Retail",
+     "JUNIPER RETAIL",
+     "14",
+     "Jun",
+     "Juniper Retail!"
+    ],
+    [
+     "Juniper Labs",
+     "JUNIPER LABS",
+     "12",
+     "Jun",
+     "Juniper Labs!"
+    ],
+    [
+     "Oakhaven Analytics",
+     "OAKHAVEN ANALYTICS",
+     "18",
+     "Oak",
+     "Oakhaven Analytics!"
+    ],
+    [
+     "Lumen Freight",
+     "LUMEN FREIGHT",
+     "13",
+     "Lum",
+     "Lumen Freight!"
+    ]
+   ]
+  },
+  {
+   "name": "starts contains replace",
+   "query": "SELECT ?l (REPLACE(?l, 'a', 'o') AS ?r) WHERE { ?s rdfs:label ?l FILTER(STRSTARTS(?l, 'S') || CONTAINS(LCASE(?l), 'food')) }",
+   "vars": [
+    "l",
+    "r"
+   ],
+   "rows": [
+    [
+     "Smart Routing",
+     "Smort Routing"
+    ],
+    [
+     "Sandbox Mode",
+     "Sondbox Mode"
+    ],
+    [
+     "Vantage Foods",
+     "Vontoge Foods"
+    ],
+    [
+     "Saffron Labs",
+     "Soffron Lobs"
+    ],
+    [
+     "Scale",
+     "Scole"
+    ],
+    [
+     "Summit",
+     "Summit"
+    ]
+   ]
+  },
+  {
+   "name": "union",
+   "query": "SELECT ?l WHERE { { ?s a ont:Feature } UNION { ?s a ont:Plan } ?s rdfs:label ?l }",
+   "vars": [
+    "l"
+   ],
+   "rows": [
+    [
+     "Bulk Export"
+    ],
+    [
+     "Live Dashboards"
+    ],
+    [
+     "Smart Routing"
+    ],
+    [
+     "Sandbox Mode"
+    ],
+    [
+     "Custom Roles"
+    ],
+    [
+     "Auto Triage"
+    ],
+    [
+     "Audit Log"
+    ],
+    [
+     "Launch"
+    ],
+    [
+     "Scale"
+    ],
+    [
+     "Apex"
+    ],
+    [
+     "Summit"
+    ]
+   ]
+  },
+  {
+   "name": "minus",
+   "query": "SELECT ?l WHERE { ?s a ont:Account ; rdfs:label ?l MINUS { ?s ont:uses ?x } }",
+   "vars": [
+    "l"
+   ],
+   "rows": [
+    [
+     "Pinecrest Media"
+    ],
+    [
+     "Juniper Labs"
+    ],
+    [
+     "Oakhaven Analytics"
+    ]
+   ]
+  },
+  {
+   "name": "not exists",
+   "query": "SELECT ?l WHERE { ?s a ont:Account ; rdfs:label ?l FILTER NOT EXISTS { ?s ont:seatCount ?x } }",
+   "vars": [
+    "l"
+   ],
+   "rows": []
+  },
+  {
+   "name": "exists",
+   "query": "SELECT ?l WHERE { ?s a ont:Account ; rdfs:label ?l FILTER EXISTS { ?s ont:uses ?x } }",
+   "vars": [
+    "l"
+   ],
+   "rows": [
+    [
+     "Vantage Foods"
+    ],
+    [
+     "Saffron Labs"
+    ],
+    [
+     "Brightwater Energy"
+    ],
+    [
+     "Juniper Retail"
+    ],
+    [
+     "Lumen Freight"
+    ]
+   ]
+  },
+  {
+   "name": "count all",
+   "query": "SELECT (COUNT(*) AS ?n) WHERE { ?s ?p ?o }",
+   "vars": [
+    "n"
+   ],
+   "rows": [
+    [
+     "2185"
+    ]
+   ]
+  },
+  {
+   "name": "group count",
+   "query": "SELECT ?c (COUNT(DISTINCT ?s) AS ?n) WHERE { ?s a ?c } GROUP BY ?c",
+   "vars": [
+    "c",
+    "n"
+   ],
+   "rows": [
+    [
+     "http://www.w3.org/2002/07/owl#DatatypeProperty",
+     "4"
+    ],
+    [
+     "http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement",
+     "119"
+    ],
+    [
+     "https://ontosvc.example/bitemporal#FactVersion",
+     "119"
+    ],
+    [
+     "https://ontosvc.example/bitemporal#ElementVersion",
+     "37"
+    ],
+    [
+     "http://www.w3.org/2002/07/owl#NamedIndividual",
+     "4"
+    ],
+    [
+     "https://ontosvc.example/review#ReviewStatus",
+     "4"
+    ],
+    [
+     "http://www.w3.org/2002/07/owl#AnnotationProperty",
+     "3"
+    ],
+    [
+     "https://ontosvc.example/ont/Feature",
+     "7"
+    ],
+    [
+     "http://www.w3.org/2002/07/owl#Class",
+     "1"
+    ],
+    [
+     "https://ontosvc.example/ont/Plan",
+     "4"
+    ],
+    [
+     "https://ontosvc.example/ont/Account",
+     "8"
+    ],
+    [
+     "https://ontosvc.example/ont/Organization",
+     "8"
+    ]
+   ]
+  },
+  {
+   "name": "sum min max",
+   "query": "SELECT (SUM(?n) AS ?sum) (MIN(?n) AS ?lo) (MAX(?n) AS ?hi) WHERE { ?s ont:seatCount ?n }",
+   "vars": [
+    "sum",
+    "lo",
+    "hi"
+   ],
+   "rows": [
+    [
+     "3402",
+     "59",
+     "849"
+    ]
+   ]
+  },
+  {
+   "name": "average",
+   "query": "SELECT (AVG(?n) AS ?a) WHERE { ?s ont:seatCount ?n }",
+   "vars": [
+    "a"
+   ],
+   "rows": [
+    [
+     "425.25"
+    ]
+   ]
+  },
+  {
+   "name": "average by plan",
+   "query": "SELECT ?p (AVG(?n) AS ?a) WHERE { ?s ont:seatCount ?n ; ont:subscribesTo/rdfs:label ?p } GROUP BY ?p",
+   "vars": [
+    "p",
+    "a"
+   ],
+   "rows": [
+    [
+     "Scale",
+     "380.6666666666666666666666667"
+    ],
+    [
+     "Apex",
+     "628"
+    ],
+    [
+     "Summit",
+     "334.6666666666666666666666667"
+    ]
+   ]
+  },
+  {
+   "name": "having",
+   "query": "SELECT ?p (COUNT(?s) AS ?n) WHERE { ?s ont:subscribesTo ?p } GROUP BY ?p HAVING(COUNT(?s) > 1)",
+   "vars": [
+    "p",
+    "n"
+   ],
+   "rows": [
+    [
+     "https://ontosvc.example/id/ent_1ac9b15032d1c15c",
+     "3"
+    ],
+    [
+     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85",
+     "2"
+    ],
+    [
+     "https://ontosvc.example/id/ent_cb8f1180d3ab6d9b",
+     "3"
+    ]
+   ]
+  },
+  {
+   "name": "aggregate of nothing",
+   "query": "SELECT (COUNT(?s) AS ?n) (SUM(?x) AS ?t) WHERE { ?s ont:nothing ?x }",
+   "vars": [
+    "n",
+    "t"
+   ],
+   "rows": [
+    [
+     "0",
+     "0"
+    ]
+   ]
+  },
+  {
+   "name": "ordered with limit",
+   "query": "SELECT ?l ?n WHERE { ?s ont:seatCount ?n ; rdfs:label ?l } ORDER BY DESC(?n) ?l LIMIT 4 OFFSET 1",
+   "vars": [
+    "l",
+    "n"
+   ],
+   "rows": [
+    [
+     "Oakhaven Analytics",
+     "775"
+    ],
+    [
+     "Lumen Freight",
+     "488"
+    ],
+    [
+     "Pinecrest Media",
+     "481"
+    ],
+    [
+     "Juniper Labs",
+     "404"
+    ]
+   ]
+  },
+  {
+   "name": "ordered by date",
+   "query": "SELECT ?f ?v WHERE { ?v bt:versionOf ?f ; bt:validFrom ?d ; bt:txFrom ?t } ORDER BY ?d ?t ?v LIMIT 25",
+   "vars": [
+    "f",
+    "v"
+   ],
+   "rows": [
+    [
+     "https://ontosvc.example/id/ass_68aba4070a23d2a0",
+     "https://ontosvc.example/id/v_b7f5827f1364b752"
+    ],
+    [
+     "https://ontosvc.example/id/ass_68aba4070a23d2a0",
+     "https://ontosvc.example/id/v_fab0b442cbd4f02f"
+    ],
+    [
+     "https://ontosvc.example/id/ass_f5fc2af3ee445697",
+     "https://ontosvc.example/id/v_844950695b1b0038"
+    ],
+    [
+     "https://ontosvc.example/id/ass_f208060d49568c8e",
+     "https://ontosvc.example/id/v_1f4dc7f68ca4d298"
+    ],
+    [
+     "https://ontosvc.example/id/ass_f208060d49568c8e",
+     "https://ontosvc.example/id/v_9a3ba0cb1c84a370"
+    ],
+    [
+     "https://ontosvc.example/id/ass_4de03704dcf3f529",
+     "https://ontosvc.example/id/v_0a919e930b3303fb"
+    ],
+    [
+     "https://ontosvc.example/id/ass_51de2ed9a7d676b6",
+     "https://ontosvc.example/id/v_96fcf55d56b353f4"
+    ],
+    [
+     "https://ontosvc.example/id/ass_bba852fcdb8a87db",
+     "https://ontosvc.example/id/v_3219a568304f4617"
+    ],
+    [
+     "https://ontosvc.example/id/ass_d077b5c3a511947d",
+     "https://ontosvc.example/id/v_60b3ec1e1dddec3c"
+    ],
+    [
+     "https://ontosvc.example/id/ass_c9530e419485c91d",
+     "https://ontosvc.example/id/v_dd9d9e097817f92b"
+    ],
+    [
+     "https://ontosvc.example/id/ass_732f7fb768fd17be",
+     "https://ontosvc.example/id/v_aefd9d753c4a5919"
+    ],
+    [
+     "https://ontosvc.example/id/ass_732f7fb768fd17be",
+     "https://ontosvc.example/id/v_c14bca29cf7e3c06"
+    ],
+    [
+     "https://ontosvc.example/id/ass_732f7fb768fd17be",
+     "https://ontosvc.example/id/v_533c8f346e9d7cc9"
+    ],
+    [
+     "https://ontosvc.example/id/ass_732f7fb768fd17be",
+     "https://ontosvc.example/id/v_ea6609be974ee5b9"
+    ],
+    [
+     "https://ontosvc.example/id/ass_b9ac2b40fda553b8",
+     "https://ontosvc.example/id/v_d9e2f134d4b5b95f"
+    ],
+    [
+     "https://ontosvc.example/id/ass_b9ac2b40fda553b8",
+     "https://ontosvc.example/id/v_6c837a87e8b9c8b1"
+    ],
+    [
+     "https://ontosvc.example/id/ass_b9ac2b40fda553b8",
+     "https://ontosvc.example/id/v_84c8d5602fa95a33"
+    ],
+    [
+     "https://ontosvc.example/id/ass_b9ac2b40fda553b8",
+     "https://ontosvc.example/id/v_e4fdd1b125f34a28"
+    ],
+    [
+     "https://ontosvc.example/id/ass_658442288470b554",
+     "https://ontosvc.example/id/v_81b9770e29208d02"
+    ],
+    [
+     "https://ontosvc.example/id/ass_658442288470b554",
+     "https://ontosvc.example/id/v_bf102903443c3aa3"
+    ],
+    [
+     "https://ontosvc.example/id/ass_658442288470b554",
+     "https://ontosvc.example/id/v_63cc1835c393c9c7"
+    ],
+    [
+     "https://ontosvc.example/id/ass_a71b4ebf46e46486",
+     "https://ontosvc.example/id/v_bba6d72256dbcaa5"
+    ],
+    [
+     "https://ontosvc.example/id/ass_72751358c2e2e930",
+     "https://ontosvc.example/id/v_8e71769135f6bc7f"
+    ],
+    [
+     "https://ontosvc.example/id/ass_72751358c2e2e930",
+     "https://ontosvc.example/id/v_3569902212125431"
+    ],
+    [
+     "https://ontosvc.example/id/ass_d80cd85fccdc8cf4",
+     "https://ontosvc.example/id/v_d2a17285b9ec3f28"
+    ]
+   ]
+  },
+  {
+   "name": "distinct",
+   "query": "SELECT DISTINCT ?p WHERE { ?s ?p ?o }",
+   "vars": [
+    "p"
+   ],
+   "rows": [
+    [
+     "https://ontosvc.example/bitemporal#confidence"
+    ],
+    [
+     "https://ontosvc.example/review#status"
+    ],
+    [
+     "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+    ],
+    [
+     "https://ontosvc.example/bitemporal#validFrom"
+    ],
+    [
+     "https://ontosvc.example/bitemporal#txFrom"
+    ],
+    [
+     "http://www.w3.org/2000/01/rdf-schema#label"
+    ],
+    [
+     "http://www.w3.org/2004/02/skos/core#definition"
+    ],
+    [
+     "https://ontosvc.example/bitemporal#state"
+    ],
+    [
+     "http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate"
+    ],
+    [
+     "http://www.w3.org/1999/02/22-rdf-syntax-ns#object"
+    ],
+    [
+     "https://ontosvc.example/ont/seatCount"
+    ],
+    [
+     "http://www.w3.org/1999/02/22-rdf-syntax-ns#subject"
+    ],
+    [
+     "https://ontosvc.example/bitemporal#txTo"
+    ],
+    [
+     "https://ontosvc.example/bitemporal#reason"
+    ],
+    [
+     "http://www.w3.org/ns/prov#wasAttributedTo"
+    ],
+    [
+     "https://ontosvc.example/bitemporal#assertionStatus"
+    ],
+    [
+     "https://ontosvc.example/bitemporal#previousVersion"
+    ],
+    [
+     "https://ontosvc.example/bitemporal#versionOf"
+    ],
+    [
+     "https://ontosvc.example/bitemporal#validTo"
+    ],
+    [
+     "http://www.w3.org/2000/01/rdf-schema#range"
+    ],
+    [
+     "http://www.w3.org/2000/01/rdf-schema#subClassOf"
+    ],
+    [
+     "https://ontosvc.example/ont/subscribesTo"
+    ],
+    [
+     "https://ontosvc.example/ont/uses"
+    ],
+    [
+     "http://www.w3.org/2000/01/rdf-schema#domain"
+    ],
+    [
+     "https://ontosvc.example/review#reviewedAt"
+    ],
+    [
+     "https://ontosvc.example/review#reviewedBy"
+    ]
+   ]
+  },
+  {
+   "name": "values",
+   "query": "SELECT ?l ?c WHERE { VALUES ?c { ont:Feature ont:Plan } ?s a ?c ; rdfs:label ?l }",
+   "vars": [
+    "l",
+    "c"
+   ],
+   "rows": [
+    [
+     "Bulk Export",
+     "https://ontosvc.example/ont/Feature"
+    ],
+    [
+     "Live Dashboards",
+     "https://ontosvc.example/ont/Feature"
+    ],
+    [
+     "Smart Routing",
+     "https://ontosvc.example/ont/Feature"
+    ],
+    [
+     "Sandbox Mode",
+     "https://ontosvc.example/ont/Feature"
+    ],
+    [
+     "Custom Roles",
+     "https://ontosvc.example/ont/Feature"
+    ],
+    [
+     "Auto Triage",
+     "https://ontosvc.example/ont/Feature"
+    ],
+    [
+     "Audit Log",
+     "https://ontosvc.example/ont/Feature"
+    ],
+    [
+     "Launch",
+     "https://ontosvc.example/ont/Plan"
+    ],
+    [
+     "Scale",
+     "https://ontosvc.example/ont/Plan"
+    ],
+    [
+     "Apex",
+     "https://ontosvc.example/ont/Plan"
+    ],
+    [
+     "Summit",
+     "https://ontosvc.example/ont/Plan"
+    ]
+   ]
+  },
+  {
+   "name": "bind and arithmetic",
+   "query": "SELECT ?l ?d ?h ?m WHERE { ?s ont:seatCount ?n ; rdfs:label ?l BIND(?n * 2 AS ?d) BIND(?n / 4 AS ?h) BIND(?n - 1.5 AS ?m) }",
+   "vars": [
+    "l",
+    "d",
+    "h",
+    "m"
+   ],
+   "rows": [
+    [
+     "Vantage Foods",
+     "468",
+     "58.5",
+     "232.5"
+    ],
+    [
+     "Saffron Labs",
+     "118",
+     "14.75",
+     "57.5"
+    ],
+    [
+     "Brightwater Energy",
+     "1698",
+     "212.25",
+     "847.5"
+    ],
+    [
+     "Pinecrest Media",
+     "962",
+     "120.25",
+     "479.5"
+    ],
+    [
+     "Juniper Retail",
+     "224",
+     "28",
+     "110.5"
+    ],
+    [
+     "Juniper Labs",
+     "808",
+     "101",
+     "402.5"
+    ],
+    [
+     "Oakhaven Analytics",
+     "1550",
+     "193.75",
+     "773.5"
+    ],
+    [
+     "Lumen Freight",
+     "976",
+     "122",
+     "486.5"
+    ]
+   ]
+  },
+  {
+   "name": "if and coalesce",
+   "query": "SELECT ?l (IF(?n > 200, 'big', 'small') AS ?k) (COALESCE(?u, 'none') AS ?x) WHERE { ?s ont:seatCount ?n ; rdfs:label ?l OPTIONAL { ?s ont:nothing ?u } }",
+   "vars": [
+    "l",
+    "k",
+    "x"
+   ],
+   "rows": [
+    [
+     "Vantage Foods",
+     "big",
+     "none"
+    ],
+    [
+     "Saffron Labs",
+     "small",
+     "none"
+    ],
+    [
+     "Brightwater Energy",
+     "big",
+     "none"
+    ],
+    [
+     "Pinecrest Media",
+     "big",
+     "none"
+    ],
+    [
+     "Juniper Retail",
+     "small",
+     "none"
+    ],
+    [
+     "Juniper Labs",
+     "big",
+     "none"
+    ],
+    [
+     "Oakhaven Analytics",
+     "big",
+     "none"
+    ],
+    [
+     "Lumen Freight",
+     "big",
+     "none"
+    ]
+   ]
+  },
+  {
+   "name": "in",
+   "query": "SELECT ?l WHERE { ?s a ?c ; rdfs:label ?l FILTER(?c IN (ont:Feature, ont:Plan)) }",
+   "vars": [
+    "l"
+   ],
+   "rows": [
+    [
+     "Bulk Export"
+    ],
+    [
+     "Live Dashboards"
+    ],
+    [
+     "Smart Routing"
+    ],
+    [
+     "Sandbox Mode"
+    ],
+    [
+     "Custom Roles"
+    ],
+    [
+     "Auto Triage"
+    ],
+    [
+     "Audit Log"
+    ],
+    [
+     "Launch"
+    ],
+    [
+     "Scale"
+    ],
+    [
+     "Apex"
+    ],
+    [
+     "Summit"
+    ]
+   ]
+  },
+  {
+   "name": "path sequence",
+   "query": "SELECT ?l WHERE { ?s ont:subscribesTo/rdfs:label ?l }",
+   "vars": [
+    "l"
+   ],
+   "rows": [
+    [
+     "Scale"
+    ],
+    [
+     "Scale"
+    ],
+    [
+     "Scale"
+    ],
+    [
+     "Apex"
+    ],
+    [
+     "Apex"
+    ],
+    [
+     "Summit"
+    ],
+    [
+     "Summit"
+    ],
+    [
+     "Summit"
+    ]
+   ]
+  },
+  {
+   "name": "path inverse",
+   "query": "SELECT ?l ?o WHERE { ?p ^ont:subscribesTo/rdfs:label ?l . ?p rdfs:label ?o }",
+   "vars": [
+    "l",
+    "o"
+   ],
+   "rows": [
+    [
+     "Vantage Foods",
+     "Scale"
+    ],
+    [
+     "Saffron Labs",
+     "Scale"
+    ],
+    [
+     "Brightwater Energy",
+     "Scale"
+    ],
+    [
+     "Pinecrest Media",
+     "Apex"
+    ],
+    [
+     "Oakhaven Analytics",
+     "Apex"
+    ],
+    [
+     "Juniper Retail",
+     "Summit"
+    ],
+    [
+     "Juniper Labs",
+     "Summit"
+    ],
+    [
+     "Lumen Freight",
+     "Summit"
+    ]
+   ]
+  },
+  {
+   "name": "path alternative",
+   "query": "SELECT ?l ?o WHERE { ?s rdfs:label ?l ; (ont:subscribesTo|ont:uses)/rdfs:label ?o }",
+   "vars": [
+    "l",
+    "o"
+   ],
+   "rows": [
+    [
+     "Vantage Foods",
+     "Scale"
+    ],
+    [
+     "Saffron Labs",
+     "Scale"
+    ],
+    [
+     "Brightwater Energy",
+     "Scale"
+    ],
+    [
+     "Pinecrest Media",
+     "Apex"
+    ],
+    [
+     "Oakhaven Analytics",
+     "Apex"
+    ],
+    [
+     "Juniper Retail",
+     "Summit"
+    ],
+    [
+     "Juniper Labs",
+     "Summit"
+    ],
+    [
+     "Lumen Freight",
+     "Summit"
+    ],
+    [
+     "Vantage Foods",
+     "Sandbox Mode"
+    ],
+    [
+     "Saffron Labs",
+     "Audit Log"
+    ],
+    [
+     "Brightwater Energy",
+     "Audit Log"
+    ],
+    [
+     "Saffron Labs",
+     "Custom Roles"
+    ],
+    [
+     "Lumen Freight",
+     "Custom Roles"
+    ],
+    [
+     "Juniper Retail",
+     "Live Dashboards"
+    ]
+   ]
+  },
+  {
+   "name": "path one or more",
+   "query": "SELECT ?a ?b WHERE { ?a rdfs:subClassOf+ ?b }",
+   "vars": [
+    "a",
+    "b"
+   ],
+   "rows": [
+    [
+     "https://ontosvc.example/ont/Account/v/v_bc3959086ab319e4",
+     "https://ontosvc.example/ont/Organization"
+    ],
+    [
+     "https://ontosvc.example/ont/Competitor/v/v_af277a4d7bb99ef4",
+     "https://ontosvc.example/ont/Organization"
+    ],
+    [
+     "https://ontosvc.example/ont/Bug/v/v_6c073fe117d41dd4",
+     "https://ontosvc.example/ont/Issue"
+    ],
+    [
+     "https://ontosvc.example/ont/FeatureRequest/v/v_d7fef7de7e08bb34",
+     "https://ontosvc.example/ont/Issue"
+    ],
+    [
+     "https://ontosvc.example/ont/Outage/v/v_58e9dc82a1f27e75",
+     "https://ontosvc.example/ont/Issue"
+    ],
+    [
+     "https://ontosvc.example/ont/Contact/v/v_117a8562b7796abe",
+     "https://ontosvc.example/ont/Person"
+    ],
+    [
+     "https://ontosvc.example/ont/SupportAgent/v/v_017fc407ee16fbb4",
+     "https://ontosvc.example/ont/Person"
+    ],
+    [
+     "https://ontosvc.example/ont/Integration/v/v_7867570b2a3e37a5",
+     "https://ontosvc.example/ont/Feature"
+    ]
+   ]
+  },
+  {
+   "name": "path zero or more",
+   "query": "SELECT ?b WHERE { id:ent_2631830c154388bf (ont:subscribesTo|ont:uses|^ont:uses)* ?b }",
+   "vars": [
+    "b"
+   ],
+   "rows": [
+    [
+     "https://ontosvc.example/id/ent_2631830c154388bf"
+    ],
+    [
+     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85"
+    ]
+   ]
+  },
+  {
+   "name": "path zero or one",
+   "query": "SELECT ?x ?l WHERE { ?x a ont:Account ; ont:subscribesTo?/rdfs:label ?l }",
+   "vars": [
+    "x",
+    "l"
+   ],
+   "rows": [
+    [
+     "https://ontosvc.example/id/ent_2c4778e98c4627d3",
+     "Vantage Foods"
+    ],
+    [
+     "https://ontosvc.example/id/ent_2c4778e98c4627d3",
+     "Scale"
+    ],
+    [
+     "https://ontosvc.example/id/ent_6080ae56ee6ae4f2",
+     "Saffron Labs"
+    ],
+    [
+     "https://ontosvc.example/id/ent_6080ae56ee6ae4f2",
+     "Scale"
+    ],
+    [
+     "https://ontosvc.example/id/ent_fa986fe148bc76ed",
+     "Brightwater Energy"
+    ],
+    [
+     "https://ontosvc.example/id/ent_fa986fe148bc76ed",
+     "Scale"
+    ],
+    [
+     "https://ontosvc.example/id/ent_c0fa08f691b0f5db",
+     "Pinecrest Media"
+    ],
+    [
+     "https://ontosvc.example/id/ent_c0fa08f691b0f5db",
+     "Apex"
+    ],
+    [
+     "https://ontosvc.example/id/ent_fc5ac2e4c5f1f011",
+     "Juniper Retail"
+    ],
+    [
+     "https://ontosvc.example/id/ent_fc5ac2e4c5f1f011",
+     "Summit"
+    ],
+    [
+     "https://ontosvc.example/id/ent_34bbdc26f5926f0a",
+     "Juniper Labs"
+    ],
+    [
+     "https://ontosvc.example/id/ent_34bbdc26f5926f0a",
+     "Summit"
+    ],
+    [
+     "https://ontosvc.example/id/ent_2631830c154388bf",
+     "Oakhaven Analytics"
+    ],
+    [
+     "https://ontosvc.example/id/ent_2631830c154388bf",
+     "Apex"
+    ],
+    [
+     "https://ontosvc.example/id/ent_8dfe50e02aae7a94",
+     "Lumen Freight"
+    ],
+    [
+     "https://ontosvc.example/id/ent_8dfe50e02aae7a94",
+     "Summit"
+    ]
+   ]
+  },
+  {
+   "name": "path negated",
+   "query": "SELECT ?s ?o WHERE { ?s !(rdf:type|rdfs:label|ont:seatCount) ?o . ?s a ont:Account }",
+   "vars": [
+    "s",
+    "o"
+   ],
+   "rows": [
+    [
+     "https://ontosvc.example/id/ent_2c4778e98c4627d3",
+     "https://ontosvc.example/id/ent_1ac9b15032d1c15c"
+    ],
+    [
+     "https://ontosvc.example/id/ent_2c4778e98c4627d3",
+     "https://ontosvc.example/id/ent_4c3f130967c2e9e3"
+    ],
+    [
+     "https://ontosvc.example/id/ent_2c4778e98c4627d3",
+     "https://ontosvc.example/review#UNREVIEWED"
+    ],
+    [
+     "https://ontosvc.example/id/ent_6080ae56ee6ae4f2",
+     "https://ontosvc.example/id/ent_1ac9b15032d1c15c"
+    ],
+    [
+     "https://ontosvc.example/id/ent_6080ae56ee6ae4f2",
+     "https://ontosvc.example/id/ent_5ec6500e6e65dee9"
+    ],
+    [
+     "https://ontosvc.example/id/ent_6080ae56ee6ae4f2",
+     "https://ontosvc.example/id/ent_69f036399d1c0be8"
+    ],
+    [
+     "https://ontosvc.example/id/ent_6080ae56ee6ae4f2",
+     "https://ontosvc.example/review#UNREVIEWED"
+    ],
+    [
+     "https://ontosvc.example/id/ent_fa986fe148bc76ed",
+     "https://ontosvc.example/id/ent_1ac9b15032d1c15c"
+    ],
+    [
+     "https://ontosvc.example/id/ent_fa986fe148bc76ed",
+     "https://ontosvc.example/id/ent_5ec6500e6e65dee9"
+    ],
+    [
+     "https://ontosvc.example/id/ent_fa986fe148bc76ed",
+     "https://ontosvc.example/review#UNREVIEWED"
+    ],
+    [
+     "https://ontosvc.example/id/ent_c0fa08f691b0f5db",
+     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85"
+    ],
+    [
+     "https://ontosvc.example/id/ent_c0fa08f691b0f5db",
+     "https://ontosvc.example/review#UNREVIEWED"
+    ],
+    [
+     "https://ontosvc.example/id/ent_fc5ac2e4c5f1f011",
+     "https://ontosvc.example/id/ent_cb8f1180d3ab6d9b"
+    ],
+    [
+     "https://ontosvc.example/id/ent_fc5ac2e4c5f1f011",
+     "https://ontosvc.example/id/ent_9e727a421f4b0e98"
+    ],
+    [
+     "https://ontosvc.example/id/ent_fc5ac2e4c5f1f011",
+     "https://ontosvc.example/review#UNREVIEWED"
+    ],
+    [
+     "https://ontosvc.example/id/ent_34bbdc26f5926f0a",
+     "https://ontosvc.example/id/ent_cb8f1180d3ab6d9b"
+    ],
+    [
+     "https://ontosvc.example/id/ent_34bbdc26f5926f0a",
+     "https://ontosvc.example/review#UNREVIEWED"
+    ],
+    [
+     "https://ontosvc.example/id/ent_2631830c154388bf",
+     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85"
+    ],
+    [
+     "https://ontosvc.example/id/ent_2631830c154388bf",
+     "https://ontosvc.example/review#UNREVIEWED"
+    ],
+    [
+     "https://ontosvc.example/id/ent_8dfe50e02aae7a94",
+     "https://ontosvc.example/id/ent_cb8f1180d3ab6d9b"
+    ],
+    [
+     "https://ontosvc.example/id/ent_8dfe50e02aae7a94",
+     "https://ontosvc.example/id/ent_69f036399d1c0be8"
+    ],
+    [
+     "https://ontosvc.example/id/ent_8dfe50e02aae7a94",
+     "https://ontosvc.example/review#UNREVIEWED"
+    ]
+   ]
+  },
+  {
+   "name": "terms",
+   "query": "SELECT DISTINCT ?k WHERE { ?s ?p ?o BIND(IF(isIRI(?o), 'iri', STR(DATATYPE(?o))) AS ?k) }",
+   "vars": [
+    "k"
+   ],
+   "rows": [
+    [
+     "http://www.w3.org/2001/XMLSchema#double"
+    ],
+    [
+     "iri"
+    ],
+    [
+     "http://www.w3.org/2001/XMLSchema#date"
+    ],
+    [
+     "http://www.w3.org/2001/XMLSchema#dateTime"
+    ],
+    [
+     "http://www.w3.org/2001/XMLSchema#string"
+    ],
+    [
+     "http://www.w3.org/2001/XMLSchema#integer"
+    ]
+   ]
+  },
+  {
+   "name": "str and iri",
+   "query": "SELECT ?s WHERE { ?s a ont:Plan FILTER(STRSTARTS(STR(?s), 'https://ontosvc.example/id/ent_')) }",
+   "vars": [
+    "s"
+   ],
+   "rows": [
+    [
+     "https://ontosvc.example/id/ent_c3f084c3756d758a"
+    ],
+    [
+     "https://ontosvc.example/id/ent_1ac9b15032d1c15c"
+    ],
+    [
+     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85"
+    ],
+    [
+     "https://ontosvc.example/id/ent_cb8f1180d3ab6d9b"
+    ]
+   ]
+  },
+  {
+   "name": "string equality",
+   "query": "SELECT ?s WHERE { ?s rdfs:label 'Juniper Labs' }",
+   "vars": [
+    "s"
+   ],
+   "rows": [
+    [
+     "https://ontosvc.example/id/ent_34bbdc26f5926f0a"
+    ]
+   ]
+  },
+  {
+   "name": "number equality",
+   "query": "SELECT ?s WHERE { ?s ont:seatCount 404 }",
+   "vars": [
+    "s"
+   ],
+   "rows": [
+    [
+     "https://ontosvc.example/id/ent_34bbdc26f5926f0a"
+    ]
+   ]
+  },
+  {
+   "name": "ask yes",
+   "query": "ASK { ?s ont:subscribesTo ?o }",
+   "ask": true
+  },
+  {
+   "name": "ask no",
+   "query": "ASK { ?s ont:nothing ?o }",
+   "ask": false
+  },
+  {
+   "name": "ask filter",
+   "query": "ASK { ?s ont:seatCount ?n FILTER(?n > 100000) }",
+   "ask": false
+  },
+  {
+   "name": "true on a day as believed now",
+   "query": "SELECT ?s ?o WHERE { ?v a bt:FactVersion ; rdf:subject ?s ; rdf:object ?o ; rdf:predicate ont:subscribesTo ; bt:validFrom ?f . OPTIONAL { ?v bt:validTo ?t } FILTER NOT EXISTS { ?v bt:txTo ?x } FILTER(?f <= '2026-04-01'^^xsd:date && (!bound(?t) || ?t > '2026-04-01'^^xsd:date)) }",
+   "vars": [
+    "s",
+    "o"
+   ],
+   "rows": [
+    [
+     "https://ontosvc.example/id/ent_fc5ac2e4c5f1f011",
+     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85"
+    ],
+    [
+     "https://ontosvc.example/id/ent_34bbdc26f5926f0a",
+     "https://ontosvc.example/id/ent_c3f084c3756d758a"
+    ],
+    [
+     "https://ontosvc.example/id/ent_2631830c154388bf",
+     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85"
+    ],
+    [
+     "https://ontosvc.example/id/ent_c0fa08f691b0f5db",
+     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85"
+    ]
+   ]
+  },
+  {
+   "name": "true on a day as believed then",
+   "query": "SELECT ?s ?o WHERE { ?v a bt:FactVersion ; rdf:subject ?s ; rdf:object ?o ; rdf:predicate ont:subscribesTo ; bt:validFrom ?f ; bt:txFrom ?a . OPTIONAL { ?v bt:validTo ?t } OPTIONAL { ?v bt:txTo ?b } FILTER(?f <= '2026-03-20'^^xsd:date && (!bound(?t) || ?t > '2026-03-20'^^xsd:date) && ?a <= '2026-04-01T00:00:00Z'^^xsd:dateTime && (!bound(?b) || ?b > '2026-04-01T00:00:00Z'^^xsd:dateTime)) }",
+   "vars": [
+    "s",
+    "o"
+   ],
+   "rows": [
+    [
+     "https://ontosvc.example/id/ent_2631830c154388bf",
+     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85"
+    ],
+    [
+     "https://ontosvc.example/id/ent_fc5ac2e4c5f1f011",
+     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85"
+    ],
+    [
+     "https://ontosvc.example/id/ent_34bbdc26f5926f0a",
+     "https://ontosvc.example/id/ent_c3f084c3756d758a"
+    ]
+   ]
+  },
+  {
+   "name": "facts whose end was changed",
+   "query": "SELECT ?f (COUNT(DISTINCT ?t) AS ?n) WHERE { ?v bt:versionOf ?f ; bt:validTo ?t } GROUP BY ?f HAVING(COUNT(DISTINCT ?t) > 1)",
+   "vars": [
+    "f",
+    "n"
+   ],
+   "rows": [
+    [
+     "https://ontosvc.example/id/ass_71e636cd7c9a46e0",
+     "2"
+    ],
+    [
+     "https://ontosvc.example/id/ass_b9ac2b40fda553b8",
+     "2"
+    ],
+    [
+     "https://ontosvc.example/id/ass_732f7fb768fd17be",
+     "2"
+    ]
+   ]
+  },
+  {
+   "name": "who wrote what",
+   "query": "SELECT ?w (COUNT(?v) AS ?n) WHERE { ?v a bt:FactVersion ; prov:wasAttributedTo ?w } GROUP BY ?w",
+   "vars": [
+    "w",
+    "n"
+   ],
+   "rows": [
+    [
+     "agent:population",
+     "88"
+    ],
+    [
+     "agent:pipeline",
+     "30"
+    ],
+    [
+     "human:George",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "confidence",
+   "query": "SELECT ?v ?c WHERE { ?v bt:confidence ?c FILTER(?c < 0.8) } ",
+   "vars": [
+    "v",
+    "c"
+   ],
+   "rows": [
+    [
+     "https://ontosvc.example/id/v_2be803d6d84530a5",
+     "0.765"
+    ],
+    [
+     "https://ontosvc.example/id/v_72adf42021879c29",
+     "0.765"
+    ],
+    [
+     "https://ontosvc.example/id/v_844950695b1b0038",
+     "0.765"
+    ],
+    [
+     "https://ontosvc.example/id/v_8afb5d8d8292d8e7",
+     "0.765"
+    ],
+    [
+     "https://ontosvc.example/id/v_b453edb8ec30be78",
+     "0.765"
+    ],
+    [
+     "https://ontosvc.example/id/v_bbd77b70a110180d",
+     "0.765"
+    ],
+    [
+     "https://ontosvc.example/id/v_eac925c8c392dc8e",
+     "0.765"
+    ],
+    [
+     "https://ontosvc.example/id/v_fab0b442cbd4f02f",
+     "0.765"
+    ],
+    [
+     "https://ontosvc.example/id/v_24efc28af119f4ca",
+     "0.765"
+    ],
+    [
+     "https://ontosvc.example/id/v_2c2547c21548e3f7",
+     "0.765"
+    ],
+    [
+     "https://ontosvc.example/id/v_3429e6f633fbf917",
+     "0.765"
+    ],
+    [
+     "https://ontosvc.example/id/v_77c7d4d238eaabb7",
+     "0.765"
+    ],
+    [
+     "https://ontosvc.example/id/v_90c63fcf8682cf11",
+     "0.765"
+    ],
+    [
+     "https://ontosvc.example/id/v_912d2ebdd04adb99",
+     "0.765"
+    ],
+    [
+     "https://ontosvc.example/id/v_a2f515399196a28e",
+     "0.765"
+    ],
+    [
+     "https://ontosvc.example/id/v_aefd9d753c4a5919",
+     "0.765"
+    ],
+    [
+     "https://ontosvc.example/id/v_b7f5827f1364b752",
+     "0.765"
+    ],
+    [
+     "https://ontosvc.example/id/v_d2a17285b9ec3f28",
+     "0.765"
+    ],
+    [
+     "https://ontosvc.example/id/v_672a3ebe3f52b553",
+     "0.72"
+    ],
+    [
+     "https://ontosvc.example/id/v_81b9770e29208d02",
+     "0.72"
+    ],
+    [
+     "https://ontosvc.example/id/v_d9e2f134d4b5b95f",
+     "0.72"
+    ],
+    [
+     "https://ontosvc.example/id/v_e20daf80ecb294f2",
+     "0.72"
+    ]
+   ]
+  },
+  {
+   "name": "average confidence",
+   "query": "SELECT ?p (AVG(?c) AS ?a) WHERE { ?v rdf:predicate ?p ; bt:confidence ?c } GROUP BY ?p",
+   "vars": [
+    "p",
+    "a"
+   ],
+   "rows": [
+    [
+     "https://ontosvc.example/ont/seatCount",
+     "0.8145454545454545"
+    ],
+    [
+     "https://ontosvc.example/ont/subscribesTo",
+     "0.86151"
+    ],
+    [
+     "https://ontosvc.example/ont/uses",
+     "0.8205428571428574"
+    ]
+   ]
+  },
+  {
+   "name": "year and month",
+   "query": "SELECT ?y ?m (COUNT(?v) AS ?n) WHERE { ?v bt:txFrom ?t BIND(YEAR(?t) AS ?y) BIND(MONTH(?t) AS ?m) } GROUP BY ?y ?m",
+   "vars": [
+    "y",
+    "m",
+    "n"
+   ],
+   "rows": [
+    [
+     "2026",
+     "9",
+     "9"
+    ],
+    [
+     "2026",
+     "4",
+     "25"
+    ],
+    [
+     "2026",
+     "12",
+     "12"
+    ],
+    [
+     "2026",
+     "2",
+     "17"
+    ],
+    [
+     "2026",
+     "5",
+     "17"
+    ],
+    [
+     "2026",
+     "6",
+     "14"
+    ],
+    [
+     "2026",
+     "7",
+     "12"
+    ],
+    [
+     "2026",
+     "8",
+     "3"
+    ],
+    [
+     "2026",
+     "3",
+     "10"
+    ],
+    [
+     "2026",
+     "1",
+     "37"
+    ]
+   ]
+  },
+  {
+   "name": "group concat",
+   "query": "SELECT ?s (GROUP_CONCAT(?l; separator=', ') AS ?ls) WHERE { ?s a ont:Plan ; rdfs:label ?l } GROUP BY ?s",
+   "vars": [
+    "s",
+    "ls"
+   ],
+   "rows": [
+    [
+     "https://ontosvc.example/id/ent_c3f084c3756d758a",
+     "Launch"
+    ],
+    [
+     "https://ontosvc.example/id/ent_1ac9b15032d1c15c",
+     "Scale"
+    ],
+    [
+     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85",
+     "Apex"
+    ],
+    [
+     "https://ontosvc.example/id/ent_cb8f1180d3ab6d9b",
+     "Summit"
+    ]
+   ]
+  },
+  {
+   "name": "definitions",
+   "query": "SELECT ?c ?l WHERE { ?v a bt:ElementVersion ; bt:versionOf ?c ; rdfs:label ?l ; bt:state 'accepted' }",
+   "vars": [
+    "c",
+    "l"
+   ],
+   "rows": [
+    [
+     "https://ontosvc.example/ont/Account",
+     "account"
+    ],
+    [
+     "https://ontosvc.example/ont/Bug",
+     "bug"
+    ],
+    [
+     "https://ontosvc.example/ont/Competitor",
+     "competitor"
+    ],
+    [
+     "https://ontosvc.example/ont/Contact",
+     "contact"
+    ],
+    [
+     "https://ontosvc.example/ont/Feature",
+     "feature"
+    ],
+    [
+     "https://ontosvc.example/ont/FeatureRequest",
+     "feature request"
+    ],
+    [
+     "https://ontosvc.example/ont/Integration",
+     "integration"
+    ],
+    [
+     "https://ontosvc.example/ont/Issue",
+     "issue"
+    ],
+    [
+     "https://ontosvc.example/ont/Organization",
+     "organization"
+    ],
+    [
+     "https://ontosvc.example/ont/Outage",
+     "outage"
+    ],
+    [
+     "https://ontosvc.example/ont/Person",
+     "person"
+    ],
+    [
+     "https://ontosvc.example/ont/Plan",
+     "plan"
+    ],
+    [
+     "https://ontosvc.example/ont/Region",
+     "region"
+    ],
+    [
+     "https://ontosvc.example/ont/SupportAgent",
+     "support agent"
+    ],
+    [
+     "https://ontosvc.example/ont/Team",
+     "team"
+    ],
+    [
+     "https://ontosvc.example/ont/Ticket",
+     "ticket"
+    ],
+    [
+     "https://ontosvc.example/ont/affects",
+     "affects"
+    ],
+    [
+     "https://ontosvc.example/ont/assignedTo",
+     "assigned to"
+    ],
+    [
+     "https://ontosvc.example/ont/concerns",
+     "concerns"
+    ],
+    [
+     "https://ontosvc.example/ont/contractValue",
+     "annual contract value"
+    ],
+    [
+     "https://ontosvc.example/ont/email",
+     "email"
+    ],
+    [
+     "https://ontosvc.example/ont/evaluates",
+     "evaluates"
+    ],
+    [
+     "https://ontosvc.example/ont/jobTitle",
+     "job title"
+    ],
+    [
+     "https://ontosvc.example/ont/locatedIn",
+     "located in"
+    ],
+    [
+     "https://ontosvc.example/ont/memberOf",
+     "member of"
+    ],
+    [
+     "https://ontosvc.example/ont/monthlyPrice",
+     "monthly price"
+    ],
+    [
+     "https://ontosvc.example/ont/openedOn",
+     "opened on"
+    ],
+    [
+     "https://ontosvc.example/ont/owns",
+     "owns"
+    ],
+    [
+     "https://ontosvc.example/ont/priority",
+     "priority"
+    ],
+    [
+     "https://ontosvc.example/ont/raisedBy",
+     "raised by"
+    ],
+    [
+     "https://ontosvc.example/ont/renewalDate",
+     "renewal date"
+    ],
+    [
+     "https://ontosvc.example/ont/seatCount",
+     "seat count"
+    ],
+    [
+     "https://ontosvc.example/ont/severity",
+     "severity"
+    ],
+    [
+     "https://ontosvc.example/ont/status",
+     "status"
+    ],
+    [
+     "https://ontosvc.example/ont/subscribesTo",
+     "subscribes to"
+    ],
+    [
+     "https://ontosvc.example/ont/uses",
+     "uses"
+    ],
+    [
+     "https://ontosvc.example/ont/worksFor",
+     "works for"
+    ]
+   ]
+  },
+  {
+   "name": "rounding",
+   "query": "SELECT ?n (ROUND(?n / 7) AS ?r) (FLOOR(?n / 7) AS ?f) (CEIL(?n / 7) AS ?c) (ABS(0 - ?n) AS ?a) WHERE { ?s ont:seatCount ?n }",
+   "vars": [
+    "n",
+    "r",
+    "f",
+    "c",
+    "a"
+   ],
+   "rows": [
+    [
+     "234",
+     "33",
+     "33",
+     "34",
+     "234"
+    ],
+    [
+     "59",
+     "8",
+     "8",
+     "9",
+     "59"
+    ],
+    [
+     "849",
+     "121",
+     "121",
+     "122",
+     "849"
+    ],
+    [
+     "481",
+     "69",
+     "68",
+     "69",
+     "481"
+    ],
+    [
+     "112",
+     "16",
+     "16",
+     "16",
+     "112"
+    ],
+    [
+     "404",
+     "58",
+     "57",
+     "58",
+     "404"
+    ],
+    [
+     "775",
+     "111",
+     "110",
+     "111",
+     "775"
+    ],
+    [
+     "488",
+     "70",
+     "69",
+     "70",
+     "488"
+    ]
+   ]
+  },
+  {
+   "name": "cast",
+   "query": "SELECT ?s (xsd:string(?n) AS ?t) (xsd:decimal(?n) AS ?d) WHERE { ?s ont:seatCount ?n }",
+   "vars": [
+    "s",
+    "t",
+    "d"
+   ],
+   "rows": [
+    [
+     "https://ontosvc.example/id/ent_2c4778e98c4627d3",
+     "234",
+     "234"
+    ],
+    [
+     "https://ontosvc.example/id/ent_6080ae56ee6ae4f2",
+     "59",
+     "59"
+    ],
+    [
+     "https://ontosvc.example/id/ent_fa986fe148bc76ed",
+     "849",
+     "849"
+    ],
+    [
+     "https://ontosvc.example/id/ent_c0fa08f691b0f5db",
+     "481",
+     "481"
+    ],
+    [
+     "https://ontosvc.example/id/ent_fc5ac2e4c5f1f011",
+     "112",
+     "112"
+    ],
+    [
+     "https://ontosvc.example/id/ent_34bbdc26f5926f0a",
+     "404",
+     "404"
+    ],
+    [
+     "https://ontosvc.example/id/ent_2631830c154388bf",
+     "775",
+     "775"
+    ],
+    [
+     "https://ontosvc.example/id/ent_8dfe50e02aae7a94",
+     "488",
+     "488"
+    ]
+   ]
+  },
+  {
+   "name": "error leaves it open",
+   "query": "SELECT ?l (?l * 2 AS ?x) WHERE { ?s a ont:Plan ; rdfs:label ?l }",
+   "vars": [
+    "l",
+    "x"
+   ],
+   "rows": [
+    [
+     "Launch",
+     null
+    ],
+    [
+     "Scale",
+     null
+    ],
+    [
+     "Apex",
+     null
+    ],
+    [
+     "Summit",
+     null
+    ]
+   ]
+  }
+ ]
+}

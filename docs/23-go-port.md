@@ -1,6 +1,6 @@
 # 23. The Go port
 
-Argus core is moving from Python to Go. George asked for it on 21 December 2026, along with three things that go with it. First, core is split into domains that talk to each other only through protobuf contracts over gRPC. Second, the ontology registry becomes a Postgres-backed OWL and SHACL service. Third, everything that can move to Go does. The port happens in two phases. Phase 1 ports today's behaviour, unchanged, and ships it. Phase 2 adds the registry's new reasoning on top: entailment, part-of questions such as "is A a component of B", explanations and why-not. It is built, except for SPARQL: see [24, the reasoner](24-reasoner.md).
+Argus core is moving from Python to Go. George asked for it on 21 December 2026, along with three things that go with it. First, core is split into domains that talk to each other only through protobuf contracts over gRPC. Second, the ontology registry becomes a Postgres-backed OWL and SHACL service. Third, everything that can move to Go does. The port happens in two phases. Phase 1 ports today's behaviour, unchanged, and ships it. Phase 2 adds the registry's new reasoning on top: entailment, part-of questions such as "is A a component of B", explanations and why-not. It is built: see [24, the reasoner](24-reasoner.md).
 
 This doc covers the foundations every domain builds on, the contracts, and how the port is accepted. The Python package stays the reference until every domain is ported and the acceptance checks below pass. Then it is deleted.
 
@@ -69,7 +69,7 @@ err = srv.Serve(ctx, ":8000")
 ```
 
 - **`Handler`** serves gRPC, gRPC-Web, Connect JSON, the REST API, the workbench, `/mcp`, `/healthz` and `/readyz` as one `http.Handler`. Every answer carries a request id, and `argus.http.*` is measured by route.
-- **`/mcp`** serves the 11 agent tools over MCP (stateless streamable HTTP). `argus mcp` serves the same tools on standard input and output. Both use the official Go SDK.
+- **`/mcp`** serves the 22 agent tools over MCP (stateless streamable HTTP). `argus mcp` serves the same tools on standard input and output. Both use the official Go SDK.
 - **`Relay`** follows the version log of every scope the database has served, so writes reach a shared index within about a second.
 - **`Migrate`** applies every schema's migrations, and `Schemas` names the schemas.
 - **`Queue`**, **`Work`** and **`ReadFile`** are the background work: the jobs table, core's own jobs, and reading a file inside someone else's job.
@@ -240,11 +240,22 @@ After this PR, the domains are ported in parallel, one PR each. A domain is done
 
 The Python package is deleted only after every domain passes.
 
+## SPARQL
+
+`POST /temporal/sparql`, the agent tool `sparql` and `POST /competency-questions/run` answer SPARQL questions over the knowledge base. The engine is [goRDFlib](https://github.com/tggo/goRDFlib) v0.11.0 (BSD 3-Clause, a Go port of rdflib), used only by `internal/registry/sparql`.
+
+[![Diagram: How a SPARQL question is answered](diagrams/23-go-port/09-sparql.svg)](diagrams/23-go-port/09-sparql.d2)
+
+- **What a question reads.** The facts that hold at `valid_at` as believed at `tx_at`. With `history`, every version of every fact as well, as a statement with both of its intervals.
+- **What is refused.** Everything but `SELECT` and `ASK`, and also `FROM` and `SERVICE`, so a question can never make the server call another address. A question that runs longer than 20 seconds or needs more than 1,000,000 intermediate results is refused with that reason.
+- **How it is checked.** 53 questions over a demo graph of 2,185 statements give the same answers as rdflib 7.6.0 (`internal/registry/sparql/testdata`, recorded by `record.py`). One more differs because rdflib is wrong there: for a grouped subquery joined to a pattern it keeps rows the subquery has no answer for. `TestSubquery` holds the right answer.
+- **Different from Python.** `ASK` works as a competency question, with the answer `true` or `false`, and in the agent tool. The agent tool also returns `vars`.
+
 ## Where the port stands
 
 `argus demo` seeds the same data sets as `ontosvc demo` (`--domain saas_support | insurance_claims | knowledge | temporal`, and `--backdate` for the temporal one). The 12 browser suites run against it in CI (`tools/ui-suites.sh`, one fresh Postgres database per suite).
 
-The gateway serves 158 of the 160 routes in `contracts/ui-api.openapi.json`. The two that are left, `POST /temporal/sparql` and `POST /competency-questions/run`, need a SPARQL engine. No screen uses them, but the Python package stays until they are served or dropped on purpose. Competency questions can already be stored and listed.
+The gateway serves all 160 routes in `contracts/ui-api.openapi.json`, and every agent tool in `contracts/agent-tools.json` but `propose_edit`: agents only read over MCP.
 
 Known differences in what is served:
 
