@@ -336,6 +336,7 @@ func (q *Store) Listen(ctx context.Context, wake func(kind string)) error {
 	q.nextL++
 	q.listeners[id] = wake
 	q.mu.Unlock()
+	wake("")
 	<-ctx.Done()
 	q.mu.Lock()
 	delete(q.listeners, id)

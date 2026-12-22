@@ -1,0 +1,65 @@
+// The diagrams of docs/quality.md: what is measured, and the scores next to published ones.
+package main
+
+import (
+	"fmt"
+
+	"github.com/gstamatakis95/argus-core/tools/draw"
+)
+
+// tiers shows the five things that are measured.
+func tiers() *canvas {
+	c := draw.New(960, 320, "The five things that are measured")
+	c.Shape(30, 30, 900, 62, draw.Source, "gold")
+	c.Text(50, 67, draw.Strong, "Texts with known answers")
+	c.Text(260, 67, draw.Body, "Argus never sees the answers. A test compares them with what it found.")
+	for i, t := range [][2]string{
+		{"Ontology", "Did it find the right kinds and links?"},
+		{"Facts", "Are they right, and are any missing?"},
+		{"Logic", "Do they fit the ontology's rules?"},
+		{"Receipts", "Does the quote really say it?"},
+		{"Effort", "How much is left for a person to fix?"},
+	} {
+		x := 30 + float64(i)*184
+		c.Box(x, 134, 164, 96, draw.Agent, t[0], t[1])
+		c.Down("", pt{X: x + 82, Y: 92}, 134)
+		c.Down("", pt{X: x + 82, Y: 230}, 262)
+	}
+	c.Box(30, 262, 900, 36, draw.Store, "21 gates. If a hard one fails, the change is not merged.")
+	return c
+}
+
+// published compares Argus with the best comparable published result on each public benchmark.
+func published() *canvas {
+	c := draw.New(960, 470, "Argus next to the best comparable published result on public benchmarks")
+	c.Bar(330, 34, 14, 14, draw.Agent)
+	c.Text(352, 46, draw.Body, "Argus")
+	c.Bar(430, 34, 14, 14, draw.Plain)
+	c.Text(452, 46, draw.Body, "best published system that was not trained on the benchmark")
+	rows := []struct {
+		name, what  string
+		ours, other float64
+	}{
+		{"Schema-Guided Dialogue", "values in a conversation", 0.812, 0.488},
+		{"Text2KGBench", "facts from sentences", 0.417, 0.300},
+		{"Re-DocRED", "links in documents", 0.267, 0.186},
+		{"DialogRE", "links in a dialogue", 0.660, 0.749},
+		{"LLMs4OL, MatOnto", "a hierarchy of materials", 0.586, 0.662},
+		{"Schema-Guided Dialogue", "the ontology of a conversation", 0.6751, 0.8451},
+	}
+	for i, r := range rows {
+		y := 78 + float64(i)*62
+		c.Text(30, y+16, draw.Strong, r.name)
+		c.Text(30, y+36, draw.Small, r.what)
+		for j, v := range []float64{r.ours, r.other} {
+			tone := draw.Agent
+			if j == 1 {
+				tone = draw.Plain
+			}
+			c.Bar(330, y+float64(j)*22, v*520, 18, tone)
+			c.Text(338+v*520, y+14+float64(j)*22, draw.Small, fmt.Sprintf("%.2f", v))
+		}
+	}
+	c.Text(330, 456, draw.Small, "F1 score, where 1.00 is perfect. Test methods differ, so read these as rough sizes.")
+	return c
+}

@@ -198,6 +198,19 @@ func TestRunWakesOnNotify(t *testing.T) {
 	}
 }
 
+// TestListenWakesAtOnce checks that a listener is woken as soon as it listens, without any notification.
+func TestListenWakesAtOnce(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	q, wake := jobstest.Store(t), make(chan string, 1)
+	go func() { _ = q.Listen(ctx, func(kind string) { wake <- kind }) }()
+	select {
+	case <-wake:
+	case <-ctx.Done():
+		t.Fatal("the listener was not woken")
+	}
+}
+
 // TestReap checks that the reaper kills stale waiting jobs, deletes old done jobs and returns expired leases.
 func TestReap(t *testing.T) {
 	ctx := context.Background()

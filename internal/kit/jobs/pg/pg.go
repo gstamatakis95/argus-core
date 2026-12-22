@@ -210,6 +210,7 @@ func (q *Store) Listen(ctx context.Context, wake func(kind string)) error {
 	if _, err := conn.Exec(ctx, "LISTEN "+Channel); err != nil {
 		return err
 	}
+	wake("")
 	for {
 		n, err := conn.Conn().WaitForNotification(ctx)
 		if err != nil {

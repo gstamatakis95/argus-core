@@ -1,10 +1,10 @@
 # Datadog on pull requests
 
 Every pull request gets Datadog's review comments: Code Security violations on the lines that changed, and one summary
-comment with the test results and coverage. The workflow is `.github/workflows/datadog.yml`; the platform repository
+comment with the test results and coverage. The workflow is `.github/workflows/datadog.yml`, the platform repository
 runs the same workflow.
 
-[![Diagram: what Datadog does on a pull request](diagrams/datadog-on-pull-requests/01-flow.svg)](diagrams/datadog-on-pull-requests/01-flow.d2)
+![A pull request is checked in GitHub Actions, results go to Datadog, and Datadog comments on it.](diagrams/pull-request.svg)
 
 | Datadog product | What runs in CI | What appears on the PR |
 | --- | --- | --- |

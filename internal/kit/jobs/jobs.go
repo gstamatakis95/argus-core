@@ -135,7 +135,8 @@ type Store interface {
 	Extend(ctx context.Context, id int64, worker string, lease time.Duration) (bool, error)
 	// Finish records an outcome and returns the job's new state, empty when the worker no longer holds the job.
 	Finish(ctx context.Context, id int64, worker string, o Outcome) (State, error)
-	// Listen calls wake with the kind of each job that becomes ready, until ctx ends or listening fails.
+	// Listen calls wake with the kind of each job that becomes ready, until ctx ends or listening fails. It calls it
+	// once with no kind as soon as it listens, for a job that became ready just before.
 	Listen(ctx context.Context, wake func(kind string)) error
 	// Close releases the connections.
 	Close()

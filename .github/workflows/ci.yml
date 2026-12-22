@@ -32,10 +32,10 @@ jobs:
       - run: /tmp/argus eval --domain saas_support --split test --out /tmp/eval --baseline eval_results/saas_support-test-heuristic.json
       - run: /tmp/argus eval --domain insurance_claims --split test --out /tmp/eval --baseline eval_results/insurance_claims-test-heuristic.json
       - run: /tmp/argus eval-knowledge
-      # Alignment to schema.org and FIBO on the labelled set. ECE is a known miss: 0.163 against <= 0.15 (docs/19).
+      # Alignment to schema.org and FIBO on the labelled set. ECE is a known miss: 0.163 against <= 0.15 (docs/archive/19).
       - run: /tmp/argus eval-align --strict --known-fail ece
       - run: /tmp/argus eval-temporal --out /tmp/eval --strict
-      # A4 (calibration of what is left unchecked, noisy worlds) is a known miss: 0.060 against <= 0.05. See docs/21.
+      # A4 (calibration of what is left unchecked, noisy worlds) is a known miss: 0.060 against <= 0.05. See docs/archive/21.
       - run: /tmp/argus eval-active --out /tmp/eval --strict --known-fail A4
 
   ui:
@@ -103,14 +103,11 @@ jobs:
 
   docs:
     runs-on: ubuntu-latest
+    env:
+      GOTOOLCHAIN: auto
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with: {python-version: "3.12"}
-      - name: Install d2 0.9.0 (checksum pinned)
-        run: |
-          curl -fsSL -o /tmp/d2.tgz https://github.com/terrastruct/d2/releases/download/v0.9.0/d2-v0.9.0-linux-amd64.tar.gz
-          echo "5669ddc46b99e942cc96078f4a4e36d5e62103348f4c05179ede27802fdd87a9  /tmp/d2.tgz" | sha256sum -c -
-          tar -xzf /tmp/d2.tgz -C /tmp && sudo install /tmp/d2-v0.9.0/bin/d2 /usr/local/bin/d2
-      - run: pip install pyyaml
-      - run: python tools/diagrams.py
+      - name: Diagrams are current
+        run: go run ./tools/diagrams -check
+      - name: Plain writing (no em dashes, no semicolons, no dead links)
+        run: go run ./tools/prose docs README.md AGENTS.md

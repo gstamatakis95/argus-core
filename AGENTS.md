@@ -1,6 +1,6 @@
 # AGENTS.md
 
-How to change argus-core without breaking it. [README.md](README.md) says what it is; [docs/README.md](docs/README.md) indexes the design notes.
+How to change argus-core without breaking it. [README.md](README.md) says what it is, and [docs/how-it-works.md](docs/how-it-works.md) explains it in pictures.
 
 ## Layout
 
@@ -13,11 +13,12 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 | `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, evals, bench, llm, settings |
 | `internal/gateway/` | The REST routes the workbench uses, over the domains |
 | `internal/kit/` | What every domain builds on: the database and queue interfaces with their Postgres and in-memory adapters, the bitemporal store, scope, migrations, settings, RPC, the job queue |
-| `workbench/app/` | The workbench UI: plain ES modules, Preact with htm, vendored, no build step; built into the binary |
+| `workbench/app/` | The workbench UI: plain ES modules, Preact with htm, vendored, no build step, built into the binary |
 | `tests/ui/` | The 12 browser suites (`tools/ui-suites.sh`) |
 | `contracts/` | The UI's OpenAPI, the agent tools, the source event schema, and `conformance/`, golden HTTP cases |
 | `data/`, `eval_results/` | Gold sets and samples, committed evaluation results |
-| `docs/` | Design notes; diagrams are D2 sources under `docs/diagrams/` with the rendered SVG committed next to each |
+| `docs/` | Short guides with their diagrams. `docs/archive/` holds the old design notes, which are not kept up to date |
+| `tools/` | The checks (`gostyle`, `prose`) and the diagrams (`diagrams`, drawn with `draw`) |
 
 ## Rules
 
@@ -26,9 +27,11 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 - **Every table carries `tenant` and `namespace`**, part of every primary key and unique constraint, with row-level security. Tables change only through a new goose migration in the domain's `migrations/`.
 - **Go style** (`tools/gostyle` and golangci-lint check it): cyclomatic complexity of 15 at most, a comment at the top of every file and on every function, no comments inside function bodies, lines of 120 characters at most.
 - **Every setting is documented.** A new `ARGUS_*` variable goes in [docs/configuration.md](docs/configuration.md) in the same change, or a test in `internal/kit/config` fails.
-- **Contracts change on purpose.** Tests in `internal/gateway` hold the service to `contracts/`. `ARGUS_UPDATE_CONTRACTS=1 go test ./internal/gateway -run TestConformance` records the golden cases again; the diff is the review.
+- **Contracts change on purpose.** Tests in `internal/gateway` hold the service to `contracts/`. `ARGUS_UPDATE_CONTRACTS=1 go test ./internal/gateway -run TestConformance` records the golden cases again, and the diff is the review.
 - **Tests never call a model.** Every request that uses one takes a model and its parameters, and a namespace with models off must keep working.
-- **Diagrams are D2, never Mermaid.** `python3 tools/diagrams.py --write` renders with d2 0.9.0, `python3 tools/diagrams.py` checks.
+- **Diagrams are Go functions** in `tools/diagrams`. `go run ./tools/diagrams` draws them, and refuses overlapping or overflowing text. Colour has a meaning, see [docs/README.md](docs/README.md#how-to-read-the-diagrams).
+- **Docs are short and plain.** Say what a thing does for the reader first. When behaviour changes, change its guide in the same pull request.
+- **No em dashes and no semicolons** in Markdown, comments and text on screen. `go run ./tools/prose .` finds them.
 - **No secrets, account ids or personal e-mail addresses in the repository.** Credentials come from the environment.
 - **Releases are tags.** `vX.Y.Z` builds the binaries into a GitHub release (`.github/workflows/release.yml`). argus-platform pins a commit or a tag in its own change.
 
@@ -40,13 +43,13 @@ buf lint && buf generate                       # generated code is current
 go vet ./... && golangci-lint run ./... && go run ./tools/gostyle .
 go test -race ./...
 UI_PG_URL=postgres://... tools/ui-suites.sh    # argus demo per suite: needs Go, psql, Node and Playwright (NODE_PATH)
-python3 tools/diagrams.py                      # needs pyyaml and d2
+go run ./tools/diagrams -check && go run ./tools/prose docs README.md AGENTS.md
 
 export ARGUS_DATABASE_URL="$ARGUS_TEST_DATABASE_URL"   # the evaluations work in scratch schemas and drop them
 go build -o /tmp/argus ./cmd/argus
 /tmp/argus eval --domain saas_support --out /tmp/eval --baseline eval_results/saas_support-test-heuristic.json
 /tmp/argus eval --domain insurance_claims --out /tmp/eval --baseline eval_results/insurance_claims-test-heuristic.json
 /tmp/argus eval-knowledge && /tmp/argus eval-temporal --out /tmp/eval --strict
-/tmp/argus eval-align --strict --known-fail ece                 # ECE is a known miss, docs/19
-/tmp/argus eval-active --out /tmp/eval --strict --known-fail A4   # A4 is a known miss, docs/21
+/tmp/argus eval-align --strict --known-fail ece                 # ECE is a known miss, docs/archive/19
+/tmp/argus eval-active --out /tmp/eval --strict --known-fail A4   # A4 is a known miss, docs/archive/21
 ```
