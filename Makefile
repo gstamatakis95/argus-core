@@ -25,9 +25,10 @@ ARGS ?=
 # Algorithms to compare, separated by spaces: make bench ALGO="resolution=:merge_name=0.8 resolution=:merge_name=0.9"
 ALGO ?=
 BUDGET ?= 1
+PROSE = docs README.md AGENTS.md benchmarks/README.md
 BENCH = go run ./benchmarks --db "$(DB)" --note "$(NOTE)" $(addprefix --algo ,$(ALGO))
 
-.PHONY: help bench bench-full bench-model bench-public bench-save bench-list bench-history db db-stop demo test lint check ui
+.PHONY: help bench bench-full bench-model bench-public bench-save bench-list bench-history db db-stop demo test lint check ui diagrams
 
 help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z][a-z-]*:.*## / {printf "  \033[1m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -71,6 +72,10 @@ lint: ## Vet, golangci-lint and the house rules
 	go vet ./...
 	golangci-lint run ./...
 	go run ./tools/gostyle .
+
+diagrams: ## Draw the pictures of the docs again and check the writing
+	go run ./tools/diagrams
+	go run ./tools/prose $(PROSE)
 
 check: lint test bench-full ## Everything to run before a pull request, except the browser suites
 
