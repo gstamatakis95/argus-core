@@ -3,12 +3,12 @@
 // chosen namespace. On the hosted service the tenant comes from sign-in; here it is always the default one.
 import { html, useState, useEffect, api } from "./ui.js";
 
-const COOKIE = "ontosvc_ns";
-export const currentNamespace = () => decodeURIComponent((document.cookie.match(/(?:^|; )ontosvc_ns=([^;]*)/) || [])[1] || "default");
+const COOKIE = "argus_ns";
+export const currentNamespace = () => decodeURIComponent((document.cookie.match(/(?:^|; )argus_ns=([^;]*)/) || [])[1] || "default");
 
 function choose(name) {
   document.cookie = `${COOKIE}=${encodeURIComponent(name)}; path=/; SameSite=Lax; max-age=31536000`;
-  sessionStorage.removeItem("ontosvc.time");  // a moment of another graph's history means nothing here
+  sessionStorage.removeItem("argus.time");  // a moment of another graph's history means nothing here
   location.hash = "#/overview";
   location.reload();
 }

@@ -4,22 +4,22 @@ export { html, useState, useEffect, useRef, useCallback };
 export { useMemo, render } from "../vendor/htm-preact.js";
 
 // ---- API ---------------------------------------------------------------------------------
-export const reviewer = () => localStorage.getItem("ontosvc.reviewer") || "reviewer";
-export const setReviewer = v => { localStorage.setItem("ontosvc.reviewer", v.trim() || "reviewer"); bus.emit("identity"); };
-const token = () => sessionStorage.getItem("ontosvc.token") || "";
-export const setToken = v => sessionStorage.setItem("ontosvc.token", v);
+export const reviewer = () => localStorage.getItem("argus.reviewer") || "reviewer";
+export const setReviewer = v => { localStorage.setItem("argus.reviewer", v.trim() || "reviewer"); bus.emit("identity"); };
+const token = () => sessionStorage.getItem("argus.token") || "";
+export const setToken = v => sessionStorage.setItem("argus.token", v);
 
 // What the server clock said when this tab last loaded data. Sent with every write so the service can refuse
 // to save over something another person changed in the meantime.
 let seenAt = "";
-export const baseHeaders = () => { const h = { "x-ontosvc-actor": encodeURIComponent(reviewer()) }; if (token()) h.authorization = "Bearer " + token(); return h; };
+export const baseHeaders = () => { const h = { "x-argus-actor": encodeURIComponent(reviewer()) }; if (token()) h.authorization = "Bearer " + token(); return h; };
 
 // The point in time every screen looks at: a day in the world and a moment of our knowledge. Empty means now.
 export const timeView = {
-  get() { try { return JSON.parse(sessionStorage.getItem("ontosvc.time") || "{}"); } catch { return {}; } },
+  get() { try { return JSON.parse(sessionStorage.getItem("argus.time") || "{}"); } catch { return {}; } },
   active() { const t = this.get(); return !!(t.valid_at || t.tx_at); },
   set(v) { const t = {}; if (v.valid_at) t.valid_at = v.valid_at; if (v.tx_at) t.tx_at = v.tx_at;
-    sessionStorage.setItem("ontosvc.time", JSON.stringify(t)); bus.emit("time"); bus.emit("changed"); },
+    sessionStorage.setItem("argus.time", JSON.stringify(t)); bus.emit("time"); bus.emit("changed"); },
 };
 const PRESENT_ONLY = /^\/(ui\/team|ui\/uploads|temporal\/(diff|axes|check|history|plane|film)|app\/)/;
 
@@ -37,15 +37,15 @@ export async function api(path, { method = "GET", body, params, force } = {}) {
     if (s) url += (url.includes("?") ? "&" : "?") + s;
   }
   const headers = { "content-type": "application/json", ...baseHeaders() };
-  if (method !== "GET" && seenAt) headers["x-ontosvc-seen"] = seenAt;
-  if (force) headers["x-ontosvc-force"] = "1";
+  if (method !== "GET" && seenAt) headers["x-argus-seen"] = seenAt;
+  if (force) headers["x-argus-force"] = "1";
   let res;
   try {
     res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch {
     throw new Error("The service did not answer. Check that it is still running.");
   }
-  if (method === "GET" && res.ok && res.headers.get("x-ontosvc-now")) seenAt = res.headers.get("x-ontosvc-now");
+  if (method === "GET" && res.ok && res.headers.get("x-argus-now")) seenAt = res.headers.get("x-argus-now");
   const text = await res.text();
   let data;
   try { data = JSON.parse(text); } catch { data = text; }

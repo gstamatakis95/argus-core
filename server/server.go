@@ -95,7 +95,7 @@ func (s *Server) Close() {
 }
 
 // LabScope is core's rule for a request's scope: the default tenant and the namespace the browser chose (the
-// x-ontosvc-namespace header, the ontosvc_ns cookie or ?ns=).
+// x-argus-namespace header, the argus_ns cookie or ?ns=).
 func LabScope(r *http.Request) (search.Scope, error) {
 	return gateway.LabScope(r)
 }

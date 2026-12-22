@@ -1,6 +1,6 @@
 -- The extraction schema: the runs of discovery and population (kind, state, parameters, stats, error) and what a
 -- population run read that the ontology has no class or property for. Table and column names are the ones of the
--- Python store (ontosvc/store.py).
+-- Python store (store.py).
 
 -- +goose Up
 CREATE TABLE runs (

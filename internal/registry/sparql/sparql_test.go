@@ -117,7 +117,7 @@ func TestAnswersAsRdflib(t *testing.T) {
 // subquery once per outer row and keeps the rows it has no group for, while the standard joins the two (5 rows).
 func TestSubquery(t *testing.T) {
 	a, err := load(t).Query(t.Context(), `PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-		PREFIX ont: <https://ontosvc.example/ont/>
+		PREFIX ont: <https://argus.example/ont/>
 		SELECT ?l ?n WHERE { ?s rdfs:label ?l { SELECT ?s (COUNT(?x) AS ?n) WHERE { ?s ont:uses ?x } GROUP BY ?s } }`)
 	if err != nil {
 		t.Fatal(err)

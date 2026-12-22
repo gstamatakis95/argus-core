@@ -1,4 +1,4 @@
-// Package align aligns the learned ontology to standard vocabularies (the port of ontosvc/align): the shipped
+// Package align aligns the learned ontology to standard vocabularies (the port of Python's align): the shipped
 // vocabularies, the offline matcher, the alignments table with people's decisions, the mapping exports the
 // registry plugs in, and AlignService.
 //

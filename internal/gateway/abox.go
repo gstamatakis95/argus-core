@@ -1,6 +1,6 @@
 // The registry's ABox port and instance exports over the knowledge domain: check_abox (domain, range, datatype,
 // enum, cardinality, disjointness, identity, provenance and rejected facts), kb_graph (the instance graph SHACL runs
-// over) and the instances and instances-jsonld formats, as ontosvc/validate.py and ontosvc/export.py make them.
+// over) and the instances and instances-jsonld formats, as Python's validate.py and export.py make them.
 
 package gateway
 

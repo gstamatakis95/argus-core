@@ -1,5 +1,5 @@
 -- The alerts schema: watches, the alerts raised for each person and their alert preferences. Table and column
--- names are the ones of the Python store (ontosvc/alerts.py).
+-- names are the ones of the Python store (alerts.py).
 
 -- +goose Up
 CREATE TABLE alert_watches (

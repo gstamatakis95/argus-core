@@ -1,5 +1,5 @@
 -- The align schema: one row per candidate or decision of a learned element against a standard term. Columns are
--- the Python store's (ontosvc/align/service.py), so snapshots and history read the same.
+-- the Python store's (align/service.py), so snapshots and history read the same.
 
 -- +goose Up
 CREATE TABLE alignments (

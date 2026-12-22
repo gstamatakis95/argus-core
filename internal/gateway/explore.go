@@ -1,4 +1,4 @@
-// The read models behind the workbench screens (the port of ontosvc.explore): rows of every domain joined with
+// The read models behind the workbench screens (the port of Python's explore): rows of every domain joined with
 // labels, counted, filtered and paged. A request loads the ontology, the entities and the review tags once and
 // joins in memory, as the Python explorer does.
 

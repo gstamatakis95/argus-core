@@ -1,58 +1,58 @@
-<https://ontosvc.example/ont/c_person> <http://www.w3.org/2000/01/rdf-schema#label> "Persön \"quoted\"" .
-<https://ontosvc.example/ont/p_owner> <https://ontosvc.example/bitemporal#validTo> "2027-01-01"^^<http://www.w3.org/2001/XMLSchema#date> .
-<https://ontosvc.example/ont/c_org> <http://www.w3.org/2002/07/owl#disjointWith> <https://ontosvc.example/ont/c_person> .
-<https://ontosvc.example/ont/p_since> <http://www.w3.org/2000/01/rdf-schema#domain> <https://ontosvc.example/ont/c_org> .
-<https://ontosvc.example/ont/p_tier> <http://www.w3.org/2000/01/rdf-schema#range> <http://www.w3.org/2001/XMLSchema#string> .
-<https://ontosvc.example/ont/c_acc> <http://www.w3.org/2000/01/rdf-schema#label> "account" .
-<https://ontosvc.example/ont/p_sub> <http://www.w3.org/2000/01/rdf-schema#domain> <https://ontosvc.example/ont/c_acc> .
-<https://ontosvc.example/ont/c_acc> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://ontosvc.example/ont/c_org> .
-<https://ontosvc.example/ont/p_since> <http://www.w3.org/2000/01/rdf-schema#range> <http://www.w3.org/2001/XMLSchema#date> .
-<https://ontosvc.example/ont/p_sub> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
-<https://ontosvc.example/ont/c_org> <http://www.w3.org/2000/01/rdf-schema#label> "organization" .
-<https://ontosvc.example/ont/p_seats> <http://www.w3.org/2004/02/skos/core#definition> "yes" .
-<https://ontosvc.example/ont/c_acc> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
-<https://ontosvc.example/ont/p_tier> <http://www.w3.org/2000/01/rdf-schema#domain> <https://ontosvc.example/ont/c_plan> .
-<https://ontosvc.example/ont/p_since> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#DatatypeProperty> .
-<https://ontosvc.example/ont/> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Ontology> .
-<https://ontosvc.example/ont/c_person> <http://www.w3.org/2004/02/skos/core#definition> "it's a person" .
-<https://ontosvc.example/ont/p_name> <http://www.w3.org/2000/01/rdf-schema#domain> <https://ontosvc.example/ont/c_org> .
-<https://ontosvc.example/ont/p_sub> <http://www.w3.org/2004/02/skos/core#altLabel> "on plan" .
-<https://ontosvc.example/ont/c_plan> <https://ontosvc.example/bitemporal#validFrom> "2026-01-01"^^<http://www.w3.org/2001/XMLSchema#date> .
-<https://ontosvc.example/ont/p_owner> <http://www.w3.org/2000/01/rdf-schema#range> <https://ontosvc.example/ont/c_person> .
-<https://ontosvc.example/ont/p_name> <http://www.w3.org/2000/01/rdf-schema#label> "name" .
-<https://ontosvc.example/ont/c_person> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
-<https://ontosvc.example/ont/p_seats> <http://www.w3.org/2000/01/rdf-schema#label> "seat count" .
+<https://argus.example/ont/c_person> <http://www.w3.org/2000/01/rdf-schema#label> "Persön \"quoted\"" .
+<https://argus.example/ont/p_owner> <https://argus.example/bitemporal#validTo> "2027-01-01"^^<http://www.w3.org/2001/XMLSchema#date> .
+<https://argus.example/ont/c_org> <http://www.w3.org/2002/07/owl#disjointWith> <https://argus.example/ont/c_person> .
+<https://argus.example/ont/p_since> <http://www.w3.org/2000/01/rdf-schema#domain> <https://argus.example/ont/c_org> .
+<https://argus.example/ont/p_tier> <http://www.w3.org/2000/01/rdf-schema#range> <http://www.w3.org/2001/XMLSchema#string> .
+<https://argus.example/ont/c_acc> <http://www.w3.org/2000/01/rdf-schema#label> "account" .
+<https://argus.example/ont/p_sub> <http://www.w3.org/2000/01/rdf-schema#domain> <https://argus.example/ont/c_acc> .
+<https://argus.example/ont/c_acc> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://argus.example/ont/c_org> .
+<https://argus.example/ont/p_since> <http://www.w3.org/2000/01/rdf-schema#range> <http://www.w3.org/2001/XMLSchema#date> .
+<https://argus.example/ont/p_sub> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://argus.example/ont/c_org> <http://www.w3.org/2000/01/rdf-schema#label> "organization" .
+<https://argus.example/ont/p_seats> <http://www.w3.org/2004/02/skos/core#definition> "yes" .
+<https://argus.example/ont/c_acc> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://argus.example/ont/p_tier> <http://www.w3.org/2000/01/rdf-schema#domain> <https://argus.example/ont/c_plan> .
+<https://argus.example/ont/p_since> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#DatatypeProperty> .
+<https://argus.example/ont/> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Ontology> .
+<https://argus.example/ont/c_person> <http://www.w3.org/2004/02/skos/core#definition> "it's a person" .
+<https://argus.example/ont/p_name> <http://www.w3.org/2000/01/rdf-schema#domain> <https://argus.example/ont/c_org> .
+<https://argus.example/ont/p_sub> <http://www.w3.org/2004/02/skos/core#altLabel> "on plan" .
+<https://argus.example/ont/c_plan> <https://argus.example/bitemporal#validFrom> "2026-01-01"^^<http://www.w3.org/2001/XMLSchema#date> .
+<https://argus.example/ont/p_owner> <http://www.w3.org/2000/01/rdf-schema#range> <https://argus.example/ont/c_person> .
+<https://argus.example/ont/p_name> <http://www.w3.org/2000/01/rdf-schema#label> "name" .
+<https://argus.example/ont/c_person> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://argus.example/ont/p_seats> <http://www.w3.org/2000/01/rdf-schema#label> "seat count" .
 _:N97404012f7914c5596a3fdd6e3e553a1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> <http://www.w3.org/1999/02/22-rdf-syntax-ns#nil> .
-<https://ontosvc.example/ont/p_sub> <http://www.w3.org/2000/01/rdf-schema#label> "subscribes to" .
-<https://ontosvc.example/ont/p_sub> <http://www.w3.org/2000/01/rdf-schema#range> <https://ontosvc.example/ont/c_plan> .
-_:N97404012f7914c5596a3fdd6e3e553a1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> <https://ontosvc.example/ont/p_name> .
-<https://ontosvc.example/ont/p_seats> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#FunctionalProperty> .
-<https://ontosvc.example/ont/> <http://www.w3.org/2002/07/owl#versionInfo> "1.2.3" .
-<https://ontosvc.example/ont/p_seats> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#DatatypeProperty> .
-<https://ontosvc.example/ont/c_plan> <http://www.w3.org/2000/01/rdf-schema#label> "plan" .
-<https://ontosvc.example/ont/p_owner> <https://ontosvc.example/bitemporal#validFrom> "2026-02-01T10:00:00+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
-<https://ontosvc.example/ont/c_acc> <http://www.w3.org/2004/02/skos/core#definition> "A customer organisation that holds a contract with us, including its billing details, its seats and the people who may log in: everything a support agent needs to know before answering a ticket." .
-<https://ontosvc.example/ont/c_acc> <http://www.w3.org/2004/02/skos/core#altLabel> "client" .
-<https://ontosvc.example/ont/c_person> <http://www.w3.org/2002/07/owl#disjointWith> <https://ontosvc.example/ont/c_org> .
-<https://ontosvc.example/ont/p_seats> <http://www.w3.org/2000/01/rdf-schema#domain> <https://ontosvc.example/ont/c_acc> .
-<https://ontosvc.example/bitemporal#validFrom> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#AnnotationProperty> .
-<https://ontosvc.example/ont/p_tier> <http://www.w3.org/2000/01/rdf-schema#label> "tier" .
-<https://ontosvc.example/ont/c_acc> <http://www.w3.org/2004/02/skos/core#altLabel> "customer: paying" .
-<https://ontosvc.example/ont/p_name> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#DatatypeProperty> .
-<https://ontosvc.example/ont/p_seats> <http://www.w3.org/2000/01/rdf-schema#range> <http://www.w3.org/2001/XMLSchema#integer> .
-<https://ontosvc.example/ont/c_team> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://ontosvc.example/ont/c_org> .
-<https://ontosvc.example/ont/c_team> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
-<https://ontosvc.example/ont/p_owner> <http://www.w3.org/2000/01/rdf-schema#domain> <https://ontosvc.example/ont/c_acc> .
-<https://ontosvc.example/ont/c_org> <http://www.w3.org/2004/02/skos/core#definition> "A legal body: company, NGO or agency." .
-<https://ontosvc.example/ont/c_org> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
-<https://ontosvc.example/ont/c_plan> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
-<https://ontosvc.example/ont/p_sub> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#FunctionalProperty> .
-<https://ontosvc.example/ont/p_owner> <http://www.w3.org/2002/07/owl#inverseOf> <https://ontosvc.example/ont/p_sub> .
-<https://ontosvc.example/bitemporal#validTo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#AnnotationProperty> .
-<https://ontosvc.example/ont/p_tier> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#DatatypeProperty> .
-<https://ontosvc.example/ont/p_owner> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
-<https://ontosvc.example/ont/c_org> <http://www.w3.org/2002/07/owl#hasKey> _:N97404012f7914c5596a3fdd6e3e553a1 .
-<https://ontosvc.example/ont/c_team> <http://www.w3.org/2000/01/rdf-schema#label> "team" .
-<https://ontosvc.example/ont/p_since> <http://www.w3.org/2000/01/rdf-schema#label> "since" .
-<https://ontosvc.example/ont/p_owner> <http://www.w3.org/2000/01/rdf-schema#label> "owned by" .
-<https://ontosvc.example/ont/p_name> <http://www.w3.org/2000/01/rdf-schema#range> <http://www.w3.org/2001/XMLSchema#string> .
+<https://argus.example/ont/p_sub> <http://www.w3.org/2000/01/rdf-schema#label> "subscribes to" .
+<https://argus.example/ont/p_sub> <http://www.w3.org/2000/01/rdf-schema#range> <https://argus.example/ont/c_plan> .
+_:N97404012f7914c5596a3fdd6e3e553a1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> <https://argus.example/ont/p_name> .
+<https://argus.example/ont/p_seats> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#FunctionalProperty> .
+<https://argus.example/ont/> <http://www.w3.org/2002/07/owl#versionInfo> "1.2.3" .
+<https://argus.example/ont/p_seats> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#DatatypeProperty> .
+<https://argus.example/ont/c_plan> <http://www.w3.org/2000/01/rdf-schema#label> "plan" .
+<https://argus.example/ont/p_owner> <https://argus.example/bitemporal#validFrom> "2026-02-01T10:00:00+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+<https://argus.example/ont/c_acc> <http://www.w3.org/2004/02/skos/core#definition> "A customer organisation that holds a contract with us, including its billing details, its seats and the people who may log in: everything a support agent needs to know before answering a ticket." .
+<https://argus.example/ont/c_acc> <http://www.w3.org/2004/02/skos/core#altLabel> "client" .
+<https://argus.example/ont/c_person> <http://www.w3.org/2002/07/owl#disjointWith> <https://argus.example/ont/c_org> .
+<https://argus.example/ont/p_seats> <http://www.w3.org/2000/01/rdf-schema#domain> <https://argus.example/ont/c_acc> .
+<https://argus.example/bitemporal#validFrom> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#AnnotationProperty> .
+<https://argus.example/ont/p_tier> <http://www.w3.org/2000/01/rdf-schema#label> "tier" .
+<https://argus.example/ont/c_acc> <http://www.w3.org/2004/02/skos/core#altLabel> "customer: paying" .
+<https://argus.example/ont/p_name> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#DatatypeProperty> .
+<https://argus.example/ont/p_seats> <http://www.w3.org/2000/01/rdf-schema#range> <http://www.w3.org/2001/XMLSchema#integer> .
+<https://argus.example/ont/c_team> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://argus.example/ont/c_org> .
+<https://argus.example/ont/c_team> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://argus.example/ont/p_owner> <http://www.w3.org/2000/01/rdf-schema#domain> <https://argus.example/ont/c_acc> .
+<https://argus.example/ont/c_org> <http://www.w3.org/2004/02/skos/core#definition> "A legal body: company, NGO or agency." .
+<https://argus.example/ont/c_org> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://argus.example/ont/c_plan> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://argus.example/ont/p_sub> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#FunctionalProperty> .
+<https://argus.example/ont/p_owner> <http://www.w3.org/2002/07/owl#inverseOf> <https://argus.example/ont/p_sub> .
+<https://argus.example/bitemporal#validTo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#AnnotationProperty> .
+<https://argus.example/ont/p_tier> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#DatatypeProperty> .
+<https://argus.example/ont/p_owner> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://argus.example/ont/c_org> <http://www.w3.org/2002/07/owl#hasKey> _:N97404012f7914c5596a3fdd6e3e553a1 .
+<https://argus.example/ont/c_team> <http://www.w3.org/2000/01/rdf-schema#label> "team" .
+<https://argus.example/ont/p_since> <http://www.w3.org/2000/01/rdf-schema#label> "since" .
+<https://argus.example/ont/p_owner> <http://www.w3.org/2000/01/rdf-schema#label> "owned by" .
+<https://argus.example/ont/p_name> <http://www.w3.org/2000/01/rdf-schema#range> <http://www.w3.org/2001/XMLSchema#string> .

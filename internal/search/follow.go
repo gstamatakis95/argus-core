@@ -1,4 +1,4 @@
-// Following the version log (the port of ontosvc/search/follow.py). The knowledge store's version log is its
+// Following the version log (the port of Python's search/follow.py). The knowledge store's version log is its
 // transactional outbox: every write appends versions in the same transaction as its rows. A refresh reads the
 // versions that opened or closed since its cursor (re-reading a few seconds behind it, so a slow transaction is
 // never missed), asks the dependency map which documents they touch and rewrites those. Sources and the schema

@@ -107,12 +107,12 @@ const ok = (cond, what) => { n++; if (!cond) { failed++; console.log("FAIL", wha
   await page.locator(".follow .btn").first().click(); turns = 2;
   await page.waitForFunction(() => document.querySelectorAll(".ak-turn .ans:not(.loading)").length >= 2);
   ok(await page.locator(".ak-turn").nth(1).locator(".evs .ev").count() >= 1, "a next question answers with citations");
-  await page.evaluate(() => { sessionStorage.setItem("ontosvc.time", JSON.stringify({ valid_at: "2026-03-10" })); });
+  await page.evaluate(() => { sessionStorage.setItem("argus.time", JSON.stringify({ valid_at: "2026-03-10" })); });
   await page.reload(); await page.waitForSelector(".composer textarea");
   turns = await page.locator(".ak-turn").count();
   t = await ask("Which plan is Juniper Retail on?");
   ok(/Apex/.test(await t.locator(".prose").innerText()) && /time bar/.test(await page.locator(".composer .ak-hint").innerText()), "with the time bar set, the chat answers for that day");
-  await page.evaluate(() => sessionStorage.removeItem("ontosvc.time"));
+  await page.evaluate(() => sessionStorage.removeItem("argus.time"));
 
   // narrow screen
   await page.setViewportSize({ width: 430, height: 900 }); await page.reload(); await page.waitForSelector(".ak-turn");

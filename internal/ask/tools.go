@@ -1,4 +1,4 @@
-// The agent tools outside agents call over MCP (the port of ontosvc/agent_tools.py and the retrieval and ask tools
+// The agent tools outside agents call over MCP (the port of Python's agent_tools.py and the retrieval and ask tools
 // it registers): read tools only, each answering at the (valid_at, tx_at) point it is called with. The names,
 // descriptions and input schemas are the contract snapshot of the Python service (contracts/agent-tools.json).
 

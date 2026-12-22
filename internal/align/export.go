@@ -186,7 +186,7 @@ func SSSOM(o *registry.Ontology, reg *Registry, rows []Mapping, ontNS, today str
 	}
 	fmt.Fprintf(&b, "# mapping_set_id: \"%smappings\"\n# mapping_set_version: \"%s\"\n", ontNS, o.VersionString())
 	b.WriteString("# license: \"https://creativecommons.org/publicdomain/zero/1.0/\"\n")
-	fmt.Fprintf(&b, "# mapping_tool: \"ontosvc align\"\n# mapping_date: \"%s\"\n", today)
+	fmt.Fprintf(&b, "# mapping_tool: \"argus align\"\n# mapping_date: \"%s\"\n", today)
 	b.WriteString("subject_id\tsubject_label\tsubject_type\tpredicate_id\tobject_id\tobject_label\t" +
 		"mapping_justification\tconfidence\treviewer_label\tmapping_date\tcomment\n")
 	sorted := append([]Mapping(nil), rows...)
