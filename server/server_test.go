@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -213,9 +214,10 @@ func TestProbesWrapAndMCP(t *testing.T) {
 	}
 	defer func() { _ = c.Close() }()
 	tools, err := c.ListTools(ctx, nil)
-	if err != nil || len(tools.Tools) != 22 {
-		t.Fatalf("tools %v (%v)", tools, err)
+	if err != nil {
+		t.Fatal(err)
 	}
+	checkTools(t, tools.Tools)
 	res, err := c.CallTool(ctx, &mcp.CallToolParams{Name: "ask_graph", Arguments: map[string]any{
 		"question": "Who uses Summit?"}})
 	if err != nil || res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, `"citations"`) {
@@ -224,5 +226,20 @@ func TestProbesWrapAndMCP(t *testing.T) {
 	res, err = c.CallTool(ctx, &mcp.CallToolParams{Name: "fact_history", Arguments: map[string]any{"fact_id": "no"}})
 	if err != nil || !res.IsError {
 		t.Fatalf("a fact that does not exist: %+v (%v)", res, err)
+	}
+}
+
+// checkTools checks how many tools an agent sees and which of them say that they do more than read.
+func checkTools(t *testing.T, tools []*mcp.Tool) {
+	t.Helper()
+	var out []string
+	for _, tl := range tools {
+		if !tl.Annotations.ReadOnlyHint {
+			out = append(out, tl.Name)
+		}
+	}
+	slices.Sort(out)
+	if len(tools) != 25 || !slices.Equal(out, []string{"report_wrong_answer", "suggest_fact"}) {
+		t.Errorf("%d tools, and these write: %v", len(tools), out)
 	}
 }

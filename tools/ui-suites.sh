@@ -2,7 +2,7 @@
 # Run the workbench browser suites (tests/ui/*.js), each against a fresh `argus demo` (the Go service) on a
 # Postgres database of its own, created for the run and dropped after it.
 #
-#   UI_PG_URL=postgres://argus:argus@localhost:5432/postgres?sslmode=disable tools/ui-suites.sh   # all 13 suites
+#   UI_PG_URL=postgres://argus:argus@localhost:5432/postgres?sslmode=disable tools/ui-suites.sh   # all 14 suites
 #   UI_PG_URL=... tools/ui-suites.sh smoke ask                                                     # some of them
 #   UI_PG_URL=memory:// tools/ui-suites.sh                                                         # no server
 #
@@ -15,10 +15,10 @@ cd "$(dirname "$0")/.."
 declare -A ARGS=(
   [alerts]="--domain temporal" [ask]="--domain temporal --backdate" [graph]="" [knowledge]="--domain knowledge"
   [learning]="--domain insurance_claims" [smoke]="" [standards]="" [team]="" [temporal]="--domain temporal"
-  [timeline]="--domain temporal" [uploads]="" [reasoner]="" [namespaces]=""
+  [timeline]="--domain temporal" [uploads]="" [reasoner]="" [namespaces]="" [suggestions]=""
 )
 suites=("$@")
-[ ${#suites[@]} -eq 0 ] && suites=(alerts ask graph knowledge learning namespaces reasoner smoke standards team temporal timeline uploads)
+[ ${#suites[@]} -eq 0 ] && suites=(alerts ask graph knowledge learning namespaces reasoner smoke standards suggestions team temporal timeline uploads)
 base=${UI_PG_URL:-${ARGUS_TEST_DATABASE_URL:-}}
 if [ -z "$base" ]; then
   echo "set UI_PG_URL to a Postgres URL (postgres://user:pass@host:port/db?...) the suites' databases are made from" >&2

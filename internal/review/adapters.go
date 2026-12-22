@@ -227,6 +227,35 @@ func (g KnowledgeGraph) SetCalibrator(ctx context.Context, weights []any) error 
 	return k.Store().KVSet(ctx, "calibrator", weights)
 }
 
+// AddSuggested adds a suggested fact.
+func (g KnowledgeGraph) AddSuggested(ctx context.Context, s knowledge.Suggested, in knowledge.SuggestedFact,
+	reviewer string) (string, error) {
+	k, err := g.k(ctx)
+	if err != nil {
+		return "", err
+	}
+	return k.AddSuggested(ctx, s, in, reviewer)
+}
+
+// CorrectSuggested replaces a fact by a suggested correction.
+func (g KnowledgeGraph) CorrectSuggested(ctx context.Context, s knowledge.Suggested, id string, e knowledge.FactEdit,
+	evidence []knowledge.Span, reviewer string) (string, error) {
+	k, err := g.k(ctx)
+	if err != nil {
+		return "", err
+	}
+	return k.CorrectSuggested(ctx, s, id, e, evidence, reviewer)
+}
+
+// EndSuggested ends a fact on a suggested day.
+func (g KnowledgeGraph) EndSuggested(ctx context.Context, s knowledge.Suggested, id, endedOn, reviewer string) error {
+	k, err := g.k(ctx)
+	if err != nil {
+		return err
+	}
+	return k.EndSuggested(ctx, s, id, endedOn, reviewer)
+}
+
 // RegistrySchema is the registry's store behind the Schema port.
 type RegistrySchema struct {
 	St *store.Store

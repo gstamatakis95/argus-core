@@ -3,6 +3,7 @@
 package server_test
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-core/ports/access"
 	"github.com/gstamatakis95/argus-core/server"
 )
 
@@ -63,6 +65,28 @@ func TestRPCRules(t *testing.T) {
 		code, b := post(t, ts.URL+"/argus.reasoner.v1.ReasonerService/"+c.method, c.token, c.actor, c.body)
 		if code != c.code || !strings.Contains(strings.ReplaceAll(b, " ", ""), strings.ReplaceAll(c.want, " ", "")) {
 			t.Errorf("%s as %s: %d %s", c.method, c.actor, code, b)
+		}
+	}
+}
+
+// readers allows everything but suggesting facts.
+type readers struct{}
+
+// Check refuses facts.suggest.
+func (readers) Check(_ context.Context, _ access.Principal, action string, r access.Resource) (bool, string, error) {
+	return action != access.FactsSuggest, "you need " + action + " on " + r.Tenant + "/" + r.Namespace, nil
+}
+
+// TestSuggestingNeedsItsOwnRight checks that a caller who may only read runs the reading tools and not the others.
+func TestSuggestingNeedsItsOwnRight(t *testing.T) {
+	s := open(t, dbtest.Database(t), server.Options{Authorizer: readers{}})
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	for tool, want := range map[string]int{"suggest_fact": 403, "report_wrong_answer": 403, "suggestion_status": 200} {
+		code, b := post(t, ts.URL+"/argus.ask.v1.AskService/CallTool", "", "Ada",
+			`{"name": "`+tool+`", "argumentsJson": "{}"}`)
+		if code != want || want == 403 && !strings.Contains(b, "facts.suggest on default/default") {
+			t.Errorf("%s: %d %s", tool, code, b)
 		}
 	}
 }

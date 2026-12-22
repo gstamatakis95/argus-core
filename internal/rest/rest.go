@@ -53,6 +53,7 @@ func (g *API) routes() {
 	g.registryRoutes()
 	g.sourceRoutes()
 	g.knowledgeRoutes()
+	g.suggestionRoutes()
 	g.workbenchRoutes()
 	g.teamRoutes()
 	g.teamWorkRoutes()

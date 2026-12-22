@@ -1,0 +1,206 @@
+// What a person's yes to an agent's suggestion does to the graph. A suggested fact is written like any other fact, so
+// it takes its place on the timeline, and is then settled on the person's word. A suggested correction replaces the
+// wrong fact, and a suggested end closes it. A fact made this way has the origin "suggested" and names the agent and
+// the suggestion in its features.
+
+package knowledge
+
+import (
+	"context"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+)
+
+// OriginSuggested is the origin of a fact that an agent suggested and a person accepted.
+const OriginSuggested = "suggested"
+
+// Suggested names a suggestion and the agent that made it.
+type Suggested struct {
+	ID string
+	By string
+}
+
+// reason is why the versions written for the suggestion exist.
+func (s Suggested) reason() string {
+	return "suggested by " + s.By
+}
+
+// mark adds the suggestion to a fact's features.
+func (s Suggested) mark(features map[string]any) map[string]any {
+	out := copyMap(features)
+	out["suggestion"], out["suggested_by"] = s.ID, s.By
+	return out
+}
+
+// SuggestedFact is a fact to add on a person's word. Subject and Object describe an entity the graph may not have yet,
+// and are nil when the fact names an entity by id.
+type SuggestedFact struct {
+	Fact    FactIn
+	Subject *NewEntity
+	Object  *NewEntity
+}
+
+// AddSuggested writes a suggested fact that the reviewer accepted, with the entities it needs, and returns its id.
+func (k *Knowledge) AddSuggested(ctx context.Context, s Suggested, in SuggestedFact, reviewer string) (string, error) {
+	ctx = k.acting(ctx, "human", reviewer, s.reason(), true)
+	var id string
+	err := k.st.InTx(ctx, func(ctx context.Context) error {
+		f := in.Fact
+		for _, e := range []struct {
+			entity *NewEntity
+			id     *string
+		}{{in.Subject, &f.SubjectID}, {in.Object, &f.ObjectID}} {
+			if e.entity == nil {
+				continue
+			}
+			n := *e.entity
+			n.Origin, n.Author = "human", reviewer
+			var err error
+			if *e.id, _, err = k.ResolveEntity(ctx, n); err != nil {
+				return err
+			}
+		}
+		f.Origin, f.Locked, f.Confidence, f.Features = OriginSuggested, true, 1, s.mark(f.Features)
+		var err error
+		if id, err = k.WriteFact(ctx, f, WriteStats{}); err != nil {
+			return err
+		}
+		return k.settle(ctx, id, f, reviewer)
+	})
+	return id, err
+}
+
+// settle makes the fact a suggestion was written to live on the reviewer's word. The fact may be an older one that
+// says the same: a rejected one is taken back, and one that had ended holds again. A fact whose period is over never
+// replaces the value that holds now.
+func (k *Knowledge) settle(ctx context.Context, id string, f FactIn, reviewer string) error {
+	a, err := k.get(ctx, Assertions, id)
+	if err != nil {
+		return err
+	}
+	again := f.ValidTo == "" || f.ValidTo > bitemporal.Today()
+	mine := store.Str(store.Map(a, "features"), "suggestion") == store.Str(f.Features, "suggestion")
+	switch st := store.Str(a, "status"); {
+	case st == "rejected":
+		err = k.takeBack(ctx, a, f, reviewer)
+	case st == "pending" && !again:
+		_, err = k.update(ctx, Assertions, expr.Eq("id", id), store.Row{"status": "superseded"})
+		err = firstErr(err, k.confirm(ctx, id, reviewer))
+	case st == "pending":
+		err = k.commit(ctx, a, reviewer)
+	case st == "superseded" && !mine && again:
+		return k.KeepHolding(ctx, id, f.ValidTo, reviewer, store.Str(f.Features, "suggested_by"))
+	default:
+		err = k.confirm(ctx, id, reviewer)
+	}
+	if err != nil {
+		return err
+	}
+	return k.review.SupersedeOpen(ctx, id)
+}
+
+// takeBack commits a fact a person had rejected, with the period and evidence of the suggestion.
+func (k *Knowledge) takeBack(ctx context.Context, a store.Row, f FactIn, reviewer string) error {
+	id := store.Str(a, "id")
+	if err := k.addMissing(ctx, id, f.Evidence); err != nil {
+		return err
+	}
+	vals := store.Row{"origin": OriginSuggested, "features": f.Features, "valid_from": nullable(f.ValidFrom),
+		"valid_to": nullable(f.ValidTo)}
+	if _, err := k.update(ctx, Assertions, expr.Eq("id", id), vals); err != nil {
+		return err
+	}
+	a, err := k.get(ctx, Assertions, id)
+	if err != nil {
+		return err
+	}
+	return k.commit(ctx, a, reviewer)
+}
+
+// addMissing adds the evidence a fact does not have yet.
+func (k *Knowledge) addMissing(ctx context.Context, id string, evidence []Span) error {
+	have, err := k.EvidenceFor(ctx, id)
+	if err != nil {
+		return err
+	}
+	for _, sp := range evidence {
+		if hasSpan(have, sp) {
+			continue
+		}
+		if _, err := k.AddEvidence(ctx, "assertion", id, sp); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// confirm locks a fact as it stands and tags it ACCEPTED.
+func (k *Knowledge) confirm(ctx context.Context, id, reviewer string) error {
+	set := store.Row{"locked": true, "confidence": 1.0}
+	if _, err := k.update(ctx, Assertions, expr.Eq("id", id), set); err != nil {
+		return err
+	}
+	if err := k.review.SetTag(ctx, "fact", id, "ACCEPTED", reviewer); err != nil {
+		return err
+	}
+	return k.logABox(ctx, map[string]any{"op": "approve", "id": id}, "human", reviewer)
+}
+
+// CorrectSuggested replaces a wrong fact by the correction an agent suggested, adds the evidence the agent gave and
+// returns the new fact's id.
+func (k *Knowledge) CorrectSuggested(ctx context.Context, s Suggested, id string, e FactEdit, evidence []Span,
+	reviewer string) (string, error) {
+	ctx = k.acting(ctx, "human", reviewer, s.reason(), true)
+	var out string
+	err := k.st.InTx(ctx, func(ctx context.Context) error {
+		var err error
+		if out, err = k.EditFact(ctx, id, e, reviewer, "wrong_value"); err != nil {
+			return err
+		}
+		a, err := k.get(ctx, Assertions, out)
+		if err != nil {
+			return err
+		}
+		if err := k.addMissing(ctx, out, evidence); err != nil {
+			return err
+		}
+		_, err = k.update(ctx, Assertions, expr.Eq("id", out), store.Row{"origin": OriginSuggested,
+			"features": s.mark(store.Map(a, "features"))})
+		return err
+	})
+	return out, err
+}
+
+// EndSuggested ends a fact on the day an agent says it stopped being true.
+func (k *Knowledge) EndSuggested(ctx context.Context, s Suggested, id, endedOn, reviewer string) error {
+	a, err := k.get(ctx, Assertions, id)
+	if err != nil {
+		return err
+	}
+	if a == nil {
+		return notFound(id)
+	}
+	if st := store.Str(a, "status"); st != "committed" && st != "pending" {
+		return invalid("this fact is %s and no longer holds", st)
+	}
+	if vf := store.Str(a, "valid_from"); vf != "" && endedOn <= vf {
+		return invalid("this fact starts on %s, so it cannot end on %s", vf, endedOn)
+	}
+	ctx = k.acting(ctx, "human", reviewer, s.reason(), true)
+	return k.st.InTx(ctx, func(ctx context.Context) error {
+		if store.Str(a, "status") == "pending" {
+			if err := k.commit(ctx, a, reviewer); err != nil {
+				return err
+			}
+		}
+		if _, err := k.CloseValid(ctx, id, endedOn, s.reason(), ""); err != nil {
+			return err
+		}
+		if err := k.confirm(ctx, id, reviewer); err != nil {
+			return err
+		}
+		return k.review.SupersedeOpen(ctx, id)
+	})
+}

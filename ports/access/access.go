@@ -65,6 +65,25 @@ func PrincipalOf(ctx context.Context) (Principal, bool) {
 	return p, ok
 }
 
+// authorizerKey is the context key of the authorizer that admitted a call.
+type authorizerKey struct{}
+
+// WithAuthorizer returns a context whose later questions go to a.
+func WithAuthorizer(ctx context.Context, a Authorizer) context.Context {
+	return context.WithValue(ctx, authorizerKey{}, a)
+}
+
+// May asks whether the caller of ctx may take an action that only becomes clear from the content of a call, such as
+// which agent tool it runs. Every action is allowed when no authorizer is bound.
+func May(ctx context.Context, action string, r Resource) (bool, string, error) {
+	a, ok := ctx.Value(authorizerKey{}).(Authorizer)
+	if !ok || a == nil {
+		return true, "", nil
+	}
+	p, _ := PrincipalOf(ctx)
+	return a.Check(ctx, p, action, r)
+}
+
 var (
 	actionsMu sync.RWMutex
 	actions   = map[string]string{}

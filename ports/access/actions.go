@@ -13,6 +13,7 @@ const (
 	SourcesDelete  = "sources.delete"
 	ExportRun      = "export.run"
 	AskQuery       = "ask.query"
+	FactsSuggest   = "facts.suggest"
 	SettingsManage = "settings.manage"
 	MembersManage  = "members.manage"
 )

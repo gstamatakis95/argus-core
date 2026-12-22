@@ -31,7 +31,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="strong" x="659" y="54">MCP</text>
 <text class="body" x="659" y="76">for agents</text>
 <rect class="box plain" x="30" y="126" width="900" height="50" rx="8"/>
-<text class="strong" x="44" y="156">Gateway: one address, checks who calls and for which tenant</text>
+<text class="strong" x="44" y="156">One address: checks who calls and for which tenant</text>
 <path class="flow" d="M172 90L172 119"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(172 126) rotate(90)"/>
 <path class="flow" d="M480 90L480 119"/>

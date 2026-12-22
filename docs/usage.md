@@ -1,6 +1,6 @@
 # Usage
 
-The binary is `argus`. It needs a Postgres database (`ARGUS_DATABASE_URL`) and nothing else. Every setting is in [configuration.md](configuration.md). The hosted, multi-tenant service built on this module is [argus-platform](https://github.com/gstamatakis95/argus-platform).
+The binary is `argus`. It needs a Postgres database (`ARGUS_DATABASE_URL`) and nothing else. For a quick try, `memory://` in its place keeps everything in the process. Every setting is in [configuration.md](configuration.md). The hosted, multi-tenant service built on this module is [argus-platform](https://github.com/gstamatakis95/argus-platform).
 
 ## Commands
 
@@ -42,6 +42,8 @@ Review is a set of corrections on live data, not a gate:
 | Confirm, edit or remove a schema change that is already live | `POST /changesets/{id}/decisions` |
 | Edit the schema directly | `POST /ontology/ops` |
 | Confirm, edit or reject a fact from the review items | `POST /review/items/{id}/decision` |
+| Read what agents suggest | `GET /review/suggestions` |
+| Accept or reject a suggestion | `POST /review/suggestions/{id}/decision` |
 | Tag any fact, entity, class or property | `POST /review/tags`, or `POST /review/tags/bulk` for many |
 | Read only what people have confirmed | `GET /assertions?review=ACCEPTED` |
 

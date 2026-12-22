@@ -41,13 +41,13 @@ git clone https://github.com/gstamatakis95/argus-core && cd argus-core
 docker compose up -d            # Postgres, then the sample data: http://localhost:8080 after half a minute
 ```
 
-With Go 1.26 or newer you can run the binary yourself. Its only dependency is a Postgres database:
+With Go 1.26 or newer you need nothing else. This keeps everything in memory, until you stop it:
 
 ```bash
-docker compose up -d postgres
-export ARGUS_DATABASE_URL="postgres://argus:argus@localhost:5432/argus?sslmode=disable"
-go run ./cmd/argus demo         # or `serve`, for an empty knowledge base
+ARGUS_DATABASE_URL=memory:// go run ./cmd/argus demo     # http://localhost:8080
 ```
+
+To keep what you do, use a Postgres address instead, as in [usage](docs/usage.md).
 
 Then drag your own files onto the window: calls, PDF, Word, slides, Markdown, HTML.
 

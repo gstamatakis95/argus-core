@@ -1,5 +1,5 @@
-// The access actions of AskService: asking and calling the read tools are ask.query; the starter questions and the
-// tool list are workspace.read.
+// The access actions of AskService: asking and calling tools are ask.query, and the starter questions and the tool list
+// are workspace.read. A tool that suggests something also needs facts.suggest, which CallTool asks for by itself.
 
 package ask
 

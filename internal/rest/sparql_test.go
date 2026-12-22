@@ -148,7 +148,7 @@ func TestGraphTools(t *testing.T) {
 		l.want(l.tool("sparql", args)["out"].(map[string]any)["error"] != nil, "%s has no error", args)
 	}
 	if _, err := l.d.Tool(t.Context(), "propose_edit", nil); !errors.Is(err, tool.ErrNoTool) {
-		t.Errorf("agents only read: %v", err)
+		t.Errorf("a tool that does not exist: %v", err)
 	}
 }
 

@@ -35,7 +35,7 @@ A **recipe** says how to search: which methods (words, meaning, distance in the 
 ## Other ways in
 
 - **SPARQL** for exact questions over the graph, at any day.
-- **MCP** so that your own agents can ask. See [usage](usage.md).
+- **MCP** so that your own agents can ask. They can also [suggest a fact or report a wrong answer](review.md#facts-your-agents-suggest). See [usage](usage.md).
 
 ## Read more
 

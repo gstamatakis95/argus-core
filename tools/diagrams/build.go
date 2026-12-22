@@ -9,7 +9,7 @@ func domains() *canvas {
 	c.Box(30, 30, 285, 60, draw.Plain, "Workbench", "the web UI")
 	c.Box(338, 30, 285, 60, draw.Plain, "REST and gRPC", "for programs")
 	c.Box(645, 30, 285, 60, draw.Plain, "MCP", "for agents")
-	c.Box(30, 126, 900, 50, draw.Plain, "Gateway: one address, checks who calls and for which tenant")
+	c.Box(30, 126, 900, 50, draw.Plain, "One address: checks who calls and for which tenant")
 	for _, x := range []float64{172, 480, 787} {
 		c.Down("", pt{X: x, Y: 90}, 126)
 	}
@@ -94,6 +94,33 @@ func jobs() *canvas {
 	dead := c.Box(550, 236, 380, 64, draw.Quiet, "Parked", "Out of tries. A person can put it back.")
 	c.Down("", pt{X: 680, Y: 134}, dead.Y)
 	c.Note(30, 254, 460, draw.Body, "Each tenant gets its turn, so one with a thousand files cannot hold up the rest.")
+	return c
+}
+
+// swapping lists what sits behind an interface and what can be plugged into it.
+func swapping() *canvas {
+	c := draw.New(960, 620, "Every part that touches the outside is behind an interface")
+	c.Text(196, 54, draw.Heading, "On a server")
+	c.Text(446, 54, draw.Heading, "On your laptop")
+	c.Text(696, 54, draw.Heading, "Your own")
+	for i, r := range [][4]string{
+		{"Database", "Postgres", "in memory", "db.DB"},
+		{"Work queue", "Postgres", "in memory", "jobs.Store"},
+		{"Search", "OpenSearch", "in memory", "search.Index"},
+		{"Files", "S3", "a folder", "blob.Store"},
+		{"LLM Gateway", "Claude, Bedrock, OpenAI", "rules, no model", "llmgateway.Provider"},
+		{"Who may call", "the access service", "everyone", "access.Authorizer"},
+		{"Telemetry", "Datadog", "none", "telemetry.Sink"},
+	} {
+		y := 76 + float64(i)*66
+		c.Text(30, y+33, draw.Strong, r[0])
+		c.Box(180, y, 236, 54, draw.Store, r[1])
+		c.Box(430, y, 236, 54, draw.Agent, r[2])
+		c.Box(680, y, 250, 54, draw.Quiet, r[3])
+	}
+	c.Text(30, 570, draw.Body,
+		"Argus never knows which one it got. The database and the queue are chosen by one address:")
+	c.Text(30, 594, draw.Strong, "postgres://...  or  memory://")
 	return c
 }
 

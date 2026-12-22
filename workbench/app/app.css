@@ -568,3 +568,11 @@ i.k.said { width: 2px; height: 12px; background: var(--ink); } i.k.main.dot { wi
 .clone-row label { display: grid; gap: 3px; } .clone-name { flex: 1 1 180px; }
 .clone-list > li > .grow { display: grid; gap: 1px; } .clone-list > li[data-state] { align-items: center; }
 .clone-state { min-width: 58px; font-size: 12.5px; color: var(--ink-2); } .clone-state.ready { color: var(--blue); font-weight: 600; } .clone-state.failed { color: var(--rose); font-weight: 600; }
+/* suggestions of agents */
+.sg { padding: 12px 14px; }
+.sg-head { margin-bottom: 8px; }
+.sg-line { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 2px 0; }
+.sg-plain, .sg-plain:hover { cursor: default; background: none; border-left-color: var(--line); }
+.sg-source, .sg-decided { margin: 5px 0 0; }
+.sg-decide { margin-top: 12px; }
+@media (max-width: 600px) { .sg-line { grid-template-columns: minmax(0, 1fr); gap: 0; } }
