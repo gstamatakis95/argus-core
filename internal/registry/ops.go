@@ -139,7 +139,8 @@ func strOr(op Op, k, def string) string {
 	return def
 }
 
-// Touched returns the element ids an op reads or writes, for conflict and lock checks.
+// Touched returns the element ids an op reads or writes, for conflict and lock checks. A set_domain_range op does not
+// say what kind of property it changes, so there the name of a datatype is not taken for a class.
 func Touched(op Op) []string {
 	out := []string{}
 	for _, k := range []string{"target", "source", "a", "b", "id", "parent", "domain"} {
@@ -149,8 +150,22 @@ func Touched(op Op) []string {
 	}
 	k := Kind(op)
 	if (k == "add_property" || k == "set_domain_range") && strOr(op, "kind", "object") == "object" {
-		if s, ok := op["range"].(string); ok {
+		s, ok := op["range"].(string)
+		if ok && (k == "add_property" || !contains(Datatypes, s)) {
 			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// reached returns every element id an op names, puts back or takes away. A _restore op names its elements only in
+// what it carries.
+func reached(op Op) []string {
+	out := append(Touched(op), strList(op, "remove")...)
+	elems, _ := op["elements"].([]any)
+	for _, e := range elems {
+		if m, ok := e.(map[string]any); ok {
+			out = append(out, str(m, "id"))
 		}
 	}
 	return out
@@ -253,7 +268,7 @@ func init() {
 
 // Apply applies one op in place and returns its inverse (a _restore op). author is agent, human or seed. Agents
 // cannot modify locked elements, and a person's edit locks what it touches. An ontology read from the store is
-// shared by everyone who reads it, so ops go on a Copy.
+// shared by everyone who reads it, so ops go on a Copy. A refused op leaves the ontology as it was.
 func (o *Ontology) Apply(op Op, author string) (Op, error) {
 	if o.shared {
 		return nil, errShared
@@ -280,6 +295,7 @@ func (o *Ontology) Apply(op Op, author string) (Op, error) {
 	before := o.snapshot(op)
 	c := &opCtx{op: op, author: author, human: author == "human"}
 	if err := fn(o, c); err != nil {
+		o.rollback(before, c.added)
 		return nil, err
 	}
 	if c.human && kind != "lock" && kind != "unlock" {
@@ -294,6 +310,27 @@ func (o *Ontology) Apply(op Op, author string) (Op, error) {
 		remove[i] = id
 	}
 	return Op{"op": "_restore", "elements": elems, "remove": remove}, nil
+}
+
+// rollback takes back what a refused op had already done: the elements it added go, and those it may have changed are
+// as snapshot copied them.
+func (o *Ontology) rollback(before []any, added []string) {
+	for _, id := range added {
+		o.remove(id)
+	}
+	for _, el := range before {
+		o.put(el)
+	}
+}
+
+// put stores a class or a property.
+func (o *Ontology) put(el any) {
+	switch x := el.(type) {
+	case *ClassDef:
+		o.setClass(x)
+	case *PropertyDef:
+		o.setProperty(x)
+	}
 }
 
 // snapshot copies, before an op, every element it may change.
@@ -311,6 +348,9 @@ func (o *Ontology) snapshot(op Op) []any {
 			src = str(op, "target")
 		}
 		ids = append(ids, o.usersOf(src)...)
+	}
+	if Kind(op) == "merge" {
+		ids = append(ids, o.mergeAlsoChanges(str(op, "source"), str(op, "target"))...)
 	}
 	seen := map[string]bool{}
 	var out []any
@@ -345,6 +385,39 @@ func (o *Ontology) usersOf(src string) []string {
 	return ids
 }
 
+// mergeAlsoChanges lists what a merge of src into dst may change beside the users of src: the classes src is the key
+// of, and the pairs of disjoint classes that end up one above the other.
+func (o *Ontology) mergeAlsoChanges(src, dst string) []string {
+	var ids []string
+	for _, c := range o.ClassList() {
+		if c.Key != nil && *c.Key == src {
+			ids = append(ids, c.ID)
+		}
+	}
+	for _, p := range o.disjointAcross(src, dst) {
+		ids = append(ids, p[0], p[1])
+	}
+	return ids
+}
+
+// disjointAcross lists the disjoint pairs of a class below src and a class that is dst or above it. A merge of src into
+// dst can put the first below the second.
+func (o *Ontology) disjointAcross(src, dst string) [][2]string {
+	above := append([]string{dst}, o.Ancestors(dst)...)
+	var out [][2]string
+	for _, c := range o.ClassList() {
+		if len(c.DisjointWith) == 0 || !contains(o.Ancestors(c.ID), src) {
+			continue
+		}
+		for _, d := range c.DisjointWith {
+			if contains(above, d) {
+				out = append(out, [2]string{c.ID, d})
+			}
+		}
+	}
+	return out
+}
+
 // lockTouched locks, after a person's op, the elements it names and the ones it added.
 func (o *Ontology) lockTouched(c *opCtx) {
 	names := map[string]bool{}
@@ -365,12 +438,11 @@ func (o *Ontology) lockTouched(c *opCtx) {
 	}
 }
 
-// restore puts elements back as they were and removes the ones an op added.
+// restore puts elements back as they were and removes the ones an op added. It changes nothing when an element cannot
+// be read.
 func (o *Ontology) restore(op Op) error {
-	for _, id := range strList(op, "remove") {
-		o.remove(id)
-	}
 	elems, _ := op["elements"].([]any)
+	back := make([]any, 0, len(elems))
 	for _, d := range elems {
 		m, _ := d.(map[string]any)
 		b, err := json.Marshal(d)
@@ -383,7 +455,7 @@ func (o *Ontology) restore(op Op) error {
 				return err
 			}
 			p.normalize()
-			o.setProperty(&p)
+			back = append(back, &p)
 			continue
 		}
 		var c ClassDef
@@ -391,8 +463,9 @@ func (o *Ontology) restore(op Op) error {
 			return err
 		}
 		c.normalize()
-		o.setClass(&c)
+		back = append(back, &c)
 	}
+	o.rollback(back, strList(op, "remove"))
 	return nil
 }
 
@@ -605,16 +678,31 @@ func opMerge(o *Ontology, c *opCtx) error {
 		o.mergeClass(s, dst.(*ClassDef))
 		return nil
 	}
+	o.mergeProperty(src.(*PropertyDef), dst.(*PropertyDef))
+	return nil
+}
+
+// mergeProperty moves inverses and keys from src to dst. A class whose key would become an object property has none.
+func (o *Ontology) mergeProperty(src, dst *PropertyDef) {
 	for _, p := range o.PropertyList() {
-		if p.Inverse != nil && *p.Inverse == *sf.ID {
-			p.Inverse = sp(*df.ID)
+		if p.Inverse != nil && *p.Inverse == src.ID {
+			p.Inverse = sp(dst.ID)
 		}
 	}
-	return nil
+	for _, c := range o.ClassList() {
+		if c.Key == nil || *c.Key != src.ID {
+			continue
+		}
+		c.Key = nil
+		if dst.Kind == "data" {
+			c.Key = sp(dst.ID)
+		}
+	}
 }
 
 // mergeClass moves children, disjointness, domains and ranges from src to dst.
 func (o *Ontology) mergeClass(src, dst *ClassDef) {
+	pairs := o.disjointAcross(src.ID, dst.ID)
 	if contains(o.Ancestors(dst.ID), src.ID) {
 		dst.Parent = clonePtr(src.Parent)
 	}
@@ -622,24 +710,30 @@ func (o *Ontology) mergeClass(src, dst *ClassDef) {
 		if c.Parent != nil && *c.Parent == src.ID && c.ID != dst.ID {
 			c.Parent = sp(dst.ID)
 		}
-		out := []string{}
-		for _, d := range c.DisjointWith {
-			if d == src.ID && c.ID == dst.ID {
-				continue
+		if contains(c.DisjointWith, src.ID) {
+			c.DisjointWith = without(c.DisjointWith, src.ID)
+			if c.ID != dst.ID {
+				o.setDisjoint(c, dst)
+				pairs = append(pairs, [2]string{c.ID, dst.ID})
 			}
-			if d == src.ID {
-				d = dst.ID
-			}
-			out = append(out, d)
 		}
-		c.DisjointWith = out
 	}
+	o.dropContradictions(pairs)
 	for _, p := range o.PropertyList() {
 		if p.Domain == src.ID {
 			p.Domain = dst.ID
 		}
 		if p.Kind == "object" && p.Range == src.ID {
 			p.Range = dst.ID
+		}
+	}
+}
+
+// dropContradictions withdraws the disjointness of each pair in which one class is now above the other.
+func (o *Ontology) dropContradictions(pairs [][2]string) {
+	for _, p := range pairs {
+		if a, b := o.Classes[p[0]], o.Classes[p[1]]; b != nil && (o.IsA(a.ID, b.ID) || o.IsA(b.ID, a.ID)) {
+			a.DisjointWith, b.DisjointWith = without(a.DisjointWith, b.ID), without(b.DisjointWith, a.ID)
 		}
 	}
 }
@@ -847,9 +941,14 @@ func opSetDisjoint(o *Ontology, c *opCtx) error {
 	if o.IsA(a.ID, b.ID) || o.IsA(b.ID, a.ID) {
 		return opErr("invalid", "a class cannot be disjoint with its own ancestor")
 	}
+	o.setDisjoint(a, b)
+	return nil
+}
+
+// setDisjoint records on both classes that they share no instance.
+func (o *Ontology) setDisjoint(a, b *ClassDef) {
 	a.DisjointWith = sortedSet(append(cloneStrings(a.DisjointWith), b.ID))
 	b.DisjointWith = sortedSet(append(cloneStrings(b.DisjointWith), a.ID))
-	return nil
 }
 
 // sortedSet dedups and sorts a list.
