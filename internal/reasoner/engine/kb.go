@@ -158,6 +158,7 @@ type kb struct {
 	differents  []nodeList
 	roleKind    map[int32]reasonerv1.TermKind
 	cur         int32
+	overflow    bool
 	rangeOrigin []rangeOrigin
 }
 

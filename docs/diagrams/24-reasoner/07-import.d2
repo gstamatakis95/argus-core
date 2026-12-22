@@ -1,0 +1,21 @@
+# docs/24-reasoner.md: Importing an OWL document
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+F: "OWL document\nTurtle or RDF/XML"
+T: "terms and axioms"
+M: "matched by id or label\nwith what is there"
+C: "checked\nany contradiction?"
+O: "ontology\nclasses with one parent,\nrelations with one domain and range"
+S: "statements\nsecond parents, restrictions,\nchains, facts"
+L: "listed as skipped,\neach with a reason"
+R: "refused, nothing written\n(or kept with ACCEPT_ALL)" {class: accent-1}
+F -> T
+T -> M
+M -> L: "cannot be used"
+M -> C
+C -> O: "no"
+C -> S: "no"
+C -> R: "yes"

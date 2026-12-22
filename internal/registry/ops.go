@@ -221,17 +221,17 @@ func (o *Ontology) needProperty(id any) (*PropertyDef, error) {
 
 // dupLabel refuses a label an active element of the kind already has.
 func (o *Ontology) dupLabel(label, kind, skip string) error {
-	n := textutil.NormLabel(label)
+	n := o.norm(label)
 	if kind == "class" {
 		for _, c := range o.ActiveClasses() {
-			if c.ID != skip && textutil.NormLabel(c.Label) == n {
+			if c.ID != skip && o.norm(c.Label) == n {
 				return opErr("duplicate", "label %s already used by %s", pyRepr(label), c.ID)
 			}
 		}
 		return nil
 	}
 	for _, p := range o.ActiveProperties("") {
-		if p.ID != skip && textutil.NormLabel(p.Label) == n {
+		if p.ID != skip && o.norm(p.Label) == n {
 			return opErr("duplicate", "label %s already used by %s", pyRepr(label), p.ID)
 		}
 	}

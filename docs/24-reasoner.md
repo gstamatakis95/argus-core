@@ -1,6 +1,6 @@
 # 24. The reasoner
 
-The reasoner answers questions over a namespace's ontology: "is A a kind of B", "is A a component of B", "why", "why not" and "what would this change". Every answer comes from rules, with a proof. No question calls a model, so it works in a namespace that has models switched off.
+The reasoner answers questions over a namespace's ontology: "is A a kind of B", "is A a component of B", "why", "why not" and "what would this change". It also checks data against SHACL shapes and reads OWL documents in. Every answer comes from rules, with a proof. No question calls a model, so it works in a namespace that has models switched off.
 
 It is phase 2 of the ontology registry ([23](23-go-port.md)). The code is in `internal/reasoner`, the contract in `proto/argus/reasoner/v1/reasoner.proto`.
 
@@ -57,6 +57,55 @@ A proof reads from the conclusion down to statements, each step with its rule in
 
 Two relations are always there: "part of", which can be followed step by step, and its opposite "has part". A relation used in a part-whole statement becomes a kind of "part of". It does not become transitive itself: "component of" can be followed only when somebody states that it can.
 
+## Checking data against shapes
+
+`Validate` checks the entities of the graph against SHACL shapes, together with what follows from them. A shape that asks for a "part of" link is met by one that only follows, and an entity that is a Customer only by inference is checked as a Customer.
+
+[![Diagram: Checking data against shapes](diagrams/24-reasoner/06-validate.svg)](diagrams/24-reasoner/06-validate.d2)
+
+The ontology's own shapes always count, unless `ownShapesOnly` is set. Your shapes come in the request, in Turtle. `ont:Customer` names a class or relation by id, label or alias, with underscores for spaces, and `id:Tixly` an entity:
+
+```bash
+curl -H 'content-type: application/json' localhost:8080/argus.reasoner.v1.ReasonerService/Validate -d '{
+  "shapes": "[] a sh:NodeShape ; sh:targetClass ont:Customer ; sh:property [ sh:path ont:uses ; sh:minCount 1 ] ."}'
+```
+
+- All of SHACL Core is there. SHACL-SPARQL is not, and a shape that uses it is refused.
+- A result that appears only because of something inferred has `afterReasoning`. `statedOnly` leaves inference out.
+- The shapes are used for that request and not stored.
+- One request covers at most 200,000 triples. `names` checks a few entities.
+
+## Importing an OWL document
+
+`Import` reads an ontology in Turtle or RDF/XML and makes it part of the namespace's own. `dryRun` gives the full report and writes nothing.
+
+[![Diagram: Importing an OWL document](diagrams/24-reasoner/07-import.svg)](diagrams/24-reasoner/07-import.d2)
+
+```bash
+jq -Rs '{document: ., source: "org.ttl", dryRun: true}' org.ttl |
+  curl -H 'content-type: application/json' -d @- localhost:8080/argus.reasoner.v1.ReasonerService/Import
+```
+
+- **What goes where.** Classes, and relations with a named domain and range, go to the ontology, so extraction uses them. The rest becomes statements: a second parent, restrictions, chains, facts about individuals.
+- **What is already there is kept.** A term is matched by its id or its label. Its parent, definition and cardinality in the ontology do not change.
+- **Nothing is dropped silently.** An axiom that the rules cannot use is in `skipped` with a reason. Annotations are only counted. `owl:imports` is not followed, because the service does not fetch documents.
+- **All or nothing.** A document that brings a contradiction is refused, unless the request says `POLICY_ACCEPT_ALL`.
+- **Again is safe.** Importing the same document a second time adds nothing.
+- **Limits.** 16 MB, and 20,000 terms and axioms together. Lists in the answer stop at 500 entries; the counts are complete.
+
+Six published ontologies, each imported into an empty namespace on 22 December 2026:
+
+| Ontology | Terms | Added to the ontology | Statements | Skipped | Time |
+| --- | --- | --- | --- | --- | --- |
+| Pizza (Protégé tutorial) | 112 | 102 | 202 | 32 | refused, see below |
+| Wine (W3C OWL guide) | 251 | 82 | 596 | 46 | 0.1 s |
+| FOAF | 84 | 57 | 64 | 0 | 0.05 s |
+| W3C Organization | 55 | 42 | 24 | 4 | 0.03 s |
+| Gene Ontology, generic slim | 149 | 140 | 39 | 0 | 0.1 s |
+| Cell Ontology, blood and immune slim | 1,242 | 1,105 | 2,299 | 65 | 1.8 s |
+
+Pizza is refused by default for the right reason. Its authors put in two classes that can have no instance, IceCream and CheesyVegetableTopping, to show what a reasoner finds, and those are the two that `Import` names.
+
 ## What the rules cover
 
 Classes use the OWL 2 EL rules and individuals the OWL 2 RL rules. A class expression that the rules cannot use where it stands is refused, never ignored.
@@ -68,7 +117,7 @@ Classes use the OWL 2 EL rules and individuals the OWL 2 RL rules. A class expre
 | kinds, chains and opposites of relations; transitive, symmetric, asymmetric, irreflexive, functional; domains, ranges, keys | arithmetic on values, SPARQL |
 
 - **It never says yes without a proof, but it can miss a yes.** The rules are not complete for every mix of the forms above. In the comparison below they missed about 1 in 80, all of them in statements that mix "only" or "at most" with existence.
-- **Cardinalities and keys of the ontology are not used as rules.** As rules they would make two entities one wherever extraction found a value too many. `Validate` checks them instead.
+- **Cardinalities and keys of the ontology are not used as rules.** As rules they would make two entities one wherever extraction found a value too many. `Validate` checks the cardinalities instead; SHACL Core has no word for keys.
 
 ## How it is checked
 
@@ -76,6 +125,7 @@ Classes use the OWL 2 EL rules and individuals the OWL 2 RL rules. A class expre
 
 - **Random worlds** (every test run): 1,500 small made-up worlds, 9 statements that are true in each, 12 questions each. Nothing false in a world may follow from its statements, and every proof must stand on its own statements.
 - **HermiT** (by hand, it needs Java): 960 worlds of random statements. All 813 conclusions this engine drew are conclusions of HermiT too, and HermiT drew 10 more. `ARGUS_TEST_HERMIT=/path/to/HermiT.jar go test -run HermiT ./internal/reasoner/engine` runs a quarter of that; the jar is in the Python package owlready2.
+- **W3C test suites** (every test run): all 98 tests of SHACL Core, all 291 of Turtle and all 166 of RDF/XML pass.
 - **Speed**: building the model of 10,000 classes with 13,000 statements takes about 50 ms on one core. Models are kept by their statements, so the same question again only reads the statements.
 
-Not done yet: comparison with ELK on a large published ontology, the W3C test suites, SHACL validation over what follows, and reading an OWL file in.
+Not done yet: comparison with ELK on a large published ontology, and the W3C test suites for OWL 2.

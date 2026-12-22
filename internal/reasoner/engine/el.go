@@ -144,9 +144,12 @@ func (s *elState) addLink(r, c, d int32, how derivation) {
 	s.queue = append(s.queue, a)
 }
 
-// run processes the queue until nothing new is derived.
+// run processes the queue until nothing new is derived, or too much is.
 func (s *elState) run() {
 	for len(s.queue) > 0 {
+		if s.k.overflow = s.k.overflow || len(s.derivs) > maxDerived; s.k.overflow {
+			return
+		}
 		a := s.queue[0]
 		s.queue = s.queue[1:]
 		if a.kind == atomSub {

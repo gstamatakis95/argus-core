@@ -35,6 +35,13 @@ service ReasonerService {
   rpc Describe(DescribeRequest) returns (DescribeResponse);
   // Consistency lists contradictions and the classes that can have no instance.
   rpc Consistency(ConsistencyRequest) returns (ConsistencyResponse);
+  // Validate checks the instance data, with everything that follows from it, against SHACL Core shapes: those of the
+  // ontology and the caller's own.
+  rpc Validate(ValidateRequest) returns (ValidateResponse);
+  // Import reads an OWL ontology. Classes, and relations with one domain and one range, go into the registry; what it
+  // cannot hold becomes statements; what neither can hold is listed. All or none is written, and importing the same
+  // document again changes nothing.
+  rpc Import(ImportRequest) returns (ImportResponse);
 }
 
 enum TermKind {
@@ -350,4 +357,90 @@ message Contradiction {
 message ConsistencyResponse {
   bool consistent = 1;
   repeated Contradiction contradictions = 2;
+}
+
+message ValidateRequest {
+  argus.common.v1.Scope scope = 1;
+  argus.common.v1.TimePoint at = 2;
+  // The caller's shapes, in Turtle. The prefixes sh, ont, id, xsd, rdf, rdfs and owl are known. ont:X names a class or
+  // property and id:X an entity, by id, label or alias, with underscores for spaces. A name nobody knows is refused, and
+  // so is anything beyond SHACL Core.
+  string shapes = 3;
+  bool own_shapes_only = 4;    // leave out the shapes of the ontology
+  bool stated_only = 5;        // check the data as it is stated, without what follows
+  repeated string names = 6;   // check only these entities
+  int32 limit = 7;             // how many results at most (200)
+}
+
+message ValidationResult {
+  string focus = 1;            // the entity at fault
+  string focus_label = 2;
+  string path = 3;             // the property or path, in ids
+  string value = 4;            // the value at fault; empty when the fault is a count
+  string component = 5;        // the SHACL constraint: MinCount, Class, Datatype ...
+  string severity = 6;         // violation, warning, info, or an IRI of the shape's own
+  string shape = 7;            // empty when the shape has no name
+  string text = 8;             // the result in plain words
+  bool after_reasoning = 9;    // the stated data alone does not show this
+}
+
+message ValidateResponse {
+  bool conforms = 1;
+  repeated ValidationResult results = 2;
+  int32 total = 3;             // how many results there are, also when they are cut at the limit
+  int32 shapes = 4;            // how many shapes were checked
+  int32 checked = 5;           // how many times a shape was checked on an entity
+  int32 inferred = 6;          // how many facts were added by reasoning
+  bool contradictory = 7;      // the statements contradict each other somewhere, so read results with care
+}
+
+enum ImportFormat {
+  IMPORT_FORMAT_UNSPECIFIED = 0;  // told from the text
+  IMPORT_FORMAT_TURTLE = 1;       // also N-Triples
+  IMPORT_FORMAT_RDF_XML = 2;
+}
+
+message ImportRequest {
+  argus.common.v1.Scope scope = 1;
+  string document = 2;
+  ImportFormat format = 3;
+  string source = 4;  // where the document is from, for the history
+  argus.common.v1.Author author = 5;
+  Policy policy = 6;
+  bool dry_run = 7;
+}
+
+// What became of a term of the document.
+enum ImportOutcome {
+  IMPORT_OUTCOME_UNSPECIFIED = 0;
+  IMPORT_OUTCOME_ADDED = 1;      // new in the registry
+  IMPORT_OUTCOME_MATCHED = 2;    // the registry already has it; it is not changed
+  IMPORT_OUTCOME_TERM_ONLY = 3;  // known to the reasoner only: an individual, or a relation without domain or range
+}
+
+message ImportedTerm {
+  string iri = 1;
+  string name = 2;  // what statements call it: a registry id, or a name
+  string label = 3;
+  TermKind kind = 4;
+  ImportOutcome outcome = 5;
+}
+
+message SkippedAxiom {
+  string text = 1;
+  string reason = 2;
+}
+
+message ImportResponse {
+  bool committed = 1;
+  repeated ImportedTerm terms = 2;
+  repeated Statement statements = 3;  // new ones only
+  repeated SkippedAxiom skipped = 4;
+  repeated Contradiction contradictions = 5;  // the ones the document brings in
+  int32 term_count = 6;       // the lists are cut at 500; these are the full counts
+  int32 statement_count = 7;
+  int32 skipped_count = 8;
+  int32 added_count = 9;      // new classes and relations of the registry
+  int32 annotations = 10;     // annotations that were left out
+  string change_set_id = 11;  // the registry's change set, to undo its part with
 }

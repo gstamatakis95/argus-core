@@ -6,6 +6,7 @@ package rdf
 import (
 	"bufio"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -130,10 +131,7 @@ func (w *turtle) subject(s Term) string {
 func (w *turtle) predicates(s Term, depth int) string {
 	byPred := map[Term][]Term{}
 	var preds []Term
-	for _, t := range w.g.Triples() {
-		if t.S != s {
-			continue
-		}
+	for _, t := range w.g.About(s) {
 		if _, ok := byPred[t.P]; !ok {
 			preds = append(preds, t.P)
 		}
@@ -199,7 +197,7 @@ func (w *turtle) term(t Term, depth int) string {
 func (w *turtle) list(head Term) ([]Term, bool) {
 	var items []Term
 	for cur := head; cur != I(RDF+"nil"); {
-		if cur.Kind != BNode || !w.inline[cur] || len(w.g.outgoing(cur)) != 2 {
+		if cur.Kind != BNode || !w.inline[cur] || len(w.g.about[cur]) != 2 {
 			return nil, false
 		}
 		first, ok1 := w.g.Value(cur, I(RDF+"first"))
@@ -213,14 +211,10 @@ func (w *turtle) list(head Term) ([]Term, bool) {
 	return items, true
 }
 
-// outgoing returns the triples whose subject is s.
-func (g *Graph) outgoing(s Term) []Triple {
-	var out []Triple
-	for t := range g.triples {
-		if t.S == s {
-			out = append(out, t)
-		}
-	}
+// About returns the triples whose subject is s, in a fixed order.
+func (g *Graph) About(s Term) []Triple {
+	out := slices.Clone(g.about[s])
+	sort.Slice(out, func(i, j int) bool { return lessTriple(out[i], out[j]) })
 	return out
 }
 
@@ -373,7 +367,7 @@ func (g *Graph) Canonical() []string {
 			return "_:cycle"
 		}
 		var parts []string
-		for _, t := range g.outgoing(b) {
+		for _, t := range g.about[b] {
 			o := ntTerm(t.O)
 			if t.O.Kind == BNode {
 				o = name(t.O, depth+1)
