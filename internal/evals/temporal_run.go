@@ -796,7 +796,7 @@ func TemporalMarkdown(r M) string {
 func temporalCmd(ctx context.Context, args []string, env Env) error {
 	fs := flag.NewFlagSet("eval-temporal", flag.ContinueOnError)
 	fs.SetOutput(env.Err)
-	backend := fs.String("backend", "heuristic", "extraction backend")
+	bf := addBackendFlags(fs, "heuristic")
 	out := fs.String("out", "eval_results", "directory for the results file")
 	seed := fs.Int("seed", 11, "seed of the world")
 	orders := fs.Int("orders", 4, "how many other arrival orders to replay")
@@ -807,7 +807,7 @@ func temporalCmd(ctx context.Context, args []string, env Env) error {
 	if env.DatabaseURL == "" {
 		return ErrNoDatabase
 	}
-	be, err := heuristic(*backend)
+	be, err := bf.factory(ctx, env)
 	if err != nil {
 		return err
 	}
@@ -821,7 +821,7 @@ func temporalCmd(ctx context.Context, args []string, env Env) error {
 	if err != nil {
 		return err
 	}
-	file := filepath.Join(*out, "temporal-"+*backend+".json")
+	file := filepath.Join(*out, "temporal-"+*bf.name+".json")
 	if err := writeJSON(file, res); err != nil {
 		return err
 	}

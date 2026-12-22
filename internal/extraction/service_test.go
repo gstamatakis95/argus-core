@@ -142,6 +142,12 @@ func TestModelsOffForceTheHeuristicBackend(t *testing.T) {
 	if _, ok := s.Backend(ctx, nil, "").(*Model); !ok {
 		t.Fatal("the model backend was not picked")
 	}
+	for _, name := range kset.Backends[1:] {
+		named := &settingsv1.Settings{Extraction: &settingsv1.Extraction{Backend: proto.String(name)}}
+		if _, ok := s.Backend(kset.WithOverrides(context.Background(), named), nil, "").(*Model); !ok {
+			t.Fatalf("the setting %q did not pick the model backend", name)
+		}
+	}
 	off := proto.Clone(model).(*settingsv1.Settings)
 	off.Llm = &settingsv1.LLM{Off: proto.Bool(true)}
 	if _, ok := s.Backend(kset.WithOverrides(context.Background(), off), nil, "").(*Heuristic); !ok {

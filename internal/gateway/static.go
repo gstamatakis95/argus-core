@@ -158,7 +158,7 @@ func (g *Gateway) addNamespace(c *call) (any, error) {
 
 // backendName is the extraction backend the request's settings choose.
 func backendName(ctx context.Context) string {
-	if kset.LLMOn(ctx, "extract") && kset.Effective(ctx).GetExtraction().GetBackend() == "model" {
+	if kset.LLMOn(ctx, "extract") && kset.Effective(ctx).GetExtraction().GetBackend() != "heuristic" {
 		return "model"
 	}
 	return "heuristic"

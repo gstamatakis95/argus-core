@@ -32,15 +32,11 @@ func TestSaaSSupportBaseline(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pe.Close()
-	be, err := heuristic("heuristic")
-	if err != nil {
-		t.Fatal(err)
-	}
 	g, err := LoadGold("saas_support", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &pipeline.Harness{Env: pe, Ctx: ctx, Backend: be, Cfg: pipeline.DefaultConfig()}
+	h := &pipeline.Harness{Env: pe, Ctx: ctx, Backend: rules, Cfg: pipeline.DefaultConfig()}
 	res, err := RunAll(h, g, Options{Runs: 1})
 	if err != nil {
 		t.Fatal(err)

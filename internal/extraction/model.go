@@ -72,11 +72,16 @@ func DefaultModelConfig() ModelConfig {
 	return ModelConfig{Gleanings: 1, Views: 3, Workers: 8, ValidTime: true}
 }
 
-// modelState is what the readings of one model backend share: the answers, the counters and in-flight requests.
+// answerCache holds one answer per distinct prompt and the requests in flight.
+type answerCache struct {
+	mu       sync.Mutex
+	done     map[string]map[string]any
+	inflight map[string]chan struct{}
+}
+
+// modelState is what the readings of one model backend count together.
 type modelState struct {
 	mu        sync.Mutex
-	cache     map[string]map[string]any
-	inflight  map[string]chan struct{}
 	usage     Usage
 	failures  []map[string]any
 	timeStats map[string]int
@@ -87,14 +92,24 @@ type Model struct {
 	gen  llm.Generator
 	cfg  ModelConfig
 	st   *modelState
+	ans  *answerCache
 	view int
 	h    *Heuristic
 }
 
 // NewModel makes a model backend over the LLM port.
 func NewModel(gen llm.Generator, cfg ModelConfig) *Model {
-	return &Model{gen: gen, cfg: cfg, h: NewHeuristic(), st: &modelState{cache: map[string]map[string]any{},
-		inflight: map[string]chan struct{}{}, timeStats: map[string]int{}}}
+	return &Model{gen: gen, cfg: cfg, h: NewHeuristic(), st: &modelState{timeStats: map[string]int{}},
+		ans: &answerCache{done: map[string]map[string]any{}, inflight: map[string]chan struct{}{}}}
+}
+
+// Again is the same backend with counters of its own. It shares the answers, so a prompt asked before costs nothing,
+// unless salt is new: then the model answers afresh. The evaluations use it to measure how much runs differ.
+func (b *Model) Again(salt string) Backend {
+	c := *b
+	c.st = &modelState{timeStats: map[string]int{}}
+	c.cfg.CacheSalt = b.cfg.CacheSalt + salt
+	return &c
 }
 
 // Name names the backend by its extraction and judgement models.
@@ -180,42 +195,44 @@ func (b *Model) call(ctx context.Context, step, system, user string, sample int,
 		return v, nil
 	}
 	defer func() {
-		b.st.mu.Lock()
-		close(b.st.inflight[k])
-		delete(b.st.inflight, k)
-		b.st.mu.Unlock()
+		b.ans.mu.Lock()
+		close(b.ans.inflight[k])
+		delete(b.ans.inflight, k)
+		b.ans.mu.Unlock()
 	}()
 	out, err := b.request(ctx, step, spec, system, user, schema)
 	if err != nil || out == nil {
 		return nil, err
 	}
-	b.st.mu.Lock()
-	b.st.cache[k] = out
-	b.st.mu.Unlock()
+	b.ans.mu.Lock()
+	b.ans.done[k] = out
+	b.ans.mu.Unlock()
 	return out, nil
 }
 
 // await returns the answer to a prompt when there is one, or waits for the thread that asks it; when nobody
 // asks it yet, the caller claims it (done is false) and must release it.
 func (b *Model) await(k, step string) (map[string]any, bool) {
-	b.st.mu.Lock()
-	if v, ok := b.st.cache[k]; ok {
+	b.ans.mu.Lock()
+	if v, ok := b.ans.done[k]; ok {
+		b.ans.mu.Unlock()
+		b.st.mu.Lock()
 		b.st.usage.CacheHits++
 		b.st.mu.Unlock()
 		telemetry.Count("argus.llm.cache_hits", 1, map[string]string{"step": step})
 		return v, true
 	}
-	w, busy := b.st.inflight[k]
+	w, busy := b.ans.inflight[k]
 	if !busy {
-		b.st.inflight[k] = make(chan struct{})
-		b.st.mu.Unlock()
+		b.ans.inflight[k] = make(chan struct{})
+		b.ans.mu.Unlock()
 		return nil, false
 	}
-	b.st.mu.Unlock()
+	b.ans.mu.Unlock()
 	<-w
-	b.st.mu.Lock()
-	defer b.st.mu.Unlock()
-	return b.st.cache[k], true
+	b.ans.mu.Lock()
+	defer b.ans.mu.Unlock()
+	return b.ans.done[k], true
 }
 
 // request sends one structured request to the LLM port.
@@ -433,6 +450,31 @@ func (b *Model) Verify(ctx context.Context, f *RawFact, span string) (bool, floa
 	}
 	ok, _ := data["supported"].(bool)
 	return ok, gnum(data, "confidence", 0), nil
+}
+
+// JudgeModel is the model that grades extractions.
+func (b *Model) JudgeModel() string {
+	return llm.Resolve(context.Background(), "judge", b.cfg.Models).GetModel()
+}
+
+// JudgeEntailment asks a stronger model than the extractor whether cited evidence entails a fact, and why. The
+// evaluations use it on samples.
+func (b *Model) JudgeEntailment(ctx context.Context, f *RawFact, evidence string) (bool, string, error) {
+	data, err := b.call(ctx, "judge", "You are grading a knowledge extraction system. Decide whether the cited "+
+		"evidence entails the fact, including its status (asserted, negated, hypothetical, requested). The evidence "+
+		"is a quote and, when the system cited them, verbatim source lines that go with it (the header of the quote's "+
+		"table, the speaker of the turn, an earlier sentence that names who a pronoun refers to). Be strict: world "+
+		"knowledge does not count, only what the evidence says.",
+		"Evidence:\n"+evidence+"\nFact: "+factText(f), 0, objSchema(map[string]any{"entailed": tBool,
+			"reason": tString}))
+	if err != nil {
+		return false, "", err
+	}
+	if data == nil {
+		return false, "judge unavailable", nil
+	}
+	ok, _ := data["entailed"].(bool)
+	return ok, gstr(data, "reason"), nil
 }
 
 // ClusterEntities groups records that name one real-world entity; every index lands in exactly one group.

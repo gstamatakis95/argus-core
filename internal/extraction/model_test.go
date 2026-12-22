@@ -265,3 +265,43 @@ func factSchema(c *llmv1.GenerateRequest) map[string]any {
 	props := c.GetOutputSchema().AsMap()["properties"].(map[string]any)
 	return props["facts"].(map[string]any)["items"].(map[string]any)
 }
+
+// TestAgainSharesAnswersUntilSalted counts usage apart, reuses the answers, and asks again for a new salt.
+func TestAgainSharesAnswersUntilSalted(t *testing.T) {
+	g := &fakeGen{answers: modelAnswers()}
+	b := NewModel(g, DefaultModelConfig())
+	ctx, x, y := context.Background(), ConceptCard{Label: "client"}, ConceptCard{Label: "customer"}
+	ask := func(be Backend) Usage {
+		if _, _, err := be.SameConcept(ctx, x, y); err != nil {
+			t.Fatal(err)
+		}
+		return be.Usage()
+	}
+	ask(b)
+	if u := ask(b.Again("")); u.Calls != 0 || u.CacheHits != 1 || len(g.calls) != 1 {
+		t.Errorf("the answer was not shared: %+v", u)
+	}
+	if u := ask(b.Again("seed1")); u.Calls != 1 || len(g.calls) != 2 || b.Usage().Calls != 1 {
+		t.Errorf("a new salt did not ask again: %+v", u)
+	}
+}
+
+// TestJudgeEntailment asks the judge's own model with the evidence and the fact.
+func TestJudgeEntailment(t *testing.T) {
+	g := &fakeGen{answers: map[string]any{"You are grading": map[string]any{"entailed": true, "reason": "stated"}}}
+	b := NewModel(g, DefaultModelConfig())
+	f := &RawFact{Subject: "Acme", Predicate: "uses", Object: "Summit", Status: "asserted"}
+	ok, why, err := b.JudgeEntailment(context.Background(), f, "Acme uses Summit.")
+	if err != nil || !ok || why != "stated" {
+		t.Fatalf("%v %q %v", ok, why, err)
+	}
+	if c := g.calls[0]; c.GetModel().GetModel() != b.JudgeModel() || c.GetContext().GetStep() != "judge" ||
+		!strings.Contains(userText(c), "Evidence:\nAcme uses Summit.\nFact: ") {
+		t.Errorf("request %v", c)
+	}
+	g.answers = nil
+	ok, why, err = b.JudgeEntailment(context.Background(), f, "other")
+	if ok || why != "judge unavailable" || err != nil {
+		t.Errorf("no answer: %v %q %v", ok, why, err)
+	}
+}

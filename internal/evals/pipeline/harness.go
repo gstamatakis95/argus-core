@@ -5,6 +5,7 @@ package pipeline
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/gstamatakis95/argus-core/internal/evals/gold"
 	"github.com/gstamatakis95/argus-core/internal/evals/metrics"
@@ -138,6 +139,11 @@ func (h *Harness) EndToEnd(g *Gold, dp *extraction.Params, cfg Config) (M, error
 	res["t1_schema"] = schemaMetrics(o, g, res["_ls"].(*linkState), emb)
 	res["t1_schema"].(M)["competency_coverage"] = res["competency"].(M)["coverage"]
 	res["runs"] = M{"discovery": runJSON(disc), "population_train": popTrain, "population_eval": popEval}
+	if j, ok := be.(extraction.Judge); ok && cfg.JudgeN > 0 {
+		if res["t4_judge"], err = h.judgeSample(w, o, j, cfg); err != nil {
+			return nil, err
+		}
+	}
 	res["usage"] = be.Usage()
 	return res, h.counts(w, o, res, len(train), len(evald))
 }
@@ -296,8 +302,10 @@ func classKeys(o *registry.Ontology) (map[string]bool, map[string]bool) {
 	return cls, edges
 }
 
-// stabilityRun discovers on documents and accepts the result.
-func (h *Harness) stabilityRun(g *Gold, docs []*gold.Document) (map[string]bool, map[string]bool, error) {
+// stabilityRun discovers on documents, with fresh model answers for a new salt, accepts the result and returns its
+// class and edge sets with the readings behind them.
+func (h *Harness) stabilityRun(g *Gold, docs []*gold.Document, salt string) (*labelSets, []*extraction.Discovery,
+	error) {
 	w, err := h.Env.NewWorld(h.Ctx)
 	if err != nil {
 		return nil, nil, err
@@ -306,8 +314,8 @@ func (h *Harness) stabilityRun(g *Gold, docs []*gold.Document) (map[string]bool,
 	if err != nil {
 		return nil, nil, err
 	}
-	be := h.Backend()
-	res, err := w.Discover(be, extraction.DefaultParams(), docIDs(loc, docs))
+	d := extraction.NewDiscovery(w.Docs, w.Reg, w.Rv, h.fresh(salt), extraction.DefaultParams())
+	res, err := d.Run(w.Ctx, docIDs(loc, docs), "", "")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -319,47 +327,93 @@ func (h *Harness) stabilityRun(g *Gold, docs []*gold.Document) (map[string]bool,
 		return nil, nil, err
 	}
 	c, e := classKeys(o)
-	return c, e, nil
+	return &labelSets{classes: c, edges: e}, d.Readings(), nil
 }
 
-// Stability is seed stability: the same train corpus in a different order, and 85% subsamples.
+// Stability is seed stability: the same train corpus in a different order (with fresh model answers after the first
+// run, when a model reads), and 85% subsamples. When every run merges several readings, the gate reads the mean over
+// resampled pairs of them instead.
 func (h *Harness) Stability(g *Gold, cfg Config) (M, error) {
 	train := g.Docs("train")
-	var sameC, sameE, subC, subE []map[string]bool
-	var runSets []any
+	var same, sub setList
+	var readings []*extraction.Discovery
+	k := 0
 	for i := range cfg.StabilityRuns {
 		rng := pyrand.New(uint64(cfg.Seed + i))
 		docs := append([]*gold.Document{}, train...)
 		pyrand.Shuffle(rng, docs)
-		c, e, err := h.stabilityRun(g, docs)
+		salt := ""
+		if i > 0 {
+			salt = fmt.Sprintf("seed%d", i)
+		}
+		s, views, err := h.stabilityRun(g, docs, salt)
 		if err != nil {
 			return nil, err
 		}
-		sameC, sameE = append(sameC, c), append(sameE, e)
-		runSets = append(runSets, M{"classes": sortedKeys(c), "edges": edgeLists(e)})
-		if cfg.Subsample {
-			var sub []*gold.Document
-			for _, d := range docs {
-				if containsStr(d.ID, "glossary") || rng.Random() < 0.85 {
-					sub = append(sub, d)
-				}
-			}
-			c, e, err := h.stabilityRun(g, sub)
-			if err != nil {
-				return nil, err
-			}
-			subC, subE = append(subC, c), append(subE, e)
+		same, readings, k = append(same, s), append(readings, views...), len(views)
+		if !cfg.Subsample {
+			continue
+		}
+		if s, _, err = h.stabilityRun(g, subsample(rng, docs), ""); err != nil {
+			return nil, err
+		}
+		sub = append(sub, s)
+	}
+	out := M{"runs": cfg.StabilityRuns, "class_jaccard": same.classes(), "run_sets": same.lists(),
+		"edge_jaccard": same.edges(), "subsample_class_jaccard": nil, "subsample_edge_jaccard": nil}
+	method := "gate: same train corpus, shuffled order, fresh model samples for runs after the first, " +
+		"label-level class and edge sets; subsample: 85% samples"
+	if cfg.Subsample {
+		out["subsample_class_jaccard"], out["subsample_edge_jaccard"] = sub.classes(), sub.edges()
+	}
+	if k > 1 && len(readings) == k*len(same) && len(same) > 1 {
+		out["resampled"] = ResampleStability(readings, k, cfg.StabilityResamples, cfg.Seed)
+		method += fmt.Sprintf("; resampled: mean over pairs of disjoint %d-subsets of the %d readings (the gate value)",
+			k, len(readings))
+	}
+	out["method"] = method
+	return out, nil
+}
+
+// subsample keeps the glossaries and 85% of the other documents.
+func subsample(rng *pyrand.Rand, docs []*gold.Document) []*gold.Document {
+	var out []*gold.Document
+	for _, d := range docs {
+		if containsStr(d.ID, "glossary") || rng.Random() < 0.85 {
+			out = append(out, d)
 		}
 	}
-	out := M{"runs": cfg.StabilityRuns, "class_jaccard": metrics.JaccardSets(sameC), "run_sets": runSets,
-		"edge_jaccard": metrics.JaccardSets(sameE), "subsample_class_jaccard": nil, "subsample_edge_jaccard": nil,
-		"method": "gate: same train corpus, shuffled order, fresh model samples for runs after the first, " +
-			"label-level class and edge sets; subsample: 85% samples"}
-	if cfg.Subsample {
-		out["subsample_class_jaccard"], out["subsample_edge_jaccard"] = metrics.JaccardSets(subC),
-			metrics.JaccardSets(subE)
+	return out
+}
+
+// setList is the sets of several runs.
+type setList []*labelSets
+
+// classes is the class Jaccard over the runs.
+func (l setList) classes() float64 {
+	xs := make([]map[string]bool, len(l))
+	for i, s := range l {
+		xs[i] = s.classes
 	}
-	return out, nil
+	return metrics.JaccardSets(xs)
+}
+
+// edges is the edge Jaccard over the runs.
+func (l setList) edges() float64 {
+	xs := make([]map[string]bool, len(l))
+	for i, s := range l {
+		xs[i] = s.edges
+	}
+	return metrics.JaccardSets(xs)
+}
+
+// lists are the runs' sets as JSON.
+func (l setList) lists() []any {
+	var out []any
+	for _, s := range l {
+		out = append(out, M{"classes": sortedKeys(s.classes), "edges": edgeLists(s.edges)})
+	}
+	return out
 }
 
 // DemoOntology is the ontology discovery learns from every document of a gold set (what the demo shows).

@@ -103,6 +103,7 @@ type Discovery struct {
 	p        Params
 	embedder *textutil.HashEmbedder
 	err      error
+	readings []*Discovery
 
 	rules
 	sigKeys      bool

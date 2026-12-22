@@ -131,7 +131,6 @@ func quiet(string) {}
 
 // runSuite runs one suite as its command does, and returns its result as plain JSON values.
 func runSuite(ctx context.Context, pe *pipeline.Env, req *evalsv1.RunRequest) (M, error) {
-	be, _ := heuristic("heuristic")
 	var res M
 	var err error
 	switch req.GetSuite() {
@@ -142,12 +141,12 @@ func runSuite(ctx context.Context, pe *pipeline.Env, req *evalsv1.RunRequest) (M
 		}
 		cfg := pipeline.DefaultConfig()
 		cfg.Split = orDefault(req.GetSplit(), "test")
-		res, err = RunAll(&pipeline.Harness{Env: pe, Ctx: ctx, Backend: be, Cfg: cfg}, g, Options{Runs: 1,
+		res, err = RunAll(&pipeline.Harness{Env: pe, Ctx: ctx, Backend: rules, Cfg: cfg}, g, Options{Runs: 1,
 			Ablations: true})
 	case "knowledge":
 		res, err = RunKnowledge(ctx, pe.KnowledgeDB())
 	case "temporal":
-		h := &pipeline.Harness{Env: pe, Ctx: ctx, Backend: be, Cfg: pipeline.DefaultConfig()}
+		h := &pipeline.Harness{Env: pe, Ctx: ctx, Backend: rules, Cfg: pipeline.DefaultConfig()}
 		res, err = RunTemporal(pe, h, 11, 4, quiet)
 	case "active":
 		seeds := TestSeeds

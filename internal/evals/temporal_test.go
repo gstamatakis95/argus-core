@@ -40,8 +40,7 @@ func TestTemporalMatchesPython(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pe.Close()
-	be, _ := heuristic("heuristic")
-	h := &pipeline.Harness{Env: pe, Ctx: ctx, Backend: be, Cfg: pipeline.DefaultConfig()}
+	h := &pipeline.Harness{Env: pe, Ctx: ctx, Backend: rules, Cfg: pipeline.DefaultConfig()}
 	res, err := RunTemporal(pe, h, 11, 4, func(string) {})
 	if err != nil {
 		t.Fatal(err)
