@@ -5,7 +5,7 @@ import "github.com/gstamatakis95/argus-core/tools/draw"
 
 // domains is the map of the code: what is in front, what does the work, and what everything stands on.
 func domains() *canvas {
-	c := draw.New(960, 634, "The parts of core")
+	c := draw.New(960, 712, "The parts of core")
 	c.Box(30, 30, 285, 60, draw.Plain, "Workbench", "the web UI")
 	c.Box(338, 30, 285, 60, draw.Plain, "REST and gRPC", "for programs")
 	c.Box(645, 30, 285, 60, draw.Plain, "MCP", "for agents")
@@ -19,13 +19,14 @@ func domains() *canvas {
 		parts [][2]string
 	}{
 		{"Build the graph", draw.Agent, [][2]string{
-			{"ingest", "files into passages"}, {"extraction", "learn, then extract"}, {"knowledge",
-				"entities and facts"}}},
+			{"extraction", "learn, then extract"}, {"knowledge", "entities and facts"}}},
 		{"Look after it", draw.People, [][2]string{
 			{"registry", "the ontology"}, {"review", "verdicts and teams"}, {"alerts", "who should know"}}},
 		{"Use it", draw.Plain, [][2]string{
 			{"search", "words and vectors"}, {"ask", "cited answers"}, {"reasoner", "what follows"},
 			{"align", "standards"}}},
+		{"Keep the text", draw.Store, [][2]string{
+			{"ingest", "the document layer: files, passages and search over them, without any model"}}},
 	}
 	y := 212.0
 	for _, r := range rows {
@@ -36,7 +37,7 @@ func domains() *canvas {
 		}
 		y += 78
 	}
-	c.Down("", pt{X: 560, Y: 176}, 212)
+	c.Down("", pt{X: 371, Y: 176}, 212)
 	c.Text(30, y+48, draw.Strong, "Stand on")
 	c.Box(190, y+12, 363, 64, draw.Plain, "LLM Gateway", "every call to a model")
 	c.Box(567, y+12, 363, 64, draw.Plain, "Shared kit", "storage, scope, settings, jobs")

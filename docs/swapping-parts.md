@@ -32,7 +32,7 @@ The database, search and queue checks are ready-made test suites. Run one agains
 
 ## Good to know
 
-- Argus has two layers. The document store keeps documents, their text and passages, finds passages for a question, and needs no model. A store that cannot search gets a search index of ours in front of it. The knowledge layer finds facts in them. It reads documents through `documents.Store` only, and hears of new, changed and deleted ones from the store's change feed, or by comparing when the store has none. What was read from a deleted document goes with it.
+- The document store is the bigger of these swaps. [Two layers](layers.md) says what a store must give and what happens when it cannot do everything.
 - There is no SQL outside the Postgres adapters and the migrations, and the linter keeps it that way. The parts of Argus describe what they want, for example "rows of this table where the status is open", and the adapter turns that into a query.
 - That is also why there is no query builder such as Squirrel. It would still produce SQL, so another kind of database could not take its place.
 - Walking the graph has a fast version for Postgres and a plain one that works on any database. A test checks that both give the same answer.

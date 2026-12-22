@@ -20,6 +20,7 @@ Short guides to how Argus works. Read them in order, or open the one you need.
 | Change it | |
 | --- | --- |
 | [Architecture](architecture.md) | The parts, how they talk, settings, jobs, using core as a library |
+| [Two layers](layers.md) | Documents below, knowledge above, and how to bring your own document store |
 | [Ontology versions](ontology-versions.md) | How reads stay fast however long the history is |
 | [Swapping a part](swapping-parts.md) | Another database, file store or model, and running with no server at all |
 | [The LLM Gateway](llm-gateway.md) | How models are called, chosen and paid for |
