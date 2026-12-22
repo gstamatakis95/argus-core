@@ -8,7 +8,7 @@ prefixes:
 imports:
 - linkml:types
 classes:
-  Pers_n_quoted:
+  "Pers\xF6n_quoted":
     description: it's a person
   account:
     description: 'A customer organisation that holds a contract with us, including
@@ -41,7 +41,7 @@ slots:
   owned_by:
     description: ''
     domain: account
-    range: Pers_n_quoted
+    range: "Pers\xF6n_quoted"
     multivalued: true
   seat_count:
     description: 'yes'

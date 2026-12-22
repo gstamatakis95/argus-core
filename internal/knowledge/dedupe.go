@@ -7,22 +7,23 @@ package knowledge
 
 import (
 	"context"
-	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
 
 var dedupeLive = []string{"committed", "pending", "superseded"}
 
-var nonAlnum = regexp.MustCompile(`[^a-z0-9]+`)
-
-// valueKey is what two duplicate facts share: the object entity, the number, or the letters and digits of a value.
+// valueKey is what two duplicate facts share: the object entity, the number, or the letters and digits of a value
+// (the value itself when it has none).
 func valueKey(a store.Row) string {
 	if o := store.Str(a, "object_id"); o != "" {
 		return "e:" + o
@@ -36,7 +37,10 @@ func valueKey(a store.Row) string {
 	if f, ok := pyFloat(strings.ReplaceAll(v, ",", "")); ok {
 		return "n:" + strconv.FormatFloat(f, 'g', -1, 64)
 	}
-	return "s:" + nonAlnum.ReplaceAllString(strings.ToLower(v), "")
+	if ws := textutil.Words(v); len(ws) > 0 {
+		return "s:" + strings.Join(ws, "")
+	}
+	return "s:" + strings.TrimSpace(v)
 }
 
 // pyFloat parses a number the way Python's float() does for the shapes values take.
@@ -49,27 +53,23 @@ func pyFloat(s string) (float64, bool) {
 	return f, err == nil
 }
 
-// edit1 tells whether two strings are within one edit.
-func edit1(a, b string) bool {
-	if len(a)-len(b) > 1 || len(b)-len(a) > 1 {
-		return false
-	}
+// edit1 tells whether two strings are within one edit of a character.
+func edit1(s, t string) bool {
+	a, b := []rune(s), []rune(t)
 	if len(a) > len(b) {
 		a, b = b, a
+	}
+	if len(b)-len(a) > 1 {
+		return false
 	}
 	i := 0
 	for i < len(a) && a[i] == b[i] {
 		i++
 	}
-	return tail(a, i) == tail(b, i+1) || (len(a) == len(b) && tail(a, i+1) == tail(b, i+1))
-}
-
-// tail is s from byte i on, empty past the end (Python's s[i:]).
-func tail(s string, i int) string {
-	if i >= len(s) {
-		return ""
+	if len(a) < len(b) {
+		return slices.Equal(a[i:], b[i+1:])
 	}
-	return s[i:]
+	return i == len(a) || slices.Equal(a[i+1:], b[i+1:])
 }
 
 // near tells whether two value keys name the same value.
@@ -78,7 +78,7 @@ func (p NearParams) near(k1, k2 string) bool {
 		return true
 	}
 	if !p.Typos || !strings.HasPrefix(k1, "s:") || !strings.HasPrefix(k2, "s:") ||
-		min(len(k1), len(k2)) < p.MinLength+len("s:") {
+		min(utf8.RuneCountInString(k1), utf8.RuneCountInString(k2)) < p.MinLength+len("s:") {
 		return false
 	}
 	return !strings.ContainsAny(k1+k2, "0123456789") && edit1(k1, k2)

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/search"
 )
 
@@ -38,7 +39,7 @@ var irregular = map[string]string{"used": "use", "using": "use", "uses": "use", 
 	"tier": "plan", "package": "plan"}
 
 var (
-	askWordRe = regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9&.\-]*(?:'[a-z]+)?`)
+	askWordRe = regexp.MustCompile(`[\p{L}\p{Nd}][\p{L}\p{M}\p{Nd}&.\-]*(?:'[a-z]+)?`)
 	normRe    = regexp.MustCompile(`'s$|[.\-&]+$`)
 	cmpRe     = regexp.MustCompile(`(?i)\b(more than|over|above|greater than|at least|less than|under|below|` +
 		`fewer than|at most|exactly)\s+\$?(\d[\d,.]*)\s*(k|m)?\b`)
@@ -80,9 +81,9 @@ func plural(w string) string {
 	return w
 }
 
-// norm is a word lowercased without a possessive or trailing punctuation.
+// norm is a folded word without a possessive or trailing punctuation.
 func norm(w string) string {
-	return normRe.ReplaceAllString(strings.ToLower(w), "")
+	return normRe.ReplaceAllString(textutil.Fold(w), "")
 }
 
 // key is the words of a text as names are matched.

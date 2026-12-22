@@ -4,7 +4,6 @@
 package search
 
 import (
-	"regexp"
 	"strconv"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/index"
@@ -28,9 +27,6 @@ type When = port.When
 
 // Embedder turns texts into unit vectors (internal/kit/index).
 type Embedder = index.Embedder
-
-// wordRe finds the words of a question.
-var wordRe = regexp.MustCompile(`[a-z0-9]+`)
 
 // itoa formats an int.
 func itoa(n int) string {

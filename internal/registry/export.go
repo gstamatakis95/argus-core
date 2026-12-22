@@ -393,7 +393,7 @@ func ToJSONSchema(o *Ontology) any {
 			{"unmapped", jsonObj{{"type", "array"}, {"items", str}}}}}}
 }
 
-var slugRe = regexp.MustCompile(`[^A-Za-z0-9]+`)
+var slugRe = regexp.MustCompile(`[^\p{L}\p{M}\p{Nd}]+`)
 
 // slug turns a label into a LinkML name.
 func slug(s string) string {

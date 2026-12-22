@@ -24,10 +24,7 @@ var suffixes = map[string]bool{"inc": true, "incorporated": true, "corp": true, 
 	"company": true, "ltd": true, "limited": true, "llc": true, "plc": true, "gmbh": true, "ag": true, "sa": true,
 	"bv": true, "group": true, "holdings": true, "the": true}
 
-var (
-	tokenRe = regexp.MustCompile(`[a-z0-9]+`)
-	digitRe = regexp.MustCompile(`\d+`)
-)
+var digitRe = regexp.MustCompile(`\d+`)
 
 // ResParams tune the resolver.
 type ResParams struct {
@@ -48,9 +45,9 @@ func nameKey(name string) string {
 	return strings.ReplaceAll(textutil.NormName(name), " ", "")
 }
 
-// nameTokens are the lower-case words of a name.
+// nameTokens are the folded words of a name.
 func nameTokens(name string) []string {
-	return tokenRe.FindAllString(strings.ToLower(name), -1)
+	return textutil.Words(name)
 }
 
 // core is a name without company suffixes (the name itself when nothing else is left).
@@ -92,7 +89,7 @@ func NameEvidence(a, b string) (float64, string) {
 // shapeEvidence is the evidence of the shorter name's words against the longer's: an acronym, an initial, or one
 // name inside the other.
 func shapeEvidence(short, long []string) (float64, string) {
-	if len(short) == 1 && len(long) >= 2 && len(short[0]) >= 2 && short[0] == initials(long) {
+	if len(short) == 1 && len(long) >= 2 && utf8.RuneCountInString(short[0]) >= 2 && short[0] == initials(long) {
 		return 0.85, "acronym"
 	}
 	if len(short) == len(long) && len(short) >= 2 && short[len(short)-1] == long[len(long)-1] &&
@@ -100,7 +97,7 @@ func shapeEvidence(short, long []string) (float64, string) {
 		return 0.85, "initial"
 	}
 	if len(short) < len(long) && (slices.Equal(long[:len(short)], short) || slices.Equal(long[len(long)-len(short):],
-		short)) && len(strings.Join(short, "")) >= 4 {
+		short)) && utf8.RuneCountInString(strings.Join(short, "")) >= 4 {
 		return 0.8, "one name contains the other"
 	}
 	return 0, ""
@@ -110,7 +107,8 @@ func shapeEvidence(short, long []string) (float64, string) {
 func initials(ws []string) string {
 	var b strings.Builder
 	for _, w := range ws {
-		b.WriteByte(w[0])
+		r, _ := utf8.DecodeRuneInString(w)
+		b.WriteRune(r)
 	}
 	return b.String()
 }
@@ -119,7 +117,8 @@ func initials(ws []string) string {
 func initialsMatch(a, b []string) bool {
 	for i := range a {
 		x, y := a[i], b[i]
-		if x != y && (len(x) != 1 || !strings.HasPrefix(y, x)) && (len(y) != 1 || !strings.HasPrefix(x, y)) {
+		if x != y && (utf8.RuneCountInString(x) != 1 || !strings.HasPrefix(y, x)) &&
+			(utf8.RuneCountInString(y) != 1 || !strings.HasPrefix(x, y)) {
 			return false
 		}
 	}
@@ -545,7 +544,7 @@ func (r *Resolver) blockTokens(e store.Row) []string {
 	for _, n := range namesOf(e) {
 		c := core(n)
 		for _, t := range c {
-			if len(t) >= 3 {
+			if utf8.RuneCountInString(t) >= 3 {
 				toks[t] = true
 			}
 		}

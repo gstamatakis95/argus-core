@@ -10,7 +10,8 @@ import (
 	"math"
 	"regexp"
 	"strconv"
-	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
 
 // Embedder turns texts into unit vectors.
@@ -21,7 +22,7 @@ type Embedder interface {
 }
 
 // camelRe finds where a word written in one piece starts anew.
-var camelRe = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+var camelRe = regexp.MustCompile(`([\p{Ll}\p{Nd}])(\p{Lu})`)
 
 // HashEmbedder is the hashing embedder of the Python service.
 type HashEmbedder struct {
@@ -64,7 +65,7 @@ type feature struct {
 // One embeds one text; an empty text gets the first unit vector, never the zero vector.
 func (h *HashEmbedder) One(text string) []float32 {
 	v := make([]float32, h.dims)
-	words := wordRe.FindAllString(strings.ToLower(camelRe.ReplaceAllString(text, "$1 $2")), -1)
+	words := textutil.Words(camelRe.ReplaceAllString(text, "$1 $2"))
 	if len(words) > 400 {
 		words = words[:400]
 	}

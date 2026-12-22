@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -77,7 +79,7 @@ func (lx *Lexicon) addEntity(e store.Row) {
 		}
 	}
 	for _, t := range key(store.Str(e, "name")) {
-		if len(t) > 2 && !stopWords[t] {
+		if utf8.RuneCountInString(t) > 2 && !stopWords[t] {
 			if lx.byToken[t] == nil {
 				lx.byToken[t] = map[string]bool{}
 				lx.tokens = append(lx.tokens, t)
@@ -206,7 +208,7 @@ func (lx *Lexicon) understand(question string, spans [][2]int, ctxEnts, ctxProps
 	u.Count, u.Listing, u.YesNo = countRe.MatchString(question), listingRe.MatchString(question),
 		yesnoRe.MatchString(question)
 	for _, w := range free {
-		if !stopWords[w.n] && len(w.n) > 2 {
+		if !stopWords[w.n] && utf8.RuneCountInString(w.n) > 2 {
 			u.Keywords = append(u.Keywords, w.n)
 		}
 	}
@@ -234,7 +236,8 @@ func (lx *Lexicon) words(question string, spans [][2]int) []*word {
 
 // isUpper tells whether a word starts with a capital letter.
 func isUpper(raw string) bool {
-	return raw != "" && raw[0] >= 'A' && raw[0] <= 'Z'
+	r, _ := utf8.DecodeRuneInString(raw)
+	return unicode.IsUpper(r)
 }
 
 // names1 finds the longest runs of words that are a name or an alias.
@@ -253,7 +256,8 @@ func (lx *Lexicon) names1(words []*word, u *Understood) {
 			if len(ids) == 0 {
 				continue
 			}
-			if n == 1 && (stopWords[ks[0]] || len(ks[0]) < 3 || (lx.vocab[win[0].s] && !isUpper(win[0].raw))) {
+			if n == 1 && (stopWords[ks[0]] || utf8.RuneCountInString(ks[0]) < 3 ||
+				(lx.vocab[win[0].s] && !isUpper(win[0].raw))) {
 				continue
 			}
 			raws := make([]string, n)
@@ -386,11 +390,11 @@ type could struct {
 func (lx *Lexicon) coulds(free []*word) []could {
 	var cs []could
 	for _, w := range free {
-		if stopWords[w.n] || len(w.n) < 4 || lx.vocab[w.s] {
+		if stopWords[w.n] || utf8.RuneCountInString(w.n) < 4 || lx.vocab[w.s] {
 			continue
 		}
 		ids, fuzzy := copySet(lx.byToken[w.n]), false
-		if len(ids) == 0 && (w.cap || len(w.n) > 5) {
+		if len(ids) == 0 && (w.cap || utf8.RuneCountInString(w.n) > 5) {
 			if c, ok := closeMatch(w.n, lx.tokens, 0.82); ok {
 				ids, fuzzy = copySet(lx.byToken[c]), true
 			}

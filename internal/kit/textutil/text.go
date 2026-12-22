@@ -1,5 +1,6 @@
 // Package textutil normalises labels and names, makes ids, and holds the pinned hashing embedder that
-// canonicalisation and the evaluations use. Every function gives the same output as the Python module it ports.
+// canonicalisation and the evaluations use. For English, every function gives the same output as the Python
+// module it ports.
 package textutil
 
 import (
@@ -13,8 +14,7 @@ import (
 )
 
 var (
-	wordRe  = regexp.MustCompile(`[a-z0-9]+`)
-	camelRe = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+	camelRe = regexp.MustCompile(`([\p{Ll}\p{Nd}])(\p{Lu})`)
 	punctRe = regexp.MustCompile(`[^\p{L}\p{N}_\s]`)
 	spaceRe = regexp.MustCompile(`\s+`)
 )
@@ -109,10 +109,9 @@ func hasAnySuffix(s string, suffixes ...string) bool {
 	return false
 }
 
-// Tokens splits camel case, lowercases, turns underscores into spaces and keeps runs of a-z and 0-9.
+// Tokens splits camel case and gives the folded words of a text (Words).
 func Tokens(s string) []string {
-	s = camelRe.ReplaceAllString(s, "$1 $2")
-	return wordRe.FindAllString(strings.ReplaceAll(strings.ToLower(s), "_", " "), -1)
+	return Words(camelRe.ReplaceAllString(s, "$1 $2"))
 }
 
 // NormLabel is the strict normalisation of a schema label: tokens, each singularised.
@@ -124,9 +123,14 @@ func NormLabel(s string) string {
 	return strings.Join(ts, " ")
 }
 
-// NormName is the normalisation of an entity name: case and punctuation only.
+// NormName is the normalisation of an entity name: case, accents and punctuation only. A name with no letter or digit
+// stays as it is, so two such names never look the same.
 func NormName(s string) string {
-	return strings.Join(Tokens(s), " ")
+	ts := Tokens(s)
+	if len(ts) == 0 {
+		return strings.TrimSpace(s)
+	}
+	return strings.Join(ts, " ")
 }
 
 // NormText lowercases, turns punctuation into spaces and collapses whitespace.

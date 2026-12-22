@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/ask"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/search"
 	"github.com/gstamatakis95/argus-core/internal/search/searchtest"
 )
@@ -137,6 +138,28 @@ func TestAnswersMatchPython(t *testing.T) {
 		diff("", g, c.Out, &out)
 		if len(out) > 0 {
 			t.Errorf("#%d %q %v:\n  %s", i, c.Q, c.Kw, strings.Join(out, "\n  "))
+		}
+	}
+}
+
+// TestNamesInOtherAlphabets asks about names with accents, in another case and misspelt.
+func TestNamesInOtherAlphabets(t *testing.T) {
+	env, a := open(t)
+	class := env.Schema.ActiveClasses()[0].ID
+	for _, n := range []string{"Θεσσαλονίκη", "Γιώργος Παπαδόπουλος", "Café Zürich"} {
+		if _, err := env.K.AddEntity(env.Ctx, knowledge.NewEntity{ClassID: class, Name: n}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for q, name := range map[string]string{"What do you know about Θεσσαλονίκη?": "Θεσσαλονίκη",
+		"What do you know about ΘΕΣΣΑΛΟΝΙΚΗ?": "Θεσσαλονίκη", "Tell me about Θεσσαλονικι": "Θεσσαλονίκη",
+		"Tell me about παπαδοπουλος": "Γιώργος Παπαδόπουλος", "Tell me about cafe zurich": "Café Zürich"} {
+		out, err := a.Ask(env.Ctx, ask.Request{Question: q, Mode: "rules"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := json.Marshal(out); !strings.Contains(string(b), `"name":"`+name+`"`) {
+			t.Errorf("%s: %s is not in the answer: %s", q, name, b)
 		}
 	}
 }
