@@ -109,9 +109,9 @@ function PublishDialog({ rule, seen, save, onClose }) {
   return html`<${Modal} title="Publish this rule" onClose=${onClose}><p>From now on it starts with every change that fits.</p>
     <label class="row"><input type="checkbox" name="now" checked=${now} onChange=${e => setNow(e.target.checked)}/> Also start it once for what the graph holds already</label>
     <p class="help">Only what fits the rule counts, and each fact starts it once. Try the rule first to see how many that could be.</p>
-    ${rule.held > 0 && html`<fieldset class="editor" style="border:0;padding:0;margin:0"><legend>${plural(rule.held, "run")} ${rule.held === 1 ? "was" : "were"} held while it was paused</legend>
+    ${rule.held > 0 && html`<div class="stack au-held" role="radiogroup" aria-label="Held runs"><p>${plural(rule.held, "run")} ${rule.held === 1 ? "was" : "were"} held while it was paused.</p>
       <label class="row"><input type="radio" name="held" checked=${!drop} onChange=${() => setDrop(false)}/> Go on with ${rule.held === 1 ? "it" : "them"}, where the change is still true</label>
-      <label class="row"><input type="radio" name="held" checked=${drop} onChange=${() => setDrop(true)}/> End ${rule.held === 1 ? "it" : "them"}, nothing more happens</label></fieldset>`}
+      <label class="row"><input type="radio" name="held" checked=${drop} onChange=${() => setDrop(true)}/> End ${rule.held === 1 ? "it" : "them"}, nothing more happens</label></div>`}
     <div class="row"><button class="btn primary" onClick=${ok}>Publish</button><button class="btn quiet" onClick=${onClose}>Cancel</button></div><//>`;
 }
 
