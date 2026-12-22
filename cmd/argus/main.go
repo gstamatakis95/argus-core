@@ -36,13 +36,14 @@ commands:
   reap      return expired job leases, end stale uploads and drop old finished jobs
   version   print the version
 
-evaluations (no model is called; they need ARGUS_DATABASE_URL):
+evaluations (they need ARGUS_DATABASE_URL, and call a model only with --backend model):
   eval            run the gold-set evaluation and the release gates
   eval-knowledge  score entity resolution, contradictions and summaries on the planted scenario
   eval-temporal   temporal correctness gates on both time axes
   eval-active     active review order against the fixed queue
+  eval-valid-time valid time read by a model against the rules (--backend heuristic calls no model)
   eval-align      score the alignment matcher on the labelled set
-  bench           public benchmarks: list, run
+  bench           public benchmarks: list, run, audit
 `
 
 // main runs a subcommand until it returns or the process is told to stop.
@@ -78,7 +79,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	case "version":
 		_, err := fmt.Fprintln(out, version)
 		return err
-	case "eval", "eval-knowledge", "eval-temporal", "eval-active", "eval-align", "bench":
+	case "eval", "eval-knowledge", "eval-temporal", "eval-active", "eval-valid-time",
+		"eval-align", "bench":
 		return evals.Run(ctx, args[0], args[1:], evals.Env{DatabaseURL: config.Get("DATABASE_URL", ""), Out: out,
 			Err: os.Stderr})
 	case "-h", "--help", "help":

@@ -774,8 +774,12 @@ func (d *Discovery) consensus(ctx context.Context, docIDs []string, o *registry.
 	d.cl, d.clOrder, d.parent, d.props, d.surface, d.report = mg.cl, mg.clOrder, mg.parent, mg.props, mg.surface,
 		mg.report
 	d.dxs = all[0]
+	d.readings = subs
 	return nil
 }
+
+// Readings are the independent readings the last run merged, none when it made a single one.
+func (d *Discovery) Readings() []*Discovery { return d.readings }
 
 // SchemaOfViews is the schema discovery proposes from these readings alone, on an empty ontology: saved readings
 // replayed in other combinations show how stable the consensus is, without another model call.

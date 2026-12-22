@@ -136,7 +136,7 @@ func (s *Service) Backend(ctx context.Context, p *RunParams, runID string) Backe
 	if p != nil && p.Backend != "" {
 		name = p.Backend
 	}
-	if name != "model" || s.Gen == nil || !kset.LLMOn(ctx, "extract") {
+	if name == "" || name == "heuristic" || s.Gen == nil || !kset.LLMOn(ctx, "extract") {
 		return NewHeuristic()
 	}
 	cfg := DefaultModelConfig()

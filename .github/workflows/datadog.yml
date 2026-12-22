@@ -3,8 +3,8 @@
 #
 #   code-security  static analysis and secret scanning (diff-aware) plus Software Composition Analysis of the
 #                  dependencies. Datadog's GitHub App posts the violations as review comments on the changed lines.
-#   tests          the suite under ddtrace's pytest plugin (Test Optimization: flaky and new failures) with coverage
-#                  uploaded (Code Coverage). Datadog posts one summary comment per PR: tests, failures, coverage.
+#   tests          the Go tests on Postgres: their JUnit report goes to Test Optimization and their coverage to Code
+#                  Coverage. Datadog posts one summary comment per PR: tests, failures, coverage.
 #
 # Results go to the EU site (datadoghq.eu). Every action is pinned to a commit SHA.
 name: datadog
@@ -49,28 +49,35 @@ jobs:
   tests:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: {POSTGRES_USER: argus, POSTGRES_PASSWORD: argus, POSTGRES_DB: argus_test}
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U argus" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
+      GOTOOLCHAIN: auto
+      ARGUS_TEST_DATABASE_URL: postgres://argus:argus@localhost:5432/argus_test?sslmode=disable
       DD_API_KEY: ${{ secrets.DD_API_KEY }}
       DD_ENV: ci
       DD_SERVICE: argus-core
-      DD_CIVISIBILITY_AGENTLESS_ENABLED: "true"
       ARGUS_TELEMETRY: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         if: env.DD_API_KEY != ''
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        if: env.DD_API_KEY != ''
-        with: {python-version: "3.12"}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         if: env.DD_API_KEY != ''
         with: {node-version: "22"}
-      - if: env.DD_API_KEY != ''
-        run: pip install -e ".[dev,claude,report]" "ddtrace==4.18.0" "pytest-cov==7.1.0"
-      - name: Tests under Test Optimization, with coverage
+      - name: Tests with a JUnit report and coverage
         if: env.DD_API_KEY != ''
-        run: pytest --ddtrace --cov=ontosvc --cov-report=xml:coverage.xml
+        run: |
+          go install gotest.tools/gotestsum@v1.13.0
+          "$(go env GOPATH)/bin/gotestsum" --junitfile junit.xml -- -coverprofile=cover.out ./...
+      - name: Upload the test report
+        if: always() && env.DD_API_KEY != ''
+        run: npx --yes @datadog/datadog-ci@6.0.0 junit upload --service "$DD_SERVICE" junit.xml
       - name: Upload coverage
         if: always() && env.DD_API_KEY != ''
-        run: npx --yes @datadog/datadog-ci@6.0.0 coverage upload --format cobertura --upload-git-diff coverage.xml
+        run: npx --yes @datadog/datadog-ci@6.0.0 coverage upload --format go-coverprofile --upload-git-diff cover.out
       - if: env.DD_API_KEY == ''
         run: echo "No DD_API_KEY secret; Datadog Test Optimization and Code Coverage skipped."

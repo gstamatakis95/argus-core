@@ -1,6 +1,6 @@
 // Browser test for the timeline screen: both sliders, the graph at a point, what changed, the story of one entity.
 //
-//   ontosvc demo --db sqlite:///t.db --domain temporal --port 8765 &
+//   ARGUS_DATABASE_URL=postgres://localhost/t argus demo --domain temporal --addr 127.0.0.1:8765 &
 //   node tests/ui/timeline.js http://127.0.0.1:8765 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright. It is not part of the pytest run. It only reads, so the database can be reused.

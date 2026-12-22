@@ -1,6 +1,6 @@
-// The language-neutral conformance cases (contracts/conformance/<domain>/cases.json), recorded from the Python lab,
-// run against the gateway on a fresh database: ids become <id:N> by first appearance, timestamps <ts>, JSON compares
-// as maps and every other body byte for byte.
+// The language-neutral conformance cases (contracts/conformance/<domain>/cases.json), run against the gateway on a
+// fresh database: ids become <id:N> by first appearance, timestamps <ts>, JSON compares as maps and every other body
+// byte for byte. With ARGUS_UPDATE_CONTRACTS=1 the answers are recorded instead; review the diff.
 
 package gateway
 
@@ -35,9 +35,9 @@ type step struct {
 	Name    string            `json:"name"`
 	Method  string            `json:"method"`
 	Path    string            `json:"path"`
-	Query   map[string]string `json:"query"`
-	JSON    any               `json:"json"`
-	Capture map[string]string `json:"capture"`
+	Query   map[string]string `json:"query,omitempty"`
+	JSON    any               `json:"json,omitempty"`
+	Capture map[string]string `json:"capture,omitempty"`
 	Expect  map[string]any    `json:"expect"`
 }
 
@@ -211,27 +211,73 @@ func TestConformance(t *testing.T) {
 	}
 	for _, path := range dirs {
 		t.Run(filepath.Base(filepath.Dir(path)), func(t *testing.T) {
-			raw, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var doc struct {
-				Steps []step `json:"steps"`
-			}
-			if err := json.Unmarshal(raw, &doc); err != nil {
-				t.Fatal(err)
-			}
+			doc := readCases(t, path)
 			srv := newServer(t)
 			n, vars := &normaliser{ids: map[string]string{}}, map[string]any{}
-			for _, s := range doc.Steps {
+			for i, s := range doc.Steps {
 				code, media, body := send(t, srv.URL, s, vars)
 				var decoded any
 				_ = json.Unmarshal(body, &decoded)
 				for name, p := range s.Capture {
 					vars[name] = pick(decoded, p)
 				}
+				if os.Getenv("ARGUS_UPDATE_CONTRACTS") == "1" {
+					doc.Steps[i].Expect = n.answer(code, media, body)
+					continue
+				}
 				check(t, s, n, code, media, body)
+			}
+			if os.Getenv("ARGUS_UPDATE_CONTRACTS") == "1" {
+				doc.write(t, path)
 			}
 		})
 	}
+}
+
+// caseFile is one domain's recorded cases.
+type caseFile struct {
+	Domain string `json:"domain"`
+	About  string `json:"about"`
+	Steps  []step `json:"steps"`
+}
+
+// readCases reads a domain's cases.
+func readCases(t *testing.T, path string) *caseFile {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := &caseFile{}
+	if err := json.Unmarshal(raw, doc); err != nil {
+		t.Fatal(err)
+	}
+	return doc
+}
+
+// write records the cases.
+func (c *caseFile) write(t *testing.T, path string) {
+	t.Helper()
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", " ")
+	if err := enc.Encode(c); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Clean(path), b.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// answer is a response as an expectation.
+func (n *normaliser) answer(code int, media string, raw []byte) map[string]any {
+	out := map[string]any{"status": code, "media_type": media}
+	var body any
+	if json.Unmarshal(raw, &body) != nil {
+		out["text"] = n.text(string(raw))
+		return out
+	}
+	out["json"] = n.value(body)
+	return out
 }

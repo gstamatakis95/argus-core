@@ -6,37 +6,47 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 
 | Path | What it holds |
 | --- | --- |
-| `src/ontosvc/` | The package: ingestion, discovery, population, review, the bitemporal store, search, exports, evaluations |
-| `src/ontosvc/lab/http/` | The only place web routes live (FastAPI). `scoped.py` serves one app per namespace |
-| `src/ontosvc/static/app/` | The workbench UI: plain ES modules, Preact with htm, vendored, no build step |
-| `src/ontosvc/scope.py`, `src/ontosvc/db/scoped.py` | The tenant and namespace on every row, and the wall that keeps reads and writes inside one |
-| `tests/` | pytest suite; `tests/ui/*.js` are the 11 browser suites (`tools/ui-suites.sh`) |
-| `contracts/` | Snapshots of the UI's OpenAPI, the agent tools and the source event schema (`tests/test_contracts.py`); `conformance/<domain>/cases.json`, golden HTTP cases every implementation must pass (`tools/conformance.py`) |
-| `data/`, `eval_results/`, `scripts/` | Gold sets and samples, committed evaluation results, benchmark helpers |
+| `cmd/argus/` | The binary: `serve`, `demo`, `mcp`, `migrate`, `reap` and the evaluations |
+| `server/` | Core as a library: every domain behind one `http.Handler`. argus-platform builds its binary from it |
+| `ports/` | The public seams a host plugs into: access, blob, jobs, llm, scope, search, telemetry |
+| `proto/`, `gen/` | One protobuf package per domain, `argus.<domain>.v1`, and the code generated from it (`buf generate`) |
+| `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, evals, bench, llm, settings |
+| `internal/gateway/` | The REST routes the workbench uses, over the domains |
+| `internal/kit/` | What every domain builds on: the bitemporal store, scope, migrations, settings, RPC, the job queue |
+| `workbench/app/` | The workbench UI: plain ES modules, Preact with htm, vendored, no build step; built into the binary |
+| `tests/ui/` | The 12 browser suites (`tools/ui-suites.sh`) |
+| `contracts/` | The UI's OpenAPI, the agent tools, the source event schema, and `conformance/`, golden HTTP cases |
+| `data/`, `eval_results/` | Gold sets and samples, committed evaluation results |
 | `docs/` | Design notes; diagrams are D2 sources under `docs/diagrams/` with the rendered SVG committed next to each |
 
 ## Rules
 
-- **Core never imports the platform.** `python tools/check_boundary.py` fails if `ontosvc` imports `ontoplatform`, or a domain module imports a web framework. argus-platform runs the same script on its own package to check it uses only the public modules listed in it.
-- **Ports are entry points, not imports.** Store backends register under `ontosvc.backends` (by URL scheme), search indexes under `ontosvc.search_indexes`, telemetry sinks under `ontosvc.telemetry_sinks`. Core ships SQLite, in-memory and in-process search.
-- **Every table carries `tenant` and `namespace`**, part of every primary key and unique constraint. Code goes through `Store.db` (a `ScopedBackend`), never `Store.backend`, unless it is listing scopes on purpose.
-- **Every setting is documented.** A new `ONTOSVC_*` variable goes in [docs/configuration.md](docs/configuration.md) in the same change, or `tests/test_contracts.py` fails.
-- **Contracts change on purpose.** `ONTOSVC_UPDATE_CONTRACTS=1 pytest tests/test_contracts.py` rewrites the snapshots; the diff is the review. argus-platform depends on them.
-- **Diagrams are D2, never Mermaid.** `python tools/diagrams.py --write` renders with d2 0.9.0, `python tools/diagrams.py` checks.
+- **Domains talk through their services.** A domain reads another's data only through that domain's service, never its tables.
+- **Core never imports the platform**, and the platform imports only `server`, `ports/*` and `workbench`.
+- **Every table carries `tenant` and `namespace`**, part of every primary key and unique constraint, with row-level security. Tables change only through a new goose migration in the domain's `migrations/`.
+- **Go style** (`tools/gostyle` and golangci-lint check it): cyclomatic complexity of 15 at most, a comment at the top of every file and on every function, no comments inside function bodies, lines of 120 characters at most.
+- **Every setting is documented.** A new `ARGUS_*` variable goes in [docs/configuration.md](docs/configuration.md) in the same change, or a test in `internal/kit/config` fails.
+- **Contracts change on purpose.** Tests in `internal/gateway` hold the service to `contracts/`. `ARGUS_UPDATE_CONTRACTS=1 go test ./internal/gateway -run TestConformance` records the golden cases again; the diff is the review.
+- **Tests never call a model.** Every request that uses one takes a model and its parameters, and a namespace with models off must keep working.
+- **Diagrams are D2, never Mermaid.** `python3 tools/diagrams.py --write` renders with d2 0.9.0, `python3 tools/diagrams.py` checks.
 - **No secrets, account ids or personal e-mail addresses in the repository.** Credentials come from the environment.
-- **Releases are tags.** `vX.Y.Z` builds the wheel and sdist into a GitHub release (`.github/workflows/release.yml`). Bump `version` in `pyproject.toml` first; argus-platform moves its pin in its own change.
+- **Releases are tags.** `vX.Y.Z` builds the binaries into a GitHub release (`.github/workflows/release.yml`). argus-platform pins a commit or a tag in its own change.
 
 ## Checks (what CI runs)
 
 ```bash
-pip install -e ".[dev,claude,report]"
-python tools/check_boundary.py
-pytest
-ontosvc eval --domain saas_support --split test --out /tmp/eval --baseline eval_results/saas_support-test-heuristic.json
-ontosvc eval-knowledge && ontosvc eval-temporal --out /tmp/eval --strict
-ontosvc eval-align --strict --known-fail ece                    # ECE is a known miss, docs/19
-python tools/conformance.py                                     # golden HTTP cases (also in pytest); --base-url for other implementations
-ontosvc eval-active --out /tmp/eval --strict --known-fail A4   # A4 is a known miss, docs/21
-UI_PG_URL=postgres://... tools/ui-suites.sh                        # argus demo per suite: needs Go, psql, Node and Playwright (NODE_PATH)
-python tools/diagrams.py
+export ARGUS_TEST_DATABASE_URL="postgres://user@localhost:5432/argus_test"   # tests that need Postgres are skipped without it
+buf lint && buf generate                       # generated code is current
+go vet ./... && golangci-lint run ./... && go run ./tools/gostyle .
+go test -race ./...
+UI_PG_URL=postgres://... tools/ui-suites.sh    # argus demo per suite: needs Go, psql, Node and Playwright (NODE_PATH)
+python3 tools/diagrams.py                      # needs pyyaml and d2
+
+export ARGUS_DATABASE_URL="$ARGUS_TEST_DATABASE_URL"   # the evaluations work in scratch schemas and drop them
+go build -o /tmp/argus ./cmd/argus
+/tmp/argus eval --domain saas_support --out /tmp/eval --baseline eval_results/saas_support-test-heuristic.json
+/tmp/argus eval --domain insurance_claims --out /tmp/eval --baseline eval_results/insurance_claims-test-heuristic.json
+/tmp/argus eval-knowledge && /tmp/argus eval-temporal --out /tmp/eval --strict
+/tmp/argus eval-align --strict --known-fail ece                 # ECE is a known miss, docs/19
+/tmp/argus eval-active --out /tmp/eval --strict --known-fail A4   # A4 is a known miss, docs/21
 ```

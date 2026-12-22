@@ -23,7 +23,7 @@ func Steps() []string {
 var (
 	ReviewModes = []string{"incremental", "gated"}
 	Rerankers   = []string{"rrf", "mmr", "cross_encoder", "node_distance", "none"}
-	Backends    = []string{"heuristic", "llm", "claude"}
+	Backends    = []string{"heuristic", "model", "llm", "claude"}
 	Resolutions = []string{"auto", "suggest", "off"}
 	Contradicts = []string{"rules", "model", "off"}
 	Summaries   = []string{"template", "model", "off"}

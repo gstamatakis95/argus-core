@@ -118,6 +118,17 @@ func (c ConceptCard) kind() string {
 	return c.Kind
 }
 
+// Repeater is a backend that can be asked again: with a new salt its model answers afresh.
+type Repeater interface {
+	Again(salt string) Backend
+}
+
+// Judge is a backend that can grade facts against their evidence with a stronger model than the extractor.
+type Judge interface {
+	JudgeEntailment(ctx context.Context, f *RawFact, evidence string) (bool, string, error)
+	JudgeModel() string
+}
+
 // Usage counts a backend's calls and spend.
 type Usage struct {
 	Calls        int     `json:"calls"`

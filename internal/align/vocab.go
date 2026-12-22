@@ -333,7 +333,7 @@ func Shipped() ([]*Vocabulary, error) {
 
 // UserDir is where an operator puts more vocabularies: <ARGUS_STATE_DIR>/vocab.
 func UserDir() string {
-	return filepath.Join(config.Get("STATE_DIR", ".ontosvc"), "vocab")
+	return filepath.Join(config.Get("STATE_DIR", ".argus"), "vocab")
 }
 
 // Vocabularies returns every vocabulary: the shipped ones and the operator's, reloaded when a file changes.

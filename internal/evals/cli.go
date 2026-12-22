@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/evals/pipeline"
-	"github.com/gstamatakis95/argus-core/internal/extraction"
+	port "github.com/gstamatakis95/argus-core/ports/llm"
 )
 
 // ErrGates is returned when a gate the command enforces failed; the command exits non-zero.
@@ -23,20 +23,22 @@ var ErrGates = errors.New("evaluation gates failed")
 // ErrNoDatabase is returned when an evaluation needs Postgres and no URL was given.
 var ErrNoDatabase = errors.New("this evaluation needs ARGUS_DATABASE_URL")
 
-// Env is what the commands need from the process.
+// Env is what the commands need from the process. Gen answers model calls; nil takes the configured providers.
 type Env struct {
 	DatabaseURL string
 	Out, Err    io.Writer
+	Gen         port.Generator
 }
 
 // Commands lists the eval subcommands with one line each.
 var Commands = map[string]string{
-	"eval":           "run the gold-set evaluation and the release gates",
-	"eval-knowledge": "score entity resolution, contradictions and summaries on the planted scenario",
-	"eval-temporal":  "temporal correctness gates on both time axes",
-	"eval-active":    "active review order against the fixed queue",
-	"eval-align":     "score the alignment matcher on the labelled set",
-	"bench":          "public benchmarks: list, run",
+	"eval":            "run the gold-set evaluation and the release gates",
+	"eval-knowledge":  "score entity resolution, contradictions and summaries on the planted scenario",
+	"eval-temporal":   "temporal correctness gates on both time axes",
+	"eval-active":     "active review order against the fixed queue",
+	"eval-valid-time": "valid time read by a model against the rules",
+	"eval-align":      "score the alignment matcher on the labelled set",
+	"bench":           "public benchmarks: list, run, audit",
 }
 
 // Run runs one eval subcommand.
@@ -50,6 +52,8 @@ func Run(ctx context.Context, name string, args []string, env Env) error {
 		return temporalCmd(ctx, args, env)
 	case "eval-active":
 		return activeCmd(ctx, args, env)
+	case "eval-valid-time":
+		return validTimeCmd(ctx, args, env)
 	case "eval-align":
 		return alignCmd(ctx, args, env)
 	case "bench":
@@ -58,21 +62,14 @@ func Run(ctx context.Context, name string, args []string, env Env) error {
 	return fmt.Errorf("unknown command %q", name)
 }
 
-// heuristic makes the heuristic backend; no other backend is offered by the eval commands, so no model is called.
-func heuristic(name string) (pipeline.BackendFactory, error) {
-	if name != "heuristic" {
-		return nil, fmt.Errorf("backend %q: only the heuristic backend is available to the eval commands", name)
-	}
-	return func() extraction.Backend { return extraction.NewHeuristic() }, nil
-}
-
 // evalCmd is argus eval.
 func evalCmd(ctx context.Context, args []string, env Env) error {
 	fs := flag.NewFlagSet("eval", flag.ContinueOnError)
 	fs.SetOutput(env.Err)
 	domain := fs.String("domain", "saas_support", "saas_support | insurance_claims")
 	split := fs.String("split", "test", "test | holdout")
-	backend := fs.String("backend", "heuristic", "extraction backend")
+	bf := addBackendFlags(fs, "heuristic")
+	judge := fs.Int("judge-n", 40, "facts a stronger model grades in a model run; 0 for none")
 	out := fs.String("out", "eval_results", "directory for the results file")
 	runs := fs.Int("runs", 1, "runs; gates take the worst")
 	baseline := fs.String("baseline", "", "previous results file for the regression test")
@@ -86,7 +83,7 @@ func evalCmd(ctx context.Context, args []string, env Env) error {
 	if env.DatabaseURL == "" {
 		return ErrNoDatabase
 	}
-	be, err := heuristic(*backend)
+	be, err := bf.factory(ctx, env)
 	if err != nil {
 		return err
 	}
@@ -100,14 +97,14 @@ func evalCmd(ctx context.Context, args []string, env Env) error {
 	}
 	defer pe.Close()
 	cfg := pipeline.DefaultConfig()
-	cfg.Split, cfg.Subsample = *split, *sub
+	cfg.Split, cfg.Subsample, cfg.JudgeN = *split, *sub, *judge
 	h := &pipeline.Harness{Env: pe, Ctx: ctx, Backend: be, Cfg: cfg}
 	logf := func(s string) { _, _ = fmt.Fprintln(env.Err, s) }
 	res, err := RunAll(h, g, Options{Runs: *runs, Ablations: *abl, Log: logf})
 	if err != nil {
 		return err
 	}
-	file := filepath.Join(*out, fmt.Sprintf("%s-%s-%s.json", g.Data.Domain, *split, *backend))
+	file := filepath.Join(*out, fmt.Sprintf("%s-%s-%s.json", g.Data.Domain, *split, *bf.name))
 	if err := Save(res, file); err != nil {
 		return err
 	}

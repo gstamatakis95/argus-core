@@ -10,12 +10,12 @@ runs the same workflow.
 | --- | --- | --- |
 | Code Security: static analysis and secrets | `DataDog/datadog-static-analyzer-github-action`, diff-aware, rulesets in `static-analysis.datadog.yml` | a review comment on each violating line, with a suggested fix where the rule has one |
 | Code Security: Software Composition Analysis | `DataDog/datadog-sca-github-action` | comments on vulnerable or badly licensed dependencies |
-| Test Optimization | `pytest --ddtrace` (agentless, `DD_ENV=ci`, service `argus-core`) | failed, flaky and new tests in the summary comment |
-| Code Coverage | `pytest-cov` then `datadog-ci coverage upload --upload-git-diff` (`code-coverage.datadog.yml`) | total and patch coverage in the summary comment |
+| Test Optimization | `gotestsum` on Postgres, then `datadog-ci junit upload` (`DD_ENV=ci`, service `argus-core`) | failed, flaky and new tests in the summary comment |
+| Code Coverage | `go test -coverprofile` then `datadog-ci coverage upload --upload-git-diff` (`code-coverage.datadog.yml`) | total and patch coverage in the summary comment |
 
 ## It is opt-in
 
-With no `DD_API_KEY` secret (forks, or anyone running the package without Datadog) every step is skipped and the job
+With no `DD_API_KEY` secret (forks, or anyone without Datadog) every step is skipped and the job
 passes. The regular `ci` workflow never depends on Datadog.
 
 ## What it needs once
