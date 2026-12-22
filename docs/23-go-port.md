@@ -1,8 +1,8 @@
-# 23. The Go port
+# 23. Core in Go
 
-Argus core is moving from Python to Go. George asked for it on 21 December 2026, along with three things that go with it. First, core is split into domains that talk to each other only through protobuf contracts over gRPC. Second, the ontology registry becomes a Postgres-backed OWL and SHACL service. Third, everything that can move to Go does. The port happens in two phases. Phase 1 ports today's behaviour, unchanged, and ships it. Phase 2 adds the registry's new reasoning on top: entailment, part-of questions such as "is A a component of B", explanations and why-not. It is built: see [24, the reasoner](24-reasoner.md).
+Argus core was written in Python and moved to Go on 21 and 22 December 2026. George asked for it along with three things that go with it. First, core is split into domains that talk to each other only through protobuf contracts over gRPC. Second, the ontology registry becomes a Postgres-backed OWL and SHACL service. Third, everything that can move to Go does. The port had two phases. Phase 1 ported the behaviour of the time, unchanged. Phase 2 added the registry's reasoning on top: entailment, part-of questions such as "is A a component of B", explanations and why-not ([24, the reasoner](24-reasoner.md)).
 
-This doc covers the foundations every domain builds on, the contracts, and how the port is accepted. The Python package stays the reference until every domain is ported and the acceptance checks below pass. Then it is deleted.
+This doc covers the foundations every domain builds on, the contracts, how the port was accepted, and [where the Python version is](#the-python-version).
 
 ## Domains
 
@@ -10,11 +10,11 @@ This doc covers the foundations every domain builds on, the contracts, and how t
 
 Each domain owns one protobuf package, `argus.<domain>.v1` under `proto/`, and one Postgres schema. A domain reads another's data only through that domain's service.
 
-The gateway serves the REST paths and JSON the workbench uses today (`contracts/ui-api.openapi.json`), so the browser UI does not change.
+The gateway serves the REST paths and JSON the workbench uses (`contracts/ui-api.openapi.json`), so the browser UI does not change.
 
 The binary is `argus`. One process runs every domain by default, and a deployment can run one domain per process instead. Calls inside one process skip the network: a generated Connect handler has the same methods as its client, so the caller holds the handler directly.
 
-| Domain | What it owns (from the Python package) |
+| Domain | What it owns |
 | --- | --- |
 | registry | the ontology model and its operations, change sets and semantic versions, diff, validation, every export format |
 | ingest | uploads, documents, segments, chunks, PII map |
@@ -31,7 +31,7 @@ The binary is `argus`. One process runs every domain by default, and a deploymen
 
 ## The shared kit
 
-Every domain is built on the same packages under `internal/kit`, which are this PR:
+Every domain is built on the same packages under `internal/kit`, as follows:
 
 - **bitemporal**: valid time and transaction time, ported from `bitemporal.py` (points, intervals, Allen relations, normalising dates).
 - **store**: the bitemporal store, ported from `store.py`. Every write also appends a version in the same transaction. A plain update is a correction. An update with an effective date ends the old version in the world and opens a new one. Reads under a view (`valid_at`, `tx_at`) are rebuilt from the versions table. Long text is hashed into a blobs table.
@@ -231,14 +231,22 @@ Versions are kept in schema `settings` behind the same row-level scope wall as e
 
 [![Diagram: The order of the port](diagrams/23-go-port/05-order.svg)](diagrams/23-go-port/05-order.d2)
 
-After this PR, the domains are ported in parallel, one PR each. A domain is done when four checks pass:
+After the foundations, the domains were ported in parallel. A domain was done when four checks passed:
 
-1. Its ported tests pass, both pytest cases rewritten in Go and the original pytest run against the Go gateway.
-2. The workbench's browser suites pass against the Go gateway.
+1. Its tests, rewritten in Go, pass, and so do the golden HTTP cases recorded from Python (`contracts/conformance`).
+2. The workbench's browser suites pass against the gateway.
 3. The offline evaluation baselines are met.
 4. The heuristic backend gives the same output from Go as from Python on the evaluation corpora.
 
-The Python package is deleted only after every domain passes.
+## The Python version
+
+The Python package was deleted once every domain passed. The last commit that holds it is [ea8a86c](https://github.com/gstamatakis95/argus-core/tree/ea8a86cc2f1978e9d23c7d6bdc77e52f0dba0320), and `v0.2.0` is its last release. What it answered stays in the tests, as recorded results: the gold evaluations (`eval_results/`), the pipeline's steps, search, exports, SPARQL and the golden HTTP cases. Files in this repository that say "the port of `ontosvc/...`" name files of that commit.
+
+Three things were not carried over:
+
+- **The report writers.** `ontosvc report` and `ontosvc bench report` wrote docs [05](05-evaluation-report.md) and [07](07-public-benchmarks.md) with their charts. The docs stay as they are, and `argus eval` and `argus bench` print and save the scores.
+- **Kept answers and spend between runs.** The Python evaluations stored model answers and the spend total on disk. In Go both last for one command, so a repeated model run is paid for again. The service itself keeps its spend in Postgres.
+- **SQLite and the command line for daily work.** Core needs Postgres. What `ontosvc ingest`, `discover`, `populate`, `ask`, `search`, `export` and `validate` did is a request to the API ([usage](usage.md#the-api-by-task)).
 
 ## SPARQL
 
@@ -251,15 +259,15 @@ The Python package is deleted only after every domain passes.
 - **How it is checked.** 53 questions over a demo graph of 2,185 statements give the same answers as rdflib 7.6.0 (`internal/registry/sparql/testdata`, recorded by `record.py`). One more differs because rdflib is wrong there: for a grouped subquery joined to a pattern it keeps rows the subquery has no answer for. `TestSubquery` holds the right answer.
 - **Different from Python.** `ASK` works as a competency question, with the answer `true` or `false`, and in the agent tool. The agent tool also returns `vars`.
 
-## Where the port stands
+## Where it differs from the Python version
 
-`argus demo` seeds the same data sets as `ontosvc demo` (`--domain saas_support | insurance_claims | knowledge | temporal`, and `--backdate` for the temporal one). The 12 browser suites run against it in CI (`tools/ui-suites.sh`, one fresh Postgres database per suite).
+`argus demo` seeds the same data sets as `ontosvc demo` did (`--domain saas_support | insurance_claims | knowledge | temporal`, and `--backdate` for the temporal one). The 12 browser suites run against it in CI (`tools/ui-suites.sh`, one fresh Postgres database per suite).
 
 The gateway serves all 160 routes in `contracts/ui-api.openapi.json`, and every agent tool in `contracts/agent-tools.json` but `propose_edit`: agents only read over MCP.
 
-Known differences in what is served:
+What is served differs in these ways:
 
-- `POST /runs/{kind}` runs to the end before it answers. Python answers with the queued run unless `wait` is set. `commit_threshold` is ignored.
+- `POST /runs/{kind}` runs to the end before it answers. Python answered with the queued run unless `wait` is set. `commit_threshold` is ignored.
 - Applying a proposal reports the number of operations in it as `applied` and never lists failures.
 - Drafting a proposal from plain words uses the rules only, with no model path.
 - `/ask/suggest` leaves out `spent_usd` and `budget_usd`.
@@ -270,7 +278,19 @@ Known differences in what is served:
 - `GET /temporal/export` answers with the same Turtle for `format=trig`.
 - The weights from `POST /review/calibrate` are saved where extraction reads them.
 - Path finding runs in process, not as a recursive query.
-- Not ported in evaluation: `eval-valid-time` (it needs a model), the benchmark report charts and the benchmark audit.
+
+## Evaluating with a model
+
+[![Diagram: An evaluation with a model](diagrams/23-go-port/10-model-evals.svg)](diagrams/23-go-port/10-model-evals.d2)
+
+The evaluations read with the rules unless `--backend model` asks for the configured models. A model run differs in four ways:
+
+- **Budget.** `--budget-usd` stops the command once that much is spent.
+- **Shared answers.** The settings of one evaluation ask many of the same prompts. Each is asked once, and every setting still counts its own usage.
+- **Stability.** The second and later runs ask everything afresh. Each run merges three readings, so three runs give nine, and the gate reads the mean over many pairs of disjoint three-reading subsets instead of the three pairs of whole runs.
+- **Judge.** A stronger model than the extractor reads a sample of facts against nothing but their cited evidence. `argus bench audit` asks it the same about a benchmark run, and also whether the source supports what the benchmark counted as wrong.
+
+`argus eval-valid-time` compares four readers of valid time on the same facts: the rules, the model, the model with the rules filling in, and what the pipeline does by default. With the rules reading, its result equals the Python version's, row by row. The model paths are tested with a stand-in; no model has been called through the Go evaluations yet.
 
 ## Running it
 

@@ -1,5 +1,5 @@
 // Ask the graph, end to end in a browser. Start the dated demo first:
-//   ontosvc demo --db sqlite:///ask.db --domain temporal --backdate --port 8765
+//   ARGUS_DATABASE_URL=postgres://localhost/ask argus demo --domain temporal --backdate --addr 127.0.0.1:8765
 //   node tests/ui/ask.js [base url] [directory for screenshots]
 const { chromium } = require("playwright");
 

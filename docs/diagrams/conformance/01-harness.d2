@@ -1,15 +1,14 @@
-# contracts/conformance/README.md: one set of golden cases, every implementation
+# contracts/conformance/README.md: golden cases, checked on every pull request
 ...@../style
 **: {&leaf: true; style.border-radius: 6}
 **: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
 
 direction: right
 cases: "contracts/conformance/<domain>/cases.json\nsteps: request + expected response" {shape: page}
-runner: "tools/conformance.py\nnormalise ids (<id:N>) and times (<ts>)\ncompare status, media type, body"
-py: "Python lab (reference)\nin process, fresh SQLite"
-go: "Go gateway / gRPC domains\nany running instance (--base-url)"
+runner: "TestConformance\nnormalise ids (<id:N>) and times (<ts>)\ncompare status, media type, body"
+go: "Gateway and domains\nin process, fresh Postgres database"
 
-py -> cases: "--record"
-cases -> runner
-runner -> py: "pytest (argus-core CI)"
-runner -> go: "--base-url (Go CI)"
+cases -> runner: "requests, expected answers"
+runner -> go: "HTTP"
+go -> runner: "answers"
+runner -> cases: "ARGUS_UPDATE_CONTRACTS=1\nrecords them again" {style.stroke-dash: 4}

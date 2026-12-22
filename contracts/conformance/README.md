@@ -1,10 +1,9 @@
 # Conformance cases
 
-Golden HTTP exchanges that every implementation of a domain must reproduce: the Python lab today, the Go gateway
-and its gRPC domains as they land. The Python lab is the reference; its evaluations, `data/` and `eval_results/`
-stay the ground truth that the other implementations must match.
+Golden HTTP exchanges that the gateway must reproduce. They were first recorded from the Python version of core, which
+the Go service had to match, and now they keep the API from changing by accident.
 
-[![Diagram: one set of golden cases, checked against every implementation](../../docs/diagrams/conformance/01-harness.svg)](../../docs/diagrams/conformance/01-harness.d2)
+[![Diagram: golden cases, checked on every pull request](../../docs/diagrams/conformance/01-harness.svg)](../../docs/diagrams/conformance/01-harness.d2)
 
 ## Format
 
@@ -29,9 +28,8 @@ order does.
 ## Run
 
 ```bash
-python tools/conformance.py                              # every domain against the in-process Python lab (also in pytest)
-python tools/conformance.py --base-url http://127.0.0.1:8080 --domain registry   # any running implementation
-python tools/conformance.py --record                     # re-record from the Python lab; review the diff
+go test ./internal/gateway -run TestConformance                            # needs ARGUS_TEST_DATABASE_URL
+ARGUS_UPDATE_CONTRACTS=1 go test ./internal/gateway -run TestConformance   # record again; the diff is the review
 ```
 
 ## Domains
@@ -39,5 +37,3 @@ python tools/conformance.py --record                     # re-record from the Py
 | Domain | Routes | Steps |
 | --- | --- | --- |
 | `registry` | `/ontology`, `/ontology/ops`, `/ontology/versions`, `/ontology/diff`, `/ontology/export` (all nine formats), `/ontology/pin`, `/changesets`, `/changesets/{id}/revert`, `/validate` | 44, including rejected ops (duplicate id and label, cycle, unknown datatype or target, non-data key), an unknown version and export format, a revert refused for conflicts and one that succeeds |
-
-Next: golden gRPC cases for `RegistryService` (`proto/argus/registry/v1/registry.proto`) once that domain lands.

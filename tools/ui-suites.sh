@@ -46,7 +46,7 @@ run_one() {
     echo "cannot create database $db:"; cat "$work/$s.db.log"; return 1; }
   # the suites expect no model: credentials of the environment are not passed to the demo
   env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL -u ARGUS_ANTHROPIC_API_KEY \
-    -u ONTOSVC_ANTHROPIC_API_KEY -u OPENAI_API_KEY -u ARGUS_OPENAI_API_KEY "${env_extra[@]}" \
+    -u OPENAI_API_KEY -u ARGUS_OPENAI_API_KEY "${env_extra[@]}" \
     ARGUS_DATABASE_URL="$(db_url "$db")" "$argus" demo --addr "127.0.0.1:$port" ${ARGS[$s]} >"$work/$s.log" 2>&1 &
   pid=$!
   for _ in $(seq 1 240); do

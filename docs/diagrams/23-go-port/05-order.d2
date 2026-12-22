@@ -5,7 +5,7 @@
 
 direction: right
 
-F: "1. Foundations (this PR)\ncontracts, kit, store, jobs,\nrpc, llm port, lint, CI"
+F: "1. Foundations\ncontracts, kit, store, jobs,\nrpc, llm port, lint, CI"
 P: "2. In parallel, one PR each" {
   direction: down
   r: "registry"
@@ -21,8 +21,8 @@ P: "2. In parallel, one PR each" {
   l: "LLM adapters"
   w: "gateway + UI"
 }
-A: "3. Acceptance\nsame REST/JSON, 11 browser suites,\noffline baselines, ported tests,\nheuristic Python-vs-Go diff"
-D: "4. Delete the Python"
+A: "3. Acceptance\nsame REST/JSON, 12 browser suites,\noffline baselines, ported tests,\nheuristic Python-vs-Go diff"
+D: "4. Delete the Python\n(22 December 2026)"
 R: "5. Phase 2 registry\nreasoner, part-of,\nproofs, why-not"
 
 F -> P -> A -> D -> R

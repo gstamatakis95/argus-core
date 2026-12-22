@@ -1,0 +1,23 @@
+# docs/usage.md: from a file to an answer
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+
+file: "a file or a call" {shape: page}
+up: "POST /ui/uploads\nread, segmented" {class: accent-1}
+disc: "POST /runs/discovery\nthe schema grows" {class: accent-1}
+pop: "POST /runs/population\nfacts with quotes" {class: accent-1}
+kb: "knowledge graph\nPostgres, both time axes" {shape: cylinder}
+read: "Read" {
+  ask: "GET /ask"
+  search: "GET /search"
+  sparql: "POST /temporal/sparql"
+  export: "GET /ontology/export"
+}
+fix: "Correct\nPOST /review/..., /ontology/ops" {class: accent-2}
+
+file -> up -> disc -> pop -> kb
+kb -> read
+fix -> kb: "locks and rules"

@@ -1,10 +1,6 @@
 __pycache__/
-*.egg-info/
-.pytest_cache/
 *.db
-.venv/
 .cache/
 runs/
+# Local state of runs (vocabulary caches, uploads); totals of past live runs are in eval_results/meta/spend.json
 .argus/
-# Local state of runs (LLM cache, spend ledger, uploads); totals of past live runs are in eval_results/meta/spend.json
-.ontosvc*/

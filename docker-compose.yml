@@ -1,19 +1,37 @@
-# The lab on one machine: the workbench and its API on the embedded SQLite store, no auth.
+# Argus core on one machine: Postgres, and the workbench with its API on http://localhost:8080 (no auth).
 #
-#   docker compose -f docker-compose.yml up -d     # http://localhost:8000
+#   docker compose up -d               # with the sample calls and pages loaded, the first time
+#   ARGUS_START=serve docker compose up -d    # empty
+#   docker compose up -d postgres      # the database alone, for `go run ./cmd/argus demo` and the tests
 #
-# The production stack (Postgres, OpenSearch, the platform app, the edge Worker) runs on local Kubernetes: `make up`
-# in argus-platform (deploy/local).
+# The production stack (Postgres, OpenSearch, S3, the platform app, the edge Worker) runs on local Kubernetes: `make up`
+# in argus-platform.
 services:
-  lab:
+  postgres:
+    image: mirror.gcr.io/library/postgres:16
+    environment: {POSTGRES_USER: argus, POSTGRES_PASSWORD: argus, POSTGRES_DB: argus}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U argus]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  argus:
     build: .
-    ports: ["127.0.0.1:8000:8000"]
-    volumes: [labdata:/data]
+    command: ["${ARGUS_START:-demo}"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: [files:/data]
     environment:
-      ONTOSVC_BACKEND: ${ONTOSVC_BACKEND:-heuristic}
-      ONTOSVC_BUDGET_USD: ${ONTOSVC_BUDGET_USD:-10}
-      # Model credentials come from the environment the SDK already reads; pass through whichever you use.
+      ARGUS_DATABASE_URL: postgres://argus:argus@postgres:5432/argus?sslmode=disable
+      ARGUS_BACKEND: ${ARGUS_BACKEND:-heuristic}
+      ARGUS_BUDGET_USD: ${ARGUS_BUDGET_USD:-10}
+      # Used only with ARGUS_BACKEND=llm; docs/configuration.md lists the other providers.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
 
 volumes:
-  labdata:
+  pgdata:
+  files:

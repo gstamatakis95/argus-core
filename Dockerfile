@@ -1,12 +1,40 @@
-# The lab in a container: the workbench and its API on the embedded SQLite store, no auth (one machine only).
-# Build from the repository root: docker build -t ontosvc-lab .
+# syntax=docker/dockerfile:1.7
+# Argus core for one machine: the argus binary with the workbench built in, no auth. It needs a Postgres database
+# (docker-compose.yml starts one).
+#
+#   docker build -t argus-core .
+# Behind a TLS-intercepting proxy, pass its CA as a build secret; no layer keeps it:
+#   docker build --secret id=ca,src=ca-bundle.crt -t argus-core .
+#
 # The production image is deploy/images/app.Dockerfile in argus-platform.
-FROM python:3.12-slim
+ARG GO_IMAGE=mirror.gcr.io/library/golang:1.26.12-trixie
+ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian12:nonroot
+
+FROM ${GO_IMAGE} AS build
+ARG VERSION=dev
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-mod=readonly
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN --mount=type=secret,id=ca,required=false --mount=type=cache,target=/go/pkg/mod \
+    if [ -s /run/secrets/ca ]; then export SSL_CERT_FILE=/run/secrets/ca GIT_SSL_CAINFO=/run/secrets/ca; fi; \
+    go mod download
+COPY cmd cmd
+COPY gen gen
+COPY internal internal
+COPY ports ports
+COPY server server
+COPY workbench workbench
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/argus ./cmd/argus && mkdir -p /out/data
+
+FROM ${RUNTIME_IMAGE}
 WORKDIR /app
-COPY pyproject.toml ./
-COPY src ./src
-RUN pip install --no-cache-dir ".[claude]"
-ENV ONTOSVC_DATABASE_URL=sqlite:////data/ontosvc.db
+COPY --from=build /out/argus /usr/local/bin/argus
+COPY --from=build --chown=65532:65532 /out/data /data
+COPY data/gold data/gold
+ENV ARGUS_ADDR=:8080 ARGUS_BLOB_DIR=/data/files ARGUS_STATE_DIR=/data
 VOLUME /data
-EXPOSE 8000
-CMD ["ontosvc", "lab", "--host", "0.0.0.0", "--port", "8000"]
+EXPOSE 8080
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/argus"]
+CMD ["serve"]

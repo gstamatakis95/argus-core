@@ -205,7 +205,7 @@ func isolate(t *testing.T) {
 	t.Helper()
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
-		for _, prefix := range []string{"ARGUS_", "ONTOSVC_", "ANTHROPIC_", "OPENAI_", "AWS_"} {
+		for _, prefix := range []string{"ARGUS_", "ANTHROPIC_", "OPENAI_", "AWS_"} {
 			if strings.HasPrefix(k, prefix) && k != "ARGUS_TEST_DATABASE_URL" {
 				t.Setenv(k, "")
 			}

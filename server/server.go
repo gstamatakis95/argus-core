@@ -26,7 +26,7 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/blob"
 	"github.com/gstamatakis95/argus-core/ports/jobs"
 	"github.com/gstamatakis95/argus-core/ports/search"
-	"github.com/gstamatakis95/argus-core/src/ontosvc/static"
+	"github.com/gstamatakis95/argus-core/workbench"
 )
 
 // Options are the choices of one process; the zero value of each is core's default.
@@ -84,7 +84,7 @@ func Of(d *gateway.Domains, o Options) *Server {
 		o.Scope = LabScope
 	}
 	if o.Static == nil {
-		o.Static = static.App()
+		o.Static = workbench.App()
 	}
 	return &Server{d: d, o: o}
 }

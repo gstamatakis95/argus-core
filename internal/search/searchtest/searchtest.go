@@ -1,7 +1,7 @@
 // Package searchtest loads the dated world of the Python reference (evals.replay.read_dated: 80 calls, each learned
 // the day after it took place) into a fresh knowledge schema, rows and version log alike, so the search and ask
-// tests run on exactly the data the Python answers in testdata/expected.json were computed from. Regenerate both
-// files with python3 internal/search/searchtest/testdata/gen_fixture.py.
+// tests run on exactly the data the Python answers in testdata/expected.json were computed from. Both files
+// were made with the last Python version (docs/23).
 package searchtest
 
 import (

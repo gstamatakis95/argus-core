@@ -1,5 +1,4 @@
-// Package config reads settings from the environment. Every setting is ARGUS_<NAME>; the old ONTOSVC_<NAME> spelling
-// is still read when the new one is unset, until the Python package is gone. Every setting is listed in
+// Package config reads settings from the environment. Every setting is ARGUS_<NAME> and is listed in
 // docs/configuration.md, which a test checks.
 package config
 
@@ -10,12 +9,9 @@ import (
 	"time"
 )
 
-// Get returns ARGUS_<name>, else ONTOSVC_<name>, else def.
+// Get returns ARGUS_<name>, else def.
 func Get(name, def string) string {
 	if v, ok := os.LookupEnv("ARGUS_" + name); ok && v != "" {
-		return v
-	}
-	if v, ok := os.LookupEnv("ONTOSVC_" + name); ok && v != "" {
 		return v
 	}
 	return def
