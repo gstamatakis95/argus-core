@@ -108,9 +108,11 @@ func (k *Knowledge) edit(ctx context.Context, a store.Row, p Property, e FactEdi
 		reviewer)
 }
 
-// statusRule remembers a corrected reading of a wording, so later extractions take the corrected status.
+// statusRule remembers a corrected reading of a wording, so later extractions take the corrected status. A wording
+// is the key of a predicate with its polarity. A fact from before the two were told apart has it as its predicate.
 func (k *Knowledge) statusRule(ctx context.Context, a store.Row, pid, status, reviewer string) error {
-	wording, _ := store.Map(a, "features")["predicate"].(string)
+	feats := store.Map(a, "features")
+	wording := cmp.Or(store.Str(feats, "wording"), store.Str(feats, "predicate"))
 	if wording == "" || status == "" || status == store.Str(a, "assertion_status") ||
 		pid != store.Str(a, "property_id") {
 		return nil

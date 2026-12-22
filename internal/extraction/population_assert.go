@@ -192,7 +192,7 @@ func (pp *Population) features(ctx context.Context, f *RawFact, how string, viol
 	}
 	feats := map[string]any{"backend_conf": f.Confidence, "verified": verified, "verify_conf": vc, "support": 1,
 		"mapped_by": how, "pronoun": f.Confidence < 0.75, "type_inferred": typeInferred,
-		"table": strings.HasPrefix(f.Quote, "|"), "predicate": wordingOf(f),
+		"table": strings.HasPrefix(f.Quote, "|"), "predicate": wordsOf(f), "wording": wordingOf(f),
 		"violations": anyStrings(violations)}
 	if len(tinfo) > 0 {
 		feats["temporal"] = tinfo

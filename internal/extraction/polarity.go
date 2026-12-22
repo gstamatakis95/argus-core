@@ -6,6 +6,7 @@
 package extraction
 
 import (
+	"cmp"
 	"strings"
 
 	"github.com/dlclark/regexp2"
@@ -59,6 +60,16 @@ func wordingOf(f *RawFact) string {
 		return "not " + k
 	}
 	return k
+}
+
+// wordsOf is the key of the words of a fact's predicate whatever its polarity, so that the review learner sees one
+// group of facts under "works for", "does not work for" and "no longer works for".
+func wordsOf(f *RawFact) string {
+	pred := f.Predicate
+	if negRx.search(straight(pred)) != nil {
+		pred = cmp.Or(plainPredicate(pred), pred)
+	}
+	return PredKey(pred)
 }
 
 // plainPredicate takes the denial out of a predicate, "does not work for" becomes "work for".

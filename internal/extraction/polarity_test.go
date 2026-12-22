@@ -225,6 +225,26 @@ func TestTheKeyOfAWording(t *testing.T) {
 	}
 }
 
+// TestTheLearnerSeesOneWording reads one relation in three polarities, which are one group of facts for the review
+// learner and three wordings for what a person teaches.
+func TestTheLearnerSeesOneWording(t *testing.T) {
+	seen := map[string]bool{}
+	for _, c := range [][2]string{{"works for", "Alice works for Acme."}, {"works for", "Alice doesn't work for Acme."},
+		{"doesn't work for", "Alice doesn't work for Acme."}, {"works for", "Alice no longer works for Acme."},
+		{"no longer works for", "Alice no longer works for Acme."}} {
+		f := &RawFact{Subject: "Alice", Predicate: c[0], Object: "Acme", HasObject: true, Quote: c[1]}
+		if got := wordsOf(f); got != "work for" {
+			t.Errorf("%q in %q is grouped under %q", c[0], c[1], got)
+		}
+		if c[0] == "works for" {
+			seen[wordingOf(f)] = true
+		}
+	}
+	if len(seen) != 3 {
+		t.Errorf("the wordings are %v", seen)
+	}
+}
+
 // TestAStatusThatDoesNotExistIsDropped counts it as an answer that could not be used.
 func TestAStatusThatDoesNotExistIsDropped(t *testing.T) {
 	text := "Alice works for Acme."

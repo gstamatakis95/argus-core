@@ -310,6 +310,25 @@ func TestAnAcceptedPastValueLeavesTheCurrentOne(t *testing.T) {
 	}
 }
 
+// TestACorrectedStatusIsLearnedPerPolarity corrects the status of a fact and looks at which wording the rule is about:
+// the one with its polarity, or the predicate of a fact from before the two were told apart.
+func TestACorrectedStatusIsLearnedPerPolarity(t *testing.T) {
+	for want, feats := range map[string]map[string]any{
+		"not use": {"predicate": "use", "wording": "not use"},
+		"use":     {"predicate": "use"},
+	} {
+		e := accounts(t, "Acme")
+		id := e.put(raw{s: "Acme", p: "p_uses", o: "SSO"})
+		must(e.k.update(e.ctx, Assertions, expr.Eq("id", id), store.Row{"features": feats}))
+		must(e.k.EditFact(e.ctx, id, FactEdit{AssertionStatus: "negated"}, "rev", ""))
+		var got []any
+		for _, r := range must(e.k.review.ActiveRules(e.ctx, "predicate_status")) {
+			got = append(got, r.Payload["predicate"])
+		}
+		failIf(t, len(got) != 1 || got[0] != want, "the rule is about %v, want %q", got, want)
+	}
+}
+
 // TestUndoMergeTakesLaterFoldsApart merges two accounts whose facts have periods that do not touch, widens one so that
 // the duplicate pass folds them, and undoes the merge.
 func TestUndoMergeTakesLaterFoldsApart(t *testing.T) {
