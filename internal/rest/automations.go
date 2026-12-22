@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/flow"
 	"github.com/gstamatakis95/argus-core/internal/rules"
 )
 
@@ -83,11 +84,17 @@ type sourceIn struct {
 	Entity string `json:"entity"`
 }
 
-// checkRule answers POST /ui/automations/check.
+// checkRule answers POST /ui/automations/check, for a text or for a form, which it writes as a text.
 func checkRule(c *call, r *rules.Rules) (any, error) {
-	var in sourceIn
+	var in struct {
+		Source string     `json:"source"`
+		Form   *flow.Form `json:"form"`
+	}
 	if err := c.decode(&in); err != nil {
 		return nil, err
+	}
+	if in.Form != nil {
+		return r.CheckForm(c.ctx, *in.Form)
 	}
 	return r.Check(c.ctx, in.Source)
 }

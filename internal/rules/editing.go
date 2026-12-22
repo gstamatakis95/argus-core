@@ -290,16 +290,31 @@ func (r *Rules) Resume(ctx context.Context) error {
 	return err
 }
 
+// Checked is a text with what is wrong with it. Form is the text as a form, when a form can show all of it.
+type Checked struct {
+	Rule
+	Form *flow.Form `json:"form"`
+}
+
+// CheckForm writes a form as a text and checks it.
+func (r *Rules) CheckForm(ctx context.Context, f flow.Form) (Checked, error) {
+	src, err := flow.WriteForm(f)
+	if err != nil {
+		return Checked{}, refuse(ErrInvalid, "%v", err)
+	}
+	return r.Check(ctx, src)
+}
+
 // Check says what is wrong with a text, and what it waits for and does.
-func (r *Rules) Check(ctx context.Context, src string) (Rule, error) {
+func (r *Rules) Check(ctx context.Context, src string) (Checked, error) {
 	w, _, err := r.world(ctx)
 	if err != nil {
-		return Rule{}, err
+		return Checked{}, err
 	}
 	rule := Rule{Source: src}
 	if head, err := flow.Head(src); err == nil {
 		rule.ID, rule.Title, rule.Summary = head.Name, head.Title, head.Summary
 	}
 	look(&rule, w)
-	return rule, nil
+	return Checked{Rule: rule, Form: flow.ReadForm(src)}, nil
 }

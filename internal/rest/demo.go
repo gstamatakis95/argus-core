@@ -53,6 +53,9 @@ func (d *Domains) Demo(ctx context.Context, o DemoOptions) error {
 		b, _ := json.Marshal(got)
 		o.Log("alerts: %s", b)
 	}
+	if err := d.demoRules(ctx, o.Log); err != nil {
+		return err
+	}
 	a, err := d.Aligner.For(ctx, scoped(ctx))
 	if err != nil {
 		return err

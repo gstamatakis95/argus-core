@@ -108,24 +108,31 @@ const SlackURL = "https://slack.com/api/chat.postMessage"
 // again by itself when nobody knows whether it arrived.
 func Slack(cs action.Connections, c *http.Client, url string) action.Source {
 	str := jq.StringType
-	return only(action.Action{Title: "Post a Slack message",
-		About: "Posts a message to a channel as the connected app.",
-		Tool: flow.Tool{Name: named("slack-post"), Input: jq.Record(map[string]*jq.Type{"channel": str, "text": str,
-			"thread": str.Optional()}), Output: gives(jq.Record(map[string]*jq.Type{"channel": str, "ts": str}))},
-		Do: func(ctx context.Context, r flow.Request) (any, error) {
-			apps, err := pick(ctx, cs, action.Slack)
-			if err != nil {
-				return nil, err
-			}
-			if len(apps) == 0 {
-				return nil, flow.Fault("configuration", http.StatusNotFound, "Slack is not connected", "")
-			}
-			token, err := cs.Secret(ctx, apps[0].Name)
-			if err != nil {
-				return nil, err
-			}
-			return say(ctx, c, url, token, r)
-		}})
+	return action.Func(func(ctx context.Context, _ flow.Vocabulary) ([]action.Action, error) {
+		apps, err := pick(ctx, cs, action.Slack)
+		if err != nil {
+			return nil, err
+		}
+		channel := str
+		if len(apps) == 0 {
+			channel = jq.OneOf("(Slack is not connected)")
+		}
+		return []action.Action{{Title: "Post a Slack message",
+			About: "Posts a message to a channel as the connected app.",
+			Tool: flow.Tool{Name: named("slack-post"), Input: jq.Record(map[string]*jq.Type{"channel": channel,
+				"text": str, "thread": str.Optional()}),
+				Output: gives(jq.Record(map[string]*jq.Type{"channel": str, "ts": str}))},
+			Do: func(ctx context.Context, r flow.Request) (any, error) {
+				if len(apps) == 0 {
+					return nil, flow.Fault("configuration", http.StatusNotFound, "Slack is not connected", "")
+				}
+				token, err := cs.Secret(ctx, apps[0].Name)
+				if err != nil {
+					return nil, err
+				}
+				return say(ctx, c, url, token, r)
+			}}}, nil
+	})
 }
 
 // say posts one message.

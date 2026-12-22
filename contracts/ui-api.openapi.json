@@ -1530,6 +1530,31 @@
     ],
     "title": "AutomationSource",
     "type": "object"
+   },
+   "AutomationCheck": {
+    "properties": {
+     "source": {
+      "default": "",
+      "title": "Source",
+      "type": "string",
+      "description": "The rule as an Open Workflow file."
+     },
+     "form": {
+      "anyOf": [
+       {
+        "type": "object",
+        "additionalProperties": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Form",
+      "description": "The rule as a form, instead of source. The answer has it as a file."
+     }
+    },
+    "title": "AutomationCheck",
+    "type": "object"
    }
   }
  },
@@ -12846,7 +12871,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/AutomationSource"
+        "$ref": "#/components/schemas/AutomationCheck"
        }
       }
      },
