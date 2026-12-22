@@ -86,9 +86,12 @@ func (g *API) mayCall(r *http.Request, s scope.Scope, action string) (bool, erro
 	if err != nil {
 		return false, err
 	}
-	member, enforce, refused := g.whoIs(r.WithContext(scope.With(r.Context(), s)), rv)
-	if refused {
+	member, enforce, err := g.whoIs(r.WithContext(scope.With(r.Context(), s)), rv)
+	if errors.Is(err, errNoPerson) {
 		return false, connect.NewError(connect.CodeUnauthenticated, errNoPerson)
+	}
+	if err != nil {
+		return false, err
 	}
 	if g.Token != "" && r.Header.Get("Authorization") != "Bearer "+g.Token {
 		return false, connect.NewError(connect.CodeUnauthenticated, errors.New("missing or wrong bearer token"))

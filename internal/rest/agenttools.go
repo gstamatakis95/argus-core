@@ -15,7 +15,6 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/tool"
 	"github.com/gstamatakis95/argus-core/internal/registry/sparql"
@@ -67,7 +66,7 @@ func (t graphTools) Call(ctx context.Context, name string, raw []byte) (any, err
 		}
 	}
 	if in.ValidAt != "" || in.TxAt != "" {
-		p, err := bitemporal.PointOf(in.ValidAt, in.TxAt)
+		p, err := knownPoint(in.ValidAt, in.TxAt)
 		if err != nil {
 			return map[string]any{"error": "valid_at and tx_at must be ISO-8601 dates or instants"}, nil
 		}

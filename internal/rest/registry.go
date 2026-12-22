@@ -186,8 +186,7 @@ func failedOp(failed []any, op registry.Op) bool {
 
 // pin answers POST /ontology/pin/{target}.
 func (g *API) pin(c *call) (any, error) {
-	return g.HumanOps(c.ctx, []registry.Op{{"op": "lock", "target": c.path("target")}}, c.q("reviewer", "reviewer"),
-		"pin")
+	return g.HumanOps(c.ctx, []registry.Op{{"op": "lock", "target": c.path("target")}}, c.reviewer(), "pin")
 }
 
 // validate answers GET /validate.
@@ -271,7 +270,7 @@ func (g *API) revert(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	res, err := reg.Revert(c.ctx, c.path("id"), c.q("reviewer", "reviewer"), c.qbool("force", false))
+	res, err := reg.Revert(c.ctx, c.path("id"), c.reviewer(), c.qbool("force", false))
 	if err != nil {
 		return nil, err
 	}

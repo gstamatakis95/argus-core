@@ -84,26 +84,24 @@ func (g *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, detail(err.Error()))
 		return
 	}
+	limitBody(ctx, w, r)
 	gt := g.gate(w, r.WithContext(ctx))
 	if gt == nil {
 		return
 	}
 	r = gt.r
+	if gt.member != "" {
+		ctx = context.WithValue(ctx, memberKey{}, gt.member)
+	}
 	if g.Token != "" && r.Header.Get("Authorization") != "Bearer "+g.Token && strings.HasPrefix(r.URL.Path, "/ui") {
 		writeJSON(w, http.StatusUnauthorized, detail("missing or wrong bearer token"))
 		return
 	}
-	if ctx, err = viewOf(ctx, r); err != nil {
-		var he *httpError
-		if errors.As(err, &he) {
-			writeJSON(w, he.status, detail(he.msg))
-			return
-		}
-		writeJSON(w, http.StatusBadRequest, detail(err.Error()))
-		return
+	if ctx, err = viewOf(ctx, r); err == nil {
+		ctx, err = overridesOf(ctx, r)
 	}
-	if ctx, err = overridesOf(ctx, r); err != nil {
-		writeJSON(w, http.StatusBadRequest, detail(err.Error()))
+	if err != nil {
+		refuse(w, err)
 		return
 	}
 	w.Header().Set("x-argus-now", store.Now())
@@ -114,6 +112,16 @@ func (g *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if sw.code < 300 && len(gt.targets) > 0 {
 		g.afterWrite(ctx, gt.actor, gt.targets)
 	}
+}
+
+// refuse answers a request that cannot be served as asked: with the error's own status, else 400.
+func refuse(w http.ResponseWriter, err error) {
+	code := http.StatusBadRequest
+	var he *httpError
+	if errors.As(err, &he) {
+		code = he.status
+	}
+	writeJSON(w, code, detail(err.Error()))
 }
 
 // bind returns the request's context with its scope, which is recorded as served.
@@ -167,7 +175,7 @@ func viewOf(ctx context.Context, r *http.Request) (context.Context, error) {
 			return ctx, nil
 		}
 	}
-	p, err := bitemporal.PointOf(va, ta)
+	p, err := knownPoint(va, ta)
 	if err != nil {
 		return ctx, fmt.Errorf("valid_at and tx_at must be ISO-8601 dates or instants: %w", err)
 	}
@@ -178,15 +186,25 @@ func viewOf(ctx context.Context, r *http.Request) (context.Context, error) {
 	return store.WithView(ctx, p), nil
 }
 
-// overridesOf binds the request's settings overrides: the Argus-Settings header, else the body's settings field.
+// knownPoint reads a point in time. What will be known later cannot be told, so a transaction time in the future is the
+// latest belief, and no answer about it is kept as an answer about the past.
+func knownPoint(validAt, txAt string) (bitemporal.Point, error) {
+	p, err := bitemporal.PointOf(validAt, txAt)
+	if err == nil && p.TxAt != "" && !startsBefore(p.TxAt, bitemporal.Today()) {
+		p.TxAt = ""
+	}
+	return p, err
+}
+
+// overridesOf binds the request's settings overrides: the Argus-Settings header, else the body's settings field. The
+// body of an upload is a file, whatever is in it.
 func overridesOf(ctx context.Context, r *http.Request) (context.Context, error) {
 	raw := r.Header.Get(rpc.SettingsHeader)
-	if raw == "" && r.Body != nil && strings.Contains(r.Header.Get("Content-Type"), "json") {
-		body, err := io.ReadAll(r.Body)
+	if raw == "" && r.URL.Path != uploadsPath && strings.Contains(r.Header.Get("Content-Type"), "json") {
+		body, err := bodyOf(r)
 		if err != nil {
 			return ctx, err
 		}
-		r.Body = io.NopCloser(bytes.NewReader(body))
 		var m struct {
 			Settings json.RawMessage `json:"settings"`
 		}
@@ -194,6 +212,11 @@ func overridesOf(ctx context.Context, r *http.Request) (context.Context, error) 
 			raw = string(m.Settings)
 		}
 	}
+	return withOverrides(ctx, raw)
+}
+
+// withOverrides binds settings overrides written as JSON, none when raw is empty.
+func withOverrides(ctx context.Context, raw string) (context.Context, error) {
 	if raw == "" {
 		return ctx, nil
 	}
@@ -277,7 +300,7 @@ func (c *call) q(name, def string) string {
 	return def
 }
 
-// qint reads an integer query parameter.
+// qint reads an integer query parameter, which counts something and so is never negative.
 func (c *call) qint(name string, def int) (int, error) {
 	v := c.q(name, "")
 	if v == "" {
@@ -286,6 +309,9 @@ func (c *call) qint(name string, def int) (int, error) {
 	n, err := strconv.Atoi(v)
 	if err != nil {
 		return 0, status(http.StatusUnprocessableEntity, "%s must be an integer", name)
+	}
+	if n < 0 {
+		return 0, status(http.StatusUnprocessableEntity, "%s must not be negative", name)
 	}
 	return n, nil
 }
@@ -309,13 +335,38 @@ func (c *call) actor() string {
 	return "reviewer"
 }
 
-// decode reads the JSON body into v. An empty body leaves v as it is.
-func (c *call) decode(v any) error {
-	if len(bytes.TrimSpace(c.body)) == 0 {
-		return nil
+// memberKey is the context key of the name of the team member who acts.
+type memberKey struct{}
+
+// member is the name of the team member who acts, empty when the caller is not on the team.
+func (c *call) member() string {
+	name, _ := c.ctx.Value(memberKey{}).(string)
+	return name
+}
+
+// reviewer is who a write is recorded under when its route takes a reviewer parameter: the team member who acts, else
+// the one the caller names.
+func (c *call) reviewer() string {
+	if m := c.member(); m != "" {
+		return m
 	}
-	if err := json.Unmarshal(c.body, v); err != nil {
-		return status(http.StatusUnprocessableEntity, "invalid body: %v", err)
+	return c.q("reviewer", c.actor())
+}
+
+// decode reads the JSON body into v. An empty body leaves v as it is. The reviewer of a team member's write is the
+// member, whoever the body names and however it spells the key.
+func (c *call) decode(v any) error {
+	if len(bytes.TrimSpace(c.body)) > 0 {
+		if err := json.Unmarshal(c.body, v); err != nil {
+			return status(http.StatusUnprocessableEntity, "invalid body: %v", err)
+		}
+	}
+	if m := c.member(); m != "" {
+		by, err := json.Marshal(map[string]string{"reviewer": m})
+		if err != nil {
+			return err
+		}
+		return json.Unmarshal(by, v)
 	}
 	return nil
 }
@@ -326,9 +377,10 @@ type route func(c *call) (any, error)
 // handle registers a route.
 func (g *API) handle(pattern string, fn route) {
 	g.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-		var body []byte
-		if r.Body != nil {
-			body, _ = io.ReadAll(r.Body)
+		body, err := bodyOf(r)
+		if err != nil {
+			writeError(w, err)
+			return
 		}
 		v, err := fn(&call{ctx: r.Context(), r: r, w: w, body: body})
 		if err != nil {

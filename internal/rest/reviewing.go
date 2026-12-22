@@ -16,8 +16,8 @@ import (
 
 // knowledgeRoutes registers the review routes.
 func (g *API) knowledgeRoutes() {
-	g.handle("POST /review/tags", g.tag)
-	g.handle("POST /review/tags/bulk", g.tagBulk)
+	g.handle("POST "+tagsPath, g.tag)
+	g.handle("POST "+tagsPath+"/bulk", g.tagBulk)
 	g.handle("POST /review/items/{id}/decision", g.decideItem)
 	g.handle("GET /rules", g.ruleRows)
 	g.handle("DELETE /rules/{id}", g.deleteRule)
@@ -40,7 +40,7 @@ func (g *API) removeDocument(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	del, err := in.DeleteDocument(c.ctx, c.path("id"), c.q("reviewer", "reviewer"), "human", c.qbool("purge", false))
+	del, err := in.DeleteDocument(c.ctx, c.path("id"), c.reviewer(), "human", c.qbool("purge", false))
 	if err != nil {
 		return nil, err
 	}
@@ -70,12 +70,20 @@ func (g *API) learn(c *call) (any, error) {
 	return r.Overview(c.ctx)
 }
 
+// tagsPath sets one tag, and tagsPath/bulk several.
+const tagsPath = "/review/tags"
+
 // tagIn is one tag a person sets.
 type tagIn struct {
 	Kind     string `json:"kind"`
 	ID       string `json:"id"`
 	Review   string `json:"review"`
 	Reviewer string `json:"reviewer"`
+}
+
+// tagsIn is the body of POST /review/tags/bulk.
+type tagsIn struct {
+	Items []tagIn `json:"items"`
 }
 
 // tag answers POST /review/tags.
@@ -93,9 +101,7 @@ func (g *API) tag(c *call) (any, error) {
 
 // tagBulk answers POST /review/tags/bulk: each item succeeds or fails on its own.
 func (g *API) tagBulk(c *call) (any, error) {
-	var body struct {
-		Items []tagIn `json:"items"`
-	}
+	var body tagsIn
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
@@ -105,6 +111,9 @@ func (g *API) tagBulk(c *call) (any, error) {
 	}
 	done, failed := 0, []map[string]any{}
 	for _, it := range body.Items {
+		if m := c.member(); m != "" {
+			it.Reviewer = m
+		}
 		if it.Reviewer == "" {
 			it.Reviewer = "reviewer"
 		}

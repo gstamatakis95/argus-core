@@ -5,26 +5,21 @@ package rest
 import (
 	"errors"
 	"net/url"
-	"regexp"
-	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
-	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
 // uploadRoutes registers the upload and alert badge routes.
 func (g *API) uploadRoutes() {
-	g.handle("POST /ui/uploads", g.upload)
-	g.handle("GET /ui/uploads", g.uploads)
+	g.handle("POST "+uploadsPath, g.upload)
+	g.handle("GET "+uploadsPath, g.uploads)
 	g.handle("GET /ui/uploads/{id}", g.oneUpload)
 	g.handle("GET /ui/team/alerts/count", g.alertCount)
 }
-
-// day is a YYYY-MM-DD date.
-var day = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
 // upload answers POST /ui/uploads: the body is the file. Reading goes on in the background.
 func (g *API) upload(c *call) (any, error) {
@@ -32,18 +27,12 @@ func (g *API) upload(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	name := c.q("name", "")
-	limit := int64(kset.Effective(c.ctx).GetUploads().GetMaxMb())
-	if n, err := strconv.ParseInt(c.r.Header.Get("content-length"), 10, 64); err == nil && limit > 0 &&
-		n > limit*1024*1024 {
-		return nil, status(413, "%s is larger than %d MB.", ingest.CleanName(name), limit)
-	}
 	by, _ := url.QueryUnescape(c.r.Header.Get("x-argus-actor"))
 	mod := c.q("modified", "")
-	if !day.MatchString(mod) {
-		mod = ""
+	if _, err := time.Parse(time.DateOnly, mod); mod != "" && err != nil {
+		return nil, status(400, "modified must be a day of the calendar, written as YYYY-MM-DD")
 	}
-	v, err := in.Accept(c.ctx, ingest.Drop{Name: name, Data: c.body, By: by, Modified: mod})
+	v, err := in.Accept(c.ctx, ingest.Drop{Name: c.q("name", ""), Data: c.body, By: by, Modified: mod})
 	switch {
 	case errors.Is(err, ingest.ErrTooLarge):
 		return nil, status(413, "%s", err.Error())

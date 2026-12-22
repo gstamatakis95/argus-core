@@ -395,9 +395,13 @@ func (w *wb) versionPeople(frm, to string) (map[string]any, error) {
 		return nil, err
 	}
 	people := map[string]any{}
-	inside := frm == "0.0.0"
+	inside, reached := frm == "0.0.0", to == "0.0.0"
 	for _, r := range rows {
 		v := store.Str(r, "version")
+		if reached && v != to {
+			break
+		}
+		reached = v == to
 		if inside && v != frm {
 			who := "Agents"
 			if store.Str(r, "author_kind") == "human" {
@@ -407,9 +411,6 @@ func (w *wb) versionPeople(frm, to string) (map[string]any, error) {
 		}
 		if v == frm {
 			inside = true
-		}
-		if v == to && !inside {
-			break
 		}
 	}
 	return people, nil

@@ -195,11 +195,11 @@ func (g *API) mergeOne(c *call) (any, error) {
 	if in.Source == "" || in.Target == "" {
 		return nil, status(http.StatusUnprocessableEntity, "source and target are required")
 	}
-	w, err := g.load(c.ctx)
+	k, err := g.D.K(c.ctx)
 	if err != nil {
 		return nil, err
 	}
-	if err := w.mergeEntity(in.Source, in.Target, in.Reviewer); err != nil {
+	if _, err := k.MergeByPerson(c.ctx, in.Target, []string{in.Source}, in.Reviewer); err != nil {
 		return nil, err
 	}
 	return map[string]any{"merged": in.Source, "into": in.Target}, nil
@@ -215,7 +215,7 @@ func (g *API) retypeEntity(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := k.Retype(c.ctx, c.path("id"), cls, c.q("reviewer", "reviewer")); err != nil {
+	if _, err := k.Retype(c.ctx, c.path("id"), cls, c.reviewer()); err != nil {
 		return nil, err
 	}
 	if _, err := k.Revalidate(c.ctx); err != nil {
