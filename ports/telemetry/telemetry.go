@@ -19,7 +19,7 @@ import (
 type Sink interface {
 	Metric(name, kind string, value float64, tags map[string]string)
 	Span(ctx context.Context, name, resource string, tags map[string]string) (context.Context, func(err error))
-	LLM(rec LLMCall)
+	LLM(ctx context.Context, rec LLMCall)
 	Close()
 }
 
@@ -145,8 +145,9 @@ func Span(ctx context.Context, name, resource string, tags map[string]string) (c
 	return Current().Span(ctx, name, resource, cut)
 }
 
-// Call records one model call: the metrics and, for sinks that keep them, the call record.
-func Call(c LLMCall) {
+// Call records one model call that just ended: the metrics and, for sinks that keep them, the call record. The
+// context carries the span the call was made in.
+func Call(ctx context.Context, c LLMCall) {
 	Count("argus.llm.calls", 1, map[string]string{"step": c.Step, "model": c.Model, "provider": c.Provider,
 		"outcome": c.Outcome})
 	Histogram("argus.llm.latency", c.LatencyS, map[string]string{"step": c.Step, "model": c.Model,
@@ -163,7 +164,7 @@ func Call(c LLMCall) {
 		return
 	}
 	defer func() { _ = recover() }()
-	Current().LLM(c)
+	Current().LLM(ctx, c)
 }
 
 // AddGaugeSource registers a function that reports gauges; sinks that poll call every source once a minute.
@@ -203,7 +204,7 @@ func (Null) Span(ctx context.Context, _, _ string, _ map[string]string) (context
 }
 
 // LLM drops a call record.
-func (Null) LLM(LLMCall) {}
+func (Null) LLM(context.Context, LLMCall) {}
 
 // Close does nothing.
 func (Null) Close() {}
@@ -218,7 +219,7 @@ func (Log) Metric(name, kind string, value float64, tags map[string]string) {
 }
 
 // LLM logs a model call.
-func (Log) LLM(c LLMCall) {
+func (Log) LLM(_ context.Context, c LLMCall) {
 	b, _ := json.Marshal(c)
 	slog.Info("llm " + string(b))
 }
@@ -257,7 +258,7 @@ func (m *Memory) Span(ctx context.Context, name, _ string, _ map[string]string) 
 }
 
 // LLM records a model call.
-func (m *Memory) LLM(c LLMCall) {
+func (m *Memory) LLM(_ context.Context, c LLMCall) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.Calls = append(m.Calls, c)

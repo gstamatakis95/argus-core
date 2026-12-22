@@ -21,14 +21,14 @@ type Telemetry struct{}
 func (Telemetry) Name() string { return "telemetry" }
 
 // AfterResponse records a successful call.
-func (Telemetry) AfterResponse(_ context.Context, call *Call) error {
-	telemetry.Call(record(call, "ok"))
+func (Telemetry) AfterResponse(ctx context.Context, call *Call) error {
+	telemetry.Call(ctx, record(call, "ok"))
 	return nil
 }
 
 // OnError records a failed call and leaves the decision to other hooks.
-func (Telemetry) OnError(_ context.Context, call *Call) (Decision, time.Duration) {
-	telemetry.Call(record(call, "error"))
+func (Telemetry) OnError(ctx context.Context, call *Call) (Decision, time.Duration) {
+	telemetry.Call(ctx, record(call, "error"))
 	return Fail, 0
 }
 

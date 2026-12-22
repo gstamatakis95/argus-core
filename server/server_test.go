@@ -20,6 +20,7 @@ import (
 	core "github.com/gstamatakis95/argus-core/internal/search"
 	"github.com/gstamatakis95/argus-core/ports/scope"
 	"github.com/gstamatakis95/argus-core/ports/search"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
 	"github.com/gstamatakis95/argus-core/server"
 )
 
@@ -151,6 +152,20 @@ func TestTenantsStayApart(t *testing.T) {
 	}
 	if code, _, _ := get(t, url, "/search?q=x", "Not A Tenant"); code != http.StatusBadRequest {
 		t.Errorf("a bad tenant name gave %d", code)
+	}
+}
+
+// TestGaugesCoverEveryScope counts a file read for a tenant that is not the default one.
+func TestGaugesCoverEveryScope(t *testing.T) {
+	worker, _, _ := twoProcesses(t)
+	mem := &telemetry.Memory{}
+	telemetry.Use(mem)
+	defer telemetry.Use(telemetry.Null{})
+	if err := worker.Gauges(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if n := mem.Total("argus.kb.documents", nil); n != 1 {
+		t.Errorf("%v documents, want 1", n)
 	}
 }
 

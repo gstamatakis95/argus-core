@@ -21,6 +21,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	port "github.com/gstamatakis95/argus-core/ports/search"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
 // overlap is how far behind the cursor versions are re-read.
@@ -266,13 +267,14 @@ func (f *Follower) changed(ctx context.Context, p *Projector, st *followState) (
 			}
 		}
 	}
-	seen := map[string]string{}
+	seen, moved := map[string]string{}, 0
 	for _, v := range vs {
 		vid, to := store.Str(v, "vid"), store.Str(v, "tx_to")
 		seen[vid] = to
 		if prev, ok := st.seen[vid]; ok && prev == to {
 			continue
 		}
+		moved++
 		data := store.Map(v, "data")
 		if data == nil {
 			data = map[string]any{"id": store.Str(v, "id")}
@@ -288,6 +290,7 @@ func (f *Follower) changed(ctx context.Context, p *Projector, st *followState) (
 			}
 		}
 	}
+	telemetry.Count("argus.relay.versions", float64(moved), nil)
 	st.seen = seen
 	return out, f.stamps(ctx, p, st, merge)
 }

@@ -87,6 +87,8 @@ One interceptor wraps every call on both ends:
 - A caller bound to a tenant cannot name another tenant.
 - The server asks the `access.Authorizer` whether the caller may take the call's action on the tenant and namespace. Each domain registers an action per procedure: `ontology.read`, `ontology.edit`, `settings.manage` and so on, the names the platform's permission model uses. An unregistered procedure is checked under its own name. Core's default, `AllowAll`, allows every call, and the platform sets its own with `Server.Authorize`.
 - The handler's context carries the principal and the scope.
+- A request message may name a scope of its own. The interceptor checks it before the handler runs, for unary calls and for every message of a stream: it must be of the caller's tenant, and the authorizer is asked about that namespace. Parts left out are filled from the headers. A test walks every request in the contracts and fails when one could carry a scope the check does not reach.
+- Every procedure is registered with the action the platform's permission model checks (`actions.go` in each domain).
 - Every call is counted in `argus.rpc.requests` and timed in `argus.rpc.latency`.
 
 ConnectRPC serves gRPC, gRPC-Web and Connect JSON from one handler, over HTTP/1.1 and cleartext HTTP/2.

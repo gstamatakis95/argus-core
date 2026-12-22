@@ -25,6 +25,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/ports/llm"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
 //go:embed prompts/*.txt
@@ -175,7 +176,7 @@ func (b *Model) call(ctx context.Context, step, system, user string, sample int,
 	map[string]any, error) {
 	spec := llm.Resolve(ctx, step, b.cfg.Models)
 	k := b.key(step, spec, system, user, sample)
-	if v, done := b.await(k); done {
+	if v, done := b.await(k, step); done {
 		return v, nil
 	}
 	defer func() {
@@ -196,11 +197,12 @@ func (b *Model) call(ctx context.Context, step, system, user string, sample int,
 
 // await returns the answer to a prompt when there is one, or waits for the thread that asks it; when nobody
 // asks it yet, the caller claims it (done is false) and must release it.
-func (b *Model) await(k string) (map[string]any, bool) {
+func (b *Model) await(k, step string) (map[string]any, bool) {
 	b.st.mu.Lock()
 	if v, ok := b.st.cache[k]; ok {
 		b.st.usage.CacheHits++
 		b.st.mu.Unlock()
+		telemetry.Count("argus.llm.cache_hits", 1, map[string]string{"step": step})
 		return v, true
 	}
 	w, busy := b.st.inflight[k]

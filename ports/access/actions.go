@@ -10,6 +10,8 @@ const (
 	OntologyEdit   = "ontology.edit"
 	ReviewDecide   = "review.decide"
 	SourcesUpload  = "sources.upload"
+	SourcesDelete  = "sources.delete"
+	ExportRun      = "export.run"
 	AskQuery       = "ask.query"
 	SettingsManage = "settings.manage"
 	MembersManage  = "members.manage"
