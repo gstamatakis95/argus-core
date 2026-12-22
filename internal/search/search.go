@@ -221,7 +221,9 @@ type Request struct {
 	VectorWeight *float64
 }
 
-// check validates a request the way the Python service does, and writes its times the way stored ones are written.
+// check validates a request the way the Python service does, and writes its times the way stored ones are written. What
+// will be believed later cannot be told, so a transaction time that is not over yet is the latest belief, which the
+// live index answers.
 func (r *Request) check() error {
 	if r.Mode == "" {
 		r.Mode = "hybrid"
@@ -240,6 +242,9 @@ func (r *Request) check() error {
 	}
 	if r.When.TxFrom != "" || r.When.TxTo != "" {
 		return invalid("transaction time is searched at a point: give tx_at (and optionally valid_at)")
+	}
+	if r.When.TxAt >= bitemporal.Today() {
+		r.When.TxAt = ""
 	}
 	return nil
 }

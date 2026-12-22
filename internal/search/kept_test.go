@@ -11,27 +11,32 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/index"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 )
 
-// TestPastIndexesAreKeptForAWhile checks the age, the number and that one key is kept once.
-func TestPastIndexesAreKeptForAWhile(t *testing.T) {
-	s := New(Options{})
-	put := func(key string, age time.Duration) {
-		s.keepPast(pastIndex{key: key, ix: index.NewLocal(), made: time.Now().Add(-age)})
+// TestPastIndexesAreKept checks when one goes, the number, that one key is kept once and that a purge drops those of
+// its scope.
+func TestPastIndexesAreKept(t *testing.T) {
+	s, here, there := New(Options{}), scope.Default, scope.Scope{Tenant: "other", Namespace: "one"}
+	put := func(key string, sc scope.Scope, until time.Time) {
+		s.keepPast(pastIndex{key: key, scope: sc, ix: index.NewLocal(), until: until})
 	}
-	put("old", 2*pastFor)
-	if s.pastOf("old") != nil || len(s.past) != 0 {
-		t.Error("an old index is still there")
+	put("over", here, time.Now().Add(-time.Second))
+	if s.pastOf("over", here, "") != nil || len(s.past) != 0 {
+		t.Error("an index whose time is over is still there")
 	}
 	for _, k := range []string{"a", "b", "b", "c", "d", "b"} {
-		put(k, 0)
+		put(k, here, time.Time{})
 	}
-	if len(s.past) != pastKept || s.pastOf("a") == nil {
+	if len(s.past) != pastKept || s.pastOf("a", here, "") == nil {
 		t.Errorf("%d are kept", len(s.past))
 	}
-	put("e", 0)
-	if len(s.past) != pastKept || s.pastOf("a") != nil || s.pastOf("b") == nil {
+	put("e", there, time.Now().Add(time.Minute))
+	if len(s.past) != pastKept || s.pastOf("a", here, "") != nil || s.pastOf("b", here, "") == nil {
 		t.Error("the oldest makes room")
+	}
+	if s.pastOf("b", here, "now") != nil || len(s.past) != 1 || s.pastOf("e", there, "") == nil {
+		t.Errorf("%d are kept after a purge of one scope", len(s.past))
 	}
 }
 

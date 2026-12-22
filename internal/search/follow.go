@@ -1,9 +1,9 @@
 // Following the version log (the port of Python's search/follow.py). The knowledge store's version log is its
-// transactional outbox: every write appends versions in the same transaction as its rows. A refresh reads the
-// versions that opened or closed since its cursor, asks the dependency map which documents they touch and rewrites
-// those. The next cursor is taken once the writes under way have ended (store.Settled), so a slow transaction is never
-// missed. The schema carries a stamp, and
-// a new stamp rebuilds the kinds that name its elements. Passages are the document store's to follow. The state is
+// transactional outbox: every write appends versions in the same transaction as its rows. A refresh reads the versions
+// that opened or closed since its cursor, asks the dependency map which documents they touch and rewrites those. The
+// next cursor is taken once the writes under way have ended (store.Patience), so a slow transaction is never missed.
+// When one takes too long the cursor stays and the index is behind until a later refresh. The schema carries a stamp,
+// and a new stamp rebuilds the kinds that name its elements. Passages are the document store's to follow. The state is
 // kept per scope: in memory, in the search schema's index_state table when a database is given, and beside the
 // documents when the index is shared by processes (ports/search.Keeper), which then take turns through a database lock.
 
@@ -44,6 +44,7 @@ type followState struct {
 	mu      sync.Mutex
 	built   bool
 	checked time.Time
+	log     store.Patience
 }
 
 // NewFollower makes a follower over an index, d, when set, keeps the cursor in the search schema and the lock that
@@ -185,15 +186,16 @@ func (f *Follower) Rebuild(ctx context.Context, p *Projector, kinds []string) (m
 	return out, err
 }
 
-// rebuild builds kinds from the rows. The cursor is taken first, so nothing written meanwhile is missed. Building
-// some kinds only leaves the cursor where it was.
+// rebuild builds kinds from the rows. The cursor is taken first, so nothing written meanwhile is missed. Building some
+// kinds only leaves the cursor where it was, and so does a write under way that takes too long: what came after the old
+// cursor is then applied once more. An index that was never built has no cursor to keep and waits.
 func (f *Follower) rebuild(ctx context.Context, p *Projector, st *followState, kinds []string) (map[string]int, error) {
-	next, err := f.standing(ctx, p)
-	if err != nil {
-		return nil, err
-	}
-	some := len(kinds) > 0
+	some, next := len(kinds) > 0, port.State{}
 	if !some {
+		var err error
+		if next, err = f.standing(ctx, p, st); err != nil {
+			return nil, err
+		}
 		kinds = Kinds
 	}
 	out := map[string]int{}
@@ -215,26 +217,38 @@ func (f *Follower) rebuild(ctx context.Context, p *Projector, st *followState, k
 }
 
 // standing is the state of an index built from the rows as they are now.
-func (f *Follower) standing(ctx context.Context, p *Projector) (port.State, error) {
+func (f *Follower) standing(ctx context.Context, p *Projector, was *followState) (port.State, error) {
 	st := port.State{Embedder: embedderName(p), BuiltAt: bitemporal.Today()}
 	var err error
-	if st.Cursor, err = settledCursor(ctx, p.X.K); err != nil {
+	if was.built {
+		st.Cursor, err = settledCursor(ctx, p.X.K, was)
+	} else {
+		err = was.log.Wait(ctx, p.X.K, bookmark(p.X.K, &st.Cursor))
+	}
+	if err != nil {
 		return st, err
 	}
 	st.Schema, err = schemaStamp(ctx, p)
 	return st, err
 }
 
-// settledCursor is the newest transaction time in the log once the writes under way have ended. No version that is
+// bookmark notes the newest transaction time in the log. Once the writes under way have ended, no version that is
 // committed later begins or ends at or before it.
-func settledCursor(ctx context.Context, k *store.Store) (string, error) {
-	cur := ""
-	err := k.Settled(ctx, func(ctx context.Context) error {
-		var err error
-		cur, err = cursorOf(ctx, k)
+func bookmark(k *store.Store, cur *string) func(ctx context.Context) error {
+	return func(ctx context.Context) (err error) {
+		*cur, err = cursorOf(ctx, k)
 		return err
-	})
-	return cur, err
+	}
+}
+
+// settledCursor is the bookmark to go on from: a new one, or the old one when a write under way takes too long.
+func settledCursor(ctx context.Context, k *store.Store, st *followState) (string, error) {
+	cur := ""
+	ok, err := st.log.Settled(ctx, k, bookmark(k, &cur))
+	if err != nil || !ok {
+		return st.Cursor, err
+	}
+	return cur, nil
 }
 
 // cursorOf is the newest transaction time in the log as it is now. A slow write may still commit behind it, so it says
@@ -270,7 +284,7 @@ func (t touches) merge(m map[string]map[string]bool) {
 }
 
 // changed reads the versions since the cursor, maps them to the documents they touch and moves the cursor. It waits for
-// the writes under way only when the log grew.
+// the writes under way only when the log grew, and reads nothing when they take too long.
 func (f *Follower) changed(ctx context.Context, p *Projector, st *followState) (touches, error) {
 	out, moved := touches{}, 0
 	next, err := cursorOf(ctx, p.X.K)
@@ -278,9 +292,11 @@ func (f *Follower) changed(ctx context.Context, p *Projector, st *followState) (
 		return nil, err
 	}
 	if next != st.Cursor {
-		if next, err = settledCursor(ctx, p.X.K); err != nil {
+		if next, err = settledCursor(ctx, p.X.K, st); err != nil {
 			return nil, err
 		}
+	}
+	if next != st.Cursor {
 		if moved, err = readLog(ctx, p, st.Cursor, next, out); err != nil {
 			return nil, err
 		}

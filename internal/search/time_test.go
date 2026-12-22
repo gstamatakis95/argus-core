@@ -238,3 +238,98 @@ func TestTheWalkOfTodayLeavesOutWhatHasNotBegun(t *testing.T) {
 		}
 	}
 }
+
+// embeds counts the texts that are embedded.
+type embeds struct {
+	search.Embedder
+	n int
+}
+
+// Embed counts.
+func (e *embeds) Embed(ctx context.Context, texts []string) ([][]float32, error) {
+	e.n += len(texts)
+	return e.Embedder.Embed(ctx, texts)
+}
+
+// TestThePastIsIndexedOnce searches at one moment long ago again after an upload, at a moment to come, and at the first
+// one after a purge. Only the first and the last embed what the scope held.
+func TestThePastIsIndexedOnce(t *testing.T) {
+	env := searchtest.Load(t)
+	lib := documents.NewMemory()
+	b := bind(t, env, &asked{Store: lib})
+	e := &embeds{Embedder: b.P.Embedder}
+	b.P.Embedder = e
+	old := store.Backdated(env.Ctx, "seed", "2021-01-01T00:00:00.000000+00:00")
+	if _, err := env.K.Store().Insert(old, knowledge.Entities, store.Row{"id": "ent_old", "name": "Quetzalcoatl",
+		"status": "active"}); err != nil {
+		t.Fatal(err)
+	}
+	must(t, b, search.Request{Q: "x"})
+	look := func(what, at string, indexed bool) {
+		t.Helper()
+		before := e.n
+		if !named(t, b, "quetzalcoatl", "ent_old", search.When{TxAt: at}) {
+			t.Errorf("%s: not found", what)
+		}
+		if got := e.n > before; got != indexed {
+			t.Errorf("%s: %d texts embedded", what, e.n-before)
+		}
+	}
+	look("the first look", "2022-01-01", true)
+	lib.Put(env.K.Store().Scope(), documents.Input{SourceRef: "new", Body: "new"})
+	look("after an upload", "2022-01-01", false)
+	look("a moment to come", "2099-01-01", false)
+	n, err := env.K.Store().Redact(env.Ctx, expr.Eq("id", "ent_old"), func(_ string, d map[string]any) (map[string]any,
+		[]string) {
+		return d, nil
+	})
+	if err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	must(t, b, search.Request{Q: "x"})
+	look("after a purge", "2022-01-01", true)
+}
+
+// TestARefreshIsNotHeldUpByASlowWrite keeps a write open: a search answers from the index as it is, and finds what was
+// written beside it once the write is over.
+func TestARefreshIsNotHeldUpByASlowWrite(t *testing.T) {
+	env, b := open(t)
+	slow, fast := twoOf(t, env)
+	st := env.K.Store()
+	if st.DB().Engine() == "memory" {
+		t.Skip("writers take turns in memory")
+	}
+	must(t, b, search.Request{Q: "x"})
+	wrote, finish, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		done <- st.InTx(env.Ctx, func(ctx context.Context) error {
+			err := rename(ctx, env, slow, "Quetzalcoatl")
+			close(wrote)
+			<-finish
+			return err
+		})
+	}()
+	<-wrote
+	if err := rename(env.Ctx, env, fast, "Xylophone"); err != nil {
+		t.Fatal(err)
+	}
+	began := time.Now()
+	for range 5 {
+		must(t, b, search.Request{Q: "x"})
+	}
+	if took := time.Since(began); took > 2*time.Second {
+		t.Errorf("five searches took %v beside a slow write", took)
+	}
+	close(finish)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	both := func() bool {
+		return named(t, b, "xylophone", fast, search.When{}) && named(t, b, "quetzalcoatl", slow, search.When{})
+	}
+	for end := time.Now().Add(5 * time.Second); !both(); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the index never caught up")
+		}
+	}
+}
