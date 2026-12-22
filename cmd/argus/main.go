@@ -38,10 +38,11 @@ commands:
 The benchmarks are apart: make bench, or go run ./benchmarks -h.
 `
 
-// main runs a subcommand until it returns or the process is told to stop.
+// main runs a subcommand until it returns or the process is told to stop. Told twice, the process ends at once.
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	context.AfterFunc(ctx, stop)
 	if err := run(ctx, os.Args[1:], os.Stdout); err != nil {
 		slog.Error("argus failed", "err", err)
 		stop()

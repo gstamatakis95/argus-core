@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -74,25 +75,58 @@ func options(staticDir string) (server.Options, error) {
 	return o, nil
 }
 
-// runServer serves the domains and runs the upload worker beside them.
+// drain is how long the process waits for running jobs once it serves no more.
+const drain = 20 * time.Second
+
+// beside runs serve with work next to it until ctx ends or one of them fails, and stops both. It returns once work has
+// ended, or after wait, so that what they share can be closed.
+func beside(ctx context.Context, wait time.Duration, serve, work func(ctx context.Context) error) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		err := work(ctx)
+		if err != nil && ctx.Err() != nil && errors.Is(err, context.Canceled) {
+			err = nil
+		}
+		done <- err
+		if err != nil {
+			cancel()
+		}
+	}()
+	err := serve(ctx)
+	cancel()
+	late := time.NewTimer(wait)
+	defer late.Stop()
+	select {
+	case failed := <-done:
+		return errors.Join(err, failed)
+	case <-late.C:
+		slog.Warn("stopping while jobs still run, they are tried again later", "waited", wait.String())
+	}
+	return err
+}
+
+// runServer serves the domains and runs their worker beside them. It returns when both have stopped.
 func runServer(ctx context.Context, d *rest.Domains, f *serveFlags) error {
 	o, err := options(f.static)
 	if err != nil {
 		return err
 	}
 	srv := server.Of(d, o)
-	go func() {
-		if err := srv.Work(ctx); err != nil && !errors.Is(err, context.Canceled) {
-			slog.Error("upload worker stopped", "err", err)
-		}
-	}()
 	slog.Info("argus serving", "addr", f.addr, "version", version,
 		"ui", "http://"+strings.TrimPrefix(f.addr, "http://"))
-	err = srv.Serve(ctx, f.addr)
-	if errors.Is(err, http.ErrServerClosed) {
+	return beside(ctx, drain, func(ctx context.Context) error {
+		if err := srv.Serve(ctx, f.addr); !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
 		return nil
-	}
-	return err
+	}, func(ctx context.Context) error {
+		if err := srv.Work(ctx); err != nil {
+			return fmt.Errorf("the worker stopped: %w", err)
+		}
+		return nil
+	})
 }
 
 // stdio serves the agent tools over MCP on standard input and output, in the scope ARGUS_TENANT and

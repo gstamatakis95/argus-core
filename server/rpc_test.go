@@ -4,6 +4,7 @@ package server_test
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -87,6 +88,93 @@ func TestSuggestingNeedsItsOwnRight(t *testing.T) {
 			`{"name": "`+tool+`", "argumentsJson": "{}"}`)
 		if code != want || want == 403 && !strings.Contains(b, "facts.suggest on default/default") {
 			t.Errorf("%s: %d %s", tool, code, b)
+		}
+	}
+}
+
+// TestToolsNeedTheToken checks that the agent tools at /mcp ask for the token that the calls over contracts ask for.
+func TestToolsNeedTheToken(t *testing.T) {
+	s := open(t, dbtest.Database(t), server.Options{Token: "secret"})
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	for token, want := range map[string]int{"": 401, "wrong": 401, "secret": 200} {
+		code, b := tools(t, ts.URL, token)
+		if code != want || (want == 200) != strings.Contains(b, "ask_graph") {
+			t.Errorf("token %q: %d %.200s", token, code, b)
+		}
+	}
+}
+
+// TestToolsNeedAMember checks that /mcp is for the members of the team when the workbench is.
+func TestToolsNeedAMember(t *testing.T) {
+	t.Setenv("ARGUS_ACCESS", "members")
+	s := open(t, dbtest.Database(t), server.Options{})
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	code, b := post(t, ts.URL+"/ui/team/members", "", "Ada", `{"name": "Ada", "role": "viewer"}`)
+	var made struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal([]byte(b), &made); err != nil || code >= 300 || made.Token == "" {
+		t.Fatalf("%d %s (%v)", code, b, err)
+	}
+	for token, want := range map[string]int{"": 401, "wrong": 401, made.Token: 200} {
+		if code, b := tools(t, ts.URL, token); code != want {
+			t.Errorf("token %q: %d %.200s", token, code, b)
+		}
+	}
+}
+
+// tools asks /mcp for the list of the tools.
+func tools(t *testing.T, base, token string) (int, string) {
+	t.Helper()
+	r, err := http.NewRequest(http.MethodPost, base+"/mcp",
+		strings.NewReader(`{"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Accept", "application/json, text/event-stream")
+	if token != "" {
+		r.Header.Set("Authorization", "Bearer "+token)
+	}
+	res, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	b, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.StatusCode, string(b)
+}
+
+// TestWhoMayMoveTheClock checks that a viewer scans for alerts and does not do so as of another day, over the contract
+// and over REST.
+func TestWhoMayMoveTheClock(t *testing.T) {
+	s := open(t, dbtest.Database(t), server.Options{})
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	for _, m := range []string{`{"name": "Ada", "role": "admin"}`, `{"name": "Vic", "role": "viewer"}`} {
+		if code, b := post(t, ts.URL+"/ui/team/members", "", "Ada", m); code >= 300 {
+			t.Fatalf("%d %s", code, b)
+		}
+	}
+	for _, c := range []struct {
+		path, actor, body string
+		code              int
+	}{
+		{"/argus.alerts.v1.AlertsService/Scan", "Vic", `{}`, 200},
+		{"/argus.alerts.v1.AlertsService/Scan", "Vic", `{"today": "2099-01-01"}`, 403},
+		{"/argus.alerts.v1.AlertsService/Scan", "Vic", `{"since": "2000-01-01"}`, 403},
+		{"/argus.alerts.v1.AlertsService/Scan", "Ada", `{"today": "2099-01-01"}`, 200},
+		{"/ui/team/alerts/scan", "Vic", `{}`, 200},
+		{"/ui/team/alerts/scan?today=2099-01-01", "Vic", `{}`, 403},
+		{"/ui/team/alerts/scan?today=2099-01-01", "Ada", `{}`, 200},
+	} {
+		if code, b := post(t, ts.URL+c.path, "", c.actor, c.body); code != c.code {
+			t.Errorf("%s %s as %s: %d %s", c.path, c.body, c.actor, code, b)
 		}
 	}
 }
