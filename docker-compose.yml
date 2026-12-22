@@ -18,7 +18,7 @@ services:
       timeout: 5s
       retries: 30
 
-  # Scratch database for the benchmarks and tests (`make bench` starts it). In memory and with no write to disk, so it
+  # Scratch database for the benchmarks and tests (`make db` starts it, or `make bench PG=1`). In memory and with no write to disk, so it
   # is fast and forgets everything when it stops.
   bench-db:
     image: mirror.gcr.io/library/postgres:16
@@ -45,7 +45,7 @@ services:
       ARGUS_DATABASE_URL: postgres://argus:argus@postgres:5432/argus?sslmode=disable
       ARGUS_BACKEND: ${ARGUS_BACKEND:-heuristic}
       ARGUS_BUDGET_USD: ${ARGUS_BUDGET_USD:-10}
-      # Used only with ARGUS_BACKEND=llm; docs/configuration.md lists the other providers.
+      # Used only with ARGUS_BACKEND=llm. docs/configuration.md lists the other providers.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
 
 volumes:

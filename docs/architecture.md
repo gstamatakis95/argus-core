@@ -2,11 +2,13 @@
 
 Argus core is one Go binary and one database, normally Postgres. Inside, it is a set of parts with clear borders.
 
-![The workbench, programs and agents reach one address. Behind it are ten parts on top of Postgres.](diagrams/domains.svg)
+![The workbench, programs and agents reach one address. Behind it are the parts of core, on top of Postgres.](diagrams/domains.svg)
 
 - Each part owns its tables and one contract under `proto/`. No part reads another's tables.
 - All parts run in one process by default. They can also run apart, because they already talk through their contracts.
 - Every row belongs to a tenant and a namespace. Postgres itself enforces this with row-level security, so a mistake in the code cannot leak one customer's data to another.
+
+The lowest part keeps the documents and knows nothing of facts. [Two layers](layers.md) shows why, and how to put another document store there.
 
 ## Core as a library
 

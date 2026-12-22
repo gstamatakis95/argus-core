@@ -10,16 +10,23 @@ The workbench is the web UI. Everything on it is live data, and every fix goes t
 | --- | --- |
 | Overview | Counts, what needs a look, running the agents |
 | Ontology | The map of kinds and links: rename, move, merge, lock, add |
+| Glossary | Every kind and link with its meaning in plain words |
 | Entities and Facts | Browse, filter, correct, accept or reject, one by one or in bulk |
 | Graph | The facts as a picture you can expand |
 | Sources | Read a call or a file with its facts marked in the text |
 | Review | What to check next, and why. What [agents suggest](review.md#facts-your-agents-suggest) |
 | Ask | Questions in plain words |
+| Inbox | What waits for you: handed to you, yours to look after, or a talk you are in |
+| Proposals | Changes to the ontology that people discuss before they apply them |
+| Discussions | Every conversation about a kind, a thing or a fact |
 | Timeline | The graph on another day |
+| Time | What differs between two days |
 | Alerts | What changed among the things you watch |
 | Reasoner | Questions that need a proof |
 | Answer tests | [Your own questions](answer-tests.md) with what is right, run after every change |
+| Quality | How far the review has got, and how far to trust the rest |
 | Learning | Whether reviewing helps |
+| Team | Who works on this graph and what each person may do |
 | Standards | Links to schema.org and FIBO, exports |
 | History | Every version, who changed what, undo |
 | Guidance | Rules learned from corrections, and changes asked for in plain words |
@@ -27,6 +34,10 @@ The workbench is the web UI. Everything on it is live data, and every fix goes t
 Quotes are always set in a serif face, so you can tell a person's words from the system's. Click a quote to open the source at that sentence.
 
 ![A quote opened in its source](img/workbench/source-drawer.png)
+
+## Namespaces
+
+The menu at the top left says which namespace you are in and switches to another. Each one is a graph of its own, with its own documents, facts and settings. **Clone this namespace** makes a copy to try things in, as it is now or as it was on an earlier day. See [Cloning a namespace](cloning.md).
 
 ## Adding files
 

@@ -21,6 +21,8 @@ These texts are more regular than real calls, so expect lower scores on yours. N
 
 These runs are from 16 December 2026.
 
+To score a change of your own, run `make bench`. [Benchmarks](../benchmarks/README.md) shows the loop.
+
 ## On your own questions
 
 These numbers say little about your data. Write down questions you know the answers to and let argus be [tested on them](answer-tests.md) after every change.

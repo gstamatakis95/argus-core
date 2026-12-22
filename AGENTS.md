@@ -6,9 +6,9 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 
 | Path | What it holds |
 | --- | --- |
-| `cmd/argus/` | The binary: `serve`, `demo`, `mcp`, `migrate` and `reap` |
+| `cmd/argus/` | The binary: `serve`, `demo`, `mcp`, `migrate`, `reap` and `version` |
 | `server/` | Core as a library: every domain behind one `http.Handler`. argus-platform builds its binary from it |
-| `ports/` | The public seams a host plugs into: access, blob, jobs, llmgateway, scope, search, telemetry |
+| `ports/` | The public seams a host plugs into: access, blob, documents, jobs, llmgateway, scope, search, telemetry |
 | `proto/`, `gen/` | One protobuf package per domain, `argus.<domain>.v1`, and the code generated from it (`buf generate`) |
 | `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, llmgateway, settings, namespaces, answertests |
 | `internal/rest/` | The REST routes the workbench uses, over the domains |
@@ -34,7 +34,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 - **Every setting is documented.** A new `ARGUS_*` variable goes in [docs/configuration.md](docs/configuration.md) in the same change, or a test in `internal/kit/config` fails.
 - **Contracts change on purpose.** Tests in `internal/rest` hold the service to `contracts/`. `ARGUS_UPDATE_CONTRACTS=1 go test ./internal/rest -run TestConformance` records the golden cases again, and the diff is the review.
 - **Tests never call a model.** Every request that uses one takes a model and its parameters, and a namespace with models off must keep working.
-- **Diagrams are Go functions** in `tools/diagrams`. `go run ./tools/diagrams` draws them, and refuses overlapping or overflowing text. Colour has a meaning, see [docs/README.md](docs/README.md#how-to-read-the-diagrams).
+- **Diagrams are Go functions** in `tools/diagrams`. `make diagrams` draws them, and refuses overlapping or overflowing text. Colour has a meaning, see [docs/README.md](docs/README.md#how-to-read-the-diagrams).
 - **Docs are short and plain.** Say what a thing does for the reader first. When behaviour changes, change its guide in the same pull request.
 - **No em dashes and no semicolons** in Markdown, comments and text on screen. `go run ./tools/prose .` finds them.
 - **No secrets, account ids or personal e-mail addresses in the repository.** Credentials come from the environment.
@@ -50,6 +50,6 @@ buf lint && buf generate                       # generated code is current
 go vet ./... && golangci-lint run ./... && go run ./tools/gostyle .
 go test -race ./...
 UI_PG_URL=postgres://... tools/ui-suites.sh    # argus demo per suite: needs Go, psql, Node and Playwright (NODE_PATH)
-go run ./tools/diagrams -check && go run ./tools/prose docs README.md AGENTS.md
+go run ./tools/diagrams -check && go run ./tools/prose docs README.md AGENTS.md benchmarks/README.md
 go run ./benchmarks                            # every offline suite against the committed results, about a minute
 ```
