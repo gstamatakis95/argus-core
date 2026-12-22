@@ -115,8 +115,13 @@ func (b *Bound) Explorer() *Explorer {
 	return b.P.X
 }
 
-// embedder returns the scope's embedder, rebuilding the index when the setting named another one.
+// embedder returns the scope's embedder, rebuilding the index when the setting named another one. It
+// fails while the settings cannot be read, since the embedder that needs no model would replace the vectors of the one
+// the namespace wants.
 func (s *Service) embedder(ctx context.Context, sc scope.Scope) (Embedder, error) {
+	if err := kset.Known(ctx); err != nil {
+		return nil, err
+	}
 	spec := kset.Effective(ctx).GetSearch().GetEmbedder()
 	e, err := MakeEmbedder(ctx, spec, s.o.Embed, nil)
 	if err != nil {

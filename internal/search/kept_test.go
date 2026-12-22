@@ -4,14 +4,20 @@ package search
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/index"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 )
 
 // TestPastIndexesAreKept checks when one goes, the number, that one key is kept once and that a purge drops those of
@@ -92,5 +98,31 @@ func TestAnEmbedderGivesAVectorForEachText(t *testing.T) {
 	wg.Wait()
 	if e.Dims() != 2 {
 		t.Errorf("%d dimensions", e.Dims())
+	}
+}
+
+// TestUnreadableSettingsKeepTheEmbedder checks that a search fails while the settings cannot be read, and that the
+// embedder and the index of the namespace stay for the time after.
+func TestUnreadableSettingsKeepTheEmbedder(t *testing.T) {
+	prev := kset.Current()
+	defer kset.Install(prev)
+	var down error
+	kset.Install(&kset.Resolver{Namespace: func(context.Context, scope.Scope) (*settingsv1.Settings, error) {
+		return &settingsv1.Settings{Search: &settingsv1.Search{Embedder: proto.String("llm")}}, down
+	}})
+	s, ctx := New(Options{Embed: vectors(-1)}), scope.With(context.Background(), scope.Default)
+	want, err := s.embedder(ctx, scope.Default)
+	if err != nil || !strings.HasPrefix(want.Name(), "llm") {
+		t.Fatalf("%v %v", want, err)
+	}
+	state := s.follow.stateOf(scope.Default)
+	down = errors.New("the database is away")
+	kset.Current().Forget(scope.Default)
+	if e, err := s.embedder(ctx, scope.Default); !errors.Is(err, kset.ErrUnreadable) {
+		t.Errorf("searched with %v, %v", e, err)
+	}
+	down = nil
+	if e, err := s.embedder(ctx, scope.Default); err != nil || e != want || s.follow.stateOf(scope.Default) != state {
+		t.Errorf("the index starts over with %v, %v", e, err)
 	}
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/flow"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/rules/action"
 )
@@ -84,7 +85,8 @@ func (h *host) Call(ctx context.Context, q flow.Request) (any, error) {
 	return a.Do(ctx, q)
 }
 
-// Handle is the handler of the jobs of runs.
+// Handle is the handler of the jobs of runs. While the settings of the scope cannot be read a run does not go on, since
+// its steps would do without the models the namespace wants. The job is tried again.
 func (r *Rules) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
 	var t ticket
 	if err := json.Unmarshal(j.Payload, &t); err != nil {
@@ -110,7 +112,11 @@ func (r *Rules) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, error)
 	case run.State != RunWaiting:
 		return nil, nil
 	}
-	return nil, b.turn(b.in(ctx), run)
+	ctx = b.in(ctx)
+	if err := kset.Known(ctx); err != nil {
+		return nil, err
+	}
+	return nil, b.turn(ctx, run)
 }
 
 // turn takes a run on, unless its rule is paused or its change is not true any more.

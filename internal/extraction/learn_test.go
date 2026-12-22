@@ -18,6 +18,7 @@ import (
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/algo"
+	"github.com/gstamatakis95/argus-core/internal/kit/docs"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
@@ -280,4 +281,35 @@ func TestTheDateOfADocumentReachesTheReader(t *testing.T) {
 			t.Errorf("the reader is told %q", got)
 		}
 	})
+}
+
+// TestADocumentWaitsForReadableSettings runs the job of a document while the settings cannot be read: it fails before
+// it follows or reads anything, and the next try reads the document.
+func TestADocumentWaitsForReadableSettings(t *testing.T) {
+	prev := kset.Current()
+	defer kset.Install(prev)
+	s, fx := openService(t)
+	mem := documents.NewMemory()
+	s.Docs, s.Read = nil, docs.Reader{Store: mem}
+	l := &layers{t: t, ctx: context.Background(), fx: fx, mem: mem, s: s, ids: map[string]string{}}
+	id := l.ready()
+	down := errors.New("the database is away")
+	kset.Install(&kset.Resolver{Namespace: func(context.Context, scope.Scope) (*settingsv1.Settings, error) {
+		return nil, down
+	}})
+	job := LearnJob(id, "one")
+	job.Scope = scope.Default
+	if _, err := s.Handle(l.ctx, job); !errors.Is(err, kset.ErrUnreadable) {
+		t.Errorf("the job ended with %v", err)
+	}
+	if p := l.progress(id); !p.Unread() {
+		t.Errorf("the document was read without settings: %+v", p)
+	}
+	down = nil
+	if _, err := s.Handle(l.ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	if p := l.progress(id); p.State != stateDone {
+		t.Errorf("the next try: %+v", p)
+	}
 }

@@ -13,12 +13,14 @@ import (
 	"testing"
 	"time"
 
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/flow"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs/jobstest"
 	"github.com/gstamatakis95/argus-core/internal/kit/jq"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/rules"
 	"github.com/gstamatakis95/argus-core/internal/rules/action"
@@ -631,4 +633,28 @@ func TestGraph(t *testing.T) {
 		g := rulestest.New()
 		return g, g
 	})
+}
+
+// TestARunWaitsForReadableSettings runs a job while the settings cannot be read: it fails before any step, and the run
+// goes on once they can.
+func TestARunWaitsForReadableSettings(t *testing.T) {
+	prev := kset.Current()
+	defer kset.Install(prev)
+	b, _ := newBench(t)
+	b.publish(quick)
+	b.own("Bob")
+	run := b.run(rules.RunWaiting)
+	job, _ := json.Marshal(map[string]any{"run": run.ID, "turn": 1})
+	down := errors.New("the database is away")
+	kset.Install(&kset.Resolver{Namespace: func(context.Context, scope.Scope) (*settingsv1.Settings, error) {
+		return nil, down
+	}})
+	_, err := b.r.Handle(b.ctx, jobs.Job{Scope: scope.Default, Payload: job})
+	if !errors.Is(err, kset.ErrUnreadable) || b.calls != 0 {
+		t.Errorf("%d calls, %v", b.calls, err)
+	}
+	b.run(rules.RunWaiting)
+	down = nil
+	b.work()
+	b.run(rules.RunFinished)
 }

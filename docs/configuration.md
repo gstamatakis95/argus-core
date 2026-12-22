@@ -53,7 +53,7 @@ Every setting is an environment variable, `ARGUS_<NAME>`. A test in `internal/ki
 | `ARGUS_HTTP_LLM_TOKEN` | empty | Its bearer token. |
 | `ARGUS_JOBS_WAITING_TTL` | `1h` | `argus reap`: a job still waiting for its upload after this long goes to `dead`. |
 | `ARGUS_JOBS_KEEP_DONE_DAYS` | `7` | `argus reap`: finished jobs older than this are deleted. |
-| `ARGUS_SETTINGS_TTL` | `5s` | How long a process keeps a namespace's stored settings before reading them again. A Put on the same process is seen at once. If they cannot be read, the last ones read stay in use, and a namespace whose settings were never read gets no model calls. |
+| `ARGUS_SETTINGS_TTL` | `5s` | How long a process keeps a namespace's stored settings before reading them again. A Put on the same process is seen at once. If they cannot be read, the last ones read stay in use, and a namespace whose settings were never read gets no model calls. Its searches fail and its reading, rule and answer test jobs are tried again until the settings can be read. |
 | `ARGUS_SECRETS_KEY` | empty | 32 bytes in base64 (`openssl rand -base64 32`). The secrets of connected apps, such as a Slack token, are encrypted with it before they are stored. Without it a connection that needs a secret is refused. |
 | `ARGUS_RULES_PER_HOUR` | `500` | [Automations](automations.md): how many runs one rule may start within an hour. A rule that starts more is paused. |
 | `ARGUS_RULES_KEEP_DAYS` | `90` | How long finished runs of a rule are kept. |

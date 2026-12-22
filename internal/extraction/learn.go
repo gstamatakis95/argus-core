@@ -43,7 +43,8 @@ func LearnJob(docID, key string) jobs.Job {
 	return jobs.Job{Kind: JobKind, Payload: raw, DedupeKey: docID + "@" + key}
 }
 
-// Handle runs a job of JobKind.
+// Handle runs a job of JobKind. While the settings of its scope cannot be read it fails and is tried again, since a
+// document read without the model the namespace wants would count as read.
 func (s *Service) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
 	var l lesson
 	if err := json.Unmarshal(j.Payload, &l); err != nil {
@@ -51,6 +52,9 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, erro
 	}
 	if j.Scope.Tenant != "" {
 		ctx = scope.With(ctx, j.Scope)
+	}
+	if err := kset.Known(ctx); err != nil {
+		return nil, err
 	}
 	if _, err := s.Follow(ctx); err != nil {
 		return nil, err
