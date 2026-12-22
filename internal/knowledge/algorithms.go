@@ -7,6 +7,7 @@ package knowledge
 
 import (
 	"context"
+	"slices"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-core/internal/algo"
@@ -153,51 +154,78 @@ func (k *Knowledge) Resolve(ctx context.Context) (map[string]int, error) {
 	return k.resolve(ctx, m, "resolution")
 }
 
-// resolve acts on a matcher's decisions. A pair a person took apart is not merged again, and a pair already asked
-// about is not asked about twice.
+// resolve acts on a matcher's decisions. It merges in rounds: a merge changes what is known about the survivor, so the
+// other pairs of both entities wait until the matcher has looked at the merged graph again. Otherwise two entities
+// that must stay apart could meet in a third one. What is left when nothing more merges is suggested. A pair a person
+// took apart is not merged again, and a pair already asked about is not asked about twice.
 func (k *Knowledge) resolve(ctx context.Context, m Matcher, author string) (map[string]int, error) {
 	stats := map[string]int{}
-	cands, err := m.Candidates(ctx)
-	if err != nil {
-		return nil, err
+	for {
+		cands, err := m.Candidates(ctx)
+		if err != nil {
+			return nil, err
+		}
+		known, undone, err := k.settledPairs(ctx)
+		if err != nil {
+			return nil, err
+		}
+		rows, err := k.rows(ctx, Entities, expr.Eq("status", "active"))
+		if err != nil {
+			return nil, err
+		}
+		ents := map[string]store.Row{}
+		for _, e := range rows {
+			ents[store.Str(e, "id")] = e
+		}
+		cands = slices.DeleteFunc(cands, func(ev *Candidate) bool { return ents[ev.A] == nil || ents[ev.B] == nil })
+		n, err := k.mergeRound(ctx, m, cands, ents, undone, author)
+		if err != nil {
+			return nil, err
+		}
+		if n == 0 {
+			return stats, k.suggestRest(ctx, m, cands, ents, known, stats)
+		}
+		stats["merged"] += n
 	}
-	known, undone, err := k.settledPairs(ctx)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := k.rows(ctx, Entities, expr.Eq("status", "active"))
-	if err != nil {
-		return nil, err
-	}
-	ents := map[string]store.Row{}
-	for _, e := range rows {
-		ents[store.Str(e, "id")] = e
-	}
-	gone := map[string]bool{}
+}
+
+// mergeRound merges the strong pairs whose entities no earlier merge of the round touched, and returns how many.
+func (k *Knowledge) mergeRound(ctx context.Context, m Matcher, cands []*Candidate, ents map[string]store.Row,
+	undone map[[2]string]bool, author string) (int, error) {
+	n, touched := 0, map[string]bool{}
 	for _, ev := range cands {
-		if gone[ev.A] || gone[ev.B] {
+		if touched[ev.A] || touched[ev.B] || undone[pairKey(ev.A, ev.B)] || m.Decision(ev) != "merge" {
 			continue
 		}
-		pair := pairKey(ev.A, ev.B)
-		what := m.Decision(ev)
-		if what == "merge" && !undone[pair] {
-			src, dst, err := m.Direction(ctx, ents[ev.A], ents[ev.B])
-			if err != nil {
-				return nil, err
-			}
-			if _, err := k.merge(ctx, store.Str(src, "id"), store.Str(dst, "id"), "agent", author, ev); err != nil {
-				return nil, err
-			}
-			gone[store.Str(src, "id")] = true
-			stats["merged"]++
-		} else if what != "skip" && !known[pair] {
-			if err := k.suggestPair(ctx, ev, ents); err != nil {
-				return nil, err
-			}
-			stats["suggested"]++
+		src, dst, err := m.Direction(ctx, ents[ev.A], ents[ev.B])
+		if err != nil {
+			return 0, err
+		}
+		id, err := k.merge(ctx, store.Str(src, "id"), store.Str(dst, "id"), "agent", author, ev)
+		if err != nil {
+			return 0, err
+		}
+		if id != "" {
+			touched[ev.A], touched[ev.B] = true, true
+			n++
 		}
 	}
-	return stats, nil
+	return n, nil
+}
+
+// suggestRest asks a person about the pairs that were not merged and not skipped.
+func (k *Knowledge) suggestRest(ctx context.Context, m Matcher, cands []*Candidate, ents map[string]store.Row,
+	known map[[2]string]bool, stats map[string]int) error {
+	for _, ev := range cands {
+		if known[pairKey(ev.A, ev.B)] || m.Decision(ev) == "skip" {
+			continue
+		}
+		if err := k.suggestPair(ctx, ev, ents); err != nil {
+			return err
+		}
+		stats["suggested"]++
+	}
+	return nil
 }
 
 // wordingJudge is the rules algorithm of the contradiction pass.
