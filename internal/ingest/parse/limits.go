@@ -16,11 +16,18 @@ const (
 	MaxTime = 2 * time.Minute
 	// maxText is how many bytes of text the reader may produce, counted at every step that copies text.
 	maxText = 256 << 20
-	// maxParts is how many things may be made of one file: elements, lines, runs of text, JSON values. A segment
-	// counts for several.
-	maxParts = 4_000_000
-	// segmentParts is what a segment counts for.
-	segmentParts = 4
+	// maxParts is the budget for the things made of one file, each of which counts for about the memory it takes.
+	// What bounds how many there can be is mostly the size of the file, so this is far above large real ones.
+	maxParts = 20_000_000
+	// textPart is what a text of a web page counts for. Pages have one in every gap between two elements.
+	textPart = 1
+	// nodePart is what an element of a web page counts for, and a run of text in a PDF.
+	nodePart = 2
+	// itemPart is what an element of an Office file, a line, a turn or a JSON value counts for, and an element of a
+	// web page that lies too deep to be one of a page that somebody made.
+	itemPart = 5
+	// segmentPart is what a segment counts for.
+	segmentPart = 20
 	// tickEvery is how many steps pass between two looks at the clock.
 	tickEvery = 4096
 )
@@ -92,6 +99,18 @@ func (l *limits) made(n int) {
 		refuse(tooParts)
 	}
 	l.tick(n)
+}
+
+// again runs a step that makes what was made before once more, in place of it, so that it is not counted twice.
+func (l *limits) again(step func()) {
+	if l == nil {
+		step()
+		return
+	}
+	was := l.parts
+	l.parts = 0
+	step()
+	l.parts = was
 }
 
 // guarded runs a reader inside its budgets. A reader that fails in a way nobody foresaw refuses the file too. When the

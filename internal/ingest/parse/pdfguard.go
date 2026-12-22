@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"compress/zlib"
 	"io"
+	"regexp"
 
 	"github.com/ledongthuc/pdf"
 )
@@ -184,7 +185,7 @@ func guardStream(l *limits, v pdf.Value, most int64) {
 }
 
 // guardObjects checks the compressed streams of a file that begin like a list of objects, which the library reads
-// before anyone can ask it not to. Pictures and fonts begin otherwise and are not unpacked here.
+// before anyone can ask it not to. Pictures are passed over, and fonts begin otherwise.
 func guardObjects(l *limits, data []byte) {
 	key := []byte("stream")
 	for at := 0; ; {
@@ -192,6 +193,7 @@ func guardObjects(l *limits, data []byte) {
 		if i < 0 {
 			return
 		}
+		before := data[max(0, at+i-maxHeader) : at+i]
 		at += i + len(key)
 		body := data[at:]
 		if len(body) > 0 && body[0] == '\r' {
@@ -201,11 +203,86 @@ func guardObjects(l *limits, data []byte) {
 			body = body[1:]
 		}
 		l.tick(8)
-		if packed(body) {
+		if packed(body) && !picture(before) {
 			l.tick(tickEvery / 8)
 			guardPacked(l, bytes.NewReader(body), 1)
 		}
 	}
+}
+
+// maxHeader is how far before a stream the start of its object is looked for.
+const maxHeader = 16 << 10
+
+// objStart is the start of an object on a line of its own, up to where its dictionary opens.
+var objStart = regexp.MustCompile(`[\r\n][ \t]*\d+\s+\d+\s+$`)
+
+// picture tells whether a stream is a picture, from what stands before it in the file. The library never reads one as a
+// list of objects, whatever its bytes are. The claim is believed only when the dictionary can be read in one way: one
+// dictionary that begins on a line after its object's number and ends right before the stream. Anything else might be
+// the inside of a string or a comment of another dictionary, made to hide a list of objects.
+func picture(before []byte) bool {
+	i := bytes.LastIndex(before, []byte("obj"))
+	if i < 0 || !objStart.Match(before[max(0, i-64):i]) {
+		return false
+	}
+	names, ok := namesOf(bytes.TrimSpace(before[i+len("obj"):]))
+	return ok && bytes.Contains(names, []byte("/Subtype/Image/")) && !bytes.Contains(names, []byte("/ObjStm/"))
+}
+
+// namesOf lists the names in one dictionary, each after a slash and with one more slash at the end. It gives up on a
+// dictionary with a comment, an escape outside a string, or brackets that do not match.
+func namesOf(dict []byte) ([]byte, bool) {
+	if !bytes.HasPrefix(dict, []byte("<<")) {
+		return nil, false
+	}
+	var names []byte
+	depth := 0
+	for i := 0; i < len(dict); i++ {
+		switch c := dict[i]; c {
+		case '(':
+			n := stringEnd(dict[i:])
+			if n < 0 {
+				return nil, false
+			}
+			i += n
+		case ')', '%', '#', '\\':
+			return nil, false
+		case '<', '>':
+			if i+1 < len(dict) && dict[i+1] == c {
+				depth += map[byte]int{'<': 1, '>': -1}[c]
+				i++
+			}
+			if depth == 0 {
+				return append(names, '/'), i == len(dict)-1
+			}
+		case '/':
+			n := bytes.IndexFunc(dict[i+1:], func(r rune) bool { return r < 0x80 && endsWord(byte(r)) })
+			if n < 0 || bytes.IndexByte(dict[i:i+1+n], '#') >= 0 {
+				return nil, false
+			}
+			names = append(names, dict[i:i+1+n]...)
+			i += n
+		}
+	}
+	return nil, false
+}
+
+// stringEnd is where the string that begins a text ends, -1 when it does not.
+func stringEnd(b []byte) int {
+	depth := 0
+	for i := 0; i < len(b); i++ {
+		switch b[i] {
+		case '\\':
+			i++
+		case '(':
+			depth++
+		case ')':
+			if depth--; depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
 }
 
 // guardPacked unpacks one compressed stream as far as it takes to see what it is, and checks it when it is objects.

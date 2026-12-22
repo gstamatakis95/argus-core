@@ -38,7 +38,7 @@ type turnList struct {
 // add starts a turn.
 func (t *turnList) add(x Turn) {
 	t.join()
-	t.l.made(1)
+	t.l.made(itemPart)
 	t.turns = append(t.turns, x)
 }
 
@@ -87,7 +87,7 @@ func buildTranscript(l *limits, ref, title string, turns []Turn, meta map[string
 		prefix := speaker + ": "
 		start := body.Len() + runeLen(prefix)
 		body.add(prefix, text, "\n")
-		l.made(segmentParts)
+		l.made(segmentPart)
 		segs = append(segs, Segment{Start: start, End: start + runeLen(text), Kind: "turn", Speaker: speaker,
 			Role: optStr(or(t.Role, roles[speaker])), TStart: optStr(t.T), Meta: map[string]any{}})
 	}
@@ -152,7 +152,7 @@ func TranscriptJSONText(data, ref string) (RawDoc, error) {
 
 // transcriptJSONText is TranscriptJSONText inside the budgets of a file.
 func transcriptJSONText(l *limits, data, ref string) (RawDoc, error) {
-	l.made(jsonValues(data))
+	l.made(itemPart * jsonValues(data))
 	var d map[string]any
 	if err := json.Unmarshal([]byte(data), &d); err != nil {
 		return RawDoc{}, err
@@ -184,7 +184,7 @@ func VTTSRT(text, ref, title string, meta map[string]any) RawDoc {
 
 // vttsrt is VTTSRT inside the budgets of a file.
 func vttsrt(l *limits, text, ref, title string, meta map[string]any) RawDoc {
-	l.made(strings.Count(text, "\n"))
+	l.made(itemPart * strings.Count(text, "\n"))
 	t := &turnList{l: l}
 	for _, block := range blockRe.Split(strings.ReplaceAll(text, "\r\n", "\n"), -1) {
 		l.tick(1 + len(block)/64)
@@ -245,7 +245,7 @@ func TranscriptText(text, ref, title string, meta map[string]any) RawDoc {
 
 // transcriptText is TranscriptText inside the budgets of a file.
 func transcriptText(l *limits, text, ref, title string, meta map[string]any) RawDoc {
-	l.made(strings.Count(text, "\n") + strings.Count(text, "\r"))
+	l.made(itemPart * (strings.Count(text, "\n") + strings.Count(text, "\r")))
 	t := &turnList{l: l}
 	for _, ln := range splitLines(text) {
 		l.tick(1 + len(ln)/64)

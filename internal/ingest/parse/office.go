@@ -57,6 +57,25 @@ func (n *xnode) attr(space, local string) (string, bool) {
 	return "", false
 }
 
+// asked keeps the attributes a reader asks for, the first of each: the style of a paragraph and the type of a
+// placeholder. Word writes many more on every element, and they are not worth their memory.
+func asked(all []xml.Attr) []xml.Attr {
+	var out []xml.Attr
+	var val, typ bool
+	for _, a := range all {
+		switch {
+		case !val && a.Name.Space == nsW && a.Name.Local == "val":
+			val = true
+		case !typ && a.Name.Space == "" && a.Name.Local == "type":
+			typ = true
+		default:
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
 // iter lists the element and its descendants in document order, as ElementTree's iter does.
 func (n *xnode) iter(out []*xnode) []*xnode {
 	out = append(out, n)
@@ -125,12 +144,13 @@ func parseXML(l *limits, data []byte) (*xnode, error) {
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
-			l.made(1 + len(t.Attr))
+			l.made(itemPart)
+			l.tick(len(t.Attr))
 			if len(stack) >= maxNesting {
 				return nil, unreadable(tooOdd)
 			}
 			settle()
-			n := &xnode{space: t.Name.Space, local: t.Name.Local, attrs: t.Attr}
+			n := &xnode{space: t.Name.Space, local: t.Name.Local, attrs: asked(t.Attr)}
 			if len(stack) > 0 {
 				p := stack[len(stack)-1]
 				p.children = append(p.children, n)
