@@ -103,4 +103,4 @@ jobs:
       - name: Diagrams are current
         run: go run ./tools/diagrams -check
       - name: Plain writing (no em dashes, no semicolons, no dead links)
-        run: go run ./tools/prose docs README.md AGENTS.md benchmarks/README.md
+        run: go run ./tools/prose .

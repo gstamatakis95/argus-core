@@ -1,6 +1,6 @@
 // The learner of active.py: a Bayesian logistic model of "would a reviewer keep this fact", fitted by Newton steps
 // with a Gaussian prior and the Laplace covariance, and the scores that check its predictions (Brier, ECE, AUROC).
-// Before any verdict it repeats the out-of-the-box confidence; one effect per property, per wording of a property
+// Before any verdict it repeats the out-of-the-box confidence. One effect per property, per wording of a property
 // and per class, shrunk towards zero, lets three rejections of one wording lower every other fact with it.
 
 package review
@@ -267,8 +267,8 @@ func (l *Learner) prior() ([]float64, []float64) {
 	return m, lam
 }
 
-// Fit fits the learner. labelled are the facts with a verdict; pool are facts whose groups the model should know
-// about though nobody judged one yet. spot are the labelled facts that form a fair random sample; the others
+// Fit fits the learner. labelled are the facts with a verdict, pool are facts whose groups the model should know
+// about though nobody judged one yet. spot are the labelled facts that form a fair random sample. The others
 // were looked at because something made them suspicious and carry the "picked" offset.
 func Fit(labelled []Labelled, pool []FactRow, spot map[string]bool) *Learner {
 	all := make([]FactRow, 0, len(labelled)+len(pool))
@@ -386,7 +386,7 @@ func pyRound(x float64, n int) float64 {
 	return v
 }
 
-// Brier is the mean squared error of predictions against verdicts; nil without any.
+// Brier is the mean squared error of predictions against verdicts, nil without any.
 func Brier(p []float64, y []bool) *float64 {
 	n := min(len(p), len(y))
 	if n == 0 {
@@ -409,7 +409,7 @@ func b2f(b bool) float64 {
 	return 0
 }
 
-// ECE is the expected calibration error over equal-width bins; nil without any verdict.
+// ECE is the expected calibration error over equal-width bins, nil without any verdict.
 func ECE(p []float64, y []bool, bins int) *float64 {
 	n := min(len(p), len(y))
 	if n == 0 {
@@ -436,7 +436,7 @@ func ECE(p []float64, y []bool, bins int) *float64 {
 	return &v
 }
 
-// AUROC is the chance that a kept fact is scored above a rejected one (ties count half); nil without both.
+// AUROC is the chance that a kept fact is scored above a rejected one (ties count half), nil without both.
 func AUROC(p []float64, y []bool) *float64 {
 	type pair struct {
 		p float64

@@ -1,5 +1,5 @@
 // The seams to the other domains. Knowledge reads the ontology from the registry, writes review items, tags and
-// rules through the review domain and reads document titles and dates from ingest. Each is a small interface; the
+// rules through the review domain and reads document titles and dates from ingest. Each is a small interface, the
 // in-memory implementations in mem.go serve tests and a process that runs without those domains.
 
 package knowledge

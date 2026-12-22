@@ -21,7 +21,7 @@ type Demo struct {
 	Log func(format string, args ...any)
 }
 
-// Seed fills the context's scope, the default one when it has none, with the demo; a scope that has documents is
+// Seed fills the context's scope, the default one when it has none, with the demo. A scope that has documents is
 // left as it is.
 func (s *Server) Seed(ctx context.Context, d Demo) error {
 	return s.d.Demo(ctx, rest.DemoOptions{GoldDir: d.GoldDir, Domain: d.Domain, Backdate: d.Backdate,

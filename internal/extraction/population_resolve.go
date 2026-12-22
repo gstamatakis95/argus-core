@@ -1,4 +1,4 @@
-// Entity resolution during population: blocking by normalised name and aliases, then class compatibility;
+// Entity resolution during population: blocking by normalised name and aliases, then class compatibility.
 // near-miss names go to the backend's set clustering. Human must-link, cannot-link and forbid rules win.
 
 package extraction
@@ -40,7 +40,7 @@ func (pp *Population) bareName(name, cls string) string {
 	return strings.Join(words, " ")
 }
 
-// resolve returns the entity a name of a class refers to and whether it was created; "" when the name names
+// resolve returns the entity a name of a class refers to and whether it was created. "" when the name names
 // no entity (a forbidden name, or an untyped name nobody knows).
 func (pp *Population) resolve(ctx context.Context, name, cls string) (string, bool, error) {
 	name = pp.bareName(name, cls)
@@ -97,7 +97,7 @@ func (pp *Population) add(ctx context.Context, name, cls string) (string, error)
 	return id, nil
 }
 
-// candidates are the active entities with the name; a long name nobody has gets the near misses the backend
+// candidates are the active entities with the name. A long name nobody has gets the near misses the backend
 // clusters with it.
 func (pp *Population) candidates(ctx context.Context, name, k string) ([]*pent, error) {
 	var cands []*pent

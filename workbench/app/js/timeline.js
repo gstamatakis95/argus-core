@@ -32,7 +32,7 @@ export function prepare(film) {
   return { film, facts, nodes, of, steps: film.steps, pairs: film.pairs, today, lo: floorDay(lo0 - pad), hi: floorDay(hi0 + pad) + DAY,
     name: id => (nodes.get(id) || {}).name || id };
 }
-// The moment of knowledge after step k. k = 0 is before the first step; k = n is everything known now.
+// The moment of knowledge after step k. k = 0 is before the first step, and k = n is everything known now.
 export const txOf = (m, k) => (k >= m.steps.length ? null : k <= 0 ? BEFORE : m.steps[k - 1].at);
 const believed = (f, t) => f.versions.filter(v => (t == null ? v.tt == null : v.tf <= t && (v.tt == null || v.tt > t)));
 // One fact at one point of the plane: do we know of it, and does it hold in the world on that day?
@@ -261,7 +261,7 @@ function stage(canvas, tip, on) {
 }
 
 // ---- one slider track ---------------------------------------------------------------------------------
-// A rail with marks on it and a handle. `marks` are the places worth stopping at; `snap` rounds a dragged value.
+// A rail with marks on it and a handle. `marks` are the places worth stopping at. `snap` rounds a dragged value.
 function Track({ lo, hi, value, onChange, marks, ticks, snap, flag, pin, label, valuetext, keyStep, cls }) {
   const box = useRef(), [w, setW] = useState(600), drag = useRef(false);
   useEffect(() => { const f = () => box.current && setW(Math.max(240, box.current.clientWidth)); f(); const ro = new ResizeObserver(f); ro.observe(box.current); return () => ro.disconnect(); }, []);

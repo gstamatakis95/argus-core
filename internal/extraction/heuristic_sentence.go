@@ -79,7 +79,7 @@ func (r *reader) sentence(s string, off int, speaker, role string) {
 	}
 }
 
-// hint records a subclass or synonym statement; true when the sentence is one.
+// hint records a subclass or synonym statement, true when the sentence is one.
 func (r *reader) hint(s string, off int) bool {
 	for _, h := range []struct {
 		re   *rx

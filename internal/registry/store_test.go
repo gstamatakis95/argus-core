@@ -163,7 +163,7 @@ func TestSchemaHasBothAxes(t *testing.T) {
 
 // TestSeededIDsMatchPython makes the same two change sets as testdata/ids.json under seed 7 and compares every
 // id drawn: new classes, change sets, change ops and the versions of each. Python's human_ops then tags each
-// applied op for review (one version each), which is the review domain's part; the test draws those ids itself.
+// applied op for review (one version each), which is the review domain's part, the test draws those ids itself.
 func TestSeededIDsMatchPython(t *testing.T) {
 	var want struct {
 		Changesets []string `json:"changesets"`

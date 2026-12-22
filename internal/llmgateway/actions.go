@@ -1,4 +1,4 @@
-// The access actions of LLMGatewayService: a call spends the workspace's budget and is ask.query; what is configured
+// The access actions of LLMGatewayService: a call spends the workspace's budget and is ask.query, what is configured
 // and what was spent is workspace.read.
 
 package llmgateway

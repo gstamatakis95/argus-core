@@ -108,7 +108,7 @@ func (w *Worker) Run(ctx context.Context) error {
 	return nil
 }
 
-// RunOnce claims and runs at most one batch synchronously and reports how many jobs ran; tests and CLIs use it.
+// RunOnce claims and runs at most one batch synchronously and reports how many jobs ran. Tests and CLIs use it.
 func (w *Worker) RunOnce(ctx context.Context) (int, error) {
 	w.defaults()
 	slots := make(chan struct{}, w.Concurrency)
@@ -206,7 +206,7 @@ func (w *Worker) heartbeat(ctx context.Context, j Job, lost context.CancelFunc, 
 	}
 }
 
-// finish records a job's outcome and names it; a worker whose lease was taken over changes nothing.
+// finish records a job's outcome and names it. A worker whose lease was taken over changes nothing.
 func (w *Worker) finish(ctx context.Context, j Job, res json.RawMessage, err error) string {
 	outcome, msg := "done", ""
 	switch {

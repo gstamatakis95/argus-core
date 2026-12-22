@@ -1,5 +1,5 @@
 // The team (team.py): people and roles, discussion threads with mentions, notifications, ownership and
-// assignment. None of it is a gate; every correction still goes through tags and decisions, so locks, rules and
+// assignment. None of it is a gate. Every correction still goes through tags and decisions, so locks, rules and
 // the audit log behave as they do for any other caller.
 
 package review
@@ -61,7 +61,7 @@ func newToken() string {
 	return "ont_" + base64.RawURLEncoding.EncodeToString(b)
 }
 
-// Member finds an active member by name, case aside; nil when there is none.
+// Member finds an active member by name, case aside, nil when there is none.
 func (r *Review) Member(ctx context.Context, name string) (store.Row, error) {
 	name = strings.ToLower(strings.TrimSpace(name))
 	if name == "" {
@@ -79,7 +79,7 @@ func (r *Review) Member(ctx context.Context, name string) (store.Row, error) {
 	return nil, nil
 }
 
-// MemberByToken finds the active member a token belongs to; nil when there is none.
+// MemberByToken finds the active member a token belongs to, nil when there is none.
 func (r *Review) MemberByToken(ctx context.Context, token string) (store.Row, error) {
 	if token == "" {
 		return nil, nil
@@ -152,7 +152,7 @@ func (r *Review) AddMember(ctx context.Context, name, role, email, actor string)
 		"active": true}, nil
 }
 
-// MemberPatch is what a change to a member sets; nil fields stay.
+// MemberPatch is what a change to a member sets, nil fields stay.
 type MemberPatch struct {
 	Role   *string
 	Active *bool
@@ -189,7 +189,7 @@ func (r *Review) PatchMember(ctx context.Context, id string, p MemberPatch, acto
 	return vals, nil
 }
 
-// memberVals are the columns a patch changes; it refuses an unknown role and the loss of the last admin.
+// memberVals are the columns a patch changes, it refuses an unknown role and the loss of the last admin.
 func (r *Review) memberVals(ctx context.Context, m store.Row, p MemberPatch) (store.Row, error) {
 	vals := store.Row{}
 	role := store.Str(m, "role")
@@ -658,7 +658,7 @@ func (r *Review) audience(ctx context.Context, v *view, kind, target string, roo
 	return out, nil
 }
 
-// classOf is the class or property whose owner follows a target; a proposal's author joins the audience.
+// classOf is the class or property whose owner follows a target, a proposal's author joins the audience.
 func (r *Review) classOf(ctx context.Context, v *view, kind, target string, set map[string]bool) (string, error) {
 	switch kind {
 	case "entity":

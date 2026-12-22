@@ -1598,7 +1598,7 @@
  "paths": {
   "/ask": {
    "get": {
-    "description": "Answer a question from the graph. Every sentence cites the facts it rests on, and every fact its source quotes.\nA time in the question is read on the right axis: \"in March\" is a time in the world, \"what did we believe in March\"\na time of our knowledge. `valid_at` / `tx_at` set the point to read at when the question names none; `world` / `known`\n(a day, an instant or `now`) set it whatever the question says. `entities` / `properties` are the ids the previous\nanswer was about, for a follow-up that names none. `mode=rules` costs nothing; `mode=claude` has a model word the\nanswer from the same facts.",
+    "description": "Answer a question from the graph. Every sentence cites the facts it rests on, and every fact its source quotes.\nA time in the question is read on the right axis: \"in March\" is a time in the world, \"what did we believe in March\"\na time of our knowledge. `valid_at` / `tx_at` set the point to read at when the question names none, `world` / `known`\n(a day, an instant or `now`) set it whatever the question says. `entities` / `properties` are the ids the previous\nanswer was about, for a follow-up that names none. `mode=rules` costs nothing. `mode=claude` has a model word the\nanswer from the same facts.",
     "operationId": "ask__ask_get",
     "parameters": [
      {
@@ -3783,7 +3783,7 @@
   },
   "/ontology/ops": {
    "post": {
-    "description": "Direct human edits. Applied at once; every element they touch becomes locked against agent changes.",
+    "description": "Direct human edits. Applied at once. Every element they touch becomes locked against agent changes.",
     "operationId": "ontology_ops_ontology_ops_post",
     "parameters": [
      {
@@ -6670,7 +6670,7 @@
   },
   "/temporal/snapshot/{kind}": {
    "get": {
-    "description": "Versions of `kind` believed at tx_at and true at valid_at (both from the query string; default now).",
+    "description": "Versions of `kind` believed at tx_at and true at valid_at (both from the query string, default now).",
     "operationId": "snapshot_temporal_snapshot__kind__get",
     "parameters": [
      {
@@ -12531,22 +12531,22 @@
     ]
    },
    "post": {
-    "description": "Hand over one file: the request body is the file itself. Answers at once; reading and extraction go on in the background.",
+    "description": "Hand over one file: the request body is the file itself. Answers at once, reading and extraction go on in the background.",
     "operationId": "add_ui_uploads_post",
     "parameters": [
      {
-      "description": "File name with its extension; the extension decides how the file is read.",
+      "description": "File name with its extension. The extension decides how the file is read.",
       "in": "query",
       "name": "name",
       "required": true,
       "schema": {
-       "description": "File name with its extension; the extension decides how the file is read.",
+       "description": "File name with its extension. The extension decides how the file is read.",
        "title": "Name",
        "type": "string"
       }
      },
      {
-      "description": "Last-modified day of the file (YYYY-MM-DD); dates the source when the file itself carries no date.",
+      "description": "Last-modified day of the file (YYYY-MM-DD). Dates the source when the file itself carries no date.",
       "in": "query",
       "name": "modified",
       "required": false,
@@ -12559,7 +12559,7 @@
          "type": "null"
         }
        ],
-       "description": "Last-modified day of the file (YYYY-MM-DD); dates the source when the file itself carries no date.",
+       "description": "Last-modified day of the file (YYYY-MM-DD). Dates the source when the file itself carries no date.",
        "title": "Modified"
       }
      },

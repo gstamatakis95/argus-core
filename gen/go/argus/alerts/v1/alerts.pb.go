@@ -982,7 +982,7 @@ func (x *ListAlertsResponse) GetMember() bool {
 	return false
 }
 
-// state: open or done; read marks it read; snoozed hides it for snooze_days (0 wakes it, default 1) or until
+// state: open or done, read marks it read, snoozed hides it for snooze_days (0 wakes it, default 1) or until
 // snooze_until.
 type SetStateRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1324,7 +1324,7 @@ func (x *WatchingResponse) GetMember() bool {
 	return false
 }
 
-// today moves the clock for end dates; since replays the version log from a past transaction time; if_changed
+// today moves the clock for end dates, since replays the version log from a past transaction time, if_changed
 // skips the scan when nothing was written since the last one.
 type ScanRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`

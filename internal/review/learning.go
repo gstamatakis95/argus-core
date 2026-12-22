@@ -1,5 +1,5 @@
 // What the Learning screen shows (active.overview): how many verdicts there are, what they changed, whether the
-// service's confidence is getting better at predicting the next verdict, and the patterns it learned; and the
+// service's confidence is getting better at predicting the next verdict, and the patterns it learned, and the
 // calibrator refit from decided review items (population.fit_calibrator_from_reviews).
 
 package review
@@ -318,7 +318,7 @@ func (a *Active) lastBrief(ctx context.Context, r *Review, v *view) (any, error)
 	return out, nil
 }
 
-// brief describes one fact by its subject, property, object and review tag; nil when it is gone.
+// brief describes one fact by its subject, property, object and review tag, nil when it is gone.
 func (r *Review) brief(ctx context.Context, v *view, id string) (map[string]any, error) {
 	f, err := r.graph.Fact(ctx, id)
 	if err != nil || f == nil {
@@ -437,7 +437,7 @@ func FitCalibrator(feats []map[string]any, kept []bool) []float64 {
 	return w
 }
 
-// Calibrate refits the calibrator on every decided fact review item (accepted is kept; rejected or edited is
+// Calibrate refits the calibrator on every decided fact review item (accepted is kept, rejected or edited is
 // not), stores it for extraction, and scores the out-of-the-box and the fitted confidence.
 func (r *Review) Calibrate(ctx context.Context) (map[string]any, error) {
 	if err := r.needGraph(); err != nil {

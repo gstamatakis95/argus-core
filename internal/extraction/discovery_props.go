@@ -184,7 +184,7 @@ func (d *Discovery) unionCanon(g *groups[string], keys []string, inverse bool) {
 	}
 }
 
-// propCard is the concept card of a property; with a consolidating backend it carries signature and usage.
+// propCard is the concept card of a property. With a consolidating backend it carries signature and usage.
 func (d *Discovery) propCard(c *prop) ConceptCard {
 	if !d.sigKeys {
 		return ConceptCard{Label: c.label, Kind: "property"}

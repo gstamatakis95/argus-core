@@ -1,4 +1,4 @@
-// The access actions of SearchService: searching and reading the index are workspace.read; a rebuild of the index
+// The access actions of SearchService: searching and reading the index are workspace.read. A rebuild of the index
 // changes nothing anyone can see but costs a scan, so it asks for ontology.edit.
 
 package search

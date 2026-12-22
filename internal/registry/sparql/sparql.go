@@ -1,4 +1,4 @@
-// Package sparql answers read-only SPARQL questions over an RDF graph. The engine is goRDFlib; this package is the only
+// Package sparql answers read-only SPARQL questions over an RDF graph. The engine is goRDFlib. This package is the only
 // one that imports it. It turns our graph into the engine's, refuses everything but SELECT and ASK, and bounds what one
 // question may cost. A question can reach nothing but the graph it is given: SERVICE has no handler and FROM is
 // refused.

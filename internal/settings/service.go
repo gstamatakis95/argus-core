@@ -59,7 +59,7 @@ func scopeFor(ctx context.Context, sc *commonv1.Scope) (scope.Scope, error) {
 	return want, nil
 }
 
-// response turns a version into a GetResponse; a namespace that was never saved answers empty settings.
+// response turns a version into a GetResponse. A namespace that was never saved answers empty settings.
 func response(v *Version) *settingsv1.GetResponse {
 	if v == nil {
 		return &settingsv1.GetResponse{Settings: &settingsv1.Settings{}}

@@ -193,7 +193,7 @@ func valueOf(f *RawFact) any {
 }
 
 // planRelation maps a relation to an object property (or, for an untyped object, to a data property that reads
-// it as a literal); nil when it maps to nothing.
+// it as a literal), nil when it maps to nothing.
 func (pp *Population) planRelation(dx *DocExtraction, s *docState, f *RawFact, sk, ok, sCls string,
 	infer func(k, need string)) *planned {
 	oCls := ""

@@ -231,7 +231,7 @@ func (r *applyRun) apply(op Op, kind string) (Op, error) {
 }
 
 // ApplyOps applies ops to the latest ontology in order. It returns the applied ops (with effective dates
-// normalised), the refused ones and the new version; nothing is written when no op applies.
+// normalised), the refused ones and the new version. Nothing is written when no op applies.
 func (s *Store) ApplyOps(ctx context.Context, ops []Op, authorKind, author, changesetID string) (
 	applied []Op, failed []Failed, version string, err error) {
 	err = s.exclusive(ctx, func(ctx context.Context) error {
@@ -400,8 +400,8 @@ func fillIDs(ctx context.Context, ops []Op) {
 	}
 }
 
-// Change applies ops at once as one change set (Python's human_ops for a person; the same flow for an agent or a
-// seed). The change set is accepted when any op applied, rejected otherwise; each op is recorded with its status.
+// Change applies ops at once as one change set (Python's human_ops for a person, the same flow for an agent or a
+// seed). The change set is accepted when any op applied, rejected otherwise. Each op is recorded with its status.
 func (s *Store) Change(ctx context.Context, ops []Op, authorKind, author, rationale string) (res *Result, err error) {
 	err = s.exclusive(ctx, func(ctx context.Context) error {
 		res, err = s.change(ctx, ops, authorKind, author, rationale)

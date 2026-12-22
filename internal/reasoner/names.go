@@ -1,4 +1,4 @@
-// Names: callers write ids, labels or aliases; the engine works on one spelling of each. A name that is neither in the
+// Names: callers write ids, labels or aliases. The engine works on one spelling of each. A name that is neither in the
 // ontology nor in the knowledge graph is a term of its own, spelled as it was first written.
 
 package reasoner
@@ -72,7 +72,7 @@ func (n *names) known(k reasonerv1.TermKind, id string) bool {
 	return ok
 }
 
-// find looks a name up among the terms of a kind; empty when there is none. The built-in relations win over an
+// find looks a name up among the terms of a kind, empty when there is none. The built-in relations win over an
 // element with the same label.
 func (n *names) find(k reasonerv1.TermKind, name string) (string, error) {
 	if n.known(k, name) {
@@ -80,7 +80,7 @@ func (n *names) find(k reasonerv1.TermKind, name string) (string, error) {
 	}
 	ids := n.called[k][spoken(name)]
 	if len(ids) > 1 && ids[0] != engine.PartOf && ids[0] != engine.HasPart {
-		return "", fmt.Errorf("%w: %q means %s; use the id", ErrName, name, strings.Join(ids, " or "))
+		return "", fmt.Errorf("%w: %q means %s, use the id", ErrName, name, strings.Join(ids, " or "))
 	}
 	if len(ids) == 0 {
 		return "", nil
@@ -88,7 +88,7 @@ func (n *names) find(k reasonerv1.TermKind, name string) (string, error) {
 	return ids[0], nil
 }
 
-// kindOf says whether a name that may be either is a class or an individual; anyTerm when it is neither yet.
+// kindOf says whether a name that may be either is a class or an individual, anyTerm when it is neither yet.
 func (n *names) kindOf(name string) (reasonerv1.TermKind, string, error) {
 	for _, k := range []reasonerv1.TermKind{classTerm, nodeTerm} {
 		id, err := n.find(k, name)

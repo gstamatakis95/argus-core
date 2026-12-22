@@ -131,7 +131,7 @@ type gated struct {
 // refuse401 is the refusal without a personal token.
 const refuse401 = "A personal access token is required. Ask an admin of this workbench for one."
 
-// gate runs the team gate; it writes the refusal and returns nil when the request may not go on.
+// gate runs the team gate. It writes the refusal and returns nil when the request may not go on.
 func (g *API) gate(w http.ResponseWriter, r *http.Request) *gated {
 	path := r.URL.Path
 	if path == "/" || hasAnyPrefix(path, gateOpen) {

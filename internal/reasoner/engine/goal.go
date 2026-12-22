@@ -1,5 +1,5 @@
 // Goals: what must be derived for a statement to follow. A statement that is not one atom already is asked with fresh
-// names: to ask whether every C is a D, a fresh class below C must end up below D; to ask whether a property is
+// names: to ask whether every C is a D, a fresh class below C must end up below D. To ask whether a property is
 // transitive, three fresh individuals linked in a row must end up linked end to end.
 
 package engine

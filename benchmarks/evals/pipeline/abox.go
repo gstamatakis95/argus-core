@@ -1,7 +1,7 @@
 // The ABox half of validate_all (validate.check_abox and export.kb_graph) over a world's knowledge domain, as the
 // registry's ABox port: entities typed with an active class and no disjoint pair, committed facts in domain and
 // range, well-typed values, one current value for a functional property, unique keys, resolvable evidence and no
-// reviewer-rejected fact committed; and the instance graph SHACL runs over.
+// reviewer-rejected fact committed, and the instance graph SHACL runs over.
 
 package pipeline
 

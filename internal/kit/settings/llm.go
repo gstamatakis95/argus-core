@@ -14,7 +14,7 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
-// ErrLLMOff is returned for a model call the effective settings turn off; callers fall back to rules.
+// ErrLLMOff is returned for a model call the effective settings turn off. Callers fall back to rules.
 var ErrLLMOff = errors.New("model calls are off for this namespace or request")
 
 // InstallLLM makes ports/llm read each step's model choice from the effective settings.

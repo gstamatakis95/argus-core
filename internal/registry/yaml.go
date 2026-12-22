@@ -202,7 +202,7 @@ func implicitNonString(s string) bool {
 	return false
 }
 
-// scalar writes a string in the style PyYAML picks; key is the simple key context (no folding).
+// scalar writes a string in the style PyYAML picks, key is the simple key context (no folding).
 func (w *yamlWriter) scalar(s string, indent int, key bool) {
 	a := analyze(s)
 	switch {
@@ -342,7 +342,7 @@ func (w *yamlWriter) double(rs []rune, indent int, split bool) {
 	w.write(`"`)
 }
 
-// escape writes the text before a rune that needs escaping, then its escape; it returns the new start.
+// escape writes the text before a rune that needs escaping, then its escape. It returns the new start.
 func (w *yamlWriter) escape(rs []rune, start, end int, ch rune) int {
 	if start < end {
 		w.write(string(rs[start:end]))
@@ -355,7 +355,7 @@ func (w *yamlWriter) escape(rs []rune, start, end int, ch rune) int {
 	return start
 }
 
-// fold breaks a double-quoted scalar with a backslash; it returns the new start.
+// fold breaks a double-quoted scalar with a backslash. It returns the new start.
 func (w *yamlWriter) fold(rs []rune, start, end, indent int) int {
 	if start < end {
 		w.write(string(rs[start:end]))

@@ -22,9 +22,9 @@ import (
 const rpcPrefix = "/argus."
 
 // errNoPerson is refuse401 for a call over a contract.
-var errNoPerson = errors.New("a personal access token is required; ask an admin of this workbench for one")
+var errNoPerson = errors.New("a personal access token is required, ask an admin of this workbench for one")
 
-// GuardRPC checks calls over the domains' contracts before next serves them; any other request passes.
+// GuardRPC checks calls over the domains' contracts before next serves them. Any other request passes.
 func (g *API) GuardRPC(next http.Handler) http.Handler {
 	refuse := connect.NewErrorWriter()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -38,7 +38,7 @@ func (g *API) GuardRPC(next http.Handler) http.Handler {
 	})
 }
 
-// mayCall says why a call is refused; nil when it may go on.
+// mayCall says why a call is refused, nil when it may go on.
 func (g *API) mayCall(r *http.Request) error {
 	s, err := LabScope(r)
 	if t, ns := r.Header.Get(rpc.TenantHeader), r.Header.Get(rpc.NamespaceHeader); t != "" || ns != "" {

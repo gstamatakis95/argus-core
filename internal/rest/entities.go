@@ -488,7 +488,7 @@ func (w *wb) renameEdit(e store.Row, body entityPatch) (store.Row, map[string]an
 		map[string]any{"op": "rename_entity", "id": e["id"], "from": old, "to": name}, err
 }
 
-// aliasEdit sets the aliases, each always meaning this entity; nil when nothing changes.
+// aliasEdit sets the aliases, each always meaning this entity, nil when nothing changes.
 func (w *wb) aliasEdit(e store.Row, body entityPatch) (store.Row, map[string]any, error) {
 	if body.Aliases == nil || equalStrings(*body.Aliases, strList(e["aliases"])) {
 		return nil, nil, nil

@@ -103,7 +103,7 @@ func jobs() *canvas {
 // swapping lists what sits behind an interface and what can be plugged into it.
 func swapping() *canvas {
 	c := draw.New(960, 686, "Every part that touches the outside is behind an interface")
-	c.Text(196, 54, draw.Heading, "On a server")
+	c.Text(196, 54, draw.Heading, "With argus-platform")
 	c.Text(446, 54, draw.Heading, "On your laptop")
 	c.Text(696, 54, draw.Heading, "Your own")
 	for i, r := range [][4]string{

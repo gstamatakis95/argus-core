@@ -28,7 +28,7 @@ import (
 type Row = expr.Row
 
 // ErrReadOnlyView is returned for a write while the context looks at a past point.
-var ErrReadOnlyView = errors.New("this request looks at a past or hypothetical point in time; writes are refused")
+var ErrReadOnlyView = errors.New("this request looks at a past or hypothetical point in time, writes are refused")
 
 // Store is the bitemporal store of one domain, bound to one scope.
 type Store struct {
@@ -189,7 +189,7 @@ func (s *Store) lockName() string {
 	return strings.Join([]string{"store", s.db.Schema(), s.scope.Tenant, s.scope.Namespace}, "\x1f")
 }
 
-// Actor is who writes and why; every version written under it carries them.
+// Actor is who writes and why. Every version written under it carries them.
 type Actor struct {
 	Kind   string
 	Author string

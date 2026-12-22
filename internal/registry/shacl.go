@@ -255,7 +255,7 @@ func (v *validator) str(g *rdf.Graph, n rdf.Term) string {
 	return s + ")"
 }
 
-// bnode renders a blank node as [ p o ; ... ] or a list as ( ... ).
+// bnode renders a blank node as [ p o , ... ] or a list as ( ... ).
 func (v *validator) bnode(g *rdf.Graph, n rdf.Term, depth int) string {
 	if depth >= 12 {
 		return "<http://recursion.too.deep>"

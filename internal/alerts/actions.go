@@ -1,4 +1,4 @@
-// The access actions of AlertsService: reading and following one's own alerts is workspace.read; keeping a fact
+// The access actions of AlertsService: reading and following one's own alerts is workspace.read. Keeping a fact
 // that ended changes the knowledge graph, so it is review.decide.
 
 package alerts

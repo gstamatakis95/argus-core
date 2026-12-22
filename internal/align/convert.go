@@ -22,7 +22,7 @@ func termMsg(t TermBrief) *alignv1.Term {
 	return &alignv1.Term{Id: t.ID, Iri: t.IRI, Vocab: t.Vocab, Kind: t.Kind, Label: t.Label, Comment: t.Comment}
 }
 
-// slotTermMsg converts a row of a slot; nil stays nil.
+// slotTermMsg converts a row of a slot, nil stays nil.
 func slotTermMsg(t *SlotTerm) *alignv1.SlotTerm {
 	if t == nil {
 		return nil
@@ -57,7 +57,7 @@ func slotMsg(s *Slot) *alignv1.Slot {
 	return out
 }
 
-// refMsg converts a reference; nil stays nil.
+// refMsg converts a reference, nil stays nil.
 func refMsg(r *Ref) *alignv1.Ref {
 	if r == nil {
 		return nil
@@ -90,7 +90,7 @@ func elementMsg(el any) *alignv1.Element {
 	return nil
 }
 
-// stateMsg converts the state of the last matching run; nil stays nil.
+// stateMsg converts the state of the last matching run, nil stays nil.
 func stateMsg(s *State) *alignv1.State {
 	if s == nil {
 		return nil

@@ -113,7 +113,7 @@ export function useRoute() {
   return r;
 }
 
-// Load data for a view; reloads when deps change or after any write.
+// Load data for a view, reloads when deps change or after any write.
 export function useData(fn, deps) {
   const [state, set] = useState({ data: null, error: null, loading: true });
   const seq = useRef(0);

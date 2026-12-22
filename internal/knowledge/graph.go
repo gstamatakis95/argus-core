@@ -46,7 +46,7 @@ func edgeOf(f store.Row) Edge {
 		PropertyID: store.Str(f, "property_id"), FactID: store.Str(f, "id")}
 }
 
-// Neighbours returns the entities within depth hops of an entity (itself first) and the facts between them; at
+// Neighbours returns the entities within depth hops of an entity (itself first) and the facts between them, at
 // most limit entities (200 when not positive), depth between 1 and 3.
 func (k *Knowledge) Neighbours(ctx context.Context, id string, depth, limit int) ([]store.Row, []Edge, error) {
 	e, err := k.Entity(ctx, id)

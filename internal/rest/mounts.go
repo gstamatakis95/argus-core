@@ -149,7 +149,7 @@ func (d *Domains) ReadUpload(ctx context.Context, j jobs.Job) (json.RawMessage, 
 	return raw, d.learnFrom(scope.With(ctx, j.Scope), out.DocumentID, strconv.FormatInt(j.ID, 10))
 }
 
-// Tool runs one agent tool in the context's scope; no model is called.
+// Tool runs one agent tool in the context's scope. No model is called.
 func (d *Domains) Tool(ctx context.Context, name string, args []byte) (any, error) {
 	b, err := d.Search.For(ctx)
 	if err != nil {

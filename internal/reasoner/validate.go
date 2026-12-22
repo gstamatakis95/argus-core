@@ -188,7 +188,7 @@ func (c *checking) adopt(g, own *rdf.Graph) error {
 	return nil
 }
 
-// known finds the element or entity an IRI of this scope names; other IRIs stay as they are.
+// known finds the element or entity an IRI of this scope names, other IRIs stay as they are.
 func (c *checking) known(t rdf.Term) (rdf.Term, error) {
 	space, kinds := rdf.ONT, []reasonerv1.TermKind{classTerm, relationTerm}
 	name, ok := strings.CutPrefix(t.Value, rdf.ONT)
@@ -210,7 +210,7 @@ func (c *checking) known(t rdf.Term) (rdf.Term, error) {
 	return t, fmt.Errorf("%w: nothing is called %q", ErrName, name)
 }
 
-// only is the filter for the entities the request names; nil when it names none.
+// only is the filter for the entities the request names, nil when it names none.
 func (c *checking) only() (func(rdf.Term) bool, error) {
 	if len(c.m.GetNames()) == 0 {
 		return nil, nil
@@ -265,7 +265,7 @@ func (c *checking) reason() error {
 	return nil
 }
 
-// statementOf writes a triple of the data as a statement, and remembers its literal; nil for triples that say nothing
+// statementOf writes a triple of the data as a statement, and remembers its literal, nil for triples that say nothing
 // about how entities relate.
 func statementOf(t rdf.Triple, literals map[string]rdf.Term) *reasonerv1.Statement {
 	s, entity := strings.CutPrefix(t.S.Value, rdf.RES)

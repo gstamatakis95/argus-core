@@ -124,7 +124,7 @@ func (s *Service) ListRuns(ctx context.Context, r *connect.Request[extractionv1.
 	return connect.NewResponse(out), nil
 }
 
-// CancelRun marks a run that has not finished as cancelled; a finished run cannot be cancelled.
+// CancelRun marks a run that has not finished as cancelled. A finished run cannot be cancelled.
 func (s *Service) CancelRun(ctx context.Context, r *connect.Request[extractionv1.GetRunRequest]) (
 	*connect.Response[extractionv1.Run], error) {
 	b, row, err := s.getRun(ctx, r.Msg.GetScope(), r.Msg.GetId())
@@ -141,7 +141,7 @@ func (s *Service) CancelRun(ctx context.Context, r *connect.Request[extractionv1
 	return reply(b.st.Get(ctx, Runs, r.Msg.GetId()))
 }
 
-// WatchRun sends the run's state; runs complete within the call that starts them, so one event closes the stream.
+// WatchRun sends the run's state. Runs complete within the call that starts them, so one event closes the stream.
 func (s *Service) WatchRun(ctx context.Context, r *connect.Request[extractionv1.GetRunRequest],
 	stream *connect.ServerStream[extractionv1.RunEvent]) error {
 	_, row, err := s.getRun(ctx, r.Msg.GetScope(), r.Msg.GetId())

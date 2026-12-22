@@ -1,5 +1,5 @@
 // Datadog's browser monitoring in the workbench: only when ARGUS_RUM_APPLICATION_ID and ARGUS_RUM_CLIENT_TOKEN are
-// set, which are public by design. Typed input is masked; page text stays visible.
+// set, which are public by design. Typed input is masked, page text stays visible.
 
 package rest
 

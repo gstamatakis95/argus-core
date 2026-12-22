@@ -2886,7 +2886,7 @@
     "timeline": null,
     "ambiguous": [],
     "notes": [
-     "A list of entities is read straight from the graph; open one to see its facts and their sources."
+     "A list of entities is read straight from the graph, open one to see its facts and their sources."
     ],
     "more": null,
     "followups": [],

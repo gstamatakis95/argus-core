@@ -122,7 +122,7 @@ func (d *DB) Migrate(ctx context.Context, fsys ...fs.FS) error {
 	return err
 }
 
-// mergeFS joins the top-level .sql files of several file systems into one; two files with one name are an error.
+// mergeFS joins the top-level .sql files of several file systems into one, two files with one name are an error.
 func mergeFS(fsys ...fs.FS) (fs.FS, error) {
 	out := fstest.MapFS{}
 	for _, f := range fsys {

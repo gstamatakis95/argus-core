@@ -7,7 +7,7 @@
 #   UI_PG_URL=memory:// tools/ui-suites.sh                                                         # no server
 #
 # UI_PG_URL (else ARGUS_TEST_DATABASE_URL) names a database the script can connect to with psql and create others
-# from; each suite's database has the same URL with another name. ARGUS_BIN uses a built binary instead of
+# from. Each suite's database has the same URL with another name. ARGUS_BIN uses a built binary instead of
 # building ./cmd/argus. Needs Go, psql, Node 18+ and Playwright (NODE_PATH pointing at a node_modules with
 # `playwright`). Screenshots go to ${UI_SHOTS:-/tmp/ui-shots}/<suite>. Exit code: the number of failed suites.
 set -u

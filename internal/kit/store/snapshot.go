@@ -1,5 +1,5 @@
 // Snapshots: the rows of a table as they were at a point of the plane, rebuilt from the version log and kept in
-// memory. A point in the past never changes, so its snapshot is kept; "now" on the transaction axis moves with
+// memory. A point in the past never changes, so its snapshot is kept. "Now" on the transaction axis moves with
 // every write, so such a snapshot is keyed by the newest transaction time too.
 
 package store

@@ -29,7 +29,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
-// API serves the REST paths of the workbench over the domains. Scope names the scope of a request; the lab's
+// API serves the REST paths of the workbench over the domains. Scope names the scope of a request, the lab's
 // rule (LabScope) when nil.
 type API struct {
 	D      *Domains
@@ -149,7 +149,7 @@ func LabScope(r *http.Request) (scope.Scope, error) {
 	return scope.New(scope.DefaultTenant, ns)
 }
 
-// viewOf binds the point in time a request names; the past is read-only.
+// viewOf binds the point in time a request names. The past is read-only.
 func viewOf(ctx context.Context, r *http.Request) (context.Context, error) {
 	q := r.URL.Query()
 	va, ta := q.Get("valid_at"), q.Get("tx_at")
@@ -173,7 +173,7 @@ func viewOf(ctx context.Context, r *http.Request) (context.Context, error) {
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead && !strings.HasPrefix(r.URL.Path, "/temporal/sparql") {
 		return ctx, &httpError{status: http.StatusConflict,
-			msg: "this request names a point in time (valid_at / tx_at); the past is read-only"}
+			msg: "this request names a point in time (valid_at / tx_at), the past is read-only"}
 	}
 	return store.WithView(ctx, p), nil
 }
@@ -309,7 +309,7 @@ func (c *call) actor() string {
 	return "reviewer"
 }
 
-// decode reads the JSON body into v; an empty body leaves v as it is.
+// decode reads the JSON body into v. An empty body leaves v as it is.
 func (c *call) decode(v any) error {
 	if len(bytes.TrimSpace(c.body)) == 0 {
 		return nil
