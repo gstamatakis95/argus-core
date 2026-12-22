@@ -1,4 +1,4 @@
-// argus eval-align (evals/alignment.run): the alignment matcher scored on the labelled set of the two demo
+// The alignment matcher scored on the labelled set of the two demo
 // domains, whose ontologies are what the heuristic agents learn from each synthetic corpus.
 
 package evals

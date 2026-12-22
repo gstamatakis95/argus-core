@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strings"
 	"syscall"
 )
@@ -112,9 +113,7 @@ func pickSuites(names []string, o *options) ([]*suite, error) {
 	}
 	var out []*suite
 	for _, s := range suites {
-		group := map[bool]string{true: "public", false: "offline"}[s.public]
-		byGroup := want[group] && (!o.quick || s.quick) && (!o.model || s.model) && (o.model || !s.only)
-		if byGroup || want[s.name] {
+		if want[s.name] || want[s.group()] && s.fits(o) {
 			out = append(out, s)
 		}
 		if want[s.name] && o.model && !s.model {
@@ -128,6 +127,19 @@ func pickSuites(names []string, o *options) ([]*suite, error) {
 		return nil, fmt.Errorf("no suite %q: %w", n, errUsage)
 	}
 	return out, nil
+}
+
+// group is the name that picks the suite together with others of its kind.
+func (s *suite) group() string {
+	if s.public {
+		return "public"
+	}
+	return "offline"
+}
+
+// fits reports whether a group run with these options includes the suite.
+func (s *suite) fits(o *options) bool {
+	return (!o.quick || s.quick) && (!o.model || s.model) && (o.model || !s.only)
 }
 
 // list prints the suites.
@@ -170,8 +182,12 @@ func command(ctx context.Context, args []string, out, progress io.Writer) error 
 	return run(ctx, o, picked, out, progress)
 }
 
-// main runs the command line until it returns or the process is told to stop.
+// main runs the command line until it returns or the process is told to stop. Runs are short and allocate a lot, so the
+// garbage collector runs less often than Go's default unless GOGC says otherwise.
 func main() {
+	if os.Getenv("GOGC") == "" {
+		debug.SetGCPercent(400)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	err := command(ctx, os.Args[1:], os.Stdout, os.Stderr)
 	stop()

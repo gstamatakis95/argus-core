@@ -1,4 +1,4 @@
-// argus eval-temporal (evals/temporal.run_temporal): correctness gates for the two time axes. The calls of the
+// Correctness gates for the two time axes. The calls of the
 // temporal world are read one at a time, in several orders, with people's edits, an entity merge and a source
 // deletion in between, and the store is checked against what could be known at each step. Hard gates are exact
 // properties of the model (nothing lost, nothing ambiguous, the past reproducible); soft gates are accuracies.

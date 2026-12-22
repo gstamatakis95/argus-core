@@ -38,6 +38,8 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 
 ## Checks (what CI runs)
 
+`make check` runs the lint, the tests and the benchmarks with nothing but Go. `make bench` is the 5 second loop while you work, see [benchmarks/README.md](benchmarks/README.md). In full:
+
 ```bash
 export ARGUS_TEST_DATABASE_URL="postgres://user@localhost:5432/argus_test"   # without it the tests run in memory
 buf lint && buf generate                       # generated code is current
@@ -45,12 +47,5 @@ go vet ./... && golangci-lint run ./... && go run ./tools/gostyle .
 go test -race ./...
 UI_PG_URL=postgres://... tools/ui-suites.sh    # argus demo per suite: needs Go, psql, Node and Playwright (NODE_PATH)
 go run ./tools/diagrams -check && go run ./tools/prose docs README.md AGENTS.md
-
-export ARGUS_DATABASE_URL="$ARGUS_TEST_DATABASE_URL"   # the evaluations work in scratch schemas and drop them
-go build -o /tmp/argus ./cmd/argus
-/tmp/argus eval --domain saas_support --out /tmp/eval --baseline benchmarks/results/saas_support-test-heuristic.json
-/tmp/argus eval --domain insurance_claims --out /tmp/eval --baseline benchmarks/results/insurance_claims-test-heuristic.json
-/tmp/argus eval-knowledge && /tmp/argus eval-temporal --out /tmp/eval --strict
-/tmp/argus eval-align --strict --known-fail ece                 # ECE is a known miss, docs/archive/19
-/tmp/argus eval-active --out /tmp/eval --strict --known-fail A4   # A4 is a known miss, docs/archive/21
+go run ./benchmarks                            # every offline suite against the committed results, about a minute
 ```

@@ -46,24 +46,15 @@ Review is a set of corrections on live data, not a gate:
 
 Facts under the confidence threshold are available and get a review item. Only facts that would break validity are held. To hold everything for review instead, set `ARGUS_REVIEW_MODE=gated`.
 
-## Evaluations
+## Benchmarks
 
 ```bash
-argus eval --domain saas_support --split test      # all five tiers and the release gates, a minute, free
-argus eval --domain insurance_claims --split holdout
-argus eval-knowledge                               # entity resolution, contradictions, summaries
-argus eval-temporal --strict                       # both time axes
-argus eval-align --strict --known-fail ece         # the standards matcher
-argus eval-active --strict --known-fail A4         # the learned review order
-argus eval-valid-time --backend heuristic          # valid time read by the rules; by a model without the flag
-argus bench list                                   # public benchmarks, their settings and licences
-argus bench run dialogre --split dev               # dev for tuning; test once per frozen configuration
-argus bench audit runs/bench-full/dialogre-standard-test-model.json   # second opinion from the judge model
+make bench          # the quick suites against the committed results, about 5 seconds
+make bench-full     # every offline suite and gate, about a minute
+make bench-model    # the same scores with a real model reading, at most BUDGET=1 dollars
 ```
 
-They work in scratch schemas of the database and drop them. `argus eval` exits 1 when a hard gate fails or when `--baseline` shows a regression. The results so far are in [quality](quality.md). Benchmark data is downloaded on first use and never committed, DialogRE and the WebNLG sentences are licensed for non-commercial research only.
-
-`--backend model` runs `eval`, `eval-temporal` and `bench run` with the configured models, and `--budget-usd` stops a run at that spend. Then stability asks the model afresh for each run, and a stronger model grades a sample of the evidence (`--judge-n`). Answers are kept only for the length of one command, so running it again costs the same again.
+They need Go and nothing else, and call no model unless you ask. [benchmarks/README.md](../benchmarks/README.md) explains the suites, the output and the public benchmarks. The results so far are in [quality](quality.md).
 
 ## Running with a model
 

@@ -22,7 +22,9 @@ type counter struct {
 
 // Generate answers one call.
 func (c *counter) Generate(context.Context, *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
-	return &gatewayv1.GenerateResponse{StopReason: fmt.Sprint(c.n.Add(1)), Usage: &gatewayv1.Usage{CostUsd: c.cost}}, nil
+	return &gatewayv1.GenerateResponse{
+		StopReason: fmt.Sprint(c.n.Add(1)), Usage: &gatewayv1.Usage{CostUsd: c.cost},
+	}, nil
 }
 
 // ask sends one prompt from a run and returns the number of the answer.

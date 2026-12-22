@@ -1,4 +1,4 @@
-// argus eval-valid-time: valid time read by the model, measured against valid time read by rules, on the same facts.
+// Valid time read by the model, measured against valid time read by rules, on the same facts.
 //
 // Two sets of dated snippets, each with the facts it states and when each holds. "plain" is the sentences the rules
 // are specified by, which asks whether the model keeps to the same conventions. "natural" is calls written the way

@@ -1,4 +1,4 @@
-// argus eval-active (evals/active.py): does the active review order earn its keep? Synthetic corpora are read by
+// Does the active review order earn its keep? Synthetic corpora are read by
 // the agents, a reviewer who knows the gold answers works through a queue a batch at a time, and each ordering is
 // scored by how fast it finds the wrong facts and how well the confidence fits the facts nobody has looked at.
 // Natural worlds use the rule-based extractor as it is; noisy worlds wrap it so that some facts are corrupted on
