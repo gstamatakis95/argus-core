@@ -1,0 +1,42 @@
+# Ask and search
+
+Ask a question in plain words. The answer uses only facts on record, and every sentence links to the quote behind it.
+
+![The question is split into a link, a thing and a time. Five steps find the facts, and the answer cites its source.](diagrams/ask.svg)
+
+## The five steps
+
+1. **Anchor.** Find the things the question names, by id, name or alias, in Postgres.
+2. **Search.** Only when no name matched, look for similar words and meanings in the search index.
+3. **Expand.** Follow the links from there, at the day the question is about.
+4. **Rank.** Order what was found by how well it fits the question.
+5. **Read.** Fetch the exact rows and their quotes from Postgres.
+
+The index helps to find and order. It never supplies the facts, so an answer is exact even when the index is a second behind.
+
+## Which day is meant
+
+| The question says | Argus reads |
+| --- | --- |
+| "in March" | the world in March, with what we know today |
+| "what did we believe in March" | our knowledge in March |
+| "since May", "over time" | every value in that period |
+
+The answer says which day it used. One click changes it.
+
+## When there is no answer
+
+If nothing on record answers the question, Argus says so. If a name could mean two things, it asks which one. No model is needed for any of this. A model can word the answer, and its text is thrown away if it cites something it was not given.
+
+## Changing how results are ranked
+
+A **recipe** says how to search: which methods (words, meaning, distance in the graph), what to search, how to combine the lists, and how far to follow links. Recipes are plain Go values with a name. A namespace picks one in its settings, and a request can pick another. Each result says why it ranked where it did.
+
+## Other ways in
+
+- **SPARQL** for exact questions over the graph, at any day.
+- **MCP** so that your own agents can ask. See [usage](usage.md).
+
+## Read more
+
+In the archive: [how questions are understood](archive/16-ask-the-graph.md), [retrieval and recipes](archive/23-go-port.md#retrieval-for-ask-and-search)

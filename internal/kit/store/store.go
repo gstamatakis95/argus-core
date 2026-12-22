@@ -15,6 +15,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
@@ -245,7 +246,17 @@ func Holds(ctx context.Context, r Row, at string) bool {
 	return bitemporal.Contains(Str(r, "valid_from"), Str(r, "valid_to"), at)
 }
 
-// Now is the current instant as written in created_at columns (milliseconds, +00:00).
+// lastNow is the latest instant Now gave, in microseconds.
+var lastNow atomic.Int64
+
+// Now is the current instant as written in created_at columns, to the microsecond. Every call of a process gives a
+// later one, so rows written one after another keep their order.
 func Now() string {
-	return time.Now().UTC().Format("2006-01-02T15:04:05.000") + "+00:00"
+	for {
+		last, now := lastNow.Load(), time.Now().UnixMicro()
+		now = max(now, last+1)
+		if lastNow.CompareAndSwap(last, now) {
+			return bitemporal.Micros(time.UnixMicro(now))
+		}
+	}
 }

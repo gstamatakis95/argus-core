@@ -1,4 +1,4 @@
-# Using argus: commands, API, evaluations, models, code layout
+# Usage
 
 The binary is `argus`. It needs a Postgres database (`ARGUS_DATABASE_URL`) and nothing else. Every setting is in [configuration.md](configuration.md). The hosted, multi-tenant service built on this module is [argus-platform](https://github.com/gstamatakis95/argus-platform).
 
@@ -20,8 +20,6 @@ argus reap                        # return expired job leases, end stale uploads
 The workbench has no sign-in on one machine: people choose who they are. `ARGUS_ACCESS=members` asks for a personal access token instead. Every row carries a tenant and a namespace, and the workbench switches namespaces from its header.
 
 ## The API by task
-
-[![Diagram: from a file to an answer](diagrams/usage/01-api.svg)](diagrams/usage/01-api.d2)
 
 | You want to | Call |
 | --- | --- |
@@ -51,12 +49,6 @@ Facts under the confidence threshold are available and get a review item. Only f
 
 A clone carries the ontology, sources, facts, reviews and settings of its source with their history up to the chosen moment, and one request makes up to 20 of them. Afterwards the two change apart: deleting or purging a source in one does not touch the other. The team is always today's team, and spend is not carried over.
 
-## The workbench
-
-A web UI for browsing and correcting everything: the ontology as a map, entities and facts with links back to the source text, inline edit, merge and resolve, version history with undo. See [06-workbench.md](06-workbench.md), and for its screens [Ask](16-ask-the-graph.md), [Alerts](17-change-alerts.md), [Standards](19-standards-alignment.md), [Timeline](20-timeline.md), [Learning](21-active-learning.md) and [Reasoner](24-reasoner.md).
-
-![The ontology map](img/workbench/ontology-map.png)
-
 ## Evaluations
 
 ```bash
@@ -72,23 +64,12 @@ argus bench run dialogre --split dev               # dev for tuning; test once p
 argus bench audit runs/bench-full/dialogre-standard-test-model.json   # second opinion from the judge model
 ```
 
-They work in scratch schemas of the database and drop them. `argus eval` exits 1 when a hard gate fails or when `--baseline` shows a regression. Results so far: [05-evaluation-report.md](05-evaluation-report.md) and [07-public-benchmarks.md](07-public-benchmarks.md). Benchmark data is downloaded on first use and never committed; DialogRE and the WebNLG sentences are licensed for non-commercial research only.
+They work in scratch schemas of the database and drop them. `argus eval` exits 1 when a hard gate fails or when `--baseline` shows a regression. The results so far are in [quality](quality.md). Benchmark data is downloaded on first use and never committed, DialogRE and the WebNLG sentences are licensed for non-commercial research only.
 
 `--backend model` runs `eval`, `eval-temporal` and `bench run` with the configured models, and `--budget-usd` stops a run at that spend. Then stability asks the model afresh for each run, and a stronger model grades a sample of the evidence (`--judge-n`). Answers are kept only for the length of one command, so running it again costs the same again.
 
 ## Running with a model
 
-Set `ARGUS_BACKEND=llm` for the whole process, or `extraction.backend` in a namespace's settings, and the credentials of a provider:
+Set `ARGUS_BACKEND=llm` for the whole process, or `extraction.backend` in a namespace's settings, and give one provider its credentials, for example `ANTHROPIC_API_KEY`. [The LLM Gateway](llm-gateway.md) lists the providers and shows how to pick a model.
 
-| Provider | Credential |
-| --- | --- |
-| `anthropic` | `ANTHROPIC_API_KEY`, or `ANTHROPIC_AUTH_TOKEN`; `ARGUS_ANTHROPIC_BASE_URL` for a gateway in front of it |
-| `bedrock` | an AWS IAM role, with `ARGUS_BEDROCK_REGION` |
-| `openai` | `OPENAI_API_KEY`, or `ARGUS_OPENAI_BASE_URL` for any server that speaks the OpenAI API |
-| your own | a plug-in that speaks `argus.llm.v1.ProviderService` ([example](../examples/llm-plugin/README.md)) |
-
-By default Haiku 5.5 extracts and verifies, Opus 5.5 decides on merges and hierarchy, and Fable 5.2 grades. Change it per step with `ARGUS_MODEL_<STEP>` and `ARGUS_EFFORT_<STEP>`, per namespace in its settings, or per request ([choosing the model](23-go-port.md#choosing-the-model)). A call is refused once spend has reached `ARGUS_BUDGET_USD` (default 10).
-
-## Code layout
-
-[AGENTS.md](../AGENTS.md) lists the folders and the rules. [23-go-port.md](23-go-port.md) describes the domains and what they share.
+A call is refused once spend has reached `ARGUS_BUDGET_USD`, which is 10 dollars unless you change it.

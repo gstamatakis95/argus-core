@@ -1,0 +1,67 @@
+// The diagrams of docs/review.md: corrections, the order of the queue, and alerts.
+package main
+
+import "github.com/gstamatakis95/argus-core/tools/draw"
+
+// review shows the four review statuses and what each means for the agents.
+func review() *canvas {
+	c := draw.New(960, 350, "A fact is live from the start, and a person's verdict decides what agents may still do")
+	live := c.Box(30, 136, 230, 78, draw.Agent, "Unreviewed", "live, written by an agent, may still change")
+	verdicts := []struct {
+		say, name, means string
+		tone             draw.Tone
+	}{
+		{"“That is right.”", "Accepted", "Live and locked. Agents leave it alone.", draw.Store},
+		{"“Almost, it is Scale.”", "Reviewed", "Live and locked, with the person's value.", draw.Store},
+		{"“That is wrong.”", "Rejected", "Gone from view, kept for the record. Agents may not add it again.",
+			draw.Quiet},
+	}
+	for i, v := range verdicts {
+		y := 30 + float64(i)*106
+		say := c.Box(330, y, 230, 78, draw.People, v.say)
+		c.Box(630, y, 300, 78, v.tone, v.name, v.means)
+		c.Arrow("", live.Right(0), pt{X: 295, Y: 175}, pt{X: 295, Y: y + 39}, say.Left(0))
+		c.Across("", say.Right(0), 630)
+	}
+	return c
+}
+
+// learning is the loop that orders the review queue.
+func learning() *canvas {
+	c := draw.New(960, 280, "Each verdict teaches Argus which facts to show next")
+	a := c.Box(30, 30, 260, 86, draw.Agent, "Score every open fact",
+		"How likely is it wrong, and how much depends on it?")
+	b := c.Box(350, 30, 260, 86, draw.Plain, "Show the most useful one", "Now and then a random one, as a spot check.")
+	p := c.Box(670, 30, 260, 86, draw.People, "A person decides", "Accept, edit or reject. It takes a few seconds.")
+	c.Across("", a.Right(0), b.X)
+	c.Across("", b.Right(0), p.X)
+	l := c.Box(350, 176, 260, 74, draw.Store, "Learn from the verdict", "Facts like this one get a new score.")
+	c.Arrow("", p.Bottom(0), pt{X: 800, Y: 213}, l.Right(0))
+	c.Arrow("", l.Left(0), pt{X: 160, Y: 213}, a.Bottom(0))
+	return c
+}
+
+// alerts shows how one change finds the people who care.
+func alerts() *canvas {
+	c := draw.New(960, 330, "How a change in the graph reaches the people who care about it")
+	src := c.Box(30, 126, 240, 78, draw.Store, "Something changed", "A new version of a fact is in the version log.")
+	kinds := c.Area(330, 30, 260, 270, "What kind of change?")
+	for i, t := range [][2]string{
+		{"Contradiction", "a newer source disagrees"},
+		{"Ending", "its end date is near"},
+		{"Change", "a new value or a new name"},
+	} {
+		c.Box(346, 70+float64(i)*74, 228, 62, draw.Agent, t[0], t[1])
+	}
+	c.Across("", src.Right(0), kinds.X)
+	for i, t := range [][2]string{
+		{"Whoever watches it", "the entity, its class or a property"},
+		{"Whoever confirmed it", "their word may be out of date"},
+		{"Whoever owns it", "or has it assigned"},
+	} {
+		y := 30 + float64(i)*96
+		c.Box(660, y, 270, 78, draw.People, t[0], t[1])
+		c.Across("", pt{X: 590, Y: y + 39}, 660)
+	}
+	return c
+}

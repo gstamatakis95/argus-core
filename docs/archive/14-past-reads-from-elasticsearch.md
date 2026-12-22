@@ -2,11 +2,11 @@
 
 > **Superseded twice.** On 21 December 2026 the design returned to Postgres + Elasticsearch with an outbox relay instead of Debezium and Kafka. Past reads come from Postgres for exact answers and from the Elasticsearch versions index for search and lists. See [00-design-overview.md](https://github.com/gstamatakis95/argus-platform/blob/main/docs/00-design-overview.md).
 
-> **Superseded (19 December 2026).** Elasticsearch, Postgres and Debezium were removed; Neo4j is now the only store. See [22-neo4j.md](../22-neo4j.md). This doc is kept as a record of the earlier design.
+> **Superseded (19 December 2026).** Elasticsearch, Postgres and Debezium were removed. Neo4j is now the only store. See [22-neo4j.md](22-neo4j.md). This doc is kept as a record of the earlier design.
 
 Built on 17 December 2026. A request that names a point in time (`valid_at`, `tx_at`, or both) is now answered from Elasticsearch on every ordinary route. Before this change such a request fell back to Postgres: the store read the `versions` table and rebuilt the point from it. Now the version log is read from the `versions` index, the workbench reads get read models of the point built from it, and Postgres is not queried at all.
 
-This closes the gap listed in [12-elasticsearch-and-cdc.md](12-elasticsearch-and-cdc.md) and [13-bitemporal.md](../13-bitemporal.md). No model was called for this work.
+This closes the gap listed in [12-elasticsearch-and-cdc.md](12-elasticsearch-and-cdc.md) and [13-bitemporal.md](13-bitemporal.md). No model was called for this work.
 
 ## Result
 
@@ -24,11 +24,11 @@ Five defects that were already on `main` surfaced while building this and are fi
 
 ![The fact list as of 15 April 2026, served from Elasticsearch](../img/past/facts-at-a-past-day.png)
 
-The fact list as of 15 April 2026 in the temporal demo, on Postgres with Elasticsearch. The screen is unchanged; the rows come from the read models of that day.
+The fact list as of 15 April 2026 in the temporal demo, on Postgres with Elasticsearch. The screen is unchanged. The rows come from the read models of that day.
 
 ## Before and after
 
-[![Diagram: Before and after](../diagrams/archive-14-past-reads-from-elasticsearch/01-before-after.svg)](../diagrams/archive-14-past-reads-from-elasticsearch/01-before-after.d2)
+![Before and after](diagrams/14-past-reads-from-elasticsearch/01-before-after.svg)
 
 Three pieces make this up. Each is usable without the next.
 
@@ -42,7 +42,7 @@ Three pieces make this up. Each is usable without the next.
 
 Elasticsearch keeps a date to the millisecond. The log is ordered by microsecond: two versions of one fact can change hands inside one millisecond, and a query at a time between them must see exactly one. Each version document therefore carries its four times twice.
 
-[![Diagram: Reading the log exactly](../diagrams/archive-14-past-reads-from-elasticsearch/02-reading-log-exactly.svg)](../diagrams/archive-14-past-reads-from-elasticsearch/02-reading-log-exactly.d2)
+![Reading the log exactly](diagrams/14-past-reads-from-elasticsearch/02-reading-log-exactly.svg)
 
 - Step 1 uses `tx_from <= t` and `tx_to >= t or open` in milliseconds. That is never narrower than the exact test. On the valid axis the bounds are widened by a day, because the write model compares a day and an instant of that day as text.
 - Step 2 applies the comparison of `bitemporal.py` to the raw strings, so the result is the one Postgres gives.
@@ -53,19 +53,19 @@ The test picks pairs of transaction times that share a millisecond out of the fi
 
 ## Read models of a point
 
-[![Diagram: Read models of a point](../diagrams/archive-14-past-reads-from-elasticsearch/03-read-models-point.svg)](../diagrams/archive-14-past-reads-from-elasticsearch/03-read-models-point.d2)
+![Read models of a point](diagrams/14-past-reads-from-elasticsearch/03-read-models-point.svg)
 
-The first read does not wait for the build. It is answered in process from a snapshot loaded out of the same version index, which is what the service did before with Postgres in place of Elasticsearch. Setting `ONTOSVC_ASOF_WAIT_MS` makes a read wait that long for the build first; the tests use it so that every compared answer comes from the read models.
+The first read does not wait for the build. It is answered in process from a snapshot loaded out of the same version index, which is what the service did before with Postgres in place of Elasticsearch. Setting `ONTOSVC_ASOF_WAIT_MS` makes a read wait that long for the build first. The tests use it so that every compared answer comes from the read models.
 
 ### Which set a request gets
 
-[![Diagram: Which set a request gets](../diagrams/archive-14-past-reads-from-elasticsearch/04-which-set-request-gets.svg)](../diagrams/archive-14-past-reads-from-elasticsearch/04-which-set-request-gets.d2)
+![Which set a request gets](diagrams/14-past-reads-from-elasticsearch/04-which-set-request-gets.svg)
 
 "What we believed on the 3rd" never changes, so its set is built once. "What was true in March, as we believe today" changes whenever today's belief changes, so its key includes the state of the log (document count, highest sequence number, newest transaction time) and the next write makes a new set. The 15 minutes exist because one long agent run writes all its versions with the transaction time of its start: a point younger than that could still receive versions.
 
 ### Life of a set
 
-[![Diagram: Life of a set](../diagrams/archive-14-past-reads-from-elasticsearch/05-life-set.svg)](../diagrams/archive-14-past-reads-from-elasticsearch/05-life-set.d2)
+![Life of a set](diagrams/14-past-reads-from-elasticsearch/05-life-set.svg)
 
 - One build runs at a time. A point nobody asked for again while it waited (a slider dragged past it) is skipped.
 - The aliases of a set are added together at the end, so a half-built set is never read.
@@ -115,18 +115,18 @@ At 100,000 facts:
 What the numbers say:
 
 - **The first read of a point is somewhat slower than before** (7,696 against 5,988 ms at 100,000 facts). Scanning the version index over HTTP costs more than a local SQL query. That is the price of not reading Postgres.
-- **While the read models are being built, reads cost what they did.** The work is the same in-process computation over a snapshot; only the source of the snapshot changed.
+- **While the read models are being built, reads cost what they did.** The work is the same in-process computation over a snapshot. Only the source of the snapshot changed.
 - **Once they are built, lists and the map answer in about 20 ms** instead of 1 to 3.4 s, and the graph in 50 to 90 ms instead of 1.6 to 1.8 s. The build took 34 s at 100,000 facts and runs in the background.
 - **The quality page gains least** (1,324 ms). It still takes its conflict counts from a pass over the fact rows, as noted in doc 12.
 - The build time grows with what existed at the point, about 3,000 documents per second here. At a million facts a new point would need several minutes before its reads become fast, and reads in between would take tens of seconds, as they would have from Postgres. See [Not built](#not-built).
 
-The data is synthetic with the shape of real output and random text, so the numbers show how the paths scale, not how relevant results are. Raw results: `eval_results/search/past-read-latency-20k.json` and `-100k.json`; the chart is drawn by `scripts/chart_past_reads.py`.
+The data is synthetic with the shape of real output and random text, so the numbers show how the paths scale, not how relevant results are. Raw results: `eval_results/search/past-read-latency-20k.json` and `-100k.json`. The chart is drawn by `scripts/chart_past_reads.py`.
 
 ## What moved and what did not
 
 | Read at a past point | Before | Now |
 | --- | --- | --- |
-| Entity, fact and source lists with filters, facets and search; entity page; ontology map counts; instance graph; quality numbers; metrics | Postgres `versions`, computed in process | Elasticsearch read models of the point |
+| Entity, fact and source lists with filters, facets and search, entity page. Ontology map counts, instance graph, quality numbers, metrics | Postgres `versions`, computed in process | Elasticsearch read models of the point |
 | The same reads while the point's read models are being built | Postgres `versions`, computed in process | Elasticsearch `versions` index, computed in process |
 | Routes not moved in doc 12 (audit timeline, change sets, source reader, class and property pages, team screens, SPARQL, OWL export) | Postgres `versions`, computed in process | Elasticsearch `versions` index, computed in process |
 | `/temporal/snapshot`, `/history`, `/range`, `/learned`, `/diff`, `/axes`, `/timeline`, `/plane`, and the MCP tools `fact_history`, `diff_points`, `what_changed`, `facts_in_range` | Postgres `versions` | Elasticsearch `versions` index. The timeline and the two-axis chart now ask for the facts of one entity instead of scanning every fact version |
@@ -148,9 +148,9 @@ After upgrading, run `ontosvc cdc setup` once (the compose stack does it on star
 2. Rebuilds `onto-versions` and `onto-oplog`, whose documents now carry whole rows. Indices record the revision of their document shape, and `Search.ensure()` rebuilds the ones that are behind.
 3. Creates and fills `onto-blobs`.
 
-[![Diagram: Operations](../diagrams/archive-14-past-reads-from-elasticsearch/06-operations.svg)](../diagrams/archive-14-past-reads-from-elasticsearch/06-operations.d2)
+![Operations](diagrams/14-past-reads-from-elasticsearch/06-operations.svg)
 
-Until that has run, past reads fall back to the `versions` table. Nothing fails in between; `test_an_index_from_an_older_release_falls_back_until_it_is_rebuilt` covers it.
+Until that has run, past reads fall back to the `versions` table. Nothing fails in between. `test_an_index_from_an_older_release_falls_back_until_it_is_rebuilt` covers it.
 
 Each set is five small indices with one shard each. With the default of six points that is at most 30 extra shards.
 
@@ -181,5 +181,5 @@ Each set is five small indices with one shard each. With the default of six poin
 | `core/src/ontosvc/store.py` | `view(..., history=)`, `view_history()`, the snapshot filled from a reader |
 | `core/src/ontosvc/search/project.py`, `elastic.py` | `row` and `raw` on version documents, the `blobs` model, index revisions, `scan()` |
 | `core/src/ontosvc/search/cdc.py` | `blobs` in the stream, the fix for large versions, sets dropped on a purge |
-| `core/src/ontosvc/temporal_views.py`, `mcp_server.py`, `service.py` | The middleware and the tools pass the reader; `/temporal` reads use it |
+| `core/src/ontosvc/temporal_views.py`, `mcp_server.py`, `service.py` | The middleware and the tools pass the reader, `/temporal` reads use it |
 | `scripts/bench_past_reads.py` | The measurement above |
