@@ -21,6 +21,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	argusmcp "github.com/gstamatakis95/argus-core/internal/mcp"
+	"github.com/gstamatakis95/argus-core/internal/namespaces"
 	"github.com/gstamatakis95/argus-core/internal/rest"
 	"github.com/gstamatakis95/argus-core/ports/access"
 	"github.com/gstamatakis95/argus-core/ports/blob"
@@ -162,6 +163,10 @@ func (s *Server) Queue() *jobs.Queue {
 // ReadJob is the kind of the jobs that read a file dropped on the workbench; ReadUpload handles them. Some process
 // must run them: argus serve does itself (Work), a platform may leave them to its workers when Blobs is shared.
 const ReadJob = ingest.JobKind
+
+// CloneJob is the kind of the jobs that copy a namespace into another; CloneNamespace handles them. They need nothing
+// but the database, so any worker can run them.
+const CloneJob = namespaces.JobKind
 
 // Relay keeps the search documents of every scope behind the rows by at most about every, until ctx ends.
 func (s *Server) Relay(ctx context.Context, every time.Duration) error {
