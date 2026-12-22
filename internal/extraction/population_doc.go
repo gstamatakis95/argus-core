@@ -5,7 +5,9 @@ package extraction
 
 import (
 	"context"
+	"fmt"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 )
@@ -268,7 +270,8 @@ func (pp *Population) resolveAll(ctx context.Context, s *docState, plans []plann
 	return entOf, nil
 }
 
-// mentions records where the document names each resolved entity.
+// mentions records where the document names each resolved entity. A document that is read again keeps the mentions that
+// are the same and loses the ones that are not found any more, unless a part of it could not be read.
 func (pp *Population) mentions(ctx context.Context, dx *DocExtraction, entOf map[string]string) error {
 	var rows []store.Row
 	for _, m := range dx.Mentions {
@@ -284,8 +287,47 @@ func (pp *Population) mentions(ctx context.Context, dx *DocExtraction, entOf map
 				"entity_id": eid, "class_id": cls})
 		}
 	}
-	if len(rows) == 0 {
-		return nil
+	st := pp.k.Store()
+	return st.InTx(ctx, func(ctx context.Context) error {
+		had, err := st.Rows(ctx, knowledge.Mentions, store.Query{Where: expr.Eq("doc_id", dx.DocID)})
+		if err != nil {
+			return err
+		}
+		fresh, stale := changedMentions(had, rows)
+		if len(stale) > 0 && dx.Failed == 0 {
+			if _, err := st.Delete(ctx, knowledge.Mentions, expr.In("id", stale...)); err != nil {
+				return err
+			}
+		}
+		if len(fresh) == 0 {
+			return nil
+		}
+		return st.InsertMany(ctx, knowledge.Mentions, fresh)
+	})
+}
+
+// changedMentions compares the mentions a document had with the ones just read: the rows that are new, and the ids of
+// those that are there no more.
+func changedMentions(had, read []store.Row) ([]store.Row, []string) {
+	key := func(r store.Row) string {
+		return fmt.Sprint(store.Int(r, "start"), store.Int(r, "end"), store.Str(r, "entity_id"),
+			store.Str(r, "class_id"), store.Str(r, "text"))
 	}
-	return pp.k.Store().InsertMany(ctx, knowledge.Mentions, rows)
+	left := map[string][]string{}
+	for _, r := range had {
+		left[key(r)] = append(left[key(r)], store.Str(r, "id"))
+	}
+	var fresh []store.Row
+	for _, r := range read {
+		if ids := left[key(r)]; len(ids) > 0 {
+			left[key(r)] = ids[1:]
+			continue
+		}
+		fresh = append(fresh, r)
+	}
+	var stale []string
+	for _, k := range sortedKeys(left) {
+		stale = append(stale, left[k]...)
+	}
+	return fresh, stale
 }

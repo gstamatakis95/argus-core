@@ -19,17 +19,23 @@ type Document struct {
 	Date       string
 	Revision   int
 	Status     string
+	Stamp      string // of the text in Body, empty when the store gives none
 }
 
 // Docs reads documents and their chunks, and remembers which of them population has read.
 type Docs interface {
 	Document(ctx context.Context, id string) (*Document, error)
 	Chunks(ctx context.Context, id string) ([]Chunk, error)
-	MarkExtracted(ctx context.Context, id string) error
+	// MarkExtracted records that the text with a stamp was read, the text as it is now when the stamp is empty.
+	MarkExtracted(ctx context.Context, id, stamp string) error
+	// Hold runs write, which stores what was read from the text with a stamp, while no deletion or revision of the
+	// document is applied. It returns false, without running it, when the document is gone or says something else now.
+	Hold(ctx context.Context, id, stamp string, write func(ctx context.Context) error) (bool, error)
 	LatestDocs(ctx context.Context, onlyNew bool) ([]string, error)
 }
 
-// DocExtraction is what was read from one document, with document-level offsets.
+// DocExtraction is what was read from one document, with document-level offsets. Failed counts the chunks that could
+// not be read, and Stamp is the one of the text that was.
 type DocExtraction struct {
 	DocID      string
 	SourceType string
@@ -39,6 +45,8 @@ type DocExtraction struct {
 	Facts      []*RawFact
 	Hints      []TypeHint
 	Dropped    int
+	Failed     int
+	Stamp      string
 }
 
 // factKey identifies a fact inside one document for deduplication.
@@ -51,6 +59,9 @@ type factKey struct {
 // ExtractDocument reads every chunk of a document.
 func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, schema *SchemaView) (*DocExtraction,
 	error) {
+	if err := cancelled(ctx); err != nil {
+		return nil, err
+	}
 	doc, err := docs.Document(ctx, docID)
 	if err != nil {
 		return nil, err
@@ -60,7 +71,8 @@ func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, s
 		return nil, err
 	}
 	dc := be.Prepare(ctx, chunks)
-	out := &DocExtraction{DocID: docID, SourceType: doc.SourceType, Date: doc.Date, Revision: doc.Revision}
+	out := &DocExtraction{DocID: docID, SourceType: doc.SourceType, Date: doc.Date, Revision: doc.Revision,
+		Stamp: doc.Stamp}
 	seenF := map[factKey]bool{}
 	seenM := map[[2]int]bool{}
 	transcript := doc.SourceType == "transcript"
@@ -68,6 +80,9 @@ func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, s
 		raw, err := be.Extract(ctx, ch, schema, dc)
 		if err != nil {
 			return nil, err
+		}
+		if raw.Failed {
+			out.Failed++
 		}
 		ex, dropped := Ground(ch.Text, raw)
 		out.Dropped += dropped
@@ -134,6 +149,9 @@ func Prefetch(ctx context.Context, docs Docs, be Backend, docIDs []string, schem
 	}
 	facts := make([][]*RawFact, len(jobs))
 	parallel(n, len(jobs), func(i int) {
+		if cancelled(ctx) != nil {
+			return
+		}
 		raw, err := be.Extract(ctx, jobs[i].ch, schema, jobs[i].dc)
 		if err != nil {
 			return
@@ -149,6 +167,9 @@ func Prefetch(ctx context.Context, docs Docs, be Backend, docIDs []string, schem
 		all = append(all, fs...)
 	}
 	parallel(n, len(all), func(i int) {
+		if cancelled(ctx) != nil {
+			return
+		}
 		_, _, _ = be.Verify(ctx, all[i], all[i].Quote)
 	})
 }

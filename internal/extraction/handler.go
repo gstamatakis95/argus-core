@@ -15,6 +15,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	extractionv1 "github.com/gstamatakis95/argus-core/gen/go/argus/extraction/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
@@ -124,7 +125,8 @@ func (s *Service) ListRuns(ctx context.Context, r *connect.Request[extractionv1.
 	return connect.NewResponse(out), nil
 }
 
-// CancelRun marks a run that has not finished as cancelled; a finished run cannot be cancelled.
+// CancelRun marks a run that has not finished as cancelled, and the run stops before it writes another document. A
+// finished run cannot be cancelled.
 func (s *Service) CancelRun(ctx context.Context, r *connect.Request[extractionv1.GetRunRequest]) (
 	*connect.Response[extractionv1.Run], error) {
 	b, row, err := s.getRun(ctx, r.Msg.GetScope(), r.Msg.GetId())
@@ -134,9 +136,13 @@ func (s *Service) CancelRun(ctx context.Context, r *connect.Request[extractionv1
 	if st := store.Str(row, "status"); st == "done" || st == "failed" || st == "cancelled" {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("run already "+st))
 	}
-	if _, err := b.st.Update(ctx, Runs, expr.Eq("id", r.Msg.GetId()), "", store.Row{"status": "cancelled",
-		"finished_at": store.Now()}); err != nil {
+	n, err := b.st.Update(ctx, Runs, expr.And(expr.Eq("id", r.Msg.GetId()), expr.In("status", "queued", "running")), "",
+		store.Row{"status": "cancelled", "finished_at": store.Now()})
+	if err != nil {
 		return nil, err
+	}
+	if n == 0 {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("run already finished"))
 	}
 	return reply(b.st.Get(ctx, Runs, r.Msg.GetId()))
 }
@@ -163,6 +169,9 @@ func (s *Service) Preview(ctx context.Context, r *connect.Request[extractionv1.P
 	b, err := s.bind(ctx, m.GetScope())
 	if err != nil {
 		return nil, err
+	}
+	if sp, err := scopeOf(ctx, m.GetScope()); err == nil {
+		ctx = scope.With(ctx, sp)
 	}
 	docs, id := b.docs, m.GetDocumentId()
 	if m.GetText() != "" {

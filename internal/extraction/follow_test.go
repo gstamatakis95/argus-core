@@ -369,8 +369,8 @@ func TestReadNewDecidesWhatIsReadUnasked(t *testing.T) {
 			id := l.mem.Put(scope.Default, in)
 			l.ctx = kset.WithOverrides(l.ctx, &settingsv1.Settings{
 				Extraction: &settingsv1.Extraction{ReadNew: proto.String(c.mode)}})
-			if waiting := l.follow(); len(waiting) != c.want {
-				t.Errorf("%s, upload %v: %v waits", c.mode, c.upload, waiting)
+			if got := slices.Contains(l.follow(), id); got != (c.want == 1) {
+				t.Errorf("%s, upload %v: waits %v", c.mode, c.upload, got)
 			}
 			if c.want == 0 && l.progress(id).State != "done" {
 				t.Errorf("%s: a document nobody asked for shows as %+v", c.mode, l.progress(id))
