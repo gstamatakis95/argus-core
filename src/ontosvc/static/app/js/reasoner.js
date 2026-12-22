@@ -63,7 +63,7 @@ function NameInput({ label, value, shown, graph, entities = true, onPick, onEnte
   const pick = r => { seq.current++; setRows(null); setText(r.name); onPick(r.id, r.name); };
   const keys = e => {
     if (e.key === "Escape") return setRows(null);
-    if (e.key === "Enter") { e.preventDefault(); if (rows && rows[cur]) pick(rows[cur]); else { seq.current++; setRows(null); onEnter && onEnter(); } }
+    if (e.key === "Enter") { e.preventDefault(); if (rows?.[cur]) pick(rows[cur]); else { seq.current++; setRows(null); onEnter?.(); } }
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
     if (step && rows && rows.length) { e.preventDefault(); setCur(c => Math.max(0, Math.min(rows.length - 1, c + step))); }
   };
@@ -153,7 +153,7 @@ function Answer({ data, onAdd }) {
 
 function About({ about, onAsk }) {
   const [more, setMore] = useState(false);
-  useEffect(() => setMore(false), [about && about.name]);
+  useEffect(() => setMore(false), [about?.name]);
   if (!about) return html`<aside class="panel rs-about"><p class="help">Nothing is known about this name yet.</p></aside>`;
   const all = about.entailments || [], name = about.label || about.name;
   return html`<aside class="panel rs-about" aria-label="What follows about ${name}"><h3>What follows about ${name}</h3>
@@ -186,9 +186,9 @@ function Question({ query, graph }) {
 }
 
 // ---- changes ------------------------------------------------------------------------------------------------------
-const Conclusions = ({ title, list, cls = "" }) => list && list.length ? html`<div class="rs-sec"><h3>${title}</h3>
+const Conclusions = ({ title, list, cls = "" }) => list?.length ? html`<div class="rs-sec"><h3>${title}</h3>
   <ul class="rs-gained ${cls}">${list.slice(0, 12).map((e, i) => html`<li key=${i}>${e.text}</li>`)}</ul>${list.length > 12 && html`<p class="help">and ${list.length - 12} more</p>`}</div>` : null;
-const Contradictions = ({ list }) => list && list.length ? html`<div class="rs-sec rs-bad"><h3>${plural(list.length, "contradiction")}</h3>
+const Contradictions = ({ list }) => list?.length ? html`<div class="rs-sec rs-bad"><h3>${plural(list.length, "contradiction")}</h3>
   ${list.slice(0, 20).map((c, i) => html`<details key=${i}><summary>${c.text}</summary>${c.proof && html`<${ProofTree} proof=${c.proof}/>`}</details>`)}</div>` : null;
 
 // What a change would do, before it is written: adding a statement, or taking some away.
@@ -201,9 +201,9 @@ function Preview({ statement, retract, onClose, onDone }) {
     setBusy(true);
     const r = await act(() => call(method, { ...body, ...(bad ? { policy: "POLICY_ACCEPT_ALL" } : {}) }, { write: true }), retract ? "Taken back" : "Added");
     setBusy(false);
-    if (r) { onClose(); onDone && onDone(); }
+    if (r) { onClose(); onDone?.(); }
   };
-  const text = retract ? retract.text : state && state.statements ? state.statements[0].text : "";
+  const text = retract ? retract.text : state?.statements ? state.statements[0].text : "";
   return html`<${Modal} title=${retract ? "Take this statement back?" : "Add this statement?"} onClose=${onClose}>
     ${err ? html`<p class="rs-warn">${err}</p>` : !state ? html`<p class="help">Working out what it changes</p>` : html`<div class="rs-preview">
       <p class="rs-said">${text}</p>
@@ -220,7 +220,7 @@ function Statements({ graph }) {
   const [q, setQ] = useState({ s: "", r: "part_of", o: "" }), [adding, setAdding] = useState(null), [gone, setGone] = useState(null), [token, setToken] = useState([""]);
   const last = token[token.length - 1];
   const state = useData(() => Promise.all([call("ListStatements", { page: { size: PAGE, token: last } }), call("Consistency")]), [last]);
-  const add = () => call("Describe", { name: q.s }).catch(() => null).then(a => setAdding(statementOf(q, a && a.kind)));
+  const add = () => call("Describe", { name: q.s }).catch(() => null).then(a => setAdding(statementOf(q, a?.kind)));
   return html`<div>
     <div class="panel rs-ask"><${Builder} q=${q} setQ=${setQ} graph=${graph} submit="Add" busy=${timeView.active()} onSubmit=${add}
       extra=${[["same", "means the same as"], ["apart", "has nothing in common with"]]}/>
@@ -229,11 +229,11 @@ function Statements({ graph }) {
       ${(c.contradictions || []).length > 0 && html`<div class="panel rs-pad"><${Contradictions} list=${c.contradictions}/></div>`}
       ${(l.statements || []).length === 0 ? html`<div class="panel empty"><b>No statements yet</b>Add what the ontology has no place for: what is part of what, a second parent, two names for one thing.</div>`
       : html`<div class="panel"><table class="list"><thead><tr><th>Statement</th><th>Added by</th><th>When</th><th></th></tr></thead><tbody>
-        ${l.statements.map(s => { const by = ((s.provenance || {}).author || {}).id;
+        ${l.statements.map(s => { const by = s.provenance?.author?.id;
           return html`<tr key=${s.id}><td>${s.text}</td><td class="dim">${by || ""}</td><td class="dim num">${when(s.recordedAt)}</td>
             <td class="r"><button class="btn sm danger" disabled=${timeView.active()} onClick=${() => setGone(s)}>Take back</button></td></tr>`; })}</tbody></table>
-        ${(token.length > 1 || (l.page || {}).nextToken) && html`<div class="pager"><button class="btn sm" disabled=${token.length < 2} onClick=${() => setToken(token.slice(0, -1))}>Previous</button>
-          <button class="btn sm" disabled=${!(l.page || {}).nextToken} onClick=${() => setToken([...token, l.page.nextToken])}>Next</button></div>`}</div>`}</div>`}<//>
+        ${(token.length > 1 || l.page?.nextToken) && html`<div class="pager"><button class="btn sm" disabled=${token.length < 2} onClick=${() => setToken(token.slice(0, -1))}>Previous</button>
+          <button class="btn sm" disabled=${!l.page?.nextToken} onClick=${() => setToken([...token, l.page.nextToken])}>Next</button></div>`}</div>`}</div>`}<//>
     ${adding && html`<${Preview} statement=${adding} onClose=${() => setAdding(null)} onDone=${() => setQ({ ...q, s: "", sl: "", o: "", ol: "" })}/>`}
     ${gone && html`<${Preview} retract=${gone} onClose=${() => setGone(null)}/>`}</div>`;
 }
