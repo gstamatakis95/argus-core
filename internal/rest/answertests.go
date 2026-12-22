@@ -63,7 +63,8 @@ func (t testAnswerer) Answer(ctx context.Context, q answertests.Asked) (*answert
 	if err != nil {
 		return nil, err
 	}
-	req := ask.Request{Question: q.Text, World: q.AsOf, KnownAt: q.KnownAt, Mode: "rules", Models: q.Models}
+	req := ask.Request{Question: q.Text, World: q.AsOf, KnownAt: q.KnownAt, Mode: "rules", Models: q.Models,
+		RunID: q.Run, BudgetUSD: q.Budget}
 	if q.UseModel {
 		req.Mode = "model"
 	}

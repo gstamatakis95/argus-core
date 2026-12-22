@@ -200,14 +200,14 @@ func (f *follower) gone(ctx context.Context, changes []documents.Change) error {
 	if err != nil || len(rows) == len(ids) {
 		return err
 	}
+	got, err := f.b.k.SourcesRemoved(ctx, ids, c.SourceRef, c.ByKind, c.By, c.Purged)
+	if err != nil {
+		return err
+	}
 	if f.s.Gone != nil {
 		if err := f.s.Gone(ctx, ids); err != nil {
 			return err
 		}
-	}
-	got, err := f.b.k.SourcesRemoved(ctx, ids, c.SourceRef, c.ByKind, c.By, c.Purged)
-	if err != nil {
-		return err
 	}
 	for _, id := range ids {
 		if err := f.m.put(ctx, id, store.Row{"source_ref": c.SourceRef, "state": stateGone, "extracted": nil,

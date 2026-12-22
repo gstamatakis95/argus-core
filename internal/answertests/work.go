@@ -69,15 +69,28 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, erro
 	if err != nil {
 		return nil, err
 	}
+	started := time.Now()
 	got, err := s.settle(ctx, of[0], res.Question, base)
 	if err != nil {
 		if j.Attempts < j.MaxAttempts {
-			return nil, err
+			return nil, errors.Join(err, charge(hctx, st, res, got.spend))
 		}
 		slog.Error("an answer test could not be run", "run", p.Run, "result", p.Result, "error", err)
+		spend := got.spend
 		got = failed("the question could not be asked, because something failed on our side")
+		got.spend = spend
 	}
-	return nil, closeResult(hctx, st, j.Scope.Namespace, res, got, got.docs)
+	return nil, closeResult(hctx, st, of[0], res, got, started)
+}
+
+// charge adds what a failed try cost to an open result, so that the budget of the run counts it.
+func charge(ctx context.Context, st *store.Store, res *pb.Result, spend float64) error {
+	if spend == 0 {
+		return nil
+	}
+	_, err := st.Update(ctx, results, expr.And(expr.Eq("id", res.Id), expr.Eq("done", false)), "",
+		store.Row{"spend": res.SpendUsd + spend})
+	return err
 }
 
 // baseline is the verdict that the same question had in the run's baseline, unspecified when there is none.
@@ -103,13 +116,14 @@ func sameQuestion(a, b *pb.Question) bool {
 }
 
 // settle asks a question, and asks again when a model took part and the verdict differs from the baseline's: models
-// vary, so one odd answer is not yet a change. It asks until two verdicts agree, and the most frequent one counts.
+// vary, so one odd answer is not yet a change. It asks until two verdicts agree, and the most frequent one counts. With
+// an error comes an outcome that only says what was spent.
 func (s *Service) settle(ctx context.Context, run *pb.Run, q *pb.Question, base pb.Verdict) (*outcome, error) {
 	spent, tries := run.SpendUsd, []*outcome{}
 	for range maxTries {
 		got, err := s.once(ctx, run, q, spent)
 		if err != nil {
-			return nil, err
+			return &outcome{spend: spent + got.spend - run.SpendUsd}, err
 		}
 		tries, spent = append(tries, got), spent+got.spend
 		if agreed(tries) || !worthRetry(run, tries[0], base, spent) {
@@ -151,31 +165,30 @@ func most(tries []*outcome) *outcome {
 	return best
 }
 
-// once asks a question one time and grades the answer.
+// once asks a question one time and grades the answer. When the budget is spent the answer is worded by rules, which is
+// free and cites the same facts, so the checks without a model go on. With an error comes what was spent until then.
 func (s *Service) once(ctx context.Context, run *pb.Run, q *pb.Question, spent float64) (*outcome, error) {
 	out, broke := &outcome{}, spent >= run.BudgetUsd
 	if asks(q.Checks) {
-		if run.UseModel && broke {
-			return failed("the budget of the run was spent"), nil
-		}
-		in := Asked{Text: q.Text, AsOf: q.AsOf, UseModel: run.UseModel, Models: run.Models, KnownAt: knownAt(run)}
+		in := Asked{Text: q.Text, AsOf: q.AsOf, UseModel: run.UseModel && !broke, Models: run.Models,
+			KnownAt: knownAt(run), Run: run.Id, Budget: run.BudgetUsd}
 		r, err := s.Answerer.Answer(ctx, in)
 		if errors.Is(err, ErrInvalid) {
 			return failed(err.Error()), nil
 		}
 		if err != nil {
-			return nil, err
+			return out, err
 		}
 		out.answer, out.docs, out.spend = r.Answer, r.Docs, r.SpendUSD
 		out.checks = append(out.checks, plainChecks(q.Checks, r.Answer)...)
 		if err := s.byModel(ctx, run, q, out, spent+r.SpendUSD); err != nil {
-			return nil, err
+			return out, err
 		}
 	}
 	if q.Checks.GetSparql() != nil {
 		c, err := s.sparql(ctx, run, q)
 		if err != nil {
-			return nil, err
+			return out, err
 		}
 		out.checks = append(out.checks, c)
 	}

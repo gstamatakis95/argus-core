@@ -7,10 +7,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
@@ -264,6 +267,7 @@ func TestChecks(t *testing.T) {
 		{&pb.Checks{Unknown: true}, pb.Verdict_VERDICT_WRONG},
 		{query("q", "b", "a", "a"), pb.Verdict_VERDICT_RIGHT},
 		{query("q", "a"), pb.Verdict_VERDICT_WRONG},
+		{query("q", "a", "b|c"), pb.Verdict_VERDICT_WRONG},
 		{query("broken", "a"), pb.Verdict_VERDICT_NOT_GRADED},
 		{&pb.Checks{Answer: "Summit"}, pb.Verdict_VERDICT_NOT_GRADED},
 		{&pb.Checks{Answer: "Summit", Facts: []*pb.Fact{{Value: "Apex"}}}, pb.Verdict_VERDICT_WRONG},
@@ -315,7 +319,9 @@ func TestTarget(t *testing.T) {
 	if rs[0].Verdict != pb.Verdict_VERDICT_RIGHT || rs[0].SpendUsd != 0.1 || rs[0].Tries != 1 {
 		t.Fatalf("result %v", rs[0])
 	}
-	for _, m := range []*pb.StartRunRequest{{DatasetId: id, Namespace: "No Such!"}, {DatasetId: id, BudgetUsd: -1}} {
+	for _, m := range []*pb.StartRunRequest{{DatasetId: id, Namespace: "No Such!"}, {DatasetId: id, BudgetUsd: -1},
+		{DatasetId: id, BudgetUsd: math.NaN()}, {DatasetId: id, BudgetUsd: math.Inf(1)},
+		{DatasetId: id, BudgetUsd: 101}} {
 		_, err := l.s.StartRun(l.ctx, scope.Default, m)
 		l.is(err, ErrInvalid)
 	}
@@ -405,7 +411,7 @@ func TestFailures(t *testing.T) {
 	}
 	ok[int](l)(l.s.Home.Update(l.ctx, runs, expr.Eq("id", lost.Id), "",
 		store.Row{"created_at": "2026-01-01T00:00:00.000000+00:00"}))
-	if got := ok[*pb.Run](l)(l.s.Run(l.ctx, "default", lost.Id)); got.State != pb.RunState_RUN_STATE_DONE {
+	if got := ok[[]*pb.Run](l)(l.s.Runs(l.ctx, "default", id, 0)); got[len(got)-1].State != pb.RunState_RUN_STATE_DONE {
 		t.Fatalf("never closed %v", got)
 	}
 }
@@ -496,3 +502,151 @@ func TestSight(t *testing.T) {
 
 // second is the error of a pair.
 func second[T any](_ T, err error) error { return err }
+
+// TestSpaced covers that the spaces around the values of a row do not matter.
+func TestSpaced(t *testing.T) {
+	got := spaced([]string{"b|c", "a", "b  |c", "b | c"})
+	if !slices.Equal(got, []string{"a", "b | c"}) {
+		t.Fatalf("rows %q", got)
+	}
+}
+
+// TestSpend covers a budget that counts failed tries, and the answers by rules once it is spent.
+func TestSpend(t *testing.T) {
+	l := newLab(t)
+	l.f.reply = func(q Asked) (*Reply, error) {
+		r, err := summit(q)
+		if q.UseModel {
+			r.SpendUSD, r.Answer.Writer = 0.5, "model"
+		}
+		return r, err
+	}
+	good := l.f.grade
+	l.f.grade = func(s Sheet) (*Marks, error) {
+		if l.f.graded == 1 {
+			return nil, errors.New("the model is down")
+		}
+		return good(s)
+	}
+	q := func() *pb.Question {
+		return &pb.Question{Text: "q", Checks: &pb.Checks{Answer: "Summit", Facts: []*pb.Fact{{Value: "Summit"}}}}
+	}
+	id := l.dataset(q(), q())
+	run, rs := l.run(&pb.StartRunRequest{DatasetId: id, UseModel: true, Grade: true, BudgetUsd: 0.6})
+	free := 0
+	for _, a := range l.f.asked {
+		if !a.UseModel {
+			free++
+		}
+	}
+	if len(l.f.asked) != 3 || free != 1 || l.f.asked[0].Run != run.Id || l.f.asked[0].Budget != 0.6 {
+		t.Fatalf("asked %+v", l.f.asked)
+	}
+	for _, x := range rs {
+		if x.Checks[0].Verdict != pb.Verdict_VERDICT_RIGHT || !strings.Contains(x.Checks[1].Reason, "budget") {
+			t.Fatalf("checked %v", x)
+		}
+	}
+	if run.SpendUsd != 1 {
+		t.Fatalf("spent %v", run.SpendUsd)
+	}
+	l.f.grade = func(Sheet) (*Marks, error) { return nil, errors.New("the model is down") }
+	run, _ = l.run(&pb.StartRunRequest{DatasetId: l.dataset(q()), UseModel: true, Grade: true, BudgetUsd: 100})
+	if run.SpendUsd != 2.5 {
+		t.Fatalf("five failed tries cost %v", run.SpendUsd)
+	}
+}
+
+// TestEraseUnderWay covers a source that is deleted while a question that quotes it is being answered.
+func TestEraseUnderWay(t *testing.T) {
+	l := newLab(t)
+	l.f.reply = func(q Asked) (*Reply, error) {
+		if err := l.s.Erase(l.ctx, scope.Default, []string{"doc_1"}); err != nil {
+			return nil, err
+		}
+		return summit(q)
+	}
+	id := l.dataset(expects("q"))
+	_, rs := l.run(&pb.StartRunRequest{DatasetId: id, Grade: true})
+	if a := rs[0].Answer; !a.Erased || a.Text != "" || len(a.Citations) != 0 || rs[0].Checks[0].Reason != "" ||
+		rs[0].Verdict != pb.Verdict_VERDICT_RIGHT {
+		t.Fatalf("kept %v", rs[0])
+	}
+	l.f.reply = summit
+	if _, rs = l.run(&pb.StartRunRequest{DatasetId: id, Namespace: "sales"}); rs[0].Answer.Erased {
+		t.Fatal("another namespace lost its words")
+	}
+	ok[int](l)(l.s.Home.Update(l.ctx, removed, expr.Eq("doc_id", "doc_1"), "",
+		store.Row{"created_at": "2026-01-01T00:00:00.000000+00:00"}))
+	if _, rs = l.run(&pb.StartRunRequest{DatasetId: id}); rs[0].Answer.Erased {
+		t.Fatal("a source that came back is still erased")
+	}
+	past := &pb.StartRunRequest{DatasetId: id, KnownAt: timestamppb.New(time.Now().Add(-time.Hour))}
+	if _, rs = l.run(past); !rs[0].Answer.Erased {
+		t.Fatal("a run over the past brought back a deleted source")
+	}
+}
+
+// TestHiddenResult covers a dataset whose only hidden part is an old result.
+func TestHiddenResult(t *testing.T) {
+	l := newLab(t)
+	secret := expects("about the deal")
+	secret.About = "deals"
+	id := l.dataset(expects("open"), secret)
+	_, rs := l.run(&pb.StartRunRequest{DatasetId: id})
+	ok[int](l)(l.s.DeleteQuestions(l.ctx, "default", id, []string{rs[1].Question.Id}, nil))
+	_, _, err := l.s.DeleteDataset(access.WithAuthorizer(l.ctx, only{"default"}), "default", id, nil)
+	l.is(err, ErrForbidden)
+	if _, _, err := l.s.DeleteDataset(l.ctx, "default", id, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// reader is an authorizer that lets nobody review in the namespace it names.
+type reader string
+
+// Check refuses review.decide in the namespace.
+func (n reader) Check(_ context.Context, _ access.Principal, action string, r access.Resource) (bool, string, error) {
+	return action != access.ReviewDecide || r.Namespace != string(n), "", nil
+}
+
+// TestReviewers covers that stopping and correcting need the right to review where the run asked.
+func TestReviewers(t *testing.T) {
+	l := newLab(t)
+	run, rs := l.run(&pb.StartRunRequest{DatasetId: l.dataset(expects("q")), Namespace: "sales"})
+	ctx := access.WithAuthorizer(l.ctx, reader("sales"))
+	l.is(second(l.s.Cancel(ctx, "default", run.Id)), ErrForbidden)
+	l.is(second(l.s.Correct(ctx, "default", &pb.CorrectVerdictRequest{ResultId: rs[0].Id,
+		Verdict: pb.Verdict_VERDICT_RIGHT})), ErrForbidden)
+	ok[*pb.Run](l)(l.s.Run(ctx, "default", run.Id))
+}
+
+// fullQueue is a queue that takes one job and then no more.
+type fullQueue struct {
+	jobs.Store
+	n int
+}
+
+// Enqueue refuses the second job.
+func (f *fullQueue) Enqueue(ctx context.Context, sc scope.Scope, j jobs.Job) (int64, error) {
+	if f.n++; f.n > 1 {
+		return 0, errors.New("the queue is down")
+	}
+	return f.Store.Enqueue(ctx, sc, j)
+}
+
+// TestHalfQueued covers a run whose questions could not all be queued: nothing of it stays.
+func TestHalfQueued(t *testing.T) {
+	l := newLab(t)
+	id := l.dataset(expects("one"), expects("two"))
+	real := l.s.Jobs
+	l.s.Jobs = &fullQueue{Store: real}
+	if _, err := l.s.StartRun(l.ctx, scope.Default, &pb.StartRunRequest{DatasetId: id}); err == nil {
+		t.Fatal("started")
+	}
+	l.s.Jobs = real
+	l.work()
+	if rs := ok[[]*pb.Run](l)(l.s.Runs(l.ctx, "default", id, 0)); len(rs) != 0 || len(l.f.asked) != 0 {
+		t.Fatalf("left %v, asked %d", rs, len(l.f.asked))
+	}
+}
