@@ -96,8 +96,19 @@ func Route(ctx context.Context) string {
 	return routeName(rpc.RouteOf(ctx))
 }
 
+// methodName is a request's method for a metric: a caller may send any word, so one HTTP does not define is "other".
+func methodName(method string) string {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete,
+		http.MethodOptions, http.MethodConnect, http.MethodTrace:
+		return method
+	}
+	return "other"
+}
+
 // finish reports one answered request.
 func finish(method, route, id string, code int, start time.Time, accessLog bool) {
+	method = methodName(method)
 	tags := map[string]string{"route": route, "method": method, "status_class": strconv.Itoa(code/100) + "xx"}
 	telemetry.Count("argus.http.requests", 1, tags)
 	telemetry.Timed("argus.http.latency", start, tags)
