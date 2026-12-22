@@ -1,0 +1,20 @@
+# docs/24-reasoner.md: How the engine is checked
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+W: "random small world\nwho is in what, what links to what"
+S: "random statements\ntrue in that world"
+E: "this engine"
+H: "HermiT\ncomplete OWL 2 DL reasoner,\nno shared code"
+A: "every yes is true in the world\nevery no is false in the world"
+P: "every proof gives the same answer\nfrom its own statements alone"
+C: "every yes is a yes for HermiT\nand the ones missed are counted"
+W -> S
+S -> E
+S -> H
+E -> A
+E -> P
+E -> C
+H -> C

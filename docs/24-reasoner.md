@@ -1,0 +1,81 @@
+# 24. The reasoner
+
+The reasoner answers questions over a namespace's ontology: "is A a kind of B", "is A a component of B", "why", "why not" and "what would this change". Every answer comes from rules, with a proof. No question calls a model, so it works in a namespace that has models switched off.
+
+It is phase 2 of the ontology registry ([23](23-go-port.md)). The code is in `internal/reasoner`, the contract in `proto/argus/reasoner/v1/reasoner.proto`.
+
+[![Diagram: Where the reasoner sits](diagrams/24-reasoner/01-where.svg)](diagrams/24-reasoner/01-where.d2)
+
+It reasons over three things:
+
+- **The ontology**, read from the registry: classes, their hierarchy and disjointness, relations with their domains, ranges and opposites.
+- **Statements** that people and agents add here: part-whole relations, a second parent, restrictions, chains of relations, keys, facts about individuals. They have their own table; the ontology is not changed.
+- **The knowledge graph**, only for questions that name an entity: the entity and the facts within 3 steps of it (at most 500 entities).
+
+## Partial statements
+
+"Engine component of Car" is a complete statement here, even when none of the three names is in the ontology. A name can be an id, a label or an alias, in any case. A name that nothing else has becomes a term of its own, and a name that means two elements is refused with both ids.
+
+```bash
+curl -H 'content-type: application/json' localhost:8080/argus.reasoner.v1.ReasonerService/Assert -d '{
+  "statements": [
+    {"partOf": {"part": "Piston", "whole": "Engine", "relation": "component of"}},
+    {"partOf": {"part": "Engine", "whole": "Car"}}
+  ]}'
+```
+
+[![Diagram: Adding a statement](diagrams/24-reasoner/04-assert.svg)](diagrams/24-reasoner/04-assert.d2)
+
+The answer lists what follows now and did not before, what no longer follows, the new terms, and any contradiction. A change that brings a contradiction is refused as a whole, unless the request says `POLICY_ACCEPT_ALL`. `dryRun` gives the same answer and writes nothing.
+
+`Retract` ends a statement in transaction time. A question with an earlier `knownAt` still sees it, and `validAt` picks the statements whose validity covers that day.
+
+## Questions
+
+```bash
+curl -H 'content-type: application/json' localhost:8080/argus.reasoner.v1.ReasonerService/IsPartOf \
+  -d '{"part": "Piston", "whole": "Vehicle"}'
+```
+
+[![Diagram: Three answers](diagrams/24-reasoner/03-answers.svg)](diagrams/24-reasoner/03-answers.d2)
+
+| Call | Question |
+| --- | --- |
+| `IsA` | Is every A a B? Is this entity a B? |
+| `IsPartOf` | Is A part of B, for two classes, two entities or one of each? `relation` narrows it to one kind, such as "component of". `reading` in the answer says how it was read: `every` (every A is part of some B), `instance`, or `whole_has` (every B has an A as a part). |
+| `Ask` | Does any one statement follow? |
+| `Explain` | Every independent reason, each with the fewest statements it needs |
+| `WhyNot` | Single statements that would make it follow, the ones with the fewest side effects first. Each has been tried, and none brings a contradiction. |
+| `Describe` | Everything that follows about one term |
+| `Consistency` | Contradictions, and classes that can have no instance. It covers the ontology and the added statements, not the whole graph. |
+
+"Not known" is an answer of its own. A missing statement never counts as a no.
+
+A proof reads from the conclusion down to statements, each step with its rule in plain words:
+
+[![Diagram: A proof](diagrams/24-reasoner/02-proof.svg)](diagrams/24-reasoner/02-proof.d2)
+
+Two relations are always there: "part of", which can be followed step by step, and its opposite "has part". A relation used in a part-whole statement becomes a kind of "part of". It does not become transitive itself: "component of" can be followed only when somebody states that it can.
+
+## What the rules cover
+
+Classes use the OWL 2 EL rules and individuals the OWL 2 RL rules. A class expression that the rules cannot use where it stands is refused, never ignored.
+
+| Supported | Not supported |
+| --- | --- |
+| subclass, equivalent and disjoint classes, and, some, has value | "or" on the right-hand side of a stated subclass |
+| or (left-hand side); only, not, at most 0 or 1 (right-hand side) | at most 2 or more, at least 2 or more, exactly |
+| kinds, chains and opposites of relations; transitive, symmetric, asymmetric, irreflexive, functional; domains, ranges, keys | arithmetic on values, SPARQL |
+
+- **It never says yes without a proof, but it can miss a yes.** The rules are not complete for every mix of the forms above. In the comparison below they missed about 1 in 80, all of them in statements that mix "only" or "at most" with existence.
+- **Cardinalities and keys of the ontology are not used as rules.** As rules they would make two entities one wherever extraction found a value too many. `Validate` checks them instead.
+
+## How it is checked
+
+[![Diagram: How the engine is checked](diagrams/24-reasoner/05-checks.svg)](diagrams/24-reasoner/05-checks.d2)
+
+- **Random worlds** (every test run): 1,500 small made-up worlds, 9 statements that are true in each, 12 questions each. Nothing false in a world may follow from its statements, and every proof must stand on its own statements.
+- **HermiT** (by hand, it needs Java): 960 worlds of random statements. All 813 conclusions this engine drew are conclusions of HermiT too, and HermiT drew 10 more. `ARGUS_TEST_HERMIT=/path/to/HermiT.jar go test -run HermiT ./internal/reasoner/engine` runs a quarter of that; the jar is in the Python package owlready2.
+- **Speed**: building the model of 10,000 classes with 13,000 statements takes about 50 ms on one core. Models are kept by their statements, so the same question again only reads the statements.
+
+Not done yet: comparison with ELK on a large published ontology, the W3C test suites, SHACL validation over what follows, and reading an OWL file in.

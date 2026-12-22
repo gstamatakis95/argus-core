@@ -14,6 +14,7 @@ core: "argus-core (this repository)" {
   F: "Features: 06 Workbench, 08 Team curation,\n11 Knowledge passes, 15 to 21"
   U: "usage, configuration"
   G: "23 Go port\ndomains, gRPC, kit, job queue"
+  Q: "24 Reasoner\nis a, is part of, why, why not"
   X: "archive/, 22 Neo4j: history" {class: muted}
   S -> A: "algorithm choices"
   E -> S: "single source of gates"
@@ -21,6 +22,7 @@ core: "argus-core (this repository)" {
   A -> I: "as built"
   T -> F: "both time axes"
   G -> F: "ports, same behaviour"
+  G -> Q: "phase 2 of the registry"
 }
 platform: "argus-platform" {
   O: "00 Design overview"

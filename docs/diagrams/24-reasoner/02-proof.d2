@@ -1,0 +1,19 @@
+# docs/24-reasoner.md: A proof
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: up
+A: "stated\nevery piston is component of some engine"
+B: "stated\nevery engine is part of some car"
+C: "from the ontology\nevery car is a vehicle"
+T: "always there\n\"part of\" can be followed step by step"
+A1: "every piston is part of some engine\n(component of is a kind of part of)"
+AB: "every piston is part of some car"
+Y: "yes: every piston is part of some vehicle" {class: accent-2}
+A -> A1
+A1 -> AB
+B -> AB
+T -> AB
+AB -> Y
+C -> Y
