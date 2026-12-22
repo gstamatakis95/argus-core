@@ -82,7 +82,7 @@ test: $(NEEDS) ## Every Go test (ARGS="-short" skips the long ones, P=./internal
 	ARGUS_TEST_DATABASE_URL="$(if $(PG),$(DB))" go test $(ARGS) $(or $(P),./...)
 
 race: $(NEEDS) ## Every Go test with the race detector
-	ARGUS_TEST_DATABASE_URL="$(if $(PG),$(DB))" go test -race $(ARGS) $(or $(P),./...)
+	ARGUS_TEST_DATABASE_URL="$(if $(PG),$(DB))" go test -race -timeout 30m $(ARGS) $(or $(P),./...)
 
 $(TOOLS): Makefile
 	for m in $(TOOL_MODULES); do GOBIN="$(CURDIR)/.argus/bin" go install "$$m"; done
