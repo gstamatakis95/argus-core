@@ -61,7 +61,7 @@ The strongest recent pattern is extract openly first, then canonicalize against 
 
 What none of them do well, and where our design has to add something: entity resolution across documents (EDC lists it as a limitation), hierarchy (is-a) induction, and durable human edits.
 
-Two 2026 papers that the [architecture doc](https://claude.ai/artifact/8Yamxr1exRUpgG9oYx8wAi) builds on belong in this family. [SCOPE and SCION (ICML 2026)](https://arxiv.org/pdf/2607.21610) is a schema-induction benchmark over 24 public extraction datasets plus a reference pipeline whose LLM calls may only pick from mined candidates and must cite evidence: literal edge F1 0.75 against 0.68 for an LLM-only baseline on the same model. [AutoOntic (2026 preprint)](https://arxiv.org/pdf/2611.15467) covers the hierarchy gap: it orders types by a generality score, inserts each top-down with LLM parent and child checks into a single-parent forest, and sets domain and range to the lowest common ancestor of observed types.
+Two 2026 papers that the [architecture doc](03-architecture.md) builds on belong in this family. [SCOPE and SCION (ICML 2026)](https://arxiv.org/pdf/2607.21610) is a schema-induction benchmark over 24 public extraction datasets plus a reference pipeline whose LLM calls may only pick from mined candidates and must cite evidence: literal edge F1 0.75 against 0.68 for an LLM-only baseline on the same model. [AutoOntic (2026 preprint)](https://arxiv.org/pdf/2611.15467) covers the hierarchy gap: it orders types by a generality score, inserts each top-down with LLM parent and child checks into a single-parent forest, and sets domain and range to the lowest common ancestor of observed types.
 
 ## Entity and relation extraction, entity resolution
 
@@ -162,7 +162,7 @@ The left column runs per document. The right column is the ontology loop that ru
 
 Evaluate four things separately, each against a fixed gold set and with hard pass or fail gates: the ontology (TBox), the instances (ABox), entity resolution, and the human-in-the-loop contract. All targets below are proposed starting gates, not numbers from the literature. Calibrate them once the gold set's inter-annotator agreement is known, since that agreement is the ceiling.
 
-The project's dedicated [formal evaluation criteria doc](https://claude.ai/artifact/AfTpZnqvtcjXtPfkyFdvry) is the authority on metrics and gates, this section is the literature view of the same question, and its gates were aligned to that doc on 15 December 2026.
+The project's dedicated [formal evaluation criteria doc](02-evaluation-criteria.md) is the authority on metrics and gates, this section is the literature view of the same question, and its gates were aligned to that doc on 15 December 2026.
 
 **Gold set and benchmarks**
 
