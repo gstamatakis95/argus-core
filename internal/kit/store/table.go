@@ -1,34 +1,34 @@
 // Table definitions. The SQL migration of a domain is the schema; a Table tells the store how to read, version and
-// snapshot it: its columns and their kinds, its key, and which columns are hashed or dropped in versions.
+// snapshot it: its columns and their kinds, its key, the values a new row starts
+// with, and which columns are hashed or dropped in versions.
 
 package store
 
 import (
 	"context"
 	"slices"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
 )
 
 // ColType is the kind of value a column holds.
-type ColType int
+type ColType = db.ColType
 
+// The kinds of column.
 const (
-	// Text is a text column (strings and ISO-8601 times).
-	Text ColType = iota
-	// Integer is a bigint column.
-	Integer
-	// Real is a double precision column.
-	Real
-	// Boolean is a boolean column.
-	Boolean
-	// JSON is a jsonb column.
-	JSON
+	Text    = db.Text
+	Integer = db.Integer
+	Real    = db.Real
+	Boolean = db.Boolean
+	JSON    = db.JSON
+	Time    = db.Time
 )
 
 // Column is one column of a table.
-type Column struct {
-	Name string
-	Type ColType
-}
+type Column = db.Column
+
+// Query selects rows: a filter, sort keys, a limit (0 is none) and the columns to return (empty is all).
+type Query = db.Query
 
 // ValidFunc derives the valid interval of a row that does not state one.
 type ValidFunc func(ctx context.Context, s *Store, r Row, tx string) (from, to string)
@@ -46,6 +46,15 @@ type Table struct {
 	ValidOf     ValidFunc
 	SnapshotFix func(Row)
 	IDPrefix    string
+	Defaults    Row
+	Index       []string
+	Unique      [][]string
+}
+
+// Spec describes the table to a database adapter.
+func (t *Table) Spec() *db.Table {
+	return &db.Table{Name: t.Name, Columns: t.Columns, Key: t.KeyCol(), Serial: t.Serial, Index: t.Index,
+		Unique: t.Unique}
 }
 
 // Has tells whether the table has a column.
@@ -72,16 +81,6 @@ func (t *Table) prefix() string {
 		return t.IDPrefix
 	}
 	return t.Name[:min(3, len(t.Name))]
-}
-
-// colType returns the kind of a column, Text when unknown.
-func (t *Table) colType(col string) ColType {
-	for _, c := range t.Columns {
-		if c.Name == col {
-			return c.Type
-		}
-	}
-	return Text
 }
 
 // names lists the column names.

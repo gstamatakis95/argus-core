@@ -25,20 +25,24 @@ func Migrations() fs.FS {
 }
 
 // Documents holds one row per revision of a source, with its canonical text body.
-var Documents = &store.Table{Name: "documents", Hashed: []string{"body"}, ValidOf: docOwnValid, Columns: store.Cols(
-	"id", store.Text, "source_type", store.Text, "source_ref", store.Text, "title", store.Text,
-	"revision", store.Integer, "body", store.Text, "meta", store.JSON, "status", store.Text, "created_at", store.Text)}
+var Documents = &store.Table{Name: "documents", Hashed: []string{"body"}, ValidOf: docOwnValid,
+	Defaults: store.Row{"revision": 1, "status": "chunked"},
+	Unique:   [][]string{{"source_ref", "revision"}}, Columns: store.Cols(
+		"id", store.Text, "source_type", store.Text, "source_ref", store.Text, "title", store.Text,
+		"revision", store.Integer, "body", store.Text, "meta", store.JSON, "status", store.Text, "created_at",
+		store.Text)}
 
 // Segments are the speaker turns, page sections and tables of a document, as offsets into its body.
-var Segments = &store.Table{Name: "segments", ValidOf: docValid, Columns: store.Cols(
+var Segments = &store.Table{Name: "segments", ValidOf: docValid, Index: []string{"doc_id"}, Columns: store.Cols(
 	"id", store.Text, "doc_id", store.Text, "idx", store.Integer, "start", store.Integer, "end", store.Integer,
 	"kind", store.Text, "speaker", store.Text, "role", store.Text, "heading", store.Text, "t_start", store.Text,
 	"meta", store.JSON)}
 
 // Chunks are the spans of a document that extraction reads one at a time.
-var Chunks = &store.Table{Name: "chunks", Hashed: []string{"text"}, ValidOf: docValid, Columns: store.Cols(
-	"id", store.Text, "doc_id", store.Text, "idx", store.Integer, "start", store.Integer, "end", store.Integer,
-	"text", store.Text)}
+var Chunks = &store.Table{Name: "chunks", Hashed: []string{"text"}, ValidOf: docValid,
+	Index: []string{"doc_id"}, Columns: store.Cols(
+		"id", store.Text, "doc_id", store.Text, "idx", store.Integer, "start", store.Integer, "end", store.Integer,
+		"text", store.Text)}
 
 // PIIMap maps each redaction token of a document to the value it replaced. The value never reaches the version
 // log.

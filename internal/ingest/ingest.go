@@ -17,6 +17,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -58,7 +59,7 @@ func notFound(id string) error {
 // Options are the ports and settings of the domain. Every one may be left out.
 type Options struct {
 	Blobs     blob.Store  // where dropped files wait until they are read
-	Jobs      *db.DB      // the job queue (argus_ops) the reading runs on
+	Jobs      jobs.Store  // the work queue the reading runs on
 	Derived   DerivedData // the knowledge domain, for revisions, counts and deletions
 	Extractor Extractor   // discovery and population after a file is read
 	Redactor  Redactor    // RegexRedactor when nil
@@ -73,7 +74,7 @@ type Ingest struct {
 }
 
 // Open makes the ingest domain over its database for one scope.
-func Open(ctx context.Context, d *db.DB, s scope.Scope, o Options) (*Ingest, error) {
+func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Ingest, error) {
 	st, err := store.Open(ctx, d, s, Tables...)
 	if err != nil {
 		return nil, err

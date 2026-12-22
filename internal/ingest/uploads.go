@@ -167,7 +167,7 @@ func (g *Ingest) enqueue(ctx context.Context, key string, p payload) error {
 	if err != nil {
 		return err
 	}
-	_, err = jobs.Enqueue(ctx, g.o.Jobs, g.st.Scope(), jobs.Job{Kind: JobKind, Payload: raw, BlobKey: key,
+	_, err = g.o.Jobs.Enqueue(ctx, g.st.Scope(), jobs.Job{Kind: JobKind, Payload: raw, BlobKey: key,
 		DedupeKey: p.Upload})
 	return err
 }

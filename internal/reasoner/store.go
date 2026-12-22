@@ -7,16 +7,17 @@ package reasoner
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"io/fs"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 )
 
@@ -35,76 +36,107 @@ func Migrations() fs.FS {
 	return sub
 }
 
-// Store keeps statements in Postgres.
+// statements is the table: seq numbers the rows in the order they were written.
+var statements = &db.Table{Name: "statements", Key: "id", Index: []string{"seq"}, Columns: []db.Column{
+	{Name: "id"}, {Name: "seq", Type: db.Integer}, {Name: "body", Type: db.JSON}, {Name: "valid_from", Type: db.Time},
+	{Name: "valid_to", Type: db.Time}, {Name: "recorded_at", Type: db.Time}, {Name: "retracted_at", Type: db.Time},
+	{Name: "author_kind"}, {Name: "author"}, {Name: "retracted_by"}}}
+
+// Store keeps statements.
 type Store struct {
-	DB *db.DB
+	DB db.DB
 }
 
-// At returns the statements that hold at a point: valid at valid_at and known at known_at, both now when unset.
-func (s *Store) At(ctx context.Context, sc scope.Scope, at *commonv1.TimePoint) ([]*reasonerv1.Statement, error) {
+// read returns the statements a filter keeps, in the order they were written.
+func (s *Store) read(ctx context.Context, sc scope.Scope, where expr.Expr) ([]*reasonerv1.Statement, error) {
 	var out []*reasonerv1.Statement
-	err := s.DB.InTx(ctx, sc, func(ctx context.Context, tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT id, body::text, valid_from, valid_to, recorded_at, retracted_at,
-			coalesce(author_kind, ''), coalesce(author, '') FROM statements
-			WHERE tenant = $1 AND namespace = $2
-			AND (valid_from IS NULL OR valid_from <= coalesce($3, clock_timestamp()))
-			AND (valid_to IS NULL OR valid_to > coalesce($3, clock_timestamp()))
-			AND recorded_at <= coalesce($4, clock_timestamp()) AND (retracted_at IS NULL OR retracted_at > $4)
-			ORDER BY seq`, sc.Tenant, sc.Namespace, instant(at.GetValidAt()), instant(at.GetKnownAt()))
+	err := s.DB.InTx(ctx, sc, func(ctx context.Context, tx db.Tx) error {
+		rows, err := tx.Select(ctx, statements, db.Query{Where: where, Order: []expr.Order{expr.Asc("seq")}})
 		if err != nil {
 			return err
 		}
-		out, err = pgx.CollectRows(rows, scanStatement)
-		return err
+		for _, r := range rows {
+			st, err := fromRow(r)
+			if err != nil {
+				return err
+			}
+			out = append(out, st)
+		}
+		return nil
 	})
 	return out, err
 }
 
-// instant is a timestamp as a query argument, nil when unset.
-func instant(ts *timestamppb.Timestamp) *time.Time {
+// At returns the statements that hold at a point: valid at valid_at (now when unset) and known at known_at (what is
+// known by now when unset).
+func (s *Store) At(ctx context.Context, sc scope.Scope, at *commonv1.TimePoint) ([]*reasonerv1.Statement, error) {
+	valid := time.Now()
+	if v := at.GetValidAt(); v != nil {
+		valid = v.AsTime()
+	}
+	known := expr.IsNull("retracted_at")
+	if k := at.GetKnownAt(); k != nil {
+		known = expr.And(expr.Le("recorded_at", k.AsTime()),
+			expr.Or(expr.IsNull("retracted_at"), expr.Gt("retracted_at", k.AsTime())))
+	}
+	return s.read(ctx, sc, expr.And(expr.Or(expr.IsNull("valid_from"), expr.Le("valid_from", valid)),
+		expr.Or(expr.IsNull("valid_to"), expr.Gt("valid_to", valid)), known))
+}
+
+// Live returns the statements with these ids that are not retracted, whatever their valid time.
+func (s *Store) Live(ctx context.Context, sc scope.Scope, ids []string) ([]*reasonerv1.Statement, error) {
+	return s.read(ctx, sc, expr.And(expr.In("id", ids...), expr.IsNull("retracted_at")))
+}
+
+// instant is a timestamp as a value of a time column, nil when unset.
+func instant(ts *timestamppb.Timestamp) any {
 	if ts == nil {
 		return nil
 	}
-	t := ts.AsTime()
-	return &t
+	return ts.AsTime()
 }
 
-// stamp is a time read from the database as a message, nil when unset.
-func stamp(t *time.Time) *timestamppb.Timestamp {
-	if t == nil {
+// stamp is a time column's value as a message, nil when unset.
+func stamp(v any) *timestamppb.Timestamp {
+	t, ok := v.(time.Time)
+	if !ok {
 		return nil
 	}
-	return timestamppb.New(*t)
+	return timestamppb.New(t)
 }
 
-// scanStatement reads one row of statements.
-func scanStatement(row pgx.CollectableRow) (*reasonerv1.Statement, error) {
-	var id, body, kind, who string
-	var from, to, retracted *time.Time
-	var recorded time.Time
-	if err := row.Scan(&id, &body, &from, &to, &recorded, &retracted, &kind, &who); err != nil {
+// text is a text column's value, empty when unset.
+func text(v any) string {
+	s, _ := v.(string)
+	return s
+}
+
+// fromRow reads one row of statements.
+func fromRow(r db.Row) (*reasonerv1.Statement, error) {
+	body, err := json.Marshal(r["body"])
+	if err != nil {
 		return nil, err
 	}
 	st := &reasonerv1.Statement{}
-	if err := protojson.Unmarshal([]byte(body), st); err != nil {
+	if err := protojson.Unmarshal(body, st); err != nil {
 		return nil, err
 	}
-	st.Id, st.RecordedAt, st.RetractedAt = id, timestamppb.New(recorded), stamp(retracted)
-	if from != nil || to != nil {
-		st.Validity = &commonv1.Validity{From: stamp(from), To: stamp(to)}
+	st.Id, st.RecordedAt, st.RetractedAt = text(r["id"]), stamp(r["recorded_at"]), stamp(r["retracted_at"])
+	if r["valid_from"] != nil || r["valid_to"] != nil {
+		st.Validity = &commonv1.Validity{From: stamp(r["valid_from"]), To: stamp(r["valid_to"])}
 	}
 	if st.Provenance == nil {
 		st.Provenance = &commonv1.Provenance{}
 	}
-	st.Provenance.Author = &commonv1.Author{Kind: commonv1.AuthorKind(commonv1.AuthorKind_value[kind]), Id: who}
+	st.Provenance.Author = &commonv1.Author{Kind: commonv1.AuthorKind(
+		commonv1.AuthorKind_value[text(r["author_kind"])]), Id: text(r["author"])}
 	return st, nil
 }
 
 // Change runs fn alone among the changes of a scope, in one transaction.
 func (s *Store) Change(ctx context.Context, sc scope.Scope, fn func(ctx context.Context) error) error {
-	return s.DB.InTx(ctx, sc, func(ctx context.Context, tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('reasoner'), hashtext($1))",
-			sc.Key()); err != nil {
+	return s.DB.InTx(ctx, sc, func(ctx context.Context, tx db.Tx) error {
+		if err := tx.Lock(ctx, "reasoner\x1f"+sc.Key(), false); err != nil {
 			return err
 		}
 		return fn(ctx)
@@ -113,55 +145,48 @@ func (s *Store) Change(ctx context.Context, sc scope.Scope, fn func(ctx context.
 
 // Add writes statements, which must have ids, and stamps them with the time they were recorded.
 func (s *Store) Add(ctx context.Context, sc scope.Scope, sts []*reasonerv1.Statement, by *commonv1.Author) error {
-	return s.DB.InTx(ctx, sc, func(ctx context.Context, tx pgx.Tx) error {
-		for _, st := range sts {
-			body, err := protojson.Marshal(&reasonerv1.Statement{Axiom: st.GetAxiom(), Provenance: st.GetProvenance()})
+	return s.Change(ctx, sc, func(ctx context.Context) error {
+		return s.DB.InTx(ctx, sc, func(ctx context.Context, tx db.Tx) error {
+			last, err := tx.Aggregate(ctx, statements, nil, nil, db.Agg{Fn: "max", Col: "seq"})
 			if err != nil {
 				return err
 			}
-			var at time.Time
-			err = tx.QueryRow(ctx, `INSERT INTO statements
-				(tenant, namespace, id, body, valid_from, valid_to, author_kind, author, recorded_at)
-				VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, clock_timestamp()) RETURNING recorded_at`,
-				sc.Tenant, sc.Namespace, st.GetId(), string(body), instant(st.GetValidity().GetFrom()),
-				instant(st.GetValidity().GetTo()), by.GetKind().String(), by.GetId()).Scan(&at)
-			if err != nil {
-				return err
+			seq, _ := last[0].Aggs[0].(int64)
+			rows := make([]db.Row, len(sts))
+			for i, st := range sts {
+				if rows[i], err = rowOf(st, by); err != nil {
+					return err
+				}
+				rows[i]["seq"] = seq + int64(i) + 1
 			}
-			st.RecordedAt = timestamppb.New(at)
-		}
-		return nil
+			_, err = tx.Insert(ctx, statements, statements.Names(), rows)
+			return err
+		})
 	})
+}
+
+// rowOf makes the row of a new statement and stamps the statement.
+func rowOf(st *reasonerv1.Statement, by *commonv1.Author) (db.Row, error) {
+	raw, err := protojson.Marshal(&reasonerv1.Statement{Axiom: st.GetAxiom(), Provenance: st.GetProvenance()})
+	if err != nil {
+		return nil, err
+	}
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	st.RecordedAt = timestamppb.New(at)
+	return db.Row{"id": st.GetId(), "body": json.RawMessage(raw), "valid_from": instant(st.GetValidity().GetFrom()),
+		"valid_to": instant(st.GetValidity().GetTo()), "recorded_at": at, "author_kind": by.GetKind().String(),
+		"author": by.GetId()}, nil
 }
 
 // Retract ends live statements now and returns the ids it ended.
 func (s *Store) Retract(ctx context.Context, sc scope.Scope, ids []string, by *commonv1.Author) ([]string, error) {
 	var out []string
-	err := s.DB.InTx(ctx, sc, func(ctx context.Context, tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `UPDATE statements SET retracted_at = clock_timestamp(), retracted_by = $4
-			WHERE tenant = $1 AND namespace = $2 AND id = ANY($3) AND retracted_at IS NULL RETURNING id`,
-			sc.Tenant, sc.Namespace, ids, by.GetId())
-		if err != nil {
-			return err
+	err := s.DB.InTx(ctx, sc, func(ctx context.Context, tx db.Tx) error {
+		rows, err := tx.Update(ctx, statements, expr.And(expr.In("id", ids...), expr.IsNull("retracted_at")),
+			db.Row{"retracted_at": time.Now().UTC().Truncate(time.Microsecond), "retracted_by": by.GetId()})
+		for _, r := range rows {
+			out = append(out, text(r["id"]))
 		}
-		out, err = pgx.CollectRows(rows, pgx.RowTo[string])
-		return err
-	})
-	return out, err
-}
-
-// Live returns the statements with these ids that are not retracted, whatever their valid time.
-func (s *Store) Live(ctx context.Context, sc scope.Scope, ids []string) ([]*reasonerv1.Statement, error) {
-	var out []*reasonerv1.Statement
-	err := s.DB.InTx(ctx, sc, func(ctx context.Context, tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT id, body::text, valid_from, valid_to, recorded_at, retracted_at,
-			coalesce(author_kind, ''), coalesce(author, '') FROM statements
-			WHERE tenant = $1 AND namespace = $2 AND id = ANY($3) AND retracted_at IS NULL ORDER BY seq`,
-			sc.Tenant, sc.Namespace, ids)
-		if err != nil {
-			return err
-		}
-		out, err = pgx.CollectRows(rows, scanStatement)
 		return err
 	})
 	return out, err

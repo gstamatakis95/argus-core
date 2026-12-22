@@ -1,21 +1,21 @@
-// Retrieval in Postgres: anchoring and expansion. Anchor finds the entities a query names by id, name or alias
-// (and by trigram similarity when pg_trgm is installed), in the knowledge schema of the call's tenant and
-// namespace, as currently believed. Expand walks the live facts between entities from the anchors with a
-// bitemporal recursive CTE at the query's point on both axes: the live table for now, the version log for a past
-// point, capped by hops and fan-out. Both read the knowledge domain's store, under its row-level scope wall.
+// The graph half of retrieval. Anchor finds the entities a query names by id, name or alias, as currently believed.
+// Expand walks the live facts between entities from the anchors at the query's point on both axes, capped by hops
+// and fan-out. RowGraph does both over the rows of any database. Package graphpg does them in Postgres.
 
 package search
 
 import (
 	"context"
+	"slices"
+	"sort"
 	"strings"
-	"sync"
-
-	"github.com/jackc/pgx/v5"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
 )
 
 // Anchor is one entity a query names.
@@ -34,41 +34,21 @@ type Reach struct {
 	From  map[string]string
 }
 
+// NewReach is an empty walk.
+func NewReach() *Reach {
+	return &Reach{Nodes: map[string]int{}, Facts: map[string]int{}, Path: map[string][]string{},
+		From: map[string]string{}}
+}
+
 // Graph anchors and expands in the store of record.
 type Graph interface {
 	Anchor(ctx context.Context, text string, limit int) ([]Anchor, error)
 	Expand(ctx context.Context, anchors []string, p bitemporal.Point, hops, fanOut int) (*Reach, error)
 }
 
-// PGGraph is the Postgres graph over the knowledge store.
-type PGGraph struct {
-	St    *store.Store
-	once  sync.Once
-	trgm  bool
-	trgmM sync.Mutex
-}
-
-// anchorSQL matches the query's phrases against ids, names, normalised names and aliases, and word prefixes.
-const anchorSQL = `SELECT id, name,
-  CASE WHEN id = ANY($3) THEN 1.0 WHEN lower(name) = ANY($3) OR norm = ANY($4) THEN 0.99
-       WHEN EXISTS (SELECT 1 FROM jsonb_array_elements_text(coalesce(aliases, '[]'::jsonb)) a WHERE lower(a) = ANY($3))
-       THEN 0.95 ELSE 0.6 END AS score,
-  CASE WHEN id = ANY($3) THEN 'id' WHEN lower(name) = ANY($3) OR norm = ANY($4) THEN 'name'
-       WHEN EXISTS (SELECT 1 FROM jsonb_array_elements_text(coalesce(aliases, '[]'::jsonb)) a WHERE lower(a) = ANY($3))
-       THEN 'alias' ELSE 'prefix' END AS via
-FROM entities WHERE tenant = $1 AND namespace = $2 AND status = 'active' AND (
-  id = ANY($3) OR lower(name) = ANY($3) OR norm = ANY($4)
-  OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(coalesce(aliases, '[]'::jsonb)) a WHERE lower(a) = ANY($3))
-  OR lower(name) LIKE ANY($5))
-ORDER BY score DESC, length(name) DESC, id LIMIT $6`
-
-// trgmSQL finds names similar to the whole query by trigrams.
-const trgmSQL = `SELECT id, name, similarity(lower(name), $3) AS score FROM entities
-WHERE tenant = $1 AND namespace = $2 AND status = 'active' AND similarity(lower(name), $3) >= 0.45
-ORDER BY score DESC, id LIMIT $4`
-
-// phrases are the query's word n-grams of up to four words, longest first.
-func phrases(text string) ([]string, []string, []string) {
+// Phrases are the query's word n-grams of up to four words, longest first, the same normalised, and patterns (with %
+// for anything) for the words that may anchor as the start of a word of a name.
+func Phrases(text string) (phrases, normalised, prefixes []string) {
 	words := wordRe.FindAllString(strings.ToLower(text), -1)
 	var ph, norm, likes []string
 	for n := min(4, len(words)); n >= 1; n-- {
@@ -93,153 +73,183 @@ var stopWords = map[string]bool{"the": true, "and": true, "for": true, "with": t
 	"who": true, "how": true, "are": true, "was": true, "has": true, "have": true, "does": true, "did": true,
 	"about": true, "from": true, "this": true, "that": true, "there": true, "many": true, "much": true}
 
-// Anchor finds the entities a query names.
-func (g *PGGraph) Anchor(ctx context.Context, text string, limit int) ([]Anchor, error) {
-	ph, norm, likes := phrases(text)
+// RowGraph is the graph over the rows of a store, on any database. It reads what it needs into memory, which suits
+// the amounts a person tries Argus out with.
+type RowGraph struct {
+	St *store.Store
+}
+
+// Anchor finds the entities a query names, and when it names none the ones spelled alike.
+func (g RowGraph) Anchor(ctx context.Context, text string, limit int) ([]Anchor, error) {
+	ph, norm, likes := Phrases(text)
 	if len(ph) == 0 {
 		return nil, nil
 	}
-	if likes == nil {
-		likes = []string{}
+	ents, err := g.St.RawRows(ctx, knowledge.Entities, store.Query{Where: expr.Eq("status", "active"),
+		Order: []expr.Order{expr.Asc("id")}})
+	if err != nil {
+		return nil, err
 	}
-	sc := g.St.Scope()
 	var out []Anchor
-	err := g.St.DB().InTx(ctx, sc, func(ctx context.Context, tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, anchorSQL, sc.Tenant, sc.Namespace, ph, norm, likes, limit)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-			var a Anchor
-			if err := rows.Scan(&a.ID, &a.Name, &a.Score, &a.Via); err != nil {
-				return err
-			}
+	for _, e := range ents {
+		if a, ok := anchorOf(e, ph, norm, likes); ok {
 			out = append(out, a)
 		}
-		return rows.Err()
-	})
-	if err != nil || len(out) > 0 || !g.hasTrgm(ctx) {
-		return out, err
 	}
-	return g.trigram(ctx, strings.ToLower(strings.TrimSpace(text)), limit)
-}
-
-// hasTrgm tells, once, whether pg_trgm's similarity() can be called.
-func (g *PGGraph) hasTrgm(ctx context.Context) bool {
-	g.once.Do(func() {
-		var x float64
-		err := g.St.DB().Pool.QueryRow(ctx, "SELECT similarity('a', 'a')").Scan(&x)
-		g.trgmM.Lock()
-		g.trgm = err == nil
-		g.trgmM.Unlock()
+	if len(out) == 0 {
+		out = alike(ents, strings.ToLower(strings.TrimSpace(text)))
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Score != out[j].Score {
+			return out[i].Score > out[j].Score
+		}
+		return out[i].Via != "trigram" && utf8.RuneCountInString(out[i].Name) > utf8.RuneCountInString(out[j].Name)
 	})
-	g.trgmM.Lock()
-	defer g.trgmM.Unlock()
-	return g.trgm
+	return out[:min(len(out), limit)], nil
 }
 
-// trigram finds names similar to the query.
-func (g *PGGraph) trigram(ctx context.Context, text string, limit int) ([]Anchor, error) {
-	sc := g.St.Scope()
+// anchorOf says whether and how a query names an entity.
+func anchorOf(e store.Row, ph, norm, likes []string) (Anchor, bool) {
+	a := Anchor{ID: store.Str(e, "id"), Name: store.Str(e, "name")}
+	low := strings.ToLower(a.Name)
+	switch {
+	case slices.Contains(ph, a.ID):
+		a.Score, a.Via = 1, "id"
+	case slices.Contains(ph, low) || slices.Contains(norm, store.Str(e, "norm")):
+		a.Score, a.Via = 0.99, "name"
+	case slices.ContainsFunc(store.Strings(e, "aliases"), func(x string) bool {
+		return slices.Contains(ph, strings.ToLower(x))
+	}):
+		a.Score, a.Via = 0.95, "alias"
+	case slices.ContainsFunc(likes, func(p string) bool {
+		p = strings.TrimSuffix(p, "%")
+		if inner, ok := strings.CutPrefix(p, "%"); ok {
+			return strings.Contains(low, inner)
+		}
+		return strings.HasPrefix(low, p)
+	}):
+		a.Score, a.Via = 0.6, "prefix"
+	default:
+		return a, false
+	}
+	return a, true
+}
+
+// alike finds the entities whose name shares at least 0.45 of its trigrams with a text, as pg_trgm counts them.
+func alike(ents []store.Row, text string) []Anchor {
+	want := trigrams(text)
 	var out []Anchor
-	err := g.St.DB().InTx(ctx, sc, func(ctx context.Context, tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, trgmSQL, sc.Tenant, sc.Namespace, text, limit)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-			a := Anchor{Via: "trigram"}
-			var s float32
-			if err := rows.Scan(&a.ID, &a.Name, &s); err != nil {
-				return err
+	for _, e := range ents {
+		have := trigrams(strings.ToLower(store.Str(e, "name")))
+		both := 0
+		for t := range have {
+			if want[t] {
+				both++
 			}
-			a.Score = float64(s)
-			out = append(out, a)
 		}
-		return rows.Err()
-	})
-	return out, err
+		if all := len(want) + len(have) - both; all > 0 && float64(both)/float64(all) >= 0.45 {
+			out = append(out, Anchor{ID: store.Str(e, "id"), Name: store.Str(e, "name"), Via: "trigram",
+				Score: float64(both) / float64(all)})
+		}
+	}
+	return out
 }
 
-// edgesNow are the live facts between entities that hold today, both directions.
-const edgesNow = `SELECT id, subject_id AS a, object_id AS b FROM assertions
-  WHERE tenant = $1 AND namespace = $2 AND status IN ('committed', 'pending') AND object_id IS NOT NULL
-    AND subject_id <> object_id AND (valid_to IS NULL OR valid_to > $3) AND $4::text IS NULL
-  UNION ALL SELECT id, object_id, subject_id FROM assertions
-  WHERE tenant = $1 AND namespace = $2 AND status IN ('committed', 'pending') AND object_id IS NOT NULL
-    AND subject_id <> object_id AND (valid_to IS NULL OR valid_to > $3) AND $4::text IS NULL`
-
-// edgesAt are the fact versions believed at a transaction time ($4, the open ones when null) and true at a valid
-// time ($3), live at the time, both directions.
-const edgesAt = `SELECT id, data->>'subject_id' AS a, data->>'object_id' AS b FROM versions
-  WHERE tenant = $1 AND namespace = $2 AND kind = 'assertions'
-    AND (($4::text IS NULL AND tx_to IS NULL) OR (tx_from <= $4 AND (tx_to IS NULL OR tx_to > $4)))
-    AND (valid_from IS NULL OR valid_from <= $3) AND (valid_to IS NULL OR valid_to > $3)
-    AND data->>'status' IN ('committed', 'pending', 'superseded') AND data->>'object_id' IS NOT NULL
-    AND data->>'subject_id' <> data->>'object_id'
-  UNION ALL SELECT id, data->>'object_id', data->>'subject_id' FROM versions
-  WHERE tenant = $1 AND namespace = $2 AND kind = 'assertions'
-    AND (($4::text IS NULL AND tx_to IS NULL) OR (tx_from <= $4 AND (tx_to IS NULL OR tx_to > $4)))
-    AND (valid_from IS NULL OR valid_from <= $3) AND (valid_to IS NULL OR valid_to > $3)
-    AND data->>'status' IN ('committed', 'pending', 'superseded') AND data->>'object_id' IS NOT NULL
-    AND data->>'subject_id' <> data->>'object_id'`
-
-// walkSQL is the recursive walk over the edges, at most $6 hops and $7 edges out of each node, never back onto
-// its own path; the outer limit stops the recursion early on a dense graph.
-const walkSQL = `WITH RECURSIVE e AS (%s),
-walk(node, depth, path, nodes, anchor) AS (
-  SELECT x, 0, ARRAY[]::text[], ARRAY[x], x FROM unnest($5::text[]) AS x
-  UNION ALL
-  SELECT n.b, w.depth + 1, w.path || n.id, w.nodes || n.b, w.anchor FROM walk w
-  CROSS JOIN LATERAL (SELECT e.id, e.b FROM e WHERE e.a = w.node AND NOT e.b = ANY(w.nodes)
-    ORDER BY e.id LIMIT $7) n
-  WHERE w.depth < $6)
-SELECT node, depth, path, anchor FROM walk LIMIT 20000`
-
-// Expand walks from the anchors at a point of the plane.
-func (g *PGGraph) Expand(ctx context.Context, anchors []string, p bitemporal.Point, hops, fanOut int) (*Reach,
-	error) {
-	r := &Reach{Nodes: map[string]int{}, Facts: map[string]int{}, Path: map[string][]string{},
-		From: map[string]string{}}
-	if len(anchors) == 0 {
-		return r, nil
+// trigrams are the three-letter runs of a text's words, each word padded with two blanks before and one after.
+func trigrams(text string) map[string]bool {
+	out := map[string]bool{}
+	for _, w := range wordRe.FindAllString(text, -1) {
+		r := []rune("  " + w + " ")
+		for i := 0; i+3 <= len(r); i++ {
+			out[string(r[i:i+3])] = true
+		}
 	}
-	sc := g.St.Scope()
+	return out
+}
+
+// link is one way along a fact between two entities.
+type link struct{ fact, to string }
+
+// links reads the facts between entities that hold at a point, both ways, in order of fact.
+func (g RowGraph) links(ctx context.Context, p bitemporal.Point) (map[string][]link, error) {
 	validAt := p.ValidAt
 	if validAt == "" {
 		validAt = bitemporal.Today()[:10]
 	}
-	edges, args := edgesNow, []any{sc.Tenant, sc.Namespace, validAt, nil}
-	if !p.IsNow() {
-		var tx any
-		if p.TxAt != "" {
-			tx = p.TxAt
+	live := []string{"committed", "pending"}
+	var facts []store.Row
+	var err error
+	if p.IsNow() {
+		facts, err = g.St.RawRows(ctx, knowledge.Assertions, store.Query{Where: expr.Or(expr.IsNull("valid_to"),
+			expr.Gt("valid_to", validAt)), Order: []expr.Order{expr.Asc("id")}})
+	} else {
+		live = append(live, "superseded")
+		var vs []store.Row
+		vs, err = g.St.Snapshot(ctx, knowledge.Assertions.Name, validAt, p.TxAt, true)
+		for _, v := range vs {
+			f := store.Copy(store.Map(v, "data"))
+			f["id"] = v["id"]
+			facts = append(facts, f)
 		}
-		edges, args = edgesAt, []any{sc.Tenant, sc.Namespace, validAt, tx}
 	}
-	sql := strings.Replace(walkSQL, "%s", edges, 1)
-	args = append(args, anchors, hops, fanOut)
-	err := g.St.DB().InTx(ctx, sc, func(ctx context.Context, tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, sql, args...)
-		if err != nil {
-			return err
+	out := map[string][]link{}
+	for _, f := range facts {
+		id, a, b := store.Str(f, "id"), store.Str(f, "subject_id"), store.Str(f, "object_id")
+		if b != "" && a != b && slices.Contains(live, store.Str(f, "status")) {
+			out[a], out[b] = append(out[a], link{id, b}), append(out[b], link{id, a})
 		}
-		for rows.Next() {
-			var node, anchor string
-			var depth int
-			var path []string
-			if err := rows.Scan(&node, &depth, &path, &anchor); err != nil {
-				return err
-			}
-			r.add(node, depth, path, anchor)
-		}
-		return rows.Err()
-	})
-	return r, err
+	}
+	return out, err
 }
 
-// add records one step of the walk, keeping the shortest way to each node and fact.
-func (r *Reach) add(node string, depth int, path []string, anchor string) {
+// place is where one way through the graph has got to.
+type place struct {
+	node, anchor string
+	path, nodes  []string
+}
+
+// walkCap bounds the steps of one walk, for dense graphs.
+const walkCap = 20000
+
+// Expand walks from the anchors at a point of the plane, nearest first and never back onto its own path.
+func (g RowGraph) Expand(ctx context.Context, anchors []string, p bitemporal.Point, hops, fanOut int) (*Reach,
+	error) {
+	r := NewReach()
+	if len(anchors) == 0 {
+		return r, nil
+	}
+	links, err := g.links(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	var queue []place
+	for _, a := range anchors {
+		queue = append(queue, place{node: a, anchor: a, nodes: []string{a}})
+	}
+	for i := 0; i < len(queue) && i < walkCap; i++ {
+		at := queue[i]
+		r.Add(at.node, len(at.path), at.path, at.anchor)
+		if len(at.path) >= hops {
+			continue
+		}
+		n := 0
+		for _, l := range links[at.node] {
+			if n == fanOut {
+				break
+			}
+			if slices.Contains(at.nodes, l.to) {
+				continue
+			}
+			n++
+			queue = append(queue, place{node: l.to, anchor: at.anchor, path: append(slices.Clone(at.path), l.fact),
+				nodes: append(slices.Clone(at.nodes), l.to)})
+		}
+	}
+	return r, nil
+}
+
+// Add records one step of the walk, keeping the shortest way to each node and fact.
+func (r *Reach) Add(node string, depth int, path []string, anchor string) {
 	if d, ok := r.Nodes[node]; !ok || depth < d {
 		r.Nodes[node], r.Path[node], r.From[node] = depth, path, anchor
 	}

@@ -10,8 +10,6 @@ import (
 	"fmt"
 	"io/fs"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
@@ -26,7 +24,7 @@ import (
 // Env is the Postgres schemas the evaluation writes to: scratch schemas of its own, dropped on Close. Each run
 // of the pipeline gets a fresh namespace in them, which is the Python harness's fresh in-memory store.
 type Env struct {
-	reg, ing, kn, rv *db.DB
+	reg, ing, kn, rv db.DB
 	owned            bool
 }
 
@@ -42,7 +40,7 @@ func OpenEnv(ctx context.Context, url string) (*Env, error) {
 	e := &Env{owned: true}
 	var err error
 	for _, x := range []struct {
-		d   **db.DB
+		d   *db.DB
 		dom string
 		fs  fs.FS
 	}{{&e.reg, "registry", registry.Migrations()}, {&e.ing, "ingest", ingest.Migrations()},
@@ -61,12 +59,12 @@ func OpenEnv(ctx context.Context, url string) (*Env, error) {
 
 // Close drops the scratch schemas.
 func (e *Env) Close() {
-	for _, d := range []*db.DB{e.reg, e.ing, e.kn, e.rv} {
+	for _, d := range []db.DB{e.reg, e.ing, e.kn, e.rv} {
 		if d == nil {
 			continue
 		}
 		if e.owned {
-			_, _ = d.Pool.Exec(context.Background(), "DROP SCHEMA "+pgx.Identifier{d.Schema}.Sanitize()+" CASCADE")
+			_ = d.Drop(context.Background())
 		}
 		d.Close()
 	}
@@ -198,7 +196,7 @@ func (w *World) Populate(be extraction.Backend, p extraction.PopParams, ids []st
 }
 
 // KnowledgeDB is the scratch knowledge schema, for evaluations that drive that domain alone.
-func (e *Env) KnowledgeDB() *db.DB {
+func (e *Env) KnowledgeDB() db.DB {
 	return e.kn
 }
 

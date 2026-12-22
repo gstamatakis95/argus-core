@@ -4,7 +4,7 @@
 // never missed), asks the dependency map which documents they touch and rewrites those. Sources and the schema
 // carry a stamp; a new stamp rebuilds their kinds. The state is kept per scope: in memory, in the search schema's
 // index_state table when a database is given, and beside the documents when the index is shared by processes
-// (ports/search.Keeper), which then take turns through a Postgres lock.
+// (ports/search.Keeper), which then take turns through a database lock.
 
 package search
 
@@ -12,8 +12,6 @@ import (
 	"context"
 	"sync"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
@@ -27,10 +25,14 @@ import (
 // overlap is how far behind the cursor versions are re-read.
 const overlap = 5 * time.Second
 
+// indexState is the table of cursors, one row per scope.
+var indexState = &db.Table{Name: "index_state", Unique: [][]string{{"tenant", "namespace"}}, Columns: []db.Column{
+	{Name: "cursor"}, {Name: "built_at"}, {Name: "engine"}}}
+
 // Follower keeps an index current with the version log.
 type Follower struct {
 	Index Index
-	DB    *db.DB
+	DB    db.DB
 	mu    sync.Mutex
 	state map[scope.Scope]*followState
 }
@@ -46,7 +48,7 @@ type followState struct {
 
 // NewFollower makes a follower over an index; d, when set, keeps the cursor in the search schema and the lock that
 // lets one process at a time write a shared index.
-func NewFollower(ix Index, d *db.DB) *Follower {
+func NewFollower(ix Index, d db.DB) *Follower {
 	return &Follower{Index: ix, DB: d, state: map[scope.Scope]*followState{}}
 }
 
@@ -123,14 +125,13 @@ func (f *Follower) apply(ctx context.Context, p *Projector, st *followState) (ma
 	return out, f.save(ctx, s, st)
 }
 
-// exclusive runs fn, for a shared index under a Postgres lock of the scope, so that processes take turns writing.
+// exclusive runs fn, for a shared index under a database lock of the scope, so that processes take turns writing.
 func (f *Follower) exclusive(ctx context.Context, s scope.Scope, fn func(ctx context.Context) error) error {
 	if _, shared := f.Index.(port.Keeper); !shared || f.DB == nil {
 		return fn(ctx)
 	}
-	return f.DB.InTx(ctx, s, func(ctx context.Context, tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
-			"argus_index:"+s.Key()); err != nil {
+	return f.DB.InTx(ctx, s, func(ctx context.Context, tx db.Tx) error {
+		if err := tx.Lock(ctx, "argus_index:"+s.Key(), false); err != nil {
 			return err
 		}
 		return fn(ctx)
@@ -379,10 +380,12 @@ func (f *Follower) save(ctx context.Context, s scope.Scope, st *followState) err
 	if f.DB == nil {
 		return nil
 	}
-	return f.DB.InTx(ctx, s, func(ctx context.Context, tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO index_state (tenant, namespace, cursor, built_at, engine)
-			VALUES ($1, $2, $3, $4, $5) ON CONFLICT (tenant, namespace) DO UPDATE SET cursor = $3, built_at = $4,
-			engine = $5`, s.Tenant, s.Namespace, st.Cursor, st.BuiltAt, f.Index.Name())
+	return f.DB.InTx(ctx, s, func(ctx context.Context, tx db.Tx) error {
+		row := db.Row{"cursor": st.Cursor, "built_at": st.BuiltAt, "engine": f.Index.Name()}
+		if n, err := tx.InsertNew(ctx, indexState, indexState.Names(), []db.Row{row}); err != nil || n == 1 {
+			return err
+		}
+		_, err := tx.Set(ctx, indexState, nil, row)
 		return err
 	})
 }

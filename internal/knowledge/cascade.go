@@ -14,8 +14,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -328,44 +326,15 @@ var purged = map[string]bool{"quote": true, "context": true, "text": true, "titl
 // PurgeText erases the stored words of deleted sources from the version log of mentions and evidence: the
 // versions stay, with their text replaced by a marker. It cannot be undone.
 func (k *Knowledge) PurgeText(ctx context.Context, docIDs []string) (int, error) {
-	n := 0
-	s := k.st.Scope()
-	err := k.st.DB().InTx(ctx, s, func(ctx context.Context, tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, "SELECT vid, data FROM versions WHERE tenant = $1 AND namespace = $2 AND "+
-			"kind = ANY($3) AND data->>'doc_id' = ANY($4)", s.Tenant, s.Namespace, []string{"evidence", "mentions"},
-			docIDs)
-		if err != nil {
-			return err
-		}
-		type v struct {
-			vid  string
-			data map[string]any
-		}
-		var vs []v
-		for rows.Next() {
-			var x v
-			if err := rows.Scan(&x.vid, &x.data); err != nil {
-				rows.Close()
-				return err
+	where := expr.And(expr.In("kind", "evidence", "mentions"), expr.InField("data", "doc_id", docIDs...))
+	return k.st.Redact(ctx, where, func(_ string, data map[string]any) (map[string]any, []string) {
+		for key, val := range data {
+			if purged[key] && val != nil && val != "" {
+				data[key] = "[purged]"
 			}
-			vs = append(vs, x)
 		}
-		rows.Close()
-		for _, x := range vs {
-			for key, val := range x.data {
-				if purged[key] && val != nil && val != "" {
-					x.data[key] = "[purged]"
-				}
-			}
-			if _, err := tx.Exec(ctx, "UPDATE versions SET data = $1 WHERE tenant = $2 AND namespace = $3 AND vid = $4",
-				x.data, s.Tenant, s.Namespace, x.vid); err != nil {
-				return err
-			}
-			n++
-		}
-		return rows.Err()
+		return data, nil
 	})
-	return n, err
 }
 
 // SetValidity is a person stating when a fact held. The fact is locked, so no later run moves the interval, and
