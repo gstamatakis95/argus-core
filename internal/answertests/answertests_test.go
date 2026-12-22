@@ -576,14 +576,19 @@ func TestEraseUnderWay(t *testing.T) {
 	if _, rs = l.run(&pb.StartRunRequest{DatasetId: id, Namespace: "sales"}); rs[0].Answer.Erased {
 		t.Fatal("another namespace lost its words")
 	}
-	ok[int](l)(l.s.Home.Update(l.ctx, removed, expr.Eq("doc_id", "doc_1"), "",
-		store.Row{"created_at": "2026-01-01T00:00:00.000000+00:00"}))
-	if _, rs = l.run(&pb.StartRunRequest{DatasetId: id}); rs[0].Answer.Erased {
-		t.Fatal("a source that came back is still erased")
-	}
 	past := &pb.StartRunRequest{DatasetId: id, KnownAt: timestamppb.New(time.Now().Add(-time.Hour))}
-	if _, rs = l.run(past); !rs[0].Answer.Erased {
-		t.Fatal("a run over the past brought back a deleted source")
+	for _, m := range []*pb.StartRunRequest{{DatasetId: id}, past} {
+		if _, rs = l.run(m); !rs[0].Answer.Erased {
+			t.Fatal("a later run brought back a deleted source")
+		}
+	}
+	if err := l.s.Returned(l.ctx, scope.Default, []string{"doc_1"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []*pb.StartRunRequest{{DatasetId: id}, past} {
+		if _, rs = l.run(m); rs[0].Answer.Erased {
+			t.Fatal("a source that came back is still erased")
+		}
 	}
 }
 

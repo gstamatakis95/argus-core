@@ -69,7 +69,6 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, erro
 	if err != nil {
 		return nil, err
 	}
-	started := time.Now()
 	got, err := s.settle(ctx, of[0], res.Question, base)
 	if err != nil {
 		if j.Attempts < j.MaxAttempts {
@@ -80,7 +79,7 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, erro
 		got = failed("the question could not be asked, because something failed on our side")
 		got.spend = spend
 	}
-	return nil, closeResult(hctx, st, of[0], res, got, started)
+	return nil, closeResult(hctx, st, of[0], res, got)
 }
 
 // charge adds what a failed try cost to an open result, so that the budget of the run counts it.

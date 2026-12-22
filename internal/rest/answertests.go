@@ -36,14 +36,20 @@ func (d *Domains) openAnswerTests(ctx context.Context, o Options) error {
 		Grader: answertests.ModelGrader{Gen: d.Gen, Ready: func(ctx context.Context) bool {
 			return d.modelFor(ctx, answertests.Step)
 		}}}
-	d.Extraction.Gone = func(ctx context.Context, ids []string) error {
+	d.Extraction.Gone = here(d.Tests.Erase)
+	d.Extraction.Returned = here(d.Tests.Returned)
+	return nil
+}
+
+// here calls something with the scope of the context, or with the default one.
+func here(do func(context.Context, scope.Scope, []string) error) func(context.Context, []string) error {
+	return func(ctx context.Context, ids []string) error {
 		sc, ok := scope.From(ctx)
 		if !ok {
 			sc = scope.Default
 		}
-		return d.Tests.Erase(ctx, sc, ids)
+		return do(ctx, sc, ids)
 	}
-	return nil
 }
 
 // testQuestion is the handler of answertests.question jobs.

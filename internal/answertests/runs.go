@@ -7,7 +7,6 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -33,7 +32,6 @@ const (
 	defaultBudget = 1.0
 	maxBudget     = 100.0
 	defaultRuns   = 50
-	slack         = 5 * time.Minute // how long a deleted source may still turn up in new answers
 	quiet         = 2 * time.Minute // how long a run may stand still before its lost questions are looked for
 	running       = "running"
 	cancelled     = "cancelled"
@@ -532,7 +530,7 @@ func (s *Service) sweep(ctx context.Context, st *store.Store, tenant string, run
 			return n, err
 		}
 		gone := failed("the work on this question was lost")
-		if err := closeResult(ctx, st, now, res, gone, time.Now()); err != nil {
+		if err := closeResult(ctx, st, now, res, gone); err != nil {
 			return n, err
 		}
 		n++
@@ -573,9 +571,8 @@ func (s *Service) lost(ctx context.Context, target scope.Scope, result string) (
 }
 
 // closeResult writes what became of a question, once: a result that is already done stays as it is. An answer that
-// quotes a source deleted since the question was asked is written without its words.
-func closeResult(ctx context.Context, st *store.Store, run *pb.Run, res *pb.Result, got *outcome,
-	started time.Time) error {
+// quotes a deleted source is written without its words.
+func closeResult(ctx context.Context, st *store.Store, run *pb.Run, res *pb.Result, got *outcome) error {
 	res.Answer, res.Checks, res.Graded, res.Tries = got.answer, got.checks, got.verdict, got.tries
 	res.Error = got.err
 	byModel := false
@@ -583,7 +580,7 @@ func closeResult(ctx context.Context, st *store.Store, run *pb.Run, res *pb.Resu
 		byModel = byModel || c.ByModel
 	}
 	return st.Exclusive(ctx, "sources "+run.Namespace, func(ctx context.Context) error {
-		late, err := deleted(ctx, st, run, got.docs, started)
+		late, err := deleted(ctx, st, run, got.docs)
 		if err != nil {
 			return err
 		}
@@ -609,20 +606,15 @@ func closeResult(ctx context.Context, st *store.Store, run *pb.Run, res *pb.Resu
 	})
 }
 
-// deleted says whether one of the sources of an answer was deleted while the question was asked. A run over what was
-// known earlier can still find a source that is long gone, so there any deletion counts.
-func deleted(ctx context.Context, st *store.Store, run *pb.Run, docs []string, started time.Time) (bool, error) {
+// deleted says whether one of the sources of an answer is deleted. The question may have been asked before that, and a
+// run over what was known earlier, or a search that is behind, still finds a source that is long gone.
+func deleted(ctx context.Context, st *store.Store, run *pb.Run, docs []string) (bool, error) {
 	if len(docs) == 0 {
 		return false, nil
 	}
-	rows, err := st.Rows(ctx, removed, store.Query{Where: expr.And(expr.Eq("target", run.Namespace),
+	rows, err := st.Rows(ctx, removed, store.Query{Limit: 1, Where: expr.And(expr.Eq("target", run.Namespace),
 		expr.In("doc_id", docs...))})
-	if err != nil {
-		return false, err
-	}
-	return slices.ContainsFunc(rows, func(r store.Row) bool {
-		return run.KnownAt != nil || stamp(r["created_at"]).AsTime().After(started.Add(-slack))
-	}), nil
+	return len(rows) > 0, err
 }
 
 // wordless takes the words of an answer out of a result, and the reasons of a model that may repeat them.
@@ -633,6 +625,16 @@ func wordless(res *pb.Result) {
 			c.Reason = ""
 		}
 	}
+}
+
+// Returned forgets that sources of a namespace were deleted, because they are there again.
+func (s *Service) Returned(ctx context.Context, sc scope.Scope, docs []string) error {
+	ctx, st, err := s.home(ctx, sc.Tenant)
+	if err != nil || len(docs) == 0 {
+		return err
+	}
+	_, err = st.Delete(ctx, removed, expr.And(expr.Eq("target", sc.Namespace), expr.In("doc_id", docs...)))
+	return err
 }
 
 // Erase removes the words of the answers that quote deleted sources of a namespace. Their verdicts stay. It also

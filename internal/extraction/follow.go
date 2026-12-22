@@ -255,7 +255,13 @@ func (f *follower) arrived(ctx context.Context, c documents.Change) error {
 	if err != nil {
 		return err
 	}
-	if row == nil || store.Str(row, "stamp") != d.Stamp || store.Str(row, "state") == stateGone {
+	back := store.Str(row, "state") == stateGone
+	if back && f.s.Returned != nil {
+		if err := f.s.Returned(ctx, []string{c.DocID}); err != nil {
+			return err
+		}
+	}
+	if row == nil || back || store.Str(row, "stamp") != d.Stamp {
 		if err := f.remember(ctx, d, row == nil); err != nil {
 			return err
 		}
