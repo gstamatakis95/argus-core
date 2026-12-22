@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -33,7 +34,8 @@ func Fatal(err error) error {
 	return fmt.Errorf("%w: %w", ErrFatal, err)
 }
 
-// Worker takes jobs of some kinds from the queue.
+// Worker takes jobs of some kinds from the queue. OnFinish, when set, is told how each run ended: done, retry, dead,
+// or lost when another worker had taken the job over.
 type Worker struct {
 	DB          *db.DB
 	Kinds       []string
@@ -44,6 +46,7 @@ type Worker struct {
 	Poll        time.Duration
 	Backoff     func(attempt int) time.Duration
 	Name        string
+	OnFinish    func(j Job, outcome string, took time.Duration)
 }
 
 // defaults fills unset fields.
@@ -197,10 +200,15 @@ func (w *Worker) run(ctx context.Context, j Job) {
 	defer cancel()
 	beat := make(chan struct{})
 	go w.heartbeat(jctx, j, cancel, beat)
+	start := time.Now()
 	res, err := w.call(jctx, j)
+	took := time.Since(start)
 	cancel()
 	<-beat
-	_ = w.finish(ctx, j, res, err)
+	outcome := w.finish(ctx, j, res, err)
+	if w.OnFinish != nil {
+		w.OnFinish(j, outcome, took)
+	}
 }
 
 // call runs the handler, turning a panic into an error.
@@ -233,8 +241,8 @@ func (w *Worker) heartbeat(ctx context.Context, j Job, lost context.CancelFunc, 
 	}
 }
 
-// finish records a job's outcome; a worker whose lease was taken over changes nothing.
-func (w *Worker) finish(ctx context.Context, j Job, res json.RawMessage, err error) error {
+// finish records a job's outcome and names it; a worker whose lease was taken over changes nothing.
+func (w *Worker) finish(ctx context.Context, j Job, res json.RawMessage, err error) string {
 	outcome, msg := "done", ""
 	switch {
 	case err == nil:
@@ -243,11 +251,21 @@ func (w *Worker) finish(ctx context.Context, j Job, res json.RawMessage, err err
 	default:
 		outcome, msg = "retry", err.Error()
 	}
+	if outcome != "done" {
+		slog.Warn("job failed", "id", j.ID, "kind", j.Kind, "attempt", j.Attempts, "outcome", outcome, "err", msg)
+	}
 	var next *string
 	var result any
 	if len(res) > 0 {
 		result = []byte(res)
 	}
-	return w.DB.Pool.QueryRow(ctx, "SELECT finish_job($1, $2, $3, NULLIF($4, ''), $5, $6)", j.ID, w.Name, outcome,
-		msg, result, w.Backoff(j.Attempts)).Scan(&next)
+	if err := w.DB.Pool.QueryRow(ctx, "SELECT finish_job($1, $2, $3, NULLIF($4, ''), $5, $6)", j.ID, w.Name, outcome,
+		msg, result, w.Backoff(j.Attempts)).Scan(&next); err != nil || next == nil {
+		slog.Warn("job lost before it finished", "id", j.ID, "kind", j.Kind, "err", err)
+		return "lost"
+	}
+	if State(*next) == Dead {
+		return "dead"
+	}
+	return outcome
 }

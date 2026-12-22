@@ -1,0 +1,80 @@
+// Migrations: every domain's schema and the queue's, applied in one go before the processes start.
+
+package server
+
+import (
+	"context"
+	"fmt"
+	"io/fs"
+
+	"github.com/gstamatakis95/argus-core/internal/alerts"
+	"github.com/gstamatakis95/argus-core/internal/align"
+	"github.com/gstamatakis95/argus-core/internal/extraction"
+	"github.com/gstamatakis95/argus-core/internal/ingest"
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
+	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/llm"
+	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/internal/search"
+	"github.com/gstamatakis95/argus-core/internal/settings"
+)
+
+// schema is one Postgres schema and its migrations.
+type schema struct {
+	name string
+	fs   []fs.FS
+}
+
+// schemas lists every schema; a domain's own migrations come after the store's base.
+func schemas() []schema {
+	base := store.Migrations()
+	return []schema{
+		{jobs.Schema, []fs.FS{jobs.Migrations()}},
+		{settings.Schema, settings.Migrations()},
+		{registry.Schema, []fs.FS{base, registry.Migrations()}},
+		{"ingest", []fs.FS{base, ingest.Migrations()}},
+		{"knowledge", []fs.FS{base, knowledge.Migrations()}},
+		{"extraction", []fs.FS{base, extraction.Migrations()}},
+		{llm.Schema, []fs.FS{base, llm.Migrations()}},
+		{review.DBSchema, []fs.FS{base, review.Migrations()}},
+		{search.DBSchema, []fs.FS{base, search.Migrations()}},
+		{alerts.Schema, []fs.FS{base, alerts.Migrations()}},
+		{align.Schema, []fs.FS{base, align.Migrations()}},
+	}
+}
+
+// Schemas names every Postgres schema core works in, for whoever grants a role its rights.
+func Schemas() []string {
+	all := schemas()
+	out := make([]string, len(all))
+	for i, s := range all {
+		out[i] = s.name
+	}
+	return out
+}
+
+// Migrate applies every pending migration.
+func Migrate(ctx context.Context, url string) error {
+	if url == "" {
+		return db.ErrNoURL
+	}
+	for _, s := range schemas() {
+		if err := migrate(ctx, url, s); err != nil {
+			return fmt.Errorf("migrate %s: %w", s.name, err)
+		}
+	}
+	return nil
+}
+
+// migrate applies one schema's migrations.
+func migrate(ctx context.Context, url string, s schema) error {
+	d, err := db.Open(ctx, url, s.name)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.Migrate(ctx, s.fs...)
+}

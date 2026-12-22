@@ -47,6 +47,34 @@ The ports under `ports/` are the seams where the platform plugs in its own adapt
 - **telemetry**: a closed metric catalogue, with sinks `none`, `log` and `memory`. Datadog registers from the platform.
 - **blob**: document bytes, stored in a local folder by default. The platform registers S3.
 - **llm**: every model call.
+- **search**: where search documents live. Core keeps them in memory; the platform registers OpenSearch. `ports/search/searchtest` is the contract as tests, which core runs on its own index and an adapter runs on its engine.
+- **access**: who calls and what they may do.
+- **jobs** and **scope**: the work queue and the tenant and namespace, for code outside core.
+
+## Embedding core
+
+[![Diagram: Core inside a platform](diagrams/23-go-port/08-embedding.svg)](diagrams/23-go-port/08-embedding.d2)
+
+The package `server` is core as a library. `argus serve` is this package with core's defaults, and argus-platform builds its own binary from it:
+
+```go
+srv, err := server.Open(ctx, server.Options{
+    DatabaseURL: url,
+    Index:       openSearch,      // ports/search
+    Blobs:       bucket,          // ports/blob
+    Scope:       scopeOfRequest,  // the verified tenant and the namespace
+    Wrap:        checkAccess,     // around every route
+})
+err = srv.Serve(ctx, ":8000")
+```
+
+- **`Handler`** serves gRPC, gRPC-Web, Connect JSON, the REST API, the workbench, `/mcp`, `/healthz` and `/readyz` as one `http.Handler`. Every answer carries a request id, and `argus.http.*` is measured by route.
+- **`/mcp`** serves the 11 agent tools over MCP (stateless streamable HTTP). `argus mcp` serves the same tools on standard input and output. Both use the official Go SDK.
+- **`Relay`** follows the version log of every scope the database has served, so writes reach a shared index within about a second.
+- **`Migrate`** applies every schema's migrations, and `Schemas` names the schemas.
+- **`Queue`**, **`Work`** and **`ReadFile`** are the background work: the jobs table, core's own jobs, and reading a file inside someone else's job.
+
+An index that several processes share also keeps each scope's state (`ports/search.Keeper`): the last version applied, the stamps of the sources and the schema, and the embedder. A new process continues from that state instead of building the index again. Processes take turns writing a scope through a Postgres advisory lock. If the index is lost, its state is lost with it, and the next refresh rebuilds it.
 
 ## One call
 
@@ -237,6 +265,7 @@ Known differences in what is served:
 go build ./cmd/argus
 ARGUS_DATABASE_URL=postgres://localhost:5432/argus argus migrate
 argus serve --addr 127.0.0.1:8080
+argus mcp                  # the agent tools on standard input and output
 ARGUS_TEST_DATABASE_URL=postgres://localhost:5432/argus_test go test ./...
 golangci-lint run ./... && go run ./tools/gostyle .
 buf lint && buf generate   # after editing proto/

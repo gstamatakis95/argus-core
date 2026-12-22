@@ -59,6 +59,7 @@ type Service struct {
 	past   map[string]*Local
 	pastQ  []string
 	graphs map[scope.Scope]Graph
+	scopes seenScopes
 }
 
 // New makes the search domain; a nil index is the in-process one, a nil registry an empty ontology.
@@ -73,7 +74,8 @@ func New(o Options) *Service {
 		o.Graph = func(st *store.Store) Graph { return &PGGraph{St: st} }
 	}
 	return &Service{o: o, follow: NewFollower(o.Index, o.DB), embeds: map[scope.Scope]Embedder{},
-		past: map[string]*Local{}, graphs: map[scope.Scope]Graph{}}
+		past: map[string]*Local{}, graphs: map[scope.Scope]Graph{},
+		scopes: seenScopes{seen: map[scope.Scope]bool{}}}
 }
 
 // Bound is the search domain bound to one scope.
@@ -87,7 +89,10 @@ type Bound struct {
 func (s *Service) For(ctx context.Context) (*Bound, error) {
 	k := s.o.Knowledge
 	if sc, ok := scope.From(ctx); ok {
-		var err error
+		err := s.Touch(ctx, sc)
+		if err != nil {
+			return nil, err
+		}
 		if k, err = k.For(ctx, sc); err != nil {
 			return nil, err
 		}
@@ -120,9 +125,7 @@ func (s *Service) embedder(ctx context.Context, sc scope.Scope) (Embedder, error
 		return old, nil
 	}
 	if _, ok := s.embeds[sc]; ok {
-		s.follow.mu.Lock()
-		delete(s.follow.state, sc)
-		s.follow.mu.Unlock()
+		s.follow.forget(sc)
 	}
 	s.embeds[sc] = e
 	return e, nil

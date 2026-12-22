@@ -1,59 +1,16 @@
-// Doc is one projected document: the denormalised record of one entity, fact, passage, schema element or source
-// that the index ranks, keyed by field name as the Python projection writes it.
+// Projected documents (ports/search.Doc) and the way their values are written as text.
 
 package search
 
 import (
 	"fmt"
 	"strconv"
+
+	port "github.com/gstamatakis95/argus-core/ports/search"
 )
 
-// Doc is one projected document.
-type Doc map[string]any
-
-// Str reads a field as a string; nil and missing are empty.
-func (d Doc) Str(k string) string {
-	switch v := d[k].(type) {
-	case nil:
-		return ""
-	case string:
-		return v
-	case float64:
-		return strconv.FormatFloat(v, 'f', -1, 64)
-	case int, int64, bool:
-		return fmt.Sprint(v)
-	}
-	return fmt.Sprint(d[k])
-}
-
-// Strings reads a list field of strings.
-func (d Doc) Strings(k string) []string {
-	switch v := d[k].(type) {
-	case []string:
-		return v
-	case []any:
-		out := make([]string, 0, len(v))
-		for _, x := range v {
-			if s, ok := x.(string); ok {
-				out = append(out, s)
-			}
-		}
-		return out
-	}
-	return nil
-}
-
-// Bool reads a boolean field.
-func (d Doc) Bool(k string) bool {
-	b, _ := d[k].(bool)
-	return b
-}
-
-// Vector reads the document's vector.
-func (d Doc) Vector() []float32 {
-	v, _ := d["vector"].([]float32)
-	return v
-}
+// Doc is one projected document (ports/search).
+type Doc = port.Doc
 
 // itoa formats an int.
 func itoa(n int) string {
