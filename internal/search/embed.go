@@ -14,9 +14,9 @@ import (
 	"strings"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
-	"github.com/gstamatakis95/argus-core/ports/llm"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // Embedder turns texts into unit vectors.
@@ -116,7 +116,7 @@ func (h *HashEmbedder) One(text string) []float32 {
 
 // LLMEmbedder embeds through the LLM domain, with the model the request's Models give the embed step.
 type LLMEmbedder struct {
-	E      llm.Embedder
+	E      llmgateway.Embedder
 	Models *commonv1.Models
 	dims   int
 }
@@ -133,8 +133,8 @@ func (l *LLMEmbedder) Dims() int {
 
 // Embed asks the LLM domain.
 func (l *LLMEmbedder) Embed(ctx context.Context, texts []string) ([][]float32, error) {
-	resp, err := l.E.Embed(ctx, &llmv1.EmbedRequest{Context: &llmv1.CallContext{Step: "embed"},
-		Model: llm.Resolve(ctx, "embed", l.Models), Texts: texts})
+	resp, err := l.E.Embed(ctx, &gatewayv1.EmbedRequest{Context: &gatewayv1.CallContext{Step: "embed"},
+		Model: llmgateway.Resolve(ctx, "embed", l.Models), Texts: texts})
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +148,7 @@ func (l *LLMEmbedder) Embed(ctx context.Context, texts []string) ([][]float32, e
 
 // MakeEmbedder makes the embedder a spec names: hash, hash-<dims>, or llm (which falls back to hash when model
 // calls are off for the embed step or no LLM is wired).
-func MakeEmbedder(ctx context.Context, spec string, e llm.Embedder, models *commonv1.Models) (Embedder, error) {
+func MakeEmbedder(ctx context.Context, spec string, e llmgateway.Embedder, models *commonv1.Models) (Embedder, error) {
 	switch {
 	case spec == "" || spec == "hash":
 		return NewHashEmbedder(256), nil

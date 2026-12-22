@@ -24,7 +24,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
-	"github.com/gstamatakis95/argus-core/ports/llm"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
@@ -34,7 +34,7 @@ type Service struct {
 	Reg  *registry.Store
 	K    *knowledge.Knowledge
 	Ing  *ingest.Ingest
-	Gen  llm.Generator
+	Gen  llmgateway.Generator
 	Docs Docs
 }
 

@@ -13,7 +13,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
@@ -119,7 +119,7 @@ func (j *countingJudge) Summarize(context.Context, *commonv1.Models, map[string]
 func TestModelModeAsksOnlyWhenTheWordingSignalsAChange(t *testing.T) {
 	j := &countingJudge{}
 	e, _, _ := build(t, func(o *Options) { o.Judge = j })
-	doc := e.doc("x")
+	doc := e.doc("2026-09-01")
 	for _, f := range [][3]string{{"Jira", "2026-01-01", "Initech integrates with Jira."},
 		{"Zendesk", "2026-09-01", "Initech changed its ticketing tool and now integrates with Zendesk."}} {
 		aid := must(e.k.insert(e.ctx, Assertions, store.Row{"subject_id": e.ids["Initech"], "property_id": "p_int",
@@ -271,19 +271,19 @@ func must2[A, B any](a A, b B, err error) (A, B) {
 // fakeGen answers by the start of the system prompt and records the requests.
 type fakeGen struct {
 	answers map[string]map[string]any
-	reqs    []*llmv1.GenerateRequest
+	reqs    []*gatewayv1.GenerateRequest
 }
 
 // Generate answers one request.
-func (f *fakeGen) Generate(_ context.Context, r *llmv1.GenerateRequest) (*llmv1.GenerateResponse, error) {
+func (f *fakeGen) Generate(_ context.Context, r *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
 	f.reqs = append(f.reqs, r)
 	for k, v := range f.answers {
 		if strings.HasPrefix(r.GetSystem(), k) {
 			s, err := structpb.NewStruct(v)
-			return &llmv1.GenerateResponse{Structured: s}, err
+			return &gatewayv1.GenerateResponse{Structured: s}, err
 		}
 	}
-	return &llmv1.GenerateResponse{}, nil
+	return &gatewayv1.GenerateResponse{}, nil
 }
 
 // TestLLMJudgeStepsAgainstAFakeGenerator checks both model steps, the default model and an override.

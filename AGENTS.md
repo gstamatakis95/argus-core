@@ -11,7 +11,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 | `ports/` | The public seams a host plugs into: access, blob, jobs, llm, scope, search, telemetry |
 | `proto/`, `gen/` | One protobuf package per domain, `argus.<domain>.v1`, and the code generated from it (`buf generate`) |
 | `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, evals, bench, llm, settings, namespaces |
-| `internal/gateway/` | The REST routes the workbench uses, over the domains |
+| `internal/rest/` | The REST routes the workbench uses, over the domains |
 | `internal/kit/` | What every domain builds on: the database and queue interfaces with their Postgres and in-memory adapters, the bitemporal store, scope, migrations, settings, RPC, the job queue |
 | `workbench/app/` | The workbench UI: plain ES modules, Preact with htm, vendored, no build step, built into the binary |
 | `tests/ui/` | The 13 browser suites (`tools/ui-suites.sh`) |
@@ -27,7 +27,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 - **Every table carries `tenant` and `namespace`**, part of every primary key and unique constraint, with row-level security. Tables change only through a new goose migration in the domain's `migrations/`.
 - **Go style** (`tools/gostyle` and golangci-lint check it): cyclomatic complexity of 15 at most, a comment at the top of every file and on every function, no comments inside function bodies, lines of 120 characters at most.
 - **Every setting is documented.** A new `ARGUS_*` variable goes in [docs/configuration.md](docs/configuration.md) in the same change, or a test in `internal/kit/config` fails.
-- **Contracts change on purpose.** Tests in `internal/gateway` hold the service to `contracts/`. `ARGUS_UPDATE_CONTRACTS=1 go test ./internal/gateway -run TestConformance` records the golden cases again, and the diff is the review.
+- **Contracts change on purpose.** Tests in `internal/rest` hold the service to `contracts/`. `ARGUS_UPDATE_CONTRACTS=1 go test ./internal/rest -run TestConformance` records the golden cases again, and the diff is the review.
 - **Tests never call a model.** Every request that uses one takes a model and its parameters, and a namespace with models off must keep working.
 - **Diagrams are Go functions** in `tools/diagrams`. `go run ./tools/diagrams` draws them, and refuses overlapping or overflowing text. Colour has a meaning, see [docs/README.md](docs/README.md#how-to-read-the-diagrams).
 - **Docs are short and plain.** Say what a thing does for the reader first. When behaviour changes, change its guide in the same pull request.

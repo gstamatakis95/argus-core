@@ -16,13 +16,13 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/bench"
 	"github.com/gstamatakis95/argus-core/internal/evals"
-	"github.com/gstamatakis95/argus-core/internal/gateway"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	argusmcp "github.com/gstamatakis95/argus-core/internal/mcp"
 	"github.com/gstamatakis95/argus-core/internal/namespaces"
+	"github.com/gstamatakis95/argus-core/internal/rest"
 	"github.com/gstamatakis95/argus-core/ports/access"
 	"github.com/gstamatakis95/argus-core/ports/blob"
 	"github.com/gstamatakis95/argus-core/ports/jobs"
@@ -62,13 +62,13 @@ type Options struct {
 
 // Server is core, open and ready to serve.
 type Server struct {
-	d *gateway.Domains
+	d *rest.Domains
 	o Options
 }
 
 // Open opens every domain, applying pending migrations.
 func Open(ctx context.Context, o Options) (*Server, error) {
-	d, err := gateway.Open(ctx, gateway.Options{URL: o.DatabaseURL, SettingsTTL: o.SettingsTTL, Blobs: o.Blobs,
+	d, err := rest.Open(ctx, rest.Options{URL: o.DatabaseURL, SettingsTTL: o.SettingsTTL, Blobs: o.Blobs,
 		Index: o.Index})
 	if err != nil {
 		return nil, err
@@ -77,7 +77,7 @@ func Open(ctx context.Context, o Options) (*Server, error) {
 }
 
 // Of serves domains that are open already.
-func Of(d *gateway.Domains, o Options) *Server {
+func Of(d *rest.Domains, o Options) *Server {
 	if o.Version == "" {
 		o.Version = "dev"
 	}
@@ -98,7 +98,7 @@ func (s *Server) Close() {
 // LabScope is core's rule for a request's scope: the default tenant and the namespace the browser chose (the
 // x-argus-namespace header, the argus_ns cookie or ?ns=).
 func LabScope(r *http.Request) (search.Scope, error) {
-	return gateway.LabScope(r)
+	return rest.LabScope(r)
 }
 
 // Handler serves everything.
@@ -111,8 +111,8 @@ func (s *Server) Handler() http.Handler {
 	if s.o.Evals {
 		srv.Mount(evals.NewService(s.o.DatabaseURL).Mount(), bench.NewService(s.o.DatabaseURL).Mount())
 	}
-	gateway.Version = s.o.Version
-	gw := gateway.New(s.d, s.o.Static)
+	rest.Version = s.o.Version
+	gw := rest.New(s.d, s.o.Static)
 	gw.Token, gw.Scope = s.o.Token, s.o.Scope
 	srv.Mux.Handle("/", gw)
 	srv.Mux.Handle("/mcp", s.scoped("/mcp", argusmcp.Handler(s.mcp())))
@@ -127,7 +127,7 @@ func (s *Server) Handler() http.Handler {
 	return observe(h, s.o.AccessLog)
 }
 
-// scoped binds a request's scope to its context for a handler outside the gateway.
+// scoped binds a request's scope to its context for a handler outside the REST API.
 func (s *Server) scoped(route string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rpc.SetRoute(r.Context(), route)

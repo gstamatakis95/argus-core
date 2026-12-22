@@ -26,7 +26,7 @@ func Migrations() fs.FS {
 // Runs holds the discovery and population runs.
 var Runs = &store.Table{Name: "runs", ValidOf: runValid, Columns: store.Cols(
 	"id", store.Text, "kind", store.Text, "status", store.Text, "params", store.JSON, "stats", store.JSON,
-	"error", store.Text, "started_at", store.Text, "finished_at", store.Text)}
+	"error", store.Text, "started_at", store.Stamp, "finished_at", store.Stamp)}
 
 // Unmapped holds the type words and predicates population could not map to the ontology.
 var Unmapped = &store.Table{Name: "unmapped", Unversioned: true, Columns: store.Cols(

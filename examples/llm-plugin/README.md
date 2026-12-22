@@ -2,12 +2,12 @@
 
 Argus calls every model through the LLM domain. Typed adapters for Anthropic, Bedrock and OpenAI-compatible
 servers are built in. A provider that is not built in can run as its own process: a plug-in. A plug-in serves
-`argus.llm.v1.ProviderService` (see `proto/argus/llm/v1/llm.proto`) over gRPC, gRPC-Web or Connect, in any
+`argus.llmgateway.v1.ProviderService` (see `proto/argus/llmgateway/v1/llmgateway.proto`) over gRPC, gRPC-Web or Connect, in any
 language.
 
-This example is a plug-in written in Go. It uses `internal/llm.ServeProvider`, so the plug-in is only its
+This example is a plug-in written in Go. It uses `internal/llmgateway.ServeProvider`, so the plug-in is only its
 provider value. The provider implements the same capability interfaces as the built-in adapters
-(`ports/llm`):
+(`ports/llmgateway`):
 
 - `Generate` answers a chat request. Here it repeats the last user message.
 - `Stream` sends text deltas, then a final event with the whole answer. A provider without `Stream` still
@@ -41,4 +41,4 @@ kept by Argus from the `usage` you return, so fill in token counts and `cost_usd
 
 Return a Connect error with code `Unavailable` or `ResourceExhausted` for overload and rate limits. Argus
 retries those with backoff, then falls back to the next provider of the route. Any other error fails the call.
-`ProviderServer` already maps `ports/llm.Transient` errors to `Unavailable`.
+`ProviderServer` already maps `ports/llmgateway.Transient` errors to `Unavailable`.

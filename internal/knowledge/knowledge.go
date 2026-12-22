@@ -6,7 +6,7 @@
 // The passes run after population, in order (resolution, contradiction, summaries), and each can run on its own at
 // any time. None calls a model unless switched to model mode (ARGUS_RESOLUTION auto|suggest|off,
 // ARGUS_CONTRADICTION rules|model|off, ARGUS_SUMMARIES template|model|off); a model call takes the request's Models
-// and resolves them with llm.Resolve.
+// and resolves them with llmgateway.Resolve.
 package knowledge
 
 import (
@@ -21,7 +21,7 @@ import (
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
-	"github.com/gstamatakis95/argus-core/ports/llm"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // Tags are the review tags, in order.
@@ -61,7 +61,7 @@ type Options struct {
 	Registry Registry
 	Review   Review
 	Docs     Docs
-	LLM      llm.Generator
+	LLM      llmgateway.Generator
 	Judge    Judge
 	Modes    *Modes
 }

@@ -1,0 +1,64 @@
+// The hook chain. A hook implements any of the four hook interfaces; the service calls them in registration order.
+
+package llmgateway
+
+import (
+	"context"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+)
+
+// Call is one model call as the hooks see it.
+type Call struct {
+	Capability gatewayv1.Capability
+	Context    *gatewayv1.CallContext
+	Model      string
+	Provider   string
+	Request    proto.Message
+	Response   proto.Message
+	Usage      *gatewayv1.Usage
+	Started    time.Time
+	Attempt    int
+	Err        error
+}
+
+// Hook is anything in the chain; it implements one or more of the interfaces below.
+type Hook interface {
+	Name() string
+}
+
+// BeforeRequest runs before the provider is called. It may change call.Request, or set call.Response to answer
+// without calling the provider. An error refuses the call (a budget cap, a policy).
+type BeforeRequest interface {
+	BeforeRequest(ctx context.Context, call *Call) error
+}
+
+// AfterResponse runs after a successful answer.
+type AfterResponse interface {
+	AfterResponse(ctx context.Context, call *Call) error
+}
+
+// OnToolCall runs for each tool use in an answer. An error refuses the tool use, and the call fails.
+type OnToolCall interface {
+	OnToolCall(ctx context.Context, call *Call, use *gatewayv1.ToolUse) error
+}
+
+// Decision is what an error hook wants done after a failure.
+type Decision int
+
+const (
+	// Fail returns the error to the caller.
+	Fail Decision = iota
+	// Retry calls the same provider again after the wait.
+	Retry
+	// Fallback moves on to the next provider of the route.
+	Fallback
+)
+
+// OnError runs after a failure and says what to do next, and how long to wait first.
+type OnError interface {
+	OnError(ctx context.Context, call *Call) (Decision, time.Duration)
+}

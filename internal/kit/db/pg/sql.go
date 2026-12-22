@@ -42,8 +42,12 @@ func quoted(cols []string) string {
 	return strings.Join(out, ", ")
 }
 
-// scoped adds the scope to a filter, except on a table read across scopes.
+// scoped adds the scope to a filter, except on a table read across scopes. A time in the filter that is none is left
+// for Postgres to refuse.
 func scoped(s scope.Scope, t *db.Table, where expr.Expr) expr.Expr {
+	if c, err := db.CanonExpr(t, where); err == nil {
+		where = c
+	}
 	if t.Global {
 		return expr.And(where)
 	}
@@ -78,19 +82,22 @@ func (d *DB) Explain(s scope.Scope, t *db.Table, q db.Query) string {
 	return sql
 }
 
+// kindOf is the kind of a result column by name.
+type kindOf func(name string) db.ColType
+
 // rows runs a statement that returns rows.
-func (x *tx) rows(ctx context.Context, sql string, args []any) ([]db.Row, error) {
+func (x *tx) rows(ctx context.Context, sql string, args []any, kind kindOf) ([]db.Row, error) {
 	rows, err := x.pg.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
 	}
-	return collect(rows)
+	return collect(rows, kind)
 }
 
 // Select returns the rows that match a query.
 func (x *tx) Select(ctx context.Context, t *db.Table, q db.Query) ([]db.Row, error) {
 	var args []any
-	return x.rows(ctx, selectSQL(x.scope, t, q, &args), args)
+	return x.rows(ctx, selectSQL(x.scope, t, q, &args), args, t.TypeOf)
 }
 
 // aggSQL renders one aggregate. Sums keep the kind of their column.
@@ -114,11 +121,13 @@ func aggSQL(t *db.Table, a db.Agg) string {
 // Aggregate computes aggregates per combination of the by columns.
 func (x *tx) Aggregate(ctx context.Context, t *db.Table, w expr.Expr, by []string, aggs ...db.Agg) ([]db.Group,
 	error) {
-	cols := make([]string, 0, len(by)+len(aggs))
+	cols, kinds := make([]string, 0, len(by)+len(aggs)), map[string]db.ColType{}
 	for i, c := range by {
+		kinds[fmt.Sprintf("k%d", i)] = t.TypeOf(c)
 		cols = append(cols, fmt.Sprintf("%s AS k%d", quote(c), i))
 	}
 	for i, a := range aggs {
+		kinds[fmt.Sprintf("a%d", i)] = t.TypeOf(a.Col)
 		cols = append(cols, fmt.Sprintf("%s AS a%d", aggSQL(t, a), i))
 	}
 	var args []any
@@ -127,7 +136,7 @@ func (x *tx) Aggregate(ctx context.Context, t *db.Table, w expr.Expr, by []strin
 	if len(by) > 0 {
 		sql += " GROUP BY " + quoted(by)
 	}
-	rows, err := x.rows(ctx, sql, args)
+	rows, err := x.rows(ctx, sql, args, func(name string) db.ColType { return kinds[name] })
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +177,7 @@ func (x *tx) Insert(ctx context.Context, t *db.Table, cols []string, rows []db.R
 	for start := 0; start < len(rows); start += batch {
 		var args []any
 		sql := x.insertSQL(t, cols, rows[start:min(len(rows), start+batch)], &args) + " RETURNING *"
-		got, err := x.rows(ctx, sql, args)
+		got, err := x.rows(ctx, sql, args, t.TypeOf)
 		if err != nil {
 			return nil, fmt.Errorf("insert into %s: %w", t.Name, plain(err))
 		}
@@ -212,7 +221,7 @@ func (x *tx) updateSQL(t *db.Table, w expr.Expr, vals db.Row, args *[]any) strin
 func (x *tx) Update(ctx context.Context, t *db.Table, w expr.Expr, vals db.Row) ([]db.Row, error) {
 	var args []any
 	sql := x.updateSQL(t, w, vals, &args) + " RETURNING *"
-	rows, err := x.rows(ctx, sql, args)
+	rows, err := x.rows(ctx, sql, args, t.TypeOf)
 	if err != nil {
 		return nil, fmt.Errorf("update %s: %w", t.Name, plain(err))
 	}
@@ -262,7 +271,7 @@ func plain(err error) error {
 }
 
 // collect reads every row of a result into maps.
-func collect(rows pgx.Rows) ([]db.Row, error) {
+func collect(rows pgx.Rows, kind kindOf) ([]db.Row, error) {
 	defer rows.Close()
 	fields := rows.FieldDescriptions()
 	var out []db.Row
@@ -273,7 +282,7 @@ func collect(rows pgx.Rows) ([]db.Row, error) {
 		}
 		r := make(db.Row, len(fields))
 		for i, f := range fields {
-			r[f.Name] = decode(vals[i])
+			r[f.Name] = decode(kind(f.Name), vals[i])
 		}
 		out = append(out, r)
 	}
@@ -281,7 +290,7 @@ func collect(rows pgx.Rows) ([]db.Row, error) {
 }
 
 // decode turns driver values into the value kinds rows hold.
-func decode(v any) any {
+func decode(kind db.ColType, v any) any {
 	switch x := v.(type) {
 	case int32:
 		return int64(x)
@@ -290,15 +299,22 @@ func decode(v any) any {
 	case float32:
 		return float64(x)
 	case time.Time:
+		if db.Timed(kind) {
+			return db.TimeText(kind, x)
+		}
 		return x.UTC()
 	}
 	return v
 }
 
 // encode prepares a value for a column. A string bound for a JSON column is sent as a JSON string, since the
-// driver would take its text for JSON.
+// driver would take its text for JSON. Times travel as text too, and Postgres reads them in UTC.
 func encode(t *db.Table, col string, v any) any {
-	if v == nil || t.TypeOf(col) != db.JSON {
+	kind := t.TypeOf(col)
+	if v == "" && db.Timed(kind) {
+		return nil
+	}
+	if v == nil || kind != db.JSON {
 		return v
 	}
 	n := db.Normalize(v)
