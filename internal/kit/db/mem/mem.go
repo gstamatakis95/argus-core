@@ -136,6 +136,9 @@ type txKey struct{ d *DB }
 // InTx runs fn in a transaction confined to a scope.
 func (d *DB) InTx(ctx context.Context, s scope.Scope, fn func(ctx context.Context, tx db.Tx) error) (err error) {
 	if x, ok := ctx.Value(txKey{d}).(*tx); ok {
+		if x.scope != s {
+			return db.ErrOtherScope
+		}
 		return fn(ctx, x)
 	}
 	if err := ctx.Err(); err != nil {
@@ -151,6 +154,9 @@ func (d *DB) InTx(ctx context.Context, s scope.Scope, fn func(ctx context.Contex
 	defer func() { x.end(done) }()
 	if err := fn(context.WithValue(ctx, txKey{d}, x), x); err != nil {
 		return err
+	}
+	if x.broken != nil {
+		return x.broken
 	}
 	done = true
 	return nil

@@ -27,7 +27,7 @@ func where(e expr.Expr, args *[]any) string {
 	case expr.Junction:
 		return junction(x, args)
 	case expr.Negation:
-		return "NOT (" + where(x.Of, args) + ")"
+		return "(" + where(x.Of, args) + ") IS NOT TRUE"
 	}
 	panic(fmt.Sprintf("pg: no SQL for filter %T", e))
 }

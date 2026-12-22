@@ -216,16 +216,16 @@ func whole(v any) (int64, bool) {
 	return 0, false
 }
 
-// instant rounds a time to the microsecond in UTC, as Postgres keeps it.
+// instant cuts a time to the microsecond in UTC, as the Postgres driver sends it.
 func instant(v any) any {
 	switch x := v.(type) {
 	case time.Time:
-		return x.UTC().Round(time.Microsecond)
+		return x.UTC().Truncate(time.Microsecond)
 	case *time.Time:
 		if x == nil {
 			return nil
 		}
-		return x.UTC().Round(time.Microsecond)
+		return x.UTC().Truncate(time.Microsecond)
 	}
 	return v
 }

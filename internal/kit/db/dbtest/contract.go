@@ -56,7 +56,7 @@ var (
 func Run(t *testing.T, open func(t *testing.T) db.DB) {
 	for name, fn := range map[string]func(*testing.T, db.DB){"values": values, "filters": filters,
 		"aggregates": aggregates, "changes": changes, "unique": unique, "scopes": scopes, "rollback": rollback,
-		"nested": nested, "locks": locks, "times": times, "carried": carried} {
+		"nested": nested, "locks": locks, "times": times, "carried": carried, "broken": broken, "exact": exact} {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
 }
@@ -141,6 +141,7 @@ func filters(t *testing.T, d db.DB) {
 		"in none":  {db.Query{Where: expr.In[string]("id")}, nil},
 		"or":       {db.Query{Where: expr.Or(expr.Eq("id", "2"), expr.Eq("n", 3)), Order: asc}, []string{"1", "2"}},
 		"not":      {db.Query{Where: expr.Not(expr.Eq("name", "ant"))}, []string{"2"}},
+		"not in":   {db.Query{Where: expr.Not(expr.In("x", 1.5, 2.0))}, []string{"3"}},
 		"at":       {db.Query{Where: expr.Le("at", when)}, []string{"1"}},
 		"before":   {db.Query{Where: expr.Lt("at", when)}, nil},
 		"nulls":    {db.Query{Order: []expr.Order{expr.Asc("x")}}, []string{"3", "1", "2"}},
@@ -347,6 +348,46 @@ func nested(t *testing.T, d db.DB) {
 	}
 }
 
+// broken checks that a transaction is over once a write broke a key, even when its caller goes on, and that it cannot
+// turn to another scope.
+func broken(t *testing.T, d db.DB) {
+	seed(t, d)
+	err := d.InTx(context.Background(), here, func(ctx context.Context, tx db.Tx) error {
+		if _, err := tx.Insert(ctx, Things, []string{"id"}, []db.Row{{"id": "8"}, {"id": "1"}}); err == nil {
+			t.Error("a taken key was written")
+		}
+		if _, err := tx.Select(ctx, Things, db.Query{}); err == nil {
+			t.Error("a broken transaction still reads")
+		}
+		return nil
+	})
+	if err == nil || len(ids(t, d, db.Query{Where: expr.Eq("id", "8")})) != 0 {
+		t.Errorf("a broken transaction was committed (%v)", err)
+	}
+	err = d.InTx(context.Background(), here, func(ctx context.Context, _ db.Tx) error {
+		return d.InTx(ctx, there, func(context.Context, db.Tx) error { return nil })
+	})
+	if !errors.Is(err, db.ErrOtherScope) {
+		t.Errorf("a transaction inside one of another scope gave %v", err)
+	}
+}
+
+// exact checks numbers a float cannot tell apart, and times finer than a microsecond.
+func exact(t *testing.T, d db.DB) {
+	const big = int64(1) << 53
+	in(t, d, func(ctx context.Context, tx db.Tx) error {
+		_, err := tx.Insert(ctx, Things, []string{"id", "n", "at"}, []db.Row{{"id": "1", "n": big, "at": when},
+			{"id": "2", "n": big + 1, "at": when.Add(700 * time.Nanosecond)}})
+		return err
+	})
+	if got := ids(t, d, db.Query{Where: expr.Eq("n", big+1)}); !slices.Equal(got, []string{"2"}) {
+		t.Errorf("a large number finds %v", got)
+	}
+	if got := ids(t, d, db.Query{Where: expr.Eq("at", when)}); len(got) != 2 {
+		t.Errorf("the microsecond finds %v", got)
+	}
+}
+
 // locks checks that an exclusive lock keeps read-then-write steps apart.
 func locks(t *testing.T, d db.DB) {
 	var wg sync.WaitGroup
@@ -412,6 +453,7 @@ func times(t *testing.T, d db.DB) {
 		"after a midnight": {expr.Gt("since", "2026-05-01T00:00:00+00:00"), []string{"3"}},
 		"from a date":      {expr.Ge("seen", "2026-05-01"), []string{"1", "2", "3"}},
 		"after nothing":    {expr.Gt("seen", ""), []string{"1", "2", "3"}},
+		"one of":           {expr.In("seen", "2026-05-01T13:00:00.000002+03:00", ""), []string{"2"}},
 		"another zone":     {expr.Eq("seen", "2026-05-01T13:00:00.000002+03:00"), []string{"2"}},
 	} {
 		if got := ids(t, d, db.Query{Where: c.where, Order: []expr.Order{expr.Asc("id")}}); !slices.Equal(got, c.want) {
