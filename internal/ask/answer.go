@@ -55,6 +55,8 @@ type Request struct {
 	Mode          string
 	Today         time.Time
 	Models        *commonv1.Models
+	RunID         string  // what the spend of a model is booked on, empty for a single question
+	BudgetUSD     float64 // the most that run may spend, 0 for the gateway's own cap
 }
 
 // run is the state of one answer as it is written.
@@ -441,7 +443,7 @@ func (r *run) finish() (map[string]any, error) {
 		"followups": list(followups(r.u, r.interp, r.status, r.first, r.tday, r.lead)),
 		"context":   map[string]any{"entity_ids": eids, "property_ids": pids}, "stats": stats, "cost_usd": 0.0}
 	if r.wantsModel() && len(r.cites.list) > 0 && (r.status == "answered" || r.status == "partial") {
-		r.a.rewrite(r.ctx, out, r.req.Models)
+		r.a.rewrite(r.ctx, out, r.req)
 		stats["took_ms"] = float64(time.Since(r.t0).Microseconds()) / 1000
 	}
 	return out, nil

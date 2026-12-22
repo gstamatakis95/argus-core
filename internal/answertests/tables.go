@@ -51,5 +51,10 @@ var quotes = &store.Table{Name: "quotes", IDPrefix: "aqt", Unversioned: true, In
 	Columns: store.Cols("id", store.Text, "result_id", store.Text, "run_id", store.Text, "target", store.Text,
 		"doc_id", store.Text)}
 
+// removed are the deleted sources of the namespaces, so that an answer that was under way when its source was deleted
+// does not keep its words.
+var removed = &store.Table{Name: "removed_sources", IDPrefix: "ars", Unversioned: true, Index: []string{"doc_id"},
+	Columns: store.Cols("id", store.Text, "target", store.Text, "doc_id", store.Text, "created_at", store.Stamp)}
+
 // Tables lists every table of the schema.
-var Tables = []*store.Table{datasets, questions, runs, results, quotes}
+var Tables = []*store.Table{datasets, questions, runs, results, quotes, removed}

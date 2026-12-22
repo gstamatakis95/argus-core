@@ -5,6 +5,7 @@ package extraction
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -228,6 +229,38 @@ func TestADocumentThatWasReadBeforeIsNotReadAgain(t *testing.T) {
 		}
 		if p := l.progress(id); p.State != "done" || p.Facts != had.Facts || p.Entities != had.Entities {
 			t.Fatalf("%+v, was %+v", p, had)
+		}
+	})
+}
+
+// TestOthersHearOfDeletedAndReturnedDocuments covers who keeps the words of documents elsewhere.
+func TestOthersHearOfDeletedAndReturnedDocuments(t *testing.T) {
+	onStores(t, func(l *layers) {
+		var heard []string
+		hear := func(what string) func(context.Context, []string) error {
+			return func(_ context.Context, ids []string) error {
+				heard = append(heard, what+" "+strings.Join(ids, ","))
+				return nil
+			}
+		}
+		l.s.Gone, l.s.Returned = hear("gone"), hear("returned")
+		first := l.fx.Train[0]
+		l.put(first)
+		l.follow()
+		id := l.ids[first]
+		d, err := l.s.Read.Get(l.ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := l.mem.Delete(scope.Default, id, false); err != nil {
+			t.Fatal(err)
+		}
+		l.follow()
+		l.mem.Load(scope.Default, []documents.Document{*d}, nil)
+		l.follow()
+		l.follow()
+		if want := []string{"gone " + id, "returned " + id}; !slices.Equal(heard, want) {
+			t.Fatalf("heard %v, want %v", heard, want)
 		}
 	})
 }
