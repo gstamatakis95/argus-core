@@ -14,6 +14,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
@@ -72,11 +73,12 @@ func tail(s string, i int) string {
 }
 
 // near tells whether two value keys name the same value.
-func near(k1, k2 string) bool {
+func (p NearParams) near(k1, k2 string) bool {
 	if k1 == k2 {
 		return true
 	}
-	if !strings.HasPrefix(k1, "s:") || !strings.HasPrefix(k2, "s:") || min(len(k1), len(k2)) < 10 {
+	if !p.Typos || !strings.HasPrefix(k1, "s:") || !strings.HasPrefix(k2, "s:") ||
+		min(len(k1), len(k2)) < p.MinLength+len("s:") {
 		return false
 	}
 	return !strings.ContainsAny(k1+k2, "0123456789") && edit1(k1, k2)
@@ -102,15 +104,19 @@ func (k *Knowledge) FindDuplicates(ctx context.Context, entityIDs []string) ([][
 		}
 		by[key] = append(by[key], a)
 	}
+	g, err := Groupers.Build(struct{}{}, kset.Algorithm(ctx, Groupers.Name()), nil)
+	if err != nil {
+		return nil, err
+	}
 	var groups [][]store.Row
 	for _, key := range order {
-		groups = append(groups, groupNear(by[key])...)
+		groups = append(groups, g.Group(by[key])...)
 	}
 	return groups, nil
 }
 
-// groupNear folds the facts of one subject, property and status into groups of near duplicates.
-func groupNear(facts []store.Row) [][]store.Row {
+// Group folds the facts of one subject, property and status into groups of near duplicates.
+func (p NearParams) Group(facts []store.Row) [][]store.Row {
 	if len(facts) < 2 {
 		return nil
 	}
@@ -128,7 +134,7 @@ func groupNear(facts []store.Row) [][]store.Row {
 		for _, b := range facts {
 			bid := store.Str(b, "id")
 			aid := store.Str(a, "id")
-			if bid != aid && !used[bid] && near(keys[aid], keys[bid]) && touchesAny(g, b) {
+			if bid != aid && !used[bid] && p.near(keys[aid], keys[bid]) && touchesAny(g, b) {
 				g = append(g, b)
 			}
 		}

@@ -20,17 +20,17 @@ import (
 
 // Params tune discovery; DefaultParams are the Python defaults.
 type Params struct {
-	MinInstances    int
-	MinDocs         int
-	MinPairs        int
-	SynContainment  float64
-	CoverShare      float64
-	PairOverlap     float64
-	FunctionalShare float64
-	MaxPasses       int
-	EmbedNeighbours float64
-	AutoApply       bool
-	Views           int
+	MinInstances    int     `json:"min_instances"`
+	MinDocs         int     `json:"min_docs"`
+	MinPairs        int     `json:"min_pairs"`
+	SynContainment  float64 `json:"syn_containment"`
+	CoverShare      float64 `json:"cover_share"`
+	PairOverlap     float64 `json:"pair_overlap"`
+	FunctionalShare float64 `json:"functional_share"`
+	MaxPasses       int     `json:"max_passes"`
+	EmbedNeighbours float64 `json:"embed_neighbours"`
+	AutoApply       bool    `json:"-"`
+	Views           int     `json:"readings"`
 }
 
 // DefaultParams are discovery's defaults.

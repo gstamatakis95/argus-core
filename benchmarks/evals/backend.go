@@ -23,7 +23,11 @@ func Rules() extraction.Backend { return extraction.NewHeuristic() }
 // ModelBackend is the model backend as the service configures it, over a generator, with a spend cap.
 func ModelBackend(ctx context.Context, gen port.Generator, budget float64) (*extraction.Model, error) {
 	s := &extraction.Service{Gen: gen}
-	m, ok := s.Backend(ctx, &extraction.RunParams{Backend: "model", BudgetUSD: budget}, "evals").(*extraction.Model)
+	be, err := s.Backend(ctx, &extraction.RunParams{Backend: "model", BudgetUSD: budget}, "evals")
+	if err != nil {
+		return nil, err
+	}
+	m, ok := be.(*extraction.Model)
 	if !ok {
 		return nil, ErrModelOff
 	}

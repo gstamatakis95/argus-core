@@ -139,6 +139,9 @@ func (d *Domains) openOps(ctx context.Context, o Options) error {
 
 // openSettings opens the settings domain and installs its resolver.
 func (d *Domains) openSettings(ctx context.Context, o Options) error {
+	if err := kset.CheckDeployment(); err != nil {
+		return err
+	}
 	sd, err := settings.Open(ctx, o.URL)
 	if err != nil {
 		return err

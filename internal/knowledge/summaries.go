@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-core/internal/algo"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
@@ -54,6 +55,7 @@ type sumContext struct {
 type Summaries struct {
 	k      *Knowledge
 	mode   string
+	fixed  bool
 	models *commonv1.Models
 	stats  map[string]int
 	titles map[string]string
@@ -64,11 +66,20 @@ func (k *Knowledge) NewSummaries(ctx context.Context, models *commonv1.Models) *
 	return &Summaries{k: k, mode: k.modesFor(ctx).Summaries, models: models, stats: map[string]int{}}
 }
 
-// WithMode returns the summariser in another mode.
+// WithMode returns the summariser in another mode. The mode then wins over the algorithm the settings choose.
 func (s *Summaries) WithMode(mode string) *Summaries {
 	out := *s
-	out.mode = mode
+	out.mode, out.fixed = mode, true
 	return &out
+}
+
+// writer is the chosen algorithm.
+func (s *Summaries) writer(ctx context.Context) (Writer, error) {
+	in := ModelInput{Judge: s.k.judge, Models: s.models}
+	if s.fixed {
+		return Writers.Build(in, algo.Spec{Name: s.mode}, nil)
+	}
+	return Writers.Build(in, s.k.choice(ctx, Writers.Name(), s.mode, "summarize", "template"), nil)
 }
 
 // context reads every live fact that is not rejected, with evidence, entities and document titles.
@@ -384,16 +395,16 @@ func (s *Summaries) Build(ctx context.Context, entity map[string]any, facts []*S
 	for _, f := range facts {
 		byID[f.ID] = f
 	}
-	var drafted []Drafted
-	if s.mode == "model" && s.k.judge != nil {
-		var err error
-		if drafted, err = s.k.judge.Summarize(ctx, s.models, entity, slim(facts)); err != nil {
-			return nil, err
-		}
-		s.stats["model_calls"]++
+	w, err := s.writer(ctx)
+	if err != nil {
+		return nil, err
 	}
-	if len(drafted) == 0 {
-		drafted = Compose(pyStr(entity["name"]), facts)
+	draft, err := w.Write(ctx, entity, facts)
+	if err != nil {
+		return nil, err
+	}
+	if draft.ModelCalls > 0 {
+		s.stats["model_calls"] += draft.ModelCalls
 	}
 	b := &Built{FactCount: len(facts), Sentences: []map[string]any{}}
 	type ranked struct {
@@ -403,7 +414,7 @@ func (s *Summaries) Build(ctx context.Context, entity map[string]any, facts []*S
 		text    string
 	}
 	var rs []ranked
-	for _, d := range drafted {
+	for _, d := range draft.Sentences {
 		cited := citedFacts(d, byID)
 		if len(cited) == 0 || strings.TrimSpace(d.Text) == "" {
 			b.Dropped++
@@ -593,11 +604,11 @@ func (s *Summaries) rewrite(ctx context.Context, c *sumContext, cur, e store.Row
 	if err != nil {
 		return err
 	}
-	author := "template"
-	if s.mode == "model" && s.k.judge != nil {
-		author = s.k.judge.Name()
+	w, err := s.writer(ctx)
+	if err != nil {
+		return err
 	}
-	if err := s.store(ctx, cur, eid, h, built, author); err != nil {
+	if err := s.store(ctx, cur, eid, h, built, w.Name()); err != nil {
 		return err
 	}
 	s.stats["written"]++

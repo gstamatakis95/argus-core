@@ -116,15 +116,13 @@ func (k *Knowledge) DecideDuplicate(ctx context.Context, it Item, accept bool, r
 
 // mergePair merges the two entities of an accepted duplicate item and keeps the merged names linked.
 func (k *Knowledge) mergePair(ctx context.Context, a, b store.Row, reviewer string) (map[string]any, error) {
-	r := k.NewResolver(DefaultResParams())
-	if err := r.load(ctx); err != nil {
+	m, err := k.Matcher(ctx)
+	if err != nil {
 		return nil, err
 	}
-	src, dst := a, b
-	_, okA := r.ents[store.Str(a, "id")]
-	_, okB := r.ents[store.Str(b, "id")]
-	if okA && okB {
-		src, dst = r.direction(a, b)
+	src, dst, err := m.Direction(ctx, a, b)
+	if err != nil {
+		return nil, err
 	}
 	sid, did := store.Str(src, "id"), store.Str(dst, "id")
 	mid, err := k.merge(ctx, sid, did, "human", reviewer, nil)

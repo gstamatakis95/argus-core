@@ -144,7 +144,7 @@ func runSuite(ctx context.Context, pe *pipeline.Env, req *evalsv1.RunRequest) (M
 		res, err = RunAll(&pipeline.Harness{Env: pe, Ctx: ctx, Backend: Rules, Cfg: cfg}, g, Options{
 			Ablations: true})
 	case "knowledge":
-		res, err = RunKnowledge(ctx, pe.KnowledgeDB())
+		res, err = RunKnowledge(ctx, pe)
 	case "temporal":
 		h := &pipeline.Harness{Env: pe, Ctx: ctx, Backend: Rules, Cfg: pipeline.DefaultConfig()}
 		res, err = RunTemporal(pe, h, 11, 4, quiet)

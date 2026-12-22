@@ -9,6 +9,7 @@ syntax = "proto3";
 package argus.settings.v1;
 
 import "argus/common/v1/common.proto";
+import "google/protobuf/struct.proto";
 
 option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1;settingsv1";
 
@@ -82,6 +83,13 @@ message Align {
   optional string embedder = 1;
 }
 
+// Algorithm: the algorithm a stage runs and its parameters. Parameters left out keep the algorithm's defaults. A layer
+// that sets the name starts afresh: parameters set in the layers below it are dropped.
+message Algorithm {
+  optional string name = 1;
+  google.protobuf.Struct params = 2;
+}
+
 message Settings {
   LLM llm = 1;
   Extraction extraction = 2;
@@ -91,6 +99,8 @@ message Settings {
   Review review = 6;
   Uploads uploads = 7;
   Align align = 8;
+  // Stage (reader, discovery, population, resolution, contradiction, dedupe, summaries, review_order) to algorithm.
+  map<string, Algorithm> algorithms = 9;
 }
 
 message GetRequest { argus.common.v1.Scope scope = 1; }

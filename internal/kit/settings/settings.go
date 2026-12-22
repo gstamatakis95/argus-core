@@ -89,6 +89,8 @@ func Deployment() *settingsv1.Settings {
 		Review:  &settingsv1.Review{Mode: str("REVIEW_MODE"), CommitThreshold: real("COMMIT_THRESHOLD")},
 		Uploads: &settingsv1.Uploads{MaxMb: whole("UPLOAD_MAX_MB")},
 		Align:   &settingsv1.Align{Embedder: str("ALIGN_EMBEDDER")},
+
+		Algorithms: deployed(),
 	}
 }
 

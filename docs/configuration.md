@@ -67,6 +67,7 @@ These set the deployment layer of the per-namespace settings ([settings](archite
 | --- | --- | --- |
 | `ARGUS_LLM_OFF` | `false` | `true` turns every model step off: text, vector and graph search and the rule-based passes still run. |
 | `ARGUS_BACKEND` | `heuristic` | Extraction backend: `heuristic` (rules, no model call) or `llm` (the configured models, `model` and `claude` mean the same). |
+| `ARGUS_ALGORITHMS` | empty | Which algorithm each step runs and its parameters, for example `resolution=weighted:merge_name=0.9,suggest=0.5`. A name or parameter that does not exist stops the start. See [algorithms](algorithms.md). |
 | `ARGUS_EXTRACT_VALID_TIME` | `true` | Read valid time from the text during extraction. |
 | `ARGUS_TIME_SOURCE` | `backend` | Who is believed on valid time: the backend or the date rules. |
 | `ARGUS_GLEANINGS` | `1` | Extra extraction passes over the same text. |

@@ -182,7 +182,10 @@ func (s *Service) Preview(ctx context.Context, r *connect.Request[extractionv1.P
 	if err != nil {
 		return nil, err
 	}
-	be := s.Backend(ctx, paramsOf(m.GetOptions(), nil), "")
+	be, err := s.Backend(ctx, paramsOf(m.GetOptions(), nil), "")
+	if err != nil {
+		return nil, err
+	}
 	dx, err := ExtractDocument(ctx, docs, be, id, view)
 	if errors.Is(err, ErrNotFound) {
 		return nil, connect.NewError(connect.CodeNotFound, err)

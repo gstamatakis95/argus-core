@@ -31,11 +31,11 @@ var (
 
 // ResParams tune the resolver.
 type ResParams struct {
-	MergeName    float64
-	MergeContext float64
-	Suggest      float64
-	MaxBlock     int
-	AutoMerge    bool
+	MergeName    float64 `json:"merge_name"`
+	MergeContext float64 `json:"merge_context"`
+	Suggest      float64 `json:"suggest"`
+	MaxBlock     int     `json:"max_block"`
+	AutoMerge    bool    `json:"-"`
 }
 
 // DefaultResParams are the thresholds the Python resolver was tuned with.
@@ -575,47 +575,17 @@ func (r *Resolver) Decision(ev *Candidate) string {
 	return "suggest"
 }
 
-// Run merges the strong pairs and suggests the rest; it returns what it did.
+// Run merges the strong pairs and suggests the rest. It returns what it did.
 func (r *Resolver) Run(ctx context.Context, author string) (map[string]int, error) {
 	if author == "" {
 		author = "resolution"
 	}
-	stats := map[string]int{}
-	cands, err := r.Candidates(ctx)
-	if err != nil {
-		return nil, err
-	}
-	known, undone, err := r.settled(ctx)
-	if err != nil {
-		return nil, err
-	}
-	gone := map[string]bool{}
-	for _, ev := range cands {
-		if gone[ev.A] || gone[ev.B] {
-			continue
-		}
-		pair := pairKey(ev.A, ev.B)
-		what := r.Decision(ev)
-		if what == "merge" && !undone[pair] {
-			src, dst := r.direction(r.ents[ev.A], r.ents[ev.B])
-			if _, err := r.k.merge(ctx, store.Str(src, "id"), store.Str(dst, "id"), "agent", author, ev); err != nil {
-				return nil, err
-			}
-			gone[store.Str(src, "id")] = true
-			stats["merged"]++
-		} else if what != "skip" && !known[pair] {
-			if err := r.suggest(ctx, ev); err != nil {
-				return nil, err
-			}
-			stats["suggested"]++
-		}
-	}
-	return stats, nil
+	return r.k.resolve(ctx, r, author)
 }
 
-// settled returns the pairs already asked about and the pairs a person took apart.
-func (r *Resolver) settled(ctx context.Context) (map[[2]string]bool, map[[2]string]bool, error) {
-	items, err := r.k.review.Items(ctx, "duplicate")
+// settledPairs returns the pairs already asked about and the pairs a person took apart.
+func (k *Knowledge) settledPairs(ctx context.Context) (map[[2]string]bool, map[[2]string]bool, error) {
+	items, err := k.review.Items(ctx, "duplicate")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -625,7 +595,7 @@ func (r *Resolver) settled(ctx context.Context) (map[[2]string]bool, map[[2]stri
 			known[pairKey(p[0], p[1])] = true
 		}
 	}
-	merges, err := r.k.rows(ctx, EntityMerges, expr.Eq("status", "undone"))
+	merges, err := k.rows(ctx, EntityMerges, expr.Eq("status", "undone"))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -636,23 +606,30 @@ func (r *Resolver) settled(ctx context.Context) (map[[2]string]bool, map[[2]stri
 	return known, undone, nil
 }
 
-// suggest opens a duplicate review item for a pair.
-func (r *Resolver) suggest(ctx context.Context, ev *Candidate) error {
+// suggestPair opens a duplicate review item for a pair.
+func (k *Knowledge) suggestPair(ctx context.Context, ev *Candidate, ents map[string]store.Row) error {
 	p := pairKey(ev.A, ev.B)
-	_, err := r.k.review.AddItem(ctx, Item{Kind: "duplicate", TargetID: ev.A, Status: "open", Confidence: ev.Score,
+	_, err := k.review.AddItem(ctx, Item{Kind: "duplicate", TargetID: ev.A, Status: "open", Confidence: ev.Score,
 		Priority: pyRound(0.4+ev.Score/2, 3), Payload: map[string]any{"pair": []any{p[0], p[1]},
-			"names":    []any{store.Str(r.ents[ev.A], "name"), store.Str(r.ents[ev.B], "name")},
+			"names":    []any{store.Str(ents[ev.A], "name"), store.Str(ents[ev.B], "name")},
 			"evidence": toJSONMap(ev)}})
 	return err
 }
 
-// direction picks (source, target): keep the one a person touched, then the one more is known about, then the
-// longer name.
-func (r *Resolver) direction(a, b store.Row) (store.Row, store.Row) {
-	if r.rankLess(a, b) {
-		return a, b
+// Direction picks (source, target): keep the one a person touched, then the one more is known about, then the
+// longer name. Of two entities that are not both active the second is kept.
+func (r *Resolver) Direction(ctx context.Context, a, b store.Row) (store.Row, store.Row, error) {
+	if r.ents == nil {
+		if err := r.load(ctx); err != nil {
+			return nil, nil, err
+		}
 	}
-	return b, a
+	_, okA := r.ents[store.Str(a, "id")]
+	_, okB := r.ents[store.Str(b, "id")]
+	if !okA || !okB || r.rankLess(a, b) {
+		return a, b, nil
+	}
+	return b, a, nil
 }
 
 // rankLess compares two entities by how much should be kept of them.

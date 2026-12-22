@@ -300,7 +300,10 @@ func (g *API) candidates(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	res := k.NewResolver(knowledge.DefaultResParams())
+	res, err := k.Matcher(c.ctx)
+	if err != nil {
+		return nil, err
+	}
 	cands, err := res.Candidates(c.ctx)
 	if err != nil {
 		return nil, err
