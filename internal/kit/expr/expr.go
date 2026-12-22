@@ -163,7 +163,7 @@ func (j Junction) Match(r Row) bool {
 // Negation holds when its expression does not.
 type Negation struct{ Of Expr }
 
-// Not negates an expression.
+// Not negates an expression. A row without the value it tests does not match the expression, so it matches Not.
 func Not(e Expr) Expr { return Negation{Of: e} }
 
 // Match evaluates the negation against a row.

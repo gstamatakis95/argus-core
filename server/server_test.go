@@ -310,3 +310,27 @@ func TestFactsAreReadFromAnotherDocumentStore(t *testing.T) {
 	}
 	t.Fatalf("nothing was read: %+v", get())
 }
+
+// TestUnknownMethodsShareOneTag checks that a caller cannot make new series by inventing methods.
+func TestUnknownMethodsShareOneTag(t *testing.T) {
+	mem := &telemetry.Memory{}
+	telemetry.Use(mem)
+	defer telemetry.Use(telemetry.Null{})
+	ts := httptest.NewServer(open(t, dbtest.Database(t), server.Options{}).Handler())
+	defer ts.Close()
+	for _, method := range []string{"XAAAA1", "XAAAA2", http.MethodGet} {
+		req, err := http.NewRequestWithContext(context.Background(), method, ts.URL+"/healthz", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+	}
+	other := mem.Total("argus.http.requests", map[string]string{"method": "other"})
+	if get := mem.Total("argus.http.requests", map[string]string{"method": "GET"}); other != 2 || get != 1 {
+		t.Errorf("%v other and %v GET requests", other, get)
+	}
+}

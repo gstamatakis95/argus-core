@@ -55,14 +55,15 @@ type Options struct {
 
 // Service is the search domain.
 type Service struct {
-	o      Options
-	follow *Follower
-	mu     sync.Mutex
-	embeds map[scope.Scope]Embedder
-	past   map[string]*index.Local
-	pastQ  []string
-	graphs map[scope.Scope]Graph
-	scopes seenScopes
+	o       Options
+	follow  *Follower
+	mu      sync.Mutex
+	embeds  map[scope.Scope]Embedder
+	past    map[string]*index.Local
+	pastQ   []string
+	graphs  map[scope.Scope]Graph
+	scopes  seenScopes
+	failing failingScopes
 }
 
 // New makes the search domain; a nil index is the in-process one, a nil registry an empty ontology.
@@ -78,7 +79,7 @@ func New(o Options) *Service {
 	}
 	return &Service{o: o, follow: NewFollower(o.Index, o.DB), embeds: map[scope.Scope]Embedder{},
 		past: map[string]*index.Local{}, graphs: map[scope.Scope]Graph{},
-		scopes: seenScopes{seen: map[scope.Scope]bool{}}}
+		scopes: seenScopes{seen: map[scope.Scope]bool{}}, failing: failingScopes{since: map[scope.Scope]time.Time{}}}
 }
 
 // Bound is the search domain bound to one scope.

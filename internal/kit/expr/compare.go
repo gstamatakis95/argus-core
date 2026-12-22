@@ -4,6 +4,7 @@
 package expr
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
 	"strings"
@@ -12,6 +13,11 @@ import (
 
 // Compare orders two values; ok is false when they are of kinds that do not compare.
 func Compare(a, b any) (int, bool) {
+	if na, ok := whole(a); ok {
+		if nb, ok := whole(b); ok {
+			return cmp.Compare(na, nb), true
+		}
+	}
 	if fa, ok := number(a); ok {
 		fb, ok := number(b)
 		if !ok {
@@ -38,6 +44,19 @@ func Compare(a, b any) (int, bool) {
 			return 0, false
 		}
 		return x.Compare(y), true
+	}
+	return 0, false
+}
+
+// whole reads an integer. Two of them compare as they are, since a float64 cannot tell large ones apart.
+func whole(v any) (int64, bool) {
+	switch x := v.(type) {
+	case int:
+		return int64(x), true
+	case int32:
+		return int64(x), true
+	case int64:
+		return x, true
 	}
 	return 0, false
 }
@@ -80,6 +99,9 @@ func boolInt(b bool) int {
 
 // Format writes a value as text the way Python's str() writes the same JSON value.
 func Format(v any) string {
+	if n, ok := whole(v); ok {
+		return strconv.FormatInt(n, 10)
+	}
 	if f, ok := number(v); ok {
 		if f == float64(int64(f)) {
 			return strconv.FormatInt(int64(f), 10)
