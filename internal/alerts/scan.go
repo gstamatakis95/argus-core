@@ -334,7 +334,8 @@ func (a *Alerts) stamp(ctx context.Context) (string, error) {
 	return n + "|" + bitemporal.Today() + "|" + strconv.Itoa(c), err
 }
 
-// Scan finds what changed since the last scan and tells the people concerned.
+// Scan finds what changed since the last scan and tells the people concerned. It remembers the state from before
+// the scan, so a write that lands while it runs is looked at by the next one.
 func (a *Alerts) Scan(ctx context.Context, o ScanOptions) (ScanResult, error) {
 	if store.ViewOf(ctx) != nil {
 		return ScanResult{Skipped: "looking at the past"}, nil
@@ -349,21 +350,17 @@ func (a *Alerts) Scan(ctx context.Context, o ScanOptions) (ScanResult, error) {
 	a.sh.mu.Lock()
 	defer a.sh.mu.Unlock()
 	sc := a.st.Scope()
-	if o.IfChanged {
-		s, err := a.stamp(ctx)
-		if err != nil {
-			return ScanResult{}, err
-		}
-		if a.sh.seen[sc] == s {
-			return ScanResult{Skipped: "nothing new"}, nil
-		}
+	s, err := a.stamp(ctx)
+	if err != nil {
+		return ScanResult{}, err
+	}
+	if o.IfChanged && a.sh.seen[sc] == s {
+		return ScanResult{Skipped: "nothing new"}, nil
 	}
 	res, err := a.scan(ctx, o)
-	if err != nil {
-		return res, err
+	if err == nil {
+		a.sh.seen[sc] = s
 	}
-	s, err := a.stamp(ctx)
-	a.sh.seen[sc] = s
 	return res, err
 }
 
