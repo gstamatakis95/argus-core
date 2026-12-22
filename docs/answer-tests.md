@@ -30,9 +30,9 @@ Who founded Acme Corp?,,,yes
 
 ## Run it
 
-Choose a namespace and start. Each question is a job of its own, so a long run survives a restart. A run has a budget, 1 dollar unless you say otherwise. When it is spent, everything that needs a model is marked "not graded". If a model also writes the answers, the questions that are left are not asked. SPARQL checks go on.
+Choose a namespace and start. Each question is a job of its own, so a long run survives a restart. A run has a budget, 1 dollar unless you say otherwise. When it is spent, argus words its answers by rules, the free checks go on and the rest is marked "not graded". A call to a model that is already under way is still paid, so a run can end slightly above its budget.
 
-A model that grades can be wrong. Give a result your own verdict and that one counts. The run also shows how often people agreed with the model.
+A model that grades can be wrong. Give a result your own verdict and that one counts. The run also shows how many of the model's verdicts people changed.
 
 ## Compare two runs
 
@@ -51,9 +51,10 @@ A dataset belongs to the tenant, not to one namespace. The answers come from a n
 - You can only start a run on a namespace you may ask in.
 - Runs and results on other namespaces do not show up for you, not in lists, in comparisons or as "last run".
 - An expected answer can give something away too. A question can be marked as being about one namespace, and then only people who may ask there see it. The others see that a question is hidden. **Save as test** marks it by itself.
-- Nobody can delete a dataset that has questions or runs hidden from them.
+- Nobody can delete a dataset that has questions, runs or results hidden from them.
+- Whoever may review in one namespace can write questions. To stop a run or correct a verdict you must be allowed to review in the namespace it ran on.
 
-When a source is deleted, the stored answers that quoted it lose their words. Their verdicts stay.
+When a source is deleted, the stored answers that quoted it lose their words. Their verdicts stay. The questions stay too, because they are your own words. That includes an expected answer you took over with **Save as test**, so change it when it repeats something from a deleted source.
 
 ## Change it
 

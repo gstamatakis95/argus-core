@@ -176,7 +176,7 @@ message Result {
   repeated CheckResult checks = 8;
   Correction correction = 9;
   double spend_usd = 10;
-  int32 tries = 11;  // how often it was asked: 3 when the first verdict differed from the baseline's
+  int32 tries = 11;  // how often it was asked: up to 3 times when the first verdict differed from the baseline's
   string error = 12;
   google.protobuf.Timestamp finished_at = 13;
 }
@@ -238,7 +238,7 @@ message StartRunRequest {
   bool use_model = 5;
   bool grade = 6;
   argus.common.v1.Models models = 7;  // the step that grades is "grade"
-  double budget_usd = 8;              // 0 means 1 dollar
+  double budget_usd = 8;              // 0 means 1 dollar, at most 100
   string baseline_run_id = 9;         // an earlier run of the dataset. An answer that differs is asked again
   argus.common.v1.Author author = 10;
 }

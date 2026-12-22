@@ -103,7 +103,7 @@ function RunDialog({ dataset, runs, onClose }) {
     <label>Compare with<select class="field" name="baseline" value=${f.baseline} onChange=${e => set({ ...f, baseline: e.target.value })}><option value="">No earlier run</option>${past.map(r => html`<option value=${r.id}>${r.namespace}, ${when(r.startedAt)}</option>`)}</select></label>
     ${model ? html`<label class="tick"><input type="checkbox" name="grade" checked=${f.grade} onChange=${e => set({ ...f, grade: e.target.checked })}/> Let a model grade the expected answers</label>
       <label class="tick"><input type="checkbox" name="useModel" checked=${f.useModel} onChange=${e => set({ ...f, useModel: e.target.checked })}/> Let a model word the answers of argus</label>
-      <label>Spend at most, in dollars<input class="field" type="number" name="budget" min="0.01" step="0.01" value=${f.budget} onInput=${e => set({ ...f, budget: e.target.value })}/></label>`
+      <label>Spend at most, in dollars<input class="field" type="number" name="budget" min="0.01" max="100" step="0.01" value=${f.budget} onInput=${e => set({ ...f, budget: e.target.value })}/></label>`
       : html`<p class="small dim">No model is set up, so this run is free. Expected facts, queries and “should not know” are checked. Expected answers stay not graded.</p>`}
     <div class="row"><span class="grow"></span><button type="button" class="btn" onClick=${onClose}>Cancel</button><button class="btn primary" disabled=${ask.loading && !ask.data}>Start the run</button></div></form><//>`;
 }
@@ -154,7 +154,7 @@ function RunView({ dataset, runs, id, only }) {
       <section class="panel"><div class="body stack"><div class="row"><h2 class="grow">Run on ${run.namespace}</h2>
           ${live ? html`<button class="btn" onClick=${cancel}>Stop</button>` : others.length > 0 && html`<select class="field" aria-label="Compare with" value="" onChange=${e => go("tests", dataset.id, { before: e.target.value, after: id })}><option value="">Compare with</option>${others.map(r => html`<option value=${r.id}>${r.namespace}, ${when(r.startedAt)}</option>`)}</select>`}</div>
         <${Score} run=${run}/>
-        <p class="small dim">Started ${when(run.startedAt)} by ${run.by?.id || "someone"}. ${run.state === "RUN_STATE_CANCELLED" ? "Stopped early. " : ""}${run.graderModel ? `Graded by ${run.graderModel}.` : "No model graded it."} It cost ${money(run.spendUsd)} of ${money(run.budgetUsd)}.${t.byModel ? ` People agreed with the model on ${t.byModel - (t.corrected || 0)} of ${t.byModel}.` : ""}</p>
+        <p class="small dim">Started ${when(run.startedAt)} by ${run.by?.id || "someone"}. ${run.state === "RUN_STATE_CANCELLED" ? "Stopped early. " : ""}${run.graderModel ? `Graded by ${run.graderModel}.` : "No model graded it."} It cost ${money(run.spendUsd)} of ${money(run.budgetUsd)}.${t.byModel ? ` People changed ${t.corrected || 0} of the ${plural(t.byModel, "verdict")} a model gave.` : ""}</p>
         ${run.baselineRunId && !live && html`<p><a class="link" href=${href("tests", dataset.id, { before: run.baselineRunId, after: id })}>See what changed since the run it is compared with</a></p>`}</div></section>
       <div class="toolbar"><div class="seg" role="group" aria-label="Which results"><button aria-pressed=${!only} onClick=${() => go("tests", dataset.id, { run: id })}>All<span class="n">${results.length}</span></button>
         ${COUNTS.map(([v]) => html`<button aria-pressed=${only === v} onClick=${() => go("tests", dataset.id, { run: id, only: v })}>${VERDICT[v][1]}<span class="n">${results.filter(r => r.done && r.verdict === v).length}</span></button>`)}</div></div>
@@ -182,7 +182,7 @@ function CompareView({ dataset, before, after }) {
 function expectation(q) {
   const c = q.checks || {}, more = (c.facts || []).length + (c.statements || []).length;
   if (c.unknown) return "argus should not know";
-  return c.answer || (more ? [...(c.facts || []).map(factLine), ...(c.statements || [])].join("; ") : `${plural((c.sparql?.rows || []).length, "row")} of a query`);
+  return c.answer || (more ? [...(c.facts || []).map(factLine), ...(c.statements || [])].join(", ") : `${plural((c.sparql?.rows || []).length, "row")} of a query`);
 }
 
 function Importer({ dataset, onClose }) {

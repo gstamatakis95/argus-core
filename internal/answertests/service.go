@@ -9,6 +9,8 @@ package answertests
 
 import (
 	"context"
+	"sync"
+	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -33,6 +35,8 @@ type Asked struct {
 	KnownAt  string
 	UseModel bool
 	Models   *commonv1.Models
+	Run      string  // the run whose budget pays for a model
+	Budget   float64 // in dollars
 }
 
 // Reply is an answer, the documents it quotes and what it cost.
@@ -85,6 +89,9 @@ type Service struct {
 	Answerer Answerer
 	Querier  Querier
 	Grader   Grader
+
+	mu    sync.Mutex
+	swept map[string]time.Time // when lost questions of a run were last looked for
 }
 
 // home is the store that holds a tenant's tests, and a context that reads the present.
@@ -127,6 +134,15 @@ func (v *sight) may(ctx context.Context, namespace string) (bool, error) {
 		v.known[namespace] = ok
 	}
 	return ok, err
+}
+
+// decides refuses a caller who may not review in the namespace of a run.
+func decides(ctx context.Context, tenant, namespace string) error {
+	ok, _, err := access.May(ctx, access.ReviewDecide, access.Resource{Tenant: tenant, Namespace: namespace})
+	if err == nil && !ok {
+		err = refuse(ErrForbidden, "you may not review in %s, where this run asked its questions", namespace)
+	}
+	return err
 }
 
 // toJSON is a message as a JSON column holds it.

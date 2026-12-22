@@ -74,7 +74,7 @@ func answerSchema() *structpb.Struct {
 }
 
 // rewrite replaces the rules answer with a model's wording of the same facts, if it keeps to them.
-func (a *Asker) rewrite(ctx context.Context, out map[string]any, models *commonv1.Models) {
+func (a *Asker) rewrite(ctx context.Context, out map[string]any, q Request) {
 	if a.Gen == nil || !kset.LLMOn(ctx, "answer") {
 		out["writer_note"] = "No model is configured, so this answer was written by rules."
 		return
@@ -83,9 +83,10 @@ func (a *Asker) rewrite(ctx context.Context, out map[string]any, models *commonv
 		out["writer_note"] = "Nothing on record fits the question as asked, so this answer was written by rules."
 		return
 	}
-	spec := llmgateway.Resolve(ctx, "answer", models)
+	spec := llmgateway.Resolve(ctx, "answer", q.Models)
 	sc, _ := scope.From(ctx)
 	req := &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Step: "answer",
+		RunId: q.RunID, BudgetUsd: q.BudgetUSD,
 		Scope: &commonv1.Scope{Tenant: sc.Tenant, Namespace: sc.Namespace}}, Model: spec, System: AnswerSystem,
 		Messages: []*gatewayv1.Message{{Role: "user", Content: []*gatewayv1.ContentPart{
 			{Part: &gatewayv1.ContentPart_Text{Text: writerInput(out)}}}}},

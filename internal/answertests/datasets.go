@@ -28,6 +28,8 @@ const (
 	maxStatements = 20
 	maxFacts      = 20
 	maxTags       = 10
+	maxQuery      = 4000
+	maxRows       = 20000 // characters in all
 )
 
 // stamp reads a stored time as a message field, nil when there is none.
@@ -148,15 +150,11 @@ func (s *Service) DeleteDataset(ctx context.Context, tenant, id string, by *comm
 			return err
 		}
 		for _, r := range mine {
-			for _, t := range []*store.Table{quotes, results} {
-				if _, err := st.Delete(ctx, t, expr.Eq("run_id", r["id"])); err != nil {
-					return err
-				}
+			if err := dropRun(ctx, st, store.Str(r, "id")); err != nil {
+				return err
 			}
 		}
-		if rs, err = st.Delete(ctx, runs, expr.Eq("dataset_id", id)); err != nil {
-			return err
-		}
+		rs = len(mine)
 		if qs, err = st.Delete(ctx, questions, expr.Eq("dataset_id", id)); err != nil {
 			return err
 		}
@@ -169,15 +167,28 @@ func (s *Service) DeleteDataset(ctx context.Context, tenant, id string, by *comm
 // wholly refuses when a dataset has questions or runs that the caller may not see, so nobody deletes what they do not
 // know of.
 func wholly(ctx context.Context, st *store.Store, v *sight, id string) error {
-	for t, col := range map[*store.Table]string{questions: "about", runs: "target"} {
-		rows, err := st.Rows(ctx, t, store.Query{Where: expr.Eq("dataset_id", id), Cols: []string{col}})
+	mine, err := st.Rows(ctx, runs, store.Query{Where: expr.Eq("dataset_id", id), Cols: []string{"id"}})
+	if err != nil {
+		return err
+	}
+	ids := make([]string, len(mine))
+	for i, r := range mine {
+		ids[i] = store.Str(r, "id")
+	}
+	for _, x := range []struct {
+		t     *store.Table
+		col   string
+		where expr.Expr
+	}{{questions, "about", expr.Eq("dataset_id", id)}, {runs, "target", expr.Eq("dataset_id", id)},
+		{results, "about", expr.In("run_id", ids...)}} {
+		rows, err := st.Rows(ctx, x.t, store.Query{Where: x.where, Cols: []string{x.col}})
 		if err != nil {
 			return err
 		}
 		for _, r := range rows {
-			if ok, err := v.may(ctx, store.Str(r, col)); err != nil || !ok {
+			if ok, err := v.may(ctx, store.Str(r, x.col)); err != nil || !ok {
 				return errors.Join(err, refuse(ErrForbidden, "the dataset has %s about a namespace you may not ask "+
-					"in, so you cannot delete it", t.Name))
+					"in, so you cannot delete it", x.t.Name))
 			}
 		}
 	}
@@ -338,13 +349,39 @@ func tidy(q *pb.Question) error {
 	if _, err := scope.New("default", q.About); q.About != "" && err != nil {
 		return err
 	}
-	if len(q.Tags) > maxTags {
-		return refuse(ErrInvalid, "at most %d tags", maxTags)
+	if len(q.Tags) > maxTags || slices.ContainsFunc(q.Tags, long) {
+		return refuse(ErrInvalid, "at most %d tags of %d characters", maxTags, maxText)
 	}
 	if q.Checks == nil {
 		q.Checks = &pb.Checks{}
 	}
-	return tidyChecks(q.Checks)
+	return errors.Join(tidyChecks(q.Checks), tidyQuery(q.Checks.Sparql))
+}
+
+// long says whether a short text, such as a name or a tag, is too long.
+func long(s string) bool { return utf8.RuneCountInString(s) > maxText }
+
+// tidyFacts trims expected facts and says what is wrong with them.
+func tidyFacts(fs []*pb.Fact) error {
+	for _, f := range fs {
+		f.Subject, f.Property = strings.TrimSpace(f.Subject), strings.TrimSpace(f.Property)
+		if f.Value = strings.TrimSpace(f.Value); f.Value == "" {
+			return refuse(ErrInvalid, "an expected fact needs a value")
+		}
+		if long(f.Subject) || long(f.Property) || long(f.Value) {
+			return refuse(ErrInvalid, "each part of a fact has at most %d characters", maxText)
+		}
+	}
+	return nil
+}
+
+// tidyQuery says whether a query or its rows are too long.
+func tidyQuery(q *pb.Sparql) error {
+	if utf8.RuneCountInString(q.GetQuery()) > maxQuery ||
+		utf8.RuneCountInString(strings.Join(q.GetRows(), "")) > maxRows {
+		return refuse(ErrInvalid, "a query has at most %d characters and its rows %d", maxQuery, maxRows)
+	}
+	return nil
 }
 
 // tidyChecks trims the checks of a question and says what is wrong with them.
@@ -356,11 +393,8 @@ func tidyChecks(c *pb.Checks) error {
 			c.Sparql = nil
 		}
 	}
-	for _, f := range c.Facts {
-		f.Subject, f.Property = strings.TrimSpace(f.Subject), strings.TrimSpace(f.Property)
-		if f.Value = strings.TrimSpace(f.Value); f.Value == "" {
-			return refuse(ErrInvalid, "an expected fact needs a value")
-		}
+	if err := tidyFacts(c.Facts); err != nil {
+		return err
 	}
 	expects := c.Answer != "" || len(c.Statements) > 0 || len(c.Facts) > 0
 	if c.Unknown && expects {
