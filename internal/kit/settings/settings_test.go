@@ -186,6 +186,9 @@ func TestUnreadableSettingsTurnModelsOff(t *testing.T) {
 	if err := call(); !errors.Is(err, ErrLLMOff) || !errors.Is(err, down) || LLMOn(ctx, "extract") {
 		t.Errorf("a call went through with unknown settings: %v", err)
 	}
+	if err := Known(ctx); !errors.Is(err, ErrUnreadable) || !errors.Is(err, down) {
+		t.Errorf("unreadable settings look like settings: %v", err)
+	}
 	fail = nil
 	if err := call(); err != nil || !LLMOn(ctx, "extract") {
 		t.Errorf("a call was refused with models on: %v", err)
@@ -193,6 +196,9 @@ func TestUnreadableSettingsTurnModelsOff(t *testing.T) {
 	stored = off
 	if err := call(); !errors.Is(err, ErrLLMOff) {
 		t.Errorf("a call went through with models off: %v", err)
+	}
+	if err := Known(ctx); err != nil {
+		t.Errorf("models that are off look unreadable: %v", err)
 	}
 	stored, fail = nil, down
 	if _, _, err := r.Resolve(ctx, nil); err != nil || LLMOn(ctx, "extract") {

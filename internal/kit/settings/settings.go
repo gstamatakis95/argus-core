@@ -6,6 +6,7 @@ package settings
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"sync"
@@ -154,8 +155,21 @@ func OverridesOf(ctx context.Context) *settingsv1.Settings {
 	return o
 }
 
+// ErrUnreadable marks settings that are not known because a stored layer cannot be read. Models are off in what is
+// returned with it, which says nothing about what the namespace wants.
+var ErrUnreadable = errors.New("the stored settings cannot be read")
+
+// Known returns nil when the stored settings of the context's scope can be told, and an ErrUnreadable when they cannot.
+// Effective and LLMOn have no error to return, so to their callers unreadable settings look like models that are off.
+// Work whose result is kept, such as a job, asks here first and fails, to be tried again, instead of keeping what it
+// did without models.
+func Known(ctx context.Context) error {
+	_, _, err := Current().Resolve(ctx, nil)
+	return err
+}
+
 // Effective resolves the settings for the context's scope and overrides with the installed resolver. Models are off in
-// them while the stored settings are not known, see Resolve.
+// them while the stored settings are not known, see Resolve and Known.
 func Effective(ctx context.Context) *settingsv1.Settings {
 	out, _, _ := Current().Resolve(ctx, nil)
 	return out
@@ -163,7 +177,8 @@ func Effective(ctx context.Context) *settingsv1.Settings {
 
 // Resolve layers every source for the context's scope plus extra overrides and reports each field's layer.
 // When a stored layer cannot be read, the last one read stands in for it. When there is none, the layer is skipped, its
-// error is returned with the rest of the result, and models are off in it, since the layer may turn them off.
+// error, an ErrUnreadable, is returned with the rest of the result, and models are off in it, since the layer may turn
+// them off.
 func (r *Resolver) Resolve(ctx context.Context, extra *settingsv1.Settings) (*settingsv1.Settings,
 	map[string]string, error) {
 	sources := map[string]string{}
@@ -201,7 +216,8 @@ func (r *Resolver) stored(ctx context.Context, s scope.Scope) (*settingsv1.Setti
 		return c.tenant, c.namespace, nil
 	}
 	if err != nil {
-		return fresh.tenant, fresh.namespace, err
+		slog.ErrorContext(ctx, "stored settings cannot be read, models are off", "scope", s.Key(), "error", err)
+		return fresh.tenant, fresh.namespace, fmt.Errorf("%w: %w", ErrUnreadable, err)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
