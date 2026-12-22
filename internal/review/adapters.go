@@ -215,7 +215,8 @@ func (g KnowledgeGraph) Rescore(ctx context.Context, conf map[string]float64, id
 	if err != nil {
 		return err
 	}
-	return k.Rescore(ctx, conf, ids, author, reason)
+	_, err = k.Rescore(ctx, conf, ids, author, reason)
+	return err
 }
 
 // SetCalibrator keeps the fitted calibrator where extraction reads it.
