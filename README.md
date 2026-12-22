@@ -28,7 +28,9 @@ Agents read your sources, work out the ontology (the kinds of things, their prop
 
 ## How it works
 
-[![Diagram: How it works](docs/diagrams/readme/01-works.svg)](docs/diagrams/readme/01-works.d2)
+![One sentence of a call becomes three facts. People correct them, and everyone can use them right away.](docs/diagrams/overview.svg)
+
+Read [how it works](docs/how-it-works.md) for the four stages behind this picture.
 
 ## Try it in two minutes
 
@@ -49,45 +51,33 @@ go run ./cmd/argus demo         # or `serve`, for an empty knowledge base
 
 Then drag your own files onto the window: calls, PDF, Word, slides, Markdown, HTML.
 
-To extract with Claude, set `ARGUS_BACKEND=llm` and `ANTHROPIC_API_KEY`. Amazon Bedrock, any server that speaks the OpenAI API, and your own provider as a plug-in also work. Spend is capped by `ARGUS_BUDGET_USD`. See [Running with a model](docs/usage.md#running-with-a-model).
+To extract with Claude, set `ARGUS_BACKEND=llm` and `ANTHROPIC_API_KEY`. Amazon Bedrock, any server that speaks the OpenAI API, and your own provider as a plug-in also work. Spend is capped by `ARGUS_BUDGET_USD`. See [the LLM Gateway](docs/llm-gateway.md).
 
 ## How good is it
 
-Scores so far come from synthetic gold data and five public benchmarks, not from real customer calls. On synthetic data with the Claude backend, every hard release gate passes and strict triple F1 is 0.99 to 1.00. On public benchmarks, zero-shot results match or beat the published baselines on Text2KGBench (0.42 against 0.30) and Re-DocRED (0.27 against 0.19). Details: [evaluation report](docs/05-evaluation-report.md) and [public benchmarks](docs/07-public-benchmarks.md).
+On our own test sets every hard quality gate passes. On public benchmarks Argus is ahead of the best comparable published result on three of six comparisons and behind on three. No real customer data has been measured yet. See [quality](docs/quality.md).
+
+![Argus is ahead on three of six comparisons and behind on three.](docs/diagrams/published.svg)
 
 ## Use it as a library
 
-Core is a Go module. The package `server` runs every domain behind one `http.Handler`, and the packages under `ports/` are where a host plugs in its own search index, file storage, job queue, model providers, telemetry and access rules:
+Core is a Go module. The package `server` puts everything behind one `http.Handler`, and you plug in your own search index, file storage, models, telemetry and sign-in:
 
 ```go
 srv, err := server.Open(ctx, server.Options{DatabaseURL: url})
 err = srv.Serve(ctx, ":8080")
 ```
 
-[Embedding core](docs/23-go-port.md#embedding-core) shows the options. Every row carries a tenant and a namespace, enforced by Postgres row-level security.
-
-## Status
-
-The extraction, the workbench, the reasoner and the evaluations are built and tested here, on Postgres with search in process. The hosted, multi-tenant service (OpenSearch, Google sign-in, bring-your-own-key, Cloudflare and AWS) lives in [argus-platform](https://github.com/gstamatakis95/argus-platform), which builds its own binary from this module.
-
-Core was written in Python until 22 December 2026. [The Go port](docs/23-go-port.md#the-python-version) says where to find that version.
+See [architecture](docs/architecture.md). The hosted service for many teams, with OpenSearch, Google sign-in, Cloudflare and AWS, is [argus-platform](https://github.com/gstamatakis95/argus-platform). It is built from this module.
 
 ## Learn more
 
 | | |
 | --- | --- |
-| [Docs index](docs/README.md) | Every design note, from the algorithm survey to each feature: start here |
-| [Platform](https://github.com/gstamatakis95/argus-platform) | The hosted service, its design overview and its infrastructure |
-| [Workbench](docs/06-workbench.md) | The screens, and how corrections feed back to the agents |
-| [Bitemporal model](docs/13-bitemporal.md) | Valid time and transaction time on every fact |
-| [The Go port](docs/23-go-port.md) | The domains, their contracts, the shared kit, model providers, settings per namespace |
-| [The reasoner](docs/24-reasoner.md) | "Is A part of B", why, why not, and what a change would do |
-| [Commands and API](docs/usage.md) | Every command, the API by task, evaluations, models and their credentials, code layout |
-| [Settings](docs/configuration.md) | Every environment variable |
-
-## Contributing
-
-[AGENTS.md](AGENTS.md) has the layout, the checks CI runs and the rules for changing the code.
+| [How it works](docs/how-it-works.md) | From a sentence to a fact, in pictures |
+| [Usage](docs/usage.md) | Commands, the API, running with a model |
+| [All docs](docs/README.md) | Time, review, search, the reasoner, architecture and more |
+| [AGENTS.md](AGENTS.md) | How to change the code |
 
 ## License
 

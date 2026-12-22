@@ -1,0 +1,53 @@
+# Architecture
+
+Argus core is one Go binary and one Postgres database. Inside, it is a set of parts with clear borders.
+
+![The workbench, programs and agents reach the gateway. Behind it are ten parts on top of Postgres.](diagrams/domains.svg)
+
+- Each part owns its tables and one contract under `proto/`. No part reads another's tables.
+- All parts run in one process by default. They can also run apart, because they already talk through their contracts.
+- Every row belongs to a tenant and a namespace. Postgres itself enforces this with row-level security, so a mistake in the code cannot leak one customer's data to another.
+
+## Core as a library
+
+`argus serve` is a thin wrapper. The package `server` is the real thing, and your own service can use it the same way.
+
+![Your sign-in is in front of core. Search, files, models and telemetry are adapters under it.](diagrams/embedding.svg)
+
+```go
+srv, err := server.Open(ctx, server.Options{
+    DatabaseURL: url,
+    Index:       openSearch,     // where search documents live
+    Blobs:       bucket,         // where files live
+    Scope:       scopeOfRequest, // which tenant and namespace a request is for
+    Wrap:        checkAccess,    // your sign-in, around every route
+})
+err = srv.Serve(ctx, ":8000")
+```
+
+Leave an option out and core uses its own default, which needs nothing but Postgres. The hosted service, [argus-platform](https://github.com/gstamatakis95/argus-platform), is built this way.
+
+## Settings
+
+Everything can be switched off or tuned: whether models run, which model does which step, how entities are joined, how search ranks.
+
+![Request, namespace, tenant, deployment, built in. The highest layer that sets a value wins.](diagrams/settings.svg)
+
+- **For one request**, send the `Argus-Settings` header or the `settings` field.
+- **For a namespace**, use `SettingsService`. Each save is a new version with its author.
+- **For the deployment**, use the `ARGUS_` variables in [configuration](configuration.md).
+
+`llm.off` turns every model step off, and each part then uses its rules. The contract is [proto/argus/settings/v1](../proto/argus/settings/v1).
+
+## Background work
+
+There is no queue service. Jobs are rows in a Postgres table, and files are in the file store.
+
+![Waiting, ready, running, done. A failed job goes back to ready, and after too many tries it is parked.](diagrams/jobs.svg)
+
+A worker holds a job for a limited time and renews its claim while it works. If it dies, the claim runs out and another worker takes over.
+
+## Read more
+
+- [The LLM Gateway](llm-gateway.md): how models are called
+- In the archive: [contracts, code rules and the move to Go](archive/23-go-port.md)
