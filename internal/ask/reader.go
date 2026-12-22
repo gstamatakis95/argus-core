@@ -97,7 +97,7 @@ func head(v string, n int) string {
 // boldRe finds the bold marks of a sentence.
 var boldRe = regexp.MustCompile(`\*\*`)
 
-// pick copies some keys of a map; nil stays nil.
+// pick copies some keys of a map, nil stays nil.
 func pick(v map[string]any, keys ...string) any {
 	if v == nil {
 		return nil

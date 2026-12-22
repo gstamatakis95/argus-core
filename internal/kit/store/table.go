@@ -1,4 +1,4 @@
-// Table definitions. The SQL migration of a domain is the schema; a Table tells the store how to read, version and
+// Table definitions. The SQL migration of a domain is the schema. A Table tells the store how to read, version and
 // snapshot it: its columns and their kinds, its key, the values a new row starts
 // with, and which columns are hashed or dropped in versions.
 

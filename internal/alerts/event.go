@@ -20,7 +20,7 @@ type event struct {
 	watchIDs                                map[string]bool
 }
 
-// evIn is what an event is made from. More is added to the payload; its kind and title, when set, override the
+// evIn is what an event is made from. More is added to the payload. Its kind and title, when set, override the
 // event's own.
 type evIn struct {
 	fact, other           store.Row

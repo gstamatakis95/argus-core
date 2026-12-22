@@ -1,5 +1,5 @@
 // Package ingest turns sources into documents (the port of ingest.py, uploads.py and the document half of
-// cascade.py). Every source becomes an immutable, revisioned document with a canonical text body; segments (speaker
+// cascade.py). Every source becomes an immutable, revisioned document with a canonical text body. Segments (speaker
 // turns, page sections, tables) and chunks carry offsets into that body, so each extracted fact can cite a stable
 // span. PII is redacted before anything is stored. Files dropped on the workbench are stored at once and read in
 // the background. It is the lower of the two layers: it needs no model, knows nothing of facts and entities, and what
@@ -66,7 +66,7 @@ type Options struct {
 	Blobs    blob.Store                               // where dropped files wait until they are read
 	Jobs     jobs.Store                               // the work queue the reading runs on
 	Redactor Redactor                                 // RegexRedactor when nil
-	MaxMB    int                                      // fixed limit; zero means the effective settings' uploads.max_mb
+	MaxMB    int                                      // fixed limit, zero means the effective settings' uploads.max_mb
 	Changed  func(ctx context.Context, s scope.Scope) // called after the feed grew, so that a reader need not poll
 	Index    search.Index                             // holds the passages for searching, in memory when nil
 	// Embedder makes the vectors of the scope in the context, from a hash of words when nil.
@@ -144,7 +144,7 @@ func (g *Ingest) latest(ctx context.Context, ref string) (store.Row, error) {
 	return rows[0], nil
 }
 
-// Ingest stores a document revision and returns its id. It is idempotent on identical content; a changed body
+// Ingest stores a document revision and returns its id. It is idempotent on identical content. A changed body
 // makes revision n+1 and supersedes the previous one.
 func (g *Ingest) Ingest(ctx context.Context, raw parse.RawDoc) (string, error) {
 	body, edits, mapping := g.o.Redactor.Redact(raw.Body)

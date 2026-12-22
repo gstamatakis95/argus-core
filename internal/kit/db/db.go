@@ -135,7 +135,8 @@ type DB interface {
 	// Migrate brings the schema's tables up to date with the given migration files, merged in version order.
 	Migrate(ctx context.Context, fsys ...fs.FS) error
 	// InTx runs fn in a transaction confined to a scope, committed when fn returns nil. Inside fn the context
-	// carries the transaction, so a nested InTx on the same schema joins it.
+	// carries the transaction, so a nested InTx on the same schema joins it. It must be for the same scope, else it
+	// fails with ErrOtherScope. After a write that broke a key the transaction can only end, and is undone.
 	InTx(ctx context.Context, s scope.Scope, fn func(ctx context.Context, tx Tx) error) error
 	// Explain shows, for people to read, the statement a query would run.
 	Explain(s scope.Scope, t *Table, q Query) string
@@ -155,6 +156,8 @@ var (
 	ErrNoURL = errors.New("no database URL: set ARGUS_DATABASE_URL (memory:// needs no server)")
 	// ErrDuplicate is wrapped by an insert that would break a key or a unique set.
 	ErrDuplicate = errors.New("duplicate row")
+	// ErrOtherScope is returned for a transaction of one scope inside a transaction of another.
+	ErrOtherScope = errors.New("a transaction cannot change its tenant or namespace")
 
 	openersMu sync.RWMutex
 	openers   = map[string]Opener{}

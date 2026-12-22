@@ -773,7 +773,7 @@ func gateValue(g tgate) any {
 	return g.value
 }
 
-// gateSummary counts passing gates; hard gates are those of kind hard.
+// gateSummary counts passing gates, hard gates are those of kind hard.
 func gateSummary(gates []M) M {
 	passed, hard := 0, true
 	failed := []any{}

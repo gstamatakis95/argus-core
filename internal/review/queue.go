@@ -1,8 +1,8 @@
 // The work queue (team.work_queue): everything nobody has reviewed yet, most worth a person's minute first.
 //
 // score = 100 x (0.45 x uncertainty + 0.25 x impact + 0.30 x risk). Uncertainty is one minus the agents'
-// confidence; impact is how much hangs on the item, on a log scale; risk adds up known trouble. With the active
-// order (the default) facts are then re-scored by the learner; the classic order keeps the fixed formula.
+// confidence, impact is how much hangs on the item, on a log scale, risk adds up known trouble. With the active
+// order (the default) facts are then re-scored by the learner. The classic order keeps the fixed formula.
 
 package review
 
@@ -44,7 +44,7 @@ type QueueResult struct {
 	WrongLeft float64
 }
 
-// QueueQuery says which part of the queue to read: scope all, mine or unassigned; order active or classic.
+// QueueQuery says which part of the queue to read: scope all, mine or unassigned, order active or classic.
 type QueueQuery struct {
 	Actor  string
 	Scope  string

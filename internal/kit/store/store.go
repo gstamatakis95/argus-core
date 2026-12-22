@@ -28,7 +28,7 @@ import (
 type Row = expr.Row
 
 // ErrReadOnlyView is returned for a write while the context looks at a past point.
-var ErrReadOnlyView = errors.New("this request looks at a past or hypothetical point in time; writes are refused")
+var ErrReadOnlyView = errors.New("this request looks at a past or hypothetical point in time, writes are refused")
 
 // Store is the bitemporal store of one domain, bound to one scope.
 type Store struct {
@@ -39,6 +39,7 @@ type Store struct {
 }
 
 type shared struct {
+	watch  Watcher
 	mu     sync.Mutex
 	lastUS map[scope.Scope]int64
 	snaps  *snapCache
@@ -123,7 +124,10 @@ func (s *Store) tick(ctx context.Context) string {
 
 // tx runs fn in a transaction confined to the store's scope.
 func (s *Store) tx(ctx context.Context, fn func(ctx context.Context, tx db.Tx) error) error {
-	return s.db.InTx(ctx, s.scope, fn)
+	if s.shared.watch == nil || ctx.Value(changedKey{s.shared, s.scope}) != nil {
+		return s.db.InTx(ctx, s.scope, fn)
+	}
+	return s.watched(ctx, fn)
 }
 
 // Atomic groups writes into one database transaction, without the write lock InTx takes.
@@ -185,7 +189,7 @@ func (s *Store) lockName() string {
 	return strings.Join([]string{"store", s.db.Schema(), s.scope.Tenant, s.scope.Namespace}, "\x1f")
 }
 
-// Actor is who writes and why; every version written under it carries them.
+// Actor is who writes and why. Every version written under it carries them.
 type Actor struct {
 	Kind   string
 	Author string

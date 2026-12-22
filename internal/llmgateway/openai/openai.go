@@ -149,7 +149,7 @@ func (p *Provider) request(req *gatewayv1.GenerateRequest, stream bool) map[stri
 	return body
 }
 
-// messages turns the system prompt and the conversation into chat messages; tool results become tool messages.
+// messages turns the system prompt and the conversation into chat messages, tool results become tool messages.
 func messages(req *gatewayv1.GenerateRequest) []any {
 	var out []any
 	if req.GetSystem() != "" {
@@ -243,7 +243,7 @@ type wireCall struct {
 	} `json:"function"`
 }
 
-// wireUsage is the API's token counts; cached prompt tokens are part of the prompt tokens.
+// wireUsage is the API's token counts, cached prompt tokens are part of the prompt tokens.
 type wireUsage struct {
 	PromptTokens        int32 `json:"prompt_tokens"`
 	CompletionTokens    int32 `json:"completion_tokens"`

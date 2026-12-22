@@ -97,7 +97,7 @@ func (p *Provider) Info() *gatewayv1.ProviderInfo {
 			gatewayv1.Capability_CAPABILITY_DECIDE}}
 }
 
-// headers are the auth and version headers of every request; betas travel in the request context.
+// headers are the auth and version headers of every request, betas travel in the request context.
 func (p *Provider) headers(ctx context.Context) (map[string]string, error) {
 	h := map[string]string{"anthropic-version": p.cfg.Version}
 	for k, v := range p.cfg.Headers {
@@ -329,7 +329,7 @@ func inputStruct(raw json.RawMessage) *structpb.Struct {
 	return adapter.JSONStruct(raw)
 }
 
-// firstJSON parses the first text block as the structured answer; an answer that is not JSON gives nil.
+// firstJSON parses the first text block as the structured answer. An answer that is not JSON gives nil.
 func firstJSON(blocks []contentBlock) *structpb.Struct {
 	for _, b := range blocks {
 		if b.Type == "text" {

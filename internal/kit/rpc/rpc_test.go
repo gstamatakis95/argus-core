@@ -1,5 +1,5 @@
 // Tests of the RPC wiring: a call over gRPC reaches the handler with the caller's scope, a bad tenant is refused
-// and every call is counted; settings overrides travel with the call and bad ones are refused.
+// and every call is counted, settings overrides travel with the call and bad ones are refused.
 
 package rpc
 

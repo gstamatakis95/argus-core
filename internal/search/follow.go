@@ -37,7 +37,7 @@ type Follower struct {
 	state map[scope.Scope]*followState
 }
 
-// followState is where one scope's index stands; mu is held while the scope is refreshed or rebuilt.
+// followState is where one scope's index stands, mu is held while the scope is refreshed or rebuilt.
 type followState struct {
 	port.State
 	mu      sync.Mutex
@@ -46,7 +46,7 @@ type followState struct {
 	checked time.Time
 }
 
-// NewFollower makes a follower over an index; d, when set, keeps the cursor in the search schema and the lock that
+// NewFollower makes a follower over an index, d, when set, keeps the cursor in the search schema and the lock that
 // lets one process at a time write a shared index.
 func NewFollower(ix Index, d db.DB) *Follower {
 	return &Follower{Index: ix, DB: d, state: map[scope.Scope]*followState{}}
@@ -71,7 +71,7 @@ func (f *Follower) forget(s scope.Scope) {
 	delete(f.state, s)
 }
 
-// Refresh applies what changed since the last refresh; cheap when nothing did: a new version in the log is seen
+// Refresh applies what changed since the last refresh. Cheap when nothing did: a new version in the log is seen
 // at once (read your own writes), a change of the schema within two seconds, and with force at once.
 func (f *Follower) Refresh(ctx context.Context, p *Projector, force bool) (map[string]int, error) {
 	s := p.X.K.Scope()
@@ -185,7 +185,7 @@ func (f *Follower) Rebuild(ctx context.Context, p *Projector, kinds []string) (m
 	return out, err
 }
 
-// rebuild builds kinds from the rows; the cursor is taken first, so nothing written meanwhile is missed. Building
+// rebuild builds kinds from the rows. The cursor is taken first, so nothing written meanwhile is missed. Building
 // some kinds only leaves the cursor where it was.
 func (f *Follower) rebuild(ctx context.Context, p *Projector, st *followState, kinds []string) (map[string]int, error) {
 	next, err := f.standing(ctx, p)
@@ -365,7 +365,8 @@ func (f *Follower) save(ctx context.Context, s scope.Scope, st *followState) err
 	})
 }
 
-// Lag is how far the index's cursor is behind the newest version, in seconds (-1 before the first build).
+// Lag is how long the oldest version the index has not applied has waited, in seconds: 0 when it has all of them, -1
+// before the first build.
 func (f *Follower) Lag(ctx context.Context, p *Projector) (float64, error) {
 	st := f.stateOf(p.X.K.Scope())
 	st.mu.Lock()
@@ -378,10 +379,29 @@ func (f *Follower) Lag(ctx context.Context, p *Projector) (float64, error) {
 	if err != nil || newest == "" || cur == "" || newest <= cur {
 		return 0, err
 	}
-	a, err1 := time.Parse("2006-01-02T15:04:05.999999-07:00", newest)
-	b, err2 := time.Parse("2006-01-02T15:04:05.999999-07:00", cur)
-	if err1 != nil || err2 != nil {
+	since, err := waiting(ctx, p.X.K, cur)
+	if err != nil || since == "" {
+		return 0, err
+	}
+	at, err := time.Parse("2006-01-02T15:04:05.999999-07:00", since)
+	if err != nil {
 		return 0, nil
 	}
-	return a.Sub(b).Seconds(), nil
+	return max(0, time.Since(at).Seconds()), nil
+}
+
+// waiting is when the first version after a cursor opened or closed, "" when there is none.
+func waiting(ctx context.Context, k *store.Store, cur string) (string, error) {
+	first := ""
+	for _, col := range []string{"tx_from", "tx_to"} {
+		got, err := k.Aggregate(context.WithoutCancel(ctx), store.Versions, expr.Gt(col, cur),
+			store.Agg{Fn: "min", Col: col})
+		if err != nil {
+			return "", err
+		}
+		if s, ok := got[0].(string); ok && s != "" && (first == "" || s < first) {
+			first = s
+		}
+	}
+	return first, nil
 }

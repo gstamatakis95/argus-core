@@ -18,13 +18,13 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 )
 
-// ModelMap maps model ids or aliases (fast, strong, judge) to the ids a provider knows; "*" maps any other model.
+// ModelMap maps model ids or aliases (fast, strong, judge) to the ids a provider knows, "*" maps any other model.
 type ModelMap map[string]string
 
 // ClaudeAliases are the step aliases as Claude model ids: the models of the built-in defaults.
 var ClaudeAliases = ModelMap{"fast": "claude-haiku-5-5", "strong": "claude-opus-5-5", "judge": "claude-fable-5-2"}
 
-// ParseModelMap reads a map in its setting form, "fast=a;strong=b;*=c".
+// ParseModelMap reads a map in its setting form, `fast=a;strong=b;*=c`.
 func ParseModelMap(s string) ModelMap {
 	out := ModelMap{}
 	for _, entry := range strings.Split(s, ";") {
@@ -75,7 +75,7 @@ func EmbedModel(requested, def string) string {
 	return requested
 }
 
-// Options merges the provider options of a model spec and of a request; the request wins.
+// Options merges the provider options of a model spec and of a request. The request wins.
 func Options(spec *commonv1.ModelSpec, req map[string]string) map[string]string {
 	out := map[string]string{}
 	maps.Copy(out, spec.GetOptions())
@@ -105,7 +105,7 @@ func MaxTokens(req *gatewayv1.GenerateRequest, def int32) int32 {
 	return def
 }
 
-// StructMap turns a protobuf struct into a JSON object; nil stays nil.
+// StructMap turns a protobuf struct into a JSON object, nil stays nil.
 func StructMap(s *structpb.Struct) map[string]any {
 	if s == nil {
 		return nil
@@ -113,7 +113,7 @@ func StructMap(s *structpb.Struct) map[string]any {
 	return s.AsMap()
 }
 
-// JSONStruct parses a JSON object into a protobuf struct; anything else is nil.
+// JSONStruct parses a JSON object into a protobuf struct, anything else is nil.
 func JSONStruct(data []byte) *structpb.Struct {
 	var m map[string]any
 	if err := json.Unmarshal(data, &m); err != nil || m == nil {
@@ -126,7 +126,7 @@ func JSONStruct(data []byte) *structpb.Struct {
 	return s
 }
 
-// MapStruct turns a JSON object into a protobuf struct; values that do not convert give an empty struct.
+// MapStruct turns a JSON object into a protobuf struct, values that do not convert give an empty struct.
 func MapStruct(m map[string]any) *structpb.Struct {
 	s, err := structpb.NewStruct(m)
 	if err != nil {
@@ -160,7 +160,7 @@ func Secret(name, fallback string) string {
 	return config.Get(name, os.Getenv(fallback))
 }
 
-// HTTPClient is the client adapters call upstreams with; ARGUS_LLM_TIMEOUT bounds one request, stream included.
+// HTTPClient is the client adapters call upstreams with. ARGUS_LLM_TIMEOUT bounds one request, stream included.
 func HTTPClient() *http.Client {
 	return &http.Client{Timeout: config.Duration("LLM_TIMEOUT", 10*time.Minute)}
 }

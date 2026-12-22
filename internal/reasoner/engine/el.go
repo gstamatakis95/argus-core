@@ -1,4 +1,4 @@
-// OWL 2 EL classification by completion rules (Baader, Brandt, Lutz 2005; the rule set ELK implements). For every
+// OWL 2 EL classification by completion rules (Baader, Brandt, Lutz 2005, the rule set ELK implements). For every
 // concept C it computes S(C), the named and internal concepts that subsume C, and the links C ⊑ ∃r.D. Ranges are
 // handled by giving each (filler, role) pair its own successor node that also carries the role's ranges.
 

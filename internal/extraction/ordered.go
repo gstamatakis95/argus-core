@@ -61,7 +61,7 @@ func (c *counter[K]) total() float64 {
 	return t
 }
 
-// top is most_common(1): the first key with the highest count; false when empty.
+// top is most_common(1): the first key with the highest count, false when empty.
 func (c *counter[K]) top() (K, float64, bool) {
 	var best K
 	if c.size() == 0 {
@@ -216,7 +216,7 @@ func (g *groups[K]) same(a, b K) bool {
 	return g.root[a] == g.root[b]
 }
 
-// union joins the groups of a and b; flip says b reads in the other direction. False when nothing changed.
+// union joins the groups of a and b, flip says b reads in the other direction. False when nothing changed.
 func (g *groups[K]) union(a, b K, flip bool) bool {
 	ra, rb := g.root[a], g.root[b]
 	if ra == rb {

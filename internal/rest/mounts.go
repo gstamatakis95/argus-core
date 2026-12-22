@@ -19,6 +19,7 @@ import (
 	"github.com/gstamatakis95/argus-core/gen/go/argus/alerts/v1/alertsv1connect"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1/ingestv1connect"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/knowledge/v1/knowledgev1connect"
+	"github.com/gstamatakis95/argus-core/gen/go/argus/rules/v1/rulesv1connect"
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/align"
 	"github.com/gstamatakis95/argus-core/internal/answertests"
@@ -33,6 +34,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/namespaces"
 	"github.com/gstamatakis95/argus-core/internal/reasoner"
 	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/internal/rules"
 	"github.com/gstamatakis95/argus-core/internal/search"
 )
 
@@ -59,14 +61,17 @@ func (d *Domains) Mounts() []rpc.Mount {
 		d.Reasoner.Mount(),
 		(&namespaces.Handler{S: d.Namespaces}).Mount,
 		(&answertests.Handler{S: d.Tests}).Mount,
+		func(opts ...connect.HandlerOption) (string, http.Handler) {
+			return rulesv1connect.NewRulesServiceHandler(&rules.Handler{R: d.Rules}, opts...)
+		},
 	}
 }
 
 // JobHandlers are the handlers of core's own jobs by kind: reading a dropped file into the document store,
-// learning from a document, copying a namespace, and asking a question of an answer test.
+// learning from a document, copying a namespace, asking a question of an answer test, and running a rule.
 func (d *Domains) JobHandlers() map[string]jobs.Handler {
 	return map[string]jobs.Handler{ingest.JobKind: d.ReadUpload, extraction.JobKind: d.learn,
-		namespaces.JobKind: d.Namespaces.Copy, answertests.JobKind: d.testQuestion}
+		namespaces.JobKind: d.Namespaces.Copy, answertests.JobKind: d.testQuestion, rules.JobKind: d.Rules.Handle}
 }
 
 // followEvery is how often another document store is asked what is new, in case it did not say so itself
@@ -103,6 +108,9 @@ func (d *Domains) followOther(ctx context.Context) {
 func (d *Domains) Worker(ctx context.Context) error {
 	if d.Docs.Store.Name() != ingest.StoreName {
 		go d.followOther(ctx)
+	}
+	if err := d.ResumeRules(ctx); err != nil {
+		slog.WarnContext(ctx, "going on with rules", "error", err)
 	}
 	w := &jobs.Worker{Store: d.Jobs, Kinds: slices.Sorted(maps.Keys(d.JobHandlers())), Handler: d.Run}
 	return w.Run(ctx)
@@ -141,7 +149,7 @@ func (d *Domains) ReadUpload(ctx context.Context, j jobs.Job) (json.RawMessage, 
 	return raw, d.learnFrom(scope.With(ctx, j.Scope), out.DocumentID, strconv.FormatInt(j.ID, 10))
 }
 
-// Tool runs one agent tool in the context's scope; no model is called.
+// Tool runs one agent tool in the context's scope. No model is called.
 func (d *Domains) Tool(ctx context.Context, name string, args []byte) (any, error) {
 	b, err := d.Search.For(ctx)
 	if err != nil {

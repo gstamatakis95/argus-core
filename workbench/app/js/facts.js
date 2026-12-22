@@ -71,7 +71,7 @@ export function FactBody({ f, properties, quotes = 2, showTriple = true, editing
       ${f.state === "superseded" && html`<span class="tag" title="A newer value replaced this one">replaced${f.valid_to ? " on " + f.valid_to : ""}</span>`}
       ${f.state === "pending" && html`<span class="tag flag">held back</span>`}
       ${(f.valid_from || f.valid_to) && !gone && html`<span class="faint small" title="When this was true in the world">${f.valid_from ? "since " + f.valid_from.slice(0, 10) : ""}${f.valid_to ? " until " + f.valid_to.slice(0, 10) : ""}</span>`}
-      ${f.state === "merged" && html`<span class="tag" title="The same fact was stated more than once; its sources were moved to the fact that was kept">merged into another fact</span>`}
+      ${f.state === "merged" && html`<span class="tag" title="The same fact was stated more than once. Its sources were moved to the fact that was kept">merged into another fact</span>`}
       ${f.state === "retracted" && html`<span class="tag" title="Its only source was deleted, or its property was retired">withdrawn</span>`}
       ${!gone && !isEditing && html`<button class="btn sm quiet" onClick=${e => { e.stopPropagation(); setEd(true); }}>Edit</button>`}
       <${Marks} kind="fact" id=${f.id} label=${`${f.subject ? f.subject.name : "?"}, ${f.property.label}, ${factValue(f)}`}/>
@@ -161,7 +161,7 @@ export function FactsView({ query, graph }) {
   }, [rows, cur]);
   const props = graph.properties;
   return html`<div>
-    <div class="page-head"><div><h1>Facts</h1><p class="lede">Every statement the agents extracted, with the words it came from. All of it is usable now; correct what is wrong when you see it.</p></div>
+    <div class="page-head"><div><h1>Facts</h1><p class="lede">Every statement the agents extracted, with the words it came from. All of it is usable now. Correct what is wrong when you see it.</p></div>
       <span class="grow"></span><${SavedViews} view="facts" query=${q}/><${ExportMenu} what="facts" params=${{ ...q, conf: null, offset: null, min_conf: lo, max_conf: hi }}/></div>
     <div class="toolbar">
       <form onSubmit=${e => { e.preventDefault(); set({ q: text }); }}><input class="field" style="width:230px" placeholder="Filter by name or value" value=${text} onInput=${e => setText(e.target.value)} onBlur=${() => text !== q.q && set({ q: text })}/></form>

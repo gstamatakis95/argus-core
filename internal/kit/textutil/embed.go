@@ -1,5 +1,5 @@
 // The hashing embedder: character 3- and 4-grams plus tokens hashed into a fixed number of dimensions. It needs no
-// model, so scores are the same everywhere; it captures lexical similarity only.
+// model, so scores are the same everywhere, it captures lexical similarity only.
 
 package textutil
 

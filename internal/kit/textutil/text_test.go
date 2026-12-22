@@ -1,4 +1,4 @@
-// Tests for text normalisation and seeded ids; the expected values come from the Python port.
+// Tests for text normalisation and seeded ids. The expected values come from the Python port.
 
 package textutil
 

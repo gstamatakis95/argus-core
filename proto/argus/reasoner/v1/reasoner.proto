@@ -4,7 +4,7 @@
 // OWL 2 EL rules for classes and OWL 2 RL rules for individuals.
 //
 // Everything a caller adds is a Statement, and a statement may be partial: "Engine componentOf Car" is enough, even if
-// neither term is in the ontology yet. Names are ids, labels or aliases of registry elements; any other name is a term
+// neither term is in the ontology yet. Names are ids, labels or aliases of registry elements. Any other name is a term
 // of its own. Every statement has a valid-time interval and is recorded and retracted at transaction times, and every
 // question takes a TimePoint, so it can be asked as of any moment on either axis. No question calls a model.
 syntax = "proto3";
@@ -19,11 +19,11 @@ option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v
 service ReasonerService {
   // Assert adds statements, all or none. A dry run answers the same and writes nothing.
   rpc Assert(AssertRequest) returns (ChangeResponse);
-  // Retract ends statements in transaction time; earlier known_at points still see them.
+  // Retract ends statements in transaction time. Earlier known_at points still see them.
   rpc Retract(RetractRequest) returns (ChangeResponse);
   rpc ListStatements(ListStatementsRequest) returns (ListStatementsResponse);
 
-  // Ask says whether a statement follows; IsA and IsPartOf are its two common forms.
+  // Ask says whether a statement follows. IsA and IsPartOf are its two common forms.
   rpc Ask(AskRequest) returns (Answer);
   rpc IsA(IsARequest) returns (Answer);
   rpc IsPartOf(IsPartOfRequest) returns (Answer);
@@ -38,8 +38,8 @@ service ReasonerService {
   // Validate checks the instance data, with everything that follows from it, against SHACL Core shapes: those of the
   // ontology and the caller's own.
   rpc Validate(ValidateRequest) returns (ValidateResponse);
-  // Import reads an OWL ontology. Classes, and relations with one domain and one range, go into the registry; what it
-  // cannot hold becomes statements; what neither can hold is listed. All or none is written, and importing the same
+  // Import reads an OWL ontology. Classes, and relations with one domain and one range, go into the registry, what it
+  // cannot hold becomes statements. What neither can hold is listed. All or none is written, and importing the same
   // document again changes nothing.
   rpc Import(ImportRequest) returns (ImportResponse);
 }

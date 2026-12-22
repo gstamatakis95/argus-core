@@ -1,5 +1,5 @@
 // The facts an answer is made of: the candidates read for what the question names, narrowed by its property,
-// class and number filter and ranked; and the answers written from them (nothing in scope, how many, history,
+// class and number filter and ranked, and the answers written from them (nothing in scope, how many, history,
 // lookup) with the comparison against today.
 
 package ask
@@ -33,7 +33,7 @@ func (r *run) inScope(fs []Fact) []Fact {
 	return out
 }
 
-// candidates reads the facts about what the question names: raw is everything known at tx, any valid time; cand
+// candidates reads the facts about what the question names: raw is everything known at tx, any valid time, cand
 // what holds in the scope asked for.
 func (r *run) candidates() error {
 	u := r.u

@@ -30,9 +30,15 @@ var _ db.DB = (*DB)(nil)
 
 // init answers the two Postgres URL schemes.
 func init() {
-	open := func(ctx context.Context, url, schema string) (db.DB, error) { return Open(ctx, url, schema) }
-	db.Register("postgres", open)
-	db.Register("postgresql", open)
+	opener := func(ctx context.Context, url, schema string) (db.DB, error) {
+		d, err := Open(ctx, url, schema)
+		if err != nil {
+			return nil, err
+		}
+		return d, nil
+	}
+	db.Register("postgres", opener)
+	db.Register("postgresql", opener)
 }
 
 // Open connects to url with search_path set to schema, creating the schema when it is missing.
@@ -116,7 +122,7 @@ func (d *DB) Migrate(ctx context.Context, fsys ...fs.FS) error {
 	return err
 }
 
-// mergeFS joins the top-level .sql files of several file systems into one; two files with one name are an error.
+// mergeFS joins the top-level .sql files of several file systems into one, two files with one name are an error.
 func mergeFS(fsys ...fs.FS) (fs.FS, error) {
 	out := fstest.MapFS{}
 	for _, f := range fsys {
@@ -144,11 +150,20 @@ func mergeFS(fsys ...fs.FS) (fs.FS, error) {
 // txKey is the context key of a schema's open transaction.
 type txKey struct{ d *DB }
 
+// open is a transaction the context carries, with the scope its session settings name.
+type open struct {
+	tx    pgx.Tx
+	scope scope.Scope
+}
+
 // Raw runs fn in a transaction confined to a scope, for statements only Postgres can answer (recursive walks,
 // trigrams). It joins the transaction the context carries. Code outside an adapter package uses InTx.
 func (d *DB) Raw(ctx context.Context, s scope.Scope, fn func(ctx context.Context, tx pgx.Tx) error) error {
-	if tx, ok := ctx.Value(txKey{d}).(pgx.Tx); ok {
-		return fn(ctx, tx)
+	if o, ok := ctx.Value(txKey{d}).(open); ok {
+		if o.scope != s {
+			return db.ErrOtherScope
+		}
+		return fn(ctx, o.tx)
 	}
 	tx, err := d.Pool.Begin(ctx)
 	if err != nil {
@@ -159,7 +174,7 @@ func (d *DB) Raw(ctx context.Context, s scope.Scope, fn func(ctx context.Context
 		s.Tenant, s.Namespace); err != nil {
 		return err
 	}
-	if err := fn(context.WithValue(ctx, txKey{d}, tx), tx); err != nil {
+	if err := fn(context.WithValue(ctx, txKey{d}, open{tx, s}), tx); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

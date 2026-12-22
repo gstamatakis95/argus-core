@@ -15,7 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
-// fresh is a backend whose model answers afresh for a new salt; a backend without a model is as it was.
+// fresh is a backend whose model answers afresh for a new salt. A backend without a model is as it was.
 func (h *Harness) fresh(salt string) extraction.Backend {
 	be := h.Backend()
 	if r, ok := be.(extraction.Repeater); ok && salt != "" {

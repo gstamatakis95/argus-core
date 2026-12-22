@@ -4,7 +4,7 @@
 // OWL 2 EL rules for classes and OWL 2 RL rules for individuals.
 //
 // Everything a caller adds is a Statement, and a statement may be partial: "Engine componentOf Car" is enough, even if
-// neither term is in the ontology yet. Names are ids, labels or aliases of registry elements; any other name is a term
+// neither term is in the ontology yet. Names are ids, labels or aliases of registry elements. Any other name is a term
 // of its own. Every statement has a valid-time interval and is recorded and retracted at transaction times, and every
 // question takes a TimePoint, so it can be asked as of any moment on either axis. No question calls a model.
 

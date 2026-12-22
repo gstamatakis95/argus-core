@@ -41,7 +41,7 @@
   "name": "ask_graph"
  },
  {
-  "description": "What differs between two points in time. Vary valid time to see how the world changed; vary tx time to see\nwhat we learned or corrected. kind: assertions, entities, class, property, evidence, review_tags.",
+  "description": "What differs between two points in time. Vary valid time to see how the world changed. Vary tx time to see\nwhat we learned or corrected. kind: assertions, entities, class, property, evidence, review_tags.",
   "input_schema": {
    "properties": {
     "from_tx": {

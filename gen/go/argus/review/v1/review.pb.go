@@ -733,7 +733,7 @@ func (x *DecideRequest) GetEdit() *Edit {
 	return nil
 }
 
-// status: accepted, rejected, edited or deferred; result holds what the decision did (assertion_id, merged, ...).
+// status: accepted, rejected, edited or deferred, result holds what the decision did (assertion_id, merged, ...).
 type DecideResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Item          *Item                  `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`

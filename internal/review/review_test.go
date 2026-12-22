@@ -1,5 +1,5 @@
-// Ported review tests: tags follow what people do on facts, entities and the schema; bulk tags fail one by one;
-// review items are decided, edited and deferred; the gated mode reads the settings.
+// Ported review tests: tags follow what people do on facts, entities and the schema. Bulk tags fail one by one.
+// review items are decided, edited and deferred. The gated mode reads the settings.
 
 package review
 
@@ -46,7 +46,7 @@ func TestTagsFollowWhatPeopleDo(t *testing.T) {
 	failIf(t, !errors.Is(err, ErrInvalid), "an unknown kind is refused: %v", err)
 }
 
-// TestBulkTagsFailOneByOne tags many targets; an unknown id fails alone.
+// TestBulkTagsFailOneByOne tags many targets. An unknown id fails alone.
 func TestBulkTagsFailOneByOne(t *testing.T) {
 	e := newEnv(t)
 	facts := e.world()

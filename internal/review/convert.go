@@ -14,7 +14,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
-// kindNames maps target kinds to the names the domain uses; TERM is a class and STATEMENT a property.
+// kindNames maps target kinds to the names the domain uses. TERM is a class and STATEMENT a property.
 var kindNames = map[reviewv1.TargetKind]string{reviewv1.TargetKind_TARGET_KIND_TERM: "class",
 	reviewv1.TargetKind_TARGET_KIND_STATEMENT: "property", reviewv1.TargetKind_TARGET_KIND_ENTITY: "entity",
 	reviewv1.TargetKind_TARGET_KIND_FACT: "fact", reviewv1.TargetKind_TARGET_KIND_MAPPING: "mapping",
@@ -42,7 +42,7 @@ func targetMsg(kind, id string) *reviewv1.Target {
 	return &reviewv1.Target{Kind: kindEnums[kind], Id: id}
 }
 
-// tsOf reads a stored instant; nil when empty or unreadable.
+// tsOf reads a stored instant, nil when empty or unreadable.
 func tsOf(s string) *timestamppb.Timestamp {
 	if s == "" {
 		return nil
@@ -55,7 +55,7 @@ func tsOf(s string) *timestamppb.Timestamp {
 	return nil
 }
 
-// toStruct turns a JSON-shaped value into a protobuf Struct; nil when it is not an object.
+// toStruct turns a JSON-shaped value into a protobuf Struct, nil when it is not an object.
 func toStruct(v any) *structpb.Struct {
 	if v == nil {
 		return nil

@@ -2,7 +2,7 @@
 // by people (the port of align/service.py).
 //
 // One row of alignments is one candidate: (learned element, standard term) with a relation, a confidence and the
-// evidence behind it. For each element and vocabulary (a slot) the rows are ranked; a person can accept one,
+// evidence behind it. For each element and vocabulary (a slot) the rows are ranked. A person can accept one,
 // reject any, pick a different term by hand, or declare that the vocabulary has no equivalent. Nothing a person
 // decided is touched when the matcher runs again, and a slot holds at most one accepted term. Rows are written
 // through the store, so every suggestion and every decision has both time axes.
@@ -29,7 +29,7 @@ import (
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
-// Migrations returns the align schema's SQL migrations; the store's own come first.
+// Migrations returns the align schema's SQL migrations. The store's own come first.
 func Migrations() fs.FS {
 	sub, err := fs.Sub(migrationFiles, "migrations")
 	if err != nil {
@@ -106,7 +106,7 @@ type Aligner struct {
 	Tags Tags
 }
 
-// KeyError is an unknown element, term or decision; the API answers 404 with "not found: <repr>".
+// KeyError is an unknown element, term or decision, the API answers 404 with "not found: <repr>".
 type KeyError struct {
 	Key string
 }
@@ -116,7 +116,7 @@ func (e *KeyError) Error() string {
 	return "not found: " + pyRepr(e.Key)
 }
 
-// ValueError is a request the domain refuses; the API answers 400 with its message.
+// ValueError is a request the domain refuses, the API answers 400 with its message.
 type ValueError struct {
 	Msg string
 }

@@ -23,7 +23,7 @@ import (
 // LearnerAuthor is the name the learner writes confidences under.
 const LearnerAuthor = "active-learning"
 
-// minMove is the least change of confidence that is written; chunk is how many verdicts are taken in before the
+// minMove is the least change of confidence that is written, chunk is how many verdicts are taken in before the
 // model is refitted when many arrive at once.
 const (
 	minMove = 0.02
@@ -428,7 +428,7 @@ func (a *Active) keepDelta(ctx context.Context, r *Review, fresh []string, moved
 	return delta, nil
 }
 
-// get reads a value of the learner's state; nil when there is none.
+// get reads a value of the learner's state, nil when there is none.
 func (a *Active) get(ctx context.Context, r *Review, key string) (any, error) {
 	row, err := r.st.Get(ctx, LearnState, key)
 	if err != nil || row == nil {

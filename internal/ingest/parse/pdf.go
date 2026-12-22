@@ -1,6 +1,6 @@
 // PDF files into pages: running heads and page numbers are dropped, printed lines are joined back into
 // paragraphs, larger type becomes headings, and tables found in the layout rendering become Markdown rows. A
-// scanned PDF has no text to read and is refused with a reason; there is no OCR here.
+// scanned PDF has no text to read and is refused with a reason. There is no OCR here.
 
 package parse
 

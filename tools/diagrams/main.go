@@ -53,6 +53,11 @@ var book = draw.Book{
 	"bench-side-by-side": benchSideBySide,
 	"clone-moments":      cloneMoments,
 	"clone-steps":        cloneSteps,
+	"rules-path":         rulesPath,
+	"rules-file":         rulesFile,
+	"rules-safe":         rulesSafe,
+	"rules-borders":      rulesBorders,
+	"rules-states":       rulesStates,
 }
 
 // main draws the book.

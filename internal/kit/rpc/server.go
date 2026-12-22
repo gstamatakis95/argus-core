@@ -15,7 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
-// Mount builds a domain's handler with the shared interceptor; pass the generated NewXxxServiceHandler.
+// Mount builds a domain's handler with the shared interceptor. Pass the generated NewXxxServiceHandler.
 type Mount func(opts ...connect.HandlerOption) (string, http.Handler)
 
 // Server serves every mounted domain on one address.

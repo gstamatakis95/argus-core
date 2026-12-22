@@ -4,7 +4,7 @@
 // OWL 2 EL rules for classes and OWL 2 RL rules for individuals.
 //
 // Everything a caller adds is a Statement, and a statement may be partial: "Engine componentOf Car" is enough, even if
-// neither term is in the ontology yet. Names are ids, labels or aliases of registry elements; any other name is a term
+// neither term is in the ontology yet. Names are ids, labels or aliases of registry elements. Any other name is a term
 // of its own. Every statement has a valid-time interval and is recorded and retracted at transaction times, and every
 // question takes a TimePoint, so it can be asked as of any moment on either axis. No question calls a model.
 
@@ -78,10 +78,10 @@ const (
 type ReasonerServiceClient interface {
 	// Assert adds statements, all or none. A dry run answers the same and writes nothing.
 	Assert(context.Context, *connect.Request[v1.AssertRequest]) (*connect.Response[v1.ChangeResponse], error)
-	// Retract ends statements in transaction time; earlier known_at points still see them.
+	// Retract ends statements in transaction time. Earlier known_at points still see them.
 	Retract(context.Context, *connect.Request[v1.RetractRequest]) (*connect.Response[v1.ChangeResponse], error)
 	ListStatements(context.Context, *connect.Request[v1.ListStatementsRequest]) (*connect.Response[v1.ListStatementsResponse], error)
-	// Ask says whether a statement follows; IsA and IsPartOf are its two common forms.
+	// Ask says whether a statement follows. IsA and IsPartOf are its two common forms.
 	Ask(context.Context, *connect.Request[v1.AskRequest]) (*connect.Response[v1.Answer], error)
 	IsA(context.Context, *connect.Request[v1.IsARequest]) (*connect.Response[v1.Answer], error)
 	IsPartOf(context.Context, *connect.Request[v1.IsPartOfRequest]) (*connect.Response[v1.Answer], error)
@@ -96,8 +96,8 @@ type ReasonerServiceClient interface {
 	// Validate checks the instance data, with everything that follows from it, against SHACL Core shapes: those of the
 	// ontology and the caller's own.
 	Validate(context.Context, *connect.Request[v1.ValidateRequest]) (*connect.Response[v1.ValidateResponse], error)
-	// Import reads an OWL ontology. Classes, and relations with one domain and one range, go into the registry; what it
-	// cannot hold becomes statements; what neither can hold is listed. All or none is written, and importing the same
+	// Import reads an OWL ontology. Classes, and relations with one domain and one range, go into the registry, what it
+	// cannot hold becomes statements. What neither can hold is listed. All or none is written, and importing the same
 	// document again changes nothing.
 	Import(context.Context, *connect.Request[v1.ImportRequest]) (*connect.Response[v1.ImportResponse], error)
 }
@@ -268,10 +268,10 @@ func (c *reasonerServiceClient) Import(ctx context.Context, req *connect.Request
 type ReasonerServiceHandler interface {
 	// Assert adds statements, all or none. A dry run answers the same and writes nothing.
 	Assert(context.Context, *connect.Request[v1.AssertRequest]) (*connect.Response[v1.ChangeResponse], error)
-	// Retract ends statements in transaction time; earlier known_at points still see them.
+	// Retract ends statements in transaction time. Earlier known_at points still see them.
 	Retract(context.Context, *connect.Request[v1.RetractRequest]) (*connect.Response[v1.ChangeResponse], error)
 	ListStatements(context.Context, *connect.Request[v1.ListStatementsRequest]) (*connect.Response[v1.ListStatementsResponse], error)
-	// Ask says whether a statement follows; IsA and IsPartOf are its two common forms.
+	// Ask says whether a statement follows. IsA and IsPartOf are its two common forms.
 	Ask(context.Context, *connect.Request[v1.AskRequest]) (*connect.Response[v1.Answer], error)
 	IsA(context.Context, *connect.Request[v1.IsARequest]) (*connect.Response[v1.Answer], error)
 	IsPartOf(context.Context, *connect.Request[v1.IsPartOfRequest]) (*connect.Response[v1.Answer], error)
@@ -286,8 +286,8 @@ type ReasonerServiceHandler interface {
 	// Validate checks the instance data, with everything that follows from it, against SHACL Core shapes: those of the
 	// ontology and the caller's own.
 	Validate(context.Context, *connect.Request[v1.ValidateRequest]) (*connect.Response[v1.ValidateResponse], error)
-	// Import reads an OWL ontology. Classes, and relations with one domain and one range, go into the registry; what it
-	// cannot hold becomes statements; what neither can hold is listed. All or none is written, and importing the same
+	// Import reads an OWL ontology. Classes, and relations with one domain and one range, go into the registry, what it
+	// cannot hold becomes statements. What neither can hold is listed. All or none is written, and importing the same
 	// document again changes nothing.
 	Import(context.Context, *connect.Request[v1.ImportRequest]) (*connect.Response[v1.ImportResponse], error)
 }

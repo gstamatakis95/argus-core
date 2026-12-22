@@ -1,6 +1,6 @@
 // Schema discovery (the port of discovery.py): extract, define, canonicalize, induce hierarchy and constraints,
 // propose. The output is one change set (a diff against the accepted version) whose ops carry support, confidence
-// and evidence; with auto-apply it is live at once and stays open to review.
+// and evidence. With auto-apply it is live at once and stays open to review.
 //
 // Canonicalisation combines three signals, in the EDC spirit of "define, then match": lexical (normalised
 // labels, aliases, head nouns, embedding neighbours confirmed by the backend), definitional (glossary
@@ -18,7 +18,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
-// Params tune discovery; DefaultParams are the Python defaults.
+// Params tune discovery, DefaultParams are the Python defaults.
 type Params struct {
 	MinInstances    int     `json:"min_instances"`
 	MinDocs         int     `json:"min_docs"`
@@ -136,7 +136,7 @@ type predCanon struct {
 	flip bool
 }
 
-// NewDiscovery prepares a discovery; review may be nil (no rules, no review items).
+// NewDiscovery prepares a discovery, review may be nil (no rules, no review items).
 func NewDiscovery(docs Docs, reg *registry.Store, review knowledge.Review, be Backend, p Params) *Discovery {
 	return &Discovery{docs: docs, reg: reg, review: review, backend: be, p: p,
 		embedder: textutil.NewHashEmbedder(1024)}

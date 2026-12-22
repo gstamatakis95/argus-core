@@ -1,16 +1,16 @@
 // Package extraction is the agents (the port of Python's extraction, discovery, population, consensus and backends
-// modules): a backend reads chunks of a document into mentions, facts and type hints; the grounding filter keeps
-// what the text supports; discovery turns what was read into a change set for the registry, and population maps
+// modules): a backend reads chunks of a document into mentions, facts and type hints. The grounding filter keeps
+// what the text supports. Discovery turns what was read into a change set for the registry, and population maps
 // it to the ontology and writes facts to the knowledge domain.
 //
 // The pipeline is a deterministic workflow of narrow steps. A backend supplies the judgement in each step (read a
-// chunk, define a term, compare two concepts, pick a parent, verify a fact, cluster entity records); everything
+// chunk, define a term, compare two concepts, pick a parent, verify a fact, cluster entity records). Everything
 // else is shared code, so the rule-based backend and the model backend are scored by the same harness.
 package extraction
 
 import "context"
 
-// Mention is one entity mention; offsets are relative to the chunk until the document gathers them.
+// Mention is one entity mention. Offsets are relative to the chunk until the document gathers them.
 type Mention struct {
 	Text      string `json:"text"`
 	Start     int    `json:"start"`
@@ -21,7 +21,7 @@ type Mention struct {
 }
 
 // RawFact is one fact as a backend read it, before mapping to the ontology. Object is set for a relation and
-// Value for an attribute; HasObject tells the two apart, as Python's None does.
+// Value for an attribute. HasObject tells the two apart, as Python's None does.
 type RawFact struct {
 	Subject      string  `json:"subject"`
 	SubjectType  string  `json:"subject_type,omitempty"`
@@ -138,7 +138,7 @@ type Usage struct {
 	CacheHits    int     `json:"cache_hits"`
 }
 
-// Chunk is one chunk of a document as a backend reads it; segment offsets are relative to the chunk.
+// Chunk is one chunk of a document as a backend reads it. Segment offsets are relative to the chunk.
 type Chunk struct {
 	ID         string
 	DocID      string

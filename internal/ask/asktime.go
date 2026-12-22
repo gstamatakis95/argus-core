@@ -276,7 +276,7 @@ func isDigit(c byte) bool {
 	return c >= '0' && c <= '9'
 }
 
-// monthsOf finds March, last March and March 2026; "may" the verb and lone lower-case abbreviations are skipped.
+// monthsOf finds March, last March and March 2026, "may" the verb and lone lower-case abbreviations are skipped.
 func (f *finder) monthsOf() {
 	for _, m := range monthRe.FindAllStringSubmatchIndex(f.text, -1) {
 		if !f.free(m[0], m[1]) {
@@ -395,7 +395,7 @@ func (f *finder) agos() {
 	}
 }
 
-// years finds "in 2025" and the like; the year alone is the expression.
+// years finds "in 2025" and the like. The year alone is the expression.
 func (f *finder) years() {
 	for _, m := range yearRe.FindAllStringSubmatchIndex(f.text, -1) {
 		if m[1] < len(f.text) && f.text[m[1]] == '-' {

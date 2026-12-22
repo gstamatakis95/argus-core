@@ -1,7 +1,7 @@
 // Correctness gates for the two time axes. The calls of the
 // temporal world are read one at a time, in several orders, with people's edits, an entity merge and a source
 // deletion in between, and the store is checked against what could be known at each step. Hard gates are exact
-// properties of the model (nothing lost, nothing ambiguous, the past reproducible); soft gates are accuracies.
+// properties of the model (nothing lost, nothing ambiguous, the past reproducible). Soft gates are accuracies.
 
 package evals
 
@@ -163,7 +163,7 @@ func isLive(status string) bool {
 	return status == "committed" || status == "superseded"
 }
 
-// facts are the live asserted facts by names, sorted; rows nil means the current facts.
+// facts are the live asserted facts by names, sorted, rows nil means the current facts.
 func (r *trun) facts(rows []map[string]any) ([]fact, error) {
 	nm, err := r.names()
 	if err != nil {
