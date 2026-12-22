@@ -1,9 +1,9 @@
 **Where the service stands against published systems**
 
 - **Conversations to a schema and its values (Schema-Guided Dialogue).** On three services it had never seen and with no schema given, the service induced about two thirds of the gold slots (slot F1 0.68) and filled them with value precision 0.94 and recall 0.73 (value F1 0.81). Published induction systems report a higher slot F1 (0.77 to 0.85) under a looser matching protocol and a far lower value F1 (0.46 to 0.49). This is the benchmark closest to the product's job.
-- **Ontology-driven extraction (Text2KGBench).** F1 0.42 on all 735 sampled sentences of the 19 ontologies against 0.30 for the published baseline, with no hallucinated subject, relation or object (the baselines hallucinate 7 to 28%).
+- **Ontology-driven extraction (Text2KGBench).** F1 0.42 on all 735 sampled sentences of the 19 ontologies against 0.30 for the published baseline, with no hallucinated subject or object (the baselines hallucinate 7 to 28%).
 - **Relations in dialogue (DialogRE).** With the argument pairs given, F1 0.66 on the full test set. That sits inside the range of published zero-shot GPT-3.5 prompts (0.59 to 0.75) and below supervised models (0.77 to 0.79). With no pairs given, the realistic setting, F1 is 0.53 with precision 0.87 and recall 0.38.
-- **Relations in documents (Re-DocRED).** F1 0.27 with entities given against 0.19 for the best published zero-shot system and 0.80 for supervised models.
+- **Relations in documents (Re-DocRED).** F1 0.27 with entities given against 0.19 for the best published zero-shot system and 0.80 for supervised models. The committed precision and F1 are too low, see the note at the end.
 - **Taxonomy (LLMs4OL Task C).** F1 0.59 on MatOnto, a little under the challenge winner's 0.66 on a different half of the data, 0.95 on schema.org, which the models have certainly read.
 
 **The pattern: high precision, low recall, on purpose**
@@ -23,3 +23,7 @@ Dev and test agree within a few points on DialogRE, Re-DocRED and LLMs4OL, so th
 **What cannot be concluded**
 
 These are not customer support or insurance calls, several samples are a few hundred items, each benchmark ran once, and the public data may be in the models' training sets. The comparison shows that the algorithm is competitive with published zero-shot systems on neutral ground and where its losses are. It does not predict a number on the project's own data.
+
+**The Re-DocRED numbers are out of date**
+
+The scoring counted a wrong fact twice when its relation has an inverse, and counted the inverse of a right fact as wrong when the annotation lacks it. That is fixed, but the predictions of these runs were not kept, so the four committed Re-DocRED results still hold the old precision and F1. Recall is not affected. Precision and F1 can only go up. One paid run of each setting and split replaces them.

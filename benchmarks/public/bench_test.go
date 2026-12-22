@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
+	"github.com/gstamatakis95/argus-core/internal/extraction"
 )
 
 // expected is the Python reference output on the fixtures (testdata/expected.json).
@@ -155,6 +156,27 @@ func TestReDocRED(t *testing.T) {
 	same(t, "score", plain(t, ScoreReDocRED(sch, predsOf(t, "redocred_preds"), gold, 0)), expected["redocred_score"])
 }
 
+// TestReDocREDCountsAMistakeOnce scores one prediction at a time on a schema with an inverse pair and a symmetric
+// relation, of which the gold labels one direction each. What a prediction entails can find a gold triple and is never
+// a mistake of its own, and the audit agrees on what is wrong.
+func TestReDocREDCountsAMistakeOnce(t *testing.T) {
+	s := &Schema{Relations: []Relation{{ID: "A", InverseOf: "B"}, {ID: "B", InverseOf: "A"},
+		{ID: "S", Symmetric: true}}}
+	gold := DocTriples{ID: "d", Entities: [][]string{{"X"}, {"Y"}, {"Z"}},
+		Triples: []Triple{{0, "A", 2}, {0, "S", 1}}}
+	for _, c := range []struct {
+		s, p, o  string
+		tp, pred float64
+	}{{"X", "A", "Y", 0, 1}, {"X", "A", "Z", 1, 1}, {"Z", "B", "X", 1, 1}, {"Z", "A", "X", 0, 1},
+		{"X", "S", "Y", 1, 1}, {"Y", "S", "X", 1, 1}, {"X", "S", "Z", 0, 1}} {
+		p := Pred{S: []string{c.s}, P: c.p, O: []string{c.o}, Status: "asserted", Confidence: 1}
+		got := plain(t, ScoreReDocRED(s, Preds{"d": {p, p}}, []DocTriples{gold}, 0)).(M)
+		if got["tp"] != c.tp || got["n_pred"] != c.pred || wrongTriple(s, gold, p) != (c.tp == 0) {
+			t.Errorf("%s(%s,%s): %v of %v, wrong %v", c.p, c.s, c.o, got["tp"], got["n_pred"], wrongTriple(s, gold, p))
+		}
+	}
+}
+
 // TestText2KG checks the loader, the schema's relation dedup and both scorings.
 func TestText2KG(t *testing.T) {
 	ctx := context.Background()
@@ -237,6 +259,26 @@ func TestLLMs4OL(t *testing.T) {
 	}
 	pred := map[Pair]bool{{"Thing", "Place"}: true, {"Place", "City"}: true, {"City", "Place"}: true}
 	same(t, "score", plain(t, ScoreLLMs4OL(pred, gold)), expected["llms4ol_score"])
+}
+
+// repeating is a backend that names one parent twice in its first proposal and nothing in the others.
+type repeating struct{ extraction.Backend }
+
+// ProposeParents gives one proposal.
+func (repeating) ProposeParents(_ context.Context, _ []string, sample int) (map[string][]string, error) {
+	if sample > 0 {
+		return nil, nil
+	}
+	return map[string][]string{"Dog": {"Plant", "Plant", "Dog"}}, nil
+}
+
+// TestAProposalVotesOnce does not take a pair that one proposal repeats for a majority.
+func TestAProposalVotesOnce(t *testing.T) {
+	pred, info, err := PredictParents(context.Background(), repeating{}, []string{"Dog", "Plant"}, 3)
+	if err != nil || len(pred) != 0 || fmt.Sprint(info["single_sample_pairs"]) != "[1 0 0]" ||
+		info["agreement"] != 0.0 {
+		t.Fatalf("%v %v %v", pred, info, err)
+	}
 }
 
 // TestNoNetwork checks that a file missing from the cache is a download, and that the tests refuse it.

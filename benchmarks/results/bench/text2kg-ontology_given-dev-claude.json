@@ -6,7 +6,6 @@
     "r": 0.4667,
     "f1": 0.4667,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -171,7 +170,6 @@
     "r": 0.4667,
     "f1": 0.4667,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -338,7 +336,6 @@
     "r": 0.4333,
     "f1": 0.3714,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -508,7 +505,6 @@
     "r": 0.4333,
     "f1": 0.3714,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -680,7 +676,6 @@
     "r": 0.5143,
     "f1": 0.5476,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -885,7 +880,6 @@
     "r": 0.5143,
     "f1": 0.5476,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -1092,7 +1086,6 @@
     "r": 0.3524,
     "f1": 0.3295,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -1312,7 +1305,6 @@
     "r": 0.3524,
     "f1": 0.3295,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -1534,7 +1526,6 @@
     "r": 0.5667,
     "f1": 0.5933,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -1684,7 +1675,6 @@
     "r": 0.5667,
     "f1": 0.5933,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -1836,7 +1826,6 @@
     "r": 0.3333,
     "f1": 0.2794,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -2016,7 +2005,6 @@
     "r": 0.3333,
     "f1": 0.2794,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -2198,7 +2186,6 @@
     "r": 0.4,
     "f1": 0.3714,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -2338,7 +2325,6 @@
     "r": 0.4,
     "f1": 0.3714,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -2480,7 +2466,6 @@
     "r": 0.6,
     "f1": 0.5714,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -2640,7 +2625,6 @@
     "r": 0.6,
     "f1": 0.5714,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -2802,7 +2786,6 @@
     "r": 0.5,
     "f1": 0.4905,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -2937,7 +2920,6 @@
     "r": 0.5,
     "f1": 0.4905,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -3074,7 +3056,6 @@
     "r": 0.5867,
     "f1": 0.6024,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -3249,7 +3230,6 @@
     "r": 0.5867,
     "f1": 0.6024,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -3426,7 +3406,6 @@
     "r": 0.4667,
     "f1": 0.4743,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -3586,7 +3565,6 @@
     "r": 0.4667,
     "f1": 0.4743,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -3748,7 +3726,6 @@
     "r": 0.0,
     "f1": 0.0,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -3958,7 +3935,6 @@
     "r": 0.0,
     "f1": 0.0,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -4170,7 +4146,6 @@
     "r": 0.6667,
     "f1": 0.6838,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -4325,7 +4300,6 @@
     "r": 0.6667,
     "f1": 0.6838,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -4482,7 +4456,6 @@
     "r": 0.6667,
     "f1": 0.6571,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -4570,7 +4543,6 @@
     "r": 0.6667,
     "f1": 0.6571,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -4660,7 +4632,6 @@
     "r": 0.6,
     "f1": 0.5905,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -4784,7 +4755,6 @@
     "r": 0.6,
     "f1": 0.5905,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -4910,7 +4880,6 @@
     "r": 0.6367,
     "f1": 0.6714,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -5075,7 +5044,6 @@
     "r": 0.6367,
     "f1": 0.6714,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -5242,7 +5210,6 @@
     "r": 0.3167,
     "f1": 0.3378,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -5412,7 +5379,6 @@
     "r": 0.3167,
     "f1": 0.3378,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -5584,7 +5550,6 @@
     "r": 0.48,
     "f1": 0.4727,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -5708,7 +5673,6 @@
     "r": 0.48,
     "f1": 0.4727,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -5834,7 +5798,6 @@
     "r": 0.6,
     "f1": 0.56,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -5948,7 +5911,6 @@
     "r": 0.6,
     "f1": 0.56,
     "n_sentences": 5,
-    "ontology_conformance": 1.0,
     "subject_hallucination": 0.0,
     "object_hallucination": 0.0,
     "errors_sample": [
@@ -6063,7 +6025,6 @@
   "p": 0.4848,
   "r": 0.4835,
   "f1": 0.4774,
-  "ontology_conformance": 1.0,
   "subject_hallucination": 0.0,
   "object_hallucination": 0.0,
   "f1_dates_by_year": 0.4774,
