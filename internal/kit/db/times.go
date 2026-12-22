@@ -55,6 +55,8 @@ func CanonExpr(t *Table, e expr.Expr) (expr.Expr, error) {
 		v, err := Canon(t.TypeOf(x.Col), x.Val)
 		x.Val = v
 		return x, err
+	case expr.OneOf:
+		return canonOneOf(t, x)
 	case expr.Junction:
 		items := make([]expr.Expr, len(x.Items))
 		for i, it := range x.Items {
@@ -72,4 +74,24 @@ func CanonExpr(t *Table, e expr.Expr) (expr.Expr, error) {
 		return x, err
 	}
 	return e, nil
+}
+
+// canonOneOf is a membership test with its times in the form the rows have. No row is at no time, so empty text drops
+// out.
+func canonOneOf(t *Table, x expr.OneOf) (expr.Expr, error) {
+	if x.Field != "" || !Timed(t.TypeOf(x.Col)) {
+		return x, nil
+	}
+	vals := make([]any, 0, len(x.Vals))
+	for _, v := range x.Vals {
+		c, err := Canon(t.TypeOf(x.Col), v)
+		if err != nil {
+			return nil, err
+		}
+		if c != nil {
+			vals = append(vals, c)
+		}
+	}
+	x.Vals = vals
+	return x, nil
 }
