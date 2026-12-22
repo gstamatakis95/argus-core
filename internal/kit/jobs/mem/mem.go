@@ -24,11 +24,10 @@ type entry struct {
 
 // Store is one queue.
 type Store struct {
-	mu        sync.Mutex
-	last      int64
-	jobs      map[int64]*entry
-	listeners map[int]func(kind string)
-	nextL     int
+	jobs.Bell
+	mu   sync.Mutex
+	last int64
+	jobs map[int64]*entry
 }
 
 var (
@@ -50,26 +49,11 @@ func Open(url string) *Store {
 
 // New is an empty queue nobody else sees.
 func New() *Store {
-	return &Store{jobs: map[int64]*entry{}, listeners: map[int]func(string){}}
+	return &Store{jobs: map[int64]*entry{}}
 }
 
 // Close does nothing: the jobs stay until the process ends.
 func (q *Store) Close() {}
-
-// notify wakes the listeners for the kinds of jobs that became ready. The caller holds no lock.
-func (q *Store) notify(kinds ...string) {
-	q.mu.Lock()
-	fns := make([]func(string), 0, len(q.listeners))
-	for _, fn := range q.listeners {
-		fns = append(fns, fn)
-	}
-	q.mu.Unlock()
-	for _, fn := range fns {
-		for _, k := range kinds {
-			fn(k)
-		}
-	}
-}
 
 // change applies fn to the jobs that match, in order of id, and returns their kinds.
 func (q *Store) change(match func(e *entry) bool, fn func(e *entry)) []string {
@@ -103,7 +87,7 @@ func (q *Store) Enqueue(ctx context.Context, s scope.Scope, j jobs.Job) (int64, 
 	}
 	id, err := q.add(s, j)
 	if err == nil && j.State == jobs.Ready {
-		q.notify(j.Kind)
+		q.Ring()
 	}
 	return id, err
 }
@@ -166,7 +150,8 @@ func (q *Store) SetBlob(_ context.Context, tenant string, id int64, key string) 
 
 // MarkReady releases a waiting job.
 func (q *Store) MarkReady(_ context.Context, tenant string, id int64) error {
-	q.notify(q.change(waiting(tenant, id), func(e *entry) { e.State, e.RunAfter = jobs.Ready, time.Now() })...)
+	q.change(waiting(tenant, id), func(e *entry) { e.State, e.RunAfter = jobs.Ready, time.Now() })
+	q.Ring()
 	return nil
 }
 
@@ -198,7 +183,7 @@ func (q *Store) Requeue(_ context.Context, ids []int64, kind string) (int64, err
 	}, func(e *entry) {
 		e.State, e.Attempts, e.RunAfter, e.FinishedAt = jobs.Ready, 0, time.Now(), time.Time{}
 	})
-	q.notify(got...)
+	q.Ring()
 	return int64(len(got)), nil
 }
 
@@ -248,13 +233,27 @@ func (q *Store) Reap(_ context.Context, waitingTTL, keepDone time.Duration) (int
 		return e.State == jobs.Done && e.FinishedAt.Before(now.Add(-keepDone))
 	}, func(e *entry) { delete(q.jobs, e.ID) })
 	q.mu.Unlock()
-	q.notify(back...)
 	return len(back) + len(stale) + len(old), nil
 }
 
 // order puts jobs in the order they are claimed.
 func order(a, b *entry) int {
 	return cmp.Or(cmp.Compare(b.Priority, a.Priority), a.RunAfter.Compare(b.RunAfter), cmp.Compare(a.ID, b.ID))
+}
+
+// Due looks for a ready job or an expired lease.
+func (q *Store) Due(_ context.Context, kinds []string) (bool, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	now := time.Now()
+	for _, e := range q.jobs {
+		ready := e.State == jobs.Ready && !e.RunAfter.After(now)
+		expired := e.State == jobs.Running && e.until.Before(now)
+		if (ready || expired) && slices.Contains(kinds, e.Kind) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // Claim takes work.
@@ -311,7 +310,7 @@ func (q *Store) Finish(_ context.Context, id int64, worker string, o jobs.Outcom
 		return "", errors.New("unknown outcome " + o.End)
 	}
 	var next jobs.State
-	kinds := q.change(held(id, worker), func(e *entry) {
+	q.change(held(id, worker), func(e *entry) {
 		e.worker, e.LastError = "", o.Error
 		switch {
 		case o.End == "done":
@@ -323,23 +322,5 @@ func (q *Store) Finish(_ context.Context, id int64, worker string, o jobs.Outcom
 		}
 		next = e.State
 	})
-	if next == jobs.Ready {
-		q.notify(kinds...)
-	}
 	return next, nil
-}
-
-// Listen calls wake for each job that becomes ready, until ctx ends.
-func (q *Store) Listen(ctx context.Context, wake func(kind string)) error {
-	q.mu.Lock()
-	id := q.nextL
-	q.nextL++
-	q.listeners[id] = wake
-	q.mu.Unlock()
-	wake("")
-	<-ctx.Done()
-	q.mu.Lock()
-	delete(q.listeners, id)
-	q.mu.Unlock()
-	return ctx.Err()
 }

@@ -1,5 +1,4 @@
--- The job queue, in its own schema (argus_ops). It is the same table as argus-platform's contracts/jobs.sql: keep
--- the two identical, and change either only by a new numbered migration. Bytes never sit in a job; blob_key names
+-- The job queue, in its own schema (argus_ops). Change it only by a new numbered migration. Bytes never sit in a job; blob_key names
 -- them in blob storage (S3 on the platform, a folder locally). A job is waiting (its blob is not uploaded yet),
 -- ready, running under a lease, done, or dead after its last attempt. claim_jobs() is the one way to take work:
 -- claims are serialised by an advisory lock, oldest first, at most one job per tenant per claim and never more
@@ -35,17 +34,6 @@ ALTER TABLE jobs ENABLE ROW LEVEL SECURITY;
 CREATE POLICY scope_wall ON jobs
   USING (tenant = current_setting('argus.tenant', true) AND namespace = current_setting('argus.namespace', true))
   WITH CHECK (tenant = current_setting('argus.tenant', true) AND namespace = current_setting('argus.namespace', true));
-
--- +goose StatementBegin
-CREATE FUNCTION jobs_notify() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  IF NEW.state = 'ready' AND (TG_OP = 'INSERT' OR OLD.state IS DISTINCT FROM 'ready') THEN
-    PERFORM pg_notify('argus_jobs', NEW.kind);
-  END IF;
-  RETURN NEW;
-END $$;
--- +goose StatementEnd
-CREATE TRIGGER jobs_notify AFTER INSERT OR UPDATE OF state ON jobs FOR EACH ROW EXECUTE FUNCTION jobs_notify();
 
 -- +goose StatementBegin
 CREATE FUNCTION claim_jobs(kinds text[], worker text, n integer, running_cap integer, lease interval)
@@ -129,6 +117,4 @@ DROP FUNCTION reap_jobs(interval, interval);
 DROP FUNCTION extend_lease(bigint, text, interval);
 DROP FUNCTION finish_job(bigint, text, text, text, jsonb, interval);
 DROP FUNCTION claim_jobs(text[], text, integer, integer, interval);
-DROP TRIGGER jobs_notify ON jobs;
-DROP FUNCTION jobs_notify();
 DROP TABLE jobs;

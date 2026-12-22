@@ -1,6 +1,7 @@
 // Command gostyle enforces the house rules golangci-lint cannot: every Go file starts with a comment, every
 // function and method has a doc comment, no comment sits inside a function body, and no line is longer than 120
-// characters. Generated code (gen/) is skipped. It prints one line per problem and exits 1 when there are any.
+// characters. It also refuses LISTEN/NOTIFY and triggers in any file with SQL. Generated code (gen/) is skipped. It
+// prints one line per problem and exits 1 when there are any.
 package main
 
 import (
@@ -38,7 +39,7 @@ func main() {
 	}
 }
 
-// walk checks every Go file under root except generated and vendored code.
+// walk checks every file under root except generated and vendored code.
 func walk(root string) []string {
 	var out []string
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -50,6 +51,9 @@ func walk(root string) []string {
 		}
 		if !d.IsDir() && strings.HasSuffix(path, ".go") {
 			out = append(out, Check(path)...)
+		}
+		if !d.IsDir() {
+			out = append(out, checkPostgres(path)...)
 		}
 		return nil
 	})
