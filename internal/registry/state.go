@@ -23,7 +23,6 @@ type state struct {
 	o        *Ontology
 	seq      int64
 	stamp    string
-	skipped  bool
 	from, to string
 }
 
@@ -42,6 +41,12 @@ func (f *state) holds(day string) bool {
 	return f.from <= day && (f.to == "" || day < f.to)
 }
 
+// planned tells whether an op of the log names the day it takes effect. What clashes with such an op, or waits for
+// it, does not count.
+func (f *state) planned() bool {
+	return f.from != "" || f.to != ""
+}
+
 // advance returns the state after more rows of the log, for a reader on a day the state holds for.
 func (f *state) advance(rows []store.Row, day string) (*state, error) {
 	if len(rows) == 0 {
@@ -53,13 +58,12 @@ func (f *state) advance(rows []store.Row, day string) (*state, error) {
 		op := store.Map(r, "op")
 		eff := str(op, "effective")
 		if eff > day {
-			next.skipped = true
 			if next.to == "" || eff < next.to {
 				next.to = eff
 			}
 		} else {
 			next.from = max(next.from, eff)
-			if _, err := next.o.Apply(op, store.Str(r, "author_kind")); err != nil && !next.skipped {
+			if _, err := next.o.Apply(op, store.Str(r, "author_kind")); err != nil && !next.planned() {
 				return nil, err
 			}
 		}

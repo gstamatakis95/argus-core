@@ -6,7 +6,7 @@ import { DuplicateItem, ContradictionItem } from "./knowledge.js";
 import { useTeam, Avatar, Marks } from "./team.js";
 import { ActiveScore, LearnChip, LearnStrip } from "./learn.js";
 
-const KIND = { assertion: "Low confidence", audit: "Spot checks", conflict: "Conflicting values", violation: "Breaks a rule", retype: "Class in doubt", lock_conflict: "Clashes with your edits",
+const KIND = { assertion: "Low confidence", audit: "Spot checks", conflict: "Conflicting values", violation: "Breaks a rule", retype: "Class in doubt", lock_conflict: "Clashes with your edits", planned_conflict: "Clashes with a planned change",
   duplicate: "Possible duplicates", contradiction: "Possibly out of date" };
 const KIND_HELP = {
   assertion: "The agents extracted this but were not sure. It is live; confirm or fix it.",
@@ -15,6 +15,7 @@ const KIND_HELP = {
   violation: "This fact does not fit the ontology as it now stands.",
   retype: "The same name was seen under two classes.",
   lock_conflict: "The agents wanted to change something you locked. Nothing was changed.",
+  planned_conflict: "This works today, but not once a change you planned takes effect. The planned change won, and nothing else was changed.",
   duplicate: "Two entities that may be the same thing under two names. Strong matches are merged on their own; these need a person.",
   contradiction: "A newer fact seems to end an older one, but the agents could not act on it themselves.",
 };
@@ -35,6 +36,9 @@ function Item({ it, graph }) {
       <div class="row" style="margin-top:8px"><${ClassSelect} classes=${graph.classes} value=${cls} onChange=${setCls} any="Choose a class"/>
         <button class="btn primary sm" disabled=${!cls} onClick=${() => decide(it.id, "edit", { edit: { class_id: cls } }, "Changed the class")}>Use this class</button>
         <button class="btn sm" onClick=${() => decide(it.id, "reject", {}, `Kept as ${it.entity.class}`)}>Keep ${it.entity.class}</button></div></div>`}
+    ${it.kind === "planned_conflict" && html`<div><p>The agents proposed: <b>${it.text}</b></p><p class="help">${it.payload.error}</p>
+      <div class="row" style="margin-top:8px"><button class="btn primary sm" onClick=${() => decide(it.id, "reject", {}, "Kept the planned change. This will not be proposed again.")}>Keep the planned change</button>
+        <button class="btn sm" title="Works once the planned change no longer stands in the way" onClick=${() => decide(it.id, "accept", {}, "Applied")}>Try it again</button></div></div>`}
     ${it.kind === "lock_conflict" && html`<div><p>The agents proposed: <b>${it.text}</b></p>
       <div class="row" style="margin-top:8px"><button class="btn primary sm" onClick=${() => decide(it.id, "accept", {}, "Applied")}>Apply it anyway</button>
         <button class="btn sm" onClick=${() => decide(it.id, "reject", {}, "Kept your version. It will not be proposed again.")}>Keep my version</button></div></div>`}

@@ -40,6 +40,7 @@ var book = draw.Book{
 	"ontology-read":      ontologyRead,
 	"ontology-copies":    ontologyCopies,
 	"ontology-speed":     ontologySpeed,
+	"planned-change":     plannedChange,
 }
 
 // main draws the book.

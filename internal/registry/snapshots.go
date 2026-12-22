@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -26,7 +27,7 @@ const (
 // Snapshots holds folded copies of the ontology. It is derived from the log.
 var Snapshots = &store.Table{Name: "ontology_snapshots", Key: "seq", Unversioned: true, Columns: store.Cols(
 	"seq", store.Integer, "format", store.Integer, "version", store.Text, "stamp", store.Text, "anchor", store.Boolean,
-	"since", store.Integer, "skipped", store.Boolean, "holds_from", store.Text, "holds_to", store.Text,
+	"since", store.Integer, "holds_from", store.Text, "holds_to", store.Text,
 	"body", store.Text)}
 
 // body is an ontology as a copy stores it: elements in the order they were added, which ToDict does not keep.
@@ -39,7 +40,30 @@ type body struct {
 type writing struct {
 	states *stateCache
 	scope  scope.Scope
-	after  *state
+	made   []madeState
+}
+
+// madeState is a state a writer read or made, and the day it was for.
+type madeState struct {
+	st  *state
+	day string
+}
+
+// best is the state of the writer's own that covers most of the log up to limit and holds for a day, or nil.
+func (w *writing) best(limit int64, day string) *state {
+	var found *state
+	for _, m := range w.made {
+		if m.st.seq <= limit && m.st.holds(day) && (found == nil || m.st.seq > found.seq) {
+			found = m.st
+		}
+	}
+	return found
+}
+
+// keep replaces the writer's state for a day by a newer one.
+func (w *writing) keep(st *state, day string) {
+	w.made = slices.DeleteFunc(w.made, func(m madeState) bool { return m.st == st || m.st.holds(day) })
+	w.made = append(w.made, madeState{st, day})
 }
 
 type writingKey struct{}
@@ -69,10 +93,13 @@ func (s *Store) exclusive(ctx context.Context, fn func(ctx context.Context) erro
 	err = s.St.Exclusive(ctx, lockOps, func(ctx context.Context) error {
 		return fn(context.WithValue(ctx, writingKey{}, w))
 	})
-	if err == nil && w.after != nil {
-		s.states.put(w.scope, w.after, bitemporal.Today(), true)
+	if err != nil {
+		return err
 	}
-	return err
+	for _, m := range w.made {
+		s.states.put(w.scope, m.st, m.day, true)
+	}
+	return nil
 }
 
 // stateOf returns the state of a version (the latest when empty) as believed at txAt (now when empty), for a day.
@@ -215,13 +242,13 @@ func (s *Store) look(ctx context.Context, limit int64, day string) (*state, int6
 // writerState is stateAt inside a writer's transaction, which sees ops that nobody else does: the state goes to the
 // cache only when the transaction commits.
 func (s *Store) writerState(ctx context.Context, w *writing, limit int64, day string) (*state, error) {
-	base := w.after
-	if base == nil || base.seq > limit || !base.holds(day) {
+	base := w.best(limit, day)
+	if base == nil {
 		base = s.states.best(w.scope, limit, day)
 	}
 	st, err := s.load(ctx, base, limit, day)
 	if err == nil && limit == noLimit {
-		w.after = st
+		w.keep(st, day)
 	}
 	return st, err
 }
@@ -273,12 +300,12 @@ func (s *Store) stored(ctx context.Context, limit int64, day string) (*state, er
 func (s *Store) newestCopy(ctx context.Context, limit int64, day string) (*state, error) {
 	metas, err := s.St.Rows(ctx, Snapshots, store.Query{Where: expr.And(expr.Le("seq", limit),
 		expr.Eq("format", snapshotFormat)), Order: []expr.Order{expr.Desc("seq")},
-		Cols: []string{"seq", "version", "stamp", "skipped", "holds_from", "holds_to"}})
+		Cols: []string{"seq", "version", "stamp", "holds_from", "holds_to"}})
 	if err != nil {
 		return nil, err
 	}
 	for _, m := range metas {
-		st := &state{seq: store.Int(m, "seq"), stamp: store.Str(m, "stamp"), skipped: store.Bool(m, "skipped"),
+		st := &state{seq: store.Int(m, "seq"), stamp: store.Str(m, "stamp"),
 			from: store.Str(m, "holds_from"), to: store.Str(m, "holds_to")}
 		if !st.holds(day) {
 			continue
@@ -347,6 +374,6 @@ func (s *Store) writeSnapshot(ctx context.Context, ops int) error {
 		return err
 	}
 	return s.St.InsertMany(ctx, Snapshots, []store.Row{{"seq": st.seq, "format": snapshotFormat,
-		"version": st.o.VersionString(), "stamp": st.stamp, "anchor": anchor, "since": since, "skipped": st.skipped,
+		"version": st.o.VersionString(), "stamp": st.stamp, "anchor": anchor, "since": since,
 		"holds_from": st.from, "holds_to": st.to, "body": string(text)}})
 }

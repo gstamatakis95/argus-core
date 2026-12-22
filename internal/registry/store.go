@@ -106,17 +106,19 @@ func (s *Store) Ontology(ctx context.Context, version string) (*Ontology, error)
 
 // foldLog is the definition of a version, which every faster way to read one must agree with (snapshots_test.go):
 // it replays log rows up to the last op of a version (all when empty), skipping changes in the world that
-// had not happened yet at vnow.
+// had not happened yet at vnow. Beside an op that names its day, what clashes with it or waits for it does not count.
 func foldLog(log []store.Row, version, vnow string) (*Ontology, bool, error) {
 	o := New()
 	found := version == "" || version == "0.0.0"
-	skipped := false
+	planned := false
 	for i, r := range log {
 		op := store.Map(r, "op")
-		if eff := str(op, "effective"); eff != "" && eff > vnow {
-			skipped = true
-		} else if _, err := o.Apply(op, store.Str(r, "author_kind")); err != nil && !skipped {
-			return nil, false, err
+		eff := str(op, "effective")
+		planned = planned || eff != ""
+		if eff <= vnow {
+			if _, err := o.Apply(op, store.Str(r, "author_kind")); err != nil && !planned {
+				return nil, false, err
+			}
 		}
 		v, err := ParseVersion(store.Str(r, "version"))
 		if err != nil {
@@ -212,6 +214,20 @@ type applyRun struct {
 	failed    []Failed
 	rows      []store.Row
 	steps     []step
+	agenda    *agenda
+}
+
+// apply applies one op unless it is refused today or clashes with what is planned.
+func (r *applyRun) apply(op Op, kind string) (Op, error) {
+	inv, err := r.o.Apply(op, kind)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.agenda.admit(op, r.applied, kind); err != nil {
+		return nil, errors.Join(err, r.o.restore(inv))
+	}
+	r.applied = append(r.applied, op)
+	return inv, nil
 }
 
 // ApplyOps applies ops to the latest ontology in order. It returns the applied ops (with effective dates
@@ -232,7 +248,11 @@ func (s *Store) applyOps(ctx context.Context, ops []Op, authorKind, author, chan
 	if err != nil {
 		return nil, nil, "", err
 	}
-	run := &applyRun{o: o.Copy(), before: o}
+	plan, err := s.agenda(ctx)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	run := &applyRun{o: o.Copy(), before: o, agenda: plan}
 	for i, op := range ops {
 		if err := run.one(i, op, authorKind, changesetID, author); err != nil {
 			return nil, nil, "", err
@@ -257,7 +277,7 @@ func (r *applyRun) one(i int, op Op, kind, changesetID, author string) error {
 		r.steps = append(r.steps, step{before: r.before, after: r.o.Copy()})
 		r.before = r.o.Copy()
 	}
-	inv, err := r.o.Apply(op, kind)
+	inv, err := r.apply(op, kind)
 	var oe *OpError
 	if errors.As(err, &oe) {
 		r.failed = append(r.failed, Failed{Index: i, Op: op, Err: err.Error(), Code: oe.Code})
@@ -266,7 +286,6 @@ func (r *applyRun) one(i int, op Op, kind, changesetID, author string) error {
 	if err != nil {
 		return err
 	}
-	r.applied = append(r.applied, op)
 	if eff := str(op, "effective"); eff != "" {
 		r.steps = append(r.steps, step{before: r.before, after: r.o.Copy(), effective: eff})
 		r.before = r.o.Copy()
@@ -462,24 +481,26 @@ func (s *Store) DryRun(ctx context.Context, ops []Op, authorKind string) (*Resul
 		return nil, nil, err
 	}
 	fillIDs(ops)
-	sim := o.Copy()
+	plan, err := s.agenda(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	run := &applyRun{o: o.Copy(), agenda: plan}
 	res := &Result{Version: o.VersionString()}
 	for i, op := range ops {
-		_, err := sim.Apply(op, authorKind)
+		_, err := run.apply(op, authorKind)
 		var oe *OpError
 		switch {
 		case errors.As(err, &oe):
 			res.Failed = append(res.Failed, Failed{Index: i, Op: op, Err: err.Error(), Code: oe.Code})
 		case err != nil:
 			return nil, nil, err
-		default:
-			res.Applied = append(res.Applied, op)
 		}
 	}
-	if len(res.Applied) > 0 {
+	if res.Applied = run.applied; len(res.Applied) > 0 {
 		res.Version = VersionString(Bump(o.Version, BumpLevel(res.Applied)))
 	}
-	return res, sim, nil
+	return res, run.o, nil
 }
 
 // Revert undoes a change set by applying the inverses of its ops, newest first, as a new change set. Without

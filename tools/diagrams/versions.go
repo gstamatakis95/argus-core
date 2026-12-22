@@ -72,3 +72,22 @@ func ontologySpeed() *canvas {
 	c.Note(30, 346, 900, draw.Small, "Rose is before, green is after. Each step to the right is ten times longer.")
 	return c
 }
+
+// plannedChange shows an edit that would clash with a change planned for a later day.
+func plannedChange() *canvas {
+	c := draw.New(960, 336, "An edit that clashes with a planned change")
+	c.Text(200, 48, draw.Strong, "June")
+	c.Text(605, 48, draw.Strong, "From 1 July")
+	c.Rule(pt{X: 590, Y: 34}, pt{X: 590, Y: 206})
+	c.Text(30, 98, draw.Strong, "Planned")
+	c.Box(200, 66, 380, 60, draw.Store, "Customer")
+	c.Box(600, 66, 330, 60, draw.Store, "Account", "the class gets a new name")
+	c.Text(30, 170, draw.Strong, "Later edit")
+	c.Box(200, 144, 380, 60, draw.Agent, "Add a class “Account”", "fine today")
+	c.Box(600, 144, 330, 60, draw.Quiet, "Two classes “Account”", "not allowed")
+	c.Box(200, 236, 380, 70, draw.Plain, "The edit is refused", "Whoever made it is told why, right away.")
+	c.Box(600, 236, 330, 70, draw.People, "An agent's edit goes to review", "A person has the last word.")
+	c.Down("", pt{X: 390, Y: 204}, 236)
+	c.Across("", pt{X: 580, Y: 271}, 600)
+	return c
+}

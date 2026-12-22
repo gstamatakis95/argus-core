@@ -555,7 +555,8 @@ func (g *Gateway) queueRoute(c *call) (any, error) {
 }
 
 // notFactKinds are the item kinds that are not about one fact.
-var notFactKinds = map[string]bool{"retype": true, "lock_conflict": true, "duplicate": true, "contradiction": true}
+var notFactKinds = map[string]bool{"retype": true, "lock_conflict": true, "planned_conflict": true,
+	"duplicate": true, "contradiction": true}
 
 // queue lists the open review items, most useful first, each with what it is about.
 func (w *wb) queue(kind string, offset, limit int) (map[string]any, error) {
@@ -630,7 +631,7 @@ func (w *wb) queueItem(i store.Row, facts map[string]store.Row, ev map[string][]
 	switch kind {
 	case "retype":
 		w.retypeItem(i, p, v)
-	case "lock_conflict":
+	case "lock_conflict", "planned_conflict":
 		op, _ := p["op"].(map[string]any)
 		v["text"] = describeOp(op, w.label)
 	case "duplicate", "contradiction":

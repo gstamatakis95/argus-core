@@ -125,7 +125,7 @@ func (w *wb) describeRow(it store.Row) error {
 		if e := knowledgeResolve(w, target); e != nil {
 			it["entity"] = map[string]any{"name": e["name"], "class": w.className(store.Str(e, "class_id"))}
 		}
-	case "lock_conflict", "duplicate":
+	case "lock_conflict", "planned_conflict", "duplicate":
 	default:
 		if err := w.describeFact(it, target); err != nil {
 			return err

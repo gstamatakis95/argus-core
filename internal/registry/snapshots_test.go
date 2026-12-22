@@ -52,14 +52,13 @@ func sameOntology(a, b *Ontology) bool {
 		reflect.DeepEqual(a.PropertyList(), b.PropertyList())
 }
 
-// agree fails the test unless a read equals the replay. Both fail for an unknown version, and for a day on which a
-// planned change clashes with a later one.
+// agree fails the test unless a read equals the replay. Both fail for an unknown version and for nothing else.
 func agree(ctx context.Context, t *testing.T, s *Store, version string, p bitemporal.Point) {
 	t.Helper()
 	got, gotErr := s.Ontology(store.WithView(ctx, p), version)
 	want, wantErr := replayed(ctx, s, version, p)
 	var unknown *KeyError
-	if (gotErr == nil) != (wantErr == nil) || errors.As(wantErr, &unknown) && gotErr.Error() != wantErr.Error() {
+	if fmt.Sprint(gotErr) != fmt.Sprint(wantErr) || wantErr != nil && !errors.As(wantErr, &unknown) {
 		t.Fatalf("version %q at %+v: error %v, want %v", version, p, gotErr, wantErr)
 	}
 	if gotErr == nil && !sameOntology(got, want) {

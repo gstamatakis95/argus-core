@@ -25,7 +25,11 @@ Every change to an ontology goes into a log and makes a new version. A read does
 
 The log can be asked for an old version, for what we believed at some time, and for what was true on some day. All of them give exactly what a replay from the first change gives. `TestReadsEqualTheReplay` checks this on random histories.
 
-A change can be planned for a later day. A copy remembers for which days it is right, and a read on another day uses an earlier copy.
+A change can be planned for a later day. An edit that works today but would clash on that day is refused with the code `planned`, so the planned change wins. When an agent made the edit, it goes to the [review](review.md) queue under "Clashes with a planned change".
+
+![The planned rename wins. The later edit with the same label is refused and goes to review.](diagrams/planned-change.svg)
+
+A copy of the ontology remembers for which days it is right, and a read on another day uses an earlier copy.
 
 ## Measurements
 
