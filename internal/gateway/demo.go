@@ -1,4 +1,4 @@
-// The demo seed (ontosvc demo): the synthetic sample corpus of a gold set read through ingest, discovery and
+// The demo seed (argus demo): the synthetic sample corpus of a gold set read through ingest, discovery and
 // population, a small team with work in flight, the alerts demo and the first alignment suggestions, all through
 // the Go domains.
 

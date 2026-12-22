@@ -278,6 +278,7 @@ What is served differs in these ways:
 - `GET /temporal/export` answers with the same Turtle for `format=trig`.
 - The weights from `POST /review/calibrate` are saved where extraction reads them.
 - Path finding runs in process, not as a recursive query.
+- Nothing served carries the old package name. The headers are `x-argus-*` (they were `x-ontosvc-*`), the namespace cookie is `argus_ns`, the workbench keeps its state under `argus.*`, and every exported address starts with `https://argus.example/`. In RDF files, queries and shapes made before 22 December 2026, replace `ontosvc.example` with `argus.example` before you import or run them, or their classes count as foreign ones.
 
 ## Evaluating with a model
 

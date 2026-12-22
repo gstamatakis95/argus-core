@@ -11,7 +11,7 @@ const fs = require("fs");
 
 const base = process.argv[2] || "http://127.0.0.1:8767";
 const shots = process.argv[3];
-const as = name => ({ "x-ontosvc-actor": encodeURIComponent(name), "content-type": "application/json", "x-onto-sync": "now" });
+const as = name => ({ "x-argus-actor": encodeURIComponent(name), "content-type": "application/json", "x-onto-sync": "now" });
 const get = async (p, who = "George") => (await fetch(base + p, { headers: as(who) })).json();
 const post = async (p, body, who = "George") => (await fetch(base + p, { method: "POST", headers: as(who), body: JSON.stringify(body) })).json();
 const A = "/ui/team/alerts";
@@ -32,7 +32,7 @@ const check = (name, ok, detail = "") => { console.log(`${ok ? "ok  " : "FAIL"} 
   const count = sel => page.locator(sel).count();
 
   await page.goto(base);
-  await page.evaluate(() => localStorage.setItem("ontosvc.reviewer", "George"));
+  await page.evaluate(() => localStorage.setItem("argus.reviewer", "George"));
   await page.reload();
   await settle(1200);
 

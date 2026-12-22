@@ -1,6 +1,6 @@
 -- The ingest schema: documents (one row per revision of a source), their segments, chunks and PII map, the
 -- uploads (runs of kind upload, as in the Python store) and the feed of document events Watch reads. Table and
--- column names are the ones of the Python store (ontosvc/store.py), so snapshots and history read the same.
+-- column names are the ones of the Python store (store.py), so snapshots and history read the same.
 
 -- +goose Up
 CREATE TABLE documents (

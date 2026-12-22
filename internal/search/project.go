@@ -1,4 +1,4 @@
-// Projection: the denormalised documents search ranks, built from the rows (the port of ontosvc/search/project.py).
+// Projection: the denormalised documents search ranks, built from the rows (the port of Python's search/project.py).
 // One builder per kind takes ids (nil for all) and returns the documents of the rows that exist; an id that comes
 // back without a document is removed from the index. The same builders serve the full build and the refresh that
 // follows the version log, so a document has one definition. Rows are read through the stores, so a projection

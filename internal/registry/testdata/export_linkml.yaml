@@ -1,9 +1,9 @@
-id: https://ontosvc.example/ont/
-name: ontosvc
+id: https://argus.example/ont/
+name: argus
 version: 1.2.3
 default_range: string
 prefixes:
-  ont: https://ontosvc.example/ont/
+  ont: https://argus.example/ont/
   linkml: https://w3id.org/linkml/
 imports:
 - linkml:types

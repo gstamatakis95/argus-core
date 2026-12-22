@@ -1,5 +1,5 @@
 // Understanding a question: the entities, properties and classes it names (Lexicon and understand of
-// ontosvc/ask.py). Names are anchored in Postgres: the lexicon is every active entity's name and aliases as
+// Python's ask.py). Names are anchored in Postgres: the lexicon is every active entity's name and aliases as
 // currently believed, so a renamed or merged entity is still found; a name given in part or misspelt is read by
 // its words, and a follow-up carries the previous answer's entities.
 

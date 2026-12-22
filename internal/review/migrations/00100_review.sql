@@ -1,4 +1,4 @@
--- The review schema: review items, rules and review tags (ontosvc/store.py), the team's tables (team.py) and
+-- The review schema: review items, rules and review tags (Python's store.py), the team's tables (team.py) and
 -- the learner's log (active.py). Table and column names are the Python ones.
 
 -- +goose Up

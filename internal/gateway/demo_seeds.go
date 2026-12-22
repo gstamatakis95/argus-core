@@ -1,4 +1,4 @@
-// The demos that are not a gold set (ontosvc demo --domain knowledge | temporal [--backdate]): the planted scenario
+// The demos that are not a gold set (argus demo --domain knowledge | temporal [--backdate]): the planted scenario
 // of docs/11, and the dated calls of docs/13 read one at a time, either now or each on the morning after it took
 // place, so that the knowledge axis has a past.
 

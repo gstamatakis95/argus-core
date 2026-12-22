@@ -191,7 +191,7 @@ function ExportDrawer({ onClose, accepted }) {
   const [fmt, setFmt] = useState("owl"), [all, setAll] = useState(false), [text, setText] = useState(null), [err, setErr] = useState("");
   const params = { format: fmt, mappings: all ? "all" : "accepted" };
   useEffect(() => { let live = true; setText(null); setErr("");
-    fetch("/ui/align/export?" + new URLSearchParams({ ...params, preview: "1" }), { headers: { "x-ontosvc-actor": encodeURIComponent(reviewer()) } })
+    fetch("/ui/align/export?" + new URLSearchParams({ ...params, preview: "1" }), { headers: { "x-argus-actor": encodeURIComponent(reviewer()) } })
       .then(r => r.ok ? r.text() : Promise.reject(new Error(`The preview failed (${r.status})`))).then(t => live && setText(t), e => live && setErr(e.message));
     return () => { live = false; }; }, [fmt, all]);
   useEffect(() => { const k = e => e.key === "Escape" && onClose(); document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, []);

@@ -1,5 +1,5 @@
 // Package ask answers a question in plain words with an answer made only of facts on record, each with its source
-// quotes (the port of ontosvc/ask.py). The steps are rules: understand the question (the entities, properties and
+// quotes (the port of Python's ask.py). The steps are rules: understand the question (the entities, properties and
 // classes it names, which anchor the read in Postgres, and the time it is about on each axis), read the facts at
 // that point through the search domain's read models, select and rank them, number them as citations, and write
 // sentences that each carry a citation number. When nothing anchors, the facts come from hybrid search with the
