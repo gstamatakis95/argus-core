@@ -35,7 +35,13 @@ const local = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOSt
   check("the dialog offers a clone of now with a name ready", (await id("clone-name").inputValue()) === "default-copy" && await id("clone-at").count() === 0);
   const contrast = await page.evaluate(() => {
     const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-    const light = c => { canvas.fillStyle = c; canvas.fillRect(0, 0, 1, 1); const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3).map(v => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const linear = v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    const light = c => {
+      canvas.fillStyle = c;
+      canvas.fillRect(0, 0, 1, 1);
+      const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].map(v => linear(v / 255));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
     const sheet = light(getComputedStyle(document.querySelector(".modal")).backgroundColor);
     return Math.min(...[...document.querySelectorAll(".modal h2, .modal p, .modal label, .modal input")].map(el => { const t = light(getComputedStyle(el).color); return (Math.max(t, sheet) + 0.05) / (Math.min(t, sheet) + 0.05); }));
   });

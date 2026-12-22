@@ -144,7 +144,7 @@ export function NamespacePicker() {
           <option value="+">New namespace…</option>
         </select>
         <button class="plain ns-clone" type="button" data-testid="namespace-clone" onClick=${() => setCloning(true)}>Clone this namespace</button>`}
-    ${here && here.cloned_from && html`<span class="ns-origin" data-testid="namespace-origin">Cloned from ${here.cloned_from} as known ${moment(here.as_of)}</span>`}
+    ${here?.cloned_from && html`<span class="ns-origin" data-testid="namespace-origin">Cloned from ${here.cloned_from} as known ${moment(here.as_of)}</span>`}
   </div>
   ${cloning && html`<${CloneDialog} data=${data} setData=${setData} onClose=${() => setCloning(false)}/>`}`;
 }
