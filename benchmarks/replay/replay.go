@@ -18,8 +18,8 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
-	port "github.com/gstamatakis95/argus-core/ports/llm"
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // firstGuess is what a call is assumed to cost, in dollars, until one was answered.
@@ -81,7 +81,7 @@ func (s *Store) Session() *Session {
 }
 
 // Generate answers from disk, or asks the model and keeps the answer.
-func (v *Session) Generate(ctx context.Context, req *llmv1.GenerateRequest) (*llmv1.GenerateResponse, error) {
+func (v *Session) Generate(ctx context.Context, req *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
 	k, err := key(req)
 	if err != nil {
 		return nil, err
@@ -95,23 +95,23 @@ func (v *Session) Generate(ctx context.Context, req *llmv1.GenerateRequest) (*ll
 	if err != nil {
 		return nil, err
 	}
-	return proto.Clone(out.(*llmv1.GenerateResponse)).(*llmv1.GenerateResponse), nil
+	return proto.Clone(out.(*gatewayv1.GenerateResponse)).(*gatewayv1.GenerateResponse), nil
 }
 
 // key names a request by what the model sees. The call context (scope, run, budget) differs between equal requests.
-func key(req *llmv1.GenerateRequest) (string, error) {
-	c := proto.Clone(req).(*llmv1.GenerateRequest)
-	c.Context = &llmv1.CallContext{Step: req.GetContext().GetStep()}
+func key(req *gatewayv1.GenerateRequest) (string, error) {
+	c := proto.Clone(req).(*gatewayv1.GenerateRequest)
+	c.Context = &gatewayv1.CallContext{Step: req.GetContext().GetStep()}
 	b, err := proto.MarshalOptions{Deterministic: true}.Marshal(c)
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:]), err
 }
 
 // answer reads one kept answer, or asks for it.
-func (s *Store) answer(ctx context.Context, file string, req *llmv1.GenerateRequest) (*llmv1.GenerateResponse,
+func (s *Store) answer(ctx context.Context, file string, req *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse,
 	error) {
 	if b, err := os.ReadFile(filepath.Clean(file)); err == nil {
-		var out llmv1.GenerateResponse
+		var out gatewayv1.GenerateResponse
 		if protojson.Unmarshal(b, &out) == nil {
 			s.mu.Lock()
 			s.hits++
@@ -123,7 +123,8 @@ func (s *Store) answer(ctx context.Context, file string, req *llmv1.GenerateRequ
 		return nil, err
 	}
 	out, err := s.live.Generate(ctx, req)
-	if err := errors.Join(err, s.settle(req.GetModel().GetModel(), out.GetUsage().GetCostUsd(), err == nil)); err != nil {
+	err = errors.Join(err, s.settle(req.GetModel().GetModel(), out.GetUsage().GetCostUsd(), err == nil))
+	if err != nil {
 		return nil, err
 	}
 	b, err := protojson.Marshal(out)

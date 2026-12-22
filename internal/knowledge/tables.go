@@ -28,7 +28,8 @@ var Entities = &store.Table{Name: "entities", World: true, IDPrefix: "ent",
 	Defaults: store.Row{"status": "active", "locked": false}, Index: []string{"norm", "class_id"}, Columns: store.Cols(
 		"id", store.Text, "class_id", store.Text, "name", store.Text, "norm", store.Text, "aliases", store.JSON,
 		"status", store.Text, "merged_into", store.Text, "origin", store.Text, "locked", store.Boolean,
-		"ontology_version", store.Text, "created_at", store.Text, "valid_from", store.Text, "valid_to", store.Text)}
+		"ontology_version", store.Text, "created_at", store.Stamp, "valid_from", store.Moment,
+		"valid_to", store.Moment)}
 
 // Mentions are the places in a document where an entity is named.
 var Mentions = &store.Table{Name: "mentions", IDPrefix: "men", ValidOf: docValid,
@@ -43,9 +44,9 @@ var Assertions = &store.Table{Name: "assertions", World: true, IDPrefix: "ass", 
 	Columns: store.Cols(
 		"id", store.Text, "subject_id", store.Text, "property_id", store.Text, "object_id", store.Text,
 		"value", store.JSON, "value_norm", store.Text, "assertion_status", store.Text, "confidence", store.Real,
-		"status", store.Text, "speaker", store.Text, "valid_from", store.Text, "valid_to", store.Text,
+		"status", store.Text, "speaker", store.Text, "valid_from", store.Moment, "valid_to", store.Moment,
 		"ontology_version", store.Text, "origin", store.Text, "locked", store.Boolean, "features", store.JSON,
-		"run_id", store.Text, "created_at", store.Text, "merged_into", store.Text)}
+		"run_id", store.Text, "created_at", store.Stamp, "merged_into", store.Text)}
 
 // Evidence is the exact text a fact or entity was read from.
 var Evidence = &store.Table{Name: "evidence", IDPrefix: "evi", ValidOf: docValid,
@@ -58,14 +59,14 @@ var Evidence = &store.Table{Name: "evidence", IDPrefix: "evi", ValidOf: docValid
 var EntityMerges = &store.Table{Name: "entity_merges", IDPrefix: "ent", Columns: store.Cols(
 	"id", store.Text, "source_id", store.Text, "target_id", store.Text, "score", store.Real, "evidence", store.JSON,
 	"moved", store.JSON, "status", store.Text, "author_kind", store.Text, "author", store.Text,
-	"undone_by", store.Text, "undone_at", store.Text, "created_at", store.Text)}
+	"undone_by", store.Text, "undone_at", store.Stamp, "created_at", store.Stamp)}
 
 // FactLinks records which fact ended another one and why.
 var FactLinks = &store.Table{Name: "fact_links", IDPrefix: "fac", Columns: store.Cols(
 	"id", store.Text, "kind", store.Text, "a_id", store.Text, "b_id", store.Text, "reason", store.Text,
-	"detail", store.Text, "confidence", store.Real, "ended_at", store.Text, "status", store.Text,
-	"author_kind", store.Text, "author", store.Text, "undone_by", store.Text, "undone_at", store.Text,
-	"created_at", store.Text)}
+	"detail", store.Text, "confidence", store.Real, "ended_at", store.Moment, "status", store.Text,
+	"author_kind", store.Text, "author", store.Text, "undone_by", store.Text, "undone_at", store.Stamp,
+	"created_at", store.Stamp)}
 
 // EntitySummaries are the quote-backed summaries, every version kept.
 var EntitySummaries = &store.Table{Name: "entity_summaries", IDPrefix: "ent",
@@ -74,12 +75,12 @@ var EntitySummaries = &store.Table{Name: "entity_summaries", IDPrefix: "ent",
 		"id", store.Text, "entity_id", store.Text, "version", store.Integer, "current", store.Boolean,
 		"text", store.Text, "sentences", store.JSON, "proof_count", store.Integer, "fact_count", store.Integer,
 		"source_hash", store.Text, "stale", store.Boolean, "locked", store.Boolean, "origin", store.Text,
-		"author", store.Text, "dropped", store.Integer, "created_at", store.Text)}
+		"author", store.Text, "dropped", store.Integer, "created_at", store.Stamp)}
 
 // Oplog is the append-only ABox log: every change to entities and facts, in order.
 var Oplog = &store.Table{Name: "oplog", Key: "seq", Serial: true, Unversioned: true, Columns: store.Cols(
 	"seq", store.Integer, "layer", store.Text, "changeset_id", store.Text, "op", store.JSON, "inverse", store.JSON,
-	"author_kind", store.Text, "author", store.Text, "version", store.Text, "created_at", store.Text)}
+	"author_kind", store.Text, "author", store.Text, "version", store.Text, "created_at", store.Stamp)}
 
 // Tables lists every table of the schema.
 var Tables = []*store.Table{Entities, Mentions, Assertions, Evidence, EntityMerges, FactLinks, EntitySummaries,

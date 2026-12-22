@@ -90,7 +90,9 @@ func accuracies(sets []any) []score {
 		for _, r := range []string{"model", "pipeline_default"} {
 			if of, ok := readers[r].(M); ok {
 				v, _ := of["accuracy"].(float64)
-				out = append(out, score{Name: fmt.Sprintf("%v accuracy, %s", set["set"], r), Value: v, Op: ">=", Passed: true})
+				out = append(out, score{
+					Name: fmt.Sprintf("%v accuracy, %s", set["set"], r), Value: v, Op: ">=", Passed: true,
+				})
 			}
 		}
 	}
@@ -142,8 +144,8 @@ func compare(got, base []score) bool {
 	return ok
 }
 
-// gain is how far a value moved the right way, given which side of a threshold is good, as a share of the old value when
-// that is above one.
+// gain is how far a value moved the right way, given which side of a threshold is good, as a share of the old value
+// when that is above one.
 func gain(op string, v, was float64) float64 {
 	d := (v - was) / math.Max(1, math.Abs(was))
 	if strings.HasPrefix(op, "<") {
@@ -266,7 +268,8 @@ func (r *record) save(dir string) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(filepath.Join(filepath.Clean(dir), "history.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	p := filepath.Join(filepath.Clean(dir), "history.jsonl")
+	f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
@@ -314,7 +317,8 @@ func printHistory(w io.Writer, rs []record) {
 			pass, against := o.tally()
 			cells = append(cells, fmt.Sprintf("%s %s (%s)", o.Suite, pass, against))
 		}
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%.0fs\t%s\t%s\n", r.At.Local().Format("Jan 2 15:04"), r.Commit, r.Reader,
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%.0fs\t%s\t%s\n",
+			r.At.Local().Format("Jan 2 15:04"), r.Commit, r.Reader,
 			map[bool]string{true: "ok", false: "FAIL"}[r.OK], r.Seconds, strings.Join(cells, ", "), r.Note)
 	}
 	_ = tw.Flush()

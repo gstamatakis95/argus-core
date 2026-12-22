@@ -20,7 +20,7 @@ import (
 
 	askv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1/askv1connect"
-	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/ask"
 	"github.com/gstamatakis95/argus-core/internal/search"
 	"github.com/gstamatakis95/argus-core/internal/search/searchtest"
@@ -30,11 +30,11 @@ import (
 type fakeGen struct {
 	reply map[string]any
 	err   error
-	seen  []*llmv1.GenerateRequest
+	seen  []*gatewayv1.GenerateRequest
 }
 
 // Generate records the request and answers it.
-func (g *fakeGen) Generate(_ context.Context, req *llmv1.GenerateRequest) (*llmv1.GenerateResponse, error) {
+func (g *fakeGen) Generate(_ context.Context, req *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
 	g.seen = append(g.seen, req)
 	if g.err != nil {
 		return nil, g.err
@@ -43,7 +43,7 @@ func (g *fakeGen) Generate(_ context.Context, req *llmv1.GenerateRequest) (*llmv
 	if err != nil {
 		return nil, err
 	}
-	return &llmv1.GenerateResponse{Structured: st, Model: "fake", Usage: &llmv1.Usage{CostUsd: 0.0004}}, nil
+	return &gatewayv1.GenerateResponse{Structured: st, Model: "fake", Usage: &gatewayv1.Usage{CostUsd: 0.0004}}, nil
 }
 
 // seatsQ is the question the writer tests ask.

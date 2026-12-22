@@ -1,0 +1,204 @@
+// The spend ledger behind the budget hook and the Spend call: in memory for a single process, or in the database so a
+// cap holds across runs and processes, as the Python ledger file did. Spend is kept per scope; a run id of ""
+// means all of the scope's spend.
+
+package llmgateway
+
+import (
+	"context"
+	"embed"
+	"io/fs"
+	"sync"
+	"time"
+
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
+)
+
+// Schema is the domain's Postgres schema.
+const Schema = "llm"
+
+//go:embed migrations/*.sql
+var migrationFiles embed.FS
+
+// Migrations returns the domain's SQL migrations; apply store.Migrations() with them, for scope_wall.
+func Migrations() fs.FS {
+	sub, err := fs.Sub(migrationFiles, "migrations")
+	if err != nil {
+		panic(err)
+	}
+	return sub
+}
+
+// Ledger is a spend ledger that can also report spend.
+type Ledger interface {
+	port.Ledger
+	Spend(ctx context.Context, runID string) (*gatewayv1.SpendResponse, error)
+	Totals(ctx context.Context) (Totals, error)
+}
+
+// Totals are the answered calls of a scope, with their tokens and cost.
+type Totals struct {
+	Calls        int64
+	InputTokens  int64
+	OutputTokens int64
+	CostUSD      float64
+}
+
+// scopeOf returns the scope of a call: the context's, else the call context's, else the default.
+func scopeOf(ctx context.Context, cc *gatewayv1.CallContext) scope.Scope {
+	if s, ok := scope.From(ctx); ok {
+		return s
+	}
+	if s, err := scope.New(cc.GetScope().GetTenant(), cc.GetScope().GetNamespace()); err == nil {
+		return s
+	}
+	return scope.Default
+}
+
+// entry is one answered call in memory.
+type entry struct {
+	scope scope.Scope
+	run   string
+	step  string
+	model string
+	cost  float64
+	in    int64
+	out   int64
+}
+
+// MemoryLedger keeps spend in memory.
+type MemoryLedger struct {
+	mu      sync.Mutex
+	entries []entry
+}
+
+// Spent returns a run's spend in the context's scope.
+func (m *MemoryLedger) Spent(ctx context.Context, runID string) (float64, error) {
+	r, err := m.Spend(ctx, runID)
+	return r.GetTotalUsd(), err
+}
+
+// Add records a call's cost.
+func (m *MemoryLedger) Add(ctx context.Context, call *port.Call) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.entries = append(m.entries, entry{scope: scopeOf(ctx, call.Context), run: call.Context.GetRunId(),
+		step: call.Context.GetStep(), model: call.Model, cost: call.Usage.GetCostUsd(),
+		in: int64(call.Usage.GetInputTokens()), out: int64(call.Usage.GetOutputTokens())})
+	return nil
+}
+
+// Spend sums a run's spend, or the scope's when runID is "", by step and by model.
+func (m *MemoryLedger) Spend(ctx context.Context, runID string) (*gatewayv1.SpendResponse, error) {
+	s := scopeOf(ctx, nil)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := &gatewayv1.SpendResponse{ByStep: map[string]float64{}, ByModel: map[string]float64{}}
+	for _, e := range m.entries {
+		if e.scope != s || (runID != "" && e.run != runID) {
+			continue
+		}
+		out.TotalUsd += e.cost
+		out.ByStep[e.step] += e.cost
+		out.ByModel[e.model] += e.cost
+	}
+	return out, nil
+}
+
+// Totals sums the scope's calls.
+func (m *MemoryLedger) Totals(ctx context.Context) (Totals, error) {
+	s := scopeOf(ctx, nil)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var t Totals
+	for _, e := range m.entries {
+		if e.scope == s {
+			t.Calls, t.InputTokens, t.OutputTokens = t.Calls+1, t.InputTokens+e.in, t.OutputTokens+e.out
+			t.CostUSD += e.cost
+		}
+	}
+	return t, nil
+}
+
+// spend is the ledger's table.
+var spend = &db.Table{Name: "spend", Key: "id", Serial: true, Index: []string{"run_id"}, Columns: []db.Column{
+	{Name: "id", Type: db.Integer}, {Name: "at", Type: db.Time}, {Name: "run_id"}, {Name: "step"}, {Name: "provider"},
+	{Name: "model"}, {Name: "input_tokens", Type: db.Integer}, {Name: "output_tokens", Type: db.Integer},
+	{Name: "cache_read_tokens", Type: db.Integer}, {Name: "cache_write_tokens", Type: db.Integer},
+	{Name: "cost_usd", Type: db.Real}}}
+
+// DBLedger keeps spend in the domain's database.
+type DBLedger struct {
+	DB db.DB
+}
+
+// ofRun filters the calls of a run, all of the scope's when runID is "".
+func ofRun(runID string) expr.Expr {
+	if runID == "" {
+		return nil
+	}
+	return expr.Eq("run_id", runID)
+}
+
+// Spent returns a run's spend in the context's scope.
+func (l DBLedger) Spent(ctx context.Context, runID string) (float64, error) {
+	var total float64
+	err := l.DB.InTx(ctx, scopeOf(ctx, nil), func(ctx context.Context, tx db.Tx) error {
+		got, err := tx.Aggregate(ctx, spend, ofRun(runID), nil, db.Agg{Fn: "sum", Col: "cost_usd"})
+		if err == nil {
+			total = got[0].Aggs[0].(float64)
+		}
+		return err
+	})
+	return total, err
+}
+
+// Add records a call.
+func (l DBLedger) Add(ctx context.Context, call *port.Call) error {
+	u, cc := call.Usage, call.Context
+	r := db.Row{"at": time.Now(), "run_id": cc.GetRunId(), "step": cc.GetStep(), "provider": call.Provider,
+		"model": call.Model, "input_tokens": u.GetInputTokens(), "output_tokens": u.GetOutputTokens(),
+		"cache_read_tokens": u.GetCacheReadTokens(), "cache_write_tokens": u.GetCacheWriteTokens(),
+		"cost_usd": u.GetCostUsd()}
+	return l.DB.InTx(ctx, scopeOf(ctx, cc), func(ctx context.Context, tx db.Tx) error {
+		_, err := tx.Insert(ctx, spend, spend.Names()[1:], []db.Row{r})
+		return err
+	})
+}
+
+// Spend sums a run's spend, or the scope's when runID is "", by step and by model.
+func (l DBLedger) Spend(ctx context.Context, runID string) (*gatewayv1.SpendResponse, error) {
+	out := &gatewayv1.SpendResponse{ByStep: map[string]float64{}, ByModel: map[string]float64{}}
+	err := l.DB.InTx(ctx, scopeOf(ctx, nil), func(ctx context.Context, tx db.Tx) error {
+		got, err := tx.Aggregate(ctx, spend, ofRun(runID), []string{"step", "model"},
+			db.Agg{Fn: "sum", Col: "cost_usd"})
+		for _, g := range got {
+			cost := g.Aggs[0].(float64)
+			out.TotalUsd += cost
+			out.ByStep[g.Keys[0].(string)] += cost
+			out.ByModel[g.Keys[1].(string)] += cost
+		}
+		return err
+	})
+	return out, err
+}
+
+// Totals sums the scope's calls.
+func (l DBLedger) Totals(ctx context.Context) (Totals, error) {
+	var t Totals
+	err := l.DB.InTx(ctx, scopeOf(ctx, nil), func(ctx context.Context, tx db.Tx) error {
+		got, err := tx.Aggregate(ctx, spend, nil, nil, db.Agg{Fn: "count"}, db.Agg{Fn: "sum", Col: "input_tokens"},
+			db.Agg{Fn: "sum", Col: "output_tokens"}, db.Agg{Fn: "sum", Col: "cost_usd"})
+		if err == nil {
+			a := got[0].Aggs
+			t = Totals{Calls: a[0].(int64), InputTokens: a[1].(int64), OutputTokens: a[2].(int64),
+				CostUSD: a[3].(float64)}
+		}
+		return err
+	})
+	return t, err
+}

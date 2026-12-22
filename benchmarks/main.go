@@ -65,13 +65,15 @@ func (o *options) flags(w io.Writer) *flag.FlagSet {
 		_, _ = fmt.Fprint(w, usage)
 		fs.PrintDefaults()
 	}
-	fs.BoolVar(&o.quick, "quick", false, "the inner loop: the fast suites, and only the extraction scores of saas and insurance")
+	fs.BoolVar(&o.quick, "quick", false,
+		"the inner loop: the fast suites, and only the extraction scores of saas and insurance")
 	fs.BoolVar(&o.model, "model", false, "read with the configured model instead of the rules (costs money)")
 	fs.Float64Var(&o.budget, "budget", 1, "dollars a --model run may spend, answers kept on disk are free")
 	fs.StringVar(&o.note, "note", "", "what you changed, kept in the history")
 	fs.BoolVar(&o.save, "save", false, "make this run's results the committed ones")
 	fs.BoolVar(&o.all, "all", false, "print every score, not only the ones that fail or moved")
-	fs.StringVar(&o.split, "split", "test", "test or holdout for the gold sets, public-test for the reported public split")
+	fs.StringVar(&o.split, "split", "test",
+		"test or holdout for the gold sets, public-test for the reported public split")
 	fs.StringVar(&o.setting, "setting", "", "setting of a public benchmark, by default its first")
 	fs.IntVar(&o.n, "n", 0, "documents of a public benchmark, by default its own number")
 	fs.BoolVar(&o.ablations, "ablations", false, "also score saas and insurance with one thing changed at a time")

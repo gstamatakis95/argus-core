@@ -82,7 +82,8 @@ func goldSuite(domain string) func(context.Context, *job) (M, error) {
 		if err != nil {
 			return nil, err
 		}
-		return evals.RunAll(j.harness(ctx), g, evals.Options{Quick: j.opt.quick, Ablations: j.opt.ablations, Log: j.log})
+		return evals.RunAll(j.harness(ctx), g,
+			evals.Options{Quick: j.opt.quick, Ablations: j.opt.ablations, Log: j.log})
 	}
 }
 
@@ -137,7 +138,8 @@ func runReview(ctx context.Context, j *job) (M, error) {
 func publicSuites() []*suite {
 	var out []*suite
 	for _, b := range public.Benchmarks {
-		out = append(out, &suite{name: b.Name, about: b.Task + " (licence: " + b.License + ")", public: true, model: true,
+		out = append(out, &suite{
+			name: b.Name, about: b.Task + " (licence: " + b.License + ")", public: true, model: true,
 			run: publicSuite(b), baseline: func(o *options) string {
 				return filepath.Join("bench", fmt.Sprintf("%s-%s-%s-%s.json", b.Name, settingOf(b, o), o.publicSplit(),
 					o.reader()))

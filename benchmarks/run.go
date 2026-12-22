@@ -21,7 +21,7 @@ import (
 	"github.com/gstamatakis95/argus-core/benchmarks/replay"
 	_ "github.com/gstamatakis95/argus-core/internal/adapters" // the databases a URL can name
 	"github.com/gstamatakis95/argus-core/internal/extraction"
-	"github.com/gstamatakis95/argus-core/internal/llm"
+	"github.com/gstamatakis95/argus-core/internal/llmgateway"
 )
 
 // errWorse is a run in which a gate newly fails, a score got worse or a suite broke. The report says which.
@@ -49,11 +49,11 @@ func scratchURL(s string) (string, error) {
 
 // openAnswers opens the kept answers over the configured model.
 func openAnswers(ctx context.Context, o *options) (*replay.Store, error) {
-	d, err := llm.Build(ctx, llm.Options{})
+	d, err := llmgateway.Build(ctx, llmgateway.Options{})
 	if err != nil {
 		return nil, err
 	}
-	return replay.Open(o.answers, d.Service, o.budget)
+	return replay.Open(o.answers, d.Gateway, o.budget)
 }
 
 // backendOf makes what reads the documents of one suite.
@@ -124,7 +124,9 @@ func run(ctx context.Context, o *options, picked []*suite, out, progress io.Writ
 }
 
 // runOne runs one suite and compares it with its baseline.
-func runOne(ctx context.Context, o *options, s *suite, env *pipeline.Env, st *replay.Store, progress io.Writer) *outcome {
+func runOne(ctx context.Context, o *options, s *suite, env *pipeline.Env, st *replay.Store,
+	progress io.Writer,
+) *outcome {
 	t0 := time.Now()
 	x := &outcome{Suite: s.name}
 	log := func(string) {}
@@ -202,7 +204,8 @@ func audit(ctx context.Context, o *options, files []string, out io.Writer) error
 	}
 	fp, ev := res["false_positives"].(M), res["evidence"].(M)
 	used, _ := st.Used()
-	_, _ = fmt.Fprintf(out, "false positives the source supports: %v of %v\nfacts their cited evidence supports: %v of %v\n"+
+	_, _ = fmt.Fprintf(out, "false positives the source supports: %v of %v\n"+
+		"facts their cited evidence supports: %v of %v\n"+
 		"$%.2f spent, verdicts in %s\n", fp["supported_by_source"], fp["judged"], ev["entailed_by_cited_evidence"],
 		ev["judged"], used.CostUSD, file)
 	return nil

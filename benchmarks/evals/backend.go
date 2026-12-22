@@ -8,7 +8,7 @@ import (
 	"errors"
 
 	"github.com/gstamatakis95/argus-core/internal/extraction"
-	port "github.com/gstamatakis95/argus-core/ports/llm"
+	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // ErrNoDatabase is returned when an evaluation needs Postgres and no URL was given.

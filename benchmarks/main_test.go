@@ -44,14 +44,20 @@ func TestCommandLine(t *testing.T) {
 
 // TestCompare fails on a new failure and on a drop, and lets a failure the baseline has pass as known.
 func TestCompare(t *testing.T) {
-	base := []score{{Name: "f1", Value: 0.8, Op: ">=", Passed: true}, {Name: "ece", Value: 0.1, Op: "<=", Threshold: 0.05}}
+	base := []score{
+		{Name: "f1", Value: 0.8, Op: ">=", Passed: true},
+		{Name: "ece", Value: 0.1, Op: "<=", Threshold: 0.05},
+	}
 	for _, c := range []struct {
 		f1, ece float64
 		ok      bool
 		words   string
 	}{{0.8, 0.1, true, " "}, {0.795, 0.09, true, "worse better"}, {0.78, 0.1, false, "worse "},
 		{0.9, 0.12, false, "better worse"}} {
-		got := []score{{Name: "f1", Value: c.f1, Op: ">=", Passed: true}, {Name: "ece", Value: c.ece, Op: "<=", Threshold: 0.05}}
+		got := []score{
+			{Name: "f1", Value: c.f1, Op: ">=", Passed: true},
+			{Name: "ece", Value: c.ece, Op: "<=", Threshold: 0.05},
+		}
 		if ok := compare(got, base); ok != c.ok || got[0].Change+" "+got[1].Change != c.words || !got[1].KnownFail {
 			t.Errorf("%v: ok %v, %+v", c, ok, got)
 		}

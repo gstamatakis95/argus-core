@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
-	port "github.com/gstamatakis95/argus-core/ports/llm"
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // counter answers each call with its number, at a fixed price.
@@ -21,15 +21,15 @@ type counter struct {
 }
 
 // Generate answers one call.
-func (c *counter) Generate(context.Context, *llmv1.GenerateRequest) (*llmv1.GenerateResponse, error) {
-	return &llmv1.GenerateResponse{StopReason: fmt.Sprint(c.n.Add(1)), Usage: &llmv1.Usage{CostUsd: c.cost}}, nil
+func (c *counter) Generate(context.Context, *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+	return &gatewayv1.GenerateResponse{StopReason: fmt.Sprint(c.n.Add(1)), Usage: &gatewayv1.Usage{CostUsd: c.cost}}, nil
 }
 
 // ask sends one prompt from a run and returns the number of the answer.
 func ask(t *testing.T, v *Session, run, prompt string) string {
 	t.Helper()
-	out, err := v.Generate(context.Background(), &llmv1.GenerateRequest{System: prompt,
-		Model: &commonv1.ModelSpec{}, Context: &llmv1.CallContext{RunId: run}})
+	out, err := v.Generate(context.Background(), &gatewayv1.GenerateRequest{System: prompt,
+		Model: &commonv1.ModelSpec{}, Context: &gatewayv1.CallContext{RunId: run}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestBudget(t *testing.T) {
 	v := s.Session()
 	ask(t, v, "", "a")
 	ask(t, v, "", "b")
-	_, err := v.Generate(context.Background(), &llmv1.GenerateRequest{System: "c"})
+	_, err := v.Generate(context.Background(), &gatewayv1.GenerateRequest{System: "c"})
 	if !errors.Is(err, port.ErrBudget) {
 		t.Fatalf("a third call at $0.40 of $1: %v", err)
 	}

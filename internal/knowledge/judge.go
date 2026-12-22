@@ -14,9 +14,9 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/ports/llm"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // Judge is a backend for the model steps.
@@ -35,7 +35,7 @@ type Drafted struct {
 
 // LLMJudge asks the LLM port.
 type LLMJudge struct {
-	Gen llm.Generator
+	Gen llmgateway.Generator
 }
 
 const contradictSystem = "Two facts about the same subject and property, from different dates. Decide whether " +
@@ -107,14 +107,14 @@ func (j LLMJudge) call(ctx context.Context, models *commonv1.Models, step, syste
 	if err != nil {
 		return nil, err
 	}
-	cc := &llmv1.CallContext{Step: step}
+	cc := &gatewayv1.CallContext{Step: step}
 	if s, ok := scope.From(ctx); ok {
 		cc.Scope = &commonv1.Scope{Tenant: s.Tenant, Namespace: s.Namespace}
 	}
-	spec := llm.Resolve(ctx, step, models)
-	resp, err := j.Gen.Generate(ctx, &llmv1.GenerateRequest{Context: cc, Model: spec, System: system,
-		MaxTokens: spec.GetMaxTokens(), OutputSchema: st, Messages: []*llmv1.Message{{Role: "user",
-			Content: []*llmv1.ContentPart{{Part: &llmv1.ContentPart_Text{Text: user}}}}}})
+	spec := llmgateway.Resolve(ctx, step, models)
+	resp, err := j.Gen.Generate(ctx, &gatewayv1.GenerateRequest{Context: cc, Model: spec, System: system,
+		MaxTokens: spec.GetMaxTokens(), OutputSchema: st, Messages: []*gatewayv1.Message{{Role: "user",
+			Content: []*gatewayv1.ContentPart{{Part: &gatewayv1.ContentPart_Text{Text: user}}}}}})
 	if err != nil {
 		return nil, err
 	}

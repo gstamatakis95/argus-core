@@ -18,10 +18,10 @@ import (
 
 var things = &store.Table{Name: "things", World: true, Hashed: []string{"body"}, Columns: store.Cols(
 	"id", store.Text, "name", store.Text, "n", store.Integer, "body", store.Text, "meta", store.JSON,
-	"valid_from", store.Text, "valid_to", store.Text, "created_at", store.Text)}
+	"valid_from", store.Moment, "valid_to", store.Moment, "created_at", store.Stamp)}
 
 var log = &store.Table{Name: "log", Key: "seq", Serial: true, Unversioned: true, Columns: store.Cols(
-	"seq", store.Integer, "what", store.Text, "created_at", store.Text)}
+	"seq", store.Integer, "what", store.Text, "created_at", store.Stamp)}
 
 var testMigrations = fstest.MapFS{"00100_things.sql": {Data: []byte(`
 -- +goose Up

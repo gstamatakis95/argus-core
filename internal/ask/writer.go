@@ -14,10 +14,10 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
-	"github.com/gstamatakis95/argus-core/ports/llm"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // AnswerSystem is the system prompt of the model writer.
@@ -83,12 +83,12 @@ func (a *Asker) rewrite(ctx context.Context, out map[string]any, models *commonv
 		out["writer_note"] = "Nothing on record fits the question as asked, so this answer was written by rules."
 		return
 	}
-	spec := llm.Resolve(ctx, "answer", models)
+	spec := llmgateway.Resolve(ctx, "answer", models)
 	sc, _ := scope.From(ctx)
-	req := &llmv1.GenerateRequest{Context: &llmv1.CallContext{Step: "answer",
+	req := &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Step: "answer",
 		Scope: &commonv1.Scope{Tenant: sc.Tenant, Namespace: sc.Namespace}}, Model: spec, System: AnswerSystem,
-		Messages: []*llmv1.Message{{Role: "user", Content: []*llmv1.ContentPart{
-			{Part: &llmv1.ContentPart_Text{Text: writerInput(out)}}}}},
+		Messages: []*gatewayv1.Message{{Role: "user", Content: []*gatewayv1.ContentPart{
+			{Part: &gatewayv1.ContentPart_Text{Text: writerInput(out)}}}}},
 		OutputSchema: answerSchema(), MaxTokens: 2500}
 	resp, err := a.Gen.Generate(ctx, req)
 	if err != nil {
