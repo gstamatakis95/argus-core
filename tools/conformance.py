@@ -42,8 +42,8 @@ class Normaliser:
         self.ids: dict[str, str] = {}
 
     def text(self, s: str) -> str:
-        s = DAY.sub("<date>", TS.sub("<ts>", s))
-        return ID.sub(lambda m: self.ids.setdefault(m.group(0), f"<id:{len(self.ids) + 1}>"), s)
+        timeless = DAY.sub("<date>", TS.sub("<ts>", s))
+        return ID.sub(lambda m: self.ids.setdefault(m.group(0), f"<id:{len(self.ids) + 1}>"), timeless)
 
     def value(self, v: Any) -> Any:
         if isinstance(v, str):
