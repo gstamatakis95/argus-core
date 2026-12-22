@@ -6,6 +6,7 @@ package flow
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -49,6 +50,23 @@ func parse(src string) (*Rule, *yaml.Node, error) {
 	r := &reader{}
 	rule := r.rule(node{doc.Content[0], ""})
 	return rule, doc.Content[0], r.err()
+}
+
+// nameForm is what the name of a rule looks like.
+var nameForm = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+
+// Head reads only what a rule is called, so that a text with mistakes in the rest can be kept. A text without a usable
+// name is refused.
+func Head(src string) (*Rule, error) {
+	rule, _, err := parse(src)
+	if rule == nil {
+		return nil, err
+	}
+	if !nameForm.MatchString(rule.Name) {
+		return nil, Problems{{Line: 1, Path: "/document/name", Message: "give the rule a name in document, such as " +
+			"name: owner-changed"}}
+	}
+	return rule, nil
 }
 
 // yamlLine finds the line in an error of the YAML reader.

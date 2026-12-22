@@ -1,0 +1,173 @@
+// Actions that go out over HTTP: a web hook and a Slack message.
+
+package builtin
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/flow"
+	"github.com/gstamatakis95/argus-core/internal/kit/jq"
+	"github.com/gstamatakis95/argus-core/internal/rules/action"
+)
+
+// maxAnswer is how much of an answer is read.
+const maxAnswer = 256 << 10
+
+// post sends JSON and returns the status and the body.
+func post(ctx context.Context, c *http.Client, url, token, media string, v any) (*http.Response, []byte, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, nil, err
+	}
+	q, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(b))
+	if err != nil {
+		return nil, nil, err
+	}
+	q.Header.Set("Content-Type", media)
+	if token != "" {
+		q.Header.Set("Authorization", "Bearer "+token)
+	}
+	res, err := c.Do(q)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	body, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer))
+	return res, body, err
+}
+
+// Webhook sends a CloudEvent to one of the web hooks an administrator connected. Its id is the same each time the
+// same call is sent, so the receiver can tell a repeat, and the call may be repeated.
+func Webhook(cs action.Connections, c *http.Client) action.Source {
+	return action.Func(func(ctx context.Context, _ flow.Vocabulary) ([]action.Action, error) {
+		hooks, err := pick(ctx, cs, action.Webhook)
+		if err != nil {
+			return nil, err
+		}
+		to := jq.OneOf(names(hooks)...)
+		if len(hooks) == 0 {
+			to = jq.OneOf("(no web hook is connected)")
+		}
+		return []action.Action{{Title: "Call a web hook",
+			About: "Sends data to a connected web hook as a CloudEvent, and gives back what it answers.",
+			Tool: flow.Tool{Name: named("webhook"), Repeatable: true, Output: gives(jq.AnyType),
+				Input: jq.Record(map[string]*jq.Type{"to": to, "data": jq.AnyType})},
+			Do: func(ctx context.Context, r flow.Request) (any, error) {
+				return hook(ctx, cs, c, hooks, r)
+			}}}, nil
+	})
+}
+
+// hook sends one CloudEvent.
+func hook(ctx context.Context, cs action.Connections, c *http.Client, hooks []action.Connection, r flow.Request) (any,
+	error) {
+	i := slices.IndexFunc(hooks, func(h action.Connection) bool { return h.Name == text(r.With, "to") })
+	if i < 0 {
+		return nil, flow.Fault("configuration", http.StatusNotFound, "This web hook is not connected", text(r.With, "to"))
+	}
+	token, err := cs.Secret(ctx, hooks[i].Name)
+	if err != nil {
+		return nil, err
+	}
+	event := map[string]any{"specversion": "1.0", "id": r.Run + r.Key, "source": "/argus/rules", "type": "argus.rule.call",
+		"time": time.Now().UTC().Format(time.RFC3339), "datacontenttype": "application/json", "data": r.With["data"]}
+	res, body, err := post(ctx, c, hooks[i].URL, token, "application/cloudevents+json", event)
+	if err != nil {
+		return nil, failed(err)
+	}
+	if res.StatusCode < 200 || res.StatusCode > 299 {
+		return nil, refusedBy(res.StatusCode, "")
+	}
+	var out any
+	if json.Unmarshal(body, &out) != nil {
+		return string(body), nil
+	}
+	return out, nil
+}
+
+// SlackURL is where Slack messages are posted.
+const SlackURL = "https://slack.com/api/chat.postMessage"
+
+// Slack posts a message as the connected Slack app. Slack has no way to tell a repeat, so a message is never sent
+// again by itself when nobody knows whether it arrived.
+func Slack(cs action.Connections, c *http.Client, url string) action.Source {
+	str := jq.StringType
+	return only(action.Action{Title: "Post a Slack message", About: "Posts a message to a channel as the connected app.",
+		Tool: flow.Tool{Name: named("slack-post"), Input: jq.Record(map[string]*jq.Type{"channel": str, "text": str,
+			"thread": str.Optional()}), Output: gives(jq.Record(map[string]*jq.Type{"channel": str, "ts": str}))},
+		Do: func(ctx context.Context, r flow.Request) (any, error) {
+			apps, err := pick(ctx, cs, action.Slack)
+			if err != nil {
+				return nil, err
+			}
+			if len(apps) == 0 {
+				return nil, flow.Fault("configuration", http.StatusNotFound, "Slack is not connected", "")
+			}
+			token, err := cs.Secret(ctx, apps[0].Name)
+			if err != nil {
+				return nil, err
+			}
+			return say(ctx, c, url, token, r)
+		}})
+}
+
+// say posts one message.
+func say(ctx context.Context, c *http.Client, url, token string, r flow.Request) (any, error) {
+	msg := map[string]any{"channel": text(r.With, "channel"), "text": text(r.With, "text")}
+	if t := text(r.With, "thread"); t != "" {
+		msg["thread_ts"] = t
+	}
+	res, body, err := post(ctx, c, url, token, "application/json; charset=utf-8", msg)
+	if err != nil {
+		return nil, failed(err)
+	}
+	if res.StatusCode != http.StatusOK {
+		wait, _ := strconv.Atoi(res.Header.Get("Retry-After"))
+		f := refusedBy(res.StatusCode, "")
+		if wait > 0 {
+			f.Detail = "Slack asks to wait " + strconv.Itoa(wait) + " seconds"
+		}
+		return nil, f
+	}
+	var out struct {
+		OK      bool   `json:"ok"`
+		Error   string `json:"error"`
+		Channel string `json:"channel"`
+		TS      string `json:"ts"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		f := flow.Fault("communication", http.StatusBadGateway, "Slack gave an answer that cannot be read", "")
+		f.Unsure = true
+		return nil, f
+	}
+	if !out.OK {
+		return nil, slackFault(out.Error)
+	}
+	return map[string]any{"channel": out.Channel, "ts": out.TS}, nil
+}
+
+// slackFault sorts the errors Slack names.
+func slackFault(name string) *flow.Error {
+	switch name {
+	case "ratelimited", "service_unavailable":
+		f := flow.Fault("communication", http.StatusTooManyRequests, "Slack is busy", name)
+		f.Later = true
+		return f
+	case "invalid_auth", "not_authed", "token_revoked", "account_inactive", "token_expired":
+		return flow.Fault("authentication", http.StatusUnauthorized, "Slack does not accept the token", name)
+	case "missing_scope", "not_in_channel", "is_archived", "restricted_action":
+		return flow.Fault("authorization", http.StatusForbidden, "Slack does not let the app post there", name)
+	case "internal_error", "fatal_error":
+		f := flow.Fault("communication", http.StatusBadGateway, "Slack failed", name)
+		f.Unsure = true
+		return f
+	}
+	return flow.Fault("validation", http.StatusBadRequest, "Slack refused the message", name)
+}

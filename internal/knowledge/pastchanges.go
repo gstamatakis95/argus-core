@@ -28,6 +28,10 @@ func (k *Knowledge) Past(ctx context.Context, entity string, limit int) ([]PastC
 	if err != nil {
 		return nil, err
 	}
+	v, err := k.viewer(ctx, o)
+	if err != nil {
+		return nil, err
+	}
 	vs, err := k.lastVersions(ctx, entity, min(limit*4, maxPast))
 	if err != nil {
 		return nil, err
@@ -49,7 +53,7 @@ func (k *Knowledge) Past(ctx context.Context, entity string, limit int) ([]PastC
 			if !c.Due.After(r.now) {
 				c.Due = at
 			}
-			data, err := k.Data(ctx, o, c)
+			data, err := v.data(ctx, c)
 			if err != nil {
 				continue
 			}
@@ -135,6 +139,10 @@ func (k *Knowledge) StartNow(ctx context.Context, defs []flow.Def, limit int) (i
 	if err != nil {
 		return 0, err
 	}
+	v, err := k.viewer(ctx, o)
+	if err != nil {
+		return 0, err
+	}
 	r := k.reading(o, nil)
 	if slices.ContainsFunc(defs, func(d flow.Def) bool { return strings.Contains(d.Type, "entity") }) {
 		things, err := k.rows(ctx, Entities, expr.Eq("status", "active"))
@@ -157,7 +165,7 @@ func (k *Knowledge) StartNow(ctx context.Context, defs []flow.Def, limit int) (i
 	total := 0
 	err = k.st.InTx(ctx, func(ctx context.Context) error {
 		for _, c := range r.out {
-			n, err := k.keep(ctx, o, set, c)
+			n, err := k.keep(ctx, v, set, c)
 			if err != nil {
 				return err
 			}

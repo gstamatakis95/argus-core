@@ -305,3 +305,46 @@ func TestPast(t *testing.T) {
 	}
 	s.want("the owner of today", "replaced George>Eve true")
 }
+
+// TestNames gives readable names to ids that are not, keeps them when a label changes, and matches by them.
+func TestNames(t *testing.T) {
+	o := NewMemOntology()
+	o.AddClass(Class{ID: "cls_1", Label: "customer account"}).AddClass(Class{ID: "cls_2", Label: "Customer Account"})
+	o.AddProperty(Property{ID: "prp_1", Kind: "data", Domain: "cls_1", Range: "integer", Label: "number of seats",
+		Cardinality: "one"})
+	ctx := context.Background()
+	k, err := Open(ctx, dbtest.Schema(t, store.Migrations(), Migrations()), scope.Default, Options{Registry: o,
+		Modes:   &Modes{Resolution: "off", Contradiction: "rules", Summaries: "off"},
+		Matched: func(context.Context, scope.Scope) {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, label := range []string{"number of seats", "seats"} {
+		o.AddProperty(Property{ID: "prp_1", Kind: "data", Domain: "cls_1", Range: "integer", Label: label,
+			Cardinality: "one"})
+		v, err := k.Vocabulary(ctx)
+		if err != nil || v.Properties()[0].ID != "numberOfSeats" || v.Properties()[0].Domain != "CustomerAccount" ||
+			!slices.Equal(v.Classes(), []string{"CustomerAccount", "CustomerAccount2"}) {
+			t.Fatalf("%+v %v", v, err)
+		}
+	}
+	if err := k.PublishRules(ctx, []flow.Def{{Rule: "seats", Version: 1, Type: flow.Added, Class: "CustomerAccount",
+		Property: "numberOfSeats"}}); err != nil {
+		t.Fatal(err)
+	}
+	id, _, err := k.ResolveEntity(ctx, NewEntity{ClassID: "cls_1", Name: "Acme"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.WriteFact(ctx, FactIn{SubjectID: id, PropertyID: "prp_1", Value: 5}, WriteStats{}); err != nil {
+		t.Fatal(err)
+	}
+	ms, err := k.Matches(ctx, 10)
+	if err != nil || len(ms) != 1 || ms[0].Data["property"] != "numberOfSeats" {
+		t.Fatalf("%+v %v", ms, err)
+	}
+	facts, err := k.Known(ctx, id)
+	if err != nil || facts["numberOfSeats"] != 5.0 {
+		t.Errorf("%v %v", facts, err)
+	}
+}

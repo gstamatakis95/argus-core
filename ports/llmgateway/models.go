@@ -47,6 +47,8 @@ var Defaults = map[string]*commonv1.ModelSpec{
 	"answer":        spec(fast, "low", 4000),
 	"grade":         spec(strong, "low", 4000),
 	"rerank":        spec(fast, "low", 2000),
+	"ask_model":     spec(fast, "low", 2000),
+	"investigate":   spec(strong, "medium", 6000),
 }
 
 // ScopeModels returns the settings a scope adds for a step (the tenant's, the namespace's and the request's

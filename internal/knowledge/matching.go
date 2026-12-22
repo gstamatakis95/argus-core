@@ -7,6 +7,7 @@ package knowledge
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"sync"
 	"time"
 
@@ -26,10 +27,11 @@ var (
 		"fault", store.Text, "due", store.Stamp, "created_at", store.Stamp)}
 )
 
-// The two rows of a rule set: its number, which every save reads, and the rules.
+// The rows of a rule set: its number, which every save reads, the rules, and the names they use.
 const (
 	setNumber = "number"
 	setRules  = "rules"
+	setNames  = "names"
 )
 
 // Match is a rule that a change started, as it was written with the change.
@@ -55,10 +57,11 @@ type setCache struct {
 	sets map[scope.Scope]numbered
 }
 
-// numbered is a set with its number.
+// numbered is a set with its number and the names it uses.
 type numbered struct {
-	n   int64
-	set *flow.Set
+	n     int64
+	set   *flow.Set
+	names map[string]string
 }
 
 // PublishRules makes a set of rules the one every later save is matched against.
@@ -66,26 +69,29 @@ func (k *Knowledge) PublishRules(ctx context.Context, defs []flow.Def) error {
 	if _, err := flow.NewSet(defs); err != nil {
 		return err
 	}
-	return k.st.Exclusive(ctx, "rules", func(ctx context.Context) error {
-		n, err := k.ruleNumber(ctx)
+	return k.st.Exclusive(ctx, "rules", func(ctx context.Context) error { return k.putSet(ctx, setRules, defs) })
+}
+
+// putSet writes a row of the set and moves the number on.
+func (k *Knowledge) putSet(ctx context.Context, id string, v any) error {
+	n, err := k.ruleNumber(ctx)
+	if err != nil {
+		return err
+	}
+	for id, r := range map[string]store.Row{id: {"revision": n + 1, "defs": v},
+		setNumber: {"revision": n + 1, "defs": nil}} {
+		done, err := k.st.Update(ctx, ruleSets, expr.Eq("id", id), "", r)
 		if err != nil {
 			return err
 		}
-		for id, r := range map[string]store.Row{setRules: {"revision": n + 1, "defs": defs},
-			setNumber: {"revision": n + 1, "defs": nil}} {
-			done, err := k.st.Update(ctx, ruleSets, expr.Eq("id", id), "", r)
-			if err != nil {
+		if done == 0 {
+			r["id"] = id
+			if _, err := k.st.Insert(ctx, ruleSets, r); err != nil {
 				return err
 			}
-			if done == 0 {
-				r["id"] = id
-				if _, err := k.st.Insert(ctx, ruleSets, r); err != nil {
-					return err
-				}
-			}
 		}
-		return nil
-	})
+	}
+	return nil
 }
 
 // ruleNumber is the number of the current set, 0 when none was published.
@@ -97,39 +103,46 @@ func (k *Knowledge) ruleNumber(ctx context.Context) (int64, error) {
 	return store.Int(rows[0], "revision"), nil
 }
 
-// rules is the current set, nil when there is none.
-func (k *Knowledge) rules(ctx context.Context) (*flow.Set, error) {
+// published is the current set, empty when there is none.
+func (k *Knowledge) published(ctx context.Context) (numbered, error) {
 	n, err := k.ruleNumber(ctx)
 	if err != nil || n == 0 {
-		return nil, err
+		return numbered{}, err
 	}
 	c := k.st.Shared("rules", func() any { return &setCache{sets: map[scope.Scope]numbered{}} }).(*setCache)
 	c.mu.Lock()
 	have := c.sets[k.st.Scope()]
 	c.mu.Unlock()
 	if have.n == n {
-		return have.set, nil
+		return have, nil
 	}
+	have = numbered{n: n}
 	rows, err := k.st.Rows(ctx, ruleSets, store.Query{Where: expr.Eq("id", setRules)})
-	if err != nil || len(rows) == 0 {
-		return nil, err
-	}
-	b, err := json.Marshal(rows[0]["defs"])
 	if err != nil {
-		return nil, err
+		return numbered{}, err
 	}
 	var defs []flow.Def
-	if err := json.Unmarshal(b, &defs); err != nil {
-		return nil, err
+	if len(rows) > 0 {
+		b, err := json.Marshal(rows[0]["defs"])
+		if err != nil {
+			return numbered{}, err
+		}
+		if err := json.Unmarshal(b, &defs); err != nil {
+			return numbered{}, err
+		}
 	}
-	set, err := flow.NewSet(defs)
+	if have.set, err = flow.NewSet(defs); err != nil {
+		return numbered{}, err
+	}
+	names, err := k.readNames(ctx)
 	if err != nil {
-		return nil, err
+		return numbered{}, err
 	}
+	have.names = names.of
 	c.mu.Lock()
-	c.sets[k.st.Scope()] = numbered{n: store.Int(rows[0], "revision"), set: set}
+	c.sets[k.st.Scope()] = have
 	c.mu.Unlock()
-	return set, nil
+	return have, nil
 }
 
 // watcher matches what a transaction changed, and calls matched once a match is saved.
@@ -149,11 +162,15 @@ func (k *Knowledge) watcher(matched func(ctx context.Context, s scope.Scope)) st
 
 // match writes a row for every rule a change starts, and says how many.
 func (k *Knowledge) match(ctx context.Context, changed []store.Changed) (int, error) {
-	set, err := k.rules(ctx)
-	if err != nil || set.Empty() {
+	have, err := k.published(ctx)
+	if err != nil || have.set.Empty() {
 		return 0, err
 	}
 	o, err := k.onto(ctx)
+	if err != nil {
+		return 0, err
+	}
+	v, err := k.viewer(ctx, o)
 	if err != nil {
 		return 0, err
 	}
@@ -163,7 +180,7 @@ func (k *Knowledge) match(ctx context.Context, changed []store.Changed) (int, er
 	}
 	total := 0
 	for _, c := range r.out {
-		n, err := k.keep(ctx, o, set, c)
+		n, err := k.keep(ctx, v, have.set, c)
 		if err != nil {
 			return 0, err
 		}
@@ -173,8 +190,8 @@ func (k *Knowledge) match(ctx context.Context, changed []store.Changed) (int, er
 }
 
 // keep writes a row for every rule that one change starts.
-func (k *Knowledge) keep(ctx context.Context, o Ontology, set *flow.Set, c Change) (int, error) {
-	hits, data, err := k.hits(ctx, o, set, c)
+func (k *Knowledge) keep(ctx context.Context, v *viewer, set *flow.Set, c Change) (int, error) {
+	hits, data, err := k.hits(ctx, v, set, c)
 	if err != nil {
 		return 0, err
 	}
@@ -189,7 +206,7 @@ func (k *Knowledge) keep(ctx context.Context, o Ontology, set *flow.Set, c Chang
 }
 
 // hits lists the rules a change starts, with what they see of it.
-func (k *Knowledge) hits(ctx context.Context, o Ontology, set *flow.Set, c Change) ([]flow.Hit, map[string]any,
+func (k *Knowledge) hits(ctx context.Context, v *viewer, set *flow.Set, c Change) ([]flow.Hit, map[string]any,
 	error) {
 	e, err := k.Entity(ctx, c.Subject)
 	if err != nil || e == nil {
@@ -198,12 +215,12 @@ func (k *Knowledge) hits(ctx context.Context, o Ontology, set *flow.Set, c Chang
 	var data map[string]any
 	read := func(ctx context.Context) (map[string]any, error) {
 		if data == nil {
-			data, err = k.Data(ctx, o, c)
+			data, err = v.data(ctx, c)
 		}
 		return data, err
 	}
-	hits, err := set.Match(ctx, flow.Change{Kind: c.Kind, Classes: classesOf(o, store.Str(e, "class_id")),
-		Property: c.Property, At: c.Due, Data: read})
+	hits, err := set.Match(ctx, flow.Change{Kind: c.Kind, Classes: v.classes(store.Str(e, "class_id")),
+		Property: v.n.call(c.Property), At: c.Due, Data: read})
 	if err != nil || len(hits) == 0 {
 		return nil, nil, err
 	}
@@ -242,23 +259,25 @@ func (k *Knowledge) TakeMatch(ctx context.Context, id string) error {
 	return err
 }
 
-// Vocabulary gives the classes and properties as rules name them.
+// Vocabulary gives the classes and properties as rules name them. A name that was given once stays.
 func (k *Knowledge) Vocabulary(ctx context.Context) (flow.Vocabulary, error) {
 	o, err := k.onto(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return vocabulary{o}, nil
+	n, err := k.keepNames(ctx, o)
+	return vocabulary{o: o, n: n}, err
 }
 
 // vocabulary is an ontology in the terms of the rules.
 type vocabulary struct {
 	o Ontology
+	n *names
 }
 
 // Classes lists the classes.
 func (v vocabulary) Classes() []string {
-	return v.o.Classes()
+	return slices.Sorted(slices.Values(v.n.all(v.o.Classes())))
 }
 
 // valueKinds are the kinds of value by datatype.
@@ -269,9 +288,10 @@ var valueKinds = map[string]string{"integer": flow.NumberValue, "number": flow.N
 func (v vocabulary) Properties() []flow.Property {
 	var out []flow.Property
 	for _, p := range v.o.Properties() {
-		x := flow.Property{ID: p.ID, Domain: p.Domain, Value: flow.TextValue, Many: p.Cardinality != "one"}
+		x := flow.Property{ID: v.n.call(p.ID), Domain: v.n.call(p.Domain), Value: flow.TextValue,
+			Many: p.Cardinality != "one"}
 		if p.Kind == "object" {
-			x.Value, x.Range = flow.ThingValue, p.Range
+			x.Value, x.Range = flow.ThingValue, v.n.call(p.Range)
 		} else if kind, ok := valueKinds[p.Range]; ok {
 			x.Value, x.Words = kind, p.EnumValues
 		}
@@ -282,12 +302,14 @@ func (v vocabulary) Properties() []flow.Property {
 
 // Under lists a class and those below it.
 func (v vocabulary) Under(class string) []string {
-	return family(class, v.o.Descendants(class))
+	id := v.n.find(class)
+	return v.n.all(family(id, v.o.Descendants(id)))
 }
 
 // Above lists a class and those above it.
 func (v vocabulary) Above(class string) []string {
-	return family(class, v.o.Ancestors(class))
+	id := v.n.find(class)
+	return v.n.all(family(id, v.o.Ancestors(id)))
 }
 
 // family puts a class first and leaves it out of the rest.

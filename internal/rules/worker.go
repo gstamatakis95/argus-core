@@ -1,0 +1,182 @@
+// Taking a run on. The job of a run asks first whether the change still stands, then goes through the steps until the
+// run ends or waits. A run that waits has no job running, only one that starts at its time.
+
+package rules
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/flow"
+	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/rules/action"
+)
+
+const (
+	// maxLater is how often a call that did not go through is made again before the run fails.
+	maxLater = 8
+	// firstLater is the first wait, which doubles each time up to an hour.
+	firstLater = 30 * time.Second
+)
+
+// host makes the calls of a run.
+type host struct {
+	actions []action.Action
+	// dry is set for a trial: what does more than read is not carried out.
+	dry bool
+	// misfit is set once a call had arguments its action does not take.
+	misfit error
+}
+
+var _ flow.Host = (*host)(nil)
+
+// find returns an action by name.
+func (h *host) find(name string) (action.Action, bool) {
+	i := slices.IndexFunc(h.actions, func(a action.Action) bool { return a.Name == name })
+	if i < 0 {
+		return action.Action{}, false
+	}
+	return h.actions[i], true
+}
+
+// Repeatable tells whether an action may be carried out twice.
+func (h *host) Repeatable(name string) bool {
+	a, ok := h.find(name)
+	return ok && a.Repeatable
+}
+
+// Call carries an action out. The real arguments are checked right before, so nothing is sent that does not fit.
+func (h *host) Call(ctx context.Context, q flow.Request) (any, error) {
+	a, ok := h.find(q.Tool)
+	if !ok {
+		h.misfit = errors.New(q.Tool + " is not connected any more")
+		return nil, flow.Fault("configuration", http.StatusNotFound, "There is no such action", q.Tool)
+	}
+	if err := flow.Fits(a.Input, q.With); err != nil {
+		h.misfit = err
+		return nil, flow.Fault("validation", http.StatusBadRequest, "The arguments do not fit, nothing was sent", err.Error())
+	}
+	if h.dry && !a.Reads {
+		return flow.Sample(a.Output(nil)), nil
+	}
+	return a.Do(ctx, q)
+}
+
+// Handle is the handler of the jobs of runs.
+func (r *Rules) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
+	var t ticket
+	if err := json.Unmarshal(j.Payload, &t); err != nil {
+		return nil, jobs.Fatal(err)
+	}
+	b, err := r.For(ctx, j.Scope)
+	if err != nil {
+		return nil, err
+	}
+	row, err := b.st.Get(ctx, runsTable, t.Run)
+	if err != nil || row == nil {
+		return nil, err
+	}
+	run, err := runOf(row)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case t.Turn > run.turn:
+		return nil, errors.New("the run has not come to this turn yet")
+	case t.Turn < run.turn || run.State != RunWaiting:
+		return nil, nil
+	}
+	return nil, b.turn(b.in(ctx), run)
+}
+
+// turn takes a run on, unless its rule is paused or its change is not true any more.
+func (r *Rules) turn(ctx context.Context, run Run) error {
+	rule, err := r.row(ctx, run.Rule)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return r.moved(ctx, run, store.Row{"state": RunStopped})
+	case err != nil:
+		return err
+	case rule.State != Live:
+		return r.moved(ctx, run, store.Row{"state": RunHeld})
+	}
+	g, err := r.graph(ctx)
+	if err != nil {
+		return err
+	}
+	stands, err := g.Stands(ctx, run.change)
+	if err != nil {
+		return err
+	}
+	if !stands {
+		return r.moved(ctx, run, store.Row{"state": RunStale, "step": ""})
+	}
+	return r.goOn(ctx, run)
+}
+
+// goOn runs the steps of a run with the version of the rule it started with.
+func (r *Rules) goOn(ctx context.Context, run Run) error {
+	row, err := r.st.Get(ctx, versionsTable, versionID(run.Rule, run.Version))
+	if err != nil {
+		return err
+	}
+	w, as, err := r.world(ctx)
+	if err != nil {
+		return err
+	}
+	checked, problems := inspect(store.Str(row, "source"), w)
+	if len(problems) > 0 {
+		if err := r.moved(ctx, run, store.Row{"state": RunHeld}); err != nil {
+			return err
+		}
+		return r.halt(ctx, run.Rule, "It no longer fits: "+problems.Error())
+	}
+	h := &host{actions: as}
+	res, err := flow.Run(ctx, checked, flow.Start{ID: run.ID, At: run.CreatedAt, Event: run.Event},
+		journal{st: r.st, run: run.ID}, h, r.o.Now)
+	if err != nil {
+		return err
+	}
+	if err := r.settle(context.WithoutCancel(ctx), run, res); err != nil {
+		return err
+	}
+	if h.misfit != nil {
+		return r.halt(ctx, run.Rule, "A call did not fit its action: "+h.misfit.Error())
+	}
+	return r.trim(ctx, run.Rule)
+}
+
+// settle writes how a run stands.
+func (r *Rules) settle(ctx context.Context, run Run, res flow.Result) error {
+	vals := store.Row{"step": res.Key, "fault": nil, "tries": 0}
+	if res.Fault != nil {
+		vals["fault"] = res.Fault
+	}
+	switch res.Outcome {
+	case flow.Asleep:
+		return r.next(ctx, run, res.Until, vals)
+	case flow.Later:
+		tries := int64(1)
+		if res.Key == run.Step {
+			tries = run.tries + 1
+		}
+		if tries > maxLater {
+			vals["state"] = RunFailed
+			return r.moved(ctx, run, vals)
+		}
+		vals["tries"] = tries
+		return r.next(ctx, run, r.o.Now().Add(min(firstLater<<(tries-1), time.Hour)), vals)
+	case flow.Asks:
+		vals["state"] = RunAsks
+	case flow.Broken:
+		vals["state"] = RunFailed
+	default:
+		vals["state"], vals["step"] = RunFinished, ""
+	}
+	return r.moved(ctx, run, vals)
+}

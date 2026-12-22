@@ -43,14 +43,14 @@ const (
 
 // Property is what the check has to know of a property of the ontology.
 type Property struct {
-	ID string
+	ID string `json:"id"`
 	// Domain is the class whose things have the property, and Range the class it leads to.
-	Domain string
-	Range  string
-	Value  string
-	Words  []string
+	Domain string   `json:"domain"`
+	Range  string   `json:"range"`
+	Value  string   `json:"value"`
+	Words  []string `json:"words"`
 	// Many is set when a thing can have several values at once.
-	Many bool
+	Many bool `json:"many"`
 }
 
 // Vocabulary is what the check has to know of the ontology.
