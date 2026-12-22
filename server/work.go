@@ -70,6 +70,7 @@ func (s *Server) Status(ctx context.Context) (map[string]any, error) {
 
 // ready answers GET /readyz: 200 once Postgres answers and the default scope's search documents are built.
 func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
+	SetRoute(r.Context(), "/readyz")
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	st, err := s.Status(scope.With(ctx, scope.Default))

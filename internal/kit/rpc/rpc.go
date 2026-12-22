@@ -140,6 +140,7 @@ func (i *Interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 			return next(ctx, req)
 		}
 		start := time.Now()
+		SetRoute(ctx, req.Spec().Procedure)
 		ctx, err := i.admit(ctx, req.Spec().Procedure, req.Header())
 		if err == nil {
 			ctx, err = i.enter(ctx, req)
@@ -172,6 +173,7 @@ func (i *Interceptor) WrapStreamingClient(next connect.StreamingClientFunc) conn
 func (i *Interceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
 	return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
 		start := time.Now()
+		SetRoute(ctx, conn.Spec().Procedure)
 		ctx, err := i.admit(ctx, conn.Spec().Procedure, conn.RequestHeader())
 		if err == nil {
 			err = next(ctx, checkedConn{conn, func(msg any) error {
