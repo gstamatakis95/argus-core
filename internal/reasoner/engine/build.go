@@ -24,6 +24,10 @@ const noStatement int32 = -1
 // a link for every pair.
 const maxDerived = 2_000_000
 
+// maxSteps bounds the work on one model: as much as 64 rounds over the largest one. Each round that finds individuals
+// to be the same is followed by another.
+const maxSteps = 64 * maxDerived
+
 // ErrTooMuch is returned for statements from which too much follows.
 var ErrTooMuch = errors.New("too much follows from the statements to hold in one model")
 
@@ -47,13 +51,18 @@ type Model struct {
 
 // Build derives everything that follows from the statements. It refuses a statement the rules cannot use.
 func Build(stmts []*reasonerv1.Statement) (*Model, error) {
+	return build(stmts, maxSteps)
+}
+
+// build is Build with a limit on the work.
+func build(stmts []*reasonerv1.Statement, steps int) (*Model, error) {
 	k := newKB()
 	k.load(stmts)
 	if len(k.warnings) > 0 {
 		return nil, k.warnings[0]
 	}
 	m := &Model{k: k, el: classify(k)}
-	m.rl = saturate(k, m.el)
+	m.rl = saturate(k, m.el, steps)
 	if k.overflow {
 		return nil, ErrTooMuch
 	}
@@ -152,13 +161,15 @@ func itself(a atom) *hit {
 	return &hit{says: a, from: []atom{a}}
 }
 
-// sub looks c ⊑ d up by name. A class that can have no member is below every class.
+// sub looks c ⊑ d up by name. A class that can have no member is below every class, and a class that no statement names
+// is below what everything is below.
 func (m *Model) sub(c, d string) *hit {
 	x, okc := m.k.concepts.lookup(c)
 	y, okd := m.k.concepts.lookup(d)
+	if !okc {
+		x = topConcept
+	}
 	switch {
-	case !okc:
-		return nil
 	case okd && m.el.has(x, y):
 		return itself(subAtom(x, y))
 	case m.el.has(x, bottomConcept):
@@ -167,10 +178,13 @@ func (m *Model) sub(c, d string) *hit {
 	return nil
 }
 
-// typed looks n : c up by name.
+// typed looks n : c up by name. An individual that no statement names is in the classes that everything is in.
 func (m *Model) typed(n, c string) *hit {
 	x, okn := m.k.nodes.lookup(n)
 	y, okc := m.k.concepts.lookup(c)
+	if !okn && okc && m.el.has(topConcept, y) {
+		return itself(subAtom(topConcept, y))
+	}
 	if !okn || !okc || !m.rl.types[m.rl.canon[x]][y] {
 		return nil
 	}

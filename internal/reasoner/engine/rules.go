@@ -39,6 +39,7 @@ var reasons = map[string]string{
 	"disjoint_properties": "the two relations never link the same pair",
 	"negative_assertion":  "it is stated not to hold",
 	"different_same":      "they are stated to be different",
+	"literal_individual":  "a value is not a thing with a name",
 	"different_literals":  "two different values cannot be one",
 }
 
