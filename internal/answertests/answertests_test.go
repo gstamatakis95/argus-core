@@ -650,3 +650,14 @@ func TestHalfQueued(t *testing.T) {
 		t.Fatalf("left %v, asked %d", rs, len(l.f.asked))
 	}
 }
+
+// TestDue covers that lost questions of a run are looked for once in a while only.
+func TestDue(t *testing.T) {
+	s, now := &Service{}, time.Now()
+	if !s.due("a", now) || s.due("a", now.Add(time.Minute)) || !s.due("b", now) || !s.due("a", now.Add(quiet)) {
+		t.Fatal("looked too often or not at all")
+	}
+	if len(s.swept) != 1 {
+		t.Fatalf("kept %v", s.swept)
+	}
+}

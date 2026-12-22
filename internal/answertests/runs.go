@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -510,7 +511,7 @@ func (s *Service) sweep(ctx context.Context, st *store.Store, tenant string, run
 	if t := stamp(last[0]); t != nil {
 		at = t
 	}
-	if time.Since(at.AsTime()) < quiet {
+	if time.Since(at.AsTime()) < quiet || !s.due(id, time.Now()) {
 		return 0, nil
 	}
 	open, err := st.Rows(ctx, results, store.Query{Where: expr.And(expr.Eq("run_id", id), expr.Eq("done", false))})
@@ -540,6 +541,22 @@ func (s *Service) sweep(ctx context.Context, st *store.Store, tenant string, run
 		slog.Warn("closed lost questions of an answer test run", "run", id, "questions", n)
 	}
 	return n, nil
+}
+
+// due says whether it is time to look for the lost questions of a run, and notes that it is done now. A run that only
+// waits in the queue also stands still, and looking up each of its jobs on every page would be slow.
+func (s *Service) due(run string, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if now.Sub(s.swept[run]) < quiet {
+		return false
+	}
+	maps.DeleteFunc(s.swept, func(_ string, at time.Time) bool { return now.Sub(at) >= quiet })
+	if s.swept == nil {
+		s.swept = map[string]time.Time{}
+	}
+	s.swept[run] = now
+	return true
 }
 
 // lost says whether the job of a result will never finish it.

@@ -39,7 +39,7 @@ type Service struct {
 	Read docs.Reader
 	Gen  llmgateway.Generator
 	Docs Docs // in place of Read, for tests
-	// Gone, when set, is told of deleted documents before what was derived from them is settled, so that others who
+	// Gone, when set, is told of deleted documents after what was derived from them is settled, so that others who
 	// keep their words can let go of them. It may be told twice.
 	Gone func(ctx context.Context, docIDs []string) error
 

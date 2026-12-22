@@ -9,6 +9,8 @@ package answertests
 
 import (
 	"context"
+	"sync"
+	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -87,6 +89,9 @@ type Service struct {
 	Answerer Answerer
 	Querier  Querier
 	Grader   Grader
+
+	mu    sync.Mutex
+	swept map[string]time.Time // when lost questions of a run were last looked for
 }
 
 // home is the store that holds a tenant's tests, and a context that reads the present.
