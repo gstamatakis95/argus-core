@@ -87,7 +87,7 @@ func (r *reader) iriRef() (string, error) {
 			if err != nil {
 				return "", err
 			}
-			if v <= ' ' || strings.ContainsRune("<>\"{}|^`\\", v) {
+			if NotInIRI(v) {
 				return "", fmt.Errorf("%q cannot be in an IRI", v)
 			}
 			b.WriteRune(v)
