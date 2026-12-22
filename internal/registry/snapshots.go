@@ -282,6 +282,30 @@ func (s *Store) load(ctx context.Context, base *state, limit int64, day string) 
 	return st, nil
 }
 
+// keysOf gives each of some days a key: two days with one key have the same ontology, as Ontology reads it for a valid
+// time. An empty day is a read of now, which shows elements that no longer apply otherwise than a read for a valid
+// time, so it has a key of its own.
+func (s *Store) keysOf(ctx context.Context, days []string) ([]string, error) {
+	keys := make([]string, len(days))
+	var st *state
+	for i, day := range days {
+		if day == "" {
+			keys[i] = "now"
+			continue
+		}
+		day = instant(day)
+		if st == nil || !st.holds(day) {
+			var err error
+			if st, err = s.stateAt(ctx, noLimit, day); err != nil {
+				return nil, err
+			}
+		}
+		from, to := st.around(day)
+		keys[i] = from + " " + to
+	}
+	return keys, nil
+}
+
 // keepReplayed stores the copy that a reader missed, so that the next one need not replay the whole log too. That is so
 // after snapshotFormat was raised, and once a planned change has taken effect, until the next write. A state for
 // another day than today is not stored, there is one copy for an op. The copy only saves time, so the read goes on

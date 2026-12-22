@@ -200,9 +200,11 @@ type visitor struct {
 	err error
 }
 
-// name visits one name.
+// name visits one name. It writes only what changes, since known statements are shared by the readers of a model.
 func (v *visitor) name(k reasonerv1.TermKind, name *string) {
-	*name = strings.TrimSpace(*name)
+	if bare := strings.TrimSpace(*name); bare != *name {
+		*name = bare
+	}
 	switch {
 	case v.err != nil:
 	case *name == "":

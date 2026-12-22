@@ -37,6 +37,8 @@ Before anything is saved you see what would follow from it. A statement that cau
 
 Statements can hold for a period. Each is judged at a time when it holds, together with the others that hold then. "Rex is a car" until 2005 and "Rex is a person" from 2005 do not contradict each other, even when nothing can be both at once.
 
+One request can be judged at up to 20 such times. Statements that hold together share one, so a thousand statements that all hold today are fine. Thirty events that never overlap need two requests. The same limit holds when you retract statements.
+
 ## Checking and importing
 
 - **Check data against rules.** `Validate` takes SHACL shapes, such as "every customer uses at least one tool", and lists the entities that break them. When a class and a relation share a label, `sh:class` means the class and `sh:path` the relation. Where both could be meant, use the id.

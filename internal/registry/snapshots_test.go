@@ -159,6 +159,33 @@ func TestCopiesAreThinned(t *testing.T) {
 	agree(ctx, t, reopened(t, s), "0.16.0", bitemporal.Point{})
 }
 
+// TestDaysWithOneKeyReadTheSame makes random histories and compares the ontologies of days that have the same key.
+func TestDaysWithOneKeyReadTheSame(t *testing.T) {
+	days := []string{"", "2024-12-31", "2025-01-01", "2025-02-01", "2025-06-01", "2026-03-01", "2026-05-01",
+		"2026-07-15T00:00:00.000001Z", "2027-01-01", "2098-12-31", "2099-01-01", "2100-01-01"}
+	shared := 0
+	for seed := range uint64(4) {
+		s, ctx := openStore(t)
+		r, next := rand.New(rand.NewPCG(seed, 2)), 0
+		for range 8 {
+			must(s.Change(ctx, randomOps(r, &next), "human", "r", ""))
+			first := map[string]*Ontology{}
+			for i, key := range must(s.keysOf(ctx, days)) {
+				o := must(s.Ontology(store.WithView(ctx, bitemporal.Point{ValidAt: days[i]}), ""))
+				if first[key] == nil {
+					first[key] = o
+					continue
+				}
+				shared++
+				if !sameOntology(first[key], o) {
+					t.Fatalf("seed %d: %s reads otherwise than another day with the key %q", seed, days[i], key)
+				}
+			}
+		}
+	}
+	check(t, shared > 30, "days that share a key", shared)
+}
+
 // copies lists the seq and format of the stored copies.
 func copies(ctx context.Context, s *Store) [][2]int64 {
 	var out [][2]int64
