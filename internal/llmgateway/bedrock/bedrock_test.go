@@ -208,3 +208,45 @@ func TestEmbed(t *testing.T) {
 		t.Fatalf("cohere %v %v", f.bodies[2], out)
 	}
 }
+
+// TestEmbedIgnoresChatEntries embeds with the embedding model when the map sends chat calls to another one.
+func TestEmbedIgnoresChatEntries(t *testing.T) {
+	f := &fakeRuntime{handle: func(w http.ResponseWriter, _ string, _ map[string]any) {
+		_, _ = io.WriteString(w, `{"embedding":[0.6,0.8],"inputTextTokenCount":3}`)
+	}}
+	p := serve(t, f)
+	p.cfg.Models = adapter.ParseModelMap("claude-haiku-5-5=amazon.nova-lite-v1:0;*=amazon.nova-lite-v1:0")
+	_, err := p.Embed(context.Background(), &gatewayv1.EmbedRequest{Texts: []string{"a"},
+		Model: &commonv1.ModelSpec{Model: "claude-haiku-5-5"}})
+	if err != nil || f.paths[0] != "/model/amazon.titan-embed-text-v2:0/invoke" {
+		t.Fatalf("%v %v", f.paths, err)
+	}
+}
+
+// TestConverseStreamCut fails for a stream that ends before messageStop, and says what it has cost by then.
+func TestConverseStreamCut(t *testing.T) {
+	var buf bytes.Buffer
+	event(t, &buf, "messageStart", `{"role":"assistant"}`)
+	event(t, &buf, "contentBlockDelta", `{"contentBlockIndex":0,"delta":{"text":"Hello you"}}`)
+	f := &fakeRuntime{handle: func(w http.ResponseWriter, _ string, _ map[string]any) {
+		w.Header().Set("Content-Type", "application/vnd.amazon.eventstream")
+		_, _ = w.Write(buf.Bytes())
+	}}
+	var done *gatewayv1.GenerateResponse
+	err := serve(t, f).Stream(context.Background(), &gatewayv1.GenerateRequest{System: "Be brief",
+		Model: &commonv1.ModelSpec{Model: "claude-opus-5-5"}}, func(ev *gatewayv1.StreamEvent) error {
+		if ev.GetDone() != nil {
+			done = ev.GetDone()
+		}
+		return nil
+	})
+	var tr *llmgateway.Transient
+	if !errors.As(err, &tr) {
+		t.Fatalf("want transient, got %v", err)
+	}
+	want := (2*4.0 + 3*20.0) / 1e6
+	if u := done.GetUsage(); u.GetInputTokens() != 2 || u.GetOutputTokens() != 3 ||
+		math.Abs(u.GetCostUsd()-want) > 1e-12 || done.GetStopReason() != adapter.Interrupted {
+		t.Fatalf("done %v", done)
+	}
+}

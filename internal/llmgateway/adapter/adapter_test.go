@@ -13,8 +13,19 @@ func TestModelMap(t *testing.T) {
 	if m.Lookup("fast") != "small" || m.Lookup("strong") != "claude-opus-5-5" || m.Lookup("other") != "big" {
 		t.Fatalf("%v", m)
 	}
-	if EmbedModel("claude-haiku-5-5", "e") != "e" || EmbedModel("fast", "e") != "e" || EmbedModel("x", "e") != "x" {
-		t.Fatal("embed model choice")
+}
+
+// TestEmbedModel never picks a chat model: neither the one asked for, nor the one the map or its catch-all names for
+// it.
+func TestEmbedModel(t *testing.T) {
+	m := ParseModelMap("claude-haiku-5-5=chat;*=chat;y=mapped")
+	for asked, want := range map[string]string{"": "e", "claude-haiku-5-5": "e", "fast": "e", "x": "x", "y": "mapped"} {
+		if got := EmbedModel(asked, "e", m); got != want {
+			t.Errorf("%q embeds with %q, want %q", asked, got, want)
+		}
+	}
+	if got := EmbedModel("", "e", ModelMap{"e": "deployed"}); got != "deployed" {
+		t.Errorf("the default is mapped to %q", got)
 	}
 }
 

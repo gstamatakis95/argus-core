@@ -208,3 +208,71 @@ func TestRateLimited(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+// TestEmbedIgnoresChatEntries embeds with the embedding model when the map sends chat calls to another one.
+func TestEmbedIgnoresChatEntries(t *testing.T) {
+	for _, models := range []string{"claude-haiku-5-5=gpt-4o-mini", "*=gpt-4o-mini"} {
+		f := &fakeServer{answers: map[string]string{"/v1/embeddings": `{"data":[{"index":0,"embedding":[1]}]}`}}
+		p := serve(t, f)
+		p.cfg.Models, p.cfg.EmbedModel = adapter.ParseModelMap(models), "embedder"
+		_, err := p.Embed(context.Background(), &gatewayv1.EmbedRequest{Texts: []string{"a"},
+			Model: &commonv1.ModelSpec{Model: "claude-haiku-5-5"}})
+		if err != nil || f.bodies[0]["model"] != "embedder" {
+			t.Errorf("%s: %v %v", models, f.bodies[0], err)
+		}
+	}
+}
+
+// TestStreamCut fails for a stream that ends early or carries an error, and says what it has cost by then.
+func TestStreamCut(t *testing.T) {
+	const half = `{"model":"local-model","choices":[{"delta":{"content":"half an ans"}}]}`
+	const usage = `{"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":6}}`
+	cases := []struct {
+		name      string
+		body      string
+		transient bool
+		in, out   int32
+	}{
+		{"cut", chunks(half), true, 2, 3},
+		{"cut after the usage", chunks(half, usage), true, 12, 6},
+		{"error", chunks(half, `{"error":{"message":"overloaded","code":502}}`), true, 2, 3},
+		{"error as text", chunks(half, `{"error":"overloaded"}`), true, 2, 3},
+		{"refused", chunks(half, `{"error":{"message":"bad","type":"invalid_request_error"}}`), false, 2, 3},
+		{"unreadable", chunks(half, `{`), false, 2, 3},
+		{"error at once", chunks(`{"error":{"message":"overloaded"}}`), true, 0, 0},
+		{"nothing", "", true, 0, 0},
+	}
+	req := &gatewayv1.GenerateRequest{System: "Be brief"}
+	for _, c := range cases {
+		var done *gatewayv1.GenerateResponse
+		f := &fakeServer{answers: map[string]string{"/v1/chat/completions": c.body}}
+		err := serve(t, f).Stream(context.Background(), req, func(ev *gatewayv1.StreamEvent) error {
+			if ev.GetDone() != nil {
+				done = ev.GetDone()
+			}
+			return nil
+		})
+		var tr *llmgateway.Transient
+		if err == nil || errors.As(err, &tr) != c.transient {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		u := done.GetUsage()
+		if u.GetInputTokens() != c.in || u.GetOutputTokens() != c.out || (c.in > 0) != (u.GetCostUsd() > 0) {
+			t.Errorf("%s: usage %v", c.name, u)
+		}
+		if done != nil && (len(done.GetContent()) > 0 || done.GetStopReason() != adapter.Interrupted) {
+			t.Errorf("%s: the partial text looks like an answer: %v", c.name, done)
+		}
+	}
+}
+
+// TestStreamWithoutDone accepts a stream that gave a finish reason and then just ended.
+func TestStreamWithoutDone(t *testing.T) {
+	f := &fakeServer{answers: map[string]string{"/v1/chat/completions": chunks(
+		`{"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}],"error":null}`)}}
+	err := serve(t, f).Stream(context.Background(), &gatewayv1.GenerateRequest{},
+		func(*gatewayv1.StreamEvent) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+}

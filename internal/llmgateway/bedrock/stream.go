@@ -6,6 +6,7 @@ package bedrock
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -15,6 +16,7 @@ import (
 
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/adapter"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // Stream answers a chat request with ConverseStream.
@@ -31,15 +33,14 @@ func (p *Provider) Stream(ctx context.Context, req *gatewayv1.GenerateRequest, e
 	st := out.GetStream()
 	defer func() { _ = st.Close() }()
 	f := &folder{emit: emit, tools: map[int32]*types.ToolUseBlock{}, inputs: map[int32]string{}}
-	for ev := range st.Events() {
-		if err := f.event(ev); err != nil {
-			return err
-		}
-	}
-	if err := st.Err(); err != nil {
-		return classify(err)
-	}
+	err = f.read(st)
 	resp := p.response(req, aws.ToString(c.ModelId), f.blocks, f.stop, f.usage)
+	if err != nil {
+		adapter.EmitInterrupted(req, resp, f.uncounted(), func(u *gatewayv1.Usage) {
+			p.cfg.Prices.Cost(resp.GetModel(), u, false)
+		}, emit)
+		return err
+	}
 	return emit(&gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_Done{Done: resp}})
 }
 
@@ -52,6 +53,39 @@ type folder struct {
 	inputs map[int32]string
 	stop   types.StopReason
 	usage  *types.TokenUsage
+}
+
+// read folds in every event of a stream. One that ends before messageStop was cut.
+func (f *folder) read(st *bedrockruntime.ConverseStreamEventStream) error {
+	for ev := range st.Events() {
+		if err := f.event(ev); err != nil {
+			return err
+		}
+	}
+	if err := st.Err(); err != nil {
+		return classify(err)
+	}
+	if f.stop == "" {
+		return &llmgateway.Transient{Err: errors.New("bedrock: the stream ended before messageStop")}
+	}
+	return nil
+}
+
+// uncounted is the generated text that Bedrock has not counted, none once it has sent the usage.
+func (f *folder) uncounted() string {
+	if f.usage != nil {
+		return ""
+	}
+	out := ""
+	for _, b := range f.blocks {
+		if t, ok := b.(*types.ContentBlockMemberText); ok {
+			out += t.Value
+		}
+	}
+	for i, t := range f.tools {
+		out += aws.ToString(t.Name) + f.inputs[i]
+	}
+	return out
 }
 
 // event folds one event in.

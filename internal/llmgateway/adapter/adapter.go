@@ -67,10 +67,14 @@ func IsAlias(model string) bool {
 }
 
 // EmbedModel picks the embedding model for a call: the requested one, unless it is empty, an alias or a chat
-// model of the built-in defaults (the resolved spec of a step with no embedding default names a chat model).
-func EmbedModel(requested, def string) string {
+// model of the built-in defaults (the resolved spec of a step with no embedding default names a chat model). The
+// provider's map then applies only where it names that model, since its "*" entry is for chat calls.
+func EmbedModel(requested, def string, models ModelMap) string {
 	if requested == "" || IsAlias(requested) || strings.HasPrefix(requested, "claude-") {
-		return def
+		requested = def
+	}
+	if v, ok := models[requested]; ok {
+		return v
 	}
 	return requested
 }

@@ -300,3 +300,32 @@ func TestDecide(t *testing.T) {
 	adaptertest.Expect(t, f.bodies[0], map[string]any{
 		"output_config.format.schema.properties.choice.enum": []any{"yes", "no"}})
 }
+
+// TestStreamCutReportsUsage says what a stream cost that broke off: the tokens reported by then, and an estimate of the
+// text that was not counted yet.
+func TestStreamCutReportsUsage(t *testing.T) {
+	stop := strings.Index(sse, "event: message_stop")
+	last := strings.Index(sse, "event: message_delta")
+	for name, c := range map[string]struct {
+		body string
+		out  int32
+	}{"before the final count": {sse[:last], 9}, "after it": {sse[:stop], 42}} {
+		var done *gatewayv1.GenerateResponse
+		err := serve(t, &fakeAPI{answer: c.body}).Stream(context.Background(), &gatewayv1.GenerateRequest{},
+			func(ev *gatewayv1.StreamEvent) error {
+				if ev.GetDone() != nil {
+					done = ev.GetDone()
+				}
+				return nil
+			})
+		var tr *llmgateway.Transient
+		if !errors.As(err, &tr) {
+			t.Errorf("%s: want transient, got %v", name, err)
+		}
+		u := done.GetUsage()
+		if u.GetInputTokens() != 25 || u.GetCacheReadTokens() != 10 || u.GetOutputTokens() != c.out ||
+			u.GetCostUsd() <= 0 || done.GetStopReason() != adapter.Interrupted || len(done.GetContent()) > 0 {
+			t.Errorf("%s: %v", name, done)
+		}
+	}
+}

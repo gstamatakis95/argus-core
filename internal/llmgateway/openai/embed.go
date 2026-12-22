@@ -10,14 +10,18 @@ import (
 
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/adapter"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // errNoChoice is returned for an answer without choices.
 var errNoChoice = errors.New("openai: the answer has no choices")
 
+// errCut is returned for a stream that ended before the answer was finished.
+var errCut = errors.New("openai: the stream ended before the answer was finished")
+
 // Embed turns texts into vectors with the embeddings endpoint.
 func (p *Provider) Embed(ctx context.Context, req *gatewayv1.EmbedRequest) (*gatewayv1.EmbedResponse, error) {
-	model := adapter.EmbedModel(p.cfg.Models.Lookup(req.GetModel().GetModel()), p.cfg.EmbedModel)
+	model := adapter.EmbedModel(req.GetModel().GetModel(), p.cfg.EmbedModel, p.cfg.Models)
 	body := map[string]any{"model": model, "input": req.GetTexts(), "encoding_format": "float"}
 	var out struct {
 		Model string `json:"model"`
@@ -61,6 +65,7 @@ type chunk struct {
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
 	Usage *wireUsage `json:"usage"`
+	Error any        `json:"error"`
 }
 
 // Stream answers a chat request as events: text deltas as they come, tool uses and the whole answer at the end.
@@ -72,10 +77,25 @@ func (p *Provider) Stream(ctx context.Context, req *gatewayv1.GenerateRequest, e
 	}
 	defer func() { _ = r.Close() }()
 	acc := &accumulator{emit: emit}
-	if err := adapter.ReadSSE(r, acc.event); err != nil {
-		return err
+	err = adapter.ReadSSE(r, acc.event)
+	if err == nil && !acc.done && acc.finish == "" {
+		err = &llmgateway.Transient{Err: errCut}
 	}
 	resp := p.response(req, acc.model, acc.text, acc.calls, acc.finish, acc.usage)
+	if err == nil {
+		err = emitToolUses(resp, emit)
+	}
+	if err != nil {
+		adapter.EmitInterrupted(req, resp, acc.uncounted(), func(u *gatewayv1.Usage) {
+			p.cfg.Prices.Cost(resp.GetModel(), u, false)
+		}, emit)
+		return err
+	}
+	return emit(&gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_Done{Done: resp}})
+}
+
+// emitToolUses passes on the tool uses of an answer.
+func emitToolUses(resp *gatewayv1.GenerateResponse, emit func(*gatewayv1.StreamEvent) error) error {
 	for _, part := range resp.GetContent() {
 		if use := part.GetToolUse(); use != nil {
 			if err := emit(&gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_ToolUse{ToolUse: use}}); err != nil {
@@ -83,7 +103,7 @@ func (p *Provider) Stream(ctx context.Context, req *gatewayv1.GenerateRequest, e
 			}
 		}
 	}
-	return emit(&gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_Done{Done: resp}})
+	return nil
 }
 
 // accumulator folds stream chunks into one answer.
@@ -94,16 +114,50 @@ type accumulator struct {
 	finish string
 	calls  []wireCall
 	usage  *wireUsage
+	done   bool
+}
+
+// uncounted is the generated text that the server has not counted, none once it has sent the usage.
+func (a *accumulator) uncounted() string {
+	if a.usage != nil {
+		return ""
+	}
+	out := a.text
+	for _, c := range a.calls {
+		out += c.Function.Name + c.Function.Arguments
+	}
+	return out
+}
+
+// streamError turns the error a server sends inside a stream into a Go error. The server had accepted the request by
+// then, so it is transient unless the server blames the request.
+func streamError(e any) error {
+	msg, kind := fmt.Sprint(e), ""
+	if m, ok := e.(map[string]any); ok {
+		kind, _ = m["type"].(string)
+		if s, ok := m["message"].(string); ok {
+			msg = s
+		}
+	}
+	err := fmt.Errorf("openai: the stream failed: %s", msg)
+	if kind == "invalid_request_error" {
+		return err
+	}
+	return &llmgateway.Transient{Err: err}
 }
 
 // event folds one chunk in.
 func (a *accumulator) event(ev adapter.Event) (bool, error) {
 	if ev.Data == "[DONE]" {
+		a.done = true
 		return true, nil
 	}
 	var c chunk
 	if err := json.Unmarshal([]byte(ev.Data), &c); err != nil {
 		return false, fmt.Errorf("openai: unreadable stream chunk: %w", err)
+	}
+	if c.Error != nil {
+		return false, streamError(c.Error)
 	}
 	if c.Model != "" {
 		a.model = c.Model
