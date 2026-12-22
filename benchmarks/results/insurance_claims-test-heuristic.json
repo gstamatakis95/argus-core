@@ -1071,7 +1071,7 @@
   "b_cubed_f1": 0.9875,
   "class_f1_fuzzy": 0.9167,
   "cq_coverage": 0.7368,
-  "ece": 0.09,
+  "ece": 0.0917,
   "ece_prior_no_review": 0.074,
   "false_merge_rate": 0,
   "hallucination_rate": 0,
@@ -1249,7 +1249,7 @@
    "passed": false,
    "threshold": 0.05,
    "tier": "T5",
-   "value": 0.09
+   "value": 0.0917
   },
   {
    "gate": "Precision of unflagged facts, Wilson 95% lower bound",
@@ -2346,20 +2346,20 @@
      "bins": [
       {
        "accuracy": 1,
-       "confidence": 0.8308,
+       "confidence": 0.8289,
        "hi": 0.9,
        "lo": 0.8,
        "n": 52
       },
       {
        "accuracy": 1,
-       "confidence": 0.9331,
+       "confidence": 0.9313,
        "hi": 1,
        "lo": 0.9,
        "n": 179
       }
      ],
-     "ece": 0.09
+     "ece": 0.0917
     },
     "curve": [
      {
@@ -2489,7 +2489,7 @@
   "batches": 5,
   "headline": {
    "ece_no_human": 0.0888,
-   "ece_with_review": 0.09,
+   "ece_with_review": 0.0917,
    "edit_durability": 1,
    "instance_acceptance_rate": 0.9897,
    "learning_curve_slope": -4.068,
@@ -2933,7 +2933,7 @@
   "gates_passed": 19,
   "gates_total": 21,
   "hard_gates_passed": true,
-  "seconds": 39.4,
+  "seconds": 24.2,
   "usage": {
    "cache_hits": 0,
    "calls": 249,
