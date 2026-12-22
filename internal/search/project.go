@@ -1,5 +1,5 @@
 // Projection: the denormalised documents search ranks, built from the rows (the port of Python's search/project.py).
-// One builder per kind takes ids (nil for all) and returns the documents of the rows that exist; an id that comes
+// One builder per kind takes ids (nil for all) and returns the documents of the rows that exist. An id that comes
 // back without a document is removed from the index. The same builders serve the full build and the refresh that
 // follows the version log, so a document has one definition. Rows are read through the stores, so a projection
 // made under a view is of that point. Affected is the dependency map: which documents one changed row touches.
@@ -359,7 +359,7 @@ func vectorText(kind string, d Doc) string {
 	return joinNonEmpty(append(append([]string{d.Str("label")}, d.Strings("aliases")...), d.Str("definition")), " ")
 }
 
-// Affected names the documents to rebuild after a row of a table changed; before is the old row when known.
+// Affected names the documents to rebuild after a row of a table changed, before is the old row when known.
 func (p *Projector) Affected(ctx context.Context, table string, row, before map[string]any) (map[string]map[string]bool,
 	error) {
 	out := map[string]map[string]bool{}

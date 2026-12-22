@@ -1,5 +1,5 @@
 // Schema change proposals (team.propose, vote and decide): a person proposes ops by label or id, the team votes,
-// and a steward applies them as a person's edit (so they lock what they touch) or declines them; the author may
+// and a steward applies them as a person's edit (so they lock what they touch) or declines them. The author may
 // withdraw.
 
 package review
@@ -31,7 +31,7 @@ func deepCopy(ops []registry.Op) []registry.Op {
 	return out
 }
 
-// resolveRefs turns the labels an op names into ids; it returns the problem when a label names nothing.
+// resolveRefs turns the labels an op names into ids. It returns the problem when a label names nothing.
 func resolveRefs(op registry.Op, o *registry.Ontology) string {
 	for _, f := range []string{"target", "source", "parent", "a", "b", "domain", "range"} {
 		v, ok := op[f].(string)
@@ -114,7 +114,7 @@ func (r *Review) ResolveOps(ctx context.Context, ops []registry.Op) ([]registry.
 	return valid, problems, nil
 }
 
-// Propose opens a proposal; it needs a title and at least one op that applies.
+// Propose opens a proposal. It needs a title and at least one op that applies.
 func (r *Review) Propose(ctx context.Context, title, rationale string, ops []registry.Op, actor string) (
 	store.Row, []string, error) {
 	valid, problems, err := r.ResolveOps(ctx, ops)
@@ -245,7 +245,7 @@ func (r *Review) Vote(ctx context.Context, pid, vote, actor string) (store.Row, 
 	return r.st.Get(ctx, Proposals, pid)
 }
 
-// DecideProposal applies, declines or withdraws an open proposal. Only its author may withdraw it; applying it
+// DecideProposal applies, declines or withdraws an open proposal. Only its author may withdraw it. Applying it
 // fails when none of its ops apply any more.
 func (r *Review) DecideProposal(ctx context.Context, pid, action, note, actor string) (store.Row, error) {
 	p, err := r.st.Get(ctx, Proposals, pid)

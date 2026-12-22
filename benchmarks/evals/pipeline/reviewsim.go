@@ -75,7 +75,7 @@ func openItems(w *World) (map[string]store.Row, error) {
 	return out, nil
 }
 
-// reviewBatch is the oracle pass over the facts proposed for one batch of documents; apply=false only measures.
+// reviewBatch is the oracle pass over the facts proposed for one batch of documents, apply=false only measures.
 // It returns the batch report, the fact ids seen and the confidence and verdict of each new fact.
 func reviewBatch(w *World, g *Gold, loc *LocatedSet, batch []string, seenBefore map[string]bool, cfg Config,
 	emb *embedCache, apply bool) (M, map[string]bool, *batchState, error) {

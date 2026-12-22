@@ -1,5 +1,5 @@
 // The calibrator (population.py's Calibrator): maps pipeline signals to the probability that a reviewer would
-// accept a fact. Until reviewers decided enough facts it falls back to a fixed rule; the backend's stated
+// accept a fact. Until reviewers decided enough facts it falls back to a fixed rule. The backend's stated
 // confidence is one input, the verifier's verdict and cross-document support carry weight.
 
 package extraction
@@ -12,7 +12,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 )
 
-// Calibrator scores facts; W is nil until it has been fitted.
+// Calibrator scores facts, W is nil until it has been fitted.
 type Calibrator struct {
 	W []float64
 }
@@ -115,7 +115,7 @@ type Labelled struct {
 	Accepted bool
 }
 
-// FitCalibrator fits a logistic model with an L2 penalty by gradient descent; fewer than 15 rows give the prior.
+// FitCalibrator fits a logistic model with an L2 penalty by gradient descent, fewer than 15 rows give the prior.
 // Two pseudo-observations at the mean keep the fit finite when reviewers accepted (or rejected) everything.
 func FitCalibrator(rows []Labelled) Calibrator {
 	if len(rows) < 15 {
@@ -176,7 +176,7 @@ func LoadCalibrator(ctx context.Context, k *knowledge.Knowledge) (Calibrator, er
 	return Calibrator{W: w}, nil
 }
 
-// FitCalibratorFromReviews refits on every decided assertion review (accept is positive; reject or edit
+// FitCalibratorFromReviews refits on every decided assertion review (accept is positive, reject or edit
 // negative) and stores the weights when the fit took.
 func FitCalibratorFromReviews(ctx context.Context, k *knowledge.Knowledge) (Calibrator, error) {
 	var rows []Labelled

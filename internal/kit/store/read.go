@@ -1,4 +1,4 @@
-// Reads. Without a view they hit the live tables; under a view they are answered from a snapshot of the version
+// Reads. Without a view they hit the live tables. Under a view they are answered from a snapshot of the version
 // log at the viewed point, evaluated in memory with the same filters.
 
 package store

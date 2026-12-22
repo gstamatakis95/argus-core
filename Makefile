@@ -23,7 +23,7 @@ S ?=
 NOTE ?=
 ARGS ?=
 BUDGET ?= 1
-PROSE = docs README.md AGENTS.md benchmarks/README.md
+PROSE = .
 BENCH = go run ./benchmarks --db "$(DB)" --note "$(NOTE)"
 
 .PHONY: help bench bench-full bench-model bench-public bench-save bench-list bench-history db db-stop demo test lint check ui diagrams

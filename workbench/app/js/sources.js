@@ -19,7 +19,7 @@ export function SourcesView({ query }) {
     <div class="page-head"><div class="grow"><h1>Sources</h1><p class="lede">The transcripts, pages and files the agents read. Open one to see exactly which words each fact came from.</p></div>
       <${AddFiles}/></div>
     <div class="dropzone"><svg width="22" height="22" viewBox="0 0 44 44" aria-hidden="true"><path d="M12 5h14l8 8v26H12z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="M23 34V20m-6 6 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span><b>Drop files anywhere on this window to add them.</b> PDF, Word, slides, Markdown, text, web pages and call transcripts are read and extracted right away; you correct the result afterwards.</span></div>
+      <span><b>Drop files anywhere on this window to add them.</b> PDF, Word, slides, Markdown, text, web pages and call transcripts are read and extracted right away, you correct the result afterwards.</span></div>
     <${RecentUploads}/>
     <div class="toolbar">
       <form onSubmit=${e => { e.preventDefault(); set({ q: text }); }}><input class="field" style="width:280px" placeholder="Search the text of every source" value=${text} onInput=${e => setText(e.target.value)}/></form>

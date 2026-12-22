@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// Compare orders two values; ok is false when they are of kinds that do not compare.
+// Compare orders two values, ok is false when they are of kinds that do not compare.
 func Compare(a, b any) (int, bool) {
 	if fa, ok := number(a); ok {
 		fb, ok := number(b)

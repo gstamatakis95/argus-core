@@ -5,7 +5,7 @@
 //
 // The passes run after population, in order (resolution, contradiction, summaries), and each can run on its own at
 // any time. None calls a model unless switched to model mode (ARGUS_RESOLUTION auto|suggest|off,
-// ARGUS_CONTRADICTION rules|model|off, ARGUS_SUMMARIES template|model|off); a model call takes the request's Models
+// ARGUS_CONTRADICTION rules|model|off, ARGUS_SUMMARIES template|model|off). A model call takes the request's Models
 // and resolves them with llmgateway.Resolve.
 package knowledge
 
@@ -56,7 +56,7 @@ func ModesOf(ctx context.Context) Modes {
 	return m
 }
 
-// Options are the seams of a Knowledge; nil ports get the in-memory implementations.
+// Options are the seams of a Knowledge, nil ports get the in-memory implementations.
 type Options struct {
 	Registry Registry
 	Review   Review
@@ -230,7 +230,7 @@ func (k *Knowledge) insert(ctx context.Context, t *store.Table, r store.Row) (st
 	return k.st.Insert(k.ctx(ctx), t, r)
 }
 
-// Entity returns an entity row, following merge redirects; nil when there is none.
+// Entity returns an entity row, following merge redirects, nil when there is none.
 func (k *Knowledge) Entity(ctx context.Context, id string) (store.Row, error) {
 	seen := map[string]bool{}
 	for id != "" && !seen[id] {

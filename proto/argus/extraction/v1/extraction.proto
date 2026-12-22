@@ -1,4 +1,4 @@
-// Extraction: the agents. Discovery proposes ontology changes (to the registry) from documents; population reads
+// Extraction: the agents. Discovery proposes ontology changes (to the registry) from documents. Population reads
 // entities and facts (to the knowledge domain). Every model call goes through the LLM port, which the platform
 // fills with the tenant's own key (BYOK) and core fills from the environment or the free offline heuristic.
 syntax = "proto3";

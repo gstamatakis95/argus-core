@@ -506,7 +506,7 @@ func (w *wb) pathViews(from string, chains [][]string) ([]map[string]any, error)
 	return out, nil
 }
 
-// pathSteps describes one chain; false when one of its facts is gone.
+// pathSteps describes one chain, false when one of its facts is gone.
 func pathSteps(at string, chain []string, facts map[string]map[string]any) ([]map[string]any, bool) {
 	steps := []map[string]any{}
 	for _, fid := range chain {

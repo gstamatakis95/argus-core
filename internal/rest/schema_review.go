@@ -1,5 +1,5 @@
 // A person's decisions on an agent change set (review.decide_changeset): accept, edit or reject each op. A
-// proposed set applies what was accepted; a set that is already live is corrected by human ops on top, which lock
+// proposed set applies what was accepted. A set that is already live is corrected by human ops on top, which lock
 // what they touch, and the knowledge graph follows. Each decision teaches the agents a rule and tags the element.
 
 package rest

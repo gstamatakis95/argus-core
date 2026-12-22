@@ -74,7 +74,7 @@ func pyReprList(xs []string) string {
 }
 
 // narrow gives the fact's entities the class the property requires when they hold an ancestor of it (unless a
-// person fixed their type), so the fact is available instead of held; true when it did.
+// person fixed their type), so the fact is available instead of held, true when it did.
 func (pp *Population) narrow(ctx context.Context, p *registry.PropertyDef, sid, oid string) (bool, error) {
 	pairs := [][2]string{{sid, p.Domain}}
 	if p.Kind == "object" {
@@ -103,7 +103,7 @@ func (pp *Population) classOf(id string) string {
 }
 
 // timeQualifier tells whether a date read as a date property's value only says when another fact held ("on
-// Scale since 12 April 2026"); a sentence with the property's own word ("expires on ...") states the value.
+// Scale since 12 April 2026"), a sentence with the property's own word ("expires on ...") states the value.
 func (pp *Population) timeQualifier(dx *DocExtraction, f *RawFact, p *registry.PropertyDef, lit, norm string) bool {
 	h := knowledge.Resolve(f.Quote, dx.Date)
 	if !h.Found() {
@@ -320,8 +320,8 @@ func absf(x float64) float64 {
 
 // validTime is a fact's valid interval and who read it. A date that is the fact's own value is never its valid
 // time. A backend that reads time is believed both ways: when it gives an interval and when it says the text
-// gives none; the rules read the quote when the backend reads no time. Without either the fact holds from the
-// day of the source. The time source "rules" ignores the backend; "both" also asks the rules when it found none.
+// gives none. The rules read the quote when the backend reads no time. Without either the fact holds from the
+// day of the source. The time source "rules" ignores the backend, "both" also asks the rules when it found none.
 func (pp *Population) validTime(dx *DocExtraction, f *RawFact, p *registry.PropertyDef, lit string) (string, string,
 	map[string]any) {
 	day := dx.Date
@@ -342,7 +342,7 @@ func (pp *Population) validTime(dx *DocExtraction, f *RawFact, p *registry.Prope
 	return pp.rulesTime(f, day, lit)
 }
 
-// rulesTime is the valid interval the rules read in the quote; a denial starts on the stated day.
+// rulesTime is the valid interval the rules read in the quote. A denial starts on the stated day.
 func (pp *Population) rulesTime(f *RawFact, day, lit string) (string, string, map[string]any) {
 	h := knowledge.Resolve(f.Quote, day, lit, f.Value, f.Object)
 	if !h.Found() {
@@ -367,7 +367,7 @@ func (pp *Population) rulesTime(f *RawFact, day, lit string) (string, string, ma
 	return vf, h.ValidTo, info
 }
 
-// backendTime is the valid interval the backend read; a denial starts on the stated day and has no end of its own.
+// backendTime is the valid interval the backend read. A denial starts on the stated day and has no end of its own.
 func (pp *Population) backendTime(f *RawFact, day string) (string, string, map[string]any) {
 	pp.inc("time_from_backend", 1)
 	rule := "backend"

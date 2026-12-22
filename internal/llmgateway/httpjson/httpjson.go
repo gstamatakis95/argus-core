@@ -1,6 +1,6 @@
 // Package httpjson is the example of a provider that speaks plain JSON over HTTP, written on the shared helper in
 // about a hundred lines: POST /chat, /embed and /decide on one base URL with a bearer token. Copy it to add an
-// upstream; the helper already marks 429 and 5xx answers transient with their Retry-After.
+// upstream, the helper already marks 429 and 5xx answers transient with their Retry-After.
 package httpjson
 
 import (
@@ -31,7 +31,7 @@ func New(name, baseURL, token string) *Provider {
 	return &Provider{name: name, http: h}
 }
 
-// FromEnv makes the provider from ARGUS_HTTP_LLM_URL, ARGUS_HTTP_LLM_TOKEN and ARGUS_HTTP_LLM_NAME; nil when no URL
+// FromEnv makes the provider from ARGUS_HTTP_LLM_URL, ARGUS_HTTP_LLM_TOKEN and ARGUS_HTTP_LLM_NAME, nil when no URL
 // is set.
 func FromEnv() *Provider {
 	u := config.Get("HTTP_LLM_URL", "")

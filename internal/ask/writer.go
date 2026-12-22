@@ -1,5 +1,5 @@
 // Optional: a model writes the sentences of an answer from the numbered facts only. It is used when the settings
-// (ask.writer = model) or the request (mode model) ask for it and the answer step may call a model; an answer
+// (ask.writer = model) or the request (mode model) ask for it and the answer step may call a model. An answer
 // that cites a number it was not given is thrown away and the rules answer stands.
 
 package ask

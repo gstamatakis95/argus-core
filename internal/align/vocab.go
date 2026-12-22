@@ -3,7 +3,7 @@
 // registry plugs in, and AlignService.
 //
 // A vocabulary is a flat list of terms (classes and properties) read from a compact gzip JSON file. schema.org
-// and FIBO ship embedded in the binary (data/NOTICE.md gives their sources and licences); any other vocabulary
+// and FIBO ship embedded in the binary (data/NOTICE.md gives their sources and licences). Any other vocabulary
 // in the same format can be put in <ARGUS_STATE_DIR>/vocab, so matching needs no network.
 package align
 
@@ -167,7 +167,7 @@ type Registry struct {
 	ByID  map[string]*Vocabulary
 }
 
-// NewRegistry orders vocabularies as the Python registry does: schema first, then by id; a later one with the
+// NewRegistry orders vocabularies as the Python registry does: schema first, then by id, a later one with the
 // same id replaces an earlier one.
 func NewRegistry(vs ...*Vocabulary) *Registry {
 	sorted := append([]*Vocabulary(nil), vs...)

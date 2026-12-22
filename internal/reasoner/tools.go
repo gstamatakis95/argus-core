@@ -30,7 +30,7 @@ var _ tool.Set = Toolset{}
 // Toolset offers the reasoner's questions to agents.
 type Toolset struct{ S *Service }
 
-// toolArgs are the arguments of every tool here; each tool reads its own.
+// toolArgs are the arguments of every tool here. Each tool reads its own.
 type toolArgs struct {
 	Thing, Kind, Part, Whole, Relation, Subject, Object, Name, Shapes string
 	Names                                                             []string
@@ -91,7 +91,7 @@ func (t Toolset) run(ctx context.Context, in toolArgs,
 	return out, invalid(err)
 }
 
-// at is the point in time a call asks about; nil for now.
+// at is the point in time a call asks about, nil for now.
 func (in toolArgs) at() (*commonv1.TimePoint, error) {
 	valid, err := timeOf(in.ValidAt)
 	if err != nil {

@@ -112,7 +112,7 @@ func TranscriptJSONText(data, ref string) (RawDoc, error) {
 	return TranscriptJSON(d, ref), nil
 }
 
-// VTTSRT reads WebVTT and SRT, which share the cue shape; speakers come from <v Name> tags or a "Name:" prefix,
+// VTTSRT reads WebVTT and SRT, which share the cue shape. Speakers come from <v Name> tags or a "Name:" prefix,
 // and a cue with no new speaker continues the turn before it.
 func VTTSRT(text, ref, title string, meta map[string]any) RawDoc {
 	var turns []Turn
@@ -166,7 +166,7 @@ func firstOf(vals ...string) string {
 	return ""
 }
 
-// TranscriptText reads "Name: words" lines; a line with no speaker continues the turn before it.
+// TranscriptText reads "Name: words" lines, a line with no speaker continues the turn before it.
 func TranscriptText(text, ref, title string, meta map[string]any) RawDoc {
 	var turns []Turn
 	for _, ln := range splitLines(text) {

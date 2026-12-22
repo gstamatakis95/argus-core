@@ -1,4 +1,4 @@
-// Times in rows. A row holds a time as ISO-8601 text in UTC, which compares and prints as it is; a database holds a
+// Times in rows. A row holds a time as ISO-8601 text in UTC, which compares and prints as it is. A database holds a
 // real timestamp. These helpers give both adapters one written form, so a value reads back the same from either.
 
 package db

@@ -12,6 +12,8 @@ Ask a question in plain words. The answer uses only facts on record, and every s
 4. **Rank.** Order what was found by how well it fits the question.
 5. **Read.** Fetch the exact rows and their quotes from Postgres.
 
+Words are matched in any language, and with or without their accents: "cafe" finds "café", and Greek names are found like English ones.
+
 The index helps to find and order. It never supplies the facts, so an answer is exact even when the index is a second behind.
 
 ## Which day is meant

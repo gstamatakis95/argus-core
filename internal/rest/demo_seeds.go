@@ -1,6 +1,6 @@
 // The demos that are not a gold set (argus demo --domain knowledge | temporal [--backdate]): the planted scenario
-// of docs/11, and the dated calls of docs/13 read one at a time, either now or each on the morning after it took
-// place, so that the knowledge axis has a past.
+// of docs/archive/11, and the dated calls of docs/archive/13 read one at a time, either now or each on the morning
+// after it took place, so that the knowledge axis has a past.
 
 package rest
 
@@ -23,7 +23,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
-// demoDomain seeds the knowledge and temporal demos; it answers false for the gold-set domains.
+// demoDomain seeds the knowledge and temporal demos. It answers false for the gold-set domains.
 func (d *Domains) demoDomain(ctx context.Context, o DemoOptions) (bool, error) {
 	switch o.Domain {
 	case "knowledge":

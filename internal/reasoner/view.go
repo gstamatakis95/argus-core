@@ -147,7 +147,7 @@ func orElse(a, b string) string {
 	return a
 }
 
-// around adds an entity and the facts around it to the view, once, and returns its id; empty when the graph has no
+// around adds an entity and the facts around it to the view, once, and returns its id. Empty when the graph has no
 // such entity.
 func (v *view) around(ctx context.Context, name string) (string, error) {
 	if v.s.Knowledge == nil {

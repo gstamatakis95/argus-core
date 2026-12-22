@@ -1,6 +1,6 @@
 // Understanding a question: the entities, properties and classes it names (Lexicon and understand of
 // Python's ask.py). Names are anchored in Postgres: the lexicon is every active entity's name and aliases as
-// currently believed, so a renamed or merged entity is still found; a name given in part or misspelt is read by
+// currently believed, so a renamed or merged entity is still found. A name given in part or misspelt is read by
 // its words, and a follow-up carries the previous answer's entities.
 
 package ask
@@ -89,7 +89,7 @@ func (lx *Lexicon) addEntity(e store.Row) {
 	}
 }
 
-// schemaForms stems the labels and aliases of the active classes and properties; an alias that is only a class
+// schemaForms stems the labels and aliases of the active classes and properties. An alias that is only a class
 // word names the class, not the property.
 func (lx *Lexicon) schemaForms() {
 	cwords := map[string]bool{}
@@ -177,7 +177,7 @@ var (
 	yesnoRe   = regexp.MustCompile(`(?i)^\s*(?:does|do|did|is|are|was|were|has|have|had)\b`)
 )
 
-// understand reads what a question names; spans are the stretches already read as times.
+// understand reads what a question names, spans are the stretches already read as times.
 func (lx *Lexicon) understand(question string, spans [][2]int, ctxEnts, ctxProps []string) *Understood {
 	u := &Understood{}
 	words := lx.words(question, spans)

@@ -1,6 +1,6 @@
 // The world of the temporal evaluation (evals/temporal.build_world and knowable): accounts whose plan, seat count
 // and features change over 2026, written up as dated calls that state a change with its date, only show the new
-// value, or look back; and the timeline the calls read so far justify.
+// value, or look back, and the timeline the calls read so far justify.
 
 package evals
 

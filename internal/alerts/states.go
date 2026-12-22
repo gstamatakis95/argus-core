@@ -113,7 +113,7 @@ func (a *Alerts) expiries(ctx context.Context, l *look, today string) ([]*event,
 }
 
 // tidy makes one alert of each thing that happened. A fact that arrives as the other half of a change, a denial
-// or an open contradiction is not also new; a person's edit (the old fact rejected, a new one written) is one
+// or an open contradiction is not also new. A person's edit (the old fact rejected, a new one written) is one
 // correction.
 func (a *Alerts) tidy(ctx context.Context, events []*event, l *look) ([]*event, error) {
 	events = dropFollowers(events)

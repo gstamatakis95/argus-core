@@ -156,7 +156,7 @@ func (e *env) entity(name, class string) string {
 	return id
 }
 
-// fact writes a committed agent fact with one piece of evidence; o names an entity, or is a value for a data
+// fact writes a committed agent fact with one piece of evidence, o names an entity, or is a value for a data
 // property.
 func (e *env) fact(s, p, o string, conf float64) string {
 	e.t.Helper()

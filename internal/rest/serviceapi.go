@@ -85,7 +85,7 @@ func (g *API) syncSource(c *call) (any, error) {
 			APIToken: in.APIToken, SpaceID: in.SpaceID}, in.Since)
 	default:
 		return nil, status(http.StatusBadRequest,
-			"directory needs path; confluence needs base_url, email, api_token, space_id")
+			"directory needs path, confluence needs base_url, email, api_token, space_id")
 	}
 	if err != nil {
 		return nil, err
@@ -358,7 +358,7 @@ func (w *wb) factReview() (map[string]any, error) {
 }
 
 // logRoute answers GET /log: the operation log, oldest first. Each domain numbers its own log, so seq here is the
-// position in the log merged by time, which is what after continues from; layer_seq is the domain's own number.
+// position in the log merged by time, which is what after continues from, layer_seq is the domain's own number.
 func (g *API) logRoute(c *call) (any, error) {
 	after, err := c.qint("after", 0)
 	if err != nil {

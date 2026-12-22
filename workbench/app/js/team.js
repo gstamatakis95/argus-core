@@ -1,5 +1,5 @@
 // Working as a team: who you are, who else is here, talk, assignment, ownership, saved views, exports.
-// Everything in this file is shared by the screens; the screens themselves are in their own files.
+// Everything in this file is shared by the screens. The screens themselves are in their own files.
 import { html, useState, useEffect, useRef, useCallback, api, act, bus, reviewer, setReviewer, setToken, useOutside, Menu, Modal, download, href, when, plural, toast, af } from "./ui.js";
 
 // ---- one small store: me, and the marks (talk, assignee, owner) on every item ----------------------
@@ -56,7 +56,7 @@ export function MemberSelect({ value, onChange, none = "Nobody", cls = "field" }
     <option value="">${none}</option>${list.map(m => html`<option value=${m.name}>${m.name}${m.name === (t.me && t.me.name) ? " (me)" : ""}</option>`)}</select>`;
 }
 
-// Who you are. With a team set up, you pick yourself from it; before that, a name is enough.
+// Who you are. With a team set up, you pick yourself from it. Before that, a name is enough.
 export function Identity() {
   const t = useTeam();
   const [who, setWho] = useState(reviewer());

@@ -43,13 +43,13 @@ import (
 type Options struct {
 	URL         string             // the Postgres URL every schema lives in
 	SettingsTTL time.Duration      // how long a namespace's settings are cached
-	Blobs       blob.Store         // where dropped files wait; a folder under the temp dir when nil
+	Blobs       blob.Store         // where dropped files wait, a folder under the temp dir when nil
 	LLM         *llmgateway.Domain // the LLM Gateway, built from the environment when nil
 	Documents   documents.Store    // the documents facts are read from, core's own when nil
-	Index       search.Index       // where search documents live; the process's memory when nil
+	Index       search.Index       // where search documents live, the process's memory when nil
 }
 
-// Domains is every domain of one process, bound to the default scope; each binds to a call's scope itself.
+// Domains is every domain of one process, bound to the default scope, each binds to a call's scope itself.
 type Domains struct {
 	dbs        []db.DB
 	Jobs       jobs.Store

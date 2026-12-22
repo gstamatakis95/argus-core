@@ -493,7 +493,7 @@ func (w *wb) factTimes(body factNew, row store.Row) error {
 }
 
 // placeOnTimeline ends the value that held when a one-valued statement starts, and ends the statement where the
-// next known value starts; then it sets the status.
+// next known value starts, then it sets the status.
 func (w *wb) placeOnTimeline(ctx context.Context, body factNew, row store.Row) error {
 	vt := pyStrOr(row["valid_to"])
 	p := w.o.Properties[body.PropertyID]

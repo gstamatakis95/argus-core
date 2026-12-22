@@ -23,7 +23,7 @@ import (
 )
 
 const (
-	filmMaxVersions = 200_000 // versions of facts read for one film; past this the answer says it is cut
+	filmMaxVersions = 200_000 // versions of facts read for one film, past this the answer says it is cut
 	filmMaxSteps    = 240     // more than this and neighbouring steps are folded together
 	personGapS      = 120     // two corrections by one person further apart than this are two sittings
 )
@@ -118,7 +118,7 @@ func (g *API) newFilm(ctx context.Context) (*film, error) {
 	return f, err
 }
 
-// res follows merges to the entity that survives; empty when the id leads nowhere.
+// res follows merges to the entity that survives, empty when the id leads nowhere.
 func (f *film) res(eid string) string {
 	if eid == "" {
 		return ""
@@ -294,7 +294,7 @@ func (f *film) choose(focusID string, limit int) ([]string, int) {
 	return r[:min(len(r), limit)], len(f.has)
 }
 
-// keep lists the facts among the shown entities, by id; around a focus, its own facts and the links among its
+// keep lists the facts among the shown entities, by id, around a focus, its own facts and the links among its
 // neighbours.
 func (f *film) keep(chosen []string, focusID string) []*filmFact {
 	shown := map[string]bool{}

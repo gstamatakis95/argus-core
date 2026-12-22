@@ -32,7 +32,7 @@ function Coverage({ classes }) {
 function Bands({ bands, headline }) {
   const max = Math.max(1, ...bands.map(b => b.total));
   return html`<section class="panel"><header><h2>How right the agents are, by how sure they were</h2></header><div class="body">
-    <p class="help" style="margin-bottom:10px">Each row is a band of agent confidence. The bar shows how many facts fall in it; the last column is what people found when they checked: the share they confirmed rather than rejected or corrected.
+    <p class="help" style="margin-bottom:10px">Each row is a band of agent confidence. The bar shows how many facts fall in it. The last column is what people found when they checked: the share they confirmed rather than rejected or corrected.
       A well-calibrated system keeps about 90% of what it scored 0.9.</p>
     <div class="bands">${bands.filter(b => b.total).map(b => { const checked = b.kept + b.wrong;
       return html`<span class="num dim">${b.lo.toFixed(1)} to ${b.hi.toFixed(1)}</span>

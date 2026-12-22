@@ -28,7 +28,7 @@ type seenScopes struct {
 	seen map[scope.Scope]bool
 }
 
-// Touch records that a scope is served; it writes once per process and scope.
+// Touch records that a scope is served. It writes once per process and scope.
 func (s *Service) Touch(ctx context.Context, sc scope.Scope) error {
 	if s.o.DB == nil {
 		return nil
@@ -125,7 +125,7 @@ func (b *Bound) refreshDocuments(ctx context.Context) (int, error) {
 	return b.P.X.Docs.Refresh(store.WithView(ctx, bitemporal.Point{}))
 }
 
-// Relay runs RelayOnce every interval until ctx ends; errors are logged and tried again on the next round.
+// Relay runs RelayOnce every interval until ctx ends, errors are logged and tried again on the next round.
 func (s *Service) Relay(ctx context.Context, every time.Duration) error {
 	t := time.NewTicker(max(every, 50*time.Millisecond))
 	defer t.Stop()

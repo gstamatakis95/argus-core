@@ -179,7 +179,7 @@ func readerName(name string) string {
 	return name
 }
 
-// Run records and runs one discovery or population run and returns its row; a run that fails is recorded as
+// Run records and runs one discovery or population run and returns its row. A run that fails is recorded as
 // failed with its error, and only a store failure is returned as an error.
 func (s *Service) Run(ctx context.Context, sc *commonv1.Scope, kind string, docIDs []string, p *RunParams) (
 	store.Row, error) {
@@ -249,7 +249,7 @@ func (s *Service) execute(ctx context.Context, b *bound, kind string, docIDs []s
 	return stats, nil
 }
 
-// discover runs discovery; with the review mode gated the change set waits for a person.
+// discover runs discovery. With the review mode gated the change set waits for a person.
 func (s *Service) discover(ctx context.Context, b *bound, be Backend, docIDs []string, runID string, p *RunParams,
 	gated bool) (map[string]any, error) {
 	disc, err := Discoveries.Build(DiscoveryInput{Docs: b.docs, Registry: b.reg, Review: b.k.Review(), Reader: be,

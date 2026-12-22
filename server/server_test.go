@@ -112,7 +112,7 @@ func results(m map[string]any) int {
 	return len(l)
 }
 
-// twoProcesses opens a worker and an API over one database and one shared index; the worker has read a file for the
+// twoProcesses opens a worker and an API over one database and one shared index. The worker has read a file for the
 // tenant acme and the relay has passed it on.
 func twoProcesses(t *testing.T) (*server.Server, string, *shared) {
 	t.Helper()

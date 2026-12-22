@@ -13,7 +13,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
-// site is a stub Confluence with three pages on two listing pages; next is the link of the first listing.
+// site is a stub Confluence with three pages on two listing pages, next is the link of the first listing.
 func site(t *testing.T, next string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

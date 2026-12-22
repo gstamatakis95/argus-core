@@ -2,9 +2,9 @@
 // extraction differently every time it is sampled, so one reading consolidated into a schema is one draw from a
 // distribution of schemas. Discovery with such a backend makes K complete readings and merges them:
 //
-//  1. align the classes of different readings by label, type words and shared instances; the properties by the
-//     (subject, object) pairs and values they were observed on, in either direction;
-//  2. vote: an element is kept when a majority of the readings contain it;
+//  1. align the classes of different readings by label, type words and shared instances. The properties by the
+//     (subject, object) pairs and values they were observed on, in either direction,
+//  2. vote: an element is kept when a majority of the readings contain it,
 //  3. decide label, parent, domain, range, datatype and cardinality by majority, with rule-based tie breaks that
 //     do not depend on sampling counts.
 //
@@ -187,7 +187,7 @@ func (m *merger) add(key string, entry map[string]any) {
 }
 
 // mergeViews merges K readings (discoveries that have run their clustering) into one set of class clusters, parents
-// and properties; need is the majority (0 for more than half).
+// and properties, need is the majority (0 for more than half).
 func mergeViews(views []*Discovery, need int) merged {
 	k := len(views)
 	if need == 0 {
@@ -231,8 +231,8 @@ func (m *merger) clusters(ms []vitem) []*cluster {
 	return out
 }
 
-// reasons decides which class groups are kept: a majority has them; or one is an existing class; or the
-// sources define the term; or the readings only disagree on whether a word is a kind of its parent or another
+// reasons decides which class groups are kept: a majority has them, or one is an existing class, or the
+// sources define the term, or the readings only disagree on whether a word is a kind of its parent or another
 // name for it, and then the distinction wins.
 func (m *merger) reasons() {
 	m.why = map[int]string{}
@@ -597,7 +597,7 @@ func (m *merger) foldGeneric() {
 	}
 }
 
-// fold folds class w into par when par's children kids cover enough of its instances; true when it did.
+// fold folds class w into par when par's children kids cover enough of its instances, true when it did.
 func (m *merger) fold(w, par string, kids []string) bool {
 	c := m.cl[w]
 	covered := strset{}

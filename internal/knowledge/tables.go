@@ -1,5 +1,5 @@
 // The tables of the knowledge schema, as the store reads, versions and snapshots them. Names and columns are the
-// Python store's; entities and assertions are world kinds, so a read at a valid time hides what did not hold then.
+// Python store's, entities and assertions are world kinds, so a read at a valid time hides what did not hold then.
 
 package knowledge
 
@@ -14,7 +14,7 @@ import (
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
-// Migrations returns the knowledge schema's SQL migrations; the store's own come first.
+// Migrations returns the knowledge schema's SQL migrations. The store's own come first.
 func Migrations() fs.FS {
 	sub, err := fs.Sub(migrationFiles, "migrations")
 	if err != nil {

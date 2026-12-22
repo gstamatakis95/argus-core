@@ -1,5 +1,5 @@
 // Package access is the access port: who is calling (Authenticator, Principal) and whether they may do what they
-// ask (Authorizer). Core's defaults trust the local machine and allow everything; the platform plugs in its own
+// ask (Authorizer). Core's defaults trust the local machine and allow everything, the platform plugs in its own
 // token check and permission model. The RPC interceptor authenticates every call, names its action and resource,
 // and asks the Authorizer before the handler runs.
 package access
@@ -38,7 +38,7 @@ type Resource struct {
 }
 
 // Authorizer decides whether a principal may take an action on a resource. A refusal carries a reason that is
-// safe to show the caller; an error means the decision could not be made.
+// safe to show the caller. An error means the decision could not be made.
 type Authorizer interface {
 	Check(ctx context.Context, p Principal, action string, r Resource) (allowed bool, reason string, err error)
 }
@@ -90,7 +90,7 @@ var (
 )
 
 // Register names the action of RPC procedures, as "/argus.settings.v1.SettingsService/Put" -> "settings.manage".
-// Domains register their procedures when their package loads; later registrations win.
+// Domains register their procedures when their package loads, later registrations win.
 func Register(byProcedure map[string]string) {
 	actionsMu.Lock()
 	defer actionsMu.Unlock()

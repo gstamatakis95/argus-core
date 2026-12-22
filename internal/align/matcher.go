@@ -167,13 +167,13 @@ type Candidate struct {
 }
 
 // Embedder is the optional sentence embedder. The Go build has none, so the matcher runs on names, glosses and
-// structure alone; Name is what the state records.
+// structure alone. Name is what the state records.
 type Embedder struct {
 	Name string
 }
 
 // NewEmbedder reads the align.embedder setting. none, off, empty and auto (which falls back silently when no
-// embedder is installed) give the lexical matcher; a named model cannot be loaded in this build.
+// embedder is installed) give the lexical matcher. A named model cannot be loaded in this build.
 func NewEmbedder(spec string) (Embedder, error) {
 	if strings.HasPrefix(spec, "m2v:") || strings.HasPrefix(spec, "st:") {
 		return Embedder{}, fmt.Errorf("cannot load the alignment embedder '%s': sentence embedders are not "+
@@ -545,7 +545,7 @@ type Matcher struct {
 	lead      map[[2]string]float64
 }
 
-// NewMatcher makes a matcher; vocabs limits it to some vocabularies (all when empty).
+// NewMatcher makes a matcher, vocabs limits it to some vocabularies (all when empty).
 func NewMatcher(o *registry.Ontology, ix *Index, vocabs []string, topK int) *Matcher {
 	if len(vocabs) == 0 {
 		vocabs = ix.Vocabs.Order
@@ -1008,7 +1008,7 @@ func (m *Matcher) inherit(c *registry.ClassDef, by *ByVocab) {
 }
 
 // Run matches the whole ontology: classes first, parents before children, so that structure can use what was
-// found above; then properties, which lean on the matches of their domain and range classes.
+// found above, then properties, which lean on the matches of their domain and range classes.
 func (m *Matcher) Run() map[string]*ByVocab {
 	o, out := m.o, map[string]*ByVocab{}
 	classes := o.ActiveClasses()

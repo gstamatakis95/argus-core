@@ -26,7 +26,7 @@ const (
 var ErrShapes = errors.New("shapes")
 
 // ErrTooMuch marks a validation that was stopped because it needs too many checks.
-var ErrTooMuch = errors.New("the validation needs too many checks; use fewer targets or simpler shapes")
+var ErrTooMuch = errors.New("the validation needs too many checks, use fewer targets or simpler shapes")
 
 // maxChecks bounds the constraint checks of one validation.
 const maxChecks = 5_000_000

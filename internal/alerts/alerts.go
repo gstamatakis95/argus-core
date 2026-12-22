@@ -2,8 +2,8 @@
 // alerts.py). Three things raise an alert:
 //
 //   - contradiction: a fact was retired because a newer source denies or replaces it, or two sources disagree and
-//     nobody can order them (an open contradiction review item that needs a decision);
-//   - expiry: a fact's stated end has passed, or will pass within a person's notice period;
+//     nobody can order them (an open contradiction review item that needs a decision).
+//   - expiry: a fact's stated end has passed, or will pass within a person's notice period.
 //   - change: something about an entity a person watches changed: a value was replaced, corrected, added or
 //     withdrawn, or the entity was renamed, moved to another class or merged.
 //
@@ -73,7 +73,7 @@ type sharedState struct {
 	seen map[scope.Scope]string
 }
 
-// Open makes the alerts domain over its database for one scope. Knowledge is required; a nil Team gets MemTeam.
+// Open makes the alerts domain over its database for one scope. Knowledge is required. A nil Team gets MemTeam.
 func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Alerts, error) {
 	st, err := store.Open(ctx, d, s, Tables...)
 	if err != nil {

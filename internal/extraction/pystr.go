@@ -128,7 +128,7 @@ type rx struct {
 	any, start, full *regexp2.Regexp
 }
 
-// compile builds a pattern; the flags are regexp2's (IgnoreCase, Multiline).
+// compile builds a pattern. The flags are regexp2's (IgnoreCase, Multiline).
 func compile(pat string, flags regexp2.RegexOptions) *rx {
 	return &rx{any: regexp2.MustCompile(pat, flags), start: regexp2.MustCompile(`\A(?:`+pat+`)`, flags),
 		full: regexp2.MustCompile(`\A(?:`+pat+`)\z`, flags)}

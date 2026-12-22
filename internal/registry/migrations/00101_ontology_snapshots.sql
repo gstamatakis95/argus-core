@@ -1,5 +1,5 @@
 -- Folded copies of the ontology, so that a read does not replay the op log. Every change writes the whole new
--- ontology; of the older copies only the anchors stay, for reads of old versions and past beliefs. All of it is
+-- ontology. Of the older copies only the anchors stay, for reads of old versions and past beliefs. All of it is
 -- derived from oplog: rows may be deleted at any time and are never copied with a namespace.
 
 -- +goose Up

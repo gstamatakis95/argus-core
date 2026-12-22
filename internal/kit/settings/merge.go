@@ -1,6 +1,6 @@
 // Package settings resolves the settings every feature reads, per namespace, in layers: built-in defaults, the
 // deployment's ARGUS_* settings, the tenant's, the namespace's stored settings and the request's overrides. Each
-// set field of a layer overrides the layers below it; unset fields never do. The request's overrides travel in
+// set field of a layer overrides the layers below it. Unset fields never do. The request's overrides travel in
 // the context (the RPC interceptor reads them from the Argus-Settings header).
 package settings
 
@@ -43,7 +43,7 @@ func mergeMsg(dst, src protoreflect.Message, prefix, layer string, sources map[s
 	})
 }
 
-// mergeMap merges map entries key by key; message values merge field by field.
+// mergeMap merges map entries key by key, message values merge field by field.
 func mergeMap(dst protoreflect.Message, fd protoreflect.FieldDescriptor, src protoreflect.Map, path, layer string,
 	sources map[string]string) {
 	out := dst.Mutable(fd).Map()

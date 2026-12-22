@@ -1,5 +1,5 @@
 // A second opinion on benchmark results from the judge model, a stronger model than the extractor, on two fixed
-// random samples of a run. False positives: the benchmark counted these predictions as wrong; does the whole source
+// random samples of a run. False positives: the benchmark counted these predictions as wrong. Does the whole source
 // support them? A high share means that the gold is incomplete or stricter than the text. Evidence: reading only what
 // was cited for a prediction, is the fact entailed?
 

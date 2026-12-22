@@ -1,7 +1,7 @@
 // The /temporal routes (lab/http/temporal.py and temporal_views.py): the queries that need more than one point of
 // the plane (history of one thing, ranges on either axis, what was learned in a window, the difference between two
 // points, the valid-by-transaction plane of one property, the structural checks) and the writes that are about
-// time itself. Python keeps one version log; here each domain keeps its own, so a read that names no kind merges
+// time itself. Python keeps one version log. Here each domain keeps its own, so a read that names no kind merges
 // the logs of the knowledge, registry, ingest and review domains.
 
 package rest
@@ -234,7 +234,7 @@ func (g *API) historyOf(c *call) (any, error) {
 	return map[string]any{"kind": c.path("kind"), "id": c.path("id"), "versions": lab.versions(vs, true)}, nil
 }
 
-// times normalises query parameters as instants; a bad one is a 400.
+// times normalises query parameters as instants. A bad one is a 400.
 func (c *call) times(names ...string) ([]string, error) {
 	out := make([]string, len(names))
 	for i, n := range names {
@@ -470,7 +470,7 @@ func (g *API) entityValidity(c *call) (any, error) {
 	return map[string]any{"id": id, "valid_from": nilIfEmpty(t[0]), "valid_to": nilIfEmpty(t[1])}, nil
 }
 
-// bodyTimes normalises instants given in a body; a bad one is a 400.
+// bodyTimes normalises instants given in a body. A bad one is a 400.
 func (c *call) bodyTimes(vs ...string) ([]string, error) {
 	out := make([]string, len(vs))
 	for i, v := range vs {
@@ -559,7 +559,7 @@ func (g *API) labelsOf(ctx context.Context) (*tlabels, error) {
 	return lab, nil
 }
 
-// ent is the name of an entity, following merges; nil when unknown.
+// ent is the name of an entity, following merges, nil when unknown.
 func (l *tlabels) ent(id any) any {
 	eid, _ := id.(string)
 	seen := map[string]bool{}

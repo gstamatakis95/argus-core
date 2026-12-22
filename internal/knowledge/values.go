@@ -88,7 +88,7 @@ func FindValues(text string) []Literal {
 	return out
 }
 
-// Normalize returns the datatype and canonical string of a raw value; datatype empty means detect it.
+// Normalize returns the datatype and canonical string of a raw value, datatype empty means detect it.
 func Normalize(raw any, datatype string) (string, string) {
 	s := strings.TrimSpace(pyStr(raw))
 	if dt, n, ok := normTyped(s, datatype); ok {
