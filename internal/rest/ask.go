@@ -7,8 +7,10 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/ask"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/hash"
@@ -24,15 +26,20 @@ func (g *API) askRoutes() {
 
 // writer is the model that words answers, nil when none is configured (only the built-in hash provider is).
 func (g *API) writer(ctx context.Context) port.Generator {
-	if g.D.Gen == nil || g.D.LLM == nil || !kset.LLMOn(ctx, "answer") {
+	if !g.D.modelFor(ctx, "answer") {
 		return nil
 	}
-	for _, p := range g.D.LLM.Gateway.Providers().GetProviders() {
-		if p.GetName() != hash.Name {
-			return g.D.Gen
-		}
+	return g.D.Gen
+}
+
+// modelFor says whether a model may take a step in the scope of the context: one is configured, and the step is on.
+func (d *Domains) modelFor(ctx context.Context, step string) bool {
+	if d.Gen == nil || d.LLM == nil || !kset.LLMOn(ctx, step) {
+		return false
 	}
-	return nil
+	return slices.ContainsFunc(d.LLM.Gateway.Providers().GetProviders(), func(p *gatewayv1.ProviderInfo) bool {
+		return p.GetName() != hash.Name
+	})
 }
 
 // asker binds the asker to the request's scope.

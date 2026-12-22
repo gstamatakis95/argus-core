@@ -13,6 +13,7 @@ import (
 	_ "github.com/gstamatakis95/argus-core/internal/adapters" // the databases a URL can name
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/align"
+	"github.com/gstamatakis95/argus-core/internal/answertests"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
@@ -65,6 +66,7 @@ type Domains struct {
 	Search     *search.Service
 	Alerts     *alerts.Alerts
 	Aligner    *align.Aligner
+	Tests      *answertests.Service
 	LLM        *llmgateway.Domain
 	Gen        port.Generator
 }
@@ -106,7 +108,7 @@ func Open(ctx context.Context, o Options) (*Domains, error) {
 func (d *Domains) openAll(ctx context.Context, o Options) error {
 	steps := []func(context.Context, Options) error{d.openOps, d.openSettings, d.openLLM, d.openCore,
 		d.openExtraction, d.openSearch, d.openRest, d.openReasoner,
-		d.openNamespaces}
+		d.openNamespaces, d.openAnswerTests}
 	for _, step := range steps {
 		if err := step(ctx, o); err != nil {
 			return err

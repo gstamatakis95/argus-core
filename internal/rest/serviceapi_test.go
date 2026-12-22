@@ -149,7 +149,7 @@ func TestHistoryRoutes(t *testing.T) {
 	l.want(strings.Count(ttl, "rev:status rev:") > 5, "current fact versions carry their review state")
 }
 
-// TestCorrectionRoutes covers retyping, merging, rules, questions and the calibrator.
+// TestCorrectionRoutes covers retyping, merging, rules and the calibrator.
 func TestCorrectionRoutes(t *testing.T) {
 	l := loaded(t)
 	acme := l.list("/entities", map[string]string{"q": "Acme"})[0]
@@ -166,12 +166,6 @@ func TestCorrectionRoutes(t *testing.T) {
 	rule := map[string]any{"kind": "forbid_type", "payload": map[string]any{"label": "thing"}, "reviewer": "dana"}
 	one, two := l.do(201, "POST", "/rules", nil, rule), l.do(201, "POST", "/rules", nil, rule)
 	l.want(string(one) == string(two), "the same rule twice is one rule")
-	l.want(len(l.list("/competency-questions", nil)) == 0, "questions at the start")
-	l.do(201, "POST", "/competency-questions", nil, map[string]any{"text": "Who is on Summit?",
-		"sparql": "SELECT ?s WHERE { ?s ?p ?o }", "expected": []string{"Acme"}})
-	l.do(422, "POST", "/competency-questions", nil, map[string]any{"text": "no query"})
-	qs := l.list("/competency-questions", nil)
-	l.want(len(qs) == 1 && qs[0]["status"] == "active" && len(qs[0]["expected"].([]any)) == 1, "questions %v", qs)
 	cal := l.obj("POST", "/review/calibrate", nil, nil)
 	l.want(cal["fitted"] == false && cal["weights"] == nil, "too few verdicts to fit: %v", cal)
 }

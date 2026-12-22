@@ -93,11 +93,6 @@ var LearnEvents = &store.Table{Name: "learn_events", Unversioned: true, Columns:
 var LearnState = &store.Table{Name: "learn_state", Key: "key", Unversioned: true, Columns: store.Cols(
 	"key", store.Text, "value", store.JSON, "created_at", store.Stamp)}
 
-// Questions are the competency questions: what people need to ask of the knowledge, each with the query for it.
-var Questions = &store.Table{Name: "competency_questions", Defaults: store.Row{"status": "active"},
-	Columns: store.Cols(
-		"id", store.Text, "text", store.Text, "sparql", store.Text, "expected", store.JSON, "status", store.Text)}
-
 // Suggestions are what agents suggest over the agent tools, waiting for a person's yes or no.
 var Suggestions = &store.Table{Name: "fact_suggestions", IDPrefix: "sug", Index: []string{"status", "signature"},
 	Defaults: store.Row{"times": 1}, Columns: store.Cols(
@@ -108,7 +103,7 @@ var Suggestions = &store.Table{Name: "fact_suggestions", IDPrefix: "sug", Index:
 
 // Tables lists every table of the schema.
 var Tables = []*store.Table{Items, Rules, ReviewTags, Members, Comments, Assignments, Owners, Notifications,
-	Proposals, Events, LearnEvents, LearnState, SavedViews, Questions, Suggestions}
+	Proposals, Events, LearnEvents, LearnState, SavedViews, Suggestions}
 
 // CorrectionCost is what each kind of correction costs a reviewer, in the evaluation's weighted edit cost.
 var CorrectionCost = map[string]int{"accept": 0, "rename": 1, "edit_definition": 1, "retype": 2, "redomain": 2,

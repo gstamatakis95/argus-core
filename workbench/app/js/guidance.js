@@ -1,5 +1,4 @@
-// Guidance: what the service has learned from people, plain-language edits, and the questions the
-// ontology is expected to answer.
+// Guidance: what the service has learned from people, and plain-language edits.
 import { html, useState, api, act, reviewer, useData, Loading, when, plural, href, toast } from "./ui.js";
 
 const GROUP = { forbid_type: "Schema", forbid_property: "Schema", force_parent: "Schema", rejected_op: "Schema", must_link: "Names", cannot_link: "Names", type_example: "Names", forbid_entity: "Names",
@@ -37,25 +36,8 @@ function Rules() {
           <button class="btn sm quiet" onClick=${() => confirm("Forget this rule? The agents may repeat the mistake it prevents.") && act(() => api(`/rules/${r.id}`, { method: "DELETE" }), "Forgot the rule")}>Forget</button></div>`)}</div>`)}</div>`; }}<//></section>`;
 }
 
-function Questions() {
-  const state = useData(() => api("/competency-questions"), []);
-  const [results, setResults] = useState(null), [adding, setAdding] = useState(false), [text, setText] = useState(""), [sparql, setSparql] = useState("");
-  const run = async () => { const r = await act(() => api("/competency-questions/run", { method: "POST" })); if (r) setResults(Object.fromEntries(r.map(x => [x.id, x]))); };
-  const add = async () => { const r = await act(() => api("/competency-questions", { method: "POST", body: { text, sparql } }), "Added the question"); if (r) { setAdding(false); setText(""); setSparql(""); } };
-  return html`<section class="panel"><header><h2 class="grow">Questions the ontology should answer</h2>
-      <button class="btn sm" onClick=${() => setAdding(!adding)}>Add question</button><button class="btn sm" onClick=${run}>Run all</button></header>
-    <div class="body stack">
-      ${adding && html`<div class="editor" style="margin:0"><label>Question<input class="field" value=${text} placeholder="Which accounts are on the Summit plan?" onInput=${e => setText(e.target.value)}/></label>
-        <label>SPARQL that answers it<textarea class="field" style="font-family:ui-monospace,monospace;font-size:13px" value=${sparql} onInput=${e => setSparql(e.target.value)}></textarea></label>
-        <div class="row"><button class="btn primary sm" disabled=${!text.trim() || !sparql.trim()} onClick=${add}>Save question</button></div></div>`}
-      <${Loading} state=${state}>${qs => qs.length ? qs.map(q => { const r = results && results[q.id]; return html`<div style="padding:5px 0;border-bottom:1px solid var(--line-2)"><b>${q.text}</b>
-          ${r && html`<div class="small ${r.runs ? "dim" : "err"}">${r.runs ? (r.answers.length ? `${plural(r.answers.length, "answer")}: ${r.answers.slice(0, 6).join("; ")}${r.answers.length > 6 ? " and more" : ""}` : "No answer in the current data") : "Does not run: " + r.error}</div>`}</div>`; })
-        : html`<div class="empty" style="padding:4px 0"><b>No questions yet</b>Write down what people need to ask of this knowledge, with a query. Running them after each change shows whether the ontology still serves its purpose.</div>`}<//>
-    </div></section>`;
-}
-
 export function GuidanceView() {
   return html`<div>
-    <div class="page-head"><div><h1>Guidance</h1><p class="lede">How you steer the agents beyond fixing single items: ask for edits in plain words, see and prune what they learned from your corrections, and keep the questions the ontology must answer.</p></div></div>
-    <div class="stack" style="max-width:900px;gap:18px"><${Curator}/><${Rules}/><${Questions}/></div></div>`;
+    <div class="page-head"><div><h1>Guidance</h1><p class="lede">How you steer the agents beyond fixing single items: ask for edits in plain words, and see and prune what they learned from your corrections.</p></div></div>
+    <div class="stack" style="max-width:900px;gap:18px"><${Curator}/><${Rules}/></div></div>`;
 }
