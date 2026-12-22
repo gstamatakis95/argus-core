@@ -76,7 +76,15 @@ func DefaultModelConfig() ModelConfig {
 type answerCache struct {
 	mu       sync.Mutex
 	done     map[string]map[string]any
-	inflight map[string]chan struct{}
+	inflight map[string]*flight
+}
+
+// flight is a request under way. When done is closed, out is its answer (nil when the model gave no usable one), and
+// failed says that there is none because the request itself failed.
+type flight struct {
+	done   chan struct{}
+	out    map[string]any
+	failed bool
 }
 
 // modelState is what the readings of one model backend count together.
@@ -100,7 +108,7 @@ type Model struct {
 // NewModel makes a model backend over the LLM port.
 func NewModel(gen llmgateway.Generator, cfg ModelConfig) *Model {
 	return &Model{gen: gen, cfg: cfg, h: NewHeuristic(), st: &modelState{timeStats: map[string]int{}},
-		ans: &answerCache{done: map[string]map[string]any{}, inflight: map[string]chan struct{}{}}}
+		ans: &answerCache{done: map[string]map[string]any{}, inflight: map[string]*flight{}}}
 }
 
 // Again is the same backend with counters of its own. It shares the answers, so a prompt asked before costs nothing,
@@ -133,6 +141,13 @@ func (b *Model) Failures() []map[string]any {
 	return append([]map[string]any(nil), b.st.failures...)
 }
 
+// failed counts one answer that cannot be used.
+func (b *Model) failed(step, why string) {
+	b.st.mu.Lock()
+	defer b.st.mu.Unlock()
+	b.st.failures = append(b.st.failures, map[string]any{"step": step, "stop_reason": why})
+}
+
 // TimeStats counts the valid times the model gave: kept, or dropped and why.
 func (b *Model) TimeStats() map[string]int {
 	b.st.mu.Lock()
@@ -142,6 +157,21 @@ func (b *Model) TimeStats() map[string]int {
 		out[k] = v
 	}
 	return out
+}
+
+// tell adds the answers that could not be used, and what became of the valid times, to a run's statistics.
+func (b *Model) tell(stats map[string]any) {
+	bad := map[string]any{}
+	for _, f := range b.Failures() {
+		k := fmt.Sprint(f["step"], ": ", f["stop_reason"])
+		bad[k] = int(fnum(bad, k, 0)) + 1
+	}
+	if len(bad) > 0 {
+		stats["model_failures"] = bad
+	}
+	if t := b.TimeStats(); len(t) > 0 {
+		stats["valid_times"] = toMap(t)
+	}
 }
 
 // NeedsLexiconPasses is false: a model names types in its own words.
@@ -191,48 +221,63 @@ func (b *Model) call(ctx context.Context, step, system, user string, sample int,
 	map[string]any, error) {
 	spec := llmgateway.Resolve(ctx, step, b.cfg.Models)
 	k := b.key(step, spec, system, user, sample)
-	if v, done := b.await(k, step); done {
-		return v, nil
+	v, mine, err := b.await(ctx, k, step)
+	if err != nil || mine == nil {
+		return v, err
 	}
+	mine.failed = true
 	defer func() {
 		b.ans.mu.Lock()
-		close(b.ans.inflight[k])
+		defer b.ans.mu.Unlock()
+		if mine.out != nil {
+			b.ans.done[k] = mine.out
+		}
 		delete(b.ans.inflight, k)
-		b.ans.mu.Unlock()
+		close(mine.done)
 	}()
 	out, err := b.request(ctx, step, spec, system, user, schema)
-	if err != nil || out == nil {
+	if err != nil {
 		return nil, err
 	}
-	b.ans.mu.Lock()
-	b.ans.done[k] = out
-	b.ans.mu.Unlock()
+	mine.out, mine.failed = out, false
 	return out, nil
 }
 
-// await returns the answer to a prompt when there is one, or waits for the thread that asks it; when nobody
-// asks it yet, the caller claims it (done is false) and must release it.
-func (b *Model) await(k, step string) (map[string]any, bool) {
-	b.ans.mu.Lock()
-	if v, ok := b.ans.done[k]; ok {
+// await returns the answer to a prompt when there is one, or waits for the thread that asks it. When nobody asks it, or
+// the request of the one who did failed, the caller gets the flight to fly and must close it.
+func (b *Model) await(ctx context.Context, k, step string) (map[string]any, *flight, error) {
+	for {
+		b.ans.mu.Lock()
+		v, ok := b.ans.done[k]
+		f := b.ans.inflight[k]
+		if !ok && f == nil {
+			f = &flight{done: make(chan struct{})}
+			b.ans.inflight[k] = f
+			b.ans.mu.Unlock()
+			return nil, f, nil
+		}
 		b.ans.mu.Unlock()
-		b.st.mu.Lock()
-		b.st.usage.CacheHits++
-		b.st.mu.Unlock()
-		telemetry.Count("argus.llm.cache_hits", 1, map[string]string{"step": step})
-		return v, true
+		if ok {
+			b.hit(step)
+			return v, nil, nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, nil, ctx.Err()
+		case <-f.done:
+		}
+		if !f.failed {
+			return f.out, nil, nil
+		}
 	}
-	w, busy := b.ans.inflight[k]
-	if !busy {
-		b.ans.inflight[k] = make(chan struct{})
-		b.ans.mu.Unlock()
-		return nil, false
-	}
-	b.ans.mu.Unlock()
-	<-w
-	b.ans.mu.Lock()
-	defer b.ans.mu.Unlock()
-	return b.ans.done[k], true
+}
+
+// hit counts an answer that was there already.
+func (b *Model) hit(step string) {
+	b.st.mu.Lock()
+	b.st.usage.CacheHits++
+	b.st.mu.Unlock()
+	telemetry.Count("argus.llm.cache_hits", 1, map[string]string{"step": step})
 }
 
 // request sends one structured request to the LLM port.

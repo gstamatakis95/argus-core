@@ -64,8 +64,10 @@ type TypeHint struct {
 	End   int    `json:"end"`
 }
 
-// Extraction is what a backend read from one chunk.
+// Extraction is what a backend read from one chunk. Failed says that it gave no usable answer, which is not the same
+// as a chunk that says nothing.
 type Extraction struct {
+	Failed   bool
 	Mentions []Mention
 	Facts    []*RawFact
 	Hints    []TypeHint
