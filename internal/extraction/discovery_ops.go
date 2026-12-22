@@ -4,6 +4,7 @@
 package extraction
 
 import (
+	"context"
 	"math"
 	"sort"
 	"strings"
@@ -44,14 +45,14 @@ func (b *opsBuilder) emit(op registry.Op, c float64, support int, ev []evRow) {
 }
 
 // Ops turns the clusters and properties into ops against the ontology.
-func (d *Discovery) Ops(o *registry.Ontology) []proposed {
+func (d *Discovery) Ops(ctx context.Context, o *registry.Ontology) []proposed {
 	b := &opsBuilder{}
 	ids := map[string]string{}
 	for _, k := range d.clOrder {
 		if c := d.cl[k]; c.bound != "" {
 			ids[k] = c.bound
 		} else {
-			ids[k] = textutil.NewID("cls")
+			ids[k] = textutil.NewIDIn(ctx, "cls")
 		}
 	}
 	order := append([]string(nil), d.clOrder...)
@@ -73,7 +74,7 @@ func (d *Discovery) Ops(o *registry.Ontology) []proposed {
 		return props[i].label < props[j].label
 	})
 	for _, p := range props {
-		d.propOps(b, o, p, ids)
+		d.propOps(ctx, b, o, p, ids)
 	}
 	d.disjointOps(b, o, ids)
 	return b.ops
@@ -114,7 +115,7 @@ func (d *Discovery) classOps(b *opsBuilder, o *registry.Ontology, k string, ids 
 }
 
 // propOps proposes one property, or aliases for the property it is bound to.
-func (d *Discovery) propOps(b *opsBuilder, o *registry.Ontology, p *prop, ids map[string]string) {
+func (d *Discovery) propOps(ctx context.Context, b *opsBuilder, o *registry.Ontology, p *prop, ids map[string]string) {
 	n := len(p.pairs)
 	if p.bound != "" {
 		cur := o.Properties[p.bound]
@@ -145,7 +146,7 @@ func (d *Discovery) propOps(b *opsBuilder, o *registry.Ontology, p *prop, ids ma
 	if !okD || (p.kind == "object" && !okR) {
 		return
 	}
-	pid := textutil.NewID("prp")
+	pid := textutil.NewIDIn(ctx, "prp")
 	op := registry.Op{"op": "add_property", "id": pid, "kind": p.kind, "label": p.label, "definition": p.definition,
 		"aliases": strsAny(p.aliases), "domain": dom, "cardinality": p.cardinality, "range": p.datatype}
 	if p.kind == "object" {

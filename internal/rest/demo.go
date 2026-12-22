@@ -24,7 +24,7 @@ import (
 
 // DemoOptions say what the demo seeds.
 type DemoOptions struct {
-	GoldDir  string // the folder of the gold sets (data/gold)
+	GoldDir  string // the folder of the gold sets (benchmarks/gold)
 	Domain   string // saas_support, insurance_claims, knowledge or temporal
 	Alerts   bool   // also seed the alerts demo
 	Backdate bool   // temporal only: learn each call the day after it took place

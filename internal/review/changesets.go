@@ -136,7 +136,7 @@ func (c *csReview) decide(ctx context.Context, row store.Row, d OpDecision, reje
 		if err := c.rulesFromEdit(ctx, op, edited); err != nil {
 			return err
 		}
-		fixes = editOps(op, edited)
+		fixes = editOps(ctx, op, edited)
 		if _, err := c.reg.St.Update(ctx, registry.ChangeOps, expr.Eq("id", id), "", store.Row{
 			"note": nullStr(d.Note), "op": edited, "reason": editKind(op, edited)}); err != nil {
 			return err
@@ -412,7 +412,7 @@ func editKind(before, after registry.Op) string {
 }
 
 // editOps are the person's ops that turn an applied agent op into its edited form, keeping the element id.
-func editOps(before, after registry.Op) []registry.Op {
+func editOps(ctx context.Context, before, after registry.Op) []registry.Op {
 	k, t := registry.Kind(before), strOf(before, "id")
 	if k != "add_class" && k != "add_property" {
 		return nil
@@ -422,7 +422,7 @@ func editOps(before, after registry.Op) []registry.Op {
 		for key, v := range after {
 			n[key] = v
 		}
-		n["id"] = textutil.NewID("prp")
+		n["id"] = textutil.NewIDIn(ctx, "prp")
 		return []registry.Op{{"op": "deprecate", "target": t}, n}
 	}
 	var out []registry.Op

@@ -29,7 +29,7 @@ func (s *Store) InsertMany(ctx context.Context, t *Table, rows []Row) error {
 	if err := writable(ctx); err != nil {
 		return err
 	}
-	cols := s.fillNew(t, rows)
+	cols := s.fillNew(ctx, t, rows)
 	return s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
 		stored, err := tx.Insert(ctx, t.Spec(), cols, rows)
 		if err != nil {
@@ -49,11 +49,11 @@ func (s *Store) InsertMany(ctx context.Context, t *Table, rows []Row) error {
 
 // fillNew gives rows an id, created_at and the table's defaults where they are missing, and returns the union of
 // their columns.
-func (s *Store) fillNew(t *Table, rows []Row) []string {
+func (s *Store) fillNew(ctx context.Context, t *Table, rows []Row) []string {
 	seen := map[string]bool{}
 	for _, r := range rows {
 		if t.Has("id") && !t.Serial && r["id"] == nil {
-			r["id"] = textutil.NewID(t.prefix())
+			r["id"] = textutil.NewIDIn(ctx, t.prefix())
 		}
 		if t.Has("created_at") && r["created_at"] == nil {
 			r["created_at"] = Now()

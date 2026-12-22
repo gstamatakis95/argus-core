@@ -787,7 +787,7 @@ func SchemaOfViews(views []*Discovery, p Params) *registry.Ontology {
 	mg := mergeViews(views, 0)
 	d := &Discovery{p: p, cl: mg.cl, clOrder: mg.clOrder, parent: mg.parent, props: mg.props, surface: mg.surface}
 	o := registry.New()
-	for _, it := range d.Ops(o) {
+	for _, it := range d.Ops(context.Background(), o) {
 		_, _ = o.Apply(it.op, "agent")
 	}
 	return o

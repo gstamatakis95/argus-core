@@ -1,0 +1,3012 @@
+{
+ "ablations": {
+  "baseline": {
+   "attribute_f1": 0.875,
+   "auto_commit_n": 123,
+   "auto_commit_precision": 1,
+   "class_f1": 0.9167,
+   "cq_coverage": 0.7368,
+   "relation_f1_typed": 0.7692,
+   "review_queue_n": 0,
+   "taxonomic_f1": 1,
+   "triple_f1": 0.9664,
+   "triple_p": 0.9664,
+   "triple_r": 0.9664
+  },
+  "commit_threshold_0.6": {
+   "attribute_f1": 0.875,
+   "auto_commit_n": 123,
+   "auto_commit_precision": 1,
+   "class_f1": 0.9167,
+   "cq_coverage": 0.7368,
+   "relation_f1_typed": 0.7692,
+   "review_queue_n": 0,
+   "taxonomic_f1": 1,
+   "triple_f1": 0.9664,
+   "triple_p": 0.9664,
+   "triple_r": 0.9664
+  },
+  "commit_threshold_0.9": {
+   "attribute_f1": 0.875,
+   "auto_commit_n": 96,
+   "auto_commit_precision": 1,
+   "class_f1": 0.9167,
+   "cq_coverage": 0.7368,
+   "relation_f1_typed": 0.7692,
+   "review_queue_n": 27,
+   "taxonomic_f1": 1,
+   "triple_f1": 0.9664,
+   "triple_p": 0.9664,
+   "triple_r": 0.9664
+  },
+  "discovery_low_support": {
+   "attribute_f1": 0.875,
+   "auto_commit_n": 122,
+   "auto_commit_precision": 1,
+   "class_f1": 0.9167,
+   "cq_coverage": 1,
+   "relation_f1_typed": 0.7778,
+   "review_queue_n": 0,
+   "taxonomic_f1": 1,
+   "triple_f1": 0.954,
+   "triple_p": 0.95,
+   "triple_r": 0.958
+  },
+  "discovery_single_pass": {
+   "attribute_f1": 0.875,
+   "auto_commit_n": 114,
+   "auto_commit_precision": 1,
+   "class_f1": 0.9167,
+   "cq_coverage": 0.7368,
+   "relation_f1_typed": 0.7692,
+   "review_queue_n": 0,
+   "taxonomic_f1": 1,
+   "triple_f1": 0.9258,
+   "triple_p": 0.9636,
+   "triple_r": 0.8908
+  }
+ },
+ "domain": "insurance_claims",
+ "end_to_end": {
+  "alignment": {
+   "alpha": 0.5,
+   "embedder": "hash-ngram-v1-1024",
+   "pairs": {
+    "attribute": {
+     "prp_0c4a76bb09d4b08b": {
+      "gold": "claimStatus",
+      "inverse": false,
+      "sim": 1
+     },
+     "prp_1e7040951add6c0f": {
+      "gold": "claimAmount",
+      "inverse": false,
+      "sim": 1
+     },
+     "prp_62482b6407353a08": {
+      "gold": "rating",
+      "inverse": false,
+      "sim": 1
+     },
+     "prp_6a8b62a2a3f5aa0a": {
+      "gold": "phEmail",
+      "inverse": false,
+      "sim": 1
+     },
+     "prp_73d505625318653b": {
+      "gold": "deductible",
+      "inverse": false,
+      "sim": 1
+     },
+     "prp_851abaa1b846a5bb": {
+      "gold": "premium",
+      "inverse": false,
+      "sim": 0.9722
+     },
+     "prp_f449e42be587cf51": {
+      "gold": "expiryDate",
+      "inverse": false,
+      "sim": 1
+     }
+    },
+    "class": {
+     "cls_06303ca7d71ebb62": {
+      "gold": "Adjuster",
+      "inverse": false,
+      "sim": 1
+     },
+     "cls_2c55e5c23b518e82": {
+      "gold": "Coverage",
+      "inverse": false,
+      "sim": 1
+     },
+     "cls_5916e12126f0faae": {
+      "gold": "Vendor",
+      "inverse": false,
+      "sim": 1
+     },
+     "cls_7bf8866f6104823f": {
+      "gold": "HomePolicy",
+      "inverse": false,
+      "sim": 0.8125
+     },
+     "cls_97daabaaf44f4797": {
+      "gold": "Contractor",
+      "inverse": false,
+      "sim": 0.75
+     },
+     "cls_a87c44b2c127401d": {
+      "gold": "AutoPolicy",
+      "inverse": false,
+      "sim": 0.95
+     },
+     "cls_a8f6a3d75dbe7ccf": {
+      "gold": "Claim",
+      "inverse": false,
+      "sim": 1
+     },
+     "cls_ba3d89eb8dc86913": {
+      "gold": "Party",
+      "inverse": false,
+      "sim": 1
+     },
+     "cls_bde8dfaf7402cb2b": {
+      "gold": "Policyholder",
+      "inverse": false,
+      "sim": 1
+     },
+     "cls_be8e7878bed4cb36": {
+      "gold": "Office",
+      "inverse": false,
+      "sim": 0.75
+     },
+     "cls_d7f9aacbd5532100": {
+      "gold": "Policy",
+      "inverse": false,
+      "sim": 1
+     }
+    },
+    "relation": {
+     "prp_227d6fabf14130b3": {
+      "gold": "invokes",
+      "inverse": false,
+      "sim": 1
+     },
+     "prp_445a1d8604cf293e": {
+      "gold": "filedUnder",
+      "inverse": false,
+      "sim": 1
+     },
+     "prp_c578bea3c7657552": {
+      "gold": "heldBy",
+      "inverse": false,
+      "sim": 1
+     },
+     "prp_ca672accb8aefa98": {
+      "gold": "handledBy",
+      "inverse": false,
+      "sim": 1
+     },
+     "prp_ed766329bfa81393": {
+      "gold": "includes",
+      "inverse": false,
+      "sim": 1
+     }
+    }
+   },
+   "theta": 0.5
+  },
+  "competency": {
+   "coverage": 0.7368,
+   "mean_answer_f1": 0.7368,
+   "n_questions": 19,
+   "questions": [
+    {
+     "answer_f1": 1,
+     "bound": "AutoPolicy:AP-9096",
+     "correct": true,
+     "n_expected": 3,
+     "n_returned": 3,
+     "question": "Which claims were filed under a policy?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": "AutoPolicy:AP-450",
+     "correct": true,
+     "n_expected": 1,
+     "n_returned": 1,
+     "question": "Which claims were filed under a policy?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": "HomePolicy:HP-3342",
+     "correct": true,
+     "n_expected": 2,
+     "n_returned": 2,
+     "question": "Which claims were filed under a policy?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": "Policyholder:Kofi Rahimi",
+     "correct": true,
+     "n_expected": 3,
+     "n_returned": 3,
+     "question": "Who handles the claims of a policyholder?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": "AutoPolicy:AP-425",
+     "correct": true,
+     "n_expected": 2,
+     "n_returned": 2,
+     "question": "Which coverages does a policy include?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": "AutoPolicy:AP-2857",
+     "correct": true,
+     "n_expected": 1,
+     "n_returned": 1,
+     "question": "Which coverages does a policy include?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": "AutoPolicy:AP-8285",
+     "correct": true,
+     "n_expected": 1,
+     "n_returned": 1,
+     "question": "Which coverages does a policy include?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": null,
+     "correct": true,
+     "n_expected": 3,
+     "n_returned": 3,
+     "question": "Which claims are open?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 0,
+     "bound": "Claim:CLM-1263",
+     "correct": false,
+     "n_expected": 1,
+     "n_returned": 0,
+     "question": "Which vendor repairs a claim?",
+     "rewritable": false
+    },
+    {
+     "answer_f1": 0,
+     "bound": "Office:Leeds",
+     "correct": false,
+     "n_expected": 1,
+     "n_returned": 0,
+     "question": "Which adjusters work at an office?",
+     "rewritable": false
+    },
+    {
+     "answer_f1": 0,
+     "bound": "Office:Porto",
+     "correct": false,
+     "n_expected": 2,
+     "n_returned": 0,
+     "question": "Which adjusters work at an office?",
+     "rewritable": false
+    },
+    {
+     "answer_f1": 0,
+     "bound": "Office:Graz",
+     "correct": false,
+     "n_expected": 2,
+     "n_returned": 0,
+     "question": "Which adjusters work at an office?",
+     "rewritable": false
+    },
+    {
+     "answer_f1": 0,
+     "bound": "Office:Tampere",
+     "correct": false,
+     "n_expected": 1,
+     "n_returned": 0,
+     "question": "Which adjusters work at an office?",
+     "rewritable": false
+    },
+    {
+     "answer_f1": 1,
+     "bound": "Claim:CLM-2836",
+     "correct": true,
+     "n_expected": 1,
+     "n_returned": 1,
+     "question": "What is the claim amount of a claim?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": "Claim:CLM-3549",
+     "correct": true,
+     "n_expected": 1,
+     "n_returned": 1,
+     "question": "What is the claim amount of a claim?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": null,
+     "correct": true,
+     "n_expected": 18,
+     "n_returned": 18,
+     "question": "Which policies do we know?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": null,
+     "correct": true,
+     "n_expected": 6,
+     "n_returned": 6,
+     "question": "Which parties are adjusters?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": "Policyholder:Bruno Lindqvist",
+     "correct": true,
+     "n_expected": 1,
+     "n_returned": 1,
+     "question": "Which policies does a policyholder hold?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": "Policyholder:Owen Okafor",
+     "correct": true,
+     "n_expected": 3,
+     "n_returned": 3,
+     "question": "Which policies does a policyholder hold?",
+     "rewritable": true
+    }
+   ],
+   "rewritable": 0.7368
+  },
+  "counts": {
+   "assertions": 233,
+   "classes": 12,
+   "entities": 76,
+   "eval_docs": 15,
+   "properties": 14,
+   "train_docs": 44
+  },
+  "runs": {
+   "discovery": {
+    "applied": 30,
+    "backend": "heuristic-v1",
+    "changeset_id": "cha_11581244bdd54561",
+    "documents": 44,
+    "dropped_ungrounded": 0,
+    "facts_seen": 427,
+    "invalid": 0,
+    "lock_conflicts": 0,
+    "ops": 30,
+    "version": "0.1.0"
+   },
+   "population_eval": {
+    "backend": "heuristic-v1",
+    "committed": 23,
+    "dropped_ungrounded": 0,
+    "duplicates_merged": 0,
+    "entities_created": 3,
+    "flagged": -1,
+    "ontology_version": "0.1.0",
+    "support_added": 104,
+    "type_conflicts": 2,
+    "unmapped_facts": 26
+   },
+   "population_train": {
+    "backend": "heuristic-v1",
+    "committed": 209,
+    "dropped_ungrounded": 0,
+    "duplicates_merged": 0,
+    "entities_created": 73,
+    "flagged": 3,
+    "ontology_version": "0.1.0",
+    "queued": 1,
+    "retyped": 7,
+    "support_added": 145,
+    "type_conflicts": 3,
+    "types_inferred": 31,
+    "unmapped_facts": 72,
+    "violations_queued": 1
+   }
+  },
+  "t1_schema": {
+   "attribute": {
+    "continuous": {
+     "f1": 0.8715,
+     "n_gold": 8,
+     "n_pred": 8,
+     "p": 0.8715,
+     "r": 0.8715,
+     "tp": 6.9722
+    },
+    "fuzzy": {
+     "f1": 0.875,
+     "n_gold": 8,
+     "n_pred": 8,
+     "p": 0.875,
+     "r": 0.875,
+     "tp": 7
+    },
+    "inverse_matched": 0,
+    "label_exact_on_matched": 1,
+    "strict": {
+     "f1": 0.875,
+     "n_gold": 8,
+     "n_pred": 8,
+     "p": 0.875,
+     "r": 0.875,
+     "tp": 7
+    },
+    "typed": {
+     "f1": 0.875,
+     "n_gold": 8,
+     "n_pred": 8,
+     "p": 0.875,
+     "r": 0.875,
+     "tp": 7
+    }
+   },
+   "class": {
+    "continuous": {
+     "f1": 0.8552,
+     "n_gold": 12,
+     "n_pred": 12,
+     "p": 0.8552,
+     "r": 0.8552,
+     "tp": 10.2625
+    },
+    "fuzzy": {
+     "f1": 0.9167,
+     "n_gold": 12,
+     "n_pred": 12,
+     "p": 0.9167,
+     "r": 0.9167,
+     "tp": 11
+    },
+    "label_exact_on_matched": 0.9091,
+    "strict": {
+     "f1": 0.9167,
+     "n_gold": 12,
+     "n_pred": 12,
+     "p": 0.9167,
+     "r": 0.9167,
+     "tp": 11
+    }
+   },
+   "competency_coverage": 0.7368,
+   "relation": {
+    "continuous": {
+     "f1": 0.7692,
+     "n_gold": 7,
+     "n_pred": 6,
+     "p": 0.8333,
+     "r": 0.7143,
+     "tp": 5
+    },
+    "fuzzy": {
+     "f1": 0.7692,
+     "n_gold": 7,
+     "n_pred": 6,
+     "p": 0.8333,
+     "r": 0.7143,
+     "tp": 5
+    },
+    "inverse_matched": 0,
+    "label_exact_on_matched": 0.2,
+    "strict": {
+     "f1": 0.1538,
+     "n_gold": 7,
+     "n_pred": 6,
+     "p": 0.1667,
+     "r": 0.1429,
+     "tp": 1
+    },
+    "typed": {
+     "f1": 0.7692,
+     "n_gold": 7,
+     "n_pred": 6,
+     "p": 0.8333,
+     "r": 0.7143,
+     "tp": 5
+    }
+   },
+   "structure": {
+    "multi_parent_rate": 0,
+    "orphan_rate": 0,
+    "properties_without_definition": 0,
+    "redundant_pairs": 0,
+    "synonym_recall": 0.6364
+   },
+   "taxonomy": {
+    "branching_error": 0,
+    "depth_error": 0,
+    "edge": {
+     "f1": 0.8333,
+     "n_gold": 6,
+     "n_pred": 6,
+     "p": 0.8333,
+     "r": 0.8333,
+     "tp": 5
+    },
+    "gold_shape": {
+     "mean_branching": 2,
+     "mean_depth": 0.5
+    },
+    "motif_distance": 0,
+    "pred_shape": {
+     "mean_branching": 2,
+     "mean_depth": 0.5
+    },
+    "tf": 1,
+    "tf_prime": 0.9565,
+    "tp": 1,
+    "tr": 1
+   }
+  },
+  "t2_instances": {
+   "assertion_status": {
+    "accuracy": 0.984,
+    "false_assert_rate": 0,
+    "n": 125
+   },
+   "attributes": {
+    "exact_recall": 0.971,
+    "tolerant_recall": 0.971
+   },
+   "confidence": {
+    "auto_commit": {
+     "n": 123,
+     "precision": 1,
+     "wilson_lower_95": 0.9697
+    },
+    "available": {
+     "n": 123,
+     "precision": 1,
+     "share_of_all_facts": 1
+    },
+    "calibration": {
+     "bins": [
+      {
+       "accuracy": 1,
+       "confidence": 0.8532,
+       "hi": 0.9,
+       "lo": 0.8,
+       "n": 27
+      },
+      {
+       "accuracy": 1,
+       "confidence": 0.9465,
+       "hi": 1,
+       "lo": 0.9,
+       "n": 96
+      }
+     ],
+     "ece": 0.074
+    },
+    "review_queue": {
+     "flagged_but_available": 0,
+     "held": 0,
+     "n": 0,
+     "share_needing_change": null
+    }
+   },
+   "conformance": {
+    "relation_level": 1,
+    "typed": 0.9957
+   },
+   "entity_linking": {
+    "inkb": {
+     "f1": 0.9927,
+     "n_gold": 206,
+     "n_pred": 203,
+     "p": 1,
+     "r": 0.9854,
+     "tp": 203
+    },
+    "nil": {
+     "f1": 1,
+     "n_gold": 4,
+     "n_pred": 4,
+     "p": 1,
+     "r": 1,
+     "tp": 4
+    }
+   },
+   "entity_resolution": {
+    "b_cubed": {
+     "f1": 0.9875,
+     "p": 1,
+     "r": 0.9752
+    },
+    "ceaf_e": {
+     "f1": 0.9691,
+     "p": 0.9436,
+     "r": 0.996
+    },
+    "conll_f1": 0.9823,
+    "false_merge_rate_high_stakes": 0,
+    "high_stakes_entities": 34,
+    "muc": {
+     "f1": 0.9903,
+     "p": 1,
+     "r": 0.9808
+    }
+   },
+   "errors": {
+    "false_negative": [
+     {
+      "doc": "call-002",
+      "triple": [
+       "AutoPolicy:AP-1001",
+       "expiryDate",
+       "2027-10-19"
+      ]
+     },
+     {
+      "doc": "page-brief-03",
+      "triple": [
+       "Adjuster:Farah Jansen",
+       "worksAt",
+       "Office:Porto"
+      ]
+     },
+     {
+      "doc": "page-brief-03",
+      "triple": [
+       "Claim:CLM-3935",
+       "lossDate",
+       "2026-11-25"
+      ]
+     },
+     {
+      "doc": "page-brief-11",
+      "triple": [
+       "AutoPolicy:AP-1001",
+       "heldBy",
+       "Policyholder:Ingrid Whitfield"
+      ]
+     }
+    ],
+    "false_positive": [
+     {
+      "doc": "call-028",
+      "quote": "From what I can see, HP-8949 excludes the Flood coverage.",
+      "triple": [
+       "HomePolicy:HP-8949",
+       "?excludes",
+       "Coverage:Flood"
+      ]
+     },
+     {
+      "doc": "call-035",
+      "quote": "HP-9399 excludes the Liability cover type.",
+      "triple": [
+       "HomePolicy:HP-9399",
+       "?excludes",
+       "Coverage:Liability"
+      ]
+     },
+     {
+      "doc": "call-047",
+      "quote": "Yeah, it excludes the Liability coverage.",
+      "triple": [
+       "AutoPolicy:AP-425",
+       "?excludes",
+       "Coverage:Liability"
+      ]
+     },
+     {
+      "doc": "page-brief-10",
+      "quote": "HP-8949 excludes the Theft cover type.",
+      "triple": [
+       "HomePolicy:HP-8949",
+       "?excludes",
+       "Coverage:Theft"
+      ]
+     }
+    ]
+   },
+   "grounding": {
+    "hallucination_rate": 0,
+    "hallucination_split": {},
+    "n_cited_spans": 123,
+    "n_facts": 123,
+    "note": "exact on synthetic gold (span entailment is known) for facts whose property aligns to gold; facts of unaligned properties are counted in T1 and T2 precision, not here; production uses an NLI or LLM judge",
+    "provenance_precision": 1,
+    "unjudged_facts_unaligned_property": 4
+   },
+   "mentions": {
+    "relaxed_typed": {
+     "f1": 0.9161,
+     "n_gold": 210,
+     "n_pred": 207,
+     "p": 0.9227,
+     "r": 0.9095,
+     "tp": 191
+    },
+    "relaxed_untyped": {
+     "f1": 0.9928,
+     "n_gold": 210,
+     "n_pred": 207,
+     "p": 1,
+     "r": 0.9857,
+     "tp": 207
+    },
+    "strict_typed": {
+     "f1": 0.8153,
+     "n_gold": 210,
+     "n_pred": 207,
+     "p": 0.8213,
+     "r": 0.8095,
+     "tp": 170
+    }
+   },
+   "per_doc": [
+    {
+     "all": [
+      7,
+      7,
+      8
+     ],
+     "attr": [
+      3,
+      3,
+      4
+     ],
+     "doc": "call-002",
+     "rel": [
+      4,
+      4,
+      4
+     ],
+     "source_type": "transcript"
+    },
+    {
+     "all": [
+      7,
+      7,
+      7
+     ],
+     "attr": [
+      4,
+      4,
+      4
+     ],
+     "doc": "call-016",
+     "rel": [
+      3,
+      3,
+      3
+     ],
+     "source_type": "transcript"
+    },
+    {
+     "all": [
+      6,
+      6,
+      6
+     ],
+     "attr": [
+      4,
+      4,
+      4
+     ],
+     "doc": "call-020",
+     "rel": [
+      2,
+      2,
+      2
+     ],
+     "source_type": "transcript"
+    },
+    {
+     "all": [
+      8,
+      8,
+      8
+     ],
+     "attr": [
+      6,
+      6,
+      6
+     ],
+     "doc": "call-027",
+     "rel": [
+      2,
+      2,
+      2
+     ],
+     "source_type": "transcript"
+    },
+    {
+     "all": [
+      10,
+      11,
+      10
+     ],
+     "attr": [
+      5,
+      5,
+      5
+     ],
+     "doc": "call-028",
+     "rel": [
+      5,
+      6,
+      5
+     ],
+     "source_type": "transcript"
+    },
+    {
+     "all": [
+      8,
+      9,
+      8
+     ],
+     "attr": [
+      4,
+      4,
+      4
+     ],
+     "doc": "call-035",
+     "rel": [
+      4,
+      5,
+      4
+     ],
+     "source_type": "transcript"
+    },
+    {
+     "all": [
+      1,
+      1,
+      1
+     ],
+     "attr": [
+      1,
+      1,
+      1
+     ],
+     "doc": "call-037",
+     "rel": [
+      0,
+      0,
+      0
+     ],
+     "source_type": "transcript"
+    },
+    {
+     "all": [
+      1,
+      1,
+      1
+     ],
+     "attr": [
+      1,
+      1,
+      1
+     ],
+     "doc": "call-039",
+     "rel": [
+      0,
+      0,
+      0
+     ],
+     "source_type": "transcript"
+    },
+    {
+     "all": [
+      8,
+      8,
+      8
+     ],
+     "attr": [
+      3,
+      3,
+      3
+     ],
+     "doc": "call-041",
+     "rel": [
+      5,
+      5,
+      5
+     ],
+     "source_type": "transcript"
+    },
+    {
+     "all": [
+      7,
+      8,
+      7
+     ],
+     "attr": [
+      4,
+      4,
+      4
+     ],
+     "doc": "call-047",
+     "rel": [
+      3,
+      4,
+      3
+     ],
+     "source_type": "transcript"
+    },
+    {
+     "all": [
+      24,
+      24,
+      24
+     ],
+     "attr": [
+      16,
+      16,
+      16
+     ],
+     "doc": "page-tableb-1",
+     "rel": [
+      8,
+      8,
+      8
+     ],
+     "source_type": "page"
+    },
+    {
+     "all": [
+      8,
+      8,
+      8
+     ],
+     "attr": [
+      8,
+      8,
+      8
+     ],
+     "doc": "page-tableb-3",
+     "rel": [
+      0,
+      0,
+      0
+     ],
+     "source_type": "page"
+    },
+    {
+     "all": [
+      6,
+      6,
+      8
+     ],
+     "attr": [
+      1,
+      1,
+      2
+     ],
+     "doc": "page-brief-03",
+     "rel": [
+      5,
+      5,
+      6
+     ],
+     "source_type": "page"
+    },
+    {
+     "all": [
+      7,
+      8,
+      7
+     ],
+     "attr": [
+      3,
+      3,
+      3
+     ],
+     "doc": "page-brief-10",
+     "rel": [
+      4,
+      5,
+      4
+     ],
+     "source_type": "page"
+    },
+    {
+     "all": [
+      7,
+      7,
+      8
+     ],
+     "attr": [
+      4,
+      4,
+      4
+     ],
+     "doc": "page-brief-11",
+     "rel": [
+      3,
+      3,
+      4
+     ],
+     "source_type": "page"
+    }
+   ],
+   "slices": {
+    "page": {
+     "all": {
+      "ci95": [
+       0.9041,
+       0.993
+      ],
+      "f1": 0.963,
+      "macro_f1": 0.9447,
+      "n_gold": 55,
+      "n_pred": 53,
+      "p": 0.9811,
+      "r": 0.9455,
+      "tp": 52
+     }
+    },
+    "transcript": {
+     "all": {
+      "ci95": [
+       0.9504,
+       0.9908
+      ],
+      "f1": 0.9692,
+      "macro_f1": 0.976,
+      "n_gold": 64,
+      "n_pred": 66,
+      "p": 0.9545,
+      "r": 0.9844,
+      "tp": 63
+     }
+    }
+   },
+   "triples": {
+    "all": {
+     "ci95": [
+      0.9418,
+      0.9864
+     ],
+     "f1": 0.9664,
+     "macro_f1": 0.9656,
+     "n_gold": 119,
+     "n_pred": 119,
+     "p": 0.9664,
+     "r": 0.9664,
+     "tp": 115
+    },
+    "attr": {
+     "ci95": [
+      0.958,
+      1
+     ],
+     "f1": 0.9853,
+     "macro_f1": 0.9683,
+     "n_gold": 69,
+     "n_pred": 67,
+     "p": 1,
+     "r": 0.971,
+     "tp": 67
+    },
+    "rel": {
+     "ci95": [
+      0.9091,
+      0.9756
+     ],
+     "f1": 0.9412,
+     "macro_f1": 0.9425,
+     "n_gold": 50,
+     "n_pred": 52,
+     "p": 0.9231,
+     "r": 0.96,
+     "tp": 48
+    }
+   }
+  },
+  "t3_validity": {
+   "counts": {},
+   "total": 0,
+   "version": "0.1.0"
+  },
+  "usage": {
+   "cache_hits": 0,
+   "calls": 249,
+   "cost_usd": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  }
+ },
+ "gate_inputs": {
+  "auto_commit_wilson": 0.9697,
+  "available_precision": 1,
+  "available_share": 1,
+  "b_cubed_f1": 0.9875,
+  "class_f1_fuzzy": 0.9167,
+  "cq_coverage": 0.7368,
+  "ece": 0.0819,
+  "ece_prior_no_review": 0.074,
+  "false_merge_rate": 0,
+  "hallucination_rate": 0,
+  "lock_overrides": 0,
+  "nil_precision": 1,
+  "provenance_precision": 1,
+  "relation_f1_typed": 0.7692,
+  "schema_churn": 0,
+  "stability_class": 1,
+  "stability_class_3_runs": 1,
+  "stability_edge": 1,
+  "stability_edge_3_runs": 1,
+  "taxonomic_f1": 1,
+  "triple_f1_gold_schema": 0.9258,
+  "violations_e2e": 0,
+  "violations_gold_schema": 0,
+  "wec_at_100": 4.14
+ },
+ "gates": [
+  {
+   "gate": "T3 violations, end-to-end",
+   "kind": "hard",
+   "metric": "violations_e2e",
+   "op": "\u003c=",
+   "passed": true,
+   "threshold": 0,
+   "tier": "T3",
+   "value": 0
+  },
+  {
+   "gate": "T3 violations, gold-schema",
+   "kind": "hard",
+   "metric": "violations_gold_schema",
+   "op": "\u003c=",
+   "passed": true,
+   "threshold": 0,
+   "tier": "T3",
+   "value": 0
+  },
+  {
+   "gate": "Provenance precision",
+   "kind": "hard",
+   "metric": "provenance_precision",
+   "op": "\u003e=",
+   "passed": true,
+   "threshold": 0.95,
+   "tier": "T4",
+   "value": 1
+  },
+  {
+   "gate": "Hallucination rate",
+   "kind": "hard",
+   "metric": "hallucination_rate",
+   "op": "\u003c=",
+   "passed": true,
+   "threshold": 0.02,
+   "tier": "T4",
+   "value": 0
+  },
+  {
+   "gate": "Unrequested override of a human lock",
+   "kind": "hard",
+   "metric": "lock_overrides",
+   "op": "\u003c=",
+   "passed": true,
+   "threshold": 0,
+   "tier": "T3",
+   "value": 0
+  },
+  {
+   "gate": "Fuzzy class F1 (end-to-end)",
+   "kind": "floor",
+   "metric": "class_f1_fuzzy",
+   "op": "\u003e=",
+   "passed": true,
+   "threshold": 0.7,
+   "tier": "T1",
+   "value": 0.9167
+  },
+  {
+   "gate": "Taxonomic F1",
+   "kind": "floor",
+   "metric": "taxonomic_f1",
+   "op": "\u003e=",
+   "passed": true,
+   "threshold": 0.6,
+   "tier": "T1",
+   "value": 1
+  },
+  {
+   "gate": "Typed relation F1",
+   "kind": "floor",
+   "metric": "relation_f1_typed",
+   "op": "\u003e=",
+   "passed": true,
+   "threshold": 0.55,
+   "tier": "T1",
+   "value": 0.7692
+  },
+  {
+   "gate": "Competency-question coverage",
+   "kind": "floor",
+   "metric": "cq_coverage",
+   "op": "\u003e=",
+   "passed": false,
+   "threshold": 0.8,
+   "tier": "T1",
+   "value": 0.7368
+  },
+  {
+   "gate": "Seed stability, class Jaccard",
+   "kind": "floor",
+   "metric": "stability_class",
+   "op": "\u003e=",
+   "passed": true,
+   "threshold": 0.85,
+   "tier": "T5",
+   "value": 1
+  },
+  {
+   "gate": "Seed stability, edge Jaccard",
+   "kind": "floor",
+   "metric": "stability_edge",
+   "op": "\u003e=",
+   "passed": true,
+   "threshold": 0.85,
+   "tier": "T5",
+   "value": 1
+  },
+  {
+   "gate": "Strict triple F1, gold-schema",
+   "kind": "floor",
+   "metric": "triple_f1_gold_schema",
+   "op": "\u003e=",
+   "passed": true,
+   "threshold": 0.65,
+   "tier": "T2",
+   "value": 0.9258
+  },
+  {
+   "gate": "Entity linking NIL precision",
+   "kind": "floor",
+   "metric": "nil_precision",
+   "op": "\u003e=",
+   "passed": true,
+   "threshold": 0.9,
+   "tier": "T2",
+   "value": 1
+  },
+  {
+   "gate": "B-cubed F1, entity resolution",
+   "kind": "floor",
+   "metric": "b_cubed_f1",
+   "op": "\u003e=",
+   "passed": true,
+   "threshold": 0.9,
+   "tier": "T2",
+   "value": 0.9875
+  },
+  {
+   "gate": "False-merge rate, high-stakes types",
+   "kind": "floor",
+   "metric": "false_merge_rate",
+   "op": "\u003c",
+   "passed": true,
+   "threshold": 0.01,
+   "tier": "T2",
+   "value": 0
+  },
+  {
+   "gate": "Calibration error vs acceptance, after review (ECE, 10 bins)",
+   "kind": "floor",
+   "metric": "ece",
+   "op": "\u003c=",
+   "passed": false,
+   "threshold": 0.05,
+   "tier": "T5",
+   "value": 0.0819
+  },
+  {
+   "gate": "Precision of unflagged facts, Wilson 95% lower bound",
+   "kind": "floor",
+   "metric": "auto_commit_wilson",
+   "op": "\u003e=",
+   "passed": true,
+   "threshold": 0.95,
+   "tier": "T5",
+   "value": 0.9697
+  },
+  {
+   "gate": "Facts available without waiting for review",
+   "kind": "floor",
+   "metric": "available_share",
+   "op": "\u003e=",
+   "passed": true,
+   "threshold": 0.95,
+   "tier": "T5",
+   "value": 1
+  },
+  {
+   "gate": "Precision of all available facts, before any review",
+   "kind": "floor",
+   "metric": "available_precision",
+   "op": "\u003e=",
+   "passed": true,
+   "threshold": 0.9,
+   "tier": "T5",
+   "value": 1
+  },
+  {
+   "gate": "WEC@100 with review",
+   "kind": "slo",
+   "metric": "wec_at_100",
+   "op": "\u003c=",
+   "passed": true,
+   "threshold": 15,
+   "tier": "T5",
+   "value": 4.14
+  },
+  {
+   "gate": "Schema churn per run",
+   "kind": "slo",
+   "metric": "schema_churn",
+   "op": "\u003c=",
+   "passed": true,
+   "threshold": 0.02,
+   "tier": "T5",
+   "value": 0
+  }
+ ],
+ "gold_schema": {
+  "competency": {
+   "coverage": 0.8421,
+   "mean_answer_f1": 0.9617,
+   "n_questions": 19,
+   "questions": [
+    {
+     "answer_f1": 1,
+     "bound": "AutoPolicy:AP-9096",
+     "correct": true,
+     "n_expected": 3,
+     "n_returned": 3,
+     "question": "Which claims were filed under a policy?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": "AutoPolicy:AP-450",
+     "correct": true,
+     "n_expected": 1,
+     "n_returned": 1,
+     "question": "Which claims were filed under a policy?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": "HomePolicy:HP-3342",
+     "correct": true,
+     "n_expected": 2,
+     "n_returned": 2,
+     "question": "Which claims were filed under a policy?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": "Policyholder:Kofi Rahimi",
+     "correct": true,
+     "n_expected": 3,
+     "n_returned": 3,
+     "question": "Who handles the claims of a policyholder?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 0.8,
+     "bound": "AutoPolicy:AP-425",
+     "correct": false,
+     "n_expected": 2,
+     "n_returned": 3,
+     "question": "Which coverages does a policy include?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": "AutoPolicy:AP-2857",
+     "correct": true,
+     "n_expected": 1,
+     "n_returned": 1,
+     "question": "Which coverages does a policy include?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 0.5,
+     "bound": "AutoPolicy:AP-8285",
+     "correct": false,
+     "n_expected": 1,
+     "n_returned": 3,
+     "question": "Which coverages does a policy include?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": null,
+     "correct": true,
+     "n_expected": 3,
+     "n_returned": 3,
+     "question": "Which claims are open?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": "Claim:CLM-1263",
+     "correct": true,
+     "n_expected": 1,
+     "n_returned": 1,
+     "question": "Which vendor repairs a claim?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": "Office:Leeds",
+     "correct": true,
+     "n_expected": 1,
+     "n_returned": 1,
+     "question": "Which adjusters work at an office?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": "Office:Porto",
+     "correct": true,
+     "n_expected": 2,
+     "n_returned": 2,
+     "question": "Which adjusters work at an office?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": "Office:Graz",
+     "correct": true,
+     "n_expected": 2,
+     "n_returned": 2,
+     "question": "Which adjusters work at an office?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": "Office:Tampere",
+     "correct": true,
+     "n_expected": 1,
+     "n_returned": 1,
+     "question": "Which adjusters work at an office?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": "Claim:CLM-2836",
+     "correct": true,
+     "n_expected": 1,
+     "n_returned": 1,
+     "question": "What is the claim amount of a claim?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": "Claim:CLM-3549",
+     "correct": true,
+     "n_expected": 1,
+     "n_returned": 1,
+     "question": "What is the claim amount of a claim?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 0.973,
+     "bound": null,
+     "correct": false,
+     "n_expected": 18,
+     "n_returned": 19,
+     "question": "Which policies do we know?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": null,
+     "correct": true,
+     "n_expected": 6,
+     "n_returned": 6,
+     "question": "Which parties are adjusters?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": "Policyholder:Bruno Lindqvist",
+     "correct": true,
+     "n_expected": 1,
+     "n_returned": 1,
+     "question": "Which policies does a policyholder hold?",
+     "rewritable": true
+    },
+    {
+     "answer_f1": 1,
+     "bound": "Policyholder:Owen Okafor",
+     "correct": true,
+     "n_expected": 3,
+     "n_returned": 3,
+     "question": "Which policies does a policyholder hold?",
+     "rewritable": true
+    }
+   ],
+   "rewritable": 1
+  },
+  "t2_instances": {
+   "assertion_status": {
+    "accuracy": 0.9706,
+    "false_assert_rate": 0.1333,
+    "n": 136
+   },
+   "attributes": {
+    "exact_recall": 0.8551,
+    "tolerant_recall": 0.8551
+   },
+   "confidence": {
+    "auto_commit": {
+     "n": 118,
+     "precision": 1,
+     "wilson_lower_95": 0.9685
+    },
+    "available": {
+     "n": 135,
+     "precision": 0.9704,
+     "share_of_all_facts": 1
+    },
+    "calibration": {
+     "bins": [
+      {
+       "accuracy": 0.5,
+       "confidence": 0.49,
+       "hi": 0.5,
+       "lo": 0.4,
+       "n": 2
+      },
+      {
+       "accuracy": 0.7692,
+       "confidence": 0.5923,
+       "hi": 0.6,
+       "lo": 0.5,
+       "n": 13
+      },
+      {
+       "accuracy": 1,
+       "confidence": 0.694,
+       "hi": 0.7,
+       "lo": 0.6,
+       "n": 1
+      },
+      {
+       "accuracy": 1,
+       "confidence": 0.7507,
+       "hi": 0.8,
+       "lo": 0.7,
+       "n": 9
+      },
+      {
+       "accuracy": 1,
+       "confidence": 0.8548,
+       "hi": 0.9,
+       "lo": 0.8,
+       "n": 31
+      },
+      {
+       "accuracy": 1,
+       "confidence": 0.9433,
+       "hi": 1,
+       "lo": 0.9,
+       "n": 79
+      }
+     ],
+     "ece": 0.1026
+    },
+    "review_queue": {
+     "flagged_but_available": 17,
+     "held": 0,
+     "n": 17,
+     "share_needing_change": 0.2353
+    }
+   },
+   "conformance": {
+    "relation_level": 1,
+    "typed": 0.9965
+   },
+   "entity_linking": {
+    "inkb": {
+     "f1": 0.9852,
+     "n_gold": 206,
+     "n_pred": 200,
+     "p": 1,
+     "r": 0.9709,
+     "tp": 200
+    },
+    "nil": {
+     "f1": 0.8571,
+     "n_gold": 4,
+     "n_pred": 3,
+     "p": 1,
+     "r": 0.75,
+     "tp": 3
+    }
+   },
+   "entity_resolution": {
+    "b_cubed": {
+     "f1": 0.9904,
+     "p": 1,
+     "r": 0.981
+    },
+    "ceaf_e": {
+     "f1": 0.9476,
+     "p": 0.9149,
+     "r": 0.9827
+    },
+    "conll_f1": 0.975,
+    "false_merge_rate_high_stakes": 0,
+    "high_stakes_entities": 32,
+    "muc": {
+     "f1": 0.987,
+     "p": 1,
+     "r": 0.9744
+    }
+   },
+   "errors": {
+    "false_negative": [
+     {
+      "doc": "call-002",
+      "triple": [
+       "AutoPolicy:AP-1001",
+       "expiryDate",
+       "2027-10-19"
+      ]
+     },
+     {
+      "doc": "call-002",
+      "triple": [
+       "Policyholder:Ingrid Whitfield",
+       "phEmail",
+       "[EMAIL_358f91e1]"
+      ]
+     },
+     {
+      "doc": "call-016",
+      "triple": [
+       "Policyholder:Elena Okafor",
+       "phEmail",
+       "[EMAIL_467f02b2]"
+      ]
+     },
+     {
+      "doc": "call-020",
+      "triple": [
+       "AutoPolicy:AP-6377",
+       "heldBy",
+       "Policyholder:Aisha Ishikawa"
+      ]
+     },
+     {
+      "doc": "call-020",
+      "triple": [
+       "Policyholder:Aisha Ishikawa",
+       "phEmail",
+       "[EMAIL_9bdbdb1e]"
+      ]
+     },
+     {
+      "doc": "call-028",
+      "triple": [
+       "Policyholder:Rafael Duarte",
+       "phEmail",
+       "[EMAIL_5947d293]"
+      ]
+     },
+     {
+      "doc": "call-035",
+      "triple": [
+       "HomePolicy:HP-9399",
+       "premium",
+       "3000.00 USD"
+      ]
+     },
+     {
+      "doc": "call-037",
+      "triple": [
+       "Policyholder:Viktor Mensah",
+       "phEmail",
+       "[EMAIL_c7372955]"
+      ]
+     },
+     {
+      "doc": "call-039",
+      "triple": [
+       "Policyholder:Camila Fischer",
+       "phEmail",
+       "[EMAIL_e82d4eb8]"
+      ]
+     },
+     {
+      "doc": "call-047",
+      "triple": [
+       "AutoPolicy:AP-425",
+       "premium",
+       "3000.00 USD"
+      ]
+     },
+     {
+      "doc": "page-tableb-1",
+      "triple": [
+       "AutoPolicy:AP-6377",
+       "heldBy",
+       "Policyholder:Aisha Ishikawa"
+      ]
+     },
+     {
+      "doc": "page-brief-10",
+      "triple": [
+       "HomePolicy:HP-8949",
+       "premium",
+       "1000.00 USD"
+      ]
+     },
+     {
+      "doc": "page-brief-11",
+      "triple": [
+       "AutoPolicy:AP-1001",
+       "heldBy",
+       "Policyholder:Ingrid Whitfield"
+      ]
+     }
+    ],
+    "false_positive": [
+     {
+      "doc": "call-028",
+      "quote": "From what I can see, HP-8949 excludes the Flood coverage.",
+      "triple": [
+       "HomePolicy:HP-8949",
+       "includes",
+       "Coverage:Flood"
+      ]
+     },
+     {
+      "doc": "call-035",
+      "quote": "Just to confirm, can you add the Liability coverage to HP-9399?",
+      "triple": [
+       "HomePolicy:HP-9399",
+       "includes",
+       "Coverage:Liability"
+      ]
+     },
+     {
+      "doc": "call-047",
+      "quote": "Yeah, it excludes the Liability coverage.",
+      "triple": [
+       "AutoPolicy:AP-425",
+       "includes",
+       "Coverage:Liability"
+      ]
+     },
+     {
+      "doc": "page-brief-10",
+      "quote": "HP-8949 excludes the Theft cover type.",
+      "triple": [
+       "HomePolicy:HP-8949",
+       "includes",
+       "Coverage:Theft"
+      ]
+     }
+    ]
+   },
+   "grounding": {
+    "hallucination_rate": 0.0296,
+    "hallucination_split": {
+     "status": 4
+    },
+    "n_cited_spans": 136,
+    "n_facts": 135,
+    "note": "exact on synthetic gold (span entailment is known) for facts whose property aligns to gold; facts of unaligned properties are counted in T1 and T2 precision, not here; production uses an NLI or LLM judge",
+    "provenance_precision": 0.9706,
+    "unjudged_facts_unaligned_property": 0
+   },
+   "mentions": {
+    "relaxed_typed": {
+     "f1": 0.9831,
+     "n_gold": 210,
+     "n_pred": 203,
+     "p": 1,
+     "r": 0.9667,
+     "tp": 203
+    },
+    "relaxed_untyped": {
+     "f1": 0.9831,
+     "n_gold": 210,
+     "n_pred": 203,
+     "p": 1,
+     "r": 0.9667,
+     "tp": 203
+    },
+    "strict_typed": {
+     "f1": 0.891,
+     "n_gold": 210,
+     "n_pred": 203,
+     "p": 0.9064,
+     "r": 0.8762,
+     "tp": 184
+    }
+   },
+   "per_doc": [
+    {
+     "all": [
+      6,
+      6,
+      8
+     ],
+     "attr": [
+      2,
+      2,
+      4
+     ],
+     "doc": "call-002",
+     "rel": [
+      4,
+      4,
+      4
+     ],
+     "source_type": "transcript"
+    },
+    {
+     "all": [
+      6,
+      6,
+      7
+     ],
+     "attr": [
+      3,
+      3,
+      4
+     ],
+     "doc": "call-016",
+     "rel": [
+      3,
+      3,
+      3
+     ],
+     "source_type": "transcript"
+    },
+    {
+     "all": [
+      4,
+      4,
+      6
+     ],
+     "attr": [
+      3,
+      3,
+      4
+     ],
+     "doc": "call-020",
+     "rel": [
+      1,
+      1,
+      2
+     ],
+     "source_type": "transcript"
+    },
+    {
+     "all": [
+      8,
+      8,
+      8
+     ],
+     "attr": [
+      6,
+      6,
+      6
+     ],
+     "doc": "call-027",
+     "rel": [
+      2,
+      2,
+      2
+     ],
+     "source_type": "transcript"
+    },
+    {
+     "all": [
+      9,
+      10,
+      10
+     ],
+     "attr": [
+      4,
+      4,
+      5
+     ],
+     "doc": "call-028",
+     "rel": [
+      5,
+      6,
+      5
+     ],
+     "source_type": "transcript"
+    },
+    {
+     "all": [
+      7,
+      8,
+      8
+     ],
+     "attr": [
+      3,
+      3,
+      4
+     ],
+     "doc": "call-035",
+     "rel": [
+      4,
+      5,
+      4
+     ],
+     "source_type": "transcript"
+    },
+    {
+     "all": [
+      0,
+      0,
+      1
+     ],
+     "attr": [
+      0,
+      0,
+      1
+     ],
+     "doc": "call-037",
+     "rel": [
+      0,
+      0,
+      0
+     ],
+     "source_type": "transcript"
+    },
+    {
+     "all": [
+      0,
+      0,
+      1
+     ],
+     "attr": [
+      0,
+      0,
+      1
+     ],
+     "doc": "call-039",
+     "rel": [
+      0,
+      0,
+      0
+     ],
+     "source_type": "transcript"
+    },
+    {
+     "all": [
+      8,
+      8,
+      8
+     ],
+     "attr": [
+      3,
+      3,
+      3
+     ],
+     "doc": "call-041",
+     "rel": [
+      5,
+      5,
+      5
+     ],
+     "source_type": "transcript"
+    },
+    {
+     "all": [
+      6,
+      7,
+      7
+     ],
+     "attr": [
+      3,
+      3,
+      4
+     ],
+     "doc": "call-047",
+     "rel": [
+      3,
+      4,
+      3
+     ],
+     "source_type": "transcript"
+    },
+    {
+     "all": [
+      23,
+      23,
+      24
+     ],
+     "attr": [
+      16,
+      16,
+      16
+     ],
+     "doc": "page-tableb-1",
+     "rel": [
+      7,
+      7,
+      8
+     ],
+     "source_type": "page"
+    },
+    {
+     "all": [
+      8,
+      8,
+      8
+     ],
+     "attr": [
+      8,
+      8,
+      8
+     ],
+     "doc": "page-tableb-3",
+     "rel": [
+      0,
+      0,
+      0
+     ],
+     "source_type": "page"
+    },
+    {
+     "all": [
+      8,
+      8,
+      8
+     ],
+     "attr": [
+      2,
+      2,
+      2
+     ],
+     "doc": "page-brief-03",
+     "rel": [
+      6,
+      6,
+      6
+     ],
+     "source_type": "page"
+    },
+    {
+     "all": [
+      6,
+      7,
+      7
+     ],
+     "attr": [
+      2,
+      2,
+      3
+     ],
+     "doc": "page-brief-10",
+     "rel": [
+      4,
+      5,
+      4
+     ],
+     "source_type": "page"
+    },
+    {
+     "all": [
+      7,
+      7,
+      8
+     ],
+     "attr": [
+      4,
+      4,
+      4
+     ],
+     "doc": "page-brief-11",
+     "rel": [
+      3,
+      3,
+      4
+     ],
+     "source_type": "page"
+    }
+   ],
+   "slices": {
+    "page": {
+     "all": {
+      "ci95": [
+       0.9041,
+       0.991
+      ],
+      "f1": 0.963,
+      "macro_f1": 0.9538,
+      "n_gold": 55,
+      "n_pred": 53,
+      "p": 0.9811,
+      "r": 0.9455,
+      "tp": 52
+     }
+    },
+    "transcript": {
+     "all": {
+      "ci95": [
+       0.8333,
+       0.9379
+      ],
+      "f1": 0.8926,
+      "macro_f1": 0.7212,
+      "n_gold": 64,
+      "n_pred": 57,
+      "p": 0.9474,
+      "r": 0.8438,
+      "tp": 54
+     }
+    }
+   },
+   "triples": {
+    "all": {
+     "ci95": [
+      0.8824,
+      0.9554
+     ],
+     "f1": 0.9258,
+     "macro_f1": 0.7988,
+     "n_gold": 119,
+     "n_pred": 110,
+     "p": 0.9636,
+     "r": 0.8908,
+     "tp": 106
+    },
+    "attr": {
+     "ci95": [
+      0.8409,
+      0.9639
+     ],
+     "f1": 0.9219,
+     "macro_f1": 0.7856,
+     "n_gold": 69,
+     "n_pred": 59,
+     "p": 1,
+     "r": 0.8551,
+     "tp": 59
+    },
+    "rel": {
+     "ci95": [
+      0.8919,
+      0.9639
+     ],
+     "f1": 0.9307,
+     "macro_f1": 0.9168,
+     "n_gold": 50,
+     "n_pred": 51,
+     "p": 0.9216,
+     "r": 0.94,
+     "tp": 47
+    }
+   }
+  },
+  "t3_validity": {
+   "counts": {},
+   "total": 0,
+   "version": "0.1.0"
+  },
+  "usage": {
+   "cache_hits": 0,
+   "calls": 99,
+   "cost_usd": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  }
+ },
+ "pins": {
+  "alpha": 0.5,
+  "backend": "heuristic-v1",
+  "bootstrap": 1000,
+  "commit_threshold": 0.75,
+  "embedder": "hash-ngram-v1-1024",
+  "gold_version": "synthetic-insurance_claims-seed7-v2",
+  "judge_n": 40,
+  "pipeline_version": "ccl-0.1.0",
+  "seed": 13,
+  "split": "test",
+  "stability_runs": 3,
+  "theta": 0.5,
+  "use_rules": true
+ },
+ "review_sim": {
+  "arms": {
+   "control": {
+    "acceptance_by_confidence": {
+     "0.5-0.75": {
+      "accepted": 0.9167,
+      "n": 12
+     },
+     "0.75-0.9": {
+      "accepted": 0.9282,
+      "n": 181
+     },
+     "\u003e=0.9": {
+      "accepted": 0.8947,
+      "n": 38
+     }
+    },
+    "calibration_after_first_batch": {
+     "bins": [
+      {
+       "accuracy": 1,
+       "confidence": 0.63,
+       "hi": 0.7,
+       "lo": 0.6,
+       "n": 2
+      },
+      {
+       "accuracy": 1,
+       "confidence": 0.7557,
+       "hi": 0.8,
+       "lo": 0.7,
+       "n": 36
+      },
+      {
+       "accuracy": 0.9,
+       "confidence": 0.8455,
+       "hi": 0.9,
+       "lo": 0.8,
+       "n": 110
+      },
+      {
+       "accuracy": 0.8857,
+       "confidence": 0.906,
+       "hi": 1,
+       "lo": 0.9,
+       "n": 35
+      }
+     ],
+     "ece": 0.0888
+    },
+    "curve": [
+     {
+      "acceptance_rate": 0.9375,
+      "batch": 1,
+      "cost": 18,
+      "documents": 12,
+      "edits_by_type": {
+       "add": 5,
+       "delete": 3
+      },
+      "missing": 5,
+      "proposed": 48,
+      "rule_blocked": 0,
+      "wec_at_100": 37.5,
+      "wrong": 3
+     },
+     {
+      "acceptance_rate": 0.9733,
+      "batch": 2,
+      "cost": 2,
+      "documents": 12,
+      "edits_by_type": {
+       "add": 0,
+       "delete": 2
+      },
+      "missing": 0,
+      "proposed": 75,
+      "rule_blocked": 0,
+      "wec_at_100": 2.67,
+      "wrong": 2
+     },
+     {
+      "acceptance_rate": 0.8387,
+      "batch": 3,
+      "cost": 5,
+      "documents": 12,
+      "edits_by_type": {
+       "add": 0,
+       "delete": 5
+      },
+      "missing": 0,
+      "proposed": 31,
+      "rule_blocked": 0,
+      "wec_at_100": 16.13,
+      "wrong": 5
+     },
+     {
+      "acceptance_rate": 0.8889,
+      "batch": 4,
+      "cost": 39,
+      "documents": 12,
+      "edits_by_type": {
+       "add": 11,
+       "delete": 6
+      },
+      "missing": 11,
+      "proposed": 54,
+      "rule_blocked": 0,
+      "wec_at_100": 72.22,
+      "wrong": 6
+     },
+     {
+      "acceptance_rate": 0.913,
+      "batch": 5,
+      "cost": 11,
+      "documents": 11,
+      "edits_by_type": {
+       "add": 3,
+       "delete": 2
+      },
+      "missing": 3,
+      "proposed": 23,
+      "rule_blocked": 0,
+      "wec_at_100": 47.83,
+      "wrong": 2
+     }
+    ],
+    "instance_acceptance_rate": 0.9221,
+    "repeat_errors_blocked_by_rules": 0,
+    "schema_review": {
+     "facts_available_before_any_review": 47,
+     "proposed_ops": 30
+    },
+    "stability": {
+     "backward_compatible_ids": 1,
+     "edit_durability": null,
+     "human_touched_elements": 0,
+     "instance_retyping_rate": 0,
+     "lock_override_proposals": 0,
+     "rediscovery_ops": 3,
+     "rejected_facts": 0,
+     "rejected_facts_reasserted": 0,
+     "schema_churn": {
+      "added": 1,
+      "changed": 0,
+      "churn": 0,
+      "elements_before": 26
+     },
+     "unrequested_lock_overrides": 0
+    },
+    "wec_at_100": 32.47
+   },
+   "treated": {
+    "acceptance_by_confidence": {
+     "0.5-0.75": {
+      "accepted": 0.7692,
+      "n": 13
+     },
+     "0.75-0.9": {
+      "accepted": 1,
+      "n": 92
+     },
+     "\u003c0.5": {
+      "accepted": 1,
+      "n": 2
+     },
+     "\u003e=0.9": {
+      "accepted": 1,
+      "n": 183
+     }
+    },
+    "calibration_after_first_batch": {
+     "bins": [
+      {
+       "accuracy": 1,
+       "confidence": 0.8446,
+       "hi": 0.9,
+       "lo": 0.8,
+       "n": 51
+      },
+      {
+       "accuracy": 1,
+       "confidence": 0.9389,
+       "hi": 1,
+       "lo": 0.9,
+       "n": 180
+      }
+     ],
+     "ece": 0.0819
+    },
+    "curve": [
+     {
+      "acceptance_rate": 0.9492,
+      "batch": 1,
+      "cost": 12,
+      "documents": 12,
+      "edits_by_type": {
+       "add": 3,
+       "delete": 1,
+       "edit_status": 2
+      },
+      "missing": 3,
+      "proposed": 59,
+      "rule_blocked": 0,
+      "wec_at_100": 20.34,
+      "wrong": 3
+     },
+     {
+      "acceptance_rate": 1,
+      "batch": 2,
+      "cost": 0,
+      "documents": 12,
+      "edits_by_type": {
+       "add": 0
+      },
+      "missing": 0,
+      "proposed": 93,
+      "rule_blocked": 1,
+      "wec_at_100": 0,
+      "wrong": 0
+     },
+     {
+      "acceptance_rate": 1,
+      "batch": 3,
+      "cost": 0,
+      "documents": 12,
+      "edits_by_type": {
+       "add": 0
+      },
+      "missing": 0,
+      "proposed": 43,
+      "rule_blocked": 1,
+      "wec_at_100": 0,
+      "wrong": 0
+     },
+     {
+      "acceptance_rate": 1,
+      "batch": 4,
+      "cost": 0,
+      "documents": 12,
+      "edits_by_type": {
+       "add": 0
+      },
+      "missing": 0,
+      "proposed": 67,
+      "rule_blocked": 0,
+      "wec_at_100": 0,
+      "wrong": 0
+     },
+     {
+      "acceptance_rate": 1,
+      "batch": 5,
+      "cost": 0,
+      "documents": 11,
+      "edits_by_type": {
+       "add": 0
+      },
+      "missing": 0,
+      "proposed": 28,
+      "rule_blocked": 1,
+      "wec_at_100": 0,
+      "wrong": 0
+     }
+    ],
+    "instance_acceptance_rate": 0.9897,
+    "repeat_errors_blocked_by_rules": 3,
+    "schema_review": {
+     "acceptance_by_confidence": {
+      "0.5-0.75": {
+       "accepted": 0.5714,
+       "n": 7
+      },
+      "0.75-0.9": {
+       "accepted": 0.8125,
+       "n": 16
+      },
+      "\u003e=0.9": {
+       "accepted": 0.8571,
+       "n": 7
+      }
+     },
+     "acceptance_rate": 0.7667,
+     "cost": 19,
+     "edits_by_type": {
+      "add": 4,
+      "delete": 4,
+      "rename": 3
+     },
+     "facts_added_by_reextraction": 13,
+     "facts_available_before_any_review": 47,
+     "failed_ops": 0,
+     "proposed_ops": 30,
+     "version": "1.1.0",
+     "wec_per_10_schema_ops": 6.33
+    },
+    "stability": {
+     "backward_compatible_ids": 1,
+     "edit_durability": 1,
+     "human_touched_elements": 7,
+     "instance_retyping_rate": 0,
+     "lock_override_proposals": 0,
+     "rediscovery_ops": 5,
+     "rejected_facts": 3,
+     "rejected_facts_reasserted": 0,
+     "schema_churn": {
+      "added": 0,
+      "changed": 0,
+      "churn": 0,
+      "elements_before": 27
+     },
+     "unrequested_lock_overrides": 0
+    },
+    "wec_at_100": 4.14
+   }
+  },
+  "batches": 5,
+  "headline": {
+   "ece_no_human": 0.0888,
+   "ece_with_review": 0.0819,
+   "edit_durability": 1,
+   "instance_acceptance_rate": 0.9897,
+   "learning_curve_slope": -4.068,
+   "lock_override_proposals": 0,
+   "repeat_error_rate": 0,
+   "schema_acceptance_rate": 0.7667,
+   "schema_churn_after_review": 0,
+   "schema_churn_half_to_full_corpus": 0,
+   "schema_churn_unreviewed": 0,
+   "unrequested_lock_overrides": 0,
+   "wec_at_100_no_human": 32.47,
+   "wec_at_100_with_review": 4.14,
+   "wec_per_10_schema_ops": 6.33
+  },
+  "method": "oracle reviewer simulation over the real review API; weights are the tier 5 starting guesses",
+  "weights": {
+   "accept": 0,
+   "add": 3,
+   "delete": 1,
+   "edit_definition": 1,
+   "merge": 2,
+   "move": 2,
+   "redomain": 2,
+   "rename": 1,
+   "retype": 2,
+   "split": 3
+  }
+ },
+ "split": "test",
+ "stability": {
+  "class_jaccard": 1,
+  "edge_jaccard": 1,
+  "method": "gate: same train corpus, shuffled order, fresh model samples for runs after the first, label-level class and edge sets; subsample: 85% samples",
+  "run_sets": [
+   {
+    "classes": [
+     "adjuster",
+     "auto policy",
+     "claim",
+     "contractor",
+     "coverage",
+     "home policy",
+     "office",
+     "party",
+     "policy",
+     "policyholder",
+     "property policy",
+     "repair shop"
+    ],
+    "edges": [
+     [
+      "isa",
+      "adjuster",
+      "party"
+     ],
+     [
+      "isa",
+      "auto policy",
+      "policy"
+     ],
+     [
+      "isa",
+      "contractor",
+      "repair shop"
+     ],
+     [
+      "isa",
+      "home policy",
+      "policy"
+     ],
+     [
+      "isa",
+      "policyholder",
+      "party"
+     ],
+     [
+      "isa",
+      "property policy",
+      "policy"
+     ],
+     [
+      "prop",
+      "adjuster",
+      "offic",
+      "string"
+     ],
+     [
+      "prop",
+      "claim",
+      "adjuster",
+      "adjuster"
+     ],
+     [
+      "prop",
+      "claim",
+      "claim amount",
+      "money"
+     ],
+     [
+      "prop",
+      "claim",
+      "invok",
+      "coverage"
+     ],
+     [
+      "prop",
+      "claim",
+      "mad against",
+      "policy"
+     ],
+     [
+      "prop",
+      "claim",
+      "statu",
+      "enum"
+     ],
+     [
+      "prop",
+      "policyholder",
+      "email",
+      "string"
+     ],
+     [
+      "prop",
+      "policy",
+      "annual premium",
+      "money"
+     ],
+     [
+      "prop",
+      "policy",
+      "belong to",
+      "policyholder"
+     ],
+     [
+      "prop",
+      "policy",
+      "carry",
+      "coverage"
+     ],
+     [
+      "prop",
+      "policy",
+      "deductibl",
+      "money"
+     ],
+     [
+      "prop",
+      "policy",
+      "exclud",
+      "coverage"
+     ],
+     [
+      "prop",
+      "policy",
+      "expiry dat",
+      "date"
+     ],
+     [
+      "prop",
+      "repair shop",
+      "rat",
+      "integer"
+     ]
+    ]
+   },
+   {
+    "classes": [
+     "adjuster",
+     "auto policy",
+     "claim",
+     "contractor",
+     "coverage",
+     "home policy",
+     "office",
+     "party",
+     "policy",
+     "policyholder",
+     "property policy",
+     "repair shop"
+    ],
+    "edges": [
+     [
+      "isa",
+      "adjuster",
+      "party"
+     ],
+     [
+      "isa",
+      "auto policy",
+      "policy"
+     ],
+     [
+      "isa",
+      "contractor",
+      "repair shop"
+     ],
+     [
+      "isa",
+      "home policy",
+      "policy"
+     ],
+     [
+      "isa",
+      "policyholder",
+      "party"
+     ],
+     [
+      "isa",
+      "property policy",
+      "policy"
+     ],
+     [
+      "prop",
+      "adjuster",
+      "offic",
+      "string"
+     ],
+     [
+      "prop",
+      "claim",
+      "adjuster",
+      "adjuster"
+     ],
+     [
+      "prop",
+      "claim",
+      "claim amount",
+      "money"
+     ],
+     [
+      "prop",
+      "claim",
+      "invok",
+      "coverage"
+     ],
+     [
+      "prop",
+      "claim",
+      "mad against",
+      "policy"
+     ],
+     [
+      "prop",
+      "claim",
+      "statu",
+      "enum"
+     ],
+     [
+      "prop",
+      "policyholder",
+      "email",
+      "string"
+     ],
+     [
+      "prop",
+      "policy",
+      "annual premium",
+      "money"
+     ],
+     [
+      "prop",
+      "policy",
+      "belong to",
+      "policyholder"
+     ],
+     [
+      "prop",
+      "policy",
+      "carry",
+      "coverage"
+     ],
+     [
+      "prop",
+      "policy",
+      "deductibl",
+      "money"
+     ],
+     [
+      "prop",
+      "policy",
+      "exclud",
+      "coverage"
+     ],
+     [
+      "prop",
+      "policy",
+      "expiry dat",
+      "date"
+     ],
+     [
+      "prop",
+      "repair shop",
+      "rat",
+      "integer"
+     ]
+    ]
+   },
+   {
+    "classes": [
+     "adjuster",
+     "auto policy",
+     "claim",
+     "contractor",
+     "coverage",
+     "home policy",
+     "office",
+     "party",
+     "policy",
+     "policyholder",
+     "property policy",
+     "repair shop"
+    ],
+    "edges": [
+     [
+      "isa",
+      "adjuster",
+      "party"
+     ],
+     [
+      "isa",
+      "auto policy",
+      "policy"
+     ],
+     [
+      "isa",
+      "contractor",
+      "repair shop"
+     ],
+     [
+      "isa",
+      "home policy",
+      "policy"
+     ],
+     [
+      "isa",
+      "policyholder",
+      "party"
+     ],
+     [
+      "isa",
+      "property policy",
+      "policy"
+     ],
+     [
+      "prop",
+      "adjuster",
+      "offic",
+      "string"
+     ],
+     [
+      "prop",
+      "claim",
+      "adjuster",
+      "adjuster"
+     ],
+     [
+      "prop",
+      "claim",
+      "claim amount",
+      "money"
+     ],
+     [
+      "prop",
+      "claim",
+      "invok",
+      "coverage"
+     ],
+     [
+      "prop",
+      "claim",
+      "mad against",
+      "policy"
+     ],
+     [
+      "prop",
+      "claim",
+      "statu",
+      "enum"
+     ],
+     [
+      "prop",
+      "policyholder",
+      "email",
+      "string"
+     ],
+     [
+      "prop",
+      "policy",
+      "annual premium",
+      "money"
+     ],
+     [
+      "prop",
+      "policy",
+      "belong to",
+      "policyholder"
+     ],
+     [
+      "prop",
+      "policy",
+      "carry",
+      "coverage"
+     ],
+     [
+      "prop",
+      "policy",
+      "deductibl",
+      "money"
+     ],
+     [
+      "prop",
+      "policy",
+      "exclud",
+      "coverage"
+     ],
+     [
+      "prop",
+      "policy",
+      "expiry dat",
+      "date"
+     ],
+     [
+      "prop",
+      "repair shop",
+      "rat",
+      "integer"
+     ]
+    ]
+   }
+  ],
+  "runs": 3,
+  "subsample_class_jaccard": 0.8516,
+  "subsample_edge_jaccard": 0.6064
+ },
+ "summary": {
+  "failed": [
+   "Competency-question coverage",
+   "Calibration error vs acceptance, after review (ECE, 10 bins)"
+  ],
+  "gates_passed": 19,
+  "gates_total": 21,
+  "hard_gates_passed": true,
+  "seconds": 187.4,
+  "usage": {
+   "cache_hits": 0,
+   "calls": 249,
+   "cost_usd": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  }
+ }
+}

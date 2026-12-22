@@ -3,6 +3,7 @@
 package textutil
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -49,6 +50,31 @@ func NewID(prefix string) string {
 	var b [8]byte
 	_, _ = rand.Read(b[:])
 	return prefix + "_" + hex.EncodeToString(b[:])
+}
+
+type idKey struct{}
+
+// ids draws the ids of one context.
+type ids struct {
+	mu  sync.Mutex
+	rng *MT19937
+}
+
+// WithIDs returns a context whose ids are drawn from a seed, so that work done in it, one step after the other, gives
+// the same ids every time, whatever runs beside it.
+func WithIDs(ctx context.Context, seed uint64) context.Context {
+	return context.WithValue(ctx, idKey{}, &ids{rng: NewMT19937(seed)})
+}
+
+// NewIDIn makes an id like NewID, from the context's seed when it has one.
+func NewIDIn(ctx context.Context, prefix string) string {
+	d, ok := ctx.Value(idKey{}).(*ids)
+	if !ok {
+		return NewID(prefix)
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return fmt.Sprintf("%s_%016x", prefix, d.rng.Bits64())
 }
 
 // Singular returns the singular of an English word, by the same few rules as the Python port.

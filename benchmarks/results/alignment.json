@@ -1,0 +1,92 @@
+{
+ "all": {
+  "ece": 0.163,
+  "hit@1": 0.8,
+  "hit@3": 0.857,
+  "judged": 54,
+  "mrr": 0.824,
+  "restraint": 0.927,
+  "slots": 118,
+  "suggested": 28,
+  "suggestion_precision": 0.857,
+  "suggestion_recall": 0.686,
+  "with_accepted_term": 35,
+  "with_no_term": 55
+ },
+ "domains": {
+  "insurance_claims": {
+   "ece": 0.214,
+   "hit@1": 0.75,
+   "hit@3": 0.833,
+   "judged": 17,
+   "mrr": 0.792,
+   "restraint": 0.958,
+   "slots": 50,
+   "suggested": 9,
+   "suggestion_precision": 0.889,
+   "suggestion_recall": 0.667,
+   "with_accepted_term": 12,
+   "with_no_term": 24
+  },
+  "saas_support": {
+   "ece": 0.159,
+   "hit@1": 0.826,
+   "hit@3": 0.87,
+   "judged": 37,
+   "mrr": 0.841,
+   "restraint": 0.903,
+   "slots": 68,
+   "suggested": 19,
+   "suggestion_precision": 0.842,
+   "suggestion_recall": 0.696,
+   "with_accepted_term": 23,
+   "with_no_term": 31
+  }
+ },
+ "embedder": "none",
+ "gates": [
+  {
+   "metric": "hit@1",
+   "op": "\u003e=",
+   "pass": true,
+   "threshold": 0.7,
+   "value": 0.8
+  },
+  {
+   "metric": "hit@3",
+   "op": "\u003e=",
+   "pass": true,
+   "threshold": 0.8,
+   "value": 0.857
+  },
+  {
+   "metric": "suggestion_precision",
+   "op": "\u003e=",
+   "pass": true,
+   "threshold": 0.8,
+   "value": 0.857
+  },
+  {
+   "metric": "suggestion_recall",
+   "op": "\u003e=",
+   "pass": true,
+   "threshold": 0.6,
+   "value": 0.686
+  },
+  {
+   "metric": "restraint",
+   "op": "\u003e=",
+   "pass": true,
+   "threshold": 0.85,
+   "value": 0.927
+  },
+  {
+   "metric": "ece",
+   "op": "\u003c=",
+   "pass": false,
+   "threshold": 0.15,
+   "value": 0.163
+  }
+ ],
+ "missing_terms": []
+}

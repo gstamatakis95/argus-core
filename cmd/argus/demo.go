@@ -18,7 +18,7 @@ func demo(ctx context.Context, args []string, out io.Writer) error {
 	var serveAfter, backdate bool
 	f, err := parseServe("demo", args, func(fs *flag.FlagSet) {
 		fs.StringVar(&domain, "domain", "saas_support", "saas_support | insurance_claims | knowledge | temporal")
-		fs.StringVar(&gold, "gold", "data/gold", "folder of the gold sets")
+		fs.StringVar(&gold, "gold", "benchmarks/gold", "folder of the gold sets")
 		fs.BoolVar(&backdate, "backdate", false,
 			"temporal only: learn each call the day after it took place, so questions about past belief have an answer")
 		fs.BoolVar(&serveAfter, "serve", true, "serve the workbench after seeding")

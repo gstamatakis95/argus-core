@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/evals"
-	"github.com/gstamatakis95/argus-core/internal/evals/pipeline"
+	"github.com/gstamatakis95/argus-core/benchmarks/evals"
+	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"

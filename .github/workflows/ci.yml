@@ -2,9 +2,9 @@
 #
 #   go     generated code is current, vet, lint (tools/gostyle too), the tests on Postgres with the race detector.
 #   memory the same tests with no server: the in-memory database and queue.
-#   evals  the offline evaluations and their release gates, with the rules reading (no model call).
+#   evals  the offline evaluations and their release gates against benchmarks/results (no model call).
 #   ui     the 14 workbench browser suites, each against a fresh `argus demo` on its own Postgres database (Playwright, Chromium).
-#   docs   D2 diagrams and charts are current (tools/diagrams.py).
+#   docs   diagrams are current (tools/diagrams) and the writing is plain (tools/prose).
 #
 # argus-platform runs the browser suites again on Postgres and OpenSearch. Actions are pinned to SHAs.
 name: ci
@@ -28,15 +28,8 @@ jobs:
       ARGUS_DATABASE_URL: postgres://argus:argus@localhost:5432/argus_test?sslmode=disable
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - run: go build -o /tmp/argus ./cmd/argus
-      - run: /tmp/argus eval --domain saas_support --split test --out /tmp/eval --baseline eval_results/saas_support-test-heuristic.json
-      - run: /tmp/argus eval --domain insurance_claims --split test --out /tmp/eval --baseline eval_results/insurance_claims-test-heuristic.json
-      - run: /tmp/argus eval-knowledge
-      # Alignment to schema.org and FIBO on the labelled set. ECE is a known miss: 0.163 against <= 0.15 (docs/archive/19).
-      - run: /tmp/argus eval-align --strict --known-fail ece
-      - run: /tmp/argus eval-temporal --out /tmp/eval --strict
-      # A4 (calibration of what is left unchecked, noisy worlds) is a known miss: 0.060 against <= 0.05. See docs/archive/21.
-      - run: /tmp/argus eval-active --out /tmp/eval --strict --known-fail A4
+      - name: Every offline suite against the committed results (make bench-full)
+        run: go run ./benchmarks --db "$ARGUS_DATABASE_URL"
 
   ui:
     runs-on: ubuntu-latest

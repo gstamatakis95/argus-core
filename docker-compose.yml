@@ -18,6 +18,22 @@ services:
       timeout: 5s
       retries: 30
 
+  # Scratch database for the benchmarks and tests (`make bench` starts it). In memory and with no write to disk, so it
+  # is fast and forgets everything when it stops.
+  bench-db:
+    image: mirror.gcr.io/library/postgres:16
+    profiles: [bench]
+    command: [postgres, -c, fsync=off, -c, full_page_writes=off, -c, synchronous_commit=off, -c, max_connections=300,
+              -c, shared_buffers=256MB, -c, wal_level=minimal, -c, max_wal_senders=0]
+    environment: {POSTGRES_USER: argus, POSTGRES_PASSWORD: argus, POSTGRES_DB: argus}
+    ports: ["127.0.0.1:55432:5432"]
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U argus -h 127.0.0.1"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+
   argus:
     build: .
     command: ["${ARGUS_START:-demo}"]

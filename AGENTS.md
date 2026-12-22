@@ -6,17 +6,18 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 
 | Path | What it holds |
 | --- | --- |
-| `cmd/argus/` | The binary: `serve`, `demo`, `mcp`, `migrate`, `reap` and the evaluations |
+| `cmd/argus/` | The binary: `serve`, `demo`, `mcp`, `migrate` and `reap` |
 | `server/` | Core as a library: every domain behind one `http.Handler`. argus-platform builds its binary from it |
 | `ports/` | The public seams a host plugs into: access, blob, jobs, llmgateway, scope, search, telemetry |
 | `proto/`, `gen/` | One protobuf package per domain, `argus.<domain>.v1`, and the code generated from it (`buf generate`) |
-| `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, evals, bench, llmgateway, settings, namespaces |
+| `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, llmgateway, settings, namespaces |
 | `internal/rest/` | The REST routes the workbench uses, over the domains |
 | `internal/kit/` | What every domain builds on: the database and queue interfaces with their Postgres and in-memory adapters, the bitemporal store, scope, migrations, settings, RPC, the job queue |
 | `workbench/app/` | The workbench UI: plain ES modules, Preact with htm, vendored, no build step, built into the binary |
 | `tests/ui/` | The 14 browser suites (`tools/ui-suites.sh`) |
 | `contracts/` | The UI's OpenAPI, the agent tools, the source event schema, and `conformance/`, golden HTTP cases |
-| `data/`, `eval_results/` | Gold sets and samples, committed evaluation results |
+| `benchmarks/` | Everything that scores Argus: `evals/` (the gold-set, knowledge, temporal, review-order and alignment suites), `public/` (public benchmarks), `replay/` (kept model answers), `gold/` (gold sets), `results/` (committed results) |
+| `data/samples/` | Sample files for the upload screens |
 | `docs/` | Short guides with their diagrams. `docs/archive/` holds the old design notes, which are not kept up to date |
 | `tools/` | The checks (`gostyle`, `prose`) and the diagrams (`diagrams`, drawn with `draw`) |
 
@@ -38,6 +39,8 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 
 ## Checks (what CI runs)
 
+`make check` runs the lint, the tests and the benchmarks with nothing but Go. `make bench` is the 5 second loop while you work, see [benchmarks/README.md](benchmarks/README.md). In full:
+
 ```bash
 export ARGUS_TEST_DATABASE_URL="postgres://user@localhost:5432/argus_test"   # without it the tests run in memory
 buf lint && buf generate                       # generated code is current
@@ -45,12 +48,5 @@ go vet ./... && golangci-lint run ./... && go run ./tools/gostyle .
 go test -race ./...
 UI_PG_URL=postgres://... tools/ui-suites.sh    # argus demo per suite: needs Go, psql, Node and Playwright (NODE_PATH)
 go run ./tools/diagrams -check && go run ./tools/prose docs README.md AGENTS.md
-
-export ARGUS_DATABASE_URL="$ARGUS_TEST_DATABASE_URL"   # the evaluations work in scratch schemas and drop them
-go build -o /tmp/argus ./cmd/argus
-/tmp/argus eval --domain saas_support --out /tmp/eval --baseline eval_results/saas_support-test-heuristic.json
-/tmp/argus eval --domain insurance_claims --out /tmp/eval --baseline eval_results/insurance_claims-test-heuristic.json
-/tmp/argus eval-knowledge && /tmp/argus eval-temporal --out /tmp/eval --strict
-/tmp/argus eval-align --strict --known-fail ece                 # ECE is a known miss, docs/archive/19
-/tmp/argus eval-active --out /tmp/eval --strict --known-fail A4   # A4 is a known miss, docs/archive/21
+go run ./benchmarks                            # every offline suite against the committed results, about a minute
 ```

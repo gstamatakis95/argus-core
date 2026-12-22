@@ -61,7 +61,7 @@ linters:
     rules:
       - path: _test\.go
         linters: [gosec]
-      - path: (ports/blob/file\.go|tools/)
+      - path: (ports/blob/file\.go|tools/|benchmarks/[a-z]+\.go)
         text: "G304|G703"
         linters: [gosec]
 formatters:
