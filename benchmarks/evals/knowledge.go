@@ -8,16 +8,11 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
-	"flag"
 	"fmt"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -714,48 +709,4 @@ func pyNum(v any) string {
 		return fmt.Sprintf("%.1f", f)
 	}
 	return fmt.Sprint(v)
-}
-
-// knowledgeCmd is argus eval-knowledge.
-func knowledgeCmd(ctx context.Context, args []string, env Env) error {
-	fs := flag.NewFlagSet("eval-knowledge", flag.ContinueOnError)
-	fs.SetOutput(env.Err)
-	out := fs.String("out", "", "write the result JSON here")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if env.DatabaseURL == "" {
-		return ErrNoDatabase
-	}
-	pe, err := pipeline.OpenEnv(ctx, env.DatabaseURL)
-	if err != nil {
-		return err
-	}
-	defer pe.Close()
-	res, err := RunKnowledge(ctx, pe.KnowledgeDB())
-	if err != nil {
-		return err
-	}
-	_, _ = fmt.Fprintln(env.Out, KnowledgeMarkdown(res))
-	if *out != "" {
-		if err := writeJSON(*out, res); err != nil {
-			return err
-		}
-	}
-	if res["summary"].(M)["hard_gates_passed"] != true {
-		return ErrGates
-	}
-	return nil
-}
-
-// writeJSON writes a result file, making its directory.
-func writeJSON(file string, v any) error {
-	if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
-		return err
-	}
-	b, err := json.MarshalIndent(v, "", " ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(file, b, 0o600)
 }

@@ -5,9 +5,6 @@ package evals
 
 import (
 	"context"
-	"encoding/json"
-	"flag"
-	"fmt"
 	"math"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
@@ -96,73 +93,4 @@ func FitPlatt(rows []align.EvalRow, steps int, lr float64) (float64, float64) {
 		a, b = a-lr*(ga/n+0.002*a), b-lr*gb/n
 	}
 	return metrics.Round(a, 2), metrics.Round(b, 2)
-}
-
-// alignCmd is argus eval-align.
-func alignCmd(ctx context.Context, args []string, env Env) error {
-	fs := flag.NewFlagSet("eval-align", flag.ContinueOnError)
-	fs.SetOutput(env.Err)
-	strict := fs.Bool("strict", false, "fail when a gate fails or a labelled term is missing")
-	embedder := fs.String("embedder", "none", "alignment embedder")
-	rows := fs.Bool("rows", false, "print every slot")
-	fit := fs.Bool("fit", false, "fit the calibration on saas_support and print it")
-	known := fs.String("known-fail", "", "comma-separated gate metrics known to fail, not counted by --strict")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if env.DatabaseURL == "" {
-		return ErrNoDatabase
-	}
-	pe, err := pipeline.OpenEnv(ctx, env.DatabaseURL)
-	if err != nil {
-		return err
-	}
-	defer pe.Close()
-	r, err := RunAlign(ctx, pe, *embedder)
-	if err != nil {
-		return err
-	}
-	printAlign(env, r, *rows, *fit)
-	allowed := knownFails(*known)
-	bad := len(r.MissingTerms) > 0
-	for _, g := range r.Gates {
-		if g.Pass {
-			continue
-		}
-		note := ""
-		if allowed[g.Metric] {
-			note = " (known failure, not counted)"
-		} else {
-			bad = true
-		}
-		_, _ = fmt.Fprintf(env.Err, "gate %s failed%s\n", g.Metric, note)
-	}
-	if *strict && bad {
-		return ErrGates
-	}
-	return nil
-}
-
-// printAlign prints the evaluation, with the fit and the rows when asked.
-func printAlign(env Env, r *AlignResult, rows, fit bool) {
-	if fit {
-		var saas []align.EvalRow
-		for _, x := range r.Rows {
-			if x.Domain == "saas_support" {
-				saas = append(saas, x)
-			}
-		}
-		a, b := FitPlatt(saas, 4000, 0.5)
-		_, _ = fmt.Fprintf(env.Out, "calibration fitted on saas_support: (%v, %v)\n", a, b)
-	}
-	if rows {
-		for _, x := range r.Rows {
-			if x.Top != "" || len(x.OK) > 0 {
-				_, _ = fmt.Fprintf(env.Out, "%-5.5s %-5.5s %-24s %-6s %-44s %.2f rank=%d %s\n", x.Domain, x.Kind,
-					x.Label, x.Vocab, x.Top, x.Conf, x.Rank, x.Verdict)
-			}
-		}
-	}
-	b, _ := json.MarshalIndent(r, "", " ")
-	_, _ = fmt.Fprintln(env.Out, string(b))
 }

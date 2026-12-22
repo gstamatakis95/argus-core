@@ -152,35 +152,9 @@ func EvaluateGates(inputs M) []M {
 	return out
 }
 
-// worst takes, for each gate input, the worst value over the runs (floors are checked on the worst run).
-func worst(runs []M) M {
-	lower := map[string]bool{}
-	for _, g := range Gates {
-		if g.Op == "<=" || g.Op == "<" {
-			lower[g.Key] = true
-		}
-	}
-	out := M{}
-	for k := range runs[0] {
-		var best any
-		bv := 0.0
-		for _, r := range runs {
-			x, ok := num(r[k])
-			if !ok {
-				continue
-			}
-			if best == nil || (lower[k] && x > bv) || (!lower[k] && x < bv) {
-				best, bv = r[k], x
-			}
-		}
-		out[k] = best
-	}
-	return out
-}
-
 // Options are the settings of one full evaluation.
 type Options struct {
-	Runs      int
+	Quick     bool
 	Ablations bool
 	Log       func(string)
 }
@@ -209,95 +183,95 @@ func StripPrivate(res M) M {
 	return out
 }
 
-// oneRun runs the four settings once.
-func oneRun(h *pipeline.Harness, g *pipeline.Gold, cfg pipeline.Config, log func(string)) (M, error) {
-	log(fmt.Sprintf("[%s/%s] end-to-end", g.Data.Domain, cfg.Split))
-	e, err := h.EndToEnd(g, nil, cfg)
-	if err != nil {
-		return nil, err
-	}
-	log("  gold-schema")
-	gs, err := h.GoldSchema(g, cfg)
-	if err != nil {
-		return nil, err
-	}
-	log("  stability")
-	st, err := h.Stability(g, cfg)
-	if err != nil {
-		return nil, err
-	}
-	log("  review simulation")
-	r, err := h.ReviewSim(g, cfg, 5)
-	if err != nil {
-		return nil, err
-	}
-	return M{"end_to_end": StripPrivate(e), "gold_schema": StripPrivate(gs), "stability": st, "review_sim": r}, nil
+// part is one independent piece of a full evaluation, and where its result goes.
+type part struct {
+	name string
+	out  *M
+	run  func() (M, error)
 }
 
-// RunAll runs a full evaluation: the settings, the gates, the ablations and the summary.
+// runParts runs the parts at the same time and logs how long each took.
+func runParts(where string, log func(string), parts []part) error {
+	fns := make([]func() error, len(parts))
+	for i, p := range parts {
+		fns[i] = func() (err error) {
+			t0 := time.Now()
+			*p.out, err = p.run()
+			log(fmt.Sprintf("%s: %s in %.1fs", where, p.name, time.Since(t0).Seconds()))
+			return err
+		}
+	}
+	return pipeline.Parallel(fns...)
+}
+
+// RunAll runs a full evaluation: the settings, the gates, the ablations and the summary. The parts run at the same
+// time. A quick run has the end-to-end and gold-schema settings only, so the gates on stability and review have no
+// value.
 func RunAll(h *pipeline.Harness, g *pipeline.Gold, opt Options) (M, error) {
 	t0 := time.Now()
 	cfg := h.Cfg
 	if opt.Log == nil {
 		opt.Log = func(string) {}
 	}
-	be := h.Backend()
-	var perRun []any
-	var inputs []M
-	var first M
-	for i := range max(1, opt.Runs) {
-		res, err := oneRun(h, g, cfg, opt.Log)
-		if err != nil {
-			return nil, err
-		}
-		gi := GateInputs(res)
-		perRun, inputs = append(perRun, gi), append(inputs, gi)
-		if i == 0 {
-			first = res
-		}
+	var e, gs, st, r, ab M
+	parts := []part{{"end-to-end", &e, func() (M, error) { return h.EndToEnd(g, nil, cfg) }},
+		{"gold schema", &gs, func() (M, error) { return h.GoldSchema(g, cfg) }}}
+	if !opt.Quick {
+		parts = append(parts, part{"stability", &st, func() (M, error) { return h.Stability(g, cfg) }},
+			part{"review simulation", &r, func() (M, error) { return h.ReviewSim(g, cfg, 5) }})
 	}
-	w := worst(inputs)
-	out := M{"pins": Pins(g, cfg, be.Name()), "domain": g.Data.Domain, "split": cfg.Split, "runs": perRun,
-		"gate_inputs": w, "gates": EvaluateGates(w)}
-	for k, v := range first {
-		out[k] = v
+	if opt.Ablations && !opt.Quick {
+		parts = append(parts, part{"ablations", &ab, func() (M, error) { return ablations(h, g, cfg) }})
 	}
-	if opt.Ablations {
-		opt.Log("  ablations")
-		ab, err := ablations(h, g, cfg, first["end_to_end"].(M))
-		if err != nil {
-			return nil, err
-		}
+	if err := runParts(g.Data.Domain+"/"+cfg.Split, opt.Log, parts); err != nil {
+		return nil, err
+	}
+	out := M{"pins": Pins(g, cfg, h.Backend().Name()), "domain": g.Data.Domain, "split": cfg.Split,
+		"end_to_end": StripPrivate(e), "gold_schema": StripPrivate(gs), "stability": st, "review_sim": r}
+	in := GateInputs(out)
+	out["gate_inputs"], out["gates"] = in, EvaluateGates(in)
+	if ab != nil {
+		ab["baseline"] = brief(e)
 		out["ablations"] = ab
 	}
-	out["summary"] = summary(out["gates"].([]M), time.Since(t0).Seconds(), path(first, "end_to_end", "usage"))
+	out["summary"] = summary(out["gates"].([]M), time.Since(t0).Seconds(), path(e, "usage"))
 	return out, nil
 }
 
 // ablations reruns the end-to-end setting with one thing changed at a time.
-func ablations(h *pipeline.Harness, g *pipeline.Gold, cfg pipeline.Config, base M) (M, error) {
-	ab := M{}
+func ablations(h *pipeline.Harness, g *pipeline.Gold, cfg pipeline.Config) (M, error) {
 	single := extraction.DefaultParams()
 	single.MaxPasses = 1
 	low := extraction.DefaultParams()
 	low.MinPairs, low.MinDocs = 2, 1
-	for _, x := range []struct {
+	specs := []struct {
 		name string
 		p    *extraction.Params
 		thr  float64
 	}{{"discovery_single_pass", &single, 0}, {"discovery_low_support", &low, 0}, {"commit_threshold_0.6", nil, 0.6},
-		{"commit_threshold_0.9", nil, 0.9}} {
+		{"commit_threshold_0.9", nil, 0.9}}
+	briefs := make([]M, len(specs))
+	runs := make([]func() error, len(specs))
+	for i, x := range specs {
 		c := cfg
 		if x.thr > 0 {
 			c.CommitThreshold = x.thr
 		}
-		e, err := h.EndToEnd(g, x.p, c)
-		if err != nil {
-			return nil, err
+		runs[i] = func() error {
+			e, err := h.EndToEnd(g, x.p, c)
+			if err == nil {
+				briefs[i] = brief(e)
+			}
+			return err
 		}
-		ab[x.name] = brief(e)
 	}
-	ab["baseline"] = brief(base)
+	if err := pipeline.Parallel(runs...); err != nil {
+		return nil, err
+	}
+	ab := M{}
+	for i, x := range specs {
+		ab[x.name] = briefs[i]
+	}
 	return ab, nil
 }
 

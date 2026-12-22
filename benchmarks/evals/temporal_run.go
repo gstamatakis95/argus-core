@@ -5,10 +5,8 @@
 package evals
 
 import (
-	"context"
-	"flag"
 	"fmt"
-	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -34,6 +32,7 @@ type temporal struct {
 	res     M
 	log     func(string)
 	a       *trun
+	edited  *trun
 	steps   []step
 	final   []fact
 	probes  [][3]string
@@ -42,7 +41,8 @@ type temporal struct {
 	lastLog map[string]string
 }
 
-// RunTemporal runs every phase and the gates.
+// RunTemporal runs every phase and the gates. The readings of the calls (in date order, in other orders, and with a
+// person editing) run at the same time.
 func RunTemporal(pe *pipeline.Env, h *pipeline.Harness, seed, orders int, log func(string)) (M, error) {
 	calls, accs, err := BuildTemporalWorld(seed, 8)
 	if err != nil {
@@ -60,11 +60,29 @@ func RunTemporal(pe *pipeline.Env, h *pipeline.Harness, seed, orders int, log fu
 	}
 	t := &temporal{pe: pe, h: h, g: g, seed: seed, calls: calls, accs: accs, gold: Knowable(calls), log: log,
 		res: M{"seed": seed, "documents": len(calls), "resolver": resolverAccuracy()}}
-	for _, f := range []func() error{t.dateOrder, t.intervals, t.asOfValid, t.bothAxes, t.diffs,
-		func() error { return t.orders(orders) }, t.people} {
+	other := &temporal{pe: pe, h: h, g: g, seed: seed, calls: calls, accs: accs, log: log, res: M{}}
+	replays := make([][]fact, orders)
+	runs := []func() error{t.dateOrder, other.people}
+	for k := range replays {
+		runs = append(runs, func() (err error) {
+			replays[k], err = t.replay(k)
+			return err
+		})
+	}
+	if err := pipeline.Parallel(runs...); err != nil {
+		return nil, err
+	}
+	for _, f := range []func() error{t.intervals, t.asOfValid, t.bothAxes, t.diffs} {
 		if err := f(); err != nil {
 			return nil, err
 		}
+	}
+	t.compareOrders(replays)
+	for k, v := range other.res {
+		t.res[k] = v
+	}
+	if err := t.invariants(other.edited); err != nil {
+		return nil, err
 	}
 	t.res["gates"] = temporalGates(t.res)
 	t.res["summary"] = gateSummary(t.res["gates"].([]M))
@@ -347,32 +365,31 @@ func sameMap(a, b map[string]string) bool {
 	return true
 }
 
-// orders reads the calls in other orders: the valid-time result must not depend on the order sources arrive.
-func (t *temporal) orders(n int) error {
+// replay reads the calls in the k-th other order, the first being the reverse, and returns what is believed at the end.
+func (t *temporal) replay(k int) ([]fact, error) {
+	o, err := newRun(t.pe, t.h, t.g)
+	if err != nil {
+		return nil, err
+	}
+	seq := append([]Call{}, t.calls...)
+	if k == 0 {
+		slices.Reverse(seq)
+	} else {
+		pyrand.Shuffle(pyrand.New(uint64(t.seed+k+1)), seq)
+	}
+	for _, c := range seq {
+		if err := o.read(c); err != nil {
+			return nil, err
+		}
+	}
+	return o.facts(nil)
+}
+
+// compareOrders checks that the valid-time result does not depend on the order in which sources arrive.
+func (t *temporal) compareOrders(replays [][]fact) {
 	differ := 0
 	got := factSet(t.final)
-	for k := range n {
-		o, err := newRun(t.pe, t.h, t.g)
-		if err != nil {
-			return err
-		}
-		seq := append([]Call{}, t.calls...)
-		if k == 0 {
-			for i, j := 0, len(seq)-1; i < j; i, j = i+1, j-1 {
-				seq[i], seq[j] = seq[j], seq[i]
-			}
-		} else {
-			pyrand.Shuffle(pyrand.New(uint64(t.seed+k+1)), seq)
-		}
-		for _, c := range seq {
-			if err := o.read(c); err != nil {
-				return err
-			}
-		}
-		fs, err := o.facts(nil)
-		if err != nil {
-			return err
-		}
+	for k, fs := range replays {
 		if !sameFacts(fs, t.final) {
 			differ++
 			ex, _ := t.res["order_examples"].([]any)
@@ -380,9 +397,8 @@ func (t *temporal) orders(n int) error {
 				"only_in_date_order": factList(got, factSet(fs), 5)})
 		}
 	}
-	t.res["order_invariance"] = M{"orders": n, "different": differ}
-	t.log(fmt.Sprintf("temporal: %d other arrival orders, %d differ", n, differ))
-	return nil
+	t.res["order_invariance"] = M{"orders": len(replays), "different": differ}
+	t.log(fmt.Sprintf("temporal: %d other arrival orders, %d differ", len(replays), differ))
 }
 
 // people reads half the calls, lets a person edit, reads the rest, then renames, merges and deletes a source.
@@ -391,6 +407,7 @@ func (t *temporal) people() error {
 	if err != nil {
 		return err
 	}
+	t.edited = h
 	half := len(t.calls) / 2
 	for _, c := range t.calls[:half] {
 		if err := h.read(c); err != nil {
@@ -416,7 +433,7 @@ func (t *temporal) people() error {
 			return err
 		}
 	}
-	return t.invariants(h)
+	return nil
 }
 
 // edits sets the validity of six facts, accepts four and rejects three, as a person.
@@ -790,45 +807,4 @@ func TemporalMarkdown(r M) string {
 	return fmt.Sprintf("Temporal gates: %v of %v pass (%v dated calls, seed %v, %v extra arrival orders).\n\n"+
 		"| Gate | Kind | Value | Threshold | Result |\n| --- | --- | --- | --- | --- |\n%s\n", s["passed"], s["total"],
 		r["documents"], r["seed"], path(r, "order_invariance", "orders"), strings.Join(rows, "\n"))
-}
-
-// temporalCmd is argus eval-temporal.
-func temporalCmd(ctx context.Context, args []string, env Env) error {
-	fs := flag.NewFlagSet("eval-temporal", flag.ContinueOnError)
-	fs.SetOutput(env.Err)
-	bf := addBackendFlags(fs, "heuristic")
-	out := fs.String("out", "benchmarks/results", "directory for the results file")
-	seed := fs.Int("seed", 11, "seed of the world")
-	orders := fs.Int("orders", 4, "how many other arrival orders to replay")
-	strict := fs.Bool("strict", false, "fail unless every gate passes")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if env.DatabaseURL == "" {
-		return ErrNoDatabase
-	}
-	be, err := bf.factory(ctx, env)
-	if err != nil {
-		return err
-	}
-	pe, err := pipeline.OpenEnv(ctx, env.DatabaseURL)
-	if err != nil {
-		return err
-	}
-	defer pe.Close()
-	h := &pipeline.Harness{Env: pe, Ctx: ctx, Backend: be, Cfg: pipeline.DefaultConfig()}
-	res, err := RunTemporal(pe, h, *seed, *orders, func(s string) { _, _ = fmt.Fprintln(env.Err, s) })
-	if err != nil {
-		return err
-	}
-	file := filepath.Join(*out, "temporal-"+*bf.name+".json")
-	if err := writeJSON(file, res); err != nil {
-		return err
-	}
-	_, _ = fmt.Fprintf(env.Out, "%sresults: %s\n", TemporalMarkdown(res), file)
-	s := res["summary"].(M)
-	if s["hard_gates_passed"] != true || (*strict && len(s["failed"].([]any)) > 0) {
-		return ErrGates
-	}
-	return nil
 }

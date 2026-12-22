@@ -36,12 +36,12 @@ func TestSaaSSupportBaseline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &pipeline.Harness{Env: pe, Ctx: ctx, Backend: rules, Cfg: pipeline.DefaultConfig()}
-	res, err := RunAll(h, g, Options{Runs: 1})
+	h := &pipeline.Harness{Env: pe, Ctx: ctx, Backend: Rules, Cfg: pipeline.DefaultConfig()}
+	res, err := RunAll(h, g, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	fresh, err := roundTrip(res)
+	fresh, err := Plain(res)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,205 @@
+// Running suites: one database, one store of model answers, every suite at the same time.
+
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gstamatakis95/argus-core/benchmarks/evals"
+	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
+	"github.com/gstamatakis95/argus-core/benchmarks/public"
+	"github.com/gstamatakis95/argus-core/benchmarks/replay"
+	"github.com/gstamatakis95/argus-core/internal/extraction"
+	"github.com/gstamatakis95/argus-core/internal/llm"
+)
+
+// errWorse is a run in which a gate newly fails, a score got worse or a suite broke. The report says which.
+var errWorse = errors.New("worse than the committed results")
+
+// scratchURL is the database URL with settings that suit scratch tables: commits do not wait for the disk, and each
+// domain has enough connections for suites that run at the same time.
+func scratchURL(s string) (string, error) {
+	u, err := url.Parse(s)
+	if err != nil {
+		return "", err
+	}
+	q := u.Query()
+	for k, v := range map[string]string{"synchronous_commit": "off", "pool_max_conns": "16"} {
+		if !q.Has(k) {
+			q.Set(k, v)
+		}
+	}
+	u.RawQuery = q.Encode()
+	return u.String(), nil
+}
+
+// openAnswers opens the kept answers over the configured model.
+func openAnswers(ctx context.Context, o *options) (*replay.Store, error) {
+	d, err := llm.Build(ctx, llm.Options{})
+	if err != nil {
+		return nil, err
+	}
+	return replay.Open(o.answers, d.Service, o.budget)
+}
+
+// backendOf makes what reads the documents of one suite.
+func backendOf(ctx context.Context, o *options, st *replay.Store) (pipeline.BackendFactory, error) {
+	if st == nil {
+		return evals.Rules, nil
+	}
+	m, err := evals.ModelBackend(ctx, st.Session(), o.budget)
+	if err != nil {
+		return nil, err
+	}
+	return func() extraction.Backend { return m.Again("") }, nil
+}
+
+// commit is the version a run was made on, with a plus when files differ from it.
+func commit(ctx context.Context) string {
+	out, err := exec.CommandContext(ctx, "git", "describe", "--always", "--dirty=+", "--exclude=*").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// run runs suites at the same time, prints the report and fails when something got worse.
+func run(ctx context.Context, o *options, picked []*suite, out, progress io.Writer) error {
+	t0 := time.Now()
+	u, err := scratchURL(o.db)
+	if err != nil {
+		return err
+	}
+	env, err := pipeline.OpenEnv(ctx, u)
+	if err != nil {
+		return fmt.Errorf("%w (is the database up? `make db` starts it)", err)
+	}
+	defer env.Close()
+	var st *replay.Store
+	if o.model {
+		if st, err = openAnswers(ctx, o); err != nil {
+			return err
+		}
+	}
+	r := &record{At: t0.UTC(), Commit: commit(ctx), Note: o.note, Reader: o.reader(), Quick: o.quick, OK: true,
+		Suites: make([]*outcome, len(picked))}
+	var wg sync.WaitGroup
+	for i, s := range picked {
+		wg.Go(func() { r.Suites[i] = runOne(ctx, o, s, env, st, progress) })
+	}
+	wg.Wait()
+	for _, x := range r.Suites {
+		r.OK = r.OK && x.OK
+	}
+	r.Seconds = time.Since(t0).Seconds()
+	if st != nil {
+		used, hits := st.Used()
+		r.CostUSD, r.Replayed = used.CostUSD, hits
+	}
+	r.print(out, o.all)
+	if err := r.save(o.out); err != nil {
+		return err
+	}
+	if o.save {
+		return saveBaselines(o, picked, r, out)
+	}
+	if !r.OK {
+		return errWorse
+	}
+	return nil
+}
+
+// runOne runs one suite and compares it with its baseline.
+func runOne(ctx context.Context, o *options, s *suite, env *pipeline.Env, st *replay.Store, progress io.Writer) *outcome {
+	t0 := time.Now()
+	x := &outcome{Suite: s.name}
+	log := func(string) {}
+	if o.verbose {
+		log = func(l string) { _, _ = fmt.Fprintf(progress, "[%6.1fs] %s: %s\n", time.Since(t0).Seconds(), s.name, l) }
+	}
+	be, err := backendOf(ctx, o, st)
+	if err == nil {
+		var res M
+		if res, err = s.run(ctx, &job{opt: o, env: env, backend: be, log: log}); err == nil {
+			x.raw, err = evals.Plain(res)
+		}
+	}
+	x.Seconds = time.Since(t0).Seconds()
+	if err != nil {
+		x.Error = err.Error()
+		return x
+	}
+	x.Scores = scoresOf(x.raw)
+	var base []score
+	if b, err := evals.Load(filepath.Join(o.results, s.baseline(o))); err == nil {
+		x.Baseline, base = s.baseline(o), scoresOf(b)
+	}
+	x.OK = compare(x.Scores, base)
+	return x
+}
+
+// saveBaselines makes a run's results the committed ones. A quick or a failed suite has no full result to commit.
+func saveBaselines(o *options, picked []*suite, r *record, out io.Writer) error {
+	if o.quick {
+		return errors.New("--save needs a full run, without --quick")
+	}
+	for i, s := range picked {
+		x := r.Suites[i]
+		if x.Error != "" {
+			return fmt.Errorf("%s did not finish, nothing saved for it: %s", s.name, x.Error)
+		}
+		raw := x.raw
+		if s.public {
+			raw = public.Slim(raw, 12).(M)
+		}
+		file := filepath.Join(o.results, s.baseline(o))
+		if err := writeJSON(file, raw); err != nil {
+			return err
+		}
+		_, _ = fmt.Fprintln(out, "saved", file)
+	}
+	return nil
+}
+
+// audit has the judge model read a sample of a public run's false positives and of its cited evidence.
+func audit(ctx context.Context, o *options, files []string, out io.Writer) error {
+	if len(files) != 1 {
+		return errUsage
+	}
+	if _, err := os.Stat(files[0]); err != nil {
+		return err
+	}
+	st, err := openAnswers(ctx, o)
+	if err != nil {
+		return err
+	}
+	judge, err := evals.ModelBackend(ctx, st.Session(), o.budget)
+	if err != nil {
+		return err
+	}
+	n := o.n
+	if n == 0 {
+		n = 25
+	}
+	res, file, err := public.Audit(ctx, files[0], judge, n, 13, filepath.Join(o.out, "audit"),
+		filepath.Join(o.out, "audit-full"))
+	if err != nil {
+		return err
+	}
+	fp, ev := res["false_positives"].(M), res["evidence"].(M)
+	used, _ := st.Used()
+	_, _ = fmt.Fprintf(out, "false positives the source supports: %v of %v\nfacts their cited evidence supports: %v of %v\n"+
+		"$%.2f spent, verdicts in %s\n", fp["supported_by_source"], fp["judged"], ev["entailed_by_cited_evidence"],
+		ev["judged"], used.CostUSD, file)
+	return nil
+}

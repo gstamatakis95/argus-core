@@ -5,12 +5,8 @@ package evals
 
 import (
 	"context"
-	"encoding/json"
-	"flag"
 	"fmt"
 	"math"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
@@ -18,7 +14,6 @@ import (
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pyrand"
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/review"
 )
 
@@ -450,22 +445,29 @@ func activeGates(summary M) []M {
 	return out
 }
 
-// RunActive builds every world and runs the experiment.
-func RunActive(ctx context.Context, pe *pipeline.Env, seeds []int, cache string, log func(string)) (M, error) {
-	textutil.SeedIDs(20261221)
+// RunActive builds every world and runs the experiment, the worlds at the same time.
+func RunActive(ctx context.Context, pe *pipeline.Env, seeds []int, log func(string)) (M, error) {
 	wts := review.DefaultWeights()
-	var worlds []M
+	worlds := make([]M, 2*len(activeDomains)*len(seeds))
+	runs := make([]func() error, 0, len(worlds))
 	for _, noisy := range []bool{false, true} {
 		for _, d := range activeDomains {
 			for _, s := range seeds {
-				w, err := cachedWorld(ctx, pe, d, s, noisy, cache)
-				if err != nil {
-					return nil, err
-				}
-				log(fmt.Sprintf("active: %s seed %d noisy=%v: %d facts", d, s, noisy, len(w.Rows)))
-				worlds = append(worlds, runWorld(w, Strategies, wts, 5))
+				i := len(runs)
+				runs = append(runs, func() error {
+					w, err := BuildActiveWorld(ctx, pe, d, s, noisy)
+					if err != nil {
+						return err
+					}
+					log(fmt.Sprintf("active: %s seed %d noisy=%v: %d facts", d, s, noisy, len(w.Rows)))
+					worlds[i] = runWorld(w, Strategies, wts, 5)
+					return nil
+				})
 			}
 		}
+	}
+	if err := pipeline.Parallel(runs...); err != nil {
+		return nil, err
 	}
 	var nat, noi []M
 	for _, w := range worlds {
@@ -483,30 +485,6 @@ func RunActive(ctx context.Context, pe *pipeline.Env, seeds []int, cache string,
 		"worlds": ws, "summary": M{"natural": summarise(nat, Strategies), "noisy": summarise(noi, Strategies)}}
 	res["gates"] = activeGates(res["summary"].(M))
 	return res, nil
-}
-
-// cachedWorld reads a world from the cache directory, or builds and keeps it there.
-func cachedWorld(ctx context.Context, pe *pipeline.Env, d string, s int, noisy bool, cache string) (*AWorld,
-	error) {
-	kind := "natural"
-	if noisy {
-		kind = "noisy"
-	}
-	file := ""
-	if cache != "" {
-		file = filepath.Join(cache, fmt.Sprintf("%s-%d-%s.json", d, s, kind))
-		if b, err := os.ReadFile(filepath.Clean(file)); err == nil {
-			var w AWorld
-			if json.Unmarshal(b, &w) == nil {
-				return &w, nil
-			}
-		}
-	}
-	w, err := BuildActiveWorld(ctx, pe, d, s, noisy)
-	if err != nil || file == "" {
-		return w, err
-	}
-	return w, writeJSON(file, w)
 }
 
 // activeNames are the strategies as the report names them.
@@ -552,60 +530,4 @@ func ActiveMarkdown(res M) string {
 			g["threshold"], ok))
 	}
 	return strings.Join(lines, "\n")
-}
-
-// activeCmd is argus eval-active.
-func activeCmd(ctx context.Context, args []string, env Env) error {
-	fs := flag.NewFlagSet("eval-active", flag.ContinueOnError)
-	fs.SetOutput(env.Err)
-	out := fs.String("out", "benchmarks/results", "directory for the results file")
-	split := fs.String("split", "test", "test (seeds 11 to 15) or dev (seeds 7 to 9, used for tuning)")
-	cache := fs.String("cache", "", "keep the extracted worlds here between runs")
-	strict := fs.Bool("strict", false, "fail unless every gate passes")
-	known := fs.String("known-fail", "", "comma-separated gate ids known to fail, not counted by --strict")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if env.DatabaseURL == "" {
-		return ErrNoDatabase
-	}
-	pe, err := pipeline.OpenEnv(ctx, env.DatabaseURL)
-	if err != nil {
-		return err
-	}
-	defer pe.Close()
-	seeds := TestSeeds
-	if *split != "test" {
-		seeds = DevSeeds
-	}
-	res, err := RunActive(ctx, pe, seeds, *cache, func(s string) { _, _ = fmt.Fprintln(env.Err, s) })
-	if err != nil {
-		return err
-	}
-	res["split"] = *split
-	file := filepath.Join(*out, "active-"+*split+".json")
-	if err := writeJSON(file, res); err != nil {
-		return err
-	}
-	_, _ = fmt.Fprintf(env.Out, "%s\nresults: %s\n", ActiveMarkdown(res), file)
-	allowed := knownFails(*known)
-	var knownFailing []string
-	bad := false
-	for _, g := range res["gates"].([]M) {
-		if g["passed"] == true {
-			continue
-		}
-		if id := g["id"].(string); allowed[id] {
-			knownFailing = append(knownFailing, id)
-		} else {
-			bad = true
-		}
-	}
-	if len(allowed) > 0 {
-		_, _ = fmt.Fprintf(env.Out, "known failures (not counted): %v\n", knownFailing)
-	}
-	if *strict && bad {
-		return ErrGates
-	}
-	return nil
 }

@@ -37,7 +37,7 @@ func TestValidTimeMatchesPython(t *testing.T) {
 			t.Fatal(err)
 		}
 		results = append(results, res)
-		got, err := roundTrip(res)
+		got, err := Plain(res)
 		if err != nil {
 			t.Fatal(err)
 		}

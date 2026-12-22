@@ -23,7 +23,7 @@ func TestActiveWorldMatchesPython(t *testing.T) {
 		t.Fatal(err)
 	}
 	world := runWorld(&w, Strategies, review.DefaultWeights(), 5)
-	got, err := roundTrip(world)
+	got, err := Plain(world)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestActiveWorldMatchesPython(t *testing.T) {
 	}
 	checkSame(t, "world", got, want)
 	checkSame(t, "world", want, got)
-	sum, err := roundTrip(summarise([]M{world, world}, Strategies))
+	sum, err := Plain(summarise([]M{world, world}, Strategies))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestActiveGates(t *testing.T) {
 		t.Fatal(err)
 	}
 	summary, _ := want["summary"].(M)
-	got, err := roundTrip(M{"gates": activeGates(summary)})
+	got, err := Plain(M{"gates": activeGates(summary)})
 	if err != nil {
 		t.Fatal(err)
 	}

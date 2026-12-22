@@ -12,10 +12,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
-	"flag"
 	"fmt"
-	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
@@ -282,43 +279,4 @@ func ValidTimeMarkdown(results []M) string {
 		}
 	}
 	return b.String()
-}
-
-// validTimeCmd is argus eval-valid-time.
-func validTimeCmd(ctx context.Context, args []string, env Env) error {
-	fs := flag.NewFlagSet("eval-valid-time", flag.ContinueOnError)
-	fs.SetOutput(env.Err)
-	bf := addBackendFlags(fs, "model")
-	out := fs.String("out", "benchmarks/results", "directory for the results file")
-	sets := fs.String("sets", "natural,plain", "natural: calls as people talk; plain: the rules' own sentences")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if env.DatabaseURL == "" {
-		return ErrNoDatabase
-	}
-	be, err := bf.factory(ctx, env)
-	if err != nil {
-		return err
-	}
-	pe, err := pipeline.OpenEnv(ctx, env.DatabaseURL)
-	if err != nil {
-		return err
-	}
-	defer pe.Close()
-	reader := be()
-	var results []M
-	for _, set := range slices.DeleteFunc(strings.Split(*sets, ","), func(s string) bool { return s == "" }) {
-		r, err := RunValidTime(ctx, pe, reader, set, func(s string) { _, _ = fmt.Fprintln(env.Err, s) })
-		if err != nil {
-			return err
-		}
-		results = append(results, r)
-	}
-	file := filepath.Join(*out, "valid-time-"+*bf.name+".json")
-	if err := writeJSON(file, M{"backend": reader.Name(), "results": results}); err != nil {
-		return err
-	}
-	_, _ = fmt.Fprintf(env.Out, "%s\nresults: %s\n", ValidTimeMarkdown(results), file)
-	return nil
 }

@@ -330,34 +330,56 @@ func (h *Harness) stabilityRun(g *Gold, docs []*gold.Document, salt string) (*la
 	return &labelSets{classes: c, edges: e}, d.Readings(), nil
 }
 
+// stabilityOut is one shuffled run and its 85% subsample.
+type stabilityOut struct {
+	same, sub *labelSets
+	views     []*extraction.Discovery
+}
+
+// stabilityPair runs the i-th shuffle of the train corpus and, when asked, a subsample of it, at the same time.
+func (h *Harness) stabilityPair(g *Gold, train []*gold.Document, cfg Config, i int, out *stabilityOut) error {
+	rng := pyrand.New(uint64(cfg.Seed + i))
+	docs := append([]*gold.Document{}, train...)
+	pyrand.Shuffle(rng, docs)
+	salt := ""
+	if i > 0 {
+		salt = fmt.Sprintf("seed%d", i)
+	}
+	runs := []func() error{func() (err error) {
+		out.same, out.views, err = h.stabilityRun(g, docs, salt)
+		return err
+	}}
+	if cfg.Subsample {
+		some := subsample(rng, docs)
+		runs = append(runs, func() (err error) {
+			out.sub, _, err = h.stabilityRun(g, some, "")
+			return err
+		})
+	}
+	return Parallel(runs...)
+}
+
 // Stability is seed stability: the same train corpus in a different order (with fresh model answers after the first
 // run, when a model reads), and 85% subsamples. When every run merges several readings, the gate reads the mean over
 // resampled pairs of them instead.
 func (h *Harness) Stability(g *Gold, cfg Config) (M, error) {
 	train := g.Docs("train")
+	outs := make([]stabilityOut, cfg.StabilityRuns)
+	runs := make([]func() error, cfg.StabilityRuns)
+	for i := range runs {
+		runs[i] = func() error { return h.stabilityPair(g, train, cfg, i, &outs[i]) }
+	}
+	if err := Parallel(runs...); err != nil {
+		return nil, err
+	}
 	var same, sub setList
 	var readings []*extraction.Discovery
 	k := 0
-	for i := range cfg.StabilityRuns {
-		rng := pyrand.New(uint64(cfg.Seed + i))
-		docs := append([]*gold.Document{}, train...)
-		pyrand.Shuffle(rng, docs)
-		salt := ""
-		if i > 0 {
-			salt = fmt.Sprintf("seed%d", i)
+	for _, o := range outs {
+		same, readings, k = append(same, o.same), append(readings, o.views...), len(o.views)
+		if o.sub != nil {
+			sub = append(sub, o.sub)
 		}
-		s, views, err := h.stabilityRun(g, docs, salt)
-		if err != nil {
-			return nil, err
-		}
-		same, readings, k = append(same, s), append(readings, views...), len(views)
-		if !cfg.Subsample {
-			continue
-		}
-		if s, _, err = h.stabilityRun(g, subsample(rng, docs), ""); err != nil {
-			return nil, err
-		}
-		sub = append(sub, s)
 	}
 	out := M{"runs": cfg.StabilityRuns, "class_jaccard": same.classes(), "run_sets": same.lists(),
 		"edge_jaccard": same.edges(), "subsample_class_jaccard": nil, "subsample_edge_jaccard": nil}

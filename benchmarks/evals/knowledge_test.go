@@ -22,7 +22,7 @@ func TestKnowledgeScenarioMatchesPython(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := roundTrip(res)
+	got, err := Plain(res)
 	if err != nil {
 		t.Fatal(err)
 	}

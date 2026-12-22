@@ -141,39 +141,29 @@ func runSuite(ctx context.Context, pe *pipeline.Env, req *evalsv1.RunRequest) (M
 		}
 		cfg := pipeline.DefaultConfig()
 		cfg.Split = orDefault(req.GetSplit(), "test")
-		res, err = RunAll(&pipeline.Harness{Env: pe, Ctx: ctx, Backend: rules, Cfg: cfg}, g, Options{Runs: 1,
+		res, err = RunAll(&pipeline.Harness{Env: pe, Ctx: ctx, Backend: Rules, Cfg: cfg}, g, Options{
 			Ablations: true})
 	case "knowledge":
 		res, err = RunKnowledge(ctx, pe.KnowledgeDB())
 	case "temporal":
-		h := &pipeline.Harness{Env: pe, Ctx: ctx, Backend: rules, Cfg: pipeline.DefaultConfig()}
+		h := &pipeline.Harness{Env: pe, Ctx: ctx, Backend: Rules, Cfg: pipeline.DefaultConfig()}
 		res, err = RunTemporal(pe, h, 11, 4, quiet)
 	case "active":
 		seeds := TestSeeds
 		if req.GetSplit() == "dev" {
 			seeds = DevSeeds
 		}
-		res, err = RunActive(ctx, pe, seeds, "", quiet)
+		res, err = RunActive(ctx, pe, seeds, quiet)
 	default:
 		var a *AlignResult
 		if a, err = RunAlign(ctx, pe, "none"); err == nil {
-			res, err = roundTripAny(a)
+			res, err = Plain(a)
 		}
 	}
 	if err != nil {
 		return nil, err
 	}
-	return roundTrip(res)
-}
-
-// roundTripAny turns any value into a JSON object.
-func roundTripAny(v any) (M, error) {
-	out, err := roundTrip(M{"v": v})
-	if err != nil {
-		return nil, err
-	}
-	m, _ := out["v"].(M)
-	return m, nil
+	return Plain(res)
 }
 
 // numOr0 reads a JSON number, zero when it is none.
@@ -215,6 +205,18 @@ func gateOf(g M, known map[string]bool) *evalsv1.Gate {
 		Hard: g["kind"] == "hard" || g["hard"] == true, Passed: g["passed"] == true || g["pass"] == true}
 	out.Threshold, out.Op = threshold(g)
 	out.KnownFail = !out.Passed && (known[out.Id] || known[out.Metric])
+	return out
+}
+
+// ReadGates reads the gates of any suite's result, in plain JSON values, leaving out those that have no value.
+func ReadGates(raw M) []*evalsv1.Gate {
+	gates, _ := raw["gates"].([]any)
+	var out []*evalsv1.Gate
+	for _, x := range gates {
+		if g, ok := x.(M); ok && g["value"] != nil {
+			out = append(out, gateOf(g, nil))
+		}
+	}
 	return out
 }
 

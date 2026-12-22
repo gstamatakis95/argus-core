@@ -1,70 +1,41 @@
-// The backends the evaluation commands run with: the rules, which cost nothing, or a model through the LLM domain.
+// What reads the documents of an evaluation: the rules, which cost nothing, or a model.
 
 package evals
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	"flag"
-	"fmt"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
-	"github.com/gstamatakis95/argus-core/internal/llm"
 	port "github.com/gstamatakis95/argus-core/ports/llm"
 )
 
-// errModelOff is returned when a model run was asked for and the settings turn model calls off.
-var errModelOff = errors.New("the settings turn model calls for extraction off (ARGUS_LLM_OFF)")
+// ErrNoDatabase is returned when an evaluation needs Postgres and no URL was given.
+var ErrNoDatabase = errors.New("this evaluation needs ARGUS_DATABASE_URL")
 
-// backendFlags are the flags that choose what reads the documents.
-type backendFlags struct {
-	name   *string
-	budget *float64
-}
+// ErrModelOff is returned when a model run was asked for and the settings turn model calls off.
+var ErrModelOff = errors.New("the settings turn model calls for extraction off (ARGUS_LLM_OFF)")
 
-// addBackendFlags adds --backend and --budget-usd to a command.
-func addBackendFlags(fs *flag.FlagSet, def string) backendFlags {
-	return backendFlags{
-		name: fs.String("backend", def, "heuristic (rules, no model call) | model (costs money)"),
-		budget: fs.Float64("budget-usd", 0,
-			"stop a model run once it has spent this much; 0 takes ARGUS_BUDGET_USD"),
-	}
-}
+// Rules makes the rules backend.
+func Rules() extraction.Backend { return extraction.NewHeuristic() }
 
-// factory makes a fresh backend per run. Runs with a model share the answers to equal prompts and count their usage
-// apart.
-func (f backendFlags) factory(ctx context.Context, env Env) (pipeline.BackendFactory, error) {
-	switch *f.name {
-	case "heuristic":
-		return rules, nil
-	case "model", "llm", "claude":
-	default:
-		return nil, fmt.Errorf("unknown backend %q: heuristic or model", *f.name)
-	}
-	m, err := modelBackend(ctx, env.Gen, *f.budget)
-	if err != nil {
-		return nil, err
-	}
-	return func() extraction.Backend { return m.Again("") }, nil
-}
-
-// rules makes the heuristic backend.
-func rules() extraction.Backend { return extraction.NewHeuristic() }
-
-// modelBackend is the model backend as the service configures it; a nil generator takes the configured providers.
-func modelBackend(ctx context.Context, gen port.Generator, budget float64) (*extraction.Model, error) {
-	if gen == nil {
-		d, err := llm.Build(ctx, llm.Options{})
-		if err != nil {
-			return nil, err
-		}
-		gen = d.Service
-	}
+// ModelBackend is the model backend as the service configures it, over a generator, with a spend cap.
+func ModelBackend(ctx context.Context, gen port.Generator, budget float64) (*extraction.Model, error) {
 	s := &extraction.Service{Gen: gen}
 	m, ok := s.Backend(ctx, &extraction.RunParams{Backend: "model", BudgetUSD: budget}, "evals").(*extraction.Model)
 	if !ok {
-		return nil, errModelOff
+		return nil, ErrModelOff
 	}
 	return m, nil
+}
+
+// Plain re-reads a result through JSON, so that it has the shapes of a decoded file.
+func Plain(res any) (M, error) {
+	b, err := json.Marshal(res)
+	if err != nil {
+		return nil, err
+	}
+	var out M
+	return out, json.Unmarshal(b, &out)
 }

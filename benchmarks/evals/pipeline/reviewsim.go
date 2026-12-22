@@ -669,16 +669,24 @@ func (h *Harness) ReviewSim(g *Gold, cfg Config, nBatches int) (M, error) {
 	if err != nil {
 		return nil, err
 	}
-	arms := M{}
-	for _, name := range []string{"control", "treated"} {
-		if arms[name], err = h.runArm(name, g, cfg, omap, train, evald, parts); err != nil {
-			return nil, err
-		}
-	}
-	grow, err := h.growth(g, train)
-	if err != nil {
+	var control, treated M
+	var grow []M
+	if err := Parallel(
+		func() (err error) {
+			control, err = h.runArm("control", g, cfg, omap, train, evald, parts)
+			return err
+		},
+		func() (err error) {
+			treated, err = h.runArm("treated", g, cfg, omap, train, evald, parts)
+			return err
+		},
+		func() (err error) {
+			grow, err = h.growth(g, train)
+			return err
+		}); err != nil {
 		return nil, err
 	}
+	arms := M{"control": control, "treated": treated}
 	w := M{}
 	for k, v := range weights {
 		w[k] = v
