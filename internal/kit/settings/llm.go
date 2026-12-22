@@ -38,10 +38,14 @@ type Guard struct{}
 func (Guard) Name() string { return "settings" }
 
 // BeforeRequest refuses a call to a step that is off, and gives a call without its own budget the namespace's
-// llm.budget_usd, which the budget hook after it enforces.
+// llm.budget_usd, which the budget hook after it enforces. It refuses every call while the stored settings are not
+// known, since they may turn models off.
 func (Guard) BeforeRequest(ctx context.Context, call *llmgateway.Call) error {
-	st := Effective(ctx)
 	step := call.Context.GetStep()
+	st, _, err := Current().Resolve(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("%w (step %q): the settings cannot be read: %w", ErrLLMOff, step, err)
+	}
 	if !llmOn(st.GetLlm(), step) {
 		return fmt.Errorf("%w (step %q)", ErrLLMOff, step)
 	}

@@ -5,6 +5,8 @@ package settings
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"slices"
 	"sync"
 	"time"
@@ -151,14 +153,16 @@ func OverridesOf(ctx context.Context) *settingsv1.Settings {
 	return o
 }
 
-// Effective resolves the settings for the context's scope and overrides with the installed resolver.
+// Effective resolves the settings for the context's scope and overrides with the installed resolver. Models are off in
+// them while the stored settings are not known, see Resolve.
 func Effective(ctx context.Context) *settingsv1.Settings {
 	out, _, _ := Current().Resolve(ctx, nil)
 	return out
 }
 
 // Resolve layers every source for the context's scope plus extra overrides and reports each field's layer.
-// A layer that fails to load is skipped and its error returned with the rest of the result.
+// When a stored layer cannot be read, the last one read stands in for it. When there is none, the layer is skipped, its
+// error is returned with the rest of the result, and models are off in it, since the layer may turn them off.
 func (r *Resolver) Resolve(ctx context.Context, extra *settingsv1.Settings) (*settingsv1.Settings,
 	map[string]string, error) {
 	sources := map[string]string{}
@@ -174,10 +178,14 @@ func (r *Resolver) Resolve(ctx context.Context, extra *settingsv1.Settings) (*se
 	Merge(out, namespace, LayerNamespace, sources)
 	Merge(out, OverridesOf(ctx), LayerRequest, sources)
 	Merge(out, extra, LayerRequest, sources)
+	if err != nil {
+		out.Llm.Off = proto.Bool(true)
+	}
 	return out, sources, err
 }
 
-// stored returns the tenant's and namespace's stored layers, from the cache when fresh.
+// stored returns the tenant's and namespace's stored layers: from the cache when fresh, and when they cannot be read,
+// as they were last read. Without that it returns the layers it could read, and the error.
 func (r *Resolver) stored(ctx context.Context, s scope.Scope) (*settingsv1.Settings, *settingsv1.Settings, error) {
 	r.mu.Lock()
 	c, ok := r.cache[s.Key()]
@@ -185,24 +193,35 @@ func (r *Resolver) stored(ctx context.Context, s scope.Scope) (*settingsv1.Setti
 	if ok && time.Since(c.at) < r.TTL {
 		return c.tenant, c.namespace, nil
 	}
-	var err error
-	if r.Tenant != nil {
-		c.tenant, err = r.Tenant(ctx, s)
-	}
-	if r.Namespace != nil && err == nil {
-		c.namespace, err = r.Namespace(ctx, s)
+	fresh, err := r.load(ctx, s)
+	if err != nil && ok {
+		slog.WarnContext(ctx, "stored settings cannot be read, the last ones are used", "scope", s.Key(), "error", err)
+		return c.tenant, c.namespace, nil
 	}
 	if err != nil {
-		return nil, nil, err
+		return fresh.tenant, fresh.namespace, err
 	}
-	c.at = time.Now()
 	r.mu.Lock()
 	if r.cache == nil {
 		r.cache = map[string]cached{}
 	}
-	r.cache[s.Key()] = c
+	r.cache[s.Key()] = fresh
 	r.mu.Unlock()
-	return c.tenant, c.namespace, nil
+	return fresh.tenant, fresh.namespace, nil
+}
+
+// load reads both stored layers of a scope.
+func (r *Resolver) load(ctx context.Context, s scope.Scope) (cached, error) {
+	var c cached
+	var tenantErr, namespaceErr error
+	if r.Tenant != nil {
+		c.tenant, tenantErr = r.Tenant(ctx, s)
+	}
+	if r.Namespace != nil {
+		c.namespace, namespaceErr = r.Namespace(ctx, s)
+	}
+	c.at = time.Now()
+	return c, errors.Join(tenantErr, namespaceErr)
 }
 
 // Forget drops a scope's cached layers, after its settings change.

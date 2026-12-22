@@ -53,7 +53,7 @@ Every setting is an environment variable, `ARGUS_<NAME>`. A test in `internal/ki
 | `ARGUS_HTTP_LLM_TOKEN` | empty | Its bearer token. |
 | `ARGUS_JOBS_WAITING_TTL` | `1h` | `argus reap`: a job still waiting for its upload after this long goes to `dead`. |
 | `ARGUS_JOBS_KEEP_DONE_DAYS` | `7` | `argus reap`: finished jobs older than this are deleted. |
-| `ARGUS_SETTINGS_TTL` | `5s` | How long a process keeps a namespace's stored settings before reading them again. A Put on the same process is seen at once. |
+| `ARGUS_SETTINGS_TTL` | `5s` | How long a process keeps a namespace's stored settings before reading them again. A Put on the same process is seen at once. If they cannot be read, the last ones read stay in use, and a namespace whose settings were never read gets no model calls. |
 | `ARGUS_DEMO_ALERTS` | `true` | The alerts demo seed (`alerts.SeedDemo`): seed watches and a few calls that raise alerts. `false` leaves them out. |
 | `ARGUS_STATE_DIR` | `.argus` | Local state. More standard vocabularies for alignment are read from its `vocab` folder (gzip JSON, the format of the shipped ones). |
 | `ARGUS_BENCH_CACHE` | `~/.cache/argus-bench` | Where public benchmark data is downloaded. |
