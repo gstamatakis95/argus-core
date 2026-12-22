@@ -6,6 +6,7 @@ package ask
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -152,13 +153,13 @@ func (r *run) changes() (map[string]any, error) {
 const recentChanges = 40
 
 // changePage and maxChanges are how many versions one read of the log returns and one answer looks at.
-var changePage, maxChanges = 2000, 200000
+var changePage, maxChanges = 2000, 20000
 
 // learned reads the versions of facts about what the question names that began in [from, to), oldest first. It reads
 // the log from its end, so the newest are there whatever the log holds: at most most of them (0 for all). It returns
 // false when it stopped before the start of the window for having read too many.
 func (r *run) learned(ctx context.Context, st *store.Store, from, to string, most int) ([]store.Row, bool, error) {
-	w := []expr.Expr{expr.Eq("kind", "assertions")}
+	w := []expr.Expr{expr.Eq("kind", "assertions"), r.named()}
 	if from != "" {
 		w = append(w, expr.Ge("tx_from", from))
 	}
@@ -174,7 +175,7 @@ func (r *run) learned(ctx context.Context, st *store.Store, from, to string, mos
 		if err != nil {
 			return nil, false, err
 		}
-		out = append(out, r.aboutNamed(page)...)
+		out = append(out, page...)
 		if all = len(page) < changePage; !all {
 			last := store.MarkOf(page[len(page)-1])
 			before = expr.And(expr.Le("tx_from", last.TxFrom), expr.Or(expr.Lt("tx_from", last.TxFrom),
@@ -188,24 +189,21 @@ func (r *run) learned(ctx context.Context, st *store.Store, from, to string, mos
 	return out, all, nil
 }
 
-// aboutNamed keeps the versions about the named entities and properties.
-func (r *run) aboutNamed(vs []store.Row) []store.Row {
-	ids := map[string]bool{}
-	for _, e := range r.u.Entities {
-		ids[s(e["id"])] = true
-	}
-	var out []store.Row
-	for _, v := range vs {
-		d := store.Map(v, "data")
-		if len(ids) > 0 && !ids[s(d["subject_id"])] && !ids[s(d["object_id"])] {
-			continue
+// named selects the versions about the entities and properties the question names, nil when it names none. The database
+// does it, so that a question about one name does not read the changes of all others.
+func (r *run) named() expr.Expr {
+	var about, props expr.Expr
+	if len(r.u.Entities) > 0 {
+		ids := make([]string, len(r.u.Entities))
+		for i, e := range r.u.Entities {
+			ids[i] = s(e["id"])
 		}
-		if len(r.pids) > 0 && !r.pids[s(d["property_id"])] {
-			continue
-		}
-		out = append(out, v)
+		about = expr.Or(expr.InField("data", "subject_id", ids...), expr.InField("data", "object_id", ids...))
 	}
-	return out
+	if len(r.pids) > 0 {
+		props = expr.InField("data", "property_id", slices.Sorted(maps.Keys(r.pids))...)
+	}
+	return expr.And(about, props)
 }
 
 // changeHead counts the new and the changed facts.
