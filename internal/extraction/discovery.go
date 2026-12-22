@@ -12,6 +12,7 @@ package extraction
 import (
 	"context"
 	"strings"
+	"sync"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -102,6 +103,7 @@ type Discovery struct {
 	backend  Backend
 	p        Params
 	embedder *textutil.HashEmbedder
+	errMu    sync.Mutex
 	err      error
 	readings []*Discovery
 
@@ -142,8 +144,10 @@ func NewDiscovery(docs Docs, reg *registry.Store, review knowledge.Review, be Ba
 		embedder: textutil.NewHashEmbedder(1024)}
 }
 
-// fail keeps the first error a backend step returned.
+// fail keeps the first error a backend step returned. Samples are drawn side by side, so several may fail at once.
 func (d *Discovery) fail(err error) {
+	d.errMu.Lock()
+	defer d.errMu.Unlock()
 	if err != nil && d.err == nil {
 		d.err = err
 	}
