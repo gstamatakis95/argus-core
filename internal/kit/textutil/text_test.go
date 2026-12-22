@@ -2,7 +2,10 @@
 
 package textutil
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 // TestSeededIDsMatchPython checks the generator against random.Random(seed).getrandbits(64).
 func TestSeededIDsMatchPython(t *testing.T) {
@@ -43,5 +46,46 @@ func TestHashEmbedderMatchesPython(t *testing.T) {
 	got := Cosine(e.Embed("customer account"), e.Embed("Accounts"))
 	if d := got - 0.6602253317832947; d > 1e-6 || d < -1e-6 {
 		t.Fatalf("cosine = %v", got)
+	}
+}
+
+// TestWords checks how texts of several languages are split and folded.
+func TestWords(t *testing.T) {
+	cases := map[string][]string{
+		"Don't split_me 3x":      {"don", "t", "split", "me", "3x"},
+		"Ο Γιώργος, στην ΑΘΗΝΑ!": {"ο", "γιωργοσ", "στην", "αθηνα"},
+		"προϋπολογισμός ΐ":       {"προυπολογισμοσ", "ι"},
+		"Café Müller, Łódź":      {"cafe", "muller", "lodz"},
+		"Cafe\u0301 Straße":      {"cafe", "strasse"},
+		"Ёлка 2024":              {"елка", "2024"},
+		"हिन्दी भाषा":            {"हिन्दी", "भाषा"},
+		"東京のcafe":                {"東", "京", "の", "cafe"},
+		"ガス":                     {"ガス"},
+		"10 m² ½ — €":            {"10", "m"},
+		"":                       nil,
+	}
+	for in, want := range cases {
+		if got := Words(in); !slices.Equal(got, want) {
+			t.Errorf("Words(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestNamesInOtherAlphabets checks that names stay apart when they differ and meet when only accents or case do.
+func TestNamesInOtherAlphabets(t *testing.T) {
+	for _, p := range [][2]string{{"Αθήνα", "ΑΘΗΝΑ"}, {"Παπαδόπουλος", "ΠΑΠΑΔΟΠΟΥΛΟΣ"}, {"Café", "CAFE"}} {
+		if NormName(p[0]) != NormName(p[1]) || NormLabel(p[0]) != NormLabel(p[1]) {
+			t.Errorf("%s and %s differ: %q %q", p[0], p[1], NormName(p[0]), NormName(p[1]))
+		}
+	}
+	for _, p := range [][2]string{{"Αθήνα", "Πάτρα"}, {"★", "☆"}} {
+		if NormName(p[0]) == NormName(p[1]) {
+			t.Errorf("%s and %s are both %q", p[0], p[1], NormName(p[0]))
+		}
+	}
+	e := NewHashEmbedder(1024)
+	if near, far := Cosine(e.Embed("Πελάτης"), e.Embed("πελάτες")), Cosine(e.Embed("Πελάτης"),
+		e.Embed("Τιμολόγιο")); near < far+0.2 {
+		t.Errorf("a close Greek label scores %v, another word %v", near, far)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/review"
 )
@@ -131,7 +132,7 @@ func factHay(f map[string]any) string {
 			parts = append(parts, pyStr(x))
 		}
 	}
-	return lower(strings.Join(parts, " "))
+	return textutil.Fold(strings.Join(parts, " "))
 }
 
 // nameOf is an entity reference's name.
@@ -168,7 +169,7 @@ func (w *wb) facts(q factQuery) (map[string]any, error) {
 		return nil, err
 	}
 	want := wanted(q.review)
-	states, classes, ql := factStates(q, want), w.classSet(q.classID), strings.TrimSpace(lower(q.q))
+	states, classes, ql := factStates(q, want), w.classSet(q.classID), strings.TrimSpace(textutil.Fold(q.q))
 	out, byReview, byProp := []map[string]any{}, &counter{}, &counter{}
 	for _, a := range rows {
 		if states != nil && !states[store.Str(a, "status")] {

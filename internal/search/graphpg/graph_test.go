@@ -57,6 +57,37 @@ func TestGraphsAgree(t *testing.T) {
 	}
 }
 
+// TestGraphsAgreeOnAccents asks both graphs for names in other alphabets, written with and without their accents.
+func TestGraphsAgreeOnAccents(t *testing.T) {
+	dbtest.Server(t)
+	env := searchtest.Load(t)
+	own, rows := New(env.K.Store()), search.RowGraph{St: env.K.Store()}
+	class := env.Schema.ActiveClasses()[0].ID
+	for name, aliases := range map[string][]string{"Θεσσαλονίκη": {"Συμπρωτεύουσα"}, "Γιώργος Παπαδόπουλος": nil,
+		"Café Zürich": {"Kaffeehaus Größe"}} {
+		if _, err := env.K.AddEntity(env.Ctx, knowledge.NewEntity{ClassID: class, Name: name,
+			Aliases: aliases}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range [][3]string{{"ΘΕΣΣΑΛΟΝΙΚΗ", "Θεσσαλονίκη", "name"}, {"που είναι η θεσσαλονικη;", "Θεσσαλονίκη",
+		"name"}, {"συμπρωτευουσα", "Θεσσαλονίκη", "alias"}, {"παπαδόπουλος", "Γιώργος Παπαδόπουλος", "prefix"},
+		{"cafe zurich", "Café Zürich", "name"}, {"zurich", "Café Zürich", "prefix"},
+		{"CAFÉ", "Café Zürich", "prefix"}} {
+		a, err := own.Anchor(env.Ctx, c[0], 5)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := rows.Anchor(env.Ctx, c[0], 5)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(a) != 1 || a[0].Name != c[1] || a[0].Via != c[2] || !reflect.DeepEqual(a, b) {
+			t.Errorf("%s: Postgres anchors %v, rows anchor %v, want %s by %s", c[0], a, b, c[1], c[2])
+		}
+	}
+}
+
 // sameWalk walks two hops from an entity with both graphs and returns how many places they reached.
 func sameWalk(t *testing.T, env *searchtest.Env, own, rows search.Graph, id string, p bitemporal.Point) int {
 	t.Helper()

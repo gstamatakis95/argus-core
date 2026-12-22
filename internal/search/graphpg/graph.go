@@ -6,6 +6,7 @@ package graphpg
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/pg"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/search"
 )
 
@@ -33,24 +35,26 @@ func New(st *store.Store) search.Graph {
 	return search.RowGraph{St: st}
 }
 
+// foldSQL is textutil.Fold in SQL: %s in lower case, without accents and with one form of sigma.
+const foldSQL = `translate(normalize(regexp_replace(normalize(lower(%s), NFD), '[\u0300-\u036f]', '', 'g'), NFC),
+  'ς', 'σ')`
+
 // anchorSQL matches the query's phrases against ids, names, normalised names and aliases, and word prefixes.
-const anchorSQL = `SELECT id, name,
-  CASE WHEN id = ANY($3) THEN 1.0 WHEN lower(name) = ANY($3) OR norm = ANY($4) THEN 0.99
-       WHEN EXISTS (SELECT 1 FROM jsonb_array_elements_text(coalesce(aliases, '[]'::jsonb)) a WHERE lower(a) = ANY($3))
-       THEN 0.95 ELSE 0.6 END AS score,
-  CASE WHEN id = ANY($3) THEN 'id' WHEN lower(name) = ANY($3) OR norm = ANY($4) THEN 'name'
-       WHEN EXISTS (SELECT 1 FROM jsonb_array_elements_text(coalesce(aliases, '[]'::jsonb)) a WHERE lower(a) = ANY($3))
-       THEN 'alias' ELSE 'prefix' END AS via
+var anchorSQL = strings.NewReplacer("{name}", fmt.Sprintf(foldSQL, "name"),
+	"{alias}", `EXISTS (SELECT 1 FROM jsonb_array_elements_text(coalesce(aliases, '[]'::jsonb)) a WHERE `+
+		fmt.Sprintf(foldSQL, "a")+` = ANY($3))`).Replace(`SELECT id, name,
+  CASE WHEN id = ANY($3) THEN 1.0 WHEN {name} = ANY($3) OR norm = ANY($4) THEN 0.99
+       WHEN {alias} THEN 0.95 ELSE 0.6 END AS score,
+  CASE WHEN id = ANY($3) THEN 'id' WHEN {name} = ANY($3) OR norm = ANY($4) THEN 'name'
+       WHEN {alias} THEN 'alias' ELSE 'prefix' END AS via
 FROM entities WHERE tenant = $1 AND namespace = $2 AND status = 'active' AND (
-  id = ANY($3) OR lower(name) = ANY($3) OR norm = ANY($4)
-  OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(coalesce(aliases, '[]'::jsonb)) a WHERE lower(a) = ANY($3))
-  OR lower(name) LIKE ANY($5))
-ORDER BY score DESC, length(name) DESC, id LIMIT $6`
+  id = ANY($3) OR {name} = ANY($3) OR norm = ANY($4) OR {alias} OR {name} LIKE ANY($5))
+ORDER BY score DESC, length(name) DESC, id LIMIT $6`)
 
 // trgmSQL finds names similar to the whole query by trigrams.
-const trgmSQL = `SELECT id, name, similarity(lower(name), $3) AS score FROM entities
-WHERE tenant = $1 AND namespace = $2 AND status = 'active' AND similarity(lower(name), $3) >= 0.45
-ORDER BY score DESC, id LIMIT $4`
+var trgmSQL = strings.ReplaceAll(`SELECT id, name, similarity({name}, $3) AS score FROM entities
+WHERE tenant = $1 AND namespace = $2 AND status = 'active' AND similarity({name}, $3) >= 0.45
+ORDER BY score DESC, id LIMIT $4`, "{name}", fmt.Sprintf(foldSQL, "name"))
 
 // Anchor finds the entities a query names.
 func (g *Graph) Anchor(ctx context.Context, text string, limit int) ([]search.Anchor, error) {
@@ -80,7 +84,7 @@ func (g *Graph) Anchor(ctx context.Context, text string, limit int) ([]search.An
 	if err != nil || len(out) > 0 || !g.hasTrgm(ctx) {
 		return out, err
 	}
-	return g.trigram(ctx, strings.ToLower(strings.TrimSpace(text)), limit)
+	return g.trigram(ctx, textutil.Fold(strings.TrimSpace(text)), limit)
 }
 
 // hasTrgm tells, once, whether pg_trgm's similarity() can be called.

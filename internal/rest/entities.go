@@ -92,13 +92,13 @@ func (w *wb) classSet(id string) map[string]bool {
 	return out
 }
 
-// nameMatches says whether a lower-cased query is in an entity's name or aliases.
+// nameMatches says whether a folded query is in an entity's name or aliases.
 func nameMatches(e store.Row, ql string) bool {
-	if ql == "" || strings.Contains(lower(store.Str(e, "name")), ql) {
+	if ql == "" || strings.Contains(textutil.Fold(store.Str(e, "name")), ql) {
 		return true
 	}
 	for _, a := range strList(e["aliases"]) {
-		if strings.Contains(lower(a), ql) {
+		if strings.Contains(textutil.Fold(a), ql) {
 			return true
 		}
 	}
@@ -111,7 +111,7 @@ func (w *wb) entities(q entityQuery) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	want, classes, ql := wanted(q.review), w.classSet(q.classID), strings.TrimSpace(lower(q.q))
+	want, classes, ql := wanted(q.review), w.classSet(q.classID), strings.TrimSpace(textutil.Fold(q.q))
 	rows, byReview, byClass := []map[string]any{}, &counter{}, &counter{}
 	for _, e := range w.ents {
 		if store.Str(e, "status") == "merged" || !nameMatches(e, ql) {

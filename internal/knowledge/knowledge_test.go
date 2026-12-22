@@ -28,12 +28,31 @@ func TestNameEvidence(t *testing.T) {
 		{"International Business Machines", "IBM", 0.85, 0.85}, {"J. Smith", "John Smith", 0.85, 0.85},
 		{"Juniper", "Juniper Labs", 0.8, 0.8}, {"Juniper Labs", "Juniper Retail", 0, 0},
 		{"John Smith", "Jane Smith", 0, 0.84}, {"Summit", "Apex", 0, 0},
+		{"Αθήνα", "ΑΘΗΝΑ", 0.95, 1.0}, {"Αθήνα", "Πάτρα", 0, 0}, {"Café Zürich", "cafe zurich", 0.95, 1.0},
+		{"Δημόσια Επιχείρηση Ηλεκτρισμού", "ΔΕΗ", 0.85, 0.85}, {"Γ. Παπαδόπουλος", "Γιώργος Παπαδόπουλος", 0.85, 0.85},
+		{"東京", "大阪", 0, 0},
 	}
 	for _, c := range cases {
 		s, _ := NameEvidence(c.a, c.b)
 		r, _ := NameEvidence(c.b, c.a)
 		errIf(t, s < c.low || s > c.high || s != r,
 			"NameEvidence(%q, %q) = %v (reverse %v), want in [%v, %v]", c.a, c.b, s, r, c.low, c.high)
+	}
+}
+
+// TestValuesInOtherAlphabets checks that values are one when only accents, case or a letter differ, and else are not.
+func TestValuesInOtherAlphabets(t *testing.T) {
+	cases := []struct {
+		a, b string
+		same bool
+	}{
+		{"Ηλεκτρονικό εμπόριο", "ΗΛΕΚΤΡΟΝΙΚΟ ΕΜΠΟΡΙΟ", true}, {"Ηλεκτρονικό εμπόριο", "Ηλεκτρονικό εμπόρια", true},
+		{"Αθήνα", "Πάτρα", false}, {"Αθήνα", "Αθήνη", false}, {"★★★", "★", false}, {"café", "caf", false},
+		{"electronic commerce", "electronic comerce", true}, {"electronic commerce", "electronic trade", false},
+	}
+	for _, c := range cases {
+		got := DefaultNearParams().near(valueKey(store.Row{"value": c.a}), valueKey(store.Row{"value": c.b}))
+		errIf(t, got != c.same, "%q and %q are the same value: %v, want %v", c.a, c.b, got, c.same)
 	}
 }
 

@@ -47,9 +47,10 @@ type Graph interface {
 }
 
 // Phrases are the query's word n-grams of up to four words, longest first, the same normalised, and patterns (with %
-// for anything) for the words that may anchor as the start of a word of a name.
+// for anything) for the words that may anchor as the start of a word of a name. All are folded (textutil.Fold), so they
+// are compared with folded names.
 func Phrases(text string) (phrases, normalised, prefixes []string) {
-	words := wordRe.FindAllString(strings.ToLower(text), -1)
+	words := textutil.Words(text)
 	var ph, norm, likes []string
 	for n := min(4, len(words)); n >= 1; n-- {
 		for i := 0; i+n <= len(words); i++ {
@@ -58,7 +59,7 @@ func Phrases(text string) (phrases, normalised, prefixes []string) {
 		}
 	}
 	for _, w := range words {
-		if len(w) >= 3 && !stopWords[w] {
+		if utf8.RuneCountInString(w) >= 3 && !stopWords[w] {
 			likes = append(likes, w+"%", "% "+w+"%")
 		}
 	}
@@ -97,7 +98,7 @@ func (g RowGraph) Anchor(ctx context.Context, text string, limit int) ([]Anchor,
 		}
 	}
 	if len(out) == 0 {
-		out = alike(ents, strings.ToLower(strings.TrimSpace(text)))
+		out = alike(ents, text)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Score != out[j].Score {
@@ -111,14 +112,14 @@ func (g RowGraph) Anchor(ctx context.Context, text string, limit int) ([]Anchor,
 // anchorOf says whether and how a query names an entity.
 func anchorOf(e store.Row, ph, norm, likes []string) (Anchor, bool) {
 	a := Anchor{ID: store.Str(e, "id"), Name: store.Str(e, "name")}
-	low := strings.ToLower(a.Name)
+	low := textutil.Fold(a.Name)
 	switch {
 	case slices.Contains(ph, a.ID):
 		a.Score, a.Via = 1, "id"
 	case slices.Contains(ph, low) || slices.Contains(norm, store.Str(e, "norm")):
 		a.Score, a.Via = 0.99, "name"
 	case slices.ContainsFunc(store.Strings(e, "aliases"), func(x string) bool {
-		return slices.Contains(ph, strings.ToLower(x))
+		return slices.Contains(ph, textutil.Fold(x))
 	}):
 		a.Score, a.Via = 0.95, "alias"
 	case slices.ContainsFunc(likes, func(p string) bool {
@@ -140,7 +141,7 @@ func alike(ents []store.Row, text string) []Anchor {
 	want := trigrams(text)
 	var out []Anchor
 	for _, e := range ents {
-		have := trigrams(strings.ToLower(store.Str(e, "name")))
+		have := trigrams(store.Str(e, "name"))
 		both := 0
 		for t := range have {
 			if want[t] {
@@ -158,7 +159,7 @@ func alike(ents []store.Row, text string) []Anchor {
 // trigrams are the three-letter runs of a text's words, each word padded with two blanks before and one after.
 func trigrams(text string) map[string]bool {
 	out := map[string]bool{}
-	for _, w := range wordRe.FindAllString(text, -1) {
+	for _, w := range textutil.Words(text) {
 		r := []rune("  " + w + " ")
 		for i := 0; i+3 <= len(r); i++ {
 			out[string(r[i:i+3])] = true

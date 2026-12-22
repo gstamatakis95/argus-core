@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -19,11 +20,8 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
-// tokenRe and digitsRe find name tokens and numbers.
-var (
-	tokenRe  = regexp.MustCompile(`[a-z0-9]{3,}`)
-	digitsRe = regexp.MustCompile(`[0-9]+`)
-)
+// digitsRe finds the numbers in a name.
+var digitsRe = regexp.MustCompile(`[0-9]+`)
 
 // valueKey is what a fact says: its object, else its normalised value, else its raw value as JSON.
 func valueKey(a store.Row) string {
@@ -135,12 +133,12 @@ func (r *Review) dupPairs(ctx context.Context, v *view, limit int) ([]DupPair, e
 			continue
 		}
 		for _, n := range append([]string{store.Str(e, "name")}, store.Strings(e, "aliases")...) {
-			names[id] = append(names[id], strings.ToLower(n))
+			names[id] = append(names[id], textutil.Fold(n))
 		}
 		seen := map[string]bool{}
 		for _, n := range names[id] {
-			for _, t := range tokenRe.FindAllString(n, -1) {
-				if !seen[t] {
+			for _, t := range textutil.Words(n) {
+				if !seen[t] && utf8.RuneCountInString(t) >= 3 {
 					seen[t] = true
 					if _, ok := block[t]; !ok {
 						tokens = append(tokens, t)

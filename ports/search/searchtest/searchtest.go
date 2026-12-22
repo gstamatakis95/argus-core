@@ -21,6 +21,7 @@ var (
 // Run checks an empty index against the contract.
 func Run(t *testing.T, ix search.Index) {
 	t.Run("ranks and filters", func(t *testing.T) { ranks(t, ix) })
+	t.Run("languages", func(t *testing.T) { languages(t, ix) })
 	t.Run("time", func(t *testing.T) { times(t, ix) })
 	t.Run("scopes never meet", func(t *testing.T) { scopes(t, ix) })
 	t.Run("replace and remove", func(t *testing.T) { replaces(t, ix) })
@@ -112,6 +113,20 @@ func ranks(t *testing.T, ix search.Index) {
 	want(t, "nothing near", list(t, ix, a, "lexical", search.Query{Kind: "facts", Text: "uses",
 		Near: map[string]bool{}}))
 	methods(t, ix)
+}
+
+// languages checks that words of any alphabet are found, with or without their accents and in either case.
+func languages(t *testing.T, ix search.Index) {
+	s := search.Scope{Tenant: "ta", Namespace: "languages"}
+	put(t, ix, s, "entities", entity("g1", "Αθήνα", "City", 1, 0, 0), entity("g2", "Θεσσαλονίκη", "City", 1, 0, 0),
+		entity("g3", "Γιώργος Παπαδόπουλος", "Person", 1, 0, 0), entity("l1", "Café Zürich", "Company", 1, 0, 0),
+		entity("c1", "Москва", "City", 1, 0, 0))
+	for text, id := range map[string]string{"Αθήνα": "g1", "αθηνα": "g1", "ΑΘΗΝΑ": "g1", "θεσσαλ": "g2",
+		"γιωργος": "g3", "ΠΑΠΑΔΟΠΟΥΛΟΣ": "g3", "cafe": "l1", "CAFÉ": "l1", "zurich": "l1", "Cafe\u0301": "l1",
+		"москва": "c1"} {
+		want(t, text, list(t, ix, s, "lexical", search.Query{Kind: "entities", Text: text}), id)
+	}
+	want(t, "part of an accented word", list(t, ix, s, "lexical", search.Query{Kind: "entities", Text: "rich"}))
 }
 
 // methods checks that only the methods asked for run, and that vector scores are cosines.

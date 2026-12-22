@@ -47,10 +47,10 @@ func (h *HashEmbedder) Embed(text string) []float32 {
 	for _, t := range toks {
 		h.add(v, "w:"+t, 2)
 	}
-	joined := " " + strings.Join(toks, " ") + " "
+	joined := []rune(" " + strings.Join(toks, " ") + " ")
 	for _, n := range []int{3, 4} {
 		for i := 0; i+n <= len(joined); i++ {
-			h.add(v, "c"+itoa(n)+":"+joined[i:i+n], 1)
+			h.add(v, "c"+itoa(n)+":"+string(joined[i:i+n]), 1)
 		}
 	}
 	normalise(v)

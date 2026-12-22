@@ -7,20 +7,17 @@ package index
 import (
 	"context"
 	"math"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	port "github.com/gstamatakis95/argus-core/ports/search"
 )
 
 // Doc is one projected document (ports/search).
 type Doc = port.Doc
-
-// wordRe finds the words that texts are matched on.
-var wordRe = regexp.MustCompile(`[a-z0-9]+`)
 
 // kindIndex is the documents of one kind with their tokens and document frequencies.
 type kindIndex struct {
@@ -44,7 +41,7 @@ func newKindIndex() *kindIndex {
 func (k *kindIndex) put(kind string, d Doc) {
 	id := d.Str("id")
 	k.remove(id)
-	toks := wordRe.FindAllString(strings.ToLower(textOf(kind, d)), -1)
+	toks := textutil.Words(textOf(kind, d))
 	tf := map[string]int{}
 	for _, t := range toks {
 		tf[t]++
@@ -277,7 +274,7 @@ func (l *Local) Rank(_ context.Context, s scope.Scope, q port.Query) (port.Ranke
 // bm25 scores candidates as the Python index does: BM25 with a half-weight prefix match, and a boost for query
 // words that start a word of the name.
 func (k *kindIndex) bm25(cand []string, query string, size int) ([]string, map[string]float64) {
-	qt := wordRe.FindAllString(strings.ToLower(query), -1)
+	qt := textutil.Words(query)
 	n := max(1, len(k.docs))
 	avg := float64(k.sum) / float64(n)
 	if avg == 0 {
@@ -288,7 +285,7 @@ func (k *kindIndex) bm25(cand []string, query string, size int) ([]string, map[s
 		s := k.bm25One(id, qt, float64(n), avg)
 		if s > 0 {
 			d := k.docs[id]
-			head := wordRe.FindAllString(strings.ToLower(Head(d)), -1)
+			head := textutil.Words(Head(d))
 			hits := 0
 			for _, t := range qt {
 				if anyPrefix(head, t) {
