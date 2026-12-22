@@ -10,12 +10,14 @@ import (
 	"fmt"
 	"io/fs"
 
+	"github.com/gstamatakis95/argus-core/internal/algo"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/docs"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -28,7 +30,11 @@ const idSeed = 20261222
 
 // Env is the Postgres schemas the evaluation writes to: scratch schemas of its own, dropped on Close. Each run
 // of the pipeline gets a fresh namespace in them, which is the Python harness's fresh in-memory store.
+//
+// Algorithms are the algorithms every world runs instead of the standard ones. Set it before the first world is made.
 type Env struct {
+	Algorithms algo.Choices
+
 	reg, ing, kn, rv db.DB
 	owned            bool
 }
@@ -60,6 +66,11 @@ func OpenEnv(ctx context.Context, url string) (*Env, error) {
 		}
 	}
 	return e, nil
+}
+
+// Choose returns a context whose work runs the environment's algorithms. Every world does this for itself.
+func (e *Env) Choose(ctx context.Context) (context.Context, error) {
+	return kset.WithAlgorithms(ctx, e.Algorithms)
 }
 
 // Close drops the scratch schemas.
@@ -105,7 +116,9 @@ func (e *Env) newWorld(ctx context.Context, modes knowledge.Modes) (*World, erro
 	if err != nil {
 		return nil, err
 	}
-	ctx = textutil.WithIDs(scope.With(ctx, sp), idSeed)
+	if ctx, err = e.Choose(textutil.WithIDs(scope.With(ctx, sp), idSeed)); err != nil {
+		return nil, err
+	}
 	rs, err := store.Open(ctx, e.reg, sp, registry.Tables()...)
 	if err != nil {
 		return nil, err
@@ -177,14 +190,30 @@ func (w *World) Assertions() ([]store.Row, error) {
 		expr.Asc("id")}})
 }
 
-// Discover runs discovery over documents with parameters.
-func (w *World) Discover(be extraction.Backend, p extraction.Params, ids []string) (*extraction.Result, error) {
-	return extraction.NewDiscovery(w.Docs, w.Reg, w.Rv, be, p).Run(w.Ctx, ids, "", "")
+// Discovery is the chosen discovery algorithm, which starts from parameters p.
+func (w *World) Discovery(be extraction.Backend, p extraction.Params) (extraction.Discoverer, error) {
+	return extraction.Discoveries.Build(extraction.DiscoveryInput{Docs: w.Docs, Registry: w.Reg, Review: w.Rv,
+		Reader: be, AutoApply: p.AutoApply}, kset.Algorithm(w.Ctx, extraction.Discoveries.Name()), algo.ParamsOf(p))
 }
 
-// Populate runs population over documents.
+// Discover runs the chosen discovery algorithm over documents.
+func (w *World) Discover(be extraction.Backend, p extraction.Params, ids []string) (*extraction.Result, error) {
+	d, err := w.Discovery(be, p)
+	if err != nil {
+		return nil, err
+	}
+	return d.Run(w.Ctx, ids, "", "")
+}
+
+// Populate runs the chosen population algorithm over documents. It starts from parameters p.
 func (w *World) Populate(be extraction.Backend, p extraction.PopParams, ids []string) (map[string]any, error) {
-	return extraction.NewPopulation(w.Docs, w.Reg, w.K, be, p).Run(w.Ctx, ids, "")
+	pop, err := extraction.Populations.Build(extraction.PopulationInput{Docs: w.Docs, Registry: w.Reg, Knowledge: w.K,
+		Reader: be, HoldLowConfidence: p.HoldLowConfidence},
+		kset.Algorithm(w.Ctx, extraction.Populations.Name()), algo.ParamsOf(p))
+	if err != nil {
+		return nil, err
+	}
+	return pop.Run(w.Ctx, ids, "")
 }
 
 // KnowledgeDB is the scratch knowledge schema, for evaluations that drive that domain alone.

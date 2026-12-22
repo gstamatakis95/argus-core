@@ -19,15 +19,15 @@ import (
 
 // PopParams are the knobs of a population run.
 type PopParams struct {
-	CommitThreshold   float64
-	AuditRate         float64
-	AuditRateCold     float64
-	EmbedMap          float64
-	FuzzyNames        bool
-	UseRules          bool
-	Temporal          bool
-	TimeSource        string
-	HoldLowConfidence bool
+	CommitThreshold   float64 `json:"commit_threshold"`
+	AuditRate         float64 `json:"audit_rate"`
+	AuditRateCold     float64 `json:"audit_rate_cold"`
+	EmbedMap          float64 `json:"embed_map"`
+	FuzzyNames        bool    `json:"fuzzy_names"`
+	UseRules          bool    `json:"use_rules"`
+	Temporal          bool    `json:"temporal"`
+	TimeSource        string  `json:"time_source"`
+	HoldLowConfidence bool    `json:"-"`
 }
 
 // DefaultPopParams are population.py's defaults (time read by the backend).

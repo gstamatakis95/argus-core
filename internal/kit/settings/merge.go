@@ -7,6 +7,8 @@ package settings
 import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
+
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 )
 
 // Merge copies every set field of src onto dst, descending into messages and maps, and records in sources (when
@@ -50,6 +52,10 @@ func mergeMap(dst protoreflect.Message, fd protoreflect.FieldDescriptor, src pro
 		if fd.MapValue().Kind() != protoreflect.MessageKind {
 			out.Set(k, v)
 			note(sources, key, layer)
+			return true
+		}
+		if a, ok := v.Message().Interface().(*settingsv1.Algorithm); ok {
+			mergeAlgorithm(out.Mutable(k).Message().Interface().(*settingsv1.Algorithm), a, key, layer, sources)
 			return true
 		}
 		mergeMsg(out.Mutable(k).Message(), v.Message(), key+".", layer, sources)

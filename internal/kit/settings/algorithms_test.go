@@ -1,0 +1,114 @@
+// Tests of the algorithm settings: parameters merge by name across the layers, a layer that names an algorithm
+// starts afresh, wrong choices are refused, and a context carries choices to the work.
+
+package settings
+
+import (
+	"context"
+	"testing"
+
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/structpb"
+
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-core/internal/algo"
+)
+
+// knobs are the parameters of the test algorithms.
+type knobs struct {
+	A float64 `json:"a"`
+	B float64 `json:"b"`
+}
+
+var testStage = algo.NewStage[string, string]("test_stage", "one")
+
+// init registers two algorithms with the same parameters and one with none.
+func init() {
+	build := func(_ string, _ knobs) (string, error) { return "", nil }
+	algo.Register(testStage, "one", "The first.", knobs{}, build)
+	algo.Register(testStage, "two", "The second.", knobs{}, build)
+	algo.Register(testStage, "bare", "No parameters.", struct{}{},
+		func(string, struct{}) (string, error) { return "", nil })
+}
+
+// choose is a settings layer that chooses for the test stage.
+func choose(t *testing.T, name string, params map[string]any) *settingsv1.Settings {
+	t.Helper()
+	a := &settingsv1.Algorithm{}
+	if name != "" {
+		a.Name = proto.String(name)
+	}
+	if params != nil {
+		p, err := structpb.NewStruct(params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.Params = p
+	}
+	return &settingsv1.Settings{Algorithms: map[string]*settingsv1.Algorithm{"test_stage": a}}
+}
+
+// TestAlgorithmLayers checks how the layers combine and that each value names its layer.
+func TestAlgorithmLayers(t *testing.T) {
+	t.Setenv("ARGUS_ALGORITHMS", "test_stage=one:a=1,b=1")
+	r := &Resolver{Tenant: fixed(choose(t, "", map[string]any{"b": 2}))}
+	st, src, err := r.Resolve(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := choicesOf(st.GetAlgorithms()).String(); got != "test_stage=one:a=1,b=2" {
+		t.Fatalf("merged by parameter: %s", got)
+	}
+	const path = "algorithms.test_stage."
+	if src[path+"name"] != LayerDeployment || src[path+"params.b"] != LayerTenant {
+		t.Fatalf("sources %v", src)
+	}
+	st, src, err = r.Resolve(context.Background(), choose(t, "two", map[string]any{"a": 5}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := choicesOf(st.GetAlgorithms()).String(); got != "test_stage=two:a=5" {
+		t.Fatalf("a named algorithm starts afresh: %s", got)
+	}
+	if _, left := src[path+"params.b"]; left || src[path+"params.a"] != LayerRequest {
+		t.Fatalf("sources %v", src)
+	}
+}
+
+// TestAlgorithmsRefused checks that a typo is refused in stored settings and in the deployment's variable.
+func TestAlgorithmsRefused(t *testing.T) {
+	for _, st := range []*settingsv1.Settings{choose(t, "three", nil), choose(t, "bare", map[string]any{"a": 1}),
+		choose(t, "", map[string]any{"c": 1}), {Algorithms: map[string]*settingsv1.Algorithm{"nope": {}}}} {
+		if Validate(st) == nil {
+			t.Errorf("accepted %v", st)
+		}
+	}
+	if err := Validate(choose(t, "", map[string]any{"a": 1})); err != nil {
+		t.Error(err)
+	}
+	if err := CheckDeployment(); err != nil {
+		t.Error(err)
+	}
+	t.Setenv("ARGUS_ALGORITHMS", "test_stage=three")
+	if CheckDeployment() == nil {
+		t.Error("the deployment's typo was accepted")
+	}
+}
+
+// TestWithAlgorithms checks that choices travel in the context.
+func TestWithAlgorithms(t *testing.T) {
+	c := algo.Choices{"test_stage": {Name: "two", Params: map[string]any{"a": 0.5}}}
+	ctx, err := WithAlgorithms(context.Background(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := Algorithm(ctx, "test_stage"); got.Name != "two" || got.Params["a"] != 0.5 {
+		t.Fatalf("chose %v", got)
+	}
+	if got := Chosen(ctx).String(); got != c.String() {
+		t.Fatalf("chose %s", got)
+	}
+	if got := Algorithm(context.Background(), "test_stage"); got.Name != "" {
+		t.Fatalf("another context chose %v", got)
+	}
+}

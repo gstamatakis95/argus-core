@@ -8,6 +8,7 @@ package extraction
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"sync"
 	"time"
@@ -17,6 +18,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	extractionv1 "github.com/gstamatakis95/argus-core/gen/go/argus/extraction/v1"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/extraction/v1/extractionv1connect"
+	"github.com/gstamatakis95/argus-core/internal/algo"
 	"github.com/gstamatakis95/argus-core/internal/kit/docs"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
@@ -131,31 +133,50 @@ func paramsOf(o *extractionv1.RunOptions, a *commonv1.Author) *RunParams {
 	return p
 }
 
-// Backend picks the reader for a run: the model backend when the settings (or the run) ask for it, a generator
-// is there and model calls for extraction are on; else the heuristic one.
-func (s *Service) Backend(ctx context.Context, p *RunParams, runID string) Backend {
-	ex := kset.Effective(ctx).GetExtraction()
-	name := ex.GetBackend()
-	if p != nil && p.Backend != "" {
-		name = p.Backend
+// Backend builds the reader for a run: the one the run names, else the settings' algorithm, else the settings'
+// backend. No model is called when there is no generator or the settings turn model calls for extraction off.
+func (s *Service) Backend(ctx context.Context, p *RunParams, runID string) (Backend, error) {
+	if p == nil {
+		p = &RunParams{}
 	}
-	if name == "" || name == "heuristic" || s.Gen == nil || !kset.LLMOn(ctx, "extract") {
-		return NewHeuristic()
+	st := kset.Effective(ctx)
+	ex := st.GetExtraction()
+	in := ReaderInput{Config: ModelConfig{Models: p.Models, BudgetUSD: st.GetLlm().GetBudgetUsd(), RunID: runID}}
+	if p.BudgetUSD > 0 {
+		in.Config.BudgetUSD = p.BudgetUSD
 	}
-	cfg := DefaultModelConfig()
-	cfg.Gleanings, cfg.Views, cfg.ValidTime = int(ex.GetGleanings()), int(ex.GetReadings()), ex.GetReadValidTime()
-	cfg.BudgetUSD, cfg.RunID = kset.Effective(ctx).GetLlm().GetBudgetUsd(), runID
-	if p != nil {
-		cfg.Models = p.Models
-		cfg.ValidTime = cfg.ValidTime || p.ReadValidTime
-		if p.Readings > 0 {
-			cfg.Views = p.Readings
-		}
-		if p.BudgetUSD > 0 {
-			cfg.BudgetUSD = p.BudgetUSD
-		}
+	if s.Gen != nil && kset.LLMOn(ctx, "extract") {
+		in.Gen = s.Gen
 	}
-	return NewModel(s.Gen, cfg)
+	under := map[string]any{"gleanings": ex.GetGleanings(), "readings": ex.GetReadings(),
+		"read_valid_time": ex.GetReadValidTime() || p.ReadValidTime}
+	spec := readerSpec(kset.Algorithm(ctx, Readers.Name()), ex.GetBackend(), p.Backend)
+	if p.Readings > 0 {
+		under["readings"] = p.Readings
+		spec.Params = maps.Clone(spec.Params)
+		delete(spec.Params, "readings")
+	}
+	return Readers.Build(in, spec, under)
+}
+
+// readerSpec picks the reader: the run's word wins, then the algorithm settings, then the backend setting. The
+// backend's older names all mean the model reader. Parameters stay with the reader they were set for.
+func readerSpec(spec algo.Spec, setting, run string) algo.Spec {
+	if spec.Name == "" {
+		spec.Name = readerName(setting)
+	}
+	if run = readerName(run); run != "" && run != spec.Name {
+		return algo.Spec{Name: run}
+	}
+	return spec
+}
+
+// readerName is the registered name of a backend as settings and requests write it.
+func readerName(name string) string {
+	if name == "llm" || name == "claude" {
+		return "model"
+	}
+	return name
 }
 
 // Run records and runs one discovery or population run and returns its row; a run that fails is recorded as
@@ -179,6 +200,9 @@ func (s *Service) Run(ctx context.Context, sc *commonv1.Scope, kind string, docI
 	}
 	params := map[string]any{"doc_ids": strsAny(docIDs), "backend": p.Backend, "readings": p.Readings,
 		"only_new": p.OnlyNew}
+	if chosen := kset.Chosen(ctx).String(); chosen != "" {
+		params["algorithms"] = chosen
+	}
 	id, err := b.st.Insert(ctx, Runs, store.Row{"kind": kind, "status": "queued", "params": params,
 		"stats": map[string]any{}, "started_at": store.Now()})
 	if err != nil {
@@ -205,10 +229,12 @@ func (s *Service) Run(ctx context.Context, sc *commonv1.Scope, kind string, docI
 // execute runs one run's work.
 func (s *Service) execute(ctx context.Context, b *bound, kind string, docIDs []string, runID string,
 	p *RunParams) (map[string]any, error) {
-	be := s.Backend(ctx, p, runID)
+	be, err := s.Backend(ctx, p, runID)
+	if err != nil {
+		return nil, err
+	}
 	gated := kset.Effective(ctx).GetReview().GetMode() == "gated"
 	var stats map[string]any
-	var err error
 	if kind == "discovery" {
 		stats, err = s.discover(ctx, b, be, docIDs, runID, p, gated)
 	} else {
@@ -226,13 +252,16 @@ func (s *Service) execute(ctx context.Context, b *bound, kind string, docIDs []s
 // discover runs discovery; with the review mode gated the change set waits for a person.
 func (s *Service) discover(ctx context.Context, b *bound, be Backend, docIDs []string, runID string, p *RunParams,
 	gated bool) (map[string]any, error) {
-	dp := DefaultParams()
-	dp.AutoApply = !gated
+	disc, err := Discoveries.Build(DiscoveryInput{Docs: b.docs, Registry: b.reg, Review: b.k.Review(), Reader: be,
+		AutoApply: !gated}, kset.Algorithm(ctx, Discoveries.Name()), nil)
+	if err != nil {
+		return nil, err
+	}
 	author := p.Author
 	if author == "" {
 		author = "discovery"
 	}
-	res, err := NewDiscovery(b.docs, b.reg, b.k.Review(), be, dp).Run(ctx, docIDs, runID, author)
+	res, err := disc.Run(ctx, docIDs, runID, author)
 	if err != nil {
 		return nil, err
 	}
@@ -247,12 +276,15 @@ func (s *Service) discover(ctx context.Context, b *bound, be Backend, docIDs []s
 func (s *Service) populate(ctx context.Context, b *bound, be Backend, docIDs []string, runID string, p *RunParams,
 	gated bool) (map[string]any, error) {
 	st := kset.Effective(ctx)
-	pp := DefaultPopParams()
-	pp.CommitThreshold, pp.HoldLowConfidence = st.GetReview().GetCommitThreshold(), gated
+	under := map[string]any{"commit_threshold": st.GetReview().GetCommitThreshold()}
 	if ts := st.GetExtraction().GetTimeSource(); ts != "" {
-		pp.TimeSource = ts
+		under["time_source"] = ts
 	}
-	pop := NewPopulation(b.docs, b.reg, b.k, be, pp)
+	pop, err := Populations.Build(PopulationInput{Docs: b.docs, Registry: b.reg, Knowledge: b.k, Reader: be,
+		HoldLowConfidence: gated}, kset.Algorithm(ctx, Populations.Name()), under)
+	if err != nil {
+		return nil, err
+	}
 	stats, err := pop.Run(ctx, docIDs, runID)
 	if err != nil {
 		return nil, err

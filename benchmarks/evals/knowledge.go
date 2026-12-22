@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
+	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -239,7 +240,12 @@ var kgates = []struct {
 }
 
 // RunKnowledge builds the scenario, runs the passes and checks every gate.
-func RunKnowledge(ctx context.Context, d db.DB) (M, error) {
+func RunKnowledge(ctx context.Context, pe *pipeline.Env) (M, error) {
+	ctx, err := pe.Choose(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d := pe.KnowledgeDB()
 	w, err := buildScenario(ctx, d)
 	if err != nil {
 		return nil, err
@@ -339,7 +345,7 @@ func (w *kworld) resolution(m M) (map[string]int, error) {
 	for n, id := range w.ids {
 		nameOf[id] = n
 	}
-	res, err := w.k.NewResolver(knowledge.DefaultResParams()).Run(w.ctx, "")
+	res, err := w.k.Resolve(w.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -416,7 +422,7 @@ func undoMerges(ctx context.Context, d db.DB, any bool) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if _, err := w.k.NewResolver(knowledge.DefaultResParams()).Run(w.ctx, ""); err != nil {
+	if _, err := w.k.Resolve(w.ctx); err != nil {
 		return false, err
 	}
 	ms, err := w.k.Merges(w.ctx, "applied")
@@ -433,7 +439,7 @@ func undoMerges(ctx context.Context, d db.DB, any bool) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	again, err := w.k.NewResolver(knowledge.DefaultResParams()).Run(w.ctx, "")
+	again, err := w.k.Resolve(w.ctx)
 	if err != nil {
 		return false, err
 	}
@@ -638,7 +644,7 @@ func (w *kworld) idempotent() (float64, error) {
 	if err != nil {
 		return 0, err
 	}
-	r2, err := w.k.NewResolver(knowledge.DefaultResParams()).Run(w.ctx, "")
+	r2, err := w.k.Resolve(w.ctx)
 	if err != nil {
 		return 0, err
 	}
