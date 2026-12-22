@@ -1,106 +1,39 @@
-# CI for argus-core.
+# The one check GitHub runs on a pull request: `make check`, the same command as on a laptop, with nothing but Go.
 #
-#   go     generated code is current, vet, lint (tools/gostyle too), the tests on Postgres with the race detector.
-#   memory the same tests with no server: the in-memory database and queue.
-#   evals  the offline evaluations and their release gates against benchmarks/results (no model call).
-#   ui     the 16 workbench browser suites, each against a fresh `argus demo` on its own Postgres database (Playwright, Chromium).
-#   docs   diagrams are current (tools/diagrams) and the writing is plain (tools/prose).
+# It is short on purpose. The browser suites, the tests on Postgres and the long benchmarks run where the change is made,
+# with `make full`, before the merge (AGENTS.md, Checks). full.yml runs that command here when a person starts it.
 #
-# argus-platform runs the browser suites again on Postgres and OpenSearch. Actions are pinned to SHAs.
+# A new push cancels the check of the push before it. Nothing runs again after a merge: a pull request is tested as it
+# would look on main. With the secret DD_API_KEY, Datadog gets the test report and the coverage of the same run
+# (docs/datadog-on-pull-requests.md). Actions are pinned to SHAs.
 name: ci
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
-  evals:
+  check:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env: {POSTGRES_USER: argus, POSTGRES_PASSWORD: argus, POSTGRES_DB: argus_test}
-        ports: ["5432:5432"]
-        options: --health-cmd "pg_isready -U argus" --health-interval 5s --health-timeout 5s --health-retries 10
+    timeout-minutes: 20
     env:
       GOTOOLCHAIN: auto
-      ARGUS_DATABASE_URL: postgres://argus:argus@localhost:5432/argus_test?sslmode=disable
+      DD_API_KEY: ${{ secrets.DD_API_KEY }}
+      DD_SITE: datadoghq.eu
+      DD_ENV: ci
+      DD_SERVICE: argus-core
+      ARGUS_TELEMETRY: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: Every offline suite against the committed results (make bench-full)
-        run: go run ./benchmarks --db "$ARGUS_DATABASE_URL"
-
-  ui:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env: {POSTGRES_USER: argus, POSTGRES_PASSWORD: argus, POSTGRES_DB: argus_test}
-        ports: ["5432:5432"]
-        options: --health-cmd "pg_isready -U argus" --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      GOTOOLCHAIN: auto
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
-        with: {node-version: "22"}
-      - name: Playwright with Chromium
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with: {go-version-file: go.mod}
+      - run: make check REPORT=1
+      - name: Test report and coverage to Datadog
+        if: always() && env.DD_API_KEY != '' && hashFiles('junit.xml') != ''
+        continue-on-error: true
         run: |
-          mkdir -p /tmp/node-tools && cd /tmp/node-tools && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1
-          npx playwright install --with-deps chromium
-      - run: tools/ui-suites.sh
-        env:
-          NODE_PATH: /tmp/node-tools/node_modules
-          UI_SHOTS: /tmp/ui-shots
-          UI_PG_URL: postgres://argus:argus@localhost:5432/argus_test?sslmode=disable
-
-  go:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env: {POSTGRES_USER: argus, POSTGRES_PASSWORD: argus, POSTGRES_DB: argus_test}
-        ports: ["5432:5432"]
-        options: --health-cmd "pg_isready -U argus" --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      GOTOOLCHAIN: auto
-      ARGUS_TEST_DATABASE_URL: postgres://argus:argus@localhost:5432/argus_test?sslmode=disable
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: Tools (versions pinned; the toolchain comes from go.mod)
-        run: |
-          go install github.com/bufbuild/buf/cmd/buf@v1.76.0
-          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
-          go install connectrpc.com/connect/cmd/protoc-gen-connect-go@v1.21.1
-          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-      - run: buf lint
-      - name: Generated code is current
-        run: buf generate && git diff --exit-code -- gen && test -z "$(git status --porcelain -- gen)"
-      - run: go mod tidy -diff
-      - run: go vet ./...
-      - run: golangci-lint run ./...
-      - name: House rules (top comments, doc comments, no comments in bodies, 120 columns)
-        run: go run ./tools/gostyle .
-      - run: go test -race ./...
-      - run: go build -o /tmp/argus ./cmd/argus && ARGUS_DATABASE_URL="$ARGUS_TEST_DATABASE_URL" /tmp/argus migrate
-
-  memory:
-    runs-on: ubuntu-latest
-    env:
-      GOTOOLCHAIN: auto
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - run: go test ./...
-
-  docs:
-    runs-on: ubuntu-latest
-    env:
-      GOTOOLCHAIN: auto
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: Diagrams are current
-        run: go run ./tools/diagrams -check
-      - name: Plain writing (no em dashes, no semicolons, no dead links)
-        run: go run ./tools/prose .
+          npx --yes @datadog/datadog-ci@6.0.0 junit upload --service "$DD_SERVICE" junit.xml
+          npx --yes @datadog/datadog-ci@6.0.0 coverage upload --format go-coverprofile --upload-git-diff cover.out

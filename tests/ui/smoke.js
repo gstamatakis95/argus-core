@@ -107,7 +107,10 @@ const check = (name, ok, detail = "") => { console.log(`${ok ? "ok  " : "FAIL"} 
   check("keyboard reject", (await get(`/ui/facts/${firstId}`)).review === "REJECTED");
   await page.keyboard.press("a"); await settle();
   await page.locator("thead input[type=checkbox]").check();
-  await page.click(".bulk >> text=Accept"); await settle();
+  await Promise.all([
+    page.waitForResponse(r => r.url().endsWith("/review/tags/bulk")),
+    page.click(".bulk >> text=Accept"),
+  ]);
   const counts = (await get("/ui/facts?limit=1")).facets.review;
   check("bulk accept a page of facts", counts.ACCEPTED >= 39, JSON.stringify(counts));
 

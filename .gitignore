@@ -4,3 +4,6 @@ __pycache__/
 runs/
 # Local state of runs (vocabulary caches, uploads); totals of past live runs are in benchmarks/results/meta/spend.json
 .argus/
+# Test reports (make check REPORT=1)
+junit.xml
+cover.out

@@ -28,7 +28,20 @@ BUDGET ?= 1
 PROSE = .
 BENCH = go run ./benchmarks --db "$(DB)" --note "$(NOTE)" $(addprefix --algo ,$(ALGO))
 
-.PHONY: help bench bench-full bench-model bench-public bench-save bench-list bench-history db db-stop demo test lint check ui diagrams
+# The checking tools, at the versions every machine uses. They go to .argus/bin, again whenever this file changes.
+export PATH := $(CURDIR)/.argus/bin:$(PATH)
+TOOLS := .argus/bin/ready
+TOOL_MODULES := github.com/bufbuild/buf/cmd/buf@v1.76.0 \
+	google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12 \
+	connectrpc.com/connect/cmd/protoc-gen-connect-go@v1.21.1 \
+	github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 \
+	gotest.tools/gotestsum@v1.13.0
+
+# REPORT=1 also writes junit.xml and cover.out, which GitHub sends to Datadog.
+REPORT ?=
+UNIT = $(if $(REPORT),gotestsum --junitfile junit.xml -- -coverprofile=cover.out,go test)
+
+.PHONY: help bench bench-full bench-model bench-public bench-save bench-list bench-history db db-stop demo test race lint generated docs check full ui diagrams
 
 help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z][a-z-]*:.*## / {printf "  \033[1m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -68,16 +81,40 @@ demo: $(NEEDS) ## The workbench with the sample corpus on http://localhost:8080,
 test: $(NEEDS) ## Every Go test (ARGS="-short" skips the long ones, P=./internal/review for one package)
 	ARGUS_TEST_DATABASE_URL="$(if $(PG),$(DB))" go test $(ARGS) $(or $(P),./...)
 
-lint: ## Vet, golangci-lint and the house rules
+race: $(NEEDS) ## Every Go test with the race detector
+	ARGUS_TEST_DATABASE_URL="$(if $(PG),$(DB))" go test -race -timeout 30m $(ARGS) $(or $(P),./...)
+
+$(TOOLS): Makefile
+	for m in $(TOOL_MODULES); do GOBIN="$(CURDIR)/.argus/bin" go install "$$m"; done
+	touch $@
+
+lint: $(TOOLS) ## Vet, golangci-lint and the house rules
 	go vet ./...
-	golangci-lint run ./...
+	golangci-lint run --allow-parallel-runners ./...
 	go run ./tools/gostyle .
+
+generated: $(TOOLS) ## The code made from proto/ and go.mod are current
+	buf lint
+	now() { git status --porcelain -- gen; git diff -- gen; }; before="$$(now)"; buf generate; \
+	  [ "$$before" = "$$(now)" ] || { echo "gen/ was out of date. It is current now, commit it."; exit 1; }
+	go mod tidy -diff
+
+docs: ## The diagrams are current and the writing is plain
+	go run ./tools/diagrams -check
+	go run ./tools/prose $(PROSE)
 
 diagrams: ## Draw the pictures of the docs again and check the writing
 	go run ./tools/diagrams
 	go run ./tools/prose $(PROSE)
 
-check: lint test bench-full ## Everything to run before a pull request, except the browser suites
+check: generated lint docs ## The short check, a few minutes with nothing but Go: what GitHub runs on a pull request
+	$(UNIT) -short ./...
+	$(MAKE) bench
+
+full: check ## Everything, before a merge: check, then Postgres, every benchmark, the browsers (needs Docker, psql, Node, Playwright)
+	$(MAKE) race PG=1
+	$(MAKE) bench-full PG=1
+	$(MAKE) ui PG=1
 
 ui: $(NEEDS) ## The browser suites (S="smoke graph" for some, needs Node and Playwright)
 	UI_PG_URL="$(DB)" tools/ui-suites.sh $(S)
