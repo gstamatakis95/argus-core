@@ -81,7 +81,7 @@ func (i *Interceptor) admit(ctx context.Context, procedure string, h http.Header
 	if err := i.authorize(ctx, p, procedure, s); err != nil {
 		return ctx, err
 	}
-	ctx = scope.With(WithPrincipal(ctx, p), s)
+	ctx = scope.With(access.WithAuthorizer(WithPrincipal(ctx, p), i.Authz), s)
 	return overrides(ctx, h.Get(SettingsHeader))
 }
 
