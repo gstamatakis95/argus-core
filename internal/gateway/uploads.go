@@ -1,5 +1,4 @@
-// The upload routes (uploads.py), the alert badge, and the lists the shell asks for on every screen whose Python
-// screens are not ported yet (competency questions), which answer empty.
+// The upload routes (uploads.py) and the alert badge.
 
 package gateway
 
@@ -16,18 +15,12 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
-// uploadRoutes registers the upload, alert badge and empty list routes.
+// uploadRoutes registers the upload and alert badge routes.
 func (g *Gateway) uploadRoutes() {
 	g.handle("POST /ui/uploads", g.upload)
 	g.handle("GET /ui/uploads", g.uploads)
 	g.handle("GET /ui/uploads/{id}", g.oneUpload)
 	g.handle("GET /ui/team/alerts/count", g.alertCount)
-	g.handle("GET /competency-questions", emptyList)
-}
-
-// emptyList answers an empty list.
-func emptyList(*call) (any, error) {
-	return []any{}, nil
 }
 
 // day is a YYYY-MM-DD date.

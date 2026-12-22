@@ -218,6 +218,15 @@ func (g KnowledgeGraph) Rescore(ctx context.Context, conf map[string]float64, id
 	return k.Rescore(ctx, conf, ids, author, reason)
 }
 
+// SetCalibrator keeps the fitted calibrator where extraction reads it.
+func (g KnowledgeGraph) SetCalibrator(ctx context.Context, weights []any) error {
+	k, err := g.k(ctx)
+	if err != nil {
+		return err
+	}
+	return k.Store().KVSet(ctx, "calibrator", weights)
+}
+
 // RegistrySchema is the registry's store behind the Schema port.
 type RegistrySchema struct {
 	St *store.Store

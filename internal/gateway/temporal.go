@@ -32,6 +32,8 @@ func (g *Gateway) temporalRoutes() {
 	g.handle("POST /temporal/entities/{id}/validity", g.entityValidity)
 	g.handle("GET /temporal/duplicates", g.duplicatesRoute)
 	g.handle("POST /temporal/duplicates/merge", g.mergeDuplicatesRoute)
+	g.handle("GET /temporal/query", g.snapshotQuery)
+	g.handle("GET /temporal/export", g.exportHistory)
 }
 
 // vlog is the version logs of the domains, knowledge first.

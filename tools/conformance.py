@@ -12,7 +12,7 @@ implementation (the Go gateway) is checked with `--base-url`:
 Normalisation, applied to both sides before comparing (contracts/conformance/README.md):
 - generated ids (`<3 letters>_<16 hex>`, e.g. `cha_e12a52d233cc4564`) become `<id:N>`, numbered by first appearance
   in the whole run, so two implementations match if they hand out ids in the same places;
-- RFC 3339 timestamps become `<ts>`;
+- RFC 3339 timestamps become `<ts>`, and the day a mapping set was exported (`mapping_date: "2026-12-21"`) `<date>`;
 - a step may `capture` values from its response (`{"cs": "changeset_id"}`, a dotted path, list indexes allowed) and
   later steps use them as `{{cs}}` in path, query or body.
 """
@@ -30,6 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CASES = ROOT / "contracts" / "conformance"
 ID = re.compile(r"\b[a-z]{3}_[0-9a-f]{16}\b")
 TS = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?")
+DAY = re.compile(r'(?<=mapping_date: ")\d{4}-\d{2}-\d{2}(?=")')
 
 Send = Callable[[str, str, dict[str, Any] | None, Any], tuple[int, str, str]]
 
@@ -41,8 +42,8 @@ class Normaliser:
         self.ids: dict[str, str] = {}
 
     def text(self, s: str) -> str:
-        s = TS.sub("<ts>", s)
-        return ID.sub(lambda m: self.ids.setdefault(m.group(0), f"<id:{len(self.ids) + 1}>"), s)
+        timeless = DAY.sub("<date>", TS.sub("<ts>", s))
+        return ID.sub(lambda m: self.ids.setdefault(m.group(0), f"<id:{len(self.ids) + 1}>"), timeless)
 
     def value(self, v: Any) -> Any:
         if isinstance(v, str):

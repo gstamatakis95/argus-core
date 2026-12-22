@@ -433,7 +433,7 @@ func FitCalibrator(feats []map[string]any, kept []bool) []float64 {
 }
 
 // Calibrate refits the calibrator on every decided fact review item (accepted is kept; rejected or edited is
-// not), stores it under the kv key calibrator, and scores the out-of-the-box and the fitted confidence.
+// not), stores it for extraction, and scores the out-of-the-box and the fitted confidence.
 func (r *Review) Calibrate(ctx context.Context) (map[string]any, error) {
 	if err := r.needGraph(); err != nil {
 		return nil, err
@@ -467,7 +467,7 @@ func (r *Review) Calibrate(ctx context.Context) (map[string]any, error) {
 		"ece_after": ECE(pa, kept, 10)}
 	if w != nil {
 		out["weights"] = w
-		if err := r.st.KVSet(ctx, "calibrator", anyFloats(w)); err != nil {
+		if err := r.graph.SetCalibrator(ctx, anyFloats(w)); err != nil {
 			return nil, err
 		}
 	}

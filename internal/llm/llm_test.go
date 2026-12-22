@@ -343,6 +343,10 @@ func TestPGLedger(t *testing.T) {
 		sp.GetByModel()["claude-fable-5-2"] != 0.5 {
 		t.Fatalf("scope spend %v %v", sp, err)
 	}
+	want := Totals{Calls: 3, InputTokens: 30, OutputTokens: 6, CostUSD: 1.75}
+	if got, err := l.Totals(a); err != nil || got != want {
+		t.Fatalf("totals %v %v", got, err)
+	}
 	if got, _ := l.Spent(b, ""); got != 4 {
 		t.Fatalf("other tenant %v", got)
 	}

@@ -110,6 +110,21 @@ func TestTheCalibratorNeedsFifteenVerdicts(t *testing.T) {
 	failIf(t, res["fitted"] != false, "not fitted: %v", res)
 }
 
+// TestTheCalibratorIsKeptWhereExtractionReadsIt fits on sixteen decided items and finds the weights in the
+// knowledge store.
+func TestTheCalibratorIsKeptWhereExtractionReadsIt(t *testing.T) {
+	e := newEnv(t)
+	for i, id := range e.world() {
+		status := []string{"accepted", "accepted", "rejected"}[i%3]
+		must(e.r.Store().Insert(e.ctx, Items, store.Row{"id": "rev_" + id, "kind": "assertion", "target_id": id,
+			"payload": map[string]any{}, "status": status, "created_at": "2026-05-01T00:00:00+00:00"}))
+	}
+	res := must(e.r.Calibrate(e.ctx))
+	kept, _ := must(e.k.Store().KVGet(e.ctx, "calibrator", nil)).([]any)
+	failIf(t, res["fitted"] != true || res["verdicts"] != 16, "fitted: %v", res)
+	failIf(t, len(kept) != len(res["weights"].([]float64)), "the knowledge store holds %v", kept)
+}
+
 // toInt reads a JSON-ish number.
 func toInt(v any) int {
 	switch x := v.(type) {

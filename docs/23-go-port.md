@@ -214,16 +214,7 @@ The Python package is deleted only after every domain passes.
 
 `argus demo` seeds the same data sets as `ontosvc demo` (`--domain saas_support | insurance_claims | knowledge | temporal`, and `--backdate` for the temporal one). The 11 browser suites run against it in CI (`tools/ui-suites.sh`, one fresh Postgres database per suite).
 
-The gateway serves 142 of the 160 routes in `contracts/ui-api.openapi.json`. The browser suites use none of the 18 that are left, but the Python package stays until they are served or dropped on purpose:
-
-| Area | Routes still served only by Python |
-|---|---|
-| Search | `GET /search`, `GET /search/similar/{id}`, `GET /search/status`, `POST /search/reindex` |
-| Temporal | `GET /temporal/query`, `GET /temporal/export`, `POST /temporal/sparql` |
-| Entities and rules | `POST /entities/merge`, `POST /entities/{id}/retype`, `POST /rules` |
-| Competency questions | `POST /competency-questions`, `POST /competency-questions/run` |
-| Review | `GET /review/items`, `POST /review/calibrate` |
-| Sources and service | `GET /documents`, `POST /sources/sync`, `GET /log`, `GET /metrics` |
+The gateway serves 158 of the 160 routes in `contracts/ui-api.openapi.json`. The two that are left, `POST /temporal/sparql` and `POST /competency-questions/run`, need a SPARQL engine. No screen uses them, but the Python package stays until they are served or dropped on purpose. Competency questions can already be stored and listed.
 
 Known differences in what is served:
 
@@ -232,6 +223,11 @@ Known differences in what is served:
 - Drafting a proposal from plain words uses the rules only, with no model path.
 - `/ask/suggest` leaves out `spent_usd` and `budget_usd`.
 - Each domain keeps its own version log. Temporal reads that name no kind merge the knowledge, registry, ingest and review logs, and leave out alerts, alignment and extraction.
+- `GET /log` merges those logs by time. `seq` is the position in the merged log, and the new `layer_seq` is the domain's own number.
+- `GET /search` runs the namespace's recipe, which starts from the graph around the names in the question, so results and their order can differ from Python. With `recipe=flat` both return the same hits with the same scores on the four test calls. Hits also carry `explain`, and schema hits have no `tx_from`.
+- `GET /metrics` has no `usage.cache_hits`, and the rule-based steps no longer count as model calls.
+- `GET /temporal/export` answers with the same Turtle for `format=trig`.
+- The weights from `POST /review/calibrate` are saved where extraction reads them.
 - Path finding runs in process, not as a recursive query.
 - Not ported in evaluation: `eval-valid-time` (it needs a model), the benchmark report charts and the benchmark audit.
 

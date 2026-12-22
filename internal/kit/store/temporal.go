@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"reflect"
 	"sort"
+	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -43,6 +44,19 @@ func (s *Store) Snapshot(ctx context.Context, kind, validAt, txAt string, validF
 		w = expr.And(w, validClause(validAt))
 	}
 	return s.versions(ctx, w, []expr.Order{expr.Asc("id"), expr.Asc("tx_from")}, 0)
+}
+
+// SnapshotSQL is the statement behind Snapshot with its values written in, for people to read; it is never run.
+func (s *Store) SnapshotSQL(kind, validAt, txAt string) string {
+	var args []any
+	q := Query{Where: expr.And(expr.Eq("kind", kind), txClause(txAt), validClause(validAt)),
+		Order: []expr.Order{expr.Asc("id"), expr.Asc("tx_from")}}
+	sql := s.selectSQL(Versions, q, &args)
+	for i := len(args); i > 0; i-- {
+		lit := "'" + strings.ReplaceAll(fmt.Sprint(args[i-1]), "'", "''") + "'"
+		sql = strings.ReplaceAll(sql, fmt.Sprintf("$%d", i), lit)
+	}
+	return sql
 }
 
 // VersionAt returns the latest version of one thing believed at txAt, or nil.

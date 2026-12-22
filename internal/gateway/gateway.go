@@ -63,6 +63,8 @@ func (g *Gateway) routes() {
 	g.knowledgeAPIRoutes()
 	g.alertRoutes()
 	g.askRoutes()
+	g.searchRoutes()
+	g.serviceRoutes()
 }
 
 // noView are the paths that always read the present.
