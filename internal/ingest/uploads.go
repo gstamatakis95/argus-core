@@ -81,12 +81,28 @@ type payload struct {
 
 // Accept stores the bytes and queues the work, and returns the upload as the workbench shows it.
 func (g *Ingest) Accept(ctx context.Context, d Drop) (UploadView, error) {
+	return g.take(ctx, d, g.enqueue)
+}
+
+// Read takes one file and reads it before returning, for a caller that is itself a job.
+func (g *Ingest) Read(ctx context.Context, d Drop) (UploadView, error) {
+	return g.take(ctx, d, func(ctx context.Context, _ string, p payload) error {
+		_, err := g.handle(ctx, p)
+		return err
+	})
+}
+
+// next is what happens to an accepted file whose bytes are stored under key.
+type next func(ctx context.Context, key string, p payload) error
+
+// take accepts one file, counts it and passes it on.
+func (g *Ingest) take(ctx context.Context, d Drop, then next) (UploadView, error) {
 	d.Name = CleanName(d.Name)
 	format := parse.KindOf(d.Name)
 	if format == "" {
 		format = "unsupported"
 	}
-	out, err := g.accept(ctx, d)
+	out, err := g.accept(ctx, d, then)
 	if errors.Is(err, ErrInvalid) || errors.Is(err, ErrTooLarge) {
 		telemetry.Count("argus.uploads.files", 1, map[string]string{"format": format, "outcome": "refused"})
 	}
@@ -98,8 +114,8 @@ func (g *Ingest) Accept(ctx context.Context, d Drop) (UploadView, error) {
 	return out, nil
 }
 
-// accept checks the file, records the upload, stores the bytes and enqueues the job.
-func (g *Ingest) accept(ctx context.Context, d Drop) (UploadView, error) {
+// accept checks the file, records the upload, stores the bytes and passes the upload on.
+func (g *Ingest) accept(ctx context.Context, d Drop, then next) (UploadView, error) {
 	if parse.KindOf(d.Name) == "" {
 		return UploadView{}, invalid("%s: this kind of file is not read. Drop %s.", d.Name,
 			strings.Join(parse.Supported(), ", "))
@@ -139,15 +155,21 @@ func (g *Ingest) accept(ctx context.Context, d Drop) (UploadView, error) {
 			return UploadView{}, err
 		}
 	}
-	raw, err := json.Marshal(p)
-	if err != nil {
-		return UploadView{}, err
-	}
-	if _, err := jobs.Enqueue(ctx, g.o.Jobs, g.st.Scope(), jobs.Job{Kind: JobKind, Payload: raw, BlobKey: key,
-		DedupeKey: rid}); err != nil {
+	if err := then(ctx, key, p); err != nil {
 		return UploadView{}, err
 	}
 	return g.Upload(ctx, rid)
+}
+
+// enqueue queues the job that reads an upload.
+func (g *Ingest) enqueue(ctx context.Context, key string, p payload) error {
+	raw, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	_, err = jobs.Enqueue(ctx, g.o.Jobs, g.st.Scope(), jobs.Job{Kind: JobKind, Payload: raw, BlobKey: key,
+		DedupeKey: p.Upload})
+	return err
 }
 
 // set merges stats into an upload and may change its status.

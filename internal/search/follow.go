@@ -2,8 +2,9 @@
 // transactional outbox: every write appends versions in the same transaction as its rows. A refresh reads the
 // versions that opened or closed since its cursor (re-reading a few seconds behind it, so a slow transaction is
 // never missed), asks the dependency map which documents they touch and rewrites those. Sources and the schema
-// carry a stamp; a new stamp rebuilds their kinds. The cursor is kept per scope, in memory and in the search
-// schema's index_state table when a database is given.
+// carry a stamp; a new stamp rebuilds their kinds. The state is kept per scope: in memory, in the search schema's
+// index_state table when a database is given, and beside the documents when the index is shared by processes
+// (ports/search.Keeper), which then take turns through a Postgres lock.
 
 package search
 
@@ -19,6 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	port "github.com/gstamatakis95/argus-core/ports/search"
 )
 
 // overlap is how far behind the cursor versions are re-read.
@@ -32,24 +34,25 @@ type Follower struct {
 	state map[scope.Scope]*followState
 }
 
-// followState is where one scope's index stands.
+// followState is where one scope's index stands; mu is held while the scope is refreshed or rebuilt.
 type followState struct {
+	port.State
+	mu      sync.Mutex
 	built   bool
-	cursor  string
 	seen    map[string]string
-	sources string
-	schema  string
 	checked time.Time
-	builtAt string
 }
 
-// NewFollower makes a follower over an index; d, when set, keeps the cursor in the search schema.
+// NewFollower makes a follower over an index; d, when set, keeps the cursor in the search schema and the lock that
+// lets one process at a time write a shared index.
 func NewFollower(ix Index, d *db.DB) *Follower {
 	return &Follower{Index: ix, DB: d, state: map[scope.Scope]*followState{}}
 }
 
 // stateOf returns the state of a scope, creating it.
 func (f *Follower) stateOf(s scope.Scope) *followState {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	st := f.state[s]
 	if st == nil {
 		st = &followState{seen: map[string]string{}}
@@ -58,53 +61,137 @@ func (f *Follower) stateOf(s scope.Scope) *followState {
 	return st
 }
 
+// forget drops what is known of a scope, so that its next refresh starts over.
+func (f *Follower) forget(s scope.Scope) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.state, s)
+}
+
 // Refresh applies what changed since the last refresh; cheap when nothing did: a new version in the log is seen
 // at once (read your own writes), a change of the sources or the schema within two seconds, and with force at once.
 func (f *Follower) Refresh(ctx context.Context, p *Projector, force bool) (map[string]int, error) {
 	s := p.X.K.Scope()
-	f.mu.Lock()
-	defer f.mu.Unlock()
 	st := f.stateOf(s)
-	if !st.built {
-		return f.rebuild(ctx, p, st, nil)
-	}
-	if !force && time.Since(st.checked) < 2*time.Second {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.built && !force && time.Since(st.checked) < 2*time.Second {
 		cur, err := cursorOf(ctx, p.X.K)
-		if err != nil || cur == st.cursor {
+		if err != nil || cur == st.Cursor {
 			return nil, err
 		}
 	}
+	var out map[string]int
+	err := f.exclusive(ctx, s, func(ctx context.Context) error {
+		if err := f.load(ctx, s, p, st); err != nil {
+			return err
+		}
+		var err error
+		if !st.built {
+			out, err = f.rebuild(ctx, p, st, nil)
+			return err
+		}
+		out, err = f.apply(ctx, p, st)
+		return err
+	})
+	return out, err
+}
+
+// apply rewrites the documents that the versions since the cursor touch.
+func (f *Follower) apply(ctx context.Context, p *Projector, st *followState) (map[string]int, error) {
+	s := p.X.K.Scope()
 	st.checked = time.Now()
+	before := st.State
 	touched, err := f.changed(ctx, p, st)
 	if err != nil {
+		st.State, st.seen = before, map[string]string{}
 		return nil, err
 	}
 	out := map[string]int{}
 	for kind, ids := range touched {
 		n, err := f.write(ctx, p, s, kind, keys(ids))
 		if err != nil {
+			st.State, st.seen = before, map[string]string{}
 			return nil, err
 		}
 		out[kind] = n
 	}
+	if st.State == before {
+		return out, nil
+	}
 	return out, f.save(ctx, s, st)
 }
 
-// Rebuild drops and rebuilds the named kinds (all when empty).
-func (f *Follower) Rebuild(ctx context.Context, p *Projector, kinds []string) (map[string]int, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.rebuild(ctx, p, f.stateOf(p.X.K.Scope()), kinds)
+// exclusive runs fn, for a shared index under a Postgres lock of the scope, so that processes take turns writing.
+func (f *Follower) exclusive(ctx context.Context, s scope.Scope, fn func(ctx context.Context) error) error {
+	if _, shared := f.Index.(port.Keeper); !shared || f.DB == nil {
+		return fn(ctx)
+	}
+	return f.DB.InTx(ctx, s, func(ctx context.Context, tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+			"argus_index:"+s.Key()); err != nil {
+			return err
+		}
+		return fn(ctx)
+	})
 }
 
-// rebuild builds kinds from the rows; the cursor is taken first, so nothing written meanwhile is missed.
-func (f *Follower) rebuild(ctx context.Context, p *Projector, st *followState, kinds []string) (map[string]int, error) {
+// load takes over the state a shared index keeps. An index without one, or with vectors of another embedder, is
+// built again.
+func (f *Follower) load(ctx context.Context, s scope.Scope, p *Projector, st *followState) error {
+	k, shared := f.Index.(port.Keeper)
+	if !shared {
+		return nil
+	}
+	got, ok, err := k.State(ctx, s)
+	if err != nil {
+		return err
+	}
+	st.built = ok && got.Embedder == embedderName(p)
+	if st.built {
+		st.State = got
+	}
+	return nil
+}
+
+// embedderName names the projector's embedder, empty without one.
+func embedderName(p *Projector) string {
+	if p.Embedder == nil {
+		return ""
+	}
+	return p.Embedder.Name()
+}
+
+// Rebuild rebuilds the named kinds (all when empty).
+func (f *Follower) Rebuild(ctx context.Context, p *Projector, kinds []string) (map[string]int, error) {
 	s := p.X.K.Scope()
-	cur, err := cursorOf(ctx, p.X.K)
+	st := f.stateOf(s)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	var out map[string]int
+	err := f.exclusive(ctx, s, func(ctx context.Context) error {
+		if err := f.load(ctx, s, p, st); err != nil {
+			return err
+		}
+		if !st.built {
+			kinds = nil
+		}
+		var err error
+		out, err = f.rebuild(ctx, p, st, kinds)
+		return err
+	})
+	return out, err
+}
+
+// rebuild builds kinds from the rows; the cursor is taken first, so nothing written meanwhile is missed. Building
+// some kinds only leaves the cursor where it was.
+func (f *Follower) rebuild(ctx context.Context, p *Projector, st *followState, kinds []string) (map[string]int, error) {
+	next, err := f.standing(ctx, p)
 	if err != nil {
 		return nil, err
 	}
-	if len(kinds) == 0 {
+	some := len(kinds) > 0
+	if !some {
 		kinds = Kinds
 	}
 	out := map[string]int{}
@@ -113,23 +200,30 @@ func (f *Follower) rebuild(ctx context.Context, p *Projector, st *followState, k
 		if err != nil {
 			return nil, err
 		}
-		if err := f.Index.Drop(ctx, s, kind); err != nil {
-			return nil, err
-		}
-		if err := f.Index.Put(ctx, s, kind, docs); err != nil {
+		if err := f.Index.Replace(ctx, p.X.K.Scope(), kind, docs); err != nil {
 			return nil, err
 		}
 		out[kind] = len(docs)
 	}
-	st.built, st.cursor, st.seen, st.checked = true, cur, map[string]string{}, time.Now()
-	st.builtAt = bitemporal.Today()
-	if st.sources, err = sourcesStamp(ctx, p); err != nil {
-		return nil, err
+	if some {
+		return out, nil
 	}
-	if st.schema, err = schemaStamp(ctx, p); err != nil {
-		return nil, err
+	st.built, st.State, st.seen, st.checked = true, next, map[string]string{}, time.Now()
+	return out, f.save(ctx, p.X.K.Scope(), st)
+}
+
+// standing is the state of an index built from the rows as they are now.
+func (f *Follower) standing(ctx context.Context, p *Projector) (port.State, error) {
+	st := port.State{Embedder: embedderName(p), BuiltAt: bitemporal.Today()}
+	var err error
+	if st.Cursor, err = cursorOf(ctx, p.X.K); err != nil {
+		return st, err
 	}
-	return out, f.save(ctx, s, st)
+	if st.Sources, err = sourcesStamp(ctx, p); err != nil {
+		return st, err
+	}
+	st.Schema, err = schemaStamp(ctx, p)
+	return st, err
 }
 
 // cursorOf is the newest transaction time in the log.
@@ -151,8 +245,8 @@ func cursorOf(ctx context.Context, k *store.Store) (string, error) {
 // changed reads the versions around the cursor and maps them to the documents they touch.
 func (f *Follower) changed(ctx context.Context, p *Projector, st *followState) (map[string]map[string]bool, error) {
 	low := ""
-	if st.cursor != "" {
-		if t, err := time.Parse("2006-01-02T15:04:05.999999-07:00", st.cursor); err == nil {
+	if st.Cursor != "" {
+		if t, err := time.Parse("2006-01-02T15:04:05.999999-07:00", st.Cursor); err == nil {
 			low = bitemporal.Micros(t.Add(-overlap))
 		}
 	}
@@ -189,8 +283,8 @@ func (f *Follower) changed(ctx context.Context, p *Projector, st *followState) (
 		}
 		merge(got)
 		for _, t := range []string{store.Str(v, "tx_from"), to} {
-			if t > st.cursor {
-				st.cursor = t
+			if t > st.Cursor {
+				st.Cursor = t
 			}
 		}
 	}
@@ -215,12 +309,12 @@ func (f *Follower) stamps(ctx context.Context, p *Projector, st *followState,
 			merge(map[string]map[string]bool{k: {"*": true}})
 		}
 	}
-	if src != st.sources {
-		st.sources = src
+	if src != st.Sources {
+		st.Sources = src
 		all("documents", "chunks")
 	}
-	if sch != st.schema {
-		st.schema = sch
+	if sch != st.Schema {
+		st.Schema = sch
 		all("schema", "entities", "facts")
 	}
 	return nil
@@ -250,10 +344,7 @@ func (f *Follower) write(ctx context.Context, p *Projector, s scope.Scope, kind 
 		if err != nil {
 			return 0, err
 		}
-		if err := f.Index.Drop(ctx, s, kind); err != nil {
-			return 0, err
-		}
-		return len(docs), f.Index.Put(ctx, s, kind, docs)
+		return len(docs), f.Index.Replace(ctx, s, kind, docs)
 	}
 	docs, err := p.Build(ctx, kind, ids)
 	if err != nil {
@@ -275,25 +366,30 @@ func (f *Follower) write(ctx context.Context, p *Projector, s scope.Scope, kind 
 	return len(docs), f.Index.Put(ctx, s, kind, docs)
 }
 
-// save keeps a scope's cursor in the search schema.
+// save keeps a scope's state: beside the documents of a shared index, and the cursor in the search schema.
 func (f *Follower) save(ctx context.Context, s scope.Scope, st *followState) error {
+	if k, shared := f.Index.(port.Keeper); shared {
+		if err := k.Keep(ctx, s, st.State); err != nil {
+			return err
+		}
+	}
 	if f.DB == nil {
 		return nil
 	}
 	return f.DB.InTx(ctx, s, func(ctx context.Context, tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO index_state (tenant, namespace, cursor, built_at, engine)
 			VALUES ($1, $2, $3, $4, $5) ON CONFLICT (tenant, namespace) DO UPDATE SET cursor = $3, built_at = $4,
-			engine = $5`, s.Tenant, s.Namespace, st.cursor, st.builtAt, f.Index.Name())
+			engine = $5`, s.Tenant, s.Namespace, st.Cursor, st.BuiltAt, f.Index.Name())
 		return err
 	})
 }
 
 // Lag is how far the index's cursor is behind the newest version, in seconds (-1 before the first build).
 func (f *Follower) Lag(ctx context.Context, p *Projector) (float64, error) {
-	f.mu.Lock()
 	st := f.stateOf(p.X.K.Scope())
-	built, cur := st.built, st.cursor
-	f.mu.Unlock()
+	st.mu.Lock()
+	built, cur := st.built, st.Cursor
+	st.mu.Unlock()
 	if !built {
 		return -1, nil
 	}

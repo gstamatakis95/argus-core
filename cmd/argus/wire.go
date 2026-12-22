@@ -13,12 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/bench"
-	"github.com/gstamatakis95/argus-core/internal/evals"
 	"github.com/gstamatakis95/argus-core/internal/gateway"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
-	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
-	"github.com/gstamatakis95/argus-core/src/ontosvc/static"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/server"
 )
 
 // serveFlags are the flags of serve and demo.
@@ -63,31 +61,55 @@ func openDomains(ctx context.Context) (*gateway.Domains, error) {
 	return gateway.Open(ctx, gateway.Options{URL: u, SettingsTTL: config.Duration("SETTINGS_TTL", 5*time.Second)})
 }
 
-// runServer serves the domains' handlers and the gateway, and runs the upload worker beside them.
+// options are the server options of this process.
+func options(staticDir string) (server.Options, error) {
+	u, err := databaseURL()
+	if err != nil {
+		return server.Options{}, err
+	}
+	o := server.Options{DatabaseURL: u, Version: version, Token: config.Get("API_TOKEN", ""), Evals: true}
+	if staticDir != "" {
+		o.Static = os.DirFS(staticDir)
+	}
+	return o, nil
+}
+
+// runServer serves the domains and runs the upload worker beside them.
 func runServer(ctx context.Context, d *gateway.Domains, f *serveFlags) error {
-	srv := rpc.NewServer(nil)
-	srv.Mount(d.Mounts()...)
-	if u, err := databaseURL(); err == nil {
-		srv.Mount(evals.NewService(u).Mount(), bench.NewService(u).Mount())
+	o, err := options(f.static)
+	if err != nil {
+		return err
 	}
-	gateway.Version = version
-	ui := static.App()
-	if f.static != "" {
-		ui = os.DirFS(f.static)
-	}
-	gw := gateway.New(d, ui)
-	gw.Token = config.Get("API_TOKEN", "")
-	srv.Mux.Handle("/", gw)
+	srv := server.Of(d, o)
 	go func() {
-		if err := d.Worker(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		if err := srv.Work(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Error("upload worker stopped", "err", err)
 		}
 	}()
 	slog.Info("argus serving", "addr", f.addr, "version", version,
 		"ui", "http://"+strings.TrimPrefix(f.addr, "http://"))
-	err := srv.Serve(ctx, f.addr)
+	err = srv.Serve(ctx, f.addr)
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}
 	return err
+}
+
+// stdio serves the agent tools over MCP on standard input and output, in the scope ARGUS_TENANT and
+// ARGUS_NAMESPACE name.
+func stdio(ctx context.Context) error {
+	sc, err := scope.FromEnv()
+	if err != nil {
+		return err
+	}
+	o, err := options("")
+	if err != nil {
+		return err
+	}
+	d, err := openDomains(ctx)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return server.Of(d, o).Stdio(ctx, sc)
 }

@@ -80,6 +80,8 @@ type Job struct {
 	RunAfter    time.Time
 	LastError   string
 	Result      json.RawMessage
+	CreatedAt   time.Time
+	FinishedAt  time.Time
 }
 
 // ErrDuplicate is returned by Enqueue when a job with the same kind and dedupe key already exists in the scope.
@@ -192,9 +194,17 @@ func scan(rows pgx.Rows) ([]Job, error) {
 		out = append(out, Job{ID: r.ID, Scope: scope.Scope{Tenant: r.Tenant, Namespace: r.Namespace}, Kind: r.Kind,
 			State: State(r.State), Payload: r.Payload, BlobKey: deref(r.BlobKey), DedupeKey: deref(r.DedupeKey),
 			Priority: r.Priority, Attempts: r.Attempts, MaxAttempts: r.MaxAttempts, RunAfter: r.RunAfter,
-			LastError: deref(r.LastError), Result: r.Result})
+			LastError: deref(r.LastError), Result: r.Result, CreatedAt: r.CreatedAt, FinishedAt: when(r.FinishedAt)})
 	}
 	return out, nil
+}
+
+// when returns the time a nullable column holds, or the zero time for NULL.
+func when(p *time.Time) time.Time {
+	if p == nil {
+		return time.Time{}
+	}
+	return *p
 }
 
 // deref returns the string a nullable column holds, or "" for NULL.

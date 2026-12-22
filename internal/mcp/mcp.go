@@ -1,0 +1,74 @@
+// Package mcp serves the agent tools over the Model Context Protocol: stateless streamable HTTP for a server, stdio
+// for an agent on the same machine. It adds nothing to the tools: names, descriptions and input schemas are the
+// contract in internal/ask/tools.json, and every call runs in the scope bound to its context.
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/gstamatakis95/argus-core/internal/ask"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
+)
+
+// instructions tell an agent what this server is.
+const instructions = "Read the governed ontology and knowledge base of Argus on both time axes (valid_at: the world, " +
+	"tx_at: our knowledge). Every answer cites its facts and sources. Edits are proposals for human review."
+
+// Caller runs one tool with its JSON arguments in the context's scope.
+type Caller func(ctx context.Context, name string, args []byte) (any, error)
+
+// New makes the MCP server over a caller.
+func New(version string, call Caller) *mcp.Server {
+	s := mcp.NewServer(&mcp.Implementation{Name: "argus", Version: version},
+		&mcp.ServerOptions{Instructions: instructions})
+	for _, t := range ask.Tools() {
+		s.AddTool(&mcp.Tool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema,
+			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, handler(t.Name, call))
+	}
+	return s
+}
+
+// handler answers one tool: its result as structured content and as JSON text.
+func handler(name string, call Caller) mcp.ToolHandler {
+	return func(ctx context.Context, r *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		out, err := call(ctx, name, r.Params.Arguments)
+		outcome := "ok"
+		if err != nil {
+			outcome = "error"
+		}
+		telemetry.Count("argus.mcp.calls", 1, map[string]string{"tool": name, "outcome": outcome})
+		if err != nil {
+			return nil, err
+		}
+		b, err := json.Marshal(out)
+		if err != nil {
+			return nil, err
+		}
+		res := &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(b)}}}
+		if m, ok := out.(map[string]any); ok {
+			res.StructuredContent = m
+			_, res.IsError = m["error"]
+		}
+		return res, nil
+	}
+}
+
+// Handler serves the protocol over HTTP: every request stands alone and is answered with JSON.
+func Handler(s *mcp.Server) http.Handler {
+	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s },
+		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+}
+
+// Stdio serves the protocol on standard input and output until the client leaves or ctx ends.
+func Stdio(ctx context.Context, s *mcp.Server) error {
+	err := s.Run(ctx, &mcp.StdioTransport{})
+	if errors.Is(err, context.Canceled) {
+		return nil
+	}
+	return err
+}

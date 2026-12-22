@@ -1,6 +1,6 @@
-// The index port and core's in-process index (the port of search.core.LocalIndex). An index stores projected
-// documents per scope and kind and ranks them by BM25 over their text and by cosine over their vectors. The
-// platform plugs OpenSearch in behind the same interface; core keeps everything in memory.
+// Core's in-process index behind the index port (ports/search): the port of search.core.LocalIndex. It stores
+// projected documents per scope and kind in memory and ranks them by BM25 over their text and by cosine over their
+// vectors. The platform plugs OpenSearch in behind the same interface.
 
 package search
 
@@ -12,38 +12,17 @@ import (
 	"sync"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	port "github.com/gstamatakis95/argus-core/ports/search"
 )
 
-// Query is one ranking request against one kind.
-type Query struct {
-	Kind    string
-	Text    string
-	Vec     []float32
-	Size    int
-	Filters map[string]any
-	When    When
-	IDs     map[string]bool
-	Near    map[string]bool
-	Methods []string
-}
+// Query is one ranking request against one kind (ports/search).
+type Query = port.Query
 
-// Ranked is what an index returns: the ids per method in rank order, their scores, and the documents named.
-type Ranked struct {
-	Lists  map[string][]string
-	Scores map[string]map[string]float64
-	Docs   map[string]Doc
-	Order  []string
-}
+// Ranked is what an index returns (ports/search).
+type Ranked = port.Ranked
 
-// Index stores and ranks documents.
-type Index interface {
-	Name() string
-	Put(ctx context.Context, s scope.Scope, kind string, docs []Doc) error
-	Remove(ctx context.Context, s scope.Scope, kind string, ids []string) error
-	Drop(ctx context.Context, s scope.Scope, kind string) error
-	Rank(ctx context.Context, s scope.Scope, q Query) (Ranked, error)
-	Counts(ctx context.Context, s scope.Scope) (map[string]int, error)
-}
+// Index stores and ranks documents (ports/search).
+type Index = port.Index
 
 // kindIndex is the documents of one kind with their tokens and document frequencies.
 type kindIndex struct {
@@ -161,12 +140,16 @@ func (l *Local) Remove(_ context.Context, s scope.Scope, kind string, ids []stri
 	return nil
 }
 
-// Drop removes every document of a kind.
-func (l *Local) Drop(_ context.Context, s scope.Scope, kind string) error {
+// Replace makes a kind hold exactly docs; readers see the old documents or the new ones, never a mix.
+func (l *Local) Replace(_ context.Context, s scope.Scope, kind string, docs []Doc) error {
+	k := newKindIndex()
+	for _, d := range docs {
+		k.put(kind, d)
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.kind(s, kind)
-	l.scopes[s][kind] = newKindIndex()
+	l.scopes[s][kind] = k
 	return nil
 }
 
@@ -282,7 +265,7 @@ func (l *Local) Rank(_ context.Context, s scope.Scope, q Query) (Ranked, error) 
 		out.Lists["lexical"], out.Scores["lexical"] = ids, sc
 		out.Order = append(out.Order, "lexical")
 	}
-	if q.Vec != nil && hasVector(q.Kind) && wants(q.Methods, "vector") {
+	if q.Vec != nil && port.HasVector(q.Kind) && wants(q.Methods, "vector") {
 		ids, sc := k.cosine(cand, q.Vec, q.Size)
 		out.Lists["vector"], out.Scores["vector"] = ids, sc
 		out.Order = append(out.Order, "vector")

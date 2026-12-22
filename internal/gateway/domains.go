@@ -37,6 +37,7 @@ type Options struct {
 	SettingsTTL time.Duration // how long a namespace's settings are cached
 	Blobs       blob.Store    // where dropped files wait; a folder under the temp dir when nil
 	LLM         *llm.Domain   // the model domain; built from the environment when nil
+	Index       search.Index  // where search documents live; the process's memory when nil
 }
 
 // Domains is every domain of one process, bound to the default scope; each binds to a call's scope itself.
@@ -239,7 +240,8 @@ func (d *Domains) openSearch(ctx context.Context, o Options) error {
 		emb, dec = d.LLM.Service, d.LLM.Service
 	}
 	d.Search = search.New(search.Options{Knowledge: d.Knowledge, Registry: searchRegistry{St: d.RegStore},
-		Sources: ingestSources{G: d.Ingest}, DB: sdb, Embed: emb, Decide: dec})
+		Sources: ingestSources{G: d.Ingest}, DB: sdb, Embed: emb, Decide: dec,
+		Index: o.Index})
 	return nil
 }
 

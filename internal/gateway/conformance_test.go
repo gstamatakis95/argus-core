@@ -19,9 +19,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 )
 
@@ -117,35 +115,10 @@ func pick(v any, path string) any {
 	return v
 }
 
-// freshDB makes an empty database for one test and drops it at the end.
-func freshDB(t *testing.T) string {
-	t.Helper()
-	base := dbtest.URL(t)
-	u, err := url.Parse(base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	name := fmt.Sprintf("gw_%d", time.Now().UnixNano())
-	ctx := context.Background()
-	conn, err := db.Open(ctx, base, "public")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conn.Pool.Exec(ctx, "CREATE DATABASE "+name); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_, _ = conn.Pool.Exec(context.Background(), "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
-		conn.Close()
-	})
-	u.Path = "/" + name
-	return u.String()
-}
-
 // newServer opens every domain on a fresh database and serves the gateway.
 func newServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	d, err := Open(context.Background(), Options{URL: freshDB(t), Blobs: nil})
+	d, err := Open(context.Background(), Options{URL: dbtest.Database(t), Blobs: nil})
 	if err != nil {
 		t.Fatal(err)
 	}

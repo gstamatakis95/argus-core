@@ -14,10 +14,11 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	port "github.com/gstamatakis95/argus-core/ports/search"
 )
 
 // Kinds are the read models, in build order.
-var Kinds = []string{"entities", "facts", "documents", "chunks", "schema"}
+var Kinds = port.Kinds
 
 // Projector builds documents.
 type Projector struct {
@@ -420,7 +421,7 @@ func schemaDoc(kind, id, label, def string, aliases []string, status, origin str
 
 // vectors embeds the documents of a kind that has vectors.
 func (p *Projector) vectors(ctx context.Context, kind string, docs []Doc) error {
-	if p.Embedder == nil || len(docs) == 0 || !hasVector(kind) {
+	if p.Embedder == nil || len(docs) == 0 || !port.HasVector(kind) {
 		return nil
 	}
 	texts := make([]string, len(docs))
@@ -437,11 +438,6 @@ func (p *Projector) vectors(ctx context.Context, kind string, docs []Doc) error 
 		}
 	}
 	return nil
-}
-
-// hasVector tells whether a kind is ranked by vectors too.
-func hasVector(kind string) bool {
-	return kind == "entities" || kind == "facts" || kind == "chunks" || kind == "schema"
 }
 
 // vectorText is the text a document's vector is made from.

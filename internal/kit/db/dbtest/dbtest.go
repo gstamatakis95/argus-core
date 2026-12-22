@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"math/rand/v2"
+	"net/url"
 	"os"
 	"testing"
 
@@ -42,4 +43,30 @@ func Schema(t testing.TB, migrations ...fs.FS) *db.DB {
 		t.Fatal(err)
 	}
 	return d
+}
+
+// Database makes an empty database, drops it when the test ends and returns its URL, for tests that open several
+// schemas.
+func Database(t testing.TB) string {
+	t.Helper()
+	base := URL(t)
+	u, err := url.Parse(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	conn, err := db.Open(ctx, base, "public")
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := fmt.Sprintf("db_%x", rand.Uint64())
+	if _, err := conn.Pool.Exec(ctx, "CREATE DATABASE "+name); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = conn.Pool.Exec(context.Background(), "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
+		conn.Close()
+	})
+	u.Path = "/" + name
+	return u.String()
 }

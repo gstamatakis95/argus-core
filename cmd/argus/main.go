@@ -1,7 +1,6 @@
 // Command argus runs Argus core: every domain in one process by default, or one domain per process when deployed
-// apart. Subcommands: serve, migrate, reap, version and the evaluations. Settings come from ARGUS_* environment
-// variables, listed in
-// docs/configuration.md, with flags for the few that change per run.
+// apart. Subcommands: serve, demo, mcp, migrate, reap, version and the evaluations. Settings come from ARGUS_*
+// environment variables, listed in docs/configuration.md, with flags for the few that change per run.
 package main
 
 import (
@@ -9,29 +8,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/alerts"
-	"github.com/gstamatakis95/argus-core/internal/align"
 	"github.com/gstamatakis95/argus-core/internal/evals"
-	"github.com/gstamatakis95/argus-core/internal/extraction"
-	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
-	"github.com/gstamatakis95/argus-core/internal/llm"
-	"github.com/gstamatakis95/argus-core/internal/registry"
-	"github.com/gstamatakis95/argus-core/internal/review"
-	"github.com/gstamatakis95/argus-core/internal/search"
-	"github.com/gstamatakis95/argus-core/internal/settings"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
+	"github.com/gstamatakis95/argus-core/server"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -43,6 +31,7 @@ const usage = `usage: argus <command> [flags]
 commands:
   serve     run every domain, the REST gateway and the workbench on one address
   demo      fill a fresh database with the sample corpus, then serve it
+  mcp       serve the agent tools over MCP on standard input and output
   migrate   apply every pending Postgres migration and exit
   reap      return expired job leases, end stale uploads and drop old finished jobs
   version   print the version
@@ -80,6 +69,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return serve(ctx, args[1:])
 	case "demo":
 		return demo(ctx, args[1:], out)
+	case "mcp":
+		return stdio(ctx)
 	case "migrate":
 		return migrate(ctx)
 	case "reap":
@@ -107,59 +98,17 @@ func databaseURL() (string, error) {
 	return u, nil
 }
 
-// domainSchemas lists each domain's Postgres schema and its own migrations (the store base comes first).
-func domainSchemas() []struct {
-	name string
-	fs   []fs.FS
-} {
-	base := store.Migrations()
-	return []struct {
-		name string
-		fs   []fs.FS
-	}{
-		{settings.Schema, settings.Migrations()},
-		{registry.Schema, []fs.FS{base, registry.Migrations()}},
-		{"ingest", []fs.FS{base, ingest.Migrations()}},
-		{"knowledge", []fs.FS{base, knowledge.Migrations()}},
-		{"extraction", []fs.FS{base, extraction.Migrations()}},
-		{llm.Schema, []fs.FS{base, llm.Migrations()}},
-		{review.DBSchema, []fs.FS{base, review.Migrations()}},
-		{search.DBSchema, []fs.FS{base, search.Migrations()}},
-		{alerts.Schema, []fs.FS{base, alerts.Migrations()}},
-		{align.Schema, []fs.FS{base, align.Migrations()}},
-	}
-}
-
-// migrate applies the queue's migrations and then every domain's, each in its own schema.
+// migrate applies the queue's migrations and every domain's, each in its own schema.
 func migrate(ctx context.Context) error {
 	u, err := databaseURL()
 	if err != nil {
 		return err
 	}
-	d, err := jobs.Open(ctx, u)
-	if err != nil {
+	if err := server.Migrate(ctx, u); err != nil {
 		return err
 	}
-	d.Close()
-	names := []string{jobs.Schema}
-	for _, sch := range domainSchemas() {
-		if err := migrateSchema(ctx, u, sch.name, sch.fs); err != nil {
-			return fmt.Errorf("migrate %s: %w", sch.name, err)
-		}
-		names = append(names, sch.name)
-	}
-	slog.Info("migrations applied", "schemas", names)
+	slog.Info("migrations applied", "schemas", server.Schemas())
 	return nil
-}
-
-// migrateSchema opens one schema and applies its migrations.
-func migrateSchema(ctx context.Context, url, schema string, fsys []fs.FS) error {
-	d, err := db.Open(ctx, url, schema)
-	if err != nil {
-		return err
-	}
-	defer d.Close()
-	return d.Migrate(ctx, fsys...)
 }
 
 // reap runs one pass of the job reaper.

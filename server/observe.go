@@ -1,0 +1,97 @@
+// The outermost layer: a request id, the argus.http.* metrics and, when asked for, one log line per request. The
+// line holds the matched route, never the path, a header, a body or an address.
+
+package server
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"log/slog"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
+)
+
+// RequestID is the header that carries a request's id, taken from the caller when it is well formed.
+const RequestID = "X-Request-Id"
+
+// idRe is a request id worth repeating.
+var idRe = regexp.MustCompile(`^[A-Za-z0-9._-]{8,128}$`)
+
+// recorder remembers the status of an answer and lets streams through.
+type recorder struct {
+	http.ResponseWriter
+	code int
+}
+
+// WriteHeader records the status.
+func (r *recorder) WriteHeader(code int) {
+	r.code = code
+	r.ResponseWriter.WriteHeader(code)
+}
+
+// Flush sends what is buffered.
+func (r *recorder) Flush() {
+	_ = http.NewResponseController(r.ResponseWriter).Flush()
+}
+
+// Unwrap gives http.ResponseController the writer underneath.
+func (r *recorder) Unwrap() http.ResponseWriter {
+	return r.ResponseWriter
+}
+
+// newID makes a request id.
+func newID() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// observe measures and logs every request of next.
+func observe(next http.Handler, accessLog bool) http.Handler {
+	var inFlight atomic.Int64
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := r.Header.Get(RequestID)
+		if !idRe.MatchString(id) {
+			id = newID()
+		}
+		w.Header().Set(RequestID, id)
+		ctx, route := rpc.WithRoute(r.Context())
+		rec := &recorder{ResponseWriter: w, code: http.StatusOK}
+		start := time.Now()
+		telemetry.Gauge("argus.http.in_flight", float64(inFlight.Add(1)), nil)
+		defer func() {
+			telemetry.Gauge("argus.http.in_flight", float64(inFlight.Add(-1)), nil)
+			finish(r.Method, routeName(*route), id, rec.code, start, accessLog)
+		}()
+		next.ServeHTTP(rec, r.WithContext(ctx))
+	})
+}
+
+// routeName is the pattern without its method, or unmatched.
+func routeName(pattern string) string {
+	if _, path, ok := strings.Cut(pattern, " "); ok {
+		pattern = path
+	}
+	if pattern == "" {
+		return "unmatched"
+	}
+	return pattern
+}
+
+// finish reports one answered request.
+func finish(method, route, id string, code int, start time.Time, accessLog bool) {
+	tags := map[string]string{"route": route, "method": method, "status_class": strconv.Itoa(code/100) + "xx"}
+	telemetry.Count("argus.http.requests", 1, tags)
+	telemetry.Timed("argus.http.latency", start, tags)
+	if accessLog {
+		slog.Info("request", "request_id", id, "method", method, "route", route, "status", code,
+			"duration_ms", float64(time.Since(start).Microseconds())/1000)
+	}
+}

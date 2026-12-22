@@ -48,19 +48,29 @@ func (s *Server) Mount(mounts ...Mount) {
 
 // Serve listens on addr until ctx ends, then drains for up to ten seconds.
 func (s *Server) Serve(ctx context.Context, addr string) error {
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		return err
-	}
-	return s.ServeListener(ctx, ln)
+	return ListenAndServe(ctx, addr, s.Mux)
 }
 
 // ServeListener serves on an open listener until ctx ends.
 func (s *Server) ServeListener(ctx context.Context, ln net.Listener) error {
+	return serveOn(ctx, ln, s.Mux)
+}
+
+// ListenAndServe serves any handler on addr, over HTTP/1.1 and cleartext HTTP/2, until ctx ends.
+func ListenAndServe(ctx context.Context, addr string, h http.Handler) error {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	return serveOn(ctx, ln, h)
+}
+
+// serveOn serves h on ln until ctx ends, then drains for up to ten seconds.
+func serveOn(ctx context.Context, ln net.Listener, h http.Handler) error {
 	p := new(http.Protocols)
 	p.SetHTTP1(true)
 	p.SetUnencryptedHTTP2(true)
-	srv := &http.Server{Handler: s.Mux, Protocols: p, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: h, Protocols: p, ReadHeaderTimeout: 10 * time.Second}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ln) }()
 	select {

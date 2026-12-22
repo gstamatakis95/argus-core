@@ -29,11 +29,13 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
-// Gateway serves the REST paths of the workbench over the domains.
+// Gateway serves the REST paths of the workbench over the domains. Scope names the scope of a request; the lab's
+// rule (LabScope) when nil.
 type Gateway struct {
 	D      *Domains
 	Static fs.FS
 	Token  string
+	Scope  func(r *http.Request) (scope.Scope, error)
 	mux    *http.ServeMux
 }
 
@@ -73,12 +75,11 @@ var noView = []string{"/ui/team/pulse", "/ui/team/me", "/ui/team/notifications",
 
 // ServeHTTP binds the request's scope, point in time and settings, then routes it.
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	s, err := labScope(r)
+	ctx, err := g.bind(r)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, detail(err.Error()))
 		return
 	}
-	ctx := scope.With(r.Context(), s)
 	gt := g.gate(w, r.WithContext(ctx))
 	if gt == nil {
 		return
@@ -103,14 +104,32 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("x-ontosvc-now", store.Now())
 	sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
-	g.mux.ServeHTTP(sw, r.WithContext(ctx))
+	r = r.WithContext(ctx)
+	g.mux.ServeHTTP(sw, r)
+	rpc.SetRoute(ctx, r.Pattern)
 	if sw.code < 300 && len(gt.targets) > 0 {
 		g.afterWrite(ctx, gt.actor, gt.targets)
 	}
 }
 
-// labScope is the lab's rule: the default tenant and the namespace the browser chose.
-func labScope(r *http.Request) (scope.Scope, error) {
+// bind returns the request's context with its scope, which is recorded as served.
+func (g *Gateway) bind(r *http.Request) (context.Context, error) {
+	of := g.Scope
+	if of == nil {
+		of = LabScope
+	}
+	s, err := of(r)
+	if err != nil {
+		return nil, err
+	}
+	if err := g.D.Search.Touch(r.Context(), s); err != nil {
+		return nil, err
+	}
+	return scope.With(r.Context(), s), nil
+}
+
+// LabScope is the lab's rule: the default tenant and the namespace the browser chose.
+func LabScope(r *http.Request) (scope.Scope, error) {
 	ns := r.Header.Get("x-ontosvc-namespace")
 	if ns == "" {
 		if c, err := r.Cookie("ontosvc_ns"); err == nil {

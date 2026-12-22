@@ -4,6 +4,7 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 
 	"connectrpc.com/connect"
@@ -47,6 +48,23 @@ func (d *Domains) Mounts() []rpc.Mount {
 
 // Worker reads dropped files (jobs of kind ingest.parse) until ctx ends.
 func (d *Domains) Worker(ctx context.Context) error {
-	w := &jobs.Worker{DB: d.Jobs, Kinds: []string{ingest.JobKind}, Handler: d.Ingest.Handle}
+	w := &jobs.Worker{DB: d.Jobs, Kinds: []string{ingest.JobKind}, Handler: d.ReadUpload}
 	return w.Run(ctx)
+}
+
+// ReadUpload is the handler of ingest.parse jobs.
+func (d *Domains) ReadUpload(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
+	if err := d.Search.Touch(ctx, j.Scope); err != nil {
+		return nil, err
+	}
+	return d.Ingest.Handle(ctx, j)
+}
+
+// Tool runs one agent tool in the context's scope; no model is called.
+func (d *Domains) Tool(ctx context.Context, name string, args []byte) (any, error) {
+	b, err := d.Search.For(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return (&ask.Asker{B: b}).Call(ctx, name, args, nil)
 }

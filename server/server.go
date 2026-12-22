@@ -1,0 +1,206 @@
+// Package server is Argus core as a library: it opens every domain over one Postgres database and serves them as one
+// HTTP handler (gRPC, gRPC-Web, Connect JSON, the REST API, the workbench and MCP), with the work that goes on
+// beside it. cmd/argus is this package with core's defaults. A platform embeds it and plugs in where search
+// documents and files live (ports/search, ports/blob), who may call (ports/access) and what it sends to its
+// telemetry (ports/telemetry); everything else is core's.
+package server
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"net/http"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/gstamatakis95/argus-core/internal/bench"
+	"github.com/gstamatakis95/argus-core/internal/evals"
+	"github.com/gstamatakis95/argus-core/internal/gateway"
+	"github.com/gstamatakis95/argus-core/internal/ingest"
+	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
+	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	argusmcp "github.com/gstamatakis95/argus-core/internal/mcp"
+	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-core/ports/blob"
+	"github.com/gstamatakis95/argus-core/ports/jobs"
+	"github.com/gstamatakis95/argus-core/ports/search"
+	"github.com/gstamatakis95/argus-core/src/ontosvc/static"
+)
+
+// Options are the choices of one process; the zero value of each is core's default.
+type Options struct {
+	// DatabaseURL is the Postgres database every domain has a schema in (required).
+	DatabaseURL string
+	// Version is reported by /health, /readyz and MCP.
+	Version string
+	// SettingsTTL is how long a namespace's settings are cached (5 seconds).
+	SettingsTTL time.Duration
+	// Index holds the search documents (the memory of the process).
+	Index search.Index
+	// Blobs holds dropped files until they are read (ARGUS_BLOB_DIR).
+	Blobs blob.Store
+	// Static is the workbench (the copy built into the binary).
+	Static fs.FS
+	// Token, when set, is the bearer token the routes under /ui need.
+	Token string
+	// Scope names the tenant and namespace of a REST or MCP request (LabScope).
+	Scope func(r *http.Request) (search.Scope, error)
+	// Authenticator says who makes an RPC (the local user).
+	Authenticator access.Authenticator
+	// Authorizer says whether an RPC is allowed (always).
+	Authorizer access.Authorizer
+	// Wrap goes around every route, inside the request log and metrics (nothing).
+	Wrap func(http.Handler) http.Handler
+	// Evals also serves the evaluations and benchmarks, which make their own databases' worth of rows (off).
+	Evals bool
+	// AccessLog writes one log line per request (off).
+	AccessLog bool
+}
+
+// Server is core, open and ready to serve.
+type Server struct {
+	d *gateway.Domains
+	o Options
+}
+
+// Open opens every domain, applying pending migrations.
+func Open(ctx context.Context, o Options) (*Server, error) {
+	d, err := gateway.Open(ctx, gateway.Options{URL: o.DatabaseURL, SettingsTTL: o.SettingsTTL, Blobs: o.Blobs,
+		Index: o.Index})
+	if err != nil {
+		return nil, err
+	}
+	return Of(d, o), nil
+}
+
+// Of serves domains that are open already.
+func Of(d *gateway.Domains, o Options) *Server {
+	if o.Version == "" {
+		o.Version = "dev"
+	}
+	if o.Scope == nil {
+		o.Scope = LabScope
+	}
+	if o.Static == nil {
+		o.Static = static.App()
+	}
+	return &Server{d: d, o: o}
+}
+
+// Close closes every connection.
+func (s *Server) Close() {
+	s.d.Close()
+}
+
+// LabScope is core's rule for a request's scope: the default tenant and the namespace the browser chose (the
+// x-ontosvc-namespace header, the ontosvc_ns cookie or ?ns=).
+func LabScope(r *http.Request) (search.Scope, error) {
+	return gateway.LabScope(r)
+}
+
+// Handler serves everything.
+func (s *Server) Handler() http.Handler {
+	srv := rpc.NewServer(s.o.Authenticator)
+	if s.o.Authorizer != nil {
+		srv.Authorize(s.o.Authorizer)
+	}
+	srv.Mount(s.d.Mounts()...)
+	if s.o.Evals {
+		srv.Mount(evals.NewService(s.o.DatabaseURL).Mount(), bench.NewService(s.o.DatabaseURL).Mount())
+	}
+	gateway.Version = s.o.Version
+	gw := gateway.New(s.d, s.o.Static)
+	gw.Token, gw.Scope = s.o.Token, s.o.Scope
+	srv.Mux.Handle("/", gw)
+	srv.Mux.Handle("/mcp", s.scoped("/mcp", argusmcp.Handler(s.mcp())))
+	srv.Mux.HandleFunc("GET /readyz", s.ready)
+	var h http.Handler = srv.Mux
+	if s.o.Wrap != nil {
+		h = s.o.Wrap(h)
+	}
+	return observe(h, s.o.AccessLog)
+}
+
+// scoped binds a request's scope to its context for a handler outside the gateway.
+func (s *Server) scoped(route string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rpc.SetRoute(r.Context(), route)
+		sc, err := s.o.Scope(r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(scope.With(r.Context(), sc)))
+	})
+}
+
+// mcp makes the MCP server of the agent tools.
+func (s *Server) mcp() *mcp.Server {
+	return argusmcp.New(s.o.Version, s.d.Tool)
+}
+
+// Stdio serves MCP on standard input and output, in one scope, for an agent on the same machine.
+func (s *Server) Stdio(ctx context.Context, sc search.Scope) error {
+	return argusmcp.Stdio(scope.With(ctx, sc), s.mcp())
+}
+
+// Serve listens on addr until ctx ends, then drains for up to ten seconds.
+func (s *Server) Serve(ctx context.Context, addr string) error {
+	return rpc.ListenAndServe(ctx, addr, s.Handler())
+}
+
+// Queue is the work queue of the database.
+func (s *Server) Queue() *jobs.Queue {
+	return jobs.Of(s.d.Jobs)
+}
+
+// ReadJob is the kind of the jobs that read a file dropped on the workbench; ReadUpload handles them. Some process
+// must run them: argus serve does itself (Work), a platform may leave them to its workers when Blobs is shared.
+const ReadJob = ingest.JobKind
+
+// Relay keeps the search documents of every scope behind the rows by at most about every, until ctx ends.
+func (s *Server) Relay(ctx context.Context, every time.Duration) error {
+	return s.d.Search.Relay(ctx, every)
+}
+
+// RelayOnce refreshes every scope once; it returns how many documents were rewritten and the longest lag left.
+func (s *Server) RelayOnce(ctx context.Context) (int, float64, error) {
+	return s.d.Search.RelayOnce(ctx)
+}
+
+// Reindex rebuilds every search document of a scope from the rows and says how many there are per kind.
+func (s *Server) Reindex(ctx context.Context, sc search.Scope) (map[string]int, error) {
+	b, err := s.d.Search.For(scope.With(ctx, sc))
+	if err != nil {
+		return nil, err
+	}
+	return b.Reindex(ctx, nil)
+}
+
+// Scopes lists the scopes the database has served.
+func (s *Server) Scopes(ctx context.Context) ([]search.Scope, error) {
+	return s.d.Search.Scopes(ctx)
+}
+
+// Readable tells whether core reads files of this name's kind.
+func Readable(name string) bool {
+	return parse.KindOf(name) != ""
+}
+
+// Supported are the file name endings core reads.
+func Supported() []string {
+	return parse.Supported()
+}
+
+// File is a file handed to core as a source.
+type File struct {
+	Name     string
+	Data     []byte
+	By       string
+	Modified string
+}
+
+// ErrRefused marks a file core does not take: an unknown kind, an empty file or one over the limit.
+var ErrRefused = errors.New("file refused")
