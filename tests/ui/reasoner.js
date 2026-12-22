@@ -119,8 +119,8 @@ const OWL = `@prefix : <http://x.test/> . @prefix owl: <http://www.w3.org/2002/0
 
   // ---- the past ----
   await page.evaluate(() => sessionStorage.setItem("argus.time", JSON.stringify({ tx_at: "2020-01-01T00:00:00Z" })));
-  await page.goto(base + "/#/reasoner/statements"); await page.reload(); await page.waitForSelector(".rs .empty");
-  check("the past knows none of it and cannot be changed", /No statements yet/.test(await text(".rs .empty")) && await page.locator(".rs-builder .btn.primary").isDisabled());
+  await page.goto(base + "/#/reasoner/statements"); await page.reload(); await page.waitForSelector(".rs .panel.empty");
+  check("the past knows none of it and cannot be changed", /No statements yet/.test(await text(".rs .panel.empty")) && await page.locator(".rs-builder .btn.primary").isDisabled());
 
   check("no script errors", errors.length === 0, errors.join(" | "));
   await browser.close();
