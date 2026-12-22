@@ -37,7 +37,7 @@ var voidTags = map[string]bool{"area": true, "base": true, "br": true, "col": tr
 	"source": true, "track": true, "wbr": true, "basefont": true, "bgsound": true, "command": true, "frame": true,
 	"image": true, "isindex": true, "nextid": true, "spacer": true}
 
-// parseHTML builds the tree of a document; the root has no name, like BeautifulSoup's "[document]".
+// parseHTML builds the tree of a document. The root has no name, like BeautifulSoup's "[document]".
 func parseHTML(src string) *hnode {
 	root := &hnode{kind: elemNode}
 	cur := root

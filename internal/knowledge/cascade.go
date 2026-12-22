@@ -393,7 +393,9 @@ func (k *Knowledge) SetValidity(ctx context.Context, id, validFrom, validTo, rev
 		why = "valid interval set by hand"
 	}
 	ctx = k.acting(ctx, "human", reviewer, why, true)
-	if err := k.setValidity(ctx, a, vf, vt, reviewer, reason); err != nil {
+	if err := k.st.InTx(ctx, func(ctx context.Context) error {
+		return k.setValidity(ctx, a, vf, vt, reviewer, reason)
+	}); err != nil {
 		return nil, err
 	}
 	return k.get(ctx, Assertions, id)

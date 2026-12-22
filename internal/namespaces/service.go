@@ -2,7 +2,7 @@
 // known now or as it was known at earlier moments.
 //
 // The list is one value in the tenant's default namespace, changed under that namespace's write lock. Clone checks and
-// reserves every name there and files one job per target; a worker runs Copy, which clones the two layers one after the
+// reserves every name there and files one job per target. A worker runs Copy, which clones the two layers one after the
 // other, documents and then knowledge, each domain replacing what it holds in the target by its part of the source, and
 // only then marks the namespace ready. A job that is tried again
 // starts over. The domains stay owners of their tables: this package only knows them as Parts.
@@ -63,7 +63,7 @@ func refuse(kind error, format string, args ...any) error {
 type Part interface {
 	// Name names the domain in errors.
 	Name() string
-	// First is when the domain first recorded something people put there, as a transaction time; empty when nothing.
+	// First is when the domain first recorded something people put there, as a transaction time. Empty when nothing.
 	First(ctx context.Context, s scope.Scope) (string, error)
 	// Clone replaces what the domain holds in to by what it had recorded in from by asOf, and counts what it copied.
 	Clone(ctx context.Context, from, to scope.Scope, asOf string) (int, error)
@@ -116,14 +116,14 @@ type Namespace struct {
 	Attempt    string `json:"attempt,omitempty"`
 }
 
-// Target is one clone to make; an empty AsOf means now.
+// Target is one clone to make. An empty AsOf means now.
 type Target struct {
 	Name  string
 	Title string
 	AsOf  string
 }
 
-// payload is what a clone job carries; its scope is the target.
+// payload is what a clone job carries. Its scope is the target.
 type payload struct {
 	From string `json:"from"`
 	AsOf string `json:"as_of"`
@@ -260,7 +260,7 @@ func clean(tenant, name, title string) (string, string, error) {
 	return name, title, nil
 }
 
-// Create adds an empty namespace; one that exists is left as it is.
+// Create adds an empty namespace. One that exists is left as it is.
 func (s *Service) Create(ctx context.Context, tenant, name, title, by string) (Namespace, error) {
 	name, title, err := clean(tenant, name, title)
 	if err != nil {

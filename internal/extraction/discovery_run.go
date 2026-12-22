@@ -110,7 +110,7 @@ func firstSet(p map[string]any, keys ...string) any {
 	return ""
 }
 
-// Gather runs open, schema-aware extraction; a backend that learns type words from the corpus gets extra passes.
+// Gather runs open, schema-aware extraction. A backend that learns type words from the corpus gets extra passes.
 func (d *Discovery) Gather(ctx context.Context, be Backend, docIDs []string, o *registry.Ontology) (
 	[]*DocExtraction, error) {
 	var lexicon []string
@@ -416,7 +416,7 @@ func (d *Discovery) record(ctx context.Context, o *registry.Ontology, good []pro
 	return cs, st.InsertMany(ctx, registry.ChangeOps, rows)
 }
 
-// apply applies a proposed agent change set at once; its ops stay applied until a person looks at them.
+// apply applies a proposed agent change set at once. Its ops stay applied until a person looks at them.
 func (d *Discovery) apply(ctx context.Context, cs string, good []proposed, author string) (int, string, error) {
 	st := d.reg.St
 	ops := make([]registry.Op, len(good))

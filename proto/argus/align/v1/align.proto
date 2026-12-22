@@ -1,5 +1,5 @@
 // Align: mappings from the learned ontology to standard vocabularies (schema.org, FIBO and any added by the
-// operator), suggested by the offline matcher and decided by people. The Standards screen reads View; Refresh,
+// operator), suggested by the offline matcher and decided by people. The Standards screen reads View. Refresh,
 // Decide and BulkAccept are schema-level decisions (ontology.edit, the steward role). Exports with mappings go
 // through RegistryService.Export, which reads Mappings when the two domains run in separate processes.
 syntax = "proto3";

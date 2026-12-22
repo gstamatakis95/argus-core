@@ -20,7 +20,7 @@ func SetRoute(ctx context.Context, route string) {
 	}
 }
 
-// RouteOf reads the context's slot; it is empty until a route matched.
+// RouteOf reads the context's slot. It is empty until a route matched.
 func RouteOf(ctx context.Context) string {
 	if slot, ok := ctx.Value(routeKey{}).(*string); ok {
 		return *slot

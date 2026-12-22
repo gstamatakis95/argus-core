@@ -21,7 +21,7 @@ import (
 // timeLayouts are the forms dates and instants are written in.
 var timeLayouts = []string{time.RFC3339Nano, "2006-01-02T15:04:05.999999999", "2006-01-02"}
 
-// tsOf reads a date or instant column as a timestamp; nil when empty or unreadable.
+// tsOf reads a date or instant column as a timestamp, nil when empty or unreadable.
 func tsOf(s string) *timestamppb.Timestamp {
 	if s == "" {
 		return nil
@@ -34,7 +34,7 @@ func tsOf(s string) *timestamppb.Timestamp {
 	return nil
 }
 
-// dateOf writes a timestamp as a day (UTC); empty for nil.
+// dateOf writes a timestamp as a day (UTC), empty for nil.
 func dateOf(t *timestamppb.Timestamp) string {
 	if t == nil {
 		return ""
@@ -42,7 +42,7 @@ func dateOf(t *timestamppb.Timestamp) string {
 	return t.AsTime().UTC().Format("2006-01-02")
 }
 
-// instantOf writes a timestamp as a store instant; empty for nil.
+// instantOf writes a timestamp as a store instant, empty for nil.
 func instantOf(t *timestamppb.Timestamp) string {
 	if t == nil {
 		return ""
@@ -50,7 +50,7 @@ func instantOf(t *timestamppb.Timestamp) string {
 	return bitemporal.Micros(t.AsTime())
 }
 
-// pointOf turns a time point into a point of the plane; nil is now.
+// pointOf turns a time point into a point of the plane, nil is now.
 func pointOf(t *commonv1.TimePoint) bitemporal.Point {
 	if t == nil {
 		return bitemporal.Point{}
@@ -72,7 +72,7 @@ func reviewOf(tag string) commonv1.ReviewStatus {
 	return commonv1.ReviewStatus(commonv1.ReviewStatus_value["REVIEW_STATUS_"+tag])
 }
 
-// tagFromReview maps the enum back to a tag; empty for unspecified.
+// tagFromReview maps the enum back to a tag, empty for unspecified.
 func tagFromReview(r commonv1.ReviewStatus) string {
 	if r == commonv1.ReviewStatus_REVIEW_STATUS_UNSPECIFIED {
 		return ""
@@ -88,7 +88,7 @@ func authorKindOf(origin string) commonv1.AuthorKind {
 	return commonv1.AuthorKind(commonv1.AuthorKind_value["AUTHOR_KIND_"+strings.ToUpper(origin)])
 }
 
-// originOf maps an author to the origin and author name written on rows; an agent "pipeline" by default.
+// originOf maps an author to the origin and author name written on rows, an agent "pipeline" by default.
 func originOf(a *commonv1.Author, def string) (string, string) {
 	kind := strings.ToLower(strings.TrimPrefix(a.GetKind().String(), "AUTHOR_KIND_"))
 	if a.GetKind() == commonv1.AuthorKind_AUTHOR_KIND_UNSPECIFIED {
@@ -173,7 +173,7 @@ func (c *conv) facts(ctx context.Context, rows []store.Row) ([]*knowledgev1.Fact
 }
 
 // version is a version of a fact as a message: its data at that version, with the version's valid interval and
-// the time it was learned as recorded_at; retracted_at is when the belief ended.
+// the time it was learned as recorded_at, and retracted_at is when the belief ended.
 func (c *conv) version(v store.Row) *knowledgev1.Fact {
 	a := store.Map(v, "data")
 	if a == nil {

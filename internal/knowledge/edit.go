@@ -12,7 +12,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
-// FactEdit is what a person changes in a fact; empty fields keep the fact's own.
+// FactEdit is what a person changes in a fact. Empty fields keep the fact's own.
 type FactEdit struct {
 	PropertyID      string
 	ObjectID        string

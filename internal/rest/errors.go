@@ -56,7 +56,7 @@ func classify(err error) (int, string) {
 	return sentinel(err)
 }
 
-// sentinel maps the not-found and invalid sentinels; anything else is a server error.
+// sentinel maps the not-found and invalid sentinels, anything else is a server error.
 func sentinel(err error) (int, string) {
 	for _, s := range notFoundErrs {
 		if errors.Is(err, s) {

@@ -30,8 +30,8 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// LLM: off turns every model step off (text, vector and graph search and the rule-based passes remain);
-// disabled_steps turns single steps off; models picks models for all steps or per step.
+// LLM: off turns every model step off (text, vector and graph search and the rule-based passes remain),
+// disabled_steps turns single steps off, models picks models for all steps or per step.
 type LLM struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Off           *bool                  `protobuf:"varint,1,opt,name=off,proto3,oneof" json:"off,omitempty"`
@@ -263,7 +263,7 @@ func (x *Knowledge) GetSummaries() string {
 	return ""
 }
 
-// Search: the recipe is a named, typed recipe registered in code; the rest tune it for this namespace.
+// Search: the recipe is a named, typed recipe registered in code, the rest tune it for this namespace.
 type Search struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	Recipe             *string                `protobuf:"bytes,1,opt,name=recipe,proto3,oneof" json:"recipe,omitempty"`
@@ -827,7 +827,7 @@ func (x *GetResponse) GetUpdatedBy() *v1.Author {
 	return nil
 }
 
-// Put replaces the namespace's stored settings; with merge, only the set fields change.
+// Put replaces the namespace's stored settings. With merge, only the set fields change.
 type PutRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`

@@ -1,5 +1,5 @@
 // Read models of the knowledge graph (the port of the parts of Python's explore that search and ask use): a fact
-// joined with its entities, property, review tag and evidence; the fact and entity lists with their filters. Every
+// joined with its entities, property, review tag and evidence. The fact and entity lists with their filters. Every
 // read goes through the knowledge store, so a context that looks at a past point reads that point.
 
 package search
@@ -56,7 +56,7 @@ func (x *Explorer) Load(ctx context.Context) (*Ctx, error) {
 	return c, nil
 }
 
-// Resolve follows merge redirects to the surviving entity row; nil when there is none.
+// Resolve follows merge redirects to the surviving entity row, nil when there is none.
 func Resolve(ents map[string]store.Row, id string) store.Row {
 	seen := map[string]bool{}
 	for id != "" && !seen[id] {
@@ -102,7 +102,7 @@ func (c *Ctx) EntRef(e store.Row) map[string]any {
 		"class": label}
 }
 
-// Fact is the view of one fact row; with evidence, its first four passages and their count.
+// Fact is the view of one fact row. With evidence, its first four passages and their count.
 func (c *Ctx) Fact(a store.Row, evidence []map[string]any) map[string]any {
 	pid := store.Str(a, "property_id")
 	prop := map[string]any{"id": pid, "label": pid, "kind": nil, "range": nil, "cardinality": nil}
@@ -243,7 +243,7 @@ type FactQuery struct {
 	Limit      int
 }
 
-// Facts lists fact views, newest first, with their evidence; the total counts every match.
+// Facts lists fact views, newest first, with their evidence. The total counts every match.
 func (x *Explorer) Facts(ctx context.Context, q FactQuery) ([]map[string]any, int, error) {
 	c, err := x.Load(ctx)
 	if err != nil {
@@ -368,7 +368,7 @@ func (x *Explorer) attach(ctx context.Context, fs []map[string]any) error {
 	return nil
 }
 
-// Fact reads one fact view with all its evidence; nil when there is no such fact.
+// Fact reads one fact view with all its evidence, nil when there is no such fact.
 func (x *Explorer) Fact(ctx context.Context, id string) (map[string]any, error) {
 	a, err := x.K.Get(ctx, knowledge.Assertions, id)
 	if err != nil || a == nil {
@@ -392,7 +392,7 @@ func (x *Explorer) Fact(ctx context.Context, id string) (map[string]any, error) 
 	return f, nil
 }
 
-// Entities lists the entities of a class and its subclasses (every class when empty), by name; the total counts
+// Entities lists the entities of a class and its subclasses (every class when empty), by name. The total counts
 // every match.
 func (x *Explorer) Entities(ctx context.Context, classID string, limit int) ([]map[string]any, int, error) {
 	c, err := x.Load(ctx)
@@ -427,7 +427,7 @@ func (x *Explorer) Entities(ctx context.Context, classID string, limit int) ([]m
 	return out, total, nil
 }
 
-// str reads a value as a string; nil is empty.
+// str reads a value as a string, nil is empty.
 func str(v any) string {
 	s, _ := v.(string)
 	return s

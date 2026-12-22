@@ -215,7 +215,7 @@ func factKeyOf(f map[string]any) [3]string {
 		strings.ToLower(tailOf(f))}
 }
 
-// Extract reads one chunk; a gleaning pass shows the first answer and asks only for what it missed.
+// Extract reads one chunk. A gleaning pass shows the first answer and asks only for what it missed.
 func (b *Model) Extract(ctx context.Context, ch Chunk, s *SchemaView, docCtx map[string]any) (*Extraction, error) {
 	if !on(ctx, "extract") {
 		return b.h.Extract(ctx, ch, s, docCtx)
@@ -260,7 +260,7 @@ func (b *Model) Extract(ctx context.Context, ch Chunk, s *SchemaView, docCtx map
 	return out, nil
 }
 
-// glean asks for the facts the answer so far missed; nil when it found nothing new.
+// glean asks for the facts the answer so far missed, nil when it found nothing new.
 func (b *Model) glean(ctx context.Context, system, user string, schema, data map[string]any) (map[string]any,
 	error) {
 	var found []string

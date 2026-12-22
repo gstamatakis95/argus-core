@@ -1,5 +1,5 @@
 // The ReasonerService handler: questions. Each one opens a view of the scope at the asked point, finds what the names
-// stand for and asks the engine; no model is called.
+// stand for and asks the engine. No model is called.
 
 package reasoner
 
@@ -27,7 +27,7 @@ type Knowledge interface {
 	knowledgev1connect.KnowledgeServiceHandler
 }
 
-// Service implements ReasonerService. Registry is the ontology it reasons over; Knowledge may be nil, and then only
+// Service implements ReasonerService. Registry is the ontology it reasons over. Knowledge may be nil, and then only
 // individuals named in statements are known.
 type Service struct {
 	Store     *Store
@@ -74,7 +74,7 @@ func (s *Service) viewOf(ctx context.Context, m *commonv1.Scope, at *commonv1.Ti
 	return s.open(ctx, sc, at)
 }
 
-// invalid is the error of a request the caller has to change; errors that have a code keep it.
+// invalid is the error of a request the caller has to change, errors that have a code keep it.
 func invalid(err error) error {
 	var ce *connect.Error
 	if err == nil || errors.As(err, &ce) || errors.Is(err, context.Canceled) ||
@@ -142,7 +142,7 @@ func (q *asked) answer() (*reasonerv1.Answer, error) {
 	return out, nil
 }
 
-// maxProofSteps bounds a proof message; a step beyond it says only its conclusion.
+// maxProofSteps bounds a proof message. A step beyond it says only its conclusion.
 const maxProofSteps = 400
 
 // proof writes a proof as a message.

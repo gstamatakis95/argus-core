@@ -101,7 +101,7 @@ func keyStr(k []string) string {
 	return strings.Join(k, "\x00")
 }
 
-// nice writes a date as 1 Mar 2026; what is not a date stays as it is.
+// nice writes a date as 1 Mar 2026, what is not a date stays as it is.
 func nice(d string) string {
 	if d == "" {
 		return ""

@@ -1,5 +1,5 @@
 // Package bitemporal holds the two time axes. Every stored thing has a valid interval (when it was true in the
-// world) and a transaction interval (when it was believed). Both are half open, [from, to); an empty bound is
+// world) and a transaction interval (when it was believed). Both are half open, [from, to). An empty bound is
 // unbounded. Times are ISO-8601 UTC strings, so they compare as text and a date sorts before every instant of it.
 package bitemporal
 

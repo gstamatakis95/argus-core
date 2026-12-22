@@ -29,7 +29,7 @@ type view struct {
 	tags  map[string]string
 }
 
-// look reads the ontology, the entities and the tags; a missing port gives an empty part.
+// look reads the ontology, the entities and the tags. A missing port gives an empty part.
 func (r *Review) look(ctx context.Context) (*view, error) {
 	v := &view{o: registry.New(), ents: map[string]store.Row{}}
 	var err error
@@ -55,7 +55,7 @@ func (r *Review) look(ctx context.Context) (*view, error) {
 	return v, nil
 }
 
-// resolve follows an entity id through merges to the entity that stands for it now; nil when there is none.
+// resolve follows an entity id through merges to the entity that stands for it now, nil when there is none.
 func (v *view) resolve(eid string) store.Row {
 	seen := map[string]bool{}
 	for eid != "" && !seen[eid] {

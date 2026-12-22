@@ -1,6 +1,6 @@
 // Instance population (population.py): closed extraction against the latest accepted ontology, grounding,
 // schema mapping, entity resolution, validation and calibrated confidence, then the fact is written through the
-// knowledge domain. Confident, valid, asserted facts are live at once; a low score only flags a fact for a look,
+// knowledge domain. Confident, valid, asserted facts are live at once, a low score only flags a fact for a look,
 // and what breaks the schema waits for review. Nothing is silently dropped except what a human rule blocks.
 
 package extraction

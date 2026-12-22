@@ -23,9 +23,16 @@ func (s *Server) Work(ctx context.Context) error {
 }
 
 // JobHandlers are the handlers of core's own jobs by kind, for a process with a worker of its own: reading a file
-// dropped on the workbench into the document store, learning facts from a document, and copying a namespace.
+// dropped on the workbench into the document store, learning facts from a document, copying a namespace, asking a
+// question of an answer test, and running a rule.
 func (s *Server) JobHandlers() map[string]jobs.Handler {
 	return s.d.JobHandlers()
+}
+
+// ResumeRules goes on with rules that a process left when it stopped. A process with a worker of its own calls it once
+// when it starts. Work does so itself.
+func (s *Server) ResumeRules(ctx context.Context) error {
+	return s.d.ResumeRules(ctx)
 }
 
 // DocumentsChanged tells the knowledge layer that a document store other than core's own has news in a scope. Without
@@ -66,7 +73,7 @@ func (s *Server) ReadFile(ctx context.Context, sc search.Scope, f File) (map[str
 }
 
 // Gauges reports what the knowledge base holds, over every scope, as the argus.kb gauges. A process that serves can
-// hand it to telemetry.AddGaugeSource; one process per database is enough.
+// hand it to telemetry.AddGaugeSource. One process per database is enough.
 func (s *Server) Gauges(ctx context.Context) error {
 	return s.d.Gauges(ctx)
 }

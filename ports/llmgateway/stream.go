@@ -1,4 +1,4 @@
-// Streaming calls. The hooks run before the first event and after the last; a stream that has sent an event is
+// Streaming calls. The hooks run before the first event and after the last. A stream that has sent an event is
 // never retried or moved to another provider, since the caller has already seen part of an answer.
 
 package llmgateway
@@ -10,7 +10,7 @@ import (
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 )
 
-// Stream answers a chat request as events; providers that cannot stream answer once, as a single done event.
+// Stream answers a chat request as events, providers that cannot stream answer once, as a single done event.
 func (s *Gateway) Stream(ctx context.Context, req *gatewayv1.GenerateRequest, emit func(
 	*gatewayv1.StreamEvent) error) error {
 	m := s.prepareGenerate(ctx, req)

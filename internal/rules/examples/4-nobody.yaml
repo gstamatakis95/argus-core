@@ -1,0 +1,25 @@
+document:
+  dsl: '1.1.0'
+  namespace: default
+  name: nobody-owns
+  version: '1.0.0'
+  title: Find services nobody owns
+  summary: Looks at a new service a week later and writes a log line when it still has no owner.
+schedule:
+  on:
+    one:
+      with:
+        type: argus.entity.added
+        class: Service
+input: { from: '${ .[0] }' }
+do:
+  - pause:
+      wait: P7D
+  - facts:
+      call: graph-facts:1.0.0@default
+      with: { entity: '${ .subject.id }' }
+      output: { as: '${ $input + { facts: . } }' }
+  - note:
+      if: ${ .facts.ownedBy == null }
+      call: log:1.0.0@default
+      with: { text: '${ "Nobody owns \(.subject.name)" }' }

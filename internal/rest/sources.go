@@ -214,7 +214,7 @@ func (w *wb) documents(q, sourceType string, offset, limit int) (map[string]any,
 		"facets": map[string]any{"source_type": types.dict()}}, nil
 }
 
-// docRow is one document of the list, with a snippet around the query; false when the query misses it.
+// docRow is one document of the list, with a snippet around the query, false when the query misses it.
 func docRow(d documents.Document, ql string) (map[string]any, bool) {
 	pos := -1
 	if ql != "" {

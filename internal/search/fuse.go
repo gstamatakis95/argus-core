@@ -1,4 +1,4 @@
-// Fusion and reranking. Reciprocal rank fusion joins the methods' lists (score = sum of weight / (k + rank)); the
+// Fusion and reranking. Reciprocal rank fusion joins the methods' lists (score = sum of weight / (k + rank)). The
 // rerankers then reorder the fused list: maximal marginal relevance for diversity, distance from a center node,
 // or a cross-encoder through the LLM domain's decide. Every result keeps the record of how it got its place.
 
@@ -50,7 +50,7 @@ func round6(x float64) float64 {
 	return math.Round(x*1e6) / 1e6
 }
 
-// RRF fuses ranked lists, each with a weight (1 when missing), in the order given; ties go by id.
+// RRF fuses ranked lists, each with a weight (1 when missing), in the order given, ties go by id.
 func RRF(order []string, lists map[string][]string, weights map[string]float64) []Fused {
 	score := map[string]float64{}
 	ranks := map[string]map[string]int{}
@@ -110,7 +110,7 @@ func MMR(in []Fused, vec func(id string) []float32, lambda float64) []Fused {
 	return out
 }
 
-// ByDistance multiplies each score by 1 / (1 + hops from the center node) and reorders; a result the walk did
+// ByDistance multiplies each score by 1 / (1 + hops from the center node) and reorders. A result the walk did
 // not reach keeps a quarter of its score.
 func ByDistance(in []Fused, hops func(id string) (int, bool)) []Fused {
 	out := append([]Fused{}, in...)
@@ -147,7 +147,7 @@ func boost(e *Explain, name string, f float64) {
 }
 
 // CrossEncode asks the LLM domain to decide which of the first candidates answers the query best and moves it
-// to the top; with the rerank step off or no decider, the order stays.
+// to the top. With the rerank step off or no decider, the order stays.
 func CrossEncode(ctx context.Context, d llmgateway.Decider, models *commonv1.Models, query string, in []Fused,
 	label func(id string) string) []Fused {
 	if d == nil || len(in) < 2 || !kset.LLMOn(ctx, "rerank") {

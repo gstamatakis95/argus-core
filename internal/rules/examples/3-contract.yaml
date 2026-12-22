@@ -1,0 +1,23 @@
+document:
+  dsl: '1.1.0'
+  namespace: default
+  name: contract-ends
+  version: '1.0.0'
+  title: Remind the team 30 days before a contract ends
+  summary: Waits until 30 days before the date, and asks the graph again before it posts.
+schedule:
+  on:
+    one:
+      with:
+        type: argus.fact.(added|replaced)
+        class: Contract
+        property: endDate
+input: { from: '${ .[0] }' }
+do:
+  - pause:
+      wait: ${ "PT\([(.after.value | fromdateiso8601) - 30 * 86400 - now | floor, 0] | max)S" }
+  - tell:
+      call: slack-post:1.0.0@default
+      with:
+        channel: '#sales'
+        text: ${ "\(.subject.name) ends on \(.after.value[:10])" }

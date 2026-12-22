@@ -2,7 +2,7 @@
 //
 // Two sets of dated snippets, each with the facts it states and when each holds. "plain" is the sentences the rules
 // are specified by, which asks whether the model keeps to the same conventions. "natural" is calls written the way
-// people talk, where the time is in another sentence or said by the other speaker; it was written before the first
+// people talk, where the time is in another sentence or said by the other speaker. It was written before the first
 // model run and not tuned against it. Every snippet is read once under the gold schema, then each fact is timed by
 // each reader. A fact the extractor missed counts against none of them.
 
@@ -178,7 +178,7 @@ func (v *validTime) score(c timeCase, facts []*extraction.RawFact) {
 	}
 }
 
-// factsAbout are the facts of a statement. A date's own value is never the time it holds, so dates are not scored;
+// factsAbout are the facts of a statement. A date's own value is never the time it holds, so dates are not scored.
 // for a fact that ended, "switched from Launch to Scale" must not score the plan before against the plan after.
 func factsAbout(facts []*extraction.RawFact, w timeWant) []*extraction.RawFact {
 	var out []*extraction.RawFact

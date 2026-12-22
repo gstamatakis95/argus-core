@@ -30,7 +30,7 @@ type Word struct {
 }
 
 // Proof is a conclusion, the rule that gives it and the proofs of what the rule needs. Statements are positions in
-// the base; an assumption of the question is not one of them.
+// the base. An assumption of the question is not one of them.
 type Proof struct {
 	Conclusion []Word
 	Rule       string

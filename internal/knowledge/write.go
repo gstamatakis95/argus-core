@@ -1,4 +1,4 @@
-// Writing facts (the knowledge side of population.py). Extraction maps what it read to the ontology; here a fact
+// Writing facts (the knowledge side of population.py). Extraction maps what it read to the ontology. Here a fact
 // takes its place in the store: the same statement again adds support to the fact already there, a value of a
 // single-valued property takes its place on the timeline (it ends the value that held when it starts and ends
 // itself where the next known value starts, so sources can arrive in any order), a denial ends the statement it
@@ -273,7 +273,7 @@ func (w *writer) against(ctx context.Context, a store.Row, date, self string, va
 	return false, nil
 }
 
-// same finds the fact this one restates and adds support to it; nil when there is none.
+// same finds the fact this one restates and adds support to it, nil when there is none.
 func (w *writer) same(ctx context.Context) (store.Row, error) {
 	rows, err := w.k.rows(ctx, Assertions, expr.And(expr.Eq("subject_id", w.f.SubjectID),
 		expr.Eq("property_id", w.p.ID)))

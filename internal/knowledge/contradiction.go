@@ -1,5 +1,5 @@
 // Contradiction handling for any fact (the port of contradiction.py). Population retires the old value of a
-// single-valued property when a newer one arrives; this pass covers what that leaves current although the sources
+// single-valued property when a newer one arrives. This pass covers what that leaves current although the sources
 // say it has ended: a statement both asserted and denied (the later one wins), a single-valued property left with
 // two dated values (an entity merge can do that), and a many-valued property whose newer fact's wording says it
 // replaces an older one. Nothing is deleted: the retired fact gets valid_to and the status superseded, and a
@@ -150,7 +150,7 @@ type contradictions struct {
 	stats   map[string]int
 }
 
-// Contradictions runs the pass in the configured mode; models choose the model when it runs in model mode.
+// Contradictions runs the pass in the configured mode, models choose the model when it runs in model mode.
 func (k *Knowledge) Contradictions(ctx context.Context, models *commonv1.Models) (map[string]int, error) {
 	mode := k.modesFor(ctx).Contradiction
 	if mode == "off" {
@@ -265,19 +265,6 @@ func followed(rows []store.Row) func(string) string {
 func (k *Knowledge) survivors(ctx context.Context) (func(string) string, error) {
 	rows, err := k.rows(ctx, Assertions, expr.Eq("status", "merged"))
 	return followed(rows), err
-}
-
-// survivor reads a fact, following the folds it went through, nil when there is none.
-func (k *Knowledge) survivor(ctx context.Context, id string) (store.Row, error) {
-	seen := map[string]bool{}
-	for {
-		a, err := k.get(ctx, Assertions, id)
-		if err != nil || a == nil || store.Str(a, "status") != "merged" || seen[id] {
-			return a, err
-		}
-		seen[id] = true
-		id = store.Str(a, "merged_into")
-	}
 }
 
 // withFolded adds to some facts every fact that was folded into them.
@@ -594,7 +581,7 @@ func (k *Knowledge) UndoLink(ctx context.Context, linkID, reviewer string) (stri
 // reopen makes the fact a link ended (or the one it was folded into) current again, when it is still as the link left
 // it, also when its end is still to come. It tells whether it did.
 func (k *Knowledge) reopen(ctx context.Context, l store.Row, kind, author string, byPerson bool) (bool, error) {
-	a, err := k.survivor(ctx, store.Str(l, "b_id"))
+	a, err := k.factNow(ctx, store.Str(l, "b_id"))
 	if err != nil || a == nil || (store.Str(a, "status") != "superseded" && store.Str(a, "status") != "committed") ||
 		store.Str(a, "valid_to") == "" || store.Str(a, "valid_to") != store.Str(l, "ended_at") {
 		return false, err
@@ -634,7 +621,7 @@ func (k *Knowledge) DecideContradiction(ctx context.Context, it Item, action, re
 	if err != nil {
 		return "", "", invalid("%v", err)
 	}
-	old, err := k.survivor(ctx, p[1])
+	old, err := k.factNow(ctx, p[1])
 	if err != nil || old == nil || store.Str(old, "valid_to") != "" {
 		return "", "", err
 	}
@@ -649,7 +636,7 @@ func (k *Knowledge) DecideContradiction(ctx context.Context, it Item, action, re
 	if reason == "" {
 		reason = "contradiction"
 	}
-	newF, err := k.survivor(ctx, p[0])
+	newF, err := k.factNow(ctx, p[0])
 	if err != nil {
 		return "", "", err
 	}

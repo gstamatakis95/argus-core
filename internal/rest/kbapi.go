@@ -198,7 +198,7 @@ func (g *API) knowledgeRun(c *call) (any, error) {
 	return k.AfterPopulation(c.ctx, nil, only...)
 }
 
-// summaries is the summariser of the request; with summaries off, the template one.
+// summaries is the summariser of the request, with summaries off, the template one.
 func summaries(ctx context.Context, k *knowledge.Knowledge) *knowledge.Summaries {
 	s := k.NewSummaries(ctx, nil)
 	if knowledge.ModesOf(ctx).Summaries == "off" {
@@ -387,7 +387,7 @@ type documentIn struct {
 	Meta    map[string]any  `json:"meta"`
 }
 
-// addDocument answers POST /documents (201): one source read now; the same ref again is a new revision.
+// addDocument answers POST /documents (201): one source read now. The same ref again is a new revision.
 func (g *API) addDocument(c *call) (any, error) {
 	var in documentIn
 	if err := c.decode(&in); err != nil {

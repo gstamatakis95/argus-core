@@ -83,7 +83,7 @@ func init() {
 	componentNames = slices.Sorted(maps.Keys(components))
 }
 
-// each makes a check that looks at one value at a time; ok says whether a value is right.
+// each makes a check that looks at one value at a time, ok says whether a value is right.
 func each(message string, ok func(v *run, n rdf.Term) (bool, error)) checker {
 	return func(v *run, _ rdf.Term, values []rdf.Term) ([]finding, error) {
 		var out []finding
@@ -332,7 +332,7 @@ func readNode(p *parser, _ *Shape, id rdf.Term) (checker, error) {
 	}), err
 }
 
-// logic reads the components over a list of shapes; ok says how many of them a value has to conform to.
+// logic reads the components over a list of shapes, ok says how many of them a value has to conform to.
 func logic(words string, ok func(n, of int) bool) func(*parser, *Shape, rdf.Term) (checker, error) {
 	return func(p *parser, _ *Shape, head rdf.Term) (checker, error) {
 		ids, err := readList(p.g, head)

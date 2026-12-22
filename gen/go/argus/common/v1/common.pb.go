@@ -593,7 +593,7 @@ func (x *PageResponse) GetTotal() int64 {
 
 // ModelSpec picks the model for a call and how it runs. Every field is optional: what is empty falls back to the
 // step's route (ARGUS_LLM_ROUTES, then the tenant's settings). model is a model id or an alias the router knows
-// (fast, strong, judge); effort is low, medium, high or max for models that have it.
+// (fast, strong, judge). Effort is low, medium, high or max for models that have it.
 type ModelSpec struct {
 	state                protoimpl.MessageState `protogen:"open.v1"`
 	Provider             string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`

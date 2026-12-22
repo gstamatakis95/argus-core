@@ -4,6 +4,7 @@
 package knowledge
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -512,4 +513,59 @@ func TestRemovedFactReopensThroughFolds(t *testing.T) {
 	must(e.k.MergeFacts(e.ctx, n2, []string{n1}, "x"))
 	errIf(t, must(e.k.OnFactsRemoved(e.ctx, []string{n2}, "")) != 1, "nothing was reopened")
 	e.wantSpan("the older fact", o, "2024-01-01.. committed")
+}
+
+// failingReview is a review store that refuses to close items and to set tags.
+type failingReview struct{ *MemReview }
+
+// errRefused is what failingReview answers.
+var errRefused = errors.New("refused")
+
+// SupersedeOpen refuses.
+func (failingReview) SupersedeOpen(context.Context, string) error { return errRefused }
+
+// SetTag refuses.
+func (failingReview) SetTag(context.Context, string, string, string, string) error { return errRefused }
+
+// TestGroupedWritesAreAllOrNothing breaks each operation half way. Nothing of it may stay.
+func TestGroupedWritesAreAllOrNothing(t *testing.T) {
+	e := accounts(t, "Acme Inc", "Acme")
+	f := e.put(raw{s: "Acme Inc", p: "p_uses", o: "SSO", from: "2024-01-01"})
+	e.put(raw{s: "Acme", p: "p_uses", o: "SSO", from: "2024-01-01"})
+	e.put(raw{s: "Acme", p: "p_uses", o: "SSO", from: "2024-01-01"})
+	base := e.world()
+	e.k.review = failingReview{e.review}
+	for name, run := range map[string]func() error{
+		"SetValidity": func() error {
+			_, err := e.k.SetValidity(e.ctx, f, "2023-01-01", "", "rev", "")
+			return err
+		},
+		"MergeDuplicates": func() error {
+			_, _, err := e.k.MergeDuplicates(e.ctx, nil, "")
+			return err
+		},
+		"MergeEntities": func() error {
+			return e.k.MergeEntities(e.ctx, e.ids["Acme Inc"], e.ids["Acme"], "human", "rev")
+		},
+	} {
+		if err := run(); !errors.Is(err, errRefused) {
+			t.Fatalf("%s: %v", name, err)
+		}
+		errIf(t, e.world() != base, "%s left a half-done change", name)
+	}
+}
+
+// TestUndoMergeIsOneMoment checks that every version an undo writes has the same transaction time.
+func TestUndoMergeIsOneMoment(t *testing.T) {
+	e := accounts(t, "Acme Inc", "Acme")
+	e.put(raw{s: "Acme Inc", p: "p_uses", o: "SSO", from: "2024-01-01"})
+	e.put(raw{s: "Acme", p: "p_uses", o: "SSO", from: "2024-01-01"})
+	mid := must(e.k.merge(e.ctx, e.ids["Acme Inc"], e.ids["Acme"], "agent", "x", nil))
+	at := txNow()
+	e.undo(mid)
+	times := map[string]bool{}
+	for _, v := range must(e.k.st.Rows(e.ctx, store.Versions, store.Query{Where: expr.Gt("tx_from", at)})) {
+		times[store.Str(v, "tx_from")] = true
+	}
+	failIf(t, len(times) != 1, "the undo is spread over %d moments", len(times))
 }

@@ -29,7 +29,7 @@ type Listing struct {
 	Member  bool
 }
 
-// ListQuery selects alerts: by kind, state (open, done, snoozed or all; open by default) and entity.
+// ListQuery selects alerts: by kind, state (open, done, snoozed or all, open by default) and entity.
 type ListQuery struct {
 	Kind     string
 	State    string
@@ -203,7 +203,7 @@ func (a *Alerts) MarkRead(ctx context.Context, actor string, ids []string) (int,
 	return a.team.MarkRead(ctx, nids)
 }
 
-// SetState opens or closes one of the caller's alerts; done also reads it.
+// SetState opens or closes one of the caller's alerts, done also reads it.
 func (a *Alerts) SetState(ctx context.Context, actor, aid, state string) error {
 	if state != "open" && state != "done" {
 		return invalid("state is open or done")
@@ -313,7 +313,7 @@ func (a *Alerts) Extend(ctx context.Context, actor, aid, validTo string) (string
 	return fid, vt, a.SetState(ctx, actor, aid, "done")
 }
 
-// PrefsIn changes preferences; nil fields stay.
+// PrefsIn changes preferences, nil fields stay.
 type PrefsIn struct {
 	Reviewed *bool
 	Assigned *bool

@@ -24,7 +24,7 @@ const Schema = "argus_ops"
 type State string
 
 const (
-	// Waiting jobs wait for their blob to be uploaded; MarkReady releases them.
+	// Waiting jobs wait for their blob to be uploaded, MarkReady releases them.
 	Waiting State = "waiting"
 	// Ready jobs wait for a worker once run_after has passed.
 	Ready State = "ready"

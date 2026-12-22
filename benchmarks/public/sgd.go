@@ -255,7 +255,7 @@ func Induce(ctx context.Context, env *pipeline.Env, be extraction.Backend, docs 
 		Runs: M{"discovery": M{"changeset_id": disc.ChangesetID, "stats": disc.Stats}, "population": pop}}, nil
 }
 
-// populateIfSchema runs population when discovery proposed a schema; with none there is nothing to fill.
+// populateIfSchema runs population when discovery proposed a schema. With none there is nothing to fill.
 func populateIfSchema(w *pipeline.World, be extraction.Backend, disc *extraction.Result, ids []string) (M, error) {
 	if disc == nil || disc.ChangesetID == "" {
 		return M{"skipped": "discovery proposed no schema"}, nil

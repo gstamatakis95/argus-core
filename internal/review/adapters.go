@@ -124,7 +124,7 @@ func (g KnowledgeGraph) Revalidate(ctx context.Context) (map[string]int, error) 
 	return k.Revalidate(ctx)
 }
 
-// Fact reads one fact; nil when there is none.
+// Fact reads one fact, nil when there is none.
 func (g KnowledgeGraph) Fact(ctx context.Context, id string) (store.Row, error) {
 	k, err := g.k(ctx)
 	if err != nil {
@@ -133,7 +133,7 @@ func (g KnowledgeGraph) Fact(ctx context.Context, id string) (store.Row, error) 
 	return k.Store().Get(ctx, knowledge.Assertions, id)
 }
 
-// Entity reads one entity, following merges; nil when there is none.
+// Entity reads one entity, following merges, nil when there is none.
 func (g KnowledgeGraph) Entity(ctx context.Context, id string) (store.Row, error) {
 	k, err := g.k(ctx)
 	if err != nil {

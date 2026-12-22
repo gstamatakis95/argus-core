@@ -1,5 +1,5 @@
 // Why not: single statements that would make a missing conclusion follow. Candidates come from what already follows
-// about the two ends; each is tried, and the ones that bring a contradiction are dropped.
+// about the two ends. Each is tried, and the ones that bring a contradiction are dropped.
 
 package engine
 

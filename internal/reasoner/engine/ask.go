@@ -1,4 +1,4 @@
-// Asking: a base of statements and the questions over it. Base keeps the model of its statements; a question that
+// Asking: a base of statements and the questions over it. Base keeps the model of its statements. A question that
 // needs assumptions gets a model of its own.
 
 package engine
@@ -45,7 +45,7 @@ func (b *Base) Ask(st *reasonerv1.Statement) (Verdict, error) {
 	return b.ask(st, true)
 }
 
-// ask answers a question; with shrink, it answers again from fewer and fewer statements while the answer stays.
+// ask answers a question. With shrink, it answers again from fewer and fewer statements while the answer stays.
 func (b *Base) ask(st *reasonerv1.Statement, shrink bool) (Verdict, error) {
 	proofs, ok, err := b.follows(st)
 	if err != nil {
@@ -86,7 +86,7 @@ func (b *Base) shrink(st *reasonerv1.Statement, v Verdict) *Proof {
 	return best
 }
 
-// again asks from some of the statements; nil when the answer is another one.
+// again asks from some of the statements, nil when the answer is another one.
 func (b *Base) again(st *reasonerv1.Statement, want reasonerv1.Truth, keep []int) *Proof {
 	part, err := NewBase(pick(b.Statements, keep))
 	if err != nil {
@@ -108,7 +108,7 @@ func pick(sts []*reasonerv1.Statement, at []int) []*reasonerv1.Statement {
 	return out
 }
 
-// follows proves every goal of a statement; false when one of them does not hold.
+// follows proves every goal of a statement, false when one of them does not hold.
 func (b *Base) follows(st *reasonerv1.Statement) ([]*Proof, bool, error) {
 	goals, err := goalsOf(st)
 	if err != nil {
@@ -193,7 +193,7 @@ type search struct {
 	builds int
 }
 
-// spend counts one model; false when the limit is reached or the caller is gone.
+// spend counts one model, false when the limit is reached or the caller is gone.
 func (s *search) spend() bool {
 	s.builds++
 	return s.builds <= maxBuilds && s.ctx.Err() == nil
@@ -235,7 +235,7 @@ func (b *Base) Explain(ctx context.Context, st *reasonerv1.Statement, limit int)
 	return sets, s.builds <= maxBuilds && ctx.Err() == nil, nil
 }
 
-// minimal finds one minimal set that avoids the given statements; false when the statement does not follow then.
+// minimal finds one minimal set that avoids the given statements, false when the statement does not follow then.
 func (b *Base) minimal(s *search, st *reasonerv1.Statement, without []int) ([]int, bool, error) {
 	drop := map[int]bool{}
 	for _, i := range without {

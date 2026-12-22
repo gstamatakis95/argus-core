@@ -77,7 +77,7 @@ func (s *Store) Latest(ctx context.Context, sc scope.Scope) (*Version, error) {
 	return vs[0], nil
 }
 
-// History returns up to limit versions, newest first; a limit of zero or less means 50.
+// History returns up to limit versions, newest first. A limit of zero or less means 50.
 func (s *Store) History(ctx context.Context, sc scope.Scope, limit int) ([]*Version, error) {
 	if limit <= 0 {
 		limit = 50
@@ -117,7 +117,7 @@ func versionOf(r db.Row) (*Version, error) {
 	return v, nil
 }
 
-// Save appends a version; with merge, the set fields of st are layered on the current version first.
+// Save appends a version. With merge, the set fields of st are layered on the current version first.
 func (s *Store) Save(ctx context.Context, sc scope.Scope, st *settingsv1.Settings, merge bool,
 	by *commonv1.Author) (*Version, error) {
 	if st == nil {

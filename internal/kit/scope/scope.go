@@ -1,6 +1,6 @@
 // Package scope is the tenant and namespace every row, version and message carries. A tenant owns data ("default"
-// on a laptop); a namespace is one knowledge graph of a tenant. Stores are bound to one scope and every statement
-// they send is confined to it; Postgres row-level security is a second wall underneath.
+// on a laptop). A namespace is one knowledge graph of a tenant. Stores are bound to one scope and every statement
+// they send is confined to it. Postgres row-level security is a second wall underneath.
 package scope
 
 import (
@@ -39,7 +39,7 @@ func CheckName(kind, v string) error {
 	return nil
 }
 
-// New validates and returns a scope; empty parts take the defaults.
+// New validates and returns a scope. Empty parts take the defaults.
 func New(tenant, namespace string) (Scope, error) {
 	if tenant == "" {
 		tenant = DefaultTenant

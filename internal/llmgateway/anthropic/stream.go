@@ -14,7 +14,7 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
-// Stream answers a chat request as a stream of events; the last carries the whole answer.
+// Stream answers a chat request as a stream of events. The last carries the whole answer.
 func (p *Provider) Stream(ctx context.Context, req *gatewayv1.GenerateRequest, emit func(
 	*gatewayv1.StreamEvent) error) error {
 	body, betas := p.request(req, true)
@@ -115,7 +115,7 @@ func (f *folder) delta(e streamEvent) error {
 	return nil
 }
 
-// stop closes a block; a finished tool use is passed on.
+// stop closes a block. A finished tool use is passed on.
 func (f *folder) stop(i int) error {
 	if i >= len(f.blocks) || f.blocks[i].Type != "tool_use" {
 		return nil
@@ -144,7 +144,7 @@ func mergeUsage(dst *usage, src usage) {
 	}
 }
 
-// streamError turns an error event into an error; overload and rate limits are transient.
+// streamError turns an error event into an error, overload and rate limits are transient.
 func streamError(kind, msg string) error {
 	err := fmt.Errorf("anthropic: %s: %s", kind, msg)
 	switch kind {

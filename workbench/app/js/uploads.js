@@ -218,7 +218,7 @@ export function UploadTray() {
   </section>`;
 }
 
-// A button that opens the file chooser; the same path as a drop.
+// A button that opens the file chooser, the same path as a drop.
 export function AddFiles({ label = "Add files", cls = "btn primary" }) {
   const input = useRef();
   const s = useUploads();

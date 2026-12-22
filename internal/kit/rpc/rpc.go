@@ -59,7 +59,7 @@ type Interceptor struct {
 	Authz access.Authorizer
 }
 
-// NewInterceptor builds the interceptor; a nil authenticator means Local, and every call is allowed until Authz
+// NewInterceptor builds the interceptor. A nil authenticator means Local, and every call is allowed until Authz
 // is set.
 func NewInterceptor(a Authenticator) *Interceptor {
 	if a == nil {
@@ -116,7 +116,7 @@ func (i *Interceptor) authorize(ctx context.Context, p Principal, procedure stri
 	return nil
 }
 
-// scopeOf reads the call's scope from its headers; a principal bound to a tenant may not name another.
+// scopeOf reads the call's scope from its headers. A principal bound to a tenant may not name another.
 func scopeOf(h http.Header, p Principal) (scope.Scope, error) {
 	t, ns := h.Get(TenantHeader), h.Get(NamespaceHeader)
 	if t == "" {
@@ -132,7 +132,7 @@ func scopeOf(h http.Header, p Principal) (scope.Scope, error) {
 	return s, nil
 }
 
-// WrapUnary admits and measures a unary call; outgoing calls get the context's scope as headers.
+// WrapUnary admits and measures a unary call, outgoing calls get the context's scope as headers.
 func (i *Interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 		if req.Spec().IsClient {
@@ -206,7 +206,7 @@ func measure(procedure string, start time.Time, err error) {
 	if err != nil {
 		code = connect.CodeOf(err).String()
 	}
-	tags := map[string]string{"service": service, "method": method, "code": code}
+	tags := map[string]string{"rpc_service": service, "method": method, "code": code}
 	telemetry.Count("argus.rpc.requests", 1, tags)
 	telemetry.Histogram("argus.rpc.latency", time.Since(start).Seconds(), tags)
 }

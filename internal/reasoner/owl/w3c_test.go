@@ -20,7 +20,7 @@ import (
 // vocabulary is the namespace of the terms that describe the tests.
 const vocabulary = "http://www.w3.org/2007/OWL/testOntology#"
 
-// The ways a test can end. A wrong answer is never allowed; the others say how much of OWL 2 is covered.
+// The ways a test can end. A wrong answer is never allowed. The others say how much of OWL 2 is covered.
 const (
 	right   = "right"
 	wrong   = "wrong"
@@ -217,7 +217,7 @@ func follows(b *engine.Base, sts []*reasonerv1.Statement) bool {
 const disputed = "WebOnt-Ontology-003"
 
 // results are how many tests of each set and kind end right, missed and refused. A change that moves a number has to
-// change it here, and in docs/24-reasoner.md.
+// change it here, and in docs/archive/24-reasoner.md.
 var results = map[string][3]int{
 	"DL ConsistencyTest":            {108, 0, 91},
 	"DL InconsistencyTest":          {18, 1, 70},

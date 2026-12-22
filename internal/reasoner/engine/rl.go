@@ -121,7 +121,7 @@ func (s *rlState) characteristicRoles() map[string]map[int32]int32 {
 	return out
 }
 
-// reset clears the facts of the previous round; derivations are kept for proofs.
+// reset clears the facts of the previous round, derivations are kept for proofs.
 func (s *rlState) reset() {
 	s.types, s.typeList = map[int32]map[int32]bool{}, map[int32][]int32{}
 	s.rels, s.out, s.in = map[atom]bool{}, map[int32][]edge{}, map[int32][]edge{}
@@ -152,7 +152,7 @@ func (s *rlState) seed() {
 	}
 }
 
-// rewritten derives an asserted fact; when its individuals were merged, it is derived by eq-rep from the original.
+// rewritten derives an asserted fact. When its individuals were merged, it is derived by eq-rep from the original.
 func (s *rlState) rewritten(orig atom, src int32, nodes ...int32) derivation {
 	premises := []atom{}
 	for _, n := range nodes {
@@ -210,7 +210,7 @@ func (s *rlState) addRel(r, a, b int32, how derivation) {
 	s.queue = append(s.queue, x)
 }
 
-// addSame records that two individuals are the same; the merge happens at the end of the round.
+// addSame records that two individuals are the same. The merge happens at the end of the round.
 func (s *rlState) addSame(a, b int32, how derivation) {
 	if a == b {
 		return
@@ -545,7 +545,7 @@ func (s *rlState) linksOf(n, r int32) []int32 {
 	return out
 }
 
-// sharedValues finds a value two individuals share for every role, as links; false when a role has none.
+// sharedValues finds a value two individuals share for every role, as links, false when a role has none.
 func (s *rlState) sharedValues(a, b int32, roles []int32) ([]atom, bool) {
 	var links []atom
 	for _, r := range roles {
@@ -559,7 +559,7 @@ func (s *rlState) sharedValues(a, b int32, roles []int32) ([]atom, bool) {
 	return links, true
 }
 
-// applyMerges unions the individuals found equal in this round; it reports whether anything changed.
+// applyMerges unions the individuals found equal in this round. It reports whether anything changed.
 func (s *rlState) applyMerges() bool {
 	changed := false
 	for _, m := range s.merges {

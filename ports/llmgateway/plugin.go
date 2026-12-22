@@ -62,7 +62,7 @@ func (p *Plugin) Generate(ctx context.Context, req *gatewayv1.GenerateRequest) (
 	return r.Msg, nil
 }
 
-// Stream forwards a chat request as a stream; a plug-in that does not implement Stream answers once, through
+// Stream forwards a chat request as a stream. A plug-in that does not implement Stream answers once, through
 // Generate, as a single done event.
 func (p *Plugin) Stream(ctx context.Context, req *gatewayv1.GenerateRequest, emit func(
 	*gatewayv1.StreamEvent) error) error {

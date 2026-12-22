@@ -304,7 +304,7 @@ func checkLinkUndo(t *testing.T, e *env) {
 	}
 }
 
-// inventing is a backend whose summaries include sentences with nothing behind them; they must not get in.
+// inventing is a backend whose summaries include sentences with nothing behind them. They must not get in.
 type inventing struct{}
 
 // Name names the backend.

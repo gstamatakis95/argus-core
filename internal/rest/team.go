@@ -84,7 +84,7 @@ func meOf(c *call, r *review.Review, actor string) (map[string]any, error) {
 		"members": members}, nil
 }
 
-// pulse answers POST /ui/team/pulse: the actor is here; who else is, and how much is unread.
+// pulse answers POST /ui/team/pulse: the actor is here, who else is, and how much is unread.
 func (g *API) pulse(c *call) (any, error) {
 	var body struct {
 		Route string `json:"route"`

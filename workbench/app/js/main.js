@@ -24,10 +24,11 @@ import { StandardsView } from "./align.js";
 import { ReasonerView } from "./reasoner.js";
 import { TimelineView } from "./timeline.js";
 import { TestsView } from "./tests.js";
+import { AutomationsView } from "./automations.js";
 import { NamespacePicker } from "./namespace.js";
 
 const NAV = [["overview", "Overview"], ["ask", "Ask"], ["ontology", "Ontology"], ["standards", "Standards"], ["reasoner", "Reasoner"], ["glossary", "Glossary"], ["entities", "Entities"], ["graph", "Graph"], ["timeline", "Timeline"], ["facts", "Facts"], ["sources", "Sources"], null,
-  ["inbox", "Inbox"], ["review", "Review"], ["proposals", "Proposals"], ["discussions", "Discussions"], null, ["quality", "Quality"], ["tests", "Answer tests"], ["learning", "Learning"], ["time", "Time"], ["history", "History"], ["team", "Team"], ["guidance", "Guidance"]];
+  ["inbox", "Inbox"], ["review", "Review"], ["proposals", "Proposals"], ["discussions", "Discussions"], ["automations", "Automations"], null, ["quality", "Quality"], ["tests", "Answer tests"], ["learning", "Learning"], ["time", "Time"], ["history", "History"], ["team", "Team"], ["guidance", "Guidance"]];
 const SECTION = { classes: ["Classes", x => href("ontology", x.id)], properties: ["Properties", x => href("ontology", x.id)], entities: ["Entities", x => href("entities", x.id)], documents: ["Sources", null], facts: ["Facts", null] };
 NAV.splice(NAV.findIndex(n => n && n[0] === "inbox") + 1, 0, ["alerts", "Alerts"]);   // change alerts sit next to the inbox
 
@@ -108,6 +109,7 @@ function App() {
   else if (route.view === "proposals") view = html`<${ProposalsView} id=${route.id} query=${route.query} graph=${g} key=${route.id === "new" ? "new" : "list"}/>`;
   else if (route.view === "quality") view = html`<${QualityView}/>`;
   else if (route.view === "tests") view = html`<${TestsView} id=${route.id} query=${route.query}/>`;
+  else if (route.view === "automations") view = html`<${AutomationsView} id=${route.id} query=${route.query}/>`;
   else if (route.view === "ask") view = html`<${AskView} query=${route.query}/>`;
   else if (route.view === "timeline") view = html`<${TimelineView} id=${route.id} query=${route.query} graph=${g} key=${route.id || "all"}/>`;
   else if (route.view === "learning") view = html`<${LearningView}/>`;

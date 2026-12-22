@@ -1,7 +1,7 @@
 // How good the suggested mappings are: the labelled set of the two demo domains and the metrics over it (the port
 // of evals/alignment.py). For every learned class and property and each shipped vocabulary (a slot) the set names
 // the terms a careful reviewer would accept (ok), defensible ones left out of every score (maybe), or nothing.
-// The labels were written by the author of the matcher, and the confidence curve was fitted on the SaaS domain;
+// The labels were written by the author of the matcher, and the confidence curve was fitted on the SaaS domain.
 // the insurance domain is the held-out one.
 
 package align
@@ -22,7 +22,7 @@ type goldKey struct {
 // goldSlot is the ok and maybe terms of one vocabulary.
 type goldSlot [2][]string
 
-// Gold is the labelled set: per domain, per element, per vocabulary; a vocabulary not named has no term.
+// Gold is the labelled set: per domain, per element, per vocabulary. A vocabulary not named has no term.
 var Gold = map[string]map[goldKey]map[string]goldSlot{
 	"saas_support": {
 		{"class", "account"}: {
@@ -266,7 +266,7 @@ func EvalSlots(o *registry.Ontology, domain string, ix *Index) []EvalRow {
 	return out
 }
 
-// Metrics are the scores over a set of slots; a ratio with nothing to divide by is nil.
+// Metrics are the scores over a set of slots. A ratio with nothing to divide by is nil.
 type Metrics struct {
 	Slots            int      `json:"slots"`
 	WithAcceptedTerm int      `json:"with_accepted_term"`

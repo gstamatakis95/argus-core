@@ -1,4 +1,4 @@
-// The access actions of AlignService: reads are ontology.read; refreshing, deciding and bulk accepting are
+// The access actions of AlignService: reads are ontology.read. Refreshing, deciding and bulk accepting are
 // schema-level decisions, ontology.edit (the steward role).
 
 package align

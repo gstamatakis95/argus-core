@@ -75,7 +75,7 @@ func openItems(w *World) (map[string]store.Row, error) {
 	return out, nil
 }
 
-// reviewBatch is the oracle pass over the facts proposed for one batch of documents; apply=false only measures.
+// reviewBatch is the oracle pass over the facts proposed for one batch of documents, apply=false only measures.
 // It returns the batch report, the fact ids seen and the confidence and verdict of each new fact.
 func reviewBatch(w *World, g *Gold, loc *LocatedSet, batch []string, seenBefore map[string]bool, cfg Config,
 	emb *embedCache, apply bool) (M, map[string]bool, *batchState, error) {
@@ -692,7 +692,7 @@ func (h *Harness) ReviewSim(g *Gold, cfg Config, nBatches int) (M, error) {
 		w[k] = v
 	}
 	return M{"weights": w, "batches": len(parts), "arms": arms, "headline": headline(arms, grow),
-			"method": "oracle reviewer simulation over the real review API; weights are the tier 5 starting guesses"},
+			"method": "oracle reviewer simulation over the real review API, weights are the tier 5 starting guesses"},
 		nil
 }
 

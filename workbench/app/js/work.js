@@ -10,7 +10,7 @@ export function InboxView() {
   const state = useData(() => api("/ui/team/inbox"), [t.me && t.me.name]);
   const read = ids => act(() => api("/ui/team/notifications/read", { method: "POST", body: { ids } }));
   return html`<div>
-    <div class="page-head"><div><h1>Inbox</h1><p class="lede">What is waiting for you: things handed to you, the classes you look after, and conversations you are part of. Nothing here holds anything back; the data is live whether or not you get to it today.</p></div></div>
+    <div class="page-head"><div><h1>Inbox</h1><p class="lede">What is waiting for you: things handed to you, the classes you look after, and conversations you are part of. Nothing here holds anything back. The data is live whether or not you get to it today.</p></div></div>
     ${t.me && !t.me.member && html`<p class="panel" style="padding:10px 14px;margin-bottom:14px">${t.me.setup ? html`There is no team yet. <a class="link" href=${href("team")}>Add the people who curate this ontology</a> to assign work, mention each other and get notifications.`
       : "Choose who you are at the bottom left to see your own inbox."}</p>`}
     <${Loading} state=${state}>${d => html`<div class="ov">

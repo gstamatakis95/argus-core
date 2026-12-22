@@ -1,4 +1,4 @@
-// Package blob is the port for document bytes. Jobs and rows name a key; the bytes live in a Store: a folder on a
+// Package blob is the port for document bytes. Jobs and rows name a key. The bytes live in a Store: a folder on a
 // laptop, S3 on the platform (registered by the platform module). Keys are always "<tenant>/<namespace>/<name>",
 // so a tenant's prefix can carry its own limits and lifecycle rules.
 package blob
@@ -50,7 +50,7 @@ var (
 	openers = map[string]Opener{}
 )
 
-// Register adds an opener for a URL scheme; the platform registers "s3".
+// Register adds an opener for a URL scheme, the platform registers "s3".
 func Register(scheme string, o Opener) {
 	mu.Lock()
 	defer mu.Unlock()

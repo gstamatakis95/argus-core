@@ -1,5 +1,5 @@
 // Entity summaries backed by quotes (the port of summaries.py). A summary is a short list of sentences about one
-// entity; every sentence cites the facts it was built from and, through them, the exact quotes, with a proof count.
+// entity. Every sentence cites the facts it was built from and, through them, the exact quotes, with a proof count.
 // A sentence that cites no existing fact is dropped, so a summary cannot say more than the knowledge base. Summaries
 // are regenerated when the facts behind them change (a hash over the facts, their state, review tag and evidence),
 // and every version is kept. A person's own wording is locked and marked stale, never overwritten.
@@ -63,7 +63,7 @@ type Summaries struct {
 	titles map[string]string
 }
 
-// NewSummaries makes the summariser in the configured mode; models choose the model in model mode.
+// NewSummaries makes the summariser in the configured mode, models choose the model in model mode.
 func (k *Knowledge) NewSummaries(ctx context.Context, models *commonv1.Models) *Summaries {
 	return &Summaries{k: k, mode: k.modesFor(ctx).Summaries, models: models, stats: map[string]int{}}
 }
@@ -546,7 +546,7 @@ func slim(facts []*SumFact) []map[string]any {
 	return out
 }
 
-// Refresh brings summaries in line with the facts; only entities whose facts changed are rewritten.
+// Refresh brings summaries in line with the facts. Only entities whose facts changed are rewritten.
 func (s *Summaries) Refresh(ctx context.Context, entityIDs []string, force bool) (map[string]int, error) {
 	s.stats = map[string]int{}
 	if s.mode == "off" {
@@ -615,7 +615,7 @@ func (s *Summaries) refreshOne(ctx context.Context, c *sumContext, cur store.Row
 	return s.rewrite(ctx, c, cur, e, h, facts)
 }
 
-// markStale marks a person's summary stale when the facts moved on; it is never rewritten.
+// markStale marks a person's summary stale when the facts moved on. It is never rewritten.
 func (s *Summaries) markStale(ctx context.Context, cur store.Row, h string) error {
 	if store.Bool(cur, "stale") || store.Str(cur, "source_hash") == h {
 		return nil
@@ -668,7 +668,7 @@ func (s *Summaries) store(ctx context.Context, cur store.Row, eid, h string, b *
 	return err
 }
 
-// Get returns the current summary of an entity (following merges) with stale set when the facts moved on; nil
+// Get returns the current summary of an entity (following merges) with stale set when the facts moved on, nil
 // when there is none.
 func (s *Summaries) Get(ctx context.Context, eid string) (store.Row, error) {
 	e, err := s.k.Entity(ctx, eid)

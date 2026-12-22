@@ -59,7 +59,7 @@ type hit struct {
 	kind, val  string
 }
 
-// Redact replaces every PII value with its token; a match that overlaps an earlier kind's is skipped.
+// Redact replaces every PII value with its token. A match that overlaps an earlier kind's is skipped.
 func (RegexRedactor) Redact(text string) (string, []Edit, []PII) {
 	runes := []rune(text)
 	var hits []hit

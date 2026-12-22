@@ -1,6 +1,6 @@
 // Merging near-duplicate facts (the port of dedupe.py). The same fact reaches the store more than once: two sources
 // word a value differently, an entity merge leaves two rows with the same subject, relation and object, or a value
-// differs by a typo. Each group folds into one surviving fact that keeps every source; the others stay with status
+// differs by a typo. Each group folds into one surviving fact that keeps every source. The others stay with status
 // merged and merged_into set, and every step is a version.
 
 package knowledge
@@ -84,7 +84,7 @@ func (p NearParams) near(k1, k2 string) bool {
 	return !strings.ContainsAny(k1+k2, "0123456789") && edit1(k1, k2)
 }
 
-// FindDuplicates returns the groups of near-duplicate facts, survivor first; with entity ids, only facts that
+// FindDuplicates returns the groups of near-duplicate facts, survivor first, with entity ids, only facts that
 // touch them.
 func (k *Knowledge) FindDuplicates(ctx context.Context, entityIDs []string) ([][]store.Row, error) {
 	w := expr.In("status", dedupeLive...)
@@ -257,9 +257,19 @@ type FactMerge struct {
 	undo          map[string]any
 }
 
-// MergeFacts folds losers into the survivor, keeping the provenance of all of them; nil when nothing was folded.
+// MergeFacts folds losers into the survivor, keeping the provenance of all of them, nil when nothing was folded.
 func (k *Knowledge) MergeFacts(ctx context.Context, survivorID string, loserIDs []string,
 	reason string) (*FactMerge, error) {
+	var out *FactMerge
+	err := k.st.InTx(ctx, func(ctx context.Context) (err error) {
+		out, err = k.fold(ctx, survivorID, loserIDs, reason)
+		return err
+	})
+	return out, err
+}
+
+// fold does the work of MergeFacts inside one database transaction.
+func (k *Knowledge) fold(ctx context.Context, survivorID string, loserIDs []string, reason string) (*FactMerge, error) {
 	sv, err := k.get(ctx, Assertions, survivorID)
 	if err != nil || sv == nil {
 		return nil, err
@@ -410,27 +420,33 @@ func endOfUnion(all []store.Row, feats map[string]any, vt string) map[string]any
 	return stampEnd(feats, "", "")
 }
 
-// MergeDuplicates finds the groups and folds each one.
+// MergeDuplicates finds the groups and folds each one. All folds are saved together or not at all.
 func (k *Knowledge) MergeDuplicates(ctx context.Context, entityIDs []string, reason string) (int, []FactMerge,
 	error) {
 	if reason == "" {
 		reason = "near-duplicate"
 	}
-	groups, err := k.FindDuplicates(ctx, entityIDs)
-	if err != nil {
-		return 0, nil, err
-	}
 	var out []FactMerge
 	n := 0
-	for _, g := range groups {
-		r, err := k.MergeFacts(ctx, store.Str(g[0], "id"), idsOf(g[1:]), reason)
+	err := k.st.InTx(ctx, func(ctx context.Context) error {
+		groups, err := k.FindDuplicates(ctx, entityIDs)
 		if err != nil {
-			return 0, nil, err
+			return err
 		}
-		if r != nil {
-			out = append(out, *r)
-			n += len(r.Merged)
+		for _, g := range groups {
+			r, err := k.fold(ctx, store.Str(g[0], "id"), idsOf(g[1:]), reason)
+			if err != nil {
+				return err
+			}
+			if r != nil {
+				out = append(out, *r)
+				n += len(r.Merged)
+			}
 		}
+		return nil
+	})
+	if err != nil {
+		return 0, nil, err
 	}
 	return n, out, nil
 }

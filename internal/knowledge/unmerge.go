@@ -38,6 +38,7 @@ func (k *Knowledge) UndoMerge(ctx context.Context, mergeID, reviewer string) (st
 	if err != nil {
 		return "", "", err
 	}
+	ctx = k.acting(ctx, "human", reviewer, "undo the merge of "+src+" into "+dst, true)
 	err = k.st.InTx(ctx, func(ctx context.Context) error {
 		if err := k.restore(ctx, m, s); err != nil {
 			return err
@@ -231,7 +232,7 @@ func (k *Knowledge) unfoldOne(ctx context.Context, f map[string]any, wanted func
 // bringBack makes a folded fact its own again.
 func (k *Knowledge) bringBack(ctx context.Context, l map[string]any) error {
 	id, status := store.Str(l, "id"), store.Str(l, "status")
-	holder, err := k.survivor(ctx, id)
+	holder, err := k.factNow(ctx, id)
 	if err != nil {
 		return err
 	}
