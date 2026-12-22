@@ -122,6 +122,17 @@ func TestIngestRedactsPIIReversiblyAndIsIdempotent(t *testing.T) {
 	}
 }
 
+// TestDocumentsKnowWhenTheyArrived checks that readers get the time a document was stored, in the order of arrival.
+func TestDocumentsKnowWhenTheyArrived(t *testing.T) {
+	e := open(t)
+	a := must(e.g.Ingest(e.ctx, parse.TranscriptText("Dana: The first call.", "call-1", "", nil)))
+	b := must(e.g.Ingest(e.ctx, parse.TranscriptText("Dana: The second call.", "call-2", "", nil)))
+	docs := must(e.g.Documents(e.ctx, []string{a, b}))
+	if docs[a].CreatedAt == "" || docs[a].CreatedAt >= docs[b].CreatedAt {
+		t.Fatalf("arrived at %q, then %q", docs[a].CreatedAt, docs[b].CreatedAt)
+	}
+}
+
 // TestSegmentsAndChunksKeepOffsetsAfterRedaction checks that segment offsets move with the tokens and that
 // chunks carry their segments relative to themselves.
 func TestSegmentsAndChunksKeepOffsetsAfterRedaction(t *testing.T) {
@@ -184,18 +195,6 @@ func TestContentFormats(t *testing.T) {
 	docs := must(e.g.Documents(e.ctx, append(latest, "doc_nope")))
 	if len(docs) != 5 || docs[latest[0]].SourceRef == "" {
 		t.Fatalf("documents %v", docs)
-	}
-}
-
-// TestDocumentsKnowWhenTheyArrived reads the arrival times of two documents back, which order quotes that start at the
-// same place.
-func TestDocumentsKnowWhenTheyArrived(t *testing.T) {
-	e := open(t)
-	first := must(e.g.Content(e.ctx, "Dana: Hi.", "transcript_text", "a", "", nil))
-	second := must(e.g.Content(e.ctx, "Dana: Hello.", "transcript_text", "b", "", nil))
-	docs := must(e.g.Documents(e.ctx, []string{first, second}))
-	if a, b := docs[first].CreatedAt, docs[second].CreatedAt; a == "" || a >= b {
-		t.Fatalf("arrived at %q and %q", a, b)
 	}
 }
 

@@ -31,6 +31,7 @@ The workbench has no sign-in on one machine: people choose who they are. `ARGUS_
 | Check validity | `GET /validate` |
 | Match the ontology to schema.org and FIBO | `POST /ui/align/refresh`, then review at `#/standards` |
 | Query with SPARQL | `POST /temporal/sparql` with `{"query": "SELECT ..."}` |
+| Clone the namespace you are in, now or as it was known at earlier moments | `POST /ui/namespaces/clone` with `{"targets": [{"name": "today"}, {"name": "november", "as_of": "2026-11-30T00:00:00Z"}]}`, then follow `GET /ui/namespaces` |
 
 `contracts/ui-api.openapi.json` lists every route. The same address serves each domain over gRPC and Connect JSON (`proto/`).
 
@@ -47,6 +48,8 @@ Review is a set of corrections on live data, not a gate:
 | Read only what people have confirmed | `GET /assertions?review=ACCEPTED` |
 
 Facts under the confidence threshold are available and get a review item. Only facts that would break validity are held. To hold everything for review instead, set `ARGUS_REVIEW_MODE=gated`.
+
+A clone carries the ontology, sources, facts, reviews and settings of its source with their history up to the chosen moment, and one request makes up to 20 of them. Afterwards the two change apart: deleting or purging a source in one does not touch the other. The team is always today's team, and spend is not carried over.
 
 ## Benchmarks
 

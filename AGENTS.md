@@ -10,11 +10,11 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 | `server/` | Core as a library: every domain behind one `http.Handler`. argus-platform builds its binary from it |
 | `ports/` | The public seams a host plugs into: access, blob, jobs, llmgateway, scope, search, telemetry |
 | `proto/`, `gen/` | One protobuf package per domain, `argus.<domain>.v1`, and the code generated from it (`buf generate`) |
-| `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, llmgateway, settings |
+| `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, llmgateway, settings, namespaces |
 | `internal/rest/` | The REST routes the workbench uses, over the domains |
 | `internal/kit/` | What every domain builds on: the database and queue interfaces with their Postgres and in-memory adapters, the bitemporal store, scope, migrations, settings, RPC, the job queue |
 | `workbench/app/` | The workbench UI: plain ES modules, Preact with htm, vendored, no build step, built into the binary |
-| `tests/ui/` | The 13 browser suites (`tools/ui-suites.sh`) |
+| `tests/ui/` | The 14 browser suites (`tools/ui-suites.sh`) |
 | `contracts/` | The UI's OpenAPI, the agent tools, the source event schema, and `conformance/`, golden HTTP cases |
 | `benchmarks/` | Everything that scores Argus: `evals/` (the gold-set, knowledge, temporal, review-order and alignment suites), `public/` (public benchmarks), `replay/` (kept model answers), `gold/` (gold sets), `results/` (committed results) |
 | `data/samples/` | Sample files for the upload screens |

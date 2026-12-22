@@ -56,7 +56,7 @@ var (
 func Run(t *testing.T, open func(t *testing.T) db.DB) {
 	for name, fn := range map[string]func(*testing.T, db.DB){"values": values, "filters": filters,
 		"aggregates": aggregates, "changes": changes, "unique": unique, "scopes": scopes, "rollback": rollback,
-		"nested": nested, "locks": locks, "times": times} {
+		"nested": nested, "locks": locks, "times": times, "carried": carried} {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
 }
@@ -268,6 +268,33 @@ func scopes(t *testing.T, d db.DB) {
 		}
 		return err
 	})
+}
+
+// carried checks that rows copied from another scope with their numbers keep them, and that new ones come after.
+func carried(t *testing.T, d db.DB) {
+	in(t, d, func(ctx context.Context, tx db.Tx) error {
+		_, err := tx.Insert(ctx, Counted, []string{"what"}, []db.Row{{"what": "a"}, {"what": "b"}, {"what": "c"}})
+		return err
+	})
+	var rows []db.Row
+	in(t, d, func(ctx context.Context, tx db.Tx) error {
+		var err error
+		rows, err = tx.Select(ctx, Counted, db.Query{Order: []expr.Order{expr.Asc("seq")}})
+		return err
+	})
+	err := d.InTx(context.Background(), there, func(ctx context.Context, tx db.Tx) error {
+		if n, err := tx.InsertNew(ctx, Counted, Counted.Names(), rows); err != nil || n != len(rows) {
+			t.Errorf("copied %d of %d rows, %v", n, len(rows), err)
+		}
+		got, err := tx.Insert(ctx, Counted, []string{"what"}, []db.Row{{"what": "d"}})
+		if err == nil && got[0]["seq"].(int64) <= rows[len(rows)-1]["seq"].(int64) {
+			t.Errorf("a new row is numbered %v, before the copied %v", got[0]["seq"], rows[len(rows)-1]["seq"])
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 // rollback checks that a transaction that fails leaves nothing behind.
