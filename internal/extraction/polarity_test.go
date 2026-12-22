@@ -61,13 +61,19 @@ func newJobWorld(t *testing.T) *jobWorld {
 // read populates from one text of a day and returns the facts it holds, newest reading only.
 func (w *jobWorld) read(be Backend, text, day string) []store.Row {
 	w.t.Helper()
+	return w.readWith(be, text, day, DefaultPopParams())
+}
+
+// readWith is read with other parameters.
+func (w *jobWorld) readWith(be Backend, text, day string, p PopParams) []store.Row {
+	w.t.Helper()
 	w.n++
 	id := fmt.Sprintf("d%d", w.n)
 	docs := NewMemDocs()
 	docs.Put(&Document{ID: id, SourceType: "page", Body: text, Date: day, Revision: 1}, []Chunk{{ID: id + "-0",
 		DocID: id, End: rlen(text), Text: text, SourceType: "page", DocMeta: map[string]any{"date": day},
 		Segments: []Segment{{End: rlen(text), Kind: "section"}}}})
-	if _, err := NewPopulation(docs, w.reg, w.k, be, DefaultPopParams()).Run(w.ctx, []string{id}, ""); err != nil {
+	if _, err := NewPopulation(docs, w.reg, w.k, be, p).Run(w.ctx, []string{id}, ""); err != nil {
 		w.t.Fatal(err)
 	}
 	evs, err := w.k.Store().Rows(w.ctx, knowledge.Evidence, store.Query{Where: expr.Eq("doc_id", id)})
@@ -124,6 +130,7 @@ func TestTheRulesReadEveryDenial(t *testing.T) {
 		{"Alice won’t work for Acme.", "negated", "work for"},
 		{"Alice does not work for Acme.", "negated", "work for"},
 		{"Alice works for neither Acme.", "negated", "work for"},
+		{"Alice doesn't work for Acme?", "hypothetical", "work for"},
 	} {
 		ch := Chunk{Text: c.text, SourceType: "page", Segments: []Segment{{End: rlen(c.text), Kind: "section"}}}
 		ex, err := NewHeuristic().Extract(context.Background(), ch, &SchemaView{}, map[string]any{})
@@ -155,6 +162,8 @@ func TestNoEndedOrDeniedSentenceIsCurrent(t *testing.T) {
 		{"Alice doesn't work for Acme.", map[string]any{"predicate": "doesn't work for"}},
 		{"Alice doesn't work for Acme.", map[string]any{"status": " Negated"}},
 		{"Alice no longer works for Acme.", map[string]any{"valid_from": "2026-05-01", "time_phrase": "no longer"}},
+		{"Alice stopped working for Acme in April.", map[string]any{"valid_from": "2026-04-01",
+			"time_phrase": "in April"}},
 	} {
 		for _, day := range []string{"2026-05-01", ""} {
 			w := newJobWorld(t)
@@ -170,19 +179,49 @@ func TestNoEndedOrDeniedSentenceIsCurrent(t *testing.T) {
 	}
 }
 
-// TestWhatStandsBehindAContrastHolds keeps the new relation of a sentence that also ends another, and a plain one.
-func TestWhatStandsBehindAContrastHolds(t *testing.T) {
+// TestWhatTheCueIsNotAboutHolds keeps what a model read as asserted when the words for an end or a denial are about
+// something else or in a question, whoever reads the time: the model that found none, the rules because the model did
+// not say, or the rules because the settings say so.
+func TestWhatTheCueIsNotAboutHolds(t *testing.T) {
+	wrong := `Bob said "Alice no longer works for Acme", which is wrong: Alice works for Acme.`
 	for _, text := range []string{"Alice works for Acme.", "Alice no longer works for Globex but works for Acme.",
-		"Alice stopped working for Globex and now works for Acme.",
-		"Alice moved away from Globex to Acme."} {
-		if facts := newJobWorld(t).read(answers(text, nil), text, "2026-05-01"); !current(facts) {
-			t.Errorf("%q gives %v", text, facts)
+		"Alice stopped working for Globex and now works for Acme.", "Alice moved away from Globex to Acme.",
+		"Alice, formerly of Globex, works for Acme.", "Globex cancelled the offer and Alice works for Acme.",
+		"Alice previously said she works for Acme.", "Alice was at the summit and works for Acme.",
+		"Alice was with Bob when she said she works for Acme.", "Does Alice work for Acme anymore?", wrong,
+		"Alice stopped by the office because she works for Acme.",
+		"Alice no longer works for Globex and works for Acme.",
+		"Alice no longer works for Globex, she works for Acme.", "Alice doesn't just work for Acme, she owns it.",
+		"Alice can't wait to tell you she works for Acme.", "Alice works for Acme and never complains.",
+		"Globex cancelled Alice's contract and Acme bought Globex, so Alice works for Acme."} {
+		for name, time := range map[string]struct {
+			kw     map[string]any
+			source string
+		}{"none": {nil, "backend"}, "unsaid": {map[string]any{"valid_from": "some day"}, "backend"},
+			"rules": {nil, "rules"}, "both": {nil, "both"}} {
+			p := DefaultPopParams()
+			p.TimeSource = time.source
+			if facts := newJobWorld(t).readWith(answers(text, time.kw), text, "2026-05-01", p); !current(facts) {
+				t.Errorf("time %s: %q gives %v", name, text, facts)
+			}
 		}
 	}
-	ended := &RawFact{Predicate: "works for", Object: "Acme", HasObject: true,
-		Quote: "Alice worked for Acme but no longer does."}
-	if !endedWording(ended) {
-		t.Error("the end stands behind the contrast, and is about what stands before it")
+}
+
+// TestTheKeyOfAWording keeps what is taught about a plain wording apart from a denial and an end, and only from those.
+func TestTheKeyOfAWording(t *testing.T) {
+	for text, want := range map[string]string{
+		"Alice works for Acme.":                            "work for",
+		"Alice can't wait to tell you she works for Acme.": "work for",
+		"Alice works for Acme and never complains.":        "work for",
+		"Alice, formerly of Globex, works for Acme.":       "work for",
+		"Alice doesn't work for Acme.":                     "not work for",
+		"Alice no longer works for Acme.":                  "no longer work for",
+	} {
+		f := &RawFact{Subject: "Alice", Predicate: "works for", Object: "Acme", HasObject: true, Quote: text}
+		if got := wordingOf(f); got != want {
+			t.Errorf("%q has the key %q, want %q", text, got, want)
+		}
 	}
 }
 
