@@ -136,18 +136,25 @@ func passes(op string, a, b float64) bool {
 	return a < b
 }
 
-// EvaluateGates checks every gate against the inputs. A missing value neither passes nor fails.
-func EvaluateGates(inputs M) []M {
+// quickLeavesOut are the inputs a quick run does not measure: they come from the stability runs and the review
+// simulation, which it skips.
+var quickLeavesOut = map[string]bool{"lock_overrides": true, "stability_class": true, "stability_edge": true,
+	"ece": true, "wec_at_100": true, "schema_churn": true}
+
+// EvaluateGates checks every gate against the inputs. A gate without a value fails, unless the run is quick and leaves
+// it out on purpose: that one is marked and neither passes nor fails.
+func EvaluateGates(inputs M, quick bool) []M {
 	out := []M{}
 	for _, g := range Gates {
 		v := inputs[g.Key]
 		thr, _ := num(g.Threshold)
-		var ok any
-		if a, isNum := num(v); isNum {
-			ok = passes(g.Op, a, thr)
+		a, isNum := num(v)
+		row := M{"gate": g.Name, "tier": g.Tier, "kind": g.Kind, "metric": g.Key, "value": v, "op": g.Op,
+			"threshold": g.Threshold, "passed": isNum && passes(g.Op, a, thr)}
+		if !isNum && quick && quickLeavesOut[g.Key] {
+			row["passed"], row["left_out"] = nil, true
 		}
-		out = append(out, M{"gate": g.Name, "tier": g.Tier, "kind": g.Kind, "metric": g.Key, "value": v, "op": g.Op,
-			"threshold": g.Threshold, "passed": ok})
+		out = append(out, row)
 	}
 	return out
 }
@@ -205,10 +212,11 @@ func runParts(where string, log func(string), parts []part) error {
 }
 
 // RunAll runs a full evaluation: the settings, the gates, the ablations and the summary. The parts run at the same
-// time. A quick run has the end-to-end and gold-schema settings only, so the gates on stability and review have no
-// value.
+// time. A quick run has the end-to-end and gold-schema settings only, so the gates on stability and review are left
+// out.
 func RunAll(h *pipeline.Harness, g *pipeline.Gold, opt Options) (M, error) {
 	t0 := time.Now()
+	h, unusable := h.Watched()
 	cfg := h.Cfg
 	if opt.Log == nil {
 		opt.Log = func(string) {}
@@ -229,7 +237,8 @@ func RunAll(h *pipeline.Harness, g *pipeline.Gold, opt Options) (M, error) {
 	out := M{"pins": Pins(g, cfg, h.Backend().Name()), "domain": g.Data.Domain, "split": cfg.Split,
 		"end_to_end": StripPrivate(e), "gold_schema": StripPrivate(gs), "stability": st, "review_sim": r}
 	in := GateInputs(out)
-	out["gate_inputs"], out["gates"] = in, EvaluateGates(in)
+	out["gate_inputs"], out["gates"] = in, EvaluateGates(in, opt.Quick)
+	unusable.Into(out)
 	if ab != nil {
 		ab["baseline"] = brief(e)
 		out["ablations"] = ab
@@ -293,7 +302,7 @@ func summary(gates []M, seconds float64, usage any) M {
 	hard, passed := true, 0
 	failed := []any{}
 	for _, g := range gates {
-		if g["kind"] == "hard" && g["passed"] != true {
+		if g["kind"] == "hard" && g["passed"] != true && g["left_out"] != true {
 			hard = false
 		}
 		if g["passed"] == true {

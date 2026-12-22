@@ -43,6 +43,7 @@ type temporal struct {
 // RunTemporal runs every phase and the gates. The readings of the calls (in date order, in other orders, and with a
 // person editing) run at the same time.
 func RunTemporal(pe *pipeline.Env, h *pipeline.Harness, seed, orders int, log func(string)) (M, error) {
+	h, unusable := h.Watched()
 	calls, accs, err := BuildTemporalWorld(seed, 8)
 	if err != nil {
 		return nil, err
@@ -85,6 +86,7 @@ func RunTemporal(pe *pipeline.Env, h *pipeline.Harness, seed, orders int, log fu
 	}
 	t.res["gates"] = temporalGates(t.res)
 	t.res["summary"] = gateSummary(t.res["gates"].([]M))
+	unusable.Into(t.res)
 	return t.res, nil
 }
 
@@ -554,8 +556,8 @@ func (t *temporal) merge(h *trun) error {
 	if err != nil {
 		return err
 	}
-	t.res["duplicates"] = M{"left_after_merge": len(dup), "evidence_before": evBefore, "evidence_after": evAfter,
-		"merged_facts": merged}
+	t.res["duplicates"] = M{"accounts": len(accs), "left_after_merge": len(dup), "evidence_before": evBefore,
+		"evidence_after": evAfter, "merged_facts": merged}
 	return nil
 }
 
@@ -707,7 +709,15 @@ type tgate struct {
 	thr        any
 }
 
-// temporalGates checks the gates of a temporal result.
+// measured is the value of a gate that counts mistakes, or nothing when nothing was tried that could go wrong.
+func measured(tried bool, mistakes float64) any {
+	if !tried {
+		return nil
+	}
+	return mistakes
+}
+
+// temporalGates checks the gates of a temporal result. One without a value fails.
 func temporalGates(r M) []M {
 	n := func(keys ...string) float64 {
 		v, _ := num(path(r, keys...))
@@ -734,18 +744,20 @@ func temporalGates(r M) []M {
 			n("append_only", "violations") + n("source_deletion", "append_only_violations"), "<=", 0},
 		{"B2 No point of the plane has two states (and tables equal open versions)", "hard", inv, "<=", 0},
 		{"B3 The past is reproducible: as-of at each step equals what was recorded then", "hard",
-			n("past_reproducible", "mismatches"), "<=", 0},
-		{"B4 Arrival order does not change the valid-time result", "hard", n("order_invariance", "different"), "<=", 0},
-		{"B5 A person's edit is never overwritten by an agent", "hard", n("human_edits_kept", "overwritten_by_agent"),
+			measured(n("past_reproducible", "steps") > 0, n("past_reproducible", "mismatches")), "<=", 0},
+		{"B4 Arrival order does not change the valid-time result", "hard",
+			measured(n("order_invariance", "orders") > 0, n("order_invariance", "different")), "<=", 0},
+		{"B5 A person's edit is never overwritten by an agent", "hard",
+			measured(n("human_edits_kept", "facts_edited") > 0, n("human_edits_kept", "overwritten_by_agent")),
 			"<=", 0},
-		{"B6 One value at a time for single-valued properties", "hard", n("one_value_at_a_time", "violations"),
-			"<=", 0},
+		{"B6 One value at a time for single-valued properties", "hard",
+			measured(n("as_of_valid", "probes") > 0, n("one_value_at_a_time", "violations")), "<=", 0},
 		{"B7 Diff between two points turns one snapshot into the other", "hard", n("diff_consistent", "mismatches"),
 			"<=", 0},
 		{"B8 Source deletion cascades and keeps the earlier belief", "hard", n("source_deletion", "derived_rows_left") +
 			n("source_deletion", "facts_without_source") + intact, "<=", 0},
-		{"B9 Duplicate facts are merged with all evidence kept", "hard", n("duplicates", "left_after_merge") + lost,
-			"<=", 0},
+		{"B9 Duplicate facts are merged with all evidence kept", "hard",
+			measured(n("duplicates", "accounts") == 2, n("duplicates", "left_after_merge")+lost), "<=", 0},
 		{"B10 An effective-dated change shows the old state before its day", "hard", eff, "<=", 0},
 		{"B11 Valid intervals exactly right, precision", "soft", path(r, "intervals", "precision"), ">=", 0.95},
 		{"B12 Valid intervals exactly right, recall", "soft", path(r, "intervals", "recall"), ">=", 0.95},
@@ -757,10 +769,10 @@ func temporalGates(r M) []M {
 	}
 	out := make([]M, len(spec))
 	for i, g := range spec {
-		v, _ := num(g.value)
+		v, has := num(g.value)
 		th, _ := num(g.thr)
 		out[i] = M{"gate": g.name, "kind": g.kind, "value": gateValue(g), "op": g.op, "threshold": g.thr,
-			"passed": passes(g.op, v, th)}
+			"passed": has && passes(g.op, v, th)}
 	}
 	return out
 }

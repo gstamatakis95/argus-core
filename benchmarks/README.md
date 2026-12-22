@@ -20,8 +20,15 @@ Each suite is compared with its committed results in `results/`. The program end
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Nothing got worse. Known failures, which the committed results fail too, are listed and allowed |
-| 1 | A gate that passed now fails, or a score dropped by more than 0.01 |
+| 1 | A gate that passed now fails, a score dropped by more than 0.01, or something that was measured before no longer is |
 | 2 | The run itself failed |
+
+What counts as a failure:
+
+- **No value is a failure.** A gate that had a value in the committed results and has none now fails, also when it was a known failure. So does a score or a whole suite that is gone. The report says `no value`.
+- **A gate needs something to measure.** Undoing merges is not exact when there was no merge to undo, and merges are not all correct when there was none. Such a gate has no value.
+- **A quick run leaves six gates of `saas` and `insurance` out on purpose**, those on stability and on review. The report names them each time, and `make bench-full` measures them.
+- **A committed result that cannot be read is an error**, not a missing one. Restore the file, or delete it to start without one.
 
 `ARGS="--all"` prints every score, not only the ones that moved. `make bench-history` lists your last runs with their notes. Full results of the last run are in `runs/bench/`, which is not committed.
 
@@ -68,6 +75,11 @@ make bench-model S=dates BUDGET=0.50
 ```
 
 This costs money. The run refuses calls that would pass `BUDGET`, which is 1 dollar unless you set it. Every answer is kept in `.argus/answers`, so running again pays only for prompts that changed. Delete that folder to ask everything again. `spend.json` in it holds the total so far.
+
+- **Unusable answers count.** An answer that was refused, cut off or not in the asked form reads as silence and lowers the scores. Each result lists them under `failures`, and the score `Unusable model answers` fails when there are any that the committed results do not have.
+- **Refused and cut-off answers are not kept.** The next run asks for them again, within its budget.
+- **Samples keep their answers.** Runs that ask one prompt several times, to see how much answers differ, name each sample. Two runs over the same kept answers give the same scores.
+- **`dates` has a coverage score** next to its accuracy, the share of statements for which a fact was read at all. Reading few statements well does not pass.
 
 ## Running several loops at once
 
