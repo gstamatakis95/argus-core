@@ -4,6 +4,7 @@
 package parse
 
 import (
+	"context"
 	"encoding/json"
 	"regexp"
 	"strings"
@@ -67,8 +68,14 @@ var cp1252 = [32]rune{0x20ac, 0, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021,
 	0x0153, 0, 0x017e, 0x0178}
 
 // Decode reads text bytes: UTF-16 with a byte-order mark, else UTF-8 (a BOM dropped), else Windows-1252, else
-// Latin-1.
+// Latin-1. NUL characters are left out: they are no text, a database refuses them, and UTF-16 without a byte-order mark
+// reads as text again without them.
 func Decode(data []byte) string {
+	return strings.ReplaceAll(decode(data), "\x00", "")
+}
+
+// decode is Decode with the NUL characters.
+func decode(data []byte) string {
 	if len(data) >= 2 && (data[0] == 0xff && data[1] == 0xfe || data[0] == 0xfe && data[1] == 0xff) {
 		big := data[0] == 0xfe
 		u := make([]uint16, 0, len(data)/2)
@@ -108,8 +115,10 @@ func latin1(data []byte) string {
 
 var titleSep = regexp.MustCompile(`[_\-]+`)
 
-// Bytes reads one file. name decides the format, ref is the stable id of the source (default: the file name).
-func Bytes(name string, data []byte, ref string) (RawDoc, error) {
+// Bytes reads one file. name decides the format, ref is the stable id of the source (default: the file name). A file
+// that is damaged, or that costs more time or memory than any real one, is refused with an Unreadable error. Only when
+// ctx ends is that error returned instead.
+func Bytes(ctx context.Context, name string, data []byte, ref string) (RawDoc, error) {
 	suf, st := strings.ToLower(Suffix(name)), stem(name)
 	if ref == "" {
 		ref = baseName(name)
@@ -125,7 +134,7 @@ func Bytes(name string, data []byte, ref string) (RawDoc, error) {
 	if len(data) == 0 {
 		return RawDoc{}, unreadable("This file is empty.")
 	}
-	raw, err := read(suf, st, data, ref)
+	raw, err := guarded(ctx, func(l *limits) (RawDoc, error) { return read(l, suf, st, data, ref) })
 	if err != nil {
 		return RawDoc{}, err
 	}
@@ -144,30 +153,51 @@ func Bytes(name string, data []byte, ref string) (RawDoc, error) {
 	return raw, nil
 }
 
+// Formats are the formats Content reads.
+var Formats = []string{"transcript_json", "vtt", "srt", "transcript_text", "confluence_storage"}
+
+// Content reads text in one of the Formats, inside the same budgets as Bytes.
+func Content(ctx context.Context, content, format, ref, title string, meta map[string]any) (RawDoc, error) {
+	return guarded(ctx, func(l *limits) (RawDoc, error) {
+		switch format {
+		case "transcript_json":
+			return transcriptJSONText(l, content, ref)
+		case "vtt", "srt":
+			return vttsrt(l, content, ref, title, meta), nil
+		case "transcript_text":
+			return transcriptText(l, content, ref, title, meta), nil
+		case "confluence_storage":
+			return confluenceStorage(l, content, ref, title, meta), nil
+		}
+		return RawDoc{}, unreadable("unknown format '" + format + "' (" + strings.Join(Formats, ", ") + ")")
+	})
+}
+
 // read dispatches to the reader of an extension.
-func read(suf, st string, data []byte, ref string) (RawDoc, error) {
+func read(l *limits, suf, st string, data []byte, ref string) (RawDoc, error) {
 	switch suf {
 	case ".pdf":
-		return PDF(data, ref, "")
+		return readPDF(l, data, ref, "")
 	case ".docx":
-		return DOCX(data, ref, "")
+		return readDOCX(l, data, ref, "")
 	case ".pptx":
-		return PPTX(data, ref, "")
+		return readPPTX(l, data, ref, "")
 	}
 	text := Decode(data)
 	switch suf {
 	case ".json":
-		return jsonExport(text, ref, st)
+		return jsonExport(l, text, ref, st)
 	case ".vtt", ".srt":
-		return VTTSRT(text, ref, st, nil), nil
+		return vttsrt(l, text, ref, st, nil), nil
 	case ".html", ".htm", ".xhtml":
-		return HTML(text, ref, "")
+		return readHTML(l, text, ref, "")
 	}
-	return textDoc(text, ref, "", map[string]any{}), nil
+	return textDoc(l, text, ref, "", map[string]any{}), nil
 }
 
 // jsonExport reads a transcript ({"turns": [...]}) or a page ({"storage": "..."}) exported as JSON.
-func jsonExport(text, ref, st string) (RawDoc, error) {
+func jsonExport(l *limits, text, ref, st string) (RawDoc, error) {
+	l.made(jsonValues(text))
 	var v any
 	if err := json.Unmarshal([]byte(text), &v); err != nil {
 		return RawDoc{}, unreadable("This is not valid JSON (" + err.Error() + ").")
@@ -199,10 +229,10 @@ func jsonExport(text, ref, st string) (RawDoc, error) {
 		if !has {
 			title = st
 		}
-		return ConfluenceStorage(pyStr(body), ref, optStr(title), meta), nil
+		return confluenceStorage(l, pyStr(body), ref, optStr(title), meta), nil
 	}
 	if _, ok := d["turns"].([]any); ok {
-		return TranscriptJSON(d, ref), nil
+		return transcriptJSON(l, d, ref), nil
 	}
 	return RawDoc{}, notExport
 }

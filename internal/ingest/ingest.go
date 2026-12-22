@@ -249,7 +249,7 @@ func (g *Ingest) storeParts(ctx context.Context, id string, raw parse.RawDoc, ma
 }
 
 // Formats are the formats Content parses.
-var Formats = []string{"transcript_json", "vtt", "srt", "transcript_text", "confluence_storage"}
+var Formats = parse.Formats
 
 // Content parses text in one of the Formats and stores it as a document.
 func (g *Ingest) Content(ctx context.Context, content, format, ref, title string, meta map[string]any) (string,
@@ -257,22 +257,12 @@ func (g *Ingest) Content(ctx context.Context, content, format, ref, title string
 	if meta == nil {
 		meta = map[string]any{}
 	}
-	var raw parse.RawDoc
-	switch format {
-	case "transcript_json":
-		var err error
-		if raw, err = parse.TranscriptJSONText(content, ref); err != nil {
-			return "", invalid("%v", err)
-		}
-	case "vtt", "srt":
-		raw = parse.VTTSRT(content, ref, title, meta)
-	case "transcript_text":
-		raw = parse.TranscriptText(content, ref, title, meta)
-	case "confluence_storage":
-		raw = parse.ConfluenceStorage(content, ref, title, meta)
-	default:
-		return "", invalid("unknown format '%s' (transcript_json, vtt, srt, transcript_text, confluence_storage)",
-			format)
+	raw, err := parse.Content(ctx, content, format, ref, title, meta)
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	if err != nil {
+		return "", invalid("%v", err)
 	}
 	id, err := g.Ingest(ctx, raw)
 	if err != nil {
@@ -310,7 +300,7 @@ func (g *Ingest) SyncDirectory(ctx context.Context, root string) ([]string, erro
 		if err != nil {
 			return nil, err
 		}
-		raw, err := parse.Bytes(filepath.Base(p), data, "")
+		raw, err := parse.Bytes(ctx, filepath.Base(p), data, "")
 		if err != nil {
 			return nil, err
 		}

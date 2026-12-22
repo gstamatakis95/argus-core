@@ -5,6 +5,7 @@
 package parse_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -65,7 +66,7 @@ func TestMatchesPython(t *testing.T) {
 			t.Fatalf("no golden output for %s", name)
 		}
 		data, _ := os.ReadFile(p)
-		got, err := parse.Bytes(name, data, "")
+		got, err := parse.Bytes(context.Background(), name, data, "")
 		if w.Error != "" {
 			if err == nil || err.Error() != w.Error {
 				t.Errorf("%s: want error %q, got %v", name, w.Error, err)
@@ -131,7 +132,7 @@ func expect(t *testing.T, ok bool, format string, args ...any) {
 
 // TestPDFKeepsHeadingsParagraphsAndTables ports test_pdf_keeps_headings_paragraphs_and_tables.
 func TestPDFKeepsHeadingsParagraphsAndTables(t *testing.T) {
-	raw, err := parse.Bytes("northwind-review.pdf", parsetest.NotePDF(true), "")
+	raw, err := parse.Bytes(context.Background(), "northwind-review.pdf", parsetest.NotePDF(true), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +181,7 @@ func TestPDFWithoutHeadingsIsCutByPage(t *testing.T) {
 		}
 		pages = append(pages, append(p, parsetest.Text{X: 300, Y: 30, Size: 11, S: fmt.Sprintf("Page %d of 4", n)}))
 	}
-	raw, err := parse.Bytes("scan.pdf", parsetest.PDF(pages), "")
+	raw, err := parse.Bytes(context.Background(), "scan.pdf", parsetest.PDF(pages), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +216,7 @@ func TestUnreadableFilesSayWhy(t *testing.T) {
 		{"empty.txt", nil, "This file is empty."},
 	}
 	for _, c := range cases {
-		_, err := parse.Bytes(c.name, c.data, "")
+		_, err := parse.Bytes(context.Background(), c.name, c.data, "")
 		var u *parse.Unreadable
 		if !errors.As(err, &u) || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want %q", c.name, err, c.want)
@@ -235,7 +236,7 @@ func utf16LE(s string) []byte {
 // read parses a file and fails the test when it cannot.
 func read(t *testing.T, name string, data []byte) parse.RawDoc {
 	t.Helper()
-	r, err := parse.Bytes(name, data, "")
+	r, err := parse.Bytes(context.Background(), name, data, "")
 	if err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}

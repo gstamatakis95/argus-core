@@ -262,7 +262,7 @@ func TestFactsAreReadFromAnotherDocumentStore(t *testing.T) {
 	defer stop()
 	docs, ns := documents.NewMemory(), fmt.Sprintf("elsewhere-%d", time.Now().UnixNano())
 	for _, name := range []string{"one", "two", "three"} {
-		raw, err := parse.Bytes(name+".md", []byte(page), name)
+		raw, err := parse.Bytes(ctx, name+".md", []byte(page), name)
 		if err != nil {
 			t.Fatal(err)
 		}

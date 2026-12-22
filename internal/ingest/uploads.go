@@ -259,7 +259,7 @@ func (g *Ingest) read(ctx context.Context, run store.Row) (string, error) {
 	case err != nil:
 		return "", err
 	}
-	raw, err := parse.Bytes(store.Str(p, "name"), data, store.Str(p, "ref"))
+	raw, err := parse.Bytes(ctx, store.Str(p, "name"), data, store.Str(p, "ref"))
 	var bad *parse.Unreadable
 	switch {
 	case errors.As(err, &bad):
