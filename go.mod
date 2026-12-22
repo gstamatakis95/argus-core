@@ -1,6 +1,6 @@
 module github.com/gstamatakis95/argus-core
 
-go 1.26.0
+go 1.26.12
 
 require (
 	connectrpc.com/connect v1.21.1
