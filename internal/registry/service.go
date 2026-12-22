@@ -20,7 +20,7 @@ import (
 )
 
 // Service implements RegistryService. ABox and Extras are the ports of the knowledge, review and alignment
-// domains; either may be nil, and then the checks and formats that need them are left out.
+// domains. Either may be nil, and then the checks and formats that need them are left out.
 type Service struct {
 	St     *store.Store
 	ABox   ABox
@@ -226,7 +226,7 @@ func (s *Service) IsA(ctx context.Context, req *connect.Request[registryv1.IsARe
 	return connect.NewResponse(out), nil
 }
 
-// authorKind maps an author to the op author kind; an importer writes as the seed does.
+// authorKind maps an author to the op author kind. An importer writes as the seed does.
 func authorKind(a *commonv1.Author) (string, error) {
 	switch a.GetKind() {
 	case commonv1.AuthorKind_AUTHOR_KIND_AGENT:
@@ -331,7 +331,7 @@ func (s *Service) changeSetMsg(ctx context.Context, st *Store, r store.Row) (*re
 	return out, nil
 }
 
-// Undo reverts a change set. Later ops that touch the same elements block it unless force is set; they come
+// Undo reverts a change set. Later ops that touch the same elements block it unless force is set. They come
 // back as failures with code "conflict" and the op's sequence number as index.
 func (s *Service) Undo(ctx context.Context, req *connect.Request[registryv1.UndoRequest]) (
 	*connect.Response[registryv1.ApplyResponse], error) {
@@ -464,7 +464,7 @@ func changeMsgs(cs []Change) []*registryv1.ElementChange {
 	return out
 }
 
-// Validate runs every check; each violation is an issue of severity violation.
+// Validate runs every check. Each violation is an issue of severity violation.
 func (s *Service) Validate(ctx context.Context, req *connect.Request[registryv1.ValidateRequest]) (
 	*connect.Response[registryv1.ValidateResponse], error) {
 	m := req.Msg

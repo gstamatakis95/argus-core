@@ -2,7 +2,7 @@
 // through the LLM port. Every call resolves its model, effort and token limit for its step (extract, verify,
 // cluster, define, same_concept, choose_parent, curate, canon_types, canon_preds, taxonomy) from the request's
 // Models, and a step the settings turn off falls back to the rule-based answer. Spend caps, provider choice and
-// the ledger live in the LLM domain; this backend keeps one answer per distinct prompt in memory, so threads that
+// the ledger live in the LLM domain. This backend keeps one answer per distinct prompt in memory, so threads that
 // ask the same question at once make one request.
 
 package extraction
@@ -215,7 +215,7 @@ func (b *Model) key(step string, spec *commonv1.ModelSpec, system, user string, 
 	return hex.EncodeToString(h[:])
 }
 
-// call asks one step, once per distinct prompt even when threads ask at the same time; nil when the model gave
+// call asks one step, once per distinct prompt even when threads ask at the same time, nil when the model gave
 // no usable answer.
 func (b *Model) call(ctx context.Context, step, system, user string, sample int, schema map[string]any) (
 	map[string]any, error) {
@@ -433,7 +433,7 @@ func (b *Model) SameConcept(ctx context.Context, a, c ConceptCard) (string, floa
 	return gstr(data, "verdict"), gnum(data, "confidence", 0), nil
 }
 
-// ChooseParent picks the direct parent among candidates; -1 when none qualifies.
+// ChooseParent picks the direct parent among candidates, -1 when none qualifies.
 func (b *Model) ChooseParent(ctx context.Context, child ConceptCard, cands []ConceptCard) (int, float64, error) {
 	if len(cands) == 0 {
 		return -1, 0, nil
@@ -522,7 +522,7 @@ func (b *Model) JudgeEntailment(ctx context.Context, f *RawFact, evidence string
 	return ok, gstr(data, "reason"), nil
 }
 
-// ClusterEntities groups records that name one real-world entity; every index lands in exactly one group.
+// ClusterEntities groups records that name one real-world entity, every index lands in exactly one group.
 func (b *Model) ClusterEntities(ctx context.Context, names []string) ([][]int, error) {
 	if !on(ctx, "cluster") {
 		return b.h.ClusterEntities(ctx, names)

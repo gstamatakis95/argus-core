@@ -1,0 +1,10 @@
+document: { dsl: '1.1.0', namespace: demo, name: contract-ends, version: '1.0.0' }
+schedule:
+  on: { one: { with: { type: 'argus.fact.(added|replaced)', class: Contract, property: endDate } } }
+input: { from: '${ .[0] }' }
+do:
+  - pause:
+      wait: ${ "PT\([(.after.value | fromdateiso8601) - 30 * 86400 - now | floor, 0] | max)S" }
+  - tell:
+      call: slack-post:1.0.0@default
+      with: { channel: '#ops', text: '${ "\(.subject.name) ends in 30 days" }' }

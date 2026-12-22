@@ -17,7 +17,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 )
 
-// memSources serves source texts from memory; a document with an empty text cannot be read.
+// memSources serves source texts from memory. A document with an empty text cannot be read.
 type memSources map[string]string
 
 // Source reads one document.

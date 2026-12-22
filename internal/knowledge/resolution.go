@@ -1,7 +1,7 @@
 // Entity resolution that uses more than the name (the port of resolution.py). The pass runs over the whole
 // knowledge base and weighs, for a pair of entities, an identifying key, the names (company suffixes dropped,
 // acronyms, initials, close spellings), shared neighbours and shared company in documents, against vetoes. A pair
-// with an equal key, or a strong name and strong shared context, is merged and can be undone; a weaker pair
+// with an equal key, or a strong name and strong shared context, is merged and can be undone. A weaker pair
 // becomes a duplicate review item carrying the evidence. Entities a person confirmed are never merged away.
 
 package knowledge

@@ -1,5 +1,5 @@
 // Reading a vocabulary out of any OWL or RDFS graph (the port of vocab.from_rdf), so an operator can add one to
-// <ARGUS_STATE_DIR>/vocab. The Go port reads N-Triples; terms are named prefix:local under one namespace.
+// <ARGUS_STATE_DIR>/vocab. The Go port reads N-Triples, terms are named prefix:local under one namespace.
 
 package align
 

@@ -1,5 +1,5 @@
 -- The store's own tables, in every domain schema: the version log (the system of record), content-addressed text
--- and a small key-value table. scope_wall() puts the row-level security policy on a table; every domain migration
+-- and a small key-value table. scope_wall() puts the row-level security policy on a table, every domain migration
 -- calls it for each table it creates.
 
 -- +goose Up

@@ -211,7 +211,7 @@ function ExportDrawer({ onClose, accepted }) {
           ${(fmt === "owl" || fmt === "instances") && html`<div class="al-key" style="margin:12px 9px 0"><span><i style="background:var(--green-wash)"></i>mapping</span><span><i style="background:var(--blue-wash)"></i>review status</span></div>`}
         </div>
         <div style="min-width:0">${err ? html`<div class="empty err"><b>Could not build this export</b>${err}</div>` : text == null ? html`<div class="empty">Building the export</div>`
-          : html`<pre tabindex="0" aria-label="Preview">${body}</pre><p class="help" style="margin-top:6px">${lines.toLocaleString()} lines${big ? ". The preview shows the beginning; the download has all of it." : ""}</p>`}</div>
+          : html`<pre tabindex="0" aria-label="Preview">${body}</pre><p class="help" style="margin-top:6px">${lines.toLocaleString()} lines${big ? ". The preview shows the beginning. The download has all of it." : ""}</p>`}</div>
       </div></div>
     </aside></div>`;
 }

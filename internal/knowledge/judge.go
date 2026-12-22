@@ -1,5 +1,5 @@
 // The model steps of the knowledge passes: does a newer fact end an older one, and the sentences of a summary.
-// LLMJudge asks them of the LLM port with structured output; every call resolves its model from the request's
+// LLMJudge asks them of the LLM port with structured output. Every call resolves its model from the request's
 // Models for its step (contradict, summarize), so a caller can pick, say, Opus with effort high.
 
 package knowledge

@@ -26,7 +26,7 @@ func (g *API) uploadRoutes() {
 // day is a YYYY-MM-DD date.
 var day = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
-// upload answers POST /ui/uploads: the body is the file; reading goes on in the background.
+// upload answers POST /ui/uploads: the body is the file. Reading goes on in the background.
 func (g *API) upload(c *call) (any, error) {
 	in, err := g.D.G(c.ctx)
 	if err != nil {

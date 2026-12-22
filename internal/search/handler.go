@@ -1,5 +1,5 @@
 // The argus.search.v1.SearchService handler: each call is bound to its scope (the request's, else the call's) and
-// answered from the domain; the whole Python-shaped result travels in result_json so the gateway serves the REST
+// answered from the domain. The whole Python-shaped result travels in result_json so the gateway serves the REST
 // paths unchanged.
 
 package search
@@ -33,7 +33,7 @@ const DBSchema = "search"
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
-// Migrations returns the search schema's SQL migrations; the store's own come first.
+// Migrations returns the search schema's SQL migrations. The store's own come first.
 func Migrations() fs.FS {
 	sub, err := fs.Sub(migrationFiles, "migrations")
 	if err != nil {

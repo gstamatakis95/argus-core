@@ -333,7 +333,7 @@ func (p *plan) rename() {
 	}
 }
 
-// named is the id of an expression that is just a class the registry has; empty for any other.
+// named is the id of an expression that is just a class the registry has, empty for any other.
 func (p *plan) named(e *reasonerv1.ClassExpr) string {
 	if id := p.name[classTerm][e.GetNamed()]; p.held[id] {
 		return id

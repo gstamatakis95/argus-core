@@ -1,6 +1,6 @@
 // Competency questions (harness.competency_coverage): each question is a basic graph pattern over O*, rewritten
 // through the alignment and run on the predicted knowledge base. The Python reference runs them as SPARQL with
-// rdflib; the patterns are conjunctions of triple patterns with VALUES or a FILTER on a literal, which a small
+// rdflib. The patterns are conjunctions of triple patterns with VALUES or a FILTER on a literal, which a small
 // matcher evaluates the same way.
 
 package pipeline
@@ -186,7 +186,7 @@ func holdsNow(a store.Row) bool {
 	return to == "" || today() < to
 }
 
-// patterns rewrites a question for the gold or the predicted side; nil when the alignment cannot.
+// patterns rewrites a question for the gold or the predicted side, nil when the alignment cannot.
 func patterns(q gold.Question, side string, g *Gold, al *Alignment) []pattern {
 	if q.Cls != "" {
 		c := q.Cls
@@ -284,7 +284,7 @@ func competency(w *World, o *registry.Ontology, g *Gold, ls *linkState, loc *Loc
 	return out, nil
 }
 
-// answer runs one question with one bound entity ("" for none); nil when gold has no answer.
+// answer runs one question with one bound entity ("" for none), nil when gold has no answer.
 func answer(q gold.Question, b string, gg, pg graph, g *Gold, ls *linkState, rev map[string][]string) M {
 	gp, pp := patterns(q, "gold", g, ls.al), patterns(q, "pred", g, ls.al)
 	gq, pq := query{sel: q.Select, pats: gp}, query{sel: q.Select, pats: pp}

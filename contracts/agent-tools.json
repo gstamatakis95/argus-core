@@ -41,7 +41,7 @@
   "name": "ask_graph"
  },
  {
-  "description": "What differs between two points in time. Vary valid time to see how the world changed; vary tx time to see\nwhat we learned or corrected. kind: assertions, entities, class, property, evidence, review_tags.",
+  "description": "What differs between two points in time. Vary valid time to see how the world changed. Vary tx time to see\nwhat we learned or corrected. kind: assertions, entities, class, property, evidence, review_tags.",
   "input_schema": {
    "properties": {
     "from_tx": {
@@ -281,7 +281,7 @@
   "name": "facts_in_range"
  },
  {
-  "description": "Everything known about one entity: a summary whose sentences cite source quotes, then its facts, their status\nand the source quotes that support them. Each fact carries valid_from / valid_to. With valid_at only the facts\nthat held on that day are returned; with tx_at, what we believed at that instant.",
+  "description": "Everything known about one entity: a summary whose sentences cite source quotes, then its facts, their status\nand the source quotes that support them. Each fact carries valid_from / valid_to. With valid_at only the facts\nthat held on that day are returned. With tx_at, what we believed at that instant.",
   "input_schema": {
    "properties": {
     "entity_id": {
@@ -395,7 +395,7 @@
   "name": "neighbours"
  },
  {
-  "description": "Propose an ontology edit in plain language (rename, merge, split, move under, add class, define).\nCreates a draft change set for a human to approve; returns the parsed operations and a diff.",
+  "description": "Propose an ontology edit in plain language (rename, merge, split, move under, add class, define).\nCreates a draft change set for a human to approve. Returns the parsed operations and a diff.",
   "input_schema": {
    "properties": {
     "author": {

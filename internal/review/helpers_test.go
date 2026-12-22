@@ -72,6 +72,15 @@ func (r regOnto) Descendants(class string) []string {
 	return r.o.Descendants(class)
 }
 
+// Classes lists the ids of the classes.
+func (r regOnto) Classes() []string {
+	var out []string
+	for _, c := range r.o.ActiveClasses() {
+		out = append(out, c.ID)
+	}
+	return out
+}
+
 // Version is the ontology version.
 func (r regOnto) Version() string {
 	return r.o.VersionString()
@@ -156,7 +165,7 @@ func (e *env) entity(name, class string) string {
 	return id
 }
 
-// fact writes a committed agent fact with one piece of evidence; o names an entity, or is a value for a data
+// fact writes a committed agent fact with one piece of evidence, o names an entity, or is a value for a data
 // property.
 func (e *env) fact(s, p, o string, conf float64) string {
 	e.t.Helper()

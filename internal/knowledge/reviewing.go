@@ -48,7 +48,7 @@ func (k *Knowledge) RejectFact(ctx context.Context, id, reviewer, why, reason st
 	return k.st.InTx(ctx, func(ctx context.Context) error { return k.reject(ctx, a, reviewer, why) })
 }
 
-// ReviewEntity sets an entity's review tag. ACCEPTED locks it; REJECTED sets it aside and locked, forbids its
+// ReviewEntity sets an entity's review tag. ACCEPTED locks it. REJECTED sets it aside and locked, forbids its
 // names and revalidates the facts.
 func (k *Knowledge) ReviewEntity(ctx context.Context, id, tag, reviewer, reason string) error {
 	e, err := k.Entity(ctx, id)

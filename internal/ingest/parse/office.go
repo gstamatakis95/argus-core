@@ -22,7 +22,7 @@ const (
 	nsDC = "http://purl.org/dc/terms/"
 )
 
-// MaxXML is the most one part of an Office file may unpack to; a zip bomb stops here.
+// MaxXML is the most one part of an Office file may unpack to. A zip bomb stops here.
 const MaxXML = 80 * 1024 * 1024
 
 // xnode is one XML element as ElementTree sees it: its name, attributes, the text before its first child, and

@@ -60,7 +60,7 @@ func cell(v *string) string {
 	return *v
 }
 
-// table writes an answer for comparing: rows in order when the question orders them, else sorted; columns by name.
+// table writes an answer for comparing: rows in order when the question orders them, else sorted, columns by name.
 func table(vars []string, rows [][]*string, ordered bool) string {
 	cols := make([]int, len(vars))
 	for i := range cols {

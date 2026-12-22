@@ -26,7 +26,7 @@ func TimeString(ts *timestamppb.Timestamp) string {
 	return bitemporal.Micros(t)
 }
 
-// Timestamp reads a stored time (a date or an instant); nil when empty or unreadable.
+// Timestamp reads a stored time (a date or an instant), nil when empty or unreadable.
 func Timestamp(s string) *timestamppb.Timestamp {
 	if s == "" {
 		return nil
@@ -51,7 +51,7 @@ func Point(tp *commonv1.TimePoint) bitemporal.Point {
 	return bitemporal.Point{ValidAt: TimeString(tp.GetValidAt()), TxAt: TimeString(tp.GetKnownAt())}
 }
 
-// VersionOf reads a version message; empty for none.
+// VersionOf reads a version message, empty for none.
 func VersionOf(v *registryv1.Version) string {
 	if v == nil {
 		return ""
@@ -132,7 +132,7 @@ func OpFromProto(m *registryv1.Op) (Op, error) {
 	return op, nil
 }
 
-// structuralOp converts the ops that add, move, merge, split or retire elements; nil for the others.
+// structuralOp converts the ops that add, move, merge, split or retire elements, nil for the others.
 func structuralOp(m *registryv1.Op) (Op, error) {
 	switch x := m.GetOp().(type) {
 	case *registryv1.Op_AddClass:
@@ -208,7 +208,7 @@ func splitOp(s *registryv1.Split) Op {
 	return op
 }
 
-// detailOp converts the ops that change one detail of an element; nil when the message holds none.
+// detailOp converts the ops that change one detail of an element, nil when the message holds none.
 func detailOp(m *registryv1.Op) Op {
 	switch x := m.GetOp().(type) {
 	case *registryv1.Op_Rename:
@@ -400,7 +400,7 @@ func cardMsg(s string) registryv1.Cardinality {
 	return registryv1.Cardinality_CARDINALITY_UNSPECIFIED
 }
 
-// validityMsg writes a valid interval; nil when unbounded on both sides.
+// validityMsg writes a valid interval, nil when unbounded on both sides.
 func validityMsg(from, to *string) *commonv1.Validity {
 	if deref(from) == "" && deref(to) == "" {
 		return nil

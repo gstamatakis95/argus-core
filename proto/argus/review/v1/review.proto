@@ -96,7 +96,7 @@ message DecideRequest {
   argus.common.v1.Scope scope = 1; string item_id = 2; Verdict verdict = 3; string note = 4;
   argus.common.v1.Author author = 5; bool lock = 6; string reason = 7; Edit edit = 8;
 }
-// status: accepted, rejected, edited or deferred; result holds what the decision did (assertion_id, merged, ...).
+// status: accepted, rejected, edited or deferred, result holds what the decision did (assertion_id, merged, ...).
 message DecideResponse { Item item = 1; int32 rescored = 2; string status = 3; google.protobuf.Struct result = 4; }
 message TagRequest {
   argus.common.v1.Scope scope = 1; repeated Target targets = 2; argus.common.v1.ReviewStatus status = 3;

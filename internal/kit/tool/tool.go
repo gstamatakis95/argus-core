@@ -1,5 +1,5 @@
 // Package tool is what the agent tools of the domains have in common. A domain embeds its tools' names, descriptions
-// and input schemas as JSON and implements Set; the MCP server and AskService offer the tools of every domain.
+// and input schemas as JSON and implements Set, the MCP server and AskService offer the tools of every domain.
 package tool
 
 import (

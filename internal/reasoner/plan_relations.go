@@ -1,5 +1,5 @@
 // The relations of an import. The registry holds a relation with one domain and one range, how many values it may have
-// and its opposite; a relation without them is known to the reasoner only.
+// and its opposite. A relation without them is known to the reasoner only.
 
 package reasoner
 
@@ -12,7 +12,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 )
 
-// ends are the domain and range a document gives a relation, as ids; single says that the relation leads to one
+// ends are the domain and range a document gives a relation, as ids, single says that the relation leads to one
 // value at most.
 type ends struct {
 	domain, rng string
@@ -172,7 +172,7 @@ func (p *plan) counts(t *owl.Term, id string, e *ends) {
 			return
 		}
 	}
-	p.skip(titled(t)+" has one value at most", "the ontology says how many values its relations have; change it there")
+	p.skip(titled(t)+" has one value at most", "the ontology says how many values its relations have, change it there")
 }
 
 // dropFunctional removes the statements that a relation of the registry leads to one thing at most, which as a rule

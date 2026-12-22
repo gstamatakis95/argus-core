@@ -74,7 +74,7 @@ func pyReprList(xs []string) string {
 }
 
 // narrow gives the fact's entities the class the property requires when they hold an ancestor of it (unless a
-// person fixed their type), so the fact is available instead of held; true when it did.
+// person fixed their type), so the fact is available instead of held, true when it did.
 func (pp *Population) narrow(ctx context.Context, p *registry.PropertyDef, sid, oid string) (bool, error) {
 	pairs := [][2]string{{sid, p.Domain}}
 	if p.Kind == "object" {
@@ -103,7 +103,7 @@ func (pp *Population) classOf(id string) string {
 }
 
 // timeQualifier tells whether a date read as a date property's value only says when another fact held ("on
-// Scale since 12 April 2026"); a sentence with the property's own word ("expires on ...") states the value.
+// Scale since 12 April 2026"), a sentence with the property's own word ("expires on ...") states the value.
 func (pp *Population) timeQualifier(dx *DocExtraction, f *RawFact, p *registry.PropertyDef, lit, norm string) bool {
 	h := knowledge.Resolve(f.Quote, dx.Date)
 	if !h.Found() {
@@ -376,7 +376,7 @@ func (pp *Population) readTime(dx *DocExtraction, f *RawFact, p *registry.Proper
 	return pp.rulesTime(f, day, lit)
 }
 
-// rulesTime is the valid interval the rules read in the quote; a denial starts on the stated day.
+// rulesTime is the valid interval the rules read in the quote. A denial starts on the stated day.
 func (pp *Population) rulesTime(f *RawFact, day, lit string) (string, string, map[string]any) {
 	h := knowledge.Resolve(f.Quote, day, lit, f.Value, f.Object)
 	if !h.Found() {
@@ -401,7 +401,7 @@ func (pp *Population) rulesTime(f *RawFact, day, lit string) (string, string, ma
 	return vf, h.ValidTo, info
 }
 
-// backendTime is the valid interval the backend read; a denial starts on the stated day and has no end of its own.
+// backendTime is the valid interval the backend read. A denial starts on the stated day and has no end of its own.
 func (pp *Population) backendTime(f *RawFact, day string) (string, string, map[string]any) {
 	pp.inc("time_from_backend", 1)
 	rule := "backend"

@@ -1,6 +1,6 @@
 // The explicit alignment of evals/align.py between a predicted and a gold artefact. Schema elements are matched
 // one to one by a maximum-weight assignment over alpha x lexical + (1 - alpha) x Jaccard of their gold-linked
-// extensions (the lexical term alone when both are empty); relations may match backwards. Predicted entities
+// extensions (the lexical term alone when both are empty). Relations may match backwards. Predicted entities
 // are linked to gold ones by mention-span overlap, whatever their types.
 
 package pipeline
@@ -202,7 +202,7 @@ type MentionPair struct {
 }
 
 // linkEntities links predicted to gold entities by mention-span overlap (at least half), type-blind, by
-// majority vote; entities never seen as a stored mention fall back to exact name equality.
+// majority vote. Entities never seen as a stored mention fall back to exact name equality.
 func linkEntities(pred, gold []*Mention, predNames map[string]string, goldNames []Pair, predOrder []string) (
 	map[string]string, []MentionPair) {
 	byDoc := map[string][]*Mention{}

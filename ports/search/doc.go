@@ -12,7 +12,7 @@ import (
 // Doc is one projected document.
 type Doc map[string]any
 
-// Str reads a field as a string; nil and missing are empty.
+// Str reads a field as a string, nil and missing are empty.
 func (d Doc) Str(k string) string {
 	switch v := d[k].(type) {
 	case nil:

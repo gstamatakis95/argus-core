@@ -200,7 +200,7 @@ func New() *Ontology {
 	return &Ontology{Classes: map[string]*ClassDef{}, Properties: map[string]*PropertyDef{}}
 }
 
-// Copy deep-copies the ontology; the copy may be changed.
+// Copy deep-copies the ontology. The copy may be changed.
 func (o *Ontology) Copy() *Ontology {
 	out := New()
 	out.Version, out.Seq = o.Version, o.Seq

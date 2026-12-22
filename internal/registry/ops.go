@@ -16,7 +16,7 @@ import (
 // Op is one operation: {"op": kind, ...fields}.
 type Op = map[string]any
 
-// MajorOps, MinorOps: what an op bumps; anything else is a patch.
+// MajorOps, MinorOps: what an op bumps, anything else is a patch.
 var (
 	MajorOps = map[string]bool{"merge": true, "split": true, "deprecate": true, "set_domain_range": true}
 	MinorOps = map[string]bool{"add_class": true, "add_property": true, "set_parent": true, "set_cardinality": true,
@@ -251,7 +251,7 @@ func init() {
 		"set_disjoint": opSetDisjoint, "set_key": opSetKey, "lock": opLock, "unlock": opUnlock}
 }
 
-// Apply applies one op in place and returns its inverse (a _restore op). author is agent, human or seed; agents
+// Apply applies one op in place and returns its inverse (a _restore op). author is agent, human or seed. Agents
 // cannot modify locked elements, and a person's edit locks what it touches. An ontology read from the store is
 // shared by everyone who reads it, so ops go on a Copy.
 func (o *Ontology) Apply(op Op, author string) (Op, error) {
@@ -479,7 +479,7 @@ func checkRange(o *Ontology, op Op, pk string) error {
 	return nil
 }
 
-// opRename relabels an element; the old label becomes an alias.
+// opRename relabels an element. The old label becomes an alias.
 func opRename(o *Ontology, c *opCtx) error {
 	el, err := o.needEl(c.op["target"], "any", true)
 	if err != nil {
@@ -716,7 +716,7 @@ func (o *Ontology) repointToParent(src *ClassDef) error {
 			continue
 		}
 		if src.Parent == nil {
-			return opErr("invalid", "property %s references root class %s; use keep_source or re-point it first",
+			return opErr("invalid", "property %s references root class %s, use keep_source or re-point it first",
 				p.Label, src.Label)
 		}
 		if p.Domain == src.ID {
@@ -729,7 +729,7 @@ func (o *Ontology) repointToParent(src *ClassDef) error {
 	return nil
 }
 
-// opDeprecate retires an element; with an effective date it stops applying in the world from then.
+// opDeprecate retires an element. With an effective date it stops applying in the world from then.
 func opDeprecate(o *Ontology, c *opCtx) error {
 	el, err := o.needEl(c.op["target"], "any", true)
 	if err != nil {

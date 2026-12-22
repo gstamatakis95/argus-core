@@ -473,7 +473,7 @@ func (r *resolver) excluded(at int) bool {
 	return false
 }
 
-// step reads one time expression; it returns true when it also used the next one (a from-to range).
+// step reads one time expression. It returns true when it also used the next one (a from-to range).
 func (r *resolver) step(i int) bool {
 	m := r.ms[i]
 	if r.excluded(m.start()) {
@@ -507,7 +507,7 @@ func (r *resolver) step(i int) bool {
 }
 
 // cueOf reads the cue before an expression (since, until, from ...), whether the expression is relative and
-// whether a between precedes it; ok is false when the expression gives no time.
+// whether a between precedes it, ok is false when the expression gives no time.
 func (r *resolver) cueOf(m tmatch) (*tmatch, string, string, bool, bool, bool) {
 	before := string(r.text[:m.start()])
 	rel := m.g("ago_n") != "" || m.g("rel") != "" || m.g("word") != "" || m.g("in_n") != "" || m.g("bl_u") != ""

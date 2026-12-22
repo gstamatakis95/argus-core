@@ -273,7 +273,7 @@ func scoreReDocDoc(ps []Pred, g DocTriples, errs []any) (map[Triple]bool, map[mi
 	return hit, miss, errs
 }
 
-// ScoreReDocRED is strict triple F1 at entity level; an inferred inverse that is wrong is the same mistake as its
+// ScoreReDocRED is strict triple F1 at entity level. An inferred inverse that is wrong is the same mistake as its
 // source, counted once through the source.
 func ScoreReDocRED(s *Schema, preds Preds, gold []DocTriples, minConf float64) M {
 	var counts []metrics.Counts

@@ -10,14 +10,14 @@ import { Suggestions } from "./suggestions.js";
 const KIND = { assertion: "Low confidence", audit: "Spot checks", conflict: "Conflicting values", violation: "Breaks a rule", retype: "Class in doubt", lock_conflict: "Clashes with your edits", planned_conflict: "Clashes with a planned change",
   duplicate: "Possible duplicates", contradiction: "Possibly out of date" };
 const KIND_HELP = {
-  assertion: "The agents extracted this but were not sure. It is live; confirm or fix it.",
+  assertion: "The agents extracted this but were not sure. It is live, confirm or fix it.",
   audit: "A random sample of confident facts. Your answers teach the service how far to trust its own confidence.",
   conflict: "Two sources disagree about a value that can only have one.",
   violation: "This fact does not fit the ontology as it now stands.",
   retype: "The same name was seen under two classes.",
   lock_conflict: "The agents wanted to change something you locked. Nothing was changed.",
   planned_conflict: "This works today, but not once a change you planned takes effect. The planned change won, and nothing else was changed.",
-  duplicate: "Two entities that may be the same thing under two names. Strong matches are merged on their own; these need a person.",
+  duplicate: "Two entities that may be the same thing under two names. Strong matches are merged on their own. These need a person.",
   contradiction: "A newer fact seems to end an older one, but the agents could not act on it themselves.",
 };
 const decide = (id, action, extra, done) => act(() => api(`/review/items/${id}/decision`, { method: "POST", body: { action, reviewer: reviewer(), ...extra } }), done);

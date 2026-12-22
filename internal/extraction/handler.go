@@ -147,7 +147,7 @@ func (s *Service) CancelRun(ctx context.Context, r *connect.Request[extractionv1
 	return reply(b.st.Get(ctx, Runs, r.Msg.GetId()))
 }
 
-// WatchRun sends the run's state; runs complete within the call that starts them, so one event closes the stream.
+// WatchRun sends the run's state. Runs complete within the call that starts them, so one event closes the stream.
 func (s *Service) WatchRun(ctx context.Context, r *connect.Request[extractionv1.GetRunRequest],
 	stream *connect.ServerStream[extractionv1.RunEvent]) error {
 	_, row, err := s.getRun(ctx, r.Msg.GetScope(), r.Msg.GetId())

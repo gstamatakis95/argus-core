@@ -192,7 +192,7 @@ func (k *Knowledge) liveFacts(ctx context.Context, c *conv, where expr.Expr) ([]
 	return c.facts(ctx, holding(ctx, rows))
 }
 
-// holding keeps the rows true at the viewed valid time; all of them when none is viewed.
+// holding keeps the rows true at the viewed valid time. All of them when none is viewed.
 func holding(ctx context.Context, rows []store.Row) []store.Row {
 	v := store.ViewOf(ctx)
 	if v == nil || v.ValidAt == "" {
@@ -272,7 +272,7 @@ func matchesName(e store.Row, q string) bool {
 	return false
 }
 
-// ListFacts lists live facts by subject, property and review tag; asking for REJECTED lists the rejected ones.
+// ListFacts lists live facts by subject, property and review tag. Asking for REJECTED lists the rejected ones.
 func (h *Handler) ListFacts(ctx context.Context, r *connect.Request[knowledgev1.ListFactsRequest]) (
 	*connect.Response[knowledgev1.ListFactsResponse], error) {
 	k, ctx, err := h.at(ctx, r.Msg.GetScope(), r.Msg.GetAt())

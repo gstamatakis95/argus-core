@@ -65,7 +65,7 @@ func addClassOp(m []string) registry.Op {
 	return registry.Op{"op": "add_class", "label": m[1], "parent": parent}
 }
 
-// curate parses simple edit commands; labels are resolved to ids by the caller.
+// curate parses simple edit commands, labels are resolved to ids by the caller.
 func curate(message string) []registry.Op {
 	var ops []registry.Op
 	for _, part := range curateParts.Split(message, -1) {
@@ -144,7 +144,7 @@ func orAny(xs []any) []any {
 // curatorFields are the op fields that name an element.
 var curatorFields = []string{"target", "source", "parent", "a", "b", "domain"}
 
-// resolveDraft turns labels into ids and gives new classes an id; an op naming an unknown element is dropped.
+// resolveDraft turns labels into ids and gives new classes an id. An op naming an unknown element is dropped.
 func resolveDraft(o *registry.Ontology, ops []registry.Op) ([]registry.Op, []any) {
 	var draft []registry.Op
 	var problems []any

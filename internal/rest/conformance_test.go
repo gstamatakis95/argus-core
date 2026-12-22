@@ -1,6 +1,6 @@
 // The language-neutral conformance cases (contracts/conformance/<domain>/cases.json), run against the REST API on a
 // fresh database: ids become <id:N> by first appearance, timestamps <ts>, JSON compares as maps and every other body
-// byte for byte. With ARGUS_UPDATE_CONTRACTS=1 the answers are recorded instead; review the diff.
+// byte for byte. With ARGUS_UPDATE_CONTRACTS=1 the answers are recorded instead, review the diff.
 
 package rest
 

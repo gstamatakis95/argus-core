@@ -56,7 +56,7 @@ func (s ProviderServer) Generate(ctx context.Context, r *connect.Request[gateway
 	return connect.NewResponse(out), nil
 }
 
-// Stream answers a chat request as events; a provider that cannot stream answers once.
+// Stream answers a chat request as events. A provider that cannot stream answers once.
 func (s ProviderServer) Stream(ctx context.Context, r *connect.Request[gatewayv1.GenerateRequest],
 	st *connect.ServerStream[gatewayv1.StreamEvent]) error {
 	if sp, ok := s.Provider.(port.Streamer); ok {

@@ -34,7 +34,7 @@ func (r *Review) Views(ctx context.Context, actor string) ([]store.Row, error) {
 	return out, nil
 }
 
-// SaveView keeps a view; empty query values and the offset are left out.
+// SaveView keeps a view. Empty query values and the offset are left out.
 func (r *Review) SaveView(ctx context.Context, name, view string, query map[string]any, shared bool,
 	actor string) (string, error) {
 	if strings.TrimSpace(name) == "" {
@@ -51,7 +51,7 @@ func (r *Review) SaveView(ctx context.Context, name, view string, query map[stri
 		"owner": actor, "shared": shared})
 }
 
-// DeleteView deletes a view; only its owner or a steward may.
+// DeleteView deletes a view. Only its owner or a steward may.
 func (r *Review) DeleteView(ctx context.Context, id, actor string, steward bool) error {
 	v, err := r.st.Get(ctx, SavedViews, id)
 	if err != nil {

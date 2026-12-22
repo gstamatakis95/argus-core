@@ -1,6 +1,6 @@
 // Package owl reads an OWL 2 ontology from its RDF form into terms and statements the reasoner understands. Terms are
 // named by their IRI. An axiom that cannot be written as a statement is listed with the reason, never dropped in
-// silence; annotations other than labels, definitions and synonyms are only counted.
+// silence. Annotations other than labels, definitions and synonyms are only counted.
 package owl
 
 import (

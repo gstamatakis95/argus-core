@@ -216,7 +216,7 @@ func Ground(text string, ex *Extraction) (*Extraction, int) {
 	return out, dropped
 }
 
-// locate checks that a fact's quote is in the text and repairs its span; false when it is not there.
+// locate checks that a fact's quote is in the text and repairs its span, false when it is not there.
 func locate(text, ntext string, n int, f *RawFact) bool {
 	q := pyStrip(f.Quote)
 	if q == "" {

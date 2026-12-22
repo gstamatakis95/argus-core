@@ -1,6 +1,6 @@
 // Review tags set by hand (review.tag), a person's direct schema edits (review.human_ops) and how a decision on
 // a schema op carries over to the tag of the element it is about (review._tag_op). ACCEPTED locks a target
-// against later agent runs; REJECTED takes it out of the live view.
+// against later agent runs. REJECTED takes it out of the live view.
 
 package review
 
@@ -26,8 +26,8 @@ func elementOf(o *registry.Ontology, id string) (string, string, bool) {
 	return "", "", false
 }
 
-// Tag sets a review tag by hand. On a fact, ACCEPTED commits and REJECTED rejects it; on an entity ACCEPTED locks
-// it and REJECTED sets it aside; on a class or property ACCEPTED locks it and REJECTED deprecates it.
+// Tag sets a review tag by hand. On a fact, ACCEPTED commits and REJECTED rejects it. On an entity ACCEPTED locks
+// it and REJECTED sets it aside. On a class or property ACCEPTED locks it and REJECTED deprecates it.
 func (r *Review) Tag(ctx context.Context, kind, id, tag, reviewer string) (map[string]any, error) {
 	telemetry.Count("argus.review.decisions", 1, map[string]string{"kind": kind,
 		"action": "tag:" + strings.ToLower(tag)})
@@ -105,7 +105,7 @@ func (r *Review) tagFact(ctx context.Context, id, tag, reviewer string) error {
 	return err
 }
 
-// tagElement tags a class or property; a rejection deprecates it and returns what that change did.
+// tagElement tags a class or property. A rejection deprecates it and returns what that change did.
 func (r *Review) tagElement(ctx context.Context, kind, id, tag, reviewer string) (map[string]any, error) {
 	if err := r.needSchema(); err != nil {
 		return nil, err
@@ -143,7 +143,7 @@ type TagFailed struct {
 	Error string
 }
 
-// TagMany tags many targets; each succeeds or fails on its own.
+// TagMany tags many targets. Each succeeds or fails on its own.
 func (r *Review) TagMany(ctx context.Context, targets []TagTarget, tag, reviewer string) (int, []TagFailed, error) {
 	done := 0
 	var failed []TagFailed
@@ -160,7 +160,7 @@ func (r *Review) TagMany(ctx context.Context, targets []TagTarget, tag, reviewer
 	return done, failed, nil
 }
 
-// HumanOps applies a person's schema edits at once as an accepted change set; what they touch is locked, and
+// HumanOps applies a person's schema edits at once as an accepted change set. What they touch is locked, and
 // structure edits also steer later discovery runs (force_parent, forbid_type and forbid_property rules).
 func (r *Review) HumanOps(ctx context.Context, ops []registry.Op, reviewer, rationale string) (map[string]any,
 	error) {

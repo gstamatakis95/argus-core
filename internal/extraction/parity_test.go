@@ -1,5 +1,5 @@
-// Parity with the Python version (docs/23): testdata/parity.json.gz holds what its heuristic pipeline did on the
-// saas_support gold corpus. These tests replay the same documents through the Go code
+// Parity with the Python version (docs/archive/23): testdata/parity.json.gz holds what its heuristic pipeline did on
+// the saas_support gold corpus. These tests replay the same documents through the Go code
 // and compare what each step produced.
 
 package extraction

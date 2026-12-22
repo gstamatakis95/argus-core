@@ -90,7 +90,7 @@ func (s *Store) History(ctx context.Context, kind, id string) ([]Row, error) {
 	return out, nil
 }
 
-// Window bounds a range scan; empty bounds do not restrict.
+// Window bounds a range scan, empty bounds do not restrict.
 type Window struct {
 	Kind      string
 	ValidFrom string

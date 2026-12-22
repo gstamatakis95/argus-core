@@ -19,6 +19,7 @@ The workbench is the web UI. Everything on it is live data, and every fix goes t
 | Inbox | What waits for you: handed to you, yours to look after, or a talk you are in |
 | Proposals | Changes to the ontology that people discuss before they apply them |
 | Discussions | Every conversation about a kind, a thing or a fact |
+| Automations | [Rules](automations.md) that act when the graph changes, and what they did |
 | Timeline | The graph on another day |
 | Time | What differs between two days |
 | Alerts | What changed among the things you watch |

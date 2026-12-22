@@ -34,7 +34,7 @@ func CacheDir() string {
 	return filepath.Join(home, ".cache", "argus-bench")
 }
 
-// Download fetches a URL; a variable so that nothing in the tests can reach the network.
+// Download fetches a URL. A variable so that nothing in the tests can reach the network.
 var Download = func(ctx context.Context, url string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 180*time.Second)
 	defer cancel()

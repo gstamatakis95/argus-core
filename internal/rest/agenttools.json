@@ -1,6 +1,6 @@
 [
  {
-  "description": "Everything known about one entity: a summary whose sentences cite source quotes, then its facts, their status\nand the source quotes that support them. Each fact carries valid_from / valid_to. With valid_at only the facts\nthat held on that day are returned; with tx_at, what we believed at that instant.",
+  "description": "Everything known about one entity: a summary whose sentences cite source quotes, then its facts, their status\nand the source quotes that support them. Each fact carries valid_from / valid_to. With valid_at only the facts\nthat held on that day are returned. With tx_at, what we believed at that instant.",
   "input_schema": {
    "properties": {
     "entity_id": {

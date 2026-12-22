@@ -1,5 +1,5 @@
 // Proposals: a schema change put up for discussion before anyone applies it. Direct edits stay possible for
-// stewards; a proposal is for the change that deserves a second opinion, and for people who may not edit.
+// stewards. A proposal is for the change that deserves a second opinion, and for people who may not edit.
 import { html, useState, useEffect, api, act, useData, Loading, ClassSelect, href, go, plural, when, toast } from "./ui.js";
 import { useTeam, Avatar, Person, Discussion } from "./team.js";
 
@@ -102,7 +102,7 @@ function Detail({ id }) {
       ${p.preview.lines.map(l => html`<div class="row" style="padding:4px 0;border-bottom:1px solid var(--line-2)"><span class="grow">${l.text}</span>${!l.applies && html`<span class="tag flag">no longer applies</span>`}</div>`)}
       ${open && html`<div style="margin-top:14px"><h3 style="margin-bottom:6px">What it would do now</h3><${DiffLines} d=${p.preview.diff} names=${p.preview.names}/>
         <p class="help" style="margin-top:8px">${p.preview.impact.entities || p.preview.impact.facts ? `Touches what ${plural(p.preview.impact.entities, "entity", "entities")} and ${plural(p.preview.impact.facts, "fact")} use. ` : "No existing entity or fact is affected. "}
-          ${p.moved_on ? "The ontology has changed since this was written; the preview is against the current version. " : ""}${broken ? `${plural(broken, "change")} can no longer be applied and would be skipped. ` : ""}
+          ${p.moved_on ? "The ontology has changed since this was written. The preview is against the current version. " : ""}${broken ? `${plural(broken, "change")} can no longer be applied and would be skipped. ` : ""}
           ${p.preview.locked.length ? `Locked by a person: ${p.preview.locked.join(", ")}.` : ""}</p></div>`}
       <div class="row" style="margin:16px 0 6px"><h3 class="grow">Where people stand</h3></div>
       <div class="row">${p.votes.map(v => html`<span class="vote ${v.vote}"><${Avatar} name=${v.member} size=${20}/>${v.member} ${v.vote === "approve" ? "is in favour" : "asks for changes"}</span>`)}
@@ -121,10 +121,10 @@ function Detail({ id }) {
 export function ProposalsView({ id, query, graph }) {
   const status = query.status || "";
   const state = useData(() => api("/ui/team/proposals"), []);
-  if (id === "new") return html`<div><div class="page-head"><div><h1>Propose a change</h1><p class="lede">Put a change to the ontology in front of the team before it happens. You see exactly what it would do; a steward applies it once people agree.</p></div></div>
+  if (id === "new") return html`<div><div class="page-head"><div><h1>Propose a change</h1><p class="lede">Put a change to the ontology in front of the team before it happens. You see exactly what it would do. A steward applies it once people agree.</p></div></div>
     <${Composer} graph=${graph} query=${query}/></div>`;
   return html`<div>
-    <div class="page-head"><div><h1>Proposals</h1><p class="lede">Schema changes put up for discussion. The ontology keeps working as it is while people talk; an applied proposal becomes a new version.</p></div>
+    <div class="page-head"><div><h1>Proposals</h1><p class="lede">Schema changes put up for discussion. The ontology keeps working as it is while people talk. An applied proposal becomes a new version.</p></div>
       <span class="grow"></span><a class="btn primary" href=${href("proposals", "new")}>Propose a change</a></div>
     <${Loading} state=${state}>${all => { const list = all.filter(p => !status || p.status === status), cur = id || (list[0] && list[0].id), n = s => all.filter(p => p.status === s).length;
       return html`<div><div class="toolbar"><div class="seg"><button aria-pressed=${!status} onClick=${() => go("proposals")}>All<span class="n">${all.length}</span></button>

@@ -2,7 +2,7 @@
 // HTTP handler (gRPC, gRPC-Web, Connect JSON, the REST API, the workbench and MCP), with the work that goes on
 // beside it. cmd/argus is this package with core's defaults. A platform embeds it and plugs in where search
 // documents and files live (ports/search, ports/blob), who may call (ports/access) and what it sends to its
-// telemetry (ports/telemetry); everything else is core's.
+// telemetry (ports/telemetry). Everything else is core's.
 package server
 
 import (
@@ -27,10 +27,11 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/documents"
 	"github.com/gstamatakis95/argus-core/ports/jobs"
 	"github.com/gstamatakis95/argus-core/ports/search"
+	"github.com/gstamatakis95/argus-core/ports/secrets"
 	"github.com/gstamatakis95/argus-core/workbench"
 )
 
-// Options are the choices of one process; the zero value of each is core's default.
+// Options are the choices of one process. The zero value of each is core's default.
 type Options struct {
 	// DatabaseURL is the Postgres database every domain has a schema in (required).
 	DatabaseURL string
@@ -42,6 +43,8 @@ type Options struct {
 	Index search.Index
 	// Documents is the store that facts are read from (core's own, where files dropped on the workbench go).
 	Documents documents.Store
+	// Secrets keeps the secrets of the places rules reach (sealed in the database with ARGUS_SECRETS_KEY).
+	Secrets secrets.Store
 	// Blobs holds dropped files until they are read (ARGUS_BLOB_DIR).
 	Blobs blob.Store
 	// Static is the workbench (the copy built into the binary).
@@ -71,7 +74,7 @@ type Server struct {
 // Open opens every domain, applying pending migrations.
 func Open(ctx context.Context, o Options) (*Server, error) {
 	d, err := rest.Open(ctx, rest.Options{URL: o.DatabaseURL, SettingsTTL: o.SettingsTTL, Blobs: o.Blobs,
-		Documents: o.Documents, Index: o.Index})
+		Documents: o.Documents, Index: o.Index, Secrets: o.Secrets})
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +174,7 @@ func (s *Server) Relay(ctx context.Context, every time.Duration) error {
 	return s.d.Search.Relay(ctx, every)
 }
 
-// RelayOnce refreshes every scope once; it returns how many documents were rewritten and the longest lag left.
+// RelayOnce refreshes every scope once. It returns how many documents were rewritten and the longest lag left.
 func (s *Server) RelayOnce(ctx context.Context) (int, float64, error) {
 	return s.d.Search.RelayOnce(ctx)
 }

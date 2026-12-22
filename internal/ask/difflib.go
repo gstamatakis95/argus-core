@@ -100,7 +100,7 @@ func seqRatio(a, b string) float64 {
 }
 
 // closeMatch is difflib.get_close_matches(word, options, n=1, cutoff): the option with the highest ratio at or
-// above the cutoff, the greater string on a tie; false when none reaches it.
+// above the cutoff, the greater string on a tie, false when none reaches it.
 func closeMatch(word string, options []string, cutoff float64) (string, bool) {
 	best, bestR, found := "", 0.0, false
 	for _, x := range options {
