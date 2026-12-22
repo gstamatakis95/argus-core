@@ -1,5 +1,6 @@
 // The access actions of AlertsService: reading and following one's own alerts is workspace.read. Keeping a fact
-// that ended changes the knowledge graph, so it is review.decide.
+// that ended changes the knowledge graph, so it is review.decide. So does Scan ask for that right when a call moves its
+// clock or replays the log (mayMove).
 
 package alerts
 

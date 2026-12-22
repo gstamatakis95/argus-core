@@ -182,9 +182,12 @@ func (a *Asker) factsAsOf(ctx context.Context, in args, _ *commonv1.Models) (any
 	if err != nil {
 		return nil, err
 	}
-	sid := in.str("subject_id")
-	items, total, err := a.B.Explorer().Facts(vctx, search.FactQuery{Q: in.str("query"),
-		PropertyID: in.str("property_id"), EntityID: sid, Limit: clamp(in.num("limit", 30), 1, 200)})
+	sid, limit := in.str("subject_id"), clamp(in.num("limit", 30), 1, 200)
+	q := search.FactQuery{Q: in.str("query"), PropertyID: in.str("property_id"), EntityID: sid, Limit: limit}
+	if sid != "" {
+		q.Limit = 0
+	}
+	items, total, err := a.B.Explorer().Facts(vctx, q)
 	if err != nil {
 		return nil, err
 	}
@@ -207,6 +210,7 @@ func (a *Asker) factsAsOf(ctx context.Context, in args, _ *commonv1.Models) (any
 	}
 	if sid != "" {
 		total = len(out)
+		out = out[:min(limit, len(out))]
 	}
 	return map[string]any{"total": total, "valid_at": nullable(in.str("valid_at")), "tx_at": nullable(in.str("tx_at")),
 		"items": out}, nil

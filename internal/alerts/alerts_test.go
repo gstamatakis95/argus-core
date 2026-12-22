@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -174,8 +175,10 @@ func TestEndDatesWarnAheadThenCloseTheFact(t *testing.T) {
 	eq(t, "Maria", len(w.events("Maria")), 0)
 	eq(t, "two days before", w.scan(ScanOptions{Today: dayN(8)}).Alerts, 1)
 	eq(t, "Maria", w.events("Maria"), []string{"expiring|Ends in 2 days: Globex subscribes to Scale"})
-	w.scan(ScanOptions{Today: dayN(11)})
 	fid := store.Str(f, "id")
+	w.al.sh.clock = func() string { return dayN(11) }
+	w.scan(ScanOptions{IfChanged: true})
+	w.al.sh.clock = bitemporal.Today
 	eq(t, "closed", store.Str(must(w.al.fact(w.ctx, fid)), "status"), "superseded")
 	got := w.mine("George", ListQuery{Kind: "expiry"}).Items
 	eq(t, "expiry", []string{store.Str(got[0], "event"), store.Str(got[1], "event")}, []string{"expired", "expiring"})

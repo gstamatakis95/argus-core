@@ -5,9 +5,9 @@ package alerts
 
 import (
 	"context"
+	"slices"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -48,16 +48,17 @@ func (a *Alerts) conflicts(ctx context.Context, l *look) ([]*event, error) {
 	return out, nil
 }
 
-// openConflicts counts the open contradiction items, part of what tells whether anything changed.
-func (a *Alerts) openConflicts(ctx context.Context) (int, error) {
+// openConflicts lists the ids of the open contradiction items, part of what tells whether anything changed.
+func (a *Alerts) openConflicts(ctx context.Context) ([]string, error) {
 	items, err := a.k.Review().Items(ctx, "contradiction")
-	n := 0
+	ids := []string{}
 	for _, it := range items {
 		if it.Status == "open" {
-			n++
+			ids = append(ids, it.ID)
 		}
 	}
-	return n, err
+	slices.Sort(ids)
+	return ids, err
 }
 
 // fact reads a fact by id, nil when there is none.
@@ -68,12 +69,9 @@ func (a *Alerts) fact(ctx context.Context, id string) (store.Row, error) {
 	return a.k.Store().Get(ctx, knowledge.Assertions, id)
 }
 
-// expiries closes the committed facts whose end passed (the graph still showed them as current) and warns about
-// the ones that end within MaxSoon days.
+// expiries finds the committed facts whose end passed, which closeEnded closes once the alerts are out, and warns
+// about the ones that end within MaxSoon days. It notes the next end in l.
 func (a *Alerts) expiries(ctx context.Context, l *look, today string) ([]*event, error) {
-	if today == "" {
-		today = bitemporal.Today()
-	}
 	rows, err := a.k.Store().Rows(ctx, knowledge.Assertions, store.Query{Where: expr.And(
 		expr.Eq("status", "committed"), expr.NotNull("valid_to")), Order: []expr.Order{expr.Asc("created_at"),
 		expr.Asc("id")}})
@@ -88,9 +86,6 @@ func (a *Alerts) expiries(ctx context.Context, l *look, today string) ([]*event,
 		id, vt := store.Str(f, "id"), store.Str(f, "valid_to")
 		key := id + ":" + vt
 		if vt <= today {
-			if err := a.k.Expire(ctx, id, vt, author, ExpiredReason); err != nil {
-				return nil, err
-			}
 			closed := store.Copy(f)
 			closed["status"] = "superseded"
 			ev, err := a.mkEvent(ctx, "expired", evIn{fact: closed, key: key}, l)
@@ -99,6 +94,9 @@ func (a *Alerts) expiries(ctx context.Context, l *look, today string) ([]*event,
 			}
 			out = append(out, ev)
 			continue
+		}
+		if l.due == "" || vt < l.due {
+			l.due = vt
 		}
 		days := int(dayOf(vt).Sub(dayOf(today)).Hours() / 24)
 		if days <= MaxSoon {
@@ -110,6 +108,28 @@ func (a *Alerts) expiries(ctx context.Context, l *look, today string) ([]*event,
 		}
 	}
 	return out, nil
+}
+
+// closeEnded closes the facts whose end passed, which the graph still showed as current. One that was changed since it
+// was read is left to the next scan.
+func (a *Alerts) closeEnded(ctx context.Context, events []*event) error {
+	for _, ev := range events {
+		if ev.Event != "expired" {
+			continue
+		}
+		f, err := a.fact(ctx, ev.FactID)
+		if err != nil {
+			return err
+		}
+		vt := store.Str(ev.fact, "valid_to")
+		if store.Str(f, "status") != "committed" || store.Str(f, "valid_to") != vt {
+			continue
+		}
+		if err := a.k.Expire(ctx, ev.FactID, vt, author, ExpiredReason); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // tidy makes one alert of each thing that happened. A fact that arrives as the other half of a change, a denial

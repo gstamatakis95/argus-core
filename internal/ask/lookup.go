@@ -786,6 +786,31 @@ func (r *run) lookup() (map[string]any, error) {
 	return r.finish()
 }
 
+// settles tells whether a fact is about everything the question asks: each name, property, class and other word of the
+// question is found in it. Only then does it say yes or no.
+func (r *run) settles(f Fact) bool {
+	words, ends := factWords(f), endIDs(f)
+	if r.relaxed || (len(r.pids) > 0 && !r.pids[s(prop(f)["id"])]) {
+		return false
+	}
+	for _, w := range r.u.unread {
+		if !words[w] {
+			return false
+		}
+	}
+	for _, e := range r.u.Entities {
+		if !ends[s(e["id"])] {
+			return false
+		}
+	}
+	for _, c := range r.u.Classes {
+		if !r.o.IsA(s(subj(f)["class_id"]), s(c["id"])) && !r.o.IsA(s(obj(f)["class_id"]), s(c["id"])) {
+			return false
+		}
+	}
+	return len(r.u.Ambiguous) == 0
+}
+
 // single answers with one fact, and how long it held.
 func (r *run) single(f Fact) {
 	lead := strings.TrimLeft(r.scope, ", ")
@@ -795,7 +820,7 @@ func (r *run) single(f Fact) {
 	sn := Sentence(f, r.past)
 	yn := ""
 	st := s(f["assertion_status"])
-	if r.u.YesNo && (st == "asserted" || st == "negated" || f["assertion_status"] == nil) {
+	if r.u.YesNo && r.settles(f) && (st == "asserted" || st == "negated" || f["assertion_status"] == nil) {
 		yn = "Yes. "
 		if st == "negated" {
 			yn = "No. "

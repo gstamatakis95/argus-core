@@ -359,10 +359,21 @@ func (s *Service) vacant(ctx context.Context, sc scope.Scope) error {
 		return err
 	}
 	for _, n := range list {
-		if n.Name == sc.Namespace && n.State == Failed {
+		if n.Name == sc.Namespace && n.leftover() {
 			return nil
 		}
 	}
+	return s.unused(ctx, sc)
+}
+
+// leftover tells whether what a namespace holds is what a failed clone copied. A clone that failed before its first
+// attempt copied nothing.
+func (n Namespace) leftover() bool {
+	return n.State == Failed && n.Attempt != ""
+}
+
+// unused refuses a namespace that holds something.
+func (s *Service) unused(ctx context.Context, sc scope.Scope) error {
 	at, err := s.first(ctx, sc)
 	if err == nil && at != "" {
 		err = refuse(ErrTaken, "%s already has content: choose a new name", sc.Namespace)
@@ -391,6 +402,9 @@ func (s *Service) reserve(ctx context.Context, from scope.Scope, targets []Targe
 			}
 			out[i] = Namespace{Name: t.Name, Title: t.Title, CreatedAt: store.Now(), State: Cloning,
 				ClonedFrom: from.Namespace, AsOf: t.AsOf, ClonedBy: by}
+			if old.leftover() {
+				out[i].Attempt = old.Attempt
+			}
 		}
 		for i, t := range targets {
 			raw, err := json.Marshal(payload{From: from.Namespace, AsOf: t.AsOf})
@@ -408,16 +422,48 @@ func (s *Service) reserve(ctx context.Context, from scope.Scope, targets []Targe
 	return out, err
 }
 
-// Copy is the handler of clone jobs. It does nothing when the namespace is no longer this job's to fill, so a job that
-// runs twice never replaces what people did in a clone that was ready.
-func (s *Service) Copy(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
+// untouched refuses to start filling a namespace that somebody put something in after its clone was asked for. Once an
+// attempt began, what is there is the clone's own.
+func (s *Service) untouched(ctx context.Context, j jobs.Job) error {
+	list, err := s.List(ctx, j.Scope.Tenant)
+	if err != nil {
+		return err
+	}
+	for _, n := range list {
+		if n.Name != j.Scope.Namespace || n.State != Cloning || n.Job != j.ID || n.Attempt != "" {
+			continue
+		}
+		err := s.unused(ctx, j.Scope)
+		if errors.Is(err, ErrTaken) {
+			return jobs.Fatal(err)
+		}
+		return err
+	}
+	return nil
+}
+
+// source reads what a clone job copies: the scope and the moment.
+func source(j jobs.Job) (scope.Scope, string, error) {
 	var p payload
 	if err := json.Unmarshal(j.Payload, &p); err != nil {
-		return nil, jobs.Fatal(err)
+		return scope.Scope{}, "", jobs.Fatal(err)
 	}
 	from, err := scope.New(j.Scope.Tenant, p.From)
 	if err != nil || p.AsOf == "" || j.Scope.Namespace == scope.DefaultNamespace || from == j.Scope {
-		return nil, jobs.Fatal(errors.New("a clone needs a source, a moment and a target of its own"))
+		return from, "", jobs.Fatal(errors.New("a clone needs a source, a moment and a target of its own"))
+	}
+	return from, p.AsOf, nil
+}
+
+// Copy is the handler of clone jobs. It does nothing when the namespace is no longer this job's to fill, so a job that
+// runs twice never replaces what people did in a clone that was ready.
+func (s *Service) Copy(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
+	from, asOf, err := source(j)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.untouched(ctx, j); err != nil {
+		return nil, err
 	}
 	attempt := textutil.NewID("try")
 	mine, err := s.mark(ctx, j, func(n *Namespace) bool { n.Attempt = attempt; return true })
@@ -426,7 +472,7 @@ func (s *Service) Copy(ctx context.Context, j jobs.Job) (json.RawMessage, error)
 	}
 	start, copied := time.Now(), map[string]map[string]int{}
 	for _, l := range s.Layers {
-		if copied[l.Name], err = l.Clone(ctx, from, j.Scope, p.AsOf); err != nil {
+		if copied[l.Name], err = l.Clone(ctx, from, j.Scope, asOf); err != nil {
 			return nil, err
 		}
 	}

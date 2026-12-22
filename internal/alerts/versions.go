@@ -4,11 +4,14 @@
 package alerts
 
 import (
+	"cmp"
 	"context"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -24,43 +27,99 @@ func (a *Alerts) newest(ctx context.Context) (string, error) {
 	return s, nil
 }
 
-// fromLog reads the versions after the cursor (since, else where the last scan stopped) and turns them into
-// events. The first scan ever only sets the cursor: what is already there is the baseline, not news.
-func (a *Alerts) fromLog(ctx context.Context, l *look, since string) ([]*event, error) {
+// logPage is how many versions one read of the log returns.
+var logPage = 2000
+
+// bookmark is the newest transaction time of the log, taken while no write is under way: whatever is written later,
+// by any process, carries a later time.
+func (a *Alerts) bookmark(ctx context.Context) (string, error) {
 	var newest string
 	err := a.k.Store().Settled(ctx, func(ctx context.Context) (err error) {
 		newest, err = a.newest(ctx)
 		return err
 	})
+	return newest, err
+}
+
+// fromLog reads the versions after the cursor (since, else where the last scan stopped) up to a bookmark and turns
+// them into events. It also returns the cursor to keep once the events are delivered, nil to leave it. The first scan
+// ever only sets the cursor: what is already there is the baseline, not news.
+func (a *Alerts) fromLog(ctx context.Context, l *look, since string) ([]*event, *string, error) {
+	mark, err := a.bookmark(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	cursor := since
+	cursor, move := since, (*string)(nil)
 	if since == "" {
 		v, err := a.st.KVGet(ctx, cursorKey, nil)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if v == nil {
-			return nil, a.st.KVSet(ctx, cursorKey, newest)
+			return nil, &mark, nil
 		}
-		cursor, _ = v.(string)
+		if cursor, _ = v.(string); mark > cursor {
+			move = &mark
+		}
 	}
-	vs := a.k.Store()
-	news, err := vs.RawRows(ctx, store.Versions, store.Query{Where: expr.And(
-		expr.In("kind", "assertions", "entities"), expr.Gt("tx_from", cursor)),
-		Order: []expr.Order{expr.Asc("tx_from"), expr.Asc("vid")}})
+	news, err := a.news(ctx, cursor, mark)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out, err := a.versionEvents(ctx, l, news)
+	return out, move, err
+}
+
+// news reads the versions of facts and entities that began after one transaction time and not after another, in the
+// order of the log. It goes on from the mark of each page, since many versions can share a time.
+func (a *Alerts) news(ctx context.Context, after, upto string) ([]store.Row, error) {
+	if upto == "" {
+		return nil, nil
+	}
+	from, err := following(after)
 	if err != nil {
 		return nil, err
 	}
-	if since == "" && newest != cursor {
-		err = a.st.KVSet(ctx, cursorKey, newest)
+	to, err := following(upto)
+	if err != nil {
+		return nil, err
 	}
-	return out, err
+	var out []store.Row
+	for _, kind := range []string{"assertions", "entities"} {
+		var place store.Mark
+		for {
+			page, err := a.k.Store().LearnedAfter(ctx, place, kind, from, to, logPage)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, page...)
+			if len(page) < logPage {
+				break
+			}
+			place = store.MarkOf(page[len(page)-1])
+		}
+	}
+	slices.SortStableFunc(out, func(x, y store.Row) int {
+		return cmp.Or(strings.Compare(store.Str(x, "tx_from"), store.Str(y, "tx_from")),
+			strings.Compare(store.Str(x, "vid"), store.Str(y, "vid")))
+	})
+	return out, nil
+}
+
+// following is the first transaction time after another, empty for none.
+func following(at string) (string, error) {
+	if at == "" {
+		return "", nil
+	}
+	c, err := bitemporal.Canon(at)
+	if err != nil {
+		return "", invalid("%v", err)
+	}
+	t, err := time.Parse(time.RFC3339Nano, c)
+	if err != nil {
+		return "", invalid("%v", err)
+	}
+	return bitemporal.Micros(t.Add(time.Microsecond)), nil
 }
 
 // versionEvents turns new versions into events.
@@ -217,16 +276,28 @@ func (a *Alerts) fromCommitted(ctx context.Context, f *fv, now string, lg *factL
 
 // edited reads a committed fact that stays committed: a corrected value, or a new end set by a person.
 func (a *Alerts) edited(ctx context.Context, f *fv) ([]*event, error) {
-	for _, k := range []string{"object_id", "value_norm", "property_id", "assertion_status"} {
-		if !reflect.DeepEqual(f.d[k], f.pd[k]) {
-			return a.mk(ctx, f, "corrected", evIn{fact: f.pd, other: f.d})
-		}
+	changed := f.otherObject()
+	for _, k := range []string{"value_norm", "property_id", "assertion_status"} {
+		changed = changed || !reflect.DeepEqual(f.d[k], f.pd[k])
+	}
+	if changed {
+		return a.mk(ctx, f, "corrected", evIn{fact: f.pd, other: f.d})
 	}
 	vt := store.Str(f.d, "valid_to")
 	if vt != "" && vt != store.Str(f.pd, "valid_to") && f.by != "" {
 		return a.mk(ctx, f, "dated", evIn{fact: f.d})
 	}
 	return nil, nil
+}
+
+// otherObject tells whether a fact points at another thing than before. Merging two entities, or taking that back,
+// moves the facts of one to the other and says nothing new about them.
+func (f *fv) otherObject() bool {
+	now, was := store.Str(f.d, "object_id"), store.Str(f.pd, "object_id")
+	if now == was || strings.HasPrefix(store.Str(f.v, "reason"), "undo the merge of ") {
+		return false
+	}
+	return f.l.resolveEntity("entity", now) != f.l.resolveEntity("entity", was)
 }
 
 // sameValue tells whether two facts point at the same object or value.
@@ -257,12 +328,7 @@ func (a *Alerts) ended(ctx context.Context, f *fv, lg *factLog) ([]*event, error
 	if vt != "" && !dayOf(vt).Before(dayOf(store.Str(f.v, "tx_from")).Add(-7*24*time.Hour)) {
 		kind = "expiry"
 	}
-	ev, err := a.mkEvent(ctx, "ended", evIn{fact: d, key: store.Str(d, "id") + ":" + vt,
-		at: store.Str(f.v, "tx_from"), by: f.by, more: map[string]any{"kind": kind}}, f.l)
-	if err != nil {
-		return nil, err
-	}
-	return []*event{ev}, nil
+	return a.mk(ctx, f, "ended", evIn{fact: d, more: map[string]any{"kind": kind}})
 }
 
 // sameOf lists the other facts of the same subject and property.

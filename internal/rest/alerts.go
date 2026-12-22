@@ -42,7 +42,7 @@ func alertErr(err error) error {
 	return err
 }
 
-// alertScan answers POST /ui/team/alerts/scan, today moves the clock for end dates.
+// alertScan answers POST /ui/team/alerts/scan, today moves the clock for end dates, for a curator.
 func (g *API) alertScan(c *call) (any, error) {
 	today := c.q("today", "")
 	if today != "" {
@@ -55,6 +55,11 @@ func (g *API) alertScan(c *call) (any, error) {
 	a, err := g.alertsOf(c)
 	if err != nil {
 		return nil, err
+	}
+	if today != "" {
+		if err := a.MayMove(c.ctx, c.actor()); err != nil {
+			return nil, alertErr(err)
+		}
 	}
 	if store.ViewOf(c.ctx) != nil {
 		return map[string]any{"skipped": "looking at the past"}, nil

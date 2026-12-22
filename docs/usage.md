@@ -18,7 +18,7 @@ argus reap                        # put back jobs whose worker died, end stale u
 argus version                     # print the version
 ```
 
-The workbench has no sign-in on one machine: people choose who they are. `ARGUS_ACCESS=members` asks for a personal access token instead. Every row carries a tenant and a namespace, and the workbench switches namespaces from its header.
+The workbench has no sign-in on one machine: people choose who they are. `ARGUS_ACCESS=members` asks for a personal access token instead. An agent sends it, or the `ARGUS_API_TOKEN` when one is set, as `Authorization: Bearer` to `/mcp`. When `argus serve` is told to stop, it lets running jobs finish for up to 20 seconds. Every row carries a tenant and a namespace, and the workbench switches namespaces from its header.
 
 ## The API by task
 

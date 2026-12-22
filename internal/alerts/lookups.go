@@ -28,6 +28,7 @@ type look struct {
 	tagged   map[string]Tag
 	assigned map[string][]string
 	owners   map[string]string
+	due      string
 }
 
 // base reads the ontology, the entities and the review tags.

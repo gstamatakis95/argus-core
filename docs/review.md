@@ -54,7 +54,7 @@ Watch an entity, a class or a property, and Argus tells you when it changes.
 
 ![A change is sorted by kind, then sent to those who watch, confirmed or own it.](diagrams/alerts.svg)
 
-Each alert shows the old and the new value, the quote behind it, and why you got it. From there you can decide a contradiction, keep a fact that was about to end, or snooze.
+Each alert shows the old and the new value, the quote behind it, and why you got it. From there you can decide a contradiction, keep a fact that was about to end, or snooze. A watch follows its entity when that is merged into another. Merging entities is no change to the facts that name them.
 
 ## Working as a team
 

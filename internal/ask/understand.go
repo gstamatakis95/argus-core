@@ -167,6 +167,7 @@ type Understood struct {
 	Listing    bool
 	YesNo      bool
 	Keywords   []string
+	unread     []string
 }
 
 var (
@@ -212,8 +213,23 @@ func (lx *Lexicon) understand(question string, spans [][2]int, ctxEnts, ctxProps
 			u.Keywords = append(u.Keywords, w.n)
 		}
 	}
+	u.unread = lx.unreadIn(question, free)
 	u.Entities, u.Classes = u.Entities[:min(3, len(u.Entities))], u.Classes[:min(3, len(u.Classes))]
 	return u
+}
+
+// unreadIn are the stems of the words of a question that name nothing the graph knows and are no small words: not a
+// name, a class, a property, a time or a numeric condition.
+func (lx *Lexicon) unreadIn(question string, free []*word) []string {
+	cond := cmpRe.FindStringIndex(question)
+	var out []string
+	for _, w := range free {
+		read := w.used != "" || stopWords[w.n] || lx.vocab[w.s] || (cond != nil && cond[0] <= w.i && w.i < cond[1])
+		if !read {
+			out = append(out, w.s)
+		}
+	}
+	return out
 }
 
 // words splits a question into words, marking those inside a time expression.
@@ -412,7 +428,12 @@ func (lx *Lexicon) readPartial(u *Understood, ids map[string]bool, text string, 
 	for id := range ids {
 		list = append(list, id)
 	}
-	sort.SliceStable(list, func(i, j int) bool { return s(lx.ents[list[i]]["name"]) < s(lx.ents[list[j]]["name"]) })
+	sort.Slice(list, func(i, j int) bool {
+		if a, b := s(lx.ents[list[i]]["name"]), s(lx.ents[list[j]]["name"]); a != b {
+			return a < b
+		}
+		return list[i] < list[j]
+	})
 	switch {
 	case len(list) == 1:
 		e := lx.ents[list[0]]

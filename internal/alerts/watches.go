@@ -125,21 +125,62 @@ func (l *look) resolveEntity(kind, tid string) string {
 	return tid
 }
 
-// requireMember refuses a caller who is not on the team.
-func (a *Alerts) requireMember(ctx context.Context, actor string) error {
+// watchedAs lists the ids a watch on a target may be kept under: its own and those of the entities merged into it.
+func (l *look) watchedAs(kind, tid string) []string {
+	ids := []string{tid}
+	if kind != "entity" {
+		return ids
+	}
+	for id := range l.ents {
+		if id != tid && l.resolveEntity(kind, id) == tid {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// requireMember returns the name of the caller as the team has it, and refuses one who is not on the team.
+func (a *Alerts) requireMember(ctx context.Context, actor string) (string, error) {
 	m, err := memberOf(ctx, a.team, actor)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if m == nil {
-		return forbidden("Choose who you are first: alerts are sent to a person on the team.")
+		return "", forbidden("Choose who you are first: alerts are sent to a person on the team.")
 	}
-	return nil
+	return m.Name, nil
+}
+
+// Person is the name of a caller as the team has it, whatever case and spaces they wrote it with. Somebody who is not
+// on the team keeps their own.
+func (a *Alerts) Person(ctx context.Context, actor string) (string, error) {
+	m, err := memberOf(ctx, a.team, actor)
+	if err != nil || m == nil {
+		return actor, err
+	}
+	return m.Name, nil
+}
+
+// watchOn is a person's watch on a target, nil when there is none. One on the target itself comes before one on an
+// entity that was merged into it.
+func (a *Alerts) watchOn(ctx context.Context, member, kind, tid string, l *look) (store.Row, error) {
+	rows, err := a.st.Rows(ctx, Watches, store.Query{Where: expr.And(expr.Eq("member", member),
+		expr.In("target_id", l.watchedAs(kind, tid)...)), Order: []expr.Order{expr.Asc("created_at"), expr.Asc("id")}})
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	for _, w := range rows {
+		if store.Str(w, "target_id") == tid {
+			return w, nil
+		}
+	}
+	return rows[0], nil
 }
 
 // Watch makes or replaces the caller's watch on a target and returns it with its label.
 func (a *Alerts) Watch(ctx context.Context, actor string, in WatchIn) (store.Row, error) {
-	if err := a.requireMember(ctx, actor); err != nil {
+	actor, err := a.requireMember(ctx, actor)
+	if err != nil {
 		return nil, err
 	}
 	if in.Scope == "" {
@@ -164,17 +205,17 @@ func (a *Alerts) Watch(ctx context.Context, actor string, in WatchIn) (store.Row
 	if in.Scope == "custom" {
 		vals["properties"] = anyStrings(in.Properties)
 	}
-	old, err := a.st.Rows(ctx, Watches, store.Query{Where: expr.And(expr.Eq("member", actor),
-		expr.Eq("target_id", tid))})
+	old, err := a.watchOn(ctx, actor, in.Kind, tid, l)
 	if err != nil {
 		return nil, err
 	}
+	vals["target_id"] = tid
 	var wid string
-	if len(old) > 0 {
-		wid = store.Str(old[0], "id")
+	if old != nil {
+		wid = store.Str(old, "id")
 		_, err = a.st.Update(ctx, Watches, expr.Eq("id", wid), "", vals)
 	} else {
-		vals["member"], vals["target_kind"], vals["target_id"] = actor, in.Kind, tid
+		vals["member"], vals["target_kind"] = actor, in.Kind
 		if wid, err = a.st.Insert(ctx, Watches, vals); err == nil {
 			err = a.team.Event(ctx, "watch", actor, "started watching \u201c"+label+"\u201d", link, tid)
 		}
@@ -324,18 +365,19 @@ func (a *Alerts) Watching(ctx context.Context, actor, kind, tid string) (Watchin
 		return Watching{}, err
 	}
 	tid = l.resolveEntity(kind, tid)
-	rows, err := a.st.Rows(ctx, Watches, store.Query{Where: expr.Eq("target_id", tid),
+	rows, err := a.st.Rows(ctx, Watches, store.Query{Where: expr.In("target_id", l.watchedAs(kind, tid)...),
 		Order: []expr.Order{expr.Asc("created_at")}})
 	if err != nil {
 		return Watching{}, err
 	}
 	out := Watching{Others: []string{}}
 	for _, w := range rows {
-		if m := store.Str(w, "member"); m == actor {
-			out.Watch = w
-		} else {
+		if m := store.Str(w, "member"); m != actor && !slices.Contains(out.Others, m) {
 			out.Others = append(out.Others, m)
 		}
+	}
+	if out.Watch, err = a.watchOn(ctx, actor, kind, tid, l); err != nil {
+		return Watching{}, err
 	}
 	sort.Strings(out.Others)
 	if kind == "entity" || kind == "class" {
