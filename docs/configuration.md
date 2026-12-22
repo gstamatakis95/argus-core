@@ -15,6 +15,7 @@ Every setting is an environment variable, `ARGUS_<NAME>`. A test in `internal/ki
 | `ARGUS_BLOB_DIR` | a folder under the temp dir | Where dropped files wait until they are read. |
 | `ARGUS_TENANT` | `default` | The tenant of a single-tenant run. |
 | `ARGUS_NAMESPACE` | `default` | The namespace of a single-tenant run. |
+| `ARGUS_ONTOLOGY_CACHE_ELEMENTS` | `100000` | How many classes and properties a process keeps in memory over all namespaces, so that reads need not load them ([ontology versions](ontology-versions.md)). The least recently used go first. |
 | `ARGUS_LLM_ROUTES` | empty | Which providers serve each capability or step, first choice first: `generate=anthropic,bedrock;embed=bedrock;judge=anthropic`. A step overrides its capability. |
 | `ARGUS_MODEL_<STEP>` | per step ([choosing a model](llm-gateway.md#choosing-a-model)) | The default model for one step (extract, verify, judge, answer, rerank ...), over the built-in default. A request's own model overrides it. |
 | `ARGUS_EFFORT_<STEP>` | per step | The default effort for one step: `low`, `medium`, `high` or `max`. |

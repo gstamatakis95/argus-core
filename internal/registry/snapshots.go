@@ -1,0 +1,379 @@
+// Reading a version without replaying the op log: from the state in memory, else from a stored copy, then only the
+// ops after it. And writing: one writer per scope at a time, each storing the whole new ontology with its change.
+
+package registry
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+)
+
+const (
+	// snapshotFormat is raised when folding or the body changes, so that copies made before are ignored.
+	snapshotFormat = 1
+	// anchorEvery is the least number of ops between two copies that are kept.
+	anchorEvery = 500
+	// lockOps is the lock that writers of a scope's log hold.
+	lockOps = "oplog"
+)
+
+// Snapshots holds folded copies of the ontology. It is derived from the log.
+var Snapshots = &store.Table{Name: "ontology_snapshots", Key: "seq", Unversioned: true, Columns: store.Cols(
+	"seq", store.Integer, "format", store.Integer, "version", store.Text, "stamp", store.Text, "anchor", store.Boolean,
+	"since", store.Integer, "holds_from", store.Text, "holds_to", store.Text,
+	"body", store.Text)}
+
+// body is an ontology as a copy stores it: elements in the order they were added, which ToDict does not keep.
+type body struct {
+	Classes    []*ClassDef    `json:"classes"`
+	Properties []*PropertyDef `json:"properties"`
+}
+
+// writing is what the one writer of a scope leaves for the cache once its transaction has committed.
+type writing struct {
+	states *stateCache
+	scope  scope.Scope
+	made   []madeState
+}
+
+// madeState is a state a writer read or made, and the day it was for.
+type madeState struct {
+	st  *state
+	day string
+}
+
+// best is the state of the writer's own that covers most of the log up to limit and holds for a day, or nil.
+func (w *writing) best(limit int64, day string) *state {
+	var found *state
+	for _, m := range w.made {
+		if m.st.seq <= limit && m.st.holds(day) && (found == nil || m.st.seq > found.seq) {
+			found = m.st
+		}
+	}
+	return found
+}
+
+// keep replaces the writer's state for a day by a newer one.
+func (w *writing) keep(st *state, day string) {
+	w.made = slices.DeleteFunc(w.made, func(m madeState) bool { return m.st == st || m.st.holds(day) })
+	w.made = append(w.made, madeState{st, day})
+}
+
+type writingKey struct{}
+
+// writer returns the writing a context is part of, nil when it is not in one of this scope.
+func (s *Store) writer(ctx context.Context) *writing {
+	w, _ := ctx.Value(writingKey{}).(*writing)
+	if w == nil || w.states != s.states || w.scope != s.St.Scope() {
+		return nil
+	}
+	return w
+}
+
+// exclusive runs fn in one transaction as the only writer of the scope's log, so that ops are numbered in the order
+// they commit and a reader that has seen an op has seen every op before it. Writers of one process wait for each
+// other before they take a connection.
+func (s *Store) exclusive(ctx context.Context, fn func(ctx context.Context) error) error {
+	if s.writer(ctx) != nil {
+		return fn(ctx)
+	}
+	done, err := s.states.take(ctx, "write "+s.St.Scope().Key())
+	if err != nil {
+		return err
+	}
+	defer done()
+	w := &writing{states: s.states, scope: s.St.Scope()}
+	err = s.St.Exclusive(ctx, lockOps, func(ctx context.Context) error {
+		return fn(context.WithValue(ctx, writingKey{}, w))
+	})
+	if err != nil {
+		return err
+	}
+	for _, m := range w.made {
+		s.states.put(w.scope, m.st, m.day, true)
+	}
+	return nil
+}
+
+// stateOf returns the state of a version (the latest when empty) as believed at txAt (now when empty), for a day.
+func (s *Store) stateOf(ctx context.Context, version, txAt, day string) (*state, error) {
+	limit, ordered, err := s.believed(ctx, txAt)
+	if err != nil {
+		return nil, err
+	}
+	if !ordered {
+		return s.replay(ctx, version, txAt, day)
+	}
+	if version != "" {
+		end, err := s.endOf(ctx, version, limit)
+		if err != nil {
+			return nil, err
+		}
+		limit = min(limit, end)
+	}
+	return s.stateAt(ctx, limit, day)
+}
+
+// believed returns the last op recorded by txAt. It is not ordered when ops recorded later come before it in the
+// log, as clocks that disagree can cause. Then what was believed is not a stretch from the start of the log.
+func (s *Store) believed(ctx context.Context, txAt string) (limit int64, ordered bool, err error) {
+	if txAt == "" {
+		return noLimit, true, nil
+	}
+	last, err := s.edge(ctx, "max", expr.Le("created_at", txAt))
+	if err != nil {
+		return 0, false, err
+	}
+	first, err := s.edge(ctx, "min", expr.Gt("created_at", txAt))
+	return last, first == 0 || last < first, err
+}
+
+// edge returns the lowest or highest seq of the matching TBox ops, 0 when there are none.
+func (s *Store) edge(ctx context.Context, fn string, where expr.Expr) (int64, error) {
+	got, err := s.St.Aggregate(ctx, OpLog, expr.And(expr.Eq("layer", "tbox"), where), store.Agg{Fn: fn, Col: "seq"})
+	if err != nil || len(got) == 0 {
+		return 0, err
+	}
+	return store.Int(store.Row{"v": got[0]}, "v"), nil
+}
+
+// endOf returns a seq that covers a version's ops and none of the next version's.
+func (s *Store) endOf(ctx context.Context, version string, limit int64) (int64, error) {
+	first, err := s.edge(ctx, "min", expr.Eq("version", version))
+	if err != nil {
+		return 0, err
+	}
+	if first == 0 || first > limit {
+		return 0, &KeyError{Key: "unknown ontology version " + version}
+	}
+	next, err := s.St.Rows(ctx, OpLog, store.Query{Where: expr.And(expr.Eq("layer", "tbox"), expr.Gt("seq", first),
+		expr.Ne("version", version)), Order: []expr.Order{expr.Asc("seq")}, Limit: 1, Cols: []string{"seq"}})
+	if err != nil || len(next) == 0 {
+		return noLimit, err
+	}
+	return store.Int(next[0], "seq") - 1, nil
+}
+
+// replay folds the ops recorded by txAt from the start.
+func (s *Store) replay(ctx context.Context, version, txAt, day string) (*state, error) {
+	log, err := s.tboxLog(ctx, expr.Le("created_at", txAt))
+	if err != nil {
+		return nil, err
+	}
+	o, found, err := foldLog(log, version, day)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, &KeyError{Key: "unknown ontology version " + version}
+	}
+	return &state{o: o}, nil
+}
+
+// after returns the ops that follow a state up to limit. It is false when the op the state ends with is not in the
+// log, because the log was replaced or the transaction the state was read in did not commit.
+func (s *Store) after(ctx context.Context, st *state, limit int64) ([]store.Row, bool, error) {
+	where := expr.And(expr.Eq("layer", "tbox"), expr.Ge("seq", st.seq))
+	if limit != noLimit {
+		where = expr.And(where, expr.Le("seq", limit))
+	}
+	rows, err := s.St.Rows(ctx, OpLog, store.Query{Where: where, Order: []expr.Order{expr.Asc("seq")},
+		Cols: []string{"seq", "op", "author_kind", "version", "changeset_id", "created_at"}})
+	if err != nil || st.seq == 0 {
+		return rows, true, err
+	}
+	if len(rows) == 0 || store.Int(rows[0], "seq") != st.seq || stampOf(rows[0]) != st.stamp {
+		return nil, false, nil
+	}
+	return rows[1:], true, nil
+}
+
+// stateAt returns the state that covers the log up to limit, for a day. The usual read finds it in memory and asks
+// the log only whether there is anything newer. Otherwise one reader of the scope brings the state up to date and
+// those who came meanwhile share the result.
+func (s *Store) stateAt(ctx context.Context, limit int64, day string) (*state, error) {
+	if w := s.writer(ctx); w != nil {
+		return s.writerState(ctx, w, limit, day)
+	}
+	sc := s.St.Scope()
+	st, seen, err := s.look(ctx, limit, day)
+	if st != nil || err != nil {
+		return st, err
+	}
+	done, err := s.states.take(ctx, "read "+sc.Key())
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	if st := s.states.best(sc, limit, day); st != nil && st.seq >= seen {
+		return st, nil
+	}
+	if st, err = s.load(ctx, s.states.best(sc, limit, day), limit, day); err != nil {
+		return nil, err
+	}
+	s.states.put(sc, st, day, limit == noLimit)
+	return st, nil
+}
+
+// look returns the state in memory when it covers the log up to limit, else nil and the last op there is.
+func (s *Store) look(ctx context.Context, limit int64, day string) (*state, int64, error) {
+	st := s.states.best(s.St.Scope(), limit, day)
+	if st != nil {
+		rows, ok, err := s.after(ctx, st, limit)
+		if err != nil || ok && len(rows) == 0 {
+			return st, 0, err
+		}
+		if ok {
+			return nil, store.Int(rows[len(rows)-1], "seq"), nil
+		}
+		s.states.drop(s.St.Scope(), st)
+	}
+	seen, err := s.edge(ctx, "max", expr.Le("seq", limit))
+	return nil, seen, err
+}
+
+// writerState is stateAt inside a writer's transaction, which sees ops that nobody else does: the state goes to the
+// cache only when the transaction commits.
+func (s *Store) writerState(ctx context.Context, w *writing, limit int64, day string) (*state, error) {
+	base := w.best(limit, day)
+	if base == nil {
+		base = s.states.best(w.scope, limit, day)
+	}
+	st, err := s.load(ctx, base, limit, day)
+	if err == nil && limit == noLimit {
+		w.keep(st, day)
+	}
+	return st, err
+}
+
+// load makes the state that covers the log up to limit from a state in memory (nil for none), else the nearest
+// stored copy, else from nothing.
+func (s *Store) load(ctx context.Context, base *state, limit int64, day string) (*state, error) {
+	if base != nil {
+		if rows, ok, err := s.after(ctx, base, limit); err != nil || ok {
+			return advanced(base, rows, day, err)
+		}
+	}
+	st, err := s.stored(ctx, limit, day)
+	if err != nil {
+		return nil, err
+	}
+	if st != nil {
+		if rows, ok, err := s.after(ctx, st, limit); err != nil || ok {
+			return advanced(st, rows, day, err)
+		}
+	}
+	rows, _, err := s.after(ctx, emptyState(), limit)
+	return advanced(emptyState(), rows, day, err)
+}
+
+// advanced is advance for rows that may have failed to load.
+func advanced(st *state, rows []store.Row, day string, err error) (*state, error) {
+	if err != nil {
+		return nil, err
+	}
+	return st.advance(rows, day)
+}
+
+// errGone is a copy that was thinned out between finding and reading it.
+var errGone = errors.New("the ontology copy is gone")
+
+// stored reads the newest stored copy that covers no more than limit and holds for a day, nil when there is none.
+func (s *Store) stored(ctx context.Context, limit int64, day string) (*state, error) {
+	for range 3 {
+		st, err := s.newestCopy(ctx, limit, day)
+		if !errors.Is(err, errGone) {
+			return st, err
+		}
+	}
+	return nil, nil
+}
+
+// newestCopy finds the copy for stored by its columns, then reads its body.
+func (s *Store) newestCopy(ctx context.Context, limit int64, day string) (*state, error) {
+	metas, err := s.St.Rows(ctx, Snapshots, store.Query{Where: expr.And(expr.Le("seq", limit),
+		expr.Eq("format", snapshotFormat)), Order: []expr.Order{expr.Desc("seq")},
+		Cols: []string{"seq", "version", "stamp", "holds_from", "holds_to"}})
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range metas {
+		st := &state{seq: store.Int(m, "seq"), stamp: store.Str(m, "stamp"),
+			from: store.Str(m, "holds_from"), to: store.Str(m, "holds_to")}
+		if !st.holds(day) {
+			continue
+		}
+		rows, err := s.St.Rows(ctx, Snapshots, store.Query{Where: expr.Eq("seq", st.seq), Cols: []string{"body"}})
+		if err != nil {
+			return nil, err
+		}
+		if len(rows) == 0 {
+			return nil, errGone
+		}
+		st.o, err = readBody(store.Str(rows[0], "body"), store.Str(m, "version"), st.seq)
+		return st, err
+	}
+	return nil, nil
+}
+
+// readBody reads the ontology of a copy.
+func readBody(text, version string, seq int64) (*Ontology, error) {
+	var b body
+	if err := json.Unmarshal([]byte(text), &b); err != nil {
+		return nil, err
+	}
+	o := New()
+	for _, c := range b.Classes {
+		c.normalize()
+		o.setClass(c)
+	}
+	for _, p := range b.Properties {
+		p.normalize()
+		o.setProperty(p)
+	}
+	var err error
+	o.Version, err = ParseVersion(version)
+	o.Seq = seq
+	return o, err
+}
+
+// writeSnapshot stores the whole ontology as it is after a run of ops, in the run's transaction. The copy before it
+// goes, unless it is an anchor: anchors are spaced so that all copies together grow with the log, not with its
+// square, and a read of an old version replays a bounded stretch.
+func (s *Store) writeSnapshot(ctx context.Context, ops int) error {
+	day := bitemporal.Today()
+	st, err := s.stateAt(ctx, noLimit, day)
+	if err != nil {
+		return err
+	}
+	prev, err := s.St.Rows(ctx, Snapshots, store.Query{Where: expr.Lt("seq", st.seq),
+		Order: []expr.Order{expr.Desc("seq")}, Limit: 1, Cols: []string{"anchor", "since"}})
+	if err != nil {
+		return err
+	}
+	since, anchor := 0, true
+	if len(prev) > 0 {
+		if !store.Bool(prev[0], "anchor") {
+			since = int(store.Int(prev[0], "since"))
+		}
+		since += ops
+		anchor = since >= max(anchorEvery, weight(st)/2)
+	}
+	text, err := json.Marshal(body{Classes: st.o.ClassList(), Properties: st.o.PropertyList()})
+	if err != nil {
+		return err
+	}
+	if _, err := s.St.Delete(ctx, Snapshots, expr.Or(expr.Eq("anchor", false), expr.Ge("seq", st.seq))); err != nil {
+		return err
+	}
+	return s.St.InsertMany(ctx, Snapshots, []store.Row{{"seq": st.seq, "format": snapshotFormat,
+		"version": st.o.VersionString(), "stamp": st.stamp, "anchor": anchor, "since": since,
+		"holds_from": st.from, "holds_to": st.to, "body": string(text)}})
+}

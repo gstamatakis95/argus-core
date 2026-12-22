@@ -10,6 +10,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
@@ -67,4 +68,30 @@ func toF(v any) float64 {
 		return float64(x)
 	}
 	return -1
+}
+
+// TestAnEditThatClashesWithAPlanGoesToReview proposes a class whose label a planned rename will take.
+func TestAnEditThatClashesWithAPlanGoesToReview(t *testing.T) {
+	reg, ctx := openRegistry(t), context.Background()
+	if _, err := reg.Change(ctx, []registry.Op{{"op": "add_class", "id": "c1", "label": "customer"},
+		{"op": "rename", "target": "c1", "label": "patron", "effective": "2099-01-01"}}, "human", "t", ""); err != nil {
+		t.Fatal(err)
+	}
+	o, err := reg.Ontology(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := DefaultParams()
+	p.AutoApply = true
+	rv := knowledge.NewMemReview()
+	ops := []proposed{{op: registry.Op{"op": "add_class", "id": "c2", "label": "patron"}, confidence: 0.9},
+		{op: registry.Op{"op": "add_class", "id": "c3", "label": "harbour"}, confidence: 0.9}}
+	res, err := NewDiscovery(nil, reg, rv, NewHeuristic(), p).propose(ctx, o, ops, nil, "", "agent")
+	if err != nil || fmt.Sprint(res.Stats["applied"]) != "1" {
+		t.Fatalf("applied %v: %v", res, err)
+	}
+	items, err := rv.Items(ctx, "planned_conflict")
+	if err != nil || len(items) != 1 {
+		t.Fatalf("items %v: %v", items, err)
+	}
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
 // TestTagsFollowWhatPeopleDo tags a fact, an entity, a class and a property, and reads the tags back.
@@ -85,4 +86,25 @@ func TestTheGatedModeIsOffByDefault(t *testing.T) {
 	e := newEnv(t)
 	gated, threshold := Mode(e.ctx)
 	failIf(t, gated || threshold <= 0 || threshold > 1, "mode %v %v", gated, threshold)
+}
+
+// TestAnEditThatClashesWithAPlanWaits decides an agent's edit that a planned change stands in the way of.
+func TestAnEditThatClashesWithAPlanWaits(t *testing.T) {
+	e := newEnv(t)
+	must(e.reg.Change(e.ctx, []registry.Op{{"op": "rename", "target": "c_acc", "label": "patron",
+		"effective": "2099-01-01"}}, "human", "Tom", ""))
+	add := func(label string) string {
+		return must(e.r.AddItem(e.ctx, knowledge.Item{Kind: "planned_conflict", Payload: map[string]any{
+			"op": map[string]any{"op": "add_class", "id": "c_" + label, "label": label}}}))
+	}
+	clash, free := add("patron"), add("harbour")
+	_, _, err := e.r.DecideItem(e.ctx, clash, "accept", "Tom", "", EditIn{})
+	failIf(t, !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "planned for 2099-01-01"),
+		"accept: %v", err)
+	it := must(e.r.Item(e.ctx, clash))
+	failIf(t, store.Str(it, "status") != "open", "the item stays open: %v", it)
+	e.decide(clash, "reject", "Tom", "", EditIn{})
+	e.decide(free, "accept", "Tom", "", EditIn{})
+	o := must(e.reg.Ontology(e.ctx, ""))
+	failIf(t, o.Classes["c_harbour"] == nil || o.Classes["c_patron"] != nil, "classes %v", o.Classes)
 }
