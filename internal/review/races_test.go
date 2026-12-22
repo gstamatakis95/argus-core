@@ -120,7 +120,7 @@ func TestOneDecisionOnAnItemWins(t *testing.T) {
 	})
 	st, _, err := e.r.DecideItem(e.ctx, id, "accept", "Tom", "", EditIn{})
 	failIf(t, err != nil || st != "accepted", "the first decision: %s %v", st, err)
-	failIf(t, !errors.Is(second, ErrInvalid) || !strings.Contains(second.Error(), "already accepted"),
+	failIf(t, !errors.Is(second, ErrInvalid) || !strings.Contains(second.Error(), "is deciding this item"),
 		"the second decision: %v", second)
 	it := must(e.r.Item(e.ctx, id))
 	failIf(t, store.Str(it, "status") != "accepted" || store.Str(it, "decided_by") != "Tom", "item %v", it)
@@ -159,7 +159,7 @@ func TestOneDecisionOnAProposalWins(t *testing.T) {
 	}}
 	done := must(e.r.DecideProposal(e.ctx, pid, "apply", "", "Maria"))
 	failIf(t, store.Str(done, "status") != "applied" || store.Str(done, "decided_by") != "Maria", "%v", done)
-	failIf(t, second == nil || !strings.Contains(second.Error(), "already applied"), "second %v", second)
+	failIf(t, second == nil || !strings.Contains(second.Error(), "is deciding this proposal"), "second %v", second)
 
 	p, _ = must2(e.r.Propose(e.ctx, "Again", "", []registry.Op{{"op": "rename", "target": "c_feat",
 		"label": "capability"}}, "Lena"))

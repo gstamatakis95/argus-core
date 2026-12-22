@@ -250,7 +250,7 @@ func (g *API) proposal(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	p, err := w.r.Store().Get(c.ctx, review.Proposals, c.path("id"))
+	p, err := w.r.Proposal(c.ctx, c.path("id"))
 	if err != nil {
 		return nil, err
 	}

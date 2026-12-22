@@ -564,6 +564,9 @@ var notFactKinds = map[string]bool{"retype": true, "lock_conflict": true, "plann
 
 // queue lists the open review items, most useful first, each with what it is about.
 func (w *wb) queue(kind string, offset, limit int) (map[string]any, error) {
+	if err := w.r.Reopen(w.ctx); err != nil {
+		return nil, err
+	}
 	items, err := w.reviewRows(review.Items, expr.Eq("status", "open"), expr.Desc("priority"),
 		expr.Asc("created_at"), expr.Asc("id"))
 	if err != nil {

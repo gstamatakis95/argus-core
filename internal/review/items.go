@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -40,29 +39,12 @@ func (r *Review) Item(ctx context.Context, id string) (store.Row, error) {
 	return r.st.Get(ctx, Items, id)
 }
 
-// claim moves a row from the status it was read in to its new one, unless someone else moved it first, and tells
-// whether it did. A decision claims its row before it changes the graph, so of two at once only one has an effect.
-func (r *Review) claim(ctx context.Context, t *store.Table, row, vals store.Row) (bool, error) {
-	n, err := r.update(ctx, t, expr.And(expr.Eq("id", store.Str(row, "id")),
-		expr.Eq("status", store.Str(row, "status"))), vals)
-	return n > 0, err
-}
-
-// release puts a claimed row back as it was read, for a decision that could not be carried out, and returns why it
-// could not. It also runs when the request was cancelled meanwhile.
-func (r *Review) release(ctx context.Context, t *store.Table, row, claimed store.Row, why error) error {
-	was := store.Row{}
-	for k := range claimed {
-		was[k] = row[k]
-	}
-	_, err := r.update(context.WithoutCancel(ctx), t, expr.And(expr.Eq("id", store.Str(row, "id")),
-		expr.Eq("status", store.Str(claimed, "status"))), was)
-	return errors.Join(why, err)
-}
-
 // DecideItem decides an open review item and returns its new status and what the decision did.
 func (r *Review) DecideItem(ctx context.Context, id, action, reviewer, reason string, edit EditIn) (string,
 	map[string]any, error) {
+	if err := r.reopen(ctx, Items); err != nil {
+		return "", nil, err
+	}
 	it, err := r.st.Get(ctx, Items, id)
 	if err != nil {
 		return "", nil, err
@@ -71,7 +53,7 @@ func (r *Review) DecideItem(ctx context.Context, id, action, reviewer, reason st
 		return "", nil, notFound(id)
 	}
 	if s := store.Str(it, "status"); s != "open" {
-		return "", nil, invalid("item is already %s", s)
+		return "", nil, takenError("this item", s)
 	}
 	status, ok := statusOf[action]
 	if !ok {
@@ -83,7 +65,7 @@ func (r *Review) DecideItem(ctx context.Context, id, action, reviewer, reason st
 	ctx = r.acting(ctx, reviewer, "decide item")
 	vals := store.Row{"status": status, "decided_by": reviewer, "decided_at": store.Now()}
 	if action != "defer" {
-		vals["reason"] = nullable(reason)
+		vals["status"], vals["reason"] = deciding, nullable(reason)
 	}
 	if won, err := r.claim(ctx, Items, it, vals); err != nil || !won {
 		return "", nil, firstErr(err, r.decidedAlready(ctx, id))
@@ -96,7 +78,7 @@ func (r *Review) DecideItem(ctx context.Context, id, action, reviewer, reason st
 	if err != nil {
 		return "", nil, r.release(ctx, Items, it, vals, err)
 	}
-	return status, result, nil
+	return status, result, r.finish(ctx, Items, it, vals, store.Row{"status": status})
 }
 
 // decidedAlready is the error for an item that someone else decided first.
@@ -105,7 +87,7 @@ func (r *Review) decidedAlready(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	return invalid("item is already %s", store.Str(it, "status"))
+	return takenError("this item", store.Str(it, "status"))
 }
 
 // refusedKind tells whether items of a kind hold an agent's change that was refused.

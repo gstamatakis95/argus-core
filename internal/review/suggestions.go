@@ -31,8 +31,10 @@ type SuggestionList struct {
 
 // OpenSuggestions counts the suggestions that wait for a person.
 func (r *Review) OpenSuggestions(ctx context.Context) (int, error) {
-	rows, err := r.st.Rows(ctx, Suggestions, store.Query{Where: expr.Eq("status", "open"), Cols: []string{"id"}})
-	return len(rows), err
+	if err := r.Reopen(ctx); err != nil {
+		return 0, err
+	}
+	return r.st.Count(ctx, Suggestions, expr.In("status", "open", deciding))
 }
 
 // SuggestionsList reads the suggestions in a state (every state when empty), those made most often first while they are
@@ -42,13 +44,16 @@ func (r *Review) SuggestionsList(ctx context.Context, state string, offset, limi
 		return nil, invalid("unknown state %s", state)
 	}
 	ctx = r.bound(ctx)
+	if err := r.reopen(ctx, Suggestions); err != nil {
+		return nil, err
+	}
 	all, err := r.rows(ctx, Suggestions, nil)
 	if err != nil {
 		return nil, err
 	}
 	out := &SuggestionList{Items: []map[string]any{}, Counts: map[string]int{}}
 	var rows []store.Row
-	for _, s := range all {
+	for _, s := range shownAll(all) {
 		st := store.Str(s, "status")
 		out.Counts[st]++
 		if state == "" || st == state {
@@ -200,20 +205,16 @@ func (r *Review) DecideSuggestion(ctx context.Context, id, action, note, reviewe
 		return "", "", invalid("unknown action %s", action)
 	}
 	ctx = r.bound(ctx)
-	s, err := r.st.Get(ctx, Suggestions, id)
+	s, err := r.undecided(ctx, id, action)
 	if err != nil {
 		return "", "", err
 	}
-	if s == nil {
-		return "", "", notFound(id)
-	}
-	was := store.Str(s, "status")
-	if was == "accepted" || was == "rejected" && action == "reject" {
-		return "", "", invalid("this suggestion is %s already", was)
-	}
 	ctx = r.acting(ctx, reviewer, "decide suggestion")
-	status, result := map[string]string{"accept": "accepted", "reject": "rejected"}[action], ""
+	status, result := "rejected", ""
 	vals := store.Row{"status": status, "decided_by": reviewer, "decided_at": store.Now(), "note": nullable(note)}
+	if action == "accept" {
+		status, vals["status"] = "accepted", deciding
+	}
 	if won, err := r.claim(ctx, Suggestions, s, vals); err != nil || !won {
 		return "", "", firstErr(err, invalid("someone else decided this suggestion just now"))
 	}
@@ -221,14 +222,33 @@ func (r *Review) DecideSuggestion(ctx context.Context, id, action, note, reviewe
 		if result, err = r.carryOut(ctx, s, reviewer); err != nil {
 			return "", "", r.release(ctx, Suggestions, s, vals, err)
 		}
-		if _, err := r.update(ctx, Suggestions, expr.Eq("id", id),
-			store.Row{"result_id": nullable(result)}); err != nil {
+		if err := r.finish(ctx, Suggestions, s, vals,
+			store.Row{"status": status, "result_id": nullable(result)}); err != nil {
 			return "", "", err
 		}
 	}
 	telemetry.Count("argus.review.decisions", 1, map[string]string{"kind": "suggestion", "action": action})
 	return status, result, r.event(ctx, "suggestion", reviewer, status+" a suggestion by "+store.Str(s, "agent"),
 		suggestionsLink, id)
+}
+
+// undecided reads a suggestion that an action can still decide.
+func (r *Review) undecided(ctx context.Context, id, action string) (store.Row, error) {
+	if err := r.reopen(ctx, Suggestions); err != nil {
+		return nil, err
+	}
+	s, err := r.st.Get(ctx, Suggestions, id)
+	if err != nil {
+		return nil, err
+	}
+	if s == nil {
+		return nil, notFound(id)
+	}
+	was := store.Str(s, "status")
+	if was == "accepted" || was == deciding || was == "rejected" && action == "reject" {
+		return nil, takenError("this suggestion", was)
+	}
+	return s, nil
 }
 
 // carryOut does what an accepted suggestion asks for and returns the id of the fact it made or changed.
