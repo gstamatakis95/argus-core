@@ -40,16 +40,18 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 - **No secrets, account ids or personal e-mail addresses in the repository.** Credentials come from the environment.
 - **Releases are tags.** `vX.Y.Z` builds the binaries into a GitHub release (`.github/workflows/release.yml`). argus-platform pins a commit or a tag in its own change.
 
-## Checks (what CI runs)
+## Checks
 
-`make check` runs the lint, the tests and the benchmarks with nothing but Go. `make bench` is the 5 second loop while you work, see [benchmarks/README.md](benchmarks/README.md). In full:
+GitHub Actions is for one short check per pull request. Everything heavy runs on your machine, before the merge.
 
-```bash
-export ARGUS_TEST_DATABASE_URL="postgres://user@localhost:5432/argus_test"   # without it the tests run in memory
-buf lint && buf generate                       # generated code is current
-go vet ./... && golangci-lint run ./... && go run ./tools/gostyle .
-go test -race ./...
-UI_PG_URL=postgres://... tools/ui-suites.sh    # argus demo per suite: needs Go, psql, Node and Playwright (NODE_PATH)
-go run ./tools/diagrams -check && go run ./tools/prose docs README.md AGENTS.md benchmarks/README.md
-go run ./benchmarks                            # every offline suite against the committed results, about a minute
-```
+| Command | When | What it runs | Needs |
+| --- | --- | --- | --- |
+| `make bench` | while you work | the quick benchmarks, in seconds ([benchmarks/README.md](benchmarks/README.md)) | Go |
+| `make check` | before every push | generated code, lint, docs, the tests in memory, the quick benchmarks | Go |
+| `make full` | once, on the latest `main`, before you merge | `make check`, then every test on Postgres with the race detector, every benchmark, the 15 browser suites | also Docker, psql, Node, Playwright (`NODE_PATH`), bash 4 or later |
+
+- **Push once, when `make check` passes.** Every push to a pull request starts a run on GitHub, so collect your changes first. Do not use a push to find out whether something works.
+- **Say in the pull request which command passed**, and on which commit of `main`.
+- **Nothing runs after a merge.** If `main` moved in a way that touches your change, merge it into your branch and run `make full` again.
+- **No new workflow, trigger or job that starts by itself.** Add the check to `make check` when it takes seconds, else to `make full`.
+- A person can start `full.yml` on GitHub (`gh workflow run full.yml --ref <branch>`) when no machine is at hand. `make db-stop` removes the scratch Postgres.

@@ -1,0 +1,32 @@
+# Everything: `make full`, on GitHub's machine instead of yours. Only a person starts it, from the Actions page or with
+#
+#   gh workflow run full.yml --ref <branch>
+#
+# It runs what `make check` runs, then every test on Postgres with the race detector, every benchmark against the
+# committed results, and the 15 browser suites. Actions are pinned to SHAs.
+name: full
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: full-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GOTOOLCHAIN: auto
+      NODE_PATH: /tmp/node-tools/node_modules
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with: {go-version-file: go.mod}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with: {node-version: "22"}
+      - name: Playwright with Chromium
+        run: |
+          mkdir -p /tmp/node-tools && cd /tmp/node-tools && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1
+          npx playwright install --with-deps chromium
+      - run: make full

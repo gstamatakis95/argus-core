@@ -1,29 +1,23 @@
-# Datadog on every pull request (docs/datadog-on-pull-requests.md). Opt-in: with no DD_API_KEY secret every step is skipped
-# and the job passes, so forks and contributors without Datadog are never blocked.
+# A Datadog Code Security scan of a branch, started by a person (docs/datadog-on-pull-requests.md): static analysis,
+# secrets, and dependencies with known holes. Datadog can run the same scans on its own machines on every commit, and
+# that is the better place for them: this one is for when that is off. ci.yml sends the test report and the coverage.
 #
-#   code-security  static analysis and secret scanning (diff-aware) plus Software Composition Analysis of the
-#                  dependencies. Datadog's GitHub App posts the violations as review comments on the changed lines.
-#   tests          the Go tests on Postgres: their JUnit report goes to Test Optimization and their coverage to Code
-#                  Coverage. Datadog posts one summary comment per PR: tests, failures, coverage.
+#   gh workflow run datadog.yml --ref <branch>
 #
-# Results go to the EU site (datadoghq.eu). Every action is pinned to a commit SHA.
+# Opt-in: with no DD_API_KEY secret every step is skipped and the job passes. Results go to the EU site (datadoghq.eu).
+# Every action is pinned to a commit SHA.
 name: datadog
 on:
-  # Code Security refuses the pull_request event: it scans pushes (every branch, so every PR's commits) and links the
-  # results to the PR. Tests and coverage run on the PR and on main.
-  push:
-  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
-env:
-  DD_SITE: datadoghq.eu
 jobs:
   code-security:
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       DD_API_KEY: ${{ secrets.DD_API_KEY }}
-      DD_APP_KEY: ${{ secrets.DD_APP_KEY }}
+      DD_SITE: datadoghq.eu
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         if: env.DD_API_KEY != ''
@@ -44,40 +38,4 @@ jobs:
           dd_app_key: ${{ secrets.DD_APP_KEY }}
           dd_site: datadoghq.eu
       - if: env.DD_API_KEY == ''
-        run: echo "No DD_API_KEY secret; Datadog Code Security skipped."
-
-  tests:
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env: {POSTGRES_USER: argus, POSTGRES_PASSWORD: argus, POSTGRES_DB: argus_test}
-        ports: ["5432:5432"]
-        options: --health-cmd "pg_isready -U argus" --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      GOTOOLCHAIN: auto
-      ARGUS_TEST_DATABASE_URL: postgres://argus:argus@localhost:5432/argus_test?sslmode=disable
-      DD_API_KEY: ${{ secrets.DD_API_KEY }}
-      DD_ENV: ci
-      DD_SERVICE: argus-core
-      ARGUS_TELEMETRY: none
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        if: env.DD_API_KEY != ''
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
-        if: env.DD_API_KEY != ''
-        with: {node-version: "22"}
-      - name: Tests with a JUnit report and coverage
-        if: env.DD_API_KEY != ''
-        run: |
-          go install gotest.tools/gotestsum@v1.13.0
-          "$(go env GOPATH)/bin/gotestsum" --junitfile junit.xml -- -coverprofile=cover.out ./...
-      - name: Upload the test report
-        if: always() && env.DD_API_KEY != ''
-        run: npx --yes @datadog/datadog-ci@6.0.0 junit upload --service "$DD_SERVICE" junit.xml
-      - name: Upload coverage
-        if: always() && env.DD_API_KEY != ''
-        run: npx --yes @datadog/datadog-ci@6.0.0 coverage upload --format go-coverprofile --upload-git-diff cover.out
-      - if: env.DD_API_KEY == ''
-        run: echo "No DD_API_KEY secret; Datadog Test Optimization and Code Coverage skipped."
+        run: echo "No DD_API_KEY secret, so Datadog Code Security is skipped."
