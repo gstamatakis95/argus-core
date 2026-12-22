@@ -145,8 +145,9 @@ func (g *Ingest) latest(ctx context.Context, ref string) (store.Row, error) {
 }
 
 // Ingest stores a document revision and returns its id. It is idempotent on identical content. A changed body
-// makes revision n+1 and supersedes the previous one.
+// makes revision n+1 and supersedes the previous one. What no store can hold is taken out first (clean.go).
 func (g *Ingest) Ingest(ctx context.Context, raw parse.RawDoc) (string, error) {
+	raw = cleaned(raw)
 	body, edits, mapping := g.o.Redactor.Redact(raw.Body)
 	segs := make([]parse.Segment, len(raw.Segments))
 	for i, s := range raw.Segments {
@@ -155,7 +156,7 @@ func (g *Ingest) Ingest(ctx context.Context, raw parse.RawDoc) (string, error) {
 	}
 	raw.Body, raw.Segments = body, segs
 	var id string
-	err := g.st.InTx(ctx, func(ctx context.Context) error {
+	err := g.st.Exclusive(ctx, sourceLock(raw.SourceRef), func(ctx context.Context) error {
 		var err error
 		id, err = g.store(ctx, raw, mapping)
 		return err
@@ -164,6 +165,11 @@ func (g *Ingest) Ingest(ctx context.Context, raw parse.RawDoc) (string, error) {
 		g.changed(ctx)
 	}
 	return id, err
+}
+
+// sourceLock names the lock that keeps two changes of one source apart: two new revisions, or one and a deletion.
+func sourceLock(ref string) string {
+	return "source\x1f" + ref
 }
 
 // store writes the rows of one revision unless the newest one already says the same.

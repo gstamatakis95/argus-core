@@ -32,6 +32,9 @@ const JobKind = "ingest.parse"
 // restarted is the reason given when the bytes of an upload are gone before it was read.
 const restarted = "The service restarted before this file was read. Drop it again."
 
+// notTaken is the reason given when the bytes of an upload or its place in the queue could not be stored.
+const notTaken = "This file could not be taken in. Drop it again."
+
 var (
 	pathSep  = regexp.MustCompile(`[\\/]`)
 	controls = regexp.MustCompile("[\x00-\x1f\x7f]")
@@ -86,7 +89,7 @@ type next func(ctx context.Context, key string, p payload) error
 
 // take accepts one file, counts it and passes it on.
 func (g *Ingest) take(ctx context.Context, d Drop, then next) (UploadView, error) {
-	d.Name = CleanName(d.Name)
+	d.Name, d.By, d.Modified = CleanName(d.Name), cleanText(d.By), cleanText(d.Modified)
 	format := parse.KindOf(d.Name)
 	if format == "" {
 		format = "unsupported"
@@ -131,17 +134,22 @@ func (g *Ingest) accept(ctx context.Context, d Drop, then next) (UploadView, err
 	if err != nil {
 		return UploadView{}, err
 	}
-	key, err := blob.Key(g.st.Scope(), "uploads/"+rid)
-	if err != nil {
-		return UploadView{}, err
-	}
-	if _, err := g.o.Blobs.Put(ctx, key, bytes.NewReader(d.Data), "application/octet-stream"); err != nil {
-		return UploadView{}, err
-	}
-	if err := then(ctx, key, payload{Upload: rid}); err != nil {
-		return UploadView{}, err
+	if err := g.pass(ctx, rid, d.Data, then); err != nil {
+		return UploadView{}, errors.Join(err, g.finish(context.WithoutCancel(ctx), rid, "failed", notTaken, nil))
 	}
 	return g.Upload(ctx, rid)
+}
+
+// pass stores the bytes of a recorded upload and passes the upload on.
+func (g *Ingest) pass(ctx context.Context, rid string, data []byte, then next) error {
+	key, err := blob.Key(g.st.Scope(), "uploads/"+rid)
+	if err != nil {
+		return err
+	}
+	if _, err := g.o.Blobs.Put(ctx, key, bytes.NewReader(data), "application/octet-stream"); err != nil {
+		return err
+	}
+	return then(ctx, key, payload{Upload: rid})
 }
 
 // enqueue queues the job that reads an upload.
@@ -163,7 +171,7 @@ func (g *Ingest) set(ctx context.Context, rid, status string, stats map[string]a
 	}
 	vals := store.Row{"stats": merged(store.Map(r, "stats"), stats)}
 	if status != "" {
-		vals["status"] = status
+		vals["status"], vals["error"], vals["finished_at"] = status, nil, nil
 	}
 	_, err = g.st.Update(ctx, runTable, expr.Eq("id", rid), "", vals)
 	return err
@@ -171,17 +179,23 @@ func (g *Ingest) set(ctx context.Context, rid, status string, stats map[string]a
 
 // finish closes an upload with a status, a reason and its last stats, and lets its bytes go.
 func (g *Ingest) finish(ctx context.Context, rid, status, reason string, stats map[string]any) error {
+	if err := g.end(ctx, rid, status, reason, stats); err != nil {
+		return err
+	}
+	return g.dropBytes(ctx, rid)
+}
+
+// end closes an upload with a status, a reason and its last stats.
+func (g *Ingest) end(ctx context.Context, rid, status, reason string, stats map[string]any) error {
 	r, err := g.st.Get(ctx, runTable, rid)
 	if err != nil || r == nil {
 		return err
 	}
 	s := merged(store.Map(r, "stats"), stats)
 	s["stage"] = status
-	if _, err := g.st.Update(ctx, runTable, expr.Eq("id", rid), "", store.Row{"status": status,
-		"error": nullable(reason), "finished_at": store.Now(), "stats": s}); err != nil {
-		return err
-	}
-	return g.dropBytes(ctx, rid)
+	_, err = g.st.Update(ctx, runTable, expr.Eq("id", rid), "", store.Row{"status": status,
+		"error": nullable(reason), "finished_at": store.Now(), "stats": s})
+	return err
 }
 
 // dropBytes deletes the stored bytes of an upload, if they are still there.
@@ -212,7 +226,8 @@ func merged(a, b map[string]any) map[string]any {
 }
 
 // Handle is the job handler of JobKind: it reads one upload, and its result is an Outcome. A file that cannot be
-// read fails its upload with a reason. A store or queue error is returned so the job is retried.
+// read or stored fails its upload with a reason. Any other error is returned so the job is retried, and the last
+// attempt fails the upload too.
 func (g *Ingest) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
 	var p payload
 	if err := json.Unmarshal(j.Payload, &p); err != nil {
@@ -223,9 +238,43 @@ func (g *Ingest) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, error
 		if err != nil {
 			return nil, err
 		}
-		return h.handle(ctx, p)
+		g = h
 	}
-	return g.handle(ctx, p)
+	out, err := g.handle(ctx, p)
+	if err != nil && j.MaxAttempts > 0 && j.Attempts >= j.MaxAttempts {
+		reason := fmt.Sprintf("This file could not be read or stored after %d tries (%s).", j.Attempts, short(err))
+		err = errors.Join(err, g.end(context.WithoutCancel(ctx), p.Upload, "failed", reason,
+			map[string]any{again: true}))
+	}
+	return out, err
+}
+
+// again marks a failed upload that still has its bytes, in its stats. Its dead job can be given new attempts.
+const again = "again"
+
+// short is the message of an error, cut to what a person reads.
+func short(err error) string {
+	msg := []rune(err.Error())
+	return string(msg[:min(len(msg), 200)])
+}
+
+// permanent tells whether storing the same source again would fail the same way. It would when the request is refused,
+// or when the database says that a value is wrong (SQLSTATE class 22) or over a limit of its own (class 54).
+func permanent(err error) bool {
+	var state interface{ SQLState() string }
+	if errors.As(err, &state) {
+		return strings.HasPrefix(state.SQLState(), "22") || strings.HasPrefix(state.SQLState(), "54")
+	}
+	return errors.Is(err, ErrInvalid)
+}
+
+// waits tells whether an upload is still to be read.
+func waits(run store.Row) bool {
+	switch store.Str(run, "status") {
+	case "queued", "running":
+		return true
+	}
+	return store.Bool(store.Map(run, "stats"), again)
 }
 
 // handle reads one upload of this scope. One that was read before answers with its document again.
@@ -235,7 +284,7 @@ func (g *Ingest) handle(ctx context.Context, p payload) (json.RawMessage, error)
 		return nil, err
 	}
 	docID := store.Str(store.Map(run, "stats"), "doc_id")
-	if st := store.Str(run, "status"); st == "queued" || st == "running" {
+	if waits(run) {
 		if docID, err = g.read(ctx, run); err != nil {
 			return nil, err
 		}
@@ -247,7 +296,7 @@ func (g *Ingest) handle(ctx context.Context, p payload) (json.RawMessage, error)
 func (g *Ingest) read(ctx context.Context, run store.Row) (string, error) {
 	rid, p := store.Str(run, "id"), store.Map(run, "params")
 	known := store.Str(store.Map(run, "stats"), "doc_id")
-	if err := g.set(ctx, rid, "running", map[string]any{"stage": "reading"}); err != nil {
+	if err := g.set(ctx, rid, "running", map[string]any{"stage": "reading", again: false}); err != nil {
 		return "", err
 	}
 	data, err := g.bytesOf(ctx, rid)
@@ -264,14 +313,16 @@ func (g *Ingest) read(ctx context.Context, run store.Row) (string, error) {
 	switch {
 	case errors.As(err, &bad):
 		return "", g.finish(ctx, rid, "failed", bad.Msg, nil)
+	case ctx.Err() != nil:
+		return "", ctx.Err()
 	case err != nil:
-		msg := err.Error()
-		if r := []rune(msg); len(r) > 200 {
-			msg = string(r[:200])
-		}
-		return "", g.finish(ctx, rid, "failed", "This file could not be read ("+msg+").", nil)
+		return "", g.finish(ctx, rid, "failed", "This file could not be read ("+short(err)+").", nil)
 	}
-	return g.store1(ctx, run, raw)
+	docID, err := g.store1(ctx, run, raw)
+	if permanent(err) {
+		return "", g.finish(ctx, rid, "failed", "This file was read but could not be stored ("+short(err)+").", nil)
+	}
+	return docID, err
 }
 
 // bytesOf reads the stored bytes of an upload.
@@ -288,22 +339,16 @@ func (g *Ingest) bytesOf(ctx context.Context, rid string) ([]byte, error) {
 	return io.ReadAll(rc)
 }
 
-// dated gives a parsed file its date (the document's own, else the file's, else the day it was dropped) and the
-// upload's details.
+// dated gives a parsed file its date (the document's own, else the file's, else the day it was dropped, the first of
+// them that is a day of the calendar) and the upload's details.
 func dated(raw parse.RawDoc, run store.Row) map[string]any {
 	p := store.Map(run, "params")
-	date, source := "", "document"
-	if v := raw.Meta["date"]; parse.Truthy(v) {
-		date = fmt.Sprint(v)
-	}
-	if mod := store.Str(p, "modified"); date == "" && mod != "" {
-		date, source = mod, "file"
+	date, source := dayOf(raw.Meta["date"]), "document"
+	if date == "" {
+		date, source = dayOf(p["modified"]), "file"
 	}
 	if date == "" {
-		date, source = store.Now(), "upload"
-	}
-	if r := []rune(date); len(r) > 10 {
-		date = string(r[:10])
+		date, source = dayOf(store.Now()), "upload"
 	}
 	meta := merged(raw.Meta, map[string]any{"date": date, "date_source": source, "upload": map[string]any{
 		"name": p["name"], "size": p["size"], "sha256": p["sha256"], "by": p["by"], "at": run["started_at"],

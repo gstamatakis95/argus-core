@@ -315,7 +315,7 @@ func (h *Handler) Watch(ctx context.Context, r *connect.Request[ingestv1.WatchRe
 	}
 	after := r.Msg.GetAfterSeq()
 	for {
-		evs, err := g.events(ctx, after, 500)
+		evs, err := g.settledEvents(ctx, after, 500)
 		if err != nil {
 			return codeOf(err)
 		}

@@ -241,8 +241,7 @@ func (l Library) Passages(ctx context.Context, s scope.Scope, q documents.Passag
 	return out, nil
 }
 
-// Changes reads the feed after a cursor. It waits for the writes under way, so no change with a lower number can
-// appear after it.
+// Changes reads the feed after a cursor. No change with a lower number can appear after what it returns.
 func (l Library) Changes(ctx context.Context, s scope.Scope, after string, limit int) ([]documents.Change, error) {
 	seq := int64(0)
 	if after != "" {
@@ -255,11 +254,7 @@ func (l Library) Changes(ctx context.Context, s scope.Scope, after string, limit
 	if err != nil {
 		return nil, err
 	}
-	var rows []store.Row
-	err = g.st.Settled(ctx, func(ctx context.Context) error {
-		rows, err = g.events(ctx, seq, limit)
-		return err
-	})
+	rows, err := g.settledEvents(ctx, seq, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -270,6 +265,20 @@ func (l Library) Changes(ctx context.Context, s scope.Scope, after string, limit
 			Purged: store.Bool(r, "purged"), By: store.Str(r, "author"), ByKind: store.Str(r, "author_kind")}
 	}
 	return out, nil
+}
+
+// settledEvents reads rows of the feed after a number once the writes under way have ended, so that no row with a lower
+// number appears after them. It waits for writers only when there is something to read.
+func (g *Ingest) settledEvents(ctx context.Context, after int64, limit int) ([]store.Row, error) {
+	rows, err := g.events(ctx, after, 1)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	err = g.st.Settled(ctx, func(ctx context.Context) error {
+		rows, err = g.events(ctx, after, limit)
+		return err
+	})
+	return rows, err
 }
 
 // events reads rows of the feed after a number.

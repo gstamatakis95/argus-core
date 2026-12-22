@@ -39,27 +39,39 @@ func (g *Ingest) DeleteDocument(ctx context.Context, docID, author, kind string,
 		return nil, notFound(docID)
 	}
 	ref := store.Str(doc, "source_ref")
-	docs, err := g.st.Rows(ctx, docTable, store.Query{Where: expr.Eq("source_ref", ref), Cols: []string{"id"}})
+	out := &Deletion{SourceRef: ref}
+	actx := g.Acting(ctx, kind, author, "source "+ref+" deleted", true)
+	err = g.st.Exclusive(actx, sourceLock(ref), func(ctx context.Context) error {
+		return g.deleteSource(ctx, docID, out, purge)
+	})
 	if err != nil {
 		return nil, err
 	}
-	out := &Deletion{Documents: make([]string, len(docs)), SourceRef: ref}
+	g.changed(ctx)
+	return out, nil
+}
+
+// deleteSource removes every revision the source has now and, with purge, erases their words. Both happen or neither
+// does, so a purge that failed can be asked for again.
+func (g *Ingest) deleteSource(ctx context.Context, docID string, out *Deletion, purge bool) error {
+	docs, err := g.st.Rows(ctx, docTable, store.Query{Where: expr.Eq("source_ref", out.SourceRef),
+		Cols: []string{"id"}})
+	if err != nil {
+		return err
+	}
+	if len(docs) == 0 {
+		return notFound(docID)
+	}
+	out.Documents = make([]string, len(docs))
 	for i, d := range docs {
 		out.Documents[i] = store.Str(d, "id")
 	}
-	actx := g.Acting(ctx, kind, author, "source "+ref+" deleted", true)
-	if err := g.st.InTx(actx, func(ctx context.Context) error { return g.remove(ctx, out, purge) }); err != nil {
-		return nil, err
+	if err := g.remove(ctx, out, purge); err != nil || !purge {
+		return err
 	}
-	if purge {
-		n, err := g.PurgeText(actx, out.Documents)
-		if err != nil {
-			return nil, err
-		}
-		out.PurgedVersions = &n
-	}
-	g.changed(ctx)
-	return out, nil
+	n, err := g.PurgeText(ctx, out.Documents)
+	out.PurgedVersions = &n
+	return err
 }
 
 // remove deletes the documents and what is cut from them, and tells the feed.
