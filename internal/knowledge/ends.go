@@ -87,12 +87,12 @@ func statusAt(validTo string) string {
 // is over and has no known start leaves them all as they are.
 func (k *Knowledge) place(ctx context.Context, a store.Row) (string, map[string]any, error) {
 	from, vt := store.Str(a, "valid_from"), store.Str(a, "valid_to")
-	if from == "" && vt != "" && vt <= store.Now()[:10] {
+	if from == "" && statusAt(vt) == "superseded" {
 		return vt, copyMap(store.Map(a, "features")), nil
 	}
 	others, err := k.rows(ctx, Assertions, expr.And(expr.Eq("subject_id", a["subject_id"]),
 		expr.Eq("property_id", a["property_id"]), expr.Eq("assertion_status", "asserted"),
-		expr.In("status", "committed", "superseded")))
+		expr.In("status", "committed", "superseded"), expr.Ne("id", store.Str(a, "id"))))
 	if err != nil {
 		return "", nil, err
 	}
@@ -100,7 +100,6 @@ func (k *Knowledge) place(ctx context.Context, a store.Row) (string, map[string]
 	for _, o := range others {
 		of, ot := store.Str(o, "valid_from"), store.Str(o, "valid_to")
 		switch {
-		case store.Str(o, "id") == store.Str(a, "id"):
 		case of > end:
 			if from != "" && (vt == "" || of < vt) {
 				vt = of

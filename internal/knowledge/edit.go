@@ -120,8 +120,8 @@ func (k *Knowledge) statusRule(ctx context.Context, a store.Row, pid, status, re
 	return err
 }
 
-// insertCorrection writes the person's fact that replaces a wrong one. It keeps the end the wrong one had of its own, so
-// that correcting a value that is over does not make it hold today.
+// insertCorrection writes the person's fact that replaces a wrong one. It keeps the end the wrong one had of its own,
+// so that correcting a value that is over does not make it hold today.
 func (k *Knowledge) insertCorrection(ctx context.Context, a store.Row, p Property, e FactEdit, value, vnorm any) (
 	string, error) {
 	o, err := k.onto(ctx)
