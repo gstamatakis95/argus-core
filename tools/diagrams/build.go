@@ -40,7 +40,7 @@ func domains() *canvas {
 	c.Down("", pt{X: 371, Y: 176}, 212)
 	c.Text(30, y+48, draw.Strong, "Stand on")
 	c.Box(190, y+12, 363, 64, draw.Plain, "LLM Gateway", "every call to a model")
-	c.Box(567, y+12, 363, 64, draw.Plain, "Shared kit", "storage, scope, settings, jobs")
+	c.Box(567, y+12, 363, 64, draw.Plain, "Shared kit", "storage, namespaces, settings, jobs")
 	pg := c.Box(190, y+108, 740, 46, draw.Store, "Postgres: one schema per part, every version kept")
 	c.Down("", pt{X: 748, Y: y + 76}, pg.Y)
 	return c
@@ -100,7 +100,7 @@ func jobs() *canvas {
 
 // swapping lists what sits behind an interface and what can be plugged into it.
 func swapping() *canvas {
-	c := draw.New(960, 620, "Every part that touches the outside is behind an interface")
+	c := draw.New(960, 686, "Every part that touches the outside is behind an interface")
 	c.Text(196, 54, draw.Heading, "On a server")
 	c.Text(446, 54, draw.Heading, "On your laptop")
 	c.Text(696, 54, draw.Heading, "Your own")
@@ -108,6 +108,7 @@ func swapping() *canvas {
 		{"Database", "Postgres", "in memory", "db.DB"},
 		{"Work queue", "Postgres", "in memory", "jobs.Store"},
 		{"Search", "OpenSearch", "in memory", "search.Index"},
+		{"Documents", "Postgres", "in memory", "documents.Store"},
 		{"Files", "S3", "a folder", "blob.Store"},
 		{"LLM Gateway", "Claude, Bedrock, OpenAI", "rules, no model", "llmgateway.Provider"},
 		{"Who may call", "the access service", "everyone", "access.Authorizer"},
@@ -119,9 +120,9 @@ func swapping() *canvas {
 		c.Box(430, y, 236, 54, draw.Agent, r[2])
 		c.Box(680, y, 250, 54, draw.Quiet, r[3])
 	}
-	c.Text(30, 570, draw.Body,
+	c.Text(30, 636, draw.Body,
 		"Argus never knows which one it got. The database and the queue are chosen by one address:")
-	c.Text(30, 594, draw.Strong, "postgres://...  or  memory://")
+	c.Text(30, 660, draw.Strong, "postgres://...  or  memory://")
 	return c
 }
 

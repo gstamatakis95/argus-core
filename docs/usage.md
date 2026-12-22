@@ -14,7 +14,8 @@ argus demo                        # the same, with sample data loaded into a fre
 argus demo --domain temporal --backdate   # calls that change over time, for the Ask and Timeline screens
 argus mcp                         # the agent tools over MCP on standard input and output (also served at /mcp)
 argus migrate                     # apply pending migrations and exit (serve does it too)
-argus reap                        # return expired job leases, end stale uploads
+argus reap                        # put back jobs whose worker died, end stale uploads, drop old finished jobs
+argus version                     # print the version
 ```
 
 The workbench has no sign-in on one machine: people choose who they are. `ARGUS_ACCESS=members` asks for a personal access token instead. Every row carries a tenant and a namespace, and the workbench switches namespaces from its header.

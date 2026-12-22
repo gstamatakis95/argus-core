@@ -80,7 +80,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="body" x="204" y="584">every call to a model</text>
 <rect class="box plain" x="567" y="536" width="363" height="64" rx="8"/>
 <text class="strong" x="581" y="562">Shared kit</text>
-<text class="body" x="581" y="584">storage, scope, settings, jobs</text>
+<text class="body" x="581" y="584">storage, namespaces, settings, jobs</text>
 <rect class="box store" x="190" y="632" width="740" height="46" rx="8"/>
 <text class="strong" x="204" y="660">Postgres: one schema per part, every version kept</text>
 <path class="flow" d="M748 600L748 625"/>
