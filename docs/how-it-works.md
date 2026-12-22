@@ -1,0 +1,66 @@
+# How it works
+
+Argus reads what customers say and write, and turns it into a graph of facts that a team can use and correct. This page follows one call from start to finish.
+
+![One sentence of a call becomes three facts. People correct them, and everyone can use them right away.](diagrams/overview.svg)
+
+Three ideas hold everywhere:
+
+- **Every fact has a receipt.** It keeps the exact words it came from, who said them and where. Without a quote there is no fact.
+- **Nothing waits for a person.** Results are live as soon as they exist. People correct them when they have time.
+- **A person's word is final.** Agents never overwrite a correction, and they learn from it.
+
+## Two things are built
+
+The **ontology** says which kinds of things exist and how they connect. The **facts** are the actual things. Agents work out both from the text. You can also start from an ontology of your own.
+
+![The ontology has kinds such as Account, Tool and Plan. The facts have Globex, Teams and Scale.](diagrams/ontology-and-facts.svg)
+
+## The four stages
+
+![Read, learn the ontology, write the facts, keep it tidy. Each stage saves its result to Postgres.](diagrams/pipeline.svg)
+
+### 1. Read
+
+Files become plain passages that remember their place in the source, so a fact can point back to the exact words. Email addresses, card numbers, social security numbers and phone numbers are replaced with stand-ins before a model sees the text.
+
+### 2. Learn the ontology
+
+First the agent reads openly and notes every kind of thing and every link it sees. Asked twice, a model words the same thing in two ways, so with a model the whole reading is done three times and the majority wins.
+
+![Three readings. What two of them found is kept, what only one found is dropped.](diagrams/three-readings.svg)
+
+Readings are matched by what they connect, not by their wording. "Works at" and "works for" are the same link when they join the same people to the same companies. Then synonyms are grouped, kinds are put in a hierarchy, and rules are worked out, for example that an account has one plan at a time.
+
+### 3. Write the facts
+
+Now the agent reads again, with the ontology in hand, and writes down only what fits it. Each fact then has to pass:
+
+1. **The quote check.** The words must really be in the source.
+2. **Matching.** "Globex", "Globex Ltd" and "they" should lead to one entity.
+3. **The rules.** The fact must fit the ontology.
+4. **A confidence score.** Low scores are still shown, and go to the front of the review queue.
+
+Only a fact that would break the ontology's rules is held back until someone decides.
+
+### 4. Keep it tidy
+
+Sources overlap and disagree, so three passes run after every batch.
+
+**Duplicates are joined.** Two entities are compared on more than their names.
+
+![Key, name, shared facts and counter-evidence decide whether to join, ask a person or leave apart.](diagrams/same-thing.svg)
+
+**Old facts are ended.** When a newer source says "we moved from Slack to Teams", the Slack fact gets an end date. It is not deleted. If the dates are unclear, or a person confirmed the older fact, a person is asked instead.
+
+**Entities are summarised.** Each sentence of a summary cites its facts. A sentence that cites nothing is dropped.
+
+## With or without a model
+
+Every step has a version made of rules that runs offline and costs nothing. A model does the reading better, and the rules are always there to fall back on. You choose for the whole service, for one namespace or for a single request. See [settings](architecture.md#settings).
+
+## Read more
+
+- [Time](time.md): what happens when the world changes, and when we were wrong
+- [Review](review.md): how corrections work
+- In the archive: [discovery and the vote](archive/09-consensus-discovery.md), [joining, ending and summarising](archive/11-knowledge-passes.md), [the survey of papers behind the algorithm](archive/01-survey-and-algorithm-design.md)

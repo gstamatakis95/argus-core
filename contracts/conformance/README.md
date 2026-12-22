@@ -3,7 +3,7 @@
 Golden HTTP exchanges that the gateway must reproduce. They were first recorded from the Python version of core, which
 the Go service had to match, and now they keep the API from changing by accident.
 
-[![Diagram: golden cases, checked on every pull request](../../docs/diagrams/conformance/01-harness.svg)](../../docs/diagrams/conformance/01-harness.d2)
+![Recorded cases are replayed against the real service, and every answer is compared.](../../docs/diagrams/golden.svg)
 
 ## Format
 
@@ -12,17 +12,17 @@ the Go service had to match, and now they keep the API from changing by accident
 | Field | Meaning |
 | --- | --- |
 | `name` | unique within the domain |
-| `method`, `path`, `query`, `json` | the request; `{{var}}` is replaced by a value captured earlier |
+| `method`, `path`, `query`, `json` | the request, `{{var}}` is replaced by a value captured earlier |
 | `capture` | `{"var": "dotted.path"}` read from this step's JSON response (list indexes allowed) |
 | `expect` | `status`, `media_type` (without parameters) and the normalised `json` or `text` body |
 
 Normalisation, applied to the response before comparing:
 
 - generated ids, `<3 lower-case letters>_<16 hex digits>` such as `cha_e12a52d233cc4564`, become `<id:N>`, numbered by
-  first appearance over the whole run. Ids the client chose (`cls_customer`) are kept;
+  first appearance over the whole run. Ids the client chose (`cls_customer`) are kept.
 - RFC 3339 timestamps become `<ts>`, and the export day in `mapping_date: "…"` becomes `<date>`.
 
-Everything else must match exactly. Key order in JSON objects does not matter (objects compare as maps); list
+Everything else must match exactly. Key order in JSON objects does not matter (objects compare as maps). List
 order does.
 
 ## Run

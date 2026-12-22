@@ -147,7 +147,8 @@ func (w *Worker) listen(ctx context.Context, wake chan<- struct{}) {
 	}
 }
 
-// listenOnce holds one connection in LISTEN until it fails or ctx ends.
+// listenOnce holds one connection in LISTEN until it fails or ctx ends. It wakes the worker once as soon as it listens,
+// because a job that came between the worker's last claim and the LISTEN sent its notification to nobody.
 func (w *Worker) listenOnce(ctx context.Context, wake chan<- struct{}) error {
 	conn, err := w.DB.Pool.Acquire(ctx)
 	if err != nil {
@@ -157,18 +158,18 @@ func (w *Worker) listenOnce(ctx context.Context, wake chan<- struct{}) error {
 	if _, err := conn.Exec(ctx, "LISTEN "+Channel); err != nil {
 		return err
 	}
-	for {
+	for ours := true; ; {
+		if ours {
+			select {
+			case wake <- struct{}{}:
+			default:
+			}
+		}
 		n, err := conn.Conn().WaitForNotification(ctx)
 		if err != nil {
 			return err
 		}
-		if n.Payload != "" && !slices.Contains(w.Kinds, n.Payload) {
-			continue
-		}
-		select {
-		case wake <- struct{}{}:
-		default:
-		}
+		ours = n.Payload == "" || slices.Contains(w.Kinds, n.Payload)
 	}
 }
 

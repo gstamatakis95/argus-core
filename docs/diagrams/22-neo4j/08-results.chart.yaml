@@ -1,9 +1,0 @@
-# docs/22-neo4j.md: Results
-kind: bar
-title: Time for 40 review tags (s)
-keep_order: true
-unit: seconds
-max: 1.5
-bars:
-- [SQLite, 0.16]
-- [Neo4j, 1.1]
