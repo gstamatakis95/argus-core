@@ -83,7 +83,7 @@ func (i *Interceptor) admit(ctx context.Context, procedure string, h http.Header
 	if err := i.authorize(ctx, p, procedure, s); err != nil {
 		return ctx, err
 	}
-	ctx = scope.With(access.WithAuthorizer(WithPrincipal(ctx, p), i.Authz), s)
+	ctx = scope.With(access.WithAuthorizer(WithPrincipal(ctx, p), i.authorizer(ctx)), s)
 	if ctx, err = WithOverrides(ctx, h.Get(SettingsHeader)); err != nil {
 		return ctx, connect.NewError(connect.CodeInvalidArgument, err)
 	}
@@ -112,10 +112,11 @@ func WithOverrides(ctx context.Context, raw string) (context.Context, error) {
 
 // authorize asks the Authorizer whether p may call procedure in scope s.
 func (i *Interceptor) authorize(ctx context.Context, p Principal, procedure string, s scope.Scope) error {
-	if i.Authz == nil {
+	authz := i.authorizer(ctx)
+	if authz == nil {
 		return nil
 	}
-	ok, reason, err := i.Authz.Check(ctx, p, access.ActionOf(procedure),
+	ok, reason, err := authz.Check(ctx, p, access.ActionOf(procedure),
 		access.Resource{Tenant: s.Tenant, Namespace: s.Namespace})
 	if err != nil {
 		return connect.NewError(connect.CodeUnavailable, err)

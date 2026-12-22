@@ -26,12 +26,12 @@ const rpcPrefix = "/argus."
 var errNoPerson = errors.New("a personal access token is required, ask an admin of this workbench for one")
 
 // GuardRPC checks calls over the domains' contracts before next serves them, and tells the handlers when the caller may
-// only read and which member signed in. Any other request passes.
+// only read, which member signed in and in which scope that was checked. Any other request passes.
 func (g *API) GuardRPC(next http.Handler) http.Handler {
 	refuse := connect.NewErrorWriter()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, rpcPrefix) {
-			s, err := callScope(r)
+			s, err := rpc.HeaderScope(r.Header)
 			if err != nil {
 				_ = refuse.Write(w, r, err)
 				return
@@ -41,15 +41,19 @@ func (g *API) GuardRPC(next http.Handler) http.Handler {
 				_ = refuse.Write(w, r, err)
 				return
 			}
-			r = r.WithContext(asMember(r.Context(), member, s))
+			r = r.WithContext(g.checked(r.Context(), member, s))
 		}
 		next.ServeHTTP(w, r)
 	})
 }
 
-// asMember tells the handlers of a call about the member who calls: that they may only read, and who they are when they
-// signed in and did not just say so.
-func asMember(ctx context.Context, member store.Row, s scope.Scope) context.Context {
+// checked tells the handlers of a call about the caller it checked in a scope: that they may only read, and who they
+// are when they signed in and did not just say so. When people sign in, a call keeps to the scope its caller was
+// checked in, since another has a team of its own. Only a program with the API token may name others in its messages.
+func (g *API) checked(ctx context.Context, member store.Row, s scope.Scope) context.Context {
+	if accessMode() == "members" && (member != nil || g.Token == "") {
+		ctx = rpc.WithPin(ctx, s)
+	}
 	if member == nil {
 		return ctx
 	}
@@ -79,18 +83,6 @@ func (g *API) GuardTools(next http.Handler) http.Handler {
 		}
 		writeJSON(w, code, detail(says))
 	})
-}
-
-// callScope is the scope a call over a contract names in its headers.
-func callScope(r *http.Request) (scope.Scope, error) {
-	s, err := LabScope(r)
-	if t, ns := r.Header.Get(rpc.TenantHeader), r.Header.Get(rpc.NamespaceHeader); t != "" || ns != "" {
-		s, err = scope.New(t, ns)
-	}
-	if err != nil {
-		return s, connect.NewError(connect.CodeInvalidArgument, err)
-	}
-	return s, nil
 }
 
 // mayCall says why somebody may not take an action in a scope, nil when they may, and which member they are, nil when
