@@ -1,6 +1,6 @@
 // The worker side of the queue: claim a fair batch, run each job under a lease that a heartbeat keeps alive, and
-// record the outcome. Workers wake when the store tells them and also poll, so a lost notification only
-// costs one interval.
+// record the outcome. A worker looks again at once after it took or finished a job and when its own process queues
+// one. Otherwise it is idle and asks the store once per interval whether anything is due, which is one cheap read.
 
 package jobs
 
@@ -13,7 +13,6 @@ import (
 	"math"
 	"math/rand/v2"
 	"os"
-	"slices"
 	"sync"
 	"time"
 
@@ -44,7 +43,7 @@ type Worker struct {
 	Concurrency int
 	RunningCap  int
 	Lease       time.Duration
-	Poll        time.Duration
+	Idle        time.Duration
 	Backoff     func(attempt int) time.Duration
 	Name        string
 	OnFinish    func(j Job, outcome string, took time.Duration)
@@ -61,8 +60,8 @@ func (w *Worker) defaults() {
 	if w.Lease <= 0 {
 		w.Lease = time.Minute
 	}
-	if w.Poll <= 0 {
-		w.Poll = 2 * time.Second
+	if w.Idle <= 0 {
+		w.Idle = time.Second
 	}
 	if w.Backoff == nil {
 		w.Backoff = ExpBackoff(15*time.Second, time.Hour)
@@ -87,24 +86,24 @@ func ExpBackoff(base, limit time.Duration) func(int) time.Duration {
 // Run works the queue until ctx ends, then waits for running jobs to finish.
 func (w *Worker) Run(ctx context.Context) error {
 	w.defaults()
-	wake := make(chan struct{}, 1)
-	go w.listen(ctx, wake)
+	bell := make(chan struct{}, 1)
+	wake := func() {
+		select {
+		case bell <- struct{}{}:
+		default:
+		}
+	}
+	defer w.Store.OnReady(wake)()
 	slots := make(chan struct{}, w.Concurrency)
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	for ctx.Err() == nil {
-		free := w.Concurrency - len(slots)
-		n := 0
-		if free > 0 {
-			var err error
-			if n, err = w.claimAndStart(ctx, free, slots, &wg); err != nil && ctx.Err() == nil {
-				n = 0
+		if free := w.Concurrency - len(slots); free > 0 {
+			if n, err := w.claimAndStart(ctx, free, slots, &wg, wake); err == nil && n > 0 {
+				continue
 			}
 		}
-		if n == free && n > 0 {
-			continue
-		}
-		w.wait(ctx, wake)
+		w.wait(ctx, bell, slots)
 	}
 	return nil
 }
@@ -114,42 +113,36 @@ func (w *Worker) RunOnce(ctx context.Context) (int, error) {
 	w.defaults()
 	slots := make(chan struct{}, w.Concurrency)
 	var wg sync.WaitGroup
-	n, err := w.claimAndStart(ctx, w.Concurrency, slots, &wg)
+	n, err := w.claimAndStart(ctx, w.Concurrency, slots, &wg, func() {})
 	wg.Wait()
 	return n, err
 }
 
-// wait sleeps until a notification, the poll interval or the end of ctx.
-func (w *Worker) wait(ctx context.Context, wake <-chan struct{}) {
-	t := time.NewTimer(w.Poll)
+// wait sleeps until the bell rings, a job is due while a slot is free, or ctx ends.
+func (w *Worker) wait(ctx context.Context, bell <-chan struct{}, slots chan struct{}) {
+	t := time.NewTicker(w.Idle)
 	defer t.Stop()
-	select {
-	case <-ctx.Done():
-	case <-wake:
-	case <-t.C:
-	}
-}
-
-// listen forwards notifications for the worker's kinds to wake, reconnecting after errors.
-func (w *Worker) listen(ctx context.Context, wake chan<- struct{}) {
-	for ctx.Err() == nil {
-		err := w.Store.Listen(ctx, func(kind string) {
-			if kind != "" && !slices.Contains(w.Kinds, kind) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-bell:
+			return
+		case <-t.C:
+			if len(slots) == cap(slots) {
+				continue
+			}
+			if due, err := w.Store.Due(ctx, w.Kinds); err == nil && due {
 				return
 			}
-			select {
-			case wake <- struct{}{}:
-			default:
-			}
-		})
-		if err != nil && ctx.Err() == nil {
-			time.Sleep(w.Poll)
 		}
 	}
 }
 
-// claimAndStart claims up to n jobs and starts each in its own goroutine holding a slot.
-func (w *Worker) claimAndStart(ctx context.Context, n int, slots chan struct{}, wg *sync.WaitGroup) (int, error) {
+// claimAndStart claims up to n jobs and starts each in its own goroutine holding a slot. It calls ended after each
+// job, once its slot is free.
+func (w *Worker) claimAndStart(ctx context.Context, n int, slots chan struct{}, wg *sync.WaitGroup,
+	ended func()) (int, error) {
 	got, err := w.Store.Claim(ctx, Claim{Kinds: w.Kinds, Worker: w.Name, N: n, Cap: w.RunningCap, Lease: w.Lease})
 	if err != nil {
 		return 0, err
@@ -160,6 +153,7 @@ func (w *Worker) claimAndStart(ctx context.Context, n int, slots chan struct{}, 
 		wg.Add(1)
 		go func(j Job) {
 			defer wg.Done()
+			defer ended()
 			defer func() { <-slots }()
 			w.run(context.WithoutCancel(ctx), j)
 		}(j)

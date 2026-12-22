@@ -108,7 +108,7 @@ var (
 // Store is the queue. Every method is safe for concurrent use, also by several processes when the adapter's storage
 // is shared. Package jobstest holds the contract an adapter must meet.
 type Store interface {
-	// Enqueue adds a job in a scope and wakes listeners when it is ready, or returns ErrDuplicate.
+	// Enqueue adds a job in a scope, or returns ErrDuplicate.
 	Enqueue(ctx context.Context, s scope.Scope, j Job) (int64, error)
 	// Find returns the job of a kind that has a dedupe key.
 	Find(ctx context.Context, s scope.Scope, kind, dedupe string) (int64, error)
@@ -129,15 +129,18 @@ type Store interface {
 	// Reap returns expired leases to the queue (or kills jobs out of attempts), kills waiting jobs older than
 	// waitingTTL and deletes jobs done longer ago than keepDone. It says how many jobs it touched.
 	Reap(ctx context.Context, waitingTTL, keepDone time.Duration) (int, error)
+	// Due says whether Claim could find work of those kinds now: a ready job, or an expired lease. Idle workers call
+	// it all the time, so it must be a cheap read that takes no lock.
+	Due(ctx context.Context, kinds []string) (bool, error)
 	// Claim takes work, after returning the expired leases of those kinds to the queue.
 	Claim(ctx context.Context, c Claim) ([]Job, error)
 	// Extend renews a lease and reports false when the worker no longer holds the job.
 	Extend(ctx context.Context, id int64, worker string, lease time.Duration) (bool, error)
 	// Finish records an outcome and returns the job's new state, empty when the worker no longer holds the job.
 	Finish(ctx context.Context, id int64, worker string, o Outcome) (State, error)
-	// Listen calls wake with the kind of each job that becomes ready, until ctx ends or listening fails. It calls it
-	// once with no kind as soon as it listens, for a job that became ready just before.
-	Listen(ctx context.Context, wake func(kind string)) error
+	// OnReady calls wake whenever this process makes jobs ready through this store, until stop is called. It saves the
+	// wait for Due and is no promise: work that another process queued shows up in Due only. Embed a Bell to get it.
+	OnReady(wake func()) (stop func())
 	// Close releases the connections.
 	Close()
 }

@@ -174,41 +174,118 @@ func TestExpiredLeaseIsTakenOver(t *testing.T) {
 	}
 }
 
-// TestRunWakesOnNotify checks that a running worker picks up a job soon after it is queued.
-func TestRunWakesOnNotify(t *testing.T) {
+// quiet hides a store's bell, so that it behaves like a queue that only other processes fill.
+type quiet struct{ jobs.Store }
+
+// OnReady never calls wake.
+func (quiet) OnReady(func()) func() {
+	return func() {}
+}
+
+// runOne starts a worker, queues a job once it is idle and returns how long the job waited.
+func runOne(t *testing.T, q, seen jobs.Store, idle time.Duration) time.Duration {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	q := jobstest.Store(t)
 	done := make(chan int64, 1)
-	w := &jobs.Worker{Store: q, Kinds: []string{"k"}, Poll: time.Minute, Handler: func(_ context.Context, j jobs.Job) (
+	w := &jobs.Worker{Store: seen, Kinds: []string{"k"}, Idle: idle, Handler: func(_ context.Context, j jobs.Job) (
 		json.RawMessage, error) {
 		done <- j.ID
 		return nil, nil
 	}}
 	go func() { _ = w.Run(ctx) }()
 	time.Sleep(200 * time.Millisecond)
-	id, _ := q.Enqueue(ctx, scope.Default, jobs.Job{Kind: "k"})
+	start := time.Now()
+	id, err := q.Enqueue(ctx, scope.Default, jobs.Job{Kind: "k"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	select {
 	case got := <-done:
 		if got != id {
 			t.Fatalf("ran %d, want %d", got, id)
 		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("worker did not wake on notify")
+	case <-ctx.Done():
+		t.Fatal("the worker did not find the job")
+	}
+	return time.Since(start)
+}
+
+// TestRunWakesInProcess checks that a job queued by the worker's own process does not wait for the interval.
+func TestRunWakesInProcess(t *testing.T) {
+	q := jobstest.Store(t)
+	runOne(t, q, q, time.Hour)
+}
+
+// TestRunFindsWorkOfOthers checks that an idle worker finds a job another process queued.
+func TestRunFindsWorkOfOthers(t *testing.T) {
+	q := jobstest.Store(t)
+	if took := runOne(t, q, quiet{q}, 100*time.Millisecond); took > 3*time.Second {
+		t.Fatalf("the job waited %v with an interval of 100 ms", took)
 	}
 }
 
-// TestListenWakesAtOnce checks that a listener is woken as soon as it listens, without any notification.
-func TestListenWakesAtOnce(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+// TestRunDrainsWithoutWaiting checks that a backlog of one tenant runs without idling between jobs.
+func TestRunDrainsWithoutWaiting(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	q, wake := jobstest.Store(t), make(chan string, 1)
-	go func() { _ = q.Listen(ctx, func(kind string) { wake <- kind }) }()
-	select {
-	case <-wake:
-	case <-ctx.Done():
-		t.Fatal("the listener was not woken")
+	q := jobstest.Store(t)
+	const n = 20
+	for i := 0; i < n; i++ {
+		if _, err := q.Enqueue(ctx, scope.Default, jobs.Job{Kind: "k"}); err != nil {
+			t.Fatal(err)
+		}
 	}
+	done := make(chan struct{}, n)
+	w := &jobs.Worker{Store: quiet{q}, Kinds: []string{"k"}, Idle: time.Hour, Handler: func(context.Context,
+		jobs.Job) (json.RawMessage, error) {
+		done <- struct{}{}
+		return nil, nil
+	}}
+	go func() { _ = w.Run(ctx) }()
+	for i := 0; i < n; i++ {
+		select {
+		case <-done:
+		case <-ctx.Done():
+			t.Fatalf("%d of %d jobs ran", i, n)
+		}
+	}
+}
+
+// TestDue checks what counts as work: a ready job of the kind whose time has come, or an expired lease.
+func TestDue(t *testing.T) {
+	ctx := context.Background()
+	q := jobstest.Store(t)
+	want := func(what string, want bool) {
+		t.Helper()
+		if got, err := q.Due(ctx, []string{"k"}); err != nil || got != want {
+			t.Fatalf("%s: due %v (%v), want %v", what, got, err, want)
+		}
+	}
+	want("empty queue", false)
+	for _, j := range []jobs.Job{{Kind: "other"}, {Kind: "k", State: jobs.Waiting},
+		{Kind: "k", RunAfter: time.Now().Add(time.Hour)}} {
+		if _, err := q.Enqueue(ctx, scope.Default, j); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want("another kind, a waiting job and a later one", false)
+	if _, err := q.Enqueue(ctx, scope.Default, jobs.Job{Kind: "k"}); err != nil {
+		t.Fatal(err)
+	}
+	want("a ready job", true)
+	take := func(lease time.Duration) {
+		t.Helper()
+		c := jobs.Claim{Kinds: []string{"k"}, Worker: "w", N: 1, Cap: 1, Lease: lease}
+		if got, err := q.Claim(ctx, c); err != nil || len(got) != 1 {
+			t.Fatalf("claim %v %v", got, err)
+		}
+	}
+	take(time.Millisecond)
+	time.Sleep(10 * time.Millisecond)
+	want("an expired lease", true)
+	take(time.Minute)
+	want("a job that is running", false)
 }
 
 // TestReap checks that the reaper kills stale waiting jobs, deletes old done jobs and returns expired leases.

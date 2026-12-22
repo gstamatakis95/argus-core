@@ -1,6 +1,6 @@
 // Package pg keeps the work queue in one Postgres table, in a schema of its own (argus_ops). Jobs are taken with FOR
-// UPDATE SKIP LOCKED inside the claim_jobs function, and LISTEN/NOTIFY wakes the workers. The table and its
-// functions are the ones argus-platform's contracts/jobs.sql describes.
+// UPDATE SKIP LOCKED inside the claim_jobs function. Workers of other processes find new work with Due, one read of
+// an index, and those of the same process are woken at once.
 package pg
 
 import (
@@ -18,9 +18,6 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 )
 
-// Channel is the LISTEN/NOTIFY channel; the payload is the kind of the job that became ready.
-const Channel = "argus_jobs"
-
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
@@ -35,6 +32,7 @@ func Migrations() fs.FS {
 
 // Store is the queue over a Postgres schema.
 type Store struct {
+	jobs.Bell
 	db *pg.DB
 }
 
@@ -69,7 +67,7 @@ func (q *Store) Close() {
 	q.db.Close()
 }
 
-// Enqueue adds a job. A trigger notifies the workers when it commits ready.
+// Enqueue adds a job.
 func (q *Store) Enqueue(ctx context.Context, s scope.Scope, j jobs.Job) (int64, error) {
 	j.Fill()
 	var id int64
@@ -81,6 +79,9 @@ func (q *Store) Enqueue(ctx context.Context, s scope.Scope, j jobs.Job) (int64, 
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, jobs.ErrDuplicate
+	}
+	if err == nil && j.State == jobs.Ready {
+		q.Ring()
 	}
 	return id, err
 }
@@ -123,6 +124,7 @@ func (q *Store) SetBlob(ctx context.Context, tenant string, id int64, key string
 
 // MarkReady releases a waiting job.
 func (q *Store) MarkReady(ctx context.Context, tenant string, id int64) error {
+	defer q.Ring()
 	_, err := q.exec(ctx, `UPDATE jobs SET state = 'ready', run_after = now(), updated_at = now()
 		WHERE id = $1 AND tenant = $2 AND state = 'waiting'`, id, tenant)
 	return err
@@ -144,6 +146,7 @@ func (q *Store) ParkUnhandled(ctx context.Context, handled []string) (int64, err
 
 // Requeue gives dead jobs fresh attempts.
 func (q *Store) Requeue(ctx context.Context, ids []int64, kind string) (int64, error) {
+	defer q.Ring()
 	return q.exec(ctx, `UPDATE jobs SET state = 'ready', attempts = 0, run_after = now(),
 		finished_at = NULL, updated_at = now() WHERE state = 'dead' AND (cardinality($1::bigint[]) = 0
 		OR id = ANY ($1)) AND ($2 = '' OR kind = $2)`, append([]int64{}, ids...), kind)
@@ -176,6 +179,15 @@ func (q *Store) Reap(ctx context.Context, waitingTTL, keepDone time.Duration) (i
 	return n, err
 }
 
+// Due reads the first entry of the index of ready jobs, and the few running ones for an expired lease.
+func (q *Store) Due(ctx context.Context, kinds []string) (bool, error) {
+	var due bool
+	err := q.db.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE state = 'ready' AND kind = ANY ($1)
+		AND run_after <= now()) OR EXISTS (SELECT 1 FROM jobs WHERE state = 'running' AND kind = ANY ($1)
+		AND lease_until < now())`, kinds).Scan(&due)
+	return due, err
+}
+
 // Claim takes work.
 func (q *Store) Claim(ctx context.Context, c jobs.Claim) ([]jobs.Job, error) {
 	return q.query(ctx, "SELECT * FROM claim_jobs($1, $2, $3, $4, $5)", c.Kinds, c.Worker, c.N, c.Cap, c.Lease)
@@ -198,26 +210,6 @@ func (q *Store) Finish(ctx context.Context, id int64, worker string, o jobs.Outc
 	err := q.db.Pool.QueryRow(ctx, "SELECT finish_job($1, $2, $3, NULLIF($4, ''), $5, $6)", id, worker, o.End,
 		o.Error, result, o.RetryIn).Scan(&next)
 	return jobs.State(deref(next)), err
-}
-
-// Listen holds one connection in LISTEN until it fails or ctx ends.
-func (q *Store) Listen(ctx context.Context, wake func(kind string)) error {
-	conn, err := q.db.Pool.Acquire(ctx)
-	if err != nil {
-		return err
-	}
-	defer conn.Release()
-	if _, err := conn.Exec(ctx, "LISTEN "+Channel); err != nil {
-		return err
-	}
-	wake("")
-	for {
-		n, err := conn.Conn().WaitForNotification(ctx)
-		if err != nil {
-			return err
-		}
-		wake(n.Payload)
-	}
 }
 
 // row is one jobs row as Postgres returns it.
