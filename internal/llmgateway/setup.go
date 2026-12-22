@@ -56,7 +56,7 @@ func Build(ctx context.Context, o Options) (*Domain, error) {
 	budget := config.Float("BUDGET_USD", 10)
 	s.Use(kset.Guard{}, port.Telemetry{},
 		port.Backoff{Base: config.Duration("LLM_RETRY_BASE", time.Second), Max: config.Int("LLM_RETRIES", 4)},
-		port.Budget{Ledger: ledger, DefaultCap: budget})
+		port.Budget{Ledger: &softLedger{Ledger: ledger}, DefaultCap: budget})
 	return &Domain{Gateway: s, Ledger: ledger, Handler: &Handler{Gateway: s, Ledger: ledger, Cap: budget}}, nil
 }
 

@@ -24,7 +24,7 @@ Every setting is an environment variable, `ARGUS_<NAME>`. A test in `internal/ki
 | `ARGUS_LLM_RETRIES` | `4` | Tries per provider for a transient error (429, 5xx, overload) before the route falls back to its next provider. At most 4. |
 | `ARGUS_LLM_RETRY_BASE` | `1s` | First wait between retries. It doubles each time, unless the upstream sends Retry-After. |
 | `ARGUS_LLM_TIMEOUT` | `10m` | Longest a single model request may take, streams included. |
-| `ARGUS_BUDGET_USD` | `10` | Spend cap per run, or per scope for calls without a run id. A call's own `budget_usd` overrides it. Spend is kept in the `llm` schema when there is a database, else in memory. |
+| `ARGUS_BUDGET_USD` | `10` | Spend cap per run. The calls of a scope that name no run share one cap of their own: only calls without a run id count toward it, for all time, and what runs spend does not. The spend report of a scope still adds up every call. A call's own `budget_usd` overrides the cap. It is a soft cap, see [the gateway guide](llm-gateway.md#keeping-the-cost-down). Spend is kept in the `llm` schema when there is a database, else in memory. |
 | `ARGUS_PRICES` | built in | JSON `{"model": [input, output]}` in USD per million tokens, over the built-in Claude list prices. A key matches any model id that contains it. Unknown Claude ids on `anthropic` cost the most expensive price. Unknown ids elsewhere cost nothing. |
 | `ARGUS_ANTHROPIC_API_KEY` | `ANTHROPIC_API_KEY` | Key for the Anthropic Messages API. The `anthropic` provider is registered when a key, a token or a base URL is set. |
 | `ARGUS_ANTHROPIC_AUTH_TOKEN` | `ANTHROPIC_AUTH_TOKEN` | Bearer token, used when no key is set. |

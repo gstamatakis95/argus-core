@@ -29,6 +29,8 @@ The narrowest one wins, field by field. A request that sets only the effort keep
 
 ## Keeping the cost down
 
-- `ARGUS_BUDGET_USD` caps the spend. A call that would come after the cap is refused.
+- `ARGUS_BUDGET_USD` caps the spend of a run. Calls that belong to no run share a cap of their own. A call that would come after the cap is refused.
+- The cap is soft. Calls that are under way at the same time do not see each other's cost, so a run can end slightly above it. When the cost of an answer cannot be written down, the answer is still returned, and the failure is logged and counted.
+- A stream that breaks off is paid as well. It is recorded with the tokens the provider had reported, and with an estimate where it had reported none.
 - A step that is switched off can never reach a model. The gateway checks this itself.
 - Tests never call a model.

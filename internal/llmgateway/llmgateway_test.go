@@ -22,6 +22,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1/llmgatewayv1connect"
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -349,7 +350,111 @@ func TestDBLedger(t *testing.T) {
 	if got, err := l.Totals(a); err != nil || got != want {
 		t.Fatalf("totals %v %v", got, err)
 	}
-	if got, _ := l.Spent(b, ""); got != 4 {
+	if got, _ := l.Spend(b, ""); got.GetTotalUsd() != 4 {
 		t.Fatalf("other tenant %v", got)
+	}
+}
+
+// TestCallsWithoutARunHaveTheirOwnCap checks that what runs spend does not use up the cap of calls that name no run,
+// and that the report for the scope still counts everything.
+func TestCallsWithoutARunHaveTheirOwnCap(t *testing.T) {
+	ledgers := map[string]Ledger{"memory": &MemoryLedger{},
+		"database": DBLedger{DB: dbtest.Schema(t, store.Migrations(), Migrations())}}
+	for name, ledger := range ledgers {
+		up := &upstream{answer: claudeAnswer}
+		s := port.New(nil)
+		s.Register(anthropic.New(anthropic.Config{BaseURL: start(t, up), APIKey: "k"}))
+		s.Use(port.Budget{Ledger: ledger, DefaultCap: 0.0003})
+		c, ctx := domain(t, s, ledger, 0.0003), context.Background()
+		call := func(cc *gatewayv1.CallContext) error {
+			_, err := c.Generate(ctx, connect.NewRequest(&gatewayv1.GenerateRequest{Context: cc}))
+			return err
+		}
+		for range 2 {
+			if err := call(&gatewayv1.CallContext{Step: "extract", RunId: "r1", BudgetUsd: 5}); err != nil {
+				t.Fatal(name, err)
+			}
+		}
+		for range 2 {
+			if err := call(&gatewayv1.CallContext{Step: "answer"}); err != nil {
+				t.Fatalf("%s: the runs used up the cap of other calls: %v", name, err)
+			}
+		}
+		if err := call(&gatewayv1.CallContext{Step: "answer"}); connect.CodeOf(err) != connect.CodeResourceExhausted {
+			t.Fatalf("%s: over the cap: %v", name, err)
+		}
+		sp, err := c.Spend(ctx, connect.NewRequest(&gatewayv1.SpendRequest{}))
+		if err != nil || sp.Msg.GetTotalUsd() < 0.00079 {
+			t.Fatalf("%s: the scope's spend is %v %v", name, sp, err)
+		}
+	}
+}
+
+// brokenDB is a database that takes no new rows.
+type brokenDB struct{ db.DB }
+
+// brokenTx is a transaction of a brokenDB.
+type brokenTx struct{ db.Tx }
+
+// InTx runs fn in a transaction that refuses inserts.
+func (d brokenDB) InTx(ctx context.Context, s scope.Scope, fn func(context.Context, db.Tx) error) error {
+	return d.DB.InTx(ctx, s, func(ctx context.Context, tx db.Tx) error { return fn(ctx, brokenTx{tx}) })
+}
+
+// Insert fails.
+func (brokenTx) Insert(context.Context, *db.Table, []string, []db.Row) ([]db.Row, error) {
+	return nil, errors.New("disk full")
+}
+
+// TestAPaidAnswerOutlivesTheLedger returns the answer when its cost cannot be written down.
+func TestAPaidAnswerOutlivesTheLedger(t *testing.T) {
+	isolate(t)
+	t.Setenv("ARGUS_LLM_ROUTES", "generate=echo")
+	d, err := Build(context.Background(), Options{DB: brokenDB{dbtest.Schema(t, store.Migrations(), Migrations())}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Gateway.Register(echo{})
+	out, err := d.Gateway.Generate(context.Background(), &gatewayv1.GenerateRequest{})
+	if err != nil || out.GetProvider() != "echo" {
+		t.Fatalf("the paid answer is lost: %v %v", out, err)
+	}
+	l := &softLedger{Ledger: DBLedger{DB: brokenDB{dbtest.Schema(t, store.Migrations(), Migrations())}}}
+	if err := l.Add(context.Background(), &port.Call{}); err != nil || l.failed.Load() != 1 {
+		t.Fatalf("%v, %d failures counted", err, l.failed.Load())
+	}
+}
+
+// TestACallerThatLeftIsStillCharged writes the cost down also when the caller's context has ended.
+func TestACallerThatLeftIsStillCharged(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	raw := DBLedger{DB: dbtest.Schema(t, store.Migrations(), Migrations())}
+	call := &port.Call{Context: &gatewayv1.CallContext{RunId: "r"}, Usage: &gatewayv1.Usage{CostUsd: 2}}
+	if err := (&softLedger{Ledger: raw}).Add(ctx, call); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := raw.Spent(context.Background(), "r"); err != nil || got != 2 {
+		t.Fatalf("spent %v %v", got, err)
+	}
+}
+
+// TestABrokenStreamCostsMoney records the cost of a stream that broke off, from what the provider had said by then.
+func TestABrokenStreamCostsMoney(t *testing.T) {
+	up := &upstream{answer: "data: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-haiku-5-5\"," +
+		"\"usage\":{\"input_tokens\":1000,\"output_tokens\":1}}}\n\ndata: {\"type\":\"content_block_start\"," +
+		"\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\ndata: {\"type\":" +
+		"\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hello you\"}}\n\n"}
+	s, ledger := port.New(nil), &MemoryLedger{}
+	s.Register(anthropic.New(anthropic.Config{BaseURL: start(t, up), APIKey: "k"}))
+	s.Use(port.Budget{Ledger: ledger, DefaultCap: 1})
+	err := s.Stream(context.Background(), &gatewayv1.GenerateRequest{},
+		func(*gatewayv1.StreamEvent) error { return nil })
+	if err == nil {
+		t.Fatal("a cut stream is an error")
+	}
+	got, _ := ledger.Totals(context.Background())
+	if got.Calls != 1 || got.InputTokens != 1000 || got.OutputTokens != 3 || got.CostUSD <= 0 {
+		t.Fatalf("recorded %+v", got)
 	}
 }
