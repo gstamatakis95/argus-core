@@ -22,9 +22,11 @@ endif
 S ?=
 NOTE ?=
 ARGS ?=
+# Algorithms to compare, separated by spaces: make bench ALGO="resolution=:merge_name=0.8 resolution=:merge_name=0.9"
+ALGO ?=
 BUDGET ?= 1
 PROSE = docs README.md AGENTS.md benchmarks/README.md
-BENCH = go run ./benchmarks --db "$(DB)" --note "$(NOTE)"
+BENCH = go run ./benchmarks --db "$(DB)" --note "$(NOTE)" $(addprefix --algo ,$(ALGO))
 
 .PHONY: help bench bench-full bench-model bench-public bench-save bench-list bench-history db db-stop demo test lint check ui diagrams
 

@@ -40,6 +40,7 @@ type options struct {
 	budget                    float64
 	quick, model, save, all   bool
 	ablations, verbose        bool
+	algos                     []string
 }
 
 // reader names what reads the documents, as the committed files do.
@@ -70,6 +71,12 @@ func (o *options) flags(w io.Writer) *flag.FlagSet {
 		"the inner loop: the fast suites, and only the extraction scores of saas and insurance")
 	fs.BoolVar(&o.model, "model", false, "read with the configured model instead of the rules (costs money)")
 	fs.Float64Var(&o.budget, "budget", 1, "dollars a --model run may spend, answers kept on disk are free")
+	fs.Func("algo", "score other algorithms or parameters, such as resolution=weighted:merge_name=0.95.\n"+
+		"Once compares with the standard ones. Several times compares with the first, and \"standard\" names\n"+
+		"the standard ones", func(s string) error {
+		o.algos = append(o.algos, s)
+		return nil
+	})
 	fs.StringVar(&o.note, "note", "", "what you changed, kept in the history")
 	fs.BoolVar(&o.save, "save", false, "make this run's results the committed ones")
 	fs.BoolVar(&o.all, "all", false, "print every score, not only the ones that fail or moved")
