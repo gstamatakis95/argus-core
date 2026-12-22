@@ -6,6 +6,7 @@ package docs
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -58,15 +59,29 @@ func (r Reader) List(ctx context.Context, q documents.Query) ([]documents.Docume
 	return out, nil
 }
 
-// Count says how many documents a query selects.
+// Count says how many documents a query selects, of those List returns.
 func (r Reader) Count(ctx context.Context, q documents.Query) (int, error) {
-	q.At = at(ctx)
-	return r.Store.Count(ctx, scopeOf(ctx), q)
+	q.Offset, q.Limit, q.Body = 0, 0, false
+	got, err := r.List(ctx, q)
+	return len(got), err
 }
 
-// Passages reads the passages of documents, nil for every document.
+// Passages reads the passages of documents, nil for every document. A document List leaves out has none.
 func (r Reader) Passages(ctx context.Context, docIDs []string, segments bool) ([]documents.Passage, error) {
-	return r.Store.Passages(ctx, scopeOf(ctx), documents.PassageQuery{DocIDs: docIDs, Segments: segments, At: at(ctx)})
+	open, err := r.List(ctx, documents.Query{IDs: docIDs})
+	if err != nil {
+		return nil, err
+	}
+	ids := make(map[string]bool, len(open))
+	for _, d := range open {
+		ids[d.ID] = true
+	}
+	got, err := r.Store.Passages(ctx, scopeOf(ctx), documents.PassageQuery{DocIDs: docIDs, Segments: segments,
+		At: at(ctx)})
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(got, func(p documents.Passage) bool { return !ids[p.DocID] }), nil
 }
 
 // Documents reads documents by id, without their bodies. Ids that do not exist are left out.

@@ -285,7 +285,7 @@ func (q *Store) Claim(ctx context.Context, c jobs.Claim) ([]jobs.Job, error) {
 	}
 	slices.SortFunc(picked, order)
 	var out []jobs.Job
-	for _, e := range picked[:min(len(picked), c.N)] {
+	for _, e := range picked[:min(len(picked), max(c.N, 0))] {
 		e.State, e.worker, e.until = jobs.Running, c.Worker, now.Add(c.Lease)
 		e.Attempts++
 		out = append(out, e.Job)

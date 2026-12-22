@@ -311,3 +311,17 @@ func TestReap(t *testing.T) {
 		t.Fatalf("backoff of attempt 3 is %v", b)
 	}
 }
+
+// TestClaimOfNothing asks for no jobs, and for fewer than none.
+func TestClaimOfNothing(t *testing.T) {
+	ctx, q := context.Background(), jobstest.Store(t)
+	if _, err := q.Enqueue(ctx, scope.Default, jobs.Job{Kind: "k"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []int{0, -1} {
+		got, err := q.Claim(ctx, jobs.Claim{Kinds: []string{"k"}, Worker: "w", N: n, Cap: 1, Lease: time.Minute})
+		if err != nil || len(got) != 0 {
+			t.Errorf("a claim of %d took %d jobs (%v)", n, len(got), err)
+		}
+	}
+}
