@@ -1,0 +1,22 @@
+# docs/23-go-port.md: SPARQL
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+
+direction: right
+Q: "a query\nroute, agent tool\nor competency question"
+P: "read as SPARQL\nonly SELECT and ASK"
+R: "refused, with the reason\nwrites, FROM, SERVICE"
+S: "facts that hold at\nvalid_at, tx_at"
+H: "every version of every fact\nwith both intervals"
+G: "graph in memory"
+E: "goRDFlib"
+L: "refused as too costly\n20 s, 1,000,000 results"
+A: "rows, or yes / no"
+Q -> P
+P -> R: "anything else"
+P -> E
+S -> G
+H -> G: "with history"
+G -> E
+E -> L: "over a limit"
+E -> A

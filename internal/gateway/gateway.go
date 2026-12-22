@@ -67,6 +67,7 @@ func (g *Gateway) routes() {
 	g.askRoutes()
 	g.searchRoutes()
 	g.serviceRoutes()
+	g.sparqlRoutes()
 }
 
 // noView are the paths that always read the present.

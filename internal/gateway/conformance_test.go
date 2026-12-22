@@ -118,6 +118,13 @@ func pick(v any, path string) any {
 // newServer opens every domain on a fresh database and serves the gateway.
 func newServer(t *testing.T) *httptest.Server {
 	t.Helper()
+	_, srv := serve(t)
+	return srv
+}
+
+// serve opens the domains on a fresh database and serves the gateway over them.
+func serve(t *testing.T) (*Domains, *httptest.Server) {
+	t.Helper()
 	d, err := Open(context.Background(), Options{URL: dbtest.Database(t), Blobs: nil})
 	if err != nil {
 		t.Fatal(err)
@@ -127,7 +134,7 @@ func newServer(t *testing.T) *httptest.Server {
 		srv.Close()
 		d.Close()
 	})
-	return srv
+	return d, srv
 }
 
 // send runs one request.
