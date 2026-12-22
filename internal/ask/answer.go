@@ -20,7 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/search"
-	"github.com/gstamatakis95/argus-core/ports/llm"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
@@ -40,7 +40,7 @@ func Message(err error) string {
 // Asker answers questions over the scope of a bound search domain.
 type Asker struct {
 	B   *search.Bound
-	Gen llm.Generator
+	Gen llmgateway.Generator
 }
 
 // Request is one question and the point it is asked at.

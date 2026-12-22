@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
-	port "github.com/gstamatakis95/argus-core/ports/llm"
+	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // ErrGates is returned when a gate the command enforces failed; the command exits non-zero.

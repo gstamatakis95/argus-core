@@ -24,8 +24,8 @@ import (
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1"
 	knowledgev1 "github.com/gstamatakis95/argus-core/gen/go/argus/knowledge/v1"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/knowledge/v1/knowledgev1connect"
-	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
-	"github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1/llmv1connect"
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1/llmgatewayv1connect"
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/registry/v1"
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/review/v1"
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/search/v1"
@@ -46,7 +46,7 @@ func (oneNamespace) Check(_ context.Context, _ access.Principal, _ string, r acc
 // echo answers with the scope the message and the context name.
 type echo struct {
 	knowledgev1connect.UnimplementedKnowledgeServiceHandler
-	llmv1connect.UnimplementedLLMServiceHandler
+	llmgatewayv1connect.UnimplementedLLMGatewayServiceHandler
 }
 
 // GetEntity names the scopes in the error it returns.
@@ -64,9 +64,9 @@ func (echo) Watch(context.Context, *connect.Request[knowledgev1.WatchRequest],
 }
 
 // Generate ends at once.
-func (echo) Generate(context.Context, *connect.Request[llmv1.GenerateRequest]) (
-	*connect.Response[llmv1.GenerateResponse], error) {
-	return connect.NewResponse(&llmv1.GenerateResponse{}), nil
+func (echo) Generate(context.Context, *connect.Request[gatewayv1.GenerateRequest]) (
+	*connect.Response[gatewayv1.GenerateResponse], error) {
+	return connect.NewResponse(&gatewayv1.GenerateResponse{}), nil
 }
 
 // errorText is an error of a fixed text.
@@ -87,7 +87,7 @@ func serveEcho(ctx context.Context, t *testing.T) string {
 	srv.Mount(func(o ...connect.HandlerOption) (string, http.Handler) {
 		return knowledgev1connect.NewKnowledgeServiceHandler(echo{}, o...)
 	}, func(o ...connect.HandlerOption) (string, http.Handler) {
-		return llmv1connect.NewLLMServiceHandler(echo{}, o...)
+		return llmgatewayv1connect.NewLLMGatewayServiceHandler(echo{}, o...)
 	})
 	go func() { _ = srv.ServeListener(ctx, ln) }()
 	return "http://" + ln.Addr().String()
@@ -99,7 +99,7 @@ func TestMessageScopeIsChecked(t *testing.T) {
 	defer cancel()
 	addr := serveEcho(ctx, t)
 	kc := knowledgev1connect.NewKnowledgeServiceClient(HTTPClient(), addr, ClientOptions()...)
-	lc := llmv1connect.NewLLMServiceClient(HTTPClient(), addr, ClientOptions()...)
+	lc := llmgatewayv1connect.NewLLMGatewayServiceClient(HTTPClient(), addr, ClientOptions()...)
 	callCtx := scope.With(ctx, scope.Scope{Tenant: "acme", Namespace: "kb1"})
 	for _, c := range []struct {
 		name string
@@ -133,7 +133,8 @@ func TestMessageScopeIsChecked(t *testing.T) {
 	if connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("stream of another tenant: %v", err)
 	}
-	_, err = lc.Generate(callCtx, connect.NewRequest(&llmv1.GenerateRequest{Context: &llmv1.CallContext{Scope: other}}))
+	_, err = lc.Generate(callCtx, connect.NewRequest(
+		&gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Scope: other}}))
 	if connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("call context of another tenant: %v", err)
 	}

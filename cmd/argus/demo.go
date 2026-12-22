@@ -9,7 +9,7 @@ import (
 	"io"
 
 	"github.com/gstamatakis95/argus-core/internal/alerts"
-	"github.com/gstamatakis95/argus-core/internal/gateway"
+	"github.com/gstamatakis95/argus-core/internal/rest"
 )
 
 // demo seeds the demo data and serves the result unless --serve=false.
@@ -32,7 +32,7 @@ func demo(ctx context.Context, args []string, out io.Writer) error {
 	}
 	defer d.Close()
 	logf := func(format string, a ...any) { _, _ = fmt.Fprintf(out, format+"\n", a...) }
-	if err := d.Demo(ctx, gateway.DemoOptions{GoldDir: gold, Domain: domain, Alerts: alerts.DemoEnabled(),
+	if err := d.Demo(ctx, rest.DemoOptions{GoldDir: gold, Domain: domain, Alerts: alerts.DemoEnabled(),
 		Backdate: backdate, Log: logf}); err != nil {
 		return err
 	}

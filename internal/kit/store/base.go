@@ -10,7 +10,7 @@ import (
 
 // Versions is the version log: one row per version of every row of every versioned table.
 var Versions = &Table{Name: "versions", Key: "vid", Unversioned: true, Index: []string{"id"}, Columns: Cols(
-	"vid", Text, "kind", Text, "id", Text, "valid_from", Text, "valid_to", Text, "tx_from", Text, "tx_to", Text,
+	"vid", Text, "kind", Text, "id", Text, "valid_from", Moment, "valid_to", Moment, "tx_from", Stamp, "tx_to", Stamp,
 	"data", JSON, "author_kind", Text, "author", Text, "reason", Text, "prev_vid", Text)}
 
 // Blobs is content-addressed text: large immutable columns are versioned by hash and kept here once.

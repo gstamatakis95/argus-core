@@ -9,9 +9,9 @@ import (
 	"fmt"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/ports/llm"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // ErrLLMOff is returned for a model call the effective settings turn off; callers fall back to rules.
@@ -19,7 +19,7 @@ var ErrLLMOff = errors.New("model calls are off for this namespace or request")
 
 // InstallLLM makes ports/llm read each step's model choice from the effective settings.
 func InstallLLM() {
-	llm.SetScopeModels(func(ctx context.Context, _ scope.Scope, step string) *commonv1.ModelSpec {
+	llmgateway.SetScopeModels(func(ctx context.Context, _ scope.Scope, step string) *commonv1.ModelSpec {
 		m := Effective(ctx).GetLlm().GetModels()
 		if m == nil {
 			return nil
@@ -39,7 +39,7 @@ func (Guard) Name() string { return "settings" }
 
 // BeforeRequest refuses a call to a step that is off, and gives a call without its own budget the namespace's
 // llm.budget_usd, which the budget hook after it enforces.
-func (Guard) BeforeRequest(ctx context.Context, call *llm.Call) error {
+func (Guard) BeforeRequest(ctx context.Context, call *llmgateway.Call) error {
 	st := Effective(ctx)
 	step := call.Context.GetStep()
 	if !llmOn(st.GetLlm(), step) {
@@ -47,7 +47,7 @@ func (Guard) BeforeRequest(ctx context.Context, call *llm.Call) error {
 	}
 	if b := st.GetLlm().GetBudgetUsd(); b > 0 && call.Context.GetBudgetUsd() <= 0 {
 		if call.Context == nil {
-			call.Context = &llmv1.CallContext{}
+			call.Context = &gatewayv1.CallContext{}
 		}
 		call.Context.BudgetUsd = b
 	}

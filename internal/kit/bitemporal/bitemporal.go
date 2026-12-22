@@ -58,6 +58,38 @@ func NormTime(v string) (string, error) {
 	return Micros(t), nil
 }
 
+// midnight ends the Micros form of an instant that begins a day.
+const midnight = "T00:00:00.000000+00:00"
+
+// microsRe is the form Micros writes.
+var microsRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}\+00:00$`)
+
+// Canon writes any time in the Micros form. A date is its midnight.
+func Canon(v string) (string, error) {
+	if microsRe.MatchString(v) {
+		return v, nil
+	}
+	n, err := NormTime(v)
+	if err != nil {
+		return "", err
+	}
+	if dateRe.MatchString(n) {
+		return n + midnight, nil
+	}
+	if n == "" {
+		return "", fmt.Errorf("not a time: %q", v)
+	}
+	return n, nil
+}
+
+// Day shortens a midnight in the Micros form to its date and leaves every other instant as it is.
+func Day(v string) string {
+	if d, ok := strings.CutSuffix(v, midnight); ok {
+		return d
+	}
+	return v
+}
+
 // parseInstant reads an ISO-8601 instant, with or without a zone (UTC when missing) and with T or a space.
 func parseInstant(v string) (time.Time, error) {
 	v = strings.Replace(strings.Replace(v, "Z", "+00:00", 1), " ", "T", 1)

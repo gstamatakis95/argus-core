@@ -22,6 +22,8 @@ const (
 	Boolean = db.Boolean
 	JSON    = db.JSON
 	Time    = db.Time
+	Stamp   = db.Stamp
+	Moment  = db.Moment
 )
 
 // Column is one column of a table.

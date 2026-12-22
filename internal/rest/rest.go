@@ -1,0 +1,366 @@
+// The HTTP side: one handler for every REST path, a middleware that binds each request to its scope (the lab's
+// rule: default tenant, namespace from the argus_ns cookie, the x-argus-namespace header or ?ns=), its point in
+// time (valid_at, tx_at) and its settings overrides (the Argus-Settings header or a `settings` field in the JSON
+// body), and the error shapes of the FastAPI app ({"detail": ...}).
+
+package rest
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"google.golang.org/protobuf/encoding/protojson"
+
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+)
+
+// API serves the REST paths of the workbench over the domains. Scope names the scope of a request; the lab's
+// rule (LabScope) when nil.
+type API struct {
+	D      *Domains
+	Static fs.FS
+	Token  string
+	Scope  func(r *http.Request) (scope.Scope, error)
+	mux    *http.ServeMux
+}
+
+// New builds the REST API. Static holds the UI files (index.html, js/, ...), nil for none.
+func New(d *Domains, static fs.FS) *API {
+	g := &API{D: d, Static: static, mux: http.NewServeMux()}
+	g.routes()
+	return g
+}
+
+// routes registers every route group.
+func (g *API) routes() {
+	g.staticRoutes()
+	g.settingsRoutes()
+	g.registryRoutes()
+	g.sourceRoutes()
+	g.knowledgeRoutes()
+	g.workbenchRoutes()
+	g.teamRoutes()
+	g.teamWorkRoutes()
+	g.graphRoutes()
+	g.uploadRoutes()
+	g.kbRoutes()
+	g.alignRoutes()
+	g.temporalRoutes()
+	g.filmRoutes()
+	g.knowledgeAPIRoutes()
+	g.alertRoutes()
+	g.askRoutes()
+	g.searchRoutes()
+	g.serviceRoutes()
+	g.sparqlRoutes()
+}
+
+// noView are the paths that always read the present.
+var noView = []string{"/ui/team/pulse", "/ui/team/me", "/ui/team/notifications", "/temporal/diff", "/app/",
+	"/health"}
+
+// ServeHTTP binds the request's scope, point in time and settings, then routes it.
+func (g *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	ctx, err := g.bind(r)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, detail(err.Error()))
+		return
+	}
+	gt := g.gate(w, r.WithContext(ctx))
+	if gt == nil {
+		return
+	}
+	r = gt.r
+	if g.Token != "" && r.Header.Get("Authorization") != "Bearer "+g.Token && strings.HasPrefix(r.URL.Path, "/ui") {
+		writeJSON(w, http.StatusUnauthorized, detail("missing or wrong bearer token"))
+		return
+	}
+	if ctx, err = viewOf(ctx, r); err != nil {
+		var he *httpError
+		if errors.As(err, &he) {
+			writeJSON(w, he.status, detail(he.msg))
+			return
+		}
+		writeJSON(w, http.StatusBadRequest, detail(err.Error()))
+		return
+	}
+	if ctx, err = overridesOf(ctx, r); err != nil {
+		writeJSON(w, http.StatusBadRequest, detail(err.Error()))
+		return
+	}
+	w.Header().Set("x-argus-now", store.Now())
+	sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
+	r = r.WithContext(ctx)
+	g.mux.ServeHTTP(sw, r)
+	rpc.SetRoute(ctx, r.Pattern)
+	if sw.code < 300 && len(gt.targets) > 0 {
+		g.afterWrite(ctx, gt.actor, gt.targets)
+	}
+}
+
+// bind returns the request's context with its scope, which is recorded as served.
+func (g *API) bind(r *http.Request) (context.Context, error) {
+	of := g.Scope
+	if of == nil {
+		of = LabScope
+	}
+	s, err := of(r)
+	if err != nil {
+		return nil, err
+	}
+	if err := g.D.Search.Touch(r.Context(), s); err != nil {
+		return nil, err
+	}
+	return scope.With(r.Context(), s), nil
+}
+
+// LabScope is the lab's rule: the default tenant and the namespace the browser chose.
+func LabScope(r *http.Request) (scope.Scope, error) {
+	ns := r.Header.Get("x-argus-namespace")
+	if ns == "" {
+		if c, err := r.Cookie("argus_ns"); err == nil {
+			ns, _ = url.QueryUnescape(c.Value)
+		}
+	}
+	if ns == "" {
+		ns = r.URL.Query().Get("ns")
+	}
+	if ns == "" {
+		ns = scope.DefaultNamespace
+	}
+	return scope.New(scope.DefaultTenant, ns)
+}
+
+// viewOf binds the point in time a request names; the past is read-only.
+func viewOf(ctx context.Context, r *http.Request) (context.Context, error) {
+	q := r.URL.Query()
+	va, ta := q.Get("valid_at"), q.Get("tx_at")
+	if va == "" {
+		va = r.Header.Get("x-valid-at")
+	}
+	if ta == "" {
+		ta = r.Header.Get("x-tx-at")
+	}
+	if va == "" && ta == "" {
+		return ctx, nil
+	}
+	for _, p := range noView {
+		if strings.HasPrefix(r.URL.Path, p) {
+			return ctx, nil
+		}
+	}
+	p, err := bitemporal.PointOf(va, ta)
+	if err != nil {
+		return ctx, fmt.Errorf("valid_at and tx_at must be ISO-8601 dates or instants: %w", err)
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead && !strings.HasPrefix(r.URL.Path, "/temporal/sparql") {
+		return ctx, &httpError{status: http.StatusConflict,
+			msg: "this request names a point in time (valid_at / tx_at); the past is read-only"}
+	}
+	return store.WithView(ctx, p), nil
+}
+
+// overridesOf binds the request's settings overrides: the Argus-Settings header, else the body's settings field.
+func overridesOf(ctx context.Context, r *http.Request) (context.Context, error) {
+	raw := r.Header.Get(rpc.SettingsHeader)
+	if raw == "" && r.Body != nil && strings.Contains(r.Header.Get("Content-Type"), "json") {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			return ctx, err
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		var m struct {
+			Settings json.RawMessage `json:"settings"`
+		}
+		if json.Unmarshal(body, &m) == nil && len(m.Settings) > 0 && string(m.Settings) != "null" {
+			raw = string(m.Settings)
+		}
+	}
+	if raw == "" {
+		return ctx, nil
+	}
+	o := &settingsv1.Settings{}
+	if err := protojson.Unmarshal([]byte(raw), o); err != nil {
+		return ctx, fmt.Errorf("settings: %w", err)
+	}
+	if err := kset.Validate(o); err != nil {
+		return ctx, err
+	}
+	return kset.WithOverrides(ctx, o), nil
+}
+
+// httpError is an error with its HTTP status.
+type httpError struct {
+	status int
+	msg    string
+}
+
+// Error is the detail.
+func (e *httpError) Error() string { return e.msg }
+
+// status makes an error with a status.
+func status(code int, format string, args ...any) error {
+	return &httpError{status: code, msg: fmt.Sprintf(format, args...)}
+}
+
+// detail is the FastAPI error body.
+func detail(msg string) map[string]any {
+	return map[string]any{"detail": msg}
+}
+
+// writeJSON writes a JSON body.
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	b, err := marshal(v)
+	if err != nil {
+		code, b = http.StatusInternalServerError, []byte(`{"detail":"cannot encode the answer"}`)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_, _ = w.Write(b)
+}
+
+// marshal encodes without HTML escaping, as Python's json does.
+func marshal(v any) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimRight(buf.Bytes(), "\n"), nil
+}
+
+// Raw is an answer that is not JSON, or JSON with another status.
+type Raw struct {
+	Status int
+	Media  string
+	Body   string
+	JSON   any
+}
+
+// call is one request as a route sees it.
+type call struct {
+	ctx  context.Context
+	r    *http.Request
+	w    http.ResponseWriter
+	body []byte
+}
+
+// path returns a path parameter.
+func (c *call) path(name string) string {
+	return c.r.PathValue(name)
+}
+
+// q returns a query parameter, or def when it is absent.
+func (c *call) q(name, def string) string {
+	if v, ok := c.r.URL.Query()[name]; ok && len(v) > 0 {
+		return v[0]
+	}
+	return def
+}
+
+// qint reads an integer query parameter.
+func (c *call) qint(name string, def int) (int, error) {
+	v := c.q(name, "")
+	if v == "" {
+		return def, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return 0, status(http.StatusUnprocessableEntity, "%s must be an integer", name)
+	}
+	return n, nil
+}
+
+// qbool reads a boolean query parameter the way FastAPI does.
+func (c *call) qbool(name string, def bool) bool {
+	switch strings.ToLower(c.q(name, "")) {
+	case "1", "true", "yes", "on":
+		return true
+	case "0", "false", "no", "off":
+		return false
+	}
+	return def
+}
+
+// actor is the person the request acts for (x-argus-actor), reviewer when unset.
+func (c *call) actor() string {
+	if a, err := url.QueryUnescape(c.r.Header.Get("x-argus-actor")); err == nil && a != "" {
+		return a
+	}
+	return "reviewer"
+}
+
+// decode reads the JSON body into v; an empty body leaves v as it is.
+func (c *call) decode(v any) error {
+	if len(bytes.TrimSpace(c.body)) == 0 {
+		return nil
+	}
+	if err := json.Unmarshal(c.body, v); err != nil {
+		return status(http.StatusUnprocessableEntity, "invalid body: %v", err)
+	}
+	return nil
+}
+
+// route is a route's function.
+type route func(c *call) (any, error)
+
+// handle registers a route.
+func (g *API) handle(pattern string, fn route) {
+	g.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		var body []byte
+		if r.Body != nil {
+			body, _ = io.ReadAll(r.Body)
+		}
+		v, err := fn(&call{ctx: r.Context(), r: r, w: w, body: body})
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		writeAnswer(w, v)
+	})
+}
+
+// writeAnswer writes a route's answer.
+func writeAnswer(w http.ResponseWriter, v any) {
+	raw, ok := v.(*Raw)
+	if !ok {
+		writeJSON(w, http.StatusOK, v)
+		return
+	}
+	code := raw.Status
+	if code == 0 {
+		code = http.StatusOK
+	}
+	if raw.Media == "" {
+		writeJSON(w, code, raw.JSON)
+		return
+	}
+	w.Header().Set("Content-Type", raw.Media+"; charset=utf-8")
+	w.WriteHeader(code)
+	_, _ = io.WriteString(w, raw.Body)
+}
+
+// writeError maps a domain error to the FastAPI status and detail.
+func writeError(w http.ResponseWriter, err error) {
+	code, msg := classify(err)
+	if code >= 500 {
+		slog.Error("rest", "err", err)
+	}
+	writeJSON(w, code, detail(msg))
+}
