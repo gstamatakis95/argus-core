@@ -32,7 +32,7 @@ Start a run with an earlier one to compare with. If a model took part and the ve
 
 The comparison lists first what got worse. It refuses two runs that different models graded.
 
-To try a risky change safely, clone the namespace, change the clone, and run the same dataset against both.
+To try a risky change safely, [clone the namespace](cloning.md), change the clone, and run the same dataset against both.
 
 ## Who sees what
 

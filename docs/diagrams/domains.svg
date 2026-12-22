@@ -49,15 +49,18 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="strong" x="706.7" y="238">knowledge</text>
 <text class="body" x="706.7" y="260">entities and facts</text>
 <text class="strong" x="30" y="328">Look after it</text>
-<rect class="box people" x="190" y="290" width="237.3" height="64" rx="8"/>
+<rect class="box people" x="190" y="290" width="174.5" height="64" rx="8"/>
 <text class="strong" x="204" y="316">registry</text>
 <text class="body" x="204" y="338">the ontology</text>
-<rect class="box people" x="441.3" y="290" width="237.3" height="64" rx="8"/>
-<text class="strong" x="455.3" y="316">review</text>
-<text class="body" x="455.3" y="338">verdicts and teams</text>
-<rect class="box people" x="692.7" y="290" width="237.3" height="64" rx="8"/>
-<text class="strong" x="706.7" y="316">alerts</text>
-<text class="body" x="706.7" y="338">who should know</text>
+<rect class="box people" x="378.5" y="290" width="174.5" height="64" rx="8"/>
+<text class="strong" x="392.5" y="316">review</text>
+<text class="body" x="392.5" y="338">verdicts and teams</text>
+<rect class="box people" x="567" y="290" width="174.5" height="64" rx="8"/>
+<text class="strong" x="581" y="316">alerts</text>
+<text class="body" x="581" y="338">who should know</text>
+<rect class="box people" x="755.5" y="290" width="174.5" height="64" rx="8"/>
+<text class="strong" x="769.5" y="316">answertests</text>
+<text class="body" x="769.5" y="338">right answers</text>
 <text class="strong" x="30" y="406">Use it</text>
 <rect class="box plain" x="190" y="368" width="174.5" height="64" rx="8"/>
 <text class="strong" x="204" y="394">search</text>
