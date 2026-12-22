@@ -11,8 +11,10 @@ Argus finds and maintains the graph in eight steps. Each step is one Go interfac
 ARGUS_ALGORITHMS="resolution=weighted:merge_name=0.95" go run ./cmd/argus demo
 
 # Two steps at once. Leave the name out to change the standard algorithm.
-ARGUS_ALGORITHMS="discovery=:min_docs=3,min_pairs=4,dedupe=:typos=false" go run ./benchmarks
+make bench ALGO="discovery=:min_docs=3,min_pairs=4,dedupe=:typos=false"
 ```
+
+`make bench` scores your choice next to the standard algorithms, or several choices next to each other. See [Comparing algorithms](../benchmarks/README.md#comparing-algorithms).
 
 A name or a parameter that does not exist is refused at the start, with the list of those that do.
 
@@ -60,7 +62,7 @@ func init() {
 }
 ```
 
-3. Run `ARGUS_ALGORITHMS="resolution=exact" go run ./benchmarks`. The report compares every score with the committed ones.
+3. Run `make bench-full ALGO="resolution=exact"`. The report puts every score that differs next to the one of the standard algorithm.
 
 An algorithm of the knowledge steps only decides. Saving the decision, its history, the questions for a person and undo are shared, so a new algorithm cannot break them.
 

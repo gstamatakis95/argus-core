@@ -49,16 +49,17 @@ type outcome struct {
 
 // record is one run of the runner.
 type record struct {
-	At       time.Time  `json:"at"`
-	Commit   string     `json:"commit"`
-	Note     string     `json:"note,omitempty"`
-	Reader   string     `json:"reader"`
-	Quick    bool       `json:"quick,omitempty"`
-	OK       bool       `json:"ok"`
-	Seconds  float64    `json:"seconds"`
-	CostUSD  float64    `json:"cost_usd,omitempty"`
-	Replayed int        `json:"replayed,omitempty"`
-	Suites   []*outcome `json:"suites"`
+	At         time.Time  `json:"at"`
+	Commit     string     `json:"commit"`
+	Note       string     `json:"note,omitempty"`
+	Reader     string     `json:"reader"`
+	Algorithms string     `json:"algorithms,omitempty"`
+	Quick      bool       `json:"quick,omitempty"`
+	OK         bool       `json:"ok"`
+	Seconds    float64    `json:"seconds"`
+	CostUSD    float64    `json:"cost_usd,omitempty"`
+	Replayed   int        `json:"replayed,omitempty"`
+	Suites     []*outcome `json:"suites"`
 }
 
 // scoresOf reads the gates of a plain result, or its headline numbers when it has none.
@@ -182,13 +183,9 @@ func (s *score) line() string {
 	return s.Name + ": " + out
 }
 
-// tally is the counts of one suite's row.
-func (o *outcome) tally() (string, string) {
-	pass, better, worse := 0, 0, 0
+// moves counts the scores that got better and worse.
+func (o *outcome) moves() (better, worse int) {
 	for _, s := range o.Scores {
-		if s.Passed {
-			pass++
-		}
 		switch s.Change {
 		case "better":
 			better++
@@ -196,6 +193,18 @@ func (o *outcome) tally() (string, string) {
 			worse++
 		}
 	}
+	return better, worse
+}
+
+// tally is the counts of one suite's row.
+func (o *outcome) tally() (string, string) {
+	pass := 0
+	for _, s := range o.Scores {
+		if s.Passed {
+			pass++
+		}
+	}
+	better, worse := o.moves()
 	against := "no baseline"
 	if o.Baseline != "" {
 		against = "same"
@@ -248,8 +257,8 @@ func firstLine(s string) string {
 	return line
 }
 
-// save writes the run and each suite's full result to the output folder, and adds the run to the history.
-func (r *record) save(dir string) error {
+// keep writes the run and each suite's full result to a folder.
+func (r *record) keep(dir string) error {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return err
 	}
@@ -261,9 +270,11 @@ func (r *record) save(dir string) error {
 			return err
 		}
 	}
-	if err := writeJSON(filepath.Join(dir, "last.json"), r); err != nil {
-		return err
-	}
+	return writeJSON(filepath.Join(dir, "last.json"), r)
+}
+
+// log adds the run to the history of a folder.
+func (r *record) log(dir string) error {
 	b, err := json.Marshal(r)
 	if err != nil {
 		return err
@@ -310,16 +321,17 @@ func readHistory(dir string, n int) ([]record, error) {
 // printHistory writes one line per run with what moved in each suite.
 func printHistory(w io.Writer, rs []record) {
 	tw := tabwriter.NewWriter(w, 0, 0, 3, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "WHEN\tCOMMIT\tREADER\tRESULT\tTIME\tSUITES\tNOTE")
+	_, _ = fmt.Fprintln(tw, "WHEN\tCOMMIT\tREADER\tRESULT\tTIME\tSUITES\tALGORITHMS\tNOTE")
 	for _, r := range rs {
 		var cells []string
 		for _, o := range r.Suites {
 			pass, against := o.tally()
 			cells = append(cells, fmt.Sprintf("%s %s (%s)", o.Suite, pass, against))
 		}
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%.0fs\t%s\t%s\n",
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%.0fs\t%s\t%s\t%s\n",
 			r.At.Local().Format("Jan 2 15:04"), r.Commit, r.Reader,
-			map[bool]string{true: "ok", false: "FAIL"}[r.OK], r.Seconds, strings.Join(cells, ", "), r.Note)
+			map[bool]string{true: "ok", false: "FAIL"}[r.OK], r.Seconds, strings.Join(cells, ", "),
+			r.Algorithms, r.Note)
 	}
 	_ = tw.Flush()
 }
