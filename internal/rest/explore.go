@@ -195,8 +195,9 @@ func (c *counter) common() []string {
 	return keys
 }
 
-// page cuts a list to offset and limit.
+// page cuts a list to offset and limit. A negative one counts as zero.
 func page[T any](xs []T, offset, limit int) []T {
+	offset = max(offset, 0)
 	if offset >= len(xs) {
 		return []T{}
 	}

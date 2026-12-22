@@ -447,11 +447,17 @@ func (g *API) entityValidity(c *call) (any, error) {
 		return nil, err
 	}
 	e, err := k.Entity(c.ctx, c.path("id"))
-	if err != nil || e == nil {
+	if err != nil {
+		return nil, err
+	}
+	if e == nil {
 		return nil, status(http.StatusNotFound, "no such entity")
 	}
 	t, err := c.bodyTimes(deref(in.ValidFrom), deref(in.ValidTo))
 	if err != nil {
+		return nil, err
+	}
+	if err := checkSpan(t[0], t[1]); err != nil {
 		return nil, err
 	}
 	why := in.Reason
@@ -468,6 +474,24 @@ func (g *API) entityValidity(c *call) (any, error) {
 		return nil, err
 	}
 	return map[string]any{"id": id, "valid_from": nilIfEmpty(t[0]), "valid_to": nilIfEmpty(t[1])}, nil
+}
+
+// startsBefore tells whether one normalised time is before another. A date is its midnight.
+func startsBefore(a, b string) bool {
+	x, errX := bitemporal.Canon(a)
+	y, errY := bitemporal.Canon(b)
+	if errX != nil || errY != nil {
+		return a < b
+	}
+	return x < y
+}
+
+// checkSpan refuses an interval that holds at no point.
+func checkSpan(from, to string) error {
+	if from != "" && to != "" && !startsBefore(from, to) {
+		return status(http.StatusBadRequest, "valid_from must be before valid_to")
+	}
+	return nil
 }
 
 // bodyTimes normalises instants given in a body. A bad one is a 400.
@@ -517,7 +541,7 @@ func (g *API) mergeDuplicatesRoute(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	ctx := k.Store().Acting(c.ctx, "human", c.q("reviewer", "reviewer"), "merge near-duplicate facts", false)
+	ctx := k.Store().Acting(c.ctx, "human", c.reviewer(), "merge near-duplicate facts", false)
 	n, groups, err := k.MergeDuplicates(ctx, nil, "near-duplicate facts")
 	if err != nil {
 		return nil, err

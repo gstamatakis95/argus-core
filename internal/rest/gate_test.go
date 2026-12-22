@@ -1,0 +1,364 @@
+// Tests of the team gate and of what is read of a body: the role a write needs however its keys are spelled, whose
+// name it is recorded under, a store that fails, an upload that stays as it was sent, and the limits of a body.
+
+package rest
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-core/internal/review"
+)
+
+// team puts an admin, a steward, a curator and a viewer on the team.
+func (l client) team() {
+	l.t.Helper()
+	rv, err := l.d.R(context.Background())
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	for _, m := range [][2]string{{"Ada", "admin"}, {"Stu", "steward"}, {"Ann", "curator"}, {"Vera", "viewer"}} {
+		if _, err := rv.AddMember(context.Background(), m[0], m[1], "", ""); err != nil {
+			l.t.Fatal(err)
+		}
+	}
+}
+
+// as sends a body as it is, in the name of a person, and returns the status and the decoded answer.
+func (l client) as(who, method, path, body string) (int, map[string]any) {
+	l.t.Helper()
+	req, err := http.NewRequest(method, l.srv.URL+path, strings.NewReader(body))
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-argus-actor", url.PathEscape(who))
+	return l.answer(req)
+}
+
+// answer sends a request and returns the status and the decoded answer.
+func (l client) answer(req *http.Request) (int, map[string]any) {
+	l.t.Helper()
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	var out map[string]any
+	_ = json.NewDecoder(res.Body).Decode(&out)
+	return res.StatusCode, out
+}
+
+// tricks are the ways to hide what a body says from a reader of its exact keys. K stands for the kind and I for the id.
+var tricks = []string{
+	`{"kind":"K","id":"I","review":"REJECTED"}`,
+	`{"Kind":"K","ID":"I","Review":"REJECTED","Reviewer":"Bob"}`,
+	`{"KIND":"K","id":"I","review":"REJECTED"}`,
+	"{\"\u212Aind\":\"K\",\"id\":\"I\",\"review\":\"REJECTED\"}",
+	`{"items":[],"kind":"K","id":"I","review":"REJECTED"}`,
+	`{"items":[{"kind":"entity","id":"x"}],"kind":"K","id":"I","review":"REJECTED"}`,
+	`{"kind":"entity","Kind":"K","id":"I","review":"REJECTED"}`,
+	`{"items":[{"Kind":"K","Id":"I","Review":"REJECTED","Reviewer":"Bob"}]}`,
+	`{"Items":[{"kind":"K","id":"I","review":"REJECTED"}]}`,
+	`{"items":[],"ITEMS":[{"kind":"K","id":"I","review":"REJECTED"}]}`,
+	`{"items":[{"kind":"entity","id":"I"}],"Items":[{"KIND":"K","review":"REJECTED"}]}`,
+}
+
+// aClass is a class of the ontology.
+func (l client) aClass() string {
+	l.t.Helper()
+	reg, err := l.d.Reg(context.Background())
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	o, err := reg.Ontology(context.Background(), "")
+	if err != nil || len(o.ActiveClasses()) == 0 {
+		l.t.Fatalf("no classes: %v", err)
+	}
+	return o.ActiveClasses()[0].ID
+}
+
+// TestTagRoleHoldsHoweverTheBodyIsSpelled tries to retire a class as a curator.
+func TestTagRoleHoldsHoweverTheBodyIsSpelled(t *testing.T) {
+	l := loaded(t)
+	l.team()
+	cls := l.aClass()
+	for _, body := range tricks {
+		body = strings.NewReplacer(`"K"`, `"class"`, `"I"`, `"`+cls+`"`).Replace(body)
+		for _, path := range []string{"/review/tags", "/review/tags/bulk"} {
+			code, out := l.as("Ann", "POST", path, body)
+			l.want(code != 200 || out["tagged"] == 0.0, "%s %s: %d %v", path, body, code, out)
+		}
+	}
+	rv, err := l.d.R(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tag, err := rv.Store().Get(context.Background(), review.ReviewTags, cls)
+	l.want(err == nil && tag == nil, "the class was tagged: %v %v", tag, err)
+	code, _ := l.as("Stu", "POST", "/review/tags", `{"Kind":"class","id":"`+cls+`","review":"REVIEWED"}`)
+	l.want(code == 200, "a steward gets %d", code)
+}
+
+// refusesTricks checks that no body gets somebody without the role past the gate.
+func (l client) refusesTricks(who, method, path string) {
+	l.t.Helper()
+	for _, body := range append([]string{"", "[]", "{"}, tricks...) {
+		code, out := l.as(who, strings.ToUpper(method), path, body)
+		l.want(code == http.StatusForbidden, "%s, %s %s %s: %d %v", who, method, path, body, code, out)
+	}
+}
+
+// TestEveryWriteNeedsItsRole sends the tricks to every write route of the contract, as a viewer, and as a curator
+// where a curator may not write.
+func TestEveryWriteNeedsItsRole(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	l.team()
+	raw, err := os.ReadFile("../../contracts/ui-api.openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Paths map[string]map[string]json.RawMessage `json:"paths"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for path, methods := range doc.Paths {
+		open := strings.HasPrefix(path, "/ui/team/") && !strings.HasPrefix(path, "/ui/team/members") &&
+			!strings.HasPrefix(path, "/ui/team/owners") && !strings.HasPrefix(path, "/ui/team/assign")
+		at := strings.NewReplacer("{action}", "apply", "{", "", "}", "").Replace(path)
+		if open && at != "/ui/team/proposals/pid/apply" {
+			continue
+		}
+		for method := range methods {
+			if method == "get" {
+				continue
+			}
+			n++
+			l.refusesTricks("Vera", method, at)
+			if code, _ := l.as("Ann", strings.ToUpper(method), at, ""); code == http.StatusForbidden {
+				l.refusesTricks("Ann", method, at)
+			}
+		}
+	}
+	l.want(n > 50, "only %d routes", n)
+}
+
+// TestWritesAreTheMembersOwn makes writes that name somebody else, and looks for that name in every record.
+func TestWritesAreTheMembersOwn(t *testing.T) {
+	l := loaded(t)
+	l.team()
+	cls, ents := l.aClass(), l.obj("GET", "/ui/entities", nil, nil)["items"].([]any)
+	id := func(i int) string { return ents[i].(map[string]any)["id"].(string) }
+	docs := l.obj("GET", "/ui/documents", nil, nil)["items"].([]any)
+	by := `"Reviewer":"Bob","reviewer":"Bob"`
+	for _, w := range [][4]string{
+		{"Ann", "POST", "/review/tags", `{"kind":"entity","id":"` + id(0) + `","review":"REVIEWED",` + by + `}`},
+		{"Ann", "POST", "/review/tags/bulk", `{"items":[{"Kind":"entity","Id":"` + id(1) + `","Review":"REVIEWED",` +
+			by + `}],` + by + `}`},
+		{"Ann", "POST", "/ui/entities", `{"name":"Zeta Corp","class_id":"` + cls + `",` + by + `}`},
+		{"Ann", "PATCH", "/ui/entities/" + id(2), `{"name":"Renamed","REVIEWER":"Bob"}`},
+		{"Ann", "POST", "/ui/entities/not-duplicate", `{"a":"` + id(0) + `","b":"` + id(1) + `",` + by + `}`},
+		{"Ann", "POST", "/temporal/entities/" + id(1) + "/validity", `{"valid_from":"2020-01-01",` + by + `}`},
+		{"Stu", "POST", "/temporal/entities/" + id(1) + "/validity", `{"valid_from":"2020-01-01",` + by + `}`},
+		{"Stu", "POST", "/ontology/pin/" + cls + "?reviewer=Bob", ``},
+		{"Stu", "POST", "/temporal/duplicates/merge?reviewer=Bob", ``},
+		{"Stu", "POST", "/temporal/duplicates/merge", ``},
+		{"Ann", "POST", "/entities/" + id(0) + "/retype?reviewer=Bob&class_id=" + cls, ``},
+		{"Stu", "DELETE", "/documents/" + docs[0].(map[string]any)["id"].(string), ``},
+	} {
+		code, out := l.as(w[0], w[1], w[2], w[3])
+		steward := w[0] == "Ann" && strings.HasPrefix(w[2], "/temporal")
+		l.want(code/100 == 2 || steward && code == 403, "%v: %d %v", w, code, out)
+	}
+	names := l.names()
+	l.want(!names["Bob"] && !names["reviewer"] && names["Ann"] && names["Stu"], "written by %v", names)
+}
+
+// names are the people that the records of every domain name.
+func (l client) names() map[string]bool {
+	l.t.Helper()
+	ctx, out := context.Background(), map[string]bool{}
+	log, err := New(l.d, nil).vlogOf(ctx)
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	rows, err := log.all(ctx)
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	for i, tb := range []*store.Table{knowledge.Oplog, registry.OpLog} {
+		got, err := log.stores[i].Rows(ctx, tb, store.Query{})
+		if err != nil {
+			l.t.Fatal(err)
+		}
+		rows = append(rows, got...)
+	}
+	for _, r := range rows {
+		data := store.Map(r, "data")
+		for _, v := range []any{r["author"], data["by"], data["created_by"], data["author"]} {
+			out[str(v)] = true
+		}
+	}
+	return out
+}
+
+// TestGateRefusesWhenTheStoreFails asks with a context that ended, as every read of the store then fails.
+func TestGateRefusesWhenTheStoreFails(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	l.team()
+	g := New(d, nil)
+	ctx, stop := context.WithCancel(context.Background())
+	stop()
+	for _, access := range []string{"open", "members"} {
+		t.Setenv("ARGUS_ACCESS", access)
+		for _, method := range []string{"GET", "POST"} {
+			r := httptest.NewRequest(method, "/ontology/ops", strings.NewReader("{}")).WithContext(ctx)
+			r.Header.Set("x-argus-actor", "Vera")
+			r.Header.Set("Authorization", "Bearer x")
+			w := httptest.NewRecorder()
+			if gt := g.gate(w, r); gt != nil || w.Code != http.StatusInternalServerError {
+				t.Errorf("%s %s: let through %v, status %d", access, method, gt != nil, w.Code)
+			}
+			if _, err := g.mayCall(r, scoped(ctx), "ontology.write"); err == nil {
+				t.Errorf("%s %s: a call was let through", access, method)
+			}
+		}
+	}
+	rv, err := d.R(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if says, err := lacks(ctx, rv, "/ui/team/members", nil, "viewer"); err == nil {
+		t.Errorf("a viewer may add members: %q", says)
+	}
+}
+
+// upload drops a file.
+func (l client) upload(who, query, media string, body io.Reader) (int, map[string]any) {
+	l.t.Helper()
+	req, err := http.NewRequest("POST", l.srv.URL+"/ui/uploads?"+query, body)
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", media)
+	req.Header.Set("x-argus-actor", who)
+	return l.answer(req)
+}
+
+// TestUploadsStayAsTheyWereSent uploads JSON that looks like the body of a route.
+func TestUploadsStayAsTheyWereSent(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	l.team()
+	file := `{"title": "a <b>", "n": 12345678901234567890, "reviewer": "Kim", "settings": {"nope": 1}, "id": "x"}`
+	code, out := l.upload("Ann", "name=zz.json&modified=2024-02-29", "application/json", strings.NewReader(file))
+	l.want(code == 202 && out["size"] == float64(len(file)), "%d %v", code, out)
+	for _, day := range []string{"2026-02-30", "2025-02-29", "2026-13-01", "yesterday"} {
+		code, out = l.upload("Ann", "name=a.txt&modified="+day, "text/plain", strings.NewReader("words "+day))
+		l.want(code == 400 && strings.Contains(str(out["detail"]), "calendar"), "%s: %d %v", day, code, out)
+	}
+	code, out = l.upload("Ann", "name=a.txt", "text/plain", strings.NewReader("some words"))
+	l.want(code == 202, "without a day: %d %v", code, out)
+}
+
+// cut is a body that breaks off.
+type cut struct{ io.Reader }
+
+// Read reads what there is and then fails.
+func (c cut) Read(p []byte) (int, error) {
+	n, err := c.Reader.Read(p)
+	if errors.Is(err, io.EOF) {
+		err = io.ErrUnexpectedEOF
+	}
+	return n, err
+}
+
+// TestBodiesAreBounded sends too much, with and without saying so, and bodies that break off.
+func TestBodiesAreBounded(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	big := func(n int) io.Reader { return bytes.NewReader(bytes.Repeat([]byte("a"), n)) }
+	send := func(path, settings string, body io.Reader) (int, string) {
+		r := httptest.NewRequest("POST", path, body)
+		r.Header.Set("Content-Type", "application/json")
+		if settings != "" {
+			r.Header.Set(rpc.SettingsHeader, settings)
+		}
+		w := httptest.NewRecorder()
+		srv.Config.Handler.ServeHTTP(w, r)
+		return w.Code, w.Body.String()
+	}
+	one := `{"uploads":{"max_mb":1}}`
+	for _, c := range []struct {
+		path, settings string
+		body           io.Reader
+		want           int
+	}{
+		{"/ui/entities", "", big(smallBody + 1), 413},
+		{"/ui/entities", "", io.MultiReader(big(smallBody + 1)), 413},
+		{"/ui/entities", one, io.MultiReader(big(smallBody + 1)), 413},
+		{"/ui/entities", "", io.MultiReader(big(smallBody)), 422},
+		{"/ui/uploads?name=a.txt", one, big(megabyte + 1), 413},
+		{"/ui/uploads?name=a.txt", one, io.MultiReader(big(megabyte + 1)), 413},
+		{"/ui/uploads?name=a.txt", one, io.MultiReader(big(megabyte)), 202},
+		{"/ui/uploads?name=b.txt", "", io.MultiReader(big(smallBody + 1)), 202},
+		{"/documents", one, io.MultiReader(big(smallBody + 2*megabyte + 1)), 413},
+		{"/documents", one, io.MultiReader(big(smallBody + 1)), 422},
+		{"/ui/entities", "", cut{strings.NewReader(`{"name":"Half"}`)}, 400},
+		{"/ui/uploads?name=c.txt", "", cut{strings.NewReader("half a file")}, 400},
+	} {
+		code, says := send(c.path, c.settings, c.body)
+		l.want(code == c.want, "%s %s: %d, want %d: %s", c.path, c.settings, code, c.want, truncate(says))
+	}
+	_, says := send("/ui/uploads?name=a.txt", one, big(megabyte+1))
+	l.want(strings.Contains(says, "a.txt is larger than 1 MB."), "says %s", says)
+}
+
+// TestNegativeCountsAreRefused asks every list for a page before its first.
+func TestNegativeCountsAreRefused(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	for _, path := range []string{"/ui/entities", "/ui/facts", "/ui/documents", "/ui/queue", "/ui/team/queue",
+		"/review/suggestions"} {
+		for _, q := range []string{"offset", "limit"} {
+			l.do(422, "GET", path, map[string]string{q: "-1"}, nil)
+		}
+	}
+	if got := fmt.Sprint(page([]int{1, 2, 3}, -1, 2)); got != "[1 2]" {
+		t.Errorf("a page from -1 is %s", got)
+	}
+}
+
+// TestNobodyLooksAtTheFuture asks for what will be known tomorrow, which is what is known now.
+func TestNobodyLooksAtTheFuture(t *testing.T) {
+	for at, want := range map[string]string{"2999-01-01": "", "2999-01-01T00:00:00Z": "", "2020-01-01": "2020-01-01"} {
+		p, err := knownPoint("2021-01-01", at)
+		if err != nil || p.TxAt != want || p.ValidAt != "2021-01-01" {
+			t.Errorf("%s: %+v %v", at, p, err)
+		}
+	}
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	got := l.obj("GET", "/temporal/snapshot/assertions", map[string]string{"tx_at": "2999-01-01"}, nil)
+	l.want(got["tx_at"] == nil, "looked at %v", got["tx_at"])
+	l.do(409, "POST", "/ui/entities", map[string]string{"tx_at": "2999-01-01"}, map[string]any{"name": "x"})
+}
