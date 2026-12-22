@@ -1,4 +1,4 @@
-// Package search is hybrid search over the knowledge graph and its sources (the port of ontosvc/search). Retrieval
+// Package search is hybrid search over the knowledge graph and its sources (the port of Python's search). Retrieval
 // runs in the order docs/23-go-port.md sets: anchor in Postgres (ids, names, aliases, trigrams), fall back to the
 // index for anchors only when nothing anchors, expand in Postgres with a bitemporal recursive CTE at the
 // question's point, rank inside the expanded subgraph (BM25, vectors and graph distance, fused by reciprocal

@@ -60,7 +60,7 @@ func (g *Gateway) mayCall(r *http.Request) error {
 	}
 	need := roleFor(access.ActionOf(r.URL.Path))
 	if role := store.Str(member, "role"); enforce && review.Rank(role) < review.Rank(need) {
-		who, _ := url.QueryUnescape(r.Header.Get("x-ontosvc-actor"))
+		who, _ := url.QueryUnescape(r.Header.Get("x-argus-actor"))
 		return connect.NewError(connect.CodePermissionDenied, errors.New("This needs the "+need+" role. "+
 			orDefault(who, "You")+" has the role "+role+": ask an admin to change it."))
 	}

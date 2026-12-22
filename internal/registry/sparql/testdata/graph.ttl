@@ -1,11 +1,11 @@
-@prefix bt: <https://ontosvc.example/bitemporal#> .
-@prefix id: <https://ontosvc.example/id/> .
-@prefix ont: <https://ontosvc.example/ont/> .
+@prefix bt: <https://argus.example/bitemporal#> .
+@prefix id: <https://argus.example/id/> .
+@prefix ont: <https://argus.example/ont/> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
-@prefix rev: <https://ontosvc.example/review#> .
+@prefix rev: <https://argus.example/review#> .
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
@@ -1079,7 +1079,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:versionOf id:ass_68aba4070a23d2a0 ;
     rev:status rev:UNREVIEWED .
 
-<https://ontosvc.example/ont/Account/v/v_bc3959086ab319e4> a bt:ElementVersion ;
+<https://argus.example/ont/Account/v/v_bc3959086ab319e4> a bt:ElementVersion ;
     rdfs:label "account" ;
     rdfs:subClassOf ont:Organization ;
     skos:definition "An organization that pays for a subscription." ;
@@ -1088,7 +1088,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:Account .
 
-<https://ontosvc.example/ont/Bug/v/v_6c073fe117d41dd4> a bt:ElementVersion ;
+<https://argus.example/ont/Bug/v/v_6c073fe117d41dd4> a bt:ElementVersion ;
     rdfs:label "bug" ;
     rdfs:subClassOf ont:Issue ;
     skos:definition "An issue caused by a fault in the software." ;
@@ -1097,7 +1097,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:Bug .
 
-<https://ontosvc.example/ont/Competitor/v/v_af277a4d7bb99ef4> a bt:ElementVersion ;
+<https://argus.example/ont/Competitor/v/v_af277a4d7bb99ef4> a bt:ElementVersion ;
     rdfs:label "competitor" ;
     rdfs:subClassOf ont:Organization ;
     skos:definition "An organization that sells a product competing with ours." ;
@@ -1106,7 +1106,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:Competitor .
 
-<https://ontosvc.example/ont/Contact/v/v_117a8562b7796abe> a bt:ElementVersion ;
+<https://argus.example/ont/Contact/v/v_117a8562b7796abe> a bt:ElementVersion ;
     rdfs:label "contact" ;
     rdfs:subClassOf ont:Person ;
     skos:definition "A person who works at an account and talks to us." ;
@@ -1115,7 +1115,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:Contact .
 
-<https://ontosvc.example/ont/Feature/v/v_6d75f29931c952b1> a bt:ElementVersion ;
+<https://argus.example/ont/Feature/v/v_6d75f29931c952b1> a bt:ElementVersion ;
     rdfs:label "feature" ;
     skos:definition "A unit of product functionality." ;
     prov:wasAttributedTo "seed:gold" ;
@@ -1123,7 +1123,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:Feature .
 
-<https://ontosvc.example/ont/FeatureRequest/v/v_d7fef7de7e08bb34> a bt:ElementVersion ;
+<https://argus.example/ont/FeatureRequest/v/v_d7fef7de7e08bb34> a bt:ElementVersion ;
     rdfs:label "feature request" ;
     rdfs:subClassOf ont:Issue ;
     skos:definition "An issue that asks for functionality that does not exist yet." ;
@@ -1132,7 +1132,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:FeatureRequest .
 
-<https://ontosvc.example/ont/Integration/v/v_7867570b2a3e37a5> a bt:ElementVersion ;
+<https://argus.example/ont/Integration/v/v_7867570b2a3e37a5> a bt:ElementVersion ;
     rdfs:label "integration" ;
     rdfs:subClassOf ont:Feature ;
     skos:definition "A feature that links our product to a third-party system." ;
@@ -1141,7 +1141,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:Integration .
 
-<https://ontosvc.example/ont/Issue/v/v_533943ab4db34fcb> a bt:ElementVersion ;
+<https://argus.example/ont/Issue/v/v_533943ab4db34fcb> a bt:ElementVersion ;
     rdfs:label "issue" ;
     skos:definition "Something wrong or missing in the product." ;
     prov:wasAttributedTo "seed:gold" ;
@@ -1149,7 +1149,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:Issue .
 
-<https://ontosvc.example/ont/Organization/v/v_74cdd1fc7cc89f2d> a bt:ElementVersion ;
+<https://argus.example/ont/Organization/v/v_74cdd1fc7cc89f2d> a bt:ElementVersion ;
     rdfs:label "organization" ;
     skos:definition "A company or other legal body we deal with." ;
     prov:wasAttributedTo "seed:gold" ;
@@ -1157,7 +1157,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:Organization .
 
-<https://ontosvc.example/ont/Outage/v/v_58e9dc82a1f27e75> a bt:ElementVersion ;
+<https://argus.example/ont/Outage/v/v_58e9dc82a1f27e75> a bt:ElementVersion ;
     rdfs:label "outage" ;
     rdfs:subClassOf ont:Issue ;
     skos:definition "An issue where a service is unavailable." ;
@@ -1166,7 +1166,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:Outage .
 
-<https://ontosvc.example/ont/Person/v/v_15541720c6e40d66> a bt:ElementVersion ;
+<https://argus.example/ont/Person/v/v_15541720c6e40d66> a bt:ElementVersion ;
     rdfs:label "person" ;
     skos:definition "A human being we interact with." ;
     prov:wasAttributedTo "seed:gold" ;
@@ -1174,7 +1174,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:Person .
 
-<https://ontosvc.example/ont/Plan/v/v_86d3aa3e479b8ac2> a bt:ElementVersion ;
+<https://argus.example/ont/Plan/v/v_86d3aa3e479b8ac2> a bt:ElementVersion ;
     rdfs:label "plan" ;
     skos:definition "A priced bundle of features that an account subscribes to." ;
     prov:wasAttributedTo "seed:gold" ;
@@ -1182,7 +1182,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:Plan .
 
-<https://ontosvc.example/ont/Region/v/v_e3779b596ca12944> a bt:ElementVersion ;
+<https://argus.example/ont/Region/v/v_e3779b596ca12944> a bt:ElementVersion ;
     rdfs:label "region" ;
     skos:definition "A sales geography." ;
     prov:wasAttributedTo "seed:gold" ;
@@ -1190,7 +1190,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:Region .
 
-<https://ontosvc.example/ont/SupportAgent/v/v_017fc407ee16fbb4> a bt:ElementVersion ;
+<https://argus.example/ont/SupportAgent/v/v_017fc407ee16fbb4> a bt:ElementVersion ;
     rdfs:label "support agent" ;
     rdfs:subClassOf ont:Person ;
     skos:definition "A person on our staff who handles tickets." ;
@@ -1199,7 +1199,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:SupportAgent .
 
-<https://ontosvc.example/ont/Team/v/v_3d379593bf451f14> a bt:ElementVersion ;
+<https://argus.example/ont/Team/v/v_3d379593bf451f14> a bt:ElementVersion ;
     rdfs:label "team" ;
     skos:definition "A group of our staff." ;
     prov:wasAttributedTo "seed:gold" ;
@@ -1207,7 +1207,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:Team .
 
-<https://ontosvc.example/ont/Ticket/v/v_c71e23005c5e06e4> a bt:ElementVersion ;
+<https://argus.example/ont/Ticket/v/v_c71e23005c5e06e4> a bt:ElementVersion ;
     rdfs:label "ticket" ;
     skos:definition "A support record opened for an account." ;
     prov:wasAttributedTo "seed:gold" ;
@@ -1215,7 +1215,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:Ticket .
 
-<https://ontosvc.example/ont/affects/v/v_52cc8d7e464ad30b> a bt:ElementVersion ;
+<https://argus.example/ont/affects/v/v_52cc8d7e464ad30b> a bt:ElementVersion ;
     rdfs:label "affects" ;
     rdfs:domain ont:Issue ;
     rdfs:range ont:Feature ;
@@ -1225,7 +1225,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:affects .
 
-<https://ontosvc.example/ont/assignedTo/v/v_87c3450f1aec641a> a bt:ElementVersion ;
+<https://argus.example/ont/assignedTo/v/v_87c3450f1aec641a> a bt:ElementVersion ;
     rdfs:label "assigned to" ;
     rdfs:domain ont:Ticket ;
     rdfs:range ont:SupportAgent ;
@@ -1235,7 +1235,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:assignedTo .
 
-<https://ontosvc.example/ont/concerns/v/v_f694101d9ace84c5> a bt:ElementVersion ;
+<https://argus.example/ont/concerns/v/v_f694101d9ace84c5> a bt:ElementVersion ;
     rdfs:label "concerns" ;
     rdfs:domain ont:Ticket ;
     rdfs:range ont:Issue ;
@@ -1245,7 +1245,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:concerns .
 
-<https://ontosvc.example/ont/contractValue/v/v_737eb1f57071742a> a bt:ElementVersion ;
+<https://argus.example/ont/contractValue/v/v_737eb1f57071742a> a bt:ElementVersion ;
     rdfs:label "annual contract value" ;
     rdfs:domain ont:Account ;
     rdfs:range xsd:string ;
@@ -1255,7 +1255,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:contractValue .
 
-<https://ontosvc.example/ont/email/v/v_cda7a34654507b67> a bt:ElementVersion ;
+<https://argus.example/ont/email/v/v_cda7a34654507b67> a bt:ElementVersion ;
     rdfs:label "email" ;
     rdfs:domain ont:Contact ;
     rdfs:range xsd:string ;
@@ -1265,7 +1265,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:email .
 
-<https://ontosvc.example/ont/evaluates/v/v_580104b25138aed8> a bt:ElementVersion ;
+<https://argus.example/ont/evaluates/v/v_580104b25138aed8> a bt:ElementVersion ;
     rdfs:label "evaluates" ;
     rdfs:domain ont:Account ;
     rdfs:range ont:Competitor ;
@@ -1275,7 +1275,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:evaluates .
 
-<https://ontosvc.example/ont/jobTitle/v/v_ecbb42e6b3b9b764> a bt:ElementVersion ;
+<https://argus.example/ont/jobTitle/v/v_ecbb42e6b3b9b764> a bt:ElementVersion ;
     rdfs:label "job title" ;
     rdfs:domain ont:Contact ;
     rdfs:range xsd:string ;
@@ -1285,7 +1285,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:jobTitle .
 
-<https://ontosvc.example/ont/locatedIn/v/v_68442349d5a91f69> a bt:ElementVersion ;
+<https://argus.example/ont/locatedIn/v/v_68442349d5a91f69> a bt:ElementVersion ;
     rdfs:label "located in" ;
     rdfs:domain ont:Account ;
     rdfs:range ont:Region ;
@@ -1295,7 +1295,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:locatedIn .
 
-<https://ontosvc.example/ont/memberOf/v/v_d0e6f8a5810fd90d> a bt:ElementVersion ;
+<https://argus.example/ont/memberOf/v/v_d0e6f8a5810fd90d> a bt:ElementVersion ;
     rdfs:label "member of" ;
     rdfs:domain ont:SupportAgent ;
     rdfs:range ont:Team ;
@@ -1305,7 +1305,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:memberOf .
 
-<https://ontosvc.example/ont/monthlyPrice/v/v_80822ec14333f9b1> a bt:ElementVersion ;
+<https://argus.example/ont/monthlyPrice/v/v_80822ec14333f9b1> a bt:ElementVersion ;
     rdfs:label "monthly price" ;
     rdfs:domain ont:Plan ;
     rdfs:range xsd:string ;
@@ -1315,7 +1315,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:monthlyPrice .
 
-<https://ontosvc.example/ont/openedOn/v/v_786951d097d6d432> a bt:ElementVersion ;
+<https://argus.example/ont/openedOn/v/v_786951d097d6d432> a bt:ElementVersion ;
     rdfs:label "opened on" ;
     rdfs:domain ont:Ticket ;
     rdfs:range xsd:date ;
@@ -1325,7 +1325,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:openedOn .
 
-<https://ontosvc.example/ont/owns/v/v_5bc41c3254cbce73> a bt:ElementVersion ;
+<https://argus.example/ont/owns/v/v_5bc41c3254cbce73> a bt:ElementVersion ;
     rdfs:label "owns" ;
     rdfs:domain ont:Team ;
     rdfs:range ont:Feature ;
@@ -1335,7 +1335,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:owns .
 
-<https://ontosvc.example/ont/priority/v/v_025bd7f53ddb4f9d> a bt:ElementVersion ;
+<https://argus.example/ont/priority/v/v_025bd7f53ddb4f9d> a bt:ElementVersion ;
     rdfs:label "priority" ;
     rdfs:domain ont:Ticket ;
     rdfs:range xsd:string ;
@@ -1345,7 +1345,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:priority .
 
-<https://ontosvc.example/ont/raisedBy/v/v_48c10a6fcd0c776c> a bt:ElementVersion ;
+<https://argus.example/ont/raisedBy/v/v_48c10a6fcd0c776c> a bt:ElementVersion ;
     rdfs:label "raised by" ;
     rdfs:domain ont:Ticket ;
     rdfs:range ont:Account ;
@@ -1355,7 +1355,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:raisedBy .
 
-<https://ontosvc.example/ont/renewalDate/v/v_37c5ea4e1533b5c7> a bt:ElementVersion ;
+<https://argus.example/ont/renewalDate/v/v_37c5ea4e1533b5c7> a bt:ElementVersion ;
     rdfs:label "renewal date" ;
     rdfs:domain ont:Account ;
     rdfs:range xsd:date ;
@@ -1365,7 +1365,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:renewalDate .
 
-<https://ontosvc.example/ont/seatCount/v/v_71130253a7e47660> a bt:ElementVersion ;
+<https://argus.example/ont/seatCount/v/v_71130253a7e47660> a bt:ElementVersion ;
     rdfs:label "seat count" ;
     rdfs:domain ont:Account ;
     rdfs:range xsd:integer ;
@@ -1375,7 +1375,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:seatCount .
 
-<https://ontosvc.example/ont/severity/v/v_ef365efab94fd226> a bt:ElementVersion ;
+<https://argus.example/ont/severity/v/v_ef365efab94fd226> a bt:ElementVersion ;
     rdfs:label "severity" ;
     rdfs:domain ont:Issue ;
     rdfs:range xsd:string ;
@@ -1385,7 +1385,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:severity .
 
-<https://ontosvc.example/ont/status/v/v_b7af5f05c285369a> a bt:ElementVersion ;
+<https://argus.example/ont/status/v/v_b7af5f05c285369a> a bt:ElementVersion ;
     rdfs:label "status" ;
     rdfs:domain ont:Ticket ;
     rdfs:range xsd:string ;
@@ -1395,7 +1395,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:status .
 
-<https://ontosvc.example/ont/subscribesTo/v/v_05a09e13c03f9e84> a bt:ElementVersion ;
+<https://argus.example/ont/subscribesTo/v/v_05a09e13c03f9e84> a bt:ElementVersion ;
     rdfs:label "subscribes to" ;
     rdfs:domain ont:Account ;
     rdfs:range ont:Plan ;
@@ -1405,7 +1405,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:subscribesTo .
 
-<https://ontosvc.example/ont/uses/v/v_d0b865a08ee705a6> a bt:ElementVersion ;
+<https://argus.example/ont/uses/v/v_d0b865a08ee705a6> a bt:ElementVersion ;
     rdfs:label "uses" ;
     rdfs:domain ont:Account ;
     rdfs:range ont:Feature ;
@@ -1415,7 +1415,7 @@ id:v_fab0b442cbd4f02f a rdf:Statement,
     bt:txFrom "2026-01-20T09:00:00+00:00"^^xsd:dateTime ;
     bt:versionOf ont:uses .
 
-<https://ontosvc.example/ont/worksFor/v/v_dacdcf45bc932565> a bt:ElementVersion ;
+<https://argus.example/ont/worksFor/v/v_dacdcf45bc932565> a bt:ElementVersion ;
     rdfs:label "works for" ;
     rdfs:domain ont:Contact ;
     rdfs:range ont:Account ;

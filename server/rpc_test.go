@@ -21,7 +21,7 @@ func post(t *testing.T, url, token, actor, body string) (int, string) {
 		t.Fatal(err)
 	}
 	r.Header.Set("Content-Type", "application/json")
-	r.Header.Set("x-ontosvc-actor", actor)
+	r.Header.Set("x-argus-actor", actor)
 	if token != "" {
 		r.Header.Set("Authorization", "Bearer "+token)
 	}

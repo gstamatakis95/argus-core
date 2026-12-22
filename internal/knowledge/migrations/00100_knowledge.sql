@@ -1,6 +1,6 @@
 -- The knowledge schema: entities, mentions, assertions (facts) and evidence, the merges and contradiction links the
 -- knowledge passes record, entity summaries and the ABox op log. Table and column names are the ones of the Python
--- store (ontosvc/store.py, resolution.py, contradiction.py, summaries.py), so snapshots and history read the same.
+-- store (store.py, resolution.py, contradiction.py, summaries.py), so snapshots and history read the same.
 
 -- +goose Up
 CREATE TABLE entities (

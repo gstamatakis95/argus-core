@@ -271,7 +271,7 @@ func TestOtherFormats(t *testing.T) {
 		t.Errorf("%d accepted slots, bulk said %d", acc, n)
 	}
 	f.checkSSSOM(n)
-	if ctx := f.export("jsonld-context", "accepted"); !strings.Contains(ctx, `"ont": "https://ontosvc.example/ont/"`) ||
+	if ctx := f.export("jsonld-context", "accepted"); !strings.Contains(ctx, `"ont": "https://argus.example/ont/"`) ||
 		!strings.Contains(ctx, `"https://schema.org/`) {
 		t.Errorf("context:\n%s", ctx)
 	}

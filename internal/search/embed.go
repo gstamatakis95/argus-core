@@ -1,4 +1,4 @@
-// Text embedders for the vector half of hybrid search (the port of ontosvc/search/embed.py). The default needs no
+// Text embedders for the vector half of hybrid search (the port of Python's search/embed.py). The default needs no
 // model and no network: words, character n-grams and word pairs hashed into a fixed number of dimensions, which
 // ranks spelling variants and shared vocabulary close together. "llm" embeds through the LLM domain's embed call.
 

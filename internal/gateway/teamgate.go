@@ -142,11 +142,11 @@ func (g *Gateway) gate(w http.ResponseWriter, r *http.Request) *gated {
 		writeJSON(w, http.StatusUnauthorized, detail(gateway401))
 		return nil
 	}
-	actor, _ := url.QueryUnescape(r.Header.Get("x-ontosvc-actor"))
+	actor, _ := url.QueryUnescape(r.Header.Get("x-argus-actor"))
 	if member != nil {
 		actor = store.Str(member, "name")
 	}
-	r.Header.Set("x-ontosvc-actor", url.PathEscape(actor))
+	r.Header.Set("x-argus-actor", url.PathEscape(actor))
 	if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
 		return &gated{r: r}
 	}
@@ -168,7 +168,7 @@ func hasAnyPrefix(s string, prefixes []string) bool {
 func (g *Gateway) whoIs(r *http.Request, rv *review.Review) (store.Row, bool, bool) {
 	ctx := r.Context()
 	if accessMode() != "members" {
-		name, _ := url.QueryUnescape(r.Header.Get("x-ontosvc-actor"))
+		name, _ := url.QueryUnescape(r.Header.Get("x-argus-actor"))
 		m, err := rv.Member(ctx, name)
 		if err != nil || m == nil {
 			return nil, false, false
@@ -216,8 +216,8 @@ func (g *Gateway) gateWrite(w http.ResponseWriter, r *http.Request, rv *review.R
 	if !strings.HasPrefix(path, "/ui/team/") && !strings.HasPrefix(path, "/runs") {
 		targets = writeTargets(path, data)
 	}
-	if seen := r.Header.Get("x-ontosvc-seen"); seen != "" && len(targets) > 0 && actor != "" &&
-		r.Header.Get("x-ontosvc-force") != "1" {
+	if seen := r.Header.Get("x-argus-seen"); seen != "" && len(targets) > 0 && actor != "" &&
+		r.Header.Get("x-argus-force") != "1" {
 		if clash, err := g.stale(r.Context(), rv, targets, seen, actor); err == nil && clash != nil {
 			writeJSON(w, http.StatusConflict, map[string]any{"detail": str(clash["by"]) +
 				" changed this while you had it open.", "conflict": clash})

@@ -18,7 +18,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
-// golden is what testdata/python.json holds: ontosvc's redactor and chunker on the same inputs.
+// golden is what testdata/python.json holds: the Python version's redactor and chunker on the same inputs.
 type golden struct {
 	Redact []struct {
 		In      string   `json:"in"`

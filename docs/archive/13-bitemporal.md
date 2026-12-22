@@ -130,7 +130,7 @@ Two facts are duplicates when they have the same subject, property, assertion st
 | `/temporal/sparql`, `/temporal/export` | SPARQL at a point or over full history, Turtle of a point or of all versions |
 | MCP | `valid_at` and `tx_at` on `get_ontology`, `search_entities`, `get_entity`, `sparql`, new tools `fact_history`, `entity_timeline`, `diff_points`, `what_changed`, `facts_in_range` |
 
-In RDF, the history export writes one `rdf:Statement` per fact version with `bt:validFrom`, `bt:validTo`, `bt:txFrom`, `bt:txTo` (namespace `https://ontosvc.example/bitemporal#`) and PROV attribution. A point export is a plain graph of what held there. Classes and properties carry their validity as annotations.
+In RDF, the history export writes one `rdf:Statement` per fact version with `bt:validFrom`, `bt:validTo`, `bt:txFrom`, `bt:txTo` (namespace `https://argus.example/bitemporal#`) and PROV attribution. A point export is a plain graph of what held there. Classes and properties carry their validity as annotations.
 
 ![Reading](diagrams/13-bitemporal/06-reading.svg)
 
