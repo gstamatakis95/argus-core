@@ -52,11 +52,11 @@ var PIIMap = &store.Table{Name: "pii_map", Dropped: []string{"original"}, ValidO
 // Runs holds the uploads (kind upload): what was dropped, by whom, and how far its reading got.
 var Runs = &store.Table{Name: "runs", ValidOf: runValid, Columns: store.Cols(
 	"id", store.Text, "kind", store.Text, "status", store.Text, "params", store.JSON, "stats", store.JSON,
-	"error", store.Text, "started_at", store.Text, "finished_at", store.Text)}
+	"error", store.Text, "started_at", store.Stamp, "finished_at", store.Stamp)}
 
 // DocEvents is the feed Watch reads: a document was put or deleted.
 var DocEvents = &store.Table{Name: "doc_events", Key: "seq", Serial: true, Unversioned: true, Columns: store.Cols(
-	"seq", store.Integer, "kind", store.Text, "doc_id", store.Text, "created_at", store.Text)}
+	"seq", store.Integer, "kind", store.Text, "doc_id", store.Text, "created_at", store.Stamp)}
 
 // Tables lists every table of the schema.
 var Tables = []*store.Table{Documents, Segments, Chunks, PIIMap, Runs, DocEvents}

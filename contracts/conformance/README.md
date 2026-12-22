@@ -28,8 +28,8 @@ order does.
 ## Run
 
 ```bash
-go test ./internal/gateway -run TestConformance                            # needs ARGUS_TEST_DATABASE_URL
-ARGUS_UPDATE_CONTRACTS=1 go test ./internal/gateway -run TestConformance   # record again; the diff is the review
+go test ./internal/rest -run TestConformance                            # needs ARGUS_TEST_DATABASE_URL
+ARGUS_UPDATE_CONTRACTS=1 go test ./internal/rest -run TestConformance   # record again; the diff is the review
 ```
 
 ## Domains

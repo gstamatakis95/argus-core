@@ -16,7 +16,7 @@ import (
 	jobspg "github.com/gstamatakis95/argus-core/internal/kit/jobs/pg"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
-	"github.com/gstamatakis95/argus-core/internal/llm"
+	"github.com/gstamatakis95/argus-core/internal/llmgateway"
 	"github.com/gstamatakis95/argus-core/internal/reasoner"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
@@ -40,7 +40,7 @@ func schemas() []schema {
 		{"ingest", []fs.FS{base, ingest.Migrations()}},
 		{"knowledge", []fs.FS{base, knowledge.Migrations()}},
 		{"extraction", []fs.FS{base, extraction.Migrations()}},
-		{llm.Schema, []fs.FS{base, llm.Migrations()}},
+		{llmgateway.Schema, []fs.FS{base, llmgateway.Migrations()}},
 		{review.DBSchema, []fs.FS{base, review.Migrations()}},
 		{search.DBSchema, []fs.FS{base, search.Migrations()}},
 		{alerts.Schema, []fs.FS{base, alerts.Migrations()}},

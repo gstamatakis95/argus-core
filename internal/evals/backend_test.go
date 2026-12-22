@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/evals/pipeline"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
@@ -21,9 +21,9 @@ import (
 type silentGen struct{ budgets []float64 }
 
 // Generate records the call.
-func (g *silentGen) Generate(_ context.Context, r *llmv1.GenerateRequest) (*llmv1.GenerateResponse, error) {
+func (g *silentGen) Generate(_ context.Context, r *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
 	g.budgets = append(g.budgets, r.GetContext().GetBudgetUsd())
-	return &llmv1.GenerateResponse{StopReason: "end_turn", Usage: &llmv1.Usage{CostUsd: 0.5}}, nil
+	return &gatewayv1.GenerateResponse{StopReason: "end_turn", Usage: &gatewayv1.Usage{CostUsd: 0.5}}, nil
 }
 
 // pick makes the backend factory of a command line.

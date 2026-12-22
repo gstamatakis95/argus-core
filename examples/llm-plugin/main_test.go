@@ -10,17 +10,17 @@ import (
 
 	"connectrpc.com/connect"
 
-	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
-	"github.com/gstamatakis95/argus-core/internal/llm"
-	"github.com/gstamatakis95/argus-core/internal/llm/adapter"
-	port "github.com/gstamatakis95/argus-core/ports/llm"
+	"github.com/gstamatakis95/argus-core/internal/llmgateway"
+	"github.com/gstamatakis95/argus-core/internal/llmgateway/adapter"
+	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // TestEcho dials the plug-in and calls stream, embed and decide on it.
 func TestEcho(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.Handle(llm.ProviderHandler(echo{emb: textutil.NewHashEmbedder(8)}))
+	mux.Handle(llmgateway.ProviderHandler(echo{emb: textutil.NewHashEmbedder(8)}))
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	ctx := context.Background()
@@ -32,20 +32,20 @@ func TestEcho(t *testing.T) {
 		t.Fatalf("capabilities %v", p.Info())
 	}
 	var deltas string
-	req := &llmv1.GenerateRequest{Messages: []*llmv1.Message{{Role: "user",
-		Content: []*llmv1.ContentPart{adapter.TextPart("hello plug-in world")}}}}
-	err = p.Stream(ctx, req, func(ev *llmv1.StreamEvent) error {
+	req := &gatewayv1.GenerateRequest{Messages: []*gatewayv1.Message{{Role: "user",
+		Content: []*gatewayv1.ContentPart{adapter.TextPart("hello plug-in world")}}}}
+	err = p.Stream(ctx, req, func(ev *gatewayv1.StreamEvent) error {
 		deltas += ev.GetTextDelta()
 		return nil
 	})
 	if err != nil || deltas != "hello plug-in world" {
 		t.Fatalf("%q %v", deltas, err)
 	}
-	e, err := p.Embed(ctx, &llmv1.EmbedRequest{Texts: []string{"a"}})
+	e, err := p.Embed(ctx, &gatewayv1.EmbedRequest{Texts: []string{"a"}})
 	if err != nil || len(e.GetVectors()[0].GetValues()) != 8 {
 		t.Fatalf("%v %v", e, err)
 	}
-	d, err := p.Decide(ctx, &llmv1.DecideRequest{Options: []string{"billing", "outage"}, Input: "the outage again"})
+	d, err := p.Decide(ctx, &gatewayv1.DecideRequest{Options: []string{"billing", "outage"}, Input: "the outage again"})
 	if err != nil || d.GetChoice() != "outage" {
 		t.Fatalf("%v %v", d, err)
 	}

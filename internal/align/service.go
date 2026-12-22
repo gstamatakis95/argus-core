@@ -42,8 +42,8 @@ func Migrations() fs.FS {
 var Alignments = &store.Table{Name: "alignments", Columns: store.Cols(
 	"id", store.Text, "element_id", store.Text, "element_kind", store.Text, "vocab", store.Text, "term", store.Text,
 	"relation", store.Text, "confidence", store.Real, "signals", store.JSON, "status", store.Text,
-	"origin", store.Text, "decided_by", store.Text, "decided_at", store.Text, "note", store.Text,
-	"created_at", store.Text)}
+	"origin", store.Text, "decided_by", store.Text, "decided_at", store.Stamp, "note", store.Text,
+	"created_at", store.Stamp)}
 
 // Tables lists the tables to open a kit store with.
 func Tables() []*store.Table {

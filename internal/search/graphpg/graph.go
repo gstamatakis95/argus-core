@@ -119,22 +119,22 @@ func (g *Graph) trigram(ctx context.Context, text string, limit int) ([]search.A
 // edgesNow are the live facts between entities that hold today, both directions.
 const edgesNow = `SELECT id, subject_id AS a, object_id AS b FROM assertions
   WHERE tenant = $1 AND namespace = $2 AND status IN ('committed', 'pending') AND object_id IS NOT NULL
-    AND subject_id <> object_id AND (valid_to IS NULL OR valid_to > $3) AND $4::text IS NULL
+    AND subject_id <> object_id AND (valid_to IS NULL OR valid_to > $3) AND $4::timestamptz IS NULL
   UNION ALL SELECT id, object_id, subject_id FROM assertions
   WHERE tenant = $1 AND namespace = $2 AND status IN ('committed', 'pending') AND object_id IS NOT NULL
-    AND subject_id <> object_id AND (valid_to IS NULL OR valid_to > $3) AND $4::text IS NULL`
+    AND subject_id <> object_id AND (valid_to IS NULL OR valid_to > $3) AND $4::timestamptz IS NULL`
 
 // edgesAt are the fact versions believed at a transaction time ($4, the open ones when null) and true at a valid
 // time ($3), live at the time, both directions.
 const edgesAt = `SELECT id, data->>'subject_id' AS a, data->>'object_id' AS b FROM versions
   WHERE tenant = $1 AND namespace = $2 AND kind = 'assertions'
-    AND (($4::text IS NULL AND tx_to IS NULL) OR (tx_from <= $4 AND (tx_to IS NULL OR tx_to > $4)))
+    AND (($4::timestamptz IS NULL AND tx_to IS NULL) OR (tx_from <= $4 AND (tx_to IS NULL OR tx_to > $4)))
     AND (valid_from IS NULL OR valid_from <= $3) AND (valid_to IS NULL OR valid_to > $3)
     AND data->>'status' IN ('committed', 'pending', 'superseded') AND data->>'object_id' IS NOT NULL
     AND data->>'subject_id' <> data->>'object_id'
   UNION ALL SELECT id, data->>'object_id', data->>'subject_id' FROM versions
   WHERE tenant = $1 AND namespace = $2 AND kind = 'assertions'
-    AND (($4::text IS NULL AND tx_to IS NULL) OR (tx_from <= $4 AND (tx_to IS NULL OR tx_to > $4)))
+    AND (($4::timestamptz IS NULL AND tx_to IS NULL) OR (tx_from <= $4 AND (tx_to IS NULL OR tx_to > $4)))
     AND (valid_from IS NULL OR valid_from <= $3) AND (valid_to IS NULL OR valid_to > $3)
     AND data->>'status' IN ('committed', 'pending', 'superseded') AND data->>'object_id' IS NOT NULL
     AND data->>'subject_id' <> data->>'object_id'`

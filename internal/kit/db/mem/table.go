@@ -177,28 +177,28 @@ func (t *table) posting(col string, vals []any) ([]int, bool) {
 }
 
 // stored converts a value to the form a column of the kind reads back.
-func stored(kind db.ColType, v any) any {
+func stored(kind db.ColType, v any) (any, error) {
 	switch kind {
 	case db.JSON:
 		if v == nil {
-			return nil
+			return nil, nil
 		}
-		return db.Normalize(v)
+		return db.Normalize(v), nil
 	case db.Integer:
 		if n, ok := whole(v); ok {
-			return n
+			return n, nil
 		}
 	case db.Real:
 		if n, ok := whole(v); ok {
-			return float64(n)
+			return float64(n), nil
 		}
 		if f, ok := v.(float32); ok {
-			return float64(f)
+			return float64(f), nil
 		}
 	case db.Time:
-		return instant(v)
+		return instant(v), nil
 	}
-	return v
+	return db.Canon(kind, v)
 }
 
 // whole reads any whole Go number, and a float that is one.
