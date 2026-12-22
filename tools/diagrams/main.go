@@ -37,6 +37,9 @@ var book = draw.Book{
 	"pull-request":       pullRequest,
 	"tiers":              tiers,
 	"published":          published,
+	"ontology-read":      ontologyRead,
+	"ontology-copies":    ontologyCopies,
+	"ontology-speed":     ontologySpeed,
 }
 
 // main draws the book.

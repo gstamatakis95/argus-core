@@ -19,6 +19,7 @@ Short guides to how Argus works. Read them in order, or open the one you need.
 | Change it | |
 | --- | --- |
 | [Architecture](architecture.md) | The parts, how they talk, settings, jobs, using core as a library |
+| [Ontology versions](ontology-versions.md) | How reads stay fast however long the history is |
 | [Quality](quality.md) | How good the results are and how that is measured |
 | [Datadog on pull requests](datadog-on-pull-requests.md) | Optional review comments, test results and coverage |
 | [Archive](archive/README.md) | The long design notes behind all of this, with every measurement |

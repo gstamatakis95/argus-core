@@ -43,6 +43,7 @@ type shared struct {
 	mu     sync.Mutex
 	lastUS map[scope.Scope]int64
 	snaps  *snapCache
+	kept   map[string]any
 }
 
 // Open makes a store over a domain's database for one scope. The tables are the domain's own, besides the
@@ -153,6 +154,33 @@ func (s *Store) Settled(ctx context.Context, fn func(ctx context.Context) error)
 		}
 		return fn(ctx)
 	})
+}
+
+// Exclusive runs fn in one transaction while no other Exclusive of the same name runs in the scope, in this process
+// or another. Rows that only such functions append to a table with a serial key commit in the order of their keys.
+func (s *Store) Exclusive(ctx context.Context, name string, fn func(ctx context.Context) error) error {
+	return s.tx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+			s.lockName()+"\x1f"+name); err != nil {
+			return err
+		}
+		return fn(ctx)
+	})
+}
+
+// Shared returns what is kept under a name by every store made from the same Open, making it the first time.
+func (s *Store) Shared(name string, make func() any) any {
+	s.shared.mu.Lock()
+	defer s.shared.mu.Unlock()
+	v, ok := s.shared.kept[name]
+	if !ok {
+		v = make()
+		if s.shared.kept == nil {
+			s.shared.kept = map[string]any{}
+		}
+		s.shared.kept[name] = v
+	}
+	return v
 }
 
 // lockName names the write lock of the store's schema and scope.
