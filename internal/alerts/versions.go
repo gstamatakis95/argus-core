@@ -30,44 +30,56 @@ func (a *Alerts) newest(ctx context.Context) (string, error) {
 // logPage is how many versions one read of the log returns.
 var logPage = 2000
 
-// bookmark is the newest transaction time of the log, taken while no write is under way: whatever is written later,
-// by any process, carries a later time.
-func (a *Alerts) bookmark(ctx context.Context) (string, error) {
-	var newest string
-	err := a.k.Store().Settled(ctx, func(ctx context.Context) (err error) {
-		newest, err = a.newest(ctx)
-		return err
-	})
-	return newest, err
+// progress is how far a scan read the log: the cursor to keep once its events are delivered, nil to leave it, and
+// whether it left news for the next scan because a write under way took too long.
+type progress struct {
+	cursor *string
+	behind bool
 }
 
-// fromLog reads the versions after the cursor (since, else where the last scan stopped) up to a bookmark and turns
-// them into events. It also returns the cursor to keep once the events are delivered, nil to leave it. The first scan
-// ever only sets the cursor: what is already there is the baseline, not news.
-func (a *Alerts) fromLog(ctx context.Context, l *look, since string) ([]*event, *string, error) {
-	mark, err := a.bookmark(ctx)
+// fromLog reads the versions after the cursor (since, else where the last scan stopped) and turns them into events. A
+// replay from since moves no cursor, so it reads what is there. The first scan ever only sets the cursor: what is
+// already there is the baseline, not news.
+func (a *Alerts) fromLog(ctx context.Context, l *look, since string) ([]*event, progress, error) {
+	newest, err := a.newest(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, progress{}, err
 	}
-	cursor, move := since, (*string)(nil)
-	if since == "" {
-		v, err := a.st.KVGet(ctx, cursorKey, nil)
-		if err != nil {
-			return nil, nil, err
-		}
-		if v == nil {
-			return nil, &mark, nil
-		}
-		if cursor, _ = v.(string); mark > cursor {
-			move = &mark
-		}
+	if since != "" {
+		out, err := a.between(ctx, l, since, newest)
+		return out, progress{}, err
 	}
-	news, err := a.news(ctx, cursor, mark)
+	v, err := a.st.KVGet(ctx, cursorKey, nil)
 	if err != nil {
-		return nil, nil, err
+		return nil, progress{}, err
 	}
-	out, err := a.versionEvents(ctx, l, news)
-	return out, move, err
+	log := &a.sh.of(a.st.Scope()).log
+	bookmark := func(ctx context.Context) (err error) {
+		newest, err = a.newest(ctx)
+		return err
+	}
+	if v == nil {
+		err := log.Wait(ctx, a.k.Store(), bookmark)
+		return nil, progress{cursor: &newest}, err
+	}
+	cursor, _ := v.(string)
+	if newest <= cursor {
+		return nil, progress{}, nil
+	}
+	if ok, err := log.Settled(ctx, a.k.Store(), bookmark); err != nil || !ok {
+		return nil, progress{behind: true}, err
+	}
+	out, err := a.between(ctx, l, cursor, newest)
+	return out, progress{cursor: &newest}, err
+}
+
+// between turns the versions that began after one transaction time and not after another into events.
+func (a *Alerts) between(ctx context.Context, l *look, after, upto string) ([]*event, error) {
+	news, err := a.news(ctx, after, upto)
+	if err != nil {
+		return nil, err
+	}
+	return a.versionEvents(ctx, l, news)
 }
 
 // news reads the versions of facts and entities that began after one transaction time and not after another, in the

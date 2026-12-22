@@ -15,7 +15,6 @@ import (
 	"connectrpc.com/connect"
 
 	alertsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/alerts/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -130,6 +129,49 @@ func TestAWriteUnderWayIsNotPassed(t *testing.T) {
 	eq(t, "George", w.events("George"), []string{"corrected|Corrected: Acme Corp: seat count 41 (was 40)"})
 }
 
+// TestASlowWriteHoldsUpNoOtherScope: while a write of one scope is under way, a scan of that scope gives up waiting and
+// remembers that it has news to read, and a scan of another scope is not held up at all.
+func TestASlowWriteHoldsUpNoOtherScope(t *testing.T) {
+	w := baseWorld(t)
+	st := w.k.Store()
+	if st.DB().Engine() == "memory" {
+		t.Skip("writers take turns in memory")
+	}
+	other := must(w.al.For(w.ctx, scope.Scope{Tenant: "other", Namespace: "one"}))
+	must(other.Scan(w.ctx, ScanOptions{}))
+	w.watch("George", "Acme Corp", "")
+	w.scan(ScanOptions{})
+	wrote, finish, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		done <- st.InTx(w.ctx, func(ctx context.Context) error {
+			err := st.KVSet(ctx, "slow", "write")
+			close(wrote)
+			<-finish
+			return err
+		})
+	}()
+	<-wrote
+	w.link(w.ctx, "Acme Corp", "Smart Routing")
+	began, looked := time.Now(), make(chan ScanResult, 1)
+	go func() { looked <- must(w.al.Scan(w.ctx, ScanOptions{IfChanged: true})) }()
+	time.Sleep(50 * time.Millisecond)
+	must(other.Scan(w.ctx, ScanOptions{}))
+	if took := time.Since(began); took > 200*time.Millisecond {
+		t.Errorf("the other scope waited for %v", took)
+	}
+	eq(t, "alerts while the write is under way", (<-looked).Alerts, 0)
+	close(finish)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if len(w.events("George")) > 0 {
+			break
+		}
+	}
+	eq(t, "George", w.events("George"), []string{"added|New: Acme Corp uses Smart Routing"})
+}
+
 // TestVersionsOfOneMomentAreReadOnce: an action whose versions share a transaction time and fill several pages of the
 // log is read whole, and once.
 func TestVersionsOfOneMomentAreReadOnce(t *testing.T) {
@@ -167,7 +209,7 @@ func TestTwoProcessesNotifyOnce(t *testing.T) {
 	w.watch("George", "Acme Corp", "")
 	w.scan(ScanOptions{})
 	twin := *w.al
-	twin.sh = &sharedState{seen: map[scope.Scope]seen{}, clock: bitemporal.Today}
+	twin.sh = newShared()
 	for i, f := range []string{"One", "Two", "Three"} {
 		w.say(dayN(-3+i), stmt{s: "Acme Corp", p: "uses", o: f})
 	}

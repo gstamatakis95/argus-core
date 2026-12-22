@@ -388,15 +388,14 @@ func (a *Alerts) Scan(ctx context.Context, o ScanOptions) (ScanResult, error) {
 		}
 		*at = t
 	}
-	a.sh.mu.Lock()
-	defer a.sh.mu.Unlock()
-	sc := a.st.Scope()
+	at := a.sh.of(a.st.Scope())
+	at.mu.Lock()
+	defer at.mu.Unlock()
 	s, err := a.stamp(ctx)
 	if err != nil {
 		return ScanResult{}, err
 	}
-	last := a.sh.seen[sc]
-	if o.IfChanged && !o.moved() && last.stamp == s && (last.due == "" || a.sh.clock() < last.due) {
+	if o.IfChanged && !o.moved() && at.last.stamp == s && (at.last.due == "" || a.sh.clock() < at.last.due) {
 		return ScanResult{Skipped: "nothing new"}, nil
 	}
 	l, err := a.lookups(ctx)
@@ -405,18 +404,19 @@ func (a *Alerts) Scan(ctx context.Context, o ScanOptions) (ScanResult, error) {
 	}
 	res, whole, err := a.scan(ctx, l, o)
 	if err == nil && whole && !o.moved() {
-		a.sh.seen[sc] = seen{stamp: s, due: l.due}
+		at.last = seen{stamp: s, due: l.due}
 	}
 	return res, err
 }
 
-// scan runs one scan under the lock and tells whether it was whole, with no news left out.
+// scan runs one scan under the lock and tells whether it was whole, with no news left out or still to be read.
 func (a *Alerts) scan(ctx context.Context, l *look, o ScanOptions) (ScanResult, bool, error) {
-	events, cursor, err := a.found(ctx, l, o)
+	events, read, err := a.found(ctx, l, o)
 	if err != nil {
 		return ScanResult{}, false, err
 	}
 	kept, whole := leaveOut(events, o.Skip)
+	whole = whole && !read.behind
 	made := map[string]int{}
 	if len(l.members) > 0 {
 		if made, err = a.deliver(ctx, kept, l); err != nil {
@@ -428,8 +428,8 @@ func (a *Alerts) scan(ctx context.Context, l *look, o ScanOptions) (ScanResult, 
 			return ScanResult{}, false, err
 		}
 	}
-	if cursor != nil && whole {
-		if err := a.st.KVSet(ctx, cursorKey, *cursor); err != nil {
+	if read.cursor != nil && whole {
+		if err := a.st.KVSet(ctx, cursorKey, *read.cursor); err != nil {
 			return ScanResult{}, false, err
 		}
 	}
@@ -440,22 +440,22 @@ func (a *Alerts) scan(ctx context.Context, l *look, o ScanOptions) (ScanResult, 
 	return ScanResult{Events: len(kept), Alerts: n, ByKind: made}, whole, nil
 }
 
-// found collects the events of a scan, and the cursor to keep once they are delivered.
-func (a *Alerts) found(ctx context.Context, l *look, o ScanOptions) ([]*event, *string, error) {
+// found collects the events of a scan, and how far it read the log.
+func (a *Alerts) found(ctx context.Context, l *look, o ScanOptions) ([]*event, progress, error) {
 	events, err := a.expiries(ctx, l, firstNonEmpty(o.Today, a.sh.clock()))
 	if err != nil {
-		return nil, nil, err
+		return nil, progress{}, err
 	}
-	logged, cursor, err := a.fromLog(ctx, l, o.Since)
+	logged, read, err := a.fromLog(ctx, l, o.Since)
 	if err != nil {
-		return nil, nil, err
+		return nil, progress{}, err
 	}
 	open, err := a.conflicts(ctx, l)
 	if err != nil {
-		return nil, nil, err
+		return nil, progress{}, err
 	}
 	events, err = a.tidy(ctx, append(append(events, logged...), open...), l)
-	return events, cursor, err
+	return events, read, err
 }
 
 // leaveOut drops the events of some names and tells whether all news from the log stayed. States come back with the

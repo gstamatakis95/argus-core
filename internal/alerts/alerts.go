@@ -70,11 +70,36 @@ type Alerts struct {
 	sh   *sharedState
 }
 
-// sharedState is what the domain keeps for every scope of the process: the last whole scan of each, and the clock.
+// sharedState is what the domain keeps for every scope of the process, and the clock.
 type sharedState struct {
-	mu    sync.Mutex
-	seen  map[scope.Scope]seen
-	clock func() string
+	mu     sync.Mutex
+	scopes map[scope.Scope]*scanning
+	clock  func() string
+}
+
+// newShared is the state of a domain that has scanned nothing yet.
+func newShared() *sharedState {
+	return &sharedState{scopes: map[scope.Scope]*scanning{}, clock: bitemporal.Today}
+}
+
+// scanning is what the scans of one scope share. mu is held during a scan, so a scan that waits for a slow write holds
+// up its own scope only.
+type scanning struct {
+	mu   sync.Mutex
+	last seen
+	log  store.Patience
+}
+
+// of returns what the scans of a scope share.
+func (s *sharedState) of(sc scope.Scope) *scanning {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	x := s.scopes[sc]
+	if x == nil {
+		x = &scanning{}
+		s.scopes[sc] = x
+	}
+	return x
 }
 
 // seen is what the last whole scan of a scope looked at: the stamp from before it and the next stated end, when the
@@ -100,8 +125,7 @@ func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Alerts, erro
 	if t == nil {
 		t = NewMemTeam()
 	}
-	return &Alerts{st: st, k: k, team: t, sh: &sharedState{seen: map[scope.Scope]seen{},
-		clock: bitemporal.Today}}, nil
+	return &Alerts{st: st, k: k, team: t, sh: newShared()}, nil
 }
 
 // For returns the same domain bound to another scope.
