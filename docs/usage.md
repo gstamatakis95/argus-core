@@ -49,7 +49,7 @@ Review is a set of corrections on live data, not a gate:
 
 Facts under the confidence threshold are available and get a review item. Only facts that would break validity are held. To hold everything for review instead, set `ARGUS_REVIEW_MODE=gated`.
 
-A clone carries the ontology, sources, facts, reviews and settings of its source with their history up to the chosen moment, and one request makes up to 20 of them. Afterwards the two change apart: deleting or purging a source in one does not touch the other. The team is always today's team, and spend is not carried over.
+What a clone holds, and what deleting means for it, is in [Cloning a namespace](cloning.md).
 
 ## Evaluations
 
