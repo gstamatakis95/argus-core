@@ -39,3 +39,40 @@ func TestReadersWall(t *testing.T) {
 		}
 	}
 }
+
+// lists counts how often documents are listed.
+type lists struct {
+	*documents.Memory
+	n int
+}
+
+// List counts.
+func (l *lists) List(ctx context.Context, s documents.Scope, q documents.Query) ([]documents.Document, error) {
+	l.n++
+	return l.Memory.List(ctx, s, q)
+}
+
+// TestCountLetsTheStoreCount counts without listing again while no document has readers, and notices the first
+// one that has.
+func TestCountLetsTheStoreCount(t *testing.T) {
+	ctx, m := context.Background(), &lists{Memory: documents.NewMemory()}
+	r := Reader{Store: m}
+	check := func(ctx context.Context, want, listed int) {
+		t.Helper()
+		before := m.n
+		n, err := r.Count(ctx, documents.Query{})
+		if err != nil || n != want || m.n-before != listed {
+			t.Errorf("counted %d with %d lists, want %d with %d (%v)", n, m.n-before, want, listed, err)
+		}
+	}
+	m.Put(scope.Default, documents.Input{SourceRef: "a", Body: "a"})
+	check(ctx, 1, 1)
+	check(ctx, 1, 0)
+	m.Put(scope.Default, documents.Input{SourceRef: "b", Body: "b"})
+	check(ctx, 2, 1)
+	check(ctx, 2, 0)
+	m.Put(scope.Default, documents.Input{SourceRef: "c", Body: "c", Readers: []string{"ana"}})
+	check(ctx, 2, 2)
+	check(ctx, 2, 1)
+	check(scope.With(ctx, scope.Scope{Tenant: "other", Namespace: "one"}), 0, 1)
+}
