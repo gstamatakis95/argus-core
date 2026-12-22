@@ -12,7 +12,7 @@ Every setting is an environment variable. This table is interface I6 of [argus-p
 | `ONTOSVC_SEARCH_URL` | empty | The search engine. Empty: search runs in process. `opensearch+http://host:9200` (or `opensearch+https://...`) with the platform installed. |
 | `ONTOSVC_MEMORY_STORE_URL` | empty | Tests: open every store that would live in memory (`sqlite://`) at this URL instead, in a namespace of its own removed at exit. This is how the whole suite runs on Postgres (interface I2). |
 | `ONTOSVC_BACKEND` | `heuristic` | The extraction backend: `heuristic` (rules, no model call) or `claude`. |
-| `ONTOSVC_API_TOKEN` | empty | Lab only: an optional bearer token for the HTTP API. The platform does its own auth. |
+| `ONTOSVC_API_TOKEN` | empty | Lab only: an optional bearer token for the HTTP API and the RPCs. The platform does its own auth. |
 | `ONTOSVC_ACCESS` | `open` | `open`: people choose who they are; `members`: every request needs a personal access token. |
 | `ONTOSVC_COMMIT_THRESHOLD` | `0.75` | Below this confidence a fact is flagged for a look (incremental mode) or held (gated mode). |
 | `ONTOSVC_REVIEW_MODE` | `incremental` | `incremental`: agents' output is applied at once and people correct it; `gated`: held for review. |

@@ -13,6 +13,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -129,9 +130,34 @@ func (s *Store) tx(ctx context.Context, fn func(ctx context.Context, tx pgx.Tx) 
 	return s.db.InTx(ctx, s.scope, fn)
 }
 
-// InTx groups several writes into one database transaction.
+// InTx groups several writes into one database transaction. It holds the scope's write lock shared, so that
+// Settled can wait for it.
 func (s *Store) InTx(ctx context.Context, fn func(ctx context.Context) error) error {
-	return s.tx(ctx, func(ctx context.Context, _ pgx.Tx) error { return fn(ctx) })
+	return s.tx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))",
+			s.lockName()); err != nil {
+			return err
+		}
+		return fn(ctx)
+	})
+}
+
+// Settled runs fn once no grouped write (InTx) of the scope is under way. A grouped write takes its transaction
+// times before it commits, so a reader that follows the version log with a cursor reads the newest time here:
+// nothing older can appear later. Keep fn short, and do not call it inside InTx.
+func (s *Store) Settled(ctx context.Context, fn func(ctx context.Context) error) error {
+	return s.tx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+			s.lockName()); err != nil {
+			return err
+		}
+		return fn(ctx)
+	})
+}
+
+// lockName names the write lock of the store's schema and scope.
+func (s *Store) lockName() string {
+	return strings.Join([]string{"store", s.db.Schema, s.scope.Tenant, s.scope.Namespace}, "\x1f")
 }
 
 // Actor is who writes and why; every version written under it carries them.

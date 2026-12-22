@@ -17,6 +17,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/kit/tool"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/search"
 )
@@ -25,23 +26,14 @@ import (
 var toolsJSON []byte
 
 // Tool is one agent tool as agents see it.
-type Tool struct {
-	Name        string         `json:"name"`
-	Description string         `json:"description"`
-	InputSchema map[string]any `json:"input_schema"`
-}
+type Tool = tool.Tool
 
 // ErrNoTool marks a call to a tool that does not exist.
-var ErrNoTool = errors.New("no such tool")
+var ErrNoTool = tool.ErrNoTool
 
 // Tools lists the agent tools, sorted by name.
 func Tools() []Tool {
-	var out []Tool
-	if err := json.Unmarshal(toolsJSON, &out); err != nil {
-		panic(err)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	return out
+	return tool.Parse(toolsJSON)
 }
 
 // args are the arguments of a tool call.
@@ -94,7 +86,7 @@ func (a *Asker) Call(ctx context.Context, name string, raw []byte, models *commo
 	}
 	fn, ok := a.tools()[name]
 	if !ok {
-		return nil, fmt.Errorf("%w: %s", ErrNoTool, name)
+		return nil, tool.Unknown(name)
 	}
 	out, err := fn(ctx, in, models)
 	if errors.Is(err, ErrInvalid) || errors.Is(err, search.ErrInvalid) || errors.Is(err, knowledge.ErrNotFound) {

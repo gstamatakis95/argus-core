@@ -101,8 +101,7 @@ func compareResults(a, b Result) int {
 
 // targets lists the focus nodes of a shape, each once.
 func (v *run) targets(s *Shape) []rdf.Term {
-	var out []rdf.Term
-	out = append(out, s.nodes...)
+	out := slices.Clone(s.nodes)
 	for _, c := range s.classes {
 		for sub := range v.below(c) {
 			out = append(out, v.data.Subjects(rdfType, sub)...)

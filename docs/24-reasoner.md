@@ -106,6 +106,28 @@ Six published ontologies, each imported into an empty namespace on 22 December 2
 
 Pizza is refused by default for the right reason. Its authors put in two classes that can have no instance, IceCream and CheesyVegetableTopping, to show what a reasoner finds, and those are the two that `Import` names.
 
+## In the workbench
+
+The Reasoner screen has a tab for each kind of work: a question with its proof, the statements people added, the SHACL check, and the import. Every change is shown with its consequences first, and nothing is written until you confirm it.
+
+![The Reasoner screen: a question, its answer and the proof](img/reasoner.png)
+
+The screen calls `ReasonerService` directly, as JSON. In the lab those calls follow the same rules as the rest of the workbench: the API token when one is set, and the role of the team member (a change needs a steward). A deployment with its own sign-in checks `ontology.read` and `ontology.edit` instead.
+
+## For agents
+
+Six tools ask the same questions over MCP (`/mcp`, `argus mcp`) and `AskService.CallTool`. They only read, take `valid_at` and `tx_at`, and call no model.
+
+| Tool | Answers |
+| --- | --- |
+| `is_a`, `is_part_of` | yes, no or unknown, with the proof as lines of text and the statements it rests on |
+| `why` | every independent reason |
+| `why_not` | statements that would make it follow, or what rules it out |
+| `describe_term` | everything that follows about a class or an entity |
+| `check_data` | the SHACL check, with shapes of the agent's own if it has any |
+
+A name that nothing has is an error for an agent, not "unknown", so a misspelt name does not read as an answer.
+
 ## What the rules cover
 
 Classes use the OWL 2 EL rules and individuals the OWL 2 RL rules. A class expression that the rules cannot use where it stands is refused, never ignored.

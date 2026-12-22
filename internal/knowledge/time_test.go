@@ -422,3 +422,43 @@ func numberOf(n json.Number) any {
 	i, _ := n.Int64()
 	return i
 }
+
+// TestReplacedAtOnce reads while facts are written: at every moment a single-valued property that has a value shows
+// exactly one current value, never the gap between ending the old one and writing the new one.
+func TestReplacedAtOnce(t *testing.T) {
+	e := newEnv(t, nil)
+	acme := e.entity("Acme", "c_acc")
+	plans := []string{e.entity("Launch", "c_plan"), e.entity("Scale", "c_plan")}
+	write := func(day int) error {
+		_, err := e.k.WriteFact(e.ctx, FactIn{SubjectID: acme, PropertyID: "p_sub", ObjectID: plans[day%2],
+			ValidFrom: fmt.Sprintf("2025-01-%02d", day), Confidence: 0.9}, WriteStats{})
+		return err
+	}
+	if err := write(1); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		for day := 2; day <= 28; day++ {
+			if err := write(day); err != nil {
+				done <- err
+				return
+			}
+		}
+		done <- nil
+	}()
+	for {
+		rows := must(e.k.rows(e.ctx, Assertions, expr.And(expr.Eq("subject_id", acme), expr.Eq("status", "committed"))))
+		if len(rows) != 1 {
+			t.Errorf("%d current plans, want 1", len(rows))
+		}
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+			return
+		default:
+		}
+	}
+}

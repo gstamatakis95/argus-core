@@ -1,6 +1,7 @@
 // Package mcp serves the agent tools over the Model Context Protocol: stateless streamable HTTP for a server, stdio
 // for an agent on the same machine. It adds nothing to the tools: names, descriptions and input schemas are the
-// contract in internal/ask/tools.json, and every call runs in the scope bound to its context.
+// domains' own (tools.json in internal/ask and internal/reasoner), and every call runs in the scope bound to its
+// context.
 package mcp
 
 import (
@@ -11,22 +12,23 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/gstamatakis95/argus-core/internal/ask"
+	"github.com/gstamatakis95/argus-core/internal/kit/tool"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
 // instructions tell an agent what this server is.
 const instructions = "Read the governed ontology and knowledge base of Argus on both time axes (valid_at: the world, " +
-	"tx_at: our knowledge). Every answer cites its facts and sources. Edits are proposals for human review."
+	"tx_at: our knowledge). Every answer cites its facts and sources, and questions about kinds and parts come with " +
+	"a proof. Edits are proposals for human review."
 
 // Caller runs one tool with its JSON arguments in the context's scope.
 type Caller func(ctx context.Context, name string, args []byte) (any, error)
 
-// New makes the MCP server over a caller.
-func New(version string, call Caller) *mcp.Server {
+// New makes the MCP server of some tools over a caller.
+func New(version string, tools []tool.Tool, call Caller) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "argus", Version: version},
 		&mcp.ServerOptions{Instructions: instructions})
-	for _, t := range ask.Tools() {
+	for _, t := range tools {
 		s.AddTool(&mcp.Tool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema,
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, handler(t.Name, call))
 	}

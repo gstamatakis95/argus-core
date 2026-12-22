@@ -5,6 +5,7 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"connectrpc.com/connect"
@@ -18,7 +19,9 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
+	"github.com/gstamatakis95/argus-core/internal/kit/tool"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/reasoner"
 	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/internal/search"
 )
@@ -38,7 +41,7 @@ func (d *Domains) Mounts() []rpc.Mount {
 		d.Extraction.Mount(),
 		(&review.Handler{R: d.Review}).Mount(),
 		(&search.Handler{S: d.Search}).Mount,
-		(&ask.Handler{S: d.Search, Gen: d.Gen}).Mount,
+		(&ask.Handler{S: d.Search, Gen: d.Gen, Extra: d.toolsets()}).Mount,
 		func(opts ...connect.HandlerOption) (string, http.Handler) {
 			return alertsv1connect.NewAlertsServiceHandler(&alerts.Handler{A: d.Alerts}, opts...)
 		},
@@ -67,5 +70,19 @@ func (d *Domains) Tool(ctx context.Context, name string, args []byte) (any, erro
 	if err != nil {
 		return nil, err
 	}
-	return (&ask.Asker{B: b}).Call(ctx, name, args, nil)
+	out, err := (&ask.Asker{B: b}).Call(ctx, name, args, nil)
+	if errors.Is(err, tool.ErrNoTool) {
+		return tool.CallIn(ctx, d.toolsets(), name, args)
+	}
+	return out, err
+}
+
+// Tools lists the agent tools of every domain.
+func (d *Domains) Tools() []tool.Tool {
+	return tool.All(ask.Tools(), d.toolsets())
+}
+
+// toolsets are the tools of the domains besides Ask.
+func (d *Domains) toolsets() []tool.Set {
+	return []tool.Set{reasoner.Toolset{S: d.Reasoner}}
 }

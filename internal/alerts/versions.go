@@ -27,7 +27,11 @@ func (a *Alerts) newest(ctx context.Context) (string, error) {
 // fromLog reads the versions after the cursor (since, else where the last scan stopped) and turns them into
 // events. The first scan ever only sets the cursor: what is already there is the baseline, not news.
 func (a *Alerts) fromLog(ctx context.Context, l *look, since string) ([]*event, error) {
-	newest, err := a.newest(ctx)
+	var newest string
+	err := a.k.Store().Settled(ctx, func(ctx context.Context) (err error) {
+		newest, err = a.newest(ctx)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}

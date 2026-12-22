@@ -61,7 +61,8 @@ func (k *Knowledge) ResolveEntity(ctx context.Context, e NewEntity) (string, boo
 	return id, true, err
 }
 
-// WriteFact writes one fact and returns its id (the id of the fact it added support to, when it was there).
+// WriteFact writes one fact and returns its id (the id of the fact it added support to, when it was there). The
+// fact and the end of the value it replaces are committed together, so no reader sees the time between them.
 func (k *Knowledge) WriteFact(ctx context.Context, f FactIn, stats WriteStats) (string, error) {
 	o, err := k.onto(ctx)
 	if err != nil {
@@ -81,11 +82,17 @@ func (k *Knowledge) WriteFact(ctx context.Context, f FactIn, stats WriteStats) (
 	if err := w.check(ctx); err != nil {
 		return "", err
 	}
-	same, err := w.same(ctx)
-	if err != nil || same != nil {
-		return store.Str(same, "id"), err
-	}
-	return w.insert(ctx)
+	var id string
+	err = k.st.InTx(ctx, func(ctx context.Context) error {
+		same, err := w.same(ctx)
+		if err != nil || same != nil {
+			id = store.Str(same, "id")
+			return err
+		}
+		id, err = w.insert(ctx)
+		return err
+	})
+	return id, err
 }
 
 type writer struct {

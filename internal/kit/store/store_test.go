@@ -143,3 +143,29 @@ func TestJSONColumnHoldsAString(t *testing.T) {
 		}
 	}
 }
+
+// TestSettledWaits checks that Settled runs only after a grouped write that is under way has been committed.
+func TestSettledWaits(t *testing.T) {
+	s, ctx := open(t)
+	inside, wrote := make(chan struct{}), make(chan error, 1)
+	go func() {
+		wrote <- s.InTx(ctx, func(ctx context.Context) error {
+			_, err := s.Insert(ctx, things, store.Row{"id": "a", "name": "first"})
+			close(inside)
+			time.Sleep(100 * time.Millisecond)
+			return err
+		})
+	}()
+	<-inside
+	n := 0
+	if err := s.Settled(ctx, func(ctx context.Context) error {
+		rows, err := s.Rows(ctx, things, store.Query{})
+		n = len(rows)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-wrote; err != nil || n != 1 {
+		t.Fatalf("Settled saw %d rows, want 1 (%v)", n, err)
+	}
+}

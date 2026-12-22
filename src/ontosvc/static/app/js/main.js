@@ -21,10 +21,11 @@ import { AlertsView, AlertCount, WatchButton } from "./alerts.js";
 import { AskView } from "./ask.js";
 import { DropLayer, UploadTray, restoreUploads } from "./uploads.js";
 import { StandardsView } from "./align.js";
+import { ReasonerView } from "./reasoner.js";
 import { TimelineView } from "./timeline.js";
 import { NamespacePicker } from "./namespace.js";
 
-const NAV = [["overview", "Overview"], ["ask", "Ask"], ["ontology", "Ontology"], ["standards", "Standards"], ["glossary", "Glossary"], ["entities", "Entities"], ["graph", "Graph"], ["timeline", "Timeline"], ["facts", "Facts"], ["sources", "Sources"], null,
+const NAV = [["overview", "Overview"], ["ask", "Ask"], ["ontology", "Ontology"], ["standards", "Standards"], ["reasoner", "Reasoner"], ["glossary", "Glossary"], ["entities", "Entities"], ["graph", "Graph"], ["timeline", "Timeline"], ["facts", "Facts"], ["sources", "Sources"], null,
   ["inbox", "Inbox"], ["review", "Review"], ["proposals", "Proposals"], ["discussions", "Discussions"], null, ["quality", "Quality"], ["learning", "Learning"], ["time", "Time"], ["history", "History"], ["team", "Team"], ["guidance", "Guidance"]];
 const SECTION = { classes: ["Classes", x => href("ontology", x.id)], properties: ["Properties", x => href("ontology", x.id)], entities: ["Entities", x => href("entities", x.id)], documents: ["Sources", null], facts: ["Facts", null] };
 NAV.splice(NAV.findIndex(n => n && n[0] === "inbox") + 1, 0, ["alerts", "Alerts"]);   // change alerts sit next to the inbox
@@ -110,6 +111,7 @@ function App() {
   else if (route.view === "learning") view = html`<${LearningView}/>`;
   else if (route.view === "time") view = html`<${TimeView} query=${route.query}/>`;
   else if (route.view === "standards") view = html`<${StandardsView} id=${route.id} query=${route.query} graph=${g}/>`;
+  else if (route.view === "reasoner") view = html`<${ReasonerView} id=${route.id || ""} query=${route.query} graph=${g}/>`;
   else if (route.view === "glossary") view = html`<${GlossaryView} query=${route.query}/>`;
   else if (route.view === "item" && route.id) view = html`<${ItemView} id=${location.hash.split("/")[3].split("?")[0]} graph=${g}/>`;
   else view = html`<${OverviewView}/>`;
