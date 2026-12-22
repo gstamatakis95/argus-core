@@ -176,6 +176,21 @@ type Ontology struct {
 	Seq        int64
 	classOrder []string
 	propOrder  []string
+	normed     map[string]string
+}
+
+// norm normalises a label and remembers the result, since every op that adds a class compares it with all others. It is
+// for an ontology that is being edited, which one goroutine has to itself.
+func (o *Ontology) norm(label string) string {
+	n, ok := o.normed[label]
+	if !ok {
+		if o.normed == nil {
+			o.normed = map[string]string{}
+		}
+		n = textutil.NormLabel(label)
+		o.normed[label] = n
+	}
+	return n
 }
 
 // New returns an empty ontology at version 0.0.0.

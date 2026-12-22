@@ -7,6 +7,7 @@ package registry
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -396,21 +397,33 @@ func (s *Store) Change(ctx context.Context, ops []Op, authorKind, author, ration
 	return &Result{ChangesetID: cs, Applied: applied, Failed: failed, Version: version}, nil
 }
 
+// opKey writes an op as JSON, whose keys are sorted, so that equal ops have equal keys.
+func opKey(op Op) string {
+	b, err := json.Marshal(op)
+	if err != nil {
+		return fmt.Sprint(op)
+	}
+	return string(b)
+}
+
 // changeOpRows records each op of a change set: accepted when it applied, skipped with its error otherwise.
 func changeOpRows(cs string, ops, applied []Op, failed []Failed) []store.Row {
 	rows := make([]store.Row, len(ops))
+	done, why := map[string]bool{}, map[int]string{}
+	for _, a := range applied {
+		done[opKey(a)] = true
+	}
+	for _, f := range failed {
+		why[f.Index] = f.Err
+	}
 	for i, op := range ops {
 		status := "skipped"
-		for _, a := range applied {
-			if reflect.DeepEqual(store.Normalize(a), store.Normalize(op)) {
-				status = "accepted"
-			}
+		if done[opKey(op)] {
+			status = "accepted"
 		}
 		var note any
-		for _, f := range failed {
-			if f.Index == i && !truthy(op, "effective") {
-				note = f.Err
-			}
+		if w, ok := why[i]; ok && !truthy(op, "effective") {
+			note = w
 		}
 		rows[i] = store.Row{"changeset_id": cs, "idx": i, "op": op, "confidence": 1.0, "support": 0,
 			"evidence": []any{}, "status": status, "note": note}

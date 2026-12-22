@@ -49,8 +49,8 @@ func (s *Service) Validate(ctx context.Context, r *connect.Request[reasonerv1.Va
 		return nil, connect.NewError(connect.CodeResourceExhausted, fmt.Errorf(
 			"the namespace has %d triples, and at most %d can be validated at once", stated.Len(), maxTriples))
 	}
+	v.meet(stated)
 	c := &checking{v: v, m: r.Msg, stated: stated}
-	c.meet()
 	return respond(c.run(ctx))
 }
 
@@ -75,10 +75,10 @@ type checking struct {
 }
 
 // meet makes the entities of the data known by name.
-func (c *checking) meet() {
-	for _, t := range c.stated.Triples() {
+func (v *view) meet(data *rdf.Graph) {
+	for _, t := range data.Triples() {
 		if id, ok := strings.CutPrefix(t.S.Value, rdf.RES); ok && t.P.Value == rdfsLabel {
-			c.v.names.add(nodeTerm, id, t.O.Value)
+			v.names.add(nodeTerm, id, t.O.Value)
 		}
 	}
 }

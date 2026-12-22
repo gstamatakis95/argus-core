@@ -33,6 +33,7 @@ type view struct {
 	sc    scope.Scope
 	at    *commonv1.TimePoint
 	names *names
+	onto  *registryv1.Ontology
 	sts   []*reasonerv1.Statement
 	seen  map[string]bool
 }
@@ -48,7 +49,8 @@ func (s *Service) open(ctx context.Context, sc scope.Scope, at *commonv1.TimePoi
 	if err != nil {
 		return nil, err
 	}
-	v := &view{s: s, sc: sc, at: at, names: newNames(o.Msg.GetOntology()), seen: map[string]bool{}}
+	v := &view{s: s, sc: sc, at: at, names: newNames(o.Msg.GetOntology()), onto: o.Msg.GetOntology(),
+		seen: map[string]bool{}}
 	v.sts = append(engine.Axioms(), ontologyStatements(o.Msg.GetOntology())...)
 	v.sts = append(v.sts, added...)
 	for _, st := range added {

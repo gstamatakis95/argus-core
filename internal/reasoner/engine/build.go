@@ -60,6 +60,19 @@ func Build(stmts []*reasonerv1.Statement) (*Model, error) {
 	return m, nil
 }
 
+// Refused lists the statements the rules cannot use, each once.
+func Refused(stmts []*reasonerv1.Statement) []Unsupported {
+	k := newKB()
+	k.load(stmts)
+	var out []Unsupported
+	for _, w := range k.warnings {
+		if len(out) == 0 || out[len(out)-1].Index != w.Index {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
 // Axioms are the statements every model starts with: part_of can be followed step by step, and has_part is its
 // opposite.
 func Axioms() []*reasonerv1.Statement {

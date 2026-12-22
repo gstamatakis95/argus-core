@@ -70,6 +70,8 @@ const (
 	// ReasonerServiceValidateProcedure is the fully-qualified name of the ReasonerService's Validate
 	// RPC.
 	ReasonerServiceValidateProcedure = "/argus.reasoner.v1.ReasonerService/Validate"
+	// ReasonerServiceImportProcedure is the fully-qualified name of the ReasonerService's Import RPC.
+	ReasonerServiceImportProcedure = "/argus.reasoner.v1.ReasonerService/Import"
 )
 
 // ReasonerServiceClient is a client for the argus.reasoner.v1.ReasonerService service.
@@ -94,6 +96,10 @@ type ReasonerServiceClient interface {
 	// Validate checks the instance data, with everything that follows from it, against SHACL Core shapes: those of the
 	// ontology and the caller's own.
 	Validate(context.Context, *connect.Request[v1.ValidateRequest]) (*connect.Response[v1.ValidateResponse], error)
+	// Import reads an OWL ontology. Classes, and relations with one domain and one range, go into the registry; what it
+	// cannot hold becomes statements; what neither can hold is listed. All or none is written, and importing the same
+	// document again changes nothing.
+	Import(context.Context, *connect.Request[v1.ImportRequest]) (*connect.Response[v1.ImportResponse], error)
 }
 
 // NewReasonerServiceClient constructs a client for the argus.reasoner.v1.ReasonerService service.
@@ -173,6 +179,12 @@ func NewReasonerServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(reasonerServiceMethods.ByName("Validate")),
 			connect.WithClientOptions(opts...),
 		),
+		_import: connect.NewClient[v1.ImportRequest, v1.ImportResponse](
+			httpClient,
+			baseURL+ReasonerServiceImportProcedure,
+			connect.WithSchema(reasonerServiceMethods.ByName("Import")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -189,6 +201,7 @@ type reasonerServiceClient struct {
 	describe       *connect.Client[v1.DescribeRequest, v1.DescribeResponse]
 	consistency    *connect.Client[v1.ConsistencyRequest, v1.ConsistencyResponse]
 	validate       *connect.Client[v1.ValidateRequest, v1.ValidateResponse]
+	_import        *connect.Client[v1.ImportRequest, v1.ImportResponse]
 }
 
 // Assert calls argus.reasoner.v1.ReasonerService.Assert.
@@ -246,6 +259,11 @@ func (c *reasonerServiceClient) Validate(ctx context.Context, req *connect.Reque
 	return c.validate.CallUnary(ctx, req)
 }
 
+// Import calls argus.reasoner.v1.ReasonerService.Import.
+func (c *reasonerServiceClient) Import(ctx context.Context, req *connect.Request[v1.ImportRequest]) (*connect.Response[v1.ImportResponse], error) {
+	return c._import.CallUnary(ctx, req)
+}
+
 // ReasonerServiceHandler is an implementation of the argus.reasoner.v1.ReasonerService service.
 type ReasonerServiceHandler interface {
 	// Assert adds statements, all or none. A dry run answers the same and writes nothing.
@@ -268,6 +286,10 @@ type ReasonerServiceHandler interface {
 	// Validate checks the instance data, with everything that follows from it, against SHACL Core shapes: those of the
 	// ontology and the caller's own.
 	Validate(context.Context, *connect.Request[v1.ValidateRequest]) (*connect.Response[v1.ValidateResponse], error)
+	// Import reads an OWL ontology. Classes, and relations with one domain and one range, go into the registry; what it
+	// cannot hold becomes statements; what neither can hold is listed. All or none is written, and importing the same
+	// document again changes nothing.
+	Import(context.Context, *connect.Request[v1.ImportRequest]) (*connect.Response[v1.ImportResponse], error)
 }
 
 // NewReasonerServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -343,6 +365,12 @@ func NewReasonerServiceHandler(svc ReasonerServiceHandler, opts ...connect.Handl
 		connect.WithSchema(reasonerServiceMethods.ByName("Validate")),
 		connect.WithHandlerOptions(opts...),
 	)
+	reasonerServiceImportHandler := connect.NewUnaryHandler(
+		ReasonerServiceImportProcedure,
+		svc.Import,
+		connect.WithSchema(reasonerServiceMethods.ByName("Import")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/argus.reasoner.v1.ReasonerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ReasonerServiceAssertProcedure:
@@ -367,6 +395,8 @@ func NewReasonerServiceHandler(svc ReasonerServiceHandler, opts ...connect.Handl
 			reasonerServiceConsistencyHandler.ServeHTTP(w, r)
 		case ReasonerServiceValidateProcedure:
 			reasonerServiceValidateHandler.ServeHTTP(w, r)
+		case ReasonerServiceImportProcedure:
+			reasonerServiceImportHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -418,4 +448,8 @@ func (UnimplementedReasonerServiceHandler) Consistency(context.Context, *connect
 
 func (UnimplementedReasonerServiceHandler) Validate(context.Context, *connect.Request[v1.ValidateRequest]) (*connect.Response[v1.ValidateResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.reasoner.v1.ReasonerService.Validate is not implemented"))
+}
+
+func (UnimplementedReasonerServiceHandler) Import(context.Context, *connect.Request[v1.ImportRequest]) (*connect.Response[v1.ImportResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.reasoner.v1.ReasonerService.Import is not implemented"))
 }

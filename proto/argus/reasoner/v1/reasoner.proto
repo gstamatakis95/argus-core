@@ -38,6 +38,10 @@ service ReasonerService {
   // Validate checks the instance data, with everything that follows from it, against SHACL Core shapes: those of the
   // ontology and the caller's own.
   rpc Validate(ValidateRequest) returns (ValidateResponse);
+  // Import reads an OWL ontology. Classes, and relations with one domain and one range, go into the registry; what it
+  // cannot hold becomes statements; what neither can hold is listed. All or none is written, and importing the same
+  // document again changes nothing.
+  rpc Import(ImportRequest) returns (ImportResponse);
 }
 
 enum TermKind {
@@ -388,4 +392,55 @@ message ValidateResponse {
   int32 checked = 5;           // how many times a shape was checked on an entity
   int32 inferred = 6;          // how many facts were added by reasoning
   bool contradictory = 7;      // the statements contradict each other somewhere, so read results with care
+}
+
+enum ImportFormat {
+  IMPORT_FORMAT_UNSPECIFIED = 0;  // told from the text
+  IMPORT_FORMAT_TURTLE = 1;       // also N-Triples
+  IMPORT_FORMAT_RDF_XML = 2;
+}
+
+message ImportRequest {
+  argus.common.v1.Scope scope = 1;
+  string document = 2;
+  ImportFormat format = 3;
+  string source = 4;  // where the document is from, for the history
+  argus.common.v1.Author author = 5;
+  Policy policy = 6;
+  bool dry_run = 7;
+}
+
+// What became of a term of the document.
+enum ImportOutcome {
+  IMPORT_OUTCOME_UNSPECIFIED = 0;
+  IMPORT_OUTCOME_ADDED = 1;      // new in the registry
+  IMPORT_OUTCOME_MATCHED = 2;    // the registry already has it; it is not changed
+  IMPORT_OUTCOME_TERM_ONLY = 3;  // known to the reasoner only: an individual, or a relation without domain or range
+}
+
+message ImportedTerm {
+  string iri = 1;
+  string name = 2;  // what statements call it: a registry id, or a name
+  string label = 3;
+  TermKind kind = 4;
+  ImportOutcome outcome = 5;
+}
+
+message SkippedAxiom {
+  string text = 1;
+  string reason = 2;
+}
+
+message ImportResponse {
+  bool committed = 1;
+  repeated ImportedTerm terms = 2;
+  repeated Statement statements = 3;  // new ones only
+  repeated SkippedAxiom skipped = 4;
+  repeated Contradiction contradictions = 5;  // the ones the document brings in
+  int32 term_count = 6;       // the lists are cut at 500; these are the full counts
+  int32 statement_count = 7;
+  int32 skipped_count = 8;
+  int32 added_count = 9;      // new classes and relations of the registry
+  int32 annotations = 10;     // annotations that were left out
+  string change_set_id = 11;  // the registry's change set, to undo its part with
 }
