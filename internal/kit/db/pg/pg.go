@@ -42,6 +42,7 @@ func Open(ctx context.Context, url, schema string) (*DB, error) {
 		return nil, err
 	}
 	cfg.ConnConfig.RuntimeParams["search_path"] = schema
+	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
 	cfg.ConnConfig.Tracer = tracer{schema}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
@@ -87,7 +88,8 @@ func (d *DB) Drop(ctx context.Context) error {
 }
 
 // Migrate applies every pending migration of the given file systems, merged in version order, under a Postgres
-// advisory lock so that replicas starting together do not race.
+// advisory lock so that replicas starting together do not race. The store's base and a domain number their files
+// apart, so a new base file may come before ones that are applied already.
 func (d *DB) Migrate(ctx context.Context, fsys ...fs.FS) error {
 	merged, err := mergeFS(fsys...)
 	if err != nil {
@@ -100,7 +102,8 @@ func (d *DB) Migrate(ctx context.Context, fsys ...fs.FS) error {
 		return err
 	}
 	p, err := goose.NewProvider(goose.DialectPostgres, sqldb, merged, goose.WithSessionLocker(locker),
-		goose.WithTableName("goose_db_version"), goose.WithDisableGlobalRegistry(true))
+		goose.WithTableName("goose_db_version"), goose.WithAllowOutofOrder(true),
+		goose.WithDisableGlobalRegistry(true))
 	if err != nil {
 		return err
 	}

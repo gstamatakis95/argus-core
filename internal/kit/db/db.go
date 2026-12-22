@@ -25,7 +25,7 @@ type Row = expr.Row
 type ColType int
 
 const (
-	// Text holds strings, ISO-8601 times included.
+	// Text holds strings.
 	Text ColType = iota
 	// Integer holds whole numbers, read back as int64.
 	Integer
@@ -37,6 +37,10 @@ const (
 	JSON
 	// Time holds a time.Time, in UTC and to the microsecond.
 	Time
+	// Stamp holds an instant, which rows carry as ISO-8601 text in UTC to the microsecond.
+	Stamp
+	// Moment holds a point of valid time: like Stamp, but an instant at midnight UTC is the date alone.
+	Moment
 )
 
 // Column is one column of a table.

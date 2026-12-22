@@ -16,7 +16,7 @@ import (
 // SavedViews are the saved views: a screen's filters under a name, for their owner or for the whole team.
 var SavedViews = &store.Table{Name: "team_views", Defaults: store.Row{"shared": false}, Columns: store.Cols(
 	"id", store.Text, "name", store.Text, "view", store.Text, "query", store.JSON, "owner", store.Text,
-	"shared", store.Boolean, "created_at", store.Text)}
+	"shared", store.Boolean, "created_at", store.Stamp)}
 
 // Views lists the views an actor sees, by name: the shared ones and their own.
 func (r *Review) Views(ctx context.Context, actor string) ([]store.Row, error) {

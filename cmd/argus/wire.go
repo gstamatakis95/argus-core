@@ -1,5 +1,5 @@
 // The serve subcommand: every domain over ARGUS_DATABASE_URL, wired to each other, their Connect handlers, the
-// REST gateway with the workbench UI, and the worker that reads dropped files, all in one process.
+// REST API with the workbench UI, and the worker that reads dropped files, all in one process.
 
 package main
 
@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/gateway"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/internal/rest"
 	"github.com/gstamatakis95/argus-core/server"
 )
 
@@ -38,7 +38,7 @@ func parseServe(name string, args []string, extra func(*flag.FlagSet)) (*serveFl
 	return f, fs.Parse(args)
 }
 
-// serve runs every domain, the gateway and the worker on one address until ctx ends.
+// serve runs every domain, the REST API and the worker on one address until ctx ends.
 func serve(ctx context.Context, args []string) error {
 	f, err := parseServe("serve", args, nil)
 	if err != nil {
@@ -53,12 +53,12 @@ func serve(ctx context.Context, args []string) error {
 }
 
 // openDomains opens every domain over ARGUS_DATABASE_URL.
-func openDomains(ctx context.Context) (*gateway.Domains, error) {
+func openDomains(ctx context.Context) (*rest.Domains, error) {
 	u, err := databaseURL()
 	if err != nil {
 		return nil, err
 	}
-	return gateway.Open(ctx, gateway.Options{URL: u, SettingsTTL: config.Duration("SETTINGS_TTL", 5*time.Second)})
+	return rest.Open(ctx, rest.Options{URL: u, SettingsTTL: config.Duration("SETTINGS_TTL", 5*time.Second)})
 }
 
 // options are the server options of this process.
@@ -75,7 +75,7 @@ func options(staticDir string) (server.Options, error) {
 }
 
 // runServer serves the domains and runs the upload worker beside them.
-func runServer(ctx context.Context, d *gateway.Domains, f *serveFlags) error {
+func runServer(ctx context.Context, d *rest.Domains, f *serveFlags) error {
 	o, err := options(f.static)
 	if err != nil {
 		return err

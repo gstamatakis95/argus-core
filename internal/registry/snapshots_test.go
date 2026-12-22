@@ -213,13 +213,13 @@ func TestWritersDoNotLoseEachOther(t *testing.T) {
 func TestFailedWritesLeaveNothing(t *testing.T) {
 	s, ctx := openStore(t)
 	must(s.Change(ctx, baseOps(), "seed", "test", ""))
-	boom := errors.New("boom")
+	errBoom := errors.New("boom")
 	err := s.exclusive(ctx, func(ctx context.Context) error {
 		must(s.Change(ctx, []Op{{"op": "add_class", "id": "ghost", "label": "ghost"}}, "agent", "test", ""))
 		check(t, must(s.Ontology(ctx, "")).Classes["ghost"] != nil, "own write", nil)
-		return boom
+		return errBoom
 	})
-	check(t, errors.Is(err, boom), "error", err)
+	check(t, errors.Is(err, errBoom), "error", err)
 	check(t, must(s.Ontology(ctx, "")).Classes["ghost"] == nil, "ghost after the rollback", nil)
 	agree(ctx, t, s, "", bitemporal.Point{})
 	log := must(s.tboxLog(ctx, nil))

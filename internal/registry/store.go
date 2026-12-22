@@ -40,11 +40,11 @@ func Migrations() fs.FS {
 var (
 	OpLog = &store.Table{Name: "oplog", Key: "seq", Serial: true, Unversioned: true, Columns: store.Cols(
 		"seq", store.Integer, "layer", store.Text, "changeset_id", store.Text, "op", store.JSON, "inverse", store.JSON,
-		"author_kind", store.Text, "author", store.Text, "version", store.Text, "created_at", store.Text)}
+		"author_kind", store.Text, "author", store.Text, "version", store.Text, "created_at", store.Stamp)}
 	ChangeSets = &store.Table{Name: "change_sets", Columns: store.Cols(
 		"id", store.Text, "status", store.Text, "kind", store.Text, "author", store.Text, "base_version", store.Text,
 		"version_after", store.Text, "rationale", store.Text, "run_id", store.Text, "stats", store.JSON,
-		"created_at", store.Text, "decided_at", store.Text)}
+		"created_at", store.Stamp, "decided_at", store.Stamp)}
 	ChangeOps = &store.Table{Name: "change_ops", Columns: store.Cols(
 		"id", store.Text, "changeset_id", store.Text, "idx", store.Integer, "op", store.JSON, "status", store.Text,
 		"confidence", store.Real, "support", store.Integer, "evidence", store.JSON, "reason", store.Text,
