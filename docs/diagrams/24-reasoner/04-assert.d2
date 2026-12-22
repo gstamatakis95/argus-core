@@ -1,0 +1,21 @@
+# docs/24-reasoner.md: Adding a statement
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+S: "partial statement\nEngine component of Car"
+N: "names\nids, labels, aliases;\nunknown ones become new terms"
+B: "model before" 
+A: "model after"
+D: "difference\nwhat follows now, what no longer does,\nnew contradictions"
+W: "written" {class: accent-2}
+R: "refused, nothing written\n(or kept with ACCEPT_ALL)" {class: accent-1}
+S -> N
+N -> B
+N -> A
+B -> D
+A -> D
+D -> W: "no contradiction"
+D -> R: "contradiction"
+D -> S: "dry run: only the answer" {style.stroke-dash: 4}

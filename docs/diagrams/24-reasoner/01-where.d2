@@ -1,0 +1,20 @@
+# docs/24-reasoner.md: Where the reasoner sits
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: right
+who: "people, agents,\nother domains"
+R: "reasoner (argus.reasoner.v1)" {
+  V: "view\nstatements known at one point\non both time axes"
+  E: "engine\nOWL 2 EL for classes,\nOWL 2 RL for individuals"
+  V -> E
+}
+O: "registry\nclasses, hierarchy, relations"
+K: "knowledge\nentities and facts around\nthe individuals asked about"
+P: "Postgres, schema reasoner\nadded statements" {shape: cylinder}
+
+who -> R: "Assert, Ask, IsA, IsPartOf,\nExplain, WhyNot, Describe"
+O -> R.V: "GetOntology"
+K -> R.V: "Neighbours"
+P <-> R.V

@@ -16,6 +16,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/llm"
+	"github.com/gstamatakis95/argus-core/internal/reasoner"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/internal/search"
@@ -43,6 +44,7 @@ func schemas() []schema {
 		{search.DBSchema, []fs.FS{base, search.Migrations()}},
 		{alerts.Schema, []fs.FS{base, alerts.Migrations()}},
 		{align.Schema, []fs.FS{base, align.Migrations()}},
+		{reasoner.Schema, []fs.FS{base, reasoner.Migrations()}},
 	}
 }
 

@@ -82,8 +82,10 @@ func TestRowLevelSecurity(t *testing.T) {
 		t.Fatal(err)
 	}
 	var name string
-	_ = owner.Pool.QueryRow(ctx, "SELECT name FROM things WHERE id = 'x_a'").Scan(&name)
-	if name != "x_a" {
-		t.Fatalf("tenant b changed tenant a's row: %q", name)
+	err = owner.InTx(ctx, a, func(ctx context.Context, tx pgx.Tx) error {
+		return tx.QueryRow(ctx, "SELECT name FROM things WHERE id = 'x_a'").Scan(&name)
+	})
+	if err != nil || name != "x_a" {
+		t.Fatalf("tenant b changed tenant a's row: %q %v", name, err)
 	}
 }

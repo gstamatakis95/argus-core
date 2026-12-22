@@ -43,6 +43,7 @@ func (d *Domains) Mounts() []rpc.Mount {
 			return alertsv1connect.NewAlertsServiceHandler(&alerts.Handler{A: d.Alerts}, opts...)
 		},
 		align.NewService(d.Aligner).Mount(),
+		d.Reasoner.Mount(),
 	}
 }
 

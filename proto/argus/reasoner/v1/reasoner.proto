@@ -1,0 +1,353 @@
+// The reasoner answers questions over a namespace's ontology: "is A a kind of B", "is A a component of B", "why",
+// "why not" and "what would this change". It reads the registry's classes and properties, adds axioms of its own
+// (part-whole relations, restrictions, property chains, statements about individuals) and derives what follows, with
+// OWL 2 EL rules for classes and OWL 2 RL rules for individuals.
+//
+// Everything a caller adds is a Statement, and a statement may be partial: "Engine componentOf Car" is enough, even if
+// neither term is in the ontology yet. Names are ids, labels or aliases of registry elements; any other name is a term
+// of its own. Every statement has a valid-time interval and is recorded and retracted at transaction times, and every
+// question takes a TimePoint, so it can be asked as of any moment on either axis. No question calls a model.
+syntax = "proto3";
+
+package argus.reasoner.v1;
+
+import "argus/common/v1/common.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1;reasonerv1";
+
+service ReasonerService {
+  // Assert adds statements, all or none. A dry run answers the same and writes nothing.
+  rpc Assert(AssertRequest) returns (ChangeResponse);
+  // Retract ends statements in transaction time; earlier known_at points still see them.
+  rpc Retract(RetractRequest) returns (ChangeResponse);
+  rpc ListStatements(ListStatementsRequest) returns (ListStatementsResponse);
+
+  // Ask says whether a statement follows; IsA and IsPartOf are its two common forms.
+  rpc Ask(AskRequest) returns (Answer);
+  rpc IsA(IsARequest) returns (Answer);
+  rpc IsPartOf(IsPartOfRequest) returns (Answer);
+  // Explain lists the smallest sets of statements a conclusion follows from.
+  rpc Explain(ExplainRequest) returns (ExplainResponse);
+  // WhyNot lists single statements that would make a statement follow, the smallest change first.
+  rpc WhyNot(WhyNotRequest) returns (WhyNotResponse);
+  // Describe lists what follows about one term: its kinds, wholes and parts.
+  rpc Describe(DescribeRequest) returns (DescribeResponse);
+  // Consistency lists contradictions and the classes that can have no instance.
+  rpc Consistency(ConsistencyRequest) returns (ConsistencyResponse);
+}
+
+enum TermKind {
+  TERM_KIND_UNSPECIFIED = 0;
+  TERM_KIND_CLASS = 1;
+  TERM_KIND_OBJECT_PROPERTY = 2;
+  TERM_KIND_DATA_PROPERTY = 3;
+  TERM_KIND_INDIVIDUAL = 4;
+}
+
+message Term {
+  string name = 1;
+  TermKind kind = 2;
+}
+
+// Characteristics of a property (OWL 2).
+enum Characteristic {
+  CHARACTERISTIC_UNSPECIFIED = 0;
+  CHARACTERISTIC_TRANSITIVE = 1;
+  CHARACTERISTIC_SYMMETRIC = 2;
+  CHARACTERISTIC_ASYMMETRIC = 3;
+  CHARACTERISTIC_IRREFLEXIVE = 4;
+  CHARACTERISTIC_FUNCTIONAL = 5;
+  CHARACTERISTIC_INVERSE_FUNCTIONAL = 6;
+}
+
+// A class expression, in the EL and RL fragments the rules cover. A form that is not supported where it stands is
+// refused when it is asserted or asked, never ignored.
+message ClassExpr {
+  oneof expr {
+    string named = 1;          // a class
+    Restriction some = 2;      // some value of the property is a filler
+    Restriction all = 3;       // every value of the property is a filler (right-hand side)
+    ClassList and = 4;
+    ClassList or = 5;          // left-hand side
+    HasValue has_value = 6;
+    Cardinality max_card = 7;  // at most 0 or 1 (right-hand side)
+    ClassExpr not = 8;         // right-hand side
+  }
+}
+
+message Restriction {
+  string property = 1;
+  ClassExpr filler = 2;  // unset means anything
+}
+
+message ClassList { repeated ClassExpr items = 1; }
+
+message HasValue {
+  string property = 1;
+  string individual = 2;
+}
+
+message Cardinality {
+  string property = 1;
+  uint32 n = 2;
+  ClassExpr filler = 3;
+}
+
+message Literal {
+  string lexical = 1;
+  string datatype = 2;  // xsd:string when unset
+  string lang = 3;
+}
+
+// One thing said about the world.
+message Statement {
+  // Given by the reasoner. Statements read elsewhere say where: "registry:<element>/<field>" from the ontology,
+  // "entity:<id>" and "fact:<id>" from the knowledge graph, "builtin:<name>" for what is always there.
+  string id = 1;
+  oneof axiom {
+    Term declare = 2;
+    SubClassOf sub_class_of = 3;
+    ClassList equivalent_classes = 4;
+    ClassList disjoint_classes = 5;
+    SubPropertyOf sub_property_of = 6;
+    InverseOf inverse_of = 7;
+    PropertyCharacteristic characteristic = 8;
+    PropertyDomain domain = 9;
+    PropertyRange range = 10;
+    HasKey has_key = 11;
+    ClassAssertion class_assertion = 12;
+    PropertyAssertion property_assertion = 13;
+    PropertyAssertion negative_property_assertion = 14;
+    Names same_as = 15;
+    Names different_from = 16;
+    Names disjoint_properties = 17;
+    PartOf part_of = 18;
+  }
+  argus.common.v1.Validity validity = 30;
+  argus.common.v1.Provenance provenance = 31;
+  google.protobuf.Timestamp recorded_at = 32;   // read only
+  google.protobuf.Timestamp retracted_at = 33;  // read only
+  string text = 34;                             // the statement in plain words (read only)
+}
+
+message SubClassOf {
+  ClassExpr sub = 1;
+  ClassExpr sup = 2;
+}
+
+// Every A is part of some B. relation is part_of unless it names another property, which then counts as a kind of
+// part_of. It is short for A sub-class-of (some relation B).
+message PartOf {
+  string part = 1;
+  string whole = 2;
+  string relation = 3;
+}
+
+message SubPropertyOf {
+  repeated string chain = 1;  // one property: a kind of sup; more: following them in order gives sup
+  string sup = 2;
+}
+
+message InverseOf {
+  string property = 1;
+  string inverse = 2;
+}
+
+message PropertyCharacteristic {
+  string property = 1;
+  Characteristic characteristic = 2;
+}
+
+message PropertyDomain {
+  string property = 1;
+  ClassExpr domain = 2;
+}
+
+message PropertyRange {
+  string property = 1;
+  ClassExpr range = 2;
+}
+
+message HasKey {
+  string class = 1;
+  repeated string properties = 2;
+}
+
+message ClassAssertion {
+  string individual = 1;
+  ClassExpr class = 2;
+}
+
+message PropertyAssertion {
+  string subject = 1;
+  string property = 2;
+  oneof object {
+    string individual = 3;
+    Literal literal = 4;
+  }
+}
+
+message Names { repeated string names = 1; }
+
+// Policy says what happens to statements that bring in a contradiction.
+enum Policy {
+  POLICY_UNSPECIFIED = 0;
+  POLICY_REFUSE_CONTRADICTIONS = 1;  // the default
+  POLICY_ACCEPT_ALL = 2;             // keep them and report the contradictions
+}
+
+message AssertRequest {
+  argus.common.v1.Scope scope = 1;
+  repeated Statement statements = 2;
+  argus.common.v1.Author author = 3;
+  Policy policy = 4;
+  bool dry_run = 5;
+}
+
+message RetractRequest {
+  argus.common.v1.Scope scope = 1;
+  repeated string ids = 2;
+  argus.common.v1.Author author = 3;
+  bool dry_run = 4;
+}
+
+message ChangeResponse {
+  bool committed = 1;
+  repeated Statement statements = 2;     // the statements added or retracted
+  repeated string new_terms = 3;         // names that are in neither the ontology nor an earlier statement
+  repeated Entailment gained = 4;        // what follows now and did not before
+  repeated Entailment lost = 5;          // what no longer follows
+  repeated Contradiction contradictions = 6;  // the ones the change brings in
+  bool truncated = 7;                    // gained or lost was cut at 200
+}
+
+message ListStatementsRequest {
+  argus.common.v1.Scope scope = 1;
+  argus.common.v1.TimePoint at = 2;
+  string about = 3;            // only statements that mention this name
+  bool include_ontology = 4;   // also the ones read from the registry
+  argus.common.v1.PageRequest page = 5;
+}
+
+message ListStatementsResponse {
+  repeated Statement statements = 1;
+  argus.common.v1.PageResponse page = 2;
+}
+
+enum Truth {
+  TRUTH_UNSPECIFIED = 0;
+  TRUTH_YES = 1;      // it follows
+  TRUTH_NO = 2;       // it would contradict what is known
+  TRUTH_UNKNOWN = 3;  // neither
+}
+
+// A relation between two terms that follows, in one of the common forms.
+message Entailment {
+  string subject = 1;
+  string relation = 2;  // is_a, instance_of, same_as or a property
+  string object = 3;
+  string text = 4;
+}
+
+// A proof is a tree whose leaves are statements.
+message Proof {
+  string conclusion = 1;  // in plain words
+  string rule = 2;        // "stated", or the rule's name (el-cr4, prp-trp, cax-sco ...)
+  string reason = 3;      // what the rule says, in plain words
+  repeated string statement_ids = 4;
+  repeated Proof premises = 5;
+}
+
+message Answer {
+  Truth truth = 1;
+  string text = 2;              // the answer in one sentence
+  Proof proof = 3;              // for YES, and for NO the proof of the contradiction
+  repeated Statement because = 4;  // the statements the proof rests on
+  string reading = 5;           // IsPartOf: every, instance or whole_has
+  bool contradictory = 6;       // the statements contradict each other somewhere, so read answers with care
+}
+
+message AskRequest {
+  argus.common.v1.Scope scope = 1;
+  Statement statement = 2;
+  argus.common.v1.TimePoint at = 3;
+}
+
+message IsARequest {
+  argus.common.v1.Scope scope = 1;
+  string sub = 2;  // class or individual
+  string sup = 3;  // class
+  argus.common.v1.TimePoint at = 4;
+}
+
+message IsPartOfRequest {
+  argus.common.v1.Scope scope = 1;
+  string part = 2;      // class or individual
+  string whole = 3;     // class or individual
+  string relation = 4;  // part_of when unset
+  argus.common.v1.TimePoint at = 5;
+}
+
+message ExplainRequest {
+  argus.common.v1.Scope scope = 1;
+  Statement statement = 2;
+  int32 limit = 3;  // how many reasons at most (5)
+  argus.common.v1.TimePoint at = 4;
+}
+
+message Justification { repeated Statement statements = 1; }
+
+message ExplainResponse {
+  Truth truth = 1;
+  repeated Justification reasons = 2;  // each one is minimal: without any of its statements it no longer follows
+  bool complete = 3;                   // false when the search stopped at a limit
+}
+
+message WhyNotRequest {
+  argus.common.v1.Scope scope = 1;
+  Statement statement = 2;
+  int32 limit = 3;  // 5
+  argus.common.v1.TimePoint at = 4;
+}
+
+message Repair {
+  Statement add = 1;    // ready to Assert as it is
+  int32 side_effects = 2;  // other new conclusions it brings
+}
+
+message WhyNotResponse {
+  Truth truth = 1;
+  repeated Repair repairs = 2;
+  Proof blocker = 3;  // for NO: the contradiction
+}
+
+message DescribeRequest {
+  argus.common.v1.Scope scope = 1;
+  string name = 2;
+  argus.common.v1.TimePoint at = 3;
+}
+
+message DescribeResponse {
+  string name = 1;
+  TermKind kind = 2;
+  string label = 3;
+  repeated Entailment entailments = 4;
+}
+
+message ConsistencyRequest {
+  argus.common.v1.Scope scope = 1;
+  argus.common.v1.TimePoint at = 2;
+}
+
+message Contradiction {
+  string subject = 1;  // the class that can have no instance, or the individual or property at fault
+  string text = 2;
+  Proof proof = 3;
+  repeated Statement because = 4;
+}
+
+message ConsistencyResponse {
+  bool consistent = 1;
+  repeated Contradiction contradictions = 2;
+}

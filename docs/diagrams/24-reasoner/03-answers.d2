@@ -1,0 +1,19 @@
+# docs/24-reasoner.md: Three answers
+...@../style
+**: {&leaf: true; style.border-radius: 6}
+**: {&leaf: false; label.near: top-left; style.font-size: 14; style.bold: true}
+
+direction: down
+Q: "is every A part of some B?"
+F: "does it follow from\nwhat is known?" {shape: diamond}
+C: "would it contradict\nwhat is known?" {shape: diamond}
+Y: "YES\nproof, and the fewest statements\nit rests on" {class: accent-2}
+N: "NO\nproof of the contradiction" {class: accent-1}
+U: "NOT KNOWN\nWhyNot lists statements that\nwould make it follow"
+E: "Explain lists every\nindependent reason"
+Q -> F
+F -> Y: "yes"
+F -> C: "no"
+C -> N: "yes"
+C -> U: "no"
+Y -> E
