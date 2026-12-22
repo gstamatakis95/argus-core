@@ -1,4 +1,4 @@
-// Package alerts tells the right person when something they rely on stops being true (the port of ontosvc's
+// Package alerts tells the right person when something they rely on stops being true (the port of Python's
 // alerts.py). Three things raise an alert:
 //
 //   - contradiction: a fact was retired because a newer source denies or replaces it, or two sources disagree and

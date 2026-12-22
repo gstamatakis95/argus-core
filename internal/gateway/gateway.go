@@ -1,5 +1,5 @@
 // The HTTP side: one handler for every REST path, a middleware that binds each request to its scope (the lab's
-// rule: default tenant, namespace from the ontosvc_ns cookie, the x-ontosvc-namespace header or ?ns=), its point in
+// rule: default tenant, namespace from the argus_ns cookie, the x-argus-namespace header or ?ns=), its point in
 // time (valid_at, tx_at) and its settings overrides (the Argus-Settings header or a `settings` field in the JSON
 // body), and the error shapes of the FastAPI app ({"detail": ...}).
 
@@ -103,7 +103,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, detail(err.Error()))
 		return
 	}
-	w.Header().Set("x-ontosvc-now", store.Now())
+	w.Header().Set("x-argus-now", store.Now())
 	sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
 	r = r.WithContext(ctx)
 	g.mux.ServeHTTP(sw, r)
@@ -131,9 +131,9 @@ func (g *Gateway) bind(r *http.Request) (context.Context, error) {
 
 // LabScope is the lab's rule: the default tenant and the namespace the browser chose.
 func LabScope(r *http.Request) (scope.Scope, error) {
-	ns := r.Header.Get("x-ontosvc-namespace")
+	ns := r.Header.Get("x-argus-namespace")
 	if ns == "" {
-		if c, err := r.Cookie("ontosvc_ns"); err == nil {
+		if c, err := r.Cookie("argus_ns"); err == nil {
 			ns, _ = url.QueryUnescape(c.Value)
 		}
 	}
@@ -298,9 +298,9 @@ func (c *call) qbool(name string, def bool) bool {
 	return def
 }
 
-// actor is the person the request acts for (x-ontosvc-actor), reviewer when unset.
+// actor is the person the request acts for (x-argus-actor), reviewer when unset.
 func (c *call) actor() string {
-	if a, err := url.QueryUnescape(c.r.Header.Get("x-ontosvc-actor")); err == nil && a != "" {
+	if a, err := url.QueryUnescape(c.r.Header.Get("x-argus-actor")); err == nil && a != "" {
 		return a
 	}
 	return "reviewer"

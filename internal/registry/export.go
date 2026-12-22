@@ -18,7 +18,7 @@ import (
 )
 
 // ALIGN is the alignment vocabulary's namespace, whose annotation properties every OWL export declares.
-const ALIGN = "https://ontosvc.example/align#"
+const ALIGN = "https://argus.example/align#"
 
 // reviewHelp says what each review state means.
 var reviewHelp = [][2]string{{"UNREVIEWED", "made by an agent; nobody has looked at it"},
@@ -441,7 +441,7 @@ func toLinkML(o *Ontology) yamlMap {
 		slots = setKey(slots, slug(p.Label), yamlMap{{"description", p.Definition}, {"domain", lab[p.Domain]},
 			{"range", rng}, {"multivalued", p.Cardinality == "many"}})
 	}
-	return yamlMap{{"id", rdf.ONT}, {"name", "ontosvc"}, {"version", o.VersionString()}, {"default_range", "string"},
+	return yamlMap{{"id", rdf.ONT}, {"name", "argus"}, {"version", o.VersionString()}, {"default_range", "string"},
 		{"prefixes", yamlMap{{"ont", rdf.ONT}, {"linkml", "https://w3id.org/linkml/"}}},
 		{"imports", []string{"linkml:types"}}, {"classes", classes}, {"slots", slots}}
 }

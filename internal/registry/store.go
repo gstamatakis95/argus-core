@@ -1,4 +1,4 @@
-// Persistence of the ontology (the TBox half of ontosvc/store.py and the change-set use cases of review.py): the
+// Persistence of the ontology (the TBox half of Python's store.py and the change-set use cases of review.py): the
 // op log folds into every version, each applied op also writes a version of every class or property it changed,
 // and change sets record who changed what and why.
 

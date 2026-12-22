@@ -669,7 +669,7 @@
   "name": "service_metrics"
  },
  {
-  "description": "Run a read-only SPARQL SELECT over the committed knowledge base: the facts that hold at valid_at as\nbelieved at tx_at (default: now). With history=true every version of every fact is also loaded as an\nrdf:Statement with bt:validFrom, bt:validTo, bt:txFrom, bt:txTo (prefix bt: <https://ontosvc.example/bitemporal#>),\nso a query can range over both time axes.",
+  "description": "Run a read-only SPARQL SELECT over the committed knowledge base: the facts that hold at valid_at as\nbelieved at tx_at (default: now). With history=true every version of every fact is also loaded as an\nrdf:Statement with bt:validFrom, bt:validTo, bt:txFrom, bt:txTo (prefix bt: <https://argus.example/bitemporal#>),\nso a query can range over both time axes.",
   "input_schema": {
    "properties": {
     "history": {

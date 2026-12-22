@@ -14,10 +14,10 @@ const ms = v => (v ? new Date(v.length === 10 ? v + "T00:00:00Z" : v).getTime() 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const day = v => { if (!v) return ""; const d = new Date(ms(v)); return `${d.getUTCDate()} ${MON[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };   // the same form the answer text uses
 const span = c => (c.valid_from && c.valid_to ? `${day(c.valid_from)} to ${day(c.valid_to)}` : c.valid_from ? `since ${day(c.valid_from)}` : c.valid_to ? `until ${day(c.valid_to)}` : "no dates known");
-const KEY = "ontosvc.ask";
+const KEY = "argus.ask";
 const load = () => { try { return JSON.parse(sessionStorage.getItem(KEY) || "[]"); } catch { return []; } };
 const save = turns => { try { sessionStorage.setItem(KEY, JSON.stringify(turns.filter(t => t.a).slice(-20))); } catch { /* full or blocked: the conversation just does not survive a reload */ } };
-const writerPref = { get: () => localStorage.getItem("ontosvc.ask.writer") || "rules", set: v => localStorage.setItem("ontosvc.ask.writer", v) };
+const writerPref = { get: () => localStorage.getItem("argus.ask.writer") || "rules", set: v => localStorage.setItem("argus.ask.writer", v) };
 
 // ---- answer text: **bold**, [n] citations, "- " lists ------------------------------------------------------
 function Inline({ text, turn, hot, setHot }) {

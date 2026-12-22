@@ -1,4 +1,4 @@
-// The eval subcommands of the argus command line (the ontosvc eval commands): each prints its report, writes its
+// The eval subcommands of the argus command line: each prints its report, writes its
 // results file and fails when a gate the command enforces fails.
 
 package evals

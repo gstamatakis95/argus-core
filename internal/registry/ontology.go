@@ -1,4 +1,4 @@
-// Package registry is the ontology registry (the port of ontosvc/ontology.py, the TBox half of store.py, validate.py
+// Package registry is the ontology registry (the port of Python's ontology.py, the TBox half of store.py, validate.py
 // and export.py): classes and properties changed only by typed, invertible operations that are folded into
 // semantic versions, the change sets that record them, validation and every export format that needs only the
 // ontology.

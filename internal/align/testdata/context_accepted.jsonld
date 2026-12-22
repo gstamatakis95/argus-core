@@ -1,6 +1,6 @@
 {
   "@context": {
-    "ont": "https://ontosvc.example/ont/",
+    "ont": "https://argus.example/ont/",
     "Account": "https://schema.org/Organization",
     "Bug": "ont:cls_deab8a6b7fc54bd0",
     "Competitor": "ont:cls_0050fd29f9a14a7e",

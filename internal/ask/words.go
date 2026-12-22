@@ -1,5 +1,5 @@
 // Words: stemming and keys for matching names in a question, dates as the answer writes them, and one fact as a
-// sentence (the helpers at the top of ontosvc/ask.py).
+// sentence (the helpers at the top of Python's ask.py).
 
 package ask
 

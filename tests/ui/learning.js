@@ -10,7 +10,7 @@ const fs = require("fs");
 
 const base = process.argv[2] || "http://127.0.0.1:8767";
 const shots = process.argv[3];
-const as = name => ({ "x-ontosvc-actor": encodeURIComponent(name), "content-type": "application/json", "x-onto-sync": "now" });
+const as = name => ({ "x-argus-actor": encodeURIComponent(name), "content-type": "application/json", "x-onto-sync": "now" });
 const get = async (p, who = "George") => (await fetch(base + p, { headers: as(who) })).json();
 let failed = 0;
 const check = (name, ok, detail = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " " + detail}`); if (!ok) failed++; };

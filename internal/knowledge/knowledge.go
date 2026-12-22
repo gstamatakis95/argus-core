@@ -1,4 +1,4 @@
-// Package knowledge is the instance graph (the port of ontosvc's knowledge passes and the ABox side of its store):
+// Package knowledge is the instance graph (the port of Python's knowledge passes and the ABox side of its store):
 // entities, mentions, assertions (facts) and evidence on both time axes, entity resolution and merges that can be
 // undone, contradiction handling, merging near-duplicate facts, quote-backed entity summaries, neighbourhoods and
 // paths, and the derived-data side of deleting a source.
