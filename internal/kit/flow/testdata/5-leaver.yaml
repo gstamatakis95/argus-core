@@ -1,0 +1,13 @@
+document: { dsl: '1.1.0', namespace: demo, name: owner-leaves, version: '1.0.0' }
+schedule:
+  on: { one: { with: { type: argus.fact.ended, class: Person, property: worksFor } } }
+input: { from: '${ .[0] }' }
+do:
+  - owned:
+      call: graph-incoming:1.0.0@default
+      with: { entity: '${ .subject.id }', property: ownedBy }
+      output: { as: '${ $input + { owned: . } }' }
+  - tell:
+      if: ${ .owned | length > 0 }
+      call: slack-post:1.0.0@default
+      with: { channel: '#ops', text: '${ "\(.subject.name) left and still owns \(.owned | length) things" }' }
