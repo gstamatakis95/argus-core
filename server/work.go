@@ -23,8 +23,8 @@ func (s *Server) Work(ctx context.Context) error {
 }
 
 // JobHandlers are the handlers of core's own jobs by kind, for a process with a worker of its own: reading a file
-// dropped on the workbench into the document store, learning facts from a document, copying a namespace, and
-// running a rule.
+// dropped on the workbench into the document store, learning facts from a document, copying a namespace, asking a
+// question of an answer test, and running a rule.
 func (s *Server) JobHandlers() map[string]jobs.Handler {
 	return s.d.JobHandlers()
 }
