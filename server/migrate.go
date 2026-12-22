@@ -20,6 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/reasoner"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/internal/rules"
 	"github.com/gstamatakis95/argus-core/internal/search"
 	"github.com/gstamatakis95/argus-core/internal/settings"
 )
@@ -46,6 +47,7 @@ func schemas() []schema {
 		{alerts.Schema, []fs.FS{base, alerts.Migrations()}},
 		{align.Schema, []fs.FS{base, align.Migrations()}},
 		{reasoner.Schema, []fs.FS{base, reasoner.Migrations()}},
+		{rules.Schema, []fs.FS{base, rules.Migrations()}},
 	}
 }
 

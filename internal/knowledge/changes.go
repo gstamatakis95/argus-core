@@ -271,16 +271,21 @@ func (k *Knowledge) Stands(ctx context.Context, c Change) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	return stands(c, before, after), nil
+}
+
+// stands compares a change with its two facts as they are now.
+func stands(c Change, before, after store.Row) bool {
 	differs := before == nil || after == nil || valueOfFact(before) != valueOfFact(after)
 	switch c.Kind {
 	case flow.Withdrawn:
-		return before != nil && !believed(before), nil
+		return before != nil && !believed(before)
 	case flow.Ended:
-		return believed(before) && store.Str(before, "valid_to") == c.Until, nil
+		return believed(before) && store.Str(before, "valid_to") == c.Until
 	case flow.Disputed:
-		return waiting(after) && believed(before) && differs, nil
+		return waiting(after) && believed(before) && differs
 	}
-	return believed(after) && !over(store.Str(after, "valid_to")) && differs, nil
+	return believed(after) && !over(store.Str(after, "valid_to")) && differs
 }
 
 // factNow reads a fact, following what it was merged into.

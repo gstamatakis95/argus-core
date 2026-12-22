@@ -216,7 +216,8 @@ func (g *Graph) Incoming(_ context.Context, entity, property string) ([]any, err
 	defer g.mu.Unlock()
 	out := []any{}
 	for id, f := range g.facts {
-		if o, _ := f["ownedBy"].(map[string]any); o != nil && o["id"] == entity && (property == "" || property == "ownedBy") {
+		if o, _ := f["ownedBy"].(map[string]any); o != nil && o["id"] == entity &&
+			(property == "" || property == "ownedBy") {
 			out = append(out, g.things[id])
 		}
 	}

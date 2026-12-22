@@ -53,7 +53,8 @@ func Log(l *slog.Logger) action.Source {
 			Input: jq.Record(map[string]*jq.Type{"text": jq.StringType, "data": jq.AnyType})},
 		Do: func(ctx context.Context, r flow.Request) (any, error) {
 			s, _ := scope.From(ctx)
-			l.InfoContext(ctx, "rule: "+text(r.With, "text"), "tenant", s.Tenant, "namespace", s.Namespace, "run", r.Run,
+			l.InfoContext(ctx, "rule: "+text(r.With, "text"), "tenant", s.Tenant, "namespace", s.Namespace,
+				"run", r.Run,
 				"data", r.With["data"])
 			return nil, nil
 		}})
@@ -111,7 +112,8 @@ func failed(err error) *flow.Error {
 	f := flow.Fault("communication", http.StatusServiceUnavailable, "The other side did not answer", plain(err))
 	switch {
 	case errors.Is(err, outbound.ErrInside):
-		return flow.Fault("configuration", http.StatusBadRequest, "The address cannot be used", outbound.ErrInside.Error())
+		return flow.Fault("configuration", http.StatusBadRequest, "The address cannot be used",
+			outbound.ErrInside.Error())
 	case outbound.NotSent(err):
 		f.Later = true
 	default:

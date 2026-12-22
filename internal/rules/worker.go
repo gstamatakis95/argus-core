@@ -59,7 +59,8 @@ func (h *host) Call(ctx context.Context, q flow.Request) (any, error) {
 	}
 	if err := flow.Fits(a.Input, q.With); err != nil {
 		h.misfit = err
-		return nil, flow.Fault("validation", http.StatusBadRequest, "The arguments do not fit, nothing was sent", err.Error())
+		return nil, flow.Fault("validation", http.StatusBadRequest, "The arguments do not fit, nothing was sent",
+			err.Error())
 	}
 	if h.dry && !a.Reads {
 		return flow.Sample(a.Output(nil)), nil
@@ -116,11 +117,11 @@ func (r *Rules) turn(ctx context.Context, run Run) error {
 	if !stands {
 		return r.moved(ctx, run, store.Row{"state": RunStale, "step": ""})
 	}
-	return r.goOn(ctx, run)
+	return r.goOn(ctx, rule, run)
 }
 
 // goOn runs the steps of a run with the version of the rule it started with.
-func (r *Rules) goOn(ctx context.Context, run Run) error {
+func (r *Rules) goOn(ctx context.Context, rule Rule, run Run) error {
 	row, err := r.st.Get(ctx, versionsTable, versionID(run.Rule, run.Version))
 	if err != nil {
 		return err
@@ -131,10 +132,7 @@ func (r *Rules) goOn(ctx context.Context, run Run) error {
 	}
 	checked, problems := inspect(store.Str(row, "source"), w)
 	if len(problems) > 0 {
-		if err := r.moved(ctx, run, store.Row{"state": RunHeld}); err != nil {
-			return err
-		}
-		return r.halt(ctx, run.Rule, "It no longer fits: "+problems.Error())
+		return r.misfit(ctx, rule, run, problems)
 	}
 	h := &host{actions: as}
 	res, err := flow.Run(ctx, checked, flow.Start{ID: run.ID, At: run.CreatedAt, Event: run.Event},
@@ -145,10 +143,23 @@ func (r *Rules) goOn(ctx context.Context, run Run) error {
 	if err := r.settle(context.WithoutCancel(ctx), run, res); err != nil {
 		return err
 	}
-	if h.misfit != nil {
+	if h.misfit != nil && rule.Version == run.Version {
 		return r.halt(ctx, run.Rule, "A call did not fit its action: "+h.misfit.Error())
 	}
 	return r.trim(ctx, run.Rule)
+}
+
+// misfit stops a run whose rule does not fit the graph or the actions any more. The rule is paused and the run waits
+// for the repair. A run of an earlier version fails instead, since the rule has been changed after it.
+func (r *Rules) misfit(ctx context.Context, rule Rule, run Run, problems flow.Problems) error {
+	if rule.Version != run.Version {
+		return r.moved(ctx, run, store.Row{"state": RunFailed, "fault": flow.Fault("configuration",
+			http.StatusConflict, "The version this run started with no longer fits", problems.Error())})
+	}
+	if err := r.moved(ctx, run, store.Row{"state": RunHeld}); err != nil {
+		return err
+	}
+	return r.halt(ctx, run.Rule, "It no longer fits: "+problems.Error())
 }
 
 // settle writes how a run stands.

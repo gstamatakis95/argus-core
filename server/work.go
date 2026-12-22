@@ -23,9 +23,16 @@ func (s *Server) Work(ctx context.Context) error {
 }
 
 // JobHandlers are the handlers of core's own jobs by kind, for a process with a worker of its own: reading a file
-// dropped on the workbench into the document store, learning facts from a document, and copying a namespace.
+// dropped on the workbench into the document store, learning facts from a document, copying a namespace, and
+// running a rule.
 func (s *Server) JobHandlers() map[string]jobs.Handler {
 	return s.d.JobHandlers()
+}
+
+// ResumeRules goes on with rules that a process left when it stopped. A process with a worker of its own calls it once
+// when it starts. Work does so itself.
+func (s *Server) ResumeRules(ctx context.Context) error {
+	return s.d.ResumeRules(ctx)
 }
 
 // DocumentsChanged tells the knowledge layer that a document store other than core's own has news in a scope. Without

@@ -338,8 +338,20 @@ func (r *Rules) Answer(ctx context.Context, by, id, answer string) (Run, []flow.
 	if err != nil {
 		return Run{}, nil, err
 	}
-	j := journal{st: r.st, run: id}
+	if err := r.answer(ctx, run, es, answer); err != nil {
+		return Run{}, nil, err
+	}
+	if err := r.note(ctx, "rule:"+run.Rule, "answered", by, id+": "+answer); err != nil {
+		return Run{}, nil, err
+	}
+	return r.Run(ctx, id)
+}
+
+// answer carries an answer out.
+func (r *Rules) answer(ctx context.Context, run Run, es []flow.Entry, answer string) error {
+	j := journal{st: r.st, run: run.ID}
 	at := slices.IndexFunc(es, func(e flow.Entry) bool { return e.Key == run.Step })
+	var err error
 	switch {
 	case answer == AnswerStop && slices.Contains(open, run.State):
 		err = r.moved(ctx, run, store.Row{"state": RunStopped})
@@ -351,21 +363,15 @@ func (r *Rules) Answer(ctx context.Context, by, id, answer string) (Run, []flow.
 		}
 	case answer == AnswerAgain && (run.State == RunAsks || run.State == RunFailed):
 		if run.change == nil {
-			return Run{}, nil, refuse(ErrConflict, "this run cannot be run again")
+			return refuse(ErrConflict, "this run cannot be run again")
 		}
 		if err = j.Drop(ctx, run.Step); err == nil {
 			err = r.next(ctx, run, r.o.Now(), store.Row{"step": "", "fault": nil, "tries": 0})
 		}
 	default:
-		return Run{}, nil, refuse(ErrConflict, "a run that is %s cannot be answered with %s", run.State, answer)
+		return refuse(ErrConflict, "a run that is %s cannot be answered with %s", run.State, answer)
 	}
-	if err != nil {
-		return Run{}, nil, err
-	}
-	if err := r.note(ctx, "rule:"+run.Rule, "answered", by, id+": "+answer); err != nil {
-		return Run{}, nil, err
-	}
-	return r.Run(ctx, id)
+	return err
 }
 
 // trim deletes the runs of a rule that ended long ago.
@@ -386,4 +392,3 @@ func (r *Rules) trim(ctx context.Context, rule string) error {
 	_, err = r.st.Delete(ctx, runsTable, expr.In("id", ids...))
 	return err
 }
-

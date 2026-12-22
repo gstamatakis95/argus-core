@@ -109,9 +109,11 @@ func TestWebhook(t *testing.T) {
 	var got map[string]any
 	srv := answer(t, 200, `{"done":true}`, &got)
 	a := one(t, Webhook(links{{Name: "pager", Kind: action.Webhook, URL: srv.URL}}, client()))
-	q := flow.Request{Run: "run_1", Key: "/do/0/tell", With: map[string]any{"to": "pager", "data": map[string]any{"a": 1}}}
+	q := flow.Request{Run: "run_1", Key: "/do/0/tell",
+		With: map[string]any{"to": "pager", "data": map[string]any{"a": 1}}}
 	out, err := a.Do(t.Context(), q)
-	if err != nil || out.(map[string]any)["done"] != true || got["id"] != "run_1/do/0/tell" || got["specversion"] != "1.0" {
+	if err != nil || out.(map[string]any)["done"] != true || got["id"] != "run_1/do/0/tell" ||
+		got["specversion"] != "1.0" {
 		t.Errorf("%v %v %v", out, err, got)
 	}
 	if err := flow.Fits(a.Input, map[string]any{"to": "other", "data": nil}); err == nil {
@@ -204,7 +206,8 @@ func (k *kitTools) Call(_ context.Context, name string, _ []byte) (any, error) {
 // TestInvestigate lets an agent use the tools it may, and refuses the others.
 func TestInvestigate(t *testing.T) {
 	k := &kitTools{}
-	m := &script{answers: []*gatewayv1.GenerateResponse{uses("search", map[string]any{"q": "x"}), uses("delete_all", nil),
+	m := &script{answers: []*gatewayv1.GenerateResponse{uses("search", map[string]any{"q": "x"}),
+		uses("delete_all", nil),
 		{}, uses(reportTool, found)}}
 	a := one(t, Investigate(Models{Gen: m}, k))
 	q := flow.Request{Run: "run_1", With: map[string]any{"question": "Who?"}}

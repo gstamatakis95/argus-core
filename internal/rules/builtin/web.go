@@ -20,15 +20,22 @@ import (
 // maxAnswer is how much of an answer is read.
 const maxAnswer = 256 << 10
 
-// post sends JSON and returns the status and the body.
-func post(ctx context.Context, c *http.Client, url, token, media string, v any) (*http.Response, []byte, error) {
+// reply is what a server said: the status, how long it asks to wait, and the start of the body.
+type reply struct {
+	status int
+	wait   string
+	body   []byte
+}
+
+// post sends JSON and returns what the server said.
+func post(ctx context.Context, c *http.Client, url, token, media string, v any) (reply, error) {
 	b, err := json.Marshal(v)
 	if err != nil {
-		return nil, nil, err
+		return reply{}, err
 	}
 	q, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(b))
 	if err != nil {
-		return nil, nil, err
+		return reply{}, err
 	}
 	q.Header.Set("Content-Type", media)
 	if token != "" {
@@ -36,11 +43,11 @@ func post(ctx context.Context, c *http.Client, url, token, media string, v any) 
 	}
 	res, err := c.Do(q)
 	if err != nil {
-		return nil, nil, err
+		return reply{}, err
 	}
 	defer func() { _ = res.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer))
-	return res, body, err
+	return reply{status: res.StatusCode, wait: res.Header.Get("Retry-After"), body: body}, err
 }
 
 // Webhook sends a CloudEvent to one of the web hooks an administrator connected. Its id is the same each time the
@@ -70,24 +77,26 @@ func hook(ctx context.Context, cs action.Connections, c *http.Client, hooks []ac
 	error) {
 	i := slices.IndexFunc(hooks, func(h action.Connection) bool { return h.Name == text(r.With, "to") })
 	if i < 0 {
-		return nil, flow.Fault("configuration", http.StatusNotFound, "This web hook is not connected", text(r.With, "to"))
+		return nil, flow.Fault("configuration", http.StatusNotFound, "This web hook is not connected",
+			text(r.With, "to"))
 	}
 	token, err := cs.Secret(ctx, hooks[i].Name)
 	if err != nil {
 		return nil, err
 	}
-	event := map[string]any{"specversion": "1.0", "id": r.Run + r.Key, "source": "/argus/rules", "type": "argus.rule.call",
+	event := map[string]any{"specversion": "1.0", "id": r.Run + r.Key, "source": "/argus/rules",
+		"type": "argus.rule.call",
 		"time": time.Now().UTC().Format(time.RFC3339), "datacontenttype": "application/json", "data": r.With["data"]}
-	res, body, err := post(ctx, c, hooks[i].URL, token, "application/cloudevents+json", event)
+	res, err := post(ctx, c, hooks[i].URL, token, "application/cloudevents+json", event)
 	if err != nil {
 		return nil, failed(err)
 	}
-	if res.StatusCode < 200 || res.StatusCode > 299 {
-		return nil, refusedBy(res.StatusCode, "")
+	if res.status < 200 || res.status > 299 {
+		return nil, refusedBy(res.status, "")
 	}
 	var out any
-	if json.Unmarshal(body, &out) != nil {
-		return string(body), nil
+	if json.Unmarshal(res.body, &out) != nil {
+		return string(res.body), nil
 	}
 	return out, nil
 }
@@ -99,7 +108,8 @@ const SlackURL = "https://slack.com/api/chat.postMessage"
 // again by itself when nobody knows whether it arrived.
 func Slack(cs action.Connections, c *http.Client, url string) action.Source {
 	str := jq.StringType
-	return only(action.Action{Title: "Post a Slack message", About: "Posts a message to a channel as the connected app.",
+	return only(action.Action{Title: "Post a Slack message",
+		About: "Posts a message to a channel as the connected app.",
 		Tool: flow.Tool{Name: named("slack-post"), Input: jq.Record(map[string]*jq.Type{"channel": str, "text": str,
 			"thread": str.Optional()}), Output: gives(jq.Record(map[string]*jq.Type{"channel": str, "ts": str}))},
 		Do: func(ctx context.Context, r flow.Request) (any, error) {
@@ -124,13 +134,13 @@ func say(ctx context.Context, c *http.Client, url, token string, r flow.Request)
 	if t := text(r.With, "thread"); t != "" {
 		msg["thread_ts"] = t
 	}
-	res, body, err := post(ctx, c, url, token, "application/json; charset=utf-8", msg)
+	res, err := post(ctx, c, url, token, "application/json; charset=utf-8", msg)
 	if err != nil {
 		return nil, failed(err)
 	}
-	if res.StatusCode != http.StatusOK {
-		wait, _ := strconv.Atoi(res.Header.Get("Retry-After"))
-		f := refusedBy(res.StatusCode, "")
+	if res.status != http.StatusOK {
+		wait, _ := strconv.Atoi(res.wait)
+		f := refusedBy(res.status, "")
 		if wait > 0 {
 			f.Detail = "Slack asks to wait " + strconv.Itoa(wait) + " seconds"
 		}
@@ -142,7 +152,7 @@ func say(ctx context.Context, c *http.Client, url, token string, r flow.Request)
 		Channel string `json:"channel"`
 		TS      string `json:"ts"`
 	}
-	if err := json.Unmarshal(body, &out); err != nil {
+	if err := json.Unmarshal(res.body, &out); err != nil {
 		f := flow.Fault("communication", http.StatusBadGateway, "Slack gave an answer that cannot be read", "")
 		f.Unsure = true
 		return nil, f

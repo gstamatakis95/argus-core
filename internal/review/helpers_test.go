@@ -72,6 +72,15 @@ func (r regOnto) Descendants(class string) []string {
 	return r.o.Descendants(class)
 }
 
+// Classes lists the ids of the classes.
+func (r regOnto) Classes() []string {
+	var out []string
+	for _, c := range r.o.ActiveClasses() {
+		out = append(out, c.ID)
+	}
+	return out
+}
+
 // Version is the ontology version.
 func (r regOnto) Version() string {
 	return r.o.VersionString()

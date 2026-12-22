@@ -1,0 +1,212 @@
+// Rules on graph changes: a rule is an Open Workflow file (DSL 1.1.0) that says which change it waits for and what
+// happens then. The service keeps the rules with their versions and their history, runs them, and holds the
+// connections through which they reach places outside. The graph matches every change against the published rules
+// while it saves the change.
+syntax = "proto3";
+
+package argus.rules.v1;
+
+import "argus/common/v1/common.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/rules/v1;rulesv1";
+
+service RulesService {
+  rpc ListRules(ListRulesRequest) returns (ListRulesResponse);
+  rpc GetRule(GetRuleRequest) returns (Rule);
+  // Save keeps a text as the draft of a rule, also with mistakes, which come back as problems.
+  rpc SaveRule(SaveRuleRequest) returns (Rule);
+  // Publish makes the draft live, for every change saved from then on.
+  rpc PublishRule(PublishRuleRequest) returns (PublishRuleResponse);
+  // Pause stops a rule. Its open runs go on when it is published again.
+  rpc PauseRule(PauseRuleRequest) returns (Rule);
+  rpc DeleteRule(DeleteRuleRequest) returns (DeleteRuleResponse);
+  // Restore makes an earlier version the draft.
+  rpc RestoreRule(RestoreRuleRequest) returns (Rule);
+  rpc GetHistory(GetHistoryRequest) returns (GetHistoryResponse);
+  // Try plays a text on changes that happened. Nothing is sent.
+  rpc TryRule(TryRuleRequest) returns (TryRuleResponse);
+  // Why says for the last changes of an entity which live rules they start, and why the others do not.
+  rpc Why(WhyRequest) returns (WhyResponse);
+  rpc GetCatalog(GetCatalogRequest) returns (Catalog);
+  rpc ListRuns(ListRunsRequest) returns (ListRunsResponse);
+  rpc GetRun(GetRunRequest) returns (GetRunResponse);
+  // Answer goes on with a run that asks whether a call was carried out, or that failed.
+  rpc AnswerRun(AnswerRunRequest) returns (GetRunResponse);
+  rpc ListConnections(ListConnectionsRequest) returns (ListConnectionsResponse);
+  // Offer asks an MCP server which tools it has, before it is connected.
+  rpc OfferTools(PutConnectionRequest) returns (OfferToolsResponse);
+  rpc PutConnection(PutConnectionRequest) returns (Connection);
+  rpc DeleteConnection(DeleteConnectionRequest) returns (DeleteConnectionResponse);
+}
+
+message Problem { int32 line = 1; string path = 2; string message = 3; }
+// What one filter of a rule waits for. Each part is a name or a pattern.
+message Filter { string type = 1; string class = 2; string property = 3; string when = 4; }
+message Shape { repeated Filter on = 1; repeated string tools = 2; }
+message Rule {
+  string id = 1;
+  string title = 2;
+  string summary = 3;
+  string state = 4;  // draft, live, paused
+  string note = 5;   // why it is paused, when it was not a person who did it
+  int32 version = 6;
+  string source = 7;  // the live text
+  string draft = 8;   // the text that is not published yet, when changed is set
+  bool changed = 9;
+  google.protobuf.Timestamp created_at = 10;
+  string created_by = 11;
+  google.protobuf.Timestamp updated_at = 12;
+  string updated_by = 13;
+  repeated Problem problems = 14;
+  Shape shape = 15;
+  int32 asks = 16;  // runs that wait for a person
+  int32 failed = 17;
+  int32 runs = 18;
+}
+message ListRulesRequest { argus.common.v1.Scope scope = 1; }
+message ListRulesResponse { repeated Rule rules = 1; }
+message GetRuleRequest { argus.common.v1.Scope scope = 1; string id = 2; }
+// Without an id a new rule is made, named as the text says.
+message SaveRuleRequest { argus.common.v1.Scope scope = 1; string id = 2; string source = 3; }
+// now also starts the rule for what the graph holds already.
+message PublishRuleRequest { argus.common.v1.Scope scope = 1; string id = 2; bool now = 3; }
+message PublishRuleResponse { Rule rule = 1; int32 started = 2; }
+message PauseRuleRequest { argus.common.v1.Scope scope = 1; string id = 2; string why = 3; }
+message DeleteRuleRequest { argus.common.v1.Scope scope = 1; string id = 2; }
+message DeleteRuleResponse { string removed = 1; }
+message RestoreRuleRequest { argus.common.v1.Scope scope = 1; string id = 2; int32 version = 3; }
+message Version { int32 version = 1; string source = 2; google.protobuf.Timestamp at = 3; string by = 4; }
+message Entry { string kind = 1; string by = 2; google.protobuf.Timestamp at = 3; string detail = 4; }
+message GetHistoryRequest { argus.common.v1.Scope scope = 1; string id = 2; }
+message GetHistoryResponse { repeated Version versions = 1; repeated Entry entries = 2; }
+
+// An error as the Open Workflow specification describes it (RFC 7807).
+message Fault {
+  string type = 1;
+  int32 status = 2;
+  string title = 3;
+  string detail = 4;
+  string instance = 5;
+  bool unsure = 6;  // nobody knows whether the call was carried out
+  bool later = 7;   // it was not carried out, and may work later
+}
+// What one step of a run did.
+message Step {
+  string key = 1;
+  string tool = 2;
+  string status = 3;  // started, done, failed, waiting
+  google.protobuf.Value with = 4;
+  google.protobuf.Value output = 5;
+  Fault fault = 6;
+  google.protobuf.Timestamp until = 7;
+  google.protobuf.Timestamp at = 8;
+}
+message TryRuleRequest { argus.common.v1.Scope scope = 1; string source = 2; string entity = 3; }
+message Play {
+  google.protobuf.Timestamp at = 1;
+  google.protobuf.Struct event = 2;
+  string outcome = 3;
+  Fault fault = 4;
+  repeated Step steps = 5;
+}
+message Miss { google.protobuf.Timestamp at = 1; google.protobuf.Struct event = 2; string why = 3; }
+message TryRuleResponse {
+  repeated Problem problems = 1;
+  int32 looked = 2;
+  int32 started = 3;
+  repeated Play plays = 4;
+  repeated Miss misses = 5;
+}
+message WhyRequest { argus.common.v1.Scope scope = 1; string entity = 2; }
+message RuleReason { string rule = 1; string title = 2; bool starts = 3; string why = 4; }
+message Reasons { google.protobuf.Timestamp at = 1; google.protobuf.Struct event = 2; repeated RuleReason rules = 3; }
+message WhyResponse { repeated Reasons changes = 1; }
+
+message Argument { string name = 1; string kind = 2; bool required = 3; repeated string words = 4; }
+message Action {
+  string name = 1;
+  string title = 2;
+  string about = 3;
+  bool repeatable = 4;
+  bool reads = 5;
+  repeated Argument input = 6;
+}
+message Property {
+  string id = 1;
+  string domain = 2;
+  string range = 3;
+  string value = 4;  // thing, text, word, number, bool, time, money
+  repeated string words = 5;
+  bool many = 6;
+}
+message Example { string title = 1; string summary = 2; string source = 3; }
+message GetCatalogRequest { argus.common.v1.Scope scope = 1; }
+message Catalog {
+  repeated Action actions = 1;
+  repeated string classes = 2;
+  repeated Property properties = 3;
+  repeated string kinds = 4;
+  repeated Example examples = 5;
+}
+
+message Run {
+  string id = 1;
+  string rule = 2;
+  int32 version = 3;
+  string state = 4;  // waiting, held, asks, failed, finished, stale, stopped
+  string about = 5;
+  google.protobuf.Struct event = 6;
+  string step = 7;
+  Fault fault = 8;
+  google.protobuf.Timestamp due = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp updated_at = 11;
+}
+// before is the id of the last run of the page before.
+message ListRunsRequest {
+  argus.common.v1.Scope scope = 1;
+  string rule = 2;
+  string state = 3;
+  string before = 4;
+  int32 limit = 5;
+}
+message ListRunsResponse { repeated Run runs = 1; }
+message GetRunRequest { argus.common.v1.Scope scope = 1; string id = 2; }
+message GetRunResponse { Run run = 1; repeated Step steps = 2; }
+// answer: sent (the call was carried out, go on), again (make it again) or stop.
+message AnswerRunRequest { argus.common.v1.Scope scope = 1; string id = 2; string answer = 3; }
+
+message RemoteTool {
+  string name = 1;
+  string about = 2;
+  bool repeatable = 3;
+  google.protobuf.Struct input = 4;
+  google.protobuf.Struct output = 5;
+}
+message Connection {
+  string name = 1;
+  string kind = 2;  // slack, webhook, mcp
+  string url = 3;
+  repeated RemoteTool tools = 4;
+  bool secret = 5;  // whether one is kept, it is never shown
+  google.protobuf.Timestamp at = 6;
+  string by = 7;
+  repeated string used_by = 8;
+}
+message ListConnectionsRequest { argus.common.v1.Scope scope = 1; }
+message ListConnectionsResponse { repeated Connection connections = 1; }
+// Without secret the one that is kept stays, an empty one takes it away. tools names the tools of an MCP server that
+// rules may call, and whether each may be repeated.
+message PutConnectionRequest {
+  argus.common.v1.Scope scope = 1;
+  string name = 2;
+  string kind = 3;
+  string url = 4;
+  optional string secret = 5;
+  map<string, bool> tools = 6;
+}
+message OfferToolsResponse { repeated RemoteTool tools = 1; }
+message DeleteConnectionRequest { argus.common.v1.Scope scope = 1; string name = 2; }
+message DeleteConnectionResponse { string removed = 1; }

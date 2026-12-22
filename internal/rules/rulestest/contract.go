@@ -93,7 +93,8 @@ func matches(t *testing.T, w *world) {
 	d := ms[0].Data
 	after, _ := d["after"].(map[string]any)
 	value, _ := after["value"].(map[string]any)
-	if d["kind"] != flow.Replaced || d["property"] != "ownedBy" || value["name"] != "Bob" || value["class"] != "Person" {
+	if d["kind"] != flow.Replaced || d["property"] != "ownedBy" || value["name"] != "Bob" ||
+		value["class"] != "Person" {
 		t.Errorf("%v", d)
 	}
 	w.ok(w.g.Take(w.ctx, ms[0].ID))

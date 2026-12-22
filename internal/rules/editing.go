@@ -275,3 +275,31 @@ func (r *Rules) uses(ctx context.Context, w flow.World, tool func(name string) b
 	}
 	return out, nil
 }
+
+// Resume publishes the live rules again and takes the matches that were left, when the scope has rules at all. A
+// process calls it when it starts to work.
+func (r *Rules) Resume(ctx context.Context) error {
+	n, err := r.st.Count(ctx, rulesTable, expr.Ne("state", Draft))
+	if err != nil || n == 0 {
+		return err
+	}
+	if err := r.Sync(ctx); err != nil {
+		return err
+	}
+	_, err = r.Follow(ctx)
+	return err
+}
+
+// Check says what is wrong with a text, and what it waits for and does.
+func (r *Rules) Check(ctx context.Context, src string) (Rule, error) {
+	w, _, err := r.world(ctx)
+	if err != nil {
+		return Rule{}, err
+	}
+	rule := Rule{Source: src}
+	if head, err := flow.Head(src); err == nil {
+		rule.ID, rule.Title, rule.Summary = head.Name, head.Title, head.Summary
+	}
+	look(&rule, w)
+	return rule, nil
+}

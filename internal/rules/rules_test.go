@@ -46,12 +46,16 @@ type bench struct {
 	now   time.Time
 	told  []string
 	fail  error
+	gone  bool
 	calls int
 }
 
 // tell is an action that must not be carried out twice.
 func (b *bench) tell() action.Source {
 	return action.Func(func(context.Context, flow.Vocabulary) ([]action.Action, error) {
+		if b.gone {
+			return nil, nil
+		}
 		return []action.Action{{Title: "Tell", Tool: flow.Tool{Name: "tell:1.0.0@default",
 			Input:  jq.Record(map[string]*jq.Type{"text": jq.StringType}),
 			Output: func(map[string]*jq.Type) *jq.Type { return jq.StringType }},
@@ -158,13 +162,15 @@ func (b *bench) run(state string) rules.Run {
 func TestRun(t *testing.T) {
 	b, at := newBench(t)
 	rule := b.publish(owner)
-	if rule.State != rules.Live || rule.Version != 1 || rule.Title != "New owner" || rule.Shape.On[0].Property != "ownedBy" {
+	if rule.State != rules.Live || rule.Version != 1 || rule.Title != "New owner" ||
+		rule.Shape.On[0].Property != "ownedBy" {
 		t.Fatalf("%+v", rule)
 	}
 	b.own("Bob")
 	b.work()
 	run := b.run(rules.RunWaiting)
-	if wait := (*at)[len(*at)-1].Sub(run.CreatedAt); wait != 5*time.Minute || run.About != "Billing" || len(b.told) != 0 {
+	if wait := (*at)[len(*at)-1].Sub(run.CreatedAt); wait != 5*time.Minute || run.About != "Billing" ||
+		len(b.told) != 0 {
 		t.Fatalf("waits %v, told %v", wait, b.told)
 	}
 	b.now = b.now.Add(6 * time.Minute)
@@ -284,6 +290,28 @@ func TestPause(t *testing.T) {
 	b.run(rules.RunFinished)
 }
 
+// TestMisfit pauses a rule whose action is gone, and leaves the repaired rule alone when the old run fails.
+func TestMisfit(t *testing.T) {
+	b, _ := newBench(t)
+	b.publish(owner)
+	b.own("Bob")
+	b.work()
+	b.gone = true
+	b.work()
+	b.run(rules.RunHeld)
+	if rule, err := b.r.Get(b.ctx, "owner"); err != nil || rule.State != rules.Paused {
+		t.Fatalf("%+v %v", rule, err)
+	}
+	b.publish(owner[:strings.Index(owner, "  - tell")])
+	b.work()
+	if run := b.run(rules.RunFailed); run.Fault == nil {
+		t.Errorf("%+v", run)
+	}
+	if rule, err := b.r.Get(b.ctx, "owner"); err != nil || rule.State != rules.Live {
+		t.Fatalf("%+v %v", rule, err)
+	}
+}
+
 // TestVersions edits, publishes and goes back, and looks at the history.
 func TestVersions(t *testing.T) {
 	b, _ := newBench(t)
@@ -309,9 +337,16 @@ func TestVersions(t *testing.T) {
 	for i, e := range es {
 		kinds[i] = e.Kind
 	}
-	if err != nil || len(vs) != 3 || strings.Join(kinds, " ") != "published saved published saved saved published created" {
+	if err != nil || len(vs) != 3 ||
+		strings.Join(kinds, " ") != "published saved published saved saved published created" {
 		t.Errorf("%v %v %v", vs, kinds, err)
 	}
+}
+
+// TestSaveRefuses refuses a second rule with a name and a text that is no rule.
+func TestSaveRefuses(t *testing.T) {
+	b, _ := newBench(t)
+	b.publish(owner)
 	if _, err := b.r.Save(b.ctx, "Mia", "", owner); !errors.Is(err, rules.ErrConflict) {
 		t.Errorf("a second rule with the name: %v", err)
 	}
@@ -374,12 +409,14 @@ func TestTry(t *testing.T) {
 	if with := got.Plays[0].Steps[1].With.(map[string]any); with["text"] != "Billing: Bob" {
 		t.Errorf("%v", with)
 	}
-	if got, err := b.r.Try(b.ctx, strings.Replace(owner, "ownedBy", "owned", 1), ""); err != nil || len(got.Problems) == 0 {
+	wrong := strings.Replace(owner, "ownedBy", "owned", 1)
+	if got, err := b.r.Try(b.ctx, wrong, ""); err != nil || len(got.Problems) == 0 {
 		t.Errorf("%+v %v", got, err)
 	}
 	b.publish(owner)
 	why, err := b.r.Why(b.ctx, "Billing")
-	if err != nil || len(why) != 3 || !why[0].Rules[0].Starts || !strings.Contains(why[1].Rules[0].Why, "argus.fact.added") {
+	if err != nil || len(why) != 3 || !why[0].Rules[0].Starts ||
+		!strings.Contains(why[1].Rules[0].Why, "argus.fact.added") {
 		t.Errorf("%+v %v", why, err)
 	}
 }

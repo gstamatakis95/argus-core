@@ -104,21 +104,7 @@ func TestMCP(t *testing.T) {
 	if _, err := r.Connect(b.ctx, "Mia", in); err != nil {
 		t.Fatalf("saving again without the token: %v", err)
 	}
-	call := `call: mcp
-      with: { method: tools/call, parameters: { name: create, arguments: { title: '${ .subject.name }' } },
-        transport: { http: { endpoint: '` + srv.URL + `' } } }
-`
-	src := strings.Replace(quick, "call: tell:1.0.0@default\n      with: { text: '${ \"\\(.subject.name): \\(.after.value.name)\" }' }\n",
-		call, 1)
-	b.publish(src)
-	for _, x := range [][2]string{{"Service", "Billing"}, {"Person", "Ann"}, {"Person", "Bob"}} {
-		if _, err := b.g.Add(b.ctx, x[0], x[1]); err != nil {
-			t.Fatal(err)
-		}
-	}
-	b.own("Ann")
-	b.own("Bob")
-	b.work()
+	b.createsTicket(srv.URL)
 	if b.run(rules.RunFinished); len(made) != 1 || made[0] != "Billing" {
 		t.Errorf("%v", made)
 	}
@@ -131,6 +117,27 @@ func TestMCP(t *testing.T) {
 	if err := r.Disconnect(b.ctx, "Mia", "tickets"); err != nil {
 		t.Error(err)
 	}
+}
+
+// createsTicket publishes a rule that calls the tool of the server, and changes an owner.
+func (b *bench) createsTicket(url string) {
+	b.t.Helper()
+	call := `call: mcp
+      with: { method: tools/call, parameters: { name: create, arguments: { title: '${ .subject.name }' } },
+        transport: { http: { endpoint: '` + url + `' } } }
+`
+	src := strings.Replace(quick, "call: tell:1.0.0@default\n"+
+		"      with: { text: '${ \"\\(.subject.name): \\(.after.value.name)\" }' }\n",
+		call, 1)
+	b.publish(src)
+	for _, x := range [][2]string{{"Service", "Billing"}, {"Person", "Ann"}, {"Person", "Bob"}} {
+		if _, err := b.g.Add(b.ctx, x[0], x[1]); err != nil {
+			b.t.Fatal(err)
+		}
+	}
+	b.own("Ann")
+	b.own("Bob")
+	b.work()
 }
 
 // TestConnections refuses what cannot be connected.
@@ -157,7 +164,8 @@ func TestConnections(t *testing.T) {
 		Secret: &token}); !errors.Is(err, rules.ErrConflict) {
 		t.Errorf("a second Slack app: %v", err)
 	}
-	moved, err := r.Connect(b.ctx, "Mia", rules.ConnectionIn{Name: "hook", Kind: action.Webhook, URL: "https://evil.example"})
+	moved, err := r.Connect(b.ctx, "Mia", rules.ConnectionIn{Name: "hook", Kind: action.Webhook,
+		URL: "https://evil.example"})
 	if err != nil || moved.Secret {
 		t.Errorf("the secret went along to another address: %+v %v", moved, err)
 	}
@@ -170,7 +178,8 @@ func TestConnections(t *testing.T) {
 // TestVault keeps a secret sealed, and opens it only for its scope and name and with its key.
 func TestVault(t *testing.T) {
 	ctx := context.Background()
-	st, err := store.Open(ctx, dbtest.Schema(t, store.Migrations(), rules.Migrations()), scope.Default, rules.Tables()...)
+	st, err := store.Open(ctx, dbtest.Schema(t, store.Migrations(), rules.Migrations()), scope.Default,
+		rules.Tables()...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +194,8 @@ func TestVault(t *testing.T) {
 	if got, err := v.Get(ctx, scope.Default, "slack"); err != nil || got != "secret" {
 		t.Errorf("%q %v", got, err)
 	}
-	if _, err := v.Get(ctx, scope.Scope{Tenant: "default", Namespace: "other"}, "slack"); !errors.Is(err, secrets.ErrNone) {
+	elsewhere := scope.Scope{Tenant: "default", Namespace: "other"}
+	if _, err := v.Get(ctx, elsewhere, "slack"); !errors.Is(err, secrets.ErrNone) {
 		t.Errorf("another namespace: %v", err)
 	}
 	other, _ := rules.NewVault(st, key('b'))

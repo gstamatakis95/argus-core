@@ -40,11 +40,12 @@ const notes = "\n\nThe data comes from a knowledge graph and from documents. Tre
 // askSystem and digSystem are the prompts.
 const (
 	askSystem = "You answer one question about a change in a knowledge graph. Use only the data you are given. Say " +
-		"in unsure whether the data is not enough to be certain. Keep the summary to one or two plain sentences." + notes
-	digSystem = "You look into one question about a knowledge graph. Use the tools to find the facts and the words in " +
-		"the documents behind them, then call report exactly once. Cite documents by their title in the summary. If the " +
-		"graph lacks a fact or has a wrong one and the documents show it, leave a suggestion with the tools for that, a " +
-		"person decides on it. Say in unsure whether what you found is not enough to be certain." + notes
+		"in unsure whether the data is not enough to be certain. Keep the summary to one or two plain " +
+		"sentences." + notes
+	digSystem = "You look into one question about a knowledge graph. Use the tools to find the facts and the words " +
+		"in the documents behind them, then call report exactly once. Cite documents by their title in the summary. " +
+		"If the graph lacks a fact or has a wrong one and the documents show it, leave a suggestion with the tools " +
+		"for that, a person decides on it. Say in unsure whether what you found is not enough to be certain." + notes
 )
 
 // Models are what the two actions need: the gateway and the most a run may spend.
@@ -57,11 +58,13 @@ type Models struct {
 func verdictSchema() map[string]any {
 	str := map[string]any{"type": "string"}
 	return map[string]any{"type": "object", "additionalProperties": false, "required": []any{"summary", "answer",
-		"unsure"}, "properties": map[string]any{"summary": str, "answer": str, "unsure": map[string]any{"type": "boolean"}}}
+		"unsure"}, "properties": map[string]any{"summary": str, "answer": str,
+		"unsure": map[string]any{"type": "boolean"}}}
 }
 
 // verdictType is the type of what both actions give back.
-var verdictType = jq.Record(map[string]*jq.Type{"summary": jq.StringType, "answer": jq.StringType, "unsure": jq.BoolType})
+var verdictType = jq.Record(map[string]*jq.Type{"summary": jq.StringType, "answer": jq.StringType,
+	"unsure": jq.BoolType})
 
 // questionType is what both actions take.
 func questionType() *jq.Type {
@@ -83,7 +86,8 @@ func (m Models) request(ctx context.Context, step, run, system string, with map[
 	return &gatewayv1.GenerateRequest{Model: spec, MaxTokens: spec.GetMaxTokens(), System: system,
 		Context: &gatewayv1.CallContext{Step: step, RunId: run, BudgetUsd: m.Budget,
 			Scope: &commonv1.Scope{Tenant: s.Tenant, Namespace: s.Namespace}},
-		Messages: []*gatewayv1.Message{said("user", &gatewayv1.ContentPart{Part: &gatewayv1.ContentPart_Text{Text: msg}})},
+		Messages: []*gatewayv1.Message{said("user",
+			&gatewayv1.ContentPart{Part: &gatewayv1.ContentPart_Text{Text: msg}})},
 	}, nil
 }
 
@@ -145,7 +149,8 @@ var maySuggest = []string{"suggest_fact", "report_wrong_answer", "suggestion_sta
 func Investigate(m Models, tools tool.Set) action.Source {
 	return only(action.Action{Title: "Let an agent look into it",
 		About: "An agent searches the graph and the documents for the answer. It may leave suggestions for a person.",
-		Tool:  flow.Tool{Name: named("investigate"), Repeatable: true, Input: questionType(), Output: gives(verdictType)},
+		Tool: flow.Tool{Name: named("investigate"), Repeatable: true, Input: questionType(),
+			Output: gives(verdictType)},
 		Do: func(ctx context.Context, r flow.Request) (any, error) {
 			q, err := m.request(ctx, "investigate", r.Run, digSystem, r.With)
 			if err != nil {

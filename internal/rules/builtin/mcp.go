@@ -97,7 +97,8 @@ func remote(cs action.Connections, c *http.Client, s action.Connection, t action
 		want = &jq.Type{Kind: jq.Object, Open: true, Fields: map[string]*jq.Type{}}
 	}
 	return action.Action{Title: s.Name + ": " + t.Name, About: t.About,
-		Tool: flow.Tool{Name: flow.RemoteTool(s.URL, t.Name), Repeatable: t.Repeatable, Input: want, Output: gives(give)},
+		Tool: flow.Tool{Name: flow.RemoteTool(s.URL, t.Name), Repeatable: t.Repeatable, Input: want,
+			Output: gives(give)},
 		Do: func(ctx context.Context, r flow.Request) (any, error) {
 			token, err := cs.Secret(ctx, s.Name)
 			if err != nil {
