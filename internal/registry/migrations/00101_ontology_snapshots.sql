@@ -12,7 +12,6 @@ CREATE TABLE ontology_snapshots (
   stamp      text NOT NULL,     -- identifies that op, so a copy of a log since replaced is recognised
   anchor     boolean NOT NULL,  -- kept when a newer copy is written
   since      bigint NOT NULL,   -- ops since the last anchor
-  skipped    boolean NOT NULL,  -- some op had not happened yet in the world
   holds_from text NOT NULL,     -- the copy is right for days from here ...
   holds_to   text NOT NULL,     -- ... to before here (empty: for good)
   body       text NOT NULL,     -- classes and properties as JSON, in the order they were added

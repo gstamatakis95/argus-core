@@ -57,8 +57,8 @@ func agree(ctx context.Context, t *testing.T, s *Store, version string, p bitemp
 	t.Helper()
 	got, gotErr := s.Ontology(store.WithView(ctx, p), version)
 	want, wantErr := replayed(ctx, s, version, p)
-	var unknown *KeyError
-	if fmt.Sprint(gotErr) != fmt.Sprint(wantErr) || wantErr != nil && !errors.As(wantErr, &unknown) {
+	var errUnknown *KeyError
+	if fmt.Sprint(gotErr) != fmt.Sprint(wantErr) || wantErr != nil && !errors.As(wantErr, &errUnknown) {
 		t.Fatalf("version %q at %+v: error %v, want %v", version, p, gotErr, wantErr)
 	}
 	if gotErr == nil && !sameOntology(got, want) {
