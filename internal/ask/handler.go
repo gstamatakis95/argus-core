@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect"
@@ -21,6 +22,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/tool"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/search"
+	"github.com/gstamatakis95/argus-core/ports/access"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
@@ -188,6 +190,22 @@ func (h *Handler) ListTools(_ context.Context, _ *connect.Request[askv1.ListTool
 	return connect.NewResponse(out), nil
 }
 
+// maySuggest refuses a tool that leaves something for a person to decide to a caller without the right to suggest.
+func (h *Handler) maySuggest(ctx context.Context, name string) error {
+	if !slices.ContainsFunc(tool.All(nil, h.Extra), func(t tool.Tool) bool { return t.Writes && t.Name == name }) {
+		return nil
+	}
+	s, _ := scope.From(ctx)
+	ok, why, err := access.May(ctx, access.FactsSuggest, access.Resource{Tenant: s.Tenant, Namespace: s.Namespace})
+	if err != nil {
+		return connect.NewError(connect.CodeUnavailable, err)
+	}
+	if !ok {
+		return connect.NewError(connect.CodePermissionDenied, errors.New(why))
+	}
+	return nil
+}
+
 // CallTool runs one agent tool; a tool that cannot answer as asked says so in its result.
 func (h *Handler) CallTool(ctx context.Context, r *connect.Request[askv1.CallToolRequest]) (
 	*connect.Response[askv1.CallToolResponse], error) {
@@ -196,6 +214,9 @@ func (h *Handler) CallTool(ctx context.Context, r *connect.Request[askv1.CallToo
 		return nil, codeOf(err)
 	}
 	name, args := r.Msg.GetName(), []byte(r.Msg.GetArgumentsJson())
+	if err := h.maySuggest(ctx, name); err != nil {
+		return nil, err
+	}
 	out, err := a.Call(ctx, name, args, r.Msg.GetModels())
 	if errors.Is(err, ErrNoTool) {
 		out, err = tool.CallIn(ctx, h.Extra, name, args)

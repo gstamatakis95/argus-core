@@ -16,6 +16,7 @@ type Tool struct {
 	Name        string         `json:"name"`
 	Description string         `json:"description"`
 	InputSchema map[string]any `json:"input_schema"`
+	Writes      bool           `json:"writes,omitempty"` // it leaves something for a person to decide
 }
 
 // ErrNoTool marks a call to a tool that does not exist.

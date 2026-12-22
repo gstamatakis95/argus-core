@@ -33,6 +33,9 @@ var ErrNotFound = errors.New("not found")
 // ErrInvalid is returned for a request that cannot be carried out as asked.
 var ErrInvalid = errors.New("invalid")
 
+// ErrNoText is returned for a source document whose text cannot be read.
+var ErrNoText = errors.New("the text of this document cannot be read")
+
 // ErrForbidden is returned when the caller may not take the action.
 var ErrForbidden = errors.New("forbidden")
 
@@ -67,6 +70,24 @@ type Graph interface {
 	Stamp(ctx context.Context) (string, error)
 	Rescore(ctx context.Context, conf map[string]float64, ids []string, author, reason string) error
 	SetCalibrator(ctx context.Context, weights []any) error
+	AddSuggested(ctx context.Context, s knowledge.Suggested, in knowledge.SuggestedFact, reviewer string) (
+		string, error)
+	CorrectSuggested(ctx context.Context, s knowledge.Suggested, id string, e knowledge.FactEdit,
+		evidence []knowledge.Span, reviewer string) (string, error)
+	EndSuggested(ctx context.Context, s knowledge.Suggested, id, endedOn, reviewer string) error
+}
+
+// Source is the text of a source document.
+type Source struct {
+	Title    string
+	Body     string
+	Revision int
+}
+
+// Sources reads source documents, to check the quote an agent gives. An unknown id gives ErrNotFound, and
+// ErrNoText says that the document is known but its text cannot be read now.
+type Sources interface {
+	Source(ctx context.Context, id string) (Source, error)
 }
 
 // Schema is what review needs of the registry domain. Every call works in the scope the context carries.
@@ -90,6 +111,7 @@ type Review struct {
 	st      *store.Store
 	graph   Graph
 	schema  Schema
+	sources Sources
 	weights Weights
 	learn   *learners
 }
@@ -118,6 +140,11 @@ func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Review, erro
 // the review domain as its own review port).
 func (r *Review) SetPorts(g Graph, s Schema) {
 	r.graph, r.schema = g, s
+}
+
+// SetSources sets where the text of source documents is read. Without it a quote is kept but not checked.
+func (r *Review) SetSources(s Sources) {
+	r.sources = s
 }
 
 // For returns the same domain bound to another scope.

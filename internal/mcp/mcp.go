@@ -19,7 +19,8 @@ import (
 // instructions tell an agent what this server is.
 const instructions = "Read the governed ontology and knowledge base of Argus on both time axes (valid_at: the world, " +
 	"tx_at: our knowledge). Every answer cites its facts and sources, and questions about kinds and parts come with " +
-	"a proof. Edits are proposals for human review."
+	"a proof. When you find a fact that is missing, or an answer that is wrong, say so with suggest_fact or " +
+	"report_wrong_answer: a person accepts or rejects it, and nothing changes before that."
 
 // Caller runs one tool with its JSON arguments in the context's scope.
 type Caller func(ctx context.Context, name string, args []byte) (any, error)
@@ -30,9 +31,19 @@ func New(version string, tools []tool.Tool, call Caller) *mcp.Server {
 		&mcp.ServerOptions{Instructions: instructions})
 	for _, t := range tools {
 		s.AddTool(&mcp.Tool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema,
-			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, handler(t.Name, call))
+			Annotations: annotations(t)}, handler(t.Name, call))
 	}
 	return s
+}
+
+// annotations tell a client whether a tool only reads. One that writes adds a suggestion and destroys nothing, and the
+// same call twice leaves one suggestion.
+func annotations(t tool.Tool) *mcp.ToolAnnotations {
+	if !t.Writes {
+		return &mcp.ToolAnnotations{ReadOnlyHint: true}
+	}
+	no := false
+	return &mcp.ToolAnnotations{DestructiveHint: &no, IdempotentHint: true, OpenWorldHint: &no}
 }
 
 // handler answers one tool: its result as structured content and as JSON text.

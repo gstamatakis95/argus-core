@@ -2442,6 +2442,398 @@ func (x *DecideProposalRequest) GetAuthor() *v1.Author {
 	return nil
 }
 
+// A fact an agent suggests, or a fact or answer it reports as wrong. kind: add, correct, end, remove or answer. status:
+// open, accepted or rejected. detail is the whole suggestion in the JSON shape of the REST API (proposed, fact, replaces,
+// evidence, question, answer).
+type Suggestion struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	Status        string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
+	Agent         string                 `protobuf:"bytes,4,opt,name=agent,proto3" json:"agent,omitempty"`
+	Why           string                 `protobuf:"bytes,5,opt,name=why,proto3" json:"why,omitempty"`
+	Times         int32                  `protobuf:"varint,6,opt,name=times,proto3" json:"times,omitempty"`
+	FactId        string                 `protobuf:"bytes,7,opt,name=fact_id,json=factId,proto3" json:"fact_id,omitempty"`
+	ResultId      string                 `protobuf:"bytes,8,opt,name=result_id,json=resultId,proto3" json:"result_id,omitempty"`
+	DecidedBy     string                 `protobuf:"bytes,9,opt,name=decided_by,json=decidedBy,proto3" json:"decided_by,omitempty"`
+	Note          string                 `protobuf:"bytes,10,opt,name=note,proto3" json:"note,omitempty"`
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	Detail        *structpb.Struct       `protobuf:"bytes,12,opt,name=detail,proto3" json:"detail,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Suggestion) Reset() {
+	*x = Suggestion{}
+	mi := &file_argus_review_v1_review_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Suggestion) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Suggestion) ProtoMessage() {}
+
+func (x *Suggestion) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_review_v1_review_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Suggestion.ProtoReflect.Descriptor instead.
+func (*Suggestion) Descriptor() ([]byte, []int) {
+	return file_argus_review_v1_review_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *Suggestion) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Suggestion) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *Suggestion) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *Suggestion) GetAgent() string {
+	if x != nil {
+		return x.Agent
+	}
+	return ""
+}
+
+func (x *Suggestion) GetWhy() string {
+	if x != nil {
+		return x.Why
+	}
+	return ""
+}
+
+func (x *Suggestion) GetTimes() int32 {
+	if x != nil {
+		return x.Times
+	}
+	return 0
+}
+
+func (x *Suggestion) GetFactId() string {
+	if x != nil {
+		return x.FactId
+	}
+	return ""
+}
+
+func (x *Suggestion) GetResultId() string {
+	if x != nil {
+		return x.ResultId
+	}
+	return ""
+}
+
+func (x *Suggestion) GetDecidedBy() string {
+	if x != nil {
+		return x.DecidedBy
+	}
+	return ""
+}
+
+func (x *Suggestion) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+func (x *Suggestion) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *Suggestion) GetDetail() *structpb.Struct {
+	if x != nil {
+		return x.Detail
+	}
+	return nil
+}
+
+type ListSuggestionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	State         string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
+	Offset        int32                  `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
+	Limit         int32                  `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSuggestionsRequest) Reset() {
+	*x = ListSuggestionsRequest{}
+	mi := &file_argus_review_v1_review_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSuggestionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSuggestionsRequest) ProtoMessage() {}
+
+func (x *ListSuggestionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_review_v1_review_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSuggestionsRequest.ProtoReflect.Descriptor instead.
+func (*ListSuggestionsRequest) Descriptor() ([]byte, []int) {
+	return file_argus_review_v1_review_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *ListSuggestionsRequest) GetScope() *v1.Scope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *ListSuggestionsRequest) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *ListSuggestionsRequest) GetOffset() int32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *ListSuggestionsRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type ListSuggestionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Suggestions   []*Suggestion          `protobuf:"bytes,1,rep,name=suggestions,proto3" json:"suggestions,omitempty"`
+	Total         int32                  `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
+	Counts        map[string]int32       `protobuf:"bytes,3,rep,name=counts,proto3" json:"counts,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSuggestionsResponse) Reset() {
+	*x = ListSuggestionsResponse{}
+	mi := &file_argus_review_v1_review_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSuggestionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSuggestionsResponse) ProtoMessage() {}
+
+func (x *ListSuggestionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_review_v1_review_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSuggestionsResponse.ProtoReflect.Descriptor instead.
+func (*ListSuggestionsResponse) Descriptor() ([]byte, []int) {
+	return file_argus_review_v1_review_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *ListSuggestionsResponse) GetSuggestions() []*Suggestion {
+	if x != nil {
+		return x.Suggestions
+	}
+	return nil
+}
+
+func (x *ListSuggestionsResponse) GetTotal() int32 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *ListSuggestionsResponse) GetCounts() map[string]int32 {
+	if x != nil {
+		return x.Counts
+	}
+	return nil
+}
+
+// action: accept or reject. A rejected suggestion can still be accepted.
+type DecideSuggestionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	SuggestionId  string                 `protobuf:"bytes,2,opt,name=suggestion_id,json=suggestionId,proto3" json:"suggestion_id,omitempty"`
+	Action        string                 `protobuf:"bytes,3,opt,name=action,proto3" json:"action,omitempty"`
+	Note          string                 `protobuf:"bytes,4,opt,name=note,proto3" json:"note,omitempty"`
+	Author        *v1.Author             `protobuf:"bytes,5,opt,name=author,proto3" json:"author,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DecideSuggestionRequest) Reset() {
+	*x = DecideSuggestionRequest{}
+	mi := &file_argus_review_v1_review_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DecideSuggestionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DecideSuggestionRequest) ProtoMessage() {}
+
+func (x *DecideSuggestionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_review_v1_review_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DecideSuggestionRequest.ProtoReflect.Descriptor instead.
+func (*DecideSuggestionRequest) Descriptor() ([]byte, []int) {
+	return file_argus_review_v1_review_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *DecideSuggestionRequest) GetScope() *v1.Scope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *DecideSuggestionRequest) GetSuggestionId() string {
+	if x != nil {
+		return x.SuggestionId
+	}
+	return ""
+}
+
+func (x *DecideSuggestionRequest) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *DecideSuggestionRequest) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+func (x *DecideSuggestionRequest) GetAuthor() *v1.Author {
+	if x != nil {
+		return x.Author
+	}
+	return nil
+}
+
+type DecideSuggestionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Status        string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	FactId        string                 `protobuf:"bytes,2,opt,name=fact_id,json=factId,proto3" json:"fact_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DecideSuggestionResponse) Reset() {
+	*x = DecideSuggestionResponse{}
+	mi := &file_argus_review_v1_review_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DecideSuggestionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DecideSuggestionResponse) ProtoMessage() {}
+
+func (x *DecideSuggestionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_review_v1_review_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DecideSuggestionResponse.ProtoReflect.Descriptor instead.
+func (*DecideSuggestionResponse) Descriptor() ([]byte, []int) {
+	return file_argus_review_v1_review_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *DecideSuggestionResponse) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *DecideSuggestionResponse) GetFactId() string {
+	if x != nil {
+		return x.FactId
+	}
+	return ""
+}
+
 var File_argus_review_v1_review_proto protoreflect.FileDescriptor
 
 const file_argus_review_v1_review_proto_rawDesc = "" +
@@ -2653,7 +3045,45 @@ const file_argus_review_v1_review_proto_rawDesc = "" +
 	"proposalId\x12\x16\n" +
 	"\x06action\x18\x03 \x01(\tR\x06action\x12\x12\n" +
 	"\x04note\x18\x04 \x01(\tR\x04note\x12/\n" +
-	"\x06author\x18\x05 \x01(\v2\x17.argus.common.v1.AuthorR\x06author*\x86\x02\n" +
+	"\x06author\x18\x05 \x01(\v2\x17.argus.common.v1.AuthorR\x06author\"\xdb\x02\n" +
+	"\n" +
+	"Suggestion\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x16\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\x12\x14\n" +
+	"\x05agent\x18\x04 \x01(\tR\x05agent\x12\x10\n" +
+	"\x03why\x18\x05 \x01(\tR\x03why\x12\x14\n" +
+	"\x05times\x18\x06 \x01(\x05R\x05times\x12\x17\n" +
+	"\afact_id\x18\a \x01(\tR\x06factId\x12\x1b\n" +
+	"\tresult_id\x18\b \x01(\tR\bresultId\x12\x1d\n" +
+	"\n" +
+	"decided_by\x18\t \x01(\tR\tdecidedBy\x12\x12\n" +
+	"\x04note\x18\n" +
+	" \x01(\tR\x04note\x129\n" +
+	"\n" +
+	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12/\n" +
+	"\x06detail\x18\f \x01(\v2\x17.google.protobuf.StructR\x06detail\"\x8a\x01\n" +
+	"\x16ListSuggestionsRequest\x12,\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x14\n" +
+	"\x05state\x18\x02 \x01(\tR\x05state\x12\x16\n" +
+	"\x06offset\x18\x03 \x01(\x05R\x06offset\x12\x14\n" +
+	"\x05limit\x18\x04 \x01(\x05R\x05limit\"\xf7\x01\n" +
+	"\x17ListSuggestionsResponse\x12=\n" +
+	"\vsuggestions\x18\x01 \x03(\v2\x1b.argus.review.v1.SuggestionR\vsuggestions\x12\x14\n" +
+	"\x05total\x18\x02 \x01(\x05R\x05total\x12L\n" +
+	"\x06counts\x18\x03 \x03(\v24.argus.review.v1.ListSuggestionsResponse.CountsEntryR\x06counts\x1a9\n" +
+	"\vCountsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"\xc9\x01\n" +
+	"\x17DecideSuggestionRequest\x12,\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12#\n" +
+	"\rsuggestion_id\x18\x02 \x01(\tR\fsuggestionId\x12\x16\n" +
+	"\x06action\x18\x03 \x01(\tR\x06action\x12\x12\n" +
+	"\x04note\x18\x04 \x01(\tR\x04note\x12/\n" +
+	"\x06author\x18\x05 \x01(\v2\x17.argus.common.v1.AuthorR\x06author\"K\n" +
+	"\x18DecideSuggestionResponse\x12\x16\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x12\x17\n" +
+	"\afact_id\x18\x02 \x01(\tR\x06factId*\x86\x02\n" +
 	"\n" +
 	"TargetKind\x12\x1b\n" +
 	"\x17TARGET_KIND_UNSPECIFIED\x10\x00\x12\x14\n" +
@@ -2671,7 +3101,7 @@ const file_argus_review_v1_review_proto_rawDesc = "" +
 	"\x0eVERDICT_ACCEPT\x10\x01\x12\x12\n" +
 	"\x0eVERDICT_REJECT\x10\x02\x12\x10\n" +
 	"\fVERDICT_EDIT\x10\x03\x12\x10\n" +
-	"\fVERDICT_SKIP\x10\x042\xf0\t\n" +
+	"\fVERDICT_SKIP\x10\x042\xbf\v\n" +
 	"\rReviewService\x12F\n" +
 	"\x05Queue\x12\x1d.argus.review.v1.QueueRequest\x1a\x1e.argus.review.v1.QueueResponse\x12I\n" +
 	"\x06Decide\x12\x1e.argus.review.v1.DecideRequest\x1a\x1f.argus.review.v1.DecideResponse\x12@\n" +
@@ -2689,7 +3119,9 @@ const file_argus_review_v1_review_proto_rawDesc = "" +
 	"\x06Assign\x12\x1e.argus.review.v1.AssignRequest\x1a\x1f.argus.review.v1.AssignResponse\x12L\n" +
 	"\aQuality\x12\x1f.argus.review.v1.QualityRequest\x1a .argus.review.v1.QualityResponse\x12P\n" +
 	"\rResolveThread\x12%.argus.review.v1.ResolveThreadRequest\x1a\x18.argus.review.v1.Comment\x12S\n" +
-	"\x0eDecideProposal\x12&.argus.review.v1.DecideProposalRequest\x1a\x19.argus.review.v1.ProposalBEZCgithub.com/gstamatakis95/argus-core/gen/go/argus/review/v1;reviewv1b\x06proto3"
+	"\x0eDecideProposal\x12&.argus.review.v1.DecideProposalRequest\x1a\x19.argus.review.v1.Proposal\x12d\n" +
+	"\x0fListSuggestions\x12'.argus.review.v1.ListSuggestionsRequest\x1a(.argus.review.v1.ListSuggestionsResponse\x12g\n" +
+	"\x10DecideSuggestion\x12(.argus.review.v1.DecideSuggestionRequest\x1a).argus.review.v1.DecideSuggestionResponseBEZCgithub.com/gstamatakis95/argus-core/gen/go/argus/review/v1;reviewv1b\x06proto3"
 
 var (
 	file_argus_review_v1_review_proto_rawDescOnce sync.Once
@@ -2704,150 +3136,167 @@ func file_argus_review_v1_review_proto_rawDescGZIP() []byte {
 }
 
 var file_argus_review_v1_review_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_argus_review_v1_review_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
+var file_argus_review_v1_review_proto_msgTypes = make([]protoimpl.MessageInfo, 44)
 var file_argus_review_v1_review_proto_goTypes = []any{
-	(TargetKind)(0),               // 0: argus.review.v1.TargetKind
-	(Verdict)(0),                  // 1: argus.review.v1.Verdict
-	(*Target)(nil),                // 2: argus.review.v1.Target
-	(*Item)(nil),                  // 3: argus.review.v1.Item
-	(*QueueRequest)(nil),          // 4: argus.review.v1.QueueRequest
-	(*QueueResponse)(nil),         // 5: argus.review.v1.QueueResponse
-	(*Edit)(nil),                  // 6: argus.review.v1.Edit
-	(*DecideRequest)(nil),         // 7: argus.review.v1.DecideRequest
-	(*DecideResponse)(nil),        // 8: argus.review.v1.DecideResponse
-	(*TagRequest)(nil),            // 9: argus.review.v1.TagRequest
-	(*TagFailure)(nil),            // 10: argus.review.v1.TagFailure
-	(*TagResponse)(nil),           // 11: argus.review.v1.TagResponse
-	(*CalibrateRequest)(nil),      // 12: argus.review.v1.CalibrateRequest
-	(*CalibrateResponse)(nil),     // 13: argus.review.v1.CalibrateResponse
-	(*LearningRequest)(nil),       // 14: argus.review.v1.LearningRequest
-	(*LearningResponse)(nil),      // 15: argus.review.v1.LearningResponse
-	(*Member)(nil),                // 16: argus.review.v1.Member
-	(*ListMembersRequest)(nil),    // 17: argus.review.v1.ListMembersRequest
-	(*ListMembersResponse)(nil),   // 18: argus.review.v1.ListMembersResponse
-	(*Comment)(nil),               // 19: argus.review.v1.Comment
-	(*CommentRequest)(nil),        // 20: argus.review.v1.CommentRequest
-	(*ListCommentsRequest)(nil),   // 21: argus.review.v1.ListCommentsRequest
-	(*ListCommentsResponse)(nil),  // 22: argus.review.v1.ListCommentsResponse
-	(*Proposal)(nil),              // 23: argus.review.v1.Proposal
-	(*ProposeRequest)(nil),        // 24: argus.review.v1.ProposeRequest
-	(*VoteRequest)(nil),           // 25: argus.review.v1.VoteRequest
-	(*ListProposalsRequest)(nil),  // 26: argus.review.v1.ListProposalsRequest
-	(*ListProposalsResponse)(nil), // 27: argus.review.v1.ListProposalsResponse
-	(*AssignRequest)(nil),         // 28: argus.review.v1.AssignRequest
-	(*AssignResponse)(nil),        // 29: argus.review.v1.AssignResponse
-	(*QualityRequest)(nil),        // 30: argus.review.v1.QualityRequest
-	(*QualityResponse)(nil),       // 31: argus.review.v1.QualityResponse
-	(*ResolveThreadRequest)(nil),  // 32: argus.review.v1.ResolveThreadRequest
-	(*DecideProposalRequest)(nil), // 33: argus.review.v1.DecideProposalRequest
-	nil,                           // 34: argus.review.v1.Item.PartsEntry
-	nil,                           // 35: argus.review.v1.Item.LearnEntry
-	nil,                           // 36: argus.review.v1.QueueResponse.FacetsEntry
-	nil,                           // 37: argus.review.v1.LearningResponse.ErrorRateByReasonEntry
-	nil,                           // 38: argus.review.v1.Proposal.VotesEntry
-	nil,                           // 39: argus.review.v1.QualityResponse.MetricsEntry
-	(*timestamppb.Timestamp)(nil), // 40: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),       // 41: google.protobuf.Struct
-	(*v1.Scope)(nil),              // 42: argus.common.v1.Scope
-	(*structpb.Value)(nil),        // 43: google.protobuf.Value
-	(*v1.Author)(nil),             // 44: argus.common.v1.Author
-	(v1.ReviewStatus)(0),          // 45: argus.common.v1.ReviewStatus
+	(TargetKind)(0),                  // 0: argus.review.v1.TargetKind
+	(Verdict)(0),                     // 1: argus.review.v1.Verdict
+	(*Target)(nil),                   // 2: argus.review.v1.Target
+	(*Item)(nil),                     // 3: argus.review.v1.Item
+	(*QueueRequest)(nil),             // 4: argus.review.v1.QueueRequest
+	(*QueueResponse)(nil),            // 5: argus.review.v1.QueueResponse
+	(*Edit)(nil),                     // 6: argus.review.v1.Edit
+	(*DecideRequest)(nil),            // 7: argus.review.v1.DecideRequest
+	(*DecideResponse)(nil),           // 8: argus.review.v1.DecideResponse
+	(*TagRequest)(nil),               // 9: argus.review.v1.TagRequest
+	(*TagFailure)(nil),               // 10: argus.review.v1.TagFailure
+	(*TagResponse)(nil),              // 11: argus.review.v1.TagResponse
+	(*CalibrateRequest)(nil),         // 12: argus.review.v1.CalibrateRequest
+	(*CalibrateResponse)(nil),        // 13: argus.review.v1.CalibrateResponse
+	(*LearningRequest)(nil),          // 14: argus.review.v1.LearningRequest
+	(*LearningResponse)(nil),         // 15: argus.review.v1.LearningResponse
+	(*Member)(nil),                   // 16: argus.review.v1.Member
+	(*ListMembersRequest)(nil),       // 17: argus.review.v1.ListMembersRequest
+	(*ListMembersResponse)(nil),      // 18: argus.review.v1.ListMembersResponse
+	(*Comment)(nil),                  // 19: argus.review.v1.Comment
+	(*CommentRequest)(nil),           // 20: argus.review.v1.CommentRequest
+	(*ListCommentsRequest)(nil),      // 21: argus.review.v1.ListCommentsRequest
+	(*ListCommentsResponse)(nil),     // 22: argus.review.v1.ListCommentsResponse
+	(*Proposal)(nil),                 // 23: argus.review.v1.Proposal
+	(*ProposeRequest)(nil),           // 24: argus.review.v1.ProposeRequest
+	(*VoteRequest)(nil),              // 25: argus.review.v1.VoteRequest
+	(*ListProposalsRequest)(nil),     // 26: argus.review.v1.ListProposalsRequest
+	(*ListProposalsResponse)(nil),    // 27: argus.review.v1.ListProposalsResponse
+	(*AssignRequest)(nil),            // 28: argus.review.v1.AssignRequest
+	(*AssignResponse)(nil),           // 29: argus.review.v1.AssignResponse
+	(*QualityRequest)(nil),           // 30: argus.review.v1.QualityRequest
+	(*QualityResponse)(nil),          // 31: argus.review.v1.QualityResponse
+	(*ResolveThreadRequest)(nil),     // 32: argus.review.v1.ResolveThreadRequest
+	(*DecideProposalRequest)(nil),    // 33: argus.review.v1.DecideProposalRequest
+	(*Suggestion)(nil),               // 34: argus.review.v1.Suggestion
+	(*ListSuggestionsRequest)(nil),   // 35: argus.review.v1.ListSuggestionsRequest
+	(*ListSuggestionsResponse)(nil),  // 36: argus.review.v1.ListSuggestionsResponse
+	(*DecideSuggestionRequest)(nil),  // 37: argus.review.v1.DecideSuggestionRequest
+	(*DecideSuggestionResponse)(nil), // 38: argus.review.v1.DecideSuggestionResponse
+	nil,                              // 39: argus.review.v1.Item.PartsEntry
+	nil,                              // 40: argus.review.v1.Item.LearnEntry
+	nil,                              // 41: argus.review.v1.QueueResponse.FacetsEntry
+	nil,                              // 42: argus.review.v1.LearningResponse.ErrorRateByReasonEntry
+	nil,                              // 43: argus.review.v1.Proposal.VotesEntry
+	nil,                              // 44: argus.review.v1.QualityResponse.MetricsEntry
+	nil,                              // 45: argus.review.v1.ListSuggestionsResponse.CountsEntry
+	(*timestamppb.Timestamp)(nil),    // 46: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),          // 47: google.protobuf.Struct
+	(*v1.Scope)(nil),                 // 48: argus.common.v1.Scope
+	(*structpb.Value)(nil),           // 49: google.protobuf.Value
+	(*v1.Author)(nil),                // 50: argus.common.v1.Author
+	(v1.ReviewStatus)(0),             // 51: argus.common.v1.ReviewStatus
 }
 var file_argus_review_v1_review_proto_depIdxs = []int32{
 	0,  // 0: argus.review.v1.Target.kind:type_name -> argus.review.v1.TargetKind
 	2,  // 1: argus.review.v1.Item.target:type_name -> argus.review.v1.Target
-	40, // 2: argus.review.v1.Item.created_at:type_name -> google.protobuf.Timestamp
-	34, // 3: argus.review.v1.Item.parts:type_name -> argus.review.v1.Item.PartsEntry
-	35, // 4: argus.review.v1.Item.learn:type_name -> argus.review.v1.Item.LearnEntry
-	41, // 5: argus.review.v1.Item.detail:type_name -> google.protobuf.Struct
-	42, // 6: argus.review.v1.QueueRequest.scope:type_name -> argus.common.v1.Scope
+	46, // 2: argus.review.v1.Item.created_at:type_name -> google.protobuf.Timestamp
+	39, // 3: argus.review.v1.Item.parts:type_name -> argus.review.v1.Item.PartsEntry
+	40, // 4: argus.review.v1.Item.learn:type_name -> argus.review.v1.Item.LearnEntry
+	47, // 5: argus.review.v1.Item.detail:type_name -> google.protobuf.Struct
+	48, // 6: argus.review.v1.QueueRequest.scope:type_name -> argus.common.v1.Scope
 	3,  // 7: argus.review.v1.QueueResponse.items:type_name -> argus.review.v1.Item
-	36, // 8: argus.review.v1.QueueResponse.facets:type_name -> argus.review.v1.QueueResponse.FacetsEntry
-	41, // 9: argus.review.v1.QueueResponse.learned:type_name -> google.protobuf.Struct
-	43, // 10: argus.review.v1.Edit.value:type_name -> google.protobuf.Value
-	42, // 11: argus.review.v1.DecideRequest.scope:type_name -> argus.common.v1.Scope
+	41, // 8: argus.review.v1.QueueResponse.facets:type_name -> argus.review.v1.QueueResponse.FacetsEntry
+	47, // 9: argus.review.v1.QueueResponse.learned:type_name -> google.protobuf.Struct
+	49, // 10: argus.review.v1.Edit.value:type_name -> google.protobuf.Value
+	48, // 11: argus.review.v1.DecideRequest.scope:type_name -> argus.common.v1.Scope
 	1,  // 12: argus.review.v1.DecideRequest.verdict:type_name -> argus.review.v1.Verdict
-	44, // 13: argus.review.v1.DecideRequest.author:type_name -> argus.common.v1.Author
+	50, // 13: argus.review.v1.DecideRequest.author:type_name -> argus.common.v1.Author
 	6,  // 14: argus.review.v1.DecideRequest.edit:type_name -> argus.review.v1.Edit
 	3,  // 15: argus.review.v1.DecideResponse.item:type_name -> argus.review.v1.Item
-	41, // 16: argus.review.v1.DecideResponse.result:type_name -> google.protobuf.Struct
-	42, // 17: argus.review.v1.TagRequest.scope:type_name -> argus.common.v1.Scope
+	47, // 16: argus.review.v1.DecideResponse.result:type_name -> google.protobuf.Struct
+	48, // 17: argus.review.v1.TagRequest.scope:type_name -> argus.common.v1.Scope
 	2,  // 18: argus.review.v1.TagRequest.targets:type_name -> argus.review.v1.Target
-	45, // 19: argus.review.v1.TagRequest.status:type_name -> argus.common.v1.ReviewStatus
-	44, // 20: argus.review.v1.TagRequest.author:type_name -> argus.common.v1.Author
+	51, // 19: argus.review.v1.TagRequest.status:type_name -> argus.common.v1.ReviewStatus
+	50, // 20: argus.review.v1.TagRequest.author:type_name -> argus.common.v1.Author
 	2,  // 21: argus.review.v1.TagFailure.target:type_name -> argus.review.v1.Target
 	10, // 22: argus.review.v1.TagResponse.failed:type_name -> argus.review.v1.TagFailure
-	42, // 23: argus.review.v1.CalibrateRequest.scope:type_name -> argus.common.v1.Scope
-	42, // 24: argus.review.v1.LearningRequest.scope:type_name -> argus.common.v1.Scope
-	37, // 25: argus.review.v1.LearningResponse.error_rate_by_reason:type_name -> argus.review.v1.LearningResponse.ErrorRateByReasonEntry
-	41, // 26: argus.review.v1.LearningResponse.overview:type_name -> google.protobuf.Struct
-	42, // 27: argus.review.v1.Member.scope:type_name -> argus.common.v1.Scope
-	44, // 28: argus.review.v1.Member.author:type_name -> argus.common.v1.Author
-	42, // 29: argus.review.v1.ListMembersRequest.scope:type_name -> argus.common.v1.Scope
+	48, // 23: argus.review.v1.CalibrateRequest.scope:type_name -> argus.common.v1.Scope
+	48, // 24: argus.review.v1.LearningRequest.scope:type_name -> argus.common.v1.Scope
+	42, // 25: argus.review.v1.LearningResponse.error_rate_by_reason:type_name -> argus.review.v1.LearningResponse.ErrorRateByReasonEntry
+	47, // 26: argus.review.v1.LearningResponse.overview:type_name -> google.protobuf.Struct
+	48, // 27: argus.review.v1.Member.scope:type_name -> argus.common.v1.Scope
+	50, // 28: argus.review.v1.Member.author:type_name -> argus.common.v1.Author
+	48, // 29: argus.review.v1.ListMembersRequest.scope:type_name -> argus.common.v1.Scope
 	16, // 30: argus.review.v1.ListMembersResponse.members:type_name -> argus.review.v1.Member
 	2,  // 31: argus.review.v1.Comment.target:type_name -> argus.review.v1.Target
-	40, // 32: argus.review.v1.Comment.at:type_name -> google.protobuf.Timestamp
-	42, // 33: argus.review.v1.CommentRequest.scope:type_name -> argus.common.v1.Scope
+	46, // 32: argus.review.v1.Comment.at:type_name -> google.protobuf.Timestamp
+	48, // 33: argus.review.v1.CommentRequest.scope:type_name -> argus.common.v1.Scope
 	2,  // 34: argus.review.v1.CommentRequest.target:type_name -> argus.review.v1.Target
-	44, // 35: argus.review.v1.CommentRequest.author:type_name -> argus.common.v1.Author
-	42, // 36: argus.review.v1.ListCommentsRequest.scope:type_name -> argus.common.v1.Scope
+	50, // 35: argus.review.v1.CommentRequest.author:type_name -> argus.common.v1.Author
+	48, // 36: argus.review.v1.ListCommentsRequest.scope:type_name -> argus.common.v1.Scope
 	2,  // 37: argus.review.v1.ListCommentsRequest.target:type_name -> argus.review.v1.Target
 	19, // 38: argus.review.v1.ListCommentsResponse.comments:type_name -> argus.review.v1.Comment
-	38, // 39: argus.review.v1.Proposal.votes:type_name -> argus.review.v1.Proposal.VotesEntry
-	40, // 40: argus.review.v1.Proposal.created_at:type_name -> google.protobuf.Timestamp
-	42, // 41: argus.review.v1.ProposeRequest.scope:type_name -> argus.common.v1.Scope
-	44, // 42: argus.review.v1.ProposeRequest.author:type_name -> argus.common.v1.Author
-	42, // 43: argus.review.v1.VoteRequest.scope:type_name -> argus.common.v1.Scope
-	44, // 44: argus.review.v1.VoteRequest.author:type_name -> argus.common.v1.Author
-	42, // 45: argus.review.v1.ListProposalsRequest.scope:type_name -> argus.common.v1.Scope
+	43, // 39: argus.review.v1.Proposal.votes:type_name -> argus.review.v1.Proposal.VotesEntry
+	46, // 40: argus.review.v1.Proposal.created_at:type_name -> google.protobuf.Timestamp
+	48, // 41: argus.review.v1.ProposeRequest.scope:type_name -> argus.common.v1.Scope
+	50, // 42: argus.review.v1.ProposeRequest.author:type_name -> argus.common.v1.Author
+	48, // 43: argus.review.v1.VoteRequest.scope:type_name -> argus.common.v1.Scope
+	50, // 44: argus.review.v1.VoteRequest.author:type_name -> argus.common.v1.Author
+	48, // 45: argus.review.v1.ListProposalsRequest.scope:type_name -> argus.common.v1.Scope
 	23, // 46: argus.review.v1.ListProposalsResponse.proposals:type_name -> argus.review.v1.Proposal
-	42, // 47: argus.review.v1.AssignRequest.scope:type_name -> argus.common.v1.Scope
+	48, // 47: argus.review.v1.AssignRequest.scope:type_name -> argus.common.v1.Scope
 	2,  // 48: argus.review.v1.AssignRequest.targets:type_name -> argus.review.v1.Target
-	44, // 49: argus.review.v1.AssignRequest.author:type_name -> argus.common.v1.Author
-	42, // 50: argus.review.v1.QualityRequest.scope:type_name -> argus.common.v1.Scope
-	39, // 51: argus.review.v1.QualityResponse.metrics:type_name -> argus.review.v1.QualityResponse.MetricsEntry
-	41, // 52: argus.review.v1.QualityResponse.report:type_name -> google.protobuf.Struct
-	42, // 53: argus.review.v1.ResolveThreadRequest.scope:type_name -> argus.common.v1.Scope
-	44, // 54: argus.review.v1.ResolveThreadRequest.author:type_name -> argus.common.v1.Author
-	42, // 55: argus.review.v1.DecideProposalRequest.scope:type_name -> argus.common.v1.Scope
-	44, // 56: argus.review.v1.DecideProposalRequest.author:type_name -> argus.common.v1.Author
-	4,  // 57: argus.review.v1.ReviewService.Queue:input_type -> argus.review.v1.QueueRequest
-	7,  // 58: argus.review.v1.ReviewService.Decide:input_type -> argus.review.v1.DecideRequest
-	9,  // 59: argus.review.v1.ReviewService.Tag:input_type -> argus.review.v1.TagRequest
-	12, // 60: argus.review.v1.ReviewService.Calibrate:input_type -> argus.review.v1.CalibrateRequest
-	14, // 61: argus.review.v1.ReviewService.Learning:input_type -> argus.review.v1.LearningRequest
-	17, // 62: argus.review.v1.ReviewService.ListMembers:input_type -> argus.review.v1.ListMembersRequest
-	16, // 63: argus.review.v1.ReviewService.PutMember:input_type -> argus.review.v1.Member
-	20, // 64: argus.review.v1.ReviewService.AddComment:input_type -> argus.review.v1.CommentRequest
-	21, // 65: argus.review.v1.ReviewService.ListComments:input_type -> argus.review.v1.ListCommentsRequest
-	24, // 66: argus.review.v1.ReviewService.Propose:input_type -> argus.review.v1.ProposeRequest
-	25, // 67: argus.review.v1.ReviewService.Vote:input_type -> argus.review.v1.VoteRequest
-	26, // 68: argus.review.v1.ReviewService.ListProposals:input_type -> argus.review.v1.ListProposalsRequest
-	28, // 69: argus.review.v1.ReviewService.Assign:input_type -> argus.review.v1.AssignRequest
-	30, // 70: argus.review.v1.ReviewService.Quality:input_type -> argus.review.v1.QualityRequest
-	32, // 71: argus.review.v1.ReviewService.ResolveThread:input_type -> argus.review.v1.ResolveThreadRequest
-	33, // 72: argus.review.v1.ReviewService.DecideProposal:input_type -> argus.review.v1.DecideProposalRequest
-	5,  // 73: argus.review.v1.ReviewService.Queue:output_type -> argus.review.v1.QueueResponse
-	8,  // 74: argus.review.v1.ReviewService.Decide:output_type -> argus.review.v1.DecideResponse
-	11, // 75: argus.review.v1.ReviewService.Tag:output_type -> argus.review.v1.TagResponse
-	13, // 76: argus.review.v1.ReviewService.Calibrate:output_type -> argus.review.v1.CalibrateResponse
-	15, // 77: argus.review.v1.ReviewService.Learning:output_type -> argus.review.v1.LearningResponse
-	18, // 78: argus.review.v1.ReviewService.ListMembers:output_type -> argus.review.v1.ListMembersResponse
-	16, // 79: argus.review.v1.ReviewService.PutMember:output_type -> argus.review.v1.Member
-	19, // 80: argus.review.v1.ReviewService.AddComment:output_type -> argus.review.v1.Comment
-	22, // 81: argus.review.v1.ReviewService.ListComments:output_type -> argus.review.v1.ListCommentsResponse
-	23, // 82: argus.review.v1.ReviewService.Propose:output_type -> argus.review.v1.Proposal
-	23, // 83: argus.review.v1.ReviewService.Vote:output_type -> argus.review.v1.Proposal
-	27, // 84: argus.review.v1.ReviewService.ListProposals:output_type -> argus.review.v1.ListProposalsResponse
-	29, // 85: argus.review.v1.ReviewService.Assign:output_type -> argus.review.v1.AssignResponse
-	31, // 86: argus.review.v1.ReviewService.Quality:output_type -> argus.review.v1.QualityResponse
-	19, // 87: argus.review.v1.ReviewService.ResolveThread:output_type -> argus.review.v1.Comment
-	23, // 88: argus.review.v1.ReviewService.DecideProposal:output_type -> argus.review.v1.Proposal
-	73, // [73:89] is the sub-list for method output_type
-	57, // [57:73] is the sub-list for method input_type
-	57, // [57:57] is the sub-list for extension type_name
-	57, // [57:57] is the sub-list for extension extendee
-	0,  // [0:57] is the sub-list for field type_name
+	50, // 49: argus.review.v1.AssignRequest.author:type_name -> argus.common.v1.Author
+	48, // 50: argus.review.v1.QualityRequest.scope:type_name -> argus.common.v1.Scope
+	44, // 51: argus.review.v1.QualityResponse.metrics:type_name -> argus.review.v1.QualityResponse.MetricsEntry
+	47, // 52: argus.review.v1.QualityResponse.report:type_name -> google.protobuf.Struct
+	48, // 53: argus.review.v1.ResolveThreadRequest.scope:type_name -> argus.common.v1.Scope
+	50, // 54: argus.review.v1.ResolveThreadRequest.author:type_name -> argus.common.v1.Author
+	48, // 55: argus.review.v1.DecideProposalRequest.scope:type_name -> argus.common.v1.Scope
+	50, // 56: argus.review.v1.DecideProposalRequest.author:type_name -> argus.common.v1.Author
+	46, // 57: argus.review.v1.Suggestion.created_at:type_name -> google.protobuf.Timestamp
+	47, // 58: argus.review.v1.Suggestion.detail:type_name -> google.protobuf.Struct
+	48, // 59: argus.review.v1.ListSuggestionsRequest.scope:type_name -> argus.common.v1.Scope
+	34, // 60: argus.review.v1.ListSuggestionsResponse.suggestions:type_name -> argus.review.v1.Suggestion
+	45, // 61: argus.review.v1.ListSuggestionsResponse.counts:type_name -> argus.review.v1.ListSuggestionsResponse.CountsEntry
+	48, // 62: argus.review.v1.DecideSuggestionRequest.scope:type_name -> argus.common.v1.Scope
+	50, // 63: argus.review.v1.DecideSuggestionRequest.author:type_name -> argus.common.v1.Author
+	4,  // 64: argus.review.v1.ReviewService.Queue:input_type -> argus.review.v1.QueueRequest
+	7,  // 65: argus.review.v1.ReviewService.Decide:input_type -> argus.review.v1.DecideRequest
+	9,  // 66: argus.review.v1.ReviewService.Tag:input_type -> argus.review.v1.TagRequest
+	12, // 67: argus.review.v1.ReviewService.Calibrate:input_type -> argus.review.v1.CalibrateRequest
+	14, // 68: argus.review.v1.ReviewService.Learning:input_type -> argus.review.v1.LearningRequest
+	17, // 69: argus.review.v1.ReviewService.ListMembers:input_type -> argus.review.v1.ListMembersRequest
+	16, // 70: argus.review.v1.ReviewService.PutMember:input_type -> argus.review.v1.Member
+	20, // 71: argus.review.v1.ReviewService.AddComment:input_type -> argus.review.v1.CommentRequest
+	21, // 72: argus.review.v1.ReviewService.ListComments:input_type -> argus.review.v1.ListCommentsRequest
+	24, // 73: argus.review.v1.ReviewService.Propose:input_type -> argus.review.v1.ProposeRequest
+	25, // 74: argus.review.v1.ReviewService.Vote:input_type -> argus.review.v1.VoteRequest
+	26, // 75: argus.review.v1.ReviewService.ListProposals:input_type -> argus.review.v1.ListProposalsRequest
+	28, // 76: argus.review.v1.ReviewService.Assign:input_type -> argus.review.v1.AssignRequest
+	30, // 77: argus.review.v1.ReviewService.Quality:input_type -> argus.review.v1.QualityRequest
+	32, // 78: argus.review.v1.ReviewService.ResolveThread:input_type -> argus.review.v1.ResolveThreadRequest
+	33, // 79: argus.review.v1.ReviewService.DecideProposal:input_type -> argus.review.v1.DecideProposalRequest
+	35, // 80: argus.review.v1.ReviewService.ListSuggestions:input_type -> argus.review.v1.ListSuggestionsRequest
+	37, // 81: argus.review.v1.ReviewService.DecideSuggestion:input_type -> argus.review.v1.DecideSuggestionRequest
+	5,  // 82: argus.review.v1.ReviewService.Queue:output_type -> argus.review.v1.QueueResponse
+	8,  // 83: argus.review.v1.ReviewService.Decide:output_type -> argus.review.v1.DecideResponse
+	11, // 84: argus.review.v1.ReviewService.Tag:output_type -> argus.review.v1.TagResponse
+	13, // 85: argus.review.v1.ReviewService.Calibrate:output_type -> argus.review.v1.CalibrateResponse
+	15, // 86: argus.review.v1.ReviewService.Learning:output_type -> argus.review.v1.LearningResponse
+	18, // 87: argus.review.v1.ReviewService.ListMembers:output_type -> argus.review.v1.ListMembersResponse
+	16, // 88: argus.review.v1.ReviewService.PutMember:output_type -> argus.review.v1.Member
+	19, // 89: argus.review.v1.ReviewService.AddComment:output_type -> argus.review.v1.Comment
+	22, // 90: argus.review.v1.ReviewService.ListComments:output_type -> argus.review.v1.ListCommentsResponse
+	23, // 91: argus.review.v1.ReviewService.Propose:output_type -> argus.review.v1.Proposal
+	23, // 92: argus.review.v1.ReviewService.Vote:output_type -> argus.review.v1.Proposal
+	27, // 93: argus.review.v1.ReviewService.ListProposals:output_type -> argus.review.v1.ListProposalsResponse
+	29, // 94: argus.review.v1.ReviewService.Assign:output_type -> argus.review.v1.AssignResponse
+	31, // 95: argus.review.v1.ReviewService.Quality:output_type -> argus.review.v1.QualityResponse
+	19, // 96: argus.review.v1.ReviewService.ResolveThread:output_type -> argus.review.v1.Comment
+	23, // 97: argus.review.v1.ReviewService.DecideProposal:output_type -> argus.review.v1.Proposal
+	36, // 98: argus.review.v1.ReviewService.ListSuggestions:output_type -> argus.review.v1.ListSuggestionsResponse
+	38, // 99: argus.review.v1.ReviewService.DecideSuggestion:output_type -> argus.review.v1.DecideSuggestionResponse
+	82, // [82:100] is the sub-list for method output_type
+	64, // [64:82] is the sub-list for method input_type
+	64, // [64:64] is the sub-list for extension type_name
+	64, // [64:64] is the sub-list for extension extendee
+	0,  // [0:64] is the sub-list for field type_name
 }
 
 func init() { file_argus_review_v1_review_proto_init() }
@@ -2862,7 +3311,7 @@ func file_argus_review_v1_review_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_review_v1_review_proto_rawDesc), len(file_argus_review_v1_review_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   38,
+			NumMessages:   44,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
