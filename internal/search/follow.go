@@ -365,7 +365,8 @@ func (f *Follower) save(ctx context.Context, s scope.Scope, st *followState) err
 	})
 }
 
-// Lag is how far the index's cursor is behind the newest version, in seconds (-1 before the first build).
+// Lag is how long the oldest version the index has not applied has waited, in seconds: 0 when it has all of them, -1
+// before the first build.
 func (f *Follower) Lag(ctx context.Context, p *Projector) (float64, error) {
 	st := f.stateOf(p.X.K.Scope())
 	st.mu.Lock()
@@ -378,10 +379,29 @@ func (f *Follower) Lag(ctx context.Context, p *Projector) (float64, error) {
 	if err != nil || newest == "" || cur == "" || newest <= cur {
 		return 0, err
 	}
-	a, err1 := time.Parse("2006-01-02T15:04:05.999999-07:00", newest)
-	b, err2 := time.Parse("2006-01-02T15:04:05.999999-07:00", cur)
-	if err1 != nil || err2 != nil {
+	since, err := waiting(ctx, p.X.K, cur)
+	if err != nil || since == "" {
+		return 0, err
+	}
+	at, err := time.Parse("2006-01-02T15:04:05.999999-07:00", since)
+	if err != nil {
 		return 0, nil
 	}
-	return a.Sub(b).Seconds(), nil
+	return max(0, time.Since(at).Seconds()), nil
+}
+
+// waiting is when the first version after a cursor opened or closed, "" when there is none.
+func waiting(ctx context.Context, k *store.Store, cur string) (string, error) {
+	first := ""
+	for _, col := range []string{"tx_from", "tx_to"} {
+		got, err := k.Aggregate(context.WithoutCancel(ctx), store.Versions, expr.Gt(col, cur),
+			store.Agg{Fn: "min", Col: col})
+		if err != nil {
+			return "", err
+		}
+		if s, ok := got[0].(string); ok && s != "" && (first == "" || s < first) {
+			first = s
+		}
+	}
+	return first, nil
 }

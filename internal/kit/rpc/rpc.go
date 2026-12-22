@@ -206,7 +206,7 @@ func measure(procedure string, start time.Time, err error) {
 	if err != nil {
 		code = connect.CodeOf(err).String()
 	}
-	tags := map[string]string{"service": service, "method": method, "code": code}
+	tags := map[string]string{"rpc_service": service, "method": method, "code": code}
 	telemetry.Count("argus.rpc.requests", 1, tags)
 	telemetry.Histogram("argus.rpc.latency", time.Since(start).Seconds(), tags)
 }

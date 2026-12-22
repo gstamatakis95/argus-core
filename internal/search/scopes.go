@@ -28,6 +28,28 @@ type seenScopes struct {
 	seen map[scope.Scope]bool
 }
 
+// failingScopes remembers since when each scope's refresh fails.
+type failingScopes struct {
+	mu    sync.Mutex
+	since map[scope.Scope]time.Time
+}
+
+// note records how a refresh of a scope ended and tells how long it has been failing, in seconds.
+func (f *failingScopes) note(sc scope.Scope, err error) float64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err == nil {
+		delete(f.since, sc)
+		return 0
+	}
+	at, known := f.since[sc]
+	if !known {
+		at = time.Now()
+		f.since[sc] = at
+	}
+	return time.Since(at).Seconds()
+}
+
 // Touch records that a scope is served. It writes once per process and scope.
 func (s *Service) Touch(ctx context.Context, sc scope.Scope) error {
 	if s.o.DB == nil {
@@ -69,7 +91,7 @@ func (s *Service) Scopes(ctx context.Context) ([]scope.Scope, error) {
 }
 
 // RelayOnce refreshes every scope and reports how many documents it rewrote and the longest lag left, in
-// seconds. A scope that fails does not stop the others.
+// seconds. A scope that fails does not stop the others, and is at least as far behind as it has been failing.
 func (s *Service) RelayOnce(ctx context.Context) (int, float64, error) {
 	scopes, err := s.Scopes(ctx)
 	if err != nil {
@@ -82,7 +104,7 @@ func (s *Service) RelayOnce(ctx context.Context) (int, float64, error) {
 		if err != nil {
 			errs = append(errs, err)
 		}
-		total, worst = total+n, max(worst, lag)
+		total, worst = total+n, max(worst, lag, s.failing.note(sc, err))
 	}
 	telemetry.Gauge("argus.relay.lag_seconds", worst, nil)
 	return total, worst, errors.Join(errs...)

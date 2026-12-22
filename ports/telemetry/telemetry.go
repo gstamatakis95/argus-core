@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -96,7 +97,11 @@ func Enabled() bool {
 	return !off
 }
 
-// clean keeps the tags a metric declares, each cut to 64 characters. An unknown metric panics, since it is a bug.
+// marks separate tags and fields in what sinks write, so a tag's value never holds one.
+var marks = strings.NewReplacer(",", "_", "|", "_", "#", "_", "\n", "_", "\r", "_")
+
+// clean keeps the tags a metric declares, each cut to 64 characters and without separators. An unknown metric panics,
+// since it is a bug.
 func clean(name string, tags map[string]string) (Metric, map[string]string) {
 	m, ok := Metrics[name]
 	if !ok {
@@ -105,7 +110,7 @@ func clean(name string, tags map[string]string) (Metric, map[string]string) {
 	out := map[string]string{}
 	for _, t := range m.Tags {
 		if v, ok := tags[t]; ok && v != "" {
-			out[t] = v[:min(64, len(v))]
+			out[t] = marks.Replace(v[:min(64, len(v))])
 		}
 	}
 	return m, out
