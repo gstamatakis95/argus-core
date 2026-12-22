@@ -43,6 +43,10 @@ var book = draw.Book{
 	"ontology-copies":    ontologyCopies,
 	"ontology-speed":     ontologySpeed,
 	"planned-change":     plannedChange,
+	"layers":             layers,
+	"new-document":       newDocument,
+	"bench-loop":         benchLoop,
+	"bench-side-by-side": benchSideBySide,
 	"clone-moments":      cloneMoments,
 	"clone-steps":        cloneSteps,
 }

@@ -20,10 +20,12 @@ Short guides to how Argus works. Read them in order, or open the one you need.
 | Change it | |
 | --- | --- |
 | [Architecture](architecture.md) | The parts, how they talk, settings, jobs, using core as a library |
+| [Two layers](layers.md) | Documents below, knowledge above, and how to bring your own document store |
 | [Ontology versions](ontology-versions.md) | How reads stay fast however long the history is |
 | [Swapping a part](swapping-parts.md) | Another database, file store or model, and running with no server at all |
 | [Swapping an algorithm](algorithms.md) | Another way to read, merge or check, or other numbers for the one there is |
 | [The LLM Gateway](llm-gateway.md) | How models are called, chosen and paid for |
+| [Benchmarks](../benchmarks/README.md) | Score a change in seconds with `make bench` |
 | [Quality](quality.md) | How good the results are and how that is measured |
 | [Datadog on pull requests](datadog-on-pull-requests.md) | Optional review comments, test results and coverage |
 | [Archive](archive/README.md) | The long design notes behind all of this, with every measurement |
