@@ -85,7 +85,7 @@ func (g *API) syncSource(c *call) (any, error) {
 			APIToken: in.APIToken, SpaceID: in.SpaceID}, in.Since)
 	default:
 		return nil, status(http.StatusBadRequest,
-			"directory needs path, confluence needs base_url, email, api_token, space_id")
+			"directory needs path. confluence needs base_url, email, api_token, space_id")
 	}
 	if err != nil {
 		return nil, err

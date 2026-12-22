@@ -692,7 +692,7 @@ func (h *Harness) ReviewSim(g *Gold, cfg Config, nBatches int) (M, error) {
 		w[k] = v
 	}
 	return M{"weights": w, "batches": len(parts), "arms": arms, "headline": headline(arms, grow),
-			"method": "oracle reviewer simulation over the real review API; weights are the tier 5 starting guesses"},
+			"method": "oracle reviewer simulation over the real review API, weights are the tier 5 starting guesses"},
 		nil
 }
 

@@ -270,7 +270,7 @@ func (d *Domains) demoTemporal(ctx context.Context, o DemoOptions) error {
 		return err
 	}
 	n, err := d.versionCount(ctx)
-	o.Log("%d dated calls read one at a time; %d versions on record", len(calls), n)
+	o.Log("%d dated calls read one at a time, %d versions on record", len(calls), n)
 	return err
 }
 
@@ -306,7 +306,7 @@ func (d *Domains) demoBackdated(ctx context.Context, o DemoOptions) error {
 		return err
 	}
 	n, err := d.versionCount(ctx)
-	o.Log("%d dated calls, learned between %s and %s; %d versions on record", len(calls),
+	o.Log("%d dated calls, learned between %s and %s, with %d versions on record", len(calls),
 		from.Format(time.DateOnly), at.Format(time.DateOnly), n)
 	return err
 }
