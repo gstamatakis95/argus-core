@@ -35,7 +35,7 @@ const (
 const cursorKey = "documents.cursor."
 
 // lockReads is the lock that Follow and what Learn writes take turns by, in this process or another. Learn asks the
-// model outside of it, so that a deletion never waits for a model.
+// model outside of it, to read, to verify and to tell names apart, so that a deletion never waits for a model.
 const lockReads = "doc_reads"
 
 // batch is how many changes are read at a time.
