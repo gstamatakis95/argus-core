@@ -114,6 +114,8 @@ func runTemporal(ctx context.Context, j *job) (M, error) {
 // runDates reads dated snippets, in the words of a call and in plain sentences.
 func runDates(ctx context.Context, j *job) (M, error) {
 	be := j.backend()
+	unusable := &pipeline.Unusable{}
+	unusable.Watch(be)
 	var results []any
 	for _, set := range []string{"natural", "plain"} {
 		r, err := evals.RunValidTime(ctx, j.env, be, set, j.log)
@@ -122,7 +124,9 @@ func runDates(ctx context.Context, j *job) (M, error) {
 		}
 		results = append(results, r)
 	}
-	return M{"backend": be.Name(), "results": results}, nil
+	res := M{"backend": be.Name(), "results": results}
+	unusable.Into(res)
+	return res, nil
 }
 
 // runReview runs the review-order experiment.

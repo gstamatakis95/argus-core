@@ -824,15 +824,15 @@
 ]
 },
 "redocred_score": {
-"p": 0.625,
+"p": 0.7143,
 "r": 0.625,
-"f1": 0.625,
+"f1": 0.6667,
 "tp": 5,
-"n_pred": 8,
+"n_pred": 7,
 "n_gold": 8,
 "n_docs": 2,
 "f1_ci95": [
-0.6,
+0.6667,
 0.6667
 ],
 "recall_per_relation": {
@@ -861,16 +861,6 @@
 "p": "P131",
 "o": [
 "Gammaland"
-],
-"arguments_found": true
-},
-{
-"doc": "redocred-dev-0",
-"kind": "fp",
-"s": "Gammaland",
-"p": "P150",
-"o": [
-"Beta County"
 ],
 "arguments_found": true
 }
@@ -1175,7 +1165,6 @@
 "r": 0.5,
 "f1": 0.4,
 "n_sentences": 1,
-"ontology_conformance": 1.0,
 "subject_hallucination": 0.3333,
 "object_hallucination": 0.3333,
 "errors_sample": [
@@ -1218,7 +1207,6 @@
 "r": 1.0,
 "f1": 0.8,
 "n_sentences": 1,
-"ontology_conformance": 1.0,
 "subject_hallucination": 0.3333,
 "object_hallucination": 0.3333,
 "errors_sample": [

@@ -176,6 +176,9 @@ func BuildTemporalWorld(seed, nAccounts int) ([]Call, []string, error) {
 	for _, e := range g.Data.Entities {
 		names[e.Cls] = append(names[e.Cls], e.Name)
 	}
+	if n := len(names["Feature"]); n < 2 {
+		return nil, nil, fmt.Errorf("the temporal world needs two features for each account, the gold set has %d", n)
+	}
 	accounts := names["Account"][:min(nAccounts, len(names["Account"]))]
 	w := &tworld{rng: pyrand.New(uint64(seed))}
 	for _, acc := range accounts {

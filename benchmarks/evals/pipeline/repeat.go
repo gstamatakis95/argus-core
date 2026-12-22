@@ -19,7 +19,7 @@ import (
 func (h *Harness) fresh(salt string) extraction.Backend {
 	be := h.Backend()
 	if r, ok := be.(extraction.Repeater); ok && salt != "" {
-		return r.Again(salt)
+		return h.unusable.Watch(r.Again(salt))
 	}
 	return be
 }

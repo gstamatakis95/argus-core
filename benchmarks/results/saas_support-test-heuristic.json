@@ -697,7 +697,7 @@
     "hallucination_split": {},
     "n_cited_spans": 229,
     "n_facts": 222,
-    "note": "exact on synthetic gold (span entailment is known) for facts whose property aligns to gold; facts of unaligned properties are counted in T1 and T2 precision, not here; production uses an NLI or LLM judge",
+    "note": "exact on synthetic gold (span entailment is known) for facts whose property aligns to gold; facts of unaligned properties are counted in T1 and T2 precision, not here, production uses an NLI or LLM judge",
     "provenance_precision": 1,
     "unjudged_facts_unaligned_property": 0
    },
@@ -1127,7 +1127,7 @@
   "b_cubed_f1": 1,
   "class_f1_fuzzy": 1,
   "cq_coverage": 0.8182,
-  "ece": 0.0233,
+  "ece": 0.0237,
   "ece_prior_no_review": 0.0781,
   "false_merge_rate": 0,
   "hallucination_rate": 0,
@@ -1305,7 +1305,7 @@
    "passed": true,
    "threshold": 0.05,
    "tier": "T5",
-   "value": 0.0233
+   "value": 0.0237
   },
   {
    "gate": "Precision of unflagged facts, Wilson 95% lower bound",
@@ -1716,7 +1716,7 @@
     "hallucination_split": {},
     "n_cited_spans": 228,
     "n_facts": 221,
-    "note": "exact on synthetic gold (span entailment is known) for facts whose property aligns to gold; facts of unaligned properties are counted in T1 and T2 precision, not here; production uses an NLI or LLM judge",
+    "note": "exact on synthetic gold (span entailment is known) for facts whose property aligns to gold; facts of unaligned properties are counted in T1 and T2 precision, not here, production uses an NLI or LLM judge",
     "provenance_precision": 1,
     "unjudged_facts_unaligned_property": 0
    },
@@ -2327,13 +2327,13 @@
      "bins": [
       {
        "accuracy": 1,
-       "confidence": 0.9767,
+       "confidence": 0.9763,
        "hi": 1,
        "lo": 0.9,
        "n": 267
       }
      ],
-     "ece": 0.0233
+     "ece": 0.0237
     },
     "curve": [
      {
@@ -2462,7 +2462,7 @@
   "batches": 5,
   "headline": {
    "ece_no_human": 0.1575,
-   "ece_with_review": 0.0233,
+   "ece_with_review": 0.0237,
    "edit_durability": 1,
    "instance_acceptance_rate": 1,
    "learning_curve_slope": 1.711,
@@ -2477,7 +2477,7 @@
    "wec_at_100_with_review": 2.34,
    "wec_per_10_schema_ops": 4.21
   },
-  "method": "oracle reviewer simulation over the real review API; weights are the tier 5 starting guesses",
+  "method": "oracle reviewer simulation over the real review API, weights are the tier 5 starting guesses",
   "weights": {
    "accept": 0,
    "add": 3,
@@ -2495,7 +2495,7 @@
  "stability": {
   "class_jaccard": 1,
   "edge_jaccard": 1,
-  "method": "gate: same train corpus, shuffled order, fresh model samples for runs after the first, label-level class and edge sets; subsample: 85% samples",
+  "method": "gate: same train corpus, shuffled order, fresh model samples for runs after the first, label-level class and edge sets, subsample: 85% samples",
   "run_sets": [
    {
     "classes": [
@@ -3035,7 +3035,7 @@
   "gates_passed": 21,
   "gates_total": 21,
   "hard_gates_passed": true,
-  "seconds": 30.3,
+  "seconds": 40.1,
   "usage": {
    "cache_hits": 0,
    "calls": 253,

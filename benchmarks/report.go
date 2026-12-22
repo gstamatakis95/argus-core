@@ -23,7 +23,8 @@ import (
 // move the wrong way before the run fails.
 const moved, slack = 0.001, 0.01
 
-// score is one figure of a suite: a gate when it has a threshold, else a headline number.
+// score is one figure of a suite: a gate when it has a threshold, else a headline number. NoValue is a gate that could
+// not be measured, which fails. LeftOut is one that a quick run does not measure on purpose, which does not.
 type score struct {
 	Name      string   `json:"name"`
 	Value     float64  `json:"value"`
@@ -33,6 +34,8 @@ type score struct {
 	Passed    bool     `json:"passed"`
 	Hard      bool     `json:"hard,omitempty"`
 	KnownFail bool     `json:"known_fail,omitempty"`
+	NoValue   bool     `json:"no_value,omitempty"`
+	LeftOut   bool     `json:"left_out,omitempty"`
 	Change    string   `json:"change,omitempty"`
 }
 
@@ -62,7 +65,8 @@ type record struct {
 	Suites     []*outcome `json:"suites"`
 }
 
-// scoresOf reads the gates of a plain result, or its headline numbers when it has none.
+// scoresOf reads the gates of a plain result, or its headline numbers when it has none, and how many answers of a
+// model could not be used.
 func scoresOf(raw M) []score {
 	var out []score
 	for _, g := range evals.ReadGates(raw) {
@@ -71,7 +75,7 @@ func scoresOf(raw M) []score {
 			name += " " + m
 		}
 		out = append(out, score{Name: name, Value: g.GetValue(), Op: g.GetOp(), Threshold: g.GetThreshold(),
-			Passed: g.GetPassed(), Hard: g.GetHard()})
+			Passed: g.GetPassed(), Hard: g.GetHard(), NoValue: g.NoValue, LeftOut: g.LeftOut})
 	}
 	if h, ok := raw["headline"].(M); ok && out == nil {
 		out = headline("", h)
@@ -79,15 +83,26 @@ func scoresOf(raw M) []score {
 	if sets, ok := raw["results"].([]any); ok && out == nil {
 		out = accuracies(sets)
 	}
+	if n, ok := raw["failure_count"].(float64); ok {
+		out = append(out, score{Name: "Unusable model answers", Value: n, Op: "<=", Passed: n == 0})
+	}
 	return out
 }
 
-// accuracies lists how well each set of dated snippets was read by the model, and by what population does.
+// accuracies lists how well each set of dated snippets was read by the model, and by what population does. Accuracy is
+// over the statements a fact was read for, so the share of those among all statements is a score of its own.
 func accuracies(sets []any) []score {
 	var out []score
 	for _, x := range sets {
 		set, _ := x.(M)
 		readers, _ := set["readers"].(M)
+		scored, _ := set["scored"].(float64)
+		if n, _ := set["statements"].(float64); n > 0 {
+			out = append(out, score{
+				Name: fmt.Sprintf("%v coverage, statements with a fact", set["set"]), Value: scored / n, Op: ">=",
+				Passed: true,
+			})
+		}
 		for _, r := range []string{"model", "pipeline_default"} {
 			if of, ok := readers[r].(M); ok {
 				v, _ := of["accuracy"].(float64)
@@ -122,27 +137,63 @@ func headline(prefix string, h M) []score {
 	return out
 }
 
-// compare marks each score as better or worse than the baseline's, and a failure the baseline has too as known. It
-// tells whether nothing got worse by more than the slack and no new gate fails.
-func compare(got, base []score) bool {
-	was := map[string]score{}
+// compare marks each score as better or worse than the baseline's, and a failure the baseline has too as known. A score
+// of the baseline that the run lacks is added without a value. It tells whether nothing got worse by more than the
+// slack, no new gate fails and nothing that was measured before went missing.
+func compare(got, base []score) ([]score, bool) {
+	was, seen := map[string]score{}, map[string]bool{}
 	for _, b := range base {
 		was[b.Name] = b
 	}
 	ok := true
 	for i := range got {
 		g := &got[i]
-		b, had := was[g.Name]
-		if had {
-			g.Baseline = &b.Value
-			by := gain(g.Op, g.Value, b.Value)
-			g.Change = word(by)
-			ok = ok && by >= -slack
+		seen[g.Name] = true
+		if g.LeftOut {
+			continue
 		}
-		g.KnownFail = !g.Passed && !g.Hard && had && !b.Passed
-		ok = ok && (g.Passed || g.KnownFail)
+		b, had := was[g.Name]
+		ok = g.judge(b, had) && ok
 	}
-	return ok
+	for _, b := range base {
+		if !seen[b.Name] && !b.LeftOut {
+			lost := score{Name: b.Name, Op: b.Op, Threshold: b.Threshold, Hard: b.Hard, NoValue: true}
+			ok = lost.judge(b, true) && ok
+			got = append(got, lost)
+		}
+	}
+	return got, ok
+}
+
+// judge compares one score with the baseline's, if that had it, and tells whether the run may pass with it. A gate that
+// lost its value is never a known failure.
+func (s *score) judge(b score, had bool) bool {
+	kept := true
+	if had {
+		kept = s.move(b)
+	}
+	s.KnownFail = !s.Passed && !s.Hard && had && !b.Passed && (!s.NoValue || b.NoValue)
+	return kept && (s.Passed || s.KnownFail)
+}
+
+// move notes the baseline's value and which way this one went from it, and tells whether it did not get worse by more
+// than the slack.
+func (s *score) move(b score) bool {
+	if !b.NoValue {
+		s.Baseline = &b.Value
+	}
+	switch {
+	case s.NoValue && b.NoValue:
+	case s.NoValue:
+		s.Change = "worse"
+	case b.NoValue:
+		s.Change = "better"
+	default:
+		by := gain(s.Op, s.Value, b.Value)
+		s.Change = word(by)
+		return by >= -slack
+	}
+	return !s.NoValue || b.NoValue
 }
 
 // gain is how far a value moved the right way, given which side of a threshold is good, as a share of the old value
@@ -171,13 +222,21 @@ func num(v float64) string {
 	return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.3f", v), "0"), ".")
 }
 
+// figure prints the value, or says that there is none.
+func (s *score) figure() string {
+	if s.NoValue {
+		return "no value"
+	}
+	return num(s.Value)
+}
+
 // line describes one score that moved or fails.
 func (s *score) line() string {
-	out := num(s.Value)
+	out := s.figure()
 	if s.Baseline != nil {
 		out += ", baseline " + num(*s.Baseline)
 	}
-	if !s.Passed {
+	if !s.Passed && s.Op != "" {
 		out += fmt.Sprintf(", needs %s %s", s.Op, num(s.Threshold))
 	}
 	return s.Name + ": " + out
@@ -196,11 +255,22 @@ func (o *outcome) moves() (better, worse int) {
 	return better, worse
 }
 
+// leftOut names the gates a quick run did not measure.
+func (o *outcome) leftOut() []string {
+	var out []string
+	for _, s := range o.Scores {
+		if s.LeftOut {
+			out = append(out, s.Name)
+		}
+	}
+	return out
+}
+
 // tally is the counts of one suite's row.
 func (o *outcome) tally() (string, string) {
 	pass := 0
 	for _, s := range o.Scores {
-		if s.Passed {
+		if s.Passed && !s.LeftOut {
 			pass++
 		}
 	}
@@ -212,7 +282,7 @@ func (o *outcome) tally() (string, string) {
 			against = fmt.Sprintf("%d better, %d worse", better, worse)
 		}
 	}
-	return fmt.Sprintf("%d of %d", pass, len(o.Scores)), against
+	return fmt.Sprintf("%d of %d", pass, len(o.Scores)-len(o.leftOut())), against
 }
 
 // print writes the report: a table, then only the scores that fail or moved.
@@ -229,26 +299,36 @@ func (r *record) print(w io.Writer, all bool) {
 	}
 	_ = tw.Flush()
 	for _, o := range r.Suites {
-		for _, s := range o.Scores {
-			word := s.Change
-			switch {
-			case s.KnownFail:
-				word = strings.TrimSpace("known failure " + word)
-			case !s.Passed:
-				word = strings.TrimSpace("FAIL " + word)
-			case word == "" && all:
-				word = "same"
-			}
-			if word != "" {
-				_, _ = fmt.Fprintf(w, "  %s %s: %s\n", word, o.Suite, s.line())
-			}
-		}
+		o.printScores(w, all)
 	}
 	_, _ = fmt.Fprintf(w, "\n%s in %.1fs", map[bool]string{true: "OK", false: "FAILED"}[r.OK], r.Seconds)
-	if r.Reader == "model" {
+	if r.Reader != rulesReader {
 		_, _ = fmt.Fprintf(w, ", $%.2f spent, %d answers from disk", r.CostUSD, r.Replayed)
 	}
 	_, _ = fmt.Fprintln(w)
+}
+
+// printScores writes the scores of one suite that fail or moved, or all of them, and names the gates left out.
+func (o *outcome) printScores(w io.Writer, all bool) {
+	for _, s := range o.Scores {
+		word := s.Change
+		switch {
+		case s.LeftOut:
+			word = ""
+		case s.KnownFail:
+			word = strings.TrimSpace("known failure " + word)
+		case !s.Passed:
+			word = strings.TrimSpace("FAIL " + word)
+		case word == "" && all:
+			word = "same"
+		}
+		if word != "" {
+			_, _ = fmt.Fprintf(w, "  %s %s: %s\n", word, o.Suite, s.line())
+		}
+	}
+	if names := o.leftOut(); len(names) > 0 {
+		_, _ = fmt.Fprintf(w, "  not measured by a quick run %s: %s\n", o.Suite, strings.Join(names, " | "))
+	}
 }
 
 // firstLine cuts a message at its first line.

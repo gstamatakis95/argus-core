@@ -267,10 +267,7 @@ func RunKnowledge(ctx context.Context, pe *pipeline.Env) (M, error) {
 	if err != nil {
 		return nil, err
 	}
-	m["undo_exact"] = 0.0
-	if linkOK && undone {
-		m["undo_exact"] = 1.0
-	}
+	m["undo_exact"] = undoExact(undone, linkOK)
 	if err := w.summaries(m); err != nil {
 		return nil, err
 	}
@@ -280,18 +277,38 @@ func RunKnowledge(ctx context.Context, pe *pipeline.Env) (M, error) {
 	return knowledgeResult(m, res, con), nil
 }
 
-// knowledgeResult checks the gates and assembles the result.
+// check is something that was tried and whether it came out right. A check that had nothing to try is neither.
+type check struct{ tried, ok bool }
+
+// undoExact is 1 when undoing merges and undoing a retirement both restored the state, 0 when one did not, and nothing
+// when there was none of either to undo.
+func undoExact(checks ...check) any {
+	all := true
+	for _, c := range checks {
+		if c.tried && !c.ok {
+			return 0.0
+		}
+		all = all && c.tried
+	}
+	if !all {
+		return nil
+	}
+	return 1.0
+}
+
+// knowledgeResult checks the gates and assembles the result. A gate without a value fails.
 func knowledgeResult(m M, res, con map[string]int) M {
 	gates := []M{}
 	passed, hard := 0, true
 	for _, g := range kgates {
-		v, _ := num(m[g.key])
+		v, has := num(m[g.key])
 		var thr float64
 		_, _ = fmt.Sscan(g.thr, &thr)
 		ok := v >= thr
 		if g.cmp == "<=" {
 			ok = v <= thr
 		}
+		ok = ok && has
 		passed += b2i(ok)
 		hard = hard && (ok || !g.hard)
 		gates = append(gates, M{"gate": g.name, "key": g.key, "value": m[g.key], "threshold": g.cmp + " " + g.thr,
@@ -309,6 +326,14 @@ func b2i(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+// precision is round(a / b, 4), or nothing when b is zero: a pass that did nothing was not right about anything.
+func precision(a, b int) any {
+	if b == 0 {
+		return nil
+	}
+	return share(a, b, 0)
 }
 
 // share is round(a / b, 4), or the default when b is zero.
@@ -397,10 +422,10 @@ func scorePairs(m M, merged, suggested map[[2]string]bool, same func([2]string) 
 	}
 	found := count(trueDup, func(p [2]string) bool { return merged[p] || suggested[p] })
 	m["merges"], m["suggestions"] = len(merged), len(suggested)
-	m["merge_precision"] = share(count(merged, same), len(merged), 1.0)
+	m["merge_precision"] = precision(count(merged, same), len(merged))
 	m["merge_recall_strong"] = share(strongHit, strong, 0)
 	m["duplicate_recall"] = share(found, len(trueDup), 0)
-	m["suggestion_precision"] = share(count(suggested, same), len(suggested), 1.0)
+	m["suggestion_precision"] = precision(count(suggested, same), len(suggested))
 	m["apart_respected"] = metrics.Round(1-float64(count(apart, func(p [2]string) bool { return merged[p] }))/
 		float64(len(apart)), 4)
 	m["wrong_merges"] = sortedPairs(merged, func(p [2]string) bool { return !same(p) })
@@ -410,40 +435,41 @@ func scorePairs(m M, merged, suggested map[[2]string]bool, same func([2]string) 
 
 // undoMerges builds the scenario again, merges, undoes every merge newest first and checks the state is the one
 // before and that the pairs stay apart afterwards. Without merges there is nothing to check.
-func undoMerges(ctx context.Context, d db.DB, any bool) (bool, error) {
+func undoMerges(ctx context.Context, d db.DB, any bool) (check, error) {
+	var none check
 	if !any {
-		return true, nil
+		return none, nil
 	}
 	w, err := buildScenario(ctx, d)
 	if err != nil {
-		return false, err
+		return none, err
 	}
 	base, err := w.snapshot(true)
 	if err != nil {
-		return false, err
+		return none, err
 	}
 	if _, err := w.k.Resolve(w.ctx); err != nil {
-		return false, err
+		return none, err
 	}
 	ms, err := w.k.Merges(w.ctx, "applied")
 	if err != nil {
-		return false, err
+		return none, err
 	}
 	sort.SliceStable(ms, func(i, j int) bool { return store.Str(ms[i], "created_at") > store.Str(ms[j], "created_at") })
 	for _, x := range ms {
 		if _, _, err := w.k.UndoMerge(w.ctx, store.Str(x, "id"), "eval"); err != nil {
-			return false, err
+			return none, err
 		}
 	}
 	got, err := w.snapshot(true)
 	if err != nil {
-		return false, err
+		return none, err
 	}
 	again, err := w.k.Resolve(w.ctx)
 	if err != nil {
-		return false, err
+		return none, err
 	}
-	return got == base && again["merged"] == 0, nil
+	return check{tried: true, ok: got == base && again["merged"] == 0}, nil
 }
 
 // contradictions runs contradiction handling and scores what was retired and asked about.
@@ -507,7 +533,7 @@ func scoreRetired(m M, rows map[string]store.Row, asks map[string]bool, ids []st
 		askHit += b2i(wantAsk[id])
 	}
 	m["retired"], m["asked"] = retired, len(asks)
-	m["retire_precision"] = share(hit, retired, 1.0)
+	m["retire_precision"] = precision(hit, retired)
 	m["retire_recall"] = share(hit, len(should), 0)
 	m["retire_date_accuracy"] = share(dateOK, max(1, hit), 0)
 	m["ask_recall"] = share(askHit, len(wantAsk), 0)
@@ -516,32 +542,33 @@ func scoreRetired(m M, rows map[string]store.Row, asks map[string]bool, ids []st
 }
 
 // undoLink undoes the first retirement, checks the fact is current again and stays so on the next run, then
-// retires it again so the summaries see the scenario as it was.
-func (w *kworld) undoLink() (bool, error) {
+// retires it again so the summaries see the scenario as it was. Without retirements there is nothing to check.
+func (w *kworld) undoLink() (check, error) {
+	var none check
 	links, err := w.k.Links(w.ctx, "", "applied")
 	if err != nil || len(links) == 0 {
-		return true, err
+		return none, err
 	}
 	l := links[0]
 	if _, err := w.k.UndoLink(w.ctx, store.Str(l, "id"), "eval"); err != nil {
-		return false, err
+		return none, err
 	}
 	b := store.Str(l, "b_id")
 	a, err := w.k.Store().Get(w.ctx, knowledge.Assertions, b)
 	if err != nil {
-		return false, err
+		return none, err
 	}
 	ok := store.Str(a, "status") == "committed" && store.Str(a, "valid_to") == ""
 	if _, err := w.k.Contradictions(w.ctx, nil); err != nil {
-		return false, err
+		return none, err
 	}
 	if a, err = w.k.Store().Get(w.ctx, knowledge.Assertions, b); err != nil {
-		return false, err
+		return none, err
 	}
 	ok = ok && store.Str(a, "status") == "committed"
 	hctx := w.k.Store().Acting(w.ctx, "human", "eval", store.Str(l, "reason"), false)
 	_, err = w.k.CloseValid(hctx, b, store.Str(l, "ended_at"), store.Str(l, "reason"), store.Str(l, "a_id"))
-	return ok, err
+	return check{tried: true, ok: ok}, err
 }
 
 // summaries writes the summaries and scores support, coverage and the dropping of invented sentences.
@@ -601,8 +628,9 @@ func (w *kworld) coverage(cited map[string]map[string]bool) (int, int, error) {
 	return covered, live, nil
 }
 
-// inventing builds one summary with a backend that invents sentences: how many got in, how many were dropped.
-func (w *kworld) inventing(cur []store.Row) (int, int, error) {
+// inventing builds one summary with a backend that invents sentences: how many got in, how many were dropped. Without
+// an entity that has two facts nothing is built, and the first is nothing.
+func (w *kworld) inventing(cur []store.Row) (any, int, error) {
 	var some string
 	for _, r := range cur {
 		if store.Int(r, "fact_count") >= 2 {
@@ -611,7 +639,7 @@ func (w *kworld) inventing(cur []store.Row) (int, int, error) {
 		}
 	}
 	if some == "" {
-		return 0, 0, nil
+		return nil, 0, nil
 	}
 	k, err := w.open(inventing{})
 	if err != nil {
@@ -709,8 +737,11 @@ func KnowledgeMarkdown(res M) string {
 	return strings.Join(out, "\n")
 }
 
-// pyNum renders a number as Python's str does (1.0, not 1).
+// pyNum renders a number as Python's str does (1.0, not 1), and a missing one as n/a.
 func pyNum(v any) string {
+	if v == nil {
+		return "n/a"
+	}
 	if f, ok := v.(float64); ok && f == float64(int64(f)) {
 		return fmt.Sprintf("%.1f", f)
 	}

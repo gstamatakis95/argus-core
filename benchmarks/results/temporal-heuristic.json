@@ -21,6 +21,7 @@
  },
  "documents": 80,
  "duplicates": {
+  "accounts": 2,
   "evidence_after": 78,
   "evidence_before": 78,
   "left_after_merge": 0,

@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -21,10 +20,9 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
-// today is the date now.
-func today() string {
-	return time.Now().UTC().Format("2006-01-02")
-}
+// evalDay is the day on which an evaluation asks what holds. It is fixed, after every document of the gold sets, so
+// that a score does not depend on the day of the run.
+const evalDay = "2026-12-31"
 
 // abox is a world as the registry's ABox port.
 type abox struct {
@@ -167,9 +165,9 @@ func (a abox) factChecks(st *aboxState, o *registry.Ontology, r store.Row) ([]re
 	return vs, nil
 }
 
-// noteCurrent records the value of a fact that holds today, for the cardinality check.
+// noteCurrent records the value of a fact that holds on evalDay, for the cardinality check.
 func (st *aboxState) noteCurrent(r store.Row, pid string) {
-	if store.Str(r, "assertion_status") != "asserted" || !holdsNow(r) || store.Str(r, "valid_from") > today() {
+	if store.Str(r, "assertion_status") != "asserted" || !holdsNow(r) || store.Str(r, "valid_from") > evalDay {
 		return
 	}
 	k := [2]string{store.Str(r, "subject_id"), pid}

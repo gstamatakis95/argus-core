@@ -43,12 +43,15 @@ type options struct {
 	algos                     []string
 }
 
+// rulesReader is how the committed files name the reader that asks no model.
+const rulesReader = "heuristic"
+
 // reader names what reads the documents, as the committed files do.
 func (o *options) reader() string {
 	if o.model {
 		return "claude"
 	}
-	return "heuristic"
+	return rulesReader
 }
 
 // publicSplit is the split of the public benchmarks: test only when it was asked for, since that is the reported one.

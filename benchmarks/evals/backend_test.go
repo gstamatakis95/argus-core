@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
+	"github.com/gstamatakis95/argus-core/benchmarks/replay"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
@@ -39,6 +40,81 @@ func TestModelBackend(t *testing.T) {
 	}
 	if first.Usage().CostUSD != 0.5 || m.Again("").Usage().Calls != 0 || gen.budgets[0] != 1.5 {
 		t.Errorf("usage %+v, next run %+v, budgets %v", first.Usage(), m.Again("").Usage(), gen.budgets)
+	}
+}
+
+// sampler answers every request with an empty object and remembers for which step and sample each was.
+type sampler struct {
+	mu    sync.Mutex
+	asked []string
+}
+
+// Generate records the call, and refuses the judge.
+func (g *sampler) Generate(ctx context.Context, r *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	step := r.GetContext().GetStep()
+	g.asked = append(g.asked, step+":"+replay.Sample(ctx))
+	if step == "judge" {
+		return &gatewayv1.GenerateResponse{StopReason: "refusal"}, nil
+	}
+	return &gatewayv1.GenerateResponse{StopReason: "end_turn", Content: []*gatewayv1.ContentPart{{
+		Part: &gatewayv1.ContentPart_Text{Text: "{}"}}}}, nil
+}
+
+// TestSamplesAreNamed asks for a second reading and a second vote of a salted run. Each request says which it is, only
+// the reading of chunks depends on the reading, and what is asked of the first run has no name.
+func TestSamplesAreNamed(t *testing.T) {
+	ctx, gen := context.Background(), &sampler{}
+	m, err := ModelBackend(ctx, gen, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, be := range []extraction.Backend{m, m.Again("seed1").(extraction.Viewer).ForView(2)} {
+		if _, err := be.Extract(ctx, extraction.Chunk{Text: "Acme uses Exports."}, &extraction.SchemaView{},
+			nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := be.Verify(ctx, &extraction.RawFact{}, "x"); err != nil {
+			t.Fatal(err)
+		}
+		for i := range 2 {
+			if _, err := be.(extraction.Consolidator).CanonTypes(ctx, []extraction.TypeWord{{Label: "a", Key: "a"}},
+				i); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	slices.Sort(gen.asked)
+	want := []string{"canon_types:", "canon_types:#s1", "canon_types:seed1", "canon_types:seed1#s1", "extract:",
+		"extract:seed1#v2", "verify:", "verify:seed1"}
+	if got := slices.Compact(gen.asked); !slices.Equal(got, want) {
+		t.Errorf("asked %v, want %v", got, want)
+	}
+}
+
+// TestUnusableAnswersOfAHarness counts the refusals of every backend a harness made, and none for the rules.
+func TestUnusableAnswersOfAHarness(t *testing.T) {
+	ctx := context.Background()
+	m, err := ModelBackend(ctx, &sampler{}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, unusable := (&pipeline.Harness{Backend: func() extraction.Backend { return m.Again("") }}).Watched()
+	for range 2 {
+		if _, _, err := h.Backend().(extraction.Judge).JudgeEntailment(ctx, &extraction.RawFact{}, "x"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res := M{}
+	if unusable.Into(res); res["failure_count"] != 2 {
+		t.Errorf("refusals %v", res)
+	}
+	h, unusable = (&pipeline.Harness{Backend: Rules}).Watched()
+	h.Backend()
+	res = M{}
+	if unusable.Into(res); len(res) != 0 {
+		t.Errorf("the rules told %v", res)
 	}
 }
 

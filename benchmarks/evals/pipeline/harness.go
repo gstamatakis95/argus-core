@@ -26,6 +26,8 @@ type Harness struct {
 	Ctx     context.Context
 	Backend BackendFactory
 	Cfg     Config
+	// unusable collects the answers that the backends of these settings could not use, nil when nobody asks for them.
+	unusable *Unusable
 }
 
 // accept accepts a discovery change set unreviewed (the no-human setting).

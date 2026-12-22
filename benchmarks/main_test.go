@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -59,12 +60,106 @@ func TestCompare(t *testing.T) {
 			{Name: "f1", Value: c.f1, Op: ">=", Passed: true},
 			{Name: "ece", Value: c.ece, Op: "<=", Threshold: 0.05},
 		}
-		if ok := compare(got, base); ok != c.ok || got[0].Change+" "+got[1].Change != c.words || !got[1].KnownFail {
+		if _, ok := compare(got, base); ok != c.ok || got[0].Change+" "+got[1].Change != c.words || !got[1].KnownFail {
 			t.Errorf("%v: ok %v, %+v", c, ok, got)
 		}
 	}
-	if compare([]score{{Name: "new", Op: ">=", Threshold: 1}}, nil) {
+	if _, ok := compare([]score{{Name: "new", Op: ">=", Threshold: 1}}, nil); ok {
 		t.Error("a failing gate without a baseline passed")
+	}
+}
+
+// gate is a gate of a plain result, with a value or nil.
+func gate(name, kind string, value, passed any) M {
+	return M{"gate": name, "kind": kind, "value": value, "op": ">=", "threshold": 0.9, "passed": passed}
+}
+
+// TestAGateThatIsNotMeasuredFails loses the value of a gate, a whole gate and every gate of a suite that the baseline
+// has, and lets pass what the baseline could not measure either and what a quick run leaves out on purpose.
+func TestAGateThatIsNotMeasuredFails(t *testing.T) {
+	base := M{"gates": []any{gate("hard one", "hard", 0.99, true), gate("soft one", "floor", 0.5, false)}}
+	skipped := gate("hard one", "hard", nil, nil)
+	skipped["left_out"] = true
+	for _, c := range []struct {
+		name       string
+		got, base  M
+		ok         bool
+		pass, says string
+	}{
+		{"the same", base, base, true, "1 of 2", "known failure s: soft one: 0.5, baseline 0.5, needs >= 0.9"},
+		{"a hard gate without a value", M{"gates": []any{gate("hard one", "hard", nil, nil), gate("soft one", "floor",
+			0.5, false)}}, base, false, "0 of 2", "FAIL worse s: hard one: no value, baseline 0.99, needs >= 0.9"},
+		{"a known failure without a value", M{"gates": []any{gate("hard one", "hard", 0.99, true), gate("soft one",
+			"floor", nil, false)}}, base, false, "1 of 2", "FAIL worse s: soft one: no value, baseline 0.5"},
+		{"a gate that is gone", M{"gates": []any{gate("soft one", "floor", 0.5, false)}}, base, false, "0 of 2",
+			"FAIL worse s: hard one: no value, baseline 0.99"},
+		{"no scores at all", M{"gates": []any{}}, base, false, "0 of 2", "FAIL worse s: hard one: no value"},
+		{"a headline number that is gone", M{"headline": M{"f1": nil}}, M{"headline": M{"f1": 0.5}}, false, "0 of 1",
+			"FAIL worse s: f1: no value, baseline 0.5"},
+		{"never measured", M{"gates": []any{gate("soft one", "floor", nil, false)}}, M{"gates": []any{gate("soft one",
+			"floor", nil, false)}}, true, "0 of 1", "known failure s: soft one: no value"},
+		{"measured for the first time", M{"gates": []any{gate("soft one", "floor", 0.95, true)}},
+			M{"gates": []any{gate("soft one", "floor", nil, false)}}, true, "1 of 1", "better s: soft one: 0.95"},
+		{"left out by a quick run", M{"gates": []any{skipped, gate("soft one", "floor", 0.5, false)}}, base, true,
+			"0 of 1", "not measured by a quick run s: hard one"},
+	} {
+		x := &outcome{Suite: "s"}
+		x.Scores, x.OK = compare(scoresOf(c.got), scoresOf(c.base))
+		var b bytes.Buffer
+		x.printScores(&b, false)
+		if pass, _ := x.tally(); x.OK != c.ok || pass != c.pass || !strings.Contains(b.String(), c.says) {
+			t.Errorf("%s: ok %v, %s\n%s", c.name, x.OK, pass, b.String())
+		}
+	}
+}
+
+// TestOtherScores fails a model that reads few statements and gets those right, and a rise of unusable answers.
+func TestOtherScores(t *testing.T) {
+	dates := func(scored, unusable float64) M {
+		return M{"failure_count": unusable, "results": []any{M{"set": "plain", "statements": 100.0, "scored": scored,
+			"readers": M{"model": M{"accuracy": 1.0}}}}}
+	}
+	for _, c := range []struct {
+		scored, unusable, before float64
+		ok                       bool
+	}{{90, 0, 0, true}, {1, 0, 0, false}, {90, 1, 0, false}, {90, 2, 2, true}, {90, 3, 2, false}} {
+		got, ok := compare(scoresOf(dates(c.scored, c.unusable)), scoresOf(dates(90, c.before)))
+		if ok != c.ok {
+			t.Errorf("%+v: ok %v, %+v", c, ok, got)
+		}
+	}
+}
+
+// TestABrokenBaselineIsAnError compares with nothing when there is no committed result, and refuses one it cannot read.
+func TestABrokenBaselineIsAnError(t *testing.T) {
+	dir := t.TempDir()
+	if _, had, err := committed(filepath.Join(dir, "none.json")); had || err != nil {
+		t.Fatalf("a missing file: %v %v", had, err)
+	}
+	s := &suite{name: "s", baseline: fixed("b.json"), run: func(context.Context, *job) (M, error) {
+		return M{"headline": M{"f1": 0.5}}, nil
+	}}
+	for text, ok := range map[string]bool{`{"headline": {"f1": 0.5}}`: true, `{"headline": {"f1": 0.9}}`: false,
+		"<<<<<<< HEAD\n{}": false} {
+		if err := os.WriteFile(filepath.Join(dir, "b.json"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		x := runOne(context.Background(), &options{results: dir}, s, nil, nil, io.Discard)
+		if x.OK != ok || (x.Error != "") != strings.HasPrefix(text, "<") {
+			t.Errorf("%s: %+v", text, x)
+		}
+	}
+}
+
+// TestAModelRunSaysWhatItCost prints the spend of a run that asked a model, and none for the rules.
+func TestAModelRunSaysWhatItCost(t *testing.T) {
+	for _, model := range []bool{true, false} {
+		r := &record{Reader: (&options{model: model}).reader(), OK: true, CostUSD: 1.5, Replayed: 3}
+		var b bytes.Buffer
+		r.print(&b, false)
+		if strings.Contains(b.String(), "$1.50 spent, 3 answers from disk") != model {
+			t.Errorf("model %v: %s", model, b.String())
+		}
 	}
 }
 

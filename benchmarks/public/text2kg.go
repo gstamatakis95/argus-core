@@ -1,7 +1,8 @@
 // Text2KGBench, DBpedia-WebNLG part (Mihindukulasooriya et al., ISWC 2023): ontology-driven triple extraction from
 // sentences, 19 small ontologies with complete gold triples per sentence. Licence: benchmark CC BY 4.0, its WebNLG
 // source CC BY-NC-SA 4.0. Scored as in the benchmark: triples compared as normalised strings, P, R and F1 per
-// sentence averaged per ontology, then over ontologies, plus ontology conformance and argument hallucination.
+// sentence averaged per ontology, then over ontologies, plus argument hallucination. The benchmark's ontology
+// conformance is left out: only facts on its own relations are read back, so it would be 1 whatever the model said.
 
 package public
 
@@ -262,7 +263,7 @@ func ScoreText2KG(preds Preds, gold []SentTriples, relaxed bool) M {
 	}
 	n := float64(max(1, len(gold)))
 	return M{"p": metrics.Round(ps/n, 4), "r": metrics.Round(rs/n, 4), "f1": metrics.Round(fs/n, 4),
-		"n_sentences": len(gold), "ontology_conformance": optRatio(tot.pred, tot.pred),
+		"n_sentences":           len(gold),
 		"subject_hallucination": optRatio(tot.sHall, tot.pred), "object_hallucination": optRatio(tot.oHall, tot.pred),
 		"errors_sample": errs}
 }
