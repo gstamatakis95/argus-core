@@ -40,8 +40,7 @@ type view struct {
 
 // open reads the ontology and the added statements of a scope at a point.
 func (s *Service) open(ctx context.Context, sc scope.Scope, at *commonv1.TimePoint) (*view, error) {
-	msg := &commonv1.Scope{Tenant: sc.Tenant, Namespace: sc.Namespace}
-	o, err := s.Registry.GetOntology(ctx, connect.NewRequest(&registryv1.GetOntologyRequest{Scope: msg, At: at}))
+	o, err := s.ontology(ctx, sc, at)
 	if err != nil {
 		return nil, err
 	}
@@ -49,9 +48,25 @@ func (s *Service) open(ctx context.Context, sc scope.Scope, at *commonv1.TimePoi
 	if err != nil {
 		return nil, err
 	}
-	v := &view{s: s, sc: sc, at: at, names: newNames(o.Msg.GetOntology()), onto: o.Msg.GetOntology(),
-		seen: map[string]bool{}}
-	v.sts = append(engine.Axioms(), ontologyStatements(o.Msg.GetOntology())...)
+	return s.viewFrom(sc, at, o, added)
+}
+
+// ontology reads the ontology of a scope at a point.
+func (s *Service) ontology(ctx context.Context, sc scope.Scope, at *commonv1.TimePoint) (*registryv1.Ontology,
+	error) {
+	r, err := s.Registry.GetOntology(ctx, connect.NewRequest(&registryv1.GetOntologyRequest{Scope: scopeMsg(sc),
+		At: at}))
+	if err != nil {
+		return nil, err
+	}
+	return r.Msg.GetOntology(), nil
+}
+
+// viewFrom makes a view of an ontology and the added statements that hold with it.
+func (s *Service) viewFrom(sc scope.Scope, at *commonv1.TimePoint, o *registryv1.Ontology,
+	added []*reasonerv1.Statement) (*view, error) {
+	v := &view{s: s, sc: sc, at: at, names: newNames(o), onto: o, seen: map[string]bool{}}
+	v.sts = append(engine.Axioms(), ontologyStatements(o)...)
 	v.sts = append(v.sts, added...)
 	for _, st := range added {
 		if err := v.learn(st); err != nil {
@@ -186,7 +201,12 @@ func (v *view) extra(id string, st *reasonerv1.Statement) {
 
 // scope is the view's scope as a message.
 func (v *view) scope() *commonv1.Scope {
-	return &commonv1.Scope{Tenant: v.sc.Tenant, Namespace: v.sc.Namespace}
+	return scopeMsg(v.sc)
+}
+
+// scopeMsg is a scope as a message.
+func scopeMsg(sc scope.Scope) *commonv1.Scope {
+	return &commonv1.Scope{Tenant: sc.Tenant, Namespace: sc.Namespace}
 }
 
 // entity finds an entity by id, or by its exact name or alias when only one has it.

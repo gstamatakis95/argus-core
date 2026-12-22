@@ -27,6 +27,7 @@ type Gateway struct {
 	hooks     []Hook
 	routes    Routes
 	routeFn   RouteFunc
+	priceFn   PriceFunc
 	maxTries  int
 }
 
@@ -54,6 +55,16 @@ func (s *Gateway) RouteWith(fn RouteFunc) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.routeFn = fn
+}
+
+// PriceFunc fills in the cost of a usage at the price of a model, and leaves it when the model is not known.
+type PriceFunc func(model string, u *gatewayv1.Usage)
+
+// PriceWith installs the prices for usage that the gateway estimates itself. Providers price what they report.
+func (s *Gateway) PriceWith(fn PriceFunc) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.priceFn = fn
 }
 
 // Generate answers a chat request.
@@ -231,11 +242,11 @@ func (s *Gateway) after(ctx context.Context, call *Call) error {
 			return err
 		}
 	}
-	return s.record(ctx, call)
+	return s.answered(ctx, call)
 }
 
-// record runs the AfterResponse hooks.
-func (s *Gateway) record(ctx context.Context, call *Call) error {
+// answered runs the AfterResponse hooks.
+func (s *Gateway) answered(ctx context.Context, call *Call) error {
 	for _, h := range s.chain() {
 		if a, ok := h.(AfterResponse); ok {
 			if err := a.AfterResponse(ctx, call); err != nil {

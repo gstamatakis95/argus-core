@@ -86,10 +86,9 @@ func (p *Provider) Stream(ctx context.Context, req *gatewayv1.GenerateRequest, e
 		err = emitToolUses(resp, emit)
 	}
 	if err != nil {
-		adapter.EmitInterrupted(req, resp, acc.uncounted(), func(u *gatewayv1.Usage) {
+		return adapter.BrokenStream(req, resp.GetUsage(), acc.uncounted(), func(u *gatewayv1.Usage) {
 			p.cfg.Prices.Cost(resp.GetModel(), u, false)
-		}, emit)
-		return err
+		}, err)
 	}
 	return emit(&gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_Done{Done: resp}})
 }

@@ -1,4 +1,4 @@
-// The hook chain. A hook implements any of the four hook interfaces, the service calls them in registration order.
+// The hook chain. A hook implements any of the hook interfaces, the service calls them in registration order.
 
 package llmgateway
 
@@ -36,10 +36,16 @@ type BeforeRequest interface {
 	BeforeRequest(ctx context.Context, call *Call) error
 }
 
-// AfterResponse runs after a successful answer. It also runs after a stream that broke off once it had produced
-// something, which costs money too: the call then has its error, and the usage as far as it is known.
+// AfterResponse runs after a successful answer.
 type AfterResponse interface {
 	AfterResponse(ctx context.Context, call *Call) error
+}
+
+// AfterBrokenStream runs after a stream that broke off once the provider had started to work, which costs money too.
+// The call has its error and no response, and its usage as far as it is known, with an estimate for the rest. OnError
+// runs after it, as for every failure.
+type AfterBrokenStream interface {
+	AfterBrokenStream(ctx context.Context, call *Call) error
 }
 
 // OnToolCall runs for each tool use in an answer. An error refuses the tool use, and the call fails.

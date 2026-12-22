@@ -458,3 +458,103 @@ func TestABrokenStreamCostsMoney(t *testing.T) {
 		t.Fatalf("recorded %+v", got)
 	}
 }
+
+// cutter is a plug-in's provider whose streams break off. It knows what they have used, or not.
+type cutter struct {
+	echo
+	used *gatewayv1.Usage
+}
+
+// Stream sends some text and fails.
+func (c cutter) Stream(_ context.Context, _ *gatewayv1.GenerateRequest, emit func(
+	*gatewayv1.StreamEvent) error) error {
+	text := &gatewayv1.StreamEvent_TextDelta{TextDelta: "Hello you"}
+	if err := emit(&gatewayv1.StreamEvent{Event: text}); err != nil {
+		return err
+	}
+	err := &port.Transient{Err: errors.New("overloaded")}
+	if c.used == nil {
+		return err
+	}
+	return &port.BrokenStream{Err: err, Usage: c.used}
+}
+
+// TestABrokenPluginStream breaks off the stream of a plug-in: the client gets the text and an error and no answer, and
+// the ledger has the usage the plug-in reported, else an estimate at the price of the model.
+func TestABrokenPluginStream(t *testing.T) {
+	isolate(t)
+	for name, c := range map[string]struct {
+		used *gatewayv1.Usage
+		want Totals
+	}{
+		"reported":  {&gatewayv1.Usage{InputTokens: 7, OutputTokens: 5, CostUsd: 0.25}, Totals{1, 7, 5, 0.25}},
+		"estimated": {nil, Totals{1, 2, 3, (2*4.0 + 3*20.0) / 1e6}},
+	} {
+		srv := rpc.NewServer(nil)
+		srv.Mount(func(opts ...connect.HandlerOption) (string, http.Handler) {
+			return ProviderHandler(cutter{used: c.used}, opts...)
+		})
+		hs := httptest.NewServer(srv.Mux)
+		t.Cleanup(hs.Close)
+		t.Setenv("ARGUS_LLM_ROUTES", "generate=echo")
+		d, err := Build(context.Background(), Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := port.DialPlugin(context.Background(), hs.Client(), hs.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.Gateway.Register(p)
+		st, err := domain(t, d.Gateway, d.Ledger, 0).Stream(context.Background(), connect.NewRequest(
+			&gatewayv1.GenerateRequest{System: "Be brief", Model: &commonv1.ModelSpec{Model: "strong"}}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var events []*gatewayv1.StreamEvent
+		for st.Receive() {
+			events = append(events, st.Msg())
+		}
+		if len(events) != 1 || events[0].GetTextDelta() == "" || connect.CodeOf(st.Err()) != connect.CodeUnavailable {
+			t.Fatalf("%s: events %v, error %v", name, events, st.Err())
+		}
+		if got, _ := d.Ledger.Totals(context.Background()); got != c.want {
+			t.Errorf("%s: recorded %+v, want %+v", name, got, c.want)
+		}
+	}
+}
+
+// TestTheCapWithoutARunIsMonthly forgets what calls without a run spent before this month, and nothing of a run.
+func TestTheCapWithoutARunIsMonthly(t *testing.T) {
+	if got := capStart("", time.Date(2026, 3, 1, 1, 0, 0, 0, time.FixedZone("", 2*3600))); !got.Equal(
+		time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("the month starts at %v", got)
+	}
+	ctx, old := context.Background(), capStart("", time.Now()).Add(-time.Second)
+	memory, database := &MemoryLedger{}, DBLedger{DB: dbtest.Schema(t, store.Migrations(), Migrations())}
+	for _, run := range []string{"", "r"} {
+		memory.entries = append(memory.entries, entry{at: old, scope: scope.Default, run: run, cost: 4})
+		err := database.DB.InTx(ctx, scope.Default, func(ctx context.Context, tx db.Tx) error {
+			_, err := tx.Insert(ctx, spend, []string{"at", "run_id", "step", "model", "cost_usd"},
+				[]db.Row{{"at": old, "run_id": run, "step": "", "model": "", "cost_usd": 4.0}})
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, l := range map[string]Ledger{"memory": memory, "database": database} {
+		for run, want := range map[string]float64{"": 1, "r": 5} {
+			call := &port.Call{Context: &gatewayv1.CallContext{RunId: run}, Usage: &gatewayv1.Usage{CostUsd: 1}}
+			if err := l.Add(ctx, call); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := l.Spent(ctx, run); err != nil || got != want {
+				t.Errorf("%s, run %q: spent %v, want %v: %v", name, run, got, want, err)
+			}
+		}
+		if all, err := l.Spend(ctx, ""); err != nil || all.GetTotalUsd() != 10 {
+			t.Errorf("%s: the report forgot something: %v %v", name, all, err)
+		}
+	}
+}

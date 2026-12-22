@@ -1,6 +1,6 @@
 // The spend ledger behind the budget hook and the Spend call: in memory for a single process, or in the database so a
 // cap holds across runs and processes, as the Python ledger file did. Spend is kept per scope. For the Spend report a
-// run id of "" means all of the scope's spend, for the budget cap it means the calls that named no run.
+// run id of "" means all of the scope's spend, for the budget cap it means this month's calls that named no run.
 
 package llmgateway
 
@@ -61,8 +61,19 @@ func scopeOf(ctx context.Context, cc *gatewayv1.CallContext) scope.Scope {
 	return scope.Default
 }
 
-// entry is one answered call in memory.
+// capStart is since when spend counts toward the budget cap of a run. All of a run's spend does. The calls that name no
+// run never end, so for them the cap is one of each calendar month in UTC.
+func capStart(runID string, now time.Time) time.Time {
+	if runID != "" {
+		return time.Time{}
+	}
+	now = now.UTC()
+	return time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+}
+
+// entry is one paid call in memory.
 type entry struct {
+	at    time.Time
 	scope scope.Scope
 	run   string
 	step  string
@@ -78,14 +89,14 @@ type MemoryLedger struct {
 	entries []entry
 }
 
-// Spent returns a run's spend in the context's scope, that of the calls without a run when runID is "".
+// Spent returns a run's spend in the context's scope, that of this month's calls without a run when runID is "".
 func (m *MemoryLedger) Spent(ctx context.Context, runID string) (float64, error) {
 	s := scopeOf(ctx, nil)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	total := 0.0
+	total, since := 0.0, capStart(runID, time.Now())
 	for _, e := range m.entries {
-		if e.scope == s && e.run == runID {
+		if e.scope == s && e.run == runID && !e.at.Before(since) {
 			total += e.cost
 		}
 	}
@@ -96,7 +107,7 @@ func (m *MemoryLedger) Spent(ctx context.Context, runID string) (float64, error)
 func (m *MemoryLedger) Add(ctx context.Context, call *port.Call) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.entries = append(m.entries, entry{scope: scopeOf(ctx, call.Context), run: call.Context.GetRunId(),
+	m.entries = append(m.entries, entry{at: time.Now(), scope: scopeOf(ctx, call.Context), run: call.Context.GetRunId(),
 		step: call.Context.GetStep(), model: call.Model, cost: call.Usage.GetCostUsd(),
 		in: int64(call.Usage.GetInputTokens()), out: int64(call.Usage.GetOutputTokens())})
 	return nil
@@ -154,11 +165,15 @@ func ofRun(runID string) expr.Expr {
 	return expr.Eq("run_id", runID)
 }
 
-// Spent returns a run's spend in the context's scope, that of the calls without a run when runID is "".
+// Spent returns a run's spend in the context's scope, that of this month's calls without a run when runID is "".
 func (l DBLedger) Spent(ctx context.Context, runID string) (float64, error) {
 	var total float64
+	counts := expr.Eq("run_id", runID)
+	if since := capStart(runID, time.Now()); !since.IsZero() {
+		counts = expr.And(counts, expr.Ge("at", since))
+	}
 	err := l.DB.InTx(ctx, scopeOf(ctx, nil), func(ctx context.Context, tx db.Tx) error {
-		got, err := tx.Aggregate(ctx, spend, expr.Eq("run_id", runID), nil, db.Agg{Fn: "sum", Col: "cost_usd"})
+		got, err := tx.Aggregate(ctx, spend, counts, nil, db.Agg{Fn: "sum", Col: "cost_usd"})
 		if err == nil {
 			total = got[0].Aggs[0].(float64)
 		}

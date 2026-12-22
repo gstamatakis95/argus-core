@@ -302,9 +302,10 @@ func TestNewIDsMustFitAnIRI(t *testing.T) {
 	must(s.Change(ctx, baseOps(), "seed", "test", ""))
 	ops := []Op{{"op": "add_class", "id": "a b", "label": "x"}, splitPlan(true, "ok", "x", "x>", "y"),
 		splitPlan(true, "ok", "x", "p_sub", "y"), {"op": "add_property", "id": "p\"", "kind": "data", "label": "x",
-			"domain": "c_org", "range": "string"}, {"op": "add_class", "id": "caf\u00e9/1", "label": "caf\u00e9"}}
+			"domain": "c_org", "range": "string"}, {"op": "add_class", "id": "caf\u00e9/1", "label": "caf\u00e9"},
+		{"op": "add_class", "id": "a%20b", "label": "y"}}
 	res := must(s.Change(ctx, ops, "seed", "test", ""))
-	check(t, len(res.Failed) == 4 && len(res.Applied) == 1, "result", res)
+	check(t, len(res.Failed) == 5 && len(res.Applied) == 1, "result", res)
 	o := must(s.Ontology(ctx, ""))
 	check(t, o.Classes["my class"] != nil && o.Properties["p_sub"] != nil, "ontology", o.ToDict())
 }

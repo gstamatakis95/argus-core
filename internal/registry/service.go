@@ -130,6 +130,21 @@ func (s *Service) GetOntology(ctx context.Context, req *connect.Request[registry
 	return connect.NewResponse(&registryv1.GetOntologyResponse{Ontology: out}), nil
 }
 
+// OntologyKeys gives each of some valid times a key. GetOntology answers the same for two times with one key, as long
+// as nobody changes the ontology. It is for callers in this process that look at many times.
+func (s *Service) OntologyKeys(ctx context.Context, sc *commonv1.Scope, at []*commonv1.TimePoint) ([]string, error) {
+	st, err := s.storeFor(ctx, sc)
+	if err != nil {
+		return nil, err
+	}
+	days := make([]string, len(at))
+	for i, p := range at {
+		days[i] = Point(p).ValidAt
+	}
+	keys, err := st.keysOf(ctx, days)
+	return keys, rpcErr(err)
+}
+
 // elementResponse writes one element.
 func elementResponse(el Element, resolved string, tags map[string]ReviewTag) *registryv1.GetElementResponse {
 	out := &registryv1.GetElementResponse{ResolvedId: resolved}

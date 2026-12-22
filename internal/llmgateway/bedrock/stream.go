@@ -36,10 +36,9 @@ func (p *Provider) Stream(ctx context.Context, req *gatewayv1.GenerateRequest, e
 	err = f.read(st)
 	resp := p.response(req, aws.ToString(c.ModelId), f.blocks, f.stop, f.usage)
 	if err != nil {
-		adapter.EmitInterrupted(req, resp, f.uncounted(), func(u *gatewayv1.Usage) {
+		return adapter.BrokenStream(req, resp.GetUsage(), f.uncounted(), func(u *gatewayv1.Usage) {
 			p.cfg.Prices.Cost(resp.GetModel(), u, false)
-		}, emit)
-		return err
+		}, err)
 	}
 	return emit(&gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_Done{Done: resp}})
 }

@@ -213,6 +213,28 @@ var loose = func() *store.Table {
 	return &t
 }()
 
+// migrateBehindAReader applies all migrations while a reader holds the versions for a moment, and returns when it let
+// go.
+func migrateBehindAReader(ctx context.Context, t *testing.T, d db.DB) time.Time {
+	t.Helper()
+	var until time.Time
+	done := make(chan error, 1)
+	err := d.InTx(ctx, scope.Default, func(in context.Context, tx db.Tx) error {
+		_, err := tx.Select(in, store.Versions.Spec(), db.Query{Limit: 1})
+		go func() { done <- d.Migrate(ctx, store.Migrations(), Migrations()) }()
+		time.Sleep(300 * time.Millisecond)
+		until = time.Now()
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	return until
+}
+
 // TestMigrationCleansUpSlots applies the unique indexes to slots that hold too much.
 func TestMigrationCleansUpSlots(t *testing.T) {
 	d, ctx := dbtest.Postgres(t, store.Migrations(), before(t)), context.Background()
@@ -233,13 +255,12 @@ func TestMigrationCleansUpSlots(t *testing.T) {
 		row("b1", "b", "schema:A", "accepted", "human", "1"), row("b2", "b", "schema:A", "accepted", "human", "2"),
 		row("c1", "c", "schema:A", "rejected", "human", "1"), row("c2", "c", "schema:A", "suggested", "agent", ""),
 		row("d1", "d", "schema:A", "suggested", "human", ""), row("d2", "d", "schema:B", "suggested", "agent", ""),
+		row("e1", "e", "schema:A", "suggested", "human", "1"), row("e2", "e", "schema:A", "suggested", "agent", ""),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Migrate(ctx, store.Migrations(), Migrations()); err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"a2", "b2", "c1", "d2"}
+	waited := migrateBehindAReader(ctx, t, d)
+	want := []string{"a2", "b2", "c1", "d2", "e2"}
 	rows, err := st.Rows(ctx, Alignments, store.Query{Order: []expr.Order{expr.Asc("id")}})
 	if err != nil {
 		t.Fatal(err)
@@ -257,6 +278,13 @@ func TestMigrationCleansUpSlots(t *testing.T) {
 			Where: expr.And(expr.Eq("kind", Alignments.Name), expr.IsNull("tx_to"))})
 		for _, v := range vs {
 			open = append(open, store.Str(v, "id"))
+		}
+		if err != nil {
+			return err
+		}
+		early, err := tx.Select(ctx, store.Versions.Spec(), db.Query{Where: expr.Lt("tx_to", waited)})
+		if len(early) > 0 {
+			t.Errorf("%d versions were closed before the migration had its locks", len(early))
 		}
 		return err
 	})

@@ -5,9 +5,11 @@ package llmgateway
 import (
 	"context"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 
+	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 )
 
@@ -21,6 +23,7 @@ type speaker struct {
 	fake
 	text []string
 	lost bool
+	used *gatewayv1.Usage
 }
 
 // Stream sends the text in parts, then the answer.
@@ -30,6 +33,9 @@ func (s *speaker) Stream(_ context.Context, _ *gatewayv1.GenerateRequest,
 		if err := emit(&gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_TextDelta{TextDelta: x}}); err != nil {
 			return err
 		}
+	}
+	if s.used != nil {
+		return &BrokenStream{Err: errLost, Usage: s.used}
 	}
 	if s.lost {
 		return errLost
@@ -50,6 +56,33 @@ func (b *books) Add(ctx context.Context, call *Call) error {
 	return errors.Join(ctx.Err(), b.MemoryLedger.Add(ctx, call))
 }
 
+// expect wants one call with some output tokens and a cost, or no call when tokens is negative.
+func (b *books) expect(t *testing.T, tokens int32, cost float64) {
+	t.Helper()
+	if tokens < 0 {
+		if len(b.calls) != 0 {
+			t.Errorf("recorded %v", b.calls)
+		}
+		return
+	}
+	spent, _ := b.Spent(context.Background(), "r")
+	if len(b.calls) != 1 || b.calls[0].Usage.GetOutputTokens() != tokens || math.Abs(spent-cost) > 1e-9 {
+		t.Errorf("recorded %v, spent %v", b.calls, spent)
+	}
+}
+
+// answers is a hook of a cache or an audit: it notes what the gateway calls a successful answer.
+type answers struct{ seen []Call }
+
+// Name names the hook.
+func (*answers) Name() string { return "answers" }
+
+// AfterResponse notes the call.
+func (a *answers) AfterResponse(_ context.Context, call *Call) error {
+	a.seen = append(a.seen, *call)
+	return nil
+}
+
 // TestABrokenStreamIsRecorded breaks streams off at each place and looks at the ledger.
 func TestABrokenStreamIsRecorded(t *testing.T) {
 	text := []string{strings.Repeat("a", 30), strings.Repeat("é", 11)}
@@ -62,20 +95,31 @@ func TestABrokenStreamIsRecorded(t *testing.T) {
 	}{
 		"to the end":                 {&speaker{text: text}, 9, nil, 30, 0.5},
 		"the caller goes at the end": {&speaker{text: text}, 2, errGone, 30, 0.5},
-		"the caller goes before":     {&speaker{text: text}, 1, errGone, 11, 0},
-		"the provider breaks off":    {&speaker{text: text, lost: true}, 9, errLost, 11, 0},
-		"nothing came":               {&speaker{lost: true}, 9, errLost, -1, 0},
+		"the caller goes before":     {&speaker{text: text}, 1, errGone, 11, 0.13},
+		"the provider breaks off":    {&speaker{text: text, lost: true}, 9, errLost, 11, 0.13},
+		"the provider knows more": {&speaker{text: text, used: &gatewayv1.Usage{OutputTokens: 40, CostUsd: 0.7}}, 9,
+			errLost, 40, 0.7},
+		"nothing came": {&speaker{lost: true}, 9, errLost, -1, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s, ledger := New(ParseRoutes("generate=p")), &books{}
+			s, ledger, good := New(ParseRoutes("generate=p")), &books{}, &answers{}
+			s.PriceWith(func(model string, u *gatewayv1.Usage) {
+				if model == "m" {
+					u.CostUsd = float64(u.GetInputTokens()+u.GetOutputTokens()) / 100
+				}
+			})
 			c.p.name = "p"
 			s.Register(c.p)
-			s.Use(Telemetry{}, Budget{Ledger: ledger, DefaultCap: 1})
+			s.Use(Telemetry{}, good, Budget{Ledger: ledger, DefaultCap: 1})
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			seen := 0
-			req := &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{RunId: "r"}}
-			err := s.Stream(ctx, req, func(*gatewayv1.StreamEvent) error {
+			seen, finals := 0, 0
+			req := &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{RunId: "r"}, System: "Be brief",
+				Model: &commonv1.ModelSpec{Model: "m"}}
+			err := s.Stream(ctx, req, func(ev *gatewayv1.StreamEvent) error {
+				if ev.GetDone() != nil {
+					finals++
+				}
 				if seen++; seen > c.until {
 					cancel()
 					return errGone
@@ -85,16 +129,13 @@ func TestABrokenStreamIsRecorded(t *testing.T) {
 			if !errors.Is(err, c.want) {
 				t.Fatalf("got %v, want %v", err, c.want)
 			}
-			if c.tokens < 0 {
-				if len(ledger.calls) != 0 {
-					t.Errorf("recorded %v", ledger.calls)
-				}
-				return
+			if c.want != nil && len(good.seen) > 0 || c.want == nil && len(good.seen) != 1 {
+				t.Errorf("%d successful answers", len(good.seen))
 			}
-			spent, _ := ledger.Spent(ctx, "r")
-			if len(ledger.calls) != 1 || ledger.calls[0].Usage.GetOutputTokens() != c.tokens || spent != c.cost {
-				t.Errorf("recorded %v, spent %v", ledger.calls, spent)
+			if errors.Is(err, errLost) && finals > 0 {
+				t.Error("the caller got a final answer of a broken stream")
 			}
+			ledger.expect(t, c.tokens, c.cost)
 		})
 	}
 }

@@ -12,6 +12,7 @@ import (
 	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
 	registryv1 "github.com/gstamatakis95/argus-core/gen/go/argus/registry/v1"
 	"github.com/gstamatakis95/argus-core/internal/reasoner/engine"
+	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 )
 
 const (
@@ -86,6 +87,18 @@ func (n *names) find(k reasonerv1.TermKind, name string) (string, error) {
 		return "", nil
 	}
 	return ids[0], nil
+}
+
+// element is the id of the element with a name in our namespace. The exports encode ids there. An id that was read from
+// a document as it stands may have a percent sign of its own.
+func (n *names) element(name string, kinds ...reasonerv1.TermKind) string {
+	id := rdf.ElementID(name)
+	for _, x := range []string{id, name} {
+		if slices.ContainsFunc(kinds, func(k reasonerv1.TermKind) bool { return n.known(k, x) }) {
+			return x
+		}
+	}
+	return id
 }
 
 // kindOf says whether a name that may be either is a class or an individual, anyTerm when it is neither yet.
@@ -187,9 +200,11 @@ type visitor struct {
 	err error
 }
 
-// name visits one name.
+// name visits one name. It writes only what changes, since known statements are shared by the readers of a model.
 func (v *visitor) name(k reasonerv1.TermKind, name *string) {
-	*name = strings.TrimSpace(*name)
+	if bare := strings.TrimSpace(*name); bare != *name {
+		*name = bare
+	}
 	switch {
 	case v.err != nil:
 	case *name == "":

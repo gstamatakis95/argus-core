@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 )
 
@@ -67,6 +68,35 @@ func TestMappingExportsMatchPython(t *testing.T) {
 		ctx, err := JSONLDContext(o, rows, rdf.ONT)
 		if want := read(t, "context_"+mode+".jsonld"); err != nil || ctx != want {
 			t.Errorf("%s: context differs (%v)\n got:\n%s\nwant:\n%s", mode, err, ctx, want)
+		}
+	}
+}
+
+// TestOddIDsHaveOneIRI exports an element whose id needs encoding: every format names it by the same IRI.
+func TestOddIDsHaveOneIRI(t *testing.T) {
+	o := registry.New()
+	for _, op := range []registry.Op{{"op": "add_class", "id": "my c%", "label": "c"},
+		{"op": "add_property", "id": "my p", "kind": "data", "label": "p", "domain": "my c%", "range": "string"}} {
+		if _, err := o.Apply(op, "seed"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reg, err := Vocabularies()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, err := JSONLDContext(o, nil, rdf.ONT)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := Mapping{ElementID: "my c%", ElementKind: "class", SlotTerm: SlotTerm{Term: "schema:Thing",
+		Relation: "exactMatch", Status: "accepted"}}
+	for text, want := range map[string]string{ctx: `"ont:my%20c%25"`, ctx + " ": `"ont:my%20p"`,
+		SSSOM(o, reg, []Mapping{row}, rdf.ONT, "2026-01-01"): "ont:my%20c%25\t",
+		registry.ToOWL(o, nil).Turtle():                      "<" + rdf.ONT + "my%20c%25>",
+		registry.ToSHACL(o).Turtle():                         "<" + rdf.ONT + "my%20c%25>"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %s in\n%s", want, text)
 		}
 	}
 }

@@ -242,7 +242,7 @@ func (c *checking) known(t rdf.Term, kinds []reasonerv1.TermKind) (rdf.Term, err
 	if !ok {
 		return t, nil
 	}
-	id, err := c.element(name, kinds)
+	id, err := c.element(c.v.names.element(name, kinds...), kinds)
 	return rdf.I(rdf.ONT + id), err
 }
 

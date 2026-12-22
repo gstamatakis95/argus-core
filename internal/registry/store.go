@@ -244,8 +244,8 @@ func dated(op Op) (Op, error) {
 	return op, nil
 }
 
-// checkNewIDs refuses to add an element whose id cannot be part of an IRI, and a part of a split with the id of a
-// property. Only new ops are checked: what is in the log already stays readable, and the exports escape its ids.
+// checkNewIDs refuses to add an element whose id cannot be part of an IRI as it is, and a part of a split with the id
+// of a property. Only new ops are checked: what is in the log already stays readable, and the exports escape its ids.
 func checkNewIDs(o *Ontology, op Op) error {
 	var ids []string
 	switch Kind(op) {
@@ -263,8 +263,8 @@ func checkNewIDs(o *Ontology, op Op) error {
 		if _, ok := o.Properties[id]; ok {
 			return opErr("duplicate", "id %s exists", id)
 		}
-		if strings.ContainsFunc(id, rdf.NotInIRI) {
-			return opErr("invalid", "id %s has a character that an IRI cannot have", pyRepr(id))
+		if strings.ContainsFunc(id, rdf.NotInID) {
+			return opErr("invalid", "id %s has a percent sign or a character that an IRI cannot have", pyRepr(id))
 		}
 	}
 	return nil

@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -81,8 +80,12 @@ func (s *Service) assert(ctx context.Context, sc scope.Scope, m *reasonerv1.Asse
 	out := &reasonerv1.ChangeResponse{}
 	c := &addition{given: m.GetStatements(), resolved: make([][]*reasonerv1.Statement, len(m.GetStatements())),
 		views: make([]*view, len(m.GetStatements())), isNew: map[string]bool{}}
-	for _, p := range momentsOf(m.GetStatements(), time.Now()) {
-		v, err := s.open(ctx, sc, p.at)
+	j, moments, err := s.judging(ctx, sc, m.GetStatements())
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range moments {
+		v, err := j.open(ctx, p)
 		if err != nil {
 			return nil, err
 		}
@@ -279,8 +282,12 @@ func (s *Service) retract(ctx context.Context, sc scope.Scope, m *reasonerv1.Ret
 	}
 	out := &reasonerv1.ChangeResponse{}
 	views := make([]*view, len(live))
-	for _, p := range momentsOf(live, time.Now()) {
-		v, err := s.open(ctx, sc, p.at)
+	j, moments, err := s.judging(ctx, sc, live)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range moments {
+		v, err := j.open(ctx, p)
 		if err != nil {
 			return nil, err
 		}

@@ -11,12 +11,14 @@ import (
 
 	"connectrpc.com/connect"
 
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1/llmgatewayv1connect"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/llmgateway/adapter"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/anthropic"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/bedrock"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/hash"
@@ -57,6 +59,10 @@ func Build(ctx context.Context, o Options) (*Domain, error) {
 	s.Use(kset.Guard{}, port.Telemetry{},
 		port.Backoff{Base: config.Duration("LLM_RETRY_BASE", time.Second), Max: config.Int("LLM_RETRIES", 4)},
 		port.Budget{Ledger: &softLedger{Ledger: ledger}, DefaultCap: budget})
+	prices := adapter.PricesFromEnv(adapter.ClaudePrices)
+	s.PriceWith(func(model string, u *gatewayv1.Usage) {
+		prices.Cost(adapter.ClaudeAliases.Lookup(model), u, false)
+	})
 	return &Domain{Gateway: s, Ledger: ledger, Handler: &Handler{Gateway: s, Ledger: ledger, Cap: budget}}, nil
 }
 

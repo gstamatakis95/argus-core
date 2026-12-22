@@ -1,12 +1,13 @@
 // Streaming calls. The hooks run before the first event and after the last. A stream that has sent an event is
 // never retried or moved to another provider, since the caller has already seen part of an answer. One that breaks off
-// after it has produced something is still recorded as spend.
+// ends with its error and no done event. What it had used by then is still recorded as spend.
 
 package llmgateway
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 	"unicode/utf8"
 
@@ -39,19 +40,53 @@ func (s *Gateway) Stream(ctx context.Context, req *gatewayv1.GenerateRequest, em
 	return s.after(ctx, call)
 }
 
-// brokeOff ends a call whose stream failed, or whose caller went away. What the provider had produced by then is
-// recorded also when the caller's context has ended.
+// brokeOff ends a call whose stream failed, or whose caller went away. What the provider had used by then is recorded
+// also when the caller's context has ended.
 func (s *Gateway) brokeOff(ctx context.Context, call *Call, got *produced, err error) error {
 	ctx = context.WithoutCancel(ctx)
-	call.Err, call.Response = err, nil
-	if r := got.response(); r != nil {
-		call.Response, call.Usage = r, r.GetUsage()
-		if failed := s.record(ctx, call); failed != nil {
+	call.Err, call.Response, call.Usage = err, nil, s.usedBy(call, got, err)
+	if call.Usage != nil {
+		if failed := s.afterBroken(ctx, call); failed != nil {
 			err = errors.Join(err, failed)
 		}
 	}
 	s.onError(ctx, call)
 	return err
+}
+
+// afterBroken runs the AfterBrokenStream hooks.
+func (s *Gateway) afterBroken(ctx context.Context, call *Call) error {
+	for _, h := range s.chain() {
+		if a, ok := h.(AfterBrokenStream); ok {
+			if err := a.AfterBrokenStream(ctx, call); err != nil {
+				return fmt.Errorf("%s: %w", h.Name(), err)
+			}
+		}
+	}
+	return nil
+}
+
+// usedBy is what a broken stream has used: what the provider said, in its answer or on the error, else an estimate at
+// the price of the model. It is nil when nothing came out.
+func (s *Gateway) usedBy(call *Call, got *produced, err error) *gatewayv1.Usage {
+	var broken *BrokenStream
+	switch {
+	case got.done != nil:
+		return got.done.GetUsage()
+	case errors.As(err, &broken):
+		return broken.Usage
+	case !got.some:
+		return nil
+	}
+	u := &gatewayv1.Usage{InputTokens: EstimatePrompt(call.Request.(*gatewayv1.GenerateRequest)),
+		OutputTokens: tokensIn(got.chars)}
+	s.mu.RLock()
+	price := s.priceFn
+	s.mu.RUnlock()
+	if price != nil {
+		price(call.Model, u)
+	}
+	return u
 }
 
 // produced is what came out of a stream so far.
@@ -68,19 +103,6 @@ func (g *produced) note(ev *gatewayv1.StreamEvent) {
 	if d := ev.GetDone(); d != nil {
 		g.done = d
 	}
-}
-
-// charsPerToken is how many characters a token has, roughly.
-const charsPerToken = 4
-
-// response is the final answer, or one with an estimate of the tokens when the stream ended before the provider said
-// how many it used. It is nil when nothing came out.
-func (g *produced) response() *gatewayv1.GenerateResponse {
-	if g.done != nil || !g.some {
-		return g.done
-	}
-	tokens := (g.chars + charsPerToken - 1) / charsPerToken
-	return &gatewayv1.GenerateResponse{Usage: &gatewayv1.Usage{OutputTokens: int32(tokens)}}
 }
 
 // streamFrom streams from one provider. The last event is the final response.

@@ -310,22 +310,16 @@ func TestStreamCutReportsUsage(t *testing.T) {
 		body string
 		out  int32
 	}{"before the final count": {sse[:last], 9}, "after it": {sse[:stop], 42}} {
-		var done *gatewayv1.GenerateResponse
 		err := serve(t, &fakeAPI{answer: c.body}).Stream(context.Background(), &gatewayv1.GenerateRequest{},
-			func(ev *gatewayv1.StreamEvent) error {
-				if ev.GetDone() != nil {
-					done = ev.GetDone()
-				}
-				return nil
-			})
+			adaptertest.NoAnswer(t))
 		var tr *llmgateway.Transient
 		if !errors.As(err, &tr) {
 			t.Errorf("%s: want transient, got %v", name, err)
 		}
-		u := done.GetUsage()
+		u := adaptertest.Used(err)
 		if u.GetInputTokens() != 25 || u.GetCacheReadTokens() != 10 || u.GetOutputTokens() != c.out ||
-			u.GetCostUsd() <= 0 || done.GetStopReason() != adapter.Interrupted || len(done.GetContent()) > 0 {
-			t.Errorf("%s: %v", name, done)
+			u.GetCostUsd() <= 0 {
+			t.Errorf("%s: %v", name, u)
 		}
 	}
 }

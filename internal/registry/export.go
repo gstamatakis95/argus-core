@@ -45,7 +45,7 @@ var Formats = map[string]Format{"owl": {"ontology.ttl", "text/turtle"}, "shacl":
 
 // IRI is the IRI of a schema element.
 func IRI(id string) rdf.Term {
-	return rdf.I(rdf.ONT + id)
+	return rdf.Element(id)
 }
 
 // Datatype is the XSD datatype of a data property's range, xsd:string when the range is unknown.
@@ -174,7 +174,7 @@ func ToSHACL(o *Ontology) *rdf.Graph {
 	g := Bind(rdf.NewGraph())
 	props := o.ActiveProperties("")
 	for _, c := range o.ActiveClasses() {
-		shape := rdf.I(rdf.ONT + c.ID + "Shape")
+		shape := IRI(c.ID + "Shape")
 		g.Add(shape, rdfType, sh("NodeShape"))
 		g.Add(shape, sh("targetClass"), IRI(c.ID))
 		g.Add(shape, sh("name"), rdf.L(c.Label))
@@ -193,7 +193,7 @@ func ToSHACL(o *Ontology) *rdf.Graph {
 		}
 	}
 	for _, p := range props {
-		shape := rdf.I(rdf.ONT + p.ID + "DomainShape")
+		shape := IRI(p.ID + "DomainShape")
 		g.Add(shape, rdfType, sh("NodeShape"))
 		g.Add(shape, sh("targetSubjectsOf"), IRI(p.ID))
 		g.Add(shape, sh("class"), IRI(p.Domain))
