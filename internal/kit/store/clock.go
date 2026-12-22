@@ -9,12 +9,15 @@ package store
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 )
 
@@ -32,6 +35,8 @@ type clock struct {
 	mu     sync.Mutex
 	loaded bool
 	us     int64
+	// writes counts the transactions of this process that ended after they could have changed the log.
+	writes atomic.Int64
 }
 
 // clocks holds the clock of every place, shared by all stores of the process.
@@ -51,6 +56,13 @@ func (c *clock) next(floor int64) int64 {
 	return c.us
 }
 
+// last is the newest time the clock gave or was told of.
+func (c *clock) last() int64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.us
+}
+
 // raise makes the clock go on after a time that was written.
 func (c *clock) raise(us int64) {
 	c.mu.Lock()
@@ -63,6 +75,7 @@ func (c *clock) reset() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.us, c.loaded = 0, false
+	c.writes.Add(1)
 }
 
 // loadClock starts the clock after the newest time already written in this scope.
@@ -120,13 +133,13 @@ func microsOf(ts string) int64 {
 	return t.UnixMicro()
 }
 
-// group is what the writes of one database transaction share: whether it holds the write lock, the time of each atomic
-// action that wrote in it, and whether it changed the past, which makes kept snapshots wrong.
+// group is what the writes of one database transaction share: whether it holds the write lock, the times of each atomic
+// action that wrote in it, the current one last, and whether it changed the past, which makes kept snapshots wrong.
 type group struct {
 	mu    sync.Mutex
 	held  bool
 	past  bool
-	times map[*action]string
+	times map[*action][]string
 }
 
 // holds tells whether the group has the write lock.
@@ -166,6 +179,9 @@ func (s *Store) begin(ctx context.Context, fn func(ctx context.Context, tx db.Tx
 	err := s.db.InTx(ctx, s.scope, func(ctx context.Context, tx db.Tx) error {
 		return fn(context.WithValue(ctx, place{s.db, s.scope}, g), tx)
 	})
+	if g.holds() {
+		s.clock().writes.Add(1)
+	}
 	if g.past {
 		s.shared.snaps.forget(s.scope)
 	}
@@ -203,9 +219,13 @@ func (s *Store) lockName() string {
 	return strings.Join([]string{"store", s.db.Schema(), s.scope.Tenant, s.scope.Namespace}, "\x1f")
 }
 
-// tick returns the transaction time of a write: a new one, later than every other of the log, or the one that the
-// atomic action of the context has in this transaction. It takes the write lock first.
-func (s *Store) tick(ctx context.Context, tx db.Tx) (string, error) {
+// tick returns the transaction time of a write to some things of a kind: a new one, later than every other of the log,
+// or the one that the atomic action of the context has in this transaction. It takes the write lock first.
+//
+// Two writers hold that lock at once, so another one may have changed a thing after the action took its time and before
+// the action came to it. The action then goes on at a new time, since a version cannot end before it began. What it
+// wrote until then keeps the earlier time. The caller holds the rows of the things, or has read their open versions.
+func (s *Store) tick(ctx context.Context, tx db.Tx, kind string, ids []string) (string, error) {
 	a := actorOf(ctx)
 	if a != nil && a.tx != "" {
 		s.given(ctx, a.tx)
@@ -214,12 +234,31 @@ func (s *Store) tick(ctx context.Context, tx db.Tx) (string, error) {
 	if err := s.hold(ctx, tx, true); err != nil {
 		return "", err
 	}
+	if a == nil || a.action == nil {
+		return s.fresh(ctx, tx)
+	}
 	g := s.group(ctx)
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if a != nil && a.action != nil && g.times[a.action] != "" {
-		return g.times[a.action], nil
+	if had := g.times[a.action]; len(had) > 0 {
+		at := had[len(had)-1]
+		if passed, err := s.passed(ctx, tx, at, kind, ids); err != nil || !passed {
+			return at, err
+		}
 	}
+	at, err := s.fresh(ctx, tx)
+	if err != nil {
+		return "", err
+	}
+	if g.times == nil {
+		g.times = map[*action][]string{}
+	}
+	g.times[a.action] = append(g.times[a.action], at)
+	return at, nil
+}
+
+// fresh is a time later than every other of the log. The caller holds the write lock.
+func (s *Store) fresh(ctx context.Context, tx db.Tx) (string, error) {
 	floor := int64(0)
 	if s.db.Engine() != memory {
 		newest, err := newestIn(ctx, tx)
@@ -228,14 +267,39 @@ func (s *Store) tick(ctx context.Context, tx db.Tx) (string, error) {
 		}
 		floor = microsOf(newest)
 	}
-	at := bitemporal.Micros(time.UnixMicro(s.clock().next(floor)))
-	if a != nil && a.action != nil {
-		if g.times == nil {
-			g.times = map[*action]string{}
+	return bitemporal.Micros(time.UnixMicro(s.clock().next(floor))), nil
+}
+
+// passed tells whether any version of some things began or ended after a time. It looks at the things only when the
+// log as a whole went on, which costs two index entries.
+func (s *Store) passed(ctx context.Context, tx db.Tx, at, kind string, ids []string) (bool, error) {
+	if s.db.Engine() == memory {
+		if s.clock().last() <= microsOf(at) {
+			return false, nil
 		}
-		g.times[a.action] = at
+	} else if newest, err := newestIn(ctx, tx); err != nil || newest <= at {
+		return false, err
 	}
-	return at, nil
+	for start := 0; start < len(ids); start += 400 {
+		where := expr.And(expr.Eq("kind", kind), expr.In("id", ids[start:min(len(ids), start+400)]...),
+			expr.Or(expr.Gt("tx_from", at), expr.Gt("tx_to", at)))
+		got, err := tx.Select(ctx, Versions.Spec(), Query{Where: where, Cols: []string{"vid"}, Limit: 1})
+		if err != nil || len(got) > 0 {
+			return err == nil, err
+		}
+	}
+	return false, nil
+}
+
+// gave tells whether a time is one that the atomic action of the context had in this transaction.
+func (s *Store) gave(ctx context.Context, at string) bool {
+	a, g := actorOf(ctx), s.group(ctx)
+	if a == nil || a.action == nil {
+		return false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return slices.Contains(g.times[a.action], at)
 }
 
 // given notes that versions are being written at a time the caller chose. The clock goes on after it, and snapshots
@@ -269,6 +333,7 @@ func (s *Store) InTx(ctx context.Context, fn func(ctx context.Context) error) er
 // later begins or ends at or before it, whichever process writes it. A bookmark taken from the wall clock has no such
 // promise. The highest key of a serial table is a bookmark of the same kind. Keep fn short, and do not call it inside
 // InTx, Atomic or Exclusive, where two callers would wait for each other. Backdated writes are outside the promise.
+// While it waits, new writers wait behind it, so one that reads again and again uses a Patience instead.
 func (s *Store) Settled(ctx context.Context, fn func(ctx context.Context) error) error {
 	return s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
 		if err := s.hold(ctx, tx, false); err != nil {

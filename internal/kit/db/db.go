@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -124,6 +125,9 @@ type Tx interface {
 	Delete(ctx context.Context, t *Table, where expr.Expr) ([]string, error)
 	// Lock takes a named lock until the transaction ends. Shared holders exclude only exclusive ones.
 	Lock(ctx context.Context, name string, shared bool) error
+	// LockWithin takes a named lock alone if it comes free within a wait, and says whether it did. The transaction
+	// goes on either way. While it waits, new shared holders queue behind it, as they do behind Lock.
+	LockWithin(ctx context.Context, name string, wait time.Duration) (bool, error)
 }
 
 // DB is the database of one domain: a named schema with tables of its own.

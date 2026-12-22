@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -312,4 +313,13 @@ func (x *tx) Lock(context.Context, string, bool) error {
 	}
 	x.write()
 	return nil
+}
+
+// LockWithin is Lock for a caller that gives up after a wait.
+func (x *tx) LockWithin(_ context.Context, _ string, wait time.Duration) (bool, error) {
+	if x.broken != nil {
+		return false, x.broken
+	}
+	x.wrote = x.wrote || x.ses.acquireWithin(x.d.srv, wait)
+	return x.wrote, nil
 }

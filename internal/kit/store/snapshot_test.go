@@ -6,11 +6,15 @@ package store_test
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
+	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
@@ -210,5 +214,72 @@ func TestLateCommitReachesAView(t *testing.T) {
 		if n := counted(view, t, s, things); n != 2 {
 			t.Errorf("%s sees %d things after the slow commit, want 2", name, n)
 		}
+	}
+}
+
+// counting is a database that counts the reads of the log's state.
+type counting struct {
+	db.DB
+	n atomic.Int64
+}
+
+// countingTx counts the aggregates of a transaction.
+type countingTx struct {
+	db.Tx
+	n *atomic.Int64
+}
+
+// InTx hands out transactions that count.
+func (c *counting) InTx(ctx context.Context, s scope.Scope, fn func(ctx context.Context, tx db.Tx) error) error {
+	return c.DB.InTx(ctx, s, func(ctx context.Context, tx db.Tx) error { return fn(ctx, countingTx{tx, &c.n}) })
+}
+
+// Aggregate counts.
+func (c countingTx) Aggregate(ctx context.Context, t *db.Table, where expr.Expr, by []string, aggs ...db.Agg) (
+	[]db.Group, error) {
+	c.n.Add(1)
+	return c.Tx.Aggregate(ctx, t, where, by, aggs...)
+}
+
+// TestTheLogIsLookedAtOncePerView reads many times under one view, writes, and reads again.
+func TestTheLogIsLookedAtOncePerView(t *testing.T) {
+	d, ctx := &counting{DB: dbtest.Schema(t, store.Migrations(), testMigrations)}, context.Background()
+	s := must(store.Open(ctx, d, scope.Default, things, log))
+	view := store.WithView(ctx, bitemporal.Point{ValidAt: "2024-01-01"})
+	for want := 1; want <= 2; want++ {
+		must(s.Insert(ctx, things, store.Row{"valid_from": "2020-01-01"}))
+		counted(view, t, s, things)
+		before := d.n.Load()
+		for range 5 {
+			if n := counted(view, t, s, things); n != want {
+				t.Errorf("the view sees %d things, want %d", n, want)
+			}
+		}
+		if n := d.n.Load() - before; n != 0 {
+			t.Errorf("%d more looks at the log", n)
+		}
+	}
+}
+
+// TestErasedWordsLeaveEveryProcess erases words through one connection and reads the past through another that read it
+// before.
+func TestErasedWordsLeaveEveryProcess(t *testing.T) {
+	here, there := twoServers(t)
+	ctx := context.Background()
+	must(here.Insert(store.Backdated(ctx, "seed", must(bitemporal.Canon("2021-01-01"))), things,
+		store.Row{"name": "secret"}))
+	name := func() string {
+		view := store.WithView(ctx, bitemporal.Point{TxAt: "2022-01-01"})
+		return store.Str(must(there.Rows(view, things, store.Query{}))[0], "name")
+	}
+	if at := must(there.Redacted(ctx)); name() != "secret" || at != "" {
+		t.Fatalf("the past is wrong before, erased %q", at)
+	}
+	must(here.Redact(ctx, expr.Eq("kind", "things"), func(_ string, d map[string]any) (map[string]any, []string) {
+		d["name"] = "[purged]"
+		return d, nil
+	}))
+	if at := must(there.Redacted(ctx)); name() != "[purged]" || at == "" {
+		t.Errorf("the other process still reads %s, erased %q", name(), at)
 	}
 }

@@ -102,6 +102,13 @@ type Actor struct {
 type actorKey struct{}
 type viewKey struct{}
 
+// view is the point a context looks at, with what the reads under it found out about the log.
+type view struct {
+	point bitemporal.Point
+	mu    sync.Mutex
+	logs  map[logKey]readLog
+}
+
 // Acting returns a context whose writes are stamped with the actor. With atomic, every version written under it in one
 // database transaction gets one transaction time, so no point of the transaction axis shows a half-done operation. The
 // time is taken at the first write, not here. An atomic action that writes in several transactions gets a time in each,
@@ -129,8 +136,9 @@ func Backdated(ctx context.Context, author, tx string) context.Context {
 }
 
 // TxOf returns the transaction time that an atomic Acting context gives its writes in the open transaction, taking it
-// when nothing was written yet. It is empty for a context that is not atomic, and outside a transaction of the store
-// that Acting was called on, where no time can be fixed yet.
+// when nothing was written yet. The action may have to go on at a later one, and Emit takes this one for that. It is
+// empty for a context that is not atomic, and outside a transaction of the store that Acting was called on, where no
+// time can be fixed yet.
 func TxOf(ctx context.Context) string {
 	a := actorOf(ctx)
 	if a == nil {
@@ -144,7 +152,7 @@ func TxOf(ctx context.Context) string {
 		return ""
 	}
 	err := s.tx(ctx, func(ctx context.Context, tx db.Tx) (err error) {
-		at, err = s.tick(ctx, tx)
+		at, err = s.tick(ctx, tx, "", nil)
 		return err
 	})
 	if err != nil {
@@ -168,18 +176,27 @@ func Writer(ctx context.Context) (kind, author string) {
 }
 
 // WithView returns a context whose reads answer as of a point of the plane and whose writes are refused. The
-// point "now, latest belief" is no view at all.
+// point "now, latest belief" is no view at all. A context is made for one request: the reads under it look at the state
+// of the log once, and again when this process writes.
 func WithView(ctx context.Context, p bitemporal.Point) context.Context {
 	if p.IsNow() {
-		return context.WithValue(ctx, viewKey{}, (*bitemporal.Point)(nil))
+		return context.WithValue(ctx, viewKey{}, (*view)(nil))
 	}
-	return context.WithValue(ctx, viewKey{}, &p)
+	return context.WithValue(ctx, viewKey{}, &view{point: p, logs: map[logKey]readLog{}})
 }
 
 // ViewOf returns the point a context looks at, or nil for now.
 func ViewOf(ctx context.Context) *bitemporal.Point {
-	p, _ := ctx.Value(viewKey{}).(*bitemporal.Point)
-	return p
+	if v := viewOf(ctx); v != nil {
+		return &v.point
+	}
+	return nil
+}
+
+// viewOf returns the view of a context, or nil.
+func viewOf(ctx context.Context) *view {
+	v, _ := ctx.Value(viewKey{}).(*view)
+	return v
 }
 
 // writable refuses writes under a view.

@@ -56,7 +56,8 @@ var (
 func Run(t *testing.T, open func(t *testing.T) db.DB) {
 	for name, fn := range map[string]func(*testing.T, db.DB){"values": values, "filters": filters,
 		"aggregates": aggregates, "changes": changes, "unique": unique, "scopes": scopes, "rollback": rollback,
-		"nested": nested, "locks": locks, "times": times, "carried": carried, "broken": broken, "exact": exact} {
+		"nested": nested, "locks": locks, "times": times, "carried": carried, "broken": broken, "exact": exact,
+		"locks within": locksWithin} {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
 }
@@ -413,6 +414,40 @@ func locks(t *testing.T, d db.DB) {
 	wg.Wait()
 	if got := ids(t, d, db.Query{}); len(got) != 8 {
 		t.Errorf("%d rows, want 8", len(got))
+	}
+}
+
+// locksWithin checks that a lock somebody holds is given up after the wait, that the transaction then goes on, and that
+// the lock is there once it is free.
+func locksWithin(t *testing.T, d db.DB) {
+	held, free, ended := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		ended <- d.InTx(context.Background(), here, func(ctx context.Context, tx db.Tx) error {
+			err := tx.Lock(ctx, "busy", true)
+			close(held)
+			<-free
+			return err
+		})
+	}()
+	<-held
+	in(t, d, func(ctx context.Context, tx db.Tx) error {
+		if ok, err := tx.LockWithin(ctx, "busy", 20*time.Millisecond); ok || err != nil {
+			t.Errorf("a held lock was taken: %v, %v", ok, err)
+		}
+		close(free)
+		if err := <-ended; err != nil {
+			return err
+		}
+		for range 2 {
+			if ok, err := tx.LockWithin(ctx, "busy", time.Minute); !ok || err != nil {
+				t.Errorf("a free lock was not taken: %v, %v", ok, err)
+			}
+		}
+		_, err := tx.Insert(ctx, Things, []string{"id"}, []db.Row{{"id": "after"}})
+		return err
+	})
+	if got := ids(t, d, db.Query{}); !slices.Equal(got, []string{"after"}) {
+		t.Errorf("the transaction that waited left %v", got)
 	}
 }
 
