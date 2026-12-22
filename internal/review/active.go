@@ -308,7 +308,7 @@ func (a *Active) rescore(ctx context.Context, r *Review, fr *factRows, fresh []s
 	if err != nil {
 		return nil, false, err
 	}
-	if err := a.write(ctx, r, fr, moved); err != nil {
+	if moved, err = a.write(ctx, r, moved); err != nil {
 		return nil, false, err
 	}
 	if len(fresh) == 0 && len(moved) == 0 {
@@ -360,19 +360,33 @@ func (a *Active) moved(fr *factRows, p []float64) []move {
 	return out
 }
 
-// write writes the moved confidences through the knowledge domain, under the learner's name.
-func (a *Active) write(ctx context.Context, r *Review, fr *factRows, moved []move) error {
+// write writes the moved confidences through the knowledge domain, under the learner's name. It returns the moves that
+// were really made, read back from the facts, since the knowledge domain leaves a fact alone that a person decided
+// just now.
+func (a *Active) write(ctx context.Context, r *Review, moved []move) ([]move, error) {
 	if len(moved) == 0 {
-		return nil
+		return nil, nil
 	}
 	conf := map[string]float64{}
 	ids := make([]string, 0, len(moved))
 	for _, m := range moved {
 		conf[m.id] = m.to
 		ids = append(ids, m.id)
-		fr.raw[m.id]["confidence"] = m.to
 	}
-	return r.graph.Rescore(ctx, conf, ids, LearnerAuthor, "confidence re-scored from review verdicts")
+	if err := r.graph.Rescore(ctx, conf, ids, LearnerAuthor, "confidence re-scored from review verdicts"); err != nil {
+		return nil, err
+	}
+	facts, err := r.graph.Facts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	written := make(map[string]bool, len(moved))
+	for _, f := range facts {
+		id := store.Str(f, "id")
+		to, ok := conf[id]
+		written[id] = ok && f["confidence"] != nil && store.Float(f, "confidence") == to
+	}
+	return slices.DeleteFunc(moved, func(m move) bool { return !written[m.id] }), nil
 }
 
 // keepDelta stores the snapshot of the refit and, after fresh verdicts, what the last one changed.

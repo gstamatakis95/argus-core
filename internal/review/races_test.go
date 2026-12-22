@@ -52,6 +52,24 @@ func (h *hooked) Corrected(ctx context.Context) (map[string]bool, error) {
 	return h.Graph.Corrected(ctx)
 }
 
+// Rescore writes new confidences after the hook, apart from facts locked by then, as the knowledge domain does.
+func (h *hooked) Rescore(ctx context.Context, conf map[string]float64, ids []string, author, reason string) error {
+	if err := h.run("rescore"); err != nil {
+		return err
+	}
+	var open []string
+	for _, id := range ids {
+		f, err := h.Fact(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !store.Bool(f, "locked") {
+			open = append(open, id)
+		}
+	}
+	return h.Graph.Rescore(ctx, conf, open, author, reason)
+}
+
 // AddSuggested adds a suggested fact after the hook.
 func (h *hooked) AddSuggested(ctx context.Context, s knowledge.Suggested, in knowledge.SuggestedFact,
 	reviewer string) (string, error) {
@@ -217,6 +235,24 @@ func TestTheLearnerLeavesDecidedFactsAlone(t *testing.T) {
 	must(e.r.active().Sync(e.ctx, e.r, false))
 	f := e.row(ids[0])
 	failIf(t, store.Float(f, "confidence") != 1 || !store.Bool(f, "locked"), "the learner wrote over a person: %v", f)
+}
+
+// TestTheLearnerReportsOnlyWhatItWrote accepts a fact at the last moment, so that its new confidence is not written.
+func TestTheLearnerReportsOnlyWhatItWrote(t *testing.T) {
+	e := newEnv(t)
+	ids := e.world()
+	before, _ := e.learnerVersions()
+	e.hook("rescore", func() error {
+		_, err := e.r.Tag(e.ctx, "fact", ids[0], "ACCEPTED", "Maria")
+		return err
+	})
+	delta := must(e.r.active().Sync(e.ctx, e.r, false))
+	after, _ := e.learnerVersions()
+	failIf(t, after == before || toInt(delta["moved"]) != after-before, "%d written, %v reported", after-before,
+		delta["moved"])
+	for _, m := range delta["top"].([]any) {
+		failIf(t, m.(map[string]any)["id"] == ids[0], "a fact that was left alone is reported: %v", m)
+	}
 }
 
 // TestAVerdictDuringASyncIsTakenInNext rejects a fact while the learner works, and looks again.
