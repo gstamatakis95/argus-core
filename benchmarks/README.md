@@ -25,6 +25,26 @@ Each suite is compared with its committed results in `results/`. The program end
 
 When a change makes scores better on purpose, run `make bench-save` and commit the diff of `results/` with the change. The diff is the review.
 
+## Comparing algorithms
+
+Each step that finds or maintains facts has named algorithms with parameters, listed in [docs/algorithms.md](../docs/algorithms.md). `ALGO` runs the same suites with other ones and puts the scores side by side.
+
+```bash
+make bench ALGO="resolution=weighted:merge_name=0.97"             # against the standard algorithms
+make bench ALGO="discovery=:min_docs=3 discovery=:min_docs=8"     # against each other, any number of them
+make bench-full ALGO="dedupe=:typos=false,resolution=:suggest=0.4"  # two steps changed at once
+```
+
+```
+1  standard
+2  resolution=weighted:merge_name=0.97
+
+SUITE       SCORE                                         1   2
+knowledge   True duplicates found (merged or suggested)   1   0.8 worse
+```
+
+The first column is what the others are compared with, and only scores that differ are shown (`ARGS="--all"` shows every one). The committed results play no part, so the exit code is 0 unless a suite breaks. Full results are in `runs/bench/algo-1`, `algo-2` and so on. `reader=model` costs money and needs `make bench-model`.
+
 ## The suites
 
 | Suite | What it asks | In `make bench` |
@@ -55,7 +75,7 @@ Runs share nothing but files under `runs/` and `.argus/`, so give each agent its
 
 | Path | Holds |
 | --- | --- |
-| `main.go`, `run.go`, `suites.go`, `report.go` | The program: flags, running suites side by side, the list of suites, the comparison |
+| `main.go`, `run.go`, `suites.go`, `report.go`, `contest.go` | The program: flags, running suites side by side, the list of suites, the comparison, algorithms against each other |
 | `evals/` | The suites on our own gold sets |
 | `public/` | The public benchmarks |
 | `gold/` | The gold sets: documents with the schema and facts they state |

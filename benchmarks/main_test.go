@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -80,7 +81,7 @@ func TestReportAndHistory(t *testing.T) {
 	}
 	dir := t.TempDir()
 	for range 2 {
-		if err := r.save(dir); err != nil {
+		if err := errors.Join(r.keep(dir), r.log(dir)); err != nil {
 			t.Fatal(err)
 		}
 	}

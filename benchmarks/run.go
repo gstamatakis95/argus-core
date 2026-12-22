@@ -56,10 +56,14 @@ func openAnswers(ctx context.Context, o *options) (*replay.Store, error) {
 	return replay.Open(o.answers, d.Gateway, o.budget)
 }
 
-// backendOf makes what reads the documents of one suite.
-func backendOf(ctx context.Context, o *options, st *replay.Store) (pipeline.BackendFactory, error) {
-	if st == nil {
+// backendOf makes what reads the documents of one suite: the reader the environment chooses, else the one of the flags.
+func backendOf(ctx context.Context, o *options, env *pipeline.Env, st *replay.Store) (pipeline.BackendFactory, error) {
+	if st == nil || env.Algorithms["reader"].Name == "heuristic" {
 		return evals.Rules, nil
+	}
+	ctx, err := env.Choose(ctx)
+	if err != nil {
+		return nil, err
 	}
 	m, err := evals.ModelBackend(ctx, st.Session(), o.budget)
 	if err != nil {
@@ -79,39 +83,31 @@ func commit(ctx context.Context) string {
 
 // run runs suites at the same time, prints the report and fails when something got worse.
 func run(ctx context.Context, o *options, picked []*suite, out, progress io.Writer) error {
-	t0 := time.Now()
 	u, err := scratchURL(o.db)
 	if err != nil {
 		return err
 	}
-	env, err := pipeline.OpenEnv(ctx, u)
-	if err != nil {
-		return fmt.Errorf("%w (`make db` starts a Postgres)", err)
-	}
-	defer env.Close()
 	var st *replay.Store
 	if o.model {
 		if st, err = openAnswers(ctx, o); err != nil {
 			return err
 		}
 	}
-	r := &record{At: t0.UTC(), Commit: commit(ctx), Note: o.note, Reader: o.reader(), Quick: o.quick, OK: true,
-		Suites: make([]*outcome, len(picked))}
-	var wg sync.WaitGroup
-	for i, s := range picked {
-		wg.Go(func() { r.Suites[i] = runOne(ctx, o, s, env, st, progress) })
+	if len(o.algos) > 0 {
+		return contest(ctx, o, picked, st, u, out, progress)
 	}
-	wg.Wait()
-	for _, x := range r.Suites {
-		r.OK = r.OK && x.OK
+	env, err := pipeline.OpenEnv(ctx, u)
+	if err != nil {
+		return fmt.Errorf("%w (`make db` starts a Postgres)", err)
 	}
-	r.Seconds = time.Since(t0).Seconds()
+	defer env.Close()
+	r := scoreAll(ctx, o, picked, env, st, progress)
 	if st != nil {
 		used, hits := st.Used()
 		r.CostUSD, r.Replayed = used.CostUSD, hits
 	}
 	r.print(out, o.all)
-	if err := r.save(o.out); err != nil {
+	if err := errors.Join(r.keep(o.out), r.log(o.out)); err != nil {
 		return err
 	}
 	if o.save {
@@ -121,6 +117,25 @@ func run(ctx context.Context, o *options, picked []*suite, out, progress io.Writ
 		return errWorse
 	}
 	return nil
+}
+
+// scoreAll runs suites at the same time in one environment.
+func scoreAll(ctx context.Context, o *options, picked []*suite, env *pipeline.Env, st *replay.Store,
+	progress io.Writer,
+) *record {
+	t0 := time.Now()
+	r := &record{At: t0.UTC(), Commit: commit(ctx), Note: o.note, Reader: o.reader(), Quick: o.quick, OK: true,
+		Algorithms: label(env.Algorithms), Suites: make([]*outcome, len(picked))}
+	var wg sync.WaitGroup
+	for i, s := range picked {
+		wg.Go(func() { r.Suites[i] = runOne(ctx, o, s, env, st, progress) })
+	}
+	wg.Wait()
+	for _, x := range r.Suites {
+		r.OK = r.OK && x.OK
+	}
+	r.Seconds = time.Since(t0).Seconds()
+	return r
 }
 
 // runOne runs one suite and compares it with its baseline.
@@ -133,7 +148,7 @@ func runOne(ctx context.Context, o *options, s *suite, env *pipeline.Env, st *re
 	if o.verbose {
 		log = func(l string) { _, _ = fmt.Fprintf(progress, "[%6.1fs] %s: %s\n", time.Since(t0).Seconds(), s.name, l) }
 	}
-	be, err := backendOf(ctx, o, st)
+	be, err := backendOf(ctx, o, env, st)
 	if err == nil {
 		var res M
 		if res, err = s.run(ctx, &job{opt: o, env: env, backend: be, log: log}); err == nil {
