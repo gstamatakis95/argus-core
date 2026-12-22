@@ -16,6 +16,18 @@ type Scope = scope.Scope
 // Kinds are the kinds of documents, in build order.
 var Kinds = []string{"entities", "facts", "documents", "chunks", "schema"}
 
+// DocumentKinds are the kinds the document layer fills, KnowledgeKinds those of the knowledge layer above it.
+var (
+	DocumentKinds  = []string{"documents", "chunks"}
+	KnowledgeKinds = []string{"entities", "facts", "schema"}
+)
+
+// The layers that keep a State of their own in a shared index.
+const (
+	DocumentLayer  = "documents"
+	KnowledgeLayer = "knowledge"
+)
+
 // HasVector tells whether documents of a kind carry a vector.
 func HasVector(kind string) bool {
 	return kind == "entities" || kind == "facts" || kind == "chunks" || kind == "schema"
@@ -67,8 +79,8 @@ type Index interface {
 	Counts(ctx context.Context, s Scope) (map[string]int, error)
 }
 
-// State is where a scope's documents stand: the newest version applied, the stamps of the sources and the schema
-// they were built from, and the embedder of their vectors.
+// State is where the documents of one layer stand in a scope: the newest version applied, the stamp of the ontology or
+// of the sources they were built from, and the embedder of their vectors.
 type State struct {
 	Cursor   string `json:"cursor"`
 	Sources  string `json:"sources"`
@@ -77,9 +89,9 @@ type State struct {
 	BuiltAt  string `json:"built_at"`
 }
 
-// Keeper is offered by an index that outlives a process and is shared by several: it keeps each scope's State next
-// to the documents, so a new process goes on where another stopped and a lost index is rebuilt.
+// Keeper is offered by an index that outlives a process and is shared by several: it keeps the State of each scope and
+// layer next to the documents, so a new process goes on where another stopped and a lost index is rebuilt.
 type Keeper interface {
-	State(ctx context.Context, s Scope) (State, bool, error)
-	Keep(ctx context.Context, s Scope, st State) error
+	State(ctx context.Context, s Scope, layer string) (State, bool, error)
+	Keep(ctx context.Context, s Scope, layer string, st State) error
 }

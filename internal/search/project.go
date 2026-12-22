@@ -12,13 +12,14 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/index"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	port "github.com/gstamatakis95/argus-core/ports/search"
 )
 
-// Kinds are the read models, in build order.
-var Kinds = port.Kinds
+// Kinds are the read models of the knowledge layer, in build order. Those of documents belong to the document store.
+var Kinds = port.KnowledgeKinds
 
 // Projector builds documents.
 type Projector struct {
@@ -35,10 +36,6 @@ func (p *Projector) Build(ctx context.Context, kind string, ids []string) ([]Doc
 		docs, err = p.facts(ctx, ids)
 	case "entities":
 		docs, err = p.entities(ctx, ids)
-	case "documents":
-		docs, err = p.documents(ctx, ids)
-	case "chunks":
-		docs, err = p.chunks(ctx, ids)
 	case "schema":
 		docs, err = p.schema(ctx, ids)
 	}
@@ -119,7 +116,7 @@ func factDoc(c *Ctx, a store.Row, evs []map[string]any) Doc {
 		"stance": a["assertion_status"], "confidence": a["confidence"], "state": a["status"],
 		"live":   store.Str(a, "status") == "committed" || store.Str(a, "status") == "pending",
 		"review": view["review"], "flagged": view["flagged"], "origin": a["origin"], "locked": store.Bool(a, "locked"),
-		"run_id": a["run_id"], "created_at": nullable(ISO(a["created_at"])), "view": view}
+		"run_id": a["run_id"], "created_at": nullable(port.ISO(a["created_at"])), "view": view}
 	d["flagged_open"] = view["flagged"] == true && view["review"] == "UNREVIEWED"
 	ends, subj := factEnds(d, a, s, ob)
 	d["text"] = joinNonEmpty([]string{subj, plabel, objText}, " ")
@@ -138,7 +135,7 @@ func factDoc(c *Ctx, a store.Row, evs []map[string]any) Doc {
 	if link {
 		d["edge_key"] = str(s["id"]) + "|" + store.Str(a, "property_id") + "|" + str(ob["id"])
 	}
-	for k, v := range Times(Doc(a)) {
+	for k, v := range index.Times(Doc(a)) {
 		d[k] = v
 	}
 	return d
@@ -258,104 +255,14 @@ func entityDoc(c *Ctx, e store.Row, st *entityStats) Doc {
 		"class_path": classPath(c.O, cid), "class_label": label, "status": e["status"], "merged_into": e["merged_into"],
 		"review": TagOf(e, c.Tags), "locked": store.Bool(e, "locked"), "origin": e["origin"], "facts": st.facts[id],
 		"documents": len(st.docs[id]), "degree": len(st.nbrs[id]), "summary": nil, "proof_count": nil,
-		"created_at": nullable(ISO(e["created_at"]))}
+		"created_at": nullable(port.ISO(e["created_at"]))}
 	if sm, ok := st.summaries[id]; ok {
 		d["summary"], d["proof_count"] = sm["text"], sm["proof_count"]
 	}
-	for k, v := range Times(Doc(e)) {
+	for k, v := range index.Times(Doc(e)) {
 		d[k] = v
 	}
 	return d
-}
-
-// documents projects source documents.
-func (p *Projector) documents(ctx context.Context, ids []string) ([]Doc, error) {
-	if p.X.Sources == nil {
-		return nil, nil
-	}
-	all, err := p.X.Sources.Documents(ctx)
-	if err != nil {
-		return nil, err
-	}
-	want := setOf(ids)
-	nf, ne, err := p.docCounts(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var out []Doc
-	for _, d := range all {
-		if ids != nil && !want[d.ID] {
-			continue
-		}
-		title := d.Title
-		if title == "" {
-			title = d.SourceRef
-		}
-		doc := Doc{"id": d.ID, "title": title, "body": d.Body, "source_type": d.SourceType, "source_ref": d.SourceRef,
-			"revision": d.Revision, "status": d.Status, "date": nullable(d.Date), "facts": len(nf[d.ID]),
-			"entities": len(ne[d.ID]), "length": len([]rune(d.Body)), "created_at": nullable(ISO(d.CreatedAt))}
-		for k, v := range Times(Doc{"created_at": d.CreatedAt}) {
-			doc[k] = v
-		}
-		out = append(out, doc)
-	}
-	return out, nil
-}
-
-// docCounts counts the distinct facts with evidence in, and the distinct entities mentioned in, each document.
-func (p *Projector) docCounts(ctx context.Context) (map[string]map[string]bool, map[string]map[string]bool, error) {
-	nf, ne := map[string]map[string]bool{}, map[string]map[string]bool{}
-	put := func(m map[string]map[string]bool, k, v string) {
-		if m[k] == nil {
-			m[k] = map[string]bool{}
-		}
-		m[k][v] = true
-	}
-	evs, err := p.X.K.Rows(ctx, knowledge.Evidence, store.Query{Where: expr.Eq("target_kind", "assertion")})
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, e := range evs {
-		put(nf, store.Str(e, "doc_id"), store.Str(e, "target_id"))
-	}
-	ms, err := p.X.K.Rows(ctx, knowledge.Mentions, store.Query{})
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, m := range ms {
-		put(ne, store.Str(m, "doc_id"), store.Str(m, "entity_id"))
-	}
-	return nf, ne, nil
-}
-
-// chunks projects passages; a passage whose document is gone goes with it.
-func (p *Projector) chunks(ctx context.Context, ids []string) ([]Doc, error) {
-	if p.X.Sources == nil {
-		return nil, nil
-	}
-	all, err := p.X.Sources.Chunks(ctx)
-	if err != nil {
-		return nil, err
-	}
-	docs, err := titles(ctx, p.X.Sources)
-	if err != nil {
-		return nil, err
-	}
-	want := setOf(ids)
-	var out []Doc
-	for _, ch := range all {
-		d, ok := docs[ch.DocID]
-		if (ids != nil && !want[ch.ID]) || !ok {
-			continue
-		}
-		doc := Doc{"id": ch.ID, "doc_id": ch.DocID, "idx": ch.Idx, "start": ch.Start, "end": ch.End, "text": ch.Text,
-			"title": d.Title, "source_type": d.SourceType, "status": d.Status, "created_at": nullable(ISO(d.CreatedAt))}
-		for k, v := range Times(Doc{"created_at": d.CreatedAt}) {
-			doc[k] = v
-		}
-		out = append(out, doc)
-	}
-	return out, nil
 }
 
 // schema projects the ontology's classes and properties.
@@ -413,7 +320,7 @@ func schemaDoc(kind, id, label, def string, aliases []string, status, origin str
 	}
 	d := Doc{"id": id, "kind": kind, "label": label, "aliases": aliases, "definition": def,
 		"active": status == "accepted", "locked": locked, "origin": origin, "review": review}
-	for k, v := range Times(Doc{}) {
+	for k, v := range index.Times(Doc{}) {
 		d[k] = v
 	}
 	return d
@@ -448,8 +355,6 @@ func vectorText(kind string, d Doc) string {
 		return strings.Join(append([]string{d.Str("text")}, q[:min(2, len(q))]...), " ")
 	case "entities":
 		return strings.Join(append([]string{d.Str("name")}, d.Strings("aliases")...), " ")
-	case "chunks":
-		return d.Str("text")
 	}
 	return joinNonEmpty(append(append([]string{d.Str("label")}, d.Strings("aliases")...), d.Str("definition")), " ")
 }
@@ -488,10 +393,8 @@ func affectedOne(table string, r map[string]any, add func(string, ...any)) {
 		if tk, ok := r["target_kind"].(string); !ok || tk == "assertion" {
 			add("facts", r["target_id"])
 		}
-		add("documents", r["doc_id"])
 	case "mentions":
 		add("entities", r["entity_id"])
-		add("documents", r["doc_id"])
 	case "review_tags":
 		kind := map[string]string{"assertion": "facts", "fact": "facts", "entity": "entities"}[str(r["target_kind"])]
 		if kind == "" {
@@ -500,10 +403,6 @@ func affectedOne(table string, r map[string]any, add func(string, ...any)) {
 		add(kind, r["target_id"])
 	case "review_items":
 		add("facts", r["target_id"])
-	case "documents":
-		add("documents", r["id"])
-	case "chunks":
-		add("chunks", r["id"])
 	case "entity_summaries":
 		add("entities", r["entity_id"])
 	case "fact_links":
@@ -513,8 +412,7 @@ func affectedOne(table string, r map[string]any, add func(string, ...any)) {
 	}
 }
 
-// ripple adds what a change reaches beyond its own row: an entity's facts carry its name and class, a document's
-// passages go with it.
+// ripple adds what a change reaches beyond its own row: an entity's facts carry its name and class.
 func (p *Projector) ripple(ctx context.Context, table string, row map[string]any, add func(string, ...any)) error {
 	id := str(row["id"])
 	if table == "entities" && id != "" {
@@ -525,17 +423,6 @@ func (p *Projector) ripple(ctx context.Context, table string, row map[string]any
 		}
 		for _, r := range rows {
 			add("facts", r["id"])
-		}
-	}
-	if table == "documents" && id != "" && p.X.Sources != nil {
-		chunks, err := p.X.Sources.Chunks(ctx)
-		if err != nil {
-			return err
-		}
-		for _, c := range chunks {
-			if c.DocID == id {
-				add("chunks", c.ID)
-			}
 		}
 	}
 	return nil
@@ -563,15 +450,4 @@ func keys(m map[string]bool) []string {
 // sortedSet is the sorted distinct members of a list.
 func sortedSet(xs []string) []string {
 	return keys(setOf(xs))
-}
-
-// joinNonEmpty joins the non-empty strings.
-func joinNonEmpty(xs []string, sep string) string {
-	var out []string
-	for _, x := range xs {
-		if x != "" {
-			out = append(out, x)
-		}
-	}
-	return strings.Join(out, sep)
 }

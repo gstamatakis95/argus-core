@@ -6,7 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
+	"strconv"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -16,9 +22,11 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/align"
 	"github.com/gstamatakis95/argus-core/internal/ask"
+	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/tool"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/namespaces"
@@ -52,26 +60,83 @@ func (d *Domains) Mounts() []rpc.Mount {
 	}
 }
 
-// Worker reads dropped files (jobs of kind ingest.parse) and copies namespaces (namespace.clone) until ctx ends.
+// JobHandlers are the handlers of core's own jobs by kind: reading a dropped file into the document store,
+// learning from a document, and copying a namespace.
+func (d *Domains) JobHandlers() map[string]jobs.Handler {
+	return map[string]jobs.Handler{ingest.JobKind: d.ReadUpload, extraction.JobKind: d.learn,
+		namespaces.JobKind: d.Namespaces.Copy}
+}
+
+// followEvery is how often another document store is asked what is new, in case it did not say so itself
+// (DocumentsChanged). Core's own always does.
+const followEvery = 30 * time.Second
+
+// FollowDocuments takes notice of what is new, changed and gone in the document store, in every scope, and queues what
+// facts are read from.
+func (d *Domains) FollowDocuments(ctx context.Context) error {
+	scopes, err := d.Search.Scopes(ctx)
+	for _, s := range scopes {
+		d.DocumentsChanged(ctx, s)
+	}
+	return err
+}
+
+// followOther follows a document store other than core's own until ctx ends.
+func (d *Domains) followOther(ctx context.Context) {
+	t := time.NewTicker(followEvery)
+	defer t.Stop()
+	for {
+		if err := d.FollowDocuments(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("following the document store", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// Worker runs core's own jobs until ctx ends, and follows the document store when it is not core's own.
 func (d *Domains) Worker(ctx context.Context) error {
-	w := &jobs.Worker{Store: d.Jobs, Kinds: []string{ingest.JobKind, namespaces.JobKind}, Handler: d.Run}
+	if d.Docs.Store.Name() != ingest.StoreName {
+		go d.followOther(ctx)
+	}
+	w := &jobs.Worker{Store: d.Jobs, Kinds: slices.Sorted(maps.Keys(d.JobHandlers())), Handler: d.Run}
 	return w.Run(ctx)
 }
 
 // Run is the handler of core's own jobs.
 func (d *Domains) Run(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
-	if j.Kind == namespaces.JobKind {
-		return d.Namespaces.Copy(ctx, j)
+	h, ok := d.JobHandlers()[j.Kind]
+	if !ok {
+		return nil, jobs.Fatal(fmt.Errorf("no handler for jobs of kind %s", j.Kind))
 	}
-	return d.ReadUpload(ctx, j)
+	return h(ctx, j)
 }
 
-// ReadUpload is the handler of ingest.parse jobs.
+// learn is the handler of extraction.learn jobs.
+func (d *Domains) learn(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
+	if err := d.Search.Touch(ctx, j.Scope); err != nil {
+		return nil, err
+	}
+	return d.Extraction.Handle(ctx, j)
+}
+
+// ReadUpload is the handler of ingest.parse jobs. A file whose text is known but was never read is tried again.
 func (d *Domains) ReadUpload(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
 	if err := d.Search.Touch(ctx, j.Scope); err != nil {
 		return nil, err
 	}
-	return d.Ingest.Handle(ctx, j)
+	raw, err := d.Ingest.Handle(ctx, j)
+	if err != nil {
+		return nil, err
+	}
+	var out ingest.Outcome
+	if err := json.Unmarshal(raw, &out); err != nil || out.DocumentID == "" {
+		return raw, err
+	}
+	return raw, d.learnFrom(scope.With(ctx, j.Scope), out.DocumentID, strconv.FormatInt(j.ID, 10))
 }
 
 // Tool runs one agent tool in the context's scope; no model is called.

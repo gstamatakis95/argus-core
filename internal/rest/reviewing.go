@@ -4,13 +4,14 @@
 package rest
 
 import (
+	"errors"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
 // knowledgeRoutes registers the review routes.
@@ -39,7 +40,25 @@ func (g *API) removeDocument(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return in.DeleteDocument(c.ctx, c.path("id"), c.q("reviewer", "reviewer"), "human", c.qbool("purge", false))
+	del, err := in.DeleteDocument(c.ctx, c.path("id"), c.q("reviewer", "reviewer"), "human", c.qbool("purge", false))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := g.D.Extraction.Follow(c.ctx); err != nil {
+		return nil, err
+	}
+	settled, err := g.D.Extraction.Settled(c.ctx, c.path("id"))
+	if err != nil {
+		return nil, err
+	}
+	out := toMap(settled)
+	delete(out, "reopened")
+	delete(out, "purged_versions")
+	out["documents"] = del.Documents
+	if del.PurgedVersions != nil {
+		out["purged_versions"] = *del.PurgedVersions + settled.PurgedVersions
+	}
+	return out, nil
 }
 
 // learn answers GET /ui/learn: what the Learning screen shows.
@@ -183,8 +202,7 @@ func (g *API) runs(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := in.Store().Rows(c.ctx, ingest.Runs, store.Query{Order: []expr.Order{expr.Desc("started_at")},
-		Limit: limit})
+	rows, err := in.UploadRows(c.ctx, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +219,7 @@ func (g *API) run(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	row, err := in.Store().Get(c.ctx, ingest.Runs, c.path("id"))
+	row, err := in.UploadRow(c.ctx, c.path("id"))
 	if err != nil {
 		return nil, err
 	}
@@ -211,29 +229,20 @@ func (g *API) run(c *call) (any, error) {
 	return withScope(c.ctx, row), nil
 }
 
-// rawDocument answers GET /documents/{id}: the stored row with its segments.
+// rawDocument answers GET /documents/{id}: the document with its segments.
 func (g *API) rawDocument(c *call) (any, error) {
-	in, err := g.D.G(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	d, err := in.Store().Get(c.ctx, ingest.Documents, c.path("id"))
-	if err != nil {
-		return nil, err
-	}
-	if d == nil {
+	d, err := g.D.Docs.Get(c.ctx, c.path("id"))
+	if errors.Is(err, documents.ErrNotFound) {
 		return nil, status(404, "no such document")
 	}
-	segs, err := in.Store().Rows(c.ctx, ingest.Segments, store.Query{Where: expr.Eq("doc_id", c.path("id")),
-		Order: []expr.Order{expr.Asc("idx")}})
 	if err != nil {
 		return nil, err
 	}
-	out := withScope(c.ctx, d)
-	list := make([]map[string]any, 0, len(segs))
-	for _, s := range segs {
-		list = append(list, withScope(c.ctx, s))
+	read, err := g.D.Extraction.Extracted(c.ctx)
+	if err != nil {
+		return nil, err
 	}
-	out["segments"] = list
+	out := withScope(c.ctx, statedRow(*d, read))
+	out["segments"] = segmentRows(c.ctx, d)
 	return out, nil
 }

@@ -1,160 +1,160 @@
 {
- "metrics": {
-  "merges": 3,
-  "suggestions": 2,
-  "merge_precision": 1.0,
-  "merge_recall_strong": 1.0,
-  "duplicate_recall": 1.0,
-  "suggestion_precision": 1.0,
-  "apart_respected": 1.0,
-  "wrong_merges": [],
-  "wrong_suggestions": [],
-  "missed_duplicates": [],
-  "retired": 5,
-  "asked": 2,
-  "retire_precision": 1.0,
-  "retire_recall": 1.0,
-  "retire_date_accuracy": 1.0,
-  "ask_recall": 1.0,
-  "unexpected_asks": 0,
-  "locked_retired": 0,
-  "wrongly_retired": [],
-  "missed_retirements": [],
-  "undo_exact": 1.0,
-  "summaries": 31,
-  "summary_sentences": 62,
-  "summary_support": 1.0,
-  "summary_coverage": 1.0,
-  "unsupported_admitted": 0,
-  "unsupported_dropped": 2,
-  "idempotent": 1.0
- },
  "gates": [
   {
    "gate": "Automatic merges that are correct",
-   "key": "merge_precision",
-   "value": 1.0,
-   "threshold": ">= 1.0",
    "hard": true,
-   "passed": true
+   "key": "merge_precision",
+   "passed": true,
+   "threshold": "\u003e= 1.0",
+   "value": 1
   },
   {
    "gate": "Pairs kept apart that should be",
-   "key": "apart_respected",
-   "value": 1.0,
-   "threshold": ">= 1.0",
    "hard": true,
-   "passed": true
+   "key": "apart_respected",
+   "passed": true,
+   "threshold": "\u003e= 1.0",
+   "value": 1
   },
   {
    "gate": "True duplicates found (merged or suggested)",
-   "key": "duplicate_recall",
-   "value": 1.0,
-   "threshold": ">= 0.8",
    "hard": false,
-   "passed": true
+   "key": "duplicate_recall",
+   "passed": true,
+   "threshold": "\u003e= 0.8",
+   "value": 1
   },
   {
    "gate": "Suggestions that are true duplicates",
-   "key": "suggestion_precision",
-   "value": 1.0,
-   "threshold": ">= 0.5",
    "hard": false,
-   "passed": true
+   "key": "suggestion_precision",
+   "passed": true,
+   "threshold": "\u003e= 0.5",
+   "value": 1
   },
   {
    "gate": "Retired facts that should have been retired",
-   "key": "retire_precision",
-   "value": 1.0,
-   "threshold": ">= 1.0",
    "hard": true,
-   "passed": true
+   "key": "retire_precision",
+   "passed": true,
+   "threshold": "\u003e= 1.0",
+   "value": 1
   },
   {
    "gate": "Facts that should be retired and were",
-   "key": "retire_recall",
-   "value": 1.0,
-   "threshold": ">= 0.8",
    "hard": false,
-   "passed": true
+   "key": "retire_recall",
+   "passed": true,
+   "threshold": "\u003e= 0.8",
+   "value": 1
   },
   {
    "gate": "Retired at the right date",
-   "key": "retire_date_accuracy",
-   "value": 1.0,
-   "threshold": ">= 1.0",
    "hard": false,
-   "passed": true
+   "key": "retire_date_accuracy",
+   "passed": true,
+   "threshold": "\u003e= 1.0",
+   "value": 1
   },
   {
    "gate": "Facts a person confirmed that the agent retired",
-   "key": "locked_retired",
-   "value": 0,
-   "threshold": "<= 0",
    "hard": true,
-   "passed": true
+   "key": "locked_retired",
+   "passed": true,
+   "threshold": "\u003c= 0",
+   "value": 0
   },
   {
    "gate": "Summary sentences backed by at least one quote",
-   "key": "summary_support",
-   "value": 1.0,
-   "threshold": ">= 1.0",
    "hard": true,
-   "passed": true
+   "key": "summary_support",
+   "passed": true,
+   "threshold": "\u003e= 1.0",
+   "value": 1
   },
   {
    "gate": "Current facts covered by the summary of their subject",
-   "key": "summary_coverage",
-   "value": 1.0,
-   "threshold": ">= 0.95",
    "hard": false,
-   "passed": true
+   "key": "summary_coverage",
+   "passed": true,
+   "threshold": "\u003e= 0.95",
+   "value": 1
   },
   {
    "gate": "Unsupported sentences from a backend that got in",
-   "key": "unsupported_admitted",
-   "value": 0,
-   "threshold": "<= 0",
    "hard": true,
-   "passed": true
+   "key": "unsupported_admitted",
+   "passed": true,
+   "threshold": "\u003c= 0",
+   "value": 0
   },
   {
    "gate": "Undo restores the state exactly",
-   "key": "undo_exact",
-   "value": 1.0,
-   "threshold": ">= 1.0",
    "hard": true,
-   "passed": true
+   "key": "undo_exact",
+   "passed": true,
+   "threshold": "\u003e= 1.0",
+   "value": 1
   },
   {
    "gate": "A second run changes nothing",
-   "key": "idempotent",
-   "value": 1.0,
-   "threshold": ">= 1.0",
    "hard": true,
-   "passed": true
+   "key": "idempotent",
+   "passed": true,
+   "threshold": "\u003e= 1.0",
+   "value": 1
   }
  ],
+ "metrics": {
+  "apart_respected": 1,
+  "ask_recall": 1,
+  "asked": 2,
+  "duplicate_recall": 1,
+  "idempotent": 1,
+  "locked_retired": 0,
+  "merge_precision": 1,
+  "merge_recall_strong": 1,
+  "merges": 3,
+  "missed_duplicates": [],
+  "missed_retirements": [],
+  "retire_date_accuracy": 1,
+  "retire_precision": 1,
+  "retire_recall": 1,
+  "retired": 5,
+  "suggestion_precision": 1,
+  "suggestions": 2,
+  "summaries": 31,
+  "summary_coverage": 1,
+  "summary_sentences": 62,
+  "summary_support": 1,
+  "undo_exact": 1,
+  "unexpected_asks": 0,
+  "unsupported_admitted": 0,
+  "unsupported_dropped": 2,
+  "wrong_merges": [],
+  "wrong_suggestions": [],
+  "wrongly_retired": []
+ },
  "passes": {
+  "contradiction": {
+   "asked": 2,
+   "retired": 5,
+   "retired_denial": 2,
+   "retired_replacement": 3
+  },
   "resolution": {
    "merged": 3,
    "suggested": 2
-  },
-  "contradiction": {
-   "retired": 5,
-   "retired_denial": 2,
-   "asked": 2,
-   "retired_replacement": 3
   }
- },
- "summary": {
-  "passed": 13,
-  "total": 13,
-  "hard_gates_passed": true
  },
  "scenario": {
   "entities": 34,
   "facts": 52,
   "planted_pairs": 9
+ },
+ "summary": {
+  "hard_gates_passed": true,
+  "passed": 13,
+  "total": 13
  }
 }

@@ -12,23 +12,26 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/internal/rest"
 	"github.com/gstamatakis95/argus-core/ports/jobs"
 	"github.com/gstamatakis95/argus-core/ports/search"
 )
 
-// Work runs core's own jobs (ReadJob and CloneJob) until ctx ends.
+// Work runs core's own jobs until ctx ends.
 func (s *Server) Work(ctx context.Context) error {
 	return s.d.Worker(ctx)
 }
 
-// ReadUpload handles jobs of kind ReadJob: it reads a file dropped on the workbench and extracts from it.
-func (s *Server) ReadUpload(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
-	return s.d.ReadUpload(ctx, j)
+// JobHandlers are the handlers of core's own jobs by kind, for a process with a worker of its own: reading a file
+// dropped on the workbench into the document store, learning facts from a document, and copying a namespace.
+func (s *Server) JobHandlers() map[string]jobs.Handler {
+	return s.d.JobHandlers()
 }
 
-// CloneNamespace handles jobs of kind CloneJob: it fills a new namespace from another one.
-func (s *Server) CloneNamespace(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
-	return s.d.Namespaces.Copy(ctx, j)
+// DocumentsChanged tells the knowledge layer that a document store other than core's own has news in a scope. Without
+// the call the news is found by looking for it twice a minute.
+func (s *Server) DocumentsChanged(ctx context.Context, sc search.Scope) {
+	s.d.DocumentsChanged(ctx, sc)
 }
 
 // ReadFile stores a file as a source of a scope, extracts from it and returns the upload as the workbench shows it
@@ -43,14 +46,18 @@ func (s *Server) ReadFile(ctx context.Context, sc search.Scope, f File) (map[str
 	if err != nil {
 		return nil, err
 	}
-	v, err := in.Read(ctx, ingest.Drop{Name: f.Name, Data: f.Data, By: f.By, Modified: f.Modified})
+	v, err := in.Read(rest.LearnHere(ctx), ingest.Drop{Name: f.Name, Data: f.Data, By: f.By, Modified: f.Modified})
 	if errors.Is(err, ingest.ErrInvalid) || errors.Is(err, ingest.ErrTooLarge) {
 		return nil, fmt.Errorf("%w: %w", ErrRefused, err)
 	}
 	if err != nil {
 		return nil, err
 	}
-	b, err := json.Marshal(v)
+	view, err := s.d.LearnUpload(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	b, err := json.Marshal(view)
 	if err != nil {
 		return nil, err
 	}

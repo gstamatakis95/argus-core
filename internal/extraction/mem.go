@@ -1,10 +1,14 @@
-// In-memory documents: a preview of pasted text, and tests that read fixtures instead of the ingest domain.
+// In-memory documents: a preview of pasted text, and tests that read fixtures instead of a document store.
 
 package extraction
 
 import (
 	"context"
 	"fmt"
+	"maps"
+	"sync"
+
+	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
 // MemDocs holds documents and their chunks in memory.
@@ -63,4 +67,30 @@ func (m *MemDocs) LatestDocs(_ context.Context, onlyNew bool) ([]string, error) 
 		}
 	}
 	return out, nil
+}
+
+// MemMarks keeps the marks of what was read in memory.
+type MemMarks struct {
+	mu   sync.Mutex
+	read map[string]string
+}
+
+// NewMemMarks makes an empty set of marks.
+func NewMemMarks() *MemMarks {
+	return &MemMarks{read: map[string]string{}}
+}
+
+// Mark records that a document was read.
+func (m *MemMarks) Mark(_ context.Context, d documents.Document) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.read[d.ID] = d.Stamp
+	return nil
+}
+
+// Marked lists what was read.
+func (m *MemMarks) Marked(context.Context) (map[string]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return maps.Clone(m.read), nil
 }

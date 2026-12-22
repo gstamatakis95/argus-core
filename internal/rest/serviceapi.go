@@ -14,6 +14,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
 // serviceRoutes registers the routes.
@@ -37,16 +38,22 @@ func (g *API) documentRows(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	in, err := g.D.G(c.ctx)
+	if limit <= 0 {
+		return []any{}, nil
+	}
+	docs, err := g.D.Docs.List(c.ctx, documents.Query{Order: documents.Newest, Limit: limit})
 	if err != nil {
 		return nil, err
 	}
-	rows, err := in.Store().Rows(c.ctx, ingest.Documents, store.Query{
-		Order: []expr.Order{expr.Desc("created_at")}})
+	read, err := g.D.Extraction.Extracted(c.ctx)
 	if err != nil {
 		return nil, err
 	}
-	return pickAll(page(rows, 0, max(limit, 0)), "id", "source_type", "source_ref", "title", "revision", "status",
+	rows := make([]store.Row, len(docs))
+	for i, d := range docs {
+		rows[i] = statedRow(d, read)
+	}
+	return pickAll(rows, "id", "source_type", "source_ref", "title", "revision", "status",
 		"created_at"), nil
 }
 

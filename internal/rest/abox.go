@@ -10,7 +10,6 @@ import (
 	"strconv"
 
 	"github.com/gstamatakis95/argus-core/internal/align"
-	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -18,6 +17,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
 // abox implements registry.ABox over the knowledge domain.
@@ -73,16 +73,12 @@ func (a *abox) loadRest(ctx context.Context, k *knowledge.Knowledge, out *aboxDa
 	for _, e := range evs {
 		out.evs[store.Str(e, "target_id")] = append(out.evs[store.Str(e, "target_id")], e)
 	}
-	g, err := a.d.G(ctx)
-	if err != nil {
-		return err
-	}
-	docs, err := g.Store().Rows(ctx, ingest.Documents, store.Query{})
+	docs, err := a.d.Docs.List(ctx, documents.Query{Body: true})
 	if err != nil {
 		return err
 	}
 	for _, d := range docs {
-		out.docs[store.Str(d, "id")] = d
+		out.docs[d.ID] = documentRow(d)
 	}
 	items, err := k.Review().Items(ctx, "")
 	if err != nil {

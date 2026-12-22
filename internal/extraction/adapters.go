@@ -1,125 +1,114 @@
-// The seams to the ingest domain: documents and chunks as extraction reads them, document dates as the knowledge
-// domain reads them, and extraction as ingest's Extractor port (discovery and population after an upload).
+// Documents as extraction reads them: any document store through kit/docs, and the marks of what population has read,
+// which belong to this layer and not to the store.
 
 package extraction
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	"github.com/gstamatakis95/argus-core/internal/ingest"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/kit/docs"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
-// IngestDocs reads documents and chunks from the ingest domain.
-type IngestDocs struct {
-	G *ingest.Ingest
+// Marks remember which text of which document population has read.
+type Marks interface {
+	// Mark records that a document was read.
+	Mark(ctx context.Context, d documents.Document) error
+	// Marked maps the ids of the documents that were read to the stamp of the text that was read.
+	Marked(ctx context.Context) (map[string]string, error)
 }
 
-var _ Docs = IngestDocs{}
+// StoredDocs reads documents from a document store.
+type StoredDocs struct {
+	R     docs.Reader
+	Marks Marks
+}
+
+var _ Docs = StoredDocs{}
+
+// notRead wraps the store's answer for a missing document in this domain's error.
+func notRead(id string, err error) error {
+	if errors.Is(err, documents.ErrNotFound) {
+		return fmt.Errorf("%w: document %s", ErrNotFound, id)
+	}
+	return err
+}
 
 // Document reads one stored document.
-func (d IngestDocs) Document(ctx context.Context, id string) (*Document, error) {
-	r, err := d.G.Store().Get(ctx, ingest.Documents, id)
+func (d StoredDocs) Document(ctx context.Context, id string) (*Document, error) {
+	r, err := d.R.Get(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, notRead(id, err)
 	}
-	if r == nil {
-		return nil, fmt.Errorf("%w: document %s", ErrNotFound, id)
-	}
-	return &Document{ID: id, Title: store.Str(r, "title"), SourceType: store.Str(r, "source_type"),
-		Body: store.Str(r, "body"), Date: store.Str(store.Map(r, "meta"), "date"),
-		Revision: int(store.Int(r, "revision")), Status: store.Str(r, "status")}, nil
+	return &Document{ID: id, Title: r.Title, SourceType: r.SourceType, Body: r.Body, Date: r.Date,
+		Revision: r.Revision}, nil
 }
 
-// Chunks reads a document's chunks with their segments.
-func (d IngestDocs) Chunks(ctx context.Context, id string) ([]Chunk, error) {
-	cs, err := d.G.LoadChunks(ctx, id)
+// Chunks reads a document's passages with their segments. For a store that does not say where a passage lies, it is
+// looked up in the text.
+func (d StoredDocs) Chunks(ctx context.Context, id string) ([]Chunk, error) {
+	doc, err := d.R.Get(ctx, id)
+	if err != nil {
+		return nil, notRead(id, err)
+	}
+	ps, err := d.R.Passages(ctx, []string{id}, true)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Chunk, len(cs))
-	for i, c := range cs {
-		ch := Chunk{ID: c.ID, DocID: c.DocID, Idx: c.Idx, Start: c.Start, End: c.End, Text: c.Text,
-			SourceType: c.SourceType, DocMeta: c.DocMeta}
-		for _, s := range c.Segments {
-			ch.Segments = append(ch.Segments, Segment{Start: int(fnum(s, "start", 0)), End: int(fnum(s, "end", 0)),
-				Kind: gstr(s, "kind"), Speaker: gstr(s, "speaker"), Role: gstr(s, "role"), Heading: gstr(s, "heading")})
+	offsets := d.R.Store.Capabilities().Offsets
+	out := make([]Chunk, len(ps))
+	for i, p := range ps {
+		if !offsets {
+			p.Start = max(documents.Find(doc.Body, p.Text), 0)
+			p.End = p.Start + len([]rune(p.Text))
 		}
-		out[i] = ch
+		meta := map[string]any{}
+		for k, v := range doc.Meta {
+			meta[k] = v
+		}
+		meta["title"], meta["revision"] = doc.Title, int64(doc.Revision)
+		out[i] = Chunk{ID: p.ID, DocID: id, Idx: p.Idx, Start: p.Start, End: p.End, Text: p.Text,
+			SourceType: doc.SourceType, DocMeta: meta}
+		for _, s := range p.Segments {
+			out[i].Segments = append(out[i].Segments, Segment{Start: s.Start, End: s.End, Kind: s.Kind,
+				Speaker: s.Speaker, Role: s.Role, Heading: s.Heading})
+		}
 	}
 	return out, nil
 }
 
 // MarkExtracted records that population read a document.
-func (d IngestDocs) MarkExtracted(ctx context.Context, id string) error {
-	return d.G.MarkExtracted(ctx, id)
+func (d StoredDocs) MarkExtracted(ctx context.Context, id string) error {
+	about, err := d.R.Documents(ctx, []string{id})
+	if err != nil {
+		return err
+	}
+	doc, ok := about[id]
+	if !ok {
+		return notRead(id, documents.ErrNotFound)
+	}
+	return d.Marks.Mark(ctx, doc)
 }
 
-// LatestDocs lists the newest revision of every source; with onlyNew, those not extracted yet.
-func (d IngestDocs) LatestDocs(ctx context.Context, onlyNew bool) ([]string, error) {
-	return d.G.LatestDocs(ctx, onlyNew)
-}
-
-// KnowledgeDocs gives the knowledge domain the titles and dates of documents.
-type KnowledgeDocs struct {
-	G *ingest.Ingest
-}
-
-var _ knowledge.Docs = KnowledgeDocs{}
-
-// Documents reads documents by id.
-func (d KnowledgeDocs) Documents(ctx context.Context, ids []string) (map[string]knowledge.Document, error) {
-	got, err := d.G.Documents(ctx, ids)
+// LatestDocs lists the newest revision of every source. With onlyNew, those whose text was not read yet.
+func (d StoredDocs) LatestDocs(ctx context.Context, onlyNew bool) ([]string, error) {
+	all, err := d.R.List(ctx, documents.Query{Current: true})
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]knowledge.Document, len(got))
-	for id, g := range got {
-		out[id] = knowledge.Document{ID: g.ID, Title: g.Title, SourceRef: g.SourceRef, Date: g.Date,
-			CreatedAt: g.CreatedAt}
+	marked := map[string]string{}
+	if onlyNew {
+		if marked, err = d.Marks.Marked(ctx); err != nil {
+			return nil, err
+		}
+	}
+	var out []string
+	for _, doc := range all {
+		if stamp, ok := marked[doc.ID]; !ok || stamp != doc.Stamp {
+			out = append(out, doc.ID)
+		}
 	}
 	return out, nil
-}
-
-// Extractor implements ingest's Extractor port over the extraction service, in the call's scope.
-type Extractor struct {
-	S *Service
-}
-
-var _ ingest.Extractor = Extractor{}
-
-// HasOntology tells whether the registry has an active class to read with.
-func (e Extractor) HasOntology(ctx context.Context) (bool, error) {
-	b, err := e.S.bind(ctx, nil)
-	if err != nil {
-		return false, err
-	}
-	o, err := b.reg.Ontology(ctx, "")
-	if err != nil {
-		return false, err
-	}
-	return len(o.ActiveClasses()) > 0, nil
-}
-
-// Discover runs discovery over the documents.
-func (e Extractor) Discover(ctx context.Context, docIDs []string, models *commonv1.Models) (ingest.Run, error) {
-	return e.run(ctx, "discovery", docIDs, models)
-}
-
-// Populate runs population over the documents.
-func (e Extractor) Populate(ctx context.Context, docIDs []string, models *commonv1.Models) (ingest.Run, error) {
-	return e.run(ctx, "population", docIDs, models)
-}
-
-// run runs one kind of run and reports its outcome.
-func (e Extractor) run(ctx context.Context, kind string, docIDs []string, models *commonv1.Models) (ingest.Run,
-	error) {
-	r, err := e.S.Run(ctx, nil, kind, docIDs, &RunParams{Models: models})
-	if err != nil {
-		return ingest.Run{}, err
-	}
-	return ingest.Run{ID: store.Str(r, "id"), Status: store.Str(r, "status"), Error: store.Str(r, "error")}, nil
 }

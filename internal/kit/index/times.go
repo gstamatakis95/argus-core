@@ -1,7 +1,7 @@
-// Times of projected documents: both axes of a row and the ranges an index stores (the ISO helpers of
-// search.project). The point or period a search asks for is When, in ports/search.
+// Times of projected documents: both axes of a row and the ranges an index stores. The point or period a search asks
+// for is When, in ports/search.
 
-package search
+package index
 
 import (
 	"strings"
@@ -9,17 +9,6 @@ import (
 
 	port "github.com/gstamatakis95/argus-core/ports/search"
 )
-
-// MinT is the open lower bound of a range.
-const MinT = port.MinT
-
-// When is a point or a period on each time axis (ports/search).
-type When = port.When
-
-// ISO returns a value that is an ISO date or instant with T between date and time, else the empty string.
-func ISO(v any) string {
-	return port.ISO(v)
-}
 
 // msOf reads a time as the log writes it (a day, or an instant) as epoch milliseconds; false when it is not one.
 func msOf(v string) (int64, bool) {
@@ -43,8 +32,8 @@ func msOf(v string) (int64, bool) {
 // Span is a half-open [from, to) as a range value; a missing bound is open, and an interval that opens and closes
 // inside one millisecond is stored as that millisecond.
 func Span(from, to any) map[string]any {
-	a, b := ISO(from), ISO(to)
-	out := map[string]any{"gte": MinT}
+	a, b := port.ISO(from), port.ISO(to)
+	out := map[string]any{"gte": port.MinT}
 	if a != "" {
 		out["gte"] = a
 	}
@@ -70,13 +59,14 @@ func Times(r Doc) Doc {
 		txFrom = r["at"]
 	}
 	txTo := r["tx_to"]
-	return Doc{"valid_from": nullable(ISO(r["valid_from"])), "valid_to": nullable(ISO(r["valid_to"])),
-		"tx_from": nullable(ISO(txFrom)), "tx_to": nullable(ISO(txTo)), "valid": Span(r["valid_from"], r["valid_to"]),
-		"tx": Span(txFrom, txTo), "current": txTo == nil || txTo == ""}
+	return Doc{"valid_from": Nullable(port.ISO(r["valid_from"])), "valid_to": Nullable(port.ISO(r["valid_to"])),
+		"tx_from": Nullable(port.ISO(txFrom)), "tx_to": Nullable(port.ISO(txTo)),
+		"valid": Span(r["valid_from"], r["valid_to"]),
+		"tx":    Span(txFrom, txTo), "current": txTo == nil || txTo == ""}
 }
 
-// nullable maps the empty string to nil.
-func nullable(s string) any {
+// Nullable maps the empty string to nil.
+func Nullable(s string) any {
 	if s == "" {
 		return nil
 	}

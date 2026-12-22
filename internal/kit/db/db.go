@@ -128,6 +128,8 @@ type Tx interface {
 
 // DB is the database of one domain: a named schema with tables of its own.
 type DB interface {
+	// Engine names the product the rows are in, for a status page.
+	Engine() string
 	// Schema names the domain's schema.
 	Schema() string
 	// Migrate brings the schema's tables up to date with the given migration files, merged in version order.

@@ -9,9 +9,11 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/docs"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
 // LiveFactStates are the statuses of facts in the live view.
@@ -21,7 +23,7 @@ var LiveFactStates = []string{"committed", "pending"}
 type Explorer struct {
 	K        *store.Store
 	Review   knowledge.Review
-	Sources  Sources
+	Docs     docs.Reader
 	Registry Registry
 }
 
@@ -169,12 +171,16 @@ func (x *Explorer) Evidence(ctx context.Context, ids []string) (map[string][]map
 	if len(ids) == 0 {
 		return out, nil
 	}
-	docs, err := titles(ctx, x.Sources)
-	if err != nil {
-		return nil, err
-	}
 	rows, err := x.K.Rows(ctx, knowledge.Evidence, store.Query{Where: expr.In("target_id", ids...),
 		Order: []expr.Order{expr.Asc("start")}})
+	if err != nil || len(rows) == 0 {
+		return out, err
+	}
+	cited := map[string]bool{}
+	for _, ev := range rows {
+		cited[store.Str(ev, "doc_id")] = true
+	}
+	sources, err := titles(ctx, x.Docs, keys(cited))
 	if err != nil {
 		return nil, err
 	}
@@ -187,24 +193,24 @@ func (x *Explorer) Evidence(ctx context.Context, ids []string) (map[string][]map
 		}
 		did := store.Str(ev, "doc_id")
 		m["doc_title"] = did
-		if d, ok := docs[did]; ok {
+		if d, ok := sources[did]; ok {
 			m["doc_title"] = d.Title
 		}
 		out[store.Str(ev, "target_id")] = append(out[store.Str(ev, "target_id")], m)
 	}
 	for _, es := range out {
-		sort.SliceStable(es, func(i, j int) bool { return evidenceBefore(es[i], es[j], docs) })
+		sort.SliceStable(es, func(i, j int) bool { return evidenceBefore(es[i], es[j], sources) })
 	}
 	return out, nil
 }
 
 // evidenceBefore orders evidence by its place in the text, then by when its document arrived (the order the
 // Python store keeps rows that start at the same place).
-func evidenceBefore(a, b map[string]any, docs map[string]Document) bool {
+func evidenceBefore(a, b map[string]any, sources map[string]documents.Document) bool {
 	if sa, sb := intOf(a["start"]), intOf(b["start"]); sa != sb {
 		return sa < sb
 	}
-	da, db := docs[str(a["doc_id"])], docs[str(b["doc_id"])]
+	da, db := sources[str(a["doc_id"])], sources[str(b["doc_id"])]
 	if da.CreatedAt != db.CreatedAt {
 		return da.CreatedAt < db.CreatedAt
 	}
@@ -326,7 +332,7 @@ func factHay(f map[string]any) string {
 	var parts []string
 	for _, v := range []any{nameOf(f["subject"]), f["property"].(map[string]any)["label"], nameOf(f["object"]),
 		f["value"]} {
-		if s := pyStr(v); s != "" && v != nil {
+		if s := PyStr(v); s != "" && v != nil {
 			parts = append(parts, s)
 		}
 	}

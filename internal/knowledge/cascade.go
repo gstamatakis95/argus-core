@@ -1,5 +1,5 @@
-// The derived-data side of deleting a source (the port of cascade.py), which the ingest domain calls when a
-// document goes. Deleting is a statement on the transaction axis: from now on we no longer believe what only that
+// The derived-data side of deleting a source (the port of cascade.py), which runs once a document
+// is gone. Deleting is a statement on the transaction axis: from now on we no longer believe what only that
 // document told us. Its mentions and evidence leave current belief, facts that lose their last evidence are
 // retracted, facts that keep other evidence lose only that support, timelines a retracted fact had cut are joined
 // again, and entities left with nothing are set aside as orphaned. What a person locked is never retracted: it gets
@@ -90,7 +90,7 @@ type Removal struct {
 	PurgedVersions    int `json:"purged_versions,omitempty"`
 }
 
-// SourcesRemoved is what the ingest domain calls after deleting documents (every revision of one source): it
+// SourcesRemoved settles the deletion of documents (every revision of one source): it
 // removes their mentions and evidence and settles the facts and entities that depended on them, in one transaction
 // time. With purge, the words of those rows are also erased from the version log.
 func (k *Knowledge) SourcesRemoved(ctx context.Context, docIDs []string, sourceRef, kind, author string,

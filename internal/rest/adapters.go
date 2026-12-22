@@ -1,16 +1,17 @@
-// The in-process ports between domains that no domain package provides itself: ingest's DerivedData and Extractor
-// over knowledge and extraction, search's Registry and Sources over the registry and ingest, and alerts' Team over
-// the review domain. Each binds to the scope the context carries.
+// The in-process ports between domains that no domain package provides itself: what the knowledge layer does
+// when the document store changes, search's Registry over the registry, and alerts' Team over the review domain. Each
+// binds to the scope the context carries.
 
 package rest
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"strings"
+	"log/slog"
 
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-core/internal/alerts"
+	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -19,6 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/internal/search"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
 // scoped returns the context's scope, else the default.
@@ -53,7 +55,26 @@ func (d *Domains) Reg(ctx context.Context) (*registry.Store, error) {
 	return registry.NewStore(st), nil
 }
 
-// sourceText is review's Sources port over the ingest domain.
+// DocumentsChanged follows the document store after it changed, and queues the documents that facts are read from
+// without being asked. A failure is logged: the next change, or the next dropped file, catches up.
+func (d *Domains) DocumentsChanged(ctx context.Context, s scope.Scope) {
+	if d.Extraction == nil {
+		return
+	}
+	ctx = scope.With(ctx, s)
+	waiting, err := d.Extraction.Follow(ctx)
+	if ctx.Value(learnHere{}) != nil {
+		waiting = nil
+	}
+	for _, id := range waiting {
+		err = errors.Join(err, d.learnFrom(ctx, id, ""))
+	}
+	if err != nil {
+		slog.Warn("following the document store", "scope", s.Key(), "error", err)
+	}
+}
+
+// sourceText is review's Sources port over the document store.
 type sourceText struct {
 	d *Domains
 }
@@ -62,144 +83,58 @@ var _ review.Sources = sourceText{}
 
 // Source reads one document's text.
 func (x sourceText) Source(ctx context.Context, id string) (review.Source, error) {
-	g, err := x.d.G(ctx)
-	if err != nil {
-		return review.Source{}, err
-	}
-	row, err := g.Store().Get(ctx, ingest.Documents, id)
-	if err != nil {
-		return review.Source{}, err
-	}
-	if row == nil {
+	doc, err := x.d.Docs.Get(ctx, id)
+	if errors.Is(err, documents.ErrNotFound) {
 		return review.Source{}, fmt.Errorf("%w: %s", review.ErrNotFound, id)
 	}
-	body := store.Str(row, "body")
-	if body == "" {
+	if err != nil {
+		return review.Source{}, err
+	}
+	if doc.Body == "" {
 		return review.Source{}, review.ErrNoText
 	}
-	return review.Source{Title: store.Str(row, "title"), Body: body, Revision: int(store.Int(row, "revision"))}, nil
+	return review.Source{Title: doc.Title, Body: doc.Body, Revision: doc.Revision}, nil
 }
 
-// derived is ingest's DerivedData port over the knowledge and review domains.
-type derived struct {
-	d *Domains
+// learnHere marks a context whose caller reads the facts itself.
+type learnHere struct{}
+
+// LearnHere returns a context in which a new document is not queued for reading, because the caller reads it with
+// LearnUpload.
+func LearnHere(ctx context.Context) context.Context {
+	return context.WithValue(ctx, learnHere{}, true)
 }
 
-var _ ingest.DerivedData = (*derived)(nil)
-
-// SourcesRemoved settles what was derived from deleted documents.
-func (x *derived) SourcesRemoved(ctx context.Context, docIDs []string, sourceRef, kind, author string,
-	purge bool) (*ingest.Removal, error) {
-	k, err := x.d.K(ctx)
-	if err != nil {
-		return nil, err
-	}
-	r, err := k.SourcesRemoved(ctx, docIDs, sourceRef, kind, author, purge)
-	if err != nil {
-		return nil, err
-	}
-	return &ingest.Removal{Evidence: r.Evidence, Mentions: r.Mentions, FactsRetracted: r.FactsRetracted,
-		FactsKept: r.FactsKept, FactsFlagged: r.FactsFlagged, EntitiesOrphaned: r.EntitiesOrphaned,
-		TimelinesRejoined: r.TimelinesRejoined, Reopened: r.Reopened, PurgedVersions: r.PurgedVersions}, nil
-}
-
-// Revised re-points the evidence whose quote survives in the new revision; a fact that lost its quote goes to
-// review (revalidate_evidence).
-func (x *derived) Revised(ctx context.Context, oldDoc, newDoc, newBody string, revision int) error {
-	k, err := x.d.K(ctx)
-	if err != nil {
-		return err
-	}
-	evs, err := k.Store().Rows(ctx, knowledge.Evidence, store.Query{Where: expr.Eq("doc_id", oldDoc)})
-	if err != nil {
-		return err
-	}
-	for _, ev := range evs {
-		if err := x.revise(ctx, k, ev, newDoc, newBody, revision); err != nil {
-			return err
+// LearnUpload reads the facts out of an upload that was just stored, and returns it with what was found.
+func (d *Domains) LearnUpload(ctx context.Context, u ingest.UploadView) (UploadView, error) {
+	if u.DocID != nil {
+		if _, err := d.Extraction.Follow(ctx); err != nil {
+			return UploadView{}, err
+		}
+		if err := d.Extraction.Learn(ctx, *u.DocID); err != nil {
+			return UploadView{}, err
 		}
 	}
-	return nil
+	vs, err := d.UploadViews(ctx, []ingest.UploadView{u})
+	if err != nil {
+		return UploadView{}, err
+	}
+	return vs[0], nil
 }
 
-// revise re-points one evidence row or queues its fact for review.
-func (x *derived) revise(ctx context.Context, k *knowledge.Knowledge, ev store.Row, newDoc, newBody string,
-	revision int) error {
-	q := store.Str(ev, "quote")
-	if pos := strings.Index(newBody, q); pos >= 0 {
-		start := len([]rune(newBody[:pos]))
-		_, err := k.Store().Update(ctx, knowledge.Evidence, expr.Eq("id", store.Str(ev, "id")), "", store.Row{
-			"doc_id": newDoc, "revision": revision, "start": start, "end": start + len([]rune(q))})
+// learnFrom queues the reading of a document that is still unread. The same text is queued once, and again names a
+// further try for one that was held back or failed.
+func (d *Domains) learnFrom(ctx context.Context, docID, again string) error {
+	ps, err := d.Extraction.Progress(ctx, []string{docID})
+	if err != nil || !ps[docID].Unread() {
 		return err
 	}
-	if store.Str(ev, "target_kind") != "assertion" {
-		return nil
+	key := ps[docID].Stamp
+	if !ps[docID].Waiting() {
+		key += "@" + again
 	}
-	items, err := k.Review().Items(ctx, "")
-	if err != nil {
-		return err
-	}
-	for _, it := range items {
-		if it.TargetID == store.Str(ev, "target_id") && it.Status == "open" {
-			return nil
-		}
-	}
-	_, err = k.Review().AddItem(ctx, knowledge.Item{Kind: "revalidate", TargetID: store.Str(ev, "target_id"),
-		Status: "open", Priority: 0.6, Payload: map[string]any{"reason": "source revision no longer contains the quote",
-			"quote": q, "doc_id": newDoc}})
+	_, err = d.Jobs.Enqueue(ctx, scoped(ctx), extraction.LearnJob(docID, key))
 	return err
-}
-
-// Counts says how many facts and entities a document gave.
-func (x *derived) Counts(ctx context.Context, docID string) (int, int, error) {
-	k, err := x.d.K(ctx)
-	if err != nil {
-		return 0, 0, err
-	}
-	evs, err := k.Store().Rows(ctx, knowledge.Evidence, store.Query{Where: expr.And(expr.Eq("doc_id", docID),
-		expr.Eq("target_kind", "assertion"))})
-	if err != nil {
-		return 0, 0, err
-	}
-	ms, err := k.Store().Rows(ctx, knowledge.Mentions, store.Query{Where: expr.Eq("doc_id", docID)})
-	if err != nil {
-		return 0, 0, err
-	}
-	facts, ents := map[string]bool{}, map[string]bool{}
-	for _, e := range evs {
-		facts[store.Str(e, "target_id")] = true
-	}
-	for _, m := range ms {
-		ents[store.Str(m, "entity_id")] = true
-	}
-	return len(facts), len(ents), nil
-}
-
-// HasOntology tells whether the registry has an active class.
-func (l lateExtractor) HasOntology(ctx context.Context) (bool, error) {
-	e, err := l.ext()
-	if err != nil {
-		return false, err
-	}
-	return e.HasOntology(ctx)
-}
-
-// Discover runs discovery over the documents.
-func (l lateExtractor) Discover(ctx context.Context, docIDs []string, models *commonv1.Models) (ingest.Run, error) {
-	e, err := l.ext()
-	if err != nil {
-		return ingest.Run{}, err
-	}
-	return e.Discover(ctx, docIDs, models)
-}
-
-// Populate runs population over the documents.
-func (l lateExtractor) Populate(ctx context.Context, docIDs []string, models *commonv1.Models) (ingest.Run, error) {
-	e, err := l.ext()
-	if err != nil {
-		return ingest.Run{}, err
-	}
-	return e.Populate(ctx, docIDs, models)
 }
 
 // searchRegistry is search's Registry port over the registry store.
@@ -243,73 +178,6 @@ func deref(p *string) string {
 		return ""
 	}
 	return *p
-}
-
-// ingestSources is search's Sources port over the ingest domain.
-type ingestSources struct {
-	G *ingest.Ingest
-}
-
-// bind returns ingest bound to the context's scope.
-func (s ingestSources) bind(ctx context.Context) (*ingest.Ingest, error) {
-	return s.G.For(ctx, scoped(ctx))
-}
-
-// Documents lists every stored document.
-func (s ingestSources) Documents(ctx context.Context) ([]search.Document, error) {
-	g, err := s.bind(ctx)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := g.Store().Rows(ctx, ingest.Documents, store.Query{Order: []expr.Order{expr.Asc("created_at")}})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]search.Document, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, search.Document{ID: store.Str(r, "id"), Title: store.Str(r, "title"),
-			SourceRef: store.Str(r, "source_ref"), SourceType: store.Str(r, "source_type"), Body: store.Str(r, "body"),
-			Status: store.Str(r, "status"), Date: store.Str(store.Map(r, "meta"), "date"),
-			Revision: int(store.Int(r, "revision")), CreatedAt: store.Str(r, "created_at")})
-	}
-	return out, nil
-}
-
-// Chunks lists every passage.
-func (s ingestSources) Chunks(ctx context.Context) ([]search.Chunk, error) {
-	g, err := s.bind(ctx)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := g.Store().Rows(ctx, ingest.Chunks, store.Query{Order: []expr.Order{expr.Asc("doc_id"),
-		expr.Asc("idx")}})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]search.Chunk, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, search.Chunk{ID: store.Str(r, "id"), DocID: store.Str(r, "doc_id"),
-			Idx: int(store.Int(r, "idx")), Start: int(store.Int(r, "start")), End: int(store.Int(r, "end")),
-			Text: store.Str(r, "text")})
-	}
-	return out, nil
-}
-
-// Stamp changes whenever a document is added, revised or deleted.
-func (s ingestSources) Stamp(ctx context.Context) (string, error) {
-	g, err := s.bind(ctx)
-	if err != nil {
-		return "", err
-	}
-	n, err := g.Store().Count(ctx, ingest.Documents, nil)
-	if err != nil {
-		return "", err
-	}
-	agg, err := g.Store().Aggregate(ctx, ingest.DocEvents, nil, store.Agg{Fn: "max", Col: "seq"})
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("%d.%v", n, agg[0]), nil
 }
 
 // reviewTeam is the alerts domain's Team port over the review domain's team tables.

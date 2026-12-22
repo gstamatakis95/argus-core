@@ -31,7 +31,7 @@ func Defaults() *settingsv1.Settings {
 		Llm: &settingsv1.LLM{Off: proto.Bool(false)},
 		Extraction: &settingsv1.Extraction{Backend: proto.String("heuristic"), Readings: proto.Int32(3),
 			ReadValidTime: proto.Bool(true), TimeSource: proto.String("backend"), Gleanings: proto.Int32(1),
-			DiscoveryOnUpload: proto.Bool(true)},
+			DiscoveryOnUpload: proto.Bool(true), ReadNew: proto.String("uploads")},
 		Knowledge: &settingsv1.Knowledge{Resolution: proto.String("auto"), Contradiction: proto.String("rules"),
 			Summaries: proto.String("template")},
 		Search: &settingsv1.Search{Recipe: proto.String("default"), Embedder: proto.String("hash"),
@@ -81,7 +81,8 @@ func Deployment() *settingsv1.Settings {
 	return &settingsv1.Settings{
 		Llm: &settingsv1.LLM{Off: flag("LLM_OFF")},
 		Extraction: &settingsv1.Extraction{Backend: str("BACKEND"), ReadValidTime: flag("EXTRACT_VALID_TIME"),
-			TimeSource: str("TIME_SOURCE"), Gleanings: whole("GLEANINGS"), DiscoveryOnUpload: flag("UPLOAD_DISCOVERY")},
+			TimeSource: str("TIME_SOURCE"), Gleanings: whole("GLEANINGS"), DiscoveryOnUpload: flag("UPLOAD_DISCOVERY"),
+			ReadNew: str("READ_NEW")},
 		Knowledge: &settingsv1.Knowledge{Resolution: str("RESOLUTION"), Contradiction: str("CONTRADICTION"),
 			Summaries: str("SUMMARIES")},
 		Search:  &settingsv1.Search{Recipe: str("SEARCH_RECIPE"), Embedder: str("EMBEDDER")},

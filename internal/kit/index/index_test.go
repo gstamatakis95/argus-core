@@ -1,6 +1,6 @@
 // The in-process index against the contract of the index port.
 
-package search
+package index
 
 import (
 	"testing"

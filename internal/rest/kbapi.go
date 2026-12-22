@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/extraction"
-	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -407,11 +406,11 @@ func (g *API) addDocument(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	d, err := in2.Store().Get(c.ctx, ingest.Documents, id)
+	docs, err := g.D.Docs.Documents(c.ctx, []string{id})
 	if err != nil {
 		return nil, err
 	}
-	return &Raw{Status: http.StatusCreated, JSON: map[string]any{"id": id, "revision": d["revision"]}}, nil
+	return &Raw{Status: http.StatusCreated, JSON: map[string]any{"id": id, "revision": docs[id].Revision}}, nil
 }
 
 // runIn is the body of POST /runs/{kind}.

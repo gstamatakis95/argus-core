@@ -13,7 +13,6 @@ import (
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pyrand"
-	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -582,7 +581,7 @@ func (t *temporal) deletion(h *trun) error {
 		return err
 	}
 	did := h.docIDs[t.calls[0].Ref]
-	out, err := h.w.Ing.DeleteDocument(h.w.Ctx, did, "dana", "human", false)
+	out, err := h.w.Remove(did, "dana")
 	if err != nil {
 		return err
 	}
@@ -595,7 +594,7 @@ func (t *temporal) deletion(h *trun) error {
 	if err != nil {
 		return err
 	}
-	docs, err := h.w.Ing.Store().Count(view.w.Ctx, ingest.Documents, expr.Eq("id", did))
+	docs, err := h.w.Library.Documents(view.w.Ctx, []string{did})
 	if err != nil {
 		return err
 	}
@@ -607,7 +606,7 @@ func (t *temporal) deletion(h *trun) error {
 		"facts_retracted": out.FactsRetracted, "facts_kept": out.FactsKept, "facts_flagged": out.FactsFlagged,
 		"entities_orphaned": out.EntitiesOrphaned, "timelines_rejoined": out.TimelinesRejoined},
 		"derived_rows_left": left, "facts_without_source": orphans,
-		"belief_before_deletion_intact": sameFacts(still, factsBefore) && docs == 1,
+		"belief_before_deletion_intact": sameFacts(still, factsBefore) && len(docs) == 1,
 		"append_only_violations":        appendOnly(before, after)}
 	return nil
 }
@@ -638,14 +637,13 @@ func afterDeletion(h *trun, did string) (int, int, error) {
 		}
 		orphans += b2i(len(ev) == 0)
 	}
-	left := 0
-	for _, c := range []struct {
-		st *store.Store
-		t  *store.Table
-		f  string
-	}{{st, knowledge.Evidence, "doc_id"}, {st, knowledge.Mentions, "doc_id"}, {h.w.Ing.Store(), ingest.Documents,
-		"id"}} {
-		n, err := c.st.Count(h.w.Ctx, c.t, expr.Eq(c.f, did))
+	docs, err := h.w.Library.Documents(h.w.Ctx, []string{did})
+	if err != nil {
+		return 0, 0, err
+	}
+	left := len(docs)
+	for _, t := range []*store.Table{knowledge.Evidence, knowledge.Mentions} {
+		n, err := st.Count(h.w.Ctx, t, expr.Eq("doc_id", did))
 		if err != nil {
 			return 0, 0, err
 		}

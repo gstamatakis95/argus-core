@@ -1,9 +1,8 @@
-// Removing a source, and everything derived from it. Deleting a document is a statement on the transaction axis:
-// from now on we no longer believe what only that document told us. Nothing is erased: every revision of the
-// source, its segments, chunks and PII map leave current belief (their versions get tx_to), and the knowledge
-// domain settles the mentions, evidence, facts and entities that came from it. Asking what was believed before the
-// deletion still returns all of it. Purge additionally erases the stored text of the source from the version log,
-// for the case where the content itself must go.
+// Removing a source. Deleting a document is a statement on the transaction axis: from now on it is no longer part of
+// what we know. Nothing is erased: every revision of the source, its segments, chunks and PII map leave current
+// belief (their versions get tx_to). The change feed says so, and whoever derived something from the document settles
+// that on its own. Asking what was believed before the deletion still returns all of it. Purge additionally erases
+// the stored text of the source from the version log, for the case where the content itself must go.
 
 package ingest
 
@@ -14,23 +13,17 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
-// Deletion is what deleting a document did, in the shape of Python's delete_document.
+// Deletion is what deleting a document did: the revisions that went, and with purge how many versions lost their words.
 type Deletion struct {
-	Documents         []string `json:"documents"`
-	Evidence          int      `json:"evidence"`
-	Mentions          int      `json:"mentions"`
-	FactsRetracted    int      `json:"facts_retracted"`
-	FactsKept         int      `json:"facts_kept"`
-	FactsFlagged      int      `json:"facts_flagged"`
-	EntitiesOrphaned  int      `json:"entities_orphaned"`
-	TimelinesRejoined int      `json:"timelines_rejoined"`
-	PurgedVersions    *int     `json:"purged_versions,omitempty"`
+	Documents      []string `json:"documents"`
+	SourceRef      string   `json:"-"`
+	PurgedVersions *int     `json:"purged_versions,omitempty"`
 }
 
-// DeleteDocument deletes every revision of a document's source and what was derived from them. author defaults
-// to reviewer and kind to human.
+// DeleteDocument deletes every revision of a document's source. author defaults to reviewer and kind to human.
 func (g *Ingest) DeleteDocument(ctx context.Context, docID, author, kind string, purge bool) (*Deletion, error) {
 	if author == "" {
 		author = "reviewer"
@@ -38,7 +31,7 @@ func (g *Ingest) DeleteDocument(ctx context.Context, docID, author, kind string,
 	if kind == "" {
 		kind = "human"
 	}
-	doc, err := g.st.Get(ctx, Documents, docID)
+	doc, err := g.st.Get(ctx, docTable, docID)
 	if err != nil {
 		return nil, err
 	}
@@ -46,54 +39,45 @@ func (g *Ingest) DeleteDocument(ctx context.Context, docID, author, kind string,
 		return nil, notFound(docID)
 	}
 	ref := store.Str(doc, "source_ref")
-	docs, err := g.st.Rows(ctx, Documents, store.Query{Where: expr.Eq("source_ref", ref), Cols: []string{"id"}})
+	docs, err := g.st.Rows(ctx, docTable, store.Query{Where: expr.Eq("source_ref", ref), Cols: []string{"id"}})
 	if err != nil {
 		return nil, err
 	}
-	out := &Deletion{Documents: make([]string, len(docs))}
+	out := &Deletion{Documents: make([]string, len(docs)), SourceRef: ref}
 	for i, d := range docs {
 		out.Documents[i] = store.Str(d, "id")
 	}
-	ctx = g.Acting(ctx, kind, author, "source "+ref+" deleted", true)
-	purged := 0
-	if g.o.Derived != nil {
-		rm, err := g.o.Derived.SourcesRemoved(ctx, out.Documents, ref, kind, author, purge)
-		if err != nil {
-			return nil, err
-		}
-		out.Evidence, out.Mentions, out.FactsRetracted = rm.Evidence, rm.Mentions, rm.FactsRetracted
-		out.FactsKept, out.FactsFlagged, out.EntitiesOrphaned = rm.FactsKept, rm.FactsFlagged, rm.EntitiesOrphaned
-		out.TimelinesRejoined, purged = rm.TimelinesRejoined, rm.PurgedVersions
-	}
-	if err := g.st.InTx(ctx, func(ctx context.Context) error { return g.remove(ctx, out.Documents) }); err != nil {
+	actx := g.Acting(ctx, kind, author, "source "+ref+" deleted", true)
+	if err := g.st.InTx(actx, func(ctx context.Context) error { return g.remove(ctx, out, purge) }); err != nil {
 		return nil, err
 	}
 	if purge {
-		n, err := g.PurgeText(ctx, out.Documents)
+		n, err := g.PurgeText(actx, out.Documents)
 		if err != nil {
 			return nil, err
 		}
-		n += purged
 		out.PurgedVersions = &n
 	}
+	g.changed(ctx)
 	return out, nil
 }
 
 // remove deletes the documents and what is cut from them, and tells the feed.
-func (g *Ingest) remove(ctx context.Context, ids []string) error {
-	for _, t := range []*store.Table{Chunks, Segments, PIIMap} {
+func (g *Ingest) remove(ctx context.Context, d *Deletion, purge bool) error {
+	ids := d.Documents
+	for _, t := range []*store.Table{chunkTable, segmentTable, piiTable} {
 		if _, err := g.st.Delete(ctx, t, expr.In("doc_id", ids...)); err != nil {
 			return err
 		}
 	}
-	if _, err := g.st.Delete(ctx, Documents, expr.In("id", ids...)); err != nil {
+	if _, err := g.st.Delete(ctx, docTable, expr.In("id", ids...)); err != nil {
 		return err
 	}
 	ev := make([]store.Row, len(ids))
 	for i, id := range ids {
-		ev[i] = store.Row{"kind": "deleted", "doc_id": id}
+		ev[i] = event(ctx, documents.Deleted, id, d.SourceRef, "", purge)
 	}
-	return g.st.InsertMany(ctx, DocEvents, ev)
+	return g.st.InsertMany(ctx, eventTable, ev)
 }
 
 var purgedKeys = map[string]bool{"quote": true, "context": true, "text": true, "title": true, "token": true,

@@ -47,7 +47,7 @@ func TestConfluence(t *testing.T) {
 	srv := site(t, "/wiki/api/v2/spaces/S1/pages?cursor=2")
 	c := Confluence{BaseURL: srv.URL + "/", Email: "dana@example.com", APIToken: "tok", SpaceID: "S1"}
 	ids := must(e.g.SyncConfluence(e.ctx, c, ""))
-	d := must(e.g.Store().Get(e.ctx, Documents, ids[0]))
+	d := must(e.g.Store().Get(e.ctx, docTable, ids[0]))
 	if len(ids) != 3 || store.Str(d, "source_ref") != "confluence:3" || store.Str(d, "title") != "Plans" ||
 		store.Map(d, "meta")["date"] != "2026-05-03" {
 		t.Fatalf("synced %v %v", ids, d)

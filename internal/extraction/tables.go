@@ -1,5 +1,5 @@
-// The tables of the extraction schema, as the store reads and versions them: the runs of discovery and population
-// and what population read that the ontology has no class or property for.
+// The tables of the extraction schema, as the store reads and versions them: the runs of discovery and population,
+// what population read that the ontology has no class or property for, and what is remembered of each document.
 
 package extraction
 
@@ -32,8 +32,14 @@ var Runs = &store.Table{Name: "runs", ValidOf: runValid, Columns: store.Cols(
 var Unmapped = &store.Table{Name: "unmapped", Unversioned: true, Columns: store.Cols(
 	"id", store.Text, "doc_id", store.Text, "kind", store.Text, "label", store.Text, "context", store.Text)}
 
+// docReads holds what is remembered of each document: the stamp of the text that was seen and of the text population
+// read, how far the reading got, and what a deletion settled.
+var docReads = &store.Table{Name: "doc_reads", Columns: store.Cols(
+	"id", store.Text, "source_ref", store.Text, "stamp", store.Text, "extracted", store.Text, "state", store.Text,
+	"stage", store.Text, "note", store.Text, "error", store.Text, "stats", store.JSON, "updated_at", store.Stamp)}
+
 // Tables lists every table of the schema.
-var Tables = []*store.Table{Runs, Unmapped}
+var Tables = []*store.Table{Runs, Unmapped, docReads}
 
 // runValid makes a run valid for as long as it ran.
 func runValid(_ context.Context, _ *store.Store, r store.Row, tx string) (string, string) {

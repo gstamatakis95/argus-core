@@ -21,7 +21,7 @@ type Document struct {
 	Status     string
 }
 
-// Docs reads documents and their chunks from the ingest domain.
+// Docs reads documents and their chunks, and remembers which of them population has read.
 type Docs interface {
 	Document(ctx context.Context, id string) (*Document, error)
 	Chunks(ctx context.Context, id string) ([]Chunk, error)

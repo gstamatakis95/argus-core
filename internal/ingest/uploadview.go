@@ -27,13 +27,8 @@ type UploadView struct {
 	Revision   *int64  `json:"revision"`
 	Pages      *int64  `json:"pages"`
 	Chars      *int64  `json:"chars"`
-	Facts      *int64  `json:"facts"`
-	Entities   *int64  `json:"entities"`
 	Duplicate  bool    `json:"duplicate"`
-	Pending    bool    `json:"pending"`
-	Note       *string `json:"note"`
 	Error      *string `json:"error"`
-	Run        *string `json:"-"` // the population run that read it
 }
 
 // UploadList is a page of uploads with what the workbench accepts.
@@ -62,60 +57,47 @@ func optInt(m map[string]any, k string) *int64 {
 	return nil
 }
 
-// View shapes an upload row. The stage of a running upload whose document is already extracted reads linking;
-// one stored while there was no ontology, and read by a later batch since, is no longer pending.
-func (g *Ingest) View(ctx context.Context, r store.Row) (UploadView, error) {
+// viewOf shapes an upload row.
+func viewOf(r store.Row) UploadView {
 	p, s := store.Map(r, "params"), store.Map(r, "stats")
 	stage := store.Str(s, "stage")
 	if stage == "" {
 		stage = store.Str(r, "status")
 	}
-	docID := store.Str(s, "doc_id")
-	var doc store.Row
-	if docID != "" && (stage == "facts" || store.Bool(s, "pending")) {
-		var err error
-		if doc, err = g.st.Get(ctx, Documents, docID); err != nil {
-			return UploadView{}, err
-		}
-	}
-	status := store.Str(doc, "status")
-	if store.Str(r, "status") == "running" && stage == "facts" && status == "extracted" {
-		stage = "linking"
-	}
-	if store.Bool(s, "pending") && (status == "extracted" || status == "superseded") {
-		c, err := g.counts(ctx, docID)
-		if err != nil {
-			return UploadView{}, err
-		}
-		s = merged(s, c)
-		s["pending"], s["note"] = false, nil
-	}
 	v := UploadView{ID: store.Str(r, "id"), Name: optStr(p, "name"), Size: optInt(p, "size"),
 		By: optStr(p, "by"), At: optStr(r, "started_at"), FinishedAt: optStr(r, "finished_at"),
 		Status: store.Str(r, "status"), Stage: stage, DocID: optStr(s, "doc_id"), Title: optStr(s, "title"),
 		SourceType: optStr(s, "source_type"), Revision: optInt(s, "revision"), Pages: optInt(s, "pages"),
-		Chars: optInt(s, "chars"), Facts: optInt(s, "facts"), Entities: optInt(s, "entities"),
-		Duplicate: store.Bool(s, "duplicate"), Pending: store.Bool(s, "pending"), Note: optStr(s, "note"),
-		Run: optStr(s, "population_run")}
+		Chars: optInt(s, "chars"), Duplicate: store.Bool(s, "duplicate")}
 	if k := parse.KindOf(store.Str(p, "name")); k != "" {
 		v.Kind = &k
 	}
 	if e := firstLine(store.Str(r, "error")); e != "" {
 		v.Error = &e
 	}
-	return v, nil
+	return v
+}
+
+// UploadRow reads the stored row of an upload, nil when there is none.
+func (g *Ingest) UploadRow(ctx context.Context, id string) (store.Row, error) {
+	return g.st.Get(ctx, runTable, id)
+}
+
+// UploadRows reads the stored rows of the newest uploads.
+func (g *Ingest) UploadRows(ctx context.Context, limit int) ([]store.Row, error) {
+	return g.st.Rows(ctx, runTable, store.Query{Order: []expr.Order{expr.Desc("started_at")}, Limit: limit})
 }
 
 // Upload reads one upload.
 func (g *Ingest) Upload(ctx context.Context, id string) (UploadView, error) {
-	r, err := g.st.Get(ctx, Runs, id)
+	r, err := g.st.Get(ctx, runTable, id)
 	if err != nil {
 		return UploadView{}, err
 	}
 	if r == nil || store.Str(r, "kind") != "upload" {
 		return UploadView{}, notFound(id)
 	}
-	return g.View(ctx, r)
+	return viewOf(r), nil
 }
 
 // Uploads lists the newest uploads first, only those named when ids are given.
@@ -127,18 +109,14 @@ func (g *Ingest) Uploads(ctx context.Context, ids []string, limit int) (UploadLi
 	if len(ids) > 0 {
 		where = expr.And(where, expr.In("id", ids...))
 	}
-	rows, err := g.st.Rows(ctx, Runs, store.Query{Where: where, Order: []expr.Order{expr.Desc("started_at")},
+	rows, err := g.st.Rows(ctx, runTable, store.Query{Where: where, Order: []expr.Order{expr.Desc("started_at")},
 		Limit: limit})
 	if err != nil {
 		return UploadList{}, err
 	}
 	out := UploadList{Items: []UploadView{}, Accepts: parse.Supported(), MaxMB: g.maxMB(ctx)}
 	for _, r := range rows {
-		v, err := g.View(ctx, r)
-		if err != nil {
-			return UploadList{}, err
-		}
-		out.Items = append(out.Items, v)
+		out.Items = append(out.Items, viewOf(r))
 	}
 	return out, nil
 }

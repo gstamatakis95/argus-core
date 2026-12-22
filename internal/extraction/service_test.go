@@ -1,5 +1,5 @@
 // ExtractionService end to end over the registry, knowledge and extraction schemas: discovery then population as
-// runs, the run list, cancel, preview, the ingest Extractor port, and the backend the settings pick.
+// runs, the run list, cancel, preview, and the backend the settings pick.
 
 package extraction
 
@@ -34,6 +34,16 @@ func openService(t *testing.T) (*Service, *fixture) {
 	return &Service{St: st, Reg: reg, K: k, Docs: docs, Gen: &fakeGen{}}, fx
 }
 
+// hasOntology tells whether there is an active class.
+func hasOntology(t *testing.T, s *Service) bool {
+	t.Helper()
+	o, err := s.Reg.Ontology(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(o.ActiveClasses()) > 0
+}
+
 // checkRunMetrics expects one discovery that worked and the facts of a population among what was sent.
 func checkRunMetrics(t *testing.T, mem *telemetry.Memory) {
 	t.Helper()
@@ -57,8 +67,8 @@ func TestServiceRunsDiscoveryThenPopulation(t *testing.T) {
 	defer telemetry.Use(telemetry.Null{})
 	s, fx := openService(t)
 	ctx := context.Background()
-	if has, err := (Extractor{S: s}).HasOntology(ctx); err != nil || has {
-		t.Fatalf("ontology before discovery: %v %v", has, err)
+	if hasOntology(t, s) {
+		t.Fatal("there is an ontology before discovery")
 	}
 	if _, err := s.StartPopulation(ctx, connect.NewRequest(&extractionv1.StartPopulationRequest{
 		DocumentIds: fx.Train[:1]})); err != nil {
@@ -93,8 +103,8 @@ func discover(t *testing.T, s *Service, fx *fixture) string {
 	if d.Msg.GetState() != "done" || d.Msg.GetStatementsProposed() != 38 || d.Msg.GetRegistryChangesetId() == "" {
 		t.Fatalf("discovery %v", d.Msg)
 	}
-	if has, err := (Extractor{S: s}).HasOntology(ctx); err != nil || !has {
-		t.Fatalf("no ontology after discovery: %v", err)
+	if !hasOntology(t, s) {
+		t.Fatal("no ontology after discovery")
 	}
 	return d.Msg.GetId()
 }

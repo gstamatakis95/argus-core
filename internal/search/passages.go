@@ -1,0 +1,118 @@
+// Passages and documents in a search. The document store ranks them (ports/documents), and here its answer takes the
+// shape of the other kinds, so that every kind goes through the same fusion, reranking and presentation.
+
+package search
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"slices"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/docs"
+	"github.com/gstamatakis95/argus-core/internal/kit/docsearch"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/ports/documents"
+	port "github.com/gstamatakis95/argus-core/ports/search"
+)
+
+// ofDocuments tells whether the document store ranks a kind.
+func ofDocuments(kind string) bool {
+	return slices.Contains(port.DocumentKinds, kind)
+}
+
+// rankDocuments asks the document store for passages or documents. A store that cannot answer for the time asked
+// about finds nothing.
+func (b *Bound) rankDocuments(ctx context.Context, p *plan, q Query) (Ranked, error) {
+	out := Ranked{Lists: map[string][]string{}, Scores: map[string]map[string]float64{}, Docs: map[string]Doc{}}
+	r := b.P.X.Docs
+	if r.Store == nil {
+		return out, nil
+	}
+	ctx = store.WithView(ctx, bitemporal.Point{})
+	if p.req.When.TxAt != "" {
+		pt, err := bitemporal.PointOf(p.req.When.ValidAt, p.req.When.TxAt)
+		if err != nil {
+			return out, invalid("%s", err.Error())
+		}
+		ctx = store.WithView(ctx, pt)
+	}
+	dq := documents.SearchQuery{Text: q.Text, Whole: q.Kind == "documents", Pool: q.Size, Vectors: q.Vectors}
+	if q.Wants("bm25") {
+		out.Order = append(out.Order, documents.Lexical)
+	}
+	if q.Vec != nil && q.Wants("vector") && port.HasVector(q.Kind) {
+		out.Order = append(out.Order, documents.Vector)
+	}
+	if len(out.Order) == 0 {
+		return out, nil
+	}
+	dq.Methods = out.Order
+	if id, ok := q.Filters["doc_id"].(string); ok {
+		dq.DocIDs = []string{id}
+	}
+	got, err := r.Search(ctx, dq)
+	if err != nil && !errors.Is(err, documents.ErrUnsupported) {
+		return out, err
+	}
+	for _, m := range out.Order {
+		out.Lists[m], out.Scores[m] = listOf(got, m)
+	}
+	for _, h := range got {
+		out.Docs[idOf(h)] = rowOf(h)
+	}
+	return out, nil
+}
+
+// idOf is the id of what a hit found.
+func idOf(h documents.Hit) string {
+	if h.Passage != nil {
+		return h.Passage.ID
+	}
+	return h.Document.ID
+}
+
+// rowOf is a hit as the projected document the other kinds come as.
+func rowOf(h documents.Hit) Doc {
+	d := docsearch.DocumentRow(h.Document)
+	if h.Passage != nil {
+		d = docsearch.PassageRow(h.Document, *h.Passage)
+	}
+	d["vector"] = h.Vector
+	return d
+}
+
+// listOf is what one method found, in its order, and the scores it gave.
+func listOf(hits []documents.Hit, method string) ([]string, map[string]float64) {
+	ids, scores, ranks := []string{}, map[string]float64{}, map[string]int{}
+	for _, h := range hits {
+		if at, ok := h.Methods[method]; ok {
+			id := idOf(h)
+			ids, scores[id], ranks[id] = append(ids, id), at.Score, at.Rank
+		}
+	}
+	slices.SortFunc(ids, func(a, b string) int { return cmp.Compare(ranks[a], ranks[b]) })
+	return ids, scores
+}
+
+// titles are the named documents under their names, without their bodies. A store that keeps no history
+// answers for the past with what it holds now.
+func titles(ctx context.Context, r docs.Reader, ids []string) (map[string]documents.Document, error) {
+	out := map[string]documents.Document{}
+	if r.Store == nil {
+		return out, nil
+	}
+	got, err := r.List(ctx, documents.Query{IDs: ids})
+	if errors.Is(err, documents.ErrUnsupported) {
+		got, err = r.List(store.WithView(ctx, bitemporal.Point{}), documents.Query{IDs: ids})
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range got {
+		d.Title = d.Name()
+		out[d.ID] = d
+	}
+	return out, nil
+}

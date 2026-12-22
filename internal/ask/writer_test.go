@@ -191,7 +191,7 @@ func TestAgentToolsAnswer(t *testing.T) {
 func TestService(t *testing.T) {
 	env := searchtest.Load(t)
 	svc := search.New(search.Options{Knowledge: env.K, Registry: search.StaticRegistry{S: env.Schema},
-		Sources: env.Sources})
+		Docs: env.Library})
 	_, h := (&ask.Handler{S: svc}).Mount()
 	mux := httptest.NewServer(h)
 	defer mux.Close()

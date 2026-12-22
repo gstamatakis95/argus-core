@@ -233,6 +233,14 @@ func actorOf(ctx context.Context) *Actor {
 	return a
 }
 
+// Writer returns who writes under a context: the kind and the name, the kind agent when nobody is named.
+func Writer(ctx context.Context) (kind, author string) {
+	if a := actorOf(ctx); a != nil && a.Author != "" {
+		return a.Kind, a.Author
+	}
+	return "agent", ""
+}
+
 // WithView returns a context whose reads answer as of a point of the plane and whose writes are refused. The
 // point "now, latest belief" is no view at all.
 func WithView(ctx context.Context, p bitemporal.Point) context.Context {

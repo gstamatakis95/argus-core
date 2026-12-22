@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -62,19 +61,11 @@ func (d *describer) of(kind, id string) (string, string, error) {
 	if kind != "document" {
 		return d.f(kind, id)
 	}
-	in, err := d.g.D.G(d.c.ctx)
-	if err != nil {
-		return "", "", err
+	docs, err := d.g.D.Docs.Documents(d.c.ctx, []string{id})
+	if doc, ok := docs[id]; ok {
+		return doc.Name(), "#/sources/" + id, err
 	}
-	doc, err := in.Store().Get(d.c.ctx, ingest.Documents, id)
-	if err != nil || doc == nil {
-		return id, "#/sources/" + id, err
-	}
-	title := store.Str(doc, "title")
-	if title == "" {
-		title = store.Str(doc, "source_ref")
-	}
-	return title, "#/sources/" + id, nil
+	return id, "#/sources/" + id, err
 }
 
 // addMember answers POST /ui/team/members.

@@ -4,14 +4,15 @@
 package rest
 
 import (
+	"errors"
 	"sort"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
 // uiChangesets answers GET /ui/changesets: the latest hundred change sets with their op counts.
@@ -86,7 +87,7 @@ func (g *API) uiChangeset(c *call) (any, error) {
 		}
 		return got
 	}
-	docs, _, err := w.docs()
+	docs, err := w.docs()
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +184,8 @@ func (w *wb) documents(q, sourceType string, offset, limit int) (map[string]any,
 	if err != nil {
 		return nil, err
 	}
-	all, err := w.in.Store().Rows(w.ctx, ingest.Documents, store.Query{Order: []expr.Order{expr.Desc("created_at")}})
+	all, err := w.g.D.Docs.List(w.ctx, documents.Query{SourceType: sourceType, Current: true, Order: documents.Newest,
+		Body: true})
 	if err != nil {
 		return nil, err
 	}
@@ -191,15 +193,11 @@ func (w *wb) documents(q, sourceType string, offset, limit int) (map[string]any,
 	rows := []map[string]any{}
 	types := &counter{}
 	for _, d := range all {
-		if store.Str(d, "status") == "superseded" || (sourceType != "" && store.Str(d, "source_type") != sourceType) {
-			continue
-		}
 		row, ok := docRow(d, ql)
 		if !ok {
 			continue
 		}
-		id := store.Str(d, "id")
-		row["facts"], row["entities"] = len(facts[id]), len(ents[id])
+		row["facts"], row["entities"] = len(facts[d.ID]), len(ents[d.ID])
 		rows = append(rows, row)
 	}
 	sort.SliceStable(rows, func(i, j int) bool {
@@ -217,27 +215,22 @@ func (w *wb) documents(q, sourceType string, offset, limit int) (map[string]any,
 }
 
 // docRow is one document of the list, with a snippet around the query; false when the query misses it.
-func docRow(d store.Row, ql string) (map[string]any, bool) {
-	body := store.Str(d, "body")
+func docRow(d documents.Document, ql string) (map[string]any, bool) {
 	pos := -1
 	if ql != "" {
-		pos = runeIndex(lower(body), ql)
-		if pos < 0 && !strings.Contains(lower(store.Str(d, "title")), ql) {
+		pos = runeIndex(lower(d.Body), ql)
+		if pos < 0 && !strings.Contains(lower(d.Title), ql) {
 			return nil, false
 		}
 	}
-	title := any(store.Str(d, "title"))
-	if title == "" {
-		title = d["source_ref"]
-	}
 	var snippet any
 	if pos >= 0 {
-		r := []rune(body)
+		r := []rune(d.Body)
 		snippet = strings.ReplaceAll(string(r[max(0, pos-60):min(len(r), pos+120)]), "\n", " ")
 	}
-	return map[string]any{"id": d["id"], "title": title, "source_type": d["source_type"],
-		"source_ref": d["source_ref"], "revision": d["revision"], "date": store.Map(d, "meta")["date"],
-		"length": len([]rune(body)), "snippet": snippet}, true
+	return map[string]any{"id": d.ID, "title": d.Name(), "source_type": d.SourceType,
+		"source_ref": d.SourceRef, "revision": d.Revision, "date": d.Meta["date"], "length": len([]rune(d.Body)),
+		"snippet": snippet}, true
 }
 
 // runeIndex is the index in runes of a substring, -1 when absent.
@@ -256,29 +249,24 @@ func (g *API) documentRoute(c *call) (any, error) {
 		return nil, err
 	}
 	id := c.path("id")
-	d, err := w.in.Store().Get(c.ctx, ingest.Documents, id)
+	d, err := g.D.Docs.Get(c.ctx, id)
+	if errors.Is(err, documents.ErrNotFound) {
+		return nil, notFoundErr(id)
+	}
 	if err != nil {
 		return nil, err
-	}
-	if d == nil {
-		return nil, notFoundErr(id)
 	}
 	return w.document(d)
 }
 
 // document is one document with its segments, evidence spans, mentions, facts and unmapped words.
-func (w *wb) document(d store.Row) (map[string]any, error) {
-	id := store.Str(d, "id")
+func (w *wb) document(d *documents.Document) (map[string]any, error) {
+	id := d.ID
 	spans, facts, err := w.docEvidence(id)
 	if err != nil {
 		return nil, err
 	}
 	mentions, err := w.docMentions(id)
-	if err != nil {
-		return nil, err
-	}
-	segs, err := w.in.Store().Rows(w.ctx, ingest.Segments, store.Query{Where: expr.Eq("doc_id", id),
-		Order: []expr.Order{expr.Asc("idx")}})
 	if err != nil {
 		return nil, err
 	}
@@ -290,20 +278,8 @@ func (w *wb) document(d store.Row) (map[string]any, error) {
 	for _, u := range um {
 		unmapped = append(unmapped, map[string]any{"label": u["label"], "kind": u["kind"], "context": u["context"]})
 	}
-	segments := make([]map[string]any, 0, len(segs))
-	for _, s := range segs {
-		segments = append(segments, withScope(w.ctx, s))
-	}
-	title := any(store.Str(d, "title"))
-	if title == "" {
-		title = d["source_ref"]
-	}
-	meta := store.Map(d, "meta")
-	if meta == nil {
-		meta = map[string]any{}
-	}
-	return map[string]any{"id": id, "title": title, "source_type": d["source_type"], "source_ref": d["source_ref"],
-		"revision": d["revision"], "meta": meta, "body": d["body"], "segments": segments, "evidence": spans,
+	return map[string]any{"id": id, "title": d.Name(), "source_type": d.SourceType, "source_ref": d.SourceRef,
+		"revision": d.Revision, "meta": d.Meta, "body": d.Body, "segments": segmentRows(w.ctx, d), "evidence": spans,
 		"mentions": mentions, "facts": facts, "unmapped": unmapped}, nil
 }
 

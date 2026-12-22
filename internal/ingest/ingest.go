@@ -2,7 +2,8 @@
 // cascade.py). Every source becomes an immutable, revisioned document with a canonical text body; segments (speaker
 // turns, page sections, tables) and chunks carry offsets into that body, so each extracted fact can cite a stable
 // span. PII is redacted before anything is stored. Files dropped on the workbench are stored at once and read in
-// the background; deleting a document asks the knowledge domain to settle what was derived from it.
+// the background. It is the lower of the two layers: it needs no model, knows nothing of facts and entities, and what
+// is read out of documents follows its change feed (ports/documents, library.go).
 package ingest
 
 import (
@@ -16,12 +17,16 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
+	"github.com/gstamatakis95/argus-core/internal/kit/docsearch"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/index"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/ports/blob"
+	"github.com/gstamatakis95/argus-core/ports/documents"
+	"github.com/gstamatakis95/argus-core/ports/search"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
@@ -58,19 +63,21 @@ func notFound(id string) error {
 
 // Options are the ports and settings of the domain. Every one may be left out.
 type Options struct {
-	Blobs     blob.Store  // where dropped files wait until they are read
-	Jobs      jobs.Store  // the work queue the reading runs on
-	Derived   DerivedData // the knowledge domain, for revisions, counts and deletions
-	Extractor Extractor   // discovery and population after a file is read
-	Redactor  Redactor    // RegexRedactor when nil
-	MaxMB     int         // fixed limit; zero means the effective settings' uploads.max_mb
-	Discovery *bool       // fixed choice; nil means the effective settings' extraction.discovery_on_upload
+	Blobs    blob.Store                               // where dropped files wait until they are read
+	Jobs     jobs.Store                               // the work queue the reading runs on
+	Redactor Redactor                                 // RegexRedactor when nil
+	MaxMB    int                                      // fixed limit; zero means the effective settings' uploads.max_mb
+	Changed  func(ctx context.Context, s scope.Scope) // called after the feed grew, so that a reader need not poll
+	Index    search.Index                             // holds the passages for searching, in memory when nil
+	// Embedder makes the vectors of the scope in the context, from a hash of words when nil.
+	Embedder func(ctx context.Context) (index.Embedder, error)
 }
 
 // Ingest is the domain over its store for one scope.
 type Ingest struct {
-	st *store.Store
-	o  Options
+	st   *store.Store
+	o    Options
+	find *docsearch.Finder
 }
 
 // Open makes the ingest domain over its database for one scope.
@@ -82,7 +89,9 @@ func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Ingest, erro
 	if o.Redactor == nil {
 		o.Redactor = RegexRedactor{}
 	}
-	return &Ingest{st: st, o: o}, nil
+	g := &Ingest{st: st, o: o}
+	g.find = docsearch.New(g.Library(), docsearch.Options{Index: o.Index, DB: d, Embedder: o.Embedder})
+	return g, nil
 }
 
 // maxMB is the largest upload: the fixed option, else the effective settings of the call's namespace.
@@ -91,14 +100,6 @@ func (g *Ingest) maxMB(ctx context.Context) int {
 		return g.o.MaxMB
 	}
 	return int(kset.Effective(ctx).GetUploads().GetMaxMb())
-}
-
-// discovery reports whether an upload runs schema discovery: the fixed option, else the effective settings.
-func (g *Ingest) discovery(ctx context.Context) bool {
-	if g.o.Discovery != nil {
-		return *g.o.Discovery
-	}
-	return kset.Effective(ctx).GetExtraction().GetDiscoveryOnUpload()
 }
 
 // For returns the domain bound to another scope.
@@ -135,7 +136,7 @@ func nullable(s string) any {
 
 // latest is the newest revision of a source, nil when there is none.
 func (g *Ingest) latest(ctx context.Context, ref string) (store.Row, error) {
-	rows, err := g.st.Rows(ctx, Documents, store.Query{Where: expr.Eq("source_ref", ref),
+	rows, err := g.st.Rows(ctx, docTable, store.Query{Where: expr.Eq("source_ref", ref),
 		Order: []expr.Order{expr.Desc("revision")}, Limit: 1})
 	if err != nil || len(rows) == 0 {
 		return nil, err
@@ -144,7 +145,7 @@ func (g *Ingest) latest(ctx context.Context, ref string) (store.Row, error) {
 }
 
 // Ingest stores a document revision and returns its id. It is idempotent on identical content; a changed body
-// makes revision n+1, supersedes the previous one and re-validates the evidence that pointed at it.
+// makes revision n+1 and supersedes the previous one.
 func (g *Ingest) Ingest(ctx context.Context, raw parse.RawDoc) (string, error) {
 	body, edits, mapping := g.o.Redactor.Redact(raw.Body)
 	segs := make([]parse.Segment, len(raw.Segments))
@@ -159,6 +160,9 @@ func (g *Ingest) Ingest(ctx context.Context, raw parse.RawDoc) (string, error) {
 		id, err = g.store(ctx, raw, mapping)
 		return err
 	})
+	if err == nil {
+		g.changed(ctx)
+	}
 	return id, err
 }
 
@@ -179,7 +183,7 @@ func (g *Ingest) store(ctx context.Context, raw parse.RawDoc, mapping []PII) (st
 	if meta == nil {
 		meta = map[string]any{}
 	}
-	id, err := g.st.Insert(ctx, Documents, store.Row{"source_type": raw.SourceType, "source_ref": raw.SourceRef,
+	id, err := g.st.Insert(ctx, docTable, store.Row{"source_type": raw.SourceType, "source_ref": raw.SourceRef,
 		"title": raw.Title, "revision": revision, "body": raw.Body, "meta": meta, "status": "chunked"})
 	if err != nil {
 		return "", err
@@ -187,22 +191,29 @@ func (g *Ingest) store(ctx context.Context, raw parse.RawDoc, mapping []PII) (st
 	if err := g.storeParts(ctx, id, raw, mapping); err != nil {
 		return "", err
 	}
-	if _, err := g.st.Insert(ctx, DocEvents, store.Row{"kind": "put", "doc_id": id}); err != nil {
+	if _, err := g.st.Insert(ctx, eventTable, event(ctx, documents.Put, id, raw.SourceRef,
+		store.Str(prev, "id"), false)); err != nil {
 		return "", err
 	}
 	if prev == nil {
 		return id, nil
 	}
-	if _, err := g.st.Update(ctx, Documents, expr.Eq("id", store.Str(prev, "id")), "",
-		store.Row{"status": "superseded"}); err != nil {
-		return "", err
+	_, err = g.st.Update(ctx, docTable, expr.Eq("id", store.Str(prev, "id")), "", store.Row{"status": superseded})
+	return id, err
+}
+
+// event is a row of the change feed, written by whoever the context says.
+func event(ctx context.Context, kind, docID, ref, previous string, purged bool) store.Row {
+	by, name := store.Writer(ctx)
+	return store.Row{"kind": kind, "doc_id": docID, "source_ref": ref, "previous": nullable(previous),
+		"purged": purged, "author": name, "author_kind": by}
+}
+
+// changed tells whoever follows the feed that it grew.
+func (g *Ingest) changed(ctx context.Context) {
+	if g.o.Changed != nil {
+		g.o.Changed(ctx, g.st.Scope())
 	}
-	if g.o.Derived != nil {
-		if err := g.o.Derived.Revised(ctx, store.Str(prev, "id"), id, raw.Body, int(revision)); err != nil {
-			return "", err
-		}
-	}
-	return id, nil
 }
 
 // storeParts writes the segments, chunks and PII map of a new revision.
@@ -217,7 +228,7 @@ func (g *Ingest) storeParts(ctx context.Context, id string, raw parse.RawDoc, ma
 			"speaker": nullable(s.Speaker), "role": nullable(s.Role), "heading": nullable(s.Heading),
 			"t_start": nullable(s.TStart), "meta": meta}
 	}
-	if err := g.st.InsertMany(ctx, Segments, segs); err != nil {
+	if err := g.st.InsertMany(ctx, segmentTable, segs); err != nil {
 		return err
 	}
 	body := []rune(raw.Body)
@@ -227,14 +238,14 @@ func (g *Ingest) storeParts(ctx context.Context, id string, raw parse.RawDoc, ma
 		chunks[i] = store.Row{"doc_id": id, "idx": i, "start": sp.Start, "end": sp.End,
 			"text": string(slice(body, sp.Start, sp.End))}
 	}
-	if err := g.st.InsertMany(ctx, Chunks, chunks); err != nil {
+	if err := g.st.InsertMany(ctx, chunkTable, chunks); err != nil {
 		return err
 	}
 	pii := make([]store.Row, len(mapping))
 	for i, m := range mapping {
 		pii[i] = store.Row{"doc_id": id, "token": m.Token, "original": m.Original, "kind": m.Kind}
 	}
-	return g.st.InsertMany(ctx, PIIMap, pii)
+	return g.st.InsertMany(ctx, piiTable, pii)
 }
 
 // Formats are the formats Content parses.
@@ -269,136 +280,6 @@ func (g *Ingest) Content(ctx context.Context, content, format, ref, title string
 	}
 	telemetry.Count("argus.ingest.documents", 1, map[string]string{"format": format})
 	return id, nil
-}
-
-// Chunk is one chunk as extraction reads it, with the segments inside it (offsets relative to the chunk) and the
-// document's metadata.
-type Chunk struct {
-	ID         string           `json:"id"`
-	DocID      string           `json:"doc_id"`
-	Idx        int              `json:"idx"`
-	Start      int              `json:"start"`
-	End        int              `json:"end"`
-	Text       string           `json:"text"`
-	SourceType string           `json:"source_type"`
-	Segments   []map[string]any `json:"segments"`
-	DocMeta    map[string]any   `json:"doc_meta"`
-}
-
-// LoadChunks reads a document's chunks in order.
-func (g *Ingest) LoadChunks(ctx context.Context, docID string) ([]Chunk, error) {
-	doc, err := g.st.Get(ctx, Documents, docID)
-	if err != nil {
-		return nil, err
-	}
-	if doc == nil {
-		return nil, notFound(docID)
-	}
-	byIdx := store.Query{Where: expr.Eq("doc_id", docID), Order: []expr.Order{expr.Asc("idx")}}
-	segs, err := g.st.Rows(ctx, Segments, byIdx)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := g.st.Rows(ctx, Chunks, byIdx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Chunk, 0, len(rows))
-	for _, c := range rows {
-		a, b := int(store.Int(c, "start")), int(store.Int(c, "end"))
-		meta := map[string]any{}
-		for k, v := range store.Map(doc, "meta") {
-			meta[k] = v
-		}
-		meta["title"], meta["revision"] = doc["title"], store.Int(doc, "revision")
-		out = append(out, Chunk{ID: store.Str(c, "id"), DocID: docID, Idx: int(store.Int(c, "idx")), Start: a,
-			End: b, Text: store.Str(c, "text"), SourceType: store.Str(doc, "source_type"),
-			Segments: inside(segs, a, b), DocMeta: meta})
-	}
-	return out, nil
-}
-
-// inside returns the segments overlapping [a, b), cut to it and relative to a.
-func inside(segs []store.Row, a, b int) []map[string]any {
-	out := []map[string]any{}
-	for _, s := range segs {
-		ss, se := int(store.Int(s, "start")), int(store.Int(s, "end"))
-		if ss >= b || se <= a {
-			continue
-		}
-		meta := store.Map(s, "meta")
-		if meta == nil {
-			meta = map[string]any{}
-		}
-		out = append(out, map[string]any{"start": max(ss, a) - a, "end": min(se, b) - a, "kind": s["kind"],
-			"speaker": s["speaker"], "role": s["role"], "heading": s["heading"], "meta": meta})
-	}
-	return out
-}
-
-// Doc is what other domains need of a document.
-type Doc struct {
-	ID        string
-	Title     string
-	SourceRef string
-	Date      string
-	CreatedAt string
-}
-
-// Documents reads documents by id; ids that do not exist are left out.
-func (g *Ingest) Documents(ctx context.Context, ids []string) (map[string]Doc, error) {
-	out := map[string]Doc{}
-	if len(ids) == 0 {
-		return out, nil
-	}
-	rows, err := g.st.Rows(ctx, Documents, store.Query{Where: expr.In("id", ids...),
-		Cols: []string{"id", "title", "source_ref", "meta", "created_at"}})
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range rows {
-		out[store.Str(r, "id")] = Doc{ID: store.Str(r, "id"), Title: store.Str(r, "title"),
-			SourceRef: store.Str(r, "source_ref"), Date: store.Str(store.Map(r, "meta"), "date"),
-			CreatedAt: store.Str(r, "created_at")}
-	}
-	return out, nil
-}
-
-// LatestDocs returns the newest revision of every source that is not superseded; with onlyNew, only those not
-// extracted yet.
-func (g *Ingest) LatestDocs(ctx context.Context, onlyNew bool) ([]string, error) {
-	rows, err := g.st.Rows(ctx, Documents, store.Query{Cols: []string{"id", "source_ref", "revision", "status"}})
-	if err != nil {
-		return nil, err
-	}
-	latest := map[string]store.Row{}
-	var order []string
-	for _, d := range rows {
-		ref := store.Str(d, "source_ref")
-		if store.Str(d, "status") == "superseded" {
-			continue
-		}
-		cur, ok := latest[ref]
-		if !ok {
-			order = append(order, ref)
-		}
-		if !ok || store.Int(d, "revision") > store.Int(cur, "revision") {
-			latest[ref] = d
-		}
-	}
-	var out []string
-	for _, ref := range order {
-		if d := latest[ref]; !onlyNew || store.Str(d, "status") != "extracted" {
-			out = append(out, store.Str(d, "id"))
-		}
-	}
-	return out, nil
-}
-
-// MarkExtracted records that population has read a document.
-func (g *Ingest) MarkExtracted(ctx context.Context, docID string) error {
-	_, err := g.st.Update(ctx, Documents, expr.Eq("id", docID), "", store.Row{"status": "extracted"})
-	return err
 }
 
 // SyncDirectory stores every readable file under a folder, in path order, and returns the document ids.

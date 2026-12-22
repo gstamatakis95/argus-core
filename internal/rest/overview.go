@@ -6,12 +6,12 @@ package rest
 import (
 	"sort"
 
-	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
 // summary answers GET /ui/summary.
@@ -45,8 +45,7 @@ func (g *API) summary(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	runs, err := w.in.Store().Rows(c.ctx, ingest.Runs, store.Query{Order: []expr.Order{expr.Desc("started_at")},
-		Limit: 4})
+	runs, err := w.in.UploadRows(c.ctx, 4)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +110,7 @@ func (w *wb) metrics() (map[string]any, error) {
 
 // counts are the row counts of the overview.
 func (w *wb) counts(byStatus *counter) (map[string]any, error) {
-	docs, err := w.in.Store().Count(w.ctx, ingest.Documents, nil)
+	docs, err := w.g.D.Docs.Count(w.ctx, documents.Query{})
 	if err != nil {
 		return nil, err
 	}
@@ -301,7 +300,7 @@ func (w *wb) elementEvidence(eid string, view map[string]any) ([]any, error) {
 		if op["id"] != eid || (op["op"] != "add_class" && op["op"] != "add_property") {
 			continue
 		}
-		docs, _, err := w.docs()
+		docs, err := w.docs()
 		if err != nil {
 			return nil, err
 		}

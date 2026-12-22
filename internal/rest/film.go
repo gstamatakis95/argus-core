@@ -14,11 +14,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/docs"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
 const (
@@ -84,7 +85,7 @@ type evidenceAt struct {
 // film is what one film request reads.
 type film struct {
 	k      *knowledge.Knowledge
-	in     *ingest.Ingest
+	docs   docs.Reader
 	o      *registry.Ontology
 	ents   map[string]store.Row
 	memo   map[string]string
@@ -98,12 +99,9 @@ type film struct {
 // newFilm binds the domains and reads the entities and the ontology.
 func (g *API) newFilm(ctx context.Context) (*film, error) {
 	f := &film{ents: map[string]store.Row{}, memo: map[string]string{}, facts: map[string]*filmFact{},
-		adj: map[string]map[string]bool{}, has: map[string]bool{}, degree: map[string]int{}}
+		adj: map[string]map[string]bool{}, has: map[string]bool{}, degree: map[string]int{}, docs: g.D.Docs}
 	var err error
 	if f.k, err = g.D.K(ctx); err != nil {
-		return nil, err
-	}
-	if f.in, err = g.D.G(ctx); err != nil {
 		return nil, err
 	}
 	reg, err := g.D.Reg(ctx)
@@ -524,13 +522,13 @@ func (f *film) steps(ctx context.Context, kept []*filmFact) ([]map[string]any, e
 	if err != nil {
 		return nil, err
 	}
-	docRows, err := f.in.Store().RawRows(ctx, ingest.Documents, store.Query{})
+	docRows, err := f.docs.List(store.WithView(ctx, bitemporal.Point{}), documents.Query{})
 	if err != nil {
 		return nil, err
 	}
 	docs := map[string]store.Row{}
 	for _, d := range docRows {
-		docs[store.Str(d, "id")] = d
+		docs[d.ID] = documentRow(d)
 	}
 	out := []map[string]any{}
 	for _, s := range cutSteps(events(kept)) {

@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -16,7 +17,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	extractionv1 "github.com/gstamatakis95/argus-core/gen/go/argus/extraction/v1"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/extraction/v1/extractionv1connect"
-	"github.com/gstamatakis95/argus-core/internal/ingest"
+	"github.com/gstamatakis95/argus-core/internal/kit/docs"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -33,9 +34,12 @@ type Service struct {
 	St   *store.Store
 	Reg  *registry.Store
 	K    *knowledge.Knowledge
-	Ing  *ingest.Ingest
+	Read docs.Reader
 	Gen  llmgateway.Generator
-	Docs Docs
+	Docs Docs // in place of Read, for tests
+
+	following sync.Map // the lock of each scope's Follow, and of its Learn
+	learning  sync.Map
 }
 
 var _ extractionv1connect.ExtractionServiceHandler = (*Service)(nil)
@@ -95,11 +99,7 @@ func (s *Service) bind(ctx context.Context, sc *commonv1.Scope) (*bound, error) 
 	}
 	b := &bound{st: st, reg: registry.NewStore(rs), k: k, docs: s.Docs}
 	if b.docs == nil {
-		g, err := s.Ing.For(ctx, sp)
-		if err != nil {
-			return nil, err
-		}
-		b.docs = IngestDocs{G: g}
+		b.docs = StoredDocs{R: s.Read, Marks: marks{st: st}}
 	}
 	return b, nil
 }

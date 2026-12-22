@@ -1,9 +1,8 @@
-// Files dropped on the workbench: accepted at once, read and extracted in the background. Nothing waits for a
-// person. The upload is answered as soon as the bytes are stored; a job of kind ingest.parse then reads the file,
-// stores it as a source revision, lets discovery look for new classes and properties in it, and extracts facts
-// from it. The state of an upload is a row in runs (kind upload), so it has history on both time axes; the stage
-// of the work is in stats.stage: queued, reading, schema, facts, done (or failed, with a reason a person can act
-// on).
+// Files dropped on the workbench: accepted at once and read in the background. Nothing waits for a person. The upload
+// is answered as soon as the bytes are stored. A job of kind ingest.parse then reads the file and stores it as a
+// source revision, which is where the work of this layer ends. The state of an upload is a row in runs (kind upload),
+// so it has history on both time axes, and the stage of the work is in stats.stage: queued, reading, done (or failed,
+// with a reason a person can act on).
 
 package ingest
 
@@ -19,9 +18,6 @@ import (
 	"regexp"
 	"strings"
 
-	"google.golang.org/protobuf/encoding/protojson"
-
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
@@ -35,14 +31,6 @@ const JobKind = "ingest.parse"
 
 // restarted is the reason given when the bytes of an upload are gone before it was read.
 const restarted = "The service restarted before this file was read. Drop it again."
-
-// pendingNote is the note on a file stored while there was no ontology to read it with.
-const pendingNote = "Stored, not read yet. There is no ontology, and the files so far do not repeat themselves " +
-	"enough to propose one. It is read as soon as more files arrive or you add classes."
-
-// discoveryNote is the note on a file whose discovery run failed.
-const discoveryNote = "The ontology could not be updated from this file; facts were extracted with the ontology " +
-	"as it was."
 
 var (
 	pathSep  = regexp.MustCompile(`[\\/]`)
@@ -68,15 +56,16 @@ type Drop struct {
 	Data     []byte
 	By       string
 	Modified string
-	Models   *commonv1.Models
-	Extract  *bool
 }
 
 // payload is what the reading job carries.
 type payload struct {
-	Upload  string          `json:"upload"`
-	Models  json.RawMessage `json:"models,omitempty"`
-	Extract bool            `json:"extract"`
+	Upload string `json:"upload"`
+}
+
+// Outcome is the result of the reading job: the document the file became, empty when it could not be read.
+type Outcome struct {
+	DocumentID string `json:"document_id"`
 }
 
 // Accept stores the bytes and queues the work, and returns the upload as the workbench shows it.
@@ -137,7 +126,7 @@ func (g *Ingest) accept(ctx context.Context, d Drop, then next) (UploadView, err
 	params := map[string]any{"name": d.Name, "size": len(d.Data), "sha256": hex.EncodeToString(sum[:]), "by": by,
 		"ref": "upload:" + d.Name, "modified": nullable(d.Modified)}
 	actx := g.Acting(ctx, "human", by, "dropped "+d.Name, false)
-	rid, err := g.st.Insert(actx, Runs, store.Row{"kind": "upload", "status": "queued", "params": params,
+	rid, err := g.st.Insert(actx, runTable, store.Row{"kind": "upload", "status": "queued", "params": params,
 		"stats": map[string]any{"stage": "queued"}, "started_at": store.Now()})
 	if err != nil {
 		return UploadView{}, err
@@ -149,13 +138,7 @@ func (g *Ingest) accept(ctx context.Context, d Drop, then next) (UploadView, err
 	if _, err := g.o.Blobs.Put(ctx, key, bytes.NewReader(d.Data), "application/octet-stream"); err != nil {
 		return UploadView{}, err
 	}
-	p := payload{Upload: rid, Extract: d.Extract == nil || *d.Extract}
-	if d.Models != nil {
-		if p.Models, err = protojson.Marshal(d.Models); err != nil {
-			return UploadView{}, err
-		}
-	}
-	if err := then(ctx, key, p); err != nil {
+	if err := then(ctx, key, payload{Upload: rid}); err != nil {
 		return UploadView{}, err
 	}
 	return g.Upload(ctx, rid)
@@ -174,7 +157,7 @@ func (g *Ingest) enqueue(ctx context.Context, key string, p payload) error {
 
 // set merges stats into an upload and may change its status.
 func (g *Ingest) set(ctx context.Context, rid, status string, stats map[string]any) error {
-	r, err := g.st.Get(ctx, Runs, rid)
+	r, err := g.st.Get(ctx, runTable, rid)
 	if err != nil || r == nil {
 		return err
 	}
@@ -182,19 +165,19 @@ func (g *Ingest) set(ctx context.Context, rid, status string, stats map[string]a
 	if status != "" {
 		vals["status"] = status
 	}
-	_, err = g.st.Update(ctx, Runs, expr.Eq("id", rid), "", vals)
+	_, err = g.st.Update(ctx, runTable, expr.Eq("id", rid), "", vals)
 	return err
 }
 
 // finish closes an upload with a status, a reason and its last stats, and lets its bytes go.
 func (g *Ingest) finish(ctx context.Context, rid, status, reason string, stats map[string]any) error {
-	r, err := g.st.Get(ctx, Runs, rid)
+	r, err := g.st.Get(ctx, runTable, rid)
 	if err != nil || r == nil {
 		return err
 	}
 	s := merged(store.Map(r, "stats"), stats)
 	s["stage"] = status
-	if _, err := g.st.Update(ctx, Runs, expr.Eq("id", rid), "", store.Row{"status": status,
+	if _, err := g.st.Update(ctx, runTable, expr.Eq("id", rid), "", store.Row{"status": status,
 		"error": nullable(reason), "finished_at": store.Now(), "stats": s}); err != nil {
 		return err
 	}
@@ -228,17 +211,8 @@ func merged(a, b map[string]any) map[string]any {
 	return out
 }
 
-// counts says how many facts and entities a document gave, as stats.
-func (g *Ingest) counts(ctx context.Context, docID string) (map[string]any, error) {
-	if g.o.Derived == nil {
-		return map[string]any{"facts": 0, "entities": 0}, nil
-	}
-	f, e, err := g.o.Derived.Counts(ctx, docID)
-	return map[string]any{"facts": f, "entities": e}, err
-}
-
-// Handle is the job handler of JobKind: it reads one upload and has it extracted. A file that cannot be read
-// fails its upload with a reason; a store or queue error is returned so the job is retried.
+// Handle is the job handler of JobKind: it reads one upload, and its result is an Outcome. A file that cannot be
+// read fails its upload with a reason. A store or queue error is returned so the job is retried.
 func (g *Ingest) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
 	var p payload
 	if err := json.Unmarshal(j.Payload, &p); err != nil {
@@ -254,38 +228,22 @@ func (g *Ingest) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, error
 	return g.handle(ctx, p)
 }
 
-// handle reads one upload of this scope and extracts from it.
+// handle reads one upload of this scope. One that was read before answers with its document again.
 func (g *Ingest) handle(ctx context.Context, p payload) (json.RawMessage, error) {
-	run, err := g.st.Get(ctx, Runs, p.Upload)
-	if err != nil {
+	run, err := g.st.Get(ctx, runTable, p.Upload)
+	if err != nil || run == nil {
 		return nil, err
 	}
-	if run == nil || (store.Str(run, "status") != "queued" && store.Str(run, "status") != "running") {
-		return nil, nil
-	}
-	var models *commonv1.Models
-	if len(p.Models) > 0 {
-		models = &commonv1.Models{}
-		if err := protojson.Unmarshal(p.Models, models); err != nil {
-			return nil, jobs.Fatal(err)
-		}
-	}
-	docID, err := g.read(ctx, run)
-	if err != nil || docID == "" {
-		return nil, err
-	}
-	if !p.Extract || g.o.Extractor == nil {
-		c, err := g.counts(ctx, docID)
-		if err != nil {
+	docID := store.Str(store.Map(run, "stats"), "doc_id")
+	if st := store.Str(run, "status"); st == "queued" || st == "running" {
+		if docID, err = g.read(ctx, run); err != nil {
 			return nil, err
 		}
-		return nil, g.finish(ctx, p.Upload, "done", "", c)
 	}
-	return nil, g.extract(ctx, p.Upload, docID, models)
+	return json.Marshal(Outcome{DocumentID: docID})
 }
 
-// read parses one file and stores it as a source. It returns the document to extract from, or "" when there is
-// nothing more to do (a duplicate, or a file that failed).
+// read parses one file and stores it as a source. It returns the document, or "" for a file that failed.
 func (g *Ingest) read(ctx context.Context, run store.Row) (string, error) {
 	rid, p := store.Str(run, "id"), store.Map(run, "params")
 	known := store.Str(store.Map(run, "stats"), "doc_id")
@@ -295,7 +253,7 @@ func (g *Ingest) read(ctx context.Context, run store.Row) (string, error) {
 	data, err := g.bytesOf(ctx, rid)
 	switch {
 	case errors.Is(err, blob.ErrNotFound) && known != "":
-		return known, nil
+		return known, g.finish(ctx, rid, "done", "", nil)
 	case errors.Is(err, blob.ErrNotFound):
 		return "", g.finish(ctx, rid, "failed", restarted, nil)
 	case err != nil:
@@ -366,7 +324,7 @@ func (g *Ingest) store1(ctx context.Context, run store.Row, raw parse.RawDoc) (s
 	if err != nil {
 		return "", err
 	}
-	doc, err := g.st.Get(ctx, Documents, docID)
+	doc, err := g.st.Get(ctx, docTable, docID)
 	if err != nil || doc == nil {
 		return "", errors.Join(err, notFound(docID))
 	}
@@ -376,95 +334,8 @@ func (g *Ingest) store1(ctx context.Context, run store.Row, raw parse.RawDoc) (s
 	}
 	info := map[string]any{"doc_id": docID, "title": doc["title"], "source_type": doc["source_type"],
 		"revision": doc["revision"], "chars": len([]rune(store.Str(doc, "body"))), "pages": pages}
-	if err := g.dropBytes(ctx, rid); err != nil {
-		return "", err
-	}
-	if prev != nil && store.Str(prev, "id") == docID && store.Str(doc, "status") == "extracted" {
-		c, err := g.counts(ctx, docID)
-		if err != nil {
-			return "", err
-		}
+	if prev != nil && store.Str(prev, "id") == docID {
 		info["duplicate"] = true
-		return "", g.finish(ctx, rid, "done", "", merged(info, c))
 	}
-	return docID, g.set(ctx, rid, "", info)
-}
-
-// extract runs discovery (when on) and population over the new document and the sources still unread.
-func (g *Ingest) extract(ctx context.Context, rid, docID string, models *commonv1.Models) error {
-	waiting, err := g.LatestDocs(ctx, true)
-	if err != nil {
-		return err
-	}
-	docs, rest := []string{docID}, []string{docID}
-	for _, d := range waiting {
-		if d != docID {
-			rest = append(rest, d)
-		}
-	}
-	has, err := g.o.Extractor.HasOntology(ctx)
-	if err != nil {
-		return err
-	}
-	note := ""
-	if g.discovery(ctx) {
-		if note, err = g.discover(ctx, rid, docs, rest, !has, models); err != nil {
-			return err
-		}
-		if has, err = g.o.Extractor.HasOntology(ctx); err != nil {
-			return err
-		}
-	}
-	if !has {
-		return g.finish(ctx, rid, "done", "", map[string]any{"pending": true, "facts": 0, "entities": 0,
-			"note": pendingNote})
-	}
-	if err := g.set(ctx, rid, "", map[string]any{"stage": "facts"}); err != nil {
-		return err
-	}
-	pop, err := g.o.Extractor.Populate(ctx, rest, models)
-	if err != nil {
-		return err
-	}
-	if pop.Status != "done" {
-		first := pop.Error
-		if first == "" {
-			first = "extraction failed"
-		}
-		return g.finish(ctx, rid, "failed", "The file was stored, but extraction failed: "+firstLine(first),
-			map[string]any{"population_run": pop.ID})
-	}
-	c, err := g.counts(ctx, docID)
-	if err != nil {
-		return err
-	}
-	c["population_run"] = pop.ID
-	if note != "" {
-		c["note"] = note
-	}
-	return g.finish(ctx, rid, "done", "", c)
-}
-
-// discover runs discovery: over every unread source when there is no ontology yet (one file rarely repeats itself
-// enough to propose one), else over the new document. It returns the note to keep when it failed.
-func (g *Ingest) discover(ctx context.Context, rid string, docs, rest []string, cold bool,
-	models *commonv1.Models) (string, error) {
-	if err := g.set(ctx, rid, "", map[string]any{"stage": "schema"}); err != nil {
-		return "", err
-	}
-	over := docs
-	if cold {
-		over = rest
-	}
-	d, err := g.o.Extractor.Discover(ctx, over, models)
-	if err != nil {
-		return "", err
-	}
-	if err := g.set(ctx, rid, "", map[string]any{"discovery_run": d.ID}); err != nil {
-		return "", err
-	}
-	if d.Status != "done" {
-		return discoveryNote, nil
-	}
-	return "", nil
+	return docID, g.finish(ctx, rid, "done", "", info)
 }

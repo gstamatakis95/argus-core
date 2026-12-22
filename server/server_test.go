@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,11 +15,14 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
-	core "github.com/gstamatakis95/argus-core/internal/search"
+	"github.com/gstamatakis95/argus-core/internal/kit/index"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 	"github.com/gstamatakis95/argus-core/ports/scope"
 	"github.com/gstamatakis95/argus-core/ports/search"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
@@ -31,15 +35,15 @@ const page = "# Acme Corp\n\n| Customer | Plan | Seats |\n| --- | --- | --- |\n|
 
 // shared is an index two processes use: core's own with a state kept beside it, counting full rebuilds.
 type shared struct {
-	*core.Local
+	*index.Local
 	mu       sync.Mutex
-	states   map[search.Scope]search.State
+	states   map[string]search.State
 	replaced int
 }
 
 // newShared makes an empty shared index.
 func newShared() *shared {
-	return &shared{Local: core.NewLocal(), states: map[search.Scope]search.State{}}
+	return &shared{Local: index.NewLocal(), states: map[string]search.State{}}
 }
 
 // Name is shared.
@@ -54,18 +58,18 @@ func (s *shared) Replace(ctx context.Context, sc search.Scope, kind string, docs
 }
 
 // State reads a scope's state.
-func (s *shared) State(_ context.Context, sc search.Scope) (search.State, bool, error) {
+func (s *shared) State(_ context.Context, sc search.Scope, layer string) (search.State, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st, ok := s.states[sc]
+	st, ok := s.states[sc.Key()+layer]
 	return st, ok, nil
 }
 
 // Keep writes a scope's state.
-func (s *shared) Keep(_ context.Context, sc search.Scope, st search.State) error {
+func (s *shared) Keep(_ context.Context, sc search.Scope, layer string, st search.State) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.states[sc] = st
+	s.states[sc.Key()+layer] = st
 	return nil
 }
 
@@ -242,4 +246,67 @@ func checkTools(t *testing.T, tools []*mcp.Tool) {
 	if len(tools) != 25 || !slices.Equal(out, []string{"report_wrong_answer", "suggest_fact"}) {
 		t.Errorf("%d tools, and these write: %v", len(tools), out)
 	}
+}
+
+// listed is a document on the workbench.
+type listed struct {
+	Title    string
+	Facts    int
+	Entities int
+}
+
+// TestFactsAreReadFromAnotherDocumentStore gives core a document store that is not its own. The knowledge layer finds
+// its documents, proposes an ontology and reads facts from them, and they show on the workbench.
+func TestFactsAreReadFromAnotherDocumentStore(t *testing.T) {
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	docs, ns := documents.NewMemory(), fmt.Sprintf("elsewhere-%d", time.Now().UnixNano())
+	for _, name := range []string{"one", "two", "three"} {
+		raw, err := parse.Bytes(name+".md", []byte(page), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in := documents.Input{SourceRef: name, SourceType: raw.SourceType, Title: raw.Title, Body: raw.Body,
+			Meta: map[string]any{"upload": map[string]any{"name": name}}}
+		for _, x := range raw.Segments {
+			in.Segments = append(in.Segments, documents.Segment{Start: x.Start, End: x.End, Kind: x.Kind,
+				Speaker: x.Speaker, Role: x.Role, Heading: x.Heading})
+		}
+		docs.Put(scope.Scope{Tenant: scope.Default.Tenant, Namespace: ns}, in)
+	}
+	s, err := server.Open(ctx, server.Options{DatabaseURL: dbtest.URL(t), Documents: docs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	h := s.Handler()
+	get := func() []listed {
+		r := httptest.NewRequest(http.MethodGet, "/ui/documents", nil)
+		r.Header.Set("x-argus-namespace", ns)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		var got struct{ Items []listed }
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+			t.Fatalf("%v: %s", err, w.Body)
+		}
+		return got.Items
+	}
+	if got := get(); len(got) != 3 || got[0].Entities != 0 {
+		t.Fatalf("before anything was read: %+v", got)
+	}
+	worked := make(chan struct{})
+	defer func() {
+		stop()
+		<-worked
+	}()
+	go func() {
+		defer close(worked)
+		_ = s.Work(ctx)
+	}()
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if got := get(); got[0].Entities > 0 && got[0].Facts > 0 {
+			return
+		}
+	}
+	t.Fatalf("nothing was read: %+v", get())
 }

@@ -277,7 +277,7 @@ func readSnippet(ctx context.Context, w *pipeline.World, be extraction.Backend, 
 	if err != nil {
 		return nil, err
 	}
-	dx, err := extraction.ExtractDocument(ctx, w.Docs, be, id, schema)
+	dx, err := extraction.ExtractDocument(w.Ctx, w.Docs, be, id, schema)
 	if err != nil {
 		return nil, err
 	}

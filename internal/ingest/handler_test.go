@@ -61,10 +61,10 @@ func TestHandlerUploadsAndLists(t *testing.T) {
 		Ids: []string{resp.Msg.GetUploadId()}})))
 	u := list.Msg.GetUploads()[0]
 	check(t, all(u.GetState() == "done", u.GetBy() == "George", u.GetKind() == "PDF", u.GetPages() == 1,
-		u.GetDocumentId() != "", u.GetRunId() == "run_pop", list.Msg.GetMaxMb() == 50, u.At != nil), "upload %v", u)
+		u.GetDocumentId() != "", list.Msg.GetMaxMb() == 50, u.At != nil), "upload %v", u)
 	doc := must(c.GetDocument(e.ctx, connect.NewRequest(&ingestv1.GetDocumentRequest{Id: u.GetDocumentId()})))
 	check(t, all(doc.Msg.GetMetadata()["date"] == "2026-11-30", doc.Msg.GetKind() == ingestv1.DocKind_DOC_KIND_PAGE,
-		len(doc.Msg.GetBlocks()) > 0, doc.Msg.GetStatus() == "extracted", doc.Msg.GetRevision() == 1),
+		len(doc.Msg.GetBlocks()) > 0, doc.Msg.GetStatus() == "chunked", doc.Msg.GetRevision() == 1),
 		"document %v", doc.Msg)
 	bad := c.Upload(e.ctx)
 	_ = bad.Send(&ingestv1.UploadChunk{Part: &ingestv1.UploadChunk_Header{Header: &ingestv1.UploadHeader{

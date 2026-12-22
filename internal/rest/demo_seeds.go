@@ -16,7 +16,7 @@ import (
 	"github.com/gstamatakis95/argus-core/benchmarks/evals"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
-	"github.com/gstamatakis95/argus-core/internal/ingest"
+	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -133,10 +133,12 @@ func (d *Domains) scenarioDocuments(ctx context.Context, docs map[string]*scenar
 	sort.Strings(keys)
 	for _, key := range keys {
 		doc := docs[key]
-		id, err := g.Store().Insert(ctx, ingest.Documents, store.Row{"source_ref": "scenario-" + key,
-			"source_type": "transcript", "title": "Call of " + key, "revision": 1, "body": string(doc.body),
-			"meta": map[string]any{"date": nilIfEmpty(doc.date)}, "status": "extracted"})
+		id, err := g.Ingest(ctx, parse.RawDoc{SourceRef: "scenario-" + key, SourceType: "transcript",
+			Title: "Call of " + key, Body: string(doc.body), Meta: map[string]any{"date": nilIfEmpty(doc.date)}})
 		if err != nil {
+			return err
+		}
+		if err := d.Extraction.Known(ctx, id); err != nil {
 			return err
 		}
 		doc.id = id

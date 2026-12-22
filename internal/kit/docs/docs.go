@@ -1,0 +1,140 @@
+// Package docs is how the knowledge layer reads documents: any document store (ports/documents) bound to the scope
+// and the point in time that the context carries. It also keeps out what the knowledge layer may not use yet: a
+// document with a list of readers, because facts read out of it would be shown to everyone.
+package docs
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/ports/documents"
+)
+
+// Reader reads documents in the context's scope as of the context's view.
+type Reader struct {
+	Store documents.Store
+}
+
+// scopeOf is the context's scope, else the default.
+func scopeOf(ctx context.Context) scope.Scope {
+	if s, ok := scope.From(ctx); ok {
+		return s
+	}
+	return scope.Default
+}
+
+// at is the time the context looks at.
+func at(ctx context.Context) documents.At {
+	if p := store.ViewOf(ctx); p != nil {
+		return documents.At{Valid: p.ValidAt, Recorded: p.TxAt}
+	}
+	return documents.At{}
+}
+
+// Get reads one document with its body and segments, documents.ErrNotFound when there is none to read.
+func (r Reader) Get(ctx context.Context, id string) (*documents.Document, error) {
+	d, err := r.Store.Get(ctx, scopeOf(ctx), id, at(ctx))
+	if err == nil && len(d.Readers) > 0 {
+		return nil, fmt.Errorf("%w: %s is not open to everyone in the namespace", documents.ErrNotFound, id)
+	}
+	return d, err
+}
+
+// List reads documents without their segments.
+func (r Reader) List(ctx context.Context, q documents.Query) ([]documents.Document, error) {
+	q.At = at(ctx)
+	got, err := r.Store.List(ctx, scopeOf(ctx), q)
+	if err != nil {
+		return nil, err
+	}
+	out := got[:0]
+	for _, d := range got {
+		if len(d.Readers) == 0 {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
+// Count says how many documents a query selects.
+func (r Reader) Count(ctx context.Context, q documents.Query) (int, error) {
+	q.At = at(ctx)
+	return r.Store.Count(ctx, scopeOf(ctx), q)
+}
+
+// Passages reads the passages of documents, nil for every document.
+func (r Reader) Passages(ctx context.Context, docIDs []string, segments bool) ([]documents.Passage, error) {
+	return r.Store.Passages(ctx, scopeOf(ctx), documents.PassageQuery{DocIDs: docIDs, Segments: segments, At: at(ctx)})
+}
+
+// Documents reads documents by id, without their bodies. Ids that do not exist are left out.
+func (r Reader) Documents(ctx context.Context, ids []string) (map[string]documents.Document, error) {
+	out := map[string]documents.Document{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	got, err := r.List(ctx, documents.Query{IDs: ids})
+	for _, d := range got {
+		out[d.ID] = d
+	}
+	return out, err
+}
+
+// Version changes whenever any document of the scope does.
+func (r Reader) Version(ctx context.Context) (string, error) {
+	return r.Store.Version(ctx, scopeOf(ctx))
+}
+
+// Changes lists what happened to the documents after a cursor.
+func (r Reader) Changes(ctx context.Context, after string, limit int) ([]documents.Change, error) {
+	return r.Store.Changes(ctx, scopeOf(ctx), after, limit)
+}
+
+// Compare lists what happened since documents were seen, for a store without a feed.
+func (r Reader) Compare(ctx context.Context, seen map[string]documents.Seen) ([]documents.Change, error) {
+	return documents.Compare(ctx, r.Store, scopeOf(ctx), seen)
+}
+
+// Search ranks passages, or whole documents, for a text. A store that does not rank is put behind a finder when the
+// process is wired (internal/kit/docsearch).
+func (r Reader) Search(ctx context.Context, q documents.SearchQuery) ([]documents.Hit, error) {
+	q.At = at(ctx)
+	got, err := r.Store.Search(ctx, scopeOf(ctx), q)
+	if err != nil {
+		return nil, err
+	}
+	out := got[:0]
+	for _, h := range got {
+		if len(h.Document.Readers) == 0 {
+			out = append(out, h)
+		}
+	}
+	return out, nil
+}
+
+// Refresh brings the store's search index up to date and says how many documents it wrote, none for a store that
+// looks after its index itself.
+func (r Reader) Refresh(ctx context.Context) (int, error) {
+	if x, ok := r.Store.(documents.Indexed); ok {
+		return x.Refresh(ctx, scopeOf(ctx))
+	}
+	return 0, nil
+}
+
+// Indexed counts what the store's search index holds by kind, nil when the store does not say.
+func (r Reader) Indexed(ctx context.Context) (map[string]int, error) {
+	if x, ok := r.Store.(documents.Indexed); ok {
+		return x.Counts(ctx, scopeOf(ctx))
+	}
+	return nil, nil
+}
+
+// Reindex builds the store's search index again, for a store that lets others do so.
+func (r Reader) Reindex(ctx context.Context) (map[string]int, error) {
+	if x, ok := r.Store.(documents.Indexed); ok {
+		return x.Reindex(ctx, scopeOf(ctx))
+	}
+	return nil, nil
+}

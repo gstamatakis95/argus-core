@@ -207,5 +207,5 @@ func (g *API) snapshotQuery(c *call) (any, error) {
 	}
 	s := scoped(c.ctx)
 	return map[string]any{"query": k.Store().ExplainSnapshot("assertions", va, ta), "example_version": example,
-		"store": map[string]any{"engine": "postgresql", "tenant": s.Tenant, "namespace": s.Namespace}}, nil
+		"store": map[string]any{"engine": k.Store().DB().Engine(), "tenant": s.Tenant, "namespace": s.Namespace}}, nil
 }

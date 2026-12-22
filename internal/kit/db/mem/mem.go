@@ -49,6 +49,11 @@ type DB struct {
 
 var _ db.DB = (*DB)(nil)
 
+// Engine is memory.
+func (d *DB) Engine() string {
+	return "memory"
+}
+
 // Schema names the schema.
 func (d *DB) Schema() string {
 	return d.name

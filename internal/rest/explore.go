@@ -18,6 +18,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/internal/search"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
 // liveStates are the statuses of facts in the live view.
@@ -56,7 +57,7 @@ func (g *API) load(ctx context.Context) (*wb, error) {
 	if w.o, err = w.reg.Ontology(ctx, ""); err != nil {
 		return nil, err
 	}
-	w.x = &search.Explorer{K: w.k.Store(), Review: w.r, Sources: ingestSources{G: w.in},
+	w.x = &search.Explorer{K: w.k.Store(), Review: w.r, Docs: g.D.Docs,
 		Registry: fixedSchema{SchemaOf(w.o)}}
 	if w.c, err = w.x.Load(ctx); err != nil {
 		return nil, err
@@ -91,17 +92,16 @@ func (w *wb) regRows(t *store.Table, where expr.Expr, order ...expr.Order) ([]st
 }
 
 // docs reads every document row by id.
-func (w *wb) docs() (map[string]store.Row, []store.Row, error) {
-	rows, err := w.in.Store().Rows(w.ctx, ingest.Documents, store.Query{Order: []expr.Order{expr.Asc("created_at"),
-		expr.Asc("id")}})
+func (w *wb) docs() (map[string]store.Row, error) {
+	all, err := w.g.D.Docs.List(w.ctx, documents.Query{})
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	by := map[string]store.Row{}
-	for _, d := range rows {
-		by[store.Str(d, "id")] = d
+	by := make(map[string]store.Row, len(all))
+	for _, d := range all {
+		by[d.ID] = documentRow(d)
 	}
-	return by, rows, nil
+	return by, nil
 }
 
 // label names an id: a class or property label, an entity name, else the id itself.

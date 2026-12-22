@@ -198,20 +198,23 @@ func replaces(t *testing.T, ix search.Index) {
 	}
 }
 
-// states checks that a scope's state is kept and read back, one per scope.
+// states checks that a scope's state is kept and read back, one per scope and layer.
 func states(t *testing.T, k search.Keeper) {
 	ctx := context.Background()
-	if _, ok, err := k.State(ctx, b); ok || err != nil {
+	if _, ok, err := k.State(ctx, b, search.KnowledgeLayer); ok || err != nil {
 		t.Fatalf("a scope never built has a state (%v)", err)
 	}
 	st := search.State{Cursor: "2024-01-01T00:00:00.000001+00:00", Sources: "s", Schema: "1/2", Embedder: "hash-256"}
-	if err := k.Keep(ctx, a, st); err != nil {
+	if err := k.Keep(ctx, a, search.KnowledgeLayer, st); err != nil {
 		t.Fatal(err)
 	}
-	if got, ok, err := k.State(ctx, a); err != nil || !ok || got != st {
+	if got, ok, err := k.State(ctx, a, search.KnowledgeLayer); err != nil || !ok || got != st {
 		t.Fatalf("state %+v %v %v", got, ok, err)
 	}
-	if _, ok, _ := k.State(ctx, c); ok {
+	if _, ok, _ := k.State(ctx, c, search.KnowledgeLayer); ok {
 		t.Fatal("another namespace sees the state")
+	}
+	if _, ok, _ := k.State(ctx, a, search.DocumentLayer); ok {
+		t.Fatal("the other layer sees the state")
 	}
 }

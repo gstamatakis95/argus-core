@@ -5,7 +5,6 @@ package rest
 
 import (
 	"context"
-	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -18,6 +17,9 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
+	"github.com/gstamatakis95/argus-core/internal/kit/docs"
+	"github.com/gstamatakis95/argus-core/internal/kit/docsearch"
+	"github.com/gstamatakis95/argus-core/internal/kit/index"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
@@ -32,6 +34,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/search/graphpg"
 	"github.com/gstamatakis95/argus-core/internal/settings"
 	"github.com/gstamatakis95/argus-core/ports/blob"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
@@ -41,6 +44,7 @@ type Options struct {
 	SettingsTTL time.Duration      // how long a namespace's settings are cached
 	Blobs       blob.Store         // where dropped files wait; a folder under the temp dir when nil
 	LLM         *llmgateway.Domain // the LLM Gateway, built from the environment when nil
+	Documents   documents.Store    // the documents facts are read from, core's own when nil
 	Index       search.Index       // where search documents live; the process's memory when nil
 }
 
@@ -54,6 +58,7 @@ type Domains struct {
 	Reasoner   *reasoner.Service
 	Namespaces *namespaces.Service
 	Ingest     *ingest.Ingest
+	Docs       docs.Reader // the documents the knowledge layer reads
 	Knowledge  *knowledge.Knowledge
 	Review     *review.Review
 	Extraction *extraction.Service
@@ -182,7 +187,8 @@ func (d *Domains) openCore(ctx context.Context, o Options) error {
 	return d.openKnowledge(ctx, o)
 }
 
-// openIngest opens the ingest domain (its ports are set once the others exist).
+// openIngest opens the document layer, and picks the store that the knowledge layer reads. The shared index holds the
+// passages of that store.
 func (d *Domains) openIngest(ctx context.Context, o Options) error {
 	idb, err := d.migrated(ctx, o.URL, "ingest", ingest.Migrations())
 	if err != nil {
@@ -194,9 +200,29 @@ func (d *Domains) openIngest(ctx context.Context, o Options) error {
 			return err
 		}
 	}
+	own := o.Index
+	if o.Documents != nil {
+		own = nil
+	}
 	d.Ingest, err = ingest.Open(ctx, idb, scope.Default, ingest.Options{Blobs: bs, Jobs: d.Jobs,
-		Derived: &derived{d: d}, Extractor: lateExtractor{d: d}})
-	return err
+		Changed: d.DocumentsChanged, Index: own, Embedder: d.embedder})
+	if err != nil {
+		return err
+	}
+	d.Docs = docs.Reader{Store: d.Ingest.Library()}
+	if o.Documents != nil {
+		d.Docs.Store = docsearch.Over(o.Documents, docsearch.Options{Index: o.Index, DB: idb, Embedder: d.embedder})
+	}
+	return nil
+}
+
+// embedder makes the vectors of passages the way the namespace's settings ask for: a hash of words, or a model.
+func (d *Domains) embedder(ctx context.Context) (index.Embedder, error) {
+	var emb port.Embedder
+	if d.LLM != nil {
+		emb = d.LLM.Gateway
+	}
+	return search.MakeEmbedder(ctx, kset.Effective(ctx).GetSearch().GetEmbedder(), emb, nil)
 }
 
 // openKnowledge opens knowledge and review, each the other's port.
@@ -214,7 +240,7 @@ func (d *Domains) openKnowledge(ctx context.Context, o Options) error {
 	}
 	d.Knowledge, err = knowledge.Open(ctx, kdb, scope.Default, knowledge.Options{
 		Registry: extraction.OntologySource{Reg: registry.NewStore(d.RegStore)}, Review: d.Review,
-		Docs: extraction.KnowledgeDocs{G: d.Ingest}, LLM: d.Gen})
+		Docs: d.Docs, LLM: d.Gen})
 	if err != nil {
 		return err
 	}
@@ -233,7 +259,7 @@ func (d *Domains) openExtraction(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
-	d.Extraction = &extraction.Service{St: st, Reg: registry.NewStore(d.RegStore), K: d.Knowledge, Ing: d.Ingest,
+	d.Extraction = &extraction.Service{St: st, Reg: registry.NewStore(d.RegStore), K: d.Knowledge, Read: d.Docs,
 		Gen: d.Gen}
 	return nil
 }
@@ -250,7 +276,7 @@ func (d *Domains) openSearch(ctx context.Context, o Options) error {
 		emb, dec = d.LLM.Gateway, d.LLM.Gateway
 	}
 	d.Search = search.New(search.Options{Knowledge: d.Knowledge, Registry: searchRegistry{St: d.RegStore},
-		Sources: ingestSources{G: d.Ingest}, DB: sdb, Embed: emb, Decide: dec,
+		Docs: d.Docs, DB: sdb, Embed: emb, Decide: dec,
 		Index: o.Index, Graph: graphpg.New})
 	return nil
 }
@@ -290,22 +316,6 @@ func (d *Domains) openReasoner(ctx context.Context, o Options) error {
 	d.Reasoner = &reasoner.Service{Store: &reasoner.Store{DB: x}, Registry: d.Registry,
 		Knowledge: &knowledge.Handler{K: d.Knowledge}}
 	return nil
-}
-
-// errNoDomain is returned by a port whose domain is not open yet.
-var errNoDomain = errors.New("domain not open")
-
-// lateExtractor is ingest's Extractor port, served by the extraction domain once it is open.
-type lateExtractor struct {
-	d *Domains
-}
-
-// ext returns the extraction domain's port.
-func (l lateExtractor) ext() (extraction.Extractor, error) {
-	if l.d.Extraction == nil {
-		return extraction.Extractor{}, errNoDomain
-	}
-	return extraction.Extractor{S: l.d.Extraction}, nil
 }
 
 // blobDir is where dropped files wait: ARGUS_BLOB_DIR, else a folder under the temp dir.

@@ -21,10 +21,10 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	argusmcp "github.com/gstamatakis95/argus-core/internal/mcp"
-	"github.com/gstamatakis95/argus-core/internal/namespaces"
 	"github.com/gstamatakis95/argus-core/internal/rest"
 	"github.com/gstamatakis95/argus-core/ports/access"
 	"github.com/gstamatakis95/argus-core/ports/blob"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 	"github.com/gstamatakis95/argus-core/ports/jobs"
 	"github.com/gstamatakis95/argus-core/ports/search"
 	"github.com/gstamatakis95/argus-core/workbench"
@@ -40,6 +40,8 @@ type Options struct {
 	SettingsTTL time.Duration
 	// Index holds the search documents (the memory of the process).
 	Index search.Index
+	// Documents is the store that facts are read from (core's own, where files dropped on the workbench go).
+	Documents documents.Store
 	// Blobs holds dropped files until they are read (ARGUS_BLOB_DIR).
 	Blobs blob.Store
 	// Static is the workbench (the copy built into the binary).
@@ -69,7 +71,7 @@ type Server struct {
 // Open opens every domain, applying pending migrations.
 func Open(ctx context.Context, o Options) (*Server, error) {
 	d, err := rest.Open(ctx, rest.Options{URL: o.DatabaseURL, SettingsTTL: o.SettingsTTL, Blobs: o.Blobs,
-		Index: o.Index})
+		Documents: o.Documents, Index: o.Index})
 	if err != nil {
 		return nil, err
 	}
@@ -160,13 +162,9 @@ func (s *Server) Queue() *jobs.Queue {
 	return jobs.Of(s.d.Jobs)
 }
 
-// ReadJob is the kind of the jobs that read a file dropped on the workbench; ReadUpload handles them. Some process
-// must run them: argus serve does itself (Work), a platform may leave them to its workers when Blobs is shared.
+// ReadJob is the kind of the jobs that read a file dropped on the workbench. Of core's own jobs (JobHandlers) only
+// these need the files, so a process that does not share Blobs leaves them out.
 const ReadJob = ingest.JobKind
-
-// CloneJob is the kind of the jobs that copy a namespace into another; CloneNamespace handles them. They need nothing
-// but the database, so any worker can run them.
-const CloneJob = namespaces.JobKind
 
 // Relay keeps the search documents of every scope behind the rows by at most about every, until ctx ends.
 func (s *Server) Relay(ctx context.Context, every time.Duration) error {

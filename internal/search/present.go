@@ -6,6 +6,8 @@ package search
 import (
 	"context"
 	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/index"
 )
 
 // Present is one search result.
@@ -143,7 +145,7 @@ func (b *Bound) rerank(ctx context.Context, in []Fused, got Ranked, kind string,
 	case "cross_encoder":
 		return CrossEncode(ctx, b.s.o.Decide, p.req.Models, p.req.Q, in, func(id string) string {
 			d := got.Docs[id]
-			return strings.TrimSpace(headOf(d) + " " + d.Str("text"))
+			return strings.TrimSpace(index.Head(d) + " " + d.Str("text"))
 		})
 	}
 	return in

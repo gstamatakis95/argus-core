@@ -24,42 +24,43 @@ func Migrations() fs.FS {
 	return sub
 }
 
-// Documents holds one row per revision of a source, with its canonical text body.
-var Documents = &store.Table{Name: "documents", Hashed: []string{"body"}, ValidOf: docOwnValid,
+// docTable holds one row per revision of a source, with its canonical text body.
+var docTable = &store.Table{Name: "documents", Hashed: []string{"body"}, ValidOf: docOwnValid,
 	Defaults: store.Row{"revision": 1, "status": "chunked"},
 	Unique:   [][]string{{"source_ref", "revision"}}, Columns: store.Cols(
 		"id", store.Text, "source_type", store.Text, "source_ref", store.Text, "title", store.Text,
-		"revision", store.Integer, "body", store.Text, "meta", store.JSON, "status", store.Text,
-		"created_at", store.Stamp)}
+		"revision", store.Integer, "body", store.Text, "meta", store.JSON, "status", store.Text, "created_at",
+		store.Stamp)}
 
-// Segments are the speaker turns, page sections and tables of a document, as offsets into its body.
-var Segments = &store.Table{Name: "segments", ValidOf: docValid, Index: []string{"doc_id"}, Columns: store.Cols(
+// segmentTable are the speaker turns, page sections and tables of a document, as offsets into its body.
+var segmentTable = &store.Table{Name: "segments", ValidOf: docValid, Index: []string{"doc_id"}, Columns: store.Cols(
 	"id", store.Text, "doc_id", store.Text, "idx", store.Integer, "start", store.Integer, "end", store.Integer,
 	"kind", store.Text, "speaker", store.Text, "role", store.Text, "heading", store.Text, "t_start", store.Text,
 	"meta", store.JSON)}
 
-// Chunks are the spans of a document that extraction reads one at a time.
-var Chunks = &store.Table{Name: "chunks", Hashed: []string{"text"}, ValidOf: docValid,
+// chunkTable are the spans of a document that extraction reads one at a time.
+var chunkTable = &store.Table{Name: "chunks", Hashed: []string{"text"}, ValidOf: docValid,
 	Index: []string{"doc_id"}, Columns: store.Cols(
 		"id", store.Text, "doc_id", store.Text, "idx", store.Integer, "start", store.Integer, "end", store.Integer,
 		"text", store.Text)}
 
-// PIIMap maps each redaction token of a document to the value it replaced. The value never reaches the version
+// piiTable maps each redaction token of a document to the value it replaced. The value never reaches the version
 // log.
-var PIIMap = &store.Table{Name: "pii_map", Dropped: []string{"original"}, ValidOf: docValid, Columns: store.Cols(
+var piiTable = &store.Table{Name: "pii_map", Dropped: []string{"original"}, ValidOf: docValid, Columns: store.Cols(
 	"id", store.Text, "doc_id", store.Text, "token", store.Text, "original", store.Text, "kind", store.Text)}
 
-// Runs holds the uploads (kind upload): what was dropped, by whom, and how far its reading got.
-var Runs = &store.Table{Name: "runs", ValidOf: runValid, Columns: store.Cols(
+// runTable holds the uploads (kind upload): what was dropped, by whom, and how far its reading got.
+var runTable = &store.Table{Name: "runs", ValidOf: runValid, Columns: store.Cols(
 	"id", store.Text, "kind", store.Text, "status", store.Text, "params", store.JSON, "stats", store.JSON,
 	"error", store.Text, "started_at", store.Stamp, "finished_at", store.Stamp)}
 
-// DocEvents is the feed Watch reads: a document was put or deleted.
-var DocEvents = &store.Table{Name: "doc_events", Key: "seq", Serial: true, Unversioned: true, Columns: store.Cols(
-	"seq", store.Integer, "kind", store.Text, "doc_id", store.Text, "created_at", store.Stamp)}
+// eventTable is the change feed: a document was put or deleted, by whom, and which revision it replaces.
+var eventTable = &store.Table{Name: "doc_events", Key: "seq", Serial: true, Unversioned: true, Columns: store.Cols(
+	"seq", store.Integer, "kind", store.Text, "doc_id", store.Text, "created_at", store.Stamp, "source_ref", store.Text,
+	"previous", store.Text, "purged", store.Boolean, "author", store.Text, "author_kind", store.Text)}
 
 // Tables lists every table of the schema.
-var Tables = []*store.Table{Documents, Segments, Chunks, PIIMap, Runs, DocEvents}
+var Tables = []*store.Table{docTable, segmentTable, chunkTable, piiTable, runTable, eventTable}
 
 // docOwnValid dates a document by its meta date, else when it was stored.
 func docOwnValid(_ context.Context, _ *store.Store, r store.Row, tx string) (string, string) {
@@ -78,7 +79,7 @@ func docValid(ctx context.Context, s *store.Store, r store.Row, tx string) (stri
 	if did == "" {
 		return tx, ""
 	}
-	d, err := s.Get(ctx, Documents, did)
+	d, err := s.Get(ctx, docTable, did)
 	if err != nil || d == nil {
 		return tx, ""
 	}
