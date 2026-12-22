@@ -21,6 +21,8 @@ These texts are more regular than real calls, so expect lower scores on yours. N
 
 These runs are from 16 December 2026.
 
+To score a change of your own, run `make bench`. [Benchmarks](../benchmarks/README.md) shows the loop.
+
 ## Read more
 
 In the archive: [every metric and gate](archive/02-evaluation-criteria.md), [the full evaluation report](archive/05-evaluation-report.md), [the public benchmarks in detail](archive/07-public-benchmarks.md)
