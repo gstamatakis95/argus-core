@@ -1,5 +1,5 @@
 // Command argus runs Argus core: every domain in one process by default, or one domain per process when deployed
-// apart. Subcommands: serve, demo, mcp, migrate, reap, version and the evaluations. Settings come from ARGUS_*
+// apart. Subcommands: serve, demo, mcp, migrate, reap, and version. Settings come from ARGUS_*
 // environment variables, listed in docs/configuration.md, with flags for the few that change per run.
 package main
 
@@ -14,7 +14,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
@@ -36,14 +35,7 @@ commands:
   reap      return expired job leases, end stale uploads and drop old finished jobs
   version   print the version
 
-evaluations (they need ARGUS_DATABASE_URL, and call a model only with --backend model):
-  eval            run the gold-set evaluation and the release gates
-  eval-knowledge  score entity resolution, contradictions and summaries on the planted scenario
-  eval-temporal   temporal correctness gates on both time axes
-  eval-active     active review order against the fixed queue
-  eval-valid-time valid time read by a model against the rules (--backend heuristic calls no model)
-  eval-align      score the alignment matcher on the labelled set
-  bench           public benchmarks: list, run, audit
+The benchmarks are apart: make bench, or go run ./benchmarks -h.
 `
 
 // main runs a subcommand until it returns or the process is told to stop.
@@ -79,10 +71,6 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	case "version":
 		_, err := fmt.Fprintln(out, version)
 		return err
-	case "eval", "eval-knowledge", "eval-temporal", "eval-active", "eval-valid-time",
-		"eval-align", "bench":
-		return evals.Run(ctx, args[0], args[1:], evals.Env{DatabaseURL: config.Get("DATABASE_URL", ""), Out: out,
-			Err: os.Stderr})
 	case "-h", "--help", "help":
 		_, err := fmt.Fprint(out, usage)
 		return err

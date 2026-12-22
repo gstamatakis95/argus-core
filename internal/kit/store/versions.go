@@ -194,7 +194,7 @@ func (e *emitter) item(ctx context.Context, tx pgx.Tx, it Item, mine []Row) erro
 	}
 	if e.effective != "" && o != nil && bitemporal.Lo(Str(o, "valid_from")) < e.effective &&
 		e.effective < bitemporal.Hi(Str(o, "valid_to")) {
-		e.split(it, o)
+		e.split(ctx, it, o)
 		return nil
 	}
 	if o != nil && Str(o, "tx_from") == e.tx {
@@ -207,12 +207,12 @@ func (e *emitter) item(ctx context.Context, tx pgx.Tx, it Item, mine []Row) erro
 	if o != nil {
 		e.close = append(e.close, Str(o, "vid"))
 	}
-	e.newVersion(it.ID, it.Data, it.ValidFrom, it.ValidTo, o)
+	e.newVersion(ctx, it.ID, it.Data, it.ValidFrom, it.ValidTo, o)
 	return nil
 }
 
 // split replaces an open version by the old state up to the effective day and the new state from it.
-func (e *emitter) split(it Item, o Row) {
+func (e *emitter) split(ctx context.Context, it Item, o Row) {
 	e.close = append(e.close, Str(o, "vid"))
 	old := map[string]any{}
 	for k, v := range Map(o, "data") {
@@ -221,8 +221,8 @@ func (e *emitter) split(it Item, o Row) {
 	if _, ok := old["valid_to"]; ok {
 		old["valid_to"] = e.effective
 	}
-	e.newVersion(it.ID, old, Str(o, "valid_from"), e.effective, o)
-	e.newVersion(it.ID, it.Data, e.effective, Str(o, "valid_to"), o)
+	e.newVersion(ctx, it.ID, old, Str(o, "valid_from"), e.effective, o)
+	e.newVersion(ctx, it.ID, it.Data, e.effective, Str(o, "valid_to"), o)
 }
 
 // pickOpen chooses the open version a change applies to: the one valid at the moment, else the latest.
@@ -243,7 +243,7 @@ func pickOpen(mine []Row, at string) Row {
 }
 
 // newVersion queues a version to insert.
-func (e *emitter) newVersion(id string, data map[string]any, from, to string, prev Row) {
+func (e *emitter) newVersion(ctx context.Context, id string, data map[string]any, from, to string, prev Row) {
 	kind, author, reason := "system", "pipeline", ""
 	if v, ok := data["origin"].(string); ok && v != "" {
 		kind = v
@@ -254,7 +254,7 @@ func (e *emitter) newVersion(id string, data map[string]any, from, to string, pr
 	if len(reason) > 200 {
 		reason = reason[:200]
 	}
-	r := Row{"vid": textutil.NewID("v"), "kind": e.kind, "id": id, "valid_from": nullable(from),
+	r := Row{"vid": textutil.NewIDIn(ctx, "v"), "kind": e.kind, "id": id, "valid_from": nullable(from),
 		"valid_to": nullable(to), "tx_from": e.tx, "tx_to": nil, "data": data, "author_kind": kind, "author": author,
 		"reason": nullable(reason), "prev_vid": nil}
 	if prev != nil {

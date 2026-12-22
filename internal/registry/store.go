@@ -345,7 +345,7 @@ type Result struct {
 }
 
 // fillIDs gives new classes, properties and split parts an id, as the Python human_ops does.
-func fillIDs(ops []Op) {
+func fillIDs(ctx context.Context, ops []Op) {
 	for _, op := range ops {
 		k := Kind(op)
 		if _, ok := op["id"]; !ok && (k == "add_class" || k == "add_property") {
@@ -353,13 +353,13 @@ func fillIDs(ops []Op) {
 			if k == "add_property" {
 				prefix = "prp"
 			}
-			op["id"] = textutil.NewID(prefix)
+			op["id"] = textutil.NewIDIn(ctx, prefix)
 		}
 		parts, _ := op["into"].([]any)
 		for _, part := range parts {
 			if pm, ok := part.(map[string]any); ok {
 				if _, has := pm["id"]; !has {
-					pm["id"] = textutil.NewID("cls")
+					pm["id"] = textutil.NewIDIn(ctx, "cls")
 				}
 			}
 		}
@@ -373,7 +373,7 @@ func (s *Store) Change(ctx context.Context, ops []Op, authorKind, author, ration
 	if err != nil {
 		return nil, err
 	}
-	fillIDs(ops)
+	fillIDs(ctx, ops)
 	kind := authorKind
 	cs, err := s.St.Insert(ctx, ChangeSets, store.Row{"status": "accepted", "kind": kind, "author": author,
 		"base_version": base.VersionString(), "rationale": rationale, "decided_at": store.Now()})
@@ -437,7 +437,7 @@ func (s *Store) DryRun(ctx context.Context, ops []Op, authorKind string) (*Resul
 	if err != nil {
 		return nil, nil, err
 	}
-	fillIDs(ops)
+	fillIDs(ctx, ops)
 	sim := o.Copy()
 	res := &Result{Version: o.VersionString()}
 	for i, op := range ops {

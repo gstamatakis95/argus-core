@@ -15,6 +15,8 @@ import (
 	"fmt"
 	"strings"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
@@ -226,13 +228,13 @@ func RunValidTime(ctx context.Context, pe *pipeline.Env, be extraction.Backend, 
 	for _, n := range timeReaders {
 		v.tally[n] = &timeTally{}
 	}
-	for _, c := range cases {
-		facts, err := readSnippet(ctx, w, be, schema, c)
-		if err != nil {
-			return nil, err
-		}
-		v.score(c, facts)
-		log(fmt.Sprintf("valid-time[%s] %s: %d facts", set, c.ID, len(facts)))
+	read, err := readSnippets(ctx, w, be, schema, cases)
+	if err != nil {
+		return nil, err
+	}
+	for i, c := range cases {
+		v.score(c, read[i])
+		log(fmt.Sprintf("valid-time[%s] %s: %d facts", set, c.ID, len(read[i])))
 	}
 	readers := M{}
 	for _, n := range timeReaders {
@@ -240,6 +242,24 @@ func RunValidTime(ctx context.Context, pe *pipeline.Env, be extraction.Backend, 
 	}
 	return M{"set": set, "cases": len(cases), "statements": v.scored + v.missing, "scored": v.scored,
 		"missing": v.missing, "readers": readers, "rows": v.rows, "usage": be.Usage()}, nil
+}
+
+// snippetReaders is how many snippets are read at the same time.
+const snippetReaders = 16
+
+// readSnippets reads every snippet, several at the same time, since a model takes seconds for each.
+func readSnippets(ctx context.Context, w *pipeline.World, be extraction.Backend, schema *extraction.SchemaView,
+	cases []timeCase) ([][]*extraction.RawFact, error) {
+	out := make([][]*extraction.RawFact, len(cases))
+	var g errgroup.Group
+	g.SetLimit(snippetReaders)
+	for i, c := range cases {
+		g.Go(func() (err error) {
+			out[i], err = readSnippet(ctx, w, be, schema, c)
+			return err
+		})
+	}
+	return out, g.Wait()
 }
 
 // readSnippet stores one snippet as a call and reads its facts.

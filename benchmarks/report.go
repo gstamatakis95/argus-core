@@ -5,6 +5,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -18,8 +19,9 @@ import (
 	"github.com/gstamatakis95/argus-core/benchmarks/evals"
 )
 
-// slack is how far a score may move the wrong way before it counts as worse.
-const slack = 0.01
+// moved is the smallest move worth reporting: runs of the same code give the same scores. slack is how far a score may
+// move the wrong way before the run fails.
+const moved, slack = 0.001, 0.01
 
 // score is one figure of a suite: a gate when it has a threshold, else a headline number.
 type score struct {
@@ -70,9 +72,26 @@ func scoresOf(raw M) []score {
 		out = append(out, score{Name: name, Value: g.GetValue(), Op: g.GetOp(), Threshold: g.GetThreshold(),
 			Passed: g.GetPassed(), Hard: g.GetHard()})
 	}
-	if out == nil {
-		if h, ok := raw["headline"].(M); ok {
-			out = headline("", h)
+	if h, ok := raw["headline"].(M); ok && out == nil {
+		out = headline("", h)
+	}
+	if sets, ok := raw["results"].([]any); ok && out == nil {
+		out = accuracies(sets)
+	}
+	return out
+}
+
+// accuracies lists how well each set of dated snippets was read by the model, and by what population does.
+func accuracies(sets []any) []score {
+	var out []score
+	for _, x := range sets {
+		set, _ := x.(M)
+		readers, _ := set["readers"].(M)
+		for _, r := range []string{"model", "pipeline_default"} {
+			if of, ok := readers[r].(M); ok {
+				v, _ := of["accuracy"].(float64)
+				out = append(out, score{Name: fmt.Sprintf("%v accuracy, %s", set["set"], r), Value: v, Op: ">=", Passed: true})
+			}
 		}
 	}
 	return out
@@ -101,7 +120,7 @@ func headline(prefix string, h M) []score {
 }
 
 // compare marks each score as better or worse than the baseline's, and a failure the baseline has too as known. It
-// tells whether nothing got worse and no new gate fails.
+// tells whether nothing got worse by more than the slack and no new gate fails.
 func compare(got, base []score) bool {
 	was := map[string]score{}
 	for _, b := range base {
@@ -113,25 +132,32 @@ func compare(got, base []score) bool {
 		b, had := was[g.Name]
 		if had {
 			g.Baseline = &b.Value
-			g.Change = change(g.Op, g.Value, b.Value)
+			by := gain(g.Op, g.Value, b.Value)
+			g.Change = word(by)
+			ok = ok && by >= -slack
 		}
 		g.KnownFail = !g.Passed && !g.Hard && had && !b.Passed
-		ok = ok && (g.Passed || g.KnownFail) && g.Change != "worse"
+		ok = ok && (g.Passed || g.KnownFail)
 	}
 	return ok
 }
 
-// change says which way a value moved, given which side of a threshold is good.
-func change(op string, v, was float64) string {
-	d := v - was
+// gain is how far a value moved the right way, given which side of a threshold is good, as a share of the old value when
+// that is above one.
+func gain(op string, v, was float64) float64 {
+	d := (v - was) / math.Max(1, math.Abs(was))
 	if strings.HasPrefix(op, "<") {
-		d = -d
+		return -d
 	}
-	limit := slack * math.Max(1, math.Abs(was))
+	return d
+}
+
+// word names a move that is worth reporting.
+func word(gain float64) string {
 	switch {
-	case d < -limit:
+	case gain < -moved:
 		return "worse"
-	case d > limit:
+	case gain > moved:
 		return "better"
 	}
 	return ""
@@ -245,15 +271,7 @@ func (r *record) save(dir string) error {
 		return err
 	}
 	_, err = f.Write(append(b, '\n'))
-	return errors2(err, f.Close())
-}
-
-// errors2 is the first of two errors.
-func errors2(a, b error) error {
-	if a != nil {
-		return a
-	}
-	return b
+	return errors.Join(err, f.Close())
 }
 
 // writeJSON writes a value as an indented file, making its folder.

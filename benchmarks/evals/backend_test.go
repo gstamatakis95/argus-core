@@ -5,8 +5,7 @@ package evals
 
 import (
 	"context"
-	"flag"
-	"io"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -26,44 +25,20 @@ func (g *silentGen) Generate(_ context.Context, r *llmv1.GenerateRequest) (*llmv
 	return &llmv1.GenerateResponse{StopReason: "end_turn", Usage: &llmv1.Usage{CostUsd: 0.5}}, nil
 }
 
-// pick makes the backend factory of a command line.
-func pick(t *testing.T, gen *silentGen, args ...string) (pipeline.BackendFactory, error) {
-	t.Helper()
-	fs := flag.NewFlagSet("eval", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	bf := addBackendFlags(fs, "heuristic")
-	if err := fs.Parse(args); err != nil {
+// TestModelBackend gives each run a usage count of its own, and passes the budget on.
+func TestModelBackend(t *testing.T) {
+	gen := &silentGen{}
+	m, err := ModelBackend(context.Background(), gen, 1.5)
+	if err != nil {
 		t.Fatal(err)
 	}
-	return bf.factory(context.Background(), Env{Gen: gen})
-}
-
-// TestBackendFlag gives the rules by default, a model under each of its names with its budget and a usage count per
-// run, and refuses other names.
-func TestBackendFlag(t *testing.T) {
-	gen := &silentGen{}
-	be, err := pick(t, gen)
-	if err != nil || !strings.HasPrefix(be().Name(), "heuristic") {
-		t.Fatalf("default: %v", err)
-	}
-	for _, name := range []string{"model", "llm", "claude"} {
-		if be, err = pick(t, gen, "--backend", name, "--budget-usd", "1.5"); err != nil {
-			t.Fatal(err)
-		}
-		if _, ok := be().(*extraction.Model); !ok {
-			t.Fatalf("%s gave %s", name, be().Name())
-		}
-	}
-	first := be()
+	first := m.Again("")
 	_, _, err = first.(extraction.Judge).JudgeEntailment(context.Background(), &extraction.RawFact{}, "x")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.Usage().CostUSD != 0.5 || be().Usage().Calls != 0 || gen.budgets[0] != 1.5 {
-		t.Errorf("usage %+v, next run %+v, budgets %v", first.Usage(), be().Usage(), gen.budgets)
-	}
-	if _, err := pick(t, gen, "--backend", "nope"); err == nil {
-		t.Error("an unknown backend was accepted")
+	if first.Usage().CostUSD != 0.5 || m.Again("").Usage().Calls != 0 || gen.budgets[0] != 1.5 {
+		t.Errorf("usage %+v, next run %+v, budgets %v", first.Usage(), m.Again("").Usage(), gen.budgets)
 	}
 }
 
@@ -147,6 +122,7 @@ func checkStability(t *testing.T, h *pipeline.Harness, g *pipeline.Gold, log *st
 	if err != nil {
 		t.Fatal(err)
 	}
+	slices.Sort(log.salts)
 	if got := strings.Join(log.salts, ","); got != ",,,seed1,seed1,seed1" {
 		t.Errorf("salts %q", got)
 	}

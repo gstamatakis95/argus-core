@@ -32,7 +32,7 @@ func TestValidTimeMatchesPython(t *testing.T) {
 	}
 	var results []M
 	for i, set := range []string{"natural", "plain"} {
-		res, err := RunValidTime(ctx, pe, rules(), set, quiet)
+		res, err := RunValidTime(ctx, pe, Rules(), set, quiet)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -56,7 +56,7 @@ func TestValidTimeMatchesPython(t *testing.T) {
 	if md := ValidTimeMarkdown(results); !strings.Contains(md, "| natural | 40 of 43 | rules | 57.5% (23) |") {
 		t.Error(md)
 	}
-	if _, err := RunValidTime(ctx, pe, rules(), "nope", quiet); err == nil {
+	if _, err := RunValidTime(ctx, pe, Rules(), "nope", quiet); err == nil {
 		t.Error("an unknown set ran")
 	}
 }

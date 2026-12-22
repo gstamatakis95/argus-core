@@ -22,7 +22,7 @@ import (
 	port "github.com/gstamatakis95/argus-core/ports/llm"
 )
 
-// firstGuess is what a call is assumed to cost, in dollars, until a dearer one was seen.
+// firstGuess is what a call is assumed to cost, in dollars, until one was answered.
 const firstGuess = 0.02
 
 // spendFile holds the spend of every run that used a folder.
@@ -42,6 +42,7 @@ type Store struct {
 	live    port.Generator
 	budget  float64
 	mu      sync.Mutex
+	settled *sync.Cond
 	run     Spend
 	hits    int
 	pending int
@@ -54,8 +55,9 @@ func Open(dir string, live port.Generator, budget float64) (*Store, error) {
 	if budget <= 0 {
 		return nil, errors.New("a run with a model needs a budget above zero")
 	}
-	return &Store{dir: dir, live: live, budget: budget, dearest: firstGuess,
-		run: Spend{ByModel: map[string]float64{}}}, os.MkdirAll(dir, 0o750)
+	s := &Store{dir: dir, live: live, budget: budget, run: Spend{ByModel: map[string]float64{}}}
+	s.settled = sync.NewCond(&s.mu)
+	return s, os.MkdirAll(dir, 0o750)
 }
 
 // Used is what this store has paid so far, and how many answers came from disk.
@@ -131,16 +133,26 @@ func (s *Store) answer(ctx context.Context, file string, req *llmv1.GenerateRequ
 	return out, write(file, b)
 }
 
-// reserve refuses a call that could go over the budget, counting every call under way as the dearest seen.
+// reserve refuses a call that could go over the budget, counting every call under way as the dearest seen. While calls
+// are under way it waits for them, since they may turn out cheaper.
 func (s *Store) reserve() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.run.CostUSD+float64(s.pending+1)*s.dearest > s.budget {
-		return fmt.Errorf("%w: this run spent $%.2f of $%.2f; the answers so far are kept, so a run with a new "+
-			"budget continues from here", port.ErrBudget, s.run.CostUSD, s.budget)
+	for {
+		each := s.dearest
+		if s.run.Calls == 0 {
+			each = firstGuess
+		}
+		if s.run.CostUSD+float64(s.pending+1)*each <= s.budget {
+			s.pending++
+			return nil
+		}
+		if s.pending == 0 {
+			return fmt.Errorf("%w: this run spent $%.2f of $%.2f and the answers are kept, so a run with a new "+
+				"budget continues from here", port.ErrBudget, s.run.CostUSD, s.budget)
+		}
+		s.settled.Wait()
 	}
-	s.pending++
-	return nil
 }
 
 // settle records what a call cost, also in the total of the folder.
@@ -148,6 +160,7 @@ func (s *Store) settle(model string, cost float64, answered bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pending--
+	s.settled.Broadcast()
 	if !answered {
 		return nil
 	}

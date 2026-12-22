@@ -18,10 +18,14 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
 )
+
+// idSeed seeds the ids of every world. Ties and samples are settled by id, so the same code gives the same scores.
+const idSeed = 20261222
 
 // Env is the Postgres schemas the evaluation writes to: scratch schemas of its own, dropped on Close. Each run
 // of the pipeline gets a fresh namespace in them, which is the Python harness's fresh in-memory store.
@@ -101,7 +105,7 @@ func (e *Env) newWorld(ctx context.Context, modes knowledge.Modes) (*World, erro
 	if err != nil {
 		return nil, err
 	}
-	ctx = scope.With(ctx, sp)
+	ctx = textutil.WithIDs(scope.With(ctx, sp), idSeed)
 	rs, err := store.Open(ctx, e.reg, sp, registry.Tables()...)
 	if err != nil {
 		return nil, err

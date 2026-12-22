@@ -28,6 +28,9 @@ type job struct {
 func (j *job) harness(ctx context.Context) *pipeline.Harness {
 	cfg := pipeline.DefaultConfig()
 	cfg.Split = j.opt.split
+	if j.opt.quick {
+		cfg.JudgeN = 0
+	}
 	return &pipeline.Harness{Env: j.env, Ctx: ctx, Backend: j.backend, Cfg: cfg}
 }
 
@@ -36,8 +39,10 @@ type suite struct {
 	name, about string
 	// quick suites run with --quick, and model suites can read with a model.
 	quick, model bool
-	public       bool
-	run          func(ctx context.Context, j *job) (M, error)
+	// only is a suite that says nothing without a model.
+	only   bool
+	public bool
+	run    func(ctx context.Context, j *job) (M, error)
 	// baseline names the committed result under benchmarks/results for a split and a reader.
 	baseline func(o *options) string
 }
@@ -54,6 +59,8 @@ var suites = append([]*suite{
 		baseline: fixed("alignment.json")},
 	{name: "temporal", about: "both time axes: what was true when, and what was believed when", model: true,
 		run: runTemporal, baseline: func(o *options) string { return "temporal-" + o.reader() + ".json" }},
+	{name: "dates", about: "when a fact held, as the model reads it from talk (--model only)", quick: true, model: true,
+		only: true, run: runDates, baseline: func(o *options) string { return "valid-time-" + o.reader() + ".json" }},
 	{name: "review", about: "how fast the review queue finds wrong facts", run: runReview,
 		baseline: fixed("active-test.json")},
 }, publicSuites()...)
@@ -101,6 +108,20 @@ func runTemporal(ctx context.Context, j *job) (M, error) {
 	h := j.harness(ctx)
 	h.Cfg = pipeline.DefaultConfig()
 	return evals.RunTemporal(j.env, h, 11, 4, j.log)
+}
+
+// runDates reads dated snippets, in the words of a call and in plain sentences.
+func runDates(ctx context.Context, j *job) (M, error) {
+	be := j.backend()
+	var results []any
+	for _, set := range []string{"natural", "plain"} {
+		r, err := evals.RunValidTime(ctx, j.env, be, set, j.log)
+		if err != nil {
+			return nil, err
+		}
+		results = append(results, r)
+	}
+	return M{"backend": be.Name(), "results": results}, nil
 }
 
 // runReview runs the review-order experiment.

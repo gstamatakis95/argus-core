@@ -23,6 +23,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
 )
 
@@ -302,6 +303,7 @@ func worldRows(w *pipeline.World, verdict map[string]bool) ([]named, error) {
 	if err != nil {
 		return nil, err
 	}
+	label := labels(o)
 	var out []named
 	for _, a := range all {
 		id := store.Str(a, "id")
@@ -311,18 +313,35 @@ func worldRows(w *pipeline.World, verdict map[string]bool) ([]named, error) {
 			continue
 		}
 		r := &ARow{FactRow: review.FactRow{ID: id, Features: store.Map(a, "features"),
-			PropertyID: store.Str(a, "property_id"), AssertionStatus: store.Str(a, "assertion_status"),
+			PropertyID: label(store.Str(a, "property_id")), AssertionStatus: store.Str(a, "assertion_status"),
 			Clash: clash[id], Impact: it.Parts["impact"], Risk: it.Parts["risk"]}, V1: float64(it.Score),
 			Conf0: store.Float(a, "confidence"), OK: verdict[id]}
 		if e, ok := ents[store.Str(a, "subject_id")]; ok {
-			r.ClassID = store.Str(e, "class_id")
+			r.ClassID = label(store.Str(e, "class_id"))
 		}
 		if r.Features == nil {
 			r.Features = map[string]any{}
 		}
-		out = append(out, named{row: r, name: factName(a, ents)})
+		out = append(out, named{row: r, name: factName(a, ents, label)})
 	}
 	return out, nil
+}
+
+// labels names classes and properties by what they are called, a property with the class it belongs to, since their ids
+// are random.
+func labels(o *registry.Ontology) func(string) string {
+	return func(id string) string {
+		if c, ok := o.Classes[id]; ok {
+			return c.Label
+		}
+		if p, ok := o.Properties[id]; ok {
+			if c, ok := o.Classes[p.Domain]; ok {
+				return c.Label + "." + p.Label
+			}
+			return p.Label
+		}
+		return id
+	}
 }
 
 // pyStr is Python's str of a JSON value.
@@ -345,14 +364,14 @@ func pyStr(v any) string {
 }
 
 // factName names a fact by what it says, so that a run is reproducible whatever ids the store drew.
-func factName(a store.Row, ents map[string]store.Row) string {
+func factName(a store.Row, ents map[string]store.Row, label func(string) string) string {
 	name := func(id string) any {
 		if e, ok := ents[id]; ok && id != "" {
 			return store.Str(e, "name")
 		}
 		return nil
 	}
-	return strings.Join([]string{pyStr(a["property_id"]), pyStr(name(store.Str(a, "subject_id"))),
+	return strings.Join([]string{label(store.Str(a, "property_id")), pyStr(name(store.Str(a, "subject_id"))),
 		pyStr(name(store.Str(a, "object_id"))), pyStr(a["value_norm"]), pyStr(a["confidence"])}, "|")
 }
 

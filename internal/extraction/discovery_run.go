@@ -208,7 +208,7 @@ func (d *Discovery) Run(ctx context.Context, docIDs []string, runID, author stri
 	if d.err != nil {
 		return nil, d.err
 	}
-	ops := d.Ops(o)
+	ops := d.Ops(ctx, o)
 	if ops, err = d.dropRejected(ctx, o, ops); err != nil {
 		return nil, err
 	}

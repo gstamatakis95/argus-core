@@ -112,7 +112,7 @@ func pickSuites(names []string, o *options) ([]*suite, error) {
 	var out []*suite
 	for _, s := range suites {
 		group := map[bool]string{true: "public", false: "offline"}[s.public]
-		byGroup := want[group] && (!o.quick || s.quick) && (!o.model || s.model)
+		byGroup := want[group] && (!o.quick || s.quick) && (!o.model || s.model) && (o.model || !s.only)
 		if byGroup || want[s.name] {
 			out = append(out, s)
 		}
