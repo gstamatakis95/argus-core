@@ -1,4 +1,4 @@
-// Read models of the knowledge graph (the port of the parts of ontosvc.explore that search and ask use): a fact
+// Read models of the knowledge graph (the port of the parts of Python's explore that search and ask use): a fact
 // joined with its entities, property, review tag and evidence; the fact and entity lists with their filters. Every
 // read goes through the knowledge store, so a context that looks at a past point reads that point.
 

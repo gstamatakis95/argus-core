@@ -1,4 +1,4 @@
-// The agent tools that read across domains (the rest of ontosvc/agent_tools.py): the ontology, one entity, the review
+// The agent tools that read across domains (the rest of Python's agent_tools.py): the ontology, one entity, the review
 // queue, the numbers of the service and SPARQL. Each answers with what the matching route serves, cut to what an agent
 // needs. They only read: propose_edit of the Python service is left out. Names, descriptions and input schemas are in
 // agenttools.json.

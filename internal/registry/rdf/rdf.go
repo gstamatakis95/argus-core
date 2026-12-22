@@ -19,10 +19,10 @@ const (
 	SKOS = "http://www.w3.org/2004/02/skos/core#"
 	SH   = "http://www.w3.org/ns/shacl#"
 	PROV = "http://www.w3.org/ns/prov#"
-	ONT  = "https://ontosvc.example/ont/"
-	RES  = "https://ontosvc.example/id/"
-	BT   = "https://ontosvc.example/bitemporal#"
-	REV  = "https://ontosvc.example/review#"
+	ONT  = "https://argus.example/ont/"
+	RES  = "https://argus.example/id/"
+	BT   = "https://argus.example/bitemporal#"
+	REV  = "https://argus.example/review#"
 )
 
 // TermKind tells IRIs, blank nodes and literals apart.

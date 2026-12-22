@@ -23,7 +23,7 @@ import (
 const typePred = "\x00a"
 
 // resNS is the namespace of instance IRIs, which unlinked answers keep.
-const resNS = "https://ontosvc.example/id/"
+const resNS = "https://argus.example/id/"
 
 // graph is a set of triples, indexed by predicate.
 type graph map[string][][2]string

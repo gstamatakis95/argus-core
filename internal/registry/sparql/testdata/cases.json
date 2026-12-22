@@ -1,5 +1,5 @@
 {
- "prefixes": "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nPREFIX prov: <http://www.w3.org/ns/prov#>\nPREFIX ont: <https://ontosvc.example/ont/>\nPREFIX id: <https://ontosvc.example/id/>\nPREFIX bt: <https://ontosvc.example/bitemporal#>\n",
+ "prefixes": "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nPREFIX prov: <http://www.w3.org/ns/prov#>\nPREFIX ont: <https://argus.example/ont/>\nPREFIX id: <https://argus.example/id/>\nPREFIX bt: <https://argus.example/bitemporal#>\n",
  "cases": [
   {
    "name": "one relation",
@@ -10,36 +10,36 @@
    ],
    "rows": [
     [
-     "https://ontosvc.example/id/ent_2c4778e98c4627d3",
-     "https://ontosvc.example/id/ent_1ac9b15032d1c15c"
+     "https://argus.example/id/ent_2c4778e98c4627d3",
+     "https://argus.example/id/ent_1ac9b15032d1c15c"
     ],
     [
-     "https://ontosvc.example/id/ent_6080ae56ee6ae4f2",
-     "https://ontosvc.example/id/ent_1ac9b15032d1c15c"
+     "https://argus.example/id/ent_6080ae56ee6ae4f2",
+     "https://argus.example/id/ent_1ac9b15032d1c15c"
     ],
     [
-     "https://ontosvc.example/id/ent_fa986fe148bc76ed",
-     "https://ontosvc.example/id/ent_1ac9b15032d1c15c"
+     "https://argus.example/id/ent_fa986fe148bc76ed",
+     "https://argus.example/id/ent_1ac9b15032d1c15c"
     ],
     [
-     "https://ontosvc.example/id/ent_c0fa08f691b0f5db",
-     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85"
+     "https://argus.example/id/ent_c0fa08f691b0f5db",
+     "https://argus.example/id/ent_3c8fc3c4b83ccb85"
     ],
     [
-     "https://ontosvc.example/id/ent_2631830c154388bf",
-     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85"
+     "https://argus.example/id/ent_2631830c154388bf",
+     "https://argus.example/id/ent_3c8fc3c4b83ccb85"
     ],
     [
-     "https://ontosvc.example/id/ent_fc5ac2e4c5f1f011",
-     "https://ontosvc.example/id/ent_cb8f1180d3ab6d9b"
+     "https://argus.example/id/ent_fc5ac2e4c5f1f011",
+     "https://argus.example/id/ent_cb8f1180d3ab6d9b"
     ],
     [
-     "https://ontosvc.example/id/ent_34bbdc26f5926f0a",
-     "https://ontosvc.example/id/ent_cb8f1180d3ab6d9b"
+     "https://argus.example/id/ent_34bbdc26f5926f0a",
+     "https://argus.example/id/ent_cb8f1180d3ab6d9b"
     ],
     [
-     "https://ontosvc.example/id/ent_8dfe50e02aae7a94",
-     "https://ontosvc.example/id/ent_cb8f1180d3ab6d9b"
+     "https://argus.example/id/ent_8dfe50e02aae7a94",
+     "https://argus.example/id/ent_cb8f1180d3ab6d9b"
     ]
    ]
   },
@@ -94,35 +94,35 @@
    ],
    "rows": [
     [
-     "https://ontosvc.example/id/ent_2c4778e98c4627d3",
+     "https://argus.example/id/ent_2c4778e98c4627d3",
      "234"
     ],
     [
-     "https://ontosvc.example/id/ent_6080ae56ee6ae4f2",
+     "https://argus.example/id/ent_6080ae56ee6ae4f2",
      "59"
     ],
     [
-     "https://ontosvc.example/id/ent_fa986fe148bc76ed",
+     "https://argus.example/id/ent_fa986fe148bc76ed",
      "849"
     ],
     [
-     "https://ontosvc.example/id/ent_c0fa08f691b0f5db",
+     "https://argus.example/id/ent_c0fa08f691b0f5db",
      "481"
     ],
     [
-     "https://ontosvc.example/id/ent_fc5ac2e4c5f1f011",
+     "https://argus.example/id/ent_fc5ac2e4c5f1f011",
      "112"
     ],
     [
-     "https://ontosvc.example/id/ent_34bbdc26f5926f0a",
+     "https://argus.example/id/ent_34bbdc26f5926f0a",
      "404"
     ],
     [
-     "https://ontosvc.example/id/ent_2631830c154388bf",
+     "https://argus.example/id/ent_2631830c154388bf",
      "775"
     ],
     [
-     "https://ontosvc.example/id/ent_8dfe50e02aae7a94",
+     "https://argus.example/id/ent_8dfe50e02aae7a94",
      "488"
     ]
    ]
@@ -137,19 +137,19 @@
    "rows": [
     [
      "Vantage Foods",
-     "https://ontosvc.example/id/ent_4c3f130967c2e9e3"
+     "https://argus.example/id/ent_4c3f130967c2e9e3"
     ],
     [
      "Saffron Labs",
-     "https://ontosvc.example/id/ent_5ec6500e6e65dee9"
+     "https://argus.example/id/ent_5ec6500e6e65dee9"
     ],
     [
      "Saffron Labs",
-     "https://ontosvc.example/id/ent_69f036399d1c0be8"
+     "https://argus.example/id/ent_69f036399d1c0be8"
     ],
     [
      "Brightwater Energy",
-     "https://ontosvc.example/id/ent_5ec6500e6e65dee9"
+     "https://argus.example/id/ent_5ec6500e6e65dee9"
     ],
     [
      "Pinecrest Media",
@@ -157,7 +157,7 @@
     ],
     [
      "Juniper Retail",
-     "https://ontosvc.example/id/ent_9e727a421f4b0e98"
+     "https://argus.example/id/ent_9e727a421f4b0e98"
     ],
     [
      "Juniper Labs",
@@ -169,7 +169,7 @@
     ],
     [
      "Lumen Freight",
-     "https://ontosvc.example/id/ent_69f036399d1c0be8"
+     "https://argus.example/id/ent_69f036399d1c0be8"
     ]
    ]
   },
@@ -467,11 +467,11 @@
      "119"
     ],
     [
-     "https://ontosvc.example/bitemporal#FactVersion",
+     "https://argus.example/bitemporal#FactVersion",
      "119"
     ],
     [
-     "https://ontosvc.example/bitemporal#ElementVersion",
+     "https://argus.example/bitemporal#ElementVersion",
      "37"
     ],
     [
@@ -479,7 +479,7 @@
      "4"
     ],
     [
-     "https://ontosvc.example/review#ReviewStatus",
+     "https://argus.example/review#ReviewStatus",
      "4"
     ],
     [
@@ -487,7 +487,7 @@
      "3"
     ],
     [
-     "https://ontosvc.example/ont/Feature",
+     "https://argus.example/ont/Feature",
      "7"
     ],
     [
@@ -495,15 +495,15 @@
      "1"
     ],
     [
-     "https://ontosvc.example/ont/Plan",
+     "https://argus.example/ont/Plan",
      "4"
     ],
     [
-     "https://ontosvc.example/ont/Account",
+     "https://argus.example/ont/Account",
      "8"
     ],
     [
-     "https://ontosvc.example/ont/Organization",
+     "https://argus.example/ont/Organization",
      "8"
     ]
    ]
@@ -567,15 +567,15 @@
    ],
    "rows": [
     [
-     "https://ontosvc.example/id/ent_1ac9b15032d1c15c",
+     "https://argus.example/id/ent_1ac9b15032d1c15c",
      "3"
     ],
     [
-     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85",
+     "https://argus.example/id/ent_3c8fc3c4b83ccb85",
      "2"
     ],
     [
-     "https://ontosvc.example/id/ent_cb8f1180d3ab6d9b",
+     "https://argus.example/id/ent_cb8f1180d3ab6d9b",
      "3"
     ]
    ]
@@ -629,104 +629,104 @@
    ],
    "rows": [
     [
-     "https://ontosvc.example/id/ass_68aba4070a23d2a0",
-     "https://ontosvc.example/id/v_b7f5827f1364b752"
+     "https://argus.example/id/ass_68aba4070a23d2a0",
+     "https://argus.example/id/v_b7f5827f1364b752"
     ],
     [
-     "https://ontosvc.example/id/ass_68aba4070a23d2a0",
-     "https://ontosvc.example/id/v_fab0b442cbd4f02f"
+     "https://argus.example/id/ass_68aba4070a23d2a0",
+     "https://argus.example/id/v_fab0b442cbd4f02f"
     ],
     [
-     "https://ontosvc.example/id/ass_f5fc2af3ee445697",
-     "https://ontosvc.example/id/v_844950695b1b0038"
+     "https://argus.example/id/ass_f5fc2af3ee445697",
+     "https://argus.example/id/v_844950695b1b0038"
     ],
     [
-     "https://ontosvc.example/id/ass_f208060d49568c8e",
-     "https://ontosvc.example/id/v_1f4dc7f68ca4d298"
+     "https://argus.example/id/ass_f208060d49568c8e",
+     "https://argus.example/id/v_1f4dc7f68ca4d298"
     ],
     [
-     "https://ontosvc.example/id/ass_f208060d49568c8e",
-     "https://ontosvc.example/id/v_9a3ba0cb1c84a370"
+     "https://argus.example/id/ass_f208060d49568c8e",
+     "https://argus.example/id/v_9a3ba0cb1c84a370"
     ],
     [
-     "https://ontosvc.example/id/ass_4de03704dcf3f529",
-     "https://ontosvc.example/id/v_0a919e930b3303fb"
+     "https://argus.example/id/ass_4de03704dcf3f529",
+     "https://argus.example/id/v_0a919e930b3303fb"
     ],
     [
-     "https://ontosvc.example/id/ass_51de2ed9a7d676b6",
-     "https://ontosvc.example/id/v_96fcf55d56b353f4"
+     "https://argus.example/id/ass_51de2ed9a7d676b6",
+     "https://argus.example/id/v_96fcf55d56b353f4"
     ],
     [
-     "https://ontosvc.example/id/ass_bba852fcdb8a87db",
-     "https://ontosvc.example/id/v_3219a568304f4617"
+     "https://argus.example/id/ass_bba852fcdb8a87db",
+     "https://argus.example/id/v_3219a568304f4617"
     ],
     [
-     "https://ontosvc.example/id/ass_d077b5c3a511947d",
-     "https://ontosvc.example/id/v_60b3ec1e1dddec3c"
+     "https://argus.example/id/ass_d077b5c3a511947d",
+     "https://argus.example/id/v_60b3ec1e1dddec3c"
     ],
     [
-     "https://ontosvc.example/id/ass_c9530e419485c91d",
-     "https://ontosvc.example/id/v_dd9d9e097817f92b"
+     "https://argus.example/id/ass_c9530e419485c91d",
+     "https://argus.example/id/v_dd9d9e097817f92b"
     ],
     [
-     "https://ontosvc.example/id/ass_732f7fb768fd17be",
-     "https://ontosvc.example/id/v_aefd9d753c4a5919"
+     "https://argus.example/id/ass_732f7fb768fd17be",
+     "https://argus.example/id/v_aefd9d753c4a5919"
     ],
     [
-     "https://ontosvc.example/id/ass_732f7fb768fd17be",
-     "https://ontosvc.example/id/v_c14bca29cf7e3c06"
+     "https://argus.example/id/ass_732f7fb768fd17be",
+     "https://argus.example/id/v_c14bca29cf7e3c06"
     ],
     [
-     "https://ontosvc.example/id/ass_732f7fb768fd17be",
-     "https://ontosvc.example/id/v_533c8f346e9d7cc9"
+     "https://argus.example/id/ass_732f7fb768fd17be",
+     "https://argus.example/id/v_533c8f346e9d7cc9"
     ],
     [
-     "https://ontosvc.example/id/ass_732f7fb768fd17be",
-     "https://ontosvc.example/id/v_ea6609be974ee5b9"
+     "https://argus.example/id/ass_732f7fb768fd17be",
+     "https://argus.example/id/v_ea6609be974ee5b9"
     ],
     [
-     "https://ontosvc.example/id/ass_b9ac2b40fda553b8",
-     "https://ontosvc.example/id/v_d9e2f134d4b5b95f"
+     "https://argus.example/id/ass_b9ac2b40fda553b8",
+     "https://argus.example/id/v_d9e2f134d4b5b95f"
     ],
     [
-     "https://ontosvc.example/id/ass_b9ac2b40fda553b8",
-     "https://ontosvc.example/id/v_6c837a87e8b9c8b1"
+     "https://argus.example/id/ass_b9ac2b40fda553b8",
+     "https://argus.example/id/v_6c837a87e8b9c8b1"
     ],
     [
-     "https://ontosvc.example/id/ass_b9ac2b40fda553b8",
-     "https://ontosvc.example/id/v_84c8d5602fa95a33"
+     "https://argus.example/id/ass_b9ac2b40fda553b8",
+     "https://argus.example/id/v_84c8d5602fa95a33"
     ],
     [
-     "https://ontosvc.example/id/ass_b9ac2b40fda553b8",
-     "https://ontosvc.example/id/v_e4fdd1b125f34a28"
+     "https://argus.example/id/ass_b9ac2b40fda553b8",
+     "https://argus.example/id/v_e4fdd1b125f34a28"
     ],
     [
-     "https://ontosvc.example/id/ass_658442288470b554",
-     "https://ontosvc.example/id/v_81b9770e29208d02"
+     "https://argus.example/id/ass_658442288470b554",
+     "https://argus.example/id/v_81b9770e29208d02"
     ],
     [
-     "https://ontosvc.example/id/ass_658442288470b554",
-     "https://ontosvc.example/id/v_bf102903443c3aa3"
+     "https://argus.example/id/ass_658442288470b554",
+     "https://argus.example/id/v_bf102903443c3aa3"
     ],
     [
-     "https://ontosvc.example/id/ass_658442288470b554",
-     "https://ontosvc.example/id/v_63cc1835c393c9c7"
+     "https://argus.example/id/ass_658442288470b554",
+     "https://argus.example/id/v_63cc1835c393c9c7"
     ],
     [
-     "https://ontosvc.example/id/ass_a71b4ebf46e46486",
-     "https://ontosvc.example/id/v_bba6d72256dbcaa5"
+     "https://argus.example/id/ass_a71b4ebf46e46486",
+     "https://argus.example/id/v_bba6d72256dbcaa5"
     ],
     [
-     "https://ontosvc.example/id/ass_72751358c2e2e930",
-     "https://ontosvc.example/id/v_8e71769135f6bc7f"
+     "https://argus.example/id/ass_72751358c2e2e930",
+     "https://argus.example/id/v_8e71769135f6bc7f"
     ],
     [
-     "https://ontosvc.example/id/ass_72751358c2e2e930",
-     "https://ontosvc.example/id/v_3569902212125431"
+     "https://argus.example/id/ass_72751358c2e2e930",
+     "https://argus.example/id/v_3569902212125431"
     ],
     [
-     "https://ontosvc.example/id/ass_d80cd85fccdc8cf4",
-     "https://ontosvc.example/id/v_d2a17285b9ec3f28"
+     "https://argus.example/id/ass_d80cd85fccdc8cf4",
+     "https://argus.example/id/v_d2a17285b9ec3f28"
     ]
    ]
   },
@@ -738,19 +738,19 @@
    ],
    "rows": [
     [
-     "https://ontosvc.example/bitemporal#confidence"
+     "https://argus.example/bitemporal#confidence"
     ],
     [
-     "https://ontosvc.example/review#status"
+     "https://argus.example/review#status"
     ],
     [
      "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
     ],
     [
-     "https://ontosvc.example/bitemporal#validFrom"
+     "https://argus.example/bitemporal#validFrom"
     ],
     [
-     "https://ontosvc.example/bitemporal#txFrom"
+     "https://argus.example/bitemporal#txFrom"
     ],
     [
      "http://www.w3.org/2000/01/rdf-schema#label"
@@ -759,7 +759,7 @@
      "http://www.w3.org/2004/02/skos/core#definition"
     ],
     [
-     "https://ontosvc.example/bitemporal#state"
+     "https://argus.example/bitemporal#state"
     ],
     [
      "http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate"
@@ -768,31 +768,31 @@
      "http://www.w3.org/1999/02/22-rdf-syntax-ns#object"
     ],
     [
-     "https://ontosvc.example/ont/seatCount"
+     "https://argus.example/ont/seatCount"
     ],
     [
      "http://www.w3.org/1999/02/22-rdf-syntax-ns#subject"
     ],
     [
-     "https://ontosvc.example/bitemporal#txTo"
+     "https://argus.example/bitemporal#txTo"
     ],
     [
-     "https://ontosvc.example/bitemporal#reason"
+     "https://argus.example/bitemporal#reason"
     ],
     [
      "http://www.w3.org/ns/prov#wasAttributedTo"
     ],
     [
-     "https://ontosvc.example/bitemporal#assertionStatus"
+     "https://argus.example/bitemporal#assertionStatus"
     ],
     [
-     "https://ontosvc.example/bitemporal#previousVersion"
+     "https://argus.example/bitemporal#previousVersion"
     ],
     [
-     "https://ontosvc.example/bitemporal#versionOf"
+     "https://argus.example/bitemporal#versionOf"
     ],
     [
-     "https://ontosvc.example/bitemporal#validTo"
+     "https://argus.example/bitemporal#validTo"
     ],
     [
      "http://www.w3.org/2000/01/rdf-schema#range"
@@ -801,19 +801,19 @@
      "http://www.w3.org/2000/01/rdf-schema#subClassOf"
     ],
     [
-     "https://ontosvc.example/ont/subscribesTo"
+     "https://argus.example/ont/subscribesTo"
     ],
     [
-     "https://ontosvc.example/ont/uses"
+     "https://argus.example/ont/uses"
     ],
     [
      "http://www.w3.org/2000/01/rdf-schema#domain"
     ],
     [
-     "https://ontosvc.example/review#reviewedAt"
+     "https://argus.example/review#reviewedAt"
     ],
     [
-     "https://ontosvc.example/review#reviewedBy"
+     "https://argus.example/review#reviewedBy"
     ]
    ]
   },
@@ -827,47 +827,47 @@
    "rows": [
     [
      "Bulk Export",
-     "https://ontosvc.example/ont/Feature"
+     "https://argus.example/ont/Feature"
     ],
     [
      "Live Dashboards",
-     "https://ontosvc.example/ont/Feature"
+     "https://argus.example/ont/Feature"
     ],
     [
      "Smart Routing",
-     "https://ontosvc.example/ont/Feature"
+     "https://argus.example/ont/Feature"
     ],
     [
      "Sandbox Mode",
-     "https://ontosvc.example/ont/Feature"
+     "https://argus.example/ont/Feature"
     ],
     [
      "Custom Roles",
-     "https://ontosvc.example/ont/Feature"
+     "https://argus.example/ont/Feature"
     ],
     [
      "Auto Triage",
-     "https://ontosvc.example/ont/Feature"
+     "https://argus.example/ont/Feature"
     ],
     [
      "Audit Log",
-     "https://ontosvc.example/ont/Feature"
+     "https://argus.example/ont/Feature"
     ],
     [
      "Launch",
-     "https://ontosvc.example/ont/Plan"
+     "https://argus.example/ont/Plan"
     ],
     [
      "Scale",
-     "https://ontosvc.example/ont/Plan"
+     "https://argus.example/ont/Plan"
     ],
     [
      "Apex",
-     "https://ontosvc.example/ont/Plan"
+     "https://argus.example/ont/Plan"
     ],
     [
      "Summit",
-     "https://ontosvc.example/ont/Plan"
+     "https://argus.example/ont/Plan"
     ]
    ]
   },
@@ -1174,36 +1174,36 @@
    ],
    "rows": [
     [
-     "https://ontosvc.example/ont/Account/v/v_bc3959086ab319e4",
-     "https://ontosvc.example/ont/Organization"
+     "https://argus.example/ont/Account/v/v_bc3959086ab319e4",
+     "https://argus.example/ont/Organization"
     ],
     [
-     "https://ontosvc.example/ont/Competitor/v/v_af277a4d7bb99ef4",
-     "https://ontosvc.example/ont/Organization"
+     "https://argus.example/ont/Competitor/v/v_af277a4d7bb99ef4",
+     "https://argus.example/ont/Organization"
     ],
     [
-     "https://ontosvc.example/ont/Bug/v/v_6c073fe117d41dd4",
-     "https://ontosvc.example/ont/Issue"
+     "https://argus.example/ont/Bug/v/v_6c073fe117d41dd4",
+     "https://argus.example/ont/Issue"
     ],
     [
-     "https://ontosvc.example/ont/FeatureRequest/v/v_d7fef7de7e08bb34",
-     "https://ontosvc.example/ont/Issue"
+     "https://argus.example/ont/FeatureRequest/v/v_d7fef7de7e08bb34",
+     "https://argus.example/ont/Issue"
     ],
     [
-     "https://ontosvc.example/ont/Outage/v/v_58e9dc82a1f27e75",
-     "https://ontosvc.example/ont/Issue"
+     "https://argus.example/ont/Outage/v/v_58e9dc82a1f27e75",
+     "https://argus.example/ont/Issue"
     ],
     [
-     "https://ontosvc.example/ont/Contact/v/v_117a8562b7796abe",
-     "https://ontosvc.example/ont/Person"
+     "https://argus.example/ont/Contact/v/v_117a8562b7796abe",
+     "https://argus.example/ont/Person"
     ],
     [
-     "https://ontosvc.example/ont/SupportAgent/v/v_017fc407ee16fbb4",
-     "https://ontosvc.example/ont/Person"
+     "https://argus.example/ont/SupportAgent/v/v_017fc407ee16fbb4",
+     "https://argus.example/ont/Person"
     ],
     [
-     "https://ontosvc.example/ont/Integration/v/v_7867570b2a3e37a5",
-     "https://ontosvc.example/ont/Feature"
+     "https://argus.example/ont/Integration/v/v_7867570b2a3e37a5",
+     "https://argus.example/ont/Feature"
     ]
    ]
   },
@@ -1215,10 +1215,10 @@
    ],
    "rows": [
     [
-     "https://ontosvc.example/id/ent_2631830c154388bf"
+     "https://argus.example/id/ent_2631830c154388bf"
     ],
     [
-     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85"
+     "https://argus.example/id/ent_3c8fc3c4b83ccb85"
     ]
    ]
   },
@@ -1231,67 +1231,67 @@
    ],
    "rows": [
     [
-     "https://ontosvc.example/id/ent_2c4778e98c4627d3",
+     "https://argus.example/id/ent_2c4778e98c4627d3",
      "Vantage Foods"
     ],
     [
-     "https://ontosvc.example/id/ent_2c4778e98c4627d3",
+     "https://argus.example/id/ent_2c4778e98c4627d3",
      "Scale"
     ],
     [
-     "https://ontosvc.example/id/ent_6080ae56ee6ae4f2",
+     "https://argus.example/id/ent_6080ae56ee6ae4f2",
      "Saffron Labs"
     ],
     [
-     "https://ontosvc.example/id/ent_6080ae56ee6ae4f2",
+     "https://argus.example/id/ent_6080ae56ee6ae4f2",
      "Scale"
     ],
     [
-     "https://ontosvc.example/id/ent_fa986fe148bc76ed",
+     "https://argus.example/id/ent_fa986fe148bc76ed",
      "Brightwater Energy"
     ],
     [
-     "https://ontosvc.example/id/ent_fa986fe148bc76ed",
+     "https://argus.example/id/ent_fa986fe148bc76ed",
      "Scale"
     ],
     [
-     "https://ontosvc.example/id/ent_c0fa08f691b0f5db",
+     "https://argus.example/id/ent_c0fa08f691b0f5db",
      "Pinecrest Media"
     ],
     [
-     "https://ontosvc.example/id/ent_c0fa08f691b0f5db",
+     "https://argus.example/id/ent_c0fa08f691b0f5db",
      "Apex"
     ],
     [
-     "https://ontosvc.example/id/ent_fc5ac2e4c5f1f011",
+     "https://argus.example/id/ent_fc5ac2e4c5f1f011",
      "Juniper Retail"
     ],
     [
-     "https://ontosvc.example/id/ent_fc5ac2e4c5f1f011",
+     "https://argus.example/id/ent_fc5ac2e4c5f1f011",
      "Summit"
     ],
     [
-     "https://ontosvc.example/id/ent_34bbdc26f5926f0a",
+     "https://argus.example/id/ent_34bbdc26f5926f0a",
      "Juniper Labs"
     ],
     [
-     "https://ontosvc.example/id/ent_34bbdc26f5926f0a",
+     "https://argus.example/id/ent_34bbdc26f5926f0a",
      "Summit"
     ],
     [
-     "https://ontosvc.example/id/ent_2631830c154388bf",
+     "https://argus.example/id/ent_2631830c154388bf",
      "Oakhaven Analytics"
     ],
     [
-     "https://ontosvc.example/id/ent_2631830c154388bf",
+     "https://argus.example/id/ent_2631830c154388bf",
      "Apex"
     ],
     [
-     "https://ontosvc.example/id/ent_8dfe50e02aae7a94",
+     "https://argus.example/id/ent_8dfe50e02aae7a94",
      "Lumen Freight"
     ],
     [
-     "https://ontosvc.example/id/ent_8dfe50e02aae7a94",
+     "https://argus.example/id/ent_8dfe50e02aae7a94",
      "Summit"
     ]
    ]
@@ -1305,92 +1305,92 @@
    ],
    "rows": [
     [
-     "https://ontosvc.example/id/ent_2c4778e98c4627d3",
-     "https://ontosvc.example/id/ent_1ac9b15032d1c15c"
+     "https://argus.example/id/ent_2c4778e98c4627d3",
+     "https://argus.example/id/ent_1ac9b15032d1c15c"
     ],
     [
-     "https://ontosvc.example/id/ent_2c4778e98c4627d3",
-     "https://ontosvc.example/id/ent_4c3f130967c2e9e3"
+     "https://argus.example/id/ent_2c4778e98c4627d3",
+     "https://argus.example/id/ent_4c3f130967c2e9e3"
     ],
     [
-     "https://ontosvc.example/id/ent_2c4778e98c4627d3",
-     "https://ontosvc.example/review#UNREVIEWED"
+     "https://argus.example/id/ent_2c4778e98c4627d3",
+     "https://argus.example/review#UNREVIEWED"
     ],
     [
-     "https://ontosvc.example/id/ent_6080ae56ee6ae4f2",
-     "https://ontosvc.example/id/ent_1ac9b15032d1c15c"
+     "https://argus.example/id/ent_6080ae56ee6ae4f2",
+     "https://argus.example/id/ent_1ac9b15032d1c15c"
     ],
     [
-     "https://ontosvc.example/id/ent_6080ae56ee6ae4f2",
-     "https://ontosvc.example/id/ent_5ec6500e6e65dee9"
+     "https://argus.example/id/ent_6080ae56ee6ae4f2",
+     "https://argus.example/id/ent_5ec6500e6e65dee9"
     ],
     [
-     "https://ontosvc.example/id/ent_6080ae56ee6ae4f2",
-     "https://ontosvc.example/id/ent_69f036399d1c0be8"
+     "https://argus.example/id/ent_6080ae56ee6ae4f2",
+     "https://argus.example/id/ent_69f036399d1c0be8"
     ],
     [
-     "https://ontosvc.example/id/ent_6080ae56ee6ae4f2",
-     "https://ontosvc.example/review#UNREVIEWED"
+     "https://argus.example/id/ent_6080ae56ee6ae4f2",
+     "https://argus.example/review#UNREVIEWED"
     ],
     [
-     "https://ontosvc.example/id/ent_fa986fe148bc76ed",
-     "https://ontosvc.example/id/ent_1ac9b15032d1c15c"
+     "https://argus.example/id/ent_fa986fe148bc76ed",
+     "https://argus.example/id/ent_1ac9b15032d1c15c"
     ],
     [
-     "https://ontosvc.example/id/ent_fa986fe148bc76ed",
-     "https://ontosvc.example/id/ent_5ec6500e6e65dee9"
+     "https://argus.example/id/ent_fa986fe148bc76ed",
+     "https://argus.example/id/ent_5ec6500e6e65dee9"
     ],
     [
-     "https://ontosvc.example/id/ent_fa986fe148bc76ed",
-     "https://ontosvc.example/review#UNREVIEWED"
+     "https://argus.example/id/ent_fa986fe148bc76ed",
+     "https://argus.example/review#UNREVIEWED"
     ],
     [
-     "https://ontosvc.example/id/ent_c0fa08f691b0f5db",
-     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85"
+     "https://argus.example/id/ent_c0fa08f691b0f5db",
+     "https://argus.example/id/ent_3c8fc3c4b83ccb85"
     ],
     [
-     "https://ontosvc.example/id/ent_c0fa08f691b0f5db",
-     "https://ontosvc.example/review#UNREVIEWED"
+     "https://argus.example/id/ent_c0fa08f691b0f5db",
+     "https://argus.example/review#UNREVIEWED"
     ],
     [
-     "https://ontosvc.example/id/ent_fc5ac2e4c5f1f011",
-     "https://ontosvc.example/id/ent_cb8f1180d3ab6d9b"
+     "https://argus.example/id/ent_fc5ac2e4c5f1f011",
+     "https://argus.example/id/ent_cb8f1180d3ab6d9b"
     ],
     [
-     "https://ontosvc.example/id/ent_fc5ac2e4c5f1f011",
-     "https://ontosvc.example/id/ent_9e727a421f4b0e98"
+     "https://argus.example/id/ent_fc5ac2e4c5f1f011",
+     "https://argus.example/id/ent_9e727a421f4b0e98"
     ],
     [
-     "https://ontosvc.example/id/ent_fc5ac2e4c5f1f011",
-     "https://ontosvc.example/review#UNREVIEWED"
+     "https://argus.example/id/ent_fc5ac2e4c5f1f011",
+     "https://argus.example/review#UNREVIEWED"
     ],
     [
-     "https://ontosvc.example/id/ent_34bbdc26f5926f0a",
-     "https://ontosvc.example/id/ent_cb8f1180d3ab6d9b"
+     "https://argus.example/id/ent_34bbdc26f5926f0a",
+     "https://argus.example/id/ent_cb8f1180d3ab6d9b"
     ],
     [
-     "https://ontosvc.example/id/ent_34bbdc26f5926f0a",
-     "https://ontosvc.example/review#UNREVIEWED"
+     "https://argus.example/id/ent_34bbdc26f5926f0a",
+     "https://argus.example/review#UNREVIEWED"
     ],
     [
-     "https://ontosvc.example/id/ent_2631830c154388bf",
-     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85"
+     "https://argus.example/id/ent_2631830c154388bf",
+     "https://argus.example/id/ent_3c8fc3c4b83ccb85"
     ],
     [
-     "https://ontosvc.example/id/ent_2631830c154388bf",
-     "https://ontosvc.example/review#UNREVIEWED"
+     "https://argus.example/id/ent_2631830c154388bf",
+     "https://argus.example/review#UNREVIEWED"
     ],
     [
-     "https://ontosvc.example/id/ent_8dfe50e02aae7a94",
-     "https://ontosvc.example/id/ent_cb8f1180d3ab6d9b"
+     "https://argus.example/id/ent_8dfe50e02aae7a94",
+     "https://argus.example/id/ent_cb8f1180d3ab6d9b"
     ],
     [
-     "https://ontosvc.example/id/ent_8dfe50e02aae7a94",
-     "https://ontosvc.example/id/ent_69f036399d1c0be8"
+     "https://argus.example/id/ent_8dfe50e02aae7a94",
+     "https://argus.example/id/ent_69f036399d1c0be8"
     ],
     [
-     "https://ontosvc.example/id/ent_8dfe50e02aae7a94",
-     "https://ontosvc.example/review#UNREVIEWED"
+     "https://argus.example/id/ent_8dfe50e02aae7a94",
+     "https://argus.example/review#UNREVIEWED"
     ]
    ]
   },
@@ -1423,22 +1423,22 @@
   },
   {
    "name": "str and iri",
-   "query": "SELECT ?s WHERE { ?s a ont:Plan FILTER(STRSTARTS(STR(?s), 'https://ontosvc.example/id/ent_')) }",
+   "query": "SELECT ?s WHERE { ?s a ont:Plan FILTER(STRSTARTS(STR(?s), 'https://argus.example/id/ent_')) }",
    "vars": [
     "s"
    ],
    "rows": [
     [
-     "https://ontosvc.example/id/ent_c3f084c3756d758a"
+     "https://argus.example/id/ent_c3f084c3756d758a"
     ],
     [
-     "https://ontosvc.example/id/ent_1ac9b15032d1c15c"
+     "https://argus.example/id/ent_1ac9b15032d1c15c"
     ],
     [
-     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85"
+     "https://argus.example/id/ent_3c8fc3c4b83ccb85"
     ],
     [
-     "https://ontosvc.example/id/ent_cb8f1180d3ab6d9b"
+     "https://argus.example/id/ent_cb8f1180d3ab6d9b"
     ]
    ]
   },
@@ -1450,7 +1450,7 @@
    ],
    "rows": [
     [
-     "https://ontosvc.example/id/ent_34bbdc26f5926f0a"
+     "https://argus.example/id/ent_34bbdc26f5926f0a"
     ]
    ]
   },
@@ -1462,7 +1462,7 @@
    ],
    "rows": [
     [
-     "https://ontosvc.example/id/ent_34bbdc26f5926f0a"
+     "https://argus.example/id/ent_34bbdc26f5926f0a"
     ]
    ]
   },
@@ -1490,20 +1490,20 @@
    ],
    "rows": [
     [
-     "https://ontosvc.example/id/ent_fc5ac2e4c5f1f011",
-     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85"
+     "https://argus.example/id/ent_fc5ac2e4c5f1f011",
+     "https://argus.example/id/ent_3c8fc3c4b83ccb85"
     ],
     [
-     "https://ontosvc.example/id/ent_34bbdc26f5926f0a",
-     "https://ontosvc.example/id/ent_c3f084c3756d758a"
+     "https://argus.example/id/ent_34bbdc26f5926f0a",
+     "https://argus.example/id/ent_c3f084c3756d758a"
     ],
     [
-     "https://ontosvc.example/id/ent_2631830c154388bf",
-     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85"
+     "https://argus.example/id/ent_2631830c154388bf",
+     "https://argus.example/id/ent_3c8fc3c4b83ccb85"
     ],
     [
-     "https://ontosvc.example/id/ent_c0fa08f691b0f5db",
-     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85"
+     "https://argus.example/id/ent_c0fa08f691b0f5db",
+     "https://argus.example/id/ent_3c8fc3c4b83ccb85"
     ]
    ]
   },
@@ -1516,16 +1516,16 @@
    ],
    "rows": [
     [
-     "https://ontosvc.example/id/ent_2631830c154388bf",
-     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85"
+     "https://argus.example/id/ent_2631830c154388bf",
+     "https://argus.example/id/ent_3c8fc3c4b83ccb85"
     ],
     [
-     "https://ontosvc.example/id/ent_fc5ac2e4c5f1f011",
-     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85"
+     "https://argus.example/id/ent_fc5ac2e4c5f1f011",
+     "https://argus.example/id/ent_3c8fc3c4b83ccb85"
     ],
     [
-     "https://ontosvc.example/id/ent_34bbdc26f5926f0a",
-     "https://ontosvc.example/id/ent_c3f084c3756d758a"
+     "https://argus.example/id/ent_34bbdc26f5926f0a",
+     "https://argus.example/id/ent_c3f084c3756d758a"
     ]
    ]
   },
@@ -1538,15 +1538,15 @@
    ],
    "rows": [
     [
-     "https://ontosvc.example/id/ass_71e636cd7c9a46e0",
+     "https://argus.example/id/ass_71e636cd7c9a46e0",
      "2"
     ],
     [
-     "https://ontosvc.example/id/ass_b9ac2b40fda553b8",
+     "https://argus.example/id/ass_b9ac2b40fda553b8",
      "2"
     ],
     [
-     "https://ontosvc.example/id/ass_732f7fb768fd17be",
+     "https://argus.example/id/ass_732f7fb768fd17be",
      "2"
     ]
    ]
@@ -1582,91 +1582,91 @@
    ],
    "rows": [
     [
-     "https://ontosvc.example/id/v_2be803d6d84530a5",
+     "https://argus.example/id/v_2be803d6d84530a5",
      "0.765"
     ],
     [
-     "https://ontosvc.example/id/v_72adf42021879c29",
+     "https://argus.example/id/v_72adf42021879c29",
      "0.765"
     ],
     [
-     "https://ontosvc.example/id/v_844950695b1b0038",
+     "https://argus.example/id/v_844950695b1b0038",
      "0.765"
     ],
     [
-     "https://ontosvc.example/id/v_8afb5d8d8292d8e7",
+     "https://argus.example/id/v_8afb5d8d8292d8e7",
      "0.765"
     ],
     [
-     "https://ontosvc.example/id/v_b453edb8ec30be78",
+     "https://argus.example/id/v_b453edb8ec30be78",
      "0.765"
     ],
     [
-     "https://ontosvc.example/id/v_bbd77b70a110180d",
+     "https://argus.example/id/v_bbd77b70a110180d",
      "0.765"
     ],
     [
-     "https://ontosvc.example/id/v_eac925c8c392dc8e",
+     "https://argus.example/id/v_eac925c8c392dc8e",
      "0.765"
     ],
     [
-     "https://ontosvc.example/id/v_fab0b442cbd4f02f",
+     "https://argus.example/id/v_fab0b442cbd4f02f",
      "0.765"
     ],
     [
-     "https://ontosvc.example/id/v_24efc28af119f4ca",
+     "https://argus.example/id/v_24efc28af119f4ca",
      "0.765"
     ],
     [
-     "https://ontosvc.example/id/v_2c2547c21548e3f7",
+     "https://argus.example/id/v_2c2547c21548e3f7",
      "0.765"
     ],
     [
-     "https://ontosvc.example/id/v_3429e6f633fbf917",
+     "https://argus.example/id/v_3429e6f633fbf917",
      "0.765"
     ],
     [
-     "https://ontosvc.example/id/v_77c7d4d238eaabb7",
+     "https://argus.example/id/v_77c7d4d238eaabb7",
      "0.765"
     ],
     [
-     "https://ontosvc.example/id/v_90c63fcf8682cf11",
+     "https://argus.example/id/v_90c63fcf8682cf11",
      "0.765"
     ],
     [
-     "https://ontosvc.example/id/v_912d2ebdd04adb99",
+     "https://argus.example/id/v_912d2ebdd04adb99",
      "0.765"
     ],
     [
-     "https://ontosvc.example/id/v_a2f515399196a28e",
+     "https://argus.example/id/v_a2f515399196a28e",
      "0.765"
     ],
     [
-     "https://ontosvc.example/id/v_aefd9d753c4a5919",
+     "https://argus.example/id/v_aefd9d753c4a5919",
      "0.765"
     ],
     [
-     "https://ontosvc.example/id/v_b7f5827f1364b752",
+     "https://argus.example/id/v_b7f5827f1364b752",
      "0.765"
     ],
     [
-     "https://ontosvc.example/id/v_d2a17285b9ec3f28",
+     "https://argus.example/id/v_d2a17285b9ec3f28",
      "0.765"
     ],
     [
-     "https://ontosvc.example/id/v_672a3ebe3f52b553",
+     "https://argus.example/id/v_672a3ebe3f52b553",
      "0.72"
     ],
     [
-     "https://ontosvc.example/id/v_81b9770e29208d02",
+     "https://argus.example/id/v_81b9770e29208d02",
      "0.72"
     ],
     [
-     "https://ontosvc.example/id/v_d9e2f134d4b5b95f",
+     "https://argus.example/id/v_d9e2f134d4b5b95f",
      "0.72"
     ],
     [
-     "https://ontosvc.example/id/v_e20daf80ecb294f2",
+     "https://argus.example/id/v_e20daf80ecb294f2",
      "0.72"
     ]
    ]
@@ -1680,15 +1680,15 @@
    ],
    "rows": [
     [
-     "https://ontosvc.example/ont/seatCount",
+     "https://argus.example/ont/seatCount",
      "0.8145454545454545"
     ],
     [
-     "https://ontosvc.example/ont/subscribesTo",
+     "https://argus.example/ont/subscribesTo",
      "0.86151"
     ],
     [
-     "https://ontosvc.example/ont/uses",
+     "https://argus.example/ont/uses",
      "0.8205428571428574"
     ]
    ]
@@ -1763,19 +1763,19 @@
    ],
    "rows": [
     [
-     "https://ontosvc.example/id/ent_c3f084c3756d758a",
+     "https://argus.example/id/ent_c3f084c3756d758a",
      "Launch"
     ],
     [
-     "https://ontosvc.example/id/ent_1ac9b15032d1c15c",
+     "https://argus.example/id/ent_1ac9b15032d1c15c",
      "Scale"
     ],
     [
-     "https://ontosvc.example/id/ent_3c8fc3c4b83ccb85",
+     "https://argus.example/id/ent_3c8fc3c4b83ccb85",
      "Apex"
     ],
     [
-     "https://ontosvc.example/id/ent_cb8f1180d3ab6d9b",
+     "https://argus.example/id/ent_cb8f1180d3ab6d9b",
      "Summit"
     ]
    ]
@@ -1789,151 +1789,151 @@
    ],
    "rows": [
     [
-     "https://ontosvc.example/ont/Account",
+     "https://argus.example/ont/Account",
      "account"
     ],
     [
-     "https://ontosvc.example/ont/Bug",
+     "https://argus.example/ont/Bug",
      "bug"
     ],
     [
-     "https://ontosvc.example/ont/Competitor",
+     "https://argus.example/ont/Competitor",
      "competitor"
     ],
     [
-     "https://ontosvc.example/ont/Contact",
+     "https://argus.example/ont/Contact",
      "contact"
     ],
     [
-     "https://ontosvc.example/ont/Feature",
+     "https://argus.example/ont/Feature",
      "feature"
     ],
     [
-     "https://ontosvc.example/ont/FeatureRequest",
+     "https://argus.example/ont/FeatureRequest",
      "feature request"
     ],
     [
-     "https://ontosvc.example/ont/Integration",
+     "https://argus.example/ont/Integration",
      "integration"
     ],
     [
-     "https://ontosvc.example/ont/Issue",
+     "https://argus.example/ont/Issue",
      "issue"
     ],
     [
-     "https://ontosvc.example/ont/Organization",
+     "https://argus.example/ont/Organization",
      "organization"
     ],
     [
-     "https://ontosvc.example/ont/Outage",
+     "https://argus.example/ont/Outage",
      "outage"
     ],
     [
-     "https://ontosvc.example/ont/Person",
+     "https://argus.example/ont/Person",
      "person"
     ],
     [
-     "https://ontosvc.example/ont/Plan",
+     "https://argus.example/ont/Plan",
      "plan"
     ],
     [
-     "https://ontosvc.example/ont/Region",
+     "https://argus.example/ont/Region",
      "region"
     ],
     [
-     "https://ontosvc.example/ont/SupportAgent",
+     "https://argus.example/ont/SupportAgent",
      "support agent"
     ],
     [
-     "https://ontosvc.example/ont/Team",
+     "https://argus.example/ont/Team",
      "team"
     ],
     [
-     "https://ontosvc.example/ont/Ticket",
+     "https://argus.example/ont/Ticket",
      "ticket"
     ],
     [
-     "https://ontosvc.example/ont/affects",
+     "https://argus.example/ont/affects",
      "affects"
     ],
     [
-     "https://ontosvc.example/ont/assignedTo",
+     "https://argus.example/ont/assignedTo",
      "assigned to"
     ],
     [
-     "https://ontosvc.example/ont/concerns",
+     "https://argus.example/ont/concerns",
      "concerns"
     ],
     [
-     "https://ontosvc.example/ont/contractValue",
+     "https://argus.example/ont/contractValue",
      "annual contract value"
     ],
     [
-     "https://ontosvc.example/ont/email",
+     "https://argus.example/ont/email",
      "email"
     ],
     [
-     "https://ontosvc.example/ont/evaluates",
+     "https://argus.example/ont/evaluates",
      "evaluates"
     ],
     [
-     "https://ontosvc.example/ont/jobTitle",
+     "https://argus.example/ont/jobTitle",
      "job title"
     ],
     [
-     "https://ontosvc.example/ont/locatedIn",
+     "https://argus.example/ont/locatedIn",
      "located in"
     ],
     [
-     "https://ontosvc.example/ont/memberOf",
+     "https://argus.example/ont/memberOf",
      "member of"
     ],
     [
-     "https://ontosvc.example/ont/monthlyPrice",
+     "https://argus.example/ont/monthlyPrice",
      "monthly price"
     ],
     [
-     "https://ontosvc.example/ont/openedOn",
+     "https://argus.example/ont/openedOn",
      "opened on"
     ],
     [
-     "https://ontosvc.example/ont/owns",
+     "https://argus.example/ont/owns",
      "owns"
     ],
     [
-     "https://ontosvc.example/ont/priority",
+     "https://argus.example/ont/priority",
      "priority"
     ],
     [
-     "https://ontosvc.example/ont/raisedBy",
+     "https://argus.example/ont/raisedBy",
      "raised by"
     ],
     [
-     "https://ontosvc.example/ont/renewalDate",
+     "https://argus.example/ont/renewalDate",
      "renewal date"
     ],
     [
-     "https://ontosvc.example/ont/seatCount",
+     "https://argus.example/ont/seatCount",
      "seat count"
     ],
     [
-     "https://ontosvc.example/ont/severity",
+     "https://argus.example/ont/severity",
      "severity"
     ],
     [
-     "https://ontosvc.example/ont/status",
+     "https://argus.example/ont/status",
      "status"
     ],
     [
-     "https://ontosvc.example/ont/subscribesTo",
+     "https://argus.example/ont/subscribesTo",
      "subscribes to"
     ],
     [
-     "https://ontosvc.example/ont/uses",
+     "https://argus.example/ont/uses",
      "uses"
     ],
     [
-     "https://ontosvc.example/ont/worksFor",
+     "https://argus.example/ont/worksFor",
      "works for"
     ]
    ]
@@ -2017,42 +2017,42 @@
    ],
    "rows": [
     [
-     "https://ontosvc.example/id/ent_2c4778e98c4627d3",
+     "https://argus.example/id/ent_2c4778e98c4627d3",
      "234",
      "234"
     ],
     [
-     "https://ontosvc.example/id/ent_6080ae56ee6ae4f2",
+     "https://argus.example/id/ent_6080ae56ee6ae4f2",
      "59",
      "59"
     ],
     [
-     "https://ontosvc.example/id/ent_fa986fe148bc76ed",
+     "https://argus.example/id/ent_fa986fe148bc76ed",
      "849",
      "849"
     ],
     [
-     "https://ontosvc.example/id/ent_c0fa08f691b0f5db",
+     "https://argus.example/id/ent_c0fa08f691b0f5db",
      "481",
      "481"
     ],
     [
-     "https://ontosvc.example/id/ent_fc5ac2e4c5f1f011",
+     "https://argus.example/id/ent_fc5ac2e4c5f1f011",
      "112",
      "112"
     ],
     [
-     "https://ontosvc.example/id/ent_34bbdc26f5926f0a",
+     "https://argus.example/id/ent_34bbdc26f5926f0a",
      "404",
      "404"
     ],
     [
-     "https://ontosvc.example/id/ent_2631830c154388bf",
+     "https://argus.example/id/ent_2631830c154388bf",
      "775",
      "775"
     ],
     [
-     "https://ontosvc.example/id/ent_8dfe50e02aae7a94",
+     "https://argus.example/id/ent_8dfe50e02aae7a94",
      "488",
      "488"
     ]

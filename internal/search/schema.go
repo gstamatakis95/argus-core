@@ -1,5 +1,5 @@
 // The ontology as search and ask read it: classes and properties with their labels, aliases and definitions, the
-// class tree and the same ordering rules as ontosvc.ontology (active elements sorted by label). The registry domain
+// class tree and the same ordering rules as Python's ontology (active elements sorted by label). The registry domain
 // supplies it through the Registry port; StaticRegistry serves tests and a process without the registry.
 
 package search

@@ -8,7 +8,7 @@ const KIND = { pdf: "PDF", docx: "Word", pptx: "Slides", md: "Markdown", markdow
 const ext = name => (/\.([^.\\/]+)$/.exec(name || "") || [, ""])[1].toLowerCase();
 export const fileKind = name => KIND[ext(name)] || ext(name).toUpperCase();
 const sizeOf = n => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " B";
-const KEY = "ontosvc.uploads";
+const KEY = "argus.uploads";
 
 // ---- state shared by the tray, the drop layer and the Sources page -------------------------------------------
 const S = { items: [], accepts: FALLBACK, maxMb: 50, open: true };

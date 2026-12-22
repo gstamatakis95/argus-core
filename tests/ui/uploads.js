@@ -40,7 +40,7 @@ const check = (name, ok, detail = "") => { console.log(`${ok ? "ok  " : "FAIL"} 
   const before = await get("/ui/summary");
   const people = await get("/ui/team/members");
   const me = (people.find(m => m.role === "steward") || people[0] || {}).name;
-  if (me) await page.addInitScript(n => localStorage.setItem("ontosvc.reviewer", n), me);
+  if (me) await page.addInitScript(n => localStorage.setItem("argus.reviewer", n), me);
   await page.goto(`${base}/#/sources`);
   await page.waitForSelector("table.list tbody tr");
   check("the Sources page says files can be dropped and offers a button", (await text(".dropzone")).includes("Drop files anywhere") && await page.locator("button:has-text('Add files')").count() === 1);
@@ -135,12 +135,12 @@ const check = (name, ok, detail = "") => { console.log(`${ok ? "ok  " : "FAIL"} 
   await page.unroute("**/ui/uploads?ids=*"); await allDone();
 
   // ---- looking at the past: nothing can be added there ----
-  await page.evaluate(() => { sessionStorage.setItem("ontosvc.time", JSON.stringify({ valid_at: "2026-06-01" })); });
+  await page.evaluate(() => { sessionStorage.setItem("argus.time", JSON.stringify({ valid_at: "2026-06-01" })); });
   await page.reload(); await page.waitForSelector(".dropzone");
   const nBefore = await page.locator(".tray .up").count();
   await drop(["halcyon-freight-call.txt"]); await settle(500);
   check("files cannot be added while looking at another point in time", await page.locator(".tray .up").count() === nBefore && (await text(".toasts")).includes("another point in time"));
-  await page.evaluate(() => sessionStorage.removeItem("ontosvc.time")); await page.reload(); await page.waitForSelector(".dropzone");
+  await page.evaluate(() => sessionStorage.removeItem("argus.time")); await page.reload(); await page.waitForSelector(".dropzone");
 
   // ---- removing a source that was added by mistake ----
   const docs = await get("/ui/documents?q=Copperfield%20Health%20onboarding");

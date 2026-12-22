@@ -1,5 +1,5 @@
 // Tests of the readers: every format against what the Python reader returns for the same file (testdata/python.json
-// was written by ontosvc.files.parse_bytes over testdata/cases and data/samples/drop), and the reading tests of
+// was written by Python's files.parse_bytes over testdata/cases and data/samples/drop), and the reading tests of
 // tests/test_uploads.py and tests/test_core.py.
 
 package parse_test

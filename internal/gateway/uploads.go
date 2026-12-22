@@ -38,7 +38,7 @@ func (g *Gateway) upload(c *call) (any, error) {
 		n > limit*1024*1024 {
 		return nil, status(413, "%s is larger than %d MB.", ingest.CleanName(name), limit)
 	}
-	by, _ := url.QueryUnescape(c.r.Header.Get("x-ontosvc-actor"))
+	by, _ := url.QueryUnescape(c.r.Header.Get("x-argus-actor"))
 	mod := c.q("modified", "")
 	if !day.MatchString(mod) {
 		mod = ""

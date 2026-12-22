@@ -1,5 +1,5 @@
 // Package parse turns sources into text: transcripts, pages, PDF, Word, PowerPoint, Markdown, plain text, HTML,
-// subtitles and JSON exports (the port of ontosvc/ingest.py's parsers and ontosvc/files.py). Every file becomes a
+// subtitles and JSON exports (the port of the parsers in Python's ingest.py and files.py). Every file becomes a
 // RawDoc with one canonical body and segments that carry offsets into it. Offsets count Unicode code points, as
 // Python's string indices do, so a span means the same text in both implementations.
 package parse

@@ -1,4 +1,4 @@
-// The planted knowledge scenario as data, for the demo that serves it (ontosvc demo --domain knowledge).
+// The planted knowledge scenario as data, for the demo that serves it (argus demo --domain knowledge).
 
 package evals
 

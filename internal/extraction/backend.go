@@ -1,4 +1,4 @@
-// Package extraction is the agents (the port of ontosvc's extraction, discovery, population, consensus and backends
+// Package extraction is the agents (the port of Python's extraction, discovery, population, consensus and backends
 // modules): a backend reads chunks of a document into mentions, facts and type hints; the grounding filter keeps
 // what the text supports; discovery turns what was read into a change set for the registry, and population maps
 // it to the ontology and writes facts to the knowledge domain.

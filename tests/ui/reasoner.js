@@ -44,7 +44,7 @@ const OWL = `@prefix : <http://x.test/> . @prefix owl: <http://www.w3.org/2002/0
   const team = await get("/ui/team/members").catch(() => []);
   const steward = (Array.isArray(team) ? team : team.members || []).find(m => ["steward", "admin"].includes(m.role));
   await page.goto(base + "/");
-  await page.evaluate(n => localStorage.setItem("ontosvc.reviewer", n), steward ? steward.name : "Dana Okafor");
+  await page.evaluate(n => localStorage.setItem("argus.reviewer", n), steward ? steward.name : "Dana Okafor");
 
   // ---- statements ----
   await page.goto(base + "/#/reasoner/statements"); await page.reload(); await page.waitForSelector(".rs-builder");
@@ -118,7 +118,7 @@ const OWL = `@prefix : <http://x.test/> . @prefix owl: <http://www.w3.org/2002/0
   check("a second time adds nothing", /already here/.test(await text(".rs-plan .rs-verdict")));
 
   // ---- the past ----
-  await page.evaluate(() => sessionStorage.setItem("ontosvc.time", JSON.stringify({ tx_at: "2020-01-01T00:00:00Z" })));
+  await page.evaluate(() => sessionStorage.setItem("argus.time", JSON.stringify({ tx_at: "2020-01-01T00:00:00Z" })));
   await page.goto(base + "/#/reasoner/statements"); await page.reload(); await page.waitForSelector(".rs .empty");
   check("the past knows none of it and cannot be changed", /No statements yet/.test(await text(".rs .empty")) && await page.locator(".rs-builder .btn.primary").isDisabled());
 

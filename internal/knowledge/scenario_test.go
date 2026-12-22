@@ -1,4 +1,4 @@
-// The port of evals/knowledge.py (ontosvc eval-knowledge): a small knowledge base with planted duplicates,
+// The port of evals/knowledge.py (argus eval-knowledge): a small knowledge base with planted duplicates,
 // contradictions and summaries, the three passes run over it and every gate checked, with the counts the Python
 // run gives.
 

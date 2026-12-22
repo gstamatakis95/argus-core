@@ -28,10 +28,10 @@ const check = (name, ok, detail = "") => { console.log(`${ok ? "ok  " : "FAIL"} 
 
   // people are known in the demo: act as a steward so writes are allowed
   await page.goto(base + "/");
-  await page.evaluate(() => localStorage.setItem("ontosvc.reviewer", "Dana Okafor"));
+  await page.evaluate(() => localStorage.setItem("argus.reviewer", "Dana Okafor"));
   const team = await get("/ui/team/members").catch(() => []);
   const steward = (Array.isArray(team) ? team : team.members || []).find(m => ["steward", "admin"].includes(m.role));
-  if (steward) await page.evaluate(n => localStorage.setItem("ontosvc.reviewer", n), steward.name);
+  if (steward) await page.evaluate(n => localStorage.setItem("argus.reviewer", n), steward.name);
 
   // ---- first look ----
   await page.goto(base + "/#/standards"); await page.waitForSelector(".al-row"); await settle(700);
