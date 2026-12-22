@@ -1,5 +1,5 @@
 // The access actions of NamespacesService. Cloning needs the right to edit the namespace that is cloned, as creating
-// one does; a clone holds nothing its maker could not read there.
+// one does. A clone holds nothing its maker could not read there.
 
 package namespaces
 

@@ -86,7 +86,7 @@ func elementStatus(el registry.Element) string {
 	return el.(*registry.PropertyDef).Status
 }
 
-// Decide applies a decision: accept and reject name a term; no_match is about the slot; reset takes back the
+// Decide applies a decision: accept and reject name a term, no_match is about the slot, reset takes back the
 // decision on the slot, or on one term when a term is given. Accepting a term returns any other accepted term
 // of the slot to the matcher, so a slot holds at most one.
 func (a *Aligner) Decide(ctx context.Context, d Decision) (*Decided, error) {

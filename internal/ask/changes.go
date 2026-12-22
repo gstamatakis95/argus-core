@@ -34,7 +34,7 @@ func newLabels(ctx context.Context, st *store.Store, o *search.Schema) (*labels,
 	return l, nil
 }
 
-// ent is the name of an entity, following merges; nil when there is none.
+// ent is the name of an entity, following merges, nil when there is none.
 func (l *labels) ent(id string) any {
 	seen := map[string]bool{}
 	for id != "" && !seen[id] {

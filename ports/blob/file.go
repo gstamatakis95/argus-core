@@ -124,7 +124,7 @@ func (f *File) stat(key, p string) (Info, error) {
 	return Info{Key: key, Size: st.Size(), ContentType: string(ct), Modified: st.ModTime().UTC()}, nil
 }
 
-// Delete removes a blob; deleting a missing blob is not an error.
+// Delete removes a blob, deleting a missing blob is not an error.
 func (f *File) Delete(_ context.Context, key string) error {
 	p, err := f.path(key)
 	if err != nil {

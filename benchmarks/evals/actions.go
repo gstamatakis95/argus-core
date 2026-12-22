@@ -1,4 +1,4 @@
-// The access actions of EvalsService: reading results is workspace.read; a run, which takes minutes of the server,
+// The access actions of EvalsService: reading results is workspace.read. A run, which takes minutes of the server,
 // is settings.manage.
 
 package evals

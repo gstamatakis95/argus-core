@@ -18,7 +18,7 @@ import (
 )
 
 // ErrNoProvider is returned when no registered provider serves a call.
-var ErrNoProvider = errors.New("llm: no provider serves this call; register one or set ARGUS_LLM_ROUTES")
+var ErrNoProvider = errors.New("llm: no provider serves this call, register one or set ARGUS_LLM_ROUTES")
 
 // Gateway holds the providers, the hooks and the routes.
 type Gateway struct {
@@ -80,7 +80,7 @@ func (s *Gateway) Embed(ctx context.Context, req *gatewayv1.EmbedRequest) (*gate
 	return resp.(*gatewayv1.EmbedResponse), nil
 }
 
-// Decide picks one of a closed set of options; a provider's choice outside the set is an error.
+// Decide picks one of a closed set of options. A provider's choice outside the set is an error.
 func (s *Gateway) Decide(ctx context.Context, req *gatewayv1.DecideRequest) (*gatewayv1.DecideResponse, error) {
 	resp, err := s.do(ctx, gatewayv1.Capability_CAPABILITY_DECIDE, s.prepareDecide(ctx, req), req,
 		func(ctx context.Context, p Provider, r proto.Message) (proto.Message, error) {
@@ -255,7 +255,7 @@ func (s *Gateway) toolCalls(ctx context.Context, call *Call, g *gatewayv1.Genera
 	return nil
 }
 
-// onError asks the OnError hooks what to do; the first that does not say Fail wins.
+// onError asks the OnError hooks what to do. The first that does not say Fail wins.
 func (s *Gateway) onError(ctx context.Context, call *Call) (Decision, time.Duration) {
 	for _, h := range s.chain() {
 		if e, ok := h.(OnError); ok {

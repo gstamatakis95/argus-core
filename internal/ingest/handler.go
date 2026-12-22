@@ -24,7 +24,7 @@ import (
 // Handler serves IngestService over an Ingest.
 type Handler struct {
 	G    *Ingest
-	Poll time.Duration // how often Watch looks for new events; 500ms when unset
+	Poll time.Duration // how often Watch looks for new events, 500ms when unset
 }
 
 var _ ingestv1connect.IngestServiceHandler = (*Handler)(nil)

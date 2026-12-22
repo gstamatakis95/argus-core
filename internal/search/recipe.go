@@ -1,7 +1,7 @@
 // Search recipes: typed values registered by name in code, never read from YAML. A recipe says which methods rank
 // (bm25, vector, graph distance from the anchors), which scopes are searched and which of them are confined to
 // the subgraph expanded from the anchors, how the lists are reranked, and the limits. A namespace setting
-// (search.recipe, ask.recipe) picks the name; the search knobs a layer above the defaults sets (reranker,
+// (search.recipe, ask.recipe) picks the name. The search knobs a layer above the defaults sets (reranker,
 // max_hops, fan_out, limit, vector_weight) override the recipe's own values for that call.
 
 package search

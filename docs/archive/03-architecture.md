@@ -163,7 +163,7 @@ Write v1 entirely in Python as one repo with three deployables (API, workers, UI
 
 A pipeline version ships only if it passes every gate below on a frozen test split, run in CI by the `evals` job. The metric definitions are fixed. The target numbers are **guesses** to be recalibrated after the first baseline run.
 
-Two companion docs go deeper: [Ontology extraction: formal evaluation criteria](https://claude.ai/artifact/AfTpZnqvtcjXtPfkyFdvry) is the authority on metrics and tiers where it differs from the table below, and the [research survey](https://claude.ai/artifact/Sp3aVWZMKSLCFPeVzVeB3A) covers the algorithm choices behind the pipeline.
+Two companion docs go deeper: [Ontology extraction: formal evaluation criteria](02-evaluation-criteria.md) is the authority on metrics and tiers where it differs from the table below, and the [research survey](01-survey-and-algorithm-design.md) covers the algorithm choices behind the pipeline.
 
 **Gold data.** Three sets, each split 60/20/20 by document into dev, test and a locked holdout that is scored only at release time, with only dev shown to prompt tuning:
 

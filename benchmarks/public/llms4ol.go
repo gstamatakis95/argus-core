@@ -1,6 +1,6 @@
 // LLMs4OL 2025 Task C, taxonomy discovery (ISWC 2025 challenge): given the types of an ontology, find the
 // parent-child pairs. Licence of the challenge repository: MIT. The official test pairs are not public, so each
-// ontology's training pairs are split by a hash of the pair into a dev half and a held-out half; the metric is the
+// ontology's training pairs are split by a hash of the pair into a dev half and a held-out half. The metric is the
 // challenge's exact-match precision, recall and F1 over pairs.
 
 package public

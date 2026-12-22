@@ -410,7 +410,7 @@ func (r *run) entityList() (map[string]any, error) {
 	}
 	r.lines = append(r.lines, fmt.Sprintf("There %s **%d** %s%s on record%s: %s%s.", is, total, label, pl, r.scope,
 		strings.Join(names[:min(40, len(names))], ", "), more))
-	r.notes = append(r.notes, "A list of entities is read straight from the graph; open one to see its facts and "+
+	r.notes = append(r.notes, "A list of entities is read straight from the graph, open one to see its facts and "+
 		"their sources.")
 	el := []any{}
 	for _, e := range items[:min(40, len(items))] {

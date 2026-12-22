@@ -5,7 +5,7 @@
 //
 // The passes run after population, in order (resolution, contradiction, summaries), and each can run on its own at
 // any time. None calls a model unless switched to model mode (ARGUS_RESOLUTION auto|suggest|off,
-// ARGUS_CONTRADICTION rules|model|off, ARGUS_SUMMARIES template|model|off); a model call takes the request's Models
+// ARGUS_CONTRADICTION rules|model|off, ARGUS_SUMMARIES template|model|off). A model call takes the request's Models
 // and resolves them with llmgateway.Resolve.
 package knowledge
 
@@ -56,7 +56,7 @@ func ModesOf(ctx context.Context) Modes {
 	return m
 }
 
-// Options are the seams of a Knowledge; nil ports get the in-memory implementations.
+// Options are the seams of a Knowledge, nil ports get the in-memory implementations.
 type Options struct {
 	Registry Registry
 	Review   Review
@@ -64,6 +64,9 @@ type Options struct {
 	LLM      llmgateway.Generator
 	Judge    Judge
 	Modes    *Modes
+	// Matched is called after a save that started rules, with the matches ready to be taken. Without it no save is
+	// matched against rules.
+	Matched func(ctx context.Context, s scope.Scope)
 }
 
 // Knowledge is the knowledge domain bound to one scope.
@@ -98,6 +101,9 @@ func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Knowledge, e
 	k.docs = scopedDocs{docs: k.docs, sc: s}
 	if o.Modes != nil {
 		k.SetModes(*o.Modes)
+	}
+	if o.Matched != nil {
+		st.Watch(k.watcher(o.Matched))
 	}
 	return k, nil
 }
@@ -230,7 +236,7 @@ func (k *Knowledge) insert(ctx context.Context, t *store.Table, r store.Row) (st
 	return k.st.Insert(k.ctx(ctx), t, r)
 }
 
-// Entity returns an entity row, following merge redirects; nil when there is none.
+// Entity returns an entity row, following merge redirects, nil when there is none.
 func (k *Knowledge) Entity(ctx context.Context, id string) (store.Row, error) {
 	seen := map[string]bool{}
 	for id != "" && !seen[id] {

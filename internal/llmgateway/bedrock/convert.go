@@ -12,7 +12,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/adapter"
 )
 
-// messages turns the conversation into Converse messages; a part marked for caching is followed by a cache point
+// messages turns the conversation into Converse messages. A part marked for caching is followed by a cache point
 // on Anthropic models.
 func messages(in []*gatewayv1.Message, anthropic bool) []types.Message {
 	out := make([]types.Message, 0, len(in))

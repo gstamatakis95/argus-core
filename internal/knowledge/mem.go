@@ -41,7 +41,7 @@ func (m *MemOntology) AddClass(c Class) *MemOntology {
 	return m
 }
 
-// AddProperty adds or replaces a property; cardinality defaults to many.
+// AddProperty adds or replaces a property, cardinality defaults to many.
 func (m *MemOntology) AddProperty(p Property) *MemOntology {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -87,6 +87,13 @@ func (m *MemOntology) Property(id string) (Property, bool) {
 	defer m.mu.RUnlock()
 	p, ok := m.props[id]
 	return p, ok
+}
+
+// Classes lists the ids of the classes in order.
+func (m *MemOntology) Classes() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Sorted(maps.Keys(m.classes))
 }
 
 // Properties lists the properties in the order they were added.

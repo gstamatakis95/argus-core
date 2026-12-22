@@ -1,5 +1,5 @@
 // Contradiction handling for any fact (the port of contradiction.py). Population retires the old value of a
-// single-valued property when a newer one arrives; this pass covers what that leaves current although the sources
+// single-valued property when a newer one arrives. This pass covers what that leaves current although the sources
 // say it has ended: a statement both asserted and denied (the later one wins), a single-valued property left with
 // two dated values (an entity merge can do that), and a many-valued property whose newer fact's wording says it
 // replaces an older one. Nothing is deleted: the retired fact gets valid_to and the status superseded, and a
@@ -121,7 +121,7 @@ type contradictions struct {
 	stats   map[string]int
 }
 
-// Contradictions runs the pass in the configured mode; models choose the model when it runs in model mode.
+// Contradictions runs the pass in the configured mode, models choose the model when it runs in model mode.
 func (k *Knowledge) Contradictions(ctx context.Context, models *commonv1.Models) (map[string]int, error) {
 	mode := k.modesFor(ctx).Contradiction
 	if mode == "off" {
@@ -273,7 +273,7 @@ func (c *contradictions) denial(ctx context.Context, p, n store.Row) error {
 	return c.ask(ctx, newF, oldF, "denial", "asserted and denied with no dates to order them", 0.5, "")
 }
 
-// singleValued keeps the newest dated value of a single-valued property; older dated ones end when it starts.
+// singleValued keeps the newest dated value of a single-valued property. Older dated ones end when it starts.
 func (c *contradictions) singleValued(ctx context.Context, live []store.Row) error {
 	groups := groupBy(live, func(a store.Row) (string, bool) {
 		p, _ := c.o.Property(store.Str(a, "property_id"))

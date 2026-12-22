@@ -1,0 +1,25 @@
+document: { dsl: '1.1.0', namespace: demo, name: critical-conflict, version: '1.0.0' }
+schedule:
+  on: { one: { with: { type: argus.fact.disputed, class: Service } } }
+input: { from: '${ .[0] }' }
+do:
+  - pause:
+      wait: PT5M
+  - facts:
+      call: graph-facts:1.0.0@default
+      with: { entity: '${ .subject.id }' }
+      export: { as: '${ { facts: . } }' }
+  - act:
+      if: ${ $context.facts.tier == "critical" }
+      do:
+        - look:
+            call: ask-model:1.0.0@default
+            with: { question: 'Do these two values really conflict?' }
+            export: { as: '${ $context + { look: . } }' }
+        - dig:
+            if: ${ $context.look.unsure }
+            call: investigate:1.0.0@default
+            with: { question: '${ "Which value is right for \($workflow.input[0].subject.name)?" }' }
+        - tell:
+            call: slack-post:1.0.0@default
+            with: { channel: '#ops', text: '${ "\($workflow.input[0].subject.name): \($context.look.summary)" }' }

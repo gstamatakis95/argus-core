@@ -37,7 +37,7 @@ func (p *Provider) Info() *gatewayv1.ProviderInfo {
 		Capabilities: []gatewayv1.Capability{gatewayv1.Capability_CAPABILITY_EMBED}}
 }
 
-// Embed returns the unit vector of every text; it costs nothing.
+// Embed returns the unit vector of every text. It costs nothing.
 func (p *Provider) Embed(_ context.Context, req *gatewayv1.EmbedRequest) (*gatewayv1.EmbedResponse, error) {
 	out := &gatewayv1.EmbedResponse{Model: p.emb.Version(), Provider: Name, Usage: &gatewayv1.Usage{}}
 	for _, t := range req.GetTexts() {

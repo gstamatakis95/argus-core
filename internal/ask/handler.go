@@ -1,6 +1,6 @@
 // The argus.ask.v1.AskService handler: each call is bound to its scope (the request's, else the call's). Ask
 // streams the plan, one event per read, the citations and the final answer, whose result_json is the whole answer
-// in the JSON shape of the REST API; the tools are the agent tools of the MCP server.
+// in the JSON shape of the REST API. The tools are the agent tools of the MCP server.
 
 package ask
 
@@ -26,7 +26,7 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
-// Handler serves AskService over the search domain; Gen, when set, is the model writer.
+// Handler serves AskService over the search domain. Gen, when set, is the model writer.
 type Handler struct {
 	S     *search.Service
 	Gen   llmgateway.Generator
@@ -206,7 +206,7 @@ func (h *Handler) maySuggest(ctx context.Context, name string) error {
 	return nil
 }
 
-// CallTool runs one agent tool; a tool that cannot answer as asked says so in its result.
+// CallTool runs one agent tool. A tool that cannot answer as asked says so in its result.
 func (h *Handler) CallTool(ctx context.Context, r *connect.Request[askv1.CallToolRequest]) (
 	*connect.Response[askv1.CallToolResponse], error) {
 	ctx, a, err := h.bind(ctx, r.Msg.GetScope())

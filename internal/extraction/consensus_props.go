@@ -1,6 +1,6 @@
 // Consensus of properties: aligned by the pairs and values they were observed on (in either direction), kept by
 // majority, labelled and oriented by the pooled wordings of all readings, typed by the classes their subjects and
-// objects were seen with; a literal column that is a relation in other readings is folded into the relation.
+// objects were seen with. A literal column that is a relation in other readings is folded into the relation.
 
 package extraction
 
@@ -533,7 +533,7 @@ func (m *merger) absorb(props []*prop) []*prop {
 }
 
 // relationOf is the relation whose pairs cover at least half of a literal column's (subject, named value) pairs,
-// the one with most in common; nil when none does.
+// the one with most in common, nil when none does.
 func (m *merger) relationOf(dp *prop, props []*prop) *prop {
 	named := map[pair]bool{}
 	for k := range dp.pairs {

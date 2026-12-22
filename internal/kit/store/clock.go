@@ -147,13 +147,25 @@ func (s *Store) group(ctx context.Context) *group {
 	return g
 }
 
-// tx runs fn in a transaction confined to the store's scope, joining the one the context carries.
+// tx runs fn in a transaction confined to the store's scope, joining the one the context carries, and shows the watcher
+// what it changed.
 func (s *Store) tx(ctx context.Context, fn func(ctx context.Context, tx db.Tx) error) error {
+	if s.shared.watch == nil || ctx.Value(changedKey{s.shared, s.scope}) != nil {
+		return s.begin(ctx, fn)
+	}
+	return s.watched(ctx, fn)
+}
+
+// begin is tx without the watcher. Only the context that fn gets carries the group, so what runs after the commit
+// starts a group of its own.
+func (s *Store) begin(ctx context.Context, fn func(ctx context.Context, tx db.Tx) error) error {
 	if s.group(ctx) != nil {
 		return s.db.InTx(ctx, s.scope, fn)
 	}
 	g := &group{}
-	err := s.db.InTx(context.WithValue(ctx, place{s.db, s.scope}, g), s.scope, fn)
+	err := s.db.InTx(ctx, s.scope, func(ctx context.Context, tx db.Tx) error {
+		return fn(context.WithValue(ctx, place{s.db, s.scope}, g), tx)
+	})
 	if g.past {
 		s.shared.snaps.forget(s.scope)
 	}
@@ -255,8 +267,8 @@ func (s *Store) InTx(ctx context.Context, fn func(ctx context.Context) error) er
 // Settled runs fn once no write of versions in the scope is under way, and keeps new ones out until it ends. A reader
 // that follows the version log takes its bookmark here, the newest tx_from or tx_to it finds: no version committed
 // later begins or ends at or before it, whichever process writes it. A bookmark taken from the wall clock has no such
-// promise. Keep fn short, and do not call it inside InTx, Atomic or Exclusive, where two callers would wait for each
-// other. Backdated writes are outside the promise.
+// promise. The highest key of a serial table is a bookmark of the same kind. Keep fn short, and do not call it inside
+// InTx, Atomic or Exclusive, where two callers would wait for each other. Backdated writes are outside the promise.
 func (s *Store) Settled(ctx context.Context, fn func(ctx context.Context) error) error {
 	return s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
 		if err := s.hold(ctx, tx, false); err != nil {

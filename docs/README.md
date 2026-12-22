@@ -13,6 +13,7 @@ Short guides to how Argus works. Read them in order, or open the one you need.
 | Use it | |
 | --- | --- |
 | [Usage](usage.md) | Commands, the API by task, running with a model |
+| [Automations](automations.md) | Rules that send a message, ask a model or start an agent when the graph changes |
 | [Answer tests](answer-tests.md) | Your own questions with expected answers, and what a change made worse |
 | [The workbench](workbench.md) | Every screen, adding files, standards and exports |
 | [Cloning a namespace](cloning.md) | Copy everything under a new name, as it is now or as it was |

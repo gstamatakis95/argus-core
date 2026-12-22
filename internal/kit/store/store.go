@@ -27,7 +27,7 @@ import (
 type Row = expr.Row
 
 // ErrReadOnlyView is returned for a write while the context looks at a past point.
-var ErrReadOnlyView = errors.New("this request looks at a past or hypothetical point in time; writes are refused")
+var ErrReadOnlyView = errors.New("this request looks at a past or hypothetical point in time, writes are refused")
 
 // Store is the bitemporal store of one domain, bound to one scope.
 type Store struct {
@@ -38,6 +38,7 @@ type Store struct {
 }
 
 type shared struct {
+	watch Watcher
 	mu    sync.Mutex
 	snaps *snapCache
 	kept  map[string]any
@@ -89,7 +90,7 @@ func (s *Store) Shared(name string, make func() any) any {
 	return v
 }
 
-// Actor is who writes and why; every version written under it carries them.
+// Actor is who writes and why. Every version written under it carries them.
 type Actor struct {
 	Kind   string
 	Author string

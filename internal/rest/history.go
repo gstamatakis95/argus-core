@@ -1,5 +1,5 @@
 // The activity log, the learned rules and the version list of the workbench. Python keeps one op log for both
-// layers; here the TBox log lives in the registry and the ABox log in knowledge, so the history merges the two by
+// layers. Here the TBox log lives in the registry and the ABox log in knowledge, so the history merges the two by
 // time, newest first.
 
 package rest

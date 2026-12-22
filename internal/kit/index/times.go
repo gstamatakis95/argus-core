@@ -10,7 +10,7 @@ import (
 	port "github.com/gstamatakis95/argus-core/ports/search"
 )
 
-// msOf reads a time as the log writes it (a day, or an instant) as epoch milliseconds; false when it is not one.
+// msOf reads a time as the log writes it (a day, or an instant) as epoch milliseconds, false when it is not one.
 func msOf(v string) (int64, bool) {
 	s := strings.TrimSpace(v)
 	switch len(s) {

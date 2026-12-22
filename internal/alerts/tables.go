@@ -15,7 +15,7 @@ var migrationFiles embed.FS
 // Schema is the Postgres schema of the alerts domain.
 const Schema = "alerts"
 
-// Migrations returns the alerts schema's SQL migrations; the store's own come first.
+// Migrations returns the alerts schema's SQL migrations. The store's own come first.
 func Migrations() fs.FS {
 	sub, err := fs.Sub(migrationFiles, "migrations")
 	if err != nil {

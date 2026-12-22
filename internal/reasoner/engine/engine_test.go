@@ -80,7 +80,7 @@ const (
 	asymmetric = reasonerv1.Characteristic_CHARACTERISTIC_ASYMMETRIC
 )
 
-// base builds a base over the built-in axioms and the statements; positions start after the axioms.
+// base builds a base over the built-in axioms and the statements, positions start after the axioms.
 func base(t *testing.T, sts ...*reasonerv1.Statement) *Base {
 	t.Helper()
 	b, err := NewBase(append(Axioms(), sts...))

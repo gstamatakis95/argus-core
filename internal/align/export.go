@@ -444,7 +444,7 @@ func (e *Extras) AddMappings(ctx context.Context, g *rdf.Graph, o *registry.Onto
 	return nil
 }
 
-// ExportData writes the sssom and jsonld-context formats; the instance formats go to Next.
+// ExportData writes the sssom and jsonld-context formats, the instance formats go to Next.
 func (e *Extras) ExportData(ctx context.Context, o *registry.Ontology, format, mappings string,
 	review bool) (string, string, error) {
 	switch format {

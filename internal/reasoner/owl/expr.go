@@ -17,7 +17,7 @@ import (
 var (
 	errInverse   = errors.New("the inverse of a property has to have a name of its own")
 	errAnonymous = errors.New("things without a name are not supported")
-	errDatatype  = errors.New("restrictions on the values of data are not supported; SHACL shapes can check them")
+	errDatatype  = errors.New("restrictions on the values of data are not supported, SHACL shapes can check them")
 	errNote      = errors.New("it is about an annotation")
 	errUnknown   = errors.New("this word of OWL is not known")
 	errOneOf     = errors.New("classes that list their members are not supported")
@@ -178,7 +178,7 @@ func countExpr(kind string, n int, property string, filler *reasonerv1.ClassExpr
 		MaxCard: &reasonerv1.Cardinality{Property: property, N: uint32(n), Filler: filler}}}
 	switch {
 	case n > 1:
-		return nil, errors.New("counts above one are not supported; SHACL shapes can check them")
+		return nil, errors.New("counts above one are not supported, SHACL shapes can check them")
 	case kind == "maxCardinality" || kind == "cardinality" && n == 0:
 		return most, nil
 	case kind == "minCardinality" && n == 0:

@@ -1,6 +1,6 @@
 // Normalisation: statements become the small set of axiom shapes the rules run on. Complex class expressions are
 // named by fresh internal concepts, defined in the direction the position needs (right-hand side: the fresh
-// concept implies the expression; left-hand side: the expression implies it).
+// concept implies the expression, left-hand side: the expression implies it).
 
 package engine
 
@@ -222,7 +222,7 @@ func (k *kb) subProperty(src int32, s *reasonerv1.SubPropertyOf) {
 	}
 }
 
-// characteristic records a property characteristic; transitivity and symmetry become chain and inverse axioms.
+// characteristic records a property characteristic, transitivity and symmetry become chain and inverse axioms.
 func (k *kb) characteristic(src int32, c *reasonerv1.PropertyCharacteristic) {
 	r := k.role(c.GetProperty())
 	switch c.GetCharacteristic() {

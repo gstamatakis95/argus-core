@@ -17,7 +17,7 @@ import (
 const baselineFile = "../results/saas_support-test-heuristic.json"
 
 // loose are gate inputs that vary from run to run in Python too (ties among review items broken by random ids
-// move the refitted calibrator); they are held to a wider tolerance.
+// move the refitted calibrator). They are held to a wider tolerance.
 var loose = map[string]float64{"ece": 0.01}
 
 // TestSaaSSupportBaseline runs every setting but the ablations and compares the gate inputs with the baseline.

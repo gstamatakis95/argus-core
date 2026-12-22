@@ -78,7 +78,7 @@ func real(name string) *float64 {
 	return proto.Float64(config.Float(name, 0))
 }
 
-// Deployment reads the deployment's ARGUS_* settings; unset variables leave fields unset.
+// Deployment reads the deployment's ARGUS_* settings. Unset variables leave fields unset.
 func Deployment() *settingsv1.Settings {
 	return &settingsv1.Settings{
 		Llm: &settingsv1.LLM{Off: flag("LLM_OFF")},
@@ -96,7 +96,7 @@ func Deployment() *settingsv1.Settings {
 	}
 }
 
-// Source reads the stored settings of one layer for a scope; it returns nil when there are none.
+// Source reads the stored settings of one layer for a scope. It returns nil when there are none.
 type Source func(ctx context.Context, s scope.Scope) (*settingsv1.Settings, error)
 
 // Resolver layers settings for a scope, keeping each scope's stored layers for a short while.

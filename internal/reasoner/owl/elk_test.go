@@ -1,6 +1,6 @@
 // The reader and the reasoner against ELK, the reasoner that the Gene Ontology is released with, on a whole published
 // ontology. It needs Java, so it runs only where ARGUS_TEST_ELK names elk.jar and ARGUS_TEST_ONTOLOGY a file in
-// RDF/XML. The jar is in elk-distribution-cli on Maven Central; go.owl is at http://purl.obolibrary.org/obo/go.owl.
+// RDF/XML. The jar is in elk-distribution-cli on Maven Central, go.owl is at http://purl.obolibrary.org/obo/go.owl.
 
 package owl
 
@@ -56,7 +56,7 @@ func expression(e *reasonerv1.ClassExpr) string {
 	return ""
 }
 
-// axiom writes a statement in functional syntax; empty for the kinds of statements that ELK does not know.
+// axiom writes a statement in functional syntax, empty for the kinds of statements that ELK does not know.
 func axiom(st *reasonerv1.Statement) string {
 	switch a := st.GetAxiom().(type) {
 	case *reasonerv1.Statement_SubClassOf:

@@ -31,7 +31,7 @@ var (
 	ReadNew     = []string{"uploads", "all", "none"}
 )
 
-// Validate reports every problem with the set fields of st, joined; nil settings are valid.
+// Validate reports every problem with the set fields of st, joined, nil settings are valid.
 func Validate(st *settingsv1.Settings) error {
 	if st == nil {
 		return nil

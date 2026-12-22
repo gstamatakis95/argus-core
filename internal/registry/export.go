@@ -1,4 +1,4 @@
-// Export formats (the port of export.py). The internal model is typed records; OWL 2, SHACL, JSON Schema, LinkML
+// Export formats (the port of export.py). The internal model is typed records. OWL 2, SHACL, JSON Schema, LinkML
 // and JSON are views of it. Formats that need the knowledge or alignment domains go through the Extras port.
 
 package registry
@@ -21,9 +21,9 @@ import (
 const ALIGN = "https://argus.example/align#"
 
 // reviewHelp says what each review state means.
-var reviewHelp = [][2]string{{"UNREVIEWED", "made by an agent; nobody has looked at it"},
+var reviewHelp = [][2]string{{"UNREVIEWED", "made by an agent, nobody has looked at it"},
 	{"REVIEWED", "created or changed by a person"}, {"ACCEPTED", "confirmed unchanged by a person"},
-	{"REJECTED", "rejected by a person; kept for audit"}}
+	{"REJECTED", "rejected by a person, kept for audit"}}
 
 // xsdOf maps a data property's range to its XSD datatype.
 var xsdOf = map[string]string{"string": "string", "enum": "string", "number": "decimal", "integer": "integer",

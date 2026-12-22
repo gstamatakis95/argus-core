@@ -16,7 +16,7 @@ var migrationFiles embed.FS
 // DBSchema is the Postgres schema of the review domain.
 const DBSchema = "review"
 
-// Migrations returns the review schema's SQL migrations; the store's own come first.
+// Migrations returns the review schema's SQL migrations. The store's own come first.
 func Migrations() fs.FS {
 	sub, err := fs.Sub(migrationFiles, "migrations")
 	if err != nil {

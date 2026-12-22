@@ -258,3 +258,44 @@ func TestSameValueAddsNoVersion(t *testing.T) {
 		t.Errorf("the correction moved the start from %v to %v", vs[0]["valid_from"], vs[1]["valid_from"])
 	}
 }
+
+// TestNoLowerKeyAppearsAfterSettled appends to a serial table outside any group while readers note its highest key, and
+// checks that no row with a lower key comes later.
+func TestNoLowerKeyAppearsAfterSettled(t *testing.T) {
+	s, ctx := open(t)
+	var writers sync.WaitGroup
+	for range 6 {
+		writers.Go(func() {
+			for range 40 {
+				if _, err := s.Insert(ctx, log, store.Row{"what": "x"}); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	done := make(chan struct{})
+	go func() { writers.Wait(); close(done) }()
+	seen := map[int64]int{}
+	for open := true; open; {
+		select {
+		case <-done:
+			open = false
+		default:
+		}
+		err := s.Settled(ctx, func(ctx context.Context) error {
+			rows, err := s.Rows(ctx, log, store.Query{Order: []expr.Order{expr.Asc("seq")}})
+			if len(rows) > 0 {
+				seen[store.Int(rows[len(rows)-1], "seq")] = len(rows)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for key, then := range seen {
+		if n := must(s.Count(ctx, log, expr.Le("seq", key))); n != then {
+			t.Errorf("%d rows up to key %d, %d when it was read", n, key, then)
+		}
+	}
+}

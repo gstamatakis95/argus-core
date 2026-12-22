@@ -1,0 +1,23 @@
+document:
+  dsl: '1.1.0'
+  namespace: default
+  name: ownership-change
+  version: '1.0.0'
+  title: Tell the team when a service gets a new owner
+  summary: Waits five minutes in case the change is taken back, then posts a message.
+schedule:
+  on:
+    one:
+      with:
+        type: argus.fact.replaced
+        class: Service
+        property: ownedBy
+input: { from: '${ .[0] }' }
+do:
+  - pause:
+      wait: PT5M
+  - tell:
+      call: slack-post:1.0.0@default
+      with:
+        channel: '#ops'
+        text: ${ "\(.subject.name) moved from \(.before.value.name) to \(.after.value.name)" }

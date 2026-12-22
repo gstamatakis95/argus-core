@@ -84,7 +84,7 @@ func (Capability) EnumDescriptor() ([]byte, []int) {
 	return file_argus_llmgateway_v1_llmgateway_proto_rawDescGZIP(), []int{0}
 }
 
-// CallContext says who calls and why; it drives routing, budgets, the ledger and telemetry tags.
+// CallContext says who calls and why, it drives routing, budgets, the ledger and telemetry tags.
 type CallContext struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`

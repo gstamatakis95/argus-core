@@ -1,5 +1,5 @@
 // Package search is the port for a search index. Core projects its rows into documents, keeps an index current with
-// the version log and asks it to rank candidates; what stores the documents is behind Index: memory in core,
+// the version log and asks it to rank candidates. What stores the documents is behind Index: memory in core,
 // OpenSearch on the platform. An index never decides who may see a document: every call names the scope, and an
 // adapter must confine reads, writes and counts to it.
 package search
@@ -36,7 +36,7 @@ func HasVector(kind string) bool {
 // Query is one ranking request against one kind. A candidate must be live (an active entity, a live fact, an active
 // schema element, a passage or document that is not superseded), match every filter, hold at When,
 // be one of IDs when they are given, and touch Near when it is given: an entity in it, or a fact with an end in it.
-// Vectors asks for the documents' vectors with them; an index may leave them out otherwise.
+// Vectors asks for the documents' vectors with them. An index may leave them out otherwise.
 type Query struct {
 	Kind    string
 	Text    string
@@ -50,7 +50,7 @@ type Query struct {
 	Vectors bool
 }
 
-// Wants tells whether a method ("bm25" or "vector") is asked for; every method is when none is named.
+// Wants tells whether a method ("bm25" or "vector") is asked for. Every method is when none is named.
 func (q Query) Wants(method string) bool {
 	for _, m := range q.Methods {
 		if m == method {

@@ -13,13 +13,23 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 )
 
-// tx is one transaction. It undoes its writes when it fails.
+// tx is one transaction. It undoes its writes when it fails. As in Postgres, a write that broke a key leaves it
+// broken: every later step fails, and so does the commit.
 type tx struct {
-	d     *DB
-	scope scope.Scope
-	ses   *session
-	wrote bool
-	undo  []func()
+	d      *DB
+	scope  scope.Scope
+	ses    *session
+	wrote  bool
+	undo   []func()
+	broken error
+}
+
+// fail marks the transaction broken when a write broke a key, and returns the error.
+func (x *tx) fail(err error) error {
+	if errors.Is(err, db.ErrDuplicate) {
+		x.broken = fmt.Errorf("the transaction failed before: %w", err)
+	}
+	return err
 }
 
 // write takes the write lock, once per transaction.
@@ -66,6 +76,9 @@ func (x *tx) put(t *table, at int, r db.Row) {
 
 // Select returns the rows that match a query.
 func (x *tx) Select(_ context.Context, t *db.Table, q db.Query) ([]db.Row, error) {
+	if x.broken != nil {
+		return nil, x.broken
+	}
 	where, err := db.CanonExpr(t, q.Where)
 	if err != nil {
 		return nil, err
@@ -109,6 +122,9 @@ func project(t *db.Table, r db.Row, cols []string) db.Row {
 // Aggregate computes aggregates per combination of the by columns.
 func (x *tx) Aggregate(_ context.Context, t *db.Table, where expr.Expr, by []string, aggs ...db.Agg) ([]db.Group,
 	error) {
+	if x.broken != nil {
+		return nil, x.broken
+	}
 	where, err := db.CanonExpr(t, where)
 	if err != nil {
 		return nil, err
@@ -185,13 +201,16 @@ func (x *tx) add(t *db.Table, tb *table, cols []string, r db.Row) (db.Row, error
 
 // Insert writes rows and returns them as stored.
 func (x *tx) Insert(_ context.Context, t *db.Table, cols []string, rows []db.Row) ([]db.Row, error) {
+	if x.broken != nil {
+		return nil, x.broken
+	}
 	x.write()
 	tb := x.d.table(x.scope, t)
 	out := make([]db.Row, len(rows))
 	for i, r := range rows {
 		row, err := x.add(t, tb, cols, r)
 		if err != nil {
-			return nil, fmt.Errorf("insert into %s: %w", t.Name, err)
+			return nil, x.fail(fmt.Errorf("insert into %s: %w", t.Name, err))
 		}
 		out[i] = clone(row)
 	}
@@ -200,6 +219,9 @@ func (x *tx) Insert(_ context.Context, t *db.Table, cols []string, rows []db.Row
 
 // InsertNew writes the rows that break no unique set.
 func (x *tx) InsertNew(_ context.Context, t *db.Table, cols []string, rows []db.Row) (int, error) {
+	if x.broken != nil {
+		return 0, x.broken
+	}
 	x.write()
 	tb := x.d.table(x.scope, t)
 	n := 0
@@ -216,6 +238,9 @@ func (x *tx) InsertNew(_ context.Context, t *db.Table, cols []string, rows []db.
 
 // change sets values on the matching rows and hands each changed row to fn.
 func (x *tx) change(t *db.Table, where expr.Expr, vals db.Row, fn func(db.Row)) (int, error) {
+	if x.broken != nil {
+		return 0, x.broken
+	}
 	where, err := db.CanonExpr(t, where)
 	if err != nil {
 		return 0, err
@@ -238,7 +263,7 @@ func (x *tx) change(t *db.Table, where expr.Expr, vals db.Row, fn func(db.Row)) 
 			row[k] = v
 		}
 		if c := tb.clash(row, i); c != nil {
-			return 0, fmt.Errorf("update %s: %w (%s)", t.Name, db.ErrDuplicate, strings.Join(c, ", "))
+			return 0, x.fail(fmt.Errorf("update %s: %w (%s)", t.Name, db.ErrDuplicate, strings.Join(c, ", ")))
 		}
 		x.put(tb, i, row)
 		if fn != nil {
@@ -262,6 +287,9 @@ func (x *tx) Set(_ context.Context, t *db.Table, where expr.Expr, vals db.Row) (
 
 // Delete removes the matching rows and returns their keys.
 func (x *tx) Delete(_ context.Context, t *db.Table, where expr.Expr) ([]string, error) {
+	if x.broken != nil {
+		return nil, x.broken
+	}
 	where, err := db.CanonExpr(t, where)
 	if err != nil {
 		return nil, err
@@ -279,6 +307,9 @@ func (x *tx) Delete(_ context.Context, t *db.Table, where expr.Expr) ([]string, 
 // Lock waits until no other transaction is writing and keeps them out until this one ends. One lock serves every
 // name, shared or not, since writers take turns anyway.
 func (x *tx) Lock(context.Context, string, bool) error {
+	if x.broken != nil {
+		return x.broken
+	}
 	x.write()
 	return nil
 }

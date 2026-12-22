@@ -267,7 +267,7 @@ export function GraphView({ query, graph }) {
   const facet = d ? d.facets.class : [];
   const filtered = q.class_id || q.property_id || q.review || q.conf || q.flagged || q.hide;
   return html`<div class="graphpage">
-    <div class="page-head"><div><h1>Graph</h1><p class="lede">The entities the agents found and the facts that link them. Click a node or a link to read what is behind it; double-click a node to bring in its neighbours.</p></div>
+    <div class="page-head"><div><h1>Graph</h1><p class="lede">The entities the agents found and the facts that link them. Click a node or a link to read what is behind it, double-click a node to bring in its neighbours.</p></div>
       <span class="grow"></span><${SavedViews} view="graph" query=${q}/></div>
     <div class="toolbar">
       <span style="width:220px"><${EntityPicker} value=${null} placeholder="Find an entity to focus on" onPick=${e => e && set({ focus: e.id, hide: "" })}/></span>

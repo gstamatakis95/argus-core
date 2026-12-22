@@ -47,9 +47,10 @@ func (s *Store) InsertMany(ctx context.Context, t *Table, rows []Row) error {
 	})
 }
 
-// txFor is the transaction a write to a table needs: under the write lock when it appends versions.
+// txFor is the transaction a write to a table needs: under the write lock when it appends versions, or rows that are
+// followed by their serial key, so that inside Settled no lower key is still to come.
 func (s *Store) txFor(t *Table) func(context.Context, func(context.Context, db.Tx) error) error {
-	if t.Versioned() {
+	if t.Versioned() || t.Serial {
 		return s.writing
 	}
 	return s.tx
@@ -116,7 +117,7 @@ func (s *Store) effectiveDay(t *Table, effective string, vals Row) (string, erro
 		return "", err
 	}
 	if e > bitemporal.Today() {
-		return "", fmt.Errorf("an effective date in the future is not supported for rows; state it as a fact " +
+		return "", fmt.Errorf("an effective date in the future is not supported for rows, state it as a fact " +
 			"with valid_from")
 	}
 	if _, ok := vals["valid_from"]; t.Has("valid_from") && !ok {
@@ -125,7 +126,7 @@ func (s *Store) effectiveDay(t *Table, effective string, vals Row) (string, erro
 	return e, nil
 }
 
-// Delete removes the matching rows from current belief; their versions stay, closed on the transaction axis.
+// Delete removes the matching rows from current belief, their versions stay, closed on the transaction axis.
 func (s *Store) Delete(ctx context.Context, t *Table, where expr.Expr) (int, error) {
 	if err := writable(ctx); err != nil {
 		return 0, err

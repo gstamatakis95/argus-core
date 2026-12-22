@@ -1,4 +1,4 @@
-// The access actions of BenchService: listing and reports are workspace.read; a run, which takes minutes of the
+// The access actions of BenchService: listing and reports are workspace.read. A run, which takes minutes of the
 // server, is settings.manage.
 
 package public
