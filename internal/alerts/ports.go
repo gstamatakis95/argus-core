@@ -66,9 +66,8 @@ func memberOf(ctx context.Context, t Team, name string) (*Member, error) {
 	if err != nil {
 		return nil, err
 	}
-	want := strings.ToLower(strings.TrimSpace(name))
 	for _, m := range ms {
-		if strings.ToLower(m.Name) == want {
+		if textutil.SameName(m.Name, name) {
 			return &m, nil
 		}
 	}

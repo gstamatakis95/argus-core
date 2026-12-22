@@ -5,9 +5,11 @@ package alerts
 
 import (
 	"context"
+	"strings"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
@@ -29,8 +31,8 @@ func WithMember(ctx context.Context, name string, in scope.Scope) context.Contex
 	return context.WithValue(ctx, memberKey{}, signedMember{name, in})
 }
 
-// signedIn is the person who signed in, and false when the caller is a machine or nobody was checked. A member of one
-// namespace's team is nobody in another's, where the same name may be somebody else.
+// signedIn is the person who signed in as the team has them, and false when the caller is a machine or nobody was
+// checked. A member of one namespace's team is nobody in another's, where the same name may be somebody else.
 func (a *Alerts) signedIn(ctx context.Context) (string, bool, error) {
 	if m, ok := ctx.Value(memberKey{}).(signedMember); ok {
 		if m.in != a.st.Scope() {
@@ -39,29 +41,19 @@ func (a *Alerts) signedIn(ctx context.Context) (string, bool, error) {
 		return m.name, true, nil
 	}
 	if p, ok := access.PrincipalOf(ctx); ok && p.IsPerson() {
-		return p.Subject, true, nil
+		me, err := a.Person(ctx, strings.TrimSpace(p.Subject))
+		return me, true, err
 	}
 	return "", false, nil
 }
 
-// Own is the name of the person me as the team has it. It refuses a named person who is somebody else, however the
-// name is written, and a me without a name.
-func (a *Alerts) Own(ctx context.Context, me, named string) (string, error) {
-	own, err := a.Person(ctx, me)
-	if err != nil {
-		return "", err
+// OwnOnly refuses a person who signed in and names somebody else, and one whose own name is not known. A named that is
+// empty names nobody.
+func OwnOnly(own, named string) error {
+	if strings.TrimSpace(own) == "" || strings.TrimSpace(named) != "" && !textutil.SameName(own, named) {
+		return forbidden(ownOnly)
 	}
-	if own == "" {
-		return "", forbidden(ownOnly)
-	}
-	if named == "" {
-		return own, nil
-	}
-	other, err := a.Person(ctx, named)
-	if err == nil && other != own {
-		err = forbidden(ownOnly)
-	}
-	return own, err
+	return nil
 }
 
 // who is the person a call is for when nobody signed in: the one it names, else the caller, else "reviewer".
@@ -86,7 +78,7 @@ func (h *Handler) caller(ctx context.Context, sc *commonv1.Scope, named string) 
 		return nil, "", codeOf(err)
 	}
 	if ok {
-		me, err = a.Own(ctx, me, named)
+		err = OwnOnly(me, named)
 	} else {
 		me, err = a.Person(ctx, who(ctx, named))
 	}

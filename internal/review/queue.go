@@ -15,6 +15,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
 
 // QueueItem is one item of the work queue.
@@ -67,7 +68,7 @@ type queueBuild struct {
 func (b *queueBuild) add(it *QueueItem, cls string, u, impact, risk float64) {
 	who, owner := b.assigned[it.ID], b.own[cls]
 	me := strings.TrimSpace(b.q.Actor)
-	if b.q.Scope == "mine" && (me == "" || !strings.EqualFold(me, who) && !strings.EqualFold(me, owner)) {
+	if b.q.Scope == "mine" && (me == "" || !textutil.SameName(me, who) && !textutil.SameName(me, owner)) {
 		return
 	}
 	if b.q.Scope == "unassigned" && who != "" {

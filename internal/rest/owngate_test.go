@@ -164,6 +164,60 @@ func TestAHostNamesThePerson(t *testing.T) {
 	l.want(code == http.StatusUnauthorized, "nobody signed in: %d %v", code, out)
 }
 
+// elsewhere is a host whose callers are of another tenant.
+type elsewhere struct{}
+
+// Authenticate names a person of the tenant other.
+func (elsewhere) Authenticate(context.Context, http.Header) (access.Principal, error) {
+	return access.Principal{Subject: "Vera", Kind: "user", Tenant: "other"}, nil
+}
+
+// TestAPersonOfAnotherTenant asks for the alerts of a member who has the same name.
+func TestAPersonOfAnotherTenant(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	l.team()
+	g := New(d, nil)
+	g.Auth = elsewhere{}
+	srv.Config.Handler = g
+	code, out := l.as("Vera", "GET", "/ui/team/alerts", "")
+	l.want(code == http.StatusForbidden, "%d %v", code, out)
+}
+
+// TestNamesThatDifferByADot signs in two people whose names are one in lower case, and adds a third who would be found
+// under the name of the first.
+func TestNamesThatDifferByADot(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	rv, err := d.R(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokens := map[string]string{}
+	for _, name := range []string{"Ilker", "\u0130lker"} {
+		row, err := rv.AddMember(context.Background(), name, "curator", "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		tokens[name] = store.Str(row, "token")
+	}
+	if _, err := rv.AddMember(context.Background(), " ILKER ", "admin", "", ""); err == nil {
+		t.Error("one name was given twice")
+	}
+	t.Setenv("ARGUS_ACCESS", "members")
+	days := map[string]float64{"Ilker": 11, "\u0130lker": 12}
+	for name, n := range days {
+		code, out := l.signed(tokens[name], name, "PUT", "/ui/team/alerts/prefs", fmt.Sprintf(`{"soon_days": %v}`, n))
+		l.want(code == http.StatusOK, "%s: %d %v", name, code, out)
+	}
+	for name, n := range days {
+		_, out := l.signed(tokens[name], "", "GET", "/ui/team/alerts/prefs", "")
+		l.want(out["soon_days"] == n, "%s has the preferences %v", name, out)
+		_, me := l.signed(tokens[name], "", "GET", "/ui/team/me", "")
+		l.want(me["name"] == name, "%s is taken for %v", name, me["name"])
+	}
+}
+
 // TestNobodySignsInOnOneMachine reads and changes as whoever the request names, as people choose who they are.
 func TestNobodySignsInOnOneMachine(t *testing.T) {
 	l := loaded(t)

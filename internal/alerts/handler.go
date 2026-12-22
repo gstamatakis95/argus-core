@@ -49,18 +49,27 @@ func codeOf(err error) error {
 
 // bind returns the domain for the request's scope, else the call's, else its own.
 func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (*Alerts, error) {
-	s, ok := scope.From(ctx)
-	if sc.GetTenant() != "" || sc.GetNamespace() != "" {
-		var err error
-		if s, err = scope.New(sc.GetTenant(), sc.GetNamespace()); err != nil {
-			return nil, connect.NewError(connect.CodeInvalidArgument, err)
-		}
-		ok = true
+	ctx, err := within(ctx, sc)
+	if err != nil {
+		return nil, err
 	}
+	s, ok := scope.From(ctx)
 	if !ok {
 		return h.A, nil
 	}
 	return h.A.For(ctx, s)
+}
+
+// within returns the context of a call with the scope its message names, when it names one.
+func within(ctx context.Context, sc *commonv1.Scope) (context.Context, error) {
+	if sc.GetTenant() == "" && sc.GetNamespace() == "" {
+		return ctx, nil
+	}
+	s, err := scope.New(sc.GetTenant(), sc.GetNamespace())
+	if err != nil {
+		return ctx, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	return scope.With(ctx, s), nil
 }
 
 // readerKey marks the context of a caller who may not change the graph.
@@ -266,9 +275,14 @@ func snoozeDays(m *alertsv1.SetStateRequest) int {
 	return 1
 }
 
-// Stream sends the caller's alerts as they are raised, looking for changes every StreamPoll, until the call ends.
+// Stream sends the caller's alerts as they are raised, looking for changes every StreamPoll, until the call ends. The
+// interceptor binds the scope of a message only for calls with one message, so the stream does it for the team.
 func (h *Handler) Stream(ctx context.Context, r *connect.Request[alertsv1.StreamRequest],
 	st *connect.ServerStream[alertsv1.Alert]) error {
+	ctx, err := within(ctx, r.Msg.GetScope())
+	if err != nil {
+		return err
+	}
 	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
 	if err != nil {
 		return err

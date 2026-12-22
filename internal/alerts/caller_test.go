@@ -6,6 +6,7 @@ package alerts
 import (
 	"context"
 	"net/http"
+	"sync"
 	"testing"
 	"time"
 
@@ -144,4 +145,54 @@ func TestAMemberOfAnotherNamespace(t *testing.T) {
 		t.Fatal(err)
 	}
 	eq(t, "another namespace", connect.CodeOf(list("other")), connect.CodePermissionDenied)
+}
+
+// TestWhoIsWhoWithoutASpaceOrADot tells people apart whose names differ by a dot, and refuses a name of spaces.
+func TestWhoIsWhoWithoutASpaceOrADot(t *testing.T) {
+	w, _ := watched(t)
+	w.team.AddMember("\u0130lker", "viewer").AddMember("Ilker", "viewer")
+	eq(t, "one name", must(w.al.Person(w.ctx, "ILKER")), "Ilker")
+	eq(t, "the other", must(w.al.Person(w.ctx, " \u0130LKER")), "\u0130lker")
+	c := clientOf(t, w, always{Subject: "ilker", Kind: "user"})
+	eq(t, "another letter", codeOfCall(c.GetPrefs, &alertsv1.GetPrefsRequest{MemberId: "\u0130lker"}),
+		connect.CodePermissionDenied)
+	blank := clientOf(t, w, always{Subject: " \t", Kind: "user"})
+	eq(t, "spaces", codeOfCall(blank.GetPrefs, &alertsv1.GetPrefsRequest{}), connect.CodePermissionDenied)
+}
+
+// placedTeam is a team that notes in which scopes it is asked who is on it.
+type placedTeam struct {
+	*MemTeam
+	asked sync.Map
+}
+
+// Members notes the scope of the context.
+func (p *placedTeam) Members(ctx context.Context) ([]Member, error) {
+	s, _ := scope.From(ctx)
+	p.asked.Store(s, true)
+	return p.MemTeam.Members(ctx)
+}
+
+// TestAStreamAsksTheTeamOfItsScope streams a namespace that only the message names.
+func TestAStreamAsksTheTeamOfItsScope(t *testing.T) {
+	w := baseWorld(t)
+	team := &placedTeam{MemTeam: w.team}
+	w.al.team = team
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	st, err := client(t, w).Stream(ctx, connect.NewRequest(&alertsv1.StreamRequest{MemberId: "George",
+		Scope: &commonv1.Scope{Namespace: "other"}}))
+	if err == nil {
+		st.Receive()
+		_ = st.Close()
+	}
+	n := 0
+	team.asked.Range(func(s, _ any) bool {
+		n++
+		eq(t, "asked in", s, any(scope.Scope{Tenant: scope.DefaultTenant, Namespace: "other"}))
+		return true
+	})
+	if n == 0 {
+		t.Fatal("the team was not asked")
+	}
 }
