@@ -1,5 +1,5 @@
 // The benchmarks, how each is run, and the runner that writes the scores. Splits: "dev" is a benchmark's tuning
-// split and may be run as often as needed; "test" is the reported split, run once per frozen configuration.
+// split and may be run as often as needed. "test" is the reported split, run once per frozen configuration.
 
 package public
 

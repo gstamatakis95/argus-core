@@ -117,7 +117,7 @@ func CheckLocks(log []store.Row) []Violation {
 	return v
 }
 
-// CheckSHACL validates the instance graph against the exported shapes; each violation names its focus node and
+// CheckSHACL validates the instance graph against the exported shapes, each violation names its focus node and
 // "path: message".
 func CheckSHACL(data *rdf.Graph, o *Ontology) []Violation {
 	rep := ValidateSHACL(data, ToSHACL(o))

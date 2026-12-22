@@ -289,7 +289,7 @@ func touches(op map[string]any, id string, keys ...string) bool {
 	return false
 }
 
-// elementEvidence is the evidence of the op that proposed an element; it also sets the view's proposal.
+// elementEvidence is the evidence of the op that proposed an element. It also sets the view's proposal.
 func (w *wb) elementEvidence(eid string, view map[string]any) ([]any, error) {
 	ops, err := w.regRows(registry.ChangeOps, nil, expr.Asc("changeset_id"), expr.Asc("idx"))
 	if err != nil {

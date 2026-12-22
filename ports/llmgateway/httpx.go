@@ -37,7 +37,7 @@ func (h HTTP) PostJSON(ctx context.Context, path string, in, out any) error {
 }
 
 // PostStream sends in as JSON to path and returns the answer's body for the caller to read as a stream (server-sent
-// events, JSON lines). Errors are as for PostJSON; the caller closes the body.
+// events, JSON lines). Errors are as for PostJSON, the caller closes the body.
 func (h HTTP) PostStream(ctx context.Context, path string, in any) (io.ReadCloser, error) {
 	return h.post(ctx, path, in)
 }

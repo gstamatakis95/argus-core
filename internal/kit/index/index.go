@@ -138,7 +138,7 @@ func (l *Local) Remove(_ context.Context, s scope.Scope, kind string, ids []stri
 	return nil
 }
 
-// Replace makes a kind hold exactly docs; readers see the old documents or the new ones, never a mix.
+// Replace makes a kind hold exactly docs. Readers see the old documents or the new ones, never a mix.
 func (l *Local) Replace(_ context.Context, s scope.Scope, kind string, docs []Doc) error {
 	k := newKindIndex()
 	for _, d := range docs {
@@ -357,7 +357,7 @@ func (k *kindIndex) cosine(cand []string, qv []float32, size int) ([]string, map
 	return topN(sims, size, 0.15, true), sims
 }
 
-// topN is the ids with the highest scores, ties by id; with floor, only those above it (after the cut).
+// topN is the ids with the highest scores, ties by id, with floor, only those above it (after the cut).
 func topN(scores map[string]float64, size int, floor float64, useFloor bool) []string {
 	ids := make([]string, 0, len(scores))
 	for id := range scores {

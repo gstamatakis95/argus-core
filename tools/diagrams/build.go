@@ -5,7 +5,7 @@ import "github.com/gstamatakis95/argus-core/tools/draw"
 
 // domains is the map of the code: what is in front, what does the work, and what everything stands on.
 func domains() *canvas {
-	c := draw.New(960, 712, "The parts of core")
+	c := draw.New(960, 790, "The parts of core")
 	c.Box(30, 30, 285, 60, draw.Plain, "Workbench", "the web UI")
 	c.Box(338, 30, 285, 60, draw.Plain, "REST and gRPC", "for programs")
 	c.Box(645, 30, 285, 60, draw.Plain, "MCP", "for agents")
@@ -21,8 +21,9 @@ func domains() *canvas {
 		{"Build the graph", draw.Agent, [][2]string{
 			{"extraction", "learn, then extract"}, {"knowledge", "entities and facts"}}},
 		{"Look after it", draw.People, [][2]string{
-			{"registry", "the ontology"}, {"review", "verdicts and teams"}, {"alerts", "who should know"},
-			{"answertests", "right answers"}}},
+			{"registry", "the ontology"}, {"review", "verdicts and teams"}, {"answertests", "right answers"}}},
+		{"React to it", draw.People, [][2]string{
+			{"alerts", "who should know"}, {"rules", "what should happen next"}}},
 		{"Use it", draw.Plain, [][2]string{
 			{"search", "words and vectors"}, {"ask", "cited answers"}, {"reasoner", "what follows"},
 			{"align", "standards"}}},
@@ -102,7 +103,7 @@ func jobs() *canvas {
 // swapping lists what sits behind an interface and what can be plugged into it.
 func swapping() *canvas {
 	c := draw.New(960, 686, "Every part that touches the outside is behind an interface")
-	c.Text(196, 54, draw.Heading, "On a server")
+	c.Text(196, 54, draw.Heading, "With argus-platform")
 	c.Text(446, 54, draw.Heading, "On your laptop")
 	c.Text(696, 54, draw.Heading, "Your own")
 	for i, r := range [][4]string{

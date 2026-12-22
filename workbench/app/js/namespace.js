@@ -1,6 +1,6 @@
 // Namespace picker: one tenant can keep several knowledge graphs apart (each with its own ontology, sources, review
 // and history). The choice is a cookie, so every request of this browser, downloads and exports included, goes to the
-// chosen namespace. On the hosted service the tenant comes from sign-in; here it is always the default one. A namespace
+// chosen namespace. On the hosted service the tenant comes from sign-in. Here it is always the default one. A namespace
 // can be cloned from here, as it is now or as it was known at earlier moments, one clone per moment.
 import { html, useState, useEffect, useRef, api, toast, timeView, plural, Modal } from "./ui.js";
 

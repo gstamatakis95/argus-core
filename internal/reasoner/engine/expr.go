@@ -1,4 +1,4 @@
-// Class expressions to concepts. A named class is its own concept; anything else gets a fresh concept defined by
+// Class expressions to concepts. A named class is its own concept. Anything else gets a fresh concept defined by
 // axioms in the direction the position needs, so the rules only ever see named concepts.
 
 package engine

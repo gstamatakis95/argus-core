@@ -66,11 +66,40 @@ linters:
         knowledge-layer:
           list-mode: lax
           files:
-            - "**/internal/{knowledge,extraction,registry,review,search,ask,alerts,align,reasoner}/*.go"
-            - "**/internal/{knowledge,extraction,registry,review,search,ask,alerts,align,reasoner}/**/*.go"
+            - "**/internal/{knowledge,extraction,registry,review,search,ask,alerts,align,reasoner,rules}/*.go"
+            - "**/internal/{knowledge,extraction,registry,review,search,ask,alerts,align,reasoner,rules}/**/*.go"
           deny:
             - pkg: github.com/gstamatakis95/argus-core/internal/ingest
               desc: documents are read through ports/documents, so that another store can take the place of this one
+        rules-layer:
+          list-mode: lax
+          files:
+            - "**/internal/rules/*.go"
+            - "**/internal/rules/**/*.go"
+            - "**/internal/kit/flow/*.go"
+          deny:
+            - pkg: github.com/gstamatakis95/argus-core/internal/knowledge
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/rest joins them
+            - pkg: github.com/gstamatakis95/argus-core/internal/extraction
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/rest joins them
+            - pkg: github.com/gstamatakis95/argus-core/internal/registry
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/rest joins them
+            - pkg: github.com/gstamatakis95/argus-core/internal/review
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/rest joins them
+            - pkg: github.com/gstamatakis95/argus-core/internal/search
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/rest joins them
+            - pkg: github.com/gstamatakis95/argus-core/internal/ask
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/rest joins them
+            - pkg: github.com/gstamatakis95/argus-core/internal/alerts
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/rest joins them
+            - pkg: github.com/gstamatakis95/argus-core/internal/align
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/rest joins them
+            - pkg: github.com/gstamatakis95/argus-core/internal/reasoner
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/rest joins them
+            - pkg: github.com/gstamatakis95/argus-core/internal/llmgateway
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/rest joins them
+            - pkg: github.com/gstamatakis95/argus-core/internal/rest
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/rest joins them
     cyclop:
       max-complexity: 15
     gocyclo:

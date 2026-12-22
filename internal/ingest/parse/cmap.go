@@ -1,5 +1,5 @@
 // ToUnicode CMaps. pypdf prefers a font's ToUnicode map over its encoding whenever there is one, and so does this
-// reader; the codespace ranges also say how many bytes each character code takes, which the glyph widths need.
+// reader. The codespace ranges also say how many bytes each character code takes, which the glyph widths need.
 
 package parse
 
@@ -121,7 +121,7 @@ func (m *toUnicode) lookup(code string) (string, bool) {
 	return "", false
 }
 
-// decode splits raw into codes and maps each to text; codes the map lacks fall back to the font's encoding.
+// decode splits raw into codes and maps each to text, codes the map lacks fall back to the font's encoding.
 func (m *toUnicode) decode(raw string, fallback int, enc pdf.TextEncoding) (string, []int) {
 	var text []byte
 	var codes []int

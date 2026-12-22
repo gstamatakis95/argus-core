@@ -2,7 +2,7 @@
 // It reads text with classic pattern families (capitalised-name detection, determiner and apposition typing,
 // Hearst and genus definitions, entity-connector-entity open relations, possessive and prepositional attributes,
 // table structure, cue-word assertion status, and recency coreference). It is the offline baseline and the CI
-// backend; the model backend implements the same contract with prompts.
+// backend, the model backend implements the same contract with prompts.
 
 package extraction
 

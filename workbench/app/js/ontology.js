@@ -264,7 +264,7 @@ export function OntologyView({ id, query, graph }) {
           <span><svg width="30" height="10"><path d="M1 5H24" stroke="var(--ink-2)"/><path d="M23 2L29 5L23 8z" fill="var(--ink-2)"/></svg>relation</span>
           <span class="st UNREVIEWED"><${Glyph} status="UNREVIEWED"/>unreviewed</span><span class="st REVIEWED"><${Glyph} status="REVIEWED"/>reviewed</span><span class="st ACCEPTED"><${Glyph} status="ACCEPTED"/>accepted</span></div></div>
       <div class="inspector">${id ? html`<${Inspector} g=${g} id=${id} readonly=${!!version} key=${id + version}/>`
-        : html`<div class="empty" style="padding:8px 0"><b>Nothing selected</b>Pick a class in the outline or on the map. Arrows with a hollow head mean “is a kind of”; the others are relations between classes.</div>`}</div>
+        : html`<div class="empty" style="padding:8px 0"><b>Nothing selected</b>Pick a class in the outline or on the map. Arrows with a hollow head mean “is a kind of”. The others are relations between classes.</div>`}</div>
     </div>`}
     ${adding && html`<${AddClass} g=${g} onClose=${() => setAdding(false)}/>`}
   </div>`;

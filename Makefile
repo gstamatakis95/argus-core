@@ -25,7 +25,7 @@ ARGS ?=
 # Algorithms to compare, separated by spaces: make bench ALGO="resolution=:merge_name=0.8 resolution=:merge_name=0.9"
 ALGO ?=
 BUDGET ?= 1
-PROSE = docs README.md AGENTS.md benchmarks/README.md
+PROSE = .
 BENCH = go run ./benchmarks --db "$(DB)" --note "$(NOTE)" $(addprefix --algo ,$(ALGO))
 
 # The checking tools, at the versions every machine uses. They go to .argus/bin, again whenever this file changes.

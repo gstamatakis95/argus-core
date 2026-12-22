@@ -237,9 +237,9 @@ func missing(id string) string {
 	where, _, ok := strings.Cut(id, ":")
 	switch {
 	case ok && where == "registry":
-		return id + " is read from the ontology; change it there"
+		return id + " is read from the ontology, change it there"
 	case ok && (where == "entity" || where == "fact"):
-		return id + " is read from the knowledge graph; change it there"
+		return id + " is read from the knowledge graph, change it there"
 	case ok:
 		return id + " is always there"
 	}

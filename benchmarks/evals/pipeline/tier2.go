@@ -474,7 +474,7 @@ func (t *tier2) grounding() M {
 		"unjudged_facts_unaligned_property": len(t.unjudged),
 		"note": "exact on synthetic gold (span entailment is known) for facts whose property aligns to gold; " +
 			"facts of " +
-			"unaligned properties are counted in T1 and T2 precision, not here; production uses an NLI or LLM judge"}
+			"unaligned properties are counted in T1 and T2 precision, not here, production uses an NLI or LLM judge"}
 }
 
 // confidence is calibration and what is available at once, flagged or held.

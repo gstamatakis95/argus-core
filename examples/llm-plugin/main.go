@@ -1,7 +1,7 @@
 // Command llm-plugin is an example out-of-process LLM provider written in Go. It serves
 // argus.llmgateway.v1.ProviderService with internal/llmgateway.ServeProvider: generate repeats the last user message
 // (streamed word by word), embed uses the hashing embedder and decide picks the option that shares the most words
-// with the input. Replace the three methods with calls to a real upstream; the server, the capability list and the
+// with the input. Replace the three methods with calls to a real upstream. The server, the capability list and the
 // error codes come from ProviderServer.
 package main
 
@@ -25,7 +25,7 @@ type echo struct {
 	emb *textutil.HashEmbedder
 }
 
-// Info names the provider; the capabilities are found from the methods it implements.
+// Info names the provider. The capabilities are found from the methods it implements.
 func (e echo) Info() *gatewayv1.ProviderInfo {
 	return &gatewayv1.ProviderInfo{Name: "echo", Version: "0.1.0", Models: []string{"echo-1"}}
 }

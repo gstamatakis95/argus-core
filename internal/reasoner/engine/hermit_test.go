@@ -71,7 +71,7 @@ func owlAxiom(st *reasonerv1.Statement) string {
 	return ""
 }
 
-// counterexample is the class of the things that would show a statement false; it is empty exactly when the statement
+// counterexample is the class of the things that would show a statement false. It is empty exactly when the statement
 // follows. Statements it cannot be written for give "".
 func counterexample(st *reasonerv1.Statement) string {
 	and := func(a, b string) string { return "ObjectIntersectionOf(" + a + " ObjectComplementOf(" + b + "))" }
@@ -177,7 +177,7 @@ func empties(t *testing.T, jar, doc string) map[int]bool {
 	return got
 }
 
-// TestAgainstHermiT asks both reasoners the same questions. What follows for this one must follow for HermiT; the
+// TestAgainstHermiT asks both reasoners the same questions. What follows for this one must follow for HermiT. The
 // other way round, the share it misses (it is not complete for all of OWL) must stay small.
 func TestAgainstHermiT(t *testing.T) {
 	jar := os.Getenv("ARGUS_TEST_HERMIT")

@@ -163,7 +163,7 @@ func (h *Handler) Decide(ctx context.Context, req *connect.Request[reviewv1.Deci
 	return reply(out, err)
 }
 
-// Tag tags targets; each succeeds or fails on its own.
+// Tag tags targets. Each succeeds or fails on its own.
 func (h *Handler) Tag(ctx context.Context, req *connect.Request[reviewv1.TagRequest]) (
 	*connect.Response[reviewv1.TagResponse], error) {
 	m := req.Msg
@@ -315,7 +315,7 @@ func (h *Handler) ListComments(ctx context.Context, req *connect.Request[reviewv
 	return reply(out, err)
 }
 
-// Propose opens a schema change proposal; registry_statements are the ops as JSON.
+// Propose opens a schema change proposal, registry_statements are the ops as JSON.
 func (h *Handler) Propose(ctx context.Context, req *connect.Request[reviewv1.ProposeRequest]) (
 	*connect.Response[reviewv1.Proposal], error) {
 	m := req.Msg

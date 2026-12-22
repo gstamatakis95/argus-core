@@ -26,13 +26,13 @@ type M = map[string]any
 // PipelineVersion is the pinned version of the pipeline under evaluation.
 const PipelineVersion = "ccl-0.1.0"
 
-// Gate is one release gate of docs/02-evaluation-criteria.md.
+// Gate is one release gate of docs/archive/02-evaluation-criteria.md.
 type Gate struct {
 	Name, Tier, Kind, Key, Op string
 	Threshold                 any
 }
 
-// Gates are the release gates; thresholds are that document's starting guesses.
+// Gates are the release gates. Thresholds are that document's starting guesses.
 var Gates = []Gate{
 	{"T3 violations, end-to-end", "T3", "hard", "violations_e2e", "<=", 0},
 	{"T3 violations, gold-schema", "T3", "hard", "violations_gold_schema", "<=", 0},
@@ -61,7 +61,7 @@ var Gates = []Gate{
 var HeadlineRegression = []string{"class_f1_fuzzy", "taxonomic_f1", "relation_f1_typed", "cq_coverage",
 	"triple_f1_gold_schema", "b_cubed_f1", "nil_precision"}
 
-// path reads a nested value by keys; nil when any step is missing.
+// path reads a nested value by keys, nil when any step is missing.
 func path(v any, keys ...string) any {
 	for _, k := range keys {
 		m, ok := v.(M)
@@ -136,7 +136,7 @@ func passes(op string, a, b float64) bool {
 	return a < b
 }
 
-// EvaluateGates checks every gate against the inputs; a missing value neither passes nor fails.
+// EvaluateGates checks every gate against the inputs. A missing value neither passes nor fails.
 func EvaluateGates(inputs M) []M {
 	out := []M{}
 	for _, g := range Gates {
@@ -439,7 +439,7 @@ func SummaryMarkdown(res M) string {
 	if s["hard_gates_passed"] != true {
 		hard = "FAIL"
 	}
-	head := fmt.Sprintf("### %v / %v / %v\n\n%v of %v gates pass; hard gates %s.", res["domain"], res["split"],
+	head := fmt.Sprintf("### %v / %v / %v\n\n%v of %v gates pass, hard gates %s.", res["domain"], res["split"],
 		path(res, "pins", "backend"), s["gates_passed"], s["gates_total"], hard)
 	if f, _ := s["failed"].([]any); len(f) > 0 {
 		names := make([]string, len(f))

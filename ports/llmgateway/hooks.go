@@ -1,4 +1,4 @@
-// The hook chain. A hook implements any of the four hook interfaces; the service calls them in registration order.
+// The hook chain. A hook implements any of the four hook interfaces, the service calls them in registration order.
 
 package llmgateway
 
@@ -25,7 +25,7 @@ type Call struct {
 	Err        error
 }
 
-// Hook is anything in the chain; it implements one or more of the interfaces below.
+// Hook is anything in the chain, it implements one or more of the interfaces below.
 type Hook interface {
 	Name() string
 }

@@ -1,6 +1,6 @@
 // Merging near-duplicate facts (the port of dedupe.py). The same fact reaches the store more than once: two sources
 // word a value differently, an entity merge leaves two rows with the same subject, relation and object, or a value
-// differs by a typo. Each group folds into one surviving fact that keeps every source; the others stay with status
+// differs by a typo. Each group folds into one surviving fact that keeps every source. The others stay with status
 // merged and merged_into set, and every step is a version.
 
 package knowledge
@@ -84,7 +84,7 @@ func (p NearParams) near(k1, k2 string) bool {
 	return !strings.ContainsAny(k1+k2, "0123456789") && edit1(k1, k2)
 }
 
-// FindDuplicates returns the groups of near-duplicate facts, survivor first; with entity ids, only facts that
+// FindDuplicates returns the groups of near-duplicate facts, survivor first, with entity ids, only facts that
 // touch them.
 func (k *Knowledge) FindDuplicates(ctx context.Context, entityIDs []string) ([][]store.Row, error) {
 	w := expr.In("status", dedupeLive...)
@@ -225,7 +225,7 @@ type FactMerge struct {
 	EvidenceMoved int      `json:"evidence_moved"`
 }
 
-// MergeFacts folds losers into the survivor, keeping the provenance of all of them; nil when nothing was folded.
+// MergeFacts folds losers into the survivor, keeping the provenance of all of them, nil when nothing was folded.
 func (k *Knowledge) MergeFacts(ctx context.Context, survivorID string, loserIDs []string,
 	reason string) (*FactMerge, error) {
 	sv, err := k.get(ctx, Assertions, survivorID)

@@ -19,7 +19,7 @@ import (
 // WatchPoll is how often Watch looks for new changes.
 var WatchPoll = 500 * time.Millisecond
 
-// MergeCandidates scores the pairs of entities that may be the same, best first. Resolution reads no model;
+// MergeCandidates scores the pairs of entities that may be the same, best first. Resolution reads no model.
 // models are accepted for the request's shape.
 func (h *Handler) MergeCandidates(ctx context.Context, r *connect.Request[knowledgev1.MergeCandidatesRequest]) (
 	*connect.Response[knowledgev1.MergeCandidatesResponse], error) {
@@ -72,7 +72,7 @@ func (h *Handler) Merge(ctx context.Context, r *connect.Request[knowledgev1.Merg
 		Survivor: c.entity(res.Survivor), FactsMoved: int32(res.FactsMoved)}), nil
 }
 
-// UndoMerge takes a merge back; the survivor returned is the entity that came back.
+// UndoMerge takes a merge back. The survivor returned is the entity that came back.
 func (h *Handler) UndoMerge(ctx context.Context, r *connect.Request[knowledgev1.UndoMergeRequest]) (
 	*connect.Response[knowledgev1.MergeResponse], error) {
 	k, err := h.bind(ctx, r.Msg.GetScope())
@@ -164,7 +164,7 @@ func (k *Knowledge) listContradictions(ctx context.Context, p *commonv1.PageRequ
 	return out, nil
 }
 
-// Duplicates lists the groups of near-duplicate facts, survivor first. The pass reads no model; models are
+// Duplicates lists the groups of near-duplicate facts, survivor first. The pass reads no model, models are
 // accepted for the request's shape. Every group's score is 1: its facts have the same or a near-identical value.
 func (h *Handler) Duplicates(ctx context.Context, r *connect.Request[knowledgev1.DuplicatesRequest]) (
 	*connect.Response[knowledgev1.DuplicatesResponse], error) {

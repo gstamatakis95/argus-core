@@ -10,7 +10,7 @@ import (
 	port "github.com/gstamatakis95/argus-core/ports/search"
 )
 
-// msOf reads a time as the log writes it (a day, or an instant) as epoch milliseconds; false when it is not one.
+// msOf reads a time as the log writes it (a day, or an instant) as epoch milliseconds, false when it is not one.
 func msOf(v string) (int64, bool) {
 	s := strings.TrimSpace(v)
 	switch len(s) {
@@ -29,7 +29,7 @@ func msOf(v string) (int64, bool) {
 	return 0, false
 }
 
-// Span is a half-open [from, to) as a range value; a missing bound is open, and an interval that opens and closes
+// Span is a half-open [from, to) as a range value. A missing bound is open, and an interval that opens and closes
 // inside one millisecond is stored as that millisecond.
 func Span(from, to any) map[string]any {
 	a, b := port.ISO(from), port.ISO(to)

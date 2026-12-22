@@ -92,7 +92,7 @@ func (r *reader) near() string {
 	return fmt.Sprintf("%q", string(rest[:min(len(rest), 15)]))
 }
 
-// word reads a keyword; folded ignores its case. The keyword must end where a name would.
+// word reads a keyword, folded ignores its case. The keyword must end where a name would.
 func (r *reader) word(w string, folded bool) bool {
 	if len(r.s)-r.i < len(w) {
 		return false
@@ -198,7 +198,7 @@ func (r *reader) subject() (Term, error) {
 	return r.iri()
 }
 
-// predicates reads "p o, o ; p o" about a subject.
+// predicates reads `p o, o ; p o` about a subject.
 func (r *reader) predicates(s Term) error {
 	for {
 		r.space()

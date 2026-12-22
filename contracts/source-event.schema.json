@@ -79,7 +79,7 @@
 			"format": "date-time"
 		},
 		"sha1": {
-			"description": "Base-36 SHA-1 of the head revision's content; null when the stream does not carry it (recentchange).",
+			"description": "Base-36 SHA-1 of the head revision's content, null when the stream does not carry it (recentchange).",
 			"type": [
 				"string",
 				"null"
@@ -120,7 +120,7 @@
 			"minLength": 1
 		},
 		"first_rev_id": {
-			"description": "First revision of the burst; equals rev_id for a burst of one.",
+			"description": "First revision of the burst, equals rev_id for a burst of one.",
 			"type": [
 				"integer",
 				"null"

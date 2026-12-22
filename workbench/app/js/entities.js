@@ -162,6 +162,7 @@ export function EntityView({ id, graph }) {
             ${e.documents.slice(0, 12).map(d => html`<a class="row" style="padding:5px 0;border-bottom:1px solid var(--line-2)" href=${href("sources", d.id, { entity: e.id })}>
               <span class="grow name" style="font-weight:500">${d.title}</span><span class="dim small num">${d.mentions}×</span></a>`)}
             ${e.documents.length > 12 && html`<p class="help" style="margin-top:6px">and ${e.documents.length - 12} more</p>`}</section>
+          <section><h3>Automations</h3><a class="link" href=${href("automations", null, { tab: "why", entity: e.id })}>Which rules started for this, and why not the others</a></section>
           <${AgentActions} entityId=${e.id}/>
           ${e.merged_from.length > 0 && html`<section><h3>Merged in</h3><p class="dim">${e.merged_from.map(m => m.name).join(", ")}</p></section>`}
           <section><h3>History</h3><div class="feed">${e.history.slice(0, 12).map(h => html`<div><time>${when(h.at)}</time><span><span class=${h.author_kind === "human" ? "human-dot" : "agent-dot"}></span>${h.text} <span class="faint">by ${h.author}</span></span></div>`)}</div></section>

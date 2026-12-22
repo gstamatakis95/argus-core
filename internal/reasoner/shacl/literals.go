@@ -33,7 +33,7 @@ var kinds = map[string]kind{"": text, rdf.XSD + "string": text, rdf.XSD + "decim
 	rdf.XSD + "double": float, rdf.XSD + "boolean": truth, rdf.XSD + "dateTime": moment,
 	rdf.XSD + "dateTimeStamp": moment, rdf.XSD + "date": day, rdf.XSD + "time": clock}
 
-// ranges gives the lowest and highest value of the whole-number datatypes; empty means no limit.
+// ranges gives the lowest and highest value of the whole-number datatypes. Empty means no limit.
 var ranges = map[string][2]string{"integer": {}, "long": {"-9223372036854775808", "9223372036854775807"},
 	"int": {"-2147483648", "2147483647"}, "short": {"-32768", "32767"}, "byte": {"-128", "127"},
 	"nonNegativeInteger": {"0", ""}, "positiveInteger": {"1", ""}, "nonPositiveInteger": {"", "0"},

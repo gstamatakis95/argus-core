@@ -1,5 +1,5 @@
 // The port of tests/test_alerts.py: who is told what when a fact is contradicted, ends, or changes on something
-// they watch. Dated calls are written one at a time and the knowledge passes run after each; no model call.
+// they watch. Dated calls are written one at a time and the knowledge passes run after each, no model call.
 
 package alerts
 
@@ -92,7 +92,7 @@ func TestScopeNarrowsAWatch(t *testing.T) {
 }
 
 // TestDeniedFactRetiredUnlessConfirmed: nobody stands behind a denied fact, so it ends and the watcher and the
-// class owner are told; a confirmed one is not ended, its reviewer is asked.
+// class owner are told. A confirmed one is not ended, its reviewer is asked.
 func TestDeniedFactRetiredUnlessConfirmed(t *testing.T) {
 	w := baseWorld(t)
 	w.say(dayN(-20), stmt{s: "Globex", p: "uses", o: "Bulk Export"})

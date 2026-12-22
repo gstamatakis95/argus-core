@@ -28,7 +28,7 @@ func spec(model, effort string, maxTokens int32) *commonv1.ModelSpec {
 	return &commonv1.ModelSpec{Model: model, Effort: effort, MaxTokens: maxTokens}
 }
 
-// Defaults are the built-in settings per step; "default" covers any step not listed.
+// Defaults are the built-in settings per step. "default" covers any step not listed.
 var Defaults = map[string]*commonv1.ModelSpec{
 	"default":       spec(fast, "low", 4000),
 	"extract":       spec(fast, "medium", 16000),
@@ -47,10 +47,12 @@ var Defaults = map[string]*commonv1.ModelSpec{
 	"answer":        spec(fast, "low", 4000),
 	"grade":         spec(strong, "low", 4000),
 	"rerank":        spec(fast, "low", 2000),
+	"ask_model":     spec(fast, "low", 2000),
+	"investigate":   spec(strong, "medium", 6000),
 }
 
 // ScopeModels returns the settings a scope adds for a step (the tenant's, the namespace's and the request's
-// settings overrides, already layered), or nil; internal/kit/settings installs one.
+// settings overrides, already layered), or nil, internal/kit/settings installs one.
 type ScopeModels func(ctx context.Context, s scope.Scope, step string) *commonv1.ModelSpec
 
 var (

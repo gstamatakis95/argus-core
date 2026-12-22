@@ -20,8 +20,8 @@ service SettingsService {
   rpc History(HistoryRequest) returns (HistoryResponse);
 }
 
-// LLM: off turns every model step off (text, vector and graph search and the rule-based passes remain);
-// disabled_steps turns single steps off; models picks models for all steps or per step.
+// LLM: off turns every model step off (text, vector and graph search and the rule-based passes remain),
+// disabled_steps turns single steps off, models picks models for all steps or per step.
 message LLM {
   optional bool off = 1;
   repeated string disabled_steps = 2;
@@ -49,7 +49,7 @@ message Knowledge {
   optional string summaries = 3;
 }
 
-// Search: the recipe is a named, typed recipe registered in code; the rest tune it for this namespace.
+// Search: the recipe is a named, typed recipe registered in code, the rest tune it for this namespace.
 message Search {
   optional string recipe = 1;
   optional string embedder = 2;
@@ -110,7 +110,7 @@ message GetResponse {
   argus.common.v1.Author updated_by = 3;
 }
 
-// Put replaces the namespace's stored settings; with merge, only the set fields change.
+// Put replaces the namespace's stored settings. With merge, only the set fields change.
 message PutRequest {
   argus.common.v1.Scope scope = 1;
   Settings settings = 2;

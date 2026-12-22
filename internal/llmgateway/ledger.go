@@ -1,5 +1,5 @@
 // The spend ledger behind the budget hook and the Spend call: in memory for a single process, or in the database so a
-// cap holds across runs and processes, as the Python ledger file did. Spend is kept per scope; a run id of ""
+// cap holds across runs and processes, as the Python ledger file did. Spend is kept per scope. A run id of ""
 // means all of the scope's spend.
 
 package llmgateway
@@ -24,7 +24,7 @@ const Schema = "llm"
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
-// Migrations returns the domain's SQL migrations; apply store.Migrations() with them, for scope_wall.
+// Migrations returns the domain's SQL migrations, apply store.Migrations() with them, for scope_wall.
 func Migrations() fs.FS {
 	sub, err := fs.Sub(migrationFiles, "migrations")
 	if err != nil {

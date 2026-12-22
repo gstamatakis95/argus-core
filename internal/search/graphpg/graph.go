@@ -144,7 +144,7 @@ const edgesAt = `SELECT id, data->>'subject_id' AS a, data->>'object_id' AS b FR
     AND data->>'subject_id' <> data->>'object_id'`
 
 // walkSQL is the recursive walk over the edges, at most $6 hops and $7 edges out of each node, never back onto
-// its own path; the outer limit stops the recursion early on a dense graph.
+// its own path. The outer limit stops the recursion early on a dense graph.
 const walkSQL = `WITH RECURSIVE e AS (%s),
 walk(node, depth, path, nodes, anchor) AS (
   SELECT x, 0, ARRAY[]::text[], ARRAY[x], x FROM unnest($5::text[]) AS x

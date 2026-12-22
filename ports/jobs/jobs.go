@@ -1,5 +1,5 @@
 // Package jobs is the work queue as code outside core uses it: a store with leases, retries,
-// dedupe keys and fair claiming across tenants. A producer files a job in a scope; a worker runs the
+// dedupe keys and fair claiming across tenants. A producer files a job in a scope. A worker runs the
 // handler of its kind. Bytes never sit in a job: it names a blob. Operators' calls (Get, Requeue, Stats) are not
 // bound to a scope, so a caller that acts for a tenant must pass the verified tenant.
 package jobs
@@ -33,7 +33,7 @@ type Outcome = jobs.Outcome
 // Stat is how many jobs are in a state and the age of the oldest.
 type Stat = jobs.Stat
 
-// Handler runs one job and may return a result to keep with it; the context carries the job's scope.
+// Handler runs one job and may return a result to keep with it. The context carries the job's scope.
 type Handler = jobs.Handler
 
 // The states of a job.
@@ -105,7 +105,7 @@ func (q *Queue) SetBlob(ctx context.Context, tenant string, id int64, key string
 	return q.st.SetBlob(ctx, tenant, id, key)
 }
 
-// MarkReady releases a waiting job of a tenant once its upload is confirmed; doing it twice is fine.
+// MarkReady releases a waiting job of a tenant once its upload is confirmed. Doing it twice is fine.
 func (q *Queue) MarkReady(ctx context.Context, tenant string, id int64) (Job, error) {
 	if err := q.st.MarkReady(ctx, tenant, id); err != nil {
 		return Job{}, err
@@ -128,7 +128,7 @@ func (q *Queue) Requeue(ctx context.Context, ids []int64, kind string) (int64, e
 	return q.st.Requeue(ctx, ids, kind)
 }
 
-// Stats counts the jobs per state; every state is present.
+// Stats counts the jobs per state. Every state is present.
 func (q *Queue) Stats(ctx context.Context) (map[State]Stat, error) {
 	out, err := q.st.Stats(ctx)
 	if err != nil {
@@ -143,7 +143,7 @@ func (q *Queue) Stats(ctx context.Context) (map[State]Stat, error) {
 }
 
 // Reap returns expired leases to the queue, gives up on uploads that never completed within waitingTTL and deletes
-// done jobs older than keepDone; it says how many jobs it touched.
+// done jobs older than keepDone. It says how many jobs it touched.
 func (q *Queue) Reap(ctx context.Context, waitingTTL, keepDone time.Duration) (int, error) {
 	return q.st.Reap(ctx, waitingTTL, keepDone)
 }

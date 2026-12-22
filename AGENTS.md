@@ -8,14 +8,14 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 | --- | --- |
 | `cmd/argus/` | The binary: `serve`, `demo`, `mcp`, `migrate`, `reap` and `version` |
 | `server/` | Core as a library: every domain behind one `http.Handler`. argus-platform builds its binary from it |
-| `ports/` | The public seams a host plugs into: access, blob, documents, jobs, llmgateway, scope, search, telemetry |
+| `ports/` | The public seams a host plugs into: access, blob, documents, jobs, llmgateway, scope, search, secrets, telemetry |
 | `proto/`, `gen/` | One protobuf package per domain, `argus.<domain>.v1`, and the code generated from it (`buf generate`) |
-| `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, llmgateway, settings, namespaces, answertests |
+| `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, llmgateway, settings, namespaces, answertests, rules |
 | `internal/rest/` | The REST routes the workbench uses, over the domains |
 | `internal/algo/` | The registry of swappable algorithms and their parameters |
 | `internal/kit/` | What every domain builds on: the database and queue interfaces with their Postgres and in-memory adapters, the bitemporal store, scope, migrations, settings, RPC, the job queue |
 | `workbench/app/` | The workbench UI: plain ES modules, Preact with htm, vendored, no build step, built into the binary |
-| `tests/ui/` | The 15 browser suites (`tools/ui-suites.sh`) |
+| `tests/ui/` | The 16 browser suites (`tools/ui-suites.sh`) |
 | `contracts/` | The UI's OpenAPI, the agent tools, the source event schema, and `conformance/`, golden HTTP cases |
 | `benchmarks/` | Everything that scores Argus: `evals/` (the gold-set, knowledge, temporal, review-order and alignment suites), `public/` (public benchmarks), `replay/` (kept model answers), `gold/` (gold sets), `results/` (committed results) |
 | `data/samples/` | Sample files for the upload screens |
@@ -27,6 +27,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 - **Domains talk through their services.** A domain reads another's data only through that domain's service, never its tables.
 - **Two layers.** `internal/ingest` stores documents, their text and passages and searches them (`internal/kit/docsearch`), and knows nothing of facts or models. Everything above reads documents through `ports/documents` only, so another document store can take its place. The linter refuses imports across the line in either direction.
 - **Algorithms are chosen by name.** Each step that finds or maintains facts is a stage in `internal/algo` with one interface. Code that runs a step builds it from its stage, never from a constructor, and a new algorithm or parameter gets its row in [docs/algorithms.md](docs/algorithms.md).
+- **Rules stand apart.** `internal/rules` keeps and runs the rules on graph changes. It reaches the graph only through `rules.Graph` and the world only through `action.Action`, and the linter refuses any other domain there. `internal/kit/flow` reads, checks and runs the files and knows no database and no network. A new action is one Go value in `internal/rules/builtin`, see [docs/automations.md](docs/automations.md#add-an-action).
 - **Core never imports the platform**, and the platform imports only `server`, `ports/*` and `workbench`.
 - **Every table carries `tenant` and `namespace`**, part of every primary key and unique constraint, with row-level security. Tables change only through a new goose migration in the domain's `migrations/`.
 - **No LISTEN/NOTIFY and no Postgres triggers**, ever (`tools/gostyle` refuses both). Code that must react to a write is called by the code that writes. Another process finds the work with a cheap indexed read, as `jobs.Store.Due` does.
@@ -48,7 +49,7 @@ GitHub Actions is for one short check per pull request. Everything heavy runs on
 | --- | --- | --- | --- |
 | `make bench` | while you work | the quick benchmarks, in seconds ([benchmarks/README.md](benchmarks/README.md)) | Go |
 | `make check` | before every push | generated code, lint, docs, the tests in memory, the quick benchmarks | Go |
-| `make full` | once, on the latest `main`, before you merge | `make check`, then every test on Postgres with the race detector, every benchmark, the 15 browser suites | also Docker, psql, Node, Playwright (`NODE_PATH`), bash 4 or later |
+| `make full` | once, on the latest `main`, before you merge | `make check`, then every test on Postgres with the race detector, every benchmark, the browser suites | also Docker, psql, Node, Playwright (`NODE_PATH`), bash 4 or later |
 
 - **Push once, when `make check` passes.** Every push to a pull request starts a run on GitHub, so collect your changes first. Do not use a push to find out whether something works.
 - **Say in the pull request which command passed**, and on which commit of `main`.

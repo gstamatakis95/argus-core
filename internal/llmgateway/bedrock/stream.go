@@ -95,7 +95,7 @@ func (f *folder) delta(i int32, d types.ContentBlockDelta) error {
 	return nil
 }
 
-// close ends a block; a finished tool use is kept and passed on.
+// close ends a block. A finished tool use is kept and passed on.
 func (f *folder) close(i int32) error {
 	t, ok := f.tools[i]
 	if !ok {

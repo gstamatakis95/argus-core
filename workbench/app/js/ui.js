@@ -21,7 +21,7 @@ export const timeView = {
   set(v) { const t = {}; if (v.valid_at) t.valid_at = v.valid_at; if (v.tx_at) t.tx_at = v.tx_at;
     sessionStorage.setItem("argus.time", JSON.stringify(t)); bus.emit("time"); bus.emit("changed"); },
 };
-const PRESENT_ONLY = /^\/(ui\/team|ui\/uploads|ui\/namespaces|temporal\/(diff|axes|check|history|plane|film)|app\/)/;
+const PRESENT_ONLY = /^\/(ui\/team|ui\/uploads|ui\/namespaces|ui\/automations|temporal\/(diff|axes|check|history|plane|film)|app\/)/;
 
 export async function api(path, { method = "GET", body, params, force } = {}) {
   let url = path;
@@ -113,7 +113,7 @@ export function useRoute() {
   return r;
 }
 
-// Load data for a view; reloads when deps change or after any write.
+// Load data for a view, reloads when deps change or after any write.
 export function useData(fn, deps) {
   const [state, set] = useState({ data: null, error: null, loading: true });
   const seq = useRef(0);

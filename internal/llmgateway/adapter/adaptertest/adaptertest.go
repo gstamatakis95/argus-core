@@ -37,7 +37,7 @@ func Dig(v any, path string) (any, bool) {
 	return v, true
 }
 
-// Expect fails the test for every path whose value is not the wanted one; numbers compare as float64.
+// Expect fails the test for every path whose value is not the wanted one, numbers compare as float64.
 func Expect(t *testing.T, body any, want map[string]any) {
 	t.Helper()
 	for path, w := range want {

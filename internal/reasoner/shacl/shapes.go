@@ -98,7 +98,7 @@ func beyondCore(g *rdf.Graph) error {
 	}
 	for _, t := range g.Triples() {
 		if t.P == sh("entailment") {
-			return problem("sh:entailment is not supported; what the ontology says is always taken into account")
+			return problem("sh:entailment is not supported, what the ontology says is always taken into account")
 		}
 	}
 	return nil
@@ -170,7 +170,7 @@ func (p *parser) one(id rdf.Term, param string) (*rdf.Term, error) {
 	return &got[0], nil
 }
 
-// flag reads a parameter that is true or false; false when it is not there.
+// flag reads a parameter that is true or false, false when it is not there.
 func (p *parser) flag(id rdf.Term, param string) (bool, error) {
 	t, err := p.one(id, param)
 	if t == nil || err != nil {

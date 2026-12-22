@@ -86,7 +86,7 @@ func TestResolverCachesUntilForget(t *testing.T) {
 	}
 }
 
-// TestLLMFreeNamespace turns models off for a namespace, checks every step is off and the guard refuses a call;
+// TestLLMFreeNamespace turns models off for a namespace, checks every step is off and the guard refuses a call.
 // a request can turn one step back on only by turning models on.
 func TestLLMFreeNamespace(t *testing.T) {
 	prev := Current()

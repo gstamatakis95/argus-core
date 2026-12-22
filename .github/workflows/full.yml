@@ -3,7 +3,7 @@
 #   gh workflow run full.yml --ref <branch>
 #
 # It runs what `make check` runs, then every test on Postgres with the race detector, every benchmark against the
-# committed results, and the 15 browser suites. Actions are pinned to SHAs.
+# committed results, and the browser suites. Actions are pinned to SHAs.
 name: full
 on:
   workflow_dispatch:

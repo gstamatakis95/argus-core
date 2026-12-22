@@ -1,7 +1,7 @@
 // Text2KGBench, DBpedia-WebNLG part (Mihindukulasooriya et al., ISWC 2023): ontology-driven triple extraction from
 // sentences, 19 small ontologies with complete gold triples per sentence. Licence: benchmark CC BY 4.0, its WebNLG
 // source CC BY-NC-SA 4.0. Scored as in the benchmark: triples compared as normalised strings, P, R and F1 per
-// sentence averaged per ontology, then over ontologies; plus ontology conformance and argument hallucination.
+// sentence averaged per ontology, then over ontologies, plus ontology conformance and argument hallucination.
 
 package public
 
@@ -36,7 +36,7 @@ var Text2KGOntologies = func() []string {
 }()
 
 // Text2KGSchema is one ontology of the benchmark. Domain and range are advisory there (a "city" may be given as a
-// string), so any argument is allowed; two relations with one normal label are one relation to the service.
+// string), so any argument is allowed. Two relations with one normal label are one relation to the service.
 func Text2KGSchema(ctx context.Context, ont string) (*Schema, error) {
 	var o struct {
 		Concepts []struct {
@@ -143,7 +143,7 @@ var (
 // tkey is a triple compared as normalised strings.
 type tkey [3]string
 
-// tripleKey is a triple's key; relaxed compares a date object by its year.
+// tripleKey is a triple's key, relaxed compares a date object by its year.
 func tripleKey(s, r, o string, relaxed bool) tkey {
 	if relaxed {
 		if m := anyYear.FindStringSubmatch(o); m != nil && dateLike.MatchString(strings.TrimSpace(o)) {
