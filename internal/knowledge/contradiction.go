@@ -111,8 +111,7 @@ func truncate(s string, n int) string {
 
 type contradictions struct {
 	k       *Knowledge
-	models  *commonv1.Models
-	mode    string
+	judge   Contradictor
 	author  string
 	o       Ontology
 	ents    map[string]store.Row
@@ -124,11 +123,17 @@ type contradictions struct {
 
 // Contradictions runs the pass in the configured mode; models choose the model when it runs in model mode.
 func (k *Knowledge) Contradictions(ctx context.Context, models *commonv1.Models) (map[string]int, error) {
-	c := &contradictions{k: k, models: models, mode: k.modesFor(ctx).Contradiction, author: "contradiction",
-		closed: map[string]bool{}, stats: map[string]int{}}
-	if c.mode == "off" {
-		return c.stats, nil
+	mode := k.modesFor(ctx).Contradiction
+	if mode == "off" {
+		return map[string]int{}, nil
 	}
+	judge, err := Contradictors.Build(ModelInput{Judge: k.judge, Models: models},
+		k.choice(ctx, Contradictors.Name(), mode, "contradict", "rules"), nil)
+	if err != nil {
+		return nil, err
+	}
+	c := &contradictions{k: k, judge: judge, author: "contradiction", closed: map[string]bool{},
+		stats: map[string]int{}}
 	live, err := c.load(ctx)
 	if err != nil {
 		return nil, err
@@ -340,14 +345,17 @@ func (c *contradictions) replacement(ctx context.Context, newF, oldF store.Row, 
 	if nv != "" && ov != "" && nv < ov {
 		return nil
 	}
-	verdict, conf, wording, err := c.judge(ctx, cards[nid], cards[oid])
-	if err != nil || verdict != "contradicts" {
+	v, err := c.judge.Judge(ctx, cards[nid], cards[oid])
+	if v.ModelCalls > 0 {
+		c.stats["model_calls"] += v.ModelCalls
+	}
+	if err != nil || !v.Ended {
 		return err
 	}
 	if nv != "" && ov != "" && nv > ov {
-		return c.apply(ctx, newF, oldF, "replacement", wording, conf)
+		return c.apply(ctx, newF, oldF, "replacement", v.Wording, v.Confidence)
 	}
-	return c.ask(ctx, newF, oldF, "replacement", wording, conf, "")
+	return c.ask(ctx, newF, oldF, "replacement", v.Wording, v.Confidence, "")
 }
 
 // cards builds the judge's view of each fact of a group.
@@ -381,30 +389,6 @@ func (c *contradictions) cards(ctx context.Context, g []store.Row) (map[string]F
 			Value: names[0], Names: names, Date: store.Str(a, "valid_from"), Quotes: quotes}
 	}
 	return out, nil
-}
-
-// judge decides with the rules, and in model mode asks the model about pairs whose wording signals a change.
-func (c *contradictions) judge(ctx context.Context, newF, oldF FactCard) (string, float64, string, error) {
-	v, conf, wording := RuleContradicts(newF, oldF)
-	if v == "contradicts" || c.mode != "model" || c.k.judge == nil {
-		return v, conf, wording, nil
-	}
-	cue := false
-	for _, q := range newF.Quotes {
-		cue = cue || anyCue.MatchString(q)
-	}
-	if !cue {
-		return v, conf, wording, nil
-	}
-	c.stats["model_calls"]++
-	mv, mconf, err := c.k.judge.Contradicts(ctx, c.models, newF, oldF)
-	if err != nil {
-		return "", 0, "", err
-	}
-	if mv == "contradicts" && mconf >= 0.7 {
-		return mv, mconf, "model", nil
-	}
-	return "compatible", mconf, "", nil
 }
 
 // apply retires the older fact, unless a person stands behind it.

@@ -67,23 +67,26 @@ func idsOf(rows []*ARow) []string {
 	return out
 }
 
-// strategyWeights are the weights an active ordering uses.
-func strategyWeights(strategy string, w review.Weights) review.Weights {
+// strategyOrder is the review order a strategy uses: the chosen one, or an ablation of its weights.
+func strategyOrder(strategy string, o review.Orderer) review.Orderer {
+	d := review.DefaultWeights()
+	w, ok := o.(review.Weights)
+	if !ok {
+		w = d
+	}
 	switch strategy {
 	case "active_fix":
-		d := review.DefaultWeights()
 		return review.Weights{Fix: w.Fix + w.Learn, Learn: 0, Risk: w.Risk, ImpactFloor: w.ImpactFloor,
 			LearnScale: w.LearnScale, SpotEvery: d.SpotEvery}
 	case "learned_conf":
-		d := review.DefaultWeights()
 		return review.Weights{Fix: 1, Learn: 0, Risk: 0, ImpactFloor: 1, LearnScale: d.LearnScale,
 			SpotEvery: d.SpotEvery}
 	}
-	return w
+	return o
 }
 
 // orderOf is the review order of a strategy over a budget.
-func orderOf(rows []*ARow, strategy string, budget, seed int, w review.Weights) []string {
+func orderOf(rows []*ARow, strategy string, budget, seed int, o review.Orderer) []string {
 	rng := pyrand.NewString(fmt.Sprintf("%s|%d", strategy, seed))
 	byID := map[string]*ARow{}
 	for _, r := range rows {
@@ -112,11 +115,11 @@ func orderOf(rows []*ARow, strategy string, budget, seed int, w review.Weights) 
 		})
 		return idsOf(s)[:min(budget, len(s))]
 	}
-	return activeOrder(rows, byID, budget, strategyWeights(strategy, w))
+	return activeOrder(rows, byID, budget, strategyOrder(strategy, o))
 }
 
 // activeOrder learns from each batch of verdicts, re-scores and takes the next batch.
-func activeOrder(rows []*ARow, byID map[string]*ARow, budget int, w review.Weights) []string {
+func activeOrder(rows []*ARow, byID map[string]*ARow, budget int, o review.Orderer) []string {
 	var order []string
 	done := map[string]bool{}
 	all := idsOf(rows)
@@ -133,7 +136,7 @@ func activeOrder(rows []*ARow, byID map[string]*ARow, budget int, w review.Weigh
 				left = append(left, r.FactRow)
 			}
 		}
-		sc := review.Acquisition(model, left, w, batch)
+		sc := o.Order(model, left, batch)
 		for _, s := range sc[:min(batch, budget-len(order), len(sc))] {
 			order = append(order, s.ID)
 			done[s.ID] = true
@@ -143,8 +146,8 @@ func activeOrder(rows []*ARow, byID map[string]*ARow, budget int, w review.Weigh
 }
 
 // session reviews a budget of facts in a strategy's order and scores what is left.
-func session(rows []*ARow, strategy string, budget, seed int, w review.Weights) sessionOut {
-	order := orderOf(rows, strategy, budget, seed, w)
+func session(rows []*ARow, strategy string, budget, seed int, o review.Orderer) sessionOut {
+	order := orderOf(rows, strategy, budget, seed, o)
 	byID := map[string]*ARow{}
 	for _, r := range rows {
 		byID[r.ID] = r
@@ -214,7 +217,7 @@ func pyRoundHalf(x float64) int {
 }
 
 // runWorld runs every strategy over one world.
-func runWorld(w *AWorld, strategies []string, wts review.Weights, repeats int) M {
+func runWorld(w *AWorld, strategies []string, wts review.Orderer, repeats int) M {
 	rows, n := w.Rows, len(w.Rows)
 	wrong := 0
 	for _, r := range rows {
@@ -447,7 +450,14 @@ func activeGates(summary M) []M {
 
 // RunActive builds every world and runs the experiment, the worlds at the same time.
 func RunActive(ctx context.Context, pe *pipeline.Env, seeds []int, log func(string)) (M, error) {
-	wts := review.DefaultWeights()
+	ctx, err := pe.Choose(ctx)
+	if err != nil {
+		return nil, err
+	}
+	wts, err := review.ChosenOrder(ctx)
+	if err != nil {
+		return nil, err
+	}
 	worlds := make([]M, 2*len(activeDomains)*len(seeds))
 	runs := make([]func() error, 0, len(worlds))
 	for _, noisy := range []bool{false, true} {

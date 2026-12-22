@@ -31,15 +31,14 @@ const (
 
 // Active keeps the learner of one scope in step with the review log.
 type Active struct {
-	mu      sync.Mutex
-	weights Weights
-	sig     string
-	model   *Learner
-	labels  []Labelled
-	known   map[string]bool
-	pool    []FactRow
-	groups  map[string]*[2]int
-	spot    map[string]bool
+	mu     sync.Mutex
+	sig    string
+	model  *Learner
+	labels []Labelled
+	known  map[string]bool
+	pool   []FactRow
+	groups map[string]*[2]int
+	spot   map[string]bool
 }
 
 // active returns the learner of the domain's scope, making it on first use.
@@ -50,7 +49,7 @@ func (r *Review) active() *Active {
 	if a, ok := r.learn.by[k]; ok {
 		return a
 	}
-	a := &Active{weights: r.weights, model: Fit(nil, nil, nil), known: map[string]bool{},
+	a := &Active{model: Fit(nil, nil, nil), known: map[string]bool{},
 		groups: map[string]*[2]int{}, spot: map[string]bool{}}
 	r.learn.by[k] = a
 	return a
@@ -424,8 +423,12 @@ func (a *Active) Rerank(ctx context.Context, r *Review, items []*QueueItem, o *r
 				ClassID: it.classID, Clash: it.clash, Impact: it.Parts["impact"], Risk: it.Parts["risk"]})
 		}
 	}
+	order, err := ChosenOrder(ctx)
+	if err != nil {
+		return nil, err
+	}
 	scored := map[string]Scored{}
-	for _, s := range Acquisition(a.model, rows, a.weights, 40) {
+	for _, s := range order.Order(a.model, rows, 40) {
 		scored[s.ID] = s
 	}
 	labels := map[string]string{}

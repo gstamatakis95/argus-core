@@ -12,6 +12,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 | `proto/`, `gen/` | One protobuf package per domain, `argus.<domain>.v1`, and the code generated from it (`buf generate`) |
 | `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, llmgateway, settings, namespaces |
 | `internal/rest/` | The REST routes the workbench uses, over the domains |
+| `internal/algo/` | The registry of swappable algorithms and their parameters |
 | `internal/kit/` | What every domain builds on: the database and queue interfaces with their Postgres and in-memory adapters, the bitemporal store, scope, migrations, settings, RPC, the job queue |
 | `workbench/app/` | The workbench UI: plain ES modules, Preact with htm, vendored, no build step, built into the binary |
 | `tests/ui/` | The 14 browser suites (`tools/ui-suites.sh`) |
@@ -25,6 +26,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 
 - **Domains talk through their services.** A domain reads another's data only through that domain's service, never its tables.
 - **Two layers.** `internal/ingest` stores documents, their text and passages and searches them (`internal/kit/docsearch`), and knows nothing of facts or models. Everything above reads documents through `ports/documents` only, so another document store can take its place. The linter refuses imports across the line in either direction.
+- **Algorithms are chosen by name.** Each step that finds or maintains facts is a stage in `internal/algo` with one interface. Code that runs a step builds it from its stage, never from a constructor, and a new algorithm or parameter gets its row in [docs/algorithms.md](docs/algorithms.md).
 - **Core never imports the platform**, and the platform imports only `server`, `ports/*` and `workbench`.
 - **Every table carries `tenant` and `namespace`**, part of every primary key and unique constraint, with row-level security. Tables change only through a new goose migration in the domain's `migrations/`.
 - **No LISTEN/NOTIFY and no Postgres triggers**, ever (`tools/gostyle` refuses both). Code that must react to a write is called by the code that writes. Another process finds the work with a cheap indexed read, as `jobs.Store.Due` does.

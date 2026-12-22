@@ -18,7 +18,7 @@ func TestKnowledgeScenarioMatchesPython(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pe.Close()
-	res, err := RunKnowledge(ctx, pe.KnowledgeDB())
+	res, err := RunKnowledge(ctx, pe)
 	if err != nil {
 		t.Fatal(err)
 	}

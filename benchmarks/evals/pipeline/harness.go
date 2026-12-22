@@ -314,7 +314,10 @@ func (h *Harness) stabilityRun(g *Gold, docs []*gold.Document, salt string) (*la
 	if err != nil {
 		return nil, nil, err
 	}
-	d := extraction.NewDiscovery(w.Docs, w.Reg, w.Rv, h.fresh(salt), extraction.DefaultParams())
+	d, err := w.Discovery(h.fresh(salt), extraction.DefaultParams())
+	if err != nil {
+		return nil, nil, err
+	}
 	res, err := d.Run(w.Ctx, docIDs(loc, docs), "", "")
 	if err != nil {
 		return nil, nil, err
@@ -327,7 +330,10 @@ func (h *Harness) stabilityRun(g *Gold, docs []*gold.Document, salt string) (*la
 		return nil, nil, err
 	}
 	c, e := classKeys(o)
-	return &labelSets{classes: c, edges: e}, d.Readings(), nil
+	if x, ok := d.(*extraction.Discovery); ok {
+		return &labelSets{classes: c, edges: e}, x.Readings(), nil
+	}
+	return &labelSets{classes: c, edges: e}, nil, nil
 }
 
 // stabilityOut is one shuffled run and its 85% subsample.

@@ -4,6 +4,8 @@ Argus reaches everything outside itself through an interface. You can change the
 
 ![Seven parts, each with a version for a server, one for your laptop, and a place for your own](diagrams/swapping.svg)
 
+This page is about the parts around Argus. For the steps that find and maintain facts, see [swapping an algorithm](algorithms.md).
+
 The middle column is also what the tests use. They need no server, and nothing has to be mocked by hand.
 
 ## Run without a database

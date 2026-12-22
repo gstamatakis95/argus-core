@@ -605,9 +605,7 @@ func (k *Knowledge) AfterPopulation(ctx context.Context, models *commonv1.Models
 	out := map[string]map[string]int{}
 	var err error
 	if todo["resolution"] && k.modesFor(ctx).Resolution != "off" {
-		p := DefaultResParams()
-		p.AutoMerge = k.modesFor(ctx).Resolution == "auto"
-		if out["resolution"], err = k.NewResolver(p).Run(ctx, ""); err != nil {
+		if out["resolution"], err = k.Resolve(ctx); err != nil {
 			return nil, err
 		}
 	}

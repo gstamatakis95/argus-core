@@ -101,9 +101,8 @@ type Schema interface {
 
 // Options are the seams of a Review; a nil port leaves out what needs it.
 type Options struct {
-	Graph   Graph
-	Schema  Schema
-	Weights *Weights
+	Graph  Graph
+	Schema Schema
 }
 
 // Review is the review domain bound to one scope.
@@ -112,7 +111,6 @@ type Review struct {
 	graph   Graph
 	schema  Schema
 	sources Sources
-	weights Weights
 	learn   *learners
 }
 
@@ -128,11 +126,7 @@ func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Review, erro
 	if err != nil {
 		return nil, err
 	}
-	r := &Review{st: st, graph: o.Graph, schema: o.Schema, weights: DefaultWeights(),
-		learn: &learners{by: map[string]*Active{}}}
-	if o.Weights != nil {
-		r.weights = *o.Weights
-	}
+	r := &Review{st: st, graph: o.Graph, schema: o.Schema, learn: &learners{by: map[string]*Active{}}}
 	return r, nil
 }
 

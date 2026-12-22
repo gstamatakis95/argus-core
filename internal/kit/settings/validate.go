@@ -40,6 +40,9 @@ func Validate(st *settingsv1.Settings) error {
 	errs = append(errs, validateSearch(st.GetSearch())...)
 	errs = append(errs, validateRest(st)...)
 	errs = append(errs, validateKnowledge(st.GetKnowledge())...)
+	if err := choicesOf(st.GetAlgorithms()).Check(); err != nil {
+		errs = append(errs, fmt.Errorf("algorithms: %w", err))
+	}
 	return errors.Join(errs...)
 }
 

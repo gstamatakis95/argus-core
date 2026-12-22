@@ -27,9 +27,10 @@ func (h *Handler) MergeCandidates(ctx context.Context, r *connect.Request[knowle
 	if err != nil {
 		return nil, err
 	}
-	p := DefaultResParams()
-	p.AutoMerge = k.modesFor(ctx).Resolution == "auto"
-	res := k.NewResolver(p)
+	res, err := k.Matcher(ctx)
+	if err != nil {
+		return nil, codeOf(err)
+	}
 	cands, err := res.Candidates(ctx)
 	if err != nil {
 		return nil, codeOf(err)
@@ -213,9 +214,6 @@ func (k *Knowledge) summary(ctx context.Context, eid string, refresh bool, model
 		return nil, notFound(eid)
 	}
 	s := k.NewSummaries(ctx, models)
-	if k.modesFor(ctx).Summaries != "off" {
-		s = s.WithMode(k.modesFor(ctx).Summaries)
-	}
 	row, err := s.Get(ctx, store.Str(e, "id"))
 	if err != nil {
 		return nil, err

@@ -132,8 +132,13 @@ func (r *Review) Overview(ctx context.Context) (map[string]any, error) {
 	if out["taught"], err = r.taught(ctx); err != nil {
 		return nil, err
 	}
-	out["weights"] = map[string]any{"fix": a.weights.Fix, "learn": a.weights.Learn, "risk": a.weights.Risk,
-		"impact_floor": a.weights.ImpactFloor, "learn_scale": a.weights.LearnScale, "spot_every": a.weights.SpotEvery}
+	order, err := ChosenOrder(ctx)
+	if err != nil {
+		return nil, err
+	}
+	w, _ := order.(Weights)
+	out["weights"] = map[string]any{"fix": w.Fix, "learn": w.Learn, "risk": w.Risk,
+		"impact_floor": w.ImpactFloor, "learn_scale": w.LearnScale, "spot_every": w.SpotEvery}
 	return out, nil
 }
 

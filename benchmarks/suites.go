@@ -89,7 +89,7 @@ func goldSuite(domain string) func(context.Context, *job) (M, error) {
 
 // runKnowledge runs the planted scenario.
 func runKnowledge(ctx context.Context, j *job) (M, error) {
-	return evals.RunKnowledge(ctx, j.env.KnowledgeDB())
+	return evals.RunKnowledge(ctx, j.env)
 }
 
 // runAlignment scores the matcher on the labelled set.
