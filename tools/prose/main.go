@@ -1,5 +1,6 @@
 // Command prose keeps the writing plain. It fails when a Markdown text or a code comment holds an em dash or a
-// semicolon. Code itself is not read, and neither is anything between backticks, in a link or in a fenced block.
+// semicolon, or when a link in a Markdown file leads nowhere. Code itself is not read, and neither is anything between
+// backticks or in a fenced block.
 //
 //	go run ./tools/prose .
 package main
@@ -52,18 +53,25 @@ func main() {
 		}
 	}
 	if bad > 0 {
-		fmt.Printf("%d lines to reword: no em dashes, no semicolons\n", bad)
+		fmt.Printf("%d lines to fix: no em dashes, no semicolons, no dead links\n", bad)
 		os.Exit(1)
 	}
 }
 
-// report prints each line of a file that needs rewording and returns how many there are.
+// report prints each line of a file that needs rewording and returns how many it printed.
 func report(path string) int {
 	lines := prose(path)
 	bad := 0
 	for _, l := range lines {
 		if Bad(l.text) {
 			fmt.Printf("%s:%d: %s\n", path, l.number, strings.TrimSpace(l.text))
+			bad++
+		}
+		if filepath.Ext(path) != ".md" {
+			continue
+		}
+		for _, to := range dead(path, l.text) {
+			fmt.Printf("%s:%d: links to %s, which does not exist\n", path, l.number, to)
 			bad++
 		}
 	}

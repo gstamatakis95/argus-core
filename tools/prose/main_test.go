@@ -24,3 +24,11 @@ func TestMarkdown(t *testing.T) {
 		t.Errorf("got %d lines, want 2", len(got))
 	}
 }
+
+// TestDead checks that a missing file is reported and that addresses and anchors are left alone.
+func TestDead(t *testing.T) {
+	got := dead("main.go", "[a](main_test.go) [b](gone.md#x) [c](https://x.org) [d](#top)")
+	if len(got) != 1 || got[0] != "gone.md" {
+		t.Errorf("got %v, want gone.md", got)
+	}
+}
