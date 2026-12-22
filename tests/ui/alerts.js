@@ -124,6 +124,7 @@ const check = (name, ok, detail = "") => { console.log(`${ok ? "ok  " : "FAIL"} 
   check("a new call is read", run.status === "done", JSON.stringify(run).slice(0, 200));
   await page.waitForSelector('.toast:has-text("New alert")', { timeout: 15000 }).catch(() => {});
   check("a toast announces the new alert without a reload", (await count('.toast:has-text("4321")')) === 1);
+  await page.waitForSelector('.alert-strip:has-text("4321")', { timeout: 15000 }).catch(() => {});
   check("the entity page lists it", (await count(".alert-strip")) === 1 && (await page.locator(".alert-strip").innerText()).includes("4321"));
   check("the count went up by one", (await get(A)).counts.open.all === before + 1);
   await snap("05-entity");
