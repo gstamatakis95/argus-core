@@ -16,11 +16,17 @@ import (
 	"github.com/gstamatakis95/argus-core/gen/go/argus/alerts/v1/alertsv1connect"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
-// client serves the domain and returns a client of it.
+// client serves the domain where nobody signs in and returns a client of it.
 func client(t *testing.T, w *world) alertsv1connect.AlertsServiceClient {
-	srv := rpc.NewServer(nil)
+	return clientOf(t, w, nil)
+}
+
+// clientOf serves the domain to the callers an authenticator names and returns a client of it.
+func clientOf(t *testing.T, w *world, auth access.Authenticator) alertsv1connect.AlertsServiceClient {
+	srv := rpc.NewServer(auth)
 	srv.Mount(func(opts ...connect.HandlerOption) (string, http.Handler) {
 		return alertsv1connect.NewAlertsServiceHandler(&Handler{A: w.al}, opts...)
 	})

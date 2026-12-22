@@ -54,7 +54,8 @@ type Options struct {
 	Token string
 	// Scope names the tenant and namespace of a REST or MCP request (LabScope).
 	Scope func(r *http.Request) (search.Scope, error)
-	// Authenticator says who makes an RPC (the local user).
+	// Authenticator says who makes an RPC, or a REST request for alerts, watches or notifications (the local user). A
+	// person reaches only those of the member whose name is their Subject.
 	Authenticator access.Authenticator
 	// Authorizer says whether an RPC is allowed (always).
 	Authorizer access.Authorizer
@@ -119,7 +120,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	rest.Version = s.o.Version
 	gw := rest.New(s.d, s.o.Static)
-	gw.Token, gw.Scope = s.o.Token, s.o.Scope
+	gw.Token, gw.Scope, gw.Auth = s.o.Token, s.o.Scope, s.o.Authenticator
 	srv.Mux.Handle("/", gw)
 	tools := argusmcp.Handler(s.mcp())
 	if s.o.Authenticator == nil {

@@ -1,13 +1,13 @@
 // Working as a team: who you are, who else is here, talk, assignment, ownership, saved views, exports.
 // Everything in this file is shared by the screens. The screens themselves are in their own files.
-import { html, useState, useEffect, useRef, useCallback, api, act, bus, reviewer, setReviewer, setToken, useOutside, Menu, Modal, download, href, when, plural, toast, af } from "./ui.js";
+import { html, useState, useEffect, useRef, useCallback, api, act, bus, reviewer, setReviewer, setToken, learnIdentity, useOutside, Menu, Modal, download, href, when, plural, toast, af } from "./ui.js";
 
 // ---- one small store: me, and the marks (talk, assignee, owner) on every item ----------------------
 const store = { me: null, marks: {}, here: [], unread: 0 };
 let loading = null;
 export function loadTeam() {
   if (loading) return loading;
-  loading = Promise.all([api("/ui/team/me"), api("/ui/team/marks")]).then(([me, marks]) => { store.me = me; store.marks = marks; bus.emit("team"); }, () => {})
+  loading = Promise.all([api("/ui/team/me"), api("/ui/team/marks")]).then(([me, marks]) => { store.me = me; store.marks = marks; bus.emit("team"); if (learnIdentity(me)) bus.emit("changed"); }, () => {})
     .finally(() => { loading = null; });
   return loading;
 }

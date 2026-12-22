@@ -56,6 +56,17 @@ Watch an entity, a class or a property, and Argus tells you when it changes.
 
 Each alert shows the old and the new value, the quote behind it, and why you got it. From there you can decide a contradiction, keep a fact that was about to end, or snooze. A watch follows its entity when that is merged into another. Merging entities is no change to the facts that name them.
 
+Alerts are personal. Someone who signed in reads and changes only their own alerts, watches, preferences and notifications. Naming another member is refused (403, or permission denied over RPC), in whatever case the name is written.
+
+| How Argus runs | Whose alerts a caller reaches |
+| --- | --- |
+| On one machine, `ARGUS_ACCESS=open` | Whoever the request names. Nobody signs in, so people choose who they are |
+| `ARGUS_ACCESS=members`, with a personal token | Their own |
+| With the `ARGUS_API_TOKEN` | Whoever the request names. The token is for programs you trust to act for the team |
+| Inside a host with an `access.Authenticator` | A person: the member whose name is their `Subject`. A caller of the kind `access.Service`: whoever the request names |
+
+The panel of a watched item still shows who else watches it. The agent tools do not reach alerts.
+
 ## Working as a team
 
 The workbench has roles, a shared queue, discussions, assignment, and proposals for changes to the ontology. If two people edit the same thing, the second is told before anything is lost.

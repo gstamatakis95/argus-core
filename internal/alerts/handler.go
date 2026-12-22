@@ -1,6 +1,6 @@
 // The argus.alerts.v1.AlertsService handler: each call is bound to its scope (the request's, else the call's) and
-// to its person (the request's member_id, else the caller, else "reviewer" as in the Python routes). Listing and
-// counting first look for changes when anything was written, as the Python routes do.
+// to its person (caller.go). Listing and counting first look for changes when anything was written, as the Python
+// routes do.
 
 package alerts
 
@@ -61,27 +61,6 @@ func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (*Alerts, error)
 		return h.A, nil
 	}
 	return h.A.For(ctx, s)
-}
-
-// who is the person a call is for.
-func who(ctx context.Context, member string) string {
-	if member != "" {
-		return member
-	}
-	if p, ok := access.PrincipalOf(ctx); ok && p.Subject != "" {
-		return p.Subject
-	}
-	return "reviewer"
-}
-
-// caller returns the domain for a call, and the name of the person it is for as the team has it.
-func (h *Handler) caller(ctx context.Context, sc *commonv1.Scope, member string) (*Alerts, string, error) {
-	a, err := h.bind(ctx, sc)
-	if err != nil {
-		return nil, "", err
-	}
-	actor, err := a.Person(ctx, who(ctx, member))
-	return a, actor, err
 }
 
 // readerKey marks the context of a caller who may not change the graph.

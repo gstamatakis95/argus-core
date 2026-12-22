@@ -29,7 +29,7 @@ Everything is gone when the process ends.
 | Document store | `documents.Store` in `ports/documents` | `ports/documents/documentstest` | `server.Options.Documents` |
 | Files | `blob.Store` | the tests in `ports/blob` show what to expect | `server.Options.Blobs` |
 | Model provider | `llmgateway.Provider`, or a [plug-in in any language](../examples/llm-plugin/README.md) | | `ARGUS_LLM_ROUTES` ([the LLM Gateway](llm-gateway.md)) |
-| Who may call | `access.Authenticator` and `access.Authorizer` | | `server.Options` |
+| Who may call | `access.Authenticator` and `access.Authorizer`. The `Subject` of a person is their name on the team, which decides [whose alerts](review.md#alerts) they reach | | `server.Options` |
 | Telemetry | `telemetry.Sink` | | `ARGUS_TELEMETRY` |
 
 The database, search and queue checks are ready-made test suites. Run one against your version: when it passes, the rest of Argus works on it.

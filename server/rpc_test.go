@@ -179,6 +179,44 @@ func TestWhoMayMoveTheClock(t *testing.T) {
 	}
 }
 
+// TestWhoseAlertsACallReaches calls the contract of alerts with a personal token, with the API token, and where nobody
+// signs in. A name in the message counts only for the last two.
+func TestWhoseAlertsACallReaches(t *testing.T) {
+	const list = "/argus.alerts.v1.AlertsService/ListAlerts"
+	t.Setenv("ARGUS_ACCESS", "members")
+	s := open(t, dbtest.Database(t), server.Options{Token: "secret"})
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	tokens := map[string]string{}
+	for _, name := range []string{"Ada", "Vic"} {
+		code, b := post(t, ts.URL+"/ui/team/members", "secret", "", `{"name": "`+name+`", "role": "viewer"}`)
+		var made struct{ Token string }
+		if err := json.Unmarshal([]byte(b), &made); err != nil || code >= 300 {
+			t.Fatalf("%d %s (%v)", code, b, err)
+		}
+		tokens[name] = made.Token
+	}
+	for _, c := range []struct {
+		access, token, body string
+		code                int
+	}{
+		{"members", tokens["Vic"], `{"memberId": "Ada"}`, 403},
+		{"members", tokens["Ada"], `{"memberId": "Vic"}`, 403},
+		{"members", tokens["Vic"], `{"memberId": "vic"}`, 200},
+		{"members", tokens["Vic"], `{}`, 200},
+		{"members", tokens["Vic"], `{"scope": {"tenant": "default", "namespace": "other"}}`, 403},
+		{"members", "secret", `{"memberId": "Ada"}`, 200},
+		{"members", "", `{"memberId": "Ada"}`, 401},
+		{"open", "secret", `{"memberId": "Ada"}`, 200},
+	} {
+		t.Setenv("ARGUS_ACCESS", c.access)
+		code, b := post(t, ts.URL+list, c.token, "", c.body)
+		if code != c.code || code == 200 && !strings.Contains(b, `"member":true`) {
+			t.Errorf("%s in mode %s: %d %s, want %d", c.body, c.access, code, b, c.code)
+		}
+	}
+}
+
 // TestCallsAreBounded sends more than a call, a call with a file and a call of the agent tools may.
 func TestCallsAreBounded(t *testing.T) {
 	s := open(t, dbtest.Database(t), server.Options{})
