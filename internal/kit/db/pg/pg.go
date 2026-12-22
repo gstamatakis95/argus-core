@@ -30,7 +30,13 @@ var _ db.DB = (*DB)(nil)
 
 // init answers the two Postgres URL schemes.
 func init() {
-	opener := func(ctx context.Context, url, schema string) (db.DB, error) { return Open(ctx, url, schema) }
+	opener := func(ctx context.Context, url, schema string) (db.DB, error) {
+		d, err := Open(ctx, url, schema)
+		if err != nil {
+			return nil, err
+		}
+		return d, nil
+	}
 	db.Register("postgres", opener)
 	db.Register("postgresql", opener)
 }
