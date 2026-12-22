@@ -6,6 +6,7 @@ package graphpg
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
@@ -16,7 +17,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/search/searchtest"
 )
 
-// TestGraphsAgree asks both graphs about every entity of the test world.
+// TestGraphsAgree asks both graphs about every entity of the test world, in which one fact has not begun.
 func TestGraphsAgree(t *testing.T) {
 	dbtest.Server(t)
 	env := searchtest.Load(t)
@@ -32,6 +33,11 @@ func TestGraphsAgree(t *testing.T) {
 	vs, err := st.RawRows(env.Ctx, store.Versions, store.Query{Order: []expr.Order{expr.Asc("tx_from")}})
 	if err != nil || len(vs) == 0 {
 		t.Fatalf("%d versions %v", len(vs), err)
+	}
+	future := bitemporal.Micros(time.Now().Add(48 * time.Hour))
+	if n, err := st.Update(env.Ctx, knowledge.Assertions, expr.Eq("id", env.World.Assertions[0]["id"]), "",
+		store.Row{"valid_from": future, "valid_to": nil, "status": "committed"}); err != nil || n != 1 {
+		t.Fatalf("%d facts begin later, %v", n, err)
 	}
 	past := bitemporal.Point{ValidAt: "2026-05-01", TxAt: store.Str(vs[len(vs)/2], "tx_from")}
 	reached := 0
