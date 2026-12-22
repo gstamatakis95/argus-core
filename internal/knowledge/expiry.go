@@ -32,7 +32,12 @@ func (k *Knowledge) KeepHolding(ctx context.Context, id, validTo, reviewer, reas
 		return notFound(id)
 	}
 	wctx := k.acting(ctx, "human", reviewer, reason, false)
-	vals := store.Row{"status": "committed", "valid_to": nullable(validTo), "locked": true}
+	source := ""
+	if validTo != "" {
+		source = endPerson
+	}
+	vals := store.Row{"status": "committed", "valid_to": nullable(validTo), "locked": true,
+		"features": stampEnd(store.Map(a, "features"), source, "")}
 	if _, err := k.update(wctx, Assertions, expr.Eq("id", id), vals); err != nil {
 		return err
 	}

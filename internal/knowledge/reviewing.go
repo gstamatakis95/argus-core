@@ -28,6 +28,9 @@ func (k *Knowledge) AcceptFact(ctx context.Context, id, reviewer, reason string)
 	if a == nil {
 		return notFound(id)
 	}
+	if store.Str(a, "status") == "merged" {
+		return invalid("this fact was merged into %s", store.Str(a, "merged_into"))
+	}
 	ctx = k.acting(ctx, "human", reviewer, reason, true)
 	return k.st.InTx(ctx, func(ctx context.Context) error { return k.commit(ctx, a, reviewer) })
 }
@@ -291,15 +294,29 @@ func (k *Knowledge) supersedeViolations(ctx context.Context, id string) error {
 	return k.review.SupersedeOpen(ctx, id)
 }
 
-// Rescore writes new confidences on facts as an agent (the learner): one version per fact, under its name.
-func (k *Knowledge) Rescore(ctx context.Context, conf map[string]float64, ids []string, author, reason string) error {
-	ctx = k.acting(ctx, "agent", author, reason, false)
-	for _, id := range ids {
-		if _, err := k.update(ctx, Assertions, expr.Eq("id", id), store.Row{"confidence": conf[id]}); err != nil {
-			return err
-		}
+// Rescore writes new confidences on facts as an agent (the learner): one version per fact, under its name. A fact that
+// is locked, that a person has decided or that is no longer believed keeps its confidence, also when that happened
+// after the learner read it. It returns how many facts changed.
+func (k *Knowledge) Rescore(ctx context.Context, conf map[string]float64, ids []string, author, reason string) (int,
+	error) {
+	tags, err := k.review.Tags(ctx)
+	if err != nil {
+		return 0, err
 	}
-	return nil
+	ctx = k.acting(ctx, "agent", author, reason, false)
+	n := 0
+	for _, id := range ids {
+		if t := tags[id]; t != "" && t != "UNREVIEWED" {
+			continue
+		}
+		got, err := k.update(ctx, Assertions, expr.And(expr.Eq("id", id), expr.Eq("locked", false),
+			expr.In("status", dedupeLive...)), store.Row{"confidence": conf[id]})
+		if err != nil {
+			return n, err
+		}
+		n += got
+	}
+	return n, nil
 }
 
 // AllFacts reads every fact, in the order they were made.
