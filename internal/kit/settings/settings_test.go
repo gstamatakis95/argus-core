@@ -8,6 +8,7 @@ import (
 	"errors"
 	"math"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -213,6 +214,24 @@ func TestValidateRefusesNaN(t *testing.T) {
 	} {
 		if Validate(st) == nil {
 			t.Errorf("%s may be NaN", name)
+		}
+	}
+}
+
+// TestForgetDuringARead does not keep layers that were being read when the scope's settings changed.
+func TestForgetDuringARead(t *testing.T) {
+	r, reads := &Resolver{TTL: time.Hour}, 0
+	r.Namespace = func(_ context.Context, s scope.Scope) (*settingsv1.Settings, error) {
+		reads++
+		if reads == 1 {
+			r.Forget(s)
+		}
+		return &settingsv1.Settings{Search: &settingsv1.Search{Limit: proto.Int32(int32(reads))}}, nil
+	}
+	for want := int32(1); want <= 2; want++ {
+		got, _, err := r.Resolve(context.Background(), nil)
+		if err != nil || got.GetSearch().GetLimit() != want {
+			t.Fatalf("read %d gave %v %v", want, got.GetSearch(), err)
 		}
 	}
 }

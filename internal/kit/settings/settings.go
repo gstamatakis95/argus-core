@@ -106,6 +106,7 @@ type Resolver struct {
 	TTL       time.Duration
 	mu        sync.Mutex
 	cache     map[string]cached
+	forgotten map[string]int
 }
 
 // cached is one scope's stored layers and when they were read.
@@ -189,6 +190,7 @@ func (r *Resolver) Resolve(ctx context.Context, extra *settingsv1.Settings) (*se
 func (r *Resolver) stored(ctx context.Context, s scope.Scope) (*settingsv1.Settings, *settingsv1.Settings, error) {
 	r.mu.Lock()
 	c, ok := r.cache[s.Key()]
+	before := r.forgotten[s.Key()]
 	r.mu.Unlock()
 	if ok && time.Since(c.at) < r.TTL {
 		return c.tenant, c.namespace, nil
@@ -202,11 +204,13 @@ func (r *Resolver) stored(ctx context.Context, s scope.Scope) (*settingsv1.Setti
 		return fresh.tenant, fresh.namespace, err
 	}
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	if r.cache == nil {
 		r.cache = map[string]cached{}
 	}
-	r.cache[s.Key()] = fresh
-	r.mu.Unlock()
+	if r.forgotten[s.Key()] == before {
+		r.cache[s.Key()] = fresh
+	}
 	return fresh.tenant, fresh.namespace, nil
 }
 
@@ -224,11 +228,16 @@ func (r *Resolver) load(ctx context.Context, s scope.Scope) (cached, error) {
 	return c, errors.Join(tenantErr, namespaceErr)
 }
 
-// Forget drops a scope's cached layers, after its settings change.
+// Forget drops a scope's cached layers, after its settings change. Layers that are being read at that moment may be the
+// old ones, so they are not kept either. Other processes see the change once their own copy is older than TTL.
 func (r *Resolver) Forget(s scope.Scope) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.cache, s.Key())
+	if r.forgotten == nil {
+		r.forgotten = map[string]int{}
+	}
+	r.forgotten[s.Key()]++
 }
 
 // LLMOn reports whether a model step may run under the effective settings: models are not off for the namespace
