@@ -46,7 +46,11 @@ func TestGoldGatesWithoutAValueFail(t *testing.T) {
 
 // temporalResult is a result in which every hard temporal gate measured something and passes.
 func temporalResult() M {
-	return M{"invariants": M{}, "past_reproducible": M{"steps": 3, "mismatches": 0},
+	return M{"invariants": M{"date_order": M{"tx_chain": 0}, "with_people": M{"tx_chain": 0}},
+		"append_only": M{"versions": 40, "violations": 0}, "diff_consistent": M{"pairs": 25, "mismatches": 0},
+		"source_deletion": M{"cascade": M{"evidence": 1}, "derived_rows_left": 0, "facts_without_source": 0,
+			"append_only_violations": 0, "belief_before_deletion_intact": true},
+		"effective_dated_change": M{"ok": true}, "past_reproducible": M{"steps": 3, "mismatches": 0},
 		"order_invariance": M{"orders": 2, "different": 0}, "human_edits_kept": M{"facts_edited": 13,
 			"overwritten_by_agent": 0}, "as_of_valid": M{"probes": 9, "accuracy": 1.0}, "one_value_at_a_time": M{
 			"violations": 0}, "duplicates": M{"accounts": 2, "left_after_merge": 0}}
@@ -54,7 +58,10 @@ func temporalResult() M {
 
 // TestTemporalGatesNeedSomethingToMeasure takes away what each gate tries, one at a time.
 func TestTemporalGatesNeedSomethingToMeasure(t *testing.T) {
-	for _, c := range []struct{ gate, part, key string }{{"B3 ", "past_reproducible", "steps"},
+	for _, c := range []struct{ gate, part, key string }{{"B1 ", "append_only", "versions"},
+		{"B1 ", "source_deletion", "cascade"}, {"B2 ", "invariants", "with_people"},
+		{"B7 ", "diff_consistent", "pairs"}, {"B8 ", "source_deletion", "cascade"},
+		{"B10 ", "effective_dated_change", "ok"}, {"B3 ", "past_reproducible", "steps"},
 		{"B4 ", "order_invariance", "orders"}, {"B5 ", "human_edits_kept", "facts_edited"},
 		{"B6 ", "as_of_valid", "probes"}, {"B9 ", "duplicates", "accounts"}} {
 		r := temporalResult()

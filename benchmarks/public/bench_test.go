@@ -156,23 +156,30 @@ func TestReDocRED(t *testing.T) {
 	same(t, "score", plain(t, ScoreReDocRED(sch, predsOf(t, "redocred_preds"), gold, 0)), expected["redocred_score"])
 }
 
-// TestReDocREDCountsAMistakeOnce scores one prediction at a time on a schema with an inverse pair and a symmetric
-// relation, of which the gold labels one direction each. What a prediction entails can find a gold triple and is never
-// a mistake of its own, and the audit agrees on what is wrong.
-func TestReDocREDCountsAMistakeOnce(t *testing.T) {
+// TestReDocREDIsStrictNextToClosure scores one prediction at a time on a schema with an inverse pair and a symmetric
+// relation, of which the gold labels one direction each. The strict score counts the inverse a prediction entails as a
+// triple of its own. The score under closure counts both as one, and the audit agrees with it on what is wrong.
+func TestReDocREDIsStrictNextToClosure(t *testing.T) {
 	s := &Schema{Relations: []Relation{{ID: "A", InverseOf: "B"}, {ID: "B", InverseOf: "A"},
-		{ID: "S", Symmetric: true}}}
+		{ID: "S", Symmetric: true}, {ID: "P"}}}
 	gold := DocTriples{ID: "d", Entities: [][]string{{"X"}, {"Y"}, {"Z"}},
-		Triples: []Triple{{0, "A", 2}, {0, "S", 1}}}
+		Triples: []Triple{{0, "A", 2}, {0, "S", 1}, {0, "P", 1}}}
 	for _, c := range []struct {
-		s, p, o  string
-		tp, pred float64
-	}{{"X", "A", "Y", 0, 1}, {"X", "A", "Z", 1, 1}, {"Z", "B", "X", 1, 1}, {"Z", "A", "X", 0, 1},
-		{"X", "S", "Y", 1, 1}, {"Y", "S", "X", 1, 1}, {"X", "S", "Z", 0, 1}} {
+		s, p, o      string
+		tp           float64
+		strict, pred float64
+	}{{"X", "A", "Y", 0, 2, 1}, {"X", "A", "Z", 1, 2, 1}, {"Z", "B", "X", 1, 2, 1}, {"Z", "A", "X", 0, 2, 1},
+		{"X", "S", "Y", 1, 2, 1}, {"Y", "S", "X", 1, 2, 1}, {"X", "S", "Z", 0, 2, 1}, {"X", "P", "Y", 1, 1, 1},
+		{"Y", "P", "X", 0, 1, 1}} {
 		p := Pred{S: []string{c.s}, P: c.p, O: []string{c.o}, Status: "asserted", Confidence: 1}
 		got := plain(t, ScoreReDocRED(s, Preds{"d": {p, p}}, []DocTriples{gold}, 0)).(M)
-		if got["tp"] != c.tp || got["n_pred"] != c.pred || wrongTriple(s, gold, p) != (c.tp == 0) {
-			t.Errorf("%s(%s,%s): %v of %v, wrong %v", c.p, c.s, c.o, got["tp"], got["n_pred"], wrongTriple(s, gold, p))
+		closed := got["under_inverse_closure"].(M)
+		if got["tp"] != c.tp || got["n_pred"] != c.strict {
+			t.Errorf("strict %s(%s,%s): %v of %v", c.p, c.s, c.o, got["tp"], got["n_pred"])
+		}
+		if closed["tp"] != c.tp || closed["n_pred"] != c.pred || wrongTriple(s, gold, p) != (c.tp == 0) {
+			t.Errorf("closure %s(%s,%s): %v of %v, wrong %v", c.p, c.s, c.o, closed["tp"], closed["n_pred"],
+				wrongTriple(s, gold, p))
 		}
 	}
 }

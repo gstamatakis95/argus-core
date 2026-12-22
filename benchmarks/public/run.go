@@ -109,7 +109,9 @@ func runReDocRED(ctx context.Context, env *pipeline.Env, be pipeline.BackendFact
 		return nil, err
 	}
 	s := ScoreReDocRED(sch, preds, gold, 0)
-	return M{"scores": s, "headline": headline(s, len(docs)), "predictions": predsJSON(preds)}, nil
+	head, closed := headline(s, len(docs)), s["under_inverse_closure"].(M)
+	head["under_inverse_closure"] = M{"f1": closed["f1"], "p": closed["p"], "r": closed["r"]}
+	return M{"scores": s, "headline": head, "predictions": predsJSON(preds)}, nil
 }
 
 // avgOf is the mean of one metric over the ontologies that have it.
