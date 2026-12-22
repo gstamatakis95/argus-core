@@ -116,11 +116,13 @@ func runeLen(s string) int {
 type textBuf struct {
 	b strings.Builder
 	n int
+	l *limits
 }
 
 // add appends text.
 func (t *textBuf) add(parts ...string) {
 	for _, s := range parts {
+		t.l.wrote(len(s))
 		t.b.WriteString(s)
 		t.n += utf8.RuneCountInString(s)
 	}

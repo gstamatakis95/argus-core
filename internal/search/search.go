@@ -59,8 +59,7 @@ type Service struct {
 	follow  *Follower
 	mu      sync.Mutex
 	embeds  map[scope.Scope]Embedder
-	past    map[string]*index.Local
-	pastQ   []string
+	past    []pastIndex
 	graphs  map[scope.Scope]Graph
 	scopes  seenScopes
 	failing failingScopes
@@ -78,7 +77,7 @@ func New(o Options) *Service {
 		o.Graph = func(st *store.Store) Graph { return RowGraph{St: st} }
 	}
 	return &Service{o: o, follow: NewFollower(o.Index, o.DB), embeds: map[scope.Scope]Embedder{},
-		past: map[string]*index.Local{}, graphs: map[scope.Scope]Graph{},
+		graphs: map[scope.Scope]Graph{},
 		scopes: seenScopes{seen: map[scope.Scope]bool{}}, failing: failingScopes{since: map[scope.Scope]time.Time{}}}
 }
 
@@ -222,7 +221,7 @@ type Request struct {
 	VectorWeight *float64
 }
 
-// check validates a request the way the Python service does.
+// check validates a request the way the Python service does, and writes its times the way stored ones are written.
 func (r *Request) check() error {
 	if r.Mode == "" {
 		r.Mode = "hybrid"
@@ -235,7 +234,8 @@ func (r *Request) check() error {
 			return invalid("unknown kind '%s' (entities, facts, chunks, schema, documents)", k)
 		}
 	}
-	if err := r.When.Check(); err != nil {
+	var err error
+	if r.When, err = r.When.Norm(); err != nil {
 		return invalid("%s", err.Error())
 	}
 	if r.When.TxFrom != "" || r.When.TxTo != "" {
@@ -329,6 +329,9 @@ func (b *Bound) prepare(ctx context.Context, r Recipe, req Request) (*plan, erro
 		if err != nil {
 			return nil, err
 		}
+		if len(vs) != 1 {
+			return nil, fmt.Errorf("the embedder %s gave %d vectors for one text", b.P.Embedder.Name(), len(vs))
+		}
 		p.qvec = vs[0]
 	}
 	if err := b.anchor(ctx, p); err != nil {
@@ -395,41 +398,6 @@ func (b *Bound) fallbackAnchors(ctx context.Context, p *plan) ([]Anchor, error) 
 		}
 	}
 	return out[:min(3, len(out))], nil
-}
-
-// pastIndex is an in-process index of the documents as they were at a point of transaction time.
-func (b *Bound) pastIndex(ctx context.Context, w When) (*index.Local, error) {
-	sc := b.K.Store().Scope()
-	key := sc.Key() + "|" + w.ValidAt + "|" + w.TxAt
-	b.s.mu.Lock()
-	ix, ok := b.s.past[key]
-	b.s.mu.Unlock()
-	if ok {
-		return ix, nil
-	}
-	pt, err := bitemporal.PointOf(w.ValidAt, w.TxAt)
-	if err != nil {
-		return nil, invalid("%s", err.Error())
-	}
-	vctx := store.WithView(ctx, pt)
-	ix = index.NewLocal()
-	for _, kind := range Kinds {
-		docs, err := b.P.Build(vctx, kind, nil)
-		if err != nil {
-			return nil, err
-		}
-		if err := ix.Put(ctx, sc, kind, docs); err != nil {
-			return nil, err
-		}
-	}
-	b.s.mu.Lock()
-	defer b.s.mu.Unlock()
-	for len(b.s.pastQ) >= 4 {
-		delete(b.s.past, b.s.pastQ[0])
-		b.s.pastQ = b.s.pastQ[1:]
-	}
-	b.s.past[key], b.s.pastQ = ix, append(b.s.pastQ, key)
-	return ix, nil
 }
 
 // run ranks every kind and merges the lists.

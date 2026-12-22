@@ -47,6 +47,30 @@ type fontInfo struct {
 	twoByte bool
 	width   func(code int) float64
 	space   float64
+	l       *limits
+	byByte  bool
+	known   map[string]string
+}
+
+// maxKnown is how many decoded codes a font remembers.
+const maxKnown = 1 << 16
+
+// char decodes one code by the encoding of the font and remembers it: an encoding may list every difference it has for
+// every character.
+func (f *fontInfo) char(code string) string {
+	s, ok := f.known[code]
+	if ok {
+		return s
+	}
+	f.l.tick(64)
+	if f.enc != nil {
+		s = f.enc.Decode(code)
+	}
+	if f.known == nil || len(f.known) >= maxKnown {
+		f.known = map[string]string{}
+	}
+	f.known[code] = s
+	return s
 }
 
 // helvetica holds the widths of Helvetica for codes 32 to 126, for standard fonts that state none.
@@ -71,11 +95,16 @@ func standardWidth(base string, code int) float64 {
 }
 
 // loadFont reads a font dictionary.
-func loadFont(v pdf.Value) *fontInfo {
+func loadFont(l *limits, v pdf.Value) *fontInfo {
+	l.tick(tickEvery / 8)
+	tu := v.Key("ToUnicode")
+	if tu.Kind() == pdf.Stream {
+		guardStream(l, tu, maxCMap)
+	}
 	f := pdf.Font{V: v}
-	fi := &fontInfo{enc: f.Encoder()}
-	if tu := v.Key("ToUnicode"); tu.Kind() == pdf.Stream {
-		fi.cmap = readToUnicode(tu, v)
+	fi := &fontInfo{enc: f.Encoder(), l: l, byByte: v.Key("Encoding").Kind() == pdf.Dict}
+	if tu.Kind() == pdf.Stream {
+		fi.cmap = readToUnicode(l, tu, v)
 	}
 	if v.Key("Subtype").Name() == "Type0" {
 		fi.twoByte = true
@@ -108,20 +137,25 @@ func loadFont(v pdf.Value) *fontInfo {
 	return fi
 }
 
-// cidWidths reads the W array of a CID font: c [w1 w2 ...] and c1 c2 w entries, DW for the rest.
+// maxWidths is how many widths of a CID font are read. A font has at most 65,536 glyphs.
+const maxWidths = 1 << 16
+
+// cidWidths reads the W array of a CID font: c [w1 w2 ...] and c1 c2 w entries, DW for the rest and for what comes
+// after maxWidths of them.
 func cidWidths(d pdf.Value) func(int) float64 {
 	dw := 1000.0
 	if x := d.Key("DW"); x.Kind() == pdf.Integer || x.Kind() == pdf.Real {
 		dw = x.Float64()
 	}
 	ws := map[int]float64{}
-	w := d.Key("W")
-	for i := 0; i+1 < w.Len(); {
+	w, left := d.Key("W"), maxWidths
+	for i := 0; i+1 < w.Len() && left > 0; {
 		c := int(w.Index(i).Int64())
 		if next := w.Index(i + 1); next.Kind() == pdf.Array {
-			for k := 0; k < next.Len(); k++ {
+			for k := 0; k < next.Len() && left > 0; k, left = k+1, left-1 {
 				ws[c+k] = next.Index(k).Float64()
 			}
+			left--
 			i += 2
 			continue
 		}
@@ -129,9 +163,10 @@ func cidWidths(d pdf.Value) func(int) float64 {
 			break
 		}
 		hi, v := int(w.Index(i+1).Int64()), w.Index(i+2).Float64()
-		for k := c; k <= hi && k-c < 65536; k++ {
+		for k := c; k <= hi && left > 0; k, left = k+1, left-1 {
 			ws[k] = v
 		}
+		left--
 		i += 3
 	}
 	return func(code int) float64 {
@@ -140,6 +175,24 @@ func cidWidths(d pdf.Value) func(int) float64 {
 		}
 		return dw
 	}
+}
+
+const (
+	// maxGap is the most blank lines one gap of the layout becomes, maxIndent the most columns one run is moved right.
+	maxGap, maxIndent = 100, 2000
+	// maxLayout is the largest layout of one page. A larger one is no page with tables on it.
+	maxLayout = 2 << 20
+)
+
+// within is a distance as a whole number from 0 to most.
+func within(f float64, most int) int {
+	switch {
+	case f >= float64(most):
+		return most
+	case f > 0:
+		return int(f)
+	}
+	return 0
 }
 
 // layoutOf renders runs in fixed-width columns, top to bottom, with blank lines for large vertical gaps.
@@ -173,12 +226,15 @@ func layoutOf(runs []pdfRun) string {
 	for i, row := range rows {
 		if i > 0 {
 			fs := math.Max(row[0].fontSize, 1)
-			for k := int((rows[i-1][0].y - row[0].y) / (1.2 * fs)); k > 1; k-- {
+			for k := within((rows[i-1][0].y-row[0].y)/(1.2*fs), maxGap); k > 1; k-- {
 				b.WriteString("\n")
 			}
 			b.WriteString("\n")
 		}
 		b.WriteString(layoutRow(row, minX, cw))
+		if b.Len() > maxLayout {
+			return ""
+		}
 	}
 	return b.String()
 }
@@ -190,7 +246,7 @@ func layoutRow(row []pdfRun, minX, cw float64) string {
 	var line []rune
 	end := 0.0
 	for _, r := range row {
-		col := int(math.Round((r.x - minX) / cw))
+		col := within(math.Round((r.x-minX)/cw), maxIndent)
 		want := col
 		if len(line) > 0 {
 			gap := r.x - end

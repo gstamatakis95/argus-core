@@ -36,7 +36,8 @@ type BeforeRequest interface {
 	BeforeRequest(ctx context.Context, call *Call) error
 }
 
-// AfterResponse runs after a successful answer.
+// AfterResponse runs after a successful answer. It also runs after a stream that broke off once it had produced
+// something, which costs money too: the call then has its error, and the usage as far as it is known.
 type AfterResponse interface {
 	AfterResponse(ctx context.Context, call *Call) error
 }

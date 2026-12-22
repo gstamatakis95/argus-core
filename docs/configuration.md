@@ -21,7 +21,7 @@ Every setting is an environment variable, `ARGUS_<NAME>`. A test in `internal/ki
 | `ARGUS_EFFORT_<STEP>` | per step | The default effort for one step: `low`, `medium`, `high` or `max`. |
 | `ARGUS_PROVIDER_<STEP>` | empty | Pin one step to a provider. |
 | `ARGUS_LLM_PLUGINS` | empty | Out-of-process providers: plug-in URLs separated by commas. Each serves `argus.llmgateway.v1.ProviderService` and is registered under the name it gives ([example](../examples/llm-plugin/README.md)). |
-| `ARGUS_LLM_RETRIES` | `4` | Tries per provider for a transient error (429, 5xx, overload) before the route falls back to its next provider. |
+| `ARGUS_LLM_RETRIES` | `4` | Tries per provider for a transient error (429, 5xx, overload) before the route falls back to its next provider. At most 4. |
 | `ARGUS_LLM_RETRY_BASE` | `1s` | First wait between retries. It doubles each time, unless the upstream sends Retry-After. |
 | `ARGUS_LLM_TIMEOUT` | `10m` | Longest a single model request may take, streams included. |
 | `ARGUS_BUDGET_USD` | `10` | Spend cap per run, or per scope for calls without a run id. A call's own `budget_usd` overrides it. Spend is kept in the `llm` schema when there is a database, else in memory. |

@@ -18,6 +18,8 @@ Nothing is ever overwritten. An update closes the old version and adds a new one
 
 The text, when it says so. "On Scale since March", "until the end of Q2" and "three weeks ago" are read relative to the date of the call. If the text says nothing, the date of the source counts.
 
+A source without a date, or with one that is not on the calendar, gets the date of its file, or else the day it was added.
+
 For something that has one value at a time, such as a plan, a new value ends the old one on the day the new one starts. The order in which files arrive does not matter. An end that a source states, that a denial gives or that a person sets stays where it is when a neighbouring value moves. Accepting an older value puts it before the current one and does not end it.
 
 A thing can end and start again. "They use it", "they no longer use it" and a later "they use it" are three periods, each with its own sources.

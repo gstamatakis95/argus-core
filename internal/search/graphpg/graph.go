@@ -120,13 +120,16 @@ func (g *Graph) trigram(ctx context.Context, text string, limit int) ([]search.A
 	return out, err
 }
 
-// edgesNow are the live facts between entities that hold today, both directions.
+// edgesNow are the live facts between entities that have begun by now ($4) and have not ended before today ($3), both
+// directions.
 const edgesNow = `SELECT id, subject_id AS a, object_id AS b FROM assertions
   WHERE tenant = $1 AND namespace = $2 AND status IN ('committed', 'pending') AND object_id IS NOT NULL
-    AND subject_id <> object_id AND (valid_to IS NULL OR valid_to > $3) AND $4::timestamptz IS NULL
+    AND subject_id <> object_id AND (valid_to IS NULL OR valid_to > $3)
+    AND (valid_from IS NULL OR valid_from <= $4)
   UNION ALL SELECT id, object_id, subject_id FROM assertions
   WHERE tenant = $1 AND namespace = $2 AND status IN ('committed', 'pending') AND object_id IS NOT NULL
-    AND subject_id <> object_id AND (valid_to IS NULL OR valid_to > $3) AND $4::timestamptz IS NULL`
+    AND subject_id <> object_id AND (valid_to IS NULL OR valid_to > $3)
+    AND (valid_from IS NULL OR valid_from <= $4)`
 
 // edgesAt are the fact versions believed at a transaction time ($4, the open ones when null) and true at a valid
 // time ($3), live at the time, both directions.
@@ -167,7 +170,7 @@ func (g *Graph) Expand(ctx context.Context, anchors []string, p bitemporal.Point
 	if validAt == "" {
 		validAt = bitemporal.Today()[:10]
 	}
-	edges, args := edgesNow, []any{sc.Tenant, sc.Namespace, validAt, nil}
+	edges, args := edgesNow, []any{sc.Tenant, sc.Namespace, validAt, bitemporal.Today()}
 	if !p.IsNow() {
 		var tx any
 		if p.TxAt != "" {

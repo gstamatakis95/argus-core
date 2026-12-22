@@ -116,7 +116,7 @@ func (c Confluence) Fetch(ctx context.Context, ref string) (parse.RawDoc, error)
 	day := p.Version.CreatedAt
 	meta := map[string]any{"space_id": p.SpaceID, "upstream_version": p.Version.Number,
 		"date": day[:min(10, len(day))], "parent_id": p.ParentID}
-	return parse.ConfluenceStorage(p.Body.Storage.Value, "confluence:"+ref, title, meta), nil
+	return parse.Content(ctx, p.Body.Storage.Value, "confluence_storage", "confluence:"+ref, title, meta)
 }
 
 // SyncConfluence stores the pages of a space changed after since and returns the document ids.

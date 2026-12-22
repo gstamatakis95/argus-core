@@ -43,8 +43,18 @@ type pageReader struct {
 	extra   mat
 }
 
-// lineSink collects printed lines from the visitor, shared by a page and the forms it draws.
+const (
+	// maxForms is how many forms one page may draw. A form can draw itself, and more than once.
+	maxForms = 10000
+	// maxSaved is how many graphics states may be saved at once.
+	maxSaved = 10000
+)
+
+// lineSink collects printed lines from the visitor, shared by a page and the forms it draws, with what the page may
+// still cost.
 type lineSink struct {
+	l       *limits
+	forms   int
 	cur     strings.Builder
 	posSet  bool
 	curY    float64
@@ -86,6 +96,7 @@ func (p *pageReader) visit(text string) {
 // flushLine ends the current printed line.
 func (k *lineSink) flushLine() {
 	if t := squash(k.cur.String()); t != "" {
+		k.l.made(1)
 		k.lines = append(k.lines, pdfLine{text: t, y: k.curY, size: k.curSize})
 	}
 	k.cur.Reset()
@@ -97,6 +108,7 @@ func (p *pageReader) output(text string) {
 	if text != "" {
 		p.outLast = text[len(text)-1]
 	}
+	p.sink.l.wrote(len(text))
 	p.out.WriteString(text)
 	p.visit(text)
 }
@@ -155,7 +167,7 @@ func (p *pageReader) font(name string) *fontInfo {
 	v := p.g.resources.Key("Font").Key(name)
 	var f *fontInfo
 	if v.Kind() == pdf.Dict {
-		f = loadFont(v)
+		f = loadFont(p.sink.l, v)
 	}
 	p.g.fonts[name] = f
 	return f
@@ -168,7 +180,7 @@ func (f *fontInfo) decode(raw string) (string, []int) {
 		per = 2
 	}
 	if f.cmap != nil {
-		return f.cmap.decode(raw, per, f.enc)
+		return f.cmap.decode(raw, per, f.char)
 	}
 	var codes []int
 	for i := 0; i+per <= len(raw); i += per {
@@ -178,12 +190,12 @@ func (f *fontInfo) decode(raw string) (string, []int) {
 		}
 		codes = append(codes, c)
 	}
-	if per == 2 {
+	if per == 2 && !f.byByte {
 		return f.enc.Decode(raw), codes
 	}
 	var b strings.Builder
 	for i := 0; i < len(raw); i++ {
-		if d := f.enc.Decode(raw[i : i+1]); d != "\ufffd" {
+		if d := f.char(raw[i : i+1]); d != "\ufffd" || per == 2 {
 			b.WriteString(d)
 		} else {
 			b.WriteRune(rune(raw[i]))
@@ -212,6 +224,7 @@ func (p *pageReader) show(raw string) {
 	m := p.tm.mul(p.g.ctm).mul(p.extra)
 	if strip(text) != "" {
 		sx, sy := scales(m)
+		p.sink.l.made(1)
 		*p.runs = append(*p.runs, pdfRun{text: text, x: m[4], y: m[5], w: adv * sx, fontSize: p.g.fs * sy})
 	}
 	p.tm = mat{1, 0, 0, 1, adv, 0}.mul(p.tm)
@@ -300,6 +313,7 @@ func (p *pageReader) showArray(a pdf.Value) {
 		space = p.g.font.space
 	}
 	for i := 0; i < a.Len(); i++ {
+		p.sink.l.tick(1)
 		x := a.Index(i)
 		if x.Kind() == pdf.String {
 			p.show(x.RawString())
@@ -326,6 +340,9 @@ func (p *pageReader) stateOp(op string, args []pdf.Value) bool {
 func (p *pageReader) graphicsOp(op string, n []float64) bool {
 	switch {
 	case op == "q":
+		if len(p.stack) >= maxSaved {
+			refuse(tooOdd)
+		}
 		p.stack = append(p.stack, p.g)
 	case op == "Q":
 		if k := len(p.stack); k > 0 {
@@ -368,7 +385,9 @@ func (p *pageReader) textStateOp(op string, args []pdf.Value, n []float64) bool 
 
 // run interprets a content stream.
 func (p *pageReader) run(strm pdf.Value) {
+	guardStream(p.sink.l, strm, maxStream)
 	pdf.Interpret(strm, func(stk *pdf.Stack, op string) {
+		p.sink.l.tick(1 + stk.Len())
 		args := make([]pdf.Value, stk.Len())
 		for i := len(args) - 1; i >= 0; i-- {
 			args[i] = stk.Pop()
@@ -389,6 +408,9 @@ func (p *pageReader) form(name string) {
 	if x.Key("Subtype").Name() != "Form" || p.g.formDepth >= 8 {
 		return
 	}
+	if p.sink.forms++; p.sink.forms > maxForms {
+		refuse(tooOdd)
+	}
 	p.output(p.text.String())
 	if p.outLast != '\n' && p.outLast != 0 {
 		p.output("\n")
@@ -404,16 +426,19 @@ func (p *pageReader) form(name string) {
 	if r := x.Key("Resources"); r.Kind() == pdf.Dict {
 		sub.g.resources = r
 	}
-	func() {
-		defer func() { _ = recover() }()
-		sub.run(x)
-	}()
+	attempt(func() { sub.run(x) })
 	if sub.text.Len() > 0 {
 		sub.output(sub.text.String())
 	}
 	p.output(sub.out.String())
 	p.text.Reset()
 	p.memoTm, p.memoCm = p.ptm, p.g.ctm
+}
+
+// attempt runs a reader and keeps what it read before a fault in the file. A budget that is spent ends it all.
+func attempt(fn func()) {
+	defer func() { passStop(recover()) }()
+	fn()
 }
 
 // newReader starts a reader with fresh text state.
@@ -425,15 +450,14 @@ func newReader(res pdf.Value, sink *lineSink, runs *[]pdfRun, extra mat) *pageRe
 
 // readPage returns the printed lines of a page and its layout rendering. A page whose content cannot be
 // interpreted keeps what was read before the fault.
-func readPage(pg pdf.Page) (lines []pdfLine, layout string) {
+func readPage(l *limits, pg pdf.Page) (lines []pdfLine, layout string) {
 	var runs []pdfRun
-	p := newReader(pg.Resources(), &lineSink{}, &runs, identity)
-	func() {
-		defer func() { _ = recover() }()
+	p := newReader(pg.Resources(), &lineSink{l: l}, &runs, identity)
+	attempt(func() {
 		if c := pg.V.Key("Contents"); !c.IsNull() {
 			p.run(c)
 		}
-	}()
+	})
 	if p.text.Len() > 0 {
 		p.output(p.text.String())
 	}
