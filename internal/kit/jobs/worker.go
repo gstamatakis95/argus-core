@@ -1,5 +1,6 @@
 // The worker side of the queue: claim a fair batch, run each job under a lease that a heartbeat keeps alive, and
-// record the outcome. Workers wake on LISTEN/NOTIFY and also poll, so a lost notification only costs one interval.
+// record the outcome. Workers wake when the store tells them and also poll, so a lost notification only
+// costs one interval.
 
 package jobs
 
@@ -16,7 +17,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
@@ -38,7 +38,7 @@ func Fatal(err error) error {
 // Worker takes jobs of some kinds from the queue. OnFinish, when set, is told how each run ended: done, retry, dead,
 // or lost when another worker had taken the job over.
 type Worker struct {
-	DB          *db.DB
+	Store       Store
 	Kinds       []string
 	Handler     Handler
 	Concurrency int
@@ -82,14 +82,6 @@ func ExpBackoff(base, limit time.Duration) func(int) time.Duration {
 		}
 		return d + time.Duration(rand.Int64N(int64(d)/5+1))
 	}
-}
-
-// Reap returns expired leases to the queue (or kills jobs out of attempts), kills waiting jobs whose upload never
-// completed within waitingTTL, and deletes done jobs older than keepDone. It reports how many jobs it touched.
-func Reap(ctx context.Context, d *db.DB, waitingTTL, keepDone time.Duration) (int, error) {
-	var n int
-	err := d.Pool.QueryRow(ctx, "SELECT reap_jobs($1, $2)", waitingTTL, keepDone).Scan(&n)
-	return n, err
 }
 
 // Run works the queue until ctx ends, then waits for running jobs to finish.
@@ -141,46 +133,24 @@ func (w *Worker) wait(ctx context.Context, wake <-chan struct{}) {
 // listen forwards notifications for the worker's kinds to wake, reconnecting after errors.
 func (w *Worker) listen(ctx context.Context, wake chan<- struct{}) {
 	for ctx.Err() == nil {
-		if err := w.listenOnce(ctx, wake); err != nil && ctx.Err() == nil {
+		err := w.Store.Listen(ctx, func(kind string) {
+			if kind != "" && !slices.Contains(w.Kinds, kind) {
+				return
+			}
+			select {
+			case wake <- struct{}{}:
+			default:
+			}
+		})
+		if err != nil && ctx.Err() == nil {
 			time.Sleep(w.Poll)
 		}
 	}
 }
 
-// listenOnce holds one connection in LISTEN until it fails or ctx ends. It wakes the worker once as soon as it listens,
-// because a job that came between the worker's last claim and the LISTEN sent its notification to nobody.
-func (w *Worker) listenOnce(ctx context.Context, wake chan<- struct{}) error {
-	conn, err := w.DB.Pool.Acquire(ctx)
-	if err != nil {
-		return err
-	}
-	defer conn.Release()
-	if _, err := conn.Exec(ctx, "LISTEN "+Channel); err != nil {
-		return err
-	}
-	for ours := true; ; {
-		if ours {
-			select {
-			case wake <- struct{}{}:
-			default:
-			}
-		}
-		n, err := conn.Conn().WaitForNotification(ctx)
-		if err != nil {
-			return err
-		}
-		ours = n.Payload == "" || slices.Contains(w.Kinds, n.Payload)
-	}
-}
-
 // claimAndStart claims up to n jobs and starts each in its own goroutine holding a slot.
 func (w *Worker) claimAndStart(ctx context.Context, n int, slots chan struct{}, wg *sync.WaitGroup) (int, error) {
-	rows, err := w.DB.Pool.Query(ctx, "SELECT * FROM claim_jobs($1, $2, $3, $4, $5)",
-		w.Kinds, w.Name, n, w.RunningCap, w.Lease)
-	if err != nil {
-		return 0, err
-	}
-	got, err := scan(rows)
+	got, err := w.Store.Claim(ctx, Claim{Kinds: w.Kinds, Worker: w.Name, N: n, Cap: w.RunningCap, Lease: w.Lease})
 	if err != nil {
 		return 0, err
 	}
@@ -234,9 +204,7 @@ func (w *Worker) heartbeat(ctx context.Context, j Job, lost context.CancelFunc, 
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			var ok *bool
-			err := w.DB.Pool.QueryRow(ctx, "SELECT extend_lease($1, $2, $3)", j.ID, w.Name, w.Lease).Scan(&ok)
-			if err == nil && (ok == nil || !*ok) {
+			if ok, err := w.Store.Extend(ctx, j.ID, w.Name, w.Lease); err == nil && !ok {
 				lost()
 				return
 			}
@@ -257,17 +225,13 @@ func (w *Worker) finish(ctx context.Context, j Job, res json.RawMessage, err err
 	if outcome != "done" {
 		slog.Warn("job failed", "id", j.ID, "kind", j.Kind, "attempt", j.Attempts, "outcome", outcome, "err", msg)
 	}
-	var next *string
-	var result any
-	if len(res) > 0 {
-		result = []byte(res)
-	}
-	if err := w.DB.Pool.QueryRow(ctx, "SELECT finish_job($1, $2, $3, NULLIF($4, ''), $5, $6)", j.ID, w.Name, outcome,
-		msg, result, w.Backoff(j.Attempts)).Scan(&next); err != nil || next == nil {
+	next, err := w.Store.Finish(ctx, j.ID, w.Name, Outcome{End: outcome, Error: msg, Result: res,
+		RetryIn: w.Backoff(j.Attempts)})
+	if err != nil || next == "" {
 		slog.Warn("job lost before it finished", "id", j.ID, "kind", j.Kind, "err", err)
 		return "lost"
 	}
-	if State(*next) == Dead {
+	if next == Dead {
 		return "dead"
 	}
 	return outcome

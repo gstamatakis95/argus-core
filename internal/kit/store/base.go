@@ -3,12 +3,13 @@
 package store
 
 import (
-	"encoding/json"
 	"strconv"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
 )
 
 // Versions is the version log: one row per version of every row of every versioned table.
-var Versions = &Table{Name: "versions", Key: "vid", Unversioned: true, Columns: Cols(
+var Versions = &Table{Name: "versions", Key: "vid", Unversioned: true, Index: []string{"id"}, Columns: Cols(
 	"vid", Text, "kind", Text, "id", Text, "valid_from", Text, "valid_to", Text, "tx_from", Text, "tx_to", Text,
 	"data", JSON, "author_kind", Text, "author", Text, "reason", Text, "prev_vid", Text)}
 
@@ -88,15 +89,7 @@ func Strings(r Row, k string) []string {
 
 // Normalize rounds a value through JSON, so live rows and rows read back from versions compare equal.
 func Normalize(v any) any {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return v
-	}
-	var out any
-	if json.Unmarshal(b, &out) != nil {
-		return v
-	}
-	return out
+	return db.Normalize(v)
 }
 
 // Copy returns a shallow copy of a row.

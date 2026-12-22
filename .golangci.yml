@@ -15,7 +15,22 @@ linters:
     - bodyclose
     - misspell
     - unconvert
+    - depguard
   settings:
+    depguard:
+      rules:
+        database-driver:
+          list-mode: lax
+          files:
+            - "!**/internal/kit/db/pg/*.go"
+            - "!**/internal/kit/jobs/pg/*.go"
+            - "!**/internal/search/graphpg/*.go"
+            - "!**/internal/kit/store/rls_test.go"
+          deny:
+            - pkg: github.com/jackc/pgx
+              desc: only the Postgres adapters use the driver, everything else uses internal/kit/db
+            - pkg: github.com/pressly/goose
+              desc: only the Postgres adapters run migrations, everything else calls db.DB.Migrate
     cyclop:
       max-complexity: 15
     gocyclo:

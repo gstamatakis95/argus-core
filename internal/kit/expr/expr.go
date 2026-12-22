@@ -1,27 +1,23 @@
-// Package expr is the one way to filter rows. An expression renders to SQL with positional parameters for the
-// live database, and evaluates against a row in memory for reads of the past (snapshots from the version log), so
-// both paths answer the same query the same way.
+// Package expr is the one way to filter rows. An expression is a small tree of exported nodes. A database adapter
+// translates the tree to its own query language, and Match evaluates it against a row in memory for reads of the
+// past (snapshots from the version log), so both paths answer the same query the same way.
 package expr
 
-import (
-	"fmt"
-	"sort"
-	"strings"
-)
+import "sort"
 
 // Row is one row: column name to value. Values are nil, string, int64, float64, bool, or decoded JSON.
 type Row = map[string]any
 
-// Expr is a filter over rows.
+// Expr is a filter over rows: one of Cmp, Null, OneOf, Junction or Negation.
 type Expr interface {
-	SQL(args *[]any) string
 	Match(r Row) bool
 }
 
-type cmp struct {
-	col string
-	op  string
-	val any
+// Cmp compares a column with a value. Op is =, <>, <, <=, > or >=.
+type Cmp struct {
+	Col string
+	Op  string
+	Val any
 }
 
 // Eq is col = v; with a nil value it is col IS NULL.
@@ -29,41 +25,35 @@ func Eq(col string, v any) Expr {
 	if v == nil {
 		return IsNull(col)
 	}
-	return cmp{col: col, op: "=", val: v}
+	return Cmp{Col: col, Op: "=", Val: v}
 }
 
 // Ne is col <> v (rows where col is NULL do not match, as in SQL).
-func Ne(col string, v any) Expr { return cmp{col: col, op: "<>", val: v} }
+func Ne(col string, v any) Expr { return Cmp{Col: col, Op: "<>", Val: v} }
 
 // Lt is col < v.
-func Lt(col string, v any) Expr { return cmp{col: col, op: "<", val: v} }
+func Lt(col string, v any) Expr { return Cmp{Col: col, Op: "<", Val: v} }
 
 // Le is col <= v.
-func Le(col string, v any) Expr { return cmp{col: col, op: "<=", val: v} }
+func Le(col string, v any) Expr { return Cmp{Col: col, Op: "<=", Val: v} }
 
 // Gt is col > v.
-func Gt(col string, v any) Expr { return cmp{col: col, op: ">", val: v} }
+func Gt(col string, v any) Expr { return Cmp{Col: col, Op: ">", Val: v} }
 
 // Ge is col >= v.
-func Ge(col string, v any) Expr { return cmp{col: col, op: ">=", val: v} }
-
-// SQL renders the comparison.
-func (c cmp) SQL(args *[]any) string {
-	*args = append(*args, c.val)
-	return fmt.Sprintf("%s %s $%d", Quote(c.col), c.op, len(*args))
-}
+func Ge(col string, v any) Expr { return Cmp{Col: col, Op: ">=", Val: v} }
 
 // Match evaluates the comparison against a row.
-func (c cmp) Match(r Row) bool {
-	v, ok := r[c.col]
+func (c Cmp) Match(r Row) bool {
+	v, ok := r[c.Col]
 	if !ok || v == nil {
 		return false
 	}
-	d, ok := Compare(v, c.val)
+	d, ok := Compare(v, c.Val)
 	if !ok {
 		return false
 	}
-	switch c.op {
+	switch c.Op {
 	case "=":
 		return d == 0
 	case "<>":
@@ -78,33 +68,29 @@ func (c cmp) Match(r Row) bool {
 	return d >= 0
 }
 
-type null struct {
-	col string
-	not bool
+// Null tests whether a column has no value, or with Not whether it has one.
+type Null struct {
+	Col string
+	Not bool
 }
 
 // IsNull is col IS NULL.
-func IsNull(col string) Expr { return null{col: col} }
+func IsNull(col string) Expr { return Null{Col: col} }
 
 // NotNull is col IS NOT NULL.
-func NotNull(col string) Expr { return null{col: col, not: true} }
-
-// SQL renders the null test.
-func (n null) SQL(*[]any) string {
-	if n.not {
-		return Quote(n.col) + " IS NOT NULL"
-	}
-	return Quote(n.col) + " IS NULL"
-}
+func NotNull(col string) Expr { return Null{Col: col, Not: true} }
 
 // Match evaluates the null test against a row.
-func (n null) Match(r Row) bool {
-	return (r[n.col] == nil) != n.not
+func (n Null) Match(r Row) bool {
+	return (r[n.Col] == nil) != n.Not
 }
 
-type in struct {
-	col  string
-	vals []any
+// OneOf tests whether a column holds one of some values. With Field, it tests the text of that field of the JSON
+// object the column holds.
+type OneOf struct {
+	Col   string
+	Field string
+	Vals  []any
 }
 
 // In is col IN (vals); an empty list matches nothing.
@@ -113,25 +99,27 @@ func In[T any](col string, vals ...T) Expr {
 	for i, v := range vals {
 		xs[i] = v
 	}
-	return in{col: col, vals: xs}
+	return OneOf{Col: col, Vals: xs}
 }
 
-// SQL renders the membership test as = ANY of an array parameter.
-func (x in) SQL(args *[]any) string {
-	if len(x.vals) == 0 {
-		return "FALSE"
-	}
-	*args = append(*args, x.vals)
-	return fmt.Sprintf("%s = ANY($%d)", Quote(x.col), len(*args))
+// InField is a text field of a JSON column being one of vals.
+func InField(col, field string, vals ...string) Expr {
+	x := In(col, vals...).(OneOf)
+	x.Field = field
+	return x
 }
 
 // Match evaluates the membership test against a row.
-func (x in) Match(r Row) bool {
-	v := r[x.col]
+func (x OneOf) Match(r Row) bool {
+	v := r[x.Col]
+	if x.Field != "" {
+		m, _ := v.(map[string]any)
+		v = m[x.Field]
+	}
 	if v == nil {
 		return false
 	}
-	for _, w := range x.vals {
+	for _, w := range x.Vals {
 		if d, ok := Compare(v, w); ok && d == 0 {
 			return true
 		}
@@ -139,16 +127,17 @@ func (x in) Match(r Row) bool {
 	return false
 }
 
-type junction struct {
-	op    string
-	items []Expr
+// Junction joins expressions with AND, or with OR when Any is set.
+type Junction struct {
+	Any   bool
+	Items []Expr
 }
 
 // And holds when every part holds; nil parts are skipped and no parts means true.
-func And(items ...Expr) Expr { return junction{op: "AND", items: compact(items)} }
+func And(items ...Expr) Expr { return Junction{Items: compact(items)} }
 
 // Or holds when one part holds; no parts means false.
-func Or(items ...Expr) Expr { return junction{op: "OR", items: compact(items)} }
+func Or(items ...Expr) Expr { return Junction{Any: true, Items: compact(items)} }
 
 // compact drops nil expressions.
 func compact(items []Expr) []Expr {
@@ -161,41 +150,24 @@ func compact(items []Expr) []Expr {
 	return out
 }
 
-// SQL renders the junction.
-func (j junction) SQL(args *[]any) string {
-	if len(j.items) == 0 {
-		if j.op == "AND" {
-			return "TRUE"
-		}
-		return "FALSE"
-	}
-	parts := make([]string, len(j.items))
-	for i, e := range j.items {
-		parts[i] = "(" + e.SQL(args) + ")"
-	}
-	return strings.Join(parts, " "+j.op+" ")
-}
-
 // Match evaluates the junction against a row.
-func (j junction) Match(r Row) bool {
-	for _, e := range j.items {
-		if e.Match(r) != (j.op == "AND") {
-			return j.op != "AND"
+func (j Junction) Match(r Row) bool {
+	for _, e := range j.Items {
+		if e.Match(r) == j.Any {
+			return j.Any
 		}
 	}
-	return j.op == "AND"
+	return !j.Any
 }
 
-type not struct{ e Expr }
+// Negation holds when its expression does not.
+type Negation struct{ Of Expr }
 
 // Not negates an expression.
-func Not(e Expr) Expr { return not{e: e} }
-
-// SQL renders the negation.
-func (n not) SQL(args *[]any) string { return "NOT (" + n.e.SQL(args) + ")" }
+func Not(e Expr) Expr { return Negation{Of: e} }
 
 // Match evaluates the negation against a row.
-func (n not) Match(r Row) bool { return !n.e.Match(r) }
+func (n Negation) Match(r Row) bool { return !n.Of.Match(r) }
 
 // Order is one sort key.
 type Order struct {
@@ -208,22 +180,6 @@ func Asc(col string) Order { return Order{Col: col} }
 
 // Desc sorts by a column, largest first, nulls last.
 func Desc(col string) Order { return Order{Col: col, Desc: true} }
-
-// OrderSQL renders sort keys, matching the in-memory order (nulls first ascending).
-func OrderSQL(orders []Order) string {
-	if len(orders) == 0 {
-		return ""
-	}
-	parts := make([]string, len(orders))
-	for i, o := range orders {
-		if o.Desc {
-			parts[i] = Quote(o.Col) + " DESC NULLS LAST"
-		} else {
-			parts[i] = Quote(o.Col) + " ASC NULLS FIRST"
-		}
-	}
-	return " ORDER BY " + strings.Join(parts, ", ")
-}
 
 // Sort orders rows in memory by the sort keys.
 func Sort(rows []Row, orders []Order) {
@@ -271,9 +227,4 @@ func Filter(rows []Row, e Expr) []Row {
 		}
 	}
 	return out
-}
-
-// Quote quotes a column name for SQL.
-func Quote(col string) string {
-	return `"` + strings.ReplaceAll(col, `"`, `""`) + `"`
 }

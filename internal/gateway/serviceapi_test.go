@@ -137,7 +137,7 @@ func TestHistoryRoutes(t *testing.T) {
 	l := loaded(t)
 	q := l.obj("GET", "/temporal/query", nil, nil)
 	sql := q["query"].(string)
-	l.want(strings.HasPrefix(sql, "SELECT") && strings.Contains(sql, `"tx_to"`) &&
+	l.want(strings.Contains(sql, "versions") && strings.Contains(sql, "tx_to") &&
 		strings.Contains(sql, "'2026-05-01'") && !strings.Contains(sql, "$"), "query %s", sql)
 	l.want(q["example_version"].(map[string]any)["tx_from"] != nil, "example %v", q["example_version"])
 	l.do(400, "GET", "/temporal/query", map[string]string{"tx_at": "soon"}, nil)

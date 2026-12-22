@@ -6,8 +6,8 @@ Every setting is an environment variable, `ARGUS_<NAME>`. A test in `internal/ki
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `ARGUS_DATABASE_URL` | none | Postgres, for example `postgres://user@host:5432/argus`. Each domain works in its own schema, the job queue in `argus_ops`. `argus migrate` applies every pending migration. |
-| `ARGUS_TEST_DATABASE_URL` | none | Tests: a Postgres server where each test makes and drops its own schema. Tests that need Postgres are skipped without it. |
+| `ARGUS_DATABASE_URL` | none | Postgres, for example `postgres://user@host:5432/argus`. Each domain works in its own schema, the job queue in `argus_ops`. `argus migrate` applies every pending migration. `memory://` runs without a server and keeps everything in the process, for trying Argus out and for fast local loops. It is gone when the process ends. |
+| `ARGUS_TEST_DATABASE_URL` | none | Tests: a Postgres server where each test makes and drops its own schema. Without it the tests run on the in-memory database, and the few that check Postgres itself are skipped. |
 | `ARGUS_ADDR` | `127.0.0.1:8080` | Where `argus serve` listens (gRPC, gRPC-Web, Connect JSON and the health check on one port). |
 | `ARGUS_STATIC_DIR` | empty | `argus serve`: serve the workbench UI from this folder instead of the copy built into the binary (`workbench/app`). |
 | `ARGUS_API_TOKEN` | empty | `argus serve`: an optional bearer token for the REST routes under `/ui`. |

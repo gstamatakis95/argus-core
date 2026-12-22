@@ -25,17 +25,19 @@ func Migrations() fs.FS {
 }
 
 // Watches are what each person watches: an entity, a class, a property or a fact.
-var Watches = &store.Table{Name: "alert_watches", IDPrefix: "ale", Columns: store.Cols(
-	"id", store.Text, "member", store.Text, "target_kind", store.Text, "target_id", store.Text, "scope", store.Text,
-	"properties", store.JSON, "kinds", store.JSON, "created_at", store.Text)}
+var Watches = &store.Table{Name: "alert_watches", IDPrefix: "ale",
+	Unique: [][]string{{"member", "target_id"}}, Columns: store.Cols(
+		"id", store.Text, "member", store.Text, "target_kind", store.Text, "target_id", store.Text, "scope", store.Text,
+		"properties", store.JSON, "kinds", store.JSON, "created_at", store.Text)}
 
 // AlertRows are the alerts raised, one per person and event.
-var AlertRows = &store.Table{Name: "alerts", IDPrefix: "alr", Columns: store.Cols(
-	"id", store.Text, "member", store.Text, "kind", store.Text, "event", store.Text, "title", store.Text,
-	"fact_id", store.Text, "other_fact_id", store.Text, "entity_id", store.Text, "property_id", store.Text,
-	"payload", store.JSON, "why", store.JSON, "dedupe", store.Text, "notification_id", store.Text,
-	"state", store.Text, "snoozed_until", store.Text, "event_at", store.Text, "created_at", store.Text,
-	"done_at", store.Text)}
+var AlertRows = &store.Table{Name: "alerts", IDPrefix: "alr",
+	Unique: [][]string{{"member", "dedupe"}}, Index: []string{"dedupe"}, Columns: store.Cols(
+		"id", store.Text, "member", store.Text, "kind", store.Text, "event", store.Text, "title", store.Text,
+		"fact_id", store.Text, "other_fact_id", store.Text, "entity_id", store.Text, "property_id", store.Text,
+		"payload", store.JSON, "why", store.JSON, "dedupe", store.Text, "notification_id", store.Text,
+		"state", store.Text, "snoozed_until", store.Text, "event_at", store.Text, "created_at", store.Text,
+		"done_at", store.Text)}
 
 // Prefs are each person's alert preferences.
 var Prefs = &store.Table{Name: "alert_prefs", Key: "member", Columns: store.Cols(

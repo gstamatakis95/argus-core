@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -179,7 +180,7 @@ func TestUnfinishedUploadsWhoseBytesAreGoneSayDropItAgain(t *testing.T) {
 		"stats": map[string]any{"stage": "reading"}, "params": map[string]any{"name": "gone.pdf", "size": 1,
 			"sha256": strings.Repeat("0", 64), "by": "George", "ref": "upload:gone.pdf", "modified": nil}}))
 	p := must(json.Marshal(payload{Upload: rid, Extract: true}))
-	if _, err := jobs.Enqueue(e.ctx, e.g.o.Jobs, e.g.st.Scope(), jobs.Job{Kind: JobKind, Payload: p}); err != nil {
+	if _, err := e.g.o.Jobs.Enqueue(e.ctx, e.g.st.Scope(), jobs.Job{Kind: JobKind, Payload: p}); err != nil {
 		t.Fatal(err)
 	}
 	e.drain(t)
@@ -231,25 +232,17 @@ func TestPurgeErasesTheWordsFromTheLog(t *testing.T) {
 		t.Fatalf("purged %v", out.PurgedVersions)
 	}
 	for _, kind := range []string{"documents", "segments", "chunks", "pii_map"} {
-		rows, err := e.g.st.DB().Pool.Query(e.ctx, "SELECT data::text FROM versions WHERE kind = $1", kind)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for rows.Next() {
-			var s string
-			if err := rows.Scan(&s); err != nil {
-				t.Fatal(err)
-			}
+		for _, r := range must(e.g.st.RawRows(e.ctx, store.Versions, store.Query{Where: expr.Eq("kind", kind)})) {
+			s := fmt.Sprint(r["data"])
 			if strings.Contains(s, "Audit Log") || strings.Contains(s, "Call three") || strings.Contains(s, "secret") {
 				t.Fatalf("%s keeps words: %s", kind, s)
 			}
 		}
-		rows.Close()
 	}
-	var n int
-	if err := e.g.st.DB().Pool.QueryRow(e.ctx, "SELECT count(*) FROM blobs WHERE text LIKE '%Audit Log%'").Scan(
-		&n); err != nil || n != 0 {
-		t.Fatalf("hashed text left: %d %v", n, err)
+	for _, r := range must(e.g.st.RawRows(e.ctx, store.Blobs, store.Query{})) {
+		if strings.Contains(store.Str(r, "text"), "Audit Log") {
+			t.Fatalf("hashed text left: %v", r)
+		}
 	}
 }
 
