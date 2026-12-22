@@ -119,7 +119,7 @@ func (j *countingJudge) Summarize(context.Context, *commonv1.Models, map[string]
 func TestModelModeAsksOnlyWhenTheWordingSignalsAChange(t *testing.T) {
 	j := &countingJudge{}
 	e, _, _ := build(t, func(o *Options) { o.Judge = j })
-	doc := e.doc("x")
+	doc := e.doc("2026-09-01")
 	for _, f := range [][3]string{{"Jira", "2026-01-01", "Initech integrates with Jira."},
 		{"Zendesk", "2026-09-01", "Initech changed its ticketing tool and now integrates with Zendesk."}} {
 		aid := must(e.k.insert(e.ctx, Assertions, store.Row{"subject_id": e.ids["Initech"], "property_id": "p_int",

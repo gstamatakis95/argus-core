@@ -27,7 +27,7 @@ const overlap = 5 * time.Second
 
 // indexState is the table of cursors, one row per scope.
 var indexState = &db.Table{Name: "index_state", Unique: [][]string{{"tenant", "namespace"}}, Columns: []db.Column{
-	{Name: "cursor"}, {Name: "built_at"}, {Name: "engine"}}}
+	{Name: "cursor"}, {Name: "built_at", Type: db.Stamp}, {Name: "engine"}}}
 
 // Follower keeps an index current with the version log.
 type Follower struct {

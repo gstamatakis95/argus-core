@@ -28,7 +28,7 @@ func Migrations() fs.FS {
 var Watches = &store.Table{Name: "alert_watches", IDPrefix: "ale",
 	Unique: [][]string{{"member", "target_id"}}, Columns: store.Cols(
 		"id", store.Text, "member", store.Text, "target_kind", store.Text, "target_id", store.Text, "scope", store.Text,
-		"properties", store.JSON, "kinds", store.JSON, "created_at", store.Text)}
+		"properties", store.JSON, "kinds", store.JSON, "created_at", store.Stamp)}
 
 // AlertRows are the alerts raised, one per person and event.
 var AlertRows = &store.Table{Name: "alerts", IDPrefix: "alr",
@@ -36,13 +36,13 @@ var AlertRows = &store.Table{Name: "alerts", IDPrefix: "alr",
 		"id", store.Text, "member", store.Text, "kind", store.Text, "event", store.Text, "title", store.Text,
 		"fact_id", store.Text, "other_fact_id", store.Text, "entity_id", store.Text, "property_id", store.Text,
 		"payload", store.JSON, "why", store.JSON, "dedupe", store.Text, "notification_id", store.Text,
-		"state", store.Text, "snoozed_until", store.Text, "event_at", store.Text, "created_at", store.Text,
-		"done_at", store.Text)}
+		"state", store.Text, "snoozed_until", store.Moment, "event_at", store.Moment, "created_at", store.Stamp,
+		"done_at", store.Stamp)}
 
 // Prefs are each person's alert preferences.
 var Prefs = &store.Table{Name: "alert_prefs", Key: "member", Columns: store.Cols(
 	"member", store.Text, "reviewed", store.Boolean, "assigned", store.Boolean, "owned", store.Boolean,
-	"soon_days", store.Integer, "updated_at", store.Text)}
+	"soon_days", store.Integer, "updated_at", store.Stamp)}
 
 // Tables lists every table of the schema.
 var Tables = []*store.Table{Watches, AlertRows, Prefs}
