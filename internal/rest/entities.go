@@ -4,6 +4,7 @@
 package rest
 
 import (
+	"context"
 	"math"
 	"sort"
 	"strings"
@@ -434,12 +435,13 @@ func (g *API) patchEntity(c *call) (any, error) {
 	if e == nil {
 		return nil, notFoundErr(c.path("id"))
 	}
-	vals, op, err := w.entityEdit(e, body)
-	if err != nil || vals == nil {
-		return map[string]any{"id": e["id"], "changed": false}, err
-	}
-	if err := w.logABox(op, body.Reviewer); err != nil {
+	effective, err := pastDay(body.Effective)
+	if err != nil {
 		return nil, err
+	}
+	vals, op, names := entityEdit(e, body)
+	if vals == nil {
+		return map[string]any{"id": e["id"], "changed": false}, nil
 	}
 	why := "set aliases"
 	if _, ok := vals["name"]; ok {
@@ -447,9 +449,20 @@ func (g *API) patchEntity(c *call) (any, error) {
 	}
 	vals["locked"] = true
 	actx := w.k.Store().Acting(c.ctx, "human", body.Reviewer, why, false)
-	where := expr.Eq("id", e["id"])
-	if _, err := w.k.Store().Update(actx, knowledge.Entities, where, body.Effective, vals); err != nil {
+	err = w.k.Store().InTx(actx, func(ctx context.Context) error {
+		if _, err := w.k.Store().Update(ctx, knowledge.Entities, expr.Eq("id", e["id"]), effective, vals); err != nil {
+			return err
+		}
+		return w.logABox(ctx, op, body.Reviewer)
+	})
+	if err != nil {
 		return nil, err
+	}
+	for _, n := range names {
+		if _, err := w.r.AddRule(c.ctx, "must_link", map[string]any{"name": n, "entity_id": e["id"]}, body.Reviewer,
+			"review"); err != nil {
+			return nil, err
+		}
 	}
 	if err := w.r.SetTag(c.ctx, "entity", store.Str(e, "id"), "REVIEWED", body.Reviewer); err != nil {
 		return nil, err
@@ -457,16 +470,29 @@ func (g *API) patchEntity(c *call) (any, error) {
 	return map[string]any{"id": e["id"], "changed": true}, nil
 }
 
-// entityEdit works out the new values and the log op of a patch, and records its must_link rules.
-func (w *wb) entityEdit(e store.Row, body entityPatch) (store.Row, map[string]any, error) {
-	if n := body.Name; n != nil && strings.TrimSpace(*n) != "" && strings.TrimSpace(*n) != store.Str(e, "name") {
-		return w.renameEdit(e, body)
+// pastDay normalises the day a change took effect in the world, which has to have come.
+func pastDay(v string) (string, error) {
+	t, err := bitemporal.NormTime(v)
+	if err != nil {
+		return "", status(400, "effective: %v", err)
 	}
-	return w.aliasEdit(e, body)
+	if t != "" && startsBefore(bitemporal.Today(), t) {
+		return "", status(400, "effective must not be in the future")
+	}
+	return t, nil
+}
+
+// entityEdit works out the new values and the log op of a patch, nil when nothing changes, and the names that always
+// mean this entity from then on.
+func entityEdit(e store.Row, body entityPatch) (store.Row, map[string]any, []string) {
+	if n := body.Name; n != nil && strings.TrimSpace(*n) != "" && strings.TrimSpace(*n) != store.Str(e, "name") {
+		return renameEdit(e, body)
+	}
+	return aliasEdit(e, body)
 }
 
 // renameEdit is a rename: the old name stays an alias, and the new name always means this entity.
-func (w *wb) renameEdit(e store.Row, body entityPatch) (store.Row, map[string]any, error) {
+func renameEdit(e store.Row, body entityPatch) (store.Row, map[string]any, []string) {
 	old := store.Str(e, "name")
 	name := strings.TrimSpace(*body.Name)
 	aliases := strList(e["aliases"])
@@ -482,14 +508,12 @@ func (w *wb) renameEdit(e store.Row, body entityPatch) (store.Row, map[string]an
 			keep = append(keep, a)
 		}
 	}
-	_, err := w.r.AddRule(w.ctx, "must_link", map[string]any{"name": name, "entity_id": e["id"]}, body.Reviewer,
-		"review")
 	return store.Row{"name": name, "norm": textutil.NormName(name), "aliases": anyList(keep)},
-		map[string]any{"op": "rename_entity", "id": e["id"], "from": old, "to": name}, err
+		map[string]any{"op": "rename_entity", "id": e["id"], "from": old, "to": name}, []string{name}
 }
 
 // aliasEdit sets the aliases, each always meaning this entity, nil when nothing changes.
-func (w *wb) aliasEdit(e store.Row, body entityPatch) (store.Row, map[string]any, error) {
+func aliasEdit(e store.Row, body entityPatch) (store.Row, map[string]any, []string) {
 	if body.Aliases == nil || equalStrings(*body.Aliases, strList(e["aliases"])) {
 		return nil, nil, nil
 	}
@@ -500,14 +524,8 @@ func (w *wb) aliasEdit(e store.Row, body entityPatch) (store.Row, map[string]any
 			clean = append(clean, a)
 		}
 	}
-	for _, a := range clean {
-		if _, err := w.r.AddRule(w.ctx, "must_link", map[string]any{"name": a, "entity_id": e["id"]}, body.Reviewer,
-			"review"); err != nil {
-			return nil, nil, err
-		}
-	}
 	return store.Row{"aliases": anyList(clean)}, map[string]any{"op": "set_aliases", "id": e["id"],
-		"aliases": anyList(clean)}, nil
+		"aliases": anyList(clean)}, clean
 }
 
 // equalStrings compares two lists.
@@ -524,8 +542,8 @@ func equalStrings(a, b []string) bool {
 }
 
 // logABox appends a person's op to the ABox log.
-func (w *wb) logABox(op map[string]any, author string) error {
-	_, err := w.k.Store().Insert(w.ctx, knowledge.Oplog, store.Row{"layer": "abox", "op": op, "author_kind": "human",
+func (w *wb) logABox(ctx context.Context, op map[string]any, author string) error {
+	_, err := w.k.Store().Insert(ctx, knowledge.Oplog, store.Row{"layer": "abox", "op": op, "author_kind": "human",
 		"author": author, "version": "", "created_at": bitemporal.Today()})
 	return err
 }
@@ -568,6 +586,9 @@ func (g *API) addEntity(c *call) (any, error) {
 	if err != nil {
 		return nil, status(400, "%v", err)
 	}
+	if err := checkSpan(vf, vt); err != nil {
+		return nil, err
+	}
 	id, err := w.k.AddEntity(c.ctx, knowledge.NewEntity{ClassID: body.ClassID, Name: name, Origin: "human",
 		Aliases: body.Aliases, Author: body.Reviewer, ValidFrom: vf, ValidTo: vt})
 	if err != nil {
@@ -580,7 +601,7 @@ func (g *API) addEntity(c *call) (any, error) {
 	return &Raw{Status: 201, JSON: map[string]any{"id": id}}, nil
 }
 
-// mergeMany answers POST /ui/entities/merge.
+// mergeMany answers POST /ui/entities/merge. Each merge is recorded, so that it can be undone.
 func (g *API) mergeMany(c *call) (any, error) {
 	var body struct {
 		Target   string   `json:"target"`
@@ -591,45 +612,20 @@ func (g *API) mergeMany(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	w, err := g.load(c.ctx)
+	k, err := g.D.K(c.ctx)
 	if err != nil {
 		return nil, err
 	}
-	done := []any{}
+	done := []string{}
 	for _, src := range body.Sources {
-		if src == body.Target {
-			continue
+		if src != body.Target {
+			done = append(done, src)
 		}
-		if err := w.mergeEntity(src, body.Target, body.Reviewer); err != nil {
-			return nil, err
-		}
-		done = append(done, src)
+	}
+	if _, err := k.MergeByPerson(c.ctx, body.Target, done, body.Reviewer); err != nil {
+		return nil, err
 	}
 	return map[string]any{"merged": done, "into": body.Target}, nil
-}
-
-// mergeEntity is review.merge_entities: merge, tag the survivor and keep the merged names linked to it.
-func (w *wb) mergeEntity(src, target, reviewer string) error {
-	row, err := w.k.Store().Get(w.ctx, knowledge.Entities, src)
-	if err != nil {
-		return err
-	}
-	if err := w.k.MergeEntities(w.ctx, src, target, "human", reviewer); err != nil {
-		return err
-	}
-	if err := w.r.SetTag(w.ctx, "entity", target, "REVIEWED", reviewer); err != nil {
-		return err
-	}
-	if row == nil {
-		return nil
-	}
-	for _, n := range append([]string{store.Str(row, "name")}, strList(row["aliases"])...) {
-		if _, err := w.r.AddRule(w.ctx, "must_link", map[string]any{"name": n, "entity_id": target}, reviewer,
-			"review"); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // retypeMany answers POST /ui/entities/retype.
