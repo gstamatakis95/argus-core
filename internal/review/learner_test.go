@@ -9,6 +9,9 @@ import (
 	"math"
 	"slices"
 	"testing"
+
+	"github.com/gstamatakis95/argus-core/internal/algo"
+	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
 // fact is a fact row as the Python tests build it.
@@ -188,5 +191,57 @@ func TestMetrics(t *testing.T) {
 	}
 	if Brier(nil, nil) != nil || AUROC([]float64{0.4}, []bool{true}) != nil {
 		t.Fatal("empty scores")
+	}
+}
+
+// TestTiedPatternsKeepOneOrder checks that groups which taught equally much are listed in the same order every time.
+func TestTiedPatternsKeepOneOrder(t *testing.T) {
+	var labels []Labelled
+	var rows []FactRow
+	o := &registry.Ontology{Properties: map[string]*registry.PropertyDef{}}
+	a := &Active{groups: map[string]*[2]int{}}
+	for i := range 120 {
+		prop := fmt.Sprintf("p%02d", i%20)
+		o.Properties[prop] = &registry.PropertyDef{ID: prop, Label: prop}
+		row := fact(i, prop, "has", 0.9)
+		row.ClassID = ""
+		rows = append(rows, row)
+		labels = append(labels, Labelled{Row: row, Kept: i%2 == 0})
+		a.groups["prop:"+prop] = &[2]int{6 * (1 - i%2), 6 * (i % 2)}
+	}
+	a.model = Fit(labels, rows, nil)
+	keys := func() []string {
+		var out []string
+		for _, p := range a.patterns(&view{o: o}, nil, nil, nil) {
+			out = append(out, p.(map[string]any)["key"].(string))
+		}
+		return out
+	}
+	first := keys()
+	if len(first) != 12 {
+		t.Fatalf("patterns %v", first)
+	}
+	for range 20 {
+		if again := keys(); !slices.Equal(first, again) {
+			t.Fatalf("%v, then %v", first, again)
+		}
+	}
+}
+
+// TestWeightsOutOfRangeAreRefused checks that settings the score cannot be worked out with are refused at the start,
+// and that the edges of the ranges are not.
+func TestWeightsOutOfRangeAreRefused(t *testing.T) {
+	for _, bad := range []string{"learn_scale=0", "learn_scale=-1", "fix=-0.1", "learn=-1", "risk=-1",
+		"impact_floor=1.5", "impact_floor=-0.5", "spot_every=-1"} {
+		if _, err := algo.Parse("review_order=:" + bad); err == nil {
+			t.Errorf("%s was accepted", bad)
+		}
+		if _, err := algo.Parse("review_order=learned:" + bad); err == nil {
+			t.Errorf("learned with %s was accepted", bad)
+		}
+	}
+	const edges = "review_order=:fix=0,learn=0,risk=1,impact_floor=0,learn_scale=0.1,spot_every=0"
+	if _, err := algo.Parse(edges); err != nil {
+		t.Error(err)
 	}
 }

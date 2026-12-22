@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -65,7 +66,8 @@ type queueBuild struct {
 // add scores an item and keeps it when it falls in the asked scope.
 func (b *queueBuild) add(it *QueueItem, cls string, u, impact, risk float64) {
 	who, owner := b.assigned[it.ID], b.own[cls]
-	if b.q.Scope == "mine" && b.q.Actor != who && b.q.Actor != owner {
+	me := strings.TrimSpace(b.q.Actor)
+	if b.q.Scope == "mine" && (me == "" || !strings.EqualFold(me, who) && !strings.EqualFold(me, owner)) {
 		return
 	}
 	if b.q.Scope == "unassigned" && who != "" {
@@ -91,7 +93,7 @@ type queueData struct {
 	top     float64
 	nev     map[string]int
 	clash   map[string]bool
-	open    map[string]string
+	open    map[string]map[string]bool
 	dup     map[string]map[string]any
 	opConf  map[string]float64
 	inst    map[string]int
@@ -157,7 +159,7 @@ func (r *Review) queueCounts(ctx context.Context, v *view) (*queueData, error) {
 		return nil, err
 	}
 	d := &queueData{live: liveRows, degree: map[string]int{}, confOf: map[string][]float64{}, nev: map[string]int{},
-		open: map[string]string{}, dup: map[string]map[string]any{}, opConf: map[string]float64{},
+		open: map[string]map[string]bool{}, dup: map[string]map[string]any{}, opConf: map[string]float64{},
 		inst: map[string]int{}, nfacts: map[string]int{}}
 	maxDeg := 0
 	for _, a := range liveRows {
@@ -205,7 +207,11 @@ func (r *Review) queueItems(ctx context.Context, v *view, d *queueData) error {
 		return err
 	}
 	for _, it := range its {
-		d.open[store.Str(it, "target_id")] = store.Str(it, "kind")
+		id := store.Str(it, "target_id")
+		if d.open[id] == nil {
+			d.open[id] = map[string]bool{}
+		}
+		d.open[id][store.Str(it, "kind")] = true
 	}
 	pairs, err := r.dupPairs(ctx, v, 200)
 	if err != nil {
@@ -281,7 +287,7 @@ func factRisk(a store.Row, d *queueData, conf float64) (float64, []string) {
 		risk += 0.5
 		why = append(why, "does not fit the ontology")
 	}
-	if d.open[id] == "audit" {
+	if d.open[id]["audit"] {
 		risk += 0.2
 		why = append(why, "picked for a spot check")
 	}
@@ -313,7 +319,7 @@ func (b *queueBuild) addEntities(d *queueData) {
 			risk += 0.7
 			why = append(why, fmt.Sprintf("may be the same as %v", p["name"]))
 		}
-		if d.open[id] == "retype" {
+		if d.open[id]["retype"] {
 			risk += 0.5
 			why = append(why, "seen under two classes")
 		}

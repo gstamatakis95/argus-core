@@ -22,11 +22,23 @@ type knobs struct {
 
 var testStage = algo.NewStage[string, string]("test_stage", "one")
 
-// init registers two algorithms with the same parameters and one with none.
+var testReader = algo.NewStage[string, string]("test_reader", "plain")
+
+// init registers two algorithms with the same parameters and one with none, and a stage whose standard
+// algorithm has none.
 func init() {
 	build := func(_ string, _ knobs) (string, error) { return "", nil }
 	algo.Register(testStage, "one", "The first.", knobs{}, build)
 	algo.Register(testStage, "two", "The second.", knobs{}, build)
+	algo.Register(testReader, "plain", "No parameters.", struct{}{},
+		func(string, struct{}) (string, error) { return "", nil })
+	algo.Register(testReader, "deep", "Has a depth.", struct {
+		Depth int `json:"depth"`
+	}{}, func(string, struct {
+		Depth int `json:"depth"`
+	}) (string, error) {
+		return "", nil
+	})
 	algo.Register(testStage, "bare", "No parameters.", struct{}{},
 		func(string, struct{}) (string, error) { return "", nil })
 }
@@ -92,6 +104,10 @@ func TestAlgorithmsRefused(t *testing.T) {
 	t.Setenv("ARGUS_ALGORITHMS", "test_stage=three")
 	if CheckDeployment() == nil {
 		t.Error("the deployment's typo was accepted")
+	}
+	t.Setenv("ARGUS_ALGORITHMS", "test_reader=:depth=2")
+	if CheckDeployment() == nil {
+		t.Error("parameters that the standard algorithm does not have were accepted")
 	}
 }
 

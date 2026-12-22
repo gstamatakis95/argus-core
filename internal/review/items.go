@@ -25,7 +25,7 @@ type EditIn struct {
 }
 
 // statusOf is the item status a decision leaves.
-var statusOf = map[string]string{"accept": "accepted", "reject": "rejected", "edit": "edited"}
+var statusOf = map[string]string{"accept": "accepted", "reject": "rejected", "edit": "edited", "defer": "deferred"}
 
 // isUserError tells whether an error is the caller's (an unknown id, a refused op or a bad value).
 func isUserError(err error) bool {
@@ -38,6 +38,26 @@ func isUserError(err error) bool {
 // Item reads one review item, nil when there is none.
 func (r *Review) Item(ctx context.Context, id string) (store.Row, error) {
 	return r.st.Get(ctx, Items, id)
+}
+
+// claim moves a row from the status it was read in to its new one, unless someone else moved it first, and tells
+// whether it did. A decision claims its row before it changes the graph, so of two at once only one has an effect.
+func (r *Review) claim(ctx context.Context, t *store.Table, row, vals store.Row) (bool, error) {
+	n, err := r.update(ctx, t, expr.And(expr.Eq("id", store.Str(row, "id")),
+		expr.Eq("status", store.Str(row, "status"))), vals)
+	return n > 0, err
+}
+
+// release puts a claimed row back as it was read, for a decision that could not be carried out, and returns why it
+// could not. It also runs when the request was cancelled meanwhile.
+func (r *Review) release(ctx context.Context, t *store.Table, row, claimed store.Row, why error) error {
+	was := store.Row{}
+	for k := range claimed {
+		was[k] = row[k]
+	}
+	_, err := r.update(context.WithoutCancel(ctx), t, expr.And(expr.Eq("id", store.Str(row, "id")),
+		expr.Eq("status", store.Str(claimed, "status"))), was)
+	return errors.Join(why, err)
 }
 
 // DecideItem decides an open review item and returns its new status and what the decision did.
@@ -53,24 +73,44 @@ func (r *Review) DecideItem(ctx context.Context, id, action, reviewer, reason st
 	if s := store.Str(it, "status"); s != "open" {
 		return "", nil, invalid("item is already %s", s)
 	}
-	if _, ok := statusOf[action]; !ok && action != "defer" {
+	status, ok := statusOf[action]
+	if !ok {
 		return "", nil, invalid("unknown action %s", action)
 	}
-	telemetry.Count("argus.review.decisions", 1, map[string]string{"kind": store.Str(it, "kind"), "action": action})
+	if action == "edit" && refusedKind(store.Str(it, "kind")) {
+		return "", nil, invalid("this change can only be accepted or rejected")
+	}
 	ctx = r.acting(ctx, reviewer, "decide item")
+	vals := store.Row{"status": status, "decided_by": reviewer, "decided_at": store.Now()}
+	if action != "defer" {
+		vals["reason"] = nullable(reason)
+	}
+	if won, err := r.claim(ctx, Items, it, vals); err != nil || !won {
+		return "", nil, firstErr(err, r.decidedAlready(ctx, id))
+	}
+	telemetry.Count("argus.review.decisions", 1, map[string]string{"kind": store.Str(it, "kind"), "action": action})
 	if action == "defer" {
-		_, err := r.update(ctx, Items, expr.Eq("id", id), store.Row{"status": "deferred", "decided_by": reviewer,
-			"decided_at": store.Now()})
-		return "deferred", map[string]any{}, err
+		return status, map[string]any{}, nil
 	}
 	result, err := r.decideKind(ctx, itemOf(it), action, reviewer, reason, edit)
 	if err != nil {
-		return "", nil, err
+		return "", nil, r.release(ctx, Items, it, vals, err)
 	}
-	status := statusOf[action]
-	_, err = r.update(ctx, Items, expr.Eq("id", id), store.Row{"status": status, "reason": nullable(reason),
-		"decided_by": reviewer, "decided_at": store.Now()})
-	return status, result, err
+	return status, result, nil
+}
+
+// decidedAlready is the error for an item that someone else decided first.
+func (r *Review) decidedAlready(ctx context.Context, id string) error {
+	it, err := r.st.Get(ctx, Items, id)
+	if err != nil {
+		return err
+	}
+	return invalid("item is already %s", store.Str(it, "status"))
+}
+
+// refusedKind tells whether items of a kind hold an agent's change that was refused.
+func refusedKind(kind string) bool {
+	return kind == "lock_conflict" || kind == "planned_conflict"
 }
 
 // nullable is nil for an empty string.
@@ -84,7 +124,7 @@ func nullable(s string) any {
 // decideKind carries out a decision on an item of its kind.
 func (r *Review) decideKind(ctx context.Context, it knowledge.Item, action, reviewer, reason string, edit EditIn) (
 	map[string]any, error) {
-	if it.Kind == "lock_conflict" || it.Kind == "planned_conflict" {
+	if refusedKind(it.Kind) {
 		return r.decideRefused(ctx, it, action, reviewer, reason)
 	}
 	if err := r.needGraph(); err != nil {

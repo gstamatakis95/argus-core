@@ -212,21 +212,19 @@ func (r *Review) DecideSuggestion(ctx context.Context, id, action, note, reviewe
 		return "", "", invalid("this suggestion is %s already", was)
 	}
 	ctx = r.acting(ctx, reviewer, "decide suggestion")
-	status, result := "rejected", ""
+	status, result := map[string]string{"accept": "accepted", "reject": "rejected"}[action], ""
+	vals := store.Row{"status": status, "decided_by": reviewer, "decided_at": store.Now(), "note": nullable(note)}
+	if won, err := r.claim(ctx, Suggestions, s, vals); err != nil || !won {
+		return "", "", firstErr(err, invalid("someone else decided this suggestion just now"))
+	}
 	if action == "accept" {
-		status = "accepted"
 		if result, err = r.carryOut(ctx, s, reviewer); err != nil {
+			return "", "", r.release(ctx, Suggestions, s, vals, err)
+		}
+		if _, err := r.update(ctx, Suggestions, expr.Eq("id", id),
+			store.Row{"result_id": nullable(result)}); err != nil {
 			return "", "", err
 		}
-	}
-	n, err := r.update(ctx, Suggestions, expr.And(expr.Eq("id", id), expr.Eq("status", was)), store.Row{
-		"status": status, "decided_by": reviewer, "decided_at": store.Now(), "note": nullable(note),
-		"result_id": nullable(result)})
-	if err != nil {
-		return "", "", err
-	}
-	if n == 0 {
-		return "", "", invalid("someone else decided this suggestion just now")
 	}
 	telemetry.Count("argus.review.decisions", 1, map[string]string{"kind": "suggestion", "action": action})
 	return status, result, r.event(ctx, "suggestion", reviewer, status+" a suggestion by "+store.Str(s, "agent"),

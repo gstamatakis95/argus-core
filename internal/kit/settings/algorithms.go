@@ -43,8 +43,19 @@ func Chosen(ctx context.Context) algo.Choices {
 }
 
 // CheckDeployment reports what is wrong with ARGUS_ALGORITHMS, so that a typo stops the start and not the first run.
+// Parameters without a name must fit the algorithm that ARGUS_BACKEND, ARGUS_CONTRADICTION or ARGUS_SUMMARIES picks,
+// or else the standard one.
 func CheckDeployment() error {
-	if _, err := algo.Parse(config.Get("ALGORITHMS", "")); err != nil {
+	c, err := algo.Parse(config.Get("ALGORITHMS", ""))
+	if err == nil {
+		reader := config.Get("BACKEND", "")
+		if reader == "llm" || reader == "claude" {
+			reader = "model"
+		}
+		err = c.CheckAlone(map[string]string{"reader": reader, "contradiction": config.Get("CONTRADICTION", ""),
+			"summaries": config.Get("SUMMARIES", "")})
+	}
+	if err != nil {
 		return fmt.Errorf("ARGUS_ALGORITHMS: %w", err)
 	}
 	return nil

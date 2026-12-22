@@ -6,6 +6,8 @@ package review
 
 import (
 	"context"
+	"errors"
+	"math"
 
 	"github.com/gstamatakis95/argus-core/internal/algo"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
@@ -25,6 +27,23 @@ func init() {
 	algo.Register(Orderers, "learned", "Puts first the facts that are likely wrong, matter most and teach the most "+
 		"about the rest, with a random spot check now and then.", DefaultWeights(),
 		func(_ struct{}, w Weights) (Orderer, error) { return w, nil })
+}
+
+// Check refuses weights that cannot score a fact: the weights and spot_every are at least 0, impact_floor lies between
+// 0 and 1, and learn_scale is above 0, since the score divides by it.
+func (w Weights) Check() error {
+	for _, v := range []float64{w.Fix, w.Learn, w.Risk, float64(w.SpotEvery)} {
+		if !(v >= 0) || math.IsInf(v, 1) {
+			return errors.New("fix, learn, risk and spot_every must be 0 or more")
+		}
+	}
+	if !(w.ImpactFloor >= 0 && w.ImpactFloor <= 1) {
+		return errors.New("impact_floor must be between 0 and 1")
+	}
+	if !(w.LearnScale > 0) || math.IsInf(w.LearnScale, 1) {
+		return errors.New("learn_scale must be above 0")
+	}
+	return nil
 }
 
 // Order is the learned order (Acquisition) with these weights.

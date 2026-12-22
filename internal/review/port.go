@@ -135,15 +135,27 @@ func (r *Review) SetTag(ctx context.Context, kind, targetID, tag, by string) err
 		return err
 	}
 	ctx = r.st.Acting(ctx, "human", by, "review: "+tag, false)
-	now := store.Now()
-	n, err := r.update(ctx, ReviewTags, expr.Eq("target_id", targetID), store.Row{"tag": tag, "by": by, "at": now,
-		"target_kind": kind})
+	return r.upsert(ctx, ReviewTags, targetID, store.Row{"tag": tag, "by": by, "at": store.Now(), "target_kind": kind})
+}
+
+// upsert sets values on the row with a key, making the row when there is none. The first writers of a key take
+// turns, so that the later one finds the row of the earlier.
+func (r *Review) upsert(ctx context.Context, t *store.Table, key string, vals store.Row) error {
+	where := expr.Eq(t.KeyCol(), key)
+	n, err := r.update(ctx, t, where, vals)
 	if err != nil || n > 0 {
 		return err
 	}
-	_, err = r.st.Insert(ctx, ReviewTags, store.Row{"target_id": targetID, "target_kind": kind, "tag": tag,
-		"by": by, "at": now})
-	return err
+	return r.st.Exclusive(ctx, "first:"+t.Name+":"+key, func(ctx context.Context) error {
+		n, err := r.update(ctx, t, where, vals)
+		if err != nil || n > 0 {
+			return err
+		}
+		row := store.Copy(vals)
+		row[t.KeyCol()] = key
+		_, err = r.st.Insert(ctx, t, row)
+		return err
+	})
 }
 
 // AddRule adds an active rule unless the same one is active already, and returns its id.
