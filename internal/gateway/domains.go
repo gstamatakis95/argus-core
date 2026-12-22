@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
+	_ "github.com/gstamatakis95/argus-core/internal/adapters" // the databases a URL can name
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/align"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
@@ -28,6 +29,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/internal/search"
+	"github.com/gstamatakis95/argus-core/internal/search/graphpg"
 	"github.com/gstamatakis95/argus-core/internal/settings"
 	"github.com/gstamatakis95/argus-core/ports/blob"
 	port "github.com/gstamatakis95/argus-core/ports/llm"
@@ -44,8 +46,8 @@ type Options struct {
 
 // Domains is every domain of one process, bound to the default scope; each binds to a call's scope itself.
 type Domains struct {
-	dbs        []*db.DB
-	Jobs       *db.DB
+	dbs        []db.DB
+	Jobs       jobs.Store
 	Settings   *settings.Service
 	RegStore   *store.Store
 	Registry   *registry.Service
@@ -64,13 +66,16 @@ type Domains struct {
 
 // Close closes every database pool.
 func (d *Domains) Close() {
+	if d.Jobs != nil {
+		d.Jobs.Close()
+	}
 	for _, x := range d.dbs {
 		x.Close()
 	}
 }
 
 // open opens one schema and keeps its pool to close.
-func (d *Domains) open(ctx context.Context, url, schema string) (*db.DB, error) {
+func (d *Domains) open(ctx context.Context, url, schema string) (db.DB, error) {
 	x, err := db.Open(ctx, url, schema)
 	if err != nil {
 		return nil, err
@@ -106,7 +111,7 @@ func (d *Domains) openAll(ctx context.Context, o Options) error {
 }
 
 // migrated opens a schema and applies the store's base migrations and the domain's own.
-func (d *Domains) migrated(ctx context.Context, url, schema string, own fs.FS) (*db.DB, error) {
+func (d *Domains) migrated(ctx context.Context, url, schema string, own fs.FS) (db.DB, error) {
 	x, err := d.open(ctx, url, schema)
 	if err != nil {
 		return nil, err
@@ -123,7 +128,6 @@ func (d *Domains) openOps(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
-	d.dbs = append(d.dbs, j)
 	d.Jobs = j
 	return nil
 }
@@ -246,7 +250,7 @@ func (d *Domains) openSearch(ctx context.Context, o Options) error {
 	}
 	d.Search = search.New(search.Options{Knowledge: d.Knowledge, Registry: searchRegistry{St: d.RegStore},
 		Sources: ingestSources{G: d.Ingest}, DB: sdb, Embed: emb, Decide: dec,
-		Index: o.Index})
+		Index: o.Index, Graph: graphpg.New})
 	return nil
 }
 

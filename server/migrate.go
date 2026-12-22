@@ -13,6 +13,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
+	jobspg "github.com/gstamatakis95/argus-core/internal/kit/jobs/pg"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/llm"
@@ -33,7 +34,7 @@ type schema struct {
 func schemas() []schema {
 	base := store.Migrations()
 	return []schema{
-		{jobs.Schema, []fs.FS{jobs.Migrations()}},
+		{jobs.Schema, []fs.FS{jobspg.Migrations()}},
 		{settings.Schema, settings.Migrations()},
 		{registry.Schema, []fs.FS{base, registry.Migrations()}},
 		{"ingest", []fs.FS{base, ingest.Migrations()}},

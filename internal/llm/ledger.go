@@ -1,4 +1,4 @@
-// The spend ledger behind the budget hook and the Spend call: in memory for a single process, or in Postgres so a
+// The spend ledger behind the budget hook and the Spend call: in memory for a single process, or in the database so a
 // cap holds across runs and processes, as the Python ledger file did. Spend is kept per scope; a run id of ""
 // means all of the scope's spend.
 
@@ -9,11 +9,11 @@ import (
 	"embed"
 	"io/fs"
 	"sync"
-
-	"github.com/jackc/pgx/v5"
+	"time"
 
 	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	port "github.com/gstamatakis95/argus-core/ports/llm"
 )
@@ -124,72 +124,81 @@ func (m *MemoryLedger) Totals(ctx context.Context) (Totals, error) {
 	return t, nil
 }
 
-// PGLedger keeps spend in the domain's Postgres schema.
-type PGLedger struct {
-	DB *db.DB
+// spend is the ledger's table.
+var spend = &db.Table{Name: "spend", Key: "id", Serial: true, Index: []string{"run_id"}, Columns: []db.Column{
+	{Name: "id", Type: db.Integer}, {Name: "at", Type: db.Time}, {Name: "run_id"}, {Name: "step"}, {Name: "provider"},
+	{Name: "model"}, {Name: "input_tokens", Type: db.Integer}, {Name: "output_tokens", Type: db.Integer},
+	{Name: "cache_read_tokens", Type: db.Integer}, {Name: "cache_write_tokens", Type: db.Integer},
+	{Name: "cost_usd", Type: db.Real}}}
+
+// DBLedger keeps spend in the domain's database.
+type DBLedger struct {
+	DB db.DB
+}
+
+// ofRun filters the calls of a run, all of the scope's when runID is "".
+func ofRun(runID string) expr.Expr {
+	if runID == "" {
+		return nil
+	}
+	return expr.Eq("run_id", runID)
 }
 
 // Spent returns a run's spend in the context's scope.
-func (l PGLedger) Spent(ctx context.Context, runID string) (float64, error) {
+func (l DBLedger) Spent(ctx context.Context, runID string) (float64, error) {
 	var total float64
-	s := scopeOf(ctx, nil)
-	err := l.DB.InTx(ctx, s, func(ctx context.Context, tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT coalesce(sum(cost_usd), 0) FROM spend
-			WHERE tenant = $1 AND namespace = $2 AND ($3 = '' OR run_id = $3)`, s.Tenant, s.Namespace,
-			runID).Scan(&total)
+	err := l.DB.InTx(ctx, scopeOf(ctx, nil), func(ctx context.Context, tx db.Tx) error {
+		got, err := tx.Aggregate(ctx, spend, ofRun(runID), nil, db.Agg{Fn: "sum", Col: "cost_usd"})
+		if err == nil {
+			total = got[0].Aggs[0].(float64)
+		}
+		return err
 	})
 	return total, err
 }
 
 // Add records a call.
-func (l PGLedger) Add(ctx context.Context, call *port.Call) error {
+func (l DBLedger) Add(ctx context.Context, call *port.Call) error {
 	u, cc := call.Usage, call.Context
-	s := scopeOf(ctx, cc)
-	return l.DB.InTx(ctx, s, func(ctx context.Context, tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO spend (tenant, namespace, run_id, step, provider, model, input_tokens,
-			output_tokens, cache_read_tokens, cache_write_tokens, cost_usd)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`, s.Tenant, s.Namespace, cc.GetRunId(),
-			cc.GetStep(), call.Provider, call.Model, u.GetInputTokens(), u.GetOutputTokens(), u.GetCacheReadTokens(),
-			u.GetCacheWriteTokens(), u.GetCostUsd())
+	r := db.Row{"at": time.Now(), "run_id": cc.GetRunId(), "step": cc.GetStep(), "provider": call.Provider,
+		"model": call.Model, "input_tokens": u.GetInputTokens(), "output_tokens": u.GetOutputTokens(),
+		"cache_read_tokens": u.GetCacheReadTokens(), "cache_write_tokens": u.GetCacheWriteTokens(),
+		"cost_usd": u.GetCostUsd()}
+	return l.DB.InTx(ctx, scopeOf(ctx, cc), func(ctx context.Context, tx db.Tx) error {
+		_, err := tx.Insert(ctx, spend, spend.Names()[1:], []db.Row{r})
 		return err
 	})
 }
 
 // Spend sums a run's spend, or the scope's when runID is "", by step and by model.
-func (l PGLedger) Spend(ctx context.Context, runID string) (*llmv1.SpendResponse, error) {
+func (l DBLedger) Spend(ctx context.Context, runID string) (*llmv1.SpendResponse, error) {
 	out := &llmv1.SpendResponse{ByStep: map[string]float64{}, ByModel: map[string]float64{}}
-	s := scopeOf(ctx, nil)
-	err := l.DB.InTx(ctx, s, func(ctx context.Context, tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT step, model, sum(cost_usd) FROM spend
-			WHERE tenant = $1 AND namespace = $2 AND ($3 = '' OR run_id = $3) GROUP BY step, model`, s.Tenant,
-			s.Namespace, runID)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var step, model string
-			var cost float64
-			if err := rows.Scan(&step, &model, &cost); err != nil {
-				return err
-			}
+	err := l.DB.InTx(ctx, scopeOf(ctx, nil), func(ctx context.Context, tx db.Tx) error {
+		got, err := tx.Aggregate(ctx, spend, ofRun(runID), []string{"step", "model"},
+			db.Agg{Fn: "sum", Col: "cost_usd"})
+		for _, g := range got {
+			cost := g.Aggs[0].(float64)
 			out.TotalUsd += cost
-			out.ByStep[step] += cost
-			out.ByModel[model] += cost
+			out.ByStep[g.Keys[0].(string)] += cost
+			out.ByModel[g.Keys[1].(string)] += cost
 		}
-		return rows.Err()
+		return err
 	})
 	return out, err
 }
 
 // Totals sums the scope's calls.
-func (l PGLedger) Totals(ctx context.Context) (Totals, error) {
+func (l DBLedger) Totals(ctx context.Context) (Totals, error) {
 	var t Totals
-	s := scopeOf(ctx, nil)
-	err := l.DB.InTx(ctx, s, func(ctx context.Context, tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT count(*), coalesce(sum(input_tokens), 0), coalesce(sum(output_tokens), 0),
-			coalesce(sum(cost_usd), 0) FROM spend WHERE tenant = $1 AND namespace = $2`, s.Tenant,
-			s.Namespace).Scan(&t.Calls, &t.InputTokens, &t.OutputTokens, &t.CostUSD)
+	err := l.DB.InTx(ctx, scopeOf(ctx, nil), func(ctx context.Context, tx db.Tx) error {
+		got, err := tx.Aggregate(ctx, spend, nil, nil, db.Agg{Fn: "count"}, db.Agg{Fn: "sum", Col: "input_tokens"},
+			db.Agg{Fn: "sum", Col: "output_tokens"}, db.Agg{Fn: "sum", Col: "cost_usd"})
+		if err == nil {
+			a := got[0].Aggs
+			t = Totals{Calls: a[0].(int64), InputTokens: a[1].(int64), OutputTokens: a[2].(int64),
+				CostUSD: a[3].(float64)}
+		}
+		return err
 	})
 	return t, err
 }

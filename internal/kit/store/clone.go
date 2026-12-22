@@ -10,8 +10,7 @@ package store
 import (
 	"context"
 
-	"github.com/jackc/pgx/v5"
-
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 )
@@ -63,9 +62,9 @@ func (s *Store) CloneFrom(ctx context.Context, src scope.Scope, o CloneOptions) 
 // Clear deletes every row of the scope, versions included. Nothing of it can be read back.
 func (s *Store) Clear(ctx context.Context) error {
 	return s.InTx(ctx, func(ctx context.Context) error {
-		return s.tx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		return s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
 			for _, name := range sortedKeys(s.tables) {
-				if _, err := s.execDelete(ctx, tx, s.tables[name], nil); err != nil {
+				if _, err := tx.Delete(ctx, s.tables[name].Spec(), nil); err != nil {
 					return err
 				}
 			}
@@ -117,8 +116,11 @@ func (s *Store) put(ctx context.Context, t *Table, rows []Row) error {
 	if len(rows) == 0 {
 		return nil
 	}
-	return s.tx(ctx, func(ctx context.Context, tx pgx.Tx) error {
-		_, err := s.execInsert(ctx, tx, t, t.names(), rows)
+	return s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
+		n, err := tx.InsertNew(ctx, t.Spec(), t.names(), rows)
+		if err == nil && n != len(rows) {
+			err = db.ErrDuplicate
+		}
 		return err
 	})
 }
@@ -170,7 +172,7 @@ func (s *Store) cloneText(ctx context.Context, from *Store, shas []string) error
 	if err != nil {
 		return err
 	}
-	return s.tx(ctx, func(ctx context.Context, tx pgx.Tx) error { return s.saveBlobs(ctx, tx, text) })
+	return s.tx(ctx, func(ctx context.Context, tx db.Tx) error { return s.saveBlobs(ctx, tx, text) })
 }
 
 // projectLog rebuilds a table from the open versions of the clone's own log. Columns the log never holds come from the

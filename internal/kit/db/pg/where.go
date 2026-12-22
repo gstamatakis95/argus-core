@@ -1,0 +1,78 @@
+// Filters and sort keys as SQL.
+
+package pg
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+)
+
+// where renders a filter, appending its values to args. A nil filter is true.
+func where(e expr.Expr, args *[]any) string {
+	switch x := e.(type) {
+	case nil:
+		return "TRUE"
+	case expr.Cmp:
+		*args = append(*args, x.Val)
+		return fmt.Sprintf("%s %s $%d", quote(x.Col), x.Op, len(*args))
+	case expr.Null:
+		if x.Not {
+			return quote(x.Col) + " IS NOT NULL"
+		}
+		return quote(x.Col) + " IS NULL"
+	case expr.OneOf:
+		return oneOf(x, args)
+	case expr.Junction:
+		return junction(x, args)
+	case expr.Negation:
+		return "NOT (" + where(x.Of, args) + ")"
+	}
+	panic(fmt.Sprintf("pg: no SQL for filter %T", e))
+}
+
+// oneOf renders a membership test as = ANY of an array parameter. A field of a JSON column compares as text.
+func oneOf(x expr.OneOf, args *[]any) string {
+	if len(x.Vals) == 0 {
+		return "FALSE"
+	}
+	col := quote(x.Col)
+	if x.Field != "" {
+		*args = append(*args, x.Field)
+		col = fmt.Sprintf("%s->>$%d::text", col, len(*args))
+	}
+	*args = append(*args, x.Vals)
+	return fmt.Sprintf("%s = ANY($%d)", col, len(*args))
+}
+
+// junction renders AND or OR over the parts.
+func junction(j expr.Junction, args *[]any) string {
+	op, none := " AND ", "TRUE"
+	if j.Any {
+		op, none = " OR ", "FALSE"
+	}
+	if len(j.Items) == 0 {
+		return none
+	}
+	parts := make([]string, len(j.Items))
+	for i, e := range j.Items {
+		parts[i] = "(" + where(e, args) + ")"
+	}
+	return strings.Join(parts, op)
+}
+
+// order renders sort keys the way expr.Sort orders rows: nulls first ascending, last descending.
+func order(keys []expr.Order) string {
+	if len(keys) == 0 {
+		return ""
+	}
+	parts := make([]string, len(keys))
+	for i, o := range keys {
+		parts[i] = quote(o.Col) + " ASC NULLS FIRST"
+		if o.Desc {
+			parts[i] = quote(o.Col) + " DESC NULLS LAST"
+		}
+	}
+	return " ORDER BY " + strings.Join(parts, ", ")
+}

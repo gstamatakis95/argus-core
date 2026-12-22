@@ -2,8 +2,9 @@
 // known now or as it was known at earlier moments.
 //
 // The list is one value in the tenant's default namespace, changed under that namespace's write lock. Clone checks and
-// reserves every name there and files one job per target; a worker runs Copy, which has each domain replace what it
-// holds in the target by its part of the source, and only then marks the namespace ready. A job that is tried again
+// reserves every name there and files one job per target; a worker runs Copy, which clones the two layers one after the
+// other, documents and then knowledge, each domain replacing what it holds in the target by its part of the source, and
+// only then marks the namespace ready. A job that is tried again
 // starts over. The domains stay owners of their tables: this package only knows them as Parts.
 package namespaces
 
@@ -16,10 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
-	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -71,6 +69,27 @@ type Part interface {
 	Clone(ctx context.Context, from, to scope.Scope, asOf string) (int, error)
 }
 
+// Layer is a group of domains that is cloned in one step. The layers do not read each other's rows while they are
+// copied and may live in different databases: what ties them together are ids, which a clone never changes.
+type Layer struct {
+	Name  string
+	Parts []Part
+}
+
+// Clone replaces what the layer holds in to by what it had recorded in from by asOf, and counts per domain what it
+// copied. It can be run without the other layers and repeated.
+func (l Layer) Clone(ctx context.Context, from, to scope.Scope, asOf string) (map[string]int, error) {
+	copied := map[string]int{}
+	for _, part := range l.Parts {
+		n, err := part.Clone(ctx, from, to, asOf)
+		if err != nil {
+			return nil, fmt.Errorf("clone %s: %w", part.Name(), err)
+		}
+		copied[part.Name()] = n
+	}
+	return copied, nil
+}
+
 // State is whether a namespace can be used.
 type State string
 
@@ -113,10 +132,10 @@ type payload struct {
 // Service is the domain. Home is any store of the registry's schema, which holds the list. Done, when set, is called
 // once a clone is filled and before it is ready.
 type Service struct {
-	Home  *store.Store
-	Jobs  *db.DB
-	Parts []Part
-	Done  func(ctx context.Context, s scope.Scope) error
+	Home   *store.Store
+	Jobs   jobs.Store
+	Layers []Layer
+	Done   func(ctx context.Context, s scope.Scope) error
 }
 
 // home is the store that holds a tenant's list.
@@ -211,9 +230,9 @@ func (s *Service) settle(ctx context.Context, tenant string, n Namespace) (Names
 	if n.State != Cloning {
 		return n, nil
 	}
-	j, err := jobs.Get(ctx, s.Jobs, scope.Scope{Tenant: tenant, Namespace: n.Name}, n.Job)
+	j, err := s.Jobs.Get(ctx, tenant, n.Job)
 	switch {
-	case errors.Is(err, pgx.ErrNoRows):
+	case errors.Is(err, jobs.ErrNotFound):
 		n.State, n.Error = Failed, "the copy was lost"
 	case err != nil:
 		return n, err
@@ -319,13 +338,15 @@ func check(from scope.Scope, t Target, first, now string) (Target, error) {
 // first is when anything was first recorded in a scope.
 func (s *Service) first(ctx context.Context, sc scope.Scope) (string, error) {
 	out := ""
-	for _, p := range s.Parts {
-		at, err := p.First(ctx, sc)
-		if err != nil {
-			return "", err
-		}
-		if at != "" && (out == "" || at < out) {
-			out = at
+	for _, l := range s.Layers {
+		for _, p := range l.Parts {
+			at, err := p.First(ctx, sc)
+			if err != nil {
+				return "", err
+			}
+			if at != "" && (out == "" || at < out) {
+				out = at
+			}
 		}
 	}
 	return out, nil
@@ -377,7 +398,7 @@ func (s *Service) reserve(ctx context.Context, from scope.Scope, targets []Targe
 				return err
 			}
 			to := scope.Scope{Tenant: from.Tenant, Namespace: t.Name}
-			if out[i].Job, err = jobs.Enqueue(ctx, s.Jobs, to, jobs.Job{Kind: JobKind, Payload: raw}); err != nil {
+			if out[i].Job, err = s.Jobs.Enqueue(ctx, to, jobs.Job{Kind: JobKind, Payload: raw}); err != nil {
 				return err
 			}
 			all[t.Name] = out[i]
@@ -403,13 +424,11 @@ func (s *Service) Copy(ctx context.Context, j jobs.Job) (json.RawMessage, error)
 	if err != nil || !mine {
 		return nil, err
 	}
-	start, copied := time.Now(), map[string]int{}
-	for _, part := range s.Parts {
-		n, err := part.Clone(ctx, from, j.Scope, p.AsOf)
-		if err != nil {
-			return nil, fmt.Errorf("clone %s: %w", part.Name(), err)
+	start, copied := time.Now(), map[string]map[string]int{}
+	for _, l := range s.Layers {
+		if copied[l.Name], err = l.Clone(ctx, from, j.Scope, p.AsOf); err != nil {
+			return nil, err
 		}
-		copied[part.Name()] = n
 	}
 	if s.Done != nil {
 		if err := s.Done(ctx, j.Scope); err != nil {

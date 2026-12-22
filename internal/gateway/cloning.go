@@ -23,7 +23,7 @@ type storePart struct {
 	name    string
 	st      *store.Store
 	passive bool
-	keep    func(ctx context.Context, to scope.Scope) (func(kind string, r store.Row) bool, error)
+	keep    func(ctx context.Context, from scope.Scope, asOf string) (func(kind string, r store.Row) bool, error)
 	after   func(ctx context.Context, from, to *store.Store) error
 }
 
@@ -50,7 +50,7 @@ func (p storePart) Clone(ctx context.Context, from, to scope.Scope, asOf string)
 	}
 	o := store.CloneOptions{AsOf: asOf}
 	if p.keep != nil {
-		if o.Keep, err = p.keep(ctx, to); err != nil {
+		if o.Keep, err = p.keep(ctx, from, asOf); err != nil {
 			return 0, err
 		}
 	}
@@ -93,40 +93,46 @@ func (p timedPart) Clone(ctx context.Context, from, to scope.Scope, asOf string)
 	return p.clone(ctx, from, to, at)
 }
 
-// openNamespaces opens the namespaces domain over every other one. The spend ledger is left out, since a clone spent
-// nothing, and so are the queue and the search documents, which are built from the clone's own rows.
+// openNamespaces opens the namespaces domain over every other one, as two layers: the documents, and the knowledge read
+// from them. The spend ledger is left out, since a clone spent nothing, and so are the queue and the search documents,
+// which are built from the clone's own rows.
 func (d *Domains) openNamespaces(context.Context, Options) error {
-	d.Namespaces = &namespaces.Service{Home: d.RegStore, Jobs: d.Jobs, Done: d.cloned, Parts: []namespaces.Part{
+	documents := namespaces.Layer{Name: "documents", Parts: []namespaces.Part{
+		storePart{name: "ingest", st: d.Ingest.Store(), after: ingest.CloseClonedRuns},
+	}}
+	knowledge := namespaces.Layer{Name: "knowledge", Parts: []namespaces.Part{
 		timedPart{name: "settings", first: d.Settings.Store.First, clone: d.Settings.Store.Clone},
 		storePart{name: "registry", st: d.RegStore, keep: withoutList},
-		storePart{name: "ingest", st: d.Ingest.Store(), after: ingest.CloseClonedRuns},
 		storePart{name: "knowledge", st: d.Knowledge.Store()},
-		storePart{name: "extraction", st: d.Extraction.St, keep: d.ofClonedDocs, after: extraction.CloseClonedRuns},
+		storePart{name: "extraction", st: d.Extraction.St, after: extraction.CloseClonedRuns,
+			keep: ofKnownDocs(d.Ingest.DocumentsAt)},
 		storePart{name: "review", st: d.Review.Store(), after: review.TeamOfToday},
 		storePart{name: "alerts", st: d.Alerts.Store(), passive: true},
 		storePart{name: "align", st: d.Aligner.St, passive: true},
 		timedPart{name: "reasoner", first: d.Reasoner.Store.First, clone: d.Reasoner.Store.Clone},
 	}}
+	d.Namespaces = &namespaces.Service{Home: d.RegStore, Jobs: d.Jobs, Done: d.cloned,
+		Layers: []namespaces.Layer{documents, knowledge}}
 	return nil
 }
 
 // withoutList leaves the tenant's list of namespaces out of a clone of the default namespace.
-func withoutList(context.Context, scope.Scope) (func(string, store.Row) bool, error) {
+func withoutList(context.Context, scope.Scope, string) (func(string, store.Row) bool, error) {
 	return func(kind string, r store.Row) bool {
 		return kind != store.KV.Name || store.Str(r, "key") != namespaces.ListKey
 	}, nil
 }
 
-// ofClonedDocs keeps, of the unmapped words, which carry no time, those of documents the clone has.
-func (d *Domains) ofClonedDocs(ctx context.Context, to scope.Scope) (func(string, store.Row) bool, error) {
-	docs, err := d.Ingest.Store().For(ctx, to)
-	if err != nil {
-		return nil, err
+// ofKnownDocs keeps, of the unmapped words, which carry no time, those of documents that were known at the moment. The
+// document store is asked by id only.
+func ofKnownDocs(at func(context.Context, scope.Scope, string) (map[string]bool, error)) func(context.Context,
+	scope.Scope, string) (func(string, store.Row) bool, error) {
+	return func(ctx context.Context, from scope.Scope, asOf string) (func(string, store.Row) bool, error) {
+		have, err := at(ctx, from, asOf)
+		return func(kind string, r store.Row) bool {
+			return kind != extraction.Unmapped.Name || r["doc_id"] == nil || have[store.Str(r, "doc_id")]
+		}, err
 	}
-	have, err := docs.Distinct(ctx, ingest.Documents, nil, "id")
-	return func(kind string, r store.Row) bool {
-		return kind != extraction.Unmapped.Name || r["doc_id"] == nil || have[r["doc_id"]]
-	}, err
 }
 
 // cloned makes a filled clone known to the rest: its search documents are built and its settings read afresh.

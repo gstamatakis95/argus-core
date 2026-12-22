@@ -74,7 +74,7 @@ type sharedState struct {
 }
 
 // Open makes the alerts domain over its database for one scope. Knowledge is required; a nil Team gets MemTeam.
-func Open(ctx context.Context, d *db.DB, s scope.Scope, o Options) (*Alerts, error) {
+func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Alerts, error) {
 	st, err := store.Open(ctx, d, s, Tables...)
 	if err != nil {
 		return nil, err

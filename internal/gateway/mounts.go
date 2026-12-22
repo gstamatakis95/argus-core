@@ -54,7 +54,7 @@ func (d *Domains) Mounts() []rpc.Mount {
 
 // Worker reads dropped files (jobs of kind ingest.parse) and copies namespaces (namespace.clone) until ctx ends.
 func (d *Domains) Worker(ctx context.Context) error {
-	w := &jobs.Worker{DB: d.Jobs, Kinds: []string{ingest.JobKind, namespaces.JobKind}, Handler: d.Run}
+	w := &jobs.Worker{Store: d.Jobs, Kinds: []string{ingest.JobKind, namespaces.JobKind}, Handler: d.Run}
 	return w.Run(ctx)
 }
 

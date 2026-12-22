@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -77,7 +78,7 @@ func (l *cloneLab) call(method, path, ns string, body any) (int, any) {
 // work runs the jobs that are waiting.
 func (l *cloneLab) work() {
 	l.t.Helper()
-	w := &jobs.Worker{DB: l.d.Jobs, Kinds: []string{namespaces.JobKind}, Handler: l.d.Run, Concurrency: 4,
+	w := &jobs.Worker{Store: l.d.Jobs, Kinds: []string{namespaces.JobKind}, Handler: l.d.Run, Concurrency: 4,
 		Backoff: func(int) time.Duration { return 0 }}
 	for {
 		n, err := w.RunOnce(context.Background())
@@ -143,7 +144,7 @@ func TestCloning(t *testing.T) {
 		name string
 		run  func(t *testing.T, l *cloneLab)
 	}{{"now and then", cloneNowAndThen}, {"refusals", cloneRefusals}, {"twice", cloneTwice},
-		{"stale", cloneLeavesTheStaleBehind}} {
+		{"stale", cloneLeavesTheStaleBehind}, {"by layer", cloneByLayer}} {
 		t.Run(c.name, func(t *testing.T) {
 			l.t = t
 			c.run(t, l)
@@ -262,7 +263,7 @@ func cloneTwice(t *testing.T, l *cloneLab) {
 	l.clones(map[string]any{"name": "copy"})
 	l.work()
 	to := scope.Scope{Tenant: scope.DefaultTenant, Namespace: "copy"}
-	j, err := jobs.Get(ctx, l.d.Jobs, to, l.entry("copy").Job)
+	j, err := l.d.Jobs.Get(ctx, to.Tenant, l.entry("copy").Job)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,14 +277,15 @@ func cloneTwice(t *testing.T, l *cloneLab) {
 	if _, err := l.d.Namespaces.Copy(ctx, j); err != nil || l.facts("copy") != 0 {
 		t.Error("a job that ran twice replaced what was done in the clone", err)
 	}
-	parts := l.d.Namespaces.Parts
-	l.d.Namespaces.Parts = append([]namespaces.Part{broken{}}, parts...)
+	layers := l.d.Namespaces.Layers
+	l.d.Namespaces.Layers = append([]namespaces.Layer{{Name: "broken", Parts: []namespaces.Part{broken{}}}},
+		layers...)
 	l.clones(map[string]any{"name": "again"})
 	l.work()
 	if e := l.entry("again"); e.State != namespaces.Failed || !strings.Contains(e.Error, "disk on fire") {
 		t.Fatalf("%+v", e)
 	}
-	l.d.Namespaces.Parts = parts
+	l.d.Namespaces.Layers = layers
 	if code, v := l.clones(map[string]any{"name": "again"}); code != http.StatusAccepted {
 		t.Fatal(code, v)
 	}
@@ -333,5 +335,33 @@ func cloneLeavesTheStaleBehind(t *testing.T, l *cloneLab) {
 	}
 	if r, err := drv.Get(ctx, review.Members, store.Str(m, "id")); err != nil || r == nil || store.Bool(r, "active") {
 		t.Error("someone who left the team is back in a clone of the past", r, err)
+	}
+}
+
+// cloneByLayer clones the knowledge without the documents, and then the documents, and checks that the ids meet.
+func cloneByLayer(t *testing.T, l *cloneLab) {
+	ctx := context.Background()
+	to := scope.Scope{Tenant: scope.DefaultTenant, Namespace: "layered"}
+	documents, knowledge := l.d.Namespaces.Layers[0], l.d.Namespaces.Layers[1]
+	at := tick()
+	if _, err := knowledge.Clone(ctx, scope.Default, to, at); err != nil {
+		t.Fatal(err)
+	}
+	known, err := l.d.Ingest.DocumentsAt(ctx, to, at)
+	if err != nil || len(known) != 0 {
+		t.Fatalf("cloning the knowledge brought %d documents, %v", len(known), err)
+	}
+	if got, want := l.facts("layered"), l.facts("default"); got != want {
+		t.Errorf("%v facts, the source has %v", got, want)
+	}
+	if _, err := documents.Clone(ctx, scope.Default, to, at); err != nil {
+		t.Fatal(err)
+	}
+	source, err := l.d.Ingest.DocumentsAt(ctx, scope.Default, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if known, err = l.d.Ingest.DocumentsAt(ctx, to, at); err != nil || !maps.Equal(known, source) {
+		t.Errorf("%d documents, the source has %d, %v", len(known), len(source), err)
 	}
 }

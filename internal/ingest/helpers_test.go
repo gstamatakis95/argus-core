@@ -12,6 +12,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
+	"github.com/gstamatakis95/argus-core/internal/kit/jobs/jobstest"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/ports/blob"
@@ -132,7 +133,7 @@ func open(t *testing.T) *env {
 	t.Helper()
 	ctx := context.Background()
 	d := dbtest.Schema(t, store.Migrations(), Migrations())
-	q := dbtest.Schema(t, jobs.Migrations())
+	q := jobstest.Store(t)
 	b, err := blob.NewFile(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -144,7 +145,7 @@ func open(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	fx.g = g
-	w := &jobs.Worker{DB: q, Kinds: []string{JobKind}, Handler: g.Handle, Concurrency: 1}
+	w := &jobs.Worker{Store: q, Kinds: []string{JobKind}, Handler: g.Handle, Concurrency: 1}
 	return &env{g: g, ctx: ctx, d: fd, x: fx, w: w, blobs: b}
 }
 

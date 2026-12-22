@@ -4,6 +4,7 @@
 #
 #   UI_PG_URL=postgres://argus:argus@localhost:5432/postgres?sslmode=disable tools/ui-suites.sh   # all 13 suites
 #   UI_PG_URL=... tools/ui-suites.sh smoke ask                                                     # some of them
+#   UI_PG_URL=memory:// tools/ui-suites.sh                                                         # no server
 #
 # UI_PG_URL (else ARGUS_TEST_DATABASE_URL) names a database the script can connect to with psql and create others
 # from; each suite's database has the same URL with another name. ARGUS_BIN uses a built binary instead of
@@ -42,7 +43,7 @@ db_url() {
 run_one() {
   local s=$1 port=$2 db="ui_$1_$2_$$" env_extra=() pid rc
   [ "$s" = team ] && env_extra=(ARGUS_DEMO_ALERTS=0)
-  psql "$base" -qc "DROP DATABASE IF EXISTS $db" -c "CREATE DATABASE $db" >"$work/$s.db.log" 2>&1 || {
+  [[ $base == memory:* ]] || psql "$base" -qc "DROP DATABASE IF EXISTS $db" -c "CREATE DATABASE $db" >"$work/$s.db.log" 2>&1 || {
     echo "cannot create database $db:"; cat "$work/$s.db.log"; return 1; }
   # the suites expect no model: credentials of the environment are not passed to the demo
   env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL -u ARGUS_ANTHROPIC_API_KEY \
@@ -58,7 +59,7 @@ run_one() {
   node "tests/ui/$s.js" "http://127.0.0.1:$port" "$shots/$s" >"$work/$s.out" 2>&1
   rc=$?
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
-  psql "$base" -qc "DROP DATABASE IF EXISTS $db" >/dev/null 2>&1
+  [[ $base == memory:* ]] || psql "$base" -qc "DROP DATABASE IF EXISTS $db" >/dev/null 2>&1
   return $rc
 }
 

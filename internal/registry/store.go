@@ -14,8 +14,6 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -275,12 +273,12 @@ func (s *Store) writeRun(ctx context.Context, run *applyRun, version, authorKind
 	for _, r := range run.rows {
 		r["version"], r["created_at"] = version, ts
 	}
-	return s.St.DB().InTx(ctx, s.St.Scope(), func(ctx context.Context, tx pgx.Tx) error {
+	return s.St.Atomic(ctx, func(ctx context.Context) error {
 		if err := s.St.InsertMany(ctx, OpLog, run.rows); err != nil {
 			return err
 		}
 		for _, st := range append(run.steps, step{before: run.before, after: run.o}) {
-			if err := s.emitSchema(ctx, tx, st, ts); err != nil {
+			if err := s.emitSchema(ctx, st, ts); err != nil {
 				return err
 			}
 		}
@@ -289,7 +287,7 @@ func (s *Store) writeRun(ctx context.Context, run *applyRun, version, authorKind
 }
 
 // emitSchema writes a version of every class and property that differs between two states.
-func (s *Store) emitSchema(ctx context.Context, tx pgx.Tx, st step, ts string) error {
+func (s *Store) emitSchema(ctx context.Context, st step, ts string) error {
 	var classes, props []store.Item
 	for _, c := range st.after.ClassList() {
 		if b, ok := st.before.Classes[c.ID]; !ok || !reflect.DeepEqual(b, c) {
@@ -311,10 +309,10 @@ func (s *Store) emitSchema(ctx context.Context, tx pgx.Tx, st step, ts string) e
 			props = append(props, store.Item{ID: p.ID})
 		}
 	}
-	if err := s.St.Emit(ctx, tx, "class", classes, false, ts, st.effective); err != nil {
+	if err := s.St.Emit(ctx, "class", classes, ts, st.effective); err != nil {
 		return err
 	}
-	return s.St.Emit(ctx, tx, "property", props, false, ts, st.effective)
+	return s.St.Emit(ctx, "property", props, ts, st.effective)
 }
 
 // item makes the version item of an element.

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Compare orders two values; ok is false when they are of kinds that do not compare.
@@ -31,6 +32,12 @@ func Compare(a, b any) (int, bool) {
 			return 0, false
 		}
 		return boolInt(x) - boolInt(y), true
+	case time.Time:
+		y, ok := b.(time.Time)
+		if !ok {
+			return 0, false
+		}
+		return x.Compare(y), true
 	}
 	return 0, false
 }
