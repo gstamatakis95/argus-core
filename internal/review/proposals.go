@@ -237,7 +237,7 @@ func (r *Review) castVote(ctx context.Context, pid, vote, actor string) (store.R
 		}
 		votes := map[string]any{}
 		for k, v := range store.Map(p, "votes") {
-			if !strings.EqualFold(k, actor) {
+			if !textutil.SameName(k, actor) {
 				votes[k] = v
 			}
 		}
@@ -384,7 +384,7 @@ func (r *Review) closeProposal(ctx context.Context, p store.Row, action, note, a
 	link := "#/proposals/" + pid
 	status := "declined"
 	if action == "withdraw" {
-		if !strings.EqualFold(author, actor) {
+		if !textutil.SameName(author, actor) {
 			return nil, fmt.Errorf("%w: only its author can withdraw a proposal", ErrForbidden)
 		}
 		status = "withdrawn"

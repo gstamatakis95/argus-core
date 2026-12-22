@@ -23,15 +23,17 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // API serves the REST paths of the workbench over the domains. Scope names the scope of a request, the lab's
-// rule (LabScope) when nil.
+// rule (LabScope) when nil. Auth says who asks for their alerts, the lab's rules (whoIs) when nil.
 type API struct {
 	D      *Domains
 	Static fs.FS
 	Token  string
 	Scope  func(r *http.Request) (scope.Scope, error)
+	Auth   access.Authenticator
 	mux    *http.ServeMux
 }
 

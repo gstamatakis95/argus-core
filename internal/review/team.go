@@ -66,8 +66,7 @@ func newToken() string {
 
 // Member finds an active member by name, case aside, nil when there is none.
 func (r *Review) Member(ctx context.Context, name string) (store.Row, error) {
-	name = strings.ToLower(strings.TrimSpace(name))
-	if name == "" {
+	if strings.TrimSpace(name) == "" {
 		return nil, nil
 	}
 	rows, err := r.rows(ctx, Members, expr.Eq("active", true))
@@ -75,7 +74,7 @@ func (r *Review) Member(ctx context.Context, name string) (store.Row, error) {
 		return nil, err
 	}
 	for _, m := range rows {
-		if strings.ToLower(store.Str(m, "name")) == name {
+		if textutil.SameName(store.Str(m, "name"), name) {
 			return m, nil
 		}
 	}
@@ -156,7 +155,7 @@ func (r *Review) AddMember(ctx context.Context, name, role, email, actor string)
 			return err
 		}
 		for _, m := range all {
-			if strings.EqualFold(store.Str(m, "name"), name) {
+			if textutil.SameName(store.Str(m, "name"), name) {
 				return invalid("“%s” is already on the team", name)
 			}
 		}
@@ -272,7 +271,7 @@ func (r *Review) event(ctx context.Context, kind, actor, text, link, target stri
 
 // notify tells a member something, unless the member did it or is not on the team.
 func (r *Review) notify(ctx context.Context, member, kind, text, link, actor string) error {
-	if member == "" || strings.EqualFold(member, actor) {
+	if member == "" || textutil.SameName(member, actor) {
 		return nil
 	}
 	m, err := r.Member(ctx, member)
@@ -610,7 +609,7 @@ func (r *Review) mentions(ctx context.Context, text string) ([]string, error) {
 	}
 	known := map[string]string{}
 	for _, n := range names {
-		known[strings.ToLower(n)] = n
+		known[textutil.NameKey(n)] = n
 	}
 	var out []string
 	for _, m := range mention.FindAllStringSubmatch(text, -1) {
@@ -618,7 +617,7 @@ func (r *Review) mentions(ctx context.Context, text string) ([]string, error) {
 		if name == "" {
 			name = m[2]
 		}
-		if n, ok := known[strings.ToLower(name)]; ok && !slices.Contains(out, n) {
+		if n, ok := known[textutil.NameKey(name)]; ok && !slices.Contains(out, n) {
 			out = append(out, n)
 		}
 	}

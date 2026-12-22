@@ -7,12 +7,22 @@ export { useMemo, render } from "../vendor/htm-preact.js";
 export const reviewer = () => localStorage.getItem("argus.reviewer") || "reviewer";
 export const setReviewer = v => { localStorage.setItem("argus.reviewer", v.trim() || "reviewer"); bus.emit("identity"); };
 const token = () => sessionStorage.getItem("argus.token") || "";
-export const setToken = v => sessionStorage.setItem("argus.token", v);
+export const setToken = v => { sessionStorage.removeItem("argus.identity"); sessionStorage.setItem("argus.token", v); };
+// Who the service takes this tab for: "token" when the token says who signed in, "name" when the reader says it.
+// Until the service has told, a tab with a token sends no name, so it never sends the one of who sat here before.
+const identity = () => sessionStorage.getItem("argus.identity") || (token() ? "" : "name");
+// Notes what /ui/team/me told about a new token. Says true when the name was missing from the requests so far.
+export const learnIdentity = me => {
+  if (identity()) return false;
+  const signedIn = me.mode === "members" && me.member;
+  sessionStorage.setItem("argus.identity", signedIn ? "token" : "name");
+  return !signedIn;
+};
 
 // What the server clock said when this tab last loaded data. Sent with every write so the service can refuse
 // to save over something another person changed in the meantime.
 let seenAt = "";
-export const baseHeaders = () => { const h = { "x-argus-actor": encodeURIComponent(reviewer()) }; if (token()) h.authorization = "Bearer " + token(); return h; };
+export const baseHeaders = () => { const h = identity() === "name" ? { "x-argus-actor": encodeURIComponent(reviewer()) } : {}; if (token()) h.authorization = "Bearer " + token(); return h; };
 
 // The point in time every screen looks at: a day in the world and a moment of our knowledge. Empty means now.
 export const timeView = {

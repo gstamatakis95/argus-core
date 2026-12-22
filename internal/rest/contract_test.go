@@ -32,6 +32,13 @@ func TestTheContractNamesTheRefusals(t *testing.T) {
 			}
 		}
 	}
+	for path, methods := range doc.Paths {
+		for method, op := range methods {
+			if hasAnyPrefix(path, ownPaths) && op.Responses["403"] == nil {
+				t.Errorf("%s %s does not say 403", method, path)
+			}
+		}
+	}
 	for path, code := range map[string]string{"/ui/team/alerts/scan": "403", "/ui/facts": "400"} {
 		if doc.Paths[path]["post"].Responses[code] == nil {
 			t.Errorf("post %s does not say %s", path, code)

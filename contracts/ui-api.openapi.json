@@ -9870,6 +9870,17 @@
       },
       "description": "Successful Response"
      },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The person who signed in is not the one the request names. They reach only their own"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -9921,6 +9932,17 @@
        }
       },
       "description": "Successful Response"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The person who signed in is not the one the request names. They reach only their own"
      },
      "422": {
       "content": {
@@ -9983,6 +10005,17 @@
       },
       "description": "Successful Response"
      },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The person who signed in is not the one the request names. They reach only their own"
+     },
      "413": {
       "$ref": "#/components/responses/TooLarge"
      },
@@ -10036,6 +10069,17 @@
        }
       },
       "description": "Successful Response"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The person who signed in is not the one the request names. They reach only their own"
      },
      "422": {
       "content": {
@@ -10095,6 +10139,17 @@
        }
       },
       "description": "Successful Response"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The person who signed in is not the one the request names. They reach only their own"
      },
      "413": {
       "$ref": "#/components/responses/TooLarge"
@@ -10159,6 +10214,17 @@
        }
       },
       "description": "Successful Response"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The person who signed in is not the one the request names. They reach only their own"
      },
      "413": {
       "$ref": "#/components/responses/TooLarge"
@@ -10234,7 +10300,7 @@
         }
        }
       },
-      "description": "The team member who acts is a viewer, who may not look from another day"
+      "description": "The team member who acts is a viewer, who may not look from another day, or the person who signed in is not the one the request names. They reach only their own"
      },
      "413": {
       "$ref": "#/components/responses/TooLarge"
@@ -10292,6 +10358,17 @@
        }
       },
       "description": "Successful Response"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The person who signed in is not the one the request names. They reach only their own"
      },
      "422": {
       "content": {
@@ -10351,6 +10428,17 @@
        }
       },
       "description": "Successful Response"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The person who signed in is not the one the request names. They reach only their own"
      },
      "413": {
       "$ref": "#/components/responses/TooLarge"
@@ -10414,6 +10502,17 @@
        }
       },
       "description": "Successful Response"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The person who signed in is not the one the request names. They reach only their own"
      },
      "422": {
       "content": {
@@ -10482,6 +10581,17 @@
        }
       },
       "description": "Successful Response"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The person who signed in is not the one the request names. They reach only their own"
      },
      "413": {
       "$ref": "#/components/responses/TooLarge"
@@ -10555,6 +10665,17 @@
       },
       "description": "Successful Response"
      },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The person who signed in is not the one the request names. They reach only their own"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -10624,6 +10745,17 @@
        }
       },
       "description": "Successful Response"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The person who signed in is not the one the request names. They reach only their own"
      },
      "413": {
       "$ref": "#/components/responses/TooLarge"
@@ -10698,6 +10830,17 @@
       },
       "description": "Successful Response"
      },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The person who signed in is not the one the request names. They reach only their own"
+     },
      "413": {
       "$ref": "#/components/responses/TooLarge"
      },
@@ -10770,6 +10913,17 @@
        }
       },
       "description": "Successful Response"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The person who signed in is not the one the request names. They reach only their own"
      },
      "413": {
       "$ref": "#/components/responses/TooLarge"
@@ -11468,6 +11622,17 @@
       },
       "description": "Successful Response"
      },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The person who signed in is not the one the request names. They reach only their own"
+     },
      "422": {
       "content": {
        "application/json": {
@@ -11885,6 +12050,17 @@
        }
       },
       "description": "Successful Response"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The person who signed in is not the one the request names. They reach only their own"
      },
      "413": {
       "$ref": "#/components/responses/TooLarge"
@@ -12419,6 +12595,17 @@
        }
       },
       "description": "Successful Response"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The person who signed in is not the one the request names. They reach only their own"
      },
      "413": {
       "$ref": "#/components/responses/TooLarge"

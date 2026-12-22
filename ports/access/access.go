@@ -10,12 +10,23 @@ import (
 	"sync"
 )
 
-// Principal is who is calling.
+// Service is the Kind of a caller that is a machine and not a person. It may say whom it acts for.
+const Service = "service"
+
+// Principal is who is calling. What belongs to one person, such as their alerts, is reached by the Subject of a
+// person, so it is the name they have on the team. Unverified says that nobody checked who calls.
 type Principal struct {
-	Subject string
-	Kind    string
-	Roles   []string
-	Tenant  string
+	Subject    string
+	Kind       string
+	Roles      []string
+	Tenant     string
+	Unverified bool
+}
+
+// IsPerson tells whether the caller is a person somebody checked, who may act for nobody else. Any Kind but Service
+// is a person.
+func (p Principal) IsPerson() bool {
+	return !p.Unverified && p.Kind != Service
 }
 
 // Authenticator turns a call's headers into a principal.
@@ -26,9 +37,9 @@ type Authenticator interface {
 // Local accepts every caller as the local user, the default of a single-user run.
 type Local struct{}
 
-// Authenticate returns the local user.
+// Authenticate returns the local user, unverified.
 func (Local) Authenticate(context.Context, http.Header) (Principal, error) {
-	return Principal{Subject: "local", Kind: "human", Roles: []string{"admin"}}, nil
+	return Principal{Subject: "local", Kind: "human", Roles: []string{"admin"}, Unverified: true}, nil
 }
 
 // Resource is what a call acts on: one namespace of one tenant.

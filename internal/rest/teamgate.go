@@ -166,6 +166,13 @@ func (g *API) gate(w http.ResponseWriter, r *http.Request) *gated {
 		writeJSON(w, http.StatusUnauthorized, detail(refuse401))
 		return nil
 	}
+	if err == nil && hasAnyPrefix(path, ownPaths) {
+		member, err = g.ownCaller(r, rv, member)
+	}
+	if he := new(httpError); errors.As(err, &he) {
+		refuse(w, err)
+		return nil
+	}
 	if err != nil {
 		return unchecked(w, err)
 	}

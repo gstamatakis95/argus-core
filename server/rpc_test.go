@@ -179,6 +179,151 @@ func TestWhoMayMoveTheClock(t *testing.T) {
 	}
 }
 
+// TestWhoseAlertsACallReaches calls the contract of alerts with a personal token, with the API token, and where nobody
+// signs in. A name in the message counts only for the last two.
+func TestWhoseAlertsACallReaches(t *testing.T) {
+	const list = "/argus.alerts.v1.AlertsService/ListAlerts"
+	t.Setenv("ARGUS_ACCESS", "members")
+	s := open(t, dbtest.Database(t), server.Options{Token: "secret"})
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	tokens := map[string]string{}
+	for _, name := range []string{"Ada", "Vic"} {
+		code, b := post(t, ts.URL+"/ui/team/members", "secret", "", `{"name": "`+name+`", "role": "viewer"}`)
+		var made struct{ Token string }
+		if err := json.Unmarshal([]byte(b), &made); err != nil || code >= 300 {
+			t.Fatalf("%d %s (%v)", code, b, err)
+		}
+		tokens[name] = made.Token
+	}
+	for _, c := range []struct {
+		access, token, body string
+		code                int
+	}{
+		{"members", tokens["Vic"], `{"memberId": "Ada"}`, 403},
+		{"members", tokens["Ada"], `{"memberId": "Vic"}`, 403},
+		{"members", tokens["Vic"], `{"memberId": "vic"}`, 200},
+		{"members", tokens["Vic"], `{}`, 200},
+		{"members", tokens["Vic"], `{"scope": {"tenant": "default", "namespace": "other"}}`, 403},
+		{"members", "secret", `{"memberId": "Ada"}`, 200},
+		{"members", "", `{"memberId": "Ada"}`, 401},
+		{"open", "secret", `{"memberId": "Ada"}`, 200},
+	} {
+		t.Setenv("ARGUS_ACCESS", c.access)
+		code, b := post(t, ts.URL+list, c.token, "", c.body)
+		if code != c.code || code == 200 && !strings.Contains(b, `"member":true`) {
+			t.Errorf("%s in mode %s: %d %s, want %d", c.body, c.access, code, b, c.code)
+		}
+	}
+}
+
+// send posts JSON with headers and returns the status and the body.
+func send(t *testing.T, url, body string, headers map[string]string) (int, string) {
+	t.Helper()
+	r, err := http.NewRequest(http.MethodPost, url, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("Content-Type", "application/json")
+	for k, v := range headers {
+		r.Header.Set(k, v)
+	}
+	res, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	b, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.StatusCode, string(b)
+}
+
+// crew puts Ada and Vic on the team of the default namespace, where people sign in and there is no API token, and
+// returns the token of each.
+func crew(t *testing.T, base string) map[string]string {
+	t.Helper()
+	tokens := map[string]string{}
+	for _, name := range []string{"Ada", "Vic"} {
+		code, b := post(t, base+"/ui/team/members", tokens["Ada"], "", `{"name": "`+name+`", "role": "curator"}`)
+		var made struct{ Token string }
+		if err := json.Unmarshal([]byte(b), &made); err != nil || code >= 300 {
+			t.Fatalf("%d %s (%v)", code, b, err)
+		}
+		tokens[name] = made.Token
+	}
+	return tokens
+}
+
+// TestACallStaysWhereItsCallerWasChecked goes around the team of the default namespace by way of a namespace without
+// one, which lets everybody in, over the contracts of three domains.
+func TestACallStaysWhereItsCallerWasChecked(t *testing.T) {
+	t.Setenv("ARGUS_ACCESS", "members")
+	ts := httptest.NewServer(open(t, dbtest.Database(t), server.Options{}).Handler())
+	defer ts.Close()
+	tokens := crew(t, ts.URL)
+	const prefs, sets = "/argus.alerts.v1.AlertsService/PutPrefs", "/argus.registry.v1.RegistryService/ListChangeSets"
+	const run = "/argus.answertests.v1.AnswerTestsService/StartRun"
+	ada, here := `"memberId": "Ada", "soonDays": 30`, `"scope": {"tenant": "default", "namespace": "default"}`
+	vic, empty := "Bearer "+tokens["Vic"], map[string]string{"Argus-Namespace": "empty"}
+	for _, c := range []struct {
+		what, path, body string
+		headers          map[string]string
+		code             int
+	}{
+		{"?ns=", prefs + "?ns=empty", `{` + ada + `}`, nil, 401},
+		{"?ns=", sets + "?ns=empty", `{}`, nil, 401},
+		{"the cookie", prefs, `{` + ada + `}`, map[string]string{"Cookie": "argus_ns=empty"}, 401},
+		{"the cookie", sets, `{}`, map[string]string{"Cookie": "argus_ns=empty"}, 401},
+		{"the browser's header", sets, `{}`, map[string]string{"x-argus-namespace": "empty"}, 401},
+		{"an empty namespace", prefs, `{` + ada + `, ` + here + `}`, empty, 403},
+		{"an empty namespace", sets, `{` + here + `}`, empty, 403},
+		{"an empty namespace alone", sets, `{"scope": {"namespace": "default"}}`, empty, 403},
+		{"another tenant", prefs, `{` + ada + `, ` + here + `}`, map[string]string{"Argus-Tenant": "other"}, 403},
+		{"another tenant", sets, `{` + here + `}`, map[string]string{"Argus-Tenant": "other"}, 403},
+		{"a run elsewhere", run, `{"namespace": "default", "datasetId": "x"}`, empty, 403},
+		{"Vic elsewhere", prefs, `{` + ada + `, ` + here + `}`,
+			map[string]string{"Argus-Namespace": "empty", "Authorization": vic}, 403},
+		{"Vic as Ada", prefs + "?ns=empty", `{` + ada + `}`, map[string]string{"Authorization": vic}, 403},
+		{"Vic names another", sets, `{"scope": {"namespace": "empty"}}`, map[string]string{"Authorization": vic}, 403},
+		{"Vic", prefs, `{"soonDays": 5, ` + here + `}`, map[string]string{"Authorization": vic}, 200},
+		{"Vic", sets, `{` + here + `}`, map[string]string{"Authorization": vic}, 200},
+		{"Ada clones", "/argus.namespaces.v1.NamespacesService/Clone", `{"targets": [{"name": "copy"}], ` + here + `}`,
+			map[string]string{"Authorization": "Bearer " + tokens["Ada"]}, 200},
+		{"the empty namespace itself", sets, `{}`, empty, 200},
+	} {
+		if code, b := send(t, ts.URL+c.path, c.body, c.headers); code != c.code {
+			t.Errorf("%s, %s %s: %d %s, want %d", c.what, c.path, c.body, code, b, c.code)
+		}
+	}
+	_, b := send(t, ts.URL+"/argus.alerts.v1.AlertsService/GetPrefs", `{}`,
+		map[string]string{"Authorization": "Bearer " + tokens["Ada"]})
+	if strings.Contains(b, `"soonDays":30`) {
+		t.Errorf("Ada's preferences were changed: %s", b)
+	}
+}
+
+// TestWhoNamesANamespaceInAMessage calls as those who may: a program with the API token, and everybody where nobody
+// signs in.
+func TestWhoNamesANamespaceInAMessage(t *testing.T) {
+	ts := httptest.NewServer(open(t, dbtest.Database(t), server.Options{Token: "secret"}).Handler())
+	defer ts.Close()
+	for _, access := range []string{"members", "open"} {
+		t.Setenv("ARGUS_ACCESS", access)
+		for path, body := range map[string]string{
+			"/argus.registry.v1.RegistryService/ListChangeSets": `{"scope": {"namespace": "other"}}`,
+			"/argus.namespaces.v1.NamespacesService/Clone": `{"scope": {"namespace": "other"},
+				"targets": [{"name": "copy-` + access + `"}]}`,
+		} {
+			code, b := post(t, ts.URL+path, "secret", "", body)
+			if code != 200 && !strings.Contains(b, "other has nothing in it to clone") {
+				t.Errorf("%s in mode %s: %d %s", path, access, code, b)
+			}
+		}
+	}
+}
+
 // TestCallsAreBounded sends more than a call, a call with a file and a call of the agent tools may.
 func TestCallsAreBounded(t *testing.T) {
 	s := open(t, dbtest.Database(t), server.Options{})
