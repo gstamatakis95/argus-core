@@ -11,6 +11,11 @@ H: "HermiT\ncomplete OWL 2 DL reasoner,\nno shared code"
 A: "every yes is true in the world\nevery no is false in the world"
 P: "every proof gives the same answer\nfrom its own statements alone"
 C: "every yes is a yes for HermiT\nand the ones missed are counted"
+O: "published ontologies\nGene Ontology, Uberon"
+K: "ELK\nOWL 2 EL reasoner,\nno shared code"
+T: "W3C test cases\nfor OWL 2"
+B: "the same conclusions,\nin both directions"
+R: "no wrong answer;\nmissed and refused are counted"
 W -> S
 S -> E
 S -> H
@@ -18,3 +23,9 @@ E -> A
 E -> P
 E -> C
 H -> C
+O -> E
+O -> K
+K -> B
+E -> B
+T -> E
+E -> R

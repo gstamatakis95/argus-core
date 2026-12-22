@@ -44,15 +44,26 @@ func (k *kb) definePositive(x int32, e *reasonerv1.ClassExpr) {
 		k.someRHS = append(k.someRHS, existential{concept: x, role: r, filler: k.nominalOf(n), src: src})
 		k.hasValueRHS = append(k.hasValueRHS, hasValue{concept: x, role: r, node: n, src: src})
 	case *reasonerv1.ClassExpr_MaxCard:
-		if v.MaxCard.GetN() > 1 {
-			k.warn(src, "at most N is supported for 0 and 1 only")
-		}
-		k.maxCards = append(k.maxCards, maxCard{concept: x, role: k.role(v.MaxCard.GetProperty()),
-			n: v.MaxCard.GetN(), filler: k.concept(v.MaxCard.GetFiller(), negative), src: src})
+		k.atMost(x, v.MaxCard)
 	case *reasonerv1.ClassExpr_Not:
 		k.gcis = append(k.gcis, gci{lhs: []int32{x, k.concept(v.Not, negative)}, rhs: bottomConcept, src: src})
 	default:
 		k.warn(src, "or is only supported on the left-hand side")
+	}
+}
+
+// atMost makes x imply a limit on the values of a property. No value at all is written as "not some", which the rules
+// for classes know too.
+func (k *kb) atMost(x int32, m *reasonerv1.Cardinality) {
+	switch m.GetN() {
+	case 0:
+		some := k.concept(SomeExpr(m.GetProperty(), m.GetFiller()), negative)
+		k.gcis = append(k.gcis, gci{lhs: []int32{x, some}, rhs: bottomConcept, src: k.cur})
+	case 1:
+		k.maxCards = append(k.maxCards, maxCard{concept: x, role: k.role(m.GetProperty()),
+			filler: k.concept(m.GetFiller(), negative), src: k.cur})
+	default:
+		k.warn(k.cur, "at most N is supported for 0 and 1 only")
 	}
 }
 

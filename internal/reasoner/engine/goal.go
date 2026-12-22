@@ -204,8 +204,9 @@ func typeGoals(n string, class *reasonerv1.ClassExpr, extra ...*reasonerv1.State
 func valueGoals(n string, class *reasonerv1.ClassExpr, extra []*reasonerv1.Statement) ([]goal, error) {
 	fresh := func(i int) string { return chainNode(10*len(extra) + i) }
 	if all := class.GetAll(); all != nil {
-		extra = append(slices.Clone(extra), Linked(n, all.GetProperty(), fresh(0)))
-		return typeGoals(fresh(0), all.GetFiller(), extra...)
+		value := fresh(0)
+		extra = append(slices.Clone(extra), Linked(n, all.GetProperty(), value))
+		return typeGoals(value, all.GetFiller(), extra...)
 	}
 	most := class.GetMaxCard()
 	if most.GetN() > 1 {
@@ -236,11 +237,12 @@ func findLink(a, r, b string) func(*Model) *hit {
 	return func(m *Model) *hit { return m.linked(a, r, b) }
 }
 
-// sameGoals ask that each name is the first one.
+// sameGoals ask that each name is the first one. Saying that a name is a thing makes it known, so that it is itself.
 func sameGoals(names []string) []goal {
 	var out []goal
 	for i := 1; i < len(names); i++ {
-		out = append(out, goal{find: func(m *Model) *hit { return m.same(names[0], names[i]) }})
+		out = append(out, goal{assume: list(Typed(names[i], Named(topIRI))),
+			find: func(m *Model) *hit { return m.same(names[0], names[i]) }})
 	}
 	return out
 }

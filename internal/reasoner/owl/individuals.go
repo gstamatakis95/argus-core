@@ -29,7 +29,7 @@ func (r *reader) link(t rdf.Triple) error {
 // isIndividual tells whether something is typed with a class of the ontology.
 func (r *reader) isIndividual(s rdf.Term) bool {
 	for _, o := range r.g.Objects(s, rdfType) {
-		if !builtin(o) || o == owl("Thing") {
+		if !builtin(o) || o == owl("Thing") || o == owl("Nothing") {
 			return true
 		}
 	}
@@ -107,6 +107,14 @@ func (r *reader) allDifferent(n rdf.Term) error {
 	return nil
 }
 
+// untyped reads a denied link that does not say what it is.
+func (r *reader) untyped(t rdf.Triple) error {
+	if r.g.Has(t.S, rdfType, owl("NegativePropertyAssertion")) {
+		return nil
+	}
+	return r.denied(t.S)
+}
+
 // denied reads owl:NegativePropertyAssertion.
 func (r *reader) denied(n rdf.Term) error {
 	r.used[n] = true
@@ -118,6 +126,9 @@ func (r *reader) denied(n rdf.Term) error {
 	}
 	if !ok || s.Kind != rdf.IRI || p.Kind != rdf.IRI || o.Kind == rdf.BNode || s.Value == "" || p.Value == "" {
 		return errAnonymous
+	}
+	if extreme(p) {
+		return errExtreme
 	}
 	a := &reasonerv1.PropertyAssertion{Subject: r.term(s, individual)}
 	r.object(a, rdf.Triple{S: s, P: p, O: o})

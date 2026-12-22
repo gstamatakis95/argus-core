@@ -33,7 +33,7 @@ var reasons = map[string]string{
 	"eq-rep":              "the two names stand for the same thing",
 	"eq-trans":            "the same as the same is the same",
 	"unsatisfiable_type":  "nothing can be in classes that have nothing in common",
-	"max_cardinality":     "no such link is allowed",
+	"nothing":             "something always exists",
 	"irreflexive":         "the relation never links a thing to itself",
 	"asymmetric":          "the relation never goes both ways",
 	"disjoint_properties": "the two relations never link the same pair",
