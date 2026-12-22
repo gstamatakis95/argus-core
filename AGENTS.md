@@ -8,9 +8,9 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 | --- | --- |
 | `cmd/argus/` | The binary: `serve`, `demo`, `mcp`, `migrate`, `reap` and the evaluations |
 | `server/` | Core as a library: every domain behind one `http.Handler`. argus-platform builds its binary from it |
-| `ports/` | The public seams a host plugs into: access, blob, jobs, llm, scope, search, telemetry |
+| `ports/` | The public seams a host plugs into: access, blob, jobs, llmgateway, scope, search, telemetry |
 | `proto/`, `gen/` | One protobuf package per domain, `argus.<domain>.v1`, and the code generated from it (`buf generate`) |
-| `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, evals, bench, llm, settings |
+| `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, evals, bench, llmgateway, settings |
 | `internal/rest/` | The REST routes the workbench uses, over the domains |
 | `internal/kit/` | What every domain builds on: the database and queue interfaces with their Postgres and in-memory adapters, the bitemporal store, scope, migrations, settings, RPC, the job queue |
 | `workbench/app/` | The workbench UI: plain ES modules, Preact with htm, vendored, no build step, built into the binary |

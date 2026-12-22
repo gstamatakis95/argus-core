@@ -33,6 +33,7 @@ var book = draw.Book{
 	"jobs":               jobs,
 	"embedding":          embedding,
 	"llm-gateway":        gatewayPath,
+	"swapping":           swapping,
 	"golden":             golden,
 	"pull-request":       pullRequest,
 	"tiers":              tiers,
