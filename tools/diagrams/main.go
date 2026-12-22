@@ -26,6 +26,8 @@ var book = draw.Book{
 	"suggestions":        suggestions,
 	"alerts":             alerts,
 	"ask":                ask,
+	"answer-tests":       answerTests,
+	"answer-tests-sight": answerTestsSight,
 	"proof":              proof,
 	"files":              files,
 	"standards":          standards,

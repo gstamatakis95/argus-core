@@ -3,6 +3,7 @@
 // entities, which property, which day in the world, which moment of our knowledge) and lets a person change it.
 import { html, useState, useEffect, useRef, useCallback, api, useData, useOutside, bus, href, timeView, Status, Conf, Quote, toast } from "./ui.js";
 import { FactHistory } from "./temporal.js";
+import { SaveAsTest } from "./tests.js";
 
 if (!document.querySelector("link[data-ask]")) {   // this screen's own stylesheet, so it stays out of app.css
   const l = Object.assign(document.createElement("link"), { rel: "stylesheet", href: "/app/ask.css" });
@@ -148,7 +149,7 @@ function Evidence({ c, turn, hot, setHot }) {
 
 // ---- one question and its answer ---------------------------------------------------------------------------------
 function Turn({ t, onAsk, last }) {
-  const [hot, setHot] = useState(null), [trace, setTrace] = useState(false);
+  const [hot, setHot] = useState(null), [trace, setTrace] = useState(false), [keep, setKeep] = useState(false);
   const ref = useRef();
   useEffect(() => { if (last && ref.current) ref.current.scrollIntoView({ block: t.a ? "nearest" : "end", behavior: "smooth" }); }, [last, !!t.a]);
   const a = t.a;
@@ -185,7 +186,10 @@ function Turn({ t, onAsk, last }) {
           ${(a.interpretation.valid.at || a.interpretation.known.at) && html`<button class="link" onClick=${moveAll} title="Move every screen of the workbench to this point in time">Open the workbench at this point</button>`}
           <button class="link" aria-expanded=${trace} onClick=${() => setTrace(!trace)}>How this was found</button>
           <button class="link" onClick=${copy}>Copy</button>
+          <button class="link" onClick=${() => setKeep(true)} title="Ask this again after changes and see if the answer is still right">Save as test</button>
         </footer>
+        ${keep && html`<${SaveAsTest} question=${t.q} answer=${a.answer} right unknown=${a.status === "none"} asOf=${(a.interpretation.valid.at || "").slice(0, 10)} onClose=${() => setKeep(false)}
+          facts=${a.citations.filter(c => c.kind === "fact" && !ROLE[c.role] && c.stance === "asserted").slice(0, 20).map(c => ({ subject: c.subject?.name, property: c.property.label, value: c.object ? c.object.name : String(c.value ?? "") }))}/>`}
         ${trace && html`<ol class="trace small">
           <li><b>Understood</b> ${a.interpretation.entities.length} ${a.interpretation.entities.length === 1 ? "entity" : "entities"}, ${a.interpretation.properties.length} ${a.interpretation.properties.length === 1 ? "property" : "properties"};
             world: ${a.interpretation.valid.label} (${SOURCE[a.interpretation.valid.source] || a.interpretation.valid.source}); knowledge: ${a.interpretation.known.label} (${SOURCE[a.interpretation.known.source] || a.interpretation.known.source})</li>

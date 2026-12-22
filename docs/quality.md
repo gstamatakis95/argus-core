@@ -21,6 +21,10 @@ These texts are more regular than real calls, so expect lower scores on yours. N
 
 These runs are from 16 December 2026.
 
+## On your own questions
+
+These numbers say little about your data. Write down questions you know the answers to and let argus be [tested on them](answer-tests.md) after every change.
+
 ## Read more
 
 In the archive: [every metric and gate](archive/02-evaluation-criteria.md), [the full evaluation report](archive/05-evaluation-report.md), [the public benchmarks in detail](archive/07-public-benchmarks.md)

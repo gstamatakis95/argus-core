@@ -22,7 +22,8 @@ func domains() *canvas {
 			{"ingest", "files into passages"}, {"extraction", "learn, then extract"}, {"knowledge",
 				"entities and facts"}}},
 		{"Look after it", draw.People, [][2]string{
-			{"registry", "the ontology"}, {"review", "verdicts and teams"}, {"alerts", "who should know"}}},
+			{"registry", "the ontology"}, {"review", "verdicts and teams"}, {"alerts", "who should know"},
+			{"answertests", "right answers"}}},
 		{"Use it", draw.Plain, [][2]string{
 			{"search", "words and vectors"}, {"ask", "cited answers"}, {"reasoner", "what follows"},
 			{"align", "standards"}}},

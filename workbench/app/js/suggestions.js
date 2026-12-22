@@ -2,6 +2,7 @@
 // is in the graph. A person's Accept puts it there, and Reject keeps it out for good unless a person changes their mind.
 import { html, useState, af, api, act, reviewer, useData, Loading, Pager, Quote, href, go, plural, when } from "./ui.js";
 import { Triple } from "./facts.js";
+import { SaveAsTest } from "./tests.js";
 
 const KIND = { add: "New fact", correct: "Wrong fact", end: "No longer true", remove: "Wrong fact", answer: "Wrong answer" };
 const STATE = { open: "Waiting", accepted: "Accepted", rejected: "Rejected" };
@@ -58,7 +59,7 @@ function Proof({ s }) {
 }
 
 function Suggestion({ s }) {
-  const [note, setNote] = useState(null);
+  const [note, setNote] = useState(null), [keep, setKeep] = useState(false);
   const decide = (action, done) => act(() => api(`/review/suggestions/${s.id}/decision`, { method: "POST", body: { action, note: note || "", reviewer: reviewer() } }), done);
   const report = s.kind === "answer", open = s.status === "open", result = s.result_id && s.status === "accepted" && s.kind !== "remove";
   return html`<article class="panel sg" data-id=${s.id} aria-label=${`${KIND[s.kind]} from ${s.agent}`}>
@@ -74,6 +75,8 @@ function Suggestion({ s }) {
       ${note === null ? html`<button class="btn sm quiet" onClick=${() => setNote("")}>Add a note</button>`
         : html`<input class="field grow" ref=${af} value=${note} placeholder="A note the agent can read" aria-label="Note" onInput=${e => setNote(e.target.value)}/>`}
       ${note === null && html`<span class="help">${report ? "Closing it" : "Accepting"} ${ACCEPT_HELP[s.kind]}.</span>`}</div>`}
+    ${report && s.status === "accepted" && s.question && html`<p class="small"><button class="link" onClick=${() => setKeep(true)}>Save as test</button> <span class="dim">so you see whether argus gets it right from now on</span></p>`}
+    ${keep && html`<${SaveAsTest} question=${s.question} answer=${s.answer || ""} onClose=${() => setKeep(false)}/>`}
     ${result && s.proposed && !s.proposed.subject.new && html`<p class="small"><a class="link" href=${href("entities", s.proposed.subject.id)}>Open ${s.proposed.subject.name}</a></p>`}
   </article>`;
 }

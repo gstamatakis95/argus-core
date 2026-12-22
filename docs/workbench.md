@@ -18,6 +18,7 @@ The workbench is the web UI. Everything on it is live data, and every fix goes t
 | Timeline | The graph on another day |
 | Alerts | What changed among the things you watch |
 | Reasoner | Questions that need a proof |
+| Answer tests | [Your own questions](answer-tests.md) with what is right, run after every change |
 | Learning | Whether reviewing helps |
 | Standards | Links to schema.org and FIBO, exports |
 | History | Every version, who changed what, undo |

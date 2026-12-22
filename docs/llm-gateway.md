@@ -8,7 +8,7 @@ It can do four things: **generate** text (with tools and structured output), **s
 
 ## Choosing a model
 
-Each step has a sensible default. By default Haiku extracts and verifies, Opus decides on merges and hierarchy, and Fable grades. To change it, from the widest to the narrowest:
+Each step has a sensible default. By default Haiku extracts and verifies, Opus decides on merges and hierarchy and grades [answer tests](answer-tests.md), and Fable grades the benchmarks. To change it, from the widest to the narrowest:
 
 1. `ARGUS_MODEL_<STEP>`, `ARGUS_EFFORT_<STEP>` and `ARGUS_PROVIDER_<STEP>` for the whole deployment
 2. the settings of a tenant or a namespace
