@@ -21,10 +21,10 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
-	"github.com/gstamatakis95/argus-core/ports/llm"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
@@ -89,7 +89,7 @@ type modelState struct {
 
 // Model is the model backend.
 type Model struct {
-	gen  llm.Generator
+	gen  llmgateway.Generator
 	cfg  ModelConfig
 	st   *modelState
 	ans  *answerCache
@@ -98,7 +98,7 @@ type Model struct {
 }
 
 // NewModel makes a model backend over the LLM port.
-func NewModel(gen llm.Generator, cfg ModelConfig) *Model {
+func NewModel(gen llmgateway.Generator, cfg ModelConfig) *Model {
 	return &Model{gen: gen, cfg: cfg, h: NewHeuristic(), st: &modelState{timeStats: map[string]int{}},
 		ans: &answerCache{done: map[string]map[string]any{}, inflight: map[string]chan struct{}{}}}
 }
@@ -115,8 +115,8 @@ func (b *Model) Again(salt string) Backend {
 // Name names the backend by its extraction and judgement models.
 func (b *Model) Name() string {
 	ctx := context.Background()
-	return "model:" + llm.Resolve(ctx, "extract", b.cfg.Models).GetModel() + "+" +
-		llm.Resolve(ctx, "same_concept", b.cfg.Models).GetModel()
+	return "model:" + llmgateway.Resolve(ctx, "extract", b.cfg.Models).GetModel() + "+" +
+		llmgateway.Resolve(ctx, "same_concept", b.cfg.Models).GetModel()
 }
 
 // Usage is what the backend's requests used so far.
@@ -189,7 +189,7 @@ func (b *Model) key(step string, spec *commonv1.ModelSpec, system, user string, 
 // no usable answer.
 func (b *Model) call(ctx context.Context, step, system, user string, sample int, schema map[string]any) (
 	map[string]any, error) {
-	spec := llm.Resolve(ctx, step, b.cfg.Models)
+	spec := llmgateway.Resolve(ctx, step, b.cfg.Models)
 	k := b.key(step, spec, system, user, sample)
 	if v, done := b.await(k, step); done {
 		return v, nil
@@ -242,13 +242,13 @@ func (b *Model) request(ctx context.Context, step string, spec *commonv1.ModelSp
 	if err != nil {
 		return nil, err
 	}
-	cc := &llmv1.CallContext{Step: step, RunId: b.cfg.RunID, BudgetUsd: b.cfg.BudgetUSD}
+	cc := &gatewayv1.CallContext{Step: step, RunId: b.cfg.RunID, BudgetUsd: b.cfg.BudgetUSD}
 	if s, ok := scope.From(ctx); ok {
 		cc.Scope = &commonv1.Scope{Tenant: s.Tenant, Namespace: s.Namespace}
 	}
-	resp, err := b.gen.Generate(ctx, &llmv1.GenerateRequest{Context: cc, Model: spec, System: system,
-		MaxTokens: spec.GetMaxTokens(), OutputSchema: st, Messages: []*llmv1.Message{{Role: "user",
-			Content: []*llmv1.ContentPart{{Part: &llmv1.ContentPart_Text{Text: user}}}}}})
+	resp, err := b.gen.Generate(ctx, &gatewayv1.GenerateRequest{Context: cc, Model: spec, System: system,
+		MaxTokens: spec.GetMaxTokens(), OutputSchema: st, Messages: []*gatewayv1.Message{{Role: "user",
+			Content: []*gatewayv1.ContentPart{{Part: &gatewayv1.ContentPart_Text{Text: user}}}}}})
 	if err != nil {
 		return nil, err
 	}
@@ -454,7 +454,7 @@ func (b *Model) Verify(ctx context.Context, f *RawFact, span string) (bool, floa
 
 // JudgeModel is the model that grades extractions.
 func (b *Model) JudgeModel() string {
-	return llm.Resolve(context.Background(), "judge", b.cfg.Models).GetModel()
+	return llmgateway.Resolve(context.Background(), "judge", b.cfg.Models).GetModel()
 }
 
 // JudgeEntailment asks a stronger model than the extractor whether cited evidence entails a fact, and why. The

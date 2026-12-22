@@ -20,7 +20,8 @@ import (
 // Things is the table the contract works on.
 var Things = &db.Table{Name: "things", Key: "id", Index: []string{"name"}, Unique: [][]string{{"name", "n"}},
 	Columns: []db.Column{{Name: "id"}, {Name: "name"}, {Name: "n", Type: db.Integer}, {Name: "x", Type: db.Real},
-		{Name: "ok", Type: db.Boolean}, {Name: "meta", Type: db.JSON}, {Name: "at", Type: db.Time}}}
+		{Name: "ok", Type: db.Boolean}, {Name: "meta", Type: db.JSON}, {Name: "at", Type: db.Time},
+		{Name: "seen", Type: db.Stamp}, {Name: "since", Type: db.Moment}}}
 
 // Counted is a table the database numbers.
 var Counted = &db.Table{Name: "counted", Key: "seq", Serial: true, Columns: []db.Column{
@@ -33,7 +34,8 @@ var Shared = &db.Table{Name: "shared", Global: true, Columns: []db.Column{{Name:
 var Migrations = fstest.MapFS{"00001_contract.sql": {Data: []byte(`
 -- +goose Up
 CREATE TABLE things (tenant text NOT NULL, namespace text NOT NULL, id text NOT NULL, name text, n bigint,
-  x double precision, ok boolean, meta jsonb, at timestamptz, PRIMARY KEY (tenant, namespace, id),
+  x double precision, ok boolean, meta jsonb, at timestamptz, seen timestamptz,
+  since timestamptz, PRIMARY KEY (tenant, namespace, id),
   UNIQUE (tenant, namespace, name, n));
 CREATE TABLE counted (tenant text NOT NULL, namespace text NOT NULL, seq bigserial, what text,
   PRIMARY KEY (tenant, namespace, seq));
@@ -54,7 +56,7 @@ var (
 func Run(t *testing.T, open func(t *testing.T) db.DB) {
 	for name, fn := range map[string]func(*testing.T, db.DB){"values": values, "filters": filters,
 		"aggregates": aggregates, "changes": changes, "unique": unique, "scopes": scopes, "rollback": rollback,
-		"nested": nested, "locks": locks} {
+		"nested": nested, "locks": locks, "times": times} {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
 }
@@ -98,7 +100,7 @@ func ids(t *testing.T, d db.DB, q db.Query) []string {
 func values(t *testing.T, d db.DB) {
 	seed(t, d)
 	want := db.Row{"id": "1", "name": "ant", "n": int64(3), "x": 1.5, "ok": true,
-		"meta": map[string]any{"k": []any{"v"}}, "at": when}
+		"meta": map[string]any{"k": []any{"v"}}, "at": when, "seen": nil, "since": nil}
 	for range 2 {
 		in(t, d, func(ctx context.Context, tx db.Tx) error {
 			rows, err := tx.Select(ctx, Things, db.Query{Where: expr.Eq("id", "1")})
@@ -343,5 +345,57 @@ func locks(t *testing.T, d db.DB) {
 	wg.Wait()
 	if got := ids(t, d, db.Query{}); len(got) != 8 {
 		t.Errorf("%d rows, want 8", len(got))
+	}
+}
+
+// times checks that times travel as text in one form, to the microsecond, and compare as times.
+func times(t *testing.T, d db.DB) {
+	in(t, d, func(ctx context.Context, tx db.Tx) error {
+		_, err := tx.Insert(ctx, Things, []string{"id", "seen", "since"}, []db.Row{
+			{"id": "1", "seen": "2026-05-01T10:00:00.000001+00:00", "since": "2026-05-01"},
+			{"id": "2", "seen": "2026-05-01T12:00:00.000002+02:00", "since": "2026-05-01T00:00:00Z"},
+			{"id": "3", "seen": "2026-05-01", "since": "2026-05-01T08:00:00.5Z"},
+			{"id": "4", "seen": ""}})
+		return err
+	})
+	in(t, d, func(ctx context.Context, tx db.Tx) error {
+		rows, err := tx.Select(ctx, Things, db.Query{Order: []expr.Order{expr.Asc("id")}})
+		if err != nil {
+			return err
+		}
+		for i, want := range [][2]any{{"2026-05-01T10:00:00.000001+00:00", "2026-05-01"},
+			{"2026-05-01T10:00:00.000002+00:00", "2026-05-01"},
+			{"2026-05-01T00:00:00.000000+00:00", "2026-05-01T08:00:00.500000+00:00"}, {nil, nil}} {
+			if rows[i]["seen"] != want[0] || rows[i]["since"] != want[1] {
+				t.Errorf("row %d holds %v and %v, want %v", i, rows[i]["seen"], rows[i]["since"], want)
+			}
+		}
+		got, err := tx.Aggregate(ctx, Things, nil, nil, db.Agg{Fn: "max", Col: "seen"}, db.Agg{Fn: "max", Col: "since"})
+		if err == nil && (got[0].Aggs[0] != "2026-05-01T10:00:00.000002+00:00" ||
+			got[0].Aggs[1] != "2026-05-01T08:00:00.500000+00:00") {
+			t.Errorf("latest %v", got[0].Aggs)
+		}
+		return err
+	})
+	for name, c := range map[string]struct {
+		where expr.Expr
+		want  []string
+	}{
+		"up to a date":     {expr.Le("since", "2026-05-01"), []string{"1", "2"}},
+		"after a midnight": {expr.Gt("since", "2026-05-01T00:00:00+00:00"), []string{"3"}},
+		"from a date":      {expr.Ge("seen", "2026-05-01"), []string{"1", "2", "3"}},
+		"after nothing":    {expr.Gt("seen", ""), []string{"1", "2", "3"}},
+		"another zone":     {expr.Eq("seen", "2026-05-01T13:00:00.000002+03:00"), []string{"2"}},
+	} {
+		if got := ids(t, d, db.Query{Where: c.where, Order: []expr.Order{expr.Asc("id")}}); !slices.Equal(got, c.want) {
+			t.Errorf("%s: got %v, want %v", name, got, c.want)
+		}
+	}
+	err := d.InTx(context.Background(), here, func(ctx context.Context, tx db.Tx) error {
+		_, err := tx.Insert(ctx, Things, []string{"id", "seen"}, []db.Row{{"id": "5", "seen": "soon"}})
+		return err
+	})
+	if err == nil {
+		t.Error("a time that is none was stored")
 	}
 }

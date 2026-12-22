@@ -10,8 +10,8 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/evals/pipeline"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
-	"github.com/gstamatakis95/argus-core/internal/llm"
-	port "github.com/gstamatakis95/argus-core/ports/llm"
+	"github.com/gstamatakis95/argus-core/internal/llmgateway"
+	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // errModelOff is returned when a model run was asked for and the settings turn model calls off.
@@ -55,11 +55,11 @@ func rules() extraction.Backend { return extraction.NewHeuristic() }
 // modelBackend is the model backend as the service configures it; a nil generator takes the configured providers.
 func modelBackend(ctx context.Context, gen port.Generator, budget float64) (*extraction.Model, error) {
 	if gen == nil {
-		d, err := llm.Build(ctx, llm.Options{})
+		d, err := llmgateway.Build(ctx, llmgateway.Options{})
 		if err != nil {
 			return nil, err
 		}
-		gen = d.Service
+		gen = d.Gateway
 	}
 	s := &extraction.Service{Gen: gen}
 	m, ok := s.Backend(ctx, &extraction.RunParams{Backend: "model", BudgetUSD: budget}, "evals").(*extraction.Model)

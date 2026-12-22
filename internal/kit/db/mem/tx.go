@@ -4,6 +4,7 @@ package mem
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -65,10 +66,14 @@ func (x *tx) put(t *table, at int, r db.Row) {
 
 // Select returns the rows that match a query.
 func (x *tx) Select(_ context.Context, t *db.Table, q db.Query) ([]db.Row, error) {
+	where, err := db.CanonExpr(t, q.Where)
+	if err != nil {
+		return nil, err
+	}
 	tb := x.d.table(x.scope, t)
 	var out []db.Row
 	x.read(func() {
-		at := tb.match(q.Where)
+		at := tb.match(where)
 		if len(q.Order) == 0 && q.Limit > 0 && len(at) > q.Limit {
 			at = at[:q.Limit]
 		}
@@ -104,6 +109,10 @@ func project(t *db.Table, r db.Row, cols []string) db.Row {
 // Aggregate computes aggregates per combination of the by columns.
 func (x *tx) Aggregate(_ context.Context, t *db.Table, where expr.Expr, by []string, aggs ...db.Agg) ([]db.Group,
 	error) {
+	where, err := db.CanonExpr(t, where)
+	if err != nil {
+		return nil, err
+	}
 	tb := x.d.table(x.scope, t)
 	groups := map[string][]db.Row{}
 	var order []string
@@ -137,27 +146,34 @@ func (x *tx) Aggregate(_ context.Context, t *db.Table, where expr.Expr, by []str
 }
 
 // shape makes the stored form of a new row.
-func (x *tx) shape(t *db.Table, tb *table, cols []string, r db.Row) db.Row {
+func (x *tx) shape(t *db.Table, tb *table, cols []string, r db.Row) (db.Row, error) {
 	out := make(db.Row, len(t.Columns)+2)
 	out["tenant"], out["namespace"] = x.scope.Tenant, x.scope.Namespace
 	for _, c := range t.Columns {
 		out[c.Name] = nil
 	}
 	for _, c := range cols {
-		out[c] = stored(t.TypeOf(c), r[c])
+		v, err := stored(t.TypeOf(c), r[c])
+		if err != nil {
+			return nil, fmt.Errorf("%s.%s: %w", t.Name, c, err)
+		}
+		out[c] = v
 	}
 	if t.Serial && out[t.Key] == nil {
 		tb.serial++
 		out[t.Key] = tb.serial
 	}
-	return out
+	return out, nil
 }
 
-// add appends one row, or returns the unique set it breaks.
-func (x *tx) add(t *db.Table, tb *table, cols []string, r db.Row) (db.Row, []string) {
-	row := x.shape(t, tb, cols, r)
+// add appends one row, or says what is wrong with it.
+func (x *tx) add(t *db.Table, tb *table, cols []string, r db.Row) (db.Row, error) {
+	row, err := x.shape(t, tb, cols, r)
+	if err != nil {
+		return nil, err
+	}
 	if c := tb.clash(row, -1); c != nil {
-		return nil, c
+		return nil, fmt.Errorf("%w (%s)", db.ErrDuplicate, strings.Join(c, ", "))
 	}
 	tb.rows = append(tb.rows, nil)
 	x.put(tb, len(tb.rows)-1, row)
@@ -170,9 +186,9 @@ func (x *tx) Insert(_ context.Context, t *db.Table, cols []string, rows []db.Row
 	tb := x.d.table(x.scope, t)
 	out := make([]db.Row, len(rows))
 	for i, r := range rows {
-		row, broken := x.add(t, tb, cols, r)
-		if broken != nil {
-			return nil, fmt.Errorf("insert into %s: %w (%s)", t.Name, db.ErrDuplicate, strings.Join(broken, ", "))
+		row, err := x.add(t, tb, cols, r)
+		if err != nil {
+			return nil, fmt.Errorf("insert into %s: %w", t.Name, err)
 		}
 		out[i] = clone(row)
 	}
@@ -185,8 +201,11 @@ func (x *tx) InsertNew(_ context.Context, t *db.Table, cols []string, rows []db.
 	tb := x.d.table(x.scope, t)
 	n := 0
 	for _, r := range rows {
-		if row, _ := x.add(t, tb, cols, r); row != nil {
+		_, err := x.add(t, tb, cols, r)
+		if err == nil {
 			n++
+		} else if !errors.Is(err, db.ErrDuplicate) {
+			return n, fmt.Errorf("insert into %s: %w", t.Name, err)
 		}
 	}
 	return n, nil
@@ -194,6 +213,16 @@ func (x *tx) InsertNew(_ context.Context, t *db.Table, cols []string, rows []db.
 
 // change sets values on the matching rows and hands each changed row to fn.
 func (x *tx) change(t *db.Table, where expr.Expr, vals db.Row, fn func(db.Row)) (int, error) {
+	where, err := db.CanonExpr(t, where)
+	if err != nil {
+		return 0, err
+	}
+	set := make(db.Row, len(vals))
+	for k, v := range vals {
+		if set[k], err = stored(t.TypeOf(k), v); err != nil {
+			return 0, fmt.Errorf("update %s.%s: %w", t.Name, k, err)
+		}
+	}
 	x.write()
 	tb := x.d.table(x.scope, t)
 	at := tb.match(where)
@@ -202,8 +231,8 @@ func (x *tx) change(t *db.Table, where expr.Expr, vals db.Row, fn func(db.Row)) 
 		for k, v := range tb.rows[i] {
 			row[k] = v
 		}
-		for k, v := range vals {
-			row[k] = stored(t.TypeOf(k), v)
+		for k, v := range set {
+			row[k] = v
 		}
 		if c := tb.clash(row, i); c != nil {
 			return 0, fmt.Errorf("update %s: %w (%s)", t.Name, db.ErrDuplicate, strings.Join(c, ", "))
@@ -230,6 +259,10 @@ func (x *tx) Set(_ context.Context, t *db.Table, where expr.Expr, vals db.Row) (
 
 // Delete removes the matching rows and returns their keys.
 func (x *tx) Delete(_ context.Context, t *db.Table, where expr.Expr) ([]string, error) {
+	where, err := db.CanonExpr(t, where)
+	if err != nil {
+		return nil, err
+	}
 	x.write()
 	tb := x.d.table(x.scope, t)
 	var out []string

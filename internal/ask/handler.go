@@ -23,13 +23,13 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/search"
 	"github.com/gstamatakis95/argus-core/ports/access"
-	"github.com/gstamatakis95/argus-core/ports/llm"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // Handler serves AskService over the search domain; Gen, when set, is the model writer.
 type Handler struct {
 	S     *search.Service
-	Gen   llm.Generator
+	Gen   llmgateway.Generator
 	Extra []tool.Set
 }
 

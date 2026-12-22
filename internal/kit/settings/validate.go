@@ -10,12 +10,12 @@ import (
 	"slices"
 
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
-	"github.com/gstamatakis95/argus-core/ports/llm"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // Steps lists every model step the settings can turn off, in order.
 func Steps() []string {
-	out := slices.Sorted(maps.Keys(llm.Defaults))
+	out := slices.Sorted(maps.Keys(llmgateway.Defaults))
 	return slices.DeleteFunc(out, func(s string) bool { return s == "default" })
 }
 

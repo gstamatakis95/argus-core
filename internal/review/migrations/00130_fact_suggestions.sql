@@ -17,8 +17,8 @@ CREATE TABLE fact_suggestions (
   times      bigint DEFAULT 1,
   decided_by text,
   note       text,
-  created_at text,
-  decided_at text,
+  created_at timestamptz,
+  decided_at timestamptz,
   PRIMARY KEY (tenant, namespace, id)
 );
 CREATE INDEX fact_suggestions_status ON fact_suggestions (tenant, namespace, status);

@@ -19,7 +19,7 @@ Every setting is an environment variable, `ARGUS_<NAME>`. A test in `internal/ki
 | `ARGUS_MODEL_<STEP>` | per step ([choosing a model](llm-gateway.md#choosing-a-model)) | The default model for one step (extract, verify, judge, answer, rerank ...), over the built-in default. A request's own model overrides it. |
 | `ARGUS_EFFORT_<STEP>` | per step | The default effort for one step: `low`, `medium`, `high` or `max`. |
 | `ARGUS_PROVIDER_<STEP>` | empty | Pin one step to a provider. |
-| `ARGUS_LLM_PLUGINS` | empty | Out-of-process providers: plug-in URLs separated by commas. Each serves `argus.llm.v1.ProviderService` and is registered under the name it gives ([example](../examples/llm-plugin/README.md)). |
+| `ARGUS_LLM_PLUGINS` | empty | Out-of-process providers: plug-in URLs separated by commas. Each serves `argus.llmgateway.v1.ProviderService` and is registered under the name it gives ([example](../examples/llm-plugin/README.md)). |
 | `ARGUS_LLM_RETRIES` | `4` | Tries per provider for a transient error (429, 5xx, overload) before the route falls back to its next provider. |
 | `ARGUS_LLM_RETRY_BASE` | `1s` | First wait between retries. It doubles each time, unless the upstream sends Retry-After. |
 | `ARGUS_LLM_TIMEOUT` | `10m` | Longest a single model request may take, streams included. |
@@ -47,7 +47,7 @@ Every setting is an environment variable, `ARGUS_<NAME>`. A test in `internal/ki
 | `ARGUS_BEDROCK_EMBED_MODEL` | `amazon.titan-embed-text-v2:0` | Embedding model: Titan Text Embeddings v2 or a `cohere.embed-*` model. |
 | `ARGUS_BEDROCK_EMBED_DIM` | `1024` | Titan v2 vector size (256, 512 or 1024). |
 | `ARGUS_HASH_DIM` | `1024` | Size of the offline hashing embedder, provider `hash`, which is always registered. |
-| `ARGUS_HTTP_LLM_URL` | empty | Base URL of a provider that speaks the generic JSON API of `internal/llm/httpjson` (`/chat`, `/embed`, `/decide`). |
+| `ARGUS_HTTP_LLM_URL` | empty | Base URL of a provider that speaks the generic JSON API of `internal/llmgateway/httpjson` (`/chat`, `/embed`, `/decide`). |
 | `ARGUS_HTTP_LLM_NAME` | `http` | Its provider name in routes. |
 | `ARGUS_HTTP_LLM_TOKEN` | empty | Its bearer token. |
 | `ARGUS_JOBS_WAITING_TTL` | `1h` | `argus reap`: a job still waiting for its upload after this long goes to `dead`. |
