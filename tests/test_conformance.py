@@ -26,6 +26,7 @@ def test_normaliser_numbers_ids_by_first_appearance():
     got = n.value({"a": "cha_0123456789abcdef", "b": ["fct_aaaaaaaaaaaaaaaa", "cha_0123456789abcdef"],
                    "at": "2026-12-21T20:00:45.274082+00:00", "keep": "cls_customer"})
     assert got == {"a": "<id:1>", "b": ["<id:2>", "<id:1>"], "at": "<ts>", "keep": "cls_customer"}
+    assert n.text('# mapping_date: "2026-12-22"') == '# mapping_date: "<date>"'
 
 
 def test_shacl_export_is_stable():

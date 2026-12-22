@@ -50,7 +50,7 @@ type normaliser struct {
 
 // text normalises one string.
 func (n *normaliser) text(s string) string {
-	s = tsRe.ReplaceAllString(s, "<ts>")
+	s = dateRe.ReplaceAllString(tsRe.ReplaceAllString(s, "<ts>"), `mapping_date: "<date>"`)
 	return idRe.ReplaceAllStringFunc(s, func(id string) string {
 		if v, ok := n.ids[id]; ok {
 			return v
@@ -198,7 +198,6 @@ func check(t *testing.T, s step, n *normaliser, code int, media string, raw []by
 	}
 	if want, ok := s.Expect["text"].(string); ok {
 		got := n.text(string(raw))
-		want = dateRe.ReplaceAllString(want, `mapping_date: "`+time.Now().UTC().Format("2006-01-02")+`"`)
 		if got != want {
 			t.Errorf("%s: text differs\n got  %s\n want %s", s.Name, truncate(got), truncate(want))
 		}

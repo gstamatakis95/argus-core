@@ -21,7 +21,7 @@ Normalisation, applied to the response before comparing:
 
 - generated ids, `<3 lower-case letters>_<16 hex digits>` such as `cha_e12a52d233cc4564`, become `<id:N>`, numbered by
   first appearance over the whole run. Ids the client chose (`cls_customer`) are kept;
-- RFC 3339 timestamps become `<ts>`.
+- RFC 3339 timestamps become `<ts>`, and the export day in `mapping_date: "…"` becomes `<date>`.
 
 Everything else must match exactly. Key order in JSON objects does not matter (objects compare as maps); list
 order does.
