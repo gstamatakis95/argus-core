@@ -15,6 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/namespaces"
 	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
 // storePart clones the bitemporal store of a domain. passive marks a domain that writes on its own accord, whose rows
@@ -105,7 +106,7 @@ func (d *Domains) openNamespaces(context.Context, Options) error {
 		storePart{name: "registry", st: d.RegStore, keep: withoutList},
 		storePart{name: "knowledge", st: d.Knowledge.Store()},
 		storePart{name: "extraction", st: d.Extraction.St, after: extraction.CloseClonedRuns,
-			keep: ofKnownDocs(d.Ingest.DocumentsAt)},
+			keep: ofKnownDocs(d.knownDocs)},
 		storePart{name: "review", st: d.Review.Store(), after: review.TeamOfToday},
 		storePart{name: "alerts", st: d.Alerts.Store(), passive: true},
 		storePart{name: "align", st: d.Aligner.St, passive: true},
@@ -121,6 +122,21 @@ func withoutList(context.Context, scope.Scope, string) (func(string, store.Row) 
 	return func(kind string, r store.Row) bool {
 		return kind != store.KV.Name || store.Str(r, "key") != namespaces.ListKey
 	}, nil
+}
+
+// knownDocs returns the ids of the documents that a scope knew at a moment, or knows now when the document store keeps
+// no history.
+func (d *Domains) knownDocs(ctx context.Context, s scope.Scope, asOf string) (map[string]bool, error) {
+	p := bitemporal.Point{TxAt: asOf}
+	if !d.Docs.Store.Capabilities().History {
+		p = bitemporal.Point{}
+	}
+	docs, err := d.Docs.List(store.WithView(scope.With(ctx, s), p), documents.Query{})
+	have := make(map[string]bool, len(docs))
+	for _, x := range docs {
+		have[x.ID] = true
+	}
+	return have, err
 }
 
 // ofKnownDocs keeps, of the unmapped words, which carry no time, those of documents that were known at the moment. The

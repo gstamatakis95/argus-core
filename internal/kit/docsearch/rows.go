@@ -1,0 +1,42 @@
+// What the index holds of a document and of a passage.
+
+package docsearch
+
+import (
+	"maps"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/index"
+	"github.com/gstamatakis95/argus-core/ports/documents"
+	"github.com/gstamatakis95/argus-core/ports/search"
+)
+
+// DocumentRow projects a document.
+func DocumentRow(d documents.Document) search.Doc {
+	out := about(d)
+	out["id"], out["body"], out["length"] = d.ID, d.Body, len([]rune(d.Body))
+	return out
+}
+
+// PassageRow projects a passage with what is known of its document.
+func PassageRow(d documents.Document, p documents.Passage) search.Doc {
+	out := about(d)
+	out["id"], out["doc_id"], out["idx"] = p.ID, p.DocID, p.Idx
+	out["start"], out["end"], out["text"] = p.Start, p.End, p.Text
+	return out
+}
+
+// about is what both rows say of a document.
+func about(d documents.Document) search.Doc {
+	status := "current"
+	if d.Superseded {
+		status = "superseded"
+	}
+	out := search.Doc{"title": d.Name(), "source_type": d.SourceType, "source_ref": d.SourceRef, "status": status,
+		"revision": d.Revision, "date": index.Nullable(d.Date),
+		"created_at": index.Nullable(search.ISO(d.CreatedAt))}
+	if len(d.Readers) > 0 {
+		out["readers"] = d.Readers
+	}
+	maps.Copy(out, index.Times(search.Doc{"created_at": d.CreatedAt}))
+	return out
+}

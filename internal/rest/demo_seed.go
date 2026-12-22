@@ -26,7 +26,7 @@ type demoGold struct {
 
 // world is the domains bound to the context's scope, as the evaluation pipeline reads them.
 func (d *Domains) world(ctx context.Context) (*pipeline.World, error) {
-	w := &pipeline.World{Ctx: ctx}
+	w := &pipeline.World{Ctx: ctx, Library: d.Docs}
 	var err error
 	if w.Reg, err = d.Reg(ctx); err != nil {
 		return nil, err
@@ -40,7 +40,7 @@ func (d *Domains) world(ctx context.Context) (*pipeline.World, error) {
 	if w.Rv, err = d.R(ctx); err != nil {
 		return nil, err
 	}
-	w.Docs = extraction.IngestDocs{G: w.Ing}
+	w.Docs = extraction.StoredDocs{R: d.Docs, Marks: extraction.NewMemMarks()}
 	return w, nil
 }
 

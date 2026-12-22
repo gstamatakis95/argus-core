@@ -31,6 +31,46 @@ linters:
               desc: only the Postgres adapters use the driver, everything else uses internal/kit/db
             - pkg: github.com/pressly/goose
               desc: only the Postgres adapters run migrations, everything else calls db.DB.Migrate
+        document-layer:
+          list-mode: lax
+          files:
+            - "**/internal/ingest/*.go"
+            - "**/internal/ingest/**/*.go"
+            - "**/ports/documents/*.go"
+            - "**/ports/documents/**/*.go"
+          deny:
+            - pkg: github.com/gstamatakis95/argus-core/internal/knowledge
+              desc: the document layer works without any knowledge or model, a change there is followed from above
+            - pkg: github.com/gstamatakis95/argus-core/internal/extraction
+              desc: the document layer works without any knowledge or model, a change there is followed from above
+            - pkg: github.com/gstamatakis95/argus-core/internal/registry
+              desc: the document layer works without any knowledge or model, a change there is followed from above
+            - pkg: github.com/gstamatakis95/argus-core/internal/review
+              desc: the document layer works without any knowledge or model, a change there is followed from above
+            - pkg: github.com/gstamatakis95/argus-core/internal/search
+              desc: the document layer works without any knowledge or model, a change there is followed from above
+            - pkg: github.com/gstamatakis95/argus-core/internal/ask
+              desc: the document layer works without any knowledge or model, a change there is followed from above
+            - pkg: github.com/gstamatakis95/argus-core/internal/alerts
+              desc: the document layer works without any knowledge or model, a change there is followed from above
+            - pkg: github.com/gstamatakis95/argus-core/internal/align
+              desc: the document layer works without any knowledge or model, a change there is followed from above
+            - pkg: github.com/gstamatakis95/argus-core/internal/reasoner
+              desc: the document layer works without any knowledge or model, a change there is followed from above
+            - pkg: github.com/gstamatakis95/argus-core/internal/llmgateway
+              desc: the document layer works without any knowledge or model, a change there is followed from above
+            - pkg: github.com/gstamatakis95/argus-core/internal/rest
+              desc: the document layer works without any knowledge or model, a change there is followed from above
+            - pkg: github.com/gstamatakis95/argus-core/ports/llmgateway
+              desc: the document layer works without any knowledge or model, a change there is followed from above
+        knowledge-layer:
+          list-mode: lax
+          files:
+            - "**/internal/{knowledge,extraction,registry,review,search,ask,alerts,align,reasoner}/*.go"
+            - "**/internal/{knowledge,extraction,registry,review,search,ask,alerts,align,reasoner}/**/*.go"
+          deny:
+            - pkg: github.com/gstamatakis95/argus-core/internal/ingest
+              desc: documents are read through ports/documents, so that another store can take the place of this one
     cyclop:
       max-complexity: 15
     gocyclo:

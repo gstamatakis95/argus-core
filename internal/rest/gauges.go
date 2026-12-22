@@ -5,13 +5,13 @@ package rest
 import (
 	"context"
 
-	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
@@ -47,10 +47,11 @@ func (d *Domains) countScope(ctx context.Context, sums map[string]int) error {
 	if err != nil {
 		return err
 	}
-	in, err := d.G(ctx)
+	n, err := d.Docs.Count(ctx, documents.Query{})
 	if err != nil {
 		return err
 	}
+	sums["documents"] += n
 	rv, err := d.R(ctx)
 	if err != nil {
 		return err
@@ -65,8 +66,7 @@ func (d *Domains) countScope(ctx context.Context, sums map[string]int) error {
 		table *store.Table
 		where expr.Expr
 	}
-	todo := []count{{"documents", in.Store(), ingest.Documents, nil},
-		{"entities", k.Store(), knowledge.Entities, expr.Eq("status", "active")},
+	todo := []count{{"entities", k.Store(), knowledge.Entities, expr.Eq("status", "active")},
 		{"review_open", rv.Store(), review.Items, expr.Eq("status", "open")},
 		{"changesets_proposed", reg.St, registry.ChangeSets, expr.Eq("status", "proposed")},
 		{"changesets_unreviewed", reg.St, registry.ChangeSets, expr.In("status", "applied", "partially_reviewed")}}

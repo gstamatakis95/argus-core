@@ -1,12 +1,13 @@
-// Core's in-process index behind the index port (ports/search): the port of search.core.LocalIndex. It stores
-// projected documents per scope and kind in memory and ranks them by BM25 over their text and by cosine over their
-// vectors. The platform plugs OpenSearch in behind the same interface.
-
-package search
+// Package index is core's in-process index behind the index port (ports/search), with what both layers need to fill
+// one: an embedder that needs no model and the times of a projected document. It stores projected documents per scope
+// and kind in memory and ranks them by BM25 over their text and by cosine over their vectors. The platform plugs
+// OpenSearch in behind the same interface.
+package index
 
 import (
 	"context"
 	"math"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -15,14 +16,11 @@ import (
 	port "github.com/gstamatakis95/argus-core/ports/search"
 )
 
-// Query is one ranking request against one kind (ports/search).
-type Query = port.Query
+// Doc is one projected document (ports/search).
+type Doc = port.Doc
 
-// Ranked is what an index returns (ports/search).
-type Ranked = port.Ranked
-
-// Index stores and ranks documents (ports/search).
-type Index = port.Index
+// wordRe finds the words that texts are matched on.
+var wordRe = regexp.MustCompile(`[a-z0-9]+`)
 
 // kindIndex is the documents of one kind with their tokens and document frequencies.
 type kindIndex struct {
@@ -32,6 +30,9 @@ type kindIndex struct {
 	df   map[string]int
 	sum  int
 }
+
+// RRFK is the constant of reciprocal rank fusion.
+const RRFK = 60
 
 // newKindIndex makes an empty kind index.
 func newKindIndex() *kindIndex {
@@ -86,7 +87,7 @@ func textOf(kind string, d Doc) string {
 	case "documents":
 		parts = []string{d.Str("title"), d.Str("body")}
 	}
-	return joinNonEmpty(parts, " ")
+	return Join(parts, " ")
 }
 
 // Local is the in-process index.
@@ -158,7 +159,7 @@ func (l *Local) Counts(_ context.Context, s scope.Scope) (map[string]int, error)
 	l.mu.RLock()
 	defer l.mu.RUnlock()
 	out := map[string]int{}
-	for _, kind := range Kinds {
+	for _, kind := range port.Kinds {
 		out[kind] = 0
 		if k := l.scopes[s][kind]; k != nil {
 			out[kind] = len(k.docs)
@@ -169,7 +170,7 @@ func (l *Local) Counts(_ context.Context, s scope.Scope) (map[string]int, error)
 
 // passes tells whether a document may be a candidate: live, matching the filters, inside the time asked for and
 // inside the subgraph when one is given.
-func passes(kind string, d Doc, q Query) bool {
+func passes(kind string, d Doc, q port.Query) bool {
 	switch {
 	case kind == "entities" && d.Str("status") != "active",
 		kind == "facts" && !d.Bool("live"),
@@ -217,7 +218,7 @@ func matches(have, want any) bool {
 		}
 		return false
 	}
-	h := PyStr(have)
+	h := Text(have)
 	for _, w := range ws {
 		if have != nil && h == w {
 			return true
@@ -236,19 +237,19 @@ func asStrings(v any) []string {
 	case []any:
 		out := make([]string, len(x))
 		for i, e := range x {
-			out[i] = PyStr(e)
+			out[i] = Text(e)
 		}
 		return out
 	}
-	return []string{PyStr(v)}
+	return []string{Text(v)}
 }
 
 // Rank ranks one kind's candidates by BM25 (lexical) and cosine (vector).
-func (l *Local) Rank(_ context.Context, s scope.Scope, q Query) (Ranked, error) {
+func (l *Local) Rank(_ context.Context, s scope.Scope, q port.Query) (port.Ranked, error) {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
 	k := l.scopes[s][q.Kind]
-	out := Ranked{Lists: map[string][]string{}, Scores: map[string]map[string]float64{}, Docs: map[string]Doc{}}
+	out := port.Ranked{Lists: map[string][]string{}, Scores: map[string]map[string]float64{}, Docs: map[string]Doc{}}
 	if k == nil {
 		k = newKindIndex()
 	}
@@ -260,12 +261,12 @@ func (l *Local) Rank(_ context.Context, s scope.Scope, q Query) (Ranked, error) 
 		}
 	}
 	sort.Strings(cand)
-	if wants(q.Methods, "bm25") {
+	if q.Wants("bm25") {
 		ids, sc := k.bm25(cand, q.Text, q.Size)
 		out.Lists["lexical"], out.Scores["lexical"] = ids, sc
 		out.Order = append(out.Order, "lexical")
 	}
-	if q.Vec != nil && port.HasVector(q.Kind) && wants(q.Methods, "vector") {
+	if q.Vec != nil && port.HasVector(q.Kind) && q.Wants("vector") {
 		ids, sc := k.cosine(cand, q.Vec, q.Size)
 		out.Lists["vector"], out.Scores["vector"] = ids, sc
 		out.Order = append(out.Order, "vector")
@@ -273,23 +274,10 @@ func (l *Local) Rank(_ context.Context, s scope.Scope, q Query) (Ranked, error) 
 	return out, nil
 }
 
-// wants tells whether a method is asked for (every method when none is named).
-func wants(methods []string, m string) bool {
-	if len(methods) == 0 {
-		return true
-	}
-	for _, x := range methods {
-		if x == m {
-			return true
-		}
-	}
-	return false
-}
-
 // bm25 scores candidates as the Python index does: BM25 with a half-weight prefix match, and a boost for query
 // words that start a word of the name.
-func (k *kindIndex) bm25(cand []string, text string, size int) ([]string, map[string]float64) {
-	qt := wordRe.FindAllString(strings.ToLower(text), -1)
+func (k *kindIndex) bm25(cand []string, query string, size int) ([]string, map[string]float64) {
+	qt := wordRe.FindAllString(strings.ToLower(query), -1)
 	n := max(1, len(k.docs))
 	avg := float64(k.sum) / float64(n)
 	if avg == 0 {
@@ -300,7 +288,7 @@ func (k *kindIndex) bm25(cand []string, text string, size int) ([]string, map[st
 		s := k.bm25One(id, qt, float64(n), avg)
 		if s > 0 {
 			d := k.docs[id]
-			head := wordRe.FindAllString(strings.ToLower(headOf(d)), -1)
+			head := wordRe.FindAllString(strings.ToLower(Head(d)), -1)
 			hits := 0
 			for _, t := range qt {
 				if anyPrefix(head, t) {
@@ -331,8 +319,8 @@ func (k *kindIndex) bm25One(id string, qt []string, n, avg float64) float64 {
 	return s
 }
 
-// headOf is the name, label or title of a document.
-func headOf(d Doc) string {
+// Head is the name, label or title of a document.
+func Head(d Doc) string {
 	for _, k := range []string{"name", "label", "title"} {
 		if s := d.Str(k); s != "" {
 			return s
@@ -366,7 +354,7 @@ func (k *kindIndex) cosine(cand []string, qv []float32, size int) ([]string, map
 	sims := map[string]float64{}
 	for _, id := range cand {
 		if v := k.docs[id].Vector(); len(v) > 0 {
-			sims[id] = dot(qv, v)
+			sims[id] = Dot(qv, v)
 		}
 	}
 	return topN(sims, size, 0.15, true), sims
@@ -397,4 +385,24 @@ func topN(scores map[string]float64, size int, floor float64, useFloor bool) []s
 		}
 	}
 	return out
+}
+
+// Join joins the texts that are not empty.
+func Join(xs []string, sep string) string {
+	var out []string
+	for _, x := range xs {
+		if x != "" {
+			out = append(out, x)
+		}
+	}
+	return strings.Join(out, sep)
+}
+
+// Dot is the dot product of two vectors (their cosine when both are unit vectors).
+func Dot(a, b []float32) float64 {
+	var s float64
+	for i := 0; i < len(a) && i < len(b); i++ {
+		s += float64(a[i]) * float64(b[i])
+	}
+	return s
 }

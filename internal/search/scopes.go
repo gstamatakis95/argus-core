@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -100,7 +101,11 @@ func (s *Service) relayScope(ctx context.Context) (int, float64, error) {
 		telemetry.Count("argus.relay.errors", 1, nil)
 		return 0, lag, errors.Join(err, lerr)
 	}
-	n := 0
+	n, err := b.refreshDocuments(ctx)
+	if err != nil {
+		telemetry.Count("argus.relay.errors", 1, nil)
+		return 0, lag, err
+	}
 	for _, k := range got {
 		n += k
 	}
@@ -110,6 +115,14 @@ func (s *Service) relayScope(ctx context.Context) (int, float64, error) {
 		telemetry.Timed("argus.relay.batch.duration", t0, nil)
 	}
 	return n, lag, nil
+}
+
+// refreshDocuments brings the document store's search index up to date.
+func (b *Bound) refreshDocuments(ctx context.Context) (int, error) {
+	if b.P.X.Docs.Store == nil {
+		return 0, nil
+	}
+	return b.P.X.Docs.Refresh(store.WithView(ctx, bitemporal.Point{}))
 }
 
 // Relay runs RelayOnce every interval until ctx ends; errors are logged and tried again on the next round.

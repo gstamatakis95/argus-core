@@ -24,6 +24,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 ## Rules
 
 - **Domains talk through their services.** A domain reads another's data only through that domain's service, never its tables.
+- **Two layers.** `internal/ingest` stores documents, their text and passages and searches them (`internal/kit/docsearch`), and knows nothing of facts or models. Everything above reads documents through `ports/documents` only, so another document store can take its place. The linter refuses imports across the line in either direction.
 - **Core never imports the platform**, and the platform imports only `server`, `ports/*` and `workbench`.
 - **Every table carries `tenant` and `namespace`**, part of every primary key and unique constraint, with row-level security. Tables change only through a new goose migration in the domain's `migrations/`.
 - **No LISTEN/NOTIFY and no Postgres triggers**, ever (`tools/gostyle` refuses both). Code that must react to a write is called by the code that writes. Another process finds the work with a cheap indexed read, as `jobs.Store.Due` does.

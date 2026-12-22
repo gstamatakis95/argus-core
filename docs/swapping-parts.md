@@ -21,7 +21,8 @@ Everything is gone when the process ends.
 | --- | --- | --- | --- |
 | Database | `db.DB` and `db.Tx`, about ten operations on rows | `internal/kit/db/dbtest` | Register its address scheme, as `internal/kit/db/pg` does |
 | Work queue | `jobs.Store` | `internal/kit/jobs/jobstest` | Register its address scheme, as `internal/kit/jobs/pg` does |
-| Search | `search.Index` | `ports/search/searchtest` | `server.Options.Index` |
+| Search index | `search.Index` | `ports/search/searchtest` | `server.Options.Index` |
+| Document store | `documents.Store` in `ports/documents` | `ports/documents/documentstest` | `server.Options.Documents` |
 | Files | `blob.Store` | the tests in `ports/blob` show what to expect | `server.Options.Blobs` |
 | Model provider | `llmgateway.Provider`, or a [plug-in in any language](../examples/llm-plugin/README.md) | | `ARGUS_LLM_ROUTES` ([the LLM Gateway](llm-gateway.md)) |
 | Who may call | `access.Authenticator` and `access.Authorizer` | | `server.Options` |
@@ -31,6 +32,7 @@ The database, search and queue checks are ready-made test suites. Run one agains
 
 ## Good to know
 
+- Argus has two layers. The document store keeps documents, their text and passages, finds passages for a question, and needs no model. A store that cannot search gets a search index of ours in front of it. The knowledge layer finds facts in them. It reads documents through `documents.Store` only, and hears of new, changed and deleted ones from the store's change feed, or by comparing when the store has none. What was read from a deleted document goes with it.
 - There is no SQL outside the Postgres adapters and the migrations, and the linter keeps it that way. The parts of Argus describe what they want, for example "rows of this table where the status is open", and the adapter turns that into a query.
 - That is also why there is no query builder such as Squirrel. It would still produce SQL, so another kind of database could not take its place.
 - Walking the graph has a fast version for Postgres and a plain one that works on any database. A test checks that both give the same answer.

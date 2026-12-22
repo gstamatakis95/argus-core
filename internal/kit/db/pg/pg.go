@@ -66,6 +66,11 @@ func ensureSchema(ctx context.Context, pool *pgxpool.Pool, schema string) error 
 	return err
 }
 
+// Engine is postgresql.
+func (d *DB) Engine() string {
+	return "postgresql"
+}
+
 // Schema names the Postgres schema.
 func (d *DB) Schema() string {
 	return d.schema

@@ -4,7 +4,11 @@
 
 package knowledge
 
-import "context"
+import (
+	"context"
+
+	"github.com/gstamatakis95/argus-core/ports/documents"
+)
 
 // Class is what knowledge needs of an ontology class.
 type Class struct {
@@ -75,15 +79,10 @@ type Review interface {
 }
 
 // Document is what knowledge needs of a source document.
-type Document struct {
-	ID        string
-	Title     string
-	SourceRef string
-	Date      string
-	CreatedAt string
-}
+type Document = documents.Document
 
-// Docs reads documents from the ingest domain.
+// Docs reads documents by id. The scope and the point in time are the context's, and ids that do not exist are left
+// out.
 type Docs interface {
 	Documents(ctx context.Context, ids []string) (map[string]Document, error)
 }

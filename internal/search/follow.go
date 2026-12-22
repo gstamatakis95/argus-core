@@ -1,10 +1,10 @@
 // Following the version log (the port of Python's search/follow.py). The knowledge store's version log is its
 // transactional outbox: every write appends versions in the same transaction as its rows. A refresh reads the
 // versions that opened or closed since its cursor (re-reading a few seconds behind it, so a slow transaction is
-// never missed), asks the dependency map which documents they touch and rewrites those. Sources and the schema
-// carry a stamp; a new stamp rebuilds their kinds. The state is kept per scope: in memory, in the search schema's
-// index_state table when a database is given, and beside the documents when the index is shared by processes
-// (ports/search.Keeper), which then take turns through a database lock.
+// never missed), asks the dependency map which documents they touch and rewrites those. The schema carries a stamp, and
+// a new stamp rebuilds the kinds that name its elements. Passages are the document store's to follow. The state is
+// kept per scope: in memory, in the search schema's index_state table when a database is given, and beside the
+// documents when the index is shared by processes (ports/search.Keeper), which then take turns through a database lock.
 
 package search
 
@@ -72,7 +72,7 @@ func (f *Follower) forget(s scope.Scope) {
 }
 
 // Refresh applies what changed since the last refresh; cheap when nothing did: a new version in the log is seen
-// at once (read your own writes), a change of the sources or the schema within two seconds, and with force at once.
+// at once (read your own writes), a change of the schema within two seconds, and with force at once.
 func (f *Follower) Refresh(ctx context.Context, p *Projector, force bool) (map[string]int, error) {
 	s := p.X.K.Scope()
 	st := f.stateOf(s)
@@ -145,7 +145,7 @@ func (f *Follower) load(ctx context.Context, s scope.Scope, p *Projector, st *fo
 	if !shared {
 		return nil
 	}
-	got, ok, err := k.State(ctx, s)
+	got, ok, err := k.State(ctx, s, port.KnowledgeLayer)
 	if err != nil {
 		return err
 	}
@@ -221,9 +221,6 @@ func (f *Follower) standing(ctx context.Context, p *Projector) (port.State, erro
 	if st.Cursor, err = cursorOf(ctx, p.X.K); err != nil {
 		return st, err
 	}
-	if st.Sources, err = sourcesStamp(ctx, p); err != nil {
-		return st, err
-	}
 	st.Schema, err = schemaStamp(ctx, p)
 	return st, err
 }
@@ -296,40 +293,18 @@ func (f *Follower) changed(ctx context.Context, p *Projector, st *followState) (
 	return out, f.stamps(ctx, p, st, merge)
 }
 
-// stamps adds the kinds whose source moved: documents and passages, or the schema (whose labels the entity and
-// fact documents carry).
+// stamps adds the kinds that carry labels of the ontology when it moved.
 func (f *Follower) stamps(ctx context.Context, p *Projector, st *followState,
 	merge func(map[string]map[string]bool)) error {
-	src, err := sourcesStamp(ctx, p)
-	if err != nil {
-		return err
-	}
 	sch, err := schemaStamp(ctx, p)
-	if err != nil {
+	if err != nil || sch == st.Schema {
 		return err
 	}
-	all := func(kinds ...string) {
-		for _, k := range kinds {
-			merge(map[string]map[string]bool{k: {"*": true}})
-		}
-	}
-	if src != st.Sources {
-		st.Sources = src
-		all("documents", "chunks")
-	}
-	if sch != st.Schema {
-		st.Schema = sch
-		all("schema", "entities", "facts")
+	st.Schema = sch
+	for _, k := range Kinds {
+		merge(map[string]map[string]bool{k: {"*": true}})
 	}
 	return nil
-}
-
-// sourcesStamp is the stamp of the documents and passages.
-func sourcesStamp(ctx context.Context, p *Projector) (string, error) {
-	if p.X.Sources == nil {
-		return "", nil
-	}
-	return p.X.Sources.Stamp(ctx)
 }
 
 // schemaStamp is the version of the ontology.
@@ -373,7 +348,7 @@ func (f *Follower) write(ctx context.Context, p *Projector, s scope.Scope, kind 
 // save keeps a scope's state: beside the documents of a shared index, and the cursor in the search schema.
 func (f *Follower) save(ctx context.Context, s scope.Scope, st *followState) error {
 	if k, shared := f.Index.(port.Keeper); shared {
-		if err := k.Keep(ctx, s, st.State); err != nil {
+		if err := k.Keep(ctx, s, port.KnowledgeLayer, st.State); err != nil {
 			return err
 		}
 	}

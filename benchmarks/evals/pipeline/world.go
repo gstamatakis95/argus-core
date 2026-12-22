@@ -13,6 +13,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
+	"github.com/gstamatakis95/argus-core/internal/kit/docs"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -76,12 +77,13 @@ func (e *Env) Close() {
 
 // World is one run's domains, in a namespace of its own.
 type World struct {
-	Ctx  context.Context
-	Reg  *registry.Store
-	Ing  *ingest.Ingest
-	K    *knowledge.Knowledge
-	Rv   *review.Review
-	Docs extraction.Docs
+	Ctx     context.Context
+	Reg     *registry.Store
+	Ing     *ingest.Ingest
+	K       *knowledge.Knowledge
+	Rv      *review.Review
+	Docs    extraction.Docs
+	Library docs.Reader
 }
 
 // NewWorld opens every domain in a fresh namespace, with the knowledge passes off.
@@ -90,7 +92,7 @@ func (e *Env) NewWorld(ctx context.Context) (*World, error) {
 }
 
 // NewServiceWorld opens every domain as the service runs them: the knowledge passes in their default modes
-// (resolution auto, contradiction rules, summaries template) and source deletion cascading into knowledge.
+// (resolution auto, contradiction rules, summaries template).
 func (e *Env) NewServiceWorld(ctx context.Context) (*World, error) {
 	return e.newWorld(ctx, knowledge.Modes{Resolution: "auto", Contradiction: "rules", Summaries: "template"})
 }
@@ -109,44 +111,30 @@ func (e *Env) newWorld(ctx context.Context, modes knowledge.Modes) (*World, erro
 		return nil, err
 	}
 	w := &World{Ctx: ctx, Reg: registry.NewStore(rs)}
-	if w.Ing, err = ingest.Open(ctx, e.ing, sp, ingest.Options{Derived: derived{w}}); err != nil {
+	if w.Ing, err = ingest.Open(ctx, e.ing, sp, ingest.Options{}); err != nil {
 		return nil, err
 	}
+	w.Library = docs.Reader{Store: w.Ing.Library()}
 	if w.Rv, err = review.Open(ctx, e.rv, sp, review.Options{}); err != nil {
 		return nil, err
 	}
 	w.K, err = knowledge.Open(ctx, e.kn, sp, knowledge.Options{Registry: extraction.OntologySource{Reg: w.Reg},
-		Review: w.Rv, Docs: extraction.KnowledgeDocs{G: w.Ing}, Modes: &modes})
+		Review: w.Rv, Docs: w.Library, Modes: &modes})
 	if err != nil {
 		return nil, err
 	}
 	w.Rv.SetPorts(review.KnowledgeGraph{K: w.K}, review.RegistrySchema{St: rs})
-	w.Docs = extraction.IngestDocs{G: w.Ing}
+	w.Docs = extraction.StoredDocs{R: w.Library, Marks: extraction.NewMemMarks()}
 	return w, nil
 }
 
-// derived is the knowledge domain as ingest needs it, for source deletion.
-type derived struct{ w *World }
-
-// SourcesRemoved settles what was derived from deleted documents.
-func (d derived) SourcesRemoved(ctx context.Context, docIDs []string, ref, kind, author string, purge bool) (
-	*ingest.Removal, error) {
-	r, err := d.w.K.SourcesRemoved(ctx, docIDs, ref, kind, author, purge)
+// Remove deletes a source and settles what was read from it, as the service does.
+func (w *World) Remove(docID, by string) (*knowledge.Removal, error) {
+	del, err := w.Ing.DeleteDocument(w.Ctx, docID, by, "human", false)
 	if err != nil {
 		return nil, err
 	}
-	out := ingest.Removal(*r)
-	return &out, nil
-}
-
-// Revised is not used by the evaluations, which never revise a source.
-func (derived) Revised(context.Context, string, string, string, int) error {
-	return nil
-}
-
-// Counts is not used by the evaluations.
-func (derived) Counts(context.Context, string) (int, int, error) {
-	return 0, 0, nil
+	return w.K.SourcesRemoved(w.Ctx, del.Documents, del.SourceRef, "human", by, false)
 }
 
 // SeedGold seeds the gold ontology, as the gold-schema setting does.

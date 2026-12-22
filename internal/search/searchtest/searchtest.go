@@ -15,10 +15,13 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-core/internal/kit/docs"
+	"github.com/gstamatakis95/argus-core/internal/kit/docsearch"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/search"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
 // World is the fixture as written by the generator.
@@ -42,7 +45,7 @@ type Env struct {
 	Ctx     context.Context
 	K       *knowledge.Knowledge
 	Schema  *search.Schema
-	Sources *search.MemSources
+	Library docs.Reader
 	World   *World
 }
 
@@ -93,24 +96,28 @@ func Load(t testing.TB) *Env {
 		t.Fatal(err)
 	}
 	sch := SchemaOf(&w)
-	docs := knowledge.NewMemDocs()
-	src := search.NewMemSources()
+	named := knowledge.NewMemDocs()
+	var ds []documents.Document
+	var ps []documents.Passage
 	for _, r := range w.Documents {
 		doc := DocumentOf(r)
-		src.PutDocument(doc)
-		docs.Put(knowledge.Document{ID: doc.ID, Title: doc.Title, SourceRef: doc.SourceRef, Date: doc.Date,
+		ds = append(ds, doc)
+		named.Put(knowledge.Document{ID: doc.ID, Title: doc.Title, SourceRef: doc.SourceRef, Date: doc.Date,
 			CreatedAt: doc.CreatedAt})
 	}
 	for _, r := range w.Chunks {
-		src.PutChunk(search.Chunk{ID: s(r["id"]), DocID: s(r["doc_id"]), Idx: n(r["idx"]), Start: n(r["start"]),
+		ps = append(ps, documents.Passage{ID: s(r["id"]), DocID: s(r["doc_id"]), Idx: n(r["idx"]), Start: n(r["start"]),
 			End: n(r["end"]), Text: s(r["text"])})
 	}
-	k, err := knowledge.Open(ctx, d, scope.Default, knowledge.Options{Registry: MemOntology(sch), Docs: docs,
+	lib := documents.NewMemory()
+	lib.Load(scope.Default, ds, ps)
+	k, err := knowledge.Open(ctx, d, scope.Default, knowledge.Options{Registry: MemOntology(sch), Docs: named,
 		Modes: &knowledge.Modes{Resolution: "auto", Contradiction: "rules", Summaries: "template"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Env{Ctx: ctx, K: k, Schema: sch, Sources: src, World: &w}
+	return &Env{Ctx: ctx, K: k, Schema: sch, World: &w,
+		Library: docs.Reader{Store: docsearch.Over(lib, docsearch.Options{})}}
 }
 
 // clean drops the scope from a row and from a version's data.
@@ -160,11 +167,12 @@ func MemOntology(sch *search.Schema) *knowledge.MemOntology {
 }
 
 // DocumentOf reads a fixture document.
-func DocumentOf(r map[string]any) search.Document {
+func DocumentOf(r map[string]any) documents.Document {
 	meta, _ := r["meta"].(map[string]any)
-	return search.Document{ID: s(r["id"]), Title: s(r["title"]), SourceRef: s(r["source_ref"]),
-		SourceType: s(r["source_type"]), Body: s(r["body"]), Status: s(r["status"]), Date: s(meta["date"]),
-		Revision: n(r["revision"]), CreatedAt: s(r["created_at"])}
+	return documents.Document{ID: s(r["id"]), Title: s(r["title"]), SourceRef: s(r["source_ref"]),
+		SourceType: s(r["source_type"]), Body: s(r["body"]), Date: s(meta["date"]),
+		Superseded: s(r["status"]) == "superseded",
+		Revision:   n(r["revision"]), CreatedAt: s(r["created_at"])}
 }
 
 // s reads a string.

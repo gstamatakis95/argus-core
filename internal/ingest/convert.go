@@ -14,7 +14,7 @@ import (
 
 	ingestv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1"
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
 // kinds maps a source type to its DocKind.
@@ -75,22 +75,21 @@ func stamp(s string) *timestamppb.Timestamp {
 	return nil
 }
 
-// docMessage shapes a document row; with body, the body and its segments too.
-func docMessage(d store.Row, segs []store.Row, body bool) *ingestv1.Document {
-	meta := store.Map(d, "meta")
-	text := store.Str(d, "body")
-	sum := sha256.Sum256([]byte(text))
-	m := &ingestv1.Document{Id: store.Str(d, "id"), Kind: kinds[store.Str(d, "source_type")],
-		Title: store.Str(d, "title"), SourceRef: store.Str(d, "source_ref"), Sha256: hex.EncodeToString(sum[:]),
-		AuthoredAt: stamp(store.Str(meta, "date")), RecordedAt: stamp(store.Str(d, "created_at")),
-		Metadata: encodeMeta(meta), Revision: int32(store.Int(d, "revision")), Status: store.Str(d, "status")}
+// docMessage shapes a document, with its body and segments when they are wanted.
+func docMessage(d *documents.Document, body bool) *ingestv1.Document {
+	sum := sha256.Sum256([]byte(d.Body))
+	status := "chunked"
+	if d.Superseded {
+		status = superseded
+	}
+	m := &ingestv1.Document{Id: d.ID, Kind: kinds[d.SourceType], Title: d.Title, SourceRef: d.SourceRef,
+		Sha256: hex.EncodeToString(sum[:]), AuthoredAt: stamp(d.Date), RecordedAt: stamp(d.CreatedAt),
+		Metadata: encodeMeta(d.Meta), Revision: int32(d.Revision), Status: status}
 	if body {
-		m.Body = text
-		for _, s := range segs {
-			m.Blocks = append(m.Blocks, &ingestv1.Block{Kind: store.Str(s, "kind"),
-				Start: int32(store.Int(s, "start")), End: int32(store.Int(s, "end")),
-				Speaker: store.Str(s, "speaker"), Heading: store.Str(s, "heading"), Role: store.Str(s, "role"),
-				TStart: store.Str(s, "t_start"), Meta: encodeMeta(store.Map(s, "meta"))})
+		m.Body = d.Body
+		for _, s := range d.Segments {
+			m.Blocks = append(m.Blocks, &ingestv1.Block{Kind: s.Kind, Start: int32(s.Start), End: int32(s.End),
+				Speaker: s.Speaker, Heading: s.Heading, Role: s.Role, TStart: s.TStart, Meta: encodeMeta(s.Meta)})
 		}
 	}
 	return m
@@ -143,10 +142,9 @@ func str(p *string) string {
 // uploadMessage shapes an upload view.
 func uploadMessage(v UploadView) *ingestv1.Upload {
 	m := &ingestv1.Upload{Id: v.ID, Filename: str(v.Name), State: v.Status, Error: str(v.Error),
-		DocumentId: str(v.DocID), RunId: str(v.Run), At: stamp(str(v.At)), Kind: str(v.Kind), By: str(v.By),
+		DocumentId: str(v.DocID), At: stamp(str(v.At)), Kind: str(v.Kind), By: str(v.By),
 		FinishedAt: stamp(str(v.FinishedAt)), Stage: v.Stage, Title: str(v.Title), SourceType: str(v.SourceType),
-		Revision: i32(v.Revision), Pages: i32(v.Pages), Chars: i32(v.Chars), Facts: i32(v.Facts),
-		Entities: i32(v.Entities), Duplicate: v.Duplicate, Pending: v.Pending, Note: str(v.Note)}
+		Revision: i32(v.Revision), Pages: i32(v.Pages), Chars: i32(v.Chars), Duplicate: v.Duplicate}
 	if v.Size != nil {
 		m.Size = *v.Size
 	}

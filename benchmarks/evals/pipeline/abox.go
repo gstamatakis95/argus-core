@@ -12,13 +12,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
 // today is the date now.
@@ -66,12 +66,12 @@ func (a abox) load() (*aboxState, error) {
 	for _, e := range ents {
 		st.ents[store.Str(e, "id")] = e
 	}
-	docs, err := a.w.Ing.Store().Rows(a.w.Ctx, ingest.Documents, store.Query{})
+	docs, err := a.w.Library.List(a.w.Ctx, documents.Query{Body: true})
 	if err != nil {
 		return nil, err
 	}
 	for _, d := range docs {
-		st.bodies[store.Str(d, "id")] = store.Str(d, "body")
+		st.bodies[d.ID] = d.Body
 	}
 	ev, err := a.w.rows(knowledge.Evidence, expr.Eq("target_kind", "assertion"))
 	if err != nil {

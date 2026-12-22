@@ -1,5 +1,5 @@
 // Tests of storing documents: redaction and chunking against Python's output, revisions and idempotence, chunks
-// as extraction reads them, the text formats and reading a folder (test_core.py, test_uploads.py).
+// as passages, the text formats and reading a folder (test_core.py, test_uploads.py).
 
 package ingest
 
@@ -15,7 +15,9 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse/parsetest"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
 // golden is what testdata/python.json holds: the Python version's redactor and chunker on the same inputs.
@@ -94,11 +96,11 @@ func TestIngestRedactsPIIReversiblyAndIsIdempotent(t *testing.T) {
 	e := open(t)
 	text := "Dana: Reach me at dana@acme.com or +1 415 555 0100."
 	d1 := must(e.g.Ingest(e.ctx, parse.TranscriptText(text, "call-1", "", nil)))
-	doc := must(e.g.st.Get(e.ctx, Documents, d1))
+	doc := must(e.g.st.Get(e.ctx, docTable, d1))
 	if b := store.Str(doc, "body"); strings.Contains(b, "dana@acme.com") || !strings.Contains(b, "[EMAIL_") {
 		t.Fatalf("body %q", b)
 	}
-	pii := must(e.g.st.Rows(e.ctx, PIIMap, store.Query{}))
+	pii := must(e.g.st.Rows(e.ctx, piiTable, store.Query{}))
 	if len(pii) != 2 || store.Str(pii[0], "original") != "dana@acme.com" {
 		t.Fatalf("pii map %v", pii)
 	}
@@ -107,14 +109,15 @@ func TestIngestRedactsPIIReversiblyAndIsIdempotent(t *testing.T) {
 	}
 	d2 := must(e.g.Ingest(e.ctx, parse.TranscriptText("Dana: Reach me at dana@acme.com instead.", "call-1", "",
 		nil)))
-	if d2 == d1 || store.Int(must(e.g.st.Get(e.ctx, Documents, d2)), "revision") != 2 {
+	if d2 == d1 || store.Int(must(e.g.st.Get(e.ctx, docTable, d2)), "revision") != 2 {
 		t.Fatalf("a changed text is revision 2")
 	}
-	if store.Str(must(e.g.st.Get(e.ctx, Documents, d1)), "status") != "superseded" {
+	if store.Str(must(e.g.st.Get(e.ctx, docTable, d1)), "status") != "superseded" {
 		t.Fatal("the first revision is superseded")
 	}
-	if len(e.d.revised) != 1 || e.d.revised[0] != [2]string{d1, d2} {
-		t.Fatalf("evidence re-validated: %v", e.d.revised)
+	feed := must(e.g.Library().Changes(e.ctx, scope.Default, "", 10))
+	if len(feed) != 2 || feed[1].DocID != d2 || feed[1].Previous != d1 {
+		t.Fatalf("the feed names the revision that was replaced: %+v", feed)
 	}
 	vs := must(e.g.st.VersionsOf(e.ctx, "pii_map", store.Str(pii[0], "id")))
 	if _, ok := vs[0]["data"].(map[string]any)["original"]; ok {
@@ -127,9 +130,10 @@ func TestDocumentsKnowWhenTheyArrived(t *testing.T) {
 	e := open(t)
 	a := must(e.g.Ingest(e.ctx, parse.TranscriptText("Dana: The first call.", "call-1", "", nil)))
 	b := must(e.g.Ingest(e.ctx, parse.TranscriptText("Dana: The second call.", "call-2", "", nil)))
-	docs := must(e.g.Documents(e.ctx, []string{a, b}))
-	if docs[a].CreatedAt == "" || docs[a].CreatedAt >= docs[b].CreatedAt {
-		t.Fatalf("arrived at %q, then %q", docs[a].CreatedAt, docs[b].CreatedAt)
+	docs := must(e.g.Library().List(e.ctx, scope.Default, documents.Query{}))
+	if len(docs) != 2 || docs[0].ID != a || docs[1].ID != b || docs[0].CreatedAt == "" ||
+		docs[0].CreatedAt >= docs[1].CreatedAt {
+		t.Fatalf("arrived: %+v", docs)
 	}
 }
 
@@ -140,30 +144,25 @@ func TestSegmentsAndChunksKeepOffsetsAfterRedaction(t *testing.T) {
 	raw := parse.TranscriptText("Agent: Hello there.\nDana: We use Bulk Export. Reach me at dana@acme.com.", "call-9",
 		"", map[string]any{"date": "2026-05-01"})
 	id := must(e.g.Ingest(e.ctx, raw))
-	doc := must(e.g.st.Get(e.ctx, Documents, id))
+	doc := must(e.g.st.Get(e.ctx, docTable, id))
 	body := []rune(store.Str(doc, "body"))
-	segs := must(e.g.st.Rows(e.ctx, Segments, store.Query{Where: expr.Eq("doc_id", id),
+	segs := must(e.g.st.Rows(e.ctx, segmentTable, store.Query{Where: expr.Eq("doc_id", id),
 		Order: []expr.Order{expr.Asc("idx")}}))
 	second := string(body[store.Int(segs[1], "start"):store.Int(segs[1], "end")])
 	if !strings.HasPrefix(second, "We use Bulk Export.") || !strings.HasSuffix(second, "].") {
 		t.Fatalf("second turn %q", second)
 	}
-	chunks := must(e.g.LoadChunks(e.ctx, id))
+	chunks := must(e.g.Library().Passages(e.ctx, scope.Default, documents.PassageQuery{DocIDs: []string{id},
+		Segments: true}))
 	if len(chunks) != 1 || chunks[0].Text != string(body) || len(chunks[0].Segments) != 2 {
 		t.Fatalf("chunks %+v", chunks)
 	}
-	if chunks[0].DocMeta["title"] != "call-9" || chunks[0].DocMeta["date"] != "2026-05-01" {
-		t.Fatalf("doc meta %v", chunks[0].DocMeta)
-	}
-	if s := chunks[0].Segments[1]; s["speaker"] != "Dana" || s["start"] != int(store.Int(segs[1], "start")) {
+	if s := chunks[0].Segments[1]; s.Speaker != "Dana" || s.Start != int(store.Int(segs[1], "start")) {
 		t.Fatalf("segment %v", s)
 	}
 	if v := must(e.g.st.VersionsOf(e.ctx, "segments", store.Str(segs[0], "id"))); v[0]["valid_from"] !=
 		"2026-05-01" {
 		t.Fatalf("a segment is valid from its document's date: %v", v[0]["valid_from"])
-	}
-	if _, err := e.g.LoadChunks(e.ctx, "doc_nope"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("missing document: %v", err)
 	}
 }
 
@@ -188,12 +187,8 @@ func TestContentFormats(t *testing.T) {
 	if !errors.Is(err, ErrInvalid) || err.Error() != want {
 		t.Fatalf("unknown format: %v", err)
 	}
-	latest := must(e.g.LatestDocs(e.ctx, false))
-	if len(latest) != 5 {
-		t.Fatalf("latest %v", latest)
-	}
-	docs := must(e.g.Documents(e.ctx, append(latest, "doc_nope")))
-	if len(docs) != 5 || docs[latest[0]].SourceRef == "" {
+	docs := must(e.g.Library().List(e.ctx, scope.Default, documents.Query{Current: true}))
+	if len(docs) != 5 || docs[0].SourceRef == "" {
 		t.Fatalf("documents %v", docs)
 	}
 }
@@ -212,7 +207,7 @@ func TestTheCommandLineReadsTheSameFormats(t *testing.T) {
 	ids := must(e.g.SyncDirectory(e.ctx, dir))
 	var types []string
 	for _, id := range ids {
-		types = append(types, store.Str(must(e.g.st.Get(e.ctx, Documents, id)), "source_type"))
+		types = append(types, store.Str(must(e.g.st.Get(e.ctx, docTable, id)), "source_type"))
 	}
 	if !reflect.DeepEqual(types, []string{"page", "page", "transcript"}) {
 		t.Fatalf("types %v", types)

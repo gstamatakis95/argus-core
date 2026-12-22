@@ -161,11 +161,11 @@ func ingestGold(w *World, g *Gold, docs []*gold.Document) (*LocatedSet, error) {
 		if err != nil {
 			return nil, err
 		}
-		row, err := w.Ing.Store().Get(w.Ctx, ingest.Documents, id)
+		row, err := w.Library.Get(w.Ctx, id)
 		if err != nil {
 			return nil, err
 		}
-		loc, err := locate(g, d, id, store.Str(row, "body"))
+		loc, err := locate(g, d, id, row.Body)
 		if err != nil {
 			return nil, err
 		}

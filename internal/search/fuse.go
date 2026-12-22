@@ -11,12 +11,13 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/index"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
-// RRFK is the constant of reciprocal rank fusion.
-const RRFK = 60
+// RRFK is the constant of reciprocal rank fusion (internal/kit/index).
+const RRFK = index.RRFK
 
 // Fused is one result after fusion.
 type Fused struct {
@@ -96,7 +97,7 @@ func MMR(in []Fused, vec func(id string) []float32, lambda float64) []Fused {
 		for i, c := range left {
 			sim := 0.0
 			for _, p := range out {
-				sim = math.Max(sim, dot(vec(c.ID), vec(p.ID)))
+				sim = math.Max(sim, index.Dot(vec(c.ID), vec(p.ID)))
 			}
 			v := lambda*c.Score/top - (1-lambda)*sim
 			if v > bestV {

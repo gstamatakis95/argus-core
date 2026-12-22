@@ -1,6 +1,6 @@
 // Ingest: sources become documents. Files (PDF, DOCX, PPTX, HTML, Markdown, text, transcripts) are parsed into
-// text with block structure and offsets that every evidence span points into. Deleting a document cascades to
-// everything derived from it (knowledge domain, through the change feed).
+// text with block structure and offsets that every evidence span points into. This is the lower of two layers: it knows nothing of the facts read out of
+// documents. The knowledge base follows Watch, and settles what it derived from a document that changed or went.
 syntax = "proto3";
 
 package argus.ingest.v1;
@@ -11,11 +11,12 @@ import "google/protobuf/timestamp.proto";
 option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1;ingestv1";
 
 service IngestService {
-  rpc Upload(stream UploadChunk) returns (UploadResponse);  // client stream: a file in chunks, then parse + extract
+  rpc Upload(stream UploadChunk) returns (UploadResponse);  // client stream: a file in chunks, then parse
   rpc Parse(ParseRequest) returns (ParseResponse);          // parse only, write nothing
   rpc PutDocument(PutDocumentRequest) returns (Document);   // a document already as text (connectors, source events)
   rpc GetDocument(GetDocumentRequest) returns (Document);
   rpc ListDocuments(ListDocumentsRequest) returns (ListDocumentsResponse);
+  rpc Search(SearchRequest) returns (SearchResponse);  // passages or whole documents ranked for a text, without a model
   rpc DeleteDocument(DeleteDocumentRequest) returns (DeleteDocumentResponse);
   rpc ListUploads(ListUploadsRequest) returns (ListUploadsResponse);
   rpc Watch(WatchRequest) returns (stream DocumentEvent);
@@ -53,7 +54,7 @@ message Document {
   google.protobuf.Timestamp recorded_at = 9;   // transaction time
   map<string, string> metadata = 10;  // values JSON-encoded unless strings (date, format, pages, upload, ...)
   int32 revision = 11;  // 1, 2, ... per source_ref; a changed body is a new revision
-  string status = 12;   // chunked, extracted, superseded
+  string status = 12;   // chunked, superseded
 }
 
 message UploadChunk {
@@ -68,17 +69,14 @@ message UploadHeader {
   string filename = 2;
   string content_type = 3;
   int64 size = 4;
-  optional bool extract = 5;  // start population on the new document (default true)
-  argus.common.v1.Author author = 6;
-  argus.common.v1.Models models = 7;  // for the extraction it starts
-  string modified = 8;  // last-modified day of the file (YYYY-MM-DD); dates the source when the file has no date
+  argus.common.v1.Author author = 5;
+  string modified = 6;  // last-modified day of the file (YYYY-MM-DD); dates the source when the file has no date
 }
 
 message UploadResponse {
   string upload_id = 1;
   Document document = 2;
-  string run_id = 3;  // extraction run started for it
-  bool duplicate = 4;  // same bytes were uploaded before; document is the earlier one
+  bool duplicate = 3;  // same bytes were uploaded before; document is the earlier one
 }
 
 message ParseRequest {
@@ -94,8 +92,6 @@ message ParseResponse { Document document = 1; repeated string warnings = 2; }
 message PutDocumentRequest {
   argus.common.v1.Scope scope = 1;
   Document document = 2;
-  bool extract = 3;
-  argus.common.v1.Models models = 4;
 }
 message GetDocumentRequest { argus.common.v1.Scope scope = 1; string id = 2; }
 message ListDocumentsRequest {
@@ -105,6 +101,29 @@ message ListDocumentsRequest {
   string source_type = 4;  // transcript or page
 }
 message ListDocumentsResponse { repeated Document documents = 1; argus.common.v1.PageResponse page = 2; }
+message SearchRequest {
+  argus.common.v1.Scope scope = 1;
+  string query = 2;
+  bool whole = 3;                    // rank whole documents instead of passages
+  repeated string document_ids = 4;  // only these documents
+  string source_type = 5;            // transcript or page
+  int32 limit = 6;                   // 10 when unset, at most 200
+}
+message SearchResponse { repeated SearchHit hits = 1; }  // the best first
+message SearchHit {
+  Document document = 1;  // body and blocks omitted
+  Passage passage = 2;    // unset when whole documents were ranked
+  double score = 3;
+  map<string, Placed> methods = 4;  // lexical, vector: where each one put it
+}
+message Passage {
+  string id = 1;
+  int32 idx = 2;
+  int32 start = 3;  // offsets into the body
+  int32 end = 4;
+  string text = 5;
+}
+message Placed { double score = 1; int32 rank = 2; }
 message DeleteDocumentRequest {
   argus.common.v1.Scope scope = 1;
   string id = 2;
@@ -112,16 +131,8 @@ message DeleteDocumentRequest {
   bool purge = 4;  // also erase the stored text from the version log (irreversible)
 }
 message DeleteDocumentResponse {
-  int32 facts_retracted = 1;
-  int32 entities_retracted = 2;  // same as entities_orphaned
-  repeated string documents = 3;  // every revision of the source
-  int32 evidence = 4;
-  int32 mentions = 5;
-  int32 facts_kept = 6;
-  int32 facts_flagged = 7;
-  int32 entities_orphaned = 8;
-  int32 timelines_rejoined = 9;
-  optional int32 purged_versions = 10;
+  repeated string documents = 1;  // every revision of the source
+  optional int32 purged_versions = 2;
 }
 
 message Upload {
@@ -130,23 +141,18 @@ message Upload {
   string state = 3;  // queued, running, done, failed
   string error = 4;
   string document_id = 5;
-  string run_id = 6;  // the extraction run that read it
-  google.protobuf.Timestamp at = 7;
-  int64 size = 8;
-  string kind = 9;  // what a person calls the file: PDF, Word document, Slides, ...
-  string by = 10;
-  google.protobuf.Timestamp finished_at = 11;
-  string stage = 12;  // queued, reading, schema, facts, linking, done, failed
-  string title = 13;
-  string source_type = 14;
-  optional int32 revision = 15;
-  optional int32 pages = 16;
-  optional int32 chars = 17;
-  optional int32 facts = 18;
-  optional int32 entities = 19;
-  bool duplicate = 20;  // the same text was stored and read before
-  bool pending = 21;    // stored, not read yet: there is no ontology to read it with
-  string note = 22;
+  google.protobuf.Timestamp at = 6;
+  int64 size = 7;
+  string kind = 8;  // what a person calls the file: PDF, Word document, Slides, ...
+  string by = 9;
+  google.protobuf.Timestamp finished_at = 10;
+  string stage = 11;  // queued, reading, done, failed
+  string title = 12;
+  string source_type = 13;
+  optional int32 revision = 14;
+  optional int32 pages = 15;
+  optional int32 chars = 16;
+  bool duplicate = 17;  // the same text was stored before
 }
 
 message ListUploadsRequest {
@@ -166,4 +172,6 @@ message DocumentEvent {
   int64 seq = 1;
   string kind = 2;  // put, deleted
   Document document = 3;  // body omitted
+  string previous = 4;    // put: the revision this one replaces
+  bool purged = 5;        // deleted: its words must go as well
 }

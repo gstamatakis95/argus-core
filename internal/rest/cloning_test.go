@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -25,6 +24,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/namespaces"
 	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
 // cloneLab is a gateway over a fresh database.
@@ -157,12 +157,12 @@ func TestCloning(t *testing.T) {
 func cloneNowAndThen(t *testing.T, l *cloneLab) {
 	ctx := context.Background()
 	before, had := tick(), l.facts("default")
-	docs, err := l.d.Ingest.Store().Rows(ctx, ingest.Documents, store.Query{})
+	docs, err := l.d.Docs.List(ctx, documents.Query{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, d := range docs {
-		code, v := l.call("DELETE", "/documents/"+store.Str(d, "id"), "default", nil)
+		code, v := l.call("DELETE", "/documents/"+d.ID, "default", nil)
 		if code != http.StatusOK {
 			t.Fatal(code, v)
 		}
@@ -208,6 +208,10 @@ func (l *cloneLab) apart(ctx context.Context) {
 	st, err := l.d.Knowledge.Store().For(ctx, scope.Scope{Tenant: "default", Namespace: "now"})
 	if err != nil {
 		l.t.Fatal(err)
+	}
+	waiting, err := l.d.Extraction.Follow(scope.With(ctx, st.Scope()))
+	if err != nil || len(waiting) != 0 {
+		l.t.Errorf("the clone reads its documents again: %v %v", waiting, err)
 	}
 	n := l.facts("default")
 	if _, err := st.Delete(ctx, st.Table("assertions"), nil); err != nil {
@@ -314,7 +318,7 @@ func (broken) Clone(context.Context, scope.Scope, scope.Scope, string) (int, err
 func cloneLeavesTheStaleBehind(t *testing.T, l *cloneLab) {
 	ctx := context.Background()
 	in, rv := l.d.Ingest.Store(), l.d.Review.Store()
-	if _, err := in.Insert(ctx, ingest.Runs, store.Row{"id": "run_x", "kind": "upload", "status": "running",
+	if _, err := in.Insert(ctx, in.Table("runs"), store.Row{"id": "run_x", "kind": "upload", "status": "running",
 		"started_at": store.Now()}); err != nil {
 		t.Fatal(err)
 	}
@@ -331,7 +335,7 @@ func cloneLeavesTheStaleBehind(t *testing.T, l *cloneLab) {
 	to := scope.Scope{Tenant: scope.DefaultTenant, Namespace: "stale"}
 	din, _ := in.For(ctx, to)
 	drv, _ := rv.For(ctx, to)
-	if r, err := din.Get(ctx, ingest.Runs, "run_x"); err != nil || store.Str(r, "status") != "failed" {
+	if r, err := din.Get(ctx, din.Table("runs"), "run_x"); err != nil || store.Str(r, "status") != "failed" {
 		t.Error("an upload goes on for ever in the clone", r, err)
 	}
 	if r, err := drv.Get(ctx, review.Members, store.Str(m, "id")); err != nil || r == nil || store.Bool(r, "active") {
@@ -348,7 +352,7 @@ func cloneByLayer(t *testing.T, l *cloneLab) {
 	if _, err := knowledge.Clone(ctx, scope.Default, to, at); err != nil {
 		t.Fatal(err)
 	}
-	known, err := l.d.Ingest.DocumentsAt(ctx, to, at)
+	known, err := l.d.knownDocs(ctx, to, at)
 	if err != nil || len(known) != 0 {
 		t.Fatalf("cloning the knowledge brought %d documents, %v", len(known), err)
 	}
@@ -358,11 +362,11 @@ func cloneByLayer(t *testing.T, l *cloneLab) {
 	if _, err := documents.Clone(ctx, scope.Default, to, at); err != nil {
 		t.Fatal(err)
 	}
-	source, err := l.d.Ingest.DocumentsAt(ctx, scope.Default, at)
+	source, err := l.d.knownDocs(ctx, scope.Default, at)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if known, err = l.d.Ingest.DocumentsAt(ctx, to, at); err != nil || !maps.Equal(known, source) {
+	if known, err = l.d.knownDocs(ctx, to, at); err != nil || !maps.Equal(known, source) {
 		t.Errorf("%d documents, the source has %d, %v", len(known), len(source), err)
 	}
 }

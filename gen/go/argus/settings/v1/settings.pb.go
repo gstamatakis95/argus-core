@@ -107,7 +107,8 @@ func (x *LLM) GetBudgetUsd() float64 {
 	return 0
 }
 
-// Extraction: backend is heuristic (rules, no model) or model.
+// Extraction: backend is heuristic (rules, no model) or model. read_new says which new documents facts are read from
+// without being asked: uploads (files people drop), all, or none.
 type Extraction struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
 	Backend           *string                `protobuf:"bytes,1,opt,name=backend,proto3,oneof" json:"backend,omitempty"`
@@ -116,6 +117,7 @@ type Extraction struct {
 	TimeSource        *string                `protobuf:"bytes,4,opt,name=time_source,json=timeSource,proto3,oneof" json:"time_source,omitempty"`
 	Gleanings         *int32                 `protobuf:"varint,5,opt,name=gleanings,proto3,oneof" json:"gleanings,omitempty"`
 	DiscoveryOnUpload *bool                  `protobuf:"varint,6,opt,name=discovery_on_upload,json=discoveryOnUpload,proto3,oneof" json:"discovery_on_upload,omitempty"`
+	ReadNew           *string                `protobuf:"bytes,7,opt,name=read_new,json=readNew,proto3,oneof" json:"read_new,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -190,6 +192,13 @@ func (x *Extraction) GetDiscoveryOnUpload() bool {
 		return *x.DiscoveryOnUpload
 	}
 	return false
+}
+
+func (x *Extraction) GetReadNew() string {
+	if x != nil && x.ReadNew != nil {
+		return *x.ReadNew
+	}
+	return ""
 }
 
 // Knowledge passes: each mode is rules, model, auto, suggest or off as the pass allows.
@@ -1045,7 +1054,7 @@ const file_argus_settings_v1_settings_proto_rawDesc = "" +
 	"\n" +
 	"budget_usd\x18\x05 \x01(\x01H\x01R\tbudgetUsd\x88\x01\x01B\x06\n" +
 	"\x04_offB\r\n" +
-	"\v_budget_usd\"\xda\x02\n" +
+	"\v_budget_usd\"\x87\x03\n" +
 	"\n" +
 	"Extraction\x12\x1d\n" +
 	"\abackend\x18\x01 \x01(\tH\x00R\abackend\x88\x01\x01\x12\x1f\n" +
@@ -1054,7 +1063,8 @@ const file_argus_settings_v1_settings_proto_rawDesc = "" +
 	"\vtime_source\x18\x04 \x01(\tH\x03R\n" +
 	"timeSource\x88\x01\x01\x12!\n" +
 	"\tgleanings\x18\x05 \x01(\x05H\x04R\tgleanings\x88\x01\x01\x123\n" +
-	"\x13discovery_on_upload\x18\x06 \x01(\bH\x05R\x11discoveryOnUpload\x88\x01\x01B\n" +
+	"\x13discovery_on_upload\x18\x06 \x01(\bH\x05R\x11discoveryOnUpload\x88\x01\x01\x12\x1e\n" +
+	"\bread_new\x18\a \x01(\tH\x06R\areadNew\x88\x01\x01B\n" +
 	"\n" +
 	"\b_backendB\v\n" +
 	"\t_readingsB\x12\n" +
@@ -1062,7 +1072,8 @@ const file_argus_settings_v1_settings_proto_rawDesc = "" +
 	"\f_time_sourceB\f\n" +
 	"\n" +
 	"_gleaningsB\x16\n" +
-	"\x14_discovery_on_upload\"\xad\x01\n" +
+	"\x14_discovery_on_uploadB\v\n" +
+	"\t_read_new\"\xad\x01\n" +
 	"\tKnowledge\x12#\n" +
 	"\n" +
 	"resolution\x18\x01 \x01(\tH\x00R\n" +

@@ -14,12 +14,12 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
-	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
 // DemoOptions say what the demo seeds.
@@ -36,11 +36,7 @@ func (d *Domains) Demo(ctx context.Context, o DemoOptions) error {
 	if o.Log == nil {
 		o.Log = func(string, ...any) {}
 	}
-	g, err := d.G(ctx)
-	if err != nil {
-		return err
-	}
-	if n, err := g.Store().Count(ctx, ingest.Documents, nil); err != nil || n > 0 {
+	if n, err := d.Docs.Count(ctx, documents.Query{}); err != nil || n > 0 {
 		if n > 0 {
 			o.Log("this database already has documents; serving it as it is")
 		}

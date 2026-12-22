@@ -16,6 +16,7 @@ func init() {
 		ingestv1connect.IngestServiceListDocumentsProcedure:  r,
 		ingestv1connect.IngestServiceListUploadsProcedure:    r,
 		ingestv1connect.IngestServiceWatchProcedure:          r,
+		ingestv1connect.IngestServiceSearchProcedure:         r,
 		ingestv1connect.IngestServiceUploadProcedure:         w,
 		ingestv1connect.IngestServiceParseProcedure:          w,
 		ingestv1connect.IngestServicePutDocumentProcedure:    w,

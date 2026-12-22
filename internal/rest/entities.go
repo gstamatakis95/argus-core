@@ -302,7 +302,7 @@ func (w *wb) entityFacts(rows []store.Row) ([]map[string]any, error) {
 
 // entityDocs are the documents that name an entity, most mentions first.
 func (w *wb) entityDocs(id string) ([]map[string]any, error) {
-	titles, _, err := w.docs()
+	titles, err := w.docs()
 	if err != nil {
 		return nil, err
 	}

@@ -1,5 +1,5 @@
 // The argus.ingest.v1.IngestService handler: each call is bound to its scope (the request's, else the call's) and
-// answered from the domain. Uploads take the request's Models for the extraction they start.
+// answered from the domain.
 
 package ingest
 
@@ -7,9 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"sort"
 	"strconv"
-	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -18,9 +16,9 @@ import (
 	ingestv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1/ingestv1connect"
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
 // Handler serves IngestService over an Ingest.
@@ -37,7 +35,7 @@ func codeOf(err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, ErrNotFound):
+	case errors.Is(err, ErrNotFound), errors.Is(err, documents.ErrNotFound):
 		return connect.NewError(connect.CodeNotFound, err)
 	case errors.Is(err, ErrInvalid), errors.As(err, &bad):
 		return connect.NewError(connect.CodeInvalidArgument, err)
@@ -114,13 +112,12 @@ func (h *Handler) Upload(ctx context.Context, st *connect.ClientStream[ingestv1.
 		return nil, err
 	}
 	d := Drop{Name: head.GetFilename(), Data: data.Bytes(), By: head.GetAuthor().GetId(),
-		Modified: head.GetModified(), Models: head.GetModels(), Extract: head.Extract}
+		Modified: head.GetModified()}
 	v, err := g.Accept(ctx, d)
 	if err != nil {
 		return nil, codeOf(err)
 	}
-	return connect.NewResponse(&ingestv1.UploadResponse{UploadId: v.ID, Duplicate: v.Duplicate,
-		RunId: str(v.Run)}), nil
+	return connect.NewResponse(&ingestv1.UploadResponse{UploadId: v.ID, Duplicate: v.Duplicate}), nil
 }
 
 // Parse reads a file and writes nothing.
@@ -153,29 +150,16 @@ func (h *Handler) PutDocument(ctx context.Context, r *connect.Request[ingestv1.P
 	if err != nil {
 		return nil, codeOf(err)
 	}
-	if r.Msg.GetExtract() && g.o.Extractor != nil {
-		if _, err := g.o.Extractor.Populate(ctx, []string{id}, r.Msg.GetModels()); err != nil {
-			return nil, err
-		}
-	}
 	return reply(g.document(ctx, id))
 }
 
 // document reads one document with its body and blocks.
 func (g *Ingest) document(ctx context.Context, id string) (*ingestv1.Document, error) {
-	d, err := g.st.Get(ctx, Documents, id)
+	d, err := g.Library().Get(ctx, g.st.Scope(), id, atOf(ctx))
 	if err != nil {
 		return nil, err
 	}
-	if d == nil {
-		return nil, notFound(id)
-	}
-	segs, err := g.st.Rows(ctx, Segments, store.Query{Where: expr.Eq("doc_id", id),
-		Order: []expr.Order{expr.Asc("idx")}})
-	if err != nil {
-		return nil, err
-	}
-	return docMessage(d, segs, true), nil
+	return docMessage(d, true), nil
 }
 
 // GetDocument reads one document with its body and blocks.
@@ -188,41 +172,12 @@ func (h *Handler) GetDocument(ctx context.Context, r *connect.Request[ingestv1.G
 	return reply(g.document(ctx, r.Msg.GetId()))
 }
 
-// Find lists the newest revision of each source (superseded ones left out), filtered by words in the title or
-// body and by source type, newest date first.
-func (g *Ingest) Find(ctx context.Context, q, sourceType string) ([]store.Row, error) {
-	rows, err := g.st.Rows(ctx, Documents, store.Query{Order: []expr.Order{expr.Desc("created_at")}})
-	if err != nil {
-		return nil, err
+// atOf is the time a context looks at.
+func atOf(ctx context.Context) documents.At {
+	if p := store.ViewOf(ctx); p != nil {
+		return documents.At{Valid: p.ValidAt, Recorded: p.TxAt}
 	}
-	ql := strings.ToLower(strings.TrimFunc(q, isSpace))
-	var out []store.Row
-	for _, d := range rows {
-		if store.Str(d, "status") == "superseded" || (sourceType != "" && store.Str(d, "source_type") != sourceType) {
-			continue
-		}
-		if ql != "" && !strings.Contains(strings.ToLower(store.Str(d, "body")), ql) &&
-			!strings.Contains(strings.ToLower(store.Str(d, "title")), ql) {
-			continue
-		}
-		out = append(out, d)
-	}
-	sort.SliceStable(out, func(i, j int) bool {
-		di, dj := store.Str(store.Map(out[i], "meta"), "date"), store.Str(store.Map(out[j], "meta"), "date")
-		if di != dj {
-			return di > dj
-		}
-		return titleOf(out[i]) > titleOf(out[j])
-	})
-	return out, nil
-}
-
-// titleOf is a document's title, else its source reference.
-func titleOf(d store.Row) string {
-	if t := store.Str(d, "title"); t != "" {
-		return t
-	}
-	return store.Str(d, "source_ref")
+	return documents.At{}
 }
 
 // page cuts a list by an offset cursor and a size (default def, at most 200).
@@ -249,19 +204,62 @@ func (h *Handler) ListDocuments(ctx context.Context, r *connect.Request[ingestv1
 	if err != nil {
 		return nil, err
 	}
-	rows, err := g.Find(ctx, r.Msg.GetQuery(), r.Msg.GetSourceType())
+	rows, err := g.Library().List(ctx, g.st.Scope(), documents.Query{Text: r.Msg.GetQuery(),
+		SourceType: r.Msg.GetSourceType(), Current: true, Order: documents.LatestDate, Body: true, At: atOf(ctx)})
 	if err != nil {
 		return nil, codeOf(err)
 	}
 	items, pg := page(rows, r.Msg.GetPage(), 50)
 	out := &ingestv1.ListDocumentsResponse{Page: pg}
 	for _, d := range items {
-		out.Documents = append(out.Documents, docMessage(d, nil, false))
+		out.Documents = append(out.Documents, docMessage(&d, false))
 	}
 	return connect.NewResponse(out), nil
 }
 
-// DeleteDocument deletes every revision of a document's source and what was derived from them.
+// Search ranks passages, or whole documents, for a text.
+func (h *Handler) Search(ctx context.Context, r *connect.Request[ingestv1.SearchRequest]) (
+	*connect.Response[ingestv1.SearchResponse], error) {
+	g, err := h.bind(ctx, r.Msg.GetScope())
+	if err != nil {
+		return nil, err
+	}
+	limit := int(r.Msg.GetLimit())
+	if limit <= 0 {
+		limit = 10
+	}
+	q := documents.SearchQuery{Text: r.Msg.GetQuery(), Whole: r.Msg.GetWhole(), SourceType: r.Msg.GetSourceType(),
+		Limit: min(limit, 200), At: atOf(ctx)}
+	q.Pool = max(50, q.Limit)
+	if ids := r.Msg.GetDocumentIds(); len(ids) > 0 {
+		q.DocIDs = ids
+	}
+	hits, err := g.Library().Search(ctx, g.st.Scope(), q)
+	if err != nil {
+		return nil, codeOf(err)
+	}
+	out := &ingestv1.SearchResponse{}
+	for _, x := range hits {
+		out.Hits = append(out.Hits, hitMessage(x))
+	}
+	return connect.NewResponse(out), nil
+}
+
+// hitMessage shapes one hit.
+func hitMessage(x documents.Hit) *ingestv1.SearchHit {
+	m := &ingestv1.SearchHit{Document: docMessage(&x.Document, false), Score: x.Score,
+		Methods: map[string]*ingestv1.Placed{}}
+	for name, at := range x.Methods {
+		m.Methods[name] = &ingestv1.Placed{Score: at.Score, Rank: int32(at.Rank)}
+	}
+	if p := x.Passage; p != nil {
+		m.Passage = &ingestv1.Passage{Id: p.ID, Idx: int32(p.Idx), Start: int32(p.Start), End: int32(p.End),
+			Text: p.Text}
+	}
+	return m
+}
+
+// DeleteDocument deletes every revision of a document's source.
 func (h *Handler) DeleteDocument(ctx context.Context, r *connect.Request[ingestv1.DeleteDocumentRequest]) (
 	*connect.Response[ingestv1.DeleteDocumentResponse], error) {
 	g, err := h.bind(ctx, r.Msg.GetScope())
@@ -273,10 +271,7 @@ func (h *Handler) DeleteDocument(ctx context.Context, r *connect.Request[ingestv
 	if err != nil {
 		return nil, codeOf(err)
 	}
-	m := &ingestv1.DeleteDocumentResponse{Documents: out.Documents, Evidence: int32(out.Evidence),
-		Mentions: int32(out.Mentions), FactsRetracted: int32(out.FactsRetracted), FactsKept: int32(out.FactsKept),
-		FactsFlagged: int32(out.FactsFlagged), EntitiesOrphaned: int32(out.EntitiesOrphaned),
-		EntitiesRetracted: int32(out.EntitiesOrphaned), TimelinesRejoined: int32(out.TimelinesRejoined)}
+	m := &ingestv1.DeleteDocumentResponse{Documents: out.Documents}
 	if out.PurgedVersions != nil {
 		n := int32(*out.PurgedVersions)
 		m.PurgedVersions = &n
@@ -307,12 +302,6 @@ func (h *Handler) ListUploads(ctx context.Context, r *connect.Request[ingestv1.L
 	return connect.NewResponse(out), nil
 }
 
-// Events returns the document events after a sequence number, oldest first.
-func (g *Ingest) Events(ctx context.Context, after int64) ([]store.Row, error) {
-	return g.st.Rows(ctx, DocEvents, store.Query{Where: expr.Gt("seq", after), Order: []expr.Order{expr.Asc("seq")},
-		Limit: 500})
-}
-
 // Watch streams document events after a sequence number until the call ends.
 func (h *Handler) Watch(ctx context.Context, r *connect.Request[ingestv1.WatchRequest],
 	st *connect.ServerStream[ingestv1.DocumentEvent]) error {
@@ -326,12 +315,12 @@ func (h *Handler) Watch(ctx context.Context, r *connect.Request[ingestv1.WatchRe
 	}
 	after := r.Msg.GetAfterSeq()
 	for {
-		evs, err := g.Events(ctx, after)
+		evs, err := g.events(ctx, after, 500)
 		if err != nil {
 			return codeOf(err)
 		}
 		for _, e := range evs {
-			if err := st.Send(g.event(ctx, e)); err != nil {
+			if err := st.Send(g.message(ctx, e)); err != nil {
 				return err
 			}
 			after = store.Int(e, "seq")
@@ -344,12 +333,13 @@ func (h *Handler) Watch(ctx context.Context, r *connect.Request[ingestv1.WatchRe
 	}
 }
 
-// event shapes one feed row; a document that is gone carries only its id.
-func (g *Ingest) event(ctx context.Context, e store.Row) *ingestv1.DocumentEvent {
+// message shapes one feed row. A document that is gone carries only its id and its source.
+func (g *Ingest) message(ctx context.Context, e store.Row) *ingestv1.DocumentEvent {
 	id := store.Str(e, "doc_id")
-	doc := &ingestv1.Document{Id: id}
-	if d, err := g.st.Get(ctx, Documents, id); err == nil && d != nil {
-		doc = docMessage(d, nil, false)
+	doc := &ingestv1.Document{Id: id, SourceRef: store.Str(e, "source_ref")}
+	if d, err := g.Library().Get(ctx, g.st.Scope(), id, documents.At{}); err == nil {
+		doc = docMessage(d, false)
 	}
-	return &ingestv1.DocumentEvent{Seq: store.Int(e, "seq"), Kind: store.Str(e, "kind"), Document: doc}
+	return &ingestv1.DocumentEvent{Seq: store.Int(e, "seq"), Kind: store.Str(e, "kind"), Document: doc,
+		Previous: store.Str(e, "previous"), Purged: store.Bool(e, "purged")}
 }

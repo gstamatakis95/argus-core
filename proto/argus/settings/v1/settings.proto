@@ -29,7 +29,8 @@ message LLM {
   optional double budget_usd = 5;
 }
 
-// Extraction: backend is heuristic (rules, no model) or model.
+// Extraction: backend is heuristic (rules, no model) or model. read_new says which new documents facts are read from
+// without being asked: uploads (files people drop), all, or none.
 message Extraction {
   optional string backend = 1;
   optional int32 readings = 2;
@@ -37,6 +38,7 @@ message Extraction {
   optional string time_source = 4;
   optional int32 gleanings = 5;
   optional bool discovery_on_upload = 6;
+  optional string read_new = 7;
 }
 
 // Knowledge passes: each mode is rules, model, auto, suggest or off as the pass allows.

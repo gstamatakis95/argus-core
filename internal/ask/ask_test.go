@@ -33,7 +33,7 @@ func open(t *testing.T) (*searchtest.Env, *ask.Asker) {
 	t.Helper()
 	env := searchtest.Load(t)
 	svc := search.New(search.Options{Knowledge: env.K, Registry: search.StaticRegistry{S: env.Schema},
-		Sources: env.Sources})
+		Docs: env.Library})
 	b, err := svc.For(env.Ctx)
 	if err != nil {
 		t.Fatal(err)

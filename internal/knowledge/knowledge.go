@@ -95,6 +95,7 @@ func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Knowledge, e
 	if k.docs == nil {
 		k.docs = NewMemDocs()
 	}
+	k.docs = scopedDocs{docs: k.docs, sc: s}
 	if o.Modes != nil {
 		k.SetModes(*o.Modes)
 	}
@@ -112,7 +113,21 @@ func (k *Knowledge) For(ctx context.Context, s scope.Scope) (*Knowledge, error) 
 	}
 	out := *k
 	out.st = st
+	if d, ok := k.docs.(scopedDocs); ok {
+		out.docs = scopedDocs{docs: d.docs, sc: s}
+	}
 	return &out, nil
+}
+
+// scopedDocs reads documents in the scope of the domain it belongs to, whatever scope the context names.
+type scopedDocs struct {
+	docs Docs
+	sc   scope.Scope
+}
+
+// Documents reads documents by id.
+func (d scopedDocs) Documents(ctx context.Context, ids []string) (map[string]Document, error) {
+	return d.docs.Documents(scope.With(ctx, d.sc), ids)
 }
 
 // Store is the underlying bitemporal store.

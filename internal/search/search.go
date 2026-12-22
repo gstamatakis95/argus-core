@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -19,6 +20,8 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
+	"github.com/gstamatakis95/argus-core/internal/kit/docs"
+	"github.com/gstamatakis95/argus-core/internal/kit/index"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -42,7 +45,7 @@ var Searchable = []string{"entities", "facts", "chunks", "schema", "documents"}
 type Options struct {
 	Knowledge *knowledge.Knowledge
 	Registry  Registry
-	Sources   Sources
+	Docs      docs.Reader
 	Index     Index
 	DB        db.DB
 	Embed     llmgateway.Embedder
@@ -56,7 +59,7 @@ type Service struct {
 	follow *Follower
 	mu     sync.Mutex
 	embeds map[scope.Scope]Embedder
-	past   map[string]*Local
+	past   map[string]*index.Local
 	pastQ  []string
 	graphs map[scope.Scope]Graph
 	scopes seenScopes
@@ -65,7 +68,7 @@ type Service struct {
 // New makes the search domain; a nil index is the in-process one, a nil registry an empty ontology.
 func New(o Options) *Service {
 	if o.Index == nil {
-		o.Index = NewLocal()
+		o.Index = index.NewLocal()
 	}
 	if o.Registry == nil {
 		o.Registry = StaticRegistry{}
@@ -74,7 +77,7 @@ func New(o Options) *Service {
 		o.Graph = func(st *store.Store) Graph { return RowGraph{St: st} }
 	}
 	return &Service{o: o, follow: NewFollower(o.Index, o.DB), embeds: map[scope.Scope]Embedder{},
-		past: map[string]*Local{}, graphs: map[scope.Scope]Graph{},
+		past: map[string]*index.Local{}, graphs: map[scope.Scope]Graph{},
 		scopes: seenScopes{seen: map[scope.Scope]bool{}}}
 }
 
@@ -97,7 +100,7 @@ func (s *Service) For(ctx context.Context) (*Bound, error) {
 			return nil, err
 		}
 	}
-	x := &Explorer{K: k.Store(), Review: k.Review(), Sources: s.o.Sources, Registry: s.o.Registry}
+	x := &Explorer{K: k.Store(), Review: k.Review(), Docs: s.o.Docs, Registry: s.o.Registry}
 	b := &Bound{s: s, K: k, P: &Projector{X: x}}
 	emb, err := s.embedder(ctx, k.Store().Scope())
 	if err != nil {
@@ -149,9 +152,32 @@ func (b *Bound) Refresh(ctx context.Context, force bool) (map[string]int, error)
 	return b.s.follow.Refresh(store.WithView(ctx, bitemporal.Point{}), b.P, force)
 }
 
-// Reindex rebuilds documents from the rows.
+// Reindex rebuilds documents from the rows, every kind when none is named.
 func (b *Bound) Reindex(ctx context.Context, kinds []string) (map[string]int, error) {
-	return b.s.follow.Rebuild(store.WithView(ctx, bitemporal.Point{}), b.P, kinds)
+	ctx = store.WithView(ctx, bitemporal.Point{})
+	var own []string
+	for _, k := range kinds {
+		if !ofDocuments(k) {
+			own = append(own, k)
+		}
+	}
+	out := map[string]int{}
+	if len(kinds) == 0 || len(own) > 0 {
+		got, err := b.s.follow.Rebuild(ctx, b.P, own)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(out, got)
+	}
+	if len(kinds) > 0 && len(own) == len(kinds) {
+		return out, nil
+	}
+	if b.P.X.Docs.Store == nil {
+		return out, nil
+	}
+	got, err := b.P.X.Docs.Reindex(ctx)
+	maps.Copy(out, got)
+	return out, err
 }
 
 // Status says how many documents are indexed, how far behind the log the index is, and what ranks them.
@@ -163,12 +189,19 @@ func (b *Bound) Status(ctx context.Context) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if b.P.X.Docs.Store != nil {
+		sources, err := b.P.X.Docs.Indexed(ctx)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(counts, sources)
+	}
 	lag, err := b.s.follow.Lag(ctx, b.P)
 	if err != nil {
 		return nil, err
 	}
 	return map[string]any{"engine": b.s.o.Index.Name(), "embedder": b.P.Embedder.Name(), "documents": counts,
-		"lag_seconds": lag, "store": "postgresql"}, nil
+		"lag_seconds": lag, "store": b.K.Store().DB().Engine()}, nil
 }
 
 // Request is one search.
@@ -364,7 +397,7 @@ func (b *Bound) fallbackAnchors(ctx context.Context, p *plan) ([]Anchor, error) 
 }
 
 // pastIndex is an in-process index of the documents as they were at a point of transaction time.
-func (b *Bound) pastIndex(ctx context.Context, w When) (*Local, error) {
+func (b *Bound) pastIndex(ctx context.Context, w When) (*index.Local, error) {
 	sc := b.K.Store().Scope()
 	key := sc.Key() + "|" + w.ValidAt + "|" + w.TxAt
 	b.s.mu.Lock()
@@ -378,7 +411,7 @@ func (b *Bound) pastIndex(ctx context.Context, w When) (*Local, error) {
 		return nil, invalid("%s", err.Error())
 	}
 	vctx := store.WithView(ctx, pt)
-	ix = NewLocal()
+	ix = index.NewLocal()
 	for _, kind := range Kinds {
 		docs, err := b.P.Build(vctx, kind, nil)
 		if err != nil {
@@ -473,7 +506,7 @@ func (b *Bound) rankKind(ctx context.Context, p *plan, kind string) ([]map[strin
 	if p.near != nil && p.r.Subgraph[kind] {
 		q.Near = p.near
 	}
-	got, err := p.ix.Rank(ctx, p.sc, q)
+	got, err := b.rank(ctx, p, q)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -505,6 +538,14 @@ func (b *Bound) rankKind(ctx context.Context, p *plan, kind string) ([]map[strin
 		rows = append(rows, row)
 	}
 	return rows, rs, nil
+}
+
+// rank asks whoever holds a kind: the document store for passages and documents, the index for the rest.
+func (b *Bound) rank(ctx context.Context, p *plan, q Query) (Ranked, error) {
+	if ofDocuments(q.Kind) {
+		return b.rankDocuments(ctx, p, q)
+	}
+	return p.ix.Rank(ctx, p.sc, q)
 }
 
 // graphList orders the candidates the other methods found by hops from the anchors.

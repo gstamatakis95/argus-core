@@ -70,6 +70,7 @@ These set the deployment layer of the per-namespace settings ([settings](archite
 | `ARGUS_EXTRACT_VALID_TIME` | `true` | Read valid time from the text during extraction. |
 | `ARGUS_TIME_SOURCE` | `backend` | Who is believed on valid time: the backend or the date rules. |
 | `ARGUS_GLEANINGS` | `1` | Extra extraction passes over the same text. |
+| `ARGUS_READ_NEW` | `uploads` | Which new documents facts are read from without being asked: `uploads` (files people drop), `all` or `none`. |
 | `ARGUS_UPLOAD_DISCOVERY` | `true` | Look for new classes and properties in a dropped file before extracting from it. |
 | `ARGUS_RESOLUTION` | `auto` | Entity resolution after population: `auto` (merge strong pairs, suggest the rest), `suggest` (only suggest) or `off`. |
 | `ARGUS_CONTRADICTION` | `rules` | Contradiction handling: `rules` (wording rules only), `model` (also ask the model about pairs whose wording signals a change, step `contradict`) or `off`. |

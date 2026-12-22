@@ -56,7 +56,11 @@ func (g *API) upload(c *call) (any, error) {
 	case err != nil:
 		return nil, err
 	}
-	return &Raw{Status: 202, JSON: v}, nil
+	views, err := g.D.UploadViews(c.ctx, []ingest.UploadView{v})
+	if err != nil {
+		return nil, err
+	}
+	return &Raw{Status: 202, JSON: views[0]}, nil
 }
 
 // uploads answers GET /ui/uploads.
@@ -79,9 +83,11 @@ func (g *API) uploads(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := toMap(l)
-	out["backend"] = backendName(c.ctx)
-	return out, nil
+	views, err := g.D.UploadViews(c.ctx, l.Items)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"items": views, "accepts": l.Accepts, "max_mb": l.MaxMB, "backend": backendName(c.ctx)}, nil
 }
 
 // oneUpload answers GET /ui/uploads/{id}.
@@ -94,7 +100,14 @@ func (g *API) oneUpload(c *call) (any, error) {
 	if errors.Is(err, ingest.ErrNotFound) {
 		return nil, status(404, "no such upload")
 	}
-	return v, err
+	if err != nil {
+		return nil, err
+	}
+	views, err := g.D.UploadViews(c.ctx, []ingest.UploadView{v})
+	if err != nil {
+		return nil, err
+	}
+	return views[0], nil
 }
 
 // alertCount answers GET /ui/team/alerts/count: the actor's open and unread alerts, after a scan for new changes.

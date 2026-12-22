@@ -13,10 +13,12 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/index"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/search"
 	"github.com/gstamatakis95/argus-core/internal/search/searchtest"
+	port "github.com/gstamatakis95/argus-core/ports/search"
 )
 
 // cos is the dot product of two vectors.
@@ -30,7 +32,7 @@ func cos(a, b []float32) float64 {
 
 // TestHashEmbedderPutsSpellingVariantsClose mirrors test_hash_embedder_puts_spelling_variants_close.
 func TestHashEmbedderPutsSpellingVariantsClose(t *testing.T) {
-	e := search.NewHashEmbedder(0)
+	e := index.NewHashEmbedder(0)
 	vs, _ := e.Embed(context.Background(), []string{"Acme Corporation", "Acme Corporaton", "Borealis Shipping", ""})
 	acme, typo, other, empty := vs[0], vs[1], vs[2], vs[3]
 	if len(acme) != 256 || math.Abs(cos(acme, acme)-1) > 1e-3 {
@@ -90,16 +92,16 @@ func TestRangesNeverBreakIndexing(t *testing.T) {
 	if err := (search.When{TxAt: "last tuesday"}).Check(); err == nil {
 		t.Fatal("not a time")
 	}
-	if sp := search.Span("2026-01-01", nil); len(sp) != 1 || sp["gte"] != "2026-01-01" {
+	if sp := index.Span("2026-01-01", nil); len(sp) != 1 || sp["gte"] != "2026-01-01" {
 		t.Fatal(sp)
 	}
-	if search.Span(nil, "2026-01-01")["lt"] != "2026-01-01" {
+	if index.Span(nil, "2026-01-01")["lt"] != "2026-01-01" {
 		t.Fatal("open start")
 	}
-	if _, ok := search.Span("2026-05-01", "2026-01-01")["lt"]; ok || search.Span("soon", nil)["gte"] != search.MinT {
+	if _, ok := index.Span("2026-05-01", "2026-01-01")["lt"]; ok || index.Span("soon", nil)["gte"] != port.MinT {
 		t.Fatal("bad input never breaks indexing")
 	}
-	tm := search.Times(search.Doc{"created_at": "2026-01-01T10:00:00+00:00", "valid_from": "2026-01-01"})
+	tm := index.Times(search.Doc{"created_at": "2026-01-01T10:00:00+00:00", "valid_from": "2026-01-01"})
 	if tm["current"] != true || tm["tx_from"] != "2026-01-01T10:00:00+00:00" {
 		t.Fatal(tm)
 	}
@@ -126,7 +128,7 @@ func open(t *testing.T) (*searchtest.Env, *search.Bound) {
 	t.Helper()
 	env := searchtest.Load(t)
 	svc := search.New(search.Options{Knowledge: env.K, Registry: search.StaticRegistry{S: env.Schema},
-		Sources: env.Sources})
+		Docs: env.Library})
 	b, err := svc.For(env.Ctx)
 	if err != nil {
 		t.Fatal(err)
