@@ -22,6 +22,7 @@ COPY cmd cmd
 COPY gen gen
 COPY internal internal
 COPY ports ports
+COPY benchmarks benchmarks
 COPY server server
 COPY workbench workbench
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
@@ -31,7 +32,7 @@ FROM ${RUNTIME_IMAGE}
 WORKDIR /app
 COPY --from=build /out/argus /usr/local/bin/argus
 COPY --from=build --chown=65532:65532 /out/data /data
-COPY data/gold data/gold
+COPY benchmarks/gold benchmarks/gold
 ENV ARGUS_ADDR=:8080 ARGUS_BLOB_DIR=/data/files ARGUS_STATE_DIR=/data
 VOLUME /data
 EXPOSE 8080

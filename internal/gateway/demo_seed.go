@@ -9,8 +9,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/evals/gold"
-	"github.com/gstamatakis95/argus-core/internal/evals/pipeline"
+	"github.com/gstamatakis95/argus-core/benchmarks/evals/gold"
+	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"

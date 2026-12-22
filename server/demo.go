@@ -11,7 +11,7 @@ import (
 
 // Demo says what to seed.
 type Demo struct {
-	// GoldDir is the folder of the gold sets (data/gold in a checkout of argus-core).
+	// GoldDir is the folder of the gold sets (benchmarks/gold in a checkout of argus-core).
 	GoldDir string
 	// Domain is saas_support, insurance_claims, knowledge or temporal.
 	Domain string

@@ -10,13 +10,14 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 | `server/` | Core as a library: every domain behind one `http.Handler`. argus-platform builds its binary from it |
 | `ports/` | The public seams a host plugs into: access, blob, jobs, llm, scope, search, telemetry |
 | `proto/`, `gen/` | One protobuf package per domain, `argus.<domain>.v1`, and the code generated from it (`buf generate`) |
-| `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, evals, bench, llm, settings |
+| `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, llm, settings |
 | `internal/gateway/` | The REST routes the workbench uses, over the domains |
 | `internal/kit/` | What every domain builds on: the bitemporal store, scope, migrations, settings, RPC, the job queue |
 | `workbench/app/` | The workbench UI: plain ES modules, Preact with htm, vendored, no build step; built into the binary |
 | `tests/ui/` | The 12 browser suites (`tools/ui-suites.sh`) |
 | `contracts/` | The UI's OpenAPI, the agent tools, the source event schema, and `conformance/`, golden HTTP cases |
-| `data/`, `eval_results/` | Gold sets and samples, committed evaluation results |
+| `benchmarks/` | Everything that scores Argus: `evals/` (the gold-set, knowledge, temporal, review-order and alignment suites), `public/` (public benchmarks), `gold/` (gold sets), `results/` (committed results) |
+| `data/samples/` | Sample files for the upload screens |
 | `docs/` | Design notes; diagrams are D2 sources under `docs/diagrams/` with the rendered SVG committed next to each |
 
 ## Rules
@@ -44,8 +45,8 @@ python3 tools/diagrams.py                      # needs pyyaml and d2
 
 export ARGUS_DATABASE_URL="$ARGUS_TEST_DATABASE_URL"   # the evaluations work in scratch schemas and drop them
 go build -o /tmp/argus ./cmd/argus
-/tmp/argus eval --domain saas_support --out /tmp/eval --baseline eval_results/saas_support-test-heuristic.json
-/tmp/argus eval --domain insurance_claims --out /tmp/eval --baseline eval_results/insurance_claims-test-heuristic.json
+/tmp/argus eval --domain saas_support --out /tmp/eval --baseline benchmarks/results/saas_support-test-heuristic.json
+/tmp/argus eval --domain insurance_claims --out /tmp/eval --baseline benchmarks/results/insurance_claims-test-heuristic.json
 /tmp/argus eval-knowledge && /tmp/argus eval-temporal --out /tmp/eval --strict
 /tmp/argus eval-align --strict --known-fail ece                 # ECE is a known miss, docs/19
 /tmp/argus eval-active --out /tmp/eval --strict --known-fail A4   # A4 is a known miss, docs/21

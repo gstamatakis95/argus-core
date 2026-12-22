@@ -14,8 +14,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/gstamatakis95/argus-core/internal/bench"
-	"github.com/gstamatakis95/argus-core/internal/evals"
+	"github.com/gstamatakis95/argus-core/benchmarks/evals"
+	"github.com/gstamatakis95/argus-core/benchmarks/public"
 	"github.com/gstamatakis95/argus-core/internal/gateway"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
@@ -108,7 +108,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	srv.Mount(s.d.Mounts()...)
 	if s.o.Evals {
-		srv.Mount(evals.NewService(s.o.DatabaseURL).Mount(), bench.NewService(s.o.DatabaseURL).Mount())
+		srv.Mount(evals.NewService(s.o.DatabaseURL).Mount(), public.NewService(s.o.DatabaseURL).Mount())
 	}
 	gateway.Version = s.o.Version
 	gw := gateway.New(s.d, s.o.Static)

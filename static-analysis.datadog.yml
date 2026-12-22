@@ -14,5 +14,5 @@ rulesets:
   - go-inclusive
 ignore:
   - data/**
-  - eval_results/**
+  - benchmarks/results/**
   - gen/**

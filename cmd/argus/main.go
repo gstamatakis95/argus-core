@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/evals"
+	"github.com/gstamatakis95/argus-core/benchmarks/evals"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
