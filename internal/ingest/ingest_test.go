@@ -187,6 +187,18 @@ func TestContentFormats(t *testing.T) {
 	}
 }
 
+// TestDocumentsKnowWhenTheyArrived reads the arrival times of two documents back, which order quotes that start at the
+// same place.
+func TestDocumentsKnowWhenTheyArrived(t *testing.T) {
+	e := open(t)
+	first := must(e.g.Content(e.ctx, "Dana: Hi.", "transcript_text", "a", "", nil))
+	second := must(e.g.Content(e.ctx, "Dana: Hello.", "transcript_text", "b", "", nil))
+	docs := must(e.g.Documents(e.ctx, []string{first, second}))
+	if a, b := docs[first].CreatedAt, docs[second].CreatedAt; a == "" || a >= b {
+		t.Fatalf("arrived at %q and %q", a, b)
+	}
+}
+
 // TestTheCommandLineReadsTheSameFormats reads a folder: three readable files, one skipped.
 func TestTheCommandLineReadsTheSameFormats(t *testing.T) {
 	e := open(t)

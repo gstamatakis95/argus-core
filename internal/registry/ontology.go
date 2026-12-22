@@ -177,6 +177,8 @@ type Ontology struct {
 	classOrder []string
 	propOrder  []string
 	normed     map[string]string
+	labels     *labelIndex
+	shared     bool
 }
 
 // norm normalises a label and remembers the result, since every op that adds a class compares it with all others. It is
@@ -198,7 +200,7 @@ func New() *Ontology {
 	return &Ontology{Classes: map[string]*ClassDef{}, Properties: map[string]*PropertyDef{}}
 }
 
-// Copy deep-copies the ontology.
+// Copy deep-copies the ontology; the copy may be changed.
 func (o *Ontology) Copy() *Ontology {
 	out := New()
 	out.Version, out.Seq = o.Version, o.Seq
@@ -217,6 +219,7 @@ func (o *Ontology) setClass(c *ClassDef) {
 		o.classOrder = append(o.classOrder, c.ID)
 	}
 	o.Classes[c.ID] = c
+	o.labelled(c)
 }
 
 // setProperty stores a property, keeping its position when the id is already there.
@@ -225,6 +228,7 @@ func (o *Ontology) setProperty(p *PropertyDef) {
 		o.propOrder = append(o.propOrder, p.ID)
 	}
 	o.Properties[p.ID] = p
+	o.labelled(p)
 }
 
 // remove drops an element of either kind.

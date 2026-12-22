@@ -48,6 +48,9 @@ type KeyError struct{ Key string }
 // Error formats the key as Python's str(KeyError) does.
 func (e *KeyError) Error() string { return pyRepr(e.Key) }
 
+// errShared is a mistake in the caller: applying an op to an ontology that others are reading.
+var errShared = errors.New("this ontology is shared with other readers: apply ops to a Copy")
+
 // Kind returns the kind of an op.
 func Kind(op Op) string {
 	s, _ := op["op"].(string)
@@ -219,21 +222,10 @@ func (o *Ontology) needProperty(id any) (*PropertyDef, error) {
 	return el.(*PropertyDef), nil
 }
 
-// dupLabel refuses a label an active element of the kind already has.
-func (o *Ontology) dupLabel(label, kind, skip string) error {
-	n := o.norm(label)
-	if kind == "class" {
-		for _, c := range o.ActiveClasses() {
-			if c.ID != skip && o.norm(c.Label) == n {
-				return opErr("duplicate", "label %s already used by %s", pyRepr(label), c.ID)
-			}
-		}
-		return nil
-	}
-	for _, p := range o.ActiveProperties("") {
-		if p.ID != skip && o.norm(p.Label) == n {
-			return opErr("duplicate", "label %s already used by %s", pyRepr(label), p.ID)
-		}
+// dupLabel refuses a class label an active class already has.
+func (o *Ontology) dupLabel(label, skip string) error {
+	if c := o.classLabelled(label, skip); c != nil {
+		return opErr("duplicate", "label %s already used by %s", pyRepr(label), c.ID)
 	}
 	return nil
 }
@@ -260,8 +252,12 @@ func init() {
 }
 
 // Apply applies one op in place and returns its inverse (a _restore op). author is agent, human or seed; agents
-// cannot modify locked elements, and a person's edit locks what it touches.
+// cannot modify locked elements, and a person's edit locks what it touches. An ontology read from the store is
+// shared by everyone who reads it, so ops go on a Copy.
 func (o *Ontology) Apply(op Op, author string) (Op, error) {
+	if o.shared {
+		return nil, errShared
+	}
 	kind := Kind(op)
 	if author == "agent" {
 		if f, ok := Guarded[kind]; ok {
@@ -413,7 +409,7 @@ func opAddClass(o *Ontology, c *opCtx) error {
 	if err != nil {
 		return err
 	}
-	if err := o.dupLabel(label, "class", ""); err != nil {
+	if err := o.dupLabel(label, ""); err != nil {
 		return err
 	}
 	if truthy(c.op, "parent") {
@@ -454,10 +450,8 @@ func opAddProperty(o *Ontology, c *opCtx) error {
 		return err
 	}
 	domain := str(c.op, "domain")
-	for _, p := range o.ActiveProperties("") {
-		if textutil.NormLabel(p.Label) == textutil.NormLabel(label) && p.Domain == domain && p.Kind == pk {
-			return opErr("duplicate", "property %s already on %s", pyRepr(label), domain)
-		}
+	if o.hasProperty(label, pk, domain) {
+		return opErr("duplicate", "property %s already on %s", pyRepr(label), domain)
 	}
 	o.setProperty(&PropertyDef{ID: id, Kind: pk, Label: label, Domain: domain, Range: str(c.op, "range"),
 		Definition: strOr(c.op, "definition", ""), Aliases: strList(c.op, "aliases"),
@@ -497,7 +491,7 @@ func opRename(o *Ontology, c *opCtx) error {
 		return err
 	}
 	if el.isClass() {
-		if err := o.dupLabel(label, "class", *f.ID); err != nil {
+		if err := o.dupLabel(label, *f.ID); err != nil {
 			return err
 		}
 	}
@@ -505,6 +499,7 @@ func opRename(o *Ontology, c *opCtx) error {
 		*f.Aliases = append(*f.Aliases, *f.Label)
 	}
 	*f.Label = label
+	o.labelled(el)
 	*f.Aliases = dropNorm(*f.Aliases, label)
 	return nil
 }
@@ -696,7 +691,7 @@ func (o *Ontology) addPart(c *opCtx, src *ClassDef, part map[string]any, keep bo
 	if err != nil {
 		return err
 	}
-	if err := o.dupLabel(label, "class", ""); err != nil {
+	if err := o.dupLabel(label, ""); err != nil {
 		return err
 	}
 	parent := clonePtr(src.Parent)
