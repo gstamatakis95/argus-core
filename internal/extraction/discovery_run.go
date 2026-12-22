@@ -333,7 +333,7 @@ func (d *Discovery) propose(ctx context.Context, o *registry.Ontology, ops []pro
 			return nil, err
 		}
 	}
-	if err := d.lockConflicts(ctx, locks); err != nil {
+	if err := d.askAbout(ctx, "lock_conflict", locks); err != nil {
 		return nil, err
 	}
 	stats := map[string]any{"documents": len(docIDs), "ops": len(good), "lock_conflicts": len(locks),
@@ -377,14 +377,15 @@ func (d *Discovery) factsSeen() int {
 	return n
 }
 
-// lockConflicts opens a review item for each op that would change what a person locked.
-func (d *Discovery) lockConflicts(ctx context.Context, locks []proposed) error {
+// askAbout opens a review item for each refused op: a lock_conflict would change what a person locked, and a
+// planned_conflict clashes with a change planned for a later day.
+func (d *Discovery) askAbout(ctx context.Context, kind string, refused []proposed) error {
 	if d.review == nil {
 		return nil
 	}
-	for _, lc := range locks {
+	for _, lc := range refused {
 		target, _ := lc.op["target"].(string)
-		it := knowledge.Item{Kind: "lock_conflict", TargetID: target, Status: "open", Priority: 0.9,
+		it := knowledge.Item{Kind: kind, TargetID: target, Status: "open", Priority: 0.9,
 			Confidence: lc.confidence, Payload: map[string]any{"op": lc.op, "error": lc.err}}
 		if _, err := d.review.AddItem(ctx, it); err != nil {
 			return err
@@ -427,8 +428,17 @@ func (d *Discovery) apply(ctx context.Context, cs string, good []proposed, autho
 		return 0, "", err
 	}
 	bad := map[int]string{}
+	var clashes []proposed
 	for _, f := range failed {
 		bad[f.Index] = f.Err
+		if f.Code == "planned" {
+			c := good[f.Index]
+			c.err = f.Err
+			clashes = append(clashes, c)
+		}
+	}
+	if err := d.askAbout(ctx, "planned_conflict", clashes); err != nil {
+		return 0, "", err
 	}
 	for i := range good {
 		vals := store.Row{"status": "applied", "note": nil}

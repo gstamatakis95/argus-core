@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
@@ -52,15 +53,20 @@ var (
 
 // Store is the registry over the bitemporal store of one scope.
 type Store struct {
-	St *store.Store
+	St     *store.Store
+	states *stateCache
 }
 
-// NewStore wraps a kit store that was opened with the registry's tables.
+// NewStore wraps a kit store that was opened with the registry's tables. Registries over the same Open share the
+// ontologies they have read.
 func NewStore(st *store.Store) *Store {
-	return &Store{St: st}
+	kept := st.Shared("registry.states", func() any {
+		return newStateCache(config.Int("ONTOLOGY_CACHE_ELEMENTS", 100_000))
+	})
+	return &Store{St: st, states: kept.(*stateCache)}
 }
 
-// Tables lists the tables to open a kit store with.
+// Tables lists the tables to open a kit store with. Snapshots is not among them: it is derived from the log.
 func Tables() []*store.Table {
 	return []*store.Table{OpLog, ChangeSets, ChangeOps}
 }
@@ -71,46 +77,48 @@ func (s *Store) tboxLog(ctx context.Context, where expr.Expr) ([]store.Row, erro
 		Order: []expr.Order{expr.Asc("seq")}})
 }
 
-// Ontology folds the op log into an ontology. An empty version means the latest. Under a view the log is read up
-// to the viewed transaction time, and an element that was not valid at the viewed valid time counts as retired.
+// Ontology returns a version of the ontology, the latest when version is empty. Under a view it is what the log
+// said at the viewed transaction time, and an element that was not valid at the viewed valid time counts as
+// retired. The result is shared with other readers: Copy it before changing it.
 func (s *Store) Ontology(ctx context.Context, version string) (*Ontology, error) {
-	log, err := s.tboxLog(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	p := store.ViewOf(ctx)
-	vnow := bitemporal.Today()
-	if p != nil && p.ValidAt != "" {
-		vnow = p.ValidAt
-	}
-	o, found, err := foldLog(log, version, vnow)
-	if err != nil {
-		return nil, err
-	}
 	if version == "0.0.0" {
 		return New(), nil
 	}
-	if !found {
-		return nil, &KeyError{Key: "unknown ontology version " + version}
+	var p bitemporal.Point
+	if v := store.ViewOf(ctx); v != nil {
+		p = *v
 	}
-	if p != nil && p.ValidAt != "" {
-		retireAt(o, p.ValidAt)
+	vnow := p.ValidAt
+	if vnow == "" {
+		vnow = bitemporal.Today()
 	}
+	st, err := s.stateOf(store.WithView(ctx, bitemporal.Point{}), version, p.TxAt, vnow)
+	if err != nil {
+		return nil, err
+	}
+	if p.ValidAt == "" {
+		return st.o, nil
+	}
+	o := st.o.Copy()
+	retireAt(o, p.ValidAt)
 	return o, nil
 }
 
-// foldLog replays log rows up to the last op of a version (all when empty), skipping changes in the world that
-// had not happened yet at vnow.
+// foldLog is the definition of a version, which every faster way to read one must agree with (snapshots_test.go):
+// it replays log rows up to the last op of a version (all when empty), skipping changes in the world that
+// had not happened yet at vnow. Beside an op that names its day, what clashes with it or waits for it does not count.
 func foldLog(log []store.Row, version, vnow string) (*Ontology, bool, error) {
 	o := New()
 	found := version == "" || version == "0.0.0"
-	skipped := false
+	planned := false
 	for i, r := range log {
 		op := store.Map(r, "op")
-		if eff := str(op, "effective"); eff != "" && eff > vnow {
-			skipped = true
-		} else if _, err := o.Apply(op, store.Str(r, "author_kind")); err != nil && !skipped {
-			return nil, false, err
+		eff := str(op, "effective")
+		planned = planned || eff != ""
+		if eff <= vnow {
+			if _, err := o.Apply(op, store.Str(r, "author_kind")); err != nil && !planned {
+				return nil, false, err
+			}
 		}
 		v, err := ParseVersion(store.Str(r, "version"))
 		if err != nil {
@@ -164,7 +172,8 @@ type VersionInfo struct {
 
 // Versions lists every version in order.
 func (s *Store) Versions(ctx context.Context) ([]VersionInfo, error) {
-	log, err := s.tboxLog(ctx, nil)
+	log, err := s.St.Rows(ctx, OpLog, store.Query{Where: expr.Eq("layer", "tbox"), Order: []expr.Order{expr.Asc("seq")},
+		Cols: []string{"seq", "version", "changeset_id", "created_at"}})
 	if err != nil {
 		return nil, err
 	}
@@ -205,17 +214,45 @@ type applyRun struct {
 	failed    []Failed
 	rows      []store.Row
 	steps     []step
+	agenda    *agenda
+}
+
+// apply applies one op unless it is refused today or clashes with what is planned.
+func (r *applyRun) apply(op Op, kind string) (Op, error) {
+	inv, err := r.o.Apply(op, kind)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.agenda.admit(op, r.applied, kind); err != nil {
+		return nil, errors.Join(err, r.o.restore(inv))
+	}
+	r.applied = append(r.applied, op)
+	return inv, nil
 }
 
 // ApplyOps applies ops to the latest ontology in order. It returns the applied ops (with effective dates
 // normalised), the refused ones and the new version; nothing is written when no op applies.
 func (s *Store) ApplyOps(ctx context.Context, ops []Op, authorKind, author, changesetID string) (
+	applied []Op, failed []Failed, version string, err error) {
+	err = s.exclusive(ctx, func(ctx context.Context) error {
+		applied, failed, version, err = s.applyOps(ctx, ops, authorKind, author, changesetID)
+		return err
+	})
+	return applied, failed, version, err
+}
+
+// applyOps is ApplyOps for the one writer of the scope.
+func (s *Store) applyOps(ctx context.Context, ops []Op, authorKind, author, changesetID string) (
 	[]Op, []Failed, string, error) {
 	o, err := s.Ontology(ctx, "")
 	if err != nil {
 		return nil, nil, "", err
 	}
-	run := &applyRun{o: o, before: o.Copy()}
+	plan, err := s.agenda(ctx)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	run := &applyRun{o: o.Copy(), before: o, agenda: plan}
 	for i, op := range ops {
 		if err := run.one(i, op, authorKind, changesetID, author); err != nil {
 			return nil, nil, "", err
@@ -240,7 +277,7 @@ func (r *applyRun) one(i int, op Op, kind, changesetID, author string) error {
 		r.steps = append(r.steps, step{before: r.before, after: r.o.Copy()})
 		r.before = r.o.Copy()
 	}
-	inv, err := r.o.Apply(op, kind)
+	inv, err := r.apply(op, kind)
 	var oe *OpError
 	if errors.As(err, &oe) {
 		r.failed = append(r.failed, Failed{Index: i, Op: op, Err: err.Error(), Code: oe.Code})
@@ -249,7 +286,6 @@ func (r *applyRun) one(i int, op Op, kind, changesetID, author string) error {
 	if err != nil {
 		return err
 	}
-	r.applied = append(r.applied, op)
 	if eff := str(op, "effective"); eff != "" {
 		r.steps = append(r.steps, step{before: r.before, after: r.o.Copy(), effective: eff})
 		r.before = r.o.Copy()
@@ -282,7 +318,7 @@ func (s *Store) writeRun(ctx context.Context, run *applyRun, version, authorKind
 				return err
 			}
 		}
-		return nil
+		return s.writeSnapshot(ctx, len(run.rows))
 	})
 }
 
@@ -366,7 +402,16 @@ func fillIDs(ops []Op) {
 
 // Change applies ops at once as one change set (Python's human_ops for a person; the same flow for an agent or a
 // seed). The change set is accepted when any op applied, rejected otherwise; each op is recorded with its status.
-func (s *Store) Change(ctx context.Context, ops []Op, authorKind, author, rationale string) (*Result, error) {
+func (s *Store) Change(ctx context.Context, ops []Op, authorKind, author, rationale string) (res *Result, err error) {
+	err = s.exclusive(ctx, func(ctx context.Context) error {
+		res, err = s.change(ctx, ops, authorKind, author, rationale)
+		return err
+	})
+	return res, err
+}
+
+// change is Change for the one writer of the scope.
+func (s *Store) change(ctx context.Context, ops []Op, authorKind, author, rationale string) (*Result, error) {
 	base, err := s.Ontology(ctx, "")
 	if err != nil {
 		return nil, err
@@ -436,29 +481,40 @@ func (s *Store) DryRun(ctx context.Context, ops []Op, authorKind string) (*Resul
 		return nil, nil, err
 	}
 	fillIDs(ops)
-	sim := o.Copy()
+	plan, err := s.agenda(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	run := &applyRun{o: o.Copy(), agenda: plan}
 	res := &Result{Version: o.VersionString()}
 	for i, op := range ops {
-		_, err := sim.Apply(op, authorKind)
+		_, err := run.apply(op, authorKind)
 		var oe *OpError
 		switch {
 		case errors.As(err, &oe):
 			res.Failed = append(res.Failed, Failed{Index: i, Op: op, Err: err.Error(), Code: oe.Code})
 		case err != nil:
 			return nil, nil, err
-		default:
-			res.Applied = append(res.Applied, op)
 		}
 	}
-	if len(res.Applied) > 0 {
+	if res.Applied = run.applied; len(res.Applied) > 0 {
 		res.Version = VersionString(Bump(o.Version, BumpLevel(res.Applied)))
 	}
-	return res, sim, nil
+	return res, run.o, nil
 }
 
 // Revert undoes a change set by applying the inverses of its ops, newest first, as a new change set. Without
 // force it refuses when a later op touched the same elements, and returns those ops as conflicts.
-func (s *Store) Revert(ctx context.Context, csID, reviewer string, force bool) (*Result, error) {
+func (s *Store) Revert(ctx context.Context, csID, reviewer string, force bool) (res *Result, err error) {
+	err = s.exclusive(ctx, func(ctx context.Context) error {
+		res, err = s.revert(ctx, csID, reviewer, force)
+		return err
+	})
+	return res, err
+}
+
+// revert is Revert for the one writer of the scope.
+func (s *Store) revert(ctx context.Context, csID, reviewer string, force bool) (*Result, error) {
 	log, err := s.tboxLog(ctx, expr.Eq("changeset_id", csID))
 	if err != nil {
 		return nil, err

@@ -1,7 +1,7 @@
 // Deciding review items (review.decide_item): accept, reject, edit or defer. A fact item commits, rejects or
 // corrects the fact; a retype item moves the entity; a duplicate item merges or keeps apart; a contradiction item
 // retires the older fact or keeps both; a lock-conflict item applies the agent's op as a person's or remembers
-// that it was refused.
+// that it was refused, and so does a planned-conflict item.
 
 package review
 
@@ -84,8 +84,8 @@ func nullable(s string) any {
 // decideKind carries out a decision on an item of its kind.
 func (r *Review) decideKind(ctx context.Context, it knowledge.Item, action, reviewer, reason string, edit EditIn) (
 	map[string]any, error) {
-	if it.Kind == "lock_conflict" {
-		return r.decideLock(ctx, it, action, reviewer, reason)
+	if it.Kind == "lock_conflict" || it.Kind == "planned_conflict" {
+		return r.decideRefused(ctx, it, action, reviewer, reason)
 	}
 	if err := r.needGraph(); err != nil {
 		return nil, err
@@ -112,11 +112,15 @@ func (r *Review) decideKind(ctx context.Context, it knowledge.Item, action, revi
 	return r.decideFact(ctx, it, action, reviewer, reason, edit)
 }
 
-// decideLock answers an agent's proposal to change a locked element.
-func (r *Review) decideLock(ctx context.Context, it knowledge.Item, action, reviewer, reason string) (
+// decideRefused answers an agent's change that was refused, because of a lock or of a planned change. Accepting it
+// applies it as a person's edit, which fails while the planned change still stands in the way.
+func (r *Review) decideRefused(ctx context.Context, it knowledge.Item, action, reviewer, reason string) (
 	map[string]any, error) {
 	op, _ := it.Payload["op"].(map[string]any)
 	if action == "accept" {
+		if err := r.fitsPlans(ctx, it.Kind, op); err != nil {
+			return nil, err
+		}
 		return r.HumanOps(ctx, []registry.Op{op}, reviewer, "accepted lock override proposal")
 	}
 	if err := r.needSchema(); err != nil {
@@ -132,6 +136,21 @@ func (r *Review) decideLock(ctx context.Context, it knowledge.Item, action, revi
 	_, err = r.AddRule(ctx, "rejected_op", map[string]any{"signature": OpSignature(op, o), "reason": reason},
 		reviewer, "review")
 	return map[string]any{}, err
+}
+
+// fitsPlans is the error an op of a planned_conflict item would still be refused with.
+func (r *Review) fitsPlans(ctx context.Context, kind string, op registry.Op) error {
+	if kind != "planned_conflict" {
+		return nil
+	}
+	if err := r.needSchema(); err != nil {
+		return err
+	}
+	_, failed, err := r.schema.DryRun(ctx, []registry.Op{op})
+	if err != nil || len(failed) == 0 {
+		return err
+	}
+	return invalid("%s", failed[0].Err)
 }
 
 // decideFact accepts, rejects or corrects the fact an item is about.
