@@ -215,7 +215,10 @@ func (a *Active) patterns(v *view, pool []FactRow, pNow, pBox []float64) []any {
 		if gi, gj := gain(out[i]), gain(out[j]); gi != gj {
 			return gi > gj
 		}
-		return math.Abs(out[i]["effect"].(float64)) > math.Abs(out[j]["effect"].(float64))
+		if ei, ej := math.Abs(out[i]["effect"].(float64)), math.Abs(out[j]["effect"].(float64)); ei != ej {
+			return ei > ej
+		}
+		return out[i]["key"].(string) < out[j]["key"].(string)
 	})
 	res := []any{}
 	for _, p := range out[:min(12, len(out))] {
