@@ -41,7 +41,7 @@ git clone https://github.com/gstamatakis95/argus-core && cd argus-core
 docker compose up -d            # Postgres, then the sample data: http://localhost:8080 after half a minute
 ```
 
-With Go 1.26 or newer you need nothing else. This keeps everything in memory, until you stop it:
+With Go 1.26.12 or newer you need nothing else. This keeps everything in memory, until you stop it:
 
 ```bash
 ARGUS_DATABASE_URL=memory:// go run ./cmd/argus demo     # http://localhost:8080
