@@ -16,7 +16,11 @@ make bench ALGO="discovery=:min_docs=3,min_pairs=4,dedupe=:typos=false"
 
 `make bench` scores your choice next to the standard algorithms, or several choices next to each other. See [Comparing algorithms](../benchmarks/README.md#comparing-algorithms).
 
-A name or a parameter that does not exist is refused at the start, with the list of those that do.
+A name or a parameter that does not exist is refused at the start, with the list of those that do. So is a parameter set twice, and a value the algorithm cannot work with. In `review_order`, `learn_scale` must be above 0, `impact_floor` between 0 and 1, and the others at least 0.
+
+Parameters without a name in `ARGUS_ALGORITHMS` must fit the algorithm that runs when no name is given: the standard one, or the one `ARGUS_BACKEND`, `ARGUS_CONTRADICTION` or `ARGUS_SUMMARIES` picks. So write `reader=model:readings=3`, not `reader=:readings=3`, unless `ARGUS_BACKEND` is `model`.
+
+Put text in double quotes when it holds a comma, a colon or an equals sign, or when it would read as a number, `true` or `false`: `word="a,b"`.
 
 You can also choose per namespace, or for one request, in the [settings](configuration.md):
 

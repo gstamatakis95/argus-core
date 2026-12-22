@@ -23,6 +23,17 @@ type Choices map[string]Spec
 
 // Check reports every stage, algorithm and parameter in the choices that does not exist, joined.
 func (c Choices) Check() error {
+	return c.each(func(s listed, _ string, spec Spec) error { return s.check(spec) })
+}
+
+// CheckAlone is Check for choices that no other settings layer completes. Parameters without an algorithm's name must
+// fit the one that then runs: the one older names for the stage, or else the standard one.
+func (c Choices) CheckAlone(older map[string]string) error {
+	return c.each(func(s listed, stage string, spec Spec) error { return s.checkAlone(spec, older[stage]) })
+}
+
+// each runs a check on every stage's spec and joins the errors, with one for every stage that does not exist.
+func (c Choices) each(check func(s listed, stage string, spec Spec) error) error {
 	var errs []error
 	for _, stage := range slices.Sorted(maps.Keys(c)) {
 		catalogueMu.RLock()
@@ -32,7 +43,7 @@ func (c Choices) Check() error {
 			errs = append(errs, fmt.Errorf("unknown stage %q (known: %s)", stage, strings.Join(Stages(), ", ")))
 			continue
 		}
-		errs = append(errs, s.check(c[stage]))
+		errs = append(errs, check(s, stage, c[stage]))
 	}
 	return errors.Join(errs...)
 }
@@ -55,9 +66,10 @@ func (c Choices) String() string {
 	return strings.Join(out, ",")
 }
 
-// wordOf writes a parameter value.
+// wordOf writes a parameter value so that valueOf reads the same back. Text that would read as something else, or that
+// holds a separator, is put in quotes.
 func wordOf(v any) string {
-	if s, ok := v.(string); ok {
+	if s, ok := v.(string); ok && valueOf(s) == any(s) && !strings.ContainsAny(s, `,:="`) && strings.TrimSpace(s) == s {
 		return s
 	}
 	b, err := json.Marshal(v)
@@ -69,11 +81,12 @@ func wordOf(v any) string {
 
 // Parse reads choices such as "reader=heuristic,resolution=weighted:merge_name=0.9,suggest=0.5" and checks them. The
 // parameters follow the algorithm after a colon, and "resolution=:merge_name=0.9" sets one on the standard algorithm.
+// A value in JSON quotes is text whatever it holds, as in word="a,b".
 func Parse(text string) (Choices, error) {
 	out := Choices{}
 	stages := Stages()
 	last := ""
-	for part := range strings.SplitSeq(text, ",") {
+	for _, part := range parts(text) {
 		part = strings.TrimSpace(part)
 		if part == "" {
 			continue
@@ -99,12 +112,46 @@ func Parse(text string) (Choices, error) {
 		if last == "" {
 			return nil, fmt.Errorf("algorithms: unknown stage %q (known: %s)", key, strings.Join(stages, ", "))
 		}
+		for k := range out[last].Params {
+			if strings.EqualFold(k, key) {
+				return nil, fmt.Errorf("algorithms: parameter %s of %s is set twice", key, last)
+			}
+		}
 		out[last].Params[key] = valueOf(val)
 	}
 	return out, out.Check()
 }
 
-// valueOf reads a parameter value: a number, true, false or else the text itself.
+// parts splits choices at the commas, apart from those inside a value written as JSON text, a list or an object.
+func parts(text string) []string {
+	var out []string
+	from := 0
+	for i := 0; i < len(text); i++ {
+		switch text[i] {
+		case '=':
+			i += jsonLen(text[i+1:])
+		case ',':
+			out = append(out, text[from:i])
+			from = i + 1
+		}
+	}
+	return append(out, text[from:])
+}
+
+// jsonLen is the length of the JSON text, list or object that s starts with, 0 when it starts with none.
+func jsonLen(s string) int {
+	if s == "" || !strings.ContainsRune(`"[{`, rune(s[0])) {
+		return 0
+	}
+	d := json.NewDecoder(strings.NewReader(s))
+	var v any
+	if d.Decode(&v) != nil {
+		return 0
+	}
+	return int(d.InputOffset())
+}
+
+// valueOf reads a parameter value: a number, true, false, text in quotes or else the text itself.
 func valueOf(s string) any {
 	var v any
 	if err := json.Unmarshal([]byte(s), &v); err != nil || v == nil {

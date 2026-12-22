@@ -28,6 +28,13 @@ type Info struct {
 type listed interface {
 	infos() []Info
 	check(Spec) error
+	checkAlone(spec Spec, older string) error
+}
+
+// Checked is implemented by a parameter struct that can tell values it cannot work with. They are refused wherever
+// parameters are read, so also when the settings are saved and at the start.
+type Checked interface {
+	Check() error
 }
 
 var (
@@ -65,7 +72,8 @@ func NewStage[D, A any](name, standard string) *Stage[D, A] {
 }
 
 // Register adds an algorithm to a stage. C is a struct with the algorithm's parameters: the json tags are their
-// names and defaults holds their values. Registering a name twice panics.
+// names and defaults holds their values. When C is Checked, values it refuses are an error. Registering a name twice
+// panics.
 func Register[D, A, C any](s *Stage[D, A], name, doc string, defaults C, build func(D, C) (A, error)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -77,7 +85,13 @@ func Register[D, A, C any](s *Stage[D, A], name, doc string, defaults C, build f
 		if err := fill(&c, under, false); err != nil {
 			return c, err
 		}
-		return c, fill(&c, over, true)
+		if err := fill(&c, over, true); err != nil {
+			return c, err
+		}
+		if v, ok := any(c).(Checked); ok {
+			return c, v.Check()
+		}
+		return c, nil
 	}
 	s.by[name] = entry[D, A]{doc: doc, defaults: defaults,
 		build: func(d D, under, over map[string]any) (A, error) {
@@ -166,6 +180,21 @@ func (s *Stage[D, A]) check(spec Spec) error {
 		}
 	}
 	return first
+}
+
+// checkAlone is check for a spec that no other layer adds a name to. Without a name its parameters must fit the
+// algorithm an older setting picks, or the standard one when that setting is empty or names none of the stage's.
+func (s *Stage[D, A]) checkAlone(spec Spec, older string) error {
+	if spec.Name == "" {
+		if _, err := s.find(older); err == nil {
+			spec.Name = older
+		}
+	}
+	e, err := s.find(spec.Name)
+	if err != nil {
+		return err
+	}
+	return e.check(spec.Params)
 }
 
 // infos lists the stage's algorithms, the standard one first and the others by name.
