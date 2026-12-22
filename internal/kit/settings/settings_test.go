@@ -11,10 +11,10 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/ports/llm"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // fixed returns a source that always answers st.
@@ -97,7 +97,7 @@ func TestLLMFreeNamespace(t *testing.T) {
 	if off := StepsOff(st, Steps()); len(off) != len(Steps()) || len(off) == 0 {
 		t.Fatalf("steps off %v of %v", off, Steps())
 	}
-	call := &llm.Call{Context: &llmv1.CallContext{Step: "extract"}}
+	call := &llmgateway.Call{Context: &gatewayv1.CallContext{Step: "extract"}}
 	if err := (Guard{}).BeforeRequest(ctx, call); !errors.Is(err, ErrLLMOff) {
 		t.Fatalf("guard let a call through: %v", err)
 	}
@@ -112,16 +112,16 @@ func TestLLMFreeNamespace(t *testing.T) {
 func TestScopeModelsFeedLLM(t *testing.T) {
 	prev := Current()
 	defer Install(prev)
-	defer llm.SetScopeModels(nil)
+	defer llmgateway.SetScopeModels(nil)
 	Install(&Resolver{Namespace: fixed(&settingsv1.Settings{Llm: &settingsv1.LLM{Models: &commonv1.Models{
 		All: &commonv1.ModelSpec{Effort: "low"}, Steps: map[string]*commonv1.ModelSpec{"curate": {Model: "m-ns"}}}}})})
 	InstallLLM()
 	ctx := context.Background()
-	got := llm.Resolve(ctx, "curate", nil)
+	got := llmgateway.Resolve(ctx, "curate", nil)
 	if got.GetModel() != "m-ns" || got.GetEffort() != "low" {
 		t.Fatalf("namespace models ignored: %v", got)
 	}
-	got = llm.Resolve(ctx, "curate", &commonv1.Models{All: &commonv1.ModelSpec{Model: "m-req"}})
+	got = llmgateway.Resolve(ctx, "curate", &commonv1.Models{All: &commonv1.ModelSpec{Model: "m-req"}})
 	if got.GetModel() != "m-req" {
 		t.Fatalf("request model lost: %v", got)
 	}
@@ -150,14 +150,14 @@ func TestGuardGivesNamespaceBudget(t *testing.T) {
 	prev := Current()
 	defer Install(prev)
 	Install(&Resolver{Namespace: fixed(&settingsv1.Settings{Llm: &settingsv1.LLM{BudgetUsd: proto.Float64(2.5)}})})
-	call := &llm.Call{}
+	call := &llmgateway.Call{}
 	if err := (Guard{}).BeforeRequest(context.Background(), call); err != nil {
 		t.Fatal(err)
 	}
 	if call.Context.GetBudgetUsd() != 2.5 {
 		t.Fatalf("budget %v, want 2.5", call.Context.GetBudgetUsd())
 	}
-	own := &llm.Call{Context: &llmv1.CallContext{BudgetUsd: 1}}
+	own := &llmgateway.Call{Context: &gatewayv1.CallContext{BudgetUsd: 1}}
 	_ = (Guard{}).BeforeRequest(context.Background(), own)
 	if own.Context.GetBudgetUsd() != 1 {
 		t.Fatal("the call's own budget was replaced")

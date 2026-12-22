@@ -45,7 +45,7 @@ type Run struct {
 }
 
 // Extractor reads facts out of stored documents: discovery proposes classes and properties, population extracts
-// facts with the ontology as it is. Both take the request's models (resolved with llm.Resolve on their side).
+// facts with the ontology as it is. Both take the request's models (resolved with llmgateway.Resolve on their side).
 type Extractor interface {
 	// HasOntology tells whether there is any active class to read with.
 	HasOntology(ctx context.Context) (bool, error)

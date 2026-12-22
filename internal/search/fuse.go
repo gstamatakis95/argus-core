@@ -10,9 +10,9 @@ import (
 	"sort"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
-	"github.com/gstamatakis95/argus-core/ports/llm"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // RRFK is the constant of reciprocal rank fusion.
@@ -147,7 +147,7 @@ func boost(e *Explain, name string, f float64) {
 
 // CrossEncode asks the LLM domain to decide which of the first candidates answers the query best and moves it
 // to the top; with the rerank step off or no decider, the order stays.
-func CrossEncode(ctx context.Context, d llm.Decider, models *commonv1.Models, query string, in []Fused,
+func CrossEncode(ctx context.Context, d llmgateway.Decider, models *commonv1.Models, query string, in []Fused,
 	label func(id string) string) []Fused {
 	if d == nil || len(in) < 2 || !kset.LLMOn(ctx, "rerank") {
 		return in
@@ -161,9 +161,10 @@ func CrossEncode(ctx context.Context, d llm.Decider, models *commonv1.Models, qu
 	for i := 0; i < n; i++ {
 		help[in[i].ID] = label(in[i].ID)
 	}
-	resp, err := d.Decide(ctx, &llmv1.DecideRequest{Context: &llmv1.CallContext{Step: "rerank"},
-		Model: llm.Resolve(ctx, "rerank", models), Question: "Which result answers the query best? Query: " + query,
-		Options: opts, Input: query, OptionsHelp: help})
+	resp, err := d.Decide(ctx, &gatewayv1.DecideRequest{Context: &gatewayv1.CallContext{Step: "rerank"},
+		Model:    llmgateway.Resolve(ctx, "rerank", models),
+		Question: "Which result answers the query best? Query: " + query,
+		Options:  opts, Input: query, OptionsHelp: help})
 	if err != nil {
 		return in
 	}

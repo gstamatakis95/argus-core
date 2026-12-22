@@ -12,7 +12,7 @@ import (
 
 	"google.golang.org/protobuf/types/known/structpb"
 
-	llmv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llm/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 )
 
 // fakeGen answers by the first key found in the system prompt.
@@ -20,11 +20,11 @@ type fakeGen struct {
 	mu      sync.Mutex
 	answers map[string]any
 	stop    string
-	calls   []*llmv1.GenerateRequest
+	calls   []*gatewayv1.GenerateRequest
 }
 
 // Generate records the request and answers it.
-func (g *fakeGen) Generate(_ context.Context, req *llmv1.GenerateRequest) (*llmv1.GenerateResponse, error) {
+func (g *fakeGen) Generate(_ context.Context, req *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.calls = append(g.calls, req)
@@ -34,15 +34,15 @@ func (g *fakeGen) Generate(_ context.Context, req *llmv1.GenerateRequest) (*llmv
 			var m map[string]any
 			_ = json.Unmarshal(b, &m)
 			st, _ := structpb.NewStruct(m)
-			return &llmv1.GenerateResponse{Structured: st, StopReason: g.stop,
-				Usage: &llmv1.Usage{InputTokens: 1000, OutputTokens: 200}}, nil
+			return &gatewayv1.GenerateResponse{Structured: st, StopReason: g.stop,
+				Usage: &gatewayv1.Usage{InputTokens: 1000, OutputTokens: 200}}, nil
 		}
 	}
-	return &llmv1.GenerateResponse{StopReason: "end_turn"}, nil
+	return &gatewayv1.GenerateResponse{StopReason: "end_turn"}, nil
 }
 
 // userText is the user message of a request.
-func userText(r *llmv1.GenerateRequest) string {
+func userText(r *gatewayv1.GenerateRequest) string {
 	return r.GetMessages()[0].GetContent()[0].GetText()
 }
 
@@ -261,7 +261,7 @@ func TestModelWithValidTimeOff(t *testing.T) {
 }
 
 // factSchema is the schema of one fact in a request's answer schema.
-func factSchema(c *llmv1.GenerateRequest) map[string]any {
+func factSchema(c *gatewayv1.GenerateRequest) map[string]any {
 	props := c.GetOutputSchema().AsMap()["properties"].(map[string]any)
 	return props["facts"].(map[string]any)["items"].(map[string]any)
 }

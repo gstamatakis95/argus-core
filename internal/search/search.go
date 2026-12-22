@@ -23,7 +23,7 @@ import (
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
-	"github.com/gstamatakis95/argus-core/ports/llm"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
@@ -45,8 +45,8 @@ type Options struct {
 	Sources   Sources
 	Index     Index
 	DB        db.DB
-	Embed     llm.Embedder
-	Decide    llm.Decider
+	Embed     llmgateway.Embedder
+	Decide    llmgateway.Decider
 	Graph     func(*store.Store) Graph
 }
 
