@@ -45,8 +45,7 @@ type Service struct {
 	// Returned, when set, is told of documents that are there again after Gone was told of them.
 	Returned func(ctx context.Context, docIDs []string) error
 
-	following sync.Map // the lock of each scope's Follow, and of its Learn
-	learning  sync.Map
+	learning sync.Map // the lock of each scope's Learn
 }
 
 var _ extractionv1connect.ExtractionServiceHandler = (*Service)(nil)
@@ -182,7 +181,7 @@ func readerName(name string) string {
 }
 
 // Run records and runs one discovery or population run and returns its row. A run that fails is recorded as
-// failed with its error, and only a store failure is returned as an error.
+// failed with its error, one that was cancelled stays cancelled, and only a store failure is returned as an error.
 func (s *Service) Run(ctx context.Context, sc *commonv1.Scope, kind string, docIDs []string, p *RunParams) (
 	store.Row, error) {
 	if kind != "discovery" && kind != "population" {
@@ -210,22 +209,39 @@ func (s *Service) Run(ctx context.Context, sc *commonv1.Scope, kind string, docI
 	if err != nil {
 		return nil, err
 	}
-	if _, err := b.st.Update(ctx, Runs, expr.Eq("id", id), "", store.Row{"status": "running"}); err != nil {
+	if _, err := b.st.Update(ctx, Runs, expr.And(expr.Eq("id", id), expr.Eq("status", "queued")), "",
+		store.Row{"status": "running"}); err != nil {
 		return nil, err
 	}
 	start := time.Now()
 	rctx, end := telemetry.Span(ctx, "argus.run", kind, map[string]string{"kind": kind, "run_id": id})
-	stats, runErr := s.execute(rctx, b, kind, docIDs, id, p)
+	stats, runErr := s.execute(withCancel(rctx, stillWanted(b, id)), b, kind, docIDs, id, p)
 	end(runErr)
 	report(kind, start, stats, runErr)
 	vals := store.Row{"status": "done", "stats": stats, "finished_at": store.Now()}
 	if runErr != nil {
 		vals = store.Row{"status": "failed", "error": runErr.Error(), "finished_at": store.Now()}
 	}
-	if _, err := b.st.Update(ctx, Runs, expr.Eq("id", id), "", vals); err != nil {
+	ctx = context.WithoutCancel(ctx)
+	if _, err := b.st.Update(ctx, Runs, expr.And(expr.Eq("id", id), expr.Eq("status", "running")), "",
+		vals); err != nil {
 		return nil, err
 	}
 	return b.st.Get(ctx, Runs, id)
+}
+
+// stillWanted is the check a run makes between documents: it ends when its row was cancelled.
+func stillWanted(b *bound, id string) func(ctx context.Context) error {
+	return func(ctx context.Context) error {
+		r, err := b.st.Get(ctx, Runs, id)
+		if err != nil {
+			return err
+		}
+		if store.Str(r, "status") == "cancelled" {
+			return errCancelled
+		}
+		return nil
+	}
 }
 
 // execute runs one run's work.
@@ -248,6 +264,9 @@ func (s *Service) execute(ctx context.Context, b *bound, kind string, docIDs []s
 	u := be.Usage()
 	stats["usage"] = map[string]any{"calls": u.Calls, "input_tokens": u.InputTokens, "output_tokens": u.OutputTokens,
 		"cost_usd": u.CostUSD, "cache_hits": u.CacheHits}
+	if m, ok := be.(*Model); ok {
+		m.tell(stats)
+	}
 	return stats, nil
 }
 
@@ -274,6 +293,16 @@ func (s *Service) discover(ctx context.Context, b *bound, be Backend, docIDs []s
 	return out, nil
 }
 
+// unmapped replaces what is kept of the documents that were read by what the ontology could not take this time.
+func (b *bound) unmapped(ctx context.Context, docIDs []string, rows []store.Row) error {
+	return b.st.InTx(ctx, func(ctx context.Context) error {
+		if _, err := b.st.Delete(ctx, Unmapped, expr.In("doc_id", docIDs...)); err != nil || len(rows) == 0 {
+			return err
+		}
+		return b.st.InsertMany(ctx, Unmapped, rows)
+	})
+}
+
 // populate runs population, records what it could not map and runs the knowledge passes after it.
 func (s *Service) populate(ctx context.Context, b *bound, be Backend, docIDs []string, runID string, p *RunParams,
 	gated bool) (map[string]any, error) {
@@ -291,10 +320,8 @@ func (s *Service) populate(ctx context.Context, b *bound, be Backend, docIDs []s
 	if err != nil {
 		return nil, err
 	}
-	if rows := pop.Unmapped(); len(rows) > 0 {
-		if err := b.st.InsertMany(ctx, Unmapped, rows); err != nil {
-			return nil, err
-		}
+	if err := b.unmapped(ctx, docIDs, pop.Unmapped()); err != nil {
+		return nil, err
 	}
 	kn, err := b.k.AfterPopulation(ctx, p.Models)
 	if err != nil {

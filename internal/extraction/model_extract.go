@@ -20,6 +20,9 @@ var (
 	tInteger = map[string]any{"type": "integer"}
 )
 
+// statuses are the ways a text can put a fact.
+var statuses = []string{"asserted", "negated", "hypothetical", "requested"}
+
 // tEnum is a string schema with fixed values.
 func tEnum(vals ...string) map[string]any {
 	return map[string]any{"type": "string", "enum": strsAny(vals)}
@@ -41,7 +44,7 @@ func extractSchema(timed bool) map[string]any {
 	fact := map[string]any{"subject": tString, "subject_type": tString, "predicate": tString, "object": tString,
 		"object_type": tString, "value": tString,
 		"datatype": tEnum("", "string", "integer", "number", "money", "date", "boolean"),
-		"status":   tEnum("asserted", "negated", "hypothetical", "requested"), "quote": tString, "speaker": tString,
+		"status":   tEnum(statuses...), "quote": tString, "speaker": tString,
 		"confidence": tNumber}
 	if timed {
 		fact["valid_from"], fact["valid_to"], fact["time_phrase"] = tString, tString, tString
@@ -238,6 +241,7 @@ func (b *Model) Extract(ctx context.Context, ch Chunk, s *SchemaView, docCtx map
 	}
 	out := &Extraction{}
 	if data == nil {
+		out.Failed = true
 		return out, nil
 	}
 	b.mentions(ch, data, out)
@@ -316,7 +320,8 @@ func (b *Model) mentions(ch Chunk, data map[string]any, out *Extraction) {
 	}
 }
 
-// rawFact reads one fact of the answer, nil when its quote is not in the chunk or it says nothing.
+// rawFact reads one fact of the answer, nil when its quote is not in the chunk, it says nothing or its status is none
+// that exists.
 func (b *Model) rawFact(ch Chunk, f map[string]any) *RawFact {
 	quote := pyStrip(gstr(f, "quote"))
 	pos := -1
@@ -330,9 +335,10 @@ func (b *Model) rawFact(ch Chunk, f map[string]any) *RawFact {
 	if obj == "" && val == "" {
 		return nil
 	}
-	status := gstr(f, "status")
-	if status == "" {
-		status = "asserted"
+	status := firstNonEmpty(strings.ToLower(pyStrip(gstr(f, "status"))), "asserted")
+	if !contains(statuses, status) {
+		b.failed("extract", "unknown_status")
+		return nil
 	}
 	rf := &RawFact{Subject: pyStrip(gstr(f, "subject")), SubjectType: strings.ToLower(gstr(f, "subject_type")),
 		Predicate: strings.ToLower(pyStrip(gstr(f, "predicate"))), ObjectType: strings.ToLower(gstr(f, "object_type")),

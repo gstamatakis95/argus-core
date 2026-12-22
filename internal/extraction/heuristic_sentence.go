@@ -26,10 +26,11 @@ type lit struct {
 	end         int
 }
 
-// sent is the state of one sentence's reading.
+// sent is the state of one sentence's reading: s is what the patterns read, with plain apostrophes, and raw is the
+// sentence as written.
 type sent struct {
 	r        *reader
-	s        string
+	s, raw   string
 	off      int
 	speaker  string
 	values   []knowledge.Literal
@@ -45,7 +46,9 @@ func (r *reader) sentence(s string, off int, speaker, role string) {
 	if r.hint(s, off) {
 		return
 	}
-	st := &sent{r: r, s: s, off: off, speaker: speaker, values: findValues(s), usedVals: map[int]bool{},
+	raw := s
+	s = straight(s)
+	st := &sent{r: r, s: s, raw: raw, off: off, speaker: speaker, values: findValues(s), usedVals: map[int]bool{},
 		dead: map[int]bool{}}
 	st.names()
 	st.pronoun(role)
@@ -228,7 +231,7 @@ func (st *sent) valueAt(p int) *lit {
 	for i, v := range st.values {
 		if v.Start == p {
 			st.usedVals[i] = true
-			return &lit{sl(st.s, v.Start, v.End), v.Datatype, v.End}
+			return &lit{sl(st.raw, v.Start, v.End), v.Datatype, v.End}
 		}
 	}
 	m := literalRx.match(from(st.s, p))
@@ -240,12 +243,12 @@ func (st *sent) valueAt(p int) *lit {
 			st.dead[i] = true
 		}
 	}
-	return &lit{m.group(1), "", p + m.end()}
+	return &lit{sl(st.raw, p, p+m.end()), "", p + m.end()}
 }
 
 // fact records one fact of the sentence.
 func (st *sent) fact(subj *ent, pred string, obj *ent, val *lit, conf float64) {
-	f := &RawFact{Subject: subj.text, SubjectType: subj.typ, Predicate: pred, Status: st.status, Quote: st.s,
+	f := &RawFact{Subject: subj.text, SubjectType: subj.typ, Predicate: pred, Status: st.status, Quote: st.raw,
 		Start: st.off, End: st.off + rlen(st.s), Speaker: st.speaker, Confidence: conf}
 	if subj.pron {
 		f.Confidence = conf - 0.15
@@ -323,7 +326,7 @@ func (st *sent) verbAttributes(live []*ent) {
 			pred = cleanConnector(sl(s, subj.ae, v.Start))
 		}
 		if fn := unit == nil && numeric && function[pred]; pred != "" && !fn {
-			st.fact(subj, pred, nil, &lit{sl(s, v.Start, v.End), v.Datatype, v.End}, 0.8)
+			st.fact(subj, pred, nil, &lit{sl(st.raw, v.Start, v.End), v.Datatype, v.End}, 0.8)
 		}
 	}
 }
