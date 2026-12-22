@@ -51,6 +51,15 @@ func keptEnd(a store.Row) string {
 	return ""
 }
 
+// ownEnd is the end a fact has apart from the values after it, empty when it has none. Unlike keptEnd it also takes an
+// end whose source was not recorded.
+func ownEnd(a store.Row) string {
+	if endSource(a) == endNext {
+		return keptEnd(a)
+	}
+	return store.Str(a, "valid_to")
+}
+
 // derivedEnd tells whether a fact's end follows from its timeline. A fact written before sources were recorded has
 // such an end when another value starts (or started) on that day.
 func derivedEnd(a store.Row, starts map[string]bool) bool {
@@ -74,20 +83,23 @@ func statusAt(validTo string) string {
 
 // place finds where an asserted value of a single-valued property that a person decided on fits: it ends the values
 // that held when it starts and returns the fact's own end, at the start of the next value, with its features. A value
-// that starts later is left alone. An undated fact holds from today, as far as the others are concerned.
+// that starts later is left alone. An undated fact holds from today, as far as the others are concerned, and one that
+// is over and has no known start leaves them all as they are.
 func (k *Knowledge) place(ctx context.Context, a store.Row) (string, map[string]any, error) {
+	from, vt := store.Str(a, "valid_from"), store.Str(a, "valid_to")
+	if from == "" && statusAt(vt) == "superseded" {
+		return vt, copyMap(store.Map(a, "features")), nil
+	}
 	others, err := k.rows(ctx, Assertions, expr.And(expr.Eq("subject_id", a["subject_id"]),
 		expr.Eq("property_id", a["property_id"]), expr.Eq("assertion_status", "asserted"),
-		expr.In("status", "committed", "superseded")))
+		expr.In("status", "committed", "superseded"), expr.Ne("id", store.Str(a, "id"))))
 	if err != nil {
 		return "", nil, err
 	}
-	from, vt := store.Str(a, "valid_from"), store.Str(a, "valid_to")
 	end, was := firstNonEmpty(from, store.Now()[:10]), vt
 	for _, o := range others {
 		of, ot := store.Str(o, "valid_from"), store.Str(o, "valid_to")
 		switch {
-		case store.Str(o, "id") == store.Str(a, "id"):
 		case of > end:
 			if from != "" && (vt == "" || of < vt) {
 				vt = of

@@ -36,7 +36,7 @@ September October November December USD EUR GBP Summary Details Notes Terms`)
 who the a an our their your this these those it they we you i not no new old current same other more most very also
 just still only all some any each every than then so if as us me my its his her into over under after before
 between during`)
-	aux        = set("is are was were be been being am has have had do does did will 's")
+	aux        = knowledge.AuxWords
 	neg        = set("not never neither nor")
 	modal      = set("might may could would should can")
 	adv        = set("currently now also just really still already actually recently probably definitely")
@@ -74,7 +74,6 @@ between during`)
 	noLongerRx = compile(`\bno longer\b`, regexp2.None)
 	nonWordRx  = compile(`[^a-z0-9 ]`, regexp2.None)
 	trailDetRx = compile(`\b(?:the|our|a|an|their|your|his|her)((?: [a-z]+){0,3})\s*$`, regexp2.None)
-	predTokRx  = compile(`[a-z0-9]+`, regexp2.None)
 	introTmpl  = `(?:this is|I am|I'm) %s (?:from|with|at) (` + namePat + `)`
 	hedgePat   = `,?\s*\b(if I remember correctly|if I(?: am|'m) not mistaken|if memory serves|as far as I know|` +
 		`as far as I can tell|I think|I believe|I guess)\b`
@@ -83,32 +82,9 @@ between during`)
 	syn2Pat = `\b(?:An?|The) ([a-z]+(?: [a-z]+){0,2}) is also known as (?:an? )?([a-z]+(?: [a-z]+){0,2})\.`
 )
 
-// stem is the heuristic stemmer of predicate words.
-func stem(w string) string {
-	if len(w) > 4 && strings.HasSuffix(w, "ies") {
-		return w[:len(w)-3] + "y"
-	}
-	for _, suf := range []string{"ing", "ed", "es", "s"} {
-		if strings.HasSuffix(w, suf) && len(w)-len(suf) >= 3 {
-			w = w[:len(w)-len(suf)]
-			break
-		}
-	}
-	if strings.HasSuffix(w, "e") && len(w) > 3 {
-		return w[:len(w)-1]
-	}
-	return w
-}
-
 // PredKey is the normalisation key of predicate surface forms ("moved to", "moves to" and "move to" agree).
 func PredKey(label string) string {
-	var out []string
-	for _, m := range predTokRx.finditer(strings.ToLower(label)) {
-		if t := m.text(); !aux[t] {
-			out = append(out, stem(t))
-		}
-	}
-	return strings.Join(out, " ")
+	return knowledge.PredKey(label)
 }
 
 // cleanConnector turns the words between two entities into a predicate, empty when they are not one.

@@ -192,8 +192,15 @@ func (r *Review) tellProposal(ctx context.Context, o *registry.Ontology, ops []r
 
 // ProposalsList lists the proposals in a state (every state when empty), newest first, at most 200.
 func (r *Review) ProposalsList(ctx context.Context, state string) ([]store.Row, error) {
+	if err := r.reopen(ctx, Proposals); err != nil {
+		return nil, err
+	}
 	var where expr.Expr
-	if state != "" {
+	switch state {
+	case "":
+	case "open":
+		where = expr.In("status", "open", deciding)
+	default:
 		where = expr.Eq("status", state)
 	}
 	rows, err := r.rows(ctx, Proposals, where)
@@ -201,7 +208,19 @@ func (r *Review) ProposalsList(ctx context.Context, state string) ([]store.Row, 
 		return nil, err
 	}
 	slices.Reverse(rows)
-	return rows[:min(200, len(rows))], nil
+	return shownAll(rows[:min(200, len(rows))]), nil
+}
+
+// Proposal reads one proposal, nil when there is none.
+func (r *Review) Proposal(ctx context.Context, id string) (store.Row, error) {
+	if err := r.reopen(ctx, Proposals); err != nil {
+		return nil, err
+	}
+	p, err := r.st.Get(ctx, Proposals, id)
+	if err != nil || p == nil {
+		return nil, err
+	}
+	return shown(p), nil
 }
 
 // castVote puts a vote among the others of an open proposal and returns the proposal as it was. Votes on one
@@ -269,6 +288,9 @@ func (r *Review) Vote(ctx context.Context, pid, vote, actor string) (store.Row, 
 // DecideProposal applies, declines or withdraws an open proposal. Only its author may withdraw it. Applying it
 // fails when none of its ops apply any more.
 func (r *Review) DecideProposal(ctx context.Context, pid, action, note, actor string) (store.Row, error) {
+	if err := r.reopen(ctx, Proposals); err != nil {
+		return nil, err
+	}
 	p, err := r.st.Get(ctx, Proposals, pid)
 	if err != nil {
 		return nil, err
@@ -277,7 +299,7 @@ func (r *Review) DecideProposal(ctx context.Context, pid, action, note, actor st
 		return nil, notFound(pid)
 	}
 	if s := store.Str(p, "status"); s != "open" {
-		return nil, invalid("this proposal is already %s", s)
+		return nil, takenError("this proposal", s)
 	}
 	if actor, err = r.teamName(ctx, actor); err != nil {
 		return nil, err
@@ -292,7 +314,7 @@ func (r *Review) DecideProposal(ctx context.Context, pid, action, note, actor st
 	return nil, invalid("unknown action %s", action)
 }
 
-// claimProposal gives an open proposal its final status, unless someone else decided it first. It returns what it set.
+// claimProposal gives an open proposal its next status, unless someone else decided it first. It returns what it set.
 func (r *Review) claimProposal(ctx context.Context, p store.Row, status, note, actor string) (store.Row, error) {
 	vals := store.Row{"status": status, "decided_by": actor, "decided_at": store.Now(), "decision_note": note}
 	won, err := r.claim(ctx, Proposals, p, vals)
@@ -303,14 +325,14 @@ func (r *Review) claimProposal(ctx context.Context, p store.Row, status, note, a
 	if err != nil {
 		return nil, err
 	}
-	return nil, invalid("this proposal is already %s", store.Str(now, "status"))
+	return nil, takenError("this proposal", store.Str(now, "status"))
 }
 
 // applyProposal applies a proposal's ops as a person's edit. When none applies the proposal stays open.
 func (r *Review) applyProposal(ctx context.Context, p store.Row, note, actor string) (store.Row, error) {
 	pid, title, author := store.Str(p, "id"), store.Str(p, "title"), store.Str(p, "author")
 	link := "#/proposals/" + pid
-	claimed, err := r.claimProposal(ctx, p, "applied", note, actor)
+	claimed, err := r.claimProposal(ctx, p, deciding, note, actor)
 	if err != nil {
 		return nil, err
 	}
@@ -319,8 +341,8 @@ func (r *Review) applyProposal(ctx context.Context, p store.Row, note, actor str
 		return nil, r.release(ctx, Proposals, p, claimed, err)
 	}
 	version, _ := res["version"].(string)
-	if _, err := r.update(ctx, Proposals, expr.Eq("id", pid), store.Row{"changeset_id": res["changeset_id"],
-		"version_after": version}); err != nil {
+	if err := r.finish(ctx, Proposals, p, claimed, store.Row{"status": "applied",
+		"changeset_id": res["changeset_id"], "version_after": version}); err != nil {
 		return nil, err
 	}
 	if err := r.event(ctx, "proposal", actor, "applied “"+title+"” as version "+version, link, pid); err != nil {

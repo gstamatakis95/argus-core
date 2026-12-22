@@ -122,7 +122,7 @@ func statusTool(ctx context.Context, r *Review, raw []byte) (map[string]any, err
 	}
 	slices.Reverse(rows)
 	items := []any{}
-	for _, s := range rows[:min(len(rows), min(max(in.Limit, 1), 100))] {
+	for _, s := range shownAll(rows[:min(len(rows), min(max(in.Limit, 1), 100))]) {
 		st := store.Str(s, "status")
 		if st == "open" {
 			st = "waiting"

@@ -160,7 +160,10 @@ func runOne(ctx context.Context, o *options, s *suite, env *pipeline.Env, st *re
 		x.Error = err.Error()
 		return x
 	}
-	x.Scores = scoresOf(x.raw)
+	if x.Scores = scoresOf(x.raw); len(x.Scores) == 0 {
+		x.Error = "nothing was measured: the result has no gate and no headline number"
+		return x
+	}
 	base, had, err := committed(filepath.Join(o.results, s.baseline(o)))
 	if err != nil {
 		x.Error = err.Error()
@@ -168,6 +171,8 @@ func runOne(ctx context.Context, o *options, s *suite, env *pipeline.Env, st *re
 	}
 	if had {
 		x.Baseline = s.baseline(o)
+	} else {
+		x.Scores = floored(x.Scores)
 	}
 	x.Scores, x.OK = compare(x.Scores, base)
 	return x

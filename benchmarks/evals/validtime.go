@@ -98,7 +98,7 @@ func factReading(status, from, to string) []string {
 
 // readTime times one fact with every reader.
 func readTime(f *extraction.RawFact, day string) map[string][]string {
-	h := knowledge.Resolve(f.Quote, day, f.Value, f.Object)
+	h := knowledge.ResolveFact(f.Quote, day, f.Statement())
 	byRules := factReading(f.Status, h.ValidFrom, h.ValidTo)
 	model := factReading(f.Status, f.ValidFrom, f.ValidTo)
 	out := map[string][]string{"rules": byRules, "model": model, "model_then_rules": model, "pipeline_default": model}

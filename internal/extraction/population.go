@@ -8,6 +8,8 @@ package extraction
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -84,6 +86,7 @@ type Population struct {
 	unmapped   []store.Row
 	failed     []string
 	runID      string
+	writes     []func(ctx context.Context) error
 }
 
 // NewPopulation prepares a population run over the documents, the registry's ontology and the knowledge domain.
@@ -164,14 +167,25 @@ func (pp *Population) Run(ctx context.Context, docIDs []string, runID string) (m
 }
 
 // settle writes what was read from one document and marks it as read, unless it was deleted or changed since. One with
-// a chunk that could not be read is not marked, so that a later run reads it again.
+// a chunk that could not be read is not marked, so that a later run reads it again. Everything that may ask a model is
+// done before the document is held, because a deletion and every other writer wait while it is.
 func (pp *Population) settle(ctx context.Context, dx *DocExtraction) error {
 	if err := cancelled(ctx); err != nil {
 		return err
 	}
+	stats, keys, unmapped := maps.Clone(pp.stats), slices.Clone(pp.keys), len(pp.unmapped)
+	pp.writes = nil
+	if err := pp.document(ctx, dx); err != nil {
+		return err
+	}
 	there, err := pp.docs.Hold(ctx, dx.DocID, dx.Stamp, func(ctx context.Context) error {
-		if err := pp.document(ctx, dx); err != nil || dx.Failed > 0 {
-			return err
+		for _, write := range pp.writes {
+			if err := write(ctx); err != nil {
+				return err
+			}
+		}
+		if dx.Failed > 0 {
+			return nil
 		}
 		return pp.docs.MarkExtracted(ctx, dx.DocID, dx.Stamp)
 	})
@@ -179,12 +193,19 @@ func (pp *Population) settle(ctx context.Context, dx *DocExtraction) error {
 	case err != nil:
 		return err
 	case !there:
+		pp.stats, pp.keys, pp.unmapped = stats, keys, pp.unmapped[:unmapped]
 		pp.inc("documents_changed_since", 1)
+		return pp.loadEntities(ctx)
 	case dx.Failed > 0:
 		pp.inc("chunks_failed", dx.Failed)
 		pp.failed = append(pp.failed, dx.DocID)
 	}
 	return nil
+}
+
+// later keeps a write for when the document is held. What was planned is known to the run at once.
+func (pp *Population) later(write func(ctx context.Context) error) {
+	pp.writes = append(pp.writes, write)
 }
 
 // index builds the label indexes of the ontology's active classes and properties.

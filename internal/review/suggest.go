@@ -543,7 +543,8 @@ func (r *Review) keep(ctx context.Context, kind string, c Claim, factID string, 
 // counts.
 func (r *Review) keepOne(ctx context.Context, kind string, c Claim, factID, sig string, pl map[string]any) (
 	*Received, error) {
-	same, err := r.rows(ctx, Suggestions, expr.And(expr.Eq("signature", sig), expr.In("status", "open", "rejected")))
+	same, err := r.rows(ctx, Suggestions, expr.And(expr.Eq("signature", sig),
+		expr.In("status", "open", deciding, "rejected")))
 	if err != nil {
 		return nil, err
 	}

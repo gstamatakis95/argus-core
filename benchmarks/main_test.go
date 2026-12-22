@@ -151,6 +151,35 @@ func TestABrokenBaselineIsAnError(t *testing.T) {
 	}
 }
 
+// TestASuiteWithoutABaselineStillHasToMeasure fails a suite that found nothing or measured nothing when there is no
+// committed result to compare with.
+func TestASuiteWithoutABaselineStillHasToMeasure(t *testing.T) {
+	dates := func(accuracy float64) M {
+		return M{"results": []any{M{"set": "plain", "statements": 10.0, "scored": 9.0,
+			"readers": M{"model": M{"accuracy": accuracy}}}}}
+	}
+	for _, c := range []struct {
+		name       string
+		res        M
+		ok, broken bool
+	}{
+		{"a headline", M{"headline": M{"f1": 0.4, "subject_hallucination": 0.0}}, true, false},
+		{"a headline of zero", M{"headline": M{"f1": 0.0, "docs": 9}}, false, false},
+		{"an accuracy", dates(0.5), true, false},
+		{"an accuracy of zero", dates(0), false, false},
+		{"no scores", M{"predictions": M{}}, false, true},
+		{"empty gates", M{"gates": []any{}}, false, true},
+	} {
+		s := &suite{name: "s", baseline: fixed("none.json"), run: func(context.Context, *job) (M, error) {
+			return c.res, nil
+		}}
+		x := runOne(context.Background(), &options{results: t.TempDir()}, s, nil, nil, io.Discard)
+		if x.OK != c.ok || (x.Error != "") != c.broken {
+			t.Errorf("%s: %+v", c.name, x)
+		}
+	}
+}
+
 // TestAModelRunSaysWhatItCost prints the spend of a run that asked a model, and none for the rules.
 func TestAModelRunSaysWhatItCost(t *testing.T) {
 	for _, model := range []bool{true, false} {

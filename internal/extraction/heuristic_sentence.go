@@ -57,7 +57,7 @@ func (r *reader) sentence(s string, off int, speaker, role string) {
 	switch {
 	case reqRx.search(cue) != nil:
 		st.status = "requested"
-	case hypRx.search(cue) != nil:
+	case hypRx.search(cue) != nil, negRx.search(cue) != nil && asks(s):
 		st.status = "hypothetical"
 	case negRx.search(cue) != nil:
 		st.status = "negated"
@@ -80,6 +80,11 @@ func (r *reader) sentence(s string, off int, speaker, role string) {
 		}
 		r.out.Mentions = append(r.out.Mentions, m)
 	}
+}
+
+// asks tells whether a sentence is a question. One with a denial in it denies nothing.
+func asks(s string) bool {
+	return strings.HasSuffix(strings.TrimRight(s, " \"')"), "?")
 }
 
 // hint records a subclass or synonym statement, true when the sentence is one.

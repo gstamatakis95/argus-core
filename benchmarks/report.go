@@ -137,6 +137,17 @@ func headline(prefix string, h M) []score {
 	return out
 }
 
+// floored gives the scores of a suite without a committed result the only floor there is for them: a figure that should
+// be high and has no threshold of its own fails at zero.
+func floored(scores []score) []score {
+	for i := range scores {
+		if s := &scores[i]; s.Op == ">=" && s.Threshold == 0 && s.Value <= 0 && !s.LeftOut {
+			s.Op, s.Passed = ">", false
+		}
+	}
+	return scores
+}
+
 // compare marks each score as better or worse than the baseline's, and a failure the baseline has too as known. A score
 // of the baseline that the run lacks is added without a value. It tells whether nothing got worse by more than the
 // slack, no new gate fails and nothing that was measured before went missing.

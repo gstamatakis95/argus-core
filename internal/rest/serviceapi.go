@@ -103,6 +103,9 @@ func (g *API) reviewItems(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := w.r.Reopen(w.ctx); err != nil {
+		return nil, err
+	}
 	where := inState(c.q("status", stateOpen))
 	if k := c.q("kind", ""); k != "" {
 		where = expr.And(where, expr.Eq("kind", k))

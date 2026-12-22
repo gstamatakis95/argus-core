@@ -107,6 +107,9 @@ func (r *Review) WorkQueue(ctx context.Context, q QueueQuery) (*QueueResult, err
 		q.Limit = 25
 	}
 	ctx = r.bound(ctx)
+	if err := r.reopen(ctx, Items); err != nil {
+		return nil, err
+	}
 	var act *Active
 	if q.Order != "classic" && store.ViewOf(ctx) == nil && r.graph != nil {
 		act = r.active()
