@@ -205,7 +205,7 @@ func (r *Review) queueCounts(ctx context.Context, v *view) (*queueData, error) {
 
 // queueItems reads the open review items, the duplicate pairs and the agents' confidence in schema elements.
 func (r *Review) queueItems(ctx context.Context, v *view, d *queueData) error {
-	its, err := r.rows(ctx, Items, expr.Eq("status", "open"))
+	its, err := r.rows(ctx, Items, expr.In("status", "open", deciding))
 	if err != nil {
 		return err
 	}

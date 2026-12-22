@@ -51,7 +51,8 @@ func (r *Review) release(ctx context.Context, t *store.Table, row, claimed store
 }
 
 // finish gives a claimed row its final status and whatever else the decision left, once its effect is there. A row that
-// was opened again because the effect took so long gets it as well.
+// was opened again because the effect took so long gets it as well. A row that someone else closed meanwhile, as an
+// edit of its fact does, keeps what they wrote, and that is no error.
 func (r *Review) finish(ctx context.Context, t *store.Table, row, claimed, left store.Row) error {
 	vals := store.Copy(claimed)
 	for k, v := range left {
