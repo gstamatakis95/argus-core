@@ -3,7 +3,8 @@
 // be asked about any earlier moment just as the source can, and what the source learned after the moment is not in it.
 //
 // Source and target are read and written in separate transactions, since row-level security confines a transaction to
-// one scope. The source may go on changing: versions up to a past moment only ever gain an end, which the copy ignores.
+// one scope. The source may go on changing: the copy ends at the newest time its log held once no write was under way,
+// and versions up to then only ever gain a later end, which the copy ignores.
 
 package store
 
@@ -37,13 +38,18 @@ func (s *Store) CloneFrom(ctx context.Context, src scope.Scope, o CloneOptions) 
 	if err != nil {
 		return 0, err
 	}
-	if err := from.Settled(ctx, func(context.Context) error { return nil }); err != nil {
+	known := ""
+	err = from.Settled(ctx, func(ctx context.Context) (err error) {
+		known, err = from.newest(ctx)
+		return err
+	})
+	if err != nil {
 		return 0, err
 	}
 	if err := s.Clear(ctx); err != nil {
 		return 0, err
 	}
-	n, err := s.cloneLog(ctx, from, o)
+	n, err := s.cloneLog(ctx, from, CloneOptions{AsOf: min(o.AsOf, known), Keep: o.Keep})
 	if err != nil {
 		return n, err
 	}
@@ -52,9 +58,7 @@ func (s *Store) CloneFrom(ctx context.Context, src scope.Scope, o CloneOptions) 
 			return n, err
 		}
 	}
-	s.shared.mu.Lock()
-	delete(s.shared.lastUS, s.scope)
-	s.shared.mu.Unlock()
+	s.clock().reset()
 	s.shared.snaps.forget(s.scope)
 	return n, s.loadClock(ctx)
 }
@@ -129,6 +133,9 @@ func (s *Store) put(ctx context.Context, t *Table, rows []Row) error {
 // open in the clone.
 func (s *Store) cloneLog(ctx context.Context, from *Store, o CloneOptions) (int, error) {
 	n := 0
+	if o.AsOf == "" {
+		return 0, nil
+	}
 	err := from.pages(ctx, Versions, expr.Le("tx_from", o.AsOf), func(page []Row) error {
 		keep, text := make([]Row, 0, len(page)), map[string]bool{}
 		for _, v := range page {

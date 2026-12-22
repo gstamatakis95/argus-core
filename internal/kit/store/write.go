@@ -30,7 +30,7 @@ func (s *Store) InsertMany(ctx context.Context, t *Table, rows []Row) error {
 		return err
 	}
 	cols := s.fillNew(ctx, t, rows)
-	return s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
+	return s.txFor(t)(ctx, func(ctx context.Context, tx db.Tx) error {
 		stored, err := tx.Insert(ctx, t.Spec(), cols, rows)
 		if err != nil {
 			return err
@@ -45,6 +45,14 @@ func (s *Store) InsertMany(ctx context.Context, t *Table, rows []Row) error {
 		}
 		return s.record(ctx, tx, t, stored, nil, true, "")
 	})
+}
+
+// txFor is the transaction a write to a table needs: under the write lock when it appends versions.
+func (s *Store) txFor(t *Table) func(context.Context, func(context.Context, db.Tx) error) error {
+	if t.Versioned() {
+		return s.writing
+	}
+	return s.tx
 }
 
 // fillNew gives rows an id, created_at and the table's defaults where they are missing, and returns the union of
@@ -84,7 +92,7 @@ func (s *Store) Update(ctx context.Context, t *Table, where expr.Expr, effective
 		return 0, err
 	}
 	n := 0
-	err = s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
+	err = s.txFor(t)(ctx, func(ctx context.Context, tx db.Tx) error {
 		rows, err := tx.Update(ctx, t.Spec(), where, vals)
 		if err != nil {
 			return err
@@ -123,7 +131,7 @@ func (s *Store) Delete(ctx context.Context, t *Table, where expr.Expr) (int, err
 		return 0, err
 	}
 	n := 0
-	err := s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
+	err := s.txFor(t)(ctx, func(ctx context.Context, tx db.Tx) error {
 		ids, err := tx.Delete(ctx, t.Spec(), where)
 		if err != nil {
 			return err
@@ -146,14 +154,28 @@ func (s *Store) KVGet(ctx context.Context, key string, def any) (any, error) {
 	return rows[0]["value"], nil
 }
 
-// KVSet writes a value of the key-value table.
+// KVSet writes a value of the key-value table. Two first writes of one key can run at once: the one that finds the key
+// taken after all changes it.
 func (s *Store) KVSet(ctx context.Context, key string, value any) error {
-	n, err := s.Update(ctx, KV, expr.Eq("key", key), "", Row{"value": value})
-	if err != nil || n > 0 {
+	if err := writable(ctx); err != nil {
 		return err
 	}
-	_, err = s.Insert(ctx, KV, Row{"key": key, "value": value})
-	return err
+	return s.writing(ctx, func(ctx context.Context, tx db.Tx) error {
+		set := func() (int, error) { return s.Update(ctx, KV, expr.Eq("key", key), "", Row{"value": value}) }
+		if n, err := set(); err != nil || n > 0 {
+			return err
+		}
+		row := Row{"key": key, "value": value}
+		n, err := tx.InsertNew(ctx, KV.Spec(), KV.names(), []Row{row})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			_, err = set()
+			return err
+		}
+		return s.record(ctx, tx, KV, []Row{row}, nil, true, "")
+	})
 }
 
 // sortedKeys returns the keys of a map in order.

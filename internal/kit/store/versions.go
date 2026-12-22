@@ -18,12 +18,26 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
 
-// Item is one change to append: the id of a thing, its new state (nil for a removal) and its valid interval.
+// Item is one change to append: the id of a thing, its new state (nil for a removal) and its valid interval. An
+// interval nobody stated (noStart, noEnd) is the one the thing has already.
 type Item struct {
 	ID        string
 	Data      map[string]any
 	ValidFrom string
 	ValidTo   string
+	noStart   bool
+	noEnd     bool
+}
+
+// over fills in the interval that nobody stated from the open version the change applies to, if there is one.
+func (it Item) over(o Row) Item {
+	if o != nil && it.noStart {
+		it.ValidFrom = Str(o, "valid_from")
+	}
+	if o != nil && it.noEnd {
+		it.ValidTo = Str(o, "valid_to")
+	}
+	return it
 }
 
 // Clean is the state of a row as a version stores it: dropped columns left out, hashed columns replaced by the
@@ -67,12 +81,17 @@ func contains(xs []string, v string) bool {
 // record appends versions for rows written to a table and for keys removed from it.
 func (s *Store) record(ctx context.Context, tx db.Tx, t *Table, after []Row, gone []string, fresh bool,
 	effective string) error {
-	at := s.tick(ctx)
+	at, err := s.tick(ctx, tx)
+	if err != nil {
+		return err
+	}
 	text := map[string]string{}
 	items := make([]Item, 0, len(after)+len(gone))
 	for _, r := range after {
 		from, to := s.validOf(ctx, t, r, at)
-		items = append(items, Item{ID: toString(r[t.KeyCol()]), Data: Clean(t, r, text), ValidFrom: from, ValidTo: to})
+		noStart := from == at && !t.Has("valid_from")
+		items = append(items, Item{ID: toString(r[t.KeyCol()]), Data: Clean(t, r, text), ValidFrom: from, ValidTo: to,
+			noStart: noStart, noEnd: noStart && t.ValidOf == nil})
 	}
 	for _, g := range gone {
 		items = append(items, Item{ID: g})
@@ -111,10 +130,21 @@ func (s *Store) saveBlobs(ctx context.Context, tx db.Tx, text map[string]string)
 }
 
 // Emit appends versions of one kind of thing at transaction time txAt (a new tick when empty), for things that have
-// no table of their own.
+// no table of their own. A time other than TxOf is outside the promise of Settled, as Backdated is.
 func (s *Store) Emit(ctx context.Context, kind string, items []Item, txAt, effective string) error {
-	return s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
-		return s.emit(ctx, tx, kind, items, false, txAt, effective)
+	if len(items) == 0 {
+		return nil
+	}
+	return s.writing(ctx, func(ctx context.Context, tx db.Tx) error {
+		at, err := s.tick(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if txAt != "" && txAt != at {
+			s.given(ctx, txAt)
+			at = txAt
+		}
+		return s.emit(ctx, tx, kind, items, false, at, effective)
 	})
 }
 
@@ -123,9 +153,6 @@ func (s *Store) emit(ctx context.Context, tx db.Tx, kind string, items []Item, f
 	txAt, effective string) error {
 	if len(items) == 0 {
 		return nil
-	}
-	if txAt == "" {
-		txAt = s.tick(ctx)
 	}
 	opens := map[string][]Row{}
 	if !fresh {
@@ -187,6 +214,7 @@ func (e *emitter) item(ctx context.Context, tx db.Tx, it Item, mine []Row) error
 		return nil
 	}
 	o := pickOpen(mine, e.at)
+	it = it.over(o)
 	if o != nil && reflect.DeepEqual(Map(o, "data"), it.Data) &&
 		(e.effective != "" || (Str(o, "valid_from") == it.ValidFrom && Str(o, "valid_to") == it.ValidTo)) {
 		return nil
@@ -331,6 +359,9 @@ func (s *Store) Redact(ctx context.Context, where expr.Expr, redact func(kind st
 				return err
 			}
 			n++
+		}
+		if n > 0 {
+			s.changesPast(ctx)
 		}
 		return nil
 	})
