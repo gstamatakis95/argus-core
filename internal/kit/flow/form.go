@@ -74,10 +74,15 @@ func object(ps ...pair) (*yaml.Node, error) {
 	return out, nil
 }
 
-// nested makes objects inside each other, the outermost key first.
+// nested makes objects inside each other, the outermost key first. The keys are nodes, since the encoder would put the
+// word on in quotes.
 func nested(v any, keys ...string) any {
 	for _, k := range slices.Backward(keys) {
-		v = map[string]any{k: v}
+		out, err := object(pair{k, v})
+		if err != nil {
+			return v
+		}
+		v = out
 	}
 	return v
 }

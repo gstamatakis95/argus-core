@@ -150,34 +150,35 @@ func ThingsType(v Vocabulary) *jq.Type {
 	return jq.List(thingType(v, ""))
 }
 
-// changeType is the type of the changes a filter lets through. It reports names the ontology does not have.
-func changeType(v Vocabulary, f *Filter) (*jq.Type, error) {
+// changeType is the type of the changes a filter lets through. It reports names the ontology does not have,
+// with the field they are in.
+func changeType(v Vocabulary, f *Filter) (*jq.Type, string, error) {
 	kinds := fits(f.Type, Kinds)
 	if len(kinds) == 0 {
-		return nil, unknown("kind of change", f.Type, Kinds)
+		return nil, "type", unknown("kind of change", f.Type, Kinds)
 	}
 	classes := []string{""}
 	if f.Class != "" {
 		if classes = fits(f.Class, v.Classes()); len(classes) == 0 {
-			return nil, unknown("class", f.Class, v.Classes())
+			return nil, "class", unknown("class", f.Class, v.Classes())
 		}
 	}
 	props, err := filterProperties(v, f, classes)
 	if err != nil {
-		return nil, err
+		return nil, "property", err
 	}
 	var out *jq.Type
 	for _, k := range kinds {
 		if k == EntityAdded {
 			if f.Property != "" {
-				return nil, fmt.Errorf("%s has no property", k)
+				return nil, "property", fmt.Errorf("%s has no property", k)
 			}
 			out = jq.Union(out, headType(v, classes))
 			continue
 		}
 		out = jq.Union(out, factChange(v, k, classes, props))
 	}
-	return out, nil
+	return out, "", nil
 }
 
 // unknown says that a name does not exist, with the closest one.

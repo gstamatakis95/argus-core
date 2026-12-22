@@ -13,7 +13,8 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
-// maxPast is how many versions are read back at most.
+// maxPast is how many versions are read back at most. Most of them change nothing that a rule could see, such as a new
+// quote for a known fact.
 const maxPast = 2000
 
 // PastChange is a change with what a rule sees of it.
@@ -32,7 +33,7 @@ func (k *Knowledge) Past(ctx context.Context, entity string, limit int) ([]PastC
 	if err != nil {
 		return nil, err
 	}
-	vs, err := k.lastVersions(ctx, entity, min(limit*4, maxPast))
+	vs, err := k.lastVersions(ctx, entity)
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +67,7 @@ func (k *Knowledge) Past(ctx context.Context, entity string, limit int) ([]PastC
 }
 
 // lastVersions reads the newest versions of facts and things.
-func (k *Knowledge) lastVersions(ctx context.Context, entity string, limit int) ([]store.Row, error) {
+func (k *Knowledge) lastVersions(ctx context.Context, entity string) ([]store.Row, error) {
 	where := expr.In("kind", Assertions.Name, Entities.Name)
 	if entity != "" {
 		rows, err := k.rows(ctx, Assertions, expr.Eq("subject_id", entity))
@@ -79,7 +80,7 @@ func (k *Knowledge) lastVersions(ctx context.Context, entity string, limit int) 
 		}
 		where = expr.And(where, expr.In("id", ids...))
 	}
-	return k.st.Rows(ctx, store.Versions, store.Query{Where: where, Limit: limit,
+	return k.st.Rows(ctx, store.Versions, store.Query{Where: where, Limit: maxPast,
 		Order: []expr.Order{expr.Desc("tx_from"), expr.Desc("valid_from"), expr.Desc("vid")}})
 }
 

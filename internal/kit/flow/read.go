@@ -257,12 +257,12 @@ func (r *reader) items(n node) []node {
 func (r *reader) filter(n node) *Filter {
 	w := r.fields(n, "with")["with"]
 	f := r.fields(w, "type", "class", "property", "data")
-	out := &Filter{line: n.Line}
+	out := &Filter{lines: map[string]int{}}
 	for k, to := range map[string]*string{"type": &out.Type, "class": &out.Class, "property": &out.Property} {
 		if !f[k].has() {
 			continue
 		}
-		*to = f[k].text()
+		*to, out.lines[k] = f[k].text(), f[k].Line
 		if _, isExpr := jq.Unwrap(*to); isExpr || f[k].Kind != yaml.ScalarNode {
 			r.fail(f[k].Line, f[k].path, "%s is a name or a pattern of names", k)
 		} else if _, err := pattern(*to); err != nil {

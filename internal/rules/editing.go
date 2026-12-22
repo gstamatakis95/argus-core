@@ -296,13 +296,15 @@ type Checked struct {
 	Form *flow.Form `json:"form"`
 }
 
-// CheckForm writes a form as a text and checks it.
+// CheckForm writes a form as a text and checks it. A form that is not complete yet stays a form.
 func (r *Rules) CheckForm(ctx context.Context, f flow.Form) (Checked, error) {
 	src, err := flow.WriteForm(f)
 	if err != nil {
 		return Checked{}, refuse(ErrInvalid, "%v", err)
 	}
-	return r.Check(ctx, src)
+	out, err := r.Check(ctx, src)
+	out.Form = &f
+	return out, err
 }
 
 // Check says what is wrong with a text, and what it waits for and does.

@@ -2,7 +2,7 @@
 # Run the workbench browser suites (tests/ui/*.js), each against a fresh `argus demo` (the Go service) on a
 # Postgres database of its own, created for the run and dropped after it.
 #
-#   UI_PG_URL=postgres://argus:argus@localhost:5432/postgres?sslmode=disable tools/ui-suites.sh   # all 15 suites
+#   UI_PG_URL=postgres://argus:argus@localhost:5432/postgres?sslmode=disable tools/ui-suites.sh   # all 16 suites
 #   UI_PG_URL=... tools/ui-suites.sh smoke ask                                                     # some of them
 #   UI_PG_URL=memory:// tools/ui-suites.sh                                                         # no server
 #
@@ -15,10 +15,10 @@ cd "$(dirname "$0")/.."
 declare -A ARGS=(
   [alerts]="--domain temporal" [ask]="--domain temporal --backdate" [graph]="" [knowledge]="--domain knowledge"
   [learning]="--domain insurance_claims" [smoke]="" [standards]="" [team]="" [temporal]="--domain temporal"
-  [timeline]="--domain temporal" [uploads]="" [reasoner]="" [namespaces]="" [suggestions]="" [tests]=""
+  [timeline]="--domain temporal" [uploads]="" [reasoner]="" [namespaces]="" [suggestions]="" [tests]="" [automations]=""
 )
 suites=("$@")
-[ ${#suites[@]} -eq 0 ] && suites=(alerts ask graph knowledge learning namespaces reasoner smoke standards suggestions team temporal tests timeline uploads)
+[ ${#suites[@]} -eq 0 ] && suites=(alerts ask automations graph knowledge learning namespaces reasoner smoke standards suggestions team temporal tests timeline uploads)
 base=${UI_PG_URL:-${ARGUS_TEST_DATABASE_URL:-}}
 if [ -z "$base" ]; then
   echo "set UI_PG_URL to a Postgres URL (postgres://user:pass@host:port/db?...) the suites' databases are made from" >&2
@@ -43,6 +43,8 @@ db_url() {
 run_one() {
   local s=$1 port=$2 db="ui_$1_$2_$$" env_extra=() pid rc
   [ "$s" = team ] && env_extra=(ARGUS_DEMO_ALERTS=0)
+  # a rule calls a web hook on this machine, and the key of the web hook is stored
+  [ "$s" = automations ] && env_extra=(ARGUS_RULES_PRIVATE_HOSTS=true "ARGUS_SECRETS_KEY=$(head -c 32 /dev/urandom | base64)")
   [[ $base == memory:* ]] || psql "$base" -qc "DROP DATABASE IF EXISTS $db" -c "CREATE DATABASE $db" >"$work/$s.db.log" 2>&1 || {
     echo "cannot create database $db:"; cat "$work/$s.db.log"; return 1; }
   # the suites expect no model: credentials of the environment are not passed to the demo

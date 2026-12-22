@@ -432,7 +432,7 @@ func TestMistakes(t *testing.T) {
 		six[x.file[:1]] = read(t, x.file)
 	}
 	for _, x := range []struct{ rule, old, now, want string }{
-		{six["1"], "class: Service", "class: Servise", `line 5: there is no class "Servise", did you mean "Service"?`},
+		{six["1"], "class: Service", "class: Servise", `line 7: there is no class "Servise", did you mean "Service"?`},
 		{six["1"], "property: ownedBy", "property: ownedby", `did you mean "ownedBy"`},
 		{six["1"], "fact.replaced", "fact.replacd", `did you mean "argus.fact.replaced"`},
 		{six["1"], `(.before.value.classes | index("Person"))`, `(.before.value.classes | index("Persn"))`, `"Person"`},

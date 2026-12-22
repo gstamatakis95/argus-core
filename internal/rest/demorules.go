@@ -26,7 +26,7 @@ func (d *Domains) demoRules(ctx context.Context, log func(string, ...any)) error
 		return nil
 	}
 	p := c.Properties[at]
-	note := flow.Form{Name: "note-changes", Title: "Note every new value of one property",
+	note := flow.Form{Name: "note-changes", Title: "Note each new value of " + p.ID,
 		Summary: "Writes a line to the log of the server.", Kinds: []string{flow.Added, flow.Replaced, flow.Corrected},
 		Class: p.Domain, Property: p.ID, Steps: []flow.FormStep{{Name: "note", Tool: "log:1.0.0@default",
 			With: map[string]any{"text": `${ "\(.subject.name) now has \(.after.value.name)" }`}}}}

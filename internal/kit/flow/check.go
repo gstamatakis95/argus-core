@@ -59,9 +59,9 @@ func Check(src string, w World) (*Rule, error) {
 	}
 	r := &reader{}
 	for _, f := range rule.On {
-		event, err := changeType(w.Vocabulary, f)
+		event, field, err := changeType(w.Vocabulary, f)
 		if err != nil {
-			r.fail(f.line, "/schedule/on", "%v", err)
+			r.fail(f.lines[field], "/schedule/on/"+field, "%v", err)
 			continue
 		}
 		c := &check{r: r, w: w, event: event, errors: map[string]*jq.Type{}}

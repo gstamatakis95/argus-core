@@ -44,7 +44,8 @@ type Filter struct {
 	Class    string
 	Property string
 	When     *Value
-	line     int
+	// lines are the lines of the fields.
+	lines map[string]int
 }
 
 // Value is a JSON value in which some texts are expressions, written `${ ... }`.

@@ -2,7 +2,7 @@
 // file, the trial on changes that happened, runs with their steps, and the apps that rules may reach. The file is what
 // is kept (an Open Workflow file). The form writes it, and shows it as long as it says nothing a form cannot show.
 import { html, useState, useEffect, useRef, api, act, useData, af, bus, Loading, Modal, EntityPicker, href, go, plural, when } from "./ui.js";
-import { KINDS, STATES, RUNS, allOf, startsWhen, changeText, words, toText, toValue, conditionOf, writeCondition, OPERATORS, waitText, valuesFor } from "./automation-words.js";
+import { KINDS, STATES, RUNS, allOf, startsWhen, changeText, words, toText, toValue, conditionOf, writeCondition, OPERATORS, waitText, valuesFor, plainly, upper } from "./automation-words.js";
 
 if (!document.querySelector("link[data-automations]")) {
   document.head.appendChild(Object.assign(document.createElement("link"), { rel: "stylesheet", href: "/app/automations.css" })).dataset.automations = "1";
@@ -84,6 +84,8 @@ function Editor({ rule, start, catalog }) {
   const edit = patch => { const f = { ...form, ...patch }; setForm(f); check({ form: f }); };
   const type = v => { setSrc(v); check({ source: v }); };
   const dirty = src !== saved;
+  useEffect(() => { if (!rule || start.source === saved || dirty) return;   // another version came back, or someone else saved
+    setSrc(start.source); setSaved(start.source); setForm(start.form); setProblems(start.problems); setAsText(!start.form); }, [start.source]);
   const save = async () => { const r = await act(() => rule ? api(`${AT}/rules/${rule.id}`, { method: "PUT", body: { source: src } }) : api(AT + "/rules", { method: "POST", body: { source: src } }), rule ? "Saved. It takes effect when you publish it." : "Saved as a draft");
     if (r) { setSaved(src); if (!rule) go("automations", r.id); } return r; };
   const named = !!(form ? form.name : true);
@@ -117,12 +119,12 @@ function FileEditor({ src, problems, onInput }) {
   const keys = e => { if (e.key !== "Tab" || e.shiftKey) return; e.preventDefault(); const el = e.target, at = el.selectionStart; el.setRangeText("  ", at, el.selectionEnd, "end"); onInput(el.value); };
   return html`<div class="stack"><div class="au-file"><pre aria-hidden="true">${lines.map((_, i) => html`<i class=${bad.has(i + 1) ? "bad" : ""}>${i + 1}</i>`)}</pre>
       <textarea ref=${area} name="source" aria-label="The rule as a file" spellcheck="false" wrap="off" rows=${lines.length + 1} value=${src} onKeyDown=${keys} onInput=${e => onInput(e.target.value)}></textarea></div>
-    ${problems.length > 0 && html`<ul class="au-problems">${problems.map(p => html`<li><button class="link" onClick=${() => show(p.line)}>Line ${p.line}</button> ${p.message}</li>`)}</ul>`}</div>`;
+    ${problems.length > 0 && html`<ul class="au-problems">${problems.map(p => html`<li><button class="link" onClick=${() => show(p.line)}>Line ${p.line}</button> ${upper(p.message)}</li>`)}</ul>`}</div>`;
 }
 
 // ---- the form -------------------------------------------------------------------------------------------------------
 const slug = s => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 63);
-const Wrong = ({ list }) => list.length ? html`<ul class="au-problems">${list.map(p => html`<li>${p.message}</li>`)}</ul>` : null;
+const Wrong = ({ list }) => list.length ? html`<ul class="au-problems">${list.map(p => html`<li>${upper(p.message)}</li>`)}</ul>` : null;
 
 function RuleForm({ f, edit, catalog, problems, isNew }) {
   const at = p => { const m = /^\/do\/(\d+)(\/|$)/.exec(p.path); return m ? +m[1] : p.path.startsWith("/schedule") ? "when" : "top"; };
@@ -213,7 +215,7 @@ function Trial({ src, ready, catalog }) {
     <div class="row"><button class="btn" disabled=${!ready || busy} onClick=${run}>${busy ? "Trying" : "Try on past changes"}</button>${entity && html`<button class="link small" onClick=${() => setEntity(null)}>On every change</button>`}${!ready && html`<span class="small dim">Fix the mistakes first.</span>`}</div>
     ${res && html`<div class=${of === src ? "stack" : "stack au-old"}><p><b>${res.started ? `It would have started ${plural(res.started, "time")}` : "It would not have started"}</b><span class="dim"> in the last ${plural(res.looked, "change")}.${of === src ? "" : " The rule has changed since."}</span></p>
       ${res.plays.map(p => html`<details><summary>${changeText(p.event)} <span class="faint small">${when(p.at)}</span></summary><${Steps} steps=${p.steps} catalog=${catalog} trial=${true}/>${p.fault && html`<p class="err small">${p.fault.title}. ${p.fault.detail || ""}</p>`}</details>`)}
-      ${res.misses.length > 0 && html`<details><summary class="dim">Changes that do not start it</summary><ul class="au-misses">${res.misses.map(m => html`<li>${changeText(m.event)}<span class="small dim">${m.why}</span></li>`)}</ul></details>`}</div>`}</div></aside>`;
+      ${res.misses.length > 0 && html`<details><summary class="dim">Changes that do not start it</summary><ul class="au-misses">${res.misses.map(m => html`<li>${changeText(m.event)}<span class="small dim">${plainly(m.why)}</span></li>`)}</ul></details>`}</div>`}</div></aside>`;
 }
 
 // ---- runs -----------------------------------------------------------------------------------------------------------
@@ -281,7 +283,7 @@ function Why({ entity }) {
   return html`<div class="stack"><div style="max-width:420px"><${EntityPicker} value=${thing.data?.id ? { id: thing.data.id, name: thing.data.name } : null} onPick=${e => go("automations", null, { tab: "why", entity: e.id })} placeholder="Find a thing to see its last changes"/></div>
     <${Loading} state=${state}>${d => !d.items ? html`<p class="dim">Choose a thing. For each of its last changes you see which live rules started, and why the others did not.</p>` : !d.items.length ? html`<p class="dim">Nothing changed here yet.</p>`
       : html`<ul class="panel au-runs">${d.items.map(x => html`<li><div class="au-run"><span class="grow">${changeText(x.event)}</span><span class="small dim">${when(x.at)}</span></div>
-          <ul class="au-why">${x.rules.length ? x.rules.map(r => html`<li><span class="au-chip ${r.starts ? "good" : ""}">${r.starts ? "Fits" : "Does not fit"}</span><a class="name" href=${href("automations", r.rule)}>${r.title || r.rule}</a><span class="small dim">${r.starts ? "" : r.why}</span></li>`) : html`<li class="small dim">No rule is live.</li>`}</ul></li>`)}</ul>`}<//></div>`;
+          <ul class="au-why">${x.rules.length ? x.rules.map(r => html`<li><span class="au-chip ${r.starts ? "good" : ""}">${r.starts ? "Fits" : "Does not fit"}</span><a class="name" href=${href("automations", r.rule)}>${r.title || r.rule}</a><span class="small dim">${r.starts ? "" : plainly(r.why)}</span></li>`) : html`<li class="small dim">No rule is live.</li>`}</ul></li>`)}</ul>`}<//></div>`;
 }
 
 // ---- connections ----------------------------------------------------------------------------------------------------

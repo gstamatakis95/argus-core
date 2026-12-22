@@ -35,6 +35,10 @@ export function startsWhen(on) {
   }).join(" ");
 }
 
+// plainly puts the kinds of change in a reason into words.
+export const plainly = why => why.replace(/argus\.(?:\w+\.)?\([^)]*\)|argus\.\w+\.\w+/g, t => { const re = new RegExp(`^(?:${t})$`); return KINDS.filter(k => re.test(k[0])).map(k => `“${k[1]}”`).join(" or ") || t; });
+export const upper = s => s && s[0].toUpperCase() + s.slice(1);
+
 // changeText says what happened, from the event a rule gets.
 const valueText = v => v == null ? "" : typeof v === "object" ? v.name || (v.amount != null ? `${v.amount.toLocaleString()} ${v.currency || ""}`.trim() : JSON.stringify(v)) : typeof v === "string" && /^\d{4}-\d\d-\d\dT00:00:00Z$/.test(v) ? v.slice(0, 10) : factValue({ value: v });
 const part = property => ({ thing: ".name", money: ".amount" })[property?.value] || "";   // where the plain value of a property is
