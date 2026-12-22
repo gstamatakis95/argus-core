@@ -270,22 +270,16 @@ func (g *Graph) QName(iri string) (string, bool) {
 	return best + ":" + local, true
 }
 
-// validLocal tells whether a local name can be written in a prefixed name without escapes.
+// validLocal tells whether a local name can be written in a prefixed name without escapes. It takes what the reader
+// takes, but for the colon, which is legal in Turtle and refused by older readers.
 func validLocal(s string) bool {
 	if s == "" {
 		return true
 	}
 	for i, r := range s {
-		ok := nameChar(r) || (r == '.' && i > 0 && i < len(s)-1)
-		if !ok || (i == 0 && r == '-') {
+		if r == ':' || !localRune(r, i == 0) || r == '.' && i == len(s)-1 {
 			return false
 		}
 	}
 	return true
-}
-
-// nameChar tells whether a rune may appear anywhere in a local name.
-func nameChar(r rune) bool {
-	return r == '_' || r == '-' || (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') ||
-		r > 0x7f
 }

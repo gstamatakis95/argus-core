@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -76,7 +77,7 @@ func reopened(t *testing.T, s *Store) *Store {
 // randomOps makes a change set over a few ids, so that many ops meet, clash, take effect later or are refused.
 func randomOps(r *rand.Rand, next *int) []Op {
 	pick := func(p string) string { return fmt.Sprintf("%s%d", p, r.IntN(*next+1)) }
-	days := []string{"2025-02-01", "2026-03-01", "2026-07-15", "2099-01-01"}
+	days := []string{"2025-02-01", "2026-03-01T00:00:00Z", "2026-07-15", "2099-01-01"}
 	var ops []Op
 	for range 1 + r.IntN(4) {
 		*next++
@@ -110,7 +111,7 @@ func TestReadsEqualTheReplay(t *testing.T) {
 			r := rand.New(rand.NewPCG(seed, 1))
 			next, versions := 0, []string{"", "0.0.0", "9.9.9"}
 			times := []string{"", "2020-01-01", "2099-01-01"}
-			days := []string{"", "2025-01-01", "2025-02-01", "2026-05-01", "2026-12-01", "2099-06-01"}
+			days := []string{"", "2025-01-01", "2025-02-01", "2026-03-01", "2026-05-01", "2099-06-01"}
 			var sets []string
 			for i := range 40 {
 				res := must(s.Change(ctx, randomOps(r, &next), []string{"agent", "human", "seed"}[r.IntN(3)], "r", ""))
@@ -119,7 +120,9 @@ func TestReadsEqualTheReplay(t *testing.T) {
 				}
 				versions, times = append(versions, res.Version), append(times, bitemporal.Today())
 				if i%9 == 8 {
-					_ = must(s.Revert(ctx, sets[r.IntN(len(sets))], "r", true))
+					at := r.IntN(len(sets))
+					_ = must(s.Revert(ctx, sets[at], "r", true))
+					sets = slices.Delete(sets, at, at+1)
 				}
 				cold := reopened(t, s)
 				for range 4 {

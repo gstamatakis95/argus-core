@@ -192,3 +192,26 @@ func TestTerms(t *testing.T) {
 		t.Error("a literal subject was taken")
 	}
 }
+
+// TestBlankNodesOfTwoGraphsStayApart loads two graphs that both number their blank nodes from one.
+func TestBlankNodesOfTwoGraphsStayApart(t *testing.T) {
+	var graphs []*rdf.Graph
+	for _, p := range []string{"http://x/p", "http://x/q"} {
+		g := rdf.NewGraph()
+		n := g.NewBNode()
+		g.Add(rdf.I("http://x/s"), rdf.I("http://x/has"), n)
+		g.Add(n, rdf.I(p), rdf.L("v"))
+		graphs = append(graphs, g)
+	}
+	d, err := sparql.Load(t.Context(), graphs...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for query, want := range map[string]bool{"ASK { ?n <http://x/p> ?v ; <http://x/q> ?w }": false,
+		"ASK { <http://x/s> <http://x/has>/<http://x/p> ?v ; <http://x/has>/<http://x/q> ?w }": true} {
+		a, err := d.Query(t.Context(), query)
+		if err != nil || a.Yes != want {
+			t.Errorf("%s: %+v %v, want %v", query, a, err, want)
+		}
+	}
+}

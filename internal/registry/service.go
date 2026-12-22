@@ -399,23 +399,21 @@ func touches(ctx context.Context, st *Store, csID, element string) bool {
 		return false
 	}
 	for _, op := range ops {
-		if contains(Touched(op), element) || contains(strList(op, "remove"), element) {
+		if contains(reached(op), element) {
 			return true
-		}
-		elems, _ := op["elements"].([]any)
-		for _, e := range elems {
-			if m, ok := e.(map[string]any); ok && str(m, "id") == element {
-				return true
-			}
 		}
 	}
 	return false
 }
 
-// Diff compares two versions element by element (to defaults to the latest).
+// Diff compares two versions element by element. from is required, as the REST route requires it, and to defaults to
+// the latest.
 func (s *Service) Diff(ctx context.Context, req *connect.Request[registryv1.DiffRequest]) (
 	*connect.Response[registryv1.DiffResponse], error) {
 	m := req.Msg
+	if m.GetFrom() == nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("from is required"))
+	}
 	st, err := s.storeFor(ctx, m.GetScope())
 	if err != nil {
 		return nil, err

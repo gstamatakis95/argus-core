@@ -24,7 +24,7 @@ func (g *Graph) NTriples() string {
 func ntTerm(t Term) string {
 	switch t.Kind {
 	case IRI:
-		return "<" + t.Value + ">"
+		return iriRef(t.Value)
 	case BNode:
 		return "_:" + t.Value
 	}
@@ -33,9 +33,31 @@ func ntTerm(t Term) string {
 		return s + "@" + t.Lang
 	}
 	if t.Datatype != "" {
-		return s + "^^<" + t.Datatype + ">"
+		return s + "^^" + iriRef(t.Datatype)
 	}
 	return s
+}
+
+// NotInIRI tells whether a character may not stand in an IRI.
+func NotInIRI(c rune) bool {
+	return c <= ' ' || strings.ContainsRune("<>\"{}|^`\\", c)
+}
+
+// iriRef writes <...>. A character that an IRI cannot have is percent-encoded: Turtle has no other way to write it,
+// since a \u escape of such a character is an error there too.
+func iriRef(v string) string {
+	if !strings.ContainsFunc(v, NotInIRI) {
+		return "<" + v + ">"
+	}
+	var b strings.Builder
+	for _, c := range v {
+		if NotInIRI(c) {
+			fmt.Fprintf(&b, "%%%02X", c)
+			continue
+		}
+		b.WriteRune(c)
+	}
+	return "<" + b.String() + ">"
 }
 
 // quote writes a string literal with the escapes both formats need.
@@ -58,7 +80,7 @@ func (g *Graph) Turtle() string {
 	}
 	sort.Strings(prefixes)
 	for _, p := range prefixes {
-		fmt.Fprintf(&head, "@prefix %s: <%s> .\n", p, g.prefixes[p])
+		fmt.Fprintf(&head, "@prefix %s: %s .\n", p, iriRef(g.prefixes[p]))
 	}
 	if head.Len() > 0 {
 		head.WriteString("\n")
@@ -173,7 +195,7 @@ func (w *turtle) term(t Term, depth int) string {
 			w.used[q[:strings.Index(q, ":")]] = true
 			return q
 		}
-		return "<" + t.Value + ">"
+		return iriRef(t.Value)
 	case BNode:
 		if !w.inline[t] {
 			return "_:" + t.Value

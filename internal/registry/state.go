@@ -18,7 +18,9 @@ import (
 const noLimit int64 = math.MaxInt64
 
 // state is the fold of the log up to seq. An op may say it takes effect in the world on a day. The state is right
-// for a reader whose day is in [from, to), where the same ops have taken effect. It never changes once made.
+// for a reader whose day is in [from, to), where the same ops have taken effect. It never changes once made. The bounds
+// are dates or instants as the ops have them, and a reader's day is always a full instant (see instant), which
+// compares right with both.
 type state struct {
 	o        *Ontology
 	seq      int64
