@@ -504,8 +504,8 @@ func (v *view) sameSlot(facts []store.Row, pl map[string]any) []store.Row {
 	return out
 }
 
-// signature is the same for claims that ask for the same thing, whoever makes them.
-func signature(kind, factID string, pl map[string]any) string {
+// claimSignature is the same for claims that ask for the same thing, whoever makes them.
+func claimSignature(kind, factID string, pl map[string]any) string {
 	s := store.Map(pl, "subject")
 	subject := store.Str(s, "id")
 	if subject == "" && len(s) > 0 {
@@ -528,12 +528,25 @@ func (r *Review) keep(ctx context.Context, kind string, c Claim, factID string, 
 		return nil, err
 	}
 	pl["source"] = c.Source
-	sig := signature(kind, factID, pl)
+	sig := claimSignature(kind, factID, pl)
+	ctx = r.acting(ctx, "mcp:"+c.Agent, "suggest")
+	var out *Received
+	err := r.st.Exclusive(ctx, "suggestion:"+sig, func(ctx context.Context) error {
+		var err error
+		out, err = r.keepOne(ctx, kind, c, factID, sig, pl)
+		return err
+	})
+	return out, err
+}
+
+// keepOne is the part of keep that is done one at a time for the same claim, so it is stored once and every repeat
+// counts.
+func (r *Review) keepOne(ctx context.Context, kind string, c Claim, factID, sig string, pl map[string]any) (
+	*Received, error) {
 	same, err := r.rows(ctx, Suggestions, expr.And(expr.Eq("signature", sig), expr.In("status", "open", "rejected")))
 	if err != nil {
 		return nil, err
 	}
-	ctx = r.acting(ctx, "mcp:"+c.Agent, "suggest")
 	if len(same) > 0 {
 		return r.again(ctx, same[len(same)-1])
 	}
