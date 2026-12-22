@@ -103,7 +103,7 @@ func (g *API) reviewItems(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	where := expr.Eq("status", c.q("status", "open"))
+	where := inState(c.q("status", stateOpen))
 	if k := c.q("kind", ""); k != "" {
 		where = expr.And(where, expr.Eq("kind", k))
 	}
@@ -113,6 +113,7 @@ func (g *API) reviewItems(c *call) (any, error) {
 	}
 	rows = page(rows, 0, max(limit, 0))
 	for _, it := range rows {
+		it["status"] = stateOf(it)
 		if err := w.describeRow(it); err != nil {
 			return nil, err
 		}

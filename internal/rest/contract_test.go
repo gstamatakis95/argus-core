@@ -10,6 +10,35 @@ import (
 	"testing"
 )
 
+// TestTheContractNamesTheRefusals looks for the answers of requests that are too large, not allowed or make no sense.
+func TestTheContractNamesTheRefusals(t *testing.T) {
+	raw, err := os.ReadFile("../../contracts/ui-api.openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Paths map[string]map[string]struct {
+			Body      json.RawMessage            `json:"requestBody"`
+			Responses map[string]json.RawMessage `json:"responses"`
+		} `json:"paths"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for path, methods := range doc.Paths {
+		for method, op := range methods {
+			if (op.Body != nil || method == "post") && op.Responses["413"] == nil {
+				t.Errorf("%s %s does not say 413", method, path)
+			}
+		}
+	}
+	for path, code := range map[string]string{"/ui/team/alerts/scan": "403", "/ui/facts": "400"} {
+		if doc.Paths[path]["post"].Responses[code] == nil {
+			t.Errorf("post %s does not say %s", path, code)
+		}
+	}
+}
+
 // TestEveryContractRouteIsServed looks each method and path of the contract up in the API's routes.
 func TestEveryContractRouteIsServed(t *testing.T) {
 	raw, err := os.ReadFile("../../contracts/ui-api.openapi.json")
