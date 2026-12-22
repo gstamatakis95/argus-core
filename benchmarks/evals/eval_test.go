@@ -1,83 +1,13 @@
-// The CI check of the gold-set evaluation: the saas_support test split with the heuristic backend, scored against
-// the committed Python baseline (benchmarks/results/saas_support-test-heuristic.json).
+// How the tests of this package compare a result with a committed one. The gold sets and the temporal world are scored
+// against their committed results by the benchmarks themselves (`make bench-full`), so no test here repeats them.
 
 package evals
 
 import (
-	"context"
 	"math"
 	"strings"
 	"testing"
-
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
-	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 )
-
-// baselineFile is the committed Python result.
-const baselineFile = "../results/saas_support-test-heuristic.json"
-
-// loose are gate inputs that vary from run to run in Python too (ties among review items broken by random ids
-// move the refitted calibrator). They are held to a wider tolerance.
-var loose = map[string]float64{"ece": 0.01}
-
-// TestSaaSSupportBaseline runs every setting but the ablations and compares the gate inputs with the baseline.
-func TestSaaSSupportBaseline(t *testing.T) {
-	if testing.Short() {
-		t.Skip("the full evaluation takes about a minute")
-	}
-	u := dbtest.URL(t)
-	ctx := context.Background()
-	pe, err := pipeline.OpenEnv(ctx, u)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pe.Close()
-	g, err := LoadGold("saas_support", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := &pipeline.Harness{Env: pe, Ctx: ctx, Backend: Rules, Cfg: pipeline.DefaultConfig()}
-	res, err := RunAll(h, g, Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	fresh, err := Plain(res)
-	if err != nil {
-		t.Fatal(err)
-	}
-	base, err := Load(baselineFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	checkInputs(t, fresh["gate_inputs"].(M), base["gate_inputs"].(M))
-	if s := fresh["summary"].(M); s["hard_gates_passed"] != true || len(s["failed"].([]any)) > 0 {
-		t.Errorf("gates failed: %v\n%s", s["failed"], SummaryMarkdown(fresh))
-	}
-	if reg := Regression(fresh, base, 1000); reg["regressed"] != false || reg["same_gold"] != true {
-		t.Errorf("regression against the baseline: %v", reg)
-	}
-	checkSame(t, "end_to_end.t2_instances.triples", path(fresh, "end_to_end", "t2_instances", "triples"),
-		path(base, "end_to_end", "t2_instances", "triples"))
-	checkSame(t, "gold_schema.t2_instances.triples", path(fresh, "gold_schema", "t2_instances", "triples"),
-		path(base, "gold_schema", "t2_instances", "triples"))
-	checkSame(t, "end_to_end.t1_schema", path(fresh, "end_to_end", "t1_schema"), path(base, "end_to_end", "t1_schema"))
-}
-
-// checkInputs compares every baseline gate input within float tolerance.
-func checkInputs(t *testing.T, got, want M) {
-	t.Helper()
-	for k, w := range want {
-		tol := 1e-9
-		if x, ok := loose[k]; ok {
-			tol = x
-		}
-		a, okA := num(got[k])
-		b, okB := num(w)
-		if okA != okB || math.Abs(a-b) > tol {
-			t.Errorf("gate input %s = %v, baseline %v", k, got[k], w)
-		}
-	}
-}
 
 // checkSame compares two decoded JSON values, numbers within float tolerance.
 func checkSame(t *testing.T, where string, got, want any) {

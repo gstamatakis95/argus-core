@@ -169,19 +169,18 @@ func golden() *canvas {
 func pullRequest() *canvas {
 	c := draw.New(960, 330, "What Datadog adds to a pull request")
 	pr := c.Box(30, 125, 180, 80, draw.People, "A pull request", "opened or pushed")
-	area := c.Area(270, 30, 300, 270, "GitHub Actions")
-	for i, t := range [][2]string{
-		{"Code and secrets", "only the lines that changed"},
-		{"Dependencies", "known holes, bad licences"},
-		{"Tests and coverage", "what failed, what is flaky"},
-	} {
-		c.Box(286, 68+float64(i)*74, 268, 62, draw.Agent, t[0], t[1])
-	}
-	c.Across("", pr.Right(0), area.X)
+	c.Area(270, 20, 300, 180, "Datadog's own scans")
+	c.Box(286, 58, 268, 58, draw.Agent, "Code and secrets", "security holes, leaked keys")
+	c.Box(286, 128, 268, 58, draw.Agent, "Dependencies", "known holes, bad licences")
+	c.Area(270, 212, 300, 106, "GitHub Actions")
+	c.Box(286, 246, 268, 60, draw.Agent, "Tests and coverage", "what failed, what is flaky")
+	c.Across("", pr.Right(-15), 270)
+	c.Arrow("", pr.Bottom(0), pt{X: 120, Y: 265}, pt{X: 270, Y: 265})
 	dd := c.Box(630, 40, 300, 80, draw.Plain, "Datadog", "The results, over time")
 	notes := c.Box(630, 200, 300, 90, draw.Source, "Comments on the pull request",
 		"On the lines themselves, and one summary")
 	c.Across("", pt{X: 570, Y: 80}, dd.X)
+	c.Arrow("", pt{X: 570, Y: 265}, pt{X: 600, Y: 265}, pt{X: 600, Y: 102}, pt{X: 630, Y: 102})
 	c.Down("", dd.Bottom(0), notes.Y)
 	return c
 }
