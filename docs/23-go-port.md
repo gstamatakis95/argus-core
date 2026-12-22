@@ -1,6 +1,6 @@
 # 23. The Go port
 
-Argus core is moving from Python to Go. George asked for it on 21 December 2026, along with three things that go with it. First, core is split into domains that talk to each other only through protobuf contracts over gRPC. Second, the ontology registry becomes a Postgres-backed OWL and SHACL service. Third, everything that can move to Go does. The port happens in two phases. Phase 1 ports today's behaviour, unchanged, and ships it. Phase 2 adds the registry's new reasoning on top: entailment, part-of questions such as "is A a component of B", explanations and why-not. Its first part is built: see [24, the reasoner](24-reasoner.md).
+Argus core is moving from Python to Go. George asked for it on 21 December 2026, along with three things that go with it. First, core is split into domains that talk to each other only through protobuf contracts over gRPC. Second, the ontology registry becomes a Postgres-backed OWL and SHACL service. Third, everything that can move to Go does. The port happens in two phases. Phase 1 ports today's behaviour, unchanged, and ships it. Phase 2 adds the registry's new reasoning on top: entailment, part-of questions such as "is A a component of B", explanations and why-not. It is built, except for SPARQL: see [24, the reasoner](24-reasoner.md).
 
 This doc covers the foundations every domain builds on, the contracts, and how the port is accepted. The Python package stays the reference until every domain is ported and the acceptance checks below pass. Then it is deleted.
 
@@ -225,7 +225,7 @@ Versions are kept in schema `settings` behind the same row-level scope wall as e
 - The workbench UI stays JavaScript, and the Cloudflare edge Worker stays TypeScript.
 - PDF text: the pure-Go readers are weaker than `pypdf`. The ingest domain compares them on our fixtures before picking one, and falls back to a plug-in if none is good enough.
 - Sentence embeddings for alignment: `hugot` (pure Go or ONNX Runtime) or a model2vec lookup table. Both are off by default today anyway.
-- No Go library does SHACL or OWL reasoning. Phase 1 needs neither, because core runs only its own checks and validates against its own exported shapes. Phase 2 brings its own OWL 2 EL/RL rules, which are built and checked against HermiT ([24](24-reasoner.md)), and its own SHACL Core validator, which is not built yet. The W3C test suites and a comparison with ELK are still to come.
+- No Go library does SHACL or OWL reasoning. Phase 1 needs neither, because core runs only its own checks and validates against its own exported shapes. Phase 2 brings its own OWL 2 EL/RL rules, which are built and checked against HermiT ([24](24-reasoner.md)), and its own SHACL Core validator, which passes the W3C test suite. The W3C test suites for OWL 2 and a comparison with ELK are still to come.
 
 ## Order and acceptance
 
