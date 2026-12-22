@@ -32,7 +32,12 @@ const (
 	setNumber = "number"
 	setRules  = "rules"
 	setNames  = "names"
+	// setSince is the bookmark of the log at the last publishing: every save after it was matched against the set.
+	setSince = "since"
 )
+
+// beforeAll is a bookmark of an empty log.
+const beforeAll = "1970-01-01T00:00:00.000000+00:00"
 
 // Match is a rule that a change started, as it was written with the change.
 type Match struct {
@@ -67,12 +72,30 @@ type numbered struct {
 	names map[string]string
 }
 
-// PublishRules makes a set of rules the one every later save is matched against.
+// PublishRules makes a set of rules the one every later save is matched against. It waits for the saves under way,
+// which are matched against the set before, so that each save is either over when this returns and found by StartNow,
+// or matched against the new set. Do not call it inside a transaction of the knowledge store. One of another store is
+// fine.
 func (k *Knowledge) PublishRules(ctx context.Context, defs []flow.Def) error {
 	if _, err := flow.NewSet(defs); err != nil {
 		return err
 	}
-	return k.st.Exclusive(ctx, "rules", func(ctx context.Context) error { return k.putSet(ctx, setRules, defs) })
+	return k.st.Settled(ctx, func(ctx context.Context) error {
+		got, err := k.st.Aggregate(ctx, store.Versions, nil, store.Agg{Fn: "max", Col: "tx_from"},
+			store.Agg{Fn: "max", Col: "tx_to"})
+		if err != nil {
+			return err
+		}
+		since := beforeAll
+		for _, v := range got {
+			at, _ := v.(string)
+			since = max(since, at)
+		}
+		if err := k.putSet(ctx, setSince, since); err != nil {
+			return err
+		}
+		return k.putSet(ctx, setRules, defs)
+	})
 }
 
 // putSet writes a row of the set and moves the number on.
@@ -192,11 +215,37 @@ func (k *Knowledge) match(ctx context.Context, changed []store.Changed) (int, er
 	return total, nil
 }
 
-// keep writes a row for every rule that one change starts.
+// foundBefore tells whether something that holds was found by the save that brought it, because the rules were
+// published by then. It was if at the last publishing it was not there yet, was another thing's or had another end.
+func (k *Knowledge) foundBefore(ctx context.Context, c Change) (bool, error) {
+	rows, err := k.st.Rows(ctx, ruleSets, store.Query{Where: expr.Eq("id", setSince)})
+	if err != nil || len(rows) == 0 {
+		return false, err
+	}
+	kind := Assertions.Name
+	if c.Kind == flow.EntityAdded {
+		kind = Entities.Name
+	}
+	v, err := k.st.VersionAt(ctx, kind, firstNonEmpty(c.After, c.Before), store.Str(rows[0], "defs"))
+	if err != nil || v == nil || c.Kind == flow.EntityAdded {
+		return v == nil, err
+	}
+	was := store.Map(v, "data")
+	return !believed(was) || store.Str(was, "subject_id") != c.Subject ||
+		c.Kind == flow.Ended && store.Str(was, "valid_to") != c.Until, nil
+}
+
+// keep writes a row for every rule that one change starts. What holds already is left out when the save that brought it
+// was matched against the same rules, so that a rule does not start twice for one thing.
 func (k *Knowledge) keep(ctx context.Context, v *viewer, set *flow.Set, c Change, holds bool) (int, error) {
 	hits, data, err := k.hits(ctx, v, set, c)
 	if err != nil {
 		return 0, err
+	}
+	if holds && len(hits) > 0 {
+		if found, err := k.foundBefore(ctx, c); err != nil || found {
+			return 0, err
+		}
 	}
 	for _, h := range hits {
 		r := store.Row{"rule_id": h.Rule, "rule_version": h.Version,
