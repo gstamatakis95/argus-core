@@ -31,7 +31,7 @@ const tool = async (name, args) => {
   const add = await tool("suggest_fact", { subject: plan.subject.id, property: "subscribes to", object: newPlan, valid_from: later, agent: "Billing agent",
     why: "The signed order form of December names the new plan.", source: "Order form 2211, page 1" });
   await tool("suggest_fact", { subject: plan.subject.id, property: "subscribes to", object: newPlan, valid_from: later, agent: "Billing agent", why: "Seen again." });
-  const had = (await get(`/ui/entities/${other.subject.id}`)).facts.map(f => f.object && f.object.name);
+  const had = (await get(`/ui/entities/${other.subject.id}`)).facts.map(f => f.object?.name);
   const old = await tool("suggest_fact", { subject: other.subject.id, property: "subscribes to", object: plans.find(p => !had.includes(p)), valid_from: day(500), agent: "Billing agent", why: "An old order form names this plan." });
   const contact = await tool("suggest_fact", { subject: "Nora Example", subject_class: "contact", property: "from", object: other.subject.id, agent: "Inbox agent",
     why: "She signed the last three mails for this account.", quote: "Nora Example, Head of Operations" });
