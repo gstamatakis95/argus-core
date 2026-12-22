@@ -100,7 +100,7 @@ No. The match is written in the same transaction as the change, so there is neve
 
 ![The fact and the match are saved together. Then a run and its job are made, then each step is written down. Whatever dies in between, the next start goes on from there.](diagrams/rules-safe.svg)
 
-Nothing polls the graph, and the database sends no signals. The code that saves a change looks the rules up in memory, which takes less than a tenth of a millisecond with 1,000 rules. Right after the save it hands the matches to the job queue.
+Nothing polls the graph, and the database sends no signals. The code that saves a change looks the rules up in memory, which takes less than a tenth of a millisecond with 1,000 rules. Right after the save it hands the matches to the job queue. When the queue does not answer, it tries again until it does.
 
 One thing cannot be known: whether a message arrived when the connection broke. If a repeat does no harm, argus repeats it. If it could, the run asks you.
 
@@ -115,7 +115,7 @@ One thing cannot be known: whether a message arrived when the connection broke. 
 | Publish, pause | `POST /ui/automations/rules/{id}/publish`, `.../pause` |
 | See runs, answer one | `GET /ui/automations/runs`, `POST /ui/automations/runs/{id}/answer` |
 
-The same is there over gRPC and Connect in `argus.rules.v1`. Looking needs the right `ontology.read`, changing needs `rules.manage`.
+The same is there over gRPC and Connect in `argus.rules.v1`. Looking needs the right `ontology.read`, changing a rule needs `rules.manage`, and connecting a place needs `settings.manage`.
 
 ## Change it
 

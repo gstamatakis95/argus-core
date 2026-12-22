@@ -1,5 +1,6 @@
 // The access actions of RulesService. Looking needs the right to read the ontology. Everything that changes a rule, a
-// run or a connection needs a right of its own, since a rule can send what the graph knows to places outside.
+// run needs a right of its own, since a rule can send what the graph knows to places outside. Which places those are is
+// a setting, and connections hold keys, so they need the right to manage settings.
 
 package rules
 
@@ -10,7 +11,7 @@ import (
 
 // init registers the actions of the service's procedures.
 func init() {
-	r, m := access.OntologyRead, access.RulesManage
+	r, m, s := access.OntologyRead, access.RulesManage, access.SettingsManage
 	access.Register(map[string]string{
 		rulesv1connect.RulesServiceListRulesProcedure:        r,
 		rulesv1connect.RulesServiceGetRuleProcedure:          r,
@@ -27,8 +28,8 @@ func init() {
 		rulesv1connect.RulesServiceDeleteRuleProcedure:       m,
 		rulesv1connect.RulesServiceRestoreRuleProcedure:      m,
 		rulesv1connect.RulesServiceAnswerRunProcedure:        m,
-		rulesv1connect.RulesServiceOfferToolsProcedure:       m,
-		rulesv1connect.RulesServicePutConnectionProcedure:    m,
-		rulesv1connect.RulesServiceDeleteConnectionProcedure: m,
+		rulesv1connect.RulesServiceOfferToolsProcedure:       s,
+		rulesv1connect.RulesServicePutConnectionProcedure:    s,
+		rulesv1connect.RulesServiceDeleteConnectionProcedure: s,
 	})
 }

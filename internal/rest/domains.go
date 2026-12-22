@@ -71,12 +71,14 @@ type Domains struct {
 	Aligner    *align.Aligner
 	Tests      *answertests.Service
 	Rules      *rules.Rules
+	retry      retries // scopes whose rules could not be started yet
 	LLM        *llmgateway.Domain
 	Gen        port.Generator
 }
 
 // Close closes every database pool.
 func (d *Domains) Close() {
+	d.retry.stop()
 	if d.Jobs != nil {
 		d.Jobs.Close()
 	}

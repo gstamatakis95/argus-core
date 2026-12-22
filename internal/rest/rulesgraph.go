@@ -6,6 +6,8 @@ package rest
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
 	"strconv"
 	"time"
@@ -20,7 +22,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/rules/builtin"
 )
 
-// followFor is how long the call after a save may take. What it leaves is taken the next time.
+// followFor is how long the call after a save may take. What it leaves is taken a little later.
 const followFor = 10 * time.Second
 
 // rulesGraph is the knowledge domain of one scope as the rules service sees it.
@@ -147,37 +149,45 @@ func (d *Domains) openRules(ctx context.Context, o Options) error {
 	return err
 }
 
-// rulesMatched is called after a save that started rules, and makes the runs. A failure is logged: the matches are
-// saved, and the next call takes them.
+// rulesMatched is called after a save that started rules, and makes the runs.
 func (d *Domains) rulesMatched(ctx context.Context, s scope.Scope) {
+	d.followRules(context.WithoutCancel(ctx), s, firstRetry)
+}
+
+// followRules takes the matches of a scope. They are saved, so after a failure it only has to be asked again later.
+func (d *Domains) followRules(ctx context.Context, s scope.Scope, next time.Duration) {
 	if d.Rules == nil {
 		return
 	}
-	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), followFor)
+	ctx, stop := context.WithTimeout(ctx, followFor)
 	defer stop()
 	r, err := d.Rules.For(ctx, s)
 	if err == nil {
 		_, err = r.Follow(ctx)
 	}
 	if err != nil {
-		slog.WarnContext(ctx, "starting rules", "tenant", s.Tenant, "namespace", s.Namespace, "error", err)
+		slog.WarnContext(ctx, "starting rules, trying again later", "tenant", s.Tenant, "namespace", s.Namespace,
+			"in", next, "error", err)
+		d.retry.later(s, next, func(n time.Duration) { d.followRules(context.Background(), s, n) })
 	}
 }
 
-// ResumeRules takes the matches that a process left behind when it stopped, in every scope that has rules.
+// ResumeRules takes the matches that a process left behind when it stopped, in every scope that has rules. A
+// scope that fails does not hold up the others.
 func (d *Domains) ResumeRules(ctx context.Context) error {
 	scopes, err := d.Search.Scopes(ctx)
 	if err != nil {
 		return err
 	}
+	var failed []error
 	for _, s := range scopes {
 		r, err := d.Rules.For(ctx, s)
-		if err != nil {
-			return err
+		if err == nil {
+			err = r.Resume(ctx)
 		}
-		if err := r.Resume(ctx); err != nil {
-			return err
+		if err != nil {
+			failed = append(failed, fmt.Errorf("%s/%s: %w", s.Tenant, s.Namespace, err))
 		}
 	}
-	return nil
+	return errors.Join(failed...)
 }
