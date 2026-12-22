@@ -26,8 +26,6 @@ func (g *API) serviceRoutes() {
 	g.handle("POST /entities/merge", g.mergeOne)
 	g.handle("POST /entities/{id}/retype", g.retypeEntity)
 	g.handle("POST /rules", g.addRule)
-	g.handle("GET /competency-questions", g.questionRows)
-	g.handle("POST /competency-questions", g.addQuestion)
 	g.handle("GET /metrics", g.metricsRoute)
 	g.handle("GET /log", g.logRoute)
 }
@@ -245,47 +243,6 @@ func (g *API) addRule(c *call) (any, error) {
 		return nil, err
 	}
 	id, err := r.AddRule(c.ctx, in.Kind, in.Payload, in.Reviewer, "api")
-	if err != nil {
-		return nil, err
-	}
-	return &Raw{Status: http.StatusCreated, JSON: map[string]any{"id": id}}, nil
-}
-
-// questionRows answers GET /competency-questions.
-func (g *API) questionRows(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := r.Store().Rows(c.ctx, review.Questions, store.Query{})
-	if err != nil {
-		return nil, err
-	}
-	return scopedRows(c.ctx, rows), nil
-}
-
-// addQuestion answers POST /competency-questions (201).
-func (g *API) addQuestion(c *call) (any, error) {
-	var in struct {
-		Text     *string  `json:"text"`
-		Sparql   *string  `json:"sparql"`
-		Expected []string `json:"expected"`
-	}
-	if err := c.decode(&in); err != nil {
-		return nil, err
-	}
-	if in.Text == nil || in.Sparql == nil {
-		return nil, status(http.StatusUnprocessableEntity, "text and sparql are required")
-	}
-	r, err := g.D.R(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	row := store.Row{"text": *in.Text, "sparql": *in.Sparql, "status": "active", "expected": nil}
-	if in.Expected != nil {
-		row["expected"] = in.Expected
-	}
-	id, err := r.Store().Insert(c.ctx, review.Questions, row)
 	if err != nil {
 		return nil, err
 	}

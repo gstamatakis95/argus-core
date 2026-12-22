@@ -23,6 +23,7 @@ The workbench is the web UI. Everything on it is live data, and every fix goes t
 | Time | What differs between two days |
 | Alerts | What changed among the things you watch |
 | Reasoner | Questions that need a proof |
+| Answer tests | [Your own questions](answer-tests.md) with what is right, run after every change |
 | Quality | How far the review has got, and how far to trust the rest |
 | Learning | Whether reviewing helps |
 | Team | Who works on this graph and what each person may do |

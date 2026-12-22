@@ -1,0 +1,149 @@
+// The checks that need no model, and how the checks of a question add up to its verdict.
+
+package answertests
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"unicode"
+
+	pb "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
+)
+
+// The names of the checks, and the status of an answer that says it has none.
+const (
+	checkAnswer    = "answer"
+	checkStatement = "statement"
+	checkFact      = "fact"
+	checkUnknown   = "unknown"
+	checkSparql    = "sparql"
+	statusNone     = "none"
+)
+
+// asks says whether a question is put to Ask: one that has only a query is not.
+func asks(c *pb.Checks) bool {
+	return c.GetUnknown() || c.GetAnswer() != "" || len(c.GetStatements()) > 0 || len(c.GetFacts()) > 0
+}
+
+// rank orders the verdicts from good to bad, -1 for what is none.
+func rank(v pb.Verdict) int {
+	return slices.Index([]pb.Verdict{pb.Verdict_VERDICT_RIGHT, pb.Verdict_VERDICT_PARTLY, pb.Verdict_VERDICT_WRONG}, v)
+}
+
+// overall is the worst verdict of the checks. A question is only right when every check was graded.
+func overall(checks []*pb.CheckResult) pb.Verdict {
+	worst, open := 0, len(checks) == 0
+	for _, c := range checks {
+		worst, open = max(worst, rank(c.Verdict)), open || rank(c.Verdict) < 0
+	}
+	if worst == 0 && open {
+		return pb.Verdict_VERDICT_NOT_GRADED
+	}
+	return pb.Verdict_VERDICT_RIGHT + pb.Verdict(worst)
+}
+
+// passed is right or wrong.
+func passed(ok bool) pb.Verdict {
+	if ok {
+		return pb.Verdict_VERDICT_RIGHT
+	}
+	return pb.Verdict_VERDICT_WRONG
+}
+
+// plainChecks runs the checks that read the answer without a model.
+func plainChecks(c *pb.Checks, a *pb.Answer) []*pb.CheckResult {
+	var out []*pb.CheckResult
+	if c.Unknown {
+		ok := a.Status == statusNone
+		why := "argus gave an answer"
+		if ok {
+			why = "argus said it does not know"
+		}
+		out = append(out, &pb.CheckResult{Check: checkUnknown, Expected: "argus does not know", Verdict: passed(ok),
+			Reason: why})
+	}
+	for _, f := range c.Facts {
+		at := slices.IndexFunc(a.Citations, func(x *pb.Citation) bool { return cites(x, f) })
+		why := "the answer does not cite it"
+		if at >= 0 {
+			why = "the answer cites it"
+		}
+		out = append(out, &pb.CheckResult{Check: checkFact, Expected: factText(f), Verdict: passed(at >= 0),
+			Reason: why})
+	}
+	return out
+}
+
+// wordChecks gives one verdict to every check that needs a model.
+func wordChecks(c *pb.Checks, v pb.Verdict, why string) []*pb.CheckResult {
+	var out []*pb.CheckResult
+	if c.Answer != "" {
+		out = append(out, &pb.CheckResult{Check: checkAnswer, Expected: c.Answer, Verdict: v, Reason: why})
+	}
+	for _, x := range c.Statements {
+		out = append(out, &pb.CheckResult{Check: checkStatement, Expected: x, Verdict: v, Reason: why})
+	}
+	return out
+}
+
+// factText writes an expected fact, with "any" for what it leaves open.
+func factText(f *pb.Fact) string {
+	parts := []string{f.Subject, f.Property, f.Value}
+	for i, p := range parts {
+		if p == "" {
+			parts[i] = "any"
+		}
+	}
+	return strings.Join(parts, " | ")
+}
+
+// cites says whether a citation is an expected fact.
+func cites(c *pb.Citation, f *pb.Fact) bool {
+	property := f.Property == "" || plain(f.Property) == plain(c.Property) || plain(f.Property) == plain(c.PropertyId)
+	return c.Kind == checkFact && !c.Denied && property && plain(f.Value) == plain(c.Value) &&
+		(f.Subject == "" || plain(f.Subject) == plain(c.Subject))
+}
+
+// plain reduces a name or value to its letters and digits in lower case, so that writing it a little differently does
+// not matter. Signs that change a number stay.
+func plain(s string) string {
+	var b strings.Builder
+	rs := []rune(strings.ToLower(s))
+	for i, r := range rs {
+		digit := i+1 < len(rs) && unicode.IsDigit(rs[i+1])
+		sign := digit && (r == '.' || r == '-' && (i == 0 || unicode.IsSpace(rs[i-1])))
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || sign || r == '%' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// sparql runs the query of a question and compares its rows. The rows that came back are not kept, because nothing
+// says which sources they rest on when one is deleted later.
+func (s *Service) sparql(ctx context.Context, run *pb.Run, q *pb.Question) (*pb.CheckResult, error) {
+	want := slices.Clone(q.Checks.Sparql.Rows)
+	slices.Sort(want)
+	want = slices.Compact(want)
+	out := &pb.CheckResult{Check: checkSparql, Expected: strings.Join(want, "\n")}
+	got, err := s.Querier.Rows(ctx, q.Checks.Sparql.Query, q.AsOf, knownAt(run))
+	if errors.Is(err, ErrInvalid) {
+		out.Verdict, out.Reason = pb.Verdict_VERDICT_NOT_GRADED, "the query cannot be run: "+err.Error()
+		return out, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	hit := 0
+	for _, w := range want {
+		if slices.Contains(got, w) {
+			hit++
+		}
+	}
+	out.Verdict = passed(hit == len(want) && len(got) == len(want))
+	out.Reason = fmt.Sprintf("%d of %d expected rows came back, and %d others", hit, len(want), len(got)-hit)
+	return out, nil
+}

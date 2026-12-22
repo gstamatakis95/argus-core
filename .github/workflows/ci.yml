@@ -3,7 +3,7 @@
 #   go     generated code is current, vet, lint (tools/gostyle too), the tests on Postgres with the race detector.
 #   memory the same tests with no server: the in-memory database and queue.
 #   evals  the offline evaluations and their release gates against benchmarks/results (no model call).
-#   ui     the 14 workbench browser suites, each against a fresh `argus demo` on its own Postgres database (Playwright, Chromium).
+#   ui     the 15 workbench browser suites, each against a fresh `argus demo` on its own Postgres database (Playwright, Chromium).
 #   docs   diagrams are current (tools/diagrams) and the writing is plain (tools/prose).
 #
 # argus-platform runs the browser suites again on Postgres and OpenSearch. Actions are pinned to SHAs.

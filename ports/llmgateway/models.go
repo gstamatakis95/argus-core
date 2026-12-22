@@ -45,6 +45,7 @@ var Defaults = map[string]*commonv1.ModelSpec{
 	"contradict":    spec(fast, "low", 2000),
 	"summarize":     spec(fast, "low", 6000),
 	"answer":        spec(fast, "low", 4000),
+	"grade":         spec(strong, "low", 4000),
 	"rerank":        spec(fast, "low", 2000),
 }
 

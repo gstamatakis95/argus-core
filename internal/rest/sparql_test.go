@@ -1,4 +1,4 @@
-// Tests of SPARQL over the knowledge base, the competency questions and the agent tools that read across domains.
+// Tests of SPARQL over the knowledge base and the agent tools that read across domains.
 
 package rest
 
@@ -70,43 +70,6 @@ func TestSparql(t *testing.T) {
 		l.do(400, "POST", "/temporal/sparql", nil, map[string]any{"query": bad})
 	}
 	l.do(422, "POST", "/temporal/sparql", nil, nil)
-}
-
-// TestCompetencyRun covers a question answered as expected, one that is not, one without an expectation, a yes or no
-// question and one that does not parse.
-func TestCompetencyRun(t *testing.T) {
-	l := loaded(t)
-	l.want(len(l.run()) == 0, "nothing to run")
-	summit := l.named("SELECT ?a WHERE { ?s ont:subscribes_to /rdfs:label 'Summit' ; rdfs:label ?a }")
-	for _, q := range []map[string]any{
-		{"text": "right", "sparql": summit, "expected": []string{"Cobalt Inc", "Acme Corp"}},
-		{"text": "wrong", "sparql": summit, "expected": []string{"Acme Corp"}},
-		{"text": "open", "sparql": summit},
-		{"text": "yes or no", "sparql": l.named("ASK { ?s a ont:account }"), "expected": []string{"true"}},
-		{"text": "broken", "sparql": "SELECT nope"},
-	} {
-		l.do(201, "POST", "/competency-questions", nil, q)
-	}
-	got := l.run()
-	for name, want := range map[string]any{"right": true, "wrong": false, "open": nil, "yes or no": true} {
-		l.want(got[name]["runs"] == true && got[name]["matches_expected"] == want, "%s: %v", name, got[name])
-	}
-	l.want(len(got["right"]["answers"].([]any)) == 2, "answers %v", got["right"])
-	l.want(got["broken"]["runs"] == false && got["broken"]["error"] != "", "broken %v", got["broken"])
-}
-
-// run runs the competency questions and returns the results by text.
-func (l client) run() map[string]map[string]any {
-	l.t.Helper()
-	var rows []map[string]any
-	if err := json.Unmarshal(l.do(200, "POST", "/competency-questions/run", nil, nil), &rows); err != nil {
-		l.t.Fatal(err)
-	}
-	out := map[string]map[string]any{}
-	for _, r := range rows {
-		out[r["text"].(string)] = r
-	}
-	return out
 }
 
 // tool runs an agent tool and reads its JSON.

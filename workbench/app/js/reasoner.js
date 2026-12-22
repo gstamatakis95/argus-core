@@ -1,8 +1,8 @@
 // Reasoner: ask what follows from the ontology, the added statements and the graph, and read the proof. Four tabs:
 // a question, the statements people added, the SHACL check, and the import of an OWL document. Every change is shown
 // with its consequences before it is written.
-import { html, useState, useEffect, useRef, useCallback, api, act, baseHeaders, bus, reviewer, useData, useOutside, Loading, Modal, toast, href, go, plural, when, timeView } from "./ui.js";
-import { currentNamespace } from "./namespace.js";
+import { html, useState, useEffect, useRef, useCallback, api, act, reviewer, useData, useOutside, Loading, Modal, toast, href, go, plural, when, timeView } from "./ui.js";
+import { service } from "./service.js";
 
 if (!document.querySelector("link[data-reasoner]")) {
   document.head.appendChild(Object.assign(document.createElement("link"), { rel: "stylesheet", href: "/app/reasoner.css" })).dataset.reasoner = "1";
@@ -11,23 +11,14 @@ if (!document.querySelector("link[data-reasoner]")) {
 const instant = v => v && (v.length === 10 ? `${v}T00:00:00Z` : v);
 
 // The reasoner is called over its protobuf contract, as JSON. Questions carry the point in time the workbench looks at.
+const ask = service("argus.reasoner.v1.ReasonerService");
 async function call(method, body = {}, { write } = {}) {
   const t = timeView.get();
   if (timeView.active()) {
     if (write) throw new Error("You are looking at another point in time. Go back to now (the clock in the top bar) to make changes.");
     body = { ...body, at: { validAt: instant(t.valid_at), knownAt: instant(t.tx_at) } };
   }
-  let res;
-  try {
-    res = await fetch(`/argus.reasoner.v1.ReasonerService/${method}`, { method: "POST", body: JSON.stringify(body),
-      headers: { ...baseHeaders(), "content-type": "application/json", "argus-namespace": currentNamespace() } });
-  } catch {
-    throw new Error("The service did not answer. Check that it is still running.");
-  }
-  const data = await res.json().catch(() => ({}));
-  if (res.status === 401) bus.emit("auth");
-  if (!res.ok) throw Object.assign(new Error(data.message || `Request failed (${res.status})`), { code: data.code });
-  return data;
+  return ask(method, body);
 }
 const author = () => ({ kind: "AUTHOR_KIND_HUMAN", id: reviewer() });
 

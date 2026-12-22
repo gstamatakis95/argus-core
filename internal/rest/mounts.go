@@ -21,6 +21,7 @@ import (
 	"github.com/gstamatakis95/argus-core/gen/go/argus/knowledge/v1/knowledgev1connect"
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/align"
+	"github.com/gstamatakis95/argus-core/internal/answertests"
 	"github.com/gstamatakis95/argus-core/internal/ask"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
@@ -57,14 +58,15 @@ func (d *Domains) Mounts() []rpc.Mount {
 		align.NewService(d.Aligner).Mount(),
 		d.Reasoner.Mount(),
 		(&namespaces.Handler{S: d.Namespaces}).Mount,
+		(&answertests.Handler{S: d.Tests}).Mount,
 	}
 }
 
 // JobHandlers are the handlers of core's own jobs by kind: reading a dropped file into the document store,
-// learning from a document, and copying a namespace.
+// learning from a document, copying a namespace, and asking a question of an answer test.
 func (d *Domains) JobHandlers() map[string]jobs.Handler {
 	return map[string]jobs.Handler{ingest.JobKind: d.ReadUpload, extraction.JobKind: d.learn,
-		namespaces.JobKind: d.Namespaces.Copy}
+		namespaces.JobKind: d.Namespaces.Copy, answertests.JobKind: d.testQuestion}
 }
 
 // followEvery is how often another document store is asked what is new, in case it did not say so itself

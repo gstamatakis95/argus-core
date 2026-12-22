@@ -1,0 +1,295 @@
+// Answer tests: people keep datasets of questions with what a right answer looks like, run them against a namespace,
+// and compare two runs. A dataset belongs to the tenant, so one dataset can test every namespace of it. The service
+// has no answering logic of its own: it asks through Ask and grades through the LLM Gateway. Checks that need no model
+// come first, so it is useful with models off.
+//
+// Who sees what: everybody who may read the workspace sees datasets and questions, except a question that names a
+// namespace the caller may not ask in. A run and its results are seen by those who may ask in the namespace it ran on.
+syntax = "proto3";
+
+package argus.answertests.v1;
+
+import "argus/common/v1/common.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1;answertestsv1";
+
+service AnswerTestsService {
+  // PutDataset creates a dataset, or renames and describes the one with the id.
+  rpc PutDataset(PutDatasetRequest) returns (Dataset);
+  rpc ListDatasets(ListDatasetsRequest) returns (ListDatasetsResponse);
+  // DeleteDataset removes a dataset with its questions, runs and results.
+  rpc DeleteDataset(DeleteDatasetRequest) returns (DeleteDatasetResponse);
+  // PutQuestions adds questions, and replaces the ones that carry an id. All are taken or none.
+  rpc PutQuestions(PutQuestionsRequest) returns (PutQuestionsResponse);
+  rpc ListQuestions(ListQuestionsRequest) returns (ListQuestionsResponse);
+  rpc DeleteQuestions(DeleteQuestionsRequest) returns (DeleteQuestionsResponse);
+  // Import reads questions from a CSV or JSON file into a dataset. All are taken or none.
+  rpc Import(ImportRequest) returns (PutQuestionsResponse);
+  // StartRun queues every question of a dataset against one namespace and returns at once. Poll GetRun.
+  rpc StartRun(StartRunRequest) returns (Run);
+  rpc GetRun(GetRunRequest) returns (Run);
+  // ListRuns lists runs, newest first.
+  rpc ListRuns(ListRunsRequest) returns (ListRunsResponse);
+  rpc ListResults(ListResultsRequest) returns (ListResultsResponse);
+  // CancelRun stops a run. The questions not asked yet are left out.
+  rpc CancelRun(CancelRunRequest) returns (Run);
+  // CompareRuns says which answers got worse, better or stayed as they were between two runs of one dataset.
+  rpc CompareRuns(CompareRunsRequest) returns (CompareRunsResponse);
+  // CorrectVerdict puts a person's verdict in place of the graded one. An unspecified verdict takes it back.
+  rpc CorrectVerdict(CorrectVerdictRequest) returns (Result);
+}
+
+enum Verdict {
+  VERDICT_UNSPECIFIED = 0;
+  VERDICT_RIGHT = 1;
+  VERDICT_PARTLY = 2;
+  VERDICT_WRONG = 3;
+  VERDICT_NOT_GRADED = 4;  // a check needs a model and none was used, or something failed
+}
+
+enum RunState {
+  RUN_STATE_UNSPECIFIED = 0;
+  RUN_STATE_RUNNING = 1;
+  RUN_STATE_DONE = 2;
+  RUN_STATE_CANCELLED = 3;
+}
+
+message Dataset {
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  int32 questions = 4;  // every question, also those hidden from the caller
+  google.protobuf.Timestamp created_at = 5;
+  argus.common.v1.Author by = 6;
+  Run last_run = 7;  // the newest run the caller may see
+}
+
+// Fact is a fact the answer must cite. An empty subject or property matches any.
+message Fact {
+  string subject = 1;
+  string property = 2;
+  string value = 3;
+}
+
+// Sparql is a query over the graph with the rows it must give, each with its values joined by " | ".
+message Sparql {
+  string query = 1;
+  repeated string rows = 2;
+}
+
+// Checks say what a right answer looks like. At least one is needed. A question with only a sparql check is put to the
+// graph and not to Ask.
+message Checks {
+  string answer = 1;               // the expected answer in plain words, graded by a model
+  repeated string statements = 2;  // each must hold for the answer, graded by a model
+  repeated Fact facts = 3;         // the answer must cite each of them
+  bool unknown = 4;                // argus must say it has no answer
+  Sparql sparql = 5;
+}
+
+message Question {
+  string id = 1;
+  string dataset_id = 2;
+  string text = 3;
+  Checks checks = 4;
+  string about = 5;  // a namespace: only those who may ask there see the question. Empty is everybody in the tenant
+  string as_of = 6;  // a day (YYYY-MM-DD) the question is asked about. Empty is the day of the run
+  repeated string tags = 7;
+  google.protobuf.Timestamp created_at = 8;
+}
+
+message Totals {
+  int32 questions = 1;
+  int32 done = 2;
+  int32 right = 3;
+  int32 partly = 4;
+  int32 wrong = 5;
+  int32 not_graded = 6;
+  int32 by_model = 7;   // graded by a model at least in part
+  int32 corrected = 8;  // of those, how many a person gave another verdict
+}
+
+message Run {
+  string id = 1;
+  string dataset_id = 2;
+  string dataset_name = 3;
+  string namespace = 4;                    // what was tested
+  google.protobuf.Timestamp known_at = 5;  // what was known at this moment. Unset is the time each question is asked
+  bool use_model = 6;                      // Ask may word its answers with a model
+  bool grade = 7;                          // a model may grade
+  argus.common.v1.Models models = 8;
+  double budget_usd = 9;
+  string baseline_run_id = 10;
+  RunState state = 11;
+  Totals totals = 12;
+  double spend_usd = 13;
+  string grader_model = 14;  // empty when no model grades
+  argus.common.v1.Author by = 15;
+  google.protobuf.Timestamp started_at = 16;
+  google.protobuf.Timestamp finished_at = 17;
+}
+
+message Citation {
+  string kind = 1;  // fact or passage
+  string id = 2;
+  string text = 3;
+  string quote = 4;
+  string subject = 5;
+  string property = 6;
+  string value = 7;
+  string property_id = 8;
+  bool denied = 9;  // the source does not say that it is so: it denies it, or only supposes it
+}
+
+message Answer {
+  string text = 1;
+  string status = 2;  // answered, partial, none, ambiguous
+  string writer = 3;  // rules or model
+  repeated Citation citations = 4;
+  bool erased = 5;  // a source it quoted was deleted, so its words were erased
+}
+
+message CheckResult {
+  string check = 1;     // answer, statement, fact, unknown or sparql
+  string expected = 2;  // in words
+  Verdict verdict = 3;
+  string reason = 4;
+  bool by_model = 5;
+}
+
+message Correction {
+  Verdict verdict = 1;
+  string note = 2;
+  argus.common.v1.Author by = 3;
+  google.protobuf.Timestamp at = 4;
+}
+
+message Result {
+  string id = 1;
+  string run_id = 2;
+  Question question = 3;  // as it was when the run started
+  bool done = 4;
+  Answer answer = 5;
+  Verdict verdict = 6;  // a person's when there is a correction, else the graded one
+  Verdict graded = 7;
+  repeated CheckResult checks = 8;
+  Correction correction = 9;
+  double spend_usd = 10;
+  int32 tries = 11;  // how often it was asked: 3 when the first verdict differed from the baseline's
+  string error = 12;
+  google.protobuf.Timestamp finished_at = 13;
+}
+
+message PutDatasetRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  string name = 3;
+  string description = 4;
+  argus.common.v1.Author author = 5;
+}
+message ListDatasetsRequest { argus.common.v1.Scope scope = 1; }
+message ListDatasetsResponse { repeated Dataset datasets = 1; }
+message DeleteDatasetRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  argus.common.v1.Author author = 3;
+}
+message DeleteDatasetResponse {
+  int32 questions = 1;
+  int32 runs = 2;
+}
+
+message PutQuestionsRequest {
+  argus.common.v1.Scope scope = 1;
+  string dataset_id = 2;
+  repeated Question questions = 3;
+  argus.common.v1.Author author = 4;
+}
+message PutQuestionsResponse { repeated Question questions = 1; }
+message ListQuestionsRequest {
+  argus.common.v1.Scope scope = 1;
+  string dataset_id = 2;
+}
+message ListQuestionsResponse {
+  repeated Question questions = 1;
+  int32 hidden = 2;  // questions about a namespace the caller may not ask in
+}
+message DeleteQuestionsRequest {
+  argus.common.v1.Scope scope = 1;
+  string dataset_id = 2;
+  repeated string ids = 3;
+  argus.common.v1.Author author = 4;
+}
+message DeleteQuestionsResponse { int32 deleted = 1; }
+message ImportRequest {
+  argus.common.v1.Scope scope = 1;
+  string dataset_id = 2;
+  string filename = 3;  // its ending says csv or json
+  bytes data = 4;
+  argus.common.v1.Author author = 5;
+}
+
+message StartRunRequest {
+  argus.common.v1.Scope scope = 1;
+  string dataset_id = 2;
+  string namespace = 3;  // what to test. Empty is the namespace of the scope
+  google.protobuf.Timestamp known_at = 4;
+  bool use_model = 5;
+  bool grade = 6;
+  argus.common.v1.Models models = 7;  // the step that grades is "grade"
+  double budget_usd = 8;              // 0 means 1 dollar
+  string baseline_run_id = 9;         // an earlier run of the dataset. An answer that differs is asked again
+  argus.common.v1.Author author = 10;
+}
+message GetRunRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+}
+message ListRunsRequest {
+  argus.common.v1.Scope scope = 1;
+  string dataset_id = 2;  // empty is every dataset
+  int32 limit = 3;        // 0 means 50
+}
+message ListRunsResponse { repeated Run runs = 1; }
+message ListResultsRequest {
+  argus.common.v1.Scope scope = 1;
+  string run_id = 2;
+}
+message ListResultsResponse {
+  repeated Result results = 1;
+  int32 hidden = 2;
+}
+message CancelRunRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+}
+
+message CompareRunsRequest {
+  argus.common.v1.Scope scope = 1;
+  string before_id = 2;
+  string after_id = 3;
+}
+message Pair {
+  Result before = 1;
+  Result after = 2;
+}
+message CompareRunsResponse {
+  Run before = 1;
+  Run after = 2;
+  repeated Pair worse = 3;
+  repeated Pair better = 4;
+  repeated Pair same = 5;
+  repeated Pair unclear = 6;  // one side was not graded, or the question itself was changed in between
+  int32 only_before = 7;      // questions deleted since
+  int32 only_after = 8;       // questions added since
+  int32 hidden = 9;
+}
+
+message CorrectVerdictRequest {
+  argus.common.v1.Scope scope = 1;
+  string result_id = 2;
+  Verdict verdict = 3;
+  string note = 4;
+  argus.common.v1.Author author = 5;
+}
