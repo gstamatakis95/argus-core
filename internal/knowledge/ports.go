@@ -36,6 +36,7 @@ type Property struct {
 type Ontology interface {
 	Class(id string) (Class, bool)
 	Property(id string) (Property, bool)
+	Classes() []string
 	Properties() []Property
 	IsA(class, ancestor string) bool
 	Ancestors(class string) []string

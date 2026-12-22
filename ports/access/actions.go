@@ -16,4 +16,5 @@ const (
 	FactsSuggest   = "facts.suggest"
 	SettingsManage = "settings.manage"
 	MembersManage  = "members.manage"
+	RulesManage    = "rules.manage"
 )

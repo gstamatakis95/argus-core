@@ -69,6 +69,15 @@ func (v OntoView) Property(id string) (knowledge.Property, bool) {
 	return propOf(p), true
 }
 
+// Classes lists the ids of the classes in use.
+func (v OntoView) Classes() []string {
+	var out []string
+	for _, c := range v.O.ActiveClasses() {
+		out = append(out, c.ID)
+	}
+	return out
+}
+
 // Properties lists every property.
 func (v OntoView) Properties() []knowledge.Property {
 	var out []knowledge.Property

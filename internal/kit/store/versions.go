@@ -134,6 +134,7 @@ func (s *Store) emit(ctx context.Context, tx db.Tx, kind string, items []Item, f
 			return err
 		}
 	}
+	s.noteChanges(ctx, kind, items, opens)
 	e := emitter{s: s, kind: kind, tx: txAt, actor: actorOf(ctx), effective: effective, at: effective}
 	if e.at == "" {
 		e.at = bitemporal.Today()

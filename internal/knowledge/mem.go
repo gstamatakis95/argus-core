@@ -89,6 +89,13 @@ func (m *MemOntology) Property(id string) (Property, bool) {
 	return p, ok
 }
 
+// Classes lists the ids of the classes in order.
+func (m *MemOntology) Classes() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Sorted(maps.Keys(m.classes))
+}
+
 // Properties lists the properties in the order they were added.
 func (m *MemOntology) Properties() []Property {
 	m.mu.RLock()

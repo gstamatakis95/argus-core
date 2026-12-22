@@ -39,6 +39,7 @@ type Store struct {
 }
 
 type shared struct {
+	watch  Watcher
 	mu     sync.Mutex
 	lastUS map[scope.Scope]int64
 	snaps  *snapCache
@@ -123,7 +124,10 @@ func (s *Store) tick(ctx context.Context) string {
 
 // tx runs fn in a transaction confined to the store's scope.
 func (s *Store) tx(ctx context.Context, fn func(ctx context.Context, tx db.Tx) error) error {
-	return s.db.InTx(ctx, s.scope, fn)
+	if s.shared.watch == nil || ctx.Value(changedKey{s.shared, s.scope}) != nil {
+		return s.db.InTx(ctx, s.scope, fn)
+	}
+	return s.watched(ctx, fn)
 }
 
 // Atomic groups writes into one database transaction, without the write lock InTx takes.

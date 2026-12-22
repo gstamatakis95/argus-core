@@ -67,6 +67,7 @@ func (g *API) routes() {
 	g.knowledgeAPIRoutes()
 	g.alertRoutes()
 	g.askRoutes()
+	g.automationRoutes()
 	g.searchRoutes()
 	g.serviceRoutes()
 	g.sparqlRoutes()

@@ -31,12 +31,14 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/reasoner"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/internal/rules"
 	"github.com/gstamatakis95/argus-core/internal/search"
 	"github.com/gstamatakis95/argus-core/internal/search/graphpg"
 	"github.com/gstamatakis95/argus-core/internal/settings"
 	"github.com/gstamatakis95/argus-core/ports/blob"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
+	"github.com/gstamatakis95/argus-core/ports/secrets"
 )
 
 // Options are the choices of one process.
@@ -46,6 +48,7 @@ type Options struct {
 	Blobs       blob.Store         // where dropped files wait, a folder under the temp dir when nil
 	LLM         *llmgateway.Domain // the LLM Gateway, built from the environment when nil
 	Documents   documents.Store    // the documents facts are read from, core's own when nil
+	Secrets     secrets.Store      // where the secrets of connections are, sealed in the database when nil
 	Index       search.Index       // where search documents live, the process's memory when nil
 }
 
@@ -67,12 +70,15 @@ type Domains struct {
 	Alerts     *alerts.Alerts
 	Aligner    *align.Aligner
 	Tests      *answertests.Service
+	Rules      *rules.Rules
+	followers  *followers // take what a save started
 	LLM        *llmgateway.Domain
 	Gen        port.Generator
 }
 
 // Close closes every database pool.
 func (d *Domains) Close() {
+	d.followers.stop()
 	if d.Jobs != nil {
 		d.Jobs.Close()
 	}
@@ -97,6 +103,7 @@ func Open(ctx context.Context, o Options) (*Domains, error) {
 		return nil, db.ErrNoURL
 	}
 	d := &Domains{}
+	d.followers = newFollowers(d.followRules)
 	if err := d.openAll(ctx, o); err != nil {
 		d.Close()
 		return nil, err
@@ -108,7 +115,7 @@ func Open(ctx context.Context, o Options) (*Domains, error) {
 func (d *Domains) openAll(ctx context.Context, o Options) error {
 	steps := []func(context.Context, Options) error{d.openOps, d.openSettings, d.openLLM, d.openCore,
 		d.openExtraction, d.openSearch, d.openRest, d.openReasoner,
-		d.openNamespaces, d.openAnswerTests}
+		d.openNamespaces, d.openAnswerTests, d.openRules}
 	for _, step := range steps {
 		if err := step(ctx, o); err != nil {
 			return err
@@ -245,7 +252,7 @@ func (d *Domains) openKnowledge(ctx context.Context, o Options) error {
 	}
 	d.Knowledge, err = knowledge.Open(ctx, kdb, scope.Default, knowledge.Options{
 		Registry: extraction.OntologySource{Reg: registry.NewStore(d.RegStore)}, Review: d.Review,
-		Docs: d.Docs, LLM: d.Gen})
+		Docs: d.Docs, LLM: d.Gen, Matched: func(_ context.Context, s scope.Scope) { d.followers.follow(s) }})
 	if err != nil {
 		return err
 	}

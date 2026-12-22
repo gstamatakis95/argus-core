@@ -27,6 +27,7 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/documents"
 	"github.com/gstamatakis95/argus-core/ports/jobs"
 	"github.com/gstamatakis95/argus-core/ports/search"
+	"github.com/gstamatakis95/argus-core/ports/secrets"
 	"github.com/gstamatakis95/argus-core/workbench"
 )
 
@@ -42,6 +43,8 @@ type Options struct {
 	Index search.Index
 	// Documents is the store that facts are read from (core's own, where files dropped on the workbench go).
 	Documents documents.Store
+	// Secrets keeps the secrets of the places rules reach (sealed in the database with ARGUS_SECRETS_KEY).
+	Secrets secrets.Store
 	// Blobs holds dropped files until they are read (ARGUS_BLOB_DIR).
 	Blobs blob.Store
 	// Static is the workbench (the copy built into the binary).
@@ -71,7 +74,7 @@ type Server struct {
 // Open opens every domain, applying pending migrations.
 func Open(ctx context.Context, o Options) (*Server, error) {
 	d, err := rest.Open(ctx, rest.Options{URL: o.DatabaseURL, SettingsTTL: o.SettingsTTL, Blobs: o.Blobs,
-		Documents: o.Documents, Index: o.Index})
+		Documents: o.Documents, Index: o.Index, Secrets: o.Secrets})
 	if err != nil {
 		return nil, err
 	}
