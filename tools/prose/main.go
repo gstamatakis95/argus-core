@@ -1,0 +1,153 @@
+// Command prose keeps the writing plain. It fails when a Markdown text or a code comment holds an em dash or a
+// semicolon. Code itself is not read, and neither is anything between backticks, in a link or in a fenced block.
+//
+//	go run ./tools/prose .
+package main
+
+import (
+	"fmt"
+	"go/scanner"
+	"go/token"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+// skipped are folders of generated, vendored and recorded files.
+var skipped = map[string]bool{".git": true, "node_modules": true, "vendor": true, "gen": true, "testdata": true,
+	".argus": true, "dist": true}
+
+// markers is what starts a comment, by file ending.
+var markers = map[string]string{".proto": "//", ".js": "//", ".mjs": "//", ".ts": "//", ".sql": "--", ".sh": "#",
+	".yml": "#", ".yaml": "#", ".tf": "#", ".hcl": "#", ".toml": "#", ".mk": "#"}
+
+// quiet matches what is not prose: code between backticks, link targets, tags, addresses and entities.
+var quiet = regexp.MustCompile("``[^`]+``|`[^`]*`|\\]\\([^)]*\\)|<[^>]+>|https?://\\S+|&#?\\w+;")
+
+// main checks the trees named on the command line, or the current directory.
+func main() {
+	roots := os.Args[1:]
+	if len(roots) == 0 {
+		roots = []string{"."}
+	}
+	bad := 0
+	for _, root := range roots {
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() && skipped[d.Name()] {
+				return filepath.SkipDir
+			}
+			if !d.IsDir() {
+				bad += report(path)
+			}
+			return nil
+		})
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
+	if bad > 0 {
+		fmt.Printf("%d lines to reword: no em dashes, no semicolons\n", bad)
+		os.Exit(1)
+	}
+}
+
+// report prints each line of a file that needs rewording and returns how many there are.
+func report(path string) int {
+	lines := prose(path)
+	bad := 0
+	for _, l := range lines {
+		if Bad(l.text) {
+			fmt.Printf("%s:%d: %s\n", path, l.number, strings.TrimSpace(l.text))
+			bad++
+		}
+	}
+	return bad
+}
+
+// Bad says whether a line of prose holds an em dash or a semicolon.
+func Bad(text string) bool {
+	return strings.ContainsAny(quiet.ReplaceAllString(text, ""), ";—")
+}
+
+// line is one line of prose and where it is.
+type line struct {
+	number int
+	text   string
+}
+
+// prose reads the lines of a file that are written for people.
+func prose(path string) []line {
+	ext := filepath.Ext(path)
+	if filepath.Base(path) == "Makefile" {
+		ext = ".mk"
+	}
+	marker := markers[ext]
+	if ext != ".md" && ext != ".go" && marker == "" {
+		return nil
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return []line{{0, "; " + err.Error()}}
+	}
+	switch ext {
+	case ".md":
+		return markdown(string(raw))
+	case ".go":
+		return goComments(raw)
+	}
+	return comments(string(raw), marker)
+}
+
+// markdown is every line outside fenced blocks.
+func markdown(text string) []line {
+	var out []line
+	fenced := false
+	for i, l := range strings.Split(text, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(l), "```") {
+			fenced = !fenced
+			continue
+		}
+		if !fenced {
+			out = append(out, line{i + 1, l})
+		}
+	}
+	return out
+}
+
+// goComments is every line of every comment in a Go file, without directives and indented examples.
+func goComments(raw []byte) []line {
+	var out []line
+	files := token.NewFileSet()
+	file := files.AddFile("", files.Base(), len(raw))
+	var s scanner.Scanner
+	s.Init(file, raw, nil, scanner.ScanComments)
+	for {
+		pos, tok, lit := s.Scan()
+		if tok == token.EOF {
+			return out
+		}
+		if tok != token.COMMENT || strings.HasPrefix(lit, "//go:") || strings.HasPrefix(lit, "//\t") {
+			continue
+		}
+		for i, l := range strings.Split(lit, "\n") {
+			out = append(out, line{file.Line(pos) + i, l})
+		}
+	}
+}
+
+// comments is the rest of each line that starts with the marker. Comments after code are not read.
+func comments(text, marker string) []line {
+	var out []line
+	for i, l := range strings.Split(text, "\n") {
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(l), marker); ok {
+			out = append(out, line{i + 1, rest})
+		}
+	}
+	return out
+}
