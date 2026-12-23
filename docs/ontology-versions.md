@@ -2,17 +2,13 @@
 
 Every change to an ontology goes into a log and makes a new version. A read does not replay that log, so it stays fast however long the history gets.
 
-<picture>
-  <source media="(max-width: 1199px)" srcset="diagrams/ontology-speed-phone.svg">
-  <img src="diagrams/ontology-speed.svg" alt="Time to read the latest ontology: 5 ms to 0.6 ms with 100 changes, 11 s to 2.6 ms with 10,000.">
-</picture>
+<picture><source media="(max-width: 1199px)" srcset="diagrams/ontology-speed-phone.svg">
+<img src="diagrams/ontology-speed.svg" alt="Time to read the latest ontology: 5 ms to 0.6 ms with 100 changes, 11 s to 2.6 ms with 10,000."></picture>
 
 ## Reading
 
-<picture>
-  <source media="(max-width: 1199px)" srcset="diagrams/ontology-read-phone.svg">
-  <img src="diagrams/ontology-read.svg" alt="A read takes the copy in memory and asks the change log whether anything is newer. Nearly always nothing is.">
-</picture>
+<picture><source media="(max-width: 1199px)" srcset="diagrams/ontology-read-phone.svg">
+<img src="diagrams/ontology-read.svg" alt="A read takes the copy in memory and asks the change log whether anything is newer. Nearly always nothing is."></picture>
 
 - Each read asks Postgres one small question, so it always sees the latest committed change, also one made by another server.
 - When many requests arrive just after a change, one of them applies it and the others share the result.
@@ -20,10 +16,8 @@ Every change to an ontology goes into a log and makes a new version. A read does
 
 ## Writing
 
-<picture>
-  <source media="(max-width: 1199px)" srcset="diagrams/ontology-copies-phone.svg">
-  <img src="diagrams/ontology-copies.svg" alt="The change log is kept for good. Full copies are made with every change, and older ones thin out.">
-</picture>
+<picture><source media="(max-width: 1199px)" srcset="diagrams/ontology-copies-phone.svg">
+<img src="diagrams/ontology-copies.svg" alt="The change log is kept for good. Full copies are made with every change, and older ones thin out."></picture>
 
 - The change and the full copy are saved in one transaction, so they cannot disagree.
 - Writers of one namespace take turns. A reader that has seen a change has therefore seen every change before it.
@@ -44,10 +38,8 @@ The log can be asked for an old version, for what we believed at some time, and 
 
 A change can be planned for a later day. An edit that works today but would clash on that day is refused with the code `planned`, so the planned change wins. When an agent made the edit, it goes to the [review](review.md) queue under "Clashes with a planned change".
 
-<picture>
-  <source media="(max-width: 1199px)" srcset="diagrams/planned-change-phone.svg">
-  <img src="diagrams/planned-change.svg" alt="The planned rename wins. The later edit with the same label is refused and goes to review.">
-</picture>
+<picture><source media="(max-width: 1199px)" srcset="diagrams/planned-change-phone.svg">
+<img src="diagrams/planned-change.svg" alt="The planned rename wins. The later edit with the same label is refused and goes to review."></picture>
 
 A copy of the ontology remembers for which days it is right, and a read on another day uses an earlier copy.
 

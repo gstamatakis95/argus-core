@@ -2,10 +2,8 @@
 
 Argus reaches everything outside itself through an interface. You can change the database, the file store or the model without touching the code that finds facts.
 
-<picture>
-  <source media="(max-width: 1199px)" srcset="diagrams/swapping-phone.svg">
-  <img src="diagrams/swapping.svg" alt="Eight parts, each with the version argus-platform uses, one for your laptop, and a place for your own">
-</picture>
+<picture><source media="(max-width: 1199px)" srcset="diagrams/swapping-phone.svg">
+<img src="diagrams/swapping.svg" alt="Eight parts, each with the version argus-platform uses, one for your laptop, and a place for your own"></picture>
 
 This page is about the parts around Argus. For the steps that find and maintain facts, see [swapping an algorithm](algorithms.md).
 

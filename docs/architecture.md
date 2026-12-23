@@ -2,10 +2,8 @@
 
 Argus core is one Go binary and one database, normally Postgres. Inside, it is a set of parts with clear borders.
 
-<picture>
-  <source media="(max-width: 1199px)" srcset="diagrams/domains-phone.svg">
-  <img src="diagrams/domains.svg" alt="The workbench, programs and agents reach one address. Behind it are the parts of core, on top of Postgres.">
-</picture>
+<picture><source media="(max-width: 1199px)" srcset="diagrams/domains-phone.svg">
+<img src="diagrams/domains.svg" alt="The workbench, programs and agents reach one address. Behind it are the parts of core, on top of Postgres."></picture>
 
 - Each part owns its tables and one contract under `proto/`. No part reads another's tables.
 - All parts run in one process by default. They can also run apart, because they already talk through their contracts.
@@ -17,10 +15,8 @@ The lowest part keeps the documents and knows nothing of facts. [Two layers](lay
 
 `argus serve` is a thin wrapper. The package `server` is the real thing, and your own service can use it the same way.
 
-<picture>
-  <source media="(max-width: 1199px)" srcset="diagrams/embedding-phone.svg">
-  <img src="diagrams/embedding.svg" alt="Your sign-in is in front of core. Search, files, models and telemetry are adapters under it.">
-</picture>
+<picture><source media="(max-width: 1199px)" srcset="diagrams/embedding-phone.svg">
+<img src="diagrams/embedding.svg" alt="Your sign-in is in front of core. Search, files, models and telemetry are adapters under it."></picture>
 
 ```go
 srv, err := server.Open(ctx, server.Options{
@@ -39,10 +35,8 @@ Leave an option out and core uses its own default, which needs nothing but a dat
 
 Everything can be switched off or tuned: whether models run, which model does which step, how entities are joined, how search ranks.
 
-<picture>
-  <source media="(max-width: 1199px)" srcset="diagrams/settings-phone.svg">
-  <img src="diagrams/settings.svg" alt="Request, namespace, tenant, deployment, built in. The highest layer that sets a value wins.">
-</picture>
+<picture><source media="(max-width: 1199px)" srcset="diagrams/settings-phone.svg">
+<img src="diagrams/settings.svg" alt="Request, namespace, tenant, deployment, built in. The highest layer that sets a value wins."></picture>
 
 - **For one request**, send the `Argus-Settings` header or the `settings` field. Whoever may make the request may choose how a search runs, a smaller file size, or to do without models. Anything else, such as models, budgets and the review mode, needs the right to manage settings (`settings.manage`, or a steward of the team).
 - **For a namespace**, use `SettingsService`. Each save is a new version with its author.
@@ -54,10 +48,8 @@ Everything can be switched off or tuned: whether models run, which model does wh
 
 There is no queue service. Jobs are rows in a database table, and files are in the file store.
 
-<picture>
-  <source media="(max-width: 1199px)" srcset="diagrams/jobs-phone.svg">
-  <img src="diagrams/jobs.svg" alt="Waiting, ready, running, done. A failed job goes back to ready, and after too many tries it is parked.">
-</picture>
+<picture><source media="(max-width: 1199px)" srcset="diagrams/jobs-phone.svg">
+<img src="diagrams/jobs.svg" alt="Waiting, ready, running, done. A failed job goes back to ready, and after too many tries it is parked."></picture>
 
 A worker holds a job for a limited time and renews its claim while it works. If it dies, the claim runs out and another worker takes over.
 

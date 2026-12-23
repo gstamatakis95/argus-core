@@ -2,10 +2,8 @@
 
 Ask a question in plain words. The answer uses only facts on record, and every sentence links to the quote behind it.
 
-<picture>
-  <source media="(max-width: 1199px)" srcset="diagrams/ask-phone.svg">
-  <img src="diagrams/ask.svg" alt="The question is split into a link, a thing and a time. Five steps find the facts, and the answer cites its source.">
-</picture>
+<picture><source media="(max-width: 1199px)" srcset="diagrams/ask-phone.svg">
+<img src="diagrams/ask.svg" alt="The question is split into a link, a thing and a time. Five steps find the facts, and the answer cites its source."></picture>
 
 ## The five steps
 

@@ -9,7 +9,7 @@ import (
 
 // Measures of the column, in pixels. PhoneWidth is what a page on a phone leaves for a picture.
 const (
-	PhoneWidth = 360
+	PhoneWidth = 336
 	phoneEdge  = 12
 	phoneGap   = 12
 	phoneFlow  = 28
@@ -94,15 +94,15 @@ func (p *Phone) Card(tone Tone, title string, pairs ...[2]string) Rect {
 		r := p.Shape(p.x, y, p.w, h, tone, title+pairs[0][0])
 		at := y + 11 + 15
 		for _, l := range Wrap(title, Strong, p.w-28) {
-			p.Canvas.Text(p.x+14, at, Strong, l)
+			p.Text(p.x+14, at, Strong, l)
 			at += lineStrong
 		}
 		if title != "" {
 			at += 3
 		}
 		for _, kv := range pairs {
-			a := p.Canvas.Note(p.x+14, at-1, key-8, name, kv[0])
-			b := p.Canvas.Note(p.x+14+key, at-1, p.w-28-key, Body, kv[1])
+			a := p.Note(p.x+14, at-1, key-8, name, kv[0])
+			b := p.Note(p.x+14+key, at-1, p.w-28-key, Body, kv[1])
 			at = max(a, b) + 1
 		}
 		return r
@@ -119,12 +119,12 @@ func (p *Phone) Quote(tone Tone, above, words, below string) Rect {
 	}
 	return p.place(h, func(y, h float64) Rect {
 		r := p.Shape(p.x, y, p.w, h, tone, words)
-		at := p.Canvas.Note(p.x+14, y+25, p.w-28, Small, above) + 8
+		at := p.Note(p.x+14, y+25, p.w-28, Small, above) + 8
 		for _, row := range rows {
 			p.Canvas.Quote(p.x+14, at, row)
 			at += 28
 		}
-		p.Canvas.Note(p.x+14, at-4, p.w-28, Small, below)
+		p.Note(p.x+14, at-4, p.w-28, Small, below)
 		return r
 	})
 }
@@ -150,7 +150,7 @@ func quoteRows(text string, w float64) []string {
 func (p *Phone) Say(style Style, text string) {
 	rows := Wrap(text, style, p.w-4)
 	p.place(float64(len(rows))*lineBody, func(y, h float64) Rect {
-		p.Canvas.Note(p.x+2, y+14, p.w-4, style, text)
+		p.Note(p.x+2, y+14, p.w-4, style, text)
 		return Rect{p.x, y, p.w, h}
 	})
 }

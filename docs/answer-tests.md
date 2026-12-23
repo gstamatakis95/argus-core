@@ -2,10 +2,8 @@
 
 You know questions that argus must get right. Write them down once, and run them after every change: a new ontology, another model, a big import. You see which answers got worse.
 
-<picture>
-  <source media="(max-width: 1199px)" srcset="diagrams/answer-tests-phone.svg">
-  <img src="diagrams/answer-tests.svg" alt="A dataset is run against a namespace. Every question is asked, checked for free, and graded by a model when that is needed.">
-</picture>
+<picture><source media="(max-width: 1199px)" srcset="diagrams/answer-tests-phone.svg">
+<img src="diagrams/answer-tests.svg" alt="A dataset is run against a namespace. Every question is asked, checked for free, and graded by a model when that is needed."></picture>
 
 ## Write down what is right
 
@@ -49,10 +47,8 @@ To try a risky change safely, [clone the namespace](cloning.md), change the clon
 
 A dataset belongs to the tenant, not to one namespace. The answers come from a namespace, so they stay with the people who may ask there.
 
-<picture>
-  <source media="(max-width: 1199px)" srcset="diagrams/answer-tests-sight-phone.svg">
-  <img src="diagrams/answer-tests-sight.svg" alt="Everybody in the tenant sees the dataset. A run, its answers and a question about one namespace are seen only by people who may ask in that namespace.">
-</picture>
+<picture><source media="(max-width: 1199px)" srcset="diagrams/answer-tests-sight-phone.svg">
+<img src="diagrams/answer-tests-sight.svg" alt="Everybody in the tenant sees the dataset. A run, its answers and a question about one namespace are seen only by people who may ask in that namespace."></picture>
 
 - You can only start a run on a namespace you may ask in.
 - Runs and results on other namespaces do not show up for you, not in lists, in comparisons or as "last run".

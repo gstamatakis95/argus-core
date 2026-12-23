@@ -113,13 +113,13 @@ func ontologyCopiesPhone(p *phone) {
 	r := p.Reserve(214)
 	p.Text(r.X, r.Y+16, draw.Strong, "Change log")
 	p.Text(r.X+110, r.Y+16, draw.Small, "kept for good")
-	for i := range 20 {
+	for i := range 18 {
 		p.Shape(r.X+float64(i)*17, r.Y+28, 12, 36, draw.Plain, "change")
 	}
 	for i, name := range []string{"Kept", "Kept", "Newest"} {
-		x := r.X + float64(i)*119
+		x := r.X + float64(i)*(r.W-97)/2
 		p.Canvas.Box(x, r.Y+104, 97, 48, draw.Store, name)
-		p.Canvas.Down("", pt{X: x + 6 + float64(i)*17, Y: r.Y + 64}, r.Y+104)
+		p.Canvas.Down("", pt{X: r.X + 6 + []float64{0, 7, 17}[i]*17, Y: r.Y + 64}, r.Y+104)
 	}
 	p.Text(r.X, r.Y+180, draw.Strong, "Full copies")
 	p.Text(r.X, r.Y+200, draw.Small, "made with the change")

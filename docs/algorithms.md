@@ -2,10 +2,8 @@
 
 Argus finds and maintains the graph in eight steps. Each step is one Go interface with one or more algorithms behind it. You pick an algorithm, or change its numbers, by name. Nothing else in the code changes.
 
-<picture>
-  <source media="(max-width: 1199px)" srcset="diagrams/algorithm-steps-phone.svg">
-  <img src="diagrams/algorithm-steps.svg" alt="Eight steps, and the algorithms that can fill each one">
-</picture>
+<picture><source media="(max-width: 1199px)" srcset="diagrams/algorithm-steps-phone.svg">
+<img src="diagrams/algorithm-steps.svg" alt="Eight steps, and the algorithms that can fill each one"></picture>
 
 ## Try one
 
@@ -73,7 +71,5 @@ func init() {
 
 An algorithm of the knowledge steps only decides. Saving the decision, its history, the questions for a person and undo are shared, so a new algorithm cannot break them.
 
-<picture>
-  <source media="(max-width: 1199px)" srcset="diagrams/algorithm-decides-phone.svg">
-  <img src="diagrams/algorithm-decides.svg" alt="An algorithm decides, and shared code does the rest">
-</picture>
+<picture><source media="(max-width: 1199px)" srcset="diagrams/algorithm-decides-phone.svg">
+<img src="diagrams/algorithm-decides.svg" alt="An algorithm decides, and shared code does the rest"></picture>

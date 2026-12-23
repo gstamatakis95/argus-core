@@ -80,6 +80,7 @@ func algorithmDecidesPhone(p *phone) {
 	p.Down("")
 	p.Area("This stays the same", func() {
 		p.Pair(draw.Plain, []string{"Save it", "with its history"}, []string{"Ask a person", "when it is unsure"})
-		p.Pair(draw.Plain, []string{"Respect people", "what they fixed stays"}, []string{"Undo", "any change, any time"})
+		p.Pair(draw.Plain, []string{"Respect people", "what they fixed stays"},
+			[]string{"Undo", "any change, any time"})
 	})
 }

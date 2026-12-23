@@ -15,10 +15,9 @@ import (
 
 // Embed is how a Markdown file shows a diagram. A page column narrower than about 750 pixels gets the phone version.
 // The fields are the folder of the pictures, the name of the diagram, and the text for people who do not see it.
-const Embed = `<picture>
-  <source media="(max-width: 1199px)" srcset="%[1]s/%[2]s-phone.svg">
-  <img src="%[1]s/%[2]s.svg" alt="%[3]s">
-</picture>`
+// The two tags at the start share a line because GitHub then sets the picture as a paragraph, with space around it.
+const Embed = `<picture><source media="(max-width: 1199px)" srcset="%[1]s/%[2]s-phone.svg">
+<img src="%[1]s/%[2]s.svg" alt="%[3]s"></picture>`
 
 // plainImage matches a Markdown image that shows an SVG, and htmlImage one inside a picture element.
 var (
@@ -31,7 +30,8 @@ var (
 func (b Book) shown(root string) []string {
 	var problems []string
 	seen := map[string]bool{}
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	files := os.DirFS(root)
+	err := fs.WalkDir(files, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -41,7 +41,7 @@ func (b Book) shown(root string) []string {
 		if filepath.Ext(path) != ".md" {
 			return nil
 		}
-		text, err := os.ReadFile(path)
+		text, err := fs.ReadFile(files, path)
 		if err == nil {
 			problems = append(problems, b.page(path, string(text), seen)...)
 		}
