@@ -17,6 +17,7 @@ import (
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 )
@@ -79,22 +80,14 @@ var expressions = []expression{
 	{"Acme will be on Summit by the end of June.", "2026-06-09", "2026-07-01", ""},
 }
 
-// orNil is nil for an empty string.
-func orNil(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
-}
-
 // resolverAccuracy checks every expression against the resolver.
 func resolverAccuracy() M {
 	bad := []any{}
 	for _, e := range expressions {
 		h := knowledge.Resolve(e.text, e.ref)
 		if h.ValidFrom != e.from || h.ValidTo != e.to {
-			bad = append(bad, M{"text": e.text, "expected": []any{orNil(e.from), orNil(e.to)},
-				"got": []any{orNil(h.ValidFrom), orNil(h.ValidTo)}})
+			bad = append(bad, M{"text": e.text, "expected": []any{loose.OrNil(e.from), loose.OrNil(e.to)},
+				"got": []any{loose.OrNil(h.ValidFrom), loose.OrNil(h.ValidTo)}})
 		}
 	}
 	return M{"n": len(expressions), "accuracy": metrics.Round(1-float64(len(bad))/float64(len(expressions)), 4),

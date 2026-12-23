@@ -3,6 +3,7 @@
 package store
 
 import (
+	"maps"
 	"strconv"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
@@ -70,6 +71,13 @@ func Map(r Row, k string) map[string]any {
 	return m
 }
 
+// MapCopy reads a JSON object value as a new map, which can be written to.
+func MapCopy(r Row, k string) map[string]any {
+	out := map[string]any{}
+	maps.Copy(out, Map(r, k))
+	return out
+}
+
 // List reads a JSON array value.
 func List(r Row, k string) []any {
 	l, _ := r[k].([]any)
@@ -95,8 +103,6 @@ func Normalize(v any) any {
 // Copy returns a shallow copy of a row.
 func Copy(r Row) Row {
 	out := make(Row, len(r))
-	for k, v := range r {
-		out[k] = v
-	}
+	maps.Copy(out, r)
 	return out
 }

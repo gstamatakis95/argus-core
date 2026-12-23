@@ -5,6 +5,8 @@ package registry
 import (
 	"fmt"
 	"testing"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 )
 
 // folded applies ops as the seed.
@@ -72,6 +74,6 @@ func TestMergeMovesTheKey(t *testing.T) {
 	for want, target := range map[string]Op{"b": prop("b", "data", "string"), "": prop("b", "object", "k")} {
 		o := mergedAndBack(t, folded(t, class("k", ""), prop("a", "data", "string"), target,
 			Op{"op": "set_key", "target": "k", "property": "a"}))
-		check(t, deref(o.Classes["k"].Key) == want, "key", deref(o.Classes["k"].Key))
+		check(t, basic.Deref(o.Classes["k"].Key) == want, "key", basic.Deref(o.Classes["k"].Key))
 	}
 }

@@ -3,6 +3,7 @@
 package rest
 
 import (
+	"cmp"
 	"errors"
 	"strings"
 	"time"
@@ -31,7 +32,7 @@ func (g *API) upload(c *call) (any, error) {
 		return nil, status(400, "modified must be a day of the calendar, written as YYYY-MM-DD")
 	}
 	v, err := in.Accept(c.ctx, ingest.Drop{Name: c.q("name", ""), Data: c.body,
-		By: orDefault(c.member(), actorOf(c.r)), Modified: mod})
+		By: cmp.Or(c.member(), actorOf(c.r)), Modified: mod})
 	switch {
 	case errors.Is(err, ingest.ErrTooLarge):
 		return nil, status(413, "%s", err.Error())
@@ -62,7 +63,7 @@ func (g *API) uploads(c *call) (any, error) {
 		return nil, err
 	}
 	var ids []string
-	for _, i := range strings.Split(c.q("ids", ""), ",") {
+	for i := range strings.SplitSeq(c.q("ids", ""), ",") {
 		if i != "" {
 			ids = append(ids, i)
 		}

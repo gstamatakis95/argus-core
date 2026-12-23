@@ -1,7 +1,7 @@
-// The agent tools that read across domains (the rest of Python's agent_tools.py): the ontology, one entity, the review
-// queue, the numbers of the service and SPARQL. Each answers with what the matching route serves, cut to what an agent
-// needs. They only read: what an agent wants to change goes through the tools of internal/review. Names, descriptions
-// and input schemas are in agenttools.json.
+// The agent tools that read across domains: the ontology, one entity, the review queue, the numbers of the service and
+// SPARQL. Each answers with what the matching route serves, cut to what an agent needs. They only read: what an agent
+// wants to change goes through the tools of internal/review. Names, descriptions and input schemas are in
+// agenttools.json.
 
 package rest
 
@@ -15,9 +15,9 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf/sparql"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/tool"
-	"github.com/gstamatakis95/argus-core/internal/registry/sparql"
 )
 
 // How much an agent reads at once.

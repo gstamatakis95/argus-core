@@ -6,23 +6,6 @@ import (
 	"reflect"
 )
 
-// AuthoredOp is one op of a log with the kind of its author.
-type AuthoredOp struct {
-	Op     Op
-	Author string
-}
-
-// Fold rebuilds an ontology from authored ops. Version bumps are applied by the store.
-func Fold(ops []AuthoredOp) (*Ontology, error) {
-	o := New()
-	for _, a := range ops {
-		if _, err := o.Apply(a.Op, a.Author); err != nil {
-			return nil, err
-		}
-	}
-	return o, nil
-}
-
 // FieldChange is one changed field of an element.
 type FieldChange struct {
 	Field string
@@ -45,7 +28,7 @@ type DiffResult struct {
 	Changed []Change
 }
 
-// JSON returns the diff as the Python diff shapes it.
+// JSON returns the diff as the REST API shows it.
 func (d DiffResult) JSON() map[string]any {
 	added := []any{}
 	for _, el := range d.Added {

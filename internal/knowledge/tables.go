@@ -1,5 +1,5 @@
-// The tables of the knowledge schema, as the store reads, versions and snapshots them. Names and columns are the
-// Python store's, entities and assertions are world kinds, so a read at a valid time hides what did not hold then.
+// The tables of the knowledge schema, as the store reads, versions and snapshots them. Entities and assertions are
+// world kinds, so a read at a valid time hides what did not hold then.
 
 package knowledge
 

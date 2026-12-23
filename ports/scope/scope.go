@@ -2,8 +2,6 @@
 package scope
 
 import (
-	"context"
-
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 )
 
@@ -16,14 +14,4 @@ var Default = scope.Default
 // New checks and returns a scope. Empty parts take the defaults.
 func New(tenant, namespace string) (Scope, error) {
 	return scope.New(tenant, namespace)
-}
-
-// With returns a context that carries the caller's scope.
-func With(ctx context.Context, s Scope) context.Context {
-	return scope.With(ctx, s)
-}
-
-// From returns the caller's scope from a context, and whether one was set.
-func From(ctx context.Context) (Scope, bool) {
-	return scope.From(ctx)
 }

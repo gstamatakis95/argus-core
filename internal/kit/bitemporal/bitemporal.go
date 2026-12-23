@@ -129,45 +129,6 @@ func Overlaps(aFrom, aTo, bFrom, bTo string) bool {
 	return Lo(aFrom) < Hi(bTo) && Lo(bFrom) < Hi(aTo)
 }
 
-// Allen names the relation of interval a to interval b, one of Allen's thirteen.
-func Allen(aFrom, aTo, bFrom, bTo string) string {
-	a1, a2, b1, b2 := Lo(aFrom), Hi(aTo), Lo(bFrom), Hi(bTo)
-	switch {
-	case a2 < b1:
-		return "before"
-	case a2 == b1:
-		return "meets"
-	case b2 < a1:
-		return "after"
-	case b2 == a1:
-		return "met_by"
-	case a1 == b1 && a2 == b2:
-		return "equals"
-	}
-	return allenInner(a1, a2, b1, b2)
-}
-
-// allenInner names the relations of two intervals that share more than a boundary.
-func allenInner(a1, a2, b1, b2 string) string {
-	switch {
-	case a1 == b1 && a2 < b2:
-		return "starts"
-	case a1 == b1:
-		return "started_by"
-	case a2 == b2 && a1 > b1:
-		return "finishes"
-	case a2 == b2:
-		return "finished_by"
-	case a1 > b1 && a2 < b2:
-		return "during"
-	case a1 < b1 && a2 > b2:
-		return "contains"
-	case a1 < b1:
-		return "overlaps"
-	}
-	return "overlapped_by"
-}
-
 // Point is a point of the two-axis plane. An empty axis means now (valid) or the latest belief (transaction).
 type Point struct {
 	ValidAt string `json:"valid_at,omitempty"`

@@ -1,6 +1,5 @@
 // The argus.search.v1.SearchService handler: each call is bound to its scope (the request's, else the call's) and
-// answered from the domain. The whole Python-shaped result travels in result_json so the gateway serves the REST
-// paths unchanged.
+// answered from the domain. The whole result travels in result_json so the gateway serves the REST paths unchanged.
 
 package search
 
@@ -13,6 +12,8 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -151,7 +152,7 @@ func (h *Handler) Search(ctx context.Context, r *connect.Request[searchv1.Search
 // responseOf turns a result into the response message.
 func responseOf(out map[string]any) *searchv1.SearchResponse {
 	rows, _ := out["results"].([]map[string]any)
-	resp := &searchv1.SearchResponse{Total: int64(len(rows)), Recipe: str(out["recipe"])}
+	resp := &searchv1.SearchResponse{Total: int64(len(rows)), Recipe: loose.String(out["recipe"])}
 	resp.Anchors = append(resp.Anchors, anchorsOf(out)...)
 	for _, r := range rows {
 		resp.Hits = append(resp.Hits, hitOf(r))
@@ -167,15 +168,16 @@ func anchorsOf(out map[string]any) []string {
 	as, _ := out["anchors"].([]map[string]any)
 	ids := make([]string, len(as))
 	for i, a := range as {
-		ids[i] = str(a["id"])
+		ids[i] = loose.String(a["id"])
 	}
 	return ids
 }
 
 // hitOf turns one result into a hit.
 func hitOf(r map[string]any) *searchv1.Hit {
-	h := &searchv1.Hit{Kind: str(r["kind"]), Id: str(r["id"]), Title: PyStr(r["label"]), Snippet: PyStr(r["text"]),
-		Fields: map[string]string{}}
+	h := &searchv1.Hit{Kind: loose.String(r["kind"]), Id: loose.String(r["id"]), Title: Text(r["label"]),
+		Snippet: Text(r["text"]),
+		Fields:  map[string]string{}}
 	h.Score, _ = r["score"].(float64)
 	ks := make([]string, 0, len(r))
 	for k := range r {
@@ -247,7 +249,7 @@ func (b *Bound) Similar(ctx context.Context, id string, limit int, models *commo
 	}
 	out := []map[string]any{}
 	for _, x := range res["results"].([]map[string]any) {
-		if str(x["id"]) != store.Str(e, "id") && len(out) < limit {
+		if loose.String(x["id"]) != store.Str(e, "id") && len(out) < limit {
 			out = append(out, x)
 		}
 	}
@@ -270,7 +272,7 @@ func (h *Handler) status(ctx context.Context, b *Bound) (*connect.Response[searc
 	if err != nil {
 		return nil, codeOf(err)
 	}
-	resp := &searchv1.StatusResponse{Backend: str(st["engine"]), Embedder: str(st["embedder"]),
+	resp := &searchv1.StatusResponse{Backend: loose.String(st["engine"]), Embedder: loose.String(st["embedder"]),
 		Lag: map[string]int64{"seconds": int64(st["lag_seconds"].(float64))}}
 	for _, n := range st["documents"].(map[string]int) {
 		resp.Documents += int64(n)

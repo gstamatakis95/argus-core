@@ -28,7 +28,8 @@ Agents read your sources, work out the ontology (the kinds of things, their prop
 
 ## How it works
 
-![One sentence of a call becomes three facts. People correct them, and everyone can use them right away.](docs/diagrams/overview.svg)
+<picture><source media="(max-width: 1199px)" srcset="docs/diagrams/overview-phone.svg">
+<img src="docs/diagrams/overview.svg" alt="One sentence of a call becomes three facts. People correct them, and everyone can use them right away."></picture>
 
 Read [how it works](docs/how-it-works.md) for the four stages behind this picture.
 
@@ -57,7 +58,8 @@ To extract with Claude, set `ARGUS_BACKEND=llm` and `ANTHROPIC_API_KEY`. Amazon 
 
 On our own test sets every hard quality gate passes. On public benchmarks Argus is ahead of the best comparable published result on three of six comparisons and behind on three. No real customer data has been measured yet. See [quality](docs/quality.md).
 
-![Argus is ahead on three of six comparisons and behind on three.](docs/diagrams/published.svg)
+<picture><source media="(max-width: 1199px)" srcset="docs/diagrams/published-phone.svg">
+<img src="docs/diagrams/published.svg" alt="Argus is ahead on three of six comparisons and behind on three."></picture>
 
 ## Use it as a library
 

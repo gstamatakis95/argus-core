@@ -14,10 +14,12 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
@@ -29,27 +31,29 @@ var Relations = []string{"exactMatch", "closeMatch", "broadMatch", "narrowMatch"
 const SuggestAt = 0.5
 
 // stop are the words left out of definitions.
-var stop = setOf(strings.Fields(`a an the of or and to in on for with by as at from that which who whom whose is are
-was were be been being it its this these those such some any each other not no can may might must shall should will
-would e g i etc used use one two more most also than then there their they them he she his her we us our you your
-into about over under between within per via has have had do does did so if but when where what how thing things
-something someone anyone relate relates kind type form given certain specific particular either both`))
+var stop = basic.SetOf(strings.Fields(`
+a an the of or and to in on for with by as at from that which who whom whose is are was were be been being it its
+this these those such some any each other not no can may might must shall should will would e g i etc used use one
+two more most also than then there their they them he she his her we us our you your into about over under between
+within per via has have had do does did so if but when where what how thing things something someone anyone relate
+relates kind type form given certain specific particular either both`))
 
 // datatypeRanges are the standard terms a data property's range fits.
 var datatypeRanges = map[string]map[string]bool{
-	"string": setOf([]string{"schema:Text", "schema:URL", "schema:CssSelectorType", "schema:XPathType",
+	"string": basic.SetOf([]string{"schema:Text", "schema:URL", "schema:CssSelectorType", "schema:XPathType",
 		"schema:PronounceableText"}),
-	"enum": setOf([]string{"schema:Text", "schema:Enumeration", "schema:DefinedTerm"}),
-	"date": setOf([]string{"schema:Date", "schema:DateTime"}),
-	"money": setOf([]string{"schema:MonetaryAmount", "schema:Number", "schema:PriceSpecification",
+	"enum": basic.SetOf([]string{"schema:Text", "schema:Enumeration", "schema:DefinedTerm"}),
+	"date": basic.SetOf([]string{"schema:Date", "schema:DateTime"}),
+	"money": basic.SetOf([]string{"schema:MonetaryAmount", "schema:Number", "schema:PriceSpecification",
 		"fibo-fnd-acc-cur:MonetaryAmount", "fibo-fnd-acc-cur:AmountOfMoney", "fibo-fnd-acc-cur:MonetaryPrice"}),
-	"number":  setOf([]string{"schema:Number", "schema:Float", "schema:QuantitativeValue"}),
-	"integer": setOf([]string{"schema:Integer", "schema:Number", "schema:QuantitativeValue"}),
-	"boolean": setOf([]string{"schema:Boolean"}),
+	"number":  basic.SetOf([]string{"schema:Number", "schema:Float", "schema:QuantitativeValue"}),
+	"integer": basic.SetOf([]string{"schema:Integer", "schema:Number", "schema:QuantitativeValue"}),
+	"boolean": basic.SetOf([]string{"schema:Boolean"}),
 }
 
 // schemaDatatypes are the schema.org classes that are datatypes, never matched as classes.
-var schemaDatatypes = setOf([]string{"schema:Text", "schema:URL", "schema:Number", "schema:Integer", "schema:Float",
+var schemaDatatypes = basic.SetOf([]string{"schema:Text", "schema:URL", "schema:Number", "schema:Integer",
+	"schema:Float",
 	"schema:Boolean", "schema:Date", "schema:DateTime", "schema:Time", "schema:CssSelectorType", "schema:XPathType",
 	"schema:PronounceableText", "schema:DataType"})
 
@@ -61,16 +65,7 @@ var (
 	articleRe = regexp.MustCompile(`^(a|an|the) `)
 )
 
-// setOf makes a set of strings.
-func setOf(xs []string) map[string]bool {
-	out := make(map[string]bool, len(xs))
-	for _, x := range xs {
-		out[x] = true
-	}
-	return out
-}
-
-// counter is a Counter that keeps insertion order, as Python's does.
+// counter counts keys and remembers the order they came in.
 type counter struct {
 	keys []string
 	n    map[string]int
@@ -134,7 +129,7 @@ func trigramDice(a, b string) float64 {
 	return 2 * float64(n) / float64(len(ga)+len(gb))
 }
 
-// Signals are the named scores of a candidate, in the order Python writes them.
+// Signals are the named scores of a candidate, in the order they are written.
 type Signals struct {
 	Keys []string
 	Vals map[string]float64
@@ -206,13 +201,13 @@ func termNames(t *Term) []string {
 		names = append(names, textutil.NormLabel(a))
 	}
 	local := textutil.NormLabel(t.ID[strings.Index(t.ID, ":")+1:])
-	if local != "" && !contains(names, local) {
+	if local != "" && !slices.Contains(names, local) {
 		names = append(names, local)
 	}
 	if t.Kind == "property" {
 		for _, nm := range append([]string(nil), names...) {
 			bare := hasIsRe.ReplaceAllString(nm, "")
-			if bare != nm && !contains(names, bare) {
+			if bare != nm && !slices.Contains(names, bare) {
 				names = append(names, bare)
 			}
 		}
@@ -224,16 +219,6 @@ func termNames(t *Term) []string {
 		}
 	}
 	return out
-}
-
-// contains tells whether a list holds a value.
-func contains(xs []string, v string) bool {
-	for _, x := range xs {
-		if x == v {
-			return true
-		}
-	}
-	return false
 }
 
 // NewIndex precomputes the index of a set of vocabularies.
@@ -251,7 +236,7 @@ func NewIndex(vocabs *Registry, emb Embedder) *Index {
 			ix.names = append(ix.names, names)
 			toks := map[string]bool{}
 			if len(names) > 0 {
-				toks = setOf(strings.Fields(names[0]))
+				toks = basic.SetOf(strings.Fields(names[0]))
 			}
 			ix.nameTokens = append(ix.nameTokens, toks)
 			g := newCounter(content(t.Comment))
@@ -290,7 +275,7 @@ func (ix *Index) finish(df map[string]int) {
 		ix.gnorm = append(ix.gnorm, orOne(math.Sqrt(s)))
 		for _, nm := range ix.names[i] {
 			ix.byName[nm] = append(ix.byName[nm], i)
-			for _, w := range strings.Fields(nm) {
+			for w := range strings.FieldsSeq(nm) {
 				ix.byToken[w] = append(ix.byToken[w], i)
 			}
 		}
@@ -310,7 +295,7 @@ func (ix *Index) finish(df map[string]int) {
 	}
 }
 
-// orOne is Python's `x or 1.0`.
+// orOne is a weight, 1 when it is not set.
 func orOne(x float64) float64 {
 	if x == 0 {
 		return 1
@@ -456,12 +441,12 @@ func NewProfile(o *registry.Ontology, el registry.Element) *Profile {
 		pr.context[w] = true
 	}
 	for _, n := range pr.names {
-		for _, w := range strings.Fields(n.name) {
+		for w := range strings.FieldsSeq(n.name) {
 			pr.context[w] = true
 		}
 	}
 	if isClass {
-		pr.ID, pr.Kind, pr.Parent = c.ID, "class", deref(c.Parent)
+		pr.ID, pr.Kind, pr.Parent = c.ID, "class", basic.Deref(c.Parent)
 		if pc, ok := o.Classes[pr.Parent]; ok {
 			addContent(pr.context, pc.Label)
 		}
@@ -487,7 +472,7 @@ func objectRange(p *registry.PropertyDef) string {
 
 // classPropNames returns the names of each property declared on a class or below it.
 func classPropNames(o *registry.Ontology, id string) []map[string]bool {
-	family := setOf(append(o.Descendants(id), id))
+	family := basic.SetOf(append(o.Descendants(id), id))
 	var out []map[string]bool
 	for _, p := range o.ActiveProperties("") {
 		if !family[p.Domain] {
@@ -502,14 +487,6 @@ func classPropNames(o *registry.Ontology, id string) []map[string]bool {
 		out = append(out, names)
 	}
 	return out
-}
-
-// deref reads an optional string.
-func deref(p *string) string {
-	if p == nil {
-		return ""
-	}
-	return *p
 }
 
 // ByVocab is the ranked candidates of one element per vocabulary, vocabularies in the order first seen.
@@ -570,7 +547,7 @@ type nameMatch struct {
 func (m *Matcher) overlap(p *Profile, nm pname, tn string, head float64) (float64, float64) {
 	ix := m.ix
 	ltoks, ttoks := strings.Fields(nm.name), strings.Fields(tn)
-	lset, tset := setOf(ltoks), setOf(ttoks)
+	lset, tset := basic.SetOf(ltoks), basic.SetOf(ttoks)
 	common, backed, union, extra := map[string]bool{}, map[string]bool{}, map[string]bool{}, false
 	for w := range lset {
 		union[w] = true
@@ -629,8 +606,8 @@ func (m *Matcher) name(p *Profile, i int) nameMatch {
 
 // sharesWord tells whether two names have a word in common.
 func sharesWord(a, b string) bool {
-	bs := setOf(strings.Fields(b))
-	for _, w := range strings.Fields(a) {
+	bs := basic.SetOf(strings.Fields(b))
+	for w := range strings.FieldsSeq(a) {
 		if bs[w] {
 			return true
 		}
@@ -695,7 +672,7 @@ func (m *Matcher) classStructure(p *Profile, t *Term) (float64, string) {
 	ix := m.ix
 	score, note := 0.5, ""
 	if above := m.classBest[p.Parent][t.Vocab]; len(above) > 0 {
-		mine := setOf(append(ix.ancestors(t.ID), t.ID))
+		mine := basic.SetOf(append(ix.ancestors(t.ID), t.ID))
 		score = 0.3
 		if meets(mine, above) {
 			score, note = 1.0, "sits under the match of its parent class"
@@ -732,7 +709,7 @@ func (m *Matcher) classStructure(p *Profile, t *Term) (float64, string) {
 func (m *Matcher) rangeScore(p *Profile, t *Term) (float64, string, bool) {
 	if p.PKind == "data" {
 		want := datatypeRanges[p.Range]
-		rng := setOf(t.Ranges)
+		rng := basic.SetOf(t.Ranges)
 		for _, r := range t.Ranges {
 			for _, a := range m.ix.ancestors(r) {
 				rng[a] = true
@@ -818,7 +795,7 @@ func (m *Matcher) pool(p *Profile) []int {
 	}
 	for _, nm := range p.names {
 		add(ix.byName[nm.name])
-		for _, w := range strings.Fields(nm.name) {
+		for w := range strings.FieldsSeq(nm.name) {
 			if len(ix.byToken[w]) < 400 {
 				add(ix.byToken[w])
 			}
@@ -960,7 +937,7 @@ func (m *Matcher) top(cands []*Candidate) *ByVocab {
 
 // capByParent caps a child's candidate at the parent's confidence for a term the parent ranked under its best.
 func (m *Matcher) capByParent(c *registry.ClassDef, cands []*Candidate) {
-	parent := deref(c.Parent)
+	parent := basic.Deref(c.Parent)
 	for _, x := range cands {
 		seen, ok := m.conf[[2]string{parent, x.Term.ID}]
 		lead := m.lead[[2]string{parent, x.Term.Vocab}]
@@ -975,7 +952,7 @@ func (m *Matcher) capByParent(c *registry.ClassDef, cands []*Candidate) {
 
 // inherit gives a class with no match of its own the match of its parent, as a broader term.
 func (m *Matcher) inherit(c *registry.ClassDef, by *ByVocab) {
-	parent := deref(c.Parent)
+	parent := basic.Deref(c.Parent)
 	for _, vid := range m.ix.Vocabs.Order {
 		above, ok := m.classBest[parent][vid]
 		if !ok || len(above) == 0 {
@@ -1021,11 +998,11 @@ func (m *Matcher) Run() map[string]*ByVocab {
 	})
 	for _, c := range classes {
 		cands := m.Candidates(NewProfile(o, c))
-		if deref(c.Parent) != "" {
+		if basic.Deref(c.Parent) != "" {
 			m.capByParent(c, cands)
 		}
 		by := m.top(cands)
-		if deref(c.Parent) != "" {
+		if basic.Deref(c.Parent) != "" {
 			m.inherit(c, by)
 		}
 		out[c.ID] = by
@@ -1099,7 +1076,7 @@ func (ix *Index) SearchTerms(q, kind, vocab string, limit int) []*Term {
 	if n == "" {
 		return []*Term{}
 	}
-	qt := setOf(strings.Fields(n))
+	qt := basic.SetOf(strings.Fields(n))
 	type hit struct {
 		i int
 		s float64

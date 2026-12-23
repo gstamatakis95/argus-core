@@ -11,6 +11,7 @@ import (
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/gold"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
@@ -483,7 +484,7 @@ func (s *schemaReview) missingOps(o *registry.Ontology, have map[string]map[stri
 			adds = append(adds, registry.Op{"op": "add_class", "id": have["class"][cid], "label": c.Label,
 				"definition": c.Definition, "parent": p})
 			s.charge("add")
-		} else if par != "" && deref(o.Classes[have["class"][cid]].Parent) != have["class"][par] {
+		} else if par != "" && basic.Deref(o.Classes[have["class"][cid]].Parent) != have["class"][par] {
 			adds = append(adds, registry.Op{"op": "set_parent", "target": have["class"][cid],
 				"parent": have["class"][par]})
 			s.charge("move")
@@ -509,7 +510,7 @@ func (s *schemaReview) missingOps(o *registry.Ontology, have map[string]map[stri
 	return adds
 }
 
-// goldOrderByDepth lists the gold classes by depth, ties in gold order (Python's sorted over the dict).
+// goldOrderByDepth lists the gold classes by depth, ties in gold order.
 func goldOrderByDepth(g *Gold) []string {
 	ids := classIDs(g)
 	sort.SliceStable(ids, func(i, j int) bool { return g.classDepth(ids[i]) < g.classDepth(ids[j]) })

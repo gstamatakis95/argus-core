@@ -4,8 +4,8 @@ package evals
 
 import "testing"
 
-// TestTemporalWorldMatchesPython checks the calls and the knowable timeline against the Python world's sizes.
-func TestTemporalWorldMatchesPython(t *testing.T) {
+// TestTemporalWorldMatchesTheRecording checks the calls and the knowable timeline against the recorded world's sizes.
+func TestTemporalWorldMatchesTheRecording(t *testing.T) {
 	calls, accs, err := BuildTemporalWorld(11, 8)
 	if err != nil {
 		t.Fatal(err)

@@ -1,5 +1,4 @@
-// Package alerts tells the right person when something they rely on stops being true (the port of Python's
-// alerts.py). Three things raise an alert:
+// Package alerts tells the right person when something they rely on stops being true. Three things raise an alert:
 //
 //   - contradiction: a fact was retired because a newer source denies or replaces it, or two sources disagree and
 //     nobody can order them (an open contradiction review item that needs a decision).

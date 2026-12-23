@@ -1,7 +1,6 @@
 // Package gold is the synthetic known-answer gold set of evals/gold.py and evals/domains.py: a KB sampled from a
 // hand-written seed ontology, transcripts and Confluence-style pages that mention a known subset of it with every
-// mention tagged, and the split into train, test and holdout. A seed gives the same set, byte for byte in its
-// JSON, as the Python generator.
+// mention tagged, and the split into train, test and holdout. A seed gives the same set, byte for byte in its JSON.
 package gold
 
 import (
@@ -130,7 +129,7 @@ func loadSeeds() *seeds {
 	return &s
 }
 
-// Domains lists the seed domains by name, in the Python order.
+// Domains lists the seed domains by name, in a fixed order.
 func Domains() []string {
 	var out []string
 	for _, d := range loadSeeds().Domains {
@@ -139,7 +138,7 @@ func Domains() []string {
 	return out
 }
 
-// Value is an attribute value: an integer or a string, as Python keeps it.
+// Value is an attribute value: an integer or a string.
 type Value struct {
 	S     string
 	IsInt bool

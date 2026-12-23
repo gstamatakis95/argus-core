@@ -16,7 +16,7 @@ type absent struct{}
 
 // Dig returns the value at a dotted path of decoded JSON, and whether it is there.
 func Dig(v any, path string) (any, bool) {
-	for _, key := range strings.Split(path, ".") {
+	for key := range strings.SplitSeq(path, ".") {
 		switch x := v.(type) {
 		case map[string]any:
 			next, ok := x[key]

@@ -4,12 +4,16 @@
 package rest
 
 import (
+	"maps"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -169,7 +173,8 @@ func (g *API) discussions(c *call, r *review.Review, state, who, actor string) (
 			"target_id": cm["target_id"], "label": label, "link": link, "resolved": store.Bool(cm, "resolved"),
 			"author": cm["author"], "body": cm["body"], "created_at": cm["created_at"], "replies": 0,
 			"last_at": cm["created_at"], "last_by": cm["author"]},
-			people: map[string]bool{store.Str(cm, "author"): true}, mentions: setOf(store.Strings(cm, "mentions"))}
+			people:   map[string]bool{store.Str(cm, "author"): true},
+			mentions: basic.SetOf(store.Strings(cm, "mentions"))}
 		order = append(order, id)
 	}
 	for _, cm := range rows {
@@ -201,24 +206,12 @@ func threadList(threads map[string]*thread, order []string, state, who, actor st
 			continue
 		}
 		m := map[string]any{}
-		for k, v := range t.m {
-			m[k] = v
-		}
-		m["people"], m["mentions"] = sortedKeys(t.people), sortedKeys(t.mentions)
+		maps.Copy(m, t.m)
+		m["people"], m["mentions"] = basic.SortedKeys(t.people), basic.SortedKeys(t.mentions)
 		out = append(out, m)
 	}
-	sort.SliceStable(out, func(i, j int) bool { return str(out[i]["last_at"]) > str(out[j]["last_at"]) })
+	slices.SortStableFunc(out, func(a, b map[string]any) int { return loose.By("last_at")(b, a) })
 	return map[string]any{"items": out, "counts": counts}
-}
-
-// sortedKeys lists a set in order.
-func sortedKeys(s map[string]bool) []string {
-	out := make([]string, 0, len(s))
-	for k := range s {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // discussionsRoute answers GET /ui/team/discussions.
@@ -316,7 +309,7 @@ func (g *API) ownedWork(c *call, r *review.Review, actor string) ([]map[string]a
 	if len(mine) == 0 {
 		return []map[string]any{}, nil
 	}
-	ents, facts, err := w.unreviewedIn(setOf(mine))
+	ents, facts, err := w.unreviewedIn(basic.SetOf(mine))
 	if err != nil {
 		return nil, err
 	}
@@ -419,10 +412,8 @@ func (g *API) teamQueue(c *call) (any, error) {
 // queueItemJSON is a queue item as team.work_queue returns it.
 func queueItemJSON(it *review.QueueItem) map[string]any {
 	m := map[string]any{"kind": it.Kind, "id": it.ID, "score": it.Score, "reasons": orNoStrings(it.Reasons),
-		"assignee": nilIfEmpty(it.Assignee), "owner": nilIfEmpty(it.Owner), "parts": it.Parts}
-	for k, v := range it.Detail {
-		m[k] = v
-	}
+		"assignee": loose.OrNil(it.Assignee), "owner": loose.OrNil(it.Owner), "parts": it.Parts}
+	maps.Copy(m, it.Detail)
 	if it.Learn != nil {
 		m["spot"], m["learn"] = it.Spot, it.Learn
 	}
@@ -544,7 +535,9 @@ func (g *API) glossaryTerms(c *call) ([]map[string]any, error) {
 		out = append(out, term(w, p.ID, "property", p.Label, p.Definition, p.Aliases, nil, p.Locked, p.Origin,
 			facts[p.ID], ctxt, own, talk))
 	}
-	sort.SliceStable(out, func(i, j int) bool { return lower(str(out[i]["label"])) < lower(str(out[j]["label"])) })
+	sort.SliceStable(out, func(i, j int) bool {
+		return strings.ToLower(loose.String(out[i]["label"])) < strings.ToLower(loose.String(out[j]["label"]))
+	})
 	return out, nil
 }
 
@@ -552,7 +545,7 @@ func (g *API) glossaryTerms(c *call) ([]map[string]any, error) {
 func term(w *wb, id, kind, label, def string, aliases, examples []string, locked bool, origin string, uses int,
 	ctxt string, own map[string]string, talk map[string]map[string]any) map[string]any {
 	return map[string]any{"id": id, "kind": kind, "label": label, "definition": def, "aliases": orNoStrings(aliases),
-		"examples": orNoStrings(examples), "owner": nilIfEmpty(own[id]), "locked": locked,
+		"examples": orNoStrings(examples), "owner": loose.OrNil(own[id]), "locked": locked,
 		"review": w.elementReview(id, origin), "uses": uses, "open": intOr(talk[id]["open"]), "context": ctxt}
 }
 
@@ -624,18 +617,18 @@ func (w *wb) editFeed() ([]map[string]any, error) {
 		}
 		first := entries[0]
 		link := "#/history?tab=log&people=1"
-		if e := str(first["entity"]); e != "" {
+		if e := loose.String(first["entity"]); e != "" {
 			link = "#/entities/" + e
-		} else if gr["layer"] == "tbox" && str(gr["version"]) != "" {
-			link = "#/history/" + str(gr["version"])
+		} else if gr["layer"] == "tbox" && loose.String(gr["version"]) != "" {
+			link = "#/history/" + loose.String(gr["version"])
 		}
-		text := []rune(str(first["text"]))
+		text := []rune(loose.String(first["text"]))
 		t := ""
 		if len(text) > 0 {
 			t = strings.ToLower(string(text[:1])) + string(text[1:])
 		}
 		if n := intOr(gr["count"]); n > 1 {
-			t += " and " + pyStr(n-1) + " more"
+			t += " and " + loose.Show(n-1) + " more"
 		}
 		out = append(out, map[string]any{"kind": "edit", "actor": gr["author"], "text": t, "link": link,
 			"at": gr["at"]})
@@ -672,20 +665,18 @@ func foldFeed(out []map[string]any, who string, limit int) map[string]any {
 		}
 		out = kept
 	}
-	sort.SliceStable(out, func(i, j int) bool { return str(out[i]["at"]) > str(out[j]["at"]) })
+	slices.SortStableFunc(out, func(a, b map[string]any) int { return loose.By("at")(b, a) })
 	people := map[string]bool{}
 	var feed []map[string]any
 	for _, e := range out {
-		people[str(e["actor"])] = true
+		people[loose.String(e["actor"])] = true
 		if n := len(feed); n > 0 && e["kind"] == "edit" && feed[n-1]["kind"] == "edit" &&
 			feed[n-1]["actor"] == e["actor"] {
 			feed[n-1]["more"] = intOr(feed[n-1]["more"]) + 1
 			continue
 		}
 		cp := map[string]any{}
-		for k, v := range e {
-			cp[k] = v
-		}
+		maps.Copy(cp, e)
 		feed = append(feed, cp)
 	}
 	for _, e := range feed {
@@ -694,11 +685,11 @@ func foldFeed(out []map[string]any, who string, limit int) map[string]any {
 			if n > 1 {
 				s = "s"
 			}
-			e["text"] = str(e["text"]) + ", and " + pyStr(n) + " more correction" + s + " before that"
+			e["text"] = loose.String(e["text"]) + ", and " + loose.Show(n) + " more correction" + s + " before that"
 			e["link"] = "#/history?tab=log&people=1"
 		}
 	}
-	return map[string]any{"items": orEmpty(page(feed, 0, limit)), "people": sortedKeys(people)}
+	return map[string]any{"items": orEmpty(page(feed, 0, limit)), "people": basic.SortedKeys(people)}
 }
 
 // sevenDays is the instant seven days ago, as the store writes times.

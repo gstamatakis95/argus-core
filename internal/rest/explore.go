@@ -1,18 +1,16 @@
-// The read models behind the workbench screens (the port of Python's explore): rows of every domain joined with
-// labels, counted, filtered and paged. A request loads the ontology, the entities and the review tags once and
-// joins in memory, as the Python explorer does.
+// The read models behind the workbench screens: rows of every domain joined with labels, counted, filtered and paged. A
+// request loads the ontology, the entities and the review tags once and joins in memory.
 
 package rest
 
 import (
 	"context"
-	"fmt"
 	"sort"
-	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -108,7 +106,7 @@ func (w *wb) docs() (map[string]store.Row, error) {
 func (w *wb) label(x any) string {
 	s, ok := x.(string)
 	if !ok {
-		return pyStr(x)
+		return loose.Show(x)
 	}
 	if el := w.o.Get(s); el != nil {
 		return elementLabel(el)
@@ -205,18 +203,13 @@ func page[T any](xs []T, offset, limit int) []T {
 	return xs[offset:end]
 }
 
-// lower is strings.ToLower.
-func lower(s string) string {
-	return strings.ToLower(s)
-}
-
 // strList reads a JSON list of strings.
 func strList(v any) []string {
 	var out []string
 	switch x := v.(type) {
 	case []any:
 		for _, s := range x {
-			out = append(out, pyStr(s))
+			out = append(out, loose.Show(s))
 		}
 	case []string:
 		out = append(out, x...)
@@ -240,20 +233,4 @@ func (g *API) unmapped(ctx context.Context, docID string) ([]store.Row, error) {
 		return nil, err
 	}
 	return st.Rows(ctx, extraction.Unmapped, store.Query{Where: expr.Eq("doc_id", docID)})
-}
-
-// pyStr is Python's str of a JSON value.
-func pyStr(v any) string {
-	switch x := v.(type) {
-	case nil:
-		return "None"
-	case string:
-		return x
-	case bool:
-		if x {
-			return "True"
-		}
-		return "False"
-	}
-	return fmt.Sprint(v)
 }

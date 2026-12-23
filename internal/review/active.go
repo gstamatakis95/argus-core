@@ -9,13 +9,16 @@ package review
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
@@ -351,7 +354,7 @@ func (a *Active) moved(fr *factRows, p []float64) []move {
 	var out []move
 	for i, row := range a.pool {
 		old := fr.raw[row.ID]["confidence"]
-		nv := pyRound(p[i], 4)
+		nv := basic.Round(p[i], 4)
 		of := store.Float(fr.raw[row.ID], "confidence")
 		if old == nil || math.Abs(nv-of) >= minMove {
 			out = append(out, move{id: row.ID, from: old, to: nv, fromSet: old != nil, fromRead: of})
@@ -430,7 +433,7 @@ func (a *Active) keepDelta(ctx context.Context, r *Review, fresh []string, moved
 	}
 	list, _ := snaps.([]any)
 	list = append(list, map[string]any{"n": len(a.labels), "at": now, "pool": len(a.pool),
-		"wrong_left": pyRound(wrong, 2), "moved": len(moved)})
+		"wrong_left": basic.Round(wrong, 2), "moved": len(moved)})
 	if err := a.set(ctx, r, "snapshots", list[max(0, len(list)-400):]); err != nil {
 		return nil, err
 	}
@@ -514,12 +517,10 @@ func (a *Active) rescoreItem(it *QueueItem, row FactRow, sc Scored, labels map[s
 	}
 	it.Score = sc.Score
 	it.Parts = map[string]float64{"uncertainty": sc.Parts["wrong"]}
-	for k, v := range sc.Parts {
-		it.Parts[k] = v
-	}
+	maps.Copy(it.Parts, sc.Parts)
 	it.Spot = sc.Spot
-	it.Learn = map[string]float64{"p": pyRound(sc.P, 3), "p0": pyRound(PriorOf(row.Features), 3),
-		"teaches": float64(sc.Teaches), "sd": pyRound(sc.SD, 2)}
+	it.Learn = map[string]float64{"p": basic.Round(sc.P, 3), "p0": basic.Round(PriorOf(row.Features), 3),
+		"teaches": float64(sc.Teaches), "sd": basic.Round(sc.SD, 2)}
 	it.Reasons = append(a.why(row, sc, labels), keep...)
 	if len(it.Reasons) == 0 {
 		it.Reasons = []string{"not reviewed yet"}
@@ -535,8 +536,8 @@ func (a *Active) why(row FactRow, sc Scored, labels map[string]string) []string 
 		pl = "this property"
 	}
 	pred := ""
-	if truthy(row.Features["predicate"]) {
-		pred = pyStrOf(row.Features["predicate"])
+	if loose.Present(row.Features["predicate"]) {
+		pred = predicateText(row.Features["predicate"])
 	}
 	for _, g := range [][2]string{{"pred:" + prop + "|" + pred, "with this wording"}, {"prop:" + prop, "of " + pl}} {
 		kept, wrong := a.group(g[0])
@@ -563,7 +564,7 @@ func (a *Active) raiseProperty(it *QueueItem) {
 	if wrong < 3 || wrong < 2*kept {
 		return
 	}
-	it.Parts["risk"] = pyRound(math.Min(1, it.Parts["risk"]+0.6), 2)
+	it.Parts["risk"] = basic.Round(math.Min(1, it.Parts["risk"]+0.6), 2)
 	it.Score = classicScore(it.Parts)
 	it.Reasons = append([]string{fmt.Sprintf("people rejected %d of %d checked facts that use it", wrong,
 		kept+wrong)}, it.Reasons...)

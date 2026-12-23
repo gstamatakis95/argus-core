@@ -74,9 +74,9 @@ func wordsOf(f *RawFact) string {
 
 // plainPredicate takes the denial out of a predicate, "does not work for" becomes "work for".
 func plainPredicate(pred string) string {
-	low := noLongerRx.sub(negForms.Replace(strings.ToLower(straight(pred))), " ")
+	low := noLongerRx.blank(negForms.Replace(strings.ToLower(straight(pred))))
 	var out []string
-	for _, w := range pySplit(low) {
+	for w := range strings.FieldsSeq(low) {
 		if !neg[w] {
 			out = append(out, w)
 		}

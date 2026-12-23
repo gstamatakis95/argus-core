@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/gstamatakis95/argus-core/internal/alerts"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/ports/access"
 )
@@ -69,7 +70,7 @@ func (l client) refusesOthers(token, entity, watch string) {
 	ws, err := a.MyWatches(context.Background(), "Vera")
 	l.want(err == nil && len(ws) == 1 && len(store.Strings(ws[0], "kinds")) == 0, "Vera's watches: %v %v", ws, err)
 	p, err := a.GetPrefs(context.Background(), "Vera")
-	l.want(err == nil && str(p["soon_days"]) != "9", "Vera's preferences: %v %v", p, err)
+	l.want(err == nil && loose.String(p["soon_days"]) != "9", "Vera's preferences: %v %v", p, err)
 }
 
 // reachesOwn watches, lists, reads and changes as Ann, however the request writes her name.
@@ -82,7 +83,7 @@ func (l client) reachesOwn(token, entity string) {
 			if strings.Contains(r[1], "{A}") {
 				continue
 			}
-			fill := strings.NewReplacer("{E}", entity, "{W}", str(w["id"]))
+			fill := strings.NewReplacer("{E}", entity, "{W}", loose.String(w["id"]))
 			code, out := l.signed(token, name, r[0], fill.Replace(r[1]), fill.Replace(r[2]))
 			l.want(code/100 == 2, "%s %s as %q: %d %v", r[0], r[1], name, code, out)
 		}
@@ -106,7 +107,7 @@ func (l client) crew() (map[string]string, string, string) {
 		tokens[m[0]] = store.Str(row, "token")
 	}
 	items := l.obj("GET", "/ui/entities", nil, nil)["items"].([]any)
-	entity := str(items[0].(map[string]any)["id"])
+	entity := loose.String(items[0].(map[string]any)["id"])
 	w, err := l.d.Alerts.Watch(ctx, "Vera", alerts.WatchIn{Kind: "entity", ID: entity})
 	if err != nil {
 		l.t.Fatal(err)

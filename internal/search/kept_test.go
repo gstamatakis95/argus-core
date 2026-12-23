@@ -10,8 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"google.golang.org/protobuf/proto"
-
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
@@ -108,7 +106,7 @@ func TestUnreadableSettingsKeepTheEmbedder(t *testing.T) {
 	defer kset.Install(prev)
 	var down error
 	kset.Install(&kset.Resolver{Namespace: func(context.Context, scope.Scope) (*settingsv1.Settings, error) {
-		return &settingsv1.Settings{Search: &settingsv1.Search{Embedder: proto.String("llm")}}, down
+		return &settingsv1.Settings{Search: &settingsv1.Search{Embedder: new("llm")}}, down
 	}})
 	s, ctx := New(Options{Embed: vectors(-1)}), scope.With(context.Background(), scope.Default)
 	want, err := s.embedder(ctx, scope.Default)

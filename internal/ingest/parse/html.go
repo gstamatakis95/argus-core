@@ -1,13 +1,15 @@
-// HTML and Confluence storage format. The tree is built the way Python's html.parser builds it under
-// BeautifulSoup: tags nest as written (no implied closing), an end tag closes the nearest open tag of its name and
-// is ignored when there is none, and void elements never hold children.
+// HTML and Confluence storage format. The tree is built without a schema: tags nest as written (no implied closing), an
+// end tag closes the nearest open tag of its name and is ignored when there is none, and void elements never hold
+// children.
 
 package parse
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -194,11 +196,8 @@ func (n *hnode) findAll(shallow bool, names ...string) []*hnode {
 		if c.kind != elemNode {
 			continue
 		}
-		for _, name := range names {
-			if c.name == name {
-				out = append(out, c)
-				break
-			}
+		if slices.Contains(names, c.name) {
+			out = append(out, c)
 		}
 		if !shallow {
 			out = append(out, c.findAll(false, names...)...)
@@ -319,7 +318,7 @@ func storageDoc(l *limits, root *hnode, ref, title string, meta map[string]any) 
 	if segs == nil {
 		segs = []Segment{}
 	}
-	return RawDoc{SourceType: "page", SourceRef: ref, Title: firstOf(title, ref), Body: s.body.String(),
+	return RawDoc{SourceType: "page", SourceRef: ref, Title: cmp.Or(title, ref), Body: s.body.String(),
 		Segments: segs, Meta: meta}
 }
 
@@ -337,19 +336,19 @@ func readHTML(l *limits, text, ref, title string) (RawDoc, error) {
 	root.remove(dropTags)
 	var plain []string
 	total := 0
-	for _, ln := range strings.Split(strings.Join(root.strings(nil), "\n"), "\n") {
+	for ln := range strings.SplitSeq(strings.Join(root.strings(nil), "\n"), "\n") {
 		if ln = squash(ln); ln != "" {
 			plain = append(plain, ln)
 			total += runeLen(ln)
 		}
 	}
-	raw := storageDoc(l, reparse(l, root), ref, firstOf(title, docTitle, ref), nil)
+	raw := storageDoc(l, reparse(l, root), ref, cmp.Or(title, docTitle, ref), nil)
 	if float64(runeLen(raw.Body)) < 0.6*float64(total) {
 		lines := make([]string, 0, 2*len(plain))
 		for _, ln := range plain {
 			lines = append(lines, ln, "")
 		}
-		raw = pageFromLines(l, lines, ref, firstOf(title, docTitle), nil)
+		raw = pageFromLines(l, lines, ref, cmp.Or(title, docTitle), nil)
 	}
 	if strip(raw.Body) == "" {
 		return raw, unreadable("This page has no text in it.")
@@ -357,7 +356,7 @@ func readHTML(l *limits, text, ref, title string) (RawDoc, error) {
 	return raw, nil
 }
 
-// reparse serialises a cleaned tree and reads it again, as the Python reader does with str(soup).
+// reparse serialises a cleaned tree and reads it again, so that joined text nodes are one.
 func reparse(l *limits, root *hnode) (out *hnode) {
 	var b bytes.Buffer
 	root.render(&b)

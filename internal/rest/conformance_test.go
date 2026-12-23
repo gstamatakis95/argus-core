@@ -103,7 +103,7 @@ func fill(v any, vars map[string]any) any {
 
 // pick reads a dotted path.
 func pick(v any, path string) any {
-	for _, p := range strings.Split(path, ".") {
+	for p := range strings.SplitSeq(path, ".") {
 		switch x := v.(type) {
 		case map[string]any:
 			v = x[p]

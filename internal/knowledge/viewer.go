@@ -81,7 +81,7 @@ func (v *viewer) value(ctx context.Context, r store.Row) (any, error) {
 	norm := store.Str(r, "value_norm")
 	switch p.Range {
 	case "integer", "number":
-		if f, ok := pyFloat(norm); ok {
+		if f, ok := parseNumber(norm); ok {
 			return f, nil
 		}
 	case "boolean":
@@ -92,7 +92,7 @@ func (v *viewer) value(ctx context.Context, r store.Row) (any, error) {
 		}
 	case "money":
 		amount, currency, _ := strings.Cut(norm, " ")
-		if f, ok := pyFloat(amount); ok {
+		if f, ok := parseNumber(amount); ok {
 			return map[string]any{"amount": f, "currency": nullable(currency)}, nil
 		}
 	case "enum":

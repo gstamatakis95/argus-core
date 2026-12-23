@@ -5,6 +5,7 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"sort"
@@ -106,7 +107,7 @@ func (k *Knowledge) writeFacts(ctx context.Context, m *knowledgev1.WriteFactsReq
 	}
 	stats := WriteStats{}
 	for _, f := range m.GetFacts() {
-		id, err := k.WriteFact(ctx, factIn(f, ids, origin, firstNonEmpty(f.GetProvenance().GetRunId(),
+		id, err := k.WriteFact(ctx, factIn(f, ids, origin, cmp.Or(f.GetProvenance().GetRunId(),
 			m.GetRunId())), stats)
 		if err != nil {
 			return nil, err
@@ -124,7 +125,7 @@ func (k *Knowledge) writeFacts(ctx context.Context, m *knowledgev1.WriteFactsReq
 
 // factIn reads a fact message as a fact to write, its entities mapped to the resolved ids.
 func factIn(f *knowledgev1.Fact, ids map[string]string, origin, runID string) FactIn {
-	pick := func(id string) string { return firstNonEmpty(ids[id], id) }
+	pick := func(id string) string { return cmp.Or(ids[id], id) }
 	obj, val, _ := valueIn(f.GetObject())
 	st := "asserted"
 	if f.GetNegated() {

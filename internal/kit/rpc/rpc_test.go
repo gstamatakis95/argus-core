@@ -49,8 +49,7 @@ func TestScopeTravelsOverGRPC(t *testing.T) {
 	mem := &telemetry.Memory{}
 	telemetry.Use(mem)
 	defer telemetry.Use(telemetry.Null{})
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +89,7 @@ func TestScopeTravelsOverGRPC(t *testing.T) {
 // checkOverrides sends settings overrides with a call: good ones reach the handler, bad ones are refused.
 func checkOverrides(ctx context.Context, t *testing.T, client llmgatewayv1connect.LLMGatewayServiceClient) {
 	t.Helper()
-	good := settings.WithOverrides(ctx, &settingsv1.Settings{Search: &settingsv1.Search{Recipe: proto.String("bm25")}})
+	good := settings.WithOverrides(ctx, &settingsv1.Settings{Search: &settingsv1.Search{Recipe: new("bm25")}})
 	resp, err := client.Providers(good, connect.NewRequest(&gatewayv1.ProvidersRequest{}))
 	if err != nil {
 		t.Fatal(err)
@@ -117,8 +116,7 @@ func (d *denyWrites) Check(_ context.Context, _ access.Principal, action string,
 
 // TestAuthorizerSeesActionAndResource checks the interceptor asks the authorizer with the registered action.
 func TestAuthorizerSeesActionAndResource(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

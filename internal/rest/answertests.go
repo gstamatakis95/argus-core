@@ -15,10 +15,10 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/ask"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf/sparql"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/registry/sparql"
 	"github.com/gstamatakis95/argus-core/internal/search"
 )
 

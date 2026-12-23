@@ -5,8 +5,8 @@ package store
 import (
 	"context"
 	"fmt"
-	"sort"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -78,7 +78,7 @@ func (s *Store) fillNew(ctx context.Context, t *Table, rows []Row) []string {
 			}
 		}
 	}
-	return sortedKeys(seen)
+	return basic.SortedKeys(seen)
 }
 
 // Update changes the matching rows and returns how many changed. Nothing is lost: the earlier state stays in the
@@ -177,14 +177,4 @@ func (s *Store) KVSet(ctx context.Context, key string, value any) error {
 		}
 		return s.record(ctx, tx, KV, []Row{row}, nil, true, "")
 	})
-}
-
-// sortedKeys returns the keys of a map in order.
-func sortedKeys[V any](m map[string]V) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }

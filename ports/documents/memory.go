@@ -273,7 +273,7 @@ func (m *Memory) Passages(_ context.Context, s Scope, q PassageQuery) ([]Passage
 func paragraphs(body string) [][2]int {
 	var out [][2]int
 	pos := 0
-	for _, part := range strings.Split(body, "\n\n") {
+	for part := range strings.SplitSeq(body, "\n\n") {
 		n := len([]rune(part))
 		if n > 0 {
 			out = append(out, [2]int{pos, pos + n})

@@ -4,12 +4,16 @@
 package parse
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"maps"
 	"regexp"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 )
 
 // Kinds maps a file extension to what a person would call the file, in the order the readers are listed.
@@ -40,13 +44,13 @@ func KindOf(name string) string {
 	return ""
 }
 
-// baseName is the last component of a path, as Python's PurePath(name).name.
+// baseName is the last component of a path.
 func baseName(name string) string {
 	parts := strings.Split(strings.TrimRight(name, "/"), "/")
 	return parts[len(parts)-1]
 }
 
-// Suffix is a file name's extension with its dot, as Python's PurePath(name).suffix.
+// Suffix is a file name's extension with its dot.
 func Suffix(name string) string {
 	n := baseName(name)
 	i := strings.LastIndex(n, ".")
@@ -142,12 +146,10 @@ func Bytes(ctx context.Context, name string, data []byte, ref string) (RawDoc, e
 		return RawDoc{}, unreadable("No text could be read from this file.")
 	}
 	if raw.Title == "" || raw.Title == raw.SourceRef {
-		raw.Title = firstOf(strip(titleSep.ReplaceAllString(st, " ")), raw.SourceRef)
+		raw.Title = cmp.Or(strip(titleSep.ReplaceAllString(st, " ")), raw.SourceRef)
 	}
 	meta := map[string]any{}
-	for k, v := range raw.Meta {
-		meta[k] = v
-	}
+	maps.Copy(meta, raw.Meta)
 	meta["format"] = suf[1:]
 	raw.Meta = meta
 	return raw, nil
@@ -207,8 +209,8 @@ func jsonExport(l *limits, text, ref, st string) (RawDoc, error) {
 	if !ok {
 		return RawDoc{}, notExport
 	}
-	if id := d["id"]; Truthy(id) {
-		ref = pyStr(id)
+	if id := d["id"]; loose.Present(id) {
+		ref = loose.Show(id)
 	}
 	_, hasStorage := d["storage"]
 	if d["source_type"] == "page" || hasStorage {
@@ -229,7 +231,7 @@ func jsonExport(l *limits, text, ref, st string) (RawDoc, error) {
 		if !has {
 			title = st
 		}
-		return confluenceStorage(l, pyStr(body), ref, optStr(title), meta), nil
+		return confluenceStorage(l, loose.Show(body), ref, optStr(title), meta), nil
 	}
 	if _, ok := d["turns"].([]any); ok {
 		return transcriptJSON(l, d, ref), nil

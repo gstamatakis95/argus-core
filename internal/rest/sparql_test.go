@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/gstamatakis95/argus-core/internal/ask"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/tool"
 )
 
@@ -42,7 +43,7 @@ func (l client) sparql(query map[string]string, text string, history bool) []str
 	for _, r := range res["rows"].([]any) {
 		var cells []string
 		for _, v := range r.([]any) {
-			cells = append(cells, str(v))
+			cells = append(cells, loose.String(v))
 		}
 		out = append(out, strings.Join(cells, " | "))
 	}

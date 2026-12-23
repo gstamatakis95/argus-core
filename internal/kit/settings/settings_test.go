@@ -93,7 +93,7 @@ func TestResolverCachesUntilForget(t *testing.T) {
 func TestLLMFreeNamespace(t *testing.T) {
 	prev := Current()
 	defer Install(prev)
-	Install(&Resolver{Namespace: fixed(&settingsv1.Settings{Llm: &settingsv1.LLM{Off: proto.Bool(true)}})})
+	Install(&Resolver{Namespace: fixed(&settingsv1.Settings{Llm: &settingsv1.LLM{Off: new(true)}})})
 	ctx := context.Background()
 	st := Effective(ctx)
 	if off := StepsOff(ctx, st, Steps()); len(off) != len(Steps()) || len(off) == 0 {
@@ -103,7 +103,7 @@ func TestLLMFreeNamespace(t *testing.T) {
 	if err := (Guard{}).BeforeRequest(ctx, call); !errors.Is(err, ErrLLMOff) {
 		t.Fatalf("guard let a call through: %v", err)
 	}
-	on := WithOverrides(ctx, &settingsv1.Settings{Llm: &settingsv1.LLM{Off: proto.Bool(false),
+	on := WithOverrides(ctx, &settingsv1.Settings{Llm: &settingsv1.LLM{Off: new(false),
 		DisabledSteps: []string{"*"}, EnabledSteps: []string{"answer"}}})
 	if !LLMOn(on, "answer") || LLMOn(on, "extract") {
 		t.Fatal("request override did not turn only answer on")
@@ -135,8 +135,8 @@ func TestValidate(t *testing.T) {
 		t.Fatalf("defaults are invalid: %v", err)
 	}
 	bad := &settingsv1.Settings{Llm: &settingsv1.LLM{DisabledSteps: []string{"nope"}},
-		Search:  &settingsv1.Search{Reranker: proto.String("x"), MaxHops: proto.Int32(99)},
-		Review:  &settingsv1.Review{Mode: proto.String("blocking")},
+		Search:  &settingsv1.Search{Reranker: new("x"), MaxHops: proto.Int32(99)},
+		Review:  &settingsv1.Review{Mode: new("blocking")},
 		Uploads: &settingsv1.Uploads{MaxMb: proto.Int32(0)}}
 	err := Validate(bad)
 	if err == nil {
@@ -151,7 +151,7 @@ func TestValidate(t *testing.T) {
 func TestGuardGivesNamespaceBudget(t *testing.T) {
 	prev := Current()
 	defer Install(prev)
-	Install(&Resolver{Namespace: fixed(&settingsv1.Settings{Llm: &settingsv1.LLM{BudgetUsd: proto.Float64(2.5)}})})
+	Install(&Resolver{Namespace: fixed(&settingsv1.Settings{Llm: &settingsv1.LLM{BudgetUsd: new(2.5)}})})
 	call := &llmgateway.Call{}
 	if err := (Guard{}).BeforeRequest(context.Background(), call); err != nil {
 		t.Fatal(err)
@@ -173,7 +173,7 @@ func TestUnreadableSettingsTurnModelsOff(t *testing.T) {
 	defer Install(prev)
 	down := errors.New("the database is away")
 	fail := down
-	off := &settingsv1.Settings{Llm: &settingsv1.LLM{Off: proto.Bool(true)}}
+	off := &settingsv1.Settings{Llm: &settingsv1.LLM{Off: new(true)}}
 	stored := off
 	r := &Resolver{Namespace: func(context.Context, scope.Scope) (*settingsv1.Settings, error) { return stored, fail }}
 	Install(r)
@@ -212,7 +212,7 @@ func TestUnreadableSettingsTurnModelsOff(t *testing.T) {
 
 // TestValidateRefusesNaN refuses numbers that are none.
 func TestValidateRefusesNaN(t *testing.T) {
-	nan := proto.Float64(math.NaN())
+	nan := new(math.NaN())
 	for name, st := range map[string]*settingsv1.Settings{
 		"search.vector_weight":    {Search: &settingsv1.Search{VectorWeight: nan}},
 		"review.commit_threshold": {Review: &settingsv1.Review{CommitThreshold: nan}},
@@ -232,7 +232,7 @@ func TestForgetDuringARead(t *testing.T) {
 		if reads == 1 {
 			r.Forget(s)
 		}
-		return &settingsv1.Settings{Search: &settingsv1.Search{Limit: proto.Int32(int32(reads))}}, nil
+		return &settingsv1.Settings{Search: &settingsv1.Search{Limit: new(int32(reads))}}, nil
 	}
 	for want := int32(1); want <= 2; want++ {
 		got, _, err := r.Resolve(context.Background(), nil)

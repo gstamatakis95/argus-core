@@ -1,6 +1,6 @@
-// The read side of the version log (the port of bitemporal.Temporal): snapshot at a point, one thing over time,
-// range scans, what was learned in a window, diffs between two points, the extent of both axes and the
-// structural invariants the evaluations check. Nothing here writes.
+// The read side of the version log: snapshot at a point, one thing over time, range scans, what was learned in a
+// window, diffs between two points, the extent of both axes and the structural invariants the evaluations check.
+// Nothing here writes.
 
 package store
 
@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"sort"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 )
@@ -287,7 +288,7 @@ func ChangedFields(a, b map[string]any) map[string]any {
 		keys[k] = true
 	}
 	out := map[string]any{}
-	for _, k := range sortedKeys(keys) {
+	for _, k := range basic.SortedKeys(keys) {
 		if !reflect.DeepEqual(a[k], b[k]) {
 			out[k] = bitemporal.Change{From: a[k], To: b[k]}
 		}
@@ -369,7 +370,7 @@ func (s *Store) checkProjection(ctx context.Context, t *Table, bad map[string][]
 	for k := range base {
 		ids[k] = true
 	}
-	for _, id := range sortedKeys(ids) {
+	for _, id := range basic.SortedKeys(ids) {
 		if !reflect.DeepEqual(cur[id], base[id]) {
 			bad["projection"] = append(bad["projection"], t.Name+"/"+id)
 		}

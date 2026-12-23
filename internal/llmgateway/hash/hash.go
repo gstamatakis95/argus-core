@@ -16,7 +16,7 @@ const Name = llmgateway.HashProvider
 
 // Provider embeds with the hashing embedder.
 type Provider struct {
-	emb *textutil.HashEmbedder
+	emb *textutil.LabelEmbedder
 }
 
 // New makes the provider with dim dimensions.
@@ -24,10 +24,10 @@ func New(dim int) *Provider {
 	if dim <= 0 {
 		dim = 1024
 	}
-	return &Provider{emb: textutil.NewHashEmbedder(dim)}
+	return &Provider{emb: textutil.NewLabelEmbedder(dim)}
 }
 
-// FromEnv makes the provider with ARGUS_HASH_DIM dimensions (1024, the Python default).
+// FromEnv makes the provider with ARGUS_HASH_DIM dimensions (1024).
 func FromEnv() *Provider {
 	return New(config.Int("HASH_DIM", 1024))
 }

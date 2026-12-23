@@ -1,5 +1,5 @@
 // Words: stemming and keys for matching names in a question, dates as the answer writes them, and one fact as a
-// sentence (the helpers at the top of Python's ask.py).
+// sentence.
 
 package ask
 
@@ -19,7 +19,7 @@ type Fact = map[string]any
 
 var stopWords = func() map[string]bool {
 	m := map[string]bool{}
-	for _, w := range strings.Fields(`a an the of to in on at by for from with about and or is are was were be been
+	for w := range strings.FieldsSeq(`a an the of to in on at by for from with about and or is are was were be been
 being do does did has have had will would can could should it its this that these those there here what which who
 whom whose when where why how many much any all some tell me show give list find us we you i our your their his her
 they them as so if than then also please per vs not no yes get got know known knew believe believed think thought say
@@ -192,9 +192,9 @@ func value(f Fact) string {
 		return s(o["name"])
 	}
 	if f["value"] != nil {
-		return search.PyStr(f["value"])
+		return search.Text(f["value"])
 	}
-	return search.PyStr(f["value_norm"])
+	return search.Text(f["value_norm"])
 }
 
 // num reads the first number in a text.

@@ -69,7 +69,7 @@ func followups(u *Understood, interp map[string]any, status, firstTx, today stri
 	}
 	subject, p := leadOf(u, lead)
 	intent := s(interp["intent"])
-	early := firstTx != "" && head(firstTx, 10) < today
+	early := firstTx != "" && isoDate(firstTx) < today
 	var out []string
 	if subject != "" && p != nil && status != "none" {
 		out = propertyFollowups(subject, p, interp, firstTx, today)
@@ -124,7 +124,7 @@ func propertyFollowups(subject string, p, interp map[string]any, firstTx, today 
 	default:
 		out = append(out, fmt.Sprintf("How did %s's %s change over time?", subject, s(p["label"])))
 	}
-	if firstTx != "" && head(firstTx, 10) < today && s(known["at"]) == "" && intent != "changes" {
+	if firstTx != "" && isoDate(firstTx) < today && s(known["at"]) == "" && intent != "changes" {
 		f, t := dayOf(firstTx), dayOf(today)
 		end := f.AddDate(0, 0, 240)
 		if t.Before(end) {
@@ -253,7 +253,7 @@ func daysOf(fs []Fact, first map[string]string) []string {
 	set := map[string]bool{}
 	for _, f := range fs {
 		if t, ok := first[s(f["id"])]; ok {
-			set[head(t, 10)] = true
+			set[isoDate(t)] = true
 		}
 	}
 	out := make([]string, 0, len(set))

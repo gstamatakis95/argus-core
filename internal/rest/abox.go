@@ -1,21 +1,24 @@
-// The registry's ABox port and instance exports over the knowledge domain: check_abox (domain, range, datatype,
-// enum, cardinality, disjointness, identity, provenance and rejected facts), kb_graph (the instance graph SHACL runs
-// over) and the instances and instances-jsonld formats, as Python's validate.py and export.py make them.
+// The registry's ABox port and instance exports over the knowledge domain: check_abox (domain, range, datatype, enum,
+// cardinality, disjointness, identity, provenance and rejected facts), kb_graph (the instance graph SHACL runs over)
+// and the instances and instances-jsonld formats.
 
 package rest
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/gstamatakis95/argus-core/internal/align"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
-	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 )
@@ -143,10 +146,8 @@ func entityChecks(o *registry.Ontology, e store.Row) []registry.Violation {
 // anyIn tells whether any of xs is in set.
 func anyIn(xs, set []string) bool {
 	for _, x := range xs {
-		for _, y := range set {
-			if x == y {
-				return true
-			}
+		if slices.Contains(set, x) {
+			return true
 		}
 	}
 	return false
@@ -213,11 +214,12 @@ func valueChecks(o *registry.Ontology, data *aboxData, f store.Row, p *registry.
 	}
 	dtype, _ := knowledge.Normalize(f["value"], want)
 	if p.Range != "string" && !knowledge.Compatible(p.Range, dtype) {
-		v = append(v, violation("datatype", id, fmt.Sprintf("%s: %s is not %s", p.Label, pyRepr(f["value"]), p.Range)))
+		v = append(v, violation("datatype", id, fmt.Sprintf("%s: %s is not %s", p.Label, loose.Literal(f["value"]),
+			p.Range)))
 	}
-	if p.Range == "enum" && len(p.EnumValues) > 0 && !contains(p.EnumValues, store.Str(f, "value_norm")) {
+	if p.Range == "enum" && len(p.EnumValues) > 0 && !slices.Contains(p.EnumValues, store.Str(f, "value_norm")) {
 		v = append(v, violation("enum", id, fmt.Sprintf("%s: %s not allowed", p.Label,
-			pyRepr(store.Str(f, "value_norm")))))
+			loose.Literal(store.Str(f, "value_norm")))))
 	}
 	return v
 }
@@ -274,37 +276,6 @@ func identityChecks(o *registry.Ontology, data *aboxData) []registry.Violation {
 		}
 	}
 	return v
-}
-
-// contains tells whether xs holds x.
-func contains(xs []string, x string) bool {
-	for _, y := range xs {
-		if y == x {
-			return true
-		}
-	}
-	return false
-}
-
-// pyRepr writes a value as Python's repr does for the strings and numbers a fact carries.
-func pyRepr(v any) string {
-	switch x := v.(type) {
-	case nil:
-		return "None"
-	case string:
-		return "'" + x + "'"
-	case float64:
-		if x == float64(int64(x)) {
-			return strconv.FormatInt(int64(x), 10)
-		}
-		return strconv.FormatFloat(x, 'g', -1, 64)
-	case bool:
-		if x {
-			return "True"
-		}
-		return "False"
-	}
-	return fmt.Sprint(v)
 }
 
 // Graph is kb_graph: committed, asserted facts that hold now, with every entity typed with its class and all its
@@ -388,34 +359,29 @@ func (x *instances) AddMappings(context.Context, *rdf.Graph, *registry.Ontology,
 
 // ExportData writes the instance graph restated in standard terms, as Turtle or JSON-LD.
 func (x *instances) ExportData(ctx context.Context, o *registry.Ontology, format, mappings string,
-	withReview bool) (string, string, error) {
+	withReview bool) (string, error) {
 	kb, err := (&abox{d: x.d}).Graph(ctx, o)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	rows, err := x.mappings(ctx, mappings)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	reg, err := align.Vocabularies()
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	g := align.Restate(kb, reg, rows)
 	if withReview {
 		if err := x.review(ctx, g); err != nil {
-			return "", "", err
+			return "", err
 		}
 	}
 	if format == "instances" {
-		t := g.Turtle()
-		if t == "" {
-			t = "\n"
-		}
-		return t, "text/turtle", nil
+		return cmp.Or(g.Turtle(), "\n"), nil
 	}
-	s, err := JSONLD(g)
-	return s, "application/ld+json", err
+	return JSONLD(g)
 }
 
 // mappings reads the mapping rows an export carries.

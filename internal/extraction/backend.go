@@ -1,7 +1,6 @@
-// Package extraction is the agents (the port of Python's extraction, discovery, population, consensus and backends
-// modules): a backend reads chunks of a document into mentions, facts and type hints. The grounding filter keeps
-// what the text supports. Discovery turns what was read into a change set for the registry, and population maps
-// it to the ontology and writes facts to the knowledge domain.
+// Package extraction is the agents: a backend reads chunks of a document into mentions, facts and type hints. The
+// grounding filter keeps what the text supports. Discovery turns what was read into a change set for the registry, and
+// population maps it to the ontology and writes facts to the knowledge domain.
 //
 // The pipeline is a deterministic workflow of narrow steps. A backend supplies the judgement in each step (read a
 // chunk, define a term, compare two concepts, pick a parent, verify a fact, cluster entity records). Everything
@@ -20,8 +19,8 @@ type Mention struct {
 	RefersTo  string `json:"refers_to,omitempty"`
 }
 
-// RawFact is one fact as a backend read it, before mapping to the ontology. Object is set for a relation and
-// Value for an attribute. HasObject tells the two apart, as Python's None does.
+// RawFact is one fact as a backend read it, before mapping to the ontology. Object is set for a relation and Value for
+// an attribute. HasObject tells the two apart.
 type RawFact struct {
 	Subject      string  `json:"subject"`
 	SubjectType  string  `json:"subject_type,omitempty"`

@@ -1,8 +1,8 @@
-// The content-stream interpreter. Its plain text follows pypdf's extract_text step by step, because the Python
-// reader was tuned on what pypdf returns: after every positioning operator and every shown string the text
-// matrix is compared with where it was at the last check, a vertical move of more than 0.8 of the type size ends
-// the line, a horizontal move past the shown text plus a space adds a space. pypdf does not advance the text
-// matrix as glyphs are shown, and neither does this check. The layout runs follow the true text matrix.
+// The content-stream interpreter. Its plain text follows the steps of pypdf's extract_text, which the layout rules were
+// tuned on: after every positioning operator and every shown string the text matrix is compared with where it was at
+// the last check, a vertical move of more than 0.8 of the type size ends the line, a horizontal move past the shown
+// text plus a space adds a space. pypdf does not advance the text matrix as glyphs are shown, and neither does this
+// check. The layout runs follow the true text matrix.
 
 package parse
 
@@ -70,7 +70,7 @@ func (p *pageReader) lastChar() byte {
 	return p.outLast
 }
 
-// visit receives flushed text, as pypdf's visitor_text does, and cuts it into printed lines.
+// visit receives flushed text and cuts it into printed lines.
 func (p *pageReader) visit(text string) {
 	k := p.sink
 	for i, part := range strings.Split(text, "\n") {
@@ -401,8 +401,8 @@ func (p *pageReader) run(strm pdf.Value) {
 	})
 }
 
-// form reads the text of a form XObject the way pypdf does: on a line of its own, read by a fresh reader whose
-// lines go to the same visitor, and then handed to the visitor once more as one piece of text.
+// form reads the text of a form XObject: on a line of its own, read by a fresh reader whose lines go to the same
+// visitor, and then handed to the visitor once more as one piece of text.
 func (p *pageReader) form(name string) {
 	x := p.g.resources.Key("XObject").Key(name)
 	if x.Key("Subtype").Name() != "Form" || p.g.formDepth >= 8 {

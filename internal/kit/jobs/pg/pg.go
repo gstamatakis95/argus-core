@@ -11,6 +11,8 @@ import (
 	"io/fs"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+
 	"github.com/jackc/pgx/v5"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/db/pg"
@@ -210,7 +212,7 @@ func (q *Store) Finish(ctx context.Context, id int64, worker string, o jobs.Outc
 	}
 	err := q.db.Pool.QueryRow(ctx, "SELECT finish_job($1, $2, $3, NULLIF($4, ''), $5, $6)", id, worker, o.End,
 		o.Error, result, o.RetryIn).Scan(&next)
-	return jobs.State(deref(next)), err
+	return jobs.State(basic.Deref(next)), err
 }
 
 // row is one jobs row as Postgres returns it.
@@ -249,19 +251,11 @@ func (q *Store) query(ctx context.Context, sql string, args ...any) ([]jobs.Job,
 	out := make([]jobs.Job, 0, len(got))
 	for _, r := range got {
 		out = append(out, jobs.Job{ID: r.ID, Scope: scope.Scope{Tenant: r.Tenant, Namespace: r.Namespace},
-			Kind: r.Kind, State: jobs.State(r.State), Payload: json.RawMessage(r.Payload), BlobKey: deref(r.BlobKey),
-			DedupeKey: deref(r.DedupeKey), Priority: r.Priority, Attempts: r.Attempts, MaxAttempts: r.MaxAttempts,
-			RunAfter: r.RunAfter, LastError: deref(r.LastError), Result: json.RawMessage(r.Result),
-			CreatedAt: r.CreatedAt, FinishedAt: deref(r.FinishedAt)})
+			Kind: r.Kind, State: jobs.State(r.State), Payload: json.RawMessage(r.Payload),
+			BlobKey:   basic.Deref(r.BlobKey),
+			DedupeKey: basic.Deref(r.DedupeKey), Priority: r.Priority, Attempts: r.Attempts, MaxAttempts: r.MaxAttempts,
+			RunAfter: r.RunAfter, LastError: basic.Deref(r.LastError), Result: json.RawMessage(r.Result),
+			CreatedAt: r.CreatedAt, FinishedAt: basic.Deref(r.FinishedAt)})
 	}
 	return out, nil
-}
-
-// deref returns the value a nullable column holds, or the zero value for NULL.
-func deref[T any](p *T) T {
-	if p == nil {
-		var zero T
-		return zero
-	}
-	return *p
 }

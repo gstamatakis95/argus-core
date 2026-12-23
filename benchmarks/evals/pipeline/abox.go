@@ -8,14 +8,15 @@ package pipeline
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
-	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 )
@@ -122,7 +123,7 @@ func entityChecks(st *aboxState, o *registry.Ontology) []registry.Violation {
 		chain := append([]string{cid}, o.Ancestors(cid)...)
 		for _, x := range chain {
 			for _, d := range o.Classes[x].DisjointWith {
-				if contains(chain, d) {
+				if slices.Contains(chain, d) {
 					vs = append(vs, registry.Violation{Check: "disjoint", Target: store.Str(e, "id"),
 						Detail: store.Str(e, "name") + " is typed with disjoint classes"})
 					break
@@ -222,7 +223,7 @@ func valueChecks(st *aboxState, o *registry.Ontology, p *registry.PropertyDef, r
 	if p.Range != "string" && !knowledge.Compatible(p.Range, dtype) {
 		vs = append(vs, viol("datatype", fmt.Sprintf("%s: %v is not %s", p.Label, r["value"], p.Range)))
 	}
-	if p.Range == "enum" && len(p.EnumValues) > 0 && !contains(p.EnumValues, store.Str(r, "value_norm")) {
+	if p.Range == "enum" && len(p.EnumValues) > 0 && !slices.Contains(p.EnumValues, store.Str(r, "value_norm")) {
 		vs = append(vs, viol("enum", p.Label+": "+store.Str(r, "value_norm")+" not allowed"))
 	}
 	return vs

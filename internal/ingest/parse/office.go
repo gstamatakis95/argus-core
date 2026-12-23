@@ -6,6 +6,7 @@ package parse
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"encoding/xml"
 	"errors"
 	"io"
@@ -48,13 +49,13 @@ func (n *xnode) is(space, local string) bool {
 }
 
 // attr returns an attribute by local name and namespace ("" for none).
-func (n *xnode) attr(space, local string) (string, bool) {
+func (n *xnode) attr(space, local string) string {
 	for _, a := range n.attrs {
 		if a.Name.Space == space && a.Name.Local == local {
-			return a.Value, true
+			return a.Value
 		}
 	}
-	return "", false
+	return ""
 }
 
 // asked keeps the attributes a reader asks for, the first of each: the style of a paragraph and the type of a
@@ -242,7 +243,7 @@ func office(l *limits, data []byte, what string) (*officeFile, error) {
 	return o, nil
 }
 
-var dayRe = pyre(`^\d{4}-\d{2}-\d{2}`)
+var dayRe = unicodeRE(`^\d{4}-\d{2}-\d{2}`)
 
 // coreDate is the day the file was last modified (or created), from its core properties.
 func coreDate(o *officeFile) (string, error) {
@@ -298,7 +299,7 @@ func nonEmptyRows(rows [][]string) [][]string {
 	return out
 }
 
-var headingStyle = pyre(`(?i)^heading\s*(\d)`)
+var headingStyle = unicodeRE(`(?i)^heading\s*(\d)`)
 
 // docxParagraph lays out one Word paragraph.
 func docxParagraph(l *limits, el *xnode) []string {
@@ -310,7 +311,7 @@ func docxParagraph(l *limits, el *xnode) []string {
 	sval := ""
 	if ppr != nil {
 		if st := ppr.find(nsW, "pStyle"); st != nil {
-			sval, _ = st.attr(nsW, "val")
+			sval = st.attr(nsW, "val")
 		}
 	}
 	hm := headingStyle.FindStringSubmatch(sval)
@@ -423,7 +424,7 @@ func slideLines(l *limits, s *xnode, i int) []string {
 	if head == "" && len(rest) == 0 {
 		return nil
 	}
-	return append([]string{"", "## " + firstOf(head, "Slide "+strconv.Itoa(i))}, rest...)
+	return append([]string{"", "## " + cmp.Or(head, "Slide "+strconv.Itoa(i))}, rest...)
 }
 
 // placeholder returns the placeholder of a shape, or nil.
@@ -450,7 +451,7 @@ func slideShapes(l *limits, s *xnode) (string, []string) {
 		}
 		typ := ""
 		if ph != nil {
-			typ, _ = ph.attr("", "type")
+			typ = ph.attr("", "type")
 		}
 		if ph != nil && (typ == "title" || typ == "ctrTitle") && len(paras) > 0 && head == "" {
 			head = strings.Join(paras, " ")

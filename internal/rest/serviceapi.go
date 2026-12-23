@@ -10,6 +10,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -130,7 +131,7 @@ func (w *wb) describeRow(it store.Row) error {
 	payload := store.Map(it, "payload")
 	switch kind {
 	case "retype":
-		it["entity"], it["suggested_class"] = nil, w.className(str(payload["suggested"]))
+		it["entity"], it["suggested_class"] = nil, w.className(loose.String(payload["suggested"]))
 		if e := knowledgeResolve(w, target); e != nil {
 			it["entity"] = map[string]any{"name": e["name"], "class": w.className(store.Str(e, "class_id"))}
 		}

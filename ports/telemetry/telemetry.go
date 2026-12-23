@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -192,11 +191,6 @@ func PollGauges() {
 	}
 }
 
-// StatusClass is 2xx, 4xx and so on for an HTTP status.
-func StatusClass(code int) string {
-	return fmt.Sprintf("%dxx", code/100)
-}
-
 // Null is the sink that drops everything.
 type Null struct{}
 
@@ -290,14 +284,4 @@ func subset(a, b map[string]string) bool {
 		}
 	}
 	return true
-}
-
-// Names lists the metric names of the catalogue in order.
-func Names() []string {
-	out := make([]string, 0, len(Metrics))
-	for k := range Metrics {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }

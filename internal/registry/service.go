@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"connectrpc.com/connect"
@@ -85,14 +86,14 @@ func rpcErr(err error) error {
 
 // ontologyAt reads the ontology of a call: at a time point and a version (latest when empty).
 func (s *Service) ontologyAt(ctx context.Context, sc *commonv1.Scope, at *commonv1.TimePoint,
-	version string) (*Store, context.Context, *Ontology, error) {
+	version string) (context.Context, *Ontology, error) {
 	st, err := s.storeFor(ctx, sc)
 	if err != nil {
-		return nil, ctx, nil, err
+		return ctx, nil, err
 	}
 	ctx = store.WithView(ctx, Point(at))
 	o, err := st.Ontology(ctx, version)
-	return st, ctx, o, rpcErr(err)
+	return ctx, o, rpcErr(err)
 }
 
 // tags reads the review tags when the review port is set.
@@ -107,7 +108,7 @@ func (s *Service) tags(ctx context.Context) (map[string]ReviewTag, error) {
 func (s *Service) GetOntology(ctx context.Context, req *connect.Request[registryv1.GetOntologyRequest]) (
 	*connect.Response[registryv1.GetOntologyResponse], error) {
 	m := req.Msg
-	_, ctx, o, err := s.ontologyAt(ctx, m.GetScope(), m.GetAt(), VersionOf(m.GetVersion()))
+	ctx, o, err := s.ontologyAt(ctx, m.GetScope(), m.GetAt(), VersionOf(m.GetVersion()))
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +162,7 @@ func elementResponse(el Element, resolved string, tags map[string]ReviewTag) *re
 func (s *Service) GetElement(ctx context.Context, req *connect.Request[registryv1.GetElementRequest]) (
 	*connect.Response[registryv1.GetElementResponse], error) {
 	m := req.Msg
-	_, ctx, o, err := s.ontologyAt(ctx, m.GetScope(), m.GetAt(), "")
+	ctx, o, err := s.ontologyAt(ctx, m.GetScope(), m.GetAt(), "")
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +182,7 @@ func (s *Service) GetElement(ctx context.Context, req *connect.Request[registryv
 func (s *Service) FindElement(ctx context.Context, req *connect.Request[registryv1.FindElementRequest]) (
 	*connect.Response[registryv1.GetElementResponse], error) {
 	m := req.Msg
-	_, ctx, o, err := s.ontologyAt(ctx, m.GetScope(), m.GetAt(), "")
+	ctx, o, err := s.ontologyAt(ctx, m.GetScope(), m.GetAt(), "")
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +215,7 @@ func (s *Service) FindElement(ctx context.Context, req *connect.Request[registry
 func (s *Service) Hierarchy(ctx context.Context, req *connect.Request[registryv1.HierarchyRequest]) (
 	*connect.Response[registryv1.HierarchyResponse], error) {
 	m := req.Msg
-	_, _, o, err := s.ontologyAt(ctx, m.GetScope(), m.GetAt(), "")
+	_, o, err := s.ontologyAt(ctx, m.GetScope(), m.GetAt(), "")
 	if err != nil {
 		return nil, err
 	}
@@ -230,7 +231,7 @@ func (s *Service) Hierarchy(ctx context.Context, req *connect.Request[registryv1
 func (s *Service) IsA(ctx context.Context, req *connect.Request[registryv1.IsARequest]) (
 	*connect.Response[registryv1.IsAResponse], error) {
 	m := req.Msg
-	_, _, o, err := s.ontologyAt(ctx, m.GetScope(), m.GetAt(), "")
+	_, o, err := s.ontologyAt(ctx, m.GetScope(), m.GetAt(), "")
 	if err != nil {
 		return nil, err
 	}
@@ -414,7 +415,7 @@ func touches(ctx context.Context, st *Store, csID, element string) bool {
 		return false
 	}
 	for _, op := range ops {
-		if contains(reached(op), element) {
+		if slices.Contains(reached(op), element) {
 			return true
 		}
 	}
@@ -505,7 +506,7 @@ func (s *Service) Validate(ctx context.Context, req *connect.Request[registryv1.
 func (s *Service) Export(ctx context.Context, req *connect.Request[registryv1.ExportRequest]) (
 	*connect.Response[registryv1.ExportResponse], error) {
 	m := req.Msg
-	_, ctx, o, err := s.ontologyAt(ctx, m.GetScope(), m.GetAt(), VersionOf(m.GetVersion()))
+	ctx, o, err := s.ontologyAt(ctx, m.GetScope(), m.GetAt(), VersionOf(m.GetVersion()))
 	if err != nil {
 		return nil, err
 	}
@@ -514,11 +515,12 @@ func (s *Service) Export(ctx context.Context, req *connect.Request[registryv1.Ex
 		mappings = "accepted"
 	}
 	review := m.Review == nil || m.GetReview()
-	body, media, err := Export(ctx, o, m.GetFormat(), ExportOptions{Mappings: mappings, Review: review,
+	body, err := Export(ctx, o, m.GetFormat(), ExportOptions{Mappings: mappings, Review: review,
 		Point: store.ViewOf(ctx), Store: true, Extras: s.Extras})
 	if err != nil {
 		return nil, rpcErr(err)
 	}
-	return connect.NewResponse(&registryv1.ExportResponse{Filename: Formats[m.GetFormat()].Filename, MediaType: media,
+	format := Formats[m.GetFormat()]
+	return connect.NewResponse(&registryv1.ExportResponse{Filename: format.Filename, MediaType: format.MediaType,
 		Body: []byte(body)}), nil
 }

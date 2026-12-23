@@ -4,11 +4,13 @@
 package rest
 
 import (
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -162,8 +164,9 @@ func (g *API) stamp(c *call, r *review.Review) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	t := []rune(pyStrOr(tag[0]))
-	return pyStr(firstOr(seq[0], 0)) + "." + pyStr(ev) + "." + pyStr(cm) + "." + string(t[max(0, len(t)-12):]), nil
+	t := []rune(loose.String(tag[0]))
+	return loose.Show(firstOr(seq[0], 0)) + "." + loose.Show(ev) + "." + loose.Show(cm) + "." +
+		string(t[max(0, len(t)-12):]), nil
 }
 
 // members answers GET /ui/team/members.
@@ -238,7 +241,7 @@ func ownedBy(c *call, r *review.Review, o *registry.Ontology) (map[string][]map[
 // sortByLabel orders items by their label.
 func sortByLabel(v []map[string]any) {
 	for i := 1; i < len(v); i++ {
-		for j := i; j > 0 && str(v[j]["label"]) < str(v[j-1]["label"]); j-- {
+		for j := i; j > 0 && loose.String(v[j]["label"]) < loose.String(v[j-1]["label"]); j-- {
 			v[j], v[j-1] = v[j-1], v[j]
 		}
 	}
@@ -280,8 +283,8 @@ func (g *API) marks(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	for i := len(open) - 1; i >= 0; i-- {
-		at(store.Str(open[i], "target_id"))["assignee"] = open[i]["assignee"]
+	for _, o := range slices.Backward(open) {
+		at(store.Str(o, "target_id"))["assignee"] = o["assignee"]
 	}
 	own, err := r.OwnerMap(c.ctx, o)
 	if err != nil {
@@ -316,7 +319,7 @@ func (g *API) threads(c *call) (any, error) {
 			cs = append(cs, map[string]any{"id": cm["id"], "body": cm["body"], "author": cm["author"],
 				"mentions": orStrings(cm["mentions"]), "created_at": cm["created_at"]})
 		}
-		out = append(out, map[string]any{"id": t.ID, "resolved": t.Resolved, "resolved_by": nilIfEmpty(t.ResolvedBy),
+		out = append(out, map[string]any{"id": t.ID, "resolved": t.Resolved, "resolved_by": loose.OrNil(t.ResolvedBy),
 			"comments": orEmpty(cs)})
 	}
 	return out, nil

@@ -6,9 +6,12 @@ package parse
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -19,9 +22,9 @@ import (
 )
 
 var (
-	bulletRe   = pyre(`^(?:[•●▪◦‣·*\-–]|\(?\d{1,3}[.)]|\(?[a-zA-Z][.)])\s+`)
-	digitsRe   = pyre(`\d+`)
-	cellRe     = pyre(`\S+(?: \S+)*`)
+	bulletRe   = unicodeRE(`^(?:[•●▪◦‣·*\-–]|\(?\d{1,3}[.)]|\(?[a-zA-Z][.)])\s+`)
+	digitsRe   = unicodeRE(`\d+`)
+	cellRe     = unicodeRE(`\S+(?: \S+)*`)
 	pdfDateRe  = regexp.MustCompile(`^D:(\d{4})(\d{2})(\d{2})`)
 	noTitleRe  = regexp.MustCompile(`(?i)^(untitled|document\d*|microsoft word\b.*|.*\.(docx?|pdf|pptx?|rtf|odt))$`)
 	sentenceEn = []string{".", "!", "?", ":", ";", "”", "\"", ")"}
@@ -206,12 +209,7 @@ func tableAt(lines []string, i int, head []cell) ([][]string, int) {
 
 // allFilled tells whether every cell of a row holds words.
 func allFilled(row []string) bool {
-	for _, c := range row {
-		if c == "" {
-			return false
-		}
-	}
-	return true
+	return !slices.Contains(row, "")
 }
 
 const (
@@ -266,9 +264,7 @@ func wordCounts(texts ...string) map[string]int {
 // whether every wanted word was found.
 func spanEnd(lines []string, a int, want map[string]int) (int, bool) {
 	left := map[string]int{}
-	for w, n := range want {
-		left[w] = n
-	}
+	maps.Copy(left, want)
 	b := a
 	for ; b < len(lines); b++ {
 		words := wordCounts(lines[b])
@@ -419,7 +415,7 @@ func tableSegments(text string, start int, heading string) []Segment {
 	var out []Segment
 	pos, t0, n := start, -1, 0
 	var header []string
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		switch {
 		case strings.HasPrefix(line, "|"):
 			if t0 < 0 {
@@ -471,7 +467,7 @@ func pdfPages(l *limits, data []byte) (out pdfFile, err error) {
 		out.pages, out.tables = append(out.pages, lines), append(out.tables, pdfTables(l, layout))
 	}
 	info := r.Trailer().Key("Info")
-	out.made = firstOf(info.Key("ModDate").Text(), info.Key("CreationDate").Text())
+	out.made = cmp.Or(info.Key("ModDate").Text(), info.Key("CreationDate").Text())
 	out.title = squash(info.Key("Title").Text())
 	return out, nil
 }
@@ -566,15 +562,15 @@ func readPDF(l *limits, data []byte, ref, title string) (RawDoc, error) {
 		}
 	}
 	if LooksLikeTranscript(flat) {
-		return transcriptFromLines(l, flat, ref, firstOf(title, docTitle), meta), nil
+		return transcriptFromLines(l, flat, ref, cmp.Or(title, docTitle), meta), nil
 	}
 	out, marks := pdfBody(l, pages, doc.tables)
 	for _, ln := range out {
 		if strings.HasPrefix(ln, "#") {
-			return pageFromLines(l, out, ref, firstOf(title, docTitle), meta), nil
+			return pageFromLines(l, out, ref, cmp.Or(title, docTitle), meta), nil
 		}
 	}
-	return pagedDoc(l, out, marks, ref, firstOf(title, docTitle, ref), meta), nil
+	return pagedDoc(l, out, marks, ref, cmp.Or(title, docTitle, ref), meta), nil
 }
 
 // dropFurniture removes running heads and footers from the edges of every page.

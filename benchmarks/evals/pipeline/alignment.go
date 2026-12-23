@@ -6,6 +6,7 @@ package pipeline
 import (
 	"sort"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -26,7 +27,7 @@ type Config struct {
 	StabilityResamples int
 }
 
-// DefaultConfig is the Python EvalConfig's defaults.
+// DefaultConfig is the configuration the committed results were made with.
 func DefaultConfig() Config {
 	return Config{Theta: 0.5, Alpha: 0.5, Split: "test", Bootstrap: 1000, StabilityRuns: 3, CommitThreshold: 0.75,
 		Seed: 13, UseRules: true, JudgeN: 40, Subsample: true, StabilityResamples: 400}
@@ -218,7 +219,7 @@ func elements(w *World, o *registry.Ontology, g *Gold, loc *LocatedSet, ents []s
 	el := map[string][]*Element{}
 	for _, c := range o.ActiveClasses() {
 		el["pred_class"] = append(el["pred_class"], &Element{ID: c.ID, Label: c.Label, Aliases: c.Aliases,
-			Ext: orEmpty(pcExt[c.ID]), Parent: deref(c.Parent), Definition: c.Definition})
+			Ext: orEmpty(pcExt[c.ID]), Parent: basic.Deref(c.Parent), Definition: c.Definition})
 	}
 	for _, p := range o.ActiveProperties("") {
 		kind := "pred_attribute"
@@ -268,12 +269,4 @@ func orEmpty(m map[Pair]bool) map[Pair]bool {
 		return map[Pair]bool{}
 	}
 	return m
-}
-
-// deref reads an optional string.
-func deref(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
 }

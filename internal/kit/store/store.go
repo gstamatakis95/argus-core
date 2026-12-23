@@ -1,4 +1,4 @@
-// Package store is the bitemporal row store every domain builds on (the port of Python's store.py).
+// Package store is the bitemporal row store every domain builds on.
 //
 // The version log is the system of record: one row per version of every row of every versioned table, with a
 // valid interval (true in the world) and a transaction interval (believed by us). A write never destroys anything:

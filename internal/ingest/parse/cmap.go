@@ -1,5 +1,5 @@
-// ToUnicode CMaps. pypdf prefers a font's ToUnicode map over its encoding whenever there is one, and so does this
-// reader. The codespace ranges also say how many bytes each character code takes, which the glyph widths need.
+// ToUnicode CMaps. A font's ToUnicode map goes before its encoding whenever there is one. The codespace ranges also say
+// how many bytes each character code takes, which the glyph widths need.
 
 package parse
 

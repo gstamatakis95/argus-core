@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pyrand"
+	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
 
@@ -79,7 +79,7 @@ func PRFCounts(counts []metrics.Counts, bootstrap int, seed uint64) M {
 	if len(counts) == 0 {
 		return out
 	}
-	rng := pyrand.New(seed)
+	rng := seeded.New(seed)
 	f1s := make([]float64, bootstrap)
 	for b := range f1s {
 		draw := make([]metrics.Counts, len(counts))

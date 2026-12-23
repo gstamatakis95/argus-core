@@ -1,8 +1,8 @@
-// Reading the text of PDF pages. github.com/ledongthuc/pdf (BSD) parses the file, its fonts and their encodings,
-// the content streams are interpreted here, the way pypdf's text extraction reads them: a new line when the text
-// moves down by more than most of a line, a space when it jumps right by more than a space, and every printed
-// line with where it sits on the page and how large its type is. A second, layout rendering places each run of
-// text in a fixed-width column by its x position, which is what finds the columns of tables.
+// Reading the text of PDF pages. github.com/ledongthuc/pdf (BSD) parses the file, its fonts and their encodings, the
+// content streams are interpreted here: a new line when the text moves down by more than most of a line, a space when
+// it jumps right by more than a space, and every printed line with where it sits on the page and how large its type is.
+// A second, layout rendering places each run of text in a fixed-width column by its x position, which is what finds the
+// columns of tables.
 
 package parse
 

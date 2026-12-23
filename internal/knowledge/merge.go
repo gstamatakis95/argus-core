@@ -5,6 +5,7 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -46,7 +47,7 @@ func (k *Knowledge) mergeable(ctx context.Context, src, dst string) (store.Row, 
 	}
 	if store.Str(s, "status") == "merged" {
 		return nil, nil, invalid("%s was already merged into %s: merge that entity, or undo that merge first",
-			store.Str(s, "name"), firstNonEmpty(store.Str(at, "name"), "another entity"))
+			store.Str(s, "name"), cmp.Or(store.Str(at, "name"), "another entity"))
 	}
 	for _, e := range []store.Row{s, d} {
 		if st := store.Str(e, "status"); st == "rejected" || st == "orphaned" {

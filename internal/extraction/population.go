@@ -64,7 +64,7 @@ type Population struct {
 	k      *knowledge.Knowledge
 	be     Backend
 	p      PopParams
-	emb    *textutil.HashEmbedder
+	emb    *textutil.LabelEmbedder
 	stats  map[string]int
 	keys   []string
 	o      *registry.Ontology
@@ -91,7 +91,7 @@ type Population struct {
 
 // NewPopulation prepares a population run over the documents, the registry's ontology and the knowledge domain.
 func NewPopulation(docs Docs, reg *registry.Store, k *knowledge.Knowledge, be Backend, p PopParams) *Population {
-	return &Population{docs: docs, reg: reg, k: k, be: be, p: p, emb: textutil.NewHashEmbedder(1024),
+	return &Population{docs: docs, reg: reg, k: k, be: be, p: p, emb: textutil.NewLabelEmbedder(1024),
 		stats: map[string]int{}}
 }
 

@@ -2,7 +2,8 @@
 
 Argus reaches everything outside itself through an interface. You can change the database, the file store or the model without touching the code that finds facts.
 
-![Eight parts, each with the version argus-platform uses, one for your laptop, and a place for your own](diagrams/swapping.svg)
+<picture><source media="(max-width: 1199px)" srcset="diagrams/swapping-phone.svg">
+<img src="diagrams/swapping.svg" alt="Eight parts, each with the version argus-platform uses, one for your laptop, and a place for your own"></picture>
 
 This page is about the parts around Argus. For the steps that find and maintain facts, see [swapping an algorithm](algorithms.md).
 
@@ -32,6 +33,9 @@ Everything is gone when the process ends.
 | Model provider | `llmgateway.Provider`, or a [plug-in in any language](../examples/llm-plugin/README.md) | | `ARGUS_LLM_ROUTES` ([the LLM Gateway](llm-gateway.md)) |
 | Who may call | `access.Authenticator` and `access.Authorizer`. The `Subject` of a person is their name on the team, which decides [whose alerts](review.md#alerts) they reach | | `server.Options` |
 | Telemetry | `telemetry.Sink` | | `ARGUS_TELEMETRY` |
+
+<picture><source media="(max-width: 1199px)" srcset="diagrams/same-tests-phone.svg">
+<img src="diagrams/same-tests.svg" alt="The version in memory, the one on a server and yours all have to pass the same tests"></picture>
 
 The database, search and queue checks are ready-made test suites. Run one against your version: when it passes, the rest of Argus works on it.
 

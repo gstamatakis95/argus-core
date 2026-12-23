@@ -4,9 +4,11 @@
 package extraction
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/docs"
 	"github.com/gstamatakis95/argus-core/ports/documents"
@@ -71,9 +73,7 @@ func (d StoredDocs) Chunks(ctx context.Context, id string) ([]Chunk, error) {
 			p.End = p.Start + len([]rune(p.Text))
 		}
 		meta := map[string]any{}
-		for k, v := range doc.Meta {
-			meta[k] = v
-		}
+		maps.Copy(meta, doc.Meta)
 		meta["title"], meta["revision"] = doc.Title, int64(doc.Revision)
 		if doc.Date != "" {
 			meta["date"] = doc.Date
@@ -121,7 +121,7 @@ func (d StoredDocs) MarkExtracted(ctx context.Context, id, stamp string) error {
 	if !ok {
 		return notRead(id, documents.ErrNotFound)
 	}
-	doc.Stamp = firstNonEmpty(stamp, doc.Stamp)
+	doc.Stamp = cmp.Or(stamp, doc.Stamp)
 	return d.Marks.Mark(ctx, doc)
 }
 

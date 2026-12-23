@@ -14,8 +14,6 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals"
-	"github.com/gstamatakis95/argus-core/benchmarks/public"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
@@ -64,8 +62,6 @@ type Options struct {
 	Authorizer access.Authorizer
 	// Wrap goes around every route, inside the request log and metrics (nothing).
 	Wrap func(http.Handler) http.Handler
-	// Evals also serves the evaluations and benchmarks, which make their own databases' worth of rows (off).
-	Evals bool
 	// AccessLog writes one log line per request (off).
 	AccessLog bool
 }
@@ -118,9 +114,6 @@ func (s *Server) Handler() http.Handler {
 		srv.Authorize(s.o.Authorizer)
 	}
 	srv.Mount(s.d.Mounts()...)
-	if s.o.Evals {
-		srv.Mount(evals.NewService(s.o.DatabaseURL).Mount(), public.NewService(s.o.DatabaseURL).Mount())
-	}
 	rest.Version = s.o.Version
 	gw := rest.New(s.d, s.o.Static)
 	gw.Token, gw.Scope, gw.Auth, gw.Authz = s.o.Token, s.o.Scope, s.o.Authenticator, s.o.Authorizer

@@ -6,13 +6,13 @@ package evals
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
-	"strings"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pyrand"
+	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -78,9 +78,7 @@ func RunTemporal(pe *pipeline.Env, h *pipeline.Harness, seed, orders int, log fu
 		}
 	}
 	t.compareOrders(replays)
-	for k, v := range other.res {
-		t.res[k] = v
-	}
+	maps.Copy(t.res, other.res)
 	if err := t.invariants(other.edited); err != nil {
 		return nil, err
 	}
@@ -302,17 +300,17 @@ func (t *temporal) bothAxes() error {
 
 // diffs checks that the diff between two points turns one snapshot into the other.
 func (t *temporal) diffs() error {
-	rng := pyrand.New(uint64(t.seed))
+	rng := seeded.New(uint64(t.seed))
 	pts := make([]string, len(t.steps))
 	for i, s := range t.steps {
 		pts[i] = s.tx
 	}
 	st, pairs, bad := t.a.w.K.Store(), 0, 0
 	for range 25 {
-		p1 := bitemporal.Point{ValidAt: pyrand.Choice(rng, []string{"", "2026-04-01", "2026-07-15"})}
-		p1.TxAt = pyrand.Choice(rng, pts)
-		p2 := bitemporal.Point{ValidAt: pyrand.Choice(rng, []string{"", "2026-05-20"})}
-		p2.TxAt = pyrand.Choice(rng, pts)
+		p1 := bitemporal.Point{ValidAt: seeded.Choice(rng, []string{"", "2026-04-01", "2026-07-15"})}
+		p1.TxAt = seeded.Choice(rng, pts)
+		p2 := bitemporal.Point{ValidAt: seeded.Choice(rng, []string{"", "2026-05-20"})}
+		p2.TxAt = seeded.Choice(rng, pts)
 		d, err := st.DiffPoints(t.a.w.Ctx, "assertions", p1, p2, true)
 		if err != nil {
 			return err
@@ -377,7 +375,7 @@ func (t *temporal) replay(k int) ([]fact, error) {
 	if k == 0 {
 		slices.Reverse(seq)
 	} else {
-		pyrand.Shuffle(pyrand.New(uint64(t.seed+k+1)), seq)
+		seeded.Shuffle(seeded.New(uint64(t.seed+k+1)), seq)
 	}
 	for _, c := range seq {
 		if err := o.read(c); err != nil {
@@ -564,12 +562,7 @@ func (t *temporal) merge(h *trun) error {
 
 // containsName tells whether a name is listed.
 func containsName(xs []string, s string) bool {
-	for _, x := range xs {
-		if x == s {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(xs, s)
 }
 
 // deletion deletes the first call's source: nothing derived only from it stays believed, and the belief before
@@ -786,7 +779,7 @@ func temporalGates(r M) []M {
 	return out
 }
 
-// gateValue is a gate's value: the counts of the hard gates as integers, as Python's sums are.
+// gateValue is a gate's value: the counts of the hard gates as integers.
 func gateValue(g tgate) any {
 	if f, ok := g.value.(float64); ok && g.kind == "hard" {
 		return int(f)
@@ -809,21 +802,4 @@ func gateSummary(gates []M) M {
 		}
 	}
 	return M{"passed": passed, "total": len(gates), "hard_gates_passed": hard, "failed": failed}
-}
-
-// TemporalMarkdown is the gate table of a temporal result.
-func TemporalMarkdown(r M) string {
-	var rows []string
-	for _, g := range r["gates"].([]M) {
-		res := "**FAIL**"
-		if g["passed"] == true {
-			res = "pass"
-		}
-		rows = append(rows, fmt.Sprintf("| %v | %v | %v | %v %v | %s |", g["gate"], g["kind"], pyNum(g["value"]),
-			g["op"], g["threshold"], res))
-	}
-	s := r["summary"].(M)
-	return fmt.Sprintf("Temporal gates: %v of %v pass (%v dated calls, seed %v, %v extra arrival orders).\n\n"+
-		"| Gate | Kind | Value | Threshold | Result |\n| --- | --- | --- | --- | --- |\n%s\n", s["passed"], s["total"],
-		r["documents"], r["seed"], path(r, "order_invariance", "orders"), strings.Join(rows, "\n"))
 }

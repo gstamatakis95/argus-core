@@ -1,5 +1,5 @@
 // Tests of search on the dated world (tests/test_search.py): the hashing embedder, rank fusion, time filters, the
-// flat recipe against the Python answers, the anchored recipes, the follower and searches at a past point.
+// flat recipe against the first version's answers, the anchored recipes, the follower and searches at a past point.
 
 package search_test
 
@@ -107,7 +107,7 @@ func TestRangesNeverBreakIndexing(t *testing.T) {
 	}
 }
 
-// expected is the Python side of the fixture.
+// expected is the first version's side of the fixture.
 type expected struct {
 	Searches []struct {
 		Q       string   `json:"q"`
@@ -136,8 +136,8 @@ func open(t *testing.T) (*searchtest.Env, *search.Bound) {
 	return env, b
 }
 
-// TestFlatRecipeMatchesPython runs the Python reference's searches with the flat recipe and compares the ranking.
-func TestFlatRecipeMatchesPython(t *testing.T) {
+// TestFlatRecipeMatchesTheRecording runs the recorded searches with the flat recipe and compares the ranking.
+func TestFlatRecipeMatchesTheRecording(t *testing.T) {
 	env, b := open(t)
 	var exp expected
 	searchtest.ReadJSON(t, "expected.json", &exp)
@@ -149,13 +149,13 @@ func TestFlatRecipeMatchesPython(t *testing.T) {
 		}
 		rows := got["results"].([]map[string]any)
 		if len(rows) != len(c.Results) {
-			t.Errorf("%q: %d results, Python has %d", c.Q, len(rows), len(c.Results))
+			t.Errorf("%q: %d results, recorded has %d", c.Q, len(rows), len(c.Results))
 			continue
 		}
 		for i, r := range rows {
 			want := c.Results[i]
 			if r["id"] != want.ID || math.Abs(r["score"].(float64)-want.Score) > 2e-6 {
-				t.Errorf("%q #%d: %v %v (%v), Python %s %s %v (%v)", c.Q, i, r["kind"], r["label"], r["score"],
+				t.Errorf("%q #%d: %v %v (%v), recorded %s %s %v (%v)", c.Q, i, r["kind"], r["label"], r["score"],
 					want.Kind, want.Label, want.Score, want.Ranks)
 			}
 		}

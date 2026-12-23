@@ -158,19 +158,19 @@ func readerOf(ctx context.Context, t *testing.T, s *Service) Backend {
 // TestModelsOffForceTheHeuristicBackend picks the model backend only when model calls are on.
 func TestModelsOffForceTheHeuristicBackend(t *testing.T) {
 	s := &Service{Gen: &fakeGen{}}
-	model := &settingsv1.Settings{Extraction: &settingsv1.Extraction{Backend: proto.String("model")}}
+	model := &settingsv1.Settings{Extraction: &settingsv1.Extraction{Backend: new("model")}}
 	ctx := kset.WithOverrides(context.Background(), model)
 	if _, ok := readerOf(ctx, t, s).(*Model); !ok {
 		t.Fatal("the model backend was not picked")
 	}
 	for _, name := range kset.Backends[1:] {
-		named := &settingsv1.Settings{Extraction: &settingsv1.Extraction{Backend: proto.String(name)}}
+		named := &settingsv1.Settings{Extraction: &settingsv1.Extraction{Backend: new(name)}}
 		if _, ok := readerOf(kset.WithOverrides(context.Background(), named), t, s).(*Model); !ok {
 			t.Fatalf("the setting %q did not pick the model backend", name)
 		}
 	}
 	off := proto.Clone(model).(*settingsv1.Settings)
-	off.Llm = &settingsv1.LLM{Off: proto.Bool(true)}
+	off.Llm = &settingsv1.LLM{Off: new(true)}
 	if _, ok := readerOf(kset.WithOverrides(context.Background(), off), t, s).(*Heuristic); !ok {
 		t.Fatal("models off did not force the heuristic backend")
 	}

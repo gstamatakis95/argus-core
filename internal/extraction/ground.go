@@ -1,10 +1,10 @@
-// Grounding and the context that goes with a quote (the port of extraction.py's helpers): a fact survives only if
-// its quote occurs in the chunk and names its arguments, and the evidence it is stored with carries the source
-// lines that make the quote readable on its own.
+// Grounding and the context that goes with a quote: a fact survives only if its quote occurs in the chunk and names its
+// arguments, and the evidence it is stored with carries the source lines that make the quote readable on its own.
 
 package extraction
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 
@@ -56,7 +56,7 @@ func contextOf(text string, start int) string {
 		}
 	}
 	before := sl(text, max(0, start-300), start)
-	if h := pyStrip(head); h != "" && !strings.Contains(before, h) {
+	if h := strings.TrimSpace(head); h != "" && !strings.Contains(before, h) {
 		return head + before
 	}
 	return before
@@ -77,7 +77,7 @@ func sentenceAt(text string, pos, end int) string {
 	a, b := lineAt(text, pos)
 	line := sl(text, a, b)
 	if strings.HasPrefix(line, "|") {
-		return pyStrip(line)
+		return strings.TrimSpace(line)
 	}
 	left := 0
 	for _, m := range sentStopRx.finditer(upto(line, pos-a)) {
@@ -87,7 +87,7 @@ func sentenceAt(text string, pos, end int) string {
 	if m := sentEndRx.search(from(line, end-a)); m != nil {
 		right = end - a + m.end()
 	}
-	s := pyStrip(sl(line, left, right))
+	s := strings.TrimSpace(sl(line, left, right))
 	if sp := turnRx.match(line); sp != nil && left > 0 {
 		return sp.group(1) + ": " + s
 	}
@@ -99,7 +99,7 @@ func SpeakerAt(body string, pos int) string {
 	a, b := lineAt(body, pos)
 	line := sl(body, a, b)
 	if m := turnRx.match(line); m != nil && !strings.HasPrefix(line, "|") {
-		return pyStrip(m.group(1))
+		return strings.TrimSpace(m.group(1))
 	}
 	return ""
 }
@@ -112,7 +112,7 @@ func CiteContext(body string, f *RawFact, transcript bool) string {
 	a, _ := lineAt(body, f.Start)
 	if sl(body, a, a+1) == "|" {
 		if pos := tableStart(body, a); pos < a {
-			lines = append(lines, "table header: "+pyStrip(sl(body, pos, find(body, "\n", pos))))
+			lines = append(lines, "table header: "+strings.TrimSpace(sl(body, pos, find(body, "\n", pos))))
 		}
 	} else if transcript {
 		if sp := SpeakerAt(body, f.Start); sp != "" && !strings.HasPrefix(f.Quote, sp+":") {
@@ -149,7 +149,7 @@ func nameContext(body, name string, start int, nq string, lines []string) string
 		}
 	}
 	s := sentenceAt(body, h, h+rlen(name))
-	if s == "" || contains(lines, s) || textutil.NormText(s) == nq {
+	if s == "" || slices.Contains(lines, s) || textutil.NormText(s) == nq {
 		return ""
 	}
 	tag := "later: "
@@ -159,19 +159,9 @@ func nameContext(body, name string, start int, nq string, lines []string) string
 	return tag + upto(s, 300)
 }
 
-// contains tells whether a list holds a string.
-func contains(xs []string, s string) bool {
-	for _, x := range xs {
-		if x == s {
-			return true
-		}
-	}
-	return false
-}
-
 // EvidenceText is evidence as shown to a reviewer or a judge: the cited context lines, then the quote.
 func EvidenceText(quote, context string) string {
-	if c := pyStrip(context); c != "" {
+	if c := strings.TrimSpace(context); c != "" {
 		return c + "\nquote: " + quote
 	}
 	return quote
@@ -185,7 +175,7 @@ func Ground(text string, ex *Extraction) (*Extraction, int) {
 	ntext := textutil.NormText(text)
 	speakers := map[string]bool{}
 	for _, m := range speakersRx.finditer(text) {
-		speakers[pyStrip(m.group(1))] = true
+		speakers[strings.TrimSpace(m.group(1))] = true
 	}
 	n := rlen(text)
 	for _, f := range ex.Facts {
@@ -218,7 +208,7 @@ func Ground(text string, ex *Extraction) (*Extraction, int) {
 
 // locate checks that a fact's quote is in the text and repairs its span, false when it is not there.
 func locate(text, ntext string, n int, f *RawFact) bool {
-	q := pyStrip(f.Quote)
+	q := strings.TrimSpace(f.Quote)
 	if q == "" {
 		return false
 	}

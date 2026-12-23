@@ -1,6 +1,6 @@
-// Package pipeline is the port of evals/harness.py, evals/reviewer_sim.py and evals/run.py: the heuristic (or any)
-// backend runs discovery and population on a gold set through the real domains, and the five tiers, the release
-// gates, the ablations and the regression test are scored the way the Python reference scores them.
+// Package pipeline runs the evaluations: the heuristic (or any) backend runs discovery and population on a gold set
+// through the real domains, and the five tiers, the release gates, the ablations and the regression test are scored on
+// what comes out.
 package pipeline
 
 import (
@@ -28,8 +28,8 @@ import (
 // idSeed seeds the ids of every world. Ties and samples are settled by id, so the same code gives the same scores.
 const idSeed = 20261222
 
-// Env is the Postgres schemas the evaluation writes to: scratch schemas of its own, dropped on Close. Each run
-// of the pipeline gets a fresh namespace in them, which is the Python harness's fresh in-memory store.
+// Env is the Postgres schemas the evaluation writes to: scratch schemas of its own, dropped on Close. Each run of the
+// pipeline gets a fresh namespace in them.
 //
 // Algorithms are the algorithms every world runs instead of the standard ones. Set it before the first world is made.
 type Env struct {

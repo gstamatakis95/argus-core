@@ -5,6 +5,7 @@ package extraction
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
@@ -150,12 +151,7 @@ func (pp *Population) nearMisses(ctx context.Context, name, k string) ([]*pent, 
 
 // containsInt tells whether a list holds a number.
 func containsInt(xs []int, x int) bool {
-	for _, v := range xs {
-		if v == x {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(xs, x)
 }
 
 // join links a name to an entity: a more specific class retypes it (unless a person fixed its type) and a new
@@ -164,7 +160,7 @@ func (pp *Population) join(e *pent, name, k, cls string) {
 	if cls != "" && cls != e.class && pp.o.IsA(cls, e.class) && !e.locked {
 		pp.retype(e, cls, "")
 	}
-	if NameKey(e.name) == k || contains(e.aliases, name) {
+	if NameKey(e.name) == k || slices.Contains(e.aliases, name) {
 		return
 	}
 	e.aliases = append(e.aliases, name)
@@ -179,7 +175,7 @@ func (pp *Population) alias(ctx context.Context, id, name string) error {
 		return err
 	}
 	had := store.Strings(r, "aliases")
-	if contains(had, name) {
+	if slices.Contains(had, name) {
 		return nil
 	}
 	_, err = pp.k.Store().Update(ctx, knowledge.Entities, expr.Eq("id", id), "",

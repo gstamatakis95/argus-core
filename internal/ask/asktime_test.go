@@ -9,7 +9,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/ask"
 )
 
-// today is the fixed day of the Python tests.
+// today is the fixed day of the first version's tests.
 var today = time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
 
 // TestTimeExpressionsLandOnTheRightAxis mirrors test_time_expressions_land_on_the_right_axis.

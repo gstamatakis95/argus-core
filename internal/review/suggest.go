@@ -5,6 +5,7 @@
 package review
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -108,7 +110,7 @@ func textOf(v any) (string, bool) {
 	case string:
 		return strings.TrimSpace(x), true
 	case float64, bool:
-		return pyShow(x), true
+		return loose.Show(x), true
 	}
 	return "", v == nil
 }
@@ -281,7 +283,7 @@ func (v *view) entityFor(role, name, class string, fits func(class string) bool)
 		near = ". Did you mean " + v.offer(some) + "?"
 	}
 	return nil, invalid("nothing is called %q%s To suggest it as something new, name its class in %s_class", name,
-		firstNonEmpty(near, "."), role)
+		cmp.Or(near, "."), role)
 }
 
 // classFor finds an active class by id, label or alias.
@@ -575,7 +577,7 @@ func (r *Review) keepOne(ctx context.Context, kind string, c Claim, factID, sig 
 func (r *Review) again(ctx context.Context, s store.Row) (*Received, error) {
 	id := store.Str(s, "id")
 	if store.Str(s, "status") == "rejected" {
-		return &Received{Status: "rejected", ID: id, Note: firstNonEmpty(store.Str(s, "note"),
+		return &Received{Status: "rejected", ID: id, Note: cmp.Or(store.Str(s, "note"),
 			"a person rejected this suggestion before")}, nil
 	}
 	_, err := r.update(ctx, Suggestions, expr.Eq("id", id), store.Row{"times": store.Int(s, "times") + 1})
@@ -621,14 +623,4 @@ func (r *Review) find(ctx context.Context, docID, quote string) (*knowledge.Span
 	start := utf8.RuneCountInString(d.Body[:at])
 	return &knowledge.Span{DocID: docID, Revision: d.Revision, Start: start, Quote: quote,
 		End: start + utf8.RuneCountInString(quote)}, d.Title, nil
-}
-
-// firstNonEmpty returns the first of the strings that is not empty.
-func firstNonEmpty(xs ...string) string {
-	for _, x := range xs {
-		if x != "" {
-			return x
-		}
-	}
-	return ""
 }

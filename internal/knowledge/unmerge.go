@@ -5,6 +5,7 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"reflect"
@@ -79,7 +80,7 @@ func (k *Knowledge) restore(ctx context.Context, m, s store.Row) error {
 		return err
 	}
 	if _, err := k.update(ctx, Entities, expr.Eq("id", src), store.Row{"merged_into": nil,
-		"status": firstNonEmpty(store.Str(mv, "source_status"), "active")}); err != nil {
+		"status": cmp.Or(store.Str(mv, "source_status"), "active")}); err != nil {
 		return err
 	}
 	if err := k.restoreTarget(ctx, m, s, merges); err != nil {
@@ -338,7 +339,7 @@ func (k *Knowledge) restoreSurvivor(ctx context.Context, f map[string]any, out m
 	if err != nil || a == nil {
 		return err
 	}
-	feats := copyMap(store.Map(a, "features"))
+	feats := store.MapCopy(a, "features")
 	from := slices.DeleteFunc(store.Strings(feats, "merged_from"), func(x string) bool { return out[x] })
 	feats["merged_from"] = anyList(from)
 	if len(from) == 0 {

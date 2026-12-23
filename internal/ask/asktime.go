@@ -1,7 +1,7 @@
-// Reading the time a question is about (the port of Python's asktime.py). A question can name a time on either
-// axis: "which plan was Acme on in March" is about the world (valid time), "what did we believe in March" about
-// our own knowledge (transaction time), and both can appear in one question. The expressions are found, turned
-// into dates relative to today and given an axis by rules only, the same answer every time.
+// Reading the time a question is about. A question can name a time on either axis: "which plan was Acme on in March" is
+// about the world (valid time), "what did we believe in March" about our own knowledge (transaction time), and both can
+// appear in one question. The expressions are found, turned into dates relative to today and given an axis by rules
+// only, the same answer every time.
 
 package ask
 

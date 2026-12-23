@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 
 	"connectrpc.com/connect"
 
@@ -39,12 +40,7 @@ func (p *Plugin) Info() *gatewayv1.ProviderInfo { return p.info }
 
 // Offers tells whether the plug-in said it serves a capability.
 func (p *Plugin) Offers(c gatewayv1.Capability) bool {
-	for _, x := range p.info.GetCapabilities() {
-		if x == c {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(p.info.GetCapabilities(), c)
 }
 
 // errNotOffered is returned for a capability the plug-in did not declare.

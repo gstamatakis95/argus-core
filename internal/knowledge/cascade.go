@@ -1,9 +1,9 @@
-// The derived-data side of deleting a source (the port of cascade.py), which runs once a document
-// is gone. Deleting is a statement on the transaction axis: from now on we no longer believe what only that
-// document told us. Its mentions and evidence leave current belief, facts that lose their last evidence are
-// retracted, facts that keep other evidence lose only that support, timelines a retracted fact had cut are joined
-// again, and entities left with nothing are set aside as orphaned. What a person locked is never retracted: it gets
-// a review item saying its source is gone. Purge also erases the words from the version log.
+// The derived-data side of deleting a source, which runs once a document is gone. Deleting is a statement on the
+// transaction axis: from now on we no longer believe what only that document told us. Its mentions and evidence leave
+// current belief, facts that lose their last evidence are retracted, facts that keep other evidence lose only that
+// support, timelines a retracted fact had cut are joined again, and entities left with nothing are set aside as
+// orphaned. What a person locked is never retracted: it gets a review item saying its source is gone. Purge also erases
+// the words from the version log.
 
 package knowledge
 
@@ -16,6 +16,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
@@ -233,11 +234,11 @@ func (c *cascade) fact(ctx context.Context, aid string) error {
 // keep lowers a fact's support and, when its start was the day of the deleted source, moves it to the earliest
 // source that is left.
 func (c *cascade) keep(ctx context.Context, a store.Row, left []store.Row) error {
-	feats := copyMap(store.Map(a, "features"))
+	feats := store.MapCopy(a, "features")
 	feats["support"] = len(left)
 	vals := store.Row{"features": feats}
 	vf, vt := store.Str(a, "valid_from"), store.Str(a, "valid_to")
-	if !store.Bool(a, "locked") && !truthy(store.Map(a, "features")["temporal"]) && vf != "" {
+	if !store.Bool(a, "locked") && !loose.Present(store.Map(a, "features")["temporal"]) && vf != "" {
 		first, all, err := c.earliest(ctx, left)
 		if err != nil {
 			return err
@@ -434,27 +435,4 @@ func (k *Knowledge) setValidity(ctx context.Context, a store.Row, vf, vt, review
 			map[string]bool{store.Str(a, "valid_from"): true})
 	}
 	return err
-}
-
-// truthy tells whether a JSON value is set and not empty, as Python's bool() does.
-func truthy(v any) bool {
-	switch x := v.(type) {
-	case nil:
-		return false
-	case bool:
-		return x
-	case string:
-		return x != ""
-	case float64:
-		return x != 0
-	case int64:
-		return x != 0
-	case int:
-		return x != 0
-	case map[string]any:
-		return len(x) > 0
-	case []any:
-		return len(x) > 0
-	}
-	return true
 }

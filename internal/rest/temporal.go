@@ -1,8 +1,8 @@
-// The /temporal routes (lab/http/temporal.py and temporal_views.py): the queries that need more than one point of
-// the plane (history of one thing, ranges on either axis, what was learned in a window, the difference between two
-// points, the valid-by-transaction plane of one property, the structural checks) and the writes that are about
-// time itself. Python keeps one version log. Here each domain keeps its own, so a read that names no kind merges
-// the logs of the knowledge, registry, ingest and review domains.
+// The /temporal routes (lab/http/temporal.py and temporal_views.py): the queries that need more than one point of the
+// plane (history of one thing, ranges on either axis, what was learned in a window, the difference between two points,
+// the valid-by-transaction plane of one property, the structural checks) and the writes that are about time itself.
+// Each domain keeps its own version log, so a read that names no kind merges the logs of the knowledge, registry,
+// ingest and review domains.
 
 package rest
 
@@ -11,8 +11,10 @@ import (
 	"net/http"
 	"sort"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -156,8 +158,8 @@ func (g *API) axes(c *call) (any, error) {
 		}
 		vMax = max(vMax, hi)
 	}
-	return map[string]any{"tx": map[string]any{"min": nilIfEmpty(txMin), "max": nilIfEmpty(txMax)},
-		"valid": map[string]any{"min": nilIfEmpty(vMin), "max": nilIfEmpty(vMax)}, "versions": len(vs),
+	return map[string]any{"tx": map[string]any{"min": loose.OrNil(txMin), "max": loose.OrNil(txMax)},
+		"valid": map[string]any{"min": loose.OrNil(vMin), "max": loose.OrNil(vMax)}, "versions": len(vs),
 		"tx_marks": markList(marks), "now": bitemporal.Today()}, nil
 }
 
@@ -180,7 +182,7 @@ func markList(marks map[[2]string]int) []map[string]any {
 	})
 	out := make([]map[string]any, 0, len(keys))
 	for _, k := range keys {
-		out = append(out, map[string]any{"at": k[0], "author_kind": nilIfEmpty(k[1]), "n": marks[k]})
+		out = append(out, map[string]any{"at": k[0], "author_kind": loose.OrNil(k[1]), "n": marks[k]})
 	}
 	if len(out) > 400 {
 		out = out[len(out)-400:]
@@ -203,7 +205,7 @@ func (g *API) snapshotRoute(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"kind": kind, "valid_at": nilIfEmpty(p.ValidAt), "tx_at": nilIfEmpty(p.TxAt),
+	return map[string]any{"kind": kind, "valid_at": loose.OrNil(p.ValidAt), "tx_at": loose.OrNil(p.TxAt),
 		"total": len(vs), "items": lab.versions(page(vs, 0, max(limit, 0)), true)}, nil
 }
 
@@ -294,9 +296,9 @@ func (g *API) learnedRoute(c *call) (any, error) {
 	return map[string]any{"total": len(vs), "items": lab.versions(vs, false)}, nil
 }
 
-// pointJSON is a point as Python's Point.__dict__.
+// pointJSON is a point as JSON.
 func pointJSON(p bitemporal.Point) map[string]any {
-	return map[string]any{"valid_at": nilIfEmpty(p.ValidAt), "tx_at": nilIfEmpty(p.TxAt)}
+	return map[string]any{"valid_at": loose.OrNil(p.ValidAt), "tx_at": loose.OrNil(p.TxAt)}
 }
 
 // diffRoute answers GET /temporal/diff: what differs between two points of the plane.
@@ -389,7 +391,7 @@ func (g *API) checkRoute(c *call) (any, error) {
 		}
 		var tables []*store.Table
 		for k := range kinds {
-			if t := s.Table(pyStrOr(k)); t != nil {
+			if t := s.Table(loose.String(k)); t != nil {
 				tables = append(tables, t)
 			}
 		}
@@ -429,7 +431,8 @@ func (g *API) factValidity(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	a, err := k.SetValidity(c.ctx, c.path("id"), deref(in.ValidFrom), deref(in.ValidTo), in.Reviewer, in.Reason)
+	a, err := k.SetValidity(c.ctx, c.path("id"), basic.Deref(in.ValidFrom), basic.Deref(in.ValidTo), in.Reviewer,
+		in.Reason)
 	if err != nil {
 		return nil, err
 	}
@@ -453,7 +456,7 @@ func (g *API) entityValidity(c *call) (any, error) {
 	if e == nil {
 		return nil, status(http.StatusNotFound, "no such entity")
 	}
-	t, err := c.bodyTimes(deref(in.ValidFrom), deref(in.ValidTo))
+	t, err := c.bodyTimes(basic.Deref(in.ValidFrom), basic.Deref(in.ValidTo))
 	if err != nil {
 		return nil, err
 	}
@@ -467,13 +470,13 @@ func (g *API) entityValidity(c *call) (any, error) {
 	ctx := k.Store().Acting(c.ctx, "human", in.Reviewer, why, false)
 	id := store.Str(e, "id")
 	if _, err := k.Store().Update(ctx, knowledge.Entities, expr.Eq("id", id), "", store.Row{
-		"valid_from": nilIfEmpty(t[0]), "valid_to": nilIfEmpty(t[1]), "locked": true}); err != nil {
+		"valid_from": loose.OrNil(t[0]), "valid_to": loose.OrNil(t[1]), "locked": true}); err != nil {
 		return nil, err
 	}
 	if err := k.Review().SetTag(ctx, "entity", id, "REVIEWED", in.Reviewer); err != nil {
 		return nil, err
 	}
-	return map[string]any{"id": id, "valid_from": nilIfEmpty(t[0]), "valid_to": nilIfEmpty(t[1])}, nil
+	return map[string]any{"id": id, "valid_from": loose.OrNil(t[0]), "valid_to": loose.OrNil(t[1])}, nil
 }
 
 // startsBefore tells whether one normalised time is before another. A date is its midnight.
@@ -616,25 +619,18 @@ func (l *tlabels) prop(pid string) string {
 // fact is a fact's state with names.
 func (l *tlabels) fact(d map[string]any) map[string]any {
 	var value any
-	if truthyValue(d["object_id"]) {
+	if loose.Present(d["object_id"]) {
 		value = l.ent(d["object_id"])
 	} else {
-		value = firstOr(truthy(d["value_norm"]), d["value"])
+		value = firstOr(loose.OrNil(d["value_norm"]), d["value"])
 	}
 	f, _ := d["features"].(map[string]any)
 	return map[string]any{"id": d["id"], "subject_id": d["subject_id"], "subject": l.ent(d["subject_id"]),
-		"property_id": d["property_id"], "property": l.prop(pyStrOr(d["property_id"])), "object_id": d["object_id"],
-		"value": value, "assertion_status": d["assertion_status"], "state": d["status"],
-		"confidence": d["confidence"], "origin": d["origin"], "locked": truthyValue(d["locked"]),
+		"property_id": d["property_id"], "property": l.prop(loose.String(d["property_id"])),
+		"object_id": d["object_id"],
+		"value":     value, "assertion_status": d["assertion_status"], "state": d["status"],
+		"confidence": d["confidence"], "origin": d["origin"], "locked": loose.Present(d["locked"]),
 		"merged_into": d["merged_into"], "temporal": f["temporal"]}
-}
-
-// truthy is v when Python would call it true, else nil.
-func truthy(v any) any {
-	if truthyValue(v) {
-		return v
-	}
-	return nil
 }
 
 // describe is a one-line label of a version's state.
@@ -642,18 +638,18 @@ func (l *tlabels) describe(kind string, d map[string]any) string {
 	switch kind {
 	case "assertions":
 		f := l.fact(d)
-		return pyStr(f["subject"]) + " · " + pyStr(f["property"]) + " · " + pyStr(f["value"])
+		return loose.Show(f["subject"]) + " · " + loose.Show(f["property"]) + " · " + loose.Show(f["value"])
 	case "class", "property":
 		for _, k := range []string{"label", "id"} {
-			if truthyValue(d[k]) {
-				return pyStr(d[k])
+			if loose.Present(d[k]) {
+				return loose.Show(d[k])
 			}
 		}
 		return ""
 	}
 	for _, k := range []string{"name", "title", "label", "quote", "tag", "text", "id"} {
-		if truthyValue(d[k]) {
-			r := []rune(pyStr(d[k]))
+		if loose.Present(d[k]) {
+			r := []rune(loose.Show(d[k]))
 			return string(r[:min(140, len(r))])
 		}
 	}

@@ -20,7 +20,7 @@ import (
 // TestEcho dials the plug-in and calls stream, embed and decide on it.
 func TestEcho(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.Handle(llmgateway.ProviderHandler(echo{emb: textutil.NewHashEmbedder(8)}))
+	mux.Handle(llmgateway.ProviderHandler(echo{emb: textutil.NewLabelEmbedder(8)}))
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	ctx := context.Background()

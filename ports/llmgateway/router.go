@@ -27,13 +27,13 @@ func RoutesFromEnv() Routes {
 // ParseRoutes reads routes from their setting form.
 func ParseRoutes(s string) Routes {
 	out := Routes{}
-	for _, entry := range strings.Split(s, ";") {
+	for entry := range strings.SplitSeq(s, ";") {
 		k, v, ok := strings.Cut(strings.TrimSpace(entry), "=")
 		if !ok || k == "" {
 			continue
 		}
 		var names []string
-		for _, n := range strings.Split(v, ",") {
+		for n := range strings.SplitSeq(v, ",") {
 			if n = strings.TrimSpace(n); n != "" {
 				names = append(names, n)
 			}

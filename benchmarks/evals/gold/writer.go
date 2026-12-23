@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pyrand"
+	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
 )
 
 // fillers, tails and smallTalk are the noise of spoken calls.
@@ -31,14 +31,14 @@ var (
 // Writer realises facts as text.
 type Writer struct {
 	kb          *KB
-	rng         *pyrand.Rand
+	rng         *seeded.Rand
 	spoken      bool
 	seen        map[string]bool
 	lastSubject string
 }
 
 // newWriter makes a writer.
-func newWriter(kb *KB, rng *pyrand.Rand, spoken bool) *Writer {
+func newWriter(kb *KB, rng *seeded.Rand, spoken bool) *Writer {
 	return &Writer{kb: kb, rng: rng, spoken: spoken, seen: map[string]bool{}}
 }
 
@@ -61,12 +61,12 @@ func (w *Writer) valueText(att *PropSpec, v Value) string {
 	case "date":
 		var y, m, d int
 		_, _ = fmt.Sscanf(v.S, "%d-%d-%d", &y, &m, &d)
-		return pyrand.Choice(w.rng, []string{fmt.Sprintf("%s %d, %d", months[m-1], d, y),
+		return seeded.Choice(w.rng, []string{fmt.Sprintf("%s %d, %d", months[m-1], d, y),
 			fmt.Sprintf("%d %s %d", d, months[m-1], y), v.S})
 	case "money":
 		f, _ := strconv.ParseFloat(strings.Fields(v.S)[0], 64)
 		n := thousands(int(f))
-		return pyrand.Choice(w.rng, []string{"$" + n, n + " dollars", "USD " + n})
+		return seeded.Choice(w.rng, []string{"$" + n, n + " dollars", "USD " + n})
 	}
 	return v.String()
 }
@@ -100,7 +100,7 @@ func (w *Writer) mention(eid string, allowType bool) (string, int, int, string) 
 	if c.Postfix {
 		word := c.Label
 		if w.rng.Random() >= 0.8 {
-			word = pyrand.Choice(w.rng, orLabel(c.Aliases, c.Label))
+			word = seeded.Choice(w.rng, orLabel(c.Aliases, c.Label))
 		}
 		if w.rng.Random() < map[bool]float64{true: 0.85, false: 0.6}[first] {
 			return "the " + name + " " + word, 4, 4 + len(name), kind
@@ -130,7 +130,7 @@ func (w *Writer) typeWord(c *ClassSpec) string {
 	case r < 0.6:
 		word = c.Label
 	case len(c.Aliases) > 0 && r < 0.85:
-		word = pyrand.Choice(w.rng, c.Aliases)
+		word = seeded.Choice(w.rng, c.Aliases)
 	case c.Parent != "":
 		word = w.kb.cls[c.Parent].Label
 	default:
@@ -138,7 +138,7 @@ func (w *Writer) typeWord(c *ClassSpec) string {
 	}
 	det := "the"
 	if w.kb.d.Call.Focus == c.ID || w.rng.Random() < 0.3 {
-		det = pyrand.Choice(w.rng, []string{"the", "our"})
+		det = seeded.Choice(w.rng, []string{"the", "our"})
 	}
 	return det + " " + word
 }
@@ -240,7 +240,7 @@ func (w *Writer) sentence(f *Fact, status, speakerEnt, weEnt string, decorate bo
 	if len(tpls) == 0 {
 		return nil
 	}
-	tpl := strings.TrimPrefix(pyrand.Choice(w.rng, tpls), "~")
+	tpl := strings.TrimPrefix(seeded.Choice(w.rng, tpls), "~")
 	pword := ""
 	if pron := w.subjectPronoun(tpl, f, status, speakerEnt, weEnt); pron != "" {
 		pword, tpl = agree(tpl, pron)
@@ -281,9 +281,9 @@ func (w *Writer) decoration(status string, decorate bool) (string, string) {
 	if !decorate || !w.spoken {
 		return "", ""
 	}
-	pre, tail := pyrand.Choice(w.rng, fillers), ""
+	pre, tail := seeded.Choice(w.rng, fillers), ""
 	if status == "asserted" {
-		tail = pyrand.Choice(w.rng, tails)
+		tail = seeded.Choice(w.rng, tails)
 	}
 	return pre, tail
 }

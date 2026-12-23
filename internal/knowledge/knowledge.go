@@ -1,7 +1,6 @@
-// Package knowledge is the instance graph (the port of Python's knowledge passes and the ABox side of its store):
-// entities, mentions, assertions (facts) and evidence on both time axes, entity resolution and merges that can be
-// undone, contradiction handling, merging near-duplicate facts, quote-backed entity summaries, neighbourhoods and
-// paths, and the derived-data side of deleting a source.
+// Package knowledge is the instance graph: entities, mentions, assertions (facts) and evidence on both time axes,
+// entity resolution and merges that can be undone, contradiction handling, merging near-duplicate facts, quote-backed
+// entity summaries, neighbourhoods and paths, and the derived-data side of deleting a source.
 //
 // The passes run after population, in order (resolution, contradiction, summaries), and each can run on its own at
 // any time. None calls a model unless switched to model mode (ARGUS_RESOLUTION auto|suggest|off,

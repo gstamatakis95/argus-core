@@ -1,13 +1,13 @@
-// Valid time from wording (the port of temporal.py). A statement made on one day can be about another: "they moved
-// to Enterprise two weeks ago", "on the Team plan since March", "the contract runs until 30 June", "they no longer
-// use the connector". Resolve reads such expressions in the sentence that supports a fact and turns them into a
-// valid interval relative to the day of the source. Only expressions with a cue word count: a bare date is as
-// likely to be a value as the time a fact held. The patterns use look-around, so they run on regexp2, which reads
-// them as Python's re does.
+// Valid time from wording. A statement made on one day can be about another: "they moved to Enterprise two weeks ago",
+// "on the Team plan since March", "the contract runs until 30 June", "they no longer use the connector". Resolve reads
+// such expressions in the sentence that supports a fact and turns them into a valid interval relative to the day of the
+// source. Only expressions with a cue word count: a bare date is as likely to be a value as the time a fact held. The
+// patterns use look-around, so they run on regexp2.
 
 package knowledge
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,7 +36,7 @@ const (
 	tAt = `on|in|at|during|back in`
 )
 
-// rx2 compiles a Python pattern (named groups written (?P<name>) for regexp2.
+// rx2 compiles a pattern with named groups for regexp2.
 func rx2(p string, ignoreCase bool) *regexp2.Regexp {
 	opt := regexp2.None
 	if ignoreCase {
@@ -570,8 +570,8 @@ func (r *resolver) place(cue, part, phrase string, isStart, isEnd, rel bool, sta
 		if inclusive(cue, part) {
 			r.hit.ValidTo = iso(end)
 		}
-		r.hit.Rule = firstNonEmpty(r.hit.Rule, "until")
-		r.hit.Phrase = firstNonEmpty(r.hit.Phrase, phrase)
+		r.hit.Rule = cmp.Or(r.hit.Rule, "until")
+		r.hit.Phrase = cmp.Or(r.hit.Phrase, phrase)
 		return
 	}
 	starts := isStart || rel || cue == "on" || cue == "in" || cue == "at" || cue == "during" || cue == "back in"
@@ -642,5 +642,5 @@ func (r *resolver) ended(cue string) {
 	} else {
 		h.Rule = "ended"
 	}
-	h.Phrase = firstNonEmpty(h.Phrase, cue)
+	h.Phrase = cmp.Or(h.Phrase, cue)
 }

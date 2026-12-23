@@ -1,5 +1,5 @@
-// Literal detection and type normalisation (the port of values.py): dates to ISO 8601, money to an amount with an
-// ISO 4217 code, numbers to their canonical form, anything else to a trimmed, lower-cased string.
+// Literal detection and type normalisation: dates to ISO 8601, money to an amount with an ISO 4217 code, numbers to
+// their canonical form, anything else to a trimmed, lower-cased string.
 
 package knowledge
 
@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 
 	"github.com/dlclark/regexp2"
 
@@ -90,7 +92,7 @@ func FindValues(text string) []Literal {
 
 // Normalize returns the datatype and canonical string of a raw value, datatype empty means detect it.
 func Normalize(raw any, datatype string) (string, string) {
-	s := strings.TrimSpace(pyStr(raw))
+	s := strings.TrimSpace(loose.Show(raw))
 	if dt, n, ok := normTyped(s, datatype); ok {
 		return dt, n
 	}
@@ -133,7 +135,7 @@ func normNumber(s string) (string, string, bool) {
 	}
 	if numFull.MatchString(s) {
 		f, _ := strconv.ParseFloat(strings.ReplaceAll(s, ",", ""), 64)
-		return "number", pyFloatRepr(f), true
+		return "number", formatNumber(f), true
 	}
 	return "", "", false
 }
@@ -195,8 +197,8 @@ func parseAmount(s string) float64 {
 	return f
 }
 
-// pyFloatRepr formats a float the way Python's repr does.
-func pyFloatRepr(f float64) string {
+// formatNumber writes a number with at least one decimal, in the form that stored values have.
+func formatNumber(f float64) string {
 	if math.IsInf(f, 0) || math.IsNaN(f) {
 		return map[bool]string{true: "inf", false: "nan"}[math.IsInf(f, 1)]
 	}

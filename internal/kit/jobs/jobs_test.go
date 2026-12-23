@@ -28,7 +28,7 @@ func TestEnqueueDedupeAndFairness(t *testing.T) {
 	ctx := context.Background()
 	q := jobstest.Store(t)
 	a, b := scope.Scope{Tenant: "a", Namespace: "default"}, scope.Scope{Tenant: "b", Namespace: "default"}
-	for i := 0; i < 6; i++ {
+	for range 6 {
 		if _, err := q.Enqueue(ctx, a, jobs.Job{Kind: "file"}); err != nil {
 			t.Fatal(err)
 		}
@@ -60,7 +60,7 @@ func TestEnqueueDedupeAndFairness(t *testing.T) {
 	if err != nil || n != 2 || seen["a"] != 1 || seen["b"] != 1 {
 		t.Fatalf("first claim ran %d (%v) %v, want one job per tenant", n, err, seen)
 	}
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		_, _ = w.RunOnce(ctx)
 	}
 	if seen["a"] != 6 || seen["b"] != 2 {
@@ -72,7 +72,7 @@ func TestEnqueueDedupeAndFairness(t *testing.T) {
 func TestRunningCap(t *testing.T) {
 	ctx := context.Background()
 	q := jobstest.Store(t)
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		_, _ = q.Enqueue(ctx, scope.Default, jobs.Job{Kind: "k"})
 	}
 	for want, worker := range []string{"w1", "w2"} {
@@ -101,7 +101,7 @@ func TestRetryDeadAndRequeue(t *testing.T) {
 			}
 			return nil, errors.New("try again")
 		}}
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		if _, err := w.RunOnce(ctx); err != nil {
 			t.Fatal(err)
 		}
@@ -231,7 +231,7 @@ func TestRunDrainsWithoutWaiting(t *testing.T) {
 	defer cancel()
 	q := jobstest.Store(t)
 	const n = 20
-	for i := 0; i < n; i++ {
+	for range n {
 		if _, err := q.Enqueue(ctx, scope.Default, jobs.Job{Kind: "k"}); err != nil {
 			t.Fatal(err)
 		}
@@ -243,7 +243,7 @@ func TestRunDrainsWithoutWaiting(t *testing.T) {
 		return nil, nil
 	}}
 	go func() { _ = w.Run(ctx) }()
-	for i := 0; i < n; i++ {
+	for i := range n {
 		select {
 		case <-done:
 		case <-ctx.Done():

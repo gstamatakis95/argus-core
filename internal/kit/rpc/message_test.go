@@ -17,9 +17,7 @@ import (
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/alerts/v1"
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/align/v1"
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1"
-	_ "github.com/gstamatakis95/argus-core/gen/go/argus/bench/v1"
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	_ "github.com/gstamatakis95/argus-core/gen/go/argus/evals/v1"
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/extraction/v1"
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1"
 	knowledgev1 "github.com/gstamatakis95/argus-core/gen/go/argus/knowledge/v1"
@@ -30,7 +28,6 @@ import (
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/review/v1"
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/search/v1"
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
-	_ "github.com/gstamatakis95/argus-core/gen/go/argus/workbench/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/ports/access"
 )
@@ -95,8 +92,7 @@ func serveEcho(ctx context.Context, t *testing.T) string {
 
 // TestMessageScopeIsChecked calls with scopes in the message that differ from the headers'.
 func TestMessageScopeIsChecked(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	addr := serveEcho(ctx, t)
 	kc := knowledgev1connect.NewKnowledgeServiceClient(HTTPClient(), addr, ClientOptions()...)
 	lc := llmgatewayv1connect.NewLLMGatewayServiceClient(HTTPClient(), addr, ClientOptions()...)

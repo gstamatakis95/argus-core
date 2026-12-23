@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/gstamatakis95/argus-core/internal/extraction"
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 )
 
 // kindJudge accepts what it is shown the whole source of and rejects the rest.
@@ -36,7 +37,7 @@ func recordRun(t *testing.T, file string) M {
 	g := gold[0].Pairs[0]
 	other := ""
 	for _, r := range DialogRESchema().Relations {
-		if !setOf(g.R)[r.ID] {
+		if !basic.SetOf(g.R)[r.ID] {
 			other = r.ID
 		}
 	}

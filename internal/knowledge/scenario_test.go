@@ -1,12 +1,12 @@
-// The port of evals/knowledge.py: a small knowledge base with planted duplicates,
-// contradictions and summaries, the three passes run over it and every gate checked, with the counts the Python
-// run gives.
+// The port of evals/knowledge.py: a small knowledge base with planted duplicates, contradictions and summaries, the
+// three passes run over it and every gate checked, with the counts the first version run gives.
 
 package knowledge
 
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -224,8 +224,8 @@ func TestScenarioUndoMerges(t *testing.T) {
 	base := snapshotOf(e)
 	must(e.k.NewResolver(DefaultResParams()).Run(e.ctx, ""))
 	ms := must(e.k.Merges(e.ctx, "applied"))
-	for i := len(ms) - 1; i >= 0; i-- {
-		if _, _, err := e.k.UndoMerge(e.ctx, store.Str(ms[i], "id"), "eval"); err != nil {
+	for _, m := range slices.Backward(ms) {
+		if _, _, err := e.k.UndoMerge(e.ctx, store.Str(m, "id"), "eval"); err != nil {
 			t.Fatal(err)
 		}
 	}

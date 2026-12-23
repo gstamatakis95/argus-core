@@ -16,10 +16,10 @@ import (
 	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1/reasonerv1connect"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/registry/v1/registryv1connect"
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf/shacl"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/reasoner/engine"
-	"github.com/gstamatakis95/argus-core/internal/reasoner/shacl"
 )
 
 // Knowledge is what the reasoner asks the knowledge domain.

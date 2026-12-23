@@ -97,7 +97,7 @@ func boolInt(b bool) int {
 	return 0
 }
 
-// Format writes a value as text the way Python's str() writes the same JSON value.
+// Format writes a value as text. A whole number has no decimals.
 func Format(v any) string {
 	if n, ok := whole(v); ok {
 		return strconv.FormatInt(n, 10)

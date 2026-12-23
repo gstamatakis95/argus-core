@@ -1,23 +1,26 @@
-// Matcher parity: on the demo ontologies the Python heuristic agents learned, every candidate (term, relation,
-// confidence, signals and evidence) equals what the Python matcher put up, and the behaviour tests of
-// tests/test_align.py hold.
+// Matcher parity: on the demo ontologies the first version's heuristic agents learned, every candidate (term,
+// relation, confidence, signals and evidence) equals what the first version's matcher put up, and the behaviour
+// tests of tests/test_align.py hold.
 
 package align
 
 import (
+	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/registry"
-	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 )
 
-// demo reads the ontology the Python heuristic agents learned from a demo corpus.
+// demo reads the ontology the first version's heuristic agents learned from a demo corpus.
 func demo(t *testing.T, domain string) *registry.Ontology {
 	t.Helper()
 	b, err := os.ReadFile("testdata/ontology_" + domain + ".json")
@@ -41,22 +44,22 @@ func index(t *testing.T) *Index {
 	return ix
 }
 
-// candDict is a candidate as Python's to_dict writes it.
+// candDict is a candidate as the first version's to_dict writes it.
 func candDict(c *Candidate) map[string]any {
 	sig := map[string]any{}
 	for _, k := range c.Signals.Keys {
-		sig[k] = pyRound(c.Signals.Vals[k], 3)
+		sig[k] = basic.Round(c.Signals.Vals[k], 3)
 	}
 	why := []any{}
 	for _, w := range c.Why {
 		why = append(why, w)
 	}
-	return map[string]any{"term": c.Term.ID, "vocab": c.Term.Vocab, "confidence": pyRound(c.Confidence, 3),
+	return map[string]any{"term": c.Term.ID, "vocab": c.Term.Vocab, "confidence": basic.Round(c.Confidence, 3),
 		"relation": c.Relation, "signals": sig, "why": why}
 }
 
-// TestMatcherMatchesPython compares every candidate of both demo ontologies with the Python matcher's.
-func TestMatcherMatchesPython(t *testing.T) {
+// TestMatcherMatchesTheRecording compares every candidate of both demo ontologies with the first version's.
+func TestMatcherMatchesTheRecording(t *testing.T) {
 	var want map[string]map[string]map[string][]map[string]any
 	b, err := os.ReadFile("testdata/matches.json")
 	if err != nil {
@@ -209,7 +212,7 @@ func TestVocabulariesAndSearch(t *testing.T) {
 		t.Errorf("parents %v", p)
 	}
 	anc := reg.ByID["fibo"].Ancestors("fibo-fbc-dae-gty:InsurancePolicy", 12)
-	if !contains(anc, "fibo-fnd-agr-ctr:WrittenContract") {
+	if !slices.Contains(anc, "fibo-fnd-agr-ctr:WrittenContract") {
 		t.Error("insurance policy is not a written contract")
 	}
 	if m := CheckGold(reg); len(m) > 0 {
@@ -232,29 +235,17 @@ func TestVocabulariesAndSearch(t *testing.T) {
 	}
 }
 
-// TestAVocabularyCanBeAddedFromAnyRDFFile ports test_a_vocabulary_can_be_added_from_any_rdf_file.
-func TestAVocabularyCanBeAddedFromAnyRDFFile(t *testing.T) {
-	const crm, rdfs = "<https://example.org/crm#", "<http://www.w3.org/2000/01/rdf-schema#"
-	const typ, owl = "<http://www.w3.org/1999/02/22-rdf-syntax-ns#type>", "<http://www.w3.org/2002/07/owl#"
-	nt := strings.Join([]string{
-		crm + "SupportTicket> " + typ + " " + owl + "Class> .",
-		crm + "SupportTicket> " + rdfs + "label> \"support ticket\" .",
-		crm + "SupportTicket> " + rdfs + "comment> \"A record of a customer problem handled by support.\" .",
-		crm + "assignedTo> " + typ + " " + owl + "ObjectProperty> .",
-		crm + "assignedTo> " + rdfs + "label> \"assigned to\" .",
-		crm + "assignedTo> " + rdfs + "domain> " + crm + "SupportTicket> .", ""}, "\n")
-	g, err := rdf.ParseNTriples(nt)
-	if err != nil {
-		t.Fatal(err)
-	}
-	v := FromGraph(g, "crm", "CRM", "https://example.org/crm#", "crm")
-	if len(v.Terms) != 2 || !reflect.DeepEqual(v.Terms["crm:assignedTo"].Domains, []string{"crm:SupportTicket"}) {
-		t.Fatalf("terms %v", v.Terms)
-	}
+// TestAVocabularyCanBeAdded reads a vocabulary an operator put into the state folder.
+func TestAVocabularyCanBeAdded(t *testing.T) {
 	t.Setenv("ARGUS_STATE_DIR", t.TempDir())
-	if err := Dump(v, filepath.Join(UserDir(), "crm.json.gz")); err != nil {
-		t.Fatal(err)
-	}
+	addVocabulary(t, "crm.json.gz", fileVocab{ID: "crm", Name: "CRM",
+		Prefixes: map[string]string{"crm": "https://example.org/crm#"},
+		Terms: []fileTerm{
+			{ID: "crm:SupportTicket", IRI: "https://example.org/crm#SupportTicket", K: "c", L: "support ticket",
+				D: "A record of a customer problem handled by support."},
+			{ID: "crm:assignedTo", IRI: "https://example.org/crm#assignedTo", K: "p", L: "assigned to",
+				Dom: []string{"crm:SupportTicket"}},
+		}})
 	reg, err := Vocabularies()
 	if err != nil {
 		t.Fatal(err)
@@ -270,5 +261,21 @@ func TestAVocabularyCanBeAddedFromAnyRDFFile(t *testing.T) {
 	top := NewMatcher(o, ix, nil, 5).Run()[byLabel(t, o, "property", "owner")].Get("crm")
 	if len(top) == 0 || top[0].Term.ID != "crm:assignedTo" || top[0].Confidence < SuggestAt {
 		t.Errorf("owner in crm: %v", top)
+	}
+}
+
+// addVocabulary writes a vocabulary into the state folder, in the format of the ones that ship with the program.
+func addVocabulary(t *testing.T, name string, v fileVocab) {
+	t.Helper()
+	if err := os.MkdirAll(UserDir(), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(filepath.Join(UserDir(), name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	z := gzip.NewWriter(f)
+	if err := errors.Join(json.NewEncoder(z).Encode(v), z.Close(), f.Close()); err != nil {
+		t.Fatal(err)
 	}
 }

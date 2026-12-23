@@ -1,5 +1,5 @@
-// Prices and the cost of a call, as the Python backend computes them: USD per million tokens, cache reads at a
-// tenth of the input price and cache writes at 1.25 times it.
+// Prices and the cost of a call: USD per million tokens, cache reads at a tenth of the input price and cache writes at
+// 1.25 times it.
 
 package adapter
 
@@ -21,7 +21,7 @@ type Price struct {
 // Prices maps model ids, or parts of them, to prices.
 type Prices map[string]Price
 
-// ClaudePrices are the first-party list prices the Python backend uses (2026-11).
+// ClaudePrices are the first-party list prices (2026-11).
 var ClaudePrices = Prices{
 	"claude-haiku-5-5":  {0.10, 0.50},
 	"claude-sonnet-5-5": {2.0, 10.0},
@@ -45,7 +45,7 @@ func PricesFromEnv(base Prices) Prices {
 }
 
 // Of returns a model's price: the longest key the id contains. An unknown id costs the most expensive price when
-// assumeMax is set (the Python rule for Claude), else nothing.
+// assumeMax is set, else nothing.
 func (p Prices) Of(model string, assumeMax bool) Price {
 	best, found := "", false
 	for k := range p {

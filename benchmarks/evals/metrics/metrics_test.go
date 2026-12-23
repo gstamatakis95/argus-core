@@ -1,4 +1,4 @@
-// The assignment checked against scipy on small matrices with ties, and the rounding against Python's.
+// The assignment checked against scipy on small matrices with ties, and the rounding against the first version's.
 
 package metrics
 
@@ -35,8 +35,8 @@ func TestAssignMatchesScipy(t *testing.T) {
 	}
 }
 
-// TestRoundIsPythons checks values whose decimal expansion sits just off a tie.
-func TestRoundIsPythons(t *testing.T) {
+// TestRoundHalfEven checks values whose decimal expansion sits just off a tie.
+func TestRoundHalfEven(t *testing.T) {
 	cases := []struct {
 		x    float64
 		n    int

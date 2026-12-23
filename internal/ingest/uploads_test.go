@@ -13,12 +13,12 @@ import (
 	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse/parsetest"
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/ports/blob"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
@@ -27,21 +27,23 @@ func TestADroppedPDFBecomesASource(t *testing.T) {
 	e := open(t)
 	first := must(e.g.Accept(e.ctx, Drop{Name: `C:\docs\northwind-review.pdf`, Modified: "2026-11-30",
 		Data: parsetest.NotePDF(true), By: "George"}))
-	check(t, all(first.Status == "queued", deref(first.Name) == "northwind-review.pdf", deref(first.Kind) == "PDF"),
+	check(t, all(first.Status == "queued", basic.Deref(first.Name) == "northwind-review.pdf",
+		basic.Deref(first.Kind) == "PDF"),
 		"accepted %+v", first)
 	e.drain(t)
 	u := must(e.g.Upload(e.ctx, first.ID))
-	check(t, all(u.Status == "done", u.Stage == "done", deref(u.By) == "George", deref(u.Pages) == 1, !u.Duplicate,
+	check(t, all(u.Status == "done", u.Stage == "done", basic.Deref(u.By) == "George", basic.Deref(u.Pages) == 1,
+		!u.Duplicate,
 		u.Error == nil), "upload %+v", u)
-	check(t, all(deref(u.Title) == "Northwind Robotics account review"), "upload %+v", u)
-	doc := must(e.g.st.Get(e.ctx, docTable, deref(u.DocID)))
+	check(t, all(basic.Deref(u.Title) == "Northwind Robotics account review"), "upload %+v", u)
+	doc := must(e.g.st.Get(e.ctx, docTable, basic.Deref(u.DocID)))
 	meta := store.Map(doc, "meta")
 	up := store.Map(meta, "upload")
 	check(t, all(store.Str(doc, "source_ref") == "upload:northwind-review.pdf", meta["date"] == "2026-11-30",
 		meta["date_source"] == "file", up["by"] == "George", up["kind"] == "PDF", len(store.Str(up, "sha256")) == 64,
 		store.Str(doc, "status") == "chunked"), "document %v", doc)
 	vs := must(e.g.st.VersionsOf(e.ctx, "runs", first.ID))
-	dv := must(e.g.st.VersionsOf(e.ctx, "documents", deref(u.DocID)))
+	dv := must(e.g.st.VersionsOf(e.ctx, "documents", basic.Deref(u.DocID)))
 	check(t, all(len(vs) >= 3, vs[0]["author"] == "George", dv[0]["author"] == "George",
 		dv[0]["author_kind"] == "human"), "versions %v / %v", vs, dv)
 	left := must(e.blobs.List(e.ctx, ""))
@@ -49,26 +51,26 @@ func TestADroppedPDFBecomesASource(t *testing.T) {
 	listed := must(e.g.Uploads(e.ctx, nil, 0))
 	check(t, all(listed.Items[0].ID == first.ID, listed.Accepts[0] == "pdf", listed.MaxMB == 50), "list %+v", listed)
 	found := must(e.g.Library().List(e.ctx, scope.Default, documents.Query{Text: "Northwind"}))
-	check(t, all(len(found) == 1, found[0].ID == deref(u.DocID)), "find %v", found)
+	check(t, all(len(found) == 1, found[0].ID == basic.Deref(u.DocID)), "find %v", found)
 }
 
 // TestSameFileAgainIsRecognisedAndAChangedOneIsANewRevision drops a call twice, then a longer one.
 func TestSameFileAgainIsRecognisedAndAChangedOneIsANewRevision(t *testing.T) {
 	e := open(t)
 	a := e.drop(t, Drop{Name: "call-halcyon.txt", Data: []byte(parsetest.Call)})
-	if a.Status != "done" || deref(a.SourceType) != "transcript" || deref(a.Revision) != 1 {
+	if a.Status != "done" || basic.Deref(a.SourceType) != "transcript" || basic.Deref(a.Revision) != 1 {
 		t.Fatalf("first %+v", a)
 	}
 	b := e.drop(t, Drop{Name: "call-halcyon.txt", Data: []byte(parsetest.Call)})
-	if b.Status != "done" || !b.Duplicate || deref(b.DocID) != deref(a.DocID) {
+	if b.Status != "done" || !b.Duplicate || basic.Deref(b.DocID) != basic.Deref(a.DocID) {
 		t.Fatalf("again %+v", b)
 	}
 	more := parsetest.Call + "[00:00:40] Dana Agent: Halcyon Freight relies on Bulk Export as well.\n"
 	c := e.drop(t, Drop{Name: "call-halcyon.txt", Data: []byte(more)})
-	if deref(c.Revision) != 2 || deref(c.DocID) == deref(a.DocID) || c.Duplicate {
+	if basic.Deref(c.Revision) != 2 || basic.Deref(c.DocID) == basic.Deref(a.DocID) || c.Duplicate {
 		t.Fatalf("changed %+v", c)
 	}
-	if store.Str(must(e.g.st.Get(e.ctx, docTable, deref(a.DocID))), "status") != "superseded" {
+	if store.Str(must(e.g.st.Get(e.ctx, docTable, basic.Deref(a.DocID))), "status") != "superseded" {
 		t.Fatal("the first revision is superseded")
 	}
 }
@@ -85,10 +87,10 @@ func TestABadFileDoesNotStopTheRest(t *testing.T) {
 	e.drain(t)
 	got := map[string]UploadView{}
 	for _, u := range must(e.g.Uploads(e.ctx, ids, 0)).Items {
-		got[deref(u.Name)] = u
+		got[basic.Deref(u.Name)] = u
 	}
 	scan := got["scan.pdf"]
-	if scan.Status != "failed" || !strings.Contains(deref(scan.Error), "no text") || scan.DocID != nil {
+	if scan.Status != "failed" || !strings.Contains(basic.Deref(scan.Error), "no text") || scan.DocID != nil {
 		t.Fatalf("scan %+v", scan)
 	}
 	for _, n := range []string{"review.docx", "deck.pptx", "call.txt"} {
@@ -96,7 +98,7 @@ func TestABadFileDoesNotStopTheRest(t *testing.T) {
 			t.Fatalf("%s: %+v", n, got[n])
 		}
 	}
-	docx := must(e.g.st.Get(e.ctx, docTable, deref(got["review.docx"].DocID)))
+	docx := must(e.g.st.Get(e.ctx, docTable, basic.Deref(got["review.docx"].DocID)))
 	if store.Map(docx, "meta")["date"] != "2026-09-14" || got["review.docx"].At == nil {
 		t.Fatalf("the Word file is dated by its own properties: %v", docx["meta"])
 	}
@@ -144,7 +146,7 @@ func TestUnfinishedUploadsWhoseBytesAreGoneSayDropItAgain(t *testing.T) {
 	}
 	e.drain(t)
 	u := must(e.g.Upload(e.ctx, rid))
-	if u.Status != "failed" || !strings.Contains(deref(u.Error), "Drop it again") {
+	if u.Status != "failed" || !strings.Contains(basic.Deref(u.Error), "Drop it again") {
 		t.Fatalf("lost %+v", u)
 	}
 }
@@ -153,7 +155,7 @@ func TestUnfinishedUploadsWhoseBytesAreGoneSayDropItAgain(t *testing.T) {
 func TestRemovingAnUploadedSource(t *testing.T) {
 	e := open(t)
 	u := e.drop(t, Drop{Name: "northwind-review.pdf", Data: parsetest.NotePDF(true)})
-	id := deref(u.DocID)
+	id := basic.Deref(u.DocID)
 	before := store.Now()
 	time.Sleep(2 * time.Millisecond)
 	out := must(e.g.DeleteDocument(e.ctx, id, "George", "", false))
@@ -210,7 +212,8 @@ func TestBlobKeysStayInTheScope(t *testing.T) {
 	e := open(t)
 	v := must(e.g.Accept(e.ctx, Drop{Name: "call.txt", Data: []byte(parsetest.Call)}))
 	infos := must(e.blobs.List(e.ctx, ""))
-	if len(infos) != 1 || !blob.InScope(e.g.st.Scope(), infos[0].Key) || !strings.HasSuffix(infos[0].Key, v.ID) {
+	if len(infos) != 1 || !strings.HasPrefix(infos[0].Key, e.g.st.Scope().Key()+"/") ||
+		!strings.HasSuffix(infos[0].Key, v.ID) {
 		t.Fatalf("keys %v", infos)
 	}
 }

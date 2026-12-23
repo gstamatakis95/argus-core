@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -232,7 +233,7 @@ func (s *Store) hydrate(ctx context.Context, t *Table, rows []Row) error {
 			}
 		}
 	}
-	text, err := s.blobText(ctx, sortedKeys(want))
+	text, err := s.blobText(ctx, basic.SortedKeys(want))
 	if err != nil {
 		return err
 	}

@@ -5,14 +5,13 @@ package review
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
-	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 )
 
 // KnowledgeGraph is the knowledge domain behind the Graph port.
@@ -371,9 +370,9 @@ func (x RegistryExtras) AddMappings(ctx context.Context, g *rdf.Graph, o *regist
 
 // ExportData defers to the other extras.
 func (x RegistryExtras) ExportData(ctx context.Context, o *registry.Ontology, format, mappings string,
-	review bool) (string, string, error) {
+	review bool) (string, error) {
 	if x.Extras == nil {
-		return "", "", fmt.Errorf("format %s needs the knowledge or alignment domain", format)
+		return "", registry.ErrFormat{Format: format, Needs: "the knowledge or alignment domain"}
 	}
 	return x.Extras.ExportData(ctx, o, format, mappings, review)
 }

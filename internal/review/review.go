@@ -1,7 +1,6 @@
-// Package review is the review domain (the port of Python's review.py, team.py and active.py): review items,
-// review tags and the rules people teach, the team (members, roles, discussion, assignment, ownership and schema
-// proposals), the work queue ordered by what a person's minute is worth, and the learner that re-scores unchecked
-// facts from every verdict.
+// Package review is the review domain: review items, review tags and the rules people teach, the team (members, roles,
+// discussion, assignment, ownership and schema proposals), the work queue ordered by what a person's minute is worth,
+// and the learner that re-scores unchecked facts from every verdict.
 //
 // Nothing here is a gate. Agent output is live the moment it lands. A tag or a verdict corrects it afterwards and
 // locks what a person decided against later agent runs. The optional gated mode (settings review.mode = gated,

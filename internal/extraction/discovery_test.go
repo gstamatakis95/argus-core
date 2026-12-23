@@ -1,4 +1,4 @@
-// Discovery against the Python reference and on small cases.
+// Discovery against the first version and on small cases.
 
 package extraction
 
@@ -14,8 +14,8 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
-// TestHeuristicDiscoveryMatchesPython runs discovery over the training split and compares the change set.
-func TestHeuristicDiscoveryMatchesPython(t *testing.T) {
+// TestHeuristicDiscoveryMatchesTheRecording runs discovery over the training split and compares the change set.
+func TestHeuristicDiscoveryMatchesTheRecording(t *testing.T) {
 	fx, docs := loadFixture(t)
 	reg := openRegistry(t)
 	ctx := context.Background()

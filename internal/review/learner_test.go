@@ -11,10 +11,11 @@ import (
 	"testing"
 
 	"github.com/gstamatakis95/argus-core/internal/algo"
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
-// fact is a fact row as the Python tests build it.
+// fact is a fact row as the first version's tests build it.
 func fact(i int, prop, pred string, conf float64) FactRow {
 	return FactRow{ID: fmt.Sprintf("f%03d", i), Features: map[string]any{"backend_conf": conf, "predicate": pred,
 		"support": 1.0, "verify_conf": 0.0}, PropertyID: prop, AssertionStatus: "asserted", ClassID: "c1",
@@ -31,7 +32,7 @@ func TestBeforeAnyVerdictTheLearnerRepeatsThePrior(t *testing.T) {
 	model := Fit(nil, rows, nil)
 	p, _, v := model.Predict(rows)
 	for i, r := range rows {
-		if pyRound(p[i], 4) != pyRound(PriorOf(r.Features), 4) || v[i] <= 0 {
+		if basic.Round(p[i], 4) != basic.Round(PriorOf(r.Features), 4) || v[i] <= 0 {
 			t.Fatalf("fact %d: p %v prior %v var %v", i, p[i], PriorOf(r.Features), v[i])
 		}
 	}
@@ -153,24 +154,6 @@ func TestSpotChecksTakeEveryFifthPlace(t *testing.T) {
 	got := SpotSample(ids, map[string]bool{lot[0]: true, lot[1]: true, lot[2]: true, lot[7]: true})
 	if len(got) != 3 || !got[lot[0]] || !got[lot[1]] || !got[lot[2]] {
 		t.Fatalf("spot sample %v", got)
-	}
-}
-
-// TestExamplesAreSpreadOverProperties ports test_examples_for_the_extractor_are_spread_over_properties.
-func TestExamplesAreSpreadOverProperties(t *testing.T) {
-	var payloads []map[string]any
-	for i := range 10 {
-		payloads = append(payloads, map[string]any{"property": "a", "quote": fmt.Sprintf("a%d", i)})
-	}
-	payloads = append(payloads, map[string]any{"property": "b", "quote": "b0"},
-		map[string]any{"property": "c", "quote": "c0"})
-	picked := PickExamples(payloads, 6)
-	props := map[any]bool{}
-	for _, p := range picked {
-		props[p["property"]] = true
-	}
-	if len(picked) != 6 || len(props) != 3 || picked[0]["quote"] != "a9" {
-		t.Fatalf("picked %v", picked)
 	}
 }
 

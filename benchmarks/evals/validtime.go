@@ -16,6 +16,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+
 	"golang.org/x/sync/errgroup"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
@@ -172,9 +174,9 @@ func (v *validTime) score(c timeCase, facts []*extraction.RawFact) {
 		for _, n := range timeReaders {
 			ok := len(got[n]) == 1 && got[n][strings.Join(w.Want, "|")]
 			v.tally[n].add(ok, w.Want[0] != "none")
-			row[n] = M{"ok": ok, "got": sortedKeys(got[n])}
+			row[n] = M{"ok": ok, "got": basic.SortedKeys(got[n])}
 		}
-		row["phrases"] = sortedKeys(phrases)
+		row["phrases"] = basic.SortedKeys(phrases)
 		v.rows = append(v.rows, row)
 	}
 }
@@ -287,21 +289,4 @@ func readSnippet(ctx context.Context, w *pipeline.World, be extraction.Backend, 
 		return nil, err
 	}
 	return dx.Facts, nil
-}
-
-// ValidTimeMarkdown is the comparison as a table.
-func ValidTimeMarkdown(results []M) string {
-	var b strings.Builder
-	b.WriteString("| Set | Statements scored | Reader | Exact | Timed statements | Statements with no time |\n" +
-		"| --- | --- | --- | --- | --- | --- |\n")
-	for _, r := range results {
-		for _, n := range timeReaders {
-			v := r["readers"].(M)[n].(M)
-			pct := func(k string) float64 { return 100 * v[k].(float64) }
-			fmt.Fprintf(&b, "| %v | %v of %v | %s | %.1f%% (%v) | %.1f%% of %v | %.1f%% of %v |\n", r["set"],
-				r["scored"], r["statements"], strings.ReplaceAll(n, "_", " "), pct("accuracy"), v["right"],
-				pct("timed_accuracy"), v["timed"], pct("untimed_accuracy"), v["untimed"])
-		}
-	}
-	return b.String()
 }

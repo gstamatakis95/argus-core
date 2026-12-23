@@ -5,10 +5,12 @@ package rest
 
 import (
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -105,13 +107,13 @@ func opNames(rows []store.Row) map[string]string {
 	names := map[string]string{}
 	for _, r := range rows {
 		op := store.Map(r, "op")
-		if id := pyStrOr(op["id"]); id != "" {
-			names[id] = pyStrOr(op["label"])
+		if id := loose.String(op["id"]); id != "" {
+			names[id] = loose.String(op["label"])
 		}
 		into, _ := op["into"].([]any)
 		for _, p := range into {
 			m, _ := p.(map[string]any)
-			names[pyStrOr(m["id"])] = pyStrOr(m["label"])
+			names[loose.String(m["id"])] = loose.String(m["label"])
 		}
 	}
 	return names
@@ -189,7 +191,7 @@ func (w *wb) documents(q, sourceType string, offset, limit int) (map[string]any,
 	if err != nil {
 		return nil, err
 	}
-	ql := strings.TrimSpace(lower(q))
+	ql := strings.TrimSpace(strings.ToLower(q))
 	rows := []map[string]any{}
 	types := &counter{}
 	for _, d := range all {
@@ -201,14 +203,14 @@ func (w *wb) documents(q, sourceType string, offset, limit int) (map[string]any,
 		rows = append(rows, row)
 	}
 	sort.SliceStable(rows, func(i, j int) bool {
-		a, b := pyStrOr(rows[i]["date"]), pyStrOr(rows[j]["date"])
+		a, b := loose.String(rows[i]["date"]), loose.String(rows[j]["date"])
 		if a != b {
 			return a > b
 		}
-		return str(rows[i]["title"]) > str(rows[j]["title"])
+		return loose.String(rows[i]["title"]) > loose.String(rows[j]["title"])
 	})
 	for _, r := range rows {
-		types.add(str(r["source_type"]))
+		types.add(loose.String(r["source_type"]))
 	}
 	return map[string]any{"total": len(rows), "items": page(rows, offset, limit),
 		"facets": map[string]any{"source_type": types.dict()}}, nil
@@ -218,8 +220,8 @@ func (w *wb) documents(q, sourceType string, offset, limit int) (map[string]any,
 func docRow(d documents.Document, ql string) (map[string]any, bool) {
 	pos := -1
 	if ql != "" {
-		pos = runeIndex(lower(d.Body), ql)
-		if pos < 0 && !strings.Contains(lower(d.Title), ql) {
+		pos = runeIndex(strings.ToLower(d.Body), ql)
+		if pos < 0 && !strings.Contains(strings.ToLower(d.Title), ql) {
 			return nil, false
 		}
 	}
@@ -235,11 +237,11 @@ func docRow(d documents.Document, ql string) (map[string]any, bool) {
 
 // runeIndex is the index in runes of a substring, -1 when absent.
 func runeIndex(s, sub string) int {
-	i := strings.Index(s, sub)
-	if i < 0 {
+	before, _, ok := strings.Cut(s, sub)
+	if !ok {
 		return -1
 	}
-	return len([]rune(s[:i]))
+	return len([]rune(before))
 }
 
 // documentRoute answers GET /ui/documents/{id}.
@@ -311,7 +313,7 @@ func (w *wb) docEvidence(id string) ([]map[string]any, map[string]any, error) {
 	var order []key
 	for _, e := range evs {
 		k, t := key{store.Int(e, "start"), store.Int(e, "end")}, store.Str(e, "target_id")
-		if _, ok := facts[t]; !ok || contains(strList(at[k]), t) {
+		if _, ok := facts[t]; !ok || slices.Contains(strList(at[k]), t) {
 			continue
 		}
 		if at[k] == nil {
@@ -346,7 +348,7 @@ func (w *wb) docMentions(id string) ([]map[string]any, error) {
 
 // uiSearch answers GET /ui/search: the best classes, properties, entities, facts and documents for a query.
 func (g *API) uiSearch(c *call) (any, error) {
-	ql := strings.TrimSpace(lower(c.q("q", "")))
+	ql := strings.TrimSpace(strings.ToLower(c.q("q", "")))
 	empty := map[string]any{"classes": []any{}, "properties": []any{}, "entities": []any{}, "facts": []any{},
 		"documents": []any{}}
 	if ql == "" {
@@ -364,9 +366,9 @@ func (g *API) uiSearch(c *call) (any, error) {
 	}
 	for _, p := range w.o.ActiveProperties("") {
 		if r := rank(ql, p.Label, p.Aliases); r >= 0 {
-			hint := pyStrOr(w.className(p.Domain)) + " to " + p.Range
+			hint := loose.String(w.className(p.Domain)) + " to " + p.Range
 			if cl, ok := w.o.Classes[p.Range]; ok {
-				hint = pyStrOr(w.className(p.Domain)) + " to " + cl.Label
+				hint = loose.String(w.className(p.Domain)) + " to " + cl.Label
 			}
 			prp = append(prp, ranked{r, map[string]any{"id": p.ID, "label": p.Label, "hint": hint}})
 		}
@@ -400,11 +402,11 @@ type ranked struct {
 
 // rank is 0 for an exact name, 1 for a prefix, 2 for a substring, -1 for no match.
 func rank(ql, label string, aliases []string) int {
-	names := append([]string{lower(label)}, aliases...)
+	names := append([]string{strings.ToLower(label)}, aliases...)
 	best := -1
 	for i, n := range names {
 		if i > 0 {
-			n = lower(n)
+			n = strings.ToLower(n)
 		}
 		r := -1
 		switch {
@@ -428,7 +430,7 @@ func top(rows []ranked) []map[string]any {
 		if rows[i].r != rows[j].r {
 			return rows[i].r < rows[j].r
 		}
-		return lower(str(rows[i].v["label"])) < lower(str(rows[j].v["label"]))
+		return strings.ToLower(loose.String(rows[i].v["label"])) < strings.ToLower(loose.String(rows[j].v["label"]))
 	})
 	out := []map[string]any{}
 	for _, r := range page(rows, 0, 6) {

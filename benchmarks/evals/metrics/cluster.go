@@ -31,7 +31,7 @@ func clusters(mentions []string, of func(string) string) ([]string, map[string]m
 	return order, out
 }
 
-// BCubed is B-cubed precision, recall and F1 over the gold mentions (order lists them as Python iterates them).
+// BCubed is B-cubed precision, recall and F1 over the gold mentions, taken in the given order.
 func BCubed(pred, gold map[string]string, order []string) M {
 	_, gc := clusters(order, func(m string) string { return gold[m] })
 	_, pc := clusters(order, func(m string) string { return clusterOf(pred, m) })

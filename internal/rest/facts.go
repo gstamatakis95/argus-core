@@ -11,6 +11,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -120,7 +121,7 @@ func keep(f map[string]any, q factQuery, classes map[string]bool, ql string) boo
 // endIn says whether a fact's end is an entity of one of the classes.
 func endIn(v any, classes map[string]bool) bool {
 	m, ok := v.(map[string]any)
-	return ok && classes[str(m["class_id"])]
+	return ok && classes[loose.String(m["class_id"])]
 }
 
 // factHay is the text a fact query searches.
@@ -128,8 +129,8 @@ func factHay(f map[string]any) string {
 	var parts []string
 	for _, x := range []any{nameOf(f["subject"]), f["property"].(map[string]any)["label"], nameOf(f["object"]),
 		f["value"]} {
-		if truthyValue(x) {
-			parts = append(parts, pyStr(x))
+		if loose.Present(x) {
+			parts = append(parts, loose.Show(x))
 		}
 	}
 	return textutil.Fold(strings.Join(parts, " "))
@@ -141,21 +142,6 @@ func nameOf(v any) any {
 		return m["name"]
 	}
 	return nil
-}
-
-// truthyValue is Python's truth of a scalar.
-func truthyValue(v any) bool {
-	switch x := v.(type) {
-	case nil:
-		return false
-	case string:
-		return x != ""
-	case float64:
-		return x != 0
-	case bool:
-		return x
-	}
-	return true
 }
 
 // facts is the fact list with its review and property facets.
@@ -179,8 +165,8 @@ func (w *wb) facts(q factQuery) (map[string]any, error) {
 		if !keep(f, q, classes, ql) {
 			continue
 		}
-		byReview.add(str(f["review"]))
-		if len(want) > 0 && !want[str(f["review"])] {
+		byReview.add(loose.String(f["review"]))
+		if len(want) > 0 && !want[loose.String(f["review"])] {
 			continue
 		}
 		byProp.add(store.Str(a, "property_id"))
@@ -206,8 +192,8 @@ func (w *wb) facts(q factQuery) (map[string]any, error) {
 // sortFacts orders the fact list as the sort key asks.
 func sortFacts(out []map[string]any, key string) {
 	conf := func(i int) float64 { c, _ := out[i]["confidence"].(float64); return c }
-	subj := func(i int) string { return lower(pyStrOr(nameOf(out[i]["subject"]))) }
-	prop := func(i int) string { return str(out[i]["property"].(map[string]any)["label"]) }
+	subj := func(i int) string { return strings.ToLower(loose.String(nameOf(out[i]["subject"]))) }
+	prop := func(i int) string { return loose.String(out[i]["property"].(map[string]any)["label"]) }
 	var less func(i, j int) bool
 	switch strings.TrimPrefix(key, "-") {
 	case "confidence":
@@ -217,7 +203,7 @@ func sortFacts(out []map[string]any, key string) {
 	case "property":
 		less = func(i, j int) bool { return prop(i) < prop(j) }
 	default:
-		less = func(i, j int) bool { return str(out[i]["created_at"]) < str(out[j]["created_at"]) }
+		less = func(i, j int) bool { return loose.String(out[i]["created_at"]) < loose.String(out[j]["created_at"]) }
 	}
 	if key == "recent" || key == "-confidence" {
 		reverseStable(out, less)
@@ -226,7 +212,7 @@ func sortFacts(out []map[string]any, key string) {
 	sort.SliceStable(out, less)
 }
 
-// reverseStable sorts descending the way Python's sort(reverse=True) does: equal items keep their order.
+// reverseStable sorts descending: equal items keep their order.
 func reverseStable(out []map[string]any, less func(i, j int) bool) {
 	sort.SliceStable(out, func(i, j int) bool { return less(j, i) })
 }
@@ -238,7 +224,7 @@ func (w *wb) attachFacts(pg []map[string]any) error {
 	}
 	ids := make([]string, 0, len(pg))
 	for _, f := range pg {
-		ids = append(ids, str(f["id"]))
+		ids = append(ids, loose.String(f["id"]))
 	}
 	ev, err := w.evidence(ids)
 	if err != nil {
@@ -253,13 +239,13 @@ func (w *wb) attachFacts(pg []map[string]any) error {
 		open[store.Str(it, "target_id")] = it
 	}
 	for _, f := range pg {
-		e := ev[str(f["id"])]
+		e := ev[loose.String(f["id"])]
 		if e == nil {
 			e = []map[string]any{}
 		}
 		f["evidence"], f["evidence_count"] = e[:min(4, len(e))], len(e)
 		f["open_item"] = nil
-		if it, ok := open[str(f["id"])]; ok {
+		if it, ok := open[loose.String(f["id"])]; ok {
 			f["open_item"] = map[string]any{"id": it["id"], "kind": it["kind"]}
 		}
 	}
@@ -337,13 +323,13 @@ func (w *wb) checkEdit(fid string, a store.Row, edit map[string]any) error {
 	}
 	pid := store.Str(a, "property_id")
 	if v, ok := edit["property_id"]; ok {
-		pid = pyStr(v)
+		pid = loose.Show(v)
 	}
 	p, ok := w.o.Properties[pid]
 	if !ok {
 		return notFoundErr(pid)
 	}
-	oid := pyStrOr(edit["object_id"])
+	oid := loose.String(edit["object_id"])
 	if p.Kind == "object" && oid == "" && store.Str(a, "object_id") == "" {
 		return status(400, "choose the entity this fact points to")
 	}
@@ -362,7 +348,7 @@ func (w *wb) checkEdit(fid string, a store.Row, edit map[string]any) error {
 // applyEdit is review._edit: retype the subject if asked, then accept the fact as it is or correct it.
 func (w *wb) applyEdit(a store.Row, body factEdit) (map[string]any, error) {
 	e := body.Edit
-	if sc := pyStrOr(e["subject_class"]); sc != "" {
+	if sc := loose.String(e["subject_class"]); sc != "" {
 		if _, err := w.k.Retype(w.ctx, store.Str(a, "subject_id"), sc, body.Reviewer); err != nil {
 			return nil, err
 		}
@@ -378,8 +364,9 @@ func (w *wb) applyEdit(a store.Row, body factEdit) (map[string]any, error) {
 	if !hp && !ho && !hv && !hs {
 		return map[string]any{"assertion_id": id}, w.k.AcceptFact(w.ctx, id, body.Reviewer, "edit fact")
 	}
-	fe := knowledge.FactEdit{PropertyID: pyStrOr(e["property_id"]), ObjectID: pyStrOr(e["object_id"]), Value: v,
-		HasValue: hv, AssertionStatus: pyStrOr(e["assertion_status"])}
+	fe := knowledge.FactEdit{PropertyID: loose.String(e["property_id"]), ObjectID: loose.String(e["object_id"]),
+		Value:    v,
+		HasValue: hv, AssertionStatus: loose.String(e["assertion_status"])}
 	nid, err := w.k.EditFact(w.ctx, id, fe, body.Reviewer, body.Reason)
 	return map[string]any{"assertion_id": nid}, err
 }
@@ -489,22 +476,22 @@ func (w *wb) factTimes(body factNew, row store.Row) error {
 	if err := checkSpan(vf, vt); err != nil {
 		return err
 	}
-	row["valid_from"], row["valid_to"] = vf, nilIfEmpty(vt)
+	row["valid_from"], row["valid_to"] = vf, loose.OrNil(vt)
 	return nil
 }
 
 // placeOnTimeline ends the value that held when a one-valued statement starts, and ends the statement where the
 // next known value starts, then it sets the status.
 func (w *wb) placeOnTimeline(ctx context.Context, body factNew, row store.Row) error {
-	vt := pyStrOr(row["valid_to"])
+	vt := loose.String(row["valid_to"])
 	p := w.o.Properties[body.PropertyID]
 	if p.Cardinality == "one" && body.AssertionStatus == "asserted" {
 		var err error
-		if vt, err = w.fitBetween(ctx, row, p.ID, str(row["valid_from"]), vt); err != nil {
+		if vt, err = w.fitBetween(ctx, row, p.ID, loose.String(row["valid_from"]), vt); err != nil {
 			return err
 		}
 	}
-	row["valid_to"] = nilIfEmpty(vt)
+	row["valid_to"] = loose.OrNil(vt)
 	row["status"] = "committed"
 	if vt != "" && vt <= bitemporal.Today()[:min(len(vt), len(bitemporal.Today()))] {
 		row["status"] = "superseded"
@@ -658,7 +645,7 @@ func (w *wb) retypeItem(i store.Row, p map[string]any, v map[string]any) {
 		v["entity"] = map[string]any{"id": e["id"], "name": e["name"], "class_id": e["class_id"],
 			"class": w.label(e["class_id"])}
 	}
-	if c, ok := w.o.Classes[pyStrOr(p["suggested"])]; ok {
+	if c, ok := w.o.Classes[loose.String(p["suggested"])]; ok {
 		v["suggested"] = map[string]any{"id": c.ID, "label": c.Label}
 	}
 }
@@ -712,7 +699,7 @@ func (w *wb) contradictionFact(id string) (map[string]any, error) {
 	if s := knowledgeResolve(w, store.Str(a, "subject_id")); s != nil {
 		subj = s["name"]
 	}
-	obj = firstOr(nilIfEmpty(store.Str(a, "value_norm")), a["value"])
+	obj = firstOr(loose.OrNil(store.Str(a, "value_norm")), a["value"])
 	if o := knowledgeResolve(w, store.Str(a, "object_id")); o != nil {
 		obj = o["name"]
 	}

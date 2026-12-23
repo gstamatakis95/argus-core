@@ -1,7 +1,7 @@
 // PII redaction. The default redactor replaces e-mail addresses, card numbers, social security numbers and phone
-// numbers with stable tokens (the same value always gives the same token), so identity keys such as e-mail
-// addresses still resolve entities. The patterns are Python's, run by a backtracking engine with Python's Unicode
-// word, digit and boundary rules, and offsets count code points as Python's do.
+// numbers with stable tokens (the same value always gives the same token), so identity keys such as e-mail addresses
+// still resolve entities. The patterns look around a match, so they run on a backtracking engine, with Unicode word,
+// digit and boundary rules. Offsets count code points.
 
 package ingest
 
@@ -31,11 +31,11 @@ type Redactor interface {
 	Redact(text string) (string, []Edit, []PII)
 }
 
-const pyWord = `[\p{L}\p{N}_]`
+const unicodeWord = `[\p{L}\p{N}_]`
 
-// pyPattern rewrites Python's \w, \d and \b into explicit Unicode classes and lookarounds.
-func pyPattern(p string) *regexp2.Regexp {
-	b := `(?:(?<=` + pyWord + `)(?!` + pyWord + `)|(?<!` + pyWord + `)(?=` + pyWord + `))`
+// unicodePattern rewrites \w, \d and \b into explicit Unicode classes and lookarounds.
+func unicodePattern(p string) *regexp2.Regexp {
+	b := `(?:(?<=` + unicodeWord + `)(?!` + unicodeWord + `)|(?<!` + unicodeWord + `)(?=` + unicodeWord + `))`
 	r := strings.NewReplacer(`\w`, `\p{L}\p{N}_`, `\d`, `\p{Nd}`, `\b`, b)
 	return regexp2.MustCompile(r.Replace(p), regexp2.None)
 }
@@ -44,10 +44,10 @@ var piiPatterns = []struct {
 	kind string
 	rx   *regexp2.Regexp
 }{
-	{"EMAIL", pyPattern(`\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b`)},
-	{"CARD", pyPattern(`\b(?:\d[ -]?){13,16}\b`)},
-	{"SSN", pyPattern(`\b\d{3}-\d{2}-\d{4}\b`)},
-	{"PHONE", pyPattern(`(?<![\w-])\+?\d{1,3}[ .-]?\(?\d{2,4}\)?[ .-]\d{3,4}[ .-]\d{3,4}\b`)},
+	{"EMAIL", unicodePattern(`\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b`)},
+	{"CARD", unicodePattern(`\b(?:\d[ -]?){13,16}\b`)},
+	{"SSN", unicodePattern(`\b\d{3}-\d{2}-\d{4}\b`)},
+	{"PHONE", unicodePattern(`(?<![\w-])\+?\d{1,3}[ .-]?\(?\d{2,4}\)?[ .-]\d{3,4}[ .-]\d{3,4}\b`)},
 }
 
 // RegexRedactor is the default redactor.
@@ -129,7 +129,7 @@ func remap(pos int, edits []Edit) int {
 	return pos + shift
 }
 
-// Remap moves an offset of a text to where it lands after redaction (Python's ingest._remap).
+// Remap moves an offset of a text to where it lands after redaction.
 func Remap(pos int, edits []Edit) int {
 	return remap(pos, edits)
 }

@@ -15,7 +15,9 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -97,7 +99,7 @@ func writeTargets(path string, raw []byte) map[string]bool {
 	var in writeIn
 	_ = json.Unmarshal(raw, &in)
 	out := map[string]bool{}
-	for _, seg := range strings.Split(path, "/") {
+	for seg := range strings.SplitSeq(path, "/") {
 		if idSeg.MatchString(seg) {
 			out[seg] = true
 		}
@@ -275,7 +277,7 @@ func (g *API) gateWrite(w http.ResponseWriter, r *http.Request, rv *review.Revie
 			return unchecked(w, err)
 		}
 		if clash != nil {
-			writeJSON(w, http.StatusConflict, map[string]any{"detail": str(clash["by"]) +
+			writeJSON(w, http.StatusConflict, map[string]any{"detail": loose.String(clash["by"]) +
 				" changed this while you had it open.", "conflict": clash})
 			return nil
 		}
@@ -342,7 +344,7 @@ func (g *API) tellChange(ctx context.Context, actor string, targets map[string]b
 	if err != nil {
 		return err
 	}
-	ids := sortedKeys(targets)
+	ids := basic.SortedKeys(targets)
 	for _, tid := range ids[:min(20, len(ids))] {
 		el := o.Get(tid)
 		if el == nil || own[tid] == "" || own[tid] == actor {
@@ -393,7 +395,7 @@ type staleHit struct {
 // caller's own.
 func (g *API) stale(ctx context.Context, rv *review.Review, targets map[string]bool, seen, actor string) (
 	map[string]any, error) {
-	ids := sortedKeys(targets)
+	ids := basic.SortedKeys(targets)
 	items, err := rv.Store().Rows(ctx, review.Items, store.Query{Where: expr.In("id", ids...)})
 	if err != nil {
 		return nil, err
@@ -401,7 +403,7 @@ func (g *API) stale(ctx context.Context, rv *review.Review, targets map[string]b
 	for _, it := range items {
 		targets[store.Str(it, "target_id")] = true
 	}
-	ids = sortedKeys(targets)
+	ids = basic.SortedKeys(targets)
 	last, err := g.lastOp(ctx, targets, seen)
 	if err != nil {
 		return nil, err

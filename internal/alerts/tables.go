@@ -1,4 +1,4 @@
-// The tables of the alerts schema, as the store reads and versions them. Names and columns are the Python store's.
+// The tables of the alerts schema, as the store reads and versions them.
 
 package alerts
 

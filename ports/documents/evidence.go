@@ -31,11 +31,11 @@ func Quote(body string, start, end int) string {
 
 // Find is where a quote starts in a text, counted in characters, -1 when the text does not contain it.
 func Find(body, quote string) int {
-	i := strings.Index(body, quote)
-	if i < 0 {
+	before, _, ok := strings.Cut(body, quote)
+	if !ok {
 		return -1
 	}
-	return len([]rune(body[:i]))
+	return len([]rune(before))
 }
 
 // Check compares a quote with what the document says from start on.

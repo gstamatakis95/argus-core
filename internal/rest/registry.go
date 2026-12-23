@@ -5,11 +5,12 @@ package rest
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"reflect"
-	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
@@ -59,10 +60,10 @@ func (g *API) OntologyView(ctx context.Context, version string) (map[string]any,
 
 // reviewOf is an element's tag, else REVIEWED for what people or the seed made.
 func reviewOf(m map[string]any, tags map[string]string) string {
-	if t := tags[str(m["id"])]; t != "" {
+	if t := tags[loose.String(m["id"])]; t != "" {
 		return t
 	}
-	if o := str(m["origin"]); o == "human" || o == "seed" {
+	if o := loose.String(m["origin"]); o == "human" || o == "seed" {
 		return "REVIEWED"
 	}
 	return "UNREVIEWED"
@@ -109,24 +110,29 @@ func (g *API) diff(c *call) (any, error) {
 
 // export answers GET /ontology/export.
 func (g *API) export(c *call) (any, error) {
+	return g.exported(c, c.q("format", "owl"), c.q("version", ""))
+}
+
+// exported writes an ontology version (the latest when empty) in a format.
+func (g *API) exported(c *call, format, version string) (*Raw, error) {
 	reg, err := g.D.Reg(c.ctx)
 	if err != nil {
 		return nil, err
 	}
-	o, err := reg.Ontology(c.ctx, c.q("version", ""))
+	o, err := reg.Ontology(c.ctx, version)
 	if err != nil {
 		return nil, err
 	}
-	text, media, err := registry.Export(c.ctx, o, c.q("format", "owl"), registry.ExportOptions{
+	text, err := registry.Export(c.ctx, o, format, registry.ExportOptions{
 		Mappings: c.q("mappings", "accepted"), Review: c.qbool("review", true), Point: store.ViewOf(c.ctx),
 		Store: true, Extras: g.D.Registry.Extras})
+	if refused := (registry.ErrFormat{}); errors.As(err, &refused) {
+		return nil, status(http.StatusBadRequest, "%s", refused.Error())
+	}
 	if err != nil {
-		if strings.HasPrefix(err.Error(), "unknown format") || strings.HasPrefix(err.Error(), "format ") {
-			return nil, status(http.StatusBadRequest, "%s", err.Error())
-		}
 		return nil, err
 	}
-	return &Raw{Media: media, Body: text}, nil
+	return &Raw{Media: registry.Formats[format].MediaType, Body: text}, nil
 }
 
 // opsIn is the body of direct human edits.
@@ -208,7 +214,7 @@ func (g *API) validate(c *call) (any, error) {
 	return v, nil
 }
 
-// withScope adds the tenant and namespace columns a Python row carries.
+// withScope adds the tenant and namespace columns of a row.
 func withScope(ctx context.Context, r store.Row) store.Row {
 	s := scoped(ctx)
 	r["tenant"], r["namespace"] = s.Tenant, s.Namespace

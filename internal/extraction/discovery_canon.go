@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
 
@@ -43,7 +44,7 @@ func typeVocabulary(dxs []*DocExtraction) (map[string]strset, []TypeWord) {
 		}
 	}
 	var types []TypeWord
-	for _, k := range sortedKeys(tinst) {
+	for _, k := range basic.SortedKeys(tinst) {
 		ex := byCount(tex[k])
 		if len(ex) > 4 {
 			ex = ex[:4]
@@ -81,7 +82,7 @@ type typeVotes struct {
 // vote adds one sample's answer.
 func (v *typeVotes) vote(res map[string]TypeCanon, byLabel map[string]string, tinst map[string]strset) {
 	grp := map[string][]string{}
-	for _, lab := range sortedKeys(res) {
+	for _, lab := range basic.SortedKeys(res) {
 		tc := res[lab]
 		k, ok := byLabel[lab]
 		if !ok {
@@ -151,7 +152,7 @@ func (d *Discovery) canonTypes(ctx context.Context, cons Consolidator, dxs []*Do
 		}
 	}
 	headOf := d.typeHeads(tinst, v, kindOf, need)
-	for _, k := range sortedKeys(v.parent) {
+	for _, k := range basic.SortedKeys(v.parent) {
 		par, ok := majority(v.parent[k], need)
 		if ok && kindOf[k] == "class" && orSelf(headOf, par) != orSelf(headOf, k) {
 			d.typeParent[k] = par
@@ -163,7 +164,7 @@ func (d *Discovery) canonTypes(ctx context.Context, cons Consolidator, dxs []*Do
 func (d *Discovery) typeHeads(tinst map[string]strset, v *typeVotes, kindOf map[string]string,
 	need int) map[string]string {
 	tg := newGroups[string]()
-	for _, k := range sortedKeys(tinst) {
+	for _, k := range basic.SortedKeys(tinst) {
 		tg.add(k)
 	}
 	pairs := make([][2]string, 0, len(v.co))
@@ -247,7 +248,7 @@ func (d *Discovery) predVocabulary(dxs []*DocExtraction) []PredWording {
 		}
 	}
 	var out []PredWording
-	for _, k := range sortedKeys(preds) {
+	for _, k := range basic.SortedKeys(preds) {
 		a := preds[k]
 		a.w.Label = byCount(a.labels)[0]
 		out = append(out, a.w)
@@ -296,7 +297,7 @@ func (d *Discovery) canonPreds(ctx context.Context, cons Consolidator, dxs []*Do
 // single-valued votes to the tallies.
 func countPredReading(res map[string]PredCanon, pco map[[2]string]*[2]int, single map[string]*[2]int) {
 	grp := map[string][]predMember{}
-	for _, k := range sortedKeys(res) {
+	for _, k := range basic.SortedKeys(res) {
 		pc := res[k]
 		grp[pc.Canonical] = append(grp[pc.Canonical], predMember{k, pc.Inverse})
 		if single[k] == nil {

@@ -68,7 +68,7 @@ func options(staticDir string) (server.Options, error) {
 	if err != nil {
 		return server.Options{}, err
 	}
-	o := server.Options{DatabaseURL: u, Version: version, Token: config.Get("API_TOKEN", ""), Evals: true}
+	o := server.Options{DatabaseURL: u, Version: version, Token: config.Get("API_TOKEN", "")}
 	if staticDir != "" {
 		o.Static = os.DirFS(staticDir)
 	}

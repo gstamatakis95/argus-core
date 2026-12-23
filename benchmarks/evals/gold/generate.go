@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pyrand"
+	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
 )
 
 // plural is the English plural of a label.
@@ -33,11 +33,11 @@ func article(w string) string {
 }
 
 // makeTablePage writes a reference table of up to eight instances of a class.
-func makeTablePage(kb *KB, rng *pyrand.Rand, pid string, spec TableSpec, date string) *Document {
+func makeTablePage(kb *KB, rng *seeded.Rand, pid string, spec TableSpec, date string) *Document {
 	c := kb.cls[spec.Cls]
 	head0 := c.Label
 	if len(c.Aliases) > 0 && rng.Random() < 0.25 {
-		head0 = pyrand.Choice(rng, c.Aliases)
+		head0 = seeded.Choice(rng, c.Aliases)
 	}
 	cols := make([]*PropSpec, len(spec.Cols))
 	header := []string{capitalize(head0)}
@@ -47,7 +47,7 @@ func makeTablePage(kb *KB, rng *pyrand.Rand, pid string, spec TableSpec, date st
 	}
 	inst := kb.instances(spec.Cls)
 	var rows []Piece
-	for _, s := range pyrand.Sample(rng, inst, min(8, len(inst))) {
+	for _, s := range seeded.Sample(rng, inst, min(8, len(inst))) {
 		rows = append(rows, tableRow(kb, rng, s, cols, date))
 	}
 	intro := plain(fmt.Sprintf("This page lists every %s we track, updated on %s.", c.Label, date))
@@ -56,7 +56,7 @@ func makeTablePage(kb *KB, rng *pyrand.Rand, pid string, spec TableSpec, date st
 }
 
 // tableRow writes one row of a table page.
-func tableRow(kb *KB, rng *pyrand.Rand, s string, cols []*PropSpec, date string) Piece {
+func tableRow(kb *KB, rng *seeded.Rand, s string, cols []*PropSpec, date string) Piece {
 	cells, facts, ments := []string{kb.entities[s].Name}, []Fact{}, []Mention{}
 	for _, x := range cols {
 		var fs []*Fact
@@ -98,7 +98,7 @@ func tableRow(kb *KB, rng *pyrand.Rand, s string, cols []*PropSpec, date string)
 }
 
 // makeGlossary writes a glossary page of class definitions, subclass notes and synonyms.
-func makeGlossary(kb *KB, rng *pyrand.Rand, pid string, classes []*ClassSpec, date string) *Document {
+func makeGlossary(kb *KB, rng *seeded.Rand, pid string, classes []*ClassSpec, date string) *Document {
 	var items, notes []Piece
 	for _, c := range classes {
 		it := plain(capitalize(c.Label) + ": " + c.Definition)
@@ -106,7 +106,7 @@ func makeGlossary(kb *KB, rng *pyrand.Rand, pid string, classes []*ClassSpec, da
 		items = append(items, it)
 		if c.Parent != "" && rng.Random() < 0.7 {
 			pl := kb.cls[c.Parent].Label
-			n := plain(pyrand.Choice(rng, []string{
+			n := plain(seeded.Choice(rng, []string{
 				fmt.Sprintf("%s %s is a kind of %s.", capitalize(article(c.Label)), c.Label, pl),
 				fmt.Sprintf("Every %s is %s %s.", c.Label, article(pl), pl),
 				fmt.Sprintf("%s are a type of %s.", capitalize(plural(c.Label)), pl)}))
@@ -117,20 +117,20 @@ func makeGlossary(kb *KB, rng *pyrand.Rand, pid string, classes []*ClassSpec, da
 			if rng.Random() >= 0.6 {
 				continue
 			}
-			n := plain(pyrand.Choice(rng, []string{
+			n := plain(seeded.Choice(rng, []string{
 				fmt.Sprintf("%s are also called %s.", capitalize(plural(c.Label)), plural(al)),
 				fmt.Sprintf("%s %s is also known as %s %s.", capitalize(article(c.Label)), c.Label, article(al), al)}))
 			n.Tbox = map[string]any{"synonym": []any{c.ID, al}}
 			notes = append(notes, n)
 		}
 	}
-	pyrand.Shuffle(rng, notes)
+	seeded.Shuffle(rng, notes)
 	return page(pid, "Glossary part "+pid[len(pid)-1:], date, []block{{kind: "h2", text: "Terms"},
 		{kind: "ul", pieces: items}, {kind: "h2", text: "Notes"}, {kind: "p", pieces: notes}})
 }
 
 // makeBrief writes an account brief: facts about a focus, and a few statements that are not true.
-func makeBrief(kb *KB, rng *pyrand.Rand, pid, focus, date string) *Document {
+func makeBrief(kb *KB, rng *seeded.Rand, pid, focus, date string) *Document {
 	w := newWriter(kb, rng, false)
 	facts := neighbourhood(kb, focus, date, rng, rng.RandInt(7, 11))
 	var pieces []Piece
@@ -150,7 +150,7 @@ func makeBrief(kb *KB, rng *pyrand.Rand, pid, focus, date string) *Document {
 		if len(cands) == 0 {
 			continue
 		}
-		if cf := counterfactual(kb, pyrand.Choice(rng, cands), rng); cf != nil {
+		if cf := counterfactual(kb, seeded.Choice(rng, cands), rng); cf != nil {
 			if p := w.sentence(cf, status, "", "", true); p != nil {
 				extra = append(extra, *p)
 			}
@@ -175,7 +175,7 @@ func Generate(domain string, seed int) (*Set, error) {
 	if d == nil {
 		return nil, fmt.Errorf("unknown gold domain %q", domain)
 	}
-	rng := pyrand.NewString(fmt.Sprintf("%s-%d", domain, seed))
+	rng := seeded.NewString(fmt.Sprintf("%s-%d", domain, seed))
 	kb := newKB(d, s, rng)
 	docs := writeDocs(kb, rng, 48, 14)
 	split(docs, domain, rng)
@@ -188,7 +188,7 @@ func Generate(domain string, seed int) (*Set, error) {
 }
 
 // writeDocs writes every document of the set.
-func writeDocs(kb *KB, rng *pyrand.Rand, nCalls, nBriefs int) []*Document {
+func writeDocs(kb *KB, rng *seeded.Rand, nCalls, nBriefs int) []*Document {
 	var docs []*Document
 	focuses := kb.instances(kb.d.Call.Focus)
 	start := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
@@ -201,7 +201,7 @@ func writeDocs(kb *KB, rng *pyrand.Rand, nCalls, nBriefs int) []*Document {
 			makeTablePage(kb, rng, fmt.Sprintf("page-tableb-%d", pi), spec, "2026-11-20"))
 	}
 	cl := append([]*ClassSpec{}, kb.d.Classes...)
-	pyrand.Shuffle(rng, cl)
+	seeded.Shuffle(rng, cl)
 	for k := range 2 {
 		var part []*ClassSpec
 		for i := k; i < len(cl); i += 2 {
@@ -216,7 +216,7 @@ func writeDocs(kb *KB, rng *pyrand.Rand, nCalls, nBriefs int) []*Document {
 			pool = append(pool, inst[:min(3, len(inst))]...)
 		}
 	}
-	for k, focus := range pyrand.Sample(rng, pool, min(nBriefs, len(pool))) {
+	for k, focus := range seeded.Sample(rng, pool, min(nBriefs, len(pool))) {
 		date := "2026-11-01"
 		if k%3 == 0 {
 			date = "2026-03-01"
@@ -231,7 +231,7 @@ var lastDash = regexp.MustCompile(`-[^-]*$`)
 
 // split assigns train, test and holdout: glossaries and first table copies are train, the later table snapshots
 // alternate between test and holdout, the rest is 60/20/20 by type.
-func split(docs []*Document, domain string, rng *pyrand.Rand) {
+func split(docs []*Document, domain string, rng *seeded.Rand) {
 	var types []string
 	by := map[string][]*Document{}
 	for _, d := range docs {
@@ -247,7 +247,7 @@ func split(docs []*Document, domain string, rng *pyrand.Rand) {
 	}
 	for _, t := range types {
 		order := append([]*Document{}, by[t]...)
-		pyrand.Shuffle(rng, order)
+		seeded.Shuffle(rng, order)
 		for j, d := range order {
 			frac := float64(j) / float64(len(order))
 			switch {

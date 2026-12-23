@@ -1,6 +1,6 @@
-// The tables of the ingest schema, as the store reads, versions and snapshots them. Names and columns are the
-// Python store's. A document is valid from the day its source was said or written. What is cut from it (segments,
-// chunks, the PII map) from the same day, an upload for as long as it ran.
+// The tables of the ingest schema, as the store reads, versions and snapshots them. A document is valid from the day
+// its source was said or written. What is cut from it (segments, chunks, the PII map) from the same day, an upload for
+// as long as it ran.
 
 package ingest
 

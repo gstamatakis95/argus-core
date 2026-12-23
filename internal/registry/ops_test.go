@@ -1,13 +1,15 @@
-// Parity tests of the ops against traces recorded from the Python port (testdata/*, made by running ontology.py). The
-// trace departs from Python where Python was wrong: a refused op leaves no change behind (from step 64), a merge keeps
-// disjointness on both sides (step 74), and the name of a datatype is not an element that an op touches (step 45).
-// Steps 64 to 82 were regenerated from the Go code, so for them the trace is no longer an independent oracle.
+// Parity tests of the ops against traces recorded from the first version (testdata/*, made by running ontology.py).
+// The trace departs from the first version where that was wrong: a refused op leaves no change behind (from step
+// 64), a merge keeps disjointness on both sides (step 74), and the name of a datatype is not an element that an op
+// touches (step 45). Steps 64 to 82 were regenerated from the Go code, so for them the trace is no longer an
+// independent oracle.
 
 package registry
 
 import (
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"reflect"
@@ -69,8 +71,8 @@ type traceStep struct {
 	State   any      `json:"state"`
 }
 
-// TestOpsMatchPythonTrace replays every recorded op: error or inverse, the state after, the undo and the diff.
-func TestOpsMatchPythonTrace(t *testing.T) {
+// TestOpsMatchTheRecordedTrace replays every recorded op: error or inverse, the state after, the undo and the diff.
+func TestOpsMatchTheRecordedTrace(t *testing.T) {
 	var steps []traceStep
 	golden(t, "ops_trace.json.gz", &steps)
 	o := New()
@@ -85,7 +87,7 @@ func TestOpsMatchPythonTrace(t *testing.T) {
 		inv, err := o.Apply(cloneOp(s.Op), s.Author)
 		if s.Error != "" {
 			var oe *OpError
-			if err == nil || err.Error() != s.Error || !asOpError(err, &oe) || oe.Code != s.Code {
+			if err == nil || err.Error() != s.Error || !errors.As(err, &oe) || oe.Code != s.Code {
 				t.Fatalf("step %d %v: err %v, want %s", i, s.Op, err, s.Error)
 			}
 		} else {

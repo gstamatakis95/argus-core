@@ -5,6 +5,7 @@
 package extraction
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -53,7 +54,7 @@ func (r *reader) sentence(s string, off int, speaker, role string) {
 	st.names()
 	st.pronoun(role)
 	sort.SliceStable(st.ents, func(i, j int) bool { return st.ents[i].start < st.ents[j].start })
-	cue := hedgeRx.sub(s, " ")
+	cue := hedgeRx.blank(s)
 	switch {
 	case reqRx.search(cue) != nil:
 		st.status = "requested"
@@ -142,8 +143,8 @@ func (st *sent) overlapsValue(a, e int) bool {
 // typeOf reads an entity's type from a determiner phrase before it, a type word after it or an apposition.
 func (st *sent) typeOf(x *ent) {
 	s, a, e := st.s, x.start, x.end
-	if pm := prefixRx.search(upto(s, a)); pm != nil && !anyIn(pySplit(pm.group(2)), function) {
-		x.typ, x.bs = pyStrip(pm.group(2)), pm.start()
+	if pm := prefixRx.search(upto(s, a)); pm != nil && !anyIn(strings.Fields(pm.group(2)), function) {
+		x.typ, x.bs = strings.TrimSpace(pm.group(2)), pm.start()
 		if isSpace(sl(s, pm.start(), pm.start()+1)) {
 			x.bs++
 		}
@@ -154,7 +155,7 @@ func (st *sent) typeOf(x *ent) {
 			x.bs = a - 4
 		}
 	}
-	if cm := apposRx.match(from(s, e)); cm != nil && !function[pySplit(cm.group(1))[0]] {
+	if cm := apposRx.match(from(s, e)); cm != nil && !function[strings.Fields(cm.group(1))[0]] {
 		x.typ = cm.group(1)
 	}
 }
@@ -186,12 +187,7 @@ func (st *sent) postfixType(x *ent, am *match) {
 
 // oneOf tells whether s is one of the options.
 func oneOf(s string, opts ...string) bool {
-	for _, o := range opts {
-		if s == o {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(opts, s)
 }
 
 // pronoun adds the subject pronoun before the first entity or value, resolved by speaker, company or recency.
@@ -282,7 +278,7 @@ func (st *sent) attributes() {
 			rest := x.end + pm.end()
 			if am := attrIsRx.match(from(s, rest)); am != nil {
 				if v := st.valueAt(rest + am.end()); v != nil {
-					st.fact(x, pyStrip(am.group(1)), nil, v, 0.85)
+					st.fact(x, strings.TrimSpace(am.group(1)), nil, v, 0.85)
 					continue
 				}
 			}
@@ -291,7 +287,7 @@ func (st *sent) attributes() {
 		am2 := isWasRx.match(from(s, x.ae))
 		if bm != nil && am2 != nil && !x.pron {
 			if v := st.valueAt(x.ae + am2.end()); v != nil {
-				st.fact(x, pyStrip(bm.group(1)), nil, v, 0.85)
+				st.fact(x, strings.TrimSpace(bm.group(1)), nil, v, 0.85)
 			}
 		}
 	}

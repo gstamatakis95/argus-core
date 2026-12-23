@@ -10,6 +10,7 @@ import (
 	"math"
 	"sync"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
@@ -48,7 +49,7 @@ func (f *state) holds(day string) bool {
 func (f *state) around(day string) (from, to string) {
 	from, to = f.from, f.to
 	narrow := func(bound *string) {
-		if deref(bound) == "" {
+		if basic.Deref(bound) == "" {
 			return
 		}
 		switch b := instant(*bound); {

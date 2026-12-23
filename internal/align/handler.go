@@ -1,6 +1,5 @@
-// The AlignService handler (the port of lab/http/align.py): every call is bound to the caller's scope. Unknown
-// elements and terms are not found, refused decisions are invalid arguments, and writes under a time-travel view
-// fail a precondition.
+// The AlignService handler: every call is bound to the caller's scope. Unknown elements and terms are not found,
+// refused decisions are invalid arguments, and writes under a time-travel view fail a precondition.
 
 package align
 

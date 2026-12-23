@@ -59,8 +59,7 @@ func (t Toolset) Call(ctx context.Context, name string, raw []byte) (any, error)
 		}
 	}
 	out, err := t.run(ctx, in, run)
-	var ce *connect.Error
-	if errors.As(err, &ce) {
+	if ce, ok := errors.AsType[*connect.Error](err); ok {
 		switch ce.Code() {
 		case connect.CodeInvalidArgument, connect.CodeNotFound, connect.CodeResourceExhausted:
 			return map[string]any{"error": ce.Message()}, nil

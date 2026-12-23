@@ -2,7 +2,8 @@
 
 Every call from Argus to a language model goes through one place, the LLM Gateway.
 
-![A step calls the gateway. It checks, picks a model and provider, retries on errors and notes the cost.](diagrams/llm-gateway.svg)
+<picture><source media="(max-width: 1199px)" srcset="diagrams/llm-gateway-phone.svg">
+<img src="diagrams/llm-gateway.svg" alt="A step calls the gateway. It checks, picks a model and provider, retries on errors and notes the cost."></picture>
 
 It can do four things: **generate** text (with tools and structured output), **stream** it, **embed** text as vectors, and **decide** between fixed options.
 
@@ -38,6 +39,9 @@ The narrowest one wins, field by field. A request that sets only the effort keep
 - A direct call to the gateway names its own prompt, provider and budget, so it needs the right to manage settings. People who ask questions reach a model only through the steps of Argus.
 
 ## How the cap holds
+
+<picture><source media="(max-width: 1199px)" srcset="diagrams/budget-phone.svg">
+<img src="diagrams/budget.svg" alt="Of a cap of 10 dollars, 6 are spent and 2 set aside. A call of at most 1 dollar is made, one of 3 waits, one of 5 is refused."></picture>
 
 | When a call starts | What happens |
 | --- | --- |

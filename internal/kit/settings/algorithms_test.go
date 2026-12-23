@@ -7,7 +7,6 @@ import (
 	"context"
 	"testing"
 
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
@@ -51,7 +50,7 @@ func choose(t *testing.T, name string, params map[string]any) *settingsv1.Settin
 	t.Helper()
 	a := &settingsv1.Algorithm{}
 	if name != "" {
-		a.Name = proto.String(name)
+		a.Name = new(name)
 	}
 	if params != nil {
 		p, err := structpb.NewStruct(params)

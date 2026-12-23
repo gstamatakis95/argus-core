@@ -1,10 +1,10 @@
-// Contradiction handling for any fact (the port of contradiction.py). Population retires the old value of a
-// single-valued property when a newer one arrives. This pass covers what that leaves current although the sources
-// say it has ended: a statement both asserted and denied (the later one wins), a single-valued property left with
-// two dated values (an entity merge can do that), and a many-valued property whose newer fact's wording says it
-// replaces an older one. Nothing is deleted: the retired fact gets valid_to and the status superseded, and a
-// fact_links row records which fact ended it and why. A fact a person confirmed is never retired by the agent, and
-// a pair that cannot be ordered in time opens a contradiction review item instead.
+// Contradiction handling for any fact. Population retires the old value of a single-valued property when a newer one
+// arrives. This pass covers what that leaves current although the sources say it has ended: a statement both asserted
+// and denied (the later one wins), a single-valued property left with two dated values (an entity merge can do that),
+// and a many-valued property whose newer fact's wording says it replaces an older one. Nothing is deleted: the retired
+// fact gets valid_to and the status superseded, and a fact_links row records which fact ended it and why. A fact a
+// person confirmed is never retired by the agent, and a pair that cannot be ordered in time opens a contradiction
+// review item instead.
 
 package knowledge
 
@@ -20,6 +20,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
@@ -468,7 +469,7 @@ func (c *contradictions) cards(ctx context.Context, g []store.Row) (map[string]F
 		if e := c.ents[store.Str(a, "object_id")]; e != nil {
 			names = namesOf(e)
 		} else {
-			names = []string{pyStr(a["value"]), store.Str(a, "value_norm")}
+			names = []string{loose.Show(a["value"]), store.Str(a, "value_norm")}
 		}
 		subject := store.Str(a, "subject_id")
 		if e := c.ents[subject]; e != nil {

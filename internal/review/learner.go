@@ -12,6 +12,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 )
 
 // Dense are the names of the pipeline signals every fact has, in column order.
@@ -38,29 +41,6 @@ type FactRow struct {
 	Risk            float64
 }
 
-// truthy is Python's truth value of a JSON value.
-func truthy(v any) bool {
-	switch x := v.(type) {
-	case nil:
-		return false
-	case bool:
-		return x
-	case float64:
-		return x != 0
-	case int:
-		return x != 0
-	case int64:
-		return x != 0
-	case string:
-		return x != ""
-	case []any:
-		return len(x) > 0
-	case map[string]any:
-		return len(x) > 0
-	}
-	return true
-}
-
 // num reads a number from features, def when missing or not a number.
 func num(f map[string]any, k string, def float64) float64 {
 	switch x := f[k].(type) {
@@ -85,7 +65,7 @@ func flag(f map[string]any, k string, def bool) bool {
 	if !ok {
 		return def
 	}
-	return truthy(v)
+	return loose.Present(v)
 }
 
 // calibratorPrior is population.Calibrator.prior: the pipeline's confidence before anyone reviewed anything.
@@ -99,7 +79,7 @@ func calibratorPrior(f map[string]any) float64 {
 	} else if num(f, "verify_conf", 0.0) >= 0.85 {
 		p = 1 - (1-p)*0.4
 	}
-	if truthy(f["type_inferred"]) {
+	if loose.Present(f["type_inferred"]) {
 		p *= 0.9
 	}
 	return math.Min(0.99, 1-(1-p)*math.Pow(0.6, math.Max(1, num(f, "support", 1))-1))
@@ -110,8 +90,8 @@ func PriorOf(f map[string]any) float64 {
 	return math.Min(0.99, math.Max(0.01, calibratorPrior(f)))
 }
 
-// pyStrOf shows a value as Python's str does for the values a predicate can hold.
-func pyStrOf(v any) string {
+// predicateText writes a value that a predicate can hold. A whole number keeps one decimal.
+func predicateText(v any) string {
 	switch x := v.(type) {
 	case nil:
 		return ""
@@ -138,8 +118,8 @@ func GroupsOf(r FactRow) []string {
 		prop = "?"
 	}
 	pred := ""
-	if truthy(r.Features["predicate"]) {
-		pred = pyStrOf(r.Features["predicate"])
+	if loose.Present(r.Features["predicate"]) {
+		pred = predicateText(r.Features["predicate"])
 	}
 	out := []string{"prop:" + prop, "pred:" + prop + "|" + pred}
 	if r.ClassID != "" {
@@ -150,22 +130,27 @@ func GroupsOf(r FactRow) []string {
 
 // denseOf is the dense part of a fact's row of the design matrix.
 func denseOf(r FactRow) []float64 {
-	f := r.Features
-	if f == nil {
-		f = map[string]any{}
-	}
-	p0 := PriorOf(f)
-	b := func(x bool) float64 {
-		if x {
-			return 1
-		}
-		return 0
-	}
-	sig, _ := f["mapped_by"].(string)
 	hedged := r.AssertionStatus != "" && r.AssertionStatus != "asserted"
-	return []float64{1, math.Log(p0 / (1 - p0)), b(flag(f, "verified", true)), math.Log(math.Max(1, num(f, "support",
-		1))), b(sig == "signature"), b(truthy(f["pronoun"])), b(truthy(f["type_inferred"])), b(truthy(f["table"])),
-		b(hedged), b(truthy(f["violations"])), b(r.Clash), 0}
+	return append(readingVector(r.Features), number(hedged), number(loose.Present(r.Features["violations"])),
+		number(r.Clash), 0)
+}
+
+// readingVector is what the reading of a fact says about it: the prior, the check of its quote, how often it was
+// found and how it was read.
+func readingVector(f map[string]any) []float64 {
+	p0 := PriorOf(f)
+	return []float64{1, math.Log(p0 / (1 - p0)), number(flag(f, "verified", true)),
+		math.Log(math.Max(1, num(f, "support", 1))), number(f["mapped_by"] == "signature"),
+		number(loose.Present(f["pronoun"])), number(loose.Present(f["type_inferred"])),
+		number(loose.Present(f["table"]))}
+}
+
+// number is 1 for true and 0 for false.
+func number(x bool) float64 {
+	if x {
+		return 1
+	}
+	return 0
 }
 
 // Lottery puts ids in one fixed random order, by a hash of each. Spot checks work through it from the front.
@@ -380,12 +365,6 @@ func (l *Learner) Weight(name string) (float64, float64) {
 	return l.W[j], math.Sqrt(math.Max(0, l.Cov[j][j]))
 }
 
-// pyRound rounds as Python's round(x, n) does: correctly, on the exact binary value.
-func pyRound(x float64, n int) float64 {
-	v, _ := strconv.ParseFloat(strconv.FormatFloat(x, 'f', n, 64), 64)
-	return v
-}
-
 // Brier is the mean squared error of predictions against verdicts, nil without any.
 func Brier(p []float64, y []bool) *float64 {
 	n := min(len(p), len(y))
@@ -397,7 +376,7 @@ func Brier(p []float64, y []bool) *float64 {
 		d := p[i] - b2f(yi)
 		s += d * d
 	}
-	v := pyRound(s/float64(n), 4)
+	v := basic.Round(s/float64(n), 4)
 	return &v
 }
 
@@ -432,7 +411,7 @@ func ECE(p []float64, y []bool, bins int) *float64 {
 		a := acc[k]
 		s += math.Abs(a[1]/a[0]-a[2]/a[0]) * a[0]
 	}
-	v := pyRound(s/float64(n), 4)
+	v := basic.Round(s/float64(n), 4)
 	return &v
 }
 
@@ -476,57 +455,6 @@ func AUROC(p []float64, y []bool) *float64 {
 		rank += float64(k) * float64(i+j+1) / 2
 		i = j
 	}
-	v := pyRound((rank-float64(pos*(pos+1))/2)/float64(pos*neg), 4)
+	v := basic.Round((rank-float64(pos*(pos+1))/2)/float64(pos*neg), 4)
 	return &v
-}
-
-// PickExamples chooses which corrections go into an extraction prompt: round-robin over properties, the
-// most-corrected property first and the newest first within one, so a prompt of fixed size covers as many kinds
-// of mistake as it can.
-func PickExamples(payloads []map[string]any, n int) []map[string]any {
-	by := map[string][]map[string]any{}
-	for _, p := range payloads {
-		k := pyStrOf(p["property"])
-		if !truthy(p["property"]) {
-			k = pyStrOf(p["label"])
-		}
-		by[k] = append(by[k], p)
-	}
-	keys := make([]string, 0, len(by))
-	for k := range by {
-		keys = append(keys, k)
-	}
-	sort.Slice(keys, func(i, j int) bool {
-		if len(by[keys[i]]) != len(by[keys[j]]) {
-			return len(by[keys[i]]) > len(by[keys[j]])
-		}
-		return keys[i] < keys[j]
-	})
-	lanes := make([][]map[string]any, len(keys))
-	for i, k := range keys {
-		v := by[k]
-		for j := len(v) - 1; j >= 0; j-- {
-			lanes[i] = append(lanes[i], v[j])
-		}
-	}
-	var out []map[string]any
-	for len(out) < n && anyLeft(lanes) {
-		for i := range lanes {
-			if len(lanes[i]) > 0 && len(out) < n {
-				out = append(out, lanes[i][0])
-				lanes[i] = lanes[i][1:]
-			}
-		}
-	}
-	return out
-}
-
-// anyLeft tells whether any lane still holds something.
-func anyLeft(lanes [][]map[string]any) bool {
-	for _, l := range lanes {
-		if len(l) > 0 {
-			return true
-		}
-	}
-	return false
 }

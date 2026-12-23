@@ -11,10 +11,11 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
-	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 )
 
 // allVersions is a limit no version log reaches.
@@ -31,44 +32,45 @@ func intervals(g *rdf.Graph, u rdf.Term, v store.Row) {
 			g.Add(u, bt(k[1]), rdf.TimeLiteral(at))
 		}
 	}
-	g.Add(u, rdf.I(rdf.PROV+"wasAttributedTo"), rdf.L(pyStr(v["author_kind"])+":"+pyStr(v["author"])))
+	g.Add(u, rdf.I(rdf.PROV+"wasAttributedTo"), rdf.L(loose.Show(v["author_kind"])+":"+loose.Show(v["author"])))
 }
 
 // factObject is the object of a fact version: an entity, or its value typed by the property's range.
 func factObject(o *registry.Ontology, d map[string]any) (rdf.Term, bool) {
-	if id := str(d["object_id"]); id != "" {
+	if id := loose.String(d["object_id"]); id != "" {
 		return rdf.I(rdf.RES + id), true
 	}
 	if d["value_norm"] == nil {
 		return rdf.Term{}, false
 	}
-	if p, ok := o.Get(o.Resolve(str(d["property_id"]))).(*registry.PropertyDef); ok && p != nil && p.Kind == "data" {
-		return literalOf(p.Range, str(d["value_norm"])), true
+	p, ok := o.Get(o.Resolve(loose.String(d["property_id"]))).(*registry.PropertyDef)
+	if ok && p != nil && p.Kind == "data" {
+		return literalOf(p.Range, loose.String(d["value_norm"])), true
 	}
-	return rdf.L(str(d["value_norm"])), true
+	return rdf.L(loose.String(d["value_norm"])), true
 }
 
 // factVersion writes one version of a fact as a statement.
 func factVersion(g *rdf.Graph, o *registry.Ontology, v store.Row) {
 	d, u := store.Map(v, "data"), rdf.I(rdf.RES+store.Str(v, "vid"))
 	obj, ok := factObject(o, d)
-	if !ok || str(d["subject_id"]) == "" {
+	if !ok || loose.String(d["subject_id"]) == "" {
 		return
 	}
-	pid := o.Resolve(str(d["property_id"]))
+	pid := o.Resolve(loose.String(d["property_id"]))
 	if pid == "" {
-		pid = str(d["property_id"])
+		pid = loose.String(d["property_id"])
 	}
 	typ := rdf.I(rdf.RDF + "type")
 	g.Add(u, typ, rdf.I(rdf.RDF+"Statement"))
 	g.Add(u, typ, bt("FactVersion"))
-	g.Add(u, rdf.I(rdf.RDF+"subject"), rdf.I(rdf.RES+str(d["subject_id"])))
+	g.Add(u, rdf.I(rdf.RDF+"subject"), rdf.I(rdf.RES+loose.String(d["subject_id"])))
 	g.Add(u, rdf.I(rdf.RDF+"predicate"), registry.IRI(pid))
 	g.Add(u, rdf.I(rdf.RDF+"object"), obj)
 	g.Add(u, bt("versionOf"), rdf.I(rdf.RES+store.Str(v, "id")))
 	intervals(g, u, v)
-	g.Add(u, bt("state"), rdf.L(pyStr(d["status"])))
-	g.Add(u, bt("assertionStatus"), rdf.L(pyStr(d["assertion_status"])))
+	g.Add(u, bt("state"), rdf.L(loose.Show(d["status"])))
+	g.Add(u, bt("assertionStatus"), rdf.L(loose.Show(d["assertion_status"])))
 	if c, ok := d["confidence"].(float64); ok {
 		g.Add(u, bt("confidence"), rdf.Typed(strconv.FormatFloat(c, 'f', -1, 64), rdf.XSD+"double"))
 	}
@@ -136,20 +138,20 @@ func elementVersion(g *rdf.Graph, kind string, v store.Row) {
 	u := registry.IRI(store.Str(v, "id") + "/v/" + store.Str(v, "vid"))
 	g.Add(u, rdf.I(rdf.RDF+"type"), bt("ElementVersion"))
 	g.Add(u, bt("versionOf"), registry.IRI(store.Str(v, "id")))
-	g.Add(u, rdf.I(rdf.RDFS+"label"), rdf.L(str(d["label"])))
-	g.Add(u, bt("state"), rdf.L(pyStr(d["status"])))
-	if s := str(d["definition"]); s != "" {
+	g.Add(u, rdf.I(rdf.RDFS+"label"), rdf.L(loose.String(d["label"])))
+	g.Add(u, bt("state"), rdf.L(loose.Show(d["status"])))
+	if s := loose.String(d["definition"]); s != "" {
 		g.Add(u, rdf.I(rdf.SKOS+"definition"), rdf.L(s))
 	}
-	if p := str(d["parent"]); kind == "class" && p != "" {
+	if p := loose.String(d["parent"]); kind == "class" && p != "" {
 		g.Add(u, rdf.I(rdf.RDFS+"subClassOf"), registry.IRI(p))
 	}
 	if kind == "property" {
-		rng := registry.Datatype(str(d["range"]))
+		rng := registry.Datatype(loose.String(d["range"]))
 		if d["kind"] == "object" {
-			rng = registry.IRI(str(d["range"]))
+			rng = registry.IRI(loose.String(d["range"]))
 		}
-		g.Add(u, rdf.I(rdf.RDFS+"domain"), registry.IRI(str(d["domain"])))
+		g.Add(u, rdf.I(rdf.RDFS+"domain"), registry.IRI(loose.String(d["domain"])))
 		g.Add(u, rdf.I(rdf.RDFS+"range"), rng)
 	}
 	intervals(g, u, v)

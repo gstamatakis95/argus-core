@@ -1,7 +1,8 @@
 // Command diagrams draws every diagram in docs/diagrams. Run it after changing a drawing, and with -check in CI.
 //
-// Each file next to this one holds the diagrams of one or two docs. A diagram is a function that places things by
-// hand on a canvas 960 wide, so that text has the same size in all of them. See the package tools/draw.
+// Each file next to this one holds the diagrams of one or two docs. A diagram is two functions: the wide one places
+// things by hand on a canvas 960 wide, and the one for a phone writes the same content from top to bottom. The texts
+// they share are declared once, above them. See the package tools/draw.
 package main
 
 import "github.com/gstamatakis95/argus-core/tools/draw"
@@ -9,56 +10,63 @@ import "github.com/gstamatakis95/argus-core/tools/draw"
 // Short names for what every drawing uses.
 type (
 	canvas = draw.Canvas
+	phone  = draw.Phone
 	pt     = draw.Point
 )
 
 // book lists every diagram by file name.
 var book = draw.Book{
-	"overview":           overview,
-	"ontology-and-facts": ontologyAndFacts,
-	"pipeline":           pipeline,
-	"three-readings":     threeReadings,
-	"same-thing":         sameThing,
-	"two-times":          twoTimes,
-	"change-correction":  changeOrCorrection,
-	"review":             review,
-	"learning":           learning,
-	"suggestions":        suggestions,
-	"alerts":             alerts,
-	"ask":                ask,
-	"answer-tests":       answerTests,
-	"answer-tests-sight": answerTestsSight,
-	"proof":              proof,
-	"files":              files,
-	"standards":          standards,
-	"domains":            domains,
-	"settings":           settings,
-	"jobs":               jobs,
-	"embedding":          embedding,
-	"llm-gateway":        gatewayPath,
-	"swapping":           swapping,
-	"golden":             golden,
-	"pull-request":       pullRequest,
-	"tiers":              tiers,
-	"published":          published,
-	"ontology-read":      ontologyRead,
-	"ontology-copies":    ontologyCopies,
-	"ontology-speed":     ontologySpeed,
-	"planned-change":     plannedChange,
-	"algorithm-steps":    algorithmSteps,
-	"algorithm-decides":  algorithmDecides,
-	"layers":             layers,
-	"new-document":       newDocument,
-	"bench-loop":         benchLoop,
-	"bench-side-by-side": benchSideBySide,
-	"clone-moments":      cloneMoments,
-	"clone-steps":        cloneSteps,
-	"rules-path":         rulesPath,
-	"rules-file":         rulesFile,
-	"rules-safe":         rulesSafe,
-	"rules-borders":      rulesBorders,
-	"rules-states":       rulesStates,
+	"overview":           {Wide: overview, Phone: overviewPhone},
+	"ontology-and-facts": {Wide: ontologyAndFacts, Phone: ontologyAndFactsPhone},
+	"pipeline":           {Wide: pipeline, Phone: pipelinePhone},
+	"three-readings":     {Wide: threeReadings, Phone: threeReadingsPhone},
+	"same-thing":         {Wide: sameThing, Phone: sameThingPhone},
+	"two-times":          {Wide: twoTimes, Phone: twoTimesPhone},
+	"change-correction":  {Wide: changeOrCorrection, Phone: changeOrCorrectionPhone},
+	"review":             {Wide: review, Phone: reviewPhone},
+	"learning":           {Wide: learning, Phone: learningPhone},
+	"suggestions":        {Wide: suggestions, Phone: suggestionsPhone},
+	"alerts":             {Wide: alerts, Phone: alertsPhone},
+	"ask":                {Wide: ask, Phone: askPhone},
+	"answer-tests":       {Wide: answerTests, Phone: answerTestsPhone},
+	"answer-tests-sight": {Wide: answerTestsSight, Phone: answerTestsSightPhone},
+	"proof":              {Wide: proof, Phone: proofPhone},
+	"files":              {Wide: files, Phone: filesPhone},
+	"standards":          {Wide: standards, Phone: standardsPhone},
+	"domains":            {Wide: domains, Phone: domainsPhone},
+	"settings":           {Wide: settings, Phone: settingsPhone},
+	"jobs":               {Wide: jobs, Phone: jobsPhone},
+	"embedding":          {Wide: embedding, Phone: embeddingPhone},
+	"llm-gateway":        {Wide: gatewayPath, Phone: gatewayPathPhone},
+	"swapping":           {Wide: swapping, Phone: swappingPhone},
+	"golden":             {Wide: golden, Phone: goldenPhone},
+	"pull-request":       {Wide: pullRequest, Phone: pullRequestPhone},
+	"tiers":              {Wide: tiers, Phone: tiersPhone},
+	"published":          {Wide: published, Phone: publishedPhone},
+	"ontology-read":      {Wide: ontologyRead, Phone: ontologyReadPhone},
+	"ontology-copies":    {Wide: ontologyCopies, Phone: ontologyCopiesPhone},
+	"ontology-speed":     {Wide: ontologySpeed, Phone: ontologySpeedPhone},
+	"planned-change":     {Wide: plannedChange, Phone: plannedChangePhone},
+	"algorithm-steps":    {Wide: algorithmSteps, Phone: algorithmStepsPhone},
+	"algorithm-decides":  {Wide: algorithmDecides, Phone: algorithmDecidesPhone},
+	"layers":             {Wide: layers, Phone: layersPhone},
+	"new-document":       {Wide: newDocument, Phone: newDocumentPhone},
+	"bench-loop":         {Wide: benchLoop, Phone: benchLoopPhone},
+	"bench-side-by-side": {Wide: benchSideBySide, Phone: benchSideBySidePhone},
+	"clone-moments":      {Wide: cloneMoments, Phone: cloneMomentsPhone},
+	"clone-steps":        {Wide: cloneSteps, Phone: cloneStepsPhone},
+	"rules-path":         {Wide: rulesPath, Phone: rulesPathPhone},
+	"rules-file":         {Wide: rulesFile, Phone: rulesFilePhone},
+	"rules-safe":         {Wide: rulesSafe, Phone: rulesSafePhone},
+	"rules-borders":      {Wide: rulesBorders, Phone: rulesBordersPhone},
+	"ways-in":            {Wide: waysIn, Phone: waysInPhone},
+	"screens":            {Wide: screens, Phone: screensPhone},
+	"three-replies":      {Wide: threeReplies, Phone: threeRepliesPhone},
+	"records":            {Wide: records, Phone: recordsPhone},
+	"budget":             {Wide: budget, Phone: budgetPhone},
+	"same-tests":         {Wide: sameTests, Phone: sameTestsPhone},
+	"rules-states":       {Wide: rulesStates, Phone: rulesStatesPhone},
 }
 
 // main draws the book.
-func main() { book.Main("docs/diagrams") }
+func main() { book.Main("docs/diagrams", ".") }

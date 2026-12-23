@@ -129,8 +129,7 @@ func (b *Base) follows(st *reasonerv1.Statement) ([]*Proof, bool, error) {
 func (b *Base) refuted(st *reasonerv1.Statement) (*Proof, bool, error) {
 	for _, g := range refutations(st) {
 		f, err := b.holds(g)
-		var bad Unsupported
-		if errors.As(err, &bad) {
+		if _, ok := errors.AsType[Unsupported](err); ok {
 			continue
 		}
 		if err != nil {

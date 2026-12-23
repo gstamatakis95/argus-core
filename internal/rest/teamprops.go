@@ -4,14 +4,18 @@ package rest
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/csv"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"net/http"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -116,8 +120,8 @@ func (w *wb) impactOf() (func(id string) map[string]any, error) {
 func (w *wb) newNames(ops []registry.Op) labeler {
 	names := map[string]string{}
 	for _, op := range ops {
-		if id := str(op["id"]); id != "" {
-			names[id] = str(op["label"])
+		if id := loose.String(op["id"]); id != "" {
+			names[id] = loose.String(op["label"])
 		}
 	}
 	return func(x any) string {
@@ -360,18 +364,16 @@ func (g *API) compare(c *call) (any, error) {
 		return nil, err
 	}
 	names := elementNames(a)
-	for k, v := range elementNames(b) {
-		names[k] = v
-	}
+	maps.Copy(names, elementNames(b))
 	touched := map[string]int{"entities": 0, "facts": 0}
 	for _, grp := range []string{"added", "changed", "removed"} {
 		for _, x := range d[grp].([]any) {
 			m := x.(map[string]any)
 			m["kind"] = "property"
-			if _, ok := b.Classes[str(m["id"])]; ok {
+			if _, ok := b.Classes[loose.String(m["id"])]; ok {
 				m["kind"] = "class"
 			}
-			imp := of(str(m["id"]))
+			imp := of(loose.String(m["id"]))
 			m["impact"] = imp
 			if grp != "added" {
 				touched["entities"] += imp["entities"].(int)
@@ -593,7 +595,7 @@ func download(c *call, body, media, name string) *Raw {
 	return &Raw{Media: media, Body: body}
 }
 
-// exportCSV writes rows as CSV, as Python's csv.DictWriter does.
+// exportCSV writes rows as CSV.
 func exportCSV(cols []string, rows []map[string]any) string {
 	if len(rows) == 0 {
 		cols = []string{"id"}
@@ -613,7 +615,7 @@ func exportCSV(cols []string, rows []map[string]any) string {
 	return buf.String()
 }
 
-// csvCell is a value as Python's csv module writes it.
+// csvCell is a value as a spreadsheet reads it.
 func csvCell(v any) string {
 	switch x := v.(type) {
 	case nil:
@@ -625,7 +627,7 @@ func csvCell(v any) string {
 		}
 		return s
 	}
-	return pyStr(v)
+	return loose.Show(v)
 }
 
 // exportJSONL writes one JSON object per row, keys in column order.
@@ -643,7 +645,7 @@ func exportJSONL(cols []string, rows []map[string]any) string {
 			kb, _ := marshal(k)
 			vb, err := marshal(r[k])
 			if err != nil {
-				vb, _ = json.Marshal(pyStr(r[k]))
+				vb, _ = json.Marshal(loose.Show(r[k]))
 			}
 			sb.Write(kb)
 			sb.WriteString(": ")
@@ -693,15 +695,16 @@ func (g *API) glossaryMarkdown(c *call) (any, error) {
 	lines := []string{"# Glossary\n\nOntology version " + o.VersionString() + ", " + strconv.Itoa(len(terms)) +
 		" terms.\n"}
 	for _, t := range terms {
-		def := str(t["definition"])
+		def := loose.String(t["definition"])
 		if def == "" {
 			def = "_No definition yet._"
 		}
-		lines = append(lines, "## "+str(t["label"])+"\n\n*"+str(t["kind"])+", "+str(t["context"])+"*\n\n"+def+"\n")
+		lines = append(lines, fmt.Sprintf("## %s\n\n*%s, %s*\n\n%s\n", loose.String(t["label"]),
+			loose.String(t["kind"]), loose.String(t["context"]), def))
 		if al := t["aliases"].([]string); len(al) > 0 {
 			lines = append(lines, "Also called: "+strings.Join(al, ", ")+"\n")
 		}
-		if o := str(t["owner"]); o != "" {
+		if o := loose.String(t["owner"]); o != "" {
 			lines = append(lines, "Owner: "+o+"\n")
 		}
 	}
@@ -719,7 +722,7 @@ func (g *API) exportEntities(c *call) ([]string, []map[string]any, error) {
 		return nil, nil, err
 	}
 	res, err := w.entities(entityQuery{q: c.q("q", ""), classID: c.q("class_id", ""), review: c.q("review", ""),
-		sort: orDefault(c.q("sort", ""), "name"), limit: 1_000_000})
+		sort: cmp.Or(c.q("sort", ""), "name"), limit: 1_000_000})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -729,7 +732,7 @@ func (g *API) exportEntities(c *call) ([]string, []map[string]any, error) {
 	}
 	rows := []map[string]any{}
 	for _, e := range res["items"].([]map[string]any) {
-		m := talk[str(e["id"])]
+		m := talk[loose.String(e["id"])]
 		rows = append(rows, map[string]any{"name": e["name"], "class": e["class"],
 			"also_called": joinAny(e["aliases"].([]any), "; "), "review": e["review"], "facts": e["facts"],
 			"sources": e["documents"], "assignee": orBlank(m["assignee"]), "open_discussions": intOr(m["open"]),
@@ -788,7 +791,7 @@ func factRow(f map[string]any, talk map[string]map[string]any) map[string]any {
 		"property": prop["label"], "object": orBlank(obj["name"]), "value": value, "statement": f["assertion_status"],
 		"confidence": f["confidence"], "review": f["review"], "state": f["state"], "origin": f["origin"],
 		"valid_from": orBlank(f["valid_from"]), "sources": intOr(f["evidence_count"]), "quote": orBlank(ev["quote"]),
-		"source": orBlank(ev["doc_title"]), "assignee": orBlank(talk[str(f["id"])]["assignee"]), "id": f["id"]}
+		"source": orBlank(ev["doc_title"]), "assignee": orBlank(talk[loose.String(f["id"])]["assignee"]), "id": f["id"]}
 }
 
 // marksOf reads the marks of every item.
@@ -808,19 +811,11 @@ func orBlank(v any) any {
 	return v
 }
 
-// orDefault is s, else def.
-func orDefault(s, def string) string {
-	if s == "" {
-		return def
-	}
-	return s
-}
-
 // joinAny joins a list of strings.
 func joinAny(xs []any, sep string) string {
 	parts := make([]string, 0, len(xs))
 	for _, x := range xs {
-		parts = append(parts, pyStr(x))
+		parts = append(parts, loose.Show(x))
 	}
 	return strings.Join(parts, sep)
 }

@@ -17,9 +17,8 @@ import (
 
 	"encoding/json"
 
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-
 	pb "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
+	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"

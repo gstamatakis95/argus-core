@@ -80,7 +80,7 @@ func sectionChunks(segs []parse.Segment, body []rune, maxChars int) []Span {
 	return spans
 }
 
-// rfind is Python's str.rfind of a newline within [lo, hi), -1 when there is none.
+// rfind is the place of the last newline within [lo, hi), -1 when there is none.
 func rfind(body []rune, lo, hi int) int {
 	hi = min(hi, len(body))
 	for i := hi - 1; i >= max(lo, 0); i-- {
@@ -91,7 +91,7 @@ func rfind(body []rune, lo, hi int) int {
 	return -1
 }
 
-// slice is Python's clamped slicing of code points.
+// slice is a part of a text by code points, with its bounds clamped.
 func slice(body []rune, a, b int) []rune {
 	a, b = max(0, min(a, len(body))), max(0, min(b, len(body)))
 	if a >= b {
@@ -100,7 +100,7 @@ func slice(body []rune, a, b int) []rune {
 	return body[a:b]
 }
 
-// blank tells whether text is empty or only whitespace, as Python's strip sees it.
+// blank tells whether text is empty or only whitespace.
 func blank(text []rune) bool {
 	for _, r := range text {
 		if !isSpace(r) {
@@ -110,7 +110,7 @@ func blank(text []rune) bool {
 	return true
 }
 
-// isSpace is Python's str.isspace for one code point.
+// isSpace tells whether a code point is whitespace.
 func isSpace(r rune) bool {
 	switch r {
 	case ' ', '\t', '\n', '\v', '\f', '\r', 0x1c, 0x1d, 0x1e, 0x1f, 0x85, 0xa0, 0x1680, 0x2028, 0x2029, 0x202f,

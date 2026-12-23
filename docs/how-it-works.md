@@ -2,7 +2,8 @@
 
 Argus reads what customers say and write, and turns it into a graph of facts that a team can use and correct. This page follows one call from start to finish.
 
-![One sentence of a call becomes three facts. People correct them, and everyone can use them right away.](diagrams/overview.svg)
+<picture><source media="(max-width: 1199px)" srcset="diagrams/overview-phone.svg">
+<img src="diagrams/overview.svg" alt="One sentence of a call becomes three facts. People correct them, and everyone can use them right away."></picture>
 
 Three ideas hold everywhere:
 
@@ -14,11 +15,13 @@ Three ideas hold everywhere:
 
 The **ontology** says which kinds of things exist and how they connect. The **facts** are the actual things. Agents work out both from the text. You can also start from an ontology of your own.
 
-![The ontology has kinds such as Account, Tool and Plan. The facts have Globex, Teams and Scale.](diagrams/ontology-and-facts.svg)
+<picture><source media="(max-width: 1199px)" srcset="diagrams/ontology-and-facts-phone.svg">
+<img src="diagrams/ontology-and-facts.svg" alt="The ontology has kinds such as Account, Tool and Plan. The facts have Globex, Teams and Scale."></picture>
 
 ## The four stages
 
-![Read, learn the ontology, write the facts, keep it tidy. Each stage saves its result to Postgres.](diagrams/pipeline.svg)
+<picture><source media="(max-width: 1199px)" srcset="diagrams/pipeline-phone.svg">
+<img src="diagrams/pipeline.svg" alt="Read, learn the ontology, write the facts, keep it tidy. Each stage saves its result to Postgres."></picture>
 
 ### 1. Read
 
@@ -28,7 +31,8 @@ Files become plain passages that remember their place in the source, so a fact c
 
 First the agent reads openly and notes every kind of thing and every link it sees. Asked twice, a model words the same thing in two ways, so with a model the whole reading is done three times and the majority wins.
 
-![Three readings. What two of them found is kept, what only one found is dropped.](diagrams/three-readings.svg)
+<picture><source media="(max-width: 1199px)" srcset="diagrams/three-readings-phone.svg">
+<img src="diagrams/three-readings.svg" alt="Three readings. What two of them found is kept, what only one found is dropped."></picture>
 
 Readings are matched by what they connect, not by their wording. "Works at" and "works for" are the same link when they join the same people to the same companies. Then synonyms are grouped, kinds are put in a hierarchy, and rules are worked out, for example that an account has one plan at a time.
 
@@ -49,7 +53,8 @@ Sources overlap and disagree, so three passes run after every batch.
 
 **Duplicates are joined.** Two entities are compared on more than their names.
 
-![Key, name, shared facts and counter-evidence decide whether to join, ask a person or leave apart.](diagrams/same-thing.svg)
+<picture><source media="(max-width: 1199px)" srcset="diagrams/same-thing-phone.svg">
+<img src="diagrams/same-thing.svg" alt="Key, name, shared facts and counter-evidence decide whether to join, ask a person or leave apart."></picture>
 
 After each join the rest is compared again, so two entities that must stay apart cannot meet in a third one. A join can be undone: both entities get their own facts and evidence back, and what people changed since then stays.
 

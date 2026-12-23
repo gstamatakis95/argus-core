@@ -69,13 +69,13 @@ type record struct {
 // model could not be used.
 func scoresOf(raw M) []score {
 	var out []score
-	for _, g := range evals.ReadGates(raw) {
-		name := g.GetId()
-		if m := g.GetMetric(); m != "" && len(name) < 4 {
-			name += " " + m
+	for _, g := range evals.Gates(raw) {
+		name := g.ID
+		if g.Metric != "" && len(name) < 4 {
+			name += " " + g.Metric
 		}
-		out = append(out, score{Name: name, Value: g.GetValue(), Op: g.GetOp(), Threshold: g.GetThreshold(),
-			Passed: g.GetPassed(), Hard: g.GetHard(), NoValue: g.NoValue, LeftOut: g.LeftOut})
+		out = append(out, score{Name: name, Value: g.Value, Op: g.Op, Threshold: g.Threshold, Passed: g.Passed,
+			Hard: g.Hard, NoValue: g.NoValue, LeftOut: g.LeftOut})
 	}
 	if h, ok := raw["headline"].(M); ok && out == nil {
 		out = headline("", h)

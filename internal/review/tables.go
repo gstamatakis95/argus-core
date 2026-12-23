@@ -1,5 +1,4 @@
-// The tables of the review schema, as the store reads and versions them. Names and columns are the Python store's
-// (review_items, rules, review_tags), team.py's (team_*) and active.py's (learn_*), so history reads the same.
+// The tables of the review schema, as the store reads and versions them.
 
 package review
 

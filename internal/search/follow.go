@@ -1,11 +1,11 @@
-// Following the version log (the port of Python's search/follow.py). The knowledge store's version log is its
-// transactional outbox: every write appends versions in the same transaction as its rows. A refresh reads the versions
-// that opened or closed since its cursor, asks the dependency map which documents they touch and rewrites those. The
-// next cursor is taken once the writes under way have ended (store.Patience), so a slow transaction is never missed.
-// When one takes too long the cursor stays and the index is behind until a later refresh. The schema carries a stamp,
-// and a new stamp rebuilds the kinds that name its elements. Passages are the document store's to follow. The state is
-// kept per scope: in memory, in the search schema's index_state table when a database is given, and beside the
-// documents when the index is shared by processes (ports/search.Keeper), which then take turns through a database lock.
+// Following the version log. The knowledge store's version log is its transactional outbox: every write appends
+// versions in the same transaction as its rows. A refresh reads the versions that opened or closed since its cursor,
+// asks the dependency map which documents they touch and rewrites those. The next cursor is taken once the writes under
+// way have ended (store.Patience), so a slow transaction is never missed. When one takes too long the cursor stays and
+// the index is behind until a later refresh. The schema carries a stamp, and a new stamp rebuilds the kinds that name
+// its elements. Passages are the document store's to follow. The state is kept per scope: in memory, in the search
+// schema's index_state table when a database is given, and beside the documents when the index is shared by processes
+// (ports/search.Keeper), which then take turns through a database lock.
 
 package search
 
@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -113,7 +114,7 @@ func (f *Follower) apply(ctx context.Context, p *Projector, st *followState) (ma
 	}
 	out := map[string]int{}
 	for kind, ids := range touched {
-		n, err := f.write(ctx, p, s, kind, keys(ids))
+		n, err := f.write(ctx, p, s, kind, basic.SortedKeys(ids))
 		if err != nil {
 			st.State = before
 			return nil, err

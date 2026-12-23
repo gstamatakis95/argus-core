@@ -7,6 +7,7 @@ package index
 import (
 	"context"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -207,10 +208,8 @@ func matches(have, want any) bool {
 	ws := asStrings(want)
 	if hs, ok := have.([]string); ok {
 		for _, h := range hs {
-			for _, w := range ws {
-				if h == w {
-					return true
-				}
+			if slices.Contains(ws, h) {
+				return true
 			}
 		}
 		return false
@@ -271,8 +270,8 @@ func (l *Local) Rank(_ context.Context, s scope.Scope, q port.Query) (port.Ranke
 	return out, nil
 }
 
-// bm25 scores candidates as the Python index does: BM25 with a half-weight prefix match, and a boost for query
-// words that start a word of the name.
+// bm25 scores candidates by BM25 with a half-weight prefix match, and a boost for query words that start a word of the
+// name.
 func (k *kindIndex) bm25(cand []string, query string, size int) ([]string, map[string]float64) {
 	qt := textutil.Words(query)
 	n := max(1, len(k.docs))

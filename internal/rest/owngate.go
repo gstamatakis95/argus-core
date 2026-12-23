@@ -4,6 +4,7 @@
 package rest
 
 import (
+	"cmp"
 	"net/http"
 	"net/url"
 	"strings"
@@ -33,7 +34,7 @@ func (g *API) ownCaller(r *http.Request, rv *review.Review, member store.Row) (s
 			if member, err = rv.Member(r.Context(), own); err != nil {
 				return nil, err
 			}
-			own = orDefault(store.Str(member, "name"), own)
+			own = cmp.Or(store.Str(member, "name"), own)
 		}
 	}
 	if !signed {

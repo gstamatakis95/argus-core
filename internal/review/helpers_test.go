@@ -7,6 +7,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -19,21 +20,13 @@ type regOnto struct {
 	o *registry.Ontology
 }
 
-// deref reads an optional string.
-func deref(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
-}
-
 // Class looks up a class.
 func (r regOnto) Class(id string) (knowledge.Class, bool) {
 	c, ok := r.o.Classes[id]
 	if !ok {
 		return knowledge.Class{}, false
 	}
-	return knowledge.Class{ID: c.ID, Label: c.Label, Parent: deref(c.Parent), Key: deref(c.Key),
+	return knowledge.Class{ID: c.ID, Label: c.Label, Parent: basic.Deref(c.Parent), Key: basic.Deref(c.Key),
 		Status: c.Status}, true
 }
 

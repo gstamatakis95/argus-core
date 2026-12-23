@@ -6,14 +6,11 @@ package review
 import (
 	"context"
 	"fmt"
-	"strconv"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
-
-// LiveFactStates are the states of a fact that is part of the live graph.
-var LiveFactStates = []string{"committed", "pending"}
 
 // live tells whether a fact is in a live state.
 func live(a store.Row) bool {
@@ -109,7 +106,7 @@ func (v *view) fact(a store.Row, evidence []store.Row) map[string]any {
 	out := map[string]any{"id": a["id"], "subject": v.ent(v.resolve(store.Str(a, "subject_id"))), "object": obj,
 		"property": prop, "value": value, "value_norm": a["value_norm"], "assertion_status": a["assertion_status"],
 		"confidence": a["confidence"], "state": a["status"], "review": tagOf(a, v.tags),
-		"flagged": truthy(f["flagged"]), "violations": viol, "support": f["support"],
+		"flagged": loose.Present(f["flagged"]), "violations": viol, "support": f["support"],
 		"locked": store.Bool(a, "locked"), "origin": a["origin"], "speaker": a["speaker"],
 		"suggested_by": f["suggested_by"],
 		"valid_from":   a["valid_from"], "valid_to": a["valid_to"], "created_at": a["created_at"]}
@@ -167,20 +164,5 @@ func (r *Review) describeFact(ctx context.Context, v *view, id string) (string, 
 		subj = s["name"]
 	}
 	prop, _ := f["property"].(map[string]any)
-	return fmt.Sprintf("%v, %v, %v", subj, prop["label"], pyShow(obj)), link, nil
-}
-
-// pyShow shows a value as Python's f-string does for the values a fact holds.
-func pyShow(v any) string {
-	switch x := v.(type) {
-	case nil:
-		return "None"
-	case string:
-		return x
-	case bool:
-		return pyStrOf(x)
-	case float64:
-		return strconv.FormatFloat(x, 'f', -1, 64)
-	}
-	return fmt.Sprint(v)
+	return fmt.Sprintf("%v, %v, %v", subj, prop["label"], loose.Show(obj)), link, nil
 }

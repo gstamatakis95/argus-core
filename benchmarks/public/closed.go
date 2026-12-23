@@ -8,12 +8,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"maps"
 	"strings"
 	"sync"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -100,9 +102,7 @@ func ingestDoc(w *pipeline.World, d *Doc) (string, error) {
 	}
 	if d.Kind == "transcript" {
 		obj := M{"id": d.ID, "title": title, "turns": d.Turns}
-		for k, v := range meta {
-			obj[k] = v
-		}
+		maps.Copy(obj, meta)
 		b, err := json.Marshal(obj)
 		if err != nil {
 			return "", err
@@ -110,7 +110,7 @@ func ingestDoc(w *pipeline.World, d *Doc) (string, error) {
 		return w.Ing.Content(w.Ctx, string(b), "transcript_json", d.ID, "", nil)
 	}
 	var paras strings.Builder
-	for _, p := range strings.Split(d.Text, "\n") {
+	for p := range strings.SplitSeq(d.Text, "\n") {
 		if strings.TrimSpace(p) != "" {
 			paras.WriteString("<p>" + html.EscapeString(p) + "</p>")
 		}
@@ -130,28 +130,6 @@ func strList(v any) []string {
 	return out
 }
 
-// pyStr is Python's str of a scalar JSON value.
-func pyStr(v any) string {
-	switch x := v.(type) {
-	case nil:
-		return "None"
-	case string:
-		return x
-	case bool:
-		if x {
-			return "True"
-		}
-		return "False"
-	case float64:
-		if x == float64(int64(x)) {
-			return fmt.Sprintf("%d", int64(x))
-		}
-		return fmt.Sprint(x)
-	}
-	b, _ := json.Marshal(v)
-	return string(b)
-}
-
 // filled is a value that is neither None nor empty.
 func filled(v any) bool {
 	return v != nil && v != ""
@@ -166,7 +144,7 @@ func literalArgs(a store.Row) []string {
 	var out []string
 	for _, x := range []any{raw, a["value_norm"]} {
 		if filled(x) {
-			out = append(out, pyStr(x))
+			out = append(out, loose.Show(x))
 		}
 	}
 	return out

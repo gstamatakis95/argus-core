@@ -333,13 +333,13 @@ func precision(a, b int) any {
 	if b == 0 {
 		return nil
 	}
-	return share(a, b, 0)
+	return share(a, b)
 }
 
-// share is round(a / b, 4), or the default when b is zero.
-func share(a, b int, def float64) float64 {
+// share is round(a / b, 4), or 0 when b is.
+func share(a, b int) float64 {
 	if b == 0 {
-		return def
+		return 0
 	}
 	return metrics.Round(float64(a)/float64(b), 4)
 }
@@ -423,8 +423,8 @@ func scorePairs(m M, merged, suggested map[[2]string]bool, same func([2]string) 
 	found := count(trueDup, func(p [2]string) bool { return merged[p] || suggested[p] })
 	m["merges"], m["suggestions"] = len(merged), len(suggested)
 	m["merge_precision"] = precision(count(merged, same), len(merged))
-	m["merge_recall_strong"] = share(strongHit, strong, 0)
-	m["duplicate_recall"] = share(found, len(trueDup), 0)
+	m["merge_recall_strong"] = share(strongHit, strong)
+	m["duplicate_recall"] = share(found, len(trueDup))
 	m["suggestion_precision"] = precision(count(suggested, same), len(suggested))
 	m["apart_respected"] = metrics.Round(1-float64(count(apart, func(p [2]string) bool { return merged[p] }))/
 		float64(len(apart)), 4)
@@ -534,9 +534,9 @@ func scoreRetired(m M, rows map[string]store.Row, asks map[string]bool, ids []st
 	}
 	m["retired"], m["asked"] = retired, len(asks)
 	m["retire_precision"] = precision(hit, retired)
-	m["retire_recall"] = share(hit, len(should), 0)
-	m["retire_date_accuracy"] = share(dateOK, max(1, hit), 0)
-	m["ask_recall"] = share(askHit, len(wantAsk), 0)
+	m["retire_recall"] = share(hit, len(should))
+	m["retire_date_accuracy"] = share(dateOK, max(1, hit))
+	m["ask_recall"] = share(askHit, len(wantAsk))
 	m["unexpected_asks"] = len(asks) - askHit
 	m["locked_retired"], m["wrongly_retired"], m["missed_retirements"] = locked, wrong, missed
 }
@@ -601,8 +601,8 @@ func (w *kworld) summaries(m M) error {
 		return err
 	}
 	m["summaries"], m["summary_sentences"] = len(cur), n
-	m["summary_support"] = share(backed, n, 0)
-	m["summary_coverage"] = share(covered, live, 0)
+	m["summary_support"] = share(backed, n)
+	m["summary_coverage"] = share(covered, live)
 	m["unsupported_admitted"], m["unsupported_dropped"] = admitted, dropped
 	return nil
 }
@@ -718,32 +718,4 @@ func (inventing) Summarize(_ context.Context, _ *commonv1.Models, entity map[str
 	return append(out, knowledge.Drafted{Text: fmt.Sprintf("%v is about to churn.", entity["name"]),
 		FactIDs: []string{}}, knowledge.Drafted{Text: fmt.Sprintf("%v was founded in 1999.", entity["name"]),
 		FactIDs: []string{"asr_does_not_exist"}}), nil
-}
-
-// KnowledgeMarkdown is the gate table.
-func KnowledgeMarkdown(res M) string {
-	out := []string{"| Gate | Value | Threshold | Hard | Result |", "| --- | --- | --- | --- | --- |"}
-	for _, g := range res["gates"].([]M) {
-		hard, ok := "no", "FAIL"
-		if g["hard"] == true {
-			hard = "yes"
-		}
-		if g["passed"] == true {
-			ok = "pass"
-		}
-		out = append(out, fmt.Sprintf("| %v | %v | %v | %s | %s |", g["gate"], pyNum(g["value"]), g["threshold"], hard,
-			ok))
-	}
-	return strings.Join(out, "\n")
-}
-
-// pyNum renders a number as Python's str does (1.0, not 1), and a missing one as n/a.
-func pyNum(v any) string {
-	if v == nil {
-		return "n/a"
-	}
-	if f, ok := v.(float64); ok && f == float64(int64(f)) {
-		return fmt.Sprintf("%.1f", f)
-	}
-	return fmt.Sprint(v)
 }
