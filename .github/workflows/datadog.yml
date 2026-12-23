@@ -13,6 +13,7 @@ permissions:
   contents: read
 jobs:
   code-security:
+    name: code-security
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:

@@ -14,6 +14,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   full:
+    name: full
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:

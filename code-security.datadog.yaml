@@ -1,0 +1,65 @@
+# What Datadog's static analysis looks for in this repository (docs/datadog-on-pull-requests.md). Datadog's own scans and
+# .github/workflows/datadog.yml both read it. A rule is switched off only with its reason next to it.
+# Rulesets: https://docs.datadoghq.com/security/code_security/static_analysis/static_analysis_rules/
+schema-version: v1.7
+sast:
+  use-default-rulesets: false
+  use-rulesets:
+    - python-best-practices
+    - python-code-style
+    - python-security
+    - python-inclusive
+    - python-design
+    - github-actions
+    - javascript-best-practices
+    - javascript-common-security
+    - go-best-practices
+    - go-security
+    - go-inclusive
+  ruleset-configs:
+    javascript-best-practices:
+      rule-configs:
+        # Taste: `a && a.b` is as correct as `a?.b`.
+        prefer-optional-chain:
+          ignore-paths: ["**"]
+        # The browser suites report to the terminal.
+        no-console:
+          ignore-paths: ["tests/ui/**"]
+        # Taste: short calls such as `ready && draw()`.
+        no-unused-expressions:
+          ignore-paths: ["**"]
+        # The workbench asks before it deletes, with the browser's own dialog.
+        no-alert:
+          ignore-paths: ["workbench/app/**"]
+        # Empty on purpose.
+        no-empty:
+          ignore-paths: ["**"]
+    go-best-practices:
+      rule-configs:
+        # Wrong here: it flags comparisons of values that are not plain booleans.
+        comparison-true:
+          ignore-paths: ["**"]
+        # Wrong here: the loops convert each element to another type, which copy() cannot do.
+        replace-loop-copy:
+          ignore-paths: ["**"]
+        # Taste: names of error values.
+        err-prefixed-with-err:
+          ignore-paths: ["**"]
+        # Taste: raw strings for short patterns.
+        regexp-raw-string:
+          ignore-paths: ["**"]
+    go-inclusive:
+      rule-configs:
+        # Wrong here: the test tells a story about two people, Ann and Vera.
+        comments:
+          ignore-paths: ["internal/rest/owngate_test.go"]
+    go-security:
+      rule-configs:
+        # A read timeout would cut long uploads and streams. The header timeout is set.
+        http-support-timeout:
+          ignore-paths: ["internal/kit/rpc/server.go"]
+  global-config:
+    ignore-paths:
+      - "data/**"
+      - "benchmarks/results/**"
+      - "gen/**"
