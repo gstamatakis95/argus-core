@@ -96,7 +96,7 @@ These set the deployment layer of the per-namespace settings ([settings](archite
 | `ARGUS_SUMMARIES` | `template` | Entity summaries: `template`, `model` (written by the model, step `summarize`, uncited sentences are dropped) or `off`. |
 | `ARGUS_SEARCH_RECIPE` | `default` | The search recipe a namespace uses unless a request names another. |
 | `ARGUS_RERANKER` | `words` | What orders the results of a search: `words`, `none`, `diverse`, `near`, `model` or `service`. See [algorithms](algorithms.md). |
-| `ARGUS_RERANK_URL` | empty | The rerank service that `service` asks, by the full address of its `/rerank` call in the format of Cohere. |
+| `ARGUS_RERANK_URL` | empty | The address of the rerank service that `service` asks. `/rerank` is added to it, and the call has the format of Cohere, which vLLM answers too. |
 | `ARGUS_RERANK_MODEL` | empty | The model the rerank service should use. |
 | `ARGUS_RERANK_TOKEN` | empty | The bearer token of the rerank service. |
 | `ARGUS_EMBEDDER` | `hash` | The embedder for vector search (`hash` needs no model). |
