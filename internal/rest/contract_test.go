@@ -8,6 +8,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/gstamatakis95/argus-core/internal/core"
 )
 
 // TestTheContractNamesTheRefusals looks for the answers of requests that are too large, not allowed or make no sense.
@@ -58,7 +60,7 @@ func TestEveryContractRouteIsServed(t *testing.T) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	g, n := New(&Domains{}, nil), 0
+	g, n := New(&core.Domains{}, Options{}), 0
 	for path, methods := range doc.Paths {
 		for method := range methods {
 			n++

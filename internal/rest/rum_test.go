@@ -12,11 +12,11 @@ func TestBrowserMonitoringNeedsBothSettings(t *testing.T) {
 	page := []byte("<html><head><title>x</title></head><body></body></html>")
 	t.Setenv("ARGUS_RUM_APPLICATION_ID", "app")
 	t.Setenv("ARGUS_RUM_CLIENT_TOKEN", "")
-	if got := string(withRUM(page)); got != string(page) {
+	if got := string(withRUM(page, "1.0.0")); got != string(page) {
 		t.Fatalf("half configured: %s", got)
 	}
 	t.Setenv("ARGUS_RUM_CLIENT_TOKEN", "tok</script>")
-	got := string(withRUM(page))
+	got := string(withRUM(page, "1.0.0"))
 	if !strings.Contains(got, rumSDK) || !strings.Contains(got, `"applicationId":"app"`) ||
 		!strings.HasSuffix(got, "</script></head><body></body></html>") {
 		t.Fatalf("configured: %s", got)

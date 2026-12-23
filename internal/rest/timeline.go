@@ -7,9 +7,7 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 )
@@ -25,7 +23,7 @@ func (g *API) timelineRoute(c *call) (any, error) {
 	if p := store.ViewOf(c.ctx); p != nil {
 		txAt = p.TxAt
 	}
-	live := store.WithView(c.ctx, bitemporal.Point{})
+	live := store.Live(c.ctx)
 	e, bands, err := w.k.Timeline(live, id)
 	if err != nil {
 		return nil, err

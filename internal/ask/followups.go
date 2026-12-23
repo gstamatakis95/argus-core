@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/search"
 )
@@ -134,7 +133,7 @@ func propertyFollowups(subject string, p PropertyName, interp Interpretation, fi
 // Suggestions are starter questions written from what is in the graph, so each one has an answer, and the
 // extent of both time axes.
 func (a *Asker) Suggestions(ctx context.Context) (*Suggestions, error) {
-	ctx = store.WithView(ctx, bitemporal.Point{})
+	ctx = store.Live(ctx)
 	rd := &reader{x: a.B.Explorer()}
 	all, err := rd.facts(ctx, "", "", "all", 1500, search.FactQuery{})
 	if err != nil {

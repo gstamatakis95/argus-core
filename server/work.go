@@ -10,9 +10,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/core"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/rest"
 	"github.com/gstamatakis95/argus-core/ports/jobs"
 	"github.com/gstamatakis95/argus-core/ports/search"
 )
@@ -49,11 +49,11 @@ func (s *Server) ReadFile(ctx context.Context, sc search.Scope, f File) (map[str
 	if err := s.d.Search.Touch(ctx, sc); err != nil {
 		return nil, err
 	}
-	in, err := s.d.G(ctx)
+	in, err := s.d.IngestIn(ctx)
 	if err != nil {
 		return nil, err
 	}
-	v, err := in.Read(rest.LearnHere(ctx), ingest.Drop{Name: f.Name, Data: f.Data, By: f.By, Modified: f.Modified})
+	v, err := in.Read(core.LearnHere(ctx), ingest.Drop{Name: f.Name, Data: f.Data, By: f.By, Modified: f.Modified})
 	if errors.Is(err, ingest.ErrInvalid) || errors.Is(err, ingest.ErrTooLarge) {
 		return nil, fmt.Errorf("%w: %w", ErrRefused, err)
 	}

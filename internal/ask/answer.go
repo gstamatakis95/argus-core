@@ -15,12 +15,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
-
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 	"github.com/gstamatakis95/argus-core/internal/search"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
@@ -241,7 +240,7 @@ func (r *run) knownOf() error {
 
 // understand reads the question against the names in the graph and lays out the interpretation.
 func (r *run) understand(tm QuestionTime) error {
-	ctx := store.WithView(r.ctx, bitemporal.Point{})
+	ctx := store.Live(r.ctx)
 	o, err := r.a.B.Explorer().Registry.Schema(ctx)
 	if err != nil {
 		return err
@@ -465,7 +464,7 @@ func reviewed(tag string) bool {
 
 // learnedAt dates a cited fact from the start of its first version, not the row's timestamp.
 func (r *run) learnedAt(c Citation) error {
-	vs, err := r.a.B.K.Store().VersionsOf(store.WithView(r.ctx, bitemporal.Point{}), "assertions", c.ID)
+	vs, err := r.a.B.K.Store().VersionsOf(store.Live(r.ctx), "assertions", c.ID)
 	if err != nil {
 		return err
 	}

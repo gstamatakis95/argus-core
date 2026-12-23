@@ -156,12 +156,12 @@ func (b *Bound) graph() Graph {
 
 // Refresh brings the index up to date with the version log.
 func (b *Bound) Refresh(ctx context.Context, force bool) (map[string]int, error) {
-	return b.s.follow.Refresh(store.WithView(ctx, bitemporal.Point{}), b.P, force)
+	return b.s.follow.Refresh(store.Live(ctx), b.P, force)
 }
 
 // Reindex rebuilds documents from the rows, every kind when none is named.
 func (b *Bound) Reindex(ctx context.Context, kinds []string) (map[string]int, error) {
-	ctx = store.WithView(ctx, bitemporal.Point{})
+	ctx = store.Live(ctx)
 	var own []string
 	for _, k := range kinds {
 		if !ofDocuments(k) {

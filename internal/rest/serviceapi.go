@@ -40,11 +40,11 @@ func (g *API) documentRows(c *call) (any, error) {
 	if limit <= 0 {
 		return []any{}, nil
 	}
-	docs, err := g.D.Docs.List(c.ctx, documents.Query{Order: documents.Newest, Limit: limit})
+	docs, err := g.d.Docs.List(c.ctx, documents.Query{Order: documents.Newest, Limit: limit})
 	if err != nil {
 		return nil, err
 	}
-	read, err := g.D.Extraction.Extracted(c.ctx)
+	read, err := g.d.Extraction.Extracted(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +73,7 @@ func (g *API) syncSource(c *call) (any, error) {
 	if err := c.decode(&in); err != nil {
 		return nil, err
 	}
-	src, err := g.D.G(c.ctx)
+	src, err := g.d.IngestIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +178,7 @@ func (w *wb) describeFact(it store.Row, id string) error {
 
 // calibrate answers POST /review/calibrate: the confidence calibrator refitted on the verdicts so far.
 func (g *API) calibrate(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -203,7 +203,7 @@ func (g *API) mergeOne(c *call) (any, error) {
 	if in.Source == "" || in.Target == "" {
 		return nil, status(http.StatusUnprocessableEntity, "source and target are required")
 	}
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +219,7 @@ func (g *API) retypeEntity(c *call) (any, error) {
 	if cls == "" {
 		return nil, status(http.StatusUnprocessableEntity, "class_id is required")
 	}
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -246,7 +246,7 @@ func (g *API) addRule(c *call) (any, error) {
 	if in.Kind == "" || in.Payload == nil {
 		return nil, status(http.StatusUnprocessableEntity, "kind and payload are required")
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -291,7 +291,7 @@ func (g *API) metricsRoute(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	use, err := g.D.LLM.Ledger.Totals(c.ctx)
+	use, err := g.d.LLM.Ledger.Totals(c.ctx)
 	if err != nil {
 		return nil, err
 	}

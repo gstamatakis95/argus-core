@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/align"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
@@ -25,7 +26,7 @@ func (g *API) alignRoutes() {
 
 // aligner is the aligner of the request's scope.
 func (g *API) aligner(c *call) (*align.Aligner, error) {
-	return g.D.Aligner.For(c.ctx, scoped(c.ctx))
+	return g.d.Aligner.For(c.ctx, scope.Of(c.ctx))
 }
 
 // alignView answers GET /ui/align.

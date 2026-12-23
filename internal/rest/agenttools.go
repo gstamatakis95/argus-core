@@ -32,6 +32,11 @@ var agentToolsJSON []byte
 
 var _ tool.Set = graphTools{}
 
+// Tools are the agent tools that answer with what the routes serve, for core.Domains.Views.
+func (g *API) Tools() tool.Set {
+	return graphTools{g}
+}
+
 // graphTools offers what the routes serve to agents.
 type graphTools struct{ g *API }
 
@@ -245,7 +250,7 @@ func (t graphTools) metrics(ctx context.Context, _ graphArgs) (any, error) {
 
 // sparql answers one question over the graph at the point.
 func (t graphTools) sparql(ctx context.Context, in graphArgs) (any, error) {
-	a, err := t.g.ask(ctx, in.Query, in.History)
+	a, err := t.g.d.SPARQL(ctx, in.Query, in.History)
 	if err != nil {
 		return nil, err
 	}

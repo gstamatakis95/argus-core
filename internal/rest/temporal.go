@@ -15,6 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -45,19 +46,19 @@ type vlog struct {
 
 // vlogOf binds the version logs to the request's scope.
 func (g *API) vlogOf(ctx context.Context) (*vlog, error) {
-	k, err := g.D.K(ctx)
+	k, err := g.d.KnowledgeIn(ctx)
 	if err != nil {
 		return nil, err
 	}
-	reg, err := g.D.Reg(ctx)
+	reg, err := g.d.RegistryIn(ctx)
 	if err != nil {
 		return nil, err
 	}
-	in, err := g.D.G(ctx)
+	in, err := g.d.IngestIn(ctx)
 	if err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(ctx)
+	r, err := g.d.ReviewIn(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -125,11 +126,6 @@ func viewPoint(c *call) bitemporal.Point {
 		return *p
 	}
 	return bitemporal.Point{}
-}
-
-// live is the request's context looking at now.
-func live(ctx context.Context) context.Context {
-	return store.WithView(ctx, bitemporal.Point{})
 }
 
 // axes answers GET /temporal/axes: the extent of both axes and the moments belief changed.
@@ -427,7 +423,7 @@ func (g *API) factValidity(c *call) (any, error) {
 	if err := c.decode(&in); err != nil {
 		return nil, err
 	}
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -445,7 +441,7 @@ func (g *API) entityValidity(c *call) (any, error) {
 	if err := c.decode(&in); err != nil {
 		return nil, err
 	}
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -512,7 +508,7 @@ func (c *call) bodyTimes(vs ...string) ([]string, error) {
 
 // duplicatesRoute answers GET /temporal/duplicates: groups of near-duplicate facts, survivor first.
 func (g *API) duplicatesRoute(c *call) (any, error) {
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -540,7 +536,7 @@ func (g *API) duplicatesRoute(c *call) (any, error) {
 
 // mergeDuplicatesRoute answers POST /temporal/duplicates/merge.
 func (g *API) mergeDuplicatesRoute(c *call) (any, error) {
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -563,7 +559,7 @@ type tlabels struct {
 
 // labelsOf reads the current entities and ontology.
 func (g *API) labelsOf(ctx context.Context) (*tlabels, error) {
-	k, err := g.D.K(ctx)
+	k, err := g.d.KnowledgeIn(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -571,11 +567,11 @@ func (g *API) labelsOf(ctx context.Context) (*tlabels, error) {
 	if err != nil {
 		return nil, err
 	}
-	reg, err := g.D.Reg(ctx)
+	reg, err := g.d.RegistryIn(ctx)
 	if err != nil {
 		return nil, err
 	}
-	o, err := reg.Ontology(live(ctx), "")
+	o, err := reg.Ontology(store.Live(ctx), "")
 	if err != nil {
 		return nil, err
 	}
@@ -687,4 +683,41 @@ func (l *tlabels) version(v store.Row, data bool) map[string]any {
 		out["data"] = v["data"]
 	}
 	return out
+}
+
+// exportHistory answers GET /temporal/export: the whole bitemporal knowledge base as Turtle, which is also valid TriG,
+// so both formats get the same text.
+func (g *API) exportHistory(c *call) (any, error) {
+	out, err := g.d.History(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &Raw{Media: "text/turtle", Body: out.Turtle()}, nil
+}
+
+// snapshotQuery answers GET /temporal/query: the statement a snapshot is read with, and one version as an example.
+func (g *API) snapshotQuery(c *call) (any, error) {
+	va, err := bitemporal.NormTime(c.q("valid_at", "2026-05-01"))
+	if err != nil {
+		return nil, status(http.StatusBadRequest, "%s", err.Error())
+	}
+	ta, err := bitemporal.NormTime(c.q("tx_at", "2026-06-05T00:00:00+00:00"))
+	if err != nil {
+		return nil, status(http.StatusBadRequest, "%s", err.Error())
+	}
+	k, err := g.d.KnowledgeIn(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	vs, err := k.Store().Range(c.ctx, store.Window{Kind: "assertions", Limit: 1})
+	if err != nil {
+		return nil, err
+	}
+	var example any
+	if len(vs) > 0 {
+		example = vs[0]
+	}
+	s := scope.Of(c.ctx)
+	return map[string]any{"query": k.Store().ExplainSnapshot("assertions", va, ta), "example_version": example,
+		"store": map[string]any{"engine": k.Store().DB().Engine(), "tenant": s.Tenant, "namespace": s.Namespace}}, nil
 }

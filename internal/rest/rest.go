@@ -1,8 +1,7 @@
-// The HTTP side: one handler for every REST path, a middleware that binds each request to its scope (the lab's rule:
-// default tenant, namespace from the argus_ns cookie, the x-argus-namespace header or ?ns=), its point in time
-// (valid_at, tx_at) and its settings overrides (the Argus-Settings header or a `settings` field in the JSON body), and
-// the shape of an error ({"detail": ...}).
-
+// Package rest serves the workbench over HTTP: one handler for every REST path, a middleware that binds each request to
+// its scope (the lab's rule: default tenant, namespace from the argus_ns cookie, the x-argus-namespace header or ?ns=),
+// its point in time (valid_at, tx_at) and its settings overrides (the Argus-Settings header or a `settings` field in
+// the JSON body), and the shape of an error ({"detail": ...}). What the routes answer with comes from internal/core.
 package rest
 
 import (
@@ -20,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/core"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -27,22 +27,30 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
-// API serves the REST paths of the workbench over the domains. Scope names the scope of a request, the lab's
-// rule (LabScope) when nil. Auth says who asks for their alerts, the lab's rules (whoIs) when nil,
-// and Authz what they may do besides the route, everything when nil. With an Auth the roles of the team do not count.
-type API struct {
-	D      *Domains
-	Static fs.FS
-	Token  string
-	Scope  func(r *http.Request) (scope.Scope, error)
-	Auth   access.Authenticator
-	Authz  access.Authorizer
-	mux    *http.ServeMux
+// Options are the choices of a host. The zero value of each is the lab's: no UI files, no token, the namespace the
+// browser chose, and the roles of the team as the only rule on who may do what.
+type Options struct {
+	Static  fs.FS                                      // the UI files (index.html, js/, ...), none when nil
+	Version string                                     // the version the UI reports
+	Token   string                                     // the bearer token the routes under /ui need, none when empty
+	Scope   func(r *http.Request) (scope.Scope, error) // the scope of a request, LabScope when nil
+	Auth    access.Authenticator                       // who asks. With one, the roles of the team do not count
+	Authz   access.Authorizer                          // what they may do besides the route, everything when nil
 }
 
-// New builds the REST API. Static holds the UI files (index.html, js/, ...), nil for none.
-func New(d *Domains, static fs.FS) *API {
-	g := &API{D: d, Static: static, mux: http.NewServeMux()}
+// API serves the REST paths of the workbench over the domains.
+type API struct {
+	Options
+	d   *core.Domains
+	mux *http.ServeMux
+}
+
+// New builds the REST API.
+func New(d *core.Domains, o Options) *API {
+	if o.Scope == nil {
+		o.Scope = LabScope
+	}
+	g := &API{Options: o, d: d, mux: http.NewServeMux()}
 	g.routes()
 	return g
 }
@@ -126,15 +134,11 @@ func refuse(w http.ResponseWriter, err error) {
 
 // bind returns the request's context with its scope, which is recorded as served.
 func (g *API) bind(r *http.Request) (context.Context, error) {
-	of := g.Scope
-	if of == nil {
-		of = LabScope
-	}
-	s, err := of(r)
+	s, err := g.Scope(r)
 	if err != nil {
 		return nil, err
 	}
-	if err := g.D.Search.Touch(r.Context(), s); err != nil {
+	if err := g.d.Search.Touch(r.Context(), s); err != nil {
 		return nil, err
 	}
 	return scope.With(r.Context(), s), nil

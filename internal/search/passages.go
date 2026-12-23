@@ -91,7 +91,7 @@ func searchAt(ctx context.Context, r docs.Reader, q documents.SearchQuery, at bi
 	if at.IsNow() || at.TxAt != "" {
 		return nil, nil
 	}
-	got, err = r.Search(store.WithView(ctx, bitemporal.Point{}), q)
+	got, err = r.Search(store.Live(ctx), q)
 	if errors.Is(err, documents.ErrUnsupported) {
 		return nil, nil
 	}
@@ -141,7 +141,7 @@ func titles(ctx context.Context, r docs.Reader, ids []string) (map[string]docume
 	}
 	got, err := r.List(ctx, documents.Query{IDs: ids})
 	if errors.Is(err, documents.ErrUnsupported) {
-		got, err = r.List(store.WithView(ctx, bitemporal.Point{}), documents.Query{IDs: ids})
+		got, err = r.List(store.Live(ctx), documents.Query{IDs: ids})
 	}
 	if err != nil {
 		return nil, err

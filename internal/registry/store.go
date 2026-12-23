@@ -95,7 +95,7 @@ func (s *Store) Ontology(ctx context.Context, version string) (*Ontology, error)
 		vnow = bitemporal.Today()
 	}
 	vnow = instant(vnow)
-	st, err := s.stateOf(store.WithView(ctx, bitemporal.Point{}), version, p.TxAt, vnow)
+	st, err := s.stateOf(store.Live(ctx), version, p.TxAt, vnow)
 	if err != nil {
 		return nil, err
 	}

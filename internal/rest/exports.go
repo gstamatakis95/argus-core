@@ -144,7 +144,7 @@ func glossaryRows(terms []*term) []termRow {
 
 // glossaryMarkdown is the glossary as a Markdown document.
 func (g *API) glossaryMarkdown(c *call, terms []*term) (any, error) {
-	reg, err := g.D.Reg(c.ctx)
+	reg, err := g.d.RegistryIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}

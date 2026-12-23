@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/alerts"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/ports/access"
@@ -53,7 +54,7 @@ func (g *API) principal(r *http.Request) (access.Principal, error) {
 	if err != nil {
 		return p, status(http.StatusUnauthorized, "%s", err.Error())
 	}
-	if p.Tenant != "" && p.Tenant != scoped(r.Context()).Tenant {
+	if p.Tenant != "" && p.Tenant != scope.Of(r.Context()).Tenant {
 		return p, status(http.StatusForbidden, "tenant is not the caller's")
 	}
 	return p, nil

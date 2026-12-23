@@ -11,9 +11,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
-	"github.com/gstamatakis95/argus-core/internal/search"
-
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -21,7 +18,9 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/internal/search"
 )
 
 // entityQuery filters the entity list.
@@ -574,7 +573,7 @@ func (g *API) mergeMany(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -601,7 +600,7 @@ func (g *API) retypeMany(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}

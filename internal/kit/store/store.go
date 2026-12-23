@@ -185,6 +185,11 @@ func WithView(ctx context.Context, p bitemporal.Point) context.Context {
 	return context.WithValue(ctx, viewKey{}, &view{point: p, logs: map[logKey]readLog{}})
 }
 
+// Live returns a context in which reads see what holds and is known now, whatever point it viewed before.
+func Live(ctx context.Context) context.Context {
+	return WithView(ctx, bitemporal.Point{})
+}
+
 // ViewOf returns the point a context looks at, or nil for now.
 func ViewOf(ctx context.Context) *bitemporal.Point {
 	if v := viewOf(ctx); v != nil {

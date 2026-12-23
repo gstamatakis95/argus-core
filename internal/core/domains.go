@@ -1,7 +1,7 @@
-// Package rest serves the workbench: the REST paths and JSON of the Python lab (contracts/ui-api.openapi.json),
-// answered in process by the Go domains, the static UI, one scope per namespace and the namespace's settings. This
-// file opens every domain over one database and wires their ports to each other.
-package rest
+// Package core is every domain in one process: it opens them over one database, wires their ports to each other, and
+// holds what needs more than one of them, such as the jobs, the agent tools, the graph as RDF and the clones of a
+// namespace. It knows no HTTP routes. internal/rest and package server put it on the network.
+package core
 
 import (
 	"context"
@@ -25,6 +25,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/kit/tool"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/knowledge/ontoview"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway"
@@ -78,6 +79,7 @@ type Domains struct {
 	followers  *followers // take what a save started
 	LLM        *llmgateway.Domain
 	Gen        port.Generator
+	Views      tool.Set // the agent tools that answer with what the workbench shows, none when nil
 }
 
 // Close closes every database pool.

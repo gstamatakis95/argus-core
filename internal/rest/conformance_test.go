@@ -20,6 +20,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gstamatakis95/argus-core/internal/core"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/offline"
 )
@@ -124,14 +125,16 @@ func newServer(t *testing.T) *httptest.Server {
 }
 
 // serve opens the domains on a fresh database and serves the REST API over them.
-func serve(t *testing.T) (*Domains, *httptest.Server) {
+func serve(t *testing.T) (*core.Domains, *httptest.Server) {
 	t.Helper()
 	offline.Models(t)
-	d, err := Open(context.Background(), Options{URL: dbtest.Database(t), Blobs: nil})
+	d, err := core.Open(context.Background(), core.Options{URL: dbtest.Database(t), Blobs: nil})
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(New(d, nil))
+	api := New(d, Options{})
+	d.Views = api.Tools()
+	srv := httptest.NewServer(api)
 	t.Cleanup(func() {
 		srv.Close()
 		d.Close()

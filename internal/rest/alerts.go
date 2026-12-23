@@ -12,6 +12,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
@@ -33,7 +34,7 @@ func (g *API) alertRoutes() {
 
 // alertsOf is the alerts domain of the request's scope.
 func (g *API) alertsOf(c *call) (*alerts.Alerts, error) {
-	return g.D.Alerts.For(c.ctx, scoped(c.ctx))
+	return g.d.Alerts.For(c.ctx, scope.Of(c.ctx))
 }
 
 // alertErr maps the alerts domain's refusals to 403, the rest go through classify.

@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/core"
+	"github.com/gstamatakis95/argus-core/internal/demo"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -31,7 +33,7 @@ import (
 // cloneLab is a gateway over a fresh database.
 type cloneLab struct {
 	t   *testing.T
-	d   *Domains
+	d   *core.Domains
 	url string
 }
 
@@ -40,17 +42,18 @@ func newLab(t *testing.T) *cloneLab {
 	t.Helper()
 	ctx := context.Background()
 	offline.Models(t)
-	d, err := Open(ctx, Options{URL: dbtest.Database(t)})
+	d, err := core.Open(ctx, core.Options{URL: dbtest.Database(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(d.Close)
-	if err := d.Demo(scope.With(ctx, scope.Default), DemoOptions{
-		GoldDir: "../../benchmarks/gold", Domain: "saas_support",
-		Alerts: true}); err != nil {
+	if err := demo.Seed(scope.With(ctx, scope.Default), d, demo.Options{GoldDir: "../../benchmarks/gold",
+		Domain: "saas_support", Alerts: true}); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(New(d, nil))
+	api := New(d, Options{})
+	d.Views = api.Tools()
+	srv := httptest.NewServer(api)
 	t.Cleanup(srv.Close)
 	return &cloneLab{t: t, d: d, url: srv.URL}
 }
@@ -345,30 +348,41 @@ func cloneLeavesTheStaleBehind(t *testing.T, l *cloneLab) {
 	}
 }
 
+// documents are the ids of the documents that a scope knew at a moment.
+func (l *cloneLab) documents(s scope.Scope, at string) (map[string]bool, error) {
+	ctx := store.WithView(scope.With(context.Background(), s), bitemporal.Point{TxAt: at})
+	docs, err := l.d.Docs.List(ctx, documents.Query{})
+	ids := map[string]bool{}
+	for _, d := range docs {
+		ids[d.ID] = true
+	}
+	return ids, err
+}
+
 // cloneByLayer clones the knowledge without the documents, and then the documents, and checks that the ids meet.
 func cloneByLayer(t *testing.T, l *cloneLab) {
 	ctx := context.Background()
 	to := scope.Scope{Tenant: scope.DefaultTenant, Namespace: "layered"}
-	documents, knowledge := l.d.Namespaces.Layers[0], l.d.Namespaces.Layers[1]
+	lower, upper := l.d.Namespaces.Layers[0], l.d.Namespaces.Layers[1]
 	at := tick()
-	if _, err := knowledge.Clone(ctx, scope.Default, to, at); err != nil {
+	if _, err := upper.Clone(ctx, scope.Default, to, at); err != nil {
 		t.Fatal(err)
 	}
-	known, err := l.d.knownDocs(ctx, to, at)
+	known, err := l.documents(to, at)
 	if err != nil || len(known) != 0 {
 		t.Fatalf("cloning the knowledge brought %d documents, %v", len(known), err)
 	}
 	if got, want := l.facts("layered"), l.facts("default"); got != want {
 		t.Errorf("%v facts, the source has %v", got, want)
 	}
-	if _, err := documents.Clone(ctx, scope.Default, to, at); err != nil {
+	if _, err := lower.Clone(ctx, scope.Default, to, at); err != nil {
 		t.Fatal(err)
 	}
-	source, err := l.d.knownDocs(ctx, scope.Default, at)
+	source, err := l.documents(scope.Default, at)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if known, err = l.d.knownDocs(ctx, to, at); err != nil || !maps.Equal(known, source) {
+	if known, err = l.documents(to, at); err != nil || !maps.Equal(known, source) {
 		t.Errorf("%d documents, the source has %d, %v", len(known), len(source), err)
 	}
 }

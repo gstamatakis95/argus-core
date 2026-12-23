@@ -31,7 +31,7 @@ func (g *API) migrate(ctx context.Context, ops []registry.Op, reviewer string) (
 	if len(ops) == 0 {
 		return out, nil
 	}
-	reg, err := g.D.Reg(ctx)
+	reg, err := g.d.RegistryIn(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +39,7 @@ func (g *API) migrate(ctx context.Context, ops []registry.Op, reviewer string) (
 	if err != nil {
 		return nil, err
 	}
-	k, err := g.D.K(ctx)
+	k, err := g.d.KnowledgeIn(ctx)
 	if err != nil {
 		return nil, err
 	}

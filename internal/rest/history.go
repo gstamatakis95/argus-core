@@ -13,13 +13,12 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
-	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
-
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
 )
@@ -362,7 +361,7 @@ func payloadText(p map[string]any) string {
 
 // uiVersions answers GET /ui/versions: every version with its change set, newest first.
 func (g *API) uiVersions(c *call) (any, error) {
-	reg, err := g.D.Reg(c.ctx)
+	reg, err := g.d.RegistryIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}

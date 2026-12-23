@@ -1,6 +1,6 @@
 // The rules of the demo: one that is live and has run for what the graph holds, and a draft to try.
 
-package rest
+package demo
 
 import (
 	"context"
@@ -8,12 +8,13 @@ import (
 	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/flow"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/rules"
 )
 
-// demoRules writes two rules on the property that leads from most things to another, when the graph has one.
-func (d *Domains) demoRules(ctx context.Context, log func(string, ...any)) error {
-	r, err := d.Rules.For(ctx, scoped(ctx))
+// rules writes two rules on the property that leads from most things to another, when the graph has one.
+func (d seeder) rules(ctx context.Context) error {
+	r, err := d.Rules.For(ctx, scope.Of(ctx))
 	if err != nil {
 		return err
 	}
@@ -46,6 +47,6 @@ func (d *Domains) demoRules(ctx context.Context, log func(string, ...any)) error
 		}
 	}
 	_, n, err := r.Publish(ctx, "demo", note.Name, rules.Publishing{Now: true})
-	log("rules: 2, one of them live, started %d times", n)
+	d.o.Log("rules: 2, one of them live, started %d times", n)
 	return err
 }

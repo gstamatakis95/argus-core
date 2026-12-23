@@ -51,7 +51,7 @@ var overrides = map[string]bool{
 func TestWhoMayOverrideSettings(t *testing.T) {
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
-	g := New(d, nil)
+	g := New(d, Options{})
 	g.Auth, g.Authz = host{}, manages{}
 	srv.Config.Handler = g
 	for settings, needs := range overrides {
@@ -64,7 +64,7 @@ func TestWhoMayOverrideSettings(t *testing.T) {
 	}
 	tokens, _, _ := loaded(t).crewOf(&l)
 	t.Setenv("ARGUS_ACCESS", "members")
-	l.srv.Config.Handler = New(l.d, nil)
+	l.srv.Config.Handler = New(l.d, Options{})
 	loose := `{"llm":{"off":false}}`
 	l.want(l.override(tokens["Vera"], loose) == http.StatusForbidden, "a viewer of the team")
 	l.want(l.override(tokens["Ada"], loose) == http.StatusOK, "an admin of the team")
@@ -80,7 +80,7 @@ func (l client) crewOf(at *client) (map[string]string, string, string) {
 func TestARoleOfTheTeamDoesNotBindAHostsPerson(t *testing.T) {
 	l := loaded(t)
 	l.crew()
-	g := New(l.d, nil)
+	g := New(l.d, Options{})
 	g.Auth = host{}
 	l.srv.Config.Handler = g
 	req, err := http.NewRequest("POST", l.srv.URL+"/ui/team/members",
@@ -99,7 +99,7 @@ func TestARoleOfTheTeamDoesNotBindAHostsPerson(t *testing.T) {
 func TestARoleOfTheTeamBindsWhomAMachineNames(t *testing.T) {
 	l := loaded(t)
 	l.crew()
-	g := New(l.d, nil)
+	g := New(l.d, Options{})
 	g.Auth, g.Authz = host{}, manages{}
 	l.srv.Config.Handler = g
 	for actor, want := range map[string]int{"Vera": http.StatusForbidden, "Ada": http.StatusCreated} {

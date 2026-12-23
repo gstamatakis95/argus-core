@@ -59,6 +59,8 @@ linters:
               desc: the document layer works without any knowledge or model, a change there is followed from above
             - pkg: github.com/gstamatakis95/argus-core/internal/llmgateway
               desc: the document layer works without any knowledge or model, a change there is followed from above
+            - pkg: github.com/gstamatakis95/argus-core/internal/core
+              desc: the document layer works without any knowledge or model, a change there is followed from above
             - pkg: github.com/gstamatakis95/argus-core/internal/rest
               desc: the document layer works without any knowledge or model, a change there is followed from above
             - pkg: github.com/gstamatakis95/argus-core/ports/llmgateway
@@ -71,6 +73,27 @@ linters:
           deny:
             - pkg: github.com/gstamatakis95/argus-core/internal/ingest
               desc: documents are read through ports/documents, so that another store can take the place of this one
+            - pkg: github.com/gstamatakis95/argus-core/internal/core
+              desc: a domain does not know the process it runs in, internal/core opens it and gives it its ports
+            - pkg: github.com/gstamatakis95/argus-core/internal/rest
+              desc: a domain does not know the process it runs in, internal/core opens it and gives it its ports
+        core-layer:
+          list-mode: lax
+          files:
+            - "**/internal/core/*.go"
+          deny:
+            - pkg: github.com/gstamatakis95/argus-core/internal/rest
+              desc: internal/core knows no routes, internal/rest and server put it on the network
+            - pkg: github.com/gstamatakis95/argus-core/internal/demo
+              desc: sample data goes in from outside
+        no-benchmarks:
+          list-mode: lax
+          files:
+            - "!**/internal/demo/*.go"
+            - "**/{cmd,server,ports,internal,workbench}/**/*.go"
+          deny:
+            - pkg: github.com/gstamatakis95/argus-core/benchmarks
+              desc: only internal/demo reads the data of the benchmarks
         rules-layer:
           list-mode: lax
           files:
@@ -79,27 +102,29 @@ linters:
             - "**/internal/kit/flow/*.go"
           deny:
             - pkg: github.com/gstamatakis95/argus-core/internal/knowledge
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/rest joins them
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
             - pkg: github.com/gstamatakis95/argus-core/internal/extraction
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/rest joins them
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
             - pkg: github.com/gstamatakis95/argus-core/internal/registry
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/rest joins them
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
             - pkg: github.com/gstamatakis95/argus-core/internal/review
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/rest joins them
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
             - pkg: github.com/gstamatakis95/argus-core/internal/search
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/rest joins them
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
             - pkg: github.com/gstamatakis95/argus-core/internal/ask
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/rest joins them
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
             - pkg: github.com/gstamatakis95/argus-core/internal/alerts
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/rest joins them
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
             - pkg: github.com/gstamatakis95/argus-core/internal/align
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/rest joins them
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
             - pkg: github.com/gstamatakis95/argus-core/internal/reasoner
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/rest joins them
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
             - pkg: github.com/gstamatakis95/argus-core/internal/llmgateway
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/rest joins them
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
+            - pkg: github.com/gstamatakis95/argus-core/internal/core
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
             - pkg: github.com/gstamatakis95/argus-core/internal/rest
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/rest joins them
+              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
     cyclop:
       max-complexity: 15
     gocyclo:

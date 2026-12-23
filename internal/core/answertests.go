@@ -1,7 +1,7 @@
 // The answer tests over the other domains: questions are asked the way the Ask screen asks them, queries run over the
 // same graph as POST /temporal/sparql, and answers are graded through the LLM Gateway.
 
-package rest
+package core
 
 import (
 	"context"
@@ -32,8 +32,7 @@ func (d *Domains) openAnswerTests(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
-	g := &API{D: d}
-	d.Tests = &answertests.Service{Home: st, Jobs: d.Jobs, Answerer: testAnswerer{g}, Querier: testQuerier{g},
+	d.Tests = &answertests.Service{Home: st, Jobs: d.Jobs, Answerer: testAnswerer{d}, Querier: testQuerier{d},
 		Grader: answertests.ModelGrader{Gen: d.Gen, Ready: func(ctx context.Context) bool {
 			return kset.LLMOn(ctx, answertests.Step)
 		}}}
@@ -45,11 +44,7 @@ func (d *Domains) openAnswerTests(ctx context.Context, o Options) error {
 // here calls something with the scope of the context, or with the default one.
 func here(do func(context.Context, scope.Scope, []string) error) func(context.Context, []string) error {
 	return func(ctx context.Context, ids []string) error {
-		sc, ok := scope.From(ctx)
-		if !ok {
-			sc = scope.Default
-		}
-		return do(ctx, sc, ids)
+		return do(ctx, scope.Of(ctx), ids)
 	}
 }
 
@@ -62,11 +57,11 @@ func (d *Domains) testQuestion(ctx context.Context, j jobs.Job) (json.RawMessage
 }
 
 // testAnswerer asks through the domain of the Ask screen.
-type testAnswerer struct{ g *API }
+type testAnswerer struct{ d *Domains }
 
 // Answer asks a question at its point in time.
 func (t testAnswerer) Answer(ctx context.Context, q answertests.Asked) (*answertests.Reply, error) {
-	a, err := t.g.asker(ctx)
+	a, err := t.d.Asker(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +70,7 @@ func (t testAnswerer) Answer(ctx context.Context, q answertests.Asked) (*answert
 	if q.UseModel {
 		req.Mode = "model"
 	}
-	out, err := a.Ask(live(ctx), req)
+	out, err := a.Ask(store.Live(ctx), req)
 	if errors.Is(err, ask.ErrInvalid) || errors.Is(err, search.ErrInvalid) {
 		return nil, unaskable(ask.Message(err))
 	}
@@ -125,7 +120,7 @@ func replyOf(a *ask.Answer) *answertests.Reply {
 }
 
 // testQuerier runs queries over the graph at a point in time.
-type testQuerier struct{ g *API }
+type testQuerier struct{ d *Domains }
 
 // Rows runs a query and returns its distinct rows as text, sorted.
 func (t testQuerier) Rows(ctx context.Context, query, asOf, knownAt string) ([]string, error) {
@@ -133,7 +128,7 @@ func (t testQuerier) Rows(ctx context.Context, query, asOf, knownAt string) ([]s
 	if err != nil {
 		return nil, unaskable(err.Error())
 	}
-	a, err := t.g.ask(store.WithView(ctx, at), query, false)
+	a, err := t.d.SPARQL(store.WithView(ctx, at), query, false)
 	if errors.Is(err, sparql.ErrInvalid) {
 		return nil, unaskable(sparql.Message(err, 300))
 	}

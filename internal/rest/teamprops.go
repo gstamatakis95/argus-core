@@ -10,12 +10,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
-
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
 )
@@ -62,7 +61,7 @@ func proposalList(c *call, r *review.Review, state string) ([]map[string]any, er
 
 // proposals answers GET /ui/team/proposals.
 func (g *API) proposals(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -235,7 +234,7 @@ func (g *API) propose(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -297,7 +296,7 @@ func (g *API) vote(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -320,7 +319,7 @@ func (g *API) decideProposal(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}

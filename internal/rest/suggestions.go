@@ -21,7 +21,7 @@ func (g *API) suggestions(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +42,7 @@ func (g *API) decideSuggestion(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}

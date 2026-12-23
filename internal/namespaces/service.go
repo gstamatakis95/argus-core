@@ -178,7 +178,7 @@ func (s *Service) change(ctx context.Context, tenant, by string, fn func(ctx con
 	if err != nil {
 		return err
 	}
-	ctx = st.Acting(store.WithView(ctx, bitemporal.Point{}), "human", by, "namespaces", false)
+	ctx = st.Acting(store.Live(ctx), "human", by, "namespaces", false)
 	return st.Settled(ctx, func(ctx context.Context) error {
 		all, err := read(ctx, st)
 		if err != nil {
@@ -197,7 +197,7 @@ func (s *Service) List(ctx context.Context, tenant string) ([]Namespace, error) 
 	if err != nil {
 		return nil, err
 	}
-	all, err := read(store.WithView(ctx, bitemporal.Point{}), st)
+	all, err := read(store.Live(ctx), st)
 	if err != nil {
 		return nil, err
 	}
@@ -282,7 +282,7 @@ func (s *Service) Clone(ctx context.Context, from scope.Scope, targets []Target,
 	if len(targets) == 0 || len(targets) > MaxTargets {
 		return nil, refuse(ErrInvalid, "name 1 to %d new namespaces", MaxTargets)
 	}
-	ctx = store.WithView(ctx, bitemporal.Point{})
+	ctx = store.Live(ctx)
 	first, err := s.first(ctx, from)
 	if err != nil {
 		return nil, err

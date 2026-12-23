@@ -66,7 +66,7 @@ func (d *describer) of(kind, id string) (string, string, error) {
 	if kind != "document" {
 		return d.f(kind, id)
 	}
-	docs, err := d.g.D.Docs.Documents(d.c.ctx, []string{id})
+	docs, err := d.g.d.Docs.Documents(d.c.ctx, []string{id})
 	if doc, ok := docs[id]; ok {
 		return doc.Name(), "#/sources/" + id, err
 	}
@@ -83,7 +83,7 @@ func (g *API) addMember(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +101,7 @@ func (g *API) patchMember(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +123,7 @@ func (g *API) patchMember(c *call) (any, error) {
 
 // rotateToken answers POST /ui/team/members/{id}/token.
 func (g *API) rotateToken(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -229,7 +229,7 @@ func discussionsIn(threads []*discussion, state, who, actor string) *discussionP
 
 // discussionsRoute answers GET /ui/team/discussions.
 func (g *API) discussionsRoute(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -239,7 +239,7 @@ func (g *API) discussionsRoute(c *call) (any, error) {
 // inbox answers GET /ui/team/inbox: notifications, assigned work, owned classes with what is left to check in
 // them, the actor's open discussions and the open proposals the actor may decide or wrote.
 func (g *API) inbox(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -397,7 +397,7 @@ func (g *API) teamQueue(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -453,7 +453,7 @@ func workItemOf(it *review.QueueItem) workItem {
 
 // quality answers GET /ui/team/quality.
 func (g *API) quality(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -462,7 +462,7 @@ func (g *API) quality(c *call) (any, error) {
 
 // views answers GET /ui/team/views.
 func (g *API) views(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -488,7 +488,7 @@ func (g *API) saveView(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -501,7 +501,7 @@ func (g *API) saveView(c *call) (any, error) {
 
 // deleteView answers DELETE /ui/team/views/{id}.
 func (g *API) deleteView(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -768,11 +768,11 @@ func (g *API) weekCounts(c *call, r *review.Review) (map[string]int, map[string]
 
 // actions are (person, day) for every correction since then: the op logs and the status marks that leave no op.
 func (g *API) actions(c *call, r *review.Review, since string) ([][2]string, error) {
-	reg, err := g.D.Reg(c.ctx)
+	reg, err := g.d.RegistryIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}

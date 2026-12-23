@@ -96,7 +96,7 @@ func (g *API) curatorRoute(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	reg, err := g.D.Reg(c.ctx)
+	reg, err := g.d.RegistryIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -229,7 +229,7 @@ func takeDraft(ctx context.Context, reg *registry.Store, id string) ([]store.Row
 
 // curatorApply answers POST /curator/{id}/apply: the draft's ops apply as a person's edits.
 func (g *API) curatorApply(c *call) (any, error) {
-	reg, err := g.D.Reg(c.ctx)
+	reg, err := g.d.RegistryIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}

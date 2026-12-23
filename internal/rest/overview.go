@@ -113,7 +113,7 @@ func (w *wb) metrics() (map[string]any, error) {
 
 // counts are the row counts of the overview.
 func (w *wb) counts(byStatus *counter) (map[string]any, error) {
-	docs, err := w.g.D.Docs.Count(w.ctx, documents.Query{})
+	docs, err := w.g.d.Docs.Count(w.ctx, documents.Query{})
 	if err != nil {
 		return nil, err
 	}

@@ -129,7 +129,7 @@ func mayOverride(ctx context.Context, o *settingsv1.Settings) error {
 	if o == nil || settings.Harmless(o) {
 		return nil
 	}
-	s := current(ctx)
+	s := scope.Of(ctx)
 	ok, _, err := access.May(ctx, access.SettingsManage, access.Resource{Tenant: s.Tenant, Namespace: s.Namespace})
 	if err != nil {
 		return err
@@ -197,7 +197,7 @@ func (i *Interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 
 // enter settles the scope a unary request names and binds it to the context.
 func (i *Interceptor) enter(ctx context.Context, req connect.AnyRequest) (context.Context, error) {
-	s, err := i.settle(ctx, req.Spec().Procedure, req.Any(), current(ctx))
+	s, err := i.settle(ctx, req.Spec().Procedure, req.Any(), scope.Of(ctx))
 	return scope.With(ctx, s), err
 }
 
@@ -218,7 +218,7 @@ func (i *Interceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) co
 		ctx, err := i.admit(ctx, conn.Spec().Procedure, conn.RequestHeader())
 		if err == nil {
 			err = next(ctx, checkedConn{conn, func(msg any) error {
-				_, err := i.settle(ctx, conn.Spec().Procedure, msg, current(ctx))
+				_, err := i.settle(ctx, conn.Spec().Procedure, msg, scope.Of(ctx))
 				return err
 			}})
 		}

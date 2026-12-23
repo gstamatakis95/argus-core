@@ -89,3 +89,11 @@ func From(ctx context.Context) (Scope, bool) {
 	s, ok := ctx.Value(ctxKey{}).(Scope)
 	return s, ok
 }
+
+// Of is the caller's scope, or the default one when the context carries none.
+func Of(ctx context.Context) Scope {
+	if s, ok := From(ctx); ok {
+		return s
+	}
+	return Default
+}

@@ -16,7 +16,7 @@ func TestDecidingIsOpen(t *testing.T) {
 	l := loaded(t)
 	l.team()
 	ctx := context.Background()
-	rv, err := l.d.R(ctx)
+	rv, err := l.d.ReviewIn(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

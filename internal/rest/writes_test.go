@@ -22,7 +22,7 @@ import (
 // wb loads the workbench of the default scope.
 func (l client) wb() *wb {
 	l.t.Helper()
-	w, err := New(l.d, nil).load(scope.With(context.Background(), scope.Default))
+	w, err := New(l.d, Options{}).load(scope.With(context.Background(), scope.Default))
 	if err != nil {
 		l.t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func TestDraftsApplyOnce(t *testing.T) {
 func TestFailedCorrectionsLandOnTheirOp(t *testing.T) {
 	l, _ := seats(t)
 	ctx := context.Background()
-	reg, err := l.d.Reg(ctx)
+	reg, err := l.d.RegistryIn(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,22 +267,6 @@ func TestCompareNamesWhoChangedWhat(t *testing.T) {
 		{v[1], v[2], "map[bob:1]"}, {"0.0.0", v[0], "map[zed:1]"}, {v[2], v[0], "map[]"}, {v[0], "0.0.0", "map[]"}} {
 		out := l.obj("GET", "/ui/team/compare", map[string]string{"frm": c.from, "to": c.to}, nil)
 		l.want(fmt.Sprint(out["people"]) == c.want, "%s to %s: %v, want %s", c.from, c.to, out["people"], c.want)
-	}
-}
-
-// TestLearnFromTwice queues the reading of one document twice.
-func TestLearnFromTwice(t *testing.T) {
-	t.Setenv("ARGUS_READ_NEW", "all")
-	l, _ := seats(t)
-	raw := l.do(201, "POST", "/documents", nil, map[string]any{"format": "transcript_text",
-		"content": calls["call-1"], "ref": "call-1"})
-	id, ctx := idRe.FindString(string(raw)), scope.With(context.Background(), scope.Default)
-	for range 2 {
-		ps, err := l.d.Extraction.Progress(ctx, []string{id})
-		l.want(err == nil && ps[id].Unread(), "the document is %v %v", ps[id], err)
-		if err := l.d.learnFrom(ctx, id, ""); err != nil {
-			t.Error(err)
-		}
 	}
 }
 

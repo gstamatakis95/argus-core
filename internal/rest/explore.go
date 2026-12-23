@@ -7,14 +7,15 @@ import (
 	"context"
 	"sort"
 
-	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
-
+	"github.com/gstamatakis95/argus-core/internal/core"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/internal/search"
@@ -42,23 +43,23 @@ type wb struct {
 func (g *API) load(ctx context.Context) (*wb, error) {
 	w := &wb{ctx: ctx, g: g}
 	var err error
-	if w.k, err = g.D.K(ctx); err != nil {
+	if w.k, err = g.d.KnowledgeIn(ctx); err != nil {
 		return nil, err
 	}
-	if w.r, err = g.D.R(ctx); err != nil {
+	if w.r, err = g.d.ReviewIn(ctx); err != nil {
 		return nil, err
 	}
-	if w.in, err = g.D.G(ctx); err != nil {
+	if w.in, err = g.d.IngestIn(ctx); err != nil {
 		return nil, err
 	}
-	if w.reg, err = g.D.Reg(ctx); err != nil {
+	if w.reg, err = g.d.RegistryIn(ctx); err != nil {
 		return nil, err
 	}
 	if w.o, err = w.reg.Ontology(ctx, ""); err != nil {
 		return nil, err
 	}
-	w.x = &search.Explorer{K: w.k.Store(), Review: w.r, Docs: g.D.Docs,
-		Registry: fixedSchema{SchemaOf(w.o)}}
+	w.x = &search.Explorer{K: w.k.Store(), Review: w.r, Docs: g.d.Docs,
+		Registry: fixedSchema{core.SchemaOf(w.o)}}
 	if w.c, err = w.x.Load(ctx); err != nil {
 		return nil, err
 	}
@@ -93,7 +94,7 @@ func (w *wb) regRows(t *store.Table, where expr.Expr, order ...expr.Order) ([]st
 
 // docs reads every document row by id.
 func (w *wb) docs() (map[string]store.Row, error) {
-	all, err := w.g.D.Docs.List(w.ctx, documents.Query{})
+	all, err := w.g.d.Docs.List(w.ctx, documents.Query{})
 	if err != nil {
 		return nil, err
 	}
@@ -255,7 +256,7 @@ func anyList(xs []string) []any {
 
 // unmapped reads what population could not map in a document.
 func (g *API) unmapped(ctx context.Context, docID string) ([]store.Row, error) {
-	st, err := g.D.Extraction.St.For(ctx, scoped(ctx))
+	st, err := g.d.Extraction.St.For(ctx, scope.Of(ctx))
 	if err != nil {
 		return nil, err
 	}

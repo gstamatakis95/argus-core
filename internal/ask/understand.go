@@ -15,14 +15,12 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
-
-	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 	"github.com/gstamatakis95/argus-core/internal/search"
 )
 
@@ -54,7 +52,7 @@ var propStop = map[string]bool{"to": true, "of": true, "by": true, "in": true, "
 func newLexicon(ctx context.Context, k *store.Store, o *search.Schema) (*lexicon, error) {
 	q := store.Query{Where: expr.Eq("status", "active"),
 		Order: []expr.Order{expr.Asc("created_at"), expr.Asc("id")}}
-	rows, err := k.Rows(store.WithView(ctx, bitemporal.Point{}), knowledge.Entities, q)
+	rows, err := k.Rows(store.Live(ctx), knowledge.Entities, q)
 	if err != nil {
 		return nil, err
 	}

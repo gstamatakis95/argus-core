@@ -44,7 +44,7 @@ func accessMode() string {
 
 // me answers GET /ui/team/me.
 func (g *API) me(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +124,7 @@ func (g *API) pulse(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +174,7 @@ func (g *API) here(c *call, r *review.Review, actor string) ([]map[string]any, e
 
 // stamp changes whenever the log, the feed, the discussions or the tags change.
 func (g *API) stamp(c *call, r *review.Review) (string, error) {
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return "", err
 	}
@@ -201,11 +201,11 @@ func (g *API) stamp(c *call, r *review.Review) (string, error) {
 
 // members answers GET /ui/team/members.
 func (g *API) members(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
-	reg, err := g.D.Reg(c.ctx)
+	reg, err := g.d.RegistryIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -289,11 +289,11 @@ func (g *API) marks(c *call) (any, error) {
 
 // marksOf reads the marks by item. An item without one has no entry.
 func (g *API) marksOf(c *call) (map[string]*mark, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
-	reg, err := g.D.Reg(c.ctx)
+	reg, err := g.d.RegistryIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -338,7 +338,7 @@ func (g *API) marksOf(c *call) (map[string]*mark, error) {
 
 // threads answers GET /ui/team/comments.
 func (g *API) threads(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -387,7 +387,7 @@ func (g *API) comment(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -407,7 +407,7 @@ func (g *API) resolve(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -427,7 +427,7 @@ func (g *API) assign(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -452,7 +452,7 @@ func (g *API) assign(c *call) (any, error) {
 
 // finish answers POST /ui/team/assign/{id}/done.
 func (g *API) finish(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -469,7 +469,7 @@ func (g *API) owner(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -495,7 +495,7 @@ func (g *API) read(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}

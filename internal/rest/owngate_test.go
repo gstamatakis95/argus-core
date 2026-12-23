@@ -94,7 +94,7 @@ func (l client) reachesOwn(token, entity string) {
 func (l client) crew() (map[string]string, string, string) {
 	l.t.Helper()
 	ctx := context.Background()
-	rv, err := l.d.R(ctx)
+	rv, err := l.d.ReviewIn(ctx)
 	if err != nil {
 		l.t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestAMemberReachesTheirOwnAlerts(t *testing.T) {
 		l := loaded(t)
 		tokens, entity, watch := l.crew()
 		t.Setenv("ARGUS_ACCESS", "members")
-		g := New(l.d, nil)
+		g := New(l.d, Options{})
 		g.Token = service
 		l.srv.Config.Handler = g
 		l.refusesOthers(tokens["Ann"], entity, watch)
@@ -156,7 +156,7 @@ func (host) Authenticate(_ context.Context, h http.Header) (access.Principal, er
 func TestAHostNamesThePerson(t *testing.T) {
 	l := loaded(t)
 	_, entity, watch := l.crew()
-	g := New(l.d, nil)
+	g := New(l.d, Options{})
 	g.Auth = host{}
 	l.srv.Config.Handler = g
 	l.refusesOthers("Ann", entity, watch)
@@ -180,7 +180,7 @@ func TestAPersonOfAnotherTenant(t *testing.T) {
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
 	l.team()
-	g := New(d, nil)
+	g := New(d, Options{})
 	g.Auth = elsewhere{}
 	srv.Config.Handler = g
 	code, out := l.as("Vera", "GET", "/ui/team/alerts", "")
@@ -192,7 +192,7 @@ func TestAPersonOfAnotherTenant(t *testing.T) {
 func TestNamesThatDifferByADot(t *testing.T) {
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
-	rv, err := d.R(context.Background())
+	rv, err := d.ReviewIn(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

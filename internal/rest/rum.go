@@ -15,14 +15,14 @@ import (
 const rumSDK = "https://www.datadoghq-browser-agent.com/eu1/v7/datadog-rum.js"
 
 // withRUM adds the monitoring script to the page's head. The API is same-origin, so its traces join the session.
-func withRUM(page []byte) []byte {
+func withRUM(page []byte, version string) []byte {
 	app, token := config.Get("RUM_APPLICATION_ID", ""), config.Get("RUM_CLIENT_TOKEN", "")
 	if app == "" || token == "" {
 		return page
 	}
 	cfg, err := json.Marshal(map[string]any{"applicationId": app, "clientToken": token,
 		"site": config.Get("RUM_SITE", "datadoghq.eu"), "service": envOr("DD_SERVICE", "argus-web"),
-		"env": envOr("DD_ENV", "dev"), "version": Version, "sessionSampleRate": 100,
+		"env": envOr("DD_ENV", "dev"), "version": version, "sessionSampleRate": 100,
 		"sessionReplaySampleRate": config.Int("RUM_REPLAY_RATE", 100), "trackUserInteractions": true,
 		"trackResources": true, "trackLongTasks": true, "defaultPrivacyLevel": "mask-user-input"})
 	if err != nil {

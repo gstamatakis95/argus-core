@@ -11,6 +11,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
@@ -32,7 +33,7 @@ func (g *API) registryRoutes() {
 
 // OntologyView is the ontology with a review tag on every class and property (ontology_view).
 func (g *API) OntologyView(ctx context.Context, version string) (map[string]any, error) {
-	reg, err := g.D.Reg(ctx)
+	reg, err := g.d.RegistryIn(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +41,7 @@ func (g *API) OntologyView(ctx context.Context, version string) (map[string]any,
 	if err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(ctx)
+	r, err := g.d.ReviewIn(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +77,7 @@ func (g *API) getOntology(c *call) (any, error) {
 
 // versions answers GET /ontology/versions.
 func (g *API) versions(c *call) (any, error) {
-	reg, err := g.D.Reg(c.ctx)
+	reg, err := g.d.RegistryIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +90,7 @@ func (g *API) versions(c *call) (any, error) {
 
 // diff answers GET /ontology/diff.
 func (g *API) diff(c *call) (any, error) {
-	reg, err := g.D.Reg(c.ctx)
+	reg, err := g.d.RegistryIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +116,7 @@ func (g *API) export(c *call) (any, error) {
 
 // exported writes an ontology version (the latest when empty) in a format.
 func (g *API) exported(c *call, format, version string) (*Raw, error) {
-	reg, err := g.D.Reg(c.ctx)
+	reg, err := g.d.RegistryIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +126,7 @@ func (g *API) exported(c *call, format, version string) (*Raw, error) {
 	}
 	text, err := registry.Export(c.ctx, o, format, registry.ExportOptions{
 		Mappings: c.q("mappings", "accepted"), Review: c.qbool("review", true), Point: store.ViewOf(c.ctx),
-		Store: true, Extras: g.D.Registry.Extras})
+		Store: true, Extras: g.d.Registry.Extras})
 	if refused := (registry.ErrFormat{}); errors.As(err, &refused) {
 		return nil, status(http.StatusBadRequest, "%s", refused.Error())
 	}
@@ -157,7 +158,7 @@ func (g *API) ops(c *call) (any, error) {
 // HumanOps applies direct human edits at once and migrates the knowledge graph after them (human_ops).
 func (g *API) HumanOps(ctx context.Context, ops []registry.Op, reviewer, rationale string) (map[string]any,
 	error) {
-	r, err := g.D.R(ctx)
+	r, err := g.d.ReviewIn(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -197,11 +198,11 @@ func (g *API) pin(c *call) (any, error) {
 
 // validate answers GET /validate.
 func (g *API) validate(c *call) (any, error) {
-	reg, err := g.D.Reg(c.ctx)
+	reg, err := g.d.RegistryIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
-	v, err := reg.Validate(c.ctx, g.D.Registry.ABox, c.qbool("shacl", true))
+	v, err := reg.Validate(c.ctx, g.d.Registry.ABox, c.qbool("shacl", true))
 	if err != nil {
 		return nil, err
 	}
@@ -216,14 +217,14 @@ func (g *API) validate(c *call) (any, error) {
 
 // withScope adds the tenant and namespace columns of a row.
 func withScope(ctx context.Context, r store.Row) store.Row {
-	s := scoped(ctx)
+	s := scope.Of(ctx)
 	r["tenant"], r["namespace"] = s.Tenant, s.Namespace
 	return r
 }
 
 // changesets answers GET /changesets.
 func (g *API) changesets(c *call) (any, error) {
-	reg, err := g.D.Reg(c.ctx)
+	reg, err := g.d.RegistryIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +246,7 @@ func (g *API) changesets(c *call) (any, error) {
 
 // changeset answers GET /changesets/{id}.
 func (g *API) changeset(c *call) (any, error) {
-	reg, err := g.D.Reg(c.ctx)
+	reg, err := g.d.RegistryIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -272,7 +273,7 @@ func (g *API) changeset(c *call) (any, error) {
 
 // revert answers POST /changesets/{id}/revert.
 func (g *API) revert(c *call) (any, error) {
-	reg, err := g.D.Reg(c.ctx)
+	reg, err := g.d.RegistryIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}

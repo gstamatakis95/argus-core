@@ -1,7 +1,7 @@
 // A test of publishing a rule beside saves of the graph, with the rules service and the knowledge domain in schemas of
 // one database, as they are when Argus runs: publishing holds a transaction of the rules while it waits for the graph.
 
-package rest
+package core
 
 import (
 	"context"

@@ -1,6 +1,6 @@
 // Tests of the followers: one at a time, a wait that doubles after each failure, and silence after the end.
 
-package rest
+package core
 
 import (
 	"context"

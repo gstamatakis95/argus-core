@@ -21,7 +21,7 @@ import (
 
 // uiChangesets answers GET /ui/changesets: the latest hundred change sets with their op counts.
 func (g *API) uiChangesets(c *call) (any, error) {
-	reg, err := g.D.Reg(c.ctx)
+	reg, err := g.d.RegistryIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -211,7 +211,7 @@ func (w *wb) documents(q, sourceType string, offset, limit int) (*documentPage, 
 	if err != nil {
 		return nil, err
 	}
-	all, err := w.g.D.Docs.List(w.ctx, documents.Query{SourceType: sourceType, Current: true, Order: documents.Newest,
+	all, err := w.g.d.Docs.List(w.ctx, documents.Query{SourceType: sourceType, Current: true, Order: documents.Newest,
 		Body: true})
 	if err != nil {
 		return nil, err
@@ -268,7 +268,7 @@ func (g *API) documentRoute(c *call) (any, error) {
 		return nil, err
 	}
 	id := c.path("id")
-	d, err := g.D.Docs.Get(c.ctx, id)
+	d, err := g.d.Docs.Get(c.ctx, id)
 	if errors.Is(err, documents.ErrNotFound) {
 		return nil, notFoundErr(id)
 	}

@@ -89,7 +89,7 @@ func (r *run) changes() (*Answer, error) {
 	known := shown(r.known)
 	frm, to := string(known.From), string(known.At)
 	st := r.a.B.K.Store()
-	ctx := store.WithView(r.ctx, bitemporal.Point{})
+	ctx := store.Live(r.ctx)
 	nf, _ := bitemporal.NormTime(frm)
 	nt, _ := bitemporal.NormTime(to)
 	most := 0
@@ -312,7 +312,7 @@ func (r *run) timelineOf(facts []Fact) (*Timeline, error) {
 		return nil, nil
 	}
 	sid := pairs[0].s
-	ctx := store.WithView(r.ctx, bitemporal.Point{})
+	ctx := store.Live(r.ctx)
 	lab, err := newLabels(ctx, r.a.B.K.Store(), r.o)
 	if err != nil {
 		return nil, err

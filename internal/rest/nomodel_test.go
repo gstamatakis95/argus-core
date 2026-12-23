@@ -12,6 +12,7 @@ import (
 
 	pb "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-core/internal/core"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/offline"
@@ -51,7 +52,7 @@ func askForModels(t *testing.T, only *forbidden) client {
 		t.Setenv("ARGUS_"+k, v)
 	}
 	ctx := context.Background()
-	o := Options{URL: dbtest.Database(t)}
+	o := core.Options{URL: dbtest.Database(t)}
 	if only != nil {
 		t.Setenv("ARGUS_LLM_OFF", "1")
 		dom, err := llmgateway.Build(ctx, llmgateway.Options{})
@@ -61,11 +62,13 @@ func askForModels(t *testing.T, only *forbidden) client {
 		dom.Gateway.Register(only)
 		o.LLM = dom
 	}
-	d, err := Open(ctx, o)
+	d, err := core.Open(ctx, o)
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(New(d, nil))
+	api := New(d, Options{})
+	d.Views = api.Tools()
+	srv := httptest.NewServer(api)
 	t.Cleanup(func() {
 		srv.Close()
 		d.Close()

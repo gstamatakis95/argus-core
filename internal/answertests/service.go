@@ -9,17 +9,15 @@ package answertests
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	"encoding/json"
-
 	pb "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -100,7 +98,7 @@ func (s *Service) home(ctx context.Context, tenant string) (context.Context, *st
 		return ctx, nil, refuse(ErrInvalid, "%s", err.Error())
 	}
 	st, err := s.Home.For(ctx, sc)
-	return store.WithView(ctx, bitemporal.Point{}), st, err
+	return store.Live(ctx), st, err
 }
 
 // acting is ctx with who writes.
