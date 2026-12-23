@@ -61,9 +61,9 @@ type FactCard struct {
 	Quotes   []string `json:"quotes"`
 }
 
-// RuleContradicts is the offline judgement: does the wording of the newer fact say the older value ended? It
+// ruleContradicts is the offline judgement: does the wording of the newer fact say the older value ended? It
 // returns contradicts or compatible, a confidence and the wording that decided.
-func RuleContradicts(newF, oldF FactCard) (string, float64, string) {
+func ruleContradicts(newF, oldF FactCard) (string, float64, string) {
 	set := map[string]bool{}
 	for _, n := range oldF.Names {
 		if n != "" && utf8.RuneCountInString(n) >= 2 {
@@ -141,7 +141,7 @@ func truncate(s string, n int) string {
 
 type contradictions struct {
 	k       *Knowledge
-	judge   Contradictor
+	judge   contradictor
 	author  string
 	o       Ontology
 	ents    map[string]store.Row
@@ -157,8 +157,8 @@ func (k *Knowledge) Contradictions(ctx context.Context, models *commonv1.Models)
 	if mode == "off" {
 		return map[string]int{}, nil
 	}
-	judge, err := Contradictors.Build(ModelInput{Judge: k.judge, Models: models},
-		k.choice(ctx, Contradictors.Name(), mode, "contradict", "rules"), nil)
+	judge, err := contradictors.Build(modelInput{Judge: k.judge, Models: models},
+		k.choice(ctx, contradictors.Name(), mode, "contradict", "rules"), nil)
 	if err != nil {
 		return nil, err
 	}

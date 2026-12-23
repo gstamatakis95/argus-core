@@ -1,4 +1,4 @@
-// Writing out-of-process plug-ins in Go: ProviderServer serves any provider value (the same capability interfaces
+// Writing out-of-process plug-ins in Go: providerServer serves any provider value (the same capability interfaces
 // the typed adapters implement) as argus.llmgateway.v1.ProviderService, so a plug-in is its provider plus
 // ServeProvider.
 
@@ -17,18 +17,18 @@ import (
 	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
-// ProviderServer serves one provider as ProviderService.
-type ProviderServer struct {
+// providerServer serves one provider as ProviderService.
+type providerServer struct {
 	Provider port.Provider
 }
 
-var _ llmgatewayv1connect.ProviderServiceHandler = ProviderServer{}
+var _ llmgatewayv1connect.ProviderServiceHandler = providerServer{}
 
 // errNotServed is returned for a capability the provider does not implement.
 var errNotServed = connect.NewError(connect.CodeUnimplemented, errors.New("the provider does not offer this"))
 
 // Describe says what the provider is and which capabilities it serves.
-func (s ProviderServer) Describe(context.Context, *connect.Request[gatewayv1.DescribeRequest]) (
+func (s providerServer) Describe(context.Context, *connect.Request[gatewayv1.DescribeRequest]) (
 	*connect.Response[gatewayv1.ProviderInfo], error) {
 	info := s.Provider.Info()
 	out := &gatewayv1.ProviderInfo{Name: info.GetName(), Models: info.GetModels(), Version: info.GetVersion()}
@@ -43,7 +43,7 @@ func (s ProviderServer) Describe(context.Context, *connect.Request[gatewayv1.Des
 }
 
 // Generate answers a chat request.
-func (s ProviderServer) Generate(ctx context.Context, r *connect.Request[gatewayv1.GenerateRequest]) (
+func (s providerServer) Generate(ctx context.Context, r *connect.Request[gatewayv1.GenerateRequest]) (
 	*connect.Response[gatewayv1.GenerateResponse], error) {
 	g, ok := s.Provider.(port.Generator)
 	if !ok {
@@ -57,7 +57,7 @@ func (s ProviderServer) Generate(ctx context.Context, r *connect.Request[gateway
 }
 
 // Stream answers a chat request as events. A provider that cannot stream answers once.
-func (s ProviderServer) Stream(ctx context.Context, r *connect.Request[gatewayv1.GenerateRequest],
+func (s providerServer) Stream(ctx context.Context, r *connect.Request[gatewayv1.GenerateRequest],
 	st *connect.ServerStream[gatewayv1.StreamEvent]) error {
 	if sp, ok := s.Provider.(port.Streamer); ok {
 		return withUsage(sp.Stream(ctx, r.Msg, st.Send))
@@ -92,7 +92,7 @@ func withUsage(err error) error {
 }
 
 // Embed turns texts into vectors.
-func (s ProviderServer) Embed(ctx context.Context, r *connect.Request[gatewayv1.EmbedRequest]) (
+func (s providerServer) Embed(ctx context.Context, r *connect.Request[gatewayv1.EmbedRequest]) (
 	*connect.Response[gatewayv1.EmbedResponse], error) {
 	e, ok := s.Provider.(port.Embedder)
 	if !ok {
@@ -106,7 +106,7 @@ func (s ProviderServer) Embed(ctx context.Context, r *connect.Request[gatewayv1.
 }
 
 // Decide picks one of a closed set of options.
-func (s ProviderServer) Decide(ctx context.Context, r *connect.Request[gatewayv1.DecideRequest]) (
+func (s providerServer) Decide(ctx context.Context, r *connect.Request[gatewayv1.DecideRequest]) (
 	*connect.Response[gatewayv1.DecideResponse], error) {
 	d, ok := s.Provider.(port.Decider)
 	if !ok {
@@ -121,7 +121,7 @@ func (s ProviderServer) Decide(ctx context.Context, r *connect.Request[gatewayv1
 
 // ProviderHandler returns the path and HTTP handler that serve a provider as ProviderService.
 func ProviderHandler(p port.Provider, opts ...connect.HandlerOption) (string, http.Handler) {
-	return llmgatewayv1connect.NewProviderServiceHandler(ProviderServer{Provider: p}, opts...)
+	return llmgatewayv1connect.NewProviderServiceHandler(providerServer{Provider: p}, opts...)
 }
 
 // ServeProvider serves a provider as a plug-in on addr (gRPC, gRPC-Web and Connect, HTTP/1.1 and cleartext HTTP/2)

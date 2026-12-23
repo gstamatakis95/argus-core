@@ -24,7 +24,7 @@ import (
 
 // flaky is a team whose notifications fail while fail is set.
 type flaky struct {
-	*MemTeam
+	*memTeam
 	fail bool
 }
 
@@ -33,7 +33,7 @@ func (f *flaky) Notify(ctx context.Context, n Notification) (string, error) {
 	if f.fail {
 		return "", errors.New("boom")
 	}
-	return f.MemTeam.Notify(ctx, n)
+	return f.memTeam.Notify(ctx, n)
 }
 
 // link writes that an account uses a feature, as one call to the knowledge domain in the context given.
@@ -61,7 +61,7 @@ func (w *world) merge(from, class, into string) string {
 // included, and nobody is notified twice.
 func TestAFailedScanLosesNothing(t *testing.T) {
 	w := baseWorld(t)
-	team := &flaky{MemTeam: w.team}
+	team := &flaky{memTeam: w.team}
 	w.al.team = team
 	w.watch("George", "Acme Corp", "")
 	w.watch("George", "Globex", "")
@@ -73,7 +73,7 @@ func TestAFailedScanLosesNothing(t *testing.T) {
 	if _, err := w.al.Scan(w.ctx, ScanOptions{}); err == nil {
 		t.Fatal("the scan did not fail")
 	}
-	eq(t, "raised", must(w.al.st.Count(w.ctx, AlertRows, nil)), 0)
+	eq(t, "raised", must(w.al.st.Count(w.ctx, alertRows, nil)), 0)
 	team.fail = false
 	names := w.eventNames("George")
 	if !slices.Contains(names, "replaced") || !slices.Contains(names, "expired") {

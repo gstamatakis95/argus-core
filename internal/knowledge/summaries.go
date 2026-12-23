@@ -80,11 +80,11 @@ func (s *Summaries) WithMode(mode string) *Summaries {
 
 // writer is the chosen algorithm.
 func (s *Summaries) writer(ctx context.Context) (Writer, error) {
-	in := ModelInput{Judge: s.k.judge, Models: s.models}
+	in := modelInput{Judge: s.k.judge, Models: s.models}
 	if s.fixed {
-		return Writers.Build(in, algo.Spec{Name: s.mode}, nil)
+		return writers.Build(in, algo.Spec{Name: s.mode}, nil)
 	}
-	return Writers.Build(in, s.k.choice(ctx, Writers.Name(), s.mode, "summarize", "template"), nil)
+	return writers.Build(in, s.k.choice(ctx, writers.Name(), s.mode, "summarize", "template"), nil)
 }
 
 // context reads every live fact that is not rejected, with evidence, entities and document titles.
@@ -305,9 +305,9 @@ func containsStr(xs []string, v string) bool {
 	return slices.Contains(xs, v)
 }
 
-// Compose writes the template sentences: one per property and direction for what holds now, one for what used to
+// compose writes the template sentences: one per property and direction for what holds now, one for what used to
 // hold, one each for what is denied, asked for or only talked about.
-func Compose(name string, facts []*SumFact) []Drafted {
+func compose(name string, facts []*SumFact) []Drafted {
 	type gk struct{ prop, dir, kind string }
 	groups := map[gk][]*SumFact{}
 	var order []gk

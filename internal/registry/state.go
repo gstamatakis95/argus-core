@@ -98,7 +98,7 @@ func (f *state) advance(rows []store.Row, day string) (*state, error) {
 		}
 	}
 	last := rows[len(rows)-1]
-	v, err := ParseVersion(store.Str(last, "version"))
+	v, err := parseVersion(store.Str(last, "version"))
 	if err != nil {
 		return nil, err
 	}

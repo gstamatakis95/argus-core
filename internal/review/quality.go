@@ -406,8 +406,8 @@ func (r *Review) openThreads(ctx context.Context) (int, error) {
 	return n, nil
 }
 
-// QualityMetrics flattens the headline of a quality report into numbers.
-func QualityMetrics(q map[string]any) map[string]float64 {
+// qualityMetrics flattens the headline of a quality report into numbers.
+func qualityMetrics(q map[string]any) map[string]float64 {
 	out := map[string]float64{}
 	h, _ := q["headline"].(map[string]any)
 	for k, v := range h {

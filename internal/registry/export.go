@@ -261,9 +261,9 @@ func TagOf(id, origin, status string, tags map[string]ReviewTag) string {
 	return "UNREVIEWED"
 }
 
-// SchemaReview says on each active class and property what review state it is in, who put it there and when.
+// schemaReview says on each active class and property what review state it is in, who put it there and when.
 // It returns how many subjects it annotated.
-func SchemaReview(g *rdf.Graph, o *Ontology, tags map[string]ReviewTag) int {
+func schemaReview(g *rdf.Graph, o *Ontology, tags map[string]ReviewTag) int {
 	type target struct{ id, origin, status string }
 	var ts []target
 	for _, c := range o.ActiveClasses() {
@@ -310,8 +310,8 @@ func ReviewVocabulary(g *rdf.Graph) {
 	}
 }
 
-// NoMappings is what add_mappings writes with no mapping rows: the alignment annotation properties.
-func NoMappings(g *rdf.Graph) {
+// noMappings is what add_mappings writes with no mapping rows: the alignment annotation properties.
+func noMappings(g *rdf.Graph) {
 	g.Bind("align", ALIGN)
 	for _, p := range []string{"confidence", "status", "decidedBy", "decidedAt", "evidence"} {
 		g.Add(rdf.I(ALIGN+p), rdfType, owlAnn)
@@ -359,8 +359,8 @@ func marshalNoEscape(v any) ([]byte, error) {
 	return bytes.TrimRight(b.Bytes(), "\n"), nil
 }
 
-// IndentedJSON writes a value as JSON with two spaces of indent and everything beyond ASCII escaped.
-func IndentedJSON(v any) (string, error) {
+// indentedJSON writes a value as JSON with two spaces of indent and everything beyond ASCII escaped.
+func indentedJSON(v any) (string, error) {
 	raw, err := marshalNoEscape(v)
 	if err != nil {
 		return "", err
@@ -382,8 +382,8 @@ func IndentedJSON(v any) (string, error) {
 	return out.String(), nil
 }
 
-// ToJSONSchema is the structured-output contract for closed extraction: only known classes and properties.
-func ToJSONSchema(o *Ontology) any {
+// toJSONSchema is the structured-output contract for closed extraction: only known classes and properties.
+func toJSONSchema(o *Ontology) any {
 	classes := []string{}
 	for _, c := range o.ActiveClasses() {
 		classes = append(classes, c.Label)
@@ -448,8 +448,8 @@ type linkmlSlot struct {
 	Multivalued bool   `yaml:"multivalued"`
 }
 
-// ToLinkML writes the ontology as a LinkML schema in YAML.
-func ToLinkML(o *Ontology) (string, error) {
+// toLinkML writes the ontology as a LinkML schema in YAML.
+func toLinkML(o *Ontology) (string, error) {
 	names := map[string]string{}
 	for _, c := range o.ActiveClasses() {
 		names[c.ID] = slug(c.Label)
@@ -516,11 +516,11 @@ func Export(ctx context.Context, o *Ontology, format string, opt ExportOptions) 
 	case "shacl":
 		return ToSHACL(o).Turtle(), nil
 	case "jsonschema":
-		return IndentedJSON(ToJSONSchema(o))
+		return indentedJSON(toJSONSchema(o))
 	case "linkml":
-		return ToLinkML(o)
+		return toLinkML(o)
 	case "json":
-		return IndentedJSON(o.ToDict())
+		return indentedJSON(o.ToDict())
 	}
 	return "", ErrFormat{Format: format}
 }
@@ -538,14 +538,14 @@ func exportOWL(ctx context.Context, o *Ontology, opt ExportOptions) (string, err
 			tags = t
 		}
 		if opt.Review {
-			SchemaReview(g, o, tags)
+			schemaReview(g, o, tags)
 		}
 		if opt.Extras != nil && opt.Mappings != "none" {
 			if err := opt.Extras.AddMappings(ctx, g, o, opt.Mappings); err != nil {
 				return "", err
 			}
 		} else {
-			NoMappings(g)
+			noMappings(g)
 		}
 	}
 	return g.Turtle(), nil

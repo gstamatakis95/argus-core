@@ -57,7 +57,7 @@ func (r *Rules) save(ctx context.Context, by, id, src string, head *flow.Rule, s
 	if err != nil {
 		return err
 	}
-	there := row != nil && store.Str(row, "state") != Deleted
+	there := row != nil && store.Str(row, "state") != deleted
 	switch {
 	case id == "" && there:
 		return refuse(ErrConflict, "there is a rule %s already, choose another name", head.Name)
@@ -81,7 +81,7 @@ func (r *Rules) save(ctx context.Context, by, id, src string, head *flow.Rule, s
 	kind := "saved"
 	if !there {
 		kind = "created"
-		vals["state"], vals["note"], vals["source"] = Draft, "", ""
+		vals["state"], vals["note"], vals["source"] = draft, "", ""
 		vals["created_at"], vals["created_by"] = now, by
 		if row == nil {
 			vals["version"] = 0
@@ -272,7 +272,7 @@ func (r *Rules) Pause(ctx context.Context, by, id, why string) (Rule, error) {
 // Delete takes a rule away. Its open runs end, and its history stays.
 func (r *Rules) Delete(ctx context.Context, by, id string) error {
 	_, err := r.leave(ctx, id, func(ctx context.Context, _ Rule) error {
-		if err := r.set(ctx, id, by, store.Row{"state": Deleted, "note": "", "draft": nil}); err != nil {
+		if err := r.set(ctx, id, by, store.Row{"state": deleted, "note": "", "draft": nil}); err != nil {
 			return err
 		}
 		if _, err := r.st.Update(ctx, runsTable, expr.And(expr.Eq("rule_id", id), expr.In("state", open...)), "",
@@ -343,7 +343,7 @@ func (r *Rules) uses(ctx context.Context, w flow.World, tool func(name string) b
 // Resume publishes the live rules again and takes the matches that were left, when the scope has rules at all. A
 // process calls it when it starts to work.
 func (r *Rules) Resume(ctx context.Context) error {
-	n, err := r.st.Count(ctx, rulesTable, expr.Ne("state", Draft))
+	n, err := r.st.Count(ctx, rulesTable, expr.Ne("state", draft))
 	if err != nil || n == 0 {
 		return err
 	}

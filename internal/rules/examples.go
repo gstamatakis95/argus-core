@@ -20,8 +20,8 @@ type Example struct {
 	Source  string `json:"source"`
 }
 
-// Examples lists the examples in the order of their files.
-func Examples() []Example {
+// examples lists the examples in the order of their files.
+func examples() []Example {
 	names, err := fs.Glob(exampleFiles, "examples/*.yaml")
 	if err != nil {
 		panic(err)

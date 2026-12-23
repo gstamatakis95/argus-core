@@ -111,7 +111,7 @@ func TestHandler(t *testing.T) {
 
 // TestStream sends an alert raised after the stream began.
 func TestStream(t *testing.T) {
-	StreamPoll = 20 * time.Millisecond
+	streamPoll = 20 * time.Millisecond
 	w := baseWorld(t)
 	c := client(t, w)
 	w.watch("George", "Acme Corp", "")

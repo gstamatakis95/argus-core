@@ -88,7 +88,7 @@ var stopReasons = map[types.StopReason]string{types.StopReasonGuardrailIntervene
 // response builds a GenerateResponse from an answer's blocks, stop reason and usage.
 func (p *Provider) response(req *gatewayv1.GenerateRequest, model string, blocks []types.ContentBlock,
 	stop types.StopReason, u *types.TokenUsage) *gatewayv1.GenerateResponse {
-	out := &gatewayv1.GenerateResponse{Model: model, Provider: Name, StopReason: string(stop), Usage: usage(u)}
+	out := &gatewayv1.GenerateResponse{Model: model, Provider: name, StopReason: string(stop), Usage: usage(u)}
 	if r, ok := stopReasons[stop]; ok {
 		out.StopReason = r
 	}

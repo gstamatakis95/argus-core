@@ -23,7 +23,7 @@ func TestGraphsAgree(t *testing.T) {
 	env := searchtest.Load(t)
 	st := env.K.Store()
 	own, rows := New(st), search.RowGraph{St: st}
-	if _, ok := own.(*Graph); !ok {
+	if _, ok := own.(*graph); !ok {
 		t.Fatalf("Postgres is served by %T", own)
 	}
 	ents, err := st.RawRows(env.Ctx, knowledge.Entities, store.Query{Where: expr.Eq("status", "active")})

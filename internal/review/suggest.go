@@ -26,11 +26,11 @@ import (
 
 // The kinds of a suggestion: add a fact, correct the object of one, end one, remove one, or look at an answer.
 const (
-	SuggestAdd     = "add"
-	SuggestCorrect = "correct"
-	SuggestEnd     = "end"
-	SuggestRemove  = "remove"
-	SuggestAnswer  = "answer"
+	suggestAdd     = "add"
+	suggestCorrect = "correct"
+	suggestEnd     = "end"
+	suggestRemove  = "remove"
+	suggestAnswer  = "answer"
 )
 
 // How much one agent may leave behind.
@@ -147,7 +147,7 @@ func (r *Review) SuggestFact(ctx context.Context, c FactClaim) (*Received, error
 		return &Received{Status: "already_known", FactID: known, Note: "the graph has this fact. If its dates are " +
 			"wrong, use report_wrong_answer with its id"}, nil
 	}
-	return r.keep(ctx, SuggestAdd, c.Claim, "", pl)
+	return r.keep(ctx, suggestAdd, c.Claim, "", pl)
 }
 
 // ReportWrong keeps an agent's report that a fact or an answer is wrong, for a person to accept or reject.
@@ -171,7 +171,7 @@ func (r *Review) ReportWrong(ctx context.Context, c WrongClaim) (*Received, erro
 		if c.CorrectTo != nil || c.EndedOn != "" {
 			return nil, invalid("correct_to and ended_on need the fact_id of the wrong fact")
 		}
-		return r.keep(ctx, SuggestAnswer, c.Claim, "", pl)
+		return r.keep(ctx, suggestAnswer, c.Claim, "", pl)
 	}
 	a, err := r.graph.Fact(ctx, c.FactID)
 	if err != nil {
@@ -204,9 +204,9 @@ func (v *view) wrongKind(pl map[string]any, a store.Row, c WrongClaim) (string, 
 			return "", invalid("this fact starts on %s, so it cannot end on %s", vf, day)
 		}
 		pl["ended_on"] = day
-		return SuggestEnd, nil
+		return suggestEnd, nil
 	case c.CorrectTo == nil:
-		return SuggestRemove, nil
+		return suggestRemove, nil
 	}
 	p, ok := v.o.Properties[store.Str(a, "property_id")]
 	if !ok {
@@ -220,7 +220,7 @@ func (v *view) wrongKind(pl map[string]any, a store.Row, c WrongClaim) (string, 
 	if v.sameObject(a, pl) {
 		return "", invalid("the fact says that already")
 	}
-	return SuggestCorrect, nil
+	return suggestCorrect, nil
 }
 
 // suggesting checks that suggestions can be taken now and looks at the graph.
@@ -516,7 +516,7 @@ func claimSignature(kind, factID string, pl map[string]any) string {
 	parts := []string{kind, factID, subject, store.Str(pl, "property_id"), objectKey(pl),
 		fmt.Sprint(store.Bool(pl, "negated")), store.Str(pl, "valid_from"), store.Str(pl, "valid_to"),
 		store.Str(pl, "ended_on")}
-	if kind == SuggestAnswer {
+	if kind == suggestAnswer {
 		parts = append(parts, textutil.NormText(store.Str(pl, "question")))
 	}
 	sum := sha256.Sum256([]byte(strings.Join(parts, "\x1f")))
@@ -566,7 +566,7 @@ func (r *Review) keepOne(ctx context.Context, kind string, c Claim, factID, sig 
 		return nil, err
 	}
 	did := "suggested a fact"
-	if kind != SuggestAdd {
+	if kind != suggestAdd {
 		did = "reported something wrong"
 	}
 	return &Received{Status: "waiting", ID: id, Note: "a person accepts or rejects it. Nothing has changed yet"},

@@ -126,13 +126,13 @@ func TestVetoedPairNeverMeetsInAThirdEntity(t *testing.T) {
 	}
 	p1 := e.put(raw{s: "Acme Inc", p: "p_sub", o: "P1", from: "2024-01-01"})
 	e.put(raw{s: "Acme Corp", p: "p_sub", o: "P2", from: "2024-02-01"})
-	st := must(e.k.NewResolver(DefaultResParams()).Run(e.ctx, ""))
+	st := must(e.k.NewResolver(defaultResParams()).Run(e.ctx, ""))
 	a, c := must(e.k.Entity(e.ctx, e.ids["Acme Inc"])), must(e.k.Entity(e.ctx, e.ids["Acme Corp"]))
 	failIf(t, a["id"] == c["id"], "a vetoed pair ended in one entity: %v", st)
 	errIf(t, st["merged"] != 1 || st["suggested"] != 1, "resolution did %v, want one merge and one question", st)
 	must(e.k.Contradictions(e.ctx, nil))
 	e.wantSpan("the first plan", p1, "2024-01-01.. committed")
-	again := must(e.k.NewResolver(DefaultResParams()).Run(e.ctx, ""))
+	again := must(e.k.NewResolver(defaultResParams()).Run(e.ctx, ""))
 	errIf(t, len(again) != 0, "a second run did %v", again)
 }
 
@@ -142,7 +142,7 @@ func TestKeptApartHoldsThroughMerges(t *testing.T) {
 	must(e.review.AddRule(e.ctx, "cannot_link", map[string]any{"a": nameKey("Vega"), "b": e.ids["Orion"]}, "rev", ""))
 	must(e.k.merge(e.ctx, e.ids["Orion"], e.ids["Orion Ltd"], "agent", "x", nil))
 	must(e.k.merge(e.ctx, e.ids["Vega"], e.ids["Orion Group"], "agent", "x", nil))
-	for _, c := range must(e.k.NewResolver(DefaultResParams()).Candidates(e.ctx)) {
+	for _, c := range must(e.k.NewResolver(defaultResParams()).Candidates(e.ctx)) {
 		t.Errorf("kept apart, yet a candidate: %+v", c)
 	}
 }
@@ -337,10 +337,10 @@ func TestUndoMergeTakesLaterFoldsApart(t *testing.T) {
 	f1 := e.put(raw{s: "Acme Inc", p: "p_uses", o: "SSO", from: "2024-01-01"})
 	f2 := e.put(raw{s: "Acme", p: "p_uses", o: "SSO", from: "2022-01-01", to: "2022-06-01", status: "superseded"})
 	mid := must(e.k.merge(e.ctx, e.ids["Acme Inc"], e.ids["Acme"], "agent", "x", nil))
-	failIf(t, must(e.k.st.Count(e.ctx, FactFolds, nil)) != 0, "the merge folded facts that do not touch")
+	failIf(t, must(e.k.st.Count(e.ctx, factFolds, nil)) != 0, "the merge folded facts that do not touch")
 	must(e.k.update(e.ctx, Assertions, expr.Eq("id", f1), store.Row{"valid_from": "2022-03-01"}))
 	n, _ := must2(e.k.MergeDuplicates(e.ctx, nil, ""))
-	failIf(t, n != 1 || must(e.k.st.Count(e.ctx, FactFolds, nil)) != 1, "%d facts folded", n)
+	failIf(t, n != 1 || must(e.k.st.Count(e.ctx, factFolds, nil)) != 1, "%d facts folded", n)
 	e.undo(mid)
 	e.wantSpan("the source's fact", f1, "2022-03-01.. committed")
 	e.wantSpan("the target's fact", f2, "2022-01-01..2022-06-01 superseded")
@@ -468,7 +468,7 @@ func TestReplacedByNamesTheNewValue(t *testing.T) {
 		"Slack replaced Teams.": "Teams", "We are on Slack instead of Teams.": "Teams",
 		"They no longer use Teams.": "Teams"} {
 		for _, name := range []string{"Teams", "Slack"} {
-			v, _, w := RuleContradicts(FactCard{Quotes: []string{q}}, FactCard{Names: []string{name}})
+			v, _, w := ruleContradicts(FactCard{Quotes: []string{q}}, FactCard{Names: []string{name}})
 			errIf(t, (v == "contradicts") != (name == ended), "%q says %s about %s (%q)", q, v, name, w)
 		}
 	}

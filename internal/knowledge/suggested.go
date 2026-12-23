@@ -14,8 +14,8 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
-// OriginSuggested is the origin of a fact that an agent suggested and a person accepted.
-const OriginSuggested = "suggested"
+// originSuggested is the origin of a fact that an agent suggested and a person accepted.
+const originSuggested = "suggested"
 
 // Suggested names a suggestion and the agent that made it.
 type Suggested struct {
@@ -64,7 +64,7 @@ func (k *Knowledge) AddSuggested(ctx context.Context, s Suggested, in SuggestedF
 				return err
 			}
 		}
-		f.Origin, f.Locked, f.Confidence, f.Features = OriginSuggested, true, 1, s.mark(f.Features)
+		f.Origin, f.Locked, f.Confidence, f.Features = originSuggested, true, 1, s.mark(f.Features)
 		var err error
 		if id, err = k.WriteFact(ctx, f, WriteStats{}); err != nil {
 			return err
@@ -109,7 +109,7 @@ func (k *Knowledge) takeBack(ctx context.Context, a store.Row, f FactIn, reviewe
 	if err := k.addMissing(ctx, id, f.Evidence); err != nil {
 		return err
 	}
-	vals := store.Row{"origin": OriginSuggested, "features": f.Features, "valid_from": nullable(f.ValidFrom),
+	vals := store.Row{"origin": originSuggested, "features": f.Features, "valid_from": nullable(f.ValidFrom),
 		"valid_to": nullable(f.ValidTo)}
 	if _, err := k.update(ctx, Assertions, expr.Eq("id", id), vals); err != nil {
 		return err
@@ -168,7 +168,7 @@ func (k *Knowledge) CorrectSuggested(ctx context.Context, s Suggested, id string
 		if err := k.addMissing(ctx, out, evidence); err != nil {
 			return err
 		}
-		_, err = k.update(ctx, Assertions, expr.Eq("id", out), store.Row{"origin": OriginSuggested,
+		_, err = k.update(ctx, Assertions, expr.Eq("id", out), store.Row{"origin": originSuggested,
 			"features": s.mark(store.Map(a, "features"))})
 		return err
 	})

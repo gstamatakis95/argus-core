@@ -121,7 +121,7 @@ func TestResolveIRI(t *testing.T) {
 		"g?y": "http://a/b/c/g?y", "#s": "http://a/b/c/d;p?q#s", "": "http://a/b/c/d;p?q", ".": "http://a/b/c/",
 		"..": "http://a/b/", "../g": "http://a/b/g", "../..": "http://a/", "../../../g": "http://a/g",
 		"g;x=1/../y": "http://a/b/c/y"} {
-		if got := ResolveIRI("http://a/b/c/d;p?q", ref); got != want {
+		if got := resolveIRI("http://a/b/c/d;p?q", ref); got != want {
 			t.Errorf("%q: got %s, want %s", ref, got, want)
 		}
 	}

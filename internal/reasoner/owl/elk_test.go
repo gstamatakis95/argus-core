@@ -28,7 +28,7 @@ const asked = "http://example.org/asked/"
 
 // iri writes a name in functional syntax.
 func iri(name string) string {
-	if name == Thing || name == Nothing {
+	if name == thing || name == Nothing {
 		return name
 	}
 	return "<" + name + ">"
@@ -200,7 +200,7 @@ func above(up map[string][]string, from string) map[string]bool {
 		}
 	}
 	delete(seen, from)
-	delete(seen, Thing)
+	delete(seen, thing)
 	return seen
 }
 

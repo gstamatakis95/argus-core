@@ -112,11 +112,11 @@ func TestHumanEditsLockAndAgentsCannotOverride(t *testing.T) {
 func TestVersionBumpsFollowTheKindOfChange(t *testing.T) {
 	for want, ops := range map[string][]Op{"patch": {{"op": "add_alias"}},
 		"minor": {{"op": "add_class"}, {"op": "add_alias"}}, "major": {{"op": "add_class"}, {"op": "merge"}}} {
-		if got := BumpLevel(ops); got != want {
+		if got := bumpLevel(ops); got != want {
 			t.Errorf("%v: %s, want %s", ops, got, want)
 		}
 	}
-	if got := Bump([3]int{1, 2, 3}, "minor"); got != [3]int{1, 3, 0} {
+	if got := bump([3]int{1, 2, 3}, "minor"); got != [3]int{1, 3, 0} {
 		t.Errorf("bump minor: %v", got)
 	}
 }
@@ -206,10 +206,10 @@ func TestCheckTBoxMatchesTheRecording(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := CheckTBox(o); !reflect.DeepEqual(got, want.Violations) {
+	if got := checkTBox(o); !reflect.DeepEqual(got, want.Violations) {
 		t.Errorf("check_tbox\n got %v\nwant %v", got, want.Violations)
 	}
-	if got := CheckTBox(onto(t)); len(got) != 0 {
+	if got := checkTBox(onto(t)); len(got) != 0 {
 		t.Errorf("a clean ontology: %v", got)
 	}
 }

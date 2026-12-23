@@ -50,6 +50,6 @@ func TestExportedShapesAgreeWithPySHACL(t *testing.T) {
 	slices.Sort(got)
 	slices.Sort(expected)
 	check(t, slices.Equal(got, expected), "the report", strings.Join(got, "\n"))
-	found, err := CheckSHACL(t.Context(), rdf.NewGraph(), exportOntology(t))
+	found, err := checkSHACL(t.Context(), rdf.NewGraph(), exportOntology(t))
 	check(t, err == nil && len(found) == 0, "an empty graph conforms", found)
 }

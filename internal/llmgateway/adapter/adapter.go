@@ -57,8 +57,8 @@ func (m ModelMap) Lookup(model string) string {
 	return model
 }
 
-// IsAlias tells whether a model name is one of the step aliases rather than an id.
-func IsAlias(model string) bool {
+// isAlias tells whether a model name is one of the step aliases rather than an id.
+func isAlias(model string) bool {
 	switch model {
 	case "fast", "strong", "judge", "default":
 		return true
@@ -70,7 +70,7 @@ func IsAlias(model string) bool {
 // model of the built-in defaults (the resolved spec of a step with no embedding default names a chat model). The
 // provider's map then applies only where it names that model, since its "*" entry is for chat calls.
 func EmbedModel(requested, def string, models ModelMap) string {
-	if requested == "" || IsAlias(requested) || strings.HasPrefix(requested, "claude-") {
+	if requested == "" || isAlias(requested) || strings.HasPrefix(requested, "claude-") {
 		requested = def
 	}
 	if v, ok := models[requested]; ok {

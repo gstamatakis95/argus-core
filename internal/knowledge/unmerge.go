@@ -197,7 +197,7 @@ func (k *Knowledge) unfold(ctx context.Context, m store.Row) error {
 	if err != nil || len(facts) == 0 {
 		return err
 	}
-	folds, err := k.st.Rows(ctx, FactFolds, store.Query{Where: expr.In("survivor_id", idsOf(facts)...),
+	folds, err := k.st.Rows(ctx, factFolds, store.Query{Where: expr.In("survivor_id", idsOf(facts)...),
 		Order: []expr.Order{expr.Desc("seq")}})
 	if err != nil {
 		return err

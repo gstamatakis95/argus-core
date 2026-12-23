@@ -19,12 +19,12 @@ type Orderer interface {
 	Order(model *Learner, rows []FactRow, page int) []Scored
 }
 
-// Orderers are the algorithms of the review order.
-var Orderers = algo.NewStage[struct{}, Orderer]("review_order", "learned")
+// orderers are the algorithms of the review order.
+var orderers = algo.NewStage[struct{}, Orderer]("review_order", "learned")
 
 // init registers the algorithms of this package.
 func init() {
-	algo.Register(Orderers, "learned", "Puts first the facts that are likely wrong, matter most and teach the most "+
+	algo.Register(orderers, "learned", "Puts first the facts that are likely wrong, matter most and teach the most "+
 		"about the rest, with a random spot check now and then.", DefaultWeights(),
 		func(_ struct{}, w Weights) (Orderer, error) { return w, nil })
 }
@@ -48,10 +48,10 @@ func (w Weights) Check() error {
 
 // Order is the learned order (Acquisition) with these weights.
 func (w Weights) Order(model *Learner, rows []FactRow, page int) []Scored {
-	return Acquisition(model, rows, w, page)
+	return acquisition(model, rows, w, page)
 }
 
 // ChosenOrder is the review order the settings choose.
 func ChosenOrder(ctx context.Context) (Orderer, error) {
-	return Orderers.Build(struct{}{}, kset.Algorithm(ctx, Orderers.Name()), nil)
+	return orderers.Build(struct{}{}, kset.Algorithm(ctx, orderers.Name()), nil)
 }

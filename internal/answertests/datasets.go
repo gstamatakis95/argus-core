@@ -21,7 +21,7 @@ import (
 
 // The limits of a dataset. The text limit is the one of Ask.
 const (
-	MaxQuestions  = 1000
+	maxQuestions  = 1000
 	maxName       = 200
 	maxText       = 600
 	maxExpected   = 4000
@@ -52,11 +52,11 @@ func datasetOf(r store.Row) *pb.Dataset {
 		CreatedAt: stamp(r["created_at"]), By: &commonv1.Author{Kind: kind, Id: store.Str(r, "author")}}
 }
 
-// dataset reads a dataset's row, or ErrNotFound.
+// dataset reads a dataset's row, or errNotFound.
 func dataset(ctx context.Context, st *store.Store, id string) (store.Row, error) {
 	r, err := st.Get(ctx, datasets, id)
 	if err == nil && r == nil {
-		err = refuse(ErrNotFound, "there is no dataset %s", id)
+		err = refuse(errNotFound, "there is no dataset %s", id)
 	}
 	return r, err
 }
@@ -76,7 +76,7 @@ func (s *Service) PutDataset(ctx context.Context, tenant string, d *pb.Dataset) 
 	if id != "" {
 		n, err := st.Update(ctx, datasets, expr.Eq("id", id), "", vals)
 		if err == nil && n == 0 {
-			err = refuse(ErrNotFound, "there is no dataset %s", id)
+			err = refuse(errNotFound, "there is no dataset %s", id)
 		}
 		if err != nil {
 			return nil, err
@@ -187,7 +187,7 @@ func wholly(ctx context.Context, st *store.Store, v *sight, id string) error {
 		}
 		for _, r := range rows {
 			if ok, err := v.may(ctx, store.Str(r, x.col)); err != nil || !ok {
-				return errors.Join(err, refuse(ErrForbidden, "the dataset has %s about a namespace you may not ask "+
+				return errors.Join(err, refuse(errForbidden, "the dataset has %s about a namespace you may not ask "+
 					"in, so you cannot delete it", x.t.Name))
 			}
 		}
@@ -251,7 +251,7 @@ func (s *Service) PutQuestions(ctx context.Context, tenant, id string, qs []*pb.
 			return nil, refuse(ErrInvalid, "question %d: %s", i+1, err.Error())
 		}
 		if ok, err := v.may(ctx, q.About); err != nil || !ok {
-			return nil, errors.Join(err, refuse(ErrForbidden, "question %d: you may not ask in %s", i+1, q.About))
+			return nil, errors.Join(err, refuse(errForbidden, "question %d: you may not ask in %s", i+1, q.About))
 		}
 	}
 	ctx, st, err := s.home(ctx, tenant)
@@ -295,15 +295,15 @@ func save(ctx context.Context, st *store.Store, v *sight, id string, had []store
 		}
 		was := old[q.Id]
 		if ok, err := v.may(ctx, store.Str(was, "about")); err != nil || !ok || was == nil {
-			return errors.Join(err, refuse(ErrNotFound, "there is no question %s in this dataset", q.Id))
+			return errors.Join(err, refuse(errNotFound, "there is no question %s in this dataset", q.Id))
 		}
 		q.CreatedAt = stamp(was["created_at"])
 		if _, err := st.Update(ctx, questions, expr.Eq("id", q.Id), "", vals); err != nil {
 			return err
 		}
 	}
-	if len(had)+len(fresh) > MaxQuestions {
-		return refuse(ErrInvalid, "a dataset holds at most %d questions", MaxQuestions)
+	if len(had)+len(fresh) > maxQuestions {
+		return refuse(ErrInvalid, "a dataset holds at most %d questions", maxQuestions)
 	}
 	if err := st.InsertMany(ctx, questions, fresh); err != nil {
 		return err
@@ -323,7 +323,7 @@ func (s *Service) DeleteQuestions(ctx context.Context, tenant, id string, ids []
 	}
 	for _, x := range ids {
 		if !slices.ContainsFunc(seen, func(q *pb.Question) bool { return q.Id == x }) {
-			return 0, refuse(ErrNotFound, "there is no question %s in this dataset", x)
+			return 0, refuse(errNotFound, "there is no question %s in this dataset", x)
 		}
 	}
 	if len(ids) == 0 {

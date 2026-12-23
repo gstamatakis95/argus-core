@@ -279,7 +279,7 @@ func (r *run) changeLine(lab *labels, v store.Row, f Fact) string {
 	}
 	on := nice(store.Str(v, "tx_from"))
 	if f != nil {
-		return fmt.Sprintf("- %s on %s: %s [%d]%s.", what, on, Sentence(f, false), r.cites.n(f, "answer"),
+		return fmt.Sprintf("- %s on %s: %s [%d]%s.", what, on, sentence(f, false), r.cites.n(f, "answer"),
 			periodTail(v))
 	}
 	return fmt.Sprintf("- %s on %s: %s %s %s (no longer on record).", what, on, loose.Show(d["subject"]),

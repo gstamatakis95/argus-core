@@ -30,9 +30,9 @@ type ABox interface {
 	Graph(ctx context.Context, o *Ontology) (*rdf.Graph, error)
 }
 
-// CheckTBox checks the ontology itself: references resolve, the hierarchy is acyclic, nothing is disjoint with
+// checkTBox checks the ontology itself: references resolve, the hierarchy is acyclic, nothing is disjoint with
 // its own ancestor, keys exist and class labels are unique.
-func CheckTBox(o *Ontology) []Violation {
+func checkTBox(o *Ontology) []Violation {
 	v := []Violation{}
 	for _, c := range o.ActiveClasses() {
 		v = append(v, classChecks(o, c)...)
@@ -100,7 +100,7 @@ func CheckLocks(log []store.Row) []Violation {
 	for _, r := range log {
 		op := store.Map(r, "op")
 		kind := store.Str(r, "author_kind")
-		if f, ok := Guarded[Kind(op)]; ok && kind == "agent" {
+		if f, ok := guarded[Kind(op)]; ok && kind == "agent" {
 			if el := o.Get(str(op, f)); el != nil && *el.common().Locked {
 				c := el.common()
 				v = append(v, Violation{"human_locks", *c.ID, "agent op " + Kind(op) + " at seq " +
@@ -119,9 +119,9 @@ func CheckLocks(log []store.Row) []Violation {
 	return v
 }
 
-// CheckSHACL validates the instance graph against the exported shapes. Each violation names its focus node and says
+// checkSHACL validates the instance graph against the exported shapes. Each violation names its focus node and says
 // which path is wrong and why.
-func CheckSHACL(ctx context.Context, data *rdf.Graph, o *Ontology) ([]Violation, error) {
+func checkSHACL(ctx context.Context, data *rdf.Graph, o *Ontology) ([]Violation, error) {
 	shapes, err := shacl.Parse(ToSHACL(o))
 	if err != nil {
 		return nil, err
@@ -156,7 +156,7 @@ func (s *Store) Validate(ctx context.Context, abox ABox, instances bool) (*Valid
 	if err != nil {
 		return nil, err
 	}
-	vs := CheckTBox(o)
+	vs := checkTBox(o)
 	if abox != nil {
 		more, err := abox.CheckABox(ctx, o)
 		if err != nil {
@@ -176,7 +176,7 @@ func (s *Store) Validate(ctx context.Context, abox ABox, instances bool) (*Valid
 				return nil, err
 			}
 		}
-		more, err := CheckSHACL(ctx, data, o)
+		more, err := checkSHACL(ctx, data, o)
 		if err != nil {
 			return nil, err
 		}

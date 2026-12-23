@@ -31,9 +31,9 @@ type listed interface {
 	checkAlone(spec Spec, older string) error
 }
 
-// Checked is implemented by a parameter struct that can tell values it cannot work with. They are refused wherever
+// checked is implemented by a parameter struct that can tell values it cannot work with. They are refused wherever
 // parameters are read, so also when the settings are saved and at the start.
-type Checked interface {
+type checked interface {
 	Check() error
 }
 
@@ -88,7 +88,7 @@ func Register[D, A, C any](s *Stage[D, A], name, doc string, defaults C, build f
 		if err := fill(&c, over, true); err != nil {
 			return c, err
 		}
-		if v, ok := any(c).(Checked); ok {
+		if v, ok := any(c).(checked); ok {
 			return c, v.Check()
 		}
 		return c, nil

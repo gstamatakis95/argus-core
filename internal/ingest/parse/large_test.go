@@ -20,7 +20,7 @@ type largeFile struct {
 	body string
 }
 
-// large are the files, each near the most that uploads.max_mb or MaxXML lets through.
+// large are the files, each near the most that uploads.max_mb or maxXML lets through.
 func large() map[string]largeFile {
 	return map[string]largeFile{
 		"a web page with one table of 40 MB":    {name: "a.html", data: longPage, body: "| last row |"},
@@ -30,7 +30,7 @@ func large() map[string]largeFile {
 }
 
 // TestLargeFilesAreRead reads each of them to its end. A reader is one goroutine, so there is nothing for the race
-// detector to find, and with it these files take longer than MaxTime.
+// detector to find, and with it these files take longer than maxTime.
 func TestLargeFilesAreRead(t *testing.T) {
 	if racing {
 		t.Skip("large files are read without the race detector")

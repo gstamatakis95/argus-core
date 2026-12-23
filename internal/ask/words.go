@@ -229,8 +229,8 @@ func stance(f Fact) string {
 	return "asserted"
 }
 
-// Sentence is one fact as a sentence, with its subject and value in bold.
-func Sentence(f Fact, past bool) string {
+// sentence is one fact as a sentence, with its subject and value in bold.
+func sentence(f Fact, past bool) string {
 	sb := "Something"
 	if e := subj(f); e != nil {
 		sb = s(e["name"])

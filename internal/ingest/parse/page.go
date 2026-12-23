@@ -171,7 +171,7 @@ func pageFromLines(l *limits, lines []string, ref, title string, meta map[string
 func textDoc(l *limits, text, ref, title string, meta map[string]any) RawDoc {
 	l.made(itemPart * (strings.Count(text, "\n") + strings.Count(text, "\r")))
 	lines := strings.Split(strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n"), "\n")
-	if LooksLikeTranscript(lines) {
+	if looksLikeTranscript(lines) {
 		return transcriptFromLines(l, lines, ref, title, meta)
 	}
 	return pageFromLines(l, lines, ref, title, meta)

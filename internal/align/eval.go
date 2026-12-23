@@ -236,7 +236,7 @@ type EvalRow struct {
 
 // EvalSlots ranks the candidates of every labelled element of a domain's ontology.
 func EvalSlots(o *registry.Ontology, domain string, ix *Index) []EvalRow {
-	gold, res := Gold[domain], NewMatcher(o, ix, nil, 10).Run()
+	gold, res := Gold[domain], newMatcher(o, ix, nil, 10).Run()
 	var out []EvalRow
 	for _, el := range elements(o) {
 		kind, lab, id := elementInfo(el)
@@ -341,7 +341,7 @@ func EvalMetrics(rows []EvalRow) Metrics {
 		}
 		if r.Top != "" && r.Verdict != "maybe" {
 			judged = append(judged, r)
-			if r.Conf >= SuggestAt {
+			if r.Conf >= suggestAt {
 				put = append(put, r)
 			}
 		}
@@ -358,9 +358,9 @@ func EvalMetrics(rows []EvalRow) Metrics {
 		MRR:       ratio(mrr, len(pos)),
 		Suggested: len(put), Precision: ratio(float64(count(put, func(r EvalRow) bool { return r.Verdict == "true" })),
 			len(put)),
-		Recall: ratio(float64(count(pos, func(r EvalRow) bool { return r.Rank == 1 && r.Conf >= SuggestAt })),
+		Recall: ratio(float64(count(pos, func(r EvalRow) bool { return r.Rank == 1 && r.Conf >= suggestAt })),
 			len(pos)),
-		Restraint: ratio(float64(count(neg, func(r EvalRow) bool { return r.Top == "" || r.Conf < SuggestAt })),
+		Restraint: ratio(float64(count(neg, func(r EvalRow) bool { return r.Top == "" || r.Conf < suggestAt })),
 			len(neg)),
 		ECE: ratio(ece(judged), len(judged)), Judged: len(judged)}
 }

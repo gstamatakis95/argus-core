@@ -1,5 +1,5 @@
 // The official JSON Schema of the specification. Every rule is checked against it, so that a rule kept here is a file
-// other Open Workflow tools can read too. workflow.schema.json is the published schema of DSL 1.1.0. The three patterns
+// other Open Workflow tools can read too. workflow.schema.json is the published schema of dsl 1.1.0. The three patterns
 // that need a look ahead, which Go does not have, are simpler here: the reader checks durations and addresses itself.
 
 package flow

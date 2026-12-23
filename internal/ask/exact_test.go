@@ -88,7 +88,7 @@ func TestTheNewestChangesAreRead(t *testing.T) {
 	if err != nil || len(log) < 60 {
 		t.Fatal(len(log), err)
 	}
-	r := &run{a: a, u: &Understood{}}
+	r := &run{a: a, u: &understood{}}
 	for _, c := range []struct {
 		name string
 		most int
@@ -130,8 +130,8 @@ func TestOnlyTheChangesOfANameAreRead(t *testing.T) {
 	first := store.Map(log[0], "data")
 	subject, property := s(first["subject_id"]), s(first["property_id"])
 	for id, r := range map[string]*run{
-		subject:  {a: a, u: &Understood{Entities: []map[string]any{{"id": subject}}}},
-		property: {a: a, u: &Understood{}, pids: map[string]bool{property: true}},
+		subject:  {a: a, u: &understood{Entities: []map[string]any{{"id": subject}}}},
+		property: {a: a, u: &understood{}, pids: map[string]bool{property: true}},
 	} {
 		want := 0
 		for _, v := range log {

@@ -38,15 +38,15 @@ func ntTerm(t Term) string {
 	return s
 }
 
-// NotInIRI tells whether a character may not stand in an IRI.
-func NotInIRI(c rune) bool {
+// notInIRI tells whether a character may not stand in an IRI.
+func notInIRI(c rune) bool {
 	return c <= ' ' || strings.ContainsRune("<>\"{}|^`\\", c)
 }
 
 // iriRef writes <...>. A character that an IRI cannot have is percent-encoded: Turtle has no other way to write it,
 // since a \u escape of such a character is an error there too. A percent sign stays, it belongs to the IRI.
 func iriRef(v string) string {
-	return "<" + encode(v, NotInIRI) + ">"
+	return "<" + encode(v, notInIRI) + ">"
 }
 
 // quote writes a string literal with the escapes both formats need.

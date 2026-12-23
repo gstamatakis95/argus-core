@@ -23,8 +23,8 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
-// Name is the provider's name in routes.
-const Name = "bedrock"
+// name is the provider's name in routes.
+const name = "bedrock"
 
 // Config is the adapter's settings.
 type Config struct {
@@ -42,7 +42,7 @@ type Config struct {
 // ARGUS_BEDROCK_EMBED_DIM and ARGUS_PRICES.
 func ConfigFromEnv() Config {
 	region := config.Get("BEDROCK_REGION", "")
-	if region == "" && config.Get("LLM_PROVIDER", "") == Name {
+	if region == "" && config.Get("LLM_PROVIDER", "") == name {
 		region = config.Get("LLM_REGION", "")
 	}
 	return Config{
@@ -109,7 +109,7 @@ func WithClient(cfg Config, c Client) *Provider {
 
 // Info describes the provider.
 func (p *Provider) Info() *gatewayv1.ProviderInfo {
-	return &gatewayv1.ProviderInfo{Name: Name, Models: append(adapter.SortedKeys(p.cfg.Models), p.cfg.EmbedModel),
+	return &gatewayv1.ProviderInfo{Name: name, Models: append(adapter.SortedKeys(p.cfg.Models), p.cfg.EmbedModel),
 		Capabilities: []gatewayv1.Capability{gatewayv1.Capability_CAPABILITY_GENERATE,
 			gatewayv1.Capability_CAPABILITY_EMBED,
 			gatewayv1.Capability_CAPABILITY_DECIDE}}

@@ -70,7 +70,7 @@ func (a *Alerts) fact(ctx context.Context, id string) (store.Row, error) {
 }
 
 // expiries finds the committed facts whose end passed, which closeEnded closes once the alerts are out, and warns
-// about the ones that end within MaxSoon days. It notes the next end in l.
+// about the ones that end within maxSoon days. It notes the next end in l.
 func (a *Alerts) expiries(ctx context.Context, l *look, today string) ([]*event, error) {
 	rows, err := a.k.Store().Rows(ctx, knowledge.Assertions, store.Query{Where: expr.And(
 		expr.Eq("status", "committed"), expr.NotNull("valid_to")), Order: []expr.Order{expr.Asc("created_at"),
@@ -99,7 +99,7 @@ func (a *Alerts) expiries(ctx context.Context, l *look, today string) ([]*event,
 			l.due = vt
 		}
 		days := int(dayOf(vt).Sub(dayOf(today)).Hours() / 24)
-		if days <= MaxSoon {
+		if days <= maxSoon {
 			ev, err := a.mkEvent(ctx, "expiring", evIn{fact: f, key: key, more: map[string]any{"days": days}}, l)
 			if err != nil {
 				return nil, err
@@ -125,7 +125,7 @@ func (a *Alerts) closeEnded(ctx context.Context, events []*event) error {
 		if store.Str(f, "status") != "committed" || store.Str(f, "valid_to") != vt {
 			continue
 		}
-		if err := a.k.Expire(ctx, ev.FactID, vt, author, ExpiredReason); err != nil {
+		if err := a.k.Expire(ctx, ev.FactID, vt, author, expiredReason); err != nil {
 			return err
 		}
 	}

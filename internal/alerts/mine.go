@@ -54,7 +54,7 @@ func (a *Alerts) readMap(ctx context.Context, rows []store.Row) (map[string]bool
 
 // mine reads a person's alerts, newest first, with read and snoozed filled in.
 func (a *Alerts) mine(ctx context.Context, actor string, where expr.Expr) ([]store.Row, error) {
-	rows, err := a.st.Rows(ctx, AlertRows, store.Query{Where: expr.And(expr.Eq("member", actor), where),
+	rows, err := a.st.Rows(ctx, alertRows, store.Query{Where: expr.And(expr.Eq("member", actor), where),
 		Order: []expr.Order{expr.Desc("created_at"), expr.Desc("id")}})
 	if err != nil {
 		return nil, err
@@ -158,7 +158,7 @@ func (a *Alerts) Count(ctx context.Context, actor string) (int, int, []store.Row
 
 // one reads one of the caller's alerts.
 func (a *Alerts) one(ctx context.Context, actor, aid string) (store.Row, error) {
-	r, err := a.st.Get(ctx, AlertRows, aid)
+	r, err := a.st.Get(ctx, alertRows, aid)
 	if err != nil {
 		return nil, err
 	}
@@ -186,7 +186,7 @@ func (a *Alerts) MarkRead(ctx context.Context, actor string, ids []string) (int,
 	if len(ids) > 0 {
 		where = expr.In("id", ids...)
 	}
-	rows, err := a.st.Rows(ctx, AlertRows, store.Query{Where: expr.And(expr.Eq("member", actor), where),
+	rows, err := a.st.Rows(ctx, alertRows, store.Query{Where: expr.And(expr.Eq("member", actor), where),
 		Cols: []string{"notification_id"}})
 	if err != nil {
 		return 0, err
@@ -215,7 +215,7 @@ func (a *Alerts) SetState(ctx context.Context, actor, aid, state string) error {
 	if state == "done" {
 		vals["done_at"] = store.Now()
 	}
-	if _, err := a.st.Update(ctx, AlertRows, expr.Eq("id", aid), "", vals); err != nil {
+	if _, err := a.st.Update(ctx, alertRows, expr.Eq("id", aid), "", vals); err != nil {
 		return err
 	}
 	if state == "done" {
@@ -234,7 +234,7 @@ func (a *Alerts) DoneAll(ctx context.Context, actor string, ids []string) (int, 
 	if len(ids) > 0 {
 		w = append(w, expr.In("id", ids...))
 	}
-	return a.st.Update(ctx, AlertRows, expr.And(w...), "", store.Row{"state": "done", "done_at": store.Now()})
+	return a.st.Update(ctx, alertRows, expr.And(w...), "", store.Row{"state": "done", "done_at": store.Now()})
 }
 
 // Snooze hides one of the caller's alerts for days (0 wakes it up, at most 90) and returns until when.
@@ -249,7 +249,7 @@ func (a *Alerts) Snooze(ctx context.Context, actor, aid string, days int) (strin
 	if days > 0 {
 		until = time.Now().UTC().Add(time.Duration(days)*24*time.Hour).Format("2006-01-02T15:04:05.000") + "+00:00"
 	}
-	if _, err := a.st.Update(ctx, AlertRows, expr.Eq("id", aid), "", store.Row{"snoozed_until": until,
+	if _, err := a.st.Update(ctx, alertRows, expr.Eq("id", aid), "", store.Row{"snoozed_until": until,
 		"state": "open"}); err != nil {
 		return "", err
 	}
@@ -344,8 +344,8 @@ func (a *Alerts) GetPrefs(ctx context.Context, actor string) (map[string]any, er
 
 // SetPrefs changes a person's preferences and returns them.
 func (a *Alerts) SetPrefs(ctx context.Context, actor string, in PrefsIn) (map[string]any, error) {
-	if in.SoonDays != nil && (*in.SoonDays < 0 || *in.SoonDays > MaxSoon) {
-		return nil, invalid("soon_days is 0 to %d", MaxSoon)
+	if in.SoonDays != nil && (*in.SoonDays < 0 || *in.SoonDays > maxSoon) {
+		return nil, invalid("soon_days is 0 to %d", maxSoon)
 	}
 	vals := store.Row{"updated_at": store.Now()}
 	for k, v := range map[string]*bool{"reviewed": in.Reviewed, "assigned": in.Assigned, "owned": in.Owned} {

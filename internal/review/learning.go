@@ -74,7 +74,7 @@ func reliability(ps []float64, y []bool) []any {
 
 // events reads the recorded verdicts in the order they were taken in.
 func (r *Review) events(ctx context.Context) ([]learnEvent, error) {
-	rows, err := r.st.Rows(ctx, LearnEvents, store.Query{})
+	rows, err := r.st.Rows(ctx, learnEvents, store.Query{})
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +118,7 @@ func (r *Review) Overview(ctx context.Context) (map[string]any, error) {
 	pNow, _, _ := a.model.Predict(pool)
 	pBox := make([]float64, len(pool))
 	for i, row := range pool {
-		pBox[i] = PriorOf(row.Features)
+		pBox[i] = priorOf(row.Features)
 	}
 	out := a.overviewHead(ev, pNow, pBox)
 	out["patterns"] = a.patterns(v, pool, pNow, pBox)
@@ -198,7 +198,7 @@ func (a *Active) overviewHead(ev []learnEvent, pNow, pBox []float64) map[string]
 func (a *Active) patterns(v *view, pool []FactRow, pNow, pBox []float64) []any {
 	members := map[string][]int{}
 	for k, row := range pool {
-		for _, g := range GroupsOf(row) {
+		for _, g := range groupsOf(row) {
 			members[g] = append(members[g], k)
 		}
 	}
@@ -384,9 +384,9 @@ func dot(a, b []float64) float64 {
 	return s
 }
 
-// FitCalibrator is population.Calibrator.fit: nil weights under 15 verdicts, else a penalised logistic fit by
+// fitCalibrator is population.Calibrator.fit: nil weights under 15 verdicts, else a penalised logistic fit by
 // gradient descent with two pseudo-observations at the mean.
-func FitCalibrator(feats []map[string]any, kept []bool) []float64 {
+func fitCalibrator(feats []map[string]any, kept []bool) []float64 {
 	if len(feats) < 15 {
 		return nil
 	}
@@ -447,7 +447,7 @@ func (r *Review) Calibrate(ctx context.Context) (map[string]any, error) {
 			feats, kept = append(feats, f), append(kept, store.Str(it, "status") == "accepted")
 		}
 	}
-	w := FitCalibrator(feats, kept)
+	w := fitCalibrator(feats, kept)
 	pb, pa := make([]float64, len(feats)), make([]float64, len(feats))
 	for i, f := range feats {
 		pb[i], pa[i] = calibratorPrior(f), calibratorPrior(f)

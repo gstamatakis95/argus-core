@@ -105,7 +105,7 @@ func or(s, other string) string {
 
 // WriteForm writes a form as a file. What it writes may still have mistakes, Check finds them.
 func WriteForm(f Form) (string, error) {
-	doc, err := object(pair{"dsl", DSL}, pair{"namespace", or(f.Namespace, "default")}, pair{"name", f.Name},
+	doc, err := object(pair{"dsl", dsl}, pair{"namespace", or(f.Namespace, "default")}, pair{"name", f.Name},
 		pair{"version", or(f.Version, "1.0.0")}, pair{"title", f.Title}, pair{"summary", f.Summary})
 	if err != nil {
 		return "", err

@@ -7,46 +7,46 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
 )
 
-// MaxChunkChars is the default longest chunk, about 1,200 tokens.
-const MaxChunkChars = 4800
+// maxChunkChars is the default longest chunk, about 1,200 tokens.
+const maxChunkChars = 4800
 
-// Span is one chunk's [Start, End) in the body.
-type Span struct {
+// span is one chunk's [Start, End) in the body.
+type span struct {
 	Start, End int
 }
 
-// MakeChunks cuts a document into spans: whole speaker turns up to maxChars with one turn of overlap, or one page
+// makeChunks cuts a document into spans: whole speaker turns up to maxChars with one turn of overlap, or one page
 // section per chunk, long sections split on line breaks. A body with no structure is one chunk.
-func MakeChunks(raw parse.RawDoc, maxChars int) []Span {
+func makeChunks(raw parse.RawDoc, maxChars int) []span {
 	body := []rune(raw.Body)
-	var spans []Span
+	var spans []span
 	if raw.SourceType == "transcript" {
 		spans = turnChunks(raw.Segments, body, maxChars, 1)
 	} else {
 		spans = sectionChunks(raw.Segments, body, maxChars)
 	}
 	if len(spans) == 0 && !blank(body) {
-		return []Span{{0, len(body)}}
+		return []span{{0, len(body)}}
 	}
 	return spans
 }
 
 // turnChunks groups whole turns into chunks that start at the beginning of a line.
-func turnChunks(segs []parse.Segment, body []rune, maxChars, overlap int) []Span {
+func turnChunks(segs []parse.Segment, body []rune, maxChars, overlap int) []span {
 	var turns []parse.Segment
 	for _, s := range segs {
 		if s.Kind == "turn" {
 			turns = append(turns, s)
 		}
 	}
-	var spans []Span
+	var spans []span
 	for i := 0; i < len(turns); {
 		j := i
 		lineStart := rfind(body, 0, turns[i].Start) + 1
 		for j+1 < len(turns) && turns[j+1].End-lineStart <= maxChars {
 			j++
 		}
-		spans = append(spans, Span{lineStart, min(len(body), turns[j].End+1)})
+		spans = append(spans, span{lineStart, min(len(body), turns[j].End+1)})
 		if j+1 >= len(turns) {
 			break
 		}
@@ -56,8 +56,8 @@ func turnChunks(segs []parse.Segment, body []rune, maxChars, overlap int) []Span
 }
 
 // sectionChunks gives each section a chunk, cutting long ones at the last line break that fits.
-func sectionChunks(segs []parse.Segment, body []rune, maxChars int) []Span {
-	var spans []Span
+func sectionChunks(segs []parse.Segment, body []rune, maxChars int) []span {
+	var spans []span
 	for _, s := range segs {
 		if s.Kind != "section" {
 			continue
@@ -70,11 +70,11 @@ func sectionChunks(segs []parse.Segment, body []rune, maxChars int) []Span {
 			} else {
 				cut = a + maxChars
 			}
-			spans = append(spans, Span{a, cut})
+			spans = append(spans, span{a, cut})
 			a = cut
 		}
 		if !blank(slice(body, a, s.End)) {
-			spans = append(spans, Span{a, s.End})
+			spans = append(spans, span{a, s.End})
 		}
 	}
 	return spans

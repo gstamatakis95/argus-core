@@ -139,7 +139,7 @@ func (v *sight) may(ctx context.Context, namespace string) (bool, error) {
 func decides(ctx context.Context, tenant, namespace string) error {
 	ok, _, err := access.May(ctx, access.ReviewDecide, access.Resource{Tenant: tenant, Namespace: namespace})
 	if err == nil && !ok {
-		err = refuse(ErrForbidden, "you may not review in %s, where this run asked its questions", namespace)
+		err = refuse(errForbidden, "you may not review in %s, where this run asked its questions", namespace)
 	}
 	return err
 }

@@ -76,7 +76,7 @@ type run struct {
 	vFrom    string
 	vTo      string
 	period   bool
-	u        *Understood
+	u        *understood
 	o        *search.Schema
 	rd       *reader
 	cites    *cites
@@ -242,7 +242,7 @@ func (r *run) understand(tm map[string]any) error {
 		return err
 	}
 	r.o = o
-	lx, err := NewLexicon(ctx, r.a.B.K.Store(), o)
+	lx, err := newLexicon(ctx, r.a.B.K.Store(), o)
 	if err != nil {
 		return err
 	}

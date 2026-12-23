@@ -13,8 +13,8 @@ import (
 // iriParts splits an IRI into scheme, authority, path, query and fragment (RFC 3986, appendix B).
 var iriParts = regexp.MustCompile(`^(([A-Za-z][A-Za-z0-9+.-]*):)?(//([^/?#]*))?([^?#]*)(\?([^#]*))?(#(.*))?$`)
 
-// ResolveIRI resolves a reference against a base. An absolute reference is kept as it is written.
-func ResolveIRI(base, ref string) string {
+// resolveIRI resolves a reference against a base. An absolute reference is kept as it is written.
+func resolveIRI(base, ref string) string {
 	r := iriParts.FindStringSubmatch(ref)
 	if r == nil || r[1] != "" || base == "" {
 		return ref
@@ -73,7 +73,7 @@ func dotless(path string) string {
 // NotInID tells whether a character may not stand in the id of a new element: those an IRI cannot have, and the
 // percent sign, which encodes them there.
 func NotInID(c rune) bool {
-	return c == '%' || NotInIRI(c)
+	return c == '%' || notInIRI(c)
 }
 
 // Element is the IRI of a class or property.

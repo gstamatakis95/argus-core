@@ -320,7 +320,7 @@ func sameValue(x, y store.Row) bool {
 // ended reads a fact that stopped being current: retired by a newer source, denied, replaced or simply over.
 func (a *Alerts) ended(ctx context.Context, f *fv, lg *factLog) ([]*event, error) {
 	d, reason := f.d, store.Str(f.v, "reason")
-	if reason == ExpiredReason {
+	if reason == expiredReason {
 		return nil, nil
 	}
 	if l := lg.links[store.Str(d, "id")]; l != nil {

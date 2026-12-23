@@ -121,7 +121,7 @@ type learners struct {
 
 // Open makes the review domain over its database for one scope.
 func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Review, error) {
-	st, err := store.Open(ctx, d, s, Tables...)
+	st, err := store.Open(ctx, d, s, tables...)
 	if err != nil {
 		return nil, err
 	}

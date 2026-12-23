@@ -80,13 +80,13 @@ type Knowledge struct {
 
 // Open makes the knowledge domain over its database for one scope.
 func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Knowledge, error) {
-	st, err := store.Open(ctx, d, s, Tables...)
+	st, err := store.Open(ctx, d, s, tables...)
 	if err != nil {
 		return nil, err
 	}
 	k := &Knowledge{st: st, reg: o.Registry, review: o.Review, docs: o.Docs, judge: o.Judge}
 	if k.judge == nil && o.LLM != nil {
-		k.judge = LLMJudge{Gen: o.LLM}
+		k.judge = llmJudge{Gen: o.LLM}
 	}
 	if k.reg == nil {
 		k.reg = NewMemOntology()

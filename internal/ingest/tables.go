@@ -59,8 +59,8 @@ var eventTable = &store.Table{Name: "doc_events", Key: "seq", Serial: true, Unve
 	"seq", store.Integer, "kind", store.Text, "doc_id", store.Text, "created_at", store.Stamp, "source_ref", store.Text,
 	"previous", store.Text, "purged", store.Boolean, "author", store.Text, "author_kind", store.Text)}
 
-// Tables lists every table of the schema.
-var Tables = []*store.Table{docTable, segmentTable, chunkTable, piiTable, runTable, eventTable}
+// tables lists every table of the schema.
+var tables = []*store.Table{docTable, segmentTable, chunkTable, piiTable, runTable, eventTable}
 
 // docOwnValid dates a document by its meta date, else when it was stored.
 func docOwnValid(_ context.Context, _ *store.Store, r store.Row, tx string) (string, string) {

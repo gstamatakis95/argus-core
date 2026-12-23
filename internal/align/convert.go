@@ -58,7 +58,7 @@ func slotMsg(s *Slot) *alignv1.Slot {
 }
 
 // refMsg converts a reference, nil stays nil.
-func refMsg(r *Ref) *alignv1.Ref {
+func refMsg(r *ref) *alignv1.Ref {
 	if r == nil {
 		return nil
 	}
@@ -78,11 +78,11 @@ func baseMsg(e ElementView) *alignv1.Element {
 // elementMsg converts a class or property view.
 func elementMsg(el any) *alignv1.Element {
 	switch e := el.(type) {
-	case ClassView:
+	case classView:
 		out := baseMsg(e.ElementView)
 		out.Parent, out.Depth = refMsg(e.Parent), i32(e.Depth)
 		return out
-	case PropertyView:
+	case propertyView:
 		out := baseMsg(e.ElementView)
 		out.Domain, out.Range, out.Pkind = refMsg(e.Domain), refMsg(e.Range), e.PKind
 		return out

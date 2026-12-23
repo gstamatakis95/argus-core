@@ -30,8 +30,8 @@ type Scope struct {
 // Default is the default scope.
 var Default = Scope{Tenant: DefaultTenant, Namespace: DefaultNamespace}
 
-// CheckName validates a tenant or namespace name: 1 to 63 of a-z, 0-9, _ and -, starting with a letter or digit.
-func CheckName(kind, v string) error {
+// checkName validates a tenant or namespace name: 1 to 63 of a-z, 0-9, _ and -, starting with a letter or digit.
+func checkName(kind, v string) error {
 	if !nameRe.MatchString(v) {
 		return fmt.Errorf("%s must be 1-63 characters of a-z, 0-9, '_' or '-', starting with a letter or digit "+
 			"(got %q)", kind, v)
@@ -47,17 +47,17 @@ func New(tenant, namespace string) (Scope, error) {
 	if namespace == "" {
 		namespace = DefaultNamespace
 	}
-	if err := CheckName("tenant", tenant); err != nil {
+	if err := checkName("tenant", tenant); err != nil {
 		return Scope{}, err
 	}
-	if err := CheckName("namespace", namespace); err != nil {
+	if err := checkName("namespace", namespace); err != nil {
 		return Scope{}, err
 	}
 	return Scope{Tenant: tenant, Namespace: namespace}, nil
 }
 
-// Parse reads "tenant/namespace", "tenant" (default namespace) or "" (the default scope).
-func Parse(key string) (Scope, error) {
+// parse reads "tenant/namespace", "tenant" (default namespace) or "" (the default scope).
+func parse(key string) (Scope, error) {
 	t, ns, _ := strings.Cut(key, "/")
 	return New(t, ns)
 }

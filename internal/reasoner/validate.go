@@ -234,7 +234,7 @@ func (c *checking) known(t rdf.Term, kinds []reasonerv1.TermKind) (rdf.Term, err
 	if name, ok := strings.CutPrefix(t.Value, rdf.RES); ok {
 		id, err := c.v.names.find(nodeTerm, name)
 		if err == nil && id == "" {
-			err = fmt.Errorf("%w: nothing is called %q", ErrName, name)
+			err = fmt.Errorf("%w: nothing is called %q", errName, name)
 		}
 		return rdf.I(rdf.RES + id), err
 	}
@@ -268,12 +268,12 @@ func (c *checking) element(name string, kinds []reasonerv1.TermKind) (string, er
 	case len(ids) == 1:
 		return ids[0], nil
 	case len(ids) > 1:
-		return "", fmt.Errorf("%w: %q is the class %s and the relation %s, use the id", ErrName, name, ids[0], ids[1])
+		return "", fmt.Errorf("%w: %q is the class %s and the relation %s, use the id", errName, name, ids[0], ids[1])
 	case len(kinds) > 1:
-		return "", fmt.Errorf("%w: nothing is called %q", ErrName, name)
+		return "", fmt.Errorf("%w: nothing is called %q", errName, name)
 	}
 	among := map[reasonerv1.TermKind]string{classTerm: "classes", relationTerm: "relations"}[kinds[0]]
-	return "", fmt.Errorf("%w: nothing is called %q among the %s", ErrName, name, among)
+	return "", fmt.Errorf("%w: nothing is called %q among the %s", errName, name, among)
 }
 
 // only is the filter for the entities the request names, nil when it names none.
@@ -288,7 +288,7 @@ func (c *checking) only() (func(rdf.Term) bool, error) {
 			return nil, err
 		}
 		if id == "" {
-			return nil, fmt.Errorf("%w: no entity is called %q", ErrName, n)
+			return nil, fmt.Errorf("%w: no entity is called %q", errName, n)
 		}
 		keep[rdf.I(rdf.RES+id)] = true
 	}

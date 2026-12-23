@@ -22,8 +22,8 @@ var (
 	nameRe    = unicodeRE(`^[A-Z][\w.'\-]*(?: (?:[A-Z(][\w.'\-()]*|de|van|von|der|la|bin|al)){0,3}$`)
 )
 
-// Turn is one speaker's turn before it is laid out: speaker, text, role and start time as given.
-type Turn struct {
+// turn is one speaker's turn before it is laid out: speaker, text, role and start time as given.
+type turn struct {
 	Speaker any
 	Text    any
 	Role    any
@@ -34,12 +34,12 @@ type Turn struct {
 // is copied once.
 type turnList struct {
 	l     *limits
-	turns []Turn
+	turns []turn
 	rest  []string
 }
 
 // add starts a turn.
-func (t *turnList) add(x Turn) {
+func (t *turnList) add(x turn) {
 	t.join()
 	t.l.made(itemPart)
 	t.turns = append(t.turns, x)
@@ -61,13 +61,13 @@ func (t *turnList) join() {
 }
 
 // all returns the turns.
-func (t *turnList) all() []Turn {
+func (t *turnList) all() []turn {
 	t.join()
 	return t.turns
 }
 
 // buildTranscript lays turns out as "Speaker: words" lines, one turn segment per line over the words.
-func buildTranscript(l *limits, ref, title string, turns []Turn, meta map[string]any) RawDoc {
+func buildTranscript(l *limits, ref, title string, turns []turn, meta map[string]any) RawDoc {
 	roles := map[string]any{}
 	if ps, ok := meta["participants"].([]any); ok {
 		for _, p := range ps {
@@ -115,11 +115,11 @@ func transcriptJSON(l *limits, d map[string]any, ref string) RawDoc {
 			meta[k] = v
 		}
 	}
-	var turns []Turn
+	var turns []turn
 	if ts, ok := d["turns"].([]any); ok {
 		for _, x := range ts {
 			if t, ok := x.(map[string]any); ok {
-				turns = append(turns, Turn{Speaker: t["speaker"], Text: textOf(t), Role: t["role"], T: t["t"]})
+				turns = append(turns, turn{Speaker: t["speaker"], Text: textOf(t), Role: t["role"], T: t["t"]})
 			}
 		}
 	}
@@ -205,7 +205,7 @@ func vttsrt(l *limits, text, ref, title string, meta map[string]any) RawDoc {
 		if m == nil {
 			speaker = "Unknown"
 		}
-		t.add(Turn{Speaker: speaker, T: t0, Text: said})
+		t.add(turn{Speaker: speaker, T: t0, Text: said})
 	}
 	return buildTranscript(l, ref, cmp.Or(title, ref), t.all(), meta)
 }
@@ -241,19 +241,19 @@ func transcriptText(l *limits, text, ref, title string, meta map[string]any) Raw
 		m := speakerRe.FindStringSubmatch(s)
 		switch {
 		case m != nil:
-			t.add(Turn{Speaker: strip(m[1]), Text: m[2]})
+			t.add(turn{Speaker: strip(m[1]), Text: m[2]})
 		case s != "" && len(t.turns) > 0:
 			t.more(s)
 		case s != "":
-			t.add(Turn{Speaker: "Unknown", Text: s})
+			t.add(turn{Speaker: "Unknown", Text: s})
 		}
 	}
 	return buildTranscript(l, ref, cmp.Or(title, ref), t.all(), meta)
 }
 
-// LooksLikeTranscript tells speaker-labelled lines ("Dana: hello") apart from prose: at least two people who
+// looksLikeTranscript tells speaker-labelled lines ("Dana: hello") apart from prose: at least two people who
 // each speak more than once, with enough of the lines theirs.
-func LooksLikeTranscript(lines []string) bool {
+func looksLikeTranscript(lines []string) bool {
 	var full []string
 	for _, ln := range lines {
 		if strip(ln) != "" {
@@ -298,11 +298,11 @@ func transcriptFromLines(l *limits, lines []string, ref, title string, meta map[
 			if loc != nil {
 				at = strings.Trim(s[:loc[1]], " []()-–")
 			}
-			t.add(Turn{Speaker: strip(m[1]), Text: m[2], T: at})
+			t.add(turn{Speaker: strip(m[1]), Text: m[2], T: at})
 		case len(t.turns) > 0:
 			t.more(rest)
 		default:
-			t.add(Turn{Speaker: "Unknown", Text: rest})
+			t.add(turn{Speaker: "Unknown", Text: rest})
 		}
 	}
 	return buildTranscript(l, ref, cmp.Or(title, ref), t.all(), meta)

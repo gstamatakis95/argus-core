@@ -17,7 +17,7 @@ import (
 func (e *env) learnerVersions() (mine, all int) {
 	e.t.Helper()
 	st := e.k.Store()
-	return must(st.Count(e.ctx, store.Versions, expr.Eq("author", LearnerAuthor))),
+	return must(st.Count(e.ctx, store.Versions, expr.Eq("author", learnerAuthor))),
 		must(st.Count(e.ctx, store.Versions, nil))
 }
 
@@ -60,7 +60,7 @@ func TestAVerdictIsTakenInRecordedAndRescored(t *testing.T) {
 	for _, it := range q2.Items {
 		failIf(t, it.ID == first.ID, "the rejected fact left the queue")
 	}
-	ev := must(e.r.Store().Rows(e.ctx, LearnEvents, store.Query{}))
+	ev := must(e.r.Store().Rows(e.ctx, learnEvents, store.Query{}))
 	failIf(t, len(ev) != 1 || store.Str(ev[0], "fact_id") != first.ID || store.Bool(ev[0], "label") ||
 		store.Str(ev[0], "verdict") != "rejected" || store.Str(ev[0], "reviewer") != "Tom", "event %v", ev)
 	failIf(t, math.Abs(store.Float(ev[0], "p")-said) > 1e-3 || store.Float(ev[0], "n_before") != 0,
@@ -84,7 +84,7 @@ func TestAVerdictIsTakenInRecordedAndRescored(t *testing.T) {
 	must(e.r.WorkQueue(e.ctx, QueueQuery{}))
 	must(e.r.Overview(e.ctx))
 	_, n2 := e.learnerVersions()
-	failIf(t, n2 != n || len(must(e.r.Store().Rows(e.ctx, LearnEvents, store.Query{}))) != 2,
+	failIf(t, n2 != n || len(must(e.r.Store().Rows(e.ctx, learnEvents, store.Query{}))) != 2,
 		"nothing new writes nothing: %d then %d", n, n2)
 }
 
@@ -97,7 +97,7 @@ func TestLookingAtThePastNeverWrites(t *testing.T) {
 	past := store.WithView(e.ctx, bitemporal.Point{ValidAt: "2026-05-02"})
 	r := must(e.r.WorkQueue(past, QueueQuery{Kind: "fact"}))
 	failIf(t, r.Order != "classic", "the past is in the classic order: %s", r.Order)
-	failIf(t, len(must(e.r.Store().Rows(e.ctx, LearnEvents, store.Query{}))) != 0, "the past writes no event")
+	failIf(t, len(must(e.r.Store().Rows(e.ctx, learnEvents, store.Query{}))) != 0, "the past writes no event")
 	failIf(t, must(e.r.WorkQueue(e.ctx, QueueQuery{Kind: "fact"})).Learned["labels"] != 1,
 		"the next look at the present takes the verdict in")
 }

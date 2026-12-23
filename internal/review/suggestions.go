@@ -19,8 +19,8 @@ import (
 // suggestionsLink is where the workbench shows the suggestions.
 const suggestionsLink = "#/review?tab=suggestions"
 
-// SuggestionStates are the states of a suggestion.
-var SuggestionStates = []string{"open", "accepted", "rejected"}
+// suggestionStates are the states of a suggestion.
+var suggestionStates = []string{"open", "accepted", "rejected"}
 
 // SuggestionList is a page of suggestions with how many there are in each state.
 type SuggestionList struct {
@@ -40,7 +40,7 @@ func (r *Review) OpenSuggestions(ctx context.Context) (int, error) {
 // SuggestionsList reads the suggestions in a state (every state when empty), those made most often first while they are
 // open and the latest decision first after that.
 func (r *Review) SuggestionsList(ctx context.Context, state string, offset, limit int) (*SuggestionList, error) {
-	if state != "" && !slices.Contains(SuggestionStates, state) {
+	if state != "" && !slices.Contains(suggestionStates, state) {
 		return nil, invalid("unknown state %s", state)
 	}
 	ctx = r.bound(ctx)
@@ -135,7 +135,7 @@ func (r *Review) suggestionView(ctx context.Context, v *view, s store.Row, facts
 			out["fact"] = v.fact(a, append([]store.Row{}, ev[id]...))
 		}
 	}
-	if store.Str(s, "status") == "open" && store.Str(s, "kind") == SuggestAdd {
+	if store.Str(s, "status") == "open" && store.Str(s, "kind") == suggestAdd {
 		out["replaces"], out["followed_by"] = v.neighbours(facts, pl)
 	}
 	return out, nil
@@ -259,17 +259,17 @@ func (r *Review) carryOut(ctx context.Context, s store.Row, reviewer string) (st
 	pl, factID := store.Map(s, "payload"), store.Str(s, "fact_id")
 	by := knowledge.Suggested{ID: store.Str(s, "id"), By: store.Str(s, "agent")}
 	switch store.Str(s, "kind") {
-	case SuggestAdd:
+	case suggestAdd:
 		in, err := r.factOf(ctx, pl)
 		if err != nil {
 			return "", err
 		}
 		return r.graph.AddSuggested(ctx, by, in, reviewer)
-	case SuggestCorrect:
+	case suggestCorrect:
 		return r.correct(ctx, by, factID, pl, reviewer)
-	case SuggestEnd:
+	case suggestEnd:
 		return factID, r.graph.EndSuggested(ctx, by, factID, store.Str(pl, "ended_on"), reviewer)
-	case SuggestRemove:
+	case suggestRemove:
 		if err := r.graph.RejectFact(ctx, factID, reviewer, "other", "reported by "+by.By); err != nil {
 			return "", err
 		}

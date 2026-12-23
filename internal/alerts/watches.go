@@ -327,7 +327,7 @@ func (a *Alerts) MyWatches(ctx context.Context, actor string) ([]store.Row, erro
 
 // watchCounts counts the caller's alerts per watch that raised them.
 func (a *Alerts) watchCounts(ctx context.Context, actor string) (map[string]int, error) {
-	rows, err := a.st.Rows(ctx, AlertRows, store.Query{Where: expr.Eq("member", actor), Cols: []string{"why"}})
+	rows, err := a.st.Rows(ctx, alertRows, store.Query{Where: expr.Eq("member", actor), Cols: []string{"why"}})
 	if err != nil {
 		return nil, err
 	}

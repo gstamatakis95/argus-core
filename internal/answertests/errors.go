@@ -10,12 +10,12 @@ import (
 )
 
 var (
-	// ErrNotFound is returned for something that does not exist, or that the caller may not know of.
-	ErrNotFound = errors.New("not found")
+	// errNotFound is returned for something that does not exist, or that the caller may not know of.
+	errNotFound = errors.New("not found")
 	// ErrInvalid is returned for a request that cannot be done as asked.
 	ErrInvalid = errors.New("invalid")
-	// ErrForbidden is returned when the caller may not test a namespace.
-	ErrForbidden = errors.New("forbidden")
+	// errForbidden is returned when the caller may not test a namespace.
+	errForbidden = errors.New("forbidden")
 )
 
 // refused is an error of a kind whose message a person can read.
@@ -37,8 +37,8 @@ func refuse(kind error, format string, args ...any) error {
 
 // coded gives an error its RPC code.
 func coded(err error) error {
-	for kind, code := range map[error]connect.Code{ErrNotFound: connect.CodeNotFound,
-		ErrInvalid: connect.CodeInvalidArgument, ErrForbidden: connect.CodePermissionDenied} {
+	for kind, code := range map[error]connect.Code{errNotFound: connect.CodeNotFound,
+		ErrInvalid: connect.CodeInvalidArgument, errForbidden: connect.CodePermissionDenied} {
 		if errors.Is(err, kind) {
 			return connect.NewError(code, err)
 		}

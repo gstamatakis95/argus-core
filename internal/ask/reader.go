@@ -123,7 +123,7 @@ func cite(f Fact, n int, role string) map[string]any {
 		count = len(evidenceOf(f))
 	}
 	return map[string]any{"n": n, "kind": "fact", "role": role, "id": f["id"],
-		"text": boldRe.ReplaceAllString(Sentence(f, false), ""), "subject": pick(subj(f), "id", "name", "class"),
+		"text": boldRe.ReplaceAllString(sentence(f, false), ""), "subject": pick(subj(f), "id", "name", "class"),
 		"property": pick(prop(f), "id", "label", "kind"), "object": pick(obj(f), "id", "name", "class"),
 		"value": value(f), "stance": f["assertion_status"], "state": f["state"], "review": f["review"],
 		"confidence": f["confidence"], "locked": f["locked"], "valid_from": f["valid_from"], "valid_to": f["valid_to"],

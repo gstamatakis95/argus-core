@@ -81,7 +81,7 @@ func TestChunksMatchTheRecording(t *testing.T) {
 	for i, c := range loadGolden(t).Chunks {
 		raw := parse.RawDoc{SourceType: c.SourceType, Body: c.Body, Segments: c.Segments}
 		var got [][2]int
-		for _, s := range MakeChunks(raw, c.Max) {
+		for _, s := range makeChunks(raw, c.Max) {
 			got = append(got, [2]int{s.Start, s.End})
 		}
 		if !reflect.DeepEqual(got, c.Spans) {

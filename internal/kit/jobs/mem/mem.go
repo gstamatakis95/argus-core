@@ -37,11 +37,11 @@ var (
 
 // init answers the memory:// scheme.
 func init() {
-	jobs.Register("memory", func(_ context.Context, url string) (jobs.Store, error) { return Open(url), nil })
+	jobs.Register("memory", func(_ context.Context, url string) (jobs.Store, error) { return open(url), nil })
 }
 
-// Open returns the queue a memory:// URL names.
-func Open(url string) *Store {
+// open returns the queue a memory:// URL names.
+func open(url string) *Store {
 	name, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(url, "memory:"), "//"), "?")
 	q, _ := queues.LoadOrStore(name, New())
 	return q.(*Store)

@@ -1,6 +1,6 @@
 // Tests of the LLM Gateway: model settings resolved per step and passed to the provider, routing with fallback
 // after transient errors, the budget cap and the Spend call, streaming and decide through the Connect handler,
-// the offline hash embedder, plug-ins written with ProviderServer, and the Postgres ledger.
+// the offline hash embedder, plug-ins written with providerServer, and the Postgres ledger.
 
 package llmgateway
 
@@ -150,7 +150,7 @@ func TestBudgetAndSpend(t *testing.T) {
 	up := &upstream{answer: claudeAnswer}
 	s := port.New(nil)
 	s.Register(anthropic.New(anthropic.Config{BaseURL: start(t, up), APIKey: "k"}))
-	ledger := &MemoryLedger{}
+	ledger := &memoryLedger{}
 	s.Use(port.Budget{Ledger: ledger, DefaultCap: 0.0013})
 	c := domain(t, s, ledger, 0.0013)
 	ctx := context.Background()
@@ -313,7 +313,7 @@ func TestProviderServerPlugin(t *testing.T) {
 // TestDBLedger keeps spend in Postgres per scope and run.
 func TestDBLedger(t *testing.T) {
 	d := dbtest.Schema(t, store.Migrations(), Migrations())
-	l := DBLedger{DB: d}
+	l := dbLedger{DB: d}
 	a := scope.With(context.Background(), scope.Scope{Tenant: "acme", Namespace: "default"})
 	b := scope.With(context.Background(), scope.Scope{Tenant: "globex", Namespace: "default"})
 	add := func(ctx context.Context, run, step, model string, cost float64) {
@@ -347,8 +347,8 @@ func TestDBLedger(t *testing.T) {
 // TestCallsWithoutARunHaveTheirOwnCap checks that what runs spend does not use up the cap of calls that name no run,
 // and that the report for the scope still counts everything.
 func TestCallsWithoutARunHaveTheirOwnCap(t *testing.T) {
-	ledgers := map[string]Ledger{"memory": &MemoryLedger{},
-		"database": DBLedger{DB: dbtest.Schema(t, store.Migrations(), Migrations())}}
+	ledgers := map[string]Ledger{"memory": &memoryLedger{},
+		"database": dbLedger{DB: dbtest.Schema(t, store.Migrations(), Migrations())}}
 	for name, ledger := range ledgers {
 		up := &upstream{answer: claudeAnswer}
 		s := port.New(nil)
@@ -418,7 +418,7 @@ func TestAPaidAnswerOutlivesTheLedger(t *testing.T) {
 	if err != nil || out.GetProvider() != "echo" {
 		t.Fatalf("the paid answer is lost: %v %v", out, err)
 	}
-	l := &softLedger{Ledger: DBLedger{DB: brokenDB{dbtest.Schema(t, store.Migrations(), Migrations()), spend}}}
+	l := &softLedger{Ledger: dbLedger{DB: brokenDB{dbtest.Schema(t, store.Migrations(), Migrations()), spend}}}
 	if err := l.Add(context.Background(), &port.Call{}); err != nil || l.failed.Load() != 1 {
 		t.Fatalf("%v, %d failures counted", err, l.failed.Load())
 	}
@@ -428,7 +428,7 @@ func TestAPaidAnswerOutlivesTheLedger(t *testing.T) {
 func TestACallerThatLeftIsStillCharged(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	raw := DBLedger{DB: dbtest.Schema(t, store.Migrations(), Migrations())}
+	raw := dbLedger{DB: dbtest.Schema(t, store.Migrations(), Migrations())}
 	call := &port.Call{Context: &gatewayv1.CallContext{RunId: "r"}, Usage: &gatewayv1.Usage{CostUsd: 2}}
 	mem := &telemetry.Memory{}
 	telemetry.Use(mem)
@@ -450,7 +450,7 @@ func TestABrokenStreamCostsMoney(t *testing.T) {
 		"\"usage\":{\"input_tokens\":1000,\"output_tokens\":1}}}\n\ndata: {\"type\":\"content_block_start\"," +
 		"\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\ndata: {\"type\":" +
 		"\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hello you\"}}\n\n"}
-	s, ledger := port.New(nil), &MemoryLedger{}
+	s, ledger := port.New(nil), &memoryLedger{}
 	s.Register(anthropic.New(anthropic.Config{BaseURL: start(t, up), APIKey: "k"}))
 	s.Use(port.Budget{Ledger: ledger, DefaultCap: 1})
 	err := s.Stream(context.Background(), &gatewayv1.GenerateRequest{},
@@ -536,7 +536,7 @@ func TestTheCapWithoutARunIsMonthly(t *testing.T) {
 		t.Fatalf("the month starts at %v", got)
 	}
 	ctx, old := context.Background(), capStart("", time.Now()).Add(-time.Second)
-	memory, database := &MemoryLedger{}, DBLedger{DB: dbtest.Schema(t, store.Migrations(), Migrations())}
+	memory, database := &memoryLedger{}, dbLedger{DB: dbtest.Schema(t, store.Migrations(), Migrations())}
 	for _, run := range []string{"", "r"} {
 		memory.entries = append(memory.entries, entry{at: old, scope: scope.Default, run: run, cost: 4})
 		err := database.DB.InTx(ctx, scope.Default, func(ctx context.Context, tx db.Tx) error {

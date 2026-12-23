@@ -290,7 +290,7 @@ func uniq(fs []Fact, states map[string]bool) []Fact {
 }
 
 // score ranks a fact for the question: named ends and properties, shared words, confidence and review.
-func score(f Fact, u *Understood, kw map[string]bool) float64 {
+func score(f Fact, u *understood, kw map[string]bool) float64 {
 	sc := 0.0
 	ends := endIDs(f)
 	for _, e := range u.Entities {
@@ -385,7 +385,7 @@ func (r *run) todayCompare(then []Fact) (any, error) {
 	}
 	var parts []string
 	for _, f := range diff[:min(4, len(diff))] {
-		parts = append(parts, fmt.Sprintf("%s [%d]%s.", Sentence(f, false), r.cites.n(f, "today"), periodTail(f)))
+		parts = append(parts, fmt.Sprintf("%s [%d]%s.", sentence(f, false), r.cites.n(f, "today"), periodTail(f)))
 	}
 	text := strings.Join(parts, " ")
 	if len(diff) > 4 {
@@ -559,7 +559,7 @@ func (r *run) nearest(near []Fact, pivot time.Time) {
 	top = top[:min(3, len(top))]
 	sortFacts(top, func(a, b Fact) bool { return s(a["valid_from"]) < s(b["valid_from"]) })
 	for _, f := range top {
-		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", Sentence(f, true), r.cites.n(f, "context"),
+		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, true), r.cites.n(f, "context"),
 			periodTail(f)))
 	}
 }
@@ -579,7 +579,7 @@ func (r *run) otherFacts(pivot time.Time) {
 	r.lines = append(r.lines, fmt.Sprintf("Nothing on record%s links **%s** to %s at any time. What %s on record "+
 		"about %s:", known, subjName, r.ptxt(), is, subjName))
 	for _, f := range rest[:min(5, len(rest))] {
-		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", Sentence(f, r.past), r.cites.n(f, "context"),
+		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, r.past), r.cites.n(f, "context"),
 			periodTail(f)))
 	}
 }
@@ -680,7 +680,7 @@ func (r *run) count() (map[string]any, error) {
 	r.lines = append(r.lines, fmt.Sprintf("**%d** %s%s match%s%s:", len(order), what, pl, es, r.scope))
 	for _, id := range order[:min(maxCited, len(order))] {
 		f := first[id]
-		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", Sentence(f, r.past), r.cites.n(f, "answer"),
+		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, r.past), r.cites.n(f, "answer"),
 			periodTail(f)))
 	}
 	if len(order) > maxCited {
@@ -726,7 +726,7 @@ func (r *run) history() (map[string]any, error) {
 		if tail == "" {
 			tail = ", no dates known"
 		}
-		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", Sentence(f, vt != "" && isoDate(vt) <= r.tday),
+		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, vt != "" && isoDate(vt) <= r.tday),
 			r.cites.n(f, "answer"), tail))
 	}
 	if len(hist) > 12 {
@@ -755,7 +755,7 @@ func (r *run) lookup() (map[string]any, error) {
 			return s(a["valid_from"]) < s(b["valid_from"])
 		})
 		for _, f := range sorted {
-			r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", Sentence(f, r.past), r.cites.n(f, "answer"),
+			r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, r.past), r.cites.n(f, "answer"),
 				periodTail(f)))
 		}
 	case len(shown) == 1:
@@ -763,7 +763,7 @@ func (r *run) lookup() (map[string]any, error) {
 	default:
 		r.lines = append(r.lines, fmt.Sprintf("**%d** facts on record match%s:", len(r.cand), r.scope))
 		for _, f := range shown {
-			r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", Sentence(f, r.past), r.cites.n(f, "answer"),
+			r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, r.past), r.cites.n(f, "answer"),
 				periodTail(f)))
 		}
 	}
@@ -817,7 +817,7 @@ func (r *run) single(f Fact) {
 	if lead != "" {
 		lead = strings.ToUpper(lead[:1]) + lead[1:] + ", "
 	}
-	sn := Sentence(f, r.past)
+	sn := sentence(f, r.past)
 	yn := ""
 	st := s(f["assertion_status"])
 	if r.u.YesNo && r.settles(f) && (st == "asserted" || st == "negated" || f["assertion_status"] == nil) {

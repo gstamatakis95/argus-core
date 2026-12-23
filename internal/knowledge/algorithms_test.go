@@ -38,8 +38,8 @@ func (eager) Direction(_ context.Context, a, b store.Row) (store.Row, store.Row,
 }
 
 // Judge says the older fact ended.
-func (eager) Judge(context.Context, FactCard, FactCard) (Verdict, error) {
-	return Verdict{Ended: true, Confidence: 1, Wording: "eager"}, nil
+func (eager) Judge(context.Context, FactCard, FactCard) (verdict, error) {
+	return verdict{Ended: true, Confidence: 1, Wording: "eager"}, nil
 }
 
 // Group finds nothing.
@@ -56,12 +56,12 @@ func (eager) Write(_ context.Context, _ map[string]any, facts []*SumFact) (Writt
 // init registers the test algorithms.
 func init() {
 	none := struct{}{}
-	algo.Register(Matchers, "test_eager", "", none,
-		func(in MatcherInput, _ struct{}) (Matcher, error) { return eager{k: in.Knowledge}, nil })
-	algo.Register(Contradictors, "test_eager", "", none,
-		func(ModelInput, struct{}) (Contradictor, error) { return eager{}, nil })
-	algo.Register(Groupers, "test_eager", "", none, func(struct{}, struct{}) (Grouper, error) { return eager{}, nil })
-	algo.Register(Writers, "test_eager", "", none, func(ModelInput, struct{}) (Writer, error) { return eager{}, nil })
+	algo.Register(matchers, "test_eager", "", none,
+		func(in matcherInput, _ struct{}) (Matcher, error) { return eager{k: in.Knowledge}, nil })
+	algo.Register(contradictors, "test_eager", "", none,
+		func(modelInput, struct{}) (contradictor, error) { return eager{}, nil })
+	algo.Register(groupers, "test_eager", "", none, func(struct{}, struct{}) (grouper, error) { return eager{}, nil })
+	algo.Register(writers, "test_eager", "", none, func(modelInput, struct{}) (Writer, error) { return eager{}, nil })
 }
 
 // chosen is the environment's context with algorithms chosen in the text form.
@@ -116,7 +116,7 @@ func TestParametersChangeTheStandardMatcher(t *testing.T) {
 // TestTypoParameters checks both parameters of the near-duplicate grouper.
 func TestTypoParameters(t *testing.T) {
 	const a, b = "s:northwindco", "s:northwimdco"
-	for p, want := range map[NearParams]bool{DefaultNearParams(): true, {Typos: false, MinLength: 8}: false,
+	for p, want := range map[nearParams]bool{defaultNearParams(): true, {Typos: false, MinLength: 8}: false,
 		{Typos: true, MinLength: 12}: false} {
 		if p.near(a, b) != want {
 			t.Errorf("%+v: near is %v", p, !want)

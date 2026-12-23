@@ -394,7 +394,7 @@ func (h *Handler) Quality(ctx context.Context, req *connect.Request[reviewv1.Qua
 	if err != nil {
 		return nil, codeOf(err)
 	}
-	return connect.NewResponse(&reviewv1.QualityResponse{Metrics: QualityMetrics(q), Report: toStruct(q)}), nil
+	return connect.NewResponse(&reviewv1.QualityResponse{Metrics: qualityMetrics(q), Report: toStruct(q)}), nil
 }
 
 // ResolveThread resolves or reopens a discussion.

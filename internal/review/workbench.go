@@ -13,14 +13,14 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
-// SavedViews are the saved views: a screen's filters under a name, for their owner or for the whole team.
-var SavedViews = &store.Table{Name: "team_views", Defaults: store.Row{"shared": false}, Columns: store.Cols(
+// savedViews are the saved views: a screen's filters under a name, for their owner or for the whole team.
+var savedViews = &store.Table{Name: "team_views", Defaults: store.Row{"shared": false}, Columns: store.Cols(
 	"id", store.Text, "name", store.Text, "view", store.Text, "query", store.JSON, "owner", store.Text,
 	"shared", store.Boolean, "created_at", store.Stamp)}
 
 // Views lists the views an actor sees, by name: the shared ones and their own.
 func (r *Review) Views(ctx context.Context, actor string) ([]store.Row, error) {
-	rows, err := r.st.Rows(ctx, SavedViews, store.Query{})
+	rows, err := r.st.Rows(ctx, savedViews, store.Query{})
 	if err != nil {
 		return nil, err
 	}
@@ -47,13 +47,13 @@ func (r *Review) SaveView(ctx context.Context, name, view string, query map[stri
 		}
 		q[k] = v
 	}
-	return r.st.Insert(ctx, SavedViews, store.Row{"name": strings.TrimSpace(name), "view": view, "query": q,
+	return r.st.Insert(ctx, savedViews, store.Row{"name": strings.TrimSpace(name), "view": view, "query": q,
 		"owner": actor, "shared": shared})
 }
 
 // DeleteView deletes a view. Only its owner or a steward may.
 func (r *Review) DeleteView(ctx context.Context, id, actor string, steward bool) error {
-	v, err := r.st.Get(ctx, SavedViews, id)
+	v, err := r.st.Get(ctx, savedViews, id)
 	if err != nil {
 		return err
 	}
@@ -63,7 +63,7 @@ func (r *Review) DeleteView(ctx context.Context, id, actor string, steward bool)
 	if store.Str(v, "owner") != actor && !steward {
 		return fmt.Errorf("%w: only its owner or a steward can delete a shared view", ErrForbidden)
 	}
-	_, err = r.st.Delete(r.acting(ctx, actor, "delete saved view"), SavedViews, expr.Eq("id", id))
+	_, err = r.st.Delete(r.acting(ctx, actor, "delete saved view"), savedViews, expr.Eq("id", id))
 	return err
 }
 

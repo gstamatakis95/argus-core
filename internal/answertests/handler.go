@@ -129,7 +129,7 @@ func (h *Handler) DeleteQuestions(ctx context.Context, r *connect.Request[pb.Del
 func (h *Handler) Import(ctx context.Context, r *connect.Request[pb.ImportRequest]) (
 	*connect.Response[pb.PutQuestionsResponse], error) {
 	return answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.ImportRequest) (*pb.PutQuestionsResponse, error) {
-		qs, err := Parse(m.Filename, m.Data)
+		qs, err := parse(m.Filename, m.Data)
 		if err != nil {
 			return nil, err
 		}

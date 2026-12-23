@@ -26,7 +26,7 @@ type world struct {
 	onto   *knowledge.MemOntology
 	review *knowledge.MemReview
 	docs   *knowledge.MemDocs
-	team   *MemTeam
+	team   *memTeam
 	n      int
 }
 
@@ -57,7 +57,7 @@ func newWorld(t *testing.T) *world {
 	kd := dbtest.Schema(t, store.Migrations(), knowledge.Migrations())
 	ad := dbtest.Schema(t, store.Migrations(), Migrations())
 	w := &world{t: t, ctx: context.Background(), onto: ontology(), review: knowledge.NewMemReview(),
-		docs: knowledge.NewMemDocs(), team: NewMemTeam()}
+		docs: knowledge.NewMemDocs(), team: newMemTeam()}
 	modes := knowledge.Modes{Resolution: "off", Contradiction: "rules", Summaries: "off"}
 	k, err := knowledge.Open(w.ctx, kd, scope.Default, knowledge.Options{Registry: w.onto, Review: w.review,
 		Docs: w.docs, Modes: &modes})

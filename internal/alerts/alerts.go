@@ -45,10 +45,10 @@ var endsAFact = map[string]bool{"retired": true, "conflict": true, "expired": tr
 var entityEvents = map[string]bool{"renamed": true, "retyped": true, "merged": true}
 
 const (
-	// MaxSoon is the longest notice period in days.
-	MaxSoon = 60
-	// ExpiredReason is the reason on the version that closes a fact whose end passed.
-	ExpiredReason = "expired: its stated end date passed"
+	// maxSoon is the longest notice period in days.
+	maxSoon = 60
+	// expiredReason is the reason on the version that closes a fact whose end passed.
+	expiredReason = "expired: its stated end date passed"
 	// cursorKey is where the last scan stopped on the transaction axis.
 	cursorKey = "alerts.cursor"
 	// author is who the expiry sweep writes as.
@@ -108,9 +108,9 @@ type seen struct {
 	due   string
 }
 
-// Open makes the alerts domain over its database for one scope. Knowledge is required. A nil Team gets MemTeam.
+// Open makes the alerts domain over its database for one scope. Knowledge is required. A nil Team gets memTeam.
 func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Alerts, error) {
-	st, err := store.Open(ctx, d, s, Tables...)
+	st, err := store.Open(ctx, d, s, tables...)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +122,7 @@ func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Alerts, erro
 	}
 	t := o.Team
 	if t == nil {
-		t = NewMemTeam()
+		t = newMemTeam()
 	}
 	return &Alerts{st: st, k: k, team: t, sh: newShared()}, nil
 }

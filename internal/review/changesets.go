@@ -29,8 +29,8 @@ type OpDecision struct {
 	MergeInto string
 }
 
-// SchemaMigrator brings instances in line with applied schema corrections. The knowledge graph adapter has it.
-type SchemaMigrator interface {
+// schemaMigrator brings instances in line with applied schema corrections. The knowledge graph adapter has it.
+type schemaMigrator interface {
 	MigrateSchema(ctx context.Context, ops []registry.Op, o *registry.Ontology, items func(context.Context,
 		string, map[string]any) error) (map[string]any, error)
 }
@@ -320,7 +320,7 @@ func (c *csReview) result(ctx context.Context, applied []registry.Op, failed []r
 
 // migrate brings instances in line with applied schema ops through the knowledge graph, when it can.
 func (r *Review) migrate(ctx context.Context, ops []registry.Op) (map[string]any, error) {
-	m, ok := r.graph.(SchemaMigrator)
+	m, ok := r.graph.(schemaMigrator)
 	if !ok || r.schema == nil {
 		return map[string]any{}, nil
 	}

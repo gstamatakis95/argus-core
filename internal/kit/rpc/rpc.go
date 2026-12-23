@@ -24,10 +24,10 @@ import (
 )
 
 const (
-	// TenantHeader names the tenant a call works in.
-	TenantHeader = "Argus-Tenant"
-	// NamespaceHeader names the namespace a call works in.
-	NamespaceHeader = "Argus-Namespace"
+	// tenantHeader names the tenant a call works in.
+	tenantHeader = "Argus-Tenant"
+	// namespaceHeader names the namespace a call works in.
+	namespaceHeader = "Argus-Namespace"
 	// SettingsHeader carries a call's settings overrides as protojson argus.settings.v1.Settings.
 	SettingsHeader = "Argus-Settings"
 )
@@ -41,11 +41,11 @@ type Principal = access.Principal
 // Authenticator turns a call's headers into a principal (ports/access).
 type Authenticator = access.Authenticator
 
-// Local accepts every caller as the local user (ports/access).
-type Local = access.Local
+// local accepts every caller as the local user (ports/access).
+type local = access.Local
 
-// WithPrincipal returns a context that carries the caller.
-func WithPrincipal(ctx context.Context, p Principal) context.Context {
+// withPrincipal returns a context that carries the caller.
+func withPrincipal(ctx context.Context, p Principal) context.Context {
 	return access.WithPrincipal(ctx, p)
 }
 
@@ -60,11 +60,11 @@ type Interceptor struct {
 	Authz access.Authorizer
 }
 
-// NewInterceptor builds the interceptor. A nil authenticator means Local, and every call is allowed until Authz
+// newInterceptor builds the interceptor. A nil authenticator means Local, and every call is allowed until Authz
 // is set.
-func NewInterceptor(a Authenticator) *Interceptor {
+func newInterceptor(a Authenticator) *Interceptor {
 	if a == nil {
-		a = Local{}
+		a = local{}
 	}
 	return &Interceptor{Auth: a, Authz: access.AllowAll{}}
 }
@@ -82,7 +82,7 @@ func (i *Interceptor) admit(ctx context.Context, procedure string, h http.Header
 	if err := i.authorize(ctx, p, procedure, s); err != nil {
 		return ctx, err
 	}
-	ctx = scope.With(access.WithAuthorizer(WithPrincipal(ctx, p), i.authorizer(ctx)), s)
+	ctx = scope.With(access.WithAuthorizer(withPrincipal(ctx, p), i.authorizer(ctx)), s)
 	if ctx, err = WithOverrides(ctx, h.Get(SettingsHeader)); err != nil {
 		return ctx, connect.NewError(overrideCode(err), err)
 	}
@@ -159,7 +159,7 @@ func (i *Interceptor) authorize(ctx context.Context, p Principal, procedure stri
 
 // scopeOf reads the call's scope from its headers. A principal bound to a tenant may not name another.
 func scopeOf(h http.Header, p Principal) (scope.Scope, error) {
-	t, ns := h.Get(TenantHeader), h.Get(NamespaceHeader)
+	t, ns := h.Get(tenantHeader), h.Get(namespaceHeader)
 	if t == "" {
 		t = p.Tenant
 	}
@@ -230,8 +230,8 @@ func (i *Interceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) co
 // stamp copies the context's scope and settings overrides onto an outgoing call.
 func stamp(ctx context.Context, h http.Header) {
 	if s, ok := scope.From(ctx); ok {
-		h.Set(TenantHeader, s.Tenant)
-		h.Set(NamespaceHeader, s.Namespace)
+		h.Set(tenantHeader, s.Tenant)
+		h.Set(namespaceHeader, s.Namespace)
 	}
 	if o := settings.OverridesOf(ctx); o != nil {
 		if b, err := protojson.Marshal(o); err == nil {

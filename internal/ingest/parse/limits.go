@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	// MaxTime is the longest one file may take to read.
-	MaxTime = 2 * time.Minute
+	// maxTime is the longest one file may take to read.
+	maxTime = 2 * time.Minute
 	// fullMemory is the ARGUS_READ_MEMORY_MB that maxText and maxParts are made for, about the most one file takes.
 	fullMemory = 3000
 	// heavyShare is the part of a budget after which a file counts as one that takes much memory.
@@ -157,7 +157,7 @@ func (l *limits) again(step func()) {
 // guarded runs a reader inside its budgets. A reader that fails in a way nobody foresaw refuses the file too. When the
 // caller's own context ended, its error is returned, because then the file is not to blame.
 func guarded(ctx context.Context, fn func(l *limits) (RawDoc, error)) (raw RawDoc, err error) {
-	own, cancel := context.WithTimeout(ctx, MaxTime)
+	own, cancel := context.WithTimeout(ctx, maxTime)
 	defer cancel()
 	defer func() {
 		if r := recover(); r != nil {

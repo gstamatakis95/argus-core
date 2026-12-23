@@ -98,8 +98,8 @@ func validDate(y, m, d int) (day, bool) {
 	return t, t.Day() == d && int(t.Month()) == m && t.Year() == y
 }
 
-// TimeRef is one time expression: the half-open range of days [start, end) it names and where it is.
-type TimeRef struct {
+// timeRef is one time expression: the half-open range of days [start, end) it names and where it is.
+type timeRef struct {
 	Start, End day
 	Label      string
 	Span       [2]int
@@ -108,7 +108,7 @@ type TimeRef struct {
 }
 
 // point tells whether the range is one day.
-func (r TimeRef) point() bool {
+func (r timeRef) point() bool {
 	return r.End.Sub(r.Start) == 24*time.Hour
 }
 
@@ -143,7 +143,7 @@ func quarterRange(y, q int) (day, day) {
 type finder struct {
 	text  string
 	today day
-	out   []TimeRef
+	out   []timeRef
 	taken [][2]int
 }
 
@@ -164,7 +164,7 @@ func (f *finder) add(a, b int, start, end day, label string, now bool) {
 		lead = strings.ToLower(m[1])
 	}
 	f.taken = append(f.taken, [2]int{a, b})
-	f.out = append(f.out, TimeRef{Start: start, End: end, Label: label, Span: [2]int{a, b}, Now: now, Lead: lead})
+	f.out = append(f.out, timeRef{Start: start, End: end, Label: label, Span: [2]int{a, b}, Now: now, Lead: lead})
 }
 
 // yearFor is the year meant by a month without one: the latest that is not in the future ("last": strictly
@@ -200,8 +200,8 @@ func group(text string, m []int, i int) string {
 	return text[m[2*i]:m[2*i+1]]
 }
 
-// FindTimes finds every time expression in the text, left to right, without overlaps.
-func FindTimes(text string, today day) []TimeRef {
+// findTimes finds every time expression in the text, left to right, without overlaps.
+func findTimes(text string, today day) []timeRef {
 	f := &finder{text: text, today: today}
 	f.isoDays()
 	f.dayMonths()
@@ -407,7 +407,7 @@ func (f *finder) years() {
 		y, _ := strconv.Atoi(group(f.text, m, 1))
 		lead := strings.ToLower(strings.Fields(f.text[m[0]:m[1]])[0])
 		f.taken = append(f.taken, [2]int{m[2], m[3]})
-		f.out = append(f.out, TimeRef{Start: date(y, 1, 1), End: date(y+1, 1, 1), Label: strconv.Itoa(y),
+		f.out = append(f.out, timeRef{Start: date(y, 1, 1), End: date(y+1, 1, 1), Label: strconv.Itoa(y),
 			Span: [2]int{m[2], m[3]}, Lead: lead})
 	}
 }
@@ -430,7 +430,7 @@ func isoDay(d day) string {
 // ReadTime is the time scope of a question: valid (a day "at", or a period "from"/"to"), known (an instant
 // "at", and "from" for a question about changes), the intent (lookup, history or changes) and the spans read.
 func ReadTime(question string, today day) map[string]any {
-	refs := FindTimes(question, today)
+	refs := findTimes(question, today)
 	belief, changes := beliefRe.FindStringIndex(question), changesRe.FindStringIndex(question)
 	intent := "lookup"
 	if changes != nil {
@@ -448,7 +448,7 @@ func ReadTime(question string, today day) map[string]any {
 	if txIdx >= 0 {
 		out["known"] = knownOf(refs[txIdx], changes != nil, intent, tomorrow)
 	}
-	var valid []TimeRef
+	var valid []timeRef
 	explicitNow := false
 	for i, r := range refs {
 		if i == txIdx {
@@ -478,7 +478,7 @@ func ReadTime(question string, today day) map[string]any {
 }
 
 // txRef picks the expression about our knowledge: with belief or change words, the dated one nearest them.
-func txRef(refs []TimeRef, belief, changes []int) int {
+func txRef(refs []timeRef, belief, changes []int) int {
 	cue := belief
 	if cue == nil {
 		cue = changes
@@ -508,7 +508,7 @@ func abs(x int) int {
 }
 
 // knownOf is the moment of knowledge an expression names.
-func knownOf(r TimeRef, changes bool, intent string, tomorrow day) map[string]any {
+func knownOf(r timeRef, changes bool, intent string, tomorrow day) map[string]any {
 	since := r.Lead == "since" || r.Lead == "after" || r.Lead == "from"
 	switch {
 	case (changes || since) && intent == "changes":
@@ -535,7 +535,7 @@ func knownOf(r TimeRef, changes bool, intent string, tomorrow day) map[string]an
 }
 
 // changeWindow is the window of knowledge a question about changes names.
-func changeWindow(r TimeRef, since bool, tomorrow day) map[string]any {
+func changeWindow(r timeRef, since bool, tomorrow day) map[string]any {
 	switch r.Lead {
 	case "after":
 		return map[string]any{"from": startInstant(r.End), "at": nil, "label": "after " + r.Label, "source": "question"}
@@ -555,7 +555,7 @@ func changeWindow(r TimeRef, since bool, tomorrow day) map[string]any {
 }
 
 // validOf is the day or period in the world an expression names, and whether it opens a history ("since").
-func validOf(r TimeRef) (map[string]any, bool) {
+func validOf(r timeRef) (map[string]any, bool) {
 	switch r.Lead {
 	case "since", "after", "from":
 		from := r.Start

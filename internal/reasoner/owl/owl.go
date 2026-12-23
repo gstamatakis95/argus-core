@@ -21,7 +21,7 @@ const (
 
 // The class of everything and the class of nothing, as the engine calls them.
 const (
-	Thing   = "owl:Thing"
+	thing   = "owl:Thing"
 	Nothing = "owl:Nothing"
 )
 
@@ -166,7 +166,7 @@ func builtin(t rdf.Term) bool {
 func (r *reader) term(t rdf.Term, k reasonerv1.TermKind) string {
 	switch t {
 	case owl("Thing"):
-		return Thing
+		return thing
 	case owl("Nothing"):
 		return Nothing
 	}

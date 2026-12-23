@@ -274,7 +274,7 @@ func (a *Alerts) raised(ctx context.Context, events []*event) (map[string]bool, 
 	}
 	have := map[string]bool{}
 	for k := 0; k < len(list); k += 300 {
-		rows, err := a.st.Rows(ctx, AlertRows, store.Query{Where: expr.In("dedupe", list[k:min(len(list), k+300)]...),
+		rows, err := a.st.Rows(ctx, alertRows, store.Query{Where: expr.In("dedupe", list[k:min(len(list), k+300)]...),
 			Cols: []string{"member", "dedupe"}})
 		if err != nil {
 			return nil, err
@@ -298,7 +298,7 @@ func (a *Alerts) raise(ctx context.Context, ev *event, h hearer) (bool, error) {
 		why[i] = w
 	}
 	err := a.st.InTx(ctx, func(ctx context.Context) error {
-		if _, err := a.st.Insert(ctx, AlertRows, store.Row{"id": aid, "member": h.member, "kind": ev.Kind,
+		if _, err := a.st.Insert(ctx, alertRows, store.Row{"id": aid, "member": h.member, "kind": ev.Kind,
 			"event": ev.Event, "title": ev.Title, "fact_id": nullable(ev.FactID),
 			"other_fact_id": nullable(ev.OtherFactID), "entity_id": nullable(ev.EntityID),
 			"property_id": nullable(ev.PropertyID), "payload": payload, "why": why, "dedupe": ev.Dedupe,

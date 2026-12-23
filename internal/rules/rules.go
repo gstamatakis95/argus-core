@@ -27,10 +27,10 @@ import (
 
 // The states of a rule. A deleted rule is kept, since its runs and its history name it.
 const (
-	Draft   = "draft"
+	draft   = "draft"
 	Live    = "live"
 	Paused  = "paused"
-	Deleted = "deleted"
+	deleted = "deleted"
 )
 
 // Options are the parts the service works with.
@@ -211,7 +211,7 @@ func inspect(src string, w flow.World) (*flow.Rule, flow.Problems) {
 // List lists the rules by name.
 func (r *Rules) List(ctx context.Context) ([]Rule, error) {
 	r.catchUp(ctx)
-	rows, err := r.st.Rows(ctx, rulesTable, store.Query{Where: expr.Ne("state", Deleted),
+	rows, err := r.st.Rows(ctx, rulesTable, store.Query{Where: expr.Ne("state", deleted),
 		Order: []expr.Order{expr.Asc("id")}})
 	if err != nil {
 		return nil, err
@@ -256,7 +256,7 @@ func (r *Rules) row(ctx context.Context, id string) (Rule, error) {
 	if err != nil {
 		return Rule{}, err
 	}
-	if row == nil || store.Str(row, "state") == Deleted {
+	if row == nil || store.Str(row, "state") == deleted {
 		return Rule{}, refuse(ErrNotFound, "there is no rule %s", id)
 	}
 	return ruleOf(row), nil
@@ -369,7 +369,7 @@ func (r *Rules) Catalog(ctx context.Context) (Catalog, error) {
 		return Catalog{}, err
 	}
 	out := Catalog{Actions: make([]ActionInfo, len(as)), Classes: w.Vocabulary.Classes(),
-		Properties: w.Vocabulary.Properties(), Kinds: flow.Kinds, Examples: Examples()}
+		Properties: w.Vocabulary.Properties(), Kinds: flow.Kinds, Examples: examples()}
 	for i, a := range as {
 		x := ActionInfo{Name: a.Name, Title: a.Title, About: a.About, Repeatable: a.Repeatable, Reads: a.Reads,
 			Input: []Field{}}

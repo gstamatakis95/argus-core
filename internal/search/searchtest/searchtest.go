@@ -48,8 +48,8 @@ type Env struct {
 	World   *World
 }
 
-// Dir is the testdata folder.
-func Dir() string {
+// dir is the testdata folder.
+func dir() string {
 	_, file, _, _ := runtime.Caller(0)
 	return filepath.Join(filepath.Dir(file), "testdata")
 }
@@ -57,7 +57,7 @@ func Dir() string {
 // ReadJSON reads a testdata file.
 func ReadJSON(t testing.TB, name string, into any) {
 	t.Helper()
-	b, err := fs.ReadFile(os.DirFS(Dir()), name)
+	b, err := fs.ReadFile(os.DirFS(dir()), name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,12 +94,12 @@ func Load(t testing.TB) *Env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sch := SchemaOf(&w)
+	sch := schemaOf(&w)
 	named := knowledge.NewMemDocs()
 	var ds []documents.Document
 	var ps []documents.Passage
 	for _, r := range w.Documents {
-		doc := DocumentOf(r)
+		doc := documentOf(r)
 		ds = append(ds, doc)
 		named.Put(knowledge.Document{ID: doc.ID, Title: doc.Title, SourceRef: doc.SourceRef, Date: doc.Date,
 			CreatedAt: doc.CreatedAt})
@@ -110,7 +110,7 @@ func Load(t testing.TB) *Env {
 	}
 	lib := documents.NewMemory()
 	lib.Load(scope.Default, ds, ps)
-	k, err := knowledge.Open(ctx, d, scope.Default, knowledge.Options{Registry: MemOntology(sch), Docs: named,
+	k, err := knowledge.Open(ctx, d, scope.Default, knowledge.Options{Registry: memOntology(sch), Docs: named,
 		Modes: &knowledge.Modes{Resolution: "auto", Contradiction: "rules", Summaries: "template"}})
 	if err != nil {
 		t.Fatal(err)
@@ -134,8 +134,8 @@ func clean(r map[string]any) map[string]any {
 	return out
 }
 
-// SchemaOf builds the ontology of the world.
-func SchemaOf(w *World) *search.Schema {
+// schemaOf builds the ontology of the world.
+func schemaOf(w *World) *search.Schema {
 	var cs []search.Class
 	for _, c := range w.Classes {
 		cs = append(cs, search.Class{ID: s(c["id"]), Label: s(c["label"]), Definition: s(c["definition"]),
@@ -152,8 +152,8 @@ func SchemaOf(w *World) *search.Schema {
 	return search.NewSchema(w.Version, cs, ps)
 }
 
-// MemOntology is the same ontology as the knowledge domain's port reads it.
-func MemOntology(sch *search.Schema) *knowledge.MemOntology {
+// memOntology is the same ontology as the knowledge domain's port reads it.
+func memOntology(sch *search.Schema) *knowledge.MemOntology {
 	o := knowledge.NewMemOntology()
 	for _, c := range sch.Classes() {
 		o.AddClass(knowledge.Class{ID: c.ID, Label: c.Label, Parent: c.Parent, Status: c.Status})
@@ -165,8 +165,8 @@ func MemOntology(sch *search.Schema) *knowledge.MemOntology {
 	return o
 }
 
-// DocumentOf reads a fixture document.
-func DocumentOf(r map[string]any) documents.Document {
+// documentOf reads a fixture document.
+func documentOf(r map[string]any) documents.Document {
 	meta, _ := r["meta"].(map[string]any)
 	return documents.Document{ID: s(r["id"]), Title: s(r["title"]), SourceRef: s(r["source_ref"]),
 		SourceType: s(r["source_type"]), Body: s(r["body"]), Date: s(meta["date"]),

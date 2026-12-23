@@ -102,7 +102,7 @@ func ncName(s string) bool {
 
 // id is the IRI an rdf:ID stands for. The same ID cannot be used twice.
 func (x *xmlReader) id(e *element, v string) (Term, error) {
-	iri := ResolveIRI(e.base, "#"+v)
+	iri := resolveIRI(e.base, "#"+v)
 	if !ncName(v) || x.ids[iri] {
 		return Term{}, fmt.Errorf("rdf:ID %q is not a name, or is used twice", v)
 	}
@@ -156,7 +156,7 @@ func (x *xmlReader) naming(e *element, known map[string]string) (Term, error) {
 		return x.nodeID(v)
 	}
 	if v, ok := known["about"]; ok {
-		return I(ResolveIRI(e.base, v)), nil
+		return I(resolveIRI(e.base, v)), nil
 	}
 	return x.g.NewBNode(), nil
 }
@@ -165,7 +165,7 @@ func (x *xmlReader) naming(e *element, known map[string]string) (Term, error) {
 func (x *xmlReader) say(e *element, s Term, said []attr) {
 	for _, a := range said {
 		if a.space+a.local == RDF+"type" {
-			x.g.Add(s, I(RDF+"type"), I(ResolveIRI(e.base, a.value)))
+			x.g.Add(s, I(RDF+"type"), I(resolveIRI(e.base, a.value)))
 			continue
 		}
 		x.g.Add(s, I(a.space+a.local), Term{Kind: Literal, Value: a.value, Lang: e.lang})
@@ -258,7 +258,7 @@ func textValue(p *element, datatype string) Term {
 	if datatype == "" {
 		return Term{Kind: Literal, Value: p.text(), Lang: p.lang}
 	}
-	if t := ResolveIRI(p.base, datatype); t != XSD+"string" {
+	if t := resolveIRI(p.base, datatype); t != XSD+"string" {
 		return Typed(p.text(), t)
 	}
 	return L(p.text())
@@ -273,7 +273,7 @@ func (x *xmlReader) reference(p *element, known map[string]string, said []attr) 
 	case resource && node:
 		return o, fmt.Errorf("%s has rdf:resource and rdf:nodeID", p.raw)
 	case resource:
-		o = I(ResolveIRI(p.base, v))
+		o = I(resolveIRI(p.base, v))
 	case node:
 		var err error
 		if o, err = x.nodeID(id); err != nil {

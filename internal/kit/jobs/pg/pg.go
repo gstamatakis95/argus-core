@@ -42,12 +42,12 @@ var _ jobs.Store = (*Store)(nil)
 
 // init answers the two Postgres URL schemes.
 func init() {
-	jobs.Register("postgres", Open)
-	jobs.Register("postgresql", Open)
+	jobs.Register("postgres", open)
+	jobs.Register("postgresql", open)
 }
 
-// Open connects to the queue's schema and applies its migrations.
-func Open(ctx context.Context, url string) (jobs.Store, error) {
+// open connects to the queue's schema and applies its migrations.
+func open(ctx context.Context, url string) (jobs.Store, error) {
 	d, err := pg.Open(ctx, url, jobs.Schema)
 	if err != nil {
 		return nil, err

@@ -36,7 +36,7 @@ func mergedAndBack(t *testing.T, o *Ontology) *Ontology {
 	before := o.Copy()
 	inv, err := o.Apply(Op{"op": "merge", "source": "a", "target": "b"}, "seed")
 	require(t, err == nil, "merge", err)
-	check(t, len(CheckTBox(o)) == 0, "violations", CheckTBox(o))
+	check(t, len(checkTBox(o)) == 0, "violations", checkTBox(o))
 	merged := o.Copy()
 	_, err = o.Apply(inv, "seed")
 	require(t, err == nil && sameOntology(before, o), "undone merge", o.ToDict())

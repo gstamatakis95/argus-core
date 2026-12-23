@@ -26,46 +26,46 @@ type Matcher interface {
 	Direction(ctx context.Context, a, b store.Row) (source, target store.Row, err error)
 }
 
-// MatcherInput is what a matcher is built from. Without AutoMerge it may only suggest.
-type MatcherInput struct {
+// matcherInput is what a matcher is built from. Without AutoMerge it may only suggest.
+type matcherInput struct {
 	Knowledge *Knowledge
 	AutoMerge bool
 }
 
-// Matchers are the algorithms of entity resolution.
-var Matchers = algo.NewStage[MatcherInput, Matcher]("resolution", "weighted")
+// matchers are the algorithms of entity resolution.
+var matchers = algo.NewStage[matcherInput, Matcher]("resolution", "weighted")
 
-// Verdict is what a contradiction judge says about two facts: whether the newer one ended the older, how sure it is,
+// verdict is what a contradiction judge says about two facts: whether the newer one ended the older, how sure it is,
 // the wording that decided and how many model calls it took.
-type Verdict struct {
+type verdict struct {
 	Ended      bool
 	Confidence float64
 	Wording    string
 	ModelCalls int
 }
 
-// Contradictor judges whether a newer fact ended an older one of the same subject and property.
-type Contradictor interface {
-	Judge(ctx context.Context, newer, older FactCard) (Verdict, error)
+// contradictor judges whether a newer fact ended an older one of the same subject and property.
+type contradictor interface {
+	Judge(ctx context.Context, newer, older FactCard) (verdict, error)
 }
 
-// ModelInput is what an algorithm that may ask a model is built from. Judge is nil when no model may be called.
-type ModelInput struct {
+// modelInput is what an algorithm that may ask a model is built from. Judge is nil when no model may be called.
+type modelInput struct {
 	Judge  Judge
 	Models *commonv1.Models
 }
 
-// Contradictors are the algorithms of the contradiction pass.
-var Contradictors = algo.NewStage[ModelInput, Contradictor]("contradiction", "rules")
+// contradictors are the algorithms of the contradiction pass.
+var contradictors = algo.NewStage[modelInput, contradictor]("contradiction", "rules")
 
-// Grouper finds the facts that say the same. It is given the live facts of one subject, property and status, and
+// grouper finds the facts that say the same. It is given the live facts of one subject, property and status, and
 // returns the groups to fold, the surviving fact first.
-type Grouper interface {
+type grouper interface {
 	Group(facts []store.Row) [][]store.Row
 }
 
-// Groupers are the algorithms that find duplicate facts.
-var Groupers = algo.NewStage[struct{}, Grouper]("dedupe", "near")
+// groupers are the algorithms that find duplicate facts.
+var groupers = algo.NewStage[struct{}, grouper]("dedupe", "near")
 
 // Written is a drafted summary and how many model calls it took.
 type Written struct {
@@ -80,45 +80,45 @@ type Writer interface {
 	Write(ctx context.Context, entity map[string]any, facts []*SumFact) (Written, error)
 }
 
-// Writers are the algorithms that write summaries.
-var Writers = algo.NewStage[ModelInput, Writer]("summaries", "template")
+// writers are the algorithms that write summaries.
+var writers = algo.NewStage[modelInput, Writer]("summaries", "template")
 
-// ModelContradictionParams are the parameters of the model contradiction judge.
-type ModelContradictionParams struct {
+// modelContradictionParams are the parameters of the model contradiction judge.
+type modelContradictionParams struct {
 	MinConfidence float64 `json:"min_confidence"`
 }
 
-// NearParams are the parameters of the near-duplicate grouper: whether one typo is forgiven, and in values of at
+// nearParams are the parameters of the near-duplicate grouper: whether one typo is forgiven, and in values of at
 // least how many letters.
-type NearParams struct {
+type nearParams struct {
 	Typos     bool `json:"typos"`
 	MinLength int  `json:"min_length"`
 }
 
-// DefaultNearParams forgives one typo in values of eight letters and more.
-func DefaultNearParams() NearParams { return NearParams{Typos: true, MinLength: 8} }
+// defaultNearParams forgives one typo in values of eight letters and more.
+func defaultNearParams() nearParams { return nearParams{Typos: true, MinLength: 8} }
 
 // init registers the algorithms of this package.
 func init() {
-	algo.Register(Matchers, "weighted", "Scores pairs by their names, the facts and the company they share. Merges "+
-		"the strong ones and suggests the rest.", DefaultResParams(),
-		func(in MatcherInput, p ResParams) (Matcher, error) {
+	algo.Register(matchers, "weighted", "Scores pairs by their names, the facts and the company they share. Merges "+
+		"the strong ones and suggests the rest.", defaultResParams(),
+		func(in matcherInput, p ResParams) (Matcher, error) {
 			p.AutoMerge = in.AutoMerge
 			return in.Knowledge.NewResolver(p), nil
 		})
-	algo.Register(Contradictors, "rules", "Looks for wording such as \"moved from\" or \"no longer uses\". Calls no "+
-		"model.", struct{}{}, func(ModelInput, struct{}) (Contradictor, error) { return wordingJudge{}, nil })
-	algo.Register(Contradictors, "model", "Asks a language model when the wording hints at a change and the rules "+
-		"cannot tell.", ModelContradictionParams{MinConfidence: 0.7},
-		func(in ModelInput, p ModelContradictionParams) (Contradictor, error) {
+	algo.Register(contradictors, "rules", "Looks for wording such as \"moved from\" or \"no longer uses\". Calls no "+
+		"model.", struct{}{}, func(modelInput, struct{}) (contradictor, error) { return wordingJudge{}, nil })
+	algo.Register(contradictors, "model", "Asks a language model when the wording hints at a change and the rules "+
+		"cannot tell.", modelContradictionParams{MinConfidence: 0.7},
+		func(in modelInput, p modelContradictionParams) (contradictor, error) {
 			return modelJudge{in: in, p: p}, nil
 		})
-	algo.Register(Groupers, "near", "Same entity, number or text, apart from case, punctuation and one typo.",
-		DefaultNearParams(), func(_ struct{}, p NearParams) (Grouper, error) { return p, nil })
-	algo.Register(Writers, "template", "Puts the facts into fixed sentences. Calls no model.", struct{}{},
-		func(ModelInput, struct{}) (Writer, error) { return templateWriter{}, nil })
-	algo.Register(Writers, "model", "Has a language model write the sentences, each citing its facts.", struct{}{},
-		func(in ModelInput, _ struct{}) (Writer, error) { return modelWriter{in: in}, nil })
+	algo.Register(groupers, "near", "Same entity, number or text, apart from case, punctuation and one typo.",
+		defaultNearParams(), func(_ struct{}, p nearParams) (grouper, error) { return p, nil })
+	algo.Register(writers, "template", "Puts the facts into fixed sentences. Calls no model.", struct{}{},
+		func(modelInput, struct{}) (Writer, error) { return templateWriter{}, nil })
+	algo.Register(writers, "model", "Has a language model write the sentences, each citing its facts.", struct{}{},
+		func(in modelInput, _ struct{}) (Writer, error) { return modelWriter{in: in}, nil })
 }
 
 // choice is the algorithm of a pass that may ask a model: the one the settings name, else the one the pass's mode
@@ -142,8 +142,8 @@ func (k *Knowledge) choice(ctx context.Context, stage, mode, step, plain string)
 
 // Matcher is the entity matcher the settings choose.
 func (k *Knowledge) Matcher(ctx context.Context) (Matcher, error) {
-	return Matchers.Build(MatcherInput{Knowledge: k, AutoMerge: k.modesFor(ctx).Resolution == "auto"},
-		kset.Algorithm(ctx, Matchers.Name()), nil)
+	return matchers.Build(matcherInput{Knowledge: k, AutoMerge: k.modesFor(ctx).Resolution == "auto"},
+		kset.Algorithm(ctx, matchers.Name()), nil)
 }
 
 // Resolve runs entity resolution with the chosen matcher: it merges the strong pairs, suggests the rest and returns
@@ -238,19 +238,19 @@ func (k *Knowledge) suggestRest(ctx context.Context, m Matcher, cands []*Candida
 type wordingJudge struct{}
 
 // Judge looks for wording that says the older value ended.
-func (wordingJudge) Judge(_ context.Context, newer, older FactCard) (Verdict, error) {
-	v, conf, wording := RuleContradicts(newer, older)
-	return Verdict{Ended: v == "contradicts", Confidence: conf, Wording: wording}, nil
+func (wordingJudge) Judge(_ context.Context, newer, older FactCard) (verdict, error) {
+	v, conf, wording := ruleContradicts(newer, older)
+	return verdict{Ended: v == "contradicts", Confidence: conf, Wording: wording}, nil
 }
 
 // modelJudge is the model algorithm of the contradiction pass.
 type modelJudge struct {
-	in ModelInput
-	p  ModelContradictionParams
+	in modelInput
+	p  modelContradictionParams
 }
 
 // Judge asks the rules first, and the model about pairs whose wording signals a change.
-func (j modelJudge) Judge(ctx context.Context, newer, older FactCard) (Verdict, error) {
+func (j modelJudge) Judge(ctx context.Context, newer, older FactCard) (verdict, error) {
 	v, err := wordingJudge{}.Judge(ctx, newer, older)
 	if err != nil || v.Ended || j.in.Judge == nil {
 		return v, err
@@ -264,9 +264,9 @@ func (j modelJudge) Judge(ctx context.Context, newer, older FactCard) (Verdict, 
 	}
 	answer, conf, err := j.in.Judge.Contradicts(ctx, j.in.Models, newer, older)
 	if err != nil {
-		return Verdict{ModelCalls: 1}, err
+		return verdict{ModelCalls: 1}, err
 	}
-	v = Verdict{Confidence: conf, ModelCalls: 1}
+	v = verdict{Confidence: conf, ModelCalls: 1}
 	if answer == "contradicts" && conf >= j.p.MinConfidence {
 		v.Ended, v.Wording = true, "model"
 	}
@@ -281,11 +281,11 @@ func (templateWriter) Name() string { return "template" }
 
 // Write puts the facts into fixed sentences.
 func (templateWriter) Write(_ context.Context, entity map[string]any, facts []*SumFact) (Written, error) {
-	return Written{Sentences: Compose(loose.Show(entity["name"]), facts)}, nil
+	return Written{Sentences: compose(loose.Show(entity["name"]), facts)}, nil
 }
 
 // modelWriter is the model algorithm of the summaries.
-type modelWriter struct{ in ModelInput }
+type modelWriter struct{ in modelInput }
 
 // Name is the model that wrote the summary, or the template when no model may be called.
 func (w modelWriter) Name() string {
@@ -305,7 +305,7 @@ func (w modelWriter) Write(ctx context.Context, entity map[string]any, facts []*
 		return Written{}, err
 	}
 	if len(out) == 0 {
-		out = Compose(loose.Show(entity["name"]), facts)
+		out = compose(loose.Show(entity["name"]), facts)
 	}
 	return Written{Sentences: out, ModelCalls: 1}, nil
 }

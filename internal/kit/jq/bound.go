@@ -34,13 +34,13 @@ func bounded(q *gojq.Query) (cost, error) {
 	return c, nil
 }
 
-// ErrTooBig is returned when a value or the work on it is too big.
-var ErrTooBig = errors.New("this gives more data than a rule can work with, about 1 MB")
+// errTooBig is returned when a value or the work on it is too big.
+var errTooBig = errors.New("this gives more data than a rule can work with, about 1 MB")
 
 // Fits refuses a value that is too big. A value can hold the same part many times over, so it stops counting early.
 func Fits(v any) error {
 	if weigh(v, maxSize) < 0 {
-		return ErrTooBig
+		return errTooBig
 	}
 	return nil
 }
@@ -52,7 +52,7 @@ func (e *Expr) affordable(in any, vals []any) error {
 	left -= len(e.src)
 	for _, v := range append([]any{in}, vals...) {
 		if left = weigh(v, left); left < 0 {
-			return ErrTooBig
+			return errTooBig
 		}
 		items = max(items, longest(v))
 	}
@@ -64,7 +64,7 @@ func (e *Expr) affordable(in any, vals []any) error {
 		left /= items
 	}
 	if left == 0 {
-		return ErrTooBig
+		return errTooBig
 	}
 	return nil
 }

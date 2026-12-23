@@ -11,8 +11,8 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 )
 
-// ColType is the kind of value a column holds.
-type ColType = db.ColType
+// colType is the kind of value a column holds.
+type colType = db.ColType
 
 // The kinds of column.
 const (
@@ -97,7 +97,7 @@ func (t *Table) names() []string {
 func Cols(pairs ...any) []Column {
 	out := make([]Column, 0, len(pairs)/2)
 	for i := 0; i+1 < len(pairs); i += 2 {
-		out = append(out, Column{Name: pairs[i].(string), Type: pairs[i+1].(ColType)})
+		out = append(out, Column{Name: pairs[i].(string), Type: pairs[i+1].(colType)})
 	}
 	return out
 }

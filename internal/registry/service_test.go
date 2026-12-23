@@ -66,21 +66,21 @@ func TestServiceEndToEnd(t *testing.T) {
 	c, ctx := serve(t)
 	a := msg(c.Apply(ctx, connect.NewRequest(&registryv1.ApplyRequest{Ops: seedOps(),
 		Author: &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_SEED, Id: "seed"}})))
-	require(t, VersionOf(a.GetVersion()) == "0.1.0" && len(a.GetChangeSet().GetOps()) == 4, "seed", a)
+	require(t, versionOf(a.GetVersion()) == "0.1.0" && len(a.GetChangeSet().GetOps()) == 4, "seed", a)
 	dry := msg(c.Apply(ctx, connect.NewRequest(&registryv1.ApplyRequest{DryRun: true, Author: human,
 		Ops: []*registryv1.Op{mergePlan, {Op: &registryv1.Op_Rename{Rename: &registryv1.Rename{Target: "nope"}}}}})))
-	require(t, VersionOf(dry.GetVersion()) == "1.0.0" && len(dry.GetFailures()) == 1 && dry.GetChangeSet() == nil,
+	require(t, versionOf(dry.GetVersion()) == "1.0.0" && len(dry.GetFailures()) == 1 && dry.GetChangeSet() == nil,
 		"dry run", dry)
 	m := msg(c.Apply(ctx, connect.NewRequest(&registryv1.ApplyRequest{Author: human, Reason: "plans are orgs",
 		Ops: []*registryv1.Op{mergePlan}})))
-	require(t, VersionOf(m.GetVersion()) == "1.0.0" && m.GetChangeSet().GetReason() == "plans are orgs", "merge", m)
+	require(t, versionOf(m.GetVersion()) == "1.0.0" && m.GetChangeSet().GetReason() == "plans are orgs", "merge", m)
 	reads(t, c, ctx)
 	u := msg(c.Undo(ctx, connect.NewRequest(&registryv1.UndoRequest{ChangeSetId: m.GetChangeSet().GetId(),
 		Author: human})))
-	check(t, VersionOf(u.GetVersion()) == "1.0.1" && u.GetChangeSet().GetKind() == "revert", "undo", u)
+	check(t, versionOf(u.GetVersion()) == "1.0.1" && u.GetChangeSet().GetKind() == "revert", "undo", u)
 	o := msg(c.GetOntology(ctx, connect.NewRequest(&registryv1.GetOntologyRequest{})))
 	check(t, len(o.GetOntology().GetClasses()) == 3, "ontology after undo", o)
-	old := msg(c.GetOntology(ctx, connect.NewRequest(&registryv1.GetOntologyRequest{Version: VersionMsg("1.0.0")})))
+	old := msg(c.GetOntology(ctx, connect.NewRequest(&registryv1.GetOntologyRequest{Version: versionMsg("1.0.0")})))
 	check(t, len(old.GetOntology().GetClasses()) == 2, "ontology 1.0.0", old)
 	cs := msg(c.ListChangeSets(ctx, connect.NewRequest(&registryv1.ListChangeSetsRequest{ElementId: "c_plan"})))
 	undone := 0
@@ -109,7 +109,7 @@ func reads(t *testing.T, c registryv1connect.RegistryServiceClient, ctx context.
 	isa := msg(c.IsA(ctx, connect.NewRequest(&registryv1.IsARequest{Id: "c_acc", Ancestor: "c_org",
 		CommonOf: []string{"c_acc", "c_org"}})))
 	check(t, isa.GetHolds() && isa.GetLowestCommonAncestor() == "c_org", "is a", isa)
-	d := msg(c.Diff(ctx, connect.NewRequest(&registryv1.DiffRequest{From: VersionMsg("0.1.0")})))
+	d := msg(c.Diff(ctx, connect.NewRequest(&registryv1.DiffRequest{From: versionMsg("0.1.0")})))
 	check(t, len(d.GetRemoved()) == 1 && d.GetRemoved()[0].GetId() == "c_plan", "diff", d)
 }
 
@@ -138,7 +138,7 @@ func TestOpsRoundTripThroughProto(t *testing.T) {
 		if k == "frobnicate" {
 			continue
 		}
-		back, err := OpFromProto(OpToProto(s.Op))
+		back, err := opFromProto(opToProto(s.Op))
 		if err != nil {
 			t.Fatal(err)
 		}

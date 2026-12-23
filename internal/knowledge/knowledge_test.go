@@ -33,8 +33,8 @@ func TestNameEvidence(t *testing.T) {
 		{"東京", "大阪", 0, 0},
 	}
 	for _, c := range cases {
-		s, _ := NameEvidence(c.a, c.b)
-		r, _ := NameEvidence(c.b, c.a)
+		s, _ := nameEvidence(c.a, c.b)
+		r, _ := nameEvidence(c.b, c.a)
 		errIf(t, s < c.low || s > c.high || s != r,
 			"NameEvidence(%q, %q) = %v (reverse %v), want in [%v, %v]", c.a, c.b, s, r, c.low, c.high)
 	}
@@ -51,7 +51,7 @@ func TestValuesInOtherAlphabets(t *testing.T) {
 		{"electronic commerce", "electronic comerce", true}, {"electronic commerce", "electronic trade", false},
 	}
 	for _, c := range cases {
-		got := DefaultNearParams().near(valueKey(store.Row{"value": c.a}), valueKey(store.Row{"value": c.b}))
+		got := defaultNearParams().near(valueKey(store.Row{"value": c.a}), valueKey(store.Row{"value": c.b}))
 		errIf(t, got != c.same, "%q and %q are the same value: %v, want %v", c.a, c.b, got, c.same)
 	}
 }
@@ -63,7 +63,7 @@ func TestStrongNameWithoutContextIsSuggestedAndLockedPairsNeverMerge(t *testing.
 	a, b := e.entity("Zephyr Corp", "c_acc"), e.entity("Zephyr Corporation", "c_acc")
 	must(e.k.update(e.ctx, Entities, expr.In("id", e.ids["Acme Corp"], e.ids["Acme Corporation"]),
 		store.Row{"locked": true}))
-	must(e.k.NewResolver(DefaultResParams()).Run(e.ctx, ""))
+	must(e.k.NewResolver(defaultResParams()).Run(e.ctx, ""))
 	merged := map[[2]string]bool{}
 	for _, m := range e.all(EntityMerges) {
 		merged[pairOf(store.Str(m, "source_id"), store.Str(m, "target_id"))] = true
@@ -81,7 +81,7 @@ func TestStrongNameWithoutContextIsSuggestedAndLockedPairsNeverMerge(t *testing.
 // TestSuggestModeNeverMerges checks that without auto merge every pair is only suggested.
 func TestSuggestModeNeverMerges(t *testing.T) {
 	e, _, _ := build(t)
-	p := DefaultResParams()
+	p := defaultResParams()
 	p.AutoMerge = false
 	out := must(e.k.NewResolver(p).Run(e.ctx, ""))
 	failIf(t, out["merged"] != 0 || out["suggested"] < 5 || len(e.all(EntityMerges)) != 0,
@@ -96,12 +96,12 @@ func TestRuleWording(t *testing.T) {
 	no := []string{"We also added Teams alongside Slack.", "We moved from Berlin to Paris and use Teams.",
 		"Teams works well with Slackline."}
 	for _, q := range yes {
-		if v, _, _ := RuleContradicts(FactCard{Quotes: []string{q}}, old); v != "contradicts" {
+		if v, _, _ := ruleContradicts(FactCard{Quotes: []string{q}}, old); v != "contradicts" {
 			t.Errorf("%q: %s, want contradicts", q, v)
 		}
 	}
 	for _, q := range no {
-		if v, _, _ := RuleContradicts(FactCard{Quotes: []string{q}}, old); v != "compatible" {
+		if v, _, _ := ruleContradicts(FactCard{Quotes: []string{q}}, old); v != "compatible" {
 			t.Errorf("%q: %s, want compatible", q, v)
 		}
 	}
@@ -312,7 +312,7 @@ func TestLLMJudgeStepsAgainstAFakeGenerator(t *testing.T) {
 		"Write a short summary": {"sentences": []any{
 			map[string]any{"text": "Globex integrates with Teams.", "fact_ids": []any{"KEEP"}},
 			map[string]any{"text": "Globex is about to churn.", "fact_ids": []any{}}}}}}
-	j := LLMJudge{Gen: gen}
+	j := llmJudge{Gen: gen}
 	v, c := must2(j.Contradicts(context.Background(), nil, FactCard{Subject: "Globex", Property: "integrates with",
 		Value: "Teams", Quotes: []string{"We moved to Teams."}}, FactCard{Subject: "Globex",
 		Property: "integrates with", Value: "Slack", Quotes: []string{}}))

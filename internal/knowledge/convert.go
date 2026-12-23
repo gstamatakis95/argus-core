@@ -85,7 +85,7 @@ func tagFromReview(r commonv1.ReviewStatus) string {
 
 // authorKindOf maps an origin to an author kind.
 func authorKindOf(origin string) commonv1.AuthorKind {
-	if origin == OriginSuggested {
+	if origin == originSuggested {
 		return commonv1.AuthorKind_AUTHOR_KIND_AGENT
 	}
 	return commonv1.AuthorKind(commonv1.AuthorKind_value["AUTHOR_KIND_"+strings.ToUpper(origin)])

@@ -1,5 +1,5 @@
 // Package flow reads, checks and runs rules written as Open Workflow files (https://open-workflow-specification.org,
-// DSL 1.1.0). A rule says which change it waits for and which steps follow. Argus runs a strict part of the
+// dsl 1.1.0). A rule says which change it waits for and which steps follow. Argus runs a strict part of the
 // specification itself: the steps do, call, wait, set, switch and try. Everything else is refused when the rule is
 // saved, with the line it stands on, so a rule never does less than it says.
 //
@@ -16,8 +16,8 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/jq"
 )
 
-// DSL is the version of the specification that rules are written in.
-const DSL = "1.1.0"
+// dsl is the version of the specification that rules are written in.
+const dsl = "1.1.0"
 
 const (
 	maxSource = 64 << 10
@@ -189,8 +189,8 @@ type Tool struct {
 	Repeatable bool
 }
 
-// ErrorBase is where the types of error of the specification live.
-const ErrorBase = "https://open-workflow-specification.org/spec/1.0.0/errors/"
+// errorBase is where the types of error of the specification live.
+const errorBase = "https://open-workflow-specification.org/spec/1.0.0/errors/"
 
 // Error is a failed step, as a `catch` sees it.
 type Error struct {
@@ -215,7 +215,7 @@ func (e *Error) Error() string {
 
 // Fault makes an error of one of the types of the specification.
 func Fault(kind string, status int, title, detail string) *Error {
-	return &Error{Type: ErrorBase + kind, Status: status, Title: title, Detail: detail}
+	return &Error{Type: errorBase + kind, Status: status, Title: title, Detail: detail}
 }
 
 // expressionFault is the error of an expression that could not be worked out.

@@ -204,7 +204,7 @@ func TestEndDatesWarnAheadThenCloseTheFact(t *testing.T) {
 	for _, v := range must(w.k.Store().VersionsOf(w.ctx, "assertions", fid)) {
 		reasons = append(reasons, store.Str(v, "reason"))
 	}
-	if !slices.Contains(reasons, ExpiredReason) || !slices.ContainsFunc(reasons, func(r string) bool {
+	if !slices.Contains(reasons, expiredReason) || !slices.ContainsFunc(reasons, func(r string) bool {
 		return strings.HasPrefix(r, "still holds")
 	}) {
 		t.Fatalf("reasons %v", reasons)

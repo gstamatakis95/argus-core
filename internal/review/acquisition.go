@@ -74,8 +74,8 @@ func learnOf(c [][]float64, alive []bool, noise []float64, scale float64) []floa
 	return out
 }
 
-// Acquisition orders unchecked facts for review, best first. greedy is how many places are picked one by one.
-func Acquisition(model *Learner, rows []FactRow, w Weights, greedy int) []Scored {
+// acquisition orders unchecked facts for review, best first. greedy is how many places are picked one by one.
+func acquisition(model *Learner, rows []FactRow, w Weights, greedy int) []Scored {
 	n := len(rows)
 	if n == 0 {
 		return nil
@@ -165,7 +165,7 @@ func (g *greedyPicks) run(rows []FactRow, greedy int) {
 		pos[r.ID], ids[i] = i, r.ID
 	}
 	var draw []int
-	for _, id := range Lottery(ids) {
+	for _, id := range lottery(ids) {
 		draw = append(draw, pos[id])
 	}
 	g.spots = map[int]bool{}

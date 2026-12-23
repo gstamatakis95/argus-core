@@ -182,7 +182,7 @@ func TestRefused(t *testing.T) {
 		"path in a circle":  `x:S a sh:PropertyShape ; sh:path _:p . _:p sh:inversePath _:p .`,
 		"entailment":        `x:G sh:entailment x:E .`,
 	} {
-		if _, err := parse(t, text); !errors.Is(err, ErrShapes) {
+		if _, err := parse(t, text); !errors.Is(err, errShapes) {
 			t.Errorf("%s: %v", what, err)
 		}
 	}

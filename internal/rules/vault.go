@@ -18,8 +18,8 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/secrets"
 )
 
-// ErrNoKey is returned when a secret is to be kept and there is no key to seal it with.
-var ErrNoKey = errors.New("secrets cannot be kept here until ARGUS_SECRETS_KEY is set")
+// errNoKey is returned when a secret is to be kept and there is no key to seal it with.
+var errNoKey = errors.New("secrets cannot be kept here until ARGUS_SECRETS_KEY is set")
 
 // Vault is a secrets.Store in the database of the rules service.
 type Vault struct {
@@ -54,7 +54,7 @@ func bound(s scope.Scope, name string) []byte {
 // Put seals and keeps a secret.
 func (v *Vault) Put(ctx context.Context, s scope.Scope, name, value string) error {
 	if v.aead == nil {
-		return refuse(ErrInvalid, "%s", ErrNoKey.Error())
+		return refuse(ErrInvalid, "%s", errNoKey.Error())
 	}
 	st, err := v.st.For(ctx, s)
 	if err != nil {
@@ -82,7 +82,7 @@ func (v *Vault) Get(ctx context.Context, s scope.Scope, name string) (string, er
 		return "", secrets.ErrNone
 	}
 	if v.aead == nil {
-		return "", ErrNoKey
+		return "", errNoKey
 	}
 	raw, err := base64.StdEncoding.DecodeString(store.Str(r, "sealed"))
 	if err != nil || len(raw) < v.aead.NonceSize() {

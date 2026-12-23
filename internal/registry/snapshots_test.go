@@ -149,13 +149,13 @@ func TestCopiesAreThinned(t *testing.T) {
 			t.Fatal(err, failed)
 		}
 	}
-	rows := must(s.St.Rows(ctx, Snapshots, store.Query{Order: []expr.Order{expr.Asc("seq")}}))
+	rows := must(s.St.Rows(ctx, snapshots, store.Query{Order: []expr.Order{expr.Asc("seq")}}))
 	check(t, len(rows) == 4, "copies of 26 changes", len(rows))
 	check(t, store.Int(rows[3], "seq") == must(s.MaxSeq(ctx)), "newest copy", store.Int(rows[3], "seq"))
 	cold := reopened(t, s)
 	agree(ctx, t, cold, "", bitemporal.Point{})
 	agree(ctx, t, cold, "0.16.0", bitemporal.Point{})
-	must(s.St.Delete(ctx, Snapshots, nil))
+	must(s.St.Delete(ctx, snapshots, nil))
 	agree(ctx, t, reopened(t, s), "0.16.0", bitemporal.Point{})
 }
 
@@ -189,7 +189,7 @@ func TestDaysWithOneKeyReadTheSame(t *testing.T) {
 // copies lists the seq and format of the stored copies.
 func copies(ctx context.Context, s *Store) [][2]int64 {
 	var out [][2]int64
-	for _, r := range must(s.St.Rows(ctx, Snapshots, store.Query{Order: []expr.Order{expr.Asc("seq")}})) {
+	for _, r := range must(s.St.Rows(ctx, snapshots, store.Query{Order: []expr.Order{expr.Asc("seq")}})) {
 		out = append(out, [2]int64{store.Int(r, "seq"), store.Int(r, "format")})
 	}
 	return out
@@ -203,7 +203,7 @@ func TestAReaderStoresTheCopyItMissed(t *testing.T) {
 		_, _, _, err := s.ApplyOps(ctx, ops, "seed", "test", "")
 		check(t, err == nil, "error", err)
 	}
-	must(s.St.Update(ctx, Snapshots, nil, "", store.Row{"format": snapshotFormat - 1, "body": "unreadable"}))
+	must(s.St.Update(ctx, snapshots, nil, "", store.Row{"format": snapshotFormat - 1, "body": "unreadable"}))
 	old, head := copies(ctx, s), must(s.MaxSeq(ctx))
 	check(t, len(old) == 3, "copies", old)
 	agree(ctx, t, reopened(t, s), "0.1.0", bitemporal.Point{})
@@ -232,7 +232,7 @@ func TestACopyIsRenewedOnTheDayOfAPlannedChange(t *testing.T) {
 	head := must(s.MaxSeq(ctx))
 	st := stored()
 	check(t, st == nil || st.seq < head, "the copy from before the day", st)
-	must(s.St.Delete(ctx, Snapshots, expr.Lt("seq", head)))
+	must(s.St.Delete(ctx, snapshots, expr.Lt("seq", head)))
 	agree(ctx, t, reopened(t, s), "", bitemporal.Point{})
 	st = stored()
 	check(t, st != nil && st.seq == head && st.o.Classes["c_org"].Label == "firm", "the copy after the day", st)

@@ -20,8 +20,8 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
-// AnswerSystem is the system prompt of the model writer.
-const AnswerSystem = `You write the answer to a question about a knowledge graph, using only the numbered facts ` +
+// answerSystem is the system prompt of the model writer.
+const answerSystem = `You write the answer to a question about a knowledge graph, using only the numbered facts ` +
 	`you are given.
 
 Rules:
@@ -87,7 +87,7 @@ func (a *Asker) rewrite(ctx context.Context, out map[string]any, q Request) {
 	sc, _ := scope.From(ctx)
 	req := &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Step: "answer",
 		RunId: q.RunID, BudgetUsd: q.BudgetUSD,
-		Scope: &commonv1.Scope{Tenant: sc.Tenant, Namespace: sc.Namespace}}, Model: spec, System: AnswerSystem,
+		Scope: &commonv1.Scope{Tenant: sc.Tenant, Namespace: sc.Namespace}}, Model: spec, System: answerSystem,
 		Messages: []*gatewayv1.Message{{Role: "user", Content: []*gatewayv1.ContentPart{
 			{Part: &gatewayv1.ContentPart_Text{Text: writerInput(out)}}}}},
 		OutputSchema: answerSchema(), MaxTokens: 2500}

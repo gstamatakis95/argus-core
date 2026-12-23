@@ -63,7 +63,7 @@ func longDay(d time.Time) string {
 }
 
 // followups are next questions that have an answer, written out in full so each one stands on its own.
-func followups(u *Understood, interp map[string]any, status, firstTx, today string, lead map[string]any) []string {
+func followups(u *understood, interp map[string]any, status, firstTx, today string, lead map[string]any) []string {
 	if len(u.Ambiguous) > 0 && len(u.Entities) == 0 {
 		return []string{}
 	}
@@ -88,7 +88,7 @@ func followups(u *Understood, interp map[string]any, status, firstTx, today stri
 }
 
 // leadOf is the subject and property the follow-ups are about: the lead fact's, else the first named entity.
-func leadOf(u *Understood, lead map[string]any) (string, map[string]any) {
+func leadOf(u *understood, lead map[string]any) (string, map[string]any) {
 	subject := ""
 	if lead != nil && lead["subject"] != nil {
 		subject = s(m(lead["subject"])["name"])

@@ -139,7 +139,7 @@ func (a *Alerts) SeedDemo(ctx context.Context, p Pipeline) (map[string]any, erro
 	if err := a.readCalls(ctx, p, calls); err != nil {
 		return nil, err
 	}
-	n, err := a.st.Count(ctx, AlertRows, nil)
+	n, err := a.st.Count(ctx, alertRows, nil)
 	out["calls"], out["alerts"] = len(calls), n
 	return out, err
 }

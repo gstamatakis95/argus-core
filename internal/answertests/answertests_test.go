@@ -207,20 +207,20 @@ func TestDatasets(t *testing.T) {
 	}
 	_, err = l.s.PutQuestions(l.ctx, "default", id, []*pb.Question{{Id: "aqu_nope", Text: "x",
 		Checks: &pb.Checks{Answer: "x"}}}, nil)
-	l.is(err, ErrNotFound)
+	l.is(err, errNotFound)
 	l.run(&pb.StartRunRequest{DatasetId: id})
 	n, runs, err := l.s.DeleteDataset(l.ctx, "default", id, nil)
 	if err != nil || n != 2 || runs != 1 {
 		t.Fatalf("deleted %d questions, %d runs, %v", n, runs, err)
 	}
 	_, _, err = l.s.Questions(l.ctx, "default", id)
-	l.is(err, ErrNotFound)
+	l.is(err, errNotFound)
 }
 
 // TestParse covers both kinds of file and what is refused.
 func TestParse(t *testing.T) {
 	l := &lab{T: t}
-	qs := ok[[]*pb.Question](l)(Parse("q.CSV", []byte("\xef\xbb\xbfQuestion,Expected answer,facts,unknown,statements\n"+
+	qs := ok[[]*pb.Question](l)(parse("q.CSV", []byte("\xef\xbb\xbfQuestion,Expected answer,facts,unknown,statements\n"+
 		"Who?,Acme,\"Acme | plan | Summit\n | | 3\",,\"a\nb\"\n,,,,\nWhat?,,,yes,\n")))
 	if len(qs) != 2 || len(qs[0].Checks.Facts) != 2 || !qs[1].Checks.Unknown {
 		t.Fatalf("csv %v", qs)
@@ -235,7 +235,7 @@ func TestParse(t *testing.T) {
 	}
 	const list = `[{"id": "x", "text": "Who?", "asOf": "2026-01-01", "checks": {"answer": "Acme"}}]`
 	for _, data := range []string{list, `{"questions": ` + list + `}`} {
-		qs := ok[[]*pb.Question](l)(Parse("q.json", []byte(data)))
+		qs := ok[[]*pb.Question](l)(parse("q.json", []byte(data)))
 		if len(qs) != 1 || qs[0].Id != "" || qs[0].AsOf != "2026-01-01" {
 			t.Fatalf("json %v", qs)
 		}
@@ -244,7 +244,7 @@ func TestParse(t *testing.T) {
 		"c.csv": "question,mood\nx,y",
 		"d.csv": "question,unknown\nx,maybe", "e.csv": "question,facts\nx,Acme", "f.json": "{",
 		"g.json": `[{"txt": 1}]`} {
-		_, err := Parse(name, []byte(data))
+		_, err := parse(name, []byte(data))
 		l.is(err, ErrInvalid)
 	}
 }
@@ -484,13 +484,13 @@ func TestSight(t *testing.T) {
 		second(l.s.PutQuestions(ctx, "default", id, []*pb.Question{{Id: rs[1].Question.Id, Text: "x",
 			Checks: &pb.Checks{Answer: "x"}}}, nil)),
 		second(l.s.DeleteQuestions(ctx, "default", id, []string{rs[1].Question.Id}, nil))} {
-		l.is(err, ErrNotFound)
+		l.is(err, errNotFound)
 	}
 	_, _, err = l.s.DeleteDataset(ctx, "default", id, nil)
-	l.is(err, ErrForbidden)
-	l.is(second(l.s.StartRun(ctx, scope.Default, &pb.StartRunRequest{DatasetId: id, Namespace: "deals"})), ErrForbidden)
+	l.is(err, errForbidden)
+	l.is(second(l.s.StartRun(ctx, scope.Default, &pb.StartRunRequest{DatasetId: id, Namespace: "deals"})), errForbidden)
 	l.is(second(l.s.PutQuestions(ctx, "default", id, []*pb.Question{{Text: "x", About: "deals",
-		Checks: &pb.Checks{Answer: "x"}}}, nil)), ErrForbidden)
+		Checks: &pb.Checks{Answer: "x"}}}, nil)), errForbidden)
 	rows := ok[[]*pb.Run](l)(l.s.Runs(ctx, "default", id, 0))
 	ds := ok[[]*pb.Dataset](l)(l.s.Datasets(ctx, "default"))
 	if len(rows) != 1 || rows[0].Id != run.Id || ds[0].LastRun.GetId() != run.Id || ds[0].Questions != 2 {
@@ -603,7 +603,7 @@ func TestHiddenResult(t *testing.T) {
 	_, rs := l.run(&pb.StartRunRequest{DatasetId: id})
 	ok[int](l)(l.s.DeleteQuestions(l.ctx, "default", id, []string{rs[1].Question.Id}, nil))
 	_, _, err := l.s.DeleteDataset(access.WithAuthorizer(l.ctx, only{"default"}), "default", id, nil)
-	l.is(err, ErrForbidden)
+	l.is(err, errForbidden)
 	if _, _, err := l.s.DeleteDataset(l.ctx, "default", id, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -622,9 +622,9 @@ func TestReviewers(t *testing.T) {
 	l := newLab(t)
 	run, rs := l.run(&pb.StartRunRequest{DatasetId: l.dataset(expects("q")), Namespace: "sales"})
 	ctx := access.WithAuthorizer(l.ctx, reader("sales"))
-	l.is(second(l.s.Cancel(ctx, "default", run.Id)), ErrForbidden)
+	l.is(second(l.s.Cancel(ctx, "default", run.Id)), errForbidden)
 	l.is(second(l.s.Correct(ctx, "default", &pb.CorrectVerdictRequest{ResultId: rs[0].Id,
-		Verdict: pb.Verdict_VERDICT_RIGHT})), ErrForbidden)
+		Verdict: pb.Verdict_VERDICT_RIGHT})), errForbidden)
 	ok[*pb.Run](l)(l.s.Run(ctx, "default", run.Id))
 }
 
