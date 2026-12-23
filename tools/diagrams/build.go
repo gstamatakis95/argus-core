@@ -111,6 +111,7 @@ var seams = [][4]string{
 	{"Database", "Postgres", "in memory", "db.DB"},
 	{"Work queue", "Postgres", "in memory", "jobs.Store"},
 	{"Search", "OpenSearch", "in memory", "search.Index"},
+	{"Reranker", "words, no model", "words, no model", "rerank.Reranker"},
 	{"Documents", "Postgres", "in memory", "documents.Store"},
 	{"Files", "S3", "a folder", "blob.Store"},
 	{"LLM Gateway", "Claude, Bedrock, OpenAI", "rules, no model", "llmgateway.Provider"},
@@ -120,7 +121,7 @@ var seams = [][4]string{
 
 // swapping lists what sits behind an interface and what can be plugged into it.
 func swapping() *canvas {
-	c := draw.New(960, 686, "Every part that touches the outside is behind an interface")
+	c := draw.New(960, 752, "Every part that touches the outside is behind an interface")
 	c.Text(196, 54, draw.Heading, "On argus-platform")
 	c.Text(446, 54, draw.Heading, "On your laptop")
 	c.Text(696, 54, draw.Heading, "Your own")
@@ -131,9 +132,9 @@ func swapping() *canvas {
 		c.Box(430, y, 236, 54, draw.Agent, r[2])
 		c.Box(680, y, 250, 54, draw.Quiet, r[3])
 	}
-	c.Text(30, 636, draw.Body,
+	c.Text(30, 702, draw.Body,
 		"Argus never knows which one it got. The database and the queue are chosen by one address:")
-	c.Text(30, 660, draw.Strong, "postgres://...  or  memory://")
+	c.Text(30, 726, draw.Strong, "postgres://...  or  memory://")
 	return c
 }
 

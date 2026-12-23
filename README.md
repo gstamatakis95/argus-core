@@ -35,7 +35,7 @@ Read [how it works](docs/how-it-works.md) for the four stages behind this pictur
 
 ## Try it in two minutes
 
-You need Docker. No API key is required: the demo reads its sample calls and pages with rules, offline.
+You need Docker. No API key is required: the demo reads its sample calls and pages with rules, offline. [Everything else works without a model too](docs/without-a-model.md).
 
 ```bash
 git clone https://github.com/gstamatakis95/argus-core && cd argus-core

@@ -18,6 +18,13 @@ The lowest part keeps the documents and knows nothing of facts. [Two layers](lay
 
 Every one of these records keeps all its earlier versions, each with the time it was true in the world and the time Argus knew it. See [Time](time.md).
 
+## The packages
+
+<picture><source media="(max-width: 1199px)" srcset="diagrams/packages-phone.svg">
+<img src="diagrams/packages.svg" alt="Four layers of packages. The binary and the library are on top, then HTTP, sample data and wiring, then the parts, then the tools"></picture>
+
+A layer imports only what is below it, and the linter refuses the rest. A part reaches another part through its service, never through its tables. A host such as argus-platform uses `server`, `ports` and `workbench` and nothing else.
+
 ## Core as a library
 
 `argus serve` is a thin wrapper. The package `server` is the real thing, and your own service can use it the same way.

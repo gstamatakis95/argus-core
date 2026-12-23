@@ -69,6 +69,8 @@ They need Go and nothing else, and call no model unless you ask. [benchmarks/REA
 
 ## Running with a model
 
+Nothing here is needed to use Argus. [Without a model](without-a-model.md) shows what runs instead.
+
 Set `ARGUS_BACKEND=llm` for the whole process, or `extraction.backend` in a namespace's settings, and give one provider its credentials, for example `ANTHROPIC_API_KEY`. [The LLM Gateway](llm-gateway.md) lists the providers and shows how to pick a model.
 
 A call is refused once spend has reached `ARGUS_BUDGET_USD`, which is 10 dollars unless you change it.

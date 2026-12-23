@@ -65,6 +65,9 @@ var book = draw.Book{
 	"records":            {Wide: records, Phone: recordsPhone},
 	"budget":             {Wide: budget, Phone: budgetPhone},
 	"same-tests":         {Wide: sameTests, Phone: sameTestsPhone},
+	"reranker":           {Wide: reranker, Phone: rerankerPhone},
+	"without-model":      {Wide: withoutModel, Phone: withoutModelPhone},
+	"packages":           {Wide: packageLayers, Phone: packageLayersPhone},
 	"rules-states":       {Wide: rulesStates, Phone: rulesStatesPhone},
 }
 
