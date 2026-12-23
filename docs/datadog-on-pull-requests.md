@@ -6,7 +6,7 @@ Datadog adds two things to a pull request: comments on the lines that have a pro
 
 | What | Settings |
 | --- | --- |
-| Problems and secrets in the code | `static-analysis.datadog.yml` |
+| Problems and secrets in the code | `code-security.datadog.yaml` |
 | Dependencies with known holes or bad licences | none needed |
 | Failed, flaky and new tests | service `argus-core`, the Go tests of `make check` |
 | Coverage | `code-coverage.datadog.yml` |

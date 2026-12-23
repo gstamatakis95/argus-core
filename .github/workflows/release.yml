@@ -8,6 +8,7 @@ permissions:
   contents: write
 jobs:
   release:
+    name: release
     runs-on: ubuntu-latest
     env: {GOTOOLCHAIN: auto, CGO_ENABLED: "0"}
     steps:
