@@ -1,16 +1,16 @@
 // Package ask answers a question in plain words with an answer made only of facts on record, each with its source
-// quotes (the port of Python's ask.py). The steps are rules: understand the question (the entities, properties and
-// classes it names, which anchor the read in Postgres, and the time it is about on each axis), read the facts at
-// that point through the search domain's read models, select and rank them, number them as citations, and write
-// sentences that each carry a citation number. When nothing anchors, the facts come from hybrid search with the
-// ask recipe. A model may rewrite the sentences only, and an answer that cites a number it was not given is
-// thrown away in favour of the rules answer.
+// quotes. The steps are rules: understand the question (the entities, properties and classes it names, which anchor the
+// read in Postgres, and the time it is about on each axis), read the facts at that point through the search domain's
+// read models, select and rank them, number them as citations, and write sentences that each carry a citation number.
+// When nothing anchors, the facts come from hybrid search with the ask recipe. A model may rewrite the sentences only,
+// and an answer that cites a number it was not given is thrown away in favour of the rules answer.
 package ask
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 	"time"
@@ -27,7 +27,7 @@ import (
 // ErrInvalid marks a question that cannot be asked as given.
 var ErrInvalid = errors.New("invalid question")
 
-// invalid wraps ErrInvalid with the message the Python service gives.
+// invalid wraps ErrInvalid with a message for the caller.
 func invalid(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
 }
@@ -158,16 +158,14 @@ func (r *run) scopeOf(tm map[string]any) error {
 	if err := r.knownOf(); err != nil {
 		return err
 	}
-	if at := s(r.known["at"]); at != "" && head(at, 10) >= isoDay(r.today.AddDate(0, 0, 1)) {
+	if at := s(r.known["at"]); at != "" && isoDate(at) >= isoDay(r.today.AddDate(0, 0, 1)) {
 		k := map[string]any{}
-		for key, v := range r.known {
-			k[key] = v
-		}
+		maps.Copy(k, r.known)
 		k["at"] = nil
 		r.known = k
 	}
 	if at := s(r.known["at"]); at != "" && r.valid == nil && r.intent != "changes" {
-		r.valid = map[string]any{"at": head(at, 10), "label": nice(at), "source": "same day as the knowledge"}
+		r.valid = map[string]any{"at": isoDate(at), "label": nice(at), "source": "same day as the knowledge"}
 	}
 	r.tx = s(r.known["at"])
 	r.vAt, r.vFrom, r.vTo = s(r.valid["at"]), s(r.valid["from"]), s(r.valid["to"])
@@ -185,7 +183,7 @@ func (r *run) worldOf() error {
 			if err != nil {
 				return invalid("%s", err.Error())
 			}
-			w = head(n, 10)
+			w = isoDate(n)
 		}
 		label := "now"
 		if w != "" {
@@ -197,7 +195,7 @@ func (r *run) worldOf() error {
 		if err != nil {
 			return invalid("%s", err.Error())
 		}
-		r.valid = map[string]any{"at": head(n, 10), "label": nice(n), "source": "time bar"}
+		r.valid = map[string]any{"at": isoDate(n), "label": nice(n), "source": "time bar"}
 	}
 	return nil
 }

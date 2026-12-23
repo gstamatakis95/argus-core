@@ -13,6 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
@@ -208,7 +209,7 @@ func (p *pairer) pair(a, b string) (DupPair, bool) {
 	if score < limit {
 		return DupPair{}, false
 	}
-	return DupPair{Score: pyRound(score, 2), A: p.v.ent(ea), B: p.v.ent(eb)}, true
+	return DupPair{Score: basic.Round(score, 2), A: p.v.ent(ea), B: p.v.ent(eb)}, true
 }
 
 // liveFacts reads the facts in a live state.

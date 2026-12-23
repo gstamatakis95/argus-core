@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
@@ -68,7 +69,7 @@ type scoredPair struct {
 	flip  bool
 }
 
-// less orders candidate merges as Python sorts their tuples.
+// less orders candidate merges by each of their parts in turn.
 func (s scoredPair) less(o scoredPair) bool {
 	if s.ratio != o.ratio {
 		return s.ratio < o.ratio
@@ -89,7 +90,7 @@ func (s scoredPair) less(o scoredPair) bool {
 func (d *Discovery) clusterPreds(ctx context.Context, obs map[string]*predObs, inverse bool) *groups[string] {
 	g := newGroups[string]()
 	var keys []string
-	for _, k := range sortedKeys(obs) {
+	for _, k := range basic.SortedKeys(obs) {
 		if !d.forbidProp[baseKey(k)] {
 			keys = append(keys, k)
 			g.add(k)
@@ -176,7 +177,7 @@ func (d *Discovery) unionCanon(g *groups[string], keys []string, inverse bool) {
 			by[c.root] = append(by[c.root], member{k, c.flip && inverse})
 		}
 	}
-	for _, root := range sortedKeys(by) {
+	for _, root := range basic.SortedKeys(by) {
 		ms := by[root]
 		for _, m := range ms[1:] {
 			g.union(ms[0].k, m.k, ms[0].flip != m.flip)

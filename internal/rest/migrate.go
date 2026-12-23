@@ -8,7 +8,9 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -56,7 +58,7 @@ func migrateOne(ctx context.Context, k *knowledge.Knowledge, o *registry.Ontolog
 	st := k.Store()
 	switch registry.Kind(op) {
 	case "merge":
-		src, dst := str(op["source"]), str(op["target"])
+		src, dst := loose.String(op["source"]), loose.String(op["target"])
 		if _, ok := o.Get(src).(*registry.ClassDef); ok {
 			n, err := st.Update(ctx, knowledge.Entities, expr.Eq("class_id", src), "", store.Row{"class_id": dst})
 			out.Retyped += n
@@ -74,9 +76,9 @@ func migrateOne(ctx context.Context, k *knowledge.Knowledge, o *registry.Ontolog
 // retire re-types or queues the entities of a retired class, or retracts the facts of a retired property.
 func retire(ctx context.Context, k *knowledge.Knowledge, o *registry.Ontology, op registry.Op,
 	out *migration) error {
-	src := str(op["source"])
+	src := loose.String(op["source"])
 	if src == "" {
-		src = str(op["target"])
+		src = loose.String(op["target"])
 	}
 	if p, ok := o.Get(src).(*registry.PropertyDef); ok && p != nil {
 		if p.Status == "accepted" {
@@ -95,7 +97,7 @@ func retire(ctx context.Context, k *knowledge.Knowledge, o *registry.Ontology, o
 	if into, ok := op["into"].([]any); ok {
 		for _, p := range into {
 			if m, ok := p.(map[string]any); ok {
-				parts = append(parts, str(m["id"]))
+				parts = append(parts, loose.String(m["id"]))
 			}
 		}
 	}
@@ -116,7 +118,7 @@ func retire(ctx context.Context, k *knowledge.Knowledge, o *registry.Ontology, o
 func retypeOne(ctx context.Context, k *knowledge.Knowledge, o *registry.Ontology, c *registry.ClassDef, e store.Row,
 	parts []string, out *migration) error {
 	st := k.Store()
-	guess := deref(c.Parent)
+	guess := basic.Deref(c.Parent)
 	if len(parts) > 0 {
 		g, err := guessPart(ctx, k, o, e, parts)
 		if err != nil {

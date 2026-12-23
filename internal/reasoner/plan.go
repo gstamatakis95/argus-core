@@ -3,6 +3,7 @@
 package reasoner
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -13,9 +14,9 @@ import (
 
 	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
 	registryv1 "github.com/gstamatakis95/argus-core/gen/go/argus/registry/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/reasoner/owl"
-	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 )
 
 const dataTerm = reasonerv1.TermKind_TERM_KIND_DATA_PROPERTY
@@ -56,7 +57,7 @@ func newPlan(v *view, doc *owl.Document) *plan {
 		for _, id := range slices.Sorted(maps.Keys(v.names.labels[k])) {
 			l := v.names.labels[k][id]
 			p.names.add(k, id, l)
-			key := labelKey(k, orElse(l, id))
+			key := labelKey(k, cmp.Or(l, id))
 			p.taken[key] = true
 			if k != relationTerm || !p.held[id] {
 				p.had[key] = id
@@ -198,7 +199,7 @@ func (p *plan) free(t *owl.Term) string {
 
 // matched fixes the name of a term that is already there.
 func (p *plan) matched(t *owl.Term, id string) {
-	p.settle(t, id, orElse(p.names.labels[kindKey(t.Kind)][id], id), reasonerv1.ImportOutcome_IMPORT_OUTCOME_MATCHED)
+	p.settle(t, id, cmp.Or(p.names.labels[kindKey(t.Kind)][id], id), reasonerv1.ImportOutcome_IMPORT_OUTCOME_MATCHED)
 }
 
 // settle fixes the name of a term and reports it.

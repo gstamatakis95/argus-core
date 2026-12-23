@@ -6,11 +6,13 @@
 package pipeline
 
 import (
+	"maps"
 	"sort"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/gold"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -58,7 +60,7 @@ type batchState struct {
 	oks     []bool
 }
 
-// openItems are the open fact review items by target (the last one wins, as the Python dict does).
+// openItems are the open fact review items by target, the last one of each.
 func openItems(w *World) (map[string]store.Row, error) {
 	rows, err := w.Rv.Store().Rows(w.Ctx, review.Items, store.Query{Where: expr.Eq("status", "open"),
 		Order: []expr.Order{expr.Asc("created_at"), expr.Asc("id")}})
@@ -161,7 +163,7 @@ func (b *batchState) judge(p PredFact) error {
 func (b *batchState) correct(id string, key t3, fixable bool, it store.Row, queued bool) error {
 	kg := review.KnowledgeGraph{K: b.w.K}
 	if fixable {
-		st := sortedKeys(b.allGold[key])[0]
+		st := basic.SortedKeys(b.allGold[key])[0]
 		edit := knowledge.FactEdit{AssertionStatus: st}
 		if queued {
 			_, _, err := b.w.Rv.DecideItem(b.w.Ctx, store.Str(it, "id"), "edit", reviewer, "other",
@@ -298,9 +300,7 @@ func (a *arm) firstBatch(stats M, csID string, ids []string) error {
 		if err != nil {
 			return err
 		}
-		for k, v := range sr {
-			a.schema[k] = v
-		}
+		maps.Copy(a.schema, sr)
 		again, err := a.w.Populate(a.be, popParams(a.cfg), ids)
 		if err != nil {
 			return err
@@ -601,9 +601,9 @@ func compatibleIDs(before, after *registry.Ontology) any {
 	for _, id := range ids {
 		switch e := after.Get(id).(type) {
 		case *registry.ClassDef:
-			ok += b2i(e.Status != "deprecated" && deref(e.MergedInto) == "")
+			ok += b2i(e.Status != "deprecated" && basic.Deref(e.MergedInto) == "")
 		case *registry.PropertyDef:
-			ok += b2i(e.Status != "deprecated" && deref(e.MergedInto) == "")
+			ok += b2i(e.Status != "deprecated" && basic.Deref(e.MergedInto) == "")
 		}
 	}
 	return metrics.Round(float64(ok)/float64(len(ids)), 4)

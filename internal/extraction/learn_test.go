@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
-	"google.golang.org/protobuf/proto"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	extractionv1 "github.com/gstamatakis95/argus-core/gen/go/argus/extraction/v1"
@@ -32,7 +31,7 @@ import (
 func modelled(ctx context.Context, t *testing.T) context.Context {
 	t.Helper()
 	ctx, err := kset.WithAlgorithms(kset.WithOverrides(ctx, &settingsv1.Settings{Extraction: &settingsv1.Extraction{
-		Backend: proto.String("model"), DiscoveryOnUpload: proto.Bool(false)}}),
+		Backend: new("model"), DiscoveryOnUpload: new(false)}}),
 		algo.Choices{"reader": {Name: "model", Params: map[string]any{"workers": 1}}})
 	if err != nil {
 		t.Fatal(err)

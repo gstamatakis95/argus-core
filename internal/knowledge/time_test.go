@@ -1,11 +1,12 @@
 // The knowledge side of tests/test_bitemporal.py: facts written as population writes them land on their timelines
 // on both axes, a correction differs from a change in the world, a person's interval is locked against agents,
 // deleting a source cascades and keeps history, near-duplicate facts merge with all their sources, and the time
-// expressions resolve exactly as the Python resolver does.
+// expressions resolve exactly as the first version's resolver does.
 
 package knowledge
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -98,7 +99,7 @@ func (e *env) facts(p bitemporal.Point) []string {
 		if p.ValidAt != "" && !store.Holds(ctx, a, "") {
 			continue
 		}
-		obj := firstNonEmpty(names[store.Str(a, "object_id")], store.Str(a, "value_norm"))
+		obj := cmp.Or(names[store.Str(a, "object_id")], store.Str(a, "value_norm"))
 		out = append(out, fmt.Sprintf("%s|%s|%s|%s|%s", names[store.Str(a, "subject_id")], a["property_id"], obj,
 			store.Str(a, "valid_from"), store.Str(a, "valid_to")))
 	}
@@ -333,7 +334,8 @@ func TestNearDuplicateFactsMergeWithAllSources(t *testing.T) {
 	}
 }
 
-// TestTimeExpressions compares every expression with what the Python resolver gives (testdata/temporal.json).
+// TestTimeExpressions compares every expression with what the first version's resolver gives
+// (testdata/temporal.json).
 func TestTimeExpressions(t *testing.T) {
 	b, err := os.ReadFile("testdata/temporal.json")
 	if err != nil {
@@ -366,7 +368,8 @@ func TestTimeExpressions(t *testing.T) {
 	}
 }
 
-// TestValues compares value detection and normalisation with what the Python module gives (testdata/values.json).
+// TestValues compares value detection and normalisation with what the first version's module gives
+// (testdata/values.json).
 func TestValues(t *testing.T) {
 	f, err := os.Open("testdata/values.json")
 	if err != nil {
@@ -413,7 +416,7 @@ func TestValues(t *testing.T) {
 	}
 }
 
-// numberOf reads a JSON number as Python would: an int without a point, else a float.
+// numberOf reads a JSON number as the first version would: an int without a point, else a float.
 func numberOf(n json.Number) any {
 	if strings.ContainsAny(n.String(), ".eE") {
 		f, _ := n.Float64()

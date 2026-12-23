@@ -1,17 +1,15 @@
 // Package parse turns sources into text: transcripts, pages, PDF, Word, PowerPoint, Markdown, plain text, HTML,
-// subtitles and JSON exports (the port of the parsers in Python's ingest.py and files.py). Every file becomes a
-// RawDoc with one canonical body and segments that carry offsets into it. Offsets count Unicode code points, as
-// Python's string indices do, so a span means the same text in both implementations.
+// subtitles and JSON exports. Every file becomes a RawDoc with one canonical body and segments that carry offsets into
+// it. Offsets count Unicode code points.
 package parse
 
 import (
-	"fmt"
-	"math"
 	"regexp"
-	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 )
 
 // Segment is a span of the body: a speaker turn, a page section or a table. Start and End count code points.
@@ -52,27 +50,27 @@ func unreadable(msg string) error {
 	return &Unreadable{Msg: msg}
 }
 
-// isSpace is Python's str.isspace for one character.
+// isSpace tells whether a character is whitespace, the four separators below the space included.
 func isSpace(r rune) bool {
 	return unicode.IsSpace(r) || (r >= 0x1c && r <= 0x1f)
 }
 
-// fields is Python's str.split() with no arguments.
+// fields splits a text at whitespace.
 func fields(s string) []string {
 	return strings.FieldsFunc(s, isSpace)
 }
 
-// strip is Python's str.strip() with no arguments.
+// strip cuts the whitespace at both ends.
 func strip(s string) string {
 	return strings.TrimFunc(s, isSpace)
 }
 
-// rstrip is Python's str.rstrip() with no arguments.
+// rstrip cuts the whitespace at the end.
 func rstrip(s string) string {
 	return strings.TrimRightFunc(s, isSpace)
 }
 
-// lstrip is Python's str.lstrip() with no arguments.
+// lstrip cuts the whitespace at the start.
 func lstrip(s string) string {
 	return strings.TrimLeftFunc(s, isSpace)
 }
@@ -82,7 +80,7 @@ func squash(s string) string {
 	return strings.Join(fields(strings.ReplaceAll(s, "\u00a0", " ")), " ")
 }
 
-// splitLines is Python's str.splitlines(): every line boundary Python knows, without the boundaries.
+// splitLines splits a text at every kind of line break Unicode has, and leaves the breaks out.
 func splitLines(s string) []string {
 	var out []string
 	start := 0
@@ -107,7 +105,7 @@ func splitLines(s string) []string {
 	return out
 }
 
-// runeLen counts code points, as Python's len() does.
+// runeLen counts code points.
 func runeLen(s string) int {
 	return utf8.RuneCountInString(s)
 }
@@ -148,9 +146,9 @@ func (t *textBuf) String() string {
 	return t.b.String()
 }
 
-// pyre compiles a Python regular expression whose \w, \d and \s mean what they mean in Python 3 (Unicode letters,
-// digits and whitespace) rather than their ASCII meaning in Go.
-func pyre(p string) *regexp.Regexp {
+// unicodeRE compiles a pattern whose \w, \d and \s mean the letters, digits and whitespace of Unicode, where Go's mean
+// ASCII only.
+func unicodeRE(p string) *regexp.Regexp {
 	const word, digit, space = `\p{L}\p{N}_`, `\p{Nd}`, `\t-\r\x{1c}-\x{20}\x{85}\p{Z}`
 	var b strings.Builder
 	inClass := false
@@ -182,54 +180,10 @@ func pyre(p string) *regexp.Regexp {
 	return regexp.MustCompile(b.String())
 }
 
-// pyStr is Python's str() of a decoded JSON value.
-func pyStr(v any) string {
-	switch x := v.(type) {
-	case nil:
-		return "None"
-	case string:
-		return x
-	case bool:
-		if x {
-			return "True"
-		}
-		return "False"
-	case float64:
-		if x == math.Trunc(x) && math.Abs(x) < 1e16 {
-			return strconv.FormatInt(int64(x), 10)
-		}
-		return strconv.FormatFloat(x, 'g', -1, 64)
-	}
-	return fmt.Sprint(v)
-}
-
-// Truthy is Python's truth value of a decoded JSON value.
-func Truthy(v any) bool {
-	switch x := v.(type) {
-	case nil:
-		return false
-	case string:
-		return x != ""
-	case bool:
-		return x
-	case float64:
-		return x != 0
-	case int:
-		return x != 0
-	case int64:
-		return x != 0
-	case []any:
-		return len(x) > 0
-	case map[string]any:
-		return len(x) > 0
-	}
-	return true
-}
-
-// or returns the first truthy value, Python's `a or b`.
+// or returns the first value that says something, else the last.
 func or(vals ...any) any {
 	for _, v := range vals {
-		if Truthy(v) {
+		if loose.Present(v) {
 			return v
 		}
 	}
@@ -244,5 +198,5 @@ func optStr(v any) string {
 	if v == nil {
 		return ""
 	}
-	return pyStr(v)
+	return loose.Show(v)
 }

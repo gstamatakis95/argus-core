@@ -1,5 +1,5 @@
-// Walking the graph (the port of graphview.paths and the neighbourhood of graphview.graph): live facts between
-// entities, either direction, and how the facts about one entity changed over time.
+// Walking the graph: live facts between entities, either direction, and how the facts about one entity changed over
+// time.
 
 package knowledge
 
@@ -158,7 +158,7 @@ type step struct {
 func shortest(adj map[string][]hop, a, b string, hops int) [][]string {
 	var chains [][]string
 	frontier, seen := []step{{node: a}}, map[string]int{a: 0}
-	for depth := 0; depth < hops; depth++ {
+	for depth := range hops {
 		var next []step
 		for _, s := range frontier {
 			for _, h := range adj[s.node] {

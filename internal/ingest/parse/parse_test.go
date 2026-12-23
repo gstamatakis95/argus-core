@@ -1,6 +1,6 @@
-// Tests of the readers: every format against what the Python reader returns for the same file (testdata/python.json
-// was written by Python's files.parse_bytes over testdata/cases and data/samples/drop), and the reading tests of
-// tests/test_uploads.py and tests/test_core.py.
+// Tests of the readers: every format against what the first version's reader returns for the same file
+// (testdata/recorded.json was written by the first version's files.parse_bytes over testdata/cases and
+// data/samples/drop), and the reading tests of tests/test_uploads.py and tests/test_core.py.
 
 package parse_test
 
@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf16"
@@ -20,7 +21,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse/parsetest"
 )
 
-// golden is one file as the Python reader returned it.
+// golden is one file as the first version's reader returned it.
 type golden struct {
 	Error      string           `json:"error"`
 	SourceType string           `json:"source_type"`
@@ -47,9 +48,9 @@ func segMap(s parse.Segment) map[string]any {
 	return m
 }
 
-// TestMatchesPython reads every file both readers have seen and compares the results field by field.
-func TestMatchesPython(t *testing.T) {
-	raw, err := os.ReadFile("testdata/python.json")
+// TestMatchesTheRecording reads every file both readers have seen and compares the results field by field.
+func TestMatchesTheRecording(t *testing.T) {
+	raw, err := os.ReadFile("testdata/recorded.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,16 +113,6 @@ func lines(body string) []string {
 	return strings.Split(body, "\n")
 }
 
-// contains tells whether a list holds a string.
-func contains(xs []string, s string) bool {
-	for _, x := range xs {
-		if x == s {
-			return true
-		}
-	}
-	return false
-}
-
 // expect fails the test with a message when a condition does not hold.
 func expect(t *testing.T, ok bool, format string, args ...any) {
 	t.Helper()
@@ -141,9 +132,9 @@ func TestPDFKeepsHeadingsParagraphsAndTables(t *testing.T) {
 	expect(t, raw.Title == "Northwind Robotics account review", "title %q", raw.Title)
 	expect(t, raw.Meta["pages"] == 1 && raw.Meta["format"] == "pdf", "meta %v", raw.Meta)
 	expect(t, ls[0] == "# Northwind Robotics account review", "first line %q", ls[0])
-	expect(t, contains(ls, "## Open tickets"), "no second heading in %q", raw.Body)
-	expect(t, contains(ls, "Northwind Robotics relies on Smart Routing. Northwind Robotics operates out of the EMEA "+
-		"territory. Priya Nakamura works at Northwind Robotics."), "paragraph not joined: %q", raw.Body)
+	expect(t, slices.Contains(ls, "## Open tickets"), "no second heading in %q", raw.Body)
+	expect(t, slices.Contains(ls, "Northwind Robotics relies on Smart Routing. Northwind Robotics operates out of "+
+		"the EMEA territory. Priya Nakamura works at Northwind Robotics."), "paragraph not joined: %q", raw.Body)
 	prose := 0
 	for _, ln := range ls {
 		if ln != "" && !strings.HasPrefix(ln, "#") && !strings.HasPrefix(ln, "|") {
@@ -151,8 +142,8 @@ func TestPDFKeepsHeadingsParagraphsAndTables(t *testing.T) {
 		}
 	}
 	expect(t, prose == 3, "want 3 paragraphs, got %d", prose)
-	expect(t, contains(ls, "| Northwind Robotics | Summit | EMEA | 320 |"), "row missing: %q", raw.Body)
-	expect(t, contains(ls, "| Customer | Plan | Region | Seats |"), "header missing: %q", raw.Body)
+	expect(t, slices.Contains(ls, "| Northwind Robotics | Summit | EMEA | 320 |"), "row missing: %q", raw.Body)
+	expect(t, slices.Contains(ls, "| Customer | Plan | Region | Seats |"), "header missing: %q", raw.Body)
 	var table, last parse.Segment
 	for _, s := range raw.Segments {
 		if s.Kind == "table" && table.Kind == "" {
@@ -224,7 +215,7 @@ func TestUnreadableFilesSayWhy(t *testing.T) {
 	}
 }
 
-// utf16LE encodes text as Python's "utf-16" codec does: a byte-order mark, then little-endian units.
+// utf16LE encodes text in UTF-16: a byte-order mark, then little-endian units.
 func utf16LE(s string) []byte {
 	out := []byte{0xff, 0xfe}
 	for _, u := range utf16.Encode([]rune(s)) {
@@ -318,7 +309,7 @@ func TestTranscriptAndPageParsingKeepOffsets(t *testing.T) {
 	}
 }
 
-// TestOffsetsCountCodePoints checks that offsets count characters, not bytes, as Python's do.
+// TestOffsetsCountCodePoints checks that offsets count characters, not bytes, as the first version's do.
 func TestOffsetsCountCodePoints(t *testing.T) {
 	raw := parse.TranscriptText("Zoë: Ça va très bien.\nAnn: ok", "c", "", nil)
 	if s := raw.Segments[0]; s.Start != 5 || string([]rune(raw.Body)[s.Start:s.End]) != "Ça va très bien." {

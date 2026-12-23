@@ -15,8 +15,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 
 	"google.golang.org/protobuf/types/known/structpb"
 
@@ -31,7 +35,7 @@ import (
 //go:embed prompts/*.txt
 var promptFiles embed.FS
 
-// prompt reads one of the system prompts, verbatim from the Python backend.
+// prompt reads one of the system prompts.
 func prompt(name string) string {
 	b, err := promptFiles.ReadFile("prompts/" + name + ".txt")
 	if err != nil {
@@ -66,8 +70,8 @@ type ModelConfig struct {
 	SampleSalts map[string]string
 }
 
-// DefaultModelConfig is the Python backend's configuration: one gleaning pass, three readings, eight workers and
-// valid time read by the model.
+// DefaultModelConfig is the configuration the backend was tuned with: one gleaning pass, three readings, eight workers
+// and valid time read by the model.
 func DefaultModelConfig() ModelConfig {
 	return ModelConfig{Gleanings: 1, Views: 3, Workers: 8, ValidTime: true}
 }
@@ -153,9 +157,7 @@ func (b *Model) TimeStats() map[string]int {
 	b.st.mu.Lock()
 	defer b.st.mu.Unlock()
 	out := map[string]int{}
-	for k, v := range b.st.timeStats {
-		out[k] = v
-	}
+	maps.Copy(out, b.st.timeStats)
 	return out
 }
 
@@ -303,7 +305,7 @@ func (b *Model) request(ctx context.Context, step string, spec *commonv1.ModelSp
 	b.st.usage.Calls++
 	b.st.usage.InputTokens += int(u.GetInputTokens() + u.GetCacheReadTokens() + u.GetCacheWriteTokens())
 	b.st.usage.OutputTokens += int(u.GetOutputTokens())
-	b.st.usage.CostUSD = pyRound(b.st.usage.CostUSD+u.GetCostUsd(), 6)
+	b.st.usage.CostUSD = basic.Round(b.st.usage.CostUSD+u.GetCostUsd(), 6)
 	if r := resp.GetStopReason(); r == "refusal" || r == "max_tokens" {
 		b.st.failures = append(b.st.failures, map[string]any{"step": step, "stop_reason": r})
 		return nil, nil
@@ -325,8 +327,9 @@ func (b *Model) request(ctx context.Context, step string, spec *commonv1.ModelSp
 	return nil, nil
 }
 
-// pyJSON writes a value the way Python's json.dumps(ensure_ascii=False) does for strings and flat objects.
-func pyJSON(v any) string {
+// promptJSON writes a value as JSON for a prompt, with a space after each colon and comma. Kept answers of a model are
+// found by their prompt, so the text must not change.
+func promptJSON(v any) string {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
@@ -334,15 +337,15 @@ func pyJSON(v any) string {
 	s := strings.TrimSuffix(buf.String(), "\n")
 	if m, ok := v.(map[string]any); ok {
 		parts := make([]string, 0, len(m))
-		for _, k := range sortedKeys(m) {
-			parts = append(parts, pyJSON(k)+": "+pyJSON(m[k]))
+		for _, k := range basic.SortedKeys(m) {
+			parts = append(parts, promptJSON(k)+": "+promptJSON(m[k]))
 		}
 		return "{" + strings.Join(parts, ", ") + "}"
 	}
 	if xs, ok := v.([]any); ok {
 		parts := make([]string, len(xs))
 		for i, x := range xs {
-			parts[i] = pyJSON(x)
+			parts[i] = promptJSON(x)
 		}
 		return "[" + strings.Join(parts, ", ") + "]"
 	}
@@ -390,7 +393,7 @@ func (b *Model) Define(ctx context.Context, card ConceptCard, usages []string) (
 		us = append(us, "- "+u)
 	}
 	user := fmt.Sprintf("Term (%s): %s\nExamples: %s\nUsages:\n", card.kind(), card.Label,
-		pyReprList(card.Examples[:min(5, len(card.Examples))])) + strings.Join(us, "\n")
+		loose.QuoteList(card.Examples[:min(5, len(card.Examples))])) + strings.Join(us, "\n")
 	data, err := b.call(ctx, "define", "Write a one-sentence glossary definition for a term in a business ontology. "+
 		"Say what it is, not how often it appears. No examples, no hedging.", user, 0,
 		objSchema(map[string]any{"definition": tString}))
@@ -529,7 +532,7 @@ func (b *Model) ClusterEntities(ctx context.Context, names []string) ([][]int, e
 	}
 	lines := make([]string, len(names))
 	for i, n := range names {
-		lines[i] = fmt.Sprintf("%d. %s", i, pyJSON(map[string]any{"name": n}))
+		lines[i] = fmt.Sprintf("%d. %s", i, promptJSON(map[string]any{"name": n}))
 	}
 	data, err := b.call(ctx, "cluster", "Group records that refer to the same real-world entity (spelling and "+
 		"transcription variants of one name). Different people or companies with similar names stay apart. "+

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -214,7 +215,7 @@ func (l client) names() map[string]bool {
 	for _, r := range rows {
 		data := store.Map(r, "data")
 		for _, v := range []any{r["author"], data["by"], data["created_by"], data["author"]} {
-			out[str(v)] = true
+			out[loose.String(v)] = true
 		}
 	}
 	return out
@@ -274,7 +275,7 @@ func TestUploadsStayAsTheyWereSent(t *testing.T) {
 	l.want(code == 202 && out["size"] == float64(len(file)), "%d %v", code, out)
 	for _, day := range []string{"2026-02-30", "2025-02-29", "2026-13-01", "yesterday"} {
 		code, out = l.upload("Ann", "name=a.txt&modified="+day, "text/plain", strings.NewReader("words "+day))
-		l.want(code == 400 && strings.Contains(str(out["detail"]), "calendar"), "%s: %d %v", day, code, out)
+		l.want(code == 400 && strings.Contains(loose.String(out["detail"]), "calendar"), "%s: %d %v", day, code, out)
 	}
 	code, out = l.upload("Ann", "name=a.txt", "text/plain", strings.NewReader("some words"))
 	l.want(code == 202, "without a day: %d %v", code, out)

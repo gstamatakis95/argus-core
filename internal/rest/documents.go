@@ -8,6 +8,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 )
@@ -40,8 +41,8 @@ func segmentRows(ctx context.Context, d *documents.Document) []map[string]any {
 	out := make([]map[string]any, len(d.Segments))
 	for i, s := range d.Segments {
 		out[i] = withScope(ctx, store.Row{"id": s.ID, "doc_id": d.ID, "idx": s.Idx, "start": s.Start, "end": s.End,
-			"kind": s.Kind, "speaker": nilIfEmpty(s.Speaker), "role": nilIfEmpty(s.Role),
-			"heading": nilIfEmpty(s.Heading), "t_start": nilIfEmpty(s.TStart), "meta": s.Meta})
+			"kind": s.Kind, "speaker": loose.OrNil(s.Speaker), "role": loose.OrNil(s.Role),
+			"heading": loose.OrNil(s.Heading), "t_start": loose.OrNil(s.TStart), "meta": s.Meta})
 	}
 	return out
 }

@@ -7,13 +7,17 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"math"
 	"sort"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
@@ -188,7 +192,8 @@ func (w *writer) checkValue() {
 		w.violations = append(w.violations, fmt.Sprintf("datatype: expected %s, got %s", w.p.Range, dtype))
 	}
 	if w.p.Range == "enum" && len(w.p.EnumValues) > 0 && !containsStr(w.p.EnumValues, w.valueNorm) {
-		w.violations = append(w.violations, fmt.Sprintf("enum: '%s' not in %s", w.valueNorm, pyList(w.p.EnumValues)))
+		w.violations = append(w.violations, fmt.Sprintf("enum: '%s' not in %s", w.valueNorm,
+			loose.QuoteList(w.p.EnumValues)))
 	}
 }
 
@@ -315,7 +320,7 @@ func (w *writer) same(ctx context.Context) (store.Row, error) {
 
 // saysOf is what a fact is about as the writer compares it: its object, else its normalised value.
 func saysOf(a store.Row) string {
-	return firstNonEmpty(store.Str(a, "object_id"), store.Str(a, "value_norm"))
+	return cmp.Or(store.Str(a, "object_id"), store.Str(a, "value_norm"))
 }
 
 // restates tells whether an existing fact says the same as the one being written, in the same period. rows are the
@@ -387,7 +392,7 @@ func (w *writer) support(ctx context.Context, a store.Row) error {
 	if err != nil {
 		return err
 	}
-	feats := copyMap(store.Map(a, "features"))
+	feats := store.MapCopy(a, "features")
 	for _, sp := range w.f.Evidence {
 		if hasSpan(have, sp) {
 			continue
@@ -679,29 +684,9 @@ func (w *writer) queue(ctx context.Context, id, status, reason string) error {
 	}
 	conf := w.f.Confidence
 	_, err := w.k.review.AddItem(ctx, Item{Kind: kind, TargetID: id, Status: "open", Confidence: conf,
-		Priority: pyRound(1-absf(conf-0.5), 3), Payload: map[string]any{"violations": anyList(w.violations),
+		Priority: basic.Round(1-math.Abs(conf-0.5), 3), Payload: map[string]any{"violations": anyList(w.violations),
 			"quote": quote, "doc_id": doc}})
 	return err
-}
-
-// absf is the absolute value.
-func absf(x float64) float64 {
-	if x < 0 {
-		return -x
-	}
-	return x
-}
-
-// pyList writes strings the way Python shows a list of them.
-func pyList(xs []string) string {
-	out := "["
-	for i, x := range xs {
-		if i > 0 {
-			out += ", "
-		}
-		out += "'" + x + "'"
-	}
-	return out + "]"
 }
 
 // AfterPopulation runs the passes in order (resolution, contradiction, summaries), each in its mode, and returns

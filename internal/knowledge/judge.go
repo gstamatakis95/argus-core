@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+
 	"google.golang.org/protobuf/types/known/structpb"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
@@ -58,8 +60,8 @@ func (j LLMJudge) Name() string {
 func (j LLMJudge) Contradicts(ctx context.Context, models *commonv1.Models, newF, oldF FactCard) (string, float64,
 	error) {
 	show := func(f FactCard) string {
-		return pyDumps([]kv{{"subject", f.Subject}, {"property", f.Property}, {"value", f.Value},
-			{"date", nilIfEmpty(f.Date)}, {"quotes", stringsAny(f.Quotes)}})
+		return promptObject([]kv{{"subject", f.Subject}, {"property", f.Property}, {"value", f.Value},
+			{"date", loose.OrNil(f.Date)}, {"quotes", stringsAny(f.Quotes)}})
 	}
 	schema := objSchema(map[string]any{"verdict": map[string]any{"type": "string",
 		"enum": []any{"contradicts", "compatible"}}, "confidence": map[string]any{"type": "number"}},
@@ -79,14 +81,14 @@ func (j LLMJudge) Summarize(ctx context.Context, models *commonv1.Models, entity
 	facts []map[string]any) ([]Drafted, error) {
 	lines := make([]string, len(facts))
 	for i, f := range facts {
-		lines[i] = pyDumps([]kv{{"id", f["id"]}, {"property", f["property"]}, {"direction", f["direction"]},
+		lines[i] = promptObject([]kv{{"id", f["id"]}, {"property", f["property"]}, {"direction", f["direction"]},
 			{"other", f["other"]}, {"assertion_status", f["assertion_status"]}, {"ended", f["ended"]},
 			{"valid_from", f["valid_from"]}, {"valid_to", f["valid_to"]}, {"quotes", f["quotes"]}})
 	}
 	sentence := objSchema(map[string]any{"text": map[string]any{"type": "string"},
 		"fact_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}}, "text", "fact_ids")
 	schema := objSchema(map[string]any{"sentences": map[string]any{"type": "array", "items": sentence}}, "sentences")
-	user := "Entity: " + pyStr(entity["name"]) + " (a " + pyStr(entity["class"]) + ")\nFacts:\n" +
+	user := "Entity: " + loose.Show(entity["name"]) + " (a " + loose.Show(entity["class"]) + ")\nFacts:\n" +
 		strings.Join(lines, "\n")
 	out, err := j.call(ctx, models, "summarize", summarizeSystem, user, schema)
 	if err != nil || out == nil {
@@ -141,28 +143,29 @@ type kv struct {
 	v any
 }
 
-// pyDumps writes an object the way Python's json.dumps(..., ensure_ascii=False) does, keys in the given order.
-func pyDumps(pairs []kv) string {
+// promptObject writes a JSON object for a prompt, its keys in the given order.
+func promptObject(pairs []kv) string {
 	parts := make([]string, len(pairs))
 	for i, p := range pairs {
-		parts[i] = pyJSON(p.k) + ": " + pyJSON(p.v)
+		parts[i] = promptJSON(p.k) + ": " + promptJSON(p.v)
 	}
 	return "{" + strings.Join(parts, ", ") + "}"
 }
 
-// pyJSON writes one value the way Python's json.dumps does.
-func pyJSON(v any) string {
+// promptJSON writes one value as JSON for a prompt, with a space after each colon and comma. Kept answers of a model
+// are found by their prompt, so the text must not change.
+func promptJSON(v any) string {
 	switch x := v.(type) {
 	case nil:
 		return "null"
 	case []any:
 		parts := make([]string, len(x))
 		for i, e := range x {
-			parts[i] = pyJSON(e)
+			parts[i] = promptJSON(e)
 		}
 		return "[" + strings.Join(parts, ", ") + "]"
 	case []string:
-		return pyJSON(stringsAny(x))
+		return promptJSON(stringsAny(x))
 	case float64:
 		if x == float64(int64(x)) {
 			return strconv.FormatFloat(x, 'f', 1, 64)
@@ -185,12 +188,4 @@ func stringsAny(xs []string) []any {
 		out[i] = x
 	}
 	return out
-}
-
-// nilIfEmpty maps the empty string to nil.
-func nilIfEmpty(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
 }

@@ -135,7 +135,7 @@ func testPassages(t *testing.T, h Harness) {
 	b := h.put(t, here, "call-2", "Second call", "", other)
 	got, err := h.Store.Passages(ctx, here, documents.PassageQuery{DocIDs: []string{a}, Segments: true})
 	ps := must(t, got, err)
-	text := ""
+	var text strings.Builder
 	for i, p := range ps {
 		if p.DocID != a || p.Idx != i || p.ID == "" {
 			t.Errorf("passage %+v", p)
@@ -143,10 +143,10 @@ func testPassages(t *testing.T, h Harness) {
 		if h.Store.Capabilities().Offsets && documents.Quote(first, p.Start, p.End) != p.Text {
 			t.Errorf("passage %d is %q, its offsets cut %q", i, p.Text, documents.Quote(first, p.Start, p.End))
 		}
-		text += p.Text
+		text.WriteString(p.Text)
 	}
-	if !strings.Contains(text, "Summit") || !strings.Contains(text, "März") {
-		t.Errorf("the passages hold the text, got %q", text)
+	if !strings.Contains(text.String(), "Summit") || !strings.Contains(text.String(), "März") {
+		t.Errorf("the passages hold the text, got %q", text.String())
 	}
 	all, err := h.Store.Passages(ctx, here, documents.PassageQuery{})
 	seen := map[string]bool{}

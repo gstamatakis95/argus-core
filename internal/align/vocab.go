@@ -1,6 +1,5 @@
-// Package align aligns the learned ontology to standard vocabularies (the port of Python's align): the shipped
-// vocabularies, the offline matcher, the alignments table with people's decisions, the mapping exports the
-// registry plugs in, and AlignService.
+// Package align aligns the learned ontology to standard vocabularies: the shipped vocabularies, the offline matcher,
+// the alignments table with people's decisions, the mapping exports the registry plugs in, and AlignService.
 //
 // A vocabulary is a flat list of terms (classes and properties) read from a compact gzip JSON file. schema.org
 // and FIBO ship embedded in the binary (data/NOTICE.md gives their sources and licences). Any other vocabulary
@@ -8,7 +7,6 @@
 package align
 
 import (
-	"bytes"
 	"compress/gzip"
 	"embed"
 	"encoding/json"
@@ -16,11 +14,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
-	"unicode"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 )
@@ -167,8 +163,7 @@ type Registry struct {
 	ByID  map[string]*Vocabulary
 }
 
-// NewRegistry orders vocabularies as the Python registry does: schema first, then by id, a later one with the
-// same id replaces an earlier one.
+// NewRegistry orders vocabularies: schema first, then by id, a later one with the same id replaces an earlier one.
 func NewRegistry(vs ...*Vocabulary) *Registry {
 	sorted := append([]*Vocabulary(nil), vs...)
 	sort.SliceStable(sorted, func(i, j int) bool {
@@ -265,37 +260,6 @@ func LoadFile(path string) (*Vocabulary, error) {
 	return Read(f)
 }
 
-// Dump writes a vocabulary in the gzip JSON format, terms sorted by id.
-func Dump(v *Vocabulary, path string) error {
-	d := fileVocab{ID: v.ID, Name: v.Name, Version: v.Version, License: v.License, Homepage: v.Homepage,
-		About: v.About, Prefixes: v.Prefixes, Terms: []fileTerm{}}
-	ids := append([]string(nil), v.Order...)
-	sort.Strings(ids)
-	for _, id := range ids {
-		t := v.Terms[id]
-		d.Terms = append(d.Terms, fileTerm{ID: t.ID, IRI: t.IRI, K: t.Kind[:1], L: t.Label, D: t.Comment,
-			Sup: t.Parents, Dom: t.Domains, Rng: t.Ranges, Alt: t.Alt})
-	}
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(d); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-		return err
-	}
-	var out bytes.Buffer
-	z := gzip.NewWriter(&out)
-	if _, err := z.Write(bytes.TrimRight(buf.Bytes(), "\n")); err != nil {
-		return err
-	}
-	if err := z.Close(); err != nil {
-		return err
-	}
-	return os.WriteFile(path, out.Bytes(), 0o600)
-}
-
 var (
 	shippedOnce sync.Once
 	shippedVs   []*Vocabulary
@@ -365,51 +329,4 @@ func Vocabularies() (*Registry, error) {
 	}
 	regCache, regStamp = NewRegistry(all...), stamp.String()
 	return regCache, nil
-}
-
-var (
-	tagRe    = regexp.MustCompile(`<[^>]+>`)
-	mdLinkRe = regexp.MustCompile(`\[\[([^\]]+)\]\]|\[([^\]]+)\]\([^)]+\)`)
-)
-
-// Clean turns a definition into plain text: no tags or markdown links, one space between words, cut at about
-// limit characters at a sentence end.
-func Clean(text string, limit int) string {
-	text = tagRe.ReplaceAllString(text, " ")
-	text = mdLinkRe.ReplaceAllStringFunc(text, func(m string) string {
-		g := mdLinkRe.FindStringSubmatch(m)
-		if g[1] != "" {
-			return g[1]
-		}
-		return g[2]
-	})
-	text = strings.ReplaceAll(text, `\n`, " ")
-	text = strings.Join(strings.FieldsFunc(text, pySpace), " ")
-	r := []rune(text)
-	if len(r) <= limit {
-		return text
-	}
-	cut := string(r[:limit])
-	cr := []rune(cut)
-	if i := runeLastIndex(cr, ". "); float64(i) > float64(limit)*0.5 {
-		return string(cr[:i+1])
-	}
-	if i := strings.LastIndex(cut, " "); i >= 0 {
-		cut = cut[:i]
-	}
-	return cut + "…"
-}
-
-// pySpace is Python's notion of whitespace for str.split and \s.
-func pySpace(r rune) bool {
-	return unicode.IsSpace(r) || (r >= 0x1c && r <= 0x1f)
-}
-
-// runeLastIndex is str.rfind counted in runes, -1 when absent.
-func runeLastIndex(rs []rune, sub string) int {
-	i := strings.LastIndex(string(rs), sub)
-	if i < 0 {
-		return -1
-	}
-	return len([]rune(string(rs)[:i]))
 }

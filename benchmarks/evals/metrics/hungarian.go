@@ -1,5 +1,5 @@
-// The linear sum assignment of scipy.optimize.linear_sum_assignment: the shortest augmenting path algorithm of
-// scipy's rectangular_lsap.cpp, step for step, so that ties are broken the way the Python reference breaks them.
+// The linear sum assignment of scipy.optimize.linear_sum_assignment: the shortest augmenting path algorithm of scipy's
+// rectangular_lsap.cpp, step for step, so that ties are always broken the same way.
 
 package metrics
 

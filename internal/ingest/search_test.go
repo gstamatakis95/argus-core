@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+
 	"connectrpc.com/connect"
 
 	ingestv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1"
@@ -26,7 +28,7 @@ func TestTheDocumentLayerAnswersByItself(t *testing.T) {
 	hits := ask("which plan is Acme on", false)
 	check(t, all(len(hits) > 0), "nothing found")
 	p, d := hits[0].GetPassage(), hits[0].GetDocument()
-	check(t, all(strings.Contains(p.GetText(), "Summit"), d.GetId() == deref(v.DocID), d.GetBody() == "",
+	check(t, all(strings.Contains(p.GetText(), "Summit"), d.GetId() == basic.Deref(v.DocID), d.GetBody() == "",
 		hits[0].GetMethods()["lexical"].GetRank() == 1, hits[0].GetMethods()["vector"].GetRank() > 0), "%v", hits)
 	check(t, all(len(ask("bulk export", true)) == 1), "whole documents")
 

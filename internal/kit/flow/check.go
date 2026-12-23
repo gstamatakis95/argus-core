@@ -5,6 +5,7 @@ package flow
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 
@@ -152,9 +153,7 @@ func (c *check) vars(s *state) jq.Vars {
 // with adds a variable.
 func with(vars jq.Vars, name string, t *jq.Type) jq.Vars {
 	out := jq.Vars{name: t}
-	for k, v := range vars {
-		out[k] = v
-	}
+	maps.Copy(out, vars)
 	return out
 }
 

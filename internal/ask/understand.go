@@ -1,13 +1,14 @@
-// Understanding a question: the entities, properties and classes it names (Lexicon and understand of
-// Python's ask.py). Names are anchored in Postgres: the lexicon is every active entity's name and aliases as
-// currently believed, so a renamed or merged entity is still found. A name given in part or misspelt is read by
-// its words, and a follow-up carries the previous answer's entities.
+// Understanding a question: the entities, properties and classes it names. Names are anchored in Postgres: the lexicon
+// is every active entity's name and aliases as currently believed, so a renamed or merged entity is still found. A name
+// given in part or misspelt is read by its words, and a follow-up carries the previous answer's entities.
 
 package ask
 
 import (
 	"context"
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/search"
 )
@@ -73,7 +75,7 @@ func (lx *Lexicon) addEntity(e store.Row) {
 	for _, n := range append([]string{store.Str(e, "name")}, store.Strings(e, "aliases")...) {
 		k := key(n)
 		ks := keyStr(k)
-		if len(k) > 0 && !contains(lx.names[ks], id) {
+		if len(k) > 0 && !slices.Contains(lx.names[ks], id) {
 			lx.names[ks] = append(lx.names[ks], id)
 			lx.longest = max(lx.longest, len(k))
 		}
@@ -135,16 +137,6 @@ func (lx *Lexicon) schemaForms() {
 			}
 		}
 	}
-}
-
-// contains tells whether a list holds a string.
-func contains(xs []string, v string) bool {
-	for _, x := range xs {
-		if x == v {
-			return true
-		}
-	}
-	return false
 }
 
 // word is one word of a question.
@@ -371,7 +363,7 @@ func (lx *Lexicon) partial(free []*word, u *Understood) {
 	if len(cs) == 0 {
 		return
 	}
-	ids := copySet(cs[0].ids)
+	ids := maps.Clone(cs[0].ids)
 	for _, c := range cs[1:] {
 		for id := range ids {
 			if !c.ids[id] {
@@ -409,10 +401,10 @@ func (lx *Lexicon) coulds(free []*word) []could {
 		if stopWords[w.n] || utf8.RuneCountInString(w.n) < 4 || lx.vocab[w.s] {
 			continue
 		}
-		ids, fuzzy := copySet(lx.byToken[w.n]), false
+		ids, fuzzy := maps.Clone(lx.byToken[w.n]), false
 		if len(ids) == 0 && (w.cap || utf8.RuneCountInString(w.n) > 5) {
-			if c, ok := closeMatch(w.n, lx.tokens, 0.82); ok {
-				ids, fuzzy = copySet(lx.byToken[c]), true
+			if c, ok := textutil.Closest(w.n, lx.tokens, 0.82); ok {
+				ids, fuzzy = maps.Clone(lx.byToken[c]), true
 			}
 		}
 		if len(ids) > 0 {
@@ -448,15 +440,6 @@ func (lx *Lexicon) readPartial(u *Understood, ids map[string]bool, text string, 
 		}
 		u.Ambiguous = append(u.Ambiguous, map[string]any{"text": text, "options": opts})
 	}
-}
-
-// copySet copies a set.
-func copySet(in map[string]bool) map[string]bool {
-	out := make(map[string]bool, len(in))
-	for k := range in {
-		out[k] = true
-	}
-	return out
 }
 
 // overlaps tells whether two sets share a member.

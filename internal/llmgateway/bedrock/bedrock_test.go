@@ -18,7 +18,6 @@ import (
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/smithy-go/eventstream"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
@@ -74,7 +73,7 @@ func TestConverse(t *testing.T) {
 	p := serve(t, f)
 	schema, _ := structpb.NewStruct(map[string]any{"type": "object"})
 	resp, err := p.Generate(context.Background(), &gatewayv1.GenerateRequest{
-		Model: &commonv1.ModelSpec{Model: "fast", Effort: "high", MaxTokens: 900, Temperature: proto.Float64(0.5),
+		Model: &commonv1.ModelSpec{Model: "fast", Effort: "high", MaxTokens: 900, Temperature: new(0.5),
 			ThinkingBudgetTokens: 1024},
 		System:       "You extract knowledge",
 		Messages:     []*gatewayv1.Message{{Role: "user", Content: []*gatewayv1.ContentPart{adapter.TextPart("hi")}}},
@@ -234,8 +233,7 @@ func TestConverseStreamCut(t *testing.T) {
 	}}
 	err := serve(t, f).Stream(context.Background(), &gatewayv1.GenerateRequest{System: "Be brief",
 		Model: &commonv1.ModelSpec{Model: "claude-opus-5-5"}}, adaptertest.NoAnswer(t))
-	var tr *llmgateway.Transient
-	if !errors.As(err, &tr) {
+	if _, ok := errors.AsType[*llmgateway.Transient](err); !ok {
 		t.Fatalf("want transient, got %v", err)
 	}
 	want := (2*4.0 + 3*20.0) / 1e6

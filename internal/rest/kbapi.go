@@ -193,7 +193,7 @@ func (g *API) knowledgeRun(c *call) (any, error) {
 		return nil, err
 	}
 	var only []string
-	for _, x := range strings.Split(c.q("only", ""), ",") {
+	for x := range strings.SplitSeq(c.q("only", ""), ",") {
 		if x != "" {
 			only = append(only, x)
 		}

@@ -6,10 +6,8 @@ package evals
 import (
 	"encoding/json"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -26,14 +24,14 @@ type M = map[string]any
 // PipelineVersion is the pinned version of the pipeline under evaluation.
 const PipelineVersion = "ccl-0.1.0"
 
-// Gate is one release gate of docs/archive/02-evaluation-criteria.md.
-type Gate struct {
+// releaseGate is one release gate of docs/archive/02-evaluation-criteria.md.
+type releaseGate struct {
 	Name, Tier, Kind, Key, Op string
 	Threshold                 any
 }
 
-// Gates are the release gates. Thresholds are that document's starting guesses.
-var Gates = []Gate{
+// releaseGates are the release gates. Thresholds are that document's starting guesses.
+var releaseGates = []releaseGate{
 	{"T3 violations, end-to-end", "T3", "hard", "violations_e2e", "<=", 0},
 	{"T3 violations, gold-schema", "T3", "hard", "violations_gold_schema", "<=", 0},
 	{"Provenance precision", "T4", "hard", "provenance_precision", ">=", 0.95},
@@ -56,10 +54,6 @@ var Gates = []Gate{
 	{"WEC@100 with review", "T5", "slo", "wec_at_100", "<=", 15},
 	{"Schema churn per run", "T5", "slo", "schema_churn", "<=", 0.02},
 }
-
-// HeadlineRegression are the headline metrics whose drop of more than 0.01 is a regression.
-var HeadlineRegression = []string{"class_f1_fuzzy", "taxonomic_f1", "relation_f1_typed", "cq_coverage",
-	"triple_f1_gold_schema", "b_cubed_f1", "nil_precision"}
 
 // path reads a nested value by keys, nil when any step is missing.
 func path(v any, keys ...string) any {
@@ -145,7 +139,7 @@ var quickLeavesOut = map[string]bool{"lock_overrides": true, "stability_class": 
 // it out on purpose: that one is marked and neither passes nor fails.
 func EvaluateGates(inputs M, quick bool) []M {
 	out := []M{}
-	for _, g := range Gates {
+	for _, g := range releaseGates {
 		v := inputs[g.Key]
 		thr, _ := num(g.Threshold)
 		a, isNum := num(v)
@@ -169,7 +163,7 @@ type Options struct {
 // Pins are the versions and settings a results file was made with.
 func Pins(g *pipeline.Gold, cfg pipeline.Config, backend string) M {
 	return M{"gold_version": g.Data.GoldVersion, "pipeline_version": PipelineVersion, "backend": backend,
-		"embedder": textutil.NewHashEmbedder(1024).Version(), "theta": cfg.Theta, "alpha": cfg.Alpha,
+		"embedder": textutil.NewLabelEmbedder(1024).Version(), "theta": cfg.Theta, "alpha": cfg.Alpha,
 		"split":     cfg.Split,
 		"bootstrap": cfg.Bootstrap, "stability_runs": cfg.StabilityRuns, "commit_threshold": cfg.CommitThreshold,
 		"seed": cfg.Seed, "use_rules": cfg.UseRules, "judge_n": cfg.JudgeN}
@@ -316,91 +310,6 @@ func summary(gates []M, seconds float64, usage any) M {
 		"seconds": metrics.Round(seconds, 1), "usage": usage}
 }
 
-// perDoc maps documents to their triple counts in one setting of a results file.
-func perDoc(res M, setting string) map[string]M {
-	out := map[string]M{}
-	rows, _ := path(res, setting, "t2_instances", "per_doc").([]any)
-	for _, r := range rows {
-		if m, ok := r.(M); ok {
-			out[fmt.Sprint(m["doc"])] = m
-		}
-	}
-	return out
-}
-
-// counts reads a [tp, n_pred, n_gold] triple.
-func counts(v any) metrics.Counts {
-	var c metrics.Counts
-	xs, _ := v.([]any)
-	for i := 0; i < len(xs) && i < 3; i++ {
-		c[i], _ = num(xs[i])
-	}
-	return c
-}
-
-// Regression compares a candidate with a baseline: a paired bootstrap over documents on the triple metrics,
-// Holm-corrected, and a drop of more than 0.01 on any headline metric.
-func Regression(cand, base M, n int) M {
-	pvals := map[string]float64{}
-	for _, setting := range []string{"end_to_end", "gold_schema"} {
-		ca, ba := perDoc(cand, setting), perDoc(base, setting)
-		var docs []string
-		for d := range ca {
-			if _, ok := ba[d]; ok {
-				docs = append(docs, d)
-			}
-		}
-		sort.Strings(docs)
-		if len(docs) == 0 {
-			continue
-		}
-		for _, kind := range []string{"all", "rel", "attr"} {
-			var a, b []metrics.Counts
-			for _, d := range docs {
-				a, b = append(a, counts(ca[d][kind])), append(b, counts(ba[d][kind]))
-			}
-			pvals[setting+".triple_f1."+kind] = metrics.PairedBootstrap(a, b, n, 13)
-		}
-	}
-	sig := metrics.Holm(pvals)
-	drops := M{}
-	regressed := false
-	for _, s := range sig {
-		regressed = regressed || s
-	}
-	for _, k := range HeadlineRegression {
-		a, okA := num(path(cand, "gate_inputs", k))
-		b, okB := num(path(base, "gate_inputs", k))
-		if okA && okB {
-			r := a < b-0.01
-			regressed = regressed || r
-			drops[k] = M{"candidate": a, "baseline": b, "delta": metrics.Round(a-b, 4), "regressed": r}
-		}
-	}
-	pv := M{}
-	for k, v := range pvals {
-		pv[k] = v
-	}
-	sg := M{}
-	for k, v := range sig {
-		sg[k] = v
-	}
-	return M{"paired_bootstrap_p": pv, "significant_regression": sg, "headline": drops, "regressed": regressed,
-		"same_gold": path(cand, "pins", "gold_version") == path(base, "pins", "gold_version")}
-}
-
-// Save writes a results file, making its directory.
-func Save(res M, file string) error {
-	if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
-		return err
-	}
-	b, err := json.MarshalIndent(res, "", " ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(file, b, 0o600)
-}
-
 // Load reads a results file.
 func Load(file string) (M, error) {
 	b, err := os.ReadFile(filepath.Clean(file))
@@ -409,77 +318,6 @@ func Load(file string) (M, error) {
 	}
 	var out M
 	return out, json.Unmarshal(b, &out)
-}
-
-// Fmt renders a value as the reports do: three decimals without trailing zeros below 10, one above.
-func Fmt(v any) string {
-	switch x := v.(type) {
-	case nil:
-		return "n/a"
-	case bool:
-		if x {
-			return "yes"
-		}
-		return "no"
-	case float64:
-		if math.Abs(x) < 10 {
-			return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.3f", x), "0"), ".")
-		}
-		return fmt.Sprintf("%.1f", x)
-	}
-	return fmt.Sprint(v)
-}
-
-// mark is a gate's result cell.
-func mark(p any) string {
-	switch p {
-	case true:
-		return "pass"
-	case false:
-		return "**FAIL**"
-	}
-	return "n/a"
-}
-
-// SummaryMarkdown is the gate table of a results file (report.summary_markdown).
-func SummaryMarkdown(res M) string {
-	s := res["summary"].(M)
-	hard := "all pass"
-	if s["hard_gates_passed"] != true {
-		hard = "FAIL"
-	}
-	head := fmt.Sprintf("### %v / %v / %v\n\n%v of %v gates pass, hard gates %s.", res["domain"], res["split"],
-		path(res, "pins", "backend"), s["gates_passed"], s["gates_total"], hard)
-	if f, _ := s["failed"].([]any); len(f) > 0 {
-		names := make([]string, len(f))
-		for i, x := range f {
-			names[i] = fmt.Sprint(x)
-		}
-		head += " Failing: " + strings.Join(names, ", ") + "."
-	}
-	rows := []string{"| Gate | Tier | Type | Value | Threshold | Result |", "| --- | --- | --- | --- | --- | --- |"}
-	for _, g := range gateList(res["gates"]) {
-		rows = append(rows, fmt.Sprintf("| %v | %v | %v | %s | %v %s | %s |", g["gate"], g["tier"], g["kind"],
-			Fmt(g["value"]), g["op"], Fmt(g["threshold"]), mark(g["passed"])))
-	}
-	return head + "\n\n" + strings.Join(rows, "\n")
-}
-
-// gateList reads the gates of a fresh or a decoded results file.
-func gateList(v any) []M {
-	switch x := v.(type) {
-	case []M:
-		return x
-	case []any:
-		out := make([]M, 0, len(x))
-		for _, g := range x {
-			if m, ok := g.(M); ok {
-				out = append(out, m)
-			}
-		}
-		return out
-	}
-	return nil
 }
 
 // LoadGold regenerates a synthetic gold set from its seed, or reads one from a file.

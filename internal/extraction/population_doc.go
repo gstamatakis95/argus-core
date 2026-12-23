@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -330,7 +331,7 @@ func changedMentions(had, read []store.Row) ([]store.Row, []string) {
 		fresh = append(fresh, r)
 	}
 	var stale []string
-	for _, k := range sortedKeys(left) {
+	for _, k := range basic.SortedKeys(left) {
 		stale = append(stale, left[k]...)
 	}
 	return fresh, stale

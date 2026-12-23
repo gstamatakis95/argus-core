@@ -7,10 +7,12 @@ package review
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"sort"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
@@ -63,7 +65,7 @@ func reliability(ps []float64, y []bool) []any {
 		}
 		row := map[string]any{"lo": lo, "hi": math.Min(1, hi), "n": n, "said": nil, "kept": nil}
 		if n > 0 {
-			row["said"], row["kept"] = pyRound(said/float64(n), 3), pyRound(float64(kept)/float64(n), 3)
+			row["said"], row["kept"] = basic.Round(said/float64(n), 3), basic.Round(float64(kept)/float64(n), 3)
 		}
 		out = append(out, row)
 	}
@@ -168,7 +170,7 @@ func (a *Active) overviewHead(ev []learnEvent, pNow, pBox []float64) map[string]
 			}
 		}
 		trend = append(trend, map[string]any{"n": k, "learned": Brier(pm[lo:k], y[lo:k]),
-			"box": Brier(pb[lo:k], y[lo:k]), "hit": pyRound(float64(hit)/float64(k-lo), 3)})
+			"box": Brier(pb[lo:k], y[lo:k]), "hit": basic.Round(float64(hit)/float64(k-lo), 3)})
 	}
 	spotN, spotKept := 0, 0
 	for _, l := range a.labels {
@@ -185,7 +187,7 @@ func (a *Active) overviewHead(ev []learnEvent, pNow, pBox []float64) map[string]
 		wb += 1 - pBox[i]
 	}
 	return map[string]any{"labels": len(a.labels), "kept": kept, "wrong": len(a.labels) - kept, "edited": edited,
-		"unchecked": len(a.pool), "wrong_left": pyRound(wl, 1), "wrong_left_box": pyRound(wb, 1),
+		"unchecked": len(a.pool), "wrong_left": basic.Round(wl, 1), "wrong_left_box": basic.Round(wb, 1),
 		"spot":  map[string]any{"n": spotN, "kept": spotKept},
 		"skill": map[string]any{"all": skill(ev), "recent": skill(ev[max(0, len(ev)-30):])},
 		"trend": trend, "window": window,
@@ -237,7 +239,7 @@ func means(idx []int, pBox, pNow []float64) (bf, af float64, before, after any) 
 		af += pNow[k]
 	}
 	bf, af = bf/float64(len(idx)), af/float64(len(idx))
-	return bf, af, pyRound(bf, 3), pyRound(af, 3)
+	return bf, af, basic.Round(bf, 3), basic.Round(af, 3)
 }
 
 // pattern describes one group, nil when it says nothing worth showing.
@@ -278,7 +280,7 @@ func (a *Active) pattern(v *view, pool []FactRow, members map[string][]int, g st
 	}
 	return map[string]any{"key": g, "kind": pk, "property_id": prop.ID, "property": prop.Label, "domain": dom,
 		"wording": word, "kept": kept, "wrong": wrong, "unchecked": len(idx), "before": before, "after": after,
-		"effect": pyRound(w, 2), "doubt": pyRound(sd, 2), "ids": ids}
+		"effect": basic.Round(w, 2), "doubt": basic.Round(sd, 2), "ids": ids}
 }
 
 // lastBrief is what the last verdict changed, with each moved fact described.
@@ -289,9 +291,7 @@ func (a *Active) lastBrief(ctx context.Context, r *Review, v *view) (any, error)
 		return raw, err
 	}
 	out := map[string]any{}
-	for k, x := range last {
-		out[k] = x
-	}
+	maps.Copy(out, last)
 	top := []any{}
 	for _, m := range store.List(last, "top") {
 		mm, _ := m.(map[string]any)
@@ -301,9 +301,7 @@ func (a *Active) lastBrief(ctx context.Context, r *Review, v *view) (any, error)
 		}
 		if b != nil {
 			c := map[string]any{"fact": b}
-			for k, x := range mm {
-				c[k] = x
-			}
+			maps.Copy(c, mm)
 			top = append(top, c)
 		}
 	}
@@ -377,20 +375,6 @@ func Lessons(ov map[string]any) ([]string, map[string]float64) {
 	return lessons, rates
 }
 
-// calVector is population.Calibrator.vector.
-func calVector(f map[string]any) []float64 {
-	p0 := PriorOf(f)
-	b := func(x bool) float64 {
-		if x {
-			return 1
-		}
-		return 0
-	}
-	sig, _ := f["mapped_by"].(string)
-	return []float64{1, math.Log(p0 / (1 - p0)), b(flag(f, "verified", true)), math.Log(math.Max(1, num(f, "support",
-		1))), b(sig == "signature"), b(truthy(f["pronoun"])), b(truthy(f["type_inferred"])), b(truthy(f["table"]))}
-}
-
 // dot is the dot product of two vectors.
 func dot(a, b []float64) float64 {
 	s := 0.0
@@ -410,7 +394,7 @@ func FitCalibrator(feats []map[string]any, kept []bool) []float64 {
 	y := make([]float64, 0, len(feats)+2)
 	mean := make([]float64, 8)
 	for i, f := range feats {
-		v := calVector(f)
+		v := readingVector(f)
 		x = append(x, v)
 		y = append(y, b2f(kept[i]))
 		for j := range v {
@@ -468,7 +452,7 @@ func (r *Review) Calibrate(ctx context.Context) (map[string]any, error) {
 	for i, f := range feats {
 		pb[i], pa[i] = calibratorPrior(f), calibratorPrior(f)
 		if w != nil {
-			pa[i] = sigmoid(dot(calVector(f), w))
+			pa[i] = sigmoid(dot(readingVector(f), w))
 		}
 	}
 	out := map[string]any{"fitted": w != nil, "weights": nil, "verdicts": len(feats), "ece_before": ECE(pb, kept, 10),

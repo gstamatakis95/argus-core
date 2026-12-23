@@ -4,6 +4,7 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -29,7 +30,7 @@ func (e *env) put(f raw) string {
 	n := len(e.all(Assertions))
 	r := store.Row{"subject_id": e.ids[f.s], "property_id": f.p, "object_id": e.ids[f.o],
 		"assertion_status": map[bool]string{false: "asserted", true: "negated"}[f.negated], "confidence": 0.9,
-		"status": firstNonEmpty(f.status, "committed"), "valid_from": nullable(f.from), "valid_to": nullable(f.to),
+		"status": cmp.Or(f.status, "committed"), "valid_from": nullable(f.from), "valid_to": nullable(f.to),
 		"ontology_version": ov.Version(), "origin": "agent", "locked": f.locked,
 		"features": map[string]any{"support": 1}}
 	id := must(e.k.insert(e.ctx, Assertions, r))

@@ -8,13 +8,14 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pyrand"
+	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 )
 
-// M is a JSON object as the Python reference builds it.
+// M is a JSON object.
 type M = map[string]any
 
-// Round rounds as Python's round(x, n) does: to the nearest decimal of the exact binary value, ties to even.
+// Round rounds to the nearest decimal of the exact binary value, ties to even.
 func Round(x float64, n int) float64 {
 	if math.IsNaN(x) || math.IsInf(x, 0) {
 		return x
@@ -131,7 +132,7 @@ func TaxonomicF1(pred, gold Parents, m map[string]string) M {
 		inv[g] = true
 	}
 	var tps, trs []float64
-	for _, p := range sortedKeys(m) {
+	for _, p := range basic.SortedKeys(m) {
 		g := m[p]
 		cp, cg := map[string]bool{}, map[string]bool{}
 		for _, set := range []map[string]bool{pa[p], pd[p]} {
@@ -176,16 +177,6 @@ func sum(xs []float64) float64 {
 		s += x
 	}
 	return s
-}
-
-// sortedKeys lists a map's keys in order.
-func sortedKeys[V any](m map[string]V) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // EdgeF1 scores the parent edges, mapped through m.
@@ -248,7 +239,7 @@ func MotifDistance(pred, gold Parents) float64 {
 func Shape(parent Parents) M {
 	anc, _ := closure(parent)
 	var depths []float64
-	for _, c := range sortedKeys(anc) {
+	for _, c := range basic.SortedKeys(anc) {
 		depths = append(depths, float64(len(anc[c])))
 	}
 	kids := map[string]int{}
@@ -258,7 +249,7 @@ func Shape(parent Parents) M {
 		}
 	}
 	var br []float64
-	for _, k := range sortedKeys(kids) {
+	for _, k := range basic.SortedKeys(kids) {
 		br = append(br, float64(kids[k]))
 	}
 	md, mb := 0.0, 0.0
@@ -340,7 +331,7 @@ func BootstrapCI(perDoc []Counts, n int, seed uint64) any {
 	if len(perDoc) < 2 {
 		return nil
 	}
-	rng := pyrand.New(seed)
+	rng := seeded.New(seed)
 	vals := make([]float64, n)
 	for k := range n {
 		s := make([]Counts, len(perDoc))
@@ -351,36 +342,6 @@ func BootstrapCI(perDoc []Counts, n int, seed uint64) any {
 	}
 	sort.Float64s(vals)
 	return []float64{Round(vals[int(0.025*float64(n))], 4), Round(vals[int(0.975*float64(n))-1], 4)}
-}
-
-// PairedBootstrap is the one-sided p-value that candidate a is worse than baseline b on micro F1.
-func PairedBootstrap(a, b []Counts, n int, seed uint64) float64 {
-	rng := pyrand.New(seed)
-	notWorse := 0
-	for range n {
-		sa, sb := make([]Counts, len(a)), make([]Counts, len(a))
-		for i := range a {
-			j := rng.RandRange(0, len(a))
-			sa[i], sb[i] = a[j], b[j]
-		}
-		if MicroF1(sa) >= MicroF1(sb) {
-			notWorse++
-		}
-	}
-	return float64(notWorse) / float64(n)
-}
-
-// Holm is Holm's step-down at alpha 0.05: which hypotheses are rejected.
-func Holm(p map[string]float64) map[string]bool {
-	keys := sortedKeys(p)
-	sort.SliceStable(keys, func(i, j int) bool { return p[keys[i]] < p[keys[j]] })
-	out := map[string]bool{}
-	stop := false
-	for i, k := range keys {
-		stop = stop || p[k] > 0.05/float64(len(keys)-i)
-		out[k] = !stop
-	}
-	return out
 }
 
 // JaccardSets is the mean Jaccard over every pair of sets.

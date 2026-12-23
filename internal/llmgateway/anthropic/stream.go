@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/adapter"
@@ -53,11 +54,11 @@ func (f *folder) uncounted() string {
 	if f.msg.StopReason != "" {
 		return ""
 	}
-	out := ""
+	var out strings.Builder
 	for i, b := range f.blocks {
-		out += b.Text + b.Name + string(f.inputs[i])
+		out.WriteString(b.Text + b.Name + string(f.inputs[i]))
 	}
-	return out
+	return out.String()
 }
 
 // streamEvent is one event's data.

@@ -7,6 +7,7 @@ package knowledge
 
 import (
 	"context"
+	"maps"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -29,7 +30,8 @@ func (s Suggested) reason() string {
 
 // mark adds the suggestion to a fact's features.
 func (s Suggested) mark(features map[string]any) map[string]any {
-	out := copyMap(features)
+	out := map[string]any{}
+	maps.Copy(out, features)
 	out["suggestion"], out["suggested_by"] = s.ID, s.By
 	return out
 }

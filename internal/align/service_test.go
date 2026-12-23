@@ -16,10 +16,10 @@ import (
 	alignv1 "github.com/gstamatakis95/argus-core/gen/go/argus/align/v1"
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/registry"
-	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 )
 
 // fixture is one test's align domain over a fresh schema with the SaaS demo ontology.
@@ -99,7 +99,7 @@ func (f *fixture) owl(mappings string) *rdf.Graph {
 // export runs the registry's export with the align extras.
 func (f *fixture) export(format, mappings string) string {
 	f.t.Helper()
-	s, _, err := registry.Export(f.ctx, f.o, format, registry.ExportOptions{Mappings: mappings, Review: true,
+	s, err := registry.Export(f.ctx, f.o, format, registry.ExportOptions{Mappings: mappings, Review: true,
 		Store: true, Extras: &Extras{Al: f.al}})
 	if err != nil {
 		f.t.Fatal(err)
@@ -283,7 +283,7 @@ func (f *fixture) checkSSSOM(n int) {
 	t := f.t
 	tsv := f.export("sssom", "accepted")
 	var body [][]string
-	for _, ln := range strings.Split(strings.TrimRight(tsv, "\n"), "\n") {
+	for ln := range strings.SplitSeq(strings.TrimRight(tsv, "\n"), "\n") {
 		if !strings.HasPrefix(ln, "#") {
 			body = append(body, strings.Split(ln, "\t"))
 		}

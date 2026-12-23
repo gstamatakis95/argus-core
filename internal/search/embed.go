@@ -33,13 +33,14 @@ func NewLLMEmbedder(ctx context.Context, e llmgateway.Embedder, models *commonv1
 // Name is llm with the provider and the model, as far as they are settled. Vectors of two models cannot be compared,
 // so an index of vectors under another name is built again.
 func (l *LLMEmbedder) Name() string {
-	name := "llm"
+	var name strings.Builder
+	name.WriteString("llm")
 	for _, part := range []string{l.model.GetProvider(), l.model.GetModel()} {
 		if part != "" {
-			name += ":" + part
+			name.WriteString(":" + part)
 		}
 	}
-	return name
+	return name.String()
 }
 
 // Dims is the size of the last vectors returned (0 before the first call).

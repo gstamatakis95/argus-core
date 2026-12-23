@@ -1,4 +1,5 @@
-// eval-align on the demo ontologies the pipeline learns, against the Python numbers kept by the align domain.
+// eval-align on the demo ontologies the pipeline learns, against the first version's numbers kept by the align
+// domain.
 
 package evals
 
@@ -13,8 +14,8 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 )
 
-// TestAlignMatchesPython learns both demo ontologies and compares every metric and the gates.
-func TestAlignMatchesPython(t *testing.T) {
+// TestAlignMatchesTheRecording learns both demo ontologies and compares every metric and the gates.
+func TestAlignMatchesTheRecording(t *testing.T) {
 	ctx := context.Background()
 	pe, err := pipeline.OpenEnv(ctx, dbtest.URL(t))
 	if err != nil {

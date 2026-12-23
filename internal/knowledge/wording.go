@@ -75,7 +75,7 @@ var (
 // wordSet builds a set of words.
 func wordSet(words string) map[string]bool {
 	out := map[string]bool{}
-	for _, w := range strings.Fields(words) {
+	for w := range strings.FieldsSeq(words) {
 		out[w] = true
 	}
 	return out
@@ -174,7 +174,7 @@ type scan struct {
 func (s Statement) read(text string) *scan {
 	r := &scan{s: s, pred: verbKey(s.Predicate), text: []rune(Straight(text)), own: map[string]bool{}}
 	r.subjects, r.objects = r.spots(s.Subject), r.spots(s.Objects...)
-	for _, w := range strings.Fields(Straight(s.Subject)) {
+	for w := range strings.FieldsSeq(Straight(s.Subject)) {
 		r.own[w] = true
 	}
 	r.split()
@@ -260,8 +260,8 @@ func (r *scan) around(at span) clause {
 
 // decide asks about each mention of the object, the last one first, until one says something or states the fact.
 func (r *scan) decide(judge func(c clause, at span) string) (string, bool) {
-	for i := len(r.objects) - 1; i >= 0; i-- {
-		at := r.objects[i]
+	for _, at := range slices.Backward(r.objects) {
+
 		c := r.around(at)
 		if c.asks {
 			continue

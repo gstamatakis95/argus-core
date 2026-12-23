@@ -6,6 +6,8 @@ package extraction
 import (
 	"slices"
 	"testing"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 )
 
 // tcls is a test class of one reading.
@@ -13,8 +15,8 @@ func tcls(label string, inst []string, members []string, stated bool) *cluster {
 	if members == nil {
 		members = []string{label}
 	}
-	c := &cluster{key: label, members: members, head: label, label: label, aliases: []string{}, inst: setOf(inst),
-		docs: setOf([]string{"d1", "d2"}), stated: stated}
+	c := &cluster{key: label, members: members, head: label, label: label, aliases: []string{}, inst: basic.SetOf(inst),
+		docs: basic.SetOf([]string{"d1", "d2"}), stated: stated}
 	if stated {
 		c.definition = label + " def"
 	}
@@ -24,14 +26,14 @@ func tcls(label string, inst []string, members []string, stated bool) *cluster {
 // tprop is a test property of one reading.
 func tprop(label, domain, rng string, pairs []pair, forms map[string]map[string]float64) *prop {
 	p := &prop{kind: "object", label: label, flip: map[string]bool{}, labels: map[string]string{},
-		pairs: map[pair]strset{}, docs: setOf([]string{"d1", "d2"}), sigS: newCounter[string](),
+		pairs: map[pair]strset{}, docs: basic.SetOf([]string{"d1", "d2"}), sigS: newCounter[string](),
 		sigO: newCounter[string](), dtypes: newCounter[string](), forms: map[string]*counter[string]{},
 		domain: domain, rng: rng, cardinality: "many", aliases: []string{}}
-	for _, m := range sortedKeys(forms) {
+	for _, m := range basic.SortedKeys(forms) {
 		p.members = append(p.members, m)
 		p.flip[m], p.labels[m] = false, label
 		c := newCounter[string]()
-		for _, w := range sortedKeys(forms[m]) {
+		for _, w := range basic.SortedKeys(forms[m]) {
 			c.add(w, forms[m][w])
 		}
 		p.forms[m] = c
@@ -76,7 +78,7 @@ func reading(word string, nWord float64, other string, nOther float64, reverse b
 	if extra != nil {
 		d.props = append(d.props, extra)
 	}
-	d.clOrder = sortedKeys(d.cl)
+	d.clOrder = basic.SortedKeys(d.cl)
 	return d
 }
 
@@ -113,7 +115,7 @@ func TestSubclassBeatsSynonymAndStatedClassNeedsOneReading(t *testing.T) {
 	views := []*Discovery{reading("opened", 9, "raised", 1, false, nil, true),
 		reading("opened", 9, "raised", 1, false, nil, false), reading("opened", 9, "raised", 1, false, nil, false)}
 	views[2].cl["party"] = tcls("party", nil, nil, true)
-	views[2].clOrder = sortedKeys(views[2].cl)
+	views[2].clOrder = basic.SortedKeys(views[2].cl)
 	m := mergeViews(views, 0)
 	if m.parent["outage"] != "issue" {
 		t.Fatalf("outage parent %q", m.parent["outage"])

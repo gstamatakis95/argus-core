@@ -6,11 +6,13 @@ package pipeline
 import (
 	"context"
 	"fmt"
+	"maps"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/gold"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pyrand"
+	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -39,15 +41,13 @@ func accept(w *World, res *extraction.Result, reviewer string) error {
 	return err
 }
 
-// runJSON is a discovery result as the Python run dict.
+// runJSON is a discovery result as the result file keeps it.
 func runJSON(res *extraction.Result) M {
 	out := M{"changeset_id": nil}
 	if res.ChangesetID != "" {
 		out["changeset_id"] = res.ChangesetID
 	}
-	for k, v := range res.Stats {
-		out[k] = v
-	}
+	maps.Copy(out, res.Stats)
 	return out
 }
 
@@ -290,7 +290,7 @@ func classKeys(o *registry.Ontology) (map[string]bool, map[string]bool) {
 	}
 	for _, c := range o.ActiveClasses() {
 		cls[textutil.NormLabel(c.Label)] = true
-		if p := deref(c.Parent); p != "" {
+		if p := basic.Deref(c.Parent); p != "" {
 			edges["isa|"+lab[c.ID]+"|"+lab[p]] = true
 		}
 	}
@@ -346,9 +346,9 @@ type stabilityOut struct {
 
 // stabilityPair runs the i-th shuffle of the train corpus and, when asked, a subsample of it, at the same time.
 func (h *Harness) stabilityPair(g *Gold, train []*gold.Document, cfg Config, i int, out *stabilityOut) error {
-	rng := pyrand.New(uint64(cfg.Seed + i))
+	rng := seeded.New(uint64(cfg.Seed + i))
 	docs := append([]*gold.Document{}, train...)
-	pyrand.Shuffle(rng, docs)
+	seeded.Shuffle(rng, docs)
 	salt := ""
 	if i > 0 {
 		salt = fmt.Sprintf("seed%d", i)
@@ -406,7 +406,7 @@ func (h *Harness) Stability(g *Gold, cfg Config) (M, error) {
 }
 
 // subsample keeps the glossaries and 85% of the other documents.
-func subsample(rng *pyrand.Rand, docs []*gold.Document) []*gold.Document {
+func subsample(rng *seeded.Rand, docs []*gold.Document) []*gold.Document {
 	var out []*gold.Document
 	for _, d := range docs {
 		if containsStr(d.ID, "glossary") || rng.Random() < 0.85 {
@@ -441,7 +441,7 @@ func (l setList) edges() float64 {
 func (l setList) lists() []any {
 	var out []any
 	for _, s := range l {
-		out = append(out, M{"classes": sortedKeys(s.classes), "edges": edgeLists(s.edges)})
+		out = append(out, M{"classes": basic.SortedKeys(s.classes), "edges": edgeLists(s.edges)})
 	}
 	return out
 }

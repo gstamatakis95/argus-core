@@ -1,5 +1,5 @@
-// Export formats (the port of export.py). The internal model is typed records. OWL 2, SHACL, JSON Schema, LinkML
-// and JSON are views of it. Formats that need the knowledge or alignment domains go through the Extras port.
+// Export formats. The internal model is typed records. OWL 2, SHACL, JSON Schema, LinkML and JSON are views of it.
+// Formats that need the knowledge or alignment domains go through the Extras port.
 
 package registry
 
@@ -9,12 +9,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
-	"sort"
 	"strings"
 	"unicode/utf16"
 
+	"go.yaml.in/yaml/v3"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
-	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
 )
 
 // ALIGN is the alignment vocabulary's namespace, whose annotation properties every OWL export declares.
@@ -35,13 +37,27 @@ type Format struct {
 	MediaType string
 }
 
-// Formats lists every export format, ported or not.
+// Formats lists every export format.
 var Formats = map[string]Format{"owl": {"ontology.ttl", "text/turtle"}, "shacl": {"shapes.ttl", "text/turtle"},
 	"jsonschema": {"extraction.schema.json", "application/json"},
 	"linkml":     {"ontology.linkml.yaml", "application/yaml"}, "json": {"ontology.json", "application/json"},
 	"sssom":          {"mappings.sssom.tsv", "text/tab-separated-values"},
 	"jsonld-context": {"context.jsonld", "application/ld+json"}, "instances": {"instances.ttl", "text/turtle"},
 	"instances-jsonld": {"instances.jsonld", "application/ld+json"}}
+
+// ErrFormat says that an export format does not exist, or what it needs.
+type ErrFormat struct {
+	Format string
+	Needs  string
+}
+
+// Error says what is wrong with the format.
+func (e ErrFormat) Error() string {
+	if e.Needs == "" {
+		return "unknown format " + e.Format
+	}
+	return "format " + e.Format + " needs " + e.Needs
+}
 
 // IRI is the IRI of a schema element.
 func IRI(id string) rdf.Term {
@@ -84,7 +100,7 @@ func validity(g *rdf.Graph, u rdf.Term, from, to *string) {
 		v    *string
 		pred string
 	}{{from, "validFrom"}, {to, "validTo"}} {
-		if deref(x.v) != "" {
+		if basic.Deref(x.v) != "" {
 			g.Add(rdf.I(rdf.BT+x.pred), rdfType, owlAnn)
 			g.Add(u, rdf.I(rdf.BT+x.pred), rdf.TimeLiteral(*x.v))
 		}
@@ -125,13 +141,13 @@ func owlClass(g *rdf.Graph, c *ClassDef) {
 	for _, a := range c.Aliases {
 		g.Add(u, rdf.I(rdf.SKOS+"altLabel"), rdf.L(a))
 	}
-	if deref(c.Parent) != "" {
+	if basic.Deref(c.Parent) != "" {
 		g.Add(u, rdf.I(rdf.RDFS+"subClassOf"), IRI(*c.Parent))
 	}
 	for _, d := range c.DisjointWith {
 		g.Add(u, rdf.I(rdf.OWL+"disjointWith"), IRI(d))
 	}
-	if deref(c.Key) != "" {
+	if basic.Deref(c.Key) != "" {
 		g.Add(u, rdf.I(rdf.OWL+"hasKey"), g.List([]rdf.Term{IRI(*c.Key)}))
 	}
 	validity(g, u, c.ValidFrom, c.ValidTo)
@@ -158,7 +174,7 @@ func owlProperty(g *rdf.Graph, p *PropertyDef) {
 	if p.Cardinality == "one" {
 		g.Add(u, rdfType, rdf.I(rdf.OWL+"FunctionalProperty"))
 	}
-	if deref(p.Inverse) != "" {
+	if basic.Deref(p.Inverse) != "" {
 		g.Add(u, rdf.I(rdf.OWL+"inverseOf"), IRI(*p.Inverse))
 	}
 	validity(g, u, p.ValidFrom, p.ValidTo)
@@ -343,8 +359,8 @@ func marshalNoEscape(v any) ([]byte, error) {
 	return bytes.TrimRight(b.Bytes(), "\n"), nil
 }
 
-// PyJSON writes a value as Python's json.dumps(v, indent=2) does: two-space indent and non-ASCII escaped.
-func PyJSON(v any) (string, error) {
+// IndentedJSON writes a value as JSON with two spaces of indent and everything beyond ASCII escaped.
+func IndentedJSON(v any) (string, error) {
 	raw, err := marshalNoEscape(v)
 	if err != nil {
 		return "", err
@@ -404,62 +420,64 @@ func slug(s string) string {
 var linkmlRange = map[string]string{"string": "string", "enum": "string", "number": "decimal", "integer": "integer",
 	"date": "date", "money": "string", "boolean": "boolean"}
 
-// toLinkML is the ontology as a LinkML schema, in the key order Python builds it.
-func toLinkML(o *Ontology) yamlMap {
-	lab := map[string]string{}
+// linkmlSchema is a LinkML schema, with its keys in the usual order.
+type linkmlSchema struct {
+	ID           string                 `yaml:"id"`
+	Name         string                 `yaml:"name"`
+	Version      string                 `yaml:"version"`
+	DefaultRange string                 `yaml:"default_range"`
+	Prefixes     map[string]string      `yaml:"prefixes"`
+	Imports      []string               `yaml:"imports"`
+	Classes      map[string]linkmlClass `yaml:"classes"`
+	Slots        map[string]linkmlSlot  `yaml:"slots"`
+}
+
+// linkmlClass is a class of a LinkML schema.
+type linkmlClass struct {
+	Description string   `yaml:"description,omitempty"`
+	IsA         string   `yaml:"is_a,omitempty"`
+	Aliases     []string `yaml:"aliases,omitempty"`
+	Slots       []string `yaml:"slots,omitempty"`
+}
+
+// linkmlSlot is a property of a LinkML schema.
+type linkmlSlot struct {
+	Description string `yaml:"description,omitempty"`
+	Domain      string `yaml:"domain"`
+	Range       string `yaml:"range"`
+	Multivalued bool   `yaml:"multivalued"`
+}
+
+// ToLinkML writes the ontology as a LinkML schema in YAML.
+func ToLinkML(o *Ontology) (string, error) {
+	names := map[string]string{}
 	for _, c := range o.ActiveClasses() {
-		lab[c.ID] = slug(c.Label)
+		names[c.ID] = slug(c.Label)
 	}
-	props := o.ActiveProperties("")
-	classes := yamlMap{}
-	for _, c := range o.ActiveClasses() {
-		slots := []string{}
-		for _, p := range props {
-			if p.Domain == c.ID {
-				slots = append(slots, slug(p.Label))
-			}
-		}
-		m := yamlMap{}
-		for _, kv := range []yamlKV{{"description", c.Definition}, {"is_a", lab[deref(c.Parent)]},
-			{"aliases", c.Aliases}, {"slots", slots}} {
-			if s, ok := kv.V.(string); ok && s == "" {
-				continue
-			}
-			if l, ok := kv.V.([]string); ok && len(l) == 0 {
-				continue
-			}
-			m = append(m, kv)
-		}
-		classes = setKey(classes, lab[c.ID], m)
-	}
-	slots := yamlMap{}
-	for _, p := range props {
-		rng := linkmlRange[p.Range]
+	schema := linkmlSchema{ID: rdf.ONT, Name: "argus", Version: o.VersionString(), DefaultRange: "string",
+		Prefixes: map[string]string{"ont": rdf.ONT, "linkml": "https://w3id.org/linkml/"},
+		Imports:  []string{"linkml:types"}, Classes: map[string]linkmlClass{}, Slots: map[string]linkmlSlot{}}
+	slotsOf := map[string][]string{}
+	for _, p := range o.ActiveProperties("") {
+		slot := linkmlSlot{Description: p.Definition, Domain: names[p.Domain], Range: linkmlRange[p.Range],
+			Multivalued: p.Cardinality == "many"}
 		if p.Kind == "object" {
-			rng = lab[p.Range]
+			slot.Range = names[p.Range]
 		}
-		slots = setKey(slots, slug(p.Label), yamlMap{{"description", p.Definition}, {"domain", lab[p.Domain]},
-			{"range", rng}, {"multivalued", p.Cardinality == "many"}})
+		schema.Slots[slug(p.Label)] = slot
+		slotsOf[p.Domain] = append(slotsOf[p.Domain], slug(p.Label))
 	}
-	return yamlMap{{"id", rdf.ONT}, {"name", "argus"}, {"version", o.VersionString()}, {"default_range", "string"},
-		{"prefixes", yamlMap{{"ont", rdf.ONT}, {"linkml", "https://w3id.org/linkml/"}}},
-		{"imports", []string{"linkml:types"}}, {"classes", classes}, {"slots", slots}}
-}
-
-// setKey sets a key of a mapping as a Python dict assignment does: in place when present, else appended.
-func setKey(m yamlMap, k string, v any) yamlMap {
-	for i := range m {
-		if m[i].K == k {
-			m[i].V = v
-			return m
-		}
+	for _, c := range o.ActiveClasses() {
+		schema.Classes[names[c.ID]] = linkmlClass{Description: c.Definition, IsA: names[basic.Deref(c.Parent)],
+			Aliases: c.Aliases, Slots: slotsOf[c.ID]}
 	}
-	return append(m, yamlKV{k, v})
-}
-
-// ToLinkML writes the LinkML schema as YAML.
-func ToLinkML(o *Ontology) string {
-	return toYAML(toLinkML(o))
+	var out strings.Builder
+	enc := yaml.NewEncoder(&out)
+	enc.SetIndent(2)
+	if err := enc.Encode(schema); err != nil {
+		return "", err
+	}
+	return out.String(), enc.Close()
 }
 
 // Extras is what the formats that need other domains' data plug into: the review tags of the review domain, the
@@ -471,7 +489,7 @@ type Extras interface {
 	AddMappings(ctx context.Context, g *rdf.Graph, o *Ontology, mappings string) error
 	// ExportData serialises a format that needs the knowledge or alignment data (sssom, jsonld-context,
 	// instances, instances-jsonld).
-	ExportData(ctx context.Context, o *Ontology, format, mappings string, review bool) (string, string, error)
+	ExportData(ctx context.Context, o *Ontology, format, mappings string, review bool) (string, error)
 }
 
 // ExportOptions are the choices of one export.
@@ -483,41 +501,39 @@ type ExportOptions struct {
 	Extras   Extras
 }
 
-// Export serialises the ontology in a format and returns the text and media type. With Store set (the export is
+// Export serialises the ontology in a format as text. Formats tells its media type. With Store set (the export is
 // made from the database, as every API export is) the OWL export also carries the review status of every class
 // and property and the alignment annotations.
-func Export(ctx context.Context, o *Ontology, format string, opt ExportOptions) (string, string, error) {
+func Export(ctx context.Context, o *Ontology, format string, opt ExportOptions) (string, error) {
 	switch format {
 	case "owl":
 		return exportOWL(ctx, o, opt)
 	case "sssom", "jsonld-context", "instances", "instances-jsonld":
 		if !opt.Store || opt.Extras == nil {
-			return "", "", fmt.Errorf("format %s needs the database, not only an ontology version", format)
+			return "", ErrFormat{Format: format, Needs: "the database, not only an ontology version"}
 		}
 		return opt.Extras.ExportData(ctx, o, format, opt.Mappings, opt.Review)
 	case "shacl":
-		return ToSHACL(o).Turtle(), "text/turtle", nil
+		return ToSHACL(o).Turtle(), nil
 	case "jsonschema":
-		s, err := PyJSON(ToJSONSchema(o))
-		return s, "application/json", err
+		return IndentedJSON(ToJSONSchema(o))
 	case "linkml":
-		return ToLinkML(o), "application/yaml", nil
+		return ToLinkML(o)
 	case "json":
-		s, err := PyJSON(o.ToDict())
-		return s, "application/json", err
+		return IndentedJSON(o.ToDict())
 	}
-	return "", "", fmt.Errorf("unknown format %s", format)
+	return "", ErrFormat{Format: format}
 }
 
 // exportOWL writes the OWL export, with review status and mappings when made from the database.
-func exportOWL(ctx context.Context, o *Ontology, opt ExportOptions) (string, string, error) {
+func exportOWL(ctx context.Context, o *Ontology, opt ExportOptions) (string, error) {
 	g := ToOWL(o, opt.Point)
 	if opt.Store {
 		tags := map[string]ReviewTag{}
 		if opt.Extras != nil {
 			t, err := opt.Extras.ReviewTags(ctx)
 			if err != nil {
-				return "", "", err
+				return "", err
 			}
 			tags = t
 		}
@@ -526,21 +542,11 @@ func exportOWL(ctx context.Context, o *Ontology, opt ExportOptions) (string, str
 		}
 		if opt.Extras != nil && opt.Mappings != "none" {
 			if err := opt.Extras.AddMappings(ctx, g, o, opt.Mappings); err != nil {
-				return "", "", err
+				return "", err
 			}
 		} else {
 			NoMappings(g)
 		}
 	}
-	return g.Turtle(), "text/turtle", nil
-}
-
-// FormatNames lists the export formats in order.
-func FormatNames() []string {
-	out := make([]string, 0, len(Formats))
-	for k := range Formats {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
+	return g.Turtle(), nil
 }

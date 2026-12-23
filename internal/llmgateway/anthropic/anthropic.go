@@ -1,13 +1,14 @@
 // Package anthropic is the provider adapter for the Anthropic Messages API: system prompt with prompt caching,
 // messages, tools, structured output (output_config.format), effort (output_config.effort), a thinking budget,
-// server-sent event streaming, usage with cache tokens, cost from the price table, and the server-side refusal
-// fallback on the models the Python backend enables it for. It decides through structured generate.
+// server-sent event streaming, usage with cache tokens, cost from the price table, and the server-side refusal fallback
+// on the models that support it. It decides through structured generate.
 package anthropic
 
 import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"os"
 	"strings"
@@ -105,9 +106,7 @@ func (p *Provider) Price(_ gatewayv1.Capability, model string, u *gatewayv1.Usag
 // headers are the auth and version headers of every request, betas travel in the request context.
 func (p *Provider) headers(ctx context.Context) (map[string]string, error) {
 	h := map[string]string{"anthropic-version": p.cfg.Version}
-	for k, v := range p.cfg.Headers {
-		h[k] = v
-	}
+	maps.Copy(h, p.cfg.Headers)
 	if p.cfg.APIKey != "" {
 		h["x-api-key"] = p.cfg.APIKey
 	} else if p.cfg.AuthToken != "" {
@@ -181,8 +180,8 @@ func (p *Provider) request(req *gatewayv1.GenerateRequest, stream bool) (map[str
 	return body, betas
 }
 
-// fallback tells whether a request opts into the server-side refusal fallback: on by default for the models the
-// Python backend enables it for, off with the option fallbacks=off.
+// fallback tells whether a request opts into the server-side refusal fallback: on by default for the models that
+// support it, off with the option fallbacks=off.
 func (p *Provider) fallback(model string, opts map[string]string) bool {
 	if !p.cfg.Fallbacks || opts["fallbacks"] == "off" {
 		return false

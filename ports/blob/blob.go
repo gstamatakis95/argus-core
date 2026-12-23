@@ -80,15 +80,10 @@ func Key(s scope.Scope, name string) (string, error) {
 	if name == "" || strings.HasPrefix(name, "/") || strings.Contains(name, "\\") {
 		return "", fmt.Errorf("bad blob name %q", name)
 	}
-	for _, part := range strings.Split(name, "/") {
+	for part := range strings.SplitSeq(name, "/") {
 		if part == "" || part == "." || part == ".." {
 			return "", fmt.Errorf("bad blob name %q", name)
 		}
 	}
 	return s.Tenant + "/" + s.Namespace + "/" + name, nil
-}
-
-// InScope reports whether a key belongs to the scope.
-func InScope(s scope.Scope, key string) bool {
-	return strings.HasPrefix(key, s.Tenant+"/"+s.Namespace+"/")
 }

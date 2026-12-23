@@ -1,7 +1,7 @@
-// Merging near-duplicate facts (the port of dedupe.py). The same fact reaches the store more than once: two sources
-// word a value differently, an entity merge leaves two rows with the same subject, relation and object, or a value
-// differs by a typo. Each group folds into one surviving fact that keeps every source. The others stay with status
-// merged and merged_into set, and every step is a version.
+// Merging near-duplicate facts. The same fact reaches the store more than once: two sources word a value differently,
+// an entity merge leaves two rows with the same subject, relation and object, or a value differs by a typo. Each group
+// folds into one surviving fact that keeps every source. The others stay with status merged and merged_into set, and
+// every step is a version.
 
 package knowledge
 
@@ -15,6 +15,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
@@ -30,11 +31,11 @@ func valueKey(a store.Row) string {
 	}
 	v := ""
 	if a["value_norm"] != nil {
-		v = pyStr(a["value_norm"])
+		v = loose.Show(a["value_norm"])
 	} else if a["value"] != nil {
-		v = pyStr(a["value"])
+		v = loose.Show(a["value"])
 	}
-	if f, ok := pyFloat(strings.ReplaceAll(v, ",", "")); ok {
+	if f, ok := parseNumber(strings.ReplaceAll(v, ",", "")); ok {
 		return "n:" + strconv.FormatFloat(f, 'g', -1, 64)
 	}
 	if ws := textutil.Words(v); len(ws) > 0 {
@@ -43,8 +44,8 @@ func valueKey(a store.Row) string {
 	return "s:" + strings.TrimSpace(v)
 }
 
-// pyFloat parses a number the way Python's float() does for the shapes values take.
-func pyFloat(s string) (float64, bool) {
+// parseNumber reads a number in the shapes values take.
+func parseNumber(s string) (float64, bool) {
 	s = strings.TrimSpace(s)
 	if s == "" || strings.ContainsAny(s, "_xXpP") {
 		return 0, false
@@ -367,7 +368,7 @@ func (k *Knowledge) moveEvidence(ctx context.Context, survivorID string, losers 
 
 // updateSurvivor sums support and, for an agent's fact, joins the valid intervals and takes the best confidence.
 func (k *Knowledge) updateSurvivor(ctx context.Context, sv store.Row, losers []store.Row, passages int) error {
-	feats := copyMap(store.Map(sv, "features"))
+	feats := store.MapCopy(sv, "features")
 	if passages > 0 {
 		feats["support"] = passages
 	} else if _, ok := feats["support"]; !ok {
@@ -490,34 +491,4 @@ func idsOf(rows []store.Row) []string {
 		out[i] = store.Str(r, "id")
 	}
 	return out
-}
-
-// copyMap returns a shallow copy of a JSON object, never nil.
-func copyMap(m map[string]any) map[string]any {
-	out := make(map[string]any, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
-	return out
-}
-
-// pyStr formats a value the way Python's str() shows it.
-func pyStr(v any) string {
-	switch x := v.(type) {
-	case nil:
-		return "None"
-	case string:
-		return x
-	case bool:
-		if x {
-			return "True"
-		}
-		return "False"
-	case float64:
-		if x == float64(int64(x)) && x < 1e16 && x > -1e16 {
-			return strconv.FormatInt(int64(x), 10)
-		}
-		return strconv.FormatFloat(x, 'g', -1, 64)
-	}
-	return expr.Format(v)
 }

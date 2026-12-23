@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"unicode"
@@ -133,7 +132,7 @@ func (k *Knowledge) words(ctx context.Context, o Ontology) (*names, error) {
 	if err != nil {
 		return nil, err
 	}
-	n := newNames(maps.Clone(have.names))
+	n := newNames(have.names)
 	n.fill(o)
 	return n, nil
 }

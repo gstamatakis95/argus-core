@@ -1,4 +1,4 @@
-// Tests of ask on the dated world: every recorded Python answer (tests/test_ask.py questions, the starter
+// Tests of ask on the dated world: every recorded answer (tests/test_ask.py questions, the starter
 // questions and their follow-ups) compared field by field on the rules path, and the starter questions.
 
 package ask_test
@@ -18,7 +18,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/search/searchtest"
 )
 
-// expected is the part of the Python answers file the ask tests read.
+// expected is the part of the first version's answers file the ask tests read.
 type expected struct {
 	Today       string           `json:"today"`
 	Suggestions []map[string]any `json:"suggestions"`
@@ -104,7 +104,7 @@ func diff(path string, a, b any, out *[]string) {
 		return
 	}
 	if !reflect.DeepEqual(a, b) {
-		*out = append(*out, fmt.Sprintf("%s: got %s, Python %s", path, short(a), short(b)))
+		*out = append(*out, fmt.Sprintf("%s: got %s, recorded %s", path, short(a), short(b)))
 	}
 }
 
@@ -117,8 +117,8 @@ func short(v any) string {
 	return string(b)
 }
 
-// TestAnswersMatchPython asks every recorded question and compares the whole answer but its timings.
-func TestAnswersMatchPython(t *testing.T) {
+// TestAnswersMatchTheRecording asks every recorded question and compares the whole answer but its timings.
+func TestAnswersMatchTheRecording(t *testing.T) {
 	env, a := open(t)
 	var exp expected
 	searchtest.ReadJSON(t, "expected.json", &exp)
@@ -164,8 +164,8 @@ func TestNamesInOtherAlphabets(t *testing.T) {
 	}
 }
 
-// TestSuggestionsMatchPython compares the starter questions.
-func TestSuggestionsMatchPython(t *testing.T) {
+// TestSuggestionsMatchTheRecording compares the starter questions.
+func TestSuggestionsMatchTheRecording(t *testing.T) {
 	env, a := open(t)
 	var exp expected
 	searchtest.ReadJSON(t, "expected.json", &exp)

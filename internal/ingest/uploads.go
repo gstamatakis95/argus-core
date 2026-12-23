@@ -15,12 +15,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"regexp"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/ports/blob"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
@@ -216,12 +218,8 @@ func (g *Ingest) dropBytes(ctx context.Context, rid string) error {
 // merged returns a copy of a with b over it.
 func merged(a, b map[string]any) map[string]any {
 	out := make(map[string]any, len(a)+len(b))
-	for k, v := range a {
-		out[k] = v
-	}
-	for k, v := range b {
-		out[k] = v
-	}
+	maps.Copy(out, a)
+	maps.Copy(out, b)
 	return out
 }
 
@@ -374,7 +372,7 @@ func (g *Ingest) store1(ctx context.Context, run store.Row, raw parse.RawDoc) (s
 		return "", errors.Join(err, notFound(docID))
 	}
 	pages := raw.Meta["pages"]
-	if !parse.Truthy(pages) {
+	if !loose.Present(pages) {
 		pages = raw.Meta["slides"]
 	}
 	info := map[string]any{"doc_id": docID, "title": doc["title"], "source_type": doc["source_type"],

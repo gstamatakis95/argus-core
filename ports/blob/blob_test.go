@@ -58,7 +58,7 @@ func TestKey(t *testing.T) {
 		}
 	}
 	k, _ := Key(scope.Scope{Tenant: "t", Namespace: "n"}, "x/y.pdf")
-	if k != "t/n/x/y.pdf" || !InScope(scope.Scope{Tenant: "t", Namespace: "n"}, k) || InScope(scope.Default, k) {
+	if k != "t/n/x/y.pdf" {
 		t.Fatalf("key %q", k)
 	}
 }

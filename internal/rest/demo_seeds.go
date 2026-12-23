@@ -18,6 +18,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -134,7 +135,7 @@ func (d *Domains) scenarioDocuments(ctx context.Context, docs map[string]*scenar
 	for _, key := range keys {
 		doc := docs[key]
 		id, err := g.Ingest(ctx, parse.RawDoc{SourceRef: "scenario-" + key, SourceType: "transcript",
-			Title: "Call of " + key, Body: string(doc.body), Meta: map[string]any{"date": nilIfEmpty(doc.date)}})
+			Title: "Call of " + key, Body: string(doc.body), Meta: map[string]any{"date": loose.OrNil(doc.date)}})
 		if err != nil {
 			return err
 		}
@@ -159,7 +160,7 @@ type scenarioWriter struct {
 func (w *scenarioWriter) fact(ctx context.Context, f evals.KnowledgeFact, start int) error {
 	doc := w.docs[scenarioKey(f.Date)]
 	r := store.Row{"subject_id": w.ids[f.S], "property_id": f.P, "assertion_status": f.Status, "confidence": 0.9,
-		"status": "committed", "valid_from": nilIfEmpty(f.Date), "valid_to": nil,
+		"status": "committed", "valid_from": loose.OrNil(f.Date), "valid_to": nil,
 		"ontology_version": w.o.VersionString(), "origin": "agent", "locked": f.Locked,
 		"features": map[string]any{"support": 1}}
 	if p := w.o.Properties[f.P]; p != nil && p.Kind == "object" {
@@ -368,10 +369,10 @@ func sortedFacts(ctx context.Context, k *knowledge.Knowledge) ([]store.Row, erro
 
 // valueText is a fact's normalised value, else its value, as text.
 func valueText(a store.Row) string {
-	if v := pyStrOr(a["value_norm"]); v != "" {
+	if v := loose.String(a["value_norm"]); v != "" {
 		return v
 	}
-	return pyStrOr(a["value"])
+	return loose.String(a["value"])
 }
 
 // firstSeats is the first open committed seat count with a start date and a number for a value.

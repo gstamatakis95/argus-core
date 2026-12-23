@@ -6,12 +6,16 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -45,7 +49,7 @@ func (it Item) over(o Row) Item {
 func Clean(t *Table, r Row, blobs map[string]string) map[string]any {
 	d := map[string]any{}
 	for k, v := range r {
-		if k == "tenant" || k == "namespace" || contains(t.Dropped, k) {
+		if k == "tenant" || k == "namespace" || slices.Contains(t.Dropped, k) {
 			continue
 		}
 		d[k] = v
@@ -66,16 +70,6 @@ func Clean(t *Table, r Row, blobs map[string]string) map[string]any {
 	}
 	m, _ := Normalize(d).(map[string]any)
 	return m
-}
-
-// contains tells whether a list holds a value.
-func contains(xs []string, v string) bool {
-	for _, x := range xs {
-		if x == v {
-			return true
-		}
-	}
-	return false
 }
 
 // record appends versions for rows written to a table and for keys removed from it. fresh skips the lookup of open
@@ -134,7 +128,7 @@ func (s *Store) validOf(ctx context.Context, t *Table, r Row, tx string) (string
 // saveBlobs stores text by its hash, once.
 func (s *Store) saveBlobs(ctx context.Context, tx db.Tx, text map[string]string) error {
 	rows := make([]Row, 0, len(text))
-	for _, h := range sortedKeys(text) {
+	for _, h := range basic.SortedKeys(text) {
 		rows = append(rows, Row{"sha": h, "text": text[h]})
 	}
 	_, err := tx.InsertNew(ctx, Blobs.Spec(), Blobs.names(), rows)
@@ -248,9 +242,7 @@ func (e *emitter) item(ctx context.Context, tx db.Tx, it Item, mine []Row) error
 func (e *emitter) split(ctx context.Context, it Item, o Row) {
 	e.close = append(e.close, Str(o, "vid"))
 	old := map[string]any{}
-	for k, v := range Map(o, "data") {
-		old[k] = v
-	}
+	maps.Copy(old, Map(o, "data"))
 	if _, ok := old["valid_to"]; ok {
 		old["valid_to"] = e.effective
 	}
@@ -282,7 +274,7 @@ func (e *emitter) newVersion(ctx context.Context, id string, data map[string]any
 		kind = v
 	}
 	if e.actor != nil {
-		kind, author, reason = firstNonEmpty(e.actor.Kind, kind), firstNonEmpty(e.actor.Author, author), e.actor.Reason
+		kind, author, reason = cmp.Or(e.actor.Kind, kind), cmp.Or(e.actor.Author, author), e.actor.Reason
 	}
 	if len(reason) > 200 {
 		reason = reason[:200]
@@ -321,16 +313,6 @@ func nullable(s string) any {
 		return nil
 	}
 	return s
-}
-
-// firstNonEmpty returns the first non-empty string.
-func firstNonEmpty(xs ...string) string {
-	for _, x := range xs {
-		if x != "" {
-			return x
-		}
-	}
-	return ""
 }
 
 // toString formats a key value.

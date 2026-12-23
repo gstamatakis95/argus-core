@@ -9,6 +9,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -24,7 +25,7 @@ type qualityBuild struct {
 	withFact map[string]bool
 }
 
-// Quality is the quality report, in the Python JSON shape.
+// Quality is the quality report.
 func (r *Review) Quality(ctx context.Context) (map[string]any, error) {
 	ctx = r.bound(ctx)
 	v, err := r.look(ctx)
@@ -176,7 +177,7 @@ func (b *qualityBuild) verdicts() ([]any, []any, int, int) {
 		}
 		var prec any
 		if c.kept+c.wrong > 0 {
-			prec = pyRound(float64(c.kept)/float64(c.kept+c.wrong), 2)
+			prec = basic.Round(float64(c.kept)/float64(c.kept+c.wrong), 2)
 		}
 		props = append(props, map[string]any{"id": pid, "label": label, "kept": c.kept, "wrong": c.wrong,
 			"unreviewed": c.unreviewed, "precision": prec})
@@ -369,7 +370,7 @@ func (r *Review) headline(ctx context.Context, b *qualityBuild, kept, wrong, con
 	sort.Float64s(confs)
 	var prec, median any
 	if kept+wrong > 0 {
-		prec = pyRound(float64(kept)/float64(kept+wrong), 3)
+		prec = basic.Round(float64(kept)/float64(kept+wrong), 3)
 	}
 	if len(confs) > 0 {
 		median = confs[len(confs)/2]

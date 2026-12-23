@@ -22,7 +22,7 @@ import (
 
 // echo is the example provider.
 type echo struct {
-	emb *textutil.HashEmbedder
+	emb *textutil.LabelEmbedder
 }
 
 // Info names the provider. The capabilities are found from the methods it implements.
@@ -78,14 +78,14 @@ func (e echo) Embed(_ context.Context, req *gatewayv1.EmbedRequest) (*gatewayv1.
 // Decide picks the option with the most words in common with the input.
 func (e echo) Decide(_ context.Context, req *gatewayv1.DecideRequest) (*gatewayv1.DecideResponse, error) {
 	words := map[string]bool{}
-	for _, w := range strings.Fields(strings.ToLower(req.GetInput())) {
+	for w := range strings.FieldsSeq(strings.ToLower(req.GetInput())) {
 		words[w] = true
 	}
 	out := &gatewayv1.DecideResponse{Provider: "echo", Scores: map[string]float64{}}
 	best := -1.0
 	for _, o := range req.GetOptions() {
 		score := 0.0
-		for _, w := range strings.Fields(strings.ToLower(o)) {
+		for w := range strings.FieldsSeq(strings.ToLower(o)) {
 			if words[w] {
 				score++
 			}
@@ -105,7 +105,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	slog.Info("llm plug-in serving", "addr", *addr)
-	if err := llmgateway.ServeProvider(ctx, *addr, echo{emb: textutil.NewHashEmbedder(256)}); err != nil {
+	if err := llmgateway.ServeProvider(ctx, *addr, echo{emb: textutil.NewLabelEmbedder(256)}); err != nil {
 		slog.Error("llm plug-in failed", "err", err)
 		stop()
 		os.Exit(1)

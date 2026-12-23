@@ -8,12 +8,13 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/gold"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pyrand"
+	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
 	"github.com/gstamatakis95/argus-core/internal/review"
 )
 
@@ -87,7 +88,7 @@ func strategyOrder(strategy string, o review.Orderer) review.Orderer {
 
 // orderOf is the review order of a strategy over a budget.
 func orderOf(rows []*ARow, strategy string, budget, seed int, o review.Orderer) []string {
-	rng := pyrand.NewString(fmt.Sprintf("%s|%d", strategy, seed))
+	rng := seeded.NewString(fmt.Sprintf("%s|%d", strategy, seed))
 	byID := map[string]*ARow{}
 	for _, r := range rows {
 		byID[r.ID] = r
@@ -95,7 +96,7 @@ func orderOf(rows []*ARow, strategy string, budget, seed int, o review.Orderer) 
 	switch strategy {
 	case "random":
 		ids := idsOf(rows)
-		pyrand.Shuffle(rng, ids)
+		seeded.Shuffle(rng, ids)
 		return ids[:min(budget, len(ids))]
 	case "confidence", "queue_v1":
 		tie := map[string]float64{}
@@ -211,8 +212,8 @@ func measure(rows []*ARow, s sessionOut, learned bool) M {
 		"est_left_wrong": metrics.Round(est, 2)}
 }
 
-// pyRoundHalf is Python's round(x) to an integer, half to even.
-func pyRoundHalf(x float64) int {
+// roundHalf rounds to an integer, half to even.
+func roundHalf(x float64) int {
 	return int(math.RoundToEven(x))
 }
 
@@ -238,15 +239,15 @@ func runWorld(w *AWorld, strategies []string, wts review.Orderer, repeats int) M
 		per := map[string][]M{}
 		var curve []float64
 		for rep := range reps {
-			full := session(rows, base, max(1, pyRoundHalf(top*float64(n))), rep, wts)
+			full := session(rows, base, max(1, roundHalf(top*float64(n))), rep, wts)
 			curve = addCurve(curve, full.order, rows)
 			for _, b := range budgets {
-				k := max(1, pyRoundHalf(b*float64(n)))
+				k := max(1, roundHalf(b*float64(n)))
 				part := full
 				if b != top {
 					part = session(rows, base, k, rep, wts)
 				}
-				per[budgetKey(b)] = append(per[budgetKey(b)], measure(rows, part, learns[st]))
+				per[decimal(b)] = append(per[decimal(b)], measure(rows, part, learns[st]))
 			}
 		}
 		perStrategy[st] = M{"at": aggregate(per), "curve": scaleCurve(curve, reps)}
@@ -255,9 +256,13 @@ func runWorld(w *AWorld, strategies []string, wts review.Orderer, repeats int) M
 	return out
 }
 
-// budgetKey is a budget as Python's str of it.
-func budgetKey(b float64) string {
-	return pyStr(b)
+// decimal writes a budget or a threshold with at least one decimal.
+func decimal(x float64) string {
+	s := strconv.FormatFloat(x, 'f', -1, 64)
+	if !strings.Contains(s, ".") {
+		s += ".0"
+	}
+	return s
 }
 
 // addCurve adds a session's running count of wrong facts found.
@@ -326,10 +331,10 @@ func summarise(worlds []M, strategies []string) M {
 			var ms []M
 			for _, w := range worlds {
 				if w["wrong"].(int) > 0 {
-					ms = append(ms, path(w, "strategies", st, "at", budgetKey(b)).(M))
+					ms = append(ms, path(w, "strategies", st, "at", decimal(b)).(M))
 				}
 			}
-			sb[budgetKey(b)] = pooled(ms)
+			sb[decimal(b)] = pooled(ms)
 		}
 		out[st] = sb
 	}
@@ -442,7 +447,7 @@ func activeGates(summary M) []M {
 				ok = v > g.thr
 			}
 		}
-		out = append(out, M{"id": g.id, "gate": g.text, "value": val, "threshold": g.op + " " + pyStr(g.thr),
+		out = append(out, M{"id": g.id, "gate": g.text, "value": val, "threshold": g.op + " " + decimal(g.thr),
 			"passed": ok})
 	}
 	return out
@@ -495,49 +500,4 @@ func RunActive(ctx context.Context, pe *pipeline.Env, seeds []int, log func(stri
 		"worlds": ws, "summary": M{"natural": summarise(nat, Strategies), "noisy": summarise(noi, Strategies)}}
 	res["gates"] = activeGates(res["summary"].(M))
 	return res, nil
-}
-
-// activeNames are the strategies as the report names them.
-var activeNames = map[string]string{"random": "Random", "confidence": "Least confident first",
-	"queue_v1": "Fixed queue (before)", "active": "Active (this change)", "active_fix": "Active without the learn part",
-	"learned_conf": "Learned confidence only", "random+learner": "Random order, learned confidence"}
-
-// ActiveMarkdown is the report of an active-review result.
-func ActiveMarkdown(res M) string {
-	lines := []string{fmt.Sprintf("Active review order, seeds %v, batches of %v", res["seeds"], res["batch"]), ""}
-	for _, part := range []string{"natural", "noisy"} {
-		facts, wrong, n := 0, 0, 0
-		for _, w := range res["worlds"].([]any) {
-			if wm := w.(M); (wm["noisy"] == true) == (part == "noisy") {
-				n, facts, wrong = n+1, facts+wm["facts"].(int), wrong+wm["wrong"].(int)
-			}
-		}
-		lines = append(lines, fmt.Sprintf("%s worlds: %d corpora, %d facts, %d wrong", part, n, facts, wrong), "",
-			"| Order | Found at 10% | Found at 20% | Found at 30% | ECE of the rest at 20% "+
-				"| Brier of the rest at 20% | Count error at 20% |", "|---|---|---|---|---|---|---|")
-		for _, st := range Strategies {
-			v := path(res, "summary", part, st).(M)
-			var cells []string
-			for _, b := range []string{"0.1", "0.2", "0.3"} {
-				f, _ := num(path(v, b, "found_share"))
-				cells = append(cells, fmt.Sprintf("%.0f%%", 100*f))
-			}
-			e, _ := num(path(v, "0.2", "ece_left"))
-			br, _ := num(path(v, "0.2", "brier_left"))
-			ce, _ := num(path(v, "0.2", "count_error"))
-			lines = append(lines, fmt.Sprintf("| %s | %s | %.3f | %.3f | %.1f |", activeNames[st],
-				strings.Join(cells, " | "), e, br, ce))
-		}
-		lines = append(lines, "")
-	}
-	lines = append(lines, "| Gate | Value | Threshold | |", "|---|---|---|---|")
-	for _, g := range res["gates"].([]M) {
-		ok := "FAIL"
-		if g["passed"] == true {
-			ok = "pass"
-		}
-		lines = append(lines, fmt.Sprintf("| %v %v | %v | %v | %s |", g["id"], g["gate"], pyNum(g["value"]),
-			g["threshold"], ok))
-	}
-	return strings.Join(lines, "\n")
 }

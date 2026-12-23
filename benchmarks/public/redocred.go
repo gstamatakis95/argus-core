@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 )
 
 // redocred locations and licence.
@@ -25,7 +26,7 @@ const (
 )
 
 // redocredLiteral are the relations whose tail is a date in the data.
-var redocredLiteral = setOf([]string{"P569", "P570", "P571", "P576", "P577", "P580", "P582", "P585"})
+var redocredLiteral = basic.SetOf([]string{"P569", "P570", "P571", "P576", "P577", "P580", "P582", "P585"})
 
 // redocredInverse are the inverse pairs of the schema.
 var redocredInverse = map[string]string{"P22": "P40", "P25": "P40", "P150": "P131", "P131": "P150", "P361": "P527",
@@ -33,7 +34,7 @@ var redocredInverse = map[string]string{"P22": "P40", "P25": "P40", "P150": "P13
 	"P1365": "P1366", "P1366": "P1365", "P674": "P1441", "P1441": "P674", "P710": "P1344", "P1344": "P710"}
 
 // redocredSymmetric are the symmetric relations.
-var redocredSymmetric = setOf([]string{"P26", "P3373", "P190"})
+var redocredSymmetric = basic.SetOf([]string{"P26", "P3373", "P190"})
 
 // redocredNotes are Wikidata's own descriptions, for the labels that are not self-explanatory.
 var redocredNotes = map[string]string{
@@ -150,7 +151,7 @@ type DocTriples struct {
 // LoadReDocRED reads a sample of a split.
 func LoadReDocRED(ctx context.Context, split string, n, seed int, focus bool) ([]*Doc, []DocTriples, error) {
 	var data []redocredDoc
-	if err := fetchJSON(ctx, "redocred/"+split+".json", fmt.Sprintf(reDocDataURL, split), false, &data); err != nil {
+	if err := fetchJSON(ctx, "redocred/"+split+".json", fmt.Sprintf(reDocDataURL, split), &data); err != nil {
 		return nil, nil, err
 	}
 	type item struct {
@@ -190,7 +191,7 @@ func LoadReDocRED(ctx context.Context, split string, n, seed int, focus bool) ([
 	return docs, gold, nil
 }
 
-// longest is the first longest string, as Python's max by length.
+// longest is the first longest string.
 func longest(xs []string) string {
 	best := ""
 	for i, x := range xs {

@@ -1,6 +1,6 @@
 // The spend ledger behind the budget hook and the Spend call: in memory for a single process, or in the database so a
-// cap holds across runs and processes, as the Python ledger file did. Spend is kept per scope. For the Spend report a
-// run id of "" means all of the scope's spend, for the budget cap it means this month's calls that named no run.
+// cap holds across runs and processes. Spend is kept per scope. For the Spend report a run id of "" means all of the
+// scope's spend, for the budget cap it means this month's calls that named no run.
 
 package llmgateway
 

@@ -216,11 +216,9 @@ func TestTwoProcessesNotifyOnce(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make([]error, 2)
 	for i, a := range []*Alerts{w.al, &twin} {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			_, errs[i] = a.Scan(w.ctx, ScanOptions{})
-		}()
+		})
 	}
 	wg.Wait()
 	if err := errors.Join(errs...); err != nil {

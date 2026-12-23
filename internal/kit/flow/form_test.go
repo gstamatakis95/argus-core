@@ -65,14 +65,14 @@ func TestWriteForm(t *testing.T) {
 // TestNoForm leaves files alone that say more than a form can show, or that are not right.
 func TestNoForm(t *testing.T) {
 	src := read(t, "1-ownership")
-	at := strings.Index(src, "do:")
+	before, _, _ := strings.Cut(src, "do:")
 	for name, s := range map[string]string{
 		"a comment":       strings.Replace(src, "schedule:", "# why\nschedule:", 1),
-		"another step":    src[:at] + "do:\n  - a: { set: { x: 1 } }\n",
-		"a nested value":  src[:at] + "do:\n  - a: { call: 'log:1.0.0@default', with: { text: { a: 1 } } }\n",
-		"an own output":   src[:at] + "do:\n  - a: { call: 'log:1.0.0@default', output: { as: '${ .x }' } }\n",
-		"another way out": src[:at] + "do:\n  - a: { wait: PT5M, then: end }\n",
-		"a wait in parts": src[:at] + "do:\n  - a: { wait: { days: 1 } }\n",
+		"another step":    before + "do:\n  - a: { set: { x: 1 } }\n",
+		"a nested value":  before + "do:\n  - a: { call: 'log:1.0.0@default', with: { text: { a: 1 } } }\n",
+		"an own output":   before + "do:\n  - a: { call: 'log:1.0.0@default', output: { as: '${ .x }' } }\n",
+		"another way out": before + "do:\n  - a: { wait: PT5M, then: end }\n",
+		"a wait in parts": before + "do:\n  - a: { wait: { days: 1 } }\n",
 		"another input":   strings.Replace(src, ".[0] }", ".[0].subject }", 1),
 		"no YAML":         "do: [",
 	} {

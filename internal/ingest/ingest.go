@@ -1,9 +1,8 @@
-// Package ingest turns sources into documents (the port of ingest.py, uploads.py and the document half of
-// cascade.py). Every source becomes an immutable, revisioned document with a canonical text body. Segments (speaker
-// turns, page sections, tables) and chunks carry offsets into that body, so each extracted fact can cite a stable
-// span. PII is redacted before anything is stored. Files dropped on the workbench are stored at once and read in
-// the background. It is the lower of the two layers: it needs no model, knows nothing of facts and entities, and what
-// is read out of documents follows its change feed (ports/documents, library.go).
+// Package ingest turns sources into documents. Every source becomes an immutable, revisioned document with a canonical
+// text body. Segments (speaker turns, page sections, tables) and chunks carry offsets into that body, so each extracted
+// fact can cite a stable span. PII is redacted before anything is stored. Files dropped on the workbench are stored at
+// once and read in the background. It is the lower of the two layers: it needs no model, knows nothing of facts and
+// entities, and what is read out of documents follows its change feed (ports/documents, library.go).
 package ingest
 
 import (
@@ -39,7 +38,7 @@ var ErrInvalid = errors.New("invalid")
 // ErrTooLarge is returned for a file over the upload limit.
 var ErrTooLarge = errors.New("too large")
 
-// refused wraps a sentinel with the message a person reads, so the message is exactly Python's.
+// refused wraps a sentinel with the message a person reads.
 type refused struct {
 	kind error
 	msg  string
@@ -126,7 +125,7 @@ func (g *Ingest) Acting(ctx context.Context, kind, author, reason string, atomic
 	return g.st.Acting(ctx, kind, author, reason, atomic)
 }
 
-// nullable stores an empty string as NULL, as Python's None.
+// nullable stores an empty string as NULL.
 func nullable(s string) any {
 	if s == "" {
 		return nil
@@ -254,10 +253,7 @@ func (g *Ingest) storeParts(ctx context.Context, id string, raw parse.RawDoc, ma
 	return g.st.InsertMany(ctx, piiTable, pii)
 }
 
-// Formats are the formats Content parses.
-var Formats = parse.Formats
-
-// Content parses text in one of the Formats and stores it as a document.
+// Content parses text in one of parse.Formats and stores it as a document.
 func (g *Ingest) Content(ctx context.Context, content, format, ref, title string, meta map[string]any) (string,
 	error) {
 	if meta == nil {

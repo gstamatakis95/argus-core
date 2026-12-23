@@ -6,11 +6,13 @@ package rest
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -156,8 +158,8 @@ func TestMergesCanBeUndone(t *testing.T) {
 	l.do(200, "POST", "/entities/merge", nil, map[string]any{"target": a, "source": c})
 	ms := l.list("/resolution/merges", nil)
 	l.want(len(ms) == 2, "merges %v", ms)
-	for i := len(ms) - 1; i >= 0; i-- {
-		l.do(200, "POST", "/resolution/merges/"+ms[i]["id"].(string)+"/undo", nil, map[string]any{})
+	for _, m := range slices.Backward(ms) {
+		l.do(200, "POST", "/resolution/merges/"+m["id"].(string)+"/undo", nil, map[string]any{})
 	}
 	w := l.wb()
 	for _, id := range []string{b, c} {
@@ -245,7 +247,7 @@ func TestFailedCorrectionsLandOnTheirOp(t *testing.T) {
 		map[string]any{"op_id": ids[1], "action": "edit", "op": map[string]any{"label": "account"}}}})
 	l.want(len(out["failed"].([]any)) == 1 && out["applied"] == 1.0, "review %v", out)
 	for i, op := range l.changeSet(cs)["ops"].([]any) {
-		note := str(op.(map[string]any)["note"])
+		note := loose.String(op.(map[string]any)["note"])
 		l.want(strings.HasPrefix(note, "correction failed") == (i == 1), "op %d has the note %q", i, note)
 	}
 }
@@ -255,7 +257,8 @@ func TestCompareNamesWhoChangedWhat(t *testing.T) {
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
 	version := func(who string, op map[string]any) string {
-		return str(l.obj("POST", "/ontology/ops", nil, map[string]any{"ops": []any{op}, "reviewer": who})["version"])
+		return loose.String(l.obj("POST", "/ontology/ops", nil,
+			map[string]any{"ops": []any{op}, "reviewer": who})["version"])
 	}
 	v := []string{version("zed", map[string]any{"op": "add_class", "id": "cls_a", "label": "a"}),
 		version("ann", map[string]any{"op": "deprecate", "target": "cls_a"}),

@@ -6,8 +6,10 @@
 package alerts
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -192,12 +194,7 @@ func (a *Alerts) newDemo(ctx context.Context) (*demo, error) {
 
 // containsStr tells whether a list holds a string.
 func containsStr(xs []string, x string) bool {
-	for _, y := range xs {
-		if y == x {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(xs, x)
 }
 
 // demoWatches has the demo team watch the busiest entities.
@@ -250,7 +247,7 @@ func (d *demo) calls(ctx context.Context, p Pipeline, full, top []string, plan, 
 		d.call(a1, day(-2), fmt.Sprintf("We checked with their admin. %s does not use %s.", d.name(a1),
 			d.name(store.Str(used, "object_id"))))}
 	if seat := d.prop("seat"); seat != nil && len(d.cur(a2, seat)) > 0 {
-		v, err := strconv.ParseFloat(firstNonEmpty(store.Str(d.cur(a2, seat)[0], "value_norm"), "100"), 64)
+		v, err := strconv.ParseFloat(cmp.Or(store.Str(d.cur(a2, seat)[0], "value_norm"), "100"), 64)
 		if err != nil {
 			v = 100
 		}

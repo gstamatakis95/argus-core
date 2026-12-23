@@ -64,7 +64,7 @@ func Width(text string, s Style) float64 {
 func Wrap(text string, s Style, w float64) []string {
 	var out []string
 	line := ""
-	for _, word := range strings.Fields(text) {
+	for word := range strings.FieldsSeq(text) {
 		next := strings.TrimSpace(line + " " + word)
 		if line != "" && Width(next, s) > w {
 			out = append(out, line)
@@ -133,7 +133,7 @@ func (c *Canvas) Render() ([]byte, error) {
 
 // used says whether the drawing holds any of the signs, which are separated by bars.
 func used(body, signs string) bool {
-	for _, s := range strings.Split(signs, "|") {
+	for s := range strings.SplitSeq(signs, "|") {
 		if strings.Contains(body, s) {
 			return true
 		}

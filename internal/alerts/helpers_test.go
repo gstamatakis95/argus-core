@@ -1,6 +1,6 @@
-// Test helpers: a knowledge domain and an alerts domain over fresh schemas, the team of the Python tests, and
-// dated calls written straight to the knowledge domain (so a test does not depend on extraction), followed by the
-// knowledge passes, as the pipeline runs them.
+// Test helpers: a knowledge domain and an alerts domain over fresh schemas, the team of the first version's tests,
+// and dated calls written straight to the knowledge domain (so a test does not depend on extraction), followed by
+// the knowledge passes, as the pipeline runs them.
 
 package alerts
 
@@ -51,7 +51,7 @@ func dayN(n int) string {
 	return time.Now().AddDate(0, 0, n).Format("2006-01-02")
 }
 
-// newWorld opens both domains and adds the team of the Python tests.
+// newWorld opens both domains and adds the team of the first version's tests.
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	kd := dbtest.Schema(t, store.Migrations(), knowledge.Migrations())
@@ -228,7 +228,7 @@ func (w *world) eventNames(who string) []string {
 	return out
 }
 
-// baseWorld is the fixture of the Python tests: two accounts read long ago.
+// baseWorld is the fixture of the first version's tests: two accounts read long ago.
 func baseWorld(t *testing.T) *world {
 	w := newWorld(t)
 	w.say(dayN(-60), stmt{s: "Acme Corp", p: "subscribesTo", o: "Launch"}, stmt{s: "Acme Corp", p: "seatCount",

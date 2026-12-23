@@ -8,6 +8,7 @@ package review
 import (
 	"context"
 	"errors"
+	"maps"
 	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
@@ -55,9 +56,7 @@ func (r *Review) release(ctx context.Context, t *store.Table, row, claimed store
 // edit of its fact does, keeps what they wrote, and that is no error.
 func (r *Review) finish(ctx context.Context, t *store.Table, row, claimed, left store.Row) error {
 	vals := store.Copy(claimed)
-	for k, v := range left {
-		vals[k] = v
-	}
+	maps.Copy(vals, left)
 	_, err := r.update(context.WithoutCancel(ctx), t, expr.Or(held(row, claimed),
 		expr.And(expr.Eq("id", store.Str(row, "id")), expr.Eq("status", "open"))), vals)
 	return err

@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
-	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
 )
 
 // The kinds of terms.

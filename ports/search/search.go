@@ -6,6 +6,7 @@ package search
 
 import (
 	"context"
+	"slices"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 )
@@ -52,10 +53,8 @@ type Query struct {
 
 // Wants tells whether a method ("bm25" or "vector") is asked for. Every method is when none is named.
 func (q Query) Wants(method string) bool {
-	for _, m := range q.Methods {
-		if m == method {
-			return true
-		}
+	if slices.Contains(q.Methods, method) {
+		return true
 	}
 	return len(q.Methods) == 0
 }

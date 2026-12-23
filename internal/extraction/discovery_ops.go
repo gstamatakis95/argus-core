@@ -6,6 +6,7 @@ package extraction
 import (
 	"context"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
@@ -179,7 +180,8 @@ func (d *Discovery) disjointOps(b *opsBuilder, o *registry.Ontology, ids map[str
 			for _, c := range sibs[i+1:] {
 				ia, ic := d.cl[a].inst, d.cl[c].inst
 				ca := o.Classes[ids[a]]
-				if min(len(ia), len(ic)) < 3 || ia.inter(ic) > 0 || (ca != nil && contains(ca.DisjointWith, ids[c])) {
+				if min(len(ia), len(ic)) < 3 || ia.inter(ic) > 0 ||
+					(ca != nil && slices.Contains(ca.DisjointWith, ids[c])) {
 					continue
 				}
 				ev := append(append([]evRow(nil), first(d.cl[a].ev)...), first(d.cl[c].ev)...)

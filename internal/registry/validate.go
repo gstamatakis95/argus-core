@@ -1,5 +1,5 @@
-// Logical validity (the port of validate.py): hard invariants over the ontology and the op log, the instance
-// checks of the knowledge domain behind the ABox port, and SHACL over the exported shapes.
+// Logical validity: hard invariants over the ontology and the op log, the instance checks of the knowledge domain
+// behind the ABox port, and SHACL over the exported shapes.
 
 package registry
 
@@ -8,9 +8,11 @@ import (
 	"errors"
 	"strconv"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf/shacl"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
-	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 )
 
 // Violation is one broken invariant: the check, the element or row it concerns, and what is wrong.
@@ -59,13 +61,13 @@ func CheckTBox(o *Ontology) []Violation {
 // classChecks are the checks of one active class.
 func classChecks(o *Ontology, c *ClassDef) []Violation {
 	var v []Violation
-	if par := deref(c.Parent); par != "" {
+	if par := basic.Deref(c.Parent); par != "" {
 		if pc, ok := o.Classes[par]; !ok || pc.Status != "accepted" {
 			v = append(v, Violation{"tbox_refs", c.ID, c.Label + ": parent " + par + " is not an active class"})
 		}
 	}
 	seen := map[string]bool{c.ID: true}
-	for cur := deref(c.Parent); cur != ""; {
+	for cur := basic.Deref(c.Parent); cur != ""; {
 		if seen[cur] {
 			v = append(v, Violation{"acyclic", c.ID, "cycle through " + c.Label})
 			break
@@ -73,7 +75,7 @@ func classChecks(o *Ontology, c *ClassDef) []Violation {
 		seen[cur] = true
 		next := ""
 		if pc, ok := o.Classes[cur]; ok {
-			next = deref(pc.Parent)
+			next = basic.Deref(pc.Parent)
 		}
 		cur = next
 	}
@@ -82,7 +84,7 @@ func classChecks(o *Ontology, c *ClassDef) []Violation {
 			v = append(v, Violation{"disjoint", c.ID, c.Label + " is disjoint with its own ancestor"})
 		}
 	}
-	if k := deref(c.Key); k != "" {
+	if k := basic.Deref(c.Key); k != "" {
 		if p, ok := o.Properties[k]; !ok || p.Status != "accepted" {
 			v = append(v, Violation{"tbox_refs", c.ID, c.Label + ": key property missing"})
 		}
@@ -117,22 +119,26 @@ func CheckLocks(log []store.Row) []Violation {
 	return v
 }
 
-// CheckSHACL validates the instance graph against the exported shapes, each violation names its focus node and
-// "path: message".
-func CheckSHACL(data *rdf.Graph, o *Ontology) []Violation {
-	rep := ValidateSHACL(data, ToSHACL(o))
-	out := []Violation{}
-	for _, r := range rep.Results {
-		if r.Severity != rdf.SH+"Violation" {
-			continue
-		}
-		path := "None"
-		if r.Path != nil {
-			path = r.Path.Value
-		}
-		out = append(out, Violation{"shacl", r.Focus.Value, path + ": " + r.Message})
+// CheckSHACL validates the instance graph against the exported shapes. Each violation names its focus node and says
+// which path is wrong and why.
+func CheckSHACL(ctx context.Context, data *rdf.Graph, o *Ontology) ([]Violation, error) {
+	shapes, err := shacl.Parse(ToSHACL(o))
+	if err != nil {
+		return nil, err
 	}
-	return out
+	rep, err := shacl.Validate(ctx, data, shapes, nil)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Violation, len(rep.Results))
+	for i, r := range rep.Results {
+		detail := r.Message
+		if path := r.Path.String(); path != "" {
+			detail = path + ": " + detail
+		}
+		out[i] = Violation{"shacl", r.Focus.Value, detail}
+	}
+	return out, nil
 }
 
 // Validation is the result of validate_all.
@@ -143,9 +149,9 @@ type Validation struct {
 	Total      int            `json:"total"`
 }
 
-// Validate runs every check: TBox, the ABox port when one is set, the lock replay and, with shacl, SHACL over the
+// Validate runs every check: TBox, the ABox port when one is set, the lock replay and, with instances, SHACL over the
 // ABox's instance graph (an empty graph without one).
-func (s *Store) Validate(ctx context.Context, abox ABox, shacl bool) (*Validation, error) {
+func (s *Store) Validate(ctx context.Context, abox ABox, instances bool) (*Validation, error) {
 	o, err := s.Ontology(ctx, "")
 	if err != nil {
 		return nil, err
@@ -163,14 +169,18 @@ func (s *Store) Validate(ctx context.Context, abox ABox, shacl bool) (*Validatio
 		return nil, err
 	}
 	vs = append(vs, CheckLocks(log)...)
-	if shacl {
+	if instances {
 		data := Bind(rdf.NewGraph())
 		if abox != nil {
 			if data, err = abox.Graph(ctx, o); err != nil {
 				return nil, err
 			}
 		}
-		vs = append(vs, CheckSHACL(data, o)...)
+		more, err := CheckSHACL(ctx, data, o)
+		if err != nil {
+			return nil, err
+		}
+		vs = append(vs, more...)
 	}
 	counts := map[string]int{}
 	for _, x := range vs {

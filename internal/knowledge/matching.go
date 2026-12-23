@@ -5,6 +5,7 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"slices"
@@ -226,7 +227,7 @@ func (k *Knowledge) foundBefore(ctx context.Context, c Change) (bool, error) {
 	if c.Kind == flow.EntityAdded {
 		kind = Entities.Name
 	}
-	v, err := k.st.VersionAt(ctx, kind, firstNonEmpty(c.After, c.Before), store.Str(rows[0], "defs"))
+	v, err := k.st.VersionAt(ctx, kind, cmp.Or(c.After, c.Before), store.Str(rows[0], "defs"))
 	if err != nil || v == nil || c.Kind == flow.EntityAdded {
 		return v == nil, err
 	}

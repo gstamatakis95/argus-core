@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -160,7 +161,7 @@ func resolveDraft(o *registry.Ontology, ops []registry.Op) ([]registry.Op, []any
 			}
 			id := findElement(o, v)
 			if id == "" {
-				problems = append(problems, "unknown element "+pyRepr(v))
+				problems = append(problems, "unknown element "+loose.Literal(v))
 				ok = false
 				break
 			}

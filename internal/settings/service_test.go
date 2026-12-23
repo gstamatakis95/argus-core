@@ -43,8 +43,8 @@ func put(t *testing.T, s *Service, ns string, st *settingsv1.Settings, merge boo
 // TestPutMergeAndHistory saves twice, merging the second time, and lists both versions.
 func TestPutMergeAndHistory(t *testing.T) {
 	s := newService(t)
-	put(t, s, "kb1", &settingsv1.Settings{Llm: &settingsv1.LLM{Off: proto.Bool(true)}}, false)
-	got := put(t, s, "kb1", &settingsv1.Settings{Search: &settingsv1.Search{Recipe: proto.String("bm25")}}, true)
+	put(t, s, "kb1", &settingsv1.Settings{Llm: &settingsv1.LLM{Off: new(true)}}, false)
+	got := put(t, s, "kb1", &settingsv1.Settings{Search: &settingsv1.Search{Recipe: new("bm25")}}, true)
 	if !got.GetSettings().GetLlm().GetOff() || got.GetSettings().GetSearch().GetRecipe() != "bm25" {
 		t.Fatalf("merged settings %v", got.GetSettings())
 	}
@@ -86,7 +86,7 @@ func TestEffectiveLayersAndCache(t *testing.T) {
 	if len(eff(nil).GetLlmStepsOff()) != 0 {
 		t.Fatal("steps off before any settings")
 	}
-	put(t, s, "kb1", &settingsv1.Settings{Llm: &settingsv1.LLM{Off: proto.Bool(true)}}, false)
+	put(t, s, "kb1", &settingsv1.Settings{Llm: &settingsv1.LLM{Off: new(true)}}, false)
 	got := eff(&settingsv1.Settings{Search: &settingsv1.Search{Limit: proto.Int32(3)}})
 	if got.GetSources()["llm.off"] != kset.LayerNamespace || got.GetSources()["search.limit"] != kset.LayerRequest {
 		t.Fatalf("sources %v", got.GetSources())
@@ -95,7 +95,7 @@ func TestEffectiveLayersAndCache(t *testing.T) {
 		t.Fatalf("steps off %v", got.GetLlmStepsOff())
 	}
 	_, err := s.Effective(ctx, connect.NewRequest(&settingsv1.EffectiveRequest{Scope: sc,
-		Overrides: &settingsv1.Settings{Review: &settingsv1.Review{Mode: proto.String("nope")}}}))
+		Overrides: &settingsv1.Settings{Review: &settingsv1.Review{Mode: new("nope")}}}))
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("bad overrides: %v", err)
 	}
@@ -104,7 +104,7 @@ func TestEffectiveLayersAndCache(t *testing.T) {
 // TestScopeWall checks that another tenant never reads a namespace's settings.
 func TestScopeWall(t *testing.T) {
 	s := newService(t)
-	put(t, s, "kb1", &settingsv1.Settings{Llm: &settingsv1.LLM{Off: proto.Bool(true)}}, false)
+	put(t, s, "kb1", &settingsv1.Settings{Llm: &settingsv1.LLM{Off: new(true)}}, false)
 	v, err := s.Store.Latest(context.Background(), scope.Scope{Tenant: "other", Namespace: "kb1"})
 	if err != nil {
 		t.Fatal(err)
@@ -155,7 +155,7 @@ func TestMergesAtOnce(t *testing.T) {
 	st := &Store{DB: &meeting{DB: dbtest.Schema(t, Migrations()...), both: make(chan struct{})}}
 	sc, ctx := scope.Scope{Tenant: "acme", Namespace: "kb1"}, context.Background()
 	var wg sync.WaitGroup
-	for _, s := range []*settingsv1.Settings{{Llm: &settingsv1.LLM{Off: proto.Bool(true)}},
+	for _, s := range []*settingsv1.Settings{{Llm: &settingsv1.LLM{Off: new(true)}},
 		{Search: &settingsv1.Search{Limit: proto.Int32(3)}}} {
 		wg.Go(func() {
 			if _, err := st.Save(ctx, sc, s, true, nil); err != nil {

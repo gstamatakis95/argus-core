@@ -10,10 +10,13 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
@@ -75,8 +78,8 @@ func (b *queueBuild) add(it *QueueItem, cls string, u, impact, risk float64) {
 		return
 	}
 	it.Assignee, it.Owner = who, owner
-	it.Parts = map[string]float64{"uncertainty": pyRound(u, 2), "impact": pyRound(impact, 2),
-		"risk": pyRound(math.Min(1, risk), 2)}
+	it.Parts = map[string]float64{"uncertainty": basic.Round(u, 2), "impact": basic.Round(impact, 2),
+		"risk": basic.Round(math.Min(1, risk), 2)}
 	it.Score = classicScore(it.Parts)
 	b.items = append(b.items, it)
 }
@@ -149,8 +152,8 @@ func (r *Review) queueStart(ctx context.Context, q QueueQuery) (*queueBuild, *qu
 	if err != nil {
 		return nil, nil, err
 	}
-	for i := len(as) - 1; i >= 0; i-- {
-		b.assigned[store.Str(as[i], "target_id")] = store.Str(as[i], "assignee")
+	for _, a := range slices.Backward(as) {
+		b.assigned[store.Str(a, "target_id")] = store.Str(a, "assignee")
 	}
 	d, err := r.queueCounts(ctx, v)
 	return b, d, err
@@ -287,7 +290,7 @@ func factRisk(a store.Row, d *queueData, conf float64) (float64, []string) {
 		risk += 0.7
 		why = append(why, "conflicts with another fact")
 	}
-	if truthy(store.Map(a, "features")["violations"]) {
+	if loose.Present(store.Map(a, "features")["violations"]) {
 		risk += 0.5
 		why = append(why, "does not fit the ontology")
 	}

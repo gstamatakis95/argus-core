@@ -1,16 +1,18 @@
-// Entity summaries backed by quotes (the port of summaries.py). A summary is a short list of sentences about one
-// entity. Every sentence cites the facts it was built from and, through them, the exact quotes, with a proof count.
-// A sentence that cites no existing fact is dropped, so a summary cannot say more than the knowledge base. Summaries
-// are regenerated when the facts behind them change (a hash over the facts, their state, review tag and evidence),
-// and every version is kept. A person's own wording is locked and marked stale, never overwritten.
+// Entity summaries backed by quotes. A summary is a short list of sentences about one entity. Every sentence cites the
+// facts it was built from and, through them, the exact quotes, with a proof count. A sentence that cites no existing
+// fact is dropped, so a summary cannot say more than the knowledge base. Summaries are regenerated when the facts
+// behind them change (a hash over the facts, their state, review tag and evidence), and every version is kept. A
+// person's own wording is locked and marked stale, never overwritten.
 
 package knowledge
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -18,6 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/algo"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
@@ -171,9 +174,9 @@ func (s *Summaries) facts(eid string, c *sumContext) []*SumFact {
 		if e := c.ents[otherID]; otherID != "" && e != nil {
 			other = store.Str(e, "name")
 		} else if a["value"] != nil {
-			other = pyStr(a["value"])
+			other = loose.Show(a["value"])
 		} else {
-			other = pyStr(a["value_norm"])
+			other = loose.Show(a["value_norm"])
 		}
 		dir := "in"
 		if isOut {
@@ -184,7 +187,7 @@ func (s *Summaries) facts(eid string, c *sumContext) []*SumFact {
 			Ended: hasEnded(a, c.at), ValidFrom: store.Str(a, "valid_from"),
 			ValidTo: store.Str(a, "valid_to"), Review: tagOf(a, c.tags), Evidence: append([]store.Row(nil),
 				c.ev[store.Str(a, "id")]...)}
-		key := fmt.Sprintf("%s\x00%s\x00%s\x00%s\x00%v", p.ID, dir, firstNonEmpty(otherID, other), f.AssertionStatus,
+		key := fmt.Sprintf("%s\x00%s\x00%s\x00%s\x00%v", p.ID, dir, cmp.Or(otherID, other), f.AssertionStatus,
 			f.Ended)
 		if m, ok := merged[key]; ok {
 			m.IDs = append(m.IDs, f.ID)
@@ -250,7 +253,7 @@ func signature(facts []*SumFact, name string, period bool) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// asciiJSON writes a string the way Python's json.dumps does by default (non-ASCII escaped).
+// asciiJSON writes a text as JSON with everything beyond ASCII escaped.
 func asciiJSON(s string) string {
 	var b strings.Builder
 	b.WriteByte('"')
@@ -299,12 +302,7 @@ func joinNames(xs []string) string {
 
 // containsStr tells whether a list holds a string.
 func containsStr(xs []string, v string) bool {
-	for _, x := range xs {
-		if x == v {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(xs, v)
 }
 
 // Compose writes the template sentences: one per property and direction for what holds now, one for what used to
@@ -514,7 +512,7 @@ func (s *Summaries) sentenceOf(text string, cited []*SumFact) map[string]any {
 	for _, e := range evs[:min(quotesPerSentence, len(evs))] {
 		quotes = append(quotes, map[string]any{"doc_id": store.Str(e, "doc_id"), "start": store.Int(e, "start"),
 			"end": store.Int(e, "end"), "quote": e["quote"], "speaker": e["speaker"],
-			"doc_title": nilIfEmpty(s.titles[store.Str(e, "doc_id")])})
+			"doc_title": loose.OrNil(s.titles[store.Str(e, "doc_id")])})
 	}
 	return map[string]any{"text": text, "fact_ids": ids, "proof_count": len(evs), "current": current,
 		"quotes": quotes}
@@ -540,8 +538,8 @@ func slim(facts []*SumFact) []map[string]any {
 			quotes = append(quotes, e["quote"])
 		}
 		out[i] = map[string]any{"id": f.ID, "property": f.Property, "direction": f.Direction, "other": f.Other,
-			"assertion_status": f.AssertionStatus, "ended": f.Ended, "valid_from": nilIfEmpty(f.ValidFrom),
-			"valid_to": nilIfEmpty(f.ValidTo), "quotes": append([]any{}, quotes...)}
+			"assertion_status": f.AssertionStatus, "ended": f.Ended, "valid_from": loose.OrNil(f.ValidFrom),
+			"valid_to": loose.OrNil(f.ValidTo), "quotes": append([]any{}, quotes...)}
 	}
 	return out
 }
@@ -804,14 +802,4 @@ func (k *Knowledge) ProofCounts(ctx context.Context, ids []string) (map[string]i
 		out[id] = len(seen[id])
 	}
 	return out, nil
-}
-
-// firstNonEmpty returns the first non-empty string.
-func firstNonEmpty(xs ...string) string {
-	for _, x := range xs {
-		if x != "" {
-			return x
-		}
-	}
-	return ""
 }

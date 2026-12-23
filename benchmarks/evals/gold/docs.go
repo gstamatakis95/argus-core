@@ -7,11 +7,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pyrand"
+	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
 )
 
 // counterfactual is a statement that is not true in the KB, for negated, hypothetical and requested turns.
-func counterfactual(kb *KB, f *Fact, rng *pyrand.Rand) *Fact {
+func counterfactual(kb *KB, f *Fact, rng *seeded.Rand) *Fact {
 	if f.Kind == "rel" {
 		truths := map[string]bool{}
 		for _, x := range kb.facts {
@@ -28,7 +28,7 @@ func counterfactual(kb *KB, f *Fact, rng *pyrand.Rand) *Fact {
 		if len(pool) == 0 {
 			return nil
 		}
-		return &Fact{S: f.S, P: f.P, Kind: f.Kind, O: pyrand.Choice(rng, pool)}
+		return &Fact{S: f.S, P: f.P, Kind: f.Kind, O: seeded.Choice(rng, pool)}
 	}
 	v := kb.value(kb.att[f.P], kb.entities[f.S].Name)
 	if v == *f.V {
@@ -38,7 +38,7 @@ func counterfactual(kb *KB, f *Fact, rng *pyrand.Rand) *Fact {
 }
 
 // neighbourhood picks up to n facts about the focus and its neighbours, valid on date.
-func neighbourhood(kb *KB, focus, date string, rng *pyrand.Rand, n int) []*Fact {
+func neighbourhood(kb *KB, focus, date string, rng *seeded.Rand, n int) []*Fact {
 	first := kb.about(focus, date)
 	hop := map[string]bool{}
 	for _, f := range first {
@@ -56,9 +56,9 @@ func neighbourhood(kb *KB, focus, date string, rng *pyrand.Rand, n int) []*Fact 
 			}
 		}
 	}
-	pyrand.Shuffle(rng, second)
+	seeded.Shuffle(rng, second)
 	picked := append(append([]*Fact{}, first...), second[:min(len(second), max(0, n-len(first)))]...)
-	pyrand.Shuffle(rng, picked)
+	seeded.Shuffle(rng, picked)
 	return picked[:min(n, len(picked))]
 }
 
@@ -92,7 +92,7 @@ type planned struct {
 // call is the state of one transcript being written.
 type call struct {
 	kb                    *KB
-	rng                   *pyrand.Rand
+	rng                   *seeded.Rand
 	w                     *Writer
 	focus, customer, agnt string
 	cname, aname          string
@@ -105,7 +105,7 @@ func (c *call) say(speaker string, pieces []Piece) {
 }
 
 // makeTranscript writes one call about a focus entity.
-func makeTranscript(kb *KB, rng *pyrand.Rand, idx int, focus, date string) *Document {
+func makeTranscript(kb *KB, rng *seeded.Rand, idx int, focus, date string) *Document {
 	spec := kb.d.Call
 	c := &call{kb: kb, rng: rng, w: newWriter(kb, rng, true), focus: focus}
 	if spec.CustomerLink != "" {
@@ -116,18 +116,18 @@ func makeTranscript(kb *KB, rng *pyrand.Rand, idx int, focus, date string) *Docu
 			}
 		}
 		if len(custs) > 0 {
-			c.customer = pyrand.Choice(rng, custs)
+			c.customer = seeded.Choice(rng, custs)
 		}
 	} else {
 		c.customer = focus
 	}
-	c.agnt = pyrand.Choice(rng, kb.instances(spec.Agent))
+	c.agnt = seeded.Choice(rng, kb.instances(spec.Agent))
 	c.cname = "Customer"
 	if c.customer != "" {
 		c.cname = kb.entities[c.customer].Name
 	}
 	c.aname = kb.entities[c.agnt].Name
-	c.say(c.aname, []Piece{plain(pyrand.Choice(rng, []string{"Hi, thanks for joining.",
+	c.say(c.aname, []Piece{plain(seeded.Choice(rng, []string{"Hi, thanks for joining.",
 		"Hello, thanks for making the time."}))})
 	c.greet()
 	c.body(c.plan(date))
@@ -167,7 +167,7 @@ func (c *call) plan(date string) []planned {
 				cands = append(cands, p.f)
 			}
 		}
-		for _, base := range pyrand.Sample(c.rng, cands, min(ks[si], len(cands))) {
+		for _, base := range seeded.Sample(c.rng, cands, min(ks[si], len(cands))) {
 			if cf := counterfactual(c.kb, base, c.rng); cf != nil {
 				at := c.rng.RandInt(1, len(plan))
 				plan = append(plan[:at], append([]planned{{cf, status}}, plan[at:]...)...)
@@ -191,7 +191,7 @@ func (c *call) body(plan []planned) {
 		}
 		var pieces []Piece
 		if c.rng.Random() < 0.3 {
-			pieces = append(pieces, plain(pyrand.Choice(c.rng, smallTalk)))
+			pieces = append(pieces, plain(seeded.Choice(c.rng, smallTalk)))
 		}
 		for range c.rng.RandInt(1, 3) {
 			if i >= len(plan) {
@@ -247,7 +247,7 @@ type block struct {
 	header []string
 }
 
-// escaper is Python's html.escape with quote=True.
+// escaper makes text safe inside HTML and its quoted attributes.
 var escaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&#x27;")
 
 // esc is html.escape.

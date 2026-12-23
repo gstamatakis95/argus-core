@@ -10,6 +10,7 @@ import (
 	"sort"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 )
@@ -82,7 +83,7 @@ func (a *Alerts) describe(ctx context.Context, kind, tid string, l *look) (strin
 		if p, ok := l.o.Property(plabel); ok {
 			plabel = p.Label
 		}
-		obj := pyStr(rawValue(f))
+		obj := loose.Show(rawValue(f))
 		if store.Str(f, "object_id") != "" {
 			if e := l.resolve(store.Str(f, "object_id")); e != nil {
 				obj = store.Str(e, "name")

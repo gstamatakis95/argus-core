@@ -1,5 +1,5 @@
-// Tests of storing documents: redaction and chunking against Python's output, revisions and idempotence, chunks
-// as passages, the text formats and reading a folder (test_core.py, test_uploads.py).
+// Tests of storing documents: redaction and chunking against the first version's output, revisions and idempotence,
+// chunks as passages, the text formats and reading a folder (test_core.py, test_uploads.py).
 
 package ingest
 
@@ -20,7 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
-// golden is what testdata/python.json holds: the Python version's redactor and chunker on the same inputs.
+// golden is what testdata/recorded.json holds: the first version's redactor and chunker on the same inputs.
 type golden struct {
 	Redact []struct {
 		In      string   `json:"in"`
@@ -38,10 +38,10 @@ type golden struct {
 	} `json:"chunks"`
 }
 
-// loadGolden reads testdata/python.json.
+// loadGolden reads testdata/recorded.json.
 func loadGolden(t *testing.T) golden {
 	var g golden
-	b, err := os.ReadFile(filepath.Join("testdata", "python.json"))
+	b, err := os.ReadFile(filepath.Join("testdata", "recorded.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,8 +51,8 @@ func loadGolden(t *testing.T) golden {
 	return g
 }
 
-// TestRedactorMatchesPython compares bodies, edits, tokens and remapped offsets with Python's.
-func TestRedactorMatchesPython(t *testing.T) {
+// TestRedactorMatchesTheRecording compares bodies, edits, tokens and remapped offsets with the first version's.
+func TestRedactorMatchesTheRecording(t *testing.T) {
 	for _, c := range loadGolden(t).Redact {
 		body, edits, mapping := RegexRedactor{}.Redact(c.In)
 		if body != c.Body {
@@ -76,8 +76,8 @@ func TestRedactorMatchesPython(t *testing.T) {
 	}
 }
 
-// TestChunksMatchPython compares chunk spans of transcripts and pages with Python's.
-func TestChunksMatchPython(t *testing.T) {
+// TestChunksMatchTheRecording compares chunk spans of transcripts and pages with the first version's.
+func TestChunksMatchTheRecording(t *testing.T) {
 	for i, c := range loadGolden(t).Chunks {
 		raw := parse.RawDoc{SourceType: c.SourceType, Body: c.Body, Segments: c.Segments}
 		var got [][2]int
@@ -166,7 +166,7 @@ func TestSegmentsAndChunksKeepOffsetsAfterRedaction(t *testing.T) {
 	}
 }
 
-// TestContentFormats stores each text format and refuses an unknown one with Python's message.
+// TestContentFormats stores each text format and refuses an unknown one with the first version's message.
 func TestContentFormats(t *testing.T) {
 	e := open(t)
 	cases := []struct{ format, content string }{

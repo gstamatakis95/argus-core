@@ -97,7 +97,7 @@ func messagesOf(c algo.Choices) (map[string]*settingsv1.Algorithm, error) {
 	for stage, spec := range c {
 		a := &settingsv1.Algorithm{}
 		if spec.Name != "" {
-			a.Name = proto.String(spec.Name)
+			a.Name = new(spec.Name)
 		}
 		if len(spec.Params) > 0 {
 			p, err := structpb.NewStruct(spec.Params)
@@ -115,7 +115,7 @@ func messagesOf(c algo.Choices) (map[string]*settingsv1.Algorithm, error) {
 // names the algorithm starts afresh, since the parameters below it may belong to another one.
 func mergeAlgorithm(dst, src *settingsv1.Algorithm, path, layer string, sources map[string]string) {
 	if src.Name != nil {
-		dst.Name, dst.Params = proto.String(src.GetName()), nil
+		dst.Name, dst.Params = new(src.GetName()), nil
 		for k := range sources {
 			if strings.HasPrefix(k, path+".params.") {
 				delete(sources, k)

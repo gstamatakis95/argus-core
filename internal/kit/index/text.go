@@ -7,7 +7,7 @@ import (
 	"strconv"
 )
 
-// Text writes a value the way Python's str() does for the JSON values a row holds, nil is empty.
+// Text writes a value of a row for the index, where no value is no text.
 func Text(v any) string {
 	switch x := v.(type) {
 	case nil:

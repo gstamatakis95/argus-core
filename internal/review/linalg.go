@@ -3,7 +3,10 @@
 
 package review
 
-import "math"
+import (
+	"math"
+	"slices"
+)
 
 // sparse is one row of the design matrix: column indices and their values.
 type sparse struct {
@@ -13,12 +16,7 @@ type sparse struct {
 
 // has tells whether the row holds a column.
 func (s *sparse) has(j int) bool {
-	for _, i := range s.idx {
-		if i == j {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(s.idx, j)
 }
 
 // set sets one column of the row, dropping it when the value is zero.

@@ -5,11 +5,15 @@
 package extraction
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
 
@@ -35,7 +39,7 @@ func tArray(items map[string]any) map[string]any {
 
 // objSchema is a closed object schema whose properties are all required, in sorted order.
 func objSchema(props map[string]any) map[string]any {
-	return map[string]any{"type": "object", "properties": props, "required": strsAny(sortedKeys(props)),
+	return map[string]any{"type": "object", "properties": props, "required": strsAny(basic.SortedKeys(props)),
 		"additionalProperties": false}
 }
 
@@ -112,7 +116,7 @@ func propLine(p SchemaProperty) string {
 	}
 	enum := ""
 	if len(p.EnumValues) > 0 {
-		enum = "; one of " + pyReprList(p.EnumValues)
+		enum = "; one of " + loose.QuoteList(p.EnumValues)
 	}
 	line := "- " + p.Label + " (" + p.Domain + " -> " + p.Range + enum + "): " + p.Definition
 	if len(al) > 0 {
@@ -138,7 +142,7 @@ func schemaText(s *SchemaView) string {
 	if len(s.Examples) > 0 {
 		lines = append(lines, "Reviewer corrections to learn from:")
 		for _, e := range s.Examples[max(0, len(s.Examples)-12):] {
-			lines = append(lines, "- "+pyJSON(e))
+			lines = append(lines, "- "+promptJSON(e))
 		}
 	}
 	return strings.Join(lines, "\n")
@@ -163,11 +167,11 @@ func (b *Model) extractPrompts(ch Chunk, s *SchemaView, docCtx map[string]any) (
 	if pairs := anyPairs(docCtx["focus_pairs"]); len(pairs) > 0 {
 		var ls []string
 		for _, p := range pairs {
-			ls = append(ls, "- "+pyJSON(p[0])+" -> "+pyJSON(p[1]))
+			ls = append(ls, "- "+promptJSON(p[0])+" -> "+promptJSON(p[1]))
 		}
 		user += "\nPairs of interest (subject -> object):\n" + strings.Join(ls, "\n") + focusPairsNote
 	} else if es, _ := docCtx["focus_entities"].([]any); len(es) > 0 {
-		user += "\nEntities of interest: " + pyJSON(es) + focusEntitiesNote
+		user += "\nEntities of interest: " + promptJSON(es) + focusEntitiesNote
 	}
 	return system, user
 }
@@ -251,7 +255,7 @@ func (b *Model) Extract(ctx context.Context, ch Chunk, s *SchemaView, docCtx map
 		}
 	}
 	for _, h := range glist(data, "hints") {
-		q := pyStrip(gstr(h, "quote"))
+		q := strings.TrimSpace(gstr(h, "quote"))
 		pos := 0
 		if q != "" {
 			pos = max(0, find(ch.Text, q, 0))
@@ -305,7 +309,7 @@ func (b *Model) glean(ctx context.Context, system, user string, schema, data map
 func (b *Model) mentions(ch Chunk, data map[string]any, out *Extraction) {
 	seen := map[[2]int]bool{}
 	for _, m := range glist(data, "mentions") {
-		name := pyStrip(gstr(m, "text"))
+		name := strings.TrimSpace(gstr(m, "text"))
 		if name == "" {
 			continue
 		}
@@ -323,7 +327,7 @@ func (b *Model) mentions(ch Chunk, data map[string]any, out *Extraction) {
 // rawFact reads one fact of the answer, nil when its quote is not in the chunk, it says nothing or its status is none
 // that exists.
 func (b *Model) rawFact(ch Chunk, f map[string]any) *RawFact {
-	quote := pyStrip(gstr(f, "quote"))
+	quote := strings.TrimSpace(gstr(f, "quote"))
 	pos := -1
 	if quote != "" {
 		pos = find(ch.Text, quote, 0)
@@ -331,18 +335,20 @@ func (b *Model) rawFact(ch Chunk, f map[string]any) *RawFact {
 	if pos < 0 || gstr(f, "subject") == "" || gstr(f, "predicate") == "" {
 		return nil
 	}
-	obj, val := pyStrip(gstr(f, "object")), pyStrip(gstr(f, "value"))
+	obj, val := strings.TrimSpace(gstr(f, "object")), strings.TrimSpace(gstr(f, "value"))
 	if obj == "" && val == "" {
 		return nil
 	}
-	status := firstNonEmpty(strings.ToLower(pyStrip(gstr(f, "status"))), "asserted")
-	if !contains(statuses, status) {
+	status := cmp.Or(strings.ToLower(strings.TrimSpace(gstr(f, "status"))), "asserted")
+	if !slices.Contains(statuses, status) {
 		b.failed("extract", "unknown_status")
 		return nil
 	}
-	rf := &RawFact{Subject: pyStrip(gstr(f, "subject")), SubjectType: strings.ToLower(gstr(f, "subject_type")),
-		Predicate: strings.ToLower(pyStrip(gstr(f, "predicate"))), ObjectType: strings.ToLower(gstr(f, "object_type")),
-		Status: status, Quote: quote, Start: pos, End: pos + rlen(quote), Speaker: gstr(f, "speaker"),
+	rf := &RawFact{Subject: strings.TrimSpace(gstr(f, "subject")),
+		SubjectType: strings.ToLower(gstr(f, "subject_type")),
+		Predicate:   strings.ToLower(strings.TrimSpace(gstr(f, "predicate"))),
+		ObjectType:  strings.ToLower(gstr(f, "object_type")),
+		Status:      status, Quote: quote, Start: pos, End: pos + rlen(quote), Speaker: gstr(f, "speaker"),
 		Confidence: max(0, min(1, gnum(f, "confidence", 0.8)))}
 	if obj != "" {
 		rf.Object, rf.HasObject = obj, true
@@ -359,7 +365,8 @@ func (b *Model) rawFact(ch Chunk, f map[string]any) *RawFact {
 // from is before to, the phrase it cites is in the text and is not the fact's own value. Anything else is
 // dropped (and counted), and the rule-based reader gets its turn downstream.
 func (b *Model) validTime(rf *RawFact, f map[string]any, text, value string) {
-	vf, vt, phrase := pyStrip(gstr(f, "valid_from")), pyStrip(gstr(f, "valid_to")), pyStrip(gstr(f, "time_phrase"))
+	vf, vt, phrase := strings.TrimSpace(gstr(f, "valid_from")), strings.TrimSpace(gstr(f, "valid_to")),
+		strings.TrimSpace(gstr(f, "time_phrase"))
 	if vf == "" && vt == "" {
 		rf.TimeRead = "none"
 		return
@@ -420,8 +427,9 @@ func (b *Model) CanonTypes(ctx context.Context, types []TypeWord, sample int) (m
 			continue
 		}
 		lab := types[id].Label
-		c := strings.ToLower(pyStrip(firstNonEmpty(gstr(t, "canonical"), lab)))
-		out[lab] = TypeCanon{Canonical: c, Kind: gstr(t, "kind"), Parent: strings.ToLower(pyStrip(gstr(t, "parent")))}
+		c := strings.ToLower(strings.TrimSpace(cmp.Or(gstr(t, "canonical"), lab)))
+		out[lab] = TypeCanon{Canonical: c, Kind: gstr(t, "kind"),
+			Parent: strings.ToLower(strings.TrimSpace(gstr(t, "parent")))}
 	}
 	return out, nil
 }
@@ -453,7 +461,7 @@ func (b *Model) CanonPredicates(ctx context.Context, preds []PredWording, sample
 	out := map[string]PredCanon{}
 	for _, q := range glist(data, "predicates") {
 		id := int(gnum(q, "id", -1))
-		c := strings.ToLower(pyStrip(gstr(q, "canonical")))
+		c := strings.ToLower(strings.TrimSpace(gstr(q, "canonical")))
 		if id < 0 || id >= len(preds) || c == "" {
 			continue
 		}
@@ -506,8 +514,9 @@ func (b *Model) Curate(ctx context.Context, message string, classes, props []map
 		return nil, nil
 	}
 	cl, pr := curateLists(classes, props)
-	data, err := b.call(ctx, "curate", curateSystem, "Classes: "+pyReprList(cl)+"\nProperties: "+pyReprList(pr)+
-		"\nRequest: "+message, 0, curateSchema())
+	data, err := b.call(ctx, "curate", curateSystem,
+		"Classes: "+loose.QuoteList(cl)+"\nProperties: "+loose.QuoteList(pr)+
+			"\nRequest: "+message, 0, curateSchema())
 	if err != nil {
 		return nil, err
 	}

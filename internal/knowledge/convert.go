@@ -4,11 +4,14 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -94,7 +97,7 @@ func originOf(a *commonv1.Author, def string) (string, string) {
 	if a.GetKind() == commonv1.AuthorKind_AUTHOR_KIND_UNSPECIFIED {
 		kind = "agent"
 	}
-	return kind, firstNonEmpty(a.GetId(), def)
+	return kind, cmp.Or(a.GetId(), def)
 }
 
 // conv turns rows into messages with the review tags and evidence of one request.
@@ -191,7 +194,7 @@ func (c *conv) version(v store.Row) *knowledgev1.Fact {
 // timeSourceOf says where a fact's valid time came from: stated in the text, the document's date, or none.
 func timeSourceOf(a store.Row) string {
 	switch {
-	case truthy(store.Map(a, "features")["temporal"]):
+	case loose.Present(store.Map(a, "features")["temporal"]):
 		return "stated"
 	case store.Str(a, "valid_from") != "":
 		return "document_date"

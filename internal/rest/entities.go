@@ -6,12 +6,14 @@ package rest
 import (
 	"context"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -73,7 +75,7 @@ func (w *wb) entityCounts() (map[string]int, map[string]map[string]bool, error) 
 // wanted parses a comma list of review tags.
 func wanted(review string) map[string]bool {
 	out := map[string]bool{}
-	for _, r := range strings.Split(strings.ToUpper(review), ",") {
+	for r := range strings.SplitSeq(strings.ToUpper(review), ",") {
 		if r != "" {
 			out[r] = true
 		}
@@ -156,13 +158,13 @@ func orStrings(v any) []any {
 
 // sortEntities orders the entity list as the sort key asks.
 func sortEntities(rows []map[string]any, key string) {
-	name := func(i int) string { return lower(str(rows[i]["name"])) }
+	name := func(i int) string { return strings.ToLower(loose.String(rows[i]["name"])) }
 	less := map[string]func(i, j int) bool{
 		"facts":     func(i, j int) bool { return rows[i]["facts"].(int) > rows[j]["facts"].(int) },
 		"documents": func(i, j int) bool { return rows[i]["documents"].(int) > rows[j]["documents"].(int) },
-		"recent":    func(i, j int) bool { return str(rows[i]["created_at"]) > str(rows[j]["created_at"]) },
+		"recent":    func(i, j int) bool { return loose.By("created_at")(rows[i], rows[j]) > 0 },
 		"class": func(i, j int) bool {
-			a, b := pyStrOr(rows[i]["class"]), pyStrOr(rows[j]["class"])
+			a, b := loose.String(rows[i]["class"]), loose.String(rows[j]["class"])
 			return a < b || (a == b && name(i) < name(j))
 		},
 	}
@@ -171,12 +173,6 @@ func sortEntities(rows []map[string]any, key string) {
 		f = func(i, j int) bool { return name(i) < name(j) }
 	}
 	sort.SliceStable(rows, f)
-}
-
-// pyStrOr is a string value, empty for nil.
-func pyStrOr(v any) string {
-	s, _ := v.(string)
-	return s
 }
 
 // entity answers GET /ui/entities/{id}.
@@ -256,8 +252,8 @@ func (w *wb) classPath(cid string) []map[string]any {
 		return out
 	}
 	anc := w.o.Ancestors(cid)
-	for i := len(anc) - 1; i >= 0; i-- {
-		out = append(out, map[string]any{"id": anc[i], "label": w.label(anc[i])})
+	for _, a := range slices.Backward(anc) {
+		out = append(out, map[string]any{"id": a, "label": w.label(a)})
 	}
 	return append(out, map[string]any{"id": cid, "label": w.label(cid)})
 }
@@ -288,7 +284,7 @@ func (w *wb) entityFacts(rows []store.Row) ([]map[string]any, error) {
 		facts = append(facts, w.factWithEvidence(a, ev))
 	}
 	sort.SliceStable(facts, func(i, j int) bool {
-		li, lj := !liveStates[str(facts[i]["state"])], !liveStates[str(facts[j]["state"])]
+		li, lj := !liveStates[loose.String(facts[i]["state"])], !liveStates[loose.String(facts[j]["state"])]
 		if li != lj {
 			return !li
 		}
@@ -296,7 +292,7 @@ func (w *wb) entityFacts(rows []store.Row) ([]map[string]any, error) {
 		if pi != pj {
 			return pi < pj
 		}
-		return str(facts[i]["valid_from"]) < str(facts[j]["valid_from"])
+		return loose.String(facts[i]["valid_from"]) < loose.String(facts[j]["valid_from"])
 	})
 	return facts, nil
 }
@@ -347,7 +343,7 @@ func (w *wb) duplicates(e store.Row) ([]map[string]any, error) {
 	}
 	apart := map[[2]string]bool{}
 	for _, r := range rules {
-		a, b := pyStr(r.Payload["a"]), pyStr(r.Payload["b"])
+		a, b := loose.Show(r.Payload["a"]), loose.Show(r.Payload["b"])
 		apart[[2]string{a, b}], apart[[2]string{b, a}] = true, true
 	}
 	id, cid := store.Str(e, "id"), store.Str(e, "class_id")
@@ -381,7 +377,7 @@ func bestRatio(a, b []string) float64 {
 	best := 0.0
 	for _, x := range a {
 		for _, y := range b {
-			best = math.Max(best, knowledge.SeqRatio(lower(x), lower(y)))
+			best = math.Max(best, knowledge.SeqRatio(strings.ToLower(x), strings.ToLower(y)))
 		}
 	}
 	return best
@@ -400,7 +396,7 @@ func (w *wb) entityHistory(id string, facts []store.Row) ([]map[string]any, erro
 	out := []map[string]any{}
 	for _, r := range rows {
 		op := store.Map(r, "op")
-		human := store.Str(r, "author_kind") == "human" && ids[str(op["id"])]
+		human := store.Str(r, "author_kind") == "human" && ids[loose.String(op["id"])]
 		if !touches(op, id, "id", "target", "source") && !human {
 			continue
 		}
@@ -499,7 +495,7 @@ func renameEdit(e store.Row, body entityPatch) (store.Row, map[string]any, []str
 	if body.Aliases != nil {
 		aliases = append([]string(nil), *body.Aliases...)
 	}
-	if textutil.NormName(old) != textutil.NormName(name) && !contains(aliases, old) {
+	if textutil.NormName(old) != textutil.NormName(name) && !slices.Contains(aliases, old) {
 		aliases = append(aliases, old)
 	}
 	var keep []string
@@ -520,7 +516,7 @@ func aliasEdit(e store.Row, body entityPatch) (store.Row, map[string]any, []stri
 	var clean []string
 	for _, a := range *body.Aliases {
 		a = strings.TrimSpace(a)
-		if a != "" && textutil.NormName(a) != store.Str(e, "norm") && !contains(clean, a) {
+		if a != "" && textutil.NormName(a) != store.Str(e, "norm") && !slices.Contains(clean, a) {
 			clean = append(clean, a)
 		}
 	}
@@ -691,5 +687,5 @@ func (g *API) notDuplicate(c *call) (any, error) {
 
 // propLabel is the property label of a fact view.
 func propLabel(f map[string]any) string {
-	return str(f["property"].(map[string]any)["label"])
+	return loose.String(f["property"].(map[string]any)["label"])
 }

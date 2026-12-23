@@ -4,6 +4,7 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
 	"strings"
 	"testing"
@@ -91,7 +92,7 @@ func (e *env) entity(name, class string) string {
 
 // doc returns the document of a date ("" is undated), making it when it is new.
 func (e *env) doc(date string) string {
-	key := firstNonEmpty(date, "undated")
+	key := cmp.Or(date, "undated")
 	if id, ok := e.docOf[key]; ok {
 		return id
 	}

@@ -20,7 +20,7 @@ func (g *API) searchRoutes() {
 // kindList reads the comma-separated kinds parameter.
 func (c *call) kindList() []string {
 	var out []string
-	for _, k := range strings.Split(c.q("kinds", ""), ",") {
+	for k := range strings.SplitSeq(c.q("kinds", ""), ",") {
 		if k != "" {
 			out = append(out, k)
 		}
@@ -35,7 +35,7 @@ func searchFilters(c *call) map[string]map[string]any {
 		ents["class_path"], facts["classes"] = v, v
 	}
 	var rv []string
-	for _, r := range strings.Split(strings.ToUpper(c.q("review", "")), ",") {
+	for r := range strings.SplitSeq(strings.ToUpper(c.q("review", "")), ",") {
 		if r != "" {
 			rv = append(rv, r)
 		}

@@ -72,7 +72,7 @@ func TestAVerdictIsTakenInRecordedAndRescored(t *testing.T) {
 	mine, all := e.learnerVersions()
 	failIf(t, mine-mine0 != toInt(last["moved"]) || all <= before, "versions by the learner %d, moved %v", mine-mine0,
 		last["moved"])
-	live := must(e.k.Store().Count(e.ctx, knowledge.Assertions, expr.In("status", anyStrings(LiveFactStates)...)))
+	live := must(e.k.Store().Count(e.ctx, knowledge.Assertions, expr.In("status", knowledge.LiveFactStates...)))
 	failIf(t, live < q2.Total, "facts stay live")
 
 	second := q2.Items[0]

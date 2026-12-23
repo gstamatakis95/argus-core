@@ -4,9 +4,12 @@
 package rest
 
 import (
+	"maps"
+	"slices"
 	"sort"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -157,7 +160,7 @@ func (w *wb) reviewCounts() (map[string]any, error) {
 	for _, k := range []string{"classes", "properties"} {
 		c := &counter{}
 		for _, el := range view[k].([]any) {
-			c.add(str(el.(map[string]any)["review"]))
+			c.add(loose.String(el.(map[string]any)["review"]))
 		}
 		out[k] = c.dict()
 	}
@@ -190,16 +193,16 @@ func (g *API) graph(c *call) (any, error) {
 	labels := map[string]string{}
 	for _, el := range d["classes"].([]any) {
 		m := el.(map[string]any)
-		m["instances"] = inst[str(m["id"])]
-		labels[str(m["id"])] = str(m["label"])
+		m["instances"] = inst[loose.String(m["id"])]
+		labels[loose.String(m["id"])] = loose.String(m["label"])
 	}
 	for _, el := range d["properties"].([]any) {
 		m := el.(map[string]any)
-		m["facts"] = facts[str(m["id"])]
-		m["domain_label"] = labels[str(m["domain"])]
+		m["facts"] = facts[loose.String(m["id"])]
+		m["domain_label"] = labels[loose.String(m["domain"])]
 		m["range_label"] = m["range"]
 		if m["kind"] == "object" {
-			if l, ok := labels[str(m["range"])]; ok {
+			if l, ok := labels[loose.String(m["range"])]; ok {
 				m["range_label"] = l
 			}
 		}
@@ -239,9 +242,9 @@ func (g *API) element(c *call) (any, error) {
 	return out, w.propertyPage(eid, view, out)
 }
 
-// notFoundErr is the 404 of a missing id, worded as Python's KeyError.
+// notFoundErr is the 404 of a missing id.
 func notFoundErr(id string) error {
-	return status(404, "not found: %s", pyRepr(id))
+	return status(404, "not found: %s", loose.Literal(id))
 }
 
 // elementView is the element as the ontology view shows it.
@@ -317,11 +320,9 @@ func withTitles(v any, docs map[string]store.Row, n int) []any {
 	out := []any{}
 	for _, e := range page(list, 0, n) {
 		m := map[string]any{}
-		for k, x := range e.(map[string]any) {
-			m[k] = x
-		}
+		maps.Copy(m, e.(map[string]any))
 		m["doc_title"] = ""
-		if d, ok := docs[str(m["doc_id"])]; ok {
+		if d, ok := docs[loose.String(m["doc_id"])]; ok {
 			m["doc_title"] = d["title"]
 		}
 		out = append(out, m)
@@ -335,8 +336,8 @@ func (w *wb) classPage(cl *registry.ClassDef, out map[string]any) {
 	line := append([]string{eid}, w.o.Ancestors(eid)...)
 	var props []map[string]any
 	for _, p := range w.o.ActiveProperties("") {
-		inLine := contains(line, p.Domain)
-		rangeIn := p.Kind == "object" && contains(line, p.Range)
+		inLine := slices.Contains(line, p.Domain)
+		rangeIn := p.Kind == "object" && slices.Contains(line, p.Range)
 		if !inLine && !rangeIn {
 			continue
 		}
@@ -345,7 +346,7 @@ func (w *wb) classPage(cl *registry.ClassDef, out map[string]any) {
 	ids := append([]string{eid}, w.o.Descendants(eid)...)
 	var members []store.Row
 	for _, e := range w.ents {
-		if store.Str(e, "status") == "active" && contains(ids, store.Str(e, "class_id")) {
+		if store.Str(e, "status") == "active" && slices.Contains(ids, store.Str(e, "class_id")) {
 			members = append(members, e)
 		}
 	}
@@ -359,8 +360,8 @@ func (w *wb) classPage(cl *registry.ClassDef, out map[string]any) {
 	}
 	anc := w.o.Ancestors(eid)
 	ancestors := []map[string]any{}
-	for i := len(anc) - 1; i >= 0; i-- {
-		ancestors = append(ancestors, map[string]any{"id": anc[i], "label": w.label(anc[i])})
+	for _, a := range slices.Backward(anc) {
+		ancestors = append(ancestors, map[string]any{"id": a, "label": w.label(a)})
 	}
 	children := []map[string]any{}
 	for _, ch := range w.o.Children(eid) {

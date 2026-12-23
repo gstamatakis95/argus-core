@@ -1,4 +1,4 @@
-// Tests for text normalisation and seeded ids. The expected values come from the Python port.
+// Tests for text normalisation and seeded ids. The expected values come from the first version.
 
 package textutil
 
@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// TestSeededIDsMatchPython checks the generator against random.Random(seed).getrandbits(64).
-func TestSeededIDsMatchPython(t *testing.T) {
+// TestSeededIDsMatchTheRecording checks the generator against random.Random(seed).getrandbits(64).
+func TestSeededIDsMatchTheRecording(t *testing.T) {
 	g := NewMT19937(7)
 	if a, b := g.Bits64(), g.Bits64(); a != 0xf2a74de452e6b438 || b != 0x6513270e269e0d37 {
 		t.Fatalf("seed 7 gave %016x %016x", a, b)
@@ -16,10 +16,8 @@ func TestSeededIDsMatchPython(t *testing.T) {
 	if v := NewMT19937(1<<40 + 5).Bits64(); v != 0x8454f73c811f1124 {
 		t.Fatalf("a 41-bit seed gave %016x", v)
 	}
-	SeedIDs(7)
-	defer SeedIDs(-1)
-	if id := NewID("ent"); id != "ent_f2a74de452e6b438" {
-		t.Fatalf("NewID = %s", id)
+	if id := NewIDIn(WithIDs(t.Context(), 7), "ent"); id != "ent_f2a74de452e6b438" {
+		t.Fatalf("NewIDIn = %s", id)
 	}
 }
 
@@ -40,9 +38,9 @@ func TestNormalisation(t *testing.T) {
 	}
 }
 
-// TestHashEmbedderMatchesPython checks one cosine against the Python embedder.
-func TestHashEmbedderMatchesPython(t *testing.T) {
-	e := NewHashEmbedder(1024)
+// TestHashEmbedderMatchesTheRecording checks one cosine against the first version's embedder.
+func TestHashEmbedderMatchesTheRecording(t *testing.T) {
+	e := NewLabelEmbedder(1024)
 	got := Cosine(e.Embed("customer account"), e.Embed("Accounts"))
 	if d := got - 0.6602253317832947; d > 1e-6 || d < -1e-6 {
 		t.Fatalf("cosine = %v", got)
@@ -83,9 +81,28 @@ func TestNamesInOtherAlphabets(t *testing.T) {
 			t.Errorf("%s and %s are both %q", p[0], p[1], NormName(p[0]))
 		}
 	}
-	e := NewHashEmbedder(1024)
+	e := NewLabelEmbedder(1024)
 	if near, far := Cosine(e.Embed("Πελάτης"), e.Embed("πελάτες")), Cosine(e.Embed("Πελάτης"),
 		e.Embed("Τιμολόγιο")); near < far+0.2 {
 		t.Errorf("a close Greek label scores %v, another word %v", near, far)
+	}
+}
+
+// TestSimilarity checks how alike spellings are, and which of several is the closest.
+func TestSimilarity(t *testing.T) {
+	if got := Similarity("abcd", "bcde"); got != 0.75 {
+		t.Errorf("Similarity = %v", got)
+	}
+	if Similarity("", "") != 1 || Similarity("a", "") != 0 {
+		t.Error("empty texts")
+	}
+	if got, ok := Closest("acmee", []string{"apex", "acme", "acne"}, 0.8); !ok || got != "acme" {
+		t.Errorf("Closest = %q %v", got, ok)
+	}
+	if got, ok := Closest("ab", []string{"abc", "abd"}, 0.8); !ok || got != "abd" {
+		t.Errorf("a tie gives %q %v", got, ok)
+	}
+	if _, ok := Closest("zebra", []string{"acme"}, 0.8); ok {
+		t.Error("nothing is close to zebra")
 	}
 }

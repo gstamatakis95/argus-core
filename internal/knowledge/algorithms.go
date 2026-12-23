@@ -13,6 +13,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-core/internal/algo"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
@@ -280,7 +281,7 @@ func (templateWriter) Name() string { return "template" }
 
 // Write puts the facts into fixed sentences.
 func (templateWriter) Write(_ context.Context, entity map[string]any, facts []*SumFact) (Written, error) {
-	return Written{Sentences: Compose(pyStr(entity["name"]), facts)}, nil
+	return Written{Sentences: Compose(loose.Show(entity["name"]), facts)}, nil
 }
 
 // modelWriter is the model algorithm of the summaries.
@@ -304,7 +305,7 @@ func (w modelWriter) Write(ctx context.Context, entity map[string]any, facts []*
 		return Written{}, err
 	}
 	if len(out) == 0 {
-		out = Compose(pyStr(entity["name"]), facts)
+		out = Compose(loose.Show(entity["name"]), facts)
 	}
 	return Written{Sentences: out, ModelCalls: 1}, nil
 }

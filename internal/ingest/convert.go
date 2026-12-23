@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	ingestv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1"
@@ -131,20 +133,14 @@ func i32(p *int64) *int32 {
 	return &v
 }
 
-// str dereferences an optional text.
-func str(p *string) string {
-	if p == nil {
-		return ""
-	}
-	return *p
-}
-
 // uploadMessage shapes an upload view.
 func uploadMessage(v UploadView) *ingestv1.Upload {
-	m := &ingestv1.Upload{Id: v.ID, Filename: str(v.Name), State: v.Status, Error: str(v.Error),
-		DocumentId: str(v.DocID), At: stamp(str(v.At)), Kind: str(v.Kind), By: str(v.By),
-		FinishedAt: stamp(str(v.FinishedAt)), Stage: v.Stage, Title: str(v.Title), SourceType: str(v.SourceType),
-		Revision: i32(v.Revision), Pages: i32(v.Pages), Chars: i32(v.Chars), Duplicate: v.Duplicate}
+	m := &ingestv1.Upload{Id: v.ID, Filename: basic.Deref(v.Name), State: v.Status, Error: basic.Deref(v.Error),
+		DocumentId: basic.Deref(v.DocID), At: stamp(basic.Deref(v.At)), Kind: basic.Deref(v.Kind),
+		By:         basic.Deref(v.By),
+		FinishedAt: stamp(basic.Deref(v.FinishedAt)), Stage: v.Stage, Title: basic.Deref(v.Title),
+		SourceType: basic.Deref(v.SourceType),
+		Revision:   i32(v.Revision), Pages: i32(v.Pages), Chars: i32(v.Chars), Duplicate: v.Duplicate}
 	if v.Size != nil {
 		m.Size = *v.Size
 	}

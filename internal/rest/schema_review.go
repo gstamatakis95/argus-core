@@ -5,10 +5,13 @@
 package rest
 
 import (
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -130,7 +133,7 @@ func (sr *schemaReview) rejectedIDs() map[string]bool {
 		d, ok := sr.by[store.Str(r, "id")]
 		if store.Str(r, "status") == "applied" && ok && d.Action == "reject" &&
 			(op["op"] == "add_class" || op["op"] == "add_property") {
-			out[str(op["id"])] = true
+			out[loose.String(op["id"])] = true
 		}
 	}
 	return out
@@ -187,12 +190,8 @@ func (sr *schemaReview) one(r store.Row, log []store.Row, rejected map[string]bo
 // merged is an op with a person's changes on top.
 func merged(op, with map[string]any) map[string]any {
 	out := map[string]any{}
-	for k, v := range op {
-		out[k] = v
-	}
-	for k, v := range with {
-		out[k] = v
-	}
+	maps.Copy(out, op)
+	maps.Copy(out, with)
 	return out
 }
 
@@ -217,7 +216,7 @@ func (sr *schemaReview) rank(op registry.Op) int {
 	if op["op"] != "deprecate" {
 		return 0
 	}
-	if _, ok := sr.w.o.Properties[str(op["target"])]; ok {
+	if _, ok := sr.w.o.Properties[loose.String(op["target"])]; ok {
 		return 1
 	}
 	return 2
@@ -336,7 +335,7 @@ var tagOps = map[string]string{"accepted": "ACCEPTED", "edited": "REVIEWED", "re
 
 // tagOp carries a decision on a schema op over to the review tag of the class or property it is about.
 func (sr *schemaReview) tagOp(op map[string]any, outcome string) error {
-	tag, target := tagOps[outcome], pyStrOr(firstOf(op, "id", "target"))
+	tag, target := tagOps[outcome], loose.String(firstOf(op, "id", "target"))
 	if tag == "" || target == "" {
 		return nil
 	}
@@ -382,7 +381,7 @@ func (sr *schemaReview) rulesFromReject(op map[string]any, reason string) error 
 	case "add_property":
 		return sr.rule("forbid_property", map[string]any{"label": op["label"]})
 	case "add_alias":
-		if el := sr.w.o.Get(str(op["target"])); el != nil {
+		if el := sr.w.o.Get(loose.String(op["target"])); el != nil {
 			return sr.rule("cannot_merge", map[string]any{"a": op["alias"], "b": elementLabel(el)})
 		}
 	}
@@ -392,22 +391,22 @@ func (sr *schemaReview) rulesFromReject(op map[string]any, reason string) error 
 // rulesFromEdit keeps an edited class's old label as an alias and teaches the parent a person chose.
 func (sr *schemaReview) rulesFromEdit(before, after map[string]any) error {
 	if before["op"] == "add_class" {
-		if textutil.NormLabel(str(before["label"])) != textutil.NormLabel(str(after["label"])) {
+		if textutil.NormLabel(loose.String(before["label"])) != textutil.NormLabel(loose.String(after["label"])) {
 			if _, ok := after["aliases"]; !ok {
 				after["aliases"] = orStrings(before["aliases"])
 			}
-			if al := strList(after["aliases"]); !contains(al, str(before["label"])) {
-				after["aliases"] = anyList(append(al, str(before["label"])))
+			if al := strList(after["aliases"]); !slices.Contains(al, loose.String(before["label"])) {
+				after["aliases"] = anyList(append(al, loose.String(before["label"])))
 			}
 		}
-		if p := pyStrOr(after["parent"]); before["parent"] != after["parent"] && p != "" {
+		if p := loose.String(after["parent"]); before["parent"] != after["parent"] && p != "" {
 			if par := sr.w.o.Get(p); par != nil {
 				return sr.rule("force_parent", map[string]any{"child": after["label"], "parent": elementLabel(par)})
 			}
 		}
 	}
 	if before["op"] == "set_parent" && before["parent"] != after["parent"] {
-		child, par := sr.w.o.Get(str(after["target"])), sr.w.o.Get(pyStrOr(after["parent"]))
+		child, par := sr.w.o.Get(loose.String(after["target"])), sr.w.o.Get(loose.String(after["parent"]))
 		if child != nil && par != nil {
 			return sr.rule("force_parent", map[string]any{"child": elementLabel(child), "parent": elementLabel(par)})
 		}
@@ -430,7 +429,7 @@ func editKind(before, after map[string]any) string {
 
 // editOps are the human ops that turn an applied agent op into its edited form, keeping the element id.
 func editOps(before, after map[string]any) []registry.Op {
-	k := str(before["op"])
+	k := loose.String(before["op"])
 	if k != "add_class" && k != "add_property" {
 		return []registry.Op{after}
 	}
@@ -484,7 +483,7 @@ var undoSetters = map[string][2]string{"set_parent": {"parent", "parent"}, "set_
 // undoOps are the human ops that take back an applied agent op without disturbing anything applied after it.
 func undoOps(op, inverse map[string]any, o *registry.Ontology, mergeInto string,
 	rejected map[string]bool) []registry.Op {
-	k := str(op["op"])
+	k := loose.String(op["op"])
 	if k == "add_class" || k == "add_property" {
 		return undoAdd(op, o, mergeInto, rejected)
 	}
@@ -519,7 +518,7 @@ func undoOps(op, inverse map[string]any, o *registry.Ontology, mergeInto string,
 // undoAdd takes back an added class or property: merged into another, else retired with the properties that
 // only exist because of it.
 func undoAdd(op map[string]any, o *registry.Ontology, mergeInto string, rejected map[string]bool) []registry.Op {
-	t := str(op["id"])
+	t := loose.String(op["id"])
 	if mergeInto != "" {
 		if m, el := o.Get(mergeInto), o.Get(t); m != nil && el != nil && reflect.TypeOf(m) == reflect.TypeOf(el) {
 			return []registry.Op{{"op": "merge", "source": t, "target": mergeInto}}

@@ -1,18 +1,20 @@
-// Projection: the denormalised documents search ranks, built from the rows (the port of Python's search/project.py).
-// One builder per kind takes ids (nil for all) and returns the documents of the rows that exist. An id that comes
-// back without a document is removed from the index. The same builders serve the full build and the refresh that
-// follows the version log, so a document has one definition. Rows are read through the stores, so a projection
-// made under a view is of that point. Affected is the dependency map: which documents one changed row touches.
+// Projection: the denormalised documents search ranks, built from the rows. One builder per kind takes ids (nil for
+// all) and returns the documents of the rows that exist. An id that comes back without a document is removed from the
+// index. The same builders serve the full build and the refresh that follows the version log, so a document has one
+// definition. Rows are read through the stores, so a projection made under a view is of that point. Affected is the
+// dependency map: which documents one changed row touches.
 
 package search
 
 import (
 	"context"
-	"sort"
+	"maps"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/index"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	port "github.com/gstamatakis95/argus-core/ports/search"
@@ -102,16 +104,16 @@ func factDoc(c *Ctx, a store.Row, evs []map[string]any) Doc {
 		if e == nil {
 			return []string{}
 		}
-		return classPath(c.O, str(e["class_id"]))
+		return classPath(c.O, loose.String(e["class_id"]))
 	}
 	sp, op := path(s), path(ob)
 	objText := ""
 	if ob != nil {
-		objText = str(ob["name"])
+		objText = loose.String(ob["name"])
 	} else if view["value"] != nil {
-		objText = PyStr(view["value"])
+		objText = Text(view["value"])
 	}
-	plabel := str(view["property"].(map[string]any)["label"])
+	plabel := loose.String(view["property"].(map[string]any)["label"])
 	d := Doc{"id": a["id"], "property_id": a["property_id"], "property_label": plabel, "value_norm": a["value_norm"],
 		"stance": a["assertion_status"], "confidence": a["confidence"], "state": a["status"],
 		"live":   store.Str(a, "status") == "committed" || store.Str(a, "status") == "pending",
@@ -124,20 +126,19 @@ func factDoc(c *Ctx, a store.Row, evs []map[string]any) Doc {
 	d["classes"] = sortedSet(append(append([]string{}, sp...), op...))
 	quotes, docIDs := []string{}, map[string]bool{}
 	for _, e := range evs {
-		if q := str(e["quote"]); q != "" && len(quotes) < 20 {
+		if q := loose.String(e["quote"]); q != "" && len(quotes) < 20 {
 			quotes = append(quotes, q)
 		}
-		docIDs[str(e["doc_id"])] = true
+		docIDs[loose.String(e["doc_id"])] = true
 	}
-	d["quotes"], d["doc_ids"], d["proof_count"], d["has_source"] = quotes, keys(docIDs), len(evs), len(evs) > 0
+	d["quotes"], d["doc_ids"], d["proof_count"], d["has_source"] = quotes, basic.SortedKeys(docIDs), len(evs),
+		len(evs) > 0
 	link := s != nil && ob != nil && s["id"] != ob["id"]
 	d["link"], d["edge_key"] = link, nil
 	if link {
-		d["edge_key"] = str(s["id"]) + "|" + store.Str(a, "property_id") + "|" + str(ob["id"])
+		d["edge_key"] = loose.String(s["id"]) + "|" + store.Str(a, "property_id") + "|" + loose.String(ob["id"])
 	}
-	for k, v := range index.Times(Doc(a)) {
-		d[k] = v
-	}
+	maps.Copy(d, index.Times(Doc(a)))
 	return d
 }
 
@@ -150,11 +151,11 @@ func factEnds(d Doc, a store.Row, s, ob map[string]any) ([]string, string) {
 	name := ""
 	if s != nil {
 		d["subject_id"], d["subject_name"], d["subject_class"] = s["id"], s["name"], s["class_id"]
-		ends, name = append(ends, str(s["id"])), str(s["name"])
+		ends, name = append(ends, loose.String(s["id"])), loose.String(s["name"])
 	}
 	if ob != nil {
 		d["object_id"], d["object_name"], d["object_class"] = ob["id"], ob["name"], ob["class_id"]
-		ends = append(ends, str(ob["id"]))
+		ends = append(ends, loose.String(ob["id"]))
 	}
 	if len(ends) == 0 {
 		ends = []string{store.Str(a, "subject_id")}
@@ -259,9 +260,7 @@ func entityDoc(c *Ctx, e store.Row, st *entityStats) Doc {
 	if sm, ok := st.summaries[id]; ok {
 		d["summary"], d["proof_count"] = sm["text"], sm["proof_count"]
 	}
-	for k, v := range index.Times(Doc(e)) {
-		d[k] = v
-	}
+	maps.Copy(d, index.Times(Doc(e)))
 	return d
 }
 
@@ -277,7 +276,7 @@ func (p *Projector) schema(ctx context.Context, ids []string) ([]Doc, error) {
 			return nil, err
 		}
 	}
-	want := setOf(ids)
+	want := basic.SetOf(ids)
 	var out []Doc
 	for _, c := range o.Classes() {
 		if ids == nil || want[c.ID] {
@@ -320,9 +319,7 @@ func schemaDoc(kind, id, label, def string, aliases []string, status, origin str
 	}
 	d := Doc{"id": id, "kind": kind, "label": label, "aliases": aliases, "definition": def,
 		"active": status == "accepted", "locked": locked, "origin": origin, "review": review}
-	for k, v := range index.Times(Doc{}) {
-		d[k] = v
-	}
+	maps.Copy(d, index.Times(Doc{}))
 	return d
 }
 
@@ -396,7 +393,8 @@ func affectedOne(table string, r map[string]any, add func(string, ...any)) {
 	case "mentions":
 		add("entities", r["entity_id"])
 	case "review_tags":
-		kind := map[string]string{"assertion": "facts", "fact": "facts", "entity": "entities"}[str(r["target_kind"])]
+		kind := map[string]string{"assertion": "facts", "fact": "facts",
+			"entity": "entities"}[loose.String(r["target_kind"])]
 		if kind == "" {
 			kind = "schema"
 		}
@@ -414,7 +412,7 @@ func affectedOne(table string, r map[string]any, add func(string, ...any)) {
 
 // ripple adds what a change reaches beyond its own row: an entity's facts carry its name and class.
 func (p *Projector) ripple(ctx context.Context, table string, row map[string]any, add func(string, ...any)) error {
-	id := str(row["id"])
+	id := loose.String(row["id"])
 	if table == "entities" && id != "" {
 		rows, err := p.X.K.RawRows(ctx, knowledge.Assertions, store.Query{Where: expr.Or(expr.Eq("subject_id", id),
 			expr.Eq("object_id", id)), Cols: []string{"id"}, Limit: 50000})
@@ -428,26 +426,7 @@ func (p *Projector) ripple(ctx context.Context, table string, row map[string]any
 	return nil
 }
 
-// setOf makes a set of strings.
-func setOf(xs []string) map[string]bool {
-	out := make(map[string]bool, len(xs))
-	for _, x := range xs {
-		out[x] = true
-	}
-	return out
-}
-
-// keys lists a set's members in order.
-func keys(m map[string]bool) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
-}
-
 // sortedSet is the sorted distinct members of a list.
 func sortedSet(xs []string) []string {
-	return keys(setOf(xs))
+	return basic.SortedKeys(basic.SetOf(xs))
 }

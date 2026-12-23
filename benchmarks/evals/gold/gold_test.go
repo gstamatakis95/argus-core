@@ -1,4 +1,4 @@
-// The generated sets against the committed benchmarks/gold files that the Python generator wrote.
+// The generated sets against the committed benchmarks/gold files that the first version's generator wrote.
 
 package gold
 
@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// TestGenerateMatchesPython decodes both and compares them value for value.
-func TestGenerateMatchesPython(t *testing.T) {
+// TestGenerateMatchesTheRecording decodes both and compares them value for value.
+func TestGenerateMatchesTheRecording(t *testing.T) {
 	for _, name := range Domains() {
 		s, err := Generate(name, 7)
 		if err != nil {

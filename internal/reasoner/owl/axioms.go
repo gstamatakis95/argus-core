@@ -7,8 +7,8 @@ import (
 	"fmt"
 
 	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-core/internal/reasoner/engine"
-	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 )
 
 // axioms gives the reader of each predicate that says something about classes, properties or individuals.

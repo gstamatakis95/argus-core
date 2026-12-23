@@ -129,7 +129,7 @@ func refusals(t *testing.T, c registryv1connect.RegistryServiceClient, ctx conte
 	check(t, connect.CodeOf(err) == connect.CodeInvalidArgument, "no author", err)
 }
 
-// TestOpsRoundTripThroughProto converts every op of the Python trace to a message and back.
+// TestOpsRoundTripThroughProto converts every op of the first version's trace to a message and back.
 func TestOpsRoundTripThroughProto(t *testing.T) {
 	var steps []traceStep
 	golden(t, "ops_trace.json.gz", &steps)

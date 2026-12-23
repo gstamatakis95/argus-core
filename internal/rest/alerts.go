@@ -9,7 +9,9 @@ import (
 	"net/http"
 
 	"github.com/gstamatakis95/argus-core/internal/alerts"
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
@@ -268,7 +270,7 @@ func (g *API) alertSnooze(c *call) (any, error) {
 	if err != nil {
 		return nil, alertErr(err)
 	}
-	return map[string]any{"id": c.path("id"), "snoozed_until": nilIfEmpty(until)}, nil
+	return map[string]any{"id": c.path("id"), "snoozed_until": loose.OrNil(until)}, nil
 }
 
 // alertExtend answers POST /ui/team/alerts/{id}/extend: the fact holds longer, or until a source says otherwise.
@@ -283,9 +285,9 @@ func (g *API) alertExtend(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	fid, vt, err := a.Extend(c.ctx, c.actor(), c.path("id"), deref(in.ValidTo))
+	fid, vt, err := a.Extend(c.ctx, c.actor(), c.path("id"), basic.Deref(in.ValidTo))
 	if err != nil {
 		return nil, alertErr(err)
 	}
-	return map[string]any{"fact_id": fid, "valid_to": nilIfEmpty(vt)}, nil
+	return map[string]any{"fact_id": fid, "valid_to": loose.OrNil(vt)}, nil
 }

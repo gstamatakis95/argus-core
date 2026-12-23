@@ -3,6 +3,8 @@
 package bedrock
 
 import (
+	"strings"
+
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockruntime/document"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockruntime/types"
@@ -91,11 +93,11 @@ func (p *Provider) response(req *gatewayv1.GenerateRequest, model string, blocks
 		out.StopReason = r
 	}
 	p.cfg.Prices.Cost(model, out.Usage, false)
-	text := ""
+	var text strings.Builder
 	for _, b := range blocks {
 		switch x := b.(type) {
 		case *types.ContentBlockMemberText:
-			text += x.Value
+			text.WriteString(x.Value)
 			out.Content = append(out.Content, adapter.TextPart(x.Value))
 		case *types.ContentBlockMemberToolUse:
 			out.Content = append(out.Content, adapter.ToolUsePart(aws.ToString(x.Value.ToolUseId),
@@ -103,7 +105,7 @@ func (p *Provider) response(req *gatewayv1.GenerateRequest, model string, blocks
 		}
 	}
 	if req.GetOutputSchema() != nil && out.StopReason == "end_turn" {
-		out.Structured = adapter.JSONStruct([]byte(text))
+		out.Structured = adapter.JSONStruct([]byte(text.String()))
 	}
 	return out
 }

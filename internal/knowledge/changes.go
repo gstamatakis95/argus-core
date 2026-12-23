@@ -4,6 +4,7 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"time"
@@ -58,7 +59,7 @@ func waiting(r store.Row) bool {
 
 // valueOfFact identifies what a fact says of its subject.
 func valueOfFact(r store.Row) string {
-	return firstNonEmpty(store.Str(r, "object_id"), store.Str(r, "value_norm"))
+	return cmp.Or(store.Str(r, "object_id"), store.Str(r, "value_norm"))
 }
 
 // over tells whether a time has passed.

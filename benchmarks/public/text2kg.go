@@ -49,7 +49,7 @@ func Text2KGSchema(ctx context.Context, ont string) (*Schema, error) {
 		} `json:"relations"`
 	}
 	url := fmt.Sprintf("%s/ontologies/%s_ontology.json", text2kgBase, ont)
-	if err := fetchJSON(ctx, "webnlg/"+ont+"_ontology.json", url, false, &o); err != nil {
+	if err := fetchJSON(ctx, "webnlg/"+ont+"_ontology.json", url, &o); err != nil {
 		return nil, err
 	}
 	s := &Schema{Root: "thing", Classes: []Class{{ID: "thing", Label: "thing", Definition: "Any entity or value."}}}
@@ -111,7 +111,7 @@ func LoadText2KG(ctx context.Context, split string, nPer, seed int) ([]Text2KGPa
 			return nil, err
 		}
 		var rows []text2kgRow
-		for _, l := range strings.Split(string(b), "\n") {
+		for l := range strings.SplitSeq(string(b), "\n") {
 			if strings.TrimSpace(l) == "" {
 				continue
 			}

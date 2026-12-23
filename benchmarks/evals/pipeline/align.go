@@ -90,13 +90,13 @@ func (a *Alignment) JSON() map[string]any {
 
 // embedCache embeds each label once.
 type embedCache struct {
-	e *textutil.HashEmbedder
+	e *textutil.LabelEmbedder
 	m map[string][]float32
 }
 
 // newEmbedCache wraps the hashing embedder.
 func newEmbedCache() *embedCache {
-	return &embedCache{e: textutil.NewHashEmbedder(1024), m: map[string][]float32{}}
+	return &embedCache{e: textutil.NewLabelEmbedder(1024), m: map[string][]float32{}}
 }
 
 // embed is the cached embedding.

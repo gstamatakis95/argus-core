@@ -11,8 +11,8 @@ import (
 
 	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
 	registryv1 "github.com/gstamatakis95/argus-core/gen/go/argus/registry/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-core/internal/reasoner/engine"
-	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 )
 
 const (

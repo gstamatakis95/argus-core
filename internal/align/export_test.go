@@ -1,5 +1,5 @@
 // Export parity: from the same mapping rows, the mapping axioms equal rdflib's graph, and the SSSOM table and the
-// JSON-LD context equal Python's byte for byte.
+// JSON-LD context equal the first version's byte for byte.
 
 package align
 
@@ -12,11 +12,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-core/internal/registry"
-	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 )
 
-// mappingRows reads the rows Python's Aligner.mappings returned.
+// mappingRows reads the rows the first version's Aligner.mappings returned.
 func mappingRows(t *testing.T, mode string) []Mapping {
 	t.Helper()
 	b, err := os.ReadFile("testdata/mappings_" + mode + ".json")
@@ -40,8 +40,8 @@ func read(t *testing.T, name string) string {
 	return string(b)
 }
 
-// TestMappingExportsMatchPython compares the three outputs for accepted and all mappings.
-func TestMappingExportsMatchPython(t *testing.T) {
+// TestMappingExportsMatchTheRecording compares the three outputs for accepted and all mappings.
+func TestMappingExportsMatchTheRecording(t *testing.T) {
 	o := demo(t, "saas_support")
 	reg, err := Vocabularies()
 	if err != nil {
@@ -101,8 +101,8 @@ func TestOddIDsHaveOneIRI(t *testing.T) {
 	}
 }
 
-// TestTermInfoMatchesPython compares the term lookups of the screen.
-func TestTermInfoMatchesPython(t *testing.T) {
+// TestTermInfoMatchesTheRecording compares the term lookups of the screen.
+func TestTermInfoMatchesTheRecording(t *testing.T) {
 	reg, err := Vocabularies()
 	if err != nil {
 		t.Fatal(err)

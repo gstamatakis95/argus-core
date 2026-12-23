@@ -1,22 +1,23 @@
-// Package registry is the ontology registry (the port of Python's ontology.py, the TBox half of store.py, validate.py
-// and export.py): classes and properties changed only by typed, invertible operations that are folded into
-// semantic versions, the change sets that record them, validation and every export format that needs only the
-// ontology.
+// Package registry is the ontology registry: classes and properties changed only by typed, invertible operations that
+// are folded into semantic versions, the change sets that record them, validation and every export format that needs
+// only the ontology.
 package registry
 
 import (
 	"encoding/json"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
 
 // Datatypes are the ranges a data property may have.
 var Datatypes = []string{"string", "number", "integer", "date", "money", "enum", "boolean"}
 
-// ClassDef is one class. The JSON field order is the Python dataclass's, so to_dict output matches.
+// ClassDef is one class. Stored versions and exports keep this order of the fields.
 type ClassDef struct {
 	ID           string   `json:"id"`
 	Label        string   `json:"label"`
@@ -114,7 +115,7 @@ func (p *PropertyDef) clone() *PropertyDef {
 	return &out
 }
 
-// normalize replaces nil lists by empty ones, as the Python defaults are.
+// normalize replaces nil lists by empty ones.
 func (c *ClassDef) normalize() {
 	c.Aliases, c.DisjointWith, c.Examples = cloneStrings(c.Aliases), cloneStrings(c.DisjointWith),
 		cloneStrings(c.Examples)
@@ -126,7 +127,7 @@ func (c *ClassDef) normalize() {
 	}
 }
 
-// normalize replaces nil lists by empty ones and fills the Python defaults.
+// normalize replaces nil lists by empty ones and fills the defaults.
 func (p *PropertyDef) normalize() {
 	p.Aliases, p.EnumValues = cloneStrings(p.Aliases), cloneStrings(p.EnumValues)
 	if p.Status == "" {
@@ -154,21 +155,8 @@ func clonePtr(p *string) *string {
 	return &v
 }
 
-// sp makes an optional string.
-func sp(s string) *string {
-	return &s
-}
-
-// deref reads an optional string, empty when unset.
-func deref(p *string) string {
-	if p == nil {
-		return ""
-	}
-	return *p
-}
-
-// Ontology is one version of the TBox. Classes and properties keep their insertion order, as Python dicts do, so
-// every iteration (and so every id drawn while writing versions) matches the Python port.
+// Ontology is one version of the TBox. Classes and properties keep their insertion order, so that every reading of the
+// same log gives the same result.
 type Ontology struct {
 	Classes    map[string]*ClassDef
 	Properties map[string]*PropertyDef
@@ -340,7 +328,7 @@ func (o *Ontology) Resolve(id string) string {
 	for id != "" && !seen[id] {
 		seen[id] = true
 		el := o.Get(id)
-		if el == nil || deref(*el.common().MergedInto) == "" {
+		if el == nil || basic.Deref(*el.common().MergedInto) == "" {
 			return id
 		}
 		id = *(*el.common().MergedInto)
@@ -353,7 +341,7 @@ func (o *Ontology) Ancestors(id string) []string {
 	out := []string{}
 	seen := map[string]bool{id: true}
 	cur := o.Classes[id]
-	for cur != nil && deref(cur.Parent) != "" && !seen[*cur.Parent] {
+	for cur != nil && basic.Deref(cur.Parent) != "" && !seen[*cur.Parent] {
 		out = append(out, *cur.Parent)
 		seen[*cur.Parent] = true
 		cur = o.Classes[*cur.Parent]
@@ -396,7 +384,7 @@ func (o *Ontology) IsA(id, ancestor string) bool {
 	if id == "" || ancestor == "" {
 		return false
 	}
-	return id == ancestor || contains(o.Ancestors(id), ancestor)
+	return id == ancestor || slices.Contains(o.Ancestors(id), ancestor)
 }
 
 // Depth is the number of ancestors of a class.
@@ -418,7 +406,7 @@ func (o *Ontology) LCA(ids []string) string {
 	for _, cand := range chains[0] {
 		all := true
 		for _, ch := range chains[1:] {
-			all = all && contains(ch, cand)
+			all = all && slices.Contains(ch, cand)
 		}
 		if all {
 			return cand
@@ -471,16 +459,6 @@ func anyNorm(xs []string, n string) bool {
 	return false
 }
 
-// contains tells whether a list holds a value.
-func contains(xs []string, v string) bool {
-	for _, x := range xs {
-		if x == v {
-			return true
-		}
-	}
-	return false
-}
-
 // Dict is to_dict: the version, the op sequence number and every element sorted by label.
 type Dict struct {
 	Version    string         `json:"version"`
@@ -489,7 +467,7 @@ type Dict struct {
 	Properties []*PropertyDef `json:"properties"`
 }
 
-// ToDict returns the ontology as the Python to_dict shapes it.
+// ToDict returns the ontology as the REST API shows it.
 func (o *Ontology) ToDict() Dict {
 	cs := o.ClassList()
 	ps := o.PropertyList()
@@ -537,7 +515,7 @@ func asMap(el any) map[string]any {
 	return m
 }
 
-// classFields and propertyFields are the dataclass field orders.
+// classFields and propertyFields are the orders of the fields.
 var (
 	classFields = []string{"id", "label", "definition", "aliases", "parent", "status", "origin", "locked",
 		"disjoint_with", "key", "examples", "merged_into", "valid_from", "valid_to"}

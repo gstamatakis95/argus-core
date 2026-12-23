@@ -14,8 +14,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pyrand"
+	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 )
 
 // auditWorkers is how many facts are judged at a time.
@@ -89,7 +90,7 @@ func wrongPair(pairs []PairGold, p Pred) bool {
 			continue
 		}
 		found = true
-		if setOf(g.R)[p.P] {
+		if basic.SetOf(g.R)[p.P] {
 			return false
 		}
 	}
@@ -139,9 +140,9 @@ func (a *auditSet) samples(r *recorded, seed int) (wrong, all []docPred, err err
 			}
 		}
 	}
-	rng := pyrand.New(uint64(seed))
-	pyrand.Shuffle(rng, wrong)
-	pyrand.Shuffle(rng, all)
+	rng := seeded.New(uint64(seed))
+	seeded.Shuffle(rng, wrong)
+	seeded.Shuffle(rng, all)
 	return wrong, all, nil
 }
 

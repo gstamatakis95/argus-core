@@ -8,10 +8,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
+	"slices"
 	"sort"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
@@ -75,12 +76,12 @@ func PickExamples(payloads []map[string]any, n int) []map[string]any {
 		k := fmt.Sprint(firstSet(p, "property", "label"))
 		by[k] = append(by[k], p)
 	}
-	keys := sortedKeys(by)
+	keys := basic.SortedKeys(by)
 	sort.SliceStable(keys, func(i, j int) bool { return len(by[keys[i]]) > len(by[keys[j]]) })
 	lanes := make([][]map[string]any, len(keys))
 	for i, k := range keys {
-		for j := len(by[k]) - 1; j >= 0; j-- {
-			lanes[i] = append(lanes[i], by[k][j])
+		for _, v := range slices.Backward(by[k]) {
+			lanes[i] = append(lanes[i], v)
 		}
 	}
 	var out []map[string]any
@@ -165,7 +166,7 @@ func lexiconOf(dxs []*DocExtraction) []string {
 		}
 	}
 	var out []string
-	for _, k := range sortedKeys(inst) {
+	for _, k := range basic.SortedKeys(inst) {
 		if len(inst[k]) >= 2 {
 			out = append(out, k)
 		}
@@ -411,7 +412,7 @@ func (d *Discovery) record(ctx context.Context, o *registry.Ontology, good []pro
 			ev[j] = e
 		}
 		rows[i] = store.Row{"changeset_id": cs, "idx": i, "op": it.op, "status": "proposed",
-			"confidence": pyRound(it.confidence, 3), "support": it.support, "evidence": ev}
+			"confidence": basic.Round(it.confidence, 3), "support": it.support, "evidence": ev}
 	}
 	return cs, st.InsertMany(ctx, registry.ChangeOps, rows)
 }
@@ -466,10 +467,4 @@ func nullable(s string) any {
 		return nil
 	}
 	return s
-}
-
-// pyRound rounds half to even at a number of decimals, as Python's round does for the values seen here.
-func pyRound(x float64, n int) float64 {
-	p := math.Pow(10, float64(n))
-	return math.RoundToEven(x*p) / p
 }

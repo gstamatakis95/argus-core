@@ -6,6 +6,8 @@ package rest
 import (
 	"regexp"
 	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 )
 
 // labeler names an id.
@@ -63,7 +65,7 @@ func fillTemplate(tpl string, op map[string]any, t string, lab labeler) string {
 
 // describeOp is the sentence of one op.
 func describeOp(op map[string]any, lab labeler) string {
-	k := str(op["op"])
+	k := loose.String(op["op"])
 	t := lab(firstOf(op, "target", "id", "source"))
 	if f, ok := describers[k]; ok {
 		return f(op, t, lab)
@@ -88,9 +90,9 @@ func firstOf(op map[string]any, keys ...string) any {
 	return nil
 }
 
-// g reads a field as Python's f-string would show it.
+// g reads a field as a person reads it.
 func g(op map[string]any, k string) string {
-	return pyStr(op[k])
+	return loose.Show(op[k])
 }
 
 // describeAddClass words add_class.
@@ -125,7 +127,7 @@ func describeSplit(op map[string]any, _ string, lab labeler) string {
 	into, _ := op["into"].([]any)
 	for _, p := range into {
 		m, _ := p.(map[string]any)
-		parts = append(parts, "“"+pyStr(m["label"])+"”")
+		parts = append(parts, "“"+loose.Show(m["label"])+"”")
 	}
 	return "Split “" + lab(op["source"]) + "” into " + strings.Join(parts, ", ")
 }
@@ -152,5 +154,5 @@ func describeRetract(op map[string]any, _ string, _ labeler) string {
 	if r == nil || r == "other" {
 		return "Rejected a fact"
 	}
-	return "Rejected a fact (" + strings.ReplaceAll(pyStr(r), "_", " ") + ")"
+	return "Rejected a fact (" + strings.ReplaceAll(loose.Show(r), "_", " ") + ")"
 }

@@ -6,10 +6,12 @@ package review
 
 import (
 	"context"
+	"maps"
 	"reflect"
 	"sort"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -127,12 +129,8 @@ func (c *csReview) decide(ctx context.Context, row store.Row, d OpDecision, reje
 		return nil
 	case "edit":
 		edited := registry.Op{}
-		for k, v := range op {
-			edited[k] = v
-		}
-		for k, v := range d.Op {
-			edited[k] = v
-		}
+		maps.Copy(edited, op)
+		maps.Copy(edited, d.Op)
 		if err := c.rulesFromEdit(ctx, op, edited); err != nil {
 			return err
 		}
@@ -351,7 +349,7 @@ func (c *csReview) rulesFromEdit(ctx context.Context, before, after registry.Op)
 				after["aliases"] = append(append([]any{}, al...), strOf(before, "label"))
 			}
 		}
-		if !reflect.DeepEqual(before["parent"], after["parent"]) && truthy(after["parent"]) {
+		if !reflect.DeepEqual(before["parent"], after["parent"]) && loose.Present(after["parent"]) {
 			if par := c.onto.Get(strOf(after, "parent")); par != nil {
 				par := labelOf(c.onto, strOf(after, "parent"))
 				if err := c.forceParent(ctx, strOf(after, "label"), par); err != nil {
@@ -419,9 +417,7 @@ func editOps(ctx context.Context, before, after registry.Op) []registry.Op {
 	}
 	if k == "add_property" && orDefault(after, "kind", before["kind"]) != before["kind"] {
 		n := registry.Op{}
-		for key, v := range after {
-			n[key] = v
-		}
+		maps.Copy(n, after)
 		n["id"] = textutil.NewIDIn(ctx, "prp")
 		return []registry.Op{{"op": "deprecate", "target": t}, n}
 	}
@@ -483,9 +479,7 @@ func undoOps(op registry.Op, inverse map[string]any, o *registry.Ontology, merge
 		return []registry.Op{{"op": "remove_alias", "target": op["target"], "alias": op["alias"]}}
 	case "set_disjoint":
 		n := registry.Op{}
-		for key, v := range op {
-			n[key] = v
-		}
+		maps.Copy(n, op)
 		n["value"] = false
 		return []registry.Op{n}
 	}

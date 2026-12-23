@@ -1,5 +1,5 @@
-// Operations: the typed, invertible changes folded into an ontology version (apply_op and its helpers). An op is a
-// JSON object exactly as Python stores it in the op log, so logs written by either port replay in the other.
+// Operations: the typed, invertible changes folded into an ontology version. An op is the JSON object that the op log
+// stores.
 
 package registry
 
@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
-	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
 
@@ -34,7 +36,7 @@ type OpError struct {
 	Msg  string
 }
 
-// Error formats the error as Python's str(OpError).
+// Error is the message, after the code.
 func (e *OpError) Error() string { return e.Code + ": " + e.Msg }
 
 // opErr makes an OpError.
@@ -42,11 +44,11 @@ func opErr(code, format string, args ...any) error {
 	return &OpError{Code: code, Msg: fmt.Sprintf(format, args...)}
 }
 
-// KeyError is a missing required field or unknown version, as Python's KeyError.
+// KeyError is a missing required field or an unknown version.
 type KeyError struct{ Key string }
 
-// Error formats the key as Python's str(KeyError) does.
-func (e *KeyError) Error() string { return pyRepr(e.Key) }
+// Error is the key in quotes.
+func (e *KeyError) Error() string { return loose.Quote(e.Key) }
 
 // errShared is a mistake in the caller: applying an op to an ontology that others are reading.
 var errShared = errors.New("this ontology is shared with other readers: apply ops to a Copy")
@@ -91,7 +93,7 @@ func optStr(op Op, k string) *string {
 	return &s
 }
 
-// truthy is Python truthiness of a field.
+// truthy tells whether a field says something.
 func truthy(op Op, k string) bool {
 	switch v := op[k].(type) {
 	case nil:
@@ -151,7 +153,7 @@ func Touched(op Op) []string {
 	k := Kind(op)
 	if (k == "add_property" || k == "set_domain_range") && strOr(op, "kind", "object") == "object" {
 		s, ok := op["range"].(string)
-		if ok && (k == "add_property" || !contains(Datatypes, s)) {
+		if ok && (k == "add_property" || !slices.Contains(Datatypes, s)) {
 			out = append(out, s)
 		}
 	}
@@ -211,7 +213,7 @@ func (o *Ontology) needEl(id any, kind string, active bool) (Element, error) {
 		}
 	}
 	if el == nil {
-		return nil, opErr("missing", "unknown %s %s", kind, reprAny(id))
+		return nil, opErr("missing", "unknown %s %s", kind, literal(id))
 	}
 	if st := *el.common().Status; active && st != "accepted" {
 		return nil, opErr("inactive", "%s is %s", s, st)
@@ -240,7 +242,7 @@ func (o *Ontology) needProperty(id any) (*PropertyDef, error) {
 // dupLabel refuses a class label an active class already has.
 func (o *Ontology) dupLabel(label, skip string) error {
 	if c := o.classLabelled(label, skip); c != nil {
-		return opErr("duplicate", "label %s already used by %s", pyRepr(label), c.ID)
+		return opErr("duplicate", "label %s already used by %s", loose.Quote(label), c.ID)
 	}
 	return nil
 }
@@ -373,7 +375,7 @@ func (o *Ontology) snapshot(op Op) []any {
 func (o *Ontology) usersOf(src string) []string {
 	var ids []string
 	for _, c := range o.ClassList() {
-		if deref(c.Parent) == src && c.Parent != nil || contains(c.DisjointWith, src) {
+		if basic.Deref(c.Parent) == src && c.Parent != nil || slices.Contains(c.DisjointWith, src) {
 			ids = append(ids, c.ID)
 		}
 	}
@@ -406,11 +408,11 @@ func (o *Ontology) disjointAcross(src, dst string) [][2]string {
 	above := append([]string{dst}, o.Ancestors(dst)...)
 	var out [][2]string
 	for _, c := range o.ClassList() {
-		if len(c.DisjointWith) == 0 || !contains(o.Ancestors(c.ID), src) {
+		if len(c.DisjointWith) == 0 || !slices.Contains(o.Ancestors(c.ID), src) {
 			continue
 		}
 		for _, d := range c.DisjointWith {
-			if contains(above, d) {
+			if slices.Contains(above, d) {
 				out = append(out, [2]string{c.ID, d})
 			}
 		}
@@ -524,7 +526,7 @@ func opAddProperty(o *Ontology, c *opCtx) error {
 	}
 	domain := str(c.op, "domain")
 	if o.hasProperty(label, pk, domain) {
-		return opErr("duplicate", "property %s already on %s", pyRepr(label), domain)
+		return opErr("duplicate", "property %s already on %s", loose.Quote(label), domain)
 	}
 	o.setProperty(&PropertyDef{ID: id, Kind: pk, Label: label, Domain: domain, Range: str(c.op, "range"),
 		Definition: strOr(c.op, "definition", ""), Aliases: strList(c.op, "aliases"),
@@ -546,8 +548,8 @@ func checkRange(o *Ontology, op Op, pk string) error {
 		return err
 	}
 	s, _ := rng.(string)
-	if !contains(Datatypes, s) {
-		return opErr("datatype", "unknown datatype %s", reprAny(rng))
+	if !slices.Contains(Datatypes, s) {
+		return opErr("datatype", "unknown datatype %s", literal(rng))
 	}
 	return nil
 }
@@ -568,7 +570,7 @@ func opRename(o *Ontology, c *opCtx) error {
 			return err
 		}
 	}
-	if textutil.NormLabel(*f.Label) != textutil.NormLabel(label) && !contains(*f.Aliases, *f.Label) {
+	if textutil.NormLabel(*f.Label) != textutil.NormLabel(label) && !slices.Contains(*f.Aliases, *f.Label) {
 		*f.Aliases = append(*f.Aliases, *f.Label)
 	}
 	*f.Label = label
@@ -646,7 +648,7 @@ func opSetParent(o *Ontology, c *opCtx) error {
 		if _, err := o.needClass(c.op["parent"]); err != nil {
 			return err
 		}
-		if par == el.ID || contains(o.Ancestors(par), el.ID) {
+		if par == el.ID || slices.Contains(o.Ancestors(par), el.ID) {
 			return opErr("cycle", "%s is %s or one of its descendants", par, el.ID)
 		}
 	}
@@ -673,7 +675,7 @@ func opMerge(o *Ontology, c *opCtx) error {
 			*df.Aliases = append(*df.Aliases, a)
 		}
 	}
-	*sf.Status, *sf.MergedInto = "deprecated", sp(*df.ID)
+	*sf.Status, *sf.MergedInto = "deprecated", new(*df.ID)
 	if s, ok := src.(*ClassDef); ok {
 		o.mergeClass(s, dst.(*ClassDef))
 		return nil
@@ -686,7 +688,7 @@ func opMerge(o *Ontology, c *opCtx) error {
 func (o *Ontology) mergeProperty(src, dst *PropertyDef) {
 	for _, p := range o.PropertyList() {
 		if p.Inverse != nil && *p.Inverse == src.ID {
-			p.Inverse = sp(dst.ID)
+			p.Inverse = new(dst.ID)
 		}
 	}
 	for _, c := range o.ClassList() {
@@ -695,7 +697,7 @@ func (o *Ontology) mergeProperty(src, dst *PropertyDef) {
 		}
 		c.Key = nil
 		if dst.Kind == "data" {
-			c.Key = sp(dst.ID)
+			c.Key = new(dst.ID)
 		}
 	}
 }
@@ -703,14 +705,14 @@ func (o *Ontology) mergeProperty(src, dst *PropertyDef) {
 // mergeClass moves children, disjointness, domains and ranges from src to dst.
 func (o *Ontology) mergeClass(src, dst *ClassDef) {
 	pairs := o.disjointAcross(src.ID, dst.ID)
-	if contains(o.Ancestors(dst.ID), src.ID) {
+	if slices.Contains(o.Ancestors(dst.ID), src.ID) {
 		dst.Parent = clonePtr(src.Parent)
 	}
 	for _, c := range o.ClassList() {
 		if c.Parent != nil && *c.Parent == src.ID && c.ID != dst.ID {
-			c.Parent = sp(dst.ID)
+			c.Parent = new(dst.ID)
 		}
-		if contains(c.DisjointWith, src.ID) {
+		if slices.Contains(c.DisjointWith, src.ID) {
 			c.DisjointWith = without(c.DisjointWith, src.ID)
 			if c.ID != dst.ID {
 				o.setDisjoint(c, dst)
@@ -766,7 +768,7 @@ func opSplit(o *Ontology, c *opCtx) error {
 	first := str(parts[0].(map[string]any), "id")
 	for _, ch := range o.ClassList() {
 		if ch.Parent != nil && *ch.Parent == src.ID {
-			ch.Parent = sp(first)
+			ch.Parent = new(first)
 		}
 	}
 	return o.repointToParent(src)
@@ -790,7 +792,7 @@ func (o *Ontology) addPart(c *opCtx, src *ClassDef, part map[string]any, keep bo
 	}
 	parent := clonePtr(src.Parent)
 	if keep {
-		parent = sp(src.ID)
+		parent = new(src.ID)
 	}
 	o.setClass(&ClassDef{ID: id, Label: label, Definition: strOr(part, "definition", ""), Aliases: []string{},
 		Parent: parent, Status: "accepted", Origin: c.author, Locked: c.human, DisjointWith: []string{},
@@ -837,7 +839,7 @@ func opDeprecate(o *Ontology, c *opCtx) error {
 			}
 		}
 		if len(users) > 0 {
-			return opErr("in_use", "class %s is used by properties %s", cls.Label, reprList(users))
+			return opErr("in_use", "class %s is used by properties %s", cls.Label, loose.QuoteList(users))
 		}
 		for _, ch := range o.ClassList() {
 			if ch.Parent != nil && *ch.Parent == cls.ID {
@@ -848,7 +850,7 @@ func opDeprecate(o *Ontology, c *opCtx) error {
 	f := el.common()
 	*f.Status = "deprecated"
 	if truthy(c.op, "effective") {
-		*f.ValidTo = sp(str(c.op, "effective"))
+		*f.ValidTo = new(str(c.op, "effective"))
 	}
 	return nil
 }
@@ -860,7 +862,7 @@ func opSetValidity(o *Ontology, c *opCtx) error {
 		return err
 	}
 	f := el.common()
-	vf, vt := deref(*f.ValidFrom), deref(*f.ValidTo)
+	vf, vt := basic.Deref(*f.ValidFrom), basic.Deref(*f.ValidTo)
 	if _, ok := c.op["valid_from"]; ok {
 		vf = str(c.op, "valid_from")
 	}
@@ -1004,43 +1006,13 @@ func opUnlock(o *Ontology, c *opCtx) error {
 	return nil
 }
 
-// pyRepr renders a string as Python's repr does.
-func pyRepr(s string) string {
-	q := "'"
-	if strings.Contains(s, "'") && !strings.Contains(s, `"`) {
-		q = `"`
-	}
-	var b strings.Builder
-	b.WriteString(q)
-	for _, r := range s {
-		switch {
-		case r == '\\':
-			b.WriteString(`\\`)
-		case string(r) == q:
-			b.WriteString(`\` + q)
-		case r == '\n':
-			b.WriteString(`\n`)
-		case r == '\r':
-			b.WriteString(`\r`)
-		case r == '\t':
-			b.WriteString(`\t`)
-		case r < 0x20 || r == 0x7f:
-			fmt.Fprintf(&b, `\x%02x`, r)
-		default:
-			b.WriteRune(r)
-		}
-	}
-	b.WriteString(q)
-	return b.String()
-}
-
-// reprAny renders a JSON value as Python's repr does.
-func reprAny(v any) string {
+// literal writes a value of an op in a message.
+func literal(v any) string {
 	switch x := v.(type) {
 	case nil:
 		return "None"
 	case string:
-		return pyRepr(x)
+		return loose.Quote(x)
 	case bool:
 		if x {
 			return "True"
@@ -1053,18 +1025,4 @@ func reprAny(v any) string {
 		return fmt.Sprint(x)
 	}
 	return fmt.Sprint(v)
-}
-
-// reprList renders a list of strings as Python's repr does.
-func reprList(xs []string) string {
-	parts := make([]string, len(xs))
-	for i, x := range xs {
-		parts[i] = pyRepr(x)
-	}
-	return "[" + strings.Join(parts, ", ") + "]"
-}
-
-// asOpError reports whether err is an OpError and sets target.
-func asOpError(err error, target **OpError) bool {
-	return errors.As(err, target)
 }

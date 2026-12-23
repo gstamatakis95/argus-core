@@ -1,12 +1,13 @@
-// The HTTP side: one handler for every REST path, a middleware that binds each request to its scope (the lab's
-// rule: default tenant, namespace from the argus_ns cookie, the x-argus-namespace header or ?ns=), its point in
-// time (valid_at, tx_at) and its settings overrides (the Argus-Settings header or a `settings` field in the JSON
-// body), and the error shapes of the FastAPI app ({"detail": ...}).
+// The HTTP side: one handler for every REST path, a middleware that binds each request to its scope (the lab's rule:
+// default tenant, namespace from the argus_ns cookie, the x-argus-namespace header or ?ns=), its point in time
+// (valid_at, tx_at) and its settings overrides (the Argus-Settings header or a `settings` field in the JSON body), and
+// the shape of an error ({"detail": ...}).
 
 package rest
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -117,8 +118,7 @@ func (g *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // refuse answers a request that cannot be served as asked: with the error's own status, else 400.
 func refuse(w http.ResponseWriter, err error) {
 	code := http.StatusBadRequest
-	var he *httpError
-	if errors.As(err, &he) {
+	if he, ok := errors.AsType[*httpError](err); ok {
 		code = he.status
 	}
 	writeJSON(w, code, detail(err.Error()))
@@ -257,7 +257,7 @@ func status(code int, format string, args ...any) error {
 	return &httpError{status: code, msg: fmt.Sprintf(format, args...)}
 }
 
-// detail is the FastAPI error body.
+// detail is the body of an error.
 func detail(msg string) map[string]any {
 	return map[string]any{"detail": msg}
 }
@@ -273,7 +273,7 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	_, _ = w.Write(b)
 }
 
-// marshal encodes without HTML escaping, as Python's json does.
+// marshal encodes without HTML escaping.
 func marshal(v any) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -329,7 +329,7 @@ func (c *call) qint(name string, def int) (int, error) {
 	return n, nil
 }
 
-// qbool reads a boolean query parameter the way FastAPI does.
+// qbool reads a boolean query parameter, written in any of the usual ways.
 func (c *call) qbool(name string, def bool) bool {
 	switch strings.ToLower(c.q(name, "")) {
 	case "1", "true", "yes", "on":
@@ -351,7 +351,7 @@ func actorOf(r *http.Request) string {
 
 // actor is the person the request acts for: the team member the gate found, else the one it names, else reviewer.
 func (c *call) actor() string {
-	return orDefault(c.member(), orDefault(actorOf(c.r), "reviewer"))
+	return cmp.Or(c.member(), cmp.Or(actorOf(c.r), "reviewer"))
 }
 
 // memberKey is the context key of the name of the team member who acts.
@@ -430,7 +430,7 @@ func writeAnswer(w http.ResponseWriter, v any) {
 	_, _ = io.WriteString(w, raw.Body)
 }
 
-// writeError maps a domain error to the FastAPI status and detail.
+// writeError maps a domain error to its status and detail.
 func writeError(w http.ResponseWriter, err error) {
 	code, msg := classify(err)
 	if code >= 500 {

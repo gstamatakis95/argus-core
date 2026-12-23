@@ -6,6 +6,8 @@ package jq
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -98,7 +100,7 @@ func comparable(l, r *Type) error {
 		return nil
 	}
 	for _, w := range l.Words {
-		if contains(r.Words, w) {
+		if slices.Contains(r.Words, w) {
 			return nil
 		}
 	}
@@ -106,16 +108,6 @@ func comparable(l, r *Type) error {
 		return unknownWord(l.Words[0], r.Words)
 	}
 	return unknownWord(r.Words[0], l.Words)
-}
-
-// contains tells whether a word is in a list.
-func contains(words []string, w string) bool {
-	for _, x := range words {
-		if x == w {
-			return true
-		}
-	}
-	return false
 }
 
 // unknownWord says that a word is none of those possible, with the closest one.
@@ -165,12 +157,8 @@ func added(l, r *Type) (*Type, error) {
 		return nil, fmt.Errorf("%s cannot be added to %s", r.Kind, l.Kind)
 	case l.Kind == Object:
 		out := &Type{Kind: Object, Open: l.Open || r.Open, Fields: map[string]*Type{}}
-		for k, t := range l.Fields {
-			out.Fields[k] = t
-		}
-		for k, t := range r.Fields {
-			out.Fields[k] = t
-		}
+		maps.Copy(out.Fields, l.Fields)
+		maps.Copy(out.Fields, r.Fields)
 		return out, nil
 	case l.Kind == Array:
 		return List(Union(l.Item, r.Item)), nil

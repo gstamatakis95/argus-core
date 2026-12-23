@@ -1,6 +1,6 @@
 // Model choice for every call: good defaults per step, which a deployment, a tenant, a request and a step override in
-// turn. A ModelSpec is merged field by field, so a request that sets only effort keeps the default model. The
-// built-in defaults are the ones the Python backend was tuned and evaluated with.
+// turn. A ModelSpec is merged field by field, so a request that sets only effort keeps the default model. The built-in
+// defaults are the ones the backend was tuned and evaluated with.
 
 package llmgateway
 
@@ -9,8 +9,6 @@ import (
 	"maps"
 	"strings"
 	"sync"
-
-	"google.golang.org/protobuf/proto"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
@@ -123,7 +121,7 @@ func merge(dst, src *commonv1.ModelSpec) {
 		dst.MaxTokens = src.GetMaxTokens()
 	}
 	if src.Temperature != nil {
-		dst.Temperature = proto.Float64(src.GetTemperature())
+		dst.Temperature = new(src.GetTemperature())
 	}
 	if src.GetThinkingBudgetTokens() > 0 {
 		dst.ThinkingBudgetTokens = src.GetThinkingBudgetTokens()

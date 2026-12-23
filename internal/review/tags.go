@@ -6,9 +6,11 @@ package review
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -65,12 +67,7 @@ func (r *Review) tagEntity(ctx context.Context, id, tag, reviewer string) error 
 
 // validTag tells whether a tag is one of the four.
 func validTag(tag string) bool {
-	for _, t := range TagNames {
-		if t == tag {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(TagNames, tag)
 }
 
 // tagFact tags a fact and settles its open review items.
@@ -256,7 +253,7 @@ func sigLabel(o *registry.Ontology, x any) string {
 	if x == nil || s == "" && isStr {
 		return ""
 	}
-	return textutil.NormLabel(pyStrOf(x))
+	return textutil.NormLabel(predicateText(x))
 }
 
 // OpSignature is the label-based identity of a proposed op, stable across runs (ids of new elements are not).
@@ -285,7 +282,7 @@ func OpSignature(op registry.Op, o *registry.Ontology) string {
 	default:
 		parts := []string{}
 		for _, f := range []string{"target", "source", "property"} {
-			if truthy(op[f]) {
+			if loose.Present(op[f]) {
 				parts = append(parts, lab(op[f]))
 			}
 		}

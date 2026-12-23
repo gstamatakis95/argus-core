@@ -3,11 +3,13 @@
 package alerts
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"sort"
 
@@ -121,7 +123,7 @@ func (l *look) watchWhy(w store.Row, ev *event, path []string, ent store.Row) (m
 		true
 }
 
-// nameOr is an entity's name, "None" when there is no entity (as Python writes it).
+// nameOr is an entity's name, "None" when there is no entity.
 func nameOr(e store.Row) string {
 	if e == nil {
 		return "None"
@@ -130,7 +132,7 @@ func nameOr(e store.Row) string {
 }
 
 // audience is who hears about an event and why.
-func (a *Alerts) audience(ctx context.Context, ev *event, l *look) ([]hearer, error) {
+func (a *Alerts) audience(ev *event, l *look) []hearer {
 	r := &reasons{why: map[string][]map[string]any{}}
 	ent := l.ents[ev.EntityID]
 	path := l.classPath(store.Str(ent, "class_id"))
@@ -161,7 +163,7 @@ func (a *Alerts) audience(ctx context.Context, ev *event, l *look) ([]hearer, er
 			out = append(out, hearer{member: m, why: why})
 		}
 	}
-	return out, nil
+	return out
 }
 
 // reviewers adds who confirmed or edited the fact, who has it or its entity assigned and the class owner.
@@ -232,11 +234,7 @@ func (a *Alerts) deliver(ctx context.Context, events []*event, l *look) (map[str
 	}
 	var work []todo
 	for _, ev := range events {
-		hs, err := a.audience(ctx, ev, l)
-		if err != nil {
-			return nil, err
-		}
-		for _, h := range hs {
+		for _, h := range a.audience(ev, l) {
 			work = append(work, todo{ev, h})
 		}
 	}
@@ -293,9 +291,7 @@ func (a *Alerts) raised(ctx context.Context, events []*event) (map[string]bool, 
 func (a *Alerts) raise(ctx context.Context, ev *event, h hearer) (bool, error) {
 	aid, nid := textutil.NewID("alr"), textutil.NewID("not")
 	payload := map[string]any{}
-	for k, v := range ev.Payload {
-		payload[k] = v
-	}
+	maps.Copy(payload, ev.Payload)
 	payload["by"] = nullable(ev.By)
 	why := make([]any, len(h.why))
 	for i, w := range h.why {
@@ -310,7 +306,7 @@ func (a *Alerts) raise(ctx context.Context, ev *event, h hearer) (bool, error) {
 			return err
 		}
 		_, err := a.team.Notify(ctx, Notification{ID: nid, Member: h.member, Kind: "alert", Text: ev.Title,
-			Link: "#/alerts/" + aid, Actor: firstNonEmpty(ev.By, "Change alerts")})
+			Link: "#/alerts/" + aid, Actor: cmp.Or(ev.By, "Change alerts")})
 		return err
 	})
 	if errors.Is(err, db.ErrDuplicate) {
@@ -442,7 +438,7 @@ func (a *Alerts) scan(ctx context.Context, l *look, o ScanOptions) (ScanResult, 
 
 // found collects the events of a scan, and how far it read the log.
 func (a *Alerts) found(ctx context.Context, l *look, o ScanOptions) ([]*event, progress, error) {
-	events, err := a.expiries(ctx, l, firstNonEmpty(o.Today, a.sh.clock()))
+	events, err := a.expiries(ctx, l, cmp.Or(o.Today, a.sh.clock()))
 	if err != nil {
 		return nil, progress{}, err
 	}

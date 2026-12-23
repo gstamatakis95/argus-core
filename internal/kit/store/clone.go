@@ -11,6 +11,7 @@ package store
 import (
 	"context"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -53,7 +54,7 @@ func (s *Store) CloneFrom(ctx context.Context, src scope.Scope, o CloneOptions) 
 	if err != nil {
 		return n, err
 	}
-	for _, name := range sortedKeys(s.tables) {
+	for _, name := range basic.SortedKeys(s.tables) {
 		if err := s.cloneTable(ctx, from, s.tables[name], o); err != nil {
 			return n, err
 		}
@@ -67,7 +68,7 @@ func (s *Store) CloneFrom(ctx context.Context, src scope.Scope, o CloneOptions) 
 func (s *Store) Clear(ctx context.Context) error {
 	return s.InTx(ctx, func(ctx context.Context) error {
 		return s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
-			for _, name := range sortedKeys(s.tables) {
+			for _, name := range basic.SortedKeys(s.tables) {
 				if _, err := tx.Delete(ctx, s.tables[name].Spec(), nil); err != nil {
 					return err
 				}
@@ -148,7 +149,7 @@ func (s *Store) cloneLog(ctx context.Context, from *Store, o CloneOptions) (int,
 			keep = append(keep, v)
 			s.textOf(v, text)
 		}
-		if err := s.cloneText(ctx, from, sortedKeys(text)); err != nil {
+		if err := s.cloneText(ctx, from, basic.SortedKeys(text)); err != nil {
 			return err
 		}
 		n += len(keep)

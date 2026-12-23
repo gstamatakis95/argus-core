@@ -1,5 +1,5 @@
 // Export parity: the OWL and SHACL graphs equal, triple for triple, the ones rdflib made from the same ontology,
-// and the JSON Schema, LinkML and JSON exports equal Python's byte for byte.
+// and the JSON Schema, LinkML and JSON exports equal the first version's byte for byte.
 
 package registry
 
@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
 )
 
-// exportOntology folds the ops the Python exports were made from.
+// exportOntology folds the ops the first version's exports were made from.
 func exportOntology(t *testing.T) *Ontology {
 	t.Helper()
 	var d struct {
@@ -63,12 +63,12 @@ func TestGraphExportsMatchRDFLib(t *testing.T) {
 	sameGraph(t, "export_shacl.nt", ToSHACL(o))
 }
 
-// TestTextExportsMatchPython compares JSON Schema, LinkML and JSON byte for byte.
-func TestTextExportsMatchPython(t *testing.T) {
+// TestTextExportsMatchTheRecording compares JSON Schema, LinkML and JSON byte for byte.
+func TestTextExportsMatchTheRecording(t *testing.T) {
 	o := exportOntology(t)
 	for format, file := range map[string]string{"jsonschema": "export_jsonschema.json",
 		"linkml": "export_linkml.yaml", "json": "export_ontology.json"} {
-		got, _, err := Export(context.Background(), o, format, ExportOptions{})
+		got, err := Export(context.Background(), o, format, ExportOptions{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -76,11 +76,11 @@ func TestTextExportsMatchPython(t *testing.T) {
 			t.Errorf("%s differs\n got:\n%s\nwant:\n%s", format, got, want)
 		}
 	}
-	if _, _, err := Export(context.Background(), o, "sssom", ExportOptions{}); err == nil ||
+	if _, err := Export(context.Background(), o, "sssom", ExportOptions{}); err == nil ||
 		err.Error() != "format sssom needs the database, not only an ontology version" {
 		t.Errorf("sssom without the database: %v", err)
 	}
-	if _, _, err := Export(context.Background(), o, "nope", ExportOptions{}); err == nil {
+	if _, err := Export(context.Background(), o, "nope", ExportOptions{}); err == nil {
 		t.Error("unknown format accepted")
 	}
 }
