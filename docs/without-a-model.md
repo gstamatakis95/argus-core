@@ -27,7 +27,7 @@ If the settings ask for a model and none is set up, nothing fails. The rules run
 - **Meaning.** Search still forgives typos, endings and accents. It does not know that "invoice" and "bill" are the same, unless the ontology lists them as synonyms.
 - **Style.** Answers and summaries use fixed sentences. Their facts and quotes are the same.
 - **Two actions of [automations](automations.md).** `ask-model` and `investigate` need a model. Without one they stop with "No model is switched on here".
-- **Free text in [answer tests](answer-tests.md).** An expected answer in your own words needs a model to compare it. Facts, gaps and queries are checked without one.
+- **Free text in [answer tests](answer-tests.md).** An expected answer in your own words needs a model to compare it. Without one it is marked as not graded. Facts, gaps and queries are checked without one.
 
 Everything else never uses a model: the reasoner, time, review, alerts, history, undo and exports.
 
