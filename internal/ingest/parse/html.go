@@ -184,7 +184,7 @@ func (n *hnode) textOf(l *limits) string {
 			parts = append(parts, s)
 		}
 	}
-	out := strings.Join(fields(strings.Join(parts, " ")), " ")
+	out := squash(strings.Join(parts, " "))
 	l.wrote(len(out) + len(parts))
 	return out
 }
@@ -236,7 +236,7 @@ func (s *storage) walk(n *hnode) {
 	for _, c := range n.children {
 		if c.kind != elemNode {
 			if strip(c.data) != "" && textParents[n.name] {
-				s.body.add(strings.Join(fields(c.data), " "), "\n")
+				s.body.add(squash(c.data), "\n")
 			}
 			continue
 		}

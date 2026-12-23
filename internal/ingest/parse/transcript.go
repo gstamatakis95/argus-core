@@ -81,7 +81,7 @@ func buildTranscript(l *limits, ref, title string, turns []turn, meta map[string
 	for _, t := range turns {
 		text := ""
 		if t.Text != nil {
-			text = strings.Join(fields(loose.Show(t.Text)), " ")
+			text = squash(loose.Show(t.Text))
 		}
 		if text == "" {
 			continue

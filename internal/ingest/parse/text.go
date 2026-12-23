@@ -76,8 +76,17 @@ func lstrip(s string) string {
 }
 
 // squash collapses every run of whitespace (no-break spaces included) to one space and trims the ends.
+// It writes word by word: a list of the words of a long text takes many times the memory of the text.
 func squash(s string) string {
-	return strings.Join(fields(strings.ReplaceAll(s, "\u00a0", " ")), " ")
+	var b strings.Builder
+	b.Grow(len(s))
+	for word := range strings.FieldsFuncSeq(s, isSpace) {
+		if b.Len() > 0 {
+			b.WriteByte(' ')
+		}
+		b.WriteString(word)
+	}
+	return b.String()
 }
 
 // splitLines splits a text at every kind of line break Unicode has, and leaves the breaks out.
