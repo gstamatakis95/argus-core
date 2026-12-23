@@ -79,3 +79,19 @@ func TestUnknownParameterFailsTheRun(t *testing.T) {
 		t.Fatalf("run %v", r)
 	}
 }
+
+// TestServiceRunsTheProfileDiscovery runs the profile discovery the way a person picks it, without a model.
+func TestServiceRunsTheProfileDiscovery(t *testing.T) {
+	s, fx := openService(t)
+	ctx, err := kset.WithAlgorithms(context.Background(), algo.Choices{"discovery": {Name: "profile"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.StartDiscovery(ctx, connect.NewRequest(&extractionv1.StartDiscoveryRequest{DocumentIds: fx.Train}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Msg.GetState() != "done" || d.Msg.GetStatementsProposed() < 30 {
+		t.Fatalf("discovery %v", d.Msg)
+	}
+}

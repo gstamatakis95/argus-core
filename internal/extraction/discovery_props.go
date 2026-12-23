@@ -375,6 +375,7 @@ func (d *Discovery) properties(ctx context.Context, o *registry.Ontology) {
 		if c.kind == "object" && c.sigO.size() > 0 {
 			c.rng = d.lca(c.sigO)
 		}
+		d.bindSplit(c, o)
 		if d.supported(c) || c.bound != "" {
 			strong = append(strong, c)
 		} else {

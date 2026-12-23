@@ -1,0 +1,118 @@
+{
+ "backend": "heuristic-v1",
+ "benchmark": "scope",
+ "code": "1974f37ebf64",
+ "failures": [],
+ "headline": {
+  "GIDS_f1": 1,
+  "GIDS_facts_fit": 1,
+  "conll04_f1": 1,
+  "conll04_facts_fit": 1,
+  "facts_fit": 0.9339,
+  "instructIE_en_f1": 0.8741,
+  "instructIE_en_facts_fit": 0.8018,
+  "relation_f1": 0.958
+ },
+ "license": "Apache 2.0 (benchmark), its sources state none: research use only",
+ "scores": {
+  "GIDS": {
+   "facts_fit": 1,
+   "gold": 4,
+   "missed": null,
+   "relations": {
+    "f1": 1,
+    "n_gold": 4,
+    "n_pred": 4,
+    "p": 1,
+    "r": 1,
+    "tp": 4
+   },
+   "texts": 400,
+   "words": {
+    "f1": 0,
+    "n_gold": 0,
+    "n_pred": 0,
+    "p": 0,
+    "r": 0,
+    "tp": 0
+   },
+   "wrong": null
+  },
+  "conll04": {
+   "facts_fit": 1,
+   "gold": 5,
+   "missed": null,
+   "relations": {
+    "f1": 1,
+    "n_gold": 5,
+    "n_pred": 5,
+    "p": 1,
+    "r": 1,
+    "tp": 5
+   },
+   "texts": 400,
+   "words": {
+    "f1": 0,
+    "n_gold": 0,
+    "n_pred": 0,
+    "p": 0,
+    "r": 0,
+    "tp": 0
+   },
+   "wrong": null
+  },
+  "instructIE_en": {
+   "facts_fit": 0.8018,
+   "gold": 74,
+   "missed": [
+    "architectural structure | alternativ nam | architectural structure",
+    "architectural structure | locat in | geographic region",
+    "astronomical object type | alternativ nam | astronomical object type",
+    "event | alternativ nam | event",
+    "event | organizer | organization",
+    "geographic region | alternativ nam | geographic region",
+    "human | alternativ nam | human",
+    "medicine | alternativ nam | medicine",
+    "organism | alternativ nam | organism",
+    "organization | alternativ nam | organization",
+    "organization | locat in | geographic region",
+    "product | discoverer or inventor | organization",
+    "transport | length | measure",
+    "transport | locat in | geographic region",
+    "transport | pas | geographic region"
+   ],
+   "relations": {
+    "f1": 0.8741,
+    "n_gold": 74,
+    "n_pred": 61,
+    "p": 0.9672,
+    "r": 0.7973,
+    "tp": 59
+   },
+   "texts": 400,
+   "words": {
+    "f1": 0,
+    "n_gold": 0,
+    "n_pred": 0,
+    "p": 0,
+    "r": 0,
+    "tp": 0
+   },
+   "wrong": [
+    "architectural structure | named after | text",
+    "event | organizer | geographic region"
+   ]
+  }
+ },
+ "seconds": 0.8,
+ "seed": 13,
+ "setting": "facts_given",
+ "split": "dev",
+ "usage": {
+  "cache_hits": 0,
+  "calls": 0,
+  "cost_usd": 0,
+  "input_tokens": 0,
+  "output_tokens": 0
+ }
+}

@@ -81,12 +81,10 @@ func TestAnEditThatClashesWithAPlanGoesToReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := DefaultParams()
-	p.AutoApply = true
 	rv := knowledge.NewMemReview()
 	ops := []proposed{{op: registry.Op{"op": "add_class", "id": "c2", "label": "patron"}, confidence: 0.9},
 		{op: registry.Op{"op": "add_class", "id": "c3", "label": "harbour"}, confidence: 0.9}}
-	res, err := newDiscovery(nil, reg, rv, NewHeuristic(), p).propose(ctx, o, ops, nil, "", "agent")
+	res, err := (&proposer{reg: reg, review: rv, autoApply: true}).propose(ctx, o, ops, proposal{author: "agent"})
 	if err != nil || fmt.Sprint(res.Stats["applied"]) != "1" {
 		t.Fatalf("applied %v: %v", res, err)
 	}

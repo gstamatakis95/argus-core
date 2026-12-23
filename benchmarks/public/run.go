@@ -51,6 +51,9 @@ var Benchmarks = []*Benchmark{
 		DefaultN: map[string]int{"dev": 25, "test": 25}, License: SGDLicense, run: runSGD},
 	{Name: "llms4ol", Task: "taxonomy discovery", Settings: []string{"types_given"},
 		DefaultN: map[string]int{"dev": -1, "test": -1}, License: LLMs4OLLicense, run: runLLMs4OL},
+	{Name: "scope", Task: "ontology from texts with typed relations",
+		Settings: []string{"facts_given", "facts_mixed", "patterns"},
+		DefaultN: map[string]int{"dev": 400, "test": 400}, License: SCOPELicense, run: runSCOPE},
 }
 
 // Find is a benchmark by name.

@@ -55,8 +55,24 @@ func (d *Discovery) candidates(existing map[string]string) strset {
 	return cand
 }
 
+// wordGroups is the grouping of the candidate type words while it is being made. existing maps the words of the classes
+// that are there to their ids, and hinted holds the pairs that the sources say are a kind of one another.
+type wordGroups struct {
+	*groups[string]
+	d        *Discovery
+	cand     strset
+	existing map[string]string
+	hinted   map[[2]string]bool
+}
+
 // classes clusters the candidate type words into classes.
 func (d *Discovery) classes(ctx context.Context, o *registry.Ontology) {
+	d.groupWords(ctx, o).finish(ctx)
+}
+
+// groupWords groups the candidate type words by what the sources state, the instances they share, their wording and the
+// backend's consolidation.
+func (d *Discovery) groupWords(ctx context.Context, o *registry.Ontology) *wordGroups {
 	existing := map[string]string{}
 	for _, c := range o.ActiveClasses() {
 		for _, lab := range append([]string{c.Label}, c.Aliases...) {
@@ -78,12 +94,22 @@ func (d *Discovery) classes(ctx context.Context, o *registry.Ontology) {
 	d.containment(ctx, cand, g, hinted)
 	d.neighbours(ctx, cand, g)
 	d.canonUnions(cand, g, hinted)
-	for _, m := range d.must {
-		if cand[m[0]] && cand[m[1]] {
+	return &wordGroups{groups: g, d: d, cand: cand, existing: existing, hinted: hinted}
+}
+
+// membersOf lists the words grouped with one.
+func (g *wordGroups) membersOf(k string) []string {
+	return g.mem[g.root[k]].keys
+}
+
+// finish joins what the reviewers' rules say is one, and turns the groups into classes.
+func (g *wordGroups) finish(ctx context.Context) {
+	for _, m := range g.d.must {
+		if g.cand[m[0]] && g.cand[m[1]] {
 			g.union(m[0], m[1], false)
 		}
 	}
-	d.summarizeClasses(ctx, g, existing)
+	g.d.summarizeClasses(ctx, g.groups, g.existing)
 }
 
 // canonUnions joins the type words the backend's canonical pass grouped, unless a hint says one is a kind of

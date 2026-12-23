@@ -40,6 +40,7 @@ The first algorithm of each step is the standard one.
 | `reader` | `heuristic` | Reads text with patterns and word lists. Calls no model. | |
 | `reader` | `model` | Reads text with a language model, several times when `readings` is above 1. | `readings=3` `gleanings=1` `workers=8` `read_valid_time=true` |
 | `discovery` | `evidence` | Proposes a class or property once enough documents support it. With several readings the majority decides. | `min_docs=2` `min_instances=2` `min_pairs=3` `cover_share=0.8` `syn_containment=0.8` `pair_overlap=0.5` `functional_share=0.95` `embed_neighbours=0.7` `max_passes=3` `readings=0` (as many as the reader wants) |
+| `discovery` | `profile` | Groups words by the relations they take part in, then reads again with the draft ontology to catch what was missed. See [Two ways to find the ontology](#two-ways-to-find-the-ontology). | `min_docs=2` `min_instances=2` `min_pairs=3` `cover_share=0.8` `syn_containment=0.8` `pair_overlap=0.5` `functional_share=0.95` `embed_neighbours=0.7` `max_passes=3` `same_profile=0.7` `ask_profile=0.4` `shared_instances=0.2` `min_relations=2` `min_uses=3` `split_sides=true` `second_reading=true` |
 | `population` | `mapping` | Maps each fact to the closest class and property, scores it, and keeps it as committed or pending. | `commit_threshold=0.75` `audit_rate=0.02` `audit_rate_cold=0.25` `embed_map=0.8` `fuzzy_names=true` `use_rules=true` `temporal=true` `time_source=backend` |
 | `resolution` | `weighted` | Scores pairs of entities by their names, the facts and the company they share. Merges the strong ones and suggests the rest. | `merge_name=0.85` `merge_context=0.5` `suggest=0.55` `max_block=40` |
 | `contradiction` | `rules` | Looks for wording such as "moved from" or "no longer uses". Calls no model. | |
@@ -56,6 +57,37 @@ The first algorithm of each step is the standard one.
 | `reranker` | `service` | Asks a rerank service: the one at `ARGUS_RERANK_URL`, or the one the host plugs in. Without one, `words` runs. | `top=50` |
 
 The older settings still work. `ARGUS_BACKEND`, `ARGUS_CONTRADICTION` and `ARGUS_SUMMARIES` pick an algorithm when `algorithms` names none, and `ARGUS_RESOLUTION=suggest` or `off` holds whichever algorithm runs. With models off, or with none set up, the `model` algorithms give way to the standard ones. `ARGUS_RERANKER` and the setting `search.reranker` pick the reranker in the same way.
+
+## Two ways to find the ontology
+
+`evidence` is the standard. `profile` is an option to try next to it, with or without a model:
+
+```bash
+ARGUS_ALGORITHMS="discovery=profile" go run ./cmd/argus demo
+```
+
+<picture><source media="(max-width: 1199px)" srcset="diagrams/profile-phone.svg">
+<img src="diagrams/profile.svg" alt="Profile reads twice and decides from counts in between"></picture>
+
+It differs in three ways:
+
+- **Words that do the same are one class.** `evidence` joins two words when they name the same things. "Client" and "customer" often never name the same company, so `profile` compares what they do: which relations they take part in, and on which side. Two words that end alike, such as "auto policy" and "home policy", stay apart.
+- **One relation can connect different kinds.** Buildings and companies are both "located in" a region. `profile` makes one relation for each, where `evidence` keeps the most common one.
+- **The second reading knows the draft.** Once "office" is a class, "office: Graz" in a table is a link to an office and no longer a piece of text.
+
+Both hand their changes to the same code, so what a person locked or rejected is respected either way. Switching deletes nothing.
+
+With patterns only and no model, on texts not used for tuning, except where noted:
+
+| What is scored | `evidence` | `profile` |
+| --- | --- | --- |
+| Insurance: test questions the ontology can answer (floor 0.80) | 0.76 | 0.95 |
+| Insurance: relations with the right types, F1 | 0.77 | 0.86 |
+| Support calls: the same two | 0.81 and 0.90 | 0.81 and 0.90 |
+| Public texts, labelled facts given: facts that fit the ontology | 0.92 | 0.98 |
+| Public texts, with two words for each type: facts that fit | 0.31 | 0.87 |
+
+The insurance ontology is built from the training texts, which were also used for tuning. The two words for each type are ours, made to test this case. `profile` has not been scored with a model yet.
 
 ## Add your own
 

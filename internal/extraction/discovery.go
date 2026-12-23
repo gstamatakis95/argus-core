@@ -115,6 +115,7 @@ type Discovery struct {
 	droppedTypes strset
 	predCanon    map[string]predCanon
 	predSingle   map[string]bool
+	split        map[string]strset
 
 	types   map[string]*typeObs
 	surface map[string]*counter[string]

@@ -66,9 +66,17 @@ The first column is what the others are compared with, and only scores that diff
 | `temporal` | Does the graph answer what was true when, and what was believed when? | No |
 | `review` | How fast does the review queue find the wrong facts? | No |
 | `dates` | Does a model read from talk when a fact held? | Only with a model |
-| `dialogre`, `redocred`, `text2kg`, `sgd`, `llms4ol` | How does Argus score on public data? | No, use `make bench-public` |
+| `dialogre`, `redocred`, `text2kg`, `sgd`, `llms4ol`, `scope` | How does Argus score on public data? | No, use `make bench-public` |
 
-Public data is downloaded on first use and never committed. DialogRE and the WebNLG sentences of Text2KG are licensed for non-commercial research only.
+Public data is downloaded on first use and never committed. DialogRE and the WebNLG sentences of Text2KG are licensed for non-commercial research only. The sources of SCOPE state no licence, so treat them the same way.
+
+`scope` builds an ontology from public texts whose relations and types are labelled. It has three settings, chosen with `ARGS="--setting facts_mixed"`:
+
+| Setting | What discovery gets |
+| --- | --- |
+| `facts_given` (standard) | The labelled facts, so only the building of the ontology is scored |
+| `facts_mixed` | The same facts with two everyday words for each type, as people talk |
+| `patterns` | The text, read by the chosen reader. The pattern reader scores 0 here, because it finds almost none of these relations |
 
 ## Reading with a real model
 
