@@ -1,16 +1,13 @@
-// Hooks every binary installs: telemetry for each call, retries with backoff for errors a provider marks as
-// transient, and a budget cap kept in a ledger.
+// Hooks every binary installs: telemetry for each call, and retries with backoff for errors a provider marks as
+// transient. The third, the budget cap, is in budget.go.
 
 package llmgateway
 
 import (
 	"context"
 	"errors"
-	"fmt"
-	"sync"
 	"time"
 
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
@@ -75,92 +72,4 @@ func (r Backoff) OnError(_ context.Context, call *Call) (Decision, time.Duration
 		return Retry, t.RetryAfter
 	}
 	return Retry, r.Base << (call.Attempt - 1)
-}
-
-// Ledger keeps model spend per run.
-type Ledger interface {
-	Spent(ctx context.Context, runID string) (float64, error)
-	Add(ctx context.Context, call *Call) error
-}
-
-// ErrBudget is returned when a call would go over the run's budget.
-var ErrBudget = errors.New("llm: the budget cap is reached")
-
-// Budget refuses calls once a run has spent its cap, and adds the cost of every answer and of every broken
-// stream to the ledger.
-type Budget struct {
-	Ledger     Ledger
-	DefaultCap float64
-}
-
-// Name names the hook.
-func (Budget) Name() string { return "budget" }
-
-// BeforeRequest refuses a call when the run's spend has reached the cap.
-func (b Budget) BeforeRequest(ctx context.Context, call *Call) error {
-	limit := call.Context.GetBudgetUsd()
-	if limit <= 0 {
-		limit = b.DefaultCap
-	}
-	if limit <= 0 {
-		return nil
-	}
-	spent, err := b.Ledger.Spent(ctx, call.Context.GetRunId())
-	if err != nil {
-		return err
-	}
-	if spent >= limit {
-		telemetry.Count("argus.llm.budget_exceeded", 1, map[string]string{"step": call.Context.GetStep()})
-		return fmt.Errorf("%w: spent $%.2f of $%.2f", ErrBudget, spent, limit)
-	}
-	return nil
-}
-
-// AfterResponse adds the call's cost to the ledger.
-func (b Budget) AfterResponse(ctx context.Context, call *Call) error {
-	return b.Ledger.Add(ctx, call)
-}
-
-// AfterBrokenStream adds what a stream had cost when it broke off.
-func (b Budget) AfterBrokenStream(ctx context.Context, call *Call) error {
-	return b.Ledger.Add(ctx, call)
-}
-
-// MemoryLedger is a ledger in memory, for tests and one-off runs.
-type MemoryLedger struct {
-	mu     sync.Mutex
-	byRun  map[string]float64
-	byStep map[string]float64
-}
-
-// Spent returns a run's spend.
-func (m *MemoryLedger) Spent(_ context.Context, runID string) (float64, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.byRun[runID], nil
-}
-
-// Add records a call's cost.
-func (m *MemoryLedger) Add(_ context.Context, call *Call) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.byRun == nil {
-		m.byRun, m.byStep = map[string]float64{}, map[string]float64{}
-	}
-	cost := call.Usage.GetCostUsd()
-	m.byRun[call.Context.GetRunId()] += cost
-	m.byStep[call.Context.GetStep()] += cost
-	return nil
-}
-
-// Totals returns the spend by step.
-func (m *MemoryLedger) Totals() *gatewayv1.SpendResponse {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	out := &gatewayv1.SpendResponse{ByStep: map[string]float64{}}
-	for k, v := range m.byStep {
-		out.ByStep[k] = v
-		out.TotalUsd += v
-	}
-	return out
 }

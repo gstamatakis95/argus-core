@@ -115,6 +115,15 @@ func (p *Provider) Info() *gatewayv1.ProviderInfo {
 			gatewayv1.Capability_CAPABILITY_DECIDE}}
 }
 
+// Price fills in the cost of a usage at the price of the model a request names.
+func (p *Provider) Price(c gatewayv1.Capability, model string, u *gatewayv1.Usage) {
+	id := p.modelID(model)
+	if c == gatewayv1.Capability_CAPABILITY_EMBED {
+		id = adapter.EmbedModel(model, p.cfg.EmbedModel, p.cfg.Models)
+	}
+	p.cfg.Prices.Cost(id, u, false)
+}
+
 // modelID maps a model to its Bedrock id: the model map first, else a bare Claude id gets the inference profile
 // prefix.
 func (p *Provider) modelID(model string) string {

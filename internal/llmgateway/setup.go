@@ -53,7 +53,7 @@ func Build(ctx context.Context, o Options) (*Domain, error) {
 		if err := o.DB.Migrate(ctx, store.Migrations(), Migrations()); err != nil {
 			return nil, err
 		}
-		ledger = DBLedger{DB: o.DB}
+		ledger = DBLedger{DB: o.DB, Lease: max(lease, adapter.Timeout()+lease/3)}
 	}
 	budget := config.Float("BUDGET_USD", 10)
 	s.Use(kset.Guard{}, port.Telemetry{},

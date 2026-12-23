@@ -43,7 +43,8 @@ func DecideVia(ctx context.Context, gen llmgateway.Generator, req *gatewayv1.Dec
 		out.Rationale = st.GetFields()["rationale"].GetStringValue()
 	}
 	if out.Choice == "" {
-		return nil, fmt.Errorf("the model gave no choice (stop reason %s)", resp.GetStopReason())
+		return nil, &llmgateway.BrokenStream{Usage: resp.GetUsage(),
+			Err: fmt.Errorf("the model gave no choice (stop reason %s)", resp.GetStopReason())}
 	}
 	return out, nil
 }

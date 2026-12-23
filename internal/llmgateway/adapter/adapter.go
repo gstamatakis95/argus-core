@@ -166,5 +166,10 @@ func Secret(name, fallback string) string {
 
 // HTTPClient is the client adapters call upstreams with. ARGUS_LLM_TIMEOUT bounds one request, stream included.
 func HTTPClient() *http.Client {
-	return &http.Client{Timeout: config.Duration("LLM_TIMEOUT", 10*time.Minute)}
+	return &http.Client{Timeout: Timeout()}
+}
+
+// Timeout is how long one request to a provider may take, from ARGUS_LLM_TIMEOUT.
+func Timeout() time.Duration {
+	return config.Duration("LLM_TIMEOUT", 10*time.Minute)
 }

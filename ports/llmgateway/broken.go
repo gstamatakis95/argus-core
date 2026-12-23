@@ -12,7 +12,7 @@ import (
 
 // BrokenStream is the error of a stream that broke off after the provider had started to work, with what it used by
 // then. A Streamer returns it so that the spend is recorded. It never sends a done event for such a stream, which
-// would look like an answer.
+// would look like an answer. Any other call that was paid but gave no answer to use returns it too.
 type BrokenStream struct {
 	Err   error
 	Usage *gatewayv1.Usage

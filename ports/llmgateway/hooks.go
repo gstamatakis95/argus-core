@@ -23,6 +23,10 @@ type Call struct {
 	Started    time.Time
 	Attempt    int
 	Err        error
+	// Hold names what the ledger has set aside for this attempt, empty when it set nothing aside.
+	Hold string
+
+	price PriceFunc
 }
 
 // Hook is anything in the chain, it implements one or more of the interfaces below.
@@ -39,6 +43,13 @@ type BeforeRequest interface {
 // AfterResponse runs after a successful answer.
 type AfterResponse interface {
 	AfterResponse(ctx context.Context, call *Call) error
+}
+
+// AfterAttempt runs once at the end of every attempt that got as far as BeforeRequest, whether it was answered, refused
+// by a hook or failed, and before a failed one is tried again. The call has its usage when it cost something, and its
+// error when it failed. The context has not ended, also when the caller's has. An error fails the call.
+type AfterAttempt interface {
+	AfterAttempt(ctx context.Context, call *Call) error
 }
 
 // AfterBrokenStream runs after a stream that broke off once the provider had started to work, which costs money too.
