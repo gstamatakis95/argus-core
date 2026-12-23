@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -69,7 +70,7 @@ func observe(next http.Handler, accessLog bool) http.Handler {
 		telemetry.Gauge("argus.http.in_flight", float64(inFlight.Add(1)), nil)
 		defer func() {
 			telemetry.Gauge("argus.http.in_flight", float64(inFlight.Add(-1)), nil)
-			finish(r.Method, routeName(*route), id, rec.code, start, accessLog)
+			finish(r.Method, routeName(*route), id, outcome(r.Context(), rec.code), start, accessLog)
 		}()
 		next.ServeHTTP(rec, r.WithContext(ctx))
 	})
@@ -84,6 +85,18 @@ func routeName(pattern string) string {
 		return "unmatched"
 	}
 	return pattern
+}
+
+// clientClosed is the status of a request whose caller left before the answer, the number nginx and Connect use for it.
+const clientClosed = 499
+
+// outcome is the status to report: a caller who hangs up makes the work under way fail, which is no fault of the
+// server and must not count as one.
+func outcome(ctx context.Context, code int) int {
+	if code >= http.StatusInternalServerError && errors.Is(ctx.Err(), context.Canceled) {
+		return clientClosed
+	}
+	return code
 }
 
 // SetRoute names the route a handler of Options.Wrap answers itself, for the request log and the metrics.

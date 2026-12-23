@@ -403,12 +403,12 @@ func (g *API) handle(pattern string, fn route) {
 	g.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		body, err := bodyOf(r)
 		if err != nil {
-			writeError(w, err)
+			writeError(w, r, err)
 			return
 		}
 		v, err := fn(&call{ctx: r.Context(), r: r, w: w, body: body})
 		if err != nil {
-			writeError(w, err)
+			writeError(w, r, err)
 			return
 		}
 		writeAnswer(w, v)
@@ -435,10 +435,10 @@ func writeAnswer(w http.ResponseWriter, v any) {
 	_, _ = io.WriteString(w, raw.Body)
 }
 
-// writeError maps a domain error to its status and detail.
-func writeError(w http.ResponseWriter, err error) {
+// writeError maps a domain error to its status and detail. A failure because the caller left is no error in the log.
+func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	code, msg := classify(err)
-	if code >= 500 {
+	if code >= 500 && !errors.Is(r.Context().Err(), context.Canceled) {
 		slog.Error("rest", "err", err)
 	}
 	writeJSON(w, code, detail(msg))

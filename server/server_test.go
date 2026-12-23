@@ -336,3 +336,48 @@ func TestUnknownMethodsShareOneTag(t *testing.T) {
 		t.Errorf("%v other and %v GET requests", other, get)
 	}
 }
+
+// TestCallerWhoLeavesIsNoServerError checks that a request its caller gives up counts as 4xx, and that a failure with
+// the caller still there counts as 5xx.
+func TestCallerWhoLeavesIsNoServerError(t *testing.T) {
+	mem := &telemetry.Memory{}
+	telemetry.Use(mem)
+	defer telemetry.Use(telemetry.Null{})
+	started := make(chan struct{})
+	wrap := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/slow":
+				close(started)
+				<-r.Context().Done()
+				w.WriteHeader(http.StatusInternalServerError)
+			case "/broken":
+				w.WriteHeader(http.StatusInternalServerError)
+			default:
+				next.ServeHTTP(w, r)
+			}
+		})
+	}
+	ts := httptest.NewServer(open(t, dbtest.Database(t), server.Options{Wrap: wrap}).Handler())
+	ctx, leave := context.WithCancel(context.Background())
+	go func() {
+		<-started
+		leave()
+	}()
+	for path, ctx := range map[string]context.Context{"/slow": ctx, "/broken": context.Background()} {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res, err := http.DefaultClient.Do(req); err == nil {
+			_ = res.Body.Close()
+		} else if path == "/broken" {
+			t.Fatal(err)
+		}
+	}
+	ts.Close()
+	left := mem.Total("argus.http.requests", map[string]string{"status_class": "4xx"})
+	if broken := mem.Total("argus.http.requests", map[string]string{"status_class": "5xx"}); left != 1 || broken != 1 {
+		t.Errorf("%v requests given up and %v broken, want 1 of each", left, broken)
+	}
+}
