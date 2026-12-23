@@ -1,5 +1,6 @@
-// The access actions of LLMGatewayService: a call spends the workspace's budget and is ask.query, what is configured
-// and what was spent is workspace.read.
+// The access actions of LLMGatewayService: a call names its own prompt, provider and budget, so it needs the right to
+// manage settings. People who ask reach a model through the domains, which make their calls inside the process. What is
+// configured and what was spent is workspace.read.
 
 package llmgateway
 
@@ -11,10 +12,10 @@ import (
 // init registers the actions of the service's procedures.
 func init() {
 	access.Register(map[string]string{
-		llmgatewayv1connect.LLMGatewayServiceGenerateProcedure:  access.AskQuery,
-		llmgatewayv1connect.LLMGatewayServiceStreamProcedure:    access.AskQuery,
-		llmgatewayv1connect.LLMGatewayServiceEmbedProcedure:     access.AskQuery,
-		llmgatewayv1connect.LLMGatewayServiceDecideProcedure:    access.AskQuery,
+		llmgatewayv1connect.LLMGatewayServiceGenerateProcedure:  access.SettingsManage,
+		llmgatewayv1connect.LLMGatewayServiceStreamProcedure:    access.SettingsManage,
+		llmgatewayv1connect.LLMGatewayServiceEmbedProcedure:     access.SettingsManage,
+		llmgatewayv1connect.LLMGatewayServiceDecideProcedure:    access.SettingsManage,
 		llmgatewayv1connect.LLMGatewayServiceProvidersProcedure: access.WorkspaceRead,
 		llmgatewayv1connect.LLMGatewayServiceSpendProcedure:     access.WorkspaceRead,
 	})

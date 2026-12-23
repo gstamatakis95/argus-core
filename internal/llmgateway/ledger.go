@@ -18,6 +18,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
 // Schema is the domain's Postgres schema.
@@ -238,8 +239,13 @@ type softLedger struct {
 	failed atomic.Int64
 }
 
-// Add records a call's cost, also when the caller has gone away by now.
+// Add records a call's cost, also when the caller has gone away by now, and reports it for the tenant. Every call is
+// paid by the platform until a tenant can bring a key of its own.
 func (l *softLedger) Add(ctx context.Context, call *port.Call) error {
+	if cost := call.Usage.GetCostUsd(); cost > 0 {
+		telemetry.Count("argus.tenant.llm_cost_usd", cost, map[string]string{"payer": "platform",
+			"tenant": scopeOf(ctx, call.Context).Tenant})
+	}
 	write, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
 	defer cancel()
 	if err := l.Ledger.Add(write, call); err != nil {

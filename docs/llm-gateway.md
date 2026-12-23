@@ -30,10 +30,11 @@ The narrowest one wins, field by field. A request that sets only the effort keep
 ## Keeping the cost down
 
 - `ARGUS_BUDGET_USD` caps the spend of a run. Calls that belong to no run share a cap of their own, which starts again each calendar month (UTC). A call that would come after the cap is refused.
-- The cap is soft. Calls that are under way at the same time do not see each other's cost, so a run can end slightly above it. When the cost of an answer cannot be written down, the answer is still returned, and the failure is logged and counted.
+- The cap is soft. Calls that are under way at the same time do not see each other's cost, so a run can end above it by the cost of all the calls it had under way. When the cost of an answer cannot be written down, the answer is still returned, and the failure is logged and counted.
 - A stream that breaks off is paid as well. It is recorded with the tokens the provider had reported. Where it had reported none, Argus estimates them from the text and uses the price of the model that was asked for. For a model that is neither a Claude model nor in `ARGUS_PRICES`, only the tokens are recorded.
 - A step that is switched off can never reach a model. The gateway checks this itself.
 - Tests never call a model.
+- A direct call to the gateway names its own prompt, provider and budget, so it needs the right to manage settings. People who ask questions reach a model only through the steps of Argus.
 
 ## When a stream breaks off
 

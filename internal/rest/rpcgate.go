@@ -61,6 +61,7 @@ func (g *API) checked(ctx context.Context, member store.Row, s scope.Scope) cont
 		ctx = alerts.WithReader(ctx)
 	}
 	if accessMode() == "members" {
+		ctx = rpc.WithMember(ctx, byRole(store.Str(member, "role")))
 		ctx = alerts.WithMember(ctx, store.Str(member, "name"), s)
 	}
 	return ctx
@@ -119,4 +120,13 @@ func roleFor(action string) string {
 		return "steward"
 	}
 	return "curator"
+}
+
+// byRole lets a member of the team do what their role allows.
+type byRole string
+
+// Check compares the role with the least one the action needs.
+func (b byRole) Check(_ context.Context, _ access.Principal, action string, _ access.Resource) (bool, string, error) {
+	need := roleFor(action)
+	return review.Rank(string(b)) >= review.Rank(need), "this needs the " + need + " role", nil
 }

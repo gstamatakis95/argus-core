@@ -133,11 +133,13 @@ func opTargets(ops []registry.Op, out map[string]bool) {
 	}
 }
 
-// gated is what the gate settled about a request. The member is empty for a caller who is not on the team.
+// gated is what the gate settled about a request. The member is empty for a caller who is not on the team, and
+// the role for one whose role does not count.
 type gated struct {
 	r       *http.Request
 	actor   string
 	member  string
+	role    string
 	targets map[string]bool
 }
 
@@ -181,10 +183,18 @@ func (g *API) gate(w http.ResponseWriter, r *http.Request) *gated {
 		actor = store.Str(member, "name")
 	}
 	r.Header.Set(actorHeader, url.PathEscape(actor))
-	if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
-		return &gated{r: r, member: store.Str(member, "name")}
+	role := ""
+	if enforce {
+		role = store.Str(member, "role")
 	}
-	return g.gateWrite(w, r, rv, member, enforce, actor)
+	if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
+		return &gated{r: r, member: store.Str(member, "name"), role: role}
+	}
+	gt := g.gateWrite(w, r, rv, member, enforce, actor)
+	if gt != nil {
+		gt.role = role
+	}
+	return gt
 }
 
 // hasAnyPrefix tells whether s starts with one of the prefixes.
@@ -198,12 +208,13 @@ func hasAnyPrefix(s string, prefixes []string) bool {
 }
 
 // whoIs finds the member acting, by personal token in members mode and by declared name otherwise, and tells whether
-// the role counts. It returns errNoPerson when members mode needs a token the request lacks.
+// the role counts. A host that says who calls also says what they may do, so the role then does not count: somebody
+// could give the host's owner a lesser one. It returns errNoPerson when members mode needs a token the request lacks.
 func (g *API) whoIs(r *http.Request, rv *review.Review) (store.Row, bool, error) {
 	ctx := r.Context()
 	if accessMode() != "members" {
 		m, err := rv.Member(ctx, actorOf(r))
-		return m, m != nil, err
+		return m, m != nil && g.Auth == nil, err
 	}
 	bearer, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	m, err := rv.MemberByToken(ctx, bearer)

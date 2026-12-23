@@ -15,32 +15,16 @@ import (
 )
 
 // UndoMerge takes a merge back: the source returns with its mentions and facts, and the two are kept apart from
-// then on.
+// then on. Of two people who take the same merge back at once, the second is told that it is undone already.
 func (k *Knowledge) UndoMerge(ctx context.Context, mergeID, reviewer string) (string, string, error) {
-	m, err := k.get(ctx, EntityMerges, mergeID)
-	if err != nil {
-		return "", "", err
-	}
-	if m == nil {
-		return "", "", notFound(mergeID)
-	}
-	if st := store.Str(m, "status"); st != "applied" {
-		return "", "", invalid("merge is already %s", st)
-	}
-	src, dst := store.Str(m, "source_id"), store.Str(m, "target_id")
-	later, err := k.rows(ctx, EntityMerges, expr.And(expr.Eq("source_id", dst), expr.Eq("status", "applied")))
-	if err != nil {
-		return "", "", err
-	}
-	if len(later) > 0 {
-		return "", "", invalid("the entity this was merged into has itself been merged since: undo that merge first")
-	}
-	s, err := k.get(ctx, Entities, src)
-	if err != nil {
-		return "", "", err
-	}
-	ctx = k.acting(ctx, "human", reviewer, "undo the merge of "+src+" into "+dst, true)
-	err = k.st.InTx(ctx, func(ctx context.Context) error {
+	var src, dst string
+	err := k.st.Exclusive(ctx, lockMerges, func(ctx context.Context) error {
+		m, s, err := k.undoable(ctx, mergeID)
+		if err != nil {
+			return err
+		}
+		src, dst = store.Str(m, "source_id"), store.Str(m, "target_id")
+		ctx = k.acting(ctx, "human", reviewer, "undo the merge of "+src+" into "+dst, true)
 		if err := k.restore(ctx, m, s); err != nil {
 			return err
 		}
@@ -54,7 +38,34 @@ func (k *Knowledge) UndoMerge(ctx context.Context, mergeID, reviewer string) (st
 		}
 		return k.keepApart(ctx, s, dst, reviewer)
 	})
-	return src, dst, err
+	if err != nil {
+		return "", "", err
+	}
+	return src, dst, nil
+}
+
+// undoable reads a merge that can be taken back, and its source as it is now.
+func (k *Knowledge) undoable(ctx context.Context, mergeID string) (store.Row, store.Row, error) {
+	m, err := k.get(ctx, EntityMerges, mergeID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if m == nil {
+		return nil, nil, notFound(mergeID)
+	}
+	if st := store.Str(m, "status"); st != "applied" {
+		return nil, nil, invalid("merge is already %s", st)
+	}
+	later, err := k.rows(ctx, EntityMerges, expr.And(expr.Eq("source_id", m["target_id"]),
+		expr.Eq("status", "applied")))
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(later) > 0 {
+		return nil, nil, invalid("the entity this was merged into has itself been merged since: undo that merge first")
+	}
+	s, err := k.get(ctx, Entities, store.Str(m, "source_id"))
+	return m, s, err
 }
 
 // restore gives the source back what a merge moved. s is the source as it is now.

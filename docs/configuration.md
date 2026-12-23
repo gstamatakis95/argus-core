@@ -79,7 +79,7 @@ When `argus serve` is told to stop, it takes no new requests and gives open ones
 
 ### Namespace settings: the deployment layer
 
-These set the deployment layer of the per-namespace settings ([settings](architecture.md#settings)). A tenant's or namespace's stored settings override them, and a request's `Argus-Settings` header overrides those. Unset means the built-in default.
+These set the deployment layer of the per-namespace settings ([settings](architecture.md#settings)). A tenant's or namespace's stored settings override them, and a request's `Argus-Settings` header overrides those where the caller [may](architecture.md#settings). Unset means the built-in default.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -99,6 +99,7 @@ These set the deployment layer of the per-namespace settings ([settings](archite
 | `ARGUS_REVIEW_MODE` | `incremental` | `incremental` (nothing waits for a person) or `gated`. |
 | `ARGUS_COMMIT_THRESHOLD` | `0.75` | Confidence at or above which an agent's change is applied without a flag. |
 | `ARGUS_UPLOAD_MAX_MB` | `50` | The largest file the workbench accepts. A stored setting can raise it for a namespace. The `Argus-Settings` header of a request can only lower it. |
+| `ARGUS_READ_MEMORY_MB` | `3000` | About how much memory reading one file may take, from 64 to 3000. A file that would take more is refused with a reason. The default reads a web page of 40 MB with one long table. Set about half of the memory of a process that has less than 6 GB. Of the files that take much memory a process reads one at a time. Not a namespace setting. |
 | `ARGUS_ALIGN_EMBEDDER` | `none` | Embedder for standards alignment. `none` keeps it lexical (`auto` falls back to it, the Go build has no sentence embedder, so `m2v:` and `st:` models are refused). |
 
 ## Telemetry (opt-in)

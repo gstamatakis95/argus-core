@@ -27,13 +27,15 @@ import (
 )
 
 // API serves the REST paths of the workbench over the domains. Scope names the scope of a request, the lab's
-// rule (LabScope) when nil. Auth says who asks for their alerts, the lab's rules (whoIs) when nil.
+// rule (LabScope) when nil. Auth says who asks for their alerts, the lab's rules (whoIs) when nil,
+// and Authz what they may do besides the route, everything when nil. With an Auth the roles of the team do not count.
 type API struct {
 	D      *Domains
 	Static fs.FS
 	Token  string
 	Scope  func(r *http.Request) (scope.Scope, error)
 	Auth   access.Authenticator
+	Authz  access.Authorizer
 	mux    *http.ServeMux
 }
 
@@ -96,7 +98,7 @@ func (g *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ctx, err = viewOf(ctx, r); err == nil {
-		ctx, err = overridesOf(ctx, r)
+		ctx, err = g.overridesOf(ctx, r, gt)
 	}
 	if err != nil {
 		refuse(w, err)
@@ -196,7 +198,7 @@ func knownPoint(validAt, txAt string) (bitemporal.Point, error) {
 
 // overridesOf binds the request's settings overrides: the Argus-Settings header, else the body's settings field. The
 // body of an upload is a file, whatever is in it.
-func overridesOf(ctx context.Context, r *http.Request) (context.Context, error) {
+func (g *API) overridesOf(ctx context.Context, r *http.Request, gt *gated) (context.Context, error) {
 	raw := r.Header.Get(rpc.SettingsHeader)
 	if raw == "" && r.URL.Path != uploadsPath && strings.Contains(r.Header.Get("Content-Type"), "json") {
 		body, err := bodyOf(r)
@@ -210,7 +212,31 @@ func overridesOf(ctx context.Context, r *http.Request) (context.Context, error) 
 			raw = string(m.Settings)
 		}
 	}
-	return rpc.WithOverrides(ctx, raw)
+	if raw == "" {
+		return ctx, nil
+	}
+	asked, err := g.asking(ctx, r, gt)
+	if err != nil {
+		return ctx, err
+	}
+	out, err := rpc.WithOverrides(asked, raw)
+	if errors.Is(err, rpc.ErrOverride) {
+		return ctx, status(http.StatusForbidden, "%s", err.Error())
+	}
+	return out, err
+}
+
+// asking binds who decides what the caller may do, besides the route itself: the host, else the caller's role on the
+// team when it counts.
+func (g *API) asking(ctx context.Context, r *http.Request, gt *gated) (context.Context, error) {
+	if g.Auth != nil && g.Authz != nil {
+		p, err := g.principal(r)
+		return access.WithAuthorizer(access.WithPrincipal(ctx, p), g.Authz), err
+	}
+	if gt.role != "" {
+		return access.WithAuthorizer(ctx, byRole(gt.role)), nil
+	}
+	return ctx, nil
 }
 
 // httpError is an error with its HTTP status.

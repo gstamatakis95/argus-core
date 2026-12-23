@@ -33,6 +33,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/httpjson"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/openai"
 	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
 // upstream is a fake model API that records request bodies and answers with a status and a body.
@@ -431,11 +432,17 @@ func TestACallerThatLeftIsStillCharged(t *testing.T) {
 	cancel()
 	raw := DBLedger{DB: dbtest.Schema(t, store.Migrations(), Migrations())}
 	call := &port.Call{Context: &gatewayv1.CallContext{RunId: "r"}, Usage: &gatewayv1.Usage{CostUsd: 2}}
+	mem := &telemetry.Memory{}
+	telemetry.Use(mem)
+	defer telemetry.Use(telemetry.Null{})
 	if err := (&softLedger{Ledger: raw}).Add(ctx, call); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := raw.Spent(context.Background(), "r"); err != nil || got != 2 {
 		t.Fatalf("spent %v %v", got, err)
+	}
+	if len(mem.Points) != 1 || mem.Points[0].Name != "argus.tenant.llm_cost_usd" || mem.Points[0].Tags["tenant"] == "" {
+		t.Errorf("reported %+v, want the tenant's spend", mem.Points)
 	}
 }
 

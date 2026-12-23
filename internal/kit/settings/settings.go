@@ -149,6 +149,30 @@ func WithOverrides(ctx context.Context, o *settingsv1.Settings) context.Context 
 	return context.WithValue(ctx, overridesKey{}, merged)
 }
 
+// Harmless tells whether a request's overrides only choose how a search runs, how large a file may be, or to do without
+// models. Whoever may make the request may choose these. A field added to the settings is not harmless until it is
+// listed here.
+func Harmless(o *settingsv1.Settings) bool {
+	rest := proto.Clone(o).(*settingsv1.Settings)
+	rest.Search, rest.Uploads = nil, nil
+	if rest.GetAsk() != nil {
+		rest.Ask.Recipe = nil
+	}
+	if l := rest.GetLlm(); l != nil {
+		l.DisabledSteps = nil
+		if l.GetOff() {
+			l.Off = nil
+		}
+	}
+	for _, part := range []proto.Message{rest.GetAsk(), rest.GetLlm()} {
+		if part.ProtoReflect().IsValid() && proto.Size(part) > 0 {
+			return false
+		}
+	}
+	rest.Ask, rest.Llm = nil, nil
+	return proto.Size(rest) == 0
+}
+
 // OverridesOf returns the request's overrides, or nil.
 func OverridesOf(ctx context.Context) *settingsv1.Settings {
 	o, _ := ctx.Value(overridesKey{}).(*settingsv1.Settings)

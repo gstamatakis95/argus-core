@@ -7,6 +7,7 @@ package knowledge
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
@@ -190,6 +191,7 @@ func (k *Knowledge) resolve(ctx context.Context, m Matcher, author string) (map[
 }
 
 // mergeRound merges the strong pairs whose entities no earlier merge of the round touched, and returns how many.
+// A pair that somebody else merged or rejected in the meantime is passed over.
 func (k *Knowledge) mergeRound(ctx context.Context, m Matcher, cands []*Candidate, ents map[string]store.Row,
 	undone map[[2]string]bool, author string) (int, error) {
 	n, touched := 0, map[string]bool{}
@@ -202,6 +204,9 @@ func (k *Knowledge) mergeRound(ctx context.Context, m Matcher, cands []*Candidat
 			return 0, err
 		}
 		id, err := k.merge(ctx, store.Str(src, "id"), store.Str(dst, "id"), "agent", author, ev)
+		if errors.Is(err, ErrInvalid) {
+			continue
+		}
 		if err != nil {
 			return 0, err
 		}
