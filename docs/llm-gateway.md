@@ -29,12 +29,29 @@ The narrowest one wins, field by field. A request that sets only the effort keep
 
 ## Keeping the cost down
 
-- `ARGUS_BUDGET_USD` caps the spend of a run. Calls that belong to no run share a cap of their own, which starts again each calendar month (UTC). A call that would come after the cap is refused.
-- The cap is soft. Calls that are under way at the same time do not see each other's cost, so a run can end above it by the cost of all the calls it had under way. When the cost of an answer cannot be written down, the answer is still returned, and the failure is logged and counted.
+- `ARGUS_BUDGET_USD` caps the spend of a run. Calls that belong to no run share a cap of their own, which starts again each calendar month (UTC).
+- Calls that run at the same time cannot pass the cap together, also when they run in different processes on one database. Before a call is made, Argus sets aside the most it can cost: the prompt, and an answer as long as the call allows. When the call ends, its real cost takes the place of that sum. [How the cap holds](#how-the-cap-holds) has the details.
+- When the cost of an answer cannot be written down, the answer is still returned, and the failure is logged and counted.
 - A stream that breaks off is paid as well. It is recorded with the tokens the provider had reported. Where it had reported none, Argus estimates them from the text and uses the price of the model that was asked for. For a model that is neither a Claude model nor in `ARGUS_PRICES`, only the tokens are recorded.
 - A step that is switched off can never reach a model. The gateway checks this itself.
 - Tests never call a model.
 - A direct call to the gateway names its own prompt, provider and budget, so it needs the right to manage settings. People who ask questions reach a model only through the steps of Argus.
+
+## How the cap holds
+
+| When a call starts | What happens |
+| --- | --- |
+| It fits next to what was spent and what is set aside | Its share is set aside, and the call is made. |
+| It would fit if the calls under way were not there | It waits for them, up to two minutes. Most calls cost less than was set aside, so it usually gets its turn. |
+| It does not fit even alone | It is refused, and the error says what was spent and what the call could cost. |
+
+A run therefore ends a little below its cap: the last call that could have passed it is not made. A cap smaller than what one call can cost lets no call through. Lower the call's longest answer (`max_tokens`) or raise the cap.
+
+Three things to know:
+
+- **Prices.** The cap can only count what has a price. A model that is neither a Claude model nor in `ARGUS_PRICES` counts for nothing before its call. If its provider reports a cost, that cost counts afterwards, so calls at the same time can then pass the cap.
+- **Crashes.** What a process had set aside when it died counts for a while longer: 15 minutes, or five minutes more than `ARGUS_LLM_TIMEOUT` if that is longer. Then it is free again. What the provider charged for that call is not known and not counted.
+- **Failed calls.** A call that fails without an answer gives back what was set aside. An answer that was paid and then refused, such as one with a tool use a hook does not allow, is counted.
 
 ## When a stream breaks off
 
@@ -42,6 +59,6 @@ The caller gets the text that had arrived, then the error. There is no final ans
 
 If you write Go, these are the places that see it:
 
-- **A hook.** `AfterResponse` runs for successful answers only. `AfterBrokenStream` is a separate, optional interface for streams that broke off after they had cost something. The call has its error and its usage, and no response. The spend ledger uses it. `OnError` runs after it, as for every failure.
-- **A provider.** Return a `*llmgateway.BrokenStream` with the usage you know of as the error of `Stream`. Do not send a final event for it. Without it the usage is estimated.
+- **A hook.** `AfterResponse` runs for successful answers only. `AfterBrokenStream` is a separate, optional interface for streams that broke off after they had cost something. The call has its error and its usage, and no response. `OnError` runs after it, as for every failure. `AfterAttempt` ends every attempt, whatever came of it. The budget uses it to record the cost.
+- **A provider.** Return a `*llmgateway.BrokenStream` with the usage you know of as the error of `Stream`. Do not send a final event for it. Without it the usage is estimated. A provider that knows its prices has a `Price` method, which the budget asks before a call.
 - **A plug-in.** Written in Go, it does the same. In another language, add an `argus.llmgateway.v1.Usage` message as a detail of the error.

@@ -110,7 +110,7 @@ func TestABrokenStreamIsRecorded(t *testing.T) {
 			})
 			c.p.name = "p"
 			s.Register(c.p)
-			s.Use(Telemetry{}, good, Budget{Ledger: ledger, DefaultCap: 1})
+			s.Use(Telemetry{}, good, Budget{Ledger: ledger, DefaultCap: 50})
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			seen, finals := 0, 0

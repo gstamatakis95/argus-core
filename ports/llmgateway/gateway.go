@@ -60,7 +60,8 @@ func (s *Gateway) RouteWith(fn RouteFunc) {
 // PriceFunc fills in the cost of a usage at the price of a model, and leaves it when the model is not known.
 type PriceFunc func(model string, u *gatewayv1.Usage)
 
-// PriceWith installs the prices for usage that the gateway estimates itself. Providers price what they report.
+// PriceWith installs the prices for usage that the gateway estimates itself, for providers that are no Pricer.
+// Providers price what they report.
 func (s *Gateway) PriceWith(fn PriceFunc) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -97,7 +98,8 @@ func (s *Gateway) Decide(ctx context.Context, req *gatewayv1.DecideRequest) (*ga
 		func(ctx context.Context, p Provider, r proto.Message) (proto.Message, error) {
 			out, err := p.(Decider).Decide(ctx, r.(*gatewayv1.DecideRequest))
 			if err == nil && !inSet(out.GetChoice(), req.GetOptions()) {
-				return nil, fmt.Errorf("llm: provider chose %q, which is not one of the options", out.GetChoice())
+				return nil, &BrokenStream{Usage: out.GetUsage(), Err: fmt.Errorf(
+					"llm: provider chose %q, which is not one of the options", out.GetChoice())}
 			}
 			return out, err
 		})
@@ -130,7 +132,8 @@ func (s *Gateway) do(ctx context.Context, c gatewayv1.Capability, m *commonv1.Mo
 	}
 	var last error
 	for _, p := range route {
-		call := &Call{Capability: c, Context: cc, Model: model, Provider: p.Info().GetName(), Request: req}
+		call := &Call{Capability: c, Context: cc, Model: model, Provider: p.Info().GetName(), Request: req,
+			price: s.priceOf(p, c)}
 		resp, decision, err := s.tryProvider(ctx, call, p, fn)
 		if err == nil {
 			return resp, nil
@@ -148,15 +151,8 @@ func (s *Gateway) do(ctx context.Context, c gatewayv1.Capability, m *commonv1.Mo
 func (s *Gateway) tryProvider(ctx context.Context, call *Call, p Provider, fn invoke) (proto.Message, Decision,
 	error) {
 	for call.Attempt = 1; ; call.Attempt++ {
-		call.Started, call.Err, call.Response = time.Now(), nil, nil
-		if err := s.before(ctx, call); err != nil {
+		if err := s.attempt(ctx, call, p, fn); err != nil {
 			return nil, Fail, err
-		}
-		if call.Response == nil {
-			call.Response, call.Err = fn(ctx, p, call.Request)
-		}
-		if call.Err == nil {
-			call.Err = s.after(ctx, call)
 		}
 		if call.Err == nil {
 			return call.Response, Fail, nil
@@ -172,6 +168,62 @@ func (s *Gateway) tryProvider(ctx context.Context, call *Call, p Provider, fn in
 			return nil, Fail, err
 		}
 	}
+}
+
+// attempt makes one attempt. What came of it is on the call: a response, or the error for the error hooks. The error it
+// returns itself ends the call: a hook refused it before the provider was asked, or could not close its books.
+func (s *Gateway) attempt(ctx context.Context, call *Call, p Provider, fn invoke) error {
+	call.Started, call.Err, call.Response, call.Usage = time.Now(), nil, nil, nil
+	if err := s.before(ctx, call); err != nil {
+		call.Err, call.Response = err, nil
+		return errors.Join(err, s.finished(ctx, call))
+	}
+	if call.Response == nil {
+		call.Started = time.Now()
+		if resp, err := fn(ctx, p, call.Request); err != nil {
+			call.Err, call.Usage = err, paidFor(err)
+		} else {
+			call.Response = resp
+		}
+	}
+	if call.Err == nil {
+		call.Err = s.after(ctx, call)
+	}
+	return s.finished(ctx, call)
+}
+
+// paidFor is the usage an error carries, nil when the provider named none.
+func paidFor(err error) *gatewayv1.Usage {
+	var broken *BrokenStream
+	if errors.As(err, &broken) {
+		return broken.Usage
+	}
+	return nil
+}
+
+// finished runs the AfterAttempt hooks, all of them, also when the caller has gone away.
+func (s *Gateway) finished(ctx context.Context, call *Call) error {
+	ctx = context.WithoutCancel(ctx)
+	var errs []error
+	for _, h := range s.chain() {
+		if a, ok := h.(AfterAttempt); ok {
+			if err := a.AfterAttempt(ctx, call); err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", h.Name(), err))
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// priceOf is how the usage of a provider's calls is priced: by the provider when it is a Pricer, else by the prices of
+// the gateway.
+func (s *Gateway) priceOf(p Provider, c gatewayv1.Capability) PriceFunc {
+	if own, ok := p.(Pricer); ok {
+		return func(model string, u *gatewayv1.Usage) { own.Price(c, model, u) }
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.priceFn
 }
 
 // sleep waits, or stops early when the context ends.

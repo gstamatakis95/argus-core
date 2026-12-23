@@ -3,9 +3,9 @@
 // A provider is a typed Go value registered in code. It implements the capability interfaces it supports
 // (Generator, Streamer, Embedder, Decider). An out-of-process plug-in that serves argus.llmgateway.v1.ProviderService
 // is wrapped by Plugin and works the same way. Each call passes the hook chain: BeforeRequest may change the request
-// or answer it (a cache), AfterResponse sees the answer (ledger, telemetry) and AfterBrokenStream what a stream that
-// broke off has used. OnToolCall sees each tool use the model asks for. OnError decides whether to retry or fall back
-// to the next provider of the route.
+// or answer it (a cache), AfterResponse sees the answer (telemetry) and AfterBrokenStream what a stream that broke off
+// has used. OnToolCall sees each tool use the model asks for. AfterAttempt ends every attempt (the budget). OnError
+// decides whether to retry or fall back to the next provider of the route.
 package llmgateway
 
 import (
@@ -38,6 +38,14 @@ type Embedder interface {
 // Decider picks one of a closed set of options.
 type Decider interface {
 	Decide(ctx context.Context, req *gatewayv1.DecideRequest) (*gatewayv1.DecideResponse, error)
+}
+
+// Pricer is a provider that knows what its models cost. The gateway asks it before a call, for the most that call can
+// cost, and for a stream that broke off without saying what it used.
+type Pricer interface {
+	// Price fills in the cost of a usage at the price of the model a request names. It leaves a cost of 0 when the
+	// price is not known.
+	Price(c gatewayv1.Capability, model string, u *gatewayv1.Usage)
 }
 
 // Offerer is a provider that says itself which capabilities it serves (plug-ins do).

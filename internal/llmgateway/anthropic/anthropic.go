@@ -97,6 +97,11 @@ func (p *Provider) Info() *gatewayv1.ProviderInfo {
 			gatewayv1.Capability_CAPABILITY_DECIDE}}
 }
 
+// Price fills in the cost of a usage at the price of the model a request names.
+func (p *Provider) Price(_ gatewayv1.Capability, model string, u *gatewayv1.Usage) {
+	p.cfg.Prices.Cost(p.cfg.Models.Lookup(model), u, true)
+}
+
 // headers are the auth and version headers of every request, betas travel in the request context.
 func (p *Provider) headers(ctx context.Context) (map[string]string, error) {
 	h := map[string]string{"anthropic-version": p.cfg.Version}

@@ -7,8 +7,11 @@ package llmgateway
 import (
 	"context"
 	"embed"
+	"fmt"
 	"io/fs"
 	"log/slog"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -88,29 +91,66 @@ type entry struct {
 type MemoryLedger struct {
 	mu      sync.Mutex
 	entries []entry
+	holds   port.Holds[runKey]
+}
+
+// runKey names a run in its scope.
+type runKey struct {
+	scope scope.Scope
+	run   string
+}
+
+// keyOf is the run a call belongs to.
+func keyOf(ctx context.Context, cc *gatewayv1.CallContext) runKey {
+	return runKey{scope: scopeOf(ctx, cc), run: cc.GetRunId()}
 }
 
 // Spent returns a run's spend in the context's scope, that of this month's calls without a run when runID is "".
 func (m *MemoryLedger) Spent(ctx context.Context, runID string) (float64, error) {
-	s := scopeOf(ctx, nil)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	total, since := 0.0, capStart(runID, time.Now())
+	return m.spent(runKey{scope: scopeOf(ctx, nil), run: runID}), nil
+}
+
+// spent sums what counts toward the cap of a run. The caller holds the lock.
+func (m *MemoryLedger) spent(k runKey) float64 {
+	total, since := 0.0, capStart(k.run, time.Now())
 	for _, e := range m.entries {
-		if e.scope == s && e.run == runID && !e.at.Before(since) {
+		if e.scope == k.scope && e.run == k.run && !e.at.Before(since) {
 			total += e.cost
 		}
 	}
-	return total, nil
+	return total
 }
 
-// Add records a call's cost.
+// Reserve sets a call's share aside when it fits.
+func (m *MemoryLedger) Reserve(ctx context.Context, call *port.Call, usd, limit float64) (port.Room, error) {
+	k := keyOf(ctx, call.Context)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	room := port.Room{Spent: m.spent(k), Held: m.holds.Sum(k)}.Fits(usd, limit)
+	if room.OK && usd > 0 {
+		call.Hold = m.holds.Take(k, usd)
+	}
+	return room, nil
+}
+
+// Release ends a call's hold.
+func (m *MemoryLedger) Release(ctx context.Context, call *port.Call) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.holds.End(keyOf(ctx, call.Context), call.Hold)
+	return nil
+}
+
+// Add records a call's cost and ends its hold.
 func (m *MemoryLedger) Add(ctx context.Context, call *port.Call) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.entries = append(m.entries, entry{at: time.Now(), scope: scopeOf(ctx, call.Context), run: call.Context.GetRunId(),
 		step: call.Context.GetStep(), model: call.Model, cost: call.Usage.GetCostUsd(),
 		in: int64(call.Usage.GetInputTokens()), out: int64(call.Usage.GetOutputTokens())})
+	m.holds.End(keyOf(ctx, call.Context), call.Hold)
 	return nil
 }
 
@@ -153,9 +193,19 @@ var spend = &db.Table{Name: "spend", Key: "id", Serial: true, Index: []string{"r
 	{Name: "cache_read_tokens", Type: db.Integer}, {Name: "cache_write_tokens", Type: db.Integer},
 	{Name: "cost_usd", Type: db.Real}}}
 
+// hold is the table of what calls under way may still cost.
+var hold = &db.Table{Name: "hold", Key: "id", Serial: true, Index: []string{"run_id"}, Columns: []db.Column{
+	{Name: "id", Type: db.Integer}, {Name: "run_id"}, {Name: "usd", Type: db.Real}, {Name: "ends_at", Type: db.Time}}}
+
+// lease is how long a hold counts at most, by default. It only matters when a process dies in the middle of a call,
+// since every other call ends its own hold.
+const lease = 15 * time.Minute
+
 // DBLedger keeps spend in the domain's database.
 type DBLedger struct {
 	DB db.DB
+	// Lease is how long a hold counts when nobody ends it, 15 minutes when 0. It must be longer than any call takes.
+	Lease time.Duration
 }
 
 // ofRun filters the calls of a run, all of the scope's when runID is "".
@@ -169,21 +219,101 @@ func ofRun(runID string) expr.Expr {
 // Spent returns a run's spend in the context's scope, that of this month's calls without a run when runID is "".
 func (l DBLedger) Spent(ctx context.Context, runID string) (float64, error) {
 	var total float64
-	counts := expr.Eq("run_id", runID)
-	if since := capStart(runID, time.Now()); !since.IsZero() {
-		counts = expr.And(counts, expr.Ge("at", since))
-	}
 	err := l.DB.InTx(ctx, scopeOf(ctx, nil), func(ctx context.Context, tx db.Tx) error {
-		got, err := tx.Aggregate(ctx, spend, counts, nil, db.Agg{Fn: "sum", Col: "cost_usd"})
-		if err == nil {
-			total = got[0].Aggs[0].(float64)
-		}
+		var err error
+		total, err = sum(ctx, tx, spend, "cost_usd", counts(runID))
 		return err
 	})
 	return total, err
 }
 
-// Add records a call.
+// counts filters the spend that counts toward the cap of a run.
+func counts(runID string) expr.Expr {
+	of := expr.Eq("run_id", runID)
+	if since := capStart(runID, time.Now()); !since.IsZero() {
+		return expr.And(of, expr.Ge("at", since))
+	}
+	return of
+}
+
+// sum adds up a column of the matching rows.
+func sum(ctx context.Context, tx db.Tx, t *db.Table, col string, where expr.Expr) (float64, error) {
+	got, err := tx.Aggregate(ctx, t, where, nil, db.Agg{Fn: "sum", Col: col})
+	if err != nil {
+		return 0, err
+	}
+	return got[0].Aggs[0].(float64), nil
+}
+
+// Reserve sets a call's share aside when it fits. The lock of the run makes the check and the hold one step for all
+// processes. The holds are read before the spend: a call that ends in between is then counted twice, which only makes
+// the caller look again, and never missed.
+func (l DBLedger) Reserve(ctx context.Context, call *port.Call, usd, limit float64) (port.Room, error) {
+	s, run, id := scopeOf(ctx, call.Context), call.Context.GetRunId(), ""
+	var room port.Room
+	err := l.DB.InTx(ctx, s, func(ctx context.Context, tx db.Tx) error {
+		if usd > 0 {
+			name := strings.Join([]string{"llm_budget", l.DB.Schema(), s.Key(), run}, "\x1f")
+			if err := tx.Lock(ctx, name, false); err != nil {
+				return err
+			}
+		}
+		held, err := sum(ctx, tx, hold, "usd", expr.And(expr.Eq("run_id", run), expr.Gt("ends_at", time.Now())))
+		if err != nil {
+			return err
+		}
+		spent, err := sum(ctx, tx, spend, "cost_usd", counts(run))
+		if err != nil {
+			return err
+		}
+		if room = (port.Room{Spent: spent, Held: held}).Fits(usd, limit); !room.OK || usd <= 0 {
+			return nil
+		}
+		id, err = l.take(ctx, tx, run, usd)
+		return err
+	})
+	if err != nil {
+		return port.Room{}, fmt.Errorf("the spend ledger cannot be used: %w", err)
+	}
+	call.Hold = id
+	return room, nil
+}
+
+// take writes a hold and returns its id. It clears those of the run that a process left behind when it died.
+func (l DBLedger) take(ctx context.Context, tx db.Tx, run string, usd float64) (string, error) {
+	now, last := time.Now(), l.Lease
+	if last <= 0 {
+		last = lease
+	}
+	_, err := tx.Delete(ctx, hold, expr.And(expr.Eq("run_id", run), expr.Le("ends_at", now)))
+	if err != nil {
+		return "", err
+	}
+	got, err := tx.Insert(ctx, hold, hold.Names()[1:], []db.Row{{"run_id": run, "usd": usd, "ends_at": now.Add(last)}})
+	if err != nil {
+		return "", err
+	}
+	return strconv.FormatInt(got[0]["id"].(int64), 10), nil
+}
+
+// Release ends a call's hold.
+func (l DBLedger) Release(ctx context.Context, call *port.Call) error {
+	return l.DB.InTx(ctx, scopeOf(ctx, call.Context), func(ctx context.Context, tx db.Tx) error {
+		return end(ctx, tx, call.Hold)
+	})
+}
+
+// end removes a hold.
+func end(ctx context.Context, tx db.Tx, id string) error {
+	n, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Delete(ctx, hold, expr.Eq("id", n))
+	return err
+}
+
+// Add records a call and ends its hold.
 func (l DBLedger) Add(ctx context.Context, call *port.Call) error {
 	u, cc := call.Usage, call.Context
 	r := db.Row{"at": time.Now(), "run_id": cc.GetRunId(), "step": cc.GetStep(), "provider": call.Provider,
@@ -191,8 +321,10 @@ func (l DBLedger) Add(ctx context.Context, call *port.Call) error {
 		"cache_read_tokens": u.GetCacheReadTokens(), "cache_write_tokens": u.GetCacheWriteTokens(),
 		"cost_usd": u.GetCostUsd()}
 	return l.DB.InTx(ctx, scopeOf(ctx, cc), func(ctx context.Context, tx db.Tx) error {
-		_, err := tx.Insert(ctx, spend, spend.Names()[1:], []db.Row{r})
-		return err
+		if _, err := tx.Insert(ctx, spend, spend.Names()[1:], []db.Row{r}); err != nil || call.Hold == "" {
+			return err
+		}
+		return end(ctx, tx, call.Hold)
 	})
 }
 
@@ -252,6 +384,18 @@ func (l *softLedger) Add(ctx context.Context, call *port.Call) error {
 		slog.ErrorContext(ctx, "the cost of a model call is missing from the spend ledger", "error", err,
 			"failures", l.failed.Add(1), "step", call.Context.GetStep(), "run", call.Context.GetRunId(),
 			"model", call.Model, "cost_usd", call.Usage.GetCostUsd())
+	}
+	return nil
+}
+
+// Release ends a call's hold, also when the caller has gone away by now. A hold that cannot be ended counts until its
+// lease is over, so the cap holds and nothing else depends on it.
+func (l *softLedger) Release(ctx context.Context, call *port.Call) error {
+	write, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
+	defer cancel()
+	if err := l.Ledger.Release(write, call); err != nil {
+		slog.WarnContext(ctx, "a failed model call still counts toward the budget for a while", "error", err,
+			"step", call.Context.GetStep(), "run", call.Context.GetRunId())
 	}
 	return nil
 }

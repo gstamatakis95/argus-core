@@ -24,10 +24,13 @@ func (s *Gateway) Stream(ctx context.Context, req *gatewayv1.GenerateRequest, em
 	}
 	p := route[0]
 	call := &Call{Capability: gatewayv1.Capability_CAPABILITY_GENERATE, Context: req.GetContext(), Model: m.GetModel(),
-		Provider: p.Info().GetName(), Request: req, Started: time.Now(), Attempt: 1}
+		Provider: p.Info().GetName(), Request: req, Started: time.Now(), Attempt: 1,
+		price: s.priceOf(p, gatewayv1.Capability_CAPABILITY_GENERATE)}
 	if err := s.before(ctx, call); err != nil {
-		return err
+		call.Err, call.Response = err, nil
+		return errors.Join(err, s.finished(ctx, call))
 	}
+	call.Started = time.Now()
 	got := &produced{}
 	err := s.streamFrom(ctx, p, call, func(ev *gatewayv1.StreamEvent) error {
 		got.note(ev)
@@ -37,18 +40,22 @@ func (s *Gateway) Stream(ctx context.Context, req *gatewayv1.GenerateRequest, em
 		return s.brokeOff(ctx, call, got, err)
 	}
 	call.Response = got.done
-	return s.after(ctx, call)
+	call.Err = s.after(ctx, call)
+	return errors.Join(call.Err, s.finished(ctx, call))
 }
 
 // brokeOff ends a call whose stream failed, or whose caller went away. What the provider had used by then is recorded
 // also when the caller's context has ended.
 func (s *Gateway) brokeOff(ctx context.Context, call *Call, got *produced, err error) error {
 	ctx = context.WithoutCancel(ctx)
-	call.Err, call.Response, call.Usage = err, nil, s.usedBy(call, got, err)
+	call.Err, call.Response, call.Usage = err, nil, usedBy(call, got, err)
 	if call.Usage != nil {
 		if failed := s.afterBroken(ctx, call); failed != nil {
 			err = errors.Join(err, failed)
 		}
+	}
+	if failed := s.finished(ctx, call); failed != nil {
+		err = errors.Join(err, failed)
 	}
 	s.onError(ctx, call)
 	return err
@@ -68,24 +75,19 @@ func (s *Gateway) afterBroken(ctx context.Context, call *Call) error {
 
 // usedBy is what a broken stream has used: what the provider said, in its answer or on the error, else an estimate at
 // the price of the model. It is nil when nothing came out.
-func (s *Gateway) usedBy(call *Call, got *produced, err error) *gatewayv1.Usage {
-	var broken *BrokenStream
+func usedBy(call *Call, got *produced, err error) *gatewayv1.Usage {
+	paid := paidFor(err)
 	switch {
 	case got.done != nil:
 		return got.done.GetUsage()
-	case errors.As(err, &broken):
-		return broken.Usage
+	case paid != nil:
+		return paid
 	case !got.some:
 		return nil
 	}
 	u := &gatewayv1.Usage{InputTokens: EstimatePrompt(call.Request.(*gatewayv1.GenerateRequest)),
 		OutputTokens: tokensIn(got.chars)}
-	s.mu.RLock()
-	price := s.priceFn
-	s.mu.RUnlock()
-	if price != nil {
-		price(call.Model, u)
-	}
+	call.priced(u)
 	return u
 }
 

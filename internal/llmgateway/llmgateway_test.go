@@ -144,14 +144,15 @@ func TestFallbackAfterTransientErrors(t *testing.T) {
 	}
 }
 
-// TestBudgetAndSpend records cost per step and model, reports it, and refuses calls past the cap.
+// TestBudgetAndSpend records cost per step and model, reports it, and refuses a call that could pass the cap: each
+// costs $0.0002 and could cost a little over $0.001.
 func TestBudgetAndSpend(t *testing.T) {
 	up := &upstream{answer: claudeAnswer}
 	s := port.New(nil)
 	s.Register(anthropic.New(anthropic.Config{BaseURL: start(t, up), APIKey: "k"}))
 	ledger := &MemoryLedger{}
-	s.Use(port.Budget{Ledger: ledger, DefaultCap: 0.0003})
-	c := domain(t, s, ledger, 0.0003)
+	s.Use(port.Budget{Ledger: ledger, DefaultCap: 0.0013})
+	c := domain(t, s, ledger, 0.0013)
 	ctx := context.Background()
 	req := &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Step: "verify", RunId: "r1"}}
 	for range 2 {
@@ -167,7 +168,7 @@ func TestBudgetAndSpend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := sp.Msg.GetByStep()["verify"]; got < 0.00039 || got > 0.00041 || sp.Msg.GetCapUsd() != 0.0003 ||
+	if got := sp.Msg.GetByStep()["verify"]; got < 0.00039 || got > 0.00041 || sp.Msg.GetCapUsd() != 0.0013 ||
 		sp.Msg.GetByModel()["claude-haiku-5-5"] != got {
 		t.Fatalf("spend %v", sp.Msg)
 	}
@@ -365,8 +366,8 @@ func TestCallsWithoutARunHaveTheirOwnCap(t *testing.T) {
 		up := &upstream{answer: claudeAnswer}
 		s := port.New(nil)
 		s.Register(anthropic.New(anthropic.Config{BaseURL: start(t, up), APIKey: "k"}))
-		s.Use(port.Budget{Ledger: ledger, DefaultCap: 0.0003})
-		c, ctx := domain(t, s, ledger, 0.0003), context.Background()
+		s.Use(port.Budget{Ledger: ledger, DefaultCap: 0.00225})
+		c, ctx := domain(t, s, ledger, 0.00225), context.Background()
 		call := func(cc *gatewayv1.CallContext) error {
 			_, err := c.Generate(ctx, connect.NewRequest(&gatewayv1.GenerateRequest{Context: cc}))
 			return err
@@ -391,27 +392,37 @@ func TestCallsWithoutARunHaveTheirOwnCap(t *testing.T) {
 	}
 }
 
-// brokenDB is a database that takes no new rows.
-type brokenDB struct{ db.DB }
-
-// brokenTx is a transaction of a brokenDB.
-type brokenTx struct{ db.Tx }
-
-// InTx runs fn in a transaction that refuses inserts.
-func (d brokenDB) InTx(ctx context.Context, s scope.Scope, fn func(context.Context, db.Tx) error) error {
-	return d.DB.InTx(ctx, s, func(ctx context.Context, tx db.Tx) error { return fn(ctx, brokenTx{tx}) })
+// brokenDB is a database with one table that takes no new rows.
+type brokenDB struct {
+	db.DB
+	table *db.Table
 }
 
-// Insert fails.
-func (brokenTx) Insert(context.Context, *db.Table, []string, []db.Row) ([]db.Row, error) {
-	return nil, errors.New("disk full")
+// brokenTx is a transaction of a brokenDB.
+type brokenTx struct {
+	db.Tx
+	table *db.Table
+}
+
+// InTx runs fn in a transaction that refuses inserts into the table.
+func (d brokenDB) InTx(ctx context.Context, s scope.Scope, fn func(context.Context, db.Tx) error) error {
+	return d.DB.InTx(ctx, s, func(ctx context.Context, tx db.Tx) error { return fn(ctx, brokenTx{tx, d.table}) })
+}
+
+// Insert fails for the table.
+func (x brokenTx) Insert(ctx context.Context, t *db.Table, cols []string, rows []db.Row) ([]db.Row, error) {
+	if t == x.table {
+		return nil, errors.New("disk full")
+	}
+	return x.Tx.Insert(ctx, t, cols, rows)
 }
 
 // TestAPaidAnswerOutlivesTheLedger returns the answer when its cost cannot be written down.
 func TestAPaidAnswerOutlivesTheLedger(t *testing.T) {
 	isolate(t)
 	t.Setenv("ARGUS_LLM_ROUTES", "generate=echo")
-	d, err := Build(context.Background(), Options{DB: brokenDB{dbtest.Schema(t, store.Migrations(), Migrations())}})
+	noSpend := brokenDB{dbtest.Schema(t, store.Migrations(), Migrations()), spend}
+	d, err := Build(context.Background(), Options{DB: noSpend})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -420,7 +431,7 @@ func TestAPaidAnswerOutlivesTheLedger(t *testing.T) {
 	if err != nil || out.GetProvider() != "echo" {
 		t.Fatalf("the paid answer is lost: %v %v", out, err)
 	}
-	l := &softLedger{Ledger: DBLedger{DB: brokenDB{dbtest.Schema(t, store.Migrations(), Migrations())}}}
+	l := &softLedger{Ledger: DBLedger{DB: brokenDB{dbtest.Schema(t, store.Migrations(), Migrations()), spend}}}
 	if err := l.Add(context.Background(), &port.Call{}); err != nil || l.failed.Load() != 1 {
 		t.Fatalf("%v, %d failures counted", err, l.failed.Load())
 	}
