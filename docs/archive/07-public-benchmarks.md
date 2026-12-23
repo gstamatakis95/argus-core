@@ -72,7 +72,7 @@ Not run: MultiWOZ (same task as Schema-Guided Dialogue, smaller schema), the OLL
 
 - **Models.** Extraction and verification `claude-haiku-5-5` at effort `medium` with 1 gleaning pass, schema consolidation and taxonomy `claude-opus-5-5`, audit judge `claude-fable-5-2`. No fine-tuning and no in-context examples from any benchmark.
 - **Dev and test.** All tuning used small fixed samples of each benchmark's dev split (for Schema-Guided Dialogue a dev service, for LLMs4OL one half of the public pairs). The test samples were run once, after the configuration was frozen in commit `b833d36`, each result file records the hash of the source tree it ran on.
-- **Samples.** To stay inside the budget some test sets are subsampled with a fixed seed (13). The sample size is in every table, and the F1 interval is a 1000-draw bootstrap over documents. A subsample is not the full leaderboard test set.
+- **Samples.** To keep a run cheap, some test sets are subsampled with a fixed seed (13). The sample size is in every table, and the F1 interval is a 1000-draw bootstrap over documents. A subsample is not the full leaderboard test set.
 - **Matching.** A predicted argument matches a gold entity when their normalised names are equal or one is an alias the benchmark lists. Inverse and symmetric relations are closed on both sides before counting, since the service stores one direction.
 - **Reproduce.** `ontosvc bench list`, then `ontosvc bench run <name> --split test --setting <setting>`, `ontosvc bench audit <result file>` and `ontosvc bench report`. Data is downloaded on first use into `~/.cache/ontosvc/bench` (or `ONTOSVC_BENCH_CACHE`) and is never committed.
 
@@ -337,11 +337,11 @@ No benchmark data is stored in the repository. Result files contain scores and s
 
 ![Cost per test run](../img/bench-cost.png)
 
-The test runs cost $7.95 in new model calls. Everything in this change, including dev tuning, the audits, the stability diagnosis and the rerun of the synthetic evaluation, cost $42.76 (limit for this work $45). All live runs of the project so far: $69.12 of the $80 cap.
+The test runs cost $7.95 in new model calls.
 
 ## Limits
 
-- Test sets are subsampled where the full set would not fit the budget. Intervals are wide for the smaller samples.
+- Test sets are subsampled where the full set would be expensive to run. Intervals are wide for the smaller samples.
 - One run per benchmark. Run-to-run variance of the models is not measured here.
 - LLMs4OL numbers are on a held-out half of the public pairs, not the hidden official test set.
 - Public benchmarks may be in the training data of the models. DialogRE (a well-known TV series) and schema.org are the most exposed. Schema-Guided Dialogue and MatOnto the least.

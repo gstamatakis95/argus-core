@@ -141,7 +141,7 @@ Other checks:
 
 - **The scenario was written by the author of the rules.** A perfect score there says the rules behave as designed on cases that were thought of. It says nothing about recall on real transcripts, where people state change in ways the wording rules do not list.
 - **Replacement is found only when the old value is named** near wording that signals change. "We are on Teams these days" does not end a Slack fact. That is the case the `model` mode is for.
-- **The two model steps have never been run against a model.** `contradicts` and `summarize` exist in the Claude backend and are tested against a fake client only. They are off by default. A first live run should be small and budgeted: one `contradicts` call per pair with change wording and one `summarize` call per changed entity, both on the small model.
+- **The two model steps have never been run against a model.** `contradicts` and `summarize` exist in the Claude backend and are tested against a fake client only. They are off by default. A first live run should be small: one `contradicts` call per pair with change wording and one `summarize` call per changed entity, both on the small model.
 - **Name evidence is built for Latin-script names** of companies and people. Nicknames (Bob and Robert) and transliterations are not handled.
 - **The context score needs facts.** Two records with a matching name and nothing known about either are suggested, not merged.
 - **A single-valued property that genuinely changed blocks an automatic merge** (two records of one account with different plans). Such pairs go to a reviewer. After the merge the contradiction pass orders the two values.

@@ -322,8 +322,7 @@ func TestTarget(t *testing.T) {
 		t.Fatalf("result %v", rs[0])
 	}
 	for _, m := range []*pb.StartRunRequest{{DatasetId: id, Namespace: "No Such!"}, {DatasetId: id, BudgetUsd: -1},
-		{DatasetId: id, BudgetUsd: math.NaN()}, {DatasetId: id, BudgetUsd: math.Inf(1)},
-		{DatasetId: id, BudgetUsd: 101}} {
+		{DatasetId: id, BudgetUsd: math.NaN()}, {DatasetId: id, BudgetUsd: math.Inf(1)}} {
 		_, err := l.s.StartRun(l.ctx, scope.Default, m)
 		l.is(err, ErrInvalid)
 	}

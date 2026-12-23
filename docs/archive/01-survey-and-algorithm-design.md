@@ -1,6 +1,6 @@
 # Ontology extraction: state of the art survey and algorithm design
 
-Dec 15, 2026 · @George Stamatakis
+Dec 15, 2026
 
 ## Summary
 

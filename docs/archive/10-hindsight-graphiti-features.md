@@ -1,13 +1,13 @@
 # Features to adopt from Hindsight and Graphiti
 
-> **Storage note (21 December 2026).** The storage comparison below predates the current design: Postgres or Citus plus Elasticsearch with an outbox relay, no graph database, no pgvector. See [00-design-overview.md](https://github.com/gstamatakis95/argus-platform/blob/main/docs/00-design-overview.md).
+> **Storage note (21 December 2026).** The storage comparison below predates the current design: Postgres or Citus plus Elasticsearch with an outbox relay, no graph database, no pgvector. See [the platform's overview](https://github.com/gstamatakis95/argus-platform/blob/main/docs/overview.md).
 
-Research of 16 December 2026. No model calls were made for this document. It compares two open-source projects with what `ontosvc` has on `main` after PR 8, and ranks what is worth copying.
+Research of 16 December 2026. It compares two open-source projects with what `ontosvc` has on `main` after PR 8, and ranks what is worth copying.
 
 - **Hindsight** ([vectorize-io/hindsight](https://github.com/vectorize-io/hindsight), [paper](https://arxiv.org/abs/2512.12818)): memory for agents. Three operations: retain (extract facts from content), recall (retrieve them), reflect (answer from them).
 - **Graphiti** ([getzep/graphiti](https://github.com/getzep/graphiti), [paper](https://arxiv.org/abs/2501.13956)): a library that builds a temporal knowledge graph from "episodes" of text or JSON. It reached 1.0 and now follows semantic versioning.
 
-> Status, 16 December 2026: all six P1 items were approved. Items 3, 4 and 5 are built, see [11-knowledge-passes.md](11-knowledge-passes.md). Item 1 is being built as a full two-axis (bitemporal) model and items 2 and 6 on an Elasticsearch read layer, both in separate work. The storage recommendation below predates those two decisions.
+> Status, 16 December 2026: items 3, 4 and 5 are built, see [11-knowledge-passes.md](11-knowledge-passes.md). Item 1 is being built as a full two-axis (bitemporal) model and items 2 and 6 on an Elasticsearch read layer, both in separate work. The storage recommendation below predates those two decisions.
 
 ## Summary
 
@@ -73,7 +73,7 @@ One thing we can do better than both projects here: results can carry the review
 | --- | --- | --- | --- | --- | --- | --- |
 | 7 | **Scopes for data**: Hindsight tags (`tags`, `tags_match` with any, all, strict and exact modes) and isolated banks, Graphiti `group_id` | A `tenant` column exists on `documents` and is always `default` | Per-customer or per-team views of one ontology. Needed before any multi-tenant offer | M | None |
 | 8 | **Delete a source and everything derived only from it**: Graphiti `delete_episode`. Hindsight removes and re-derives observations when a document is deleted | Partly. Documents are revisioned and old revisions marked superseded. There is no delete endpoint that removes facts supported only by that document | Right-to-erasure requests, removing a bad source | S to M | None |
-| 9 | **Incremental re-ingest**: Hindsight `update_mode: append` skips unchanged chunks. `operation_id` makes retries safe | Partly. Chunking is idempotent and revisioned. A new revision is re-extracted in full | Lower cost on edited Confluence pages. Relevant given the budget | S | Saves calls |
+| 9 | **Incremental re-ingest**: Hindsight `update_mode: append` skips unchanged chunks. `operation_id` makes retries safe | Partly. Chunking is idempotent and revisioned. A new revision is re-extracted in full | Lower cost on edited Confluence pages. | S | Saves calls |
 | 10 | **Natural-language steering**: Hindsight `retain_mission` and `observations_mission` say what is worth keeping, extraction modes `concise`, `verbose`, `custom` | Partly. Rules are learned from review decisions. The curator takes requests for schema edits. There is no standing instruction for extraction | Lets an admin say "ignore small talk, track commitments and deadlines" without writing rules | S | None |
 | 11 | **Communities**: Graphiti groups entities by label propagation and writes a summary per group | No | Fixes a stated limit of the workbench map (06: "tuned for tens of classes"). Label propagation is cheap. The summaries cost calls | M | Optional |
 | 12 | **Standing answers kept fresh**: Hindsight mental models (a `source_query` re-run on a schedule or after consolidation, with history and `delta` refresh) and pages | Partly. Competency questions are stored with SPARQL and run on demand | Turns competency questions into a living report per customer or topic | M | Per refresh |
@@ -108,7 +108,7 @@ One thing we can do better than both projects here: results can carry the review
 
 ![Suggested order](diagrams/10-hindsight-graphiti-features/06-suggested-order.svg)
 
-Items 1, 2, 5 and 6 need no model calls, so they can be built and tested on the heuristic backend inside the remaining budget. Items 3 and 4 add calls and should get a gate each in the evaluation (for example: share of superseded facts correctly closed, share of summary sentences supported by a quote) before they are turned on by default.
+Items 1, 2, 5 and 6 need no model calls, so they can be built and tested on the heuristic backend. Items 3 and 4 add calls and should get a gate each in the evaluation (for example: share of superseded facts correctly closed, share of summary sentences supported by a quote) before they are turned on by default.
 
 ## Sources and limits of this research
 

@@ -50,6 +50,5 @@
    "n": "40 facts"
   }
  ],
- "evidence_note": "**Fixed on the cases it was built for.** The facts the judge rejected before were table rows without their header and sentences with an unresolved \"they\" or \"it\"; with the cited context it accepts 39 or 40 of 40 on all four runs. On public data the same check gives 19 of 20 on Re-DocRED and 18 of 30 on DialogRE with pairs supplied, where the remaining rejections are about who is being addressed in a multi-party scene, which no context line settles.",
- "spend_note": "Everything in this change, including dev tuning, the audits, the stability diagnosis and the rerun of the synthetic evaluation, cost $42.76 (limit for this work $45). All live runs of the project so far: $69.12 of the $80 cap."
+ "evidence_note": "**Fixed on the cases it was built for.** The facts the judge rejected before were table rows without their header and sentences with an unresolved \"they\" or \"it\"; with the cited context it accepts 39 or 40 of 40 on all four runs. On public data the same check gives 19 of 20 on Re-DocRED and 18 of 30 on DialogRE with pairs supplied, where the remaining rejections are about who is being addressed in a multi-party scene, which no context line settles."
 }

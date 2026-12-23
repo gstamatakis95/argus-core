@@ -1,10 +1,10 @@
 # Human-in-the-loop ontology service: architecture
 
-> **Storage superseded (21 December 2026).** The current design is in [00-design-overview.md](https://github.com/gstamatakis95/argus-platform/blob/main/docs/00-design-overview.md): Postgres (one instance, RDS in production, optional read replicas, Citus deferred) is the source of truth, OpenSearch handles text and vector search instead of pgvector, a transactional outbox relay syncs them without Kafka, no batch jobs, end to end in local Kubernetes, and in production Cloudflare (edge) plus AWS (data and compute), observed with Datadog. The pipeline and review sections below still hold, apart from the 15 December change above.
+> **Storage superseded (21 December 2026).** The current design is in [the platform's overview](https://github.com/gstamatakis95/argus-platform/blob/main/docs/overview.md): Postgres (one instance, RDS in production, optional read replicas, Citus deferred) is the source of truth, OpenSearch handles text and vector search instead of pgvector, a transactional outbox relay syncs them without Kafka, no batch jobs, end to end in local Kubernetes, and in production Cloudflare (edge) plus AWS (data and compute), observed with Datadog. The pipeline and review sections below still hold, apart from the 15 December change above.
 
 > **Change of 15 December 2026 (after this snapshot).** This doc says every schema change is reviewed before it applies and that only confident facts auto-commit. That is no longer the default. Schema changes and facts are available at once, tagged UNREVIEWED, and people fix, modify, resolve and update afterwards. Their edits are locked against later agent runs. The gated flow is still available as a setting. See [04-implementation.md](04-implementation.md).
 
-Dec 15, 2026 · @George Stamatakis
+Dec 15, 2026
 
 ## Summary
 
@@ -24,7 +24,7 @@ Build a Python service where agents turn transcripts and Confluence pages into a
 - Audio processing. Transcripts arrive as text with speakers and timestamps.
 - Multi-tenant SaaS hardening. The design keeps a tenant id on every row so it can be added later.
 
-**Status of the repo.** [gstamatakis95/ontology-1](https://github.com/gstamatakis95/ontology-1) holds only a README and a license as of today, so this design starts from scratch. Sections mark guesses with **Guess:** and questions with **Open question:**.
+Sections mark guesses with **Guess:** and questions with **Open question:**.
 
 ![Summary](diagrams/03-architecture/01-summary.svg)
 

@@ -118,13 +118,13 @@ Only answers with status `answered` are sent to the model. When nothing on recor
 
 #### Live check (2026-12-17)
 
-Five questions on the dated demo, sent to `claude-haiku-5-5` twice (the prompt was tightened between the runs), under a hard cap of $0.05 with its own ledger.
+Five questions on the dated demo, sent to `claude-haiku-5-5` twice (the prompt was tightened between the runs).
 
 | Measure | Result |
 |---|---|
 | Calls | 10 |
 | Answers that passed the citation check | 10 of 10 |
-| Spend | $0.0010 in total, about $0.0001 per answer |
+| Cost | about $0.0001 per answer |
 | Time per answer | about 0.9 to 1.3 s (rules alone: about 10 ms) |
 
 | Question | Rules | Model (second run) |
