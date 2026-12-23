@@ -2,7 +2,7 @@
 .tl-page { max-width: 1500px; }
 
 /* ---- the two sliders ---- */
-.tl-scrub { position: sticky; top: 51px; z-index: 18; margin-bottom: 12px; box-shadow: 0 6px 18px -12px rgb(0 0 0 / .35); }
+.tl-scrub { position: sticky; top: calc(51px + var(--tour, 0px)); z-index: 18; margin-bottom: 12px; box-shadow: 0 6px 18px -12px rgb(0 0 0 / .35); }
 .timebanner ~ .page .tl-scrub { top: 92px; }
 .tl-axis { display: grid; grid-template-columns: 190px minmax(0, 1fr) 250px; align-items: center; gap: 4px 14px; padding: 6px 14px 2px; border-left: 3px solid transparent; }
 .tl-axis + .tl-axis { border-top: 1px solid var(--line-2); }

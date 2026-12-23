@@ -57,7 +57,7 @@ func Run(t *testing.T, open func(t *testing.T) db.DB) {
 	for name, fn := range map[string]func(*testing.T, db.DB){"values": values, "filters": filters,
 		"aggregates": aggregates, "changes": changes, "unique": unique, "scopes": scopes, "rollback": rollback,
 		"nested": nested, "locks": locks, "times": times, "carried": carried, "broken": broken, "exact": exact,
-		"locks within": locksWithin} {
+		"locks within": locksWithin, "global": global} {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
 }
@@ -267,6 +267,20 @@ func scopes(t *testing.T, d db.DB) {
 		rows, err := tx.Select(ctx, shared, db.Query{Order: []expr.Order{expr.Asc("tenant")}})
 		if err == nil && (len(rows) != 2 || rows[0]["tenant"] != "a" || rows[1]["seen"] != "b") {
 			t.Errorf("global rows %v", rows)
+		}
+		return err
+	})
+}
+
+// global checks that a row of a table read across scopes can be deleted, and is named by its namespace.
+func global(t *testing.T, d db.DB) {
+	in(t, d, func(ctx context.Context, tx db.Tx) error {
+		if _, err := tx.InsertNew(ctx, shared, []string{"seen"}, []db.Row{{"seen": "a"}}); err != nil {
+			return err
+		}
+		gone, err := tx.Delete(ctx, shared, expr.Eq("tenant", here.Tenant))
+		if err == nil && (len(gone) != 1 || gone[0] != here.Namespace) {
+			t.Errorf("deleted %v of the global rows", gone)
 		}
 		return err
 	})

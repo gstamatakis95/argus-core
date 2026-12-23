@@ -253,7 +253,7 @@ export function AskView({ query }) {
       }
     } catch (e) { patch(id, { error: e.message || "The service did not answer." }); }
   }, []);
-  useEffect(() => { if (query && query.q) { ask(query.q); history.replaceState(null, "", href("ask")); } }, []);
+  useEffect(() => { if (query && query.q) { ask(query.q); history.replaceState(null, "", href("ask")); } }, [query && query.q]);
   const keys = e => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(text); }
     else if (e.key === "ArrowUp" && !text && turns.length) { e.preventDefault(); setText(turns[turns.length - 1].q); }

@@ -420,7 +420,7 @@ func (a *Active) keepDelta(ctx context.Context, r *Review, fresh []string, moved
 	if len(fresh) > 0 {
 		because = fresh[len(fresh)-1]
 	}
-	now := store.Now()
+	now := store.NowOf(ctx)
 	delta := map[string]any{"at": now, "verdicts": len(fresh), "labels": len(a.labels), "moved": len(moved),
 		"down": down, "up": up, "because": because, "top": tops}
 	wrong := 0.0

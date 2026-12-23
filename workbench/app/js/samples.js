@@ -1,0 +1,145 @@
+// Samples: a ready made namespace to look around in. SampleCard offers one on the empty Overview, SamplesDialog on
+// every other screen, and Tour is the bar at the top of a sample: what it is, the next stop of its guided tour, and
+// deleting it. Loading runs in the background on the service, so this only waits for it and opens the result.
+import { html, useState, useEffect, useRef, api, bus, go, plural, when, Modal } from "./ui.js";
+import { choose, currentNamespace } from "./namespace.js";
+import { addFiles } from "./uploads.js";
+
+if (!document.querySelector("link[data-samples]")) {   // this feature's own stylesheet, so it stays out of app.css
+  const l = document.createElement("link");
+  l.rel = "stylesheet"; l.href = "/app/samples.css"; l.dataset.samples = "1";
+  document.head.appendChild(l);
+}
+
+const POLL = 1000;
+
+// What there is to load, asked again while something is loading. opening is the sample to open once it is ready.
+function useSamples() {
+  const [data, setData] = useState(null);
+  const [opening, setOpening] = useState("");
+  const [err, setErr] = useState("");
+  const read = () => api("/ui/samples").then(setData, e => setErr(e.message));
+  useEffect(() => { read(); }, []);
+  useEffect(() => {
+    if (!data) return;
+    const mine = data.samples.find(s => s.id === opening);
+    if (mine && mine.state === "ready") return choose(mine.namespace);
+    if (mine && mine.state === "failed") { setErr(mine.error || "The sample could not be loaded."); return setOpening(""); }
+    if (!data.samples.some(s => s.state === "loading")) return;
+    const again = setTimeout(() => api("/ui/samples").then(setData, () => setData(d => ({ ...d }))), POLL);
+    return () => clearTimeout(again);
+  }, [data, opening]);
+  const load = async s => {
+    setErr("");
+    setOpening(s.id);
+    if (s.state === "ready" || s.state === "loading") return;
+    try { setData(await api("/ui/samples", { method: "POST", body: { id: s.id } })); }
+    catch (e) { setErr(e.message || "The sample could not be loaded."); setOpening(""); }
+  };
+  return { data, opening, err, load };
+}
+
+function SampleList() {
+  const { data, opening, err, load } = useSamples();
+  if (!data) return err ? html`<p class="ns-bad" role="alert">${err}</p>` : null;
+  return html`${data.samples.map(s => html`<div class="sample" data-testid="sample-card" data-state=${s.state || "new"} key=${s.id}>
+      <div class="grow"><h3>${s.title}</h3><p>${s.summary}</p><p class="dim small">${s.about}</p></div>
+      ${s.namespace && s.namespace === currentNamespace() ? html`<span class="dim small">You are in it</span>`
+        : html`<button class="btn primary" data-testid="sample-load" disabled=${opening === s.id || s.state === "loading"} onClick=${() => load(s)}>
+          ${opening === s.id || s.state === "loading" ? `Reading ${plural(s.sources, "source")}` : s.state === "ready" ? "Open the sample" : "Explore this sample"}</button>`}
+    </div>`)}
+    ${err && html`<p class="ns-bad" role="alert">${err}</p>`}`;
+}
+
+// The offer on the empty Overview.
+export function SampleCard() {
+  return html`<section class="samples" aria-label="Samples">
+    <h2>Or look around in a sample first</h2>
+    <p class="help">It gets a namespace of its own, needs no model, and one click deletes it again.</p>
+    <${SampleList}/></section>`;
+}
+
+// The dialogs, outside the bars at the top so that they lie over them: what to explore, and deleting the current one.
+export function SamplesDialog() {
+  const [open, setOpen] = useState(false);
+  const [deleting, setDeleting] = useState("");
+  useEffect(() => bus.on("samples", () => setOpen(true)), []);
+  useEffect(() => bus.on("sample-delete", setDeleting), []);
+  if (deleting) return html`<${DeleteDialog} title=${deleting} onClose=${() => setDeleting("")}/>`;
+  if (!open) return null;
+  return html`<${Modal} title="Explore a sample" onClose=${() => setOpen(false)}>
+    <p class="small">A sample gets a namespace of its own, so it never mixes with your data. It needs no model, and one click deletes it again.</p>
+    <${SampleList}/>
+    <div class="row"><span class="grow"></span><button class="btn" onClick=${() => setOpen(false)}>Close</button></div><//>`;
+}
+
+function DeleteDialog({ title, onClose }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const remove = async () => {
+    setBusy(true);
+    try { await api("/ui/samples", { method: "DELETE" }); }
+    catch (e) { setErr(e.message || "The sample could not be deleted."); return setBusy(false); }
+    localStorage.removeItem(progressKey());
+    choose("default");
+  };
+  return html`<${Modal} title="Delete this sample?" onClose=${onClose}>
+    <p>${title} is deleted with everything in it, also the files you added and the changes you made here. Your other namespaces stay as they are, and you can load the sample again.</p>
+    ${err && html`<p class="ns-bad" role="alert">${err}</p>`}
+    <div class="row"><span class="grow"></span><button class="btn" onClick=${onClose}>Keep it</button>
+      <button class="btn danger" data-testid="sample-delete-yes" disabled=${busy} onClick=${remove}>${busy ? "Deleting" : "Delete the sample"}</button></div><//>`;
+}
+
+const progressKey = () => `argus.tour.${currentNamespace()}`;
+function stored() {
+  try { return { at: 0, done: [], hidden: false, ...JSON.parse(localStorage.getItem(progressKey()) || "{}") }; }
+  catch { return { at: 0, done: [], hidden: false }; }
+}
+
+// What the button of a stop does, and what it says.
+function action(step) {
+  if (step.ask) return ["Ask it", () => go("ask", null, { q: step.ask })];
+  if (step.file) return ["Add the call", () => { go("sources"); addFiles([new File([step.file.text], step.file.name, { type: "text/plain" })]); }];
+  if (step.open) return [`Open ${step.open.view.charAt(0).toUpperCase()}${step.open.view.slice(1)}`, () => go(step.open.view, null, step.open.query)];
+  return null;
+}
+
+function Stop({ tour, at, done, move, finish }) {
+  const step = tour[at], act = action(step), last = at === tour.length - 1;
+  return html`<div class="tour-stop" data-testid="tour-stop">
+    <div class="grow"><b class="tour-title">${step.title}</b><span class="dim">${step.text}</span>
+      ${step.ask && html`<span class="tour-ask">${step.ask}</span>`}</div>
+    <div class="row tour-go">
+      ${at > 0 && html`<button class="btn quiet" onClick=${() => move(at - 1)}>Back</button>`}
+      ${act && html`<button class="btn ${done.includes(at) ? "" : "primary"}" data-testid="tour-do" onClick=${() => { act[1](); finish(at); }}>${act[0]}</button>`}
+      ${!last && html`<button class="btn ${done.includes(at) ? "primary" : ""}" data-testid="tour-next" onClick=${() => move(at + 1)}>Next</button>`}
+    </div></div>`;
+}
+
+// The bar at the top of a sample.
+export function Tour() {
+  const [cur, setCur] = useState(null);
+  const [p, setP] = useState(stored);
+  const bar = useRef();
+  useEffect(() => { api("/ui/samples").then(d => setCur(d.current), () => {}); }, []);
+  useEffect(() => {   // what sticks to the top of a screen sticks below the bar
+    if (!bar.current) return;
+    const root = document.documentElement.style, watch = new ResizeObserver(() => root.setProperty("--tour", `${getComputedStyle(bar.current.parentElement).position === "sticky" ? bar.current.offsetHeight : 0}px`));
+    watch.observe(bar.current);
+    return () => { watch.disconnect(); root.removeProperty("--tour"); };
+  }, [!cur]);
+  if (!cur) return null;
+  const save = next => { const v = { ...p, ...next }; localStorage.setItem(progressKey(), JSON.stringify(v)); setP(v); };
+  const at = Math.min(p.at, cur.tour.length - 1);
+  return html`<section class="tour" ref=${bar} data-testid="tour" aria-label="Sample and guided tour">
+    <div class="tour-head">
+      <span class="tour-name">Sample</span><b>${cur.title}</b><span class="dim small tour-when">Invented data, loaded ${when(cur.loaded_at)}</span>
+      ${!p.hidden && html`<ol class="tour-stops" aria-label="Stops of the tour">${cur.tour.map((s, i) => html`<li key=${i}><button aria-label=${`Stop ${i + 1}: ${s.title}`} title=${s.title}
+        aria-current=${i === at ? "step" : null} class=${p.done.includes(i) ? "done" : ""} onClick=${() => save({ at: i })}>${i + 1}</button></li>`)}</ol>`}
+      <span class="grow"></span>
+      <button class="btn sm quiet" data-testid="tour-toggle" aria-expanded=${!p.hidden} onClick=${() => save({ hidden: !p.hidden })}>${p.hidden ? "Show the tour" : "Hide the tour"}</button>
+      <button class="btn sm quiet danger" data-testid="sample-delete" onClick=${() => bus.emit("sample-delete", cur.title)}>Delete the sample</button>
+    </div>
+    ${!p.hidden && html`<${Stop} tour=${cur.tour} at=${at} done=${p.done} move=${i => save({ at: i })} finish=${i => save({ done: [...new Set([...p.done, i])] })}/>`}
+  </section>`;
+}

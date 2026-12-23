@@ -297,7 +297,7 @@ func (x *tx) Delete(_ context.Context, t *db.Table, where expr.Expr) ([]string, 
 	tb := x.d.table(x.scope, t)
 	var out []string
 	for _, i := range tb.match(where) {
-		out = append(out, expr.Format(tb.rows[i][t.Key]))
+		out = append(out, expr.Format(tb.rows[i][t.KeyCol()]))
 		x.put(tb, i, nil)
 	}
 	return out, nil

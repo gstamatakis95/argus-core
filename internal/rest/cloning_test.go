@@ -84,8 +84,8 @@ func (l *cloneLab) call(method, path, ns string, body any) (int, any) {
 // work runs the jobs that are waiting.
 func (l *cloneLab) work() {
 	l.t.Helper()
-	w := &jobs.Worker{Store: l.d.Jobs, Kinds: []string{namespaces.JobKind}, Handler: l.d.Run, Concurrency: 4,
-		Backoff: func(int) time.Duration { return 0 }}
+	w := &jobs.Worker{Store: l.d.Jobs, Kinds: []string{namespaces.JobKind, namespaces.SampleKind}, Handler: l.d.Run,
+		Concurrency: 4, Backoff: func(int) time.Duration { return 0 }}
 	for {
 		n, err := w.RunOnce(context.Background())
 		if err != nil {
@@ -313,6 +313,9 @@ func (broken) Name() string { return "broken" }
 
 // First is nothing.
 func (broken) First(context.Context, scope.Scope) (string, error) { return "", nil }
+
+// Erase does nothing.
+func (broken) Erase(context.Context, scope.Scope) error { return nil }
 
 // Clone fails for good.
 func (broken) Clone(context.Context, scope.Scope, scope.Scope, string) (int, error) {

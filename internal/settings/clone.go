@@ -1,4 +1,4 @@
-// Copying a namespace's settings, with their history, into another namespace.
+// Copying a namespace's settings, with their history, into another namespace, and erasing those of one.
 
 package settings
 
@@ -32,6 +32,17 @@ func (s *Store) Clone(ctx context.Context, from, to scope.Scope, asOf time.Time)
 			return err
 		}
 		_, err := tx.Insert(ctx, saved, cols, rows)
+		return err
+	})
+}
+
+// Erase deletes the settings of a scope with their history.
+func (s *Store) Erase(ctx context.Context, sc scope.Scope) error {
+	return s.DB.InTx(ctx, sc, func(ctx context.Context, tx db.Tx) error {
+		if err := alone(ctx, tx, sc); err != nil {
+			return err
+		}
+		_, err := tx.Delete(ctx, saved, nil)
 		return err
 	})
 }

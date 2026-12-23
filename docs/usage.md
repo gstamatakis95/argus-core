@@ -37,6 +37,7 @@ The workbench has no sign-in on one machine: people choose who they are. `ARGUS_
 | Check validity | `GET /validate` |
 | Match the ontology to schema.org and FIBO | `POST /ui/align/refresh`, then review at `#/standards` |
 | Query with SPARQL | `POST /temporal/sparql` with `{"query": "SELECT ..."}` |
+| Load a [sample](samples.md) to look around in | `POST /ui/samples` with `{"id": "saas-calls"}`, then follow `GET /ui/samples` |
 | Clone the namespace you are in, now or as it was known at earlier moments | `POST /ui/namespaces/clone` with `{"targets": [{"name": "today"}, {"name": "november", "as_of": "2026-11-30T00:00:00Z"}]}`, then follow `GET /ui/namespaces` |
 
 `contracts/ui-api.openapi.json` lists every route. The same address serves each domain over gRPC and Connect JSON (`proto/`).

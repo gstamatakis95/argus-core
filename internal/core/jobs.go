@@ -20,11 +20,12 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/rules"
 )
 
-// JobHandlers are the handlers of core's own jobs by kind: reading a dropped file into the document store,
-// learning from a document, copying a namespace, asking a question of an answer test, and running a rule.
+// JobHandlers are the handlers of core's own jobs by kind: reading a dropped file into the document store, learning
+// from a document, copying a namespace, loading a sample, asking a question of an answer test, and running a rule.
 func (d *Domains) JobHandlers() map[string]jobs.Handler {
 	return map[string]jobs.Handler{ingest.JobKind: d.ReadUpload, extraction.JobKind: d.learn,
-		namespaces.JobKind: d.Namespaces.Copy, answertests.JobKind: d.testQuestion, rules.JobKind: d.Rules.Handle}
+		namespaces.JobKind: d.Namespaces.Copy, namespaces.SampleKind: d.Namespaces.Load,
+		answertests.JobKind: d.testQuestion, rules.JobKind: d.Rules.Handle}
 }
 
 // Worker runs core's own jobs until ctx ends, and follows the document store when it is not core's own.

@@ -96,6 +96,7 @@ type Actor struct {
 	Author string
 	Reason string
 	tx     string
+	wrote  *atomic.Int64 // how many times NowOf gave under a Backdated context
 	action *action
 }
 
@@ -120,7 +121,7 @@ func (s *Store) Acting(ctx context.Context, kind, author, reason string, atomic 
 		if a.Reason == "" {
 			a.Reason = cur.Reason
 		}
-		a.tx, a.action = cur.tx, cur.action
+		a.tx, a.wrote, a.action = cur.tx, cur.wrote, cur.action
 	}
 	if atomic && a.tx == "" && a.action == nil {
 		a.action = &action{s: s}
@@ -132,7 +133,7 @@ func (s *Store) Acting(ctx context.Context, kind, author, reason string, atomic 
 // given author (evals/replay.clock). For seeding demos and tests only: callers keep the times they give in
 // increasing order.
 func Backdated(ctx context.Context, author, tx string) context.Context {
-	return context.WithValue(ctx, actorKey{}, &Actor{Kind: "system", Author: author, tx: tx})
+	return context.WithValue(ctx, actorKey{}, &Actor{Kind: "system", Author: author, tx: tx, wrote: &atomic.Int64{}})
 }
 
 // TxOf returns the transaction time that an atomic Acting context gives its writes in the open transaction, taking it
@@ -242,4 +243,18 @@ func Now() string {
 			return bitemporal.Micros(time.UnixMicro(now))
 		}
 	}
+}
+
+// NowOf is the instant that writes under a context happen: the one a Backdated context gives, a microsecond later with
+// every call, so that rows keep their order, else Now.
+func NowOf(ctx context.Context) string {
+	a := actorOf(ctx)
+	if a == nil || a.wrote == nil {
+		return Now()
+	}
+	at, err := time.Parse(time.RFC3339Nano, a.tx)
+	if err != nil {
+		return Now()
+	}
+	return bitemporal.Micros(at.Add(time.Duration(a.wrote.Add(1)-1) * time.Microsecond))
 }

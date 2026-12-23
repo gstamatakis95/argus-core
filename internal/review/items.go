@@ -63,7 +63,7 @@ func (r *Review) DecideItem(ctx context.Context, id, action, reviewer, reason st
 		return "", nil, invalid("this change can only be accepted or rejected")
 	}
 	ctx = r.acting(ctx, reviewer, "decide item")
-	vals := store.Row{"status": status, "decided_by": reviewer, "decided_at": store.Now()}
+	vals := store.Row{"status": status, "decided_by": reviewer, "decided_at": store.NowOf(ctx)}
 	if action != "defer" {
 		vals["status"], vals["reason"] = deciding, nullable(reason)
 	}

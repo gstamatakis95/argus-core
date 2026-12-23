@@ -17,6 +17,7 @@ Short guides to how Argus works. Read them in order, or open the one you need.
 | [Automations](automations.md) | Rules that send a message, ask a model or start an agent when the graph changes |
 | [Answer tests](answer-tests.md) | Your own questions with expected answers, and what a change made worse |
 | [The workbench](workbench.md) | Every screen, adding files, standards and exports |
+| [Exploring a sample](samples.md) | A year of invented customer calls to look around in, with a tour |
 | [Cloning a namespace](cloning.md) | Copy everything under a new name, as it is now or as it was |
 | [Configuration](configuration.md) | Every `ARGUS_` setting |
 

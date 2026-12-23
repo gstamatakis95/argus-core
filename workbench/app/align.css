@@ -54,7 +54,7 @@
 .al-quick button.n:hover { background: var(--rose); border-color: var(--rose); color: #fff; }
 .al-foot { margin-top: auto; padding: 8px 10px; border-top: 1px solid var(--line-2); font-size: 12.5px; color: var(--ink-2); display: flex; gap: 4px 14px; flex-wrap: wrap; position: sticky; bottom: 0; background: var(--sheet); border-radius: 0 0 0 var(--r); }
 
-.al-detail { min-width: 0; padding: 14px 18px 26px; position: sticky; top: 51px; align-self: start; max-height: calc(100vh - 51px); overflow: auto; }
+.al-detail { min-width: 0; padding: 14px 18px 26px; position: sticky; top: calc(51px + var(--tour, 0px)); align-self: start; max-height: calc(100vh - 51px - var(--tour, 0px)); overflow: auto; }
 .al-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin: 0 -18px 14px; padding: 0 18px; }
 .al-tabs button { border: 0; background: none; padding: 7px 10px 8px; cursor: pointer; color: var(--ink-2); border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; gap: 6px; align-items: center; }
 .al-tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }

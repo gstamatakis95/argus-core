@@ -98,7 +98,7 @@ func (r *Review) tagFact(ctx context.Context, id, tag, reviewer string) error {
 		status = "superseded"
 	}
 	_, err = r.update(ctx, Items, expr.And(expr.Eq("target_id", id), expr.Eq("status", "open")),
-		store.Row{"status": status, "decided_by": reviewer, "decided_at": store.Now()})
+		store.Row{"status": status, "decided_by": reviewer, "decided_at": store.NowOf(ctx)})
 	return err
 }
 

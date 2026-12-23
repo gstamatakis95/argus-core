@@ -70,6 +70,20 @@ func (s *Service) Touch(ctx context.Context, sc scope.Scope) error {
 	return nil
 }
 
+// Leave forgets that a scope is served, once nothing is left in it.
+func (s *Service) Leave(ctx context.Context, sc scope.Scope) error {
+	if s.o.DB == nil {
+		return nil
+	}
+	s.scopes.mu.Lock()
+	defer s.scopes.mu.Unlock()
+	delete(s.scopes.seen, sc)
+	return s.o.DB.InTx(ctx, sc, func(ctx context.Context, tx db.Tx) error {
+		_, err := tx.Delete(ctx, served, expr.And(expr.Eq("tenant", sc.Tenant), expr.Eq("namespace", sc.Namespace)))
+		return err
+	})
+}
+
 // Scopes lists the scopes the database has served, the default one always among them.
 func (s *Service) Scopes(ctx context.Context) ([]scope.Scope, error) {
 	out := []scope.Scope{scope.Default}

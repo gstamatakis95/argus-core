@@ -351,7 +351,7 @@ func (r *Review) SetOwner(ctx context.Context, target, owner, actor string) erro
 	}
 	if owner != "" {
 		if _, err := r.st.Insert(ctx, Owners, store.Row{"target_id": target, "owner": owner, "set_by": actor,
-			"at": store.Now()}); err != nil {
+			"at": store.NowOf(ctx)}); err != nil {
 			return err
 		}
 	}
@@ -402,7 +402,7 @@ func (r *Review) OpenAssignments(ctx context.Context) ([]store.Row, error) {
 				continue
 			}
 			if _, err := r.update(ctx, Assignments, expr.Eq("id", store.Str(a, "id")), store.Row{"status": "done",
-				"done_at": store.Now()}); err != nil {
+				"done_at": store.NowOf(ctx)}); err != nil {
 				return nil, err
 			}
 			continue
@@ -449,7 +449,7 @@ func (r *Review) Assign(ctx context.Context, targets []TagTarget, assignee, note
 			continue
 		}
 		if _, err := r.update(ctx, Assignments, expr.And(expr.Eq("target_id", t.ID), expr.Eq("status", "open")),
-			store.Row{"status": "moved", "done_at": store.Now()}); err != nil {
+			store.Row{"status": "moved", "done_at": store.NowOf(ctx)}); err != nil {
 			return 0, err
 		}
 		if assignee != "" {
@@ -496,7 +496,7 @@ func (r *Review) toldAssigned(ctx context.Context, first TagTarget, done int, as
 // Finish closes the open assignments of a target.
 func (r *Review) Finish(ctx context.Context, target string) (int, error) {
 	return r.update(ctx, Assignments, expr.And(expr.Eq("target_id", target), expr.Eq("status", "open")),
-		store.Row{"status": "done", "done_at": store.Now()})
+		store.Row{"status": "done", "done_at": store.NowOf(ctx)})
 }
 
 // Thread is one discussion: its root's id, whether it is resolved and by whom, and its comments in order.

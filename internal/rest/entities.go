@@ -505,7 +505,7 @@ func equalStrings(a, b []string) bool {
 // logABox appends a person's op to the ABox log.
 func (w *wb) logABox(ctx context.Context, op map[string]any, author string) error {
 	_, err := w.k.Store().Insert(ctx, knowledge.Oplog, store.Row{"layer": "abox", "op": op, "author_kind": "human",
-		"author": author, "version": "", "created_at": bitemporal.Today()})
+		"author": author, "version": "", "created_at": store.NowOf(ctx)})
 	return err
 }
 

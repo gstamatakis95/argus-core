@@ -5,6 +5,7 @@
 package db
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -59,7 +60,7 @@ type Table struct {
 	Key string
 	// Serial marks a key the database numbers itself, rising with every row.
 	Serial bool
-	// Global marks a table read across scopes, which holds no tenant data.
+	// Global marks a table read across scopes, which holds no tenant data. One without a Key has one row per scope.
 	Global bool
 	// Unique lists further sets of columns that no two rows of a scope share.
 	Unique [][]string
@@ -75,6 +76,11 @@ func (t *Table) TypeOf(col string) ColType {
 		}
 	}
 	return Text
+}
+
+// KeyCol is the column that Delete names the deleted rows by: the key, or the namespace of a table without one.
+func (t *Table) KeyCol() string {
+	return cmp.Or(t.Key, "namespace")
 }
 
 // Names lists the column names.

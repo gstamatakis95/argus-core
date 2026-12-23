@@ -9467,6 +9467,125 @@
     }
    }
   },
+  "/ui/samples": {
+   "get": {
+    "operationId": "samples_ui_samples_get",
+    "summary": "Samples",
+    "description": "The sample datasets that can be loaded, with the namespace each is in once it was. In the namespace of a sample, current holds its guided tour.",
+    "tags": [
+     "workbench"
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The samples and the current one"
+     }
+    }
+   },
+   "post": {
+    "operationId": "load_sample_ui_samples_post",
+    "summary": "Load Sample",
+    "description": "Load a sample into a new namespace of its own, in the background and without a model. A sample that is loaded already is not loaded again.",
+    "tags": [
+     "workbench"
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "id"
+        ]
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The samples, the new one loading"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "No sample has that id"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     }
+    }
+   },
+   "delete": {
+    "operationId": "remove_sample_ui_samples_delete",
+    "summary": "Remove Sample",
+    "description": "Delete the namespace of the request with everything in it, history included. Only a namespace that was made from a sample can be deleted.",
+    "tags": [
+     "workbench"
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The samples"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The namespace is not a sample"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The sample is still being loaded"
+     }
+    }
+   }
+  },
   "/ui/queue": {
    "get": {
     "operationId": "queue_ui_queue_get",

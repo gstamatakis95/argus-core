@@ -77,6 +77,8 @@ linters:
               desc: a domain does not know the process it runs in, internal/core opens it and gives it its ports
             - pkg: github.com/gstamatakis95/argus-core/internal/rest
               desc: a domain does not know the process it runs in, internal/core opens it and gives it its ports
+            - pkg: github.com/gstamatakis95/argus-core/internal/samples
+              desc: samples are loaded through the domains, from internal/core
         core-layer:
           list-mode: lax
           files:
