@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
@@ -196,7 +195,7 @@ func (pp *population) retype(e *pent, cls, why string) {
 			return err
 		}
 		_, err = pp.k.Store().Insert(ctx, knowledge.Oplog, store.Row{"layer": "abox", "op": op,
-			"author_kind": "agent", "author": "population", "version": "", "created_at": bitemporal.Today()})
+			"author_kind": "agent", "author": "population", "version": "", "created_at": store.NowOf(ctx)})
 		return err
 	})
 	e.class = cls

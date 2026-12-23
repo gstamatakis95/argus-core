@@ -1,15 +1,16 @@
 // Namespace picker: one tenant can keep several knowledge graphs apart (each with its own ontology, sources, review
 // and history). The choice is a cookie, so every request of this browser, downloads and exports included, goes to the
 // chosen namespace. On the hosted service the tenant comes from sign-in. Here it is always the default one. A namespace
-// can be cloned from here, as it is now or as it was known at earlier moments, one clone per moment.
-import { html, useState, useEffect, useRef, api, toast, timeView, plural, Modal } from "./ui.js";
+// can be cloned from here, and a sample opened (samples.js), as it is now or as it was known at earlier moments, one clone per moment.
+import { html, useState, useEffect, useRef, api, toast, timeView, plural, bus, Modal } from "./ui.js";
 
 const COOKIE = "argus_ns";
 export const currentNamespace = () => decodeURIComponent((document.cookie.match(/(?:^|; )argus_ns=([^;]*)/) || [])[1] || "default");
 
-function choose(name) {
+export function choose(name) {
   document.cookie = `${COOKIE}=${encodeURIComponent(name)}; path=/; SameSite=Lax; max-age=31536000`;
   sessionStorage.removeItem("argus.time");  // a moment of another graph's history means nothing here
+  sessionStorage.removeItem("argus.ask");   // nor does a conversation about it
   location.hash = "#/overview";
   location.reload();
 }
@@ -18,7 +19,8 @@ const pad = n => String(n).padStart(2, "0");
 const minute = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const moment = v => new Date(v).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const slug = v => v.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+/, "");
-const busy = list => list.some(n => n.state === "cloning");
+const FILLING = { cloning: "copying", loading: "loading" };
+const busy = list => list.some(n => FILLING[n.state]);
 
 // The name a clone gets until someone types another: the source and the day, or "copy" for now, numbered when taken.
 function suggest(source, at, taken) {
@@ -129,6 +131,8 @@ export function NamespacePicker() {
     catch (x) { setErr(x.message || "That name is not allowed"); }
   };
   const here = data.namespaces.find(n => n.name === data.current);
+  const shown = data.namespaces.filter(n => n.state !== "failed" || n === here);
+  if (!here) shown.push({ name: data.current, title: data.current });   // never listed, or deleted by somebody else
   return html`<div class="ns-picker" data-testid="namespace-picker">
     <label for="ns-select">Namespace</label>
     ${adding
@@ -140,10 +144,11 @@ export function NamespacePicker() {
         </form>`
       : html`<select id="ns-select" data-testid="namespace-select" value=${data.current}
           onChange=${e => e.target.value === "+" ? setAdding(true) : choose(e.target.value)}>
-          ${data.namespaces.filter(n => n.state !== "failed" || n.name === data.current).map(n => html`<option value=${n.name} disabled=${n.state === "cloning"}>${n.title}${n.state === "cloning" ? " (copying)" : ""}</option>`)}
+          ${shown.map(n => html`<option value=${n.name} disabled=${!!FILLING[n.state]}>${n.title}${FILLING[n.state] ? ` (${FILLING[n.state]})` : ""}</option>`)}
           <option value="+">New namespace…</option>
         </select>
-        <button class="plain ns-clone" type="button" data-testid="namespace-clone" onClick=${() => setCloning(true)}>Clone this namespace</button>`}
+        <button class="plain ns-clone" type="button" data-testid="namespace-clone" onClick=${() => setCloning(true)}>Clone this namespace</button>
+        <button class="plain ns-clone" type="button" data-testid="samples-open" onClick=${() => bus.emit("samples")}>Explore a sample</button>`}
     ${here?.cloned_from && html`<span class="ns-origin" data-testid="namespace-origin">Cloned from ${here.cloned_from} as known ${moment(here.as_of)}</span>`}
   </div>
   ${cloning && html`<${CloneDialog} data=${data} setData=${setData} onClose=${() => setCloning(false)}/>`}`;

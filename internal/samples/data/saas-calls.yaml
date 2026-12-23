@@ -1,0 +1,414 @@
+# The sample "SaaS customer calls": one invented year at an invented company that sells a help desk. Every company,
+# person and product here is made up.
+#
+# Days count from the day the sample is loaded, so the story always ends today: {-120} is written as 12 April 2026,
+# {month-120} as April 2026.
+id: saas-calls
+title: SaaS customer calls
+summary: A year of calls, tickets and notes from a company that sells a help desk to ten customers.
+about: >-
+  Plans change, a customer gets a new name, another is bought, one leaves, and two sources disagree about a date.
+  All names are invented.
+
+ontology:
+  classes:
+    - {id: Organization, label: organization, definition: A company or other legal body we deal with., aliases: [company]}
+    - {id: Account, label: account, parent: Organization, definition: An organization that pays for a subscription., aliases: [customer, client]}
+    - {id: Competitor, label: competitor, parent: Organization, definition: An organization that sells a product competing with ours., aliases: [rival vendor]}
+    - {id: Person, label: person, definition: A human being we talk to or work with.}
+    - {id: Contact, label: contact, parent: Person, definition: A person who works at an account and talks to us., aliases: [stakeholder]}
+    - {id: Employee, label: employee, parent: Person, definition: A person on our staff., aliases: [colleague]}
+    - {id: Plan, label: plan, definition: A priced bundle of features that an account subscribes to., aliases: [subscription tier]}
+    - {id: Feature, label: feature, definition: Something the product can do., aliases: [capability]}
+    - {id: Integration, label: integration, parent: Feature, definition: A feature that links the product to another system., aliases: [connector]}
+    - {id: Ticket, label: ticket, definition: A support record opened for an account., aliases: [case]}
+  relations:
+    - {id: subscribesTo, label: subscribes to, domain: Account, range: Plan, cardinality: one, definition: The plan an account pays for., aliases: [is on, plan, moved to, upgraded to, downgraded to]}
+    - {id: accountManager, label: account manager, domain: Account, range: Employee, cardinality: one, definition: The employee who looks after an account., aliases: [is looked after by, is managed by]}
+    - {id: uses, label: uses, domain: Account, range: Feature, cardinality: many, definition: A feature that an account has switched on., aliases: [relies on, switched on]}
+    - {id: evaluates, label: evaluates, domain: Account, range: Competitor, cardinality: many, definition: A competitor that an account compares us with., aliases: [is evaluating, is comparing us with]}
+    - {id: worksFor, label: works for, domain: Contact, range: Account, cardinality: one, definition: The account that employs a contact., aliases: [works at, joined]}
+    - {id: acquired, label: acquired, domain: Organization, range: Organization, cardinality: many, definition: The organization that this one bought., aliases: [bought]}
+    - {id: raisedBy, label: raised by, domain: Ticket, range: Account, cardinality: one, definition: The account that opened a ticket., aliases: [was raised by, was opened by, account, customer]}
+    - {id: assignedTo, label: assigned to, domain: Ticket, range: Employee, cardinality: one, definition: The employee responsible for a ticket., aliases: [is assigned to, owner]}
+    - {id: affects, label: affects, domain: Ticket, range: Feature, cardinality: many, definition: The feature a ticket is about., aliases: [is about, feature]}
+  attributes:
+    - {id: seatCount, label: seat count, domain: Account, datatype: integer, definition: Number of seats an account pays for., aliases: [seats]}
+    - {id: renewalDate, label: renewal date, domain: Account, datatype: date, definition: The day the contract renews., aliases: [renewal]}
+    - {id: contractValue, label: contract value, domain: Account, datatype: money, definition: What an account pays per year., aliases: [pays, annual value]}
+    - {id: jobTitle, label: job title, domain: Contact, datatype: string, definition: The role of a contact at their company., aliases: [role]}
+    - {id: priority, label: priority, domain: Ticket, datatype: enum, values: [low, medium, high, urgent], definition: How urgent a ticket is.}
+    - {id: status, label: status, domain: Ticket, datatype: enum, values: [open, pending, resolved], definition: Where a ticket stands.}
+    - {id: monthlyPrice, label: monthly price, domain: Plan, datatype: money, definition: List price per seat and month., aliases: [price]}
+  disjoint:
+    - [Organization, Person]
+    - [Account, Competitor]
+
+team:
+  - {name: Dana Whitlock, role: steward}
+  - {name: Owen Achterberg, role: curator}
+  - {name: Mira Solberg, role: curator}
+
+sources:
+  - id: price-list
+    day: -360
+    title: Price list
+    text: |
+      # Price list
+      Prices are per seat and month.
+
+      | Plan | Monthly price |
+      | --- | --- |
+      | Starter | $19 |
+      | Growth | $49 |
+      | Enterprise | $99 |
+
+  - id: customer-directory
+    day: -350
+    title: Customer directory
+    text: |
+      # Customer directory
+      This page lists the customers we started the year with.
+
+      | Account | Plan | Seats | Renewal date | Account manager |
+      | --- | --- | --- | --- | --- |
+      | Brightwater Energy | Growth | 240 | {40} | Dana Whitlock |
+      | Northgate Foods | Starter | 35 | {75} | Mira Solberg |
+      | Juniper Labs | Growth | 120 | {110} | Dana Whitlock |
+      | Cobalt Freight | Growth | 90 | {60} | Mira Solberg |
+      | Meridian Logistics | Enterprise | 610 | {150} | Dana Whitlock |
+      | Pinecrest Media | Growth | 75 | {-80} | Mira Solberg |
+      | Saffron Hotels | Enterprise | 420 | {9} | Dana Whitlock |
+      | Ironclad Retail | Starter | 28 | {130} | Mira Solberg |
+
+  - id: call-brightwater-1
+    day: -338
+    title: Kick-off call with Brightwater Energy
+    text: |
+      Dana Whitlock (internal): Hello, thanks for making the time today.
+      Farah Bianchi (customer): Hi, this is Farah Bianchi from Brightwater Energy. I run the support desk here.
+      Farah Bianchi (customer): Farah Bianchi works at Brightwater Energy. Farah Bianchi's job title is head of support.
+      Dana Whitlock (internal): Good to meet you. Which parts of the product matter most to you?
+      Farah Bianchi (customer): We rely on Smart Routing. We use the Slackline integration every day.
+      Dana Whitlock (internal): Great. I will send you the notes this afternoon.
+
+  - id: call-juniper-1
+    day: -325
+    title: Check-in with Juniper Labs
+    text: |
+      Dana Whitlock (internal): Hi, how is the new team getting on?
+      Tom Okafor (customer): Hi, this is Tom Okafor from Juniper Labs. All good, thanks.
+      Tom Okafor (customer): Tom Okafor works at Juniper Labs. Tom Okafor's job title is it director.
+      Tom Okafor (customer): We use Bulk Export. We use Smart Routing.
+      Dana Whitlock (internal): And the dashboards?
+      Tom Okafor (customer): We are considering Live Dashboards. Not yet, though.
+
+  - id: ticket-1041
+    day: -311
+    title: TCK-1041 Messages arrive twice
+    text: |
+      # TCK-1041 Messages arrive twice
+      TCK-1041 was opened by Brightwater Energy. TCK-1041 is about Slackline.
+      TCK-1041 is assigned to Owen Achterberg. TCK-1041's priority is high. TCK-1041's status is open.
+
+      Every message from the chat tool shows up twice in the queue since the update on {-312}.
+
+  - id: call-northgate-1
+    day: -300
+    title: Call with Northgate Foods
+    text: |
+      Mira Solberg (internal): Hello Ines, good to hear you.
+      Ines Castellano (customer): Hi, this is Ines Castellano from Northgate Foods.
+      Ines Castellano (customer): Ines Castellano works at Northgate Foods. Ines Castellano's job title is operations manager.
+      Ines Castellano (customer): We use Smart Routing. That is all we need for a team this small.
+      Mira Solberg (internal): Understood. Call me when the second kitchen opens.
+
+  - id: ticket-1041-closed
+    day: -297
+    title: TCK-1041 Closing note
+    text: |
+      # TCK-1041 Closing note
+      TCK-1041's status is resolved. The cause was a retry that ran twice.
+
+  - id: call-meridian-1
+    day: -284
+    title: Quarterly review with Meridian Logistics
+    text: |
+      Dana Whitlock (internal): Welcome back, Henrik.
+      Henrik Lund (customer): Hi, this is Henrik Lund from Meridian Logistics.
+      Henrik Lund (customer): Henrik Lund works at Meridian Logistics. Henrik Lund's job title is cto.
+      Henrik Lund (customer): We use Live Dashboards. We use Audit Log. We use the Pagerlink connector.
+      Dana Whitlock (internal): Meridian Logistics pays $724,000 a year. Is that still the right size for you?
+      Henrik Lund (customer): For now it is. Ask me again in the autumn.
+
+  - id: call-pinecrest-1
+    day: -270
+    title: Call with Pinecrest Media
+    text: |
+      Mira Solberg (internal): Hello Jonas, how are things?
+      Jonas Reyes (customer): Hi, this is Jonas Reyes from Pinecrest Media. Honestly, mixed.
+      Jonas Reyes (customer): Jonas Reyes works at Pinecrest Media.
+      Jonas Reyes (customer): We use Live Dashboards. The numbers are late every Monday.
+      Mira Solberg (internal): I am sorry to hear that. I will open a ticket right after this call.
+
+  - id: ticket-1077
+    day: -269
+    title: TCK-1077 Dashboards are hours behind
+    text: |
+      # TCK-1077 Dashboards are hours behind
+      TCK-1077 was opened by Pinecrest Media. TCK-1077 is about Live Dashboards.
+      TCK-1077 is assigned to Owen Achterberg. TCK-1077's priority is urgent. TCK-1077's status is open.
+
+  - id: call-saffron-1
+    day: -255
+    title: Call with Saffron Hotels
+    text: |
+      Dana Whitlock (internal): Good morning, and thanks for joining from the road.
+      Leila Haddad (customer): Hi, this is Leila Haddad from Saffron Hotels.
+      Leila Haddad (customer): Leila Haddad works at Saffron Hotels. Leila Haddad's job title is procurement lead.
+      Leila Haddad (customer): We use Smart Routing. We use Audit Log. We use the Pagerlink connector.
+      Dana Whitlock (internal): Saffron Hotels pays $499,000 a year.
+
+  - id: call-brightwater-2
+    day: -240
+    title: Brightwater Energy is growing
+    text: |
+      Farah Bianchi (customer): Hi, this is Farah Bianchi from Brightwater Energy.
+      Farah Bianchi (customer): We opened an office in the north, so the desk has grown.
+      Dana Whitlock (internal): Brightwater Energy has 310 seats as of {-242}.
+      Farah Bianchi (customer): We use Live Dashboards now. The board loves them.
+
+  - id: note-tamarind-won
+    day: -228
+    title: New customer, Tamarind Travel
+    text: |
+      # New customer, Tamarind Travel
+      Tamarind Travel is on Starter since {-230}. Tamarind Travel has 18 seats.
+      Tamarind Travel is managed by Mira Solberg. Tamarind Travel uses Bulk Export.
+      They came to us from Tixly, and the import took a day.
+
+  - id: call-cobalt-1
+    day: -214
+    title: Call with Cobalt Freight
+    text: |
+      Mira Solberg (internal): Hello Petra, you wanted to talk about the renewal.
+      Petra Novak (customer): Hi, this is Petra Novak from Cobalt Freight. Yes, and there is news.
+      Petra Novak (customer): Petra Novak works at Cobalt Freight.
+      Petra Novak (customer): We use Smart Routing. We use the Slackline integration.
+      Petra Novak (customer): We are in talks with a larger group. I can say more next month.
+
+  - id: ticket-1102
+    day: -205
+    title: TCK-1102 Export stops at 10,000 rows
+    text: |
+      # TCK-1102 Export stops at 10,000 rows
+      TCK-1102 was opened by Juniper Labs. TCK-1102 is about Bulk Export.
+      TCK-1102 is assigned to Mira Solberg. TCK-1102's priority is medium. TCK-1102's status is open.
+
+  - id: call-pinecrest-2
+    day: -196
+    title: Pinecrest Media is unhappy
+    text: |
+      Jonas Reyes (customer): Hi, this is Jonas Reyes from Pinecrest Media.
+      Jonas Reyes (customer): The dashboards are still late. We have waited long enough.
+      Jonas Reyes (customer): Pinecrest Media is evaluating the competitor Zendo.
+      Mira Solberg (internal): Thank you for telling me. Give me two weeks.
+
+  - id: note-acquisition
+    day: -181
+    title: Meridian Logistics buys Cobalt Freight
+    text: |
+      # Meridian Logistics buys Cobalt Freight
+      Meridian Logistics acquired Cobalt Freight. The papers were signed this week.
+      Both keep their own contract until the end of the year. Cobalt Freight is managed by Dana Whitlock since {-181}.
+
+  - id: call-juniper-2
+    day: -170
+    title: Juniper Labs moves up
+    text: |
+      Tom Okafor (customer): Hi, this is Tom Okafor from Juniper Labs.
+      Tom Okafor (customer): The audit team wants a full trail, so we made up our minds.
+      Dana Whitlock (internal): Juniper Labs is on Enterprise since {-172}.
+      Tom Okafor (customer): We use Audit Log. We use Live Dashboards too.
+      Dana Whitlock (internal): Juniper Labs has 160 seats as of {-172}.
+
+  - id: ticket-1102-closed
+    day: -166
+    title: TCK-1102 Closing note
+    text: |
+      # TCK-1102 Closing note
+      TCK-1102's status is resolved. Large exports are now sent as several files.
+
+  - id: incident-dashboards
+    day: -152
+    title: Incident report, dashboards down
+    text: |
+      # Incident report, dashboards down
+      The dashboards were unavailable for three hours on {-153}.
+
+      | Ticket | Customer | Feature | Owner | Priority | Status |
+      | --- | --- | --- | --- | --- | --- |
+      | TCK-1130 | Meridian Logistics | Live Dashboards | Owen Achterberg | urgent | resolved |
+      | TCK-1131 | Brightwater Energy | Live Dashboards | Owen Achterberg | high | resolved |
+      | TCK-1132 | Pinecrest Media | Live Dashboards | Owen Achterberg | urgent | open |
+
+  - id: note-northgate-rename
+    day: -140
+    title: Northgate Foods has a new name
+    text: |
+      # Northgate Foods has a new name
+      The company is called Northgate Kitchens from {-141}. Same people, same contract.
+      Northgate Kitchens is managed by Mira Solberg.
+
+  - id: call-northgate-2
+    day: -133
+    title: Call with Northgate Kitchens
+    text: |
+      Ines Castellano (customer): Hi, this is Ines Castellano from Northgate Kitchens. I am still getting used to it.
+      Ines Castellano (customer): Ines Castellano works at Northgate Kitchens.
+      Mira Solberg (internal): Northgate Kitchens is on Growth since {-135}. Northgate Kitchens has 80 seats.
+      Ines Castellano (customer): We use the Slackline integration. The second kitchen opened last week.
+
+  - id: call-pinecrest-3
+    day: -118
+    title: Last call with Pinecrest Media
+    text: |
+      Jonas Reyes (customer): Hi, this is Jonas Reyes from Pinecrest Media. This is not an easy call.
+      Jonas Reyes (customer): Pinecrest Media does not use Live Dashboards as of {-120}.
+      Mira Solberg (internal): I understand. Pinecrest Media was on Growth until {-80}.
+      Jonas Reyes (customer): Thank you for how you handled it.
+
+  - id: note-larkspur-won
+    day: -104
+    title: New customer, Larkspur Bank
+    text: |
+      # New customer, Larkspur Bank
+      Larkspur Bank is on Enterprise since {-105}. Larkspur Bank has 350 seats.
+      Larkspur Bank is managed by Dana Whitlock. Larkspur Bank uses Audit Log. Larkspur Bank uses Smart Routing.
+      Larkspur Bank's renewal date is {260}.
+
+  - id: call-larkspur-1
+    day: -96
+    title: Kick-off call with Larkspur Bank
+    text: |
+      Dana Whitlock (internal): Welcome on board.
+      Samir Patel (customer): Hi, this is Samir Patel from Larkspur Bank. Glad to be here.
+      Samir Patel (customer): Samir Patel works at Larkspur Bank. Samir Patel's job title is head of support.
+      Samir Patel (customer): We use the Pagerlink connector.
+
+  - id: call-ironclad-1
+    day: -88
+    title: Call with Ironclad Retail
+    text: |
+      Mira Solberg (internal): Hello Greta, ready for the season?
+      Greta Lindqvist (customer): Hi, this is Greta Lindqvist from Ironclad Retail. Almost.
+      Greta Lindqvist (customer): Greta Lindqvist works at Ironclad Retail. We use Bulk Export.
+      Mira Solberg (internal): Ironclad Retail is on Growth since {-90}. Ironclad Retail has 64 seats as of {-90}.
+
+  - id: note-handover
+    day: -71
+    title: Handover of two accounts
+    text: |
+      # Handover of two accounts
+      Dana Whitlock takes a larger region, so two accounts move.
+      Brightwater Energy is managed by Owen Achterberg since {-70}.
+      Juniper Labs is managed by Owen Achterberg since {-70}.
+
+  - id: call-meridian-2
+    day: -58
+    title: Meridian Logistics takes stock
+    text: |
+      Henrik Lund (customer): Hi, this is Henrik Lund from Meridian Logistics.
+      Henrik Lund (customer): We moved the Cobalt desk into ours, so we need fewer tools and more people.
+      Dana Whitlock (internal): Meridian Logistics has 700 seats as of {-60}.
+      Henrik Lund (customer): Meridian Logistics does not use Pagerlink as of {-60}.
+
+  - id: ticket-1188
+    day: -44
+    title: TCK-1188 Single quotes break the export
+    text: |
+      # TCK-1188 Single quotes break the export
+      TCK-1188 was opened by Ironclad Retail. TCK-1188 is about Bulk Export.
+      TCK-1188 is assigned to Mira Solberg. TCK-1188's priority is low. TCK-1188's status is pending.
+
+  - id: contract-brightwater
+    day: -33
+    title: Contract summary, Brightwater Energy
+    text: |
+      # Contract summary, Brightwater Energy
+      Brightwater Energy pays $182,000 a year. Brightwater Energy's renewal date is {40}.
+
+  - id: call-brightwater-3
+    day: -21
+    title: Renewal call with Brightwater Energy
+    text: |
+      Owen Achterberg (internal): Hello Farah, I look after your account now.
+      Farah Bianchi (customer): Hi, this is Farah Bianchi from Brightwater Energy. Nice to meet you, Owen.
+      Farah Bianchi (customer): Before we start, one thing. Brightwater Energy's renewal date is {71}. The paper you sent has another day.
+      Owen Achterberg (internal): I will check that against the signed contract.
+      Farah Bianchi (customer): Brightwater Energy is evaluating the competitor Carebase. I want to be open about it.
+
+  - id: call-saffron-2
+    day: -12
+    title: Saffron Hotels closes for the winter
+    text: |
+      Leila Haddad (customer): Hi, this is Leila Haddad from Saffron Hotels.
+      Leila Haddad (customer): Half of our houses close in winter, so we take a break.
+      Dana Whitlock (internal): Noted. Saffron Hotels is on Enterprise until {9}.
+      Leila Haddad (customer): Let us talk again in spring.
+
+  - id: ticket-1203
+    day: -6
+    title: TCK-1203 Alerts reach the wrong team
+    text: |
+      # TCK-1203 Alerts reach the wrong team
+      TCK-1203 was opened by Larkspur Bank. TCK-1203 is about Pagerlink.
+      TCK-1203 is assigned to Owen Achterberg. TCK-1203's priority is urgent. TCK-1203's status is open.
+
+# What people did after reading, each on its day.
+decisions:
+  - {day: -200, by: Owen Achterberg, do: correct, about: Saffron Hotels, property: contractValue, value: "$449,000", why: The signed contract says 449}
+  - {day: -139, by: Mira Solberg, do: merge, about: Northgate Kitchens, other: Northgate Foods}
+  - {day: -120, by: Dana Whitlock, do: accept, about: Meridian Logistics, property: acquired}
+  - {day: -60, by: Mira Solberg, do: accept, about: Larkspur Bank, property: subscribesTo}
+  - {day: -32, by: Dana Whitlock, do: accept, about: Brightwater Energy, property: renewalDate}
+  - {day: -20, by: Owen Achterberg, do: comment, about: Brightwater Energy, text: "Farah gave another renewal date than the contract summary. Can somebody look at the signed copy?"}
+
+# Who the person who loads the sample watches, so that the Alerts screen has something to say.
+watches: [Brightwater Energy, Saffron Hotels, Meridian Logistics, Juniper Labs]
+
+tour:
+  - title: Ask what is true now
+    text: The answer names the plan and links to the sentence it was read from.
+    ask: Which plan is Juniper Labs on?
+  - title: Ask about an earlier day
+    text: The same question, before they moved up. Every fact knows from when until when it holds.
+    ask: Which plan was Juniper Labs on in {month-250}?
+  - title: Ask what you believed back then
+    text: Saffron Hotels was first read as paying $499,000. A colleague corrected it. The graph remembers both.
+    ask: What did we believe the contract value of Saffron Hotels was in {month-235}?
+  - title: Follow a change over time
+    text: Seats went up during the year, and each step has its source.
+    ask: How did the seat count of Brightwater Energy change over time?
+  - title: Find everybody who is affected
+    text: One question over all customers, answered from calls, tickets and tables together.
+    ask: Which accounts use Live Dashboards?
+  - title: Settle a disagreement
+    text: The contract summary and the customer name different renewal dates. Read both quotes and keep the right one.
+    open: {view: review, query: {tab: conflicts}}
+  - title: Go back in time
+    text: Play the year on the Timeline, or move the clock in the top bar and every screen follows.
+    open: {view: timeline}
+  - title: See what needs attention
+    text: Saffron Hotels stops in nine days. The alert says so, and why.
+    open: {view: alerts, query: {kind: expiry}}
+  - title: Watch a new call being read
+    text: This adds one more call. It is read while you watch, with rules only, so no model is needed.
+    file:
+      name: tamarind-travel-call.txt
+      text: |
+        Mira Solberg: Hello Noor, you sounded excited on the phone.
+        Noor Vance: Hi, this is Noor Vance from Tamarind Travel. We are, the summer was good.
+        Noor Vance: Noor Vance works at Tamarind Travel. We use Smart Routing.
+        Mira Solberg: Tamarind Travel is on Growth since {-1}. Tamarind Travel has 45 seats as of {-1}.
+        Noor Vance: Thank you, that was quick.

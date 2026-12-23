@@ -26,6 +26,7 @@ import { TimelineView } from "./timeline.js";
 import { TestsView } from "./tests.js";
 import { AutomationsView } from "./automations.js";
 import { NamespacePicker } from "./namespace.js";
+import { Tour, SamplesDialog } from "./samples.js";
 
 const NAV = [["overview", "Overview"], ["ask", "Ask"], ["ontology", "Ontology"], ["standards", "Standards"], ["reasoner", "Reasoner"], ["glossary", "Glossary"], ["entities", "Entities"], ["graph", "Graph"], ["timeline", "Timeline"], ["facts", "Facts"], ["sources", "Sources"], null,
   ["inbox", "Inbox"], ["review", "Review"], ["proposals", "Proposals"], ["discussions", "Discussions"], ["automations", "Automations"], null, ["quality", "Quality"], ["tests", "Answer tests"], ["learning", "Learning"], ["time", "Time"], ["history", "History"], ["team", "Team"], ["guidance", "Guidance"]];
@@ -129,11 +130,11 @@ function App() {
     </aside>
     <div class="main">
       <div class="topbar"><${Search}/><span class="grow"></span><${TimeBar}/><${Presence}/><${Bell}/>${g && html`<a class="version" href=${href("history")} title="Ontology version">version ${g.version}</a>`}</div>
-      <${TimeBanner}/>
+      <div class="bars"><${TimeBanner}/><${Tour}/></div>
       <main class="page">${view}</main>
     </div>
     ${g && html`<${SourceDrawer} graph=${g}/>`}
-    <${TalkDrawer}/><${ConflictDialog}/>
+    <${TalkDrawer}/><${ConflictDialog}/><${SamplesDialog}/>
     <${UploadTray}/><${DropLayer}/>
     <${Toasts}/>
   </div>`;

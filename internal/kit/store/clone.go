@@ -66,7 +66,7 @@ func (s *Store) CloneFrom(ctx context.Context, src scope.Scope, o CloneOptions) 
 
 // Clear deletes every row of the scope, versions included. Nothing of it can be read back.
 func (s *Store) Clear(ctx context.Context) error {
-	return s.InTx(ctx, func(ctx context.Context) error {
+	err := s.InTx(ctx, func(ctx context.Context) error {
 		return s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
 			for _, name := range basic.SortedKeys(s.tables) {
 				if _, err := tx.Delete(ctx, s.tables[name].Spec(), nil); err != nil {
@@ -76,6 +76,9 @@ func (s *Store) Clear(ctx context.Context) error {
 			return nil
 		})
 	})
+	s.clock().reset()
+	s.shared.snaps.forget(s.scope)
+	return err
 }
 
 // FirstKnown is the transaction time of the oldest version in the scope, empty when there is none.

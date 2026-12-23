@@ -1,4 +1,5 @@
 // Overview: what exists, how much of it a person has looked at, and what to do next.
+import { SampleCard } from "./samples.js";
 import { html, useState, api, act, useData, Loading, Status, Glyph, STATUSES, STATUS_LABEL, href, plural, when, toast, bus } from "./ui.js";
 
 function Progress({ label, counts, to }) {
@@ -32,7 +33,8 @@ export function OverviewView() {
       <div class="ov">
         <div>
           ${empty ? html`<p class="statement">Nothing has been read yet. Drop files on this window to begin.</p>
-            <p class="lede dim" style="margin-top:12px;max-width:60ch">PDF, Word, slides, Markdown, text, web pages and call transcripts are read and extracted as soon as they land. Scripts can send them to <code>POST /ui/uploads</code>, and <code>argus demo</code> starts with sample data instead.</p>`
+            <p class="lede dim" style="margin-top:12px;max-width:60ch">PDF, Word, slides, Markdown, text, web pages and call transcripts are read and extracted as soon as they land. Scripts can send them to <code>POST /ui/uploads</code>.</p>
+            <${SampleCard}/>`
           : html`<p class="statement"><a href=${href("facts")}>${plural(facts, "fact")}</a> about <a href=${href("entities")}>${plural(c.entities, "entity", "entities")}</a>, read from <a href=${href("sources")}>${plural(c.documents, "source")}</a>.</p>
             <p class="lede dim" style="margin-top:12px;max-width:62ch">All of it is available now, in the API and the exports. Ontology version ${s.ontology_version}. ${unrev ? `${plural(unrev, "fact")} ${unrev === 1 ? "has" : "have"} not been looked at by a person yet.` : "A person has looked at every fact."}</p>`}
           <h2 style="margin:30px 0 12px">How much has been reviewed</h2>

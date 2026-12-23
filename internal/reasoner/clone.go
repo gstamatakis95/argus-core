@@ -1,4 +1,4 @@
-// Copying statements into another namespace, as they were recorded up to a moment.
+// Copying statements into another namespace, as they were recorded up to a moment, and erasing those of one.
 
 package reasoner
 
@@ -35,6 +35,16 @@ func (s *Store) Clone(ctx context.Context, from, to scope.Scope, asOf time.Time)
 				return err
 			}
 			_, err := tx.Insert(ctx, statements, statements.Names(), rows)
+			return err
+		})
+	})
+}
+
+// Erase deletes every statement of a scope, retracted ones included.
+func (s *Store) Erase(ctx context.Context, sc scope.Scope) error {
+	return s.Change(ctx, sc, func(ctx context.Context) error {
+		return s.DB.InTx(ctx, sc, func(ctx context.Context, tx db.Tx) error {
+			_, err := tx.Delete(ctx, statements, nil)
 			return err
 		})
 	})

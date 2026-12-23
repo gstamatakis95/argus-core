@@ -1,9 +1,11 @@
-// How each domain clones its part of a namespace.
+// How each domain clones its part of a namespace and erases it, and how a namespace is filled with a sample.
 
 package core
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/extraction"
@@ -13,6 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/namespaces"
 	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/internal/samples"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
@@ -64,11 +67,21 @@ func (p storePart) Clone(ctx context.Context, from, to scope.Scope, asOf string)
 	return n, p.after(dst.Acting(ctx, "system", "clone", "cloned from "+from.Namespace, false), src, dst)
 }
 
+// Erase deletes the domain's rows and versions.
+func (p storePart) Erase(ctx context.Context, s scope.Scope) error {
+	st, err := p.st.For(ctx, s)
+	if err != nil {
+		return err
+	}
+	return st.Clear(ctx)
+}
+
 // timedPart clones a domain that keeps its rows by instants of its own.
 type timedPart struct {
 	name  string
 	first func(ctx context.Context, s scope.Scope) (time.Time, error)
 	clone func(ctx context.Context, from, to scope.Scope, asOf time.Time) (int, error)
+	erase func(ctx context.Context, s scope.Scope) error
 }
 
 // Name names the domain.
@@ -92,6 +105,32 @@ func (p timedPart) Clone(ctx context.Context, from, to scope.Scope, asOf string)
 	return p.clone(ctx, from, to, at)
 }
 
+// Erase deletes the domain's rows.
+func (p timedPart) Erase(ctx context.Context, s scope.Scope) error { return p.erase(ctx, s) }
+
+// rulesPart erases the rules of a namespace. A clone starts without rules, so there is nothing to clone.
+type rulesPart struct{ d *Domains }
+
+// Name names the domain.
+func (p rulesPart) Name() string { return "rules" }
+
+// First is empty: rules alone do not make a namespace used.
+func (p rulesPart) First(context.Context, scope.Scope) (string, error) { return "", nil }
+
+// Clone copies nothing.
+func (p rulesPart) Clone(context.Context, scope.Scope, scope.Scope, string) (int, error) {
+	return 0, nil
+}
+
+// Erase deletes the rules with their runs and connections.
+func (p rulesPart) Erase(ctx context.Context, s scope.Scope) error {
+	r, err := p.d.Rules.For(ctx, s)
+	if err != nil {
+		return err
+	}
+	return r.Erase(ctx)
+}
+
 // openNamespaces opens the namespaces domain over every other one, as two layers: the documents, and the knowledge read
 // from them. The spend ledger is left out, since a clone spent nothing, and so are the queue and the search documents,
 // which are built from the clone's own rows.
@@ -100,7 +139,8 @@ func (d *Domains) openNamespaces(context.Context, Options) error {
 		storePart{name: "ingest", st: d.Ingest.Store(), after: ingest.CloseClonedRuns},
 	}}
 	knowledge := namespaces.Layer{Name: "knowledge", Parts: []namespaces.Part{
-		timedPart{name: "settings", first: d.Settings.Store.First, clone: d.Settings.Store.Clone},
+		timedPart{name: "settings", first: d.Settings.Store.First, clone: d.Settings.Store.Clone,
+			erase: d.Settings.Store.Erase},
 		storePart{name: "registry", st: d.RegStore, keep: withoutList},
 		storePart{name: "knowledge", st: d.Knowledge.Store()},
 		storePart{name: "extraction", st: d.Extraction.St, after: extraction.CloseClonedRuns,
@@ -108,10 +148,15 @@ func (d *Domains) openNamespaces(context.Context, Options) error {
 		storePart{name: "review", st: d.Review.Store(), after: review.TeamOfToday},
 		storePart{name: "alerts", st: d.Alerts.Store(), passive: true},
 		storePart{name: "align", st: d.Aligner.St, passive: true},
-		timedPart{name: "reasoner", first: d.Reasoner.Store.First, clone: d.Reasoner.Store.Clone},
+		timedPart{name: "reasoner", first: d.Reasoner.Store.First, clone: d.Reasoner.Store.Clone,
+			erase: d.Reasoner.Store.Erase},
 	}}
-	d.Namespaces = &namespaces.Service{Home: d.RegStore, Jobs: d.Jobs, Done: d.cloned,
-		Layers: []namespaces.Layer{documents, knowledge}}
+	d.Namespaces = &namespaces.Service{Home: d.RegStore, Jobs: d.Jobs, Done: d.filled,
+		Layers: []namespaces.Layer{documents, knowledge}, Uncloned: []namespaces.Part{rulesPart{d}},
+		Leaving: d.leaving, Left: d.left}
+	d.Namespaces.Fill = (&samples.Loader{Settings: d.Settings, Registry: d.RegStore, Ingest: d.Ingest,
+		Knowledge: d.Knowledge, Review: d.Review, Extraction: d.Extraction, Alerts: d.Alerts,
+		Aligner: d.Aligner}).Load
 	return nil
 }
 
@@ -149,8 +194,26 @@ func ofKnownDocs(at func(context.Context, scope.Scope, string) (map[string]bool,
 	}
 }
 
-// cloned makes a filled clone known to the rest: its search documents are built and its settings read afresh.
-func (d *Domains) cloned(ctx context.Context, s scope.Scope) error {
+// leaving takes the words of a namespace that is about to be erased out of the answers that quote them.
+func (d *Domains) leaving(ctx context.Context, s scope.Scope) error {
+	have, err := d.knownDocs(ctx, s, bitemporal.Today())
+	if err != nil {
+		return err
+	}
+	return d.Tests.Erase(ctx, s, slices.Collect(maps.Keys(have)))
+}
+
+// left empties the search documents of an erased namespace, and forgets that it was ever served.
+func (d *Domains) left(ctx context.Context, s scope.Scope) error {
+	if err := d.filled(ctx, s); err != nil {
+		return err
+	}
+	return d.Search.Leave(ctx, s)
+}
+
+// filled makes a namespace that was filled known to the rest: its search documents are built and its settings read
+// afresh.
+func (d *Domains) filled(ctx context.Context, s scope.Scope) error {
 	d.Settings.Resolver.Forget(s)
 	ctx = scope.With(ctx, s)
 	if err := d.Search.Touch(ctx, s); err != nil {

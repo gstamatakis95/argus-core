@@ -67,6 +67,8 @@ type Part interface {
 	First(ctx context.Context, s scope.Scope) (string, error)
 	// Clone replaces what the domain holds in to by what it had recorded in from by asOf, and counts what it copied.
 	Clone(ctx context.Context, from, to scope.Scope, asOf string) (int, error)
+	// Erase deletes everything the domain holds in a scope, its history included.
+	Erase(ctx context.Context, s scope.Scope) error
 }
 
 // Layer is a group of domains that is cloned in one step. The layers do not read each other's rows while they are
@@ -96,13 +98,18 @@ type State string
 const (
 	// Ready namespaces can be used.
 	Ready State = "ready"
-	// Cloning namespaces are being filled.
+	// Cloning namespaces are being filled with a copy.
 	Cloning State = "cloning"
-	// Failed namespaces are clones that were given up.
+	// Loading namespaces are being filled with a sample.
+	Loading State = "loading"
+	// Failed namespaces are clones or samples that were given up.
 	Failed State = "failed"
 )
 
-// Namespace is one entry of the list.
+// filling tells whether a job is still filling the namespace.
+func (s State) filling() bool { return s == Cloning || s == Loading }
+
+// Namespace is one entry of the list. Sample is the id of the sample it was made from.
 type Namespace struct {
 	Name       string `json:"name"`
 	Title      string `json:"title"`
@@ -111,6 +118,7 @@ type Namespace struct {
 	ClonedFrom string `json:"cloned_from,omitempty"`
 	AsOf       string `json:"as_of,omitempty"`
 	ClonedBy   string `json:"cloned_by,omitempty"`
+	Sample     string `json:"sample,omitempty"`
 	Error      string `json:"error,omitempty"`
 	Job        int64  `json:"job,omitempty"`
 	Attempt    string `json:"attempt,omitempty"`
@@ -129,13 +137,19 @@ type payload struct {
 	AsOf string `json:"as_of"`
 }
 
-// Service is the domain. Home is any store of the registry's schema, which holds the list. Done, when set, is called
-// once a clone is filled and before it is ready.
+// Service is the domain. Home is any store of the registry's schema, which holds the list. Uncloned are the domains
+// whose part a clone leaves out, and that are erased with a namespace all the same. Fill puts a sample into an empty
+// scope. Done, when set, is called once a clone or a sample is filled and before it is ready, Leaving before a
+// namespace is erased and Left after it.
 type Service struct {
-	Home   *store.Store
-	Jobs   jobs.Store
-	Layers []Layer
-	Done   func(ctx context.Context, s scope.Scope) error
+	Home     *store.Store
+	Jobs     jobs.Store
+	Layers   []Layer
+	Uncloned []Part
+	Fill     Filler
+	Done     func(ctx context.Context, s scope.Scope) error
+	Leaving  func(ctx context.Context, s scope.Scope) error
+	Left     func(ctx context.Context, s scope.Scope) error
 }
 
 // home is the store that holds a tenant's list.
@@ -227,13 +241,13 @@ func (s *Service) List(ctx context.Context, tenant string) ([]Namespace, error) 
 
 // settle says whether a namespace being filled still is: its job may have been given up.
 func (s *Service) settle(ctx context.Context, tenant string, n Namespace) (Namespace, error) {
-	if n.State != Cloning {
+	if !n.State.filling() {
 		return n, nil
 	}
 	j, err := s.Jobs.Get(ctx, tenant, n.Job)
 	switch {
 	case errors.Is(err, jobs.ErrNotFound):
-		n.State, n.Error = Failed, "the copy was lost"
+		n.State, n.Error = Failed, "the work on it was lost"
 	case err != nil:
 		return n, err
 	case j.State == jobs.Dead:
@@ -386,18 +400,18 @@ func (s *Service) reserve(ctx context.Context, from scope.Scope, targets []Targe
 	var out []Namespace
 	err := s.change(ctx, from.Tenant, by, func(ctx context.Context, all map[string]Namespace) error {
 		out = make([]Namespace, len(targets))
-		if src, ok := all[from.Namespace]; ok && src.State == Cloning {
-			return refuse(ErrInvalid, "%s is still being cloned itself", from.Namespace)
+		if src, ok := all[from.Namespace]; ok && src.State.filling() {
+			return refuse(ErrInvalid, "%s is still being filled itself", from.Namespace)
 		}
 		for i, t := range targets {
 			old, err := s.settle(ctx, from.Tenant, all[t.Name])
 			if err != nil {
 				return err
 			}
-			if old.State == Cloning {
-				return refuse(ErrTaken, "%s is being cloned already", t.Name)
+			if old.State.filling() {
+				return refuse(ErrTaken, "%s is being filled already", t.Name)
 			}
-			if old.State == Ready && old.ClonedFrom != "" {
+			if old.Sample != "" || old.State == Ready && old.ClonedFrom != "" {
 				return refuse(ErrTaken, "%s already has content: choose a new name", t.Name)
 			}
 			out[i] = Namespace{Name: t.Name, Title: t.Title, CreatedAt: store.Now(), State: Cloning,
@@ -465,16 +479,30 @@ func (s *Service) Copy(ctx context.Context, j jobs.Job) (json.RawMessage, error)
 	if err := s.untouched(ctx, j); err != nil {
 		return nil, err
 	}
+	return s.fill(ctx, j, func(ctx context.Context) (any, error) {
+		copied := map[string]map[string]int{}
+		for _, l := range s.Layers {
+			if copied[l.Name], err = l.Clone(ctx, from, j.Scope, asOf); err != nil {
+				return nil, err
+			}
+		}
+		return copied, nil
+	})
+}
+
+// fill runs the work of a job that fills a namespace, and marks the namespace ready afterwards. It does nothing when
+// the namespace is not the job's to fill, and leaves the end to a later attempt when one began meanwhile.
+func (s *Service) fill(ctx context.Context, j jobs.Job, work func(ctx context.Context) (any, error)) (json.RawMessage,
+	error) {
 	attempt := textutil.NewID("try")
 	mine, err := s.mark(ctx, j, func(n *Namespace) bool { n.Attempt = attempt; return true })
 	if err != nil || !mine {
 		return nil, err
 	}
-	start, copied := time.Now(), map[string]map[string]int{}
-	for _, l := range s.Layers {
-		if copied[l.Name], err = l.Clone(ctx, from, j.Scope, asOf); err != nil {
-			return nil, err
-		}
+	start := time.Now()
+	copied, err := work(ctx)
+	if err != nil {
+		return nil, err
 	}
 	if s.Done != nil {
 		if err := s.Done(ctx, j.Scope); err != nil {
@@ -499,7 +527,7 @@ func (s *Service) mark(ctx context.Context, j jobs.Job, fn func(n *Namespace) bo
 	mine := false
 	err := s.change(ctx, j.Scope.Tenant, "", func(_ context.Context, all map[string]Namespace) error {
 		n, ok := all[j.Scope.Namespace]
-		if !ok || n.State != Cloning || n.Job != j.ID {
+		if !ok || !n.State.filling() || n.Job != j.ID {
 			return nil
 		}
 		if mine = fn(&n); mine {

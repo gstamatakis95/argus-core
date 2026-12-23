@@ -55,6 +55,8 @@ var book = draw.Book{
 	"bench-side-by-side": {Wide: benchSideBySide, Phone: benchSideBySidePhone},
 	"clone-moments":      {Wide: cloneMoments, Phone: cloneMomentsPhone},
 	"clone-steps":        {Wide: cloneSteps, Phone: cloneStepsPhone},
+	"sample-life":        {Wide: sampleLife, Phone: sampleLifePhone},
+	"sample-story":       {Wide: sampleStory, Phone: sampleStoryPhone},
 	"rules-path":         {Wide: rulesPath, Phone: rulesPathPhone},
 	"rules-file":         {Wide: rulesFile, Phone: rulesFilePhone},
 	"rules-safe":         {Wide: rulesSafe, Phone: rulesSafePhone},

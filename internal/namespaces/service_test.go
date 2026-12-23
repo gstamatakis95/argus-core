@@ -39,6 +39,12 @@ func (n *notes) Clone(_ context.Context, from, to scope.Scope, _ string) (int, e
 	return 1, n.fail
 }
 
+// Erase takes the text away.
+func (n *notes) Erase(_ context.Context, s scope.Scope) error {
+	delete(n.held, s.Namespace)
+	return nil
+}
+
 // TestACloneReplacesNothingOfPeople: content that lands in the target while the clone waits makes the clone fail, also
 // when it is asked for again, while what a failed clone left is replaced.
 func TestACloneReplacesNothingOfPeople(t *testing.T) {

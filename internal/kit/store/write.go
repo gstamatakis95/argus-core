@@ -65,7 +65,7 @@ func (s *Store) fillNew(ctx context.Context, t *Table, rows []Row) []string {
 			r["id"] = textutil.NewIDIn(ctx, t.prefix())
 		}
 		if t.Has("created_at") && r["created_at"] == nil {
-			r["created_at"] = Now()
+			r["created_at"] = NowOf(ctx)
 		}
 		for k, v := range t.Defaults {
 			if _, ok := r[k]; !ok {

@@ -18,7 +18,7 @@
 
 /* ---- the editor: the rule on the left, the trial beside it ---- */
 .au-edit { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; align-items: start; }
-.au-trial { position: sticky; top: 64px; max-height: calc(100vh - 84px); overflow: auto; }
+.au-trial { position: sticky; top: calc(64px + var(--tour, 0px)); max-height: calc(100vh - 84px - var(--tour, 0px)); overflow: auto; }
 .au-trial summary, .au-runs summary { cursor: pointer; padding: 4px 0; }
 .au-old { opacity: .55; }
 .au-form .editor { background: none; margin: 0; padding: 12px 14px; }

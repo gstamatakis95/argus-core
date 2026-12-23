@@ -205,7 +205,7 @@ func (s *Service) Run(ctx context.Context, sc *commonv1.Scope, kind string, docI
 		params["algorithms"] = chosen
 	}
 	id, err := b.st.Insert(ctx, Runs, store.Row{"kind": kind, "status": "queued", "params": params,
-		"stats": map[string]any{}, "started_at": store.Now()})
+		"stats": map[string]any{}, "started_at": store.NowOf(ctx)})
 	if err != nil {
 		return nil, err
 	}
@@ -218,9 +218,9 @@ func (s *Service) Run(ctx context.Context, sc *commonv1.Scope, kind string, docI
 	stats, runErr := s.execute(withCancel(rctx, stillWanted(b, id)), b, kind, docIDs, id, p)
 	end(runErr)
 	report(kind, start, stats, runErr)
-	vals := store.Row{"status": "done", "stats": stats, "finished_at": store.Now()}
+	vals := store.Row{"status": "done", "stats": stats, "finished_at": store.NowOf(ctx)}
 	if runErr != nil {
-		vals = store.Row{"status": "failed", "error": runErr.Error(), "finished_at": store.Now()}
+		vals = store.Row{"status": "failed", "error": runErr.Error(), "finished_at": store.NowOf(ctx)}
 	}
 	ctx = context.WithoutCancel(ctx)
 	if _, err := b.st.Update(ctx, Runs, expr.And(expr.Eq("id", id), expr.Eq("status", "running")), "",

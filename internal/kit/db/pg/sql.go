@@ -243,7 +243,7 @@ func (x *tx) Set(ctx context.Context, t *db.Table, w expr.Expr, vals db.Row) (in
 func (x *tx) Delete(ctx context.Context, t *db.Table, w expr.Expr) ([]string, error) {
 	var args []any
 	sql := fmt.Sprintf("DELETE FROM %s WHERE %s RETURNING %s::text", quote(t.Name),
-		where(scoped(x.scope, t, w), &args), quote(t.Key))
+		where(scoped(x.scope, t, w), &args), quote(t.KeyCol()))
 	rows, err := x.pg.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, fmt.Errorf("delete from %s: %w", t.Name, err)

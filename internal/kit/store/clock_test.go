@@ -184,6 +184,21 @@ func TestClockFollowsOtherProcesses(t *testing.T) {
 	}
 }
 
+// TestBackdatedRowsWereMadeThen writes two rows under a backdated context, also one of a person: they were made at that
+// time, in the order they were written.
+func TestBackdatedRowsWereMadeThen(t *testing.T) {
+	s, ctx := open(t)
+	then := "2025-03-01T09:00:00.000000+00:00"
+	ctx = store.Backdated(ctx, "replay", then)
+	first := must(s.Get(ctx, things, must(s.Insert(ctx, things, store.Row{"name": "first"}))))
+	ctx = s.Acting(ctx, "human", "ana", "", true)
+	second := must(s.Get(ctx, things, must(s.Insert(ctx, things, store.Row{"name": "second"}))))
+	a, b := store.Str(first, "created_at"), store.Str(second, "created_at")
+	if a != then || b <= a || b[:19] != then[:19] {
+		t.Errorf("made at %s and %s", a, b)
+	}
+}
+
 // TestPagesByMark reads versions that share one transaction time in small pages, each exactly once.
 func TestPagesByMark(t *testing.T) {
 	s, ctx := open(t)

@@ -134,7 +134,8 @@ func (r *Review) SetTag(ctx context.Context, kind, targetID, tag, by string) err
 		return err
 	}
 	ctx = r.st.Acting(ctx, "human", by, "review: "+tag, false)
-	return r.upsert(ctx, ReviewTags, targetID, store.Row{"tag": tag, "by": by, "at": store.Now(), "target_kind": kind})
+	return r.upsert(ctx, ReviewTags, targetID, store.Row{"tag": tag, "by": by, "at": store.NowOf(ctx),
+		"target_kind": kind})
 }
 
 // upsert sets values on the row with a key, making the row when there is none. The first writers of a key take

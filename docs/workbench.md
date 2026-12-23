@@ -41,7 +41,7 @@ Quotes are always set in a serif face, so you can tell a person's words from the
 
 ## Namespaces
 
-The menu at the top left says which namespace you are in and switches to another. Each one is a graph of its own, with its own documents, facts and settings. **Clone this namespace** makes a copy to try things in, as it is now or as it was on an earlier day. See [Cloning a namespace](cloning.md).
+The menu at the top left says which namespace you are in and switches to another. Each one is a graph of its own, with its own documents, facts and settings. **Clone this namespace** makes a copy to try things in, as it is now or as it was on an earlier day. See [Cloning a namespace](cloning.md). **Explore a sample** opens one that is filled already, see [Exploring a sample](samples.md).
 
 ## Adding files
 

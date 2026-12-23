@@ -50,6 +50,8 @@ ARGUS_DATABASE_URL=memory:// go run ./cmd/argus demo     # http://localhost:8080
 
 To keep what you do, use a Postgres address instead, as in [usage](docs/usage.md).
 
+For a guided tour, press **Explore a sample** under the namespace menu. It opens [a year of invented customer calls](docs/samples.md) beside your own data.
+
 Then drag your own files onto the window: calls, PDF, Word, slides, Markdown, HTML.
 
 To extract with Claude, set `ARGUS_BACKEND=llm` and `ANTHROPIC_API_KEY`. Amazon Bedrock, any server that speaks the OpenAI API, and your own provider as a plug-in also work. Spend is capped by `ARGUS_BUDGET_USD`. See [the LLM Gateway](docs/llm-gateway.md).
