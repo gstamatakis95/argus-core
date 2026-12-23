@@ -208,13 +208,18 @@ func hasAnyPrefix(s string, prefixes []string) bool {
 }
 
 // whoIs finds the member acting, by personal token in members mode and by declared name otherwise, and tells whether
-// the role counts. A host that says who calls also says what they may do, so the role then does not count: somebody
-// could give the host's owner a lesser one. It returns errNoPerson when members mode needs a token the request lacks.
+// the role counts. For a person the host signed in it does not: the host says what they may do, and somebody could give
+// its owner a lesser role. A machine and a visitor only declare a name, and for them it counts. It returns errNoPerson
+// when members mode needs a token the request lacks.
 func (g *API) whoIs(r *http.Request, rv *review.Review) (store.Row, bool, error) {
 	ctx := r.Context()
 	if accessMode() != "members" {
 		m, err := rv.Member(ctx, actorOf(r))
-		return m, m != nil && g.Auth == nil, err
+		if err != nil || m == nil || g.Auth == nil {
+			return m, m != nil, err
+		}
+		p, err := g.principal(r)
+		return m, !p.IsPerson() || p.Subject == "", err
 	}
 	bearer, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	m, err := rv.MemberByToken(ctx, bearer)

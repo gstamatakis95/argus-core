@@ -24,14 +24,20 @@ const tool = async (name, args) => {
   // ---- what the agents send ----
   const facts = (await get("/ui/facts?limit=400")).items.filter(f => f.state === "committed" && f.assertion_status === "asserted" && f.subject);
   const of = label => facts.filter(f => f.property.label === label);
-  const [plan, other] = of("subscribes to").filter((f, i, all) => all.findIndex(x => x.subject.id === f.subject.id) === i), plans = [...new Set(of("subscribes to").map(f => f.object.name))];
+  const plans = [...new Set(of("subscribes to").map(f => f.object.name))];
+  const [plan, ...rest] = of("subscribes to").filter((f, i, all) => all.findIndex(x => x.subject.id === f.subject.id) === i);
+  // The second customer is one that never had some plan, which depends on the order the facts come in.
+  let other, had;
+  for (other of rest) {
+    had = (await get(`/ui/entities/${other.subject.id}`)).facts.map(f => f.object?.name);
+    if (plans.some(p => !had.includes(p))) break;
+  }
   const day = back => new Date(Date.now() - back * 864e5).toISOString().slice(0, 10), later = day(0), newPlan = plans.find(p => p !== plan.object.name), seats = of("seat count").find(f => ![plan, other].some(p => p.subject.id === f.subject.id));
   const quoted = other.evidence[0];
   const before = (await get("/ui/summary")).suggestions;
   const add = await tool("suggest_fact", { subject: plan.subject.id, property: "subscribes to", object: newPlan, valid_from: later, agent: "Billing agent",
     why: "The signed order form of December names the new plan.", source: "Order form 2211, page 1" });
   await tool("suggest_fact", { subject: plan.subject.id, property: "subscribes to", object: newPlan, valid_from: later, agent: "Billing agent", why: "Seen again." });
-  const had = (await get(`/ui/entities/${other.subject.id}`)).facts.map(f => f.object?.name);
   const old = await tool("suggest_fact", { subject: other.subject.id, property: "subscribes to", object: plans.find(p => !had.includes(p)), valid_from: day(500), agent: "Billing agent", why: "An old order form names this plan." });
   const contact = await tool("suggest_fact", { subject: "Nora Example", subject_class: "contact", property: "from", object: other.subject.id, agent: "Inbox agent",
     why: "She signed the last three mails for this account.", quote: "Nora Example, Head of Operations" });

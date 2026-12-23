@@ -226,17 +226,21 @@ func (g *API) overridesOf(ctx context.Context, r *http.Request, gt *gated) (cont
 	return out, err
 }
 
-// asking binds who decides what the caller may do, besides the route itself: the host, else the caller's role on the
-// team when it counts.
+// asking binds who decides what the caller may do, besides the route itself: the caller's role on the team when it
+// counts, and the host.
 func (g *API) asking(ctx context.Context, r *http.Request, gt *gated) (context.Context, error) {
-	if g.Auth != nil && g.Authz != nil {
-		p, err := g.principal(r)
-		return access.WithAuthorizer(access.WithPrincipal(ctx, p), g.Authz), err
+	if g.Auth == nil || g.Authz == nil {
+		if gt.role != "" {
+			ctx = access.WithAuthorizer(ctx, byRole(gt.role))
+		}
+		return ctx, nil
 	}
+	p, err := g.principal(r)
+	ctx = access.WithPrincipal(ctx, p)
 	if gt.role != "" {
-		return access.WithAuthorizer(ctx, byRole(gt.role)), nil
+		return access.WithAuthorizer(ctx, rpc.Both(byRole(gt.role), g.Authz)), err
 	}
-	return ctx, nil
+	return access.WithAuthorizer(ctx, g.Authz), err
 }
 
 // httpError is an error with its HTTP status.
