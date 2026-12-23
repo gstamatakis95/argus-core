@@ -25,9 +25,9 @@ type Style struct {
 // The styles. Said is for words people said or wrote, and everything else is set in the interface face.
 var (
 	Heading = Style{"heading", "sans600", 19}
-	Strong  = Style{"strong", "sans600", 15.5}
-	Body    = Style{"body", "sans400", 14.5}
-	Small   = Style{"small", "sans400", 13.5}
+	Strong  = Style{"strong", "sans600", 16.5}
+	Body    = Style{"body", "sans400", 15.5}
+	Small   = Style{"small", "sans400", 14.5}
 	Said    = Style{"said", "serif", 20}
 )
 
@@ -89,7 +89,7 @@ const (
 )
 
 // rules is the style sheet every diagram shares.
-const rules = `.sheet{fill:var(--sheet)}.area{fill:var(--area)}
+const rules = `.sheet{fill:var(--sheet)}.area{fill:var(--area);stroke:var(--edge)}
 .box.plain{fill:var(--plain);stroke:var(--edge)}.box.quiet{fill:none;stroke:var(--edge);stroke-dasharray:4 4}
 .box.source{fill:var(--source)}
 .box.agent{fill:var(--agent)}.box.store{fill:var(--store)}
@@ -100,8 +100,8 @@ const rules = `.sheet{fill:var(--sheet)}.area{fill:var(--area)}
 .flow{fill:none;stroke:var(--ink2);stroke-width:1.75}.dash{stroke-dasharray:5 5}.head{fill:var(--ink2)}
 .rule{fill:none;stroke:var(--edge);stroke-width:1.5}
 text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
-.heading{font-size:19px;font-weight:600}.strong{font-size:15.5px;font-weight:600}
-.body{font-size:14.5px;fill:var(--ink2)}.small{font-size:13.5px;fill:var(--ink2)}
+.heading{font-size:19px;font-weight:600}.strong{font-size:16.5px;font-weight:600}
+.body{font-size:15.5px;fill:var(--ink2)}.small{font-size:14.5px;fill:var(--ink2)}
 .said{font-family:"Argus Serif",Georgia,serif;font-size:20px}
 `
 

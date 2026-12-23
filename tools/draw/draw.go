@@ -58,9 +58,9 @@ func (r Rect) meets(o Rect) bool {
 
 // word is one placed line of text, kept for the overlap check.
 type word struct {
-	area Rect
-	text string
-	box  int
+	area  Rect
+	text  string
+	style Style
 }
 
 // Canvas is one diagram while it is being drawn.
@@ -87,12 +87,11 @@ func (c *Canvas) fail(format string, args ...any) {
 
 // Area draws a labelled region that boxes sit in.
 func (c *Canvas) Area(x, y, w, h float64, label string) Rect {
-	fmt.Fprintf(&c.body, `<rect class="area" x="%s" y="%s" width="%s" height="%s" rx="14"/>`+"\n",
-		num(x), num(y), num(w), num(h))
-	if label != "" {
-		c.put(x+16, y+25, Strong, label, "start", -1)
-	}
 	r := Rect{x, y, w, h}
+	c.region(r)
+	if label != "" {
+		c.put(x+16, y+25, Strong, label, "start")
+	}
 	if !(Rect{0, 0, c.w, c.h}).holds(r) {
 		c.fail("the area %q leaves the canvas", label)
 	}
@@ -102,31 +101,45 @@ func (c *Canvas) Area(x, y, w, h float64, label string) Rect {
 // Box draws a box with a title and a few lines under it. Long lines wrap. Text that does not fit is an error.
 func (c *Canvas) Box(x, y, w, h float64, tone Tone, title string, lines ...string) Rect {
 	r := c.Shape(x, y, w, h, tone, title)
-	inner := w - 28
-	var rows []string
-	for _, l := range lines {
-		rows = append(rows, Wrap(l, Body, inner)...)
-	}
-	heads := Wrap(title, Strong, inner)
-	need := float64(len(heads))*20 + float64(len(rows))*19
-	if len(rows) > 0 {
-		need += 3
-	}
-	if need+16 > h {
-		c.fail("%q needs a height of %s, it has %s", title, num(need+16), num(h))
+	heads, rows := boxText(w, title, lines)
+	need := textHeight(heads, rows)
+	if need+13 > h {
+		c.fail("%q needs a height of %s, it has %s", title, num(need+13), num(h))
 	}
 	at := y + (h-need)/2 + 15
-	id := len(c.boxes) - 1
 	for _, l := range heads {
-		c.put(x+14, at, Strong, l, "start", id)
-		at += 20
+		c.put(x+14, at, Strong, l, "start")
+		at += lineStrong
 	}
 	at += 3
 	for _, l := range rows {
-		c.put(x+14, at-1, Body, l, "start", id)
-		at += 19
+		c.put(x+14, at-1, Body, l, "start")
+		at += lineBody
 	}
 	return r
+}
+
+// The heights of a line of a title and of a line of text.
+const (
+	lineStrong = 20.0
+	lineBody   = 20.0
+)
+
+// boxText wraps the title and the lines of a box of width w.
+func boxText(w float64, title string, lines []string) (heads, rows []string) {
+	for _, l := range lines {
+		rows = append(rows, Wrap(l, Body, w-28)...)
+	}
+	return Wrap(title, Strong, w-28), rows
+}
+
+// textHeight is how high the text of a box is.
+func textHeight(heads, rows []string) float64 {
+	h := float64(len(heads))*lineStrong + float64(len(rows))*lineBody
+	if len(rows) > 0 {
+		h += 3
+	}
+	return h
 }
 
 // Shape draws an empty box for a diagram that fills it by hand. The name is used in error messages only.
@@ -147,24 +160,24 @@ func (c *Canvas) Shape(x, y, w, h float64, tone Tone, name string) Rect {
 }
 
 // Text writes one line that starts at x, with y as its baseline.
-func (c *Canvas) Text(x, y float64, style Style, text string) { c.put(x, y, style, text, "start", -1) }
+func (c *Canvas) Text(x, y float64, style Style, text string) { c.put(x, y, style, text, "start") }
 
 // Center writes one line centred on x, with y as its baseline.
 func (c *Canvas) Center(x, y float64, style Style, text string) {
-	c.put(x, y, style, text, "middle", -1)
+	c.put(x, y, style, text, "middle")
 }
 
 // Note writes a paragraph wrapped to w and returns the baseline after its last line.
 func (c *Canvas) Note(x, y, w float64, style Style, text string) float64 {
 	for _, l := range Wrap(text, style, w) {
-		c.put(x, y, style, l, "start", -1)
-		y += 19
+		c.put(x, y, style, l, "start")
+		y += lineBody
 	}
 	return y
 }
 
 // put places one line of text and remembers where it is.
-func (c *Canvas) put(x, y float64, style Style, text, anchor string, box int) {
+func (c *Canvas) put(x, y float64, style Style, text, anchor string) {
 	w := Width(text, style)
 	left := x
 	if anchor == "middle" {
@@ -174,7 +187,7 @@ func (c *Canvas) put(x, y float64, style Style, text, anchor string, box int) {
 	if !(Rect{0, 0, c.w, c.h}).holds(area) {
 		c.fail("the text %q leaves the canvas", text)
 	}
-	c.words = append(c.words, word{area, text, box})
+	c.words = append(c.words, word{area, text, style})
 	fmt.Fprintf(&c.body, `<text class="%s" x="%s" y="%s"%s>%s</text>`+"\n",
 		style.class, num(x), num(y), anchorAttr(anchor), escape(text))
 }
@@ -204,7 +217,7 @@ func (c *Canvas) Quote(x, y float64, text string) []Rect {
 		}
 		fmt.Fprintf(&c.body, `<text class="said" x="%s" y="%s" textLength="%s">%s</text>`+"\n",
 			num(at+lead), num(y), num(Width(strings.TrimSpace(part), Said)), escape(strings.TrimSpace(part)))
-		c.words = append(c.words, word{Rect{at, y - 12, w, 16}, part, -1})
+		c.words = append(c.words, word{Rect{at, y - 12, w, 16}, part, Said})
 		at += w
 	}
 	if at > c.w {
@@ -274,12 +287,12 @@ func (c *Canvas) label(text string, pts []Point) {
 	rows := strings.Split(text, "\n")
 	if math.Abs(a.Y-b.Y) < 1 {
 		for i, r := range rows {
-			c.put(x, y-9-float64(len(rows)-1-i)*17, Small, r, "middle", -1)
+			c.put(x, y-9-float64(len(rows)-1-i)*17, Small, r, "middle")
 		}
 		return
 	}
 	for i, r := range rows {
-		c.put(x+10, y+5+(float64(i)-float64(len(rows)-1)/2)*17, Small, r, "start", -1)
+		c.put(x+10, y+5+(float64(i)-float64(len(rows)-1)/2)*17, Small, r, "start")
 	}
 }
 

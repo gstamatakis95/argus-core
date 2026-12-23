@@ -22,21 +22,23 @@ func answerTests() *canvas {
 	return c
 }
 
+// sights are the things of a dataset and what Sam sees of them.
+var sights = []struct {
+	title, sub, sam string
+}{
+	{"The dataset and its questions", "They belong to the tenant.", "yes"},
+	{"A question marked as about legal", "What is expected may give something away.", "“1 hidden”"},
+	{"A run on sales, with its answers", "The answers come from sales.", "yes"},
+	{"A run on legal, with its answers", "The answers come from legal.", "nothing"},
+}
+
 // answerTestsSight shows what of a tenant's dataset two people see.
 func answerTestsSight() *canvas {
 	c := draw.New(960, 380, "Dana may ask in sales and in legal, Sam only in sales")
 	c.Text(30, 62, draw.Small, "Dana may ask in sales and in legal. Sam may only ask in sales.")
 	c.Text(640, 62, draw.Strong, "Dana sees")
 	c.Text(800, 62, draw.Strong, "Sam sees")
-	rows := []struct {
-		title, sub, sam string
-	}{
-		{"The dataset and its questions", "They belong to the tenant.", "yes"},
-		{"A question marked as about legal", "What is expected may give something away.", "“1 hidden”"},
-		{"A run on sales, with its answers", "The answers come from sales.", "yes"},
-		{"A run on legal, with its answers", "The answers come from legal.", "nothing"},
-	}
-	for i, r := range rows {
+	for i, r := range sights {
 		y := 80 + float64(i)*72
 		c.Box(30, y, 570, 60, draw.Store, r.title, r.sub)
 		c.Box(640, y, 130, 60, draw.People, "yes")
@@ -47,4 +49,30 @@ func answerTestsSight() *canvas {
 		c.Box(800, y, 130, 60, style, r.sam)
 	}
 	return c
+}
+
+// answerTestsPhone is answerTests for a phone.
+func answerTestsPhone(p *phone) {
+	p.Box(draw.People, "Dataset", "questions, with what a right answer looks like")
+	p.Down("")
+	p.Box(draw.Agent, "Ask each question", "in the chosen namespace, the way a user would")
+	p.Down("")
+	p.Box(draw.Agent, "Free checks", "cited facts, rows of a query, “should not know”")
+	p.Down("")
+	p.Box(draw.Agent, "A model grades", "only what is written in words")
+	p.Down("")
+	p.Box(draw.Store, "Verdict", "right, partly right, wrong, not graded")
+	p.Down("")
+	p.Box(draw.Store, "Compare with an earlier run: what got worse?")
+	p.Skip()
+	p.Box(draw.People, "You disagree?", "Your verdict counts instead.")
+}
+
+// answerTestsSightPhone is answerTestsSight for a phone.
+func answerTestsSightPhone(p *phone) {
+	p.Say(draw.Body, "Dana may ask in sales and in legal. Sam may only ask in sales.")
+	for _, r := range sights {
+		p.Box(draw.Store, r.title, r.sub)
+		p.Card(draw.Plain, "", [2]string{"Dana sees", "yes"}, [2]string{"Sam sees", r.sam})
+	}
 }

@@ -3,6 +3,25 @@ package main
 
 import "github.com/gstamatakis95/argus-core/tools/draw"
 
+// domainRows groups the parts of core by what they do.
+var domainRows = []struct {
+	label string
+	tone  draw.Tone
+	parts [][2]string
+}{
+	{"Build the graph", draw.Agent, [][2]string{
+		{"extraction", "learn, then extract"}, {"knowledge", "entities and facts"}}},
+	{"Look after it", draw.People, [][2]string{
+		{"registry", "the ontology"}, {"review", "verdicts and teams"}, {"answertests", "right answers"}}},
+	{"React to it", draw.People, [][2]string{
+		{"alerts", "who should know"}, {"rules", "what should happen next"}}},
+	{"Use it", draw.Plain, [][2]string{
+		{"search", "words and vectors"}, {"ask", "cited answers"}, {"reasoner", "what follows"},
+		{"align", "standards"}}},
+	{"Keep the text", draw.Store, [][2]string{
+		{"ingest", "the document layer: files, passages and search over them, without any model"}}},
+}
+
 // domains is the map of the code: what is in front, what does the work, and what everything stands on.
 func domains() *canvas {
 	c := draw.New(960, 790, "The parts of core")
@@ -13,25 +32,8 @@ func domains() *canvas {
 	for _, x := range []float64{172, 480, 787} {
 		c.Down("", pt{X: x, Y: 90}, 126)
 	}
-	rows := []struct {
-		label string
-		tone  draw.Tone
-		parts [][2]string
-	}{
-		{"Build the graph", draw.Agent, [][2]string{
-			{"extraction", "learn, then extract"}, {"knowledge", "entities and facts"}}},
-		{"Look after it", draw.People, [][2]string{
-			{"registry", "the ontology"}, {"review", "verdicts and teams"}, {"answertests", "right answers"}}},
-		{"React to it", draw.People, [][2]string{
-			{"alerts", "who should know"}, {"rules", "what should happen next"}}},
-		{"Use it", draw.Plain, [][2]string{
-			{"search", "words and vectors"}, {"ask", "cited answers"}, {"reasoner", "what follows"},
-			{"align", "standards"}}},
-		{"Keep the text", draw.Store, [][2]string{
-			{"ingest", "the document layer: files, passages and search over them, without any model"}}},
-	}
 	y := 212.0
-	for _, r := range rows {
+	for _, r := range domainRows {
 		c.Text(30, y+38, draw.Strong, r.label)
 		w := (740 - float64(len(r.parts)-1)*14) / float64(len(r.parts))
 		for i, p := range r.parts {
@@ -48,20 +50,24 @@ func domains() *canvas {
 	return c
 }
 
+// settingRows are the layers of settings, the highest first, with two example values.
+var settingRows = []struct{ name, text, effort, budget string }{
+	{"This request", "for one call only", "high", ""},
+	{"Namespace", "saved, with its history", "low", "5"},
+	{"Tenant", "set by the platform", "", "50"},
+	{"Deployment", "ARGUS_ variables", "", ""},
+	{"Built in", "sensible defaults", "medium", "10"},
+}
+
+// wins holds the values that take effect.
+var wins = map[string]bool{"high": true, "5": true}
+
 // settings shows the five layers and how one value wins.
 func settings() *canvas {
 	c := draw.New(960, 400, "Five layers of settings, and the highest one that is set wins")
 	c.Text(560, 48, draw.Strong, "Effort")
 	c.Text(750, 48, draw.Strong, "Budget in dollars")
-	rows := []struct{ name, text, effort, budget string }{
-		{"This request", "for one call only", "high", ""},
-		{"Namespace", "saved, with its history", "low", "5"},
-		{"Tenant", "set by the platform", "", "50"},
-		{"Deployment", "ARGUS_ variables", "", ""},
-		{"Built in", "sensible defaults", "medium", "10"},
-	}
-	won := map[string]bool{"high": true, "5": true}
-	for i, r := range rows {
+	for i, r := range settingRows {
 		y := 64 + float64(i)*52
 		c.Shape(30, y, 900, 46, draw.Plain, r.name)
 		c.Text(46, y+29, draw.Strong, r.name)
@@ -69,7 +75,7 @@ func settings() *canvas {
 		for j, v := range []string{r.effort, r.budget} {
 			x := 552 + float64(j)*190
 			switch {
-			case won[v]:
+			case wins[v]:
 				c.Box(x, y+5, 120, 36, draw.Store, v)
 			case v != "":
 				c.Text(x+14, y+29, draw.Body, v)
@@ -100,22 +106,25 @@ func jobs() *canvas {
 	return c
 }
 
+// seams lists the parts behind an interface: on the platform, on a laptop, and the interface.
+var seams = [][4]string{
+	{"Database", "Postgres", "in memory", "db.DB"},
+	{"Work queue", "Postgres", "in memory", "jobs.Store"},
+	{"Search", "OpenSearch", "in memory", "search.Index"},
+	{"Documents", "Postgres", "in memory", "documents.Store"},
+	{"Files", "S3", "a folder", "blob.Store"},
+	{"LLM Gateway", "Claude, Bedrock, OpenAI", "rules, no model", "llmgateway.Provider"},
+	{"Who may call", "the access service", "everyone", "access.Authorizer"},
+	{"Telemetry", "Datadog", "none", "telemetry.Sink"},
+}
+
 // swapping lists what sits behind an interface and what can be plugged into it.
 func swapping() *canvas {
 	c := draw.New(960, 686, "Every part that touches the outside is behind an interface")
-	c.Text(196, 54, draw.Heading, "With argus-platform")
+	c.Text(196, 54, draw.Heading, "On argus-platform")
 	c.Text(446, 54, draw.Heading, "On your laptop")
 	c.Text(696, 54, draw.Heading, "Your own")
-	for i, r := range [][4]string{
-		{"Database", "Postgres", "in memory", "db.DB"},
-		{"Work queue", "Postgres", "in memory", "jobs.Store"},
-		{"Search", "OpenSearch", "in memory", "search.Index"},
-		{"Documents", "Postgres", "in memory", "documents.Store"},
-		{"Files", "S3", "a folder", "blob.Store"},
-		{"LLM Gateway", "Claude, Bedrock, OpenAI", "rules, no model", "llmgateway.Provider"},
-		{"Who may call", "the access service", "everyone", "access.Authorizer"},
-		{"Telemetry", "Datadog", "none", "telemetry.Sink"},
-	} {
+	for i, r := range seams {
 		y := 76 + float64(i)*66
 		c.Text(30, y+33, draw.Strong, r[0])
 		c.Box(180, y, 236, 54, draw.Store, r[1])
@@ -185,6 +194,14 @@ func pullRequest() *canvas {
 	return c
 }
 
+// adapters are what a host may put under core.
+var adapters = [][2]string{
+	{"Search", "memory, or OpenSearch"},
+	{"Files", "a folder, or S3"},
+	{"Models", "rules, or any provider"},
+	{"Telemetry", "none, or Datadog"},
+}
+
 // embedding shows core as a library inside a service.
 func embedding() *canvas {
 	c := draw.New(960, 360, "Core as a library: your service around it, your adapters under it")
@@ -192,15 +209,147 @@ func embedding() *canvas {
 	c.Box(50, 72, 860, 54, draw.Plain, "Your sign-in, in front of every route")
 	core := c.Box(50, 158, 860, 60, draw.Agent, "Argus core", "every part, behind one http.Handler")
 	c.Down("", pt{X: 480, Y: 126}, core.Y)
-	for i, t := range [][2]string{
-		{"Search", "memory, or OpenSearch"},
-		{"Files", "a folder, or S3"},
-		{"Models", "rules, or any provider"},
-		{"Telemetry", "none, or Datadog"},
-	} {
+	for i, t := range adapters {
 		x := 50 + float64(i)*218
 		c.Box(x, 250, 206, 60, draw.Plain, t[0], t[1])
 		c.Down("", pt{X: x + 103, Y: 218}, 250)
 	}
 	return c
+}
+
+// domainsPhone is domains for a phone.
+func domainsPhone(p *phone) {
+	p.Card(draw.Plain, "", [2]string{"Workbench", "the web UI"}, [2]string{"REST and gRPC", "for programs"},
+		[2]string{"MCP", "for agents"})
+	p.Down("")
+	p.Box(draw.Plain, "One address: checks who calls and for which tenant")
+	p.Down("")
+	for _, r := range domainRows {
+		p.Area(r.label, func() {
+			p.Card(r.tone, "", r.parts...)
+		})
+	}
+	p.Area("Stand on", func() {
+		p.Card(draw.Plain, "", [2]string{"LLM Gateway", "every call to a model"},
+			[2]string{"Shared kit", "storage, namespaces, settings, jobs"})
+	})
+	p.Down("")
+	p.Box(draw.Store, "Postgres: one schema per part, every version kept")
+}
+
+// settingsPhone is settings for a phone.
+func settingsPhone(p *phone) {
+	p.Say(draw.Body, "The call runs with effort high and a budget of 5 dollars.")
+	value := func(v string) string {
+		switch {
+		case wins[v]:
+			return v + ", this one wins"
+		case v == "":
+			return "not set"
+		}
+		return v
+	}
+	for _, r := range settingRows {
+		tone := draw.Plain
+		if wins[r.effort] || wins[r.budget] {
+			tone = draw.Store
+		}
+		p.Card(tone, r.name+", "+r.text, [2]string{"Effort", value(r.effort)},
+			[2]string{"Budget in dollars", value(r.budget)})
+	}
+	p.Say(draw.Small, "“Effective settings” in the API says which layer each value came from.")
+}
+
+// jobsPhone is jobs for a phone.
+func jobsPhone(p *phone) {
+	p.Box(draw.Plain, "Waiting", "the file is on its way")
+	p.Down("")
+	p.Narrow()
+	ready := p.Box(draw.Plain, "Ready", "any worker may take it")
+	p.Down("")
+	p.Box(draw.Agent, "Running", "one worker holds it")
+	p.Back(ready)
+	p.Branch(func() {
+		p.Box(draw.Store, "Done", "result kept")
+		p.Box(draw.Quiet, "Parked", "Out of tries. A person can put it back.")
+	})
+	p.Say(draw.Small, "The arrow on the right: a job that failed or went silent is ready again.")
+	p.Say(draw.Body, "Each tenant gets its turn, so one with a thousand files cannot hold up the rest.")
+}
+
+// swappingPhone is swapping for a phone.
+func swappingPhone(p *phone) {
+	for _, r := range seams {
+		p.Card(draw.Plain, r[0], [2]string{"On the platform", r[1]}, [2]string{"On your laptop", r[2]},
+			[2]string{"Your own", r[3]})
+	}
+	p.Say(draw.Body, "Argus never knows which one it got. The database and the queue are chosen by one address:")
+	p.Say(draw.Strong, "postgres://...  or  memory://")
+}
+
+// gatewayPathPhone is gatewayPath for a phone.
+func gatewayPathPhone(p *phone) {
+	p.Narrow()
+	step := p.Box(draw.Agent, "A step", "extract, verify, judge, answer")
+	p.Down("")
+	p.Area("LLM Gateway", func() {
+		p.Box(draw.Plain, "Before", "Is the step on? Is there budget left?")
+		p.Down("")
+		p.Box(draw.Plain, "Route", "Which model, from which provider?")
+		p.Down("")
+		p.Pair(draw.Plain, []string{"Anthropic"}, []string{"Amazon Bedrock"})
+		p.Pair(draw.Plain, []string{"OpenAI and alikes"}, []string{"Your own"})
+		p.Maybe("")
+		p.Box(draw.Plain, "On an error", "Try again, then the next provider")
+		p.Down("")
+		p.Box(draw.Plain, "After", "Note the cost, send telemetry")
+	})
+	p.Back(step)
+	p.Skip()
+	p.Box(draw.Plain, "The caller names a step, not a provider",
+		"So a model can be changed in one place, for everyone or for one request.")
+	p.Box(draw.Plain, "In tests a stand-in answers",
+		"It implements the same interface, so no test ever calls a model.")
+}
+
+// goldenPhone is golden for a phone.
+func goldenPhone(p *phone) {
+	p.Box(draw.Store, "Recorded cases", "Each has a request and the answer it should get.")
+	p.Down("")
+	p.Narrow()
+	test := p.Box(draw.Agent, "The test", "Replaces ids and times, then compares the rest exactly.")
+	p.Down("the request")
+	p.Box(draw.Plain, "The real service", "Runs in the test, on an empty database.")
+	p.Back(test)
+}
+
+// pullRequestPhone is pullRequest for a phone.
+func pullRequestPhone(p *phone) {
+	p.Box(draw.People, "A pull request", "opened or pushed")
+	p.Down("")
+	p.Area("Datadog's own scans", func() {
+		p.Box(draw.Agent, "Code and secrets", "security holes, leaked keys")
+		p.Box(draw.Agent, "Dependencies", "known holes, bad licences")
+	})
+	p.Area("GitHub Actions", func() {
+		p.Box(draw.Agent, "Tests and coverage", "what failed, what is flaky")
+	})
+	p.Down("")
+	p.Box(draw.Plain, "Datadog", "The results, over time")
+	p.Down("")
+	p.Box(draw.Source, "Comments on the pull request", "On the lines themselves, and one summary")
+}
+
+// embeddingPhone is embedding for a phone.
+func embeddingPhone(p *phone) {
+	p.Area("Your service", func() {
+		p.Box(draw.Plain, "Your sign-in, in front of every route")
+		p.Down("")
+		p.Box(draw.Agent, "Argus core", "every part, behind one http.Handler")
+		p.Branch(func() {
+			for _, a := range adapters {
+				p.Box(draw.Plain, a[0], a[1])
+			}
+		})
+	})
 }

@@ -9,7 +9,7 @@ import (
 )
 
 // target matches the address of a Markdown link or picture, and the source of an HTML picture.
-var target = regexp.MustCompile(`\]\(([^)\s]+)\)|src="([^"]+)"`)
+var target = regexp.MustCompile(`\]\(([^)\s]+)\)|(?:src|srcset)="([^"]+)"`)
 
 // dead lists the links in one line of the file at path that lead nowhere.
 func dead(path, text string) []string {

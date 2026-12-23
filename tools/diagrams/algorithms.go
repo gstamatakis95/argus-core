@@ -4,6 +4,18 @@ package main
 
 import "github.com/gstamatakis95/argus-core/tools/draw"
 
+// algorithmRows are the steps, the question each answers, and its algorithms.
+var algorithmRows = [][4]string{
+	{"reader", "What does this text say?", "heuristic", "model"},
+	{"discovery", "Which kinds and links are there?", "evidence", ""},
+	{"population", "Which facts fit the ontology?", "mapping", ""},
+	{"resolution", "Are these two the same thing?", "weighted", ""},
+	{"contradiction", "Does this end an older fact?", "rules", "model"},
+	{"dedupe", "Do we have this fact already?", "near", ""},
+	{"summaries", "What do we know about it?", "template", "model"},
+	{"review_order", "What should a person check first?", "learned", ""},
+}
+
 // algorithmSteps lines up the steps, each with its algorithms and a free place.
 func algorithmSteps() *canvas {
 	c := draw.New(960, 640, "Eight steps, and the algorithms that can fill each one")
@@ -11,16 +23,7 @@ func algorithmSteps() *canvas {
 	c.Text(390, 48, draw.Heading, "Standard")
 	c.Text(590, 48, draw.Heading, "Also there")
 	c.Text(780, 48, draw.Heading, "Yours")
-	for i, s := range [][4]string{
-		{"reader", "What does this text say?", "heuristic", "model"},
-		{"discovery", "Which kinds and links are there?", "evidence", ""},
-		{"population", "Which facts fit the ontology?", "mapping", ""},
-		{"resolution", "Are these two the same thing?", "weighted", ""},
-		{"contradiction", "Does this end an older fact?", "rules", "model"},
-		{"dedupe", "Do we have this fact already?", "near", ""},
-		{"summaries", "What do we know about it?", "template", "model"},
-		{"review_order", "What should a person check first?", "learned", ""},
-	} {
+	for i, s := range algorithmRows {
 		y := 66 + float64(i)*69
 		c.Text(30, y+24, draw.Strong, s[0])
 		c.Text(30, y+45, draw.Small, s[1])
@@ -50,4 +53,34 @@ func algorithmDecides() *canvas {
 	c.Across("", in.Right(0), algo.X)
 	c.Across("", algo.Right(0), 550)
 	return c
+}
+
+// algorithmStepsPhone is algorithmSteps for a phone.
+func algorithmStepsPhone(p *phone) {
+	for _, s := range algorithmRows {
+		pairs := [][2]string{{"Standard", s[2]}}
+		if s[3] != "" {
+			pairs = append(pairs, [2]string{"Also there", s[3]})
+		}
+		p.Area(s[0], func() {
+			p.Say(draw.Small, s[1])
+			p.Card(draw.Agent, "", pairs...)
+		})
+	}
+	p.Box(draw.Quiet, "Yours", "Each step also takes one of your own, under any name.")
+}
+
+// algorithmDecidesPhone is algorithmDecides for a phone.
+func algorithmDecidesPhone(p *phone) {
+	p.Box(draw.Store, "What is known", "for example two entities and their facts")
+	p.Down("")
+	p.Area("You can swap this", func() {
+		p.Box(draw.Agent, "The algorithm", "answers one question: merge, suggest or leave alone")
+	})
+	p.Down("")
+	p.Area("This stays the same", func() {
+		p.Pair(draw.Plain, []string{"Save it", "with its history"}, []string{"Ask a person", "when it is unsure"})
+		p.Pair(draw.Plain, []string{"Respect people", "what they fixed stays"},
+			[]string{"Undo", "any change, any time"})
+	})
 }

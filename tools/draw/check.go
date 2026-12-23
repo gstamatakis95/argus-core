@@ -5,6 +5,7 @@ package draw
 import (
 	"errors"
 	"strings"
+	"unicode"
 )
 
 // check looks for words on words, words cut by a box edge or crossed by an arrow, and arrows that run through boxes.
@@ -61,3 +62,30 @@ func segment(a, b Point) Rect {
 
 // has says whether the point is inside r.
 func (r Rect) has(p Point) bool { return p.X > r.X && p.X < r.X+r.W && p.Y > r.Y && p.Y < r.Y+r.H }
+
+// missingFrom lists the words of c, small print left out, that are nowhere in o.
+func (c *Canvas) missingFrom(o *Canvas) []string {
+	there := map[string]bool{}
+	for _, w := range o.words {
+		for _, s := range plainWords(w.text) {
+			there[s] = true
+		}
+	}
+	var out []string
+	for _, w := range c.words {
+		for _, s := range plainWords(w.text) {
+			if w.style != Small && !there[s] {
+				there[s] = true
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
+// plainWords is the words of a text in small letters, without punctuation.
+func plainWords(text string) []string {
+	return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+}

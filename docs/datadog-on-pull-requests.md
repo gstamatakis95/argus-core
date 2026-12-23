@@ -2,7 +2,8 @@
 
 Datadog adds two things to a pull request: comments on the lines that have a problem, and one summary of tests and coverage. It scans the code on its own machines. The tests come from the one check GitHub runs (`ci`), which sends its report when the `DD_API_KEY` secret is set, so a fork works without Datadog.
 
-![What Datadog adds to a pull request](diagrams/pull-request.svg)
+<picture><source media="(max-width: 1199px)" srcset="diagrams/pull-request-phone.svg">
+<img src="diagrams/pull-request.svg" alt="What Datadog adds to a pull request"></picture>
 
 | What | Settings |
 | --- | --- |
