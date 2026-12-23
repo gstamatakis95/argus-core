@@ -2,7 +2,7 @@ __pycache__/
 *.db
 .cache/
 runs/
-# Local state of runs (vocabulary caches, uploads); totals of past live runs are in benchmarks/results/meta/spend.json
+# Local state of runs (vocabulary caches, uploads)
 .argus/
 # Test reports (make check REPORT=1)
 junit.xml

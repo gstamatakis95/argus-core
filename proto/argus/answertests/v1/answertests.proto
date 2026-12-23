@@ -238,7 +238,7 @@ message StartRunRequest {
   bool use_model = 5;
   bool grade = 6;
   argus.common.v1.Models models = 7;  // the step that grades is "grade"
-  double budget_usd = 8;              // 0 means 1 dollar, at most 100
+  double budget_usd = 8;              // 0 means 1 dollar
   string baseline_run_id = 9;         // an earlier run of the dataset. An answer that differs is asked again
   argus.common.v1.Author author = 10;
 }

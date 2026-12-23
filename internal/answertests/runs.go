@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"math"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -30,7 +31,6 @@ const (
 	JobKind = "answertests.question"
 
 	defaultBudget = 1.0
-	maxBudget     = 100.0
 	defaultRuns   = 50
 	quiet         = 2 * time.Minute // how long a run may stand still before its lost questions are looked for
 	running       = "running"
@@ -115,8 +115,8 @@ func (s *Service) target(ctx context.Context, sc scope.Scope, m *pb.StartRunRequ
 		return target, err
 	case !ok:
 		return target, refuse(errForbidden, "you may not ask in %s", name)
-	case !(m.BudgetUsd >= 0 && m.BudgetUsd <= maxBudget):
-		return target, refuse(ErrInvalid, "a budget is between 0 and %g dollars", maxBudget)
+	case !(m.BudgetUsd >= 0) || math.IsInf(m.BudgetUsd, 1):
+		return target, refuse(ErrInvalid, "a budget is a number of dollars, zero or more")
 	case m.KnownAt != nil && (!m.KnownAt.IsValid() || m.KnownAt.AsTime().After(time.Now())):
 		return target, refuse(ErrInvalid, "known_at must be in the past")
 	}

@@ -92,7 +92,7 @@ Credentials: the Claude client is created with no arguments, so it uses whatever
 
 Spend: every call is refused before it is sent if its worst case would take the on-disk ledger (`.ontosvc/spend.json`) past `ONTOSVC_BUDGET_USD`. Responses are cached by prompt version, model and input, so a rerun costs nothing for unchanged inputs.
 
-The Claude backend has been run live. Scores, the changes the first run led to and the spend are in [05-evaluation-report.md](05-evaluation-report.md). Notes for running it:
+The Claude backend has been run live. Scores and the changes the first run led to are in [05-evaluation-report.md](05-evaluation-report.md). Notes for running it:
 
 - Extraction and verification for a batch of documents are prefetched in parallel (`ONTOSVC_LLM_WORKERS`, default 8) into the response cache. The pipeline then runs in order and reads the cache, so results do not depend on thread timing.
 - The ledger is safe to share between processes. Use a separate `ONTOSVC_STATE_DIR` per concurrent run if you also want separate caches.
@@ -126,7 +126,7 @@ Each row is a defect the harness exposed and the change that followed. Numbers a
 | 10 | unit test | paired bootstrap returned the complement of the p-value | fixed, with a direction test | regression test usable |
 | 11 | API test | sentence-initial "The account X" was not typed | determiner match ignores case | class F1 0.97 to 1.0 on SaaS |
 
-| 12 | George: review must not block | schema changes and low-confidence facts waited for a decision | schema applied at once, facts available at once, review became corrections on the live state, review tags added | all facts available without review in three runs, 99.1% in the fourth |
+| 12 | Review must not block | schema changes and low-confidence facts waited for a decision | schema applied at once, facts available at once, review became corrections on the live state, review tags added | all facts available without review in three runs, 99.1% in the fourth |
 | 13 | 13 correct facts held in the SaaS run | an entity typed "organization" could not take a property whose domain is "account" | a property narrows the type of what it connects, unless a person fixed the type | availability 0.94 to 0.99, competency-question coverage on SaaS 0.64 to 0.82 (gate now passes) |
 
 | 14 | DialogRE dev, end-to-end F1 0.44 | low extraction effort and a single pass miss relations that are plain from how speakers address each other | extraction effort medium, one gleaning pass, transcript rules for speaker labels, "I", "you" and nicknames | F1 0.55 end to end, 0.69 with pairs given |
@@ -145,12 +145,12 @@ Still failing on insurance: **competency-question coverage** (0.74 and 0.76 agai
 | Postgres + pgvector | Postgres or SQLite, embeddings computed in process (hashed n-grams, optional sentence-transformers) | candidate sets are a few hundred labels. Pgvector was not available in the build environment |
 | OWL reasoner (HermiT or owlrl) | native checks (cycles, domain, range, cardinality, disjointness, keys, provenance, locks) plus pySHACL | covers every row of the tier 3 table except OWL profile and class satisfiability checks |
 | Multi-tenant, SSO | single tenant (a `tenant` column exists), one optional bearer token | not specified yet |
-| Every schema change reviewed before it applies | applied at once, corrected afterwards. `ONTOSVC_REVIEW_MODE=gated` keeps the old behaviour | George's correction of 15 December: the human loop is for incremental fixes, not a gate |
+| Every schema change reviewed before it applies | applied at once, corrected afterwards. `ONTOSVC_REVIEW_MODE=gated` keeps the old behaviour | the human loop is for incremental fixes, not a gate |
 | Webhooks | `GET /log?after=` change feed to poll | simpler, no outbound calls |
 
 ## Not built or not measured
 
-- Claude backend: ablations and three-run worst-case gates were not run (single run per split, `--no-ablations`), to stay inside the budget.
+- Claude backend: ablations and three-run worst-case gates were not run (single run per split, `--no-ablations`).
 - The Layer 3 real annotated set: no real data will be provided. Layer 1 public benchmarks are built and run ([07-public-benchmarks.md](07-public-benchmarks.md)), except MultiWOZ, the OLLM taxonomies and the TekGen half of Text2KGBench.
 - Edge stability across seeds is not fixed. The 0.85 gate fails on both domains. The diagnosis and what was tried are in the benchmark report.
 - Review time in minutes and the effort-saved study: tier 5 is simulated.

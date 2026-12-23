@@ -1,6 +1,6 @@
 # 23. Core in Go
 
-Argus core was written in Python and moved to Go on 21 and 22 December 2026. George asked for it along with three things that go with it. First, core is split into domains that talk to each other only through protobuf contracts over gRPC. Second, the ontology registry becomes a Postgres-backed OWL and SHACL service. Third, everything that can move to Go does. The port had two phases. Phase 1 ported the behaviour of the time, unchanged. Phase 2 added the registry's reasoning on top: entailment, part-of questions such as "is A a component of B", explanations and why-not ([24, the reasoner](24-reasoner.md)).
+Argus core was written in Python and moved to Go on 21 and 22 December 2026. Three things went with it. First, core is split into domains that talk to each other only through protobuf contracts over gRPC. Second, the ontology registry becomes a Postgres-backed OWL and SHACL service. Third, everything that can move to Go does. The port had two phases. Phase 1 ported the behaviour of the time, unchanged. Phase 2 added the registry's reasoning on top: entailment, part-of questions such as "is A a component of B", explanations and why-not ([24, the reasoner](24-reasoner.md)).
 
 This doc covers the foundations every domain builds on, the contracts, how the port was accepted, and [where the Python version is](#the-python-version).
 
@@ -97,7 +97,7 @@ ConnectRPC serves gRPC, gRPC-Web and Connect JSON from one handler, over HTTP/1.
 
 ![The LLM domain](diagrams/23-go-port/03-llm.svg)
 
-George asked for a way to add any upstream provider later, not only Anthropic, Bedrock and OpenAI. The design he approved:
+Any upstream provider can be added later, not only Anthropic, Bedrock and OpenAI. The design:
 
 - **One contract**: `argus.llm.v1` offers generate, stream, embed and decide. Decide means choosing one of a fixed set of options. Tool calls and structured output go inside generate.
 - **Typed Go adapters** are registered in code, one per provider and capability. They are not described in YAML or a template language. A provider that speaks plain JSON over HTTP is about 100 lines on the shared helper (`ports/llm/httpx.go`), which handles auth headers, JSON, and marking 429 and 5xx responses as transient with Retry-After.
@@ -107,7 +107,7 @@ George asked for a way to add any upstream provider later, not only Anthropic, B
 
 ### Choosing the model
 
-George set two rules on 21 December 2026. Every request or API that may call a model takes the model and its settings as parameters, for example Opus with effort high. And every model choice has a good default that users and services can override.
+There are two rules. Every request or API that may call a model takes the model and its settings as parameters, for example Opus with effort high. And every model choice has a good default that users and services can override.
 
 - **What a request carries.** `argus.common.v1.ModelSpec` holds provider, model (an id or an alias such as fast, strong or judge), effort, max tokens, temperature, thinking budget and provider options. `argus.common.v1.Models` holds one spec for every step plus overrides per step.
 - **Which requests take it.** The LLM domain's generate, embed and decide take a `ModelSpec`. Every request elsewhere that can lead to a model call takes `Models`: extraction runs and previews, ask, MCP tool calls, uploads and documents that start an extraction, the knowledge passes (write, merge candidates, contradictions, duplicates, summaries), search and similar (embeddings and reranking), evals and bench runs.
@@ -139,7 +139,7 @@ The table is the one in argus-platform's `contracts/jobs.sql`, agreed with the p
 
 ## Code rules
 
-George set these rules for the Go code:
+The rules for the Go code:
 
 - a function's cyclomatic complexity is at most 15.
 - every function and method has a doc comment.
@@ -153,7 +153,7 @@ A file's top comment that is not the package doc is separated from `package` by 
 
 ## Retrieval for ask and search
 
-George set the order on 21 December 2026: retrieval starts from Postgres and uses OpenSearch only where it is better. Postgres is the source of truth for both time axes, and OpenSearch ranks inside a subgraph that Postgres has already chosen.
+The order is fixed: retrieval starts from Postgres and uses OpenSearch only where it is better. Postgres is the source of truth for both time axes, and OpenSearch ranks inside a subgraph that Postgres has already chosen.
 
 ![How ask and search retrieve](diagrams/23-go-port/06-retrieval.svg)
 
@@ -167,7 +167,7 @@ Core alone keeps search in process. The same five steps run against its in-proce
 
 ### Search recipes
 
-The ranking is built from composable search recipes, after Graphiti's search (George, 21 December 2026: "that sounds good as a core"). A recipe has four parts:
+The ranking is built from composable search recipes, after Graphiti's search. A recipe has four parts:
 
 - **Methods**: BM25, vector similarity and graph distance from the anchors.
 - **Scopes**: what is searched, from facts (edges), entities and passages to community summaries once those exist.
@@ -188,7 +188,7 @@ On top of Graphiti we add:
 
 ## Settings per namespace
 
-Many people will turn most model features off and rely on text, vector and graph search alone (George, 21 December 2026). So every choice a feature makes is a field of one typed record, `argus.settings.v1.Settings`. That covers whether models run at all, which model each step uses, how entities are resolved, which search recipe runs and how it ranks. Each namespace has its own record, which anyone with access can read, and any request can override any part of it for that call only.
+Many people will turn most model features off and rely on text, vector and graph search alone. So every choice a feature makes is a field of one typed record, `argus.settings.v1.Settings`. That covers whether models run at all, which model each step uses, how entities are resolved, which search recipe runs and how it ranks. Each namespace has its own record, which anyone with access can read, and any request can override any part of it for that call only.
 
 ![How a call's settings are resolved](diagrams/23-go-port/07-settings.svg)
 

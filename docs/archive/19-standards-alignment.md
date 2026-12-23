@@ -118,7 +118,7 @@ Read these with care:
   screen is for.
 - **Recall is bounded by vocabulary gaps the words do not bridge**: *email* → FIBO `hasElectronicMailAddress`,
   *region* → `schema:Place`, *team* → `OrganizationalSubUnit` have no lexical path and the small embedding model
-  does not find them either. A model call would. None was made (budget).
+  does not find them either. A model call would. None was made.
 - No public alignment benchmark (OAEI) was run.
 
 The pytest suite pins floors on these numbers (`tests/test_align.py::test_labelled_set_floors`), so a change to the
