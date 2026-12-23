@@ -13,6 +13,7 @@ Short guides to how Argus works. Read them in order, or open the one you need.
 | Use it | |
 | --- | --- |
 | [Usage](usage.md) | Commands, the API by task, running with a model |
+| [Without a model](without-a-model.md) | Everything from a file to an answer with no LLM, and what you give up |
 | [Automations](automations.md) | Rules that send a message, ask a model or start an agent when the graph changes |
 | [Answer tests](answer-tests.md) | Your own questions with expected answers, and what a change made worse |
 | [The workbench](workbench.md) | Every screen, adding files, standards and exports |

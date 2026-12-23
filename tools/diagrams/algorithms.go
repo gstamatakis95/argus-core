@@ -1,4 +1,4 @@
-// The drawings of docs/algorithms.md: the eight steps with what can fill them, and what an algorithm may do.
+// The drawings of docs/algorithms.md: the nine steps with what can fill them, and what an algorithm may do.
 
 package main
 
@@ -14,11 +14,12 @@ var algorithmRows = [][4]string{
 	{"dedupe", "Do we have this fact already?", "near", ""},
 	{"summaries", "What do we know about it?", "template", "model"},
 	{"review_order", "What should a person check first?", "learned", ""},
+	{"reranker", "Which result comes first?", "words", "model and 4 more"},
 }
 
 // algorithmSteps lines up the steps, each with its algorithms and a free place.
 func algorithmSteps() *canvas {
-	c := draw.New(960, 640, "Eight steps, and the algorithms that can fill each one")
+	c := draw.New(960, 710, "Nine steps, and the algorithms that can fill each one")
 	c.Text(30, 48, draw.Heading, "Step")
 	c.Text(390, 48, draw.Heading, "Standard")
 	c.Text(590, 48, draw.Heading, "Also there")

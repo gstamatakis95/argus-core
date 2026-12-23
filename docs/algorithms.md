@@ -3,7 +3,7 @@
 Argus finds and maintains the graph in eight steps, and a ninth, the `reranker`, orders what a search finds. Each step is one Go interface with one or more algorithms behind it. You pick an algorithm, or change its numbers, by name. Nothing else in the code changes.
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/algorithm-steps-phone.svg">
-<img src="diagrams/algorithm-steps.svg" alt="Eight steps, and the algorithms that can fill each one"></picture>
+<img src="diagrams/algorithm-steps.svg" alt="Nine steps, and the algorithms that can fill each one"></picture>
 
 ## Try one
 

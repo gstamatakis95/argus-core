@@ -64,7 +64,7 @@ After each join the rest is compared again, so two entities that must stay apart
 
 ## With or without a model
 
-Every step has a version made of rules that runs offline and costs nothing. A model does the reading better, and the rules are always there to fall back on. You choose for the whole service, for one namespace or for a single request. See [settings](architecture.md#settings).
+Every step has a version made of rules that runs offline and costs nothing. A model does the reading better, and the rules are always there to fall back on. You choose for the whole service, for one namespace or for a single request. [Without a model](without-a-model.md) shows what stands in for it at each step.
 
 ## Read more
 
