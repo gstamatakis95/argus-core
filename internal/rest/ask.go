@@ -7,13 +7,10 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"slices"
 	"strings"
 
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/ask"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
-	"github.com/gstamatakis95/argus-core/internal/llmgateway/hash"
 	"github.com/gstamatakis95/argus-core/internal/search"
 	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
@@ -24,31 +21,13 @@ func (g *API) askRoutes() {
 	g.handle("GET /ask/suggest", g.askSuggest)
 }
 
-// writer is the model that words answers, nil when none is configured (only the built-in hash provider is).
-func (g *API) writer(ctx context.Context) port.Generator {
-	if !g.D.modelFor(ctx, "answer") {
-		return nil
-	}
-	return g.D.Gen
-}
-
-// modelFor says whether a model may take a step in the scope of the context: one is configured, and the step is on.
-func (d *Domains) modelFor(ctx context.Context, step string) bool {
-	if d.Gen == nil || d.LLM == nil || !kset.LLMOn(ctx, step) {
-		return false
-	}
-	return slices.ContainsFunc(d.LLM.Gateway.Providers().GetProviders(), func(p *gatewayv1.ProviderInfo) bool {
-		return p.GetName() != hash.Name
-	})
-}
-
 // asker binds the asker to the request's scope.
 func (g *API) asker(ctx context.Context) (*ask.Asker, error) {
 	b, err := g.D.Search.For(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return &ask.Asker{B: b, Gen: g.writer(ctx)}, nil
+	return &ask.Asker{B: b, Gen: g.D.Gen}, nil
 }
 
 // splitIDs reads a comma-separated list.
@@ -101,7 +80,7 @@ func (g *API) askSuggest(c *call) (any, error) {
 	}
 	out["writer"] = map[string]any{"available": false,
 		"why": "No model is configured. Answers are written by rules from the facts, at no cost."}
-	if a.Gen != nil {
+	if kset.LLMOn(c.ctx, "answer") {
 		out["writer"] = map[string]any{"available": true, "model": port.Resolve(c.ctx, "answer", nil).GetModel()}
 	}
 	return out, nil

@@ -23,12 +23,15 @@ var testStage = algo.NewStage[string, string]("test_stage", "one")
 
 var testReader = algo.NewStage[string, string]("test_reader", "plain")
 
+var testReranker = algo.NewStage[string, string]("reranker", "words")
+
 // init registers two algorithms with the same parameters and one with none, and a stage whose standard
-// algorithm has none.
+// algorithm has none. The reranker is a stage that search.reranker names, so the settings look for it.
 func init() {
 	build := func(_ string, _ knobs) (string, error) { return "", nil }
 	algo.Register(testStage, "one", "The first.", knobs{}, build)
 	algo.Register(testStage, "two", "The second.", knobs{}, build)
+	algo.Register(testReranker, "words", "The standard one.", knobs{}, build)
 	algo.Register(testReader, "plain", "No parameters.", struct{}{},
 		func(string, struct{}) (string, error) { return "", nil })
 	algo.Register(testReader, "deep", "Has a depth.", struct {

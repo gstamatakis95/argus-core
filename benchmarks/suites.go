@@ -10,6 +10,7 @@ import (
 	"github.com/gstamatakis95/argus-core/benchmarks/evals"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-core/benchmarks/public"
+	"github.com/gstamatakis95/argus-core/benchmarks/retrieval"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 )
 
@@ -55,6 +56,8 @@ var suites = append([]*suite{
 		run: goldSuite("insurance_claims"), baseline: goldFile("insurance_claims")},
 	{name: "knowledge", about: "merging duplicates, retiring contradicted facts, summaries", quick: true,
 		run: runKnowledge, baseline: fixed("knowledge-scenario.json")},
+	{name: "search", about: "what answers a question is at the top, with and without a reranker", quick: true,
+		run: runSearch, baseline: fixed("search.json")},
 	{name: "alignment", about: "matching the ontology to schema.org and FIBO", quick: true, run: runAlignment,
 		baseline: fixed("alignment.json")},
 	{name: "temporal", about: "both time axes: what was true when, and what was believed when", model: true,
@@ -90,6 +93,11 @@ func goldSuite(domain string) func(context.Context, *job) (M, error) {
 // runKnowledge runs the planted scenario.
 func runKnowledge(ctx context.Context, j *job) (M, error) {
 	return evals.RunKnowledge(ctx, j.env)
+}
+
+// runSearch asks the questions of both gold sets.
+func runSearch(ctx context.Context, j *job) (M, error) {
+	return retrieval.Run(ctx, j.env, j.log)
 }
 
 // runAlignment scores the matcher on the labelled set.

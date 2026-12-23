@@ -2,8 +2,8 @@
 // runs in the order docs/archive/23-go-port.md sets: anchor in Postgres (ids, names, aliases, trigrams), fall back to
 // the index for anchors only when nothing anchors, expand in Postgres with a bitemporal recursive CTE at the
 // question's point, rank inside the expanded subgraph (BM25, vectors and graph distance, fused by reciprocal
-// rank and reranked as the recipe says), and hydrate from the store. Core keeps the index in process, the
-// platform plugs OpenSearch in behind the Index port. Every result carries why it ranked.
+// rank), put what was found in order with a reranker (ports/rerank), and hydrate from the store. Core keeps the index
+// in process, the platform plugs OpenSearch in behind the Index port. Every result carries why it ranked.
 package search
 
 import (
@@ -27,6 +27,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
+	"github.com/gstamatakis95/argus-core/ports/rerank"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
@@ -49,7 +50,8 @@ type Options struct {
 	Index     Index
 	DB        db.DB
 	Embed     llmgateway.Embedder
-	Decide    llmgateway.Decider
+	Gen       llmgateway.Generator
+	Reranker  rerank.Reranker
 	Graph     func(*store.Store) Graph
 }
 
@@ -236,11 +238,16 @@ func (r *Request) check() error {
 	if r.Mode != "hybrid" && r.Mode != "lexical" && r.Mode != "vector" {
 		return invalid("mode is one of hybrid, lexical, vector")
 	}
+	var kinds []string
 	for _, k := range r.Kinds {
 		if !slices.Contains(Searchable, k) {
 			return invalid("unknown kind '%s' (entities, facts, chunks, schema, documents)", k)
 		}
+		if !slices.Contains(kinds, k) {
+			kinds = append(kinds, k)
+		}
 	}
+	r.Kinds = kinds
 	var err error
 	if r.When, err = r.When.Norm(); err != nil {
 		return invalid("%s", err.Error())
@@ -257,6 +264,7 @@ func (r *Request) check() error {
 // plan is what one search works with once anchored and expanded.
 type plan struct {
 	r       Recipe
+	order   rerank.Reranker
 	req     Request
 	ix      Index
 	sc      scope.Scope
@@ -320,6 +328,10 @@ func (b *Bound) search(ctx context.Context, req Request, t0 time.Time) (map[stri
 // prepare picks the index for the time asked, embeds the query, anchors and expands.
 func (b *Bound) prepare(ctx context.Context, r Recipe, req Request) (*plan, error) {
 	p := &plan{r: r, req: req, sc: b.K.Store().Scope(), ix: b.s.o.Index}
+	var err error
+	if p.order, err = b.s.reranker(ctx, r); err != nil {
+		return nil, invalid("%s", err.Error())
+	}
 	if req.When.TxAt != "" {
 		ix, err := b.pastIndex(ctx, req.When)
 		if err != nil {
@@ -410,31 +422,19 @@ func (b *Bound) fallbackAnchors(ctx context.Context, p *plan) ([]Anchor, error) 
 	return out[:min(3, len(out))], nil
 }
 
-// run ranks every kind and merges the lists.
+// run finds candidates of every kind, puts all of them in one order and shows the best, together and per kind.
 func (b *Bound) run(ctx context.Context, p *plan, tr map[string]any, t0 time.Time) (map[string]any, error) {
-	byKind := map[string]any{}
-	var merged []map[string]any
-	var retrievers []map[string]any
+	var cands []candidate
+	retrievers := []map[string]any{}
 	for _, kind := range p.req.Kinds {
-		rows, rs, err := b.rankKind(ctx, p, kind)
+		got, rs, err := b.find(ctx, p, kind)
 		if err != nil {
 			return nil, err
 		}
-		byKind[kind] = rows
-		merged = append(merged, rows...)
-		retrievers = append(retrievers, rs...)
+		cands, retrievers = append(cands, got...), append(retrievers, rs...)
 	}
-	sort.SliceStable(merged, func(i, j int) bool {
-		a, c := merged[i]["score"].(float64), merged[j]["score"].(float64)
-		if a != c {
-			return a > c
-		}
-		return str(merged[i]["id"]) < str(merged[j]["id"])
-	})
-	merged = merged[:min(len(merged), p.req.Limit)]
-	if merged == nil {
-		merged = []map[string]any{}
-	}
+	cands, used := reorder(ctx, p, cands)
+	merged, byKind := p.rows(cands)
 	out := map[string]any{"query": p.req.Q, "results": merged, "by_kind": byKind, "anchors": anchorList(p.anchors),
 		"recipe": p.r.Name}
 	if p.req.BudgetTokens > 0 {
@@ -442,16 +442,39 @@ func (b *Bound) run(ctx context.Context, p *plan, tr map[string]any, t0 time.Tim
 		out["results"], out["tokens"], out["budget_tokens"] = kept, used, p.req.BudgetTokens
 	}
 	if p.req.Trace {
-		if retrievers == nil {
-			retrievers = []map[string]any{}
-		}
 		tr["retrievers"] = retrievers
 		tr["took_ms"] = float64(time.Since(t0).Microseconds()/100) / 10
 		tr["fusion"] = map[string]any{"method": "reciprocal rank", "k": RRFK}
-		tr["reranker"] = p.r.Reranker
+		tr["reranker"] = used
 		out["trace"] = tr
 	}
 	return out, nil
+}
+
+// rows presents the best candidates: the first of all kinds in one list, and the first of each kind.
+func (p *plan) rows(cands []candidate) ([]map[string]any, map[string]any) {
+	merged, by := []map[string]any{}, map[string][]map[string]any{}
+	for _, c := range cands {
+		if len(merged) == p.req.Limit && len(by[c.kind]) == p.req.Limit {
+			continue
+		}
+		row := Present(c.kind, c.doc)
+		row["score"], row["explain"] = c.Score, c.Explain
+		if p.req.Trace {
+			row["ranks"] = c.Ranks
+		}
+		if len(merged) < p.req.Limit {
+			merged = append(merged, row)
+		}
+		if len(by[c.kind]) < p.req.Limit {
+			by[c.kind] = append(by[c.kind], row)
+		}
+	}
+	byKind := map[string]any{}
+	for _, k := range p.req.Kinds {
+		byKind[k] = append([]map[string]any{}, by[k]...)
+	}
+	return merged, byKind
 }
 
 // anchorList is the anchors as JSON values.
@@ -478,10 +501,10 @@ func budget(rows []map[string]any, tokens int) ([]map[string]any, int) {
 	return kept, used
 }
 
-// rankKind ranks one kind: the methods, fusion, boosts and reranker, then the presented rows.
-func (b *Bound) rankKind(ctx context.Context, p *plan, kind string) ([]map[string]any, []map[string]any, error) {
+// find lists the candidates of one kind, best first: the methods, their fusion and the boosts of the recipe.
+func (b *Bound) find(ctx context.Context, p *plan, kind string) ([]candidate, []map[string]any, error) {
 	q := Query{Kind: kind, Text: p.req.Q, Vec: p.qvec, Size: max(p.r.Pool, 1), Filters: p.req.Filters[kind],
-		When: p.req.When.Valid(), Methods: p.r.Methods, Vectors: p.r.Reranker == "mmr"}
+		When: p.req.When.Valid(), Methods: p.r.Methods, Vectors: p.order.Info().Vectors}
 	if p.near != nil && p.r.Subgraph[kind] {
 		q.Near = p.near
 	}
@@ -493,8 +516,7 @@ func (b *Bound) rankKind(ctx context.Context, p *plan, kind string) ([]map[strin
 	lists := map[string][]string{}
 	var rs []map[string]any
 	for _, m := range got.Order {
-		if p.req.Mode == "hybrid" || (p.req.Mode == "lexical" && m == "lexical") || (p.req.Mode == "vector" &&
-			m == "vector") {
+		if p.req.Mode == "hybrid" || p.req.Mode == m {
 			order, lists[m] = append(order, m), got.Lists[m]
 			rs = append(rs, map[string]any{"kind": kind, "retriever": m, "hits": len(got.Lists[m])})
 		}
@@ -506,17 +528,11 @@ func (b *Bound) rankKind(ctx context.Context, p *plan, kind string) ([]map[strin
 	}
 	fused := RRF(order, lists, p.weights)
 	b.explain(fused, got, kind, p)
-	fused = b.rerank(ctx, fused, got, kind, p)
-	rows := make([]map[string]any, 0, min(len(fused), p.req.Limit))
-	for _, f := range fused[:min(len(fused), p.req.Limit)] {
-		row := Present(kind, got.Docs[f.ID])
-		row["score"], row["explain"] = f.Score, f.Explain
-		if p.req.Trace {
-			row["ranks"] = f.Ranks
-		}
-		rows = append(rows, row)
+	out := make([]candidate, len(fused))
+	for i, f := range fused {
+		out[i] = candidate{Fused: f, kind: kind, doc: got.Docs[f.ID]}
 	}
-	return rows, rs, nil
+	return out, rs, nil
 }
 
 // rank asks whoever holds a kind: the document store for passages and documents, the index for the rest.

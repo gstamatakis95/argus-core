@@ -22,6 +22,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/llmgateway/offline"
 	"github.com/gstamatakis95/argus-core/internal/namespaces"
 	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/ports/documents"
@@ -38,6 +39,7 @@ type cloneLab struct {
 func newLab(t *testing.T) *cloneLab {
 	t.Helper()
 	ctx := context.Background()
+	offline.Models(t)
 	d, err := Open(ctx, Options{URL: dbtest.Database(t)})
 	if err != nil {
 		t.Fatal(err)

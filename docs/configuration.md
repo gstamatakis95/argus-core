@@ -33,7 +33,7 @@ The variables on this page are the layer called deployment. [Settings](architect
 | `ARGUS_PRICES` | built in | JSON `{"model": [input, output]}` in USD per million tokens, over the built-in Claude list prices. A key matches any model id that contains it. Unknown Claude ids on `anthropic` cost the most expensive price. Unknown ids elsewhere cost nothing, so the budget cannot hold them back. |
 | `ARGUS_ANTHROPIC_API_KEY` | `ANTHROPIC_API_KEY` | Key for the Anthropic Messages API. The `anthropic` provider is registered when a key, a token or a base URL is set. |
 | `ARGUS_ANTHROPIC_AUTH_TOKEN` | `ANTHROPIC_AUTH_TOKEN` | Bearer token, used when no key is set. |
-| `ARGUS_ANTHROPIC_BASE_URL` | `ARGUS_LLM_BASE_URL`, then `ANTHROPIC_BASE_URL`, then `https://api.anthropic.com` | Send Messages API requests here (a gateway in front of the API). |
+| `ARGUS_ANTHROPIC_BASE_URL` | `ARGUS_LLM_BASE_URL`, then `ANTHROPIC_BASE_URL` when there is a credential, then `https://api.anthropic.com` | Send Messages API requests here (a gateway in front of the API). |
 | `ARGUS_LLM_BASE_URL` | empty | The old spelling of `ARGUS_ANTHROPIC_BASE_URL`. |
 | `ARGUS_ANTHROPIC_VERSION` | `2023-06-01` | The `anthropic-version` header. |
 | `ARGUS_ANTHROPIC_MODELS` | empty | Model map, `fast=<id>;strong=<id>;judge=<id>;*=<id>`: aliases and ids to the ids sent. The aliases default to Haiku, Opus and Fable. |
@@ -100,6 +100,10 @@ These set the deployment layer of the per-namespace settings ([settings](archite
 | `ARGUS_CONTRADICTION` | `rules` | Contradiction handling: `rules` (wording rules only), `model` (also ask the model about pairs whose wording signals a change, step `contradict`) or `off`. |
 | `ARGUS_SUMMARIES` | `template` | Entity summaries: `template`, `model` (written by the model, step `summarize`, uncited sentences are dropped) or `off`. |
 | `ARGUS_SEARCH_RECIPE` | `default` | The search recipe a namespace uses unless a request names another. |
+| `ARGUS_RERANKER` | `words` | What orders the results of a search: `words`, `none`, `diverse`, `near`, `model` or `service`. See [algorithms](algorithms.md). |
+| `ARGUS_RERANK_URL` | empty | The address of the rerank service that `service` asks. `/rerank` is added to it, and the call has the format of Cohere, which vLLM answers too. |
+| `ARGUS_RERANK_MODEL` | empty | The model the rerank service should use. |
+| `ARGUS_RERANK_TOKEN` | empty | The bearer token of the rerank service. |
 | `ARGUS_EMBEDDER` | `hash` | The embedder for vector search (`hash` needs no model). |
 | `ARGUS_REVIEW_MODE` | `incremental` | `incremental` (nothing waits for a person) or `gated`. |
 | `ARGUS_COMMIT_THRESHOLD` | `0.75` | Confidence at or above which an agent's change is applied without a flag. |

@@ -235,7 +235,8 @@ func (x *Hit) GetExplanation() *Explanation {
 }
 
 // Why a result ranked: the score and rank of each method, the fused score, the reranker, the boosts applied and the
-// path of facts from the anchor it was reached from.
+// path of facts from the anchor it was reached from. The score of the hit itself stays on the scale of the fused
+// scores, handed out again in the order of the reranker.
 type Explanation struct {
 	state         protoimpl.MessageState  `protogen:"open.v1"`
 	Methods       map[string]*MethodScore `protobuf:"bytes,1,rep,name=methods,proto3" json:"methods,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -246,6 +247,7 @@ type Explanation struct {
 	Hops          int32                   `protobuf:"varint,6,opt,name=hops,proto3" json:"hops,omitempty"`
 	Path          []string                `protobuf:"bytes,7,rep,name=path,proto3" json:"path,omitempty"`
 	Boosts        map[string]float64      `protobuf:"bytes,8,rep,name=boosts,proto3" json:"boosts,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"fixed64,2,opt,name=value"`
+	Relevance     *float64                `protobuf:"fixed64,9,opt,name=relevance,proto3,oneof" json:"relevance,omitempty"` // what the reranker gave it, when it scored it
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -334,6 +336,13 @@ func (x *Explanation) GetBoosts() map[string]float64 {
 		return x.Boosts
 	}
 	return nil
+}
+
+func (x *Explanation) GetRelevance() float64 {
+	if x != nil && x.Relevance != nil {
+		return *x.Relevance
+	}
+	return 0
 }
 
 type MethodScore struct {
@@ -863,7 +872,7 @@ const file_argus_search_v1_search_proto_rawDesc = "" +
 	"\vexplanation\x18\a \x01(\v2\x1c.argus.search.v1.ExplanationR\vexplanation\x1a9\n" +
 	"\vFieldsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb3\x03\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xe4\x03\n" +
 	"\vExplanation\x12C\n" +
 	"\amethods\x18\x01 \x03(\v2).argus.search.v1.Explanation.MethodsEntryR\amethods\x12\x14\n" +
 	"\x05fused\x18\x02 \x01(\x01R\x05fused\x12\x1a\n" +
@@ -872,13 +881,16 @@ const file_argus_search_v1_search_proto_rawDesc = "" +
 	"\x06anchor\x18\x05 \x01(\tR\x06anchor\x12\x12\n" +
 	"\x04hops\x18\x06 \x01(\x05R\x04hops\x12\x12\n" +
 	"\x04path\x18\a \x03(\tR\x04path\x12@\n" +
-	"\x06boosts\x18\b \x03(\v2(.argus.search.v1.Explanation.BoostsEntryR\x06boosts\x1aX\n" +
+	"\x06boosts\x18\b \x03(\v2(.argus.search.v1.Explanation.BoostsEntryR\x06boosts\x12!\n" +
+	"\trelevance\x18\t \x01(\x01H\x00R\trelevance\x88\x01\x01\x1aX\n" +
 	"\fMethodsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
 	"\x05value\x18\x02 \x01(\v2\x1c.argus.search.v1.MethodScoreR\x05value:\x028\x01\x1a9\n" +
 	"\vBoostsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x01R\x05value:\x028\x01\"7\n" +
+	"\x05value\x18\x02 \x01(\x01R\x05value:\x028\x01B\f\n" +
+	"\n" +
+	"_relevance\"7\n" +
 	"\vMethodScore\x12\x14\n" +
 	"\x05score\x18\x01 \x01(\x01R\x05score\x12\x12\n" +
 	"\x04rank\x18\x02 \x01(\x05R\x04rank\"\xa3\x01\n" +
@@ -995,6 +1007,7 @@ func file_argus_search_v1_search_proto_init() {
 	if File_argus_search_v1_search_proto != nil {
 		return
 	}
+	file_argus_search_v1_search_proto_msgTypes[2].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

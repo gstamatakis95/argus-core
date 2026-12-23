@@ -11,6 +11,7 @@ import (
 	"slices"
 
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-core/internal/algo"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
@@ -23,7 +24,6 @@ func Steps() []string {
 // Known values of the fields that take a name.
 var (
 	ReviewModes = []string{"incremental", "gated"}
-	Rerankers   = []string{"rrf", "mmr", "cross_encoder", "node_distance", "none"}
 	Backends    = []string{"heuristic", "model", "llm", "claude"}
 	Resolutions = []string{"auto", "suggest", "off"}
 	Contradicts = []string{"rules", "model", "off"}
@@ -97,8 +97,10 @@ func validateSearch(s *settingsv1.Search) []error {
 	}
 	var errs []error
 	errs = append(errs, share("search.vector_weight", s.VectorWeight)...)
-	if s.Reranker != nil && !slices.Contains(Rerankers, s.GetReranker()) {
-		errs = append(errs, fmt.Errorf("search.reranker must be one of %v", Rerankers))
+	if s.Reranker != nil {
+		if err := (algo.Choices{"reranker": {Name: s.GetReranker()}}).Check(); err != nil {
+			errs = append(errs, fmt.Errorf("search.reranker: %w", err))
+		}
 	}
 	errs = append(errs, inRange("search.max_hops", s.MaxHops, 0, 6)...)
 	errs = append(errs, inRange("search.fan_out", s.FanOut, 1, 1000)...)

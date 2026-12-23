@@ -38,7 +38,7 @@ func Defaults() *settingsv1.Settings {
 		Knowledge: &settingsv1.Knowledge{Resolution: proto.String("auto"), Contradiction: proto.String("rules"),
 			Summaries: proto.String("template")},
 		Search: &settingsv1.Search{Recipe: proto.String("default"), Embedder: proto.String("hash"),
-			VectorWeight: proto.Float64(0.5), Reranker: proto.String("rrf"), MaxHops: proto.Int32(2),
+			VectorWeight: proto.Float64(0.5), Reranker: proto.String("words"), MaxHops: proto.Int32(2),
 			FanOut: proto.Int32(50), Limit: proto.Int32(20), OpensearchFallback: proto.Bool(true)},
 		Ask:     &settingsv1.Ask{Writer: proto.String("rules"), Recipe: proto.String("ask")},
 		Review:  &settingsv1.Review{Mode: proto.String("incremental"), CommitThreshold: proto.Float64(0.75)},
@@ -88,7 +88,8 @@ func Deployment() *settingsv1.Settings {
 			ReadNew: str("READ_NEW")},
 		Knowledge: &settingsv1.Knowledge{Resolution: str("RESOLUTION"), Contradiction: str("CONTRADICTION"),
 			Summaries: str("SUMMARIES")},
-		Search:  &settingsv1.Search{Recipe: str("SEARCH_RECIPE"), Embedder: str("EMBEDDER")},
+		Search: &settingsv1.Search{Recipe: str("SEARCH_RECIPE"), Embedder: str("EMBEDDER"),
+			Reranker: str("RERANKER")},
 		Review:  &settingsv1.Review{Mode: str("REVIEW_MODE"), CommitThreshold: real("COMMIT_THRESHOLD")},
 		Uploads: &settingsv1.Uploads{MaxMb: whole("UPLOAD_MAX_MB")},
 		Align:   &settingsv1.Align{Embedder: str("ALIGN_EMBEDDER")},
@@ -280,10 +281,11 @@ func (r *Resolver) Forget(s scope.Scope) {
 	r.forgotten[s.Key()]++
 }
 
-// LLMOn reports whether a model step may run under the effective settings: models are not off for the namespace
-// or the request, and the step is not disabled (an enabled step wins over a disabled one only when models are on).
+// LLMOn reports whether a model may take a step: the effective settings allow it for the namespace and the request
+// (an enabled step wins over a disabled one only when models are on), and a model is set up that can. Everything that
+// may ask a model asks here first and works by rules when the answer is no.
 func LLMOn(ctx context.Context, step string) bool {
-	return llmOn(Effective(ctx).GetLlm(), step)
+	return llmOn(Effective(ctx).GetLlm(), step) && served(ctx, step)
 }
 
 // llmOn applies the LLM settings to one step.
@@ -297,11 +299,11 @@ func llmOn(l *settingsv1.LLM, step string) bool {
 	return !slices.Contains(l.GetDisabledSteps(), step) && !slices.Contains(l.GetDisabledSteps(), "*")
 }
 
-// StepsOff lists the given steps that may not run under the settings.
-func StepsOff(st *settingsv1.Settings, steps []string) []string {
+// StepsOff lists the given steps that no model takes in the context's scope under the settings.
+func StepsOff(ctx context.Context, st *settingsv1.Settings, steps []string) []string {
 	var out []string
 	for _, s := range steps {
-		if !llmOn(st.GetLlm(), s) {
+		if !llmOn(st.GetLlm(), s) || !served(ctx, s) {
 			out = append(out, s)
 		}
 	}

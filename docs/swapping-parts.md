@@ -27,6 +27,7 @@ Everything is gone when the process ends.
 | Database | `db.DB` and `db.Tx`, about ten operations on rows | `internal/kit/db/dbtest` | Register its address scheme, as `internal/kit/db/pg` does |
 | Work queue | `jobs.Store` | `internal/kit/jobs/jobstest` | Register its address scheme, as `internal/kit/jobs/pg` does |
 | Search index | `search.Index` | `ports/search/searchtest` | `server.Options.Index` |
+| Reranker | `rerank.Reranker` in `ports/rerank` | `ports/rerank/reranktest` | `server.Options.Reranker`, with `ARGUS_RERANKER=service` |
 | Document store | `documents.Store` in `ports/documents` | `ports/documents/documentstest` | `server.Options.Documents` |
 | Files | `blob.Store` | the tests in `ports/blob` show what to expect | `server.Options.Blobs` |
 | Model provider | `llmgateway.Provider`, or a [plug-in in any language](../examples/llm-plugin/README.md) | | `ARGUS_LLM_ROUTES` ([the LLM Gateway](llm-gateway.md)) |

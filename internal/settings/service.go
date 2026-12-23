@@ -119,7 +119,7 @@ func (s *Service) Effective(ctx context.Context, req *connect.Request[settingsv1
 		return nil, err
 	}
 	return connect.NewResponse(&settingsv1.EffectiveResponse{Settings: st, Sources: sources,
-		LlmStepsOff: kset.StepsOff(st, kset.Steps())}), nil
+		LlmStepsOff: kset.StepsOff(ctx, st, kset.Steps())}), nil
 }
 
 // History lists earlier versions of the namespace's settings, newest first.

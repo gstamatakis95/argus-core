@@ -143,3 +143,21 @@ func TestPlugin(t *testing.T) {
 		t.Fatalf("the plug-in does not generate: %v", err)
 	}
 }
+
+// TestServes tells whether a model is set up: not without a provider, not for the built-in hash of words, and for a
+// step only when the provider of its route can.
+func TestServes(t *testing.T) {
+	ctx := t.Context()
+	s := New(nil)
+	s.Register(&fake{name: HashProvider})
+	if s.Serves(ctx, "answer") || s.Serves(ctx, EmbedStep) {
+		t.Error("the hash of words counts as a model")
+	}
+	s.Register(&fake{name: "real"})
+	if !s.Serves(ctx, "answer") {
+		t.Error("a model that is set up does not count")
+	}
+	if s.Serves(ctx, EmbedStep) {
+		t.Error("a model that cannot embed counts as one that can")
+	}
+}

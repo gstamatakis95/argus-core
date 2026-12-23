@@ -8,10 +8,11 @@ import (
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // Name is the provider's name in routes.
-const Name = "hash"
+const Name = llmgateway.HashProvider
 
 // Provider embeds with the hashing embedder.
 type Provider struct {

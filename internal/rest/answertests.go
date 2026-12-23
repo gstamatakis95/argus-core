@@ -17,6 +17,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/rdf/sparql"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/search"
 )
@@ -34,7 +35,7 @@ func (d *Domains) openAnswerTests(ctx context.Context, o Options) error {
 	g := &API{D: d}
 	d.Tests = &answertests.Service{Home: st, Jobs: d.Jobs, Answerer: testAnswerer{g}, Querier: testQuerier{g},
 		Grader: answertests.ModelGrader{Gen: d.Gen, Ready: func(ctx context.Context) bool {
-			return d.modelFor(ctx, answertests.Step)
+			return kset.LLMOn(ctx, answertests.Step)
 		}}}
 	d.Extraction.Gone = here(d.Tests.Erase)
 	d.Extraction.Returned = here(d.Tests.Returned)

@@ -11,11 +11,9 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 )
 
-// tested runs questions against the loaded namespace and returns their results. It takes the model away first, whatever
-// the machine has configured.
+// tested runs questions against the loaded namespace and returns their results.
 func (l client) tested(qs ...*pb.Question) []*pb.Result {
 	l.t.Helper()
-	l.d.Gen = nil
 	ctx, s := l.t.Context(), l.d.Tests
 	d, err := s.PutDataset(ctx, "default", &pb.Dataset{Name: "Plans"})
 	if err != nil {

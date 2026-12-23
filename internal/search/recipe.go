@@ -1,6 +1,6 @@
 // Search recipes: typed values registered by name in code, never read from YAML. A recipe says which methods rank
 // (bm25, vector, graph distance from the anchors), which scopes are searched and which of them are confined to
-// the subgraph expanded from the anchors, how the lists are reranked, and the limits. A namespace setting
+// the subgraph expanded from the anchors, which reranker orders what was found, and the limits. A namespace setting
 // (search.recipe, ask.recipe) picks the name. The search knobs a layer above the defaults sets (reranker,
 // max_hops, fan_out, limit, vector_weight) override the recipe's own values for that call.
 
@@ -22,7 +22,7 @@ type Recipe struct {
 	Scopes       []string
 	Subgraph     map[string]bool
 	Anchor       bool
-	Reranker     string
+	Reranker     string // an algorithm of the reranker stage, the standard one when empty
 	MaxHops      int
 	FanOut       int
 	Limit        int
@@ -30,7 +30,6 @@ type Recipe struct {
 	VectorWeight float64
 	TimeAware    bool
 	ReviewAware  bool
-	MMRLambda    float64
 }
 
 var (
@@ -72,17 +71,17 @@ var DefaultScopes = []string{"entities", "facts", "chunks", "schema"}
 // init registers the built-in recipes.
 func init() {
 	graph := map[string]bool{"entities": true, "facts": true}
-	Register(Recipe{Name: "flat", Methods: []string{"bm25", "vector"}, Scopes: DefaultScopes, Reranker: "rrf",
+	Register(Recipe{Name: "flat", Methods: []string{"bm25", "vector"}, Scopes: DefaultScopes, Reranker: "none",
 		Limit: 10, Pool: 50, VectorWeight: 0.5})
 	Register(Recipe{Name: "default", Methods: []string{"bm25", "vector"}, Scopes: DefaultScopes, Subgraph: graph,
-		Anchor: true, Reranker: "rrf", MaxHops: 2, FanOut: 50, Limit: 10, Pool: 50, VectorWeight: 0.5,
+		Anchor: true, MaxHops: 2, FanOut: 50, Limit: 10, Pool: 50, VectorWeight: 0.5,
 		TimeAware: true, ReviewAware: true})
 	Register(Recipe{Name: "ask", Methods: []string{"bm25", "vector", "graph"}, Scopes: DefaultScopes,
-		Subgraph: graph, Anchor: true, Reranker: "rrf", MaxHops: 3, FanOut: 50, Limit: 10, Pool: 50,
+		Subgraph: graph, Anchor: true, MaxHops: 3, FanOut: 50, Limit: 10, Pool: 50,
 		VectorWeight: 0.5, TimeAware: true, ReviewAware: true})
 	Register(Recipe{Name: "diverse", Methods: []string{"bm25", "vector"}, Scopes: DefaultScopes, Subgraph: graph,
-		Anchor: true, Reranker: "mmr", MaxHops: 2, FanOut: 50, Limit: 10, Pool: 50, VectorWeight: 0.5,
-		MMRLambda: 0.7, ReviewAware: true})
+		Anchor: true, Reranker: "diverse", MaxHops: 2, FanOut: 50, Limit: 10, Pool: 50, VectorWeight: 0.5,
+		ReviewAware: true})
 }
 
 // ForCall returns the recipe a call runs: the name given, else the namespace's setting (search.recipe, or
