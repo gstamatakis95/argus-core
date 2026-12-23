@@ -4,6 +4,7 @@
 package alerts
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -66,7 +67,7 @@ func (a *Alerts) describe(ctx context.Context, kind, tid string, l *look) (strin
 		}
 		return lab, "#/ontology/" + tid, nil
 	case "entity":
-		if e := l.resolve(tid); e != nil {
+		if e := l.Resolve(tid); e != nil {
 			return store.Str(e, "name"), "#/entities/" + store.Str(e, "id"), nil
 		}
 		return tid, "#/entities/" + tid, nil
@@ -75,21 +76,9 @@ func (a *Alerts) describe(ctx context.Context, kind, tid string, l *look) (strin
 		if err != nil || f == nil {
 			return "a fact", "#/item/fact/" + tid, err
 		}
-		subj := "?"
-		if e := l.resolve(store.Str(f, "subject_id")); e != nil {
-			subj = store.Str(e, "name")
-		}
-		plabel := store.Str(f, "property_id")
-		if p, ok := l.o.Property(plabel); ok {
-			plabel = p.Label
-		}
-		obj := loose.Show(rawValue(f))
-		if store.Str(f, "object_id") != "" {
-			if e := l.resolve(store.Str(f, "object_id")); e != nil {
-				obj = store.Str(e, "name")
-			}
-		}
-		return fmt.Sprintf("%s, %s, %s", subj, plabel, obj), "#/item/fact/" + tid, nil
+		shown := l.Fact(f)
+		return fmt.Sprintf("%s, %s, %s", cmp.Or(shown.SubjectName(), "?"), shown.Property.Label,
+			loose.Show(shown.Says())), "#/item/fact/" + tid, nil
 	}
 	return tid, "", nil
 }
@@ -101,7 +90,7 @@ func (a *Alerts) target(ctx context.Context, kind, tid string, l *look) (string,
 	case "class", "property":
 		_, ok = l.label(tid)
 	case "entity":
-		_, ok = l.ents[tid]
+		_, ok = l.Entities[tid]
 	case "fact":
 		f, err := a.fact(ctx, tid)
 		if err != nil {
@@ -120,7 +109,7 @@ func (l *look) resolveEntity(kind, tid string) string {
 	if kind != "entity" {
 		return tid
 	}
-	if e := l.resolve(tid); e != nil {
+	if e := l.Resolve(tid); e != nil {
 		return store.Str(e, "id")
 	}
 	return tid
@@ -132,7 +121,7 @@ func (l *look) watchedAs(kind, tid string) []string {
 	if kind != "entity" {
 		return ids
 	}
-	for id := range l.ents {
+	for id := range l.Entities {
 		if id != tid && l.resolveEntity(kind, id) == tid {
 			ids = append(ids, id)
 		}
@@ -307,7 +296,7 @@ func (a *Alerts) MyWatches(ctx context.Context, actor string) ([]store.Row, erro
 		}
 		hint := ""
 		if kind == "entity" {
-			if e := l.ents[tid]; e != nil {
+			if e := l.Entities[tid]; e != nil {
 				if c, ok := l.o.Class(store.Str(e, "class_id")); ok {
 					hint = c.Label
 				}
@@ -395,7 +384,7 @@ func (a *Alerts) Watching(ctx context.Context, actor, kind, tid string) (Watchin
 // then the most used, then by label.
 func (a *Alerts) keyProps(ctx context.Context, kind, tid string, l *look) ([]KeyProperty, error) {
 	cid := ""
-	if e := l.ents[tid]; kind == "entity" && e != nil {
+	if e := l.Entities[tid]; kind == "entity" && e != nil {
 		cid = store.Str(e, "class_id")
 	} else if kind == "class" {
 		cid = tid

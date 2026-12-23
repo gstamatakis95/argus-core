@@ -29,30 +29,31 @@ func TestDecidingIsOpen(t *testing.T) {
 		return id
 	}
 	fact := l.obj("GET", "/ui/facts", nil, nil)["items"].([]any)[0].(map[string]any)["id"].(string)
-	item := put(review.Items, store.Row{"kind": "audit", "target_id": fact, "status": stateDeciding,
+	item := put(review.Items, store.Row{"kind": "audit", "target_id": fact, "status": "deciding",
 		"priority": 1000.0, "payload": map[string]any{}})
-	put(review.Suggestions, store.Row{"kind": "answer", "status": stateDeciding, "agent": "a",
+	put(review.Suggestions, store.Row{"kind": "answer", "status": "deciding", "agent": "a",
 		"payload": map[string]any{"question": "q"}, "why": "w", "times": 1})
 	var props []string
-	for _, s := range []string{stateDeciding, stateOpen, "declined"} {
+	for _, s := range []string{"deciding", review.StateOpen, "declined"} {
 		props = append(props, put(review.Proposals, store.Row{"title": s, "ops": []any{}, "status": s,
 			"author": "Ann", "votes": map[string]any{}}))
 	}
 	rows := l.list("/review/items", nil)
-	l.want(rows[0]["id"] == item && rows[0]["status"] == stateOpen, "items %v", rows[0])
+	l.want(rows[0]["id"] == item && rows[0]["status"] == review.StateOpen, "items %v", rows[0])
 	first := l.obj("GET", "/ui/queue", nil, nil)["items"].([]any)[0].(map[string]any)
 	l.want(first["id"] == item, "queue %v", first)
 	says := l.obj("GET", "/review/suggestions", map[string]string{"state": ""}, nil)
 	one := says["items"].([]any)[0].(map[string]any)
 	counts := says["counts"].(map[string]any)
-	l.want(one["status"] == stateOpen && counts[stateOpen] == 1.0 && counts[stateDeciding] == nil,
+	l.want(one["status"] == review.StateOpen && counts[review.StateOpen] == 1.0 && counts["deciding"] == nil,
 		"suggestions %v", says)
-	open := l.list("/ui/team/proposals", map[string]string{"status": stateOpen})
-	l.want(len(open) == 2 && open[0]["id"] == props[1] && open[1]["id"] == props[0] && open[1]["status"] == stateOpen,
+	open := l.list("/ui/team/proposals", map[string]string{"status": review.StateOpen})
+	l.want(len(open) == 2 && open[0]["id"] == props[1] && open[1]["id"] == props[0] &&
+		open[1]["status"] == review.StateOpen,
 		"proposals %v", open)
 	shown := l.obj("GET", "/ui/team/proposals/"+props[0], nil, nil)
-	l.want(shown["status"] == stateOpen && shown["moved_on"] != nil, "proposal %v", shown)
+	l.want(shown["status"] == review.StateOpen && shown["moved_on"] != nil, "proposal %v", shown)
 	l.do(200, "POST", "/ui/facts/"+fact+"/edit", nil, map[string]any{"edit": map[string]any{}, "reviewer": "Ann"})
-	left, err := st.Count(ctx, review.Items, expr.And(expr.Eq("id", item), inState(stateOpen)))
+	left, err := st.Count(ctx, review.Items, expr.And(expr.Eq("id", item), review.InState(review.StateOpen)))
 	l.want(err == nil && left == 0, "the item of an edited fact is still open: %v", err)
 }

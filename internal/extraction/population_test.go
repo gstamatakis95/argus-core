@@ -16,6 +16,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/ontoview"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
@@ -24,7 +25,7 @@ func openKnowledge(t *testing.T, reg *registry.Store, review knowledge.Review) *
 	t.Helper()
 	d := dbtest.Schema(t, store.Migrations(), knowledge.Migrations())
 	modes := knowledge.Modes{Resolution: "off", Contradiction: "off", Summaries: "off"}
-	opts := knowledge.Options{Registry: OntologySource{Reg: reg}, Review: review, Modes: &modes}
+	opts := knowledge.Options{Registry: ontoview.Source{Reg: reg}, Review: review, Modes: &modes}
 	k, err := knowledge.Open(context.Background(), d, scope.Default, opts)
 	if err != nil {
 		t.Fatal(err)

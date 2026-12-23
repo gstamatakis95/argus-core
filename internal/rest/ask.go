@@ -74,14 +74,27 @@ func (g *API) askSuggest(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out, err := a.Suggestions(c.ctx)
+	found, err := a.Suggestions(c.ctx)
 	if err != nil {
 		return nil, err
 	}
-	out["writer"] = map[string]any{"available": false,
-		"why": "No model is configured. Answers are written by rules from the facts, at no cost."}
+	out := starters{Suggestions: found, Writer: writerState{
+		Why: "No model is configured. Answers are written by rules from the facts, at no cost."}}
 	if kset.LLMOn(c.ctx, "answer") {
-		out["writer"] = map[string]any{"available": true, "model": port.Resolve(c.ctx, "answer", nil).GetModel()}
+		out.Writer = writerState{Available: true, Model: port.Resolve(c.ctx, "answer", nil).GetModel()}
 	}
 	return out, nil
+}
+
+// starters are the starter questions and who would write their answers.
+type starters struct {
+	*ask.Suggestions
+	Writer writerState `json:"writer"`
+}
+
+// writerState tells whether a model can write answers, which one, and why not.
+type writerState struct {
+	Available bool   `json:"available"`
+	Model     string `json:"model,omitempty"`
+	Why       string `json:"why,omitempty"`
 }

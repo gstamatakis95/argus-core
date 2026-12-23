@@ -68,7 +68,7 @@ func TestAVerdictIsTakenInRecordedAndRescored(t *testing.T) {
 	d := must(e.r.Overview(e.ctx))
 	failIf(t, d["labels"] != 1 || d["wrong"] != 1, "overview %v %v", d["labels"], d["wrong"])
 	last := d["last"].(map[string]any)
-	failIf(t, last["because"].(map[string]any)["id"] != first.ID || toInt(last["verdicts"]) != 1, "last %v", last)
+	failIf(t, last["because"].(*FactBrief).ID != first.ID || toInt(last["verdicts"]) != 1, "last %v", last)
 	mine, all := e.learnerVersions()
 	failIf(t, mine-mine0 != toInt(last["moved"]) || all <= before, "versions by the learner %d, moved %v", mine-mine0,
 		last["moved"])

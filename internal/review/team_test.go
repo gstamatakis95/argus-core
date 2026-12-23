@@ -93,7 +93,7 @@ func TestTheClassicQueueOrdersByDoubtImpactAndTrouble(t *testing.T) {
 		p := it.Parts
 		want := int(math.RoundToEven(100 * (0.45*p["uncertainty"] + 0.25*p["impact"] + 0.30*p["risk"])))
 		failIf(t, it.Score != want || len(it.Reasons) == 0, "score of %s: %d, want %d", it.ID, it.Score, want)
-		failIf(t, (it.Detail["fact"] != nil) != (it.Kind == "fact"), "only facts carry a fact: %v", it)
+		failIf(t, (it.Detail.Fact != nil) != (it.Kind == "fact"), "only facts carry a fact: %v", it)
 	}
 	failIf(t, !sort.SliceIsSorted(scores, func(i, j int) bool { return scores[i] > scores[j] }), "scores %v", scores)
 	kinds := 0

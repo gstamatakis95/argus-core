@@ -3,6 +3,8 @@
 
 package search
 
+import "github.com/gstamatakis95/argus-core/internal/kit/store"
+
 // Present is one search result.
 func Present(kind string, d Doc) map[string]any {
 	t := map[string]any{"valid_from": d["valid_from"], "valid_to": d["valid_to"], "tx_from": d["tx_from"],
@@ -43,8 +45,9 @@ func Present(kind string, d Doc) map[string]any {
 func presentFact(d Doc) map[string]any {
 	view, _ := d["view"].(map[string]any)
 	ev := []map[string]any{}
-	if es, ok := view["evidence"].([]map[string]any); ok {
-		for _, e := range es[:min(3, len(es))] {
+	said := store.List(view, "evidence")
+	for _, x := range said[:min(3, len(said))] {
+		if e, ok := x.(map[string]any); ok {
 			ev = append(ev, map[string]any{"quote": e["quote"], "doc_id": e["doc_id"], "doc_title": e["doc_title"]})
 		}
 	}

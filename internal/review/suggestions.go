@@ -9,8 +9,10 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
+
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
@@ -24,9 +26,9 @@ var suggestionStates = []string{"open", "accepted", "rejected"}
 
 // SuggestionList is a page of suggestions with how many there are in each state.
 type SuggestionList struct {
-	Items  []map[string]any
-	Total  int
-	Counts map[string]int
+	Items  []*Suggestion  `json:"items"`
+	Total  int            `json:"total"`
+	Counts map[string]int `json:"counts"`
 }
 
 // OpenSuggestions counts the suggestions that wait for a person.
@@ -34,7 +36,7 @@ func (r *Review) OpenSuggestions(ctx context.Context) (int, error) {
 	if err := r.Reopen(ctx); err != nil {
 		return 0, err
 	}
-	return r.st.Count(ctx, Suggestions, expr.In("status", "open", deciding))
+	return r.st.Count(ctx, Suggestions, InState(StateOpen))
 }
 
 // SuggestionsList reads the suggestions in a state (every state when empty), those made most often first while they are
@@ -51,7 +53,7 @@ func (r *Review) SuggestionsList(ctx context.Context, state string, offset, limi
 	if err != nil {
 		return nil, err
 	}
-	out := &SuggestionList{Items: []map[string]any{}, Counts: map[string]int{}}
+	out := &SuggestionList{Items: []*Suggestion{}, Counts: map[string]int{}}
 	var rows []store.Row
 	for _, s := range shownAll(all) {
 		st := store.Str(s, "status")
@@ -82,7 +84,7 @@ func (r *Review) SuggestionsList(ctx context.Context, state string, offset, limi
 		return nil, err
 	}
 	for _, s := range page {
-		m, err := r.suggestionView(ctx, v, s, facts)
+		m, err := r.suggestion(ctx, v, s, facts)
 		if err != nil {
 			return nil, err
 		}
@@ -102,73 +104,138 @@ func compareStr(a, b string) int {
 	return 0
 }
 
-// suggestionView is a suggestion as a person reads it: what is proposed, the fact it is about, and the live facts it
-// would replace.
-func (r *Review) suggestionView(ctx context.Context, v *view, s store.Row, facts []store.Row) (
-	map[string]any, error) {
+// Suggestion is a suggestion as a person reads it: what is proposed, the fact it is about, the live facts it would
+// replace, and the one that starts later and so ends it.
+type Suggestion struct {
+	ID         string          `json:"id"`
+	Kind       string          `json:"kind"`
+	Status     string          `json:"status"`
+	Agent      loose.Text      `json:"agent"`
+	Why        loose.Text      `json:"why"`
+	Times      int             `json:"times"`
+	FactID     loose.Text      `json:"fact_id"`
+	ResultID   loose.Text      `json:"result_id"`
+	DecidedBy  loose.Text      `json:"decided_by"`
+	Note       loose.Text      `json:"note"`
+	CreatedAt  string          `json:"created_at"`
+	DecidedAt  loose.Text      `json:"decided_at"`
+	Question   string          `json:"question"`
+	Answer     string          `json:"answer"`
+	EndedOn    string          `json:"ended_on"`
+	Source     string          `json:"source"`
+	Evidence   *SaidIn         `json:"evidence"`
+	Proposed   *Statement      `json:"proposed"`
+	Fact       *factview.Cited `json:"fact"`
+	Replaces   []factview.Fact `json:"replaces"`
+	FollowedBy *factview.Fact  `json:"followed_by"`
+}
+
+// SaidIn is the passage an agent gives for its suggestion, and whether the document really says it.
+type SaidIn struct {
+	Quote    string     `json:"quote"`
+	DocID    loose.Text `json:"doc_id"`
+	DocTitle loose.Text `json:"doc_title"`
+	Start    int        `json:"start"`
+	End      int        `json:"end"`
+	Checked  bool       `json:"checked"`
+}
+
+// Statement is what an agent proposes, in the shape of a fact.
+type Statement struct {
+	Subject         *StatementEnd `json:"subject"`
+	Property        labelled      `json:"property"`
+	Object          *StatementEnd `json:"object"`
+	Value           any           `json:"value"`
+	AssertionStatus string        `json:"assertion_status"`
+	ValidFrom       loose.Text    `json:"valid_from"`
+	ValidTo         loose.Text    `json:"valid_to"`
+}
+
+// StatementEnd is an entity of a proposed statement. A new one is made when a person accepts the suggestion.
+type StatementEnd struct {
+	factview.Entity
+	New bool `json:"new,omitempty"`
+}
+
+// labelled is an id with its label.
+type labelled struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+// suggestion shows one suggestion among the live facts.
+func (r *Review) suggestion(ctx context.Context, v *view, s store.Row, facts []store.Row) (*Suggestion, error) {
 	pl := store.Map(s, "payload")
-	out := map[string]any{"proposed": nil, "fact": nil, "replaces": []any{}, "followed_by": nil, "evidence": nil}
-	for _, k := range []string{"id", "kind", "status", "agent", "why", "times", "fact_id", "result_id", "decided_by",
-		"note", "created_at", "decided_at"} {
-		out[k] = s[k]
-	}
-	for _, k := range []string{"question", "answer", "ended_on", "source"} {
-		out[k] = store.Str(pl, k)
-	}
+	text := func(k string) loose.Text { return loose.Text(store.Str(s, k)) }
+	out := &Suggestion{ID: store.Str(s, "id"), Kind: store.Str(s, "kind"), Status: store.Str(s, "status"),
+		Agent: text("agent"), Why: text("why"), Times: int(store.Int(s, "times")), FactID: text("fact_id"),
+		ResultID: text("result_id"), DecidedBy: text("decided_by"), Note: text("note"),
+		CreatedAt: store.Str(s, "created_at"), DecidedAt: text("decided_at"), Question: store.Str(pl, "question"),
+		Answer: store.Str(pl, "answer"), EndedOn: store.Str(pl, "ended_on"), Source: store.Str(pl, "source"),
+		Replaces: []factview.Fact{}}
 	if q := store.Str(pl, "quote"); q != "" {
-		out["evidence"] = map[string]any{"quote": q, "doc_id": pl["doc_id"], "doc_title": pl["doc_title"],
-			"start": pl["start"], "end": pl["end"], "checked": store.Bool(pl, "checked")}
+		out.Evidence = &SaidIn{Quote: q, DocID: loose.Text(store.Str(pl, "doc_id")),
+			DocTitle: loose.Text(store.Str(pl, "doc_title")), Start: int(store.Int(pl, "start")),
+			End:     int(store.Int(pl, "end")),
+			Checked: store.Bool(pl, "checked")}
 	}
 	if len(store.Map(pl, "subject")) > 0 {
-		out["proposed"] = v.proposed(pl)
+		out.Proposed = v.proposed(pl)
 	}
-	if id := store.Str(s, "fact_id"); id != "" && r.graph != nil {
-		a, err := r.graph.Fact(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		if a != nil {
-			ev, err := r.graph.Evidence(ctx, []string{id})
-			if err != nil {
-				return nil, err
-			}
-			out["fact"] = v.fact(a, append([]store.Row{}, ev[id]...))
-		}
+	var err error
+	if out.Fact, err = r.citedFact(ctx, v, store.Str(s, "fact_id")); err != nil {
+		return nil, err
 	}
-	if store.Str(s, "status") == "open" && store.Str(s, "kind") == suggestAdd {
-		out["replaces"], out["followed_by"] = v.neighbours(facts, pl)
+	if out.Status == "open" && out.Kind == suggestAdd {
+		out.Replaces, out.FollowedBy = v.neighbours(facts, pl)
 	}
 	return out, nil
 }
 
+// citedFact is a fact with its evidence, nil when there is none.
+func (r *Review) citedFact(ctx context.Context, v *view, id string) (*factview.Cited, error) {
+	if id == "" || r.graph == nil {
+		return nil, nil
+	}
+	row, err := r.graph.Fact(ctx, id)
+	if err != nil || row == nil {
+		return nil, err
+	}
+	evidence, err := r.graph.Evidence(ctx, []string{id})
+	if err != nil {
+		return nil, err
+	}
+	out := v.Fact(row).Cite(evidence[id])
+	return &out, nil
+}
+
 // proposed is the statement of a payload in the shape of a fact.
-func (v *view) proposed(pl map[string]any) map[string]any {
-	end := func(k string) any {
-		m := store.Map(pl, k)
-		if len(m) == 0 {
-			return nil
-		}
-		if e := v.resolve(store.Str(m, "id")); e != nil {
-			return v.ent(e)
-		}
-		return map[string]any{"id": m["id"], "name": m["name"], "class_id": m["class_id"],
-			"class": v.classLabel(store.Str(m, "class_id")), "new": store.Bool(m, "new")}
-	}
+func (v *view) proposed(pl map[string]any) *Statement {
 	pid := store.Str(pl, "property_id")
-	label := pid
-	if p, ok := v.o.Properties[pid]; ok {
-		label = p.Label
+	return &Statement{Subject: v.statementEnd(store.Map(pl, "subject")),
+		Property: labelled{ID: pid, Label: v.Property(pid).Label}, Object: v.statementEnd(store.Map(pl, "object")),
+		Value: pl["value"], AssertionStatus: stanceOf(pl), ValidFrom: loose.Text(store.Str(pl, "valid_from")),
+		ValidTo: loose.Text(store.Str(pl, "valid_to"))}
+}
+
+// statementEnd is one end of a proposed statement: the entity it names, else the one it would make.
+func (v *view) statementEnd(m map[string]any) *StatementEnd {
+	if len(m) == 0 {
+		return nil
 	}
-	return map[string]any{"subject": end("subject"), "property": map[string]any{"id": pid, "label": label},
-		"object": end("object"), "value": pl["value"], "assertion_status": stanceOf(pl),
-		"valid_from": nullable(store.Str(pl, "valid_from")), "valid_to": nullable(store.Str(pl, "valid_to"))}
+	if e := v.Resolve(store.Str(m, "id")); e != nil {
+		return &StatementEnd{Entity: *v.Entity(e)}
+	}
+	cid := store.Str(m, "class_id")
+	return &StatementEnd{Entity: factview.Entity{ID: store.Str(m, "id"), Name: store.Str(m, "name"), ClassID: cid,
+		Class: loose.Text(v.classLabel(cid))}, New: store.Bool(m, "new")}
 }
 
 // neighbours are the live values around a suggested value of a single-valued property: those it would take the place
 // of, and the one that starts later and so ends it (nil when there is none). A value that is over already
 // replaces nothing.
-func (v *view) neighbours(facts []store.Row, pl map[string]any) ([]any, any) {
-	out := []any{}
+func (v *view) neighbours(facts []store.Row, pl map[string]any) ([]factview.Fact, *factview.Fact) {
+	out := []factview.Fact{}
 	from, to := store.Str(pl, "valid_from"), store.Str(pl, "valid_to")
 	over := to != "" && to <= bitemporal.Today()
 	var next store.Row
@@ -178,13 +245,14 @@ func (v *view) neighbours(facts []store.Row, pl map[string]any) ([]any, any) {
 		case later && (next == nil || start < store.Str(next, "valid_from")):
 			next = a
 		case !later && !over:
-			out = append(out, v.fact(a, nil))
+			out = append(out, v.Fact(a))
 		}
 	}
 	if next == nil || to != "" && to <= store.Str(next, "valid_from") {
 		return out, nil
 	}
-	return out, v.fact(next, nil)
+	last := v.Fact(next)
+	return out, &last
 }
 
 // rivals lists the live values that cannot be true at the same time as a suggested one.

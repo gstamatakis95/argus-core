@@ -92,10 +92,10 @@ func TestSuggestedFactWaitsForAPerson(t *testing.T) {
 		t.Error("the same suggestion was kept twice")
 	}
 	l := must(e.r.SuggestionsList(e.ctx, "open", 0, 20))
-	if l.Total != 1 || store.Int(l.Items[0], "times") != 2 || len(l.Items[0]["replaces"].([]any)) != 1 {
+	if l.Total != 1 || l.Items[0].Times != 2 || len(l.Items[0].Replaces) != 1 {
 		t.Fatalf("list: %v", l.Items)
 	}
-	if ev := store.Map(l.Items[0], "evidence"); store.Int(ev, "start") != 18 || ev["checked"] != true {
+	if ev := l.Items[0].Evidence; ev.Start != 18 || !ev.Checked {
 		t.Errorf("evidence: %v", ev)
 	}
 	f := e.accept(id)
@@ -320,8 +320,8 @@ func TestNeighboursOfASuggestedValue(t *testing.T) {
 		id := e.waiting("suggest_fact", `{"subject": "Acme", "property": "subscribes to", "object": "Pro",
 			"why": "x", `+c.dates+`}`)
 		for _, s := range must(e.r.SuggestionsList(e.ctx, "open", 0, 20)).Items {
-			if s["id"] == id && (len(s["replaces"].([]any)) == 1 != c.replaces || s["followed_by"] != nil != c.later) {
-				t.Errorf("%s: replaces %v, followed by %v", c.dates, s["replaces"], s["followed_by"])
+			if s.ID == id && (len(s.Replaces) == 1 != c.replaces || s.FollowedBy != nil != c.later) {
+				t.Errorf("%s: replaces %v, followed by %v", c.dates, s.Replaces, s.FollowedBy)
 			}
 		}
 	}

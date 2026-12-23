@@ -37,9 +37,8 @@ func (a *Alerts) conflicts(ctx context.Context, l *look) ([]*event, error) {
 			}
 			continue
 		}
-		ev, err := a.mkEvent(ctx, "conflict", evIn{fact: oldF, other: newF, key: it.ID, more: map[string]any{
-			"item_id": it.ID, "reason": it.Payload["reason"], "detail": it.Payload["detail"],
-			"note": it.Payload["note"]}}, l)
+		ev, err := a.mkEvent(ctx, "conflict", evIn{fact: oldF, other: newF, key: it.ID, more: Payload{
+			ItemID: it.ID, Reason: it.Payload["reason"], Detail: it.Payload["detail"], Note: it.Payload["note"]}}, l)
 		if err != nil {
 			return nil, err
 		}
@@ -100,7 +99,7 @@ func (a *Alerts) expiries(ctx context.Context, l *look, today string) ([]*event,
 		}
 		days := int(dayOf(vt).Sub(dayOf(today)).Hours() / 24)
 		if days <= maxSoon {
-			ev, err := a.mkEvent(ctx, "expiring", evIn{fact: f, key: key, more: map[string]any{"days": days}}, l)
+			ev, err := a.mkEvent(ctx, "expiring", evIn{fact: f, key: key, more: Payload{Days: &days}}, l)
 			if err != nil {
 				return nil, err
 			}
@@ -191,7 +190,7 @@ func dropFollowers(events []*event) []*event {
 // replaces.
 func rejectedBefore(events []*event, nw *event) *event {
 	for _, e := range events {
-		if e.Event == "removed" && e.By == nw.By && strOf(e.Payload, "how") == "rejected" &&
+		if e.Event == "removed" && e.By == nw.By && e.Payload.How == "rejected" &&
 			e.EntityID == nw.EntityID && e.PropertyID == nw.PropertyID {
 			return e
 		}

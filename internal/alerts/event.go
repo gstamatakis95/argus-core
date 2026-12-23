@@ -7,7 +7,9 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"maps"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
@@ -17,47 +19,67 @@ type event struct {
 	Event, Kind, Title                      string
 	FactID, OtherFactID, EntityID, ObjectID string
 	PropertyID, Dedupe, At, By              string
-	Payload                                 map[string]any
+	Payload                                 Payload
 	fact                                    store.Row
 	watchIDs                                map[string]bool
 }
 
-// evIn is what an event is made from. More is added to the payload. Its kind and title, when set, override the
-// event's own.
+// Payload is what an alert tells about its event: the facts before and after, the entity, and what is known about the
+// change. Detail, Note and Reason are what the check that found a conflict said, How is how a fact went away, Was and
+// Now are the old and new name or class, and Days is how soon a fact ends.
+type Payload struct {
+	Before *Card            `json:"before"`
+	After  *Card            `json:"after"`
+	Entity *factview.Entity `json:"entity"`
+	ItemID string           `json:"item_id,omitempty"`
+	LinkID string           `json:"link_id,omitempty"`
+	Reason any              `json:"reason,omitempty"`
+	Detail any              `json:"detail,omitempty"`
+	Note   any              `json:"note,omitempty"`
+	How    string           `json:"how,omitempty"`
+	Was    string           `json:"was,omitempty"`
+	Now    string           `json:"now,omitempty"`
+	Days   *int             `json:"days,omitempty"`
+	By     loose.Text       `json:"by"`
+}
+
+// evIn is what an event is made from. The kind, when set, overrides the event's own. The title is for events about
+// an entity, the others are named after their facts. The payload carries what is known besides the facts.
 type evIn struct {
 	fact, other           store.Row
 	entityID, key, at, by string
-	more                  map[string]any
+	kind, title           string
+	more                  Payload
 }
 
 // say writes a card as a sentence about its subject.
-func say(who string, c map[string]any) string {
+func say(who string, c *Card) string {
 	if c == nil {
 		return ""
 	}
-	out := fmt.Sprintf("%s: %s %s", who, c["property"], c["value"])
-	if c["object"] != nil {
-		out = fmt.Sprintf("%s %s %s", who, c["property"], c["value"])
+	out := fmt.Sprintf("%s: %s %s", who, c.Property, c.Value)
+	if c.Object != nil {
+		out = fmt.Sprintf("%s %s %s", who, c.Property, c.Value)
 	}
-	if c["negated"] == true {
+	if c.Negated {
 		out += " (denied)"
 	}
 	return out
 }
 
 // val writes a card's value, "not ..." when denied.
-func val(c map[string]any) string {
+func val(c *Card) string {
 	if c == nil {
 		return ""
 	}
-	if c["negated"] == true {
-		return fmt.Sprint("not ", c["value"])
+	if c.Negated {
+		return "not " + c.Value
 	}
-	return fmt.Sprint(c["value"])
+	return c.Value
 }
 
 // title is the title of an event about a fact, empty for the others.
-func title(name, who string, before, after map[string]any, end string, days int) string {
+func title(name, who string, before, after *Card, end string, days int) string {
 	switch name {
 	case "retired":
 		return "No longer true: " + say(who, before)
@@ -89,84 +111,39 @@ func title(name, who string, before, after map[string]any, end string, days int)
 	return ""
 }
 
-// strOf reads a string out of a map value.
-func strOf(m map[string]any, k string) string {
-	if m == nil {
-		return ""
-	}
-	s, _ := m[k].(string)
-	return s
-}
-
-// mapOf reads a map out of a map value.
-func mapOf(m map[string]any, k string) map[string]any {
-	if m == nil {
-		return nil
-	}
-	v, _ := m[k].(map[string]any)
-	return v
-}
-
-// firstMap returns the first non-nil map.
-func firstMap(ms ...map[string]any) map[string]any {
-	for _, m := range ms {
-		if m != nil {
-			return m
-		}
-	}
-	return nil
-}
-
 // mkEvent builds an event.
 func (a *Alerts) mkEvent(ctx context.Context, name string, in evIn, l *look) (*event, error) {
-	before, err := a.card(ctx, in.fact, l)
-	if err != nil {
+	pl := in.more
+	var err error
+	if pl.Before, err = a.card(ctx, in.fact, l); err != nil {
 		return nil, err
 	}
-	after, err := a.card(ctx, in.other, l)
-	if err != nil {
+	if pl.After, err = a.card(ctx, in.other, l); err != nil {
 		return nil, err
 	}
-	subj := mapOf(firstMap(before, after), "subject")
-	var ent store.Row
-	if in.entityID != "" {
-		ent = l.resolve(in.entityID)
+	var object *factview.Entity
+	if c := cmp.Or(pl.Before, pl.After); c != nil {
+		pl.Entity, object = c.Subject, c.Object
 	}
-	who := cmp.Or(strOf(subj, "name"), store.Str(ent, "name"), "Something")
-	more := map[string]any{}
-	maps.Copy(more, in.more)
-	days, _ := more["days"].(int)
-	t := title(name, who, before, after, sayDay(store.Str(in.fact, "valid_to")), days)
-	if t == "" {
-		t, _ = more["title"].(string)
-		delete(more, "title")
+	if pl.Entity == nil && in.entityID != "" {
+		pl.Entity = l.Entity(l.Resolve(in.entityID))
 	}
-	kind, _ := more["kind"].(string)
-	delete(more, "kind")
-	ev := &event{Event: name, Kind: cmp.Or(kind, kindOf[name]), Title: t, FactID: store.Str(in.fact, "id"),
-		OtherFactID: store.Str(in.other, "id"),
-		EntityID:    cmp.Or(strOf(subj, "id"), store.Str(ent, "id"), in.entityID),
-		ObjectID:    strOf(mapOf(firstMap(before, after), "object"), "id"),
-		PropertyID:  store.Str(firstRow(in.fact, in.other), "property_id"), Dedupe: name + ":" + in.key,
-		At: cmp.Or(in.at, store.Now()), By: in.by, fact: in.fact}
-	var entity any
-	if subj != nil {
-		entity = subj
-	} else if ent != nil {
-		entity = map[string]any{"id": ent["id"], "name": ent["name"]}
+	ent := cmp.Or(pl.Entity, &factview.Entity{ID: in.entityID, Name: "Something"})
+	days := 0
+	if pl.Days != nil {
+		days = *pl.Days
 	}
-	payload := map[string]any{"before": anyMap(before), "after": anyMap(after), "entity": entity}
-	maps.Copy(payload, more)
-	ev.Payload = payload
+	ev := &event{Event: name, Kind: cmp.Or(in.kind, kindOf[name]), FactID: store.Str(in.fact, "id"),
+		OtherFactID: store.Str(in.other, "id"), EntityID: ent.ID,
+		PropertyID: store.Str(firstRow(in.fact, in.other), "property_id"), Dedupe: name + ":" + in.key,
+		At: cmp.Or(in.at, store.Now()), By: in.by, Payload: pl, fact: in.fact}
+	ev.Payload.By = loose.Text(in.by)
+	if object != nil {
+		ev.ObjectID = object.ID
+	}
+	ev.Title = cmp.Or(in.title, title(name, ent.Name, pl.Before, pl.After, sayDay(store.Str(in.fact, "valid_to")),
+		days))
 	return ev, nil
-}
-
-// anyMap turns a nil map into a nil interface, so it reads as JSON null.
-func anyMap(m map[string]any) any {
-	if m == nil {
-		return nil
-	}
-	return m
 }
 
 // firstRow returns the first non-nil row.

@@ -11,12 +11,13 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
+
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
-	"github.com/gstamatakis95/argus-core/internal/search"
 )
 
 // maxGraphNodes is the most nodes one answer draws.
@@ -94,7 +95,7 @@ func (w *wb) graphQueryOf(c *call) (*graphQuery, error) {
 		}
 	}
 	for _, f := range csvList(c.q("focus", "")) {
-		if e := search.Resolve(w.c.Ents, f); e != nil && !slices.Contains(q.focus, store.Str(e, "id")) {
+		if e := w.c.Resolve(f); e != nil && !slices.Contains(q.focus, store.Str(e, "id")) {
 			q.focus = append(q.focus, store.Str(e, "id"))
 		}
 	}
@@ -124,7 +125,7 @@ func (b *graphBuild) okNode(id string) bool {
 	if b.keep[id] {
 		return true
 	}
-	return !b.q.hidden[id] && (b.q.classes == nil || b.q.classes[store.Str(b.w.c.Ents[id], "class_id")])
+	return !b.q.hidden[id] && (b.q.classes == nil || b.q.classes[store.Str(b.w.c.Entities[id], "class_id")])
 }
 
 // passes tells whether a fact passes the edge filters, with its tag, confidence and whether it is flagged.
@@ -143,8 +144,8 @@ func (b *graphBuild) passes(a store.Row) (string, float64, bool, bool) {
 
 // add folds one fact into its edge.
 func (b *graphBuild) add(a store.Row) {
-	s := search.Resolve(b.w.c.Ents, store.Str(a, "subject_id"))
-	ob := search.Resolve(b.w.c.Ents, store.Str(a, "object_id"))
+	s := b.w.c.Resolve(store.Str(a, "subject_id"))
+	ob := b.w.c.Resolve(store.Str(a, "object_id"))
 	if s == nil || ob == nil || store.Str(s, "id") == store.Str(ob, "id") {
 		return
 	}
@@ -205,7 +206,7 @@ func (b *graphBuild) rank(ids []string) []string {
 		if di != dj {
 			return di > dj
 		}
-		a, b := store.Str(b.w.c.Ents[out[i]], "name"), store.Str(b.w.c.Ents[out[j]], "name")
+		a, b := store.Str(b.w.c.Entities[out[i]], "name"), store.Str(b.w.c.Entities[out[j]], "name")
 		return strings.ToLower(a) < strings.ToLower(b)
 	})
 	return out
@@ -291,7 +292,7 @@ func (b *graphBuild) answer() map[string]any {
 	nodes, byClass := b.nodeViews(chosen, shown)
 	focus := []map[string]any{}
 	for _, f := range b.q.focus {
-		focus = append(focus, map[string]any{"id": f, "name": b.w.c.Ents[f]["name"]})
+		focus = append(focus, map[string]any{"id": f, "name": b.w.c.Entities[f]["name"]})
 	}
 	return map[string]any{"nodes": nodes, "edges": edges,
 		"total":     map[string]any{"nodes": len(b.nodes), "edges": len(b.edges), "facts": nfacts},
@@ -305,7 +306,7 @@ func (b *graphBuild) nodeViews(chosen []string, shown map[string]bool) ([]map[st
 	byClass := map[string]int{}
 	nodes := []map[string]any{}
 	for _, n := range chosen {
-		e := b.w.c.Ents[n]
+		e := b.w.c.Entities[n]
 		cid := store.Str(e, "class_id")
 		byClass[cid]++
 		more := 0
@@ -325,7 +326,7 @@ func (b *graphBuild) nodeViews(chosen []string, shown map[string]bool) ([]map[st
 func (b *graphBuild) classFacet(shown map[string]int) []map[string]any {
 	var all counter
 	for _, n := range b.nodes {
-		all.add(store.Str(b.w.c.Ents[n], "class_id"))
+		all.add(store.Str(b.w.c.Entities[n], "class_id"))
 	}
 	out := []map[string]any{}
 	for _, k := range all.common() {
@@ -359,21 +360,11 @@ func (g *API) instanceFacts(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	ev, err := w.evidence(want)
+	rows, err := w.factRows(want)
 	if err != nil {
 		return nil, err
 	}
-	out := []map[string]any{}
-	for _, fid := range want {
-		a, err := w.k.Store().Get(c.ctx, knowledge.Assertions, fid)
-		if err != nil {
-			return nil, err
-		}
-		if a != nil {
-			out = append(out, w.factWithEvidence(a, ev))
-		}
-	}
-	return out, nil
+	return w.cited(rows)
 }
 
 // pathEdge is one step of the walk: the fact and the entity at its other end.
@@ -402,7 +393,7 @@ func (g *API) instancePaths(c *call) (any, error) {
 		return nil, err
 	}
 	a, b := c.q("a", ""), c.q("b", "")
-	ea, eb := search.Resolve(w.c.Ents, a), search.Resolve(w.c.Ents, b)
+	ea, eb := w.c.Resolve(a), w.c.Resolve(b)
 	if ea == nil || eb == nil {
 		missing := a
 		if ea != nil {
@@ -467,65 +458,69 @@ func (w *wb) walk(a, b string, hops, limit int) ([][]string, error) {
 }
 
 // pathViews describes each chain step by step, with a quote for each.
-func (w *wb) pathViews(from string, chains [][]string) ([]map[string]any, error) {
+func (w *wb) pathViews(from string, chains [][]string) ([]pathView, error) {
 	ids := map[string]bool{}
 	for _, ch := range chains {
 		for _, f := range ch {
 			ids[f] = true
 		}
 	}
-	want := make([]string, 0, len(ids))
-	for f := range ids {
-		want = append(want, f)
-	}
-	sort.Strings(want)
-	ev, err := w.evidence(want)
+	rows, err := w.factRows(basic.SortedKeys(ids))
 	if err != nil {
 		return nil, err
 	}
-	facts := map[string]map[string]any{}
-	for _, fid := range want {
-		row, err := w.k.Store().Get(w.ctx, knowledge.Assertions, fid)
-		if err != nil {
-			return nil, err
-		}
-		if row != nil {
-			facts[fid] = w.factWithEvidence(row, ev)
-		}
+	cited, err := w.cited(rows)
+	if err != nil {
+		return nil, err
 	}
-	out := []map[string]any{}
+	facts := make(map[string]factview.Cited, len(cited))
+	for _, f := range cited {
+		facts[f.ID] = f
+	}
+	out := []pathView{}
 	for _, ch := range chains {
 		if steps, ok := pathSteps(from, ch, facts); ok {
-			out = append(out, map[string]any{"hops": len(steps), "steps": steps})
+			out = append(out, pathView{Hops: len(steps), Steps: steps})
 		}
 	}
 	return out, nil
 }
 
-// pathSteps describes one chain, false when one of its facts is gone.
-func pathSteps(at string, chain []string, facts map[string]map[string]any) ([]map[string]any, bool) {
-	steps := []map[string]any{}
-	for _, fid := range chain {
-		f, ok := facts[fid]
-		if !ok {
+// pathView is one chain of facts between two entities.
+type pathView struct {
+	Hops  int            `json:"hops"`
+	Steps []pathStepView `json:"steps"`
+}
+
+// pathStepView is one fact of a chain. Forward tells whether the chain walks it from its subject to its object.
+type pathStepView struct {
+	Fact       string     `json:"fact"`
+	Subject    string     `json:"subject"`
+	Property   string     `json:"property"`
+	Object     string     `json:"object"`
+	Forward    bool       `json:"forward"`
+	Review     string     `json:"review"`
+	Confidence float64    `json:"confidence"`
+	Quote      loose.Text `json:"quote"`
+}
+
+// pathSteps describes one chain, false when one of its facts or their ends is gone.
+func pathSteps(at string, chain []string, facts map[string]factview.Cited) ([]pathStepView, bool) {
+	steps := []pathStepView{}
+	for _, id := range chain {
+		f, ok := facts[id]
+		if !ok || f.Subject == nil || f.Object == nil {
 			return nil, false
 		}
-		subj, _ := f["subject"].(map[string]any)
-		obj, _ := f["object"].(map[string]any)
-		forward := subj["id"] == at
-		if forward {
-			at, _ = obj["id"].(string)
-		} else {
-			at, _ = subj["id"].(string)
+		step := pathStepView{Fact: id, Subject: f.Subject.Name, Property: f.Property.Label, Object: f.Object.Name,
+			Forward: f.Subject.ID == at, Review: f.Review, Confidence: f.Confidence}
+		if at = f.Subject.ID; step.Forward {
+			at = f.Object.ID
 		}
-		var quote any
-		if ev, _ := f["evidence"].([]map[string]any); len(ev) > 0 && ev[0] != nil {
-			quote = ev[0]["quote"]
+		if len(f.Evidence) > 0 {
+			step.Quote = loose.Text(f.Evidence[0].Quote)
 		}
-		prop, _ := f["property"].(map[string]any)
-		steps = append(steps, map[string]any{"fact": fid, "subject": subj["name"], "property": prop["label"],
-			"object": obj["name"], "forward": forward, "review": f["review"], "confidence": f["confidence"],
-			"quote": quote})
+		steps = append(steps, step)
 	}
 	return steps, true
 }

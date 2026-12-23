@@ -14,8 +14,9 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
+
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
@@ -32,10 +33,34 @@ type QueueItem struct {
 	Parts    map[string]float64
 	Spot     bool
 	Learn    map[string]float64
-	Detail   map[string]any
+	Detail   QueueDetail
 	fact     store.Row
 	classID  string
 	clash    bool
+}
+
+// QueueDetail is what a queue item is about. The field of its kind is set, classes and properties are elements.
+type QueueDetail struct {
+	Fact    *factview.Cited `json:"fact,omitempty"`
+	Entity  *QueueEntity    `json:"entity,omitempty"`
+	Element *QueueElement   `json:"element,omitempty"`
+}
+
+// QueueEntity is an entity in the queue, with how many facts it has.
+type QueueEntity struct {
+	factview.Entity
+	Facts   int      `json:"facts"`
+	Aliases []string `json:"aliases"`
+}
+
+// QueueElement is a class or a property in the queue, with how many entities or facts use it. The hint of a property
+// says which classes it connects.
+type QueueElement struct {
+	ID         string `json:"id"`
+	Label      string `json:"label"`
+	Definition string `json:"definition"`
+	Uses       int    `json:"uses"`
+	Hint       string `json:"hint"`
 }
 
 // QueueResult is a page of the queue with its total, counts per kind, the order used and what the learner knows.
@@ -98,7 +123,7 @@ type queueData struct {
 	nev     map[string]int
 	clash   map[string]bool
 	open    map[string]map[string]bool
-	dup     map[string]map[string]any
+	dup     map[string]*factview.Entity
 	opConf  map[string]float64
 	inst    map[string]int
 	nfacts  map[string]int
@@ -166,7 +191,7 @@ func (r *Review) queueCounts(ctx context.Context, v *view) (*queueData, error) {
 		return nil, err
 	}
 	d := &queueData{live: liveRows, degree: map[string]int{}, confOf: map[string][]float64{}, nev: map[string]int{},
-		open: map[string]map[string]bool{}, dup: map[string]map[string]any{}, opConf: map[string]float64{},
+		open: map[string]map[string]bool{}, dup: map[string]*factview.Entity{}, opConf: map[string]float64{},
 		inst: map[string]int{}, nfacts: map[string]int{}}
 	maxDeg := 0
 	for _, a := range liveRows {
@@ -193,7 +218,7 @@ func (r *Review) queueCounts(ctx context.Context, v *view) (*queueData, error) {
 	}
 	big := 1
 	for _, id := range v.order {
-		if e := v.ents[id]; store.Str(e, "status") == "active" {
+		if e := v.Entities[id]; store.Str(e, "status") == "active" {
 			d.inst[store.Str(e, "class_id")]++
 		}
 	}
@@ -209,7 +234,7 @@ func (r *Review) queueCounts(ctx context.Context, v *view) (*queueData, error) {
 
 // queueItems reads the open review items, the duplicate pairs and the agents' confidence in schema elements.
 func (r *Review) queueItems(ctx context.Context, v *view, d *queueData) error {
-	its, err := r.rows(ctx, Items, expr.In("status", "open", deciding))
+	its, err := r.rows(ctx, Items, InState(StateOpen))
 	if err != nil {
 		return err
 	}
@@ -225,7 +250,7 @@ func (r *Review) queueItems(ctx context.Context, v *view, d *queueData) error {
 		return err
 	}
 	for _, p := range pairs {
-		a, b := fmt.Sprint(p.A["id"]), fmt.Sprint(p.B["id"])
+		a, b := p.A.ID, p.B.ID
 		if _, ok := d.dup[a]; !ok {
 			d.dup[a] = p.B
 		}
@@ -252,11 +277,11 @@ func confOf(a store.Row) float64 {
 // addFacts adds the unreviewed live facts.
 func (b *queueBuild) addFacts(d *queueData) {
 	for _, a := range d.live {
-		if tagOf(a, b.v.tags) != "UNREVIEWED" {
+		if b.v.ReviewTag(a) != "UNREVIEWED" {
 			continue
 		}
 		id := store.Str(a, "id")
-		s := b.v.resolve(store.Str(a, "subject_id"))
+		s := b.v.Resolve(store.Str(a, "subject_id"))
 		conf := confOf(a)
 		deg := d.degree[store.Str(a, "subject_id")]
 		risk, why := factRisk(a, d, conf)
@@ -312,8 +337,8 @@ func factRisk(a store.Row, d *queueData, conf float64) (float64, []string) {
 // addEntities adds the unreviewed active entities.
 func (b *queueBuild) addEntities(d *queueData) {
 	for _, id := range b.v.order {
-		e := b.v.ents[id]
-		if store.Str(e, "status") != "active" || tagOf(e, b.v.tags) != "UNREVIEWED" {
+		e := b.v.Entities[id]
+		if store.Str(e, "status") != "active" || b.v.ReviewTag(e) != "UNREVIEWED" {
 			continue
 		}
 		cs := d.confOf[id]
@@ -324,7 +349,7 @@ func (b *queueBuild) addEntities(d *queueData) {
 		risk, why := 0.0, []string{}
 		if p, ok := d.dup[id]; ok {
 			risk += 0.7
-			why = append(why, fmt.Sprintf("may be the same as %v", p["name"]))
+			why = append(why, fmt.Sprintf("may be the same as %s", p.Name))
 		}
 		if d.open[id]["retype"] {
 			risk += 0.5
@@ -344,13 +369,13 @@ func (b *queueBuild) addEntities(d *queueData) {
 		if len(why) == 0 {
 			why = []string{"not reviewed yet"}
 		}
-		detail := b.v.ent(e)
-		detail["facts"], detail["aliases"] = deg, anyStrings(store.Strings(e, "aliases"))
+		shown := &QueueEntity{Entity: *b.v.Entity(e), Facts: deg,
+			Aliases: append([]string{}, store.Strings(e, "aliases")...)}
 		impact := 0.0
 		if d.top != 0 {
 			impact = math.Log1p(float64(deg)) / d.top
 		}
-		b.add(&QueueItem{Kind: "entity", ID: id, Reasons: why, Detail: map[string]any{"entity": detail}},
+		b.add(&QueueItem{Kind: "entity", ID: id, Reasons: why, Detail: QueueDetail{Entity: shown}},
 			store.Str(e, "class_id"), 1-mean, impact, risk)
 	}
 }
@@ -377,7 +402,7 @@ func (b *queueBuild) addElements(d *queueData) {
 
 // addElement adds one class or property unless someone reviewed it.
 func (b *queueBuild) addElement(d *queueData, kind, id, cls, label, def, origin string, n int, hint string) {
-	tag := b.v.tags[id]
+	tag := b.v.Tags[id]
 	if tag == "" {
 		tag = "UNREVIEWED"
 		if origin == "human" || origin == "seed" {
@@ -413,8 +438,8 @@ func (b *queueBuild) addElement(d *queueData, kind, id, cls, label, def, origin 
 	if d.biggest != 0 {
 		impact = math.Log1p(float64(n)) / d.biggest
 	}
-	b.add(&QueueItem{Kind: kind, ID: id, Reasons: why, Detail: map[string]any{"element": map[string]any{"id": id,
-		"label": label, "definition": def, "uses": n, "hint": hint}}}, cls, 1-conf, impact, risk)
+	b.add(&QueueItem{Kind: kind, ID: id, Reasons: why, Detail: QueueDetail{Element: &QueueElement{ID: id,
+		Label: label, Definition: def, Uses: n, Hint: hint}}}, cls, 1-conf, impact, risk)
 }
 
 // queuePage filters, orders and cuts the page, and attaches each fact with its evidence.
@@ -441,7 +466,7 @@ func (r *Review) queuePage(ctx context.Context, b *queueBuild, res *QueueResult)
 			ids = append(ids, it.ID)
 		}
 	}
-	ev := map[string][]store.Row{}
+	ev := map[string][]factview.Evidence{}
 	if r.graph != nil && len(ids) > 0 {
 		var err error
 		if ev, err = r.graph.Evidence(ctx, ids); err != nil {
@@ -450,11 +475,8 @@ func (r *Review) queuePage(ctx context.Context, b *queueBuild, res *QueueResult)
 	}
 	for _, it := range res.Items {
 		if it.Kind == "fact" {
-			e := ev[it.ID]
-			if e == nil {
-				e = []store.Row{}
-			}
-			it.Detail = map[string]any{"fact": b.v.fact(it.fact, e)}
+			fact := b.v.Fact(it.fact).Cite(ev[it.ID])
+			it.Detail.Fact = &fact
 		}
 	}
 	for _, it := range items {

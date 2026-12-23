@@ -721,7 +721,7 @@ func (r *Review) audience(ctx context.Context, v *view, kind, target string, roo
 func (r *Review) classOf(ctx context.Context, v *view, kind, target string, set map[string]bool) (string, error) {
 	switch kind {
 	case "entity":
-		if e := v.resolve(target); e != nil {
+		if e := v.Resolve(target); e != nil {
 			return store.Str(e, "class_id"), nil
 		}
 		return "", nil

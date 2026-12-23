@@ -174,7 +174,7 @@ func TestSuggestionsMatchTheRecording(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out []string
-	diff("", normal(t, got["questions"]), normal(t, exp.Suggestions), &out)
+	diff("", normal(t, got.Questions), normal(t, exp.Suggestions), &out)
 	if len(out) > 0 {
 		t.Error(strings.Join(out, "\n"))
 	}

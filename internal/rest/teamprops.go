@@ -3,16 +3,14 @@
 package rest
 
 import (
-	"bytes"
 	"cmp"
-	"encoding/csv"
-	"encoding/json"
-	"fmt"
 	"maps"
 	"net/http"
+	"slices"
 	"sort"
-	"strconv"
 	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
@@ -28,7 +26,7 @@ var proposalFields = []string{"id", "title", "status", "author", "created_at", "
 
 // proposalList lists the proposals in a state, newest first, with their votes and comments counted.
 func proposalList(c *call, r *review.Review, state string) ([]map[string]any, error) {
-	rows, err := proposalRows(c, r, state)
+	rows, err := r.ProposalsList(c.ctx, state)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +44,6 @@ func proposalList(c *call, r *review.Review, state string) ([]map[string]any, er
 		for _, k := range proposalFields {
 			m[k] = p[k]
 		}
-		m["status"] = stateOf(p)
 		yes, no := 0, 0
 		for _, v := range store.Map(p, "votes") {
 			switch v {
@@ -262,8 +259,6 @@ func (g *API) proposal(c *call) (any, error) {
 	if p == nil {
 		return nil, status(http.StatusNotFound, "not found: '%s'", c.path("id"))
 	}
-	p = store.Copy(p)
-	p["status"] = stateOf(p)
 	out := withScope(c.ctx, store.Copy(p))
 	votes := store.Map(p, "votes")
 	members := make([]string, 0, len(votes))
@@ -394,12 +389,12 @@ func (g *API) compare(c *call) (any, error) {
 }
 
 // versionPeople counts the TBox ops after one version up to another by who made them (agents as one).
-func (w *wb) versionPeople(frm, to string) (map[string]any, error) {
+func (w *wb) versionPeople(frm, to string) (map[string]int, error) {
 	rows, err := w.regRows(registry.OpLog, expr.Eq("layer", "tbox"), expr.Asc("seq"))
 	if err != nil {
 		return nil, err
 	}
-	people := map[string]any{}
+	people := map[string]int{}
 	inside, reached := frm == "0.0.0", to == "0.0.0"
 	for _, r := range rows {
 		v := store.Str(r, "version")
@@ -412,7 +407,7 @@ func (w *wb) versionPeople(frm, to string) (map[string]any, error) {
 			if store.Str(r, "author_kind") == "human" {
 				who = store.Str(r, "author")
 			}
-			people[who] = intOr(people[who]) + 1
+			people[who]++
 		}
 		if v == frm {
 			inside = true
@@ -431,13 +426,11 @@ func (g *API) conflicts(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var ids []string
-	for _, grp := range append(append([][]store.Row{}, cg.Values...), cg.Contradictions...) {
-		for _, a := range grp {
-			ids = append(ids, store.Str(a, "id"))
-		}
+	values, err := w.conflictGroups(cg.Values, "Only one value is allowed, and the sources give several")
+	if err != nil {
+		return nil, err
 	}
-	ev, err := w.evidence(ids)
+	contradictions, err := w.conflictGroups(cg.Contradictions, "One source states it, another denies it")
 	if err != nil {
 		return nil, err
 	}
@@ -446,36 +439,52 @@ func (g *API) conflicts(c *call) (any, error) {
 		return nil, err
 	}
 	schema := w.nearNames()
-	out := map[string]any{
-		"values":         w.conflictGroups(cg.Values, ev, "Only one value is allowed, and the sources give several"),
-		"contradictions": w.conflictGroups(cg.Contradictions, ev, "One source states it, another denies it"),
-		"duplicates":     cg.Duplicates, "schema": schema, "locks": locks}
-	counts := map[string]any{"values": len(cg.Values), "contradictions": len(cg.Contradictions),
-		"duplicates": len(cg.Duplicates), "schema": len(schema), "locks": len(locks)}
-	total := 0
-	for _, n := range counts {
-		total += n.(int)
-	}
-	out["counts"], out["total"] = counts, total
-	return out, nil
+	n := conflictCounts{Values: len(values), Contradictions: len(contradictions), Duplicates: len(cg.Duplicates),
+		Schema: len(schema), Locks: len(locks)}
+	return conflictPage{Values: values, Contradictions: contradictions, Duplicates: cg.Duplicates, Schema: schema,
+		Locks: locks, Counts: n, Total: n.Values + n.Contradictions + n.Duplicates + n.Schema + n.Locks}, nil
+}
+
+// conflictPage is everything in the graph that disagrees with something else.
+type conflictPage struct {
+	Values         []conflictGroup  `json:"values"`
+	Contradictions []conflictGroup  `json:"contradictions"`
+	Duplicates     []review.DupPair `json:"duplicates"`
+	Schema         []any            `json:"schema"`
+	Locks          []any            `json:"locks"`
+	Counts         conflictCounts   `json:"counts"`
+	Total          int              `json:"total"`
+}
+
+// conflictCounts is how many conflicts there are of each kind.
+type conflictCounts struct {
+	Values         int `json:"values"`
+	Contradictions int `json:"contradictions"`
+	Duplicates     int `json:"duplicates"`
+	Schema         int `json:"schema"`
+	Locks          int `json:"locks"`
+}
+
+// conflictGroup is facts that cannot all be true, and why.
+type conflictGroup struct {
+	Why      string            `json:"why"`
+	Subject  *factview.Entity  `json:"subject"`
+	Property factview.Property `json:"property"`
+	Facts    []factview.Cited  `json:"facts"`
 }
 
 // conflictGroups shows each group of facts, the surest first.
-func (w *wb) conflictGroups(groups [][]store.Row, ev map[string][]map[string]any, why string) []any {
-	out := []any{}
-	for _, grp := range groups {
-		rows := append([]store.Row(nil), grp...)
-		sort.SliceStable(rows, func(i, j int) bool {
-			return store.Float(rows[i], "confidence") > store.Float(rows[j], "confidence")
-		})
-		facts := []map[string]any{}
-		for _, a := range rows {
-			facts = append(facts, w.factWithEvidence(a, ev))
+func (w *wb) conflictGroups(groups [][]store.Row, why string) ([]conflictGroup, error) {
+	out := []conflictGroup{}
+	for _, rows := range groups {
+		facts, err := w.cited(rows)
+		if err != nil {
+			return nil, err
 		}
-		out = append(out, map[string]any{"why": why, "subject": facts[0]["subject"], "property": facts[0]["property"],
-			"facts": facts})
+		slices.SortStableFunc(facts, func(a, b factview.Cited) int { return cmp.Compare(b.Confidence, a.Confidence) })
+		out = append(out, conflictGroup{Why: why, Subject: facts[0].Subject, Property: facts[0].Property, Facts: facts})
 	}
-	return out
+	return out, nil
 }
 
 // nearEl is a class or property as the near-name check reads it.
@@ -538,7 +547,8 @@ func lowerNames(label string, aliases []string) map[string]bool {
 
 // lockConflicts are the open review items of agent ops refused on locked elements.
 func (w *wb) lockConflicts() ([]any, error) {
-	rows, err := w.reviewRows(review.Items, expr.And(inState(stateOpen), expr.Eq("kind", "lock_conflict")),
+	rows, err := w.reviewRows(review.Items, expr.And(review.InState(review.StateOpen),
+		expr.Eq("kind", "lock_conflict")),
 		expr.Asc("created_at"), expr.Asc("id"))
 	if err != nil {
 		return nil, err
@@ -552,270 +562,4 @@ func (w *wb) lockConflicts() ([]any, error) {
 		out = append(out, map[string]any{"id": i["id"], "text": describeOp(op, w.label), "at": i["created_at"]})
 	}
 	return out, nil
-}
-
-// exportList answers GET /ui/team/export/{what}: the glossary, entities or facts as CSV, JSON lines or Markdown.
-func (g *API) exportList(c *call) (any, error) {
-	what, format := c.path("what"), c.q("format", "csv")
-	var cols []string
-	var rows []map[string]any
-	var err error
-	switch what {
-	case "glossary":
-		if format == "md" {
-			return g.glossaryMarkdown(c)
-		}
-		cols, rows, err = g.glossaryRows(c)
-	case "entities":
-		cols, rows, err = g.exportEntities(c)
-	case "facts":
-		cols, rows, err = g.factRows(c)
-	default:
-		return nil, status(http.StatusNotFound, "not found: '%s'", what)
-	}
-	if err != nil {
-		return nil, err
-	}
-	switch format {
-	case "jsonl":
-		return download(c, exportJSONL(cols, rows), "application/x-ndjson", what+".jsonl"), nil
-	case "csv":
-		return download(c, exportCSV(cols, rows), "text/csv", what+".csv"), nil
-	}
-	msg := "format is csv, jsonl"
-	if what == "glossary" {
-		msg += " or md"
-	}
-	return nil, status(http.StatusBadRequest, "%s", msg)
-}
-
-// download is a file answer.
-func download(c *call, body, media, name string) *Raw {
-	c.w.Header().Set("content-disposition", `attachment; filename="`+name+`"`)
-	return &Raw{Media: media, Body: body}
-}
-
-// exportCSV writes rows as CSV.
-func exportCSV(cols []string, rows []map[string]any) string {
-	if len(rows) == 0 {
-		cols = []string{"id"}
-	}
-	var buf bytes.Buffer
-	cw := csv.NewWriter(&buf)
-	cw.UseCRLF = true
-	_ = cw.Write(cols)
-	for _, r := range rows {
-		rec := make([]string, len(cols))
-		for i, k := range cols {
-			rec[i] = csvCell(r[k])
-		}
-		_ = cw.Write(rec)
-	}
-	cw.Flush()
-	return buf.String()
-}
-
-// csvCell is a value as a spreadsheet reads it.
-func csvCell(v any) string {
-	switch x := v.(type) {
-	case nil:
-		return ""
-	case float64:
-		s := strconv.FormatFloat(x, 'f', -1, 64)
-		if !strings.Contains(s, ".") {
-			s += ".0"
-		}
-		return s
-	}
-	return loose.Show(v)
-}
-
-// exportJSONL writes one JSON object per row, keys in column order.
-func exportJSONL(cols []string, rows []map[string]any) string {
-	var sb strings.Builder
-	for i, r := range rows {
-		if i > 0 {
-			sb.WriteString("\n")
-		}
-		sb.WriteString("{")
-		for j, k := range cols {
-			if j > 0 {
-				sb.WriteString(", ")
-			}
-			kb, _ := marshal(k)
-			vb, err := marshal(r[k])
-			if err != nil {
-				vb, _ = json.Marshal(loose.Show(r[k]))
-			}
-			sb.Write(kb)
-			sb.WriteString(": ")
-			sb.Write(vb)
-		}
-		sb.WriteString("}")
-	}
-	return sb.String() + "\n"
-}
-
-// glossaryCols are the columns of the glossary export.
-var glossaryCols = []string{"term", "kind", "context", "definition", "also_called", "owner", "review", "uses", "id"}
-
-// glossaryRows are the glossary terms as export rows.
-func (g *API) glossaryRows(c *call) ([]string, []map[string]any, error) {
-	terms, err := g.glossaryTerms(c)
-	if err != nil {
-		return nil, nil, err
-	}
-	rows := []map[string]any{}
-	for _, t := range terms {
-		owner := t["owner"]
-		if owner == nil {
-			owner = ""
-		}
-		rows = append(rows, map[string]any{"term": t["label"], "kind": t["kind"], "context": t["context"],
-			"definition": t["definition"], "also_called": strings.Join(t["aliases"].([]string), "; "),
-			"owner": owner, "review": t["review"], "uses": t["uses"], "id": t["id"]})
-	}
-	return glossaryCols, rows, nil
-}
-
-// glossaryMarkdown is the glossary as a Markdown document.
-func (g *API) glossaryMarkdown(c *call) (any, error) {
-	terms, err := g.glossaryTerms(c)
-	if err != nil {
-		return nil, err
-	}
-	reg, err := g.D.Reg(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	o, err := reg.Ontology(c.ctx, "")
-	if err != nil {
-		return nil, err
-	}
-	lines := []string{"# Glossary\n\nOntology version " + o.VersionString() + ", " + strconv.Itoa(len(terms)) +
-		" terms.\n"}
-	for _, t := range terms {
-		def := loose.String(t["definition"])
-		if def == "" {
-			def = "_No definition yet._"
-		}
-		lines = append(lines, fmt.Sprintf("## %s\n\n*%s, %s*\n\n%s\n", loose.String(t["label"]),
-			loose.String(t["kind"]), loose.String(t["context"]), def))
-		if al := t["aliases"].([]string); len(al) > 0 {
-			lines = append(lines, "Also called: "+strings.Join(al, ", ")+"\n")
-		}
-		if o := loose.String(t["owner"]); o != "" {
-			lines = append(lines, "Owner: "+o+"\n")
-		}
-	}
-	return download(c, strings.Join(lines, "\n"), "text/markdown", "glossary.md"), nil
-}
-
-// entityCols are the columns of the entity export.
-var entityCols = []string{"name", "class", "also_called", "review", "facts", "sources", "assignee",
-	"open_discussions", "origin", "id"}
-
-// exportEntities are the filtered entity list as export rows.
-func (g *API) exportEntities(c *call) ([]string, []map[string]any, error) {
-	w, err := g.load(c.ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	res, err := w.entities(entityQuery{q: c.q("q", ""), classID: c.q("class_id", ""), review: c.q("review", ""),
-		sort: cmp.Or(c.q("sort", ""), "name"), limit: 1_000_000})
-	if err != nil {
-		return nil, nil, err
-	}
-	talk, err := g.marksOf(c)
-	if err != nil {
-		return nil, nil, err
-	}
-	rows := []map[string]any{}
-	for _, e := range res["items"].([]map[string]any) {
-		m := talk[loose.String(e["id"])]
-		rows = append(rows, map[string]any{"name": e["name"], "class": e["class"],
-			"also_called": joinAny(e["aliases"].([]any), "; "), "review": e["review"], "facts": e["facts"],
-			"sources": e["documents"], "assignee": orBlank(m["assignee"]), "open_discussions": intOr(m["open"]),
-			"origin": e["origin"], "id": e["id"]})
-	}
-	return entityCols, rows, nil
-}
-
-// factCols are the columns of the fact export.
-var factCols = []string{"subject", "subject_class", "property", "object", "value", "statement", "confidence",
-	"review", "state", "origin", "valid_from", "sources", "quote", "source", "assignee", "id"}
-
-// factRows are the filtered fact list as export rows.
-func (g *API) factRows(c *call) ([]string, []map[string]any, error) {
-	q, err := factQueryOf(c)
-	if err != nil {
-		return nil, nil, err
-	}
-	q.offset, q.limit = 0, 1_000_000
-	if q.flagged != nil && !*q.flagged {
-		q.flagged = nil
-	}
-	w, err := g.load(c.ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	res, err := w.facts(q)
-	if err != nil {
-		return nil, nil, err
-	}
-	talk, err := g.marksOf(c)
-	if err != nil {
-		return nil, nil, err
-	}
-	rows := []map[string]any{}
-	for _, f := range res["items"].([]map[string]any) {
-		rows = append(rows, factRow(f, talk))
-	}
-	return factCols, rows, nil
-}
-
-// factRow is one fact as an export row.
-func factRow(f map[string]any, talk map[string]map[string]any) map[string]any {
-	subj, _ := f["subject"].(map[string]any)
-	obj, _ := f["object"].(map[string]any)
-	prop, _ := f["property"].(map[string]any)
-	ev := map[string]any{}
-	if evs, _ := f["evidence"].([]map[string]any); len(evs) > 0 && evs[0] != nil {
-		ev = evs[0]
-	}
-	value := f["value"]
-	if obj != nil {
-		value = ""
-	}
-	return map[string]any{"subject": orBlank(subj["name"]), "subject_class": orBlank(subj["class"]),
-		"property": prop["label"], "object": orBlank(obj["name"]), "value": value, "statement": f["assertion_status"],
-		"confidence": f["confidence"], "review": f["review"], "state": f["state"], "origin": f["origin"],
-		"valid_from": orBlank(f["valid_from"]), "sources": intOr(f["evidence_count"]), "quote": orBlank(ev["quote"]),
-		"source": orBlank(ev["doc_title"]), "assignee": orBlank(talk[loose.String(f["id"])]["assignee"]), "id": f["id"]}
-}
-
-// marksOf reads the marks of every item.
-func (g *API) marksOf(c *call) (map[string]map[string]any, error) {
-	m, err := g.marks(c)
-	if err != nil {
-		return nil, err
-	}
-	return m.(map[string]map[string]any), nil
-}
-
-// orBlank is a value, else the empty string.
-func orBlank(v any) any {
-	if v == nil {
-		return ""
-	}
-	return v
-}
-
-// joinAny joins a list of strings.
-func joinAny(xs []any, sep string) string {
-	parts := make([]string, 0, len(xs))
-	for _, x := range xs {
-		parts = append(parts, loose.Show(x))
-	}
-	return strings.Join(parts, sep)
 }

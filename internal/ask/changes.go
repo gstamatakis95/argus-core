@@ -4,6 +4,7 @@
 package ask
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -38,21 +39,9 @@ func newLabels(ctx context.Context, st *store.Store, o *search.Schema) (*labels,
 	return l, nil
 }
 
-// ent is the name of an entity, following merges, nil when there is none.
-func (l *labels) ent(id string) any {
-	seen := map[string]bool{}
-	for id != "" && !seen[id] {
-		e, ok := l.ents[id]
-		if !ok {
-			return nil
-		}
-		seen[id] = true
-		if store.Str(e, "status") != "merged" || store.Str(e, "merged_into") == "" {
-			return store.Str(e, "name")
-		}
-		id = store.Str(e, "merged_into")
-	}
-	return nil
+// ent is the name of an entity, following merges, empty when there is none.
+func (l *labels) ent(id string) string {
+	return store.Str(knowledge.Survivor(l.ents, id), "name")
 }
 
 // prop is the label of a property, or its id.
@@ -67,24 +56,38 @@ func (l *labels) prop(id string) string {
 	return id
 }
 
+// namedFact is one version of a fact with names in place of ids.
+type namedFact struct {
+	ID              string     `json:"id"`
+	Subject         loose.Text `json:"subject"`
+	Property        string     `json:"property"`
+	Value           any        `json:"value"`
+	AssertionStatus string     `json:"assertion_status"`
+	State           string     `json:"state"`
+}
+
+// String is the fact on one line.
+func (f namedFact) String() string {
+	return fmt.Sprintf("%s · %s · %s", loose.Show(loose.OrNil(string(f.Subject))), f.Property, loose.Show(f.Value))
+}
+
 // fact names the ends, property and value of a version's data.
-func (l *labels) fact(d map[string]any) map[string]any {
-	var v any
-	switch {
-	case s(d["object_id"]) != "":
-		v = l.ent(s(d["object_id"]))
-	case loose.Present(d["value_norm"]):
-		v = d["value_norm"]
-	default:
-		v = d["value"]
+func (l *labels) fact(d map[string]any) namedFact {
+	value := d["value"]
+	if id := s(d["object_id"]); id != "" {
+		value = nullable(l.ent(id))
+	} else if loose.Present(d["value_norm"]) {
+		value = d["value_norm"]
 	}
-	return map[string]any{"id": d["id"], "subject": l.ent(s(d["subject_id"])), "property": l.prop(s(d["property_id"])),
-		"value": v, "assertion_status": d["assertion_status"], "state": d["status"]}
+	return namedFact{ID: s(d["id"]), Subject: loose.Text(l.ent(s(d["subject_id"]))),
+		Property: l.prop(s(d["property_id"])),
+		Value:    value, AssertionStatus: s(d["assertion_status"]), State: s(d["status"])}
 }
 
 // changes answers what changed in our knowledge in the window of transaction time asked about.
-func (r *run) changes() (map[string]any, error) {
-	frm, to := s(r.known["from"]), s(r.known["at"])
+func (r *run) changes() (*Answer, error) {
+	known := shown(r.known)
+	frm, to := string(known.From), string(known.At)
 	st := r.a.B.K.Store()
 	ctx := store.WithView(r.ctx, bitemporal.Point{})
 	nf, _ := bitemporal.NormTime(frm)
@@ -106,12 +109,15 @@ func (r *run) changes() (map[string]any, error) {
 	}
 	r.rd.reads = append(r.rd.reads, map[string]any{"step": "versions learned", "tx_from": nullable(frm),
 		"tx_to": nullable(to), "found": len(vs)})
-	label := orStr(s(r.known["label"]), "recently")
+	label := known.Label
+	if r.known == nil {
+		label = "recently"
+	}
 	if len(vs) == 0 {
 		r.lines = append(r.lines, fmt.Sprintf("Nothing on record changed %s.", label))
 		out, err := r.finish()
 		if out != nil {
-			out["status"] = "none"
+			out.Status = statusNone
 		}
 		return out, err
 	}
@@ -123,7 +129,7 @@ func (r *run) changes() (map[string]any, error) {
 	if err := r.changeLines(ctx, lab, vs); err != nil {
 		return nil, err
 	}
-	r.interp["intent"] = "changes"
+	r.interp.Intent = "changes"
 	return r.finish()
 }
 
@@ -174,7 +180,7 @@ func (r *run) named() expr.Expr {
 	if len(r.u.Entities) > 0 {
 		ids := make([]string, len(r.u.Entities))
 		for i, e := range r.u.Entities {
-			ids[i] = s(e["id"])
+			ids[i] = e.ID
 		}
 		about = expr.Or(expr.InField("data", "subject_id", ids...), expr.InField("data", "object_id", ids...))
 	}
@@ -247,9 +253,9 @@ func (r *run) changeLines(ctx context.Context, lab *labels, vs []store.Row) erro
 	if err != nil {
 		return err
 	}
-	facts := map[string]Fact{}
-	for _, f := range got {
-		facts[s(f["id"])] = f
+	facts := map[string]*Fact{}
+	for i, f := range got {
+		facts[f.ID] = &got[i]
 	}
 	for _, v := range picks {
 		r.lines = append(r.lines, r.changeLine(lab, v, facts[store.Str(v, "id")]))
@@ -267,23 +273,28 @@ func (r *run) changeLines(ctx context.Context, lab *labels, vs []store.Row) erro
 }
 
 // changeLine is one change: what happened, when, and the fact as it stands.
-func (r *run) changeLine(lab *labels, v store.Row, f Fact) string {
+func (r *run) changeLine(lab *labels, v store.Row, f *Fact) string {
 	d := lab.fact(store.Map(v, "data"))
 	what := "Learned"
 	if !isNew(v) {
 		what = map[string]string{"superseded": "Ended", "retracted": "Withdrawn", "rejected": "Rejected",
-			"merged": "Merged"}[s(d["state"])]
+			"merged": "Merged"}[d.State]
 		if what == "" {
 			what = "Changed"
 		}
 	}
 	on := nice(store.Str(v, "tx_from"))
 	if f != nil {
-		return fmt.Sprintf("- %s on %s: %s [%d]%s.", what, on, sentence(f, false), r.cites.n(f, "answer"),
-			periodTail(v))
+		return fmt.Sprintf("- %s on %s: %s [%d]%s.", what, on, sentence(*f, false), r.cites.n(*f, "answer"),
+			tailOf(textOf(v, "valid_from"), textOf(v, "valid_to")))
 	}
-	return fmt.Sprintf("- %s on %s: %s %s %s (no longer on record).", what, on, loose.Show(d["subject"]),
-		loose.Show(d["property"]), loose.Show(d["value"]))
+	return fmt.Sprintf("- %s on %s: %s %s %s (no longer on record).", what, on, d.Subject, d.Property,
+		loose.Show(d.Value))
+}
+
+// textOf reads a text of a row that may be missing.
+func textOf(r store.Row, k string) loose.Text {
+	return loose.Text(store.Str(r, k))
 }
 
 // pair is a (subject, property) pair of an answer.
@@ -291,7 +302,7 @@ type pair struct{ s, p string }
 
 // timelineOf draws bars along valid time for the (subject, property) pairs of the answer, when they are about one
 // subject and at most three properties.
-func (r *run) timelineOf(facts []Fact) (any, error) {
+func (r *run) timelineOf(facts []Fact) (*Timeline, error) {
 	pairs, in, cited := pairsOf(facts)
 	subjects := map[string]bool{}
 	for _, p := range pairs {
@@ -310,7 +321,7 @@ func (r *run) timelineOf(facts []Fact) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []any
+	var out []TimelineLane
 	total := 0
 	for _, ln := range lanes {
 		if ln.inverse || !in[pair{sid, ln.pid}] {
@@ -318,14 +329,14 @@ func (r *run) timelineOf(facts []Fact) (any, error) {
 		}
 		if bars := barsOf(ln, cited); len(bars) > 0 {
 			total += len(bars)
-			out = append(out, map[string]any{"subject": lab.ent(sid), "property": ln.label, "bars": bars})
+			out = append(out, TimelineLane{Subject: loose.Text(lab.ent(sid)), Property: ln.label, Bars: bars})
 		}
 	}
 	if len(out) == 0 || total < 2 {
 		return nil, nil
 	}
-	return map[string]any{"lanes": out[:min(4, len(out))], "at": nullable(r.vAt), "today": r.tday,
-		"known_at": nullable(r.tx)}, nil
+	return &Timeline{Lanes: out[:min(4, len(out))], At: loose.Text(r.vAt), Today: r.tday, KnownAt: loose.Text(r.tx)},
+		nil
 }
 
 // pairsOf are the (subject, property) pairs of the facts in order, as a list and a set, and the facts' ids.
@@ -334,8 +345,8 @@ func pairsOf(facts []Fact) ([]pair, map[pair]bool, map[string]bool) {
 	in := map[pair]bool{}
 	cited := map[string]bool{}
 	for _, f := range facts {
-		cited[s(f["id"])] = true
-		k := pair{s(subj(f)["id"]), s(prop(f)["id"])}
+		cited[f.ID] = true
+		k := pair{f.SubjectID(), f.Property.ID}
 		if k.s != "" && !in[k] {
 			in[k] = true
 			pairs = append(pairs, k)
@@ -345,21 +356,26 @@ func pairsOf(facts []Fact) ([]pair, map[pair]bool, map[string]bool) {
 }
 
 // barsOf are the dated bars of a lane in usable states, marked when cited.
-func barsOf(ln *lane, cited map[string]bool) []any {
-	var bars []any
+func barsOf(ln *lane, cited map[string]bool) []TimelineBar {
+	var bars []TimelineBar
 	for _, b := range ln.bars {
-		vf, vt := b["valid_from"], b["valid_to"]
-		if !usable[s(b["state"])] || (s(vf) == "" && s(vt) == "") {
-			continue
+		if usable[b.State] && (b.ValidFrom != "" || b.ValidTo != "") {
+			bars = append(bars, TimelineBar{ID: b.ID, Value: search.Text(b.Value), ValidFrom: b.ValidFrom,
+				ValidTo: b.ValidTo, Stance: b.AssertionStatus, State: b.State, Cited: cited[b.ID]})
 		}
-		val := ""
-		if b["value"] != nil {
-			val = search.Text(b["value"])
-		}
-		bars = append(bars, map[string]any{"id": b["id"], "value": val, "valid_from": vf, "valid_to": vt,
-			"stance": b["assertion_status"], "state": b["state"], "cited": cited[s(b["id"])]})
 	}
 	return bars
+}
+
+// laneBar is one version of a fact on a lane.
+type laneBar struct {
+	ID              string     `json:"id"`
+	ValidFrom       loose.Text `json:"valid_from"`
+	ValidTo         loose.Text `json:"valid_to"`
+	TxFrom          string     `json:"tx_from"`
+	Value           any        `json:"value"`
+	State           string     `json:"state"`
+	AssertionStatus string     `json:"assertion_status"`
 }
 
 // lane is one property of an entity along valid time.
@@ -367,7 +383,7 @@ type lane struct {
 	pid     string
 	label   string
 	inverse bool
-	bars    []map[string]any
+	bars    []laneBar
 }
 
 // lanes is the timeline of an entity as believed at tx: one lane per property, one bar per fact version.
@@ -402,13 +418,9 @@ func (r *run) lanes(ctx context.Context, lab *labels, sid string) ([]*lane, erro
 		ln.add(v, lab.fact(d))
 	}
 	for _, ln := range lanes {
-		sort.SliceStable(ln.bars, func(i, j int) bool {
-			a, b := ln.bars[i], ln.bars[j]
-			la, lb := bitemporal.Lo(s(a["valid_from"])), bitemporal.Lo(s(b["valid_from"]))
-			if la != lb {
-				return la < lb
-			}
-			return s(a["tx_from"]) < s(b["tx_from"])
+		slices.SortStableFunc(ln.bars, func(a, b laneBar) int {
+			return cmp.Or(cmp.Compare(bitemporal.Lo(string(a.ValidFrom)), bitemporal.Lo(string(b.ValidFrom))),
+				cmp.Compare(a.TxFrom, b.TxFrom))
 		})
 	}
 	sort.SliceStable(lanes, func(i, j int) bool {
@@ -433,11 +445,12 @@ func (r *run) onLane(v store.Row, d map[string]any, sid string) bool {
 }
 
 // add puts a version on the lane as a bar.
-func (ln *lane) add(v store.Row, f map[string]any) {
-	val := f["value"]
+func (ln *lane) add(v store.Row, f namedFact) {
+	value := f.Value
 	if ln.inverse {
-		val = f["subject"]
+		value = nullable(string(f.Subject))
 	}
-	ln.bars = append(ln.bars, map[string]any{"id": v["id"], "valid_from": v["valid_from"], "valid_to": v["valid_to"],
-		"tx_from": v["tx_from"], "value": val, "state": f["state"], "assertion_status": f["assertion_status"]})
+	ln.bars = append(ln.bars, laneBar{ID: store.Str(v, "id"), ValidFrom: textOf(v, "valid_from"),
+		ValidTo: textOf(v, "valid_to"), TxFrom: store.Str(v, "tx_from"), Value: value, State: f.State,
+		AssertionStatus: f.AssertionStatus})
 }

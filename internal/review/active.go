@@ -106,7 +106,7 @@ func (a *Active) readRows(ctx context.Context, r *Review) (*factRows, error) {
 		}
 		id := store.Str(f, "id")
 		cls := ""
-		if s := v.resolve(store.Str(f, "subject_id")); s != nil {
+		if s := v.Resolve(store.Str(f, "subject_id")); s != nil {
 			cls = store.Str(s, "class_id")
 		}
 		out.order = append(out.order, id)

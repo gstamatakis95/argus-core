@@ -136,15 +136,15 @@ func clean(r map[string]any) map[string]any {
 
 // schemaOf builds the ontology of the world.
 func schemaOf(w *World) *search.Schema {
-	var cs []search.Class
+	var cs []knowledge.Class
 	for _, c := range w.Classes {
-		cs = append(cs, search.Class{ID: s(c["id"]), Label: s(c["label"]), Definition: s(c["definition"]),
+		cs = append(cs, knowledge.Class{ID: s(c["id"]), Label: s(c["label"]), Definition: s(c["definition"]),
 			Aliases: strs(c["aliases"]), Parent: s(c["parent"]), Status: s(c["status"]), Origin: s(c["origin"]),
 			Locked: c["locked"] == true})
 	}
-	var ps []search.Property
+	var ps []knowledge.Property
 	for _, p := range w.Properties {
-		ps = append(ps, search.Property{ID: s(p["id"]), Label: s(p["label"]), Definition: s(p["definition"]),
+		ps = append(ps, knowledge.Property{ID: s(p["id"]), Label: s(p["label"]), Definition: s(p["definition"]),
 			Aliases: strs(p["aliases"]), Kind: s(p["kind"]), Domain: s(p["domain"]), Range: s(p["range"]),
 			Cardinality: s(p["cardinality"]), Status: s(p["status"]), Origin: s(p["origin"]),
 			Locked: p["locked"] == true})

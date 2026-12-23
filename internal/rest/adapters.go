@@ -13,12 +13,12 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/ontoview"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/internal/search"
@@ -161,19 +161,7 @@ func (s searchRegistry) Schema(ctx context.Context) (*search.Schema, error) {
 
 // SchemaOf converts a registry ontology to search's schema.
 func SchemaOf(o *registry.Ontology) *search.Schema {
-	var cs []search.Class
-	for _, c := range o.ClassList() {
-		cs = append(cs, search.Class{ID: c.ID, Label: c.Label, Definition: c.Definition, Aliases: c.Aliases,
-			Parent: basic.Deref(c.Parent), Status: c.Status, Origin: c.Origin, Locked: c.Locked,
-			MergedInto: basic.Deref(c.MergedInto)})
-	}
-	var ps []search.Property
-	for _, p := range o.PropertyList() {
-		ps = append(ps, search.Property{ID: p.ID, Label: p.Label, Definition: p.Definition, Aliases: p.Aliases,
-			Kind: p.Kind, Domain: p.Domain, Range: p.Range, Cardinality: p.Cardinality, Status: p.Status,
-			Origin: p.Origin, Locked: p.Locked, MergedInto: basic.Deref(p.MergedInto)})
-	}
-	return search.NewSchema(o.VersionString(), cs, ps)
+	return search.NewSchema(o.VersionString(), ontoview.ClassList(o), ontoview.View{O: o}.Properties())
 }
 
 // reviewTeam is the alerts domain's Team port over the review domain's team tables.

@@ -109,7 +109,7 @@ func (s *Summaries) context(ctx context.Context) (*sumContext, error) {
 	}
 	var ids []string
 	for _, a := range rows {
-		if _, ok := o.Property(store.Str(a, "property_id")); !ok || tagOf(a, tags) == "REJECTED" {
+		if _, ok := o.Property(store.Str(a, "property_id")); !ok || ReviewTag(a, tags) == "REJECTED" {
 			continue
 		}
 		ids = append(ids, store.Str(a, "id"))
@@ -185,7 +185,7 @@ func (s *Summaries) facts(eid string, c *sumContext) []*SumFact {
 		f := &SumFact{ID: store.Str(a, "id"), IDs: []string{store.Str(a, "id")}, Property: p.Label, Direction: dir,
 			Other: other, IsAttribute: p.Kind == "data", AssertionStatus: store.Str(a, "assertion_status"),
 			Ended: hasEnded(a, c.at), ValidFrom: store.Str(a, "valid_from"),
-			ValidTo: store.Str(a, "valid_to"), Review: tagOf(a, c.tags), Evidence: append([]store.Row(nil),
+			ValidTo: store.Str(a, "valid_to"), Review: ReviewTag(a, c.tags), Evidence: append([]store.Row(nil),
 				c.ev[store.Str(a, "id")]...)}
 		key := fmt.Sprintf("%s\x00%s\x00%s\x00%s\x00%v", p.ID, dir, cmp.Or(otherID, other), f.AssertionStatus,
 			f.Ended)

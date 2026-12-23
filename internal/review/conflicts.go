@@ -13,6 +13,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
+
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -104,9 +106,9 @@ func clashing(ctx context.Context, rows []store.Row, o *registry.Ontology) map[s
 
 // DupPair is two entities that may be one.
 type DupPair struct {
-	Score float64        `json:"score"`
-	A     map[string]any `json:"a"`
-	B     map[string]any `json:"b"`
+	Score float64          `json:"score"`
+	A     *factview.Entity `json:"a"`
+	B     *factview.Entity `json:"b"`
 }
 
 // nameKey is the name of an entity as cannot_link rules key it.
@@ -129,7 +131,7 @@ func (r *Review) dupPairs(ctx context.Context, v *view, limit int) ([]DupPair, e
 	block := map[string][]string{}
 	var tokens []string
 	for _, id := range v.order {
-		e := v.ents[id]
+		e := v.Entities[id]
 		if store.Str(e, "status") != "active" {
 			continue
 		}
@@ -187,7 +189,7 @@ func (p *pairer) block(ids []string) {
 
 // pair scores two entities, ok false when they are not alike enough or kept apart.
 func (p *pairer) pair(a, b string) (DupPair, bool) {
-	ea, eb := p.v.ents[a], p.v.ents[b]
+	ea, eb := p.v.Entities[a], p.v.Entities[b]
 	if p.noDup[[2]string{nameKey(store.Str(ea, "name")), b}] || p.noDup[[2]string{nameKey(store.Str(eb, "name")), a}] {
 		return DupPair{}, false
 	}
@@ -209,7 +211,7 @@ func (p *pairer) pair(a, b string) (DupPair, bool) {
 	if score < limit {
 		return DupPair{}, false
 	}
-	return DupPair{Score: basic.Round(score, 2), A: p.v.ent(ea), B: p.v.ent(eb)}, true
+	return DupPair{Score: basic.Round(score, 2), A: p.v.Entity(ea), B: p.v.Entity(eb)}, true
 }
 
 // liveFacts reads the facts in a live state.
@@ -246,7 +248,7 @@ func (r *Review) Conflicts(ctx context.Context) (map[string]int, error) {
 	if err != nil {
 		return nil, err
 	}
-	locks, err := r.st.Count(ctx, Items, expr.And(expr.In("status", "open", deciding),
+	locks, err := r.st.Count(ctx, Items, expr.And(InState(StateOpen),
 		expr.Eq("kind", "lock_conflict")))
 	if err != nil {
 		return nil, err

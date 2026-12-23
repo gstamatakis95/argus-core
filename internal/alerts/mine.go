@@ -334,18 +334,18 @@ type PrefsIn struct {
 }
 
 // GetPrefs returns a person's preferences, the defaults where they set none.
-func (a *Alerts) GetPrefs(ctx context.Context, actor string) (map[string]any, error) {
+func (a *Alerts) GetPrefs(ctx context.Context, actor string) (Preferences, error) {
 	row, err := a.st.Get(ctx, Prefs, actor)
 	if err != nil {
-		return nil, err
+		return Preferences{}, err
 	}
-	return mergePrefs(row), nil
+	return preferencesOf(row), nil
 }
 
 // SetPrefs changes a person's preferences and returns them.
-func (a *Alerts) SetPrefs(ctx context.Context, actor string, in PrefsIn) (map[string]any, error) {
+func (a *Alerts) SetPrefs(ctx context.Context, actor string, in PrefsIn) (Preferences, error) {
 	if in.SoonDays != nil && (*in.SoonDays < 0 || *in.SoonDays > maxSoon) {
-		return nil, invalid("soon_days is 0 to %d", maxSoon)
+		return Preferences{}, invalid("soon_days is 0 to %d", maxSoon)
 	}
 	vals := store.Row{"updated_at": store.Now()}
 	for k, v := range map[string]*bool{"reviewed": in.Reviewed, "assigned": in.Assigned, "owned": in.Owned} {
@@ -358,12 +358,12 @@ func (a *Alerts) SetPrefs(ctx context.Context, actor string, in PrefsIn) (map[st
 	}
 	n, err := a.st.Update(ctx, Prefs, expr.Eq("member", actor), "", vals)
 	if err != nil {
-		return nil, err
+		return Preferences{}, err
 	}
 	if n == 0 {
 		vals["member"] = actor
 		if _, err := a.st.Insert(ctx, Prefs, vals); err != nil {
-			return nil, err
+			return Preferences{}, err
 		}
 	}
 	return a.GetPrefs(ctx, actor)

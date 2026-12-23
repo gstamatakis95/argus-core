@@ -82,7 +82,7 @@ func (t testAnswerer) Answer(ctx context.Context, q answertests.Asked) (*answert
 	if err != nil {
 		return nil, err
 	}
-	return replyOf(out)
+	return replyOf(out), nil
 }
 
 // unaskable is a refusal of the answer tests.
@@ -99,65 +99,29 @@ func (e *invalidQuestion) Error() string { return e.msg }
 // Unwrap is the kind the answer tests know.
 func (e *invalidQuestion) Unwrap() error { return answertests.ErrInvalid }
 
-// asked is the part of an Ask answer that a test keeps.
-type asked struct {
-	Answer string `json:"answer"`
-	Status string `json:"status"`
-	Writer any    `json:"writer"`
-	Cost   any    `json:"cost_usd"`
-	Cites  []struct {
-		Kind    string `json:"kind"`
-		ID      string `json:"id"`
-		Text    string `json:"text"`
-		Stance  string `json:"stance"`
-		Value   any    `json:"value"`
-		Subject struct {
-			Name string `json:"name"`
-		} `json:"subject"`
-		Property struct {
-			ID    string `json:"id"`
-			Label string `json:"label"`
-		} `json:"property"`
-		Object struct {
-			Name string `json:"name"`
-		} `json:"object"`
-		Evidence []struct {
-			Quote string `json:"quote"`
-			DocID string `json:"doc_id"`
-		} `json:"evidence"`
-	} `json:"citations"`
-}
-
-// replyOf reads an answer of Ask, and collects every document its citations rest on.
-func replyOf(out map[string]any) (*answertests.Reply, error) {
-	b, err := json.Marshal(out)
-	if err != nil {
-		return nil, err
-	}
-	var a asked
-	if err := json.Unmarshal(b, &a); err != nil {
-		return nil, err
-	}
-	r := &answertests.Reply{Answer: &pb.Answer{Text: a.Answer, Status: a.Status}}
-	r.Answer.Writer, _ = a.Writer.(string)
-	r.SpendUSD, _ = a.Cost.(float64)
-	for _, c := range a.Cites {
-		x := &pb.Citation{Kind: c.Kind, Id: c.ID, Text: c.Text, Subject: c.Subject.Name, Property: c.Property.Label,
-			PropertyId: c.Property.ID, Value: c.Object.Name, Denied: c.Stance != "" && c.Stance != "asserted"}
-		if x.Value == "" && c.Value != nil {
-			x.Value = str(c.Value)
-		}
-		for i, e := range c.Evidence {
-			if i == 0 {
-				x.Quote = e.Quote
+// replyOf is the part of an answer a test keeps, with every document its citations rest on.
+func replyOf(a *ask.Answer) *answertests.Reply {
+	r := &answertests.Reply{Answer: &pb.Answer{Text: a.Answer, Status: a.Status, Writer: a.Writer}, SpendUSD: a.CostUSD}
+	for _, c := range a.Citations {
+		x := &pb.Citation{Kind: c.Kind, Id: c.ID, Text: c.Text}
+		if f := c.CitedFact; f != nil {
+			x.Property, x.PropertyId, x.Value = f.Property.Label, f.Property.ID, f.Value
+			x.Denied = f.Stance != "" && f.Stance != "asserted"
+			if f.Subject != nil {
+				x.Subject = f.Subject.Name
 			}
-			if e.DocID != "" && !slices.Contains(r.Docs, e.DocID) {
-				r.Docs = append(r.Docs, e.DocID)
+		}
+		if len(c.Evidence) > 0 {
+			x.Quote = c.Evidence[0].Quote
+		}
+		for _, q := range c.Evidence {
+			if q.DocID != "" && !slices.Contains(r.Docs, q.DocID) {
+				r.Docs = append(r.Docs, q.DocID)
 			}
 		}
 		r.Answer.Citations = append(r.Answer.Citations, x)
 	}
-	return r, nil
+	return r
 }
 
 // testQuerier runs queries over the graph at a point in time.

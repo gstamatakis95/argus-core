@@ -26,6 +26,7 @@ import (
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/ontoview"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway"
 	"github.com/gstamatakis95/argus-core/internal/namespaces"
 	"github.com/gstamatakis95/argus-core/internal/reasoner"
@@ -248,7 +249,7 @@ func (d *Domains) openKnowledge(ctx context.Context, o Options) error {
 		return err
 	}
 	d.Knowledge, err = knowledge.Open(ctx, kdb, scope.Default, knowledge.Options{
-		Registry: extraction.OntologySource{Reg: registry.NewStore(d.RegStore)}, Review: d.Review,
+		Registry: ontoview.Source{Reg: registry.NewStore(d.RegStore)}, Review: d.Review,
 		Docs: d.Docs, LLM: d.Gen, Matched: func(_ context.Context, s scope.Scope) { d.followers.follow(s) }})
 	if err != nil {
 		return err

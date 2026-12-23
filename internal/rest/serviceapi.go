@@ -107,7 +107,7 @@ func (g *API) reviewItems(c *call) (any, error) {
 	if err := w.r.Reopen(w.ctx); err != nil {
 		return nil, err
 	}
-	where := inState(c.q("status", stateOpen))
+	where := review.InState(c.q("status", review.StateOpen))
 	if k := c.q("kind", ""); k != "" {
 		where = expr.And(where, expr.Eq("kind", k))
 	}
@@ -116,8 +116,9 @@ func (g *API) reviewItems(c *call) (any, error) {
 		return nil, err
 	}
 	rows = page(rows, 0, max(limit, 0))
-	for _, it := range rows {
-		it["status"] = stateOf(it)
+	for i, row := range rows {
+		it := review.Shown(row)
+		rows[i] = it
 		if err := w.describeRow(it); err != nil {
 			return nil, err
 		}
@@ -132,21 +133,23 @@ func (w *wb) describeRow(it store.Row) error {
 	switch kind {
 	case "retype":
 		it["entity"], it["suggested_class"] = nil, w.className(loose.String(payload["suggested"]))
-		if e := knowledgeResolve(w, target); e != nil {
+		if e := w.c.Resolve(target); e != nil {
 			it["entity"] = map[string]any{"name": e["name"], "class": w.className(store.Str(e, "class_id"))}
 		}
-	case "lock_conflict", "planned_conflict", "duplicate":
-	default:
-		if err := w.describeFact(it, target); err != nil {
+	case "lock_conflict", "planned_conflict":
+	case "duplicate":
+		it["detail"] = w.duplicatePair(payload)
+	case "contradiction":
+		pair, err := w.contradictionPair(payload)
+		if err != nil {
 			return err
 		}
+		it["detail"] = pair
+		return w.describeFact(it, target)
+	default:
+		return w.describeFact(it, target)
 	}
-	if kind != "duplicate" && kind != "contradiction" {
-		return nil
-	}
-	d, err := w.describeItem(kind, payload)
-	it["detail"] = d
-	return err
+	return nil
 }
 
 // describeFact adds the fact of a review item with its first three pieces of evidence, when there is one.

@@ -10,26 +10,35 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
-// Class is what knowledge needs of an ontology class.
+// Class is one class of the ontology.
 type Class struct {
-	ID     string
-	Label  string
-	Parent string
-	Key    string
-	Status string
+	ID         string
+	Label      string
+	Definition string
+	Aliases    []string
+	Parent     string
+	Key        string
+	Status     string
+	Origin     string
+	Locked     bool
+	MergedInto string
 }
 
-// Property is what knowledge needs of an ontology property.
+// Property is one property of the ontology.
 type Property struct {
 	ID          string
 	Label       string
+	Definition  string
+	Aliases     []string
 	Kind        string
 	Domain      string
 	Range       string
 	Cardinality string
-	Aliases     []string
 	EnumValues  []string
 	Status      string
+	Origin      string
+	Locked      bool
+	MergedInto  string
 }
 
 // Ontology answers class and property lookups and subsumption, as of the context's point of view.

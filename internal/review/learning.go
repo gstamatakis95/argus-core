@@ -319,24 +319,24 @@ func (a *Active) lastBrief(ctx context.Context, r *Review, v *view) (any, error)
 	return out, nil
 }
 
-// brief describes one fact by its subject, property, object and review tag, nil when it is gone.
-func (r *Review) brief(ctx context.Context, v *view, id string) (map[string]any, error) {
-	f, err := r.graph.Fact(ctx, id)
-	if err != nil || f == nil {
+// FactBrief is a fact in one line, with its review tag.
+type FactBrief struct {
+	ID       string `json:"id"`
+	Subject  string `json:"subject"`
+	Property string `json:"property"`
+	Object   any    `json:"object"`
+	Review   string `json:"review"`
+}
+
+// brief describes one fact, nil when it is gone.
+func (r *Review) brief(ctx context.Context, v *view, id string) (*FactBrief, error) {
+	row, err := r.graph.Fact(ctx, id)
+	if err != nil || row == nil {
 		return nil, err
 	}
-	d := v.fact(f, nil)
-	var subj, obj any
-	if s, ok := d["subject"].(map[string]any); ok && s != nil {
-		subj = s["name"]
-	}
-	if o, ok := d["object"].(map[string]any); ok && o != nil {
-		obj = o["name"]
-	} else {
-		obj = d["value"]
-	}
-	return map[string]any{"id": id, "subject": subj, "property": d["property"].(map[string]any)["label"],
-		"object": obj, "review": d["review"]}, nil
+	f := v.Fact(row)
+	return &FactBrief{ID: id, Subject: f.SubjectName(), Property: f.Property.Label, Object: f.Says(),
+		Review: f.Review}, nil
 }
 
 // taught counts the rules reviews taught: blocked facts, examples, wordings and names.

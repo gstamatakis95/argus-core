@@ -74,13 +74,13 @@ func answerSchema() *structpb.Struct {
 }
 
 // rewrite replaces the rules answer with a model's wording of the same facts, if it keeps to them.
-func (a *Asker) rewrite(ctx context.Context, out map[string]any, q Request) {
+func (a *Asker) rewrite(ctx context.Context, out *Answer, q Request) {
 	if a.Gen == nil || !kset.LLMOn(ctx, "answer") {
-		out["writer_note"] = "No model is configured, so this answer was written by rules."
+		out.WriterNote = "No model is configured, so this answer was written by rules."
 		return
 	}
-	if out["status"] != "answered" {
-		out["writer_note"] = "Nothing on record fits the question as asked, so this answer was written by rules."
+	if out.Status != statusAnswered {
+		out.WriterNote = "Nothing on record fits the question as asked, so this answer was written by rules."
 		return
 	}
 	spec := llmgateway.Resolve(ctx, "answer", q.Models)
@@ -97,15 +97,15 @@ func (a *Asker) rewrite(ctx context.Context, out map[string]any, q Request) {
 		if r := []rune(msg); len(r) > 140 {
 			msg = string(r[:140])
 		}
-		out["writer_note"] = fmt.Sprintf("The model could not be used (%s), so this answer was written by rules.", msg)
+		out.WriterNote = fmt.Sprintf("The model could not be used (%s), so this answer was written by rules.", msg)
 		return
 	}
-	out["cost_usd"] = resp.GetUsage().GetCostUsd()
+	out.CostUSD = resp.GetUsage().GetCostUsd()
 	fields := resp.GetStructured().GetFields()
 	text := strings.TrimSpace(fields["answer"].GetStringValue())
 	have := map[int]bool{}
-	for _, c := range out["citations"].([]map[string]any) {
-		have[c["n"].(int)] = true
+	for _, c := range out.Citations {
+		have[c.N] = true
 	}
 	used := citeRe.FindAllStringSubmatch(text, -1)
 	ok := text != "" && len(used) > 0
@@ -114,68 +114,71 @@ func (a *Asker) rewrite(ctx context.Context, out map[string]any, q Request) {
 		ok = ok && have[n]
 	}
 	if !ok {
-		out["writer_note"] = "The model's answer did not keep to the numbered facts, so the rules answer is shown " +
+		out.WriterNote = "The model's answer did not keep to the numbered facts, so the rules answer is shown " +
 			"instead."
 		return
 	}
-	out["answer"], out["writer"], out["model"] = text, "model", orStr(resp.GetModel(), spec.GetModel())
+	out.Answer, out.Writer, out.Model = text, writerModel, orStr(resp.GetModel(), spec.GetModel())
 	if e, set := fields["enough"]; set && !e.GetBoolValue() {
-		out["status"] = "partial"
+		out.Status = statusPartial
 	}
 }
 
 // writerInput is the question, its scope and the numbered facts with their quotes.
-func writerInput(out map[string]any) string {
-	it := m(out["interpretation"])
+func writerInput(out *Answer) string {
 	var rows []string
-	for _, c := range out["citations"].([]map[string]any) {
-		ev, _ := c["evidence"].([]any)
-		if c["kind"] != "fact" {
-			rows = append(rows, fmt.Sprintf("[%d] source passage, not a fact: “%s”", c["n"], s(m(ev[0])["quote"])))
+	for _, c := range out.Citations {
+		if c.CitedFact == nil {
+			rows = append(rows, fmt.Sprintf("[%d] source passage, not a fact: “%s”", c.N, c.Evidence[0].Quote))
 			continue
 		}
-		rows = append(rows, factRow(c, ev))
+		rows = append(rows, factRow(c))
 	}
-	scopeLine := fmt.Sprintf("world: %s; knowledge: %s", s(m(it["valid"])["label"]), s(m(it["known"])["label"]))
-	return fmt.Sprintf("Question: %s\nScope: %s\nStatus of retrieval: %s\n\nFacts:\n%s", s(out["question"]), scopeLine,
-		s(out["status"]), strings.Join(rows, "\n"))
+	scopeLine := fmt.Sprintf("world: %s; knowledge: %s", out.Interpretation.Valid.Label, out.Interpretation.Known.Label)
+	return fmt.Sprintf("Question: %s\nScope: %s\nStatus of retrieval: %s\n\nFacts:\n%s", out.Question, scopeLine,
+		out.Status, strings.Join(rows, "\n"))
 }
 
 // factRow is one numbered fact for the model writer.
-func factRow(c map[string]any, ev []any) string {
-	var tags []string
-	if c["role"] == "today" {
-		tags = append(tags, "today")
-	}
-	if c["role"] == "context" {
-		tags = append(tags, "nearest on record, outside the scope asked")
-	}
-	if c["stance"] == "negated" {
-		tags = append(tags, "denied")
-	}
-	if c["state"] == "pending" {
-		tags = append(tags, "held for review")
-	}
-	if rv := s(c["review"]); rv == "ACCEPTED" || rv == "REVIEWED" {
-		tags = append(tags, "reviewed by a person: "+strings.ToLower(rv))
-	}
+func factRow(c Citation) string {
 	end := "and still holds"
-	if vt := s(c["valid_to"]); vt != "" {
-		end = "until " + nice(vt)
+	if c.ValidTo != "" {
+		end = "until " + nice(string(c.ValidTo))
 	}
-	span := fmt.Sprintf("held from %s %s", orStr(nice(s(c["valid_from"])), "an unknown start"), end)
+	span := fmt.Sprintf("held from %s %s", orStr(nice(string(c.ValidFrom)), "an unknown start"), end)
 	var quotes []string
-	for _, e := range ev[:min(2, len(ev))] {
-		quotes = append(quotes, fmt.Sprintf("“%s” (%s)", s(m(e)["quote"]), s(m(e)["doc_title"])))
+	for _, q := range c.Evidence[:min(2, len(c.Evidence))] {
+		quotes = append(quotes, fmt.Sprintf("“%s” (%s)", q.Quote, string(q.DocTitle)))
 	}
 	subject := "?"
-	if sb := m(c["subject"]); sb != nil {
-		subject = s(sb["name"])
+	if c.Subject != nil {
+		subject = c.Subject.Name
 	}
 	tag := ""
-	if len(tags) > 0 {
+	if tags := factTags(c); len(tags) > 0 {
 		tag = " | " + strings.Join(tags, ", ")
 	}
-	return fmt.Sprintf("[%d] %s | %s | %s | %s%s\n    quotes: %s", c["n"], subject, s(m(c["property"])["label"]),
-		s(c["value"]), span, tag, orStr(strings.Join(quotes, " / "), "none"))
+	return fmt.Sprintf("[%d] %s | %s | %s | %s%s\n    quotes: %s", c.N, subject, c.Property.Label, c.Value, span, tag,
+		orStr(strings.Join(quotes, " / "), "none"))
+}
+
+// factTags says what the writer must know about a fact beyond its words.
+func factTags(c Citation) []string {
+	var tags []string
+	if c.Role == "today" {
+		tags = append(tags, "today")
+	}
+	if c.Role == "context" {
+		tags = append(tags, "nearest on record, outside the scope asked")
+	}
+	if c.Stance == "negated" {
+		tags = append(tags, "denied")
+	}
+	if c.State == "pending" {
+		tags = append(tags, "held for review")
+	}
+	if reviewed(c.Review) {
+		tags = append(tags, "reviewed by a person: "+strings.ToLower(c.Review))
+	}
+	return tags
 }

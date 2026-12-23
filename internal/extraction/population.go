@@ -16,6 +16,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/ontoview"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
@@ -119,7 +120,7 @@ func (pp *Population) Run(ctx context.Context, docIDs []string, runID string) (m
 	}
 	pp.runID = runID
 	pp.index(o)
-	ctx = withOntology(ctx, o)
+	ctx = ontoview.Fix(ctx, o)
 	if err := pp.loadEntities(ctx); err != nil {
 		return nil, err
 	}

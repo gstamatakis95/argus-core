@@ -140,13 +140,16 @@ func (g *API) contradictions(c *call) (any, error) {
 		if mine != nil && !mine[store.Str(l, "b_id")] {
 			continue
 		}
-		d, err := w.describeItem("contradiction", map[string]any{"pair": []any{l["a_id"], l["b_id"]},
-			"reason": l["reason"], "detail": l["detail"], "valid_to": l["ended_at"]})
+		newer, err := w.contradictionSide(store.Str(l, "a_id"))
+		if err != nil {
+			return nil, err
+		}
+		older, err := w.contradictionSide(store.Str(l, "b_id"))
 		if err != nil {
 			return nil, err
 		}
 		v := withScope(c.ctx, l)
-		v["newer"], v["older"] = d["newer"], d["older"]
+		v["newer"], v["older"] = newer, older
 		out = append(out, v)
 	}
 	return out, nil

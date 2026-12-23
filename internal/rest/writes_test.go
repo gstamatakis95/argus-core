@@ -295,8 +295,8 @@ func TestContradictionKeepsItsSides(t *testing.T) {
 	if err != nil || len(rows) != 1 {
 		t.Fatal(rows, err)
 	}
-	d, err := w.describeItem("contradiction", map[string]any{"pair": []any{"ast_nope", rows[0]["id"]}})
-	l.want(err == nil && d["newer"] == nil && d["older"].(map[string]any)["id"] == rows[0]["id"], "%v %v", d, err)
+	d, err := w.contradictionPair(map[string]any{"pair": []any{"ast_nope", rows[0]["id"]}})
+	l.want(err == nil && d.Newer == nil && d.Older != nil && d.Older.ID == rows[0]["id"], "%v %v", d, err)
 }
 
 // TestFilmShowsApprovals tells what approving a held back fact did.

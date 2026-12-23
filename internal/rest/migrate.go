@@ -193,12 +193,6 @@ func guessPart(ctx context.Context, k *knowledge.Knowledge, o *registry.Ontology
 	return "", nil
 }
 
-// str reads a string value.
-func str(v any) string {
-	s, _ := v.(string)
-	return s
-}
-
 // toMap round-trips a value through JSON into plain maps and lists.
 func toMap(v any) map[string]any {
 	b, _ := json.Marshal(v)

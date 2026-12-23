@@ -10,12 +10,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
+
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/search"
 )
 
-// Fact is a fact view as the search domain's explorer gives it.
-type Fact = map[string]any
+// Fact is a fact with its evidence, as search reads it.
+type Fact = factview.Cited
 
 var stopWords = func() map[string]bool {
 	m := map[string]bool{}
@@ -143,26 +146,35 @@ func parseInstant(t string) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("not a time: %q", t)
 }
 
-// period is a fact's valid interval in words.
-func period(f Fact) string {
-	a, b := s(f["valid_from"]), s(f["valid_to"])
+// periodOf is a valid interval in words.
+func periodOf(from, to loose.Text) string {
 	switch {
-	case a != "" && b != "":
-		return "from " + nice(a) + " until " + nice(b)
-	case a != "":
-		return "since " + nice(a)
-	case b != "":
-		return "until " + nice(b)
+	case from != "" && to != "":
+		return "from " + nice(string(from)) + " until " + nice(string(to))
+	case from != "":
+		return "since " + nice(string(from))
+	case to != "":
+		return "until " + nice(string(to))
 	}
 	return ""
 }
 
-// periodTail is ", <period>" when the fact has one.
-func periodTail(f Fact) string {
-	if p := period(f); p != "" {
+// tailOf is ", <period>" when there is one.
+func tailOf(from, to loose.Text) string {
+	if p := periodOf(from, to); p != "" {
 		return ", " + p
 	}
 	return ""
+}
+
+// period is a fact's valid interval in words.
+func period(f Fact) string {
+	return periodOf(f.ValidFrom, f.ValidTo)
+}
+
+// periodTail is ", <period>" when a fact has one.
+func periodTail(f Fact) string {
+	return tailOf(f.ValidFrom, f.ValidTo)
 }
 
 // s reads a string.
@@ -177,24 +189,9 @@ func m(v any) map[string]any {
 	return x
 }
 
-// subj, obj and prop are the ends and the property of a fact view.
-func subj(f Fact) map[string]any { return m(f["subject"]) }
-
-// obj is the object entity of a fact view, or nil.
-func obj(f Fact) map[string]any { return m(f["object"]) }
-
-// prop is the property of a fact view.
-func prop(f Fact) map[string]any { return m(f["property"]) }
-
 // value is the object's name or the value of a fact, as text.
 func value(f Fact) string {
-	if o := obj(f); o != nil {
-		return s(o["name"])
-	}
-	if f["value"] != nil {
-		return search.Text(f["value"])
-	}
-	return search.Text(f["value_norm"])
+	return search.Text(f.Says())
 }
 
 // num reads the first number in a text.
@@ -223,25 +220,19 @@ func verb(label string) (string, string, bool) {
 
 // stance is a fact's assertion status, asserted when unset.
 func stance(f Fact) string {
-	if st := s(f["assertion_status"]); st != "" {
-		return st
-	}
-	return "asserted"
+	return orStr(f.AssertionStatus, "asserted")
 }
 
 // sentence is one fact as a sentence, with its subject and value in bold.
 func sentence(f Fact, past bool) string {
-	sb := "Something"
-	if e := subj(f); e != nil {
-		sb = s(e["name"])
-	}
-	p, v := s(prop(f)["label"]), value(f)
+	sb := orStr(f.SubjectName(), "Something")
+	p, v := f.Property.Label, value(f)
 	is, does := "is", "does"
 	if past {
 		is, does = "was", "did"
 	}
 	var core, neg string
-	if prop(f)["kind"] == "data" {
+	if f.Property.Kind == "data" {
 		core = fmt.Sprintf("**%s**'s %s %s **%s**", sb, p, is, v)
 		neg = fmt.Sprintf("**%s**'s %s %s not **%s**", sb, p, is, v)
 	} else {
@@ -264,12 +255,8 @@ func sentence(f Fact, past bool) string {
 
 // factWords are the stems of a fact's subject, property and value.
 func factWords(f Fact) map[string]bool {
-	name := ""
-	if e := subj(f); e != nil {
-		name = s(e["name"])
-	}
 	out := map[string]bool{}
-	for _, t := range key(name + " " + s(prop(f)["label"]) + " " + value(f)) {
+	for _, t := range key(f.SubjectName() + " " + f.Property.Label + " " + value(f)) {
 		out[stem(t)] = true
 	}
 	return out

@@ -92,8 +92,8 @@ func TestARunningDecisionIsShownAsOpen(t *testing.T) {
 	e.leftBehind(Proposals, prop, time.Second)
 	for _, state := range []string{"", "open"} {
 		l := must(e.r.SuggestionsList(e.ctx, state, 0, 10))
-		failIf(t, l.Total != 1 || l.Counts["open"] != 1 || len(l.Counts) != 1 || l.Items[0]["status"] != "open" ||
-			l.Items[0]["decided_by"] != nil, "suggestions %q: %+v", state, l)
+		failIf(t, l.Total != 1 || l.Counts["open"] != 1 || len(l.Counts) != 1 || l.Items[0].Status != "open" ||
+			l.Items[0].DecidedBy != "", "suggestions %q: %+v", state, l)
 		ps := must(e.r.ProposalsList(e.ctx, state))
 		failIf(t, len(ps) != 1 || store.Str(ps[0], "status") != "open" || ps[0]["decided_by"] != nil,
 			"proposals %q: %v", state, ps)
@@ -133,7 +133,7 @@ func TestARunningDecisionStaysOnTheOpenPages(t *testing.T) {
 	retype, lock := e.openItem("retype", acme, nil), e.openItem("lock_conflict", "c_plan", nil)
 	look := func() string {
 		l := must(e.r.SuggestionsList(e.ctx, "open", 0, 10))
-		failIf(t, len(l.Items) != 1 || len(l.Items[0]["replaces"].([]any)) != 1, "suggestions %+v", l)
+		failIf(t, len(l.Items) != 1 || len(l.Items[0].Replaces) != 1, "suggestions %+v", l)
 		why := ""
 		for _, it := range must(e.r.WorkQueue(e.ctx, QueueQuery{Limit: 200})).Items {
 			why += fmt.Sprintln(it.Kind, it.ID, it.Score, it.Reasons)
@@ -158,7 +158,7 @@ func TestAnEditDuringADecisionKeepsItsWord(t *testing.T) {
 		e := newEnv(t)
 		id := e.openItem("assertion", e.world()[0], nil)
 		e.hook("accept", func() error {
-			must(e.r.update(e.ctx, Items, expr.And(expr.Eq("id", id), expr.In("status", "open", deciding)),
+			must(e.r.update(e.ctx, Items, expr.And(expr.Eq("id", id), InState(StateOpen)),
 				store.Row{"status": "edited", "decided_by": "Maria", "decided_at": store.Now()}))
 			return fails
 		})

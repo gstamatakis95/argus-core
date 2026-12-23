@@ -10,6 +10,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
+
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -18,9 +20,8 @@ import (
 
 // look is what one scan or one call reads once.
 type look struct {
+	factview.Graph
 	o        knowledge.Ontology
-	ents     map[string]store.Row
-	tags     map[string]string
 	docs     map[string][2]string
 	members  map[string]bool
 	watches  []store.Row
@@ -45,9 +46,10 @@ func (a *Alerts) base(ctx context.Context) (*look, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &look{o: o, ents: map[string]store.Row{}, tags: tags, docs: map[string][2]string{}}
+	l := &look{Graph: factview.Graph{Words: o, Entities: map[string]store.Row{}, Tags: tags}, o: o,
+		docs: map[string][2]string{}}
 	for _, e := range rows {
-		l.ents[store.Str(e, "id")] = e
+		l.Entities[store.Str(e, "id")] = e
 	}
 	return l, nil
 }
@@ -88,23 +90,6 @@ func (a *Alerts) lookups(ctx context.Context) (*look, error) {
 	return l, err
 }
 
-// resolve follows merges to the entity an id stands for, nil when there is none.
-func (l *look) resolve(id string) store.Row {
-	seen := map[string]bool{}
-	for id != "" && !seen[id] {
-		e, ok := l.ents[id]
-		if !ok {
-			return nil
-		}
-		seen[id] = true
-		if store.Str(e, "status") != "merged" || store.Str(e, "merged_into") == "" {
-			return e
-		}
-		id = store.Str(e, "merged_into")
-	}
-	return nil
-}
-
 // label is the label of a class or property, and whether there is one.
 func (l *look) label(id string) (string, bool) {
 	if c, ok := l.o.Class(id); ok {
@@ -136,89 +121,70 @@ func (l *look) isKey(pid string) bool {
 	return ok && p.Cardinality == "one"
 }
 
-// entRef is an entity as a fact card shows it.
-func (l *look) entRef(e store.Row) any {
-	if e == nil {
-		return nil
-	}
-	var cls any
-	if c, ok := l.o.Class(store.Str(e, "class_id")); ok {
-		cls = c.Label
-	}
-	return map[string]any{"id": e["id"], "name": e["name"], "class_id": e["class_id"], "class": cls}
+// Card is one fact as an alert shows it, with the words of the most recent source that says it.
+type Card struct {
+	ID        string           `json:"id"`
+	Subject   *factview.Entity `json:"subject"`
+	Object    *factview.Entity `json:"object"`
+	Property  string           `json:"property"`
+	Value     string           `json:"value"`
+	Negated   bool             `json:"negated"`
+	ValidFrom loose.Text       `json:"valid_from"`
+	ValidTo   loose.Text       `json:"valid_to"`
+	State     string           `json:"state"`
+	Review    string           `json:"review"`
+	Quote     *Quote           `json:"quote,omitempty"`
 }
 
-// tagOf is the review tag of a fact: its tag, else REJECTED for a rejected one, REVIEWED for a person's.
-func (l *look) tagOf(r store.Row) string {
-	if t, ok := l.tags[store.Str(r, "id")]; ok {
-		return t
-	}
-	if store.Str(r, "status") == "rejected" {
-		return "REJECTED"
-	}
-	if store.Str(r, "origin") == "human" {
-		return "REVIEWED"
-	}
-	return "UNREVIEWED"
+// Quote is the words of a source that say a fact, with where they stand.
+type Quote struct {
+	Text     string     `json:"text"`
+	Speaker  loose.Text `json:"speaker"`
+	DocID    string     `json:"doc_id"`
+	Start    int        `json:"start"`
+	End      int        `json:"end"`
+	DocTitle string     `json:"doc_title"`
+	DocDate  string     `json:"doc_date"`
 }
 
-// rawValue is a fact's value as read, else its normalised value.
-func rawValue(a store.Row) any {
-	if a["value"] != nil {
-		return a["value"]
-	}
-	return a["value_norm"]
-}
-
-// card is one fact as an alert shows it: the triple and the words of the most recent source that says it.
-func (a *Alerts) card(ctx context.Context, f store.Row, l *look) (map[string]any, error) {
-	if f == nil {
+// card shows one fact, nil for none.
+func (a *Alerts) card(ctx context.Context, row store.Row, l *look) (*Card, error) {
+	if row == nil {
 		return nil, nil
 	}
-	p, ok := l.o.Property(store.Str(f, "property_id"))
-	plabel := store.Str(f, "property_id")
-	if ok {
-		plabel = p.Label
+	f := l.Fact(row)
+	c := &Card{ID: f.ID, Subject: f.Subject, Object: f.Object, Property: f.Property.Label,
+		Negated: f.AssertionStatus == "negated", ValidFrom: f.ValidFrom, ValidTo: f.ValidTo, State: f.State,
+		Review: f.Review}
+	if says := f.Says(); says != nil {
+		c.Value = loose.Show(says)
 	}
-	subj := l.entRef(l.resolve(store.Str(f, "subject_id")))
-	var obj any
-	if store.Str(f, "object_id") != "" {
-		obj = l.entRef(l.resolve(store.Str(f, "object_id")))
-	}
-	value := ""
-	if m, ok := obj.(map[string]any); ok {
-		value = fmt.Sprint(m["name"])
-	} else if v := rawValue(f); v != nil {
-		value = loose.Show(v)
-	}
-	c := map[string]any{"id": f["id"], "subject": subj, "object": obj, "property": plabel, "value": value,
-		"negated": store.Str(f, "assertion_status") == "negated", "valid_from": f["valid_from"],
-		"valid_to": f["valid_to"], "state": f["status"], "review": l.tagOf(f)}
-	return c, a.quote(ctx, c, store.Str(f, "id"), l)
+	var err error
+	c.Quote, err = a.quote(ctx, f.ID, l)
+	return c, err
 }
 
-// quote adds the most recent source's words that say a fact to its card.
-func (a *Alerts) quote(ctx context.Context, c map[string]any, id string, l *look) error {
-	evs, err := a.k.EvidenceFor(ctx, id)
+// quote is the most recent source's words that say a fact, nil when no source does.
+func (a *Alerts) quote(ctx context.Context, id string, l *look) (*Quote, error) {
+	rows, err := a.k.EvidenceFor(ctx, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	for _, e := range evs {
-		did := store.Str(e, "doc_id")
-		if _, ok := l.docs[did]; !ok {
-			if err := a.loadDoc(ctx, did, l); err != nil {
-				return err
+	var out *Quote
+	for _, row := range rows {
+		e := factview.EvidenceOf(row)
+		if _, ok := l.docs[e.DocID]; !ok {
+			if err := a.loadDoc(ctx, e.DocID, l); err != nil {
+				return nil, err
 			}
 		}
-		d := l.docs[did]
-		q, has := c["quote"].(map[string]any)
-		if has && d[1] <= fmt.Sprint(q["doc_date"]) {
-			continue
+		d := l.docs[e.DocID]
+		if out == nil || d[1] > out.DocDate {
+			out = &Quote{Text: e.Quote, Speaker: e.Speaker, DocID: e.DocID, Start: e.Start, End: e.End,
+				DocTitle: d[0], DocDate: d[1]}
 		}
-		c["quote"] = map[string]any{"text": e["quote"], "speaker": e["speaker"], "doc_id": did, "start": e["start"],
-			"end": e["end"], "doc_title": d[0], "doc_date": d[1]}
 	}
-	return nil
+	return out, nil
 }
 
 // loadDoc remembers a document's title and date.

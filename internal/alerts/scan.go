@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"maps"
 	"slices"
 	"sort"
 
@@ -23,21 +22,30 @@ import (
 // reasons are why each person hears about an event, in the order they were first named.
 type reasons struct {
 	order []string
-	why   map[string][]map[string]any
+	why   map[string][]Why
 }
 
 // add gives a person a reason.
-func (r *reasons) add(member string, w map[string]any) {
+func (r *reasons) add(member string, w Why) {
 	if _, ok := r.why[member]; !ok {
 		r.order = append(r.order, member)
 	}
 	r.why[member] = append(r.why[member], w)
 }
 
+// Why is one reason a person hears about an event: a watch, or what they did with the fact, its entity or its class.
+type Why struct {
+	Type       string `json:"type"`
+	Text       string `json:"text"`
+	WatchID    string `json:"watch_id,omitempty"`
+	TargetKind string `json:"target_kind,omitempty"`
+	TargetID   string `json:"target_id,omitempty"`
+}
+
 // hearer is one person who hears about an event, with why.
 type hearer struct {
 	member string
-	why    []map[string]any
+	why    []Why
 }
 
 // watchHit tells whether a watch covers an event.
@@ -101,10 +109,10 @@ func (l *look) covers(w store.Row, ev *event, path []string) bool {
 }
 
 // watchWhy is the reason a watch gives, false when the watch does not cover the event.
-func (l *look) watchWhy(w store.Row, ev *event, path []string, ent store.Row) (map[string]any, bool) {
+func (l *look) watchWhy(w store.Row, ev *event, path []string, ent store.Row) (Why, bool) {
 	k, t := store.Str(w, "target_kind"), store.Str(w, "target_id")
 	if !l.covers(w, ev, path) {
-		return nil, false
+		return Why{}, false
 	}
 	label := "this fact"
 	if lab, ok := l.label(t); ok && (k == "class" || k == "property") {
@@ -113,14 +121,13 @@ func (l *look) watchWhy(w store.Row, ev *event, path []string, ent store.Row) (m
 		label = nameOr(ent)
 	}
 	if k == "entity" && !l.about(ev, t) {
-		label = nameOr(l.resolve(t))
+		label = nameOr(l.Resolve(t))
 	}
 	text := "You watch " + label
 	if k == "class" {
 		text = "You watch every " + label
 	}
-	return map[string]any{"type": "watch", "watch_id": w["id"], "target_kind": k, "target_id": t, "text": text},
-		true
+	return Why{Type: "watch", WatchID: store.Str(w, "id"), TargetKind: k, TargetID: t, Text: text}, true
 }
 
 // nameOr is an entity's name, "None" when there is no entity.
@@ -133,8 +140,8 @@ func nameOr(e store.Row) string {
 
 // audience is who hears about an event and why.
 func (a *Alerts) audience(ev *event, l *look) []hearer {
-	r := &reasons{why: map[string][]map[string]any{}}
-	ent := l.ents[ev.EntityID]
+	r := &reasons{why: map[string][]Why{}}
+	ent := l.Entities[ev.EntityID]
 	path := l.classPath(store.Str(ent, "class_id"))
 	for _, w := range l.watches {
 		if why, ok := l.watchWhy(w, ev, path, ent); ok {
@@ -149,14 +156,14 @@ func (a *Alerts) audience(ev *event, l *look) []hearer {
 		if !l.members[m] || m == ev.By {
 			continue
 		}
-		pf := l.prefsOf(m)
-		var why []map[string]any
+		pf := preferencesOf(l.prefs[m])
+		var why []Why
 		for _, w := range r.why[m] {
-			if t := w["type"].(string); t == "watch" || pf[t] == true {
+			if w.Type == "watch" || pf.wants(w.Type) {
 				why = append(why, w)
 			}
 		}
-		if days, ok := ev.Payload["days"].(int); ev.Event == "expiring" && ok && days > pf["soon_days"].(int) {
+		if days := ev.Payload.Days; ev.Event == "expiring" && days != nil && *days > pf.SoonDays {
 			continue
 		}
 		if len(why) > 0 {
@@ -173,7 +180,7 @@ func (l *look) reviewers(ev *event, path []string, r *reasons) {
 		if tag.Tag == "ACCEPTED" {
 			text = "You confirmed this fact"
 		}
-		r.add(tag.By, map[string]any{"type": "reviewed", "text": text})
+		r.add(tag.By, Why{Type: "reviewed", Text: text})
 	}
 	who := map[string]bool{}
 	for _, x := range append(slices.Clone(l.assigned[ev.FactID]), l.assigned[ev.EntityID]...) {
@@ -185,7 +192,7 @@ func (l *look) reviewers(ev *event, path []string, r *reasons) {
 	}
 	sort.Strings(names)
 	for _, x := range names {
-		r.add(x, map[string]any{"type": "assigned", "text": "It is assigned to you"})
+		r.add(x, Why{Type: "assigned", Text: "It is assigned to you"})
 	}
 	if ev.Kind != "contradiction" && ev.Kind != "expiry" {
 		return
@@ -193,36 +200,46 @@ func (l *look) reviewers(ev *event, path []string, r *reasons) {
 	for _, cid := range path {
 		if o, ok := l.owners[cid]; ok {
 			c, _ := l.o.Class(cid)
-			r.add(o, map[string]any{"type": "owned", "text": "You own " + c.Label})
+			r.add(o, Why{Type: "owned", Text: "You own " + c.Label})
 			return
 		}
 	}
 }
 
-// defaultPrefs are the preferences of a person who set none.
-func defaultPrefs() map[string]any {
-	return map[string]any{"reviewed": true, "assigned": true, "owned": true, "soon_days": 14}
+// Preferences say which reasons besides their watches a person wants to hear about, and how many days ahead of its
+// end a fact is news.
+type Preferences struct {
+	Reviewed bool `json:"reviewed"`
+	Assigned bool `json:"assigned"`
+	Owned    bool `json:"owned"`
+	SoonDays int  `json:"soon_days"`
 }
 
-// mergePrefs lays a stored preferences row over the defaults.
-func mergePrefs(row store.Row) map[string]any {
-	out := defaultPrefs()
-	for k := range out {
-		if row == nil || row[k] == nil {
-			continue
-		}
-		if k == "soon_days" {
-			out[k] = int(store.Int(row, k))
-		} else {
-			out[k] = store.Bool(row, k)
+// wants tells whether a person hears about events for a reason.
+func (p Preferences) wants(reason string) bool {
+	switch reason {
+	case "reviewed":
+		return p.Reviewed
+	case "assigned":
+		return p.Assigned
+	case "owned":
+		return p.Owned
+	}
+	return false
+}
+
+// preferencesOf reads a stored preferences row. What a person did not set has its default.
+func preferencesOf(row store.Row) Preferences {
+	out := Preferences{Reviewed: true, Assigned: true, Owned: true, SoonDays: 14}
+	for k, to := range map[string]*bool{"reviewed": &out.Reviewed, "assigned": &out.Assigned, "owned": &out.Owned} {
+		if row[k] != nil {
+			*to = store.Bool(row, k)
 		}
 	}
+	if row["soon_days"] != nil {
+		out.SoonDays = int(store.Int(row, "soon_days"))
+	}
 	return out
-}
-
-// prefsOf is a person's preferences from the scan's lookups.
-func (l *look) prefsOf(m string) map[string]any {
-	return mergePrefs(l.prefs[m])
 }
 
 // deliver raises each event's alerts, once per person and event, with an in-app notification each.
@@ -290,18 +307,12 @@ func (a *Alerts) raised(ctx context.Context, events []*event) (map[string]bool, 
 // alert first, and then notifies nobody.
 func (a *Alerts) raise(ctx context.Context, ev *event, h hearer) (bool, error) {
 	aid, nid := textutil.NewID("alr"), textutil.NewID("not")
-	payload := map[string]any{}
-	maps.Copy(payload, ev.Payload)
-	payload["by"] = nullable(ev.By)
-	why := make([]any, len(h.why))
-	for i, w := range h.why {
-		why[i] = w
-	}
 	err := a.st.InTx(ctx, func(ctx context.Context) error {
 		if _, err := a.st.Insert(ctx, alertRows, store.Row{"id": aid, "member": h.member, "kind": ev.Kind,
 			"event": ev.Event, "title": ev.Title, "fact_id": nullable(ev.FactID),
 			"other_fact_id": nullable(ev.OtherFactID), "entity_id": nullable(ev.EntityID),
-			"property_id": nullable(ev.PropertyID), "payload": payload, "why": why, "dedupe": ev.Dedupe,
+			"property_id": nullable(ev.PropertyID), "payload": store.Normalize(ev.Payload),
+			"why": store.Normalize(h.why), "dedupe": ev.Dedupe,
 			"notification_id": nid, "state": "open", "event_at": ev.At}); err != nil {
 			return err
 		}

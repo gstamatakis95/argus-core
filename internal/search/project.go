@@ -9,7 +9,10 @@ package search
 import (
 	"context"
 	"maps"
+	"slices"
 	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -93,74 +96,60 @@ func classPath(o *Schema, cid string) []string {
 }
 
 // factDoc projects one fact row.
-func factDoc(c *Ctx, a store.Row, evs []map[string]any) Doc {
-	if evs == nil {
-		evs = []map[string]any{}
-	}
-	view := c.Fact(a, evs)
-	s, _ := view["subject"].(map[string]any)
-	ob, _ := view["object"].(map[string]any)
-	path := func(e map[string]any) []string {
+func factDoc(g *Lookups, a store.Row, evidence []factview.Evidence) Doc {
+	f := g.Fact(a)
+	path := func(e *factview.Entity) []string {
 		if e == nil {
 			return []string{}
 		}
-		return classPath(c.O, loose.String(e["class_id"]))
+		return classPath(g.Schema, e.ClassID)
 	}
-	sp, op := path(s), path(ob)
-	objText := ""
-	if ob != nil {
-		objText = loose.String(ob["name"])
-	} else if view["value"] != nil {
-		objText = Text(view["value"])
-	}
-	plabel := loose.String(view["property"].(map[string]any)["label"])
-	d := Doc{"id": a["id"], "property_id": a["property_id"], "property_label": plabel, "value_norm": a["value_norm"],
-		"stance": a["assertion_status"], "confidence": a["confidence"], "state": a["status"],
-		"live":   store.Str(a, "status") == "committed" || store.Str(a, "status") == "pending",
-		"review": view["review"], "flagged": view["flagged"], "origin": a["origin"], "locked": store.Bool(a, "locked"),
-		"run_id": a["run_id"], "created_at": nullable(port.ISO(a["created_at"])), "view": view}
-	d["flagged_open"] = view["flagged"] == true && view["review"] == "UNREVIEWED"
-	ends, subj := factEnds(d, a, s, ob)
-	d["text"] = joinNonEmpty([]string{subj, plabel, objText}, " ")
-	d["ends"], d["subject_class_path"], d["object_class_path"] = ends, sp, op
-	d["classes"] = sortedSet(append(append([]string{}, sp...), op...))
+	sp, op := path(f.Subject), path(f.Object)
+	d := Doc{"id": f.ID, "property_id": f.Property.ID, "property_label": f.Property.Label,
+		"value_norm": a["value_norm"],
+		"stance":     f.AssertionStatus, "confidence": a["confidence"], "state": f.State, "live": f.Live(),
+		"review": f.Review, "flagged": f.Flagged, "flagged_open": f.Flagged && f.Review == "UNREVIEWED",
+		"origin": a["origin"], "locked": f.Locked, "run_id": a["run_id"],
+		"created_at": nullable(port.ISO(a["created_at"])), "view": store.Normalize(f.Cite(evidence)),
+		"text":               joinNonEmpty([]string{f.SubjectName(), f.Property.Label, Text(f.Says())}, " "),
+		"subject_class_path": sp, "object_class_path": op, "classes": sortedSet(slices.Concat(sp, op)),
+		"proof_count": len(evidence), "has_source": len(evidence) > 0}
+	factEnds(d, a, f)
 	quotes, docIDs := []string{}, map[string]bool{}
-	for _, e := range evs {
-		if q := loose.String(e["quote"]); q != "" && len(quotes) < 20 {
-			quotes = append(quotes, q)
+	for _, e := range evidence {
+		if e.Quote != "" && len(quotes) < maxQuotes {
+			quotes = append(quotes, e.Quote)
 		}
-		docIDs[loose.String(e["doc_id"])] = true
+		docIDs[e.DocID] = true
 	}
-	d["quotes"], d["doc_ids"], d["proof_count"], d["has_source"] = quotes, basic.SortedKeys(docIDs), len(evs),
-		len(evs) > 0
-	link := s != nil && ob != nil && s["id"] != ob["id"]
-	d["link"], d["edge_key"] = link, nil
-	if link {
-		d["edge_key"] = loose.String(s["id"]) + "|" + store.Str(a, "property_id") + "|" + loose.String(ob["id"])
-	}
+	d["quotes"], d["doc_ids"] = quotes, basic.SortedKeys(docIDs)
 	maps.Copy(d, index.Times(Doc(a)))
 	return d
 }
 
-// factEnds fills a fact document's ends (the entities after merge redirects) and returns their ids and the
-// subject's name.
-func factEnds(d Doc, a store.Row, s, ob map[string]any) ([]string, string) {
+// maxQuotes is how many quotes of a fact are searched.
+const maxQuotes = 20
+
+// factEnds fills in the ends of a fact document, the entities after merges, and the link between two of them.
+func factEnds(d Doc, a store.Row, f factview.Fact) {
 	d["subject_id"], d["object_id"], d["subject_name"], d["object_name"] = a["subject_id"], a["object_id"], nil, nil
-	d["subject_class"], d["object_class"] = nil, nil
+	d["subject_class"], d["object_class"], d["link"], d["edge_key"] = nil, nil, false, nil
 	var ends []string
-	name := ""
-	if s != nil {
-		d["subject_id"], d["subject_name"], d["subject_class"] = s["id"], s["name"], s["class_id"]
-		ends, name = append(ends, loose.String(s["id"])), loose.String(s["name"])
+	if s := f.Subject; s != nil {
+		d["subject_id"], d["subject_name"], d["subject_class"] = s.ID, s.Name, s.ClassID
+		ends = append(ends, s.ID)
 	}
-	if ob != nil {
-		d["object_id"], d["object_name"], d["object_class"] = ob["id"], ob["name"], ob["class_id"]
-		ends = append(ends, loose.String(ob["id"]))
+	if o := f.Object; o != nil {
+		d["object_id"], d["object_name"], d["object_class"] = o.ID, o.Name, o.ClassID
+		ends = append(ends, o.ID)
 	}
 	if len(ends) == 0 {
 		ends = []string{store.Str(a, "subject_id")}
 	}
-	return ends, name
+	d["ends"] = ends
+	if f.Subject != nil && f.Object != nil && f.Subject.ID != f.Object.ID {
+		d["link"], d["edge_key"] = true, f.Subject.ID+"|"+f.Property.ID+"|"+f.Object.ID
+	}
 }
 
 // entities projects entity rows.
@@ -242,19 +231,16 @@ func (p *Projector) entityStats(ctx context.Context) (*entityStats, error) {
 }
 
 // entityDoc projects one entity row.
-func entityDoc(c *Ctx, e store.Row, st *entityStats) Doc {
+func entityDoc(g *Lookups, e store.Row, st *entityStats) Doc {
 	id, cid := store.Str(e, "id"), store.Str(e, "class_id")
 	aliases := store.Strings(e, "aliases")
 	if aliases == nil {
 		aliases = []string{}
 	}
-	var label any
-	if cl, ok := c.O.Class(cid); ok {
-		label = cl.Label
-	}
 	d := Doc{"id": id, "name": e["name"], "aliases": aliases, "norm": e["norm"], "class_id": e["class_id"],
-		"class_path": classPath(c.O, cid), "class_label": label, "status": e["status"], "merged_into": e["merged_into"],
-		"review": TagOf(e, c.Tags), "locked": store.Bool(e, "locked"), "origin": e["origin"], "facts": st.facts[id],
+		"class_path": classPath(g.Schema, cid), "class_label": nullable(g.ClassLabel(cid)), "status": e["status"],
+		"merged_into": e["merged_into"],
+		"review":      g.ReviewTag(e), "locked": store.Bool(e, "locked"), "origin": e["origin"], "facts": st.facts[id],
 		"documents": len(st.docs[id]), "degree": len(st.nbrs[id]), "summary": nil, "proof_count": nil,
 		"created_at": nullable(port.ISO(e["created_at"]))}
 	if sm, ok := st.summaries[id]; ok {

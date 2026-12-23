@@ -212,7 +212,7 @@ func (v *view) wrongKind(pl map[string]any, a store.Row, c WrongClaim) (string, 
 	if !ok {
 		return "", invalid("the property of this fact is gone, so it cannot be corrected")
 	}
-	pl["subject"], pl["property_id"] = v.known(v.resolve(store.Str(a, "subject_id"))), p.ID
+	pl["subject"], pl["property_id"] = v.known(v.Resolve(store.Str(a, "subject_id"))), p.ID
 	pl["negated"] = store.Str(a, "assertion_status") == "negated"
 	if err := v.setObject(pl, p, c.CorrectTo, ""); err != nil {
 		return "", err
@@ -251,7 +251,7 @@ func (v *view) entityFor(role, name, class string, fits func(class string) bool)
 	if utf8.RuneCountInString(name) > maxName {
 		return nil, invalid("keep the %s under %d characters", role, maxName)
 	}
-	if e := v.resolve(name); e != nil && store.Str(e, "status") == "active" {
+	if e := v.Resolve(name); e != nil && store.Str(e, "status") == "active" {
 		return v.known(e), nil
 	}
 	var cls *registry.ClassDef
@@ -322,7 +322,7 @@ func (v *view) near(name string) []store.Row {
 func (v *view) active(keep func(store.Row) bool) []store.Row {
 	var out []store.Row
 	for _, id := range v.order {
-		if e := v.ents[id]; store.Str(e, "status") == "active" && keep(e) {
+		if e := v.Entities[id]; store.Str(e, "status") == "active" && keep(e) {
 			out = append(out, e)
 		}
 	}
@@ -456,7 +456,7 @@ func objectKey(pl map[string]any) string {
 // sameObject tells whether a fact points to or states what a payload does.
 func (v *view) sameObject(a store.Row, pl map[string]any) bool {
 	if oid := store.Str(a, "object_id"); oid != "" {
-		if e := v.resolve(oid); e != nil {
+		if e := v.Resolve(oid); e != nil {
 			oid = store.Str(e, "id")
 		}
 		return oid == objectKey(pl)
@@ -499,7 +499,7 @@ func (v *view) sameSlot(facts []store.Row, pl map[string]any) []store.Row {
 		if store.Str(a, "property_id") != store.Str(pl, "property_id") {
 			continue
 		}
-		if e := v.resolve(store.Str(a, "subject_id")); e != nil && store.Str(e, "id") == sid {
+		if e := v.Resolve(store.Str(a, "subject_id")); e != nil && store.Str(e, "id") == sid {
 			out = append(out, a)
 		}
 	}

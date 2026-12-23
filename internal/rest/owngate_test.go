@@ -70,7 +70,7 @@ func (l client) refusesOthers(token, entity, watch string) {
 	ws, err := a.MyWatches(context.Background(), "Vera")
 	l.want(err == nil && len(ws) == 1 && len(store.Strings(ws[0], "kinds")) == 0, "Vera's watches: %v %v", ws, err)
 	p, err := a.GetPrefs(context.Background(), "Vera")
-	l.want(err == nil && loose.String(p["soon_days"]) != "9", "Vera's preferences: %v %v", p, err)
+	l.want(err == nil && p.SoonDays != 9, "Vera's preferences: %v %v", p, err)
 }
 
 // reachesOwn watches, lists, reads and changes as Ann, however the request writes her name.

@@ -9,6 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
+
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/search"
@@ -23,7 +26,7 @@ const maxCited = 8
 // reader reads fact views at a point and records each read.
 type reader struct {
 	x     *search.Explorer
-	reads []map[string]any
+	reads []Read
 }
 
 // facts reads the fact views of a query at (validAt, txAt) in a state (live, all or one status).
@@ -35,7 +38,7 @@ func (r *reader) facts(ctx context.Context, validAt, txAt, state string, limit i
 	if err != nil {
 		return nil, err
 	}
-	rd := map[string]any{"step": "facts", "valid_at": nullable(validAt), "tx_at": nullable(txAt), "state": state,
+	rd := Read{"step": "facts", "valid_at": nullable(validAt), "tx_at": nullable(txAt), "state": state,
 		"found": total, "ms": float64(time.Since(t0).Microseconds()) / 1000}
 	if q.EntityID != "" {
 		rd["entity_id"] = q.EntityID
@@ -60,7 +63,7 @@ func (r *reader) byIDs(ctx context.Context, ids []string, txAt string) ([]Fact, 
 			return nil, err
 		}
 		if f != nil {
-			out = append(out, f)
+			out = append(out, *f)
 		}
 	}
 	return out, nil
@@ -76,14 +79,12 @@ func nullable(v string) any {
 
 // holdsNow tells whether a fact is live and still true on the day.
 func holdsNow(f Fact, today string) bool {
-	st := s(f["state"])
-	vt := s(f["valid_to"])
-	return (st == "committed" || st == "pending") && (vt == "" || isoDate(vt) > today)
+	return f.Live() && (f.ValidTo == "" || isoDate(string(f.ValidTo)) > today)
 }
 
 // overlapsWindow tells whether a usable fact held at some time in [from, to).
 func overlapsWindow(f Fact, from, to string) bool {
-	return usable[s(f["state"])] && bitemporal.Overlaps(s(f["valid_from"]), s(f["valid_to"]), from, to)
+	return usable[f.State] && bitemporal.Overlaps(string(f.ValidFrom), string(f.ValidTo), from, to)
 }
 
 // isoDate is the date of a date or an instant.
@@ -94,60 +95,39 @@ func isoDate(at string) string {
 // boldRe finds the bold marks of a sentence.
 var boldRe = regexp.MustCompile(`\*\*`)
 
-// pick copies some keys of a map, nil stays nil.
-func pick(v map[string]any, keys ...string) any {
-	if v == nil {
+// nameOf names a property.
+func nameOf(p factview.Property) PropertyName {
+	return PropertyName{ID: p.ID, Label: p.Label, Kind: p.Kind}
+}
+
+// endOf names an end of a fact, nil for none.
+func endOf(e *factview.Entity) *EntityName {
+	if e == nil {
 		return nil
 	}
-	out := map[string]any{}
-	for _, k := range keys {
-		out[k] = v[k]
-	}
-	return out
+	return &EntityName{ID: e.ID, Name: e.Name, Class: e.Class}
 }
+
+// maxQuotes is the most passages a citation carries.
+const maxQuotes = 3
 
 // cite is the citation of a fact.
-func cite(f Fact, n int, role string) map[string]any {
-	var ev []any
-	for i, e := range evidenceOf(f) {
-		if i == 3 {
-			break
-		}
-		ev = append(ev, pick(e, "quote", "doc_id", "doc_title", "start", "end", "speaker", "context"))
+func cite(f Fact, n int, role string) Citation {
+	quotes := []Quote{}
+	for _, e := range f.Evidence[:min(maxQuotes, len(f.Evidence))] {
+		quotes = append(quotes, Quote{Quote: e.Quote, DocID: e.DocID, DocTitle: loose.Text(e.DocTitle), Start: e.Start,
+			End: e.End, Speaker: e.Speaker, Context: e.Context})
 	}
-	if ev == nil {
-		ev = []any{}
-	}
-	count := f["evidence_count"]
-	if c, ok := count.(int); !ok || c == 0 {
-		count = len(evidenceOf(f))
-	}
-	return map[string]any{"n": n, "kind": "fact", "role": role, "id": f["id"],
-		"text": boldRe.ReplaceAllString(sentence(f, false), ""), "subject": pick(subj(f), "id", "name", "class"),
-		"property": pick(prop(f), "id", "label", "kind"), "object": pick(obj(f), "id", "name", "class"),
-		"value": value(f), "stance": f["assertion_status"], "state": f["state"], "review": f["review"],
-		"confidence": f["confidence"], "locked": f["locked"], "valid_from": f["valid_from"], "valid_to": f["valid_to"],
-		"learned_at": f["created_at"], "evidence": ev, "evidence_count": count}
-}
-
-// evidenceOf is the evidence list of a fact view.
-func evidenceOf(f Fact) []map[string]any {
-	switch e := f["evidence"].(type) {
-	case []map[string]any:
-		return e
-	case []any:
-		out := make([]map[string]any, 0, len(e))
-		for _, x := range e {
-			out = append(out, m(x))
-		}
-		return out
-	}
-	return nil
+	return Citation{N: n, Kind: "fact", Role: role, ID: f.ID, Text: boldRe.ReplaceAllString(sentence(f, false), ""),
+		CitedFact: &CitedFact{Subject: endOf(f.Subject), Property: nameOf(f.Property), Object: endOf(f.Object),
+			Value: value(f), Stance: f.AssertionStatus, State: f.State, Review: f.Review, Confidence: f.Confidence,
+			Locked: f.Locked, ValidFrom: f.ValidFrom, ValidTo: f.ValidTo, LearnedAt: f.CreatedAt},
+		Evidence: quotes, EvidenceCount: f.EvidenceCount}
 }
 
 // cites numbers citations in order of first use.
 type cites struct {
-	list []map[string]any
+	list []Citation
 	byID map[string]int
 }
 
@@ -157,7 +137,7 @@ func (c *cites) n(f Fact, role string) int {
 	if c.byID == nil {
 		c.byID = map[string]int{}
 	}
-	id := s(f["id"])
+	id := f.ID
 	x := cite(f, len(c.list)+1, role)
 	if n, ok := c.byID[id]; ok && (role != "today" || sameCard(c.list[n-1], x)) {
 		return n
@@ -168,8 +148,8 @@ func (c *cites) n(f Fact, role string) int {
 }
 
 // sameCard tells whether two citations of one fact say the same about it.
-func sameCard(a, b map[string]any) bool {
-	return a["text"] == b["text"] && s(a["valid_from"]) == s(b["valid_from"]) && s(a["valid_to"]) == s(b["valid_to"])
+func sameCard(a, b Citation) bool {
+	return a.Text == b.Text && a.ValidFrom == b.ValidFrom && a.ValidTo == b.ValidTo
 }
 
 // passage cites a source passage around the first of the words it contains.
@@ -195,16 +175,11 @@ func (c *cites) passage(r map[string]any, words []string) int {
 	if a+300 < len(runes) {
 		snip += "…"
 	}
-	start := intOf(r["start"])
-	label := s(r["label"])
-	text0 := label
-	if text0 == "" {
-		text0 = "source"
-	}
-	c.list = append(c.list, map[string]any{"n": len(c.list) + 1, "kind": "passage", "role": "context", "id": r["id"],
-		"text": text0, "evidence": []any{map[string]any{"quote": snip, "doc_id": r["doc_id"],
-			"doc_title": nullable(label),
-			"start":     start + a, "end": start + min(len(runes), a+300)}}, "evidence_count": 1})
+	start, title := intOf(r["start"]), s(r["label"])
+	c.list = append(c.list, Citation{N: len(c.list) + 1, Kind: "passage", Role: "context", ID: s(r["id"]),
+		Text: orStr(title, "source"), Evidence: []Quote{{Quote: snip, DocID: s(r["doc_id"]),
+			DocTitle: loose.Text(title),
+			Start:    start + a, End: start + min(len(runes), a+300)}}, EvidenceCount: 1})
 	return len(c.list)
 }
 

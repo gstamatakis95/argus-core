@@ -50,7 +50,7 @@ func (g *fakeGen) Generate(_ context.Context, req *gatewayv1.GenerateRequest) (*
 const seatsQ = "How many seats did Juniper Retail have on 1 March 2026?"
 
 // askModel asks with a model writer.
-func askModel(t *testing.T, env *searchtest.Env, a *ask.Asker, g *fakeGen, q string) map[string]any {
+func askModel(t *testing.T, env *searchtest.Env, a *ask.Asker, g *fakeGen, q string) *ask.Answer {
 	t.Helper()
 	a.Gen = g
 	out, err := a.Ask(env.Ctx, ask.Request{Question: q, Today: today, Mode: "model"})
@@ -64,14 +64,14 @@ func askModel(t *testing.T, env *searchtest.Env, a *ask.Asker, g *fakeGen, q str
 // test_model_wording_is_kept_only_when_it_cites_the_given_facts.
 func TestModelWordingIsKeptWhenItCitesTheGivenFacts(t *testing.T) {
 	env, a := open(t)
-	askWith := func(g *fakeGen, q string) map[string]any { return askModel(t, env, a, g, q) }
+	askWith := func(g *fakeGen, q string) *ask.Answer { return askModel(t, env, a, g, q) }
 	q := seatsQ
 	good := &fakeGen{reply: map[string]any{"answer": "On 1 March 2026 Juniper Retail had **96** seats [1]. " +
 		"Today it has 112 [2].", "enough": true}}
 	got := askWith(good, q)
-	if got["writer"] != "model" || !strings.HasPrefix(got["answer"].(string), "On 1 March 2026") ||
-		got["cost_usd"] != 0.0004 {
-		t.Errorf("good wording: %v %q %v", got["writer"], got["answer"], got["cost_usd"])
+	if got.Writer != "model" || !strings.HasPrefix(got.Answer, "On 1 March 2026") ||
+		got.CostUSD != 0.0004 {
+		t.Errorf("good wording: %v %q %v", got.Writer, got.Answer, got.CostUSD)
 	}
 	user := good.seen[0].GetMessages()[0].GetContent()[0].GetText()
 	if good.seen[0].GetContext().GetStep() != "answer" ||
@@ -85,29 +85,29 @@ func TestModelWordingIsKeptWhenItCitesTheGivenFacts(t *testing.T) {
 // test_model_wording_is_kept_only_when_it_cites_the_given_facts.
 func TestModelWordingIsThrownAwayOtherwise(t *testing.T) {
 	env, a := open(t)
-	askWith := func(g *fakeGen, q string) map[string]any { return askModel(t, env, a, g, q) }
+	askWith := func(g *fakeGen, q string) *ask.Answer { return askModel(t, env, a, g, q) }
 	q := seatsQ
 	for _, bad := range []*fakeGen{{reply: map[string]any{"answer": "It had 96 seats [7].", "enough": true}},
 		{reply: map[string]any{"answer": "It had 96 seats.", "enough": true}}, {reply: map[string]any{}},
 		{err: errors.New("budget $1.00 reached")}} {
 		b := askWith(bad, q)
-		if b["writer"] != "rules" || !strings.Contains(b["answer"].(string), "**96**") || b["writer_note"] == nil {
-			t.Errorf("bad wording kept: %v %v", b["answer"], b["writer_note"])
+		if b.Writer != "rules" || !strings.Contains(b.Answer, "**96**") || b.WriterNote == "" {
+			t.Errorf("bad wording kept: %v %v", b.Answer, b.WriterNote)
 		}
 	}
 	none := askWith(&fakeGen{reply: map[string]any{"answer": "x [1]", "enough": true}}, "who is the ceo of acme")
-	if none["writer"] != "rules" {
+	if none.Writer != "rules" {
 		t.Error("nothing retrieved, yet the model wrote")
 	}
 	part := &fakeGen{reply: map[string]any{"answer": "x [1]", "enough": true}}
 	p := askWith(part, "What did we believe on 1 April 2026 about what Juniper Retail uses?")
-	if p["status"] != "partial" || p["writer"] != "rules" || len(part.seen) > 0 {
-		t.Errorf("nothing fits, yet the model was asked: %v %v %d", p["status"], p["writer"], len(part.seen))
+	if p.Status != "partial" || p.Writer != "rules" || len(part.seen) > 0 {
+		t.Errorf("nothing fits, yet the model was asked: %v %v %d", p.Status, p.Writer, len(part.seen))
 	}
 	a.Gen = nil
 	n, err := a.Ask(env.Ctx, ask.Request{Question: "Which plan is Juniper Retail on?", Today: today, Mode: "model"})
-	if err != nil || n["writer"] != "rules" || !strings.Contains(n["writer_note"].(string), "No model is configured") {
-		t.Errorf("no model: %v %v", n["writer"], n["writer_note"])
+	if err != nil || n.Writer != "rules" || !strings.Contains(n.WriterNote, "No model is configured") {
+		t.Errorf("no model: %v %v", n.Writer, n.WriterNote)
 	}
 }
 
@@ -167,7 +167,7 @@ func TestAgentToolsAnswer(t *testing.T) {
 		}
 	}
 	g, err := a.Call(env.Ctx, "ask_graph", []byte(`{"question": "Which plan is Juniper Retail on?"}`), nil)
-	if err != nil || !strings.Contains(g.(map[string]any)["answer"].(string), "**Summit**") {
+	if err != nil || !strings.Contains(normal(t, g).(map[string]any)["answer"].(string), "**Summit**") {
 		t.Errorf("ask_graph: %v %v", g, err)
 	}
 	ents, _ := a.Call(env.Ctx, "search_entities", []byte(`{"query": "juniper"}`), nil)

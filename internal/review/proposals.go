@@ -196,12 +196,8 @@ func (r *Review) ProposalsList(ctx context.Context, state string) ([]store.Row, 
 		return nil, err
 	}
 	var where expr.Expr
-	switch state {
-	case "":
-	case "open":
-		where = expr.In("status", "open", deciding)
-	default:
-		where = expr.Eq("status", state)
+	if state != "" {
+		where = InState(state)
 	}
 	rows, err := r.rows(ctx, Proposals, where)
 	if err != nil {
@@ -220,7 +216,7 @@ func (r *Review) Proposal(ctx context.Context, id string) (store.Row, error) {
 	if err != nil || p == nil {
 		return nil, err
 	}
-	return shown(p), nil
+	return Shown(p), nil
 }
 
 // castVote puts a vote among the others of an open proposal and returns the proposal as it was. Votes on one

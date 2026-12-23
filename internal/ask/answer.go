@@ -10,11 +10,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
@@ -69,8 +71,8 @@ type run struct {
 	today    time.Time
 	tday     string
 	intent   string
-	valid    map[string]any
-	known    map[string]any
+	valid    *TimeScope
+	known    *TimeScope
 	tx       string
 	vAt      string
 	vFrom    string
@@ -83,15 +85,15 @@ type run struct {
 	notes    []string
 	lines    []string
 	status   string
-	compare  any
-	timeline any
-	more     any
+	compare  *Comparison
+	timeline *Timeline
+	more     *More
 	first    string
-	interp   map[string]any
+	interp   Interpretation
 	scope    string
 	past     bool
 	kw       map[string]bool
-	lead     map[string]any
+	lead     *Citation
 	raw      []Fact
 	cand     []Fact
 	pids     map[string]bool
@@ -99,7 +101,7 @@ type run struct {
 }
 
 // Ask answers one question, with its outcome and latency reported to telemetry.
-func (a *Asker) Ask(ctx context.Context, req Request) (map[string]any, error) {
+func (a *Asker) Ask(ctx context.Context, req Request) (*Answer, error) {
 	t0 := time.Now()
 	mode := req.Mode
 	if mode == "" {
@@ -113,7 +115,7 @@ func (a *Asker) Ask(ctx context.Context, req Request) (map[string]any, error) {
 	case errors.Is(err, ErrInvalid):
 		outcome = "rejected"
 	case err == nil:
-		outcome = s(out["status"])
+		outcome = out.Status
 	}
 	telemetry.Count("argus.ask.questions", 1, map[string]string{"outcome": outcome})
 	telemetry.Timed("argus.ask.latency", t0, map[string]string{"outcome": outcome})
@@ -121,9 +123,9 @@ func (a *Asker) Ask(ctx context.Context, req Request) (map[string]any, error) {
 }
 
 // ask is Ask without the telemetry.
-func (a *Asker) ask(ctx context.Context, req Request) (map[string]any, error) {
+func (a *Asker) ask(ctx context.Context, req Request) (*Answer, error) {
 	r := &run{a: a, ctx: ctx, req: req, t0: time.Now(), rd: &reader{x: a.B.Explorer()}, cites: &cites{},
-		status: "answered"}
+		status: statusAnswered}
 	r.q = strings.TrimSpace(req.Question)
 	if r.q == "" {
 		return nil, invalid("ask a question")
@@ -148,27 +150,30 @@ func (a *Asker) ask(ctx context.Context, req Request) (map[string]any, error) {
 }
 
 // scopeOf settles the point to read from the person's choice, the question and the time bar, strongest first.
-func (r *run) scopeOf(tm map[string]any) error {
-	r.valid, _ = tm["valid"].(map[string]any)
-	r.known, _ = tm["known"].(map[string]any)
-	r.intent = s(tm["intent"])
+func (r *run) scopeOf(tm QuestionTime) error {
+	r.valid, r.known, r.intent = tm.Valid, tm.Known, tm.Intent
 	if err := r.worldOf(); err != nil {
 		return err
 	}
 	if err := r.knownOf(); err != nil {
 		return err
 	}
-	if at := s(r.known["at"]); at != "" && isoDate(at) >= isoDay(r.today.AddDate(0, 0, 1)) {
-		k := map[string]any{}
-		maps.Copy(k, r.known)
-		k["at"] = nil
-		r.known = k
+	if r.known != nil && r.known.At != "" {
+		at := string(r.known.At)
+		if isoDate(at) >= isoDay(r.today.AddDate(0, 0, 1)) {
+			known := *r.known
+			known.At = ""
+			r.known = &known
+		} else if r.valid == nil && r.intent != "changes" {
+			r.valid = &TimeScope{At: loose.Text(isoDate(at)), Label: nice(at), Source: sourceSameDay}
+		}
 	}
-	if at := s(r.known["at"]); at != "" && r.valid == nil && r.intent != "changes" {
-		r.valid = map[string]any{"at": isoDate(at), "label": nice(at), "source": "same day as the knowledge"}
+	if r.known != nil {
+		r.tx = string(r.known.At)
 	}
-	r.tx = s(r.known["at"])
-	r.vAt, r.vFrom, r.vTo = s(r.valid["at"]), s(r.valid["from"]), s(r.valid["to"])
+	if v := r.valid; v != nil {
+		r.vAt, r.vFrom, r.vTo = string(v.At), string(v.From), string(v.To)
+	}
 	r.period = r.vFrom != "" || r.vTo != ""
 	return nil
 }
@@ -189,13 +194,13 @@ func (r *run) worldOf() error {
 		if w != "" {
 			label = nice(w)
 		}
-		r.valid = map[string]any{"at": nullable(w), "label": label, "source": "you", "now": w == ""}
+		r.valid = &TimeScope{At: loose.Text(w), Label: label, Source: sourcePerson}
 	case r.valid == nil && r.req.ValidAt != "":
 		n, err := bitemporal.NormTime(r.req.ValidAt)
 		if err != nil {
 			return invalid("%s", err.Error())
 		}
-		r.valid = map[string]any{"at": isoDate(n), "label": nice(n), "source": "time bar"}
+		r.valid = &TimeScope{At: loose.Text(isoDate(n)), Label: nice(n), Source: sourceTimeBar}
 	}
 	return nil
 }
@@ -220,7 +225,7 @@ func (r *run) knownOf() error {
 		if k != "" {
 			label = "on " + moment(k)
 		}
-		r.known = map[string]any{"at": nullable(k), "label": label, "source": "you", "now": k == ""}
+		r.known = &TimeScope{At: loose.Text(k), Label: label, Source: sourcePerson}
 		if r.intent == "changes" {
 			r.intent = "lookup"
 		}
@@ -229,13 +234,13 @@ func (r *run) knownOf() error {
 		if err != nil {
 			return invalid("%s", err.Error())
 		}
-		r.known = map[string]any{"at": n, "label": "on " + moment(n), "source": "time bar"}
+		r.known = &TimeScope{At: loose.Text(n), Label: "on " + moment(n), Source: sourceTimeBar}
 	}
 	return nil
 }
 
 // understand reads the question against the names in the graph and lays out the interpretation.
-func (r *run) understand(tm map[string]any) error {
+func (r *run) understand(tm QuestionTime) error {
 	ctx := store.WithView(r.ctx, bitemporal.Point{})
 	o, err := r.a.B.Explorer().Registry.Schema(ctx)
 	if err != nil {
@@ -246,28 +251,22 @@ func (r *run) understand(tm map[string]any) error {
 	if err != nil {
 		return err
 	}
-	var spans [][2]int
-	for _, sp := range tm["spans"].([]any) {
-		x := sp.([]int)
-		spans = append(spans, [2]int{x[0], x[1]})
-	}
-	r.u = lx.understand(r.q, spans, r.req.CtxEntities, r.req.CtxProperties)
+	r.u = lx.understand(r.q, tm.Spans, r.req.CtxEntities, r.req.CtxProperties)
 	if r.first, err = firstTx(ctx, r.a.B.K.Store()); err != nil {
 		return err
 	}
 	r.notes = append([]string{}, r.u.Notes...)
-	props := make([]map[string]any, 0, len(r.u.Properties))
 	r.pids = map[string]bool{}
+	r.interp = Interpretation{Intent: r.intent, Entities: list(r.u.Entities), Properties: []PropertyName{},
+		Classes: []Name{}, Filter: r.u.Filter, Carried: r.u.Carried, Valid: shown(r.valid), Known: shown(r.known)}
 	for _, p := range r.u.Properties {
-		props = append(props, map[string]any{"id": p["id"], "label": p["label"], "kind": p["kind"]})
-		r.pids[s(p["id"])] = true
+		r.pids[p.ID] = true
+		r.interp.Properties = append(r.interp.Properties,
+			PropertyName{ID: p.ID, Label: p.Label, Kind: loose.Text(p.Kind)})
 	}
-	r.interp = map[string]any{"intent": r.intent, "entities": list(r.u.Entities), "properties": props,
-		"classes": list(r.u.Classes), "filter": mapOrNil(r.u.Filter), "carried": r.u.Carried,
-		"valid": map[string]any{"at": nullable(r.vAt), "from": nullable(r.vFrom), "to": nullable(r.vTo),
-			"label": orStr(s(r.valid["label"]), "now"), "source": orStr(s(r.valid["source"]), "default")},
-		"known": map[string]any{"at": nullable(r.tx), "from": r.known["from"],
-			"label": orStr(s(r.known["label"]), "now"), "source": orStr(s(r.known["source"]), "default")}}
+	for _, c := range r.u.Classes {
+		r.interp.Classes = append(r.interp.Classes, Name{ID: c.ID, Label: c.Label})
+	}
 	r.scope = scopeWords(r.valid, r.known)
 	r.past = (r.vAt != "" && r.vAt < r.tday) || (r.vTo != "" && r.vTo <= r.tday)
 	r.kw = map[string]bool{}
@@ -300,12 +299,12 @@ func list[T any](xs []T) []T {
 	return xs
 }
 
-// mapOrNil is nil for an empty map, so it is written as null.
-func mapOrNil(v map[string]any) any {
-	if len(v) == 0 {
-		return nil
+// shown is a time scope as the answer shows it, now when the question set none.
+func shown(t *TimeScope) TimeScope {
+	if t == nil {
+		return TimeScope{Label: "now", Source: sourceDefault}
 	}
-	return v
+	return *t
 }
 
 // orStr is v, or def when v is empty.
@@ -317,7 +316,7 @@ func orStr(v, def string) string {
 }
 
 // answer writes the answer for the intent.
-func (r *run) answer() (map[string]any, error) {
+func (r *run) answer() (*Answer, error) {
 	if out, done, err := r.special(); done {
 		return out, err
 	}
@@ -329,7 +328,7 @@ func (r *run) answer() (map[string]any, error) {
 	if len(r.cand) == 0 || (r.relaxed && r.intent != "history") {
 		return r.nothing()
 	}
-	oneData := len(u.Properties) == 1 && u.Properties[0]["kind"] == "data"
+	oneData := len(u.Properties) == 1 && u.Properties[0].Kind == "data"
 	if u.Count && !oneData {
 		return r.count()
 	}
@@ -341,22 +340,22 @@ func (r *run) answer() (map[string]any, error) {
 
 // special answers the questions that need no candidate facts: before anything was known, an ambiguous name,
 // what changed, and a list of the entities of a class.
-func (r *run) special() (map[string]any, bool, error) {
+func (r *run) special() (*Answer, bool, error) {
 	u := r.u
 	switch {
 	case r.tx != "" && r.first != "" && r.tx < r.first:
-		r.status = "none"
+		r.status = statusNone
 		r.lines = append(r.lines, fmt.Sprintf("Nothing was on record yet on %s. The first thing this knowledge base "+
 			"learned dates from **%s**.", moment(r.tx), moment(r.first)))
 	case len(u.Ambiguous) > 0 && len(u.Entities) == 0:
-		r.status = "ambiguous"
+		r.status = statusAmbiguous
 		a := u.Ambiguous[0]
-		r.lines = append(r.lines, fmt.Sprintf("“%s” could be %d things on record. Which one do you mean?", s(a["text"]),
-			lenOf(a["options"])))
+		r.lines = append(r.lines, fmt.Sprintf("“%s” could be %d things on record. Which one do you mean?", a.Text,
+			len(a.Options)))
 	case r.intent == "changes":
 		out, err := r.changes()
 		return out, true, err
-	case len(u.Entities) == 0 && len(u.Classes) > 0 && len(u.Filter) == 0 &&
+	case len(u.Entities) == 0 && len(u.Classes) > 0 && u.Filter == nil &&
 		(len(u.Properties) == 0 || u.Listing) && !u.Count:
 		out, err := r.entityList()
 		return out, true, err
@@ -367,34 +366,25 @@ func (r *run) special() (map[string]any, bool, error) {
 	return out, true, err
 }
 
-// lenOf is the length of a list value.
-func lenOf(v any) int {
-	switch x := v.(type) {
-	case []any:
-		return len(x)
-	case []map[string]any:
-		return len(x)
-	}
-	return 0
-}
+// maxListed is the most entities an answer lists.
+const maxListed = 40
 
 // entityList answers with the entities of a class when nothing else is asked.
-func (r *run) entityList() (map[string]any, error) {
+func (r *run) entityList() (*Answer, error) {
 	c := r.u.Classes[0]
 	items, total, err := r.rd.x.Entities(store.WithView(r.ctx, bitemporal.Point{ValidAt: r.vAt, TxAt: r.tx}),
-		s(c["id"]), 40)
+		c.ID, maxListed)
 	if err != nil {
 		return nil, err
 	}
-	var names []string
-	for _, e := range items {
-		if st := s(e["status"]); st == "" || st == "active" {
-			names = append(names, s(e["name"]))
-		}
+	names := make([]string, len(items))
+	for i, e := range items {
+		names[i] = e.Name
+		r.interp.EntityList = append(r.interp.EntityList, Name{ID: e.ID, Name: e.Name})
 	}
-	label := s(c["label"])
+	label := c.Label
 	if len(names) == 0 {
-		r.status = "none"
+		r.status = statusNone
 		r.lines = append(r.lines, fmt.Sprintf("There is no %s on record%s.", label, r.scope))
 		return r.finish()
 	}
@@ -407,76 +397,75 @@ func (r *run) entityList() (map[string]any, error) {
 		more = " and more"
 	}
 	r.lines = append(r.lines, fmt.Sprintf("There %s **%d** %s%s on record%s: %s%s.", is, total, label, pl, r.scope,
-		strings.Join(names[:min(40, len(names))], ", "), more))
+		strings.Join(names, ", "), more))
 	r.notes = append(r.notes, "A list of entities is read straight from the graph, open one to see its facts and "+
 		"their sources.")
-	el := []any{}
-	for _, e := range items[:min(40, len(items))] {
-		el = append(el, map[string]any{"id": e["id"], "name": e["name"]})
-	}
-	r.interp["entity_list"] = el
 	return r.finish()
 }
 
 // finish dates each cited fact from its first version and lays out the result.
-func (r *run) finish() (map[string]any, error) {
-	if r.lead == nil && len(r.cites.list) > 0 && r.cites.list[0]["kind"] == "fact" {
-		r.lead = r.cites.list[0]
-	}
+func (r *run) finish() (*Answer, error) {
 	stats, err := r.stats()
 	if err != nil {
 		return nil, err
 	}
-	eids := []any{}
+	if len(r.cites.list) > 0 && r.cites.list[0].CitedFact != nil {
+		r.lead = &r.cites.list[0]
+	}
+	next := AnswerContext{EntityIDs: []string{}, PropertyIDs: []string{}}
 	for _, e := range r.u.Entities {
-		eids = append(eids, e["id"])
+		next.EntityIDs = append(next.EntityIDs, e.ID)
 	}
-	pids := []any{}
 	for _, p := range r.u.Properties {
-		pids = append(pids, p["id"])
+		next.PropertyIDs = append(next.PropertyIDs, p.ID)
 	}
-	out := map[string]any{"question": r.q, "answer": strings.TrimSpace(strings.Join(r.lines, "\n")), "writer": "rules",
-		"status": r.status, "interpretation": r.interp, "citations": list(r.cites.list), "compare": r.compare,
-		"timeline": r.timeline, "ambiguous": list(r.u.Ambiguous), "notes": list(r.notes), "more": r.more,
-		"followups": list(followups(r.u, r.interp, r.status, r.first, r.tday, r.lead)),
-		"context":   map[string]any{"entity_ids": eids, "property_ids": pids}, "stats": stats, "cost_usd": 0.0}
-	if r.wantsModel() && len(r.cites.list) > 0 && (r.status == "answered" || r.status == "partial") {
+	out := &Answer{Question: r.q, Answer: strings.TrimSpace(strings.Join(r.lines, "\n")), Writer: writerRules,
+		Status: r.status, Interpretation: r.interp, Citations: list(r.cites.list), Compare: r.compare,
+		Timeline: r.timeline, Ambiguous: list(r.u.Ambiguous), Notes: list(r.notes), More: r.more,
+		Followups: list(followups(r.u, r.interp, r.status, r.first, r.tday, r.lead)), Context: next, Stats: stats}
+	if r.wantsModel() && len(r.cites.list) > 0 && (r.status == statusAnswered || r.status == statusPartial) {
 		r.a.rewrite(r.ctx, out, r.req)
-		stats["took_ms"] = float64(time.Since(r.t0).Microseconds()) / 1000
+		out.Stats.TookMS = r.took()
 	}
 	return out, nil
 }
 
+// took is how long the answer has taken so far, in milliseconds.
+func (r *run) took() float64 {
+	return float64(time.Since(r.t0).Microseconds()) / 1000
+}
+
 // stats counts the cited facts, quotes, sources and reviewed facts, dating each fact from its first version.
-func (r *run) stats() (map[string]any, error) {
-	quotes, reviewed, facts := 0, 0, 0
+func (r *run) stats() (Stats, error) {
+	out := Stats{Engine: "postgres", Reads: list(r.rd.reads)}
 	docs := map[string]bool{}
 	for _, c := range r.cites.list {
-		if c["kind"] == "fact" {
-			facts++
+		if c.CitedFact != nil {
+			out.Facts++
 			if err := r.learnedAt(c); err != nil {
-				return nil, err
+				return out, err
+			}
+			if reviewed(c.Review) {
+				out.Reviewed++
 			}
 		}
-		ev, _ := c["evidence"].([]any)
-		quotes += len(ev)
-		for _, e := range ev {
-			if d := s(m(e)["doc_id"]); d != "" {
-				docs[d] = true
-			}
-		}
-		if rv := s(c["review"]); rv == "ACCEPTED" || rv == "REVIEWED" {
-			reviewed++
+		out.Quotes += len(c.Evidence)
+		for _, q := range c.Evidence {
+			docs[q.DocID] = true
 		}
 	}
-	return map[string]any{"facts": facts, "quotes": quotes, "sources": len(docs), "reviewed": reviewed,
-		"engine": "postgres", "reads": list(r.rd.reads),
-		"took_ms": float64(time.Since(r.t0).Microseconds()) / 1000}, nil
+	out.Sources, out.TookMS = len(docs), r.took()
+	return out, nil
+}
+
+// reviewed tells whether a review tag says that a person stands behind a fact.
+func reviewed(tag string) bool {
+	return tag == "ACCEPTED" || tag == "REVIEWED"
 }
 
 // learnedAt dates a cited fact from the start of its first version, not the row's timestamp.
-func (r *run) learnedAt(c map[string]any) error {
-	vs, err := r.a.B.K.Store().VersionsOf(store.WithView(r.ctx, bitemporal.Point{}), "assertions", s(c["id"]))
+func (r *run) learnedAt(c Citation) error {
+	vs, err := r.a.B.K.Store().VersionsOf(store.WithView(r.ctx, bitemporal.Point{}), "assertions", c.ID)
 	if err != nil {
 		return err
 	}
@@ -487,7 +476,7 @@ func (r *run) learnedAt(c map[string]any) error {
 		}
 	}
 	if least != "" {
-		c["learned_at"] = least
+		c.LearnedAt = loose.Text(least)
 	}
 	return nil
 }
@@ -500,11 +489,10 @@ func sortFacts(fs []Fact, less func(a, b Fact) bool) {
 // endIDs are the ids of a fact's subject and object.
 func endIDs(f Fact) map[string]bool {
 	out := map[string]bool{}
-	if e := subj(f); e != nil {
-		out[s(e["id"])] = true
-	}
-	if e := obj(f); e != nil {
-		out[s(e["id"])] = true
+	for _, e := range []*factview.Entity{f.Subject, f.Object} {
+		if e != nil {
+			out[e.ID] = true
+		}
 	}
 	return out
 }

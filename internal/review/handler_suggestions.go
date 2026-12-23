@@ -8,7 +8,6 @@ import (
 	"connectrpc.com/connect"
 
 	reviewv1 "github.com/gstamatakis95/argus-core/gen/go/argus/review/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
 // suggestionPage is how many suggestions a page holds when the caller names no limit.
@@ -35,11 +34,10 @@ func (h *Handler) ListSuggestions(ctx context.Context, req *connect.Request[revi
 		out.Counts[k] = int32(n)
 	}
 	for _, s := range l.Items {
-		out.Suggestions = append(out.Suggestions, &reviewv1.Suggestion{Id: store.Str(s, "id"),
-			Kind: store.Str(s, "kind"), Status: store.Str(s, "status"), Agent: store.Str(s, "agent"),
-			Why: store.Str(s, "why"), Times: int32(store.Int(s, "times")), FactId: store.Str(s, "fact_id"),
-			ResultId: store.Str(s, "result_id"), DecidedBy: store.Str(s, "decided_by"), Note: store.Str(s, "note"),
-			CreatedAt: tsOf(store.Str(s, "created_at")), Detail: toStruct(s)})
+		out.Suggestions = append(out.Suggestions, &reviewv1.Suggestion{Id: s.ID, Kind: s.Kind, Status: s.Status,
+			Agent: string(s.Agent), Why: string(s.Why), Times: int32(s.Times), FactId: string(s.FactID),
+			ResultId: string(s.ResultID), DecidedBy: string(s.DecidedBy), Note: string(s.Note),
+			CreatedAt: tsOf(s.CreatedAt), Detail: toStruct(s)})
 	}
 	return connect.NewResponse(out), nil
 }

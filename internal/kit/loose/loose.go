@@ -3,6 +3,7 @@
 package loose
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"strconv"
@@ -13,6 +14,17 @@ import (
 func String(v any) string {
 	s, _ := v.(string)
 	return s
+}
+
+// Text is a text that may be missing. JSON writes a missing one as null.
+type Text string
+
+// MarshalJSON writes the text, null when it is empty.
+func (t Text) MarshalJSON() ([]byte, error) {
+	if t == "" {
+		return []byte("null"), nil
+	}
+	return json.Marshal(string(t))
 }
 
 // By orders objects by a text field, for the slices package.
