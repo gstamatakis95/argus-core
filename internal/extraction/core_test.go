@@ -14,7 +14,7 @@ func TestCitedContextCarriesTableHeaderSpeakerAndAntecedent(t *testing.T) {
 	page := "Plans\n| Account | Plan | Seats |\n| Acme Corp | Summit | 55 |\n"
 	f := &RawFact{Subject: "Acme Corp", Predicate: "seat count", Value: "55", HasValue: true,
 		Quote: "| Acme Corp | Summit | 55 |", Start: strings.Index(page, "| Acme"), End: rlen(page) - 1}
-	if got := CiteContext(page, f, false); got != "table header: | Account | Plan | Seats |" {
+	if got := citeContext(page, f, false); got != "table header: | Account | Plan | Seats |" {
 		t.Fatalf("table context %q", got)
 	}
 	call := "Dana: Hi, this is Dana from Juniper Logistics.\nSam: Thanks for calling.\n" +
@@ -22,10 +22,10 @@ func TestCitedContextCarriesTableHeaderSpeakerAndAntecedent(t *testing.T) {
 	q := "So we pay $64,000 a year."
 	g := &RawFact{Subject: "Juniper Logistics", Predicate: "annual contract value", Value: "$64,000", HasValue: true,
 		Quote: q, Start: strings.Index(call, q), End: strings.Index(call, q) + len(q)}
-	if sp := SpeakerAt(call, g.Start); sp != "Dana" {
+	if sp := speakerAt(call, g.Start); sp != "Dana" {
 		t.Fatalf("speaker %q", sp)
 	}
-	ctx := CiteContext(call, g, true)
+	ctx := citeContext(call, g, true)
 	if want := []string{"speaker: Dana", "earlier: Dana: Hi, this is Dana from Juniper Logistics."}; !slices.Equal(
 		strings.Split(ctx, "\n"), want) {
 		t.Fatalf("turn context %q", ctx)
@@ -42,8 +42,8 @@ func TestCanonicalWordingDoesNotDependOnSampling(t *testing.T) {
 	a.add("evaluating", 4)
 	b.add("is evaluating", 4)
 	b.add("evaluating", 5)
-	if CanonicalWording(a) != "evaluating" || CanonicalWording(b) != "evaluating" {
-		t.Fatalf("%s %s", CanonicalWording(a), CanonicalWording(b))
+	if canonicalWording(a) != "evaluating" || canonicalWording(b) != "evaluating" {
+		t.Fatalf("%s %s", canonicalWording(a), canonicalWording(b))
 	}
 }
 
@@ -54,7 +54,7 @@ func TestObjectReferredToWithoutItsNameIsGrounded(t *testing.T) {
 		return &RawFact{Subject: "Speaker 1", Predicate: pred, Object: obj, HasObject: true, Quote: quote, Start: a,
 			End: b}
 	}
-	kept, dropped := Ground(text, &Extraction{Facts: []*RawFact{mk("parent is", "Speaker 2", "Hi, Mom.", 11, 19),
+	kept, dropped := ground(text, &Extraction{Facts: []*RawFact{mk("parent is", "Speaker 2", "Hi, Mom.", 11, 19),
 		mk("parent is", "Speaker 9", "Hi, Mom.", 11, 19), mk("friend of", "Ross", "Hi, Mom.", 11, 19),
 		mk("friend of", "Ross", "This is my friend.", 20, 38)}})
 	var got []string

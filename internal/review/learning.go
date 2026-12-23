@@ -319,8 +319,8 @@ func (a *Active) lastBrief(ctx context.Context, r *Review, v *view) (any, error)
 	return out, nil
 }
 
-// FactBrief is a fact in one line, with its review tag.
-type FactBrief struct {
+// factBrief is a fact in one line, with its review tag.
+type factBrief struct {
 	ID       string `json:"id"`
 	Subject  string `json:"subject"`
 	Property string `json:"property"`
@@ -329,13 +329,13 @@ type FactBrief struct {
 }
 
 // brief describes one fact, nil when it is gone.
-func (r *Review) brief(ctx context.Context, v *view, id string) (*FactBrief, error) {
+func (r *Review) brief(ctx context.Context, v *view, id string) (*factBrief, error) {
 	row, err := r.graph.Fact(ctx, id)
 	if err != nil || row == nil {
 		return nil, err
 	}
 	f := v.Fact(row)
-	return &FactBrief{ID: id, Subject: f.SubjectName(), Property: f.Property.Label, Object: f.Says(),
+	return &factBrief{ID: id, Subject: f.SubjectName(), Property: f.Property.Label, Object: f.Says(),
 		Review: f.Review}, nil
 }
 

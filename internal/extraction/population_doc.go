@@ -1,4 +1,4 @@
-// Population of one document: types per name, facts mapped to the schema, entities resolved (typed mentions
+// population of one document: types per name, facts mapped to the schema, entities resolved (typed mentions
 // first, then names typed only through a property signature), mentions recorded, then each fact asserted.
 
 package extraction
@@ -26,7 +26,7 @@ type planned struct {
 
 // docState is what population knows about the names of one document.
 type docState struct {
-	pp      *Population
+	pp      *population
 	types   map[string]map[string]int
 	surface map[string]string
 }
@@ -77,13 +77,13 @@ func (s *docState) setSurface(k, text string) {
 }
 
 // unmap records something the ontology has no class or property for.
-func (pp *Population) unmap(docID, kind, label, context string) {
+func (pp *population) unmap(docID, kind, label, context string) {
 	pp.unmapped = append(pp.unmapped, store.Row{"doc_id": docID, "kind": kind, "label": label, "context": context})
 }
 
 // document plans what one document's extraction adds to the knowledge base: it asks the backend what it has to and
 // lines up the writes, and writes nothing itself.
-func (pp *Population) document(ctx context.Context, dx *DocExtraction) error {
+func (pp *population) document(ctx context.Context, dx *DocExtraction) error {
 	s := &docState{pp: pp, types: map[string]map[string]int{}, surface: map[string]string{}}
 	pp.typesOf(dx, s)
 	plans, inferred := pp.plan(dx, s)
@@ -119,7 +119,7 @@ func (pp *Population) document(ctx context.Context, dx *DocExtraction) error {
 }
 
 // typesOf counts the classes each name is given in the document.
-func (pp *Population) typesOf(dx *DocExtraction, s *docState) {
+func (pp *population) typesOf(dx *DocExtraction, s *docState) {
 	for _, m := range dx.Mentions {
 		if m.Pronoun {
 			continue
@@ -145,7 +145,7 @@ func (pp *Population) typesOf(dx *DocExtraction, s *docState) {
 }
 
 // plan maps every fact to the schema and notes the classes property signatures imply for untyped names.
-func (pp *Population) plan(dx *DocExtraction, s *docState) ([]planned, map[string]string) {
+func (pp *population) plan(dx *DocExtraction, s *docState) ([]planned, map[string]string) {
 	var out []planned
 	inferred := map[string]string{}
 	infer := func(k, need string) {
@@ -197,7 +197,7 @@ func valueOf(f *RawFact) any {
 
 // planRelation maps a relation to an object property (or, for an untyped object, to a data property that reads
 // it as a literal), nil when it maps to nothing.
-func (pp *Population) planRelation(dx *DocExtraction, s *docState, f *RawFact, sk, ok, sCls string,
+func (pp *population) planRelation(dx *DocExtraction, s *docState, f *RawFact, sk, ok, sCls string,
 	infer func(k, need string)) *planned {
 	oCls := ""
 	if ok != "" {
@@ -228,7 +228,7 @@ func (pp *Population) planRelation(dx *DocExtraction, s *docState, f *RawFact, s
 }
 
 // resolveAll resolves every typed or used name of the document to an entity.
-func (pp *Population) resolveAll(ctx context.Context, s *docState, plans []planned, inferred map[string]string) (
+func (pp *population) resolveAll(ctx context.Context, s *docState, plans []planned, inferred map[string]string) (
 	map[string]string, error) {
 	used := strset{}
 	for _, pl := range plans {
@@ -272,7 +272,7 @@ func (pp *Population) resolveAll(ctx context.Context, s *docState, plans []plann
 
 // mentions records where the document names each resolved entity. A document that is read again keeps the mentions that
 // are the same and loses the ones that are not found any more, unless a part of it could not be read.
-func (pp *Population) mentions(dx *DocExtraction, entOf map[string]string) {
+func (pp *population) mentions(dx *DocExtraction, entOf map[string]string) {
 	var rows []store.Row
 	for _, m := range dx.Mentions {
 		if m.Pronoun {
@@ -291,7 +291,7 @@ func (pp *Population) mentions(dx *DocExtraction, entOf map[string]string) {
 }
 
 // rewrite brings the stored mentions of a document in line with the ones just read.
-func (pp *Population) rewrite(ctx context.Context, dx *DocExtraction, rows []store.Row) error {
+func (pp *population) rewrite(ctx context.Context, dx *DocExtraction, rows []store.Row) error {
 	st := pp.k.Store()
 	return st.InTx(ctx, func(ctx context.Context) error {
 		had, err := st.Rows(ctx, knowledge.Mentions, store.Query{Where: expr.Eq("doc_id", dx.DocID)})

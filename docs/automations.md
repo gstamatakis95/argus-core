@@ -141,4 +141,4 @@ The same is there over gRPC and Connect in `argus.rules.v1`. Looking needs the r
 
 ### Add an action
 
-An action is one `action.Action`: a name with a version, the types of its input and output, whether it may be repeated, and a function. Write it in `internal/rules/builtin` and add it to `ruleActions` in `internal/rest/rulesgraph.go`. The check, the form and the trial pick it up from there.
+An action is one `action.Action`: a name with a version, the types of its input and output, whether it may be repeated, and a function. Write it in `internal/rules/builtin` and add it to `ruleActions` in `internal/core/rules.go`. The check, the form and the trial pick it up from there.

@@ -119,8 +119,8 @@ func Open(ctx context.Context, o Options) (*Domains, error) {
 
 // openAll opens the domains in dependency order.
 func (d *Domains) openAll(ctx context.Context, o Options) error {
-	steps := []func(context.Context, Options) error{d.openOps, d.openSettings, d.openLLM, d.openCore,
-		d.openExtraction, d.openSearch, d.openRest, d.openReasoner,
+	steps := []func(context.Context, Options) error{d.openJobs, d.openSettings, d.openLLM, d.openRegistry,
+		d.openExtraction, d.openSearch, d.openAlerts, d.openReasoner,
 		d.openNamespaces, d.openAnswerTests, d.openRules}
 	for _, step := range steps {
 		if err := step(ctx, o); err != nil {
@@ -142,8 +142,8 @@ func (d *Domains) migrated(ctx context.Context, url, schema string, own fs.FS) (
 	return x, nil
 }
 
-// openOps opens the job queue.
-func (d *Domains) openOps(ctx context.Context, o Options) error {
+// openJobs opens the job queue.
+func (d *Domains) openJobs(ctx context.Context, o Options) error {
 	j, err := jobs.Open(ctx, o.URL)
 	if err != nil {
 		return err
@@ -188,8 +188,8 @@ func (d *Domains) openLLM(ctx context.Context, o Options) error {
 	return nil
 }
 
-// openCore opens the registry, ingest, knowledge and review domains and wires them to each other.
-func (d *Domains) openCore(ctx context.Context, o Options) error {
+// openRegistry opens the registry, ingest, knowledge and review domains and wires them to each other.
+func (d *Domains) openRegistry(ctx context.Context, o Options) error {
 	rd, err := d.migrated(ctx, o.URL, registry.Schema, registry.Migrations())
 	if err != nil {
 		return err
@@ -292,8 +292,8 @@ func (d *Domains) openSearch(ctx context.Context, o Options) error {
 	return nil
 }
 
-// openRest opens alerts and alignment, and plugs alignment and the review tags into the registry's exports.
-func (d *Domains) openRest(ctx context.Context, o Options) error {
+// openAlerts opens alerts and alignment, and plugs alignment and the review tags into the registry's exports.
+func (d *Domains) openAlerts(ctx context.Context, o Options) error {
 	adb, err := d.migrated(ctx, o.URL, alerts.Schema, alerts.Migrations())
 	if err != nil {
 		return err

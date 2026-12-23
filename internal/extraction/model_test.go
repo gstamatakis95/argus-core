@@ -76,7 +76,7 @@ func modelChunk(text string) Chunk {
 // TestModelExtractKeepsOnlyVerbatimQuotes drops a fact with an invented quote and locates the rest.
 func TestModelExtractKeepsOnlyVerbatimQuotes(t *testing.T) {
 	g := &fakeGen{answers: modelAnswers()}
-	b := NewModel(g, DefaultModelConfig())
+	b := newModel(g, defaultModelConfig())
 	ex, err := b.Extract(context.Background(), modelChunk(modelText), &SchemaView{}, map[string]any{})
 	if err != nil {
 		t.Fatal(err)
@@ -130,7 +130,7 @@ func checkExtractCalls(t *testing.T, g *fakeGen) {
 // TestModelSchemaStepsUseTheStrongModel resolves the judgement steps to their own default model.
 func TestModelSchemaStepsUseTheStrongModel(t *testing.T) {
 	g := &fakeGen{answers: modelAnswers()}
-	b := NewModel(g, DefaultModelConfig())
+	b := newModel(g, defaultModelConfig())
 	v, c, err := b.SameConcept(context.Background(), ConceptCard{Label: "client"}, ConceptCard{Label: "customer"})
 	if err != nil || v != "same" || c != 0.93 {
 		t.Fatalf("%s %v %v", v, c, err)
@@ -143,7 +143,7 @@ func TestModelSchemaStepsUseTheStrongModel(t *testing.T) {
 // TestModelRefusalDegradesToTheConservativeAnswer treats a refusal as no answer.
 func TestModelRefusalDegradesToTheConservativeAnswer(t *testing.T) {
 	g := &fakeGen{answers: modelAnswers(), stop: "refusal"}
-	b := NewModel(g, DefaultModelConfig())
+	b := newModel(g, defaultModelConfig())
 	ok, c, err := b.Verify(context.Background(), &RawFact{Subject: "a", Predicate: "p", Object: "b", HasObject: true},
 		"text")
 	if err != nil || ok || c != 0 {
@@ -157,7 +157,7 @@ func TestModelRefusalDegradesToTheConservativeAnswer(t *testing.T) {
 // TestModelTargetedExtractionListsThePairs puts the pairs of interest in the prompt.
 func TestModelTargetedExtractionListsThePairs(t *testing.T) {
 	g := &fakeGen{answers: modelAnswers()}
-	b := NewModel(g, DefaultModelConfig())
+	b := newModel(g, defaultModelConfig())
 	_, err := b.Extract(context.Background(), modelChunk(modelText), &SchemaView{},
 		map[string]any{"focus_pairs": []any{[]any{"Acme Corp", "Summit"}}})
 	if err != nil {
@@ -186,9 +186,9 @@ func extractTimed(t *testing.T, fact map[string]any, validTime bool) (*Model, *f
 	t.Helper()
 	g := &fakeGen{answers: map[string]any{"You extract knowledge": map[string]any{"mentions": []any{},
 		"facts": []any{fact}, "hints": []any{}}}}
-	cfg := DefaultModelConfig()
+	cfg := defaultModelConfig()
 	cfg.Gleanings, cfg.ValidTime = 0, validTime
-	b := NewModel(g, cfg)
+	b := newModel(g, cfg)
 	ex, err := b.Extract(context.Background(), modelChunk(timedText), &SchemaView{},
 		map[string]any{"date": "2026-06-09"})
 	if err != nil || len(ex.Facts) != 1 {
@@ -268,7 +268,7 @@ func factSchema(c *gatewayv1.GenerateRequest) map[string]any {
 // TestAgainSharesAnswersUntilSalted counts usage apart, reuses the answers, and asks again for a new salt.
 func TestAgainSharesAnswersUntilSalted(t *testing.T) {
 	g := &fakeGen{answers: modelAnswers()}
-	b := NewModel(g, DefaultModelConfig())
+	b := newModel(g, defaultModelConfig())
 	ctx, x, y := context.Background(), ConceptCard{Label: "client"}, ConceptCard{Label: "customer"}
 	ask := func(be Backend) Usage {
 		if _, _, err := be.SameConcept(ctx, x, y); err != nil {
@@ -288,7 +288,7 @@ func TestAgainSharesAnswersUntilSalted(t *testing.T) {
 // TestJudgeEntailment asks the judge's own model with the evidence and the fact.
 func TestJudgeEntailment(t *testing.T) {
 	g := &fakeGen{answers: map[string]any{"You are grading": map[string]any{"entailed": true, "reason": "stated"}}}
-	b := NewModel(g, DefaultModelConfig())
+	b := newModel(g, defaultModelConfig())
 	f := &RawFact{Subject: "Acme", Predicate: "uses", Object: "Summit", Status: "asserted"}
 	ok, why, err := b.JudgeEntailment(context.Background(), f, "Acme uses Summit.")
 	if err != nil || !ok || why != "stated" {

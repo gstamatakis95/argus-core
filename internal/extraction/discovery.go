@@ -138,8 +138,8 @@ type predCanon struct {
 	flip bool
 }
 
-// NewDiscovery prepares a discovery, review may be nil (no rules, no review items).
-func NewDiscovery(docs Docs, reg *registry.Store, review knowledge.Review, be Backend, p Params) *Discovery {
+// newDiscovery prepares a discovery, review may be nil (no rules, no review items).
+func newDiscovery(docs Docs, reg *registry.Store, review knowledge.Review, be Backend, p Params) *Discovery {
 	return &Discovery{docs: docs, reg: reg, review: review, backend: be, p: p,
 		embedder: textutil.NewLabelEmbedder(1024)}
 }
@@ -252,10 +252,10 @@ func typeStatement(k string) bool {
 	return false
 }
 
-// CanonicalWording is the label of a predicate, chosen from its surface forms by a rule that does not depend on
+// canonicalWording is the label of a predicate, chosen from its surface forms by a rule that does not depend on
 // sampling noise: among the forms used at least half as often as the most frequent one, the shortest, then the
 // first in alphabetical order.
-func CanonicalWording(forms *counter[string]) string {
+func canonicalWording(forms *counter[string]) string {
 	top := 0.0
 	for _, k := range forms.keys {
 		top = max(top, forms.n[k])

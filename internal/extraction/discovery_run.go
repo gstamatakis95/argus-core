@@ -64,13 +64,13 @@ func SchemaViewOf(ctx context.Context, o *registry.Ontology, review knowledge.Re
 			v.Forbidden = append(v.Forbidden, s)
 		}
 	}
-	v.Examples = PickExamples(examples, 12)
+	v.Examples = pickExamples(examples, 12)
 	return v, nil
 }
 
-// PickExamples chooses which corrections go into the extraction prompt: round-robin over properties, the most
+// pickExamples chooses which corrections go into the extraction prompt: round-robin over properties, the most
 // corrected first, newest first within one, so a prompt of fixed size covers as many kinds of mistake as it can.
-func PickExamples(payloads []map[string]any, n int) []map[string]any {
+func pickExamples(payloads []map[string]any, n int) []map[string]any {
 	by := map[string][]map[string]any{}
 	for _, p := range payloads {
 		k := fmt.Sprint(firstSet(p, "property", "label"))
@@ -125,7 +125,7 @@ func (d *Discovery) Gather(ctx context.Context, be Backend, docIDs []string, o *
 		if err != nil {
 			return nil, err
 		}
-		Prefetch(ctx, d.docs, be, docIDs, view, false)
+		prefetch(ctx, d.docs, be, docIDs, view, false)
 		dxs = dxs[:0:0]
 		for _, id := range docIDs {
 			dx, err := ExtractDocument(ctx, d.docs, be, id, view)
@@ -255,15 +255,15 @@ func (d *Discovery) dropRejected(ctx context.Context, o *registry.Ontology, ops 
 	}
 	var out []proposed
 	for _, it := range ops {
-		if !rejected[OpSignature(it.op, preview)] {
+		if !rejected[opSignature(it.op, preview)] {
 			out = append(out, it)
 		}
 	}
 	return out, nil
 }
 
-// OpSignature is the label-based identity of a proposal, stable across runs (ids of new elements are not).
-func OpSignature(op registry.Op, o *registry.Ontology) string {
+// opSignature is the label-based identity of a proposal, stable across runs (ids of new elements are not).
+func opSignature(op registry.Op, o *registry.Ontology) string {
 	lab := func(x any) string { return sigLabel(o, x) }
 	str := func(k string) string { s, _ := op[k].(string); return s }
 	switch k := str("op"); k {

@@ -16,7 +16,7 @@ import (
 
 // heldDocs are documents that say when one is held, and that refuse to be held once for some.
 type heldDocs struct {
-	*MemDocs
+	*memDocs
 	held    atomic.Bool
 	refuses map[string]bool
 }
@@ -28,7 +28,7 @@ func (d *heldDocs) Hold(ctx context.Context, id, stamp string, write func(ctx co
 	}
 	d.held.Store(true)
 	defer d.held.Store(false)
-	return d.MemDocs.Hold(ctx, id, stamp, write)
+	return d.memDocs.Hold(ctx, id, stamp, write)
 }
 
 // watchedBackend is the rule backend that notes each question asked while a document is held.
@@ -75,7 +75,7 @@ func (b *watchedBackend) ClusterEntities(_ context.Context, names []string) ([][
 // before it is written. That one leaves nothing behind, not in the run either.
 func TestNoModelIsAskedWhileADocumentIsHeld(t *testing.T) {
 	w := newJobWorld(t)
-	docs := &heldDocs{MemDocs: NewMemDocs(), refuses: map[string]bool{"d0": true}}
+	docs := &heldDocs{memDocs: newMemDocs(), refuses: map[string]bool{"d0": true}}
 	be := &watchedBackend{Heuristic: NewHeuristic(), docs: docs}
 	ids := []string{"d0", "d1", "d2"}
 	for i, text := range []string{"Alice works for Northwind.", "Alice works for Northwind.",
@@ -85,7 +85,7 @@ func TestNoModelIsAskedWhileADocumentIsHeld(t *testing.T) {
 			DocMeta:  map[string]any{"date": "2026-05-01"},
 			Segments: []Segment{{End: rlen(text), Kind: "section"}}}})
 	}
-	stats, err := NewPopulation(docs, w.reg, w.k, be, DefaultPopParams()).Run(w.ctx, ids, "")
+	stats, err := newPopulation(docs, w.reg, w.k, be, DefaultPopParams()).Run(w.ctx, ids, "")
 	if err != nil {
 		t.Fatal(err)
 	}

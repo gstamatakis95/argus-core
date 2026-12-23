@@ -17,7 +17,7 @@ import (
 
 // bareName drops a leading article and a trailing type word of the entity's own class branch: "the Apex plan"
 // and "Nordics territory" name "Apex" and "Nordics".
-func (pp *Population) bareName(name, cls string) string {
+func (pp *population) bareName(name, cls string) string {
 	words := strings.Fields(name)
 	if len(words) > 1 {
 		switch strings.ToLower(words[0]) {
@@ -43,7 +43,7 @@ func (pp *Population) bareName(name, cls string) string {
 
 // resolve returns the entity a name of a class refers to and whether it was created. "" when the name names
 // no entity (a forbidden name, or an untyped name nobody knows).
-func (pp *Population) resolve(ctx context.Context, name, cls string) (string, bool, error) {
+func (pp *population) resolve(ctx context.Context, name, cls string) (string, bool, error) {
 	name = pp.bareName(name, cls)
 	k := NameKey(name)
 	if pp.noEntity[k] {
@@ -80,7 +80,7 @@ func (pp *Population) resolve(ctx context.Context, name, cls string) (string, bo
 }
 
 // forced is the entity a reviewer's must-link rule ties a name to, "" when there is none.
-func (pp *Population) forced(ctx context.Context, k string) (string, error) {
+func (pp *population) forced(ctx context.Context, k string) (string, error) {
 	id := pp.mustLink[k]
 	if id == "" {
 		return "", nil
@@ -90,7 +90,7 @@ func (pp *Population) forced(ctx context.Context, k string) (string, error) {
 }
 
 // add adds a new entity and indexes it.
-func (pp *Population) add(ctx context.Context, name, cls string) string {
+func (pp *population) add(ctx context.Context, name, cls string) string {
 	id := textutil.NewIDIn(ctx, knowledge.Entities.IDPrefix)
 	pp.later(func(ctx context.Context) error {
 		_, err := pp.k.AddEntity(ctx, knowledge.NewEntity{ID: id, ClassID: cls, Name: name, Origin: "agent"})
@@ -103,7 +103,7 @@ func (pp *Population) add(ctx context.Context, name, cls string) string {
 
 // candidates are the active entities with the name. A long name nobody has gets the near misses the backend
 // clusters with it.
-func (pp *Population) candidates(ctx context.Context, name, k string) ([]*pent, error) {
+func (pp *population) candidates(ctx context.Context, name, k string) ([]*pent, error) {
 	var cands []*pent
 	for _, e := range pp.entIx[k] {
 		if e.status == "active" {
@@ -117,7 +117,7 @@ func (pp *Population) candidates(ctx context.Context, name, k string) ([]*pent, 
 }
 
 // nearMisses are the entities one edit away from a name that the backend clusters with it.
-func (pp *Population) nearMisses(ctx context.Context, name, k string) ([]*pent, error) {
+func (pp *population) nearMisses(ctx context.Context, name, k string) ([]*pent, error) {
 	n := rlen(k)
 	var cands, near []*pent
 	for _, kk := range pp.entKeys {
@@ -156,7 +156,7 @@ func containsInt(xs []int, x int) bool {
 
 // join links a name to an entity: a more specific class retypes it (unless a person fixed its type) and a new
 // wording of its name becomes an alias.
-func (pp *Population) join(e *pent, name, k, cls string) {
+func (pp *population) join(e *pent, name, k, cls string) {
 	if cls != "" && cls != e.class && pp.o.IsA(cls, e.class) && !e.locked {
 		pp.retype(e, cls, "")
 	}
@@ -169,7 +169,7 @@ func (pp *Population) join(e *pent, name, k, cls string) {
 }
 
 // alias adds a wording to the names an entity has by now.
-func (pp *Population) alias(ctx context.Context, id, name string) error {
+func (pp *population) alias(ctx context.Context, id, name string) error {
 	r, err := pp.k.Store().Get(ctx, knowledge.Entities, id)
 	if err != nil || r == nil {
 		return err
@@ -184,7 +184,7 @@ func (pp *Population) alias(ctx context.Context, id, name string) error {
 }
 
 // retype gives an entity a more specific class and logs it, unless a person fixed its type by then.
-func (pp *Population) retype(e *pent, cls, why string) {
+func (pp *population) retype(e *pent, cls, why string) {
 	op := map[string]any{"op": "retype_entity", "id": e.id, "from": e.class, "to": cls}
 	if why != "" {
 		op["why"] = why
@@ -204,7 +204,7 @@ func (pp *Population) retype(e *pent, cls, why string) {
 }
 
 // typeConflict notes that one name was used with two unrelated classes: one thing, with a retype for review.
-func (pp *Population) typeConflict(ctx context.Context, id, name, current, cls string) error {
+func (pp *population) typeConflict(ctx context.Context, id, name, current, cls string) error {
 	items, err := pp.k.Review().Items(ctx, "retype")
 	if err != nil {
 		return err
@@ -225,7 +225,7 @@ func (pp *Population) typeConflict(ctx context.Context, id, name, current, cls s
 }
 
 // disjoint tells whether two classes, or any of their ancestors, are declared disjoint.
-func (pp *Population) disjoint(a, b string) bool {
+func (pp *population) disjoint(a, b string) bool {
 	ys := strset{b: true}
 	for _, x := range pp.o.Ancestors(b) {
 		ys[x] = true

@@ -15,18 +15,18 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
-// ReaderInput is what a reader is built from. Config holds what belongs to the run and not to the algorithm: the
+// readerInput is what a reader is built from. Config holds what belongs to the run and not to the algorithm: the
 // models the request chose, its budget and its id. Gen is nil when no model may be called.
-type ReaderInput struct {
+type readerInput struct {
 	Gen    llmgateway.Generator
-	Config ModelConfig
+	Config modelConfig
 }
 
-// Readers are the algorithms that read text.
-var Readers = algo.NewStage[ReaderInput, Backend]("reader", "heuristic")
+// readers are the algorithms that read text.
+var readers = algo.NewStage[readerInput, Backend]("reader", "heuristic")
 
-// ReaderParams are the parameters of the model reader.
-type ReaderParams struct {
+// readerParams are the parameters of the model reader.
+type readerParams struct {
 	Gleanings int  `json:"gleanings"`
 	Readings  int  `json:"readings"`
 	Workers   int  `json:"workers"`
@@ -71,31 +71,31 @@ var Populations = algo.NewStage[PopulationInput, Populator]("population", "mappi
 
 // init registers the algorithms of this package.
 func init() {
-	algo.Register(Readers, "heuristic", "Reads with patterns and word lists. Calls no model.", struct{}{},
-		func(ReaderInput, struct{}) (Backend, error) { return NewHeuristic(), nil })
-	d := DefaultModelConfig()
-	algo.Register(Readers, "model", "Reads with a language model, several times when readings is above 1.",
-		ReaderParams{Gleanings: d.Gleanings, Readings: d.Views, Workers: d.Workers, ValidTime: d.ValidTime}, newReader)
+	algo.Register(readers, "heuristic", "Reads with patterns and word lists. Calls no model.", struct{}{},
+		func(readerInput, struct{}) (Backend, error) { return NewHeuristic(), nil })
+	d := defaultModelConfig()
+	algo.Register(readers, "model", "Reads with a language model, several times when readings is above 1.",
+		readerParams{Gleanings: d.Gleanings, Readings: d.Views, Workers: d.Workers, ValidTime: d.ValidTime}, newReader)
 	algo.Register(Discoveries, "evidence", "Proposes a class or property once enough documents support it. With "+
 		"several readings the majority decides.", DefaultParams(),
 		func(in DiscoveryInput, p Params) (Discoverer, error) {
 			p.AutoApply = in.AutoApply
-			return NewDiscovery(in.Docs, in.Registry, in.Review, in.Reader, p), nil
+			return newDiscovery(in.Docs, in.Registry, in.Review, in.Reader, p), nil
 		})
 	algo.Register(Populations, "mapping", "Maps each fact to the closest class and property, scores it and keeps it "+
 		"as committed or pending.", DefaultPopParams(),
 		func(in PopulationInput, p PopParams) (Populator, error) {
 			p.HoldLowConfidence = in.HoldLowConfidence
-			return NewPopulation(in.Docs, in.Registry, in.Knowledge, in.Reader, p), nil
+			return newPopulation(in.Docs, in.Registry, in.Knowledge, in.Reader, p), nil
 		})
 }
 
 // newReader makes the model reader, or the heuristic one when no model may be called.
-func newReader(in ReaderInput, p ReaderParams) (Backend, error) {
+func newReader(in readerInput, p readerParams) (Backend, error) {
 	if in.Gen == nil {
 		return NewHeuristic(), nil
 	}
 	cfg := in.Config
 	cfg.Gleanings, cfg.Views, cfg.Workers, cfg.ValidTime = p.Gleanings, p.Readings, p.Workers, p.ValidTime
-	return NewModel(in.Gen, cfg), nil
+	return newModel(in.Gen, cfg), nil
 }

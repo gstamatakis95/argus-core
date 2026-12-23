@@ -84,7 +84,7 @@ func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, s
 		if raw.Failed {
 			out.Failed++
 		}
-		ex, dropped := Ground(ch.Text, raw)
+		ex, dropped := ground(ch.Text, raw)
 		out.Dropped += dropped
 		for _, m := range ex.Mentions {
 			m.Start, m.End = m.Start+ch.Start, m.End+ch.Start
@@ -96,11 +96,11 @@ func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, s
 		for _, f := range ex.Facts {
 			f.Start, f.End = f.Start+ch.Start, f.End+ch.Start
 			if transcript {
-				if sp := SpeakerAt(doc.Body, f.Start); sp != "" {
+				if sp := speakerAt(doc.Body, f.Start); sp != "" {
 					f.Speaker = sp
 				}
 			}
-			f.CitedContext = CiteContext(doc.Body, f, transcript)
+			f.CitedContext = citeContext(doc.Body, f, transcript)
 			k := factKey{f.Start, NameKey(f.Subject), f.Predicate, f.Object}
 			if f.Object == "" {
 				k.target = f.Value
@@ -118,16 +118,16 @@ func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, s
 	return out, nil
 }
 
-// EvidenceOf is the evidence span of a fact read from a document.
-func EvidenceOf(dx *DocExtraction, f *RawFact) knowledge.Span {
+// evidenceOf is the evidence span of a fact read from a document.
+func evidenceOf(dx *DocExtraction, f *RawFact) knowledge.Span {
 	return knowledge.Span{DocID: dx.DocID, Revision: dx.Revision, Start: f.Start, End: f.End, Quote: f.Quote,
 		Speaker: f.Speaker, Context: f.CitedContext}
 }
 
-// Prefetch warms a caching backend in parallel: every chunk's extraction and, optionally, every grounded fact's
+// prefetch warms a caching backend in parallel: every chunk's extraction and, optionally, every grounded fact's
 // verification. The sequential pipeline then reads the answers from the backend's cache, so results do not
 // depend on timing. A no-op for a backend with one worker or none (the heuristic one).
-func Prefetch(ctx context.Context, docs Docs, be Backend, docIDs []string, schema *SchemaView, verify bool) {
+func prefetch(ctx context.Context, docs Docs, be Backend, docIDs []string, schema *SchemaView, verify bool) {
 	n := workers(be)
 	if n <= 1 {
 		return
@@ -156,7 +156,7 @@ func Prefetch(ctx context.Context, docs Docs, be Backend, docIDs []string, schem
 		if err != nil {
 			return
 		}
-		ex, _ := Ground(jobs[i].ch.Text, raw)
+		ex, _ := ground(jobs[i].ch.Text, raw)
 		facts[i] = ex.Facts
 	})
 	if !verify {

@@ -27,7 +27,7 @@ type candidate struct {
 // reranker builds the reranker of a search: the one the algorithm settings name, else search.reranker, else the
 // recipe's. Parameters set without a name go to whichever runs, as far as it knows them. Without a model for the step,
 // the one that asks a model gives way to the standard one.
-func (s *Service) reranker(ctx context.Context, r Recipe) (rerank.Reranker, error) {
+func (s *Service) reranker(ctx context.Context, r recipe) (rerank.Reranker, error) {
 	in := core.Input{Service: s.o.Reranker}
 	if s.o.Gen != nil && kset.LLMOn(ctx, core.Step) {
 		in.Gen = s.o.Gen

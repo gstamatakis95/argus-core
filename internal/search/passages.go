@@ -24,8 +24,8 @@ func ofDocuments(kind string) bool {
 }
 
 // rankDocuments asks the document store for passages or documents of the time the search is about.
-func (b *Bound) rankDocuments(ctx context.Context, p *plan, q Query) (Ranked, error) {
-	out := Ranked{Lists: map[string][]string{}, Scores: map[string]map[string]float64{}, Docs: map[string]Doc{}}
+func (b *Bound) rankDocuments(ctx context.Context, p *plan, q query) (ranked, error) {
+	out := ranked{Lists: map[string][]string{}, Scores: map[string]map[string]float64{}, Docs: map[string]Doc{}}
 	r := b.P.X.Docs
 	if r.Store == nil {
 		return out, nil

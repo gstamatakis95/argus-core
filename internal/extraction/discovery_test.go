@@ -19,7 +19,7 @@ func TestHeuristicDiscoveryMatchesTheRecording(t *testing.T) {
 	fx, docs := loadFixture(t)
 	reg := openRegistry(t)
 	ctx := context.Background()
-	res, err := NewDiscovery(docs, reg, nil, NewHeuristic(), DefaultParams()).Run(ctx, fx.Train, "", "")
+	res, err := newDiscovery(docs, reg, nil, NewHeuristic(), DefaultParams()).Run(ctx, fx.Train, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestAnEditThatClashesWithAPlanGoesToReview(t *testing.T) {
 	rv := knowledge.NewMemReview()
 	ops := []proposed{{op: registry.Op{"op": "add_class", "id": "c2", "label": "patron"}, confidence: 0.9},
 		{op: registry.Op{"op": "add_class", "id": "c3", "label": "harbour"}, confidence: 0.9}}
-	res, err := NewDiscovery(nil, reg, rv, NewHeuristic(), p).propose(ctx, o, ops, nil, "", "agent")
+	res, err := newDiscovery(nil, reg, rv, NewHeuristic(), p).propose(ctx, o, ops, nil, "", "agent")
 	if err != nil || fmt.Sprint(res.Stats["applied"]) != "1" {
 		t.Fatalf("applied %v: %v", res, err)
 	}

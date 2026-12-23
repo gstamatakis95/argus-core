@@ -94,8 +94,8 @@ func sentenceAt(text string, pos, end int) string {
 	return s
 }
 
-// SpeakerAt is the speaker of the transcript turn that holds a position, read from the turn's own line.
-func SpeakerAt(body string, pos int) string {
+// speakerAt is the speaker of the transcript turn that holds a position, read from the turn's own line.
+func speakerAt(body string, pos int) string {
 	a, b := lineAt(body, pos)
 	line := sl(body, a, b)
 	if m := turnRx.match(line); m != nil && !strings.HasPrefix(line, "|") {
@@ -104,10 +104,10 @@ func SpeakerAt(body string, pos int) string {
 	return ""
 }
 
-// CiteContext lists the source lines that make a quote readable on its own, each copied verbatim: the header of
+// citeContext lists the source lines that make a quote readable on its own, each copied verbatim: the header of
 // the table a row belongs to, the speaker of the turn, and for each argument the quote does not name the nearest
 // sentence that names it.
-func CiteContext(body string, f *RawFact, transcript bool) string {
+func citeContext(body string, f *RawFact, transcript bool) string {
 	var lines []string
 	a, _ := lineAt(body, f.Start)
 	if sl(body, a, a+1) == "|" {
@@ -115,7 +115,7 @@ func CiteContext(body string, f *RawFact, transcript bool) string {
 			lines = append(lines, "table header: "+strings.TrimSpace(sl(body, pos, find(body, "\n", pos))))
 		}
 	} else if transcript {
-		if sp := SpeakerAt(body, f.Start); sp != "" && !strings.HasPrefix(f.Quote, sp+":") {
+		if sp := speakerAt(body, f.Start); sp != "" && !strings.HasPrefix(f.Quote, sp+":") {
 			lines = append(lines, "speaker: "+sp)
 		}
 	}
@@ -167,9 +167,9 @@ func EvidenceText(quote, context string) string {
 	return quote
 }
 
-// Ground keeps the facts whose quote occurs in the chunk and names their arguments, repairing spans whose offsets
+// ground keeps the facts whose quote occurs in the chunk and names their arguments, repairing spans whose offsets
 // are off, and the mentions found where they say. It returns what it kept and how many facts it dropped.
-func Ground(text string, ex *Extraction) (*Extraction, int) {
+func ground(text string, ex *Extraction) (*Extraction, int) {
 	out := &Extraction{Hints: ex.Hints}
 	dropped := 0
 	ntext := textutil.NormText(text)

@@ -35,7 +35,7 @@ func (pl planned) literalOf() any {
 }
 
 // label is a class's label, its id when unknown.
-func (pp *Population) label(id string) string {
+func (pp *population) label(id string) string {
 	if c, ok := pp.o.Classes[id]; ok {
 		return c.Label
 	}
@@ -64,7 +64,7 @@ func checkValue(p *registry.PropertyDef, lit any) (string, []string) {
 
 // narrow gives the fact's entities the class the property requires when they hold an ancestor of it (unless a
 // person fixed their type), so the fact is available instead of held, true when it did.
-func (pp *Population) narrow(p *registry.PropertyDef, sid, oid string) bool {
+func (pp *population) narrow(p *registry.PropertyDef, sid, oid string) bool {
 	pairs := [][2]string{{sid, p.Domain}}
 	if p.Kind == "object" {
 		pairs = append(pairs, [2]string{oid, p.Range})
@@ -82,7 +82,7 @@ func (pp *Population) narrow(p *registry.PropertyDef, sid, oid string) bool {
 }
 
 // classOf is the class population knows an entity by.
-func (pp *Population) classOf(id string) string {
+func (pp *population) classOf(id string) string {
 	if e := pp.ents[id]; e != nil {
 		return e.class
 	}
@@ -91,7 +91,7 @@ func (pp *Population) classOf(id string) string {
 
 // timeQualifier tells whether a date read as a date property's value only says when another fact held ("on
 // Scale since 12 April 2026"), a sentence with the property's own word ("expires on ...") states the value.
-func (pp *Population) timeQualifier(dx *DocExtraction, f *RawFact, p *registry.PropertyDef, lit, norm string) bool {
+func (pp *population) timeQualifier(dx *DocExtraction, f *RawFact, p *registry.PropertyDef, lit, norm string) bool {
 	h := knowledge.Resolve(f.Quote, dx.Date)
 	if !h.Found() {
 		return false
@@ -114,7 +114,7 @@ func (pp *Population) timeQualifier(dx *DocExtraction, f *RawFact, p *registry.P
 }
 
 // assert validates and scores one fact and lines it up to be written.
-func (pp *Population) assert(ctx context.Context, dx *DocExtraction, pl planned, sid, oid string,
+func (pp *population) assert(ctx context.Context, dx *DocExtraction, pl planned, sid, oid string,
 	typeInferred bool) error {
 	f, p := pl.f, pp.o.Properties[pl.pid]
 	if learned := pp.polarity[[2]string{wordingOf(f), pl.pid}]; learned != "" && learned != f.Status {
@@ -152,7 +152,7 @@ func relearned(f *RawFact, status string) *RawFact {
 
 // validate normalises the value, narrows the entities' types the property implies and lists what breaks the
 // schema.
-func (pp *Population) validate(pl planned, p *registry.PropertyDef, sid, oid string) (string, []string, bool) {
+func (pp *population) validate(pl planned, p *registry.PropertyDef, sid, oid string) (string, []string, bool) {
 	var violations []string
 	norm := ""
 	if p.Kind == "data" {
@@ -169,7 +169,7 @@ func (pp *Population) validate(pl planned, p *registry.PropertyDef, sid, oid str
 }
 
 // features are the signals the calibrator scores a new fact by.
-func (pp *Population) features(ctx context.Context, f *RawFact, how string, violations []string, typeInferred bool,
+func (pp *population) features(ctx context.Context, f *RawFact, how string, violations []string, typeInferred bool,
 	tinfo map[string]any) (map[string]any, error) {
 	verified, vconf, err := pp.be.Verify(ctx, f, f.Quote)
 	if err != nil {
@@ -190,7 +190,7 @@ func (pp *Population) features(ctx context.Context, f *RawFact, how string, viol
 }
 
 // score has the backend verify the fact, scores it and lines it up to be written.
-func (pp *Population) score(ctx context.Context, dx *DocExtraction, pl planned, f *RawFact, p *registry.PropertyDef,
+func (pp *population) score(ctx context.Context, dx *DocExtraction, pl planned, f *RawFact, p *registry.PropertyDef,
 	sid, oid string, violations []string, typeInferred bool) error {
 	vf, vt, tinfo := pp.validTime(dx, f, p)
 	feats, err := pp.features(ctx, f, pl.how, violations, typeInferred, tinfo)
@@ -206,7 +206,7 @@ func (pp *Population) score(ctx context.Context, dx *DocExtraction, pl planned, 
 	}
 	in := knowledge.FactIn{SubjectID: sid, PropertyID: pl.pid, ObjectID: oid, AssertionStatus: f.Status,
 		ValidFrom: vf, ValidTo: vt, Confidence: conf, Status: status, Speaker: f.Speaker, Origin: "agent",
-		Features: feats, RunID: pp.runID, Evidence: []knowledge.Span{EvidenceOf(dx, f)}}
+		Features: feats, RunID: pp.runID, Evidence: []knowledge.Span{evidenceOf(dx, f)}}
 	if p.Kind == "data" {
 		in.Value = pl.literalOf()
 	}
@@ -215,7 +215,7 @@ func (pp *Population) score(ctx context.Context, dx *DocExtraction, pl planned, 
 }
 
 // write sends the fact to the knowledge domain and books what happened to it.
-func (pp *Population) write(ctx context.Context, dx *DocExtraction, f *RawFact, in knowledge.FactIn) error {
+func (pp *population) write(ctx context.Context, dx *DocExtraction, f *RawFact, in knowledge.FactIn) error {
 	ws := knowledge.WriteStats{}
 	id, err := pp.k.WriteFact(ctx, in, ws)
 	if err != nil {
@@ -237,7 +237,7 @@ func (pp *Population) write(ctx context.Context, dx *DocExtraction, f *RawFact, 
 
 // supported books more support for a fact already there: its score is recomputed from its features, a flag a
 // confident fact no longer needs is lifted, and a waiting fact the support made live counts as committed.
-func (pp *Population) supported(ctx context.Context, id string, madeLive bool) error {
+func (pp *population) supported(ctx context.Context, id string, madeLive bool) error {
 	pp.inc("support_added", 1)
 	if madeLive {
 		pp.inc("committed", 1)
@@ -271,7 +271,7 @@ func (pp *Population) supported(ctx context.Context, id string, madeLive bool) e
 
 // booked opens the review items a new fact earns: a flag when its score is low, an audit sample when it went
 // live on its own.
-func (pp *Population) booked(ctx context.Context, dx *DocExtraction, f *RawFact, id string, conf float64) error {
+func (pp *population) booked(ctx context.Context, dx *DocExtraction, f *RawFact, id string, conf float64) error {
 	a, err := pp.k.Store().Get(ctx, knowledge.Assertions, id)
 	if err != nil || a == nil || store.Str(a, "status") != "committed" {
 		return err
@@ -307,7 +307,7 @@ func audited(id string, rate float64) bool {
 
 // validTime is a fact's valid interval and who read it. A fact whose sentence says that it no longer holds always ends,
 // also when the backend gave no date or only a start: on the day it stopped, else on the day of the source.
-func (pp *Population) validTime(dx *DocExtraction, f *RawFact, p *registry.PropertyDef) (string, string,
+func (pp *population) validTime(dx *DocExtraction, f *RawFact, p *registry.PropertyDef) (string, string,
 	map[string]any) {
 	vf, vt, info := pp.readTime(dx, f, p)
 	if !pp.p.Temporal || p.Range == "date" || f.Status != "asserted" || vt != "" {
@@ -339,7 +339,7 @@ func (pp *Population) validTime(dx *DocExtraction, f *RawFact, p *registry.Prope
 // never its valid time. A backend that reads time is believed both ways: when it gives an interval and when it says
 // the text gives none. The rules read the quote when the backend reads no time. Without either the fact holds from the
 // day of the source. The time source "rules" ignores the backend, and "both" also asks the rules when it found none.
-func (pp *Population) readTime(dx *DocExtraction, f *RawFact, p *registry.PropertyDef) (string, string,
+func (pp *population) readTime(dx *DocExtraction, f *RawFact, p *registry.PropertyDef) (string, string,
 	map[string]any) {
 	day := dx.Date
 	if !pp.p.Temporal || p.Range == "date" {
@@ -360,7 +360,7 @@ func (pp *Population) readTime(dx *DocExtraction, f *RawFact, p *registry.Proper
 }
 
 // rulesTime is the valid interval the rules read in the quote. A denial starts on the stated day.
-func (pp *Population) rulesTime(f *RawFact, day string) (string, string, map[string]any) {
+func (pp *population) rulesTime(f *RawFact, day string) (string, string, map[string]any) {
 	h := knowledge.ResolveFact(f.Quote, day, f.Statement())
 	if !h.Found() {
 		return day, "", nil
@@ -385,7 +385,7 @@ func (pp *Population) rulesTime(f *RawFact, day string) (string, string, map[str
 }
 
 // backendTime is the valid interval the backend read. A denial starts on the stated day and has no end of its own.
-func (pp *Population) backendTime(f *RawFact, day string) (string, string, map[string]any) {
+func (pp *population) backendTime(f *RawFact, day string) (string, string, map[string]any) {
 	pp.inc("time_from_backend", 1)
 	rule := "backend"
 	if f.ValidTo != "" && f.Status == "asserted" {

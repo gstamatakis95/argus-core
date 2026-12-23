@@ -13,11 +13,11 @@ import (
 // Doc is one projected document (ports/search).
 type Doc = port.Doc
 
-// Query is one ranking request against one kind (ports/search).
-type Query = port.Query
+// query is one ranking request against one kind (ports/search).
+type query = port.Query
 
-// Ranked is what an index returns (ports/search).
-type Ranked = port.Ranked
+// ranked is what an index returns (ports/search).
+type ranked = port.Ranked
 
 // Index stores and ranks documents (ports/search).
 type Index = port.Index

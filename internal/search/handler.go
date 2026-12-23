@@ -80,8 +80,8 @@ func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (context.Context
 	return ctx, b, err
 }
 
-// KindOf maps a kind as the API names it (entity, fact, term, passage, document, or the plural) to the index's.
-func KindOf(k string) string {
+// kindOf maps a kind as the API names it (entity, fact, term, passage, document, or the plural) to the index's.
+func kindOf(k string) string {
 	switch strings.ToLower(k) {
 	case "entity", "entities":
 		return "entities"
@@ -139,7 +139,7 @@ func (h *Handler) Search(ctx context.Context, r *connect.Request[searchv1.Search
 		req.VectorWeight = &w
 	}
 	for _, k := range m.GetKinds() {
-		req.Kinds = append(req.Kinds, KindOf(k))
+		req.Kinds = append(req.Kinds, kindOf(k))
 	}
 	out, err := b.Search(ctx, req)
 	if err != nil {

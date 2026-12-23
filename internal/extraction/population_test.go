@@ -1,4 +1,4 @@
-// Population against the first version: discovery over the training split, then population of the training
+// population against the first version: discovery over the training split, then population of the training
 // and the test split, compared by stats, facts and entities.
 
 package extraction
@@ -39,7 +39,7 @@ func TestHeuristicPopulationMatchesTheRecording(t *testing.T) {
 	reg := openRegistry(t)
 	ctx := context.Background()
 	review := knowledge.NewMemReview()
-	disc := NewDiscovery(docs, reg, review, NewHeuristic(), DefaultParams())
+	disc := newDiscovery(docs, reg, review, NewHeuristic(), DefaultParams())
 	if _, err := disc.Run(ctx, fx.Train, "", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestHeuristicPopulationMatchesTheRecording(t *testing.T) {
 		name string
 		ids  []string
 	}{{"train", fx.Train}, {"test", fx.Test}} {
-		got, err := NewPopulation(docs, reg, k, NewHeuristic(), DefaultPopParams()).Run(ctx, split.ids, "")
+		got, err := newPopulation(docs, reg, k, NewHeuristic(), DefaultPopParams()).Run(ctx, split.ids, "")
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -17,18 +17,18 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 )
 
-// Things is the table the contract works on.
-var Things = &db.Table{Name: "things", Key: "id", Index: []string{"name"}, Unique: [][]string{{"name", "n"}},
+// things is the table the contract works on.
+var things = &db.Table{Name: "things", Key: "id", Index: []string{"name"}, Unique: [][]string{{"name", "n"}},
 	Columns: []db.Column{{Name: "id"}, {Name: "name"}, {Name: "n", Type: db.Integer}, {Name: "x", Type: db.Real},
 		{Name: "ok", Type: db.Boolean}, {Name: "meta", Type: db.JSON}, {Name: "at", Type: db.Time},
 		{Name: "seen", Type: db.Stamp}, {Name: "since", Type: db.Moment}}}
 
-// Counted is a table the database numbers.
-var Counted = &db.Table{Name: "counted", Key: "seq", Serial: true, Columns: []db.Column{
+// counted is a table the database numbers.
+var counted = &db.Table{Name: "counted", Key: "seq", Serial: true, Columns: []db.Column{
 	{Name: "seq", Type: db.Integer}, {Name: "what"}}}
 
-// Shared is a table read across scopes.
-var Shared = &db.Table{Name: "shared", Global: true, Columns: []db.Column{{Name: "seen"}}}
+// shared is a table read across scopes.
+var shared = &db.Table{Name: "shared", Global: true, Columns: []db.Column{{Name: "seen"}}}
 
 // Migrations create the contract's tables, for adapters that need them.
 var Migrations = fstest.MapFS{"00001_contract.sql": {Data: []byte(`
@@ -74,7 +74,7 @@ func in(t *testing.T, d db.DB, fn func(ctx context.Context, tx db.Tx) error) {
 func seed(t *testing.T, d db.DB) {
 	t.Helper()
 	in(t, d, func(ctx context.Context, tx db.Tx) error {
-		_, err := tx.Insert(ctx, Things, Things.Names(), []db.Row{
+		_, err := tx.Insert(ctx, things, things.Names(), []db.Row{
 			{"id": "1", "name": "ant", "n": 3, "x": 1.5, "ok": true,
 				"meta": map[string]any{"k": []any{"v"}}, "at": when},
 			{"id": "2", "name": "bee", "n": 1, "x": 2, "ok": false, "meta": "text"},
@@ -88,7 +88,7 @@ func ids(t *testing.T, d db.DB, q db.Query) []string {
 	t.Helper()
 	var out []string
 	in(t, d, func(ctx context.Context, tx db.Tx) error {
-		rows, err := tx.Select(ctx, Things, q)
+		rows, err := tx.Select(ctx, things, q)
 		for _, r := range rows {
 			out = append(out, r["id"].(string))
 		}
@@ -104,7 +104,7 @@ func values(t *testing.T, d db.DB) {
 		"meta": map[string]any{"k": []any{"v"}}, "at": when, "seen": nil, "since": nil}
 	for range 2 {
 		in(t, d, func(ctx context.Context, tx db.Tx) error {
-			rows, err := tx.Select(ctx, Things, db.Query{Where: expr.Eq("id", "1")})
+			rows, err := tx.Select(ctx, things, db.Query{Where: expr.Eq("id", "1")})
 			if err != nil {
 				return err
 			}
@@ -116,7 +116,7 @@ func values(t *testing.T, d db.DB) {
 		})
 	}
 	in(t, d, func(ctx context.Context, tx db.Tx) error {
-		rows, err := tx.Select(ctx, Things, db.Query{Where: expr.Eq("id", "2"), Cols: []string{"meta", "x", "at"}})
+		rows, err := tx.Select(ctx, things, db.Query{Where: expr.Eq("id", "2"), Cols: []string{"meta", "x", "at"}})
 		if err == nil && !reflect.DeepEqual(rows[0], db.Row{"meta": "text", "x": 2.0, "at": nil}) {
 			t.Fatalf("read %#v", rows[0])
 		}
@@ -154,7 +154,7 @@ func filters(t *testing.T, d db.DB) {
 		}
 	}
 	in(t, d, func(ctx context.Context, tx db.Tx) error {
-		_, err := tx.Update(ctx, Things, expr.Eq("id", "3"), db.Row{"meta": map[string]any{"doc": "d1"}})
+		_, err := tx.Update(ctx, things, expr.Eq("id", "3"), db.Row{"meta": map[string]any{"doc": "d1"}})
 		return err
 	})
 	if got := ids(t, d, db.Query{Where: expr.InField("meta", "doc", "d1", "d2")}); !slices.Equal(got, []string{"3"}) {
@@ -169,7 +169,7 @@ func aggregates(t *testing.T, d db.DB) {
 	check := func(want []db.Group, by ...string) {
 		t.Helper()
 		in(t, d, func(ctx context.Context, tx db.Tx) error {
-			got, err := tx.Aggregate(ctx, Things, nil, by, aggs...)
+			got, err := tx.Aggregate(ctx, things, nil, by, aggs...)
 			slices.SortFunc(got, func(a, b db.Group) int { return int(b.Aggs[0].(int64) - a.Aggs[0].(int64)) })
 			if err == nil && !reflect.DeepEqual(got, want) {
 				t.Errorf("got %#v, want %#v", got, want)
@@ -188,18 +188,18 @@ func aggregates(t *testing.T, d db.DB) {
 func changes(t *testing.T, d db.DB) {
 	seed(t, d)
 	in(t, d, func(ctx context.Context, tx db.Tx) error {
-		rows, err := tx.Update(ctx, Things, expr.Eq("name", "bee"), db.Row{"name": "cat", "x": nil})
+		rows, err := tx.Update(ctx, things, expr.Eq("name", "bee"), db.Row{"name": "cat", "x": nil})
 		if err != nil || len(rows) != 1 || rows[0]["name"] != "cat" || rows[0]["x"] != nil || rows[0]["n"] != int64(1) {
 			t.Errorf("update gave %v %v", rows, err)
 		}
-		if n, err := tx.Set(ctx, Things, expr.Eq("name", "ant"), db.Row{"ok": true}); err != nil || n != 2 {
+		if n, err := tx.Set(ctx, things, expr.Eq("name", "ant"), db.Row{"ok": true}); err != nil || n != 2 {
 			t.Errorf("set changed %d rows, %v", n, err)
 		}
-		gone, err := tx.Delete(ctx, Things, expr.Eq("name", "cat"))
+		gone, err := tx.Delete(ctx, things, expr.Eq("name", "cat"))
 		if err != nil || !slices.Equal(gone, []string{"2"}) {
 			t.Errorf("deleted %v, %v", gone, err)
 		}
-		a, err := tx.Insert(ctx, Counted, []string{"what"}, []db.Row{{"what": "x"}, {"what": "y"}})
+		a, err := tx.Insert(ctx, counted, []string{"what"}, []db.Row{{"what": "x"}, {"what": "y"}})
 		if err != nil {
 			return err
 		}
@@ -218,7 +218,7 @@ func unique(t *testing.T, d db.DB) {
 	seed(t, d)
 	add := func(r db.Row) error {
 		return d.InTx(context.Background(), here, func(ctx context.Context, tx db.Tx) error {
-			_, err := tx.Insert(ctx, Things, []string{"id", "name", "n"}, []db.Row{r})
+			_, err := tx.Insert(ctx, things, []string{"id", "name", "n"}, []db.Row{r})
 			return err
 		})
 	}
@@ -234,7 +234,7 @@ func unique(t *testing.T, d db.DB) {
 		}
 	}
 	in(t, d, func(ctx context.Context, tx db.Tx) error {
-		n, err := tx.InsertNew(ctx, Things, []string{"id"}, []db.Row{{"id": "1"}, {"id": "7"}, {"id": "7"}})
+		n, err := tx.InsertNew(ctx, things, []string{"id"}, []db.Row{{"id": "1"}, {"id": "7"}, {"id": "7"}})
 		if n != 1 {
 			t.Errorf("InsertNew wrote %d rows, want 1", n)
 		}
@@ -246,13 +246,13 @@ func unique(t *testing.T, d db.DB) {
 func scopes(t *testing.T, d db.DB) {
 	seed(t, d)
 	err := d.InTx(context.Background(), there, func(ctx context.Context, tx db.Tx) error {
-		if rows, err := tx.Select(ctx, Things, db.Query{}); err != nil || len(rows) != 0 {
+		if rows, err := tx.Select(ctx, things, db.Query{}); err != nil || len(rows) != 0 {
 			t.Errorf("the other scope sees %v, %v", rows, err)
 		}
-		if n, err := tx.Set(ctx, Things, nil, db.Row{"name": "stolen"}); err != nil || n != 0 {
+		if n, err := tx.Set(ctx, things, nil, db.Row{"name": "stolen"}); err != nil || n != 0 {
 			t.Errorf("the other scope changed %d rows, %v", n, err)
 		}
-		_, err := tx.InsertNew(ctx, Shared, []string{"seen"}, []db.Row{{"seen": "b"}})
+		_, err := tx.InsertNew(ctx, shared, []string{"seen"}, []db.Row{{"seen": "b"}})
 		return err
 	})
 	if err != nil {
@@ -260,11 +260,11 @@ func scopes(t *testing.T, d db.DB) {
 	}
 	in(t, d, func(ctx context.Context, tx db.Tx) error {
 		for range 2 {
-			if _, err := tx.InsertNew(ctx, Shared, []string{"seen"}, []db.Row{{"seen": "a"}}); err != nil {
+			if _, err := tx.InsertNew(ctx, shared, []string{"seen"}, []db.Row{{"seen": "a"}}); err != nil {
 				return err
 			}
 		}
-		rows, err := tx.Select(ctx, Shared, db.Query{Order: []expr.Order{expr.Asc("tenant")}})
+		rows, err := tx.Select(ctx, shared, db.Query{Order: []expr.Order{expr.Asc("tenant")}})
 		if err == nil && (len(rows) != 2 || rows[0]["tenant"] != "a" || rows[1]["seen"] != "b") {
 			t.Errorf("global rows %v", rows)
 		}
@@ -275,20 +275,20 @@ func scopes(t *testing.T, d db.DB) {
 // carried checks that rows copied from another scope with their numbers keep them, and that new ones come after.
 func carried(t *testing.T, d db.DB) {
 	in(t, d, func(ctx context.Context, tx db.Tx) error {
-		_, err := tx.Insert(ctx, Counted, []string{"what"}, []db.Row{{"what": "a"}, {"what": "b"}, {"what": "c"}})
+		_, err := tx.Insert(ctx, counted, []string{"what"}, []db.Row{{"what": "a"}, {"what": "b"}, {"what": "c"}})
 		return err
 	})
 	var rows []db.Row
 	in(t, d, func(ctx context.Context, tx db.Tx) error {
 		var err error
-		rows, err = tx.Select(ctx, Counted, db.Query{Order: []expr.Order{expr.Asc("seq")}})
+		rows, err = tx.Select(ctx, counted, db.Query{Order: []expr.Order{expr.Asc("seq")}})
 		return err
 	})
 	err := d.InTx(context.Background(), there, func(ctx context.Context, tx db.Tx) error {
-		if n, err := tx.InsertNew(ctx, Counted, Counted.Names(), rows); err != nil || n != len(rows) {
+		if n, err := tx.InsertNew(ctx, counted, counted.Names(), rows); err != nil || n != len(rows) {
 			t.Errorf("copied %d of %d rows, %v", n, len(rows), err)
 		}
-		got, err := tx.Insert(ctx, Counted, []string{"what"}, []db.Row{{"what": "d"}})
+		got, err := tx.Insert(ctx, counted, []string{"what"}, []db.Row{{"what": "d"}})
 		if err == nil && got[0]["seq"].(int64) <= rows[len(rows)-1]["seq"].(int64) {
 			t.Errorf("a new row is numbered %v, before the copied %v", got[0]["seq"], rows[len(rows)-1]["seq"])
 		}
@@ -304,13 +304,13 @@ func rollback(t *testing.T, d db.DB) {
 	seed(t, d)
 	boom := errors.New("boom")
 	err := d.InTx(context.Background(), here, func(ctx context.Context, tx db.Tx) error {
-		if _, err := tx.Delete(ctx, Things, expr.Eq("id", "1")); err != nil {
+		if _, err := tx.Delete(ctx, things, expr.Eq("id", "1")); err != nil {
 			return err
 		}
-		if _, err := tx.Set(ctx, Things, expr.Eq("id", "2"), db.Row{"name": "x"}); err != nil {
+		if _, err := tx.Set(ctx, things, expr.Eq("id", "2"), db.Row{"name": "x"}); err != nil {
 			return err
 		}
-		if _, err := tx.Insert(ctx, Things, []string{"id"}, []db.Row{{"id": "9"}}); err != nil {
+		if _, err := tx.Insert(ctx, things, []string{"id"}, []db.Row{{"id": "9"}}); err != nil {
 			return err
 		}
 		return boom
@@ -331,14 +331,14 @@ func nested(t *testing.T, d db.DB) {
 	boom := errors.New("boom")
 	err := d.InTx(context.Background(), here, func(ctx context.Context, _ db.Tx) error {
 		inner := d.InTx(ctx, here, func(ctx context.Context, tx db.Tx) error {
-			_, err := tx.Insert(ctx, Things, []string{"id"}, []db.Row{{"id": "1"}})
+			_, err := tx.Insert(ctx, things, []string{"id"}, []db.Row{{"id": "1"}})
 			return err
 		})
 		if inner != nil {
 			return inner
 		}
 		return d.InTx(ctx, here, func(ctx context.Context, tx db.Tx) error {
-			if rows, err := tx.Select(ctx, Things, db.Query{}); err != nil || len(rows) != 1 {
+			if rows, err := tx.Select(ctx, things, db.Query{}); err != nil || len(rows) != 1 {
 				t.Errorf("a joined transaction sees %v, %v", rows, err)
 			}
 			return boom
@@ -354,10 +354,10 @@ func nested(t *testing.T, d db.DB) {
 func broken(t *testing.T, d db.DB) {
 	seed(t, d)
 	err := d.InTx(context.Background(), here, func(ctx context.Context, tx db.Tx) error {
-		if _, err := tx.Insert(ctx, Things, []string{"id"}, []db.Row{{"id": "8"}, {"id": "1"}}); err == nil {
+		if _, err := tx.Insert(ctx, things, []string{"id"}, []db.Row{{"id": "8"}, {"id": "1"}}); err == nil {
 			t.Error("a taken key was written")
 		}
-		if _, err := tx.Select(ctx, Things, db.Query{}); err == nil {
+		if _, err := tx.Select(ctx, things, db.Query{}); err == nil {
 			t.Error("a broken transaction still reads")
 		}
 		return nil
@@ -377,7 +377,7 @@ func broken(t *testing.T, d db.DB) {
 func exact(t *testing.T, d db.DB) {
 	const big = int64(1) << 53
 	in(t, d, func(ctx context.Context, tx db.Tx) error {
-		_, err := tx.Insert(ctx, Things, []string{"id", "n", "at"}, []db.Row{{"id": "1", "n": big, "at": when},
+		_, err := tx.Insert(ctx, things, []string{"id", "n", "at"}, []db.Row{{"id": "1", "n": big, "at": when},
 			{"id": "2", "n": big + 1, "at": when.Add(700 * time.Nanosecond)}})
 		return err
 	})
@@ -398,12 +398,12 @@ func locks(t *testing.T, d db.DB) {
 				if err := tx.Lock(ctx, "count", false); err != nil {
 					return err
 				}
-				got, err := tx.Aggregate(ctx, Things, nil, nil, db.Agg{Fn: "count"})
+				got, err := tx.Aggregate(ctx, things, nil, nil, db.Agg{Fn: "count"})
 				if err != nil {
 					return err
 				}
 				id := expr.Format(got[0].Aggs[0])
-				_, err = tx.Insert(ctx, Things, []string{"id"}, []db.Row{{"id": id}})
+				_, err = tx.Insert(ctx, things, []string{"id"}, []db.Row{{"id": id}})
 				return err
 			})
 			if err != nil {
@@ -443,7 +443,7 @@ func locksWithin(t *testing.T, d db.DB) {
 				t.Errorf("a free lock was not taken: %v, %v", ok, err)
 			}
 		}
-		_, err := tx.Insert(ctx, Things, []string{"id"}, []db.Row{{"id": "after"}})
+		_, err := tx.Insert(ctx, things, []string{"id"}, []db.Row{{"id": "after"}})
 		return err
 	})
 	if got := ids(t, d, db.Query{}); !slices.Equal(got, []string{"after"}) {
@@ -454,7 +454,7 @@ func locksWithin(t *testing.T, d db.DB) {
 // times checks that times travel as text in one form, to the microsecond, and compare as times.
 func times(t *testing.T, d db.DB) {
 	in(t, d, func(ctx context.Context, tx db.Tx) error {
-		_, err := tx.Insert(ctx, Things, []string{"id", "seen", "since"}, []db.Row{
+		_, err := tx.Insert(ctx, things, []string{"id", "seen", "since"}, []db.Row{
 			{"id": "1", "seen": "2026-05-01T10:00:00.000001+00:00", "since": "2026-05-01"},
 			{"id": "2", "seen": "2026-05-01T12:00:00.000002+02:00", "since": "2026-05-01T00:00:00Z"},
 			{"id": "3", "seen": "2026-05-01", "since": "2026-05-01T08:00:00.5Z"},
@@ -462,7 +462,7 @@ func times(t *testing.T, d db.DB) {
 		return err
 	})
 	in(t, d, func(ctx context.Context, tx db.Tx) error {
-		rows, err := tx.Select(ctx, Things, db.Query{Order: []expr.Order{expr.Asc("id")}})
+		rows, err := tx.Select(ctx, things, db.Query{Order: []expr.Order{expr.Asc("id")}})
 		if err != nil {
 			return err
 		}
@@ -473,7 +473,7 @@ func times(t *testing.T, d db.DB) {
 				t.Errorf("row %d holds %v and %v, want %v", i, rows[i]["seen"], rows[i]["since"], want)
 			}
 		}
-		got, err := tx.Aggregate(ctx, Things, nil, nil, db.Agg{Fn: "max", Col: "seen"}, db.Agg{Fn: "max", Col: "since"})
+		got, err := tx.Aggregate(ctx, things, nil, nil, db.Agg{Fn: "max", Col: "seen"}, db.Agg{Fn: "max", Col: "since"})
 		if err == nil && (got[0].Aggs[0] != "2026-05-01T10:00:00.000002+00:00" ||
 			got[0].Aggs[1] != "2026-05-01T08:00:00.500000+00:00") {
 			t.Errorf("latest %v", got[0].Aggs)
@@ -496,7 +496,7 @@ func times(t *testing.T, d db.DB) {
 		}
 	}
 	err := d.InTx(context.Background(), here, func(ctx context.Context, tx db.Tx) error {
-		_, err := tx.Insert(ctx, Things, []string{"id", "seen"}, []db.Row{{"id": "5", "seen": "soon"}})
+		_, err := tx.Insert(ctx, things, []string{"id", "seen"}, []db.Row{{"id": "5", "seen": "soon"}})
 		return err
 	})
 	if err == nil {

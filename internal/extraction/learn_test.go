@@ -276,7 +276,7 @@ func TestTheDateOfADocumentReachesTheReader(t *testing.T) {
 		if err != nil || len(chunks) == 0 {
 			t.Fatalf("%v %v", chunks, err)
 		}
-		if got := NewModel(nil, DefaultModelConfig()).Prepare(l.ctx, chunks)["date"]; got != "2026-05-01" {
+		if got := newModel(nil, defaultModelConfig()).Prepare(l.ctx, chunks)["date"]; got != "2026-05-01" {
 			t.Errorf("the reader is told %q", got)
 		}
 	})

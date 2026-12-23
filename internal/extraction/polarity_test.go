@@ -70,11 +70,11 @@ func (w *jobWorld) readWith(be Backend, text, day string, p PopParams) []store.R
 	w.t.Helper()
 	w.n++
 	id := fmt.Sprintf("d%d", w.n)
-	docs := NewMemDocs()
+	docs := newMemDocs()
 	docs.Put(&Document{ID: id, SourceType: "page", Body: text, Date: day, Revision: 1}, []Chunk{{ID: id + "-0",
 		DocID: id, End: rlen(text), Text: text, SourceType: "page", DocMeta: map[string]any{"date": day},
 		Segments: []Segment{{End: rlen(text), Kind: "section"}}}})
-	if _, err := NewPopulation(docs, w.reg, w.k, be, p).Run(w.ctx, []string{id}, ""); err != nil {
+	if _, err := newPopulation(docs, w.reg, w.k, be, p).Run(w.ctx, []string{id}, ""); err != nil {
 		w.t.Fatal(err)
 	}
 	evs, err := w.k.Store().Rows(w.ctx, knowledge.Evidence, store.Query{Where: expr.Eq("doc_id", id)})
@@ -101,13 +101,13 @@ func current(facts []store.Row) bool {
 
 // answers is a model that reads one fact between a person and a company out of any text.
 func answers(quote string, kw map[string]any) *Model {
-	cfg := DefaultModelConfig()
+	cfg := defaultModelConfig()
 	cfg.Gleanings, cfg.Workers = 0, 1
 	f := map[string]any{"subject": "Alice", "subject_type": "person", "predicate": "works for", "object": "Acme",
 		"object_type": "company", "value": "", "datatype": "", "status": "asserted", "quote": quote, "speaker": "",
 		"confidence": 0.95, "valid_from": "", "valid_to": "", "time_phrase": ""}
 	maps.Copy(f, kw)
-	return NewModel(answerFunc(func(req *gatewayv1.GenerateRequest) (map[string]any, string, error) {
+	return newModel(answerFunc(func(req *gatewayv1.GenerateRequest) (map[string]any, string, error) {
 		if req.GetContext().GetStep() == "extract" {
 			return map[string]any{"mentions": []any{}, "facts": []any{f}, "hints": []any{}}, "end_turn", nil
 		}
@@ -304,7 +304,7 @@ func TestAnEndTaughtAsAssertedStillEnds(t *testing.T) {
 func TestAWaiterAsksAgainWhenTheFirstRequestFailed(t *testing.T) {
 	var mu sync.Mutex
 	calls, asked, fail := 0, make(chan struct{}), make(chan struct{})
-	b := NewModel(answerFunc(func(*gatewayv1.GenerateRequest) (map[string]any, string, error) {
+	b := newModel(answerFunc(func(*gatewayv1.GenerateRequest) (map[string]any, string, error) {
 		mu.Lock()
 		calls++
 		first := calls == 1
@@ -315,7 +315,7 @@ func TestAWaiterAsksAgainWhenTheFirstRequestFailed(t *testing.T) {
 			return nil, "", context.DeadlineExceeded
 		}
 		return map[string]any{"verdict": "same", "confidence": 1.0}, "end_turn", nil
-	}), DefaultModelConfig())
+	}), defaultModelConfig())
 	ask := func() (string, error) {
 		v, _, err := b.SameConcept(context.Background(), ConceptCard{Label: "client"}, ConceptCard{Label: "customer"})
 		return v, err

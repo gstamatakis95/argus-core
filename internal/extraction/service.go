@@ -142,7 +142,7 @@ func (s *Service) Backend(ctx context.Context, p *RunParams, runID string) (Back
 	}
 	st := kset.Effective(ctx)
 	ex := st.GetExtraction()
-	in := ReaderInput{Config: ModelConfig{Models: p.Models, BudgetUSD: st.GetLlm().GetBudgetUsd(), RunID: runID}}
+	in := readerInput{Config: modelConfig{Models: p.Models, BudgetUSD: st.GetLlm().GetBudgetUsd(), RunID: runID}}
 	if p.BudgetUSD > 0 {
 		in.Config.BudgetUSD = p.BudgetUSD
 	}
@@ -151,13 +151,13 @@ func (s *Service) Backend(ctx context.Context, p *RunParams, runID string) (Back
 	}
 	under := map[string]any{"gleanings": ex.GetGleanings(), "readings": ex.GetReadings(),
 		"read_valid_time": ex.GetReadValidTime() || p.ReadValidTime}
-	spec := readerSpec(kset.Algorithm(ctx, Readers.Name()), ex.GetBackend(), p.Backend)
+	spec := readerSpec(kset.Algorithm(ctx, readers.Name()), ex.GetBackend(), p.Backend)
 	if p.Readings > 0 {
 		under["readings"] = p.Readings
 		spec.Params = maps.Clone(spec.Params)
 		delete(spec.Params, "readings")
 	}
-	return Readers.Build(in, spec, under)
+	return readers.Build(in, spec, under)
 }
 
 // readerSpec picks the reader: the run's word wins, then the algorithm settings, then the backend setting. The

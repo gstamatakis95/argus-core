@@ -175,7 +175,7 @@ func (s *Service) Preview(ctx context.Context, r *connect.Request[extractionv1.P
 	}
 	docs, id := b.docs, m.GetDocumentId()
 	if m.GetText() != "" {
-		mem := NewMemDocs()
+		mem := newMemDocs()
 		id = "preview"
 		mem.Put(&Document{ID: id, Title: "preview", SourceType: "page", Body: m.GetText(), Revision: 1},
 			[]Chunk{{ID: "preview-0", DocID: id, End: rlen(m.GetText()), Text: m.GetText(), SourceType: "page"}})

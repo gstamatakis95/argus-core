@@ -15,7 +15,7 @@ func TestExamplesAreSpreadOverProperties(t *testing.T) {
 	}
 	payloads = append(payloads, map[string]any{"property": "b", "quote": "b0"},
 		map[string]any{"property": "c", "quote": "c0"})
-	picked := PickExamples(payloads, 6)
+	picked := pickExamples(payloads, 6)
 	props := map[any]bool{}
 	for _, p := range picked {
 		props[p["property"]] = true

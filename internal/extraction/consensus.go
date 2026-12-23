@@ -747,7 +747,7 @@ func (d *Discovery) consensus(ctx context.Context, docIDs []string, o *registry.
 	subs := make([]*Discovery, k)
 	all := make([][]*DocExtraction, k)
 	for i := range k {
-		s := NewDiscovery(d.docs, d.reg, d.review, vw.ForView(i), d.p)
+		s := newDiscovery(d.docs, d.reg, d.review, vw.ForView(i), d.p)
 		s.embedder, s.rules = d.embedder, d.rules
 		subs[i] = s
 		dxs, err := d.Gather(ctx, s.backend, docIDs, o)
