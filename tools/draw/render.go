@@ -89,7 +89,7 @@ const (
 )
 
 // rules is the style sheet every diagram shares.
-const rules = `.sheet{fill:var(--sheet)}.area{fill:var(--area)}
+const rules = `.sheet{fill:var(--sheet)}.area{fill:var(--area);stroke:var(--edge)}
 .box.plain{fill:var(--plain);stroke:var(--edge)}.box.quiet{fill:none;stroke:var(--edge);stroke-dasharray:4 4}
 .box.source{fill:var(--source)}
 .box.agent{fill:var(--agent)}.box.store{fill:var(--store)}

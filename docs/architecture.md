@@ -11,6 +11,13 @@ Argus core is one Go binary and one database, normally Postgres. Inside, it is a
 
 The lowest part keeps the documents and knows nothing of facts. [Two layers](layers.md) shows why, and how to put another document store there.
 
+## What is stored
+
+<picture><source media="(max-width: 1199px)" srcset="diagrams/records-phone.svg">
+<img src="diagrams/records.svg" alt="A fact joins two entities, fits a property of the ontology, and points at a quote in a passage of a document"></picture>
+
+Every one of these records keeps all its earlier versions, each with the time it was true in the world and the time Argus knew it. See [Time](time.md).
+
 ## Core as a library
 
 `argus serve` is a thin wrapper. The package `server` is the real thing, and your own service can use it the same way.

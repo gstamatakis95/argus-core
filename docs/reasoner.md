@@ -9,6 +9,9 @@ It works with rules only. No model is called, every yes comes with its proof, an
 
 ## What you can ask
 
+<picture><source media="(max-width: 1199px)" srcset="diagrams/three-replies-phone.svg">
+<img src="diagrams/three-replies.svg" alt="Yes comes with a proof, no with the reason why it cannot be, and not known with what would make it a yes"></picture>
+
 | Question | Call |
 | --- | --- |
 | Is A a kind of B? | `IsA` |

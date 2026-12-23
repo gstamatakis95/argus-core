@@ -3,7 +3,7 @@
 <style>
 :root{--sheet:#f7f9f8;--area:#e7ecea;--ink:#13262c;--ink2:#4c5f64;--plain:#fff;--edge:#c6d0cc;--source:#f4e7c8;--agent:#dfe3f8;--store:#d3ebdd;--people:#f6dbe1;--mark:#f8dc7c;--source-s:#a16400;--agent-s:#2a3fcb;--store-s:#17734d;--people-s:#b02a4c}
 @media (prefers-color-scheme:dark){:root{--sheet:#142329;--area:#0e191c;--ink:#e3ebe8;--ink2:#a3b4b3;--plain:#22363d;--edge:#3a525a;--source:#44370f;--agent:#28367a;--store:#17452f;--people:#54213a;--mark:#806a14;--source-s:#e2ad4a;--agent-s:#93a5ff;--store-s:#62c99d;--people-s:#f08aa2}}
-.sheet{fill:var(--sheet)}.area{fill:var(--area)}
+.sheet{fill:var(--sheet)}.area{fill:var(--area);stroke:var(--edge)}
 .box.plain{fill:var(--plain);stroke:var(--edge)}.box.quiet{fill:none;stroke:var(--edge);stroke-dasharray:4 4}
 .box.source{fill:var(--source)}
 .box.agent{fill:var(--agent)}.box.store{fill:var(--store)}

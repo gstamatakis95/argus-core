@@ -40,6 +40,9 @@ The narrowest one wins, field by field. A request that sets only the effort keep
 
 ## How the cap holds
 
+<picture><source media="(max-width: 1199px)" srcset="diagrams/budget-phone.svg">
+<img src="diagrams/budget.svg" alt="Of a cap of 10 dollars, 6 are spent and 2 set aside. A call of at most 1 dollar is made, one of 3 waits, one of 5 is refused."></picture>
+
 | When a call starts | What happens |
 | --- | --- |
 | It fits next to what was spent and what is set aside | Its share is set aside, and the call is made. |

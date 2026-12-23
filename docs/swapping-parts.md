@@ -33,6 +33,9 @@ Everything is gone when the process ends.
 | Who may call | `access.Authenticator` and `access.Authorizer`. The `Subject` of a person is their name on the team, which decides [whose alerts](review.md#alerts) they reach | | `server.Options` |
 | Telemetry | `telemetry.Sink` | | `ARGUS_TELEMETRY` |
 
+<picture><source media="(max-width: 1199px)" srcset="diagrams/same-tests-phone.svg">
+<img src="diagrams/same-tests.svg" alt="The version in memory, the one on a server and yours all have to pass the same tests"></picture>
+
 The database, search and queue checks are ready-made test suites. Run one against your version: when it passes, the rest of Argus works on it.
 
 ## Good to know

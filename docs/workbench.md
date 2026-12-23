@@ -6,6 +6,9 @@ The workbench is the web UI. Everything on it is live data, and every fix goes t
 
 ## The screens
 
+<picture><source media="(max-width: 1199px)" srcset="diagrams/screens-phone.svg">
+<img src="diagrams/screens.svg" alt="The screens in four groups: look around, ask, correct, work together"></picture>
+
 | Screen | What it is for |
 | --- | --- |
 | Overview | Counts, what needs a look, running the agents |

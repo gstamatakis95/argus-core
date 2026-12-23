@@ -166,3 +166,116 @@ func standardsPhone(p *phone) {
 	p.Box(draw.People, "A person accepts, changes or rules out each suggestion")
 	p.Say(draw.Small, "Only accepted matches are exported.")
 }
+
+// doors are the ways into Argus: who comes, through what, and what for.
+var doors = [][3]string{
+	{"A person", "The workbench", "look, ask, correct"},
+	{"Your agent", "MCP", "ask, and suggest facts"},
+	{"Your program", "REST and gRPC", "add files, read facts, follow changes"},
+	{"An exact question", "SPARQL", "at any day, now or in the past"},
+	{"Another system", "Exports", "OWL, SHACL, JSON Schema, LinkML"},
+}
+
+// waysIn shows who reaches Argus through what. All of them see the same live data.
+func waysIn() *canvas {
+	c := draw.New(960, 440, "Five ways into the same live data")
+	for i, d := range doors {
+		y := 30 + float64(i)*66
+		tone := draw.Plain
+		if i == 0 {
+			tone = draw.People
+		}
+		if i == 1 {
+			tone = draw.Agent
+		}
+		a := c.Box(30, y, 220, 54, tone, d[0])
+		b := c.Box(320, y, 220, 54, draw.Plain, d[1])
+		c.Across("", a.Right(0), b.X)
+		c.Text(566, y+32, draw.Body, d[2])
+	}
+	c.Box(30, 366, 900, 46, draw.Store, "The same facts with the same history, whichever way you come in")
+	return c
+}
+
+// waysInPhone is waysIn for a phone.
+func waysInPhone(p *phone) {
+	for _, d := range doors {
+		p.Card(draw.Plain, d[0], [2]string{"comes through", d[1]}, [2]string{"to", d[2]})
+	}
+	p.Down("")
+	p.Box(draw.Store, "The same facts with the same history, whichever way you come in")
+}
+
+// screenGroups sorts the screens of the workbench by what a person wants to do.
+var screenGroups = []struct {
+	want    string
+	tone    draw.Tone
+	screens [][2]string
+}{
+	{"Look around", draw.Store, [][2]string{
+		{"Overview", "counts, what is open"}, {"Ontology, Glossary", "the kinds and links"},
+		{"Entities, Facts", "every single thing"}, {"Graph", "the facts as a picture"},
+		{"Sources", "the texts, marked"}}},
+	{"Ask", draw.Agent, [][2]string{
+		{"Ask", "in plain words"}, {"Reasoner", "with a proof"}, {"Timeline", "the graph on a day"},
+		{"Time", "between two days"}, {"Answer tests", "your own questions"}}},
+	{"Correct", draw.People, [][2]string{
+		{"Review", "what to check next"}, {"Proposals", "changes to talk over"}, {"Guidance", "what was learned"},
+		{"Standards", "public vocabularies"}, {"History", "every version, undo"}}},
+	{"Work together", draw.Plain, [][2]string{
+		{"Inbox, Discussions", "what waits for you"}, {"Alerts", "what changed"}, {"Automations", "rules that act"},
+		{"Team", "who may do what"}, {"Quality, Learning", "how far you are"}}},
+}
+
+// screens is the map of the workbench.
+func screens() *canvas {
+	c := draw.New(960, 526, "The screens of the workbench, by what you want to do")
+	for i, g := range screenGroups {
+		x := 30 + float64(i)*228
+		c.Area(x, 30, 216, 466, g.want)
+		for j, s := range g.screens {
+			c.Box(x+10, 70+float64(j)*84, 196, 76, g.tone, s[0], s[1])
+		}
+	}
+	return c
+}
+
+// screensPhone is screens for a phone.
+func screensPhone(p *phone) {
+	for _, g := range screenGroups {
+		p.Area(g.want, func() { p.Card(g.tone, "", g.screens...) })
+	}
+}
+
+// replies are the three answers of the reasoner to a yes or no question.
+var replies = []struct {
+	tone              draw.Tone
+	name, when, proof string
+}{
+	{draw.Store, "Yes", "It follows from what is on record.", "with the proof, step by step"},
+	{draw.Plain, "No", "It would contradict what is on record.", "with the reason why it cannot be"},
+	{draw.Quiet, "Not known", "Neither follows. Something is missing.", "with what would make it a yes"},
+}
+
+// threeReplies shows that something missing is never a no.
+func threeReplies() *canvas {
+	c := draw.New(960, 300, "The reasoner answers yes, no or not known")
+	q := c.Box(30, 111, 220, 78, draw.Plain, "“Is a piston part of a vehicle?”")
+	for i, r := range replies {
+		y := 30 + float64(i)*84
+		b := c.Box(330, y, 340, 72, r.tone, r.name, r.when)
+		c.Arrow("", q.Right(0), pt{X: 290, Y: 150}, pt{X: 290, Y: y + 36}, b.Left(0))
+		c.Text(694, y+41, draw.Small, r.proof)
+	}
+	return c
+}
+
+// threeRepliesPhone is threeReplies for a phone.
+func threeRepliesPhone(p *phone) {
+	p.Box(draw.Plain, "“Is a piston part of a vehicle?”")
+	p.Branch(func() {
+		for _, r := range replies {
+			p.Box(r.tone, r.name, r.when, "It comes "+r.proof+".")
+		}
+	})
+}

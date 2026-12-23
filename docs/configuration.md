@@ -2,6 +2,11 @@
 
 Every setting is an environment variable, `ARGUS_<NAME>`. A test in `internal/kit/config` fails when the code reads one that is not listed here. The platform's own settings are listed in [argus-platform](https://github.com/gstamatakis95/argus-platform/blob/main/docs/configuration.md). Nothing here holds a secret in the repository: credentials come from the environment. The `ONTOSVC_*` spelling of the Python version is no longer read.
 
+<picture><source media="(max-width: 1199px)" srcset="diagrams/settings-phone.svg">
+<img src="diagrams/settings.svg" alt="Request, namespace, tenant, deployment, built in. The highest layer that sets a value wins."></picture>
+
+The variables on this page are the layer called deployment. [Settings](architecture.md#settings) explains the others.
+
 ## Core
 
 | Variable | Default | What it does |
