@@ -52,12 +52,19 @@ func (g *API) summary(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	found, err := g.discovery(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	waiting := pickAll(page(sets, 0, 5), "id", "status", "kind", "author", "version_after", "rationale", "created_at")
+	for i := range waiting {
+		waiting[i]["method"] = methodOf(sets[i])
+	}
 	mode, _ := review.Mode(c.ctx)
 	return map[string]any{"ontology_version": w.o.VersionString(), "backend": backendName(c.ctx),
-		"counts": m["counts"], "review": m["review"], "open_items": open.dict(), "suggestions": suggested,
-		"changesets_to_review": pickAll(page(sets, 0, 5), "id", "status", "kind", "author", "version_after",
-			"rationale", "created_at"),
-		"review_mode": modeName(mode), "recent": recent["items"],
+		"discovery": found, "counts": m["counts"], "review": m["review"], "open_items": open.dict(),
+		"suggestions":          suggested,
+		"changesets_to_review": waiting, "review_mode": modeName(mode), "recent": recent["items"],
 		"runs": pickAll(runs, "id", "kind", "status", "started_at", "finished_at")}, nil
 }
 

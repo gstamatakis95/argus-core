@@ -112,8 +112,10 @@ func sigLabel(o *registry.Ontology, x any) string {
 	return textutil.NormLabel(fmt.Sprint(x))
 }
 
-// proposal is what a discovery hands over to be recorded: who made it, over how many documents, and its figures.
+// proposal is what a discovery hands over to be recorded: the algorithm and the author that made it, over how many
+// documents, and its figures.
 type proposal struct {
+	algorithm     string
 	documents     int
 	runID, author string
 	stats         map[string]any
@@ -149,8 +151,8 @@ func (p *proposer) propose(ctx context.Context, o *registry.Ontology, ops []prop
 	if err := p.askAbout(ctx, "lock_conflict", locks); err != nil {
 		return nil, err
 	}
-	stats := map[string]any{"documents": by.documents, "ops": len(good), "lock_conflicts": len(locks),
-		"invalid": len(invalid)}
+	stats := map[string]any{"algorithm": by.algorithm, "documents": by.documents, "ops": len(good),
+		"lock_conflicts": len(locks), "invalid": len(invalid)}
 	maps.Copy(stats, by.stats)
 	if len(good) == 0 {
 		return &Result{Stats: stats}, nil

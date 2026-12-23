@@ -110,8 +110,8 @@ func (p *profiler) Run(ctx context.Context, docIDs []string, runID, author strin
 	}
 	stats := p.stats()
 	stats["second_reading"] = added
-	return p.proposer().propose(ctx, o, p.Ops(ctx, o), proposal{documents: len(docIDs), runID: runID, author: author,
-		stats: stats})
+	return p.proposer().propose(ctx, o, p.Ops(ctx, o), proposal{algorithm: "profile", documents: len(docIDs),
+		runID: runID, author: author, stats: stats})
 }
 
 // build makes the classes, their hierarchy and the properties from what was read.

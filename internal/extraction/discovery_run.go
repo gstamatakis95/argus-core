@@ -205,8 +205,8 @@ func (d *Discovery) Run(ctx context.Context, docIDs []string, runID, author stri
 	if d.err != nil {
 		return nil, d.err
 	}
-	return d.proposer().propose(ctx, o, d.Ops(ctx, o), proposal{documents: len(docIDs), runID: runID, author: author,
-		stats: d.stats()})
+	return d.proposer().propose(ctx, o, d.Ops(ctx, o), proposal{algorithm: "evidence", documents: len(docIDs),
+		runID: runID, author: author, stats: d.stats()})
 }
 
 // proposer is what records this discovery's proposals.
