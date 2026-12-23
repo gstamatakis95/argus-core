@@ -1,4 +1,5 @@
-// The drawings of docs/algorithms.md: the nine steps with what can fill them, and what an algorithm may do.
+// The drawings of docs/algorithms.md: the nine steps with what can fill them, what an algorithm may do, and how the
+// profile discovery works.
 
 package main
 
@@ -7,7 +8,7 @@ import "github.com/gstamatakis95/argus-core/tools/draw"
 // algorithmRows are the steps, the question each answers, and its algorithms.
 var algorithmRows = [][4]string{
 	{"reader", "What does this text say?", "heuristic", "model"},
-	{"discovery", "Which kinds and links are there?", "evidence", ""},
+	{"discovery", "Which kinds and links are there?", "evidence", "profile"},
 	{"population", "Which facts fit the ontology?", "mapping", ""},
 	{"resolution", "Are these two the same thing?", "weighted", ""},
 	{"contradiction", "Does this end an older fact?", "rules", "model"},
@@ -83,5 +84,74 @@ func algorithmDecidesPhone(p *phone) {
 		p.Pair(draw.Plain, []string{"Save it", "with its history"}, []string{"Ask a person", "when it is unsure"})
 		p.Pair(draw.Plain, []string{"Respect people", "what they fixed stays"},
 			[]string{"Undo", "any change, any time"})
+	})
+}
+
+// profileSteps are the steps of the profile discovery, each with what it does.
+var profileSteps = [][2]string{
+	{"Read once", "things, their types and what they do"},
+	{"Count", "which relations each word takes part in"},
+	{"Group", "words that do the same are one class"},
+	{"Connect", "one relation for each pair of kinds"},
+	{"Read again", "with the draft ontology in hand"},
+	{"Propose", "shared checks, then saved for review"},
+}
+
+// profileSides are what two words that mean the same and one that does not take part in.
+var profileSides = [][2]string{
+	{"client", "subscribes to a plan, reports a defect"},
+	{"customer", "subscribes to a plan, reports a defect"},
+	{"reseller", "sells a plan, operates a store"},
+}
+
+// profileDiagram lines up the steps, with the way back from the second reading, over an example of the grouping.
+func profileDiagram() *canvas {
+	c := draw.New(960, 470, "Profile reads twice and decides from counts in between")
+	for i, s := range profileSteps {
+		tone := draw.Agent
+		if i == len(profileSteps)-1 {
+			tone = draw.Store
+		}
+		b := c.Box(24+float64(i)*155, 40, 135, 112, tone, s[0], s[1])
+		if i < len(profileSteps)-1 {
+			c.Across("", b.Right(0), b.X+155)
+		}
+	}
+	c.Arrow("what it adds goes through the counts again", pt{X: 711, Y: 152}, pt{X: 711, Y: 204}, pt{X: 246, Y: 204},
+		pt{X: 246, Y: 152})
+	c.Area(24, 244, 912, 200, "Grouping, by example")
+	for i, s := range profileSides {
+		c.Box(44, 284+float64(i)*50, 150, 40, draw.Source, s[0])
+		c.Text(214, 309+float64(i)*50, draw.Small, s[1])
+	}
+	c.Box(640, 284, 276, 90, draw.Store, "One class", "client, also called customer")
+	c.Box(640, 384, 276, 40, draw.Store, "A class of its own: reseller")
+	c.Across("", pt{X: 480, Y: 329}, 640)
+	c.Across("", pt{X: 480, Y: 404}, 640)
+	return c
+}
+
+// profileDiagramPhone is profileDiagram for a phone.
+func profileDiagramPhone(p *phone) {
+	for i, s := range profileSteps {
+		tone := draw.Agent
+		if i == len(profileSteps)-1 {
+			tone = draw.Store
+		}
+		p.Box(tone, s[0], s[1])
+		if s[0] == "Read again" {
+			p.Say(draw.Small, "what it adds goes through the counts again")
+		}
+		if i < len(profileSteps)-1 {
+			p.Down("")
+		}
+	}
+	p.Area("Grouping, by example", func() {
+		for _, s := range profileSides {
+			p.Box(draw.Source, s[0], s[1])
+		}
+		p.Down("")
+		p.Box(draw.Store, "One class", "client, also called customer")
+		p.Box(draw.Store, "A class of its own: reseller")
 	})
 }

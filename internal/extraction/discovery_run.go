@@ -1,20 +1,16 @@
 // Running discovery: the schema view the extractor reads with, the extraction passes, one complete reading (or a
-// consensus of several), and the proposal: ops validated on a copy of the ontology, recorded as a change set in
-// the registry and, with auto-apply, applied at once.
+// consensus of several), and the ops handed over to be recorded.
 
 package extraction
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -209,11 +205,22 @@ func (d *Discovery) Run(ctx context.Context, docIDs []string, runID, author stri
 	if d.err != nil {
 		return nil, d.err
 	}
-	ops := d.Ops(ctx, o)
-	if ops, err = d.dropRejected(ctx, o, ops); err != nil {
-		return nil, err
+	return d.proposer().propose(ctx, o, d.Ops(ctx, o), proposal{documents: len(docIDs), runID: runID, author: author,
+		stats: d.stats()})
+}
+
+// proposer is what records this discovery's proposals.
+func (d *Discovery) proposer() *proposer {
+	return &proposer{reg: d.reg, review: d.review, autoApply: d.p.AutoApply}
+}
+
+// stats are the figures of the reading.
+func (d *Discovery) stats() map[string]any {
+	out := map[string]any{"dropped_ungrounded": d.dropped(), "facts_seen": d.factsSeen(), "backend": d.backend.Name()}
+	if d.report != nil {
+		out["consensus"] = d.report
 	}
-	return d.propose(ctx, o, ops, docIDs, runID, author)
+	return out
 }
 
 // read is one complete reading: consolidate the vocabulary, then cluster classes and properties.
@@ -224,140 +231,6 @@ func (d *Discovery) read(ctx context.Context, dxs []*DocExtraction, o *registry.
 	d.classes(ctx, o)
 	d.hierarchy(ctx)
 	d.properties(ctx, o)
-}
-
-// proposed is one op with what backs it.
-type proposed struct {
-	op         registry.Op
-	confidence float64
-	support    int
-	evidence   []evRow
-	err        string
-}
-
-// dropRejected leaves out what a reviewer already rejected.
-func (d *Discovery) dropRejected(ctx context.Context, o *registry.Ontology, ops []proposed) ([]proposed, error) {
-	if d.review == nil {
-		return ops, nil
-	}
-	rs, err := d.review.ActiveRules(ctx, "rejected_op")
-	if err != nil || len(rs) == 0 {
-		return ops, err
-	}
-	rejected := strset{}
-	for _, r := range rs {
-		s, _ := r.Payload["signature"].(string)
-		rejected[s] = true
-	}
-	preview := o.Copy()
-	for _, it := range ops {
-		_, _ = preview.Apply(store.Normalize(it.op).(map[string]any), "seed")
-	}
-	var out []proposed
-	for _, it := range ops {
-		if !rejected[opSignature(it.op, preview)] {
-			out = append(out, it)
-		}
-	}
-	return out, nil
-}
-
-// opSignature is the label-based identity of a proposal, stable across runs (ids of new elements are not).
-func opSignature(op registry.Op, o *registry.Ontology) string {
-	lab := func(x any) string { return sigLabel(o, x) }
-	str := func(k string) string { s, _ := op[k].(string); return s }
-	switch k := str("op"); k {
-	case "add_class":
-		return "add_class|" + textutil.NormLabel(str("label"))
-	case "add_property":
-		kind := str("kind")
-		if kind == "" {
-			kind = "object"
-		}
-		return "add_property|" + kind + "|" + textutil.NormLabel(str("label")) + "|" + lab(op["domain"])
-	case "add_alias":
-		return "add_alias|" + lab(op["target"]) + "|" + textutil.NormLabel(strings.TrimLeft(str("alias"), "~"))
-	case "set_parent":
-		return "set_parent|" + lab(op["target"]) + "|" + lab(op["parent"])
-	case "set_disjoint":
-		ab := []string{lab(op["a"]), lab(op["b"])}
-		sort.Strings(ab)
-		return "set_disjoint|" + strings.Join(ab, "|")
-	default:
-		var parts []string
-		for _, f := range []string{"target", "source", "property"} {
-			if v, ok := op[f]; ok && v != nil && v != "" {
-				parts = append(parts, lab(v))
-			}
-		}
-		return k + "|" + strings.Join(parts, "|")
-	}
-}
-
-// sigLabel is the normalised label of the element an op field names, or of the field's own text.
-func sigLabel(o *registry.Ontology, x any) string {
-	s, _ := x.(string)
-	if el := o.Get(s); el != nil && s != "" {
-		if c, ok := el.(*registry.ClassDef); ok {
-			return textutil.NormLabel(c.Label)
-		}
-		if p, ok := el.(*registry.PropertyDef); ok {
-			return textutil.NormLabel(p.Label)
-		}
-	}
-	if x == nil {
-		return ""
-	}
-	return textutil.NormLabel(fmt.Sprint(x))
-}
-
-// propose validates the ops on a copy, records the change set and applies it when auto-apply is on.
-func (d *Discovery) propose(ctx context.Context, o *registry.Ontology, ops []proposed, docIDs []string,
-	runID, author string) (*Result, error) {
-	sim := o.Copy()
-	var good, locks, invalid []proposed
-	for _, it := range ops {
-		op := store.Normalize(it.op).(map[string]any)
-		_, err := sim.Apply(op, "agent")
-		var oe *registry.OpError
-		switch {
-		case err == nil:
-			good = append(good, proposed{op: op, confidence: it.confidence, support: it.support,
-				evidence: it.evidence})
-		case errors.As(err, &oe) && oe.Code == "locked":
-			it.err = err.Error()
-			locks = append(locks, it)
-		case errors.As(err, &oe):
-			it.err = err.Error()
-			invalid = append(invalid, it)
-		default:
-			return nil, err
-		}
-	}
-	if err := d.askAbout(ctx, "lock_conflict", locks); err != nil {
-		return nil, err
-	}
-	stats := map[string]any{"documents": len(docIDs), "ops": len(good), "lock_conflicts": len(locks),
-		"invalid": len(invalid), "dropped_ungrounded": d.dropped(), "facts_seen": d.factsSeen(),
-		"backend": d.backend.Name()}
-	if d.report != nil {
-		stats["consensus"] = d.report
-	}
-	if len(good) == 0 {
-		return &Result{Stats: stats}, nil
-	}
-	cs, err := d.record(ctx, o, good, len(docIDs), runID, author, stats)
-	if err != nil {
-		return nil, err
-	}
-	if d.p.AutoApply {
-		applied, version, err := d.apply(ctx, cs, good, author)
-		if err != nil {
-			return nil, err
-		}
-		stats["applied"], stats["version"] = applied, version
-	}
-	return &Result{ChangesetID: cs, Stats: stats}, nil
 }
 
 // dropped counts the facts the grounding filter dropped.
@@ -376,95 +249,4 @@ func (d *Discovery) factsSeen() int {
 		n += len(dx.Facts)
 	}
 	return n
-}
-
-// askAbout opens a review item for each refused op: a lock_conflict would change what a person locked, and a
-// planned_conflict clashes with a change planned for a later day.
-func (d *Discovery) askAbout(ctx context.Context, kind string, refused []proposed) error {
-	if d.review == nil {
-		return nil
-	}
-	for _, lc := range refused {
-		target, _ := lc.op["target"].(string)
-		it := knowledge.Item{Kind: kind, TargetID: target, Status: "open", Priority: 0.9,
-			Confidence: lc.confidence, Payload: map[string]any{"op": lc.op, "error": lc.err}}
-		if _, err := d.review.AddItem(ctx, it); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// record writes the proposed change set and its ops.
-func (d *Discovery) record(ctx context.Context, o *registry.Ontology, good []proposed, nDocs int, runID,
-	author string, stats map[string]any) (string, error) {
-	st := d.reg.St
-	cs, err := st.Insert(ctx, registry.ChangeSets, store.Row{"status": "proposed", "kind": "discovery",
-		"author": author, "base_version": o.VersionString(), "rationale": fmt.Sprintf("Discovery over %d documents",
-			nDocs), "run_id": nullable(runID), "stats": stats})
-	if err != nil {
-		return "", err
-	}
-	rows := make([]store.Row, len(good))
-	for i, it := range good {
-		ev := make([]any, len(it.evidence))
-		for j, e := range it.evidence {
-			ev[j] = e
-		}
-		rows[i] = store.Row{"changeset_id": cs, "idx": i, "op": it.op, "status": "proposed",
-			"confidence": basic.Round(it.confidence, 3), "support": it.support, "evidence": ev}
-	}
-	return cs, st.InsertMany(ctx, registry.ChangeOps, rows)
-}
-
-// apply applies a proposed agent change set at once. Its ops stay applied until a person looks at them.
-func (d *Discovery) apply(ctx context.Context, cs string, good []proposed, author string) (int, string, error) {
-	st := d.reg.St
-	ops := make([]registry.Op, len(good))
-	for i, it := range good {
-		ops[i] = it.op
-	}
-	applied, failed, version, err := d.reg.ApplyOps(ctx, ops, "agent", author, cs)
-	if err != nil {
-		return 0, "", err
-	}
-	bad := map[int]string{}
-	var clashes []proposed
-	for _, f := range failed {
-		bad[f.Index] = f.Err
-		if f.Code == "planned" {
-			c := good[f.Index]
-			c.err = f.Err
-			clashes = append(clashes, c)
-		}
-	}
-	if err := d.askAbout(ctx, "planned_conflict", clashes); err != nil {
-		return 0, "", err
-	}
-	for i := range good {
-		vals := store.Row{"status": "applied", "note": nil}
-		if msg, ok := bad[i]; ok {
-			vals = store.Row{"status": "skipped", "note": msg}
-		}
-		where := expr.And(expr.Eq("changeset_id", cs), expr.Eq("idx", i))
-		if _, err := st.Update(ctx, registry.ChangeOps, where, "", vals); err != nil {
-			return 0, "", err
-		}
-	}
-	vals := store.Row{"status": "rejected", "decided_at": store.Now(), "version_after": nil}
-	if len(applied) > 0 {
-		vals = store.Row{"status": "applied", "decided_at": store.Now(), "version_after": version}
-	}
-	if _, err := st.Update(ctx, registry.ChangeSets, expr.Eq("id", cs), "", vals); err != nil {
-		return 0, "", err
-	}
-	return len(applied), version, nil
-}
-
-// nullable maps the empty string to nil.
-func nullable(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
 }

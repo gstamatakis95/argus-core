@@ -14,6 +14,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
+	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
 // expected is the recorded output on the fixtures (testdata/expected.json).
@@ -292,5 +293,47 @@ func TestAProposalVotesOnce(t *testing.T) {
 func TestNoNetwork(t *testing.T) {
 	if _, err := Fetch(context.Background(), "missing/file.json", "https://example.invalid/x", false); err == nil {
 		t.Fatal("a missing file should need a download")
+	}
+}
+
+// TestSCOPESettlesTypes gives an argument with an open type the one another relation of the text gives it.
+func TestSCOPESettlesTypes(t *testing.T) {
+	docs, err := loadSCOPE(context.Background(), "instructIE_en", "dev", -1, 13)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range docs {
+		docs[i].settle()
+		if h := docs[i].Relations[0].Head; h.Type != "architectural structure" {
+			t.Errorf("%s is a %s", h.Text, h.Type)
+		}
+	}
+	gold := scopeGold(docs)
+	if len(gold) != 3 || !gold[scopeEdge{"organization", scopePred("located in"), "geographic region"}] {
+		t.Fatalf("gold %v", gold)
+	}
+}
+
+// TestSCOPEScoring counts a relation of the wrong type and one split over two words against precision, and words that
+// are kept apart against recall.
+func TestSCOPEScoring(t *testing.T) {
+	o := registry.New()
+	for _, op := range []registry.Op{
+		{"op": "add_class", "id": "a", "label": "person"}, {"op": "add_class", "id": "b", "label": "individual"},
+		{"op": "add_class", "id": "c", "label": "place", "aliases": []any{"location"}},
+		{"op": "add_property", "id": "p", "kind": "object", "label": "live in", "domain": "a", "range": "c"},
+		{"op": "add_property", "id": "q", "kind": "object", "label": "live in", "domain": "b", "range": "c"},
+		{"op": "add_property", "id": "r", "kind": "object", "label": "kill", "domain": "c", "range": "a"},
+	} {
+		if _, err := o.Apply(op, "seed"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	types := map[string]string{"person": "peop", "individual": "peop", "place": "loc", "location": "loc"}
+	gold := map[scopeEdge]bool{{"peop", scopePred("Live_In"), "loc"}: true, {"peop", scopePred("Kill"), "peop"}: true}
+	s := ScoreSCOPE(o, gold, types)
+	rel, words := s["relations"].(M), s["words"].(M)
+	if rel["p"] != 0.3333 || rel["r"] != 0.5 || words["p"] != 1.0 || words["r"] != 0.5 {
+		t.Fatalf("relations %v, words %v", rel, words)
 	}
 }

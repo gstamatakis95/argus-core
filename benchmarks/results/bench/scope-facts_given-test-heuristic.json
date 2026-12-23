@@ -1,0 +1,114 @@
+{
+ "backend": "heuristic-v1",
+ "benchmark": "scope",
+ "code": "1974f37ebf64",
+ "failures": [],
+ "headline": {
+  "GIDS_f1": 1,
+  "GIDS_facts_fit": 1,
+  "conll04_f1": 1,
+  "conll04_facts_fit": 1,
+  "facts_fit": 0.9227,
+  "instructIE_en_f1": 0.8871,
+  "instructIE_en_facts_fit": 0.7681,
+  "relation_f1": 0.9624
+ },
+ "license": "Apache 2.0 (benchmark), its sources state none: research use only",
+ "scores": {
+  "GIDS": {
+   "facts_fit": 1,
+   "gold": 4,
+   "missed": null,
+   "relations": {
+    "f1": 1,
+    "n_gold": 4,
+    "n_pred": 4,
+    "p": 1,
+    "r": 1,
+    "tp": 4
+   },
+   "texts": 400,
+   "words": {
+    "f1": 0,
+    "n_gold": 0,
+    "n_pred": 0,
+    "p": 0,
+    "r": 0,
+    "tp": 0
+   },
+   "wrong": null
+  },
+  "conll04": {
+   "facts_fit": 1,
+   "gold": 5,
+   "missed": null,
+   "relations": {
+    "f1": 1,
+    "n_gold": 5,
+    "n_pred": 5,
+    "p": 1,
+    "r": 1,
+    "tp": 5
+   },
+   "texts": 269,
+   "words": {
+    "f1": 0,
+    "n_gold": 0,
+    "n_pred": 0,
+    "p": 0,
+    "r": 0,
+    "tp": 0
+   },
+   "wrong": null
+  },
+  "instructIE_en": {
+   "facts_fit": 0.7681,
+   "gold": 69,
+   "missed": [
+    "architectural structure | alternativ nam | architectural structure",
+    "astronomical object type | alternativ nam | astronomical object type",
+    "event | alternativ nam | event",
+    "geographic region | alternativ nam | geographic region",
+    "geographic region | locat in | geographic region",
+    "human | alternativ nam | human",
+    "medicine | alternativ nam | medicine",
+    "organism | alternativ nam | organism",
+    "organization | locat in | geographic region",
+    "product | alternativ nam | product",
+    "product | screenwriter | organization",
+    "transport | alternativ nam | transport",
+    "transport | locat in | geographic region",
+    "transport | pas | geographic region"
+   ],
+   "relations": {
+    "f1": 0.8871,
+    "n_gold": 69,
+    "n_pred": 55,
+    "p": 1,
+    "r": 0.7971,
+    "tp": 55
+   },
+   "texts": 386,
+   "words": {
+    "f1": 0,
+    "n_gold": 0,
+    "n_pred": 0,
+    "p": 0,
+    "r": 0,
+    "tp": 0
+   },
+   "wrong": null
+  }
+ },
+ "seconds": 0.6,
+ "seed": 13,
+ "setting": "facts_given",
+ "split": "test",
+ "usage": {
+  "cache_hits": 0,
+  "calls": 0,
+  "cost_usd": 0,
+  "input_tokens": 0,
+  "output_tokens": 0
+ }
+}

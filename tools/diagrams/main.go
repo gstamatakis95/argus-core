@@ -49,6 +49,7 @@ var book = draw.Book{
 	"planned-change":     {Wide: plannedChange, Phone: plannedChangePhone},
 	"algorithm-steps":    {Wide: algorithmSteps, Phone: algorithmStepsPhone},
 	"algorithm-decides":  {Wide: algorithmDecides, Phone: algorithmDecidesPhone},
+	"profile":            {Wide: profileDiagram, Phone: profileDiagramPhone},
 	"layers":             {Wide: layers, Phone: layersPhone},
 	"new-document":       {Wide: newDocument, Phone: newDocumentPhone},
 	"bench-loop":         {Wide: benchLoop, Phone: benchLoopPhone},

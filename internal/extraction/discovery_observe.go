@@ -120,22 +120,29 @@ func (d *Discovery) observeTypes(dx *DocExtraction, subjects strset) {
 	}
 }
 
+// objectOf is the key of the thing a fact relates its subject to, and whether there is one. An object that nothing else
+// says anything about is a value, and a value that has a type elsewhere is a thing.
+func objectOf(f *RawFact, typed, subjects strset) (string, bool) {
+	if f.HasObject {
+		k := NameKey(f.Object)
+		return k, typed[k] || subjects[k]
+	}
+	if k := NameKey(f.Value); f.Datatype == "" && typed[k] {
+		return k, true
+	}
+	return "", false
+}
+
 // observeFact records one fact under its predicate key, as a relation or an attribute.
 func (d *Discovery) observeFact(dx *DocExtraction, f *RawFact, typed, subjects strset) {
 	sk := NameKey(f.Subject)
-	isRel := f.HasObject
-	ok := ""
-	if isRel {
-		ok = NameKey(f.Object)
-	}
-	if isRel && !typed[ok] && !subjects[ok] {
-		isRel = false
-	} else if !isRel && f.Datatype == "" && typed[NameKey(f.Value)] {
-		isRel, ok = true, NameKey(f.Value)
-	}
+	ok, isRel := objectOf(f, typed, subjects)
 	key := d.pkey(f)
 	if key == "" {
 		return
+	}
+	if isRel {
+		key = d.splitKey(key, pair{sk, ok})
 	}
 	asserted := f.Status == "asserted"
 	var o *predObs
