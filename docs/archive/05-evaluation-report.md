@@ -152,12 +152,6 @@ Facts the judge still rejects:
 - `['Ironclad Freight', 'uses', 'Custom Roles', 'negated']` from "Um, we have not enabled Custom Roles.": The quote says "we" have not enabled Custom Roles, but the evidence does not establish that "we" is Ironclad Freight. The earlier sentence refers to Ironclad Freight in the third person and does not state the speaker's affiliation, so the subject of the negated fact is not supported.
 - `['Juniper Labs', 'uses', 'Auto Triage', 'negated']` from "We have not enabled the capability Auto Triage.": The quote says "We" have not enabled Auto Triage, but "We" refers to the speaker Luca Karimi's group. Luca refers to Juniper Labs in the third person ("From what I can see, Juniper Labs relies on..."), so the evidence does not establish that "We" is Juniper Labs. The negated use of Auto Triage cannot be attributed to Juniper Labs.
 
-### Spend
-
-Every live call of the project, including the smoke test, the baseline runs, tuning, the final runs and the public benchmark work of [07-public-benchmarks.md](07-public-benchmarks.md) and the stability work of [09-consensus-discovery.md](09-consensus-discovery.md), cost **$96.33** in total (66,572 calls, responses are cached, so re-runs of unchanged steps are free). The hard cap was $100.
-
-![Spend by model](../img/eval-claude-spend.png)
-
 ## saas_support, test split, claude:anthropic:claude-haiku-5-5+claude-opus-5-5
 
 Pins: gold `synthetic-saas_support-seed7-v2`, pipeline `ccl-0.1.0`, embedder `hash-ngram-v1-1024`, alignment θ=0.5 α=0.5, commit threshold 0.75, seed 13, 45 train and 16 evaluation documents, runtime 1600.0 s, model spend $0.52.

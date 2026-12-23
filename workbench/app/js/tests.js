@@ -103,7 +103,7 @@ function RunDialog({ dataset, runs, onClose }) {
     <label>Compare with<select class="field" name="baseline" value=${f.baseline} onChange=${e => set({ ...f, baseline: e.target.value })}><option value="">No earlier run</option>${past.map(r => html`<option value=${r.id}>${r.namespace}, ${when(r.startedAt)}</option>`)}</select></label>
     ${model ? html`<label class="tick"><input type="checkbox" name="grade" checked=${f.grade} onChange=${e => set({ ...f, grade: e.target.checked })}/> Let a model grade the expected answers</label>
       <label class="tick"><input type="checkbox" name="useModel" checked=${f.useModel} onChange=${e => set({ ...f, useModel: e.target.checked })}/> Let a model word the answers of argus</label>
-      <label>Spend at most, in dollars<input class="field" type="number" name="budget" min="0.01" max="100" step="0.01" value=${f.budget} onInput=${e => set({ ...f, budget: e.target.value })}/></label>`
+      <label>Spend at most, in dollars<input class="field" type="number" name="budget" min="0.01" step="0.01" value=${f.budget} onInput=${e => set({ ...f, budget: e.target.value })}/></label>`
       : html`<p class="small dim">No model is set up, so this run is free. Expected facts, queries and “should not know” are checked. Expected answers stay not graded.</p>`}
     <div class="row"><span class="grow"></span><button type="button" class="btn" onClick=${onClose}>Cancel</button><button class="btn primary" disabled=${ask.loading && !ask.data}>Start the run</button></div></form><//>`;
 }

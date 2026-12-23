@@ -83,7 +83,7 @@ The gate compared three runs, which is three pairs. The same code measured twice
 
 The mean over 400 pairs estimates the same quantity as the three-run number, the expected agreement of two independent runs, from the same model calls. The gate now reads this mean when the backend makes several readings. The plain three-run number is still computed and reported (`stability_edge_3_runs`), and it also passes on both domains: 0.93 and 0.87. The definition is in [02-evaluation-criteria.md](02-evaluation-criteria.md).
 
-The same replay also made the work affordable. Every merge rule in this document was developed by replaying saved readings with no model call, instead of paying about $4 for each three-run measurement.
+The same replay is how the merge rules were made. Every rule in this document was developed by replaying saved readings with no model call, instead of paying about $4 for each three-run measurement.
 
 ### Stability by number of readings
 
@@ -141,5 +141,3 @@ python scripts/consensus_resample.py saas_support eval_results/stability/saas_su
 ontosvc eval --domain saas_support --split test --backend claude --no-ablations --no-subsample
 python scripts/stability_figures.py
 ```
-
-Spend for this work: $27.21 (the `.ontosvc-stab` ledger, summed in `eval_results/meta/spend.json`). All live runs of the project so far: $96.33 of the $100 cap (`eval_results/meta/spend.json`).

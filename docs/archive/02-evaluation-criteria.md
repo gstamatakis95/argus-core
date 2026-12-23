@@ -2,7 +2,7 @@
 
 > **Change of 15 December 2026 (after this snapshot).** Review no longer gates anything: schema changes and facts are available at once and people correct them afterwards. Two gates were added to match, and one was renamed. "Auto-commit precision" is now "precision of unflagged facts" (same threshold). New: at least 95% of facts available with no human action, and precision of all available facts before any review at least 0.90. Both are starting guesses like the rest. See [04-implementation.md](04-implementation.md).
 
-Dec 15, 2026 · @George Stamatakis
+Dec 15, 2026
 
 ## Summary
 
@@ -201,7 +201,7 @@ MultiWOZ and SGD are the closest public proxy for our setting: their domain and 
 
 This yields thousands of documents with exact gold at near-zero labelling cost. Its known weakness is that generated text is cleaner and more regular than real calls, so it is never the release authority.
 
-**Layer 3: real annotated set (authority).** Built from George's own or design-partner data:
+**Layer 3: real annotated set (authority).** Built from real data of our own or of a design partner:
 
 1. Sample 50 to 100 transcripts and 30 to 50 Confluence pages per domain, stratified by call type and length *(guess on sizes)*.
 2. Two domain experts draft O\* together from the documents plus competency questions written first, a third adjudicates.

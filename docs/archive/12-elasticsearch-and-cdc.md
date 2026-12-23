@@ -1,6 +1,6 @@
 # Elasticsearch read side and the Debezium change stream
 
-> **Superseded twice.** On 21 December 2026 the design returned to Postgres + Elasticsearch, close to this doc, but with a transactional outbox relay instead of Debezium and Kafka, Citus to scale Postgres, and no pgvector. See [00-design-overview.md](https://github.com/gstamatakis95/argus-platform/blob/main/docs/00-design-overview.md). The read models here are the starting point for restoring Elasticsearch.
+> **Superseded twice.** On 21 December 2026 the design returned to Postgres + Elasticsearch, close to this doc, but with a transactional outbox relay instead of Debezium and Kafka, Citus to scale Postgres, and no pgvector. See [the platform's overview](https://github.com/gstamatakis95/argus-platform/blob/main/docs/overview.md). The read models here are the starting point for restoring Elasticsearch.
 
 > **Superseded (19 December 2026).** Elasticsearch, Postgres and Debezium were removed. Neo4j is now the only store. See [22-neo4j.md](22-neo4j.md). This doc is kept as a record of the earlier design.
 
@@ -23,7 +23,7 @@ No model was called for this work.
 
 ## What lives where
 
-George's direction was to keep Postgres as small as possible because it is the part that is hard to scale. This is the split as built, and the reason for each side.
+The aim was to keep Postgres as small as possible because it is the part that is hard to scale. This is the split as built, and the reason for each side.
 
 ![What lives where](diagrams/12-elasticsearch-and-cdc/01-lives-where.svg)
 
@@ -68,7 +68,7 @@ The map is `Projector.affected()` in `core/src/ontosvc/search/project.py`. When 
 
 ### Deleting a source
 
-George asked that deleting an original document cascades to everything derived from it. On the read side this works as follows: the delete event for the source removes its document and all its passages from the index at once. The evidence rows and the facts that are left without a source are removed or closed by the write side (the bitemporal thread owns those semantics). Each of those changes arrives as its own event and the fact documents, entity counts and document counts follow. In the `versions` index nothing is deleted: the versions are closed, so a time-travel query still shows what was believed before the deletion. `test_deleting_a_source_removes_what_was_derived_from_it` covers this.
+Deleting an original document cascades to everything derived from it. On the read side this works as follows: the delete event for the source removes its document and all its passages from the index at once. The evidence rows and the facts that are left without a source are removed or closed by the write side. Each of those changes arrives as its own event and the fact documents, entity counts and document counts follow. In the `versions` index nothing is deleted: the versions are closed, so a time-travel query still shows what was believed before the deletion. `test_deleting_a_source_removes_what_was_derived_from_it` covers this.
 
 ## Read models
 
@@ -111,7 +111,7 @@ Valid time says when a fact holds in the world. Transaction time says when the s
 - `GET /search/asof/{kind}` (kinds: `assertions`, `entities`, `evidence`, `review_tags`, and with the bitemporal write model `documents`, `class`, `property`) returns the beliefs of that kind. Facts come back with the entity names of the same transaction time.
 - The current read models hold the current belief. A valid-time filter is applied to them directly. A transaction-time question is answered from `onto-versions`.
 
-**Where the history comes from.** The bitemporal thread adds a `versions` table to Postgres: one row per belief with both periods and the full row state. When that table exists, Debezium captures it and its rows are indexed as they are (document id = `vid`), and a closed version arrives as an update of the same document. This was agreed with that thread and is covered by `test_a_versions_table_is_indexed_as_it_is` against the contract. It was then run against their code (PR 12) in a local merge of both branches: the whole suite passes there, including the change-stream test on the real stack, where the source deletion goes through their `DELETE /documents/{id}` cascade and Elasticsearch ends with the same lists and graph as Postgres. The merged result itself is not on `main` until both pull requests are.
+**Where the history comes from.** The bitemporal model adds a `versions` table to Postgres: one row per belief with both periods and the full row state. When that table exists, Debezium captures it and its rows are indexed as they are (document id = `vid`), and a closed version arrives as an update of the same document. This was agreed with that thread and is covered by `test_a_versions_table_is_indexed_as_it_is` against the contract. It was then run against their code (PR 12) in a local merge of both branches: the whole suite passes there, including the change-stream test on the real stack, where the source deletion goes through their `DELETE /documents/{id}` cascade and Elasticsearch ends with the same lists and graph as Postgres. The merged result itself is not on `main` until both pull requests are.
 
 **Requests that look at another point in time.** With the bitemporal write model, any GET can carry `valid_at` / `tx_at` and is then answered as of that point. Since 17 December 2026 these requests are served from Elasticsearch as well: the state at the point is read from the `versions` index, and the workbench reads get read models of that point built from it. Postgres is not queried. [14-past-reads-from-elasticsearch.md](14-past-reads-from-elasticsearch.md) describes how. `/search/asof/{kind}` and the `facts_as_of` tool keep answering version questions directly from the `versions` index.
 
@@ -119,7 +119,7 @@ Without a `versions` table (a database from before the bitemporal write model) t
 
 ## Reading your own write
 
-Elasticsearch is eventually consistent, and George accepted that. One case still needs care: a person changes something and the list they return to must not show the old value.
+Elasticsearch is eventually consistent, which is fine almost everywhere. One case still needs care: a person changes something and the list they return to must not show the old value.
 
 ![Reading your own write](diagrams/12-elasticsearch-and-cdc/06-reading-your-own-write.svg)
 

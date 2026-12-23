@@ -1,6 +1,6 @@
 # The bitemporal graph: two time axes on everything
 
-> **Storage changed again (21 December 2026).** The model is unchanged. It will live in Postgres (then Citus) again, with Elasticsearch for search fed by an outbox relay instead of Debezium and Kafka. See [00-design-overview.md](https://github.com/gstamatakis95/argus-platform/blob/main/docs/00-design-overview.md).
+> **Storage changed again (21 December 2026).** The model is unchanged. It will live in Postgres (then Citus) again, with Elasticsearch for search fed by an outbox relay instead of Debezium and Kafka. See [the platform's overview](https://github.com/gstamatakis95/argus-platform/blob/main/docs/overview.md).
 
 > **Storage changed (19 December 2026).** The model below is unchanged, but it now lives in Neo4j only: the `versions` log, the current rows and the op log are nodes, and Postgres, Elasticsearch and Debezium are gone. Past points are rebuilt in memory from the `versions` log. Where this doc says Postgres or Elasticsearch, read [22-neo4j.md](22-neo4j.md).
 

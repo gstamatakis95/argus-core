@@ -2,7 +2,7 @@
 
 Built on 17 December 2026. This closes one of the two gaps left after the bitemporal graph ([13](13-bitemporal.md)): the Claude backend now reads **when each fact holds** while it extracts the fact. Before, valid time came only from a rule-based reader that looks at the one sentence quoted as evidence. The other gap, time-travel reads served from Elasticsearch, is document 14.
 
-It was checked with a live run that cost $0.37, which brings the total to $96.70 of the $100 budget.
+It was checked with a live run.
 
 ## Results in one table
 

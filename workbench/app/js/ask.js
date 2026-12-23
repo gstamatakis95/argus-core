@@ -273,7 +273,7 @@ export function AskView({ query }) {
         <div class="seg sm" role="group" aria-label="Who words the answer">
           <button type="button" aria-pressed=${writer === "rules"} onClick=${() => pickWriter("rules")} title="Sentences are assembled from the facts by rules. No model, no cost, the same answer every time.">Rules, free</button>
           <button type="button" aria-pressed=${writer === "claude"} class=${noModel ? "off" : ""} onClick=${() => pickWriter("claude")}
-            title=${llm && llm.available ? `Claude (${llm.model}) words the answer from the same numbered facts. Spent so far: $${llm.spent_usd} of $${llm.budget_usd}.` : (llm && llm.why) || "A model words the answer from the same facts."}>Claude</button></div>
+            title=${llm && llm.available ? `Claude (${llm.model}) words the answer from the same numbered facts.` : (llm && llm.why) || "A model words the answer from the same facts."}>Claude</button></div>
         <span class="faint small ak-hint">${timeView.active() ? "Following the time bar unless your question names a time. " : ""}Enter to ask, Shift+Enter for a new line</span>
         <span class="grow"></span>
         <button class="btn primary" disabled=${!text.trim()}>Ask</button>
