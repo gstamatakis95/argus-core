@@ -19,7 +19,7 @@ import (
 // Embed turns texts into vectors.
 func (p *Provider) Embed(ctx context.Context, req *gatewayv1.EmbedRequest) (*gatewayv1.EmbedResponse, error) {
 	model := adapter.EmbedModel(req.GetModel().GetModel(), p.cfg.EmbedModel, p.cfg.Models)
-	out := &gatewayv1.EmbedResponse{Model: model, Provider: Name, Usage: &gatewayv1.Usage{}}
+	out := &gatewayv1.EmbedResponse{Model: model, Provider: name, Usage: &gatewayv1.Usage{}}
 	var err error
 	if strings.Contains(model, "cohere.") {
 		out.Vectors, err = p.cohere(ctx, model, req)

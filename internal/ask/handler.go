@@ -107,12 +107,11 @@ func (h *Handler) Ask(ctx context.Context, r *connect.Request[askv1.AskRequest],
 }
 
 // stream sends the plan, the reads, the citations and the final answer.
-func stream(st *connect.ServerStream[askv1.AskEvent], out map[string]any) error {
-	it := m(out["interpretation"])
-	plan := fmt.Sprintf("intent %s; world %s; knowledge %s", s(it["intent"]), s(m(it["valid"])["label"]),
-		s(m(it["known"])["label"]))
+func stream(st *connect.ServerStream[askv1.AskEvent], out *Answer) error {
+	it := out.Interpretation
+	plan := fmt.Sprintf("intent %s; world %s; knowledge %s", it.Intent, it.Valid.Label, it.Known.Label)
 	events := []*askv1.AskEvent{{E: &askv1.AskEvent_Plan{Plan: plan}}}
-	for _, rd := range m(out["stats"])["reads"].([]map[string]any) {
+	for _, rd := range out.Stats.Reads {
 		b, _ := json.Marshal(rd)
 		events = append(events, &askv1.AskEvent{E: &askv1.AskEvent_Tool{Tool: string(b)}})
 	}
@@ -124,9 +123,8 @@ func stream(st *connect.ServerStream[askv1.AskEvent], out map[string]any) error 
 	if err != nil {
 		return err
 	}
-	spend, _ := out["cost_usd"].(float64)
-	events = append(events, &askv1.AskEvent{E: &askv1.AskEvent_Final{Final: &askv1.Final{Answer: s(out["answer"]),
-		Citations: cs, TimeReading: plan, SpendUsd: spend, Status: s(out["status"]), Writer: s(out["writer"]),
+	events = append(events, &askv1.AskEvent{E: &askv1.AskEvent_Final{Final: &askv1.Final{Answer: out.Answer,
+		Citations: cs, TimeReading: plan, SpendUsd: out.CostUSD, Status: out.Status, Writer: out.Writer,
 		ResultJson: string(b)}}})
 	for _, e := range events {
 		if err := st.Send(e); err != nil {
@@ -137,16 +135,14 @@ func stream(st *connect.ServerStream[askv1.AskEvent], out map[string]any) error 
 }
 
 // citationsOf are the citations of an answer, each with its first quote.
-func citationsOf(out map[string]any) []*askv1.Citation {
+func citationsOf(out *Answer) []*askv1.Citation {
 	var cs []*askv1.Citation
-	for _, c := range out["citations"].([]map[string]any) {
-		pc := &askv1.Citation{Kind: s(c["kind"]), Id: s(c["id"])}
-		if ev, _ := c["evidence"].([]any); len(ev) > 0 {
-			e := m(ev[0])
-			pc.Quote = s(e["quote"])
-			pc.Span = &commonv1.Span{DocId: s(e["doc_id"]), Start: int32(intOf(e["start"])),
-				End:   int32(intOf(e["end"])),
-				Quote: s(e["quote"])}
+	for _, c := range out.Citations {
+		pc := &askv1.Citation{Kind: c.Kind, Id: c.ID}
+		if len(c.Evidence) > 0 {
+			q := c.Evidence[0]
+			pc.Quote = q.Quote
+			pc.Span = &commonv1.Span{DocId: q.DocID, Start: int32(q.Start), End: int32(q.End), Quote: q.Quote}
 		}
 		cs = append(cs, pc)
 	}
@@ -165,8 +161,8 @@ func (h *Handler) Suggest(ctx context.Context, r *connect.Request[askv1.SuggestR
 		return nil, codeOf(err)
 	}
 	var qs []string
-	for _, q := range out["questions"].([]map[string]any) {
-		qs = append(qs, s(q["q"]))
+	for _, q := range out.Questions {
+		qs = append(qs, q.Q)
 	}
 	b, err := json.Marshal(out)
 	if err != nil {

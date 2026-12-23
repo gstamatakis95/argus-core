@@ -24,8 +24,8 @@ func ofDocuments(kind string) bool {
 }
 
 // rankDocuments asks the document store for passages or documents of the time the search is about.
-func (b *Bound) rankDocuments(ctx context.Context, p *plan, q Query) (Ranked, error) {
-	out := Ranked{Lists: map[string][]string{}, Scores: map[string]map[string]float64{}, Docs: map[string]Doc{}}
+func (b *Bound) rankDocuments(ctx context.Context, p *plan, q query) (ranked, error) {
+	out := ranked{Lists: map[string][]string{}, Scores: map[string]map[string]float64{}, Docs: map[string]Doc{}}
 	r := b.P.X.Docs
 	if r.Store == nil {
 		return out, nil
@@ -91,7 +91,7 @@ func searchAt(ctx context.Context, r docs.Reader, q documents.SearchQuery, at bi
 	if at.IsNow() || at.TxAt != "" {
 		return nil, nil
 	}
-	got, err = r.Search(store.WithView(ctx, bitemporal.Point{}), q)
+	got, err = r.Search(store.Live(ctx), q)
 	if errors.Is(err, documents.ErrUnsupported) {
 		return nil, nil
 	}
@@ -141,7 +141,7 @@ func titles(ctx context.Context, r docs.Reader, ids []string) (map[string]docume
 	}
 	got, err := r.List(ctx, documents.Query{IDs: ids})
 	if errors.Is(err, documents.ErrUnsupported) {
-		got, err = r.List(store.WithView(ctx, bitemporal.Point{}), documents.Query{IDs: ids})
+		got, err = r.List(store.Live(ctx), documents.Query{IDs: ids})
 	}
 	if err != nil {
 		return nil, err

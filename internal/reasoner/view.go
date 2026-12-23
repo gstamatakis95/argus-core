@@ -230,7 +230,7 @@ func (v *view) entity(ctx context.Context, name string) (string, error) {
 		}
 	}
 	if len(ids) > 1 {
-		return "", errors.Join(ErrName, errors.New(name+" is the name of "+strings.Join(ids, " and ")+", use the id"))
+		return "", errors.Join(errName, errors.New(name+" is the name of "+strings.Join(ids, " and ")+", use the id"))
 	}
 	return strings.Join(ids, ""), nil
 }

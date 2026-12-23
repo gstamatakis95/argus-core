@@ -4,13 +4,13 @@
 package rest
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/ask"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/search"
 	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
@@ -19,15 +19,6 @@ import (
 func (g *API) askRoutes() {
 	g.handle("GET /ask", g.askRoute)
 	g.handle("GET /ask/suggest", g.askSuggest)
-}
-
-// asker binds the asker to the request's scope.
-func (g *API) asker(ctx context.Context) (*ask.Asker, error) {
-	b, err := g.D.Search.For(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &ask.Asker{B: b, Gen: g.D.Gen}, nil
 }
 
 // splitIDs reads a comma-separated list.
@@ -51,7 +42,7 @@ func (g *API) askRoute(c *call) (any, error) {
 	if mode != "rules" && mode != "claude" {
 		return nil, status(http.StatusBadRequest, "mode is rules or claude")
 	}
-	a, err := g.asker(c.ctx)
+	a, err := g.d.Asker(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +52,7 @@ func (g *API) askRoute(c *call) (any, error) {
 	if mode == "claude" {
 		req.Mode = "model"
 	}
-	out, err := a.Ask(live(c.ctx), req)
+	out, err := a.Ask(store.Live(c.ctx), req)
 	if errors.Is(err, ask.ErrInvalid) || errors.Is(err, search.ErrInvalid) {
 		return nil, status(http.StatusBadRequest, "%s", ask.Message(err))
 	}
@@ -70,18 +61,31 @@ func (g *API) askRoute(c *call) (any, error) {
 
 // askSuggest answers GET /ask/suggest: starter questions and the writer's status.
 func (g *API) askSuggest(c *call) (any, error) {
-	a, err := g.asker(c.ctx)
+	a, err := g.d.Asker(c.ctx)
 	if err != nil {
 		return nil, err
 	}
-	out, err := a.Suggestions(c.ctx)
+	found, err := a.Suggestions(c.ctx)
 	if err != nil {
 		return nil, err
 	}
-	out["writer"] = map[string]any{"available": false,
-		"why": "No model is configured. Answers are written by rules from the facts, at no cost."}
+	out := starters{Suggestions: found, Writer: writerState{
+		Why: "No model is configured. Answers are written by rules from the facts, at no cost."}}
 	if kset.LLMOn(c.ctx, "answer") {
-		out["writer"] = map[string]any{"available": true, "model": port.Resolve(c.ctx, "answer", nil).GetModel()}
+		out.Writer = writerState{Available: true, Model: port.Resolve(c.ctx, "answer", nil).GetModel()}
 	}
 	return out, nil
+}
+
+// starters are the starter questions and who would write their answers.
+type starters struct {
+	*ask.Suggestions
+	Writer writerState `json:"writer"`
+}
+
+// writerState tells whether a model can write answers, which one, and why not.
+type writerState struct {
+	Available bool   `json:"available"`
+	Model     string `json:"model,omitempty"`
+	Why       string `json:"why,omitempty"`
 }

@@ -81,7 +81,7 @@ type Ingest struct {
 
 // Open makes the ingest domain over its database for one scope.
 func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Ingest, error) {
-	st, err := store.Open(ctx, d, s, Tables...)
+	st, err := store.Open(ctx, d, s, tables...)
 	if err != nil {
 		return nil, err
 	}
@@ -237,7 +237,7 @@ func (g *Ingest) storeParts(ctx context.Context, id string, raw parse.RawDoc, ma
 		return err
 	}
 	body := []rune(raw.Body)
-	spans := MakeChunks(raw, MaxChunkChars)
+	spans := makeChunks(raw, maxChunkChars)
 	chunks := make([]store.Row, len(spans))
 	for i, sp := range spans {
 		chunks[i] = store.Row{"doc_id": id, "idx": i, "start": sp.Start, "end": sp.End,
@@ -253,7 +253,7 @@ func (g *Ingest) storeParts(ctx context.Context, id string, raw parse.RawDoc, ma
 	return g.st.InsertMany(ctx, piiTable, pii)
 }
 
-// Content parses text in one of parse.Formats and stores it as a document.
+// Content parses text in a format that package parse reads and stores it as a document.
 func (g *Ingest) Content(ctx context.Context, content, format, ref, title string, meta map[string]any) (string,
 	error) {
 	if meta == nil {

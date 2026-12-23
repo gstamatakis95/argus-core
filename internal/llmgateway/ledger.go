@@ -87,8 +87,8 @@ type entry struct {
 	out   int64
 }
 
-// MemoryLedger keeps spend in memory.
-type MemoryLedger struct {
+// memoryLedger keeps spend in memory.
+type memoryLedger struct {
 	mu      sync.Mutex
 	entries []entry
 	holds   port.Holds[runKey]
@@ -106,14 +106,14 @@ func keyOf(ctx context.Context, cc *gatewayv1.CallContext) runKey {
 }
 
 // Spent returns a run's spend in the context's scope, that of this month's calls without a run when runID is "".
-func (m *MemoryLedger) Spent(ctx context.Context, runID string) (float64, error) {
+func (m *memoryLedger) Spent(ctx context.Context, runID string) (float64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.spent(runKey{scope: scopeOf(ctx, nil), run: runID}), nil
 }
 
 // spent sums what counts toward the cap of a run. The caller holds the lock.
-func (m *MemoryLedger) spent(k runKey) float64 {
+func (m *memoryLedger) spent(k runKey) float64 {
 	total, since := 0.0, capStart(k.run, time.Now())
 	for _, e := range m.entries {
 		if e.scope == k.scope && e.run == k.run && !e.at.Before(since) {
@@ -124,7 +124,7 @@ func (m *MemoryLedger) spent(k runKey) float64 {
 }
 
 // Reserve sets a call's share aside when it fits.
-func (m *MemoryLedger) Reserve(ctx context.Context, call *port.Call, usd, limit float64) (port.Room, error) {
+func (m *memoryLedger) Reserve(ctx context.Context, call *port.Call, usd, limit float64) (port.Room, error) {
 	k := keyOf(ctx, call.Context)
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -136,7 +136,7 @@ func (m *MemoryLedger) Reserve(ctx context.Context, call *port.Call, usd, limit 
 }
 
 // Release ends a call's hold.
-func (m *MemoryLedger) Release(ctx context.Context, call *port.Call) error {
+func (m *memoryLedger) Release(ctx context.Context, call *port.Call) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.holds.End(keyOf(ctx, call.Context), call.Hold)
@@ -144,7 +144,7 @@ func (m *MemoryLedger) Release(ctx context.Context, call *port.Call) error {
 }
 
 // Add records a call's cost and ends its hold.
-func (m *MemoryLedger) Add(ctx context.Context, call *port.Call) error {
+func (m *memoryLedger) Add(ctx context.Context, call *port.Call) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.entries = append(m.entries, entry{at: time.Now(), scope: scopeOf(ctx, call.Context), run: call.Context.GetRunId(),
@@ -155,7 +155,7 @@ func (m *MemoryLedger) Add(ctx context.Context, call *port.Call) error {
 }
 
 // Spend sums a run's spend, or the scope's when runID is "", by step and by model.
-func (m *MemoryLedger) Spend(ctx context.Context, runID string) (*gatewayv1.SpendResponse, error) {
+func (m *memoryLedger) Spend(ctx context.Context, runID string) (*gatewayv1.SpendResponse, error) {
 	s := scopeOf(ctx, nil)
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -172,7 +172,7 @@ func (m *MemoryLedger) Spend(ctx context.Context, runID string) (*gatewayv1.Spen
 }
 
 // Totals sums the scope's calls.
-func (m *MemoryLedger) Totals(ctx context.Context) (Totals, error) {
+func (m *memoryLedger) Totals(ctx context.Context) (Totals, error) {
 	s := scopeOf(ctx, nil)
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -201,8 +201,8 @@ var hold = &db.Table{Name: "hold", Key: "id", Serial: true, Index: []string{"run
 // since every other call ends its own hold.
 const lease = 15 * time.Minute
 
-// DBLedger keeps spend in the domain's database.
-type DBLedger struct {
+// dbLedger keeps spend in the domain's database.
+type dbLedger struct {
 	DB db.DB
 	// Lease is how long a hold counts when nobody ends it, 15 minutes when 0. It must be longer than any call takes.
 	Lease time.Duration
@@ -217,7 +217,7 @@ func ofRun(runID string) expr.Expr {
 }
 
 // Spent returns a run's spend in the context's scope, that of this month's calls without a run when runID is "".
-func (l DBLedger) Spent(ctx context.Context, runID string) (float64, error) {
+func (l dbLedger) Spent(ctx context.Context, runID string) (float64, error) {
 	var total float64
 	err := l.DB.InTx(ctx, scopeOf(ctx, nil), func(ctx context.Context, tx db.Tx) error {
 		var err error
@@ -248,7 +248,7 @@ func sum(ctx context.Context, tx db.Tx, t *db.Table, col string, where expr.Expr
 // Reserve sets a call's share aside when it fits. The lock of the run makes the check and the hold one step for all
 // processes. The holds are read before the spend: a call that ends in between is then counted twice, which only makes
 // the caller look again, and never missed.
-func (l DBLedger) Reserve(ctx context.Context, call *port.Call, usd, limit float64) (port.Room, error) {
+func (l dbLedger) Reserve(ctx context.Context, call *port.Call, usd, limit float64) (port.Room, error) {
 	s, run, id := scopeOf(ctx, call.Context), call.Context.GetRunId(), ""
 	var room port.Room
 	err := l.DB.InTx(ctx, s, func(ctx context.Context, tx db.Tx) error {
@@ -280,7 +280,7 @@ func (l DBLedger) Reserve(ctx context.Context, call *port.Call, usd, limit float
 }
 
 // take writes a hold and returns its id. It clears those of the run that a process left behind when it died.
-func (l DBLedger) take(ctx context.Context, tx db.Tx, run string, usd float64) (string, error) {
+func (l dbLedger) take(ctx context.Context, tx db.Tx, run string, usd float64) (string, error) {
 	now, last := time.Now(), l.Lease
 	if last <= 0 {
 		last = lease
@@ -297,7 +297,7 @@ func (l DBLedger) take(ctx context.Context, tx db.Tx, run string, usd float64) (
 }
 
 // Release ends a call's hold.
-func (l DBLedger) Release(ctx context.Context, call *port.Call) error {
+func (l dbLedger) Release(ctx context.Context, call *port.Call) error {
 	return l.DB.InTx(ctx, scopeOf(ctx, call.Context), func(ctx context.Context, tx db.Tx) error {
 		return end(ctx, tx, call.Hold)
 	})
@@ -314,7 +314,7 @@ func end(ctx context.Context, tx db.Tx, id string) error {
 }
 
 // Add records a call and ends its hold.
-func (l DBLedger) Add(ctx context.Context, call *port.Call) error {
+func (l dbLedger) Add(ctx context.Context, call *port.Call) error {
 	u, cc := call.Usage, call.Context
 	r := db.Row{"at": time.Now(), "run_id": cc.GetRunId(), "step": cc.GetStep(), "provider": call.Provider,
 		"model": call.Model, "input_tokens": u.GetInputTokens(), "output_tokens": u.GetOutputTokens(),
@@ -329,7 +329,7 @@ func (l DBLedger) Add(ctx context.Context, call *port.Call) error {
 }
 
 // Spend sums a run's spend, or the scope's when runID is "", by step and by model.
-func (l DBLedger) Spend(ctx context.Context, runID string) (*gatewayv1.SpendResponse, error) {
+func (l dbLedger) Spend(ctx context.Context, runID string) (*gatewayv1.SpendResponse, error) {
 	out := &gatewayv1.SpendResponse{ByStep: map[string]float64{}, ByModel: map[string]float64{}}
 	err := l.DB.InTx(ctx, scopeOf(ctx, nil), func(ctx context.Context, tx db.Tx) error {
 		got, err := tx.Aggregate(ctx, spend, ofRun(runID), []string{"step", "model"},
@@ -346,7 +346,7 @@ func (l DBLedger) Spend(ctx context.Context, runID string) (*gatewayv1.SpendResp
 }
 
 // Totals sums the scope's calls.
-func (l DBLedger) Totals(ctx context.Context) (Totals, error) {
+func (l dbLedger) Totals(ctx context.Context) (Totals, error) {
 	var t Totals
 	err := l.DB.InTx(ctx, scopeOf(ctx, nil), func(ctx context.Context, tx db.Tx) error {
 		got, err := tx.Aggregate(ctx, spend, nil, nil, db.Agg{Fn: "count"}, db.Agg{Fn: "sum", Col: "input_tokens"},

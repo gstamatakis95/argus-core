@@ -19,13 +19,12 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-
 	"google.golang.org/protobuf/types/known/structpb"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
@@ -57,8 +56,8 @@ var (
 // promptVersion is part of every cache key.
 const promptVersion = "ccl-prompts-3"
 
-// ModelConfig configures the model backend.
-type ModelConfig struct {
+// modelConfig configures the model backend.
+type modelConfig struct {
 	Models      *commonv1.Models
 	Gleanings   int
 	Views       int
@@ -70,10 +69,10 @@ type ModelConfig struct {
 	SampleSalts map[string]string
 }
 
-// DefaultModelConfig is the configuration the backend was tuned with: one gleaning pass, three readings, eight workers
+// defaultModelConfig is the configuration the backend was tuned with: one gleaning pass, three readings, eight workers
 // and valid time read by the model.
-func DefaultModelConfig() ModelConfig {
-	return ModelConfig{Gleanings: 1, Views: 3, Workers: 8, ValidTime: true}
+func defaultModelConfig() modelConfig {
+	return modelConfig{Gleanings: 1, Views: 3, Workers: 8, ValidTime: true}
 }
 
 // answerCache holds one answer per distinct prompt and the requests in flight.
@@ -102,15 +101,15 @@ type modelState struct {
 // Model is the model backend.
 type Model struct {
 	gen  llmgateway.Generator
-	cfg  ModelConfig
+	cfg  modelConfig
 	st   *modelState
 	ans  *answerCache
 	view int
 	h    *Heuristic
 }
 
-// NewModel makes a model backend over the LLM port.
-func NewModel(gen llmgateway.Generator, cfg ModelConfig) *Model {
+// newModel makes a model backend over the LLM port.
+func newModel(gen llmgateway.Generator, cfg modelConfig) *Model {
 	return &Model{gen: gen, cfg: cfg, h: NewHeuristic(), st: &modelState{timeStats: map[string]int{}},
 		ans: &answerCache{done: map[string]map[string]any{}, inflight: map[string]*flight{}}}
 }

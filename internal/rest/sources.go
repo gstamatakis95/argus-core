@@ -4,6 +4,7 @@
 package rest
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 	"sort"
@@ -13,13 +14,14 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
 // uiChangesets answers GET /ui/changesets: the latest hundred change sets with their op counts.
 func (g *API) uiChangesets(c *call) (any, error) {
-	reg, err := g.D.Reg(c.ctx)
+	reg, err := g.d.RegistryIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -180,59 +182,74 @@ func (w *wb) docCounts() (map[string]map[string]bool, map[string]map[string]bool
 	return facts, ents, nil
 }
 
+// documentPage is one page of the document list, and how many documents each source type has.
+type documentPage struct {
+	Total  int              `json:"total"`
+	Items  []listedDocument `json:"items"`
+	Facets struct {
+		SourceType map[string]int `json:"source_type"`
+	} `json:"facets"`
+}
+
+// listedDocument is one document of the list, with how many facts and entities cite it.
+type listedDocument struct {
+	ID         string     `json:"id"`
+	Title      string     `json:"title"`
+	SourceType string     `json:"source_type"`
+	SourceRef  string     `json:"source_ref"`
+	Revision   int        `json:"revision"`
+	Date       any        `json:"date"`
+	Length     int        `json:"length"`
+	Snippet    loose.Text `json:"snippet"`
+	Facts      int        `json:"facts"`
+	Entities   int        `json:"entities"`
+}
+
 // documents is the document list, newest date first, with its source type facet.
-func (w *wb) documents(q, sourceType string, offset, limit int) (map[string]any, error) {
+func (w *wb) documents(q, sourceType string, offset, limit int) (*documentPage, error) {
 	facts, ents, err := w.docCounts()
 	if err != nil {
 		return nil, err
 	}
-	all, err := w.g.D.Docs.List(w.ctx, documents.Query{SourceType: sourceType, Current: true, Order: documents.Newest,
+	all, err := w.g.d.Docs.List(w.ctx, documents.Query{SourceType: sourceType, Current: true, Order: documents.Newest,
 		Body: true})
 	if err != nil {
 		return nil, err
 	}
 	ql := strings.TrimSpace(strings.ToLower(q))
-	rows := []map[string]any{}
+	rows := []listedDocument{}
 	types := &counter{}
 	for _, d := range all {
 		row, ok := docRow(d, ql)
 		if !ok {
 			continue
 		}
-		row["facts"], row["entities"] = len(facts[d.ID]), len(ents[d.ID])
+		row.Facts, row.Entities = len(facts[d.ID]), len(ents[d.ID])
 		rows = append(rows, row)
+		types.add(row.SourceType)
 	}
-	sort.SliceStable(rows, func(i, j int) bool {
-		a, b := loose.String(rows[i]["date"]), loose.String(rows[j]["date"])
-		if a != b {
-			return a > b
-		}
-		return loose.String(rows[i]["title"]) > loose.String(rows[j]["title"])
+	slices.SortStableFunc(rows, func(a, b listedDocument) int {
+		return cmp.Or(cmp.Compare(loose.String(b.Date), loose.String(a.Date)), cmp.Compare(b.Title, a.Title))
 	})
-	for _, r := range rows {
-		types.add(loose.String(r["source_type"]))
-	}
-	return map[string]any{"total": len(rows), "items": page(rows, offset, limit),
-		"facets": map[string]any{"source_type": types.dict()}}, nil
+	out := &documentPage{Total: len(rows), Items: page(rows, offset, limit)}
+	out.Facets.SourceType = types.dict()
+	return out, nil
 }
 
 // docRow is one document of the list, with a snippet around the query, false when the query misses it.
-func docRow(d documents.Document, ql string) (map[string]any, bool) {
-	pos := -1
-	if ql != "" {
-		pos = runeIndex(strings.ToLower(d.Body), ql)
-		if pos < 0 && !strings.Contains(strings.ToLower(d.Title), ql) {
-			return nil, false
-		}
+func docRow(d documents.Document, ql string) (listedDocument, bool) {
+	body := []rune(d.Body)
+	row := listedDocument{ID: d.ID, Title: d.Name(), SourceType: d.SourceType, SourceRef: d.SourceRef,
+		Revision: d.Revision, Date: d.Meta["date"], Length: len(body)}
+	if ql == "" {
+		return row, true
 	}
-	var snippet any
-	if pos >= 0 {
-		r := []rune(d.Body)
-		snippet = strings.ReplaceAll(string(r[max(0, pos-60):min(len(r), pos+120)]), "\n", " ")
+	pos := runeIndex(strings.ToLower(d.Body), ql)
+	if pos < 0 {
+		return row, strings.Contains(strings.ToLower(d.Title), ql)
 	}
-	return map[string]any{"id": d.ID, "title": d.Name(), "source_type": d.SourceType,
-		"source_ref": d.SourceRef, "revision": d.Revision, "date": d.Meta["date"], "length": len([]rune(d.Body)),
-		"snippet": snippet}, true
+	row.Snippet = loose.Text(strings.ReplaceAll(string(body[max(0, pos-60):min(len(body), pos+120)]), "\n", " "))
+	return row, true
 }
 
 // runeIndex is the index in runes of a substring, -1 when absent.
@@ -251,7 +268,7 @@ func (g *API) documentRoute(c *call) (any, error) {
 		return nil, err
 	}
 	id := c.path("id")
-	d, err := g.D.Docs.Get(c.ctx, id)
+	d, err := g.d.Docs.Get(c.ctx, id)
 	if errors.Is(err, documents.ErrNotFound) {
 		return nil, notFoundErr(id)
 	}
@@ -286,13 +303,13 @@ func (w *wb) document(d *documents.Document) (map[string]any, error) {
 }
 
 // docEvidence are a document's evidence spans, each with the facts read there, and those facts.
-func (w *wb) docEvidence(id string) ([]map[string]any, map[string]any, error) {
+func (w *wb) docEvidence(id string) ([]map[string]any, map[string]factview.Fact, error) {
 	evs, err := w.rows(knowledge.Evidence, expr.And(expr.Eq("doc_id", id), expr.Eq("target_kind", "assertion")),
 		expr.Asc("start"))
 	if err != nil {
 		return nil, nil, err
 	}
-	facts := map[string]any{}
+	facts := map[string]factview.Fact{}
 	spans := []map[string]any{}
 	if len(evs) == 0 {
 		return spans, facts, nil
@@ -306,7 +323,7 @@ func (w *wb) docEvidence(id string) ([]map[string]any, map[string]any, error) {
 		return nil, nil, err
 	}
 	for _, a := range rows {
-		facts[store.Str(a, "id")] = w.fact(a, nil)
+		facts[store.Str(a, "id")] = w.c.Fact(a)
 	}
 	type key struct{ s, e int64 }
 	at := map[key][]any{}
@@ -338,7 +355,7 @@ func (w *wb) docMentions(id string) ([]map[string]any, error) {
 	}
 	out := []map[string]any{}
 	for _, m := range ms {
-		if e := knowledgeResolve(w, store.Str(m, "entity_id")); e != nil {
+		if e := w.c.Resolve(store.Str(m, "entity_id")); e != nil {
 			out = append(out, map[string]any{"start": m["start"], "end": m["end"], "entity_id": e["id"],
 				"name": e["name"], "class_id": e["class_id"]})
 		}
@@ -346,13 +363,28 @@ func (w *wb) docMentions(id string) ([]map[string]any, error) {
 	return out, nil
 }
 
+// quickHits is what the quick search finds, the best six of each kind.
+type quickHits struct {
+	Classes    []quickHit       `json:"classes"`
+	Properties []quickHit       `json:"properties"`
+	Entities   []quickHit       `json:"entities"`
+	Facts      []listedFact     `json:"facts"`
+	Documents  []listedDocument `json:"documents"`
+}
+
+// quickHit is one class, property or entity that the quick search found.
+type quickHit struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Hint  string `json:"hint"`
+}
+
 // uiSearch answers GET /ui/search: the best classes, properties, entities, facts and documents for a query.
 func (g *API) uiSearch(c *call) (any, error) {
 	ql := strings.TrimSpace(strings.ToLower(c.q("q", "")))
-	empty := map[string]any{"classes": []any{}, "properties": []any{}, "entities": []any{}, "facts": []any{},
-		"documents": []any{}}
 	if ql == "" {
-		return empty, nil
+		return &quickHits{Classes: []quickHit{}, Properties: []quickHit{}, Entities: []quickHit{},
+			Facts: []listedFact{}, Documents: []listedDocument{}}, nil
 	}
 	w, err := g.load(c.ctx)
 	if err != nil {
@@ -361,7 +393,7 @@ func (g *API) uiSearch(c *call) (any, error) {
 	var cls, prp, ent []ranked
 	for _, cl := range w.o.ActiveClasses() {
 		if r := rank(ql, cl.Label, cl.Aliases); r >= 0 {
-			cls = append(cls, ranked{r, map[string]any{"id": cl.ID, "label": cl.Label, "hint": cl.Definition}})
+			cls = append(cls, ranked{r, quickHit{cl.ID, cl.Label, cl.Definition}})
 		}
 	}
 	for _, p := range w.o.ActiveProperties("") {
@@ -370,7 +402,7 @@ func (g *API) uiSearch(c *call) (any, error) {
 			if cl, ok := w.o.Classes[p.Range]; ok {
 				hint = loose.String(w.className(p.Domain)) + " to " + cl.Label
 			}
-			prp = append(prp, ranked{r, map[string]any{"id": p.ID, "label": p.Label, "hint": hint}})
+			prp = append(prp, ranked{r, quickHit{p.ID, p.Label, hint}})
 		}
 	}
 	for _, e := range w.ents {
@@ -378,8 +410,8 @@ func (g *API) uiSearch(c *call) (any, error) {
 			continue
 		}
 		if r := rank(ql, store.Str(e, "name"), strList(e["aliases"])); r >= 0 {
-			ent = append(ent, ranked{r, map[string]any{"id": e["id"], "label": e["name"],
-				"hint": firstOr(w.className(store.Str(e, "class_id")), "")}})
+			ent = append(ent, ranked{r, quickHit{store.Str(e, "id"), store.Str(e, "name"),
+				loose.String(w.className(store.Str(e, "class_id")))}})
 		}
 	}
 	facts, err := w.facts(factQuery{q: c.q("q", ""), state: "live", sort: "-confidence", limit: 6})
@@ -390,14 +422,14 @@ func (g *API) uiSearch(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"classes": top(cls), "properties": top(prp), "entities": top(ent),
-		"facts": facts["items"], "documents": docs["items"]}, nil
+	return &quickHits{Classes: top(cls), Properties: top(prp), Entities: top(ent), Facts: facts.Items,
+		Documents: docs.Items}, nil
 }
 
 // ranked is a search hit with its rank.
 type ranked struct {
-	r int
-	v map[string]any
+	rank int
+	hit  quickHit
 }
 
 // rank is 0 for an exact name, 1 for a prefix, 2 for a substring, -1 for no match.
@@ -425,16 +457,14 @@ func rank(ql, label string, aliases []string) int {
 }
 
 // top is the six best hits by rank, then label.
-func top(rows []ranked) []map[string]any {
-	sort.SliceStable(rows, func(i, j int) bool {
-		if rows[i].r != rows[j].r {
-			return rows[i].r < rows[j].r
-		}
-		return strings.ToLower(loose.String(rows[i].v["label"])) < strings.ToLower(loose.String(rows[j].v["label"]))
+func top(rows []ranked) []quickHit {
+	slices.SortStableFunc(rows, func(a, b ranked) int {
+		return cmp.Or(cmp.Compare(a.rank, b.rank),
+			cmp.Compare(strings.ToLower(a.hit.Label), strings.ToLower(b.hit.Label)))
 	})
-	out := []map[string]any{}
+	out := []quickHit{}
 	for _, r := range page(rows, 0, 6) {
-		out = append(out, r.v)
+		out = append(out, r.hit)
 	}
 	return out
 }

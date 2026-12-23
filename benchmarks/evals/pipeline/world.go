@@ -21,6 +21,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/ontoview"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
 )
@@ -131,7 +132,7 @@ func (e *Env) newWorld(ctx context.Context, modes knowledge.Modes) (*World, erro
 	if w.Rv, err = review.Open(ctx, e.rv, sp, review.Options{}); err != nil {
 		return nil, err
 	}
-	w.K, err = knowledge.Open(ctx, e.kn, sp, knowledge.Options{Registry: extraction.OntologySource{Reg: w.Reg},
+	w.K, err = knowledge.Open(ctx, e.kn, sp, knowledge.Options{Registry: ontoview.Source{Reg: w.Reg},
 		Review: w.Rv, Docs: w.Library, Modes: &modes})
 	if err != nil {
 		return nil, err

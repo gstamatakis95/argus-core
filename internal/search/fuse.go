@@ -10,8 +10,8 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/index"
 )
 
-// RRFK is the constant of reciprocal rank fusion (internal/kit/index).
-const RRFK = index.RRFK
+// rrfk is the constant of reciprocal rank fusion (internal/kit/index).
+const rrfk = index.RRFK
 
 // Fused is one result after fusion.
 type Fused struct {
@@ -55,7 +55,7 @@ func RRF(order []string, lists map[string][]string, weights map[string]float64) 
 			w = 1
 		}
 		for i, id := range lists[name] {
-			score[id] += w / float64(RRFK+i+1)
+			score[id] += w / float64(rrfk+i+1)
 			if ranks[id] == nil {
 				ranks[id] = map[string]int{}
 			}

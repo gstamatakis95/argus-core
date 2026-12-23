@@ -15,10 +15,10 @@ import (
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-core/internal/algo"
+	"github.com/gstamatakis95/argus-core/internal/core"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/hash"
-	"github.com/gstamatakis95/argus-core/internal/rest"
 	"github.com/gstamatakis95/argus-core/internal/search"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
@@ -62,7 +62,7 @@ func (f fixedOntology) Schema(context.Context) (*search.Schema, error) {
 	if err != nil {
 		return nil, err
 	}
-	return rest.SchemaOf(o), nil
+	return core.SchemaOf(o), nil
 }
 
 // Run scores the search over both gold sets, with the algorithms of the environment and without a reranker.

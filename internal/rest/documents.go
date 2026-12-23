@@ -6,8 +6,6 @@ package rest
 import (
 	"context"
 
-	"github.com/gstamatakis95/argus-core/internal/extraction"
-	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/ports/documents"
@@ -45,57 +43,4 @@ func segmentRows(ctx context.Context, d *documents.Document) []map[string]any {
 			"heading": loose.OrNil(s.Heading), "t_start": loose.OrNil(s.TStart), "meta": s.Meta})
 	}
 	return out
-}
-
-// UploadView is an upload with how far the reading of its document got: the two layers as one line of progress.
-type UploadView struct {
-	ingest.UploadView
-	Facts    *int    `json:"facts"`
-	Entities *int    `json:"entities"`
-	Pending  bool    `json:"pending"`
-	Note     *string `json:"note"`
-}
-
-// UploadViews adds to uploads what became of their documents.
-func (d *Domains) UploadViews(ctx context.Context, ups []ingest.UploadView) ([]UploadView, error) {
-	var ids []string
-	for _, u := range ups {
-		if u.Status == "done" && u.DocID != nil {
-			ids = append(ids, *u.DocID)
-		}
-	}
-	ps, err := d.Extraction.Progress(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]UploadView, len(ups))
-	for i, u := range ups {
-		out[i] = UploadView{UploadView: u}
-		if u.Status == "done" && u.DocID != nil {
-			out[i].learned(ps[*u.DocID])
-		}
-	}
-	return out, nil
-}
-
-// learned carries the progress of the document over to its upload.
-func (v *UploadView) learned(p extraction.Progress) {
-	switch p.State {
-	case "waiting", "reading":
-		v.Status, v.Stage, v.FinishedAt = "running", p.Stage, nil
-		if v.Stage == "" {
-			v.Stage = "reading"
-		}
-		return
-	case "failed":
-		why := "The file was stored, but extraction failed: " + p.Error
-		v.Status, v.Stage, v.Error = "failed", "failed", &why
-		return
-	case "held":
-		v.Pending = true
-	}
-	v.Facts, v.Entities = &p.Facts, &p.Entities
-	if p.Note != "" {
-		v.Note = &p.Note
-	}
 }

@@ -14,8 +14,8 @@ import (
 
 const probePrefix = "_:q"
 
-// ErrCannotAsk marks a statement that can be stated but not asked.
-var ErrCannotAsk = errors.New("this kind of statement cannot be asked")
+// errCannotAsk marks a statement that can be stated but not asked.
+var errCannotAsk = errors.New("this kind of statement cannot be asked")
 
 // goal is one thing to derive once the assumptions are added.
 type goal struct {
@@ -80,7 +80,7 @@ func propertyGoals(st *reasonerv1.Statement) ([]goal, error) {
 	case *reasonerv1.Statement_DisjointProperties:
 		return disjointPropertyGoals(a.DisjointProperties.GetNames()), nil
 	}
-	return nil, ErrCannotAsk
+	return nil, errCannotAsk
 }
 
 // list makes a list of statements.
@@ -213,7 +213,7 @@ func valueGoals(n string, class *reasonerv1.ClassExpr, extra []*reasonerv1.State
 	}
 	most := class.GetMaxCard()
 	if most.GetN() > 1 {
-		return nil, ErrCannotAsk
+		return nil, errCannotAsk
 	}
 	g := goal{assume: slices.Clone(extra), clash: most.GetN() == 0,
 		find: func(m *Model) *hit { return m.same(fresh(0), fresh(1)) }}
@@ -300,7 +300,7 @@ func characteristicGoals(r string, c reasonerv1.Characteristic) ([]goal, error) 
 	case reasonerv1.Characteristic_CHARACTERISTIC_INVERSE_FUNCTIONAL:
 		return []goal{{assume: list(Linked(probeB, r, probeA), Linked(probeC, r, probeA)), find: same}}, nil
 	}
-	return nil, ErrCannotAsk
+	return nil, errCannotAsk
 }
 
 // keyGoals ask that two members with the same key values are the same individual.

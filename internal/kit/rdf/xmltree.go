@@ -138,7 +138,7 @@ func (e *element) take(a xml.Attr) error {
 	case a.Name.Space == "xmlns" || a.Name.Space == "" && a.Name.Local == "xmlns":
 		return nil
 	case a.Name.Space == "xml" && a.Name.Local == "base":
-		e.base = ResolveIRI(e.base, a.Value)
+		e.base = resolveIRI(e.base, a.Value)
 	case a.Name.Space == "xml" && a.Name.Local == "lang":
 		e.lang = strings.ToLower(a.Value)
 	}

@@ -3,6 +3,8 @@
 package ask_test
 
 import (
+	"maps"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,24 +40,20 @@ func TestTimeExpressionsLandOnTheRightAxis(t *testing.T) {
 	}
 	for _, c := range cases {
 		got := ask.ReadTime(c.q, today)
-		v, _ := got["valid"].(map[string]any)
-		gv := map[string]string{}
-		for _, k := range []string{"at", "from", "to"} {
-			if x, _ := v[k].(string); x != "" {
-				gv[k] = x
-			}
+		valid := map[string]string{}
+		if v := got.Valid; v != nil {
+			valid = map[string]string{"at": string(v.At), "from": string(v.From), "to": string(v.To)}
+			maps.DeleteFunc(valid, func(_, x string) bool { return x == "" })
 		}
-		if len(gv) != len(c.valid) {
-			t.Errorf("%q: valid %v, want %v", c.q, gv, c.valid)
+		if !maps.Equal(valid, c.valid) {
+			t.Errorf("%q: valid %v, want %v", c.q, valid, c.valid)
 		}
-		for k, x := range c.valid {
-			if gv[k] != x {
-				t.Errorf("%q: valid %v, want %v", c.q, gv, c.valid)
-			}
+		known := ""
+		if got.Known != nil {
+			known = string(got.Known.At)
 		}
-		k, _ := got["known"].(map[string]any)
-		if at, _ := k["at"].(string); at != c.known {
-			t.Errorf("%q: known %q, want %q", c.q, at, c.known)
+		if known != c.known {
+			t.Errorf("%q: known %q, want %q", c.q, known, c.known)
 		}
 	}
 }
@@ -63,14 +61,14 @@ func TestTimeExpressionsLandOnTheRightAxis(t *testing.T) {
 // TestIntentsAndExplicitNow mirrors test_intents_and_explicit_now.
 func TestIntentsAndExplicitNow(t *testing.T) {
 	got := ask.ReadTime("What did we learn since June 2026?", today)
-	from, _ := got["known"].(map[string]any)["from"].(string)
-	if got["intent"] != "changes" || len(from) < 10 || from[:10] != "2026-06-01" {
+	if got.Intent != "changes" || !strings.HasPrefix(string(got.Known.From), "2026-06-01") {
 		t.Errorf("learn since June: %v", got)
 	}
-	if ask.ReadTime("How did Acme's seat count change over time?", today)["intent"] != "history" {
+	if ask.ReadTime("How did Acme's seat count change over time?", today).Intent != "history" {
 		t.Error("change over time is history")
 	}
-	if ask.ReadTime("Which plan is Acme on today?", today)["valid"].(map[string]any)["now"] != true {
+	if now := ask.ReadTime("Which plan is Acme on today?", today).Valid; now == nil || now.At != "" ||
+		now.Label != "now" {
 		t.Error("today is an explicit now")
 	}
 }

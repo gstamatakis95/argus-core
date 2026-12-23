@@ -17,8 +17,8 @@ type Text struct {
 	S          string
 }
 
-// Note is the account note the PDF and Word fixtures carry: (kind, text) with kind h1, h2 or p.
-var Note = [][2]string{
+// note is the account note the PDF and Word fixtures carry: (kind, text) with kind h1, h2 or p.
+var note = [][2]string{
 	{"h1", "Northwind Robotics account review"},
 	{"p", "This note was prepared after the quarterly review with Northwind Robotics and it covers how the " +
 		"account uses the product today and what was raised."},
@@ -28,8 +28,8 @@ var Note = [][2]string{
 	{"p", "Northwind Robotics opened TCK-9101. The ticket TCK-9102 came in from Northwind Robotics."},
 }
 
-// Table is the accounts table of the fixtures.
-var Table = [][]string{{"Customer", "Plan", "Region", "Seats"}, {"Northwind Robotics", "Summit", "EMEA", "320"},
+// table is the accounts table of the fixtures.
+var table = [][]string{{"Customer", "Plan", "Region", "Seats"}, {"Northwind Robotics", "Summit", "EMEA", "320"},
 	{"Halcyon Freight", "Launch", "APAC", "85"}}
 
 // Call is a call transcript with time stamps and a turn that wraps over lines.
@@ -121,7 +121,7 @@ func Wrap(text string, width int) []string {
 func NotePDF(withTable bool) []byte {
 	var lines []Text
 	y := 720.0
-	for _, n := range Note {
+	for _, n := range note {
 		size := map[string]float64{"h1": 18, "h2": 14, "p": 11}[n[0]]
 		if n[0] != "p" {
 			y -= 12
@@ -135,7 +135,7 @@ func NotePDF(withTable bool) []byte {
 	}
 	if withTable {
 		y -= 10
-		for _, row := range Table {
+		for _, row := range table {
 			for k, c := range row {
 				lines = append(lines, Text{72 + 140*float64(k), y, 11, c})
 			}
@@ -171,11 +171,11 @@ func wpara(text, style string) string {
 // DOCX makes a Word document with the note, the table and a modified date of 2026-09-14.
 func DOCX() []byte {
 	var body strings.Builder
-	for _, n := range Note {
+	for _, n := range note {
 		body.WriteString(wpara(n[1], map[string]string{"h1": "Heading1", "h2": "Heading2", "p": ""}[n[0]]))
 	}
 	body.WriteString("<w:tbl>")
-	for _, r := range Table {
+	for _, r := range table {
 		body.WriteString("<w:tr>")
 		for _, c := range r {
 			body.WriteString("<w:tc>" + wpara(c, "") + "</w:tc>")

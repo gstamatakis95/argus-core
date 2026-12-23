@@ -35,11 +35,11 @@ func Parse(b []byte) []Tool {
 	if err := json.Unmarshal(b, &out); err != nil {
 		panic(err)
 	}
-	return Sorted(out)
+	return sorted(out)
 }
 
-// Sorted orders tools by name.
-func Sorted(ts []Tool) []Tool {
+// sorted orders tools by name.
+func sorted(ts []Tool) []Tool {
 	slices.SortFunc(ts, func(a, b Tool) int { return strings.Compare(a.Name, b.Name) })
 	return ts
 }
@@ -55,7 +55,7 @@ func All(own []Tool, sets []Set) []Tool {
 	for _, s := range sets {
 		out = append(out, s.Tools()...)
 	}
-	return Sorted(out)
+	return sorted(out)
 }
 
 // CallIn runs a tool of the first set that has it.

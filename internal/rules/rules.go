@@ -369,7 +369,7 @@ func (r *Rules) Catalog(ctx context.Context) (Catalog, error) {
 		return Catalog{}, err
 	}
 	out := Catalog{Actions: make([]ActionInfo, len(as)), Classes: w.Vocabulary.Classes(),
-		Properties: w.Vocabulary.Properties(), Kinds: flow.Kinds, Examples: Examples()}
+		Properties: w.Vocabulary.Properties(), Kinds: flow.Kinds, Examples: examples()}
 	for i, a := range as {
 		x := ActionInfo{Name: a.Name, Title: a.Title, About: a.About, Repeatable: a.Repeatable, Reads: a.Reads,
 			Input: []Field{}}

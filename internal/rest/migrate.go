@@ -31,7 +31,7 @@ func (g *API) migrate(ctx context.Context, ops []registry.Op, reviewer string) (
 	if len(ops) == 0 {
 		return out, nil
 	}
-	reg, err := g.D.Reg(ctx)
+	reg, err := g.d.RegistryIn(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +39,7 @@ func (g *API) migrate(ctx context.Context, ops []registry.Op, reviewer string) (
 	if err != nil {
 		return nil, err
 	}
-	k, err := g.D.K(ctx)
+	k, err := g.d.KnowledgeIn(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -191,12 +191,6 @@ func guessPart(ctx context.Context, k *knowledge.Knowledge, o *registry.Ontology
 		return hits[0], nil
 	}
 	return "", nil
-}
-
-// str reads a string value.
-func str(v any) string {
-	s, _ := v.(string)
-	return s
 }
 
 // toMap round-trips a value through JSON into plain maps and lists.

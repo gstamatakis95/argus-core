@@ -232,18 +232,3 @@ func (r *Review) SchemaTags(ctx context.Context) (map[string]registry.ReviewTag,
 	}
 	return out, nil
 }
-
-// tagOf is the review tag of a row with id, origin and status: its tag, else REJECTED when rejected, REVIEWED when
-// a person made it and UNREVIEWED otherwise.
-func tagOf(row store.Row, tags map[string]string) string {
-	if t, ok := tags[store.Str(row, "id")]; ok {
-		return t
-	}
-	if store.Str(row, "status") == "rejected" {
-		return "REJECTED"
-	}
-	if store.Str(row, "origin") == "human" {
-		return "REVIEWED"
-	}
-	return "UNREVIEWED"
-}

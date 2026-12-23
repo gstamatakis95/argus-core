@@ -1,13 +1,17 @@
-// The fact screens and the review queue of the workbench: the filtered fact list with its facets, one fact, a
-// person's correction or new fact, and the open review items with what each is about.
+// The fact screens of the workbench: the filtered fact list with its facets, one fact, and a person's correction or
+// new fact.
 
 package rest
 
 import (
+	"cmp"
 	"context"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
+	"github.com/gstamatakis95/argus-core/internal/search"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -92,60 +96,50 @@ func (w *wb) factWhere(q factQuery) (expr.Expr, error) {
 	return expr.And(where...), nil
 }
 
-// factStates are the statuses a query shows, nil for every status.
-func factStates(q factQuery, want map[string]bool) map[string]bool {
+// keep says whether a fact passes the class, flag, confidence and text filters.
+func (q factQuery) keep(f factview.Fact, classes map[string]bool, text string) bool {
 	switch {
-	case q.state == "all" || (want["REJECTED"] && q.state == "live"):
-		return nil
-	case q.state == "live":
-		return liveStates
-	}
-	return map[string]bool{q.state: true}
-}
-
-// keep says whether a fact view passes the class, flag, confidence and text filters.
-func keep(f map[string]any, q factQuery, classes map[string]bool, ql string) bool {
-	if classes != nil && !endIn(f["subject"], classes) && !endIn(f["object"], classes) {
+	case !f.TouchesClass(classes), q.flagged != nil && f.Flagged != *q.flagged,
+		q.minConf != nil && f.Confidence < *q.minConf, q.maxConf != nil && f.Confidence > *q.maxConf:
 		return false
 	}
-	if q.flagged != nil && f["flagged"] != *q.flagged {
-		return false
-	}
-	c, _ := f["confidence"].(float64)
-	if (q.minConf != nil && c < *q.minConf) || (q.maxConf != nil && c > *q.maxConf) {
-		return false
-	}
-	return ql == "" || strings.Contains(factHay(f), ql)
+	return search.Mentions(f, text)
 }
 
-// endIn says whether a fact's end is an entity of one of the classes.
-func endIn(v any, classes map[string]bool) bool {
-	m, ok := v.(map[string]any)
-	return ok && classes[loose.String(m["class_id"])]
+// factPage is one page of the fact list with the facets of the whole list.
+type factPage struct {
+	Total  int          `json:"total"`
+	Items  []listedFact `json:"items"`
+	Facets factFacets   `json:"facets"`
 }
 
-// factHay is the text a fact query searches.
-func factHay(f map[string]any) string {
-	var parts []string
-	for _, x := range []any{nameOf(f["subject"]), f["property"].(map[string]any)["label"], nameOf(f["object"]),
-		f["value"]} {
-		if loose.Present(x) {
-			parts = append(parts, loose.Show(x))
-		}
-	}
-	return textutil.Fold(strings.Join(parts, " "))
+// factFacets counts the facts of a list by review tag and by property.
+type factFacets struct {
+	Review   map[string]int `json:"review"`
+	Property []facet        `json:"property"`
 }
 
-// nameOf is an entity reference's name.
-func nameOf(v any) any {
-	if m, ok := v.(map[string]any); ok {
-		return m["name"]
-	}
-	return nil
+// facet is how many items of a list have one class or property.
+type facet struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	N     int    `json:"n"`
+}
+
+// listedFact is a fact in a list, with the open review item about it.
+type listedFact struct {
+	factview.Cited
+	OpenItem *openItem `json:"open_item"`
+}
+
+// openItem names an open review item.
+type openItem struct {
+	ID   string `json:"id"`
+	Kind string `json:"kind"`
 }
 
 // facts is the fact list with its review and property facets.
-func (w *wb) facts(q factQuery) (map[string]any, error) {
+func (w *wb) facts(q factQuery) (*factPage, error) {
 	where, err := w.factWhere(q)
 	if err != nil {
 		return nil, err
@@ -154,102 +148,89 @@ func (w *wb) facts(q factQuery) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	want := wanted(q.review)
-	states, classes, ql := factStates(q, want), w.classSet(q.classID), strings.TrimSpace(textutil.Fold(q.q))
-	out, byReview, byProp := []map[string]any{}, &counter{}, &counter{}
+	tags, classes, text := search.TagSet(q.review), w.c.Schema.Family(q.classID), foldQuery(q.q)
+	states := search.StateSet(q.state, tags)
+	var facts []factview.Fact
+	byReview, byProperty := &counter{}, &counter{}
 	for _, a := range rows {
 		if states != nil && !states[store.Str(a, "status")] {
 			continue
 		}
-		f := w.fact(a, nil)
-		if !keep(f, q, classes, ql) {
+		f := w.c.Fact(a)
+		if !q.keep(f, classes, text) {
 			continue
 		}
-		byReview.add(loose.String(f["review"]))
-		if len(want) > 0 && !want[loose.String(f["review"])] {
-			continue
+		byReview.add(f.Review)
+		if len(tags) == 0 || tags[f.Review] {
+			byProperty.add(f.Property.ID)
+			facts = append(facts, f)
 		}
-		byProp.add(store.Str(a, "property_id"))
-		out = append(out, f)
 	}
-	sortFacts(out, q.sort)
-	pg := page(out, q.offset, q.limit)
-	if err := w.attachFacts(pg); err != nil {
+	sortFacts(facts, q.sort)
+	items, err := w.listed(page(facts, q.offset, q.limit))
+	if err != nil {
 		return nil, err
 	}
-	facet := []map[string]any{}
-	for _, k := range byProp.common() {
-		l := any(k)
-		if p, ok := w.o.Properties[k]; ok {
-			l = p.Label
+	return &factPage{Total: len(facts), Items: items,
+		Facets: factFacets{Review: byReview.dict(), Property: byProperty.facets(w.label)}}, nil
+}
+
+// foldQuery is a typed search text as names are matched against it.
+func foldQuery(q string) string {
+	return strings.TrimSpace(textutil.Fold(q))
+}
+
+// factOrders are the sort keys of the fact list. A minus before one turns it around.
+var factOrders = map[string]func(a, b factview.Fact) int{
+	"recent":     func(a, b factview.Fact) int { return cmp.Compare(b.CreatedAt, a.CreatedAt) },
+	"confidence": func(a, b factview.Fact) int { return cmp.Compare(a.Confidence, b.Confidence) },
+	"property":   func(a, b factview.Fact) int { return cmp.Compare(a.Property.Label, b.Property.Label) },
+	"subject": func(a, b factview.Fact) int {
+		return cmp.Compare(strings.ToLower(a.SubjectName()), strings.ToLower(b.SubjectName()))
+	},
+}
+
+// sortFacts orders the fact list as the sort key asks, the newest first when the key is unknown.
+func sortFacts(facts []factview.Fact, key string) {
+	name, down := strings.CutPrefix(key, "-")
+	order, ok := factOrders[name]
+	if !ok {
+		order, down = factOrders["recent"], false
+	}
+	slices.SortStableFunc(facts, func(a, b factview.Fact) int {
+		if down {
+			return order(b, a)
 		}
-		facet = append(facet, map[string]any{"id": k, "label": l, "n": byProp.n[k]})
-	}
-	return map[string]any{"total": len(out), "items": pg,
-		"facets": map[string]any{"review": byReview.dict(), "property": facet}}, nil
+		return order(a, b)
+	})
 }
 
-// sortFacts orders the fact list as the sort key asks.
-func sortFacts(out []map[string]any, key string) {
-	conf := func(i int) float64 { c, _ := out[i]["confidence"].(float64); return c }
-	subj := func(i int) string { return strings.ToLower(loose.String(nameOf(out[i]["subject"]))) }
-	prop := func(i int) string { return loose.String(out[i]["property"].(map[string]any)["label"]) }
-	var less func(i, j int) bool
-	switch strings.TrimPrefix(key, "-") {
-	case "confidence":
-		less = func(i, j int) bool { return conf(i) < conf(j) }
-	case "subject":
-		less = func(i, j int) bool { return subj(i) < subj(j) }
-	case "property":
-		less = func(i, j int) bool { return prop(i) < prop(j) }
-	default:
-		less = func(i, j int) bool { return loose.String(out[i]["created_at"]) < loose.String(out[j]["created_at"]) }
+// listed adds the evidence and the open review item to each fact of a page.
+func (w *wb) listed(facts []factview.Fact) ([]listedFact, error) {
+	out := make([]listedFact, len(facts))
+	if len(facts) == 0 {
+		return out, nil
 	}
-	if key == "recent" || key == "-confidence" {
-		reverseStable(out, less)
-		return
-	}
-	sort.SliceStable(out, less)
-}
-
-// reverseStable sorts descending: equal items keep their order.
-func reverseStable(out []map[string]any, less func(i, j int) bool) {
-	sort.SliceStable(out, func(i, j int) bool { return less(j, i) })
-}
-
-// attachFacts adds evidence and the open review item to each fact of a page.
-func (w *wb) attachFacts(pg []map[string]any) error {
-	if len(pg) == 0 {
-		return nil
-	}
-	ids := make([]string, 0, len(pg))
-	for _, f := range pg {
-		ids = append(ids, loose.String(f["id"]))
-	}
-	ev, err := w.evidence(ids)
+	cited, err := w.x.Cite(w.ctx, facts)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	items, err := w.reviewRows(review.Items, expr.And(inState(stateOpen), expr.In("target_id", ids...)))
+	ids := make([]string, len(facts))
+	for i, f := range facts {
+		ids[i] = f.ID
+	}
+	items, err := w.reviewRows(review.Items, expr.And(review.InState(review.StateOpen), expr.In("target_id", ids...)))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	open := map[string]store.Row{}
+	open := map[string]*openItem{}
 	for _, it := range items {
-		open[store.Str(it, "target_id")] = it
+		open[store.Str(it, "target_id")] = &openItem{ID: store.Str(it, "id"), Kind: store.Str(it, "kind")}
 	}
-	for _, f := range pg {
-		e := ev[loose.String(f["id"])]
-		if e == nil {
-			e = []map[string]any{}
-		}
-		f["evidence"], f["evidence_count"] = e[:min(4, len(e))], len(e)
-		f["open_item"] = nil
-		if it, ok := open[loose.String(f["id"])]; ok {
-			f["open_item"] = map[string]any{"id": it["id"], "kind": it["kind"]}
-		}
+	for i, f := range cited {
+		out[i] = listedFact{Cited: f, OpenItem: open[f.ID]}
 	}
-	return nil
+	return out, nil
 }
 
 // factRoute answers GET /ui/facts/{id}.
@@ -258,19 +239,13 @@ func (g *API) factRoute(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	a, err := w.k.Store().Get(c.ctx, knowledge.Assertions, c.path("id"))
+	f, err := w.x.Fact(c.ctx, c.path("id"))
 	if err != nil {
 		return nil, err
 	}
-	if a == nil {
+	if f == nil {
 		return nil, notFoundErr(c.path("id"))
 	}
-	ev, err := w.evidence([]string{c.path("id")})
-	if err != nil {
-		return nil, err
-	}
-	f := w.factWithEvidence(a, ev)
-	f["evidence_count"] = len(f["evidence"].([]map[string]any))
 	return f, nil
 }
 
@@ -303,7 +278,8 @@ func (g *API) editFact(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, err = w.r.Store().Update(c.ctx, review.Items, expr.And(expr.Eq("target_id", fid), inState(stateOpen)),
+	_, err = w.r.Store().Update(c.ctx, review.Items,
+		expr.And(expr.Eq("target_id", fid), review.InState(review.StateOpen)),
 		"", store.Row{"status": "edited", "decided_by": body.Reviewer, "decided_at": store.Now()})
 	if err != nil {
 		return nil, err
@@ -526,188 +502,4 @@ func (w *wb) fitBetween(ctx context.Context, row store.Row, pid, vf, vt string) 
 		}
 	}
 	return vt, nil
-}
-
-// queueRoute answers GET /ui/queue.
-func (g *API) queueRoute(c *call) (any, error) {
-	offset, err := c.qint("offset", 0)
-	if err != nil {
-		return nil, err
-	}
-	limit, err := c.qint("limit", 30)
-	if err != nil {
-		return nil, err
-	}
-	w, err := g.load(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	return w.queue(c.q("kind", ""), offset, min(limit, 200))
-}
-
-// notFactKinds are the item kinds that are not about one fact.
-var notFactKinds = map[string]bool{"retype": true, "lock_conflict": true, "planned_conflict": true,
-	"duplicate": true, "contradiction": true}
-
-// queue lists the open review items, most useful first, each with what it is about.
-func (w *wb) queue(kind string, offset, limit int) (map[string]any, error) {
-	if err := w.r.Reopen(w.ctx); err != nil {
-		return nil, err
-	}
-	items, err := w.reviewRows(review.Items, inState(stateOpen), expr.Desc("priority"),
-		expr.Asc("created_at"), expr.Asc("id"))
-	if err != nil {
-		return nil, err
-	}
-	kinds := &counter{}
-	var shown []store.Row
-	for _, i := range items {
-		kinds.add(store.Str(i, "kind"))
-		if kind == "" || store.Str(i, "kind") == kind {
-			shown = append(shown, i)
-		}
-	}
-	pg := page(shown, offset, limit)
-	facts, ev, err := w.queueFacts(pg)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]map[string]any, 0, len(pg))
-	for _, i := range pg {
-		v, err := w.queueItem(i, facts, ev)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, v)
-	}
-	return map[string]any{"total": len(shown), "items": out, "facets": map[string]any{"kind": kinds.dict()}}, nil
-}
-
-// queueFacts reads the facts of the fact items of a page.
-func (w *wb) queueFacts(pg []store.Row) (map[string]store.Row, map[string][]map[string]any, error) {
-	var ids []string
-	for _, i := range pg {
-		if !notFactKinds[store.Str(i, "kind")] {
-			ids = append(ids, store.Str(i, "target_id"))
-		}
-	}
-	facts := map[string]store.Row{}
-	if len(ids) == 0 {
-		return facts, map[string][]map[string]any{}, nil
-	}
-	rows, err := w.rows(knowledge.Assertions, expr.In("id", ids...))
-	if err != nil {
-		return nil, nil, err
-	}
-	keys := make([]string, 0, len(rows))
-	for _, a := range rows {
-		facts[store.Str(a, "id")] = a
-		keys = append(keys, store.Str(a, "id"))
-	}
-	ev, err := w.evidence(keys)
-	return facts, ev, err
-}
-
-// queueItem is one open item with the fact, entity, op or pair it is about.
-func (w *wb) queueItem(i store.Row, facts map[string]store.Row, ev map[string][]map[string]any) (map[string]any,
-	error) {
-	p := store.Map(i, "payload")
-	if p == nil {
-		p = map[string]any{}
-	}
-	v := map[string]any{"id": i["id"], "kind": i["kind"], "confidence": i["confidence"],
-		"created_at": i["created_at"], "payload": p}
-	kind := store.Str(i, "kind")
-	if a, ok := facts[store.Str(i, "target_id")]; ok {
-		v["fact"] = w.factWithEvidence(a, ev)
-		return v, nil
-	}
-	switch kind {
-	case "retype":
-		w.retypeItem(i, p, v)
-	case "lock_conflict", "planned_conflict":
-		op, _ := p["op"].(map[string]any)
-		v["text"] = describeOp(op, w.label)
-	case "duplicate", "contradiction":
-		d, err := w.describeItem(kind, p)
-		if err != nil {
-			return nil, err
-		}
-		v["detail"] = d
-	}
-	return v, nil
-}
-
-// retypeItem adds the entity and the suggested class of a retype item.
-func (w *wb) retypeItem(i store.Row, p map[string]any, v map[string]any) {
-	v["entity"], v["suggested"] = nil, nil
-	if e := knowledgeResolve(w, store.Str(i, "target_id")); e != nil {
-		v["entity"] = map[string]any{"id": e["id"], "name": e["name"], "class_id": e["class_id"],
-			"class": w.label(e["class_id"])}
-	}
-	if c, ok := w.o.Classes[loose.String(p["suggested"])]; ok {
-		v["suggested"] = map[string]any{"id": c.ID, "label": c.Label}
-	}
-}
-
-// describeItem is what the queue shows for a duplicate or contradiction item (knowledge.describe_item).
-func (w *wb) describeItem(kind string, p map[string]any) (map[string]any, error) {
-	pair := strList(p["pair"])
-	if kind == "duplicate" {
-		ents, seen := []map[string]any{}, map[string]bool{}
-		for _, id := range pair {
-			e := knowledgeResolve(w, id)
-			if e == nil {
-				continue
-			}
-			seen[store.Str(e, "id")] = true
-			ents = append(ents, map[string]any{"id": e["id"], "name": e["name"], "aliases": e["aliases"],
-				"class_id": e["class_id"], "class": w.className(store.Str(e, "class_id"))})
-		}
-		return map[string]any{"pair": ents, "evidence": firstOr(p["evidence"], map[string]any{}),
-			"resolved": len(seen) < 2}, nil
-	}
-	sides := make([]any, 2)
-	for i, id := range pair[:min(len(pair), len(sides))] {
-		f, err := w.contradictionFact(id)
-		if err != nil {
-			return nil, err
-		}
-		if f != nil {
-			sides[i] = f
-		}
-	}
-	return map[string]any{"newer": sides[0], "older": sides[1], "reason": p["reason"], "detail": p["detail"],
-		"note": p["note"], "valid_to": p["valid_to"]}, nil
-}
-
-// contradictionFact is one side of a contradiction item.
-func (w *wb) contradictionFact(id string) (map[string]any, error) {
-	a, err := w.k.Store().Get(w.ctx, knowledge.Assertions, id)
-	if err != nil || a == nil {
-		return nil, err
-	}
-	evs, err := w.k.EvidenceFor(w.ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	quotes := []any{}
-	for _, e := range page(evs, 0, 2) {
-		quotes = append(quotes, e["quote"])
-	}
-	var subj, obj any
-	if s := knowledgeResolve(w, store.Str(a, "subject_id")); s != nil {
-		subj = s["name"]
-	}
-	obj = firstOr(loose.OrNil(store.Str(a, "value_norm")), a["value"])
-	if o := knowledgeResolve(w, store.Str(a, "object_id")); o != nil {
-		obj = o["name"]
-	}
-	prop := a["property_id"]
-	if p, ok := w.o.Properties[store.Str(a, "property_id")]; ok {
-		prop = p.Label
-	}
-	return map[string]any{"id": a["id"], "subject": subj, "property": prop, "object": obj,
-		"assertion_status": a["assertion_status"], "valid_from": a["valid_from"], "valid_to": a["valid_to"],
-		"locked": a["locked"], "quotes": quotes}, nil
 }

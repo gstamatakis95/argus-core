@@ -65,7 +65,7 @@ func TestAnEmbedderIsNamedByItsModel(t *testing.T) {
 	ctx := context.Background()
 	names := map[string]bool{}
 	for _, m := range []string{"small", "large"} {
-		e := NewLLMEmbedder(ctx, vectors(-1), &commonv1.Models{All: &commonv1.ModelSpec{Provider: "p", Model: m}})
+		e := newLLMEmbedder(ctx, vectors(-1), &commonv1.Models{All: &commonv1.ModelSpec{Provider: "p", Model: m}})
 		names[e.Name()] = true
 		if e.Name() != "llm:p:"+m {
 			t.Errorf("named %s", e.Name())
@@ -80,11 +80,11 @@ func TestAnEmbedderIsNamedByItsModel(t *testing.T) {
 func TestAnEmbedderGivesAVectorForEachText(t *testing.T) {
 	ctx := context.Background()
 	for _, n := range []vectors{0, 1, 3} {
-		if vs, err := NewLLMEmbedder(ctx, n, nil).Embed(ctx, []string{"a", "b"}); err == nil {
+		if vs, err := newLLMEmbedder(ctx, n, nil).Embed(ctx, []string{"a", "b"}); err == nil {
 			t.Errorf("%d vectors for two texts are taken: %v", n, vs)
 		}
 	}
-	e := NewLLMEmbedder(ctx, vectors(-1), nil)
+	e := newLLMEmbedder(ctx, vectors(-1), nil)
 	var wg sync.WaitGroup
 	for range 4 {
 		wg.Go(func() {

@@ -5,18 +5,19 @@
 package search
 
 import (
+	"cmp"
 	"context"
 	"slices"
-	"sort"
 	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/docs"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
-	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
 // Explorer reads joined views of the graph.
@@ -27,15 +28,8 @@ type Explorer struct {
 	Registry Registry
 }
 
-// Ctx is what one read loads once: the ontology, every entity and the review tags.
-type Ctx struct {
-	O    *Schema
-	Ents map[string]store.Row
-	Tags map[string]string
-}
-
-// Load reads the shared lookups at the context's point.
-func (x *Explorer) Load(ctx context.Context) (*Ctx, error) {
+// Load reads the vocabulary, the entities and the review tags at the context's point.
+func (x *Explorer) Load(ctx context.Context) (*Lookups, error) {
 	o, err := x.Registry.Schema(ctx)
 	if err != nil {
 		return nil, err
@@ -44,111 +38,28 @@ func (x *Explorer) Load(ctx context.Context) (*Ctx, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Ctx{O: o, Ents: map[string]store.Row{}, Tags: map[string]string{}}
+	g := &Lookups{Schema: o, Graph: factview.Graph{Words: o, Entities: make(map[string]store.Row, len(rows)),
+		Tags: map[string]string{}}}
 	for _, e := range rows {
-		c.Ents[store.Str(e, "id")] = e
+		g.Entities[store.Str(e, "id")] = e
 	}
 	if x.Review != nil {
-		if c.Tags, err = x.Review.Tags(ctx); err != nil {
+		if g.Tags, err = x.Review.Tags(ctx); err != nil {
 			return nil, err
 		}
 	}
-	return c, nil
+	return g, nil
 }
 
-// Resolve follows merge redirects to the surviving entity row, nil when there is none.
-func Resolve(ents map[string]store.Row, id string) store.Row {
-	seen := map[string]bool{}
-	for id != "" && !seen[id] {
-		e, ok := ents[id]
-		if !ok {
-			return nil
-		}
-		seen[id] = true
-		if store.Str(e, "status") != "merged" || store.Str(e, "merged_into") == "" {
-			return e
-		}
-		id = store.Str(e, "merged_into")
-	}
-	return nil
-}
-
-// TagOf is the review tag of a row: its tag, else REJECTED for a rejected row, REVIEWED for a person's,
-// UNREVIEWED for an agent's.
-func TagOf(r store.Row, tags map[string]string) string {
-	if t, ok := tags[store.Str(r, "id")]; ok {
-		return t
-	}
-	if store.Str(r, "status") == "rejected" {
-		return "REJECTED"
-	}
-	if store.Str(r, "origin") == "human" {
-		return "REVIEWED"
-	}
-	return "UNREVIEWED"
-}
-
-// EntRef is an entity as a fact view names it.
-func (c *Ctx) EntRef(e store.Row) map[string]any {
-	if e == nil {
-		return nil
-	}
-	cid := store.Str(e, "class_id")
-	var label any
-	if cl, ok := c.O.Class(cid); ok {
-		label = cl.Label
-	}
-	return map[string]any{"id": store.Str(e, "id"), "name": store.Str(e, "name"), "class_id": e["class_id"],
-		"class": label}
-}
-
-// Fact is the view of one fact row. With evidence, its first four passages and their count.
-func (c *Ctx) Fact(a store.Row, evidence []map[string]any) map[string]any {
-	pid := store.Str(a, "property_id")
-	prop := map[string]any{"id": pid, "label": pid, "kind": nil, "range": nil, "cardinality": nil}
-	if p, ok := c.O.Property(pid); ok {
-		prop = map[string]any{"id": pid, "label": p.Label, "kind": p.Kind, "range": p.Range,
-			"cardinality": p.Cardinality}
-	}
-	s := Resolve(c.Ents, store.Str(a, "subject_id"))
-	var ob store.Row
-	if store.Str(a, "object_id") != "" {
-		ob = Resolve(c.Ents, store.Str(a, "object_id"))
-	}
-	f := store.Map(a, "features")
-	value := a["value"]
-	if value == nil {
-		value = a["value_norm"]
-	}
-	violations := f["violations"]
-	if violations == nil {
-		violations = []any{}
-	}
-	out := map[string]any{"id": store.Str(a, "id"), "subject": refOrNil(c.EntRef(s)), "object": refOrNil(c.EntRef(ob)),
-		"property": prop, "value": value, "value_norm": a["value_norm"], "assertion_status": a["assertion_status"],
-		"confidence": a["confidence"], "state": a["status"], "review": TagOf(a, c.Tags),
-		"flagged": loose.Present(f["flagged"]), "violations": violations, "support": f["support"],
-		"locked": store.Bool(a, "locked"), "origin": a["origin"], "speaker": a["speaker"],
-		"suggested_by": f["suggested_by"],
-		"valid_from":   a["valid_from"], "valid_to": a["valid_to"], "created_at": a["created_at"]}
-	if evidence != nil {
-		out["evidence"] = evidence[:min(4, len(evidence))]
-		out["evidence_count"] = len(evidence)
-	}
-	return out
-}
-
-// refOrNil keeps a nil map as an untyped nil, so a missing end reads as null.
-func refOrNil(m map[string]any) any {
-	if m == nil {
-		return nil
-	}
-	return m
+// Lookups is what one read loads once: the ontology, every entity and the review tags.
+type Lookups struct {
+	factview.Graph
+	Schema *Schema
 }
 
 // Evidence reads the evidence of facts in text order, each with its document's title.
-func (x *Explorer) Evidence(ctx context.Context, ids []string) (map[string][]map[string]any, error) {
-	out := map[string][]map[string]any{}
+func (x *Explorer) Evidence(ctx context.Context, ids []string) (map[string][]factview.Evidence, error) {
+	out := map[string][]factview.Evidence{}
 	if len(ids) == 0 {
 		return out, nil
 	}
@@ -158,58 +69,28 @@ func (x *Explorer) Evidence(ctx context.Context, ids []string) (map[string][]map
 		return out, err
 	}
 	cited := map[string]bool{}
-	for _, ev := range rows {
-		cited[store.Str(ev, "doc_id")] = true
+	for _, r := range rows {
+		cited[store.Str(r, "doc_id")] = true
 	}
 	sources, err := titles(ctx, x.Docs, basic.SortedKeys(cited))
 	if err != nil {
 		return nil, err
 	}
-	for _, ev := range rows {
-		m := map[string]any{}
-		for k, v := range ev {
-			if k != "tenant" && k != "namespace" {
-				m[k] = v
-			}
+	for _, r := range rows {
+		e := factview.EvidenceOf(r)
+		e.DocTitle = e.DocID
+		if d, ok := sources[e.DocID]; ok {
+			e.DocTitle = d.Title
 		}
-		did := store.Str(ev, "doc_id")
-		m["doc_title"] = did
-		if d, ok := sources[did]; ok {
-			m["doc_title"] = d.Title
-		}
-		out[store.Str(ev, "target_id")] = append(out[store.Str(ev, "target_id")], m)
+		out[e.TargetID] = append(out[e.TargetID], e)
 	}
 	for _, es := range out {
-		sort.SliceStable(es, func(i, j int) bool { return evidenceBefore(es[i], es[j], sources) })
+		slices.SortStableFunc(es, func(a, b factview.Evidence) int {
+			return cmp.Or(cmp.Compare(a.Start, b.Start),
+				strings.Compare(sources[a.DocID].CreatedAt, sources[b.DocID].CreatedAt), strings.Compare(a.ID, b.ID))
+		})
 	}
 	return out, nil
-}
-
-// evidenceBefore orders evidence by its place in the text, then by when its document arrived.
-func evidenceBefore(a, b map[string]any, sources map[string]documents.Document) bool {
-	if sa, sb := intOf(a["start"]), intOf(b["start"]); sa != sb {
-		return sa < sb
-	}
-	da, db := sources[loose.String(a["doc_id"])], sources[loose.String(b["doc_id"])]
-	if da.CreatedAt != db.CreatedAt {
-		return da.CreatedAt < db.CreatedAt
-	}
-	return loose.String(a["id"]) < loose.String(b["id"])
-}
-
-// intOf reads a number as an int.
-func intOf(v any) int {
-	switch x := v.(type) {
-	case int:
-		return x
-	case int32:
-		return int(x)
-	case int64:
-		return int(x)
-	case float64:
-		return int(x)
-	}
-	return 0
 }
 
 // FactQuery filters the fact list.
@@ -223,9 +104,9 @@ type FactQuery struct {
 	Limit      int
 }
 
-// Facts lists fact views, newest first, with their evidence. The total counts every match.
-func (x *Explorer) Facts(ctx context.Context, q FactQuery) ([]map[string]any, int, error) {
-	c, err := x.Load(ctx)
+// Facts lists facts, newest first, with their evidence. The total counts every match.
+func (x *Explorer) Facts(ctx context.Context, q FactQuery) ([]factview.Cited, int, error) {
+	g, err := x.Load(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -241,143 +122,105 @@ func (x *Explorer) Facts(ctx context.Context, q FactQuery) ([]map[string]any, in
 	if err != nil {
 		return nil, 0, err
 	}
-	out := x.filterFacts(c, rows, q)
-	slices.SortStableFunc(out, func(a, b map[string]any) int {
-		return strings.Compare(loose.String(b["created_at"]), loose.String(a["created_at"]))
-	})
-	total := len(out)
-	if q.Limit > 0 && len(out) > q.Limit {
-		out = out[:q.Limit]
+	facts := g.filter(rows, q)
+	slices.SortStableFunc(facts, func(a, b factview.Fact) int { return cmp.Compare(b.CreatedAt, a.CreatedAt) })
+	total := len(facts)
+	if q.Limit > 0 && len(facts) > q.Limit {
+		facts = facts[:q.Limit]
 	}
-	return out, total, x.attach(ctx, out)
+	out, err := x.Cite(ctx, facts)
+	return out, total, err
 }
 
-// filterFacts applies the state, class, text and review filters to fact rows.
-func (x *Explorer) filterFacts(c *Ctx, rows []store.Row, q FactQuery) []map[string]any {
-	want, states := factStates(q)
-	var classes map[string]bool
-	if q.ClassID != "" {
-		classes = map[string]bool{q.ClassID: true}
-		for _, d := range c.O.Descendants(q.ClassID) {
-			classes[d] = true
-		}
-	}
-	ql := strings.ToLower(strings.TrimSpace(q.Q))
-	var out []map[string]any
+// filter applies the state, class, text and review filters to fact rows.
+func (g *Lookups) filter(rows []store.Row, q FactQuery) []factview.Fact {
+	tags := TagSet(q.Review)
+	states, classes := StateSet(q.State, tags), g.Schema.Family(q.ClassID)
+	text := textutil.Fold(strings.TrimSpace(q.Q))
+	var out []factview.Fact
 	for _, a := range rows {
 		if states != nil && !states[store.Str(a, "status")] {
 			continue
 		}
-		f := c.Fact(a, nil)
-		if classes != nil && !endIn(f["subject"], classes) && !endIn(f["object"], classes) {
-			continue
+		f := g.Fact(a)
+		if f.TouchesClass(classes) && (len(tags) == 0 || tags[f.Review]) && Mentions(f, text) {
+			out = append(out, f)
 		}
-		if ql != "" && !strings.Contains(factHay(f), ql) {
-			continue
-		}
-		if len(want) > 0 && !want[loose.String(f["review"])] {
-			continue
-		}
-		out = append(out, f)
 	}
 	return out
 }
 
-// factStates are the review tags and the fact statuses a query keeps (nil: every status).
-func factStates(q FactQuery) (map[string]bool, map[string]bool) {
-	want := map[string]bool{}
-	for r := range strings.SplitSeq(strings.ToUpper(q.Review), ",") {
-		if r != "" {
-			want[r] = true
+// TagSet reads a list of review tags with commas between them.
+func TagSet(list string) map[string]bool {
+	out := map[string]bool{}
+	for t := range strings.SplitSeq(strings.ToUpper(list), ",") {
+		if t != "" {
+			out[t] = true
 		}
 	}
-	switch q.State {
-	case "", "live":
-		if want["REJECTED"] {
-			return want, nil
-		}
-		return want, map[string]bool{"committed": true, "pending": true}
-	case "all":
-		return want, nil
-	}
-	return want, map[string]bool{q.State: true}
+	return out
 }
 
-// endIn tells whether an end of a fact view is of one of the classes.
-func endIn(end any, classes map[string]bool) bool {
-	m, ok := end.(map[string]any)
-	return ok && classes[loose.String(m["class_id"])]
+// StateSet is the fact states a filter keeps, nil for all of them: "live" (also when empty), "all" or one state. Live
+// facts with the tag REJECTED do not exist, so who asks for those means all.
+func StateSet(state string, tags map[string]bool) map[string]bool {
+	switch {
+	case state == "all" || ((state == "" || state == "live") && tags["REJECTED"]):
+		return nil
+	case state == "" || state == "live":
+		return map[string]bool{"committed": true, "pending": true}
+	}
+	return map[string]bool{state: true}
 }
 
-// factHay is the lowercased text a fact view is matched against.
-func factHay(f map[string]any) string {
-	var parts []string
-	for _, v := range []any{nameOf(f["subject"]), f["property"].(map[string]any)["label"], nameOf(f["object"]),
-		f["value"]} {
-		if s := Text(v); s != "" && v != nil {
-			parts = append(parts, s)
-		}
+// Mentions tells whether a folded text is in what a fact says.
+func Mentions(f factview.Fact, folded string) bool {
+	if folded == "" {
+		return true
 	}
-	return strings.ToLower(strings.Join(parts, " "))
+	says := joinNonEmpty([]string{f.SubjectName(), f.Property.Label, f.ObjectName(), Text(f.Value)}, " ")
+	return strings.Contains(textutil.Fold(says), folded)
 }
 
-// nameOf is the name of an entity reference, or nil.
-func nameOf(v any) any {
-	if m, ok := v.(map[string]any); ok {
-		return m["name"]
+// Cite adds the evidence of each fact.
+func (x *Explorer) Cite(ctx context.Context, facts []factview.Fact) ([]factview.Cited, error) {
+	ids := make([]string, len(facts))
+	for i, f := range facts {
+		ids[i] = f.ID
 	}
-	return nil
-}
-
-// attach adds the evidence of each fact view.
-func (x *Explorer) attach(ctx context.Context, fs []map[string]any) error {
-	ids := make([]string, len(fs))
-	for i, f := range fs {
-		ids[i] = loose.String(f["id"])
-	}
-	ev, err := x.Evidence(ctx, ids)
+	evidence, err := x.Evidence(ctx, ids)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	for _, f := range fs {
-		e := ev[loose.String(f["id"])]
-		if e == nil {
-			e = []map[string]any{}
-		}
-		f["evidence"] = e[:min(4, len(e))]
-		f["evidence_count"] = len(e)
+	out := make([]factview.Cited, len(facts))
+	for i, f := range facts {
+		out[i] = f.Cite(evidence[f.ID])
 	}
-	return nil
+	return out, nil
 }
 
-// Fact reads one fact view with all its evidence, nil when there is no such fact.
-func (x *Explorer) Fact(ctx context.Context, id string) (map[string]any, error) {
+// Fact reads one fact with all its evidence, nil when there is no such fact.
+func (x *Explorer) Fact(ctx context.Context, id string) (*factview.Cited, error) {
 	a, err := x.K.Get(ctx, knowledge.Assertions, id)
 	if err != nil || a == nil {
 		return nil, err
 	}
-	c, err := x.Load(ctx)
+	g, err := x.Load(ctx)
 	if err != nil {
 		return nil, err
 	}
-	ev, err := x.Evidence(ctx, []string{id})
+	evidence, err := x.Evidence(ctx, []string{id})
 	if err != nil {
 		return nil, err
 	}
-	e := ev[id]
-	if e == nil {
-		e = []map[string]any{}
-	}
-	f := c.Fact(a, e)
-	f["evidence"] = e
-	f["evidence_count"] = len(e)
-	return f, nil
+	f := g.Fact(a).CiteAll(evidence[id])
+	return &f, nil
 }
 
 // Entities lists the entities of a class and its subclasses (every class when empty), by name. The total counts
 // every match.
-func (x *Explorer) Entities(ctx context.Context, classID string, limit int) ([]map[string]any, int, error) {
-	c, err := x.Load(ctx)
+func (x *Explorer) Entities(ctx context.Context, classID string, limit int) ([]factview.Entity, int, error) {
+	g, err := x.Load(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -386,21 +229,15 @@ func (x *Explorer) Entities(ctx context.Context, classID string, limit int) ([]m
 	if err != nil {
 		return nil, 0, err
 	}
-	classes := map[string]bool{classID: true}
-	for _, d := range c.O.Descendants(classID) {
-		classes[d] = true
-	}
-	var out []map[string]any
+	classes := g.Schema.Family(classID)
+	var out []factview.Entity
 	for _, e := range rows {
-		if store.Str(e, "status") == "merged" || (classID != "" && !classes[store.Str(e, "class_id")]) {
-			continue
+		if store.Str(e, "status") == "active" && (classes == nil || classes[store.Str(e, "class_id")]) {
+			out = append(out, *g.Entity(e))
 		}
-		m := c.EntRef(e)
-		m["status"], m["aliases"], m["review"] = e["status"], store.Strings(e, "aliases"), TagOf(e, c.Tags)
-		out = append(out, m)
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		return strings.ToLower(loose.String(out[i]["name"])) < strings.ToLower(loose.String(out[j]["name"]))
+	slices.SortStableFunc(out, func(a, b factview.Entity) int {
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
 	total := len(out)
 	if limit > 0 && len(out) > limit {

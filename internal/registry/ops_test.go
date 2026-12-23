@@ -81,7 +81,7 @@ func TestOpsMatchTheRecordedTrace(t *testing.T) {
 		if got := Touched(s.Op); !reflect.DeepEqual(got, s.Touched) {
 			t.Errorf("step %d touched %v, want %v", i, got, s.Touched)
 		}
-		if got := BumpLevel([]Op{s.Op}); got != s.Bump {
+		if got := bumpLevel([]Op{s.Op}); got != s.Bump {
 			t.Errorf("step %d bump %s, want %s", i, got, s.Bump)
 		}
 		inv, err := o.Apply(cloneOp(s.Op), s.Author)

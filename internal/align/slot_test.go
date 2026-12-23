@@ -74,7 +74,7 @@ func (m *meeting) InTx(ctx context.Context, s scope.Scope, fn func(context.Conte
 // Select reads, then waits for the other reader or a moment.
 func (x meetingTx) Select(ctx context.Context, t *db.Table, q db.Query) ([]db.Row, error) {
 	rows, err := x.Tx.Select(ctx, t, q)
-	if t.Name != Alignments.Name {
+	if t.Name != alignments.Name {
 		return rows, err
 	}
 	x.m.mu.Lock()
@@ -101,7 +101,7 @@ func atOnce(t *testing.T, changes ...func(a *Aligner, id string) error) ([]store
 		t.Fatal(err)
 	}
 	o := demo(t, "saas_support")
-	a, id := &Aligner{St: st, Onto: StaticOntology{O: o}}, ""
+	a, id := &Aligner{St: st, Onto: staticOntology{O: o}}, ""
 	for _, c := range o.ActiveClasses() {
 		if c.Label == "person" {
 			id = c.ID
@@ -113,7 +113,7 @@ func atOnce(t *testing.T, changes ...func(a *Aligner, id string) error) ([]store
 		wg.Go(func() { errs[i] = change(a, id) })
 	}
 	wg.Wait()
-	rows, err := st.Rows(ctx, Alignments, store.Query{Where: expr.And(expr.Eq("element_id", id),
+	rows, err := st.Rows(ctx, alignments, store.Query{Where: expr.And(expr.Eq("element_id", id),
 		expr.Eq("vocab", "schema"))})
 	if err != nil {
 		t.Fatal(err)
@@ -182,11 +182,11 @@ func TestExportOfAnOlderVersion(t *testing.T) {
 	}
 	latest := demo(t, "saas_support")
 	latest.Classes[p.GetId()].Status = "rejected"
-	f.al.Onto = StaticOntology{O: latest}
+	f.al.Onto = staticOntology{O: latest}
 	if s := f.export("sssom", "accepted"); !strings.Contains(s, "schema:Person\t") {
 		t.Errorf("the older version lost its mapping:\n%s", s)
 	}
-	f.al.Onto, f.o = StaticOntology{O: f.o}, latest
+	f.al.Onto, f.o = staticOntology{O: f.o}, latest
 	if s := f.export("sssom", "accepted"); strings.Contains(s, "schema:Person\t") {
 		t.Errorf("a mapping of an element that this version lacks:\n%s", s)
 	}
@@ -208,7 +208,7 @@ func before(t *testing.T) fs.FS {
 
 // unindexed is the table as it was before its rows were unique.
 var unindexed = func() *store.Table {
-	t := *Alignments
+	t := *alignments
 	t.Unique = nil
 	return &t
 }()
@@ -261,7 +261,7 @@ func TestMigrationCleansUpSlots(t *testing.T) {
 	}
 	waited := migrateBehindAReader(ctx, t, d)
 	want := []string{"a2", "b2", "c1", "d2", "e2"}
-	rows, err := st.Rows(ctx, Alignments, store.Query{Order: []expr.Order{expr.Asc("id")}})
+	rows, err := st.Rows(ctx, alignments, store.Query{Order: []expr.Order{expr.Asc("id")}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +275,7 @@ func TestMigrationCleansUpSlots(t *testing.T) {
 	var open []string
 	err = d.InTx(ctx, scope.Default, func(ctx context.Context, tx db.Tx) error {
 		vs, err := tx.Select(ctx, store.Versions.Spec(), db.Query{Order: []expr.Order{expr.Asc("id")},
-			Where: expr.And(expr.Eq("kind", Alignments.Name), expr.IsNull("tx_to"))})
+			Where: expr.And(expr.Eq("kind", alignments.Name), expr.IsNull("tx_to"))})
 		for _, v := range vs {
 			open = append(open, store.Str(v, "id"))
 		}

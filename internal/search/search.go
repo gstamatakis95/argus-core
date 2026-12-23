@@ -39,8 +39,8 @@ func invalid(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
 }
 
-// Searchable are the kinds a search may ask for.
-var Searchable = []string{"entities", "facts", "chunks", "schema", "documents"}
+// searchable are the kinds a search may ask for.
+var searchable = []string{"entities", "facts", "chunks", "schema", "documents"}
 
 // Options are the seams of a Service.
 type Options struct {
@@ -58,7 +58,7 @@ type Options struct {
 // Service is the search domain.
 type Service struct {
 	o       Options
-	follow  *Follower
+	follow  *follower
 	mu      sync.Mutex
 	embeds  map[scope.Scope]Embedder
 	past    []pastIndex
@@ -78,7 +78,7 @@ func New(o Options) *Service {
 	if o.Graph == nil {
 		o.Graph = func(st *store.Store) Graph { return RowGraph{St: st} }
 	}
-	return &Service{o: o, follow: NewFollower(o.Index, o.DB), embeds: map[scope.Scope]Embedder{},
+	return &Service{o: o, follow: newFollower(o.Index, o.DB), embeds: map[scope.Scope]Embedder{},
 		graphs: map[scope.Scope]Graph{},
 		scopes: seenScopes{seen: map[scope.Scope]bool{}}, failing: failingScopes{since: map[scope.Scope]time.Time{}}}
 }
@@ -156,12 +156,12 @@ func (b *Bound) graph() Graph {
 
 // Refresh brings the index up to date with the version log.
 func (b *Bound) Refresh(ctx context.Context, force bool) (map[string]int, error) {
-	return b.s.follow.Refresh(store.WithView(ctx, bitemporal.Point{}), b.P, force)
+	return b.s.follow.Refresh(store.Live(ctx), b.P, force)
 }
 
 // Reindex rebuilds documents from the rows, every kind when none is named.
 func (b *Bound) Reindex(ctx context.Context, kinds []string) (map[string]int, error) {
-	ctx = store.WithView(ctx, bitemporal.Point{})
+	ctx = store.Live(ctx)
 	var own []string
 	for _, k := range kinds {
 		if !ofDocuments(k) {
@@ -240,7 +240,7 @@ func (r *Request) check() error {
 	}
 	var kinds []string
 	for _, k := range r.Kinds {
-		if !slices.Contains(Searchable, k) {
+		if !slices.Contains(searchable, k) {
 			return invalid("unknown kind '%s' (entities, facts, chunks, schema, documents)", k)
 		}
 		if !slices.Contains(kinds, k) {
@@ -263,7 +263,7 @@ func (r *Request) check() error {
 
 // plan is what one search works with once anchored and expanded.
 type plan struct {
-	r       Recipe
+	r       recipe
 	order   rerank.Reranker
 	req     Request
 	ix      Index
@@ -295,7 +295,7 @@ func (b *Bound) Search(ctx context.Context, req Request) (map[string]any, error)
 
 // search is Search without the telemetry.
 func (b *Bound) search(ctx context.Context, req Request, t0 time.Time) (map[string]any, error) {
-	r, err := ForCall(ctx, req.Recipe, req.ForAsk)
+	r, err := forCall(ctx, req.Recipe, req.ForAsk)
 	if err != nil {
 		return nil, invalid("%s", err.Error())
 	}
@@ -326,7 +326,7 @@ func (b *Bound) search(ctx context.Context, req Request, t0 time.Time) (map[stri
 }
 
 // prepare picks the index for the time asked, embeds the query, anchors and expands.
-func (b *Bound) prepare(ctx context.Context, r Recipe, req Request) (*plan, error) {
+func (b *Bound) prepare(ctx context.Context, r recipe, req Request) (*plan, error) {
 	p := &plan{r: r, req: req, sc: b.K.Store().Scope(), ix: b.s.o.Index}
 	var err error
 	if p.order, err = b.s.reranker(ctx, r); err != nil {
@@ -404,7 +404,7 @@ func (b *Bound) anchor(ctx context.Context, p *plan) error {
 // fallbackAnchors asks the index for entities that match the query strongly: a lexical hit, or a vector at least
 // half-way similar. It returns anchor ids and nothing else.
 func (b *Bound) fallbackAnchors(ctx context.Context, p *plan) ([]Anchor, error) {
-	got, err := p.ix.Rank(ctx, p.sc, Query{Kind: "entities", Text: p.req.Q, Vec: p.qvec, Size: 3})
+	got, err := p.ix.Rank(ctx, p.sc, query{Kind: "entities", Text: p.req.Q, Vec: p.qvec, Size: 3})
 	if err != nil {
 		return nil, err
 	}
@@ -444,7 +444,7 @@ func (b *Bound) run(ctx context.Context, p *plan, tr map[string]any, t0 time.Tim
 	if p.req.Trace {
 		tr["retrievers"] = retrievers
 		tr["took_ms"] = float64(time.Since(t0).Microseconds()/100) / 10
-		tr["fusion"] = map[string]any{"method": "reciprocal rank", "k": RRFK}
+		tr["fusion"] = map[string]any{"method": "reciprocal rank", "k": rrfk}
 		tr["reranker"] = used
 		out["trace"] = tr
 	}
@@ -458,7 +458,7 @@ func (p *plan) rows(cands []candidate) ([]map[string]any, map[string]any) {
 		if len(merged) == p.req.Limit && len(by[c.kind]) == p.req.Limit {
 			continue
 		}
-		row := Present(c.kind, c.doc)
+		row := present(c.kind, c.doc)
 		row["score"], row["explain"] = c.Score, c.Explain
 		if p.req.Trace {
 			row["ranks"] = c.Ranks
@@ -503,7 +503,7 @@ func budget(rows []map[string]any, tokens int) ([]map[string]any, int) {
 
 // find lists the candidates of one kind, best first: the methods, their fusion and the boosts of the recipe.
 func (b *Bound) find(ctx context.Context, p *plan, kind string) ([]candidate, []map[string]any, error) {
-	q := Query{Kind: kind, Text: p.req.Q, Vec: p.qvec, Size: max(p.r.Pool, 1), Filters: p.req.Filters[kind],
+	q := query{Kind: kind, Text: p.req.Q, Vec: p.qvec, Size: max(p.r.Pool, 1), Filters: p.req.Filters[kind],
 		When: p.req.When.Valid(), Methods: p.r.Methods, Vectors: p.order.Info().Vectors}
 	if p.near != nil && p.r.Subgraph[kind] {
 		q.Near = p.near
@@ -536,7 +536,7 @@ func (b *Bound) find(ctx context.Context, p *plan, kind string) ([]candidate, []
 }
 
 // rank asks whoever holds a kind: the document store for passages and documents, the index for the rest.
-func (b *Bound) rank(ctx context.Context, p *plan, q Query) (Ranked, error) {
+func (b *Bound) rank(ctx context.Context, p *plan, q query) (ranked, error) {
 	if ofDocuments(q.Kind) {
 		return b.rankDocuments(ctx, p, q)
 	}
@@ -544,7 +544,7 @@ func (b *Bound) rank(ctx context.Context, p *plan, q Query) (Ranked, error) {
 }
 
 // graphList orders the candidates the other methods found by hops from the anchors.
-func graphList(kind string, got Ranked, lists map[string][]string, reach *Reach) []string {
+func graphList(kind string, got ranked, lists map[string][]string, reach *Reach) []string {
 	seen := map[string]bool{}
 	var ids []string
 	for _, l := range lists {

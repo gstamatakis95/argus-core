@@ -186,8 +186,8 @@ func (r *reader) document(d, top node, out *Rule) {
 		}
 		r.fail(d.Line, d.path, "document needs %s", k)
 	}
-	if v := f["dsl"]; v.has() && v.text() != DSL {
-		r.fail(v.Line, v.path, "Argus reads version %s of the specification, this file is in %s", DSL, v.text())
+	if v := f["dsl"]; v.has() && v.text() != dsl {
+		r.fail(v.Line, v.path, "Argus reads version %s of the specification, this file is in %s", dsl, v.text())
 	}
 	read := func(k string) string {
 		if f[k].has() {

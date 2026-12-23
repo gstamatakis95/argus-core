@@ -54,8 +54,8 @@ func fbool(f map[string]any, k string, def bool) bool {
 	return fnum(f, k, 0) != 0
 }
 
-// Prior is the fixed rule used until a calibrator is fitted.
-func Prior(f map[string]any) float64 {
+// prior is the fixed rule used until a calibrator is fitted.
+func prior(f map[string]any) float64 {
 	p := fnum(f, "backend_conf", 0.8)
 	if f["mapped_by"] == "signature" {
 		p *= 0.7
@@ -73,7 +73,7 @@ func Prior(f map[string]any) float64 {
 
 // vector is the feature vector the fitted model reads.
 func vector(f map[string]any) []float64 {
-	p0 := math.Min(0.99, math.Max(0.01, Prior(f)))
+	p0 := math.Min(0.99, math.Max(0.01, prior(f)))
 	return []float64{1, math.Log(p0 / (1 - p0)), b2f(fbool(f, "verified", true)),
 		math.Log(math.Max(1, fnum(f, "support", 1))), b2f(f["mapped_by"] == "signature"),
 		b2f(fbool(f, "pronoun", false)), b2f(fbool(f, "type_inferred", false)), b2f(fbool(f, "table", false))}
@@ -104,7 +104,7 @@ func sigmoid(z float64) float64 {
 // Score is the probability a reviewer accepts the fact.
 func (c Calibrator) Score(f map[string]any) float64 {
 	if c.W == nil {
-		return Prior(f)
+		return prior(f)
 	}
 	return sigmoid(dot(vector(f), c.W))
 }
@@ -115,9 +115,9 @@ type Labelled struct {
 	Accepted bool
 }
 
-// FitCalibrator fits a logistic model with an L2 penalty by gradient descent, fewer than 15 rows give the prior.
+// fitCalibrator fits a logistic model with an L2 penalty by gradient descent, fewer than 15 rows give the prior.
 // Two pseudo-observations at the mean keep the fit finite when reviewers accepted (or rejected) everything.
-func FitCalibrator(rows []Labelled) Calibrator {
+func fitCalibrator(rows []Labelled) Calibrator {
 	if len(rows) < 15 {
 		return Calibrator{}
 	}
@@ -159,8 +159,8 @@ func FitCalibrator(rows []Labelled) Calibrator {
 	return Calibrator{W: w}
 }
 
-// LoadCalibrator reads the fitted weights from the knowledge store's key-value table.
-func LoadCalibrator(ctx context.Context, k *knowledge.Knowledge) (Calibrator, error) {
+// loadCalibrator reads the fitted weights from the knowledge store's key-value table.
+func loadCalibrator(ctx context.Context, k *knowledge.Knowledge) (Calibrator, error) {
 	v, err := k.Store().KVGet(ctx, "calibrator", nil)
 	if err != nil {
 		return Calibrator{}, err
@@ -198,7 +198,7 @@ func FitCalibratorFromReviews(ctx context.Context, k *knowledge.Knowledge) (Cali
 			}
 		}
 	}
-	c := FitCalibrator(rows)
+	c := fitCalibrator(rows)
 	if c.W == nil {
 		return c, nil
 	}

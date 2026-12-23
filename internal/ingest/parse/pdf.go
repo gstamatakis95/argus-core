@@ -561,7 +561,7 @@ func readPDF(l *limits, data []byte, ref, title string) (RawDoc, error) {
 			flat = append(flat, l.text)
 		}
 	}
-	if LooksLikeTranscript(flat) {
+	if looksLikeTranscript(flat) {
 		return transcriptFromLines(l, flat, ref, cmp.Or(title, docTitle), meta), nil
 	}
 	out, marks := pdfBody(l, pages, doc.tables)

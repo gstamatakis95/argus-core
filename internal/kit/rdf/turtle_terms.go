@@ -81,13 +81,13 @@ func (r *reader) iriRef() (string, error) {
 		switch {
 		case c == '>':
 			r.i = i + 1
-			return ResolveIRI(r.base, b.String()), nil
+			return resolveIRI(r.base, b.String()), nil
 		case c == '\\':
 			v, n, err := uescape(r.s[i:])
 			if err != nil {
 				return "", err
 			}
-			if NotInIRI(v) {
+			if notInIRI(v) {
 				return "", fmt.Errorf("%q cannot be in an IRI", v)
 			}
 			b.WriteRune(v)

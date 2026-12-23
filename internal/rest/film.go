@@ -40,7 +40,7 @@ func (g *API) filmRoute(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	ctx := live(c.ctx)
+	ctx := store.Live(c.ctx)
 	f, err := g.newFilm(ctx)
 	if err != nil {
 		return nil, err
@@ -100,12 +100,12 @@ type film struct {
 // newFilm binds the domains and reads the entities and the ontology.
 func (g *API) newFilm(ctx context.Context) (*film, error) {
 	f := &film{ents: map[string]store.Row{}, memo: map[string]string{}, facts: map[string]*filmFact{},
-		adj: map[string]map[string]bool{}, has: map[string]bool{}, degree: map[string]int{}, docs: g.D.Docs}
+		adj: map[string]map[string]bool{}, has: map[string]bool{}, degree: map[string]int{}, docs: g.d.Docs}
 	var err error
-	if f.k, err = g.D.K(ctx); err != nil {
+	if f.k, err = g.d.KnowledgeIn(ctx); err != nil {
 		return nil, err
 	}
-	reg, err := g.D.Reg(ctx)
+	reg, err := g.d.RegistryIn(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -526,7 +526,7 @@ func (f *film) steps(ctx context.Context, kept []*filmFact) ([]map[string]any, e
 	if err != nil {
 		return nil, err
 	}
-	docRows, err := f.docs.List(store.WithView(ctx, bitemporal.Point{}), documents.Query{})
+	docRows, err := f.docs.List(store.Live(ctx), documents.Query{})
 	if err != nil {
 		return nil, err
 	}

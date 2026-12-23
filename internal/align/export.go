@@ -1,4 +1,4 @@
-// What alignment adds to the exports: mapping axioms in OWL, an SSSOM mapping table, a JSON-LD context, and the
+// What alignment adds to the exports: mapping axioms in OWL, an sssom mapping table, a JSON-LD context, and the
 // instance graph restated in standard terms. Extras plugs them into the registry's export.
 
 package align
@@ -21,8 +21,8 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
-// SEMAPV is the namespace of the mapping justifications SSSOM uses.
-const SEMAPV = "https://w3id.org/semapv/vocab/"
+// semapv is the namespace of the mapping justifications sssom uses.
+const semapv = "https://w3id.org/semapv/vocab/"
 
 // usedPrefixes are the prefixes of the mapped terms.
 func usedPrefixes(rows []Mapping) map[string]bool {
@@ -33,8 +33,8 @@ func usedPrefixes(rows []Mapping) map[string]bool {
 	return used
 }
 
-// BindVocabularies binds the prefixes of the vocabularies the mapped terms come from, and align.
-func BindVocabularies(g *rdf.Graph, reg *Registry, rows []Mapping) {
+// bindVocabularies binds the prefixes of the vocabularies the mapped terms come from, and align.
+func bindVocabularies(g *rdf.Graph, reg *Registry, rows []Mapping) {
 	used := usedPrefixes(rows)
 	for _, v := range reg.List() {
 		for p, ns := range v.Prefixes {
@@ -55,12 +55,12 @@ func decimal(x float64) string {
 	return s
 }
 
-// AddMappings writes mappings into an OWL graph. An accepted mapping becomes a SKOS mapping assertion and, where
+// addMappings writes mappings into an OWL graph. An accepted mapping becomes a SKOS mapping assertion and, where
 // the relation has one, the OWL axiom a reasoner can use (exactMatch: equivalence, broadMatch: subsumption). Every
 // mapping, accepted or merely suggested, is also an annotated axiom carrying its status and confidence, so no tool
 // takes a suggestion for a fact.
-func AddMappings(g *rdf.Graph, o *registry.Ontology, reg *Registry, rows []Mapping) int {
-	BindVocabularies(g, reg, rows)
+func addMappings(g *rdf.Graph, o *registry.Ontology, reg *Registry, rows []Mapping) int {
+	bindVocabularies(g, reg, rows)
 	rdfType, ann := rdf.I(rdf.RDF+"type"), rdf.I(rdf.OWL+"AnnotationProperty")
 	for _, p := range []string{"confidence", "status", "decidedBy", "decidedAt", "evidence"} {
 		g.Add(rdf.I(registry.ALIGN+p), rdfType, ann)
@@ -168,10 +168,10 @@ func sssomRow(o *registry.Ontology, r Mapping) []string {
 		comment}
 }
 
-// SSSOM writes the mappings as an SSSOM table (https://w3id.org/sssom), the interchange format mapping tools
+// sssom writes the mappings as an sssom table (https://w3id.org/sssom), the interchange format mapping tools
 // read. today is the mapping date of the set.
-func SSSOM(o *registry.Ontology, reg *Registry, rows []Mapping, ontNS, today string) string {
-	prefixes := map[string]string{"ont": ontNS, "skos": rdf.SKOS, "semapv": SEMAPV}
+func sssom(o *registry.Ontology, reg *Registry, rows []Mapping, ontNS, today string) string {
+	prefixes := map[string]string{"ont": ontNS, "skos": rdf.SKOS, "semapv": semapv}
 	used := usedPrefixes(rows)
 	for _, v := range reg.List() {
 		for p, ns := range v.Prefixes {
@@ -327,9 +327,9 @@ func freeKey(ctx jsonObj, o *registry.Ontology, p *registry.PropertyDef) string 
 	return free
 }
 
-// JSONLDContext writes a JSON-LD context that names every class and property by its label and points it at the
+// jsonldContext writes a JSON-LD context that names every class and property by its label and points it at the
 // standard IRI where an exact or close match was accepted, and at our own IRI otherwise.
-func JSONLDContext(o *registry.Ontology, rows []Mapping, ontNS string) (string, error) {
+func jsonldContext(o *registry.Ontology, rows []Mapping, ontNS string) (string, error) {
 	best := bestExact(rows)
 	ctx := jsonObj{{"ont", ontNS}}
 	for _, c := range o.ActiveClasses() {
@@ -374,7 +374,7 @@ func Restate(kb *rdf.Graph, reg *Registry, rows []Mapping) *rdf.Graph {
 	for p, ns := range kb.Prefixes() {
 		g.Bind(p, ns)
 	}
-	BindVocabularies(g, reg, rows)
+	bindVocabularies(g, reg, rows)
 	cls, prop := map[rdf.Term][]rdf.Term{}, map[rdf.Term][]rdf.Term{}
 	for _, r := range rows {
 		if r.Status != "accepted" || !slices.Contains([]string{"exactMatch", "closeMatch", "broadMatch"}, r.Relation) {
@@ -424,7 +424,7 @@ func (e *Extras) bound(ctx context.Context, o *registry.Ontology) (*Aligner, err
 	if err != nil {
 		return nil, err
 	}
-	a.Onto = StaticOntology{O: o}
+	a.Onto = staticOntology{O: o}
 	return a, nil
 }
 
@@ -461,7 +461,7 @@ func (e *Extras) AddMappings(ctx context.Context, g *rdf.Graph, o *registry.Onto
 	if err != nil {
 		return err
 	}
-	AddMappings(g, o, reg, rows)
+	addMappings(g, o, reg, rows)
 	return nil
 }
 
@@ -485,7 +485,7 @@ func (e *Extras) ExportData(ctx context.Context, o *registry.Ontology, format, m
 		return "", err
 	}
 	if format == "sssom" {
-		return SSSOM(o, reg, rows, rdf.ONT, store.Now()[:10]), nil
+		return sssom(o, reg, rows, rdf.ONT, store.Now()[:10]), nil
 	}
-	return JSONLDContext(o, rows, rdf.ONT)
+	return jsonldContext(o, rows, rdf.ONT)
 }

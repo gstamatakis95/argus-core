@@ -1,5 +1,5 @@
 // The model steps of the knowledge passes: does a newer fact end an older one, and the sentences of a summary.
-// LLMJudge asks them of the LLM port with structured output. Every call resolves its model from the request's
+// llmJudge asks them of the LLM port with structured output. Every call resolves its model from the request's
 // Models for its step (contradict, summarize), so a caller can pick, say, Opus with effort high.
 
 package knowledge
@@ -35,8 +35,8 @@ type Drafted struct {
 	FactIDs []string `json:"fact_ids"`
 }
 
-// LLMJudge asks the LLM port.
-type LLMJudge struct {
+// llmJudge asks the LLM port.
+type llmJudge struct {
 	Gen llmgateway.Generator
 }
 
@@ -52,12 +52,12 @@ const summarizeSystem = "Write a short summary of one entity from the facts list
 	"marked as such. Lead with what holds now."
 
 // Name names the backend in summaries it wrote.
-func (j LLMJudge) Name() string {
+func (j llmJudge) Name() string {
 	return "llm"
 }
 
 // Contradicts asks whether the newer fact ends the older one.
-func (j LLMJudge) Contradicts(ctx context.Context, models *commonv1.Models, newF, oldF FactCard) (string, float64,
+func (j llmJudge) Contradicts(ctx context.Context, models *commonv1.Models, newF, oldF FactCard) (string, float64,
 	error) {
 	show := func(f FactCard) string {
 		return promptObject([]kv{{"subject", f.Subject}, {"property", f.Property}, {"value", f.Value},
@@ -77,7 +77,7 @@ func (j LLMJudge) Contradicts(ctx context.Context, models *commonv1.Models, newF
 }
 
 // Summarize asks for the sentences of a summary.
-func (j LLMJudge) Summarize(ctx context.Context, models *commonv1.Models, entity map[string]any,
+func (j llmJudge) Summarize(ctx context.Context, models *commonv1.Models, entity map[string]any,
 	facts []map[string]any) ([]Drafted, error) {
 	lines := make([]string, len(facts))
 	for i, f := range facts {
@@ -103,7 +103,7 @@ func (j LLMJudge) Summarize(ctx context.Context, models *commonv1.Models, entity
 }
 
 // call makes one structured request for a step, with the model the request's Models resolve to.
-func (j LLMJudge) call(ctx context.Context, models *commonv1.Models, step, system, user string,
+func (j llmJudge) call(ctx context.Context, models *commonv1.Models, step, system, user string,
 	schema map[string]any) (map[string]any, error) {
 	st, err := structpb.NewStruct(schema)
 	if err != nil {

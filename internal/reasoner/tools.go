@@ -78,11 +78,7 @@ func (t Toolset) run(ctx context.Context, in toolArgs,
 	if err != nil {
 		return nil, invalid(err)
 	}
-	sc, ok := scope.From(ctx)
-	if !ok {
-		sc = scope.Default
-	}
-	v, err := t.S.open(ctx, sc, at)
+	v, err := t.S.open(ctx, scope.Of(ctx), at)
 	if err != nil {
 		return nil, err
 	}

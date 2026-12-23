@@ -210,11 +210,7 @@ func (r *Resolver) Resolve(ctx context.Context, extra *settingsv1.Settings) (*se
 	out := &settingsv1.Settings{}
 	Merge(out, Defaults(), LayerDefault, sources)
 	Merge(out, Deployment(), LayerDeployment, sources)
-	s, ok := scope.From(ctx)
-	if !ok {
-		s = scope.Default
-	}
-	tenant, namespace, err := r.stored(ctx, s)
+	tenant, namespace, err := r.stored(ctx, scope.Of(ctx))
 	Merge(out, tenant, LayerTenant, sources)
 	Merge(out, namespace, LayerNamespace, sources)
 	Merge(out, OverridesOf(ctx), LayerRequest, sources)

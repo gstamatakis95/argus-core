@@ -82,14 +82,14 @@ var Events = &store.Table{Name: "team_events", Columns: store.Cols(
 	"id", store.Text, "kind", store.Text, "actor", store.Text, "text", store.Text, "link", store.Text,
 	"target_id", store.Text, "created_at", store.Stamp)}
 
-// LearnEvents record what the learner believed just before each verdict. A log of its own, not versioned.
-var LearnEvents = &store.Table{Name: "learn_events", Unversioned: true, Columns: store.Cols(
+// learnEvents record what the learner believed just before each verdict. A log of its own, not versioned.
+var learnEvents = &store.Table{Name: "learn_events", Unversioned: true, Columns: store.Cols(
 	"id", store.Text, "fact_id", store.Text, "label", store.Boolean, "verdict", store.Text, "p0", store.Real,
 	"p", store.Real, "n_before", store.Integer, "property_id", store.Text, "reviewer", store.Text,
 	"audit", store.Boolean, "decided_at", store.Stamp, "created_at", store.Stamp)}
 
-// LearnState keeps the learner's snapshots and its last refit. Not versioned: a refit can be redone.
-var LearnState = &store.Table{Name: "learn_state", Key: "key", Unversioned: true, Columns: store.Cols(
+// learnState keeps the learner's snapshots and its last refit. Not versioned: a refit can be redone.
+var learnState = &store.Table{Name: "learn_state", Key: "key", Unversioned: true, Columns: store.Cols(
 	"key", store.Text, "value", store.JSON, "created_at", store.Stamp)}
 
 // Suggestions are what agents suggest over the agent tools, waiting for a person's yes or no.
@@ -100,9 +100,9 @@ var Suggestions = &store.Table{Name: "fact_suggestions", IDPrefix: "sug", Index:
 		"times", store.Integer, "decided_by", store.Text, "note", store.Text, "created_at", store.Stamp,
 		"decided_at", store.Stamp)}
 
-// Tables lists every table of the schema.
-var Tables = []*store.Table{Items, Rules, ReviewTags, Members, Comments, Assignments, Owners, Notifications,
-	Proposals, Events, LearnEvents, LearnState, SavedViews, Suggestions}
+// tables lists every table of the schema.
+var tables = []*store.Table{Items, Rules, ReviewTags, Members, Comments, Assignments, Owners, Notifications,
+	Proposals, Events, learnEvents, learnState, savedViews, Suggestions}
 
 // CorrectionCost is what each kind of correction costs a reviewer, in the evaluation's weighted edit cost.
 var CorrectionCost = map[string]int{"accept": 0, "rename": 1, "edit_definition": 1, "retype": 2, "redomain": 2,

@@ -45,15 +45,15 @@ type Domain struct {
 // request turns off. With a database the ledger is in Postgres, else in memory.
 func Build(ctx context.Context, o Options) (*Domain, error) {
 	s := port.New(port.RoutesFromEnv())
-	if err := Register(ctx, s, o.HTTPClient); err != nil {
+	if err := register(ctx, s, o.HTTPClient); err != nil {
 		return nil, err
 	}
-	var ledger Ledger = &MemoryLedger{}
+	var ledger Ledger = &memoryLedger{}
 	if o.DB != nil {
 		if err := o.DB.Migrate(ctx, store.Migrations(), Migrations()); err != nil {
 			return nil, err
 		}
-		ledger = DBLedger{DB: o.DB, Lease: max(lease, adapter.Timeout()+lease/3)}
+		ledger = dbLedger{DB: o.DB, Lease: max(lease, adapter.Timeout()+lease/3)}
 	}
 	budget := config.Float("BUDGET_USD", 10)
 	s.Use(kset.Guard{}, port.Telemetry{},
@@ -66,9 +66,9 @@ func Build(ctx context.Context, o Options) (*Domain, error) {
 	return &Domain{Gateway: s, Ledger: ledger, Handler: &Handler{Gateway: s, Ledger: ledger, Cap: budget}}, nil
 }
 
-// Register adds every provider the settings configure: hash always, anthropic, openai, bedrock and the generic
+// register adds every provider the settings configure: hash always, anthropic, openai, bedrock and the generic
 // HTTP provider when their settings are present, and each plug-in of ARGUS_LLM_PLUGINS.
-func Register(ctx context.Context, s *port.Gateway, hc connect.HTTPClient) error {
+func register(ctx context.Context, s *port.Gateway, hc connect.HTTPClient) error {
 	s.Register(hash.FromEnv())
 	if c := anthropic.ConfigFromEnv(); c.Configured() {
 		s.Register(anthropic.New(c))

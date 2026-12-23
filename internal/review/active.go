@@ -23,8 +23,8 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
-// LearnerAuthor is the name the learner writes confidences under.
-const LearnerAuthor = "active-learning"
+// learnerAuthor is the name the learner writes confidences under.
+const learnerAuthor = "active-learning"
 
 // minMove is the least change of confidence that is written, chunk is how many verdicts are taken in before the
 // model is refitted when many arrive at once.
@@ -106,7 +106,7 @@ func (a *Active) readRows(ctx context.Context, r *Review) (*factRows, error) {
 		}
 		id := store.Str(f, "id")
 		cls := ""
-		if s := v.resolve(store.Str(f, "subject_id")); s != nil {
+		if s := v.Resolve(store.Str(f, "subject_id")); s != nil {
 			cls = store.Str(s, "class_id")
 		}
 		out.order = append(out.order, id)
@@ -194,7 +194,7 @@ func (a *Active) takeIn(ctx context.Context, r *Review, fr *factRows) ([]string,
 // learn is the part of takeIn that one process does at a time, so that each verdict is recorded once.
 func (a *Active) learn(ctx context.Context, r *Review, fr *factRows, edited, audited map[string]bool) ([]string,
 	error) {
-	evs, err := r.st.Rows(ctx, LearnEvents, store.Query{})
+	evs, err := r.st.Rows(ctx, learnEvents, store.Query{})
 	if err != nil {
 		return nil, err
 	}
@@ -277,11 +277,11 @@ func (a *Active) record(ctx context.Context, r *Review, fr *factRows, part []str
 			v = "edited"
 		}
 		t := fr.tags[id]
-		rows[j] = store.Row{"fact_id": id, "label": verdict[id], "verdict": v, "p0": PriorOf(fr.rows[id].Features),
+		rows[j] = store.Row{"fact_id": id, "label": verdict[id], "verdict": v, "p0": priorOf(fr.rows[id].Features),
 			"p": p[j], "n_before": before, "property_id": fr.rows[id].PropertyID, "reviewer": t["by"],
 			"audit": audited[id], "decided_at": t["at"]}
 	}
-	return r.st.InsertMany(ctx, LearnEvents, rows)
+	return r.st.InsertMany(ctx, learnEvents, rows)
 }
 
 // rescore rewrites the confidence the refit moved on the unchecked facts and keeps the snapshot and last delta. It
@@ -295,7 +295,7 @@ func (a *Active) rescore(ctx context.Context, r *Review, fr *factRows, fresh []s
 	}
 	a.groups = map[string]*[2]int{}
 	for _, l := range a.labels {
-		for _, g := range GroupsOf(l.Row) {
+		for _, g := range groupsOf(l.Row) {
 			if a.groups[g] == nil {
 				a.groups[g] = &[2]int{}
 			}
@@ -376,7 +376,7 @@ func (a *Active) write(ctx context.Context, r *Review, moved []move) ([]move, er
 		conf[m.id] = m.to
 		ids = append(ids, m.id)
 	}
-	if err := r.graph.Rescore(ctx, conf, ids, LearnerAuthor, "confidence re-scored from review verdicts"); err != nil {
+	if err := r.graph.Rescore(ctx, conf, ids, learnerAuthor, "confidence re-scored from review verdicts"); err != nil {
 		return nil, err
 	}
 	facts, err := r.graph.Facts(ctx)
@@ -447,7 +447,7 @@ func (a *Active) keepDelta(ctx context.Context, r *Review, fresh []string, moved
 
 // get reads a value of the learner's state, nil when there is none.
 func (a *Active) get(ctx context.Context, r *Review, key string) (any, error) {
-	row, err := r.st.Get(ctx, LearnState, key)
+	row, err := r.st.Get(ctx, learnState, key)
 	if err != nil || row == nil {
 		return nil, err
 	}
@@ -456,7 +456,7 @@ func (a *Active) get(ctx context.Context, r *Review, key string) (any, error) {
 
 // set writes a value of the learner's state.
 func (a *Active) set(ctx context.Context, r *Review, key string, value any) error {
-	return r.upsert(ctx, LearnState, key, store.Row{"value": value})
+	return r.upsert(ctx, learnState, key, store.Row{"value": value})
 }
 
 // group returns the kept and wrong counts of a group.
@@ -519,7 +519,7 @@ func (a *Active) rescoreItem(it *QueueItem, row FactRow, sc Scored, labels map[s
 	it.Parts = map[string]float64{"uncertainty": sc.Parts["wrong"]}
 	maps.Copy(it.Parts, sc.Parts)
 	it.Spot = sc.Spot
-	it.Learn = map[string]float64{"p": basic.Round(sc.P, 3), "p0": basic.Round(PriorOf(row.Features), 3),
+	it.Learn = map[string]float64{"p": basic.Round(sc.P, 3), "p0": basic.Round(priorOf(row.Features), 3),
 		"teaches": float64(sc.Teaches), "sd": basic.Round(sc.SD, 2)}
 	it.Reasons = append(a.why(row, sc, labels), keep...)
 	if len(it.Reasons) == 0 {
@@ -546,7 +546,7 @@ func (a *Active) why(row FactRow, sc Scored, labels map[string]string) []string 
 			break
 		}
 	}
-	p0 := PriorOf(row.Features)
+	p0 := priorOf(row.Features)
 	if p0-sc.P >= 0.1 {
 		why = append(why, fmt.Sprintf("confidence lowered from %.2f to %.2f by reviews", p0, sc.P))
 	} else if sc.P < 0.75 {

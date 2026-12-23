@@ -20,8 +20,8 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
-// StreamPoll is how often Stream looks for new alerts.
-var StreamPoll = time.Second
+// streamPoll is how often Stream looks for new alerts.
+var streamPoll = time.Second
 
 // Handler serves AlertsService over an Alerts.
 type Handler struct {
@@ -275,7 +275,7 @@ func snoozeDays(m *alertsv1.SetStateRequest) int {
 	return 1
 }
 
-// Stream sends the caller's alerts as they are raised, looking for changes every StreamPoll, until the call ends. The
+// Stream sends the caller's alerts as they are raised, looking for changes every streamPoll, until the call ends. The
 // interceptor binds the scope of a message only for calls with one message, so the stream does it for the team.
 func (h *Handler) Stream(ctx context.Context, r *connect.Request[alertsv1.StreamRequest],
 	st *connect.ServerStream[alertsv1.Alert]) error {
@@ -308,7 +308,7 @@ func (h *Handler) Stream(ctx context.Context, r *connect.Request[alertsv1.Stream
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-time.After(StreamPoll):
+		case <-time.After(streamPoll):
 		}
 	}
 }

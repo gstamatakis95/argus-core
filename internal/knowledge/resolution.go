@@ -37,8 +37,8 @@ type ResParams struct {
 	AutoMerge    bool    `json:"-"`
 }
 
-// DefaultResParams are the thresholds the resolver was tuned with.
-func DefaultResParams() ResParams {
+// defaultResParams are the thresholds the resolver was tuned with.
+func defaultResParams() ResParams {
 	return ResParams{MergeName: 0.85, MergeContext: 0.5, Suggest: 0.55, MaxBlock: 40, AutoMerge: true}
 }
 
@@ -66,8 +66,8 @@ func core(name string) []string {
 	return out
 }
 
-// NameEvidence says how strongly two names point at one thing, and why. It is symmetric.
-func NameEvidence(a, b string) (float64, string) {
+// nameEvidence says how strongly two names point at one thing, and why. It is symmetric.
+func nameEvidence(a, b string) (float64, string) {
 	ta, tb := core(a), core(b)
 	if len(ta) == 0 || len(tb) == 0 {
 		return 0, ""
@@ -357,7 +357,7 @@ func (r *Resolver) score(a, b store.Row) *Candidate {
 	name, why := 0.0, ""
 	for _, x := range namesOf(a) {
 		for _, y := range namesOf(b) {
-			if s, w := NameEvidence(x, y); s > name {
+			if s, w := nameEvidence(x, y); s > name {
 				name, why = s, w
 			}
 		}

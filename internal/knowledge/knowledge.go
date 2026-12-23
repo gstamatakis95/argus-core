@@ -80,13 +80,13 @@ type Knowledge struct {
 
 // Open makes the knowledge domain over its database for one scope.
 func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Knowledge, error) {
-	st, err := store.Open(ctx, d, s, Tables...)
+	st, err := store.Open(ctx, d, s, tables...)
 	if err != nil {
 		return nil, err
 	}
 	k := &Knowledge{st: st, reg: o.Registry, review: o.Review, docs: o.Docs, judge: o.Judge}
 	if k.judge == nil && o.LLM != nil {
-		k.judge = LLMJudge{Gen: o.LLM}
+		k.judge = llmJudge{Gen: o.LLM}
 	}
 	if k.reg == nil {
 		k.reg = NewMemOntology()
@@ -355,9 +355,9 @@ func (k *Knowledge) closeAt(ctx context.Context, id, validTo, reason, byID, sour
 	return true, k.logABox(ctx, op, kind, author)
 }
 
-// tagOf is the review tag of a fact or entity: its tag, else REJECTED for a rejected row, REVIEWED for a person's,
-// UNREVIEWED for an agent's.
-func tagOf(r store.Row, tags map[string]string) string {
+// ReviewTag is the review tag of a fact or an entity: its own tag, else REJECTED for a rejected one, REVIEWED for a
+// person's and UNREVIEWED for an agent's.
+func ReviewTag(r store.Row, tags map[string]string) string {
 	if t, ok := tags[store.Str(r, "id")]; ok {
 		return t
 	}
@@ -368,6 +368,23 @@ func tagOf(r store.Row, tags map[string]string) string {
 		return "REVIEWED"
 	}
 	return "UNREVIEWED"
+}
+
+// Survivor follows merges to the entity that stands for an id now, nil when there is none.
+func Survivor(entities map[string]store.Row, id string) store.Row {
+	seen := map[string]bool{}
+	for id != "" && !seen[id] {
+		e, ok := entities[id]
+		if !ok {
+			return nil
+		}
+		seen[id] = true
+		if store.Str(e, "status") != "merged" || store.Str(e, "merged_into") == "" {
+			return e
+		}
+		id = store.Str(e, "merged_into")
+	}
+	return nil
 }
 
 // nullable maps the empty string to nil.

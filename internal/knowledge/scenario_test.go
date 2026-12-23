@@ -188,7 +188,7 @@ func TestScenarioResolution(t *testing.T) {
 	for n, id := range e.ids {
 		nameOf[id] = n
 	}
-	res := must(e.k.NewResolver(DefaultResParams()).Run(e.ctx, ""))
+	res := must(e.k.NewResolver(defaultResParams()).Run(e.ctx, ""))
 	failIf(t, res["merged"] != 3 || res["suggested"] != 2, "resolution = %v, want 3 merged and 2 suggested", res)
 	merged := map[[2]string]bool{}
 	for _, m := range must(e.k.Merges(e.ctx, "applied")) {
@@ -222,7 +222,7 @@ func TestScenarioResolution(t *testing.T) {
 func TestScenarioUndoMerges(t *testing.T) {
 	e, _, _ := build(t)
 	base := snapshotOf(e)
-	must(e.k.NewResolver(DefaultResParams()).Run(e.ctx, ""))
+	must(e.k.NewResolver(defaultResParams()).Run(e.ctx, ""))
 	ms := must(e.k.Merges(e.ctx, "applied"))
 	for _, m := range slices.Backward(ms) {
 		if _, _, err := e.k.UndoMerge(e.ctx, store.Str(m, "id"), "eval"); err != nil {
@@ -232,14 +232,14 @@ func TestScenarioUndoMerges(t *testing.T) {
 	if got := snapshotOf(e); got != base {
 		t.Fatalf("undo did not restore the state:\n%s\nwant\n%s", got, base)
 	}
-	again := must(e.k.NewResolver(DefaultResParams()).Run(e.ctx, ""))
+	again := must(e.k.NewResolver(defaultResParams()).Run(e.ctx, ""))
 	failIf(t, again["merged"] != 0, "undone pairs merged again: %v", again)
 }
 
 // TestScenarioPasses runs resolution, contradictions and summaries and checks the remaining gates.
 func TestScenarioPasses(t *testing.T) {
 	e, facts, ids := build(t)
-	must(e.k.NewResolver(DefaultResParams()).Run(e.ctx, ""))
+	must(e.k.NewResolver(defaultResParams()).Run(e.ctx, ""))
 	con := must(e.k.Contradictions(e.ctx, nil))
 	want := map[string]int{"retired": 5, "retired_denial": 2, "asked": 2, "retired_replacement": 3}
 	for k, v := range want {
@@ -249,7 +249,7 @@ func TestScenarioPasses(t *testing.T) {
 	checkLinkUndo(t, e)
 	checkSummaries(t, e)
 	snap := state(e)
-	r2 := must(e.k.NewResolver(DefaultResParams()).Run(e.ctx, ""))
+	r2 := must(e.k.NewResolver(defaultResParams()).Run(e.ctx, ""))
 	c2 := must(e.k.Contradictions(e.ctx, nil))
 	s2 := must(e.k.NewSummaries(e.ctx, nil).Refresh(e.ctx, nil, false))
 	failIf(t, state(e) != snap || r2["merged"]+r2["suggested"]+c2["retired"]+c2["asked"]+s2["written"] != 0,

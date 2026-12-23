@@ -17,13 +17,13 @@ import (
 
 // Severities of a result.
 const (
-	Violation = rdf.SH + "Violation"
-	Warning   = rdf.SH + "Warning"
-	Info      = rdf.SH + "Info"
+	violation = rdf.SH + "Violation"
+	warning   = rdf.SH + "Warning"
+	info      = rdf.SH + "Info"
 )
 
-// ErrShapes marks shapes that are not valid SHACL Core.
-var ErrShapes = errors.New("shapes")
+// errShapes marks shapes that are not valid SHACL Core.
+var errShapes = errors.New("shapes")
 
 // ErrTooMuch marks a validation that was stopped because it needs too many checks.
 var ErrTooMuch = errors.New("the validation needs too many checks, use fewer targets or simpler shapes")
@@ -236,5 +236,5 @@ func (v *run) conforms(s *Shape, n rdf.Term) (bool, error) {
 
 // problem is an error in the shapes.
 func problem(format string, args ...any) error {
-	return fmt.Errorf("%w: %w", ErrShapes, fmt.Errorf(format, args...))
+	return fmt.Errorf("%w: %w", errShapes, fmt.Errorf(format, args...))
 }

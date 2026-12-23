@@ -307,7 +307,7 @@ func (k *Knowledge) pageFacts(ctx context.Context, where expr.Expr, tag string, 
 	}
 	var keep []store.Row
 	for _, a := range holding(ctx, rows) {
-		if tag == "" || tagOf(a, c.tags) == tag {
+		if tag == "" || ReviewTag(a, c.tags) == tag {
 			keep = append(keep, a)
 		}
 	}

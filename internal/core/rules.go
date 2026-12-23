@@ -1,7 +1,7 @@
 // The rules service in one process with the knowledge domain: the graph as rules.Graph, the actions with what they
 // need from the other domains, and the call after a save that started rules.
 
-package rest
+package core
 
 import (
 	"context"
@@ -15,7 +15,6 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/flow"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/kit/tool"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/rules"
 	"github.com/gstamatakis95/argus-core/internal/rules/action"
@@ -107,21 +106,6 @@ func (g rulesGraph) Incoming(ctx context.Context, entity, property string) ([]an
 	return g.k.Pointing(ctx, entity, property)
 }
 
-// agentTools are the agent tools of every domain as one set.
-type agentTools struct {
-	d *Domains
-}
-
-// Tools lists the tools.
-func (a agentTools) Tools() []tool.Tool {
-	return a.d.Tools()
-}
-
-// Call runs a tool.
-func (a agentTools) Call(ctx context.Context, name string, args []byte) (any, error) {
-	return a.d.Tool(ctx, name, args)
-}
-
 // ruleActions are the actions that come with Argus.
 func (d *Domains) ruleActions(cs action.Connections) action.Source {
 	budget, err := strconv.ParseFloat(config.Get("RULES_BUDGET_USD", "0.5"), 64)
@@ -132,7 +116,7 @@ func (d *Domains) ruleActions(cs action.Connections) action.Source {
 	m := builtin.Models{Gen: d.Gen, Budget: budget}
 	client := rules.Client()
 	reads := builtin.Reads(func(ctx context.Context) (action.Graph, error) {
-		k, err := d.K(ctx)
+		k, err := d.KnowledgeIn(ctx)
 		return rulesGraph{k}, err
 	})
 	return action.Join(builtin.Log(slog.Default()), builtin.Webhook(cs, client),

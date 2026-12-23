@@ -23,7 +23,7 @@ func StatementWords(st *reasonerv1.Statement) []Word {
 		return classesWords(a.DisjointClasses, " have nothing in common")
 	case *reasonerv1.Statement_ClassAssertion:
 		who := word(Individual, a.ClassAssertion.GetIndividual())
-		return append(who, ExprWords(a.ClassAssertion.GetClass(), false)...)
+		return append(who, exprWords(a.ClassAssertion.GetClass(), false)...)
 	case *reasonerv1.Statement_PropertyAssertion:
 		return linkWords(a.PropertyAssertion)
 	case *reasonerv1.Statement_NegativePropertyAssertion:
@@ -55,10 +55,10 @@ func relationWords(st *reasonerv1.Statement) []Word {
 		return append(quoted(a.Characteristic.GetProperty()), characteristicWord(a.Characteristic.GetCharacteristic()))
 	case *reasonerv1.Statement_Domain:
 		return slices.Concat(plain("whatever "), link(a.Domain.GetProperty()), plain("something"),
-			ExprWords(a.Domain.GetDomain(), false))
+			exprWords(a.Domain.GetDomain(), false))
 	case *reasonerv1.Statement_Range:
 		return slices.Concat(plain("whatever something "), link(a.Range.GetProperty()),
-			ExprWords(a.Range.GetRange(), false))
+			exprWords(a.Range.GetRange(), false))
 	case *reasonerv1.Statement_HasKey:
 		out := append(plain("no two "), word(Class, a.HasKey.GetClass())...)
 		out = append(out, Word{Text: " share"})
@@ -107,7 +107,7 @@ func quoted(r string) []Word {
 
 // everyIs says sub ⊑ sup.
 func everyIs(sub, sup *reasonerv1.ClassExpr) []Word {
-	return slices.Concat(plain("every "), ExprWords(sub, true), ExprWords(sup, false))
+	return slices.Concat(plain("every "), exprWords(sub, true), exprWords(sup, false))
 }
 
 // linkWords says a link between two individuals or to a value.
@@ -126,7 +126,7 @@ func classesWords(l *reasonerv1.ClassList, what string) []Word {
 		if i > 0 {
 			out = append(out, Word{Text: " and "})
 		}
-		out = append(out, ExprWords(e, true)...)
+		out = append(out, exprWords(e, true)...)
 	}
 	return append(out, Word{Text: what})
 }
@@ -149,7 +149,7 @@ func FactWords(f Fact) []Word {
 	case IsA:
 		return everyIs(Named(f.Subject), Named(f.Object))
 	case InstanceOf:
-		return append(word(Individual, f.Subject), ExprWords(Named(f.Object), false)...)
+		return append(word(Individual, f.Subject), exprWords(Named(f.Object), false)...)
 	case SameAs:
 		return namesWords(Individual, &reasonerv1.Names{Names: []string{f.Subject, f.Object}}, " are the same")
 	}

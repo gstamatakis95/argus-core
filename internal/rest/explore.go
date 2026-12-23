@@ -7,12 +7,15 @@ import (
 	"context"
 	"sort"
 
+	"github.com/gstamatakis95/argus-core/internal/core"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/internal/search"
@@ -31,7 +34,7 @@ type wb struct {
 	in   *ingest.Ingest
 	reg  *registry.Store
 	o    *registry.Ontology
-	c    *search.Ctx
+	c    *search.Lookups
 	ents []store.Row
 	x    *search.Explorer
 }
@@ -40,23 +43,23 @@ type wb struct {
 func (g *API) load(ctx context.Context) (*wb, error) {
 	w := &wb{ctx: ctx, g: g}
 	var err error
-	if w.k, err = g.D.K(ctx); err != nil {
+	if w.k, err = g.d.KnowledgeIn(ctx); err != nil {
 		return nil, err
 	}
-	if w.r, err = g.D.R(ctx); err != nil {
+	if w.r, err = g.d.ReviewIn(ctx); err != nil {
 		return nil, err
 	}
-	if w.in, err = g.D.G(ctx); err != nil {
+	if w.in, err = g.d.IngestIn(ctx); err != nil {
 		return nil, err
 	}
-	if w.reg, err = g.D.Reg(ctx); err != nil {
+	if w.reg, err = g.d.RegistryIn(ctx); err != nil {
 		return nil, err
 	}
 	if w.o, err = w.reg.Ontology(ctx, ""); err != nil {
 		return nil, err
 	}
-	w.x = &search.Explorer{K: w.k.Store(), Review: w.r, Docs: g.D.Docs,
-		Registry: fixedSchema{SchemaOf(w.o)}}
+	w.x = &search.Explorer{K: w.k.Store(), Review: w.r, Docs: g.d.Docs,
+		Registry: fixedSchema{core.SchemaOf(w.o)}}
 	if w.c, err = w.x.Load(ctx); err != nil {
 		return nil, err
 	}
@@ -91,7 +94,7 @@ func (w *wb) regRows(t *store.Table, where expr.Expr, order ...expr.Order) ([]st
 
 // docs reads every document row by id.
 func (w *wb) docs() (map[string]store.Row, error) {
-	all, err := w.g.D.Docs.List(w.ctx, documents.Query{})
+	all, err := w.g.d.Docs.List(w.ctx, documents.Query{})
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +114,7 @@ func (w *wb) label(x any) string {
 	if el := w.o.Get(s); el != nil {
 		return elementLabel(el)
 	}
-	if e, ok := w.c.Ents[s]; ok {
+	if e, ok := w.c.Entities[s]; ok {
 		return store.Str(e, "name")
 	}
 	return s
@@ -136,28 +139,37 @@ func (w *wb) className(id string) any {
 	return nil
 }
 
-// evidence reads the evidence of targets, each with its document title.
-func (w *wb) evidence(ids []string) (map[string][]map[string]any, error) {
-	return w.x.Evidence(w.ctx, ids)
-}
-
-// fact is the fact view of a row, with its evidence when ev is not nil.
-func (w *wb) fact(a store.Row, ev []map[string]any) map[string]any {
-	return w.c.Fact(a, ev)
-}
-
-// factWithEvidence is the fact view with every passage counted (always a list, even when empty).
-func (w *wb) factWithEvidence(a store.Row, ev map[string][]map[string]any) map[string]any {
-	e := ev[store.Str(a, "id")]
-	if e == nil {
-		e = []map[string]any{}
+// cited shows fact rows with their first passages, in the order given.
+func (w *wb) cited(rows []store.Row) ([]factview.Cited, error) {
+	facts := make([]factview.Fact, len(rows))
+	for i, a := range rows {
+		facts[i] = w.c.Fact(a)
 	}
-	return w.fact(a, e)
+	return w.x.Cite(w.ctx, facts)
+}
+
+// factRows reads facts by id, in the order of the ids and without those that are gone.
+func (w *wb) factRows(ids []string) ([]store.Row, error) {
+	found, err := w.rows(knowledge.Assertions, expr.In("id", ids...))
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[string]store.Row, len(found))
+	for _, a := range found {
+		by[store.Str(a, "id")] = a
+	}
+	out := make([]store.Row, 0, len(found))
+	for _, id := range ids {
+		if a, ok := by[id]; ok {
+			out = append(out, a)
+		}
+	}
+	return out, nil
 }
 
 // tagOf is the review tag of a row.
 func (w *wb) tagOf(r store.Row) string {
-	return search.TagOf(r, w.c.Tags)
+	return w.c.ReviewTag(r)
 }
 
 // counter counts strings and lists them most common first, ties in first-seen order.
@@ -178,10 +190,18 @@ func (c *counter) add(k string) {
 }
 
 // dict is the counts as a JSON object.
-func (c *counter) dict() map[string]any {
-	out := map[string]any{}
-	for k, n := range c.n {
-		out[k] = n
+func (c *counter) dict() map[string]int {
+	if c.n == nil {
+		return map[string]int{}
+	}
+	return c.n
+}
+
+// facets lists the counts with the label of what each counts, most common first.
+func (c *counter) facets(label func(any) string) []facet {
+	out := make([]facet, 0, len(c.order))
+	for _, k := range c.common() {
+		out = append(out, facet{ID: k, Label: label(k), N: c.n[k]})
 	}
 	return out
 }
@@ -201,6 +221,14 @@ func page[T any](xs []T, offset, limit int) []T {
 	}
 	end := min(len(xs), offset+max(limit, 0))
 	return xs[offset:end]
+}
+
+// list is a list that is never nil, so that JSON writes an empty one as [].
+func list[T any](xs []T) []T {
+	if xs == nil {
+		return []T{}
+	}
+	return xs
 }
 
 // strList reads a JSON list of strings.
@@ -228,7 +256,7 @@ func anyList(xs []string) []any {
 
 // unmapped reads what population could not map in a document.
 func (g *API) unmapped(ctx context.Context, docID string) ([]store.Row, error) {
-	st, err := g.D.Extraction.St.For(ctx, scoped(ctx))
+	st, err := g.d.Extraction.St.For(ctx, scope.Of(ctx))
 	if err != nil {
 		return nil, err
 	}

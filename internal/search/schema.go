@@ -8,49 +8,23 @@ import (
 	"context"
 	"slices"
 	"sort"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
 )
-
-// Class is one ontology class.
-type Class struct {
-	ID         string
-	Label      string
-	Definition string
-	Aliases    []string
-	Parent     string
-	Status     string
-	Origin     string
-	Locked     bool
-	MergedInto string
-}
-
-// Property is one ontology property.
-type Property struct {
-	ID          string
-	Label       string
-	Definition  string
-	Aliases     []string
-	Kind        string
-	Domain      string
-	Range       string
-	Cardinality string
-	Status      string
-	Origin      string
-	Locked      bool
-	MergedInto  string
-}
 
 // Schema is one version of the ontology, in the order its elements were made.
 type Schema struct {
-	classes map[string]Class
-	props   map[string]Property
+	classes map[string]knowledge.Class
+	props   map[string]knowledge.Property
 	corder  []string
 	porder  []string
 	version string
 }
 
 // NewSchema builds a schema, status defaults to accepted and cardinality to many.
-func NewSchema(version string, classes []Class, props []Property) *Schema {
-	s := &Schema{classes: map[string]Class{}, props: map[string]Property{}, version: version}
+func NewSchema(version string, classes []knowledge.Class, props []knowledge.Property) *Schema {
+	s := &Schema{classes: map[string]knowledge.Class{}, props: map[string]knowledge.Property{}, version: version}
 	for _, c := range classes {
 		if c.Status == "" {
 			c.Status = "accepted"
@@ -81,20 +55,20 @@ func (s *Schema) Version() string {
 }
 
 // Class looks up a class.
-func (s *Schema) Class(id string) (Class, bool) {
+func (s *Schema) Class(id string) (knowledge.Class, bool) {
 	c, ok := s.classes[id]
 	return c, ok
 }
 
 // Property looks up a property.
-func (s *Schema) Property(id string) (Property, bool) {
+func (s *Schema) Property(id string) (knowledge.Property, bool) {
 	p, ok := s.props[id]
 	return p, ok
 }
 
 // Classes lists every class in the order they were made.
-func (s *Schema) Classes() []Class {
-	out := make([]Class, len(s.corder))
+func (s *Schema) Classes() []knowledge.Class {
+	out := make([]knowledge.Class, len(s.corder))
 	for i, id := range s.corder {
 		out[i] = s.classes[id]
 	}
@@ -102,8 +76,8 @@ func (s *Schema) Classes() []Class {
 }
 
 // Properties lists every property in the order they were made.
-func (s *Schema) Properties() []Property {
-	out := make([]Property, len(s.porder))
+func (s *Schema) Properties() []knowledge.Property {
+	out := make([]knowledge.Property, len(s.porder))
 	for i, id := range s.porder {
 		out[i] = s.props[id]
 	}
@@ -111,8 +85,8 @@ func (s *Schema) Properties() []Property {
 }
 
 // ActiveClasses lists the accepted classes sorted by label.
-func (s *Schema) ActiveClasses() []Class {
-	var out []Class
+func (s *Schema) ActiveClasses() []knowledge.Class {
+	var out []knowledge.Class
 	for _, c := range s.Classes() {
 		if c.Status == "accepted" {
 			out = append(out, c)
@@ -123,8 +97,8 @@ func (s *Schema) ActiveClasses() []Class {
 }
 
 // ActiveProperties lists the accepted properties of a kind (any kind when empty) sorted by label.
-func (s *Schema) ActiveProperties(kind string) []Property {
-	var out []Property
+func (s *Schema) ActiveProperties(kind string) []knowledge.Property {
+	var out []knowledge.Property
 	for _, p := range s.Properties() {
 		if p.Status == "accepted" && (kind == "" || p.Kind == kind) {
 			out = append(out, p)
@@ -162,6 +136,16 @@ func (s *Schema) Descendants(id string) []string {
 			}
 		}
 	}
+	return out
+}
+
+// Family is a class and those below it as a set, nil for no class.
+func (s *Schema) Family(id string) map[string]bool {
+	if id == "" {
+		return nil
+	}
+	out := basic.SetOf(s.Descendants(id))
+	out[id] = true
 	return out
 }
 

@@ -60,4 +60,4 @@ When a source is deleted, the stored answers that quoted it lose their words. Th
 
 ## Change it
 
-The service is `internal/answertests`, its contract `proto/argus/answertests/v1`. It asks through `Answerer`, runs queries through `Querier` and grades through `Grader`, three Go interfaces with core's own versions in `internal/rest/answertests.go` and `internal/answertests/judge.go`. The model that grades is the step `grade` of [the LLM Gateway](llm-gateway.md#choosing-a-model).
+The service is `internal/answertests`, its contract `proto/argus/answertests/v1`. It asks through `Answerer`, runs queries through `Querier` and grades through `Grader`, three Go interfaces with core's own versions in `internal/core/answertests.go` and `internal/answertests/judge.go`. The model that grades is the step `grade` of [the LLM Gateway](llm-gateway.md#choosing-a-model).

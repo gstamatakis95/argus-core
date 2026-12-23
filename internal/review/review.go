@@ -14,6 +14,8 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
+
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -64,7 +66,7 @@ type Graph interface {
 	Facts(ctx context.Context) ([]store.Row, error)
 	Entities(ctx context.Context) ([]store.Row, error)
 	EvidenceCounts(ctx context.Context) (map[string]int, error)
-	Evidence(ctx context.Context, ids []string) (map[string][]store.Row, error)
+	Evidence(ctx context.Context, ids []string) (map[string][]factview.Evidence, error)
 	Corrected(ctx context.Context) (map[string]bool, error)
 	Stamp(ctx context.Context) (string, error)
 	Rescore(ctx context.Context, conf map[string]float64, ids []string, author, reason string) error
@@ -121,7 +123,7 @@ type learners struct {
 
 // Open makes the review domain over its database for one scope.
 func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Review, error) {
-	st, err := store.Open(ctx, d, s, Tables...)
+	st, err := store.Open(ctx, d, s, tables...)
 	if err != nil {
 		return nil, err
 	}

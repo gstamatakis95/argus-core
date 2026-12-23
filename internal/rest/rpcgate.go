@@ -71,7 +71,7 @@ func (g *API) checked(ctx context.Context, member store.Row, s scope.Scope) cont
 // GuardTools checks a request to the agent tools as a call that asks is checked, in the scope its context carries.
 func (g *API) GuardTools(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := g.mayCall(r, scoped(r.Context()), access.AskQuery)
+		_, err := g.mayCall(r, scope.Of(r.Context()), access.AskQuery)
 		if err == nil {
 			next.ServeHTTP(w, r)
 			return
@@ -90,7 +90,7 @@ func (g *API) GuardTools(next http.Handler) http.Handler {
 // mayCall says why somebody may not take an action in a scope, nil when they may, and which member they are, nil when
 // they are none.
 func (g *API) mayCall(r *http.Request, s scope.Scope, action string) (store.Row, error) {
-	rv, err := g.D.R(scope.With(r.Context(), s))
+	rv, err := g.d.ReviewIn(scope.With(r.Context(), s))
 	if err != nil {
 		return nil, err
 	}

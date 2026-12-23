@@ -13,8 +13,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -22,6 +20,7 @@ import (
 	searchv1 "github.com/gstamatakis95/argus-core/gen/go/argus/search/v1"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/search/v1/searchv1connect"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -81,8 +80,8 @@ func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (context.Context
 	return ctx, b, err
 }
 
-// KindOf maps a kind as the API names it (entity, fact, term, passage, document, or the plural) to the index's.
-func KindOf(k string) string {
+// kindOf maps a kind as the API names it (entity, fact, term, passage, document, or the plural) to the index's.
+func kindOf(k string) string {
 	switch strings.ToLower(k) {
 	case "entity", "entities":
 		return "entities"
@@ -140,7 +139,7 @@ func (h *Handler) Search(ctx context.Context, r *connect.Request[searchv1.Search
 		req.VectorWeight = &w
 	}
 	for _, k := range m.GetKinds() {
-		req.Kinds = append(req.Kinds, KindOf(k))
+		req.Kinds = append(req.Kinds, kindOf(k))
 	}
 	out, err := b.Search(ctx, req)
 	if err != nil {
@@ -234,7 +233,7 @@ func (h *Handler) Similar(ctx context.Context, r *connect.Request[searchv1.Simil
 // Similar lists the entities that may be the same thing as one.
 func (b *Bound) Similar(ctx context.Context, id string, limit int, models *commonv1.Models) ([]map[string]any,
 	error) {
-	e, err := b.K.Entity(store.WithView(ctx, bitemporal.Point{}), id)
+	e, err := b.K.Entity(store.Live(ctx), id)
 	if err != nil {
 		return nil, err
 	}

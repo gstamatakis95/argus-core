@@ -1,6 +1,6 @@
 // The gauges of what the knowledge base holds, counted over every scope the database has served.
 
-package rest
+package core
 
 import (
 	"context"
@@ -43,7 +43,7 @@ func (d *Domains) Gauges(ctx context.Context) error {
 
 // countScope adds the counts of the context's scope to sums.
 func (d *Domains) countScope(ctx context.Context, sums map[string]int) error {
-	k, err := d.K(ctx)
+	k, err := d.KnowledgeIn(ctx)
 	if err != nil {
 		return err
 	}
@@ -52,11 +52,11 @@ func (d *Domains) countScope(ctx context.Context, sums map[string]int) error {
 		return err
 	}
 	sums["documents"] += n
-	rv, err := d.R(ctx)
+	rv, err := d.ReviewIn(ctx)
 	if err != nil {
 		return err
 	}
-	reg, err := d.Reg(ctx)
+	reg, err := d.RegistryIn(ctx)
 	if err != nil {
 		return err
 	}
@@ -67,7 +67,7 @@ func (d *Domains) countScope(ctx context.Context, sums map[string]int) error {
 		where expr.Expr
 	}
 	todo := []count{{"entities", k.Store(), knowledge.Entities, expr.Eq("status", "active")},
-		{"review_open", rv.Store(), review.Items, inState(stateOpen)},
+		{"review_open", rv.Store(), review.Items, review.InState(review.StateOpen)},
 		{"changesets_proposed", reg.St, registry.ChangeSets, expr.Eq("status", "proposed")},
 		{"changesets_unreviewed", reg.St, registry.ChangeSets, expr.In("status", "applied", "partially_reviewed")}}
 	for _, s := range factStatuses {

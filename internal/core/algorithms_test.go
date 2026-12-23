@@ -1,7 +1,7 @@
 // A test that the guide on algorithms names every stage, algorithm and parameter with its default. All the domains
 // are linked into this package, so the registry is complete here.
 
-package rest
+package core
 
 import (
 	"encoding/json"

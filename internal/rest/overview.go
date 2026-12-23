@@ -31,7 +31,7 @@ func (g *API) summary(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	items, err := w.reviewRows(review.Items, inState(stateOpen))
+	items, err := w.reviewRows(review.Items, review.InState(review.StateOpen))
 	if err != nil {
 		return nil, err
 	}
@@ -113,17 +113,17 @@ func (w *wb) metrics() (map[string]any, error) {
 
 // counts are the row counts of the overview.
 func (w *wb) counts(byStatus *counter) (map[string]any, error) {
-	docs, err := w.g.D.Docs.Count(w.ctx, documents.Query{})
+	docs, err := w.g.d.Docs.Count(w.ctx, documents.Query{})
 	if err != nil {
 		return nil, err
 	}
 	n := 0
-	for _, e := range w.c.Ents {
+	for _, e := range w.c.Entities {
 		if store.Str(e, "status") == "active" {
 			n++
 		}
 	}
-	open, err := w.r.Store().Count(w.ctx, review.Items, inState(stateOpen))
+	open, err := w.r.Store().Count(w.ctx, review.Items, review.InState(review.StateOpen))
 	if err != nil {
 		return nil, err
 	}
@@ -147,7 +147,7 @@ func (w *wb) counts(byStatus *counter) (map[string]any, error) {
 // reviewCounts are the tags of entities, classes and properties (review_counts).
 func (w *wb) reviewCounts() (map[string]any, error) {
 	ents := &counter{}
-	for _, e := range w.c.Ents {
+	for _, e := range w.c.Entities {
 		if store.Str(e, "status") != "merged" {
 			ents.add(w.tagOf(e))
 		}
@@ -178,7 +178,7 @@ func (g *API) graph(c *call) (any, error) {
 		return nil, err
 	}
 	inst, facts := map[string]int{}, map[string]int{}
-	for _, e := range w.c.Ents {
+	for _, e := range w.c.Entities {
 		if store.Str(e, "status") == "active" {
 			inst[store.Str(e, "class_id")]++
 		}
@@ -368,15 +368,7 @@ func (w *wb) classPage(cl *registry.ClassDef, out map[string]any) {
 		children = append(children, map[string]any{"id": ch, "label": w.label(ch)})
 	}
 	out["kind"], out["ancestors"], out["children"] = "class", ancestors, children
-	out["properties"], out["instance_count"], out["instances"] = orEmpty(props), len(members), orEmpty(inst)
-}
-
-// orEmpty keeps a nil list as an empty JSON list.
-func orEmpty(xs []map[string]any) []map[string]any {
-	if xs == nil {
-		return []map[string]any{}
-	}
-	return xs
+	out["properties"], out["instance_count"], out["instances"] = list(props), len(members), list(inst)
 }
 
 // classProperty is one property on a class's page.
@@ -405,17 +397,9 @@ func (w *wb) propertyPage(eid string, view map[string]any, out map[string]any) e
 		return err
 	}
 	rows := page(all, 0, 12)
-	ids := make([]string, 0, len(rows))
-	for _, a := range rows {
-		ids = append(ids, store.Str(a, "id"))
-	}
-	ev, err := w.evidence(ids)
+	facts, err := w.cited(rows)
 	if err != nil {
 		return err
-	}
-	facts := []map[string]any{}
-	for _, a := range rows {
-		facts = append(facts, w.factWithEvidence(a, ev))
 	}
 	rl := view["range"]
 	if view["kind"] == "object" {

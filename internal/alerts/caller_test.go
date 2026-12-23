@@ -162,7 +162,7 @@ func TestWhoIsWhoWithoutASpaceOrADot(t *testing.T) {
 
 // placedTeam is a team that notes in which scopes it is asked who is on it.
 type placedTeam struct {
-	*MemTeam
+	*memTeam
 	asked sync.Map
 }
 
@@ -170,13 +170,13 @@ type placedTeam struct {
 func (p *placedTeam) Members(ctx context.Context) ([]Member, error) {
 	s, _ := scope.From(ctx)
 	p.asked.Store(s, true)
-	return p.MemTeam.Members(ctx)
+	return p.memTeam.Members(ctx)
 }
 
 // TestAStreamAsksTheTeamOfItsScope streams a namespace that only the message names.
 func TestAStreamAsksTheTeamOfItsScope(t *testing.T) {
 	w := baseWorld(t)
-	team := &placedTeam{MemTeam: w.team}
+	team := &placedTeam{memTeam: w.team}
 	w.al.team = team
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()

@@ -18,15 +18,15 @@ import (
 // Op is one operation: {"op": kind, ...fields}.
 type Op = map[string]any
 
-// MajorOps, MinorOps: what an op bumps, anything else is a patch.
+// majorOps, minorOps: what an op bumps, anything else is a patch.
 var (
-	MajorOps = map[string]bool{"merge": true, "split": true, "deprecate": true, "set_domain_range": true}
-	MinorOps = map[string]bool{"add_class": true, "add_property": true, "set_parent": true, "set_cardinality": true,
+	majorOps = map[string]bool{"merge": true, "split": true, "deprecate": true, "set_domain_range": true}
+	minorOps = map[string]bool{"add_class": true, "add_property": true, "set_parent": true, "set_cardinality": true,
 		"set_disjoint": true, "set_key": true}
 )
 
-// Guarded names, per op an agent may not apply to a locked element, the field that names that element.
-var Guarded = map[string]string{"rename": "target", "set_definition": "target", "set_parent": "target",
+// guarded names, per op an agent may not apply to a locked element, the field that names that element.
+var guarded = map[string]string{"rename": "target", "set_definition": "target", "set_parent": "target",
 	"merge": "source", "split": "source", "deprecate": "target", "set_domain_range": "target",
 	"set_cardinality": "target", "remove_alias": "target", "unlock": "target", "set_validity": "target"}
 
@@ -153,7 +153,7 @@ func Touched(op Op) []string {
 	k := Kind(op)
 	if (k == "add_property" || k == "set_domain_range") && strOr(op, "kind", "object") == "object" {
 		s, ok := op["range"].(string)
-		if ok && (k == "add_property" || !slices.Contains(Datatypes, s)) {
+		if ok && (k == "add_property" || !slices.Contains(datatypes, s)) {
 			out = append(out, s)
 		}
 	}
@@ -173,22 +173,22 @@ func reached(op Op) []string {
 	return out
 }
 
-// BumpLevel is major, minor or patch by the strongest op.
-func BumpLevel(ops []Op) string {
+// bumpLevel is major, minor or patch by the strongest op.
+func bumpLevel(ops []Op) string {
 	level := "patch"
 	for _, o := range ops {
-		if MajorOps[Kind(o)] {
+		if majorOps[Kind(o)] {
 			return "major"
 		}
-		if MinorOps[Kind(o)] {
+		if minorOps[Kind(o)] {
 			level = "minor"
 		}
 	}
 	return level
 }
 
-// Bump raises a version by a level.
-func Bump(v [3]int, level string) [3]int {
+// bump raises a version by a level.
+func bump(v [3]int, level string) [3]int {
 	switch level {
 	case "major":
 		return [3]int{v[0] + 1, 0, 0}
@@ -277,7 +277,7 @@ func (o *Ontology) Apply(op Op, author string) (Op, error) {
 	}
 	kind := Kind(op)
 	if author == "agent" {
-		if f, ok := Guarded[kind]; ok {
+		if f, ok := guarded[kind]; ok {
 			if el := o.Get(str(op, f)); el != nil && *el.common().Locked {
 				c := el.common()
 				return nil, opErr("locked", "%s (%s) is locked by a human", *c.ID, *c.Label)
@@ -548,7 +548,7 @@ func checkRange(o *Ontology, op Op, pk string) error {
 		return err
 	}
 	s, _ := rng.(string)
-	if !slices.Contains(Datatypes, s) {
+	if !slices.Contains(datatypes, s) {
 		return opErr("datatype", "unknown datatype %s", literal(rng))
 	}
 	return nil

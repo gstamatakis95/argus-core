@@ -170,7 +170,7 @@ func (d *Discovery) observeFact(dx *DocExtraction, f *RawFact, typed, subjects s
 	}
 	o.docs[dx.DocID] = true
 	if asserted {
-		ev := EvidenceOf(dx, f)
+		ev := evidenceOf(dx, f)
 		o.ev = append(o.ev, evRow{"doc_id": ev.DocID, "revision": ev.Revision, "start": ev.Start, "end": ev.End,
 			"quote": ev.Quote, "speaker": nullable(ev.Speaker), "context": ev.Context})
 	}

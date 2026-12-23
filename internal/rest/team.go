@@ -4,6 +4,7 @@
 package rest
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"time"
@@ -43,7 +44,7 @@ func accessMode() string {
 
 // me answers GET /ui/team/me.
 func (g *API) me(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +52,7 @@ func (g *API) me(c *call) (any, error) {
 }
 
 // meOf is who the actor is, their role and what it allows, and the active members.
-func meOf(c *call, r *review.Review, actor string) (map[string]any, error) {
+func meOf(c *call, r *review.Review, actor string) (*whoami, error) {
 	m, err := r.Member(c.ctx, actor)
 	if err != nil {
 		return nil, err
@@ -70,20 +71,49 @@ func meOf(c *call, r *review.Review, actor string) (map[string]any, error) {
 	case mode == "members":
 		role = "viewer"
 	}
-	roles := []map[string]any{}
+	rank := review.Rank(role)
+	out := &whoami{Name: name, Member: m != nil, Role: role, Mode: mode, Setup: len(all) == 0, Members: []memberName{},
+		Can: rights{Curate: rank >= 1, Steward: rank >= 2, Admin: rank >= 3}}
 	for _, x := range review.Roles {
-		roles = append(roles, map[string]any{"id": x, "help": review.RoleHelp[x]})
+		out.Roles = append(out.Roles, roleHelp{ID: x, Help: review.RoleHelp[x]})
 	}
-	members := []map[string]any{}
 	for _, x := range all {
 		if store.Bool(x, "active") {
-			members = append(members, map[string]any{"name": x["name"], "role": x["role"]})
+			out.Members = append(out.Members, memberName{Name: store.Str(x, "name"), Role: store.Str(x, "role")})
 		}
 	}
-	rank := review.Rank(role)
-	return map[string]any{"name": name, "member": m != nil, "role": role, "mode": mode, "setup": len(all) == 0,
-		"roles": roles, "can": map[string]any{"curate": rank >= 1, "steward": rank >= 2, "admin": rank >= 3},
-		"members": members}, nil
+	return out, nil
+}
+
+// whoami is the caller as the team sees them.
+type whoami struct {
+	Name    string       `json:"name"`
+	Member  bool         `json:"member"`
+	Role    string       `json:"role"`
+	Mode    string       `json:"mode"`
+	Setup   bool         `json:"setup"`
+	Roles   []roleHelp   `json:"roles"`
+	Can     rights       `json:"can"`
+	Members []memberName `json:"members"`
+}
+
+// roleHelp is a role and what it may do.
+type roleHelp struct {
+	ID   string `json:"id"`
+	Help string `json:"help"`
+}
+
+// rights is what a role allows.
+type rights struct {
+	Curate  bool `json:"curate"`
+	Steward bool `json:"steward"`
+	Admin   bool `json:"admin"`
+}
+
+// memberName is a member in a list to pick from.
+type memberName struct {
+	Name string `json:"name"`
+	Role string `json:"role"`
 }
 
 // pulse answers POST /ui/team/pulse: the actor is here, who else is, and how much is unread.
@@ -94,7 +124,7 @@ func (g *API) pulse(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +174,7 @@ func (g *API) here(c *call, r *review.Review, actor string) ([]map[string]any, e
 
 // stamp changes whenever the log, the feed, the discussions or the tags change.
 func (g *API) stamp(c *call, r *review.Review) (string, error) {
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return "", err
 	}
@@ -165,17 +195,17 @@ func (g *API) stamp(c *call, r *review.Review) (string, error) {
 		return "", err
 	}
 	t := []rune(loose.String(tag[0]))
-	return loose.Show(firstOr(seq[0], 0)) + "." + loose.Show(ev) + "." + loose.Show(cm) + "." +
+	return loose.Show(cmp.Or(seq[0], any(0))) + "." + loose.Show(ev) + "." + loose.Show(cm) + "." +
 		string(t[max(0, len(t)-12):]), nil
 }
 
 // members answers GET /ui/team/members.
 func (g *API) members(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
-	reg, err := g.D.Reg(c.ctx)
+	reg, err := g.d.RegistryIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -210,50 +240,60 @@ func (g *API) members(c *call) (any, error) {
 		out = append(out, map[string]any{"id": m["id"], "name": n, "email": m["email"], "role": m["role"],
 			"active": store.Bool(m, "active"), "last_seen": m["last_seen"],
 			"online": store.Str(m, "last_seen") > fresh, "changes_7d": done[n], "comments_7d": said[n],
-			"assigned": assigned[n], "owns": orEmpty(owned[n])})
+			"assigned": assigned[n], "owns": list(owned[n])})
 	}
 	return out, nil
 }
 
 // ownedBy lists the accepted classes and properties each member owns directly, by label.
-func ownedBy(c *call, r *review.Review, o *registry.Ontology) (map[string][]map[string]any, error) {
+func ownedBy(c *call, r *review.Review, o *registry.Ontology) (map[string][]labelled, error) {
 	rows, err := r.Store().Rows(c.ctx, review.Owners, store.Query{})
 	if err != nil {
 		return nil, err
 	}
-	out := map[string][]map[string]any{}
+	out := map[string][]labelled{}
 	for _, row := range rows {
 		id := store.Str(row, "target_id")
 		who := store.Str(row, "owner")
 		if cl, ok := o.Classes[id]; ok && cl.Status == "accepted" {
-			out[who] = append(out[who], map[string]any{"id": id, "label": cl.Label})
+			out[who] = append(out[who], labelled{ID: id, Label: cl.Label})
 		} else if p, ok := o.Properties[id]; ok && p.Status == "accepted" {
-			out[who] = append(out[who], map[string]any{"id": id, "label": p.Label})
+			out[who] = append(out[who], labelled{ID: id, Label: p.Label})
 		}
 	}
-	for k, v := range out {
-		sortByLabel(v)
-		out[k] = v
+	for _, owned := range out {
+		slices.SortStableFunc(owned, func(a, b labelled) int { return cmp.Compare(a.Label, b.Label) })
 	}
 	return out, nil
 }
 
-// sortByLabel orders items by their label.
-func sortByLabel(v []map[string]any) {
-	for i := 1; i < len(v); i++ {
-		for j := i; j > 0 && loose.String(v[j]["label"]) < loose.String(v[j-1]["label"]); j-- {
-			v[j], v[j-1] = v[j-1], v[j]
-		}
-	}
+// labelled is a class or property and what people call it.
+type labelled struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+// mark is what the team attached to one item: how many comments and open threads it has, who works on it and whose
+// it is.
+type mark struct {
+	Comments int    `json:"n,omitempty"`
+	Open     int    `json:"open,omitempty"`
+	Assignee string `json:"assignee,omitempty"`
+	Owner    string `json:"owner,omitempty"`
 }
 
 // marks answers GET /ui/team/marks: open threads, comments, assignee and owner of every item.
 func (g *API) marks(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	return g.marksOf(c)
+}
+
+// marksOf reads the marks by item. An item without one has no entry.
+func (g *API) marksOf(c *call) (map[string]*mark, error) {
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
-	reg, err := g.D.Reg(c.ctx)
+	reg, err := g.d.RegistryIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -261,10 +301,10 @@ func (g *API) marks(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]map[string]any{}
-	at := func(id string) map[string]any {
+	out := map[string]*mark{}
+	at := func(id string) *mark {
 		if out[id] == nil {
-			out[id] = map[string]any{}
+			out[id] = &mark{}
 		}
 		return out[id]
 	}
@@ -274,9 +314,9 @@ func (g *API) marks(c *call) (any, error) {
 	}
 	for _, cm := range cs {
 		m := at(store.Str(cm, "target_id"))
-		m["n"] = intOr(m["n"]) + 1
+		m.Comments++
 		if store.Str(cm, "id") == store.Str(cm, "thread_id") && !store.Bool(cm, "resolved") {
-			m["open"] = intOr(m["open"]) + 1
+			m.Open++
 		}
 	}
 	open, err := r.OpenAssignments(c.ctx)
@@ -284,27 +324,21 @@ func (g *API) marks(c *call) (any, error) {
 		return nil, err
 	}
 	for _, o := range slices.Backward(open) {
-		at(store.Str(o, "target_id"))["assignee"] = o["assignee"]
+		at(store.Str(o, "target_id")).Assignee = store.Str(o, "assignee")
 	}
 	own, err := r.OwnerMap(c.ctx, o)
 	if err != nil {
 		return nil, err
 	}
 	for id, w := range own {
-		at(id)["owner"] = w
+		at(id).Owner = w
 	}
 	return out, nil
 }
 
-// intOr reads an int, 0 when unset.
-func intOr(v any) int {
-	n, _ := v.(int)
-	return n
-}
-
 // threads answers GET /ui/team/comments.
 func (g *API) threads(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -312,17 +346,34 @@ func (g *API) threads(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := []map[string]any{}
+	out := []threadView{}
 	for _, t := range ts {
-		var cs []map[string]any
+		x := threadView{ID: t.ID, Resolved: t.Resolved, ResolvedBy: loose.Text(t.ResolvedBy), Comments: []commentView{}}
 		for _, cm := range t.Comments {
-			cs = append(cs, map[string]any{"id": cm["id"], "body": cm["body"], "author": cm["author"],
-				"mentions": orStrings(cm["mentions"]), "created_at": cm["created_at"]})
+			x.Comments = append(x.Comments, commentView{ID: store.Str(cm, "id"), Body: store.Str(cm, "body"),
+				Author: store.Str(cm, "author"), Mentions: list(store.Strings(cm, "mentions")),
+				CreatedAt: store.Str(cm, "created_at")})
 		}
-		out = append(out, map[string]any{"id": t.ID, "resolved": t.Resolved, "resolved_by": loose.OrNil(t.ResolvedBy),
-			"comments": orEmpty(cs)})
+		out = append(out, x)
 	}
 	return out, nil
+}
+
+// threadView is one discussion of an item with its comments, oldest first.
+type threadView struct {
+	ID         string        `json:"id"`
+	Resolved   bool          `json:"resolved"`
+	ResolvedBy loose.Text    `json:"resolved_by"`
+	Comments   []commentView `json:"comments"`
+}
+
+// commentView is one comment.
+type commentView struct {
+	ID        string   `json:"id"`
+	Body      string   `json:"body"`
+	Author    string   `json:"author"`
+	Mentions  []string `json:"mentions"`
+	CreatedAt string   `json:"created_at"`
 }
 
 // comment answers POST /ui/team/comments.
@@ -336,7 +387,7 @@ func (g *API) comment(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -345,7 +396,7 @@ func (g *API) comment(c *call) (any, error) {
 		return nil, err
 	}
 	return &Raw{Status: 201, JSON: map[string]any{"id": row["id"], "thread_id": row["thread_id"],
-		"mentions": orStrings(row["mentions"])}}, nil
+		"mentions": list(strList(row["mentions"]))}}, nil
 }
 
 // resolve answers POST /ui/team/comments/{id}/resolve.
@@ -356,7 +407,7 @@ func (g *API) resolve(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -376,7 +427,7 @@ func (g *API) assign(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -401,7 +452,7 @@ func (g *API) assign(c *call) (any, error) {
 
 // finish answers POST /ui/team/assign/{id}/done.
 func (g *API) finish(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -418,7 +469,7 @@ func (g *API) owner(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -444,7 +495,7 @@ func (g *API) read(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}

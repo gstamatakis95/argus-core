@@ -78,8 +78,8 @@ type VocabMeta struct {
 	Properties int    `json:"properties"`
 }
 
-// NewVocabulary makes an empty vocabulary.
-func NewVocabulary(id, name, version, license, homepage, about string, prefixes map[string]string) *Vocabulary {
+// newVocabulary makes an empty vocabulary.
+func newVocabulary(id, name, version, license, homepage, about string, prefixes map[string]string) *Vocabulary {
 	if prefixes == nil {
 		prefixes = map[string]string{}
 	}
@@ -163,8 +163,8 @@ type Registry struct {
 	ByID  map[string]*Vocabulary
 }
 
-// NewRegistry orders vocabularies: schema first, then by id, a later one with the same id replaces an earlier one.
-func NewRegistry(vs ...*Vocabulary) *Registry {
+// newRegistry orders vocabularies: schema first, then by id, a later one with the same id replaces an earlier one.
+func newRegistry(vs ...*Vocabulary) *Registry {
 	sorted := append([]*Vocabulary(nil), vs...)
 	sort.SliceStable(sorted, func(i, j int) bool {
 		a, b := sorted[i].ID != "schema", sorted[j].ID != "schema"
@@ -238,7 +238,7 @@ func Read(r io.Reader) (*Vocabulary, error) {
 	if err := json.NewDecoder(z).Decode(&d); err != nil {
 		return nil, err
 	}
-	v := NewVocabulary(d.ID, d.Name, d.Version, d.License, d.Homepage, d.About, d.Prefixes)
+	v := newVocabulary(d.ID, d.Name, d.Version, d.License, d.Homepage, d.About, d.Prefixes)
 	for _, r := range d.Terms {
 		kind := "property"
 		if r.K == "c" {
@@ -250,8 +250,8 @@ func Read(r io.Reader) (*Vocabulary, error) {
 	return v, nil
 }
 
-// LoadFile reads a vocabulary file.
-func LoadFile(path string) (*Vocabulary, error) {
+// loadFile reads a vocabulary file.
+func loadFile(path string) (*Vocabulary, error) {
 	f, err := os.Open(filepath.Clean(path))
 	if err != nil {
 		return nil, err
@@ -295,8 +295,8 @@ func Shipped() ([]*Vocabulary, error) {
 	return shippedVs, errShipped
 }
 
-// UserDir is where an operator puts more vocabularies: <ARGUS_STATE_DIR>/vocab.
-func UserDir() string {
+// userDir is where an operator puts more vocabularies: <ARGUS_STATE_DIR>/vocab.
+func userDir() string {
 	return filepath.Join(config.Get("STATE_DIR", ".argus"), "vocab")
 }
 
@@ -306,7 +306,7 @@ func Vocabularies() (*Registry, error) {
 	if err != nil {
 		return nil, err
 	}
-	files, _ := filepath.Glob(filepath.Join(UserDir(), "*.json.gz"))
+	files, _ := filepath.Glob(filepath.Join(userDir(), "*.json.gz"))
 	sort.Strings(files)
 	var stamp strings.Builder
 	for _, f := range files {
@@ -321,12 +321,12 @@ func Vocabularies() (*Registry, error) {
 	}
 	all := append([]*Vocabulary(nil), vs...)
 	for _, f := range files {
-		v, err := LoadFile(f)
+		v, err := loadFile(f)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", f, err)
 		}
 		all = append(all, v)
 	}
-	regCache, regStamp = NewRegistry(all...), stamp.String()
+	regCache, regStamp = newRegistry(all...), stamp.String()
 	return regCache, nil
 }

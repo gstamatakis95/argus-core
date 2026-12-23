@@ -40,7 +40,7 @@ func (r *Review) Quality(ctx context.Context) (map[string]any, error) {
 		return nil, err
 	}
 	for _, id := range v.order {
-		if e := v.ents[id]; store.Str(e, "status") == "active" {
+		if e := v.Entities[id]; store.Str(e, "status") == "active" {
 			b.active = append(b.active, e)
 		}
 	}
@@ -77,7 +77,7 @@ func (b *qualityBuild) classes() []any {
 		return per[c]
 	}
 	for _, e := range b.active {
-		cnt(store.Str(e, "class_id"))[0][tagOf(e, b.v.tags)]++
+		cnt(store.Str(e, "class_id"))[0][b.v.ReviewTag(e)]++
 	}
 	for _, a := range b.live {
 		for _, x := range []string{store.Str(a, "subject_id"), store.Str(a, "object_id")} {
@@ -85,8 +85,8 @@ func (b *qualityBuild) classes() []any {
 				b.withFact[x] = true
 			}
 		}
-		if s := b.v.resolve(store.Str(a, "subject_id")); s != nil {
-			cnt(store.Str(s, "class_id"))[1][tagOf(a, b.v.tags)]++
+		if s := b.v.Resolve(store.Str(a, "subject_id")); s != nil {
+			cnt(store.Str(s, "class_id"))[1][b.v.ReviewTag(a)]++
 		}
 	}
 	sum := func(m map[string]int) int {
@@ -109,7 +109,7 @@ func (b *qualityBuild) classes() []any {
 			owner = w
 		}
 		out = append(out, map[string]any{"id": c.ID, "label": c.Label, "owner": owner, "entities": p[0],
-			"facts": p[1], "review": elementTag(b.v.tags, c.ID, c.Origin)})
+			"facts": p[1], "review": elementTag(b.v.Tags, c.ID, c.Origin)})
 	}
 	return out
 }
@@ -151,7 +151,7 @@ func (b *qualityBuild) verdicts() ([]any, []any, int, int) {
 		if store.Str(a, "origin") != "agent" || s == "superseded" || s == "retracted" {
 			continue
 		}
-		tag := tagOf(a, b.v.tags)
+		tag := b.v.ReviewTag(a)
 		k := max(0, min(6, int(confOf(a)*10)-3))
 		pid := store.Str(a, "property_id")
 		if byProp[pid] == nil {
@@ -355,7 +355,7 @@ func (r *Review) headline(ctx context.Context, b *qualityBuild, kept, wrong, con
 	looked, entLooked := 0, 0
 	var confs []float64
 	for _, a := range b.live {
-		if tagOf(a, b.v.tags) != "UNREVIEWED" {
+		if b.v.ReviewTag(a) != "UNREVIEWED" {
 			looked++
 		}
 		if store.Str(a, "origin") == "agent" && a["confidence"] != nil {
@@ -363,7 +363,7 @@ func (r *Review) headline(ctx context.Context, b *qualityBuild, kept, wrong, con
 		}
 	}
 	for _, e := range b.active {
-		if tagOf(e, b.v.tags) != "UNREVIEWED" {
+		if b.v.ReviewTag(e) != "UNREVIEWED" {
 			entLooked++
 		}
 	}
@@ -381,7 +381,7 @@ func (r *Review) headline(ctx context.Context, b *qualityBuild, kept, wrong, con
 	if err != nil {
 		return nil, err
 	}
-	props, err := r.st.Count(ctx, Proposals, expr.In("status", "open", deciding))
+	props, err := r.st.Count(ctx, Proposals, InState(StateOpen))
 	if err != nil {
 		return nil, err
 	}
@@ -406,8 +406,8 @@ func (r *Review) openThreads(ctx context.Context) (int, error) {
 	return n, nil
 }
 
-// QualityMetrics flattens the headline of a quality report into numbers.
-func QualityMetrics(q map[string]any) map[string]float64 {
+// qualityMetrics flattens the headline of a quality report into numbers.
+func qualityMetrics(q map[string]any) map[string]float64 {
 	out := map[string]float64{}
 	h, _ := q["headline"].(map[string]any)
 	for k, v := range h {

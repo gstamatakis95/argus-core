@@ -66,8 +66,8 @@ func (a *Aligner) checkDecision(ctx context.Context, d Decision) (*decideCtx, *R
 	if _, ok := reg.ByID[d.Vocab]; !ok {
 		return nil, nil, &ValueError{Msg: "unknown vocabulary " + loose.Quote(d.Vocab)}
 	}
-	if d.Relation != "" && !slices.Contains(Relations, d.Relation) {
-		return nil, nil, &ValueError{Msg: "relation must be one of " + strings.Join(Relations, ", ")}
+	if d.Relation != "" && !slices.Contains(relations, d.Relation) {
+		return nil, nil, &ValueError{Msg: "relation must be one of " + strings.Join(relations, ", ")}
 	}
 	kind, label, _ := elementInfo(el)
 	dc := &decideCtx{d: d, kind: kind, label: label, rows: map[string]store.Row{},
@@ -96,7 +96,7 @@ func (a *Aligner) openSlot(ctx context.Context, dc *decideCtx) error {
 	if err := a.lock(ctx, lockSlots+"\x1f"+dc.d.ElementID+"\x1f"+dc.d.Vocab, false); err != nil {
 		return err
 	}
-	rows, err := a.St.Rows(ctx, Alignments, store.Query{Where: dc.slot})
+	rows, err := a.St.Rows(ctx, alignments, store.Query{Where: dc.slot})
 	if err != nil {
 		return err
 	}
@@ -159,7 +159,7 @@ func (dc *decideCtx) row(vals store.Row) store.Row {
 
 // update changes rows of the slot matching more conditions.
 func (a *Aligner) update(ctx context.Context, where expr.Expr, vals store.Row) error {
-	_, err := a.St.Update(ctx, Alignments, where, "", vals)
+	_, err := a.St.Update(ctx, alignments, where, "", vals)
 	return err
 }
 
@@ -173,13 +173,13 @@ func (a *Aligner) reset(ctx context.Context, dc *decideCtx) (*Decided, error) {
 		id := expr.Eq("id", store.Str(row, "id"))
 		var err error
 		if store.Str(row, "origin") == "human" {
-			_, err = a.St.Delete(ctx, Alignments, id)
+			_, err = a.St.Delete(ctx, alignments, id)
 		} else {
 			err = a.update(ctx, id, undecided)
 		}
 		return &Decided{State: "reset", Term: dc.d.Term}, err
 	}
-	if _, err := a.St.Delete(ctx, Alignments, expr.And(dc.slot, expr.Eq("status", "no_match"))); err != nil {
+	if _, err := a.St.Delete(ctx, alignments, expr.And(dc.slot, expr.Eq("status", "no_match"))); err != nil {
 		return nil, err
 	}
 	return &Decided{State: "reset"}, a.withdraw(ctx, dc.slot)
@@ -189,7 +189,7 @@ func (a *Aligner) reset(ctx context.Context, dc *decideCtx) (*Decided, error) {
 // a person picked by hand goes away, since the matcher never suggested it.
 func (a *Aligner) withdraw(ctx context.Context, where expr.Expr) error {
 	accepted := expr.And(where, expr.Eq("status", "accepted"))
-	if _, err := a.St.Delete(ctx, Alignments, expr.And(accepted, expr.Eq("origin", "human"))); err != nil {
+	if _, err := a.St.Delete(ctx, alignments, expr.And(accepted, expr.Eq("origin", "human"))); err != nil {
 		return err
 	}
 	return a.update(ctx, accepted, undecided)
@@ -200,8 +200,8 @@ func (a *Aligner) noMatch(ctx context.Context, dc *decideCtx) (*Decided, error) 
 	if err := a.withdraw(ctx, dc.slot); err != nil {
 		return nil, err
 	}
-	if _, ok := dc.rows[NoTerm]; !ok {
-		_, err := a.St.Insert(ctx, Alignments, dc.row(store.Row{"term": NoTerm, "relation": "", "confidence": 1.0,
+	if _, ok := dc.rows[noTerm]; !ok {
+		_, err := a.St.Insert(ctx, alignments, dc.row(store.Row{"term": noTerm, "relation": "", "confidence": 1.0,
 			"signals": map[string]any{}, "status": "no_match"}))
 		if err != nil {
 			return nil, err
@@ -236,7 +236,7 @@ func (a *Aligner) decideTerm(ctx context.Context, dc *decideCtx, reg *Registry) 
 	default:
 		return nil, &ValueError{Msg: "action must be accept, reject, no_match or reset"}
 	}
-	if _, err := a.St.Delete(ctx, Alignments, expr.And(dc.slot, expr.Eq("status", "no_match"))); err != nil {
+	if _, err := a.St.Delete(ctx, alignments, expr.And(dc.slot, expr.Eq("status", "no_match"))); err != nil {
 		return nil, err
 	}
 	err := a.withdraw(ctx, expr.And(dc.slot, expr.Ne("term", d.Term)))
@@ -245,7 +245,7 @@ func (a *Aligner) decideTerm(ctx context.Context, dc *decideCtx, reg *Registry) 
 	}
 	rel := orStr(d.Relation, "closeMatch")
 	if !ok {
-		_, err = a.St.Insert(ctx, Alignments, dc.row(store.Row{"term": d.Term, "relation": rel, "confidence": 1.0,
+		_, err = a.St.Insert(ctx, alignments, dc.row(store.Row{"term": d.Term, "relation": rel, "confidence": 1.0,
 			"signals": map[string]any{"why": []any{"chosen by a person"}}, "status": "accepted"}))
 		return &Decided{State: "accepted", Term: d.Term, Relation: rel}, err
 	}
@@ -268,7 +268,7 @@ func noteOr(note string, row store.Row) any {
 // reject marks one term of the slot as wrong, inserting a row when the matcher never put it up.
 func (a *Aligner) reject(ctx context.Context, dc *decideCtx, row store.Row, ok bool) error {
 	if !ok {
-		_, err := a.St.Insert(ctx, Alignments, dc.row(store.Row{"term": dc.d.Term,
+		_, err := a.St.Insert(ctx, alignments, dc.row(store.Row{"term": dc.d.Term,
 			"relation": orStr(dc.d.Relation, "closeMatch"), "confidence": 0.0, "signals": map[string]any{},
 			"status": "rejected"}))
 		return err

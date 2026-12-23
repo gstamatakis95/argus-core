@@ -1,4 +1,4 @@
-// Search recipes: typed values registered by name in code, never read from YAML. A recipe says which methods rank
+// Search recipes: typed values by name in code, never read from YAML. A recipe says which methods rank
 // (bm25, vector, graph distance from the anchors), which scopes are searched and which of them are confined to
 // the subgraph expanded from the anchors, which reranker orders what was found, and the limits. A namespace setting
 // (search.recipe, ask.recipe) picks the name. The search knobs a layer above the defaults sets (reranker,
@@ -9,14 +9,14 @@ package search
 import (
 	"context"
 	"fmt"
-	"sort"
-	"sync"
+	"maps"
+	"slices"
 
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 )
 
-// Recipe is one way of searching.
-type Recipe struct {
+// recipe is one way of searching.
+type recipe struct {
 	Name         string
 	Methods      []string
 	Scopes       []string
@@ -32,61 +32,39 @@ type Recipe struct {
 	ReviewAware  bool
 }
 
-var (
-	recipesMu sync.RWMutex
-	recipes   = map[string]Recipe{}
-)
+// defaultScopes are the kinds a search covers when none is asked for.
+var defaultScopes = []string{"entities", "facts", "chunks", "schema"}
 
-// Register adds a recipe under its name, replacing one of the same name.
-func Register(r Recipe) {
-	recipesMu.Lock()
-	defer recipesMu.Unlock()
-	recipes[r.Name] = r
+// aroundAnchor are the kinds that a search from an anchor keeps to its neighbourhood.
+var aroundAnchor = map[string]bool{"entities": true, "facts": true}
+
+// recipes are the ways of searching by name.
+var recipes = map[string]recipe{
+	"flat": {Name: "flat", Methods: []string{"bm25", "vector"}, Scopes: defaultScopes, Reranker: "none", Limit: 10,
+		Pool: 50, VectorWeight: 0.5},
+	"default": {Name: "default", Methods: []string{"bm25", "vector"}, Scopes: defaultScopes, Subgraph: aroundAnchor,
+		Anchor: true, MaxHops: 2, FanOut: 50, Limit: 10, Pool: 50, VectorWeight: 0.5, TimeAware: true,
+		ReviewAware: true},
+	"ask": {Name: "ask", Methods: []string{"bm25", "vector", "graph"}, Scopes: defaultScopes, Subgraph: aroundAnchor,
+		Anchor: true, MaxHops: 3, FanOut: 50, Limit: 10, Pool: 50, VectorWeight: 0.5, TimeAware: true,
+		ReviewAware: true},
+	"diverse": {Name: "diverse", Methods: []string{"bm25", "vector"}, Scopes: defaultScopes, Subgraph: aroundAnchor,
+		Anchor: true, Reranker: "diverse", MaxHops: 2, FanOut: 50, Limit: 10, Pool: 50, VectorWeight: 0.5,
+		ReviewAware: true},
 }
 
-// Lookup returns a registered recipe.
-func Lookup(name string) (Recipe, error) {
-	recipesMu.RLock()
-	defer recipesMu.RUnlock()
+// lookup returns a recipe by name.
+func lookup(name string) (recipe, error) {
 	r, ok := recipes[name]
 	if !ok {
-		return Recipe{}, fmt.Errorf("unknown search recipe %q (known: %v)", name, recipeNames())
+		return recipe{}, fmt.Errorf("unknown search recipe %q (known: %v)", name, slices.Sorted(maps.Keys(recipes)))
 	}
 	return r, nil
 }
 
-// recipeNames lists the registered names, sorted (the caller holds the lock).
-func recipeNames() []string {
-	out := make([]string, 0, len(recipes))
-	for n := range recipes {
-		out = append(out, n)
-	}
-	sort.Strings(out)
-	return out
-}
-
-// DefaultScopes are the kinds a search covers when none is asked for.
-var DefaultScopes = []string{"entities", "facts", "chunks", "schema"}
-
-// init registers the built-in recipes.
-func init() {
-	graph := map[string]bool{"entities": true, "facts": true}
-	Register(Recipe{Name: "flat", Methods: []string{"bm25", "vector"}, Scopes: DefaultScopes, Reranker: "none",
-		Limit: 10, Pool: 50, VectorWeight: 0.5})
-	Register(Recipe{Name: "default", Methods: []string{"bm25", "vector"}, Scopes: DefaultScopes, Subgraph: graph,
-		Anchor: true, MaxHops: 2, FanOut: 50, Limit: 10, Pool: 50, VectorWeight: 0.5,
-		TimeAware: true, ReviewAware: true})
-	Register(Recipe{Name: "ask", Methods: []string{"bm25", "vector", "graph"}, Scopes: DefaultScopes,
-		Subgraph: graph, Anchor: true, MaxHops: 3, FanOut: 50, Limit: 10, Pool: 50,
-		VectorWeight: 0.5, TimeAware: true, ReviewAware: true})
-	Register(Recipe{Name: "diverse", Methods: []string{"bm25", "vector"}, Scopes: DefaultScopes, Subgraph: graph,
-		Anchor: true, Reranker: "diverse", MaxHops: 2, FanOut: 50, Limit: 10, Pool: 50, VectorWeight: 0.5,
-		ReviewAware: true})
-}
-
-// ForCall returns the recipe a call runs: the name given, else the namespace's setting (search.recipe, or
+// forCall returns the recipe a call runs: the name given, else the namespace's setting (search.recipe, or
 // ask.recipe for ask), with the knobs set above the built-in defaults applied on top.
-func ForCall(ctx context.Context, name string, forAsk bool) (Recipe, error) {
+func forCall(ctx context.Context, name string, forAsk bool) (recipe, error) {
 	eff, sources, _ := kset.Current().Resolve(ctx, nil)
 	if name == "" {
 		name = eff.GetSearch().GetRecipe()
@@ -94,7 +72,7 @@ func ForCall(ctx context.Context, name string, forAsk bool) (Recipe, error) {
 			name = eff.GetAsk().GetRecipe()
 		}
 	}
-	r, err := Lookup(name)
+	r, err := lookup(name)
 	if err != nil {
 		return r, err
 	}

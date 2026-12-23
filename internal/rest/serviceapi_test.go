@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gstamatakis95/argus-core/internal/core"
 )
 
 // calls are the transcripts of the first version's tests.
@@ -27,7 +29,7 @@ var calls = map[string]string{
 // client is a served REST API under test.
 type client struct {
 	t   *testing.T
-	d   *Domains
+	d   *core.Domains
 	srv *httptest.Server
 }
 

@@ -114,7 +114,7 @@ func (s *Service) target(ctx context.Context, sc scope.Scope, m *pb.StartRunRequ
 	case err != nil:
 		return target, err
 	case !ok:
-		return target, refuse(ErrForbidden, "you may not ask in %s", name)
+		return target, refuse(errForbidden, "you may not ask in %s", name)
 	case !(m.BudgetUsd >= 0 && m.BudgetUsd <= maxBudget):
 		return target, refuse(ErrInvalid, "a budget is between 0 and %g dollars", maxBudget)
 	case m.KnownAt != nil && (!m.KnownAt.IsValid() || m.KnownAt.AsTime().After(time.Now())):
@@ -180,7 +180,7 @@ func runRow(ctx context.Context, st *store.Store, v *sight, id string) (store.Ro
 			return r, nil
 		}
 	}
-	return nil, refuse(ErrNotFound, "there is no run %s", id)
+	return nil, refuse(errNotFound, "there is no run %s", id)
 }
 
 // Run reads a run.
@@ -477,13 +477,13 @@ func (s *Service) Correct(ctx context.Context, tenant string, m *pb.CorrectVerdi
 
 // seen reads one result with the row of its run when the caller may see it.
 func seen(ctx context.Context, st *store.Store, v *sight, id string) (store.Row, *pb.Result, error) {
-	missing := refuse(ErrNotFound, "there is no result %s", id)
+	missing := refuse(errNotFound, "there is no result %s", id)
 	r, err := st.Get(ctx, results, id)
 	if err != nil || r == nil {
 		return nil, nil, errors.Join(err, missing)
 	}
 	run, err := runRow(ctx, st, v, store.Str(r, "run_id"))
-	if errors.Is(err, ErrNotFound) {
+	if errors.Is(err, errNotFound) {
 		return nil, nil, missing
 	}
 	if err != nil {

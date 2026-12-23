@@ -13,7 +13,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
-var _ SchemaMigrator = KnowledgeGraph{}
+var _ schemaMigrator = KnowledgeGraph{}
 
 // MigrateSchema applies the instance side of schema ops, retype calls back for each entity a person must type.
 func (g KnowledgeGraph) MigrateSchema(ctx context.Context, ops []registry.Op, o *registry.Ontology,

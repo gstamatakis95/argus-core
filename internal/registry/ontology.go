@@ -14,8 +14,8 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
 
-// Datatypes are the ranges a data property may have.
-var Datatypes = []string{"string", "number", "integer", "date", "money", "enum", "boolean"}
+// datatypes are the ranges a data property may have.
+var datatypes = []string{"string", "number", "integer", "date", "money", "enum", "boolean"}
 
 // ClassDef is one class. Stored versions and exports keep this order of the fields.
 type ClassDef struct {
@@ -262,16 +262,16 @@ func (o *Ontology) PropertyList() []*PropertyDef {
 
 // VersionString is the version as major.minor.patch.
 func (o *Ontology) VersionString() string {
-	return VersionString(o.Version)
+	return versionString(o.Version)
 }
 
-// VersionString formats a version triple.
-func VersionString(v [3]int) string {
+// versionString formats a version triple.
+func versionString(v [3]int) string {
 	return strconv.Itoa(v[0]) + "." + strconv.Itoa(v[1]) + "." + strconv.Itoa(v[2])
 }
 
-// ParseVersion reads major.minor.patch.
-func ParseVersion(s string) ([3]int, error) {
+// parseVersion reads major.minor.patch.
+func parseVersion(s string) ([3]int, error) {
 	var v [3]int
 	parts := strings.Split(s, ".")
 	if len(parts) != 3 {
@@ -491,7 +491,7 @@ func FromDict(b []byte) (*Ontology, error) {
 	if d.Version == "" {
 		d.Version = "0.0.0"
 	}
-	v, err := ParseVersion(d.Version)
+	v, err := parseVersion(d.Version)
 	if err != nil {
 		return nil, err
 	}

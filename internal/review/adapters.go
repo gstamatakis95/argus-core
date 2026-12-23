@@ -6,6 +6,8 @@ package review
 import (
 	"context"
 
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
+
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -169,8 +171,8 @@ func (g KnowledgeGraph) EvidenceCounts(ctx context.Context) (map[string]int, err
 }
 
 // Evidence reads the evidence of some targets, in the order of their start.
-func (g KnowledgeGraph) Evidence(ctx context.Context, ids []string) (map[string][]store.Row, error) {
-	out := map[string][]store.Row{}
+func (g KnowledgeGraph) Evidence(ctx context.Context, ids []string) (map[string][]factview.Evidence, error) {
+	out := map[string][]factview.Evidence{}
 	if len(ids) == 0 {
 		return out, nil
 	}
@@ -183,8 +185,9 @@ func (g KnowledgeGraph) Evidence(ctx context.Context, ids []string) (map[string]
 	if err != nil {
 		return nil, err
 	}
-	for _, ev := range rows {
-		out[store.Str(ev, "target_id")] = append(out[store.Str(ev, "target_id")], ev)
+	for _, row := range rows {
+		e := factview.EvidenceOf(row)
+		out[e.TargetID] = append(out[e.TargetID], e)
 	}
 	return out, nil
 }

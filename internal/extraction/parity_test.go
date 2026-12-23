@@ -106,7 +106,7 @@ func deref(s *string) string {
 }
 
 // loadFixture reads the parity file and the documents it holds.
-func loadFixture(t *testing.T) (*fixture, *MemDocs) {
+func loadFixture(t *testing.T) (*fixture, *memDocs) {
 	t.Helper()
 	fh, err := os.Open("testdata/parity.json.gz")
 	if err != nil {
@@ -121,7 +121,7 @@ func loadFixture(t *testing.T) (*fixture, *MemDocs) {
 	if err := json.NewDecoder(zr).Decode(&fx); err != nil {
 		t.Fatal(err)
 	}
-	docs := NewMemDocs()
+	docs := newMemDocs()
 	for _, d := range fx.Docs {
 		date, _ := d.Meta["date"].(string)
 		var chunks []Chunk

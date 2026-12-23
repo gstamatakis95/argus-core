@@ -10,9 +10,6 @@ import (
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 )
 
-// Version is the version /health reports.
-var Version = "dev"
-
 // staticRoutes registers the page, its files and /health.
 func (g *API) staticRoutes() {
 	if g.Static != nil {
@@ -31,12 +28,12 @@ func (g *API) index(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write(withRUM(b))
+	_, _ = w.Write(withRUM(b, g.Version))
 }
 
 // health answers GET /health.
 func (g *API) health(c *call) (any, error) {
-	reg, err := g.D.Reg(c.ctx)
+	reg, err := g.d.RegistryIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +41,7 @@ func (g *API) health(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"status": "ok", "version": Version, "backend": backendName(c.ctx),
+	return map[string]any{"status": "ok", "version": g.Version, "backend": backendName(c.ctx),
 		"ontology_version": o.VersionString()}, nil
 }
 

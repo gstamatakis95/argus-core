@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/flow"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/rules"
 )
 
@@ -61,7 +62,7 @@ func (g *API) automationRoutes() {
 // withRules binds the rules service to the scope of a call, and gives its refusals their status.
 func (g *API) withRules(fn func(c *call, r *rules.Rules) (any, error)) route {
 	return func(c *call) (any, error) {
-		r, err := g.D.Rules.For(c.ctx, scoped(c.ctx))
+		r, err := g.d.Rules.For(c.ctx, scope.Of(c.ctx))
 		if err != nil {
 			return nil, err
 		}

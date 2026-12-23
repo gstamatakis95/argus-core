@@ -273,7 +273,7 @@ func TestAVerdictDuringASyncIsTakenInNext(t *testing.T) {
 // events counts the learner's events.
 func (e *env) events() int {
 	e.t.Helper()
-	return must(e.r.Store().Count(e.ctx, LearnEvents, nil))
+	return must(e.r.Store().Count(e.ctx, learnEvents, nil))
 }
 
 // TestTwoProcessesRecordAVerdictOnce syncs a second process in the middle of the sync of the first.
@@ -306,7 +306,7 @@ func TestFirstWritesAtOnce(t *testing.T) {
 			if _, err := e.r.AddMember(e.ctx, "Same", "viewer", "", n); err != nil && !errors.Is(err, ErrInvalid) {
 				t.Error(err)
 			}
-			_, err := e.r.keep(e.ctx, SuggestAdd, Claim{Agent: "Scout", Quote: "q"}, "", map[string]any{})
+			_, err := e.r.keep(e.ctx, suggestAdd, Claim{Agent: "Scout", Quote: "q"}, "", map[string]any{})
 			if err != nil {
 				t.Error(err)
 			}

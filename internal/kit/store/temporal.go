@@ -81,7 +81,7 @@ func (s *Store) History(ctx context.Context, kind, id string) ([]Row, error) {
 		if prev != nil {
 			before = Map(prev, "data")
 		}
-		ch := ChangedFields(before, Map(v, "data"))
+		ch := changedFields(before, Map(v, "data"))
 		moved := prev != nil && (Str(prev, "valid_from") != Str(v, "valid_from") ||
 			Str(prev, "valid_to") != Str(v, "valid_to"))
 		if moved {
@@ -266,7 +266,7 @@ func without(vs, others []Row) []Row {
 
 // changeOf describes how a thing moved between two versions, or nil when nothing differs.
 func changeOf(a, b Row) Row {
-	ch := ChangedFields(Map(a, "data"), Map(b, "data"))
+	ch := changedFields(Map(a, "data"), Map(b, "data"))
 	if Str(a, "valid_from") != Str(b, "valid_from") || Str(a, "valid_to") != Str(b, "valid_to") {
 		ch["valid"] = bitemporal.Change{From: []any{a["valid_from"], a["valid_to"]},
 			To: []any{b["valid_from"], b["valid_to"]}}
@@ -278,8 +278,8 @@ func changeOf(a, b Row) Row {
 		"author_kind": b["author_kind"], "author": b["author"], "reason": b["reason"]}
 }
 
-// ChangedFields lists the fields whose values differ between two states, in field order.
-func ChangedFields(a, b map[string]any) map[string]any {
+// changedFields lists the fields whose values differ between two states, in field order.
+func changedFields(a, b map[string]any) map[string]any {
 	keys := map[string]bool{}
 	for k := range a {
 		keys[k] = true
@@ -361,7 +361,7 @@ func (s *Store) checkProjection(ctx context.Context, t *Table, bad map[string][]
 	}
 	base := map[string]map[string]any{}
 	for _, r := range live {
-		base[toString(r[t.KeyCol()])] = Clean(t, r, nil)
+		base[toString(r[t.KeyCol()])] = clean(t, r, nil)
 	}
 	ids := map[string]bool{}
 	for k := range cur {

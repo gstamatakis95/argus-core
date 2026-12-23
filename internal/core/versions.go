@@ -1,15 +1,12 @@
-// The version log as RDF (export.py's kb_history_graph and schema_history_graph) and the statement a snapshot is
-// read with: every version of every fact is a reified rdf:Statement, every version of a class or property a
-// bt:ElementVersion, each with both of its intervals. A missing bt:validTo or bt:txTo means the interval is open.
+// The version log as RDF: every version of every fact is a reified rdf:Statement, every version of a class or property
+// a bt:ElementVersion, each with both of its intervals. A missing bt:validTo or bt:txTo means the interval is open.
 
-package rest
+package core
 
 import (
 	"context"
-	"net/http"
 	"strconv"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
@@ -83,16 +80,16 @@ func factVersion(g *rdf.Graph, o *registry.Ontology, v store.Row) {
 }
 
 // factHistory writes every version of every fact, and returns the open version of each fact by the fact's id.
-func (g *API) factHistory(ctx context.Context, out *rdf.Graph) (map[string]rdf.Term, error) {
-	reg, err := g.D.Reg(ctx)
+func (d *Domains) factHistory(ctx context.Context, out *rdf.Graph) (map[string]rdf.Term, error) {
+	reg, err := d.RegistryIn(ctx)
 	if err != nil {
 		return nil, err
 	}
-	o, err := reg.Ontology(live(ctx), "")
+	o, err := reg.Ontology(store.Live(ctx), "")
 	if err != nil {
 		return nil, err
 	}
-	k, err := g.D.K(ctx)
+	k, err := d.KnowledgeIn(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -115,8 +112,8 @@ func (g *API) factHistory(ctx context.Context, out *rdf.Graph) (map[string]rdf.T
 }
 
 // schemaHistory writes every version of every class and property.
-func (g *API) schemaHistory(ctx context.Context, out *rdf.Graph) error {
-	reg, err := g.D.Reg(ctx)
+func (d *Domains) schemaHistory(ctx context.Context, out *rdf.Graph) error {
+	reg, err := d.RegistryIn(ctx)
 	if err != nil {
 		return err
 	}
@@ -157,57 +154,28 @@ func elementVersion(g *rdf.Graph, kind string, v store.Row) {
 	intervals(g, u, v)
 }
 
-// exportHistory answers GET /temporal/export: the whole bitemporal knowledge base as Turtle, with the review state
-// of each fact on its current version. Turtle is also valid TriG, so both formats get the same text.
-func (g *API) exportHistory(c *call) (any, error) {
+// History is the whole bitemporal knowledge base as RDF, with the review state of each fact on its current version.
+func (d *Domains) History(ctx context.Context) (*rdf.Graph, error) {
 	out := registry.Bind(rdf.NewGraph())
-	if err := g.schemaHistory(c.ctx, out); err != nil {
+	if err := d.schemaHistory(ctx, out); err != nil {
 		return nil, err
 	}
-	open, err := g.factHistory(c.ctx, out)
+	open, err := d.factHistory(ctx, out)
 	if err != nil {
 		return nil, err
 	}
-	k, err := g.D.K(c.ctx)
+	k, err := d.KnowledgeIn(ctx)
 	if err != nil {
 		return nil, err
 	}
-	facts, err := k.Store().Rows(c.ctx, knowledge.Assertions, store.Query{
-		Order: []expr.Order{expr.Asc("created_at")}})
+	facts, err := k.Store().Rows(ctx, knowledge.Assertions, store.Query{Order: []expr.Order{expr.Asc("created_at")}})
 	if err != nil {
 		return nil, err
 	}
-	tags, err := (&instances{d: g.D}).tags(c.ctx)
+	tags, err := (&instances{d: d}).tags(ctx)
 	if err != nil {
 		return nil, err
 	}
 	annotate(out, facts, tags, func(id string) (rdf.Term, bool) { u, ok := open[id]; return u, ok })
-	return &Raw{Media: "text/turtle", Body: out.Turtle()}, nil
-}
-
-// snapshotQuery answers GET /temporal/query: the statement a snapshot is read with, and one version as an example.
-func (g *API) snapshotQuery(c *call) (any, error) {
-	va, err := bitemporal.NormTime(c.q("valid_at", "2026-05-01"))
-	if err != nil {
-		return nil, status(http.StatusBadRequest, "%s", err.Error())
-	}
-	ta, err := bitemporal.NormTime(c.q("tx_at", "2026-06-05T00:00:00+00:00"))
-	if err != nil {
-		return nil, status(http.StatusBadRequest, "%s", err.Error())
-	}
-	k, err := g.D.K(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	vs, err := k.Store().Range(c.ctx, store.Window{Kind: "assertions", Limit: 1})
-	if err != nil {
-		return nil, err
-	}
-	var example any
-	if len(vs) > 0 {
-		example = vs[0]
-	}
-	s := scoped(c.ctx)
-	return map[string]any{"query": k.Store().ExplainSnapshot("assertions", va, ta), "example_version": example,
-		"store": map[string]any{"engine": k.Store().DB().Engine(), "tenant": s.Tenant, "namespace": s.Namespace}}, nil
+	return out, nil
 }

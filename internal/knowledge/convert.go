@@ -85,7 +85,7 @@ func tagFromReview(r commonv1.ReviewStatus) string {
 
 // authorKindOf maps an origin to an author kind.
 func authorKindOf(origin string) commonv1.AuthorKind {
-	if origin == OriginSuggested {
+	if origin == originSuggested {
 		return commonv1.AuthorKind_AUTHOR_KIND_AGENT
 	}
 	return commonv1.AuthorKind(commonv1.AuthorKind_value["AUTHOR_KIND_"+strings.ToUpper(origin)])
@@ -130,7 +130,7 @@ func (c *conv) entity(e store.Row) *knowledgev1.Entity {
 		return nil
 	}
 	return &knowledgev1.Entity{Id: store.Str(e, "id"), Name: store.Str(e, "name"), ClassIri: store.Str(e, "class_id"),
-		Aliases: aliasesOf(e), Validity: validityOf(e), Review: reviewOf(tagOf(e, c.tags)),
+		Aliases: aliasesOf(e), Validity: validityOf(e), Review: reviewOf(ReviewTag(e, c.tags)),
 		Locked: store.Bool(e, "locked"), MergedInto: store.Str(e, "merged_into"),
 		RecordedAt: tsOf(store.Str(e, "created_at"))}
 }
@@ -154,7 +154,7 @@ func (c *conv) factWith(a store.Row, evs []store.Row) *knowledgev1.Fact {
 	origin := store.Str(a, "origin")
 	f := &knowledgev1.Fact{Id: store.Str(a, "id"), SubjectId: store.Str(a, "subject_id"),
 		PropertyIri: store.Str(a, "property_id"), Object: valueOf(a), Validity: validityOf(a),
-		TimeSource: timeSourceOf(a), Review: reviewOf(tagOf(a, c.tags)), Status: store.Str(a, "status"),
+		TimeSource: timeSourceOf(a), Review: reviewOf(ReviewTag(a, c.tags)), Status: store.Str(a, "status"),
 		Negated: store.Str(a, "assertion_status") == "negated", Locked: store.Bool(a, "locked"),
 		RecordedAt: tsOf(store.Str(a, "created_at")), Supersedes: c.sup[store.Str(a, "id")],
 		Provenance: &commonv1.Provenance{Author: &commonv1.Author{Kind: authorKindOf(origin), Id: origin},

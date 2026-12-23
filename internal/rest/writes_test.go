@@ -22,7 +22,7 @@ import (
 // wb loads the workbench of the default scope.
 func (l client) wb() *wb {
 	l.t.Helper()
-	w, err := New(l.d, nil).load(scope.With(context.Background(), scope.Default))
+	w, err := New(l.d, Options{}).load(scope.With(context.Background(), scope.Default))
 	if err != nil {
 		l.t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func TestDraftsApplyOnce(t *testing.T) {
 func TestFailedCorrectionsLandOnTheirOp(t *testing.T) {
 	l, _ := seats(t)
 	ctx := context.Background()
-	reg, err := l.d.Reg(ctx)
+	reg, err := l.d.RegistryIn(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,22 +270,6 @@ func TestCompareNamesWhoChangedWhat(t *testing.T) {
 	}
 }
 
-// TestLearnFromTwice queues the reading of one document twice.
-func TestLearnFromTwice(t *testing.T) {
-	t.Setenv("ARGUS_READ_NEW", "all")
-	l, _ := seats(t)
-	raw := l.do(201, "POST", "/documents", nil, map[string]any{"format": "transcript_text",
-		"content": calls["call-1"], "ref": "call-1"})
-	id, ctx := idRe.FindString(string(raw)), scope.With(context.Background(), scope.Default)
-	for range 2 {
-		ps, err := l.d.Extraction.Progress(ctx, []string{id})
-		l.want(err == nil && ps[id].Unread(), "the document is %v %v", ps[id], err)
-		if err := l.d.learnFrom(ctx, id, ""); err != nil {
-			t.Error(err)
-		}
-	}
-}
-
 // TestContradictionKeepsItsSides describes a contradiction whose newer fact is gone.
 func TestContradictionKeepsItsSides(t *testing.T) {
 	l, id := seats(t)
@@ -295,8 +279,8 @@ func TestContradictionKeepsItsSides(t *testing.T) {
 	if err != nil || len(rows) != 1 {
 		t.Fatal(rows, err)
 	}
-	d, err := w.describeItem("contradiction", map[string]any{"pair": []any{"ast_nope", rows[0]["id"]}})
-	l.want(err == nil && d["newer"] == nil && d["older"].(map[string]any)["id"] == rows[0]["id"], "%v %v", d, err)
+	d, err := w.contradictionPair(map[string]any{"pair": []any{"ast_nope", rows[0]["id"]}})
+	l.want(err == nil && d.Newer == nil && d.Older != nil && d.Older.ID == rows[0]["id"], "%v %v", d, err)
 }
 
 // TestFilmShowsApprovals tells what approving a held back fact did.

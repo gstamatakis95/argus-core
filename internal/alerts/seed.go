@@ -83,7 +83,7 @@ func (d *demo) busiest() []string {
 	var order []string
 	for _, f := range d.live {
 		sid := store.Str(f, "subject_id")
-		if !d.l.isKey(store.Str(f, "property_id")) || store.Str(d.l.ents[sid], "status") != "active" {
+		if !d.l.isKey(store.Str(f, "property_id")) || store.Str(d.l.Entities[sid], "status") != "active" {
 			continue
 		}
 		if n[sid] == 0 {
@@ -97,7 +97,7 @@ func (d *demo) busiest() []string {
 
 // name is an entity's name.
 func (d *demo) name(eid string) string {
-	return store.Str(d.l.ents[eid], "name")
+	return store.Str(d.l.Entities[eid], "name")
 }
 
 // SeedDemo seeds the demo watches and, when the graph has what it needs, reads the demo calls. It does nothing
@@ -139,7 +139,7 @@ func (a *Alerts) SeedDemo(ctx context.Context, p Pipeline) (map[string]any, erro
 	if err := a.readCalls(ctx, p, calls); err != nil {
 		return nil, err
 	}
-	n, err := a.st.Count(ctx, AlertRows, nil)
+	n, err := a.st.Count(ctx, alertRows, nil)
 	out["calls"], out["alerts"] = len(calls), n
 	return out, err
 }
@@ -303,7 +303,7 @@ func (d *demo) firstUse(eids []string, uses *knowledge.Property, skip map[string
 
 // otherPlan is the name of another active plan of the same class, the last by name.
 func (d *demo) otherPlan(curPlan string) string {
-	cls := store.Str(d.l.ents[curPlan], "class_id")
+	cls := store.Str(d.l.Entities[curPlan], "class_id")
 	var names []store.Row
 	for _, e := range d.ents {
 		if store.Str(e, "status") == "active" && store.Str(e, "class_id") == cls && store.Str(e, "id") != curPlan {

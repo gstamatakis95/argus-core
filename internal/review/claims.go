@@ -95,8 +95,19 @@ func (r *Review) reopen(ctx context.Context, t *store.Table) error {
 	return err
 }
 
-// shown is a row as people and callers see it: one that is being decided is still open.
-func shown(row store.Row) store.Row {
+// StateOpen is the state of an item, a suggestion or a proposal that waits for a person.
+const StateOpen = "open"
+
+// InState selects the rows in a state. What is being decided counts as open.
+func InState(state string) expr.Expr {
+	if state == StateOpen {
+		return expr.In("status", StateOpen, deciding)
+	}
+	return expr.Eq("status", state)
+}
+
+// Shown is a row as people and callers see it: one that is being decided is still open.
+func Shown(row store.Row) store.Row {
 	if store.Str(row, "status") != deciding {
 		return row
 	}
@@ -110,11 +121,11 @@ func shown(row store.Row) store.Row {
 	return out
 }
 
-// shownAll is shown for every row.
+// shownAll is Shown for every row.
 func shownAll(rows []store.Row) []store.Row {
 	out := make([]store.Row, len(rows))
 	for i, row := range rows {
-		out[i] = shown(row)
+		out[i] = Shown(row)
 	}
 	return out
 }

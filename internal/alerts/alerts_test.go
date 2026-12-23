@@ -47,9 +47,9 @@ func TestBaselineAndAChangedKeyDetail(t *testing.T) {
 	eq(t, "kind", store.Str(a, "kind"), "change")
 	eq(t, "title", store.Str(a, "title"), "Changed: Acme Corp subscribes to Scale (was Launch)")
 	p := store.Map(a, "payload")
-	eq(t, "before", mapOf(p, "before")["value"], "Launch")
-	eq(t, "after", mapOf(p, "after")["value"], "Scale")
-	if q := strOf(mapOf(mapOf(p, "after"), "quote"), "text"); !strings.Contains(q, "Scale") {
+	eq(t, "before", store.Map(p, "before")["value"], "Launch")
+	eq(t, "after", store.Map(p, "after")["value"], "Scale")
+	if q := strOf(store.Map(store.Map(p, "after"), "quote"), "text"); !strings.Contains(q, "Scale") {
 		t.Fatalf("quote %q", q)
 	}
 	eq(t, "why", whyTexts(a)[0], "You watch Acme Corp")
@@ -113,8 +113,8 @@ func TestDeniedFactRetiredUnlessConfirmed(t *testing.T) {
 		[]string{"contradiction", "retired", "No longer true: Globex uses Bulk Export"})
 	p := store.Map(got[0], "payload")
 	eq(t, "reason", p["reason"], "denial")
-	eq(t, "negated", mapOf(p, "after")["negated"], true)
-	if q := strOf(mapOf(mapOf(p, "after"), "quote"), "text"); !strings.Contains(q, "does not use") {
+	eq(t, "negated", store.Map(p, "after")["negated"], true)
+	if q := strOf(store.Map(store.Map(p, "after"), "quote"), "text"); !strings.Contains(q, "does not use") {
 		t.Fatalf("quote %q", q)
 	}
 	var maria []string
@@ -134,7 +134,7 @@ func TestDeniedFactRetiredUnlessConfirmed(t *testing.T) {
 	}
 	eq(t, "kept", store.Str(must(w.al.fact(w.ctx, store.Str(f, "id"))), "status"), "committed")
 	off := false
-	eq(t, "prefs", must(w.al.SetPrefs(w.ctx, "Tom", PrefsIn{Reviewed: &off}))["reviewed"], false)
+	eq(t, "prefs", must(w.al.SetPrefs(w.ctx, "Tom", PrefsIn{Reviewed: &off})).Reviewed, false)
 	w.say(dayN(-1), stmt{s: "Globex", p: "uses", o: "Smart Routing", neg: true})
 	eq(t, "counts", []int{len(w.mine("Tom", ListQuery{}).Items), len(w.mine("Maria", ListQuery{}).Items),
 		len(w.mine("George", ListQuery{}).Items)}, []int{1, 3, 2})
@@ -166,7 +166,7 @@ func TestEndDatesWarnAheadThenCloseTheFact(t *testing.T) {
 	w.watch("George", "Globex", "")
 	w.watch("Maria", "Globex", "")
 	three := 3
-	eq(t, "soon", must(w.al.SetPrefs(w.ctx, "Maria", PrefsIn{SoonDays: &three}))["soon_days"], 3)
+	eq(t, "soon", must(w.al.SetPrefs(w.ctx, "Maria", PrefsIn{SoonDays: &three})).SoonDays, 3)
 	w.scan(ScanOptions{})
 	w.say(dayN(-1), stmt{s: "Globex", p: "subscribesTo", o: "Scale", until: dayN(10)})
 	f := w.fact("Globex", "subscribesTo", "")
@@ -204,7 +204,7 @@ func TestEndDatesWarnAheadThenCloseTheFact(t *testing.T) {
 	for _, v := range must(w.k.Store().VersionsOf(w.ctx, "assertions", fid)) {
 		reasons = append(reasons, store.Str(v, "reason"))
 	}
-	if !slices.Contains(reasons, ExpiredReason) || !slices.ContainsFunc(reasons, func(r string) bool {
+	if !slices.Contains(reasons, expiredReason) || !slices.ContainsFunc(reasons, func(r string) bool {
 		return strings.HasPrefix(r, "still holds")
 	}) {
 		t.Fatalf("reasons %v", reasons)

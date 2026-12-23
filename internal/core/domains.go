@@ -1,7 +1,7 @@
-// Package rest serves the workbench: the REST paths and JSON of the Python lab (contracts/ui-api.openapi.json),
-// answered in process by the Go domains, the static UI, one scope per namespace and the namespace's settings. This
-// file opens every domain over one database and wires their ports to each other.
-package rest
+// Package core is every domain in one process: it opens them over one database, wires their ports to each other, and
+// holds what needs more than one of them, such as the jobs, the agent tools, the graph as RDF and the clones of a
+// namespace. It knows no HTTP routes. internal/rest and package server put it on the network.
+package core
 
 import (
 	"context"
@@ -25,7 +25,9 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/kit/tool"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/ontoview"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway"
 	"github.com/gstamatakis95/argus-core/internal/namespaces"
 	"github.com/gstamatakis95/argus-core/internal/reasoner"
@@ -77,6 +79,7 @@ type Domains struct {
 	followers  *followers // take what a save started
 	LLM        *llmgateway.Domain
 	Gen        port.Generator
+	Views      tool.Set // the agent tools that answer with what the workbench shows, none when nil
 }
 
 // Close closes every database pool.
@@ -116,8 +119,8 @@ func Open(ctx context.Context, o Options) (*Domains, error) {
 
 // openAll opens the domains in dependency order.
 func (d *Domains) openAll(ctx context.Context, o Options) error {
-	steps := []func(context.Context, Options) error{d.openOps, d.openSettings, d.openLLM, d.openCore,
-		d.openExtraction, d.openSearch, d.openRest, d.openReasoner,
+	steps := []func(context.Context, Options) error{d.openJobs, d.openSettings, d.openLLM, d.openRegistry,
+		d.openExtraction, d.openSearch, d.openAlerts, d.openReasoner,
 		d.openNamespaces, d.openAnswerTests, d.openRules}
 	for _, step := range steps {
 		if err := step(ctx, o); err != nil {
@@ -139,8 +142,8 @@ func (d *Domains) migrated(ctx context.Context, url, schema string, own fs.FS) (
 	return x, nil
 }
 
-// openOps opens the job queue.
-func (d *Domains) openOps(ctx context.Context, o Options) error {
+// openJobs opens the job queue.
+func (d *Domains) openJobs(ctx context.Context, o Options) error {
 	j, err := jobs.Open(ctx, o.URL)
 	if err != nil {
 		return err
@@ -185,8 +188,8 @@ func (d *Domains) openLLM(ctx context.Context, o Options) error {
 	return nil
 }
 
-// openCore opens the registry, ingest, knowledge and review domains and wires them to each other.
-func (d *Domains) openCore(ctx context.Context, o Options) error {
+// openRegistry opens the registry, ingest, knowledge and review domains and wires them to each other.
+func (d *Domains) openRegistry(ctx context.Context, o Options) error {
 	rd, err := d.migrated(ctx, o.URL, registry.Schema, registry.Migrations())
 	if err != nil {
 		return err
@@ -248,7 +251,7 @@ func (d *Domains) openKnowledge(ctx context.Context, o Options) error {
 		return err
 	}
 	d.Knowledge, err = knowledge.Open(ctx, kdb, scope.Default, knowledge.Options{
-		Registry: extraction.OntologySource{Reg: registry.NewStore(d.RegStore)}, Review: d.Review,
+		Registry: ontoview.Source{Reg: registry.NewStore(d.RegStore)}, Review: d.Review,
 		Docs: d.Docs, LLM: d.Gen, Matched: func(_ context.Context, s scope.Scope) { d.followers.follow(s) }})
 	if err != nil {
 		return err
@@ -289,8 +292,8 @@ func (d *Domains) openSearch(ctx context.Context, o Options) error {
 	return nil
 }
 
-// openRest opens alerts and alignment, and plugs alignment and the review tags into the registry's exports.
-func (d *Domains) openRest(ctx context.Context, o Options) error {
+// openAlerts opens alerts and alignment, and plugs alignment and the review tags into the registry's exports.
+func (d *Domains) openAlerts(ctx context.Context, o Options) error {
 	adb, err := d.migrated(ctx, o.URL, alerts.Schema, alerts.Migrations())
 	if err != nil {
 		return err

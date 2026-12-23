@@ -32,13 +32,13 @@ func TestBeforeAnyVerdictTheLearnerRepeatsThePrior(t *testing.T) {
 	model := Fit(nil, rows, nil)
 	p, _, v := model.Predict(rows)
 	for i, r := range rows {
-		if basic.Round(p[i], 4) != basic.Round(PriorOf(r.Features), 4) || v[i] <= 0 {
-			t.Fatalf("fact %d: p %v prior %v var %v", i, p[i], PriorOf(r.Features), v[i])
+		if basic.Round(p[i], 4) != basic.Round(priorOf(r.Features), 4) || v[i] <= 0 {
+			t.Fatalf("fact %d: p %v prior %v var %v", i, p[i], priorOf(r.Features), v[i])
 		}
 	}
 	w := DefaultWeights()
 	w.SpotEvery = 0
-	order := Acquisition(model, rows, w, 40)
+	order := acquisition(model, rows, w, 40)
 	if order[0].ID != "f000" {
 		t.Fatalf("first %s", order[0].ID)
 	}
@@ -77,7 +77,7 @@ func TestRejectionsOfOneWordingLowerThatWording(t *testing.T) {
 	}
 	w := DefaultWeights()
 	w.SpotEvery = 0
-	top := Acquisition(model, append(append([]FactRow(nil), bad[3:]...), good...), w, 40)
+	top := acquisition(model, append(append([]FactRow(nil), bad[3:]...), good...), w, 40)
 	for _, o := range top[:7] {
 		if o.ID >= "f010" {
 			t.Fatalf("top 7 %+v", top[:7])
@@ -135,7 +135,7 @@ func TestSpotChecksTakeEveryFifthPlace(t *testing.T) {
 		rows = append(rows, fact(i, "p1", "has", 0.5+float64(i)/100))
 		ids = append(ids, rows[i].ID)
 	}
-	order := Acquisition(Fit(nil, rows, nil), rows, DefaultWeights(), 20)
+	order := acquisition(Fit(nil, rows, nil), rows, DefaultWeights(), 20)
 	var spots []int
 	for k, o := range order[:20] {
 		if o.Spot {
@@ -145,7 +145,7 @@ func TestSpotChecksTakeEveryFifthPlace(t *testing.T) {
 	if !slices.Equal(spots, []int{4, 9, 14, 19}) {
 		t.Fatalf("spots at %v", spots)
 	}
-	lot := Lottery(ids)
+	lot := lottery(ids)
 	for _, k := range spots {
 		if !slices.Contains(lot[:24], order[k].ID) {
 			t.Fatalf("spot %s not from the front of the lottery", order[k].ID)

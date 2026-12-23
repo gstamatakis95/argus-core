@@ -1,4 +1,4 @@
-// Matcher parity: on the demo ontologies the first version's heuristic agents learned, every candidate (term,
+// matcher parity: on the demo ontologies the first version's heuristic agents learned, every candidate (term,
 // relation, confidence, signals and evidence) equals what the first version's matcher put up, and the behaviour
 // tests of tests/test_align.py hold.
 
@@ -45,7 +45,7 @@ func index(t *testing.T) *Index {
 }
 
 // candDict is a candidate as the first version's to_dict writes it.
-func candDict(c *Candidate) map[string]any {
+func candDict(c *candidate) map[string]any {
 	sig := map[string]any{}
 	for _, k := range c.Signals.Keys {
 		sig[k] = basic.Round(c.Signals.Vals[k], 3)
@@ -71,7 +71,7 @@ func TestMatcherMatchesTheRecording(t *testing.T) {
 	ix := index(t)
 	for dom, elems := range want {
 		o := demo(t, dom)
-		got := NewMatcher(o, ix, nil, 10).Run()
+		got := newMatcher(o, ix, nil, 10).Run()
 		bad := 0
 		for eid, byv := range elems {
 			for vid, cands := range byv {
@@ -134,8 +134,8 @@ func byLabel(t *testing.T, o *registry.Ontology, kind, lab string) string {
 // TestMatcherRanksReadsRelationsAndResistsHomonyms ports test_matcher_ranks_reads_relations_and_resists_homonyms.
 func TestMatcherRanksReadsRelationsAndResistsHomonyms(t *testing.T) {
 	o := demo(t, "saas_support")
-	res := NewMatcher(o, index(t), nil, 5).Run()
-	top := func(kind, lab, vid string) *Candidate { return res[byLabel(t, o, kind, lab)].Get(vid)[0] }
+	res := newMatcher(o, index(t), nil, 5).Run()
+	top := func(kind, lab, vid string) *candidate { return res[byLabel(t, o, kind, lab)].Get(vid)[0] }
 	acc := top("class", "account", "schema")
 	if acc.Term.ID != "schema:Organization" || acc.Relation != "closeMatch" || acc.Confidence <= 0.9 {
 		t.Errorf("account: %+v", acc)
@@ -156,7 +156,7 @@ func TestMatcherRanksReadsRelationsAndResistsHomonyms(t *testing.T) {
 }
 
 // checkHomonyms checks that a ledger account is not a customer and that an outage has no counterpart.
-func checkHomonyms(t *testing.T, o *registry.Ontology, res map[string]*ByVocab) {
+func checkHomonyms(t *testing.T, o *registry.Ontology, res map[string]*byVocab) {
 	fibo := res[byLabel(t, o, "class", "account")].Get("fibo")
 	if fibo[0].Term.ID != "cmns-org:Organization" {
 		t.Errorf("fibo account: %s", fibo[0].Term.ID)
@@ -169,7 +169,7 @@ func checkHomonyms(t *testing.T, o *registry.Ontology, res map[string]*ByVocab) 
 	outage := res[byLabel(t, o, "class", "outage")]
 	for _, v := range outage.Order {
 		for _, c := range outage.Get(v) {
-			if c.Confidence >= SuggestAt {
+			if c.Confidence >= suggestAt {
 				t.Errorf("outage suggests %s", c.Term.ID)
 			}
 		}
@@ -181,7 +181,7 @@ func TestMatcherIsDeterministic(t *testing.T) {
 	o := demo(t, "saas_support")
 	run := func() string {
 		var b strings.Builder
-		res := NewMatcher(o, index(t), nil, 5).Run()
+		res := newMatcher(o, index(t), nil, 5).Run()
 		for _, c := range o.ActiveClasses() {
 			for _, v := range res[c.ID].Order {
 				for _, x := range res[c.ID].Get(v) {
@@ -258,8 +258,8 @@ func TestAVocabularyCanBeAdded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	top := NewMatcher(o, ix, nil, 5).Run()[byLabel(t, o, "property", "owner")].Get("crm")
-	if len(top) == 0 || top[0].Term.ID != "crm:assignedTo" || top[0].Confidence < SuggestAt {
+	top := newMatcher(o, ix, nil, 5).Run()[byLabel(t, o, "property", "owner")].Get("crm")
+	if len(top) == 0 || top[0].Term.ID != "crm:assignedTo" || top[0].Confidence < suggestAt {
 		t.Errorf("owner in crm: %v", top)
 	}
 }
@@ -267,10 +267,10 @@ func TestAVocabularyCanBeAdded(t *testing.T) {
 // addVocabulary writes a vocabulary into the state folder, in the format of the ones that ship with the program.
 func addVocabulary(t *testing.T, name string, v fileVocab) {
 	t.Helper()
-	if err := os.MkdirAll(UserDir(), 0o750); err != nil {
+	if err := os.MkdirAll(userDir(), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.Create(filepath.Join(UserDir(), name))
+	f, err := os.Create(filepath.Join(userDir(), name))
 	if err != nil {
 		t.Fatal(err)
 	}

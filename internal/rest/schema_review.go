@@ -393,7 +393,7 @@ func (sr *schemaReview) rulesFromEdit(before, after map[string]any) error {
 	if before["op"] == "add_class" {
 		if textutil.NormLabel(loose.String(before["label"])) != textutil.NormLabel(loose.String(after["label"])) {
 			if _, ok := after["aliases"]; !ok {
-				after["aliases"] = orStrings(before["aliases"])
+				after["aliases"] = list(strList(before["aliases"]))
 			}
 			if al := strList(after["aliases"]); !slices.Contains(al, loose.String(before["label"])) {
 				after["aliases"] = anyList(append(al, loose.String(before["label"])))

@@ -4,6 +4,7 @@
 package rest
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"slices"
@@ -17,7 +18,9 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/internal/search"
 )
 
 // entityQuery filters the entity list.
@@ -72,29 +75,6 @@ func (w *wb) entityCounts() (map[string]int, map[string]map[string]bool, error) 
 	return nfacts, ndocs, nil
 }
 
-// wanted parses a comma list of review tags.
-func wanted(review string) map[string]bool {
-	out := map[string]bool{}
-	for r := range strings.SplitSeq(strings.ToUpper(review), ",") {
-		if r != "" {
-			out[r] = true
-		}
-	}
-	return out
-}
-
-// classSet is a class and its descendants, nil for no class.
-func (w *wb) classSet(id string) map[string]bool {
-	if id == "" {
-		return nil
-	}
-	out := map[string]bool{id: true}
-	for _, d := range w.o.Descendants(id) {
-		out[d] = true
-	}
-	return out
-}
-
 // nameMatches says whether a folded query is in an entity's name or aliases.
 func nameMatches(e store.Row, ql string) bool {
 	if ql == "" || strings.Contains(textutil.Fold(store.Str(e, "name")), ql) {
@@ -108,71 +88,86 @@ func nameMatches(e store.Row, ql string) bool {
 	return false
 }
 
+// entityListPage is one page of the entity list with the facets of the whole list.
+type entityListPage struct {
+	Total  int            `json:"total"`
+	Items  []listedEntity `json:"items"`
+	Facets entityFacets   `json:"facets"`
+}
+
+// entityFacets counts the entities of a list by review tag and by class.
+type entityFacets struct {
+	Review map[string]int `json:"review"`
+	Class  []facet        `json:"class"`
+}
+
+// listedEntity is an entity in a list, with how many live facts and documents name it.
+type listedEntity struct {
+	factview.Entity
+	Aliases   []string   `json:"aliases"`
+	Status    string     `json:"status"`
+	Review    string     `json:"review"`
+	Locked    bool       `json:"locked"`
+	Origin    loose.Text `json:"origin"`
+	Facts     int        `json:"facts"`
+	Documents int        `json:"documents"`
+	CreatedAt loose.Text `json:"created_at"`
+}
+
 // entities is the entity list with its review and class facets.
-func (w *wb) entities(q entityQuery) (map[string]any, error) {
+func (w *wb) entities(q entityQuery) (*entityListPage, error) {
 	nfacts, ndocs, err := w.entityCounts()
 	if err != nil {
 		return nil, err
 	}
-	want, classes, ql := wanted(q.review), w.classSet(q.classID), strings.TrimSpace(textutil.Fold(q.q))
-	rows, byReview, byClass := []map[string]any{}, &counter{}, &counter{}
+	tags, classes, text := search.TagSet(q.review), w.c.Schema.Family(q.classID), foldQuery(q.q)
+	found, byReview, byClass := []listedEntity{}, &counter{}, &counter{}
 	for _, e := range w.ents {
-		if store.Str(e, "status") == "merged" || !nameMatches(e, ql) {
+		if store.Str(e, "status") == "merged" || !nameMatches(e, text) {
 			continue
 		}
-		tag := w.tagOf(e)
-		inClass := classes == nil || classes[store.Str(e, "class_id")]
-		inReview := len(want) == 0 || want[tag]
+		tag, cid := w.tagOf(e), store.Str(e, "class_id")
+		inClass, inReview := classes == nil || classes[cid], len(tags) == 0 || tags[tag]
 		if inClass {
 			byReview.add(tag)
 		}
 		if inReview {
-			byClass.add(store.Str(e, "class_id"))
+			byClass.add(cid)
 		}
-		if !inClass || !inReview {
-			continue
+		if inClass && inReview {
+			id := store.Str(e, "id")
+			found = append(found, listedEntity{Entity: *w.c.Entity(e), Aliases: aliases(e),
+				Status: store.Str(e, "status"), Review: tag, Locked: store.Bool(e, "locked"),
+				Origin: loose.Text(store.Str(e, "origin")), Facts: nfacts[id], Documents: len(ndocs[id]),
+				CreatedAt: loose.Text(store.Str(e, "created_at"))})
 		}
-		id := store.Str(e, "id")
-		rows = append(rows, map[string]any{"id": id, "name": e["name"], "aliases": orStrings(e["aliases"]),
-			"class_id": e["class_id"], "class": w.className(store.Str(e, "class_id")), "status": e["status"],
-			"review": tag, "locked": store.Bool(e, "locked"), "origin": e["origin"], "facts": nfacts[id],
-			"documents": len(ndocs[id]), "created_at": e["created_at"]})
 	}
-	sortEntities(rows, q.sort)
-	facet := []map[string]any{}
-	for _, k := range byClass.common() {
-		l := any(k)
-		if c, ok := w.o.Classes[k]; ok {
-			l = c.Label
-		}
-		facet = append(facet, map[string]any{"id": k, "label": l, "n": byClass.n[k]})
-	}
-	return map[string]any{"total": len(rows), "items": page(rows, q.offset, q.limit),
-		"facets": map[string]any{"review": byReview.dict(), "class": facet}}, nil
+	sortEntities(found, q.sort)
+	return &entityListPage{Total: len(found), Items: page(found, q.offset, q.limit),
+		Facets: entityFacets{Review: byReview.dict(), Class: byClass.facets(w.label)}}, nil
 }
 
-// orStrings keeps a missing list as an empty one.
-func orStrings(v any) []any {
-	return anyList(strList(v))
+// aliases are the other names of an entity, never nil.
+func aliases(e store.Row) []string {
+	if as := store.Strings(e, "aliases"); as != nil {
+		return as
+	}
+	return []string{}
 }
 
-// sortEntities orders the entity list as the sort key asks.
-func sortEntities(rows []map[string]any, key string) {
-	name := func(i int) string { return strings.ToLower(loose.String(rows[i]["name"])) }
-	less := map[string]func(i, j int) bool{
-		"facts":     func(i, j int) bool { return rows[i]["facts"].(int) > rows[j]["facts"].(int) },
-		"documents": func(i, j int) bool { return rows[i]["documents"].(int) > rows[j]["documents"].(int) },
-		"recent":    func(i, j int) bool { return loose.By("created_at")(rows[i], rows[j]) > 0 },
-		"class": func(i, j int) bool {
-			a, b := loose.String(rows[i]["class"]), loose.String(rows[j]["class"])
-			return a < b || (a == b && name(i) < name(j))
-		},
-	}
-	f, ok := less[key]
+// sortEntities orders the entity list as the sort key asks, by name when it is unknown.
+func sortEntities(es []listedEntity, key string) {
+	byName := func(a, b listedEntity) int { return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) }
+	order, ok := map[string]func(a, b listedEntity) int{
+		"facts":     func(a, b listedEntity) int { return cmp.Compare(b.Facts, a.Facts) },
+		"documents": func(a, b listedEntity) int { return cmp.Compare(b.Documents, a.Documents) },
+		"recent":    func(a, b listedEntity) int { return cmp.Compare(b.CreatedAt, a.CreatedAt) },
+		"class":     func(a, b listedEntity) int { return cmp.Or(cmp.Compare(a.Class, b.Class), byName(a, b)) },
+	}[key]
 	if !ok {
-		f = func(i, j int) bool { return name(i) < name(j) }
+		order = byName
 	}
-	sort.SliceStable(rows, f)
+	slices.SortStableFunc(es, order)
 }
 
 // entity answers GET /ui/entities/{id}.
@@ -181,28 +176,11 @@ func (g *API) entity(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	e := knowledgeResolve(w, c.path("id"))
+	e := w.c.Resolve(c.path("id"))
 	if e == nil {
 		return nil, notFoundErr(c.path("id"))
 	}
 	return w.entityPage(e)
-}
-
-// knowledgeResolve follows merge redirects among the loaded entities.
-func knowledgeResolve(w *wb, id string) store.Row {
-	seen := map[string]bool{}
-	for id != "" && !seen[id] {
-		e, ok := w.c.Ents[id]
-		if !ok {
-			return nil
-		}
-		seen[id] = true
-		if store.Str(e, "status") != "merged" || store.Str(e, "merged_into") == "" {
-			return e
-		}
-		id = store.Str(e, "merged_into")
-	}
-	return nil
 }
 
 // entityPage is everything about one entity.
@@ -233,7 +211,7 @@ func (w *wb) entityPage(e store.Row) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]any{"id": id, "name": e["name"], "aliases": orStrings(e["aliases"]), "class_id": e["class_id"],
+	out := map[string]any{"id": id, "name": e["name"], "aliases": aliases(e), "class_id": e["class_id"],
 		"class": w.className(store.Str(e, "class_id")), "class_path": w.classPath(store.Str(e, "class_id")),
 		"status": e["status"], "review": w.tagOf(e), "reviewed_by": nil, "reviewed_at": nil,
 		"locked": store.Bool(e, "locked"), "origin": e["origin"], "created_at": e["created_at"], "facts": facts,
@@ -270,29 +248,16 @@ func (w *wb) mergedFrom(id string) []map[string]any {
 }
 
 // entityFacts are an entity's facts, live first, by property and start.
-func (w *wb) entityFacts(rows []store.Row) ([]map[string]any, error) {
-	ids := make([]string, 0, len(rows))
-	for _, a := range rows {
-		ids = append(ids, store.Str(a, "id"))
-	}
-	ev, err := w.evidence(ids)
+func (w *wb) entityFacts(rows []store.Row) ([]factview.Cited, error) {
+	facts, err := w.cited(rows)
 	if err != nil {
 		return nil, err
 	}
-	facts := make([]map[string]any, 0, len(rows))
-	for _, a := range rows {
-		facts = append(facts, w.factWithEvidence(a, ev))
-	}
-	sort.SliceStable(facts, func(i, j int) bool {
-		li, lj := !liveStates[loose.String(facts[i]["state"])], !liveStates[loose.String(facts[j]["state"])]
-		if li != lj {
-			return !li
+	slices.SortStableFunc(facts, func(a, b factview.Cited) int {
+		if a.Live() != b.Live() {
+			return map[bool]int{true: -1, false: 1}[a.Live()]
 		}
-		pi, pj := propLabel(facts[i]), propLabel(facts[j])
-		if pi != pj {
-			return pi < pj
-		}
-		return loose.String(facts[i]["valid_from"]) < loose.String(facts[j]["valid_from"])
+		return cmp.Or(cmp.Compare(a.Property.Label, b.Property.Label), cmp.Compare(a.ValidFrom, b.ValidFrom))
 	})
 	return facts, nil
 }
@@ -608,7 +573,7 @@ func (g *API) mergeMany(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -635,7 +600,7 @@ func (g *API) retypeMany(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -683,9 +648,4 @@ func (g *API) notDuplicate(c *call) (any, error) {
 		}
 	}
 	return map[string]any{"kept_apart": []any{a["id"], b["id"]}}, nil
-}
-
-// propLabel is the property label of a fact view.
-func propLabel(f map[string]any) string {
-	return loose.String(f["property"].(map[string]any)["label"])
 }

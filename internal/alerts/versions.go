@@ -277,9 +277,9 @@ func (a *Alerts) fromCommitted(ctx context.Context, f *fv, now string, lg *factL
 	case "superseded":
 		return a.ended(ctx, f, lg)
 	case "retracted":
-		return a.mk(ctx, f, "removed", evIn{fact: f.d, more: map[string]any{"how": "source deleted"}})
+		return a.mk(ctx, f, "removed", evIn{fact: f.d, more: Payload{How: "source deleted"}})
 	case "rejected":
-		return a.mk(ctx, f, "removed", evIn{fact: f.d, more: map[string]any{"how": "rejected"}})
+		return a.mk(ctx, f, "removed", evIn{fact: f.d, more: Payload{How: "rejected"}})
 	case "committed":
 		return a.edited(ctx, f)
 	}
@@ -320,17 +320,17 @@ func sameValue(x, y store.Row) bool {
 // ended reads a fact that stopped being current: retired by a newer source, denied, replaced or simply over.
 func (a *Alerts) ended(ctx context.Context, f *fv, lg *factLog) ([]*event, error) {
 	d, reason := f.d, store.Str(f.v, "reason")
-	if reason == ExpiredReason {
+	if reason == expiredReason {
 		return nil, nil
 	}
 	if l := lg.links[store.Str(d, "id")]; l != nil {
-		return a.mk(ctx, f, "retired", evIn{fact: d, other: lg.facts[store.Str(l, "a_id")], more: map[string]any{
-			"reason": l["reason"], "detail": l["detail"], "link_id": l["id"]}})
+		return a.mk(ctx, f, "retired", evIn{fact: d, other: lg.facts[store.Str(l, "a_id")], more: Payload{
+			Reason: l["reason"], Detail: l["detail"], LinkID: store.Str(l, "id")}})
 	}
 	same := lg.sameOf(d)
 	if strings.Contains(reason, "denied") {
-		return a.mk(ctx, f, "retired", evIn{fact: d, other: latestDenial(same, d), more: map[string]any{
-			"reason": "denial", "detail": "denied later"}})
+		return a.mk(ctx, f, "retired", evIn{fact: d, other: latestDenial(same, d), more: Payload{
+			Reason: "denial", Detail: "denied later"}})
 	}
 	if nxt := nextValue(same, d); nxt != nil && f.l.isKey(store.Str(d, "property_id")) {
 		return a.mk(ctx, f, "replaced", evIn{fact: d, other: nxt})
@@ -340,7 +340,7 @@ func (a *Alerts) ended(ctx context.Context, f *fv, lg *factLog) ([]*event, error
 	if vt != "" && !dayOf(vt).Before(dayOf(store.Str(f.v, "tx_from")).Add(-7*24*time.Hour)) {
 		kind = "expiry"
 	}
-	return a.mk(ctx, f, "ended", evIn{fact: d, more: map[string]any{"kind": kind}})
+	return a.mk(ctx, f, "ended", evIn{fact: d, kind: kind})
 }
 
 // sameOf lists the other facts of the same subject and property.
@@ -401,10 +401,10 @@ func (a *Alerts) entityEvents(ctx context.Context, v, p store.Row, l *look) ([]*
 	switch {
 	case store.Str(d, "status") == "merged" && store.Str(pd, "status") != "merged":
 		into := "another entity"
-		if e := l.resolve(store.Str(d, "merged_into")); e != nil {
+		if e := l.Resolve(store.Str(d, "merged_into")); e != nil {
 			into = store.Str(e, "name")
 		}
-		in.more = map[string]any{"title": was + " was merged into " + into, "was": was}
+		in.title, in.more.Was = was+" was merged into "+into, was
 		ev, err := a.mkEvent(ctx, "merged", in, l)
 		if err != nil {
 			return nil, err
@@ -412,11 +412,11 @@ func (a *Alerts) entityEvents(ctx context.Context, v, p store.Row, l *look) ([]*
 		ev.watchIDs = map[string]bool{store.Str(d, "id"): true}
 		return []*event{ev}, nil
 	case name != was:
-		in.more = map[string]any{"title": was + " is now called " + name, "was": was, "now": name}
+		in.title, in.more = was+" is now called "+name, Payload{Was: was, Now: name}
 		return a.single(ctx, "renamed", in, l)
 	case store.Str(d, "class_id") != store.Str(pd, "class_id"):
 		from, to := l.classLabel(store.Str(pd, "class_id")), l.classLabel(store.Str(d, "class_id"))
-		in.more = map[string]any{"title": name + " moved from " + from + " to " + to, "was": from, "now": to}
+		in.title, in.more = name+" moved from "+from+" to "+to, Payload{Was: from, Now: to}
 		return a.single(ctx, "retyped", in, l)
 	}
 	return nil, nil

@@ -19,8 +19,8 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/search"
 )
 
-// Graph is the Postgres graph over the knowledge store.
-type Graph struct {
+// graph is the Postgres graph over the knowledge store.
+type graph struct {
 	st   *store.Store
 	db   *pg.DB
 	once sync.Once
@@ -30,7 +30,7 @@ type Graph struct {
 // New is the fastest graph a store's database can answer: this one on Postgres, search.RowGraph on any other.
 func New(st *store.Store) search.Graph {
 	if d, ok := st.DB().(*pg.DB); ok {
-		return &Graph{st: st, db: d}
+		return &graph{st: st, db: d}
 	}
 	return search.RowGraph{St: st}
 }
@@ -57,7 +57,7 @@ WHERE tenant = $1 AND namespace = $2 AND status = 'active' AND similarity({name}
 ORDER BY score DESC, id LIMIT $4`, "{name}", fmt.Sprintf(foldSQL, "name"))
 
 // Anchor finds the entities a query names.
-func (g *Graph) Anchor(ctx context.Context, text string, limit int) ([]search.Anchor, error) {
+func (g *graph) Anchor(ctx context.Context, text string, limit int) ([]search.Anchor, error) {
 	ph, norm, likes := search.Phrases(text)
 	if len(ph) == 0 {
 		return nil, nil
@@ -88,7 +88,7 @@ func (g *Graph) Anchor(ctx context.Context, text string, limit int) ([]search.An
 }
 
 // hasTrgm tells, once, whether pg_trgm's similarity() can be called.
-func (g *Graph) hasTrgm(ctx context.Context) bool {
+func (g *graph) hasTrgm(ctx context.Context) bool {
 	g.once.Do(func() {
 		var x float64
 		err := g.db.Pool.QueryRow(ctx, "SELECT similarity('a', 'a')").Scan(&x)
@@ -98,7 +98,7 @@ func (g *Graph) hasTrgm(ctx context.Context) bool {
 }
 
 // trigram finds names similar to the query.
-func (g *Graph) trigram(ctx context.Context, text string, limit int) ([]search.Anchor, error) {
+func (g *graph) trigram(ctx context.Context, text string, limit int) ([]search.Anchor, error) {
 	sc := g.st.Scope()
 	var out []search.Anchor
 	err := g.db.Raw(ctx, sc, func(ctx context.Context, tx pgx.Tx) error {
@@ -159,7 +159,7 @@ walk(node, depth, path, nodes, anchor) AS (
 SELECT node, depth, path, anchor FROM walk LIMIT 20000`
 
 // Expand walks from the anchors at a point of the plane.
-func (g *Graph) Expand(ctx context.Context, anchors []string, p bitemporal.Point, hops, fanOut int) (*search.Reach,
+func (g *graph) Expand(ctx context.Context, anchors []string, p bitemporal.Point, hops, fanOut int) (*search.Reach,
 	error) {
 	r := search.NewReach()
 	if len(anchors) == 0 {

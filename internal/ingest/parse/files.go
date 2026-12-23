@@ -16,8 +16,8 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 )
 
-// Kinds maps a file extension to what a person would call the file, in the order the readers are listed.
-var Kinds = []struct{ Suffix, Name string }{
+// kinds maps a file extension to what a person would call the file, in the order the readers are listed.
+var kinds = []struct{ Suffix, Name string }{
 	{".pdf", "PDF"}, {".docx", "Word document"}, {".pptx", "Slides"}, {".md", "Markdown"},
 	{".markdown", "Markdown"}, {".txt", "Text file"}, {".text", "Text file"}, {".html", "Web page"},
 	{".htm", "Web page"}, {".xhtml", "Web page"}, {".vtt", "Call transcript"}, {".srt", "Call transcript"},
@@ -26,8 +26,8 @@ var Kinds = []struct{ Suffix, Name string }{
 
 // Supported lists the extensions the readers know, without their dots.
 func Supported() []string {
-	out := make([]string, len(Kinds))
-	for i, k := range Kinds {
+	out := make([]string, len(kinds))
+	for i, k := range kinds {
 		out[i] = k.Suffix[1:]
 	}
 	return out
@@ -35,8 +35,8 @@ func Supported() []string {
 
 // KindOf names the kind of a file by its extension, "" when no reader knows it.
 func KindOf(name string) string {
-	suf := strings.ToLower(Suffix(name))
-	for _, k := range Kinds {
+	suf := strings.ToLower(suffix(name))
+	for _, k := range kinds {
 		if k.Suffix == suf {
 			return k.Name
 		}
@@ -50,8 +50,8 @@ func baseName(name string) string {
 	return parts[len(parts)-1]
 }
 
-// Suffix is a file name's extension with its dot.
-func Suffix(name string) string {
+// suffix is a file name's extension with its dot.
+func suffix(name string) string {
 	n := baseName(name)
 	i := strings.LastIndex(n, ".")
 	if i > 0 && i < len(n)-1 {
@@ -63,7 +63,7 @@ func Suffix(name string) string {
 // stem is a file name without its extension.
 func stem(name string) string {
 	n := baseName(name)
-	return strings.TrimSuffix(n, Suffix(n))
+	return strings.TrimSuffix(n, suffix(n))
 }
 
 // cp1252 holds the characters of Windows-1252 bytes 0x80 to 0x9f. Zero marks a byte the code page leaves out.
@@ -123,7 +123,7 @@ var titleSep = regexp.MustCompile(`[_\-]+`)
 // that is damaged, or that costs more time or memory than any real one, is refused with an Unreadable error. Only when
 // ctx ends is that error returned instead.
 func Bytes(ctx context.Context, name string, data []byte, ref string) (RawDoc, error) {
-	suf, st := strings.ToLower(Suffix(name)), stem(name)
+	suf, st := strings.ToLower(suffix(name)), stem(name)
 	if ref == "" {
 		ref = baseName(name)
 	}
@@ -155,8 +155,8 @@ func Bytes(ctx context.Context, name string, data []byte, ref string) (RawDoc, e
 	return raw, nil
 }
 
-// Formats are the formats Content reads.
-var Formats = []string{"transcript_json", "vtt", "srt", "transcript_text", "confluence_storage"}
+// formats are the formats Content reads.
+var formats = []string{"transcript_json", "vtt", "srt", "transcript_text", "confluence_storage"}
 
 // Content reads text in one of the Formats, inside the same budgets as Bytes.
 func Content(ctx context.Context, content, format, ref, title string, meta map[string]any) (RawDoc, error) {
@@ -171,7 +171,7 @@ func Content(ctx context.Context, content, format, ref, title string, meta map[s
 		case "confluence_storage":
 			return confluenceStorage(l, content, ref, title, meta), nil
 		}
-		return RawDoc{}, unreadable("unknown format '" + format + "' (" + strings.Join(Formats, ", ") + ")")
+		return RawDoc{}, unreadable("unknown format '" + format + "' (" + strings.Join(formats, ", ") + ")")
 	})
 }
 

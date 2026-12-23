@@ -1,4 +1,4 @@
-// Export parity: from the same mapping rows, the mapping axioms equal rdflib's graph, and the SSSOM table and the
+// Export parity: from the same mapping rows, the mapping axioms equal rdflib's graph, and the sssom table and the
 // JSON-LD context equal the first version's byte for byte.
 
 package align
@@ -52,7 +52,7 @@ func TestMappingExportsMatchTheRecording(t *testing.T) {
 		rows := mappingRows(t, mode)
 		g := rdf.NewGraph()
 		g.Bind("ont", rdf.ONT)
-		AddMappings(g, o, reg, rows)
+		addMappings(g, o, reg, rows)
 		want, err := rdf.ParseNTriples(read(t, "mappings_"+mode+".nt"))
 		if err != nil {
 			t.Fatal(err)
@@ -62,10 +62,10 @@ func TestMappingExportsMatchTheRecording(t *testing.T) {
 				strings.Join(exp, "\n"))
 		}
 		tsv := read(t, "sssom_"+mode+".tsv")
-		if got := SSSOM(o, reg, rows, rdf.ONT, dateRe.FindStringSubmatch(tsv)[1]); got != tsv {
+		if got := sssom(o, reg, rows, rdf.ONT, dateRe.FindStringSubmatch(tsv)[1]); got != tsv {
 			t.Errorf("%s: sssom differs\n got:\n%s\nwant:\n%s", mode, got, tsv)
 		}
-		ctx, err := JSONLDContext(o, rows, rdf.ONT)
+		ctx, err := jsonldContext(o, rows, rdf.ONT)
 		if want := read(t, "context_"+mode+".jsonld"); err != nil || ctx != want {
 			t.Errorf("%s: context differs (%v)\n got:\n%s\nwant:\n%s", mode, err, ctx, want)
 		}
@@ -85,14 +85,14 @@ func TestOddIDsHaveOneIRI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, err := JSONLDContext(o, nil, rdf.ONT)
+	ctx, err := jsonldContext(o, nil, rdf.ONT)
 	if err != nil {
 		t.Fatal(err)
 	}
 	row := Mapping{ElementID: "my c%", ElementKind: "class", SlotTerm: SlotTerm{Term: "schema:Thing",
 		Relation: "exactMatch", Status: "accepted"}}
 	for text, want := range map[string]string{ctx: `"ont:my%20c%25"`, ctx + " ": `"ont:my%20p"`,
-		SSSOM(o, reg, []Mapping{row}, rdf.ONT, "2026-01-01"): "ont:my%20c%25\t",
+		sssom(o, reg, []Mapping{row}, rdf.ONT, "2026-01-01"): "ont:my%20c%25\t",
 		registry.ToOWL(o, nil).Turtle():                      "<" + rdf.ONT + "my%20c%25>",
 		registry.ToSHACL(o).Turtle():                         "<" + rdf.ONT + "my%20c%25>"} {
 		if !strings.Contains(text, want) {
@@ -139,7 +139,7 @@ func TestContextKeysStayApart(t *testing.T) {
 		}
 	}
 	want := 1 + len(o.ActiveClasses()) + len(o.ActiveProperties(""))
-	s, err := JSONLDContext(o, nil, "x:")
+	s, err := jsonldContext(o, nil, "x:")
 	if err != nil {
 		t.Fatal(err)
 	}

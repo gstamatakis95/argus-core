@@ -1,7 +1,7 @@
 // The answer tests over the other domains: questions are asked the way the Ask screen asks them, queries run over the
 // same graph as POST /temporal/sparql, and answers are graded through the LLM Gateway.
 
-package rest
+package core
 
 import (
 	"context"
@@ -32,8 +32,7 @@ func (d *Domains) openAnswerTests(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
-	g := &API{D: d}
-	d.Tests = &answertests.Service{Home: st, Jobs: d.Jobs, Answerer: testAnswerer{g}, Querier: testQuerier{g},
+	d.Tests = &answertests.Service{Home: st, Jobs: d.Jobs, Answerer: testAnswerer{d}, Querier: testQuerier{d},
 		Grader: answertests.ModelGrader{Gen: d.Gen, Ready: func(ctx context.Context) bool {
 			return kset.LLMOn(ctx, answertests.Step)
 		}}}
@@ -45,11 +44,7 @@ func (d *Domains) openAnswerTests(ctx context.Context, o Options) error {
 // here calls something with the scope of the context, or with the default one.
 func here(do func(context.Context, scope.Scope, []string) error) func(context.Context, []string) error {
 	return func(ctx context.Context, ids []string) error {
-		sc, ok := scope.From(ctx)
-		if !ok {
-			sc = scope.Default
-		}
-		return do(ctx, sc, ids)
+		return do(ctx, scope.Of(ctx), ids)
 	}
 }
 
@@ -62,11 +57,11 @@ func (d *Domains) testQuestion(ctx context.Context, j jobs.Job) (json.RawMessage
 }
 
 // testAnswerer asks through the domain of the Ask screen.
-type testAnswerer struct{ g *API }
+type testAnswerer struct{ d *Domains }
 
 // Answer asks a question at its point in time.
 func (t testAnswerer) Answer(ctx context.Context, q answertests.Asked) (*answertests.Reply, error) {
-	a, err := t.g.asker(ctx)
+	a, err := t.d.Asker(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -75,14 +70,14 @@ func (t testAnswerer) Answer(ctx context.Context, q answertests.Asked) (*answert
 	if q.UseModel {
 		req.Mode = "model"
 	}
-	out, err := a.Ask(live(ctx), req)
+	out, err := a.Ask(store.Live(ctx), req)
 	if errors.Is(err, ask.ErrInvalid) || errors.Is(err, search.ErrInvalid) {
 		return nil, unaskable(ask.Message(err))
 	}
 	if err != nil {
 		return nil, err
 	}
-	return replyOf(out)
+	return replyOf(out), nil
 }
 
 // unaskable is a refusal of the answer tests.
@@ -99,69 +94,33 @@ func (e *invalidQuestion) Error() string { return e.msg }
 // Unwrap is the kind the answer tests know.
 func (e *invalidQuestion) Unwrap() error { return answertests.ErrInvalid }
 
-// asked is the part of an Ask answer that a test keeps.
-type asked struct {
-	Answer string `json:"answer"`
-	Status string `json:"status"`
-	Writer any    `json:"writer"`
-	Cost   any    `json:"cost_usd"`
-	Cites  []struct {
-		Kind    string `json:"kind"`
-		ID      string `json:"id"`
-		Text    string `json:"text"`
-		Stance  string `json:"stance"`
-		Value   any    `json:"value"`
-		Subject struct {
-			Name string `json:"name"`
-		} `json:"subject"`
-		Property struct {
-			ID    string `json:"id"`
-			Label string `json:"label"`
-		} `json:"property"`
-		Object struct {
-			Name string `json:"name"`
-		} `json:"object"`
-		Evidence []struct {
-			Quote string `json:"quote"`
-			DocID string `json:"doc_id"`
-		} `json:"evidence"`
-	} `json:"citations"`
-}
-
-// replyOf reads an answer of Ask, and collects every document its citations rest on.
-func replyOf(out map[string]any) (*answertests.Reply, error) {
-	b, err := json.Marshal(out)
-	if err != nil {
-		return nil, err
-	}
-	var a asked
-	if err := json.Unmarshal(b, &a); err != nil {
-		return nil, err
-	}
-	r := &answertests.Reply{Answer: &pb.Answer{Text: a.Answer, Status: a.Status}}
-	r.Answer.Writer, _ = a.Writer.(string)
-	r.SpendUSD, _ = a.Cost.(float64)
-	for _, c := range a.Cites {
-		x := &pb.Citation{Kind: c.Kind, Id: c.ID, Text: c.Text, Subject: c.Subject.Name, Property: c.Property.Label,
-			PropertyId: c.Property.ID, Value: c.Object.Name, Denied: c.Stance != "" && c.Stance != "asserted"}
-		if x.Value == "" && c.Value != nil {
-			x.Value = str(c.Value)
-		}
-		for i, e := range c.Evidence {
-			if i == 0 {
-				x.Quote = e.Quote
+// replyOf is the part of an answer a test keeps, with every document its citations rest on.
+func replyOf(a *ask.Answer) *answertests.Reply {
+	r := &answertests.Reply{Answer: &pb.Answer{Text: a.Answer, Status: a.Status, Writer: a.Writer}, SpendUSD: a.CostUSD}
+	for _, c := range a.Citations {
+		x := &pb.Citation{Kind: c.Kind, Id: c.ID, Text: c.Text}
+		if f := c.CitedFact; f != nil {
+			x.Property, x.PropertyId, x.Value = f.Property.Label, f.Property.ID, f.Value
+			x.Denied = f.Stance != "" && f.Stance != "asserted"
+			if f.Subject != nil {
+				x.Subject = f.Subject.Name
 			}
-			if e.DocID != "" && !slices.Contains(r.Docs, e.DocID) {
-				r.Docs = append(r.Docs, e.DocID)
+		}
+		if len(c.Evidence) > 0 {
+			x.Quote = c.Evidence[0].Quote
+		}
+		for _, q := range c.Evidence {
+			if q.DocID != "" && !slices.Contains(r.Docs, q.DocID) {
+				r.Docs = append(r.Docs, q.DocID)
 			}
 		}
 		r.Answer.Citations = append(r.Answer.Citations, x)
 	}
-	return r, nil
+	return r
 }
 
 // testQuerier runs queries over the graph at a point in time.
-type testQuerier struct{ g *API }
+type testQuerier struct{ d *Domains }
 
 // Rows runs a query and returns its distinct rows as text, sorted.
 func (t testQuerier) Rows(ctx context.Context, query, asOf, knownAt string) ([]string, error) {
@@ -169,7 +128,7 @@ func (t testQuerier) Rows(ctx context.Context, query, asOf, knownAt string) ([]s
 	if err != nil {
 		return nil, unaskable(err.Error())
 	}
-	a, err := t.g.ask(store.WithView(ctx, at), query, false)
+	a, err := t.d.SPARQL(store.WithView(ctx, at), query, false)
 	if errors.Is(err, sparql.ErrInvalid) {
 		return nil, unaskable(sparql.Message(err, 300))
 	}

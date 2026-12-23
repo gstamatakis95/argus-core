@@ -26,7 +26,7 @@ type Server struct {
 
 // NewServer builds a server whose calls are checked by auth (Local when nil).
 func NewServer(auth Authenticator) *Server {
-	s := &Server{Mux: http.NewServeMux(), Interceptor: NewInterceptor(auth)}
+	s := &Server{Mux: http.NewServeMux(), Interceptor: newInterceptor(auth)}
 	s.Mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("ok\n"))
 	})
@@ -104,5 +104,5 @@ func HTTPClient() *http.Client {
 // ClientOptions are the options every domain client is built with: the scope travels as headers and gRPC is used
 // on the wire.
 func ClientOptions() []connect.ClientOption {
-	return []connect.ClientOption{connect.WithGRPC(), connect.WithInterceptors(NewInterceptor(nil))}
+	return []connect.ClientOption{connect.WithGRPC(), connect.WithInterceptors(newInterceptor(nil))}
 }

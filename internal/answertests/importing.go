@@ -25,8 +25,8 @@ var columns = map[string]string{"question": "question", "query": "question", "te
 	"assertions": "statements", "facts": "facts", "unknown": "unknown", "as_of": "as_of", "as of": "as_of",
 	"tags": "tags", "about": "about"}
 
-// Parse reads the questions of a file. Its name says which kind it is.
-func Parse(name string, data []byte) ([]*pb.Question, error) {
+// parse reads the questions of a file. Its name says which kind it is.
+func parse(name string, data []byte) ([]*pb.Question, error) {
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	switch low := strings.ToLower(name); {
 	case len(data) > maxFile:

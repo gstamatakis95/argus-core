@@ -7,77 +7,13 @@ import (
 	"context"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/ontoview"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
-
-// regOnto shows a registry ontology as the knowledge domain reads one.
-type regOnto struct {
-	o *registry.Ontology
-}
-
-// Class looks up a class.
-func (r regOnto) Class(id string) (knowledge.Class, bool) {
-	c, ok := r.o.Classes[id]
-	if !ok {
-		return knowledge.Class{}, false
-	}
-	return knowledge.Class{ID: c.ID, Label: c.Label, Parent: basic.Deref(c.Parent), Key: basic.Deref(c.Key),
-		Status: c.Status}, true
-}
-
-// Property looks up a property.
-func (r regOnto) Property(id string) (knowledge.Property, bool) {
-	p, ok := r.o.Properties[id]
-	if !ok {
-		return knowledge.Property{}, false
-	}
-	return knowledge.Property{ID: p.ID, Label: p.Label, Kind: p.Kind, Domain: p.Domain, Range: p.Range,
-		Cardinality: p.Cardinality, Aliases: p.Aliases, EnumValues: p.EnumValues, Status: p.Status}, true
-}
-
-// Properties lists the properties in order.
-func (r regOnto) Properties() []knowledge.Property {
-	var out []knowledge.Property
-	for _, p := range r.o.PropertyList() {
-		kp, _ := r.Property(p.ID)
-		out = append(out, kp)
-	}
-	return out
-}
-
-// IsA tells subsumption.
-func (r regOnto) IsA(class, ancestor string) bool {
-	return r.o.IsA(class, ancestor)
-}
-
-// Ancestors lists a class's ancestors.
-func (r regOnto) Ancestors(class string) []string {
-	return r.o.Ancestors(class)
-}
-
-// Descendants lists a class's descendants.
-func (r regOnto) Descendants(class string) []string {
-	return r.o.Descendants(class)
-}
-
-// Classes lists the ids of the classes.
-func (r regOnto) Classes() []string {
-	var out []string
-	for _, c := range r.o.ActiveClasses() {
-		out = append(out, c.ID)
-	}
-	return out
-}
-
-// Version is the ontology version.
-func (r regOnto) Version() string {
-	return r.o.VersionString()
-}
 
 // regPort is the registry store as the knowledge domain's Registry port.
 type regPort struct {
@@ -90,7 +26,7 @@ func (p regPort) Ontology(ctx context.Context) (knowledge.Ontology, error) {
 	if err != nil {
 		return nil, err
 	}
-	return regOnto{o}, nil
+	return ontoview.View{O: o}, nil
 }
 
 // env is one test's wired domains and the seeded ids by name.

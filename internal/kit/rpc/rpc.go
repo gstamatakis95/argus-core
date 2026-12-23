@@ -41,11 +41,11 @@ type Principal = access.Principal
 // Authenticator turns a call's headers into a principal (ports/access).
 type Authenticator = access.Authenticator
 
-// Local accepts every caller as the local user (ports/access).
-type Local = access.Local
+// local accepts every caller as the local user (ports/access).
+type local = access.Local
 
-// WithPrincipal returns a context that carries the caller.
-func WithPrincipal(ctx context.Context, p Principal) context.Context {
+// withPrincipal returns a context that carries the caller.
+func withPrincipal(ctx context.Context, p Principal) context.Context {
 	return access.WithPrincipal(ctx, p)
 }
 
@@ -60,11 +60,11 @@ type Interceptor struct {
 	Authz access.Authorizer
 }
 
-// NewInterceptor builds the interceptor. A nil authenticator means Local, and every call is allowed until Authz
+// newInterceptor builds the interceptor. A nil authenticator means Local, and every call is allowed until Authz
 // is set.
-func NewInterceptor(a Authenticator) *Interceptor {
+func newInterceptor(a Authenticator) *Interceptor {
 	if a == nil {
-		a = Local{}
+		a = local{}
 	}
 	return &Interceptor{Auth: a, Authz: access.AllowAll{}}
 }
@@ -82,7 +82,7 @@ func (i *Interceptor) admit(ctx context.Context, procedure string, h http.Header
 	if err := i.authorize(ctx, p, procedure, s); err != nil {
 		return ctx, err
 	}
-	ctx = scope.With(access.WithAuthorizer(WithPrincipal(ctx, p), i.authorizer(ctx)), s)
+	ctx = scope.With(access.WithAuthorizer(withPrincipal(ctx, p), i.authorizer(ctx)), s)
 	if ctx, err = WithOverrides(ctx, h.Get(SettingsHeader)); err != nil {
 		return ctx, connect.NewError(overrideCode(err), err)
 	}
@@ -129,7 +129,7 @@ func mayOverride(ctx context.Context, o *settingsv1.Settings) error {
 	if o == nil || settings.Harmless(o) {
 		return nil
 	}
-	s := current(ctx)
+	s := scope.Of(ctx)
 	ok, _, err := access.May(ctx, access.SettingsManage, access.Resource{Tenant: s.Tenant, Namespace: s.Namespace})
 	if err != nil {
 		return err
@@ -197,7 +197,7 @@ func (i *Interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 
 // enter settles the scope a unary request names and binds it to the context.
 func (i *Interceptor) enter(ctx context.Context, req connect.AnyRequest) (context.Context, error) {
-	s, err := i.settle(ctx, req.Spec().Procedure, req.Any(), current(ctx))
+	s, err := i.settle(ctx, req.Spec().Procedure, req.Any(), scope.Of(ctx))
 	return scope.With(ctx, s), err
 }
 
@@ -218,7 +218,7 @@ func (i *Interceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) co
 		ctx, err := i.admit(ctx, conn.Spec().Procedure, conn.RequestHeader())
 		if err == nil {
 			err = next(ctx, checkedConn{conn, func(msg any) error {
-				_, err := i.settle(ctx, conn.Spec().Procedure, msg, current(ctx))
+				_, err := i.settle(ctx, conn.Spec().Procedure, msg, scope.Of(ctx))
 				return err
 			}})
 		}

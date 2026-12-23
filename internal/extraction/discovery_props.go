@@ -276,7 +276,7 @@ func (d *Discovery) summariseOne(obs map[string]*predObs, gm *members[string], m
 		c.docs.union(o.docs)
 		c.dtypes.plus(o.dtypes)
 		c.flip[m] = fl
-		c.labels[m] = CanonicalWording(o.labels)
+		c.labels[m] = canonicalWording(o.labels)
 		c.forms[m] = o.labels.clone()
 		c.ev = append(c.ev, o.ev...)
 	}

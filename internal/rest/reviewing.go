@@ -38,7 +38,7 @@ func (g *API) sourceRoutes() {
 
 // removeDocument answers DELETE /documents/{id}: the source goes, and what rested only on it is retracted.
 func (g *API) removeDocument(c *call) (any, error) {
-	in, err := g.D.G(c.ctx)
+	in, err := g.d.IngestIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -46,10 +46,10 @@ func (g *API) removeDocument(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := g.D.Extraction.Follow(c.ctx); err != nil {
+	if _, err := g.d.Extraction.Follow(c.ctx); err != nil {
 		return nil, err
 	}
-	settled, err := g.D.Extraction.Settled(c.ctx, c.path("id"))
+	settled, err := g.d.Extraction.Settled(c.ctx, c.path("id"))
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +65,7 @@ func (g *API) removeDocument(c *call) (any, error) {
 
 // learn answers GET /ui/learn: what the Learning screen shows.
 func (g *API) learn(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +94,7 @@ func (g *API) tag(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +107,7 @@ func (g *API) tagBulk(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +151,7 @@ func (g *API) decideItem(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +173,7 @@ func (g *API) decideItem(c *call) (any, error) {
 
 // ruleRows answers GET /rules: the active rules, oldest first.
 func (g *API) ruleRows(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -195,7 +195,7 @@ func (g *API) ruleRows(c *call) (any, error) {
 
 // deleteRule answers DELETE /rules/{id}.
 func (g *API) deleteRule(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -209,7 +209,7 @@ func (g *API) runs(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	in, err := g.D.G(c.ctx)
+	in, err := g.d.IngestIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -226,7 +226,7 @@ func (g *API) runs(c *call) (any, error) {
 
 // run answers GET /runs/{id}.
 func (g *API) run(c *call) (any, error) {
-	in, err := g.D.G(c.ctx)
+	in, err := g.d.IngestIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -242,14 +242,14 @@ func (g *API) run(c *call) (any, error) {
 
 // rawDocument answers GET /documents/{id}: the document with its segments.
 func (g *API) rawDocument(c *call) (any, error) {
-	d, err := g.D.Docs.Get(c.ctx, c.path("id"))
+	d, err := g.d.Docs.Get(c.ctx, c.path("id"))
 	if errors.Is(err, documents.ErrNotFound) {
 		return nil, status(404, "no such document")
 	}
 	if err != nil {
 		return nil, err
 	}
-	read, err := g.D.Extraction.Extracted(c.ctx)
+	read, err := g.d.Extraction.Extracted(c.ctx)
 	if err != nil {
 		return nil, err
 	}

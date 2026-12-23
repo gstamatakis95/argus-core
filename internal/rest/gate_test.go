@@ -19,6 +19,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -28,7 +29,7 @@ import (
 // team puts an admin, a steward, a curator and a viewer on the team.
 func (l client) team() {
 	l.t.Helper()
-	rv, err := l.d.R(context.Background())
+	rv, err := l.d.ReviewIn(context.Background())
 	if err != nil {
 		l.t.Fatal(err)
 	}
@@ -82,7 +83,7 @@ var tricks = []string{
 // aClass is a class of the ontology.
 func (l client) aClass() string {
 	l.t.Helper()
-	reg, err := l.d.Reg(context.Background())
+	reg, err := l.d.RegistryIn(context.Background())
 	if err != nil {
 		l.t.Fatal(err)
 	}
@@ -105,7 +106,7 @@ func TestTagRoleHoldsHoweverTheBodyIsSpelled(t *testing.T) {
 			l.want(code != 200 || out["tagged"] == 0.0, "%s %s: %d %v", path, body, code, out)
 		}
 	}
-	rv, err := l.d.R(context.Background())
+	rv, err := l.d.ReviewIn(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +198,7 @@ func TestWritesAreTheMembersOwn(t *testing.T) {
 func (l client) names() map[string]bool {
 	l.t.Helper()
 	ctx, out := context.Background(), map[string]bool{}
-	log, err := New(l.d, nil).vlogOf(ctx)
+	log, err := New(l.d, Options{}).vlogOf(ctx)
 	if err != nil {
 		l.t.Fatal(err)
 	}
@@ -226,7 +227,7 @@ func TestGateRefusesWhenTheStoreFails(t *testing.T) {
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
 	l.team()
-	g := New(d, nil)
+	g := New(d, Options{})
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
 	for _, access := range []string{"open", "members"} {
@@ -239,12 +240,12 @@ func TestGateRefusesWhenTheStoreFails(t *testing.T) {
 			if gt := g.gate(w, r); gt != nil || w.Code != http.StatusInternalServerError {
 				t.Errorf("%s %s: let through %v, status %d", access, method, gt != nil, w.Code)
 			}
-			if _, err := g.mayCall(r, scoped(ctx), "ontology.write"); err == nil {
+			if _, err := g.mayCall(r, scope.Of(ctx), "ontology.write"); err == nil {
 				t.Errorf("%s %s: a call was let through", access, method)
 			}
 		}
 	}
-	rv, err := d.R(context.Background())
+	rv, err := d.ReviewIn(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,9 +348,6 @@ func TestARequestDoesNotRaiseTheLimit(t *testing.T) {
 		srv.Config.Handler.ServeHTTP(w, r)
 		l.want(w.Code == 413, "%s: %d %s", path, w.Code, truncate(w.Body.String()))
 	}
-	l.want(maxDocument() == rpc.MaxMessage, "a small limit for files gives %d for a call", maxDocument())
-	t.Setenv("ARGUS_UPLOAD_MAX_MB", "100")
-	l.want(maxDocument() == smallBody+200*megabyte, "a limit of 100 MB gives %d for a call", maxDocument())
 }
 
 // TestANameWithAPlus writes as people whose names hold characters that a query and a path escape in different ways.
@@ -357,7 +355,7 @@ func TestANameWithAPlus(t *testing.T) {
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
 	l.team()
-	rv, err := d.R(context.Background())
+	rv, err := d.ReviewIn(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -369,7 +367,7 @@ func TestANameWithAPlus(t *testing.T) {
 	code, out := l.as("A+B 100%", "POST", "/ui/team/alerts/scan?today=2099-01-01", "")
 	l.want(code == 403, "a viewer moved the clock: %d %v", code, out)
 	for i, who := range []string{"C+D", "E+F %2B"} {
-		g := New(d, nil)
+		g := New(d, Options{})
 		r := httptest.NewRequest("GET", "/ui/overview", nil)
 		r.Header.Set(actorHeader, url.PathEscape(who))
 		gt := g.gate(httptest.NewRecorder(), r)

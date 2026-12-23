@@ -79,8 +79,8 @@ func Compile(src string, in *Type, vars Vars) (*Expr, error) {
 	return e, err
 }
 
-// ErrNothing is returned when an expression gives no value, as `empty` or a select that finds nothing does.
-var ErrNothing = errors.New("the expression gave no value")
+// errNothing is returned when an expression gives no value, as `empty` or a select that finds nothing does.
+var errNothing = errors.New("the expression gave no value")
 
 // Run evaluates the expression on a JSON value. The time is what `now` gives.
 func (e *Expr) Run(ctx context.Context, in any, vars map[string]any, now time.Time) (any, error) {
@@ -97,7 +97,7 @@ func (e *Expr) Run(ctx context.Context, in any, vars map[string]any, now time.Ti
 	}
 	v, ok := e.code.RunWithContext(ctx, plain(in), vals...).Next()
 	if !ok {
-		return nil, ErrNothing
+		return nil, errNothing
 	}
 	if err, bad := v.(error); bad {
 		return nil, err

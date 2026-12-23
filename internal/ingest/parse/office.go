@@ -24,8 +24,8 @@ const (
 )
 
 const (
-	// MaxXML is the most the parts read of one Office file may unpack to together. A zip bomb stops here.
-	MaxXML = 80 * 1024 * 1024
+	// maxXML is the most the parts read of one Office file may unpack to together. A zip bomb stops here.
+	maxXML = 80 * 1024 * 1024
 	// maxNesting is how deep elements may lie inside each other.
 	maxNesting = 1000
 	// maxAttrs is how many attributes one element may have.
@@ -233,7 +233,7 @@ func office(l *limits, data []byte, what string) (*officeFile, error) {
 		return nil, unreadable("This is not a readable " + what + ". Old binary formats (.doc, .ppt) are not " +
 			"supported: save it as .docx, .pptx or PDF.")
 	}
-	o := &officeFile{l: l, parts: make(map[string]*zip.File, len(z.File)), left: MaxXML}
+	o := &officeFile{l: l, parts: make(map[string]*zip.File, len(z.File)), left: maxXML}
 	for _, f := range z.File {
 		if o.parts[f.Name] == nil {
 			o.parts[f.Name] = f
@@ -379,7 +379,7 @@ func readDOCX(l *limits, data []byte, ref, title string) (RawDoc, error) {
 	if date != "" {
 		meta["date"] = date
 	}
-	if LooksLikeTranscript(lines) {
+	if looksLikeTranscript(lines) {
 		return transcriptFromLines(l, lines, ref, title, meta), nil
 	}
 	return pageFromLines(l, lines, ref, title, meta), nil

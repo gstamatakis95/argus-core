@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 )
 
 var monthNames = []string{"january", "february", "march", "april", "may", "june", "july", "august", "september",
@@ -98,8 +100,8 @@ func validDate(y, m, d int) (day, bool) {
 	return t, t.Day() == d && int(t.Month()) == m && t.Year() == y
 }
 
-// TimeRef is one time expression: the half-open range of days [start, end) it names and where it is.
-type TimeRef struct {
+// timeRef is one time expression: the half-open range of days [start, end) it names and where it is.
+type timeRef struct {
 	Start, End day
 	Label      string
 	Span       [2]int
@@ -108,7 +110,7 @@ type TimeRef struct {
 }
 
 // point tells whether the range is one day.
-func (r TimeRef) point() bool {
+func (r timeRef) point() bool {
 	return r.End.Sub(r.Start) == 24*time.Hour
 }
 
@@ -143,7 +145,7 @@ func quarterRange(y, q int) (day, day) {
 type finder struct {
 	text  string
 	today day
-	out   []TimeRef
+	out   []timeRef
 	taken [][2]int
 }
 
@@ -164,7 +166,7 @@ func (f *finder) add(a, b int, start, end day, label string, now bool) {
 		lead = strings.ToLower(m[1])
 	}
 	f.taken = append(f.taken, [2]int{a, b})
-	f.out = append(f.out, TimeRef{Start: start, End: end, Label: label, Span: [2]int{a, b}, Now: now, Lead: lead})
+	f.out = append(f.out, timeRef{Start: start, End: end, Label: label, Span: [2]int{a, b}, Now: now, Lead: lead})
 }
 
 // yearFor is the year meant by a month without one: the latest that is not in the future ("last": strictly
@@ -200,8 +202,8 @@ func group(text string, m []int, i int) string {
 	return text[m[2*i]:m[2*i+1]]
 }
 
-// FindTimes finds every time expression in the text, left to right, without overlaps.
-func FindTimes(text string, today day) []TimeRef {
+// findTimes finds every time expression in the text, left to right, without overlaps.
+func findTimes(text string, today day) []timeRef {
 	f := &finder{text: text, today: today}
 	f.isoDays()
 	f.dayMonths()
@@ -407,7 +409,7 @@ func (f *finder) years() {
 		y, _ := strconv.Atoi(group(f.text, m, 1))
 		lead := strings.ToLower(strings.Fields(f.text[m[0]:m[1]])[0])
 		f.taken = append(f.taken, [2]int{m[2], m[3]})
-		f.out = append(f.out, TimeRef{Start: date(y, 1, 1), End: date(y+1, 1, 1), Label: strconv.Itoa(y),
+		f.out = append(f.out, timeRef{Start: date(y, 1, 1), End: date(y+1, 1, 1), Label: strconv.Itoa(y),
 			Span: [2]int{m[2], m[3]}, Lead: lead})
 	}
 }
@@ -427,10 +429,38 @@ func isoDay(d day) string {
 	return d.Format("2006-01-02")
 }
 
+// TimeScope is a day or a period on one time axis. At is the day or instant, From and To are the ends of a period.
+type TimeScope struct {
+	At     loose.Text `json:"at"`
+	From   loose.Text `json:"from"`
+	To     loose.Text `json:"to"`
+	Label  string     `json:"label"`
+	Source string     `json:"source"`
+}
+
+// QuestionTime is what a question says about time: when in the world, as known when, what kind of answer it wants and
+// the parts of the text that say so. Valid and Known are nil when the question does not say.
+type QuestionTime struct {
+	Valid  *TimeScope
+	Known  *TimeScope
+	Intent string
+	Spans  [][2]int
+}
+
+// Where a time scope comes from: the words of the question, the person's own choice, the time bar of the screen, the
+// day knowledge is read at when the question names no day in the world, or nowhere.
+const (
+	sourceQuestion = "question"
+	sourcePerson   = "you"
+	sourceTimeBar  = "time bar"
+	sourceSameDay  = "same day as the knowledge"
+	sourceDefault  = "default"
+)
+
 // ReadTime is the time scope of a question: valid (a day "at", or a period "from"/"to"), known (an instant
 // "at", and "from" for a question about changes), the intent (lookup, history or changes) and the spans read.
-func ReadTime(question string, today day) map[string]any {
-	refs := FindTimes(question, today)
+func ReadTime(question string, today day) QuestionTime {
+	refs := findTimes(question, today)
 	belief, changes := beliefRe.FindStringIndex(question), changesRe.FindStringIndex(question)
 	intent := "lookup"
 	if changes != nil {
@@ -439,16 +469,15 @@ func ReadTime(question string, today day) map[string]any {
 		intent = "history"
 	}
 	txIdx := txRef(refs, belief, changes)
-	spans := make([]any, len(refs))
-	for i, r := range refs {
-		spans[i] = []int{r.Span[0], r.Span[1]}
+	out := QuestionTime{Intent: intent}
+	for _, r := range refs {
+		out.Spans = append(out.Spans, r.Span)
 	}
-	out := map[string]any{"valid": nil, "known": nil, "intent": intent, "spans": spans}
 	tomorrow := today.AddDate(0, 0, 1)
 	if txIdx >= 0 {
-		out["known"] = knownOf(refs[txIdx], changes != nil, intent, tomorrow)
+		out.Known = knownOf(refs[txIdx], changes != nil, intent, tomorrow)
 	}
-	var valid []TimeRef
+	var valid []timeRef
 	explicitNow := false
 	for i, r := range refs {
 		if i == txIdx {
@@ -463,22 +492,23 @@ func ReadTime(question string, today day) map[string]any {
 	switch {
 	case len(valid) >= 2 && betweenRe.MatchString(question[:valid[0].Span[0]]):
 		a, b := valid[0], valid[1]
-		out["valid"] = map[string]any{"from": isoDay(a.Start), "to": isoDay(b.End), "label": a.Label + " to " + b.Label,
-			"source": "question"}
+		out.Valid = &TimeScope{From: loose.Text(isoDay(a.Start)), To: loose.Text(isoDay(b.End)), Label: a.Label +
+			" to " + b.Label,
+			Source: sourceQuestion}
 	case len(valid) > 0:
 		v, hist := validOf(valid[0])
-		out["valid"] = v
+		out.Valid = v
 		if hist && intent == "lookup" {
-			out["intent"] = "history"
+			out.Intent = "history"
 		}
 	case explicitNow:
-		out["valid"] = map[string]any{"at": nil, "label": "now", "source": "question", "now": true}
+		out.Valid = &TimeScope{Label: "now", Source: sourceQuestion}
 	}
 	return out
 }
 
 // txRef picks the expression about our knowledge: with belief or change words, the dated one nearest them.
-func txRef(refs []TimeRef, belief, changes []int) int {
+func txRef(refs []timeRef, belief, changes []int) int {
 	cue := belief
 	if cue == nil {
 		cue = changes
@@ -508,42 +538,42 @@ func abs(x int) int {
 }
 
 // knownOf is the moment of knowledge an expression names.
-func knownOf(r TimeRef, changes bool, intent string, tomorrow day) map[string]any {
+func knownOf(r timeRef, changes bool, intent string, tomorrow day) *TimeScope {
 	since := r.Lead == "since" || r.Lead == "after" || r.Lead == "from"
 	switch {
 	case (changes || since) && intent == "changes":
 		return changeWindow(r, since, tomorrow)
 	case changes || since:
-		var at any
+		var at string
 		if r.End.Before(tomorrow) {
 			at = endInstant(r.End)
 		}
-		return map[string]any{"at": at, "label": "after " + r.Label, "source": "question"}
+		return &TimeScope{At: loose.Text(at), Label: "after " + r.Label, Source: sourceQuestion}
 	case r.Lead == "before":
-		return map[string]any{"at": endInstant(r.Start), "label": "just before " + r.Label, "source": "question"}
+		return &TimeScope{At: loose.Text(endInstant(r.Start)), Label: "just before " + r.Label, Source: sourceQuestion}
 	case r.Lead == "start of" || r.Lead == "beginning of" || r.Lead == "early":
-		return map[string]any{"at": endInstant(r.Start.AddDate(0, 0, 1)), "label": "at the start of " + r.Label,
-			"source": "question"}
+		return &TimeScope{At: loose.Text(endInstant(r.Start.AddDate(0, 0, 1))), Label: "at the start of " + r.Label,
+			Source: sourceQuestion}
 	case !r.End.Before(tomorrow):
-		return map[string]any{"at": nil, "label": "now", "source": "question", "now": true}
+		return &TimeScope{Label: "now", Source: sourceQuestion}
 	}
 	label := "at the end of " + r.Label
 	if r.point() {
 		label = "on " + r.Label
 	}
-	return map[string]any{"at": endInstant(r.End), "label": label, "source": "question"}
+	return &TimeScope{At: loose.Text(endInstant(r.End)), Label: label, Source: sourceQuestion}
 }
 
 // changeWindow is the window of knowledge a question about changes names.
-func changeWindow(r TimeRef, since bool, tomorrow day) map[string]any {
+func changeWindow(r timeRef, since bool, tomorrow day) *TimeScope {
 	switch r.Lead {
 	case "after":
-		return map[string]any{"from": startInstant(r.End), "at": nil, "label": "after " + r.Label, "source": "question"}
+		return &TimeScope{From: loose.Text(startInstant(r.End)), Label: "after " + r.Label, Source: sourceQuestion}
 	case "before":
-		return map[string]any{"from": nil, "at": endInstant(r.Start), "label": "before " + r.Label,
-			"source": "question"}
+		return &TimeScope{At: loose.Text(endInstant(r.Start)), Label: "before " + r.Label,
+			Source: sourceQuestion}
 	}
-	var at any
+	var at string
 	label := "during " + r.Label
 	if !r.End.Before(tomorrow) || since {
 		label = "since " + r.Label
@@ -551,18 +581,18 @@ func changeWindow(r TimeRef, since bool, tomorrow day) map[string]any {
 	if r.End.Before(tomorrow) && !since {
 		at = endInstant(r.End)
 	}
-	return map[string]any{"from": startInstant(r.Start), "at": at, "label": label, "source": "question"}
+	return &TimeScope{From: loose.Text(startInstant(r.Start)), At: loose.Text(at), Label: label, Source: sourceQuestion}
 }
 
 // validOf is the day or period in the world an expression names, and whether it opens a history ("since").
-func validOf(r TimeRef) (map[string]any, bool) {
+func validOf(r timeRef) (*TimeScope, bool) {
 	switch r.Lead {
 	case "since", "after", "from":
 		from := r.Start
 		if r.Lead == "after" {
 			from = r.End
 		}
-		return map[string]any{"from": isoDay(from), "to": nil, "label": "since " + r.Label, "source": "question"}, true
+		return &TimeScope{From: loose.Text(isoDay(from)), Label: "since " + r.Label, Source: sourceQuestion}, true
 	case "before", "until", "till", "up to", "by":
 		d := r.End.AddDate(0, 0, -1)
 		if r.Lead == "before" {
@@ -575,15 +605,17 @@ func validOf(r TimeRef) (map[string]any, bool) {
 				label = "just before " + r.Label
 			}
 		}
-		return map[string]any{"at": isoDay(d), "label": label, "source": "question"}, false
+		return &TimeScope{At: loose.Text(isoDay(d)), Label: label, Source: sourceQuestion}, false
 	case "end of", "late":
-		return map[string]any{"at": isoDay(r.End.AddDate(0, 0, -1)), "label": "the end of " + r.Label,
-			"source": "question"}, false
+		return &TimeScope{At: loose.Text(isoDay(r.End.AddDate(0, 0, -1))), Label: "the end of " + r.Label,
+			Source: sourceQuestion}, false
 	case "start of", "beginning of", "early":
-		return map[string]any{"at": isoDay(r.Start), "label": "the start of " + r.Label, "source": "question"}, false
+		return &TimeScope{At: loose.Text(isoDay(r.Start)), Label: "the start of " + r.Label, Source: sourceQuestion},
+			false
 	}
 	if r.point() {
-		return map[string]any{"at": isoDay(r.Start), "label": r.Label, "source": "question"}, false
+		return &TimeScope{At: loose.Text(isoDay(r.Start)), Label: r.Label, Source: sourceQuestion}, false
 	}
-	return map[string]any{"from": isoDay(r.Start), "to": isoDay(r.End), "label": r.Label, "source": "question"}, false
+	return &TimeScope{From: loose.Text(isoDay(r.Start)), To: loose.Text(isoDay(r.End)), Label: r.Label,
+		Source: sourceQuestion}, false
 }

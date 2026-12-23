@@ -10,6 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
+
 	"github.com/gstamatakis95/argus-core/internal/search"
 )
 
@@ -20,7 +23,7 @@ func (r *run) inScope(fs []Fact) []Fact {
 		var ok bool
 		switch {
 		case r.intent == "history" && !r.period:
-			ok = usable[s(f["state"])]
+			ok = usable[f.State]
 		case r.period:
 			ok = overlapsWindow(f, r.vFrom, r.vTo)
 		default:
@@ -44,10 +47,10 @@ func (r *run) candidates() error {
 	case len(u.Properties) > 0 || len(u.Classes) > 0:
 		var keys []search.FactQuery
 		for _, p := range u.Properties[:min(2, len(u.Properties))] {
-			keys = append(keys, search.FactQuery{PropertyID: s(p["id"])})
+			keys = append(keys, search.FactQuery{PropertyID: p.ID})
 		}
 		if len(keys) == 0 {
-			keys = []search.FactQuery{{ClassID: s(u.Classes[0]["id"])}}
+			keys = []search.FactQuery{{ClassID: u.Classes[0].ID}}
 		}
 		for _, k := range keys {
 			if point {
@@ -75,7 +78,7 @@ func (r *run) candidates() error {
 func (r *run) entityFacts(point bool) error {
 	ents := r.u.Entities
 	for _, e := range ents {
-		q := search.FactQuery{EntityID: s(e["id"])}
+		q := search.FactQuery{EntityID: e.ID}
 		got, err := r.rd.facts(r.ctx, "", r.tx, "all", 400, q)
 		if err != nil {
 			return err
@@ -95,7 +98,7 @@ func (r *run) entityFacts(point bool) error {
 	if len(ents) > 1 {
 		ids := map[string]bool{}
 		for _, e := range ents {
-			ids[s(e["id"])] = true
+			ids[e.ID] = true
 		}
 		var both []Fact
 		for _, f := range r.cand {
@@ -142,7 +145,7 @@ func (r *run) unanchored(point bool) error {
 			return err
 		}
 		for _, f := range got {
-			if usable[s(f["state"])] {
+			if usable[f.State] {
 				pool = append(pool, f)
 			}
 		}
@@ -183,7 +186,7 @@ func (r *run) narrow() {
 	if len(u.Classes) > 0 && len(u.Entities) > 0 && len(r.cand) > 0 {
 		r.cand = r.otherEnd()
 	}
-	if len(u.Filter) > 0 && len(r.cand) > 0 {
+	if u.Filter != nil && len(r.cand) > 0 {
 		r.cand = r.byNumber()
 	}
 	sortFacts(r.cand, func(a, b Fact) bool {
@@ -191,10 +194,10 @@ func (r *run) narrow() {
 		if sa != sb {
 			return sa > sb
 		}
-		if va, vb := s(a["valid_from"]), s(b["valid_from"]); va != vb {
+		if va, vb := string(a.ValidFrom), string(b.ValidFrom); va != vb {
 			return va < vb
 		}
-		return s(a["id"]) < s(b["id"])
+		return a.ID < b.ID
 	})
 }
 
@@ -202,7 +205,7 @@ func (r *run) narrow() {
 func (r *run) ofProps(fs []Fact) []Fact {
 	var out []Fact
 	for _, f := range fs {
-		if r.pids[s(prop(f)["id"])] {
+		if r.pids[f.Property.ID] {
 			out = append(out, f)
 		}
 	}
@@ -213,7 +216,7 @@ func (r *run) ofProps(fs []Fact) []Fact {
 func (r *run) byNumber() []Fact {
 	var keep []Fact
 	for _, f := range r.cand {
-		if x, ok := num(value(f)); ok && passes(s(r.u.Filter["op"]), x, r.u.Filter["n"].(float64)) {
+		if x, ok := num(value(f)); ok && r.u.Filter.passes(x) {
 			keep = append(keep, f)
 		}
 	}
@@ -229,7 +232,7 @@ func (r *run) otherTime() bool {
 func (r *run) otherEnd() []Fact {
 	eids := map[string]bool{}
 	for _, e := range r.u.Entities {
-		eids[s(e["id"])] = true
+		eids[e.ID] = true
 	}
 	var out []Fact
 	for _, f := range r.cand {
@@ -245,12 +248,12 @@ func (r *run) otherEnd() []Fact {
 
 // otherIs tells whether an end of a fact that is not a named entity is of a named class.
 func (r *run) otherIs(f Fact, eids map[string]bool) bool {
-	for _, end := range []map[string]any{subj(f), obj(f)} {
-		if end == nil || eids[s(end["id"])] {
+	for _, end := range []*factview.Entity{f.Subject, f.Object} {
+		if end == nil || eids[end.ID] {
 			continue
 		}
 		for _, c := range r.u.Classes {
-			if r.o.IsA(s(end["class_id"]), s(c["id"])) {
+			if r.o.IsA(end.ClassID, c.ID) {
 				return true
 			}
 		}
@@ -258,9 +261,10 @@ func (r *run) otherIs(f Fact, eids map[string]bool) bool {
 	return false
 }
 
-// passes applies a comparison.
-func passes(op string, x, n float64) bool {
-	switch op {
+// passes applies the condition to a number.
+func (c *Filter) passes(x float64) bool {
+	n := c.N
+	switch c.Op {
 	case ">":
 		return x > n
 	case ">=":
@@ -278,10 +282,10 @@ func uniq(fs []Fact, states map[string]bool) []Fact {
 	seen := map[string]bool{}
 	var out []Fact
 	for _, f := range fs {
-		if states != nil && !states[s(f["state"])] {
+		if states != nil && !states[f.State] {
 			continue
 		}
-		if id := s(f["id"]); !seen[id] {
+		if id := f.ID; !seen[id] {
 			seen[id] = true
 			out = append(out, f)
 		}
@@ -290,16 +294,16 @@ func uniq(fs []Fact, states map[string]bool) []Fact {
 }
 
 // score ranks a fact for the question: named ends and properties, shared words, confidence and review.
-func score(f Fact, u *Understood, kw map[string]bool) float64 {
+func score(f Fact, u *understood, kw map[string]bool) float64 {
 	sc := 0.0
 	ends := endIDs(f)
 	for _, e := range u.Entities {
-		if ends[s(e["id"])] {
+		if ends[e.ID] {
 			sc += 3.0
 		}
 	}
 	for _, p := range u.Properties {
-		if s(p["id"]) == s(prop(f)["id"]) {
+		if p.ID == f.Property.ID {
 			sc += 2.0
 			break
 		}
@@ -312,15 +316,14 @@ func score(f Fact, u *Understood, kw map[string]bool) float64 {
 		}
 	}
 	sc += float64(n) / float64(max(len(kw), 1))
-	conf, _ := f["confidence"].(float64)
-	sc += 0.3 * conf
-	switch s(f["review"]) {
+	sc += 0.3 * f.Confidence
+	switch f.Review {
 	case "ACCEPTED":
 		sc += 0.3
 	case "REVIEWED":
 		sc += 0.2
 	}
-	if s(f["state"]) == "pending" {
+	if f.State == "pending" {
 		sc -= 0.4
 	}
 	if stance(f) != "asserted" {
@@ -340,7 +343,7 @@ func signature(fs []Fact) map[string]bool {
 
 // sigOf is the signature of one fact.
 func sigOf(f Fact) string {
-	return fmt.Sprintf("%v\x00%s\x00%s\x00%v", subj(f)["id"], s(prop(f)["id"]), value(f), f["assertion_status"])
+	return fmt.Sprintf("%s\x00%s\x00%s\x00%s", f.SubjectID(), f.Property.ID, value(f), f.AssertionStatus)
 }
 
 // sameSet tells whether two sets are equal.
@@ -349,7 +352,7 @@ func sameSet(a, b map[string]bool) bool {
 }
 
 // todayCompare is the same question asked of today, when the answer is about another time.
-func (r *run) todayCompare(then []Fact) (any, error) {
+func (r *run) todayCompare(then []Fact) (*Comparison, error) {
 	if !r.otherTime() || (len(r.u.Entities) == 0 && len(r.u.Properties) == 0) {
 		return nil, nil
 	}
@@ -362,17 +365,17 @@ func (r *run) todayCompare(then []Fact) (any, error) {
 		if sa != sb {
 			return sa > sb
 		}
-		return s(a["id"]) < s(b["id"])
+		return a.ID < b.ID
 	})
 	st := signature(then)
 	if sameSet(signature(now), st) {
 		if len(then) > 0 {
-			return map[string]any{"same": true, "text": "Nothing about this is different today."}, nil
+			return &Comparison{Same: true, Text: "Nothing about this is different today."}, nil
 		}
 		return nil, nil
 	}
 	if len(now) == 0 {
-		return map[string]any{"same": false, "text": "Today nothing on record holds for this."}, nil
+		return &Comparison{Same: false, Text: "Today nothing on record holds for this."}, nil
 	}
 	var diff []Fact
 	for _, f := range now {
@@ -385,13 +388,13 @@ func (r *run) todayCompare(then []Fact) (any, error) {
 	}
 	var parts []string
 	for _, f := range diff[:min(4, len(diff))] {
-		parts = append(parts, fmt.Sprintf("%s [%d]%s.", Sentence(f, false), r.cites.n(f, "today"), periodTail(f)))
+		parts = append(parts, fmt.Sprintf("%s [%d]%s.", sentence(f, false), r.cites.n(f, "today"), periodTail(f)))
 	}
 	text := strings.Join(parts, " ")
 	if len(diff) > 4 {
 		text += fmt.Sprintf(" And %d more.", len(diff)-4)
 	}
-	return map[string]any{"same": false, "text": text}, nil
+	return &Comparison{Same: false, Text: text}, nil
 }
 
 // nowFacts are the facts that hold today for what the question names.
@@ -400,7 +403,7 @@ func (r *run) nowFacts() ([]Fact, error) {
 	var now []Fact
 	if len(u.Entities) > 0 {
 		for _, e := range u.Entities {
-			got, err := r.holding(search.FactQuery{EntityID: s(e["id"])}, 400)
+			got, err := r.holding(search.FactQuery{EntityID: e.ID}, 400)
 			if err != nil {
 				return nil, err
 			}
@@ -410,7 +413,7 @@ func (r *run) nowFacts() ([]Fact, error) {
 			now = r.linkingAll(now)
 		}
 	} else {
-		got, err := r.holding(search.FactQuery{PropertyID: s(u.Properties[0]["id"])}, 600)
+		got, err := r.holding(search.FactQuery{PropertyID: u.Properties[0].ID}, 600)
 		if err != nil {
 			return nil, err
 		}
@@ -441,7 +444,7 @@ func (r *run) holding(q search.FactQuery, limit int) ([]Fact, error) {
 func (r *run) linkingAll(fs []Fact) []Fact {
 	ids := map[string]bool{}
 	for _, e := range r.u.Entities {
-		ids[s(e["id"])] = true
+		ids[e.ID] = true
 	}
 	var both []Fact
 	for _, f := range fs {
@@ -458,7 +461,7 @@ func (r *run) linkingAll(fs []Fact) []Fact {
 // subjName is the name of the first named entity.
 func (r *run) subjName() string {
 	if len(r.u.Entities) > 0 {
-		return s(r.u.Entities[0]["name"])
+		return r.u.Entities[0].Name
 	}
 	return ""
 }
@@ -467,7 +470,7 @@ func (r *run) subjName() string {
 func (r *run) ptxt() string {
 	var parts []string
 	for _, p := range r.u.Properties[:min(2, len(r.u.Properties))] {
-		parts = append(parts, "“"+s(p["label"])+"”")
+		parts = append(parts, "“"+p.Label+"”")
 	}
 	return strings.Join(parts, " or ")
 }
@@ -483,7 +486,7 @@ func dayOf(v string) time.Time {
 
 // away is how many days a fact's valid interval lies from the pivot day (0 when it holds then).
 func away(f Fact, pivot time.Time) int {
-	a, b := s(f["valid_from"]), s(f["valid_to"])
+	a, b := string(f.ValidFrom), string(f.ValidTo)
 	lo, hi := time.Time{}, time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
 	if a != "" {
 		lo = dayOf(a)
@@ -511,13 +514,13 @@ func byAway(fs []Fact, pivot time.Time) []Fact {
 		if x, y := away(a, pivot), away(b, pivot); x != y {
 			return x < y
 		}
-		return s(a["id"]) < s(b["id"])
+		return a.ID < b.ID
 	})
 	return out
 }
 
 // nothing answers when no fact holds in the scope: the nearest in time, what else is known, or source passages.
-func (r *run) nothing() (map[string]any, error) {
+func (r *run) nothing() (*Answer, error) {
 	near := r.raw
 	if len(r.pids) > 0 {
 		near = r.ofProps(r.raw)
@@ -530,12 +533,12 @@ func (r *run) nothing() (map[string]any, error) {
 	case len(ents) > 0 && (len(r.cand) > 0 || len(r.raw) > 0):
 		r.otherFacts(pivot)
 	default:
-		r.status = "none"
+		r.status = statusNone
 		if err := r.passages(); err != nil {
 			return nil, err
 		}
 	}
-	if r.status == "partial" && len(r.pids) > 0 {
+	if r.status == statusPartial && len(r.pids) > 0 {
 		c, err := r.todayCompare(nil)
 		if err != nil {
 			return nil, err
@@ -547,7 +550,7 @@ func (r *run) nothing() (map[string]any, error) {
 
 // nearest lists the facts nearest in time to the point asked about.
 func (r *run) nearest(near []Fact, pivot time.Time) {
-	r.status = "partial"
+	r.status = statusPartial
 	subjName := r.subjName()
 	what := "anything about **" + subjName + "**"
 	if len(r.pids) > 0 {
@@ -557,16 +560,16 @@ func (r *run) nearest(near []Fact, pivot time.Time) {
 		orStr(r.scope, " today")))
 	top := byAway(near, pivot)
 	top = top[:min(3, len(top))]
-	sortFacts(top, func(a, b Fact) bool { return s(a["valid_from"]) < s(b["valid_from"]) })
+	sortFacts(top, func(a, b Fact) bool { return string(a.ValidFrom) < string(b.ValidFrom) })
 	for _, f := range top {
-		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", Sentence(f, true), r.cites.n(f, "context"),
+		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, true), r.cites.n(f, "context"),
 			periodTail(f)))
 	}
 }
 
 // otherFacts says nothing links the entity to the property, and lists what is on record about it.
 func (r *run) otherFacts(pivot time.Time) {
-	r.status = "partial"
+	r.status = statusPartial
 	subjName := r.subjName()
 	rest := r.cand
 	if len(rest) == 0 {
@@ -579,7 +582,7 @@ func (r *run) otherFacts(pivot time.Time) {
 	r.lines = append(r.lines, fmt.Sprintf("Nothing on record%s links **%s** to %s at any time. What %s on record "+
 		"about %s:", known, subjName, r.ptxt(), is, subjName))
 	for _, f := range rest[:min(5, len(rest))] {
-		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", Sentence(f, r.past), r.cites.n(f, "context"),
+		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, r.past), r.cites.n(f, "context"),
 			periodTail(f)))
 	}
 }
@@ -628,13 +631,13 @@ func (r *run) passages() error {
 }
 
 // moreOf says how many more facts there are than were shown.
-func (r *run) moreOf(n int) map[string]any {
-	out := map[string]any{"count": n, "entity_id": nil, "property_id": nil}
+func (r *run) moreOf(n int) *More {
+	out := &More{Count: n}
 	if len(r.u.Entities) > 0 {
-		out["entity_id"] = r.u.Entities[0]["id"]
+		out.EntityID = loose.Text(r.u.Entities[0].ID)
 	}
 	if len(r.u.Properties) > 0 {
-		out["property_id"] = r.u.Properties[0]["id"]
+		out.PropertyID = loose.Text(r.u.Properties[0].ID)
 	}
 	return out
 }
@@ -651,19 +654,19 @@ func (r *run) asserted() []Fact {
 }
 
 // count answers how many things match.
-func (r *run) count() (map[string]any, error) {
+func (r *run) count() (*Answer, error) {
 	eids := map[string]bool{}
 	for _, e := range r.u.Entities {
-		eids[s(e["id"])] = true
+		eids[e.ID] = true
 	}
 	var order []string
 	first := map[string]Fact{}
 	for _, f := range r.asserted() {
-		for _, end := range []map[string]any{subj(f), obj(f)} {
-			if end != nil && !eids[s(end["id"])] {
-				if _, ok := first[s(end["id"])]; !ok {
-					first[s(end["id"])] = f
-					order = append(order, s(end["id"]))
+		for _, end := range []*factview.Entity{f.Subject, f.Object} {
+			if end != nil && !eids[end.ID] {
+				if _, ok := first[end.ID]; !ok {
+					first[end.ID] = f
+					order = append(order, end.ID)
 				}
 				break
 			}
@@ -671,7 +674,7 @@ func (r *run) count() (map[string]any, error) {
 	}
 	what := "thing"
 	if len(r.u.Classes) > 0 {
-		what = s(r.u.Classes[0]["label"])
+		what = r.u.Classes[0].Label
 	}
 	pl, es := "s", ""
 	if len(order) == 1 {
@@ -680,7 +683,7 @@ func (r *run) count() (map[string]any, error) {
 	r.lines = append(r.lines, fmt.Sprintf("**%d** %s%s match%s%s:", len(order), what, pl, es, r.scope))
 	for _, id := range order[:min(maxCited, len(order))] {
 		f := first[id]
-		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", Sentence(f, r.past), r.cites.n(f, "answer"),
+		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, r.past), r.cites.n(f, "answer"),
 			periodTail(f)))
 	}
 	if len(order) > maxCited {
@@ -690,11 +693,11 @@ func (r *run) count() (map[string]any, error) {
 }
 
 // history answers with every value along the days of the world.
-func (r *run) history() (map[string]any, error) {
+func (r *run) history() (*Answer, error) {
 	hist := append([]Fact{}, r.cand...)
 	sortFacts(hist, func(a, b Fact) bool {
-		ka := []string{s(prop(a)["label"]), s(subj(a)["name"]), s(a["valid_from"]), s(a["id"])}
-		kb := []string{s(prop(b)["label"]), s(subj(b)["name"]), s(b["valid_from"]), s(b["id"])}
+		ka := []string{a.Property.Label, a.SubjectName(), string(a.ValidFrom), a.ID}
+		kb := []string{b.Property.Label, b.SubjectName(), string(b.ValidFrom), b.ID}
 		for i := range ka {
 			if ka[i] != kb[i] {
 				return ka[i] < kb[i]
@@ -714,19 +717,19 @@ func (r *run) history() (map[string]any, error) {
 		if subjName != "" {
 			forName = " for **" + subjName + "**"
 		}
-		var v map[string]any
+		var v *TimeScope
 		if r.period {
 			v = r.valid
 		}
 		r.lines = append(r.lines, fmt.Sprintf("%s on record%s%s:", what, forName, scopeWords(v, r.known)))
 	}
 	for _, f := range hist[:min(12, len(hist))] {
-		vt := s(f["valid_to"])
+		vt := string(f.ValidTo)
 		tail := periodTail(f)
 		if tail == "" {
 			tail = ", no dates known"
 		}
-		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", Sentence(f, vt != "" && isoDate(vt) <= r.tday),
+		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, vt != "" && isoDate(vt) <= r.tday),
 			r.cites.n(f, "answer"), tail))
 	}
 	if len(hist) > 12 {
@@ -741,7 +744,7 @@ func (r *run) history() (map[string]any, error) {
 }
 
 // lookup answers with what holds at the point.
-func (r *run) lookup() (map[string]any, error) {
+func (r *run) lookup() (*Answer, error) {
 	shown := r.cand[:min(maxCited, len(r.cand))]
 	switch {
 	case len(r.pids) == 0 && len(r.u.Entities) == 1 && len(r.u.Classes) == 0:
@@ -749,13 +752,13 @@ func (r *run) lookup() (map[string]any, error) {
 			orStr(r.scope, " today")))
 		sorted := append([]Fact{}, shown...)
 		sortFacts(sorted, func(a, b Fact) bool {
-			if la, lb := s(prop(a)["label"]), s(prop(b)["label"]); la != lb {
+			if la, lb := a.Property.Label, b.Property.Label; la != lb {
 				return la < lb
 			}
-			return s(a["valid_from"]) < s(b["valid_from"])
+			return string(a.ValidFrom) < string(b.ValidFrom)
 		})
 		for _, f := range sorted {
-			r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", Sentence(f, r.past), r.cites.n(f, "answer"),
+			r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, r.past), r.cites.n(f, "answer"),
 				periodTail(f)))
 		}
 	case len(shown) == 1:
@@ -763,7 +766,7 @@ func (r *run) lookup() (map[string]any, error) {
 	default:
 		r.lines = append(r.lines, fmt.Sprintf("**%d** facts on record match%s:", len(r.cand), r.scope))
 		for _, f := range shown {
-			r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", Sentence(f, r.past), r.cites.n(f, "answer"),
+			r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, r.past), r.cites.n(f, "answer"),
 				periodTail(f)))
 		}
 	}
@@ -790,7 +793,7 @@ func (r *run) lookup() (map[string]any, error) {
 // question is found in it. Only then does it say yes or no.
 func (r *run) settles(f Fact) bool {
 	words, ends := factWords(f), endIDs(f)
-	if r.relaxed || (len(r.pids) > 0 && !r.pids[s(prop(f)["id"])]) {
+	if r.relaxed || (len(r.pids) > 0 && !r.pids[f.Property.ID]) {
 		return false
 	}
 	for _, w := range r.u.unread {
@@ -799,12 +802,12 @@ func (r *run) settles(f Fact) bool {
 		}
 	}
 	for _, e := range r.u.Entities {
-		if !ends[s(e["id"])] {
+		if !ends[e.ID] {
 			return false
 		}
 	}
 	for _, c := range r.u.Classes {
-		if !r.o.IsA(s(subj(f)["class_id"]), s(c["id"])) && !r.o.IsA(s(obj(f)["class_id"]), s(c["id"])) {
+		if !f.TouchesClass(r.o.Family(c.ID)) {
 			return false
 		}
 	}
@@ -817,12 +820,11 @@ func (r *run) single(f Fact) {
 	if lead != "" {
 		lead = strings.ToUpper(lead[:1]) + lead[1:] + ", "
 	}
-	sn := Sentence(f, r.past)
+	sn := sentence(f, r.past)
 	yn := ""
-	st := s(f["assertion_status"])
-	if r.u.YesNo && r.settles(f) && (st == "asserted" || st == "negated" || f["assertion_status"] == nil) {
+	if r.u.YesNo && r.settles(f) && (stance(f) == "asserted" || stance(f) == "negated") {
 		yn = "Yes. "
-		if st == "negated" {
+		if stance(f) == "negated" {
 			yn = "No. "
 		}
 	}
@@ -832,7 +834,7 @@ func (r *run) single(f Fact) {
 	r.lines = append(r.lines, fmt.Sprintf("%s%s%s [%d].", yn, lead, sn, r.cites.n(f, "answer")))
 	if p := period(f); p != "" {
 		verb := "holds"
-		if vt := s(f["valid_to"]); vt != "" && isoDate(vt) <= r.tday {
+		if vt := string(f.ValidTo); vt != "" && isoDate(vt) <= r.tday {
 			verb = "held"
 		}
 		r.lines = append(r.lines, fmt.Sprintf("That %s %s.", verb, p))
@@ -844,8 +846,8 @@ func (r *run) lookupNotes(shown []Fact) {
 	var keys []string
 	vals := map[string]map[string]bool{}
 	for _, f := range r.asserted() {
-		if prop(f)["cardinality"] == "one" && subj(f) != nil && !r.period {
-			k := s(subj(f)["id"]) + "\x00" + s(prop(f)["label"])
+		if f.Property.Cardinality == "one" && f.Subject != nil && !r.period {
+			k := f.SubjectID() + "\x00" + f.Property.Label
 			if vals[k] == nil {
 				vals[k] = map[string]bool{}
 				keys = append(keys, k)
@@ -873,13 +875,13 @@ func (r *run) coverageNotes(shown []Fact) {
 		}
 	}
 	for _, e := range r.u.Entities {
-		if !ends[s(e["id"])] {
-			r.notes = append(r.notes, s(e["name"])+" was recognised in the question but is not part of these facts. "+
+		if !ends[e.ID] {
+			r.notes = append(r.notes, e.Name+" was recognised in the question but is not part of these facts. "+
 				"Questions that combine two conditions are not supported yet.")
 		}
 	}
 	for _, f := range shown {
-		if s(f["state"]) == "pending" {
+		if f.State == "pending" {
 			r.notes = append(r.notes, "At least one of these facts is held for review because the agents were not "+
 				"sure of it.")
 			break
@@ -887,7 +889,7 @@ func (r *run) coverageNotes(shown []Fact) {
 	}
 	all := true
 	for _, c := range r.cites.list {
-		if c["review"] != "UNREVIEWED" {
+		if c.CitedFact == nil || c.Review != "UNREVIEWED" {
 			all = false
 		}
 	}

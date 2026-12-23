@@ -9,7 +9,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"sort"
 	"strings"
 
@@ -114,24 +113,56 @@ func (a *Asker) askGraph(ctx context.Context, in args, models *commonv1.Models) 
 	if err != nil {
 		return nil, err
 	}
-	it := m(r["interpretation"])
-	var cs []any
-	for _, c := range r["citations"].([]map[string]any) {
-		var qs []any
-		ev, _ := c["evidence"].([]any)
-		for _, e := range ev {
-			qs = append(qs, map[string]any{"quote": m(e)["quote"], "source": m(e)["doc_title"]})
+	out := toolAnswer{Answer: r.Answer, Status: r.Status, Notes: r.Notes, Citations: []toolCitation{},
+		Scope: toolScope{World: r.Interpretation.Valid, Knowledge: r.Interpretation.Known}}
+	for _, c := range r.Citations {
+		x := toolCitation{N: c.N, Fact: c.Text, ID: c.ID, Quotes: []toolQuote{}}
+		for _, q := range c.Evidence {
+			x.Quotes = append(x.Quotes, toolQuote{Quote: q.Quote, Source: string(q.DocTitle)})
 		}
-		cs = append(cs, map[string]any{"n": c["n"], "fact": c["text"], "id": c["id"], "valid_from": c["valid_from"],
-			"valid_to": c["valid_to"], "review": c["review"], "confidence": c["confidence"], "quotes": list(qs)})
+		if f := c.CitedFact; f != nil {
+			x.ValidFrom, x.ValidTo, x.Review, x.Confidence = f.ValidFrom, f.ValidTo, f.Review, f.Confidence
+		}
+		out.Citations = append(out.Citations, x)
 	}
-	var today any
-	if cmp := m(r["compare"]); cmp != nil {
-		today = cmp["text"]
+	if r.Compare != nil {
+		out.Today = loose.Text(r.Compare.Text)
 	}
-	return map[string]any{"answer": r["answer"], "status": r["status"],
-		"scope": map[string]any{"world": it["valid"], "knowledge": it["known"]}, "today": today, "notes": r["notes"],
-		"citations": list(cs)}, nil
+	return out, nil
+}
+
+// toolAnswer is an answer as an agent reads it: only what it needs to repeat the answer and its sources.
+type toolAnswer struct {
+	Answer    string         `json:"answer"`
+	Status    string         `json:"status"`
+	Scope     toolScope      `json:"scope"`
+	Today     loose.Text     `json:"today"`
+	Notes     []string       `json:"notes"`
+	Citations []toolCitation `json:"citations"`
+}
+
+// toolScope is the point an answer was read at.
+type toolScope struct {
+	World     TimeScope `json:"world"`
+	Knowledge TimeScope `json:"knowledge"`
+}
+
+// toolCitation is one numbered source for an agent.
+type toolCitation struct {
+	N          int         `json:"n"`
+	Fact       string      `json:"fact"`
+	ID         string      `json:"id"`
+	ValidFrom  loose.Text  `json:"valid_from"`
+	ValidTo    loose.Text  `json:"valid_to"`
+	Review     string      `json:"review,omitempty"`
+	Confidence float64     `json:"confidence,omitempty"`
+	Quotes     []toolQuote `json:"quotes"`
+}
+
+// toolQuote is the words of a source and its title.
+type toolQuote struct {
+	Quote  string `json:"quote"`
+	Source string `json:"source"`
 }
 
 // searchTool is hybrid search over every kind.
@@ -194,20 +225,13 @@ func (a *Asker) factsAsOf(ctx context.Context, in args, _ *commonv1.Models) (any
 	}
 	out := []any{}
 	for _, f := range items {
-		if sid != "" && s(subj(f)["id"]) != sid {
+		if sid != "" && f.SubjectID() != sid {
 			continue
 		}
-		o := f["value"]
-		if obj(f) != nil {
-			o = obj(f)["name"]
-		}
-		var sn any
-		if subj(f) != nil {
-			sn = subj(f)["name"]
-		}
-		out = append(out, map[string]any{"id": f["id"], "subject": sn, "property": prop(f)["label"], "object": o,
-			"confidence": f["confidence"], "review": f["review"], "valid_from": f["valid_from"],
-			"valid_to": f["valid_to"]})
+		out = append(out, map[string]any{"id": f.ID, "subject": loose.Text(f.SubjectName()),
+			"property": f.Property.Label,
+			"object":   f.Says(), "confidence": f.Confidence, "review": f.Review, "valid_from": f.ValidFrom,
+			"valid_to": f.ValidTo})
 	}
 	if sid != "" {
 		total = len(out)
@@ -250,7 +274,7 @@ func (a *Asker) searchEntities(ctx context.Context, in args, _ *commonv1.Models)
 
 // labelsNow are the labels of current belief.
 func (a *Asker) labelsNow(ctx context.Context) (context.Context, *labels, error) {
-	ctx = store.WithView(ctx, bitemporal.Point{})
+	ctx = store.Live(ctx)
 	o, err := a.B.Explorer().Registry.Schema(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -270,8 +294,7 @@ func (l *labels) version(v store.Row) map[string]any {
 	d := store.Map(v, "data")
 	if store.Str(v, "kind") == "assertions" {
 		f := l.fact(d)
-		out["label"] = fmt.Sprintf("%s · %s · %s", loose.Show(f["subject"]), loose.Show(f["property"]),
-			loose.Show(f["value"]))
+		out["label"] = f.String()
 		out["fact"] = f
 	} else {
 		out["label"] = describe(d)
@@ -348,7 +371,7 @@ func (a *Asker) entityTimeline(ctx context.Context, in args, _ *commonv1.Models)
 		out = append(out, map[string]any{"property_id": ln.pid, "property": ln.label, "inverse": ln.inverse,
 			"bars": bars})
 	}
-	return map[string]any{"entity": map[string]any{"id": id, "name": lab.ent(id)}, "tx_at": nullable(tx),
+	return map[string]any{"entity": map[string]any{"id": id, "name": nullable(lab.ent(id))}, "tx_at": nullable(tx),
 		"lanes": out}, nil
 }
 
@@ -419,9 +442,7 @@ func (a *Asker) diffPoints(ctx context.Context, in args, _ *commonv1.Models) (an
 	for _, c := range d.Changed[:min(200, len(d.Changed))] {
 		label := describe(store.Map(c, "data"))
 		if kind == "assertions" {
-			f := lab.fact(store.Map(c, "data"))
-			label = fmt.Sprintf("%s · %s · %s", loose.Show(f["subject"]), loose.Show(f["property"]),
-				loose.Show(f["value"]))
+			label = lab.fact(store.Map(c, "data")).String()
 		}
 		changed = append(changed, map[string]any{"id": c["id"], "label": label, "fields": c["fields"],
 			"by":     c["author"],
@@ -462,8 +483,8 @@ func (a *Asker) neighbours(ctx context.Context, in args, _ *commonv1.Models) (an
 	sort.Slice(keys, func(i, j int) bool { return strings.Join(keys[i][:], "|") < strings.Join(keys[j][:], "|") })
 	outE := []any{}
 	for _, k := range keys {
-		outE = append(outE, map[string]any{"subject": lab.ent(k[0]), "property": lab.prop(k[1]),
-			"object": lab.ent(k[2]),
+		outE = append(outE, map[string]any{"subject": nullable(lab.ent(k[0])), "property": lab.prop(k[1]),
+			"object": nullable(lab.ent(k[2])),
 			"facts":  count[k]})
 	}
 	outN := []any{}

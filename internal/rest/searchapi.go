@@ -68,7 +68,7 @@ func (g *API) searchRoute(c *call) (any, error) {
 	if _, ok := c.r.URL.Query()["q"]; !ok {
 		return nil, status(422, "q is required")
 	}
-	b, err := g.D.Search.For(c.ctx)
+	b, err := g.d.Search.For(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +81,7 @@ func (g *API) searchRoute(c *call) (any, error) {
 
 // searchStatus answers GET /search/status.
 func (g *API) searchStatus(c *call) (any, error) {
-	b, err := g.D.Search.For(c.ctx)
+	b, err := g.d.Search.For(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +90,7 @@ func (g *API) searchStatus(c *call) (any, error) {
 
 // searchReindex answers POST /search/reindex: the documents rebuilt from the rows, counted per kind.
 func (g *API) searchReindex(c *call) (any, error) {
-	b, err := g.D.Search.For(c.ctx)
+	b, err := g.d.Search.For(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +103,7 @@ func (g *API) searchSimilar(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	b, err := g.D.Search.For(c.ctx)
+	b, err := g.d.Search.For(c.ctx)
 	if err != nil {
 		return nil, err
 	}

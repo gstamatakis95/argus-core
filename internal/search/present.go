@@ -3,8 +3,10 @@
 
 package search
 
-// Present is one search result.
-func Present(kind string, d Doc) map[string]any {
+import "github.com/gstamatakis95/argus-core/internal/kit/store"
+
+// present is one search result.
+func present(kind string, d Doc) map[string]any {
 	t := map[string]any{"valid_from": d["valid_from"], "valid_to": d["valid_to"], "tx_from": d["tx_from"],
 		"tx_to": d["tx_to"]}
 	var out map[string]any
@@ -43,8 +45,9 @@ func Present(kind string, d Doc) map[string]any {
 func presentFact(d Doc) map[string]any {
 	view, _ := d["view"].(map[string]any)
 	ev := []map[string]any{}
-	if es, ok := view["evidence"].([]map[string]any); ok {
-		for _, e := range es[:min(3, len(es))] {
+	said := store.List(view, "evidence")
+	for _, x := range said[:min(3, len(said))] {
+		if e, ok := x.(map[string]any); ok {
 			ev = append(ev, map[string]any{"quote": e["quote"], "doc_id": e["doc_id"], "doc_title": e["doc_title"]})
 		}
 	}
@@ -61,7 +64,7 @@ func presentFact(d Doc) map[string]any {
 
 // explain records each method's score and rank, the fused score and the path from the anchor, and applies the
 // recipe's review-aware and time-aware boosts.
-func (b *Bound) explain(fused []Fused, got Ranked, kind string, p *plan) {
+func (b *Bound) explain(fused []Fused, got ranked, kind string, p *plan) {
 	for i := range fused {
 		f := &fused[i]
 		e := &Explain{Methods: map[string]MethodScore{}, Fused: f.Score, Recipe: p.r.Name}

@@ -4,7 +4,8 @@
 package rest
 
 import (
-	"maps"
+	"cmp"
+	"fmt"
 	"net/http"
 	"slices"
 	"sort"
@@ -65,7 +66,7 @@ func (d *describer) of(kind, id string) (string, string, error) {
 	if kind != "document" {
 		return d.f(kind, id)
 	}
-	docs, err := d.g.D.Docs.Documents(d.c.ctx, []string{id})
+	docs, err := d.g.d.Docs.Documents(d.c.ctx, []string{id})
 	if doc, ok := docs[id]; ok {
 		return doc.Name(), "#/sources/" + id, err
 	}
@@ -82,7 +83,7 @@ func (g *API) addMember(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +101,7 @@ func (g *API) patchMember(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +123,7 @@ func (g *API) patchMember(c *call) (any, error) {
 
 // rotateToken answers POST /ui/team/members/{id}/token.
 func (g *API) rotateToken(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -140,15 +141,32 @@ func (g *API) rotateToken(c *call) (any, error) {
 	return map[string]any{"id": c.path("id"), "name": m["name"], "token": tok}, nil
 }
 
-// thread is one discussion as the discussions screen lists it.
-type thread struct {
-	m        map[string]any
-	people   map[string]bool
-	mentions map[string]bool
+// discussion is one thread as the discussions screen lists it.
+type discussion struct {
+	ID         string   `json:"id"`
+	TargetKind string   `json:"target_kind"`
+	TargetID   string   `json:"target_id"`
+	Label      string   `json:"label"`
+	Link       string   `json:"link"`
+	Resolved   bool     `json:"resolved"`
+	Author     string   `json:"author"`
+	Body       string   `json:"body"`
+	CreatedAt  string   `json:"created_at"`
+	Replies    int      `json:"replies"`
+	LastAt     string   `json:"last_at"`
+	LastBy     string   `json:"last_by"`
+	People     []string `json:"people"`
+	Mentions   []string `json:"mentions"`
+}
+
+// discussionPage is a list of discussions, and how many there are in each state.
+type discussionPage struct {
+	Items  []*discussion  `json:"items"`
+	Counts map[string]int `json:"counts"`
 }
 
 // discussions lists the threads in a state (open, resolved, all), only the actor's with who=me, latest first.
-func (g *API) discussions(c *call, r *review.Review, state, who, actor string) (map[string]any, error) {
+func (g *API) discussions(c *call, r *review.Review, state, who, actor string) (*discussionPage, error) {
 	rows, err := r.Store().Rows(c.ctx, review.Comments, store.Query{Order: []expr.Order{expr.Asc("created_at"),
 		expr.Asc("id")}})
 	if err != nil {
@@ -158,65 +176,60 @@ func (g *API) discussions(c *call, r *review.Review, state, who, actor string) (
 	if err != nil {
 		return nil, err
 	}
-	threads := map[string]*thread{}
-	var order []string
+	threads := map[string]*discussion{}
+	var order []*discussion
 	for _, cm := range rows {
 		if store.Str(cm, "id") != store.Str(cm, "thread_id") {
 			continue
 		}
-		label, link, err := d.of(store.Str(cm, "target_kind"), store.Str(cm, "target_id"))
-		if err != nil {
+		t := &discussion{ID: store.Str(cm, "id"), TargetKind: store.Str(cm, "target_kind"),
+			TargetID: store.Str(cm, "target_id"), Resolved: store.Bool(cm, "resolved"), Author: store.Str(cm, "author"),
+			Body: store.Str(cm, "body"), CreatedAt: store.Str(cm, "created_at"), Replies: -1}
+		if t.Label, t.Link, err = d.of(t.TargetKind, t.TargetID); err != nil {
 			return nil, err
 		}
-		id := store.Str(cm, "id")
-		threads[id] = &thread{m: map[string]any{"id": id, "target_kind": cm["target_kind"],
-			"target_id": cm["target_id"], "label": label, "link": link, "resolved": store.Bool(cm, "resolved"),
-			"author": cm["author"], "body": cm["body"], "created_at": cm["created_at"], "replies": 0,
-			"last_at": cm["created_at"], "last_by": cm["author"]},
-			people:   map[string]bool{store.Str(cm, "author"): true},
-			mentions: basic.SetOf(store.Strings(cm, "mentions"))}
-		order = append(order, id)
+		threads[t.ID] = t
+		order = append(order, t)
 	}
 	for _, cm := range rows {
-		t := threads[store.Str(cm, "thread_id")]
-		if t == nil || store.Str(cm, "id") == t.m["id"] {
-			continue
-		}
-		t.m["replies"] = t.m["replies"].(int) + 1
-		t.m["last_at"], t.m["last_by"] = cm["created_at"], cm["author"]
-		t.people[store.Str(cm, "author")] = true
-		for _, x := range store.Strings(cm, "mentions") {
-			t.mentions[x] = true
+		if t := threads[store.Str(cm, "thread_id")]; t != nil {
+			t.add(cm)
 		}
 	}
-	return threadList(threads, order, state, who, actor), nil
+	return discussionsIn(order, state, who, actor), nil
 }
 
-// threadList filters and orders the threads, with how many are open and resolved.
-func threadList(threads map[string]*thread, order []string, state, who, actor string) map[string]any {
-	counts := map[string]any{}
-	out := []map[string]any{}
-	for _, id := range order {
-		t := threads[id]
-		res := t.m["resolved"].(bool)
-		k := map[bool]string{true: "resolved", false: "open"}[res]
-		counts[k] = intOr(counts[k]) + 1
-		mine := t.people[actor] || t.mentions[actor]
-		if (state == "open" && res) || (state == "resolved" && !res) || (who == "me" && !mine) {
+// add counts a comment, the first one of the thread included, and who wrote it and is named in it.
+func (d *discussion) add(cm store.Row) {
+	d.Replies++
+	d.LastAt, d.LastBy = store.Str(cm, "created_at"), store.Str(cm, "author")
+	d.People = append(d.People, d.LastBy)
+	d.Mentions = append(d.Mentions, store.Strings(cm, "mentions")...)
+}
+
+// discussionsIn filters the threads and lists the latest first, with how many are open and resolved.
+func discussionsIn(threads []*discussion, state, who, actor string) *discussionPage {
+	out := &discussionPage{Items: []*discussion{}, Counts: map[string]int{}}
+	for _, t := range threads {
+		is := "open"
+		if t.Resolved {
+			is = "resolved"
+		}
+		out.Counts[is]++
+		mine := slices.Contains(t.People, actor) || slices.Contains(t.Mentions, actor)
+		if (state == "open" || state == "resolved") && state != is || who == "me" && !mine {
 			continue
 		}
-		m := map[string]any{}
-		maps.Copy(m, t.m)
-		m["people"], m["mentions"] = basic.SortedKeys(t.people), basic.SortedKeys(t.mentions)
-		out = append(out, m)
+		t.People, t.Mentions = basic.SortedKeys(basic.SetOf(t.People)), basic.SortedKeys(basic.SetOf(t.Mentions))
+		out.Items = append(out.Items, t)
 	}
-	slices.SortStableFunc(out, func(a, b map[string]any) int { return loose.By("last_at")(b, a) })
-	return map[string]any{"items": out, "counts": counts}
+	slices.SortStableFunc(out.Items, func(a, b *discussion) int { return cmp.Compare(b.LastAt, a.LastAt) })
+	return out
 }
 
 // discussionsRoute answers GET /ui/team/discussions.
 func (g *API) discussionsRoute(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -226,7 +239,7 @@ func (g *API) discussionsRoute(c *call) (any, error) {
 // inbox answers GET /ui/team/inbox: notifications, assigned work, owned classes with what is left to check in
 // them, the actor's open discussions and the open proposals the actor may decide or wrote.
 func (g *API) inbox(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +274,7 @@ func (g *API) inbox(c *call) (any, error) {
 		return nil, err
 	}
 	return map[string]any{"notifications": shown, "unread": unread, "assigned": work, "owned": owned,
-		"discussions": talks["items"], "proposals": props}, nil
+		"discussions": talks.Items, "proposals": props}, nil
 }
 
 // assignedTo is the open work assigned to the actor, each with its label and link.
@@ -325,7 +338,7 @@ func (g *API) ownedWork(c *call, r *review.Review, actor string) ([]map[string]a
 // unreviewedIn counts the unreviewed active entities and live facts of each class in a set.
 func (w *wb) unreviewedIn(classes map[string]bool) (map[string]int, map[string]int, error) {
 	ents, facts := map[string]int{}, map[string]int{}
-	for _, e := range w.c.Ents {
+	for _, e := range w.c.Entities {
 		if store.Str(e, "status") == "active" && classes[store.Str(e, "class_id")] && w.tagOf(e) == "UNREVIEWED" {
 			ents[store.Str(e, "class_id")]++
 		}
@@ -335,7 +348,7 @@ func (w *wb) unreviewedIn(classes map[string]bool) (map[string]int, map[string]i
 		return nil, nil, err
 	}
 	for _, a := range rows {
-		s := knowledgeResolve(w, store.Str(a, "subject_id"))
+		s := w.c.Resolve(store.Str(a, "subject_id"))
 		if s != nil && classes[store.Str(s, "class_id")] && w.tagOf(a) == "UNREVIEWED" {
 			facts[store.Str(s, "class_id")]++
 		}
@@ -360,7 +373,7 @@ func (g *API) inboxProposals(c *call, r *review.Review, actor string) ([]map[str
 	if err != nil {
 		return nil, err
 	}
-	steward := me["can"].(map[string]any)["steward"].(bool)
+	steward := me.Can.Steward
 	all, err := proposalList(c, r, "open")
 	if err != nil {
 		return nil, err
@@ -384,7 +397,7 @@ func (g *API) teamQueue(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -393,44 +406,54 @@ func (g *API) teamQueue(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	items := []map[string]any{}
-	for _, it := range res.Items {
-		items = append(items, queueItemJSON(it))
+	items := make([]workItem, len(res.Items))
+	for i, it := range res.Items {
+		items[i] = workItemOf(it)
 	}
-	facets := map[string]any{}
-	for k, n := range res.Facets {
-		facets[k] = n
-	}
-	var learned any
-	if res.Learned != nil {
-		learned = res.Learned
-	}
-	return map[string]any{"total": res.Total, "items": items, "facets": map[string]any{"kind": facets},
-		"order": res.Order, "learned": learned}, nil
+	out := &workPage{Total: res.Total, Items: items, Order: res.Order, Learned: res.Learned}
+	out.Facets.Kind = res.Facets
+	return out, nil
 }
 
-// queueItemJSON is a queue item as team.work_queue returns it.
-func queueItemJSON(it *review.QueueItem) map[string]any {
-	m := map[string]any{"kind": it.Kind, "id": it.ID, "score": it.Score, "reasons": orNoStrings(it.Reasons),
-		"assignee": loose.OrNil(it.Assignee), "owner": loose.OrNil(it.Owner), "parts": it.Parts}
-	maps.Copy(m, it.Detail)
+// workPage is one page of the work queue, how many items there are of each kind, and what the order learned.
+type workPage struct {
+	Total  int        `json:"total"`
+	Items  []workItem `json:"items"`
+	Facets struct {
+		Kind map[string]int `json:"kind"`
+	} `json:"facets"`
+	Order   string         `json:"order"`
+	Learned map[string]any `json:"learned"`
+}
+
+// workItem is one item of the work queue with what it is about. Spot and Learn are set under the learned order.
+type workItem struct {
+	Kind     string             `json:"kind"`
+	ID       string             `json:"id"`
+	Score    int                `json:"score"`
+	Reasons  []string           `json:"reasons"`
+	Assignee loose.Text         `json:"assignee"`
+	Owner    loose.Text         `json:"owner"`
+	Parts    map[string]float64 `json:"parts"`
+	Spot     *bool              `json:"spot,omitempty"`
+	Learn    map[string]float64 `json:"learn,omitempty"`
+	review.QueueDetail
+}
+
+// workItemOf is a queue item as the work queue returns it.
+func workItemOf(it *review.QueueItem) workItem {
+	out := workItem{Kind: it.Kind, ID: it.ID, Score: it.Score, Reasons: list(it.Reasons),
+		Assignee: loose.Text(it.Assignee), Owner: loose.Text(it.Owner), Parts: it.Parts, Learn: it.Learn,
+		QueueDetail: it.Detail}
 	if it.Learn != nil {
-		m["spot"], m["learn"] = it.Spot, it.Learn
+		out.Spot = &it.Spot
 	}
-	return m
-}
-
-// orNoStrings keeps a nil list as an empty one.
-func orNoStrings(xs []string) []string {
-	if xs == nil {
-		return []string{}
-	}
-	return xs
+	return out
 }
 
 // quality answers GET /ui/team/quality.
 func (g *API) quality(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -439,7 +462,7 @@ func (g *API) quality(c *call) (any, error) {
 
 // views answers GET /ui/team/views.
 func (g *API) views(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -465,7 +488,7 @@ func (g *API) saveView(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -478,7 +501,7 @@ func (g *API) saveView(c *call) (any, error) {
 
 // deleteView answers DELETE /ui/team/views/{id}.
 func (g *API) deleteView(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -486,7 +509,7 @@ func (g *API) deleteView(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	steward := me["can"].(map[string]any)["steward"].(bool)
+	steward := me.Can.Steward
 	if err := r.DeleteView(c.ctx, c.path("id"), c.actor(), steward); err != nil {
 		return nil, err
 	}
@@ -499,7 +522,7 @@ func (g *API) glossary(c *call) (any, error) {
 }
 
 // glossaryTerms lists every active class and property as a term, by label.
-func (g *API) glossaryTerms(c *call) ([]map[string]any, error) {
+func (g *API) glossaryTerms(c *call) ([]*term, error) {
 	w, err := g.load(c.ctx)
 	if err != nil {
 		return nil, err
@@ -512,19 +535,25 @@ func (g *API) glossaryTerms(c *call) ([]map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	marks, err := g.marks(c)
+	marks, err := g.marksOf(c)
 	if err != nil {
 		return nil, err
 	}
-	talk := marks.(map[string]map[string]any)
-	out := []map[string]any{}
+	out := []*term{}
+	add := func(t *term, origin string) {
+		t.Owner, t.Review = loose.Text(own[t.ID]), w.elementReview(t.ID, origin)
+		if m := marks[t.ID]; m != nil {
+			t.Open = m.Open
+		}
+		out = append(out, t)
+	}
 	for _, cl := range w.o.ActiveClasses() {
 		ctxt := "top-level class"
 		if cl.Parent != nil && *cl.Parent != "" {
 			ctxt = "a kind of " + w.classLabel(*cl.Parent)
 		}
-		out = append(out, term(w, cl.ID, "class", cl.Label, cl.Definition, cl.Aliases, cl.Examples, cl.Locked,
-			cl.Origin, inst[cl.ID], ctxt, own, talk))
+		add(&term{ID: cl.ID, Kind: "class", Label: cl.Label, Definition: cl.Definition, Aliases: list(cl.Aliases),
+			Examples: list(cl.Examples), Locked: cl.Locked, Uses: inst[cl.ID], Context: ctxt}, cl.Origin)
 	}
 	for _, p := range w.o.ActiveProperties("") {
 		card := "many values"
@@ -532,21 +561,29 @@ func (g *API) glossaryTerms(c *call) ([]map[string]any, error) {
 			card = "one value"
 		}
 		ctxt := w.classLabel(p.Domain) + " to " + w.classLabel(p.Range) + ", " + card
-		out = append(out, term(w, p.ID, "property", p.Label, p.Definition, p.Aliases, nil, p.Locked, p.Origin,
-			facts[p.ID], ctxt, own, talk))
+		add(&term{ID: p.ID, Kind: "property", Label: p.Label, Definition: p.Definition, Aliases: list(p.Aliases),
+			Examples: []string{}, Locked: p.Locked, Uses: facts[p.ID], Context: ctxt}, p.Origin)
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		return strings.ToLower(loose.String(out[i]["label"])) < strings.ToLower(loose.String(out[j]["label"]))
+	slices.SortStableFunc(out, func(a, b *term) int {
+		return cmp.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label))
 	})
 	return out, nil
 }
 
-// term is one glossary entry.
-func term(w *wb, id, kind, label, def string, aliases, examples []string, locked bool, origin string, uses int,
-	ctxt string, own map[string]string, talk map[string]map[string]any) map[string]any {
-	return map[string]any{"id": id, "kind": kind, "label": label, "definition": def, "aliases": orNoStrings(aliases),
-		"examples": orNoStrings(examples), "owner": loose.OrNil(own[id]), "locked": locked,
-		"review": w.elementReview(id, origin), "uses": uses, "open": intOr(talk[id]["open"]), "context": ctxt}
+// term is one glossary entry: a class or a property, what it means and how much it is used.
+type term struct {
+	ID         string     `json:"id"`
+	Kind       string     `json:"kind"`
+	Label      string     `json:"label"`
+	Definition string     `json:"definition"`
+	Aliases    []string   `json:"aliases"`
+	Examples   []string   `json:"examples"`
+	Owner      loose.Text `json:"owner"`
+	Locked     bool       `json:"locked"`
+	Review     string     `json:"review"`
+	Uses       int        `json:"uses"`
+	Open       int        `json:"open"`
+	Context    string     `json:"context"`
 }
 
 // classLabel is a class's label, else the id itself.
@@ -560,7 +597,7 @@ func (w *wb) classLabel(id string) string {
 // uses counts the active entities of each class and the live facts of each property.
 func (w *wb) uses() (map[string]int, map[string]int, error) {
 	inst := map[string]int{}
-	for _, e := range w.c.Ents {
+	for _, e := range w.c.Entities {
 		if store.Str(e, "status") == "active" {
 			inst[store.Str(e, "class_id")]++
 		}
@@ -587,7 +624,7 @@ func (g *API) activity(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []map[string]any
+	var out []feedItem
 	if kind == "" || kind == "edits" {
 		if out, err = w.editFeed(); err != nil {
 			return nil, err
@@ -604,12 +641,12 @@ func (g *API) activity(c *call) (any, error) {
 }
 
 // editFeed is one line for each folded run of people's corrections.
-func (w *wb) editFeed() ([]map[string]any, error) {
+func (w *wb) editFeed() ([]feedItem, error) {
 	h, err := w.history(histQuery{humansOnly: true, limit: 200})
 	if err != nil {
 		return nil, err
 	}
-	var out []map[string]any
+	var out []feedItem
 	for _, gr := range h["items"].([]map[string]any) {
 		entries, _ := gr["entries"].([]map[string]any)
 		if len(entries) == 0 {
@@ -627,17 +664,17 @@ func (w *wb) editFeed() ([]map[string]any, error) {
 		if len(text) > 0 {
 			t = strings.ToLower(string(text[:1])) + string(text[1:])
 		}
-		if n := intOr(gr["count"]); n > 1 {
+		if n, _ := gr["count"].(int); n > 1 {
 			t += " and " + loose.Show(n-1) + " more"
 		}
-		out = append(out, map[string]any{"kind": "edit", "actor": gr["author"], "text": t, "link": link,
-			"at": gr["at"]})
+		out = append(out, feedItem{Kind: feedEdit, Actor: loose.String(gr["author"]), Text: t, Link: link,
+			At: loose.String(gr["at"])})
 	}
 	return out, nil
 }
 
 // eventFeed is the team's events, newest first, at most 200.
-func (w *wb) eventFeed(kind string) ([]map[string]any, error) {
+func (w *wb) eventFeed(kind string) ([]feedItem, error) {
 	var where expr.Expr
 	if kind != "" {
 		where = expr.Eq("kind", kind)
@@ -646,50 +683,60 @@ func (w *wb) eventFeed(kind string) ([]map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := []map[string]any{}
+	out := []feedItem{}
 	for _, e := range page(rows, 0, 200) {
-		out = append(out, map[string]any{"kind": e["kind"], "actor": e["actor"], "text": e["text"], "link": e["link"],
-			"at": e["created_at"]})
+		out = append(out, feedItem{Kind: store.Str(e, "kind"), Actor: store.Str(e, "actor"),
+			Text: store.Str(e, "text"), Link: store.Str(e, "link"), At: store.Str(e, "created_at")})
 	}
 	return out, nil
 }
 
+// feedEdit is the kind of a correction in the feed. Every other kind is one of the team's events.
+const feedEdit = "edit"
+
+// feedItem is one line of the activity feed. More counts the corrections by the same person folded into it.
+type feedItem struct {
+	Kind  string `json:"kind"`
+	Actor string `json:"actor"`
+	Text  string `json:"text"`
+	Link  string `json:"link"`
+	At    string `json:"at"`
+	More  int    `json:"more,omitempty"`
+}
+
+// feedPage is the activity feed and everyone in it.
+type feedPage struct {
+	Items  []feedItem `json:"items"`
+	People []string   `json:"people"`
+}
+
 // foldFeed orders the feed newest first and folds a run of one person's corrections into one line.
-func foldFeed(out []map[string]any, who string, limit int) map[string]any {
-	if who != "" {
-		kept := []map[string]any{}
-		for _, e := range out {
-			if e["actor"] == who {
-				kept = append(kept, e)
-			}
-		}
-		out = kept
-	}
-	slices.SortStableFunc(out, func(a, b map[string]any) int { return loose.By("at")(b, a) })
+func foldFeed(all []feedItem, who string, limit int) *feedPage {
+	slices.SortStableFunc(all, func(a, b feedItem) int { return cmp.Compare(b.At, a.At) })
 	people := map[string]bool{}
-	var feed []map[string]any
-	for _, e := range out {
-		people[loose.String(e["actor"])] = true
-		if n := len(feed); n > 0 && e["kind"] == "edit" && feed[n-1]["kind"] == "edit" &&
-			feed[n-1]["actor"] == e["actor"] {
-			feed[n-1]["more"] = intOr(feed[n-1]["more"]) + 1
+	feed := []feedItem{}
+	for _, e := range all {
+		if who != "" && e.Actor != who {
 			continue
 		}
-		cp := map[string]any{}
-		maps.Copy(cp, e)
-		feed = append(feed, cp)
+		people[e.Actor] = true
+		if n := len(feed) - 1; n >= 0 && e.Kind == feedEdit && feed[n].Kind == feedEdit && feed[n].Actor == e.Actor {
+			feed[n].More++
+			continue
+		}
+		feed = append(feed, e)
 	}
-	for _, e := range feed {
-		if n := intOr(e["more"]); n > 0 {
-			s := ""
-			if n > 1 {
-				s = "s"
+	for i := range feed {
+		if e := &feed[i]; e.More > 0 {
+			plural := "s"
+			if e.More == 1 {
+				plural = ""
 			}
-			e["text"] = loose.String(e["text"]) + ", and " + loose.Show(n) + " more correction" + s + " before that"
-			e["link"] = "#/history?tab=log&people=1"
+			e.Text += fmt.Sprintf(", and %d more correction%s before that", e.More, plural)
+			e.Link = "#/history?tab=log&people=1"
 		}
 	}
-	return map[string]any{"items": orEmpty(page(feed, 0, limit)), "people": basic.SortedKeys(people)}
+	return &feedPage{Items: page(feed, 0, limit), People: basic.SortedKeys(people)}
 }
 
 // sevenDays is the instant seven days ago, as the store writes times.
@@ -721,11 +768,11 @@ func (g *API) weekCounts(c *call, r *review.Review) (map[string]int, map[string]
 
 // actions are (person, day) for every correction since then: the op logs and the status marks that leave no op.
 func (g *API) actions(c *call, r *review.Review, since string) ([][2]string, error) {
-	reg, err := g.D.Reg(c.ctx)
+	reg, err := g.d.RegistryIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}

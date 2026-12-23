@@ -21,7 +21,7 @@ func (g *API) suggestions(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -29,14 +29,7 @@ func (g *API) suggestions(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, it := range l.Items {
-		it["status"] = stateOf(it)
-	}
-	if n := l.Counts[stateDeciding]; n > 0 {
-		l.Counts[stateOpen] += n
-		delete(l.Counts, stateDeciding)
-	}
-	return map[string]any{"items": l.Items, "total": l.Total, "counts": l.Counts}, nil
+	return l, nil
 }
 
 // decideSuggestion answers POST /review/suggestions/{id}/decision.
@@ -49,7 +42,7 @@ func (g *API) decideSuggestion(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}

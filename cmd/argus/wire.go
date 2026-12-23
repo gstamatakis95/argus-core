@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/core"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/rest"
 	"github.com/gstamatakis95/argus-core/server"
 )
 
@@ -54,12 +54,12 @@ func serve(ctx context.Context, args []string) error {
 }
 
 // openDomains opens every domain over ARGUS_DATABASE_URL.
-func openDomains(ctx context.Context) (*rest.Domains, error) {
+func openDomains(ctx context.Context) (*core.Domains, error) {
 	u, err := databaseURL()
 	if err != nil {
 		return nil, err
 	}
-	return rest.Open(ctx, rest.Options{URL: u, SettingsTTL: config.Duration("SETTINGS_TTL", 5*time.Second)})
+	return core.Open(ctx, core.Options{URL: u, SettingsTTL: config.Duration("SETTINGS_TTL", 5*time.Second)})
 }
 
 // options are the server options of this process.
@@ -109,7 +109,7 @@ func beside(ctx context.Context, wait time.Duration, serve, work func(ctx contex
 }
 
 // runServer serves the domains and runs their worker beside them. It returns when both have stopped.
-func runServer(ctx context.Context, d *rest.Domains, f *serveFlags) error {
+func runServer(ctx context.Context, d *core.Domains, f *serveFlags) error {
 	o, err := options(f.static)
 	if err != nil {
 		return err

@@ -16,8 +16,8 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
-// WatchPoll is how often Watch looks for new changes.
-var WatchPoll = 500 * time.Millisecond
+// watchPoll is how often Watch looks for new changes.
+var watchPoll = 500 * time.Millisecond
 
 // MergeCandidates scores the pairs of entities that may be the same, best first. Resolution reads no model.
 // models are accepted for the request's shape.
@@ -319,7 +319,7 @@ func (h *Handler) Watch(ctx context.Context, r *connect.Request[knowledgev1.Watc
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-time.After(WatchPoll):
+		case <-time.After(watchPoll):
 		}
 	}
 }

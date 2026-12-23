@@ -16,8 +16,8 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 )
 
-// TimeString writes a timestamp as the store writes times: a day at midnight UTC as the date, else an instant.
-func TimeString(ts *timestamppb.Timestamp) string {
+// timeString writes a timestamp as the store writes times: a day at midnight UTC as the date, else an instant.
+func timeString(ts *timestamppb.Timestamp) string {
 	if ts == nil {
 		return ""
 	}
@@ -28,8 +28,8 @@ func TimeString(ts *timestamppb.Timestamp) string {
 	return bitemporal.Micros(t)
 }
 
-// Timestamp reads a stored time (a date or an instant), nil when empty or unreadable.
-func Timestamp(s string) *timestamppb.Timestamp {
+// timestamp reads a stored time (a date or an instant), nil when empty or unreadable.
+func timestamp(s string) *timestamppb.Timestamp {
 	if s == "" {
 		return nil
 	}
@@ -50,20 +50,20 @@ func Point(tp *commonv1.TimePoint) bitemporal.Point {
 	if tp == nil {
 		return bitemporal.Point{}
 	}
-	return bitemporal.Point{ValidAt: TimeString(tp.GetValidAt()), TxAt: TimeString(tp.GetKnownAt())}
+	return bitemporal.Point{ValidAt: timeString(tp.GetValidAt()), TxAt: timeString(tp.GetKnownAt())}
 }
 
-// VersionOf reads a version message, empty for none.
-func VersionOf(v *registryv1.Version) string {
+// versionOf reads a version message, empty for none.
+func versionOf(v *registryv1.Version) string {
 	if v == nil {
 		return ""
 	}
-	return VersionString([3]int{int(v.GetMajor()), int(v.GetMinor()), int(v.GetPatch())})
+	return versionString([3]int{int(v.GetMajor()), int(v.GetMinor()), int(v.GetPatch())})
 }
 
-// VersionMsg writes a version string as a message.
-func VersionMsg(s string) *registryv1.Version {
-	v, err := ParseVersion(s)
+// versionMsg writes a version string as a message.
+func versionMsg(s string) *registryv1.Version {
+	v, err := parseVersion(s)
 	if err != nil {
 		return nil
 	}
@@ -95,8 +95,8 @@ func toAny(xs []string) []any {
 
 // setValidity sets valid_from and valid_to of an op from a Validity.
 func setValidity(op Op, v *commonv1.Validity) {
-	setStr(op, "valid_from", TimeString(v.GetFrom()))
-	setStr(op, "valid_to", TimeString(v.GetTo()))
+	setStr(op, "valid_from", timeString(v.GetFrom()))
+	setStr(op, "valid_to", timeString(v.GetTo()))
 }
 
 // kindName is the op name of a property kind.
@@ -118,8 +118,8 @@ func cardName(c registryv1.Cardinality) string {
 	return ""
 }
 
-// OpFromProto turns an op message into the op the log stores.
-func OpFromProto(m *registryv1.Op) (Op, error) {
+// opFromProto turns an op message into the op the log stores.
+func opFromProto(m *registryv1.Op) (Op, error) {
 	op, err := structuralOp(m)
 	if err != nil {
 		return nil, err
@@ -265,8 +265,8 @@ func setValidityOp(v *registryv1.SetValidity) Op {
 	return op
 }
 
-// OpToProto turns a logged op back into a message (unknown kinds become a no-op).
-func OpToProto(op Op) *registryv1.Op {
+// opToProto turns a logged op back into a message (unknown kinds become a no-op).
+func opToProto(op Op) *registryv1.Op {
 	m := &registryv1.Op{Effective: str(op, "effective")}
 	if f, ok := toProtoFuncs[Kind(op)]; ok {
 		f(op, m)
@@ -407,7 +407,7 @@ func validityMsg(from, to *string) *commonv1.Validity {
 	if basic.Deref(from) == "" && basic.Deref(to) == "" {
 		return nil
 	}
-	return &commonv1.Validity{From: Timestamp(basic.Deref(from)), To: Timestamp(basic.Deref(to))}
+	return &commonv1.Validity{From: timestamp(basic.Deref(from)), To: timestamp(basic.Deref(to))}
 }
 
 // statusMsg is the status of an element.
@@ -455,8 +455,8 @@ func ontologyReview(id, origin string, tags map[string]ReviewTag) commonv1.Revie
 	return commonv1.ReviewStatus_REVIEW_STATUS_UNREVIEWED
 }
 
-// ClassMsg writes a class.
-func ClassMsg(c *ClassDef, tags map[string]ReviewTag) *registryv1.ClassDef {
+// classMsg writes a class.
+func classMsg(c *ClassDef, tags map[string]ReviewTag) *registryv1.ClassDef {
 	return &registryv1.ClassDef{Id: c.ID, Label: c.Label, Definition: c.Definition, Aliases: c.Aliases,
 		Parent: basic.Deref(c.Parent), Status: statusMsg(c.Status), Origin: originMsg(c.Origin), Locked: c.Locked,
 		DisjointWith: c.DisjointWith, Key: basic.Deref(c.Key), Examples: c.Examples,
@@ -464,8 +464,8 @@ func ClassMsg(c *ClassDef, tags map[string]ReviewTag) *registryv1.ClassDef {
 		Validity:   validityMsg(c.ValidFrom, c.ValidTo), Review: ontologyReview(c.ID, c.Origin, tags)}
 }
 
-// PropertyMsg writes a property.
-func PropertyMsg(p *PropertyDef, tags map[string]ReviewTag) *registryv1.PropertyDef {
+// propertyMsg writes a property.
+func propertyMsg(p *PropertyDef, tags map[string]ReviewTag) *registryv1.PropertyDef {
 	kind := registryv1.PropertyKind_PROPERTY_KIND_OBJECT
 	if p.Kind == "data" {
 		kind = registryv1.PropertyKind_PROPERTY_KIND_DATA

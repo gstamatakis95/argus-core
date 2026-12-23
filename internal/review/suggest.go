@@ -26,11 +26,11 @@ import (
 
 // The kinds of a suggestion: add a fact, correct the object of one, end one, remove one, or look at an answer.
 const (
-	SuggestAdd     = "add"
-	SuggestCorrect = "correct"
-	SuggestEnd     = "end"
-	SuggestRemove  = "remove"
-	SuggestAnswer  = "answer"
+	suggestAdd     = "add"
+	suggestCorrect = "correct"
+	suggestEnd     = "end"
+	suggestRemove  = "remove"
+	suggestAnswer  = "answer"
 )
 
 // How much one agent may leave behind.
@@ -147,7 +147,7 @@ func (r *Review) SuggestFact(ctx context.Context, c FactClaim) (*Received, error
 		return &Received{Status: "already_known", FactID: known, Note: "the graph has this fact. If its dates are " +
 			"wrong, use report_wrong_answer with its id"}, nil
 	}
-	return r.keep(ctx, SuggestAdd, c.Claim, "", pl)
+	return r.keep(ctx, suggestAdd, c.Claim, "", pl)
 }
 
 // ReportWrong keeps an agent's report that a fact or an answer is wrong, for a person to accept or reject.
@@ -171,7 +171,7 @@ func (r *Review) ReportWrong(ctx context.Context, c WrongClaim) (*Received, erro
 		if c.CorrectTo != nil || c.EndedOn != "" {
 			return nil, invalid("correct_to and ended_on need the fact_id of the wrong fact")
 		}
-		return r.keep(ctx, SuggestAnswer, c.Claim, "", pl)
+		return r.keep(ctx, suggestAnswer, c.Claim, "", pl)
 	}
 	a, err := r.graph.Fact(ctx, c.FactID)
 	if err != nil {
@@ -204,15 +204,15 @@ func (v *view) wrongKind(pl map[string]any, a store.Row, c WrongClaim) (string, 
 			return "", invalid("this fact starts on %s, so it cannot end on %s", vf, day)
 		}
 		pl["ended_on"] = day
-		return SuggestEnd, nil
+		return suggestEnd, nil
 	case c.CorrectTo == nil:
-		return SuggestRemove, nil
+		return suggestRemove, nil
 	}
 	p, ok := v.o.Properties[store.Str(a, "property_id")]
 	if !ok {
 		return "", invalid("the property of this fact is gone, so it cannot be corrected")
 	}
-	pl["subject"], pl["property_id"] = v.known(v.resolve(store.Str(a, "subject_id"))), p.ID
+	pl["subject"], pl["property_id"] = v.known(v.Resolve(store.Str(a, "subject_id"))), p.ID
 	pl["negated"] = store.Str(a, "assertion_status") == "negated"
 	if err := v.setObject(pl, p, c.CorrectTo, ""); err != nil {
 		return "", err
@@ -220,7 +220,7 @@ func (v *view) wrongKind(pl map[string]any, a store.Row, c WrongClaim) (string, 
 	if v.sameObject(a, pl) {
 		return "", invalid("the fact says that already")
 	}
-	return SuggestCorrect, nil
+	return suggestCorrect, nil
 }
 
 // suggesting checks that suggestions can be taken now and looks at the graph.
@@ -251,7 +251,7 @@ func (v *view) entityFor(role, name, class string, fits func(class string) bool)
 	if utf8.RuneCountInString(name) > maxName {
 		return nil, invalid("keep the %s under %d characters", role, maxName)
 	}
-	if e := v.resolve(name); e != nil && store.Str(e, "status") == "active" {
+	if e := v.Resolve(name); e != nil && store.Str(e, "status") == "active" {
 		return v.known(e), nil
 	}
 	var cls *registry.ClassDef
@@ -322,7 +322,7 @@ func (v *view) near(name string) []store.Row {
 func (v *view) active(keep func(store.Row) bool) []store.Row {
 	var out []store.Row
 	for _, id := range v.order {
-		if e := v.ents[id]; store.Str(e, "status") == "active" && keep(e) {
+		if e := v.Entities[id]; store.Str(e, "status") == "active" && keep(e) {
 			out = append(out, e)
 		}
 	}
@@ -456,7 +456,7 @@ func objectKey(pl map[string]any) string {
 // sameObject tells whether a fact points to or states what a payload does.
 func (v *view) sameObject(a store.Row, pl map[string]any) bool {
 	if oid := store.Str(a, "object_id"); oid != "" {
-		if e := v.resolve(oid); e != nil {
+		if e := v.Resolve(oid); e != nil {
 			oid = store.Str(e, "id")
 		}
 		return oid == objectKey(pl)
@@ -499,7 +499,7 @@ func (v *view) sameSlot(facts []store.Row, pl map[string]any) []store.Row {
 		if store.Str(a, "property_id") != store.Str(pl, "property_id") {
 			continue
 		}
-		if e := v.resolve(store.Str(a, "subject_id")); e != nil && store.Str(e, "id") == sid {
+		if e := v.Resolve(store.Str(a, "subject_id")); e != nil && store.Str(e, "id") == sid {
 			out = append(out, a)
 		}
 	}
@@ -516,7 +516,7 @@ func claimSignature(kind, factID string, pl map[string]any) string {
 	parts := []string{kind, factID, subject, store.Str(pl, "property_id"), objectKey(pl),
 		fmt.Sprint(store.Bool(pl, "negated")), store.Str(pl, "valid_from"), store.Str(pl, "valid_to"),
 		store.Str(pl, "ended_on")}
-	if kind == SuggestAnswer {
+	if kind == suggestAnswer {
 		parts = append(parts, textutil.NormText(store.Str(pl, "question")))
 	}
 	sum := sha256.Sum256([]byte(strings.Join(parts, "\x1f")))
@@ -566,7 +566,7 @@ func (r *Review) keepOne(ctx context.Context, kind string, c Claim, factID, sig 
 		return nil, err
 	}
 	did := "suggested a fact"
-	if kind != SuggestAdd {
+	if kind != suggestAdd {
 		did = "reported something wrong"
 	}
 	return &Received{Status: "waiting", ID: id, Note: "a person accepts or rejects it. Nothing has changed yet"},

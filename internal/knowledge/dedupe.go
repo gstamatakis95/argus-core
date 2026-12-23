@@ -74,7 +74,7 @@ func edit1(s, t string) bool {
 }
 
 // near tells whether two value keys name the same value.
-func (p NearParams) near(k1, k2 string) bool {
+func (p nearParams) near(k1, k2 string) bool {
 	if k1 == k2 {
 		return true
 	}
@@ -110,7 +110,7 @@ func (k *Knowledge) duplicatesIn(ctx context.Context, w expr.Expr) ([][]store.Ro
 		}
 		by[key] = append(by[key], a)
 	}
-	g, err := Groupers.Build(struct{}{}, kset.Algorithm(ctx, Groupers.Name()), nil)
+	g, err := groupers.Build(struct{}{}, kset.Algorithm(ctx, groupers.Name()), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +123,7 @@ func (k *Knowledge) duplicatesIn(ctx context.Context, w expr.Expr) ([][]store.Ro
 
 // Group folds the facts of one subject, property and status into groups of near duplicates, survivor first. The
 // groups do not depend on the order of the facts, and folding them leaves nothing more to fold.
-func (p NearParams) Group(facts []store.Row) [][]store.Row {
+func (p nearParams) Group(facts []store.Row) [][]store.Row {
 	keys := make(map[string]string, len(facts))
 	for _, a := range facts {
 		keys[store.Str(a, "id")] = valueKey(a)
@@ -141,7 +141,7 @@ func (p NearParams) Group(facts []store.Row) [][]store.Row {
 
 // joined splits facts into sets, joining two sets as long as a value of one is near a value of the other and their
 // periods touch.
-func (p NearParams) joined(facts []store.Row, keys map[string]string) [][]store.Row {
+func (p nearParams) joined(facts []store.Row, keys map[string]string) [][]store.Row {
 	groups := make([][]store.Row, len(facts))
 	for i, a := range facts {
 		groups[i] = []store.Row{a}
@@ -164,7 +164,7 @@ func (p NearParams) joined(facts []store.Row, keys map[string]string) [][]store.
 }
 
 // linked tells whether two sets of facts name a near value and have periods that touch.
-func (p NearParams) linked(g, h []store.Row, keys map[string]string) bool {
+func (p nearParams) linked(g, h []store.Row, keys map[string]string) bool {
 	near := slices.ContainsFunc(g, func(a store.Row) bool {
 		return slices.ContainsFunc(h, func(b store.Row) bool {
 			return p.near(keys[store.Str(a, "id")], keys[store.Str(b, "id")])
@@ -175,7 +175,7 @@ func (p NearParams) linked(g, h []store.Row, keys map[string]string) bool {
 
 // byLock orders a set of duplicates, survivor first. A locked fact is a person's word and is never folded or widened,
 // so it only takes the facts whose period it covers. The others are duplicates among themselves.
-func (p NearParams) byLock(g []store.Row, keys map[string]string) [][]store.Row {
+func (p nearParams) byLock(g []store.Row, keys map[string]string) [][]store.Row {
 	sort.SliceStable(g, func(i, j int) bool { return survivorLess(g[i], g[j]) })
 	locked := 0
 	for locked < len(g) && store.Bool(g[locked], "locked") {
@@ -308,7 +308,7 @@ func (k *Knowledge) fold(ctx context.Context, survivorID string, loserIDs []stri
 	}
 	undo["after"] = foldState(sv)
 	ids := idsOf(losers)
-	seq, err := k.insert(ctx, FactFolds, store.Row{"survivor_id": survivorID, "undo": undo})
+	seq, err := k.insert(ctx, factFolds, store.Row{"survivor_id": survivorID, "undo": undo})
 	if err != nil {
 		return nil, err
 	}

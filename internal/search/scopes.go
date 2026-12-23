@@ -11,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -144,7 +143,7 @@ func (b *Bound) refreshDocuments(ctx context.Context) (int, error) {
 	if b.P.X.Docs.Store == nil {
 		return 0, nil
 	}
-	return b.P.X.Docs.Refresh(store.WithView(ctx, bitemporal.Point{}))
+	return b.P.X.Docs.Refresh(store.Live(ctx))
 }
 
 // Relay runs RelayOnce every interval until ctx ends, errors are logged and tried again on the next round.

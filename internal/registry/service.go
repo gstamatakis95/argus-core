@@ -108,7 +108,7 @@ func (s *Service) tags(ctx context.Context) (map[string]ReviewTag, error) {
 func (s *Service) GetOntology(ctx context.Context, req *connect.Request[registryv1.GetOntologyRequest]) (
 	*connect.Response[registryv1.GetOntologyResponse], error) {
 	m := req.Msg
-	ctx, o, err := s.ontologyAt(ctx, m.GetScope(), m.GetAt(), VersionOf(m.GetVersion()))
+	ctx, o, err := s.ontologyAt(ctx, m.GetScope(), m.GetAt(), versionOf(m.GetVersion()))
 	if err != nil {
 		return nil, err
 	}
@@ -116,16 +116,16 @@ func (s *Service) GetOntology(ctx context.Context, req *connect.Request[registry
 	if err != nil {
 		return nil, rpcErr(err)
 	}
-	out := &registryv1.Ontology{Version: VersionMsg(o.VersionString())}
+	out := &registryv1.Ontology{Version: versionMsg(o.VersionString())}
 	d := o.ToDict()
 	for _, c := range d.Classes {
 		if m.GetIncludeInactive() || c.Status == "accepted" {
-			out.Classes = append(out.Classes, ClassMsg(c, tags))
+			out.Classes = append(out.Classes, classMsg(c, tags))
 		}
 	}
 	for _, p := range d.Properties {
 		if m.GetIncludeInactive() || p.Status == "accepted" {
-			out.Properties = append(out.Properties, PropertyMsg(p, tags))
+			out.Properties = append(out.Properties, propertyMsg(p, tags))
 		}
 	}
 	return connect.NewResponse(&registryv1.GetOntologyResponse{Ontology: out}), nil
@@ -151,9 +151,9 @@ func elementResponse(el Element, resolved string, tags map[string]ReviewTag) *re
 	out := &registryv1.GetElementResponse{ResolvedId: resolved}
 	switch x := el.(type) {
 	case *ClassDef:
-		out.Element = &registryv1.GetElementResponse_ClassDef{ClassDef: ClassMsg(x, tags)}
+		out.Element = &registryv1.GetElementResponse_ClassDef{ClassDef: classMsg(x, tags)}
 	case *PropertyDef:
-		out.Element = &registryv1.GetElementResponse_PropertyDef{PropertyDef: PropertyMsg(x, tags)}
+		out.Element = &registryv1.GetElementResponse_PropertyDef{PropertyDef: propertyMsg(x, tags)}
 	}
 	return out
 }
@@ -286,7 +286,7 @@ func (s *Service) Apply(ctx context.Context, req *connect.Request[registryv1.App
 	}
 	ops := make([]Op, len(m.GetOps()))
 	for i, x := range m.GetOps() {
-		if ops[i], err = OpFromProto(x); err != nil {
+		if ops[i], err = opFromProto(x); err != nil {
 			return nil, rpcErr(err)
 		}
 	}
@@ -295,7 +295,7 @@ func (s *Service) Apply(ctx context.Context, req *connect.Request[registryv1.App
 		if err != nil {
 			return nil, rpcErr(err)
 		}
-		return connect.NewResponse(&registryv1.ApplyResponse{Version: VersionMsg(res.Version),
+		return connect.NewResponse(&registryv1.ApplyResponse{Version: versionMsg(res.Version),
 			Failures: failures(res.Failed)}), nil
 	}
 	res, err := st.Change(ctx, ops, kind, authorID(m.GetAuthor(), kind), m.GetReason())
@@ -308,7 +308,7 @@ func (s *Service) Apply(ctx context.Context, req *connect.Request[registryv1.App
 // applyResponse writes the outcome of a change set.
 func (s *Service) applyResponse(ctx context.Context, st *Store, res *Result) (
 	*connect.Response[registryv1.ApplyResponse], error) {
-	out := &registryv1.ApplyResponse{Version: VersionMsg(res.Version), Failures: failures(res.Failed)}
+	out := &registryv1.ApplyResponse{Version: versionMsg(res.Version), Failures: failures(res.Failed)}
 	if res.ChangesetID != "" {
 		row, err := st.St.Get(ctx, ChangeSets, res.ChangesetID)
 		if err != nil {
@@ -336,13 +336,13 @@ func (s *Service) changeSetMsg(ctx context.Context, st *Store, r store.Row) (*re
 	case "seed":
 		kind = commonv1.AuthorKind_AUTHOR_KIND_SEED
 	}
-	out := &registryv1.ChangeSet{Id: store.Str(r, "id"), Version: VersionMsg(store.Str(r, "version_after")),
+	out := &registryv1.ChangeSet{Id: store.Str(r, "id"), Version: versionMsg(store.Str(r, "version_after")),
 		Author: &commonv1.Author{Kind: kind, Id: store.Str(r, "author")}, Reason: store.Str(r, "rationale"),
 		CreatedAt: store.Str(r, "created_at"), Undone: store.Str(r, "status") == "reverted",
 		Status: store.Str(r, "status"), Kind: store.Str(r, "kind"),
-		BaseVersion: VersionMsg(store.Str(r, "base_version"))}
+		BaseVersion: versionMsg(store.Str(r, "base_version"))}
 	for _, op := range ops {
-		out.Ops = append(out.Ops, OpToProto(op))
+		out.Ops = append(out.Ops, opToProto(op))
 	}
 	return out, nil
 }
@@ -434,11 +434,11 @@ func (s *Service) Diff(ctx context.Context, req *connect.Request[registryv1.Diff
 	if err != nil {
 		return nil, err
 	}
-	a, err := st.Ontology(ctx, VersionOf(m.GetFrom()))
+	a, err := st.Ontology(ctx, versionOf(m.GetFrom()))
 	if err != nil {
 		return nil, rpcErr(err)
 	}
-	b, err := st.Ontology(ctx, VersionOf(m.GetTo()))
+	b, err := st.Ontology(ctx, versionOf(m.GetTo()))
 	if err != nil {
 		return nil, rpcErr(err)
 	}
@@ -491,7 +491,7 @@ func (s *Service) Validate(ctx context.Context, req *connect.Request[registryv1.
 		return nil, rpcErr(err)
 	}
 	out := &registryv1.ValidateResponse{Conforms: v.Total == 0, Counts: map[string]int32{},
-		Version: VersionMsg(v.Version)}
+		Version: versionMsg(v.Version)}
 	for k, n := range v.Counts {
 		out.Counts[k] = int32(n)
 	}
@@ -506,7 +506,7 @@ func (s *Service) Validate(ctx context.Context, req *connect.Request[registryv1.
 func (s *Service) Export(ctx context.Context, req *connect.Request[registryv1.ExportRequest]) (
 	*connect.Response[registryv1.ExportResponse], error) {
 	m := req.Msg
-	ctx, o, err := s.ontologyAt(ctx, m.GetScope(), m.GetAt(), VersionOf(m.GetVersion()))
+	ctx, o, err := s.ontologyAt(ctx, m.GetScope(), m.GetAt(), versionOf(m.GetVersion()))
 	if err != nil {
 		return nil, err
 	}

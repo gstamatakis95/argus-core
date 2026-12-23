@@ -2,7 +2,7 @@
 // is one follower per scope at a time. When it fails, for example because the queue does not answer, it tries again
 // later. The matches are saved, so nothing gets lost, and nothing runs while nothing happens.
 
-package rest
+package core
 
 import (
 	"context"

@@ -10,6 +10,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
@@ -23,7 +24,7 @@ func (g *API) uploadRoutes() {
 
 // upload answers POST /ui/uploads: the body is the file. Reading goes on in the background.
 func (g *API) upload(c *call) (any, error) {
-	in, err := g.D.G(c.ctx)
+	in, err := g.d.IngestIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +46,7 @@ func (g *API) upload(c *call) (any, error) {
 	case err != nil:
 		return nil, err
 	}
-	views, err := g.D.UploadViews(c.ctx, []ingest.UploadView{v})
+	views, err := g.d.UploadViews(c.ctx, []ingest.UploadView{v})
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +59,7 @@ func (g *API) uploads(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	in, err := g.D.G(c.ctx)
+	in, err := g.d.IngestIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +73,7 @@ func (g *API) uploads(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	views, err := g.D.UploadViews(c.ctx, l.Items)
+	views, err := g.d.UploadViews(c.ctx, l.Items)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +82,7 @@ func (g *API) uploads(c *call) (any, error) {
 
 // oneUpload answers GET /ui/uploads/{id}.
 func (g *API) oneUpload(c *call) (any, error) {
-	in, err := g.D.G(c.ctx)
+	in, err := g.d.IngestIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +93,7 @@ func (g *API) oneUpload(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	views, err := g.D.UploadViews(c.ctx, []ingest.UploadView{v})
+	views, err := g.d.UploadViews(c.ctx, []ingest.UploadView{v})
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +102,7 @@ func (g *API) oneUpload(c *call) (any, error) {
 
 // alertCount answers GET /ui/team/alerts/count: the actor's open and unread alerts, after a scan for new changes.
 func (g *API) alertCount(c *call) (any, error) {
-	a, err := g.D.Alerts.For(c.ctx, scoped(c.ctx))
+	a, err := g.d.Alerts.For(c.ctx, scope.Of(c.ctx))
 	if err != nil {
 		return nil, err
 	}

@@ -26,8 +26,8 @@ const (
 	lockOps = "oplog"
 )
 
-// Snapshots holds folded copies of the ontology. It is derived from the log.
-var Snapshots = &store.Table{Name: "ontology_snapshots", Key: "seq", Unversioned: true, Columns: store.Cols(
+// snapshots holds folded copies of the ontology. It is derived from the log.
+var snapshots = &store.Table{Name: "ontology_snapshots", Key: "seq", Unversioned: true, Columns: store.Cols(
 	"seq", store.Integer, "format", store.Integer, "version", store.Text, "stamp", store.Text, "anchor", store.Boolean,
 	"since", store.Integer, "holds_from", store.Text, "holds_to", store.Text,
 	"body", store.Text)}
@@ -324,11 +324,11 @@ func (s *Store) keepReplayed(ctx context.Context, st *state, rows []store.Row) {
 		if err != nil {
 			return err
 		}
-		if _, err := s.St.Delete(ctx, Snapshots, expr.And(expr.Eq("seq", st.seq),
+		if _, err := s.St.Delete(ctx, snapshots, expr.And(expr.Eq("seq", st.seq),
 			expr.Le("format", snapshotFormat))); err != nil {
 			return err
 		}
-		return s.St.InsertMany(ctx, Snapshots, []store.Row{row})
+		return s.St.InsertMany(ctx, snapshots, []store.Row{row})
 	})
 	if err != nil && !errors.Is(err, db.ErrDuplicate) && ctx.Err() == nil {
 		slog.WarnContext(ctx, "the ontology copy of a read was not stored", "scope", s.St.Scope().Key(), "error", err)
@@ -359,7 +359,7 @@ func (s *Store) stored(ctx context.Context, limit int64, day string) (*state, er
 
 // newestCopy finds the copy for stored by its columns, then reads its body.
 func (s *Store) newestCopy(ctx context.Context, limit int64, day string) (*state, error) {
-	metas, err := s.St.Rows(ctx, Snapshots, store.Query{Where: expr.And(expr.Le("seq", limit),
+	metas, err := s.St.Rows(ctx, snapshots, store.Query{Where: expr.And(expr.Le("seq", limit),
 		expr.Eq("format", snapshotFormat)), Order: []expr.Order{expr.Desc("seq")},
 		Cols: []string{"seq", "version", "stamp", "holds_from", "holds_to"}})
 	if err != nil {
@@ -371,7 +371,7 @@ func (s *Store) newestCopy(ctx context.Context, limit int64, day string) (*state
 		if !st.holds(day) {
 			continue
 		}
-		rows, err := s.St.Rows(ctx, Snapshots, store.Query{Where: expr.And(expr.Eq("seq", st.seq),
+		rows, err := s.St.Rows(ctx, snapshots, store.Query{Where: expr.And(expr.Eq("seq", st.seq),
 			expr.Eq("format", snapshotFormat), expr.Eq("stamp", st.stamp), expr.Eq("holds_from", st.from),
 			expr.Eq("holds_to", st.to)), Cols: []string{"body"}})
 		if err != nil {
@@ -402,7 +402,7 @@ func readBody(text, version string, seq int64) (*Ontology, error) {
 		o.setProperty(p)
 	}
 	var err error
-	o.Version, err = ParseVersion(version)
+	o.Version, err = parseVersion(version)
 	o.Seq = seq
 	return o, err
 }
@@ -420,17 +420,17 @@ func (s *Store) writeSnapshot(ctx context.Context, ops int) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.St.Delete(ctx, Snapshots, expr.Or(expr.Eq("anchor", false), expr.Ge("seq", st.seq),
+	if _, err := s.St.Delete(ctx, snapshots, expr.Or(expr.Eq("anchor", false), expr.Ge("seq", st.seq),
 		expr.Lt("format", snapshotFormat))); err != nil {
 		return err
 	}
-	return s.St.InsertMany(ctx, Snapshots, []store.Row{row})
+	return s.St.InsertMany(ctx, snapshots, []store.Row{row})
 }
 
 // copyOf makes the row of a state. It is an anchor when enough ops passed since the last one. opsAfter counts the ops
 // after the copy before it.
 func (s *Store) copyOf(ctx context.Context, st *state, opsAfter func(seq int64) int) (store.Row, error) {
-	prev, err := s.St.Rows(ctx, Snapshots, store.Query{Where: expr.And(expr.Lt("seq", st.seq),
+	prev, err := s.St.Rows(ctx, snapshots, store.Query{Where: expr.And(expr.Lt("seq", st.seq),
 		expr.Eq("format", snapshotFormat)), Order: []expr.Order{expr.Desc("seq")}, Limit: 1,
 		Cols: []string{"seq", "anchor", "since"}})
 	if err != nil {

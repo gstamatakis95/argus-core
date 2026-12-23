@@ -41,7 +41,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	o := demo(t, "saas_support")
-	al := &Aligner{St: st, Onto: StaticOntology{O: o}}
+	al := &Aligner{St: st, Onto: staticOntology{O: o}}
 	return &fixture{t: t, ctx: ctx, o: o, al: al, svc: NewService(al)}
 }
 
@@ -357,10 +357,10 @@ func TestDecisionsHaveHistory(t *testing.T) {
 
 // TestEmbedderSetting checks that a named sentence embedder is refused and auto falls back to the lexical one.
 func TestEmbedderSetting(t *testing.T) {
-	if e, err := NewEmbedder("auto"); err != nil || e.Name != "none" {
+	if e, err := newEmbedder("auto"); err != nil || e.Name != "none" {
 		t.Errorf("auto: %v %v", e, err)
 	}
-	if _, err := NewEmbedder("m2v:minishlab/potion-base-8M"); err == nil {
+	if _, err := newEmbedder("m2v:minishlab/potion-base-8M"); err == nil {
 		t.Error("a model2vec embedder loaded")
 	}
 }

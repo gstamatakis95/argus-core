@@ -41,9 +41,9 @@ func Migrations() fs.FS {
 	return sub
 }
 
-// Alignments is the table of candidates and decisions. A term has one row in a slot. Postgres also holds a slot to one
+// alignments is the table of candidates and decisions. A term has one row in a slot. Postgres also holds a slot to one
 // accepted term, elsewhere the locks of Decide do.
-var Alignments = &store.Table{Name: "alignments", Columns: store.Cols(
+var alignments = &store.Table{Name: "alignments", Columns: store.Cols(
 	"id", store.Text, "element_id", store.Text, "element_kind", store.Text, "vocab", store.Text, "term", store.Text,
 	"relation", store.Text, "confidence", store.Real, "signals", store.JSON, "status", store.Text,
 	"origin", store.Text, "decided_by", store.Text, "decided_at", store.Stamp, "note", store.Text,
@@ -51,14 +51,14 @@ var Alignments = &store.Table{Name: "alignments", Columns: store.Cols(
 
 // Tables lists the tables to open a kit store with.
 func Tables() []*store.Table {
-	return []*store.Table{Alignments}
+	return []*store.Table{alignments}
 }
 
 // Schema is the align domain's Postgres schema.
 const Schema = "align"
 
-// NoTerm is the term of a no_match row: a person said this vocabulary has nothing for the element.
-const NoTerm = "-"
+// noTerm is the term of a no_match row: a person said this vocabulary has nothing for the element.
+const noTerm = "-"
 
 // relationHelp says what each relation means.
 var relationHelp = map[string]string{"exactMatch": "the same thing", "closeMatch": "nearly the same thing",
@@ -93,13 +93,13 @@ func (r RegistryOntologies) Ontology(ctx context.Context) (*registry.Ontology, e
 	return registry.NewStore(st).Ontology(ctx, "")
 }
 
-// StaticOntology serves one fixed ontology (tests, and a process with no registry).
-type StaticOntology struct {
+// staticOntology serves one fixed ontology (tests, and a process with no registry).
+type staticOntology struct {
 	O *registry.Ontology
 }
 
 // Ontology returns the fixed ontology.
-func (s StaticOntology) Ontology(context.Context) (*registry.Ontology, error) {
+func (s staticOntology) Ontology(context.Context) (*registry.Ontology, error) {
 	return s.O, nil
 }
 
@@ -151,7 +151,7 @@ type State struct {
 
 // decidedTerms returns, per (element, vocabulary), the terms people decided on.
 func (a *Aligner) decidedTerms(ctx context.Context) (map[[2]string]map[string]bool, error) {
-	rows, err := a.St.Rows(ctx, Alignments, store.Query{Where: expr.Ne("status", "suggested")})
+	rows, err := a.St.Rows(ctx, alignments, store.Query{Where: expr.Ne("status", "suggested")})
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +167,7 @@ func (a *Aligner) decidedTerms(ctx context.Context) (map[[2]string]map[string]bo
 }
 
 // suggestionRow is the row of one candidate the matcher put up.
-func suggestionRow(eid, kind, vid string, c *Candidate) store.Row {
+func suggestionRow(eid, kind, vid string, c *candidate) store.Row {
 	sig := map[string]any{}
 	for _, k := range c.Signals.Keys {
 		sig[k] = basic.Round(c.Signals.Vals[k], 3)
@@ -193,7 +193,7 @@ func (a *Aligner) Refresh(ctx context.Context, by string) (*State, error) {
 	if err != nil {
 		return nil, &ValueError{Msg: err.Error()}
 	}
-	res := NewMatcher(o, ix, nil, 5).Run()
+	res := newMatcher(o, ix, nil, 5).Run()
 	var rows []store.Row
 	ids := make([]string, 0, len(res))
 	for _, el := range elements(o) {
@@ -244,10 +244,10 @@ func (a *Aligner) suggest(ctx context.Context, rows []store.Row) ([]store.Row, e
 			fresh = append(fresh, r)
 		}
 	}
-	if _, err := a.St.Delete(ctx, Alignments, expr.Eq("status", "suggested")); err != nil {
+	if _, err := a.St.Delete(ctx, alignments, expr.Eq("status", "suggested")); err != nil {
 		return nil, err
 	}
-	return fresh, a.St.InsertMany(ctx, Alignments, fresh)
+	return fresh, a.St.InsertMany(ctx, alignments, fresh)
 }
 
 // toAny turns a value into plain JSON values.
@@ -409,7 +409,7 @@ func buildSlot(reg *Registry, rows []store.Row) *Slot {
 		s.State = "accepted"
 	case none != nil:
 		s.State = "no_match"
-	case len(cands) > 0 && cands[0].Confidence >= SuggestAt:
+	case len(cands) > 0 && cands[0].Confidence >= suggestAt:
 		s.State = "suggested"
 	case len(cands) > 0:
 		s.State = "weak"
@@ -431,7 +431,7 @@ func buildSlot(reg *Registry, rows []store.Row) *Slot {
 
 // slots builds every slot of every active element.
 func (a *Aligner) slots(ctx context.Context, o *registry.Ontology, reg *Registry) (map[string]*Slots, error) {
-	rows, err := a.St.Rows(ctx, Alignments, store.Query{Order: []expr.Order{expr.Asc("created_at"),
+	rows, err := a.St.Rows(ctx, alignments, store.Query{Order: []expr.Order{expr.Asc("created_at"),
 		expr.Asc("id")}})
 	if err != nil {
 		return nil, err
@@ -454,8 +454,8 @@ func (a *Aligner) slots(ctx context.Context, o *registry.Ontology, reg *Registry
 	return out, nil
 }
 
-// Ref names a class (or, for a data property's range, a datatype with no id).
-type Ref struct {
+// ref names a class (or, for a data property's range, a datatype with no id).
+type ref struct {
 	ID    *string `json:"id"`
 	Label string  `json:"label"`
 }
@@ -473,18 +473,18 @@ type ElementView struct {
 	Unmatched  bool     `json:"unmatched"`
 }
 
-// ClassView is a class on the screen.
-type ClassView struct {
+// classView is a class on the screen.
+type classView struct {
 	ElementView
-	Parent *Ref `json:"parent"`
+	Parent *ref `json:"parent"`
 	Depth  int  `json:"depth"`
 }
 
-// PropertyView is a property on the screen.
-type PropertyView struct {
+// propertyView is a property on the screen.
+type propertyView struct {
 	ElementView
-	Domain *Ref   `json:"domain"`
-	Range  *Ref   `json:"range"`
+	Domain *ref   `json:"domain"`
+	Range  *ref   `json:"range"`
 	PKind  string `json:"pkind"`
 }
 
@@ -506,12 +506,12 @@ type View struct {
 }
 
 // refOf names a class of the ontology, nil when it is not one.
-func refOf(o *registry.Ontology, id string) *Ref {
+func refOf(o *registry.Ontology, id string) *ref {
 	c, ok := o.Classes[id]
 	if !ok || id == "" {
 		return nil
 	}
-	return &Ref{ID: &c.ID, Label: c.Label}
+	return &ref{ID: &c.ID, Label: c.Label}
 }
 
 // aliasesOf drops the inverse names (written ~name).
@@ -529,17 +529,17 @@ func aliasesOf(as []string) []string {
 func elementView(o *registry.Ontology, el registry.Element, tags map[string]registry.ReviewTag, slots *Slots,
 	known map[string]bool) any {
 	if c, ok := el.(*registry.ClassDef); ok {
-		return ClassView{ElementView: ElementView{ID: c.ID, Kind: "class", Label: c.Label,
+		return classView{ElementView: ElementView{ID: c.ID, Kind: "class", Label: c.Label,
 			Definition: definitionOf(c.Definition), Aliases: aliasesOf(c.Aliases), Locked: c.Locked,
 			Review: registry.TagOf(c.ID, c.Origin, c.Status, tags), Slots: slots, Unmatched: !known[c.ID]},
 			Parent: refOf(o, basic.Deref(c.Parent)), Depth: o.Depth(c.ID)}
 	}
 	p := el.(*registry.PropertyDef)
-	rng := &Ref{Label: p.Range}
+	rng := &ref{Label: p.Range}
 	if r := refOf(o, p.Range); p.Kind == "object" && r != nil {
 		rng = r
 	}
-	return PropertyView{ElementView: ElementView{ID: p.ID, Kind: "property", Label: p.Label,
+	return propertyView{ElementView: ElementView{ID: p.ID, Kind: "property", Label: p.Label,
 		Definition: definitionOf(p.Definition), Aliases: aliasesOf(p.Aliases), Locked: p.Locked,
 		Review: registry.TagOf(p.ID, p.Origin, p.Status, tags), Slots: slots, Unmatched: !known[p.ID]},
 		Domain: refOf(o, p.Domain), Range: rng, PKind: p.Kind}
@@ -580,7 +580,7 @@ func (a *Aligner) View(ctx context.Context) (*View, error) {
 		known = basic.SetOf(st.Elements)
 		st.Elements = nil
 	}
-	v := &View{Elements: []any{}, Counts: map[string]map[string]int{}, State: st, SuggestAt: SuggestAt}
+	v := &View{Elements: []any{}, Counts: map[string]map[string]int{}, State: st, SuggestAt: suggestAt}
 	for _, voc := range reg.List() {
 		v.Vocabularies = append(v.Vocabularies, voc.Meta())
 		v.Counts[voc.ID] = map[string]int{}
@@ -595,7 +595,7 @@ func (a *Aligner) View(ctx context.Context) (*View, error) {
 			v.Counts[vid][slots[id].ByID[vid].State]++
 		}
 	}
-	for _, r := range Relations {
+	for _, r := range relations {
 		v.Relations = append(v.Relations, RelationView{ID: r, Help: relationHelp[r]})
 	}
 	return v, nil

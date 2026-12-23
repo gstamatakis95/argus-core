@@ -36,7 +36,7 @@ func protoAnswer(m proto.Message) (any, error) {
 
 // getSettings answers GET /ui/settings.
 func (g *API) getSettings(c *call) (any, error) {
-	r, err := g.D.Settings.Get(c.ctx, connect.NewRequest(&settingsv1.GetRequest{}))
+	r, err := g.d.Settings.Get(c.ctx, connect.NewRequest(&settingsv1.GetRequest{}))
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +58,7 @@ func (g *API) putSettings(c *call) (any, error) {
 			return nil, status(http.StatusBadRequest, "settings: %v", err)
 		}
 	}
-	r, err := g.D.Settings.Put(c.ctx, connect.NewRequest(&settingsv1.PutRequest{Settings: st, Merge: in.Merge,
+	r, err := g.d.Settings.Put(c.ctx, connect.NewRequest(&settingsv1.PutRequest{Settings: st, Merge: in.Merge,
 		Author: &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_HUMAN, Id: c.actor()}}))
 	if err != nil {
 		return nil, err
@@ -68,7 +68,7 @@ func (g *API) putSettings(c *call) (any, error) {
 
 // effectiveSettings answers GET /ui/settings/effective with the request's overrides on top.
 func (g *API) effectiveSettings(c *call) (any, error) {
-	r, err := g.D.Settings.Effective(c.ctx, connect.NewRequest(&settingsv1.EffectiveRequest{
+	r, err := g.d.Settings.Effective(c.ctx, connect.NewRequest(&settingsv1.EffectiveRequest{
 		Overrides: kset.OverridesOf(c.ctx)}))
 	if err != nil {
 		return nil, err
@@ -82,7 +82,7 @@ func (g *API) settingsHistory(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	r, err := g.D.Settings.History(c.ctx, connect.NewRequest(&settingsv1.HistoryRequest{Limit: int32(n)}))
+	r, err := g.d.Settings.History(c.ctx, connect.NewRequest(&settingsv1.HistoryRequest{Limit: int32(n)}))
 	if err != nil {
 		return nil, err
 	}

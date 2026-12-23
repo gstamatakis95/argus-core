@@ -6,6 +6,7 @@ package rest
 import (
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 )
@@ -27,7 +28,7 @@ func (g *API) alertList(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	a, err := g.D.Alerts.For(c.ctx, scoped(c.ctx))
+	a, err := g.d.Alerts.For(c.ctx, scope.Of(c.ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +60,7 @@ func (g *API) alertList(c *call) (any, error) {
 
 // watching answers GET /ui/team/alerts/watching.
 func (g *API) watching(c *call) (any, error) {
-	a, err := g.D.Alerts.For(c.ctx, scoped(c.ctx))
+	a, err := g.d.Alerts.For(c.ctx, scope.Of(c.ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +85,7 @@ func (g *API) watching(c *call) (any, error) {
 
 // merges answers GET /resolution/merges: the latest merges, with both names.
 func (g *API) merges(c *call) (any, error) {
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -140,13 +141,16 @@ func (g *API) contradictions(c *call) (any, error) {
 		if mine != nil && !mine[store.Str(l, "b_id")] {
 			continue
 		}
-		d, err := w.describeItem("contradiction", map[string]any{"pair": []any{l["a_id"], l["b_id"]},
-			"reason": l["reason"], "detail": l["detail"], "valid_to": l["ended_at"]})
+		newer, err := w.contradictionSide(store.Str(l, "a_id"))
+		if err != nil {
+			return nil, err
+		}
+		older, err := w.contradictionSide(store.Str(l, "b_id"))
 		if err != nil {
 			return nil, err
 		}
 		v := withScope(c.ctx, l)
-		v["newer"], v["older"] = d["newer"], d["older"]
+		v["newer"], v["older"] = newer, older
 		out = append(out, v)
 	}
 	return out, nil
@@ -154,7 +158,7 @@ func (g *API) contradictions(c *call) (any, error) {
 
 // entitySummary answers GET /entities/{id}/summary.
 func (g *API) entitySummary(c *call) (any, error) {
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}

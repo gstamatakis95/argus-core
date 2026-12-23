@@ -31,8 +31,8 @@ const (
 // much.
 var ErrInvalid = errors.New("invalid query")
 
-// ErrNotRead is the answer to anything but SELECT and ASK.
-var ErrNotRead = fmt.Errorf("%w: only SELECT and ASK queries are allowed", ErrInvalid)
+// errNotRead is the answer to anything but SELECT and ASK.
+var errNotRead = fmt.Errorf("%w: only SELECT and ASK queries are allowed", ErrInvalid)
 
 // Message is what a person is told about an error: without the marker, cut to n characters.
 func Message(err error, n int) string {
@@ -121,12 +121,12 @@ func parse(text string) (*engine.ParsedQuery, error) {
 	q, err := engine.Parse(text)
 	if err != nil {
 		if _, bad := engine.ParseUpdate(text); bad == nil {
-			return nil, ErrNotRead
+			return nil, errNotRead
 		}
 		return nil, fmt.Errorf("%w: %s", ErrInvalid, err.Error())
 	}
 	if q.Type != "SELECT" && q.Type != "ASK" {
-		return nil, ErrNotRead
+		return nil, errNotRead
 	}
 	if len(q.DatasetClause) > 0 {
 		return nil, fmt.Errorf("%w: FROM is not allowed, a query reads the knowledge base", ErrInvalid)

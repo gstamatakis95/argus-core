@@ -91,12 +91,13 @@ func jsonSafe(m map[string]any) map[string]any {
 	return out
 }
 
-// prefsOf is a preferences map as a message.
-func prefsOf(p map[string]any) *alertsv1.Prefs {
-	if p == nil {
-		return nil
-	}
-	sd, _ := p["soon_days"].(int)
-	return &alertsv1.Prefs{Reviewed: p["reviewed"] == true, Assigned: p["assigned"] == true,
-		Owned: p["owned"] == true, SoonDays: int32(sd)}
+// prefsOf is a person's preferences as a message.
+func prefsOf(p Preferences) *alertsv1.Prefs {
+	return &alertsv1.Prefs{Reviewed: p.Reviewed, Assigned: p.Assigned, Owned: p.Owned, SoonDays: int32(p.SoonDays)}
+}
+
+// strOf reads a text of a map.
+func strOf(m map[string]any, k string) string {
+	s, _ := m[k].(string)
+	return s
 }

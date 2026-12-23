@@ -20,14 +20,6 @@ type Reader struct {
 	Store documents.Store
 }
 
-// scopeOf is the context's scope, else the default.
-func scopeOf(ctx context.Context) scope.Scope {
-	if s, ok := scope.From(ctx); ok {
-		return s
-	}
-	return scope.Default
-}
-
 // at is the time the context looks at.
 func at(ctx context.Context) documents.At {
 	if p := store.ViewOf(ctx); p != nil {
@@ -38,7 +30,7 @@ func at(ctx context.Context) documents.At {
 
 // Get reads one document with its body and segments, documents.ErrNotFound when there is none to read.
 func (r Reader) Get(ctx context.Context, id string) (*documents.Document, error) {
-	d, err := r.Store.Get(ctx, scopeOf(ctx), id, at(ctx))
+	d, err := r.Store.Get(ctx, scope.Of(ctx), id, at(ctx))
 	if err == nil && len(d.Readers) > 0 {
 		return nil, fmt.Errorf("%w: %s is not open to everyone in the namespace", documents.ErrNotFound, id)
 	}
@@ -48,7 +40,7 @@ func (r Reader) Get(ctx context.Context, id string) (*documents.Document, error)
 // List reads documents without their segments.
 func (r Reader) List(ctx context.Context, q documents.Query) ([]documents.Document, error) {
 	q.At = at(ctx)
-	got, err := r.Store.List(ctx, scopeOf(ctx), q)
+	got, err := r.Store.List(ctx, scope.Of(ctx), q)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +80,7 @@ func (r Reader) Count(ctx context.Context, q documents.Query) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	key := walled{r.Store, scopeOf(ctx)}
+	key := walled{r.Store, scope.Of(ctx)}
 	w, ok := walls.Load(key)
 	if !ok || w.(wall).version != version {
 		all, err := r.Store.List(ctx, key.scope, documents.Query{})
@@ -120,7 +112,7 @@ func (r Reader) Passages(ctx context.Context, docIDs []string, segments bool) ([
 	for _, d := range open {
 		ids[d.ID] = true
 	}
-	got, err := r.Store.Passages(ctx, scopeOf(ctx), documents.PassageQuery{DocIDs: docIDs, Segments: segments,
+	got, err := r.Store.Passages(ctx, scope.Of(ctx), documents.PassageQuery{DocIDs: docIDs, Segments: segments,
 		At: at(ctx)})
 	if err != nil {
 		return nil, err
@@ -143,24 +135,24 @@ func (r Reader) Documents(ctx context.Context, ids []string) (map[string]documen
 
 // Version changes whenever any document of the scope does.
 func (r Reader) Version(ctx context.Context) (string, error) {
-	return r.Store.Version(ctx, scopeOf(ctx))
+	return r.Store.Version(ctx, scope.Of(ctx))
 }
 
 // Changes lists what happened to the documents after a cursor.
 func (r Reader) Changes(ctx context.Context, after string, limit int) ([]documents.Change, error) {
-	return r.Store.Changes(ctx, scopeOf(ctx), after, limit)
+	return r.Store.Changes(ctx, scope.Of(ctx), after, limit)
 }
 
 // Compare lists what happened since documents were seen, for a store without a feed.
 func (r Reader) Compare(ctx context.Context, seen map[string]documents.Seen) ([]documents.Change, error) {
-	return documents.Compare(ctx, r.Store, scopeOf(ctx), seen)
+	return documents.Compare(ctx, r.Store, scope.Of(ctx), seen)
 }
 
 // Search ranks passages, or whole documents, for a text. A store that does not rank is put behind a finder when the
 // process is wired (internal/kit/docsearch).
 func (r Reader) Search(ctx context.Context, q documents.SearchQuery) ([]documents.Hit, error) {
 	q.At = at(ctx)
-	got, err := r.Store.Search(ctx, scopeOf(ctx), q)
+	got, err := r.Store.Search(ctx, scope.Of(ctx), q)
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +169,7 @@ func (r Reader) Search(ctx context.Context, q documents.SearchQuery) ([]document
 // looks after its index itself.
 func (r Reader) Refresh(ctx context.Context) (int, error) {
 	if x, ok := r.Store.(documents.Indexed); ok {
-		return x.Refresh(ctx, scopeOf(ctx))
+		return x.Refresh(ctx, scope.Of(ctx))
 	}
 	return 0, nil
 }
@@ -185,7 +177,7 @@ func (r Reader) Refresh(ctx context.Context) (int, error) {
 // Indexed counts what the store's search index holds by kind, nil when the store does not say.
 func (r Reader) Indexed(ctx context.Context) (map[string]int, error) {
 	if x, ok := r.Store.(documents.Indexed); ok {
-		return x.Counts(ctx, scopeOf(ctx))
+		return x.Counts(ctx, scope.Of(ctx))
 	}
 	return nil, nil
 }
@@ -193,7 +185,7 @@ func (r Reader) Indexed(ctx context.Context) (map[string]int, error) {
 // Reindex builds the store's search index again, for a store that lets others do so.
 func (r Reader) Reindex(ctx context.Context) (map[string]int, error) {
 	if x, ok := r.Store.(documents.Indexed); ok {
-		return x.Reindex(ctx, scopeOf(ctx))
+		return x.Reindex(ctx, scope.Of(ctx))
 	}
 	return nil, nil
 }

@@ -22,8 +22,8 @@ const (
 	anyTerm      = reasonerv1.TermKind_TERM_KIND_UNSPECIFIED
 )
 
-// ErrName marks a name that is missing or means several things.
-var ErrName = errors.New("name")
+// errName marks a name that is missing or means several things.
+var errName = errors.New("name")
 
 // names knows every term of one view: its kind, its label and what else it is called.
 type names struct {
@@ -81,7 +81,7 @@ func (n *names) find(k reasonerv1.TermKind, name string) (string, error) {
 	}
 	ids := n.called[k][spoken(name)]
 	if len(ids) > 1 && ids[0] != engine.PartOf && ids[0] != engine.HasPart {
-		return "", fmt.Errorf("%w: %q means %s, use the id", ErrName, name, strings.Join(ids, " or "))
+		return "", fmt.Errorf("%w: %q means %s, use the id", errName, name, strings.Join(ids, " or "))
 	}
 	if len(ids) == 0 {
 		return "", nil
@@ -208,9 +208,9 @@ func (v *visitor) name(k reasonerv1.TermKind, name *string) {
 	switch {
 	case v.err != nil:
 	case *name == "":
-		v.err = fmt.Errorf("%w: one is missing", ErrName)
+		v.err = fmt.Errorf("%w: one is missing", errName)
 	case strings.HasPrefix(*name, "_:") || strings.HasPrefix(*name, "{"):
-		v.err = fmt.Errorf("%w: %q starts with a reserved character", ErrName, *name)
+		v.err = fmt.Errorf("%w: %q starts with a reserved character", errName, *name)
 	default:
 		v.err = v.f(k, name)
 	}

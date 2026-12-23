@@ -1,0 +1,73 @@
+// Core's own jobs, and the worker that runs them.
+
+package core
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"maps"
+	"slices"
+	"strconv"
+
+	"github.com/gstamatakis95/argus-core/internal/answertests"
+	"github.com/gstamatakis95/argus-core/internal/extraction"
+	"github.com/gstamatakis95/argus-core/internal/ingest"
+	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/internal/namespaces"
+	"github.com/gstamatakis95/argus-core/internal/rules"
+)
+
+// JobHandlers are the handlers of core's own jobs by kind: reading a dropped file into the document store,
+// learning from a document, copying a namespace, asking a question of an answer test, and running a rule.
+func (d *Domains) JobHandlers() map[string]jobs.Handler {
+	return map[string]jobs.Handler{ingest.JobKind: d.ReadUpload, extraction.JobKind: d.learn,
+		namespaces.JobKind: d.Namespaces.Copy, answertests.JobKind: d.testQuestion, rules.JobKind: d.Rules.Handle}
+}
+
+// Worker runs core's own jobs until ctx ends, and follows the document store when it is not core's own.
+func (d *Domains) Worker(ctx context.Context) error {
+	if d.Docs.Store.Name() != ingest.StoreName {
+		go d.followOther(ctx)
+	}
+	if err := d.ResumeRules(ctx); err != nil {
+		slog.WarnContext(ctx, "going on with rules", "error", err)
+	}
+	w := &jobs.Worker{Store: d.Jobs, Kinds: slices.Sorted(maps.Keys(d.JobHandlers())), Handler: d.Run}
+	return w.Run(ctx)
+}
+
+// Run is the handler of core's own jobs.
+func (d *Domains) Run(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
+	h, ok := d.JobHandlers()[j.Kind]
+	if !ok {
+		return nil, jobs.Fatal(fmt.Errorf("no handler for jobs of kind %s", j.Kind))
+	}
+	return h(ctx, j)
+}
+
+// learn is the handler of extraction.learn jobs.
+func (d *Domains) learn(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
+	if err := d.Search.Touch(ctx, j.Scope); err != nil {
+		return nil, err
+	}
+	return d.Extraction.Handle(ctx, j)
+}
+
+// ReadUpload is the handler of ingest.parse jobs. A file whose text is known but was never read is tried again.
+func (d *Domains) ReadUpload(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
+	if err := d.Search.Touch(ctx, j.Scope); err != nil {
+		return nil, err
+	}
+	raw, err := d.Ingest.Handle(ctx, j)
+	if err != nil {
+		return nil, err
+	}
+	var out ingest.Outcome
+	if err := json.Unmarshal(raw, &out); err != nil || out.DocumentID == "" {
+		return raw, err
+	}
+	return raw, d.learnFrom(scope.With(ctx, j.Scope), out.DocumentID, strconv.FormatInt(j.ID, 10))
+}

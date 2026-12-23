@@ -14,8 +14,8 @@ var Absent = absent{}
 
 type absent struct{}
 
-// Dig returns the value at a dotted path of decoded JSON, and whether it is there.
-func Dig(v any, path string) (any, bool) {
+// dig returns the value at a dotted path of decoded JSON, and whether it is there.
+func dig(v any, path string) (any, bool) {
 	for key := range strings.SplitSeq(path, ".") {
 		switch x := v.(type) {
 		case map[string]any:
@@ -41,7 +41,7 @@ func Dig(v any, path string) (any, bool) {
 func Expect(t *testing.T, body any, want map[string]any) {
 	t.Helper()
 	for path, w := range want {
-		got, ok := Dig(body, path)
+		got, ok := dig(body, path)
 		if w == Absent {
 			if ok {
 				t.Errorf("%s: want absent, got %v", path, got)

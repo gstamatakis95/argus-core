@@ -17,8 +17,8 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 )
 
-// Dense are the names of the pipeline signals every fact has, in column order.
-var Dense = []string{"bias", "stated", "verified", "support", "signature", "pronoun", "type_inferred", "table",
+// dense are the names of the pipeline signals every fact has, in column order.
+var dense = []string{"bias", "stated", "verified", "support", "signature", "pronoun", "type_inferred", "table",
 	"hedged", "violation", "clash", "picked"}
 
 // precision is the prior precision of each kind of weight. The stated confidence starts at weight one and the rest
@@ -85,8 +85,8 @@ func calibratorPrior(f map[string]any) float64 {
 	return math.Min(0.99, 1-(1-p)*math.Pow(0.6, math.Max(1, num(f, "support", 1))-1))
 }
 
-// PriorOf is the out-of-the-box confidence of a fact's features, kept inside 0.01..0.99.
-func PriorOf(f map[string]any) float64 {
+// priorOf is the out-of-the-box confidence of a fact's features, kept inside 0.01..0.99.
+func priorOf(f map[string]any) float64 {
 	return math.Min(0.99, math.Max(0.01, calibratorPrior(f)))
 }
 
@@ -111,8 +111,8 @@ func predicateText(v any) string {
 	return ""
 }
 
-// GroupsOf are the group effects a fact takes part in: its property, its wording of the property, its class.
-func GroupsOf(r FactRow) []string {
+// groupsOf are the group effects a fact takes part in: its property, its wording of the property, its class.
+func groupsOf(r FactRow) []string {
 	prop := r.PropertyID
 	if prop == "" {
 		prop = "?"
@@ -138,7 +138,7 @@ func denseOf(r FactRow) []float64 {
 // readingVector is what the reading of a fact says about it: the prior, the check of its quote, how often it was
 // found and how it was read.
 func readingVector(f map[string]any) []float64 {
-	p0 := PriorOf(f)
+	p0 := priorOf(f)
 	return []float64{1, math.Log(p0 / (1 - p0)), number(flag(f, "verified", true)),
 		math.Log(math.Max(1, num(f, "support", 1))), number(f["mapped_by"] == "signature"),
 		number(loose.Present(f["pronoun"])), number(loose.Present(f["type_inferred"])),
@@ -153,8 +153,8 @@ func number(x bool) float64 {
 	return 0
 }
 
-// Lottery puts ids in one fixed random order, by a hash of each. Spot checks work through it from the front.
-func Lottery(ids []string) []string {
+// lottery puts ids in one fixed random order, by a hash of each. Spot checks work through it from the front.
+func lottery(ids []string) []string {
 	out := append([]string(nil), ids...)
 	h := make(map[string]string, len(out))
 	for _, id := range out {
@@ -169,7 +169,7 @@ func Lottery(ids []string) []string {
 // order as far as every fact in it has a verdict.
 func SpotSample(ids []string, labelled map[string]bool) map[string]bool {
 	out := map[string]bool{}
-	for _, id := range Lottery(ids) {
+	for _, id := range lottery(ids) {
 		if !labelled[id] {
 			break
 		}
@@ -196,7 +196,7 @@ type Learner struct {
 func vocabulary(rows []FactRow) map[string]int {
 	set := map[string]bool{}
 	for _, r := range rows {
-		for _, g := range GroupsOf(r) {
+		for _, g := range groupsOf(r) {
 			set[g] = true
 		}
 	}
@@ -207,14 +207,14 @@ func vocabulary(rows []FactRow) map[string]int {
 	sort.Strings(names)
 	out := make(map[string]int, len(names))
 	for i, g := range names {
-		out[g] = len(Dense) + i
+		out[g] = len(dense) + i
 	}
 	return out
 }
 
 // dim is the number of weights.
 func (l *Learner) dim() int {
-	return len(Dense) + len(l.Vocab)
+	return len(dense) + len(l.Vocab)
 }
 
 // design is the design matrix of some facts, one sparse row each.
@@ -227,7 +227,7 @@ func (l *Learner) design(rows []FactRow) []sparse {
 				s.idx, s.val = append(s.idx, j), append(s.val, v)
 			}
 		}
-		for _, g := range GroupsOf(r) {
+		for _, g := range groupsOf(r) {
 			if j, ok := l.Vocab[g]; ok && !s.has(j) {
 				s.idx, s.val = append(s.idx, j), append(s.val, 1)
 			}

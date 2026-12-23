@@ -44,9 +44,9 @@ func (it Item) over(o Row) Item {
 	return it
 }
 
-// Clean is the state of a row as a version stores it: dropped columns left out, hashed columns replaced by the
+// clean is the state of a row as a version stores it: dropped columns left out, hashed columns replaced by the
 // hash of their text (the text goes to blobs), and every value rounded through JSON.
-func Clean(t *Table, r Row, blobs map[string]string) map[string]any {
+func clean(t *Table, r Row, blobs map[string]string) map[string]any {
 	d := map[string]any{}
 	for k, v := range r {
 		if k == "tenant" || k == "namespace" || slices.Contains(t.Dropped, k) {
@@ -96,7 +96,7 @@ func (s *Store) record(ctx context.Context, tx db.Tx, t *Table, after []Row, gon
 	for _, r := range after {
 		from, to := s.validOf(ctx, t, r, at)
 		noStart := from == at && !t.Has("valid_from")
-		items = append(items, Item{ID: toString(r[t.KeyCol()]), Data: Clean(t, r, text), ValidFrom: from, ValidTo: to,
+		items = append(items, Item{ID: toString(r[t.KeyCol()]), Data: clean(t, r, text), ValidFrom: from, ValidTo: to,
 			noStart: noStart, noEnd: noStart && t.ValidOf == nil})
 	}
 	for _, g := range gone {

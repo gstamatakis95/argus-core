@@ -188,7 +188,7 @@ func scopedRows(ctx context.Context, rows []store.Row) []store.Row {
 
 // knowledgeRun answers POST /knowledge/run: entity resolution, contradiction handling and the summary refresh now.
 func (g *API) knowledgeRun(c *call) (any, error) {
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +212,7 @@ func summaries(ctx context.Context, k *knowledge.Knowledge) *knowledge.Summaries
 
 // summaryHistory answers GET /entities/{id}/summary/history.
 func (g *API) summaryHistory(c *call) (any, error) {
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +225,7 @@ func (g *API) summaryHistory(c *call) (any, error) {
 
 // summaryRefresh answers POST /entities/{id}/summary/refresh.
 func (g *API) summaryRefresh(c *call) (any, error) {
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -265,7 +265,7 @@ func (g *API) summaryWrite(c *call) (any, error) {
 	if in.Text == nil {
 		return nil, status(http.StatusUnprocessableEntity, "text is required")
 	}
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -282,7 +282,7 @@ func (g *API) summaryRelease(c *call) (any, error) {
 	if err := c.decode(&in); err != nil {
 		return nil, err
 	}
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -302,7 +302,7 @@ func (g *API) candidates(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -350,7 +350,7 @@ func (g *API) mergeUndo(c *call) (any, error) {
 	if err := c.decode(&in); err != nil {
 		return nil, err
 	}
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -370,7 +370,7 @@ func (g *API) contradictionUndo(c *call) (any, error) {
 	if err := c.decode(&in); err != nil {
 		return nil, err
 	}
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -407,7 +407,7 @@ func (g *API) addDocument(c *call) (any, error) {
 	if json.Unmarshal(in.Content, &s) == nil {
 		content = s
 	}
-	in2, err := g.D.G(c.ctx)
+	in2, err := g.d.IngestIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -415,7 +415,7 @@ func (g *API) addDocument(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	docs, err := g.D.Docs.Documents(c.ctx, []string{id})
+	docs, err := g.d.Docs.Documents(c.ctx, []string{id})
 	if err != nil {
 		return nil, err
 	}
@@ -436,7 +436,7 @@ func (g *API) startRun(c *call) (any, error) {
 	if err := c.decode(&in); err != nil {
 		return nil, err
 	}
-	r, err := g.D.Extraction.Run(c.ctx, nil, c.path("kind"), in.DocIDs, &extraction.RunParams{OnlyNew: in.OnlyNew})
+	r, err := g.d.Extraction.Run(c.ctx, nil, c.path("kind"), in.DocIDs, &extraction.RunParams{OnlyNew: in.OnlyNew})
 	if err != nil {
 		return nil, err
 	}

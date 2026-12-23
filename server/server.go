@@ -14,6 +14,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/gstamatakis95/argus-core/internal/core"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
@@ -68,13 +69,14 @@ type Options struct {
 
 // Server is core, open and ready to serve.
 type Server struct {
-	d *rest.Domains
-	o Options
+	d   *core.Domains
+	o   Options
+	api *rest.API
 }
 
 // Open opens every domain, applying pending migrations.
 func Open(ctx context.Context, o Options) (*Server, error) {
-	d, err := rest.Open(ctx, rest.Options{URL: o.DatabaseURL, SettingsTTL: o.SettingsTTL, Blobs: o.Blobs,
+	d, err := core.Open(ctx, core.Options{URL: o.DatabaseURL, SettingsTTL: o.SettingsTTL, Blobs: o.Blobs,
 		Documents: o.Documents, Index: o.Index, Secrets: o.Secrets, Reranker: o.Reranker})
 	if err != nil {
 		return nil, err
@@ -83,7 +85,7 @@ func Open(ctx context.Context, o Options) (*Server, error) {
 }
 
 // Of serves domains that are open already.
-func Of(d *rest.Domains, o Options) *Server {
+func Of(d *core.Domains, o Options) *Server {
 	if o.Version == "" {
 		o.Version = "dev"
 	}
@@ -93,7 +95,10 @@ func Of(d *rest.Domains, o Options) *Server {
 	if o.Static == nil {
 		o.Static = workbench.App()
 	}
-	return &Server{d: d, o: o}
+	api := rest.New(d, rest.Options{Static: o.Static, Version: o.Version, Token: o.Token, Scope: o.Scope,
+		Auth: o.Authenticator, Authz: o.Authorizer})
+	d.Views = api.Tools()
+	return &Server{d: d, o: o, api: api}
 }
 
 // Close closes every connection.
@@ -114,19 +119,16 @@ func (s *Server) Handler() http.Handler {
 		srv.Authorize(s.o.Authorizer)
 	}
 	srv.Mount(s.d.Mounts()...)
-	rest.Version = s.o.Version
-	gw := rest.New(s.d, s.o.Static)
-	gw.Token, gw.Scope, gw.Auth, gw.Authz = s.o.Token, s.o.Scope, s.o.Authenticator, s.o.Authorizer
-	srv.Mux.Handle("/", gw)
+	srv.Mux.Handle("/", s.api)
 	tools := argusmcp.Handler(s.mcp())
 	if s.o.Authenticator == nil {
-		tools = gw.GuardTools(tools)
+		tools = s.api.GuardTools(tools)
 	}
 	srv.Mux.Handle("/mcp", s.scoped("/mcp", http.MaxBytesHandler(tools, maxTool)))
 	srv.Mux.HandleFunc("GET /readyz", s.ready)
 	var h http.Handler = srv.Mux
 	if s.o.Authenticator == nil {
-		h = gw.GuardRPC(h)
+		h = s.api.GuardRPC(h)
 	}
 	if s.o.Wrap != nil {
 		h = s.o.Wrap(h)

@@ -180,7 +180,7 @@ func (p *prover) words(a atom) []Word {
 			return slices.Concat(p.node(a.a), plain(" cannot exist"))
 		}
 		if e := p.exprOf(a.b); e != nil && e.GetNamed() == "" {
-			return slices.Concat(p.node(a.a), ExprWords(e, false))
+			return slices.Concat(p.node(a.a), exprWords(e, false))
 		}
 		return slices.Concat(p.node(a.a), plain(" is a "), p.concept(a.b))
 	case atomRel:
@@ -195,7 +195,7 @@ func (p *prover) subWords(c, d int32) []Word {
 		return slices.Concat(plain("there can be no "), p.concept(c))
 	}
 	if e := p.exprOf(d); e != nil && e.GetNamed() == "" {
-		return slices.Concat(plain("every "), p.concept(c), ExprWords(e, false))
+		return slices.Concat(plain("every "), p.concept(c), exprWords(e, false))
 	}
 	return slices.Concat(plain("every "), p.concept(c), plain(" is a "), p.concept(d))
 }
@@ -211,7 +211,7 @@ func (p *prover) exprOf(c int32) *reasonerv1.ClassExpr {
 // concept names a class or says the expression it stands for.
 func (p *prover) concept(c int32) []Word {
 	if e := p.exprOf(c); e != nil {
-		return ExprWords(e, true)
+		return exprWords(e, true)
 	}
 	for _, o := range p.m.k.rangeOrigin {
 		if o.node == c {
@@ -253,8 +253,8 @@ func link(r string) []Word {
 	return []Word{{Text: " "}, {Kind: Property, Text: r}, {Text: " "}}
 }
 
-// ExprWords says a class expression, as a noun ("thing that ...") or as what follows a subject.
-func ExprWords(e *reasonerv1.ClassExpr, noun bool) []Word {
+// exprWords says a class expression, as a noun ("thing that ...") or as what follows a subject.
+func exprWords(e *reasonerv1.ClassExpr, noun bool) []Word {
 	if n := e.GetNamed(); n != "" {
 		if noun {
 			return []Word{{Kind: Class, Text: n}}
@@ -295,7 +295,7 @@ func filler(e *reasonerv1.ClassExpr) []Word {
 	if e == nil {
 		return plain("thing")
 	}
-	return ExprWords(e, true)
+	return exprWords(e, true)
 }
 
 // joinExprs says several expressions joined by a word.
@@ -305,7 +305,7 @@ func joinExprs(items []*reasonerv1.ClassExpr, by string) []Word {
 		if i > 0 {
 			out = append(out, Word{Text: by})
 		}
-		out = append(out, ExprWords(e, false)...)
+		out = append(out, exprWords(e, false)...)
 	}
 	return out
 }

@@ -1,25 +1,19 @@
-// The registry's ABox port and instance exports over the knowledge domain: check_abox (domain, range, datatype, enum,
-// cardinality, disjointness, identity, provenance and rejected facts), kb_graph (the instance graph SHACL runs over)
-// and the instances and instances-jsonld formats.
+// The registry's ABox port over the knowledge domain: domain, range, datatype, enum, cardinality, disjointness,
+// identity, provenance and rejected facts.
 
-package rest
+package core
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"slices"
-	"strconv"
 
-	"github.com/gstamatakis95/argus-core/internal/align"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
-	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
@@ -36,17 +30,17 @@ type aboxData struct {
 	order []string
 	facts []store.Row
 	evs   map[string][]store.Row
-	docs  map[string]store.Row
+	docs  map[string]documents.Document
 	items map[string][]knowledge.Item
 }
 
 // load reads the active entities, committed facts, their evidence, the documents and the review items.
 func (a *abox) load(ctx context.Context) (*aboxData, error) {
-	k, err := a.d.K(ctx)
+	k, err := a.d.KnowledgeIn(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := &aboxData{ents: map[string]store.Row{}, evs: map[string][]store.Row{}, docs: map[string]store.Row{},
+	out := &aboxData{ents: map[string]store.Row{}, evs: map[string][]store.Row{}, docs: map[string]documents.Document{},
 		items: map[string][]knowledge.Item{}}
 	ents, err := k.Store().Rows(ctx, knowledge.Entities, store.Query{Where: expr.Eq("status", "active"),
 		Order: []expr.Order{expr.Asc("created_at")}})
@@ -81,7 +75,7 @@ func (a *abox) loadRest(ctx context.Context, k *knowledge.Knowledge, out *aboxDa
 		return err
 	}
 	for _, d := range docs {
-		out.docs[d.ID] = documentRow(d)
+		out.docs[d.ID] = d
 	}
 	items, err := k.Review().Items(ctx, "")
 	if err != nil {
@@ -234,7 +228,7 @@ func provenanceChecks(data *aboxData, f store.Row) []registry.Violation {
 	}
 	for _, e := range evs {
 		d, ok := data.docs[store.Str(e, "doc_id")]
-		body := []rune(store.Str(d, "body"))
+		body := []rune(d.Body)
 		s, en := int(store.Int(e, "start")), int(store.Int(e, "end"))
 		if !ok || s < 0 || en > len(body) || s > en || string(body[s:en]) != store.Str(e, "quote") {
 			v = append(v, violation("provenance", id, "evidence span does not resolve to its quote"))
@@ -276,193 +270,4 @@ func identityChecks(o *registry.Ontology, data *aboxData) []registry.Violation {
 		}
 	}
 	return v
-}
-
-// Graph is kb_graph: committed, asserted facts that hold now, with every entity typed with its class and all its
-// ancestors.
-func (a *abox) Graph(ctx context.Context, o *registry.Ontology) (*rdf.Graph, error) {
-	data, err := a.load(ctx)
-	if err != nil {
-		return nil, err
-	}
-	g := registry.Bind(rdf.NewGraph())
-	typ, lab := rdf.I(rdf.RDF+"type"), rdf.I(rdf.RDFS+"label")
-	for _, id := range data.order {
-		e := data.ents[id]
-		cid := o.Resolve(store.Str(e, "class_id"))
-		if c, ok := o.Get(cid).(*registry.ClassDef); !ok || c == nil {
-			continue
-		}
-		for _, c := range append([]string{cid}, o.Ancestors(cid)...) {
-			g.Add(rdf.I(rdf.RES+id), typ, registry.IRI(c))
-		}
-		g.Add(rdf.I(rdf.RES+id), lab, rdf.L(store.Str(e, "name")))
-	}
-	for _, f := range data.facts {
-		addFact(ctx, g, o, data, f)
-	}
-	return g, nil
-}
-
-// addFact adds one fact to the instance graph when it is asserted, holds now and names live terms.
-func addFact(ctx context.Context, g *rdf.Graph, o *registry.Ontology, data *aboxData, f store.Row) {
-	if store.Str(f, "assertion_status") != "asserted" || !store.Holds(ctx, f, "") {
-		return
-	}
-	p := activeProperty(o, store.Str(f, "property_id"))
-	sid := store.Str(f, "subject_id")
-	if _, ok := data.ents[sid]; p == nil || !ok {
-		return
-	}
-	if p.Kind == "object" {
-		if _, ok := data.ents[store.Str(f, "object_id")]; ok {
-			g.Add(rdf.I(rdf.RES+sid), registry.IRI(p.ID), rdf.I(rdf.RES+store.Str(f, "object_id")))
-		}
-		return
-	}
-	g.Add(rdf.I(rdf.RES+sid), registry.IRI(p.ID), literalOf(p.Range, store.Str(f, "value_norm")))
-}
-
-// literalOf types a normalised value by the property's range.
-func literalOf(rng, v string) rdf.Term {
-	switch rng {
-	case "integer":
-		if n, err := strconv.Atoi(v); err == nil {
-			return rdf.Int(n)
-		}
-	case "number":
-		return rdf.Typed(v, rdf.XSD+"decimal")
-	case "date":
-		return rdf.Typed(v, rdf.XSD+"date")
-	case "boolean":
-		return rdf.Typed(v, rdf.XSD+"boolean")
-	}
-	return rdf.L(v)
-}
-
-// instances is the export extras behind alignment: the instance formats.
-type instances struct {
-	d *Domains
-}
-
-var _ registry.Extras = (*instances)(nil)
-
-// ReviewTags returns the review tags of classes and properties.
-func (x *instances) ReviewTags(ctx context.Context) (map[string]registry.ReviewTag, error) {
-	return review.RegistryExtras{Review: x.d.Review}.ReviewTags(ctx)
-}
-
-// AddMappings writes nothing: alignment writes the mappings.
-func (x *instances) AddMappings(context.Context, *rdf.Graph, *registry.Ontology, string) error {
-	return nil
-}
-
-// ExportData writes the instance graph restated in standard terms, as Turtle or JSON-LD.
-func (x *instances) ExportData(ctx context.Context, o *registry.Ontology, format, mappings string,
-	withReview bool) (string, error) {
-	kb, err := (&abox{d: x.d}).Graph(ctx, o)
-	if err != nil {
-		return "", err
-	}
-	rows, err := x.mappings(ctx, mappings)
-	if err != nil {
-		return "", err
-	}
-	reg, err := align.Vocabularies()
-	if err != nil {
-		return "", err
-	}
-	g := align.Restate(kb, reg, rows)
-	if withReview {
-		if err := x.review(ctx, g); err != nil {
-			return "", err
-		}
-	}
-	if format == "instances" {
-		return cmp.Or(g.Turtle(), "\n"), nil
-	}
-	return JSONLD(g)
-}
-
-// mappings reads the mapping rows an export carries.
-func (x *instances) mappings(ctx context.Context, mappings string) ([]align.Mapping, error) {
-	if mappings == "none" {
-		return nil, nil
-	}
-	a, err := x.d.Aligner.For(ctx, scoped(ctx))
-	if err != nil {
-		return nil, err
-	}
-	if mappings == "all" {
-		return a.Mappings(ctx, "accepted", "suggested")
-	}
-	return a.Mappings(ctx, "accepted")
-}
-
-// review says on every entity of the graph what review state it is in (instance_review).
-func (x *instances) review(ctx context.Context, g *rdf.Graph) error {
-	k, err := x.d.K(ctx)
-	if err != nil {
-		return err
-	}
-	ents, err := k.Store().Rows(ctx, knowledge.Entities, store.Query{Where: expr.Eq("status", "active"),
-		Order: []expr.Order{expr.Asc("created_at")}})
-	if err != nil {
-		return err
-	}
-	tags, err := x.tags(ctx)
-	if err != nil {
-		return err
-	}
-	typ := rdf.I(rdf.RDF + "type")
-	annotate(g, ents, tags, func(id string) (rdf.Term, bool) {
-		u := rdf.I(rdf.RES + id)
-		return u, len(g.Objects(u, typ)) > 0
-	})
-	return nil
-}
-
-// tags reads the review tag rows by their target.
-func (x *instances) tags(ctx context.Context) (map[string]store.Row, error) {
-	r, err := x.d.R(ctx)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := r.Store().Rows(ctx, review.ReviewTags, store.Query{})
-	if err != nil {
-		return nil, err
-	}
-	tags := map[string]store.Row{}
-	for _, t := range rows {
-		tags[store.Str(t, "target_id")] = t
-	}
-	return tags, nil
-}
-
-// annotate writes the review state of every row (an entity or a fact) that node finds in the graph.
-func annotate(g *rdf.Graph, rows []store.Row, tags map[string]store.Row, node func(id string) (rdf.Term, bool)) {
-	rev := func(n string) rdf.Term { return rdf.I(rdf.REV + n) }
-	first := true
-	for _, e := range rows {
-		u, ok := node(store.Str(e, "id"))
-		if !ok {
-			continue
-		}
-		if first {
-			registry.ReviewVocabulary(g)
-			first = false
-		}
-		t, ok := tags[store.Str(e, "id")]
-		tag := registry.TagOf(store.Str(e, "id"), store.Str(e, "origin"), store.Str(e, "status"), nil)
-		if ok {
-			tag = store.Str(t, "tag")
-		}
-		g.Add(u, rev("status"), rev(tag))
-		if ok && store.Str(t, "by") != "" {
-			g.Add(u, rev("reviewedBy"), rdf.L(store.Str(t, "by")))
-		}
-		if ok && store.Str(t, "at") != "" {
-			g.Add(u, rev("reviewedAt"), rdf.DateTime(store.Str(t, "at")))
-		}
-	}
 }

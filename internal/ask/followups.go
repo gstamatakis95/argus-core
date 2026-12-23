@@ -11,50 +11,46 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/search"
 )
 
 // scopeWords says the point an answer was read at, for the end of its first sentence.
-func scopeWords(valid, known map[string]any) string {
-	out := ""
-	if strings.HasPrefix(s(valid["source"]), "same day") && s(known["at"]) != "" {
-		return ", as known on " + moment(s(known["at"]))
+func scopeWords(valid, known *TimeScope) string {
+	belief := ""
+	if known != nil && known.At != "" {
+		belief = ", as known on " + moment(string(known.At))
 	}
 	switch {
-	case s(valid["at"]) != "":
-		out += " on " + nice(s(valid["at"]))
-	case s(valid["from"]) != "" || s(valid["to"]) != "":
-		in := ""
-		if s(valid["to"]) != "" {
-			in = "in"
-		}
-		out += strings.ReplaceAll(fmt.Sprintf(" %s %s", in, s(valid["label"])), "  ", " ")
+	case valid == nil || (valid.Source == sourceSameDay && belief != ""):
+		return belief
+	case valid.At != "":
+		return " on " + nice(string(valid.At)) + belief
+	case valid.To != "":
+		return " in " + valid.Label + belief
+	case valid.From != "":
+		return " " + valid.Label + belief
 	}
-	if s(known["at"]) != "" {
-		out += ", as known on " + moment(s(known["at"]))
-	}
-	return out
+	return belief
 }
 
 // questionFor is the question about one subject and property, optionally at a time.
-func questionFor(subject string, p map[string]any, when string) string {
+func questionFor(subject string, p PropertyName, when string) string {
 	base, rest, ok := "", "", false
-	if p["kind"] != "data" {
-		base, rest, ok = verb(s(p["label"]))
+	if p.Kind != "data" {
+		base, rest, ok = verb(p.Label)
 	}
 	if when != "" {
 		if ok {
 			return strings.ReplaceAll(fmt.Sprintf("What did %s %s %s %s?", subject, base, rest, when), "  ", " ")
 		}
-		return fmt.Sprintf("What was %s's %s %s?", subject, s(p["label"]), when)
+		return fmt.Sprintf("What was %s's %s %s?", subject, p.Label, when)
 	}
 	if ok {
 		q := fmt.Sprintf("What does %s %s %s?", subject, base, rest)
 		return strings.ReplaceAll(strings.ReplaceAll(q, " ?", "?"), "  ", " ")
 	}
-	return fmt.Sprintf("What is %s's %s?", subject, s(p["label"]))
+	return fmt.Sprintf("What is %s's %s?", subject, p.Label)
 }
 
 // longDay writes a day as 20 May 2026.
@@ -63,16 +59,16 @@ func longDay(d time.Time) string {
 }
 
 // followups are next questions that have an answer, written out in full so each one stands on its own.
-func followups(u *Understood, interp map[string]any, status, firstTx, today string, lead map[string]any) []string {
+func followups(u *understood, interp Interpretation, status, firstTx, today string, lead *Citation) []string {
 	if len(u.Ambiguous) > 0 && len(u.Entities) == 0 {
 		return []string{}
 	}
 	subject, p := leadOf(u, lead)
-	intent := s(interp["intent"])
+	intent := interp.Intent
 	early := firstTx != "" && isoDate(firstTx) < today
 	var out []string
-	if subject != "" && p != nil && status != "none" {
-		out = propertyFollowups(subject, p, interp, firstTx, today)
+	if subject != "" && p != nil && status != statusNone {
+		out = propertyFollowups(subject, *p, interp, firstTx, today)
 	}
 	if subject != "" {
 		if len(u.Properties) > 0 || intent != "lookup" {
@@ -88,43 +84,41 @@ func followups(u *Understood, interp map[string]any, status, firstTx, today stri
 }
 
 // leadOf is the subject and property the follow-ups are about: the lead fact's, else the first named entity.
-func leadOf(u *Understood, lead map[string]any) (string, map[string]any) {
+func leadOf(u *understood, lead *Citation) (string, *PropertyName) {
 	subject := ""
-	if lead != nil && lead["subject"] != nil {
-		subject = s(m(lead["subject"])["name"])
+	if lead != nil && lead.Subject != nil {
+		subject = lead.Subject.Name
 	}
 	if subject == "" && len(u.Entities) > 0 {
-		subject = s(u.Entities[0]["name"])
+		subject = u.Entities[0].Name
 	}
-	var p map[string]any
 	if lead != nil && len(u.Properties) > 0 {
-		p = m(lead["property"])
+		return subject, &lead.Property
 	}
-	return subject, p
+	return subject, nil
 }
 
 // propertyFollowups are the next questions about the lead fact's subject and property: today, its history, and
 // what we believed half-way through the first months of knowledge.
-func propertyFollowups(subject string, p, interp map[string]any, firstTx, today string) []string {
+func propertyFollowups(subject string, p PropertyName, interp Interpretation, firstTx, today string) []string {
 	var out []string
-	valid, known := m(interp["valid"]), m(interp["known"])
-	intent := s(interp["intent"])
-	vb := p["kind"] != "data"
-	about := subject + "'s " + s(p["label"]) + "?"
+	intent := interp.Intent
+	vb := p.Kind != "data"
+	about := subject + "'s " + p.Label + "?"
 	if vb {
-		about = "what " + subject + " " + s(p["label"]) + "?"
+		about = "what " + subject + " " + p.Label + "?"
 	}
-	if s(valid["at"]) != "" || s(known["at"]) != "" {
+	if interp.Valid.At != "" || interp.Known.At != "" {
 		out = append(out, strings.Replace(questionFor(subject, p, ""), "?", " today?", 1))
 	}
 	switch {
 	case intent == "history":
 	case vb:
-		out = append(out, fmt.Sprintf("What is the history of what %s %s?", subject, s(p["label"])))
+		out = append(out, fmt.Sprintf("What is the history of what %s %s?", subject, p.Label))
 	default:
-		out = append(out, fmt.Sprintf("How did %s's %s change over time?", subject, s(p["label"])))
+		out = append(out, fmt.Sprintf("How did %s's %s change over time?", subject, p.Label))
 	}
-	if firstTx != "" && isoDate(firstTx) < today && s(known["at"]) == "" && intent != "changes" {
+	if firstTx != "" && isoDate(firstTx) < today && interp.Known.At == "" && intent != "changes" {
 		f, t := dayOf(firstTx), dayOf(today)
 		end := f.AddDate(0, 0, 240)
 		if t.Before(end) {
@@ -138,8 +132,8 @@ func propertyFollowups(subject string, p, interp map[string]any, firstTx, today 
 
 // Suggestions are starter questions written from what is in the graph, so each one has an answer, and the
 // extent of both time axes.
-func (a *Asker) Suggestions(ctx context.Context) (map[string]any, error) {
-	ctx = store.WithView(ctx, bitemporal.Point{})
+func (a *Asker) Suggestions(ctx context.Context) (*Suggestions, error) {
+	ctx = store.Live(ctx)
 	rd := &reader{x: a.B.Explorer()}
 	all, err := rd.facts(ctx, "", "", "all", 1500, search.FactQuery{})
 	if err != nil {
@@ -147,7 +141,7 @@ func (a *Asker) Suggestions(ctx context.Context) (map[string]any, error) {
 	}
 	var facts []Fact
 	for _, f := range all {
-		if usable[s(f["state"])] && subj(f) != nil {
+		if usable[f.State] && f.Subject != nil {
 			facts = append(facts, f)
 		}
 	}
@@ -169,7 +163,7 @@ func (a *Asker) Suggestions(ctx context.Context) (map[string]any, error) {
 	}
 	out := moving(facts, first)
 	out = append(out, whoAndWhich(facts, out)...)
-	return map[string]any{"questions": list(out), "axes": axes}, nil
+	return &Suggestions{Questions: list(out), Axes: *axes}, nil
 }
 
 // group is facts that share a key, in the order the key was first seen.
@@ -190,10 +184,10 @@ func (g *grouped) add(k string, f Fact) {
 }
 
 // moving writes the questions about the (subject, property) pair whose value changed most.
-func moving(facts []Fact, first map[string]string) []map[string]any {
+func moving(facts []Fact, first map[string]string) []Suggestion {
 	var g grouped
 	for _, f := range facts {
-		g.add(s(subj(f)["id"])+"\x00"+s(prop(f)["id"]), f)
+		g.add(f.SubjectID()+"\x00"+f.Property.ID, f)
 	}
 	var cands [][]Fact
 	for _, k := range g.keys {
@@ -202,9 +196,9 @@ func moving(facts []Fact, first map[string]string) []map[string]any {
 		dated := true
 		for _, f := range fs {
 			vals[value(f)] = true
-			dated = dated && s(f["valid_from"]) != ""
+			dated = dated && string(f.ValidFrom) != ""
 		}
-		if len(vals) > 1 && prop(fs[0])["cardinality"] == "one" && dated {
+		if len(vals) > 1 && fs[0].Property.Cardinality == "one" && dated {
 			cands = append(cands, fs)
 		}
 	}
@@ -212,38 +206,38 @@ func moving(facts []Fact, first map[string]string) []map[string]any {
 		if len(cands[i]) != len(cands[j]) {
 			return len(cands[i]) > len(cands[j])
 		}
-		return s(subj(cands[i][0])["name"]) < s(subj(cands[j][0])["name"])
+		return cands[i][0].SubjectName() < cands[j][0].SubjectName()
 	})
 	if len(cands) == 0 {
 		return nil
 	}
 	grp := append([]Fact{}, cands[0]...)
-	sortFacts(grp, func(a, b Fact) bool { return s(a["valid_from"]) < s(b["valid_from"]) })
-	subject, p := s(subj(grp[0])["name"]), prop(grp[0])
-	mid := dayOf(s(grp[0]["valid_from"])).AddDate(0, 0, 3)
-	out := []map[string]any{{"group": "Right now", "q": questionFor(subject, p, "")},
-		{"group": "A day in the world", "q": questionFor(subject, p, "on "+longDay(mid))}}
-	if p["kind"] == "data" {
-		out = append(out, map[string]any{"group": "How it changed",
-			"q": fmt.Sprintf("How did %s's %s change over time?", subject, s(p["label"]))})
+	sortFacts(grp, func(a, b Fact) bool { return string(a.ValidFrom) < string(b.ValidFrom) })
+	subject, p := grp[0].SubjectName(), nameOf(grp[0].Property)
+	mid := dayOf(string(grp[0].ValidFrom)).AddDate(0, 0, 3)
+	out := []Suggestion{{Group: "Right now", Q: questionFor(subject, p, "")},
+		{Group: "A day in the world", Q: questionFor(subject, p, "on "+longDay(mid))}}
+	if p.Kind == "data" {
+		out = append(out, Suggestion{Group: "How it changed", Q: fmt.Sprintf("How did %s's %s change over time?",
+			subject, p.Label)})
 	} else {
-		out = append(out, map[string]any{"group": "How it changed",
-			"q": fmt.Sprintf("What is the history of what %s %s?", subject, s(p["label"]))})
+		out = append(out, Suggestion{Group: "How it changed", Q: fmt.Sprintf("What is the history of what %s %s?",
+			subject, p.Label)})
 	}
 	learned := daysOf(grp, first)
 	if len(learned) > 1 {
 		day := dayOf(learned[len(learned)-1]).AddDate(0, 0, -1)
-		about := fmt.Sprintf("what %s %s?", subject, s(p["label"]))
-		if p["kind"] == "data" {
-			about = fmt.Sprintf("%s's %s?", subject, s(p["label"]))
+		about := fmt.Sprintf("what %s %s?", subject, p.Label)
+		if p.Kind == "data" {
+			about = fmt.Sprintf("%s's %s?", subject, p.Label)
 		}
-		out = append(out, map[string]any{"group": "What we believed then",
-			"q": fmt.Sprintf("What did we believe on %s about %s", longDay(day), about)})
+		out = append(out, Suggestion{Group: "What we believed then",
+			Q: fmt.Sprintf("What did we believe on %s about %s", longDay(day), about)})
 	}
 	if every := daysOf(facts, first); len(every) > 2 {
 		since := dayOf(every[len(every)-1]).AddDate(0, 0, -21)
-		out = append(out, map[string]any{"group": "What we learned",
-			"q": fmt.Sprintf("What did we learn since %s?", longDay(since))})
+		out = append(out, Suggestion{Group: "What we learned",
+			Q: fmt.Sprintf("What did we learn since %s?", longDay(since))})
 	}
 	return out
 }
@@ -252,7 +246,7 @@ func moving(facts []Fact, first map[string]string) []map[string]any {
 func daysOf(fs []Fact, first map[string]string) []string {
 	set := map[string]bool{}
 	for _, f := range fs {
-		if t, ok := first[s(f["id"])]; ok {
+		if t, ok := first[f.ID]; ok {
 			set[isoDate(t)] = true
 		}
 	}
@@ -266,11 +260,11 @@ func daysOf(fs []Fact, first map[string]string) []string {
 
 // whoAndWhich writes the question about the object most facts point to, and the one about everything known of a
 // subject.
-func whoAndWhich(facts []Fact, before []map[string]any) []map[string]any {
+func whoAndWhich(facts []Fact, before []Suggestion) []Suggestion {
 	var g grouped
 	for _, f := range facts {
-		if obj(f) != nil && s(f["state"]) != "superseded" && stance(f) == "asserted" {
-			g.add(s(obj(f)["id"])+"\x00"+s(prop(f)["id"]), f)
+		if f.Object != nil && f.State != "superseded" && stance(f) == "asserted" {
+			g.add(f.ObjectID()+"\x00"+f.Property.ID, f)
 		}
 	}
 	var many [][]Fact
@@ -283,31 +277,31 @@ func whoAndWhich(facts []Fact, before []map[string]any) []map[string]any {
 		if len(many[i]) != len(many[j]) {
 			return len(many[i]) > len(many[j])
 		}
-		return s(obj(many[i][0])["name"]) < s(obj(many[j][0])["name"])
+		return many[i][0].ObjectName() < many[j][0].ObjectName()
 	})
-	var out []map[string]any
+	var out []Suggestion
 	if len(many) > 0 {
 		f := many[0][0]
-		out = append(out, map[string]any{"group": "Who and which",
-			"q": fmt.Sprintf("Who %s %s?", s(prop(f)["label"]), s(obj(f)["name"]))})
+		out = append(out, Suggestion{Group: "Who and which",
+			Q: fmt.Sprintf("Who %s %s?", f.Property.Label, f.ObjectName())})
 	}
 	switch {
 	case len(before)+len(out) == 0 && len(facts) > 0:
-		out = append(out, map[string]any{"group": "Right now",
-			"q": fmt.Sprintf("What do we know about %s?", s(subj(facts[0])["name"]))})
+		out = append(out, Suggestion{Group: "Right now",
+			Q: fmt.Sprintf("What do we know about %s?", facts[0].SubjectName())})
 	case len(facts) > 0:
 		f := facts[0]
 		if len(many) > 1 {
 			f = many[1][0]
 		}
-		out = append(out, map[string]any{"group": "Everything about one thing",
-			"q": fmt.Sprintf("What do we know about %s?", s(subj(f)["name"]))})
+		out = append(out, Suggestion{Group: "Everything about one thing",
+			Q: fmt.Sprintf("What do we know about %s?", f.SubjectName())})
 	}
 	return out
 }
 
 // axesOf is the extent of transaction time over every version and of valid time over the facts.
-func axesOf(ctx context.Context, st *store.Store) (map[string]any, error) {
+func axesOf(ctx context.Context, st *store.Store) (*Axes, error) {
 	tx, err := st.Aggregate(ctx, store.Versions, nil, store.Agg{Fn: "min", Col: "tx_from"},
 		store.Agg{Fn: "max", Col: "tx_from"})
 	if err != nil {
@@ -330,6 +324,5 @@ func axesOf(ctx context.Context, st *store.Store) (map[string]any, error) {
 			vmax = hi
 		}
 	}
-	return map[string]any{"tx": map[string]any{"min": tx[0], "max": tx[1]},
-		"valid": map[string]any{"min": nullable(vmin), "max": nullable(vmax)}}, nil
+	return &Axes{Tx: Extent{Min: tx[0], Max: tx[1]}, Valid: Extent{Min: nullable(vmin), Max: nullable(vmax)}}, nil
 }

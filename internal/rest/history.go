@@ -5,17 +5,20 @@ package rest
 
 import (
 	"encoding/base64"
+	"fmt"
 	"net/http"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
 )
@@ -258,32 +261,22 @@ func factEntries(groups []*histGroup) ([]map[string]any, map[string]bool) {
 
 // addFactTexts appends the subject, property and object of its fact to each entry.
 func (w *wb) addFactTexts(entries []map[string]any, ids map[string]bool) error {
-	keys := make([]string, 0, len(ids))
-	for k := range ids {
-		keys = append(keys, k)
-	}
-	rows, err := w.rows(knowledge.Assertions, expr.In("id", keys...))
+	rows, err := w.factRows(basic.SortedKeys(ids))
 	if err != nil {
 		return err
 	}
-	facts := map[string]map[string]any{}
+	facts := make(map[string]factview.Fact, len(rows))
 	for _, a := range rows {
-		facts[store.Str(a, "id")] = w.fact(a, nil)
+		facts[store.Str(a, "id")] = w.c.Fact(a)
 	}
 	for _, e := range entries {
-		f := facts[loose.String(e["target"])]
-		if f == nil || f["subject"] == nil {
+		f, ok := facts[loose.String(e["target"])]
+		if !ok || f.Subject == nil {
 			continue
 		}
-		s := f["subject"].(map[string]any)
-		obj := f["value"]
-		if o, ok := f["object"].(map[string]any); ok {
-			obj = o["name"]
-		}
-		e["text"] = loose.String(e["text"]) + ": " + loose.Show(s["name"]) + ", " +
-			loose.Show(f["property"].(map[string]any)["label"]) +
-			", " + loose.Show(obj)
-		e["entity"] = s["id"]
+		e["text"] = fmt.Sprintf("%s: %s, %s, %s", loose.String(e["text"]), f.Subject.Name, f.Property.Label,
+			loose.Show(f.Says()))
+		e["entity"] = f.Subject.ID
 	}
 	return nil
 }
@@ -368,7 +361,7 @@ func payloadText(p map[string]any) string {
 
 // uiVersions answers GET /ui/versions: every version with its change set, newest first.
 func (g *API) uiVersions(c *call) (any, error) {
-	reg, err := g.D.Reg(c.ctx)
+	reg, err := g.d.RegistryIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}

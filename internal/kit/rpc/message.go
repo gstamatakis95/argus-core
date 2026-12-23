@@ -86,12 +86,3 @@ func (c checkedConn) Receive(msg any) error {
 	}
 	return c.check(msg)
 }
-
-// current is the scope the headers named.
-func current(ctx context.Context) scope.Scope {
-	s, ok := scope.From(ctx)
-	if !ok {
-		return scope.Default
-	}
-	return s
-}

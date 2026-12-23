@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
+
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -18,7 +20,7 @@ import (
 )
 
 // asking loads the dated world and returns it with a function that asks a question on its last day.
-func asking(t *testing.T) (*searchtest.Env, *Asker, func(q string) map[string]any) {
+func asking(t *testing.T) (*searchtest.Env, *Asker, func(q string) *Answer) {
 	t.Helper()
 	env := searchtest.Load(t)
 	b, err := search.New(search.Options{Knowledge: env.K, Registry: search.StaticRegistry{S: env.Schema},
@@ -27,7 +29,7 @@ func asking(t *testing.T) (*searchtest.Env, *Asker, func(q string) map[string]an
 		t.Fatal(err)
 	}
 	a := &Asker{B: b}
-	return env, a, func(q string) map[string]any {
+	return env, a, func(q string) *Answer {
 		t.Helper()
 		out, err := a.Ask(env.Ctx, Request{Question: q, Today: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC),
 			Mode: "rules"})
@@ -53,7 +55,7 @@ func TestYesOnlyToWhatWasAsked(t *testing.T) {
 		"Did Juniper Retail have 96 seats on 1 March 2026?":   "Yes. On 1 Mar 2026, **Juniper Retail**'s",
 		"Did Juniper Retail have 1000 seats on 1 March 2026?": "On 1 Mar 2026, **Juniper Retail**'s",
 	} {
-		if got := s(ask(q)["answer"]); !strings.HasPrefix(got, want) {
+		if got := ask(q).Answer; !strings.HasPrefix(got, want) {
 			t.Errorf("%s\n got %q\nwant %q", q, got, want)
 		}
 	}
@@ -63,13 +65,13 @@ func TestYesOnlyToWhatWasAsked(t *testing.T) {
 func TestChangesBeforeAndAfter(t *testing.T) {
 	today := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
 	for q, want := range map[string]string{
-		"What changed after 1 March 2026?":  "2026-03-02T00:00:00.000000+00:00 <nil> after 1 Mar 2026",
-		"What changed after March 2026?":    "2026-04-01T00:00:00.000000+00:00 <nil> after March 2026",
-		"What changed since 1 March 2026?":  "2026-03-01T00:00:00.000000+00:00 <nil> since 1 Mar 2026",
-		"What changed before 1 March 2026?": "<nil> 2026-02-28T23:59:59.999999+00:00 before 1 Mar 2026",
+		"What changed after 1 March 2026?":  "2026-03-02T00:00:00.000000+00:00  after 1 Mar 2026",
+		"What changed after March 2026?":    "2026-04-01T00:00:00.000000+00:00  after March 2026",
+		"What changed since 1 March 2026?":  "2026-03-01T00:00:00.000000+00:00  since 1 Mar 2026",
+		"What changed before 1 March 2026?": " 2026-02-28T23:59:59.999999+00:00 before 1 Mar 2026",
 	} {
-		k := m(ReadTime(q, today)["known"])
-		if got := fmt.Sprint(k["from"], " ", k["at"], " ", k["label"]); got != want {
+		k := ReadTime(q, today).Known
+		if got := fmt.Sprint(k.From, " ", k.At, " ", k.Label); got != want {
 			t.Errorf("%s: %s, want %s", q, got, want)
 		}
 	}
@@ -88,7 +90,7 @@ func TestTheNewestChangesAreRead(t *testing.T) {
 	if err != nil || len(log) < 60 {
 		t.Fatal(len(log), err)
 	}
-	r := &run{a: a, u: &Understood{}}
+	r := &run{a: a, u: &understood{}}
 	for _, c := range []struct {
 		name string
 		most int
@@ -105,13 +107,13 @@ func TestTheNewestChangesAreRead(t *testing.T) {
 		}
 	}
 	first := store.Map(log[0], "data")
-	r.u.Entities = []map[string]any{{"id": first["subject_id"]}}
+	r.u.Entities = []factview.Entity{{ID: s(first["subject_id"])}}
 	if got, _, err := r.learned(env.Ctx, st, "", "", 0); err != nil || got[0]["vid"] != log[0]["vid"] {
 		t.Errorf("the oldest change of a name was not found: %v", err)
 	}
 	maxChanges = 14
-	if out := ask("What changed since January 2026?"); !strings.Contains(fmt.Sprint(out["notes"]), "left out") {
-		t.Errorf("notes %v", out["notes"])
+	if out := ask("What changed since January 2026?"); !strings.Contains(fmt.Sprint(out.Notes), "left out") {
+		t.Errorf("notes %v", out.Notes)
 	}
 }
 
@@ -130,8 +132,8 @@ func TestOnlyTheChangesOfANameAreRead(t *testing.T) {
 	first := store.Map(log[0], "data")
 	subject, property := s(first["subject_id"]), s(first["property_id"])
 	for id, r := range map[string]*run{
-		subject:  {a: a, u: &Understood{Entities: []map[string]any{{"id": subject}}}},
-		property: {a: a, u: &Understood{}, pids: map[string]bool{property: true}},
+		subject:  {a: a, u: &understood{Entities: []factview.Entity{{ID: subject}}}},
+		property: {a: a, u: &understood{}, pids: map[string]bool{property: true}},
 	} {
 		want := 0
 		for _, v := range log {
@@ -152,13 +154,13 @@ func TestOnlyTheChangesOfANameAreRead(t *testing.T) {
 // unless both say the same.
 func TestAFactChangedInPlaceHasTwoCards(t *testing.T) {
 	fact := func(v string) Fact {
-		return Fact{"id": "ast_1", "subject": map[string]any{"id": "e", "name": "Acme"},
-			"property": map[string]any{"id": "p", "label": "seat count", "kind": "data"}, "value": v}
+		return Fact{Fact: factview.Fact{ID: "ast_1", Subject: &factview.Entity{ID: "e", Name: "Acme"},
+			Property: factview.Property{ID: "p", Label: "seat count", Kind: "data"}, Value: v}}
 	}
 	c := &cites{}
 	got := []int{c.n(fact("40"), "answer"), c.n(fact("40"), "today"), c.n(fact("50"), "today"),
 		c.n(fact("50"), "today")}
-	if fmt.Sprint(got) != "[1 1 2 2]" || c.list[1]["value"] != "50" || c.list[1]["n"] != 2 {
+	if fmt.Sprint(got) != "[1 1 2 2]" || c.list[1].Value != "50" || c.list[1].N != 2 {
 		t.Errorf("numbers %v, cards %v", got, c.list)
 	}
 }

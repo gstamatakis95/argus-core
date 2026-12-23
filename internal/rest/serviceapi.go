@@ -40,11 +40,11 @@ func (g *API) documentRows(c *call) (any, error) {
 	if limit <= 0 {
 		return []any{}, nil
 	}
-	docs, err := g.D.Docs.List(c.ctx, documents.Query{Order: documents.Newest, Limit: limit})
+	docs, err := g.d.Docs.List(c.ctx, documents.Query{Order: documents.Newest, Limit: limit})
 	if err != nil {
 		return nil, err
 	}
-	read, err := g.D.Extraction.Extracted(c.ctx)
+	read, err := g.d.Extraction.Extracted(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +73,7 @@ func (g *API) syncSource(c *call) (any, error) {
 	if err := c.decode(&in); err != nil {
 		return nil, err
 	}
-	src, err := g.D.G(c.ctx)
+	src, err := g.d.IngestIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +107,7 @@ func (g *API) reviewItems(c *call) (any, error) {
 	if err := w.r.Reopen(w.ctx); err != nil {
 		return nil, err
 	}
-	where := inState(c.q("status", stateOpen))
+	where := review.InState(c.q("status", review.StateOpen))
 	if k := c.q("kind", ""); k != "" {
 		where = expr.And(where, expr.Eq("kind", k))
 	}
@@ -116,8 +116,9 @@ func (g *API) reviewItems(c *call) (any, error) {
 		return nil, err
 	}
 	rows = page(rows, 0, max(limit, 0))
-	for _, it := range rows {
-		it["status"] = stateOf(it)
+	for i, row := range rows {
+		it := review.Shown(row)
+		rows[i] = it
 		if err := w.describeRow(it); err != nil {
 			return nil, err
 		}
@@ -132,21 +133,23 @@ func (w *wb) describeRow(it store.Row) error {
 	switch kind {
 	case "retype":
 		it["entity"], it["suggested_class"] = nil, w.className(loose.String(payload["suggested"]))
-		if e := knowledgeResolve(w, target); e != nil {
+		if e := w.c.Resolve(target); e != nil {
 			it["entity"] = map[string]any{"name": e["name"], "class": w.className(store.Str(e, "class_id"))}
 		}
-	case "lock_conflict", "planned_conflict", "duplicate":
-	default:
-		if err := w.describeFact(it, target); err != nil {
+	case "lock_conflict", "planned_conflict":
+	case "duplicate":
+		it["detail"] = w.duplicatePair(payload)
+	case "contradiction":
+		pair, err := w.contradictionPair(payload)
+		if err != nil {
 			return err
 		}
+		it["detail"] = pair
+		return w.describeFact(it, target)
+	default:
+		return w.describeFact(it, target)
 	}
-	if kind != "duplicate" && kind != "contradiction" {
-		return nil
-	}
-	d, err := w.describeItem(kind, payload)
-	it["detail"] = d
-	return err
+	return nil
 }
 
 // describeFact adds the fact of a review item with its first three pieces of evidence, when there is one.
@@ -175,7 +178,7 @@ func (w *wb) describeFact(it store.Row, id string) error {
 
 // calibrate answers POST /review/calibrate: the confidence calibrator refitted on the verdicts so far.
 func (g *API) calibrate(c *call) (any, error) {
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -200,7 +203,7 @@ func (g *API) mergeOne(c *call) (any, error) {
 	if in.Source == "" || in.Target == "" {
 		return nil, status(http.StatusUnprocessableEntity, "source and target are required")
 	}
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -216,7 +219,7 @@ func (g *API) retypeEntity(c *call) (any, error) {
 	if cls == "" {
 		return nil, status(http.StatusUnprocessableEntity, "class_id is required")
 	}
-	k, err := g.D.K(c.ctx)
+	k, err := g.d.KnowledgeIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -243,7 +246,7 @@ func (g *API) addRule(c *call) (any, error) {
 	if in.Kind == "" || in.Payload == nil {
 		return nil, status(http.StatusUnprocessableEntity, "kind and payload are required")
 	}
-	r, err := g.D.R(c.ctx)
+	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -288,7 +291,7 @@ func (g *API) metricsRoute(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	use, err := g.D.LLM.Ledger.Totals(c.ctx)
+	use, err := g.d.LLM.Ledger.Totals(c.ctx)
 	if err != nil {
 		return nil, err
 	}

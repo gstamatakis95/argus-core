@@ -24,11 +24,11 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
-// Relations are the SKOS mapping relations, in the order the screen lists them.
-var Relations = []string{"exactMatch", "closeMatch", "broadMatch", "narrowMatch", "relatedMatch"}
+// relations are the SKOS mapping relations, in the order the screen lists them.
+var relations = []string{"exactMatch", "closeMatch", "broadMatch", "narrowMatch", "relatedMatch"}
 
-// SuggestAt is the confidence under which a candidate is kept as an alternative but not put forward.
-const SuggestAt = 0.5
+// suggestAt is the confidence under which a candidate is kept as an alternative but not put forward.
+const suggestAt = 0.5
 
 // stop are the words left out of definitions.
 var stop = basic.SetOf(strings.Fields(`
@@ -129,14 +129,14 @@ func trigramDice(a, b string) float64 {
 	return 2 * float64(n) / float64(len(ga)+len(gb))
 }
 
-// Signals are the named scores of a candidate, in the order they are written.
-type Signals struct {
+// signals are the named scores of a candidate, in the order they are written.
+type signals struct {
 	Keys []string
 	Vals map[string]float64
 }
 
 // set sets a signal, appending its name the first time.
-func (s *Signals) set(k string, v float64) {
+func (s *signals) set(k string, v float64) {
 	if s.Vals == nil {
 		s.Vals = map[string]float64{}
 	}
@@ -147,16 +147,16 @@ func (s *Signals) set(k string, v float64) {
 }
 
 // Get returns a signal, zero when absent.
-func (s Signals) Get(k string) float64 {
+func (s signals) Get(k string) float64 {
 	return s.Vals[k]
 }
 
-// Candidate is one standard term put up for a learned element.
-type Candidate struct {
+// candidate is one standard term put up for a learned element.
+type candidate struct {
 	Term       *Term
 	Confidence float64
 	Relation   string
-	Signals    Signals
+	Signals    signals
 	Why        []string
 	Raw        float64
 }
@@ -167,9 +167,9 @@ type Embedder struct {
 	Name string
 }
 
-// NewEmbedder reads the align.embedder setting. none, off, empty and auto (which falls back silently when no
+// newEmbedder reads the align.embedder setting. none, off, empty and auto (which falls back silently when no
 // embedder is installed) give the lexical matcher. A named model cannot be loaded in this build.
-func NewEmbedder(spec string) (Embedder, error) {
+func newEmbedder(spec string) (Embedder, error) {
 	if strings.HasPrefix(spec, "m2v:") || strings.HasPrefix(spec, "st:") {
 		return Embedder{}, fmt.Errorf("cannot load the alignment embedder '%s': sentence embedders are not "+
 			"available in the Go build", spec)
@@ -221,8 +221,8 @@ func termNames(t *Term) []string {
 	return out
 }
 
-// NewIndex precomputes the index of a set of vocabularies.
-func NewIndex(vocabs *Registry, emb Embedder) *Index {
+// newIndex precomputes the index of a set of vocabularies.
+func newIndex(vocabs *Registry, emb Embedder) *Index {
 	ix := &Index{Vocabs: vocabs, Embedder: emb, byName: map[string][]int{}, byToken: map[string][]int{},
 		byGloss: map[string][]int{}, propsOf: map[string]map[string]bool{}}
 	df := map[string]int{}
@@ -346,7 +346,7 @@ func GetIndex(embedder string) (*Index, error) {
 	if err != nil {
 		return nil, err
 	}
-	emb, err := NewEmbedder(embedder)
+	emb, err := newEmbedder(embedder)
 	if err != nil {
 		return nil, err
 	}
@@ -354,7 +354,7 @@ func GetIndex(embedder string) (*Index, error) {
 	indexMu.Lock()
 	defer indexMu.Unlock()
 	if indexVal == nil || indexKey != key {
-		indexVal, indexKey = NewIndex(reg, emb), key
+		indexVal, indexKey = newIndex(reg, emb), key
 	}
 	return indexVal, nil
 }
@@ -366,8 +366,8 @@ type pname struct {
 	src    string
 }
 
-// Profile is what the matcher knows about one learned element.
-type Profile struct {
+// profile is what the matcher knows about one learned element.
+type profile struct {
 	ID        string
 	Kind      string
 	names     []pname
@@ -424,8 +424,8 @@ func addContent(set map[string]bool, text string) {
 	}
 }
 
-// NewProfile reads what the matcher needs of a class or property.
-func NewProfile(o *registry.Ontology, el registry.Element) *Profile {
+// newProfile reads what the matcher needs of a class or property.
+func newProfile(o *registry.Ontology, el registry.Element) *profile {
 	var label, def string
 	var aliases []string
 	c, isClass := el.(*registry.ClassDef)
@@ -435,7 +435,7 @@ func NewProfile(o *registry.Ontology, el registry.Element) *Profile {
 	} else {
 		label, def, aliases = p.Label, p.Definition, p.Aliases
 	}
-	pr := &Profile{names: profileNames(label, aliases), gloss: newCounter(content(definitionOf(def))),
+	pr := &profile{names: profileNames(label, aliases), gloss: newCounter(content(definitionOf(def))),
 		context: map[string]bool{}}
 	for _, w := range pr.gloss.keys {
 		pr.context[w] = true
@@ -489,21 +489,21 @@ func classPropNames(o *registry.Ontology, id string) []map[string]bool {
 	return out
 }
 
-// ByVocab is the ranked candidates of one element per vocabulary, vocabularies in the order first seen.
-type ByVocab struct {
+// byVocab is the ranked candidates of one element per vocabulary, vocabularies in the order first seen.
+type byVocab struct {
 	Order []string
-	Cands map[string][]*Candidate
+	Cands map[string][]*candidate
 }
 
 // Get returns the candidates of a vocabulary.
-func (b *ByVocab) Get(vid string) []*Candidate {
+func (b *byVocab) Get(vid string) []*candidate {
 	return b.Cands[vid]
 }
 
 // put sets the candidates of a vocabulary.
-func (b *ByVocab) put(vid string, cs []*Candidate) {
+func (b *byVocab) put(vid string, cs []*candidate) {
 	if b.Cands == nil {
-		b.Cands = map[string][]*Candidate{}
+		b.Cands = map[string][]*candidate{}
 	}
 	if _, ok := b.Cands[vid]; !ok {
 		b.Order = append(b.Order, vid)
@@ -511,8 +511,8 @@ func (b *ByVocab) put(vid string, cs []*Candidate) {
 	b.Cands[vid] = cs
 }
 
-// Matcher matches the elements of one ontology against the index.
-type Matcher struct {
+// matcher matches the elements of one ontology against the index.
+type matcher struct {
 	o         *registry.Ontology
 	ix        *Index
 	TopK      int
@@ -522,8 +522,8 @@ type Matcher struct {
 	lead      map[[2]string]float64
 }
 
-// NewMatcher makes a matcher, vocabs limits it to some vocabularies (all when empty).
-func NewMatcher(o *registry.Ontology, ix *Index, vocabs []string, topK int) *Matcher {
+// newMatcher makes a matcher, vocabs limits it to some vocabularies (all when empty).
+func newMatcher(o *registry.Ontology, ix *Index, vocabs []string, topK int) *matcher {
 	if len(vocabs) == 0 {
 		vocabs = ix.Vocabs.Order
 	}
@@ -533,7 +533,7 @@ func NewMatcher(o *registry.Ontology, ix *Index, vocabs []string, topK int) *Mat
 			ids[v] = true
 		}
 	}
-	return &Matcher{o: o, ix: ix, TopK: topK, vocabIDs: ids, classBest: map[string]map[string][]string{},
+	return &matcher{o: o, ix: ix, TopK: topK, vocabIDs: ids, classBest: map[string]map[string][]string{},
 		conf: map[[2]string]float64{}, lead: map[[2]string]float64{}}
 }
 
@@ -544,7 +544,7 @@ type nameMatch struct {
 }
 
 // overlap scores two names that are not equal: shared words weighted by IDF, with a head-noun check.
-func (m *Matcher) overlap(p *Profile, nm pname, tn string, head float64) (float64, float64) {
+func (m *matcher) overlap(p *profile, nm pname, tn string, head float64) (float64, float64) {
 	ix := m.ix
 	ltoks, ttoks := strings.Fields(nm.name), strings.Fields(tn)
 	lset, tset := basic.SetOf(ltoks), basic.SetOf(ttoks)
@@ -580,7 +580,7 @@ func (m *Matcher) overlap(p *Profile, nm pname, tn string, head float64) (float6
 }
 
 // name computes the name and head signals of a term for an element.
-func (m *Matcher) name(p *Profile, i int) nameMatch {
+func (m *matcher) name(p *profile, i int) nameMatch {
 	var out nameMatch
 	for _, nm := range p.names {
 		for _, tn := range m.ix.names[i] {
@@ -616,7 +616,7 @@ func sharesWord(a, b string) bool {
 }
 
 // meaning computes the meaning signal and its parts (gloss, mention).
-func (m *Matcher) meaning(p *Profile, i int) (float64, float64, float64) {
+func (m *matcher) meaning(p *profile, i int) (float64, float64, float64) {
 	ix, g := m.ix, m.ix.gloss[i]
 	gl, mention := 0.0, 0.0
 	if len(p.gloss.keys) > 0 {
@@ -646,7 +646,7 @@ func (m *Matcher) meaning(p *Profile, i int) (float64, float64, float64) {
 }
 
 // familyOf returns the best matches of a learned class in a vocabulary with all their ancestors.
-func (m *Matcher) familyOf(cid, vocab string) map[string]bool {
+func (m *matcher) familyOf(cid, vocab string) map[string]bool {
 	out := map[string]bool{}
 	for _, tid := range m.classBest[cid][vocab] {
 		out[tid] = true
@@ -668,7 +668,7 @@ func meets(set map[string]bool, xs []string) bool {
 }
 
 // classStructure scores whether a standard class fits where the learned class sits.
-func (m *Matcher) classStructure(p *Profile, t *Term) (float64, string) {
+func (m *matcher) classStructure(p *profile, t *Term) (float64, string) {
 	ix := m.ix
 	score, note := 0.5, ""
 	if above := m.classBest[p.Parent][t.Vocab]; len(above) > 0 {
@@ -706,7 +706,7 @@ func (m *Matcher) classStructure(p *Profile, t *Term) (float64, string) {
 }
 
 // rangeScore scores the range of a standard property against the learned property's range.
-func (m *Matcher) rangeScore(p *Profile, t *Term) (float64, string, bool) {
+func (m *matcher) rangeScore(p *profile, t *Term) (float64, string, bool) {
 	if p.PKind == "data" {
 		want := datatypeRanges[p.Range]
 		rng := basic.SetOf(t.Ranges)
@@ -745,7 +745,7 @@ func (m *Matcher) rangeScore(p *Profile, t *Term) (float64, string, bool) {
 }
 
 // propertyStructure scores whether a standard property's domain and range fit the learned property's.
-func (m *Matcher) propertyStructure(p *Profile, t *Term) (float64, string) {
+func (m *matcher) propertyStructure(p *profile, t *Term) (float64, string) {
 	var scores []float64
 	var notes []string
 	if len(t.Domains) > 0 {
@@ -777,7 +777,7 @@ func (m *Matcher) propertyStructure(p *Profile, t *Term) (float64, string) {
 }
 
 // structure scores the neighbourhood of a term against the element's.
-func (m *Matcher) structure(p *Profile, t *Term) (float64, string) {
+func (m *matcher) structure(p *profile, t *Term) (float64, string) {
 	if p.Kind == "class" {
 		return m.classStructure(p, t)
 	}
@@ -785,7 +785,7 @@ func (m *Matcher) structure(p *Profile, t *Term) (float64, string) {
 }
 
 // pool gathers the terms worth scoring: those sharing a name, a word of a name or a rare word of the definition.
-func (m *Matcher) pool(p *Profile) []int {
+func (m *matcher) pool(p *profile) []int {
 	ix := m.ix
 	pool := map[int]bool{}
 	add := func(is []int) {
@@ -843,7 +843,7 @@ func relationOf(nm nameMatch, src string, meaning, conf float64) string {
 }
 
 // whyOf says in words why a term was put up.
-func (m *Matcher) whyOf(nm nameMatch, i int, gl, mention float64, note string) []string {
+func (m *matcher) whyOf(nm nameMatch, i int, gl, mention float64, note string) []string {
 	kind, src, _ := strings.Cut(nm.how, ":")
 	why := []string{}
 	switch {
@@ -872,7 +872,7 @@ func (m *Matcher) whyOf(nm nameMatch, i int, gl, mention float64, note string) [
 }
 
 // score scores one term for an element, nil when the name says nothing.
-func (m *Matcher) score(p *Profile, i int) *Candidate {
+func (m *matcher) score(p *profile, i int) *candidate {
 	t := m.ix.terms[i]
 	nm := m.name(p, i)
 	meaning, gl, mention := m.meaning(p, i)
@@ -885,7 +885,7 @@ func (m *Matcher) score(p *Profile, i int) *Candidate {
 	raw := (0.62*n+0.38*meaning)*guard + 0.24*(st-0.5)
 	conf := 1 / (1 + math.Exp(-(cal[0]*raw + cal[1])))
 	_, src, _ := strings.Cut(nm.how, ":")
-	c := &Candidate{Term: t, Confidence: conf, Relation: relationOf(nm, src, meaning, conf), Raw: raw,
+	c := &candidate{Term: t, Confidence: conf, Relation: relationOf(nm, src, meaning, conf), Raw: raw,
 		Why: m.whyOf(nm, i, gl, mention, note)}
 	for _, kv := range []struct {
 		k string
@@ -898,7 +898,7 @@ func (m *Matcher) score(p *Profile, i int) *Candidate {
 }
 
 // sortCands orders candidates by raw score, then term id.
-func sortCands(cs []*Candidate) {
+func sortCands(cs []*candidate) {
 	sort.SliceStable(cs, func(a, b int) bool {
 		if cs[a].Raw != cs[b].Raw {
 			return cs[a].Raw > cs[b].Raw
@@ -908,8 +908,8 @@ func sortCands(cs []*Candidate) {
 }
 
 // Candidates scores every term of the pool for an element, best first.
-func (m *Matcher) Candidates(p *Profile) []*Candidate {
-	var out []*Candidate
+func (m *matcher) Candidates(p *profile) []*candidate {
+	var out []*candidate
 	for _, i := range m.pool(p) {
 		t := m.ix.terms[i]
 		if t.Kind != p.Kind || !m.vocabIDs[t.Vocab] {
@@ -924,8 +924,8 @@ func (m *Matcher) Candidates(p *Profile) []*Candidate {
 }
 
 // top keeps the best TopK candidates per vocabulary.
-func (m *Matcher) top(cands []*Candidate) *ByVocab {
-	by := &ByVocab{Cands: map[string][]*Candidate{}}
+func (m *matcher) top(cands []*candidate) *byVocab {
+	by := &byVocab{Cands: map[string][]*candidate{}}
 	for _, c := range cands {
 		v := c.Term.Vocab
 		if len(by.Cands[v]) < m.TopK {
@@ -936,7 +936,7 @@ func (m *Matcher) top(cands []*Candidate) *ByVocab {
 }
 
 // capByParent caps a child's candidate at the parent's confidence for a term the parent ranked under its best.
-func (m *Matcher) capByParent(c *registry.ClassDef, cands []*Candidate) {
+func (m *matcher) capByParent(c *registry.ClassDef, cands []*candidate) {
 	parent := basic.Deref(c.Parent)
 	for _, x := range cands {
 		seen, ok := m.conf[[2]string{parent, x.Term.ID}]
@@ -951,7 +951,7 @@ func (m *Matcher) capByParent(c *registry.ClassDef, cands []*Candidate) {
 }
 
 // inherit gives a class with no match of its own the match of its parent, as a broader term.
-func (m *Matcher) inherit(c *registry.ClassDef, by *ByVocab) {
+func (m *matcher) inherit(c *registry.ClassDef, by *byVocab) {
 	parent := basic.Deref(c.Parent)
 	for _, vid := range m.ix.Vocabs.Order {
 		above, ok := m.classBest[parent][vid]
@@ -961,7 +961,7 @@ func (m *Matcher) inherit(c *registry.ClassDef, by *ByVocab) {
 		best := by.Get(vid)
 		t := m.ix.Vocabs.Find(above[0])
 		pc := m.conf[[2]string{parent, above[0]}]
-		if t == nil || pc < SuggestAt {
+		if t == nil || pc < suggestAt {
 			continue
 		}
 		dup := false
@@ -971,14 +971,14 @@ func (m *Matcher) inherit(c *registry.ClassDef, by *ByVocab) {
 		if dup {
 			continue
 		}
-		inh := &Candidate{Term: t, Confidence: 0.85 * pc, Relation: "broadMatch",
+		inh := &candidate{Term: t, Confidence: 0.85 * pc, Relation: "broadMatch",
 			Why: []string{"its parent class “" + m.o.Classes[parent].Label + "” matches this term"}}
 		for _, k := range []string{"name", "head", "meaning"} {
 			inh.Signals.set(k, 0)
 		}
 		inh.Signals.set("structure", 1)
 		inh.Signals.set("inherited", 1)
-		all := append([]*Candidate{inh}, best...)
+		all := append([]*candidate{inh}, best...)
 		sort.SliceStable(all, func(a, b int) bool { return all[a].Confidence > all[b].Confidence })
 		by.put(vid, all[:min(m.TopK, len(all))])
 	}
@@ -986,8 +986,8 @@ func (m *Matcher) inherit(c *registry.ClassDef, by *ByVocab) {
 
 // Run matches the whole ontology: classes first, parents before children, so that structure can use what was
 // found above, then properties, which lean on the matches of their domain and range classes.
-func (m *Matcher) Run() map[string]*ByVocab {
-	o, out := m.o, map[string]*ByVocab{}
+func (m *matcher) Run() map[string]*byVocab {
+	o, out := m.o, map[string]*byVocab{}
 	classes := o.ActiveClasses()
 	sort.SliceStable(classes, func(a, b int) bool {
 		da, db := o.Depth(classes[a].ID), o.Depth(classes[b].ID)
@@ -997,7 +997,7 @@ func (m *Matcher) Run() map[string]*ByVocab {
 		return classes[a].Label < classes[b].Label
 	})
 	for _, c := range classes {
-		cands := m.Candidates(NewProfile(o, c))
+		cands := m.Candidates(newProfile(o, c))
 		if basic.Deref(c.Parent) != "" {
 			m.capByParent(c, cands)
 		}
@@ -1010,7 +1010,7 @@ func (m *Matcher) Run() map[string]*ByVocab {
 		for _, vid := range by.Order {
 			cs := by.Cands[vid]
 			best := []string{}
-			if len(cs) > 0 && cs[0].Confidence >= SuggestAt {
+			if len(cs) > 0 && cs[0].Confidence >= suggestAt {
 				best = append(best, cs[0].Term.ID)
 			}
 			m.classBest[c.ID][vid] = best
@@ -1024,7 +1024,7 @@ func (m *Matcher) Run() map[string]*ByVocab {
 		}
 	}
 	for _, p := range o.ActiveProperties("") {
-		out[p.ID] = m.top(m.Candidates(NewProfile(o, p)))
+		out[p.ID] = m.top(m.Candidates(newProfile(o, p)))
 	}
 	return out
 }

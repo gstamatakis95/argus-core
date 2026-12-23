@@ -95,7 +95,7 @@ func (s *Store) Ontology(ctx context.Context, version string) (*Ontology, error)
 		vnow = bitemporal.Today()
 	}
 	vnow = instant(vnow)
-	st, err := s.stateOf(store.WithView(ctx, bitemporal.Point{}), version, p.TxAt, vnow)
+	st, err := s.stateOf(store.Live(ctx), version, p.TxAt, vnow)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +124,7 @@ func foldLog(log []store.Row, version, vnow string) (*Ontology, bool, error) {
 				return nil, false, err
 			}
 		}
-		v, err := ParseVersion(store.Str(r, "version"))
+		v, err := parseVersion(store.Str(r, "version"))
 		if err != nil {
 			return nil, false, err
 		}
@@ -318,7 +318,7 @@ func (s *Store) applyOps(ctx context.Context, ops []Op, authorKind, author, chan
 	if len(run.applied) == 0 {
 		return nil, run.failed, o.VersionString(), nil
 	}
-	version := VersionString(Bump(o.Version, BumpLevel(run.applied)))
+	version := versionString(bump(o.Version, bumpLevel(run.applied)))
 	return run.applied, run.failed, version, s.writeRun(ctx, run, version, authorKind, author)
 }
 
@@ -545,7 +545,7 @@ func (s *Store) DryRun(ctx context.Context, ops []Op, authorKind string) (*Resul
 		}
 	}
 	if res.Applied = run.applied; len(res.Applied) > 0 {
-		res.Version = VersionString(Bump(o.Version, BumpLevel(res.Applied)))
+		res.Version = versionString(bump(o.Version, bumpLevel(res.Applied)))
 	}
 	return res, run.o, nil
 }

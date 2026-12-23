@@ -16,6 +16,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/ontoview"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
@@ -57,8 +58,8 @@ type classVec struct {
 	v  []float32
 }
 
-// Population is one population run.
-type Population struct {
+// population is one population run.
+type population struct {
 	docs   Docs
 	reg    *registry.Store
 	k      *knowledge.Knowledge
@@ -89,14 +90,14 @@ type Population struct {
 	writes     []func(ctx context.Context) error
 }
 
-// NewPopulation prepares a population run over the documents, the registry's ontology and the knowledge domain.
-func NewPopulation(docs Docs, reg *registry.Store, k *knowledge.Knowledge, be Backend, p PopParams) *Population {
-	return &Population{docs: docs, reg: reg, k: k, be: be, p: p, emb: textutil.NewLabelEmbedder(1024),
+// newPopulation prepares a population run over the documents, the registry's ontology and the knowledge domain.
+func newPopulation(docs Docs, reg *registry.Store, k *knowledge.Knowledge, be Backend, p PopParams) *population {
+	return &population{docs: docs, reg: reg, k: k, be: be, p: p, emb: textutil.NewLabelEmbedder(1024),
 		stats: map[string]int{}}
 }
 
 // inc adds to a counter of the run's stats, remembering the order keys first appeared.
-func (pp *Population) inc(k string, n int) {
+func (pp *population) inc(k string, n int) {
 	if _, ok := pp.stats[k]; !ok {
 		pp.keys = append(pp.keys, k)
 	}
@@ -104,12 +105,12 @@ func (pp *Population) inc(k string, n int) {
 }
 
 // Unmapped is what the last run read that the ontology has no class or property for.
-func (pp *Population) Unmapped() []store.Row {
+func (pp *population) Unmapped() []store.Row {
 	return pp.unmapped
 }
 
 // Run populates the knowledge base from documents and returns the run's stats.
-func (pp *Population) Run(ctx context.Context, docIDs []string, runID string) (map[string]any, error) {
+func (pp *population) Run(ctx context.Context, docIDs []string, runID string) (map[string]any, error) {
 	o, err := pp.reg.Ontology(ctx, "")
 	if err != nil {
 		return nil, err
@@ -119,11 +120,11 @@ func (pp *Population) Run(ctx context.Context, docIDs []string, runID string) (m
 	}
 	pp.runID = runID
 	pp.index(o)
-	ctx = withOntology(ctx, o)
+	ctx = ontoview.Fix(ctx, o)
 	if err := pp.loadEntities(ctx); err != nil {
 		return nil, err
 	}
-	if pp.cal, err = LoadCalibrator(ctx, pp.k); err != nil {
+	if pp.cal, err = loadCalibrator(ctx, pp.k); err != nil {
 		return nil, err
 	}
 	var review knowledge.Review
@@ -134,7 +135,7 @@ func (pp *Population) Run(ctx context.Context, docIDs []string, runID string) (m
 	if err != nil {
 		return nil, err
 	}
-	Prefetch(ctx, pp.docs, pp.be, docIDs, view, true)
+	prefetch(ctx, pp.docs, pp.be, docIDs, view, true)
 	reason := "population"
 	if runID != "" {
 		reason = "run " + runID
@@ -169,7 +170,7 @@ func (pp *Population) Run(ctx context.Context, docIDs []string, runID string) (m
 // settle writes what was read from one document and marks it as read, unless it was deleted or changed since. One with
 // a chunk that could not be read is not marked, so that a later run reads it again. Everything that may ask a model is
 // done before the document is held, because a deletion and every other writer wait while it is.
-func (pp *Population) settle(ctx context.Context, dx *DocExtraction) error {
+func (pp *population) settle(ctx context.Context, dx *DocExtraction) error {
 	if err := cancelled(ctx); err != nil {
 		return err
 	}
@@ -204,12 +205,12 @@ func (pp *Population) settle(ctx context.Context, dx *DocExtraction) error {
 }
 
 // later keeps a write for when the document is held. What was planned is known to the run at once.
-func (pp *Population) later(write func(ctx context.Context) error) {
+func (pp *population) later(write func(ctx context.Context) error) {
 	pp.writes = append(pp.writes, write)
 }
 
 // index builds the label indexes of the ontology's active classes and properties.
-func (pp *Population) index(o *registry.Ontology) {
+func (pp *population) index(o *registry.Ontology) {
 	pp.o = o
 	pp.clsIx, pp.objIx, pp.dataIx, pp.clsVec = map[string]string{}, map[string][]propRef{}, map[string][]string{}, nil
 	for _, c := range o.ActiveClasses() {
@@ -242,7 +243,7 @@ func trimTilde(s string) string {
 }
 
 // mapClass maps a type word to a class: by label or alias, else by label embedding.
-func (pp *Population) mapClass(label string) string {
+func (pp *population) mapClass(label string) string {
 	if label == "" {
 		return ""
 	}
@@ -265,13 +266,13 @@ func (pp *Population) mapClass(label string) string {
 }
 
 // compatible tells whether a class satisfies a domain or range: it sits on the same branch.
-func (pp *Population) compatible(cid, required string) bool {
+func (pp *population) compatible(cid, required string) bool {
 	return cid == "" || pp.o.IsA(cid, required) || pp.o.IsA(required, cid)
 }
 
 // mapObjectProp maps a predicate between two classes to an object property: by label (fitting the signature
 // when the classes are known), else the only property between the two classes.
-func (pp *Population) mapObjectProp(pred, s, o string) (propRef, string, bool) {
+func (pp *population) mapObjectProp(pred, s, o string) (propRef, string, bool) {
 	cands := pp.objIx[PredKey(pred)]
 	for _, c := range cands {
 		p := pp.o.Properties[c.id]
@@ -293,7 +294,7 @@ func (pp *Population) mapObjectProp(pred, s, o string) (propRef, string, bool) {
 }
 
 // bySignature is the only object property between two classes, in either direction.
-func (pp *Population) bySignature(s, o string) (propRef, string, bool) {
+func (pp *population) bySignature(s, o string) (propRef, string, bool) {
 	var sig []propRef
 	for _, p := range pp.o.ActiveProperties("object") {
 		if pp.o.IsA(s, p.Domain) && pp.o.IsA(o, p.Range) {
@@ -310,7 +311,7 @@ func (pp *Population) bySignature(s, o string) (propRef, string, bool) {
 
 // mapDataProp maps a predicate of a class to a data property: by label (preferring a fitting datatype), else
 // the only property of the class with a datatype that fits a typed value.
-func (pp *Population) mapDataProp(pred, s, dtype string) (string, string, bool) {
+func (pp *population) mapDataProp(pred, s, dtype string) (string, string, bool) {
 	var fits, typed []string
 	for _, id := range pp.dataIx[PredKey(pred)] {
 		if pp.compatible(s, pp.o.Properties[id].Domain) {
@@ -342,7 +343,7 @@ func (pp *Population) mapDataProp(pred, s, dtype string) (string, string, bool) 
 }
 
 // loadEntities indexes the active entities by name and alias and reads the human rules.
-func (pp *Population) loadEntities(ctx context.Context) error {
+func (pp *population) loadEntities(ctx context.Context) error {
 	pp.ents, pp.entIx, pp.entKeys = map[string]*pent{}, map[string][]*pent{}, nil
 	rows, err := pp.k.Store().Rows(ctx, knowledge.Entities, store.Query{Where: expr.Eq("status", "active"),
 		Order: []expr.Order{expr.Asc("created_at"), expr.Asc("id")}})
@@ -369,7 +370,7 @@ func (pp *Population) loadEntities(ctx context.Context) error {
 }
 
 // rule reads one human rule.
-func (pp *Population) rule(r knowledge.Rule) {
+func (pp *population) rule(r knowledge.Rule) {
 	s := func(k string) string { return fmt.Sprint(r.Payload[k]) }
 	switch r.Kind {
 	case "cannot_link":
@@ -394,7 +395,7 @@ func pair2(a, b string) [2]string {
 }
 
 // indexEntity adds an entity to the name index under its name and aliases.
-func (pp *Population) indexEntity(e *pent) {
+func (pp *population) indexEntity(e *pent) {
 	pp.ents[e.id] = e
 	for _, n := range append([]string{e.name}, e.aliases...) {
 		k := NameKey(n)

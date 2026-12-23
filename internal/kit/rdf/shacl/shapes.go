@@ -134,7 +134,7 @@ func (p *parser) shape(id rdf.Term) (*Shape, error) {
 		delete(p.open, id)
 		p.depth--
 	}()
-	s := &Shape{ID: id, Severity: Violation}
+	s := &Shape{ID: id, Severity: violation}
 	for _, read := range []func(*Shape) error{p.known, p.header, p.targets, p.constraints, p.properties} {
 		if err := read(s); err != nil {
 			return nil, err

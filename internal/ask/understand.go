@@ -15,18 +15,19 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 	"github.com/gstamatakis95/argus-core/internal/search"
 )
 
-// Lexicon is the names of everything in the graph, for finding them in a question.
-type Lexicon struct {
+// lexicon is the names of everything in the graph, for finding them in a question.
+type lexicon struct {
 	O       *search.Schema
-	ents    map[string]map[string]any
+	ents    map[string]factview.Entity
 	names   map[string][]string
 	byToken map[string]map[string]bool
 	tokens  []string
@@ -38,8 +39,8 @@ type Lexicon struct {
 
 // form is a class or property and the stemmed word forms of its label and aliases.
 type form struct {
-	c     search.Class
-	p     search.Property
+	c     knowledge.Class
+	p     knowledge.Property
 	forms [][]string
 }
 
@@ -47,15 +48,15 @@ type form struct {
 var propStop = map[string]bool{"to": true, "of": true, "by": true, "in": true, "for": true, "on": true, "at": true,
 	"is": true, "has": true}
 
-// NewLexicon reads the active entities as currently believed.
-func NewLexicon(ctx context.Context, k *store.Store, o *search.Schema) (*Lexicon, error) {
+// newLexicon reads the active entities as currently believed.
+func newLexicon(ctx context.Context, k *store.Store, o *search.Schema) (*lexicon, error) {
 	q := store.Query{Where: expr.Eq("status", "active"),
 		Order: []expr.Order{expr.Asc("created_at"), expr.Asc("id")}}
-	rows, err := k.Rows(store.WithView(ctx, bitemporal.Point{}), knowledge.Entities, q)
+	rows, err := k.Rows(store.Live(ctx), knowledge.Entities, q)
 	if err != nil {
 		return nil, err
 	}
-	lx := &Lexicon{O: o, ents: map[string]map[string]any{}, names: map[string][]string{},
+	lx := &lexicon{O: o, ents: map[string]factview.Entity{}, names: map[string][]string{},
 		byToken: map[string]map[string]bool{}, longest: 1, vocab: map[string]bool{}}
 	for _, e := range rows {
 		lx.addEntity(e)
@@ -65,13 +66,10 @@ func NewLexicon(ctx context.Context, k *store.Store, o *search.Schema) (*Lexicon
 }
 
 // addEntity indexes one entity by its names and the words of its name.
-func (lx *Lexicon) addEntity(e store.Row) {
+func (lx *lexicon) addEntity(e store.Row) {
 	id, cid := store.Str(e, "id"), store.Str(e, "class_id")
-	var label any
-	if c, ok := lx.O.Class(cid); ok {
-		label = c.Label
-	}
-	lx.ents[id] = map[string]any{"id": id, "name": store.Str(e, "name"), "class_id": e["class_id"], "class": label}
+	class, _ := lx.O.Class(cid)
+	lx.ents[id] = factview.Entity{ID: id, Name: store.Str(e, "name"), ClassID: cid, Class: loose.Text(class.Label)}
 	for _, n := range append([]string{store.Str(e, "name")}, store.Strings(e, "aliases")...) {
 		k := key(n)
 		ks := keyStr(k)
@@ -93,7 +91,7 @@ func (lx *Lexicon) addEntity(e store.Row) {
 
 // schemaForms stems the labels and aliases of the active classes and properties. An alias that is only a class
 // word names the class, not the property.
-func (lx *Lexicon) schemaForms() {
+func (lx *lexicon) schemaForms() {
 	cwords := map[string]bool{}
 	for _, c := range lx.O.ActiveClasses() {
 		f := form{c: c}
@@ -146,15 +144,15 @@ type word struct {
 	cap             bool
 }
 
-// Understood is what a question names.
-type Understood struct {
-	Entities   []map[string]any
-	Properties []map[string]any
-	Classes    []map[string]any
-	Ambiguous  []map[string]any
+// understood is what a question names.
+type understood struct {
+	Entities   []factview.Entity
+	Properties []knowledge.Property
+	Classes    []knowledge.Class
+	Ambiguous  []Choice
 	Notes      []string
 	Carried    bool
-	Filter     map[string]any
+	Filter     *Filter
 	Count      bool
 	Listing    bool
 	YesNo      bool
@@ -171,8 +169,8 @@ var (
 )
 
 // understand reads what a question names, spans are the stretches already read as times.
-func (lx *Lexicon) understand(question string, spans [][2]int, ctxEnts, ctxProps []string) *Understood {
-	u := &Understood{}
+func (lx *lexicon) understand(question string, spans [][2]int, ctxEnts, ctxProps []string) *understood {
+	u := &understood{}
 	words := lx.words(question, spans)
 	lx.names1(words, u)
 	free := make([]*word, 0, len(words))
@@ -212,7 +210,7 @@ func (lx *Lexicon) understand(question string, spans [][2]int, ctxEnts, ctxProps
 
 // unreadIn are the stems of the words of a question that name nothing the graph knows and are no small words: not a
 // name, a class, a property, a time or a numeric condition.
-func (lx *Lexicon) unreadIn(question string, free []*word) []string {
+func (lx *lexicon) unreadIn(question string, free []*word) []string {
 	cond := cmpRe.FindStringIndex(question)
 	var out []string
 	for _, w := range free {
@@ -225,7 +223,7 @@ func (lx *Lexicon) unreadIn(question string, free []*word) []string {
 }
 
 // words splits a question into words, marking those inside a time expression.
-func (lx *Lexicon) words(question string, spans [][2]int) []*word {
+func (lx *lexicon) words(question string, spans [][2]int) []*word {
 	var out []*word
 	for _, ix := range askWordRe.FindAllStringIndex(question, -1) {
 		raw := question[ix[0]:ix[1]]
@@ -249,7 +247,7 @@ func isUpper(raw string) bool {
 }
 
 // names1 finds the longest runs of words that are a name or an alias.
-func (lx *Lexicon) names1(words []*word, u *Understood) {
+func (lx *lexicon) names1(words []*word, u *understood) {
 	for n := min(lx.longest, len(words)); n >= 1; n-- {
 		for k := 0; k+n <= len(words); k++ {
 			win := words[k : k+n]
@@ -276,11 +274,11 @@ func (lx *Lexicon) names1(words []*word, u *Understood) {
 				u.Entities = append(u.Entities, lx.ents[ids[0]])
 				continue
 			}
-			opts := []any{}
+			opts := []factview.Entity{}
 			for _, id := range ids[:min(6, len(ids))] {
 				opts = append(opts, lx.ents[id])
 			}
-			u.Ambiguous = append(u.Ambiguous, map[string]any{"text": strings.Join(raws, " "), "options": opts})
+			u.Ambiguous = append(u.Ambiguous, Choice{Text: strings.Join(raws, " "), Options: opts})
 		}
 	}
 }
@@ -296,7 +294,7 @@ func anyUsed(ws []*word) bool {
 }
 
 // classesOf finds the classes the free words name.
-func (lx *Lexicon) classesOf(free []*word, u *Understood) {
+func (lx *lexicon) classesOf(free []*word, u *understood) {
 	stems := make([]string, len(free))
 	for i, w := range free {
 		stems[i] = w.s
@@ -315,7 +313,7 @@ func (lx *Lexicon) classesOf(free []*word, u *Understood) {
 				}
 			}
 			if hit >= 0 {
-				u.Classes = append(u.Classes, map[string]any{"id": c.c.ID, "label": c.c.Label})
+				u.Classes = append(u.Classes, c.c)
 				break
 			}
 		}
@@ -325,11 +323,11 @@ func (lx *Lexicon) classesOf(free []*word, u *Understood) {
 // scored is a property and how well the question names it.
 type scored struct {
 	sc float64
-	p  search.Property
+	p  knowledge.Property
 }
 
 // propsOf scores the properties by the share of their words in the question.
-func (lx *Lexicon) propsOf(free []*word) []scored {
+func (lx *lexicon) propsOf(free []*word) []scored {
 	sset := map[string]bool{}
 	for _, w := range free {
 		if !stopWords[w.n] {
@@ -358,7 +356,7 @@ func (lx *Lexicon) propsOf(free []*word) []scored {
 }
 
 // partial reads a name given in part ("Juniper") or with a typo ("Junipr Retail") by its words.
-func (lx *Lexicon) partial(free []*word, u *Understood) {
+func (lx *lexicon) partial(free []*word, u *understood) {
 	cs := lx.coulds(free)
 	if len(cs) == 0 {
 		return
@@ -395,7 +393,7 @@ type could struct {
 }
 
 // coulds are the free words that may be part of a name.
-func (lx *Lexicon) coulds(free []*word) []could {
+func (lx *lexicon) coulds(free []*word) []could {
 	var cs []could
 	for _, w := range free {
 		if stopWords[w.n] || utf8.RuneCountInString(w.n) < 4 || lx.vocab[w.s] {
@@ -415,13 +413,13 @@ func (lx *Lexicon) coulds(free []*word) []could {
 }
 
 // readPartial records what a partial name was read as.
-func (lx *Lexicon) readPartial(u *Understood, ids map[string]bool, text string, fuzzy bool) {
+func (lx *lexicon) readPartial(u *understood, ids map[string]bool, text string, fuzzy bool) {
 	list := make([]string, 0, len(ids))
 	for id := range ids {
 		list = append(list, id)
 	}
 	sort.Slice(list, func(i, j int) bool {
-		if a, b := s(lx.ents[list[i]]["name"]), s(lx.ents[list[j]]["name"]); a != b {
+		if a, b := lx.ents[list[i]].Name, lx.ents[list[j]].Name; a != b {
 			return a < b
 		}
 		return list[i] < list[j]
@@ -430,15 +428,15 @@ func (lx *Lexicon) readPartial(u *Understood, ids map[string]bool, text string, 
 	case len(list) == 1:
 		e := lx.ents[list[0]]
 		u.Entities = append(u.Entities, e)
-		if fuzzy || keyStr(key(text)) != keyStr(key(s(e["name"]))) {
-			u.Notes = append(u.Notes, "Read “"+text+"” as "+s(e["name"])+".")
+		if fuzzy || keyStr(key(text)) != keyStr(key(e.Name)) {
+			u.Notes = append(u.Notes, "Read “"+text+"” as "+e.Name+".")
 		}
 	case len(list) <= 6:
-		opts := []any{}
+		opts := []factview.Entity{}
 		for _, id := range list {
 			opts = append(opts, lx.ents[id])
 		}
-		u.Ambiguous = append(u.Ambiguous, map[string]any{"text": text, "options": opts})
+		u.Ambiguous = append(u.Ambiguous, Choice{Text: text, Options: opts})
 	}
 }
 
@@ -453,27 +451,24 @@ func overlaps(a, b map[string]bool) bool {
 }
 
 // dedupe keeps the first of each entity.
-func dedupe(es []map[string]any) []map[string]any {
+func dedupe(es []factview.Entity) []factview.Entity {
 	seen := map[string]bool{}
-	var out []map[string]any
-	for _, e := range es {
-		if id := s(e["id"]); !seen[id] {
-			seen[id] = true
-			out = append(out, e)
-		}
-	}
-	return out
+	return slices.DeleteFunc(es, func(e factview.Entity) bool {
+		again := seen[e.ID]
+		seen[e.ID] = true
+		return again
+	})
 }
 
 // impliedProps adds the properties a class word implies for a named entity ("which plan is Acme on"), or the
 // previous answer's properties for a follow-up.
-func (lx *Lexicon) impliedProps(props []scored, u *Understood, ctxProps []string) []scored {
+func (lx *lexicon) impliedProps(props []scored, u *understood, ctxProps []string) []scored {
 	o := lx.O
 	if len(props) == 0 && len(u.Entities) > 0 && len(u.Classes) > 0 {
 		for _, p := range o.ActiveProperties("object") {
 			for _, e := range u.Entities {
 				for _, c := range u.Classes {
-					if links(o, p, s(e["class_id"]), s(c["id"])) {
+					if links(o, p, e.ClassID, c.ID) {
 						props = append(props, scored{0.6, p})
 					}
 				}
@@ -491,31 +486,30 @@ func (lx *Lexicon) impliedProps(props []scored, u *Understood, ctxProps []string
 }
 
 // links tells whether a property links an entity's class to a named class, either way round.
-func links(o *search.Schema, p search.Property, ec, cc string) bool {
+func links(o *search.Schema, p knowledge.Property, ec, cc string) bool {
 	return (o.IsA(ec, p.Domain) && (o.IsA(cc, p.Range) || o.IsA(p.Range, cc))) ||
 		(o.IsA(ec, p.Range) && (o.IsA(cc, p.Domain) || o.IsA(p.Domain, cc)))
 }
 
 // topProps keeps the best-named properties, at most three.
-func topProps(props []scored) []map[string]any {
+func topProps(props []scored) []knowledge.Property {
 	sort.SliceStable(props, func(i, j int) bool { return props[i].sc > props[j].sc })
-	out := []map[string]any{}
+	var out []knowledge.Property
 	if len(props) == 0 {
-		return out
+		return nil
 	}
 	top, seen := props[0].sc, map[string]bool{}
 	for _, x := range props {
 		if x.sc >= top-0.26 && !seen[x.p.ID] && len(out) < 3 {
 			seen[x.p.ID] = true
-			out = append(out, map[string]any{"id": x.p.ID, "label": x.p.Label, "kind": x.p.Kind,
-				"cardinality": x.p.Cardinality, "range": x.p.Range, "domain": x.p.Domain})
+			out = append(out, x.p)
 		}
 	}
 	return out
 }
 
 // filterOf reads a numeric condition ("more than 500").
-func filterOf(question string) map[string]any {
+func filterOf(question string) *Filter {
 	mm := cmpRe.FindStringSubmatch(question)
 	if mm == nil {
 		return nil
@@ -530,5 +524,5 @@ func filterOf(question string) map[string]any {
 	op := map[string]string{"more than": ">", "over": ">", "above": ">", "greater than": ">", "at least": ">=",
 		"less than": "<", "under": "<", "below": "<", "fewer than": "<", "at most": "<=",
 		"exactly": "=="}[strings.ToLower(mm[1])]
-	return map[string]any{"op": op, "n": n, "label": strings.ToLower(mm[1]) + " " + mm[2] + mm[3]}
+	return &Filter{Op: op, N: n, Label: strings.ToLower(mm[1]) + " " + mm[2] + mm[3]}
 }

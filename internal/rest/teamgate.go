@@ -161,7 +161,7 @@ func (g *API) gate(w http.ResponseWriter, r *http.Request) *gated {
 	if path == "/" || hasAnyPrefix(path, gateOpen) {
 		return &gated{r: r}
 	}
-	rv, err := g.D.R(r.Context())
+	rv, err := g.d.ReviewIn(r.Context())
 	if err != nil {
 		return unchecked(w, err)
 	}
@@ -328,11 +328,11 @@ func (g *API) afterWrite(ctx context.Context, actor string, targets map[string]b
 
 // tellChange notifies the owners and the assignees of the targets.
 func (g *API) tellChange(ctx context.Context, actor string, targets map[string]bool) error {
-	rv, err := g.D.R(ctx)
+	rv, err := g.d.ReviewIn(ctx)
 	if err != nil {
 		return err
 	}
-	reg, err := g.D.Reg(ctx)
+	reg, err := g.d.RegistryIn(ctx)
 	if err != nil {
 		return err
 	}
@@ -444,11 +444,11 @@ func (g *API) stale(ctx context.Context, rv *review.Review, targets map[string]b
 
 // lastOp is the newest person's op since seen, in either log, that touches one of the targets.
 func (g *API) lastOp(ctx context.Context, targets map[string]bool, seen string) ([]staleHit, error) {
-	k, err := g.D.K(ctx)
+	k, err := g.d.KnowledgeIn(ctx)
 	if err != nil {
 		return nil, err
 	}
-	reg, err := g.D.Reg(ctx)
+	reg, err := g.d.RegistryIn(ctx)
 	if err != nil {
 		return nil, err
 	}

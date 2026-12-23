@@ -90,7 +90,7 @@ func plainPredicate(pred string) string {
 // polarised is a fact with the denial of its sentence in its status. A reader may leave it in the predicate, or give
 // the plain predicate and miss it. A property whose own name holds a denial keeps it, and a fact that the reader
 // ended is right as it is.
-func (pp *Population) polarised(f *RawFact) *RawFact {
+func (pp *population) polarised(f *RawFact) *RawFact {
 	pred, denied := f.Predicate, false
 	if k := PredKey(pred); negRx.search(straight(pred)) != nil && len(pp.objIx[k])+len(pp.dataIx[k]) == 0 {
 		if p := plainPredicate(pred); p != "" {
