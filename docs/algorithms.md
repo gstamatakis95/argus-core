@@ -60,7 +60,7 @@ The older settings still work. `ARGUS_BACKEND`, `ARGUS_CONTRADICTION` and `ARGUS
 
 ## Two ways to find the ontology
 
-`evidence` is the standard, and the workbench calls it Standard. `profile` is an option to try next to it, with or without a model.
+`evidence` is the standard, and the workbench calls it Standard. `profile` is an option to try next to it, most of all without a model.
 
 Pick one for a namespace on the Overview, under **Run the agents**. It takes the steward role. The next search for classes uses it, and what is there already stays as it is. History and Review say which one made each version.
 
@@ -93,7 +93,18 @@ With patterns only and no model, on texts not used for tuning, except where note
 | Public texts, labelled facts given: facts that fit the ontology | 0.92 | 0.98 |
 | Public texts, with two words for each type: facts that fit | 0.31 | 0.87 |
 
-The insurance ontology is built from the training texts, which were also used for tuning. The two words for each type are ours, made to test this case. `profile` has not been scored with a model yet.
+The insurance ontology is built from the training texts, which were also used for tuning. The two words for each type are ours, made to test this case.
+
+With Claude reading, `profile` has shown no gain. Both decided from the same Claude answers, one reading each, and `profile` had its second reading on top:
+
+| Unseen test texts, read by Claude | `evidence` | `profile` |
+| --- | --- | --- |
+| Insurance: test questions the ontology can answer | 1.00 | 1.00 |
+| Insurance: relations with the right types, F1 | 1.00 | 1.00 |
+| Insurance: classes, F1 | 0.96 | 0.89 |
+| Support calls: the same three | 0.82, 0.90 and 1.00 | 0.82, 0.90 and 1.00 |
+
+So try `profile` when no model reads, and stay with `evidence` when one does. This was one run on two small sets. Claude answered many texts in one sitting, so do not compare these numbers with the committed results.
 
 ## Add your own
 
