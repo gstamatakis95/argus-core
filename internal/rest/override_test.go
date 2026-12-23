@@ -94,3 +94,26 @@ func TestARoleOfTheTeamDoesNotBindAHostsPerson(t *testing.T) {
 	code, out := l.answer(req)
 	l.want(code == http.StatusCreated, "%d %v", code, out)
 }
+
+// TestARoleOfTheTeamBindsWhomAMachineNames refuses a viewer whose name a machine or a visitor only declares.
+func TestARoleOfTheTeamBindsWhomAMachineNames(t *testing.T) {
+	l := loaded(t)
+	l.crew()
+	g := New(l.d, nil)
+	g.Auth, g.Authz = host{}, manages{}
+	l.srv.Config.Handler = g
+	for actor, want := range map[string]int{"Vera": http.StatusForbidden, "Ada": http.StatusCreated} {
+		for _, who := range []string{"machine", "visitor"} {
+			req, err := http.NewRequest("POST", l.srv.URL+"/ui/team/members",
+				strings.NewReader(`{"name":"`+who+` of `+actor+`","role":"viewer"}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer "+who)
+			req.Header.Set("x-argus-actor", actor)
+			code, out := l.answer(req)
+			l.want(code == want, "%s as %s: %d %v", who, actor, code, out)
+		}
+	}
+}

@@ -27,7 +27,12 @@ func WithMember(ctx context.Context, a access.Authorizer) context.Context {
 	return context.WithValue(ctx, memberKey{}, a)
 }
 
-// both allows what two authorizers allow.
+// Both allows what two authorizers allow. The second may be nil.
+func Both(first, second access.Authorizer) access.Authorizer {
+	return both{first, second}
+}
+
+// both is what Both returns.
 type both struct{ first, second access.Authorizer }
 
 // Check asks the first, then the second.
@@ -63,7 +68,7 @@ func (p pinned) Check(ctx context.Context, who access.Principal, action string, 
 func (i *Interceptor) authorizer(ctx context.Context) access.Authorizer {
 	next := i.Authz
 	if m, ok := ctx.Value(memberKey{}).(access.Authorizer); ok {
-		next = both{m, next}
+		next = Both(m, next)
 	}
 	if s, ok := ctx.Value(pinKey{}).(scope.Scope); ok {
 		return pinned{s, next}

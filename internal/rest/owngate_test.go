@@ -145,6 +145,8 @@ func (host) Authenticate(_ context.Context, h http.Header) (access.Principal, er
 		return access.Principal{}, errNoPerson
 	case "machine":
 		return access.Principal{Subject: who, Kind: access.Service}, nil
+	case "visitor":
+		return access.Principal{Kind: who}, nil
 	}
 	return access.Principal{Subject: who, Kind: "user"}, nil
 }
