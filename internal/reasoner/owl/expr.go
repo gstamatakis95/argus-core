@@ -144,7 +144,7 @@ func (r *reader) restriction(t, p rdf.Term, depth int) (*reasonerv1.ClassExpr, e
 
 // counted reads a restriction on how many values there are.
 func (r *reader) counted(t rdf.Term, property string, depth int) (*reasonerv1.ClassExpr, error) {
-	filler := engine.Named(thing)
+	filler := engine.Named(Thing)
 	if c, ok := r.g.Value(t, owl("onClass")); ok {
 		var err error
 		if filler, err = r.expr(c, depth+1); err != nil {
@@ -182,7 +182,7 @@ func countExpr(kind string, n int, property string, filler *reasonerv1.ClassExpr
 	case kind == "maxCardinality" || kind == "cardinality" && n == 0:
 		return most, nil
 	case kind == "minCardinality" && n == 0:
-		return engine.Named(thing), nil
+		return engine.Named(Thing), nil
 	case kind == "minCardinality":
 		return some, nil
 	}

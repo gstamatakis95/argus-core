@@ -54,7 +54,7 @@ type pinned struct {
 func (p pinned) Check(ctx context.Context, who access.Principal, action string, r access.Resource) (bool, string,
 	error) {
 	if r.Tenant != p.in.Tenant || r.Namespace != p.in.Namespace {
-		return false, "you were checked in " + p.in.Key() + ": name another namespace in the " + namespaceHeader +
+		return false, "you were checked in " + p.in.Key() + ": name another namespace in the " + NamespaceHeader +
 			" header, with a token of its team", nil
 	}
 	if p.next == nil {

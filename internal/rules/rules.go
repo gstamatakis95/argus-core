@@ -27,10 +27,10 @@ import (
 
 // The states of a rule. A deleted rule is kept, since its runs and its history name it.
 const (
-	draft   = "draft"
+	Draft   = "draft"
 	Live    = "live"
 	Paused  = "paused"
-	deleted = "deleted"
+	Deleted = "deleted"
 )
 
 // Options are the parts the service works with.
@@ -211,7 +211,7 @@ func inspect(src string, w flow.World) (*flow.Rule, flow.Problems) {
 // List lists the rules by name.
 func (r *Rules) List(ctx context.Context) ([]Rule, error) {
 	r.catchUp(ctx)
-	rows, err := r.st.Rows(ctx, rulesTable, store.Query{Where: expr.Ne("state", deleted),
+	rows, err := r.st.Rows(ctx, rulesTable, store.Query{Where: expr.Ne("state", Deleted),
 		Order: []expr.Order{expr.Asc("id")}})
 	if err != nil {
 		return nil, err
@@ -256,7 +256,7 @@ func (r *Rules) row(ctx context.Context, id string) (Rule, error) {
 	if err != nil {
 		return Rule{}, err
 	}
-	if row == nil || store.Str(row, "state") == deleted {
+	if row == nil || store.Str(row, "state") == Deleted {
 		return Rule{}, refuse(ErrNotFound, "there is no rule %s", id)
 	}
 	return ruleOf(row), nil

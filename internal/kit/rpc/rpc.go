@@ -24,10 +24,10 @@ import (
 )
 
 const (
-	// tenantHeader names the tenant a call works in.
-	tenantHeader = "Argus-Tenant"
-	// namespaceHeader names the namespace a call works in.
-	namespaceHeader = "Argus-Namespace"
+	// TenantHeader names the tenant a call works in.
+	TenantHeader = "Argus-Tenant"
+	// NamespaceHeader names the namespace a call works in.
+	NamespaceHeader = "Argus-Namespace"
 	// SettingsHeader carries a call's settings overrides as protojson argus.settings.v1.Settings.
 	SettingsHeader = "Argus-Settings"
 )
@@ -159,7 +159,7 @@ func (i *Interceptor) authorize(ctx context.Context, p Principal, procedure stri
 
 // scopeOf reads the call's scope from its headers. A principal bound to a tenant may not name another.
 func scopeOf(h http.Header, p Principal) (scope.Scope, error) {
-	t, ns := h.Get(tenantHeader), h.Get(namespaceHeader)
+	t, ns := h.Get(TenantHeader), h.Get(NamespaceHeader)
 	if t == "" {
 		t = p.Tenant
 	}
@@ -230,8 +230,8 @@ func (i *Interceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) co
 // stamp copies the context's scope and settings overrides onto an outgoing call.
 func stamp(ctx context.Context, h http.Header) {
 	if s, ok := scope.From(ctx); ok {
-		h.Set(tenantHeader, s.Tenant)
-		h.Set(namespaceHeader, s.Namespace)
+		h.Set(TenantHeader, s.Tenant)
+		h.Set(NamespaceHeader, s.Namespace)
 	}
 	if o := settings.OverridesOf(ctx); o != nil {
 		if b, err := protojson.Marshal(o); err == nil {
