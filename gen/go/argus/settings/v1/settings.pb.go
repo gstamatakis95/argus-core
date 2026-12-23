@@ -624,7 +624,8 @@ type Settings struct {
 	Review     *Review                `protobuf:"bytes,6,opt,name=review,proto3" json:"review,omitempty"`
 	Uploads    *Uploads               `protobuf:"bytes,7,opt,name=uploads,proto3" json:"uploads,omitempty"`
 	Align      *Align                 `protobuf:"bytes,8,opt,name=align,proto3" json:"align,omitempty"`
-	// Stage (reader, discovery, population, resolution, contradiction, dedupe, summaries, review_order) to algorithm.
+	// Stage (reader, discovery, population, resolution, contradiction, dedupe, summaries, review_order, reranker) to
+	// algorithm.
 	Algorithms    map[string]*Algorithm `protobuf:"bytes,9,rep,name=algorithms,proto3" json:"algorithms,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

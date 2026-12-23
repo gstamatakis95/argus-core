@@ -99,7 +99,8 @@ message Settings {
   Review review = 6;
   Uploads uploads = 7;
   Align align = 8;
-  // Stage (reader, discovery, population, resolution, contradiction, dedupe, summaries, review_order) to algorithm.
+  // Stage (reader, discovery, population, resolution, contradiction, dedupe, summaries, review_order, reranker) to
+  // algorithm.
   map<string, Algorithm> algorithms = 9;
 }
 

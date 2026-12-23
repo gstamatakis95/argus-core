@@ -26,6 +26,7 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/blob"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 	"github.com/gstamatakis95/argus-core/ports/jobs"
+	"github.com/gstamatakis95/argus-core/ports/rerank"
 	"github.com/gstamatakis95/argus-core/ports/search"
 	"github.com/gstamatakis95/argus-core/ports/secrets"
 	"github.com/gstamatakis95/argus-core/workbench"
@@ -45,6 +46,8 @@ type Options struct {
 	Documents documents.Store
 	// Secrets keeps the secrets of the places rules reach (sealed in the database with ARGUS_SECRETS_KEY).
 	Secrets secrets.Store
+	// Reranker is what the reranker "service" asks to put search results in order (the one at ARGUS_RERANK_URL).
+	Reranker rerank.Reranker
 	// Blobs holds dropped files until they are read (ARGUS_BLOB_DIR).
 	Blobs blob.Store
 	// Static is the workbench (the copy built into the binary).
@@ -76,7 +79,7 @@ type Server struct {
 // Open opens every domain, applying pending migrations.
 func Open(ctx context.Context, o Options) (*Server, error) {
 	d, err := rest.Open(ctx, rest.Options{URL: o.DatabaseURL, SettingsTTL: o.SettingsTTL, Blobs: o.Blobs,
-		Documents: o.Documents, Index: o.Index, Secrets: o.Secrets})
+		Documents: o.Documents, Index: o.Index, Secrets: o.Secrets, Reranker: o.Reranker})
 	if err != nil {
 		return nil, err
 	}

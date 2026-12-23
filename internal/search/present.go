@@ -1,14 +1,7 @@
 // Presenting results: each kind in the shape agents and the search box read (search.core.present), and the
-// explanation and reranking every result goes through before it is shown.
+// explanation every result carries.
 
 package search
-
-import (
-	"context"
-	"strings"
-
-	"github.com/gstamatakis95/argus-core/internal/kit/index"
-)
 
 // Present is one search result.
 func Present(kind string, d Doc) map[string]any {
@@ -71,7 +64,7 @@ func presentFact(d Doc) map[string]any {
 func (b *Bound) explain(fused []Fused, got Ranked, kind string, p *plan) {
 	for i := range fused {
 		f := &fused[i]
-		e := &Explain{Methods: map[string]MethodScore{}, Fused: f.Score, Reranker: p.r.Reranker, Recipe: p.r.Name}
+		e := &Explain{Methods: map[string]MethodScore{}, Fused: f.Score, Recipe: p.r.Name}
 		for m, rank := range f.Ranks {
 			e.Methods[m] = MethodScore{Score: round6(got.Scores[m][f.ID]), Rank: rank}
 		}
@@ -126,27 +119,4 @@ func pathTo(kind string, d Doc, reach *Reach) ([]string, string) {
 	}
 	path := append(append([]string{}, reach.Path[best]...), d.Str("id"))
 	return path, reach.From[best]
-}
-
-// rerank reorders the fused list as the recipe says.
-func (b *Bound) rerank(ctx context.Context, in []Fused, got Ranked, kind string, p *plan) []Fused {
-	switch p.r.Reranker {
-	case "mmr":
-		lambda := p.r.MMRLambda
-		if lambda == 0 {
-			lambda = 0.7
-		}
-		return MMR(in, func(id string) []float32 { return got.Docs[id].Vector() }, lambda)
-	case "node_distance":
-		if p.reach == nil {
-			return in
-		}
-		return ByDistance(in, func(id string) (int, bool) { return hopsOf(kind, got.Docs[id], p.reach) })
-	case "cross_encoder":
-		return CrossEncode(ctx, b.s.o.Decide, p.req.Models, p.req.Q, in, func(id string) string {
-			d := got.Docs[id]
-			return strings.TrimSpace(index.Head(d) + " " + d.Str("text"))
-		})
-	}
-	return in
 }

@@ -84,6 +84,13 @@ func loaded(t *testing.T) client {
 	t.Helper()
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
+	l.read()
+	return l
+}
+
+// read has the agents read the four calls.
+func (l client) read() {
+	l.t.Helper()
 	for _, ref := range []string{"call-1", "call-2", "call-3", "call-4"} {
 		text := strings.ReplaceAll(strings.ReplaceAll(calls[ref], ". ", ".\n"), "Agent:", "\nAgent:")
 		l.do(201, "POST", "/documents", nil, map[string]any{"format": "transcript_text", "content": text, "ref": ref,
@@ -92,7 +99,6 @@ func loaded(t *testing.T) client {
 	for _, kind := range []string{"discovery", "population"} {
 		l.do(202, "POST", "/runs/"+kind, nil, map[string]any{"wait": true})
 	}
-	return l
 }
 
 // TestSearchRoutes is test_hybrid_search_runs_in_process_on_the_embedded_store.

@@ -41,7 +41,8 @@ message Hit {
 }
 
 // Why a result ranked: the score and rank of each method, the fused score, the reranker, the boosts applied and the
-// path of facts from the anchor it was reached from.
+// path of facts from the anchor it was reached from. The score of the hit itself stays on the scale of the fused
+// scores, handed out again in the order of the reranker.
 message Explanation {
   map<string, MethodScore> methods = 1;
   double fused = 2;
@@ -51,6 +52,7 @@ message Explanation {
   int32 hops = 6;
   repeated string path = 7;
   map<string, double> boosts = 8;
+  optional double relevance = 9;  // what the reranker gave it, when it scored it
 }
 
 message MethodScore { double score = 1; int32 rank = 2; }

@@ -34,10 +34,12 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/rules"
 	"github.com/gstamatakis95/argus-core/internal/search"
 	"github.com/gstamatakis95/argus-core/internal/search/graphpg"
+	core "github.com/gstamatakis95/argus-core/internal/search/rerank"
 	"github.com/gstamatakis95/argus-core/internal/settings"
 	"github.com/gstamatakis95/argus-core/ports/blob"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
+	"github.com/gstamatakis95/argus-core/ports/rerank"
 	"github.com/gstamatakis95/argus-core/ports/secrets"
 )
 
@@ -50,6 +52,7 @@ type Options struct {
 	Documents   documents.Store    // the documents facts are read from, core's own when nil
 	Secrets     secrets.Store      // where the secrets of connections are, sealed in the database when nil
 	Index       search.Index       // where search documents live, the process's memory when nil
+	Reranker    rerank.Reranker    // what the reranker "service" asks, the one at ARGUS_RERANK_URL when nil
 }
 
 // Domains is every domain of one process, bound to the default scope, each binds to a call's scope itself.
@@ -162,25 +165,23 @@ func (d *Domains) openSettings(ctx context.Context, o Options) error {
 	}
 	d.Settings = settings.NewService(&settings.Store{DB: sd}, ttl)
 	kset.Install(d.Settings.Resolver)
-	kset.InstallLLM()
 	return nil
 }
 
-// openLLM builds the LLM Gateway over its ledger.
+// openLLM builds the LLM Gateway over its ledger and lets the settings ask it whether a model is set up.
 func (d *Domains) openLLM(ctx context.Context, o Options) error {
-	if o.LLM != nil {
-		d.LLM, d.Gen = o.LLM, o.LLM.Gateway
-		return nil
+	d.LLM = o.LLM
+	if d.LLM == nil {
+		x, err := d.open(ctx, o.URL, llmgateway.Schema)
+		if err != nil {
+			return err
+		}
+		if d.LLM, err = llmgateway.Build(ctx, llmgateway.Options{DB: x}); err != nil {
+			return err
+		}
 	}
-	x, err := d.open(ctx, o.URL, llmgateway.Schema)
-	if err != nil {
-		return err
-	}
-	l, err := llmgateway.Build(ctx, llmgateway.Options{DB: x})
-	if err != nil {
-		return err
-	}
-	d.LLM, d.Gen = l, l.Gateway
+	d.Gen = d.LLM.Gateway
+	kset.InstallLLM(d.LLM.Gateway.Serves)
 	return nil
 }
 
@@ -230,11 +231,7 @@ func (d *Domains) openIngest(ctx context.Context, o Options) error {
 
 // embedder makes the vectors of passages the way the namespace's settings ask for: a hash of words, or a model.
 func (d *Domains) embedder(ctx context.Context) (index.Embedder, error) {
-	var emb port.Embedder
-	if d.LLM != nil {
-		emb = d.LLM.Gateway
-	}
-	return search.MakeEmbedder(ctx, kset.Effective(ctx).GetSearch().GetEmbedder(), emb, nil)
+	return search.MakeEmbedder(ctx, kset.Effective(ctx).GetSearch().GetEmbedder(), d.LLM.Gateway, nil)
 }
 
 // openKnowledge opens knowledge and review, each the other's port.
@@ -282,13 +279,12 @@ func (d *Domains) openSearch(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
-	var emb port.Embedder
-	var dec port.Decider
-	if d.LLM != nil {
-		emb, dec = d.LLM.Gateway, d.LLM.Gateway
+	order := o.Reranker
+	if order == nil {
+		order = core.FromEnv()
 	}
 	d.Search = search.New(search.Options{Knowledge: d.Knowledge, Registry: searchRegistry{St: d.RegStore},
-		Docs: d.Docs, DB: sdb, Embed: emb, Decide: dec,
+		Docs: d.Docs, DB: sdb, Embed: d.LLM.Gateway, Gen: d.Gen, Reranker: order,
 		Index: o.Index, Graph: graphpg.New})
 	return nil
 }

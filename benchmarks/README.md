@@ -60,6 +60,7 @@ The first column is what the others are compared with, and only scores that diff
 | --- | --- | --- |
 | `saas`, `insurance` | Are the schema and facts read from calls and pages right, grounded and stable? | Extraction scores only |
 | `knowledge` | Are duplicates merged, contradicted facts retired, summaries correct? | Yes |
+| `search` | Is what answers a question at the top, and does the reranker help? The questions use the words of the ontology, so people who word things differently will see lower scores | Yes |
 | `alignment` | Is the ontology matched to the right schema.org and FIBO terms? | Yes |
 | `temporal` | Does the graph answer what was true when, and what was believed when? | No |
 | `review` | How fast does the review queue find the wrong facts? | No |

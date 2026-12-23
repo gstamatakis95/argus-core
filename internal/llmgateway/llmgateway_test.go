@@ -11,7 +11,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -31,6 +30,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/anthropic"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/hash"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/httpjson"
+	"github.com/gstamatakis95/argus-core/internal/llmgateway/offline"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/openai"
 	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
@@ -87,7 +87,7 @@ func domain(t *testing.T, s *port.Gateway, ledger Ledger, budget float64) llmgat
 
 // TestStepDefaultsReachTheProvider resolves each step's defaults, a deployment override and the request's spec.
 func TestStepDefaultsReachTheProvider(t *testing.T) {
-	isolate(t)
+	offline.Models(t)
 	up := &upstream{answer: claudeAnswer}
 	s := port.New(nil)
 	s.Register(anthropic.New(anthropic.Config{BaseURL: start(t, up), APIKey: "k", Fallbacks: true}))
@@ -203,23 +203,10 @@ func TestStreamThroughHandler(t *testing.T) {
 	}
 }
 
-// isolate clears every setting that could configure a provider, so no test reaches a real upstream.
-func isolate(t *testing.T) {
-	t.Helper()
-	for _, kv := range os.Environ() {
-		k, _, _ := strings.Cut(kv, "=")
-		for _, prefix := range []string{"ARGUS_", "ANTHROPIC_", "OPENAI_", "AWS_"} {
-			if strings.HasPrefix(k, prefix) && k != "ARGUS_TEST_DATABASE_URL" {
-				t.Setenv(k, "")
-			}
-		}
-	}
-}
-
 // TestBuildOffline registers only the hash embedder when nothing is configured, so core embeds offline, and
 // a generate call has no provider.
 func TestBuildOffline(t *testing.T) {
-	isolate(t)
+	offline.Models(t)
 	d, err := Build(context.Background(), Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -419,7 +406,7 @@ func (x brokenTx) Insert(ctx context.Context, t *db.Table, cols []string, rows [
 
 // TestAPaidAnswerOutlivesTheLedger returns the answer when its cost cannot be written down.
 func TestAPaidAnswerOutlivesTheLedger(t *testing.T) {
-	isolate(t)
+	offline.Models(t)
 	t.Setenv("ARGUS_LLM_ROUTES", "generate=echo")
 	noSpend := brokenDB{dbtest.Schema(t, store.Migrations(), Migrations()), spend}
 	d, err := Build(context.Background(), Options{DB: noSpend})
@@ -500,7 +487,7 @@ func (c cutter) Stream(_ context.Context, _ *gatewayv1.GenerateRequest, emit fun
 // TestABrokenPluginStream breaks off the stream of a plug-in: the client gets the text and an error and no answer, and
 // the ledger has the usage the plug-in reported, else an estimate at the price of the model.
 func TestABrokenPluginStream(t *testing.T) {
-	isolate(t)
+	offline.Models(t)
 	for name, c := range map[string]struct {
 		used *gatewayv1.Usage
 		want Totals

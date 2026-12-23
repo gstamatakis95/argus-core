@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -15,7 +16,14 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 )
+
+// HashProvider is the name of the built-in provider that embeds with a hash of words. It is no model.
+const HashProvider = "hash"
+
+// EmbedStep is the step that turns text into vectors. Every other step generates text.
+const EmbedStep = "embed"
 
 // ErrNoProvider is returned when no registered provider serves a call.
 var ErrNoProvider = errors.New("llm: no provider serves this call, register one or set ARGUS_LLM_ROUTES")
@@ -262,6 +270,22 @@ func (s *Gateway) route(cc *gatewayv1.CallContext, c gatewayv1.Capability) []Pro
 		}
 	}
 	return out
+}
+
+// Serves tells whether a model is set up for a step in the scope of the context: a provider on the route of the step
+// that is more than the built-in hash of words. It calls nobody.
+func (s *Gateway) Serves(ctx context.Context, step string) bool {
+	c := gatewayv1.Capability_CAPABILITY_GENERATE
+	if step == EmbedStep {
+		c = gatewayv1.Capability_CAPABILITY_EMBED
+	}
+	sc, ok := scope.From(ctx)
+	if !ok {
+		sc = scope.Default
+	}
+	cc := withProvider(&gatewayv1.CallContext{Step: step, Scope: &commonv1.Scope{Tenant: sc.Tenant,
+		Namespace: sc.Namespace}}, Resolve(ctx, step, nil))
+	return slices.ContainsFunc(s.route(cc, c), func(p Provider) bool { return p.Info().GetName() != HashProvider })
 }
 
 // sortedNames lists the registered providers by name.

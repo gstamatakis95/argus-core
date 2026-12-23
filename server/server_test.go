@@ -22,6 +22,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/index"
+	"github.com/gstamatakis95/argus-core/internal/llmgateway/offline"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 	"github.com/gstamatakis95/argus-core/ports/scope"
 	"github.com/gstamatakis95/argus-core/ports/search"
@@ -81,6 +82,7 @@ func tenantOf(r *http.Request) (search.Scope, error) {
 // open opens a server on a database.
 func open(t *testing.T, url string, o server.Options) *server.Server {
 	t.Helper()
+	offline.Models(t)
 	o.DatabaseURL = url
 	s, err := server.Open(context.Background(), o)
 	if err != nil {

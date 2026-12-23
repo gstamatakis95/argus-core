@@ -204,7 +204,7 @@ func hitOf(r map[string]any) *searchv1.Hit {
 // explanationOf turns an explanation into its message.
 func explanationOf(e *Explain) *searchv1.Explanation {
 	out := &searchv1.Explanation{Methods: map[string]*searchv1.MethodScore{}, Fused: e.Fused, Reranker: e.Reranker,
-		Recipe: e.Recipe, Anchor: e.Anchor, Hops: int32(e.Hops), Path: e.Path, Boosts: e.Boosts}
+		Recipe: e.Recipe, Anchor: e.Anchor, Hops: int32(e.Hops), Path: e.Path, Boosts: e.Boosts, Relevance: e.Relevance}
 	for m, s := range e.Methods {
 		out.Methods[m] = &searchv1.MethodScore{Score: s.Score, Rank: int32(s.Rank)}
 	}

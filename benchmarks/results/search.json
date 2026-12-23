@@ -1,0 +1,106 @@
+{
+ "gates": [
+  {
+   "gate": "saas_support: order of the first 10 results (nDCG)",
+   "hard": false,
+   "passed": true,
+   "threshold": "\u003e= 0.75",
+   "value": 0.8505
+  },
+  {
+   "gate": "saas_support: first right answer near the top (MRR)",
+   "hard": false,
+   "passed": true,
+   "threshold": "\u003e= 0.9",
+   "value": 0.9899
+  },
+  {
+   "gate": "saas_support: right answer in first place",
+   "hard": false,
+   "passed": true,
+   "threshold": "\u003e= 0.9",
+   "value": 0.9798
+  },
+  {
+   "gate": "saas_support: answers among the first 10",
+   "hard": false,
+   "passed": true,
+   "threshold": "\u003e= 0.75",
+   "value": 0.8436
+  },
+  {
+   "gate": "saas_support: what reranking adds to the order",
+   "hard": false,
+   "passed": true,
+   "threshold": "\u003e= 0",
+   "value": 0.0694
+  },
+  {
+   "gate": "insurance_claims: order of the first 10 results (nDCG)",
+   "hard": false,
+   "passed": true,
+   "threshold": "\u003e= 0.75",
+   "value": 0.9059
+  },
+  {
+   "gate": "insurance_claims: first right answer near the top (MRR)",
+   "hard": false,
+   "passed": true,
+   "threshold": "\u003e= 0.9",
+   "value": 0.9671
+  },
+  {
+   "gate": "insurance_claims: right answer in first place",
+   "hard": false,
+   "passed": true,
+   "threshold": "\u003e= 0.9",
+   "value": 0.9342
+  },
+  {
+   "gate": "insurance_claims: answers among the first 10",
+   "hard": false,
+   "passed": true,
+   "threshold": "\u003e= 0.75",
+   "value": 0.9203
+  },
+  {
+   "gate": "insurance_claims: what reranking adds to the order",
+   "hard": false,
+   "passed": true,
+   "threshold": "\u003e= 0",
+   "value": 0.1044
+  }
+ ],
+ "metrics": {
+  "insurance_claims": {
+   "chosen": {
+    "first": 0.9342,
+    "mrr": 0.9671,
+    "ndcg": 0.9059,
+    "recall": 0.9203
+   },
+   "none": {
+    "first": 0.9342,
+    "mrr": 0.9616,
+    "ndcg": 0.8015,
+    "recall": 0.8148
+   },
+   "questions": 76
+  },
+  "saas_support": {
+   "chosen": {
+    "first": 0.9798,
+    "mrr": 0.9899,
+    "ndcg": 0.8505,
+    "recall": 0.8436
+   },
+   "none": {
+    "first": 0.9192,
+    "mrr": 0.9579,
+    "ndcg": 0.7811,
+    "recall": 0.7883
+   },
+   "questions": 99
+  }
+ }
+}

@@ -1,5 +1,6 @@
-// The settings' hold on model calls: they feed each step's model choice into ports/llm, and a hook refuses any
-// call to a step the effective settings turn off, so an LLM-free namespace never reaches a provider.
+// The settings' hold on model calls: they feed each step's model choice into ports/llmgateway, they know whether any
+// model is set up for a step, and a hook refuses any call to a step the effective settings turn off, so an LLM-free
+// namespace never reaches a provider.
 
 package settings
 
@@ -7,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
@@ -17,8 +19,19 @@ import (
 // ErrLLMOff is returned for a model call the effective settings turn off. Callers fall back to rules.
 var ErrLLMOff = errors.New("model calls are off for this namespace or request")
 
-// InstallLLM makes ports/llm read each step's model choice from the effective settings.
-func InstallLLM() {
+// serves is the installed answer to whether a model is set up for a step.
+var serves atomic.Pointer[func(ctx context.Context, step string) bool]
+
+// served tells whether a model is set up for a step. Without InstallLLM nothing is known against it.
+func served(ctx context.Context, step string) bool {
+	fn := serves.Load()
+	return fn == nil || *fn == nil || (*fn)(ctx, step)
+}
+
+// InstallLLM makes ports/llmgateway read each step's model choice from the effective settings, and LLMOn ask can
+// whether a model is set up for a step (nil: always).
+func InstallLLM(can func(ctx context.Context, step string) bool) {
+	serves.Store(&can)
 	llmgateway.SetScopeModels(func(ctx context.Context, _ scope.Scope, step string) *commonv1.ModelSpec {
 		m := Effective(ctx).GetLlm().GetModels()
 		if m == nil {

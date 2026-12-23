@@ -1,6 +1,6 @@
 # Swapping an algorithm
 
-Argus finds and maintains the graph in eight steps. Each step is one Go interface with one or more algorithms behind it. You pick an algorithm, or change its numbers, by name. Nothing else in the code changes.
+Argus finds and maintains the graph in eight steps, and a ninth, the `reranker`, orders what a search finds. Each step is one Go interface with one or more algorithms behind it. You pick an algorithm, or change its numbers, by name. Nothing else in the code changes.
 
 ![Eight steps, and the algorithms that can fill each one](diagrams/algorithm-steps.svg)
 
@@ -47,12 +47,18 @@ The first algorithm of each step is the standard one.
 | `summaries` | `template` | Puts the facts into fixed sentences. Calls no model. | |
 | `summaries` | `model` | Has a language model write the sentences, each citing its facts. | |
 | `review_order` | `learned` | Puts first the facts that are likely wrong, matter most and teach the most about the rest, with a random spot check now and then. | `fix=0.7` `learn=0.2` `risk=0.1` `impact_floor=0.5` `learn_scale=3` `spot_every=5` |
+| `reranker` | `words` | Orders what a search found by how much of the question each result covers, in its name and close together, and by the score of the search. Calls no model. | `search=0.2` `cover=0.4` `title=0.3` `close=0.1` |
+| `reranker` | `none` | Keeps the order of the search. | |
+| `reranker` | `diverse` | Puts results that say something new before repeats. Calls no model. | `lambda=0.7` |
+| `reranker` | `near` | Puts first what is few links away from what the question names. Calls no model. | |
+| `reranker` | `model` | Has a language model score the first results. Without a model, `words` runs. | `top=20` |
+| `reranker` | `service` | Asks a rerank service: the one at `ARGUS_RERANK_URL`, or the one the host plugs in. Without one, `words` runs. | `top=50` |
 
-The older settings still work. `ARGUS_BACKEND`, `ARGUS_CONTRADICTION` and `ARGUS_SUMMARIES` pick an algorithm when `algorithms` names none, and `ARGUS_RESOLUTION=suggest` or `off` holds whichever algorithm runs. With models off, the `model` algorithms give way to the standard ones.
+The older settings still work. `ARGUS_BACKEND`, `ARGUS_CONTRADICTION` and `ARGUS_SUMMARIES` pick an algorithm when `algorithms` names none, and `ARGUS_RESOLUTION=suggest` or `off` holds whichever algorithm runs. With models off, or with none set up, the `model` algorithms give way to the standard ones. `ARGUS_RERANKER` and the setting `search.reranker` pick the reranker in the same way.
 
 ## Add your own
 
-1. Write a type for the step's interface. The interfaces are in `internal/extraction/algorithms.go`, `internal/knowledge/algorithms.go` and `internal/review/algorithms.go`.
+1. Write a type for the step's interface. The interfaces are in `internal/extraction/algorithms.go`, `internal/knowledge/algorithms.go`, `internal/review/algorithms.go` and `ports/rerank`.
 2. Register it, with its parameters and their defaults:
 
 ```go

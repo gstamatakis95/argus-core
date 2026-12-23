@@ -96,7 +96,7 @@ func TestLLMFreeNamespace(t *testing.T) {
 	Install(&Resolver{Namespace: fixed(&settingsv1.Settings{Llm: &settingsv1.LLM{Off: proto.Bool(true)}})})
 	ctx := context.Background()
 	st := Effective(ctx)
-	if off := StepsOff(st, Steps()); len(off) != len(Steps()) || len(off) == 0 {
+	if off := StepsOff(ctx, st, Steps()); len(off) != len(Steps()) || len(off) == 0 {
 		t.Fatalf("steps off %v of %v", off, Steps())
 	}
 	call := &llmgateway.Call{Context: &gatewayv1.CallContext{Step: "extract"}}
@@ -117,7 +117,7 @@ func TestScopeModelsFeedLLM(t *testing.T) {
 	defer llmgateway.SetScopeModels(nil)
 	Install(&Resolver{Namespace: fixed(&settingsv1.Settings{Llm: &settingsv1.LLM{Models: &commonv1.Models{
 		All: &commonv1.ModelSpec{Effort: "low"}, Steps: map[string]*commonv1.ModelSpec{"curate": {Model: "m-ns"}}}}})})
-	InstallLLM()
+	InstallLLM(nil)
 	ctx := context.Background()
 	got := llmgateway.Resolve(ctx, "curate", nil)
 	if got.GetModel() != "m-ns" || got.GetEffort() != "low" {
@@ -239,5 +239,19 @@ func TestForgetDuringARead(t *testing.T) {
 		if err != nil || got.GetSearch().GetLimit() != want {
 			t.Fatalf("read %d gave %v %v", want, got.GetSearch(), err)
 		}
+	}
+}
+
+// TestNoModelMeansOff checks that a step no model is set up for is off, whatever the settings say.
+func TestNoModelMeansOff(t *testing.T) {
+	defer llmgateway.SetScopeModels(nil)
+	defer InstallLLM(nil)
+	InstallLLM(func(_ context.Context, step string) bool { return step == "answer" })
+	ctx := context.Background()
+	if !LLMOn(ctx, "answer") || LLMOn(ctx, "extract") {
+		t.Fatal("only the step a model is set up for should be on")
+	}
+	if off := StepsOff(ctx, Effective(ctx), []string{"answer", "extract"}); len(off) != 1 || off[0] != "extract" {
+		t.Fatalf("steps off: %v", off)
 	}
 }
