@@ -4,16 +4,19 @@ package main
 
 import "github.com/gstamatakis95/argus-core/tools/draw"
 
+// learnings are the three facts of the example, with the day each was learned.
+var learnings = [][2]string{
+	{"1 October", "Globex uses Slack"},
+	{"3 November", "Acme is on Scale"},
+	{"5 December", "Globex uses Teams"},
+}
+
 // cloneMoments sets one namespace on a line of time, with a clone from each of two moments.
 func cloneMoments() *canvas {
 	c := draw.New(960, 440, "Two clones of one namespace, each from its own moment")
 	c.Text(30, 48, draw.Heading, "support, the namespace you are in")
 	const line = 156.0
-	for i, e := range [][2]string{
-		{"1 October", "Globex uses Slack"},
-		{"3 November", "Acme is on Scale"},
-		{"5 December", "Globex uses Teams"},
-	} {
+	for i, e := range learnings {
 		x := 30 + float64(i)*315
 		c.Box(x, 66, 230, 58, draw.Store, e[1], "learned on "+e[0])
 		c.Rule(pt{X: x + 115, Y: 124}, pt{X: x + 115, Y: line})
@@ -47,4 +50,40 @@ func cloneSteps() *canvas {
 	failed := c.Box(770, 290, 160, 80, draw.Quiet, "Failed", "start it again under the same name")
 	c.Dashed("a step keeps failing", pt{X: 470, Y: 242}, pt{X: 470, Y: 330}, failed.Left(0))
 	return c
+}
+
+// cloneMomentsPhone is cloneMoments for a phone. Time runs downwards.
+func cloneMomentsPhone(p *phone) {
+	p.Say(draw.Heading, "support, the namespace you are in")
+	learned := func(e [2]string) { p.Box(draw.Store, e[1], "learned on "+e[0]) }
+	learned(learnings[0])
+	p.Down("15 October")
+	p.Area("A clone", func() { p.Box(draw.Store, "support-october", "Globex uses Slack") })
+	p.Skip()
+	learned(learnings[1])
+	p.Down("30 November")
+	p.Area("A clone", func() { p.Box(draw.Store, "support-november", "Globex uses Slack", "Acme is on Scale") })
+	p.Skip()
+	learned(learnings[2])
+	p.Say(draw.Body, "Neither clone knows about Teams. That was learned later.")
+	p.Box(draw.Plain, "From here on they change apart",
+		"An edit or a deletion in one namespace never reaches another.")
+}
+
+// cloneStepsPhone is cloneSteps for a phone.
+func cloneStepsPhone(p *phone) {
+	p.Box(draw.People, "You", "name the clones and their moments")
+	p.Down("")
+	p.Area("One background job per clone", func() {
+		p.Box(draw.Agent, "1. Documents", "sources and their text")
+		p.Down("")
+		p.Box(draw.Agent, "2. Knowledge", "ontology, facts, reviews")
+		p.Down("")
+		p.Box(draw.Agent, "3. Search", "indexed anew")
+		p.Say(draw.Small, "The clone says cloning until all three are done")
+	})
+	p.Branch(func() {
+		p.Box(draw.Store, "Ready", "open it from the namespace menu")
+		p.Box(draw.Quiet, "Failed", "A step keeps failing: start it again under the same name")
+	})
 }

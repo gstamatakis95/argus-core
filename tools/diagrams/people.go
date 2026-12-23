@@ -3,19 +3,21 @@ package main
 
 import "github.com/gstamatakis95/argus-core/tools/draw"
 
+// verdicts are what a person can say about a fact, and what follows.
+var verdicts = []struct {
+	say, name, means string
+	tone             draw.Tone
+}{
+	{"“That is right.”", "Accepted", "Live and locked. Agents leave it alone.", draw.Store},
+	{"“Almost, it is Scale.”", "Reviewed", "Live and locked, with the person's value.", draw.Store},
+	{"“That is wrong.”", "Rejected", "Gone from view, kept for the record. Agents may not add it again.",
+		draw.Quiet},
+}
+
 // review shows the four review statuses and what each means for the agents.
 func review() *canvas {
 	c := draw.New(960, 350, "A fact is live from the start, and a person's verdict decides what agents may still do")
 	live := c.Box(30, 136, 230, 78, draw.Agent, "Unreviewed", "live, written by an agent, may still change")
-	verdicts := []struct {
-		say, name, means string
-		tone             draw.Tone
-	}{
-		{"“That is right.”", "Accepted", "Live and locked. Agents leave it alone.", draw.Store},
-		{"“Almost, it is Scale.”", "Reviewed", "Live and locked, with the person's value.", draw.Store},
-		{"“That is wrong.”", "Rejected", "Gone from view, kept for the record. Agents may not add it again.",
-			draw.Quiet},
-	}
 	for i, v := range verdicts {
 		y := 30 + float64(i)*106
 		say := c.Box(330, y, 230, 78, draw.People, v.say)
@@ -44,11 +46,11 @@ func learning() *canvas {
 // suggestions follows a suggestion of an agent to a person's yes or no.
 func suggestions() *canvas {
 	c := draw.New(960, 300, "An agent suggests a fact, and a person accepts or rejects it")
-	agent := c.Box(30, 106, 200, 86, draw.Agent, "An agent", "suggests a fact, or reports a wrong answer")
-	wait := c.Box(290, 106, 200, 86, draw.Plain, "Waiting", "The graph does not change. Nobody sees it as a fact.")
-	you := c.Box(550, 106, 130, 86, draw.People, "You decide")
-	yes := c.Box(740, 30, 190, 86, draw.Store, "Accepted", "In the graph, locked, with the agent's name on it.")
-	no := c.Box(740, 182, 190, 86, draw.Quiet, "Rejected", "No fact changes. It does not come back.")
+	agent := c.Box(30, 101, 200, 96, draw.Agent, "An agent", "suggests a fact, or reports a wrong answer")
+	wait := c.Box(290, 101, 200, 96, draw.Plain, "Waiting", "The graph does not change. Nobody sees it as a fact.")
+	you := c.Box(550, 101, 130, 96, draw.People, "You decide")
+	yes := c.Box(740, 25, 190, 96, draw.Store, "Accepted", "In the graph, locked, with the agent's name on it.")
+	no := c.Box(740, 177, 190, 96, draw.Quiet, "Rejected", "No fact changes. It does not come back.")
 	c.Across("", agent.Right(0), wait.X)
 	c.Across("", wait.Right(0), you.X)
 	c.Arrow("", you.Right(0), pt{X: 710, Y: 149}, pt{X: 710, Y: 73}, yes.Left(0))
@@ -79,4 +81,58 @@ func alerts() *canvas {
 		c.Across("", pt{X: 590, Y: y + 39}, 660)
 	}
 	return c
+}
+
+// reviewPhone is review for a phone.
+func reviewPhone(p *phone) {
+	p.Box(draw.Agent, "Unreviewed", "live, written by an agent, may still change")
+	p.Branch(func() {
+		for _, v := range verdicts {
+			p.Box(draw.People, v.say)
+			p.Down("")
+			p.Box(v.tone, v.name, v.means)
+		}
+	})
+}
+
+// learningPhone is learning for a phone.
+func learningPhone(p *phone) {
+	p.Narrow()
+	first := p.Box(draw.Agent, "Score every open fact", "How likely is it wrong, and how much depends on it?")
+	p.Down("")
+	p.Box(draw.Plain, "Show the most useful one", "Now and then a random one, as a spot check.")
+	p.Down("")
+	p.Box(draw.People, "A person decides", "Accept, edit or reject. It takes a few seconds.")
+	p.Down("")
+	p.Box(draw.Store, "Learn from the verdict", "Facts like this one get a new score.")
+	p.Back(first)
+}
+
+// suggestionsPhone is suggestions for a phone.
+func suggestionsPhone(p *phone) {
+	p.Box(draw.Agent, "An agent", "suggests a fact, or reports a wrong answer")
+	p.Down("")
+	p.Box(draw.Plain, "Waiting", "The graph does not change. Nobody sees it as a fact.")
+	p.Down("")
+	p.Box(draw.People, "You decide")
+	p.Branch(func() {
+		p.Box(draw.Store, "Accepted", "In the graph, locked, with the agent's name on it.")
+		p.Box(draw.Quiet, "Rejected", "No fact changes. It does not come back.")
+	})
+}
+
+// alertsPhone is alerts for a phone.
+func alertsPhone(p *phone) {
+	p.Box(draw.Store, "Something changed", "A new version of a fact is in the version log.")
+	p.Down("")
+	p.Area("What kind of change?", func() {
+		p.Box(draw.Agent, "Contradiction", "a newer source disagrees")
+		p.Box(draw.Agent, "Ending", "its end date is near")
+		p.Box(draw.Agent, "Change", "a new value or a new name")
+	})
+	p.Branch(func() {
+		p.Box(draw.People, "Whoever watches it", "the entity, its class or a property")
+		p.Box(draw.People, "Whoever confirmed it", "their word may be out of date")
+		p.Box(draw.People, "Whoever owns it", "or has it assigned")
+	})
 }

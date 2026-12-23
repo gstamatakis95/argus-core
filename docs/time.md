@@ -2,7 +2,10 @@
 
 Every fact in Argus has two dates: when it was **true in the world**, and when **we knew it**. Most systems keep only one, and then cannot tell "they changed their plan" from "we had it wrong".
 
-![On 1 February we learned Globex uses Slack. On 10 June we learned they moved to Teams in May.](diagrams/two-times.svg)
+<picture>
+  <source media="(max-width: 1199px)" srcset="diagrams/two-times-phone.svg">
+  <img src="diagrams/two-times.svg" alt="On 1 February we learned Globex uses Slack. On 10 June we learned they moved to Teams in May.">
+</picture>
 
 Both questions are useful. The first tells you what to do now. The second explains why someone did what they did at the time.
 
@@ -10,7 +13,10 @@ In the API these are `valid_at` (the world) and `tx_at` (our knowledge). Every r
 
 ## A change or a correction
 
-![A change in the world keeps both facts, each in its own time. A correction replaces a wrong one.](diagrams/change-correction.svg)
+<picture>
+  <source media="(max-width: 1199px)" srcset="diagrams/change-correction-phone.svg">
+  <img src="diagrams/change-correction.svg" alt="A change in the world keeps both facts, each in its own time. A correction replaces a wrong one.">
+</picture>
 
 Nothing is ever overwritten. An update closes the old version and adds a new one, so you can always go back.
 

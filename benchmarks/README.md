@@ -11,7 +11,10 @@ make bench-save                         # full run, then make its scores the com
 
 These need Go and nothing else. The data stays in memory, no model is called, and nothing is downloaded. The same code gives the same scores every time, so a number that moved was moved by your change.
 
-![Change the code, run make bench, compare with the committed scores. If something got worse, fix it and go again](../docs/diagrams/bench-loop.svg)
+<picture>
+  <source media="(max-width: 1199px)" srcset="../docs/diagrams/bench-loop-phone.svg">
+  <img src="../docs/diagrams/bench-loop.svg" alt="Change the code, run make bench, compare with the committed scores. If something got worse, fix it and go again">
+</picture>
 
 ## Reading the output
 
@@ -83,7 +86,10 @@ This costs money. The run refuses calls that would pass `BUDGET`, which is 1 dol
 
 ## Running several loops at once
 
-![Three agents each try an idea in a checkout of their own, and you keep the best one](../docs/diagrams/bench-side-by-side.svg)
+<picture>
+  <source media="(max-width: 1199px)" srcset="../docs/diagrams/bench-side-by-side-phone.svg">
+  <img src="../docs/diagrams/bench-side-by-side.svg" alt="Three agents each try an idea in a checkout of their own, and you keep the best one">
+</picture>
 
 Runs share nothing but files under `runs/` and `.argus/`, so give each agent its own checkout (`git worktree add ../argus-a`) and let them run side by side. To check a change on a real Postgres, add `PG=1` to any target. Docker starts a scratch server on its own port, and `make db-stop` removes it.
 

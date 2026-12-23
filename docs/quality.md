@@ -2,7 +2,10 @@
 
 How good are the results, and how do we know? Argus is tested on texts whose correct answers are known.
 
-![Ontology, facts, logic, receipts and effort are measured. 21 gates decide whether a change may be merged.](diagrams/tiers.svg)
+<picture>
+  <source media="(max-width: 1199px)" srcset="diagrams/tiers-phone.svg">
+  <img src="diagrams/tiers.svg" alt="Ontology, facts, logic, receipts and effort are measured. 21 gates decide whether a change may be merged.">
+</picture>
 
 ## On our own test sets
 
@@ -12,7 +15,10 @@ These texts are more regular than real calls, so expect lower scores on yours. N
 
 ## On public benchmarks
 
-![Argus is ahead on three of six comparisons and behind on three.](diagrams/published.svg)
+<picture>
+  <source media="(max-width: 1199px)" srcset="diagrams/published-phone.svg">
+  <img src="diagrams/published.svg" alt="Argus is ahead on three of six comparisons and behind on three.">
+</picture>
 
 - **Few mistakes, some gaps.** Argus writes down only what it can quote, so it is right more often than it is complete.
 - **Best on conversations**, which is what it was made for.

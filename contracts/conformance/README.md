@@ -3,7 +3,10 @@
 Golden HTTP exchanges that the gateway must reproduce. They were first recorded from the Python version of core, which
 the Go service had to match, and now they keep the API from changing by accident.
 
-![Recorded cases are replayed against the real service, and every answer is compared.](../../docs/diagrams/golden.svg)
+<picture>
+  <source media="(max-width: 1199px)" srcset="../../docs/diagrams/golden-phone.svg">
+  <img src="../../docs/diagrams/golden.svg" alt="Recorded cases are replayed against the real service, and every answer is compared.">
+</picture>
 
 ## Format
 

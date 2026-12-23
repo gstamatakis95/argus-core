@@ -3,12 +3,15 @@ package main
 
 import "github.com/gstamatakis95/argus-core/tools/draw"
 
+// months are the columns of the time axis.
+var months = []string{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul"}
+
 // twoTimes draws which chat tool Globex used, on both time axes.
 func twoTimes() *canvas {
 	c := draw.New(960, 440, "What we believed about Globex's chat tool, before and after the call of 10 June")
 	const left, month = 230, 98.0
 	c.Text(left, 48, draw.Strong, "When it was true in the world")
-	for i, m := range []string{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul"} {
+	for i, m := range months {
 		x := left + float64(i)*month
 		c.Text(x+6, 78, draw.Small, m)
 		c.Rule(pt{X: x, Y: 66}, pt{X: x, Y: 296})
@@ -47,4 +50,47 @@ func changeOrCorrection() *canvas {
 	c.Down("", pt{X: 817, Y: 118}, 164)
 	c.Note(515, 260, 395, draw.Body, "Only one is true. The old belief stays readable for questions about the past.")
 	return c
+}
+
+// twoTimesPhone is twoTimes for a phone. Its months run over the same scale.
+func twoTimesPhone(p *phone) {
+	p.Say(draw.Strong, "When it was true in the world")
+	r := p.Reserve(290)
+	month := r.W / 7
+	at := func(m int) float64 { return r.X + float64(m)*month }
+	for i, m := range months {
+		p.Text(at(i)+4, r.Y+14, draw.Small, m)
+		p.Rule(pt{X: at(i), Y: r.Y}, pt{X: at(i), Y: r.Y + 26})
+	}
+	p.Rule(pt{X: r.X, Y: r.Y + 26}, pt{X: r.X + r.W, Y: r.Y + 26})
+	p.Text(r.X, r.Y+58, draw.Strong, "What we knew in April")
+	p.Text(r.X, r.Y+78, draw.Small, "after a call on 1 February")
+	p.Canvas.Box(at(1), r.Y+92, 6*month, 62, draw.Store, "Slack", "from 1 February, no end in sight")
+	p.Text(r.X, r.Y+190, draw.Strong, "What we know today")
+	p.Text(r.X, r.Y+210, draw.Small, "after the call on 10 June")
+	p.Canvas.Box(at(1), r.Y+224, 3*month-3, 62, draw.Store, "Slack", "until 1 May")
+	p.Canvas.Box(at(4)+3, r.Y+224, 3*month-3, 62, draw.Store, "Teams", "from 1 May")
+	p.Skip()
+	p.Box(draw.Plain, "“Which tool did they use on 20 May?”",
+		"Teams. This asks about the world, with what we know today.")
+	p.Box(draw.Plain, "“What did we believe on 20 May?”",
+		"Slack. This asks about our knowledge, and nothing was overwritten.")
+}
+
+// changeOrCorrectionPhone is changeOrCorrection for a phone.
+func changeOrCorrectionPhone(p *phone) {
+	p.Area("The world changed", func() {
+		p.Quote(draw.Source, "", "“We moved to Scale on 1 March.”", "")
+		p.Down("")
+		p.Pair(draw.Store, []string{"Starter", "until 1 March"}, []string{"Scale", "from 1 March"})
+		p.Say(draw.Body, "Both are true, each in its own time. The history of the world has two entries.")
+	})
+	p.Area("We were wrong", func() {
+		p.Quote(draw.People, "", "“It was never Starter, it was Scale.”", "")
+		p.Branch(func() {
+			p.Box(draw.Quiet, "Starter", "believed until today")
+			p.Box(draw.Store, "Scale", "all along")
+		})
+		p.Say(draw.Body, "Only one is true. The old belief stays readable for questions about the past.")
+	})
 }

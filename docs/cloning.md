@@ -2,7 +2,10 @@
 
 A clone is a copy of a whole namespace under a new name. Use it to try an idea without touching the original, or to go back to what was known on an earlier day and continue from there.
 
-![One namespace on a line of time. The clone from 15 October holds one fact, the clone from 30 November holds two](diagrams/clone-moments.svg)
+<picture>
+  <source media="(max-width: 1199px)" srcset="diagrams/clone-moments-phone.svg">
+  <img src="diagrams/clone-moments.svg" alt="One namespace on a line of time. The clone from 15 October holds one fact, the clone from 30 November holds two">
+</picture>
 
 A clone keeps its history up to its moment, with the same ids and authors. You can still ask it what was known before then.
 
@@ -20,7 +23,10 @@ curl localhost:8080/ui/namespaces      # the state of each: cloning, ready or fa
 
 A namespace that was made today, such as the demo, has no November to go back to, so there only the clone of today works.
 
-![You name the clones, a background job copies documents, then knowledge, then builds search, and the clone is ready](diagrams/clone-steps.svg)
+<picture>
+  <source media="(max-width: 1199px)" srcset="diagrams/clone-steps-phone.svg">
+  <img src="diagrams/clone-steps.svg" alt="You name the clones, a background job copies documents, then knowledge, then builds search, and the clone is ready">
+</picture>
 
 ## What is in it
 

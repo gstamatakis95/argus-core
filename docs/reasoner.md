@@ -2,7 +2,10 @@
 
 The reasoner answers questions whose answer is not written down but follows from what is.
 
-![A piston is part of an engine, an engine is part of a car, a car is a vehicle. So a piston is part of a vehicle.](diagrams/proof.svg)
+<picture>
+  <source media="(max-width: 1199px)" srcset="diagrams/proof-phone.svg">
+  <img src="diagrams/proof.svg" alt="A piston is part of an engine, an engine is part of a car, a car is a vehicle. So a piston is part of a vehicle.">
+</picture>
 
 It works with rules only. No model is called, every yes comes with its proof, and "not known" is an answer of its own. Something that is missing never counts as a no.
 

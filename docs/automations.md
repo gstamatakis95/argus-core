@@ -2,7 +2,10 @@
 
 A rule says what argus should do when something changes in the graph. When a service gets a new owner, tell the team. When a source disagrees with a fact, let an agent find out who is right.
 
-![A change is saved, the rules that fit are found while it is saved, the rule runs and checks that the change is still true, and then it acts.](diagrams/rules-path.svg)
+<picture>
+  <source media="(max-width: 1199px)" srcset="diagrams/rules-path-phone.svg">
+  <img src="diagrams/rules-path.svg" alt="A change is saved, the rules that fit are found while it is saved, the rule runs and checks that the change is still true, and then it acts.">
+</picture>
 
 ## Make a rule
 
@@ -32,7 +35,10 @@ A change that lies in the future starts the rule on that day. Plans, wishes and 
 
 What is kept is a file in a public format, the [Open Workflow specification](https://open-workflow-specification.org) (version 1.1.0). You can edit it on the same screen, keep it in Git, or send it over the API.
 
-![The parts of a rule file: when, wait, act and choose, with what each one means.](diagrams/rules-file.svg)
+<picture>
+  <source media="(max-width: 1199px)" srcset="diagrams/rules-file-phone.svg">
+  <img src="diagrams/rules-file.svg" alt="The parts of a rule file: when, wait, act and choose, with what each one means.">
+</picture>
 
 ```yaml
 document:
@@ -86,7 +92,10 @@ An administrator connects Slack, web hooks and MCP servers under **Connections**
 
 Every run shows its change, its steps, what was sent and what came back.
 
-![A run waits, and then it is done, not needed, failed, or needs you.](diagrams/rules-states.svg)
+<picture>
+  <source media="(max-width: 1199px)" srcset="diagrams/rules-states-phone.svg">
+  <img src="diagrams/rules-states.svg" alt="A run waits, and then it is done, not needed, failed, or needs you.">
+</picture>
 
 - **Why did it start, or not?** Open a thing and follow **Which rules started for this**. For each change you see the live rules that fit, and the reason for those that did not.
   ![Changes of one account. Next to each stands which rules fit, and why the others did not.](img/automations/why.png)
@@ -101,7 +110,10 @@ Every run shows its change, its steps, what was sent and what came back.
 
 No. The match is written in the same transaction as the change, so there is never one without the other.
 
-![The fact and the match are saved together. Then a run and its job are made, then each step is written down. Whatever dies in between, the next start goes on from there.](diagrams/rules-safe.svg)
+<picture>
+  <source media="(max-width: 1199px)" srcset="diagrams/rules-safe-phone.svg">
+  <img src="diagrams/rules-safe.svg" alt="The fact and the match are saved together. Then a run and its job are made, then each step is written down. Whatever dies in between, the next start goes on from there.">
+</picture>
 
 Nothing polls the graph, and the database sends no signals. The code that saves a change looks the rules up in memory, which takes less than a tenth of a millisecond with 1,000 rules. Right after the save the matches go to the job queue, and nobody waits for that. When the queue does not answer, it tries again until it does.
 
@@ -122,7 +134,10 @@ The same is there over gRPC and Connect in `argus.rules.v1`. Looking needs the r
 
 ## Change it
 
-![The rules service reads the graph through the interface Graph and acts through the interface Action.](diagrams/rules-borders.svg)
+<picture>
+  <source media="(max-width: 1199px)" srcset="diagrams/rules-borders-phone.svg">
+  <img src="diagrams/rules-borders.svg" alt="The rules service reads the graph through the interface Graph and acts through the interface Action.">
+</picture>
 
 | Package | What it does |
 | --- | --- |

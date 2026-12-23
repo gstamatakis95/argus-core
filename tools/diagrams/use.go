@@ -3,6 +3,15 @@ package main
 
 import "github.com/gstamatakis95/argus-core/tools/draw"
 
+// askSteps are the five steps from a question to its facts.
+var askSteps = [][2]string{
+	{"1. Anchor", "Find Globex by name or alias"},
+	{"2. Search", "Only if no name matched"},
+	{"3. Expand", "Follow its links, as of March"},
+	{"4. Rank", "Best match to the words first"},
+	{"5. Read", "Exact rows and their quotes"},
+}
+
 // ask follows one question through the five steps of retrieval to a cited answer.
 func ask() *canvas {
 	c := draw.New(960, 470, "How a question becomes an answer with quotes")
@@ -11,20 +20,9 @@ func ask() *canvas {
 	c.Center(marks[0].X+marks[0].W/2, 122, draw.Small, "a kind of link")
 	c.Center(marks[1].X+marks[1].W/2, 122, draw.Small, "a thing")
 	c.Center(marks[2].X+marks[2].W/2+12, 122, draw.Small, "a time in the world")
-	steps := [][2]string{
-		{"1. Anchor", "Find Globex by name or alias"},
-		{"2. Search", "Only if no name matched"},
-		{"3. Expand", "Follow its links, as of March"},
-		{"4. Rank", "Best match to the words first"},
-		{"5. Read", "Exact rows and their quotes"},
-	}
-	for i, s := range steps {
+	for i, s := range askSteps {
 		x := 30 + float64(i)*184
-		tone := draw.Store
-		if i == 1 || i == 3 {
-			tone = draw.Agent
-		}
-		c.Box(x, 160, 164, 96, tone, s[0], s[1])
+		c.Box(x, 160, 164, 96, askTone(i), s[0], s[1])
 		if i > 0 {
 			c.Across("", pt{X: x - 20, Y: 208}, x)
 		}
@@ -57,20 +55,22 @@ func proof() *canvas {
 	return c
 }
 
+// fileSteps are the stages of a dropped file.
+var fileSteps = []struct {
+	name, text string
+	tone       draw.Tone
+}{
+	{"Drop", "PDF, Word, slides, HTML, Markdown, calls", draw.People},
+	{"Store", "The bytes are safe and a job is waiting", draw.Store},
+	{"Read", "Headings, tables and speakers are kept", draw.Source},
+	{"Learn", "New kinds of things join the ontology", draw.Agent},
+	{"Extract", "Facts appear, each with its quote", draw.Agent},
+}
+
 // files shows what happens to a file dropped on the workbench.
 func files() *canvas {
 	c := draw.New(960, 300, "What happens to a file dropped on the workbench")
-	steps := []struct {
-		name, text string
-		tone       draw.Tone
-	}{
-		{"Drop", "PDF, Word, slides, HTML, Markdown, calls", draw.People},
-		{"Store", "The bytes are safe and a job is waiting", draw.Store},
-		{"Read", "Headings, tables and speakers are kept", draw.Source},
-		{"Learn", "New kinds of things join the ontology", draw.Agent},
-		{"Extract", "Facts appear, each with its quote", draw.Agent},
-	}
-	for i, s := range steps {
+	for i, s := range fileSteps {
 		x := 30 + float64(i)*184
 		c.Box(x, 40, 164, 110, s.tone, s.name, s.text)
 		if i > 0 {
@@ -99,4 +99,70 @@ func standards() *canvas {
 	c.Text(30, 274, draw.Small, "Only accepted matches")
 	c.Text(30, 292, draw.Small, "are exported.")
 	return c
+}
+
+// askTone is green for a step that reads Postgres and blue for one that uses the search index.
+func askTone(step int) draw.Tone {
+	if step == 1 || step == 3 {
+		return draw.Agent
+	}
+	return draw.Store
+}
+
+// askPhone is ask for a phone.
+func askPhone(p *phone) {
+	p.Quote(draw.People, "", "“Which [chat tool] did [Globex] use [in March]?”", "")
+	p.Card(draw.Plain, "", [2]string{"chat tool", "a kind of link"}, [2]string{"Globex", "a thing"},
+		[2]string{"in March", "a time in the world"})
+	for i, s := range askSteps {
+		p.Down("")
+		p.Box(askTone(i), s[0], s[1])
+	}
+	p.Down("")
+	p.Box(draw.Plain, "Globex used Slack in March 2026. [1]",
+		"Every sentence of an answer points at a fact on record. If there is none, the answer says so.")
+	p.Down("")
+	p.Quote(draw.Source, "[1] Call with Globex, 1 February 2026", "“[Our alerts all go to Slack.]”",
+		"Click it to open the call at this sentence.")
+	p.Say(draw.Small, "Green steps read Postgres, which is always exact. Blue steps use the search index.")
+}
+
+// proofPhone is proof for a phone.
+func proofPhone(p *phone) {
+	p.Box(draw.Agent, "Is a piston part of a vehicle? Yes.", "Every car is a vehicle, so parts of cars count.")
+	p.Say(draw.Small, "because")
+	p.Box(draw.Store, "A car is a kind of vehicle", "from the ontology")
+	p.Box(draw.Agent, "A piston is part of a car", "A part of a part is a part.")
+	p.Say(draw.Small, "because")
+	p.Box(draw.Store, "A piston is part of an engine", "stated by Ana")
+	p.Box(draw.Store, "An engine is part of a car", "stated by Ana")
+	p.Say(draw.Small, "Blue follows from what is below it.")
+}
+
+// filesPhone is files for a phone.
+func filesPhone(p *phone) {
+	for i, s := range fileSteps {
+		if i > 0 {
+			p.Down("")
+		}
+		p.Box(s.tone, s.name, s.text)
+	}
+	p.Skip()
+	p.Say(draw.Small, "Some files go no further than Read:")
+	p.Box(draw.Quiet, "Refused, with the reason", "A scan without text, a password, an old .doc file")
+	p.Box(draw.Quiet, "Recognised", "The same file adds nothing. A changed one is a new revision.")
+}
+
+// standardsPhone is standards for a phone.
+func standardsPhone(p *phone) {
+	p.Box(draw.Store, "Account", "“an organisation that pays for a subscription”")
+	p.Down("")
+	p.Box(draw.Agent, "The matcher", "compares names, definitions and neighbours")
+	p.Branch(func() {
+		p.Box(draw.Plain, "Organization", "schema.org and FIBO: a good match")
+		p.Box(draw.Quiet, "Account", "FIBO: same name, other meaning")
+	})
+	p.Down("each of them")
+	p.Box(draw.People, "A person accepts, changes or rules out each suggestion")
+	p.Say(draw.Small, "Only accepted matches are exported.")
 }

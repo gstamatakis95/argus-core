@@ -2,7 +2,10 @@
 
 Every call from Argus to a language model goes through one place, the LLM Gateway.
 
-![A step calls the gateway. It checks, picks a model and provider, retries on errors and notes the cost.](diagrams/llm-gateway.svg)
+<picture>
+  <source media="(max-width: 1199px)" srcset="diagrams/llm-gateway-phone.svg">
+  <img src="diagrams/llm-gateway.svg" alt="A step calls the gateway. It checks, picks a model and provider, retries on errors and notes the cost.">
+</picture>
 
 It can do four things: **generate** text (with tools and structured output), **stream** it, **embed** text as vectors, and **decide** between fixed options.
 

@@ -2,7 +2,10 @@
 
 People do not approve facts before they appear. Facts are live from the start, and people correct them when they have time.
 
-![Unreviewed facts are live. A person accepts, corrects or rejects, and from then on agents leave it alone.](diagrams/review.svg)
+<picture>
+  <source media="(max-width: 1199px)" srcset="diagrams/review-phone.svg">
+  <img src="diagrams/review.svg" alt="Unreviewed facts are live. A person accepts, corrects or rejects, and from then on agents leave it alone.">
+</picture>
 
 The same four statuses apply to facts, entities and the ontology itself. Each correction also teaches the agents:
 
@@ -16,7 +19,10 @@ You can see what was learned under **Guidance**, and take it back.
 
 A team has minutes, and agents write thousands of facts. The queue puts the facts first where a verdict helps most.
 
-![Score the open facts, show the most useful one, a person decides, learn, and score again.](diagrams/learning.svg)
+<picture>
+  <source media="(max-width: 1199px)" srcset="diagrams/learning-phone.svg">
+  <img src="diagrams/learning.svg" alt="Score the open facts, show the most useful one, a person decides, learn, and score again.">
+</picture>
 
 Reject three facts with the same wording and the others with that wording move to the top. Every fifth fact is picked at random. Without these spot checks the queue would only ever see suspects, and would come to believe that everything is wrong.
 
@@ -28,7 +34,10 @@ The **Learning** screen shows how often the service saw a verdict coming, and ho
 
 An agent that uses Argus over MCP or the API can find a gap or a mistake. It can say so, but it cannot change the graph. You choose whether to accept it.
 
-![An agent suggests a fact. It waits apart from the graph. You accept it and it goes in, or reject it and nothing changes.](diagrams/suggestions.svg)
+<picture>
+  <source media="(max-width: 1199px)" srcset="diagrams/suggestions-phone.svg">
+  <img src="diagrams/suggestions.svg" alt="An agent suggests a fact. It waits apart from the graph. You accept it and it goes in, or reject it and nothing changes.">
+</picture>
 
 | The agent calls | To say | If you accept |
 | --- | --- | --- |
@@ -52,7 +61,10 @@ You find them under **Review**, **Suggested by agents**. Each one says who sugge
 
 Watch an entity, a class or a property, and Argus tells you when it changes.
 
-![A change is sorted by kind, then sent to those who watch, confirmed or own it.](diagrams/alerts.svg)
+<picture>
+  <source media="(max-width: 1199px)" srcset="diagrams/alerts-phone.svg">
+  <img src="diagrams/alerts.svg" alt="A change is sorted by kind, then sent to those who watch, confirmed or own it.">
+</picture>
 
 Each alert shows the old and the new value, the quote behind it, and why you got it. From there you can decide a contradiction, keep a fact that was about to end, or snooze. A watch follows its entity when that is merged into another. Merging entities is no change to the facts that name them.
 

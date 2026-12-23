@@ -44,7 +44,10 @@ The menu at the top left says which namespace you are in and switches to another
 
 Drag files or folders onto any screen.
 
-![Drop, store, read, learn, extract. A file can be refused with a reason or recognised as a duplicate.](diagrams/files.svg)
+<picture>
+  <source media="(max-width: 1199px)" srcset="diagrams/files-phone.svg">
+  <img src="diagrams/files.svg" alt="Drop, store, read, learn, extract. A file can be refused with a reason or recognised as a duplicate.">
+</picture>
 
 A tray shows how far each file is, and keeps going if you leave the page. PDFs keep their headings and tables. There is no OCR, so a scan without text is refused.
 
@@ -54,7 +57,10 @@ A tray shows how far each file is, and keeps going if you leave the page. PDFs k
 
 Customers say "account", other systems say `Organization`. The Standards screen suggests matches in schema.org and FIBO, and a person decides.
 
-![The learned word Account matches Organization, and not FIBO's Account, which means something else.](diagrams/standards.svg)
+<picture>
+  <source media="(max-width: 1199px)" srcset="diagrams/standards-phone.svg">
+  <img src="diagrams/standards.svg" alt="The learned word Account matches Organization, and not FIBO's Account, which means something else.">
+</picture>
 
 The ontology exports as OWL, SHACL, LinkML, JSON Schema, SSSOM and JSON-LD, with the review status of each part.
 
