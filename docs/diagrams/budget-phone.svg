@@ -30,12 +30,12 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="small" x="267.8" y="96">$2 free</text>
 <rect class="box store" x="12" y="120" width="312" height="85" rx="8"/>
 <text class="strong" x="26" y="146">At most $1: It is made</text>
-<text class="body" x="26" y="168">$1 is set aside. When the call ends, its real</text>
-<text class="body" x="26" y="188">cost takes the place of that.</text>
+<text class="body" x="26" y="168">$1 is set aside, until the real cost takes its</text>
+<text class="body" x="26" y="188">place.</text>
 <rect class="box agent" x="12" y="217" width="312" height="85" rx="8"/>
 <text class="strong" x="26" y="243">At most $3: It waits</text>
-<text class="body" x="26" y="265">It fits as soon as the call under way turns</text>
-<text class="body" x="26" y="285">out cheaper than what was set aside.</text>
+<text class="body" x="26" y="265">It fits once the call under way turns out</text>
+<text class="body" x="26" y="285">cheaper than planned.</text>
 <rect class="box quiet" x="12" y="314" width="312" height="85" rx="8"/>
 <text class="strong" x="26" y="340">At most $5: It is refused</text>
 <text class="body" x="26" y="362">It would not fit even alone. The error says</text>

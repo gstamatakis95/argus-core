@@ -31,11 +31,11 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="strong" x="30" y="174">At most $1</text>
 <rect class="box store" x="200" y="140" width="730" height="58" rx="8"/>
 <text class="strong" x="214" y="162.5">It is made</text>
-<text class="body" x="214" y="184.5">$1 is set aside. When the call ends, its real cost takes the place of that.</text>
+<text class="body" x="214" y="184.5">$1 is set aside, until the real cost takes its place.</text>
 <text class="strong" x="30" y="246">At most $3</text>
 <rect class="box agent" x="200" y="212" width="730" height="58" rx="8"/>
 <text class="strong" x="214" y="234.5">It waits</text>
-<text class="body" x="214" y="256.5">It fits as soon as the call under way turns out cheaper than what was set aside.</text>
+<text class="body" x="214" y="256.5">It fits once the call under way turns out cheaper than planned.</text>
 <text class="strong" x="30" y="318">At most $5</text>
 <rect class="box quiet" x="200" y="284" width="730" height="58" rx="8"/>
 <text class="strong" x="214" y="306.5">It is refused</text>

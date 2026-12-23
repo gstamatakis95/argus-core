@@ -78,8 +78,8 @@ var budgetCalls = []struct {
 	name, what, why string
 	tone            draw.Tone
 }{
-	{"At most $1", "It is made", "$1 is set aside. When the call ends, its real cost takes the place of that.", draw.Store},
-	{"At most $3", "It waits", "It fits as soon as the call under way turns out cheaper than what was set aside.", draw.Agent},
+	{"At most $1", "It is made", "$1 is set aside, until the real cost takes its place.", draw.Store},
+	{"At most $3", "It waits", "It fits once the call under way turns out cheaper than planned.", draw.Agent},
 	{"At most $5", "It is refused", "It would not fit even alone. The error says what was spent.", draw.Quiet},
 }
 
