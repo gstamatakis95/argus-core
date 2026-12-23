@@ -43,6 +43,17 @@ func ontologyCopies() *canvas {
 	return c
 }
 
+// speeds are read times before and after, as steps of ten and as measured.
+var speeds = []struct {
+	name          string
+	before, after float64
+	was, is       string
+}{
+	{"100 changes", 1.68, 0.77, "5 ms", "0.6 ms"},
+	{"1,000 changes", 3.08, 0.98, "120 ms", "1 ms"},
+	{"10,000 changes", 5.04, 1.42, "11 s", "2.6 ms"},
+}
+
 // ontologySpeed compares the time of one read before and after, on a scale where each step is ten times the last.
 func ontologySpeed() *canvas {
 	c := draw.New(960, 372, "Time to read the latest ontology, before and after")
@@ -52,16 +63,7 @@ func ontologySpeed() *canvas {
 		c.Text(x+5, 50, draw.Small, l)
 		c.Rule(pt{X: x, Y: 38}, pt{X: x, Y: 316})
 	}
-	rows := []struct {
-		name          string
-		before, after float64
-		was, is       string
-	}{
-		{"100 changes", 1.68, 0.77, "5 ms", "0.6 ms"},
-		{"1,000 changes", 3.08, 0.98, "120 ms", "1 ms"},
-		{"10,000 changes", 5.04, 1.42, "11 s", "2.6 ms"},
-	}
-	for i, r := range rows {
+	for i, r := range speeds {
 		y := 66 + float64(i)*84
 		c.Text(30, y+36, draw.Strong, r.name)
 		c.Bar(left, y, r.before*decade, 26, draw.People)
@@ -90,4 +92,72 @@ func plannedChange() *canvas {
 	c.Down("", pt{X: 390, Y: 204}, 236)
 	c.Across("", pt{X: 580, Y: 271}, 600)
 	return c
+}
+
+// ontologyReadPhone is ontologyRead for a phone.
+func ontologyReadPhone(p *phone) {
+	p.Box(draw.Plain, "A read", "“the ontology, please”")
+	p.Down("")
+	p.Box(draw.Store, "Copy in memory", "the whole ontology, as last read")
+	p.Down("")
+	p.Box(draw.Agent, "Ask the change log", "Is there anything after change 1,204?")
+	p.Branch(func() {
+		p.Box(draw.Plain, "Nothing new", "The copy is the answer. This is nearly every read.")
+		p.Box(draw.Plain, "A few new changes", "Apply only those, keep the result for the next read.")
+		p.Box(draw.Plain, "No copy in memory", "Load the stored copy from Postgres, then the same.")
+	})
+}
+
+// ontologyCopiesPhone is ontologyCopies for a phone.
+func ontologyCopiesPhone(p *phone) {
+	r := p.Reserve(214)
+	p.Text(r.X, r.Y+16, draw.Strong, "Change log")
+	p.Text(r.X+110, r.Y+16, draw.Small, "kept for good")
+	for i := range 18 {
+		p.Shape(r.X+float64(i)*17, r.Y+28, 12, 36, draw.Plain, "change")
+	}
+	for i, name := range []string{"Kept", "Kept", "Newest"} {
+		x := r.X + float64(i)*(r.W-97)/2
+		p.Canvas.Box(x, r.Y+104, 97, 48, draw.Store, name)
+		p.Canvas.Down("", pt{X: r.X + 6 + []float64{0, 7, 17}[i]*17, Y: r.Y + 64}, r.Y+104)
+	}
+	p.Text(r.X, r.Y+180, draw.Strong, "Full copies")
+	p.Text(r.X, r.Y+200, draw.Small, "made with the change")
+	p.Box(draw.Plain, "Reading today's version", "The newest copy is the answer.")
+	p.Box(draw.Plain, "Reading an old version", "The kept copy before it, plus a few changes.")
+}
+
+// ontologySpeedPhone is ontologySpeed for a phone.
+func ontologySpeedPhone(p *phone) {
+	for _, s := range speeds {
+		r := p.Reserve(98)
+		p.Text(r.X, r.Y+16, draw.Strong, s.name)
+		for j, b := range []struct {
+			tone  draw.Tone
+			size  float64
+			label string
+		}{{draw.People, s.before, s.was}, {draw.Store, s.after, s.is}} {
+			y := r.Y + 28 + float64(j)*32
+			p.Bar(r.X, y, b.size*52, 26, b.tone)
+			p.Text(r.X+8+b.size*52, y+18, draw.Small, b.label)
+		}
+	}
+	p.Say(draw.Small, "Rose is before, green is after. A bar is always the same "+
+		"bit longer when the time is ten times longer.")
+}
+
+// plannedChangePhone is plannedChange for a phone.
+func plannedChangePhone(p *phone) {
+	p.Area("Planned", func() {
+		p.Card(draw.Store, "", [2]string{"June", "Customer"},
+			[2]string{"From 1 July", "Account, the class gets a new name"})
+	})
+	p.Area("Later edit", func() {
+		p.Card(draw.Agent, "", [2]string{"June", "Add a class “Account”, fine today"},
+			[2]string{"From 1 July", "Two classes “Account”, not allowed"})
+	})
+	p.Down("")
+	p.Box(draw.Plain, "The edit is refused", "Whoever made it is told why, right away.")
+	p.Down("")
+	p.Box(draw.People, "An agent's edit goes to review", "A person has the last word.")
 }

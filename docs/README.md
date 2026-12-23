@@ -46,4 +46,6 @@ Colour means the same thing in every one.
 | Rose | A person |
 | White or dashed | Everything else, and things that are left out |
 
-Each diagram is a short Go function in [tools/diagrams](../tools/diagrams). To change one, edit the function and run `go run ./tools/diagrams`. The tool refuses to draw text that spills out of its box or arrows that cross words, and CI checks that the pictures are current.
+Every diagram comes in two shapes: a wide one, and one for a phone or a narrow window in which everything stands in one column. The page picks the right one by itself, so the text is about as large as the text around it on any screen. Both follow the light or dark mode of your system.
+
+A diagram is two short Go functions in [tools/diagrams](../tools/diagrams), one for each shape. To change one, edit both and run `make diagrams`. It refuses to draw text that spills out of its box, arrows that cross words, and a phone version that leaves something out. It also says how to put a new diagram on a page.

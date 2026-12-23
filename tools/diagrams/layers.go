@@ -44,3 +44,35 @@ func newDocument() *canvas {
 	c.Arrow("", gone.Right(0), pt{X: 835, Y: 240}, facts.Bottom(0))
 	return c
 }
+
+// layersPhone is layers for a phone.
+func layersPhone(p *phone) {
+	p.Area("Knowledge base", func() {
+		p.Pair(draw.Agent, []string{"Ontology", "kinds and links"}, []string{"Facts", "with their quotes"})
+		p.Pair(draw.Agent, []string{"Entities", "who and what"}, []string{"Answers", "ask, review, alerts"})
+		p.Say(draw.Small, "Uses rules or a model. Never reads a file or a table of documents itself.")
+	})
+	p.Down("asks")
+	p.Box(draw.Plain, "ports/documents", "get, list, search, what changed")
+	p.Down("")
+	p.Area("Document store, one of these", func() {
+		p.Box(draw.Store, "The one Argus comes with",
+			"files in, text and passages kept, search by words and by meaning, every version readable")
+		p.Box(draw.Store, "In memory", "for tests and quick tries")
+		p.Box(draw.Quiet, "Yours", "a wiki, a search server, a records system")
+		p.Say(draw.Small, "Needs no model, and knows nothing of facts.")
+	})
+}
+
+// newDocumentPhone is newDocument for a phone.
+func newDocumentPhone(p *phone) {
+	p.Box(draw.Source, "A new document", "in the document store")
+	p.Down("")
+	p.Box(draw.Store, "The list of changes", "new, changed or deleted")
+	p.Branch(func() {
+		p.Box(draw.Agent, "A job reads it", "in the background")
+		p.Down("")
+		p.Box(draw.Store, "Facts", "each with a quote from it")
+		p.Box(draw.Quiet, "It was deleted", "what was read from it goes too")
+	})
+}

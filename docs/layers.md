@@ -2,13 +2,15 @@
 
 Argus is two things, one on top of the other. Below is a **document store**, which keeps files and their text and finds passages in them. Above is the **knowledge base**, which reads those documents and keeps the ontology, the entities and the facts.
 
-![The knowledge base asks through one door, ports/documents. Behind it is the store Argus comes with, one in memory, or your own](diagrams/layers.svg)
+<picture><source media="(max-width: 1199px)" srcset="diagrams/layers-phone.svg">
+<img src="diagrams/layers.svg" alt="The knowledge base asks through one door, ports/documents. Behind it is the store Argus comes with, one in memory, or your own"></picture>
 
 The split lets you keep your documents where they already are. The knowledge base only needs something that answers the questions of `ports/documents`.
 
 ## From a new document to facts
 
-![A new document appears in the list of changes, a job reads it and writes facts. When a document is deleted, what was read from it goes too](diagrams/new-document.svg)
+<picture><source media="(max-width: 1199px)" srcset="diagrams/new-document-phone.svg">
+<img src="diagrams/new-document.svg" alt="A new document appears in the list of changes, a job reads it and writes facts. When a document is deleted, what was read from it goes too"></picture>
 
 The setting `extraction.read_new` (`ARGUS_READ_NEW`) says which new documents are read without anyone asking:
 
