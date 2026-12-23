@@ -1,6 +1,7 @@
 // What reading one file may cost. A small file can describe an enormous one, so every reader spends from a budget:
 // time, text produced and things made. A reader that runs out stops at once with a reason for the person who dropped
-// the file. The budgets are far above what real files need.
+// the file. The budgets are far above what real files need, and a process with little memory sets smaller ones
+// (ARGUS_READ_MEMORY_MB). Of the files that take much memory a process reads one at a time.
 
 package parse
 
@@ -9,11 +10,17 @@ import (
 	"errors"
 	"log/slog"
 	"time"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/config"
 )
 
 const (
 	// MaxTime is the longest one file may take to read.
 	MaxTime = 2 * time.Minute
+	// fullMemory is the ARGUS_READ_MEMORY_MB that maxText and maxParts are made for, about the most one file takes.
+	fullMemory = 3000
+	// heavyShare is the part of a budget after which a file counts as one that takes much memory.
+	heavyShare = 20
 	// maxText is how many bytes of text the reader may produce, counted at every step that copies text.
 	maxText = 256 << 20
 	// maxParts is the budget for the things made of one file, each of which counts for about the memory it takes.
@@ -42,10 +49,42 @@ const (
 
 // limits is what is left of the budgets of one file. A nil one never ends.
 type limits struct {
-	ctx   context.Context
-	steps int
-	text  int
-	parts int
+	ctx      context.Context
+	steps    int
+	text     int
+	parts    int
+	maxText  int
+	maxParts int
+	heavy    bool
+}
+
+// heavy is the turn of the one file with much in it that the process reads.
+var heavy = make(chan struct{}, 1)
+
+// newLimits makes the budgets of one file, smaller than the full ones when the process has less memory for it.
+func newLimits(ctx context.Context) *limits {
+	mb := min(max(config.Int("READ_MEMORY_MB", fullMemory), 64), fullMemory)
+	return &limits{ctx: ctx, maxText: maxText / fullMemory * mb, maxParts: maxParts / fullMemory * mb}
+}
+
+// weigh waits for the turn of a file that turns out to take much memory. It keeps the turn until it was read.
+func (l *limits) weigh() {
+	if l.heavy || l.text < maxText/heavyShare && l.parts < maxParts/heavyShare {
+		return
+	}
+	select {
+	case heavy <- struct{}{}:
+		l.heavy = true
+	case <-l.ctx.Done():
+		panic(stop{l.ctx.Err()})
+	}
+}
+
+// done gives the turn to the next file.
+func (l *limits) done() {
+	if l.heavy {
+		<-heavy
+	}
 }
 
 // stop is the panic that ends a reader whose budget is spent. guarded turns it into an error.
@@ -84,9 +123,10 @@ func (l *limits) wrote(n int) {
 	if l == nil {
 		return
 	}
-	if l.text += n; l.text > maxText {
+	if l.text += n; l.text > l.maxText {
 		refuse(tooMuch)
 	}
+	l.weigh()
 	l.tick(1 + n/64)
 }
 
@@ -95,9 +135,10 @@ func (l *limits) made(n int) {
 	if l == nil {
 		return
 	}
-	if l.parts += n; l.parts > maxParts {
+	if l.parts += n; l.parts > l.maxParts {
 		refuse(tooParts)
 	}
+	l.weigh()
 	l.tick(n)
 }
 
@@ -123,7 +164,9 @@ func guarded(ctx context.Context, fn func(l *limits) (RawDoc, error)) (raw RawDo
 			raw, err = RawDoc{}, reasonOf(ctx, r)
 		}
 	}()
-	return fn(&limits{ctx: own})
+	l := newLimits(own)
+	defer l.done()
+	return fn(l)
 }
 
 // reasonOf is the error behind a panic of a reader.

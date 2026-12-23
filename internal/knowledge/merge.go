@@ -19,6 +19,10 @@ import (
 // ErrInvalid is returned for a request that cannot be carried out as asked.
 var ErrInvalid = errors.New("invalid")
 
+// lockMerges is the name merges and undos take turns under. Two of them at once would each go by what the entities
+// were before the other: a pair merged both ways would be gone, and a merge taken back twice would come apart twice.
+const lockMerges = "merges"
+
 // invalid wraps ErrInvalid with a message.
 func invalid(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, a...))
@@ -54,7 +58,7 @@ func (k *Knowledge) mergeable(ctx context.Context, src, dst string) (store.Row, 
 
 // MergeEntities merges src into dst in one transaction time: aliases, mentions and facts move to dst.
 func (k *Knowledge) MergeEntities(ctx context.Context, src, dst, kind, author string) error {
-	return k.st.InTx(ctx, func(ctx context.Context) error {
+	return k.st.Exclusive(ctx, lockMerges, func(ctx context.Context) error {
 		s, d, err := k.mergeable(ctx, src, dst)
 		if err != nil || s == nil {
 			return err
@@ -103,7 +107,7 @@ func (k *Knowledge) repoint(ctx context.Context, s, d store.Row, kind, author st
 // returns the merge id, empty when there was nothing to merge.
 func (k *Knowledge) merge(ctx context.Context, src, dst, kind, author string, ev *Candidate) (string, error) {
 	var id string
-	err := k.st.InTx(ctx, func(ctx context.Context) error {
+	err := k.st.Exclusive(ctx, lockMerges, func(ctx context.Context) error {
 		s, d, err := k.mergeable(ctx, src, dst)
 		if err != nil || s == nil {
 			return err

@@ -14,6 +14,7 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/internal/kit/settings"
 )
 
 // scopeDepth is how deep a request may carry a scope: in itself, or in its call context. A test walks every request.
@@ -62,6 +63,9 @@ func (i *Interceptor) settle(ctx context.Context, procedure string, msg any, cur
 		if want != cur {
 			if err := i.authorize(ctx, p, procedure, want); err != nil {
 				return cur, err
+			}
+			if err := mayOverride(scope.With(ctx, want), settings.OverridesOf(ctx)); err != nil {
+				return cur, connect.NewError(overrideCode(err), err)
 			}
 		}
 		out = want

@@ -85,14 +85,22 @@ func (i *Interceptor) admit(ctx context.Context, procedure string, h http.Header
 	}
 	ctx = scope.With(access.WithAuthorizer(WithPrincipal(ctx, p), i.authorizer(ctx)), s)
 	if ctx, err = WithOverrides(ctx, h.Get(SettingsHeader)); err != nil {
-		return ctx, connect.NewError(connect.CodeInvalidArgument, err)
+		return ctx, connect.NewError(overrideCode(err), err)
 	}
 	return ctx, nil
 }
 
+// overrideCode is the code of a call whose overrides were refused.
+func overrideCode(err error) connect.Code {
+	if errors.Is(err, ErrOverride) {
+		return connect.CodePermissionDenied
+	}
+	return connect.CodeInvalidArgument
+}
+
 // WithOverrides binds the settings overrides of a request, written as JSON, to its context after checking them. None
 // when raw is empty. A request may lower the size of the largest file and never raise it, since that size protects the
-// process from the request.
+// process from the request. ErrOverride says that the caller may not decide what the overrides decide.
 func WithOverrides(ctx context.Context, raw string) (context.Context, error) {
 	if raw == "" {
 		return ctx, nil
@@ -104,10 +112,33 @@ func WithOverrides(ctx context.Context, raw string) (context.Context, error) {
 	if err := settings.Validate(o); err != nil {
 		return ctx, err
 	}
+	if err := mayOverride(ctx, o); err != nil {
+		return ctx, err
+	}
 	if up := o.GetUploads(); up != nil && up.MaxMb != nil {
 		up.MaxMb = proto.Int32(min(up.GetMaxMb(), settings.Effective(ctx).GetUploads().GetMaxMb()))
 	}
 	return settings.WithOverrides(ctx, o), nil
+}
+
+// ErrOverride refuses overrides of what only somebody who manages the settings may decide.
+var ErrOverride = errors.New("these settings can be changed for one request only with the right to manage settings")
+
+// mayOverride asks whether the caller may override what o sets. How a search runs is anybody's choice, and so is to do
+// without models. Everything else decides what may leave the namespace, what it costs or what waits for a person.
+func mayOverride(ctx context.Context, o *settingsv1.Settings) error {
+	if o == nil || settings.Harmless(o) {
+		return nil
+	}
+	s := current(ctx)
+	ok, _, err := access.May(ctx, access.SettingsManage, access.Resource{Tenant: s.Tenant, Namespace: s.Namespace})
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrOverride
+	}
+	return nil
 }
 
 // authorize asks the Authorizer whether p may call procedure in scope s.

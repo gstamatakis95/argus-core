@@ -120,7 +120,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	rest.Version = s.o.Version
 	gw := rest.New(s.d, s.o.Static)
-	gw.Token, gw.Scope, gw.Auth = s.o.Token, s.o.Scope, s.o.Authenticator
+	gw.Token, gw.Scope, gw.Auth, gw.Authz = s.o.Token, s.o.Scope, s.o.Authenticator, s.o.Authorizer
 	srv.Mux.Handle("/", gw)
 	tools := argusmcp.Handler(s.mcp())
 	if s.o.Authenticator == nil {
