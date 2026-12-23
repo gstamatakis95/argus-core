@@ -4,11 +4,13 @@
 package pipeline
 
 import (
+	"maps"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pyrand"
+	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -38,9 +40,7 @@ type resampler struct {
 func ResampleStability(views []*extraction.Discovery, k, pairs, seed int) M {
 	r := &resampler{views: views, cache: map[string]labelSets{}}
 	out := M{"readings": len(views), "k": k}
-	for key, v := range r.at(k, pairs, seed) {
-		out[key] = v
-	}
+	maps.Copy(out, r.at(k, pairs, seed))
 	byK := M{}
 	for size := 2; size <= len(views)/2; size++ {
 		if size != k {
@@ -53,16 +53,16 @@ func ResampleStability(views []*extraction.Discovery, k, pairs, seed int) M {
 
 // schema is the schema a subset of the readings agrees on.
 func (r *resampler) schema(idx []int) labelSets {
-	key := ""
+	var key strings.Builder
 	vs := make([]*extraction.Discovery, len(idx))
 	for i, x := range idx {
-		key += strconv.Itoa(x) + ","
+		key.WriteString(strconv.Itoa(x) + ",")
 		vs[i] = r.views[x]
 	}
-	s, ok := r.cache[key]
+	s, ok := r.cache[key.String()]
 	if !ok {
 		s.classes, s.edges = classKeys(extraction.SchemaOfViews(vs, extraction.DefaultParams()))
-		r.cache[key] = s
+		r.cache[key.String()] = s
 	}
 	return s
 }
@@ -79,7 +79,7 @@ func (r *resampler) at(size, pairs, seed int) M {
 		}
 	}
 	if len(ps) > pairs {
-		ps = pyrand.Sample(pyrand.New(uint64(seed)), ps, pairs)
+		ps = seeded.Sample(seeded.New(uint64(seed)), ps, pairs)
 	}
 	if len(ps) == 0 {
 		return M{"pairs": 0}
@@ -168,7 +168,7 @@ func (h *Harness) judgeSample(w *World, o *registry.Ontology, j extraction.Judge
 			own = append(own, a)
 		}
 	}
-	pyrand.Shuffle(pyrand.New(uint64(cfg.Seed)), own)
+	seeded.Shuffle(seeded.New(uint64(cfg.Seed)), own)
 	ents, err := w.rows(knowledge.Entities, nil)
 	if err != nil {
 		return nil, err

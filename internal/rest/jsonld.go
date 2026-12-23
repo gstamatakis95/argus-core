@@ -5,10 +5,11 @@ package rest
 
 import (
 	"encoding/json"
+	"maps"
 	"sort"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
 )
 
 // rdflibPrefixes are the namespaces an rdflib Graph binds by default.
@@ -65,12 +66,8 @@ func (c jsonldCtx) value(t rdf.Term) any {
 // JSONLD writes a graph as compact JSON-LD, indented by one space as rdflib does.
 func JSONLD(g *rdf.Graph) (string, error) {
 	c := jsonldCtx{ns: map[string]string{}}
-	for p, ns := range rdflibPrefixes {
-		c.ns[p] = ns
-	}
-	for p, ns := range g.Prefixes() {
-		c.ns[p] = ns
-	}
+	maps.Copy(c.ns, rdflibPrefixes)
+	maps.Copy(c.ns, g.Prefixes())
 	ctx := map[string]any{}
 	for p, ns := range c.ns {
 		ctx[p] = ns

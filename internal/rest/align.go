@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/align"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
@@ -152,7 +151,7 @@ func (g *API) alignVocabularies(*call) (any, error) {
 	return out, nil
 }
 
-// exportOrder lists the export formats as Python lists them.
+// exportOrder is the order the export formats are listed in.
 var exportOrder = []string{"owl", "shacl", "jsonschema", "linkml", "json", "sssom", "jsonld-context", "instances",
 	"instances-jsonld"}
 
@@ -163,23 +162,13 @@ func (g *API) alignExport(c *call) (any, error) {
 	if !ok {
 		return nil, status(http.StatusBadRequest, "format must be one of %s", strings.Join(exportOrder, ", "))
 	}
-	reg, err := g.D.Reg(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	o, err := reg.Ontology(c.ctx, "")
-	if err != nil {
-		return nil, err
-	}
-	text, media, err := registry.Export(c.ctx, o, format, registry.ExportOptions{
-		Mappings: c.q("mappings", "accepted"), Review: c.qbool("review", true), Point: store.ViewOf(c.ctx),
-		Store: true, Extras: g.D.Registry.Extras})
+	out, err := g.exported(c, format, "")
 	if err != nil {
 		return nil, err
 	}
 	if c.qbool("preview", false) {
-		return &Raw{Media: "text/plain", Body: text}, nil
+		return &Raw{Media: "text/plain", Body: out.Body}, nil
 	}
 	c.w.Header().Set("content-disposition", `attachment; filename="`+f.Filename+`"`)
-	return &Raw{Media: media, Body: text}, nil
+	return out, nil
 }

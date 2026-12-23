@@ -6,6 +6,7 @@ package extraction
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"testing"
@@ -105,9 +106,7 @@ func answers(quote string, kw map[string]any) *Model {
 	f := map[string]any{"subject": "Alice", "subject_type": "person", "predicate": "works for", "object": "Acme",
 		"object_type": "company", "value": "", "datatype": "", "status": "asserted", "quote": quote, "speaker": "",
 		"confidence": 0.95, "valid_from": "", "valid_to": "", "time_phrase": ""}
-	for k, v := range kw {
-		f[k] = v
-	}
+	maps.Copy(f, kw)
 	return NewModel(answerFunc(func(req *gatewayv1.GenerateRequest) (map[string]any, string, error) {
 		if req.GetContext().GetStep() == "extract" {
 			return map[string]any{"mentions": []any{}, "facts": []any{f}, "hints": []any{}}, "end_turn", nil

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pyrand"
+	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
 )
 
 // Statement is what one call says: subject, property, value and the days it names.
@@ -41,9 +41,9 @@ func daysBetween(a, b string) int {
 }
 
 // say writes a day the way a call does: ISO or "12 April 2026".
-func say(day string, rng *pyrand.Rand) string {
+func say(day string, rng *seeded.Rand) string {
 	t, _ := time.Parse(time.DateOnly, day)
-	return pyrand.Choice(rng, []string{day, fmt.Sprintf("%d %s", t.Day(), t.Format("January 2006"))})
+	return seeded.Choice(rng, []string{day, fmt.Sprintf("%d %s", t.Day(), t.Format("January 2006"))})
 }
 
 // intRange is range(a, b).
@@ -57,7 +57,7 @@ func intRange(a, b int) []int {
 
 // tworld builds the calls.
 type tworld struct {
-	rng   *pyrand.Rand
+	rng   *seeded.Rand
 	calls []Call
 }
 
@@ -89,13 +89,13 @@ func (w *tworld) hasPeriod(acc, prop string, i int) bool {
 func (w *tworld) timeline(acc, prop string, pool []string, tpl templates) {
 	rng := w.rng
 	k := rng.RandInt(1, 3)
-	starts := pyrand.Sample(rng, intRange(20, 230), k)
+	starts := seeded.Sample(rng, intRange(20, 230), k)
 	sort.Ints(starts)
 	var values []string
 	if pool != nil {
-		values = pyrand.Sample(rng, pool, k)
+		values = seeded.Sample(rng, pool, k)
 	} else {
-		for _, x := range pyrand.Sample(rng, intRange(20, 900), k) {
+		for _, x := range seeded.Sample(rng, intRange(20, 900), k) {
 			values = append(values, fmt.Sprint(x))
 		}
 	}
@@ -141,7 +141,7 @@ func (w *tworld) lookBack(base Statement, tpl templates, start, end string) {
 // features writes the many-valued feature calls of an account: switched on, some switched off again.
 func (w *tworld) features(acc string, feats []string) {
 	rng := w.rng
-	for _, f := range pyrand.Sample(rng, feats, 2) {
+	for _, f := range seeded.Sample(rng, feats, 2) {
 		start := plus("2026-01-01", rng.RandInt(10, 120))
 		base := Statement{S: acc, P: "uses", V: f, Many: true}
 		if rng.Random() < 0.5 {
@@ -180,7 +180,7 @@ func BuildTemporalWorld(seed, nAccounts int) ([]Call, []string, error) {
 		return nil, nil, fmt.Errorf("the temporal world needs two features for each account, the gold set has %d", n)
 	}
 	accounts := names["Account"][:min(nAccounts, len(names["Account"]))]
-	w := &tworld{rng: pyrand.New(uint64(seed))}
+	w := &tworld{rng: seeded.New(uint64(seed))}
 	for _, acc := range accounts {
 		w.timeline(acc, "subscribesTo", names["Plan"], templates{"{a} is on {v}.", "{a} has been on {v} since {d}.",
 			"{a} was on {v} until {d}.", "{a} was on {v} from {d} to {e}."})

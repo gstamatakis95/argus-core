@@ -73,15 +73,6 @@ func must[T any](v T, err error) T {
 	return v
 }
 
-// deref reads an optional value, its zero when nil.
-func deref[T any](p *T) T {
-	var z T
-	if p == nil {
-		return z
-	}
-	return *p
-}
-
 // check fails the test when any condition is false.
 func check(t *testing.T, conds []bool, format string, args ...any) {
 	t.Helper()

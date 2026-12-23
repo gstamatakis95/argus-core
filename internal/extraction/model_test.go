@@ -6,6 +6,7 @@ package extraction
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"strings"
 	"sync"
 	"testing"
@@ -176,9 +177,7 @@ func timedFact(kw map[string]any) map[string]any {
 		"object": "Summit", "object_type": "plan", "value": "", "datatype": "", "status": "asserted",
 		"quote": "We moved to the Summit plan.", "speaker": "Dana", "confidence": 0.9, "valid_from": "",
 		"valid_to": "", "time_phrase": ""}
-	for k, v := range kw {
-		f[k] = v
-	}
+	maps.Copy(f, kw)
 	return f
 }
 

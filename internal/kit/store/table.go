@@ -21,7 +21,6 @@ const (
 	Real    = db.Real
 	Boolean = db.Boolean
 	JSON    = db.JSON
-	Time    = db.Time
 	Stamp   = db.Stamp
 	Moment  = db.Moment
 )

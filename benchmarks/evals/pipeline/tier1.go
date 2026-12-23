@@ -4,7 +4,10 @@
 package pipeline
 
 import (
+	"math"
+
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
@@ -30,7 +33,7 @@ func schemaMetrics(o *registry.Ontology, g *Gold, ls *linkState, emb *embedCache
 	}
 	pp := metrics.Parents{}
 	for _, c := range o.ActiveClasses() {
-		pp[c.ID] = deref(c.Parent)
+		pp[c.ID] = basic.Deref(c.Parent)
 	}
 	tax := metrics.TaxonomicF1(pp, g.Parent, cm)
 	recall, _ := out["class"].(M)["fuzzy"].(M)["r"].(float64)
@@ -39,19 +42,11 @@ func schemaMetrics(o *registry.Ontology, g *Gold, ls *linkState, emb *embedCache
 		"tf_prime":       metrics.Round(metrics.HMean(tax["tf"].(float64), recall), 4),
 		"edge":           metrics.EdgeF1(pp, g.Parent, cm),
 		"motif_distance": metrics.MotifDistance(pp, g.Parent), "pred_shape": ps, "gold_shape": gs}
-	t["depth_error"] = metrics.Round(abs(ps["mean_depth"].(float64)-gs["mean_depth"].(float64)), 3)
-	t["branching_error"] = metrics.Round(abs(ps["mean_branching"].(float64)-gs["mean_branching"].(float64)), 3)
+	t["depth_error"] = metrics.Round(math.Abs(ps["mean_depth"].(float64)-gs["mean_depth"].(float64)), 3)
+	t["branching_error"] = metrics.Round(math.Abs(ps["mean_branching"].(float64)-gs["mean_branching"].(float64)), 3)
 	out["taxonomy"] = t
 	out["structure"] = structure(o, ls, cm, emb)
 	return out
-}
-
-// abs is the absolute value.
-func abs(x float64) float64 {
-	if x < 0 {
-		return -x
-	}
-	return x
 }
 
 // kindMetrics scores one kind of element.
@@ -119,7 +114,7 @@ func typedMatches(kind string, pred []*Element, fuzzy map[string]Match, gby map[
 	return typed, inv
 }
 
-// cmHas tells whether a class is aligned (Python's cm.get(x) == gold compares None to a gold id).
+// cmHas tells whether a class is aligned. One that is not equals no gold class.
 func cmHas(cm map[string]string, id string) bool {
 	_, ok := cm[id]
 	return ok

@@ -1,16 +1,16 @@
-// How good the suggested mappings are: the labelled set of the two demo domains and the metrics over it (the port
-// of evals/alignment.py). For every learned class and property and each shipped vocabulary (a slot) the set names
-// the terms a careful reviewer would accept (ok), defensible ones left out of every score (maybe), or nothing.
-// The labels were written by the author of the matcher, and the confidence curve was fitted on the SaaS domain.
-// the insurance domain is the held-out one.
+// How good the suggested mappings are: the labelled set of the two demo domains and the metrics over it. For every
+// learned class and property and each shipped vocabulary (a slot) the set names the terms a careful reviewer would
+// accept (ok), defensible ones left out of every score (maybe), or nothing. The labels were written by the author of
+// the matcher, and the confidence curve was fitted on the SaaS domain. the insurance domain is the held-out one.
 
 package align
 
 import (
 	"math"
+	"slices"
 	"sort"
-	"strconv"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
@@ -249,7 +249,7 @@ func EvalSlots(o *registry.Ontology, domain string, ix *Index) []EvalRow {
 			r := EvalRow{Domain: domain, Kind: kind, Label: lab, Vocab: vid, OK: s[0], Maybe: s[1]}
 			cands := res[id].Get(vid)
 			for i, c := range cands {
-				if r.Rank == 0 && contains(s[0], c.Term.ID) {
+				if r.Rank == 0 && slices.Contains(s[0], c.Term.ID) {
 					r.Rank = i + 1
 				}
 			}
@@ -257,8 +257,8 @@ func EvalSlots(o *registry.Ontology, domain string, ix *Index) []EvalRow {
 				top := cands[0]
 				r.Top, r.Conf, r.Raw = top.Term.ID, top.Confidence, top.Raw
 				r.Inherited = top.Signals.Get("inherited") != 0
-				r.Verdict = map[bool]string{true: "true", false: "false"}[contains(s[0], top.Term.ID)]
-				if contains(s[1], top.Term.ID) {
+				r.Verdict = map[bool]string{true: "true", false: "false"}[slices.Contains(s[0], top.Term.ID)]
+				if slices.Contains(s[1], top.Term.ID) {
 					r.Verdict = "maybe"
 				}
 			}
@@ -289,7 +289,7 @@ func ratio(a float64, b int) *float64 {
 	if b == 0 {
 		return nil
 	}
-	v := pyRound(a/float64(b), 3)
+	v := basic.Round(a/float64(b), 3)
 	return &v
 }
 
@@ -389,10 +389,4 @@ func Gates(m Metrics) []Gate {
 		out = append(out, Gate{Metric: g.k, Op: g.op, Threshold: g.th, Value: g.v, Pass: pass})
 	}
 	return out
-}
-
-// pyRound rounds the way Python's round(x, n) does: correctly, half to even on the exact value.
-func pyRound(x float64, n int) float64 {
-	f, _ := strconv.ParseFloat(strconv.FormatFloat(x, 'f', n, 64), 64)
-	return f
 }

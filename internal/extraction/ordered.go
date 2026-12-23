@@ -1,12 +1,13 @@
-// Python's collections as the reference uses them: a Counter that remembers insertion order (most_common breaks ties
-// by it), sets with sorted views, and the union-find with an orientation bit per member that discovery and
-// consensus merge with. Results depend on these orders, so they are kept exactly.
+// Collections with a fixed order: a counter that remembers insertion order (most_common breaks ties by it), sets with
+// sorted views, and the union-find with an orientation bit per member that discovery and consensus merge with. Results
+// depend on these orders, so they are kept exactly.
 
 package extraction
 
 import (
-	"cmp"
 	"slices"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 )
 
 // counter is an insertion-ordered Counter.
@@ -76,7 +77,7 @@ func (c *counter[K]) top() (K, float64, bool) {
 	return best, bv, true
 }
 
-// plus is Counter addition into c: positive results only, as Python's + keeps.
+// plus adds the counts of another counter, and keeps the positive ones only.
 func (c *counter[K]) plus(o *counter[K]) {
 	if o == nil {
 		return
@@ -123,22 +124,12 @@ func (c *counter[K]) clone() *counter[K] {
 	return out
 }
 
-// sortedKeys returns the keys of a string-keyed map in order.
-func sortedKeys[K cmp.Ordered, V any](m map[K]V) []K {
-	out := make([]K, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	slices.Sort(out)
-	return out
-}
-
 // strset is a set of strings.
 type strset map[string]bool
 
 // sorted lists the set in order.
 func (s strset) sorted() []string {
-	return sortedKeys(s)
+	return basic.SortedKeys(s)
 }
 
 // union adds every member of o.

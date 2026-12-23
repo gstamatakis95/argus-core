@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
@@ -402,10 +404,10 @@ func cardMsg(s string) registryv1.Cardinality {
 
 // validityMsg writes a valid interval, nil when unbounded on both sides.
 func validityMsg(from, to *string) *commonv1.Validity {
-	if deref(from) == "" && deref(to) == "" {
+	if basic.Deref(from) == "" && basic.Deref(to) == "" {
 		return nil
 	}
-	return &commonv1.Validity{From: Timestamp(deref(from)), To: Timestamp(deref(to))}
+	return &commonv1.Validity{From: Timestamp(basic.Deref(from)), To: Timestamp(basic.Deref(to))}
 }
 
 // statusMsg is the status of an element.
@@ -456,9 +458,10 @@ func ontologyReview(id, origin string, tags map[string]ReviewTag) commonv1.Revie
 // ClassMsg writes a class.
 func ClassMsg(c *ClassDef, tags map[string]ReviewTag) *registryv1.ClassDef {
 	return &registryv1.ClassDef{Id: c.ID, Label: c.Label, Definition: c.Definition, Aliases: c.Aliases,
-		Parent: deref(c.Parent), Status: statusMsg(c.Status), Origin: originMsg(c.Origin), Locked: c.Locked,
-		DisjointWith: c.DisjointWith, Key: deref(c.Key), Examples: c.Examples, MergedInto: deref(c.MergedInto),
-		Validity: validityMsg(c.ValidFrom, c.ValidTo), Review: ontologyReview(c.ID, c.Origin, tags)}
+		Parent: basic.Deref(c.Parent), Status: statusMsg(c.Status), Origin: originMsg(c.Origin), Locked: c.Locked,
+		DisjointWith: c.DisjointWith, Key: basic.Deref(c.Key), Examples: c.Examples,
+		MergedInto: basic.Deref(c.MergedInto),
+		Validity:   validityMsg(c.ValidFrom, c.ValidTo), Review: ontologyReview(c.ID, c.Origin, tags)}
 }
 
 // PropertyMsg writes a property.
@@ -468,8 +471,9 @@ func PropertyMsg(p *PropertyDef, tags map[string]ReviewTag) *registryv1.Property
 		kind = registryv1.PropertyKind_PROPERTY_KIND_DATA
 	}
 	return &registryv1.PropertyDef{Id: p.ID, Kind: kind, Label: p.Label, Domain: p.Domain, Range: p.Range,
-		Definition: p.Definition, Aliases: p.Aliases, Cardinality: cardMsg(p.Cardinality), Inverse: deref(p.Inverse),
-		EnumValues: p.EnumValues, Unit: deref(p.Unit), Status: statusMsg(p.Status), Origin: originMsg(p.Origin),
-		Locked: p.Locked, MergedInto: deref(p.MergedInto), Validity: validityMsg(p.ValidFrom, p.ValidTo),
+		Definition: p.Definition, Aliases: p.Aliases, Cardinality: cardMsg(p.Cardinality),
+		Inverse:    basic.Deref(p.Inverse),
+		EnumValues: p.EnumValues, Unit: basic.Deref(p.Unit), Status: statusMsg(p.Status), Origin: originMsg(p.Origin),
+		Locked: p.Locked, MergedInto: basic.Deref(p.MergedInto), Validity: validityMsg(p.ValidFrom, p.ValidTo),
 		Review: ontologyReview(p.ID, p.Origin, tags)}
 }

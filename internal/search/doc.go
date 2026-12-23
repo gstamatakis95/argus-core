@@ -33,8 +33,8 @@ func itoa(n int) string {
 	return strconv.Itoa(n)
 }
 
-// PyStr writes a value the way Python's str() does for the JSON values a row holds, and nil is empty.
-func PyStr(v any) string {
+// Text writes a value of a row, and no value is an empty text.
+func Text(v any) string {
 	return index.Text(v)
 }
 

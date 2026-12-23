@@ -12,6 +12,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 )
 
 // nul is the one character that a Postgres text cannot hold.
@@ -108,7 +109,7 @@ func countBefore(sorted []int, at int) int {
 // dayOf is the day that a date, a month, a year or an instant begins with, as the source wrote it. It is empty for
 // anything that is not on the calendar.
 func dayOf(v any) string {
-	if !parse.Truthy(v) {
+	if !loose.Present(v) {
 		return ""
 	}
 	given := strings.TrimSpace(fmt.Sprint(v))

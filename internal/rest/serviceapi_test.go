@@ -1,4 +1,4 @@
-// The lab API routes that no browser suite covers, over the four calls the Python tests used (test_api.py,
+// The lab API routes that no browser suite covers, over the four calls the first version's tests used (test_api.py,
 // test_search.py, test_bitemporal.py, test_align.py).
 
 package rest
@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// calls are the transcripts of the Python tests.
+// calls are the transcripts of the first version's tests.
 var calls = map[string]string{
 	"call-1": "Agent: Thanks for calling. Dana: Hi, this is Dana Reyes from Acme Corp. Agent: The account Acme " +
 		"Corp subscribes to the Summit plan. Dana: We rely on the feature Bulk Export. Agent: Acme Corp has 120 seats.",

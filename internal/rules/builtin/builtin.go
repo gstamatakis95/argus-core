@@ -24,10 +24,6 @@ func named(name string) string {
 	return name + ":1.0.0@default"
 }
 
-// Standard names the built-in actions that every namespace has.
-var Standard = []string{named("log"), named("webhook"), named("slack-post"), named("ask-model"), named("investigate"),
-	named("graph-facts"), named("graph-incoming")}
-
 // gives says that an action always gives the same type.
 func gives(t *jq.Type) func(map[string]*jq.Type) *jq.Type {
 	return func(map[string]*jq.Type) *jq.Type { return t }

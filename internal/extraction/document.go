@@ -179,13 +179,11 @@ func parallel(w, n int, fn func(i int)) {
 	var wg sync.WaitGroup
 	next := make(chan int)
 	for range min(w, max(n, 1)) {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for i := range next {
 				fn(i)
 			}
-		}()
+		})
 	}
 	for i := range n {
 		next <- i

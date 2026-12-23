@@ -6,16 +6,17 @@ package gold
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pyrand"
+	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
 )
 
 // KB is the sampled knowledge base.
 type KB struct {
 	d        *Domain
 	s        *seeds
-	rng      *pyrand.Rand
+	rng      *seeded.Rand
 	cls      map[string]*ClassSpec
 	rel      map[string]*PropSpec
 	att      map[string]*PropSpec
@@ -25,7 +26,7 @@ type KB struct {
 }
 
 // newKB samples a KB.
-func newKB(d *Domain, s *seeds, rng *pyrand.Rand) *KB {
+func newKB(d *Domain, s *seeds, rng *seeded.Rand) *KB {
 	kb := &KB{d: d, s: s, rng: rng, cls: map[string]*ClassSpec{}, rel: map[string]*PropSpec{},
 		att: map[string]*PropSpec{}, entities: map[string]*Entity{}}
 	for _, c := range d.Classes {
@@ -64,12 +65,7 @@ func (kb *KB) isA(cid, anc string) bool {
 	if cid == anc {
 		return true
 	}
-	for _, a := range kb.ancestors(cid) {
-		if a == anc {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(kb.ancestors(cid), anc)
 }
 
 // instances lists the entities of a class and its subclasses, in creation order.
@@ -90,11 +86,11 @@ func (kb *KB) names(spec *NameSpec, n int, used map[string]bool) []string {
 		var name string
 		switch spec.Kind {
 		case "person":
-			a := pyrand.Choice(kb.rng, kb.s.First)
-			name = a + " " + pyrand.Choice(kb.rng, kb.s.Last)
+			a := seeded.Choice(kb.rng, kb.s.First)
+			name = a + " " + seeded.Choice(kb.rng, kb.s.Last)
 		case "combo":
-			a := pyrand.Choice(kb.rng, spec.A)
-			name = a + " " + pyrand.Choice(kb.rng, spec.B)
+			a := seeded.Choice(kb.rng, spec.A)
+			name = a + " " + seeded.Choice(kb.rng, spec.B)
 		case "code":
 			name = fmt.Sprintf("%s-%d", spec.Prefix, kb.rng.RandInt(100, 9999))
 		default:
@@ -123,7 +119,7 @@ func (kb *KB) value(p *PropSpec, name string) Value {
 	case "money":
 		return StrValue(fmt.Sprintf("%d.00 USD", kb.rng.RandInt(lo, hi)*1000))
 	case "enum":
-		return StrValue(pyrand.Choice(kb.rng, enum))
+		return StrValue(seeded.Choice(kb.rng, enum))
 	case "email":
 		return StrValue(nonEmail.ReplaceAllString(strings.ReplaceAll(strings.ToLower(name), " ", "."), "") +
 			"@example.org")
@@ -160,7 +156,7 @@ func (kb *KB) relationFacts(r *PropSpec) {
 	objs := kb.instances(r.Range)
 	for _, s := range kb.instances(r.Domain) {
 		k := kb.rng.RandInt(r.PerSubject[0], r.PerSubject[1])
-		for _, o := range pyrand.Sample(kb.rng, objs, min(len(objs), k)) {
+		for _, o := range seeded.Sample(kb.rng, objs, min(len(objs), k)) {
 			kb.facts = append(kb.facts, &Fact{S: s, P: r.ID, O: o, Kind: "rel"})
 		}
 		if !r.Temporal || kb.rng.Random() >= 0.35 || len(objs) <= 1 {
@@ -179,7 +175,7 @@ func (kb *KB) relationFacts(r *PropSpec) {
 				others = append(others, o)
 			}
 		}
-		old := pyrand.Choice(kb.rng, others)
+		old := seeded.Choice(kb.rng, others)
 		m := kb.rng.RandInt(5, 8)
 		change := fmt.Sprintf("2026-%02d-%02d", m, kb.rng.RandInt(1, 28))
 		cur.ValidFrom = change

@@ -13,6 +13,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/search"
@@ -72,36 +73,13 @@ func (l *labels) fact(d map[string]any) map[string]any {
 	switch {
 	case s(d["object_id"]) != "":
 		v = l.ent(s(d["object_id"]))
-	case truthy(d["value_norm"]):
+	case loose.Present(d["value_norm"]):
 		v = d["value_norm"]
 	default:
 		v = d["value"]
 	}
 	return map[string]any{"id": d["id"], "subject": l.ent(s(d["subject_id"])), "property": l.prop(s(d["property_id"])),
 		"value": v, "assertion_status": d["assertion_status"], "state": d["status"]}
-}
-
-// truthy is Python truth for a JSON value.
-func truthy(v any) bool {
-	switch x := v.(type) {
-	case nil:
-		return false
-	case string:
-		return x != ""
-	case float64:
-		return x != 0
-	case bool:
-		return x
-	}
-	return true
-}
-
-// pyFmt writes a value as Python's f-string would.
-func pyFmt(v any) string {
-	if v == nil {
-		return "None"
-	}
-	return search.PyStr(v)
 }
 
 // changes answers what changed in our knowledge in the window of transaction time asked about.
@@ -210,7 +188,7 @@ func (r *run) named() expr.Expr {
 func changeHead(label string, vs []store.Row) string {
 	newIDs, changedIDs, nNew := map[string]bool{}, map[string]bool{}, 0
 	for _, v := range vs {
-		if store.Str(v, "prev_vid") == "" && !truthy(v["prev_vid"]) {
+		if store.Str(v, "prev_vid") == "" && !loose.Present(v["prev_vid"]) {
 			newIDs[store.Str(v, "id")] = true
 			nNew++
 		} else {
@@ -231,7 +209,7 @@ func changeHead(label string, vs []store.Row) string {
 
 // isNew tells whether a version is the first of its fact.
 func isNew(v store.Row) bool {
-	return !truthy(v["prev_vid"])
+	return !loose.Present(v["prev_vid"])
 }
 
 // changeLines lists the latest version of each fact that changed, new facts first, most recent first.
@@ -304,8 +282,8 @@ func (r *run) changeLine(lab *labels, v store.Row, f Fact) string {
 		return fmt.Sprintf("- %s on %s: %s [%d]%s.", what, on, Sentence(f, false), r.cites.n(f, "answer"),
 			periodTail(v))
 	}
-	return fmt.Sprintf("- %s on %s: %s %s %s (no longer on record).", what, on, pyFmt(d["subject"]),
-		pyFmt(d["property"]), pyFmt(d["value"]))
+	return fmt.Sprintf("- %s on %s: %s %s %s (no longer on record).", what, on, loose.Show(d["subject"]),
+		loose.Show(d["property"]), loose.Show(d["value"]))
 }
 
 // pair is a (subject, property) pair of an answer.
@@ -376,7 +354,7 @@ func barsOf(ln *lane, cited map[string]bool) []any {
 		}
 		val := ""
 		if b["value"] != nil {
-			val = search.PyStr(b["value"])
+			val = search.Text(b["value"])
 		}
 		bars = append(bars, map[string]any{"id": b["id"], "value": val, "valid_from": vf, "valid_to": vt,
 			"stance": b["assertion_status"], "state": b["state"], "cited": cited[s(b["id"])]})

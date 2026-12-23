@@ -6,43 +6,30 @@ package textutil
 import (
 	"hash/crc32"
 	"math"
+	"strconv"
 	"strings"
-	"sync"
 )
 
-// Embedder turns text into a unit vector.
-type Embedder interface {
-	Version() string
-	Embed(text string) []float32
+// LabelEmbedder embeds the labels and names of an ontology. Its features are pinned, so scores that depend on them stay
+// the same from one release to the next.
+type LabelEmbedder struct {
+	dims int
 }
 
-// HashEmbedder is the pinned hashing embedder.
-type HashEmbedder struct {
-	dim   int
-	mu    sync.Mutex
-	cache map[string][]float32
+// NewLabelEmbedder makes an embedder of dims dimensions.
+func NewLabelEmbedder(dims int) *LabelEmbedder {
+	return &LabelEmbedder{dims: dims}
 }
 
-// NewHashEmbedder makes a hashing embedder of dim dimensions (the Python default is 1024).
-func NewHashEmbedder(dim int) *HashEmbedder {
-	return &HashEmbedder{dim: dim, cache: map[string][]float32{}}
-}
-
-// Version names the embedder and its size, as the Python port does.
-func (h *HashEmbedder) Version() string {
-	return "hash-ngram-v1-" + itoa(h.dim)
+// Version names the embedder and its size.
+func (h *LabelEmbedder) Version() string {
+	return "hash-ngram-v1-" + strconv.Itoa(h.dims)
 }
 
 // Embed returns the unit vector of a text's normalised label.
-func (h *HashEmbedder) Embed(text string) []float32 {
+func (h *LabelEmbedder) Embed(text string) []float32 {
 	key := NormLabel(text)
-	h.mu.Lock()
-	hit, ok := h.cache[key]
-	h.mu.Unlock()
-	if ok {
-		return hit
-	}
-	v := make([]float32, h.dim)
+	v := make([]float32, h.dims)
 	toks := strings.Fields(key)
 	for _, t := range toks {
 		h.add(v, "w:"+t, 2)
@@ -50,23 +37,20 @@ func (h *HashEmbedder) Embed(text string) []float32 {
 	joined := []rune(" " + strings.Join(toks, " ") + " ")
 	for _, n := range []int{3, 4} {
 		for i := 0; i+n <= len(joined); i++ {
-			h.add(v, "c"+itoa(n)+":"+string(joined[i:i+n]), 1)
+			h.add(v, "c"+strconv.Itoa(n)+":"+string(joined[i:i+n]), 1)
 		}
 	}
 	normalise(v)
-	h.mu.Lock()
-	h.cache[key] = v
-	h.mu.Unlock()
 	return v
 }
 
 // add hashes one feature into the vector with a sign taken from bit 16 of its hash.
-func (h *HashEmbedder) add(v []float32, feature string, w float32) {
+func (h *LabelEmbedder) add(v []float32, feature string, w float32) {
 	x := crc32.ChecksumIEEE([]byte(feature))
 	if (x>>16)&1 == 1 {
-		v[int(x)%h.dim] += w
+		v[int(x)%h.dims] += w
 	} else {
-		v[int(x)%h.dim] -= w
+		v[int(x)%h.dims] -= w
 	}
 }
 
@@ -90,18 +74,4 @@ func Cosine(a, b []float32) float64 {
 		s += float64(a[i]) * float64(b[i])
 	}
 	return math.Max(-1, math.Min(1, s))
-}
-
-// itoa formats a small non-negative number.
-func itoa(v int) string {
-	if v == 0 {
-		return "0"
-	}
-	var b [20]byte
-	i := len(b)
-	for ; v > 0; v /= 10 {
-		i--
-		b[i] = byte('0' + v%10)
-	}
-	return string(b[i:])
 }

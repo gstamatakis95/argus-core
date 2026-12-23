@@ -96,7 +96,7 @@ func TestVersionsAndTimeTravel(t *testing.T) {
 // TestDeleteAggregateAndScope checks removal, aggregates, serial keys and that another scope sees nothing.
 func TestDeleteAggregateAndScope(t *testing.T) {
 	s, ctx := open(t)
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		must(s.Insert(ctx, things, store.Row{"name": "x", "n": i}))
 	}
 	r := store.Row{"what": "a"}

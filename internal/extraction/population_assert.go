@@ -5,13 +5,18 @@
 package extraction
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"math"
 	"math/big"
+	"slices"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -50,27 +55,11 @@ func checkValue(p *registry.PropertyDef, lit any) (string, []string) {
 	} else if !knowledge.Compatible(p.Range, dtype) {
 		violations = append(violations, fmt.Sprintf("datatype: expected %s, got %s", p.Range, dtype))
 	}
-	if p.Range == "enum" && len(p.EnumValues) > 0 && !contains(p.EnumValues, norm) {
-		violations = append(violations, fmt.Sprintf("enum: %s not in %s", pyRepr(norm), pyReprList(p.EnumValues)))
+	if p.Range == "enum" && len(p.EnumValues) > 0 && !slices.Contains(p.EnumValues, norm) {
+		violations = append(violations, fmt.Sprintf("enum: %s not in %s", loose.Quote(norm),
+			loose.QuoteList(p.EnumValues)))
 	}
 	return norm, violations
-}
-
-// pyRepr writes a string the way Python's repr does for plain text.
-func pyRepr(s string) string {
-	if strings.Contains(s, "'") && !strings.Contains(s, `"`) {
-		return `"` + s + `"`
-	}
-	return "'" + strings.ReplaceAll(s, "'", `\'`) + "'"
-}
-
-// pyReprList writes strings the way Python shows a list of them.
-func pyReprList(xs []string) string {
-	parts := make([]string, len(xs))
-	for i, x := range xs {
-		parts[i] = pyRepr(x)
-	}
-	return "[" + strings.Join(parts, ", ") + "]"
 }
 
 // narrow gives the fact's entities the class the property requires when they hold an ancestor of it (unless a
@@ -114,7 +103,7 @@ func (pp *Population) timeQualifier(dx *DocExtraction, f *RawFact, p *registry.P
 	}
 	low := strings.ToLower(f.Quote)
 	for _, lab := range append([]string{p.Label}, p.Aliases...) {
-		for _, w := range strings.Fields(textutil.NormLabel(lab)) {
+		for w := range strings.FieldsSeq(textutil.NormLabel(lab)) {
 			if rlen(w) > 3 && w != "date" && strings.Contains(low, sl(w, 0, 4)) {
 				return false
 			}
@@ -156,7 +145,7 @@ func relearned(f *RawFact, status string) *RawFact {
 	cp := *f
 	cp.Status = status
 	if status == "asserted" && f.Status == "negated" && endedWording(f) {
-		cp.ValidFrom, cp.ValidTo = "", firstNonEmpty(f.ValidFrom, f.ValidTo)
+		cp.ValidFrom, cp.ValidTo = "", cmp.Or(f.ValidFrom, f.ValidTo)
 	}
 	return &cp
 }
@@ -188,7 +177,7 @@ func (pp *Population) features(ctx context.Context, f *RawFact, how string, viol
 	}
 	vc := 0.0
 	if independent(pp.be) {
-		vc = pyRound(vconf, 3)
+		vc = basic.Round(vconf, 3)
 	}
 	feats := map[string]any{"backend_conf": f.Confidence, "verified": verified, "verify_conf": vc, "support": 1,
 		"mapped_by": how, "pronoun": f.Confidence < 0.75, "type_inferred": typeInferred,
@@ -293,7 +282,7 @@ func (pp *Population) booked(ctx context.Context, dx *DocExtraction, f *RawFact,
 		pp.inc("flagged", 1)
 		payload["available"] = true
 		_, err := pp.k.Review().AddItem(ctx, knowledge.Item{Kind: "assertion", TargetID: id, Status: "open",
-			Confidence: conf, Priority: pyRound(1-absf(conf-0.5), 3), Payload: payload})
+			Confidence: conf, Priority: basic.Round(1-math.Abs(conf-0.5), 3), Payload: payload})
 		return err
 	}
 	rate := pp.p.AuditRateCold
@@ -316,14 +305,6 @@ func audited(id string, rate float64) bool {
 	return float64(m) < rate*10000
 }
 
-// absf is the absolute value.
-func absf(x float64) float64 {
-	if x < 0 {
-		return -x
-	}
-	return x
-}
-
 // validTime is a fact's valid interval and who read it. A fact whose sentence says that it no longer holds always ends,
 // also when the backend gave no date or only a start: on the day it stopped, else on the day of the source.
 func (pp *Population) validTime(dx *DocExtraction, f *RawFact, p *registry.PropertyDef) (string, string,
@@ -344,14 +325,14 @@ func (pp *Population) validTime(dx *DocExtraction, f *RawFact, p *registry.Prope
 		start = vf
 	}
 	pp.inc("time_ended_by_wording", 1)
-	day := firstNonEmpty(dx.Date, store.Now()[:10])
+	day := cmp.Or(dx.Date, store.Now()[:10])
 	h := knowledge.ResolveFact(f.Quote, day, f.Statement())
-	vf, vt = firstNonEmpty(h.ValidFrom, start), firstNonEmpty(h.ValidTo, day)
+	vf, vt = cmp.Or(h.ValidFrom, start), cmp.Or(h.ValidTo, day)
 	if vf >= vt {
 		vf = ""
 	}
-	return vf, vt, map[string]any{"rule": firstNonEmpty(h.Rule, "ended"),
-		"phrase": firstNonEmpty(h.Phrase, cue)}
+	return vf, vt, map[string]any{"rule": cmp.Or(h.Rule, "ended"),
+		"phrase": cmp.Or(h.Phrase, cue)}
 }
 
 // readTime is a fact's valid interval as the backend or the rules read it. A date that is the fact's own value is
@@ -391,7 +372,7 @@ func (pp *Population) rulesTime(f *RawFact, day string) (string, string, map[str
 		if h.Ended {
 			start, end = h.ValidTo, ""
 		}
-		return firstNonEmpty(start, h.ValidFrom, day), end, info
+		return cmp.Or(start, h.ValidFrom, day), end, info
 	}
 	vf := h.ValidFrom
 	if vf == "" && !h.Ended {
@@ -415,21 +396,11 @@ func (pp *Population) backendTime(f *RawFact, day string) (string, string, map[s
 		info["phrase"] = f.TimePhrase
 	}
 	if f.Status != "asserted" {
-		return firstNonEmpty(f.ValidFrom, f.ValidTo, day), "", info
+		return cmp.Or(f.ValidFrom, f.ValidTo, day), "", info
 	}
 	vf := f.ValidFrom
 	if vf == "" && f.ValidTo == "" {
 		vf = day
 	}
 	return vf, f.ValidTo, info
-}
-
-// firstNonEmpty is the first non-empty string.
-func firstNonEmpty(xs ...string) string {
-	for _, x := range xs {
-		if x != "" {
-			return x
-		}
-	}
-	return ""
 }

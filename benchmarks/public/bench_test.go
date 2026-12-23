@@ -1,4 +1,4 @@
-// The loaders and the scoring against the Python reference, on small synthetic files in the format of each
+// The loaders and the scoring against the first version, on small synthetic files in the format of each
 // benchmark (testdata/cache). The download hook fails, so nothing here reaches the network.
 
 package public
@@ -16,7 +16,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 )
 
-// expected is the Python reference output on the fixtures (testdata/expected.json).
+// expected is the recorded output on the fixtures (testdata/expected.json).
 var expected M
 
 // TestMain points the cache at the fixtures and forbids downloads.
@@ -157,8 +157,8 @@ func TestReDocRED(t *testing.T) {
 }
 
 // TestReDocREDIsStrictNextToClosure scores one prediction at a time on a schema with an inverse pair and a symmetric
-// relation, of which the gold labels one direction each. The strict score counts the inverse a prediction entails as a
-// triple of its own. The score under closure counts both as one, and the audit agrees with it on what is wrong.
+// relation, of which the gold labels one direction each. The strict score counts the inverse a prediction entails as
+// a triple of its own. The score under closure counts both as one, and the audit agrees with it on what is wrong.
 func TestReDocREDIsStrictNextToClosure(t *testing.T) {
 	s := &Schema{Relations: []Relation{{ID: "A", InverseOf: "B"}, {ID: "B", InverseOf: "A"},
 		{ID: "S", Symmetric: true}, {ID: "P"}}}

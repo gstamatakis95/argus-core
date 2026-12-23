@@ -24,7 +24,7 @@ type Embedder interface {
 // camelRe finds where a word written in one piece starts anew.
 var camelRe = regexp.MustCompile(`([\p{Ll}\p{Nd}])(\p{Lu})`)
 
-// HashEmbedder is the hashing embedder of the Python service.
+// HashEmbedder hashes the words of a passage into a vector.
 type HashEmbedder struct {
 	dims int
 }

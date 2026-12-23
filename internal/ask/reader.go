@@ -78,7 +78,7 @@ func nullable(v string) any {
 func holdsNow(f Fact, today string) bool {
 	st := s(f["state"])
 	vt := s(f["valid_to"])
-	return (st == "committed" || st == "pending") && (vt == "" || head(vt, 10) > today)
+	return (st == "committed" || st == "pending") && (vt == "" || isoDate(vt) > today)
 }
 
 // overlapsWindow tells whether a usable fact held at some time in [from, to).
@@ -86,12 +86,9 @@ func overlapsWindow(f Fact, from, to string) bool {
 	return usable[s(f["state"])] && bitemporal.Overlaps(s(f["valid_from"]), s(f["valid_to"]), from, to)
 }
 
-// head is the first n bytes of a string.
-func head(v string, n int) string {
-	if len(v) > n {
-		return v[:n]
-	}
-	return v
+// isoDate is the date of a date or an instant.
+func isoDate(at string) string {
+	return at[:min(len(at), len(time.DateOnly))]
 }
 
 // boldRe finds the bold marks of a sentence.
@@ -182,8 +179,8 @@ func (c *cites) passage(r map[string]any, words []string) int {
 	low := strings.ToLower(text)
 	at := -1
 	for _, w := range words {
-		if i := strings.Index(low, w); i >= 0 {
-			p := len([]rune(low[:i]))
+		if before, _, ok := strings.Cut(low, w); ok {
+			p := len([]rune(before))
 			if at < 0 || p < at {
 				at = p
 			}

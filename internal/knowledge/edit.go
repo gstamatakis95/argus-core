@@ -1,6 +1,5 @@
-// A person's corrections of the graph (the port of review._edit, review._reject and review.retype_entity, and the
-// checks of explore.edit_fact): a corrected fact replaces the wrong one, which is rejected and kept for audit, and a
-// re-typed entity is locked to its new class.
+// A person's corrections of the graph: a corrected fact replaces the wrong one, which is rejected and kept for audit,
+// and a re-typed entity is locked to its new class.
 
 package knowledge
 
@@ -41,7 +40,7 @@ func (k *Knowledge) EditFact(ctx context.Context, id string, e FactEdit, reviewe
 	if err != nil {
 		return "", err
 	}
-	pid := firstNonEmpty(e.PropertyID, store.Str(a, "property_id"))
+	pid := cmp.Or(e.PropertyID, store.Str(a, "property_id"))
 	p, ok := o.Property(pid)
 	if !ok {
 		return "", notFound(pid)
@@ -88,7 +87,7 @@ func (k *Knowledge) edit(ctx context.Context, a store.Row, p Property, e FactEdi
 		_, n := Normalize(value, dt)
 		vnorm = n
 	}
-	if err := k.reject(ctx, a, reviewer, firstNonEmpty(reason, "wrong_value")); err != nil {
+	if err := k.reject(ctx, a, reviewer, cmp.Or(reason, "wrong_value")); err != nil {
 		return "", err
 	}
 	if err := k.statusRule(ctx, a, p.ID, e.AssertionStatus, reviewer); err != nil {
@@ -98,7 +97,7 @@ func (k *Knowledge) edit(ctx context.Context, a store.Row, p Property, e FactEdi
 	if err != nil {
 		return "", err
 	}
-	if err := k.copyEvidence(ctx, a, nf, p.ID, firstNonEmpty(e.ObjectID, fmt.Sprint(vnorm)), reviewer); err != nil {
+	if err := k.copyEvidence(ctx, a, nf, p.ID, cmp.Or(e.ObjectID, fmt.Sprint(vnorm)), reviewer); err != nil {
 		return "", err
 	}
 	if err := k.review.SetTag(ctx, "fact", nf, "REVIEWED", reviewer); err != nil {
@@ -131,12 +130,12 @@ func (k *Knowledge) insertCorrection(ctx context.Context, a store.Row, p Propert
 		return "", err
 	}
 	r := store.Row{"subject_id": a["subject_id"], "property_id": p.ID, "object_id": nil, "value": nil,
-		"value_norm": vnorm, "assertion_status": firstNonEmpty(e.AssertionStatus, store.Str(a, "assertion_status")),
+		"value_norm": vnorm, "assertion_status": cmp.Or(e.AssertionStatus, store.Str(a, "assertion_status")),
 		"confidence": 1.0, "speaker": a["speaker"], "valid_from": a["valid_from"],
 		"valid_to": nil, "ontology_version": o.Version(), "origin": "human", "locked": true,
 		"features": map[string]any{}, "run_id": nil}
 	if p.Kind == "object" {
-		r["object_id"] = firstNonEmpty(e.ObjectID, store.Str(a, "object_id"))
+		r["object_id"] = cmp.Or(e.ObjectID, store.Str(a, "object_id"))
 	} else {
 		r["value"] = value
 	}

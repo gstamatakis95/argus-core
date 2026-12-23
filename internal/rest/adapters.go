@@ -13,6 +13,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -163,24 +164,16 @@ func SchemaOf(o *registry.Ontology) *search.Schema {
 	var cs []search.Class
 	for _, c := range o.ClassList() {
 		cs = append(cs, search.Class{ID: c.ID, Label: c.Label, Definition: c.Definition, Aliases: c.Aliases,
-			Parent: deref(c.Parent), Status: c.Status, Origin: c.Origin, Locked: c.Locked,
-			MergedInto: deref(c.MergedInto)})
+			Parent: basic.Deref(c.Parent), Status: c.Status, Origin: c.Origin, Locked: c.Locked,
+			MergedInto: basic.Deref(c.MergedInto)})
 	}
 	var ps []search.Property
 	for _, p := range o.PropertyList() {
 		ps = append(ps, search.Property{ID: p.ID, Label: p.Label, Definition: p.Definition, Aliases: p.Aliases,
 			Kind: p.Kind, Domain: p.Domain, Range: p.Range, Cardinality: p.Cardinality, Status: p.Status,
-			Origin: p.Origin, Locked: p.Locked, MergedInto: deref(p.MergedInto)})
+			Origin: p.Origin, Locked: p.Locked, MergedInto: basic.Deref(p.MergedInto)})
 	}
 	return search.NewSchema(o.VersionString(), cs, ps)
-}
-
-// deref reads an optional string.
-func deref(p *string) string {
-	if p == nil {
-		return ""
-	}
-	return *p
 }
 
 // reviewTeam is the alerts domain's Team port over the review domain's team tables.

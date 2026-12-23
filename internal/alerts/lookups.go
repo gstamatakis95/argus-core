@@ -8,10 +8,10 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 )
@@ -189,7 +189,7 @@ func (a *Alerts) card(ctx context.Context, f store.Row, l *look) (map[string]any
 	if m, ok := obj.(map[string]any); ok {
 		value = fmt.Sprint(m["name"])
 	} else if v := rawValue(f); v != nil {
-		value = pyStr(v)
+		value = loose.Show(v)
 	}
 	c := map[string]any{"id": f["id"], "subject": subj, "object": obj, "property": plabel, "value": value,
 		"negated": store.Str(f, "assertion_status") == "negated", "valid_from": f["valid_from"],
@@ -243,27 +243,6 @@ func (a *Alerts) loadDoc(ctx context.Context, did string, l *look) error {
 		l.docs[did] = [2]string{title, date}
 	}
 	return nil
-}
-
-// pyStr formats a value the way Python's str() shows it.
-func pyStr(v any) string {
-	switch x := v.(type) {
-	case nil:
-		return "None"
-	case string:
-		return x
-	case bool:
-		if x {
-			return "True"
-		}
-		return "False"
-	case float64:
-		if x == float64(int64(x)) && x < 1e16 && x > -1e16 {
-			return strconv.FormatInt(int64(x), 10)
-		}
-		return strconv.FormatFloat(x, 'g', -1, 64)
-	}
-	return fmt.Sprint(v)
 }
 
 // sayDay writes a day as "5 Jan 2027", empty for none.

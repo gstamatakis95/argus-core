@@ -1,6 +1,6 @@
-// Package public is the port of evals/bench: the public benchmarks (DialogRE, Re-DocRED, Text2KGBench, SGD and
-// LLMs4OL), their loaders, the closed-schema runner that pushes benchmark documents through the real population
-// loop, and each benchmark's scoring. Data is downloaded into a cache on first use and never committed.
+// Package public holds the public benchmarks (DialogRE, Re-DocRED, Text2KGBench, SGD and LLMs4OL), their loaders, the
+// closed-schema runner that pushes benchmark documents through the real population loop, and each benchmark's scoring.
+// Data is downloaded into a cache on first use and never committed.
 package public
 
 import (
@@ -86,8 +86,8 @@ func gunzipBytes(data []byte) ([]byte, error) {
 }
 
 // fetchJSON reads one cached benchmark file as JSON.
-func fetchJSON(ctx context.Context, name, url string, gunzip bool, v any) error {
-	b, err := Fetch(ctx, name, url, gunzip)
+func fetchJSON(ctx context.Context, name, url string, v any) error {
+	b, err := Fetch(ctx, name, url, false)
 	if err != nil {
 		return err
 	}

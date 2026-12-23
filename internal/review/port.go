@@ -1,6 +1,5 @@
-// Review items, review tags and rules: the port the knowledge domain writes through (knowledge.Review), and what
-// the registry reads for its exports. The rules are the Python store's add_rule and active_rules. A tag is set
-// under the person who set it, as store.set_tag does.
+// Review items, review tags and rules: the port the knowledge domain writes through (knowledge.Review), and what the
+// registry reads for its exports. A tag is set under the person who set it.
 
 package review
 

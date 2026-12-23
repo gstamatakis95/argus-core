@@ -1,8 +1,8 @@
-// Entity resolution that uses more than the name (the port of resolution.py). The pass runs over the whole
-// knowledge base and weighs, for a pair of entities, an identifying key, the names (company suffixes dropped,
-// acronyms, initials, close spellings), shared neighbours and shared company in documents, against vetoes. A pair
-// with an equal key, or a strong name and strong shared context, is merged and can be undone. A weaker pair
-// becomes a duplicate review item carrying the evidence. Entities a person confirmed are never merged away.
+// Entity resolution that uses more than the name. The pass runs over the whole knowledge base and weighs, for a pair of
+// entities, an identifying key, the names (company suffixes dropped, acronyms, initials, close spellings), shared
+// neighbours and shared company in documents, against vetoes. A pair with an equal key, or a strong name and strong
+// shared context, is merged and can be undone. A weaker pair becomes a duplicate review item carrying the evidence.
+// Entities a person confirmed are never merged away.
 
 package knowledge
 
@@ -15,7 +15,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
@@ -35,7 +37,7 @@ type ResParams struct {
 	AutoMerge    bool    `json:"-"`
 }
 
-// DefaultResParams are the thresholds the Python resolver was tuned with.
+// DefaultResParams are the thresholds the resolver was tuned with.
 func DefaultResParams() ResParams {
 	return ResParams{MergeName: 0.85, MergeContext: 0.5, Suggest: 0.55, MaxBlock: 40, AutoMerge: true}
 }
@@ -80,8 +82,8 @@ func NameEvidence(a, b string) (float64, string) {
 	if s, why := shapeEvidence(short, long); why != "" {
 		return s, why
 	}
-	if r := seqRatio(strings.Join(ta, " "), strings.Join(tb, " ")); r >= 0.8 {
-		return pyRound(r, 2), "close spelling"
+	if r := textutil.Similarity(strings.Join(ta, " "), strings.Join(tb, " ")); r >= 0.8 {
+		return basic.Round(r, 2), "close spelling"
 	}
 	return 0, ""
 }
@@ -365,10 +367,10 @@ func (r *Resolver) score(a, b store.Row) *Candidate {
 	}
 	shared, nscore := r.shared(aid, bid)
 	friends, cscore := r.friends(aid, bid)
-	ctxScore := pyRound(math.Min(1, nscore/2+cscore/4), 3)
+	ctxScore := basic.Round(math.Min(1, nscore/2+cscore/4), 3)
 	total := 0.97
 	if !keyEqual {
-		total = pyRound(0.6*name+0.4*ctxScore, 3)
+		total = basic.Round(0.6*name+0.4*ctxScore, 3)
 	}
 	c := &Candidate{A: aid, B: bid, Score: total, Name: name, NameReason: why, Context: ctxScore, KeyEqual: keyEqual,
 		Vetoes: vetoes, SharedFacts: []string{}, SharedCompany: []string{}}
@@ -624,7 +626,7 @@ func (k *Knowledge) settledPairs(ctx context.Context) (map[[2]string]bool, map[[
 func (k *Knowledge) suggestPair(ctx context.Context, ev *Candidate, ents map[string]store.Row) error {
 	p := pairKey(ev.A, ev.B)
 	_, err := k.review.AddItem(ctx, Item{Kind: "duplicate", TargetID: ev.A, Status: "open", Confidence: ev.Score,
-		Priority: pyRound(0.4+ev.Score/2, 3), Payload: map[string]any{"pair": []any{p[0], p[1]},
+		Priority: basic.Round(0.4+ev.Score/2, 3), Payload: map[string]any{"pair": []any{p[0], p[1]},
 			"names":    []any{store.Str(ents[ev.A], "name"), store.Str(ents[ev.B], "name")},
 			"evidence": toJSONMap(ev)}})
 	return err
@@ -668,5 +670,5 @@ func factValue(a store.Row) string {
 	if v := store.Str(a, "value_norm"); v != "" {
 		return v
 	}
-	return pyStr(a["value"])
+	return loose.Show(a["value"])
 }

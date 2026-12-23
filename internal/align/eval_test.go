@@ -1,5 +1,5 @@
-// The labelled-set evaluation (the alignment benchmark): the same numbers as Python on the same demo ontologies, and
-// the floors of tests/test_align.py.
+// The labelled-set evaluation (the alignment benchmark): the same numbers as the first version on the same demo
+// ontologies, and the floors of tests/test_align.py.
 
 package align
 
@@ -24,8 +24,8 @@ func evalAll(t *testing.T) (map[string]Metrics, Metrics) {
 	return doms, EvalMetrics(all)
 }
 
-// TestLabelledSetMatchesPython compares every metric with the Python run.
-func TestLabelledSetMatchesPython(t *testing.T) {
+// TestLabelledSetMatchesTheRecording compares every metric with the first version's run.
+func TestLabelledSetMatchesTheRecording(t *testing.T) {
 	var want struct {
 		Domains map[string]map[string]any `json:"domains"`
 		All     map[string]any            `json:"all"`

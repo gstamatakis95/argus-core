@@ -13,14 +13,15 @@ import (
 	"fmt"
 	"math/big"
 	"sort"
-	"strconv"
 	"strings"
 	"unicode"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pyrand"
+	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -60,7 +61,7 @@ type Noisy struct {
 	Base, HardMult, HedgedMult float64
 }
 
-// NewNoisy is the noisy extractor of a seed with the Python defaults.
+// NewNoisy is the noisy extractor of a seed with the default rates.
 func NewNoisy(seed int) *Noisy {
 	return &Noisy{Heuristic: extraction.NewHeuristic(), Seed: seed, Base: 0.04, HardMult: 9.0, HedgedMult: 3.0}
 }
@@ -80,8 +81,8 @@ func (n *Noisy) hard(pred string) bool {
 	return unitHash(n.Seed, "hard", w) < 0.2
 }
 
-// pyTarget is Python's f.object or f.value.
-func pyTarget(f *extraction.RawFact) string {
+// target is what a fact is about: its object, else its value.
+func target(f *extraction.RawFact) string {
 	if f.HasObject && f.Object != "" {
 		return f.Object
 	}
@@ -112,24 +113,24 @@ func (n *Noisy) Extract(ctx context.Context, ch extraction.Chunk, schema *extrac
 		if f.Status != "asserted" {
 			rate *= n.HedgedMult
 		}
-		if unitHash(n.Seed, "hit", f.Quote, f.Predicate, pyTarget(f)) >= rate {
+		if unitHash(n.Seed, "hit", f.Quote, f.Predicate, target(f)) >= rate {
 			continue
 		}
-		corrupt(f, names, pyrand.NewString(fmt.Sprintf("%d|%s|%s", n.Seed, f.Quote, f.Predicate)))
+		corrupt(f, names, seeded.NewString(fmt.Sprintf("%d|%s|%s", n.Seed, f.Quote, f.Predicate)))
 	}
 	return out, nil
 }
 
 // corrupt makes one fact wrong.
-func corrupt(f *extraction.RawFact, names []string, rng *pyrand.Rand) {
+func corrupt(f *extraction.RawFact, names []string, rng *seeded.Rand) {
 	others, digits := otherNames(f, names), digitsOf(f.Value)
 	how := rng.Random()
 	switch {
 	case f.HasObject && len(others) > 0 && how < 0.7:
-		f.Object, f.ObjectType = pyrand.Choice(rng, others), ""
+		f.Object, f.ObjectType = seeded.Choice(rng, others), ""
 	case f.HasValue && len(digits) > 0 && how < 0.7:
 		v := []rune(f.Value)
-		i := pyrand.Choice(rng, digits)
+		i := seeded.Choice(rng, digits)
 		v[i] = rune('0' + (int(v[i]-'0')+rng.RandInt(1, 8))%10)
 		f.Value = string(v)
 	case f.Status == "asserted":
@@ -150,7 +151,7 @@ func otherNames(f *extraction.RawFact, names []string) []string {
 			set[nm] = true
 		}
 	}
-	return sortedKeys(set)
+	return basic.SortedKeys(set)
 }
 
 // digitsOf are the positions of the digits of a value.
@@ -161,16 +162,6 @@ func digitsOf(v string) []int {
 			out = append(out, i)
 		}
 	}
-	return out
-}
-
-// sortedKeys lists a set in order.
-func sortedKeys(m map[string]bool) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
 	return out
 }
 
@@ -344,25 +335,6 @@ func labels(o *registry.Ontology) func(string) string {
 	}
 }
 
-// pyStr is Python's str of a JSON value.
-func pyStr(v any) string {
-	switch x := v.(type) {
-	case nil:
-		return "None"
-	case float64:
-		if x == float64(int64(x)) && x < 1e16 && x > -1e16 {
-			return strconv.FormatFloat(x, 'f', 1, 64)
-		}
-		return strconv.FormatFloat(x, 'g', -1, 64)
-	case bool:
-		if x {
-			return "True"
-		}
-		return "False"
-	}
-	return fmt.Sprint(v)
-}
-
 // factName names a fact by what it says, so that a run is reproducible whatever ids the store drew.
 func factName(a store.Row, ents map[string]store.Row, label func(string) string) string {
 	name := func(id string) any {
@@ -371,8 +343,8 @@ func factName(a store.Row, ents map[string]store.Row, label func(string) string)
 		}
 		return nil
 	}
-	return strings.Join([]string{label(store.Str(a, "property_id")), pyStr(name(store.Str(a, "subject_id"))),
-		pyStr(name(store.Str(a, "object_id"))), pyStr(a["value_norm"]), pyStr(a["confidence"])}, "|")
+	return strings.Join([]string{label(store.Str(a, "property_id")), loose.Show(name(store.Str(a, "subject_id"))),
+		loose.Show(name(store.Str(a, "object_id"))), loose.Show(a["value_norm"]), loose.Show(a["confidence"])}, "|")
 }
 
 // renameRows gives every fact an id made from its name and sorts the rows by it.

@@ -1,4 +1,4 @@
-// Parity with the Python version (docs/archive/23): testdata/parity.json.gz holds what its heuristic pipeline did on
+// Parity with the first version (docs/archive/23): testdata/parity.json.gz holds what its heuristic pipeline did on
 // the saas_support gold corpus. These tests replay the same documents through the Go code
 // and compare what each step produced.
 
@@ -13,8 +13,8 @@ import (
 	"testing"
 )
 
-// pyMention is a mention as Python dumped it.
-type pyMention struct {
+// recordedMention is a mention as the first version dumped it.
+type recordedMention struct {
 	Text      string  `json:"text"`
 	Start     int     `json:"start"`
 	End       int     `json:"end"`
@@ -23,8 +23,8 @@ type pyMention struct {
 	RefersTo  *string `json:"refers_to"`
 }
 
-// pyFact is a fact as Python dumped it.
-type pyFact struct {
+// recordedFact is a fact as the first version dumped it.
+type recordedFact struct {
 	Subject      string  `json:"subject"`
 	SubjectType  *string `json:"subject_type"`
 	Predicate    string  `json:"predicate"`
@@ -42,17 +42,17 @@ type pyFact struct {
 	CitedContext string  `json:"cited_context"`
 }
 
-// pyDX is one document's extraction as Python dumped it.
-type pyDX struct {
-	DocID    string      `json:"doc_id"`
-	Dropped  int         `json:"dropped"`
-	Mentions []pyMention `json:"mentions"`
-	Facts    []pyFact    `json:"facts"`
-	Hints    []TypeHint  `json:"hints"`
+// recordedReading is one document's extraction as the first version dumped it.
+type recordedReading struct {
+	DocID    string            `json:"doc_id"`
+	Dropped  int               `json:"dropped"`
+	Mentions []recordedMention `json:"mentions"`
+	Facts    []recordedFact    `json:"facts"`
+	Hints    []TypeHint        `json:"hints"`
 }
 
-// pySeg is a segment as Python dumped it.
-type pySeg struct {
+// recordedSegment is a segment as the first version dumped it.
+type recordedSegment struct {
 	Start   int     `json:"start"`
 	End     int     `json:"end"`
 	Kind    string  `json:"kind"`
@@ -61,8 +61,8 @@ type pySeg struct {
 	Heading *string `json:"heading"`
 }
 
-// pyDoc is a document with its chunks.
-type pyDoc struct {
+// recordedDoc is a document with its chunks.
+type recordedDoc struct {
 	ID         string         `json:"id"`
 	Title      string         `json:"title"`
 	SourceType string         `json:"source_type"`
@@ -71,23 +71,23 @@ type pyDoc struct {
 	Body       string         `json:"body"`
 	Meta       map[string]any `json:"meta"`
 	Chunks     []struct {
-		ID       string  `json:"id"`
-		Idx      int     `json:"idx"`
-		Start    int     `json:"start"`
-		End      int     `json:"end"`
-		Text     string  `json:"text"`
-		Segments []pySeg `json:"segments"`
+		ID       string            `json:"id"`
+		Idx      int               `json:"idx"`
+		Start    int               `json:"start"`
+		End      int               `json:"end"`
+		Text     string            `json:"text"`
+		Segments []recordedSegment `json:"segments"`
 	} `json:"chunks"`
 }
 
 // fixture is the whole parity file.
 type fixture struct {
-	Docs   []pyDoc  `json:"docs"`
-	Train  []string `json:"train"`
-	Test   []string `json:"test"`
+	Docs   []recordedDoc `json:"docs"`
+	Train  []string      `json:"train"`
+	Test   []string      `json:"test"`
 	Passes []struct {
-		Lexicon []string `json:"lexicon"`
-		Docs    []pyDX   `json:"docs"`
+		Lexicon []string          `json:"lexicon"`
+		Docs    []recordedReading `json:"docs"`
 	} `json:"passes"`
 	Discovery  map[string]any            `json:"discovery"`
 	Ops        []map[string]any          `json:"ops"`
@@ -146,7 +146,7 @@ func mentionStr(text string, start, end int, typ string, pron bool, ref string) 
 }
 
 // factStr renders a fact for comparison.
-func factStr(f pyFact) string {
+func factStr(f recordedFact) string {
 	return fmt.Sprintf("s=%q st=%q p=%q o=%q ot=%q v=%q dt=%q status=%s q=%q %d-%d sp=%q c=%.4f ctx=%q cite=%q",
 		f.Subject, deref(f.SubjectType), f.Predicate, deref(f.Object), deref(f.ObjectType), deref(f.Value),
 		deref(f.Datatype), f.Status, f.Quote, f.Start, f.End, deref(f.Speaker), f.Confidence, f.Context,
@@ -154,9 +154,10 @@ func factStr(f pyFact) string {
 }
 
 // goFact converts a Go fact to the dumped shape.
-func goFact(f *RawFact) pyFact {
-	p := pyFact{Subject: f.Subject, SubjectType: &f.SubjectType, Predicate: f.Predicate, ObjectType: &f.ObjectType,
-		Datatype: &f.Datatype, Status: f.Status, Quote: f.Quote, Start: f.Start, End: f.End, Speaker: &f.Speaker,
+func goFact(f *RawFact) recordedFact {
+	p := recordedFact{Subject: f.Subject, SubjectType: &f.SubjectType, Predicate: f.Predicate,
+		ObjectType: &f.ObjectType,
+		Datatype:   &f.Datatype, Status: f.Status, Quote: f.Quote, Start: f.Start, End: f.End, Speaker: &f.Speaker,
 		Confidence: f.Confidence, Context: f.Context, CitedContext: f.CitedContext}
 	if f.HasObject {
 		p.Object = &f.Object
@@ -167,8 +168,8 @@ func goFact(f *RawFact) pyFact {
 	return p
 }
 
-// TestHeuristicExtractionMatchesPython reads every training document with every lexicon pass and compares.
-func TestHeuristicExtractionMatchesPython(t *testing.T) {
+// TestHeuristicExtractionMatchesTheRecording reads every training document with every lexicon pass and compares.
+func TestHeuristicExtractionMatchesTheRecording(t *testing.T) {
 	fx, docs := loadFixture(t)
 	ctx := context.Background()
 	be := NewHeuristic()
@@ -194,7 +195,7 @@ func TestHeuristicExtractionMatchesPython(t *testing.T) {
 }
 
 // compareDX compares one document's extraction.
-func compareDX(t *testing.T, where string, want pyDX, got *DocExtraction) {
+func compareDX(t *testing.T, where string, want recordedReading, got *DocExtraction) {
 	t.Helper()
 	var wm, gm, wf, gf []string
 	for _, m := range want.Mentions {

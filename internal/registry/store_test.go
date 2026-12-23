@@ -5,6 +5,7 @@ package registry
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"sort"
@@ -161,10 +162,10 @@ func TestSchemaHasBothAxes(t *testing.T) {
 	check(t, apr.Classes["Region"].Status == "deprecated", "Region in April", apr.Classes["Region"].Status)
 }
 
-// TestSeededIDsMatchPython makes the same two change sets as testdata/ids.json under seed 7 and compares every
-// id drawn: new classes, change sets, change ops and the versions of each. Python's human_ops then tags each
-// applied op for review (one version each), which is the review domain's part, the test draws those ids itself.
-func TestSeededIDsMatchPython(t *testing.T) {
+// TestSeededIDsMatchTheRecording makes the same two change sets as testdata/ids.json under seed 7 and compares every
+// id drawn: new classes, change sets, change ops and the versions of each. The first version's human_ops then tags
+// each applied op for review (one version each), which is the review domain's part, the test draws those ids itself.
+func TestSeededIDsMatchTheRecording(t *testing.T) {
 	var want struct {
 		Changesets []string `json:"changesets"`
 		ChangeOps  [][]any  `json:"change_ops"`
@@ -173,15 +174,14 @@ func TestSeededIDsMatchPython(t *testing.T) {
 	}
 	golden(t, "ids.json", &want)
 	s, ctx := openStore(t)
-	textutil.SeedIDs(7)
-	defer textutil.SeedIDs(-1)
+	ctx = textutil.WithIDs(ctx, 7)
 	r1 := must(s.Change(ctx, []Op{{"op": "add_class", "id": "c_org", "label": "organization"},
 		{"op": "add_class", "id": "c_acc", "label": "account", "parent": "c_org", "aliases": []any{"client"}},
 		{"op": "add_class", "label": "plan"},
 		{"op": "add_property", "id": "p_sub", "kind": "object", "label": "subscribes to", "domain": "c_acc",
 			"range": "c_org", "cardinality": "one"}}, "human", "dana", ""))
 	for range r1.Applied {
-		textutil.NewID("v")
+		textutil.NewIDIn(ctx, "v")
 	}
 	r2 := must(s.Change(ctx, []Op{{"op": "split", "source": "c_acc", "into": []any{map[string]any{"label": "a1"},
 		map[string]any{"label": "a2"}}, "keep_source": true}, {"op": "rename", "target": "nope", "label": "x"}},
@@ -214,7 +214,7 @@ func TestSeededIDsMatchPython(t *testing.T) {
 	}
 }
 
-// sortRows sorts rows by their printed form, as Python's sorted() orders these tuples.
+// sortRows sorts rows by their printed form, as the first version's sorted() orders these tuples.
 func sortRows(rows [][]any) {
 	sort.Slice(rows, func(i, j int) bool { return fmt.Sprint(rows[i]) < fmt.Sprint(rows[j]) })
 }
@@ -257,7 +257,7 @@ func TestRevertOnlyOnce(t *testing.T) {
 	for _, force := range []bool{false, true} {
 		_, err := s.Revert(ctx, cs, "rev", force)
 		var oe *OpError
-		check(t, asOpError(err, &oe) && oe.Code == "reverted", "second revert", err)
+		check(t, errors.As(err, &oe) && oe.Code == "reverted", "second revert", err)
 	}
 	check(t, must(s.Ontology(ctx, "")).Classes["c_plan"].Label == "offer", "label", nil)
 }

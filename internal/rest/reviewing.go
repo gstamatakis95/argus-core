@@ -5,9 +5,11 @@ package rest
 
 import (
 	"errors"
+	"maps"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/review"
@@ -155,17 +157,17 @@ func (g *API) decideItem(c *call) (any, error) {
 	}
 	e := body.Edit
 	v, hv := e["value"]
-	edit := review.EditIn{Fact: knowledge.FactEdit{PropertyID: pyStrOr(e["property_id"]),
-		ObjectID: pyStrOr(e["object_id"]), Value: v, HasValue: hv, AssertionStatus: pyStrOr(e["assertion_status"])},
-		SubjectClass: pyStrOr(e["subject_class"]), ClassID: pyStrOr(e["class_id"]), ValidTo: pyStrOr(e["valid_to"])}
+	edit := review.EditIn{Fact: knowledge.FactEdit{PropertyID: loose.String(e["property_id"]),
+		ObjectID: loose.String(e["object_id"]), Value: v, HasValue: hv,
+		AssertionStatus: loose.String(e["assertion_status"])},
+		SubjectClass: loose.String(e["subject_class"]), ClassID: loose.String(e["class_id"]),
+		ValidTo: loose.String(e["valid_to"])}
 	st, res, err := r.DecideItem(c.ctx, c.path("id"), body.Action, body.Reviewer, body.Reason, edit)
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]any{"status": st}
-	for k, v := range res {
-		out[k] = v
-	}
+	maps.Copy(out, res)
 	return out, nil
 }
 

@@ -16,6 +16,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/docs"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -216,20 +217,20 @@ func (f *film) addFact(id string, vs []store.Row) {
 			bitemporal.Lo(store.Str(vs[j], "valid_from")))
 	})
 	d := store.Map(vs[len(vs)-1], "data")
-	s, ob := f.res(pyStrOr(d["subject_id"])), f.res(pyStrOr(d["object_id"]))
-	if s == "" || (truthyValue(d["object_id"]) && (ob == "" || ob == s)) {
+	s, ob := f.res(loose.String(d["subject_id"])), f.res(loose.String(d["object_id"]))
+	if s == "" || (loose.Present(d["object_id"]) && (ob == "" || ob == s)) {
 		return
 	}
-	pid := pyStrOr(d["property_id"])
+	pid := loose.String(d["property_id"])
 	p := f.o.Properties[f.o.Resolve(pid)]
 	x := &filmFact{id: id, s: s, o: ob, p: pid, label: d["property_id"], stance: "asserted", vs: vs}
 	if p != nil {
 		x.label, x.one = p.Label, p.Cardinality == "one"
 	}
 	if ob == "" {
-		x.value = firstOr(truthy(d["value_norm"]), d["value"])
+		x.value = firstOr(loose.OrNil(d["value_norm"]), d["value"])
 	}
-	if st := pyStrOr(d["assertion_status"]); st != "" {
+	if st := loose.String(d["assertion_status"]); st != "" {
 		x.stance = st
 	}
 	f.facts[id] = x
@@ -346,7 +347,7 @@ func what(prev, v store.Row) string {
 	if p["status"] == "pending" && d["status"] == "committed" {
 		return whatFirst(d)
 	}
-	if w := whatStatus(pyStrOr(p["status"]), pyStrOr(d["status"])); w != "" {
+	if w := whatStatus(loose.String(p["status"]), loose.String(d["status"])); w != "" {
 		return w
 	}
 	pf, pt, vf, vt := store.Str(prev, "valid_from"), store.Str(prev, "valid_to"), store.Str(v, "valid_from"),
@@ -558,7 +559,7 @@ func (f *film) evidence(ctx context.Context, kept []*filmFact) (map[string][]evi
 	out := map[string][]evidenceAt{}
 	for _, v := range vs {
 		d := store.Map(v, "data")
-		t, doc := pyStrOr(d["target_id"]), pyStrOr(d["doc_id"])
+		t, doc := loose.String(d["target_id"]), loose.String(d["doc_id"])
 		if ids[t] && doc != "" {
 			out[t] = append(out[t], evidenceAt{store.Str(v, "tx_from"), doc, store.Str(v, "reason")})
 		}
@@ -629,13 +630,13 @@ func (s *filmStep) json(ev map[string][]evidenceAt, docs map[string]store.Row) m
 	var label string
 	switch {
 	case s.kind == "person":
-		by := pyStrOr(s.by)
+		by := loose.String(s.by)
 		if by == "" {
 			by = "A person"
 		}
 		label = fmt.Sprintf("%s corrected %d fact%s", by, n, plural(n))
 	case len(seen) == 1:
-		label = "Read " + pyStr(src[0]["title"])
+		label = "Read " + loose.Show(src[0]["title"])
 	case len(seen) > 0:
 		label = fmt.Sprintf("Read %d sources", len(seen))
 	default:
@@ -652,7 +653,7 @@ func sourceJSON(id string, docs map[string]store.Row) map[string]any {
 	if !ok {
 		return map[string]any{"id": id, "title": "a source deleted since", "date": nil, "gone": true}
 	}
-	title := firstOr(truthy(d["title"]), truthy(d["source_ref"]))
+	title := firstOr(loose.OrNil(d["title"]), loose.OrNil(d["source_ref"]))
 	if title == nil {
 		title = "Untitled source"
 	}
@@ -679,7 +680,7 @@ func foldGroup(g []map[string]any) map[string]any {
 		for a, b := range x["tally"].(map[string]int) {
 			tally[a] += b
 		}
-		if by := pyStrOr(x["by"]); by != "" {
+		if by := loose.String(x["by"]); by != "" {
 			people[by] = true
 		}
 		ns += x["n_sources"].(int)
@@ -695,7 +696,7 @@ func foldGroup(g []map[string]any) map[string]any {
 	if allPeople {
 		kind = "person"
 	}
-	return map[string]any{"at": g[len(g)-1]["at"], "from": g[0]["from"], "kind": kind, "by": nilIfEmpty(ps),
+	return map[string]any{"at": g[len(g)-1]["at"], "from": g[0]["from"], "kind": kind, "by": loose.OrNil(ps),
 		"label": label, "sources": src[:min(6, len(src))], "n_sources": ns, "tally": tally, "why": []string{},
 		"folded": len(g)}
 }
@@ -737,7 +738,7 @@ func (f *film) pairs(ctx context.Context, kept []*filmFact) ([]map[string]any, e
 	for _, l := range links {
 		a, b := store.Str(l, "a_id"), store.Str(l, "b_id")
 		if store.Str(l, "status") == "applied" && ids[a] && ids[b] && !have[[2]string{a, b}] {
-			out = append(out, map[string]any{"a": a, "b": b, "reason": firstOr(truthy(l["reason"]), l["kind"])})
+			out = append(out, map[string]any{"a": a, "b": b, "reason": firstOr(loose.OrNil(l["reason"]), l["kind"])})
 			have[[2]string{a, b}] = true
 		}
 	}
@@ -753,9 +754,9 @@ func (x *filmFact) json() map[string]any {
 		tmp, _ := feats["temporal"].(map[string]any)
 		vs = append(vs, map[string]any{"vf": v["valid_from"], "vt": v["valid_to"], "tf": v["tx_from"],
 			"tt": v["tx_to"], "state": d["status"], "who": v["author_kind"], "by": v["author"], "why": v["reason"],
-			"locked": truthyValue(d["locked"]), "conf": d["confidence"], "phrase": tmp["phrase"]})
+			"locked": loose.Present(d["locked"]), "conf": d["confidence"], "phrase": tmp["phrase"]})
 	}
-	return map[string]any{"id": x.id, "s": x.s, "o": nilIfEmpty(x.o), "p": x.p, "label": x.label, "one": x.one,
+	return map[string]any{"id": x.id, "s": x.s, "o": loose.OrNil(x.o), "p": x.p, "label": x.label, "one": x.one,
 		"value": x.value, "stance": x.stance, "versions": vs}
 }
 

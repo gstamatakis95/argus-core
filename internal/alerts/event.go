@@ -4,8 +4,10 @@
 package alerts
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"maps"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
@@ -115,16 +117,6 @@ func firstMap(ms ...map[string]any) map[string]any {
 	return nil
 }
 
-// firstNonEmpty returns the first non-empty string.
-func firstNonEmpty(xs ...string) string {
-	for _, x := range xs {
-		if x != "" {
-			return x
-		}
-	}
-	return ""
-}
-
 // mkEvent builds an event.
 func (a *Alerts) mkEvent(ctx context.Context, name string, in evIn, l *look) (*event, error) {
 	before, err := a.card(ctx, in.fact, l)
@@ -140,11 +132,9 @@ func (a *Alerts) mkEvent(ctx context.Context, name string, in evIn, l *look) (*e
 	if in.entityID != "" {
 		ent = l.resolve(in.entityID)
 	}
-	who := firstNonEmpty(strOf(subj, "name"), store.Str(ent, "name"), "Something")
+	who := cmp.Or(strOf(subj, "name"), store.Str(ent, "name"), "Something")
 	more := map[string]any{}
-	for k, v := range in.more {
-		more[k] = v
-	}
+	maps.Copy(more, in.more)
 	days, _ := more["days"].(int)
 	t := title(name, who, before, after, sayDay(store.Str(in.fact, "valid_to")), days)
 	if t == "" {
@@ -153,12 +143,12 @@ func (a *Alerts) mkEvent(ctx context.Context, name string, in evIn, l *look) (*e
 	}
 	kind, _ := more["kind"].(string)
 	delete(more, "kind")
-	ev := &event{Event: name, Kind: firstNonEmpty(kind, kindOf[name]), Title: t, FactID: store.Str(in.fact, "id"),
+	ev := &event{Event: name, Kind: cmp.Or(kind, kindOf[name]), Title: t, FactID: store.Str(in.fact, "id"),
 		OtherFactID: store.Str(in.other, "id"),
-		EntityID:    firstNonEmpty(strOf(subj, "id"), store.Str(ent, "id"), in.entityID),
+		EntityID:    cmp.Or(strOf(subj, "id"), store.Str(ent, "id"), in.entityID),
 		ObjectID:    strOf(mapOf(firstMap(before, after), "object"), "id"),
 		PropertyID:  store.Str(firstRow(in.fact, in.other), "property_id"), Dedupe: name + ":" + in.key,
-		At: firstNonEmpty(in.at, store.Now()), By: in.by, fact: in.fact}
+		At: cmp.Or(in.at, store.Now()), By: in.by, fact: in.fact}
 	var entity any
 	if subj != nil {
 		entity = subj
@@ -166,9 +156,7 @@ func (a *Alerts) mkEvent(ctx context.Context, name string, in evIn, l *look) (*e
 		entity = map[string]any{"id": ent["id"], "name": ent["name"]}
 	}
 	payload := map[string]any{"before": anyMap(before), "after": anyMap(after), "entity": entity}
-	for k, v := range more {
-		payload[k] = v
-	}
+	maps.Copy(payload, more)
 	ev.Payload = payload
 	return ev, nil
 }

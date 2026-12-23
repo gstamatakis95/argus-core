@@ -3,6 +3,8 @@
 
 package rest
 
+import "github.com/gstamatakis95/argus-core/internal/kit/loose"
+
 // suggestionRoutes registers the routes.
 func (g *API) suggestionRoutes() {
 	g.handle("GET /review/suggestions", g.suggestions)
@@ -55,5 +57,5 @@ func (g *API) decideSuggestion(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"status": status, "fact_id": nilIfEmpty(fact)}, nil
+	return map[string]any{"status": status, "fact_id": loose.OrNil(fact)}, nil
 }

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -185,7 +186,7 @@ func TestQualityCountsTheVerdicts(t *testing.T) {
 	failIf(t, n != 4 || m != 2, "tagged %d %d", n, m)
 	q := must(e.r.Quality(e.ctx))
 	h := q["headline"].(map[string]any)
-	failIf(t, h["checked"] != 6 || h["precision"] != pyRound(4.0/6, 3), "headline %v", h)
+	failIf(t, h["checked"] != 6 || h["precision"] != basic.Round(4.0/6, 3), "headline %v", h)
 	kept, wrong := 0, 0
 	for _, x := range q["bands"].([]any) {
 		b := x.(map[string]any)

@@ -41,7 +41,7 @@ mornings.
 [00:00:30] Sam Rivera: Thanks. Halcyon Freight operates out of the APAC territory.
 `
 
-// num formats a number as Python's str() of a float or int does in the fixtures.
+// num formats a number as briefly as it can.
 func num(f float64) string {
 	if f == float64(int64(f)) {
 		return fmt.Sprintf("%d", int64(f))
@@ -106,7 +106,7 @@ func RawPDF(objs ...string) []byte {
 func Wrap(text string, width int) []string {
 	var out []string
 	cur := ""
-	for _, w := range strings.Fields(text) {
+	for w := range strings.FieldsSeq(text) {
 		if cur != "" && len(cur)+1+len(w) > width {
 			out = append(out, cur)
 			cur = w

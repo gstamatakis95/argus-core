@@ -14,7 +14,9 @@ import (
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -127,7 +129,7 @@ func sgdDoc(d sgdDialogue, acc *slotAcc) M {
 					acc.add(a.Slot, did, append(append([]string{}, a.Values...), a.CanonicalValues...))
 				}
 			}
-			for _, slot := range sortedKeys(fr.State.SlotValues) {
+			for _, slot := range basic.SortedKeys(fr.State.SlotValues) {
 				acc.add(slot, did, fr.State.SlotValues[slot])
 			}
 		}
@@ -141,7 +143,7 @@ func LoadSGD(ctx context.Context, split string, n, seed int) ([]SGDService, erro
 	for _, sv := range sgdServices[split] {
 		var data []sgdDialogue
 		url := fmt.Sprintf("%s/%s/dialogues_%s.json", sgdBase, sv.split, sv.file)
-		if err := fetchJSON(ctx, fmt.Sprintf("sgd/%s_dialogues_%s.json", sv.split, sv.file), url, false,
+		if err := fetchJSON(ctx, fmt.Sprintf("sgd/%s_dialogues_%s.json", sv.split, sv.file), url,
 			&data); err != nil {
 			return nil, err
 		}
@@ -149,7 +151,7 @@ func LoadSGD(ctx context.Context, split string, n, seed int) ([]SGDService, erro
 			ServiceName string `json:"service_name"`
 			Slots       []struct{ Name, Description string }
 		}
-		if err := fetchJSON(ctx, "sgd/"+sv.split+"_schema.json", sgdBase+"/"+sv.split+"/schema.json", false,
+		if err := fetchJSON(ctx, "sgd/"+sv.split+"_schema.json", sgdBase+"/"+sv.split+"/schema.json",
 			&schema); err != nil {
 			return nil, err
 		}
@@ -334,7 +336,7 @@ func factValues(o *registry.Ontology, a store.Row, ents map[string]store.Row) (*
 	var vals []string
 	for _, x := range []any{a["value"], a["value_norm"]} {
 		if filled(x) {
-			vals = append(vals, pyStr(x))
+			vals = append(vals, loose.Show(x))
 		}
 	}
 	return p, vals, true
@@ -455,7 +457,7 @@ func mapSlot(s *Slot, gold SlotGold) (slotMapping, int) {
 	}
 	hits := map[string]int{}
 	var first []string
-	for _, d := range sortedKeys(s.Values) {
+	for _, d := range basic.SortedKeys(s.Values) {
 		for _, ns := range s.Values[d] {
 			for _, g := range gold.Slots {
 				if vals, ok := gold.By[g][d]; ok && valueHit(ns, vals, s.Kind == "class") {

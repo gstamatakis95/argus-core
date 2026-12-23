@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -167,9 +168,7 @@ func (r *run) value(ctx context.Context, v *Value, path string, in any, more map
 	for k, x := range r.errors {
 		vars["$"+k] = x
 	}
-	for k, x := range more {
-		vars[k] = x
-	}
+	maps.Copy(vars, more)
 	out, err := v.resolve(func(e *jq.Expr) (any, error) { return e.Run(ctx, in, vars, r.clock) })
 	if err == nil {
 		err = jq.Fits(out)

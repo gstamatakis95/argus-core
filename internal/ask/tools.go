@@ -1,6 +1,6 @@
-// The agent tools outside agents call over MCP (the port of Python's agent_tools.py and the retrieval and ask tools
-// it registers): read tools only, each answering at the (valid_at, tx_at) point it is called with. The names,
-// descriptions and input schemas are the contract snapshot of the Python service (contracts/agent-tools.json).
+// The agent tools outside agents call over MCP: read tools only, each answering at the (valid_at, tx_at) point it is
+// called with. The names, descriptions and input schemas are a contract with the agents that call them
+// (contracts/agent-tools.json).
 
 package ask
 
@@ -16,6 +16,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/tool"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -148,7 +149,7 @@ func (a *Asker) searchFacts(ctx context.Context, in args, models *commonv1.Model
 		f["entities"]["class_path"], f["facts"]["classes"] = c, c
 	}
 	var rv []string
-	for _, x := range strings.Split(strings.ToUpper(in.str("review")), ",") {
+	for x := range strings.SplitSeq(strings.ToUpper(in.str("review")), ",") {
 		if x != "" {
 			rv = append(rv, x)
 		}
@@ -269,7 +270,8 @@ func (l *labels) version(v store.Row) map[string]any {
 	d := store.Map(v, "data")
 	if store.Str(v, "kind") == "assertions" {
 		f := l.fact(d)
-		out["label"] = fmt.Sprintf("%s · %s · %s", pyFmt(f["subject"]), pyFmt(f["property"]), pyFmt(f["value"]))
+		out["label"] = fmt.Sprintf("%s · %s · %s", loose.Show(f["subject"]), loose.Show(f["property"]),
+			loose.Show(f["value"]))
 		out["fact"] = f
 	} else {
 		out["label"] = describe(d)
@@ -283,7 +285,7 @@ func (l *labels) version(v store.Row) map[string]any {
 // describe is a short label of a version's data that is not a fact.
 func describe(d map[string]any) string {
 	for _, k := range []string{"name", "title", "label", "quote", "tag", "text", "id"} {
-		if v := search.PyStr(d[k]); v != "" && d[k] != nil {
+		if v := search.Text(d[k]); v != "" && d[k] != nil {
 			r := []rune(v)
 			return string(r[:min(140, len(r))])
 		}
@@ -418,7 +420,8 @@ func (a *Asker) diffPoints(ctx context.Context, in args, _ *commonv1.Models) (an
 		label := describe(store.Map(c, "data"))
 		if kind == "assertions" {
 			f := lab.fact(store.Map(c, "data"))
-			label = fmt.Sprintf("%s · %s · %s", pyFmt(f["subject"]), pyFmt(f["property"]), pyFmt(f["value"]))
+			label = fmt.Sprintf("%s · %s · %s", loose.Show(f["subject"]), loose.Show(f["property"]),
+				loose.Show(f["value"]))
 		}
 		changed = append(changed, map[string]any{"id": c["id"], "label": label, "fields": c["fields"],
 			"by":     c["author"],

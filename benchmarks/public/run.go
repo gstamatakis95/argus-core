@@ -6,6 +6,7 @@ package public
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -147,9 +148,7 @@ func runText2KG(ctx context.Context, env *pipeline.Env, be pipeline.BackendFacto
 		strict, relaxed := ScoreText2KG(preds, part.Gold, false), ScoreText2KG(preds, part.Gold, true)
 		per[part.Ontology] = M{"strict": strict, "date_by_year": relaxed}
 		sentences += len(part.Gold)
-		for k, v := range preds {
-			all[k] = v
-		}
+		maps.Copy(all, preds)
 		o.Log(fmt.Sprintf("    %s: F1 %v (dates by year %v)", part.Ontology, strict["f1"], relaxed["f1"]))
 	}
 	head := M{"sentences": sentences, "f1_dates_by_year": avgOf(per, "date_by_year", "f1")}
@@ -207,9 +206,7 @@ func runLLMs4OL(ctx context.Context, _ *pipeline.Env, be pipeline.BackendFactory
 		}
 		s := ScoreLLMs4OL(pred, gold)
 		s["types"] = len(types)
-		for k, v := range info {
-			s[k] = v
-		}
+		maps.Copy(s, info)
 		per[ont[0]], head[ont[0]] = s, M{"f1": s["f1"], "p": s["p"], "r": s["r"]}
 		o.Log(fmt.Sprintf("    %s: %d types, F1 %v P %v R %v", ont[0], len(types), s["f1"], s["p"], s["r"]))
 	}

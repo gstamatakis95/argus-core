@@ -6,6 +6,7 @@ package access
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"sync"
 )
@@ -105,9 +106,7 @@ var (
 func Register(byProcedure map[string]string) {
 	actionsMu.Lock()
 	defer actionsMu.Unlock()
-	for p, a := range byProcedure {
-		actions[p] = a
-	}
+	maps.Copy(actions, byProcedure)
 }
 
 // ActionOf returns the action registered for a procedure, else the procedure itself.

@@ -89,7 +89,7 @@ func Register(ctx context.Context, s *port.Gateway, hc connect.HTTPClient) error
 	if hc == nil {
 		hc = rpc.HTTPClient()
 	}
-	for _, u := range strings.Split(config.Get("LLM_PLUGINS", ""), ",") {
+	for u := range strings.SplitSeq(config.Get("LLM_PLUGINS", ""), ",") {
 		if u = strings.TrimSpace(u); u == "" {
 			continue
 		}

@@ -3,63 +3,56 @@ name: argus
 version: 1.2.3
 default_range: string
 prefixes:
-  ont: https://argus.example/ont/
   linkml: https://w3id.org/linkml/
+  ont: https://argus.example/ont/
 imports:
-- linkml:types
+  - linkml:types
 classes:
-  "Pers\xF6n_quoted":
+  Persön_quoted:
     description: it's a person
   account:
-    description: 'A customer organisation that holds a contract with us, including
-      its billing details, its seats and the people who may log in: everything a support
-      agent needs to know before answering a ticket.'
+    description: 'A customer organisation that holds a contract with us, including its billing details, its seats and the people who may log in: everything a support agent needs to know before answering a ticket.'
     is_a: organization
     aliases:
-    - client
-    - 'customer: paying'
+      - client
+      - 'customer: paying'
     slots:
-    - owned_by
-    - seat_count
-    - subscribes_to
+      - owned_by
+      - seat_count
+      - subscribes_to
   organization:
     description: 'A legal body: company, NGO or agency.'
     slots:
-    - name
-    - since
+      - name
+      - since
   plan:
     slots:
-    - tier
+      - tier
   team:
     is_a: organization
 slots:
   name:
-    description: ''
     domain: organization
     range: string
     multivalued: true
   owned_by:
-    description: ''
     domain: account
-    range: "Pers\xF6n_quoted"
+    range: Persön_quoted
     multivalued: true
   seat_count:
-    description: 'yes'
+    description: "yes"
     domain: account
     range: integer
     multivalued: false
   since:
-    description: ''
     domain: organization
     range: date
     multivalued: true
   subscribes_to:
-    description: ''
     domain: account
     range: plan
     multivalued: false
   tier:
-    description: ''
     domain: plan
     range: string
     multivalued: true

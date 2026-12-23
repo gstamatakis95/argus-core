@@ -7,8 +7,11 @@ package extraction
 
 import (
 	"context"
+	"slices"
 	"sort"
+	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
@@ -86,7 +89,7 @@ func (d *Discovery) classes(ctx context.Context, o *registry.Ontology) {
 // canonUnions joins the type words the backend's canonical pass grouped, unless a hint says one is a kind of
 // the other.
 func (d *Discovery) canonUnions(cand strset, g *groups[string], hinted map[[2]string]bool) {
-	for _, a := range sortedKeys(d.typeCanon) {
+	for _, a := range basic.SortedKeys(d.typeCanon) {
 		b := d.typeCanon[a]
 		_, ha := d.types[a]
 		_, hb := d.types[b]
@@ -322,7 +325,7 @@ func (d *Discovery) hierarchy(ctx context.Context) {
 			get(ca).add(cb, w)
 		}
 	}
-	for _, a := range sortedKeys(d.typeParent) {
+	for _, a := range basic.SortedKeys(d.typeParent) {
 		ca, cb := d.t2c[a], d.t2c[d.typeParent[a]]
 		if ca != "" && cb != "" && ca != cb {
 			get(ca).add(cb, 0.9)
@@ -335,11 +338,11 @@ func (d *Discovery) hierarchy(ctx context.Context) {
 
 // headRule: a class whose label ends in another class's label ("enterprise plan", "plan") is under it.
 func (d *Discovery) headRule(get func(string) *counter[string]) {
-	keys := sortedKeys(d.cl)
+	keys := basic.SortedKeys(d.cl)
 	for _, a := range keys {
-		ta := pySplit(textutil.NormLabel(d.cl[a].label))
+		ta := strings.Fields(textutil.NormLabel(d.cl[a].label))
 		for _, b := range keys {
-			tb := pySplit(textutil.NormLabel(d.cl[b].label))
+			tb := strings.Fields(textutil.NormLabel(d.cl[b].label))
 			if a != b && len(ta) > len(tb) && len(tb) > 0 && suffix(ta, tb) {
 				get(a).add(b, 0.75)
 			}
@@ -349,7 +352,7 @@ func (d *Discovery) headRule(get func(string) *counter[string]) {
 
 // coverRule: a type word spanning several mostly disjoint types is their parent.
 func (d *Discovery) coverRule(get func(string) *counter[string]) {
-	keys := sortedKeys(d.cl)
+	keys := basic.SortedKeys(d.cl)
 	for _, t := range keys {
 		it := d.cl[t].inst
 		if len(it) < 2 {
@@ -395,7 +398,7 @@ func (d *Discovery) pickParents(ctx context.Context, get func(string) *counter[s
 		}
 		return false
 	}
-	order := sortedKeys(d.cl)
+	order := basic.SortedKeys(d.cl)
 	sort.SliceStable(order, func(i, j int) bool { return len(d.cl[order[i]].inst) > len(d.cl[order[j]].inst) })
 	for _, child := range order {
 		c := d.cl[child]
@@ -434,7 +437,7 @@ func (d *Discovery) pickParents(ctx context.Context, get func(string) *counter[s
 // anc lists a cluster's ancestors.
 func (d *Discovery) anc(c string) []string {
 	var out []string
-	for cur := d.parent[c]; cur != "" && !contains(out, cur); cur = d.parent[cur] {
+	for cur := d.parent[c]; cur != "" && !slices.Contains(out, cur); cur = d.parent[cur] {
 		out = append(out, cur)
 	}
 	return out
@@ -490,7 +493,7 @@ func (d *Discovery) lca(counts *counter[string]) string {
 	for _, c := range chains[0] {
 		all := true
 		for _, ch := range chains[1:] {
-			all = all && contains(ch, c)
+			all = all && slices.Contains(ch, c)
 		}
 		if all {
 			return c
@@ -502,5 +505,5 @@ func (d *Discovery) lca(counts *counter[string]) string {
 
 // under tells whether two clusters sit on one branch.
 func (d *Discovery) under(a, b string) bool {
-	return a != "" && b != "" && (a == b || contains(d.anc(a), b) || contains(d.anc(b), a))
+	return a != "" && b != "" && (a == b || slices.Contains(d.anc(a), b) || slices.Contains(d.anc(b), a))
 }

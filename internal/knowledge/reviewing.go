@@ -11,7 +11,9 @@ import (
 	"slices"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
 
 // kindSuperseder is the optional part of the review port that supersedes only the open items of one kind.
@@ -200,7 +202,7 @@ func (k *Knowledge) revalidateOne(ctx context.Context, o Ontology, cls map[strin
 	if !ok {
 		return nil
 	}
-	feats := copyMap(store.Map(a, "features"))
+	feats := store.MapCopy(a, "features")
 	status := store.Str(a, "status")
 	v, upd := schemaViolations(o, cls, p, a)
 	if len(v) == 0 && renormalised(a, upd) {
@@ -262,7 +264,7 @@ func schemaViolations(o Ontology, cls map[string]string, p Property, a store.Row
 		v = append(v, fmt.Sprintf("datatype: expected %s, got %s", p.Range, dtype))
 	}
 	if p.Range == "enum" && len(p.EnumValues) > 0 && !slices.Contains(p.EnumValues, vn) {
-		v = append(v, fmt.Sprintf("enum: '%s' not in %s", vn, pyList(p.EnumValues)))
+		v = append(v, fmt.Sprintf("enum: '%s' not in %s", vn, loose.QuoteList(p.EnumValues)))
 	}
 	upd["value_norm"] = vn
 	return v, upd
@@ -379,7 +381,7 @@ func (k *Knowledge) Stamp(ctx context.Context) (string, error) {
 	return fmt.Sprintf("%d.%d.%v", na, ne, agg[0]), nil
 }
 
-// SeqRatio is difflib.SequenceMatcher(None, a, b).ratio().
+// SeqRatio is how alike two texts are spelled.
 func SeqRatio(a, b string) float64 {
-	return seqRatio(a, b)
+	return textutil.Similarity(a, b)
 }

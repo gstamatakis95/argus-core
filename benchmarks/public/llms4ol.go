@@ -39,7 +39,7 @@ func isDev(p Pair) bool {
 func LoadLLMs4OL(ctx context.Context, ont, folder, split string) ([]string, map[Pair]bool, error) {
 	var pairs []struct{ Parent, Child string }
 	url := fmt.Sprintf("%s/%s/train/%s_train_pairs.json", llms4olBase, folder, ont)
-	if err := fetchJSON(ctx, "llms4ol/"+ont+"_train_pairs.json", url, false, &pairs); err != nil {
+	if err := fetchJSON(ctx, "llms4ol/"+ont+"_train_pairs.json", url, &pairs); err != nil {
 		return nil, nil, err
 	}
 	types := map[string]bool{}

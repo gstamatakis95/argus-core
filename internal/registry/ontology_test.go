@@ -1,4 +1,4 @@
-// The structure helpers and the TBox checks against values recorded from the Python port, and the ported unit
+// The structure helpers and the TBox checks against values recorded from the first version, and the ported unit
 // tests of tests/test_core.py that need no database.
 
 package registry
@@ -36,7 +36,7 @@ func onto(t *testing.T) *Ontology {
 	return o
 }
 
-// stripLocks renders to_dict without seq and locked, as the Python test compares states.
+// stripLocks renders to_dict without seq and locked, as the first version's test compares states.
 func stripLocks(t *testing.T, o *Ontology) string {
 	t.Helper()
 	d := roundJSON(t, o.ToDict()).(map[string]any)
@@ -133,8 +133,8 @@ type hierarchyGolden struct {
 	FindProperty map[string]*string  `json:"find_property"`
 }
 
-// TestHierarchyMatchesPython compares ancestors, children, descendants, depth, lca, is_a and find_*.
-func TestHierarchyMatchesPython(t *testing.T) {
+// TestHierarchyMatchesTheRecording compares ancestors, children, descendants, depth, lca, is_a and find_*.
+func TestHierarchyMatchesTheRecording(t *testing.T) {
 	var want hierarchyGolden
 	golden(t, "hierarchy.json", &want)
 	o := exportOntology(t)
@@ -195,8 +195,8 @@ func sameElement[E interface{ *ClassDef | *PropertyDef }](got E, want *string) b
 	return false
 }
 
-// TestCheckTBoxMatchesPython runs check_tbox over a broken ontology.
-func TestCheckTBoxMatchesPython(t *testing.T) {
+// TestCheckTBoxMatchesTheRecording runs check_tbox over a broken ontology.
+func TestCheckTBoxMatchesTheRecording(t *testing.T) {
 	var want struct {
 		Ontology   json.RawMessage `json:"ontology"`
 		Violations []Violation     `json:"violations"`

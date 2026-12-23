@@ -1,6 +1,5 @@
-// Package textutil normalises labels and names, makes ids, and holds the pinned hashing embedder that
-// canonicalisation and the evaluations use. For English, every function gives the same output as the Python
-// module it ports.
+// Package textutil normalises labels and names, makes ids, and holds the pinned hashing embedder that canonicalisation
+// and the evaluations use.
 package textutil
 
 import (
@@ -23,30 +22,8 @@ var irregular = map[string]string{"people": "person", "children": "child", "men"
 	"data": "data", "status": "status", "series": "series", "analysis": "analysis", "sms": "sms", "sla": "sla",
 	"has": "has", "is": "is", "was": "was", "its": "its", "this": "this", "does": "does", "uses": "use", "use": "use"}
 
-var (
-	idMu  sync.Mutex
-	idRNG *MT19937
-)
-
-// SeedIDs draws ids from a generator seeded with seed, as Python's random.Random(seed) would, so evaluations that
-// break ties by id give the same numbers in both ports. A negative seed goes back to random ids.
-func SeedIDs(seed int64) {
-	idMu.Lock()
-	defer idMu.Unlock()
-	if seed < 0 {
-		idRNG = nil
-		return
-	}
-	idRNG = NewMT19937(uint64(seed))
-}
-
 // NewID makes an id with a prefix: prefix_ and 16 hex digits.
 func NewID(prefix string) string {
-	idMu.Lock()
-	defer idMu.Unlock()
-	if idRNG != nil {
-		return fmt.Sprintf("%s_%016x", prefix, idRNG.Bits64())
-	}
 	var b [8]byte
 	_, _ = rand.Read(b[:])
 	return prefix + "_" + hex.EncodeToString(b[:])
@@ -77,7 +54,7 @@ func NewIDIn(ctx context.Context, prefix string) string {
 	return fmt.Sprintf("%s_%016x", prefix, d.rng.Bits64())
 }
 
-// Singular returns the singular of an English word, by the same few rules as the Python port.
+// Singular returns the singular of an English word, by a few rules.
 func Singular(w string) string {
 	if v, ok := irregular[w]; ok {
 		return v

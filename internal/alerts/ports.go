@@ -6,6 +6,7 @@ package alerts
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -156,9 +157,7 @@ func (m *MemTeam) Owners(context.Context) (map[string]string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := map[string]string{}
-	for k, v := range m.owners {
-		out[k] = v
-	}
+	maps.Copy(out, m.owners)
 	return out, nil
 }
 
@@ -178,9 +177,9 @@ func (m *MemTeam) Notifications(member string) []Notification {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var out []Notification
-	for i := len(m.notes) - 1; i >= 0; i-- {
-		if m.notes[i].Member == member {
-			out = append(out, m.notes[i])
+	for _, v := range slices.Backward(m.notes) {
+		if v.Member == member {
+			out = append(out, v)
 		}
 	}
 	return out

@@ -9,6 +9,8 @@ package review
 import (
 	"math"
 	"sort"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 )
 
 // Weights mix the three parts of the review score (they sum to one) and shape them.
@@ -108,8 +110,9 @@ func Acquisition(model *Learner, rows []FactRow, w Weights, greedy int) []Scored
 	for rank, i := range g.final() {
 		out = append(out, Scored{ID: rows[i].ID, Rank: rank, Score: int(math.RoundToEven(100 * g.shown[i])), P: p[i],
 			SD: math.Sqrt(math.Max(0, v[i])), Teaches: teaches[i], Spot: g.spots[i],
-			Parts: map[string]float64{"fix": pyRound(fix[i], 3), "learn": pyRound(learn[i], 3),
-				"risk": pyRound(risk[i], 3), "wrong": pyRound(1-p[i], 3), "impact": pyRound(rows[i].Impact, 3)}})
+			Parts: map[string]float64{"fix": basic.Round(fix[i], 3), "learn": basic.Round(learn[i], 3),
+				"risk": basic.Round(risk[i], 3), "wrong": basic.Round(1-p[i], 3),
+				"impact": basic.Round(rows[i].Impact, 3)}})
 	}
 	return out
 }

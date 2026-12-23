@@ -7,6 +7,7 @@ package extraction
 import (
 	"context"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -57,7 +58,8 @@ func (v OntoView) Class(id string) (knowledge.Class, bool) {
 	if !ok {
 		return knowledge.Class{}, false
 	}
-	return knowledge.Class{ID: c.ID, Label: c.Label, Parent: str(c.Parent), Key: str(c.Key), Status: c.Status}, true
+	return knowledge.Class{ID: c.ID, Label: c.Label, Parent: basic.Deref(c.Parent), Key: basic.Deref(c.Key),
+		Status: c.Status}, true
 }
 
 // Property returns a property by id.
@@ -111,12 +113,4 @@ func (v OntoView) Version() string {
 func propOf(p *registry.PropertyDef) knowledge.Property {
 	return knowledge.Property{ID: p.ID, Label: p.Label, Kind: p.Kind, Domain: p.Domain, Range: p.Range,
 		Cardinality: p.Cardinality, Aliases: p.Aliases, EnumValues: p.EnumValues, Status: p.Status}
-}
-
-// str dereferences an optional string.
-func str(p *string) string {
-	if p == nil {
-		return ""
-	}
-	return *p
 }

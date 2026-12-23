@@ -1,6 +1,5 @@
-// What alignment adds to the exports (the port of align/rdf.py): mapping axioms in OWL, an SSSOM mapping table,
-// a JSON-LD context, and the instance graph restated in standard terms. Extras plugs them into the registry's
-// export.
+// What alignment adds to the exports: mapping axioms in OWL, an SSSOM mapping table, a JSON-LD context, and the
+// instance graph restated in standard terms. Extras plugs them into the registry's export.
 
 package align
 
@@ -9,15 +8,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"unicode"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/registry"
-	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 )
 
 // SEMAPV is the namespace of the mapping justifications SSSOM uses.
@@ -45,8 +46,8 @@ func BindVocabularies(g *rdf.Graph, reg *Registry, rows []Mapping) {
 	g.Bind("align", registry.ALIGN)
 }
 
-// pyFloat writes a float as Python's str does.
-func pyFloat(x float64) string {
+// decimal writes a number with at least one decimal.
+func decimal(x float64) string {
 	s := strconv.FormatFloat(x, 'f', -1, 64)
 	if !strings.ContainsAny(s, ".eE") {
 		s += ".0"
@@ -80,10 +81,10 @@ func AddMappings(g *rdf.Graph, o *registry.Ontology, reg *Registry, rows []Mappi
 		g.Add(ax, rdf.I(rdf.OWL+"annotatedProperty"), pred)
 		g.Add(ax, rdf.I(rdf.OWL+"annotatedTarget"), t)
 		g.Add(ax, al("status"), rdf.L(r.Status))
-		g.Add(ax, al("confidence"), rdf.Typed(pyFloat(pyRound(r.Confidence, 3)), rdf.XSD+"decimal"))
+		g.Add(ax, al("confidence"), rdf.Typed(decimal(basic.Round(r.Confidence, 3)), rdf.XSD+"decimal"))
 		if r.DecidedBy != nil && *r.DecidedBy != "" {
 			g.Add(ax, al("decidedBy"), rdf.L(*r.DecidedBy))
-			g.Add(ax, al("decidedAt"), rdf.DateTime(deref(r.DecidedAt)))
+			g.Add(ax, al("decidedAt"), rdf.DateTime(basic.Deref(r.DecidedAt)))
 		}
 		for _, w := range r.Why {
 			g.Add(ax, al("evidence"), rdf.L(w))
@@ -113,7 +114,7 @@ func addAccepted(g *rdf.Graph, reg *Registry, r Mapping, s, t, pred rdf.Term) {
 	}
 }
 
-// tsvField quotes a field as Python's csv writer does with a tab delimiter.
+// tsvField quotes a field that holds a tab, a quote or a line break.
 func tsvField(s string) string {
 	if strings.ContainsAny(s, "\t\"\n\r") {
 		return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
@@ -161,9 +162,9 @@ func sssomRow(o *registry.Ontology, r Mapping) []string {
 	if r.Note != nil && *r.Note != "" {
 		comment += "; " + *r.Note
 	}
-	at := deref(r.DecidedAt)
+	at := basic.Deref(r.DecidedAt)
 	return []string{ontCURIE(r.ElementID), labelOf(o, r.ElementID), subjectType(o, r), "skos:" + r.Relation, r.Term,
-		r.Label, just, strconv.FormatFloat(r.Confidence, 'f', 2, 64), deref(r.DecidedBy), at[:min(10, len(at))],
+		r.Label, just, strconv.FormatFloat(r.Confidence, 'f', 2, 64), basic.Deref(r.DecidedBy), at[:min(10, len(at))],
 		comment}
 }
 
@@ -248,7 +249,7 @@ func (o jsonObj) MarshalJSON() ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// marshal writes JSON without HTML escapes, as Python's json does.
+// marshal writes JSON without HTML escapes.
 func marshal(v any) ([]byte, error) {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
@@ -272,7 +273,7 @@ func (o jsonObj) has(k string) bool {
 // contextKey names an element in a JSON-LD context: UpperCamel for classes, lowerCamel for properties.
 func contextKey(label string, isClass bool) string {
 	var b strings.Builder
-	for _, w := range strings.Fields(strings.ReplaceAll(label, "-", " ")) {
+	for w := range strings.FieldsSeq(strings.ReplaceAll(label, "-", " ")) {
 		r := []rune(w)
 		b.WriteString(strings.ToUpper(string(r[:1])) + string(r[1:]))
 	}
@@ -376,7 +377,7 @@ func Restate(kb *rdf.Graph, reg *Registry, rows []Mapping) *rdf.Graph {
 	BindVocabularies(g, reg, rows)
 	cls, prop := map[rdf.Term][]rdf.Term{}, map[rdf.Term][]rdf.Term{}
 	for _, r := range rows {
-		if r.Status != "accepted" || !contains([]string{"exactMatch", "closeMatch", "broadMatch"}, r.Relation) {
+		if r.Status != "accepted" || !slices.Contains([]string{"exactMatch", "closeMatch", "broadMatch"}, r.Relation) {
 			continue
 		}
 		m := prop
@@ -466,26 +467,25 @@ func (e *Extras) AddMappings(ctx context.Context, g *rdf.Graph, o *registry.Onto
 
 // ExportData writes the sssom and jsonld-context formats, the instance formats go to Next.
 func (e *Extras) ExportData(ctx context.Context, o *registry.Ontology, format, mappings string,
-	review bool) (string, string, error) {
+	review bool) (string, error) {
 	switch format {
 	case "sssom", "jsonld-context":
 	default:
 		if e.Next == nil {
-			return "", "", fmt.Errorf("format %s needs the knowledge domain", format)
+			return "", registry.ErrFormat{Format: format, Needs: "the knowledge domain"}
 		}
 		return e.Next.ExportData(ctx, o, format, mappings, review)
 	}
 	rows, err := e.rows(ctx, o, mappings)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	reg, err := Vocabularies()
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	if format == "sssom" {
-		return SSSOM(o, reg, rows, rdf.ONT, store.Now()[:10]), "text/tab-separated-values", nil
+		return SSSOM(o, reg, rows, rdf.ONT, store.Now()[:10]), nil
 	}
-	s, err := JSONLDContext(o, rows, rdf.ONT)
-	return s, "application/ld+json", err
+	return JSONLDContext(o, rows, rdf.ONT)
 }

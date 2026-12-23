@@ -4,12 +4,13 @@
 package parse
 
 import (
+	"cmp"
 	"strings"
 )
 
 var (
-	headRe = pyre(`^(#{1,6})\s+(.*\S)\s*$`)
-	ruleRe = pyre(`^\|[\s|:-]+\|?$`)
+	headRe = unicodeRE(`^(#{1,6})\s+(.*\S)\s*$`)
+	ruleRe = unicodeRE(`^\|[\s|:-]+\|?$`)
 )
 
 // pageBuilder lays out a page: the body, its segments and the heading path that names the current section.
@@ -46,7 +47,7 @@ func (p *pageBuilder) headingPath() string {
 	for i, h := range p.path {
 		parts[i] = h.text
 	}
-	return firstOf(strings.Join(parts, " > "), p.title)
+	return cmp.Or(strings.Join(parts, " > "), p.title)
 }
 
 // push opens a heading at a level, closing the deeper or equal ones.
@@ -152,12 +153,12 @@ func pageFromLines(l *limits, lines []string, ref, title string, meta map[string
 	p.closeSection()
 	if title == "" {
 		for _, s := range p.segs {
-			if h := strings.Split(s.Heading, " > ")[0]; s.Kind == "section" && h != "" {
+			if h, _, _ := strings.Cut(s.Heading, " > "); s.Kind == "section" && h != "" {
 				title = h
 				break
 			}
 		}
-		title = firstOf(title, ref)
+		title = cmp.Or(title, ref)
 	}
 	if meta == nil {
 		meta = map[string]any{}

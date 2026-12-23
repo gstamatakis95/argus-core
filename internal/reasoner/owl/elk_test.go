@@ -19,8 +19,8 @@ import (
 	"time"
 
 	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-core/internal/reasoner/engine"
-	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 )
 
 // asked is the start of the names of the classes that stand for a question.

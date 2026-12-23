@@ -1,23 +1,23 @@
-// Read models of the knowledge graph (the port of the parts of Python's explore that search and ask use): a fact
-// joined with its entities, property, review tag and evidence. The fact and entity lists with their filters. Every
-// read goes through the knowledge store, so a context that looks at a past point reads that point.
+// Read models of the knowledge graph: a fact joined with its entities, property, review tag and evidence. The fact and
+// entity lists with their filters. Every read goes through the knowledge store, so a context that looks at a past point
+// reads that point.
 
 package search
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/docs"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 )
-
-// LiveFactStates are the statuses of facts in the live view.
-var LiveFactStates = []string{"committed", "pending"}
 
 // Explorer reads joined views of the graph.
 type Explorer struct {
@@ -127,7 +127,7 @@ func (c *Ctx) Fact(a store.Row, evidence []map[string]any) map[string]any {
 	out := map[string]any{"id": store.Str(a, "id"), "subject": refOrNil(c.EntRef(s)), "object": refOrNil(c.EntRef(ob)),
 		"property": prop, "value": value, "value_norm": a["value_norm"], "assertion_status": a["assertion_status"],
 		"confidence": a["confidence"], "state": a["status"], "review": TagOf(a, c.Tags),
-		"flagged": truthy(f["flagged"]), "violations": violations, "support": f["support"],
+		"flagged": loose.Present(f["flagged"]), "violations": violations, "support": f["support"],
 		"locked": store.Bool(a, "locked"), "origin": a["origin"], "speaker": a["speaker"],
 		"suggested_by": f["suggested_by"],
 		"valid_from":   a["valid_from"], "valid_to": a["valid_to"], "created_at": a["created_at"]}
@@ -146,25 +146,6 @@ func refOrNil(m map[string]any) any {
 	return m
 }
 
-// truthy is Python's truth of a JSON value.
-func truthy(v any) bool {
-	switch x := v.(type) {
-	case nil:
-		return false
-	case bool:
-		return x
-	case string:
-		return x != ""
-	case float64:
-		return x != 0
-	case []any:
-		return len(x) > 0
-	case map[string]any:
-		return len(x) > 0
-	}
-	return true
-}
-
 // Evidence reads the evidence of facts in text order, each with its document's title.
 func (x *Explorer) Evidence(ctx context.Context, ids []string) (map[string][]map[string]any, error) {
 	out := map[string][]map[string]any{}
@@ -180,7 +161,7 @@ func (x *Explorer) Evidence(ctx context.Context, ids []string) (map[string][]map
 	for _, ev := range rows {
 		cited[store.Str(ev, "doc_id")] = true
 	}
-	sources, err := titles(ctx, x.Docs, keys(cited))
+	sources, err := titles(ctx, x.Docs, basic.SortedKeys(cited))
 	if err != nil {
 		return nil, err
 	}
@@ -204,17 +185,16 @@ func (x *Explorer) Evidence(ctx context.Context, ids []string) (map[string][]map
 	return out, nil
 }
 
-// evidenceBefore orders evidence by its place in the text, then by when its document arrived (the order the
-// Python store keeps rows that start at the same place).
+// evidenceBefore orders evidence by its place in the text, then by when its document arrived.
 func evidenceBefore(a, b map[string]any, sources map[string]documents.Document) bool {
 	if sa, sb := intOf(a["start"]), intOf(b["start"]); sa != sb {
 		return sa < sb
 	}
-	da, db := sources[str(a["doc_id"])], sources[str(b["doc_id"])]
+	da, db := sources[loose.String(a["doc_id"])], sources[loose.String(b["doc_id"])]
 	if da.CreatedAt != db.CreatedAt {
 		return da.CreatedAt < db.CreatedAt
 	}
-	return str(a["id"]) < str(b["id"])
+	return loose.String(a["id"]) < loose.String(b["id"])
 }
 
 // intOf reads a number as an int.
@@ -262,7 +242,9 @@ func (x *Explorer) Facts(ctx context.Context, q FactQuery) ([]map[string]any, in
 		return nil, 0, err
 	}
 	out := x.filterFacts(c, rows, q)
-	sort.SliceStable(out, func(i, j int) bool { return str(out[i]["created_at"]) > str(out[j]["created_at"]) })
+	slices.SortStableFunc(out, func(a, b map[string]any) int {
+		return strings.Compare(loose.String(b["created_at"]), loose.String(a["created_at"]))
+	})
 	total := len(out)
 	if q.Limit > 0 && len(out) > q.Limit {
 		out = out[:q.Limit]
@@ -293,7 +275,7 @@ func (x *Explorer) filterFacts(c *Ctx, rows []store.Row, q FactQuery) []map[stri
 		if ql != "" && !strings.Contains(factHay(f), ql) {
 			continue
 		}
-		if len(want) > 0 && !want[str(f["review"])] {
+		if len(want) > 0 && !want[loose.String(f["review"])] {
 			continue
 		}
 		out = append(out, f)
@@ -304,7 +286,7 @@ func (x *Explorer) filterFacts(c *Ctx, rows []store.Row, q FactQuery) []map[stri
 // factStates are the review tags and the fact statuses a query keeps (nil: every status).
 func factStates(q FactQuery) (map[string]bool, map[string]bool) {
 	want := map[string]bool{}
-	for _, r := range strings.Split(strings.ToUpper(q.Review), ",") {
+	for r := range strings.SplitSeq(strings.ToUpper(q.Review), ",") {
 		if r != "" {
 			want[r] = true
 		}
@@ -324,7 +306,7 @@ func factStates(q FactQuery) (map[string]bool, map[string]bool) {
 // endIn tells whether an end of a fact view is of one of the classes.
 func endIn(end any, classes map[string]bool) bool {
 	m, ok := end.(map[string]any)
-	return ok && classes[str(m["class_id"])]
+	return ok && classes[loose.String(m["class_id"])]
 }
 
 // factHay is the lowercased text a fact view is matched against.
@@ -332,7 +314,7 @@ func factHay(f map[string]any) string {
 	var parts []string
 	for _, v := range []any{nameOf(f["subject"]), f["property"].(map[string]any)["label"], nameOf(f["object"]),
 		f["value"]} {
-		if s := PyStr(v); s != "" && v != nil {
+		if s := Text(v); s != "" && v != nil {
 			parts = append(parts, s)
 		}
 	}
@@ -351,14 +333,14 @@ func nameOf(v any) any {
 func (x *Explorer) attach(ctx context.Context, fs []map[string]any) error {
 	ids := make([]string, len(fs))
 	for i, f := range fs {
-		ids[i] = str(f["id"])
+		ids[i] = loose.String(f["id"])
 	}
 	ev, err := x.Evidence(ctx, ids)
 	if err != nil {
 		return err
 	}
 	for _, f := range fs {
-		e := ev[str(f["id"])]
+		e := ev[loose.String(f["id"])]
 		if e == nil {
 			e = []map[string]any{}
 		}
@@ -418,7 +400,7 @@ func (x *Explorer) Entities(ctx context.Context, classID string, limit int) ([]m
 		out = append(out, m)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
-		return strings.ToLower(str(out[i]["name"])) < strings.ToLower(str(out[j]["name"]))
+		return strings.ToLower(loose.String(out[i]["name"])) < strings.ToLower(loose.String(out[j]["name"]))
 	})
 	total := len(out)
 	if limit > 0 && len(out) > limit {

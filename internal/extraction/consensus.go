@@ -1,6 +1,6 @@
-// Consensus over independent readings of one corpus (the port of consensus.py). A model backend answers the open
-// extraction differently every time it is sampled, so one reading consolidated into a schema is one draw from a
-// distribution of schemas. Discovery with such a backend makes K complete readings and merges them:
+// Consensus over independent readings of one corpus. A model backend answers the open extraction differently every time
+// it is sampled, so one reading consolidated into a schema is one draw from a distribution of schemas. Discovery with
+// such a backend makes K complete readings and merges them:
 //
 //  1. align the classes of different readings by label, type words and shared instances. The properties by the
 //     (subject, object) pairs and values they were observed on, in either direction,
@@ -20,6 +20,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
@@ -91,7 +92,7 @@ type clCand struct {
 func classGroups(views []*Discovery) [][]vitem {
 	var items []vitem
 	for v, d := range views {
-		for _, k := range sortedKeys(d.cl) {
+		for _, k := range basic.SortedKeys(d.cl) {
 			items = append(items, vitem{v, k})
 		}
 	}
@@ -285,7 +286,7 @@ func (m *merger) kindOfParent(ms []vitem) bool {
 		}
 		found := false
 		for _, it := range m.groups[pg] {
-			if it.v == u && heads.inter(setOf(m.views[it.v].cl[it.k].members)) > 0 {
+			if it.v == u && heads.inter(basic.SetOf(m.views[it.v].cl[it.k].members)) > 0 {
 				found = true
 			}
 		}
@@ -294,15 +295,6 @@ func (m *merger) kindOfParent(ms []vitem) bool {
 		}
 	}
 	return true
-}
-
-// setOf makes a set of strings.
-func setOf(xs []string) strset {
-	out := strset{}
-	for _, x := range xs {
-		out[x] = true
-	}
-	return out
 }
 
 // instTotal is the number of instances the members of a group saw.
@@ -340,7 +332,7 @@ func (m *merger) keepClass(gi int, taken strset) {
 	bound := ""
 	for _, c := range cs {
 		heads.add(textutil.NormLabel(c.label), 1)
-		ws := setOf(c.members)
+		ws := basic.SetOf(c.members)
 		ws[textutil.NormLabel(c.label)] = true
 		for w := range ws {
 			present.add(w, 1)
@@ -417,7 +409,7 @@ func mergedCluster(cs []*cluster, word, bound string) *cluster {
 				aliases[a] = true
 			}
 		}
-		members.union(setOf(c.members))
+		members.union(basic.SetOf(c.members))
 		out.inst.union(c.inst)
 		out.docs.union(c.docs)
 		if out.definition == "" && c.definition != "" {
@@ -429,7 +421,7 @@ func mergedCluster(cs []*cluster, word, bound string) *cluster {
 	}
 	out.members, out.aliases = members.sorted(), aliases.sorted()
 	if n > 0 {
-		out.parentConf, out.hasParentConf = pyRound(sum/float64(n), 3), true
+		out.parentConf, out.hasParentConf = basic.Round(sum/float64(n), 3), true
 	}
 	return out
 }
@@ -578,18 +570,18 @@ func (m *merger) cycle(child, par string) bool {
 // foldGeneric folds a generic class into the parent of the role classes that account for nearly all its
 // instances in other readings ("person" beside "policyholder" and "agent"): it is another name for that parent.
 func (m *merger) foldGeneric() {
-	for _, w := range sortedKeys(m.cl) {
+	for _, w := range basic.SortedKeys(m.cl) {
 		c, ok := m.cl[w]
 		if !ok || c.bound != "" || len(c.inst) == 0 {
 			continue
 		}
 		byParent := map[string][]string{}
-		for _, h := range sortedKeys(m.cl) {
+		for _, h := range basic.SortedKeys(m.cl) {
 			if p := m.parent[h]; h != w && p != "" && p != w && m.cl[h].inst.inter(c.inst) >= 2 {
 				byParent[p] = append(byParent[p], h)
 			}
 		}
-		for _, par := range sortedKeys(byParent) {
+		for _, par := range basic.SortedKeys(byParent) {
 			if m.fold(w, par, byParent[par]) {
 				break
 			}
@@ -610,13 +602,13 @@ func (m *merger) fold(w, par string, kids []string) bool {
 	}
 	delete(m.cl, w)
 	m.clOrder = slices.DeleteFunc(m.clOrder, func(k string) bool { return k == w })
-	al := setOf(tgt.aliases)
+	al := strset(basic.SetOf(tgt.aliases))
 	al[c.label] = true
-	al.union(setOf(c.aliases))
+	al.union(basic.SetOf(c.aliases))
 	delete(al, tgt.label)
 	tgt.aliases = al.sorted()
-	mem := setOf(tgt.members)
-	mem.union(setOf(c.members))
+	mem := strset(basic.SetOf(tgt.members))
+	mem.union(basic.SetOf(c.members))
 	tgt.members = mem.sorted()
 	tgt.inst.union(c.inst)
 	tgt.docs.union(c.docs)

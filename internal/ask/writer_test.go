@@ -123,7 +123,7 @@ func TestRefusals(t *testing.T) {
 	}
 }
 
-// TestAgentToolsMatchTheirSnapshot checks the tools against the Python contract and calls each one.
+// TestAgentToolsMatchTheirSnapshot checks the tools against the first version's contract and calls each one.
 func TestAgentToolsMatchTheirSnapshot(t *testing.T) {
 	_, file, _, _ := runtime.Caller(0)
 	b, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "contracts", "agent-tools.json"))

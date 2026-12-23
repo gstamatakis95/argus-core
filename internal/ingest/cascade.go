@@ -10,8 +10,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 )
@@ -111,7 +111,7 @@ func purgeOne(kind string, data map[string]any) (map[string]any, []string) {
 	var shas []string
 	for k, val := range data {
 		red[k] = val
-		if purgedKeys[k] && parse.Truthy(val) {
+		if purgedKeys[k] && loose.Present(val) {
 			red[k] = "[purged]"
 		}
 		if sha, ok := val.(string); ok && sha != "" && strings.HasSuffix(k, "_sha") {

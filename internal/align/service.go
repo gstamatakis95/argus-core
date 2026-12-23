@@ -1,5 +1,5 @@
-// The Aligner: mappings from the learned ontology to standard vocabularies, suggested by the matcher and decided
-// by people (the port of align/service.py).
+// The Aligner: mappings from the learned ontology to standard vocabularies, suggested by the matcher and decided by
+// people.
 //
 // One row of alignments is one candidate: (learned element, standard term) with a relation, a confidence and the
 // evidence behind it. For each element and vocabulary (a slot) the rows are ranked. A person can accept one,
@@ -15,9 +15,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"sort"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -114,7 +117,7 @@ type KeyError struct {
 
 // Error is the message the API gives.
 func (e *KeyError) Error() string {
-	return "not found: " + pyRepr(e.Key)
+	return "not found: " + loose.Quote(e.Key)
 }
 
 // ValueError is a request the domain refuses, the API answers 400 with its message.
@@ -125,19 +128,6 @@ type ValueError struct {
 // Error is the message.
 func (e *ValueError) Error() string {
 	return e.Msg
-}
-
-// pyRepr writes a string as Python's repr does.
-func pyRepr(s string) string {
-	q := "'"
-	if strings.Contains(s, "'") && !strings.Contains(s, `"`) {
-		q = `"`
-	}
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	if q == "'" {
-		s = strings.ReplaceAll(s, "'", `\'`)
-	}
-	return q + s + q
 }
 
 // For returns the aligner bound to another scope.
@@ -180,7 +170,7 @@ func (a *Aligner) decidedTerms(ctx context.Context) (map[[2]string]map[string]bo
 func suggestionRow(eid, kind, vid string, c *Candidate) store.Row {
 	sig := map[string]any{}
 	for _, k := range c.Signals.Keys {
-		sig[k] = pyRound(c.Signals.Vals[k], 3)
+		sig[k] = basic.Round(c.Signals.Vals[k], 3)
 	}
 	why := []any{}
 	for _, w := range c.Why {
@@ -188,7 +178,7 @@ func suggestionRow(eid, kind, vid string, c *Candidate) store.Row {
 	}
 	sig["why"] = why
 	return store.Row{"element_id": eid, "element_kind": kind, "vocab": vid, "term": c.Term.ID,
-		"relation": c.Relation, "confidence": pyRound(c.Confidence, 4), "signals": sig, "status": "suggested",
+		"relation": c.Relation, "confidence": basic.Round(c.Confidence, 4), "signals": sig, "status": "suggested",
 		"origin": "agent"}
 }
 
@@ -359,9 +349,7 @@ func slotTerm(reg *Registry, r store.Row) *SlotTerm {
 		return nil
 	}
 	sig := map[string]any{}
-	for k, v := range store.Map(r, "signals") {
-		sig[k] = v
-	}
+	maps.Copy(sig, store.Map(r, "signals"))
 	why := []string{}
 	if w, ok := sig["why"].([]any); ok {
 		for _, x := range w {
@@ -544,7 +532,7 @@ func elementView(o *registry.Ontology, el registry.Element, tags map[string]regi
 		return ClassView{ElementView: ElementView{ID: c.ID, Kind: "class", Label: c.Label,
 			Definition: definitionOf(c.Definition), Aliases: aliasesOf(c.Aliases), Locked: c.Locked,
 			Review: registry.TagOf(c.ID, c.Origin, c.Status, tags), Slots: slots, Unmatched: !known[c.ID]},
-			Parent: refOf(o, deref(c.Parent)), Depth: o.Depth(c.ID)}
+			Parent: refOf(o, basic.Deref(c.Parent)), Depth: o.Depth(c.ID)}
 	}
 	p := el.(*registry.PropertyDef)
 	rng := &Ref{Label: p.Range}
@@ -589,7 +577,7 @@ func (a *Aligner) View(ctx context.Context) (*View, error) {
 	}
 	known := map[string]bool{}
 	if st != nil {
-		known = setOf(st.Elements)
+		known = basic.SetOf(st.Elements)
 		st.Elements = nil
 	}
 	v := &View{Elements: []any{}, Counts: map[string]map[string]int{}, State: st, SuggestAt: SuggestAt}
@@ -635,7 +623,7 @@ func (a *Aligner) Mappings(ctx context.Context, statuses ...string) ([]Mapping, 
 	if err != nil {
 		return nil, err
 	}
-	want := setOf(statuses)
+	want := basic.SetOf(statuses)
 	out := []Mapping{}
 	for _, el := range elements(o) {
 		kind, _, id := elementInfo(el)

@@ -10,7 +10,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
-// UploadView is one upload as the workbench shows it. A missing value is nil, as Python's None.
+// UploadView is one upload as the workbench shows it. A missing value is nil.
 type UploadView struct {
 	ID         string  `json:"id"`
 	Name       *string `json:"name"`

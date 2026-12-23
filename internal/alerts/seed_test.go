@@ -43,7 +43,7 @@ var sentences = []struct {
 // Read writes the statements of a call.
 func (p fakePipeline) Read(_ context.Context, c DemoCall) error {
 	var ss []stmt
-	for _, s := range strings.Split(strings.TrimSuffix(c.Text, "."), ". ") {
+	for s := range strings.SplitSeq(strings.TrimSuffix(c.Text, "."), ". ") {
 		for _, x := range sentences {
 			if m := x.re.FindStringSubmatch(s); m != nil {
 				ss = append(ss, x.stmt(m))

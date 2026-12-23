@@ -15,7 +15,6 @@ import (
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
 
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -116,7 +115,7 @@ func WithOverrides(ctx context.Context, raw string) (context.Context, error) {
 		return ctx, err
 	}
 	if up := o.GetUploads(); up != nil && up.MaxMb != nil {
-		up.MaxMb = proto.Int32(min(up.GetMaxMb(), settings.Effective(ctx).GetUploads().GetMaxMb()))
+		up.MaxMb = new(min(up.GetMaxMb(), settings.Effective(ctx).GetUploads().GetMaxMb()))
 	}
 	return settings.WithOverrides(ctx, o), nil
 }

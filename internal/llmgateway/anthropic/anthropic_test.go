@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
@@ -81,7 +80,7 @@ func TestSpecMapsOntoRequest(t *testing.T) {
 	p := serve(t, f)
 	req := &gatewayv1.GenerateRequest{
 		Model: &commonv1.ModelSpec{Model: "claude-haiku-5-5", Effort: "high", MaxTokens: 1234,
-			Temperature: proto.Float64(0.3), ThinkingBudgetTokens: 2048},
+			Temperature: new(0.3), ThinkingBudgetTokens: 2048},
 		System:   "You extract knowledge",
 		Messages: []*gatewayv1.Message{{Role: "user", Content: []*gatewayv1.ContentPart{adapter.TextPart("hi")}}},
 		Tools:    []*gatewayv1.Tool{{Name: "search", Description: "Search the graph", InputSchema: schema(t)}},
@@ -119,7 +118,8 @@ func checkToolAnswer(t *testing.T, resp *gatewayv1.GenerateResponse) {
 	}
 }
 
-// TestDefaultsSendOnlyWhatIsSet mirrors the Python request: no temperature, thinking or tool choice by default.
+// TestDefaultsSendOnlyWhatIsSet mirrors the first version's request: no temperature, thinking or tool choice by
+// default.
 func TestDefaultsSendOnlyWhatIsSet(t *testing.T) {
 	f := &fakeAPI{answer: toolAnswer}
 	p := serve(t, f)
@@ -139,7 +139,7 @@ func TestDefaultsSendOnlyWhatIsSet(t *testing.T) {
 }
 
 // TestStructuredOutputAndFallback checks the json_schema format, the parsed answer, and that Opus asks for the
-// server-side refusal fallback as the Python backend does.
+// server-side refusal fallback as the first version's backend does.
 func TestStructuredOutputAndFallback(t *testing.T) {
 	f := &fakeAPI{answer: `{"model":"claude-opus-5-5","content":[{"type":"text","text":"{\"verdict\":\"same\"}"}],
 		"stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":5}}`}
@@ -170,7 +170,7 @@ func TestStructuredOutputAndFallback(t *testing.T) {
 	}
 }
 
-// TestRefusalHasNoStructuredAnswer drops the structured answer of a refusal, as Python returns None.
+// TestRefusalHasNoStructuredAnswer drops the structured answer of a refusal, as the first version returns None.
 func TestRefusalHasNoStructuredAnswer(t *testing.T) {
 	f := &fakeAPI{answer: `{"model":"claude-haiku-5-5","content":[{"type":"text","text":"{}"}],
 		"stop_reason":"refusal","usage":{"input_tokens":1,"output_tokens":1}}`}
@@ -201,7 +201,7 @@ func TestTransientErrors(t *testing.T) {
 	}
 }
 
-// TestUnknownModelCostsTheMost assumes the most expensive price for an unknown model, as Python does.
+// TestUnknownModelCostsTheMost assumes the most expensive price for an unknown model, as the first version does.
 func TestUnknownModelCostsTheMost(t *testing.T) {
 	u := &gatewayv1.Usage{InputTokens: 1e6}
 	adapter.ClaudePrices.Cost("claude-future-9", u, true)
@@ -280,8 +280,7 @@ func TestStreamOverloaded(t *testing.T) {
 		"\"message\":\"Overloaded\"}}\n\n"}
 	err := serve(t, f).Stream(context.Background(), &gatewayv1.GenerateRequest{},
 		func(*gatewayv1.StreamEvent) error { return nil })
-	var tr *llmgateway.Transient
-	if !errors.As(err, &tr) {
+	if _, ok := errors.AsType[*llmgateway.Transient](err); !ok {
 		t.Fatalf("want transient, got %v", err)
 	}
 }
@@ -301,19 +300,18 @@ func TestDecide(t *testing.T) {
 		"output_config.format.schema.properties.choice.enum": []any{"yes", "no"}})
 }
 
-// TestStreamCutReportsUsage says what a stream cost that broke off: the tokens reported by then, and an estimate of the
-// text that was not counted yet.
+// TestStreamCutReportsUsage says what a stream cost that broke off: the tokens reported by then, and an estimate of
+// the text that was not counted yet.
 func TestStreamCutReportsUsage(t *testing.T) {
-	stop := strings.Index(sse, "event: message_stop")
-	last := strings.Index(sse, "event: message_delta")
+	before, _, _ := strings.Cut(sse, "event: message_stop")
+	before0, _, _ := strings.Cut(sse, "event: message_delta")
 	for name, c := range map[string]struct {
 		body string
 		out  int32
-	}{"before the final count": {sse[:last], 9}, "after it": {sse[:stop], 42}} {
+	}{"before the final count": {before0, 9}, "after it": {before, 42}} {
 		err := serve(t, &fakeAPI{answer: c.body}).Stream(context.Background(), &gatewayv1.GenerateRequest{},
 			adaptertest.NoAnswer(t))
-		var tr *llmgateway.Transient
-		if !errors.As(err, &tr) {
+		if _, ok := errors.AsType[*llmgateway.Transient](err); !ok {
 			t.Errorf("%s: want transient, got %v", name, err)
 		}
 		u := adaptertest.Used(err)

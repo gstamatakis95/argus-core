@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
 
@@ -230,9 +232,9 @@ func (m *merger) pool(pg pgroup) *pooled {
 	pl := &pooled{forms: map[pkey]*counter[string]{}, sentence: map[pkey]float64{}, total: map[pkey]float64{}}
 	for _, it := range pg.ms {
 		p := m.pr(it)
-		for _, mm := range sortedKeys(p.forms) {
+		for _, mm := range basic.SortedKeys(p.forms) {
 			fc := p.forms[mm]
-			base := strings.SplitN(mm, "#", 2)[0]
+			base, _, _ := strings.Cut(mm, "#")
 			kf := pkey{strings.SplitN(base, "@", 2)[0], p.flip[mm] != pg.flip[it]}
 			if pl.forms[kf] == nil {
 				pl.forms[kf] = newCounter[string]()
@@ -366,7 +368,7 @@ func (m *merger) property(pg pgroup, classWords strset, used map[[3]string]bool)
 	if len(ms) < m.need && boundM == nil {
 		doms := strset{}
 		for _, it := range ms {
-			doms[noneStr(m.dom[it])] = true
+			doms[keyText(m.dom[it])] = true
 		}
 		m.add("properties_dropped", map[string]any{"labels": m.labelsOf(ms), "readings": len(ms),
 			"domain": doms.sorted()})
@@ -383,8 +385,8 @@ func (m *merger) property(pg pgroup, classWords strset, used map[[3]string]bool)
 	return m.build(pg, ch, boundM)
 }
 
-// noneStr is a class key as Python's str writes it, None for none.
-func noneStr(s string) string {
+// keyText is a class key, None when there is none.
+func keyText(s string) string {
 	if s == "" {
 		return "None"
 	}
@@ -409,8 +411,8 @@ func (m *merger) vote(pg pgroup, pl *pooled, ch *chosen) {
 		if ch.fl[it] {
 			d, r = r, d
 		}
-		dv.add(noneStr(d), 1)
-		rv.add(noneStr(r), 1)
+		dv.add(keyText(d), 1)
+		rv.add(keyText(r), 1)
 	}
 	if votes.size() <= 1 && dv.size() <= 1 && rv.size() <= 1 {
 		return
@@ -500,7 +502,7 @@ func (m *merger) dataType(out *prop, ms []pitem, maj int) {
 			vals = append(vals, k[1])
 		}
 	}
-	distinct := setOf(vals).sorted()
+	distinct := basic.SortedKeys(basic.SetOf(vals))
 	out.enumValues = []string{}
 	if (dt == "string" || dt == "enum") && len(vals) > 0 && len(distinct) <= 8 && len(vals) >= 2*len(distinct) {
 		dt, out.enumValues = "enum", distinct
@@ -527,7 +529,7 @@ func (m *merger) absorb(props []*prop) []*prop {
 		}
 		fold(dp, best)
 		m.add("properties_dropped", map[string]any{"labels": []string{dp.label}, "readings": dp.readings,
-			"why": fmt.Sprintf("same pairs as relation %s", pyRepr(best.label))})
+			"why": fmt.Sprintf("same pairs as relation %s", loose.Quote(best.label))})
 	}
 	return out
 }

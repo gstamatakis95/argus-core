@@ -6,7 +6,9 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
+	"maps"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -22,7 +24,8 @@ const (
 
 // stampEnd returns the features with the source of the fact's end, and the end set on purpose that it cut short.
 func stampEnd(features map[string]any, source, kept string) map[string]any {
-	out := copyMap(features)
+	out := map[string]any{}
+	maps.Copy(out, features)
 	delete(out, "end_source")
 	delete(out, "kept_end")
 	if source != "" {
@@ -88,7 +91,7 @@ func statusAt(validTo string) string {
 func (k *Knowledge) place(ctx context.Context, a store.Row) (string, map[string]any, error) {
 	from, vt := store.Str(a, "valid_from"), store.Str(a, "valid_to")
 	if from == "" && statusAt(vt) == "superseded" {
-		return vt, copyMap(store.Map(a, "features")), nil
+		return vt, store.MapCopy(a, "features"), nil
 	}
 	others, err := k.rows(ctx, Assertions, expr.And(expr.Eq("subject_id", a["subject_id"]),
 		expr.Eq("property_id", a["property_id"]), expr.Eq("assertion_status", "asserted"),
@@ -96,7 +99,7 @@ func (k *Knowledge) place(ctx context.Context, a store.Row) (string, map[string]
 	if err != nil {
 		return "", nil, err
 	}
-	end, was := firstNonEmpty(from, store.Now()[:10]), vt
+	end, was := cmp.Or(from, store.Now()[:10]), vt
 	for _, o := range others {
 		of, ot := store.Str(o, "valid_from"), store.Str(o, "valid_to")
 		switch {
@@ -111,7 +114,7 @@ func (k *Knowledge) place(ctx context.Context, a store.Row) (string, map[string]
 			}
 		}
 	}
-	feats := copyMap(store.Map(a, "features"))
+	feats := store.MapCopy(a, "features")
 	if vt != was {
 		feats = stampEnd(feats, endNext, keptEnd(a))
 	}

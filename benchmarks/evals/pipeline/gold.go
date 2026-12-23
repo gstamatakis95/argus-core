@@ -5,6 +5,7 @@ package pipeline
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -62,21 +63,11 @@ func (g *Gold) IsA(c, anc string) bool {
 func (g *Gold) Docs(splits ...string) []*gold.Document {
 	var out []*gold.Document
 	for _, d := range g.Data.Documents {
-		if len(splits) == 0 || contains(splits, d.Split) {
+		if len(splits) == 0 || slices.Contains(splits, d.Split) {
 			out = append(out, d)
 		}
 	}
 	return out
-}
-
-// contains tells whether a list holds a string.
-func contains(xs []string, s string) bool {
-	for _, x := range xs {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 // NormValue is a gold value as the pipeline normalises it (e-mail addresses redacted).

@@ -431,7 +431,7 @@ func (a *Alerts) single(ctx context.Context, name string, in evIn, l *look) ([]*
 	return []*event{ev}, nil
 }
 
-// classLabel is a class's label, else its id ("None" for none, as Python writes it).
+// classLabel is a class's label, else its id, "None" when there is none.
 func (l *look) classLabel(id string) string {
 	if c, ok := l.o.Class(id); ok {
 		return c.Label

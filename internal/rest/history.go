@@ -1,18 +1,19 @@
-// The activity log, the learned rules and the version list of the workbench. Python keeps one op log for both
-// layers. Here the TBox log lives in the registry and the ABox log in knowledge, so the history merges the two by
-// time, newest first.
+// The activity log, the learned rules and the version list of the workbench. The TBox log lives in the registry and the
+// ABox log in knowledge, so the history merges the two by time, newest first.
 
 package rest
 
 import (
 	"encoding/base64"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -180,7 +181,7 @@ func (w *wb) fold(rows []store.Row, sets map[string]store.Row, limit int) ([]*hi
 			groups = append(groups, g)
 		}
 		op := store.Map(r, "op")
-		g.kinds.add(str(op["op"]))
+		g.kinds.add(loose.String(op["op"]))
 		if len(g.entries) < 60 {
 			g.entries = append(g.entries, map[string]any{"seq": r["seq"], "text": describeOp(op, w.label),
 				"op": op["op"], "target": firstOf(op, "target", "id", "source"), "author_kind": r["author_kind"]})
@@ -197,7 +198,7 @@ func groupKey(r store.Row) string {
 	case store.Str(r, "author_kind") != "human":
 		k = "agents|" + string(page([]rune(store.Str(r, "created_at")), 0, 16))
 	default:
-		k = "seq" + pyStr(r["seq"])
+		k = "seq" + loose.Show(r["seq"])
 	}
 	return store.Str(r, "layer") + "|" + k
 }
@@ -246,7 +247,7 @@ func factEntries(groups []*histGroup) ([]map[string]any, map[string]bool) {
 			continue
 		}
 		for _, e := range g.entries {
-			if t := str(e["target"]); factOps[str(e["op"])] && t != "" {
+			if t := loose.String(e["target"]); factOps[loose.String(e["op"])] && t != "" {
 				entries = append(entries, e)
 				ids[t] = true
 			}
@@ -270,7 +271,7 @@ func (w *wb) addFactTexts(entries []map[string]any, ids map[string]bool) error {
 		facts[store.Str(a, "id")] = w.fact(a, nil)
 	}
 	for _, e := range entries {
-		f := facts[str(e["target"])]
+		f := facts[loose.String(e["target"])]
 		if f == nil || f["subject"] == nil {
 			continue
 		}
@@ -279,8 +280,9 @@ func (w *wb) addFactTexts(entries []map[string]any, ids map[string]bool) error {
 		if o, ok := f["object"].(map[string]any); ok {
 			obj = o["name"]
 		}
-		e["text"] = str(e["text"]) + ": " + pyStr(s["name"]) + ", " + pyStr(f["property"].(map[string]any)["label"]) +
-			", " + pyStr(obj)
+		e["text"] = loose.String(e["text"]) + ": " + loose.Show(s["name"]) + ", " +
+			loose.Show(f["property"].(map[string]any)["label"]) +
+			", " + loose.Show(obj)
 		e["entity"] = s["id"]
 	}
 	return nil
@@ -311,8 +313,8 @@ func (g *API) rules(c *call) (any, error) {
 		return nil, err
 	}
 	out := []map[string]any{}
-	for i := len(rows) - 1; i >= 0; i-- {
-		r := rows[i]
+	for _, r := range slices.Backward(rows) {
+
 		out = append(out, map[string]any{"id": r["id"], "kind": r["kind"], "text": w.ruleText(r), "by": r["created_by"],
 			"at": r["created_at"]})
 	}
@@ -326,9 +328,9 @@ func (w *wb) ruleText(r store.Row) string {
 		return fillRule(tpl, p, w.label)
 	}
 	if k == "rejected_op" {
-		return "Do not propose again: " + strings.ReplaceAll(pyStr(firstOr(p["signature"], "")), "|", ", ")
+		return "Do not propose again: " + strings.ReplaceAll(loose.Show(firstOr(p["signature"], "")), "|", ", ")
 	}
-	return strings.ReplaceAll(k, "_", " ") + ": " + pyDict(p)
+	return strings.ReplaceAll(k, "_", " ") + ": " + payloadText(p)
 }
 
 // firstOr is v, else def when v is nil.
@@ -346,12 +348,12 @@ func fillRule(tpl string, p map[string]any, lab labeler) string {
 		if s[1] == "@" {
 			return lab(p[s[2]])
 		}
-		return pyStr(p[s[2]])
+		return loose.Show(p[s[2]])
 	})
 }
 
-// pyDict writes a payload roughly as Python's repr of a dict.
-func pyDict(p map[string]any) string {
+// payloadText writes a payload as its fields, by name.
+func payloadText(p map[string]any) string {
 	keys := make([]string, 0, len(p))
 	for k := range p {
 		keys = append(keys, k)
@@ -359,7 +361,7 @@ func pyDict(p map[string]any) string {
 	sort.Strings(keys)
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
-		parts = append(parts, "'"+k+"': "+pyRepr(p[k]))
+		parts = append(parts, "'"+k+"': "+loose.Literal(p[k]))
 	}
 	return "{" + strings.Join(parts, ", ") + "}"
 }
@@ -385,7 +387,7 @@ func (g *API) uiVersions(c *call) (any, error) {
 	out := make([]map[string]any, 0, len(vs))
 	prev := "0.0.0"
 	for _, v := range vs {
-		m := map[string]any{"version": v.Version, "changeset_id": nilIfEmpty(v.ChangesetID), "created_at": v.CreatedAt,
+		m := map[string]any{"version": v.Version, "changeset_id": loose.OrNil(v.ChangesetID), "created_at": v.CreatedAt,
 			"ops": v.Ops, "previous": prev, "author": nil, "kind": nil, "status": nil, "rationale": nil}
 		if cs, ok := byID[v.ChangesetID]; ok {
 			for _, k := range []string{"author", "kind", "status", "rationale"} {
@@ -396,12 +398,4 @@ func (g *API) uiVersions(c *call) (any, error) {
 		out = append([]map[string]any{m}, out...)
 	}
 	return out, nil
-}
-
-// nilIfEmpty is nil for an empty string.
-func nilIfEmpty(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
 }

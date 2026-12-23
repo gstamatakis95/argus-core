@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"google.golang.org/protobuf/proto"
-
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/docs"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -368,7 +366,7 @@ func TestReadNewDecidesWhatIsReadUnasked(t *testing.T) {
 			}
 			id := l.mem.Put(scope.Default, in)
 			l.ctx = kset.WithOverrides(l.ctx, &settingsv1.Settings{
-				Extraction: &settingsv1.Extraction{ReadNew: proto.String(c.mode)}})
+				Extraction: &settingsv1.Extraction{ReadNew: new(c.mode)}})
 			if got := slices.Contains(l.follow(), id); got != (c.want == 1) {
 				t.Errorf("%s, upload %v: waits %v", c.mode, c.upload, got)
 			}

@@ -474,7 +474,7 @@ func (r *run) ptxt() string {
 
 // dayOf reads the day of a date or instant.
 func dayOf(v string) time.Time {
-	t, err := time.Parse("2006-01-02", head(v, 10))
+	t, err := time.Parse("2006-01-02", isoDate(v))
 	if err != nil {
 		return time.Time{}
 	}
@@ -726,7 +726,7 @@ func (r *run) history() (map[string]any, error) {
 		if tail == "" {
 			tail = ", no dates known"
 		}
-		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", Sentence(f, vt != "" && head(vt, 10) <= r.tday),
+		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", Sentence(f, vt != "" && isoDate(vt) <= r.tday),
 			r.cites.n(f, "answer"), tail))
 	}
 	if len(hist) > 12 {
@@ -832,7 +832,7 @@ func (r *run) single(f Fact) {
 	r.lines = append(r.lines, fmt.Sprintf("%s%s%s [%d].", yn, lead, sn, r.cites.n(f, "answer")))
 	if p := period(f); p != "" {
 		verb := "holds"
-		if vt := s(f["valid_to"]); vt != "" && head(vt, 10) <= r.tday {
+		if vt := s(f["valid_to"]); vt != "" && isoDate(vt) <= r.tday {
 			verb = "held"
 		}
 		r.lines = append(r.lines, fmt.Sprintf("That %s %s.", verb, p))

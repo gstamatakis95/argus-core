@@ -1,8 +1,8 @@
-// The deterministic rule-based backend (the port of backends/heuristic.py): no model calls, no domain vocabulary.
-// It reads text with classic pattern families (capitalised-name detection, determiner and apposition typing,
-// Hearst and genus definitions, entity-connector-entity open relations, possessive and prepositional attributes,
-// table structure, cue-word assertion status, and recency coreference). It is the offline baseline and the CI
-// backend, the model backend implements the same contract with prompts.
+// The deterministic rule-based backend: no model calls, no domain vocabulary. It reads text with classic pattern
+// families (capitalised-name detection, determiner and apposition typing, Hearst and genus definitions,
+// entity-connector-entity open relations, possessive and prepositional attributes, table structure, cue-word assertion
+// status, and recency coreference). It is the offline baseline and the CI backend, the model backend implements the
+// same contract with prompts.
 
 package extraction
 
@@ -20,7 +20,7 @@ import (
 // set builds a set of words.
 func set(words string) map[string]bool {
 	out := map[string]bool{}
-	for _, w := range strings.Fields(words) {
+	for w := range strings.FieldsSeq(words) {
 		out[w] = true
 	}
 	return out
@@ -90,12 +90,12 @@ func PredKey(label string) string {
 // cleanConnector turns the words between two entities into a predicate, empty when they are not one.
 func cleanConnector(c string) string {
 	c = strings.ReplaceAll(negForms.Replace(strings.ToLower(c)), "'s", " ")
-	c = noLongerRx.sub(c, " ")
+	c = noLongerRx.blank(c)
 	for _, ph := range hypPhrases {
 		c = strings.ReplaceAll(c, ph, " ")
 	}
-	c = nonWordRx.sub(c, " ")
-	if m := trailDetRx.search(c); m != nil && !anyIn(pySplit(m.group(1)), function) {
+	c = nonWordRx.blank(c)
+	if m := trailDetRx.search(c); m != nil && !anyIn(strings.Fields(m.group(1)), function) {
 		c = upto(c, m.start())
 	}
 	toks := contentWords(c)
@@ -112,7 +112,7 @@ var connectorLead = map[string]bool{"that": true, "and": true, "then": true, "wh
 // conjunctions and relative pronouns.
 func contentWords(c string) []string {
 	var toks []string
-	for _, t := range pySplit(c) {
+	for t := range strings.FieldsSeq(c) {
 		if !aux[t] && !neg[t] && !modal[t] && !adv[t] {
 			toks = append(toks, t)
 		}
@@ -225,8 +225,8 @@ func (h *Heuristic) Extract(_ context.Context, ch Chunk, schema *SchemaView, doc
 			readTable(sl(ch.Text, a, b), a, r.out)
 		case ch.SourceType == "page" && seg.Kind == "section":
 			pos := a
-			for _, line := range strings.Split(sl(ch.Text, a, b), "\n") {
-				if pyStrip(line) != "" && !strings.HasPrefix(line, "#") && !strings.HasPrefix(line, "|") {
+			for line := range strings.SplitSeq(sl(ch.Text, a, b), "\n") {
+				if strings.TrimSpace(line) != "" && !strings.HasPrefix(line, "#") && !strings.HasPrefix(line, "|") {
 					r.line(line, pos, "", "")
 				}
 				pos += rlen(line) + 1
@@ -245,7 +245,7 @@ func (r *reader) line(line string, off int, speaker, role string) {
 		body = from(line, 2)
 	}
 	boff := off + (rlen(line) - rlen(body))
-	if g := glossRx.match(body); g != nil && len(pySplit(g.group(2))) >= 3 {
+	if g := glossRx.match(body); g != nil && len(strings.Fields(g.group(2))) >= 3 {
 		label, def := strings.ToLower(g.group(1)), g.group(2)
 		end := boff + rlen(body)
 		r.out.Hints = append(r.out.Hints, TypeHint{Kind: "definition", A: label, B: def, Quote: body, Start: boff,
@@ -294,7 +294,7 @@ func (h *Heuristic) SameConcept(_ context.Context, a, b ConceptCard) (string, fl
 	if na == nb {
 		return "same", 0.95, nil
 	}
-	ta, tb := pySplit(na), pySplit(nb)
+	ta, tb := strings.Fields(na), strings.Fields(nb)
 	if a.kind() == "class" {
 		if len(ta) > len(tb) && suffix(ta, tb) {
 			return "narrower", 0.8, nil
@@ -306,7 +306,7 @@ func (h *Heuristic) SameConcept(_ context.Context, a, b ConceptCard) (string, fl
 	return "different", 0.6, nil
 }
 
-// suffix tells whether a ends with the words of b (never with no words, as a[-0:] == [] is false in Python).
+// suffix tells whether a ends with the words of b (never with no words).
 func suffix(a, b []string) bool {
 	if len(b) == 0 || len(b) > len(a) {
 		return false
@@ -321,9 +321,9 @@ func suffix(a, b []string) bool {
 
 // ChooseParent prefers a head-noun match, else trusts the ranked order.
 func (h *Heuristic) ChooseParent(_ context.Context, child ConceptCard, cands []ConceptCard) (int, float64, error) {
-	ct := pySplit(textutil.NormLabel(child.Label))
+	ct := strings.Fields(textutil.NormLabel(child.Label))
 	for i, c := range cands {
-		pt := pySplit(textutil.NormLabel(c.Label))
+		pt := strings.Fields(textutil.NormLabel(c.Label))
 		if len(ct) > len(pt) && suffix(ct, pt) {
 			return i, 0.85, nil
 		}
@@ -382,13 +382,13 @@ type tableRow struct {
 func tableRows(text string) []tableRow {
 	var rows []tableRow
 	pos := 0
-	for _, ln := range strings.Split(text, "\n") {
+	for ln := range strings.SplitSeq(text, "\n") {
 		if strings.HasPrefix(ln, "|") && strings.Trim(ln, "|- ") != "" {
 			var cells []tableCell
 			p := 1
-			for _, c := range strings.Split(strings.Trim(pyStrip(ln), "|"), "|") {
+			for c := range strings.SplitSeq(strings.Trim(strings.TrimSpace(ln), "|"), "|") {
 				lead := rlen(c) - rlen(strings.TrimLeftFunc(c, isSpaceRune))
-				cells = append(cells, tableCell{pyStrip(c), pos + p + lead})
+				cells = append(cells, tableCell{strings.TrimSpace(c), pos + p + lead})
 				p += rlen(c) + 1
 			}
 			rows = append(rows, tableRow{ln, pos, cells})
@@ -422,8 +422,9 @@ func readTable(text string, off int, out *Extraction) {
 				continue
 			}
 			f := &RawFact{Subject: name, SubjectType: ht, Predicate: strings.ToLower(header[j]),
-				Quote: pyStrip(rw.line), Start: off + rw.pos, End: off + rw.pos + rlen(rw.line), Confidence: 0.9,
-				Status: "asserted"}
+				Quote: strings.TrimSpace(rw.line), Start: off + rw.pos, End: off + rw.pos + rlen(rw.line),
+				Confidence: 0.9,
+				Status:     "asserted"}
 			readCell(c, off, f, out)
 			out.Facts = append(out.Facts, f)
 		}

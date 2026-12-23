@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockruntime"
@@ -75,16 +76,16 @@ func (f *folder) uncounted() string {
 	if f.usage != nil {
 		return ""
 	}
-	out := ""
+	var out strings.Builder
 	for _, b := range f.blocks {
 		if t, ok := b.(*types.ContentBlockMemberText); ok {
-			out += t.Value
+			out.WriteString(t.Value)
 		}
 	}
 	for i, t := range f.tools {
-		out += aws.ToString(t.Name) + f.inputs[i]
+		out.WriteString(aws.ToString(t.Name) + f.inputs[i])
 	}
-	return out
+	return out.String()
 }
 
 // event folds one event in.

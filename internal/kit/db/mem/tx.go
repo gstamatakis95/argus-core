@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -61,8 +63,8 @@ func (x *tx) end(commit bool) {
 		return
 	}
 	if !commit {
-		for i := len(x.undo) - 1; i >= 0; i-- {
-			x.undo[i]()
+		for _, v := range slices.Backward(x.undo) {
+			v()
 		}
 	}
 	x.ses.release(x.d.srv)
@@ -257,12 +259,8 @@ func (x *tx) change(t *db.Table, where expr.Expr, vals db.Row, fn func(db.Row)) 
 	at := tb.match(where)
 	for _, i := range at {
 		row := make(db.Row, len(tb.rows[i]))
-		for k, v := range tb.rows[i] {
-			row[k] = v
-		}
-		for k, v := range set {
-			row[k] = v
-		}
+		maps.Copy(row, tb.rows[i])
+		maps.Copy(row, set)
 		if c := tb.clash(row, i); c != nil {
 			return 0, x.fail(fmt.Errorf("update %s: %w (%s)", t.Name, db.ErrDuplicate, strings.Join(c, ", ")))
 		}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/adapter"
@@ -121,11 +122,12 @@ func (a *accumulator) uncounted() string {
 	if a.usage != nil {
 		return ""
 	}
-	out := a.text
+	var out strings.Builder
+	out.WriteString(a.text)
 	for _, c := range a.calls {
-		out += c.Function.Name + c.Function.Arguments
+		out.WriteString(c.Function.Name + c.Function.Arguments)
 	}
-	return out
+	return out.String()
 }
 
 // streamError turns the error a server sends inside a stream into a Go error. The server had accepted the request by

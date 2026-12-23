@@ -1,4 +1,5 @@
-// MT19937, seeded and read the way CPython's random module does, so seeded ids match the Python port bit for bit.
+// MT19937, seeded and read as CPython's random module does it, so that a seed gives the ids and gold sets it always
+// gave.
 
 package textutil
 
@@ -77,7 +78,7 @@ func (g *MT19937) initByArray(key []uint32) {
 
 // twist regenerates the state once all 624 words were used.
 func (g *MT19937) twist() {
-	for k := 0; k < mtN; k++ {
+	for k := range mtN {
 		y := (g.mt[k] & mtUpper) | (g.mt[(k+1)%mtN] & mtLower)
 		v := g.mt[(k+mtM)%mtN] ^ (y >> 1)
 		if y&1 != 0 {

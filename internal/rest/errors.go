@@ -1,5 +1,5 @@
-// How domain errors become HTTP answers, as the FastAPI guard maps them: an unknown id is 404 "not found: 'id'", a
-// refused schema op 409, a request that cannot be done as asked 400, a forbidden one 403.
+// How domain errors become HTTP answers: an unknown id is 404 "not found: 'id'", a refused schema op 409, a request
+// that cannot be done as asked 400, a forbidden one 403.
 
 package rest
 
@@ -49,7 +49,7 @@ func classify(err error) (int, string) {
 	case errors.As(err, &ave):
 		return http.StatusBadRequest, ave.Error()
 	case errors.Is(err, review.ErrForbidden):
-		return http.StatusForbidden, strip(err.Error(), "forbidden: ")
+		return http.StatusForbidden, strings.TrimPrefix(err.Error(), "forbidden: ")
 	case errors.As(err, &ce):
 		return connectStatus(ce.Code()), ce.Message()
 	}
@@ -60,7 +60,7 @@ func classify(err error) (int, string) {
 func sentinel(err error) (int, string) {
 	for _, s := range notFoundErrs {
 		if errors.Is(err, s) {
-			id := strip(err.Error(), "not found: ")
+			id := strings.TrimPrefix(err.Error(), "not found: ")
 			if id == "not found" {
 				return http.StatusNotFound, "not found"
 			}
@@ -69,15 +69,10 @@ func sentinel(err error) (int, string) {
 	}
 	for _, s := range invalidErrs {
 		if errors.Is(err, s) {
-			return http.StatusBadRequest, strip(err.Error(), "invalid: ")
+			return http.StatusBadRequest, strings.TrimPrefix(err.Error(), "invalid: ")
 		}
 	}
 	return http.StatusInternalServerError, err.Error()
-}
-
-// strip drops a prefix.
-func strip(s, prefix string) string {
-	return strings.TrimPrefix(s, prefix)
 }
 
 // connectStatus maps a Connect code to HTTP.

@@ -6,11 +6,14 @@ package rest
 
 import (
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/search"
@@ -32,7 +35,7 @@ func (g *API) graphRoutes() {
 // csvList splits a comma-separated parameter, dropping empty parts.
 func csvList(v string) []string {
 	out := []string{}
-	for _, x := range strings.Split(v, ",") {
+	for x := range strings.SplitSeq(v, ",") {
 		if x != "" {
 			out = append(out, x)
 		}
@@ -40,16 +43,7 @@ func csvList(v string) []string {
 	return out
 }
 
-// setOf is a set of strings.
-func setOf(xs []string) map[string]bool {
-	out := map[string]bool{}
-	for _, x := range xs {
-		out[x] = true
-	}
-	return out
-}
-
-// round2 rounds as Python's round(x, 2) does.
+// round2 rounds to cents.
 func round2(x float64) float64 {
 	v, _ := strconv.ParseFloat(strconv.FormatFloat(x, 'f', 2, 64), 64)
 	return v
@@ -78,8 +72,9 @@ func (w *wb) graphQueryOf(c *call) (*graphQuery, error) {
 	if err != nil {
 		return nil, err
 	}
-	q := &graphQuery{depth: 1, limit: max(2, min(maxGraphNodes, limit)), props: setOf(csvList(c.q("property_id", ""))),
-		want: map[string]bool{}, hidden: setOf(csvList(c.q("hide", ""))), flagged: c.qbool("flagged", false)}
+	q := &graphQuery{depth: 1, limit: max(2, min(maxGraphNodes, limit)),
+		props: basic.SetOf(csvList(c.q("property_id", ""))),
+		want:  map[string]bool{}, hidden: basic.SetOf(csvList(c.q("hide", ""))), flagged: c.qbool("flagged", false)}
 	if depth >= 2 {
 		q.depth = 2
 	}
@@ -99,7 +94,7 @@ func (w *wb) graphQueryOf(c *call) (*graphQuery, error) {
 		}
 	}
 	for _, f := range csvList(c.q("focus", "")) {
-		if e := search.Resolve(w.c.Ents, f); e != nil && !contains(q.focus, store.Str(e, "id")) {
+		if e := search.Resolve(w.c.Ents, f); e != nil && !slices.Contains(q.focus, store.Str(e, "id")) {
 			q.focus = append(q.focus, store.Str(e, "id"))
 		}
 	}
@@ -139,7 +134,7 @@ func (b *graphBuild) passes(a store.Row) (string, float64, bool, bool) {
 	if a["confidence"] != nil {
 		conf = store.Float(a, "confidence")
 	}
-	flagged := truthyValue(store.Map(a, "features")["flagged"]) && tag == "UNREVIEWED"
+	flagged := loose.Present(store.Map(a, "features")["flagged"]) && tag == "UNREVIEWED"
 	if (len(b.q.want) > 0 && !b.q.want[tag]) || conf < b.q.minConf || (b.q.flagged && !flagged) {
 		return tag, conf, flagged, false
 	}
@@ -210,7 +205,8 @@ func (b *graphBuild) rank(ids []string) []string {
 		if di != dj {
 			return di > dj
 		}
-		return lower(store.Str(b.w.c.Ents[out[i]], "name")) < lower(store.Str(b.w.c.Ents[out[j]], "name"))
+		a, b := store.Str(b.w.c.Ents[out[i]], "name"), store.Str(b.w.c.Ents[out[j]], "name")
+		return strings.ToLower(a) < strings.ToLower(b)
 	})
 	return out
 }
@@ -233,7 +229,7 @@ func (b *graphBuild) choose() ([]string, int) {
 		return r[:min(b.q.limit, len(r))], len(b.nodes)
 	}
 	chosen := append([]string(nil), b.q.focus...)
-	seen := setOf(chosen)
+	seen := basic.SetOf(chosen)
 	ring := append([]string(nil), b.q.focus...)
 	for range b.q.depth {
 		var next []string
@@ -266,7 +262,7 @@ func (g *API) instanceGraph(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &graphBuild{w: w, q: q, keep: setOf(q.focus), edges: map[string]*graphEdge{}}
+	b := &graphBuild{w: w, q: q, keep: basic.SetOf(q.focus), edges: map[string]*graphEdge{}}
 	for _, a := range rows {
 		if store.Str(a, "object_id") != "" {
 			b.add(a)
@@ -279,7 +275,7 @@ func (g *API) instanceGraph(c *call) (any, error) {
 // answer is the graph as the screen reads it.
 func (b *graphBuild) answer() map[string]any {
 	chosen, reachable := b.choose()
-	shown := setOf(chosen)
+	shown := basic.SetOf(chosen)
 	nfacts := 0
 	edges := []map[string]any{}
 	for _, k := range b.order {
@@ -305,7 +301,7 @@ func (b *graphBuild) answer() map[string]any {
 
 // nodeViews are the drawn nodes, with how many of each class are drawn.
 func (b *graphBuild) nodeViews(chosen []string, shown map[string]bool) ([]map[string]any, map[string]int) {
-	focus := setOf(b.q.focus)
+	focus := basic.SetOf(b.q.focus)
 	byClass := map[string]int{}
 	nodes := []map[string]any{}
 	for _, n := range chosen {

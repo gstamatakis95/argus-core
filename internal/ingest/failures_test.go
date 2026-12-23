@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+
 	"connectrpc.com/connect"
 
 	ingestv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1"
@@ -125,7 +127,7 @@ func TestAnUploadFallsBackToADateThatIsOne(t *testing.T) {
 		if u.Status != "done" {
 			t.Fatalf("%s: %+v", c.name, u)
 		}
-		meta := store.Map(must(e.g.st.Get(e.ctx, docTable, deref(u.DocID))), "meta")
+		meta := store.Map(must(e.g.st.Get(e.ctx, docTable, basic.Deref(u.DocID))), "meta")
 		if meta["date"] != c.date || meta["date_source"] != c.source {
 			t.Errorf("%s: dated %v by the %v", c.name, meta["date"], meta["date_source"])
 		}
@@ -152,7 +154,7 @@ func TestNULCharactersAreNotStored(t *testing.T) {
 	}
 	u := e.drop(t, Drop{Name: "n.json", By: "Geo\x00rge", Modified: "2024-01-01\x00",
 		Data: []byte(`{"title":"a\u0000b","turns":[{"speaker":"A\u0000","text":"hel\u0000lo"}]}`)})
-	if u.Status != "done" || deref(u.By) != "George" || deref(u.Title) != "ab" {
+	if u.Status != "done" || basic.Deref(u.By) != "George" || basic.Deref(u.Title) != "ab" {
 		t.Errorf("upload %+v", u)
 	}
 }
@@ -173,7 +175,7 @@ func TestAnUploadThatIsNotTakenInFails(t *testing.T) {
 	list := must(e.g.Uploads(e.ctx, nil, 0)).Items
 	check(t, all(len(list) == 2), "uploads %v", list)
 	for _, u := range list {
-		check(t, all(u.Status == "failed", deref(u.Error) == notTaken, u.FinishedAt != nil), "upload %+v", u)
+		check(t, all(u.Status == "failed", basic.Deref(u.Error) == notTaken, u.FinishedAt != nil), "upload %+v", u)
 	}
 	if left := must(good.List(e.ctx, "")); len(left) != 0 {
 		t.Errorf("bytes left behind: %v", left)
@@ -194,8 +196,8 @@ func TestTheLastAttemptFailsTheUpload(t *testing.T) {
 	}
 	e.drain(t)
 	u := must(e.g.Upload(e.ctx, id))
-	check(t, all(u.Status == "failed", u.Stage == "failed", strings.Contains(deref(u.Error), "after 5 tries"),
-		strings.Contains(deref(u.Error), errDown.Error())), "after the last attempt %+v", u)
+	check(t, all(u.Status == "failed", u.Stage == "failed", strings.Contains(basic.Deref(u.Error), "after 5 tries"),
+		strings.Contains(basic.Deref(u.Error), errDown.Error())), "after the last attempt %+v", u)
 	bytes.down = false
 	if n := must(e.g.o.Jobs.Requeue(e.ctx, nil, JobKind)); n != 1 {
 		t.Fatalf("%d jobs revived", n)
@@ -240,7 +242,7 @@ func TestAValueTheDatabaseRefusesFailsTheUpload(t *testing.T) {
 		t.Fatal(err)
 	}
 	u := e.drop(t, Drop{Name: "long name.txt", Data: []byte(parsetest.Call)})
-	check(t, all(u.Status == "failed", strings.Contains(deref(u.Error), "could not be stored")), "upload %+v", u)
+	check(t, all(u.Status == "failed", strings.Contains(basic.Deref(u.Error), "could not be stored")), "upload %+v", u)
 }
 
 // TestAPurgeThatFailsCanBeAskedForAgain checks that a deletion without its purge does not happen.

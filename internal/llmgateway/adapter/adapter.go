@@ -27,7 +27,7 @@ var ClaudeAliases = ModelMap{"fast": "claude-haiku-5-5", "strong": "claude-opus-
 // ParseModelMap reads a map in its setting form, `fast=a;strong=b;*=c`.
 func ParseModelMap(s string) ModelMap {
 	out := ModelMap{}
-	for _, entry := range strings.Split(s, ";") {
+	for entry := range strings.SplitSeq(s, ";") {
 		k, v, ok := strings.Cut(strings.TrimSpace(entry), "=")
 		if ok && strings.TrimSpace(k) != "" && strings.TrimSpace(v) != "" {
 			out[strings.TrimSpace(k)] = strings.TrimSpace(v)

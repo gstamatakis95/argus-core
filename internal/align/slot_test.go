@@ -206,8 +206,8 @@ func before(t *testing.T) fs.FS {
 	return out
 }
 
-// loose is the table as it was before its rows were unique.
-var loose = func() *store.Table {
+// unindexed is the table as it was before its rows were unique.
+var unindexed = func() *store.Table {
 	t := *Alignments
 	t.Unique = nil
 	return &t
@@ -238,7 +238,7 @@ func migrateBehindAReader(ctx context.Context, t *testing.T, d db.DB) time.Time 
 // TestMigrationCleansUpSlots applies the unique indexes to slots that hold too much.
 func TestMigrationCleansUpSlots(t *testing.T) {
 	d, ctx := dbtest.Postgres(t, store.Migrations(), before(t)), context.Background()
-	st, err := store.Open(ctx, d, scope.Default, loose)
+	st, err := store.Open(ctx, d, scope.Default, unindexed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +250,7 @@ func TestMigrationCleansUpSlots(t *testing.T) {
 		}
 		return r
 	}
-	if err := st.InsertMany(ctx, loose, []store.Row{
+	if err := st.InsertMany(ctx, unindexed, []store.Row{
 		row("a1", "a", "schema:A", "accepted", "human", "1"), row("a2", "a", "schema:B", "accepted", "human", "2"),
 		row("b1", "b", "schema:A", "accepted", "human", "1"), row("b2", "b", "schema:A", "accepted", "human", "2"),
 		row("c1", "c", "schema:A", "rejected", "human", "1"), row("c2", "c", "schema:A", "suggested", "agent", ""),
@@ -291,7 +291,7 @@ func TestMigrationCleansUpSlots(t *testing.T) {
 	if err != nil || !slices.Equal(open, want) {
 		t.Errorf("open versions %v %v, want %v", open, err, want)
 	}
-	if _, err := st.Insert(ctx, loose, row("a3", "a", "schema:C", "accepted", "human", "3")); err == nil {
+	if _, err := st.Insert(ctx, unindexed, row("a3", "a", "schema:C", "accepted", "human", "3")); err == nil {
 		t.Error("a slot took a second accepted term")
 	}
 }

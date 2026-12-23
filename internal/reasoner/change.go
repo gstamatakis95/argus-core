@@ -3,6 +3,7 @@
 package reasoner
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -339,7 +340,7 @@ func (s *Service) ListStatements(ctx context.Context, r *connect.Request[reasone
 	if err != nil {
 		return nil, err
 	}
-	start, err := strconv.Atoi(orElse(m.GetPage().GetCursor(), "0"))
+	start, err := strconv.Atoi(cmp.Or(m.GetPage().GetCursor(), "0"))
 	if err != nil || start < 0 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("bad cursor"))
 	}

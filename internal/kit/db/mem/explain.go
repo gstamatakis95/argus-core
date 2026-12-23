@@ -13,21 +13,22 @@ import (
 
 // explain writes a query the way its parts read.
 func explain(s scope.Scope, t *db.Table, q db.Query) string {
-	out := fmt.Sprintf("%s of %s/%s where %s", t.Name, s.Tenant, s.Namespace, words(q.Where))
+	var out strings.Builder
+	fmt.Fprintf(&out, "%s of %s/%s where %s", t.Name, s.Tenant, s.Namespace, words(q.Where))
 	for i, o := range q.Order {
 		sep := ", "
 		if i == 0 {
 			sep = " ordered by "
 		}
-		out += sep + o.Col
+		out.WriteString(sep + o.Col)
 		if o.Desc {
-			out += " descending"
+			out.WriteString(" descending")
 		}
 	}
 	if q.Limit > 0 {
-		out += fmt.Sprintf(" limit %d", q.Limit)
+		fmt.Fprintf(&out, " limit %d", q.Limit)
 	}
-	return out
+	return out.String()
 }
 
 // words writes a filter.

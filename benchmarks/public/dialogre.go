@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 )
 
 // dialogreURL is where the dataset's splits live.
@@ -171,7 +172,7 @@ func parseDialogRE(raw [][2]json.RawMessage, split string) ([]dialogreItem, erro
 // LoadDialogRE reads a sample of a split: the documents and, per document, the gold argument pairs.
 func LoadDialogRE(ctx context.Context, split string, n, seed int, focus bool) ([]*Doc, []DocPairs, error) {
 	var raw [][2]json.RawMessage
-	if err := fetchJSON(ctx, "dialogre/v2_"+split+".json", fmt.Sprintf(dialogreURL, split), false, &raw); err != nil {
+	if err := fetchJSON(ctx, "dialogre/v2_"+split+".json", fmt.Sprintf(dialogreURL, split), &raw); err != nil {
 		return nil, nil, err
 	}
 	items, err := parseDialogRE(raw, split)
@@ -354,15 +355,6 @@ func b2f(b bool) float64 {
 	return 0
 }
 
-// setOf makes a set.
-func setOf(xs []string) map[string]bool {
-	out := map[string]bool{}
-	for _, x := range xs {
-		out[x] = true
-	}
-	return out
-}
-
 // sameSet says whether two sets are equal.
 func sameSet(a, b map[string]bool) bool {
 	return len(a) == len(b) && len(unionSet(a, b)) == len(a)
@@ -379,7 +371,7 @@ func ScoreDialogRE(preds Preds, gold []DocPairs, minConf float64) M {
 		ps := identityClosure(assertedAbove(CloseInverses(preds[did], sch), minConf))
 		var c metrics.Counts
 		for _, g := range dp.Pairs {
-			got, want := pairRelations(ps, g), setOf(g.R)
+			got, want := pairRelations(ps, g), basic.SetOf(g.R)
 			tp, np, ng := tally(perRel, got, want)
 			c = metrics.Counts{c[0] + tp, c[1] + np, c[2] + ng}
 			if !sameSet(got, want) && len(errs) < 60 {
@@ -395,15 +387,5 @@ func ScoreDialogRE(preds Preds, gold []DocPairs, minConf float64) M {
 	}
 	out["per_relation"] = per
 	out["errors_sample"] = errs
-	return out
-}
-
-// sortedKeys lists a map's keys in order.
-func sortedKeys[V any](m map[string]V) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
 	return out
 }

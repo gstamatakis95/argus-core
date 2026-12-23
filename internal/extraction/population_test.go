@@ -1,4 +1,4 @@
-// Population against the Python reference: discovery over the training split, then population of the training
+// Population against the first version: discovery over the training split, then population of the training
 // and the test split, compared by stats, facts and entities.
 
 package extraction
@@ -12,6 +12,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -31,8 +32,8 @@ func openKnowledge(t *testing.T, reg *registry.Store, review knowledge.Review) *
 	return k
 }
 
-// TestHeuristicPopulationMatchesPython populates after discovery and compares with the Python run.
-func TestHeuristicPopulationMatchesPython(t *testing.T) {
+// TestHeuristicPopulationMatchesTheRecording populates after discovery and compares with the first version's run.
+func TestHeuristicPopulationMatchesTheRecording(t *testing.T) {
 	fx, docs := loadFixture(t)
 	reg := openRegistry(t)
 	ctx := context.Background()
@@ -58,7 +59,7 @@ func TestHeuristicPopulationMatchesPython(t *testing.T) {
 		}
 		for key, g := range got {
 			if _, ok := want[key]; !ok && fmt.Sprint(g) != "0" {
-				t.Errorf("%s stat %s: not in Python, got %v", split.name, key, g)
+				t.Errorf("%s stat %s: not recorded, got %v", split.name, key, g)
 			}
 		}
 	}
@@ -109,27 +110,19 @@ func dumpABox(t *testing.T, k *knowledge.Knowledge, o *registry.Ontology) ([]str
 		if err != nil {
 			t.Fatal(err)
 		}
-		obj := nilIfEmpty(store.Str(a, "value_norm"))
+		obj := loose.OrNil(store.Str(a, "value_norm"))
 		if oid := store.Str(a, "object_id"); oid != "" {
 			obj = name[oid]
 		}
 		outF = append(outF, factLine(map[string]any{"s": name[store.Str(a, "subject_id")],
 			"p": labelOf(o, store.Str(a, "property_id")), "o": obj, "status": store.Str(a, "status"),
-			"assertion_status": store.Str(a, "assertion_status"), "valid_from": nilIfEmpty(store.Str(a, "valid_from")),
-			"valid_to": nilIfEmpty(store.Str(a, "valid_to")), "confidence": store.Float(a, "confidence"),
+			"assertion_status": store.Str(a, "assertion_status"), "valid_from": loose.OrNil(store.Str(a, "valid_from")),
+			"valid_to": loose.OrNil(store.Str(a, "valid_to")), "confidence": store.Float(a, "confidence"),
 			"evidence": len(ev)}))
 	}
 	sort.Strings(outF)
 	sort.Strings(outE)
 	return outF, outE
-}
-
-// nilIfEmpty maps the empty string to nil, as the fixture writes None.
-func nilIfEmpty(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
 }
 
 // labelOf is the label of a class or property, its id when unknown.

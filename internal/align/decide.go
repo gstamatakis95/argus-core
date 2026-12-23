@@ -5,11 +5,15 @@ package align
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
@@ -60,9 +64,9 @@ func (a *Aligner) checkDecision(ctx context.Context, d Decision) (*decideCtx, *R
 		return nil, nil, &KeyError{Key: d.ElementID}
 	}
 	if _, ok := reg.ByID[d.Vocab]; !ok {
-		return nil, nil, &ValueError{Msg: "unknown vocabulary " + pyRepr(d.Vocab)}
+		return nil, nil, &ValueError{Msg: "unknown vocabulary " + loose.Quote(d.Vocab)}
 	}
-	if d.Relation != "" && !contains(Relations, d.Relation) {
+	if d.Relation != "" && !slices.Contains(Relations, d.Relation) {
 		return nil, nil, &ValueError{Msg: "relation must be one of " + strings.Join(Relations, ", ")}
 	}
 	kind, label, _ := elementInfo(el)
@@ -148,12 +152,8 @@ func (a *Aligner) decideWhen(ctx context.Context, d Decision, check func(*decide
 func (dc *decideCtx) row(vals store.Row) store.Row {
 	r := store.Row{"element_id": dc.d.ElementID, "element_kind": dc.kind, "vocab": dc.d.Vocab, "origin": "human",
 		"note": dc.d.Note}
-	for k, v := range dc.stamp {
-		r[k] = v
-	}
-	for k, v := range vals {
-		r[k] = v
-	}
+	maps.Copy(r, dc.stamp)
+	maps.Copy(r, vals)
 	return r
 }
 
@@ -210,7 +210,7 @@ func (a *Aligner) noMatch(ctx context.Context, dc *decideCtx) (*Decided, error) 
 	return &Decided{State: "no_match"}, nil
 }
 
-// orStr is Python's `a or b` on strings.
+// orStr is a text, or another when it is empty.
 func orStr(a, b string) string {
 	if a != "" {
 		return a
@@ -223,7 +223,7 @@ func (a *Aligner) decideTerm(ctx context.Context, dc *decideCtx, reg *Registry) 
 	d := dc.d
 	t := reg.Find(d.Term)
 	if t == nil || t.Vocab != d.Vocab {
-		return nil, &ValueError{Msg: pyRepr(d.Term) + " is not a term of " + d.Vocab}
+		return nil, &ValueError{Msg: loose.Quote(d.Term) + " is not a term of " + d.Vocab}
 	}
 	if t.Kind != dc.kind {
 		return nil, &ValueError{Msg: t.ID + " is a " + t.Kind + "; " + dc.label + " is a " + dc.kind}
@@ -252,9 +252,7 @@ func (a *Aligner) decideTerm(ctx context.Context, dc *decideCtx, reg *Registry) 
 	rel = orStr(d.Relation, orStr(store.Str(row, "relation"), "closeMatch"))
 	vals := store.Row{"status": "accepted", "relation": orStr(d.Relation, store.Str(row, "relation")),
 		"note": noteOr(d.Note, row)}
-	for k, v := range dc.stamp {
-		vals[k] = v
-	}
+	maps.Copy(vals, dc.stamp)
 	return &Decided{State: "accepted", Term: d.Term, Relation: rel},
 		a.update(ctx, expr.Eq("id", store.Str(row, "id")), vals)
 }
@@ -276,9 +274,7 @@ func (a *Aligner) reject(ctx context.Context, dc *decideCtx, row store.Row, ok b
 		return err
 	}
 	vals := store.Row{"status": "rejected", "note": noteOr(dc.d.Note, row)}
-	for k, v := range dc.stamp {
-		vals[k] = v
-	}
+	maps.Copy(vals, dc.stamp)
 	return a.update(ctx, expr.Eq("id", store.Str(row, "id")), vals)
 }
 
@@ -379,17 +375,17 @@ func refs(voc *Vocabulary, ids []string) []TermRef {
 
 // classDetail adds a class's own properties, how many it inherits and how many classes sit under it.
 func classDetail(voc *Vocabulary, t *Term, d *TermDetail) {
-	family := setOf(append(voc.Ancestors(t.ID, 40), t.ID))
+	family := basic.SetOf(append(voc.Ancestors(t.ID, 40), t.ID))
 	var own []*Term
 	inherited, children := 0, 0
 	for _, p := range voc.List() {
-		if p.Kind == "property" && contains(p.Domains, t.ID) {
+		if p.Kind == "property" && slices.Contains(p.Domains, t.ID) {
 			own = append(own, p)
 		}
 		if p.Kind == "property" && meets(family, p.Domains) {
 			inherited++
 		}
-		if p.Kind == "class" && contains(p.Parents, t.ID) {
+		if p.Kind == "class" && slices.Contains(p.Parents, t.ID) {
 			children++
 		}
 	}

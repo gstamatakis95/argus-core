@@ -4,19 +4,22 @@
 package parse
 
 import (
+	"cmp"
 	"encoding/json"
 	"regexp"
 	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 )
 
 var (
-	cueRe     = pyre(`(\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3})\s*-->\s*(\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3})`)
-	voiceRe   = pyre(`(?s)^<v\s+([^>]+)>(.*?)(?:</v>)?$`)
-	speakerRe = pyre(`(?s)^([A-Z][\w .'\-()]{0,48}?):\s+(.*)$`)
-	blockRe   = pyre(`\n\s*\n`)
+	cueRe     = unicodeRE(`(\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3})\s*-->\s*(\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3})`)
+	voiceRe   = unicodeRE(`(?s)^<v\s+([^>]+)>(.*?)(?:</v>)?$`)
+	speakerRe = unicodeRE(`(?s)^([A-Z][\w .'\-()]{0,48}?):\s+(.*)$`)
+	blockRe   = unicodeRE(`\n\s*\n`)
 	tagRe     = regexp.MustCompile(`<[^>]+>`)
-	stampRe   = pyre(`^\s*[\[(]?\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?[\])]?\s*[-–]?\s*`)
-	nameRe    = pyre(`^[A-Z][\w.'\-]*(?: (?:[A-Z(][\w.'\-()]*|de|van|von|der|la|bin|al)){0,3}$`)
+	stampRe   = unicodeRE(`^\s*[\[(]?\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?[\])]?\s*[-–]?\s*`)
+	nameRe    = unicodeRE(`^[A-Z][\w.'\-]*(?: (?:[A-Z(][\w.'\-()]*|de|van|von|der|la|bin|al)){0,3}$`)
 )
 
 // Turn is one speaker's turn before it is laid out: speaker, text, role and start time as given.
@@ -52,7 +55,7 @@ func (t *turnList) more(words string) {
 func (t *turnList) join() {
 	if len(t.rest) > 0 {
 		last := &t.turns[len(t.turns)-1]
-		last.Text = pyStr(last.Text) + " " + strings.Join(t.rest, " ")
+		last.Text = loose.Show(last.Text) + " " + strings.Join(t.rest, " ")
 		t.rest = nil
 	}
 }
@@ -69,7 +72,7 @@ func buildTranscript(l *limits, ref, title string, turns []Turn, meta map[string
 	if ps, ok := meta["participants"].([]any); ok {
 		for _, p := range ps {
 			if d, ok := p.(map[string]any); ok {
-				roles[pyStr(d["name"])] = d["role"]
+				roles[loose.Show(d["name"])] = d["role"]
 			}
 		}
 	}
@@ -78,12 +81,12 @@ func buildTranscript(l *limits, ref, title string, turns []Turn, meta map[string
 	for _, t := range turns {
 		text := ""
 		if t.Text != nil {
-			text = strings.Join(fields(pyStr(t.Text)), " ")
+			text = strings.Join(fields(loose.Show(t.Text)), " ")
 		}
 		if text == "" {
 			continue
 		}
-		speaker := strip(pyStr(or(t.Speaker, "Unknown")))
+		speaker := strip(loose.Show(or(t.Speaker, "Unknown")))
 		prefix := speaker + ": "
 		start := body.Len() + runeLen(prefix)
 		body.add(prefix, text, "\n")
@@ -133,7 +136,7 @@ func transcriptJSON(l *limits, d map[string]any, ref string) RawDoc {
 	return buildTranscript(l, ref, optStr(title), turns, meta)
 }
 
-// textOf is a turn's text as Python reads t.get("text", "").
+// textOf is a turn's text, empty when the turn has none.
 func textOf(t map[string]any) any {
 	v, ok := t["text"]
 	if !ok {
@@ -143,11 +146,6 @@ func textOf(t map[string]any) any {
 		return "None"
 	}
 	return v
-}
-
-// TranscriptJSONText parses a transcript export from JSON text.
-func TranscriptJSONText(data, ref string) (RawDoc, error) {
-	return transcriptJSONText(nil, data, ref)
 }
 
 // transcriptJSONText is TranscriptJSONText inside the budgets of a file.
@@ -209,13 +207,13 @@ func vttsrt(l *limits, text, ref, title string, meta map[string]any) RawDoc {
 		}
 		t.add(Turn{Speaker: speaker, T: t0, Text: said})
 	}
-	return buildTranscript(l, ref, firstOf(title, ref), t.all(), meta)
+	return buildTranscript(l, ref, cmp.Or(title, ref), t.all(), meta)
 }
 
 // cue reads the start time and the words of one subtitle, ok is false for a block that is none.
 func cue(block string) (start, words string, ok bool) {
 	var lines []string
-	for _, ln := range strings.Split(strip(block), "\n") {
+	for ln := range strings.SplitSeq(strip(block), "\n") {
 		if strip(ln) != "" {
 			lines = append(lines, ln)
 		}
@@ -226,16 +224,6 @@ func cue(block string) (start, words string, ok bool) {
 		}
 	}
 	return "", "", false
-}
-
-// firstOf returns the first non-empty string.
-func firstOf(vals ...string) string {
-	for _, v := range vals {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
 }
 
 // TranscriptText reads "Name: words" lines, a line with no speaker continues the turn before it.
@@ -260,7 +248,7 @@ func transcriptText(l *limits, text, ref, title string, meta map[string]any) Raw
 			t.add(Turn{Speaker: "Unknown", Text: s})
 		}
 	}
-	return buildTranscript(l, ref, firstOf(title, ref), t.all(), meta)
+	return buildTranscript(l, ref, cmp.Or(title, ref), t.all(), meta)
 }
 
 // LooksLikeTranscript tells speaker-labelled lines ("Dana: hello") apart from prose: at least two people who
@@ -317,5 +305,5 @@ func transcriptFromLines(l *limits, lines []string, ref, title string, meta map[
 			t.add(Turn{Speaker: "Unknown", Text: rest})
 		}
 	}
-	return buildTranscript(l, ref, firstOf(title, ref), t.all(), meta)
+	return buildTranscript(l, ref, cmp.Or(title, ref), t.all(), meta)
 }

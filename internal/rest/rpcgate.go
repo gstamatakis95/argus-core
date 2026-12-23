@@ -4,6 +4,7 @@
 package rest
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -106,7 +107,7 @@ func (g *API) mayCall(r *http.Request, s scope.Scope, action string) (store.Row,
 	need, role := roleFor(action), store.Str(member, "role")
 	if enforce && review.Rank(role) < review.Rank(need) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("This needs the "+need+" role. "+
-			orDefault(actorOf(r), "You")+" has the role "+role+": ask an admin to change it."))
+			cmp.Or(actorOf(r), "You")+" has the role "+role+": ask an admin to change it."))
 	}
 	return member, nil
 }

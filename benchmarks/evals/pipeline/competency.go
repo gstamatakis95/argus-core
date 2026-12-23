@@ -1,18 +1,18 @@
-// Competency questions (harness.competency_coverage): each question is a basic graph pattern over O*, rewritten
-// through the alignment and run on the predicted knowledge base. The Python reference runs them as SPARQL with
-// rdflib. The patterns are conjunctions of triple patterns with VALUES or a FILTER on a literal, which a small
-// matcher evaluates the same way.
+// Competency questions (harness.competency_coverage): each question is a basic graph pattern over O*, rewritten through
+// the alignment and run on the predicted knowledge base. The patterns are conjunctions of triple patterns with VALUES
+// or a FILTER on a literal, which a small matcher evaluates the same way.
 
 package pipeline
 
 import (
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/gold"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pyrand"
+	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -62,9 +62,7 @@ func bind(b map[string]string, term, v string) (map[string]string, bool) {
 		return b, cur == v
 	}
 	n := make(map[string]string, len(b)+1)
-	for k, x := range b {
-		n[k] = x
-	}
+	maps.Copy(n, b)
 	n[term] = v
 	return n, true
 }
@@ -243,7 +241,7 @@ func competency(w *World, o *registry.Ontology, g *Gold, ls *linkState, loc *Loc
 	for _, pe := range pes {
 		rev[ls.link[pe]] = append(rev[ls.link[pe]], pe)
 	}
-	rng := pyrand.New(uint64(cfg.Seed))
+	rng := seeded.New(uint64(cfg.Seed))
 	mentioned := map[string]bool{}
 	for _, v := range loc.all() {
 		for _, m := range v.Mentions {
@@ -262,7 +260,7 @@ func competency(w *World, o *registry.Ontology, g *Gold, ls *linkState, loc *Loc
 				}
 			}
 			sort.Strings(pool)
-			binds = pyrand.Sample(rng, pool, min(4, len(pool)))
+			binds = seeded.Sample(rng, pool, min(4, len(pool)))
 		}
 		for _, b := range binds {
 			r := answer(q, b, gg, pg, g, ls, rev)

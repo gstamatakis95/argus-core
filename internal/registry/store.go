@@ -1,6 +1,5 @@
-// Persistence of the ontology (the TBox half of Python's store.py and the change-set use cases of review.py): the
-// op log folds into every version, each applied op also writes a version of every class or property it changed,
-// and change sets record who changed what and why.
+// Persistence of the ontology: the op log folds into every version, each applied op also writes a version of every
+// class or property it changed, and change sets record who changed what and why.
 
 package registry
 
@@ -14,12 +13,14 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
-	"github.com/gstamatakis95/argus-core/internal/registry/rdf"
 )
 
 // Schema is the registry's Postgres schema.
@@ -158,9 +159,9 @@ func retireAt(o *Ontology, at string) {
 	for _, el := range els {
 		f := el.common()
 		switch {
-		case !bitemporal.Contains(deref(*f.ValidFrom), deref(*f.ValidTo), at):
+		case !bitemporal.Contains(basic.Deref(*f.ValidFrom), basic.Deref(*f.ValidTo), at):
 			*f.Status = "deprecated"
-		case *f.Status == "deprecated" && deref(*f.ValidTo) != "" && deref(*f.MergedInto) == "":
+		case *f.Status == "deprecated" && basic.Deref(*f.ValidTo) != "" && basic.Deref(*f.MergedInto) == "":
 			*f.Status = "accepted"
 		}
 	}
@@ -264,7 +265,7 @@ func checkNewIDs(o *Ontology, op Op) error {
 			return opErr("duplicate", "id %s exists", id)
 		}
 		if strings.ContainsFunc(id, rdf.NotInID) {
-			return opErr("invalid", "id %s has a percent sign or a character that an IRI cannot have", pyRepr(id))
+			return opErr("invalid", "id %s has a percent sign or a character that an IRI cannot have", loose.Quote(id))
 		}
 	}
 	return nil
@@ -332,8 +333,7 @@ func (r *applyRun) one(i int, op Op, kind, changesetID, author string) error {
 		r.before = r.o.Copy()
 	}
 	inv, err := r.apply(op, kind)
-	var oe *OpError
-	if errors.As(err, &oe) {
+	if oe, ok := errors.AsType[*OpError](err); ok {
 		r.failed = append(r.failed, Failed{Index: i, Op: op, Err: err.Error(), Code: oe.Code})
 		return nil
 	}
@@ -354,7 +354,7 @@ func (r *applyRun) one(i int, op Op, kind, changesetID, author string) error {
 func (s *Store) writeRun(ctx context.Context, run *applyRun, version, authorKind, author string) error {
 	var kinds []string
 	for _, a := range run.applied {
-		if !contains(kinds, Kind(a)) {
+		if !slices.Contains(kinds, Kind(a)) {
 			kinds = append(kinds, Kind(a))
 		}
 	}
@@ -407,7 +407,7 @@ func (s *Store) emitSchema(ctx context.Context, st step, ts string) error {
 
 // item makes the version item of an element.
 func item(id string, el any, from, to *string) store.Item {
-	return store.Item{ID: id, Data: asMap(el), ValidFrom: deref(from), ValidTo: deref(to)}
+	return store.Item{ID: id, Data: asMap(el), ValidFrom: basic.Deref(from), ValidTo: basic.Deref(to)}
 }
 
 // nullable maps the empty string to nil.
@@ -432,7 +432,7 @@ type Result struct {
 	Conflicts   []store.Row
 }
 
-// fillIDs gives new classes, properties and split parts an id, as the Python human_ops does.
+// fillIDs gives new classes, properties and split parts an id.
 func fillIDs(ctx context.Context, ops []Op) {
 	for _, op := range ops {
 		k := Kind(op)
@@ -454,8 +454,8 @@ func fillIDs(ctx context.Context, ops []Op) {
 	}
 }
 
-// Change applies ops at once as one change set (Python's human_ops for a person, the same flow for an agent or a
-// seed). The change set is accepted when any op applied, rejected otherwise. Each op is recorded with its status.
+// Change applies ops at once as one change set, the same way for a person, an agent or a seed. The change set is
+// accepted when any op applied, rejected otherwise. Each op is recorded with its status.
 func (s *Store) Change(ctx context.Context, ops []Op, authorKind, author, rationale string) (res *Result, err error) {
 	err = s.exclusive(ctx, func(ctx context.Context) error {
 		res, err = s.change(ctx, ops, authorKind, author, rationale)
@@ -594,8 +594,8 @@ func (s *Store) revert(ctx context.Context, csID, reviewer string, force bool) (
 		return nil, err
 	}
 	inverse := make([]Op, 0, len(log))
-	for i := len(log) - 1; i >= 0; i-- {
-		inverse = append(inverse, store.Map(log[i], "inverse"))
+	for _, l := range slices.Backward(log) {
+		inverse = append(inverse, store.Map(l, "inverse"))
 	}
 	applied, failed, version, err := s.ApplyOps(ctx, inverse, "seed", reviewer, cs)
 	if err != nil {

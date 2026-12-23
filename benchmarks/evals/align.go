@@ -5,16 +5,14 @@ package evals
 
 import (
 	"context"
-	"math"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-core/internal/align"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
-// alignDomains are the demo domains of the labelled set, in the Python order.
+// alignDomains are the demo domains of the labelled set, in a fixed order.
 var alignDomains = []string{"saas_support", "insurance_claims"}
 
 // demoOntology is the ontology discovery learns from every document of a domain's synthetic corpus.
@@ -63,34 +61,4 @@ func RunAlign(ctx context.Context, pe *pipeline.Env, embedder string) (*AlignRes
 	out.All = align.EvalMetrics(out.Rows)
 	out.Gates = align.Gates(out.All)
 	return out, nil
-}
-
-// FitPlatt fits Platt scaling of the top candidate's raw score against the labels by plain gradient descent.
-func FitPlatt(rows []align.EvalRow, steps int, lr float64) (float64, float64) {
-	type xy struct{ x, y float64 }
-	var data []xy
-	for _, r := range rows {
-		if r.Top != "" && r.Verdict != "maybe" && !r.Inherited {
-			y := 0.0
-			if r.Verdict == "true" {
-				y = 1
-			}
-			data = append(data, xy{r.Raw, y})
-		}
-	}
-	a, b := 5.0, -2.5
-	if len(data) == 0 {
-		return a, b
-	}
-	n := float64(len(data))
-	for range steps {
-		ga, gb := 0.0, 0.0
-		for _, d := range data {
-			p := 1 / (1 + math.Exp(-(a*d.x + b)))
-			ga += (p - d.y) * d.x
-			gb += p - d.y
-		}
-		a, b = a-lr*(ga/n+0.002*a), b-lr*gb/n
-	}
-	return metrics.Round(a, 2), metrics.Round(b, 2)
 }

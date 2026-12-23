@@ -1,12 +1,12 @@
-// The argus.alerts.v1.AlertsService handler: each call is bound to its scope (the request's, else the call's) and
-// to its person (caller.go). Listing and counting first look for changes when anything was written, as the Python
-// routes do.
+// The argus.alerts.v1.AlertsService handler: each call is bound to its scope (the request's, else the call's) and to
+// its person (caller.go). Listing and counting first look for changes when anything was written.
 
 package alerts
 
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect"
@@ -297,10 +297,10 @@ func (h *Handler) Stream(ctx context.Context, r *connect.Request[alertsv1.Stream
 		if err != nil {
 			return codeOf(err)
 		}
-		for i := len(rows) - 1; i >= 0; i-- {
-			if id := store.Str(rows[i], "id"); !sent[id] {
+		for _, row := range slices.Backward(rows) {
+			if id := store.Str(row, "id"); !sent[id] {
 				sent[id] = true
-				if err := st.Send(alertOf(rows[i])); err != nil {
+				if err := st.Send(alertOf(row)); err != nil {
 					return err
 				}
 			}

@@ -11,6 +11,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/namespaces"
@@ -202,7 +203,8 @@ func (g *API) addNamespace(c *call) (any, error) {
 	if err := c.decode(&in); err != nil {
 		return nil, status(http.StatusBadRequest, "%s", err.Error())
 	}
-	_, err := g.D.Namespaces.Create(c.ctx, scoped(c.ctx).Tenant, str(in.Name), str(in.Title), c.actor())
+	_, err := g.D.Namespaces.Create(c.ctx, scoped(c.ctx).Tenant, loose.String(in.Name), loose.String(in.Title),
+		c.actor())
 	if err != nil {
 		return nil, nsError(err)
 	}

@@ -4,6 +4,7 @@
 package reasoner
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -142,24 +143,16 @@ func (v *view) term(ctx context.Context, k reasonerv1.TermKind, name string) (re
 		id, err = v.names.find(k, name)
 	}
 	if err != nil || k == classTerm || k == relationTerm {
-		return k, orElse(id, name), err
+		return k, cmp.Or(id, name), err
 	}
-	entity, err := v.around(ctx, orElse(id, name))
+	entity, err := v.around(ctx, cmp.Or(id, name))
 	if err != nil {
 		return k, "", err
 	}
 	if entity != "" {
 		return nodeTerm, entity, nil
 	}
-	return k, orElse(id, name), nil
-}
-
-// orElse is a, or b when a is empty.
-func orElse(a, b string) string {
-	if a == "" {
-		return b
-	}
-	return a
+	return k, cmp.Or(id, name), nil
 }
 
 // around adds an entity and the facts around it to the view, once, and returns its id. Empty when the graph has no
