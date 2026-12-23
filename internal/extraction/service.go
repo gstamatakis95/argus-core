@@ -230,6 +230,20 @@ func (s *Service) Run(ctx context.Context, sc *commonv1.Scope, kind string, docI
 	return b.st.Get(ctx, Runs, id)
 }
 
+// LastRun is the newest run of a kind in the context's scope, nil when there was none.
+func (s *Service) LastRun(ctx context.Context, kind string) (store.Row, error) {
+	b, err := s.bind(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := b.st.Rows(ctx, Runs, store.Query{Where: expr.Eq("kind", kind),
+		Order: []expr.Order{expr.Desc("started_at"), expr.Desc("id")}, Limit: 1})
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
 // stillWanted is the check a run makes between documents: it ends when its row was cancelled.
 func stillWanted(b *bound, id string) func(ctx context.Context) error {
 	return func(ctx context.Context) error {

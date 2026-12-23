@@ -60,7 +60,13 @@ The older settings still work. `ARGUS_BACKEND`, `ARGUS_CONTRADICTION` and `ARGUS
 
 ## Two ways to find the ontology
 
-`evidence` is the standard. `profile` is an option to try next to it, with or without a model:
+`evidence` is the standard, and the workbench calls it Standard. `profile` is an option to try next to it, with or without a model.
+
+Pick one for a namespace on the Overview, under **Run the agents**. It takes the steward role. The next search for classes uses it, and what is there already stays as it is. History and Review say which one made each version.
+
+![Standard and Profile on the Overview](img/workbench/discovery-method.png)
+
+To pick it for a whole deployment:
 
 ```bash
 ARGUS_ALGORITHMS="discovery=profile" go run ./cmd/argus demo

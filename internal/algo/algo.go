@@ -17,11 +17,18 @@ import (
 
 // Info describes one registered algorithm: its stage, name, what it does and its parameters with their defaults.
 type Info struct {
-	Stage   string         `json:"stage"`
-	Name    string         `json:"name"`
+	Stage string `json:"stage"`
+	Name  string `json:"name"`
+	Label
 	Doc     string         `json:"doc"`
 	Default bool           `json:"default"`
 	Params  map[string]any `json:"params"`
+}
+
+// Label is how an algorithm is shown to people: its title, the name when it has none, and whether it is still on trial.
+type Label struct {
+	Title        string `json:"title"`
+	Experimental bool   `json:"experimental"`
 }
 
 // listed is what the catalogue knows of a stage, whatever its types are.
@@ -53,6 +60,7 @@ type Stage[D, A any] struct {
 // entry is one registered algorithm.
 type entry[D, A any] struct {
 	doc      string
+	label    Label
 	defaults any
 	build    func(d D, under, over map[string]any) (A, error)
 	check    func(over map[string]any) error
@@ -74,7 +82,8 @@ func NewStage[D, A any](name, standard string) *Stage[D, A] {
 // Register adds an algorithm to a stage. C is a struct with the algorithm's parameters: the json tags are their
 // names and defaults holds their values. When C is Checked, values it refuses are an error. Registering a name twice
 // panics.
-func Register[D, A, C any](s *Stage[D, A], name, doc string, defaults C, build func(D, C) (A, error)) {
+func Register[D, A, C any](s *Stage[D, A], name, doc string, defaults C, build func(D, C) (A, error),
+	label ...Label) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.by[name]; ok {
@@ -93,7 +102,11 @@ func Register[D, A, C any](s *Stage[D, A], name, doc string, defaults C, build f
 		}
 		return c, nil
 	}
-	s.by[name] = entry[D, A]{doc: doc, defaults: defaults,
+	shown := Label{Title: name}
+	if len(label) > 0 {
+		shown = label[0]
+	}
+	s.by[name] = entry[D, A]{doc: doc, label: shown, defaults: defaults,
 		build: func(d D, under, over map[string]any) (A, error) {
 			c, err := params(under, over)
 			if err != nil {
@@ -197,6 +210,9 @@ func (s *Stage[D, A]) checkAlone(spec Spec, older string) error {
 	return e.check(spec.Params)
 }
 
+// Algorithms describes what is registered for the stage, the standard one first.
+func (s *Stage[D, A]) Algorithms() []Info { return s.infos() }
+
 // infos lists the stage's algorithms, the standard one first and the others by name.
 func (s *Stage[D, A]) infos() []Info {
 	s.mu.RLock()
@@ -204,7 +220,8 @@ func (s *Stage[D, A]) infos() []Info {
 	var out []Info
 	for _, name := range slices.Sorted(maps.Keys(s.by)) {
 		e := s.by[name]
-		i := Info{Stage: s.name, Name: name, Doc: e.doc, Default: name == s.standard, Params: ParamsOf(e.defaults)}
+		i := Info{Stage: s.name, Name: name, Label: e.label, Doc: e.doc, Default: name == s.standard,
+			Params: ParamsOf(e.defaults)}
 		if i.Default {
 			out = slices.Insert(out, 0, i)
 			continue

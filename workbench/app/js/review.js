@@ -71,7 +71,7 @@ function ChangeSet({ id, graph }) {
   return html`<${Loading} state=${state}>${cs => { const open = ["applied", "partially_reviewed", "proposed", "partially_decided"].includes(cs.status);
     const todo = cs.ops.filter(o => o.status === "applied" || o.status === "proposed");
     return html`<div>
-      <div class="row" style="margin-bottom:10px"><div class="grow"><h2>${cs.rationale || cs.kind}</h2>
+      <div class="row" style="margin-bottom:10px"><div class="grow"><h2>${cs.rationale || cs.kind}${cs.method ? ` with ${cs.method}` : ""}</h2>
         <span class="dim small">${SET_STATUS[cs.status] || cs.status}, by ${cs.author} ${when(cs.created_at)}${cs.version_after ? `, made version ${cs.version_after}` : ""}</span></div>
         ${open && todo.length > 0 && html`<button class="btn primary" onClick=${() => post({ accept_rest: true }, `Accepted the remaining ${plural(todo.length, "change")}`)}>Accept the remaining ${todo.length}</button>`}</div>
       <div class="panel"><table class="list"><thead><tr><th>Change</th><th style="width:38%">Seen in</th><th>Confidence</th><th>Decision</th></tr></thead><tbody>

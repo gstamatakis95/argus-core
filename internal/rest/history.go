@@ -381,11 +381,13 @@ func (g *API) uiVersions(c *call) (any, error) {
 	prev := "0.0.0"
 	for _, v := range vs {
 		m := map[string]any{"version": v.Version, "changeset_id": loose.OrNil(v.ChangesetID), "created_at": v.CreatedAt,
-			"ops": v.Ops, "previous": prev, "author": nil, "kind": nil, "status": nil, "rationale": nil}
+			"ops": v.Ops, "previous": prev, "author": nil, "kind": nil, "status": nil, "rationale": nil,
+			"method": nil}
 		if cs, ok := byID[v.ChangesetID]; ok {
 			for _, k := range []string{"author", "kind", "status", "rationale"} {
 				m[k] = cs[k]
 			}
+			m["method"] = methodOf(cs)
 		}
 		prev = v.Version
 		out = append([]map[string]any{m}, out...)

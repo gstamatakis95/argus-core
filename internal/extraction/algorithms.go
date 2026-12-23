@@ -81,10 +81,11 @@ func init() {
 		func(in DiscoveryInput, p Params) (Discoverer, error) {
 			p.AutoApply = in.AutoApply
 			return newDiscovery(in.Docs, in.Registry, in.Review, in.Reader, p), nil
-		})
+		}, algo.Label{Title: "Standard"})
 	algo.Register(Discoveries, "profile", "Groups words by the relations they take part in, then reads again with "+
 		"the draft ontology to catch what was missed.", DefaultProfileParams(),
-		func(in DiscoveryInput, p ProfileParams) (Discoverer, error) { return newProfiler(in, p), nil })
+		func(in DiscoveryInput, p ProfileParams) (Discoverer, error) { return newProfiler(in, p), nil },
+		algo.Label{Title: "Profile", Experimental: true})
 	algo.Register(Populations, "mapping", "Maps each fact to the closest class and property, scores it and keeps it "+
 		"as committed or pending.", DefaultPopParams(),
 		func(in PopulationInput, p PopParams) (Populator, error) {

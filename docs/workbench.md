@@ -11,7 +11,7 @@ The workbench is the web UI. Everything on it is live data, and every fix goes t
 
 | Screen | What it is for |
 | --- | --- |
-| Overview | Counts, what needs a look, running the agents |
+| Overview | Counts, what needs a look, running the agents, [how they find the ontology](algorithms.md#two-ways-to-find-the-ontology) |
 | Ontology | The map of kinds and links: rename, move, merge, lock, add |
 | Glossary | Every kind and link with its meaning in plain words |
 | Entities and Facts | Browse, filter, correct, accept or reject, one by one or in bulk |

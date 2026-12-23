@@ -57,7 +57,7 @@ func (g *API) uiChangesets(c *call) (any, error) {
 		for _, v := range cnt.n {
 			n += v
 		}
-		m["ops"], m["op_count"] = cnt.dict(), n
+		m["ops"], m["op_count"], m["method"] = cnt.dict(), n, methodOf(cs)
 		out = append(out, m)
 	}
 	return out, nil
@@ -100,7 +100,7 @@ func (g *API) uiChangeset(c *call) (any, error) {
 		ops = append(ops, w.changeOp(r, lab, docs))
 	}
 	out := withScope(c.ctx, cs)
-	out["ops"] = ops
+	out["ops"], out["method"] = ops, methodOf(cs)
 	return out, nil
 }
 
