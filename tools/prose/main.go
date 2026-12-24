@@ -1,5 +1,5 @@
-// Command prose keeps the writing plain. It fails when a Markdown text, a code comment, a text in Terraform or the words
-// of an html template hold an em dash or a semicolon, when a link in a Markdown file leads nowhere, and when a
+// Command prose keeps the writing plain. It fails when a Markdown text, a code comment, a text in Terraform or the
+// words of an html template hold an em dash or a semicolon, when a link in a Markdown file leads nowhere, and when a
 // JavaScript, TypeScript or shell script holds a semicolon it can do without. Other code is not read, and neither is
 // anything between backticks or in a fenced block.
 //

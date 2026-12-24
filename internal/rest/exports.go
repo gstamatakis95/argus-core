@@ -137,7 +137,8 @@ func glossaryRows(terms []*term) []termRow {
 	rows := make([]termRow, len(terms))
 	for i, t := range terms {
 		rows[i] = termRow{Term: t.Label, Kind: t.Kind, Context: t.Context, Definition: t.Definition,
-			AlsoCalled: strings.Join(t.Aliases, " | "), Owner: string(t.Owner), Review: t.Review, Uses: t.Uses, ID: t.ID}
+			AlsoCalled: strings.Join(t.Aliases, " | "), Owner: string(t.Owner),
+			Review: t.Review, Uses: t.Uses, ID: t.ID}
 	}
 	return rows
 }
