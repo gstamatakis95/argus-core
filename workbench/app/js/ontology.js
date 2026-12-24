@@ -5,6 +5,7 @@ import { doer, named, html, useState, useEffect, useRef, useMemo, api, act, revi
 import { Marks, OwnerControl, Discussion } from "./team.js"
 import { WatchButton } from "./alerts.js"
 import { Triple } from "./facts.js"
+import { GuideButton } from "./guidance.js"
 
 export const DATATYPES = ["string", "number", "integer", "date", "money", "enum", "boolean"]
 export const ops = (list, done, rationale = "") => act(() => api("/ontology/ops", { method: "POST", body: { ops: list, reviewer: reviewer(), rationale } })
@@ -346,6 +347,7 @@ export function OntologyView({ id, query, graph }) {
         <option value="">${graph.version} (latest)</option>${(versions.data || []).filter(v => v.version !== graph.version).map(v => html`<option value=${v.version}>${v.version}</option>`)}</select></label>
       <${Menu} button=${(o, t) => html`<button class="btn" aria-expanded=${o} onClick=${t}>Export</button>`}>
         ${[["owl", "OWL (Turtle)"], ["shacl", "SHACL shapes"], ["linkml", "LinkML"], ["jsonschema", "JSON Schema"], ["json", "JSON"]].map(([f, l]) => html`<button class="plain" onClick=${() => download("/ontology/export", { format: f, version })}>${l}</button>`)}<//>
+      <${GuideButton} parts=${["ontology", "entities"]}/>
       ${!version && html`<button class="btn primary" onClick=${() => setAdding(true)}>Add class</button>`}
     </div>
     ${version && html`<p class="panel" style="padding:.5rem .75rem;margin-bottom:.625rem">You are looking at version ${version}. Editing is off here. <a class="link" href=${href("ontology", id)}>Go to the latest version</a></p>`}

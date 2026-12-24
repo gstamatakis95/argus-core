@@ -19,6 +19,7 @@ service SettingsService {
   rpc Effective(EffectiveRequest) returns (EffectiveResponse);
   rpc History(HistoryRequest) returns (HistoryResponse);
   rpc GetGuidance(GetGuidanceRequest) returns (GetGuidanceResponse);
+  rpc PreviewGuidance(PreviewGuidanceRequest) returns (PreviewGuidanceResponse);
   rpc SetGuidance(SetGuidanceRequest) returns (GetGuidanceResponse);
 }
 
@@ -176,6 +177,24 @@ message GuidancePart {
 
 message GetGuidanceRequest { argus.common.v1.Scope scope = 1; }
 message GetGuidanceResponse { repeated GuidancePart parts = 1; }
+
+// GuidedPrompt is what a model is sent for one step, with what people say in its place.
+message GuidedPrompt {
+  string step = 1;
+  string system = 2;         // the instructions, exactly as they are sent
+  string message = 3;        // the message that goes with them, with {names} where the data of a call goes
+  repeated string said = 4;  // the texts of people that stand in system
+  bool off = 5;              // no model does this step now
+}
+
+// PreviewGuidance shows the prompts of the steps that read one part. With a guide it shows them as they would be with
+// that guide saved for the namespace, and saves nothing.
+message PreviewGuidanceRequest {
+  argus.common.v1.Scope scope = 1;
+  string part = 2;
+  Guide guide = 3;
+}
+message PreviewGuidanceResponse { repeated GuidedPrompt prompts = 1; }
 
 // SetGuidance saves what the namespace says about one part. Without a guide the namespace says nothing about it any
 // more, and what stands above it counts again.

@@ -169,7 +169,7 @@ func (l client) refusesTricks(who, method, path string) {
 // openWrites are the routes that change something, or could, and that whoever may read may call: they are about the
 // caller, a word to the others, or a question with a body.
 var openWrites = []string{"/agent-changes/", "POST /ask", "POST /sparql", "POST /temporal/sparql", "POST /ui/ask",
-	"/ui/team/"}
+	"/ui/guidance/{part}/preview", "/ui/team/"}
 
 // TestEveryRouteNeedsItsRight asks every route as each member. Whoever has not got the right it names is refused,
 // whatever the body says, and whoever has it is not.

@@ -47,6 +47,21 @@ func (j llmJudge) Name() string {
 	return "llm"
 }
 
+// StepPrompt is the prompt of a model step of this package, with what people say about it.
+func StepPrompt(ctx context.Context, step string) guidance.Prompt {
+	switch step {
+	case "contradict":
+		return guidance.Prompt{System: guidance.Add(ctx, prompts.Fill("knowledge/contradict", "changes",
+			guidance.Standard(ctx, guidance.Changes)), guidance.Changes),
+			Message: prompts.Form("knowledge/contradict_message")}
+	case "summarize":
+		return guidance.Prompt{System: guidance.Add(ctx, prompts.Fill("knowledge/summarize", "summaries",
+			guidance.Standard(ctx, guidance.Summaries)), guidance.Summaries),
+			Message: prompts.Form("knowledge/summarize_message")}
+	}
+	return guidance.Prompt{}
+}
+
 // Contradicts asks whether the newer fact ends the older one.
 func (j llmJudge) Contradicts(ctx context.Context, models *commonv1.Models, newF, oldF FactCard) (string, float64,
 	error) {
@@ -57,9 +72,7 @@ func (j llmJudge) Contradicts(ctx context.Context, models *commonv1.Models, newF
 	schema := objSchema(map[string]any{"verdict": map[string]any{"type": "string",
 		"enum": []any{"contradicts", "compatible"}}, "confidence": map[string]any{"type": "number"}},
 		"verdict", "confidence")
-	system := guidance.Add(ctx, prompts.Fill("knowledge/contradict", "changes",
-		guidance.Standard(ctx, guidance.Changes)), guidance.Changes)
-	out, err := j.call(ctx, models, "contradict", system,
+	out, err := j.call(ctx, models, "contradict", StepPrompt(ctx, "contradict").System,
 		prompts.Fill("knowledge/contradict_message", "newer", show(newF), "older", show(oldF)), schema)
 	if err != nil || out == nil {
 		return "compatible", 0, err
@@ -83,9 +96,7 @@ func (j llmJudge) Summarize(ctx context.Context, models *commonv1.Models, entity
 	schema := objSchema(map[string]any{"sentences": map[string]any{"type": "array", "items": sentence}}, "sentences")
 	user := prompts.Fill("knowledge/summarize_message", "name", loose.Show(entity["name"]), "class",
 		loose.Show(entity["class"]), "facts", strings.Join(lines, "\n"))
-	system := guidance.Add(ctx, prompts.Fill("knowledge/summarize", "summaries",
-		guidance.Standard(ctx, guidance.Summaries)), guidance.Summaries)
-	out, err := j.call(ctx, models, "summarize", system, user, schema)
+	out, err := j.call(ctx, models, "summarize", StepPrompt(ctx, "summarize").System, user, schema)
 	if err != nil || out == nil {
 		return nil, err
 	}

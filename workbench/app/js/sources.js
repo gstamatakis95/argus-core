@@ -3,6 +3,7 @@
 import { named, html, useState, useEffect, useRef, useMemo, useCallback, api, act, useData, Loading, Pager, Modal, bus, href, go, plural, reviewer, StatusPicker } from "./ui.js"
 import { AddFiles, RecentUploads, fileKind } from "./uploads.js"
 import { Triple, FactBody } from "./facts.js"
+import { GuideButton } from "./guidance.js"
 
 const TYPE = { transcript: "Call transcript", page: "Wiki page" }
 // A source that was added by hand says what kind of file it was.
@@ -20,7 +21,7 @@ export function SourcesView({ query }) {
   useEffect(() => setText(q.q), [q.q])
   return html`<div>
     <div class="page-head"><div class="grow"><h1>Sources</h1><p class="lede">The transcripts, pages and files the agents read. Open one to see exactly which words each fact came from.</p></div>
-      <${AddFiles}/></div>
+      <${GuideButton} parts=${["facts", "entities", "about"]}/><${AddFiles}/></div>
     <div class="dropzone"><svg width="22" height="22" viewBox="0 0 44 44" aria-hidden="true"><path d="M12 5h14l8 8v26H12z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="M23 34V20m-6 6 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span><b>Drop files anywhere on this window to add them.</b> PDF, Word, slides, Markdown, text, web pages and call transcripts are read and extracted right away, you correct the result afterwards.</span></div>
     <${RecentUploads}/>
@@ -162,7 +163,7 @@ export function DocumentView({ id, query, graph }) {
       <div class="page-head"><div class="grow"><h1>${doc.title}</h1>
         <p class="lede">${doc.meta.date || ""}${doc.meta.participants ? " with " + doc.meta.participants.map(p => p.name).join(" and ") : ""}. ${plural(order.length, "fact")} and ${plural(new Set(doc.mentions.map(m => m.entity_id)).size, "entity", "entities")} came from this source.</p>
         ${doc.meta.upload && html`<p class="small dim" style="margin-top:.25rem">Added by ${named(doc.meta.upload.by)} as ${doc.meta.upload.name}${doc.meta.pages ? `, ${plural(doc.meta.pages, "page")}` : ""}${doc.revision > 1 ? `, revision ${doc.revision}` : ""}.${" "}${doc.meta.date_source === "document" ? "Dated by the file itself." : doc.meta.date_source === "file" ? "Dated by when the file was last changed." : "Dated by the day it was added."}</p>`}</div>
-        <button class="btn danger" onClick=${() => setRemoving(true)}>Remove this source</button></div>
+        <${GuideButton} parts=${["facts", "entities"]}/><button class="btn danger" onClick=${() => setRemoving(true)}>Remove this source</button></div>
       ${removing && html`<${Modal} title="Remove this source?" onClose=${() => setRemoving(false)}>
         <p>“${doc.title}” leaves the knowledge base. Facts that rest only on it are retracted, and facts that other sources also support stay. The history keeps what was known before, so earlier points in time still read the same.</p>
         <div class="row"><button class="btn danger" onClick=${remove}>Remove the source</button><button class="btn quiet" onClick=${() => setRemoving(false)}>Keep it</button></div><//>`}

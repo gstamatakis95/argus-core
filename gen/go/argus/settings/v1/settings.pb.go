@@ -1492,6 +1492,189 @@ func (x *GetGuidanceResponse) GetParts() []*GuidancePart {
 	return nil
 }
 
+// GuidedPrompt is what a model is sent for one step, with what people say in its place.
+type GuidedPrompt struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Step          string                 `protobuf:"bytes,1,opt,name=step,proto3" json:"step,omitempty"`
+	System        string                 `protobuf:"bytes,2,opt,name=system,proto3" json:"system,omitempty"`   // the instructions, exactly as they are sent
+	Message       string                 `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"` // the message that goes with them, with {names} where the data of a call goes
+	Said          []string               `protobuf:"bytes,4,rep,name=said,proto3" json:"said,omitempty"`       // the texts of people that stand in system
+	Off           bool                   `protobuf:"varint,5,opt,name=off,proto3" json:"off,omitempty"`        // no model does this step now
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GuidedPrompt) Reset() {
+	*x = GuidedPrompt{}
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GuidedPrompt) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GuidedPrompt) ProtoMessage() {}
+
+func (x *GuidedPrompt) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GuidedPrompt.ProtoReflect.Descriptor instead.
+func (*GuidedPrompt) Descriptor() ([]byte, []int) {
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *GuidedPrompt) GetStep() string {
+	if x != nil {
+		return x.Step
+	}
+	return ""
+}
+
+func (x *GuidedPrompt) GetSystem() string {
+	if x != nil {
+		return x.System
+	}
+	return ""
+}
+
+func (x *GuidedPrompt) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *GuidedPrompt) GetSaid() []string {
+	if x != nil {
+		return x.Said
+	}
+	return nil
+}
+
+func (x *GuidedPrompt) GetOff() bool {
+	if x != nil {
+		return x.Off
+	}
+	return false
+}
+
+// PreviewGuidance shows the prompts of the steps that read one part. With a guide it shows them as they would be with
+// that guide saved for the namespace, and saves nothing.
+type PreviewGuidanceRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	Part          string                 `protobuf:"bytes,2,opt,name=part,proto3" json:"part,omitempty"`
+	Guide         *Guide                 `protobuf:"bytes,3,opt,name=guide,proto3" json:"guide,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PreviewGuidanceRequest) Reset() {
+	*x = PreviewGuidanceRequest{}
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreviewGuidanceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreviewGuidanceRequest) ProtoMessage() {}
+
+func (x *PreviewGuidanceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreviewGuidanceRequest.ProtoReflect.Descriptor instead.
+func (*PreviewGuidanceRequest) Descriptor() ([]byte, []int) {
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *PreviewGuidanceRequest) GetScope() *v1.Scope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *PreviewGuidanceRequest) GetPart() string {
+	if x != nil {
+		return x.Part
+	}
+	return ""
+}
+
+func (x *PreviewGuidanceRequest) GetGuide() *Guide {
+	if x != nil {
+		return x.Guide
+	}
+	return nil
+}
+
+type PreviewGuidanceResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Prompts       []*GuidedPrompt        `protobuf:"bytes,1,rep,name=prompts,proto3" json:"prompts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PreviewGuidanceResponse) Reset() {
+	*x = PreviewGuidanceResponse{}
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreviewGuidanceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreviewGuidanceResponse) ProtoMessage() {}
+
+func (x *PreviewGuidanceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreviewGuidanceResponse.ProtoReflect.Descriptor instead.
+func (*PreviewGuidanceResponse) Descriptor() ([]byte, []int) {
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *PreviewGuidanceResponse) GetPrompts() []*GuidedPrompt {
+	if x != nil {
+		return x.Prompts
+	}
+	return nil
+}
+
 // SetGuidance saves what the namespace says about one part. Without a guide the namespace says nothing about it any
 // more, and what stands above it counts again.
 type SetGuidanceRequest struct {
@@ -1506,7 +1689,7 @@ type SetGuidanceRequest struct {
 
 func (x *SetGuidanceRequest) Reset() {
 	*x = SetGuidanceRequest{}
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[22]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1518,7 +1701,7 @@ func (x *SetGuidanceRequest) String() string {
 func (*SetGuidanceRequest) ProtoMessage() {}
 
 func (x *SetGuidanceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[22]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1531,7 +1714,7 @@ func (x *SetGuidanceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetGuidanceRequest.ProtoReflect.Descriptor instead.
 func (*SetGuidanceRequest) Descriptor() ([]byte, []int) {
-	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{22}
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *SetGuidanceRequest) GetScope() *v1.Scope {
@@ -1725,18 +1908,31 @@ const file_argus_settings_v1_settings_proto_rawDesc = "" +
 	"\x12GetGuidanceRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"L\n" +
 	"\x13GetGuidanceResponse\x125\n" +
-	"\x05parts\x18\x01 \x03(\v2\x1f.argus.settings.v1.GuidancePartR\x05parts\"\xb7\x01\n" +
+	"\x05parts\x18\x01 \x03(\v2\x1f.argus.settings.v1.GuidancePartR\x05parts\"z\n" +
+	"\fGuidedPrompt\x12\x12\n" +
+	"\x04step\x18\x01 \x01(\tR\x04step\x12\x16\n" +
+	"\x06system\x18\x02 \x01(\tR\x06system\x12\x18\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage\x12\x12\n" +
+	"\x04said\x18\x04 \x03(\tR\x04said\x12\x10\n" +
+	"\x03off\x18\x05 \x01(\bR\x03off\"\x8a\x01\n" +
+	"\x16PreviewGuidanceRequest\x12,\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x12\n" +
+	"\x04part\x18\x02 \x01(\tR\x04part\x12.\n" +
+	"\x05guide\x18\x03 \x01(\v2\x18.argus.settings.v1.GuideR\x05guide\"T\n" +
+	"\x17PreviewGuidanceResponse\x129\n" +
+	"\aprompts\x18\x01 \x03(\v2\x1f.argus.settings.v1.GuidedPromptR\aprompts\"\xb7\x01\n" +
 	"\x12SetGuidanceRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x12\n" +
 	"\x04part\x18\x02 \x01(\tR\x04part\x12.\n" +
 	"\x05guide\x18\x03 \x01(\v2\x18.argus.settings.v1.GuideR\x05guide\x12/\n" +
-	"\x06author\x18\x04 \x01(\v2\x17.argus.common.v1.AuthorR\x06author2\x83\x04\n" +
+	"\x06author\x18\x04 \x01(\v2\x17.argus.common.v1.AuthorR\x06author2\xed\x04\n" +
 	"\x0fSettingsService\x12D\n" +
 	"\x03Get\x12\x1d.argus.settings.v1.GetRequest\x1a\x1e.argus.settings.v1.GetResponse\x12D\n" +
 	"\x03Put\x12\x1d.argus.settings.v1.PutRequest\x1a\x1e.argus.settings.v1.GetResponse\x12V\n" +
 	"\tEffective\x12#.argus.settings.v1.EffectiveRequest\x1a$.argus.settings.v1.EffectiveResponse\x12P\n" +
 	"\aHistory\x12!.argus.settings.v1.HistoryRequest\x1a\".argus.settings.v1.HistoryResponse\x12\\\n" +
-	"\vGetGuidance\x12%.argus.settings.v1.GetGuidanceRequest\x1a&.argus.settings.v1.GetGuidanceResponse\x12\\\n" +
+	"\vGetGuidance\x12%.argus.settings.v1.GetGuidanceRequest\x1a&.argus.settings.v1.GetGuidanceResponse\x12h\n" +
+	"\x0fPreviewGuidance\x12).argus.settings.v1.PreviewGuidanceRequest\x1a*.argus.settings.v1.PreviewGuidanceResponse\x12\\\n" +
 	"\vSetGuidance\x12%.argus.settings.v1.SetGuidanceRequest\x1a&.argus.settings.v1.GetGuidanceResponseBIZGgithub.com/gstamatakis95/argus-core/gen/go/argus/settings/v1;settingsv1b\x06proto3"
 
 var (
@@ -1751,41 +1947,44 @@ func file_argus_settings_v1_settings_proto_rawDescGZIP() []byte {
 	return file_argus_settings_v1_settings_proto_rawDescData
 }
 
-var file_argus_settings_v1_settings_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_argus_settings_v1_settings_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
 var file_argus_settings_v1_settings_proto_goTypes = []any{
-	(*LLM)(nil),                 // 0: argus.settings.v1.LLM
-	(*Extraction)(nil),          // 1: argus.settings.v1.Extraction
-	(*Knowledge)(nil),           // 2: argus.settings.v1.Knowledge
-	(*Search)(nil),              // 3: argus.settings.v1.Search
-	(*Ask)(nil),                 // 4: argus.settings.v1.Ask
-	(*Review)(nil),              // 5: argus.settings.v1.Review
-	(*Uploads)(nil),             // 6: argus.settings.v1.Uploads
-	(*Align)(nil),               // 7: argus.settings.v1.Align
-	(*Algorithm)(nil),           // 8: argus.settings.v1.Algorithm
-	(*Guide)(nil),               // 9: argus.settings.v1.Guide
-	(*Guidance)(nil),            // 10: argus.settings.v1.Guidance
-	(*Settings)(nil),            // 11: argus.settings.v1.Settings
-	(*GetRequest)(nil),          // 12: argus.settings.v1.GetRequest
-	(*GetResponse)(nil),         // 13: argus.settings.v1.GetResponse
-	(*PutRequest)(nil),          // 14: argus.settings.v1.PutRequest
-	(*EffectiveRequest)(nil),    // 15: argus.settings.v1.EffectiveRequest
-	(*EffectiveResponse)(nil),   // 16: argus.settings.v1.EffectiveResponse
-	(*HistoryRequest)(nil),      // 17: argus.settings.v1.HistoryRequest
-	(*HistoryResponse)(nil),     // 18: argus.settings.v1.HistoryResponse
-	(*GuidancePart)(nil),        // 19: argus.settings.v1.GuidancePart
-	(*GetGuidanceRequest)(nil),  // 20: argus.settings.v1.GetGuidanceRequest
-	(*GetGuidanceResponse)(nil), // 21: argus.settings.v1.GetGuidanceResponse
-	(*SetGuidanceRequest)(nil),  // 22: argus.settings.v1.SetGuidanceRequest
-	nil,                         // 23: argus.settings.v1.Settings.AlgorithmsEntry
-	nil,                         // 24: argus.settings.v1.EffectiveResponse.SourcesEntry
-	(*v1.Models)(nil),           // 25: argus.common.v1.Models
-	(*structpb.Struct)(nil),     // 26: google.protobuf.Struct
-	(*v1.Scope)(nil),            // 27: argus.common.v1.Scope
-	(*v1.Author)(nil),           // 28: argus.common.v1.Author
+	(*LLM)(nil),                     // 0: argus.settings.v1.LLM
+	(*Extraction)(nil),              // 1: argus.settings.v1.Extraction
+	(*Knowledge)(nil),               // 2: argus.settings.v1.Knowledge
+	(*Search)(nil),                  // 3: argus.settings.v1.Search
+	(*Ask)(nil),                     // 4: argus.settings.v1.Ask
+	(*Review)(nil),                  // 5: argus.settings.v1.Review
+	(*Uploads)(nil),                 // 6: argus.settings.v1.Uploads
+	(*Align)(nil),                   // 7: argus.settings.v1.Align
+	(*Algorithm)(nil),               // 8: argus.settings.v1.Algorithm
+	(*Guide)(nil),                   // 9: argus.settings.v1.Guide
+	(*Guidance)(nil),                // 10: argus.settings.v1.Guidance
+	(*Settings)(nil),                // 11: argus.settings.v1.Settings
+	(*GetRequest)(nil),              // 12: argus.settings.v1.GetRequest
+	(*GetResponse)(nil),             // 13: argus.settings.v1.GetResponse
+	(*PutRequest)(nil),              // 14: argus.settings.v1.PutRequest
+	(*EffectiveRequest)(nil),        // 15: argus.settings.v1.EffectiveRequest
+	(*EffectiveResponse)(nil),       // 16: argus.settings.v1.EffectiveResponse
+	(*HistoryRequest)(nil),          // 17: argus.settings.v1.HistoryRequest
+	(*HistoryResponse)(nil),         // 18: argus.settings.v1.HistoryResponse
+	(*GuidancePart)(nil),            // 19: argus.settings.v1.GuidancePart
+	(*GetGuidanceRequest)(nil),      // 20: argus.settings.v1.GetGuidanceRequest
+	(*GetGuidanceResponse)(nil),     // 21: argus.settings.v1.GetGuidanceResponse
+	(*GuidedPrompt)(nil),            // 22: argus.settings.v1.GuidedPrompt
+	(*PreviewGuidanceRequest)(nil),  // 23: argus.settings.v1.PreviewGuidanceRequest
+	(*PreviewGuidanceResponse)(nil), // 24: argus.settings.v1.PreviewGuidanceResponse
+	(*SetGuidanceRequest)(nil),      // 25: argus.settings.v1.SetGuidanceRequest
+	nil,                             // 26: argus.settings.v1.Settings.AlgorithmsEntry
+	nil,                             // 27: argus.settings.v1.EffectiveResponse.SourcesEntry
+	(*v1.Models)(nil),               // 28: argus.common.v1.Models
+	(*structpb.Struct)(nil),         // 29: google.protobuf.Struct
+	(*v1.Scope)(nil),                // 30: argus.common.v1.Scope
+	(*v1.Author)(nil),               // 31: argus.common.v1.Author
 }
 var file_argus_settings_v1_settings_proto_depIdxs = []int32{
-	25, // 0: argus.settings.v1.LLM.models:type_name -> argus.common.v1.Models
-	26, // 1: argus.settings.v1.Algorithm.params:type_name -> google.protobuf.Struct
+	28, // 0: argus.settings.v1.LLM.models:type_name -> argus.common.v1.Models
+	29, // 1: argus.settings.v1.Algorithm.params:type_name -> google.protobuf.Struct
 	9,  // 2: argus.settings.v1.Guidance.about:type_name -> argus.settings.v1.Guide
 	9,  // 3: argus.settings.v1.Guidance.facts:type_name -> argus.settings.v1.Guide
 	9,  // 4: argus.settings.v1.Guidance.entities:type_name -> argus.settings.v1.Guide
@@ -1802,44 +2001,49 @@ var file_argus_settings_v1_settings_proto_depIdxs = []int32{
 	5,  // 15: argus.settings.v1.Settings.review:type_name -> argus.settings.v1.Review
 	6,  // 16: argus.settings.v1.Settings.uploads:type_name -> argus.settings.v1.Uploads
 	7,  // 17: argus.settings.v1.Settings.align:type_name -> argus.settings.v1.Align
-	23, // 18: argus.settings.v1.Settings.algorithms:type_name -> argus.settings.v1.Settings.AlgorithmsEntry
+	26, // 18: argus.settings.v1.Settings.algorithms:type_name -> argus.settings.v1.Settings.AlgorithmsEntry
 	10, // 19: argus.settings.v1.Settings.guidance:type_name -> argus.settings.v1.Guidance
-	27, // 20: argus.settings.v1.GetRequest.scope:type_name -> argus.common.v1.Scope
+	30, // 20: argus.settings.v1.GetRequest.scope:type_name -> argus.common.v1.Scope
 	11, // 21: argus.settings.v1.GetResponse.settings:type_name -> argus.settings.v1.Settings
-	28, // 22: argus.settings.v1.GetResponse.updated_by:type_name -> argus.common.v1.Author
-	27, // 23: argus.settings.v1.PutRequest.scope:type_name -> argus.common.v1.Scope
+	31, // 22: argus.settings.v1.GetResponse.updated_by:type_name -> argus.common.v1.Author
+	30, // 23: argus.settings.v1.PutRequest.scope:type_name -> argus.common.v1.Scope
 	11, // 24: argus.settings.v1.PutRequest.settings:type_name -> argus.settings.v1.Settings
-	28, // 25: argus.settings.v1.PutRequest.author:type_name -> argus.common.v1.Author
-	27, // 26: argus.settings.v1.EffectiveRequest.scope:type_name -> argus.common.v1.Scope
+	31, // 25: argus.settings.v1.PutRequest.author:type_name -> argus.common.v1.Author
+	30, // 26: argus.settings.v1.EffectiveRequest.scope:type_name -> argus.common.v1.Scope
 	11, // 27: argus.settings.v1.EffectiveRequest.overrides:type_name -> argus.settings.v1.Settings
 	11, // 28: argus.settings.v1.EffectiveResponse.settings:type_name -> argus.settings.v1.Settings
-	24, // 29: argus.settings.v1.EffectiveResponse.sources:type_name -> argus.settings.v1.EffectiveResponse.SourcesEntry
-	27, // 30: argus.settings.v1.HistoryRequest.scope:type_name -> argus.common.v1.Scope
+	27, // 29: argus.settings.v1.EffectiveResponse.sources:type_name -> argus.settings.v1.EffectiveResponse.SourcesEntry
+	30, // 30: argus.settings.v1.HistoryRequest.scope:type_name -> argus.common.v1.Scope
 	13, // 31: argus.settings.v1.HistoryResponse.versions:type_name -> argus.settings.v1.GetResponse
 	9,  // 32: argus.settings.v1.GuidancePart.own:type_name -> argus.settings.v1.Guide
-	27, // 33: argus.settings.v1.GetGuidanceRequest.scope:type_name -> argus.common.v1.Scope
+	30, // 33: argus.settings.v1.GetGuidanceRequest.scope:type_name -> argus.common.v1.Scope
 	19, // 34: argus.settings.v1.GetGuidanceResponse.parts:type_name -> argus.settings.v1.GuidancePart
-	27, // 35: argus.settings.v1.SetGuidanceRequest.scope:type_name -> argus.common.v1.Scope
-	9,  // 36: argus.settings.v1.SetGuidanceRequest.guide:type_name -> argus.settings.v1.Guide
-	28, // 37: argus.settings.v1.SetGuidanceRequest.author:type_name -> argus.common.v1.Author
-	8,  // 38: argus.settings.v1.Settings.AlgorithmsEntry.value:type_name -> argus.settings.v1.Algorithm
-	12, // 39: argus.settings.v1.SettingsService.Get:input_type -> argus.settings.v1.GetRequest
-	14, // 40: argus.settings.v1.SettingsService.Put:input_type -> argus.settings.v1.PutRequest
-	15, // 41: argus.settings.v1.SettingsService.Effective:input_type -> argus.settings.v1.EffectiveRequest
-	17, // 42: argus.settings.v1.SettingsService.History:input_type -> argus.settings.v1.HistoryRequest
-	20, // 43: argus.settings.v1.SettingsService.GetGuidance:input_type -> argus.settings.v1.GetGuidanceRequest
-	22, // 44: argus.settings.v1.SettingsService.SetGuidance:input_type -> argus.settings.v1.SetGuidanceRequest
-	13, // 45: argus.settings.v1.SettingsService.Get:output_type -> argus.settings.v1.GetResponse
-	13, // 46: argus.settings.v1.SettingsService.Put:output_type -> argus.settings.v1.GetResponse
-	16, // 47: argus.settings.v1.SettingsService.Effective:output_type -> argus.settings.v1.EffectiveResponse
-	18, // 48: argus.settings.v1.SettingsService.History:output_type -> argus.settings.v1.HistoryResponse
-	21, // 49: argus.settings.v1.SettingsService.GetGuidance:output_type -> argus.settings.v1.GetGuidanceResponse
-	21, // 50: argus.settings.v1.SettingsService.SetGuidance:output_type -> argus.settings.v1.GetGuidanceResponse
-	45, // [45:51] is the sub-list for method output_type
-	39, // [39:45] is the sub-list for method input_type
-	39, // [39:39] is the sub-list for extension type_name
-	39, // [39:39] is the sub-list for extension extendee
-	0,  // [0:39] is the sub-list for field type_name
+	30, // 35: argus.settings.v1.PreviewGuidanceRequest.scope:type_name -> argus.common.v1.Scope
+	9,  // 36: argus.settings.v1.PreviewGuidanceRequest.guide:type_name -> argus.settings.v1.Guide
+	22, // 37: argus.settings.v1.PreviewGuidanceResponse.prompts:type_name -> argus.settings.v1.GuidedPrompt
+	30, // 38: argus.settings.v1.SetGuidanceRequest.scope:type_name -> argus.common.v1.Scope
+	9,  // 39: argus.settings.v1.SetGuidanceRequest.guide:type_name -> argus.settings.v1.Guide
+	31, // 40: argus.settings.v1.SetGuidanceRequest.author:type_name -> argus.common.v1.Author
+	8,  // 41: argus.settings.v1.Settings.AlgorithmsEntry.value:type_name -> argus.settings.v1.Algorithm
+	12, // 42: argus.settings.v1.SettingsService.Get:input_type -> argus.settings.v1.GetRequest
+	14, // 43: argus.settings.v1.SettingsService.Put:input_type -> argus.settings.v1.PutRequest
+	15, // 44: argus.settings.v1.SettingsService.Effective:input_type -> argus.settings.v1.EffectiveRequest
+	17, // 45: argus.settings.v1.SettingsService.History:input_type -> argus.settings.v1.HistoryRequest
+	20, // 46: argus.settings.v1.SettingsService.GetGuidance:input_type -> argus.settings.v1.GetGuidanceRequest
+	23, // 47: argus.settings.v1.SettingsService.PreviewGuidance:input_type -> argus.settings.v1.PreviewGuidanceRequest
+	25, // 48: argus.settings.v1.SettingsService.SetGuidance:input_type -> argus.settings.v1.SetGuidanceRequest
+	13, // 49: argus.settings.v1.SettingsService.Get:output_type -> argus.settings.v1.GetResponse
+	13, // 50: argus.settings.v1.SettingsService.Put:output_type -> argus.settings.v1.GetResponse
+	16, // 51: argus.settings.v1.SettingsService.Effective:output_type -> argus.settings.v1.EffectiveResponse
+	18, // 52: argus.settings.v1.SettingsService.History:output_type -> argus.settings.v1.HistoryResponse
+	21, // 53: argus.settings.v1.SettingsService.GetGuidance:output_type -> argus.settings.v1.GetGuidanceResponse
+	24, // 54: argus.settings.v1.SettingsService.PreviewGuidance:output_type -> argus.settings.v1.PreviewGuidanceResponse
+	21, // 55: argus.settings.v1.SettingsService.SetGuidance:output_type -> argus.settings.v1.GetGuidanceResponse
+	49, // [49:56] is the sub-list for method output_type
+	42, // [42:49] is the sub-list for method input_type
+	42, // [42:42] is the sub-list for extension type_name
+	42, // [42:42] is the sub-list for extension extendee
+	0,  // [0:42] is the sub-list for field type_name
 }
 
 func init() { file_argus_settings_v1_settings_proto_init() }
@@ -1863,7 +2067,7 @@ func file_argus_settings_v1_settings_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_settings_v1_settings_proto_rawDesc), len(file_argus_settings_v1_settings_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   25,
+			NumMessages:   28,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
