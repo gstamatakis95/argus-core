@@ -1,7 +1,7 @@
 // Browser test for the answer tests: a dataset is written by hand, imported and filled from the Ask screen, run without
 // a model, corrected by a person, run again after a fact changed, and the two runs are compared.
 //
-//   argus demo --addr 127.0.0.1:8769 &
+//   argus demo --set sign_in.open=true --addr 127.0.0.1:8769 &
 //   node tests/ui/tests.js http://127.0.0.1:8769 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright, and a fresh demo database (the test changes a fact).

@@ -1,7 +1,7 @@
 // Browser test for picking how the ontology is found: the choice on the Overview, the run that uses it, where the method
 // is named afterwards, and that only a steward can change it.
 //
-//   argus demo --addr 127.0.0.1:8771 &
+//   argus demo --set sign_in.open=true --addr 127.0.0.1:8771 &
 //   node tests/ui/methods.js http://127.0.0.1:8771 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright. The test changes the settings: run it against a fresh demo database.

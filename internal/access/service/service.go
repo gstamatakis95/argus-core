@@ -48,10 +48,13 @@ type Service struct {
 	// Operator tells whether a call without a sign-in comes from whoever runs the program, who may do everything:
 	// nobody signs in on a laptop. Nil means never.
 	Operator func(h http.Header) bool
+	// Passwords lets people sign in with a username and password.
+	Passwords bool
 	// Erase starts erasing the namespaces of a tenant, after which Forget is called. Nil means that there is nothing.
 	Erase func(ctx context.Context, tenant string) error
 	Cfg   Config
 	Log   *slog.Logger
+	desk  desk
 }
 
 // tx runs fn in a transaction bound to the caller and a tenant. A token for one workspace opens no other.

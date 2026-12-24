@@ -45,6 +45,9 @@ service AccessService {
   rpc CreateToken(CreateTokenRequest) returns (CreateTokenResponse);
   // RevokeToken ends an access token at once.
   rpc RevokeToken(RevokeTokenRequest) returns (RevokeTokenResponse);
+  // SetPassword gives the caller, or a person they manage, a username and password to sign in with. Whoever changes their
+  // own says the one they have. Every other browser they are signed in with is signed out.
+  rpc SetPassword(SetPasswordRequest) returns (SetPasswordResponse);
   // ListLogins lists the ways a member signs in with an identity provider.
   rpc ListLogins(ListLoginsRequest) returns (ListLoginsResponse);
   // LinkLogin joins the caller's sign-in to the person whose access token it is given.
@@ -134,6 +137,9 @@ message MeResponse {
   bool can_create_workspace = 4;
   bool invites = 5;  // an identity provider is set up, so people can be invited by address
   bool open = 6;  // nobody signs in here, everybody is the operator of this computer
+  bool passwords = 7;  // people sign in with a username and password here
+  string username = 8;  // the caller's own, empty when they have none
+  bool standard_password = 9;  // theirs is still the one every new installation starts with
 }
 
 message WhoAmIRequest {
@@ -180,6 +186,7 @@ message Member {
   google.protobuf.Timestamp last_seen_at = 6;
   string handle = 7;  // the name everything they do here is recorded under, never given to anybody else
   bool signs_in = 8;  // they have signed in with an identity provider
+  string username = 9;  // what they sign in with, empty when they have no password
 }
 
 message ListMembersRequest {
@@ -199,11 +206,26 @@ message AddMemberRequest {
   repeated string team_ids = 6;
   repeated NamespaceGrant grants = 7;
   int32 token_expires_in_days = 8;  // 0: the token does not expire
+  // People only, both or neither: how they sign in. They get no access token then.
+  string username = 9;
+  string password = 10;
 }
 
 message AddMemberResponse {
   Member member = 1;
-  string token = 2;  // shown once
+  string token = 2;  // shown once, empty for somebody with a password
+}
+
+message SetPasswordRequest {
+  string tenant = 1;
+  string user_id = 2;  // empty: the caller
+  string username = 3;  // empty: the one they have
+  string password = 4;
+  string current_password = 5;  // only for one's own
+}
+
+message SetPasswordResponse {
+  string username = 1;
 }
 
 // Token is what is known of an access token.
