@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -248,6 +249,13 @@ func TestNoModelMeansOff(t *testing.T) {
 	defer InstallLLM(nil)
 	InstallLLM(func(_ context.Context, step string) bool { return step == "answer" })
 	ctx := context.Background()
+	if WhyOff(ctx, "answer") != "" || !strings.Contains(WhyOff(ctx, "extract"), "No model") {
+		t.Errorf("why: %q %q", WhyOff(ctx, "answer"), WhyOff(ctx, "extract"))
+	}
+	off := WithOverrides(ctx, &settingsv1.Settings{Llm: &settingsv1.LLM{Off: proto.Bool(true)}})
+	if !strings.Contains(WhyOff(off, "answer"), "turned off") {
+		t.Errorf("turned off: %q", WhyOff(off, "answer"))
+	}
 	if !LLMOn(ctx, "answer") || LLMOn(ctx, "extract") {
 		t.Fatal("only the step a model is set up for should be on")
 	}
