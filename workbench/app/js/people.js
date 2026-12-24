@@ -1,7 +1,8 @@
 // People and access: who is in the workspace, in which teams, with which roles on what, who was invited, and who changed
 // any of it. Every button here is one call of argus.access.v1.AccessService, which an agent makes the same way.
-import { html, useState, api, act, useData, useRoute, href, go, when, plural, Menu, Modal, Loading, setTenant, af } from "./ui.js"
+import { html, useState, api, act, useData, useRoute, href, go, when, plural, Menu, Modal, Loading, af } from "./ui.js"
 import { useTeam, Avatar } from "./team.js"
+import { enter } from "./signin.js"
 import { currentNamespace } from "./namespace.js"
 
 const call = (name, body = {}) => api(`/argus.access.v1.AccessService/${name}`, { method: "POST", body })
@@ -284,11 +285,7 @@ function Workspaces({ d }) {
   return html`<div class="panel"><table class="list" data-testid="workspaces"><thead><tr><th>Workspace</th><th>Your role</th><th class="r">Members</th><th>State</th><th></th></tr></thead><tbody>
     ${(d.me.workspaces || []).map(w => html`<tr key=${w.id}><td><b>${w.name}</b><div class="faint small">${w.id}</div></td><td>${roleOf(d, w.myRole)}</td><td class="r num">${w.memberCount || 0}</td>
       <td>${w.state === "paused" ? html`<span class="tag flag">Paused</span>` : w.state === "deleting" ? "Being erased" : "Active"}</td>
-      <td class="r" style="white-space:nowrap">${w.id === d.tenant ? html`<span class="faint">You are here</span>` : html`<button class="btn sm" onClick=${() => {
-        setTenant(w.id)
-        document.cookie = "argus_ns=; path=/; max-age=0"
-        location.reload()
-      }}>Open</button>`}
+      <td class="r" style="white-space:nowrap">${w.id === d.tenant ? html`<span class="faint">You are here</span>` : html`<button class="btn sm" onClick=${() => enter(w.id)}>Open</button>`}
         ${can(w, "settings.manage") && html` <button class="btn sm quiet" onClick=${() => rename(w)}>Rename</button>`}
         ${can(w, "workspace.delete") && html` <button class="btn sm quiet" onClick=${() => act(() => call(w.state === "paused" ? "ResumeWorkspace" : "PauseWorkspace", { tenant: w.id }), w.state === "paused" ? "Work goes on" : "Paused")}>${w.state === "paused" ? "Resume" : "Pause"}</button>
           ${w.id !== "default" && html` <button class="btn sm quiet" onClick=${() => remove(w)}>Delete</button>`}`}</td></tr>`)}</tbody></table></div>`

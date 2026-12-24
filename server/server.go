@@ -18,6 +18,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/gstamatakis95/argus-core/internal/access/guard"
+	"github.com/gstamatakis95/argus-core/internal/access/signin"
 	"github.com/gstamatakis95/argus-core/internal/core"
 	"github.com/gstamatakis95/argus-core/internal/guides"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
@@ -32,6 +33,7 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/access"
 	"github.com/gstamatakis95/argus-core/ports/blob"
 	"github.com/gstamatakis95/argus-core/ports/documents"
+	"github.com/gstamatakis95/argus-core/ports/identity"
 	"github.com/gstamatakis95/argus-core/ports/jobs"
 	ports "github.com/gstamatakis95/argus-core/ports/operations"
 	"github.com/gstamatakis95/argus-core/ports/rerank"
@@ -71,6 +73,8 @@ type Options struct {
 	Wrap func(http.Handler) http.Handler
 	// Operations are what agents can do over MCP with the host's own routes and services, besides core's own.
 	Operations []*ports.Catalogue
+	// Providers say who makes a request (ports/identity). With one, nobody runs the program just by reaching it.
+	Providers []identity.Provider
 	// Engine decides about rights instead of core's own.
 	Engine access.Engine
 	// AccessLog writes one log line per request (off).
@@ -90,12 +94,21 @@ type Server struct {
 
 // Open opens every domain, applying pending migrations.
 func Open(ctx context.Context, o Options) (*Server, error) {
+	var err error
+	if o.Providers, err = Plugins(ctx, o.Providers); err != nil {
+		return nil, err
+	}
 	d, err := core.Open(ctx, core.Options{URL: o.DatabaseURL, SettingsTTL: o.SettingsTTL, Blobs: o.Blobs,
 		Documents: o.Documents, Index: o.Index, Secrets: o.Secrets, Reranker: o.Reranker})
 	if err != nil {
 		return nil, err
 	}
 	return Of(d, o), nil
+}
+
+// Plugins adds the identity providers at ARGUS_IDENTITY_PLUGINS to some. Each has to answer now.
+func Plugins(ctx context.Context, own []identity.Provider) ([]identity.Provider, error) {
+	return signin.Dial(ctx, own, config.Words("IDENTITY_PLUGINS"))
 }
 
 // Of serves domains that are open already.
@@ -106,7 +119,7 @@ func Of(d *core.Domains, o Options) *Server {
 	if o.Static == nil {
 		o.Static = workbench.App()
 	}
-	d.Access.Operator = operator(o.Token)
+	d.Access.Operator, d.Access.Providers = operator(o.Token, len(o.Providers) > 0), o.Providers
 	if o.Engine != nil {
 		d.Access.Engine = o.Engine
 	}
@@ -117,14 +130,14 @@ func Of(d *core.Domains, o Options) *Server {
 }
 
 // operator tells which requests come from whoever runs the program: those with their token where one is set, else all
-// of them, as on a laptop where nobody signs in, unless everybody needs a token of their own.
-func operator(token string) func(http.Header) bool {
+// of them, as on a laptop where nobody signs in, unless people can sign in or everybody needs a token of their own.
+func operator(token string, signin bool) func(http.Header) bool {
 	if token != "" {
 		return func(h http.Header) bool {
 			return subtle.ConstantTimeCompare([]byte(h.Get("Authorization")), []byte("Bearer "+token)) == 1
 		}
 	}
-	open := !strings.EqualFold(config.Get("ACCESS", "open"), "members")
+	open := !signin && !strings.EqualFold(config.Get("ACCESS", "open"), "members")
 	return func(http.Header) bool { return open }
 }
 
@@ -176,8 +189,14 @@ func (s *Server) routes(ops *operations.Set) http.Handler {
 		guarded.ServeHTTP(w, r)
 	})
 	srv.Mux.HandleFunc("GET /readyz", s.ready)
-	return s.who.Wrap(srv.Mux)
+	pages := signin.Pages{Access: s.d.Access, Public: config.Get("PUBLIC_URL", ""),
+		Lasts: config.Duration("SESSION_FOR", sessionFor)}
+	pages.Register(srv.Mux)
+	return signin.Protect(s.who.Wrap(srv.Mux))
 }
+
+// sessionFor is how long somebody who signed in with a browser stays so, unless ARGUS_SESSION_FOR says otherwise.
+const sessionFor = 12 * time.Hour
 
 // maxTool is the most a request to the agent tools may send, 4 MB.
 const maxTool = 4 << 20

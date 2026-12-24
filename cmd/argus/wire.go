@@ -116,6 +116,9 @@ func runServer(ctx context.Context, d *core.Domains, f *serveFlags) error {
 	if err != nil {
 		return err
 	}
+	if o.Providers, err = server.Plugins(ctx, nil); err != nil {
+		return err
+	}
 	srv := server.Of(d, o)
 	slog.Info("argus serving", "addr", f.addr, "version", version,
 		"ui", "http://"+strings.TrimPrefix(f.addr, "http://"))

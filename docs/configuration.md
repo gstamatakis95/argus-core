@@ -17,6 +17,12 @@ The variables on this page are the layer called deployment. [Settings](architect
 | `ARGUS_STATIC_DIR` | empty | `argus serve`: serve the workbench UI from this folder instead of the copy built into the binary (`workbench/app`). |
 | `ARGUS_API_TOKEN` | empty | `argus serve`: a token for programs you trust with everything. Once it is set, every request needs it or a [personal token](people-and-access.md#tokens). Only the health checks, the pages of the workbench and the API docs stay open. |
 | `ARGUS_ACCESS` | `open` | `open`: people choose who they are. `members`: every request needs a [personal token](people-and-access.md#who-has-to-say-who-they-are), `/mcp` included. |
+| `ARGUS_IDENTITY_PLUGINS` | empty | [Identity providers](identity-providers.md) in another process: their addresses, with spaces or commas between them. Each serves `argus.identity.v1.ProviderService`. |
+| `ARGUS_IDENTITY_TRUST_EMAIL` | empty | The names of the providers whose checked e-mail addresses say who somebody is that Argus knows already. |
+| `ARGUS_ACCESS_OWNERS` | empty | Who owns the workspace `default` once they sign in, while nobody else does: addresses, `@example.org` for a whole domain, or `*`. |
+| `ARGUS_ACCESS_CREATORS` | empty | Who may make workspaces besides the owners of `default`, written the same way. |
+| `ARGUS_PUBLIC_URL` | from the request | The address people open Argus at, which a provider sends them back to. Set it behind a proxy that changes the host. |
+| `ARGUS_SESSION_FOR` | `12h` | How long somebody who signed in with a browser stays signed in. |
 | `ARGUS_BLOB_DIR` | a folder under the temp dir | Where dropped files wait until they are read. |
 | `ARGUS_TENANT` | `default` | The tenant of a single-tenant run. |
 | `ARGUS_NAMESPACE` | `default` | The namespace of a single-tenant run. |

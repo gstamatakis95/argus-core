@@ -20,8 +20,8 @@ import (
 	"github.com/gstamatakis95/argus-core/server"
 )
 
-// plugIn is the contract that a provider of models serves, and core only calls.
-const plugIn = "argus.llmgateway.v1.ProviderService"
+// plugIn is the name of the contracts that plug-ins serve, and core only calls.
+const plugIn = "ProviderService"
 
 // calls are the procedures of every contract that core serves, and whether one side streams.
 func calls() map[string]bool {
@@ -29,7 +29,7 @@ func calls() map[string]bool {
 	protoregistry.GlobalFiles.RangeFiles(func(f protoreflect.FileDescriptor) bool {
 		for i := range f.Services().Len() {
 			s := f.Services().Get(i)
-			if s.FullName() == plugIn {
+			if s.Name() == plugIn {
 				continue
 			}
 			for j := range s.Methods().Len() {

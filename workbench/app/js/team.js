@@ -1,6 +1,7 @@
 // Working as a team: who you are, who else is here, talk, assignment, ownership, saved views, exports.
 // Everything in this file is shared by the screens. The screens themselves are in their own files.
-import { html, useState, useEffect, useRef, useCallback, api, act, bus, reviewer, setReviewer, setToken, learnIdentity, useOutside, Menu, Modal, download, href, when, plural, toast, af } from "./ui.js"
+import { html, useState, useEffect, useRef, useCallback, api, act, bus, reviewer, setReviewer, learnIdentity, useOutside, Menu, Modal, download, href, when, plural, toast, af } from "./ui.js"
+import { signOut } from "./signin.js"
 
 // ---- one small store: me, and the marks (talk, assignee, owner) on every item ----------------------
 const store = { me: null, marks: {}, here: [], unread: 0 }
@@ -78,10 +79,7 @@ export function Identity() {
   const me = t.me
   if (!me) return null
   if (me.mode === "members") return html`<div class="ident"><${Avatar} name=${me.name} size=${26}/><div><b>${me.name}</b><small>${me.role}</small></div>
-    <button class="linkish" onClick=${() => {
-      setToken("")
-      location.reload()
-    }}>Sign out</button></div>`
+    <button class="linkish" onClick=${signOut}>Sign out</button></div>`
   if (!me.members.length) return html`<label>Reviewing as<input value=${who} aria-label="Your name, recorded with every change" onInput=${e => {
     setWho(e.target.value)
     setReviewer(e.target.value)

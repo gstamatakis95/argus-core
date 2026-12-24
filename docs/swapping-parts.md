@@ -32,6 +32,7 @@ Everything is gone when the process ends.
 | Guides at `/docs` | a folder with Markdown and a `site.json` menu | it logs what is wrong and leaves the guides out | `server.Options.Guides` |
 | Files | `blob.Store` | the tests in `ports/blob` show what to expect | `server.Options.Blobs` |
 | Model provider | `llmgateway.Provider`, or a [plug-in in any language](../examples/llm-plugin/README.md) | | `ARGUS_LLM_ROUTES` ([the LLM Gateway](llm-gateway.md)) |
+| Who somebody is | `identity.Provider`, or a [plug-in in any language](identity-providers.md) | `ports/identity/identitytest` | `server.Options.Providers`, `ARGUS_IDENTITY_PLUGINS` |
 | Who decides about [rights](people-and-access.md) | `access.Engine` in `ports/access` | `ports/access/accesstest` | `server.Options.Engine` |
 | Telemetry | `telemetry.Sink` | | `ARGUS_TELEMETRY` |
 

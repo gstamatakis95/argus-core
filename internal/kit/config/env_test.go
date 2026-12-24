@@ -13,7 +13,7 @@ import (
 )
 
 // readRe finds settings read through this package.
-var readRe = regexp.MustCompile(`config\.(?:Get|Int|Float|Bool|Duration)\("([A-Z0-9_]+)"`)
+var readRe = regexp.MustCompile(`config\.(?:Get|Int|Float|Bool|Duration|Words)\("([A-Z0-9_]+)"`)
 
 // TestEverySettingIsDocumented scans the Go sources for settings and looks each one up in the docs.
 func TestEverySettingIsDocumented(t *testing.T) {

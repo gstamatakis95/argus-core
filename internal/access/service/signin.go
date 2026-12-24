@@ -75,6 +75,10 @@ func (s *Service) authenticate(ctx context.Context, h http.Header) (caller, erro
 	if s.Operator != nil && s.Operator(h) {
 		return s.operatorFor(ctx, h)
 	}
+	if tok := sessionOf(h); tok != "" {
+		c, err := s.bySession(ctx, tok)
+		return c, s.internal(err)
+	}
 	for _, p := range s.Providers {
 		l, err := p.Identify(ctx, h)
 		switch {

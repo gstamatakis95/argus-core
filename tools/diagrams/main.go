@@ -79,6 +79,7 @@ var book = draw.Book{
 	"access-model":       {Wide: accessModel, Phone: accessModelPhone},
 	"access-roles":       {Wide: accessLadder, Phone: accessLadderPhone},
 	"access-check":       {Wide: accessCheck, Phone: accessCheckPhone},
+	"sign-in":            {Wide: signIn, Phone: signInPhone},
 	"rules-states":       {Wide: rulesStates, Phone: rulesStatesPhone},
 }
 

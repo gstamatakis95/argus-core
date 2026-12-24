@@ -81,6 +81,8 @@ The full contract is [access.proto](../proto/argus/access/v1/access.proto).
 
 A program names the member it acts for in the `X-Argus-Actor` header.
 
+A deployment can also have people [sign in](identity-providers.md). Then nobody gets in without a sign-in or a token.
+
 ## Tokens
 
 - A token is shown once. Argus keeps only a hash of it.

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Get returns ARGUS_<name>, else def.
@@ -62,4 +63,9 @@ func Duration(name string, def time.Duration) time.Duration {
 		return def
 	}
 	return d
+}
+
+// Words returns a setting that holds several values, with spaces or commas between them.
+func Words(name string) []string {
+	return strings.FieldsFunc(Get(name, ""), func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
 }

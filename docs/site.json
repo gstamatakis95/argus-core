@@ -30,6 +30,7 @@
       "pages": [
         {"file": "architecture.md"},
         {"file": "configuration.md"},
+        {"file": "identity-providers.md", "label": "Your own sign-in"},
         {"file": "llm-gateway.md"},
         {"file": "swapping-parts.md"},
         {"file": "algorithms.md"},

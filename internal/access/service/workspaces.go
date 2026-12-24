@@ -258,18 +258,38 @@ func (s *Service) workspaceOut(ctx context.Context, tx store.Tx, c caller, w sto
 	return pw, nil
 }
 
-// bootstrap makes the default workspace, owned by a bootstrap owner, the first time one signs in.
+// bootstrap makes the default workspace, owned by a bootstrap owner, the first time one signs in. One that whoever runs
+// the program made before, when nobody signed in, is theirs too, as long as it has no other owner.
 func (s *Service) bootstrap(ctx context.Context, c caller) error {
 	if !c.Verified || !matches(s.Cfg.BootstrapOwners, c.Email) {
 		return nil
 	}
 	return s.tx(ctx, c, scope.DefaultTenant, func(tx store.Tx) error {
 		exists, err := tx.WorkspaceExists(ctx, scope.DefaultTenant)
-		if err != nil || exists {
+		if err != nil {
 			return err
+		}
+		if exists {
+			return takeOver(ctx, tx, c)
 		}
 		return createWorkspace(ctx, tx, c, scope.DefaultTenant, "Default")
 	})
+}
+
+// takeOver makes the caller an owner of the default workspace while only whoever runs the program owns it.
+func takeOver(ctx context.Context, tx store.Tx, c caller) error {
+	members, err := tx.Members(ctx, scope.DefaultTenant)
+	if err != nil || slices.ContainsFunc(members, func(m store.Member) bool {
+		return m.User.ID == c.ID || m.Role == policy.RoleOwner && m.User.ID != operatorID
+	}) {
+		return err
+	}
+	owner, _ := policy.Builtin(policy.RoleOwner)
+	if err := addMember(ctx, tx, scope.DefaultTenant, c.User, policy.RoleOwner, c.ID, owner.Actions); err != nil {
+		return err
+	}
+	return tx.Audit(ctx, scope.DefaultTenant, store.AuditEvent{ActorID: c.ID, Action: "member.added",
+		TargetKind: "user", TargetID: c.ID, Summary: "became an owner, as this deployment says"})
 }
 
 // createWorkspace makes a workspace with the caller as owner. Its default namespace is there from the start.

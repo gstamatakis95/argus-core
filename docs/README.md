@@ -19,6 +19,7 @@ Short guides to how Argus works. Read them in order, or open the one you need. A
 | [Answer tests](answer-tests.md) | Your own questions with expected answers, and what a change made worse |
 | [The workbench](workbench.md) | Every screen, adding files, standards and exports |
 | [Exploring a sample](samples.md) | A year of invented customer calls to look around in, with a tour |
+| [People and access](people-and-access.md) | People, agents, teams and roles, and what each may do |
 | [Cloning a namespace](cloning.md) | Copy everything under a new name, as it is now or as it was |
 | [Configuration](configuration.md) | Every `ARGUS_` setting |
 
@@ -27,6 +28,7 @@ Short guides to how Argus works. Read them in order, or open the one you need. A
 | [Architecture](architecture.md) | The parts, how they talk, settings, jobs, using core as a library |
 | [Two layers](layers.md) | Documents below, knowledge above, and how to bring your own document store |
 | [Ontology versions](ontology-versions.md) | How reads stay fast however long the history is |
+| [Your own sign-in](identity-providers.md) | An identity provider in one Go type, or next to Argus in any language |
 | [Swapping a part](swapping-parts.md) | Another database, file store or model, and running with no server at all |
 | [Swapping an algorithm](algorithms.md) | Another way to read, merge or check, or other numbers for the one there is |
 | [The LLM Gateway](llm-gateway.md) | How models are called, chosen and paid for |
