@@ -77,6 +77,15 @@ func within(ctx context.Context, sts []*store.Store, open func(*store.Store, con
 	return open(sts[0], ctx, func(ctx context.Context) error { return within(ctx, sts[1:], open, fn) })
 }
 
+// Together runs a change that writes to several stores. All of it is kept, or nothing when it fails.
+func (d *Domains) Together(ctx context.Context, fn func(ctx context.Context) error) error {
+	sts, err := d.changeable(ctx, scope.Of(ctx))
+	if err != nil {
+		return err
+	}
+	return within(ctx, sts, (*store.Store).InTx, fn)
+}
+
 // TryChange runs a change, says what it would touch and takes it back.
 func (d *Domains) TryChange(ctx context.Context, sc scope.Scope, run func(ctx context.Context)) (*Summary, error) {
 	sts, err := d.changeable(ctx, sc)

@@ -6,8 +6,8 @@ import { Marks, OwnerControl, Discussion } from "./team.js"
 import { WatchButton } from "./alerts.js"
 import { Triple } from "./facts.js"
 
-const DATATYPES = ["string", "number", "integer", "date", "money", "enum", "boolean"]
-const ops = (list, done, rationale = "") => act(() => api("/ontology/ops", { method: "POST", body: { ops: list, reviewer: reviewer(), rationale } })
+export const DATATYPES = ["string", "number", "integer", "date", "money", "enum", "boolean"]
+export const ops = (list, done, rationale = "") => act(() => api("/ontology/ops", { method: "POST", body: { ops: list, reviewer: reviewer(), rationale } })
   .then(r => {
     if (r.failed && r.failed.length) throw new Error(r.failed[0].error.replace(/^\w+: /, ""))
     return r

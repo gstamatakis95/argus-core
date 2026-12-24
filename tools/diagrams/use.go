@@ -101,6 +101,40 @@ func standards() *canvas {
 	return c
 }
 
+// takeOver shows what a matched class can get from the standard, and that it is one change.
+func takeOver() *canvas {
+	c := draw.New(960, 330, "Taking properties and kinds over from a standard")
+	std := c.Area(30, 30, 270, 270, "schema.org has")
+	name := c.Box(50, 72, 230, 60, draw.Plain, "legalName", "of Organization")
+	mail := c.Box(50, 146, 230, 60, draw.Plain, "email", "of Organization")
+	ngo := c.Box(50, 220, 230, 60, draw.Plain, "NGO", "a kind of Organization")
+	you := c.Box(370, 72, 180, 208, draw.People, "You tick them", "and may change the name and what it holds")
+	c.Area(620, std.Y, 310, 270, "Your Account gets")
+	for i, b := range []draw.Rect{name, mail, ngo} {
+		c.Across("", b.Right(0), you.X)
+		s := [][2]string{{"legal name", "new, matched to legalName"}, {"email", "yours already, now matched"},
+			{"NGO", "a new kind, matched to NGO"}}[i]
+		c.Box(640, b.Y, 270, 60, draw.Store, s[0], s[1])
+		c.Across("", pt{X: 550, Y: b.Right(0).Y}, 640)
+	}
+	return c
+}
+
+// takeOverPhone is takeOver for a phone.
+func takeOverPhone(p *phone) {
+	p.Say(draw.Small, "schema.org has")
+	p.Box(draw.Plain, "legalName", "of Organization")
+	p.Box(draw.Plain, "email", "of Organization")
+	p.Box(draw.Plain, "NGO", "a kind of Organization")
+	p.Down("")
+	p.Box(draw.People, "You tick them", "and may change the name and what it holds")
+	p.Down("")
+	p.Say(draw.Small, "Your Account gets")
+	p.Box(draw.Store, "legal name", "new, matched to legalName")
+	p.Box(draw.Store, "email", "yours already, now matched")
+	p.Box(draw.Store, "NGO", "a new kind, matched to NGO")
+}
+
 // askTone is green for a step that reads Postgres and blue for one that uses the search index.
 func askTone(step int) draw.Tone {
 	if step == 1 || step == 3 {

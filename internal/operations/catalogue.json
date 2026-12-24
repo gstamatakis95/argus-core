@@ -1055,13 +1055,29 @@
     {
      "name": "decide_alignment",
      "at": "POST /ui/align/decide",
-     "does": "Decide a match. action is accept, reject, no_match or reset. relation is exactMatch, closeMatch, broadMatch, narrowMatch or relatedMatch.",
+     "does": "Decide a match. action is accept, reject, no_match, reset or note, which rewrites the note of a decision. relation is exactMatch, closeMatch, broadMatch, narrowMatch or relatedMatch.",
      "tries": true
     },
     {
      "name": "accept_alignments",
      "at": "POST /ui/align/bulk",
      "does": "Accept every candidate above a confidence.",
+     "tries": true
+    },
+    {
+     "name": "get_alignment_history",
+     "at": "GET /ui/align/history",
+     "does": "What people decided about the match of a class or property over time, newest first."
+    },
+    {
+     "name": "list_standard_offers",
+     "at": "GET /ui/align/offers",
+     "does": "The properties and kinds that the matched standard class has, and which of them the ontology has already."
+    },
+    {
+     "name": "take_from_standard",
+     "at": "POST /ui/align/take",
+     "does": "Add properties and kinds of the matched standard class to a class, each with its match. Terms come from list_standard_offers.",
      "tries": true
     },
     {

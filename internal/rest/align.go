@@ -1,9 +1,10 @@
-// The routes of the Standards screen (lab/http/align.py): the alignment view, matching again, decisions, bulk
-// accept, the term finder, the vocabularies and the export drawer.
+// The routes of the Standards screen: the alignment view, matching again, decisions and their history, bulk accept,
+// taking properties and kinds of a standard over, the term finder, the vocabularies and the export drawer.
 
 package rest
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -20,6 +21,9 @@ func (g *API) alignRoutes() {
 	g.handle("POST /ui/align/refresh", access.OntologyEdit, g.alignRefresh)
 	g.handle("POST /ui/align/decide", access.OntologyEdit, g.alignDecide)
 	g.handle("POST /ui/align/bulk", access.OntologyEdit, g.alignBulk)
+	g.handle("GET /ui/align/history", access.OntologyRead, g.alignHistory)
+	g.handle("GET /ui/align/offers", access.OntologyRead, g.alignOffers)
+	g.handle("POST /ui/align/take", access.OntologyEdit, g.alignTake)
 	g.handle("GET /ui/align/terms", access.OntologyRead, g.alignTerms)
 	g.handle("GET /ui/align/term", access.OntologyRead, g.alignTerm)
 	g.handle("GET /ui/align/vocabularies", access.OntologyRead, g.alignVocabularies)
@@ -105,6 +109,110 @@ func (g *API) alignBulk(c *call) (any, error) {
 		return nil, err
 	}
 	return a.BulkAccept(c.ctx, in.MinConfidence, in.Vocab, in.Kind, in.Reviewer)
+}
+
+// alignHistory answers GET /ui/align/history.
+func (g *API) alignHistory(c *call) (any, error) {
+	id := c.q("id", "")
+	if id == "" {
+		return nil, status(http.StatusUnprocessableEntity, "id is required")
+	}
+	a, err := g.aligner(c)
+	if err != nil {
+		return nil, err
+	}
+	return a.History(c.ctx, id, c.q("vocab", ""))
+}
+
+// alignOffers answers GET /ui/align/offers.
+func (g *API) alignOffers(c *call) (any, error) {
+	id, vocab := c.q("id", ""), c.q("vocab", "")
+	if id == "" || vocab == "" {
+		return nil, status(http.StatusUnprocessableEntity, "id and vocab are required")
+	}
+	a, err := g.aligner(c)
+	if err != nil {
+		return nil, err
+	}
+	return a.Offers(c.ctx, id, vocab)
+}
+
+// takeIn is the body of POST /ui/align/take.
+type takeIn struct {
+	ID       string       `json:"id"`
+	Vocab    string       `json:"vocab"`
+	Terms    []align.Take `json:"terms"`
+	Reviewer string       `json:"reviewer"`
+}
+
+// taken is what taking terms over did. Failed has the ops that the ontology refused, with the reason.
+type taken struct {
+	ChangesetID string           `json:"changeset_id"`
+	Added       []align.BulkItem `json:"added"`
+	Matched     []align.BulkItem `json:"matched"`
+	Failed      []any            `json:"failed"`
+}
+
+// alignTake answers POST /ui/align/take: the ontology gets the properties and kinds as one change, each matched to the
+// term it comes from.
+func (g *API) alignTake(c *call) (any, error) {
+	in := takeIn{Reviewer: "reviewer"}
+	if err := c.decode(&in); err != nil {
+		return nil, err
+	}
+	if in.ID == "" || in.Vocab == "" || len(in.Terms) == 0 {
+		return nil, status(http.StatusUnprocessableEntity, "id, vocab and terms are required")
+	}
+	a, err := g.aligner(c)
+	if err != nil {
+		return nil, err
+	}
+	out := &taken{}
+	err = g.d.Together(c.ctx, func(ctx context.Context) error {
+		out = &taken{Added: []align.BulkItem{}, Matched: []align.BulkItem{}, Failed: []any{}}
+		return g.take(ctx, a, in, out)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// take adds the terms to the ontology and accepts their matches.
+func (g *API) take(ctx context.Context, a *align.Aligner, in takeIn, out *taken) error {
+	plan, err := a.Taking(ctx, in.ID, in.Vocab, in.Reviewer, in.Terms)
+	if err != nil {
+		return err
+	}
+	added := map[string]bool{}
+	if len(plan.Ops) > 0 {
+		res, err := g.HumanOps(ctx, plan.Ops, in.Reviewer, "taken over from "+in.Vocab)
+		if err != nil {
+			return err
+		}
+		out.ChangesetID, _ = res["changeset_id"].(string)
+		out.Failed, _ = res["failed"].([]any)
+		for _, op := range plan.Ops {
+			id, _ := op["id"].(string)
+			added[id] = !failedOp(out.Failed, op)
+		}
+	}
+	for _, m := range plan.Matches {
+		isNew, planned := added[m.ElementID]
+		if planned && !isNew {
+			continue
+		}
+		if _, err := a.Decide(ctx, m); err != nil {
+			return err
+		}
+		item := align.BulkItem{Element: m.ElementID, Term: m.Term}
+		if planned {
+			out.Added = append(out.Added, item)
+		} else {
+			out.Matched = append(out.Matched, item)
+		}
+	}
+	return nil
 }
 
 // alignTerms answers GET /ui/align/terms.
