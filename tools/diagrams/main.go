@@ -42,6 +42,7 @@ var book = draw.Book{
 	"golden":             {Wide: golden, Phone: goldenPhone},
 	"pull-request":       {Wide: pullRequest, Phone: pullRequestPhone},
 	"tiers":              {Wide: tiers, Phone: tiersPhone},
+	"readings-agree":     {Wide: readingsAgree, Phone: readingsAgreePhone},
 	"published":          {Wide: published, Phone: publishedPhone},
 	"ontology-read":      {Wide: ontologyRead, Phone: ontologyReadPhone},
 	"ontology-copies":    {Wide: ontologyCopies, Phone: ontologyCopiesPhone},

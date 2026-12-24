@@ -32,7 +32,6 @@ Short guides to how Argus works. Read them in order, or open the one you need. A
 | [Benchmarks](../benchmarks/README.md) | Score a change in seconds with `make bench` |
 | [Quality](quality.md) | How good the results are and how that is measured |
 | [Datadog on pull requests](datadog-on-pull-requests.md) | Optional review comments, test results and coverage |
-| [Archive](archive/README.md) | The long design notes behind all of this, with every measurement |
 
 The hosted service has its own docs in [argus-platform](https://github.com/gstamatakis95/argus-platform/blob/main/docs/README.md).
 

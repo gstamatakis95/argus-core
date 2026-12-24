@@ -22,7 +22,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 | `contracts/` | The UI's OpenAPI, the agent tools, the source event schema, and `conformance/`, golden HTTP cases |
 | `benchmarks/` | Everything that scores Argus: `evals/` (the gold-set, knowledge, temporal, review-order and alignment suites), `public/` (public benchmarks), `replay/` (kept model answers), `gold/` (gold sets), `results/` (committed results) |
 | `data/samples/` | Sample files for the upload screens |
-| `docs/` | Short guides with their diagrams. `docs/archive/` holds the old design notes, which are not kept up to date |
+| `docs/` | Short guides with their diagrams. `docs/site.json` is their menu |
 | `internal/guides` | Shows the guides of `docs/` at `/docs` of the running program, offline |
 | `site/` | The public site: the guides as pages, a landing page, and core in the browser as a live demo ([site/README.md](site/README.md)) |
 | `tools/` | The checks (`gostyle`, `prose`) and the diagrams (`diagrams`, drawn with `draw`) |
