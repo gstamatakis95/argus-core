@@ -136,7 +136,8 @@ func TestReflect(t *testing.T) {
 func TestReflectFollowsGuidance(t *testing.T) {
 	env, a := open(t)
 	env.Ctx = kset.WithOverrides(env.Ctx, &settingsv1.Settings{Guidance: &settingsv1.Guidance{
-		Answers: &settingsv1.Guide{Text: new("Answer in Greek.")}, Documents: &settingsv1.Guide{Text: new("One page.")}}})
+		Answers: &settingsv1.Guide{Text: new("Answer in Greek.")},
+		Documents: &settingsv1.Guide{Text: new("One page.")}}})
 	for want, part := range map[string]*guidance.Part{"Answer in Greek.": nil, "One page.": guidance.Documents} {
 		_, g := reflectOn(t, env, a, ask.Request{Question: planQ, Guide: part}, call("answer", says("stated", 1)))
 		if got := g.seen[0].GetSystem(); !strings.Contains(got, want) || !strings.Contains(got, "`concluded`") {
