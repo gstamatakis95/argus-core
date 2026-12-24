@@ -136,3 +136,86 @@ func alertsPhone(p *phone) {
 		p.Box(draw.People, "Whoever owns it", "or has it assigned")
 	})
 }
+
+// agentWays are what an agent does, what comes of it, and what is left for a person.
+var agentWays = [][3]string{
+	{"Asks", "It reads the graph and gets the sources with each answer.", "Nothing to do."},
+	{"Suggests", "The graph does not change. The suggestion waits.", "You accept or reject it."},
+	{"Changes", "It is live at once, under the agent's name.", "You can correct or undo it."},
+}
+
+// agentTones are the colours of what comes of it.
+var agentTones = []draw.Tone{draw.Store, draw.Plain, draw.Store}
+
+// agentWaysWide shows the three things an agent does and what is left for a person.
+func agentWaysWide() *canvas {
+	c := draw.New(960, 330, "An agent asks, suggests or changes")
+	agent := c.Box(30, 127, 170, 76, draw.Agent, "Your agent", "its role decides")
+	for i, w := range agentWays {
+		y := 30 + float64(i)*96
+		way := c.Box(260, y, 130, 78, draw.Agent, w[0])
+		if i == 1 {
+			c.Across("", agent.Right(0), way.X)
+		} else {
+			c.Arrow("", agent.Right(0), pt{X: 230, Y: 165}, pt{X: 230, Y: y + 39}, way.Left(0))
+		}
+		out := c.Box(450, y, 250, 78, agentTones[i], "", w[1])
+		c.Across("", way.Right(0), out.X)
+		you := c.Box(760, y, 170, 78, draw.People, "", w[2])
+		c.Across("", out.Right(0), you.X)
+	}
+	return c
+}
+
+// agentWaysPhone is agentWaysWide for a phone.
+func agentWaysPhone(p *phone) {
+	p.Box(draw.Agent, "Your agent", "its role decides")
+	p.Branch(func() {
+		for i, w := range agentWays {
+			p.Box(draw.Agent, w[0])
+			p.Down("")
+			p.Box(agentTones[i], "", w[1])
+			p.Down("")
+			p.Box(draw.People, "", w[2])
+			p.Skip()
+		}
+	})
+}
+
+// agentChecks shows that a person's click and an agent's operation go through the same checks.
+func agentChecks() *canvas {
+	c := draw.New(960, 320, "A person and an agent go through the same checks")
+	person := c.Box(30, 40, 200, 86, draw.People, "A person", "clicks on the workbench")
+	agent := c.Box(30, 194, 200, 86, draw.Agent, "An agent", "runs an operation over MCP")
+	door := c.Area(310, 30, 300, 260, "One door")
+	for i, t := range [][2]string{
+		{"Who is it?", "the token they came with"},
+		{"May they?", "their role in the namespace"},
+		{"Does it fit?", "limits and valid values"},
+	} {
+		c.Box(326, 70+float64(i)*72, 268, 60, draw.Plain, t[0], t[1])
+	}
+	c.Across("", person.Right(0), door.X)
+	c.Across("", agent.Right(0), door.X)
+	yes := c.Box(690, 40, 240, 86, draw.Store, "Done", "and kept under their name")
+	no := c.Box(690, 194, 240, 86, draw.Quiet, "Refused", "with the reason")
+	c.Across("", pt{X: door.X + door.W, Y: 83}, yes.X)
+	c.Dashed("", pt{X: door.X + door.W, Y: 237}, no.Left(0))
+	return c
+}
+
+// agentChecksPhone is agentChecks for a phone.
+func agentChecksPhone(p *phone) {
+	p.Pair(draw.Plain, []string{"A person", "clicks on the workbench"},
+		[]string{"An agent", "runs an operation over MCP"})
+	p.Down("")
+	p.Area("One door", func() {
+		p.Box(draw.Plain, "Who is it?", "the token they came with")
+		p.Box(draw.Plain, "May they?", "their role in the namespace")
+		p.Box(draw.Plain, "Does it fit?", "limits and valid values")
+	})
+	p.Branch(func() {
+		p.Box(draw.Store, "Done", "and kept under their name")
+		p.Box(draw.Quiet, "Refused", "with the reason")
+	})
+}
