@@ -45,7 +45,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 - **Tests never call a model.** Every request that uses one takes a model and its parameters, and a namespace with models off must keep working.
 - **Diagrams are Go functions** in `tools/diagrams`. Each is drawn twice, wide and for a phone, and a page shows both with a `<picture>`. `make diagrams` draws them, and refuses overlapping or overflowing text and a phone version that says less. Colour has a meaning, see [docs/README.md](docs/README.md#how-to-read-the-diagrams).
 - **Docs are short and plain.** Say what a thing does for the reader first. When behaviour changes, change its guide in the same pull request. A new guide gets a line in `docs/site.json`, the menu of the [site](site/README.md).
-- **No em dashes and no semicolons** in Markdown, comments and text on screen. `go run ./tools/prose .` finds them.
+- **No em dashes and no semicolons** in Markdown, comments and text on screen, and none in JavaScript, TypeScript or shell scripts, where a new line does the same. Go, SQL, CSS and Protocol Buffers keep the ones their grammar needs. `go run ./tools/prose .` finds the rest.
 - **No secrets, account ids or personal e-mail addresses in the repository.** Credentials come from the environment.
 - **Releases are tags.** `vX.Y.Z` builds the binaries into a GitHub release (`.github/workflows/release.yml`). argus-platform pins a commit or a tag in its own change.
 

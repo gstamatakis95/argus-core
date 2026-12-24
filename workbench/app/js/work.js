@@ -1,14 +1,14 @@
 // Inbox (what is waiting for me), Discussions (what the team is talking about) and Team (who does what).
-import { html, useState, api, act, bus, useData, Loading, Status, Modal, href, go, plural, when, af, setReviewer } from "./ui.js";
-const plain = s => s.replace(/@\[([^\]]+)\]/g, "@$1");
-import { useTeam, Avatar, Person, MemberSelect, roleName, loadTeam } from "./team.js";
+import { html, useState, api, act, bus, useData, Loading, Status, Modal, href, go, plural, when, af, setReviewer } from "./ui.js"
+const plain = s => s.replace(/@\[([^\]]+)\]/g, "@$1")
+import { useTeam, Avatar, Person, MemberSelect, roleName, loadTeam } from "./team.js"
 
-const NOTE = { mention: "mentioned you", assign: "assigned", reply: "reply", comment: "comment", proposal: "proposal", vote: "vote", owner: "owner", change: "change", resolve: "resolved", role: "role" };
+const NOTE = { mention: "mentioned you", assign: "assigned", reply: "reply", comment: "comment", proposal: "proposal", vote: "vote", owner: "owner", change: "change", resolve: "resolved", role: "role" }
 
 export function InboxView() {
-  const t = useTeam();
-  const state = useData(() => api("/ui/team/inbox"), [t.me && t.me.name]);
-  const read = ids => act(() => api("/ui/team/notifications/read", { method: "POST", body: { ids } }));
+  const t = useTeam()
+  const state = useData(() => api("/ui/team/inbox"), [t.me && t.me.name])
+  const read = ids => act(() => api("/ui/team/notifications/read", { method: "POST", body: { ids } }))
   return html`<div>
     <div class="page-head"><div><h1>Inbox</h1><p class="lede">What is waiting for you: things handed to you, the classes you look after, and conversations you are part of. Nothing here holds anything back. The data is live whether or not you get to it today.</p></div></div>
     ${t.me && !t.me.member && html`<p class="panel" style="padding:10px 14px;margin-bottom:14px">${t.me.setup ? html`There is no team yet. <a class="link" href=${href("team")}>Add the people who curate this ontology</a> to assign work, mention each other and get notifications.`
@@ -41,13 +41,13 @@ export function InboxView() {
             <${Avatar} name=${n.actor} size=${22}/><span><span>${n.text}</span><time>${when(n.created_at)}</time></span></a>`)}</div>`
           : html`<p class="help" style="padding:8px 0">Nothing yet. You are told when someone mentions you, hands you something, answers you, or changes what you own.</p>`}
       </div></div>`}<//>
-  </div>`;
+  </div>`
 }
 
 export function DiscussionsView({ query }) {
-  const stateQ = query.state || "open", who = query.who || "";
-  const state = useData(() => api("/ui/team/discussions", { params: { state: stateQ, who_: who } }), [stateQ, who]);
-  const set = patch => go("discussions", null, { state: stateQ, who, ...patch });
+  const stateQ = query.state || "open", who = query.who || ""
+  const state = useData(() => api("/ui/team/discussions", { params: { state: stateQ, who_: who } }), [stateQ, who])
+  const set = patch => go("discussions", null, { state: stateQ, who, ...patch })
   return html`<div>
     <div class="page-head"><div><h1>Discussions</h1><p class="lede">Every conversation about a class, an entity, a fact or a proposal, in one place. Open ones are questions nobody has settled yet.</p></div></div>
     <${Loading} state=${state}>${d => html`<div>
@@ -59,29 +59,36 @@ export function DiscussionsView({ query }) {
           <td><span class="row" style="gap:2px;flex-wrap:nowrap">${x.people.slice(0, 4).map(p => html`<${Avatar} name=${p} size=${20}/>`)}</span></td>
           <td class="dim small" style="white-space:nowrap">${x.last_by}<br/>${when(x.last_at)}</td></tr>`)}</tbody></table></div>`
         : html`<div class="panel empty"><b>${stateQ === "open" ? "No open discussions" : "Nothing here"}</b>Start one from any class, entity or fact with the speech-bubble mark next to it.</div>`}</div>`}<//>
-  </div>`;
+  </div>`
 }
 
 function AddMember({ first, onClose, onToken }) {
-  const t = useTeam();
-  const [name, setName] = useState(""), [role, setRole] = useState(first ? "admin" : "curator"), [email, setEmail] = useState("");
-  const save = async () => { const r = await act(() => api("/ui/team/members", { method: "POST", body: { name, role, email } }), `Added ${name}`);
-    if (r) { if (first) setReviewer(r.name); loadTeam(); onClose(); onToken(r); } };
+  const t = useTeam()
+  const [name, setName] = useState(""), [role, setRole] = useState(first ? "admin" : "curator"), [email, setEmail] = useState("")
+  const save = async () => {
+    const r = await act(() => api("/ui/team/members", { method: "POST", body: { name, role, email } }), `Added ${name}`)
+    if (r) {
+      if (first) setReviewer(r.name)
+      loadTeam()
+      onClose()
+      onToken(r)
+    }
+  }
   return html`<${Modal} title=${first ? "Add yourself first" : "Add a person"} onClose=${onClose}>
     ${first && html`<p>The first person on the team administers it. Add yourself, then the others.</p>`}
     <div class="editor" style="margin:0"><label>Name<input class="field" ref=${af} value=${name} onInput=${e => setName(e.target.value)}/></label>
       <label>Email (optional)<input class="field" value=${email} onInput=${e => setEmail(e.target.value)}/></label>
       ${!first && html`<label>Role<select class="field" value=${role} onChange=${e => setRole(e.target.value)}>${(t.me ? t.me.roles : []).map(r => html`<option value=${r.id}>${roleName(r.id)}</option>`)}</select></label>
         <p class="help">${((t.me ? t.me.roles : []).find(r => r.id === role) || {}).help}</p>`}</div>
-    <div class="row"><button class="btn primary" disabled=${!name.trim()} onClick=${save}>Add ${first ? "me" : "person"}</button><button class="btn quiet" onClick=${onClose}>Cancel</button></div><//>`;
+    <div class="row"><button class="btn primary" disabled=${!name.trim()} onClick=${save}>Add ${first ? "me" : "person"}</button><button class="btn quiet" onClick=${onClose}>Cancel</button></div><//>`
 }
 
-const EVENT = { edit: "Corrections", comment: "Comments", assign: "Assignments", proposal: "Proposals", vote: "Votes", owner: "Ownership", resolve: "Resolved", member: "Team" };
+const EVENT = { edit: "Corrections", comment: "Comments", assign: "Assignments", proposal: "Proposals", vote: "Votes", owner: "Ownership", resolve: "Resolved", member: "Team" }
 
 function Activity({ query }) {
-  const who = query.member || "", kind = query.kind || "";
-  const state = useData(() => api("/ui/team/activity", { params: { member: who, kind } }), [who, kind]);
-  const set = patch => go("team", null, { tab: "activity", member: who, kind, ...patch });
+  const who = query.member || "", kind = query.kind || ""
+  const state = useData(() => api("/ui/team/activity", { params: { member: who, kind } }), [who, kind])
+  const set = patch => go("team", null, { tab: "activity", member: who, kind, ...patch })
   return html`<div style="max-width:900px">
     <div class="toolbar"><${MemberSelect} value=${who} none="Everyone" onChange=${v => set({ member: v || "" })}/>
       <select class="field" value=${kind} onChange=${e => set({ kind: e.target.value })} aria-label="Kind of activity"><option value="">Everything</option><option value="edits">Corrections</option><option value="comment">Comments</option>
@@ -89,16 +96,16 @@ function Activity({ query }) {
       <span class="grow"></span><a class="link small" href=${href("history", null, { tab: "log" })}>Full change log, with agents</a></div>
     <${Loading} state=${state}>${d => d.items.length ? html`<div class="notes wide">${d.items.map(e => html`<a href=${e.link || "#/team"}><${Avatar} name=${e.actor} size=${22}/>
         <span><span><b>${e.actor}</b> ${e.text}</span><time>${when(e.at)} · ${EVENT[e.kind] || e.kind}</time></span></a>`)}</div>`
-      : html`<div class="panel empty"><b>Nothing yet</b>Corrections, comments, assignments and proposals made by people show up here as they happen.</div>`}<//></div>`;
+      : html`<div class="panel empty"><b>Nothing yet</b>Corrections, comments, assignments and proposals made by people show up here as they happen.</div>`}<//></div>`
 }
 
 export function TeamView({ query }) {
-  const t = useTeam();
-  const tab = query.tab || "people";
-  const state = useData(() => api("/ui/team/members"), []);
-  const [dialog, setDialog] = useState(false), [token, setToken_] = useState(null);
-  const admin = t.me && (t.me.can.admin || t.me.setup);
-  const patch = (m, body, done) => act(() => api(`/ui/team/members/${m.id}`, { method: "PATCH", body }), done).then(loadTeam);
+  const t = useTeam()
+  const tab = query.tab || "people"
+  const state = useData(() => api("/ui/team/members"), [])
+  const [dialog, setDialog] = useState(false), [token, setToken_] = useState(null)
+  const admin = t.me && (t.me.can.admin || t.me.setup)
+  const patch = (m, body, done) => act(() => api(`/ui/team/members/${m.id}`, { method: "PATCH", body }), done).then(loadTeam)
   return html`<div>
     <div class="page-head"><div><h1>Team</h1><p class="lede">Who curates this ontology, what each person may do, what they look after, and what they have been doing.</p></div>
       <span class="grow"></span>${admin && tab === "people" && html`<button class="btn" onClick=${() => setDialog(true)}>Add person</button>`}</div>
@@ -122,10 +129,16 @@ export function TeamView({ query }) {
           .map(([what, min]) => html`<tr><td>${what}</td>${[0, 1, 2, 3].map(i => html`<td style="text-align:center">${i >= min ? html`<span class="yes" aria-label="yes">●</span>` : html`<span class="faint" aria-label="no">–</span>`}</td>`)}</tr>`)}</tbody></table></div>
       <p class="help" style="margin-top:10px;max-width:86ch">${t.me && t.me.mode === "members" ? "This deployment requires a personal access token for every request. Roles are enforced by the service, and every change is recorded under the name the token belongs to."
         : "This deployment is in open mode: people choose who they are, and roles stop honest mistakes rather than a determined colleague. Set ARGUS_ACCESS=members to require a personal access token for every request."}</p></div>`}<//>`}
-    ${dialog && html`<${AddMember} first=${!(state.data || []).length} onClose=${() => { setDialog(false); state.reload(); }} onToken=${setToken_}/>`}
+    ${dialog && html`<${AddMember} first=${!(state.data || []).length} onClose=${() => {
+      setDialog(false)
+      state.reload()
+    }} onToken=${setToken_}/>`}
     ${token && html`<${Modal} title=${`Access token for ${token.name}`} onClose=${() => setToken_(null)}>
       <p>Give this to ${token.name}. It is shown once and replaces any earlier token.</p><p><code class="token">${token.token}</code></p>
       <p class="help">It is only needed when this deployment runs with ARGUS_ACCESS=members, and for scripts that should act under this person's name (send it as a Bearer token).</p>
-      <div class="row"><button class="btn primary" onClick=${() => { navigator.clipboard && navigator.clipboard.writeText(token.token).catch(() => {}); setToken_(null); }}>Copy and close</button></div><//>`}
-  </div>`;
+      <div class="row"><button class="btn primary" onClick=${() => {
+        navigator.clipboard && navigator.clipboard.writeText(token.token).catch(() => {})
+        setToken_(null)
+      }}>Copy and close</button></div><//>`}
+  </div>`
 }

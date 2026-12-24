@@ -152,7 +152,7 @@ message PartOf {
 }
 
 message SubPropertyOf {
-  repeated string chain = 1;  // one property: a kind of sup; more: following them in order gives sup
+  repeated string chain = 1;  // one property: a kind of sup, more: following them in order gives sup
   string sup = 2;
 }
 
@@ -376,7 +376,7 @@ message ValidationResult {
   string focus = 1;            // the entity at fault
   string focus_label = 2;
   string path = 3;             // the property or path, in ids
-  string value = 4;            // the value at fault; empty when the fault is a count
+  string value = 4;            // the value at fault, empty when the fault is a count
   string component = 5;        // the SHACL constraint: MinCount, Class, Datatype ...
   string severity = 6;         // violation, warning, info, or an IRI of the shape's own
   string shape = 7;            // empty when the shape has no name
@@ -414,7 +414,7 @@ message ImportRequest {
 enum ImportOutcome {
   IMPORT_OUTCOME_UNSPECIFIED = 0;
   IMPORT_OUTCOME_ADDED = 1;      // new in the registry
-  IMPORT_OUTCOME_MATCHED = 2;    // the registry already has it; it is not changed
+  IMPORT_OUTCOME_MATCHED = 2;    // the registry already has it, it is not changed
   IMPORT_OUTCOME_TERM_ONLY = 3;  // known to the reasoner only: an individual, or a relation without domain or range
 }
 
@@ -437,7 +437,7 @@ message ImportResponse {
   repeated Statement statements = 3;  // new ones only
   repeated SkippedAxiom skipped = 4;
   repeated Contradiction contradictions = 5;  // the ones the document brings in
-  int32 term_count = 6;       // the lists are cut at 500; these are the full counts
+  int32 term_count = 6;       // the lists are cut at 500, these are the full counts
   int32 statement_count = 7;
   int32 skipped_count = 8;
   int32 added_count = 9;      // new classes and relations of the registry

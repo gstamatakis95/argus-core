@@ -311,7 +311,7 @@ func Vocabularies() (*Registry, error) {
 	var stamp strings.Builder
 	for _, f := range files {
 		if st, err := os.Stat(f); err == nil {
-			fmt.Fprintf(&stamp, "%s@%d;", f, st.ModTime().UnixNano())
+			fmt.Fprintf(&stamp, "%s@%d\n", f, st.ModTime().UnixNano())
 		}
 	}
 	regMu.Lock()

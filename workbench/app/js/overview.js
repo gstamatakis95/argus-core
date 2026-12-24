@@ -1,51 +1,68 @@
 // Overview: what exists, how much of it a person has looked at, and what to do next.
-import { SampleCard } from "./samples.js";
-import { can, useTeam } from "./team.js";
-import { html, useState, api, act, useData, Loading, Status, Glyph, STATUSES, STATUS_LABEL, href, plural, when, toast, bus } from "./ui.js";
+import { SampleCard } from "./samples.js"
+import { can, useTeam } from "./team.js"
+import { html, useState, api, act, useData, Loading, Status, Glyph, STATUSES, STATUS_LABEL, href, plural, when, toast, bus } from "./ui.js"
 
 function Progress({ label, counts, to }) {
-  const total = STATUSES.reduce((a, s) => a + (counts[s] || 0), 0) || 1;
-  const done = (counts.REVIEWED || 0) + (counts.ACCEPTED || 0) + (counts.REJECTED || 0);
+  const total = STATUSES.reduce((a, s) => a + (counts[s] || 0), 0) || 1
+  const done = (counts.REVIEWED || 0) + (counts.ACCEPTED || 0) + (counts.REJECTED || 0)
   return html`<a class="name" href=${to()}>${label}</a>
     <div class="bar" role="img" aria-label="${label}: ${STATUSES.map(s => `${counts[s] || 0} ${STATUS_LABEL[s].toLowerCase()}`).join(", ")}">
       ${STATUSES.map(s => counts[s] ? html`<a class=${s} style="flex:${counts[s]}" href=${to(s)} title="${counts[s]} ${STATUS_LABEL[s].toLowerCase()}"></a>` : null)}</div>
-    <span class="num dim small">${Math.round(100 * done / total)}% looked at</span>`;
+    <span class="num dim small">${Math.round(100 * done / total)}% looked at</span>`
 }
 
 // How the agents find the ontology in this namespace. The choice is a setting, and the next run uses it.
 function Method({ discovery, busy }) {
-  useTeam();
-  const [saving, setSaving] = useState(false);
-  const title = m => m.title + (m.experimental ? " (experimental)" : "");
-  const choose = async m => { setSaving(true);
-    await act(() => api("/ui/settings", { method: "PUT", body: { merge: true, settings: { algorithms: { discovery: { name: m.name } } } } }), `The next run uses ${m.title}. Nothing has changed in the ontology yet.`); setSaving(false); };
-  const may = can("steward"), last = discovery.last;
+  useTeam()
+  const [saving, setSaving] = useState(false)
+  const title = m => m.title + (m.experimental ? " (experimental)" : "")
+  const choose = async m => {
+    setSaving(true)
+    await act(() => api("/ui/settings", { method: "PUT", body: { merge: true, settings: { algorithms: { discovery: { name: m.name } } } } }), `The next run uses ${m.title}. Nothing has changed in the ontology yet.`)
+    setSaving(false)
+  }
+  const may = can("steward"), last = discovery.last
   return html`<fieldset class="methods" data-testid="methods" disabled=${!may || saving || busy}><legend>How to find classes and properties</legend>
     ${discovery.methods.map(m => html`<label key=${m.name}><input type="radio" name="method" value=${m.name} checked=${m.name === discovery.chosen} onChange=${() => choose(m)} aria-label=${title(m)}/>
       <span><b>${m.title}</b>${m.experimental && html` <span class="tag flag">experimental</span>`}<span class="help">${m.doc}</span></span></label>`)}
     ${!may && html`<p class="help">A steward can change this.</p>`}
-    ${last && html`<p class="help" data-testid="method-last">Last search for classes: ${last.method ? `${last.method}, ` : ""}${last.status}, ${when(last.at)}</p>`}</fieldset>`;
+    ${last && html`<p class="help" data-testid="method-last">Last search for classes: ${last.method ? `${last.method}, ` : ""}${last.status}, ${when(last.at)}</p>`}</fieldset>`
 }
 
 function Runs({ summary }) {
-  const [busy, setBusy] = useState("");
-  const run = async (kind, body, say) => { setBusy(kind); const r = await act(() => api(`/runs/${kind}`, { method: "POST", body: { wait: true, ...body } }).then(r => { if (r.status !== "done") throw new Error((r.error || "The run failed").split("\n")[0]); return r; }), say); setBusy(""); return r; };
-  const validate = async () => { setBusy("validate"); const v = await act(() => api("/validate")); setBusy(""); if (v) toast(v.total ? `${plural(v.total, "problem")} found: ${Object.entries(v.counts).filter(([, n]) => n).map(([k, n]) => `${n} ${k.replace(/_/g, " ")}`).join(", ")}` : "Everything is consistent. No problems found.", !!v.total); };
+  const [busy, setBusy] = useState("")
+  const run = async (kind, body, say) => {
+    setBusy(kind)
+    const r = await act(() => api(`/runs/${kind}`, { method: "POST", body: { wait: true, ...body } }).then(r => {
+      if (r.status !== "done") throw new Error((r.error || "The run failed").split("\n")[0])
+      return r
+    }), say)
+    setBusy("")
+    return r
+  }
+  const validate = async () => {
+    setBusy("validate")
+    const v = await act(() => api("/validate"))
+    setBusy("")
+    if (v) toast(v.total ? `${plural(v.total, "problem")} found: ${Object.entries(v.counts).filter(([, n]) => n).map(([k, n]) => `${n} ${k.replace(/_/g, " ")}`).join(", ")}` : "Everything is consistent. No problems found.", !!v.total)
+  }
   return html`<div class="stack"><div class="row">
       <button class="btn" disabled=${!!busy} onClick=${() => run("population", { only_new: true }, r => `Read the new sources: ${plural(r.stats.committed || 0, "fact")} recorded, ${r.stats.flagged || 0} flagged for a look`)}>${busy === "population" ? "Reading sources" : "Extract facts from new sources"}</button>
-      <button class="btn" disabled=${!!busy} onClick=${() => run("discovery", {}, r => r.stats.changeset_id ? `Discovery made ${plural(r.stats.applied ?? r.stats.ops, "schema change")}. They are live; see Review.` : "Discovery found nothing new to add")}>${busy === "discovery" ? "Looking for new classes" : "Look for new classes and properties"}</button>
+      <button class="btn" disabled=${!!busy} onClick=${() => run("discovery", {}, r => r.stats.changeset_id ? `Discovery made ${plural(r.stats.applied ?? r.stats.ops, "schema change")}. They are live, see Review.` : "Discovery found nothing new to add")}>${busy === "discovery" ? "Looking for new classes" : "Look for new classes and properties"}</button>
       <button class="btn" disabled=${!!busy} onClick=${validate}>${busy === "validate" ? "Checking" : "Check consistency"}</button></div>
     <${Method} discovery=${summary.discovery} busy=${!!busy}/>
-    <p class="help">Runs use the “${summary.backend}” backend. Results are live as soon as a run finishes${summary.review_mode === "gated" ? " (this deployment holds low-confidence items for review first)" : ""}; whatever you have reviewed or locked is left alone.</p>
-    ${summary.runs.length > 0 && html`<div class="small dim">Last run: ${({ discovery: "discovery", upload: "a file was added" }[summary.runs[0].kind] || "extraction")}, ${summary.runs[0].status}, ${when(summary.runs[0].finished_at || summary.runs[0].started_at)}</div>`}</div>`;
+    <p class="help">Runs use the “${summary.backend}” backend. Results are live as soon as a run finishes${summary.review_mode === "gated" ? " (this deployment holds low-confidence items for review first)" : ""}, and whatever you have reviewed or locked is left alone.</p>
+    ${summary.runs.length > 0 && html`<div class="small dim">Last run: ${({ discovery: "discovery", upload: "a file was added" }[summary.runs[0].kind] || "extraction")}, ${summary.runs[0].status}, ${when(summary.runs[0].finished_at || summary.runs[0].started_at)}</div>`}</div>`
 }
 
 export function OverviewView() {
-  const state = useData(() => api("/ui/summary"), []);
-  return html`<${Loading} state=${state}>${s => { const c = s.counts, facts = (c.assertions.committed || 0) + (c.assertions.pending || 0);
-    const r = s.review, open = Object.values(s.open_items).reduce((a, b) => a + b, 0);
-    const empty = !c.documents;
-    const unrev = (r.facts.UNREVIEWED || 0);
+  const state = useData(() => api("/ui/summary"), [])
+  return html`<${Loading} state=${state}>${s => {
+    const c = s.counts, facts = (c.assertions.committed || 0) + (c.assertions.pending || 0)
+    const r = s.review, open = Object.values(s.open_items).reduce((a, b) => a + b, 0)
+    const empty = !c.documents
+    const unrev = (r.facts.UNREVIEWED || 0)
     return html`<div>
       <div class="ov">
         <div>
@@ -78,5 +95,6 @@ export function OverviewView() {
             <p style="margin-top:8px"><a class="link small" href=${href("history", null, { tab: "log", people: "1" })}>See the full log</a></p>`
             : html`<p class="help" style="padding:10px 0">No one has corrected anything yet. Accepts, edits, merges and rejects show up here.</p>`}
         </div>
-      </div></div>`; }}<//>`;
+      </div></div>`
+  }}<//>`
 }

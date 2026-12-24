@@ -1,29 +1,29 @@
 // Learning: what the service has taken from people's verdicts, and whether its confidence is getting better at
 // predicting the next one. Also the pieces the review queue borrows: the score with its three parts and the
 // strip that says what the last verdict changed.
-import { html, useState, useRef, api, act, reviewer, useData, Loading, href, plural, when } from "./ui.js";
+import { html, useState, useRef, api, act, reviewer, useData, Loading, href, plural, when } from "./ui.js"
 
-const pct = v => Math.round(v * 100) + "%";
-const two = v => (v == null ? "n/a" : v.toFixed(2));
-const factText = f => f ? `${f.subject || "?"} ${f.property} ${f.object ?? ""}`.trim() : "";
+const pct = v => Math.round(v * 100) + "%"
+const two = v => (v == null ? "n/a" : v.toFixed(2))
+const factText = f => f ? `${f.subject || "?"} ${f.property} ${f.object ?? ""}`.trim() : ""
 
 // ---- borrowed by the review queue ---------------------------------------------------------------------
 export function ActiveScore({ it }) {
-  const p = it.parts, w = { fix: 0.7, learn: 0.2, risk: 0.1 };
+  const p = it.parts, w = { fix: 0.7, learn: 0.2, risk: 0.1 }
   return html`<div class="score" title=${`Score ${it.score} of 100\nChance it is wrong ${pct(p.wrong)}, weighed by what depends on it: ${two(p.fix)} (weight ${w.fix})\nWhat your answer teaches about other facts: ${two(p.learn)} (weight ${w.learn})\nKnown trouble: ${two(p.risk)} (weight ${w.risk})`}>
-    <b class="num">${it.score}</b><i><u style="width:${100 * w.fix * p.fix}%" class="s-u"></u><u style="width:${100 * w.learn * p.learn}%" class="s-l"></u><u style="width:${100 * w.risk * p.risk}%" class="s-r"></u></i></div>`;
+    <b class="num">${it.score}</b><i><u style="width:${100 * w.fix * p.fix}%" class="s-u"></u><u style="width:${100 * w.learn * p.learn}%" class="s-l"></u><u style="width:${100 * w.risk * p.risk}%" class="s-r"></u></i></div>`
 }
 
 export function LearnChip({ it }) {
-  const l = it.learn;
-  if (!l) return null;
-  const moved = Math.abs(l.p - l.p0) >= 0.05;
+  const l = it.learn
+  if (!l) return null
+  const moved = Math.abs(l.p - l.p0) >= 0.05
   return html`<span class="lchip" title=${moved ? `Out of the box the agents said ${two(l.p0)}. Reviews of similar facts moved it to ${two(l.p)}.` : "The chance that a reviewer rejects or corrects this fact, as the service sees it now."}>
-    <b class="num">${pct(1 - l.p)}</b> likely wrong${moved ? html`<span class="was num">${l.p < l.p0 ? "▲" : "▼"} was ${pct(1 - l.p0)}</span>` : null}</span>`;
+    <b class="num">${pct(1 - l.p)}</b> likely wrong${moved ? html`<span class="was num">${l.p < l.p0 ? "▲" : "▼"} was ${pct(1 - l.p0)}</span>` : null}</span>`
 }
 
 export function LearnStrip({ learned, order, onOrder }) {
-  const last = learned && learned.last;
+  const last = learned && learned.last
   return html`<div class="lstrip">
     <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 13l4-5 3 3 6-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="15" cy="3" r="2" fill="currentColor"/></svg>
     <span class="grow">${order === "classic" ? html`<b>Fixed order.</b> The queue ignores what reviewers have decided so far.`
@@ -31,24 +31,31 @@ export function LearnStrip({ learned, order, onOrder }) {
       : html`<b>Learning from ${plural(learned.labels, "verdict")}.</b> ${last && last.moved ? html`The last ${last.verdicts === 1 ? "one" : last.verdicts} re-scored ${plural(last.moved, "unchecked fact")}${last.down || last.up ? html` <span class="dim">(${last.down} less sure, ${last.up} more sure)</span>` : null}.` : "The last one changed no other score."}`}
       ${" "}<a class="link" href=${href("learning")}>See what it has learned</a></span>
     <div class="seg" role="group" aria-label="Queue order"><button aria-pressed=${order !== "classic"} onClick=${() => onOrder("")} title="Re-scored from every verdict">Learning</button>
-      <button aria-pressed=${order === "classic"} onClick=${() => onOrder("classic")} title="The fixed formula: one minus confidence, impact, known trouble">Fixed</button></div></div>`;
+      <button aria-pressed=${order === "classic"} onClick=${() => onOrder("classic")} title="The fixed formula: one minus confidence, impact, known trouble">Fixed</button></div></div>`
 }
 
 // ---- charts ----------------------------------------------------------------------------------------------
 function Trend({ trend, window: win }) {
-  const [hover, setHover] = useState(null), box = useRef();
-  const W = 640, H = 220, L = 38, R = 118, T = 14, B = 30;
-  if (trend.length < 2) return html`<p class="help">The line starts with the second verdict.</p>`;
-  const max = Math.max(0.1, ...trend.map(t => Math.max(t.box, t.learned))), top = Math.ceil(max * 10) / 10;
-  const x = n => L + (W - L - R) * (n - 1) / Math.max(1, trend.length - 1), y = v => T + (H - T - B) * (1 - v / top);
-  const path = k => trend.map((t, i) => `${i ? "L" : "M"}${x(t.n).toFixed(1)},${y(t[k]).toFixed(1)}`).join("");
-  const end = trend[trend.length - 1];
-  let ly = y(end.learned), by = y(end.box);
-  if (Math.abs(ly - by) < 26) { const mid = (ly + by) / 2, up = end.box >= end.learned ? -1 : 1; by = mid + up * 13; ly = mid - up * 13; }
-  const ticks = [0, top / 2, top], xt = [...new Set([1, Math.round(trend.length / 2), trend.length])];
-  const move = e => { const r = box.current.getBoundingClientRect(), px = (e.clientX - r.left) * W / r.width;
-    const i = Math.max(0, Math.min(trend.length - 1, Math.round((px - L) / (W - L - R) * (trend.length - 1)))); setHover(i); };
-  const h = hover == null ? null : trend[hover];
+  const [hover, setHover] = useState(null), box = useRef()
+  const W = 640, H = 220, L = 38, R = 118, T = 14, B = 30
+  if (trend.length < 2) return html`<p class="help">The line starts with the second verdict.</p>`
+  const max = Math.max(0.1, ...trend.map(t => Math.max(t.box, t.learned))), top = Math.ceil(max * 10) / 10
+  const x = n => L + (W - L - R) * (n - 1) / Math.max(1, trend.length - 1), y = v => T + (H - T - B) * (1 - v / top)
+  const path = k => trend.map((t, i) => `${i ? "L" : "M"}${x(t.n).toFixed(1)},${y(t[k]).toFixed(1)}`).join("")
+  const end = trend[trend.length - 1]
+  let ly = y(end.learned), by = y(end.box)
+  if (Math.abs(ly - by) < 26) {
+    const mid = (ly + by) / 2, up = end.box >= end.learned ? -1 : 1
+    by = mid + up * 13
+    ly = mid - up * 13
+  }
+  const ticks = [0, top / 2, top], xt = [...new Set([1, Math.round(trend.length / 2), trend.length])]
+  const move = e => {
+    const r = box.current.getBoundingClientRect(), px = (e.clientX - r.left) * W / r.width
+    const i = Math.max(0, Math.min(trend.length - 1, Math.round((px - L) / (W - L - R) * (trend.length - 1))))
+    setHover(i)
+  }
+  const h = hover == null ? null : trend[hover]
   return html`<div class="chart" ref=${box} onMouseMove=${move} onMouseLeave=${() => setHover(null)}>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Error of the stated confidence over the last ${win} verdicts. Learned confidence ends at ${two(end.learned)}, out-of-the-box confidence at ${two(end.box)}.">
       ${ticks.map(t => html`<g><line x1=${L} x2=${W - R} y1=${y(t)} y2=${y(t)} class="grid"/><text x=${L - 6} y=${y(t) + 4} text-anchor="end" class="tick">${t.toFixed(2)}</text></g>`)}
@@ -65,24 +72,26 @@ function Trend({ trend, window: win }) {
     <div class="xlab">Verdicts given</div>
     <details class="tview"><summary>Show as a table</summary><table class="list"><thead><tr><th class="r">Verdicts</th><th class="r">After learning</th><th class="r">Out of the box</th><th class="r">Needed fixing</th></tr></thead><tbody>
       ${trend.filter((t, i) => i % 5 === 4 || i === trend.length - 1).map(t => html`<tr><td class="r num">${t.n}</td><td class="r num">${two(t.learned)}</td><td class="r num">${two(t.box)}</td><td class="r num">${pct(t.hit)}</td></tr>`)}</tbody></table></details>
-  </div>`;
+  </div>`
 }
 
 function Reliability({ bins, title, tone }) {
-  const rows = bins.filter(b => b.n);
+  const rows = bins.filter(b => b.n)
   return html`<div class="rel"><h3>${title}</h3>
-    ${rows.length ? rows.map(b => { const gap = Math.abs(b.said - b.kept);
+    ${rows.length ? rows.map(b => {
+      const gap = Math.abs(b.said - b.kept)
       return html`<div class="relrow" title="Said ${pct(b.said)} on average. People kept ${pct(b.kept)} of ${b.n}.">
         <span class="num dim">${b.lo.toFixed(1)} to ${b.hi.toFixed(1)}</span>
         <div class="track"><i class="span" style="left:${100 * Math.min(b.said, b.kept)}%;width:${100 * gap}%"></i><i class="said" style="left:${100 * b.said}%"></i><i class="kept ${tone}" style="left:${100 * b.kept}%"></i></div>
-        <span class="num">${pct(b.kept)}<span class="faint"> of ${b.n}</span></span></div>`; })
-      : html`<p class="help">Nothing in any band yet.</p>`}</div>`;
+        <span class="num">${pct(b.kept)}<span class="faint"> of ${b.n}</span></span></div>`
+    })
+      : html`<p class="help">Nothing in any band yet.</p>`}</div>`
 }
 
 function Pattern({ p }) {
-  const bad = p.after != null && p.before != null && p.after < p.before, n = p.kept + p.wrong;
+  const bad = p.after != null && p.before != null && p.after < p.before, n = p.kept + p.wrong
   const reject = () => confirm(`Reject the ${plural(p.unchecked, "unchecked fact")} of “${p.property}”${p.wording ? ` worded “${p.wording}”` : ""}? They leave the live data and the agents will not extract them again.`) &&
-    act(() => api("/review/tags/bulk", { method: "POST", body: { items: p.ids.map(id => ({ kind: "fact", id, review: "REJECTED", reviewer: reviewer() })) } }), `Rejected ${plural(p.ids.length, "fact")}`);
+    act(() => api("/review/tags/bulk", { method: "POST", body: { items: p.ids.map(id => ({ kind: "fact", id, review: "REJECTED", reviewer: reviewer() })) } }), `Rejected ${plural(p.ids.length, "fact")}`)
   return html`<tr><td><a class="name" href=${href("ontology", p.property_id)}>${p.property}</a>${p.domain && html` <span class="tag class">${p.domain}</span>`}
       ${p.wording && html`<div class="dim small">worded “${p.wording}…”</div>`}</td>
     <td><div class="kw" role="img" aria-label="${p.kept} kept, ${p.wrong} rejected or corrected">${p.kept ? html`<i class="ACCEPTED" style="flex:${p.kept}"></i>` : null}${p.wrong ? html`<i class="REJECTED" style="flex:${p.wrong}"></i>` : null}</div>
@@ -90,16 +99,17 @@ function Pattern({ p }) {
     <td>${p.unchecked && p.before != null ? html`<span class="shift ${bad ? "down" : "up"}"><span class="num dim">${two(p.before)}</span><svg width="26" height="10" viewBox="0 0 26 10" aria-hidden="true"><path d="M1 5h21M18 1l5 4-5 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><b class="num">${two(p.after)}</b></span>
         <div class="small dim">on ${plural(p.unchecked, "unchecked fact")}</div>` : html`<span class="faint small">none left unchecked</span>`}</td>
     <td class="decide">${p.unchecked > 0 && html`<a class="btn sm" href=${href("facts", null, { property_id: p.property_id, review: "UNREVIEWED", sort: "confidence" })}>Look at them</a>`}
-      ${p.unchecked > 0 && p.wrong >= 3 && p.kept === 0 && p.after < 0.35 ? html` <button class="btn sm danger" onClick=${reject}>Reject the remaining ${p.unchecked}</button>` : null}</td></tr>`;
+      ${p.unchecked > 0 && p.wrong >= 3 && p.kept === 0 && p.after < 0.35 ? html` <button class="btn sm danger" onClick=${reject}>Reject the remaining ${p.unchecked}</button>` : null}</td></tr>`
 }
 
 export function LearningView() {
-  const state = useData(() => api("/ui/learn"), []);
+  const state = useData(() => api("/ui/learn"), [])
   return html`<div class="learn">
     <div class="page-head"><div><h1>Learning</h1><p class="lede">Every accept, reject and edit teaches the service how far to trust its own extractions. Nothing waits for it: facts are live at once, and each verdict re-scores the ones nobody has checked yet and reorders the review queue.</p></div>
       <span class="grow"></span><a class="btn primary" href=${href("review")}>Review the next facts</a></div>
-    <${Loading} state=${state}>${d => { const s = d.skill.all, last = d.last;
-      if (!d.labels) return html`<div class="panel empty"><b>No verdicts yet</b>Accept or reject a few facts in the <a class="link" href=${href("review")}>review queue</a>. From the first answer on, this page shows what the service took from it: which wordings it stopped trusting, how its confidence compares with what people decide, and how many wrong facts it thinks are still unchecked.</div>`;
+    <${Loading} state=${state}>${d => {
+      const s = d.skill.all, last = d.last
+      if (!d.labels) return html`<div class="panel empty"><b>No verdicts yet</b>Accept or reject a few facts in the <a class="link" href=${href("review")}>review queue</a>. From the first answer on, this page shows what the service took from it: which wordings it stopped trusting, how its confidence compares with what people decide, and how many wrong facts it thinks are still unchecked.</div>`
       return html`<div class="stack" style="gap:18px">
         ${last && html`<section class="panel lastv"><div class="body">
           <div class="row" style="gap:6px"><span class="tag flag">Latest</span><b>${last.because ? html`${last.because.review === "REJECTED" ? "Rejected" : "Accepted"}: ${factText(last.because)}` : "A verdict came in"}</b><span class="faint small">${when(last.at)}</span></div>
@@ -142,6 +152,7 @@ export function LearningView() {
             <div><i class="sw s-s"></i><div><b>Spot checks.</b> Every ${d.weights.spot_every}th place goes to a fact drawn at random. Without them the service would only ever see its suspects and would end up doubting everything.</div></div>
           </div></section>
         </div>
-      </div>`; }}<//>
-  </div>`;
+      </div>`
+    }}<//>
+  </div>`
 }
