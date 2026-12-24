@@ -455,6 +455,9 @@ func (g *API) entityValidity(c *call) (any, error) {
 	if e == nil {
 		return nil, status(http.StatusNotFound, "no such entity")
 	}
+	if err := knowledge.Yields(c.ctx, e); err != nil {
+		return nil, err
+	}
 	t, err := c.bodyTimes(basic.Deref(in.ValidFrom), basic.Deref(in.ValidTo))
 	if err != nil {
 		return nil, err
@@ -469,7 +472,7 @@ func (g *API) entityValidity(c *call) (any, error) {
 	ctx := k.Store().Acting(c.ctx, "human", in.Reviewer, why, false)
 	id := store.Str(e, "id")
 	if _, err := k.Store().Update(ctx, knowledge.Entities, expr.Eq("id", id), "", store.Row{
-		"valid_from": loose.OrNil(t[0]), "valid_to": loose.OrNil(t[1]), "locked": true}); err != nil {
+		"valid_from": loose.OrNil(t[0]), "valid_to": loose.OrNil(t[1]), "locked": !access.ByAgent(c.ctx)}); err != nil {
 		return nil, err
 	}
 	if err := k.Review().SetTag(ctx, "entity", id, "REVIEWED", in.Reviewer); err != nil {

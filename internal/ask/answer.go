@@ -470,7 +470,7 @@ func (r *run) finish() (*Answer, error) {
 	case reflects:
 		return out, r.reflect(out)
 	case r.req.Reflect:
-		out.WriterNote = "No model is configured, so this is what one look at every kind of source gives."
+		out.WriterNote = r.whyRules() + " This is what one look at every kind of source gives."
 	case r.wantsModel():
 		r.rewrite(out)
 		out.Stats, err = r.stats()

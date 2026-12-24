@@ -17,6 +17,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // proposalFields are the fields of a proposal a list shows.
@@ -138,7 +139,7 @@ func (w *wb) preview(ops []registry.Op) (map[string]any, error) {
 	lab := w.newNames(ops)
 	lines := []any{}
 	for _, op := range ops {
-		_, err := sim.Apply(toMap(op), "human")
+		_, err := sim.Apply(toMap(op), access.Hand(w.ctx))
 		if err != nil {
 			problems = append(problems, err.Error())
 		}

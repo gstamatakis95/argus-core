@@ -14,6 +14,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1/settingsv1connect"
+	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
@@ -23,6 +24,8 @@ import (
 type Service struct {
 	Store    *Store
 	Resolver *kset.Resolver
+	// Prompt is the prompt of a model step as the domain that does it sends it.
+	Prompt func(ctx context.Context, step string) (guidance.Prompt, error)
 }
 
 var _ settingsv1connect.SettingsServiceHandler = (*Service)(nil)

@@ -8,6 +8,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // Expire marks a committed fact whose end has passed as superseded, as an agent named author with the reason
@@ -31,12 +32,15 @@ func (k *Knowledge) KeepHolding(ctx context.Context, id, validTo, reviewer, reas
 	if a == nil {
 		return notFound(id)
 	}
+	if err := Yields(ctx, a); err != nil {
+		return err
+	}
 	wctx := k.acting(ctx, "human", reviewer, reason, false)
 	source := ""
 	if validTo != "" {
 		source = endPerson
 	}
-	vals := store.Row{"status": "committed", "valid_to": nullable(validTo), "locked": true,
+	vals := store.Row{"status": "committed", "valid_to": nullable(validTo), "locked": !access.ByAgent(ctx),
 		"features": stampEnd(store.Map(a, "features"), source, "")}
 	if _, err := k.update(wctx, Assertions, expr.Eq("id", id), vals); err != nil {
 		return err

@@ -91,6 +91,7 @@ func (h *Handler) WriteFacts(ctx context.Context, r *connect.Request[knowledgev1
 func (k *Knowledge) writeFacts(ctx context.Context, m *knowledgev1.WriteFactsRequest) (
 	*knowledgev1.WriteFactsResponse, error) {
 	origin, author := originOf(m.GetAuthor(), "pipeline")
+	origin = handOf(ctx, origin)
 	out := &knowledgev1.WriteFactsResponse{}
 	ids := map[string]string{}
 	for _, e := range m.GetEntities() {

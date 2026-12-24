@@ -81,6 +81,9 @@ func (g *API) undoChange(c *call) (any, error) {
 	if ch.UndoneBy != "" {
 		return nil, status(http.StatusConflict, "%s was undone already, by %s", ch.ID, ch.UndoneBy)
 	}
+	if body.Force && access.ByAgent(c.ctx) {
+		return nil, status(http.StatusForbidden, "%s", access.OnlyPerson)
+	}
 	err = g.d.Undo(c.ctx, ch, body.Reviewer, body.Force)
 	if later, ok := errors.AsType[*store.MovedOn](err); ok {
 		return nil, status(http.StatusConflict, "%s. Look at it first. With force the undo goes over that change too",

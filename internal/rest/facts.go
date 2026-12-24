@@ -20,6 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // factQuery filters the fact list.
@@ -396,6 +397,22 @@ func (g *API) addFact(c *call) (any, error) {
 	return &Raw{Status: 201, JSON: map[string]any{"assertion_id": fid}}, nil
 }
 
+// addFacts answers POST /ui/facts/read: facts that an agent or a program read in documents, each with its quote.
+func (g *API) addFacts(c *call) (any, error) {
+	body := struct {
+		Facts    []review.FoundFact `json:"facts"`
+		Reviewer string             `json:"reviewer"`
+	}{Reviewer: "agent"}
+	if err := c.decode(&body); err != nil {
+		return nil, err
+	}
+	r, err := g.d.ReviewIn(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	return r.AddFacts(c.ctx, body.Facts, body.Reviewer)
+}
+
 // newFact checks a new fact and builds its row (without its final valid_to and status).
 func (w *wb) newFact(body factNew) (store.Row, error) {
 	p, ok := w.o.Properties[body.PropertyID]
@@ -407,9 +424,9 @@ func (w *wb) newFact(body factNew) (store.Row, error) {
 		return nil, notFoundErr(map[bool]string{true: body.PropertyID, false: body.SubjectID}[!ok])
 	}
 	row := store.Row{"subject_id": s["id"], "property_id": p.ID, "object_id": nil, "value": nil, "value_norm": nil,
-		"assertion_status": body.AssertionStatus, "confidence": 1.0, "speaker": nil,
-		"ontology_version": w.o.VersionString(), "origin": "human", "locked": true, "features": map[string]any{},
-		"run_id": nil}
+		"assertion_status": body.AssertionStatus, "confidence": knowledge.SureOf(w.ctx), "speaker": nil,
+		"ontology_version": w.o.VersionString(), "origin": access.Hand(w.ctx), "locked": !access.ByAgent(w.ctx),
+		"features": map[string]any{}, "run_id": nil}
 	if body.Note != "" {
 		row["features"] = map[string]any{"note": body.Note}
 	}
@@ -493,6 +510,9 @@ func (w *wb) fitBetween(ctx context.Context, row store.Row, pid, vf, vt string) 
 		of, ot := store.Str(o, "valid_from"), store.Str(o, "valid_to")
 		switch {
 		case (of == "" || !startsBefore(vf, of)) && (ot == "" || startsBefore(vf, ot)):
+			if err := knowledge.Yields(ctx, o); err != nil {
+				return "", err
+			}
 			if _, err := w.k.CloseValid(ctx, store.Str(o, "id"), vf, "replaced by a person's statement",
 				""); err != nil {
 				return "", err

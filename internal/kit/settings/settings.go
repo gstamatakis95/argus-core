@@ -102,6 +102,29 @@ func WithOverrides(ctx context.Context, o *settingsv1.Settings) context.Context 
 	return context.WithValue(ctx, overridesKey{}, merged)
 }
 
+// draftKey is the context key of a change to the namespace's settings that is not saved.
+type draftKey struct{}
+
+// WithDraft returns a context in which the namespace's settings are as change leaves them, to show what a change would
+// do before it is saved.
+func WithDraft(ctx context.Context, change func(*settingsv1.Settings)) context.Context {
+	return context.WithValue(ctx, draftKey{}, change)
+}
+
+// drafted is the namespace's layer with the change of the context, if it carries one.
+func drafted(ctx context.Context, namespace *settingsv1.Settings) *settingsv1.Settings {
+	change, ok := ctx.Value(draftKey{}).(func(*settingsv1.Settings))
+	if !ok {
+		return namespace
+	}
+	out := &settingsv1.Settings{}
+	if namespace != nil {
+		out = proto.Clone(namespace).(*settingsv1.Settings)
+	}
+	change(out)
+	return out
+}
+
 // Harmless tells whether a request's overrides only choose how a search runs, how an answer reads, how large a file
 // may be, or to do without models. Whoever may make the request may choose these. A field added to the settings is not
 // harmless until it is listed here.
@@ -170,7 +193,7 @@ func (r *Resolver) Resolve(ctx context.Context, extra *settingsv1.Settings) (*se
 	Merge(out, r.Deployment, LayerDeployment, sources)
 	tenant, namespace, err := r.stored(ctx, scope.Of(ctx))
 	Merge(out, tenant, LayerTenant, sources)
-	Merge(out, namespace, LayerNamespace, sources)
+	Merge(out, drafted(ctx, namespace), LayerNamespace, sources)
 	Merge(out, OverridesOf(ctx), LayerRequest, sources)
 	Merge(out, extra, LayerRequest, sources)
 	if err != nil {
@@ -240,6 +263,18 @@ func (r *Resolver) Forget(s scope.Scope) {
 // may ask a model asks here first and works by rules when the answer is no.
 func LLMOn(ctx context.Context, step string) bool {
 	return llmOn(Effective(ctx).GetLlm(), step) && served(ctx, step)
+}
+
+// WhyOff says in a sentence why no model may take a step: none is set up, or the settings say no. It is empty when one
+// may.
+func WhyOff(ctx context.Context, step string) string {
+	switch {
+	case !served(ctx, step):
+		return "No model is configured."
+	case !llmOn(Effective(ctx).GetLlm(), step):
+		return "Models are turned off in the settings of this namespace."
+	}
+	return ""
 }
 
 // llmOn applies the LLM settings to one step.

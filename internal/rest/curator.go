@@ -15,6 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // lab matches a label, quoted or not.
@@ -113,7 +114,7 @@ func (g *API) curatorRoute(c *call) (any, error) {
 	}
 	sim, valid := o.Copy(), []registry.Op{}
 	for _, op := range draft {
-		if _, err := sim.Apply(op, "human"); err != nil {
+		if _, err := sim.Apply(op, access.Hand(c.ctx)); err != nil {
 			problems = append(problems, err.Error())
 			continue
 		}

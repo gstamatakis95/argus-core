@@ -22,6 +22,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // lately is what may stand between "was" and "replaced".
@@ -567,6 +568,13 @@ func (k *Knowledge) UndoLink(ctx context.Context, linkID, reviewer string) (stri
 	if st := store.Str(l, "status"); st != "applied" {
 		return "", invalid("link is already %s", st)
 	}
+	b, err := k.factNow(ctx, store.Str(l, "b_id"))
+	if err == nil {
+		err = Yields(ctx, b)
+	}
+	if err != nil {
+		return "", err
+	}
 	if _, err := k.reopen(ctx, l, "human", reviewer, true); err != nil {
 		return "", err
 	}
@@ -590,7 +598,7 @@ func (k *Knowledge) reopen(ctx context.Context, l store.Row, kind, author string
 	vals := store.Row{"status": "committed", "valid_to": nil, "features": stampEnd(store.Map(a, "features"), "", "")}
 	op := map[string]any{"op": "reopen", "id": store.Str(a, "id"), "was_closed_by": store.Str(l, "a_id")}
 	if byPerson {
-		vals["locked"] = true
+		vals["locked"] = !access.ByAgent(ctx)
 	} else {
 		op["why"] = "the closing fact was removed"
 	}
@@ -613,6 +621,9 @@ func (k *Knowledge) DecideContradiction(ctx context.Context, it Item, action, re
 	p := store.Strings(it.Payload, "pair")
 	if len(p) != 2 {
 		return "", "", invalid("not a contradiction item")
+	}
+	if err := onlyPerson(ctx); err != nil {
+		return "", "", err
 	}
 	if action == "reject" {
 		_, err := k.review.AddRule(ctx, "not_contradiction", map[string]any{"a": p[0], "b": p[1]}, reviewer, "review")

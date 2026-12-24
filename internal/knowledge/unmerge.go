@@ -13,6 +13,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // UndoMerge takes a merge back: the source returns with its mentions and facts, and the two are kept apart from
@@ -23,6 +24,9 @@ func (k *Knowledge) UndoMerge(ctx context.Context, mergeID, reviewer string) (st
 		m, s, err := k.undoable(ctx, mergeID)
 		if err != nil {
 			return err
+		}
+		if store.Str(m, "author_kind") == "human" && access.ByAgent(ctx) {
+			return invalid("%s", access.Yields)
 		}
 		src, dst = store.Str(m, "source_id"), store.Str(m, "target_id")
 		ctx = k.acting(ctx, "human", reviewer, "undo the merge of "+src+" into "+dst, true)

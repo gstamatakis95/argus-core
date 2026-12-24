@@ -21,6 +21,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/internal/search"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // entityQuery filters the entity list.
@@ -409,7 +410,10 @@ func (g *API) patchEntity(c *call) (any, error) {
 	if _, ok := vals["name"]; ok {
 		why = "rename entity"
 	}
-	vals["locked"] = true
+	if err := knowledge.Yields(c.ctx, e); err != nil {
+		return nil, err
+	}
+	vals["locked"] = !access.ByAgent(c.ctx)
 	actx := w.k.Store().Acting(c.ctx, "human", body.Reviewer, why, false)
 	err = w.k.Store().InTx(actx, func(ctx context.Context) error {
 		if _, err := w.k.Store().Update(ctx, knowledge.Entities, expr.Eq("id", e["id"]), effective, vals); err != nil {
@@ -505,8 +509,8 @@ func equalStrings(a, b []string) bool {
 
 // logABox appends a person's op to the ABox log.
 func (w *wb) logABox(ctx context.Context, op map[string]any, author string) error {
-	_, err := w.k.Store().Insert(ctx, knowledge.Oplog, store.Row{"layer": "abox", "op": op, "author_kind": "human",
-		"author": author, "version": "", "created_at": store.NowOf(ctx)})
+	_, err := w.k.Store().Insert(ctx, knowledge.Oplog, store.Row{"layer": "abox", "op": op,
+		"author_kind": access.Hand(ctx), "author": author, "version": "", "created_at": store.NowOf(ctx)})
 	return err
 }
 
@@ -551,7 +555,7 @@ func (g *API) addEntity(c *call) (any, error) {
 	if err := checkSpan(vf, vt); err != nil {
 		return nil, err
 	}
-	id, err := w.k.AddEntity(c.ctx, knowledge.NewEntity{ClassID: body.ClassID, Name: name, Origin: "human",
+	id, err := w.k.AddEntity(c.ctx, knowledge.NewEntity{ClassID: body.ClassID, Name: name, Origin: access.Hand(c.ctx),
 		Aliases: body.Aliases, Author: body.Reviewer, ValidFrom: vf, ValidTo: vt})
 	if err != nil {
 		return nil, err

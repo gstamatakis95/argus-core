@@ -155,13 +155,15 @@ func Bytes(ctx context.Context, name string, data []byte, ref string) (RawDoc, e
 	return raw, nil
 }
 
-// formats are the formats Content reads.
-var formats = []string{"transcript_json", "vtt", "srt", "transcript_text", "confluence_storage"}
+// formats are the formats Content reads. text is plain text or Markdown.
+var formats = []string{"text", "transcript_json", "vtt", "srt", "transcript_text", "confluence_storage"}
 
 // Content reads text in one of the Formats, inside the same budgets as Bytes.
 func Content(ctx context.Context, content, format, ref, title string, meta map[string]any) (RawDoc, error) {
 	return guarded(ctx, func(l *limits) (RawDoc, error) {
 		switch format {
+		case "text":
+			return textDoc(l, content, ref, title, meta), nil
 		case "transcript_json":
 			return transcriptJSONText(l, content, ref)
 		case "vtt", "srt":
