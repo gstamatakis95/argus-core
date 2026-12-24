@@ -43,6 +43,7 @@ settings:
 models:
   routes: {generate: [router, anthropic]}
   prices: {some.model-1.5: [1, 2]}
+  limits: [{provider: router, model: small, requests_per_minute: 20, each_workspace: true}]
   providers:
     - {name: router, kind: openai, url: "https://router.example/v1", key_env: ROUTER_KEY}
 `)
@@ -64,7 +65,7 @@ models:
 	}
 	m := c.Models
 	if m.BudgetUSD != 3 || m.Prices["some.model-1.5"] != [2]float64{1, 2} || len(m.Providers) != 1 ||
-		m.Providers[0].Key != "secret" {
+		m.Providers[0].Key != "secret" || len(m.Limits) != 1 || m.Limits[0].RequestsPerMinute != 20 {
 		t.Errorf("read %+v", m)
 	}
 }

@@ -285,8 +285,8 @@ func (d *Discovery) clusterOf(root string, ms []string, existing map[string]stri
 	return c
 }
 
-// nameCluster sets a cluster's label (its head's most common wording) and the other members' wordings as
-// aliases.
+// nameCluster sets a cluster's label (its head's most common wording) and the other members' wordings as aliases,
+// without the ones that are rather names of single things.
 func (d *Discovery) nameCluster(c *cluster, ms []string) {
 	labels := map[string]string{}
 	for _, m := range ms {
@@ -298,11 +298,18 @@ func (d *Discovery) nameCluster(c *cluster, ms []string) {
 	c.label = labels[c.head]
 	al := strset{}
 	for _, m := range ms {
-		if m != c.head {
+		if m != c.head && !d.ratherName(m) {
 			al[labels[m]] = true
 		}
 	}
 	c.aliases = al.sorted()
+}
+
+// ratherName tells whether a type word is read more often as the name of a thing than as a type, such as a product a
+// reader once gave as the type of itself.
+func (d *Discovery) ratherName(word string) bool {
+	named := d.surface[NameKey(word)]
+	return named != nil && named.total() > d.types[word].labels.total()
 }
 
 // headOf picks the word that names a cluster: a defined one, else the backend's canonical one, else the one with
@@ -512,21 +519,7 @@ func (d *Discovery) lca(counts *counter[string]) string {
 	if len(keep) == 0 {
 		return ""
 	}
-	chains := make([][]string, len(keep))
-	for i, c := range keep {
-		chains[i] = append([]string{c}, d.anc(c)...)
-	}
-	for _, c := range chains[0] {
-		all := true
-		for _, ch := range chains[1:] {
-			all = all && slices.Contains(ch, c)
-		}
-		if all {
-			return c
-		}
-	}
-	k, _, _ := counts.top()
-	return k
+	return covering(keep, counts, func(c string) []string { return append([]string{c}, d.anc(c)...) })
 }
 
 // under tells whether two clusters sit on one branch.

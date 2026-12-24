@@ -429,9 +429,9 @@ func (r *run) finish() (*Answer, error) {
 		today: r.tday}
 	if r.wantsModel() {
 		r.rewrite(out)
-		out.Stats.TookMS, out.Stats.Reads = r.took(), list(r.rd.reads)
+		out.Stats, err = r.stats()
 	}
-	return out, nil
+	return out, err
 }
 
 // took is how long the answer has taken so far, in milliseconds.

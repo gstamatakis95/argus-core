@@ -54,7 +54,7 @@ export const timeView = {
     bus.emit("changed")
   },
 }
-const PRESENT_ONLY = /^\/(argus\.access[^/]*|ui\/team|ui\/uploads|ui\/namespaces|ui\/automations|temporal\/(diff|axes|check|history|plane|film)|app\/)/
+const PRESENT_ONLY = /^\/(argus\.(access|llmgateway)[^/]*|ui\/team|ui\/uploads|ui\/namespaces|ui\/automations|temporal\/(diff|axes|check|history|plane|film)|app\/)/
 
 export async function api(path, { method = "GET", body, params, force } = {}) {
   let url = path

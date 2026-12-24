@@ -18,5 +18,7 @@ func init() {
 		llmgatewayv1connect.LLMGatewayServiceDecideProcedure:    access.SettingsManage,
 		llmgatewayv1connect.LLMGatewayServiceProvidersProcedure: access.WorkspaceRead,
 		llmgatewayv1connect.LLMGatewayServiceSpendProcedure:     access.WorkspaceRead,
+		llmgatewayv1connect.LLMGatewayServiceLimitsProcedure:    access.WorkspaceRead,
+		llmgatewayv1connect.LLMGatewayServiceSetLimitsProcedure: access.SettingsManage,
 	})
 }

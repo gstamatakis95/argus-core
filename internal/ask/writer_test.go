@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -109,7 +110,7 @@ func TestModelWordingIsThrownAwayOtherwise(t *testing.T) {
 // keeps the ones it cites, numbered from 1.
 func TestModelAnswersFromPassages(t *testing.T) {
 	env, a := open(t)
-	g := &fakeGen{reply: map[string]any{"answer": "They asked for it [2, 3].", "enough": false,
+	g := &fakeGen{reply: map[string]any{"answer": "They asked for it [20, 25].", "enough": false,
 		"look_for": []any{"seats", " "}}}
 	out := askModel(t, env, a, g, "who is the ceo of acme")
 	if out.Writer != "model" || out.Status != "partial" || out.Answer != "They asked for it [1][2]." {
@@ -119,16 +120,45 @@ func TestModelAnswersFromPassages(t *testing.T) {
 		t.Errorf("citations %+v", out.Citations)
 	}
 	user := g.seen[0].GetMessages()[0].GetContent()[0].GetText()
-	if len(g.seen) > 2 || !strings.Contains(user, "[1] passage | ") || !strings.Contains(user, "Today: ") {
+	if len(g.seen) > 2 || !strings.Contains(user, "] passage | ") || !strings.Contains(user, "Today: ") {
 		t.Errorf("%d calls, input: %s", len(g.seen), user)
 	}
 	ctx := kset.WithOverrides(env.Ctx, &settingsv1.Settings{Ask: &settingsv1.Ask{Passages: proto.Int32(0)}})
 	alone := &fakeGen{reply: g.reply}
 	a.Gen = alone
 	none, err := a.Ask(ctx, ask.Request{Question: "who is the ceo of acme", Today: today, Mode: "model"})
-	if err != nil || none.Writer != "rules" || len(alone.seen) > 0 {
-		t.Errorf("nothing to go by, yet the model was asked: %v %v", none, err)
+	if err != nil || strings.Contains(alone.seen[0].String(), "] passage | ") {
+		t.Errorf("passages are off, yet the model got some: %v %v", none, err)
 	}
+}
+
+// TestModelReadsPassages gives the model the passages found for a question no fact answers, and keeps those it cites.
+func TestModelReadsPassages(t *testing.T) {
+	env, a := open(t)
+	q := "Why is Juniper Retail unhappy with the onboarding?"
+	g := &fakeGen{reply: map[string]any{"answer": "x", "enough": true}}
+	rules := askModel(t, env, a, g, q)
+	input := g.seen[0].GetMessages()[0].GetContent()[0].GetText()
+	n := strings.Count(input, "] passage | ")
+	if n == 0 || !strings.Contains(input, "(dated ") {
+		t.Fatalf("no dated passages: %s", input)
+	}
+	if rules.Writer != "rules" || len(rules.Citations) >= strings.Count(input, "\n[") {
+		t.Errorf("what the model read is cited though its answer was not kept: %d", len(rules.Citations))
+	}
+	last := citeOf(input)
+	g = &fakeGen{reply: map[string]any{"answer": "It is slow " + last + ".", "enough": true}}
+	got := askModel(t, env, a, g, q)
+	c := got.Citations[len(got.Citations)-1]
+	if got.Writer != "model" || got.Status != "answered" || c.Kind != "passage" || !strings.Contains(got.Answer, fmt.Sprintf("[%d]", c.N)) {
+		t.Errorf("answer %q (%s), last citation %d %s", got.Answer, got.Status, c.N, c.Kind)
+	}
+}
+
+// citeOf is the number of the last passage of a writer's input, in brackets.
+func citeOf(input string) string {
+	head, _, _ := strings.Cut(input[strings.LastIndex(input, "\n[")+1:], " ")
+	return head
 }
 
 // TestRefusals mirrors the validation of the ask route.

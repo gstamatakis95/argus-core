@@ -247,11 +247,11 @@ function Turn({ t, onAsk, last }) {
         ${a.timeline && html`<${Strip} tl=${a.timeline} hot=${hot} setHot=${setHot}/>`}
         ${a.notes.map(n => html`<p class="note small">${n}</p>`)}
         ${a.writer_note && html`<p class="note small">${a.writer_note}</p>`}
-        ${t.rewriting && html`<p class="note small rewriting" aria-busy="true">Claude is wording this answer from the same facts</p>`}
+        ${t.rewriting && html`<p class="note small rewriting" aria-busy="true">A model is reading the facts and passages for this question</p>`}
         <footer class="small">
           <span class="grounded" title="Every statement above carries the number of a fact on record">${a.stats.facts ? html`<svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.4l3 3 6-6.6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
             ${a.stats.facts} ${a.stats.facts === 1 ? "fact" : "facts"}, ${a.stats.quotes} ${a.stats.quotes === 1 ? "quote" : "quotes"} from ${a.stats.sources} ${a.stats.sources === 1 ? "source" : "sources"}` : "No fact cited"}</span>
-          <span class="faint">${a.writer === "claude" ? `worded by Claude${a.cost_usd ? ` ($${a.cost_usd.toFixed(4)})` : ""}` : "written by rules, no model"} in ${a.stats.took_ms < 1000 ? Math.round(a.stats.took_ms) + " ms" : (a.stats.took_ms / 1000).toFixed(1) + " s"}</span>
+          <span class="faint">${a.writer !== "rules" ? `written by ${a.model || "a model"}${a.cost_usd ? ` ($${a.cost_usd.toFixed(4)})` : ""}` : "written by rules, no model"} in ${a.stats.took_ms < 1000 ? Math.round(a.stats.took_ms) + " ms" : (a.stats.took_ms / 1000).toFixed(1) + " s"}</span>
           <span class="grow"></span>
           ${(a.interpretation.valid.at || a.interpretation.known.at) && html`<button class="link" onClick=${moveAll} title="Move every screen of the workbench to this point in time">Open the workbench at this point</button>`}
           <button class="link" aria-expanded=${trace} onClick=${() => setTrace(!trace)}>How this was found</button>
@@ -322,7 +322,7 @@ export function AskView({ query }) {
     const params = { q, entities: ctx ? ctx.entity_ids.join(",") : "", properties: ctx ? ctx.property_ids.join(",") : "", ...(scope || {}) }
     try {
       const a = await api("/ask", { params })
-      const useModel = useClaude.current && a.citations.length > 0 && a.status !== "none"
+      const useModel = useClaude.current && a.status !== "ambiguous"
       patch(id, { a, rewriting: useModel })
       if (useModel) {
         try { patch(id, { a: await api("/ask", { params: { ...params, mode: "claude" } }), rewriting: false }) }
@@ -379,7 +379,7 @@ export function AskView({ query }) {
         <div class="seg sm" role="group" aria-label="Who words the answer">
           <button type="button" aria-pressed=${writer === "rules"} onClick=${() => pickWriter("rules")} title="Sentences are assembled from the facts by rules. No model, no cost, the same answer every time.">Rules, free</button>
           <button type="button" aria-pressed=${writer === "claude"} class=${noModel ? "off" : ""} onClick=${() => pickWriter("claude")}
-            title=${llm && llm.available ? `Claude (${llm.model}) words the answer from the same numbered facts.` : (llm && llm.why) || "A model words the answer from the same facts."}>Claude</button></div>
+            title=${llm && llm.available ? `${llm.model} answers from the facts and passages on record.` : (llm && llm.why) || "A model answers from the facts and passages on record."}>Claude</button></div>
         <span class="faint small ak-hint">${timeView.active() ? "Following the time bar unless your question names a time. " : ""}Enter to ask, Shift+Enter for a new line</span>
         <span class="grow"></span>
         <button class="btn primary" disabled=${!text.trim()}>Ask</button>

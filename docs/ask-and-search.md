@@ -37,7 +37,11 @@ A month without a year is the most recent one. The answer says which day it used
 
 ## When there is no answer
 
-If nothing on record answers the question, Argus says so. If a name could mean two things, it asks which one. No model is needed for any of this. A model can word the answer. It reads the facts and the best passages that hold on the day in question, and its text is thrown away if it cites something it was not given.
+If nothing on record answers the question, Argus says so. If a name could mean two things, it asks which one. No model is needed for any of this.
+
+## When a model writes the answer
+
+Many questions are open ("why did she move?") and are answered by a sentence that nobody made a fact of. With the model writer on, the five steps run as before. Then a search over the whole question adds up to 15 more facts and 10 passages (`ask.passages`) that hold on the day in question. Each passage comes with its date, so that "yesterday" becomes a day. When something is missing the model may search once more in its own words. It answers from these numbered sources and nothing else. Its text is thrown away if it cites something it was not given, and the answer written by rules is shown.
 
 ## Changing how results are ranked
 

@@ -155,3 +155,18 @@ func titles(ctx context.Context, r docs.Reader, ids []string) (map[string]docume
 	}
 	return out, nil
 }
+
+// Dates are the dates of the named documents, without those that have none.
+func (x *Explorer) Dates(ctx context.Context, ids []string) (map[string]string, error) {
+	got, err := titles(ctx, x.Docs, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for id, d := range got {
+		if d.Date != "" {
+			out[id] = d.Date
+		}
+	}
+	return out, nil
+}

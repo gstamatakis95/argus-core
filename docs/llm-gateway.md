@@ -52,7 +52,38 @@ models:
 
 The key itself stays in the environment, in the variable that `key_env` names. Models have the names of OpenRouter's [list](https://openrouter.ai/models). It has a name of its own, so OpenAI can be used next to it.
 
-OpenRouter reports what each call cost, and that is what Argus records. New accounts may ask some models only 20 times a minute. A refused call is tried again after a pause.
+OpenRouter reports what each call cost, and that is what Argus records. New accounts may ask some models only 20 times a minute. Put that [limit](#limits) in the file, so that calls wait for their turn instead of being refused.
+
+## Limits
+
+A limit says how many requests, tokens or both may go to models in a minute. A call over the limit is not refused. It waits for its turn.
+
+<picture><source media="(max-width: 1199px)" srcset="diagrams/rate-limits-phone.svg">
+<img src="diagrams/rate-limits.svg" alt="A call passes the limits of its namespace, its workspace and everybody, one after the other, and then goes to the provider. When the provider refuses it, the model pauses for all."></picture>
+
+| Whose calls count together | Who sets it | Where |
+| --- | --- | --- |
+| Everybody's | the operator | `models.limits` in [argus.yaml](configuration.md#the-file) |
+| Those of each workspace | the operator | the same, with `each_workspace: true` |
+| Those of one workspace | whoever manages the settings of the whole workspace | People and access, under Workspaces, or `SetLimits` |
+| Those of one namespace | whoever manages its settings | `SetLimits` with `REACH_NAMESPACE` |
+
+All of them hold at the same time, so a workspace can lower what it may use and never raise it. Limits are kept in the database: every process that uses the same one shares them. With `memory://` each process has limits of its own.
+
+```yaml
+models:
+  limits:
+    - {provider: openrouter, model: openai/gpt-6-luna, requests_per_minute: 20} # what the provider allows
+    - {requests_per_minute: 100, each_workspace: true} # so that nobody uses up everything
+```
+
+Leave out `model` to count all models of a provider together, and `provider` too to count everything. Agents read limits with the operation `get_model_limits` and change them with `set_model_limits`. A change reaches other processes within 5 seconds.
+
+**How long a call waits.** A call that a person waits for gets a minute. After that it goes to the next provider of its route, or fails with an error that says which limit it was and when the next turn is. Jobs and extraction runs wait up to 15 minutes. A call whose turn is too far away fails at once and does not wait first.
+
+**How turns are given out.** A tenth of the limit may come at once, and the rest is spread over the minute. Tokens are counted roughly before a call, from its prompt, and exactly once the answer is there. So calls under way can take tokens a little over their limit, while requests stay within it.
+
+**When a provider refuses.** If a provider says that it gets too many calls (HTTP 429), that model pauses for everybody, also when no limit is set. The pause is as long as the provider asks, at most 15 minutes. If it names no time, the pause is 5 seconds and doubles with each refusal, up to a minute. A call with another provider on its route moves on at once. A refused call is not a failed one: it gets in line again until its time is up.
 
 ## Keeping the cost down
 

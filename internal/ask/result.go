@@ -96,7 +96,7 @@ type Citation struct {
 	Evidence      []Quote `json:"evidence"`
 	EvidenceCount int     `json:"evidence_count"`
 
-	from, to string // when a passage held, for the model that writes
+	from, to, dated string // when a passage held and was written, for the model that writes
 }
 
 // CitedFact is what a citation says about its fact.

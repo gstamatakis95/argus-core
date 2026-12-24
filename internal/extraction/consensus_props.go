@@ -573,3 +573,52 @@ func fold(dp, rel *prop) {
 	}
 	sort.Strings(rel.aliases)
 }
+
+// link turns a literal column whose values are the names of one class into a relation to that class, such as "office"
+// of an adjuster when the offices are things of their own. A column between two classes that are linked already stays
+// as it is.
+func (m *merger) link(props []*prop) []*prop {
+	for _, p := range props {
+		if p.kind != "data" || (p.datatype != "string" && p.datatype != "enum") || p.bound != "" {
+			continue
+		}
+		rng := m.namedClass(p)
+		joined := slices.ContainsFunc(props, func(o *prop) bool {
+			return o.kind == "object" && (m.related(p.domain, o.domain) && m.related(rng, o.rng) ||
+				m.related(p.domain, o.rng) && m.related(rng, o.domain))
+		})
+		if rng == "" || joined {
+			continue
+		}
+		p.kind, p.rng, p.datatype, p.enumValues, p.isKey = "object", rng, "", nil, false
+		pairs, keys, votes := p.pairs, p.pairKeys, p.pairVotes
+		p.pairs, p.pairKeys, p.pairVotes = map[pair]strset{}, nil, newCounter[pair]()
+		for _, k := range keys {
+			named := pair{k[0], NameKey(k[1])}
+			p.addPair(named, pairs[k])
+			p.pairVotes.add(named, votes.get(k))
+		}
+		m.add("attributes_linked", map[string]any{"label": p.label, "to": m.cl[rng].label})
+	}
+	return props
+}
+
+// namedClass is the smallest class, outside the column's own branch, that has nearly all values of a literal column
+// among its instances, empty for none or for a column with fewer than two different values.
+func (m *merger) namedClass(p *prop) string {
+	values := strset{}
+	for k := range p.pairs {
+		values[NameKey(k[1])] = true
+	}
+	best := ""
+	for _, w := range basic.SortedKeys(m.cl) {
+		in := m.cl[w].inst
+		if len(values) < 2 || float64(in.inter(values)) < coverShare*float64(len(values)) || m.related(w, p.domain) {
+			continue
+		}
+		if best == "" || len(in) < len(m.cl[best].inst) {
+			best = w
+		}
+	}
+	return best
+}
