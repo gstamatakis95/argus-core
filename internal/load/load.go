@@ -72,6 +72,8 @@ type Reading struct {
 	Seconds  float64 `json:"seconds"`
 	LeftUSD  float64 `json:"left_cost_usd"` // by the length of the texts
 	LeftSecs float64 `json:"left_seconds"`
+
+	Runs []map[string]any `json:"runs"` // the counts of each run
 }
 
 // loader is one load.
@@ -222,6 +224,7 @@ func (l *loader) read(ctx context.Context) (*Reading, error) {
 			return out, runErr
 		}
 		out.add(r)
+		l.o.Log("read by %v", store.Map(r, "stats")["backend"])
 		still, err := l.unread(ctx)
 		if err != nil {
 			return out, err
@@ -251,6 +254,7 @@ func (l *loader) read(ctx context.Context) (*Reading, error) {
 // add books one run.
 func (r *Reading) add(run store.Row) {
 	stats := store.Map(run, "stats")
+	r.Runs = append(r.Runs, stats)
 	u := store.Map(stats, "usage")
 	r.Facts += int(store.Int(stats, "committed"))
 	r.Calls += int(store.Int(u, "calls"))

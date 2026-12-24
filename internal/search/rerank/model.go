@@ -63,7 +63,7 @@ func (m Model) Rerank(ctx context.Context, r port.Request) ([]port.Score, error)
 		text := []rune(strings.Join(strings.Fields(c.Title+": "+c.Text), " "))
 		fmt.Fprintf(&b, "\n[%d] %s", i+1, string(text[:min(m.Chars, len(text))]))
 	}
-	order, err := m.ask(ctx, r.Models, b.String())
+	order, err := m.ask(ctx, r, b.String())
 	if err != nil {
 		return nil, err
 	}
@@ -81,18 +81,18 @@ func (m Model) Rerank(ctx context.Context, r port.Request) ([]port.Score, error)
 }
 
 // ask returns the numbers the model gives.
-func (m Model) ask(ctx context.Context, models *commonv1.Models, text string) ([]*structpb.Value, error) {
+func (m Model) ask(ctx context.Context, r port.Request, text string) ([]*structpb.Value, error) {
 	schema, err := structpb.NewStruct(map[string]any{"type": "object", "additionalProperties": false,
 		"required": []any{"order"}, "properties": map[string]any{"order": map[string]any{"type": "array",
 			"items": map[string]any{"type": "integer"}}}})
 	if err != nil {
 		return nil, err
 	}
-	call := &gatewayv1.CallContext{Step: Step}
+	call := &gatewayv1.CallContext{Step: Step, RunId: r.RunID, BudgetUsd: r.BudgetUSD}
 	if s, ok := scope.From(ctx); ok {
 		call.Scope = &commonv1.Scope{Tenant: s.Tenant, Namespace: s.Namespace}
 	}
-	spec := llmgateway.Resolve(ctx, Step, models)
+	spec := llmgateway.Resolve(ctx, Step, r.Models)
 	resp, err := m.gen.Generate(ctx, &gatewayv1.GenerateRequest{Context: call, Model: spec, System: modelPrompt,
 		MaxTokens: spec.GetMaxTokens(), OutputSchema: schema, Messages: []*gatewayv1.Message{{Role: "user",
 			Content: []*gatewayv1.ContentPart{{Part: &gatewayv1.ContentPart_Text{Text: text}}}}}})

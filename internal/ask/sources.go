@@ -59,7 +59,8 @@ func (from *sources) find(text string) error {
 		return nil
 	}
 	res, err := from.r.a.B.Search(from.r.ctx, search.Request{Q: text, Kinds: []string{"chunks"}, Limit: n,
-		Recipe: from.r.recipe(), ForAsk: true, Models: from.r.req.Models, When: from.r.when(), Trace: true})
+		Recipe: from.r.recipe(), ForAsk: true, Models: from.r.req.Models, When: from.r.when(), Trace: true,
+		RunID: from.r.req.RunID, BudgetUSD: from.r.req.BudgetUSD})
 	if err != nil {
 		return err
 	}
