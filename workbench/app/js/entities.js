@@ -1,5 +1,5 @@
 // Entities: the list with filters and bulk fixes, and the page for one entity.
-import { html, useState, useEffect, api, act, reviewer, useData, Loading, Pager, StatusFilter, StatusPicker, Lock, Quote, EntityPicker, ClassSelect, Modal,
+import { named, html, useState, useEffect, api, act, reviewer, useData, Loading, Pager, StatusFilter, StatusPicker, Lock, Quote, EntityPicker, ClassSelect, Modal,
   Editable, Aliases, href, go, plural, when, toast, af } from "./ui.js"
 import { FactBody, BulkBar, AddFact } from "./facts.js"
 import { EntityTimeline } from "./temporal.js"
@@ -160,7 +160,7 @@ export function EntityView({ id, graph }) {
         <div style="min-width:0"><h1><${Editable} value=${e.name} onSave=${v => patch({ name: v }, `Renamed to “${v}”. The old name still resolves here.`)}/> <${Lock} on=${e.locked}/></h1>
           <div class="row" style="margin-top:.5rem"><${StatusPicker} kind="entity" id=${e.id} status=${e.review}/>
             <${ClassSelect} classes=${graph.classes} value=${e.class_id} any=${null} cls="field" onChange=${v => act(() => api("/ui/entities/retype", { method: "POST", body: { ids: [e.id], class_id: v, reviewer: reviewer() } }), "Changed the class")}/>
-            <span class="faint small">${e.origin === "agent" ? "Found by the agents" : "Added by a person"}${e.reviewed_by ? `, last reviewed by ${e.reviewed_by} ${when(e.reviewed_at)}` : ""}</span></div>
+            <span class="faint small">${e.origin === "agent" ? "Found by the agents" : "Added by a person"}${e.reviewed_by ? `, last reviewed by ${named(e.reviewed_by)} ${when(e.reviewed_at)}` : ""}</span></div>
           <div style="margin-top:.625rem"><${Aliases} list=${e.aliases} onAdd=${a => patch({ aliases: [...e.aliases, a] }, `“${a}” now resolves to this entity`)} onRemove=${a => patch({ aliases: e.aliases.filter(x => x !== a) }, `Removed “${a}”`)}/></div></div>
         <span class="grow"></span>
         <${WatchButton} kind="entity" id=${e.id} label=${e.name}/>
@@ -195,7 +195,7 @@ export function EntityView({ id, graph }) {
           <section><h3>Automations</h3><a class="link" href=${href("automations", null, { tab: "why", entity: e.id })}>Which rules started for this, and why not the others</a></section>
           <${AgentActions} entityId=${e.id}/>
           ${e.merged_from.length > 0 && html`<section><h3>Merged in</h3><p class="dim">${e.merged_from.map(m => m.name).join(", ")}</p></section>`}
-          <section><h3>History</h3><div class="feed">${e.history.slice(0, 12).map(h => html`<div><time>${when(h.at)}</time><span><span class=${h.author_kind === "human" ? "human-dot" : "agent-dot"}></span>${h.text} <span class="faint">by ${h.author}</span></span></div>`)}</div></section>
+          <section><h3>History</h3><div class="feed">${e.history.slice(0, 12).map(h => html`<div><time>${when(h.at)}</time><span><span class=${h.author_kind === "human" ? "human-dot" : "agent-dot"}></span>${h.text} <span class="faint">by ${named(h.author)}</span></span></div>`)}</div></section>
         </div>
       </div>
       ${dialog === "fact" && html`<${AddFact} subject=${e} properties=${props} onClose=${() => setDialog(null)}/>`}

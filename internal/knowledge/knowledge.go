@@ -303,6 +303,8 @@ type Span struct {
 	Quote    string
 	Speaker  string
 	Context  string
+	Dated    bool   // From and To are known: they are what the quote states, empty where it states nothing
+	From, To string // when the statement holds, in the quote's own words
 }
 
 // AddEvidence attaches a span to a fact or entity.
@@ -310,9 +312,13 @@ func (k *Knowledge) AddEvidence(ctx context.Context, targetKind, targetID string
 	if sp.Revision == 0 {
 		sp.Revision = 1
 	}
-	return k.insert(ctx, Evidence, store.Row{"target_kind": targetKind, "target_id": targetID, "doc_id": sp.DocID,
-		"revision": sp.Revision, "start": sp.Start, "end": sp.End, "quote": sp.Quote, "speaker": nullable(sp.Speaker),
-		"context": nullable(sp.Context)})
+	r := store.Row{"target_kind": targetKind, "target_id": targetID, "doc_id": sp.DocID, "revision": sp.Revision,
+		"start": sp.Start, "end": sp.End, "quote": sp.Quote, "speaker": nullable(sp.Speaker),
+		"context": nullable(sp.Context)}
+	if sp.Dated {
+		r["dated"], r["says_from"], r["says_to"] = true, nullable(sp.From), nullable(sp.To)
+	}
+	return k.insert(ctx, Evidence, r)
 }
 
 // EvidenceFor lists the evidence of a target in text order.
@@ -337,7 +343,7 @@ func (k *Knowledge) closeAt(ctx context.Context, id, validTo, reason, byID, sour
 		return false, nil
 	}
 	kept := ""
-	if source == endNext {
+	if source == endNext || source == endDenied {
 		kept = keptEnd(row)
 	}
 	vals := store.Row{"valid_to": validTo, "features": stampEnd(store.Map(row, "features"), source, kept)}

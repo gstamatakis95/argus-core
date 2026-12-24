@@ -40,7 +40,7 @@ func nameOf(ctx context.Context, tx store.Tx, user string) string {
 	return u.Email
 }
 
-// ListMembers lists the people of a workspace.
+// ListMembers lists the people and agents of a workspace, without those a sample made up.
 func (s *Service) ListMembers(ctx context.Context, req *connect.Request[accessv1.ListMembersRequest]) (
 	*connect.Response[accessv1.ListMembersResponse], error) {
 	c, err := s.authenticate(ctx, req.Header())
@@ -50,7 +50,7 @@ func (s *Service) ListMembers(ctx context.Context, req *connect.Request[accessv1
 	out := &accessv1.ListMembersResponse{}
 	err = s.inTenant(ctx, c, req.Msg.GetTenant(), access.WorkspaceRead, func(tx store.Tx) error {
 		ms, err := members(ctx, tx, req.Msg.GetTenant(), "")
-		out.Members = ms
+		out.Members = slices.DeleteFunc(ms, func(m *accessv1.Member) bool { return isInvented(m.GetUser().GetId()) })
 		return err
 	})
 	return connect.NewResponse(out), err

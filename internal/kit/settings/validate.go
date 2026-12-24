@@ -118,6 +118,9 @@ func validateRest(st *settingsv1.Settings) []error {
 	if ex.Backend != nil && !slices.Contains(Backends, ex.GetBackend()) {
 		errs = append(errs, fmt.Errorf("extraction.backend must be one of %v", Backends))
 	}
+	if ask := st.GetAsk(); ask != nil {
+		errs = append(errs, inRange("ask.passages", ask.Passages, 0, 100)...)
+	}
 	errs = append(errs, oneOf("extraction.read_new", ex.ReadNew, ReadNew)...)
 	errs = append(errs, inRange("extraction.readings", ex.Readings, 1, 9)...)
 	errs = append(errs, inRange("extraction.gleanings", ex.Gleanings, 0, 5)...)

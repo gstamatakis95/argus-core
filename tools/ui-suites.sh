@@ -45,8 +45,8 @@ db_url() {
 run_one() {
   local s=$1 port=$2 db="ui_$1_$2_$$" env_extra=() flags=() pid rc plugin=
   [ "$s" = team ] && flags=(--alerts=false)
-  # nobody signs in, but for the two suites about that
-  case $s in signin | password) ;; *) flags+=(--set sign_in.open=true) ;; esac
+  # nobody signs in and the tests act as people of the demo's team, but for the two suites about signing in
+  case $s in signin | password) ;; *) flags+=(--team --set sign_in.open=true) ;; esac
   # a rule calls a web hook on this machine, and the key of the web hook is stored
   [ "$s" = automations ] && env_extra=("ARGUS_SECRETS_KEY=$(head -c 32 /dev/urandom | base64)") flags+=(--set automations.private_hosts=true)
   # people sign in with a provider in another process

@@ -1,7 +1,7 @@
 // Standards: line the learned ontology up with standard vocabularies (schema.org, FIBO, any other that was added).
 // The matcher proposes, a person decides, and the export drawer shows exactly what leaves the building.
 // Keyboard: J/K walk the list, left/right switch vocabulary, A accept, X reject, N no equivalent, U undo.
-import { html, useState, useEffect, useRef, useMemo, api, act, reviewer, useData, Loading, Menu, download, toast, href, go, plural, when, timeView } from "./ui.js"
+import { named, html, useState, useEffect, useRef, useMemo, api, act, reviewer, useData, Loading, Menu, download, toast, href, go, plural, when, timeView } from "./ui.js"
 
 if (!document.querySelector("link[data-align]")) {
   document.head.appendChild(Object.assign(document.createElement("link"), { rel: "stylesheet", href: "/app/align.css" })).dataset.align = "1"
@@ -92,7 +92,7 @@ function Bridge({ el, term, info, decided, byId }) {
 
 function Why({ term }) {
   const s = term.signals || {}
-  if (term.origin === "human") return html`<p class="help">Chosen by hand${term.decided_by ? ` by ${term.decided_by}` : ""}, the matcher did not propose it.</p>`
+  if (term.origin === "human") return html`<p class="help">Chosen by hand${term.decided_by ? ` by ${named(term.decided_by)}` : ""}, the matcher did not propose it.</p>`
   if (s.inherited) return html`<div><p class="help">Nothing in this vocabulary matches the element itself. The proposal comes from its parent class, so it is offered as “a kind of”.</p>
     <ul class="al-reasons">${(term.why || []).map(w => html`<li>${w}</li>`)}</ul></div>`
   const rows = [["Name", Math.max(s.name || 0, 0.8 * (s.head || 0)), "How well the names agree, counting aliases", false],
@@ -165,8 +165,8 @@ function Detail({ data, el, vocab, setVocab, count, byId, decide, pick, setPick,
             <b>${REL[r.id].sym}  ${REL[r.id].verb}${r.id === relation ? " (now)" : ""}</b><small>${REL[r.id].help}</small></button>`)}<//>
         <a class="theirs" href=${shown.iri} target="_blank" rel="noopener">${shown.label}</a></div>
       <div class="al-state">
-        ${stateOfShown === "accepted" && html`<span class="al-chip accepted"><${Check}/><span>Accepted${shown.decided_by ? ` by ${shown.decided_by}` : ""}</span></span>${shown.decided_at && html`<span>${when(shown.decided_at)}</span>`}`}
-        ${stateOfShown === "rejected" && html`<span class="al-chip weak"><${Cross}/><span>Rejected${shown.decided_by ? ` by ${shown.decided_by}` : ""}</span></span>`}
+        ${stateOfShown === "accepted" && html`<span class="al-chip accepted"><${Check}/><span>Accepted${shown.decided_by ? ` by ${named(shown.decided_by)}` : ""}</span></span>${shown.decided_at && html`<span>${when(shown.decided_at)}</span>`}`}
+        ${stateOfShown === "rejected" && html`<span class="al-chip weak"><${Cross}/><span>Rejected${shown.decided_by ? ` by ${named(shown.decided_by)}` : ""}</span></span>`}
         ${stateOfShown === "picked" && html`<span class="al-chip weak"><span>${pick.status ? "Another candidate" : "Your pick"}, not saved yet</span></span>${pick.confidence != null && html`<span><b class="num" style="color:var(--ink)">${pct(pick.confidence)}</b> confidence</span>`}`}
         ${(stateOfShown === "suggested" || stateOfShown === "weak") && html`<span class="al-chip ${stateOfShown}"><span>${STATE[stateOfShown][0]} by the matcher</span></span>`}
         ${!isAccepted && shown.confidence != null && shown.origin !== "human" && !pick && html`<span title="The estimated chance that a reviewer accepts this, fitted on a labelled set"><b class="num" style="color:var(--ink)">${pct(shown.confidence)}</b> confidence</span>`}

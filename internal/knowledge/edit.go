@@ -176,7 +176,8 @@ func (k *Knowledge) copyEvidence(ctx context.Context, a store.Row, nf, pid, obje
 func spanOf(ev store.Row) Span {
 	return Span{DocID: store.Str(ev, "doc_id"), Revision: int(store.Int(ev, "revision")),
 		Start: int(store.Int(ev, "start")), End: int(store.Int(ev, "end")), Quote: store.Str(ev, "quote"),
-		Speaker: store.Str(ev, "speaker"), Context: store.Str(ev, "context")}
+		Speaker: store.Str(ev, "speaker"), Context: store.Str(ev, "context"), Dated: store.Bool(ev, "dated"),
+		From: store.Str(ev, "says_from"), To: store.Str(ev, "says_to")}
 }
 
 // reject takes a fact out of the live view on a person's word, with a block_fact rule and an example.

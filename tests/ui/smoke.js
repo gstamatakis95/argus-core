@@ -1,7 +1,7 @@
 // Browser smoke test for the workbench. Drives the real UI against a running service and checks the
 // result of every write through the API.
 //
-//   ARGUS_DATABASE_URL=postgres://localhost/smoke argus demo --set sign_in.open=true --addr 127.0.0.1:8765 &      (use a throwaway database: this test edits it)
+//   ARGUS_DATABASE_URL=postgres://localhost/smoke argus demo --team --set sign_in.open=true --addr 127.0.0.1:8765 &      (use a throwaway database: this test edits it)
 //   node tests/ui/smoke.js http://127.0.0.1:8765 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright (npm i playwright). It is not part of the pytest run.
@@ -52,6 +52,9 @@ async function main() {
   await open(`ontology/${plan.id}`)
   check("map draws every class", (await page.locator(".gnode").count()) === g0.classes.filter(c => c.status === "accepted").length)
   await snap("02-ontology-map")
+  await page.locator(".page-head").getByRole("button", { name: "Export" }).click()
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "SHACL shapes" }).click()])
+  check("an ontology export is saved as a file", file.suggestedFilename() === "shapes.ttl", file.suggestedFilename())
   await page.click(".insp-title .editable")
   await page.fill(".insp-title input", "subscription plan")
   await page.keyboard.press("Enter")
