@@ -16,9 +16,9 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
-var things = &store.Table{Name: "things", World: true, Hashed: []string{"body"}, Past: []string{"name"}, Columns: store.Cols(
-	"id", store.Text, "name", store.Text, "n", store.Integer, "body", store.Text, "meta", store.JSON,
-	"valid_from", store.Moment, "valid_to", store.Moment, "created_at", store.Stamp)}
+var things = &store.Table{Name: "things", World: true, Hashed: []string{"body"}, Past: []string{"name"},
+	Columns: store.Cols("id", store.Text, "name", store.Text, "n", store.Integer, "body", store.Text, "meta",
+		store.JSON, "valid_from", store.Moment, "valid_to", store.Moment, "created_at", store.Stamp)}
 
 var log = &store.Table{Name: "log", Key: "seq", Serial: true, Unversioned: true, Columns: store.Cols(
 	"seq", store.Integer, "what", store.Text, "created_at", store.Stamp)}

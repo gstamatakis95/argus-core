@@ -11,8 +11,9 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
-// TestNarrowReadsAgree renames and ends things, then asks for some by key and by name at many points, once with a filter
-// that leads to an index and once with the same filter hidden behind a double negation, which reads the whole snapshot.
+// TestNarrowReadsAgree renames and ends things, then asks for some by key and by name at many points, once with a
+// filter that leads to an index and once with the same filter hidden behind a double negation, which reads the whole
+// snapshot.
 func TestNarrowReadsAgree(t *testing.T) {
 	s, ctx := open(t)
 	var ids, times []string

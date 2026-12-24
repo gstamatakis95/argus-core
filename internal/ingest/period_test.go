@@ -193,7 +193,8 @@ func TestSearchKnowsPeriods(t *testing.T) {
 	}
 	b := e.put(t, scope.Default, entry{ref: "b", date: "2024-02-01", cancels: []any{"a", void("x")}},
 		"The harbour is closed.")
-	for day, want := range map[string][]string{"2023-12-31": {}, "2024-01-15": {a}, "2024-02-01": {b}, "2024-03-01": {b}} {
+	for day, want := range map[string][]string{"2023-12-31": {}, "2024-01-15": {a}, "2024-02-01": {b},
+		"2024-03-01": {b}} {
 		if got := find(day); !slices.Equal(got, want) {
 			t.Errorf("on %s: %v, want %v", day, got, want)
 		}

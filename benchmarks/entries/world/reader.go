@@ -27,8 +27,9 @@ func (Reader) Info() *gatewayv1.ProviderInfo { return &gatewayv1.ProviderInfo{Na
 // ReaderSettings have every text read by the reader once, and no other step ask a model.
 func ReaderSettings() *settingsv1.Settings {
 	return &settingsv1.Settings{Extraction: &settingsv1.Extraction{Backend: proto.String("model"),
-		Gleanings: proto.Int32(0)}, Llm: &settingsv1.LLM{DisabledSteps: strings.Fields("answer ask_model canon_preds canon_types " +
-		"choose_parent cluster contradict curate define grade investigate judge rerank same_concept summarize taxonomy verify")}}
+		Gleanings: proto.Int32(0)}, Llm: &settingsv1.LLM{DisabledSteps: strings.Fields(
+		"answer ask_model canon_preds canon_types choose_parent cluster contradict curate define grade investigate " +
+			"judge rerank same_concept summarize taxonomy verify")}}
 }
 
 // Schema is the ontology that the reader reads with.
@@ -42,7 +43,8 @@ func Schema() []registry.Op {
 	}
 	return []registry.Op{class("service", "Software that a team runs"), class("person", "Somebody who works here"),
 		class("incident", "Something that broke"),
-		property("owned", "object", "owned by", "service", "person", "one", "Who answers for a service", "owner", "owns"),
+		property("owned", "object", "owned by", "service", "person", "one", "Who answers for a service", "owner",
+			"owns"),
 		property("hit", "object", "hit", "incident", "service", "many", "The service that an incident broke"),
 		property("worked", "object", "worked on by", "incident", "person", "many", "Who worked on an incident",
 			"worked on"),

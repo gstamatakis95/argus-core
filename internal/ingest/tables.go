@@ -1,6 +1,6 @@
 // The tables of the ingest schema, as the store reads, versions and snapshots them. A document is valid from the day
-// its source was said or written, or for the period the source states. What is cut from it (segments, chunks, the PII map) from the same day, an upload for
-// as long as it ran.
+// its source was said or written, or for the period the source states. What is cut from it (segments, chunks, the PII
+// map) from the same day, an upload for as long as it ran.
 
 package ingest
 
@@ -70,9 +70,9 @@ var cancelTable = &store.Table{Name: "doc_cancels", IDPrefix: "can", Unversioned
 // tables lists every table of the schema.
 var tables = []*store.Table{docTable, segmentTable, chunkTable, piiTable, runTable, eventTable, cancelTable}
 
-// docOwnValid is when a document holds: from the start of its period, else the day it is about, else when it was stored,
-// until its period ends. One that was cancelled before it began keeps its start and has no end, because an interval
-// cannot be empty, and its row says that it never held.
+// docOwnValid is when a document holds: from the start of its period, else the day it is about, else when it was
+// stored, until its period ends. One that was cancelled before it began keeps its start and has no end, because an
+// interval cannot be empty, and its row says that it never held.
 func docOwnValid(_ context.Context, _ *store.Store, r store.Row, tx string) (string, string) {
 	d := documentOf(r)
 	from := cmp.Or(d.Start(), d.CreatedAt, tx)

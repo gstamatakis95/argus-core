@@ -229,11 +229,10 @@ func (l *loader) read(ctx context.Context) (*Reading, error) {
 		if err != nil {
 			return out, err
 		}
-		left := kept(some, still)
 		if store.Str(r, "status") == "done" {
-			some = left
 			break
 		}
+		left := kept(some, still)
 		if failed++; len(left) < len(some) {
 			failed = 0
 		}

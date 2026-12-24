@@ -2,9 +2,9 @@
 // quotes. The steps are rules: understand the question (the entities, properties and classes it names, which anchor the
 // read in Postgres, and the time it is about on each axis), read the facts at that point through the search domain's
 // read models, select and rank them, number them as citations, and write sentences that each carry a citation number.
-// When nothing anchors, the facts come from hybrid search with the ask recipe. A model may write the sentences
-// from the same facts and from the passages that fit the question best (sources.go), and an answer that cites a number it
-// was not given is thrown away in favour of the rules answer.
+// When nothing anchors, the facts come from hybrid search with the ask recipe. A model may write the sentences from the
+// same facts and from the passages that fit the question best (sources.go), and an answer that cites a number it was
+// not given is thrown away in favour of the rules answer.
 package ask
 
 import (

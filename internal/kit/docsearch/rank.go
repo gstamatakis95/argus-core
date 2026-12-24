@@ -91,8 +91,8 @@ func request(ctx context.Context, emb index.Embedder, text string, q documents.S
 	return iq, nil
 }
 
-// holding is when what is found must hold: at a moment, or at some time in a period. The index of a past moment was made
-// for the valid time asked about, unless that is a period.
+// holding is when what is found must hold: at a moment, or at some time in a period. The index of a past moment was
+// made for the valid time asked about, unless that is a period.
 func holding(q documents.SearchQuery) (search.When, error) {
 	switch {
 	case q.Since != "":

@@ -32,8 +32,8 @@ func where(e expr.Expr, args *[]any) string {
 	panic(fmt.Sprintf("pg: no SQL for filter %T", e))
 }
 
-// oneOf renders a membership test as = ANY of an array parameter. A field of a JSON column compares as text, with its name
-// written out, so that an index on it is used.
+// oneOf renders a membership test as = ANY of an array parameter. A field of a JSON column compares as text, with its
+// name written out, so that an index on it is used.
 func oneOf(x expr.OneOf, args *[]any) string {
 	if len(x.Vals) == 0 {
 		return "FALSE"

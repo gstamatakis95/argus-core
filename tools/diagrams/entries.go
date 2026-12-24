@@ -6,7 +6,8 @@ import "github.com/gstamatakis95/argus-core/tools/draw"
 // entriesLoad follows the entries from the system that has them to the facts.
 func entriesLoad() *canvas {
 	c := draw.New(960, 350, "How entries come in: your code fetches, argus load stores and reads")
-	fetch := c.Box(30, 40, 200, 110, draw.Source, "Your fetch code", "calls your APIs and prints one entry a line, in any language")
+	fetch := c.Box(30, 40, 200, 110, draw.Source, "Your fetch code",
+		"calls your APIs and prints one entry a line, in any language")
 	store := c.Box(280, 40, 200, 110, draw.Agent, "1. Store", "many at once, without a model")
 	follow := c.Box(530, 40, 180, 110, draw.Agent, "2. Cancel", "windows and cancellations take effect")
 	read := c.Box(760, 40, 170, 110, draw.Agent, "3. Read", "a model reads each entry, oldest first")
@@ -24,7 +25,8 @@ func entriesLoad() *canvas {
 
 // entriesLoadPhone is entriesLoad for a phone.
 func entriesLoadPhone(p *phone) {
-	p.Box(draw.Source, "Your fetch code", "calls your APIs and prints one entry a line, in any language")
+	p.Box(draw.Source, "Your fetch code",
+		"calls your APIs and prints one entry a line, in any language")
 	p.Down("")
 	p.Box(draw.Agent, "1. Store", "many at once, without a model")
 	p.Down("")
@@ -57,7 +59,8 @@ func entriesWindows() *canvas {
 	c.Text(30, 292, draw.Strong, "It was wrong")
 	c.Text(30, 313, draw.Small, "{\"id\": \"c\", \"void\": true}")
 	c.Box(left+2*month, 266, 5*month, 64, draw.Quiet, "c: Eva owns it", "taken back, so it never held")
-	c.Text(30, 380, draw.Small, "The order in which entries arrive does not matter. A cancellation may come before the entry it cancels.")
+	c.Text(30, 380, draw.Small,
+		"The order in which entries arrive does not matter. A cancellation may come before the entry it cancels.")
 	return c
 }
 
@@ -76,7 +79,8 @@ func entriesWindowsPhone(p *phone) {
 		p.Say(draw.Small, "{\"id\": \"c\", \"void\": true}")
 		p.Box(draw.Quiet, "c: Eva owns it", "taken back, so it never held")
 	})
-	p.Say(draw.Small, "The order in which entries arrive does not matter. A cancellation may come before the entry it cancels.")
+	p.Say(draw.Small,
+		"The order in which entries arrive does not matter. A cancellation may come before the entry it cancels.")
 }
 
 // entriesAnswer shows what a model is given for an answer.
@@ -92,7 +96,8 @@ func entriesAnswer() *canvas {
 	c.Across("", texts.Right(0), rank.X)
 	c.Arrow("", facts.Right(0), pt{X: 725, Y: 85}, pt{X: 725, Y: 150}, pt{X: write.X, Y: 150})
 	c.Arrow("", rank.Right(0), pt{X: 725, Y: 245}, pt{X: 725, Y: 180}, pt{X: write.X, Y: 180})
-	c.Text(30, 330, draw.Small, "An entry that ended or was taken back is not among them, so it cannot mislead the model.")
+	c.Text(30, 330, draw.Small,
+		"An entry that ended or was taken back is not among them, so it cannot mislead the model.")
 	return c
 }
 
@@ -106,5 +111,6 @@ func entriesAnswerPhone(p *phone) {
 	p.Box(draw.Agent, "Reranker", "keeps the best 10")
 	p.Down("")
 	p.Box(draw.Agent, "Model", "answers and cites, or searches once more")
-	p.Say(draw.Small, "An entry that ended or was taken back is not among them, so it cannot mislead the model.")
+	p.Say(draw.Small,
+		"An entry that ended or was taken back is not among them, so it cannot mislead the model.")
 }

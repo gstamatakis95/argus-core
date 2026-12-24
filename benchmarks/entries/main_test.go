@@ -77,8 +77,8 @@ func (c *cut) Entries(_ context.Context, after string) iter.Seq2[entries.Entry, 
 	}
 }
 
-// TestLoadGoesOn loads in three goes: one that breaks off, one that reads a sample, and one that does the rest. Doing it
-// once more changes nothing.
+// TestLoadGoesOn loads in three goes: one that breaks off, one that reads a sample, and one that does the rest. Doing
+// it once more changes nothing.
 func TestLoadGoesOn(t *testing.T) {
 	d, w := place(t), world.New(120, 5)
 	src := &cut{all: w.Entries, after: 70}

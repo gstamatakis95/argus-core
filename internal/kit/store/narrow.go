@@ -1,6 +1,6 @@
 // Narrow reads of the past. A read that asks for a few rows by their key, or by a column that the version log is
-// indexed on, reads the versions of those rows only. Rebuilding a whole table would take seconds for each new point once
-// a namespace holds a hundred thousand documents.
+// indexed on, reads the versions of those rows only. Rebuilding a whole table would take seconds for each new point
+// once a namespace holds a hundred thousand documents.
 
 package store
 

@@ -105,8 +105,8 @@ func TestModelWordingIsThrownAwayOtherwise(t *testing.T) {
 	}
 }
 
-// TestModelAnswersFromPassages has no fact to go by: the model gets passages, may ask for more once, and the answer keeps
-// the ones it cites, numbered from 1.
+// TestModelAnswersFromPassages has no fact to go by: the model gets passages, may ask for more once, and the answer
+// keeps the ones it cites, numbered from 1.
 func TestModelAnswersFromPassages(t *testing.T) {
 	env, a := open(t)
 	g := &fakeGen{reply: map[string]any{"answer": "They asked for it [2, 3].", "enough": false,

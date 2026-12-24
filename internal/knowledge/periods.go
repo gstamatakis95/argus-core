@@ -90,7 +90,8 @@ func follows(a store.Row) bool {
 }
 
 // SourceTimed settles the facts read from documents whose period changed.
-func (k *Knowledge) SourceTimed(ctx context.Context, docIDs []string, sourceRef, kind, author string) (*Removal, error) {
+func (k *Knowledge) SourceTimed(ctx context.Context, docIDs []string, sourceRef, kind, author string) (*Removal,
+	error) {
 	out := &Removal{}
 	if len(docIDs) == 0 {
 		return out, nil
@@ -223,7 +224,8 @@ func (c *cascade) lapse(ctx context.Context, a store.Row, was string) error {
 	}
 	feats := store.MapCopy(a, "features")
 	feats[featPeriod], feats[featLapsed] = true, store.Str(a, "status")
-	if _, err := c.k.update(ctx, Assertions, expr.Eq("id", store.Str(a, "id")), store.Row{"features": feats}); err != nil {
+	if _, err := c.k.update(ctx, Assertions, expr.Eq("id", store.Str(a, "id")),
+		store.Row{"features": feats}); err != nil {
 		return err
 	}
 	return c.retract(ctx, a)

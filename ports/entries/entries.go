@@ -29,7 +29,7 @@ type Entry struct {
 	Text       string         `json:"text"`
 	People     []string       `json:"people,omitempty"`      // who was involved
 	Tags       []string       `json:"tags,omitempty"`        //
-	HappenedAt string         `json:"happened_at,omitempty"` // when it happened: "yesterday" in the text counts from here
+	HappenedAt string         `json:"happened_at,omitempty"` // when it happened, "yesterday" in the text counts from it
 	RecordedAt string         `json:"recorded_at,omitempty"` // when it was written down, used when HappenedAt is empty
 	ValidFrom  string         `json:"valid_from,omitempty"`  // from when it holds, HappenedAt when empty
 	ValidTo    string         `json:"valid_to,omitempty"`    // the first moment it no longer holds, open when empty

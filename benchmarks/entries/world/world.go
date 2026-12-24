@@ -1,7 +1,7 @@
-// Package world invents a company and writes down what happens in it as entries: who owns which service, deploy freezes,
-// incidents, and what channels talked about. Later entries end earlier ones, some take an earlier one back, and they
-// come in any order, some twice as long as others. Since the world knows what is true at every moment, it can also ask
-// questions and give the answers. The same seed gives the same world.
+// Package world invents a company and writes down what happens in it as entries: who owns which service, deploy
+// freezes, incidents, and what channels talked about. Later entries end earlier ones, some take an earlier one back,
+// and they come in any order, some twice as long as others. Since the world knows what is true at every moment, it can
+// also ask questions and give the answers. The same seed gives the same world.
 package world
 
 import (
@@ -112,8 +112,10 @@ func (m *maker) one(xs []string) string { return xs[m.rng.IntN(len(xs))] }
 // day is a day counted from the first one.
 func day(n int) time.Time { return Today.AddDate(0, 0, n-days) }
 
-// iso and long write a day as data and as people do.
-func iso(t time.Time) string  { return t.Format(time.DateOnly) }
+// iso writes a day as data does.
+func iso(t time.Time) string { return t.Format(time.DateOnly) }
+
+// long writes a day as people do.
 func long(t time.Time) string { return t.Format("2 January 2006") }
 
 // spelled are the ways an answer may write a day.
@@ -173,7 +175,8 @@ func (m *maker) owners(service string) {
 	for i, p := range who {
 		t := tenure{who: p, from: 20 + i*(days-60)/len(who) + m.rng.IntN(60)}
 		e := entries.Entry{Kind: "event", Title: "Ownership of " + service, People: []string{p},
-			Tags: []string{"ownership", service}, HappenedAt: iso(day(t.from - m.rng.IntN(9))), ValidFrom: iso(day(t.from))}
+			Tags: []string{"ownership", service}, HappenedAt: iso(day(t.from - m.rng.IntN(9))),
+			ValidFrom: iso(day(t.from))}
 		if len(held) > 0 {
 			e.Cancels = []entries.Cancel{{ID: held[len(held)-1].id}}
 		}
@@ -207,7 +210,8 @@ func (m *maker) owners(service string) {
 			}
 		}
 		m.ask("then", fmt.Sprintf("Who owned %s on %s?", service, long(at)),
-			fmt.Sprintf("%s owned %s on %s.", held[i].who, service, long(at)), []string{held[i].who}, others, held[i].id)
+			fmt.Sprintf("%s owned %s on %s.", held[i].who, service, long(at)), []string{held[i].who}, others,
+			held[i].id)
 	}
 }
 
@@ -223,7 +227,8 @@ func (m *maker) freeze(service string) {
 	if m.rng.IntN(2) == 0 {
 		end = from + 3 + m.rng.IntN(8)
 		wrong = append(wrong, spelled(day(to)))
-		from2 = append(from2, m.add(entries.Entry{Kind: "event", Title: "Freeze lifted", Tags: []string{"freeze", service},
+		from2 = append(from2, m.add(entries.Entry{Kind: "event", Title: "Freeze lifted",
+			Tags:       []string{"freeze", service},
 			HappenedAt: iso(day(end)), Cancels: []entries.Cancel{{ID: id, From: iso(day(end))}}},
 			fmt.Sprintf("The deploy freeze of %s is lifted as of %s, earlier than planned.", service, long(day(end)))))
 	}

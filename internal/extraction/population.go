@@ -159,9 +159,9 @@ func (pp *population) Run(ctx context.Context, docIDs []string, runID string) (m
 	return out, nil
 }
 
-// together is how many documents a backend that asks a model reads at once, more when it asks many times at once. While the facts of one batch are written,
-// the next one is being read, and the answers of a batch are let go once it is written, so a run may be of any length and
-// one that is cut short loses at most two batches of answers.
+// together is how many documents a backend that asks a model reads at once, more when it asks many times at once. While
+// the facts of one batch are written, the next one is being read, and the answers of a batch are let go once it is
+// written, so a run may be of any length and one that is cut short loses at most two batches of answers.
 const together = 256
 
 // read reads the documents batch by batch and writes what they say, in the order given.
