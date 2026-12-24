@@ -37,6 +37,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/tool"
 	"github.com/gstamatakis95/argus-core/ports/operations"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
 //go:embed catalogue.json
@@ -133,6 +134,15 @@ func (s *Set) Call(ctx context.Context, name string, raw []byte) (any, error) {
 	return s.run(ctx, o, a)
 }
 
+// Operation is the operation that a call of one of the tools names, empty when there is none of that name.
+func (s *Set) Operation(tool string, raw []byte) string {
+	var a in
+	if tool == findTool || json.Unmarshal(raw, &a) != nil || s.by[a.Operation] == nil {
+		return ""
+	}
+	return a.Operation
+}
+
 // failed is the answer of a tool that could not do as asked.
 func failed(why string) map[string]any {
 	return map[string]any{"error": why}
@@ -154,6 +164,7 @@ func (s *Set) run(ctx context.Context, o *operations.Operation, a in) (any, erro
 		return nil, err
 	}
 	c.sign(r, sc, by)
+	telemetry.Inject(ctx, r.Header)
 	h := o.Handler
 	if h == nil {
 		h = s.Serve

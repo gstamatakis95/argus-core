@@ -207,11 +207,11 @@ func (s *Server) mcp(ops *operations.Set) *mcp.Server {
 			if !errors.Is(err, tool.ErrNoTool) {
 				return out, err
 			}
-			if why, err := s.maySuggest(ctx, name); why != "" || err != nil {
-				return map[string]any{"error": why}, err
+			if why, err := s.refused(ctx, name); why != "" || err != nil {
+				return map[string]any{"error": why, "status": http.StatusForbidden}, err
 			}
 			return s.d.Tool(ctx, name, args)
-		})
+		}, ops.Operation)
 }
 
 // authenticated tells the agent tools who calls, by the host's Authenticator.
@@ -226,20 +226,23 @@ func (s *Server) authenticated(next http.Handler) http.Handler {
 	})
 }
 
-// maySuggest says why the caller may not run a tool that leaves something for a person to decide, empty when they may.
-func (s *Server) maySuggest(ctx context.Context, name string) (string, error) {
-	suggests := slices.ContainsFunc(s.d.Tools(), func(t tool.Tool) bool { return t.Name == name && t.Writes })
+// refused says why the caller may not run an agent tool, empty when they may. The host is asked what it is asked for
+// the same tools over AskService. An operation is checked as the request it becomes.
+func (s *Server) refused(ctx context.Context, name string) (string, error) {
 	p, known := access.PrincipalOf(ctx)
-	if !suggests || !known || s.o.Authorizer == nil {
+	if !known || s.o.Authorizer == nil {
 		return "", nil
 	}
+	need := access.AskQuery
+	if slices.ContainsFunc(s.d.Tools(), func(t tool.Tool) bool { return t.Name == name && t.Writes }) {
+		need = access.FactsSuggest
+	}
 	sc := scope.Of(ctx)
-	ok, why, err := s.o.Authorizer.Check(ctx, p, access.FactsSuggest,
-		access.Resource{Tenant: sc.Tenant, Namespace: sc.Namespace})
+	ok, why, err := s.o.Authorizer.Check(ctx, p, need, access.Resource{Tenant: sc.Tenant, Namespace: sc.Namespace})
 	if err != nil || ok {
 		return "", err
 	}
-	return cmp.Or(why, "you may not suggest facts here"), nil
+	return cmp.Or(why, "you need "+need+" here"), nil
 }
 
 // Stdio serves MCP on standard input and output, in one scope, for an agent on the same machine. Its operations go

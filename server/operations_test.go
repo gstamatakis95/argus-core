@@ -11,7 +11,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -20,6 +22,7 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/access"
 	"github.com/gstamatakis95/argus-core/ports/operations"
 	"github.com/gstamatakis95/argus-core/ports/scope"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
 	"github.com/gstamatakis95/argus-core/server"
 )
 
@@ -51,7 +54,7 @@ func connect(t *testing.T, url string, h headers) agent {
 // session starts a session over a transport.
 func session(t *testing.T, tr mcp.Transport) agent {
 	t.Helper()
-	s, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil).Connect(t.Context(), tr, nil)
+	s, err := mcp.NewClient(&mcp.Implementation{Name: "Claude Code", Version: "0"}, nil).Connect(t.Context(), tr, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,6 +185,46 @@ func TestAgentChangesThings(t *testing.T) {
 	}
 }
 
+// tracing is a sink that marks the requests of its trace.
+type tracing struct{ *telemetry.Memory }
+
+// Inject writes a mark.
+func (tracing) Inject(_ context.Context, h http.Header) { h.Set("x-trace", "on") }
+
+// TestCallsOfAgentsAreMeasured checks what telemetry is told: the operation and how it went, a span that goes on in the
+// operation's own request, and no name that an agent made up.
+func TestCallsOfAgentsAreMeasured(t *testing.T) {
+	mem := &telemetry.Memory{}
+	telemetry.Use(tracing{mem})
+	defer telemetry.Use(telemetry.Null{})
+	var traced atomic.Bool
+	a := connect(t, serve(t, server.Options{Wrap: func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/ontology" && r.Header.Get("x-trace") == "on" {
+				traced.Store(true)
+			}
+			next.ServeHTTP(w, r)
+		})
+	}}), nil)
+	a.does(reads, "get_ontology_document", "", nil)
+	a.refused(reads, "my_secret", nil)
+	a.refused(reads, "list_facts", map[string]any{"colour": "red"})
+	for _, c := range []map[string]string{
+		{"tool": reads, "operation": "get_ontology_document", "outcome": "ok", "agent": "claude"},
+		{"tool": reads, "operation": "list_facts", "outcome": "invalid"},
+	} {
+		if mem.Total("argus.mcp.calls", c) != 1 {
+			t.Errorf("no call was counted as %v", c)
+		}
+	}
+	if mem.Total("argus.mcp.calls", map[string]string{"operation": "my_secret"}) != 0 {
+		t.Error("an operation that does not exist became a tag")
+	}
+	if !slices.Contains(mem.Spans, "argus.mcp.tool") || !traced.Load() {
+		t.Errorf("the spans are %v, the operation is in the trace: %v", mem.Spans, traced.Load())
+	}
+}
+
 // TestAgentIsToldWhatIsWrong checks the refusals an agent can learn from.
 func TestAgentIsToldWhatIsWrong(t *testing.T) {
 	a := connect(t, serve(t, server.Options{}), nil)
@@ -291,11 +334,12 @@ func (h host) Authenticate(_ context.Context, r http.Header) (access.Principal, 
 
 // Check lets everybody read, and those who edit do the rest.
 func (h host) Check(_ context.Context, p access.Principal, action string, r access.Resource) (bool, string, error) {
-	return r.Tenant == "acme" && (h[p.Subject] == "edit" || strings.HasSuffix(action, ".read")), "not for you", nil
+	return r.Tenant == "acme" && (h[p.Subject] == "edit" || action == access.OntologyRead ||
+		action == access.WorkspaceRead), "not for you", nil
 }
 
 // TestAgentGoesThroughTheHost checks that an operation passes everything the host puts in front of core, that the
-// tenant stays the caller's, that a suggestion needs its own right, and that a host's operation gets its headers.
+// tenant stays the caller's, that the agent tools need their own rights, and that a host's operation gets its headers.
 func TestAgentGoesThroughTheHost(t *testing.T) {
 	h := host{"Ada": "edit", "Vera": "read"}
 	c := operations.MustLoad([]byte(`{"areas":[{"name":"host","about":"The host.","operations":[
@@ -322,8 +366,13 @@ func TestAgentGoesThroughTheHost(t *testing.T) {
 	if code, why := vera.refused(changes, "import_owl", nil); code != http.StatusForbidden || why != "not for you" {
 		t.Errorf("a call: %v %s", code, why)
 	}
-	if out, bad := vera.call("suggest_fact", map[string]any{"subject": "x"}); !bad || out["error"] != "not for you" {
-		t.Errorf("a suggestion without the right: %v", out)
+	for _, tool := range []string{"suggest_fact", "ask_graph"} {
+		if out, bad := vera.call(tool, map[string]any{}); !bad || out["error"] != "not for you" {
+			t.Errorf("%s without the right: %v", tool, out)
+		}
+	}
+	if out, _ := ada.call("ask_graph", map[string]any{"question": "Who?"}); out["error"] == "not for you" {
+		t.Error("whoever may ask is refused")
 	}
 	if got := vera.does(reads, "greet_user", "", nil); field(got, "hello") != "Vera" {
 		t.Errorf("the host's operation answers %v", got)
