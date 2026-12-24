@@ -12,6 +12,7 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -39,14 +40,15 @@ func main() {
 	}
 	bad := 0
 	for _, root := range roots {
+		left := ignored(root)
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
 			}
-			if d.IsDir() && skipped[d.Name()] {
+			if d.IsDir() && (skipped[d.Name()] || left[path]) {
 				return filepath.SkipDir
 			}
-			if !d.IsDir() {
+			if !d.IsDir() && !left[path] {
 				bad += report(path)
 			}
 			return nil
@@ -60,6 +62,23 @@ func main() {
 		fmt.Printf("%d lines to fix: no em dashes, no semicolons, no dead links\n", bad)
 		os.Exit(1)
 	}
+}
+
+// ignored are the files and folders under root that git ignores, such as what a build leaves behind.
+func ignored(root string) map[string]bool {
+	out := map[string]bool{}
+	git := exec.Command("git", "ls-files", "-oi", "--exclude-standard", "--directory", "-z")
+	git.Dir = root
+	list, err := git.Output()
+	if err != nil {
+		return out
+	}
+	for name := range strings.SplitSeq(string(list), "\x00") {
+		if name != "" {
+			out[filepath.Join(root, name)] = true
+		}
+	}
+	return out
 }
 
 // report prints each line of a file that needs rewording and returns how many it printed.
