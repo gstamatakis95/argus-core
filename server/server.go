@@ -77,6 +77,8 @@ type Options struct {
 	Providers []identity.Provider
 	// Engine decides about rights instead of core's own.
 	Engine access.Engine
+	// Follower keeps a copy of the grants. Every process of a host sets it, and at least one calls FollowGrants.
+	Follower access.Follower
 	// AccessLog writes one log line per request (off).
 	AccessLog bool
 }
@@ -122,6 +124,9 @@ func Of(d *core.Domains, o Options) *Server {
 	d.Access.Operator, d.Access.Providers = operator(o.Token, len(o.Providers) > 0), o.Providers
 	if o.Engine != nil {
 		d.Access.Engine = o.Engine
+	}
+	if o.Follower != nil {
+		d.Access.DB.Follow()
 	}
 	who := &guard.Guard{Access: d.Access}
 	api := rest.New(d, rest.Options{Static: o.Static, Version: o.Version, Guard: who, Guides: guidesOf(o.Guides)})

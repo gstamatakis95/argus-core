@@ -34,6 +34,7 @@ Everything is gone when the process ends.
 | Model provider | `llmgateway.Provider`, or a [plug-in in any language](../examples/llm-plugin/README.md) | | `ARGUS_LLM_ROUTES` ([the LLM Gateway](llm-gateway.md)) |
 | Who somebody is | `identity.Provider`, or a [plug-in in any language](identity-providers.md) | `ports/identity/identitytest` | `server.Options.Providers`, `ARGUS_IDENTITY_PLUGINS` |
 | Who decides about [rights](people-and-access.md) | `access.Engine` in `ports/access` | `ports/access/accesstest` | `server.Options.Engine` |
+| A copy of the rights somewhere else, such as a policy service | `access.Follower` in `ports/access` | | `server.Options.Follower` |
 | Telemetry | `telemetry.Sink` | | `ARGUS_TELEMETRY` |
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/same-tests-phone.svg">
