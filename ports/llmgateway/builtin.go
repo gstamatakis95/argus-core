@@ -38,10 +38,12 @@ func record(call *Call, outcome string) telemetry.LLMCall {
 		OutputTokens: int(u.GetOutputTokens()), CostUSD: u.GetCostUsd(), Tenant: call.Context.GetScope().GetTenant()}
 }
 
-// Transient marks an error worth retrying (rate limits, overload, timeouts).
+// Transient marks an error worth retrying (rate limits, overload, timeouts). Limited says that the provider refused the
+// call because it gets too many, so others would be refused as well.
 type Transient struct {
 	Err        error
 	RetryAfter time.Duration
+	Limited    bool
 }
 
 // Error describes the error.

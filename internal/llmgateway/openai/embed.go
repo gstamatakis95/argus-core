@@ -130,21 +130,23 @@ func (a *accumulator) uncounted() string {
 	return out.String()
 }
 
-// streamError turns the error a server sends inside a stream into a Go error. The server had accepted the request by
-// then, so it is transient unless the server blames the request.
-func streamError(e any) error {
-	msg, kind := fmt.Sprint(e), ""
+// bodyError turns the error that a server sends inside an answer or a stream into a Go error. The server had accepted
+// the request by then, so it is transient unless the server blames the request. OpenRouter says there too that a
+// provider behind it gets too many calls.
+func bodyError(e any) error {
+	msg, kind, code := fmt.Sprint(e), "", ""
 	if m, ok := e.(map[string]any); ok {
 		kind, _ = m["type"].(string)
+		code = fmt.Sprint(m["code"])
 		if s, ok := m["message"].(string); ok {
 			msg = s
 		}
 	}
-	err := fmt.Errorf("openai: the stream failed: %s", msg)
+	err := fmt.Errorf("openai: the server failed: %s", msg)
 	if kind == "invalid_request_error" {
 		return err
 	}
-	return &llmgateway.Transient{Err: err}
+	return &llmgateway.Transient{Err: err, Limited: code == "429" || code == "rate_limit_exceeded"}
 }
 
 // event folds one chunk in.
@@ -158,7 +160,7 @@ func (a *accumulator) event(ev adapter.Event) (bool, error) {
 		return false, fmt.Errorf("openai: unreadable stream chunk: %w", err)
 	}
 	if c.Error != nil {
-		return false, streamError(c.Error)
+		return false, bodyError(c.Error)
 	}
 	if c.Model != "" {
 		a.model = c.Model

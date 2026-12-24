@@ -4,6 +4,7 @@ import { html, useState, api, act, useData, useRoute, href, go, when, plural, Me
 import { useTeam, Avatar } from "./team.js"
 import { enter, askPassword } from "./signin.js"
 import { currentNamespace } from "./namespace.js"
+import { LimitsDialog } from "./limits.js"
 
 export const call = (name, body = {}) => api(`/argus.access.v1.AccessService/${name}`, { method: "POST", body })
 const TABS = [["people", "People"], ["teams", "Teams"], ["roles", "Roles"], ["invites", "Invites"], ["log", "Access log"], ["workspaces", "Workspaces"]]
@@ -278,7 +279,7 @@ function NewWorkspace({ onClose }) {
     <div class="row" style="margin-top:.75rem"><button class="btn primary" disabled=${!name.trim()}>Create</button><button type="button" class="btn quiet" onClick=${onClose}>Cancel</button></div></form><//>`
 }
 
-function Workspaces({ d }) {
+function Workspaces({ d, open }) {
   const rename = w => {
     const name = prompt("The new name of the workspace", w.name)
     if (name && name.trim() && name.trim() !== w.name) act(() => call("RenameWorkspace", { tenant: w.id, name: name.trim() }), "Renamed")
@@ -292,6 +293,7 @@ function Workspaces({ d }) {
     ${(d.me.workspaces || []).map(w => html`<tr key=${w.id}><td><b>${w.name}</b><div class="faint small">${w.id}</div></td><td>${roleOf(d, w.myRole)}</td><td class="r num">${w.memberCount || 0}</td>
       <td>${w.state === "paused" ? html`<span class="tag flag">Paused</span>` : w.state === "deleting" ? "Being erased" : "Active"}</td>
       <td class="r" style="white-space:nowrap">${w.id === d.tenant ? html`<span class="faint">You are here</span>` : html`<button class="btn sm" onClick=${() => enter(w.id)}>Open</button>`}
+        ${w.id === d.tenant && can(w, "settings.manage") && html` <button class="btn sm quiet" onClick=${() => open("limits", w)}>Model limits</button>`}
         ${can(w, "settings.manage") && html` <button class="btn sm quiet" onClick=${() => rename(w)}>Rename</button>`}
         ${can(w, "workspace.delete") && html` <button class="btn sm quiet" onClick=${() => act(() => call(w.state === "paused" ? "ResumeWorkspace" : "PauseWorkspace", { tenant: w.id }), w.state === "paused" ? "Work goes on" : "Paused")}>${w.state === "paused" ? "Resume" : "Pause"}</button>
           ${w.id !== "default" && html` <button class="btn sm quiet" onClick=${() => remove(w)}>Delete</button>`}`}</td></tr>`)}</tbody></table></div>`
@@ -322,13 +324,13 @@ export function PeopleView() {
       ${d && { people: d.people.length, teams: d.teams.length }[k] > 0 && html`<span class="n">${{ people: d.people.length, teams: d.teams.length }[k]}</span>`}</button>`)}</div>
       <span class="grow"></span>${d && html`<span class="faint small">Workspace ${d.here.name || d.tenant}</span>`}</div>
     <${Loading} state=${state}>${() => html`<div>${tab === "teams" ? html`<${Teams} d=${d} open=${open}/>` : tab === "roles" ? html`<${Roles} d=${d} open=${open}/>` : tab === "invites" ? html`<${Invites} d=${d}/>`
-      : tab === "log" ? html`<${Log} d=${d}/>` : tab === "workspaces" ? html`<${Workspaces} d=${d}/>` : html`<${People} d=${d} open=${open}/>`}
+      : tab === "log" ? html`<${Log} d=${d}/>` : tab === "workspaces" ? html`<${Workspaces} d=${d} open=${open}/>` : html`<${People} d=${d} open=${open}/>`}
       ${tab === "people" && d.me.open && html`<p class="help" style="margin-top:.625rem;max-width:86ch">Nobody signs in here: people choose who they are at the bottom left, and whoever has chosen nobody may do everything. Start Argus with an <code>ARGUS_API_TOKEN</code>, and each needs the token they were given.</p>`}</div>`}<//>
     ${dialog && d && (dialog.kind === "person" ? html`<${AddPerson} d=${d} onClose=${close} onToken=${setToken}/>`
       : dialog.kind === "give" ? html`<${GiveRole} d=${d} kind="user" who=${x} onClose=${close}/>` : dialog.kind === "giveTeam" ? html`<${GiveRole} d=${d} kind="team" who=${x} onClose=${close}/>`
       : dialog.kind === "tokens" ? html`<${Tokens} d=${d} who=${x} onClose=${close} onToken=${setToken}/>` : dialog.kind === "rights" ? html`<${Rights} d=${d} who=${x} onClose=${close}/>`
       : dialog.kind === "team" ? html`<${TeamDialog} d=${d} team=${x} onClose=${close}/>` : dialog.kind === "role" ? html`<${RoleDialog} d=${d} role=${x} onClose=${close}/>`
-      : dialog.kind === "invite" ? html`<${InviteDialog} d=${d} onClose=${close}/>` : html`<${NewWorkspace} onClose=${close}/>`)}
+      : dialog.kind === "limits" ? html`<${LimitsDialog} name=${x.name} onClose=${close}/>` : dialog.kind === "invite" ? html`<${InviteDialog} d=${d} onClose=${close}/>` : html`<${NewWorkspace} onClose=${close}/>`)}
     ${token && html`<${Secret} token=${token} onClose=${() => setToken(null)}/>`}
   </div>`
 }

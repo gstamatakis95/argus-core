@@ -3,6 +3,7 @@
 package llmgateway
 
 import (
+	"cmp"
 	"context"
 	"time"
 
@@ -25,8 +26,23 @@ type Call struct {
 	Err        error
 	// Hold names what the ledger has set aside for this attempt, empty when it set nothing aside.
 	Hold string
+	// Turn is the turn that the limits gave this attempt, nil when it needed none.
+	Turn *Turn
+	// More says that the route has another provider after this one.
+	More bool
 
 	price PriceFunc
+	named func(gatewayv1.Capability, string) string
+	until time.Time
+}
+
+// ModelID is the name under which the provider knows the model of the call.
+func (c *Call) ModelID() string {
+	model := cmp.Or(specOf(c.Request).GetModel(), c.Model)
+	if c.named == nil {
+		return model
+	}
+	return c.named(c.Capability, model)
 }
 
 // Hook is anything in the chain, it implements one or more of the interfaces below.
@@ -74,6 +90,9 @@ const (
 	Retry
 	// Fallback moves on to the next provider of the route.
 	Fallback
+	// Again calls the same provider again and does not count the attempt. The hook that asks for it has to refuse the
+	// call at some point, before the provider is asked.
+	Again
 )
 
 // OnError runs after a failure and says what to do next, and how long to wait first.
