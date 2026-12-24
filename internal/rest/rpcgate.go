@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -72,11 +73,15 @@ func (g *API) checked(ctx context.Context, member store.Row, s scope.Scope) cont
 	return ctx
 }
 
-// GuardTools checks a request to the agent tools as a call that asks is checked, in the scope its context carries.
+// GuardTools checks a request to the agent tools as a call that asks is checked, in the scope its context carries. A
+// member who signed in is named on the request, whatever name it came with.
 func (g *API) GuardTools(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := g.mayCall(r, scope.Of(r.Context()), access.AskQuery)
+		member, err := g.mayCall(r, scope.Of(r.Context()), access.AskQuery)
 		if err == nil {
+			if member != nil {
+				r.Header.Set(actorHeader, url.PathEscape(store.Str(member, "name")))
+			}
 			next.ServeHTTP(w, r)
 			return
 		}
