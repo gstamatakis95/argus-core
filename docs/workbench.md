@@ -79,6 +79,23 @@ You say how close the match is, and the OWL export carries it. "The same thing" 
 
 On a small test set of our own (59 kinds and links, labelled by us) the right term comes first in 80% of the cases, and 86% of the suggestions are right. The shown confidence is only a rough guide, which is why a person decides.
 
+### Edit while you match
+
+Everything about your side can be changed right there: its name, what it means, its other names, what it is a kind of, and for a link what it connects. One click takes the definition or the name of the standard over. Add a note to say why you decided as you did. The mapping table of the export carries it. **History of this match** lists every decision, and an earlier term is one click away.
+
+### Take over what the standard has
+
+Once a match is accepted, the screen lists the properties and kinds that the standard has there. Tick the ones you want.
+
+<picture><source media="(max-width: 1199px)" srcset="diagrams/take-over-phone.svg">
+<img src="diagrams/take-over.svg" alt="schema.org has legalName, email and NGO. You tick them, and your Account gets a new legal name, a match for the email it had, and a new kind called NGO."></picture>
+
+All of it is one version of the ontology, so one click takes the additions out again. A match with something you had already stays.
+
+![Properties of schema.org to take over](img/workbench/take-over.png)
+
+### Export
+
 The ontology exports as OWL, SHACL, LinkML, JSON Schema, SSSOM and JSON-LD, with the review status of each part.
 
 ## The timeline

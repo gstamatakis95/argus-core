@@ -52,7 +52,7 @@ func slotMsg(s *Slot) *alignv1.Slot {
 	out := &alignv1.Slot{State: s.State, Accepted: slotTermMsg(s.Accepted), Suggestion: slotTermMsg(s.Suggestion),
 		Alternatives: slotTermsMsg(s.Alternatives), Rejected: slotTermsMsg(s.Rejected)}
 	if s.NoMatch != nil {
-		out.NoMatch = &alignv1.NoMatch{By: s.NoMatch.By, At: s.NoMatch.At}
+		out.NoMatch = &alignv1.NoMatch{By: s.NoMatch.By, At: s.NoMatch.At, Note: s.NoMatch.Note}
 	}
 	return out
 }
