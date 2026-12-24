@@ -18,6 +18,9 @@ type Demo struct {
 	Backdate bool
 	// NoAlerts leaves out the watches and the calls that raise alerts.
 	NoAlerts bool
+	// Team makes the invented people of the demo members like any other. Without it they are only names on what they
+	// did.
+	Team bool
 	// Log gets a line per step (nothing).
 	Log func(format string, args ...any)
 }
@@ -26,5 +29,5 @@ type Demo struct {
 // left as it is.
 func (s *Server) Seed(ctx context.Context, d Demo) error {
 	return demo.Seed(ctx, s.d, demo.Options{GoldDir: d.GoldDir, Domain: d.Domain, Backdate: d.Backdate,
-		Alerts: !d.NoAlerts, Log: d.Log})
+		Alerts: !d.NoAlerts, Team: d.Team, Log: d.Log})
 }
