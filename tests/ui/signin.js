@@ -48,10 +48,7 @@ async function main() {
   await ann.waitForSelector("[data-testid=sign-in] a")
   await ann.snap("01-sign-in")
   await ann.signIn("Ann")
-  if (await ann.locator("[data-testid=welcome]").count()) {
-    await ann.click("[data-testid=welcome] button:has-text('Open')")
-    await ann.waitForTimeout(1200)
-  }
+  check("Ann goes straight in", !(await ann.locator("[data-testid=welcome]").count()))
   await ann.goto(`${base}/#/people/teams`)
   await ann.waitForSelector("text=New team")
   check("Ann owns the workspace", (await ann.textContent(".rail .ident")).includes("Owner"))

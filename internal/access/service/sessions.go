@@ -44,6 +44,9 @@ func (s *Service) OpenSession(ctx context.Context, provider string, l identity.L
 	if err != nil {
 		return "", s.internal(err)
 	}
+	if err := s.bootstrap(ctx, c); err != nil {
+		return "", s.internal(err)
+	}
 	var raw string
 	err = s.DB.Tx(ctx, store.Bind{User: c.ID}, func(tx store.Tx) error {
 		ks, err := tx.Tokens(ctx, "", c.ID)
