@@ -1,6 +1,6 @@
 // Package blob is the port for document bytes. Jobs and rows name a key. The bytes live in a Store: a folder on a
-// laptop, S3 on the platform (registered by the platform module). Keys are always "<tenant>/<namespace>/<name>",
-// so a tenant's prefix can carry its own limits and lifecycle rules.
+// laptop, memory in a browser, S3 on the platform (registered by the platform module). Keys are always
+// "<tenant>/<namespace>/<name>", so a tenant's prefix can carry its own limits and lifecycle rules.
 package blob
 
 import (

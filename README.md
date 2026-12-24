@@ -50,6 +50,8 @@ ARGUS_DATABASE_URL=memory:// go run ./cmd/argus demo     # http://localhost:8080
 
 To keep what you do, use a Postgres address instead, as in [usage](docs/usage.md).
 
+The guides are in the program as well: open [http://localhost:8080/docs/](http://localhost:8080/docs/), or "Guides" in the menu of the workbench. It works offline. `make site site-serve` builds the public site, with a demo that runs in your browser.
+
 For a guided tour, press **Explore a sample** under the namespace menu. It opens [a year of invented customer calls](docs/samples.md) beside your own data.
 
 Then drag your own files onto the window: calls, PDF, Word, slides, Markdown, HTML.

@@ -5,6 +5,8 @@ Ask a question in plain words. The answer uses only facts on record, and every s
 <picture><source media="(max-width: 1199px)" srcset="diagrams/ask-phone.svg">
 <img src="diagrams/ask.svg" alt="The question is split into a link, a thing and a time. Five steps find the facts, and the answer cites its source."></picture>
 
+<!-- site:ask -->
+
 ## The five steps
 
 1. **Anchor.** Find the things the question names, by id, name or alias, in Postgres.

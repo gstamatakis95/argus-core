@@ -1,0 +1,12 @@
+---
+// The title of a guide, with a way into the live demo when a screen there shows the same thing.
+const { title, live } = Astro.locals.starlightRoute.entry.data
+const base = import.meta.env.BASE_URL
+---
+<h1 id="_top">{title}</h1>
+{live && <p class="live"><a href={`${base}live/?open=${live}`}>Try this in the live demo</a> It runs in your browser, with a year of sample calls.</p>}
+<style>
+  h1 { margin-top: .6rem; font-size: var(--sl-text-h1); line-height: 1.1; font-weight: 600; letter-spacing: -.025em; color: var(--ink); }
+  .live { margin-top: .9rem; color: var(--ink-2); }
+  .live a { color: var(--blue); font-weight: 600; margin-right: .4rem; }
+</style>

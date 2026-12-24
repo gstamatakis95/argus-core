@@ -1,0 +1,18 @@
+/* The colours and typefaces of the workbench, so that the site and the product look like one thing.
+   Familjen Grotesk is for what the system says, Newsreader for words that people said or wrote. */
+@font-face { font-family: "Familjen Grotesk"; font-weight: 400 700; font-display: swap;
+  src: url(../../../workbench/app/fonts/familjen-grotesk-latin-wght-normal.woff2) format("woff2"); }
+@font-face { font-family: "Newsreader"; font-weight: 200 800; font-display: swap;
+  src: url(../../../workbench/app/fonts/newsreader-latin-opsz-normal.woff2) format("woff2"); }
+
+:root, ::backdrop {
+  --paper: #0e191c; --sheet: #142329; --sunk: #0a1316; --ink: #e3ebe8; --ink-2: #a3b4b3; --line: #2b4047;
+  --blue: #93a5ff; --blue-fill: #93a5ff; --on-blue: #0b1330; --blue-wash: #1f2b5e; --green: #62c99d; --green-wash: #143527;
+  --mark: #574a15; --mark-strong: #8f7415; --band: #091114; --band-ink: #e3ebe8;
+  --ui: "Familjen Grotesk", "Segoe UI", system-ui, sans-serif; --read: "Newsreader", Georgia, serif;
+}
+:root[data-theme="light"], [data-theme="light"] ::backdrop {
+  --paper: #e7ecea; --sheet: #f7f9f8; --sunk: #dde4e1; --ink: #13262c; --ink-2: #4c5f64; --line: #c6d0cc;
+  --blue: #2a3fcb; --blue-fill: #2a3fcb; --on-blue: #fff; --blue-wash: #dfe3f8; --green: #17734d; --green-wash: #d3ebdd;
+  --mark: #fbe9a6; --mark-strong: #f4cf52; --band: #13262c; --band-ink: #e3ebe8;
+}

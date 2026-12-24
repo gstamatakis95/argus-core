@@ -1,5 +1,6 @@
 .git
-docs
+docs/archive
+site
 benchmarks/results
 runs
 tests

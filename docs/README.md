@@ -1,6 +1,6 @@
 # Docs
 
-Short guides to how Argus works. Read them in order, or open the one you need.
+Short guides to how Argus works. Read them in order, or open the one you need. A running Argus shows them too, at [http://localhost:8080/docs/](http://localhost:8080/docs/), with no network needed. `make site site-serve` builds the public site, which adds interactive examples and a live demo.
 
 | Understand it | |
 | --- | --- |

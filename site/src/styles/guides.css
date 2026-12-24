@@ -1,0 +1,48 @@
+/* How the guides look: Starlight with the colours of tokens.css, and pictures that fit the column they are in. */
+:root {
+  --sl-font: var(--ui); --sl-line-height: 1.6; --sl-content-width: 50rem; --sl-sidebar-width: 17rem;
+  --sl-color-white: var(--ink); --sl-color-gray-1: var(--ink); --sl-color-gray-2: var(--ink); --sl-color-gray-3: var(--ink-2);
+  --sl-color-gray-4: var(--ink-2); --sl-color-gray-5: var(--line); --sl-color-gray-6: var(--sheet); --sl-color-gray-7: var(--sheet);
+  --sl-color-black: var(--sheet); --sl-color-bg: var(--sheet); --sl-color-bg-nav: var(--paper); --sl-color-bg-sidebar: var(--paper);
+  --sl-color-bg-inline-code: var(--sunk); --sl-color-hairline: var(--line); --sl-color-hairline-light: var(--line); --sl-color-hairline-shade: var(--line);
+  --sl-color-accent-low: var(--blue-wash); --sl-color-accent: var(--blue-fill); --sl-color-accent-high: var(--blue);
+  --sl-color-text-accent: var(--blue); --sl-color-text-invert: var(--on-blue);
+  --sl-text-h1: 2.5rem; --sl-text-h2: 1.6rem; --sl-text-h3: 1.25rem;
+}
+.site-title { color: var(--ink) !important; }
+.sl-markdown-content { container-type: inline-size; }
+.sl-markdown-content :is(p, li, dd) { max-width: 72ch; }
+.sl-markdown-content table { font-size: .94rem; }
+.sl-markdown-content :is(td, th) code { overflow-wrap: anywhere; }
+.sl-markdown-content h2 { margin-top: 2.6rem !important; }
+
+figure.diagram, figure.shot { margin: 1.5rem 0; position: relative; }
+figure.diagram img { display: none; margin: 0; }
+:root[data-theme="light"] figure.diagram img.light.phone, :root[data-theme="dark"] figure.diagram img.dark.phone { display: block; width: min(100%, 400px); height: auto; margin-inline: auto; }
+@container (min-width: 700px) {
+  :root[data-theme="light"] figure.diagram img.light.phone, :root[data-theme="dark"] figure.diagram img.dark.phone { display: none; }
+  :root[data-theme="light"] figure.diagram img.light.wide, :root[data-theme="dark"] figure.diagram img.dark.wide { display: block; width: 100%; height: auto; }
+}
+figure.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figure[data-zoom] img { cursor: zoom-in; }
+figure .open { position: absolute; inset: 0; width: 100%; height: 100%; background: none; border: 0; border-radius: 12px; cursor: zoom-in; }
+figure .open:focus-visible { outline: 3px solid var(--blue); }
+dialog.zoom { width: 96vw; max-width: none; height: 94vh; max-height: none; margin: auto; padding: 0; border: 0; border-radius: 10px; background: var(--sheet); color: var(--ink); }
+dialog.zoom::backdrop { background: rgb(5 12 14 / .7); }
+dialog.zoom .scroll { height: 100%; overflow: auto; display: grid; place-items: center; padding: 3.2rem 1rem 1rem; }
+dialog.zoom img { display: block; width: auto; max-width: none; height: auto; }
+dialog.zoom button { position: absolute; top: .6rem; right: .8rem; z-index: 1; font: 600 1rem var(--ui); padding: .35rem .8rem; color: var(--on-blue); background: var(--blue-fill); border: 0; border-radius: 5px; cursor: pointer; }
+
+dl.guides { margin: 1rem 0 0; }
+dl.guides dt { margin-top: 1rem; font-weight: 600; font-size: 1.1rem; }
+dl.guides dd { margin: .15rem 0 0; color: var(--ink-2); }
+
+.sl-markdown-content table.settings td:first-child { min-width: 15rem; }
+.find-setting { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .8rem; margin: 1.2rem 0; }
+.find-setting input { flex: 1 1 16rem; font: inherit; padding: .5rem .7rem; color: var(--ink); background: var(--sheet); border: 1px solid var(--ink-2); border-radius: 5px; }
+.find-setting output { color: var(--ink-2); font-size: .94rem; }
+
+@media (min-width: 72rem) and (max-width: 86rem) {
+  .right-sidebar-container { display: none !important; }
+  .main-pane { width: 100% !important; }
+}

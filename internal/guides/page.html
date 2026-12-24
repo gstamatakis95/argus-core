@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}, Argus guides</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='none' stroke='%232a3fcb' stroke-width='2'/%3E%3Cpath d='M8 2a6 6 0 0 1 0 12z' fill='%232a3fcb'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/app/app.css">
+<style>
+  html { scroll-padding-top: 1rem; }
+  body { font-size: 17px; line-height: 1.6; }
+  .doc-shell { display: grid; grid-template-columns: 17rem minmax(0, 1fr); min-height: 100vh; }
+  .doc-menu { background: var(--sheet); border-right: 1px solid var(--line); padding: 1.2rem 1rem 2rem; font-size: 15px; line-height: 1.4; }
+  .doc-menu > div { position: sticky; top: 1.2rem; max-height: calc(100vh - 2.4rem); overflow: auto; }
+  .doc-menu summary { display: none; font-weight: 600; cursor: pointer; padding: .4rem 0; }
+  .doc-menu h2 { font-size: 14px; color: var(--ink-2); margin: 1.2rem .5rem .3rem; }
+  .doc-menu li a, .doc-home { display: block; padding: .28rem .5rem; border-radius: var(--r); }
+  .doc-menu li a:hover { background: var(--sunk); }
+  .doc-menu a[aria-current] { background: var(--blue-wash); font-weight: 600; }
+  .doc-menu ul { list-style: none; margin: 0; padding: 0; }
+  .doc-home { font-weight: 600; font-size: 17px; }
+  .doc-menu input { width: 100%; margin-top: .6rem; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: var(--r); background: var(--paper); }
+  .doc-page { padding: 2.2rem clamp(1.1rem, 4vw, 3.5rem) 5rem; max-width: 66rem; }
+  .doc-page > * { max-width: 46rem; }
+  .doc-page h1 { font-size: 2.3rem; line-height: 1.1; letter-spacing: -.025em; margin: 0 0 1rem; }
+  .doc-page h2 { font-size: 1.5rem; margin: 2.6rem 0 .7rem; }
+  .doc-page h3 { font-size: 1.12rem; color: var(--ink); margin: 1.8rem 0 .5rem; }
+  .doc-page p, .doc-page ul, .doc-page ol, .doc-page pre { margin: 0 0 1rem; }
+  .doc-page a { color: var(--blue); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+  .doc-page p:has(img), .doc-page > picture, .doc-page > table { max-width: 100%; }
+  .doc-page img { max-width: 100%; height: auto; display: block; margin: 1.4rem 0; }
+  .doc-page code { font-size: .88em; background: var(--sunk); padding: .1em .3em; border-radius: 3px; overflow-wrap: break-word; }
+  .doc-page td:not(:first-child) code { overflow-wrap: anywhere; }
+  .doc-page pre { background: var(--sunk); padding: .9rem 1rem; border-radius: var(--r); overflow-x: auto; line-height: 1.45; }
+  .doc-page pre code { background: none; padding: 0; }
+  .doc-page table { display: block; width: fit-content; overflow-x: auto; border-collapse: collapse; margin: 0 0 1.4rem; font-size: 16px; }
+  .doc-page th, .doc-page td { text-align: left; vertical-align: top; padding: .5rem 1rem .5rem 0; border-bottom: 1px solid var(--line); }
+  .doc-page .doc-screen { color: var(--ink-2); }
+  .doc-hit { margin-bottom: 1.3rem; }
+  @media (max-width: 56rem) {
+    .doc-shell { grid-template-columns: minmax(0, 1fr); align-content: start; }
+    .doc-menu { border-right: 0; border-bottom: 1px solid var(--line); padding: .8rem 1rem; }
+    .doc-menu > div { position: static; max-height: none; }
+    .doc-menu summary { display: block; }
+    .doc-page h1 { font-size: 1.9rem; }
+  }
+</style>
+</head>
+<body>
+<div class="doc-shell">
+  <nav class="doc-menu" aria-label="Guides"><div>
+    <a class="doc-home" href="/docs/">Argus guides</a>
+    <form action="/docs/" role="search"><input type="search" name="q" value="{{.Query}}" placeholder="Search the guides" aria-label="Search the guides"></form>
+    <details open><summary>All guides</summary>
+    {{- range .Groups}}
+    <h2>{{.Label}}</h2>
+    <ul>{{range .Pages}}<li><a href="{{.Href}}"{{if eq .Href $.Here}} aria-current="page"{{end}}>{{.Label}}</a></li>{{end}}</ul>
+    {{- end}}
+    </details>
+    <script>if (matchMedia("(max-width: 56rem)").matches) document.querySelector("details").open = false</script>
+  </div></nav>
+  <main class="doc-page">
+    {{- if .Live}}<p class="doc-screen">This is about a screen of the workbench. <a href="/#/{{.Live}}">Open it</a></p>{{end}}
+    {{- if .Body}}{{.Body}}{{else}}<h1>{{.Title}}</h1>{{end}}
+    {{- if .Query}}<p>{{len .Hits}} sections have the words "{{.Query}}".</p>{{end}}
+    {{- range .Hits}}<p class="doc-hit"><a href="{{.Href}}">{{.Guide}}{{if .Section}}: {{.Section}}{{end}}</a><br>{{.Text}}</p>{{end}}
+  </main>
+</div>
+</body>
+</html>

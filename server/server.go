@@ -9,12 +9,14 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/gstamatakis95/argus-core/internal/core"
+	"github.com/gstamatakis95/argus-core/internal/guides"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
@@ -51,6 +53,9 @@ type Options struct {
 	Blobs blob.Store
 	// Static is the workbench (the copy built into the binary).
 	Static fs.FS
+	// Guides are the docs folders shown at /docs, each with its menu in site.json (none: /docs leads to GitHub). The
+	// first is core's own, docs.Files.
+	Guides []Guides
 	// Token, when set, is the bearer token the routes under /ui need, and the RPCs and /mcp too when Authenticator is
 	// nil. A host with an Authenticator checks /mcp itself, in Wrap.
 	Token string
@@ -66,6 +71,9 @@ type Options struct {
 	// AccessLog writes one log line per request (off).
 	AccessLog bool
 }
+
+// Guides is one docs folder: where it is under /docs, its repository on GitHub, and its files.
+type Guides = guides.Set
 
 // Server is core, open and ready to serve.
 type Server struct {
@@ -96,9 +104,22 @@ func Of(d *core.Domains, o Options) *Server {
 		o.Static = workbench.App()
 	}
 	api := rest.New(d, rest.Options{Static: o.Static, Version: o.Version, Token: o.Token, Scope: o.Scope,
-		Auth: o.Authenticator, Authz: o.Authorizer})
+		Auth: o.Authenticator, Authz: o.Authorizer, Guides: guidesOf(o.Guides)})
 	d.Views = api.Tools()
 	return &Server{d: d, o: o, api: api}
+}
+
+// guidesOf serves the guides. A folder with a broken menu is no reason not to start.
+func guidesOf(sets []Guides) http.Handler {
+	if len(sets) == 0 {
+		return nil
+	}
+	h, err := guides.New(sets)
+	if err != nil {
+		slog.Error("the guides are not shown", "err", err)
+		return nil
+	}
+	return h
 }
 
 // Close closes every connection.

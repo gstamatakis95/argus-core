@@ -1,4 +1,4 @@
-// The workbench page and its files, and the health check.
+// The workbench page and its files, the guides, and the health check.
 
 package rest
 
@@ -10,12 +10,20 @@ import (
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 )
 
-// staticRoutes registers the page, its files and /health.
+// guidesOnline is where the workbench's link to the guides leads in a program that was built without them.
+const guidesOnline = "https://github.com/gstamatakis95/argus-core/blob/main/docs/README.md"
+
+// staticRoutes registers the page, its files, the guides and /health.
 func (g *API) staticRoutes() {
 	if g.Static != nil {
 		files := http.StripPrefix("/app/", http.FileServerFS(g.Static))
 		g.mux.Handle("GET /app/", files)
 		g.mux.HandleFunc("GET /{$}", g.index)
+	}
+	if g.Guides != nil {
+		g.mux.Handle("GET /docs/", g.Guides)
+	} else {
+		g.mux.Handle("GET /docs/", http.RedirectHandler(guidesOnline, http.StatusFound))
 	}
 	g.handle("GET /health", g.health)
 }

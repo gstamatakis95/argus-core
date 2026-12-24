@@ -1,0 +1,9 @@
+# Read by Cloudflare. Files under _astro have their content in their name, so a browser may keep them.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
+/live/argus.wasm.gz
+  Cache-Control: public, max-age=3600

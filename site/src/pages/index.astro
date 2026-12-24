@@ -1,0 +1,121 @@
+---
+// The landing page. It shows what argus does with real answers, then where to run it and what to read.
+import { h } from "preact"
+import { renderToString } from "preact-render-to-string"
+import Shell from "../components/Shell.astro"
+import { Ask } from "../parts/ask.js"
+import { Dispute } from "../parts/dispute.js"
+import { Year } from "../parts/year.js"
+import live from "../../.argus/live.json"
+import sidebar from "../../.argus/sidebar.json"
+
+const base = import.meta.env.BASE_URL
+const doc = (name: string) => `${base}docs/${name}/`
+const platform = sidebar.some(g => g.items.some(p => p.slug.startsWith("docs/platform/")))
+const hosted = (name: string) => platform ? doc(`platform/${name}`) : `https://github.com/gstamatakis95/argus-platform/blob/main/docs/${name}.md`
+const size = Math.round(live.bytes / 1e6)
+const measured = ["wide light", "wide dark", "phone light", "phone dark"].map(kind => {
+  const [shape, mode] = kind.split(" ")
+  return { kind, src: `${base}guides/argus-core/published${shape === "phone" ? "-phone" : ""}-${mode}.svg` }
+})
+---
+<Shell title="Argus: what your customers said, as facts you can check" description="Argus reads calls, documents and wiki pages and keeps what they say as facts. Every fact opens the sentence it came from. Open source, and it runs without a language model if you want.">
+  <div class="wrap hero">
+    <div class="open">
+    <h1>Know what every customer told you.</h1>
+    <div><p class="lead">Argus reads your calls, documents and wiki pages and keeps what they say as facts. Every fact opens the sentence it came from. When something changes, you see what is true now, what was true before, and when you found out.</p>
+    <div class="actions">
+      <a class="button" href={`${base}live/`}>Try it in your browser</a>
+      <a class="button second" href={doc("how-it-works")}>See how it works</a>
+    </div></div>
+    </div>
+    <argus-year set:html={renderToString(h(Year, {}))} />
+  </div>
+
+  <section class="block">
+    <div class="wrap">
+      <h2>Ask in plain words, about any day</h2>
+      <p>Answers use only facts on record, and each one shows its quotes. These are real answers about a year of invented calls, given without a language model.</p>
+      <argus-ask set:html={renderToString(h(Ask, {}))} />
+    </div>
+  </section>
+
+  <section class="block band">
+    <div class="wrap try">
+      <div>
+        <h2>Drop in one of your own calls</h2>
+        <p>The demo is the whole product, running inside a browser tab. Your files stay on your computer, there is nothing to install and no account to make. It loads about {size} MB once.</p>
+        <a class="button" href={`${base}live/`}>Open the live demo</a>
+      </div>
+      <a href={`${base}live/`} tabindex="-1" aria-hidden="true"><img src={`${base}guides/argus-core/img/workbench/sample-tour.webp`} width="1600" height="1000" alt="" loading="lazy" /></a>
+    </div>
+  </section>
+
+  <section class="block">
+    <div class="wrap beside">
+      <div>
+        <h2>Correct it once</h2>
+        <p>Nothing waits for approval: facts are there as soon as a source is read. When two sources disagree, a person decides. That decision is final for every agent, and it can be undone.</p>
+      </div>
+      <argus-dispute set:html={renderToString(h(Dispute, {}))} />
+    </div>
+  </section>
+
+  <section class="block">
+    <div class="wrap">
+      <h2>Run it where your data is</h2>
+      <dl class="places">
+        <div><dt>On your laptop</dt><dd>One program and one database. The demo data loads by itself, and no key is needed.</dd>
+          <dd><pre>git clone https://github.com/gstamatakis95/argus-core
+cd argus-core
+docker compose up -d</pre></dd></div>
+        <div><dt>Inside your own service</dt><dd>Argus is a Go library as well. Plug in your own sign-in, search, file storage and models. <a href={doc("architecture")}>See the parts</a></dd>
+          <dd><pre>srv, err := server.Open(ctx, server.Options{`{`}
+    DatabaseURL: url,
+{`}`})
+err = srv.Serve(ctx, ":8080")</pre></dd></div>
+        <div><dt>For many teams</dt><dd>The platform adds workspaces, teams, roles and invites, and sets itself up in your own AWS and Cloudflare accounts. It is younger than the rest: <a href={`${hosted("overview")}#what-works-today`}>see what works today</a></dd>
+          <dd><pre>git clone https://github.com/gstamatakis95/argus-platform
+cd argus-platform
+make up</pre></dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="block">
+    <div class="wrap measured">
+      <div>
+        <h2>Measured, including where it loses</h2>
+        <p>On six public comparisons Argus is ahead of the best comparable published result three times and behind three times. It writes down only what it can quote, so it is right more often than it is complete.</p>
+        <p>No real customer data has been measured yet. <a href={doc("quality")}>Read how it is tested</a>, or <a href={doc("answer-tests")}>test it with your own questions</a>.</p>
+      </div>
+      <a href={doc("quality")}>{measured.map(m => <img class={m.kind} src={m.src} alt="Argus is ahead on three of six comparisons and behind on three." loading="lazy" />)}</a>
+    </div>
+  </section>
+
+  <section class="block">
+    <div class="wrap">
+      <h2>Before you try it on real calls</h2>
+      <dl class="asked">
+        <div><dt>Does my data go to a model provider?</dt><dd>Only if you turn a model on. Argus works <a href={doc("without-a-model")}>from a file to an answer without one</a>, and one setting makes sure none is ever called.</dd></div>
+        <div><dt>Which models can it use?</dt><dd>Claude, models on Amazon Bedrock, any server that speaks the OpenAI API, or your own plug-in. Spending <a href={doc("llm-gateway")}>stops at a limit you set</a>.</dd></div>
+        <div><dt>What can it read?</dt><dd>Call transcripts, PDF, Word, slides, Markdown and HTML. A scan without text is refused, because there is no text recognition.</dd></div>
+        <div><dt>What if it gets something wrong?</dt><dd>Open the fact, read the sentence, and correct it. Low confidence comes first in <a href={doc("review")}>the review queue</a>, which learns from your decisions.</dd></div>
+        <div><dt>Can I take my data out?</dt><dd>Yes, as OWL, SHACL, JSON Schema or JSON-LD, over REST, gRPC and SPARQL, and to your agents over MCP. <a href={`${doc("usage")}#ways-in`}>All the ways in</a></dd></div>
+        <div><dt>What does it cost?</dt><dd>The software is free under Apache 2.0. You pay for your own machines and for a model if you use one. The platform guide <a href={`${hosted("hosting")}#what-it-costs`}>adds up a small setup</a>.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="block">
+    <div class="wrap">
+      <h2>Guides in plain words</h2>
+      <div class="guide-groups">
+        {sidebar.map(g => <div><h3>{g.label}</h3><ul>{g.items.map(p => <li><a href={`${base}${p.slug}/`}>{p.label}</a></li>)}</ul></div>)}
+      </div>
+    </div>
+  </section>
+</Shell>
+<script>
+  import "../parts/parts.js"
+</script>

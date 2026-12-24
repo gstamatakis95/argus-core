@@ -1,0 +1,89 @@
+---
+// The live demo: argus runs in a worker of this page, and the workbench talks to it from a frame (playground/bridge.js).
+import Shell from "../components/Shell.astro"
+import live from "../../.argus/live.json"
+---
+<Shell bare title="Argus live demo" description="The whole of Argus, running in your browser with a year of sample calls. Drop in your own files, they stay on your computer.">
+  <p slot="top" class="note">Drop your own files anywhere. Everything stays in this tab, and is gone when you close it.</p>
+  <div id="boot" data-bytes={live.bytes}>
+    <h1>Starting Argus in your browser</h1>
+    <progress max="100" value="0" aria-label="Loading"></progress>
+    <p id="step" role="status">Loading the program, {Math.round(live.bytes / 1e6)} MB</p>
+  </div>
+  <iframe title="The Argus workbench" hidden></iframe>
+</Shell>
+<style is:global>
+  body { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100dvh; }
+  .top { width: 100%; padding-inline: 1.25rem; min-height: 3.4rem; border-bottom: 1px solid var(--line); }
+  .top .note { flex-basis: auto; order: -1; margin-inline: 0 auto; color: var(--ink-2); font-size: .98rem; }
+  .top .name { order: -2; }
+  main { min-height: 0; }
+  iframe { display: block; width: 100%; height: 100%; border: 0; }
+  iframe[hidden] { display: none; }
+  #boot { height: 100%; display: grid; align-content: center; gap: 1.2rem; width: min(100% - 2.5rem, 38rem); margin-inline: auto; }
+  #boot[hidden] { display: none; }
+  #boot h1 { font-size: clamp(1.9rem, 5vw, 2.8rem); line-height: 1.05; font-weight: 600; letter-spacing: -.035em; }
+  #boot progress { width: 100%; height: 10px; appearance: none; border: 0; border-radius: 5px; overflow: hidden; background: var(--line); }
+  #boot progress::-webkit-progress-bar { background: var(--line); }
+  #boot progress::-webkit-progress-value { background: var(--blue-fill); }
+  #boot progress::-moz-progress-bar { background: var(--blue-fill); }
+  #boot p { color: var(--ink-2); }
+  @media (max-width: 40rem) { .top .note { display: none; } }
+</style>
+<script>
+  const base = import.meta.env.BASE_URL
+  const boot = document.querySelector<HTMLElement>("#boot")!
+  const bar = boot.querySelector("progress")!
+  const step = boot.querySelector("#step")!
+  const frame = document.querySelector("iframe")!
+  const worker = new Worker(`${base}live/worker.js`)
+  const waiting = new Map<number, (answer: any) => void>()
+  let last = 0
+
+  // What the workbench calls instead of the network.
+  const request = (r: { method: string; url: string; headers: string[][]; body: ArrayBuffer }) =>
+    new Promise<any>(done => { waiting.set(++last, done); worker.postMessage({ id: last, ...r }) })
+  Object.assign(window, { argusRequest: request })
+
+  const json = async (method: string, url: string, body?: unknown) => {
+    const a = await request({ method, url, headers: [["content-type", "application/json"]], body: new TextEncoder().encode(body ? JSON.stringify(body) : "").buffer as ArrayBuffer })
+    const out = JSON.parse(new TextDecoder().decode(a.body))
+    if (a.status >= 300) throw new Error(out.detail || `status ${a.status}`)
+    return out
+  }
+
+  // Fills a namespace with the sample and opens the workbench there, on the screen the address asks for.
+  async function open() {
+    step.textContent = "Reading 33 calls, tickets and notes"
+    bar.removeAttribute("value")
+    await json("POST", "/ui/samples", { id: "saas-calls" })
+    let sample
+    do {
+      await new Promise(r => setTimeout(r, 250))
+      sample = (await json("GET", "/ui/samples")).samples[0]
+      if (sample.error) throw new Error(sample.error)
+    } while (sample.state !== "ready")
+    document.cookie = `argus_ns=${encodeURIComponent(sample.namespace)}; path=/; SameSite=Lax`
+    sessionStorage.removeItem("argus.time")
+    sessionStorage.removeItem("argus.ask")
+    const screen = (new URLSearchParams(location.search).get("open") || "ask").replace(/[^a-z]/g, "")
+    frame.src = `${base}live/app/index.html#/${screen}`
+    frame.hidden = false
+    boot.hidden = true
+  }
+
+  const failed = (why: string) => {
+    boot.querySelector("h1")!.textContent = "Argus did not start"
+    bar.hidden = true
+    step.textContent = `${why}. Reload the page to try again. It needs a current browser and about 500 MB of free memory.`
+  }
+
+  worker.onmessage = ({ data }) => {
+    if (data.id) { waiting.get(data.id)!(data); waiting.delete(data.id) }
+    else if (data.got) bar.value = data.got / Number(boot.dataset.bytes) * 100
+    else if (data.ready) open().catch(e => failed(e.message))
+    else if (data.failed) failed(data.failed)
+  }
+  worker.onerror = e => failed(e.message || "The program stopped")
+  worker.postMessage({ start: "argus.wasm.gz" })
+</script>

@@ -1,0 +1,40 @@
+{
+  "groups": [
+    {
+      "label": "Start here",
+      "pages": [
+        {"file": "how-it-works.md", "live": "graph"},
+        {"file": "samples.md", "live": "ask"},
+        {"file": "usage.md", "label": "Install and use"},
+        {"file": "quality.md", "label": "How good it is", "live": "quality"}
+      ]
+    },
+    {
+      "label": "What you can do",
+      "pages": [
+        {"file": "ask-and-search.md", "live": "ask"},
+        {"file": "time.md", "label": "Look back in time", "live": "timeline"},
+        {"file": "review.md", "label": "Review and correct", "live": "review"},
+        {"file": "workbench.md", "live": "overview"},
+        {"file": "automations.md", "live": "automations"},
+        {"file": "answer-tests.md", "live": "tests"},
+        {"file": "reasoner.md", "live": "reasoner"},
+        {"file": "cloning.md", "live": "overview"},
+        {"file": "without-a-model.md"}
+      ]
+    },
+    {
+      "label": "Build on it",
+      "pages": [
+        {"file": "architecture.md"},
+        {"file": "configuration.md"},
+        {"file": "llm-gateway.md"},
+        {"file": "swapping-parts.md"},
+        {"file": "algorithms.md"},
+        {"file": "layers.md"},
+        {"file": "ontology-versions.md"},
+        {"file": "datadog-on-pull-requests.md"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+---
+// What a wrong address shows.
+import Shell from "../components/Shell.astro"
+const base = import.meta.env.BASE_URL
+---
+<Shell title="Page not found, Argus" description="This page does not exist.">
+  <div class="wrap hero"><h1>There is no page here.</h1><p class="lead">Look through <a href={`${base}docs/`}>all guides</a>, or go back <a href={base}>to the start</a>.</p></div>
+</Shell>

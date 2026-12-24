@@ -1,0 +1,53 @@
+---
+// The page around everything that is not a guide: the head, the header with its links, the footer.
+import "../styles/tokens.css"
+import "../styles/shell.css"
+import "../styles/parts.css"
+interface Props { title: string; description: string; bare?: boolean }
+const { title, description, bare } = Astro.props
+const base = import.meta.env.BASE_URL
+---
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={new URL(`${base}preview.png`, Astro.site)} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
+    <link rel="icon" href={`${base}favicon.svg`} />
+    <script is:inline>
+      // The same choice of light or dark as the guides, before anything is drawn.
+      const chosen = localStorage.getItem("starlight-theme")
+      const dark = chosen ? chosen === "dark" : matchMedia("(prefers-color-scheme: dark)").matches
+      document.documentElement.dataset.theme = dark ? "dark" : "light"
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the content</a>
+    <header class="top">
+      <a class="name" href={base}><svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"></circle><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"></path></svg>Argus</a>
+      <nav aria-label="Site">
+        <a href={`${base}docs/`}>Guides</a>
+        {!bare && <a href={`${base}live/`}>Live demo</a>}
+        <a href="https://github.com/gstamatakis95/argus-core">GitHub</a>
+      </nav>
+      <slot name="top" />
+    </header>
+    <main id="main"><slot /></main>
+    {!bare && (
+      <footer>
+        <p>Argus is open source under Apache 2.0. The companies and people in the examples are invented.</p>
+        <nav aria-label="More">
+          <a href={`${base}docs/`}>All guides</a>
+          <a href="https://github.com/gstamatakis95/argus-core">argus-core</a>
+          <a href="https://github.com/gstamatakis95/argus-platform">argus-platform</a>
+        </nav>
+      </footer>
+    )}
+  </body>
+</html>
