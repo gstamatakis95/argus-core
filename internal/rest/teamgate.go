@@ -64,6 +64,9 @@ func requiredRole(path string, raw []byte) string {
 		}
 		return "viewer"
 	}
+	if strings.HasPrefix(path, changesPath) {
+		return "viewer"
+	}
 	if strings.HasPrefix(path, tagsPath) {
 		return tagsRole(path, raw)
 	}

@@ -3,8 +3,10 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/gstamatakis95/argus-core/internal/ask"
 	"github.com/gstamatakis95/argus-core/internal/kit/tool"
@@ -12,13 +14,32 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/review"
 )
 
-// Tool runs one agent tool in the context's scope. No model is called.
+// Tool runs one agent tool in the context's scope. Arguments that do not fit are answered with what to pass instead,
+// and a name in the place of an id is understood. No model is called.
 func (d *Domains) Tool(ctx context.Context, name string, args []byte) (any, error) {
 	b, err := d.Search.For(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out, err := (&ask.Asker{B: b}).Call(ctx, name, args, nil)
+	a := &ask.Asker{B: b}
+	all := d.Tools()
+	if i := slices.IndexFunc(all, func(t tool.Tool) bool { return t.Name == name }); i >= 0 {
+		if why := all[i].Check(args); why != "" {
+			return map[string]any{"error": why}, nil
+		}
+		if in, ok := asksForNews(args); ok && name == newsTool {
+			return d.news(ctx, in)
+		}
+		meant, why, err := a.Mean(ctx, args)
+		if err != nil {
+			return nil, err
+		}
+		if why != "" {
+			return map[string]any{"error": why}, nil
+		}
+		args = meant
+	}
+	out, err := a.Call(ctx, name, args, nil)
 	if errors.Is(err, tool.ErrNoTool) {
 		return tool.CallIn(ctx, d.toolsets(), name, args)
 	}
@@ -52,4 +73,18 @@ func (a agentTools) Tools() []tool.Tool {
 // Call runs a tool.
 func (a agentTools) Call(ctx context.Context, name string, args []byte) (any, error) {
 	return a.d.Tool(ctx, name, args)
+}
+
+// Unnamed says which argument with an id holds none, and what was probably meant. A name in the place of an id is
+// answered with the id.
+func (d *Domains) Unnamed(ctx context.Context, args []byte) (string, error) {
+	b, err := d.Search.For(ctx)
+	if err != nil {
+		return "", err
+	}
+	meant, why, err := (&ask.Asker{B: b}).Mean(ctx, args)
+	if err != nil || why != "" || bytes.Equal(meant, args) {
+		return why, err
+	}
+	return "Ids are needed here, not names. With ids the arguments are " + string(meant) + ".", nil
 }

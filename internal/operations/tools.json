@@ -39,6 +39,11 @@
      "type": "string",
      "description": "The namespace to work in. The one you are connected to when left out."
     },
+    "detail": {
+     "type": "string",
+     "enum": ["short", "full"],
+     "description": "Answers are short: empty fields and scores are left out and long lists are cut. full shows all."
+    },
     "from": {
      "type": "integer",
      "description": "Read on from here: next_from of the part before."
@@ -49,7 +54,7 @@
  },
  {
   "name": "change_operation",
-  "description": "Run an operation that changes something, at once and under your name. It needs the same right a person needs for it. Some cannot be undone, and their description says so. Look up the name and arguments with find_operations first. When you only think that a fact is wrong or missing, use suggest_fact or report_wrong_answer instead, so that a person decides.",
+  "description": "Run an operation that changes something, at once and under your name. It needs the same right a person needs for it. The answer says how to undo it. Look up the name and arguments with find_operations first. When you only think that a fact is wrong or missing, use suggest_fact or report_wrong_answer instead, so that a person decides.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -64,6 +69,10 @@
     "namespace": {
      "type": "string",
      "description": "The namespace to work in. The one you are connected to when left out."
+    },
+    "preview": {
+     "type": "boolean",
+     "description": "Only show what it would change. Nothing is changed. Do this first when a change is large or you are not sure."
     },
     "agent": {
      "type": "string",

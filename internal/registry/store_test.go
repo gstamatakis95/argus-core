@@ -288,7 +288,7 @@ func TestChangeOpsSayWhatHappened(t *testing.T) {
 		got = append(got, store.Str(r, "status")+" "+str(store.Map(r, "op"), "effective")+" "+store.Str(r, "note"))
 	}
 	want := []string{"accepted 2031-05-01 ", "accepted  ", "skipped  duplicate: id d1 exists",
-		"skipped 2031-01-01 missing: unknown any 'nope'"}
+		"skipped 2031-01-01 missing: unknown class or property 'nope'"}
 	check(t, reflect.DeepEqual(got, want), "rows", got)
 }
 

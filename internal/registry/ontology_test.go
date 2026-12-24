@@ -86,7 +86,8 @@ func TestInvalidOpsAreRefused(t *testing.T) {
 			t.Errorf("%v: %v", op, err)
 		}
 	}
-	if _, err := o.Apply(Op{"op": "add_class", "label": "x"}, "agent"); err == nil || err.Error() != "'id'" {
+	_, err := o.Apply(Op{"op": "add_class", "label": "x"}, "agent")
+	if err == nil || err.Error() != `incomplete: add_class needs "id"` {
 		t.Errorf("missing id: %v", err)
 	}
 }

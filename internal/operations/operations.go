@@ -72,6 +72,10 @@ func Core() *operations.Catalogue {
 type Set struct {
 	areas []*operations.Area
 	by    map[string]*operations.Operation
+	// Changes tries changes and keeps what is needed to undo them. Without it no change can be tried first.
+	Changes Changes
+	// Names says which argument of a refused operation names nothing, and what was probably meant.
+	Names Names
 	// Serve answers the operations that have no handler of their own.
 	Serve http.Handler
 }
@@ -107,12 +111,21 @@ type in struct {
 	Namespace string          `json:"namespace"`
 	Agent     string          `json:"agent"`
 	From      int             `json:"from"`
+	Preview   bool            `json:"preview"`
+	Detail    string          `json:"detail"`
 }
 
 // Call runs one of the three tools.
 func (s *Set) Call(ctx context.Context, name string, raw []byte) (any, error) {
 	if name != findTool && name != readTool && name != changeTool {
 		return nil, tool.Unknown(name)
+	}
+	for _, t := range s.Tools() {
+		if t.Name == name {
+			if why := t.Check(raw); why != "" {
+				return failed(why), nil
+			}
+		}
 	}
 	var a in
 	if len(raw) > 0 {
@@ -126,7 +139,7 @@ func (s *Set) Call(ctx context.Context, name string, raw []byte) (any, error) {
 	o := s.by[a.Operation]
 	switch {
 	case o == nil:
-		return failed("there is no operation " + a.Operation + ", look it up with " + findTool), nil
+		return failed(s.unknown(a.Operation)), nil
 	case o.Reads && name == changeTool:
 		return failed(o.Name + " only reads, run it with " + readTool), nil
 	case !o.Reads && name == readTool:
@@ -159,7 +172,11 @@ func (s *Set) run(ctx context.Context, o *operations.Operation, a in) (any, erro
 	}
 	r, err := o.Request(bare{ctx}, a.Arguments, by)
 	if errors.Is(err, operations.ErrArguments) {
-		return failed(err.Error() + ". " + findTool + ` with names ["` + o.Name + `"] says what it takes`), nil
+		why := strings.TrimSpace(err.Error())
+		if !strings.HasSuffix(why, "?") {
+			why += "."
+		}
+		return map[string]any{"error": why + " Its arguments are in takes.", "takes": o.Input}, nil
 	}
 	if err != nil {
 		return nil, err
@@ -171,8 +188,37 @@ func (s *Set) run(ctx context.Context, o *operations.Operation, a in) (any, erro
 		h = s.Serve
 	}
 	w := &answer{head: http.Header{}, code: http.StatusOK}
-	h.ServeHTTP(w, r)
-	return w.shown(max(a.From, 0)), ctx.Err()
+	do := func(ctx context.Context) { h.ServeHTTP(w, r.WithContext(ctx)) }
+	if o.Reads {
+		do(r.Context())
+		if a.From == 0 && a.Detail != tool.Full {
+			if out := w.short(a.Arguments); out != nil {
+				return out, ctx.Err()
+			}
+		}
+		out := w.shown(max(a.From, 0))
+		s.hint(ctx, sc, a.Arguments, out)
+		return out, ctx.Err()
+	}
+	out, err := s.change(r.Context(), change{o: o, scope: sc, by: by, preview: a.Preview, do: do, w: w})
+	s.hint(ctx, sc, a.Arguments, out)
+	return out, errors.Join(err, ctx.Err())
+}
+
+// Names looks at the arguments of an operation in a scope and says which id is none, empty when all are.
+type Names func(ctx context.Context, sc scope.Scope, args []byte) string
+
+// hint adds what was probably meant to the answer of an operation that did not find what it was given. A caller who may
+// not run the operation gets no hint, since it would tell what there is.
+func (s *Set) hint(ctx context.Context, sc scope.Scope, args []byte, out map[string]any) {
+	code, _ := out["status"].(int)
+	if s.Names == nil || !slices.Contains([]int{http.StatusBadRequest, http.StatusNotFound,
+		http.StatusUnprocessableEntity}, code) {
+		return
+	}
+	if h := s.Names(ctx, sc, args); h != "" {
+		out["hint"] = h
+	}
 }
 
 // Caller is who sent a request to the tools: the headers it came with, before anything looked at them, and the name
@@ -189,6 +235,11 @@ type callerKey struct{}
 func callerOf(ctx context.Context) caller {
 	c, _ := ctx.Value(callerKey{}).(caller)
 	return c
+}
+
+// CallerName is the name the caller of the tools signed in with, empty when it did not.
+func CallerName(ctx context.Context) string {
+	return callerOf(ctx).name
 }
 
 // actorHeader names who a request acts for.
@@ -300,6 +351,38 @@ func (w *answer) shown(from int) map[string]any {
 	if end < len(b) {
 		out["next_from"] = end
 		out["note"] = "This is a part of the answer. Ask for less, or read on with from."
+	}
+	return out
+}
+
+// shortest is the size of an answer that is not worth shortening.
+const shortest = 1500
+
+// short is a JSON answer cut to what an agent needs, nil when there is nothing to cut or it is too long even so.
+func (w *answer) short(args []byte) map[string]any {
+	b := w.body.Bytes()
+	if w.code >= http.StatusMultipleChoices || len(b) < shortest || !json.Valid(b) {
+		return nil
+	}
+	var asked struct {
+		Limit int `json:"limit"`
+	}
+	_ = json.Unmarshal(args, &asked)
+	v, cuts, err := tool.Short(json.RawMessage(b), asked.Limit)
+	if err != nil {
+		return nil
+	}
+	if s, err := json.Marshal(v); err != nil || len(s) > maxAnswer {
+		return nil
+	}
+	return shortened(map[string]any{"status": w.code, "result": v}, cuts)
+}
+
+// shortened notes in an answer what was cut from it.
+func shortened(out map[string]any, cuts []string) map[string]any {
+	if len(cuts) > 0 {
+		out["cut"] = cuts
+		out["note"] = `Narrow the question, give a limit, or ask again with detail "full".`
 	}
 	return out
 }

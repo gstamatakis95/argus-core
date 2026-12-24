@@ -66,6 +66,7 @@ func (g *API) routes() {
 	g.sourceRoutes()
 	g.knowledgeRoutes()
 	g.suggestionRoutes()
+	g.agentChangeRoutes()
 	g.workbenchRoutes()
 	g.teamRoutes()
 	g.teamWorkRoutes()
@@ -105,6 +106,9 @@ func (g *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r = gt.r
 	if gt.member != "" {
 		ctx = context.WithValue(ctx, memberKey{}, gt.member)
+	}
+	if gt.role != "" {
+		ctx = context.WithValue(ctx, roleKey{}, gt.role)
 	}
 	if g.Token != "" && r.Header.Get("Authorization") != "Bearer "+g.Token && strings.HasPrefix(r.URL.Path, "/ui") {
 		writeJSON(w, http.StatusUnauthorized, detail("missing or wrong bearer token"))
@@ -364,6 +368,9 @@ func (c *call) actor() string {
 
 // memberKey is the context key of the name of the team member who acts.
 type memberKey struct{}
+
+// roleKey is the context key of the role of the caller, which is there when it counts.
+type roleKey struct{}
 
 // member is the name of the team member who acts, empty when the caller is not on the team.
 func (c *call) member() string {
