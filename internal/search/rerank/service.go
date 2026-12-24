@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 	port "github.com/gstamatakis95/argus-core/ports/rerank"
 )
@@ -49,15 +48,6 @@ func NewHTTP(url, model, token string) *HTTP {
 			}
 			return map[string]string{"Authorization": "Bearer " + token}, nil
 		}}}
-}
-
-// FromEnv is the service of ARGUS_RERANK_URL, ARGUS_RERANK_MODEL and ARGUS_RERANK_TOKEN, nil when no URL is set.
-func FromEnv() port.Reranker {
-	url := config.Get("RERANK_URL", "")
-	if url == "" {
-		return nil
-	}
-	return NewHTTP(url, config.Get("RERANK_MODEL", ""), config.Get("RERANK_TOKEN", ""))
 }
 
 // Info names it.

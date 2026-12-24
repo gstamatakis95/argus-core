@@ -37,10 +37,6 @@ dl.guides { margin: 1rem 0 0; }
 dl.guides dt { margin-top: 1rem; font-weight: 600; font-size: 1.1rem; }
 dl.guides dd { margin: .15rem 0 0; color: var(--ink-2); }
 
-.sl-markdown-content table.settings td:first-child { min-width: 15rem; }
-.find-setting { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .8rem; margin: 1.2rem 0; }
-.find-setting input { flex: 1 1 16rem; font: inherit; padding: .5rem .7rem; color: var(--ink); background: var(--sheet); border: 1px solid var(--ink-2); border-radius: 5px; }
-.find-setting output { color: var(--ink-2); font-size: .94rem; }
 
 @media (min-width: 72rem) and (max-width: 86rem) {
   .right-sidebar-container { display: none !important; }

@@ -42,7 +42,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="body" x="756" y="197">50</text>
 <rect class="box plain" x="30" y="220" width="900" height="46" rx="8"/>
 <text class="strong" x="46" y="249">Deployment</text>
-<text class="body" x="190" y="249">ARGUS_ variables</text>
+<text class="body" x="190" y="249">argus.yaml</text>
 <text class="small" x="566" y="249">not set</text>
 <text class="small" x="756" y="249">not set</text>
 <rect class="box plain" x="30" y="272" width="900" height="46" rx="8"/>

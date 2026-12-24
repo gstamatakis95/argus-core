@@ -2,7 +2,7 @@
 // started by a person's correction, paused, brought back from an older version and deleted. A web hook is connected and
 // called.
 //
-//   ARGUS_SECRETS_KEY=$(openssl rand -base64 32) ARGUS_RULES_PRIVATE_HOSTS=true argus demo --addr 127.0.0.1:8769 &
+//   ARGUS_SECRETS_KEY=$(openssl rand -base64 32) argus demo --set automations.private_hosts=true --addr 127.0.0.1:8769 &
 //   node tests/ui/automations.js http://127.0.0.1:8769 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright, and a fresh demo database (the test changes a fact).

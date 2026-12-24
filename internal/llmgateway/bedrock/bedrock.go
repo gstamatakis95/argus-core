@@ -18,7 +18,6 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/adapter"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
@@ -35,30 +34,6 @@ type Config struct {
 	EmbedModel  string
 	EmbedDim    int
 	Prices      adapter.Prices
-}
-
-// ConfigFromEnv reads ARGUS_BEDROCK_REGION (else ARGUS_LLM_REGION when ARGUS_LLM_PROVIDER is bedrock),
-// ARGUS_BEDROCK_ENDPOINT, ARGUS_BEDROCK_MODELS, ARGUS_BEDROCK_MODEL_PREFIX, ARGUS_BEDROCK_EMBED_MODEL,
-// ARGUS_BEDROCK_EMBED_DIM and ARGUS_PRICES.
-func ConfigFromEnv() Config {
-	region := config.Get("BEDROCK_REGION", "")
-	if region == "" && config.Get("LLM_PROVIDER", "") == name {
-		region = config.Get("LLM_REGION", "")
-	}
-	return Config{
-		Region:      region,
-		Endpoint:    config.Get("BEDROCK_ENDPOINT", ""),
-		Models:      adapter.ParseModelMap(config.Get("BEDROCK_MODELS", "")),
-		ModelPrefix: config.Get("BEDROCK_MODEL_PREFIX", "global.anthropic."),
-		EmbedModel:  config.Get("BEDROCK_EMBED_MODEL", "amazon.titan-embed-text-v2:0"),
-		EmbedDim:    config.Int("BEDROCK_EMBED_DIM", 1024),
-		Prices:      adapter.PricesFromEnv(adapter.ClaudePrices),
-	}
-}
-
-// Configured tells whether a region is set, so the provider is worth registering.
-func (c Config) Configured() bool {
-	return c.Region != ""
 }
 
 // Client is the part of the Bedrock runtime client the adapter uses.
@@ -100,6 +75,9 @@ func New(ctx context.Context, cfg Config, opts ...func(*awsconfig.LoadOptions) e
 func WithClient(cfg Config, c Client) *Provider {
 	if cfg.EmbedModel == "" {
 		cfg.EmbedModel = "amazon.titan-embed-text-v2:0"
+	}
+	if cfg.ModelPrefix == "" {
+		cfg.ModelPrefix = "global.anthropic."
 	}
 	if cfg.Prices == nil {
 		cfg.Prices = adapter.ClaudePrices

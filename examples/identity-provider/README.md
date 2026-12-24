@@ -31,7 +31,7 @@ Or as a plug-in, next to an Argus that you do not build yourself:
 
 ```sh
 PROXY_SECRET=s3 go run ./examples/identity-provider -plugin -addr 127.0.0.1:9100
-argus serve --sign-in http://127.0.0.1:9100 --owner ann@example.org
+argus serve --set 'sign_in.plugins=[http://127.0.0.1:9100]' --set 'sign_in.owners=[ann@example.org]'
 ```
 
 [The guide](../../docs/identity-providers.md) has the rest: a button to sign in, the test suite, invites and teams that follow a group.

@@ -58,7 +58,7 @@ func groups(h http.Header) []string {
 // main runs what the flags ask for until it is told to stop.
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8080", "address to serve on")
-	plugin := flag.Bool("plugin", false, "serve only the provider, for another argus serve --sign-in")
+	plugin := flag.Bool("plugin", false, "serve only the provider, for the sign_in.plugins of another argus")
 	owner := flag.String("owner", "", "e-mail address of the first owner")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -80,7 +80,8 @@ func run(ctx context.Context, addr, owner string, plugin bool) error {
 		return servePlugin(ctx, addr, p)
 	}
 	s, err := server.Open(ctx, server.Options{DatabaseURL: cmp.Or(os.Getenv("ARGUS_DATABASE_URL"), "memory://"),
-		Providers: []identity.Provider{p}, Owners: []string{owner}})
+		Providers: []identity.Provider{p},
+		Config:    server.Config{SignIn: server.SignIn{Owners: []string{owner}}}})
 	if err != nil {
 		return err
 	}

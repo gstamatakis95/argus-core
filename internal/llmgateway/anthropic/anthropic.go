@@ -10,14 +10,12 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
-	"os"
 	"strings"
 
 	"google.golang.org/protobuf/types/known/structpb"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/adapter"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
@@ -42,31 +40,6 @@ type Config struct {
 	Prices    adapter.Prices
 	Fallbacks bool
 	Client    *http.Client
-}
-
-// ConfigFromEnv reads the settings: ARGUS_ANTHROPIC_API_KEY (else ANTHROPIC_API_KEY), ARGUS_ANTHROPIC_AUTH_TOKEN
-// (else ANTHROPIC_AUTH_TOKEN), ARGUS_ANTHROPIC_BASE_URL (else ARGUS_LLM_BASE_URL, else ANTHROPIC_BASE_URL),
-// ARGUS_ANTHROPIC_VERSION, ARGUS_ANTHROPIC_MODELS, ARGUS_ANTHROPIC_FALLBACKS and ARGUS_PRICES. ANTHROPIC_BASE_URL is
-// often set on a machine for other tools, so without a credential it does not count.
-func ConfigFromEnv() Config {
-	c := Config{
-		BaseURL:   config.Get("ANTHROPIC_BASE_URL", config.Get("LLM_BASE_URL", "")),
-		APIKey:    adapter.Secret("ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"),
-		AuthToken: adapter.Secret("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN"),
-		Version:   config.Get("ANTHROPIC_VERSION", "2023-06-01"),
-		Models:    adapter.ParseModelMap(config.Get("ANTHROPIC_MODELS", "")),
-		Prices:    adapter.PricesFromEnv(adapter.ClaudePrices),
-		Fallbacks: config.Bool("ANTHROPIC_FALLBACKS", true),
-	}
-	if c.BaseURL == "" && (c.APIKey != "" || c.AuthToken != "") {
-		c.BaseURL = os.Getenv("ANTHROPIC_BASE_URL")
-	}
-	return c
-}
-
-// Configured tells whether the settings name a credential or an endpoint, so the provider is worth registering.
-func (c Config) Configured() bool {
-	return c.APIKey != "" || c.AuthToken != "" || c.BaseURL != ""
 }
 
 // Provider calls the Messages API.

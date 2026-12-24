@@ -57,14 +57,14 @@ For a guided tour, press **Explore a sample** under the namespace menu. It opens
 
 Then drag your own files onto the window: calls, PDF, Word, slides, Markdown, HTML.
 
-To extract with Claude, set `ARGUS_BACKEND=llm` and `ANTHROPIC_API_KEY`. Amazon Bedrock, any server that speaks the OpenAI API, and your own provider as a plug-in also work. Spend is capped by `ARGUS_BUDGET_USD`. See [the LLM Gateway](docs/llm-gateway.md).
+To extract with Claude, set `ANTHROPIC_API_KEY` and add `--set settings.extraction.backend=model`. Amazon Bedrock, any server that speaks the OpenAI API, and your own provider as a plug-in also work. Spend is capped by `models.budget_usd`. See [the LLM Gateway](docs/llm-gateway.md).
 
 ## How good is it
 
-On our own test sets every hard quality gate passes. On public benchmarks Argus is ahead of the best comparable published result on three of six comparisons and behind on three. No real customer data has been measured yet. See [quality](docs/quality.md).
+On our own test sets every hard quality gate passes. On public benchmarks Argus is ahead of the best comparable published result on two of six comparisons and behind on four. No real customer data has been measured yet. See [quality](docs/quality.md).
 
 <picture><source media="(max-width: 1199px)" srcset="docs/diagrams/published-phone.svg">
-<img src="docs/diagrams/published.svg" alt="Argus is ahead on three of six comparisons and behind on three."></picture>
+<img src="docs/diagrams/published.svg" alt="Argus is ahead on two of six comparisons and behind on four."></picture>
 
 ## Use it as a library
 

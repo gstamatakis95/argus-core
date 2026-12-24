@@ -13,11 +13,15 @@ import (
 
 // accessInit prints a new access token for the owner of the default workspace, who gets a name the first time.
 func accessInit(ctx context.Context, args []string, out io.Writer) error {
-	verb, name, _ := strings.Cut(strings.Join(args, " "), " ")
-	if verb != "init" {
-		return errors.New("usage: argus access init [name]")
+	s, err := parse("access", args, nil)
+	if err != nil {
+		return err
 	}
-	d, err := openDomains(ctx)
+	verb, name, _ := strings.Cut(strings.Join(s.words, " "), " ")
+	if verb != "init" {
+		return errors.New("usage: argus access [flags] init [name]")
+	}
+	d, err := s.open(ctx)
 	if err != nil {
 		return err
 	}

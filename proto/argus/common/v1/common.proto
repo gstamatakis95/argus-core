@@ -76,7 +76,7 @@ message PageResponse {
 }
 
 // ModelSpec picks the model for a call and how it runs. Every field is optional: what is empty falls back to the
-// step's route (ARGUS_LLM_ROUTES, then the tenant's settings). model is a model id or an alias the router knows
+// step's route (models.routes of argus.yaml, then the tenant's settings). model is a model id or an alias the router knows
 // (fast, strong, judge). Effort is low, medium, high or max for models that have it.
 message ModelSpec {
   string provider = 1;

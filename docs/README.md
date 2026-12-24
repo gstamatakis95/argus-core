@@ -21,7 +21,7 @@ Short guides to how Argus works. Read them in order, or open the one you need. A
 | [Exploring a sample](samples.md) | A year of invented customer calls to look around in, with a tour |
 | [People and access](people-and-access.md) | People, agents, teams and roles, and what each may do |
 | [Cloning a namespace](cloning.md) | Copy everything under a new name, as it is now or as it was |
-| [Configuration](configuration.md) | Every `ARGUS_` setting |
+| [Configuration](configuration.md) | Every setting, in one file |
 
 | Change it | |
 | --- | --- |

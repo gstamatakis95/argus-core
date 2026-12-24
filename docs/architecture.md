@@ -54,7 +54,7 @@ Everything can be switched off or tuned: whether models run, which model does wh
 
 - **For one request**, send the `Argus-Settings` header or the `settings` field. Whoever may make the request may choose how a search runs, a smaller file size, or to do without models. Anything else, such as models, budgets and the review mode, needs the right to manage settings (`settings.manage`, or a steward of the team).
 - **For a namespace**, use `SettingsService`. Each save is a new version with its author.
-- **For the deployment**, use the `ARGUS_` variables in [configuration](configuration.md).
+- **For the deployment**, use `settings` in [argus.yaml](configuration.md#the-file).
 
 `llm.off` turns every model step off, and each part then uses its rules. The contract is [proto/argus/settings/v1](../proto/argus/settings/v1).
 

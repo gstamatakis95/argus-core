@@ -6,15 +6,20 @@ import (
 	"context"
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 )
 
 // TestLearnFromTwice queues the reading of one document twice.
 func TestLearnFromTwice(t *testing.T) {
-	t.Setenv("ARGUS_READ_NEW", "all")
+	all := config.Settings{Settings: &settingsv1.Settings{Extraction: &settingsv1.Extraction{
+		ReadNew: proto.String("all")}}}
 	ctx := scope.With(context.Background(), scope.Default)
-	d, err := Open(ctx, Options{URL: dbtest.Database(t)})
+	d, err := Open(ctx, Options{URL: dbtest.Database(t), Config: config.Config{Settings: all}})
 	if err != nil {
 		t.Fatal(err)
 	}

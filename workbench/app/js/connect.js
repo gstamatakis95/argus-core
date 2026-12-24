@@ -34,7 +34,7 @@ http_headers = { ${token && `"Authorization" = "Bearer ${token}", `}"X-Argus-Nam
 ${token && `Authorization: Bearer ${token}
 `}X-Argus-Namespace: ${space}` },
   local: { label: "Without a server", where: html`For Claude Code on the machine that has the database. It starts Argus by itself, and needs the program <code>argus</code> and your <code>ARGUS_DATABASE_URL</code>.`,
-    lines: (token, space) => `claude mcp add argus -e ARGUS_DATABASE_URL="$ARGUS_DATABASE_URL" -e ARGUS_NAMESPACE=${space} -- argus mcp` },
+    lines: (token, space) => `claude mcp add argus -e ARGUS_DATABASE_URL="$ARGUS_DATABASE_URL" -- argus mcp --namespace ${space}` },
 }
 
 // What an agent may do, the safe choice second and chosen.

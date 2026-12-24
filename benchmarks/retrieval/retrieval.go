@@ -157,7 +157,7 @@ func openLibrary(ctx context.Context, pe *pipeline.Env, domain string) (*library
 		return nil, err
 	}
 	gw := llmgateway.New(nil)
-	gw.Register(hash.FromEnv())
+	gw.Register(hash.New(0))
 	l.search, err = search.New(search.Options{Knowledge: w.K, Registry: fixedOntology{w}, Docs: w.Library, Embed: gw}).
 		For(w.Ctx)
 	return l, err

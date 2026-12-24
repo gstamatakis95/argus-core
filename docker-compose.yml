@@ -1,7 +1,7 @@
 # Argus core on one machine: Postgres, and the workbench with its API on http://localhost:8080 (no auth).
 #
 #   docker compose up -d               # with the sample calls and pages loaded, the first time
-#   ARGUS_START=serve docker compose up -d    # empty
+#   docker compose run --service-ports argus serve    # empty
 #   docker compose up -d postgres      # the database alone, for `go run ./cmd/argus demo` and the tests
 #
 # The production stack (Postgres, OpenSearch, S3, the platform app, the edge Worker) runs on local Kubernetes: `make up`
@@ -36,16 +36,15 @@ services:
 
   argus:
     build: .
-    command: ["${ARGUS_START:-demo}"]
+    # To read with Claude: command: [demo, --set, settings.extraction.backend=model], and ANTHROPIC_API_KEY set.
+    # docs/configuration.md has every setting and the other providers.
+    command: [demo]
     depends_on:
       postgres: {condition: service_healthy}
     ports: ["127.0.0.1:8080:8080"]
     volumes: [files:/data]
     environment:
       ARGUS_DATABASE_URL: postgres://argus:argus@postgres:5432/argus?sslmode=disable
-      ARGUS_BACKEND: ${ARGUS_BACKEND:-heuristic}
-      ARGUS_BUDGET_USD: ${ARGUS_BUDGET_USD:-10}
-      # Used only with ARGUS_BACKEND=llm. docs/configuration.md lists the other providers.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
 
 volumes:

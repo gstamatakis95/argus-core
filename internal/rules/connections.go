@@ -170,7 +170,7 @@ func (r *Rules) find(ctx context.Context, name string) (Connection, bool, error)
 
 // Offer asks an MCP server for its tools before it is connected. A nil secret uses the one that is kept for the name.
 func (r *Rules) Offer(ctx context.Context, in ConnectionIn) ([]action.RemoteTool, error) {
-	if err := outbound.CheckURL(in.URL, private()); err != nil {
+	if err := outbound.CheckURL(in.URL, r.o.PrivateHosts); err != nil {
 		return nil, refuse(ErrInvalid, "%s", err.Error())
 	}
 	token := ""
@@ -257,7 +257,7 @@ func (r *Rules) checkConnection(ctx context.Context, in ConnectionIn, had Connec
 	case in.Kind != action.Webhook && in.Kind != action.MCP:
 		return refuse(ErrInvalid, "the kind is slack, webhook or mcp")
 	}
-	if err := outbound.CheckURL(in.URL, private()); err != nil {
+	if err := outbound.CheckURL(in.URL, r.o.PrivateHosts); err != nil {
 		return refuse(ErrInvalid, "%s", err.Error())
 	}
 	return nil

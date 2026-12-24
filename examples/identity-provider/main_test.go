@@ -36,7 +36,8 @@ func TestProxy(t *testing.T) {
 // may review one namespace.
 func TestPeopleGetIn(t *testing.T) {
 	s, err := server.Open(t.Context(), server.Options{DatabaseURL: "memory://",
-		Providers: []identity.Provider{proxy{secret: "s3"}}, Owners: []string{"ann@example.org"}})
+		Providers: []identity.Provider{proxy{secret: "s3"}},
+		Config:    server.Config{SignIn: server.SignIn{Owners: []string{"ann@example.org"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}

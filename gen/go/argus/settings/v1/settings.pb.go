@@ -1,6 +1,6 @@
 // Settings per namespace. Every feature that has a choice (whether models are used at all, which model each step
 // uses, how entities are resolved, how search ranks) is one field here. Settings are resolved in layers, each set
-// field overriding the one below: built-in defaults, the deployment's ARGUS_* settings, the tenant's settings, the
+// field overriding the one below: built-in defaults, the deployment's settings (argus.yaml), the tenant's settings, the
 // namespace's stored settings, and finally the request's own overrides (the Argus-Settings header, or the
 // "settings" field of a REST body). Unset fields never override. Effective returns the result with the layer each
 // field came from, so a person can see why a namespace behaves as it does.

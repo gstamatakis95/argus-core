@@ -3,8 +3,8 @@
 // entity summaries, neighbourhoods and paths, and the derived-data side of deleting a source.
 //
 // The passes run after population, in order (resolution, contradiction, summaries), and each can run on its own at
-// any time. None calls a model unless switched to model mode (ARGUS_RESOLUTION auto|suggest|off,
-// ARGUS_CONTRADICTION rules|model|off, ARGUS_SUMMARIES template|model|off). A model call takes the request's Models
+// any time. None calls a model unless switched to model mode (settings knowledge.resolution auto|suggest|off,
+// contradiction rules|model|off, summaries template|model|off). A model call takes the request's Models
 // and resolves them with llmgateway.Resolve.
 package knowledge
 

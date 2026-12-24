@@ -68,6 +68,6 @@ const besideFile = 4 << 20
 // A namespace that takes larger ones gets them through Upload, in chunks.
 func maxDocument() int {
 	st := kset.Defaults()
-	kset.Merge(st, kset.Deployment(), kset.LayerDeployment, nil)
+	kset.Merge(st, kset.Current().Deployment, kset.LayerDeployment, nil)
 	return max(rpc.MaxMessage, besideFile+2*int(st.GetUploads().GetMaxMb())<<20)
 }

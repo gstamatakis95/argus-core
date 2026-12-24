@@ -102,16 +102,20 @@ func (q queue) Enqueue(ctx context.Context, s scope.Scope, j jobs.Job) (int64, e
 	return id, err
 }
 
-// newBench opens the service.
-func newBench(t *testing.T) (*bench, *[]time.Time) {
+// newBench opens the service, with its options changed.
+func newBench(t *testing.T, change ...func(*rules.Options)) (*bench, *[]time.Time) {
 	t.Helper()
 	at := &[]time.Time{}
 	b := &bench{t: t, ctx: context.Background(), g: rulestest.New(), q: jobstest.Store(t), now: time.Now().UTC()}
-	r, err := rules.Open(b.ctx, dbtest.Schema(t, store.Migrations(), rules.Migrations()), scope.Default, rules.Options{
+	o := rules.Options{
 		Graphs:  func(context.Context, scope.Scope) (rules.Graph, error) { return b.g, nil },
 		Jobs:    queue{Store: b.q, at: at, queued: &b.queued},
 		Actions: func(action.Connections) action.Source { return b.tell() }, Secrets: &secrets.Memory{},
-		Now: func() time.Time { return b.now }})
+		Now: func() time.Time { return b.now }}
+	for _, fn := range change {
+		fn(&o)
+	}
+	r, err := rules.Open(b.ctx, dbtest.Schema(t, store.Migrations(), rules.Migrations()), scope.Default, o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -458,8 +462,7 @@ func TestTry(t *testing.T) {
 
 // TestStorm pauses a rule that starts too often.
 func TestStorm(t *testing.T) {
-	t.Setenv("ARGUS_RULES_PER_HOUR", "3")
-	b, _ := newBench(t)
+	b, _ := newBench(t, func(o *rules.Options) { o.PerHour = 3 })
 	b.publish(quick)
 	b.g.Matched = nil
 	for range 3 {

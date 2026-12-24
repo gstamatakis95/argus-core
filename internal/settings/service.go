@@ -27,9 +27,10 @@ type Service struct {
 
 var _ settingsv1connect.SettingsServiceHandler = (*Service)(nil)
 
-// NewService makes the handler and a resolver whose namespace layer is the store, cached for ttl.
-func NewService(st *Store, ttl time.Duration) *Service {
-	return &Service{Store: st, Resolver: &kset.Resolver{Namespace: st.Source(), TTL: ttl}}
+// NewService makes the handler and a resolver whose namespace layer is the store, cached for ttl, over
+// the operator's settings.
+func NewService(st *Store, deployment *settingsv1.Settings, ttl time.Duration) *Service {
+	return &Service{Store: st, Resolver: &kset.Resolver{Deployment: deployment, Namespace: st.Source(), TTL: ttl}}
 }
 
 // Mount returns the service's route for rpc.Server.

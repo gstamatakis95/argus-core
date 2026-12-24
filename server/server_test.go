@@ -22,7 +22,6 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/index"
-	"github.com/gstamatakis95/argus-core/internal/llmgateway/offline"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 	"github.com/gstamatakis95/argus-core/ports/scope"
 	"github.com/gstamatakis95/argus-core/ports/search"
@@ -77,8 +76,7 @@ func (s *shared) Keep(_ context.Context, sc search.Scope, layer string, st searc
 // open opens a server on a database.
 func open(t *testing.T, url string, o server.Options) *server.Server {
 	t.Helper()
-	offline.Models(t)
-	o.DatabaseURL = url
+	o.DatabaseURL, o.Config.Files = url, t.TempDir()
 	s, err := server.Open(context.Background(), o)
 	if err != nil {
 		t.Fatal(err)
@@ -115,7 +113,6 @@ func results(m map[string]any) int {
 // tenant acme and the relay has passed it on.
 func twoProcesses(t *testing.T) (*server.Server, string, *shared) {
 	t.Helper()
-	t.Setenv("ARGUS_BLOB_DIR", t.TempDir())
 	ctx, url, ix := context.Background(), dbtest.Database(t), newShared()
 	worker, api := open(t, url, server.Options{Index: ix}), open(t, url, server.Options{Index: ix})
 	ts := httptest.NewServer(api.Handler())
@@ -175,7 +172,6 @@ func TestGaugesCoverEveryScope(t *testing.T) {
 
 // TestRefusedFile tells a file core does not read from a failure.
 func TestRefusedFile(t *testing.T) {
-	t.Setenv("ARGUS_BLOB_DIR", t.TempDir())
 	s := open(t, dbtest.Database(t), server.Options{})
 	_, err := s.ReadFile(context.Background(), scope.Default, server.File{Name: "a.exe", Data: []byte("MZ")})
 	if !errors.Is(err, server.ErrRefused) {

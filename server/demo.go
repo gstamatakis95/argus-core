@@ -5,7 +5,6 @@ package server
 import (
 	"context"
 
-	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/demo"
 )
 
@@ -17,6 +16,8 @@ type Demo struct {
 	Domain string
 	// Backdate learns each call the day after it took place (temporal only).
 	Backdate bool
+	// NoAlerts leaves out the watches and the calls that raise alerts.
+	NoAlerts bool
 	// Log gets a line per step (nothing).
 	Log func(format string, args ...any)
 }
@@ -25,5 +26,5 @@ type Demo struct {
 // left as it is.
 func (s *Server) Seed(ctx context.Context, d Demo) error {
 	return demo.Seed(ctx, s.d, demo.Options{GoldDir: d.GoldDir, Domain: d.Domain, Backdate: d.Backdate,
-		Alerts: alerts.DemoEnabled(), Log: d.Log})
+		Alerts: !d.NoAlerts, Log: d.Log})
 }

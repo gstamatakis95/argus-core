@@ -9,7 +9,7 @@ import (
 
 // TestModelMap reads the setting form and looks up ids, aliases and the catch-all.
 func TestModelMap(t *testing.T) {
-	m := ClaudeAliases.With(ParseModelMap(" fast=small  *=big bad"))
+	m := ClaudeAliases.With(ModelMap{"fast": "small", "*": "big"})
 	if m.Lookup("fast") != "small" || m.Lookup("strong") != "claude-opus-5-5" || m.Lookup("other") != "big" {
 		t.Fatalf("%v", m)
 	}
@@ -18,7 +18,7 @@ func TestModelMap(t *testing.T) {
 // TestEmbedModel never picks a chat model: neither the one asked for, nor the one the map or its catch-all names for
 // it.
 func TestEmbedModel(t *testing.T) {
-	m := ParseModelMap("claude-haiku-5-5=chat *=chat y=mapped")
+	m := ModelMap{"claude-haiku-5-5": "chat", "*": "chat", "y": "mapped"}
 	for asked, want := range map[string]string{"": "e", "claude-haiku-5-5": "e", "fast": "e", "x": "x", "y": "mapped"} {
 		if got := EmbedModel(asked, "e", m); got != want {
 			t.Errorf("%q embeds with %q, want %q", asked, got, want)
@@ -29,15 +29,14 @@ func TestEmbedModel(t *testing.T) {
 	}
 }
 
-// TestPrices matches the longest key, assumes the top price for unknown Claude ids, and reads ARGUS_PRICES.
+// TestPrices matches the longest key, assumes the top price for unknown Claude ids, and takes others on top.
 func TestPrices(t *testing.T) {
 	p := Prices{"claude-opus-5": {5, 25}, "claude-opus-5-5": {4, 20}}
 	if p.Of("anthropic.claude-opus-5-5", false).Input != 4 || p.Of("nope", false).Input != 0 ||
 		p.Of("nope", true).Input != 5 {
 		t.Fatal("price lookup")
 	}
-	t.Setenv("ARGUS_PRICES", `{"local-model": [1, 2]}`)
-	got := PricesFromEnv(ClaudePrices)
+	got := ClaudePrices.With(map[string][2]float64{"local-model": {1, 2}})
 	if got["local-model"].Output != 2 || got["claude-haiku-5-5"].Input != 0.10 || len(ClaudePrices) != 4 {
 		t.Fatalf("%v", got)
 	}

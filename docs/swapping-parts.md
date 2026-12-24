@@ -27,15 +27,15 @@ Everything is gone when the process ends.
 | Database | `db.DB` and `db.Tx`, about ten operations on rows | `internal/kit/db/dbtest` | Register its address scheme, as `internal/kit/db/pg` does |
 | Work queue | `jobs.Store` | `internal/kit/jobs/jobstest` | Register its address scheme, as `internal/kit/jobs/pg` does |
 | Search index | `search.Index` | `ports/search/searchtest` | `server.Options.Index` |
-| Reranker | `rerank.Reranker` in `ports/rerank` | `ports/rerank/reranktest` | `server.Options.Reranker`, with `ARGUS_RERANKER=service` |
+| Reranker | `rerank.Reranker` in `ports/rerank` | `ports/rerank/reranktest` | `server.Options.Reranker`, with `search.reranker` as `service` |
 | Document store | `documents.Store` in `ports/documents` | `ports/documents/documentstest` | `server.Options.Documents` |
 | Guides at `/docs` | a folder with Markdown and a `site.json` menu | it logs what is wrong and leaves the guides out | `server.Options.Guides` |
 | Files | `blob.Store` | the tests in `ports/blob` show what to expect | `server.Options.Blobs` |
-| Model provider | `llmgateway.Provider`, or a [plug-in in any language](../examples/llm-plugin/README.md) | | `ARGUS_LLM_ROUTES` ([the LLM Gateway](llm-gateway.md)) |
-| Who somebody is | `identity.Provider`, or a [plug-in in any language](identity-providers.md) | `ports/identity/identitytest` | `server.Options.Providers`, `argus serve --sign-in` |
+| Model provider | `llmgateway.Provider`, or a [plug-in in any language](../examples/llm-plugin/README.md) | | `models.routes` ([the LLM Gateway](llm-gateway.md)) |
+| Who somebody is | `identity.Provider`, or a [plug-in in any language](identity-providers.md) | `ports/identity/identitytest` | `server.Options.Providers`, `sign_in.plugins` |
 | Who decides about [rights](people-and-access.md) | `access.Engine` in `ports/access` | `ports/access/accesstest` | `server.Options.Engine` |
 | A copy of the rights somewhere else, such as a policy service | `access.Follower` in `ports/access` | | `server.Options.Follower` |
-| Telemetry | `telemetry.Sink` | | `ARGUS_TELEMETRY` |
+| Telemetry | `telemetry.Sink` | | `telemetry` |
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/same-tests-phone.svg">
 <img src="diagrams/same-tests.svg" alt="The version in memory, the one on a server and yours all have to pass the same tests"></picture>

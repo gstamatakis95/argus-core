@@ -15,6 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/namespaces"
@@ -25,8 +26,7 @@ import (
 func sampleLab(t *testing.T) (*cloneLab, *forbidden) {
 	t.Helper()
 	model := &forbidden{}
-	c := askForModels(t, model)
-	t.Setenv("ARGUS_LLM_OFF", "0")
+	c := askForModels(t, model, false)
 	return &cloneLab{t: t, d: c.d, url: c.srv.URL}, model
 }
 
@@ -139,7 +139,9 @@ func sampleGone(t *testing.T, l *cloneLab, ns string) {
 		t.Errorf("%+v is still listed", e)
 	}
 	nothingLeft(t, l, sc)
-	t.Setenv("ARGUS_LLM_OFF", "1")
+	now := kset.Current()
+	kset.Install(&kset.Resolver{Deployment: wantModels(true), Namespace: now.Namespace, TTL: now.TTL})
+	defer kset.Install(now)
 	if code, v := l.call("GET", "/search?q=Juniper", ns, nil); code != http.StatusOK ||
 		strings.Contains(fmt.Sprint(v), "Juniper Labs") {
 		t.Errorf("the search still finds it: %d %v", code, v)

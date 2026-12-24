@@ -160,7 +160,7 @@ func (t *locomoTalk) index(ctx context.Context, env *pipeline.Env) (*locomoIndex
 		}
 	}
 	gw := llmgateway.New(nil)
-	gw.Register(hash.FromEnv())
+	gw.Register(hash.New(0))
 	x.find, err = search.New(search.Options{Knowledge: w.K, Docs: w.Library, Embed: gw}).For(w.Ctx)
 	return x, err
 }

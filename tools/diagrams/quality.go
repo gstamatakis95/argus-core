@@ -38,7 +38,7 @@ var benchmarks = []struct {
 	ours, other float64
 }{
 	{"Schema-Guided Dialogue", "values in a conversation", 0.812, 0.488},
-	{"Text2KGBench", "facts from sentences", 0.417, 0.300},
+	{"Text2KGBench", "facts from sentences", 0.417, 0.628},
 	{"Re-DocRED", "links in documents", 0.267, 0.186},
 	{"DialogRE", "links in a dialogue", 0.660, 0.749},
 	{"LLMs4OL, MatOnto", "a hierarchy of materials", 0.586, 0.662},

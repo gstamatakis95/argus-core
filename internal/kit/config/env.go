@@ -1,65 +1,88 @@
-// Package config reads settings from the environment. Every setting is ARGUS_<NAME> and is listed in
-// docs/configuration.md, which a test checks.
+// The environment: the one place of Argus that reads variables. Only what must not be in a file is there, which is
+// credentials and the address of the database, since it holds a password.
+
 package config
 
 import (
+	"fmt"
 	"os"
-	"strconv"
+	"slices"
 	"strings"
-	"time"
 )
 
-// Get returns ARGUS_<name>, else def.
-func Get(name, def string) string {
-	if v, ok := os.LookupEnv("ARGUS_" + name); ok && v != "" {
-		return v
-	}
-	return def
+// The variables of Argus. docs/configuration.md lists them, which a test checks.
+const (
+	databaseURL  = "ARGUS_DATABASE_URL"
+	apiToken     = "ARGUS_API_TOKEN"
+	secretsKey   = "ARGUS_SECRETS_KEY"
+	anthropicKey = "ANTHROPIC_API_KEY"
+	openaiKey    = "OPENAI_API_KEY"
+)
+
+// keys are the variables that hold the credential of a kind when its provider names no other.
+var keys = map[string]string{Anthropic: anthropicKey, OpenAI: openaiKey}
+
+// Secrets are what only the program that serves needs from the environment.
+type Secrets struct {
+	DatabaseURL string
+	APIToken    string
 }
 
-// Entries splits a setting that holds several key=value entries. Spaces separate them, or semicolons where the value
-// has any, as earlier versions wrote it.
-func Entries(s string) []string {
-	if strings.Contains(s, ";") {
-		return strings.Split(s, ";")
+// Load reads the file and the environment. Without a name it reads File when there is one.
+func Load(name string, set []string) (Config, Secrets, error) {
+	var c Config
+	if err := Decode(name, set, &c); err != nil {
+		return c, Secrets{}, err
 	}
-	return strings.Fields(s)
+	s, err := c.Complete()
+	return c, s, err
 }
 
-// Int returns a whole-number setting, def when unset or unreadable.
-func Int(name string, def int) int {
-	n, err := strconv.Atoi(Get(name, ""))
-	if err != nil {
-		return def
+// Complete checks a decoded value and adds what the environment holds: the credentials, and a provider for each key
+// that is set when the file has none of that kind.
+func (c *Config) Complete() (Secrets, error) {
+	if err := c.check(); err != nil {
+		return Secrets{}, err
 	}
-	return n
+	m := &c.Models
+	for _, kind := range []string{Anthropic, OpenAI} {
+		listed := slices.ContainsFunc(m.Providers, func(p Provider) bool { return p.Kind == kind || p.Name == kind })
+		if !listed && env(keys[kind]) != "" {
+			m.Providers = append(m.Providers, Provider{Name: kind, Kind: kind})
+		}
+	}
+	for i := range m.Providers {
+		p := &m.Providers[i]
+		key, err := credential(p.KeyEnv, "models.providers: "+p.Name)
+		if err != nil {
+			return Secrets{}, err
+		}
+		if p.KeyEnv == "" && p.URL == "" {
+			key = env(keys[p.Kind])
+		}
+		p.Key = key
+	}
+	var err error
+	if c.Rerank.Key, err = credential(c.Rerank.KeyEnv, "rerank"); err != nil {
+		return Secrets{}, err
+	}
+	c.SecretsKey = env(secretsKey)
+	return Secrets{DatabaseURL: env(databaseURL), APIToken: env(apiToken)}, nil
 }
 
-// Float returns a number setting, def when unset or unreadable.
-func Float(name string, def float64) float64 {
-	f, err := strconv.ParseFloat(Get(name, ""), 64)
-	if err != nil {
-		return def
+// credential reads the variable that the file names for a credential. One that is not set is an error, since every call
+// would fail.
+func credential(name, of string) (string, error) {
+	if name == "" {
+		return "", nil
 	}
-	return f
+	if v := env(name); v != "" {
+		return v, nil
+	}
+	return "", fmt.Errorf("%s: the variable %s, which holds its key, is not set", of, name)
 }
 
-// Bool returns a yes/no setting: 1, true, yes and on are true.
-func Bool(name string, def bool) bool {
-	switch strings.ToLower(Get(name, "")) {
-	case "1", "true", "yes", "on":
-		return true
-	case "0", "false", "no", "off":
-		return false
-	}
-	return def
-}
-
-// Duration returns a duration setting such as 30s, def when unset or unreadable.
-func Duration(name string, def time.Duration) time.Duration {
-	d, err := time.ParseDuration(Get(name, ""))
-	if err != nil {
-		return def
-	}
-	return d
+// env reads a variable without the space around it.
+func env(name string) string {
+	return strings.TrimSpace(os.Getenv(name))
 }

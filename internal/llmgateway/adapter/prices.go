@@ -4,12 +4,10 @@
 package adapter
 
 import (
-	"encoding/json"
 	"maps"
 	"strings"
 
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
 )
 
 // Price is what a model costs, in USD per million tokens.
@@ -29,17 +27,14 @@ var ClaudePrices = Prices{
 	"claude-fable-5-2":  {8.0, 40.0},
 }
 
-// PricesFromEnv returns base with ARGUS_PRICES on top: JSON {"model": [input, output]}.
-func PricesFromEnv(base Prices) Prices {
-	out := maps.Clone(base)
+// With returns the prices with others on top, each as dollars per million tokens, input and output.
+func (p Prices) With(over map[string][2]float64) Prices {
+	out := maps.Clone(p)
 	if out == nil {
 		out = Prices{}
 	}
-	var over map[string][2]float64
-	if err := json.Unmarshal([]byte(config.Get("PRICES", "")), &over); err == nil {
-		for k, v := range over {
-			out[k] = Price{v[0], v[1]}
-		}
+	for k, v := range over {
+		out[k] = Price{v[0], v[1]}
 	}
 	return out
 }
