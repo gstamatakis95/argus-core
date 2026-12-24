@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 336 554" width="336" height="554" role="img">
-<title>The year in the sample, which always ends today</title>
+<title>What NASA said about Artemis III, year by year</title>
 <style>
 :root{--sheet:#f7f9f8;--area:#e7ecea;--ink:#13262c;--ink2:#4c5f64;--plain:#fff;--edge:#c6d0cc;--source:#f4e7c8;--agent:#dfe3f8;--store:#d3ebdd;--people:#f6dbe1;--mark:#f8dc7c;--source-s:#a16400;--agent-s:#2a3fcb;--store-s:#17734d;--people-s:#b02a4c}
 @media (prefers-color-scheme:dark){:root{--sheet:#142329;--area:#0e191c;--ink:#e3ebe8;--ink2:#a3b4b3;--plain:#22363d;--edge:#3a525a;--source:#44370f;--agent:#28367a;--store:#17452f;--people:#54213a;--mark:#806a14;--source-s:#e2ad4a;--agent-s:#93a5ff;--store-s:#62c99d;--people-s:#f08aa2}}
@@ -22,31 +22,31 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 </style>
 <rect class="sheet" width="336" height="554" rx="16"/>
 <rect class="box source" x="12" y="12" width="312" height="65" rx="8"/>
-<text class="strong" x="26" y="38">Eight customers in a table</text>
-<text class="body" x="26" y="60">12 months ago</text>
+<text class="strong" x="26" y="38">Lands on the Moon in 2024</text>
+<text class="body" x="26" y="60">September 2020</text>
 <rect class="box source" x="12" y="105" width="312" height="65" rx="8"/>
-<text class="strong" x="26" y="131">Juniper Labs moves to a bigger plan</text>
-<text class="body" x="26" y="153">6 months ago</text>
+<text class="strong" x="26" y="131">Lands no earlier than 2025</text>
+<text class="body" x="26" y="153">November 2021</text>
 <path class="flow" d="M52 77L52 98"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(52 105) rotate(90)"/>
 <rect class="box source" x="12" y="198" width="312" height="65" rx="8"/>
-<text class="strong" x="26" y="224">Northgate Foods gets a new name</text>
-<text class="body" x="26" y="246">5 months ago</text>
+<text class="strong" x="26" y="224">Lands in September 2026</text>
+<text class="body" x="26" y="246">January 2024</text>
 <path class="flow" d="M52 170L52 191"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(52 198) rotate(90)"/>
 <rect class="box source" x="12" y="291" width="312" height="65" rx="8"/>
-<text class="strong" x="26" y="317">Pinecrest Media leaves</text>
-<text class="body" x="26" y="339">4 months ago</text>
+<text class="strong" x="26" y="317">Lands in mid-2027</text>
+<text class="body" x="26" y="339">December 2024</text>
 <path class="flow" d="M52 263L52 284"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(52 291) rotate(90)"/>
 <rect class="box source" x="12" y="384" width="312" height="65" rx="8"/>
-<text class="strong" x="26" y="410">Two sources name two renewal dates</text>
-<text class="body" x="26" y="432">3 weeks ago</text>
+<text class="strong" x="26" y="410">Stays in low Earth orbit, 2027</text>
+<text class="body" x="26" y="432">February 2026</text>
 <path class="flow" d="M52 356L52 377"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(52 384) rotate(90)"/>
-<rect class="box quiet" x="12" y="477" width="312" height="65" rx="8"/>
-<text class="strong" x="26" y="503">Saffron Hotels ends</text>
-<text class="body" x="26" y="525">In 9 days</text>
+<rect class="box source" x="12" y="477" width="312" height="65" rx="8"/>
+<text class="strong" x="26" y="503">Randy Bresnik commands it</text>
+<text class="body" x="26" y="525">June 2026</text>
 <path class="flow" d="M52 449L52 470"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(52 477) rotate(90)"/>
 </svg>

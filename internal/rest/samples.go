@@ -5,7 +5,6 @@ package rest
 import (
 	"context"
 	"net/http"
-	"time"
 
 	"github.com/gstamatakis95/argus-core/ports/access"
 
@@ -52,7 +51,7 @@ func (g *API) samples(c *call) (any, error) {
 	return g.samplesAnswer(c.ctx)
 }
 
-// samplesAnswer lists the samples with the namespaces they are in. The days of a tour count from when it was loaded.
+// samplesAnswer lists the samples with the namespaces they are in.
 func (g *API) samplesAnswer(ctx context.Context) (*samplesOut, error) {
 	sc := scope.Of(ctx)
 	list, err := g.d.Namespaces.List(ctx, sc.Tenant)
@@ -68,11 +67,7 @@ func (g *API) samplesAnswer(ctx context.Context) (*samplesOut, error) {
 			}
 			x.Namespace, x.State, x.Error = n.Name, n.State, n.Error
 			if n.Name == sc.Namespace && n.State == namespaces.Ready {
-				at, err := time.Parse(time.RFC3339Nano, n.CreatedAt)
-				if err != nil {
-					return nil, err
-				}
-				out.Current = &currentSample{ID: s.ID, Title: s.Title, LoadedAt: n.CreatedAt, Tour: s.TourOn(at)}
+				out.Current = &currentSample{ID: s.ID, Title: s.Title, LoadedAt: n.CreatedAt, Tour: s.Tour}
 			}
 		}
 		out.Samples = append(out.Samples, x)

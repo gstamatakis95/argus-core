@@ -1,10 +1,9 @@
-// Loading a sample: its sources and decisions are replayed day by day, each recorded as known from the morning after,
-// so that the namespace has a past to go back to.
+// Loading a sample: its documents are replayed day by day, each recorded as known from the morning after, so that the
+// namespace has a past to go back to.
 
 package samples
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -26,15 +25,11 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
-	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/internal/settings"
 )
 
-// Author is who the replay writes as when no person of the sample did it.
+// Author is who the replay writes as.
 const Author = "sample"
-
-// newsDays is how far back the changes go that the person who loads a sample is told about.
-const newsDays = 75
 
 // Loader fills a namespace with a sample through the domains.
 type Loader struct {
@@ -42,34 +37,26 @@ type Loader struct {
 	Registry   *store.Store
 	Ingest     *ingest.Ingest
 	Knowledge  *knowledge.Knowledge
-	Review     *review.Review
 	Extraction *extraction.Service
 	Alerts     *alerts.Alerts
 	Aligner    *align.Aligner
-	Invent     Inventor
 }
 
-// Inventor puts an invented team on a namespace, each with their role there, beside whoever loads the sample.
-type Inventor func(ctx context.Context, s scope.Scope, by string, team []Member) error
-
-// replay is one loading: the domains bound to the namespace, the day it counts from and who asked.
+// replay is one loading: the domains bound to the namespace, and who asked.
 type replay struct {
 	*Loader
-	s     *Sample
-	today time.Time
-	by    string
-	last  time.Time
-	reg   *registry.Store
-	in    *ingest.Ingest
-	k     *knowledge.Knowledge
-	rv    *review.Review
-	ex    *extraction.Service
-	al    *alerts.Alerts
+	s    *Sample
+	by   string
+	last time.Time
+	reg  *registry.Store
+	in   *ingest.Ingest
+	k    *knowledge.Knowledge
+	al   *alerts.Alerts
 }
 
-// Load fills an empty scope with a sample whose days count from today. Models stay off in the namespace until a person
-// turns them on in its settings. by gets the sample's alerts.
-func (l *Loader) Load(ctx context.Context, sc scope.Scope, id string, today time.Time, by string) error {
+// Load fills an empty scope with a sample. Models stay off in the namespace until a person turns them on in its
+// settings. by gets the sample's alerts.
+func (l *Loader) Load(ctx context.Context, sc scope.Scope, id, by string) error {
 	s := Find(id)
 	if s == nil {
 		return fmt.Errorf("there is no sample %q", id)
@@ -86,7 +73,7 @@ func (l *Loader) Load(ctx context.Context, sc scope.Scope, id string, today time
 	if err != nil {
 		return err
 	}
-	r.s, r.today, r.by = s, today.UTC().Truncate(24*time.Hour), by
+	r.s, r.by = s, by
 	if err := r.run(ctx); err != nil {
 		return fmt.Errorf("sample %s: %w", id, err)
 	}
@@ -100,7 +87,7 @@ func (l *Loader) Load(ctx context.Context, sc scope.Scope, id string, today time
 
 // bind binds the domains to a scope.
 func (l *Loader) bind(ctx context.Context, sc scope.Scope) (*replay, error) {
-	r := &replay{Loader: l, ex: l.Extraction}
+	r := &replay{Loader: l}
 	st, err := l.Registry.For(ctx, sc)
 	if err != nil {
 		return nil, err
@@ -112,38 +99,24 @@ func (l *Loader) bind(ctx context.Context, sc scope.Scope) (*replay, error) {
 	if r.k, err = l.Knowledge.For(ctx, sc); err != nil {
 		return nil, err
 	}
-	if r.rv, err = l.Review.For(ctx, sc); err != nil {
-		return nil, err
-	}
 	r.al, err = l.Alerts.For(ctx, sc)
 	return r, err
 }
 
-// event is a source or a decision on its day.
+// event is something that happens on a day.
 type event struct {
-	day int
+	day time.Time
 	do  func(ctx context.Context) error
 }
 
 // run replays the sample.
 func (r *replay) run(ctx context.Context) error {
-	events := []event{}
+	events := []event{{r.s.Watches.Day, r.watch}}
 	for _, x := range r.s.Sources {
-		events = append(events, event{x.Day, func(ctx context.Context) error { return r.read(ctx, x) }})
+		events = append(events, event{x.Known, func(ctx context.Context) error { return r.read(ctx, x) }})
 	}
-	for _, x := range r.s.Decisions {
-		events = append(events, event{x.Day, func(ctx context.Context) error { return r.decide(ctx, x) }})
-	}
-	events = append(events, event{-newsDays, r.watch})
-	slices.SortStableFunc(events, func(a, b event) int { return cmp.Compare(a.day, b.day) })
-	if len(events) == 0 {
-		return errors.New("it has no sources")
-	}
-	start := r.known(ctx, events[0].day-1)
-	if err := r.ontology(start); err != nil {
-		return err
-	}
-	if err := r.team(start); err != nil {
+	slices.SortStableFunc(events, func(a, b event) int { return a.day.Compare(b.day) })
+	if err := r.ontology(r.known(ctx, events[0].day.AddDate(0, 0, -1))); err != nil {
 		return err
 	}
 	for _, e := range events {
@@ -154,10 +127,9 @@ func (r *replay) run(ctx context.Context) error {
 	return r.news(ctx)
 }
 
-// known is a context whose writes are recorded on the morning after a day, later than any write before it and never in
-// the future.
-func (r *replay) known(ctx context.Context, day int) context.Context {
-	at := r.today.AddDate(0, 0, day+1).Add(9 * time.Hour)
+// known is a context whose writes are recorded on the morning after a day, and later than any write before it.
+func (r *replay) known(ctx context.Context, day time.Time) context.Context {
+	at := day.AddDate(0, 0, 1).Add(9 * time.Hour)
 	if !at.After(r.last) {
 		at = r.last.Add(time.Minute)
 	}
@@ -200,8 +172,7 @@ func (r *replay) ontology(ctx context.Context) error {
 // property is the op that adds a property.
 func property(p Property, kind, over, cardinality string) registry.Op {
 	return registry.Op{"op": "add_property", "id": p.ID, "kind": kind, "label": p.Label, "domain": p.Domain,
-		"range": over, "cardinality": cardinality, "definition": p.Definition, "aliases": list(p.Aliases),
-		"enum_values": list(p.Values)}
+		"range": over, "cardinality": cardinality, "definition": p.Definition, "aliases": list(p.Aliases)}
 }
 
 // list turns strings into a JSON list.
@@ -213,40 +184,19 @@ func list(xs []string) []any {
 	return out
 }
 
-// team adds the invented team.
-func (r *replay) team(ctx context.Context) error {
-	if r.Invent == nil {
-		return nil
-	}
-	return r.Invent(ctx, scope.Of(ctx), r.by, r.s.Team)
-}
-
-// document parses a source: a call when every line is somebody speaking, else a page.
-func (r *replay) document(ctx context.Context, x Source) (parse.RawDoc, error) {
-	text, day := written(x.Text, r.today), r.today.AddDate(0, 0, x.Day).Format(time.DateOnly)
-	if ts := turns(text); ts != nil {
-		return parse.TranscriptJSON(map[string]any{"id": x.ID, "date": day, "title": x.Title, "turns": ts}, x.ID), nil
-	}
-	raw, err := parse.Bytes(ctx, x.ID+".md", []byte(text), x.ID)
-	if err != nil {
-		return raw, err
-	}
-	raw.Title, raw.Meta["date"] = x.Title, day
-	return raw, nil
-}
-
-// read stores a source and reads its facts.
+// read stores a source and the facts written down for it.
 func (r *replay) read(ctx context.Context, x Source) error {
-	raw, err := r.document(ctx, x)
+	raw, err := parse.Bytes(ctx, x.ID+".txt", []byte(x.Text), x.URL)
 	if err != nil {
 		return err
 	}
+	raw.Title, raw.Meta["date"] = x.Title, x.Day.Format(time.DateOnly)
 	id, err := r.in.Ingest(ctx, raw)
 	if err != nil {
 		return err
 	}
-	got, err := r.ex.Run(ctx, nil, "population", []string{id}, &extraction.RunParams{Backend: "heuristic",
-		Author: Author})
+	got, err := r.Extraction.Run(ctx, nil, "population", []string{id}, &extraction.RunParams{Author: Author,
+		Kept: r.s.kept(x)})
 	if err == nil && store.Str(got, "status") != "done" {
 		err = errors.New(store.Str(got, "error"))
 	}
@@ -256,37 +206,32 @@ func (r *replay) read(ctx context.Context, x Source) error {
 	return nil
 }
 
-// decide does what a person decided.
-func (r *replay) decide(ctx context.Context, x Decision) error {
-	about, err := r.entity(ctx, x.About)
-	if err != nil {
-		return err
-	}
-	switch x.Do {
-	case "merge":
-		other, err := r.entity(ctx, x.Other)
-		if err != nil {
-			return err
+// kept is what was written down about a source, in the words of the ontology.
+func (s *Sample) kept(x Source) *extraction.Kept {
+	out := &extraction.Kept{Names: map[string]string{}}
+	for _, c := range s.Ontology.Classes {
+		for _, name := range s.Things[c.ID] {
+			out.Names[name] = c.Label
 		}
-		_, err = r.k.MergeByPerson(ctx, about, []string{other}, x.By)
-		return err
-	case "comment":
-		_, err := r.rv.Comment(ctx, "entity", about, x.Text, "", x.By)
-		return err
 	}
-	fact, err := r.fact(ctx, about, x)
-	if err != nil {
-		return err
+	labels := map[string]string{}
+	for _, p := range slices.Concat(s.Ontology.Relations, s.Ontology.Attributes) {
+		labels[p.ID] = p.Label
 	}
-	switch x.Do {
-	case "accept":
-		_, err = r.rv.Tag(ctx, "fact", fact, "ACCEPTED", x.By)
-	case "correct":
-		_, err = r.k.EditFact(ctx, fact, knowledge.FactEdit{Value: x.Value, HasValue: true}, x.By, x.Why)
-	default:
-		err = fmt.Errorf("a decision cannot %q", x.Do)
+	for _, f := range x.Facts {
+		raw := extraction.RawFact{Subject: f.About, SubjectType: out.Names[f.About], Predicate: labels[f.Says],
+			Quote: f.Quote, Status: "asserted", Confidence: 0.99, TimeRead: "none", ValidFrom: f.From, ValidTo: f.To}
+		if f.From != "" || f.To != "" {
+			raw.TimeRead = "read"
+		}
+		if label := out.Names[f.What]; label != "" {
+			raw.Object, raw.HasObject, raw.ObjectType = f.What, true, label
+		} else {
+			raw.Value, raw.HasValue, raw.Datatype = f.What, true, "string"
+		}
+		out.Facts = append(out.Facts, raw)
 	}
-	return err
+	return out
 }
 
 // entity finds an active entity by name.
@@ -303,25 +248,12 @@ func (r *replay) entity(ctx context.Context, name string) (string, error) {
 	return "", fmt.Errorf("nothing was read about %s", name)
 }
 
-// fact finds the current fact a decision is about.
-func (r *replay) fact(ctx context.Context, about string, x Decision) (string, error) {
-	rows, err := r.k.Store().Rows(ctx, knowledge.Assertions, store.Query{Where: expr.And(
-		expr.Eq("subject_id", about), expr.Eq("property_id", x.Property), expr.Eq("status", "committed")), Limit: 1})
-	if err != nil {
-		return "", err
-	}
-	if len(rows) == 0 {
-		return "", fmt.Errorf("%s has no fact of %s", x.About, x.Property)
-	}
-	return store.Str(rows[0], "id"), nil
-}
-
 // watch has the person who loads the sample watch some of it, long enough ago that its later changes became alerts.
 func (r *replay) watch(ctx context.Context) error {
 	if r.by == "" {
 		return nil
 	}
-	for _, name := range r.s.Watches {
+	for _, name := range r.s.Watches.Names {
 		id, err := r.entity(ctx, name)
 		if err != nil {
 			return err
@@ -335,7 +267,7 @@ func (r *replay) watch(ctx context.Context) error {
 
 // news raises the alerts about what changed since the watches began, and leaves the bookmark of the next scan at now.
 func (r *replay) news(ctx context.Context) error {
-	since := bitemporal.Micros(r.today.AddDate(0, 0, -newsDays))
+	since := bitemporal.Micros(r.s.Watches.Day)
 	if _, err := r.al.Scan(ctx, alerts.ScanOptions{Since: since}); err != nil {
 		return err
 	}

@@ -36,13 +36,6 @@ argus-ask:empty, argus-clocks:empty { min-height: 26rem; }
 .year .said b { font: 600 .88rem var(--ui); color: var(--ink-2); }
 .year .said button.mark { display: inline; padding: 0 .12em; margin: 0 -.12em; background: var(--mark); border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .year .said button.mark:hover, .year .said button.mark[aria-pressed="true"] { background: var(--mark-strong); }
-.year .wide-table { overflow-x: auto; }
-.year .said table { display: table; width: 100%; border-collapse: collapse; font-size: 1rem; }
-.year .said :is(td) { padding: .28rem .5rem; border: 0; border-bottom: 1px solid var(--line); text-align: start; }
-.year .said tr { background: none; border: 0; }
-.year .said tr:first-child td { font: 600 .88rem var(--ui); color: var(--ink-2); }
-.year .said tr.mark { background: var(--mark); cursor: pointer; }
-.year .said tr.mark[data-lit="true"] { background: var(--mark-strong); }
 .year dl { margin-top: 1rem; }
 .year dl > div { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: .5rem; padding: .5rem 0; border-top: 1px solid var(--line); }
 .year dt { color: var(--ink-2); font-weight: 400; }
