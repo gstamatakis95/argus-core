@@ -109,9 +109,6 @@ func TestWholeWay(t *testing.T) {
 	}
 	steps := first["growth"].(M)["calls"].([]step)
 	last := steps[len(steps)-1]
-	if n := first["right_each_time"].([]int); len(n) != 2 || live.grades.Load() != 12 {
-		t.Errorf("asked %d times and judged %d answers", len(n), live.grades.Load())
-	}
 	if len(steps) != 6 || last.Classes == 0 || last.Facts <= steps[0].Facts || first["right"].(int) == 0 {
 		t.Errorf("%d right, growth %+v", first["right"], steps)
 	}
@@ -121,13 +118,21 @@ func TestWholeWay(t *testing.T) {
 	}
 }
 
-// TestAtOnce loads all calls together.
+// TestAtOnce loads all calls together, and asks twice, which the model answers and judges twice.
 func TestAtOnce(t *testing.T) {
-	o := Options{Model: func() port.Generator { return &script{} }, Way: Way{AtOnce: true}, Dir: t.TempDir(),
-		Log: func(string) {}}
+	live := &script{}
+	st, err := replay.Open(t.TempDir(), live, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := Options{Model: func() port.Generator { return st.Session() }, Way: Way{AtOnce: true}, Again: 1,
+		Dir: t.TempDir(), Log: func(string) {}}
 	got, err := score(t.Context(), o, []*conversation{calls(t)})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if n := got["right_each_time"].([]int); len(n) != 2 || live.grades.Load() != 12 {
+		t.Errorf("%d rounds and %d verdicts", len(n), live.grades.Load())
 	}
 	if steps := got["growth"].(M)["calls"].([]step); len(steps) != 1 || steps[0].Facts == 0 || got["right"].(int) == 0 {
 		t.Errorf("%d right, growth %+v", got["right"], steps)

@@ -94,7 +94,8 @@ func (s spread) text() string {
 		return ""
 	}
 	return fmt.Sprintf("\nAsked %d times, %s were right. That is %.1f%% on average, from %d to %d. "+
-		"%d questions were not right every time but at least once. The tables are about the first time.\n", len(s.right),
+		"%d questions were not right every time but at least once. The tables are about the first time.\n",
+		len(s.right),
 		strings.Trim(strings.ReplaceAll(fmt.Sprint(s.right), " ", ", "), "[]"), 100*s.mean, slices.Min(s.right),
 		slices.Max(s.right), s.unsteady)
 }
