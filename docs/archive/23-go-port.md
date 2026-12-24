@@ -103,7 +103,7 @@ Any upstream provider can be added later, not only Anthropic, Bedrock and OpenAI
 - **Typed Go adapters** are registered in code, one per provider and capability. They are not described in YAML or a template language. A provider that speaks plain JSON over HTTP is about 100 lines on the shared helper (`ports/llm/httpx.go`), which handles auth headers, JSON, and marking 429 and 5xx responses as transient with Retry-After.
 - **Out-of-process plug-ins** cover providers in other languages. A plug-in serves `argus.llm.v1.ProviderService` over gRPC and states which capabilities it offers.
 - **Hooks** run in order: before_request, after_response, on_tool_call and on_error. Built-in hooks record telemetry, retry with backoff and enforce the budget against a ledger. On the platform they also carry the per-tenant spend ledger, redaction and caching.
-- **Routes** are plain settings. `ARGUS_LLM_ROUTES=generate=anthropic,bedrock;embed=bedrock;judge=anthropic` lists providers per capability or step, first choice first and the rest as fallbacks. The platform installs a route function per tenant.
+- **Routes** are plain settings. `ARGUS_LLM_ROUTES=generate=anthropic,bedrock embed=bedrock judge=anthropic` lists providers per capability or step, first choice first and the rest as fallbacks. The platform installs a route function per tenant.
 
 ### Choosing the model
 

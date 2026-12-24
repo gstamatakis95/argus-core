@@ -137,7 +137,7 @@ func glossaryRows(terms []*term) []termRow {
 	rows := make([]termRow, len(terms))
 	for i, t := range terms {
 		rows[i] = termRow{Term: t.Label, Kind: t.Kind, Context: t.Context, Definition: t.Definition,
-			AlsoCalled: strings.Join(t.Aliases, "; "), Owner: string(t.Owner), Review: t.Review, Uses: t.Uses, ID: t.ID}
+			AlsoCalled: strings.Join(t.Aliases, " | "), Owner: string(t.Owner), Review: t.Review, Uses: t.Uses, ID: t.ID}
 	}
 	return rows
 }
@@ -202,7 +202,7 @@ func (g *API) entityExport(c *call) ([]entityRow, error) {
 	rows := make([]entityRow, len(found.Items))
 	for i, e := range found.Items {
 		m := cmp.Or(marks[e.ID], &mark{})
-		rows[i] = entityRow{Name: e.Name, Class: string(e.Class), AlsoCalled: strings.Join(e.Aliases, "; "),
+		rows[i] = entityRow{Name: e.Name, Class: string(e.Class), AlsoCalled: strings.Join(e.Aliases, " | "),
 			Review: e.Review, Facts: e.Facts, Sources: e.Documents, Assignee: m.Assignee, OpenDiscussions: m.Open,
 			Origin: string(e.Origin), ID: e.ID}
 	}

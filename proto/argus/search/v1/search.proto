@@ -23,9 +23,9 @@ message SearchRequest {
   repeated string kinds = 3;  // entity, fact, term, document
   argus.common.v1.TimePoint at = 4;
   int32 limit = 5;
-  double vector_weight = 6;  // 0 lexical only, 1 vector only; default from config
+  double vector_weight = 6;  // 0 lexical only, 1 vector only, default from config
   argus.common.v1.Models models = 7;  // embed and rerank
-  string recipe = 8;  // a registered recipe name; default from settings (search.recipe)
+  string recipe = 8;  // a registered recipe name, default from settings (search.recipe)
   string center = 9;  // an entity id: results near it rank higher
   string mode = 10;  // hybrid (default), lexical or vector
 }

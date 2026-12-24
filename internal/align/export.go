@@ -160,7 +160,7 @@ func sssomRow(o *registry.Ontology, r Mapping) []string {
 		comment = "accepted by a reviewer"
 	}
 	if r.Note != nil && *r.Note != "" {
-		comment += "; " + *r.Note
+		comment += ", " + *r.Note
 	}
 	at := basic.Deref(r.DecidedAt)
 	return []string{ontCURIE(r.ElementID), labelOf(o, r.ElementID), subjectType(o, r), "skos:" + r.Relation, r.Term,

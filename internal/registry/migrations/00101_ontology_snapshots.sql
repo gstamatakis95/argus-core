@@ -7,7 +7,7 @@ CREATE TABLE ontology_snapshots (
   tenant     text NOT NULL,
   namespace  text NOT NULL,
   seq        bigint NOT NULL,   -- the last op the copy covers
-  format     bigint NOT NULL,   -- how the body was folded and written; other formats are ignored
+  format     bigint NOT NULL,   -- how the body was folded and written, other formats are ignored
   version    text NOT NULL,     -- the ontology version of that op
   stamp      text NOT NULL,     -- identifies that op, so a copy of a log since replaced is recognised
   anchor     boolean NOT NULL,  -- kept when a newer copy is written

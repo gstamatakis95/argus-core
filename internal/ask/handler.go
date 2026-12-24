@@ -109,7 +109,7 @@ func (h *Handler) Ask(ctx context.Context, r *connect.Request[askv1.AskRequest],
 // stream sends the plan, the reads, the citations and the final answer.
 func stream(st *connect.ServerStream[askv1.AskEvent], out *Answer) error {
 	it := out.Interpretation
-	plan := fmt.Sprintf("intent %s; world %s; knowledge %s", it.Intent, it.Valid.Label, it.Known.Label)
+	plan := fmt.Sprintf("intent %s, world %s, knowledge %s", it.Intent, it.Valid.Label, it.Known.Label)
 	events := []*askv1.AskEvent{{E: &askv1.AskEvent_Plan{Plan: plan}}}
 	for _, rd := range out.Stats.Reads {
 		b, _ := json.Marshal(rd)

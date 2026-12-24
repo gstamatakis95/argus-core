@@ -1,6 +1,7 @@
-// Command prose keeps the writing plain. It fails when a Markdown text or a code comment holds an em dash or a
-// semicolon, or when a link in a Markdown file leads nowhere. Code itself is not read, and neither is anything between
-// backticks or in a fenced block.
+// Command prose keeps the writing plain. It fails when a Markdown text, a code comment, a text in Terraform or the words
+// of an html template hold an em dash or a semicolon, when a link in a Markdown file leads nowhere, and when a
+// JavaScript, TypeScript or shell script holds a semicolon it can do without. Other code is not read, and neither is
+// anything between backticks or in a fenced block.
 //
 //	go run ./tools/prose .
 package main
@@ -18,11 +19,14 @@ import (
 
 // skipped are folders of generated, vendored and recorded files.
 var skipped = map[string]bool{".git": true, "node_modules": true, "vendor": true, "gen": true, "testdata": true,
-	".argus": true, "dist": true}
+	".argus": true, "dist": true, "public": true, ".wrangler": true, ".astro": true}
 
 // markers is what starts a comment, by file ending.
-var markers = map[string]string{".proto": "//", ".js": "//", ".mjs": "//", ".ts": "//", ".sql": "--", ".sh": "#",
+var markers = map[string]string{".proto": "//", ".sql": "--", ".sh": "#",
 	".yml": "#", ".yaml": "#", ".tf": "#", ".hcl": "#", ".toml": "#", ".mk": "#"}
+
+// scripts are the endings of JavaScript and TypeScript files.
+var scripts = map[string]bool{".js": true, ".mjs": true, ".ts": true}
 
 // quiet matches what is not prose: code between backticks, link targets, tags, addresses and entities.
 var quiet = regexp.MustCompile("``[^`]+``|`[^`]*`|\\]\\([^)]*\\)|<[^>]+>|https?://\\S+|&#?\\w+;")
@@ -60,8 +64,11 @@ func main() {
 
 // report prints each line of a file that needs rewording and returns how many it printed.
 func report(path string) int {
-	lines := prose(path)
-	bad := 0
+	lines, code := prose(path)
+	bad := len(code)
+	for _, l := range code {
+		fmt.Printf("%s:%d: no semicolon needed: %s\n", path, l.number, strings.TrimSpace(l.text))
+	}
 	for _, l := range lines {
 		if Bad(l.text) {
 			fmt.Printf("%s:%d: %s\n", path, l.number, strings.TrimSpace(l.text))
@@ -89,27 +96,35 @@ type line struct {
 	text   string
 }
 
-// prose reads the lines of a file that are written for people.
-func prose(path string) []line {
+// prose reads the lines of a file that are written for people, and those of its code with a semicolon to drop.
+func prose(path string) (words, code []line) {
 	ext := filepath.Ext(path)
 	if filepath.Base(path) == "Makefile" {
 		ext = ".mk"
 	}
 	marker := markers[ext]
-	if ext != ".md" && ext != ".go" && marker == "" {
-		return nil
+	if ext != ".md" && ext != ".go" && !scripts[ext] && marker == "" {
+		return nil, nil
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return []line{{0, "; " + err.Error()}}
+		return nil, []line{{0, err.Error()}}
 	}
 	switch ext {
 	case ".md":
-		return markdown(string(raw))
+		return markdown(string(raw)), nil
 	case ".go":
-		return goComments(raw)
+		return goComments(raw), nil
+	case ".tf":
+		return markdown(string(raw)), nil
+	case ".sh":
+		return comments(string(raw), marker), shell(string(raw))
 	}
-	return comments(string(raw), marker)
+	if scripts[ext] {
+		code, words = script(string(raw))
+		return words, code
+	}
+	return comments(string(raw), marker), nil
 }
 
 // markdown is every line outside fenced blocks.
@@ -149,11 +164,11 @@ func goComments(raw []byte) []line {
 	}
 }
 
-// comments is the rest of each line that starts with the marker. Comments after code are not read.
+// comments is the rest of each line after the marker, where the marker starts the line or follows a space.
 func comments(text, marker string) []line {
 	var out []line
 	for i, l := range strings.Split(text, "\n") {
-		if rest, ok := strings.CutPrefix(strings.TrimSpace(l), marker); ok {
+		if _, rest, ok := strings.Cut(" "+strings.TrimSpace(l), " "+marker); ok {
 			out = append(out, line{i + 1, rest})
 		}
 	}

@@ -20,7 +20,7 @@ _:Nc4791d8b003342529139f263cc1156b4 <https://argus.example/align#evidence> "“r
 <https://argus.example/ont/cls_9d75a2ebd600419c> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://spec.edmcouncil.org/fibo/ontology/FND/AgentsAndPeople/People/Person> .
 _:N2b6a5d30203049febcf424c316cdb725 <https://argus.example/align#evidence> "same name" .
 _:Na56d474cf7614e6ebdce8b279cfe0526 <https://argus.example/align#decidedBy> "dana" .
-_:Nd0876f9bb3274d7d893c89506cec4351 <https://argus.example/align#evidence> "its domain fits the match of ticket; its range fits the match of support agent" .
+_:Nd0876f9bb3274d7d893c89506cec4351 <https://argus.example/align#evidence> "its domain fits the match of ticket, its range fits the match of support agent" .
 <https://argus.example/ont/cls_9d75a2ebd600419c> <http://www.w3.org/2004/02/skos/core#broadMatch> <https://spec.edmcouncil.org/fibo/ontology/FND/AgentsAndPeople/People/Person> .
 _:N48a2a65f565a4efcb8399aa1774532e0 <https://argus.example/align#evidence> "its parent class “person” matches this term" .
 _:Nc4791d8b003342529139f263cc1156b4 <http://www.w3.org/2002/07/owl#annotatedTarget> <https://spec.edmcouncil.org/fibo/ontology/FND/Arrangements/Reporting/Request> .
@@ -76,7 +76,7 @@ _:Nb6b4e57c2b064962abbda2921aa3fb47 <http://www.w3.org/2002/07/owl#annotatedTarg
 _:Nb6d2feff342b400fb74b84f8f17bdd7a <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Axiom> .
 <https://www.omg.org/spec/Commons/Organizations/Organization> <http://www.w3.org/2000/01/rdf-schema#label> "organization" .
 _:Nfce3e2e30fb64511855c873fd27e708b <https://argus.example/align#status> "accepted" .
-_:Na56d474cf7614e6ebdce8b279cfe0526 <https://argus.example/align#evidence> "its domain fits the match of contact; its range fits a string value" .
+_:Na56d474cf7614e6ebdce8b279cfe0526 <https://argus.example/align#evidence> "its domain fits the match of contact, its range fits a string value" .
 <https://schema.org/owner> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://schema.org> .
 _:Nb816f8c56c6545569dc29725aa1d62fe <http://www.w3.org/2002/07/owl#annotatedSource> <https://argus.example/ont/prp_949457a27a8b4d2d> .
 _:Na6a4a33be97c426a8fd8cd13bbf0b5dc <http://www.w3.org/2002/07/owl#annotatedProperty> <http://www.w3.org/2004/02/skos/core#broadMatch> .
@@ -84,7 +84,7 @@ _:Na6a4a33be97c426a8fd8cd13bbf0b5dc <http://www.w3.org/2002/07/owl#annotatedProp
 _:Nb816f8c56c6545569dc29725aa1d62fe <https://argus.example/align#evidence> "same name" .
 <https://argus.example/align#decidedBy> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#AnnotationProperty> .
 _:N39a980a5c4f94226975b673b6d7bff68 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Axiom> .
-_:Ne3e20bcbac234b4c9aa66f48b278b9b2 <https://argus.example/align#evidence> "its domain fits the match of contact; its range fits a enum value" .
+_:Ne3e20bcbac234b4c9aa66f48b278b9b2 <https://argus.example/align#evidence> "its domain fits the match of contact, its range fits a enum value" .
 _:Nfce3e2e30fb64511855c873fd27e708b <https://argus.example/align#confidence> "0.809"^^<http://www.w3.org/2001/XMLSchema#decimal> .
 _:N970fa16302cb4e3a81993b8b2afb5940 <http://www.w3.org/2002/07/owl#annotatedProperty> <http://www.w3.org/2004/02/skos/core#exactMatch> .
 _:N4e37da74a6a445819a03d760bbf435f5 <http://www.w3.org/2002/07/owl#annotatedSource> <https://argus.example/ont/prp_9e88d2a33c9d4bd0> .
@@ -218,7 +218,7 @@ _:N9ed5236ce72e40c0873c611ef2542ae7 <https://argus.example/align#decidedBy> "dan
 <https://argus.example/align#status> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#AnnotationProperty> .
 _:N48a2a65f565a4efcb8399aa1774532e0 <https://argus.example/align#confidence> "0.819"^^<http://www.w3.org/2001/XMLSchema#decimal> .
 _:Nfce3e2e30fb64511855c873fd27e708b <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Axiom> .
-_:N6f5132f8d03a42b8b5452b46eb73d336 <https://argus.example/align#evidence> "its domain fits the match of contact; its range fits the match of account" .
+_:N6f5132f8d03a42b8b5452b46eb73d336 <https://argus.example/align#evidence> "its domain fits the match of contact, its range fits the match of account" .
 <https://argus.example/ont/cls_0050fd29f9a14a7e> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://www.omg.org/spec/Commons/Organizations/Organization> .
 _:Ne83bbeac123640afb1218f33fd7aed5e <https://argus.example/align#evidence> "same name as the alias “organization”" .
 _:N2b6a5d30203049febcf424c316cdb725 <http://www.w3.org/2002/07/owl#annotatedTarget> <https://schema.org/Ticket> .

@@ -214,7 +214,7 @@ func TestEmbedIgnoresChatEntries(t *testing.T) {
 		_, _ = io.WriteString(w, `{"embedding":[0.6,0.8],"inputTextTokenCount":3}`)
 	}}
 	p := serve(t, f)
-	p.cfg.Models = adapter.ParseModelMap("claude-haiku-5-5=amazon.nova-lite-v1:0;*=amazon.nova-lite-v1:0")
+	p.cfg.Models = adapter.ParseModelMap("claude-haiku-5-5=amazon.nova-lite-v1:0 *=amazon.nova-lite-v1:0")
 	_, err := p.Embed(context.Background(), &gatewayv1.EmbedRequest{Texts: []string{"a"},
 		Model: &commonv1.ModelSpec{Model: "claude-haiku-5-5"}})
 	if err != nil || f.paths[0] != "/model/amazon.titan-embed-text-v2:0/invoke" {

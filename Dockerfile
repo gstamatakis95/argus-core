@@ -3,7 +3,7 @@
 # (docker-compose.yml starts one).
 #
 #   docker build -t argus-core .
-# Behind a TLS-intercepting proxy, pass its CA as a build secret; no layer keeps it:
+# Behind a TLS-intercepting proxy, pass its CA as a build secret, no layer keeps it:
 #   docker build --secret id=ca,src=ca-bundle.crt -t argus-core .
 #
 # The production image is deploy/images/app.Dockerfile in argus-platform.

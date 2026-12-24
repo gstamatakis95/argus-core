@@ -267,7 +267,7 @@ Settings: `ONTOSVC_ALIGN_EMBEDDER` = `none` (default) | `auto` | `m2v:<model>` |
 ontosvc demo --db sqlite:///standards.db                    # then open http://127.0.0.1:8000/#/standards
 ontosvc demo --db sqlite:///ins.db --domain insurance_claims    # the domain where FIBO has more to say
 pytest tests/test_align.py
-node tests/ui/standards.js http://127.0.0.1:8000 shots/     # fresh demo database; writes the screenshots above
+node tests/ui/standards.js http://127.0.0.1:8000 shots/     # fresh demo database, writes the screenshots above
 ```
 
 ## Not built

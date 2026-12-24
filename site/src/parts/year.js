@@ -75,13 +75,27 @@ export function Year() {
   useEffect(() => {
     if (!playing) return undefined
     const next = sources.find(s => read(s) > today)
-    if (!next) { setPlaying(false); return undefined }
+    if (!next) {
+      setPlaying(false)
+      return undefined
+    }
     const t = setTimeout(() => setDay(toNumber(read(next))), day === FIRST ? 500 : 2600)
     return () => clearTimeout(t)
   }, [playing, day])
 
-  const move = n => { setPlaying(false); setLit(null); setDay(n) }
-  const play = () => { if (playing) setPlaying(false); else { setLit(null); if (!sources.some(s => read(s) > today)) setDay(FIRST); setPlaying(true) } }
+  const move = n => {
+    setPlaying(false)
+    setLit(null)
+    setDay(n)
+  }
+  const play = () => {
+    if (playing) setPlaying(false)
+    else {
+      setLit(null)
+      if (!sources.some(s => read(s) > today)) setDay(FIRST)
+      setPlaying(true)
+    }
+  }
 
   return html`<section class="part year" aria-label="A year with one customer">
     <header>

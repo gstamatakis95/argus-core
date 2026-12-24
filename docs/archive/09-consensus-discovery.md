@@ -134,7 +134,9 @@ One discovery over 45 documents costs $1.42 instead of $1.11 with nothing cached
 
 ```bash
 # three gate runs of one domain, readings saved under runs/stab/ (about $4 with nothing cached)
-for i in 0 1 2; do python scripts/stab_lab.py saas_support $i c$i; done
+for i in 0 1 2
+do python scripts/stab_lab.py saas_support $i c$i
+done
 # stability by number of readings and presence of each edge, no model call
 python scripts/consensus_resample.py saas_support eval_results/stability/saas_support-resample.json c0 c1 c2
 # the full gates

@@ -20,7 +20,8 @@ declare -A ARGS=(
 suites=("$@")
 [ ${#suites[@]} -eq 0 ] && suites=(alerts ask automations graph knowledge learning methods namespaces reasoner samples smoke standards suggestions team temporal tests timeline uploads)
 base=${UI_PG_URL:-${ARGUS_TEST_DATABASE_URL:-}}
-if [ -z "$base" ]; then
+if [ -z "$base" ]
+then
   echo "set UI_PG_URL to a Postgres URL (postgres://user:pass@host:port/db?...) the suites' databases are made from" >&2
   exit 1
 fi
@@ -30,7 +31,8 @@ export NODE_PATH=${NODE_PATH:-/opt/node-tools/node_modules}
 export NO_PROXY=${NO_PROXY:-localhost,127.0.0.1}
 port=${UI_PORT:-8790}
 argus=${ARGUS_BIN:-$work/argus}
-if [ -z "${ARGUS_BIN:-}" ] && ! go build -o "$argus" ./cmd/argus; then
+if [ -z "${ARGUS_BIN:-}" ] && ! go build -o "$argus" ./cmd/argus
+then
   echo "cannot build ./cmd/argus" >&2
   exit 1
 fi
@@ -46,13 +48,17 @@ run_one() {
   # a rule calls a web hook on this machine, and the key of the web hook is stored
   [ "$s" = automations ] && env_extra=(ARGUS_RULES_PRIVATE_HOSTS=true "ARGUS_SECRETS_KEY=$(head -c 32 /dev/urandom | base64)")
   [[ $base == memory:* ]] || psql "$base" -qc "DROP DATABASE IF EXISTS $db" -c "CREATE DATABASE $db" >"$work/$s.db.log" 2>&1 || {
-    echo "cannot create database $db:"; cat "$work/$s.db.log"; return 1; }
+    echo "cannot create database $db:"
+    cat "$work/$s.db.log"
+    return 1
+  }
   # the suites expect no model: credentials of the environment are not passed to the demo
   env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL -u ARGUS_ANTHROPIC_API_KEY \
     -u OPENAI_API_KEY -u ARGUS_OPENAI_API_KEY "${env_extra[@]}" \
     ARGUS_DATABASE_URL="$(db_url "$db")" "$argus" demo --addr "127.0.0.1:$port" ${ARGS[$s]} >"$work/$s.log" 2>&1 &
   pid=$!
-  for _ in $(seq 1 240); do
+  for _ in $(seq 1 240)
+  do
     curl -sf "http://127.0.0.1:$port/health" >/dev/null 2>&1 && break
     kill -0 "$pid" 2>/dev/null || break
     sleep 1
@@ -60,21 +66,28 @@ run_one() {
   mkdir -p "$shots/$s"
   node "tests/ui/$s.js" "http://127.0.0.1:$port" "$shots/$s" >"$work/$s.out" 2>&1
   rc=$?
-  kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+  kill "$pid" 2>/dev/null
+  wait "$pid" 2>/dev/null
   [[ $base == memory:* ]] || psql "$base" -qc "DROP DATABASE IF EXISTS $db" >/dev/null 2>&1
   return $rc
 }
 
-for s in "${suites[@]}"; do
-  if run_one "$s" "$port"; then
+for s in "${suites[@]}"
+do
+  if run_one "$s" "$port"
+  then
     echo "PASS $s"
   else
-    echo "first try of $s failed:"; tail -n 15 "$work/$s.out"
+    echo "first try of $s failed:"
+    tail -n 15 "$work/$s.out"
     port=$((port + 1))
-    if [ "${UI_RETRIES:-1}" -gt 0 ] && run_one "$s" "$port"; then
+    if [ "${UI_RETRIES:-1}" -gt 0 ] && run_one "$s" "$port"
+    then
       echo "PASS $s (on a second try with a fresh demo: flaky, see the first try above)"
     else
-      echo "FAIL $s (log: $work/$s.out, server: $work/$s.log)"; tail -n 15 "$work/$s.out"; failed=$((failed + 1))
+      echo "FAIL $s (log: $work/$s.out, server: $work/$s.log)"
+      tail -n 15 "$work/$s.out"
+      failed=$((failed + 1))
     fi
   fi
   port=$((port + 1))

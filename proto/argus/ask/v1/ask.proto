@@ -27,7 +27,7 @@ message AskRequest {
   string known_at = 8;  // an instant or "now", set by hand
   repeated string ctx_entities = 9;  // the previous answer's context, for a follow-up
   repeated string ctx_properties = 10;
-  string today = 11;  // a fixed day for "today" (tests and replays); default the current day
+  string today = 11;  // a fixed day for "today" (tests and replays), default the current day
 }
 
 message Turn { string role = 1; string text = 2; }
