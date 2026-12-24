@@ -2,4 +2,4 @@ You wrote this before:
 <<<
 {answer}
 >>>
-It cannot be shown, because its statements had no source or one that was not given. Give the answer again, with the numbers of the sources of every statement in "sources".
+It cannot be shown, because its statements had no source or one that was not given. Give the answer again, with the numbers of the sources of every statement in "sources". Only a statement about what the sources do not say goes without, with "absent" set to true.

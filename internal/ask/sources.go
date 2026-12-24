@@ -69,8 +69,8 @@ const quoted = 600
 
 // cited checks that a text cites sources and only ones that are there. It returns the text and the sources that go
 // with it, numbered from 1 without a gap: those that the text cites, and every fact the rules answered from, which are
-// the first ruled ones.
-func (e *evidence) cited(text string, ruled int) (string, []Citation, bool) {
+// the first ruled ones. A text that says what the sources do not speak of may cite none, and then nothing goes with it.
+func (e *evidence) cited(text string, ruled int, absent bool) (string, []Citation, bool) {
 	from := e.r.cites.list
 	used, ok := map[int]bool{}, true
 	each := func(change func(n int) int) string {
@@ -87,7 +87,10 @@ func (e *evidence) cited(text string, ruled int) (string, []Citation, bool) {
 		used[n], ok = true, ok && n > 0 && n <= len(from)
 		return n
 	})
-	if !ok || len(used) == 0 || text == "" {
+	if len(used) == 0 {
+		return text, []Citation{}, absent && text != ""
+	}
+	if !ok {
 		return "", nil, false
 	}
 	var kept []Citation

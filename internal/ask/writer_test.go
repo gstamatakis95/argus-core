@@ -176,6 +176,24 @@ func TestAnEmptySecondDraft(t *testing.T) {
 	}
 }
 
+// TestAnAnswerAboutWhatIsMissing shows what a model says about the silence of the sources, without a source and as a
+// partial answer. The same words are not shown when the model does not say that they are about that.
+func TestAnAnswerAboutWhatIsMissing(t *testing.T) {
+	env, a := open(t)
+	reply := wrote("Probably not, nothing on record suggests it.")
+	statement := reply["statements"].([]any)[0].(map[string]any)
+	statement["absent"] = true
+	const q = "Would Juniper Retail buy a yacht?"
+	if out := askModel(t, env, a, &fakeGen{reply: reply}, q); out.Writer != "model" || out.Status != "partial" ||
+		out.Answer != statement["text"] || len(out.Citations) > 0 {
+		t.Errorf("%s %s %q (%s)", out.Writer, out.Status, out.Answer, out.WriterNote)
+	}
+	statement["absent"] = false
+	if out := askModel(t, env, a, &fakeGen{reply: reply}, q); out.Answer == statement["text"] {
+		t.Errorf("a statement without a source is shown: %q", out.Answer)
+	}
+}
+
 // TestModelWordingIsThrownAwayOtherwise mirrors the second half of
 // test_model_wording_is_kept_only_when_it_cites_the_given_facts.
 func TestModelWordingIsThrownAwayOtherwise(t *testing.T) {
