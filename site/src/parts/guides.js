@@ -1,5 +1,4 @@
-// What the guides do beyond text: pictures open large, long tables can be searched, and the interactive parts load on
-// the pages that have one.
+// What the guides do beyond text: pictures open large, and the interactive parts load on the pages that have one.
 
 // Opens the picture that is showing, a diagram at least as large as it was drawn.
 function zoom(figure) {
@@ -24,27 +23,6 @@ for (const figure of document.querySelectorAll("figure[data-zoom]")) {
   const open = Object.assign(document.createElement("button"), { type: "button", className: "open", ariaLabel: "Show larger" })
   open.addEventListener("click", () => zoom(figure))
   figure.append(open)
-}
-
-// One search field over all tables of a page that lists settings.
-const tables = [...document.querySelectorAll(".sl-markdown-content table")]
-const rows = tables.flatMap(t => [...t.querySelectorAll("tbody tr")])
-if (rows.length > 40) {
-  const label = Object.assign(document.createElement("label"), { className: "find-setting" })
-  const input = Object.assign(document.createElement("input"), { type: "search", ariaLabel: "Find a setting" })
-  const count = document.createElement("output")
-  input.placeholder = "Find a setting, for example budget"
-  for (const t of tables) t.classList.add("settings")
-  const filter = () => {
-    const words = input.value.toLowerCase().split(/\s+/).filter(Boolean)
-    for (const r of rows) r.hidden = !words.every(w => r.textContent.toLowerCase().includes(w))
-    for (const t of tables) t.hidden = words.length > 0 && [...t.querySelectorAll("tbody tr")].every(r => r.hidden)
-    count.textContent = `${rows.filter(r => !r.hidden).length} of ${rows.length}`
-  }
-  input.addEventListener("input", filter)
-  label.append(input, count)
-  tables[0].before(label)
-  filter()
 }
 
 if (document.querySelector("argus-year, argus-ask, argus-dispute, argus-clocks")) import("./parts.js")
