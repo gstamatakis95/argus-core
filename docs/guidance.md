@@ -67,6 +67,7 @@ Reading it needs the right to see the workspace, and changing it the right to ma
 - **It cannot loosen the rules.** A fact still needs its exact quote and an answer its sources. The code checks both, whatever the text says.
 - **It is not a source.** What you write here never becomes a fact by itself. Add a document for that.
 - **Corrections are for single cases.** Reject or fix a fact in the [review](review.md), and the agents learn from it. Both lists stand on the same screen.
+- **Adding works better than replacing.** In a small trial, adding to the standard text dropped exactly what the guidance asked to leave out. Replacing it also lost facts about who works where.
 - **Keep it short.** Each text goes into every call for its part, so it costs a little each time. One layer can say up to 4,000 characters about a part.
 
 To change the prompts themselves, see [Reading and changing the prompts](llm-gateway.md#reading-and-changing-the-prompts).

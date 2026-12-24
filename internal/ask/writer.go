@@ -86,7 +86,7 @@ func (r *run) rewrite(out *Answer) {
 	var d draft
 	for i := 1; ; i++ {
 		var err error
-		if d, err = r.a.draft(ctx, out, q, src.list); err != nil {
+		if d, err = r.a.draft(ctx, out, q, writerInput(out, src.list)); err != nil {
 			msg := []rune(err.Error())
 			out.WriterNote = fmt.Sprintf("The model could not be used (%s), so this answer was written by rules.",
 				string(msg[:min(140, len(msg))]))
@@ -96,7 +96,7 @@ func (r *run) rewrite(out *Answer) {
 			break
 		}
 	}
-	text, used, ok := src.cited(d.text)
+	d, text, used, ok := r.keepToSources(out, src, d)
 	if !ok {
 		out.WriterNote = "The model's answer did not keep to the numbered facts, so the rules answer is shown " +
 			"instead."
@@ -109,8 +109,24 @@ func (r *run) rewrite(out *Answer) {
 	}
 }
 
-// draft asks the model for an answer once.
-func (a *Asker) draft(ctx context.Context, out *Answer, q Request, from []Citation) (draft, error) {
+// keepToSources returns the wording of a draft with the sources it cites. A model whose draft names none, or some it was
+// not given, is asked once more.
+func (r *run) keepToSources(out *Answer, src *sources, d draft) (draft, string, []Citation, bool) {
+	text, used, ok := src.cited(d.text)
+	if ok || d.text == "" {
+		return d, text, used, ok
+	}
+	again, err := r.a.draft(r.ctx, out, r.req, writerInput(out, src.list)+"\n\n"+prompts.Fill("ask/cite_again",
+		"answer", d.text))
+	if err != nil {
+		return d, "", nil, false
+	}
+	text, used, ok = src.cited(again.text)
+	return again, text, used, ok
+}
+
+// draft asks the model for an answer once, with what writerInput wrote.
+func (a *Asker) draft(ctx context.Context, out *Answer, q Request, input string) (draft, error) {
 	spec := llmgateway.Resolve(ctx, "answer", q.Models)
 	sc, _ := scope.From(ctx)
 	req := &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Step: "answer",
@@ -119,7 +135,7 @@ func (a *Asker) draft(ctx context.Context, out *Answer, q Request, from []Citati
 		System: guidance.Add(ctx, prompts.Fill("ask/answer", "answers", guidance.Standard(ctx, guidance.Answers)),
 			guidance.Answers),
 		Messages: []*gatewayv1.Message{{Role: "user", Content: []*gatewayv1.ContentPart{
-			{Part: &gatewayv1.ContentPart_Text{Text: writerInput(out, from)}}}}},
+			{Part: &gatewayv1.ContentPart_Text{Text: input}}}}},
 		OutputSchema: answerSchema(), MaxTokens: longestAnswer}
 	resp, err := a.Gen.Generate(ctx, req)
 	if err != nil {

@@ -101,6 +101,30 @@ func TestGuidanceOfAnswers(t *testing.T) {
 	}
 }
 
+// forgetful answers without a source number at first, and keeps to the rules once it is reminded.
+type forgetful struct{ fakeGen }
+
+// Generate gives a number only when the request shows the answer that had none.
+func (g *forgetful) Generate(ctx context.Context, req *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+	g.reply = map[string]any{"answer": "It had **96** seats.", "enough": true}
+	if strings.Contains(req.GetMessages()[0].GetContent()[0].GetText(), "It had **96** seats.") {
+		g.reply["answer"] = "It had **96** seats [1]."
+	}
+	return g.fakeGen.Generate(ctx, req)
+}
+
+// TestModelIsRemindedToCite asks once more when an answer names no source, before rules write it.
+func TestModelIsRemindedToCite(t *testing.T) {
+	env, a := open(t)
+	g := &forgetful{}
+	a.Gen = g
+	out, err := a.Ask(env.Ctx, ask.Request{Question: seatsQ, Today: today, Mode: "model"})
+	if err != nil || out.Writer != "model" || !strings.Contains(out.Answer, "[1]") || len(g.seen) != 2 ||
+		out.CostUSD != 0.0008 {
+		t.Errorf("%v %v after %d calls, cost %v: %v", out.Writer, out.Answer, len(g.seen), out.CostUSD, err)
+	}
+}
+
 // TestModelWordingIsThrownAwayOtherwise mirrors the second half of
 // test_model_wording_is_kept_only_when_it_cites_the_given_facts.
 func TestModelWordingIsThrownAwayOtherwise(t *testing.T) {

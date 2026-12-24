@@ -42,6 +42,7 @@ What the data itself looks like, such as one line per fact, is made in the code.
 | [summarize](knowledge/summarize.txt), [message](knowledge/summarize_message.txt) | Writes the summary of an entity |
 | [rerank](search/rerank.txt), [message](search/rerank_message.txt) | Orders search results |
 | [answer](ask/answer.txt), [message](ask/answer_message.txt) | Words the answer to a question |
+| [cite_again](ask/cite_again.txt) | Asks once more when that answer does not name its sources |
 | [grade](answertests/grade.txt) | Grades an answer in an answer test |
 
 ## Guidance
