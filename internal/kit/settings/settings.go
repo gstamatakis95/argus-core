@@ -102,12 +102,18 @@ func WithOverrides(ctx context.Context, o *settingsv1.Settings) context.Context 
 	return context.WithValue(ctx, overridesKey{}, merged)
 }
 
-// Harmless tells whether a request's overrides only choose how a search runs, how large a file may be, or to do without
-// models. Whoever may make the request may choose these. A field added to the settings is not harmless until it is
-// listed here.
+// Harmless tells whether a request's overrides only choose how a search runs, how an answer reads, how large a file
+// may be, or to do without models. Whoever may make the request may choose these. A field added to the settings is not
+// harmless until it is listed here.
 func Harmless(o *settingsv1.Settings) bool {
 	rest := proto.Clone(o).(*settingsv1.Settings)
 	rest.Search, rest.Uploads = nil, nil
+	if g := rest.GetGuidance(); g != nil {
+		g.Answers = nil
+		if proto.Size(g) == 0 {
+			rest.Guidance = nil
+		}
+	}
 	if rest.GetAsk() != nil {
 		rest.Ask.Recipe = nil
 	}

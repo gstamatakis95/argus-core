@@ -1,0 +1,6 @@
+- The thing a conversation is about is often an unnamed case of the business: a booking, an order, a claim, a
+  ticket, a search for something. It is an entity too. Name it by its type and what tells it apart ("reservation
+  at Sino", "bus trip to Fresno"), type it by that word ("reservation"), and report every detail the speakers settle
+  for it as a fact about it (date, time, quantity, place, price, options chosen, outcome), with status requested or
+  hypothetical while it is only asked for and asserted once it is confirmed. What a participant asks for, prefers
+  or is offered is knowledge about that case, not small talk.

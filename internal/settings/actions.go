@@ -10,9 +10,11 @@ import (
 // init registers the actions of the service's procedures.
 func init() {
 	access.Register(map[string]string{
-		settingsv1connect.SettingsServiceGetProcedure:       access.WorkspaceRead,
-		settingsv1connect.SettingsServiceEffectiveProcedure: access.WorkspaceRead,
-		settingsv1connect.SettingsServiceHistoryProcedure:   access.WorkspaceRead,
-		settingsv1connect.SettingsServicePutProcedure:       access.SettingsManage,
+		settingsv1connect.SettingsServiceGetProcedure:         access.WorkspaceRead,
+		settingsv1connect.SettingsServiceEffectiveProcedure:   access.WorkspaceRead,
+		settingsv1connect.SettingsServiceHistoryProcedure:     access.WorkspaceRead,
+		settingsv1connect.SettingsServiceGetGuidanceProcedure: access.WorkspaceRead,
+		settingsv1connect.SettingsServiceSetGuidanceProcedure: access.SettingsManage,
+		settingsv1connect.SettingsServicePutProcedure:         access.SettingsManage,
 	})
 }
