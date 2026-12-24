@@ -1,7 +1,7 @@
 // Browser test for the Standards screen: coverage, the list, the comparison, accept / reject / no equivalent / undo,
 // picking a term by hand, the keyboard pass, bulk accept, matching again, and the export drawer.
 //
-//   ARGUS_DATABASE_URL=postgres://localhost/standards argus demo --addr 127.0.0.1:8767 &
+//   ARGUS_DATABASE_URL=postgres://localhost/standards argus demo --set sign_in.open=true --addr 127.0.0.1:8767 &
 //   node tests/ui/standards.js http://127.0.0.1:8767 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright, and a fresh demo database (the test decides mappings). Not part of the pytest run.

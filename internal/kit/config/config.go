@@ -47,9 +47,11 @@ type Config struct {
 // Settings are the defaults of every namespace. A tenant, a namespace and a request can override them.
 type Settings struct{ *settingsv1.Settings }
 
-// SignIn says how people come in. Owners own the workspace default once they sign in, while nobody else does, and
-// Creators may make workspaces besides them: checked e-mail addresses, "@example.org" for a whole domain, or "*".
+// SignIn says how people come in: with a username and password, unless there are Plugins or it is Open. Owners own the
+// workspace default once they sign in with a provider, while nobody else does, and Creators may make workspaces besides
+// them: checked e-mail addresses, "@example.org" for a whole domain, or "*".
 type SignIn struct {
+	Open       bool     `yaml:"open"`    // nobody signs in, and whoever reaches Argus may do everything
 	Plugins    []string `yaml:"plugins"` // addresses of identity providers in other processes
 	Owners     []string `yaml:"owners"`
 	Creators   []string `yaml:"creators"`
@@ -193,6 +195,9 @@ func put(s string, v any) error {
 
 // check fills in what may be left out and refuses what cannot work.
 func (c *Config) check() error {
+	if c.SignIn.Open && len(c.SignIn.Plugins) > 0 {
+		return errors.New("sign_in: open says that nobody signs in, and plugins that they do")
+	}
 	seen := map[string]bool{}
 	for i := range c.Models.Providers {
 		p := &c.Models.Providers[i]

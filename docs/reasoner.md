@@ -22,7 +22,7 @@ It works with rules only. No model is called, every yes comes with its proof, an
 | Does anything contradict itself? | `Consistency` |
 
 ```bash
-curl -H 'content-type: application/json' localhost:8080/argus.reasoner.v1.ReasonerService/IsPartOf \
+curl -u admin:admin -H 'content-type: application/json' localhost:8080/argus.reasoner.v1.ReasonerService/IsPartOf \
   -d '{"part": "Piston", "whole": "Vehicle"}'
 ```
 
@@ -33,7 +33,7 @@ Agents have the same questions as MCP tools: `is_a`, `is_part_of`, `why`, `why_n
 You can state single things, even about words the ontology does not have yet. "Piston is part of engine" is enough.
 
 ```bash
-curl -H 'content-type: application/json' localhost:8080/argus.reasoner.v1.ReasonerService/Assert \
+curl -u admin:admin -H 'content-type: application/json' localhost:8080/argus.reasoner.v1.ReasonerService/Assert \
   -d '{"statements": [{"partOf": {"part": "Piston", "whole": "Engine"}}]}'
 ```
 

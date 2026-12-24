@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -71,9 +72,11 @@ func runServer(ctx context.Context, d *core.Domains, s *setup) error {
 	if o.Providers, err = server.Plugins(ctx, nil, s.SignIn.Plugins); err != nil {
 		return err
 	}
+	o.Passwords = !s.SignIn.Open && len(o.Providers) == 0
 	srv := server.Of(d, o)
-	slog.Info("argus serving", "addr", s.Addr, "version", version,
-		"ui", "http://"+strings.TrimPrefix(s.Addr, "http://"))
+	if err := welcome(ctx, srv, o, s.Addr); err != nil {
+		return err
+	}
 	return beside(ctx, drain, func(ctx context.Context) error {
 		if err := srv.Serve(ctx, s.Addr); !errors.Is(err, http.ErrServerClosed) {
 			return err
@@ -85,6 +88,38 @@ func runServer(ctx context.Context, d *core.Domains, s *setup) error {
 		}
 		return nil
 	})
+}
+
+// welcome says in the log where Argus is and how to get in, and warns when that is too easy for an address that other
+// machines reach.
+func welcome(ctx context.Context, srv *server.Server, o server.Options, addr string) error {
+	ui := slog.String("ui", "http://"+strings.TrimPrefix(addr, "http://"))
+	slog.Info("argus serving", "addr", addr, "version", version, ui)
+	if !o.Passwords {
+		if len(o.Providers) == 0 && o.Token == "" && !local(addr) {
+			slog.Warn("nobody signs in here (sign_in.open): whoever reaches this address may do everything", ui)
+		}
+		return nil
+	}
+	standard, err := srv.FirstAdmin(ctx)
+	if err != nil || !standard {
+		return err
+	}
+	slog.Info("sign in as admin with the password admin", ui)
+	if !local(addr) {
+		slog.Warn("the password of admin is still admin: change it before anybody else can reach this address", ui)
+	}
+	return nil
+}
+
+// local tells whether only this machine reaches an address.
+func local(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(host)
+	return host == "localhost" || ip != nil && ip.IsLoopback()
 }
 
 // stdio serves the agent tools over MCP on standard input and output, in the scope that its flags name.

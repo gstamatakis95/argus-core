@@ -1,6 +1,6 @@
 # Signing in with your own provider
 
-Argus comes without a sign-in service. You bring the one you have, and it answers a single question: who is this? People, teams, roles, invites and sessions stay in Argus.
+Out of the box people sign in with [a username and password](people-and-access.md#sign-in). When you have a sign-in service already, bring it, and it answers a single question: who is this? People, teams, roles, invites and sessions stay in Argus.
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/sign-in-phone.svg">
 <img src="diagrams/sign-in.svg" alt="A request reaches your provider, which says who it is and in which groups. Argus finds the person, puts them in the teams that follow those groups, and the roles decide"></picture>
@@ -45,7 +45,7 @@ Argus sends the person there, checks that the same browser comes back, and keeps
 
 A plug-in serves `argus.identity.v1.ProviderService` ([contract](../proto/argus/identity/v1/identity.proto)). It is JSON over HTTP, so [60 lines of JavaScript](../tests/ui/plugins/identity.js) do it. Argus asks it about every request, so keep it close, and let nobody else reach it. Argus does not start while a plug-in does not answer.
 
-With a provider in place, nobody gets in without signing in or a token.
+With a provider in place, nobody gets in without signing in or a token, and passwords are off.
 
 ## Test it
 

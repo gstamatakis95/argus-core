@@ -2,7 +2,7 @@
 // prioritised queue, conflicts, proposals, quality, glossary, saved views, export, stale-edit protection.
 // Drives the real UI and checks the result of every write through the API.
 //
-//   ARGUS_DATABASE_URL=postgres://localhost/team argus demo --alerts=false --addr 127.0.0.1:8766 &     (a throwaway database: this test edits it,
+//   ARGUS_DATABASE_URL=postgres://localhost/team argus demo --set sign_in.open=true --alerts=false --addr 127.0.0.1:8766 &     (a throwaway database: this test edits it,
 //                                           without the alert demo calls, which would change the order of the review queue)
 //   node tests/ui/team.js http://127.0.0.1:8766 [screenshot-dir]
 //

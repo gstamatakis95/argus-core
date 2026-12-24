@@ -49,6 +49,7 @@ type tables struct {
 	users      map[string]store.User
 	logins     map[key]store.Login
 	tokens     map[string]store.Token
+	passwords  map[string]store.Password
 	handles    map[key]handle
 	workspaces map[string]workspace
 	members    map[key]store.Member
@@ -67,7 +68,8 @@ type tables struct {
 func (t *tables) copy() *tables {
 	return &tables{users: maps.Clone(t.users), workspaces: maps.Clone(t.workspaces), members: maps.Clone(t.members),
 		logins: maps.Clone(t.logins), tokens: maps.Clone(t.tokens), handles: maps.Clone(t.handles),
-		teams: maps.Clone(t.teams), roles: maps.Clone(t.roles),
+		passwords: maps.Clone(t.passwords),
+		teams:     maps.Clone(t.teams), roles: maps.Clone(t.roles),
 		grants: maps.Clone(t.grants), invites: maps.Clone(t.invites), audit: slices.Clip(t.audit),
 		waits: slices.Clone(t.waits), followed: maps.Clone(t.followed), last: t.last, follow: t.follow}
 }
@@ -107,7 +109,7 @@ func Named(name string) *DB {
 func New() *DB {
 	return &DB{rows: &tables{users: map[string]store.User{}, workspaces: map[string]workspace{},
 		members: map[key]store.Member{}, logins: map[key]store.Login{}, tokens: map[string]store.Token{},
-		handles: map[key]handle{}, teams: map[key]store.Team{},
+		passwords: map[string]store.Password{}, handles: map[key]handle{}, teams: map[key]store.Team{},
 		roles: map[key]store.Role{}, grants: map[key]grantRow{}, invites: map[key]store.Invite{},
 		followed: map[key]string{}}}
 }
