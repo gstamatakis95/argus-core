@@ -255,7 +255,7 @@ var screenGroups = []struct {
 		{"Time", "between two days"}, {"Answer tests", "your own questions"}}},
 	{"Correct", draw.People, [][2]string{
 		{"Review", "what to check next"}, {"Proposals", "changes to talk over"}, {"Prompts", "what models are told"},
-		{"Standards", "public vocabularies"}, {"History", "every version, undo"}}},
+		{"Merge, Standards", "same thing, other words"}, {"History", "every version, undo"}}},
 	{"Work together", draw.Plain, [][2]string{
 		{"Inbox, Discussions", "what waits for you"}, {"Alerts", "what changed"}, {"Automations", "rules that act"},
 		{"Team", "who may do what"}, {"Quality, Learning", "how far you are"}}},

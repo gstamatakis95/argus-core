@@ -60,6 +60,7 @@ func (g *API) routes() {
 	g.staticRoutes()
 	g.settingsRoutes()
 	g.registryRoutes()
+	g.mergingRoutes()
 	g.sourceRoutes()
 	g.knowledgeRoutes()
 	g.suggestionRoutes()

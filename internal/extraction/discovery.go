@@ -228,6 +228,9 @@ func (d *Discovery) loadRules(ctx context.Context) error {
 		case "forbid_property":
 			d.forbidProp[PredKey(s("label"))] = true
 		case "cannot_merge":
+			if s("kind") == "property" {
+				continue
+			}
 			a, b := textutil.NormLabel(s("a")), textutil.NormLabel(s("b"))
 			d.cannot[[2]string{a, b}], d.cannot[[2]string{b, a}] = true, true
 		case "must_merge":
