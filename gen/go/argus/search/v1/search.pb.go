@@ -38,6 +38,8 @@ type SearchRequest struct {
 	Recipe        string                 `protobuf:"bytes,8,opt,name=recipe,proto3" json:"recipe,omitempty"`                                   // a registered recipe name, default from settings (search.recipe)
 	Center        string                 `protobuf:"bytes,9,opt,name=center,proto3" json:"center,omitempty"`                                   // an entity id: results near it rank higher
 	Mode          string                 `protobuf:"bytes,10,opt,name=mode,proto3" json:"mode,omitempty"`                                      // hybrid (default), lexical or vector
+	Reranker      string                 `protobuf:"bytes,11,opt,name=reranker,proto3" json:"reranker,omitempty"`                              // puts what was found in order, default from settings (search.reranker)
+	BudgetTokens  int32                  `protobuf:"varint,12,opt,name=budget_tokens,json=budgetTokens,proto3" json:"budget_tokens,omitempty"` // results are cut when their text would pass this many tokens, 0 for no limit
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -140,6 +142,20 @@ func (x *SearchRequest) GetMode() string {
 		return x.Mode
 	}
 	return ""
+}
+
+func (x *SearchRequest) GetReranker() string {
+	if x != nil {
+		return x.Reranker
+	}
+	return ""
+}
+
+func (x *SearchRequest) GetBudgetTokens() int32 {
+	if x != nil {
+		return x.BudgetTokens
+	}
+	return 0
 }
 
 type Hit struct {
@@ -849,7 +865,7 @@ var File_argus_search_v1_search_proto protoreflect.FileDescriptor
 
 const file_argus_search_v1_search_proto_rawDesc = "" +
 	"\n" +
-	"\x1cargus/search/v1/search.proto\x12\x0fargus.search.v1\x1a\x1cargus/common/v1/common.proto\"\xc5\x02\n" +
+	"\x1cargus/search/v1/search.proto\x12\x0fargus.search.v1\x1a\x1cargus/common/v1/common.proto\"\x86\x03\n" +
 	"\rSearchRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x14\n" +
 	"\x05query\x18\x02 \x01(\tR\x05query\x12\x14\n" +
@@ -861,7 +877,9 @@ const file_argus_search_v1_search_proto_rawDesc = "" +
 	"\x06recipe\x18\b \x01(\tR\x06recipe\x12\x16\n" +
 	"\x06center\x18\t \x01(\tR\x06center\x12\x12\n" +
 	"\x04mode\x18\n" +
-	" \x01(\tR\x04mode\"\xa4\x02\n" +
+	" \x01(\tR\x04mode\x12\x1a\n" +
+	"\breranker\x18\v \x01(\tR\breranker\x12#\n" +
+	"\rbudget_tokens\x18\f \x01(\x05R\fbudgetTokens\"\xa4\x02\n" +
 	"\x03Hit\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x14\n" +
