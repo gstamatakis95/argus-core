@@ -25,7 +25,7 @@ func (s *Gateway) Stream(ctx context.Context, req *gatewayv1.GenerateRequest, em
 	p := route[0]
 	call := &Call{Capability: gatewayv1.Capability_CAPABILITY_GENERATE, Context: req.GetContext(), Model: m.GetModel(),
 		Provider: p.Info().GetName(), Request: req, Started: time.Now(), Attempt: 1,
-		price: s.priceOf(p, gatewayv1.Capability_CAPABILITY_GENERATE)}
+		price: s.priceOf(p, gatewayv1.Capability_CAPABILITY_GENERATE), named: namerOf(p)}
 	if err := s.before(ctx, call); err != nil {
 		call.Err, call.Response = err, nil
 		return errors.Join(err, s.finished(ctx, call))

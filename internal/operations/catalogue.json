@@ -1306,6 +1306,18 @@
      "reads": true
     },
     {
+     "name": "get_model_limits",
+     "at": "argus.llmgateway.v1.LLMGatewayService/Limits",
+     "does": "How many requests and tokens a minute models may get from here, how long a call would wait now, and which models pause because their provider gets too many calls.",
+     "reads": true
+    },
+    {
+     "name": "set_model_limits",
+     "at": "argus.llmgateway.v1.LLMGatewayService/SetLimits",
+     "does": "Limit how much a workspace asks of models. limits replaces all limits of the reach, and each has requests_per_minute, tokens_per_minute or both, for a provider, a model, or everything when both are left out. reach is REACH_WORKSPACE or REACH_NAMESPACE.",
+     "undo": "Set the earlier limits again. Read them with get_model_limits before you change them."
+    },
+    {
      "name": "call_model",
      "at": "argus.llmgateway.v1.LLMGatewayService/Generate",
      "does": "Send messages to a model through the gateway of argus. This costs.",

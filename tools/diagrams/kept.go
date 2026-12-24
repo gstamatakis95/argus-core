@@ -136,3 +136,48 @@ func sameTestsPhone(p *phone) {
 	p.Box(draw.Agent, "The same tests", "They ask only for what the interface promises.",
 		"When they pass, the rest of Argus works on it.")
 }
+
+// rateLimits follows a call past the limits that count it, to its provider.
+func rateLimits() *canvas {
+	c := draw.New(960, 330, "The limits a call passes on its way to a model")
+	call := c.Box(30, 60, 130, 90, draw.Agent, "A call", "from any process")
+	from, end := call.Right(0), call.X+call.W
+	for i, g := range limitGates {
+		b := c.Box(200+float64(i)*180, 60, 150, 90, draw.Store, g.name, g.text)
+		c.Across("", from, b.X)
+		from, end = b.Right(0), b.X+b.W
+	}
+	p := c.Box(end+50, 60, 170, 90, draw.Source, "The provider", "answers")
+	c.Across("", from, p.X)
+	pause := c.Box(560, 220, 370, 80, draw.Quiet, "The model pauses, for all processes",
+		"as long as the provider asks, else 5 seconds and longer each time")
+	c.Dashed("", p.Bottom(0), pt{X: p.X + p.W/2, Y: pause.Y})
+	c.Text(p.X-92, 190, draw.Small, "or refuses: too many calls")
+	c.Note(200, 214, 320, draw.Body, limitsNote)
+	return c
+}
+
+// limitGates are the limits in the order a call passes them.
+var limitGates = []struct{ name, text string }{
+	{"Namespace", "waits for its turn here"},
+	{"Workspace", "then here"},
+	{"Everybody", "and last here"},
+}
+
+// limitsNote says why the order matters.
+const limitsNote = "A workspace that waits for its own limit does not hold up the others."
+
+// rateLimitsPhone is rateLimits for a phone.
+func rateLimitsPhone(p *phone) {
+	p.Box(draw.Agent, "A call", "from any process")
+	for _, g := range limitGates {
+		p.Down("")
+		p.Box(draw.Store, g.name, g.text)
+	}
+	p.Down("")
+	p.Box(draw.Source, "The provider", "answers")
+	p.Maybe("or refuses: too many calls")
+	p.Box(draw.Quiet, "The model pauses, for all processes",
+		"as long as the provider asks, else 5 seconds and longer each time")
+	p.Say(draw.Body, limitsNote)
+}
