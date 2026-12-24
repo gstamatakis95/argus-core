@@ -131,7 +131,8 @@ func TestStructuredOutput(t *testing.T) {
 // TestReportedCost takes the cost a server reports before the one from the price table, whole and streamed.
 func TestReportedCost(t *testing.T) {
 	const usage = `"usage":{"prompt_tokens":100,"completion_tokens":20,"cost":0.0123}`
-	const whole = `{"model":"local-model","choices":[{"message":{"content":"Hi"},"finish_reason":"stop"}],` + usage + `}`
+	const whole = `{"model":"local-model","choices":[{"message":{"content":"Hi"},"finish_reason":"stop"}],` +
+		usage + `}`
 	const streamed = `data: {"model":"local-model","choices":[{"delta":{"content":"Hi"},"finish_reason":"stop"}],` +
 		usage + "}\n\ndata: [DONE]\n\n"
 	req := &gatewayv1.GenerateRequest{Model: &commonv1.ModelSpec{Model: "x"}}

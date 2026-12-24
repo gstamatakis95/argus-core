@@ -68,8 +68,9 @@ The first column is what the others are compared with, and only scores that diff
 | `review` | How fast does the review queue find the wrong facts? | No |
 | `dates` | Does a model read from talk when a fact held? | Only with a model |
 | `dialogre`, `redocred`, `text2kg`, `sgd`, `llms4ol`, `scope` | How does Argus score on public data? | No, use `make bench-public` |
+| `locomo` | Does search find what was said in long conversations? 1,536 questions that name the messages with their answer, no model involved | No, use `make bench-public S=locomo` |
 
-Public data is downloaded on first use and never committed. DialogRE and the WebNLG sentences of Text2KG are licensed for non-commercial research only. The sources of SCOPE state no licence, so treat them the same way.
+Public data is downloaded on first use and never committed. DialogRE, LoCoMo and the WebNLG sentences of Text2KG are licensed for non-commercial research only. The sources of SCOPE state no licence, so treat them the same way.
 
 `scope` builds an ontology from public texts whose relations and types are labelled. It has three settings, chosen with `ARGS="--setting facts_mixed"`:
 
@@ -92,6 +93,17 @@ This costs money. The run refuses calls that would pass `BUDGET`, which is 1 dol
 - **Refused and cut-off answers are not kept.** The next run asks for them again, within its budget.
 - **Samples keep their answers.** Runs that ask one prompt several times, to see how much answers differ, name each sample. Two runs over the same kept answers give the same scores.
 - **`dates` has a coverage score** next to its accuracy, the share of statements for which a fact was read at all. Reading few statements well does not pass.
+
+## Long conversations next to other memory systems
+
+`locomo` asks no model. To compare answers with other systems, run the harness [agent-memory-benchmark](https://github.com/vectorize-io/agent-memory-benchmark), which has published results for several of them. Two pieces here connect it:
+
+| Piece | What it does |
+| --- | --- |
+| [`locomo/argus_provider.py`](locomo/argus_provider.py) | Makes argus one of the harness's memory systems. Copy it into `src/memory_bench/memory/` and add it to the registry there |
+| `go run ./benchmarks/replay/proxy` | Stands between the harness and the model provider. It fixes temperature and seed and keeps every answer, so a second run gives the same score and costs nothing |
+
+Point the harness at the proxy with `OPENAI_BASE_URL=http://127.0.0.1:8099/v1`. Compare systems only under the same answering model, the same grader and a stated number of tokens per question. Add the whole conversation as one more system: the LoCoMo conversations fit into the context of current models, so a memory that does worse than that has not helped.
 
 ## An agent at work
 

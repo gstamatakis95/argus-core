@@ -38,12 +38,16 @@ func TestResolveLayers(t *testing.T) {
 	if m.GetModel() != "my-model" || m.GetEffort() != "low" || m.GetOptions()["k"] != "v" {
 		t.Fatalf("request overrides %v", m)
 	}
-	t.Setenv("ARGUS_MAX_TOKENS_EXTRACT", "64000")
-	if m = Resolve(ctx, "extract", req); m.GetMaxTokens() != 64000 || m.GetEffort() != "low" {
-		t.Fatalf("longest answer from the environment %v", m)
-	}
 	if Defaults["extract"].GetModel() != fast {
 		t.Fatal("resolving changed the defaults")
+	}
+}
+
+// TestLongestAnswerFromEnvironment lets one step write more than its default.
+func TestLongestAnswerFromEnvironment(t *testing.T) {
+	t.Setenv("ARGUS_MAX_TOKENS_EXTRACT", "64000")
+	if m := Resolve(context.Background(), "extract", nil); m.GetMaxTokens() != 64000 || m.GetModel() != fast {
+		t.Fatalf("longest answer from the environment %v", m)
 	}
 }
 
