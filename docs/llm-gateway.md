@@ -28,6 +28,29 @@ The narrowest one wins, field by field. A request that sets only the effort keep
 
 `ARGUS_LLM_ROUTES` lists them in order of preference. If the first fails, the next one is tried.
 
+### OpenRouter
+
+[OpenRouter](https://openrouter.ai) serves the models of many companies with one key. It speaks the same API as OpenAI, so it runs behind the `openai` provider:
+
+```bash
+export ARGUS_BACKEND=llm
+export ARGUS_LLM_ROUTES="generate=openai decide=openai"
+export ARGUS_OPENAI_BASE_URL=https://openrouter.ai/api/v1
+export ARGUS_OPENAI_API_KEY=...                            # from your secret store
+export ARGUS_OPENAI_MODELS="*=anthropic/claude-haiku-5.5"   # every step
+```
+
+Models have the names of OpenRouter's [list](https://openrouter.ai/models). To give one step another model, name it for that step and add it to the map, so that the `*` does not replace it:
+
+```bash
+export ARGUS_MODEL_CURATE=anthropic/claude-opus-5.6
+export ARGUS_OPENAI_MODELS="*=anthropic/claude-haiku-5.5 anthropic/claude-opus-5.6=anthropic/claude-opus-5.6"
+```
+
+OpenRouter and OpenAI itself cannot be used next to each other this way, because both are the `openai` provider.
+
+OpenRouter reports what each call cost, and that is what Argus records. New accounts may ask some models only 20 times a minute. A refused call is tried again after a pause.
+
 ## Keeping the cost down
 
 - `ARGUS_BUDGET_USD` caps the spend of a run. Calls that belong to no run share a cap of their own, which starts again each calendar month (UTC).
