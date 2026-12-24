@@ -63,6 +63,8 @@ message Limits {
   int32 rounds = 4;    // reflect: how often the model may search before it has to answer (6). At most 20
   double budget_usd = 5;  // reflect: the search ends when the next call could take the question over this sum. The
                           // caps of the gateway hold as well
+  int32 tokens = 6;    // the most tokens the model that answers may use, read and written together, all its calls
+                       // counted. No limit when it is not set. When it is too small for an answer, rules write it
 }
 
 // Ranking picks how searches order what they find, by name. Empty keeps the settings of the namespace.

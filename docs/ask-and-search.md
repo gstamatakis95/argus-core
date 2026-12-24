@@ -83,6 +83,7 @@ Every option is optional. A question without any is answered as described above.
 | Lowest confidence | `min_confidence` | `include.min_confidence` | 0 |
 | Most facts | `max_facts`, up to 200 | `limits.facts` | 8 listed, 15 more for a model, 20 a search in Reflect |
 | Most passages | `max_passages`, up to 100 | `limits.passages` | 3 listed, 10 for a model, 8 a search in Reflect |
+| Token budget of the question | `max_tokens` | `limits.tokens` | no limit |
 | Most tokens of sources | `evidence_tokens` | `limits.evidence_tokens` | 24,000 in Reflect |
 | Most rounds of Reflect | `rounds`, up to 20 | `limits.rounds` | 6 |
 | Most dollars for Reflect | `budget_usd` | `limits.budget_usd` | the limits of the [LLM Gateway](llm-gateway.md) |
@@ -91,7 +92,17 @@ Every option is optional. A question without any is answered as described above.
 | Moment of knowledge | `known` | `known_at` | read from the question |
 | What counts as today | `today` | `today` | today |
 
-A budget can be passed by a little: the cost of a round is known only after it. Argus stops when another round like the last one would go over.
+### A token budget
+
+`max_tokens` limits what the model that answers may use for one question: all it reads and writes, in every round. It works for a model and for Reflect. Rules use no tokens.
+
+- Fewer sources are shown to the model, so that the prompt and the answer fit too. In Reflect a third of the budget goes to sources, because each round reads them again.
+- Reflect stops searching while there is still room for an answer.
+- When the budget is too small for any answer, the one written by rules is shown, with a note.
+
+Tokens are estimated before each call, so the total can end up a little over. The answer says how many were used. A model that ranks search results, or turns the question into a vector, is not counted.
+
+A budget in dollars can be passed by a little too: the cost of a round is known only after it. Argus stops when another round like the last one would go over.
 
 ```bash
 curl -G localhost:8080/ask --data-urlencode "q=What do we know about Globex?" \

@@ -25,6 +25,7 @@ const (
 	reflectPassages = 8
 	reflectTokens   = 24000
 	reflectRounds   = 6
+	evidenceShare   = 3 // the part of a token budget that is spent on sources, since every round reads them again
 )
 
 // reflects tells whether a model searches for this answer: the question asks for it, there is one, and the rules have
@@ -40,6 +41,9 @@ func (r *run) reflect(out *Answer) error {
 		r.cites = &cites{}
 	}
 	tokens := atMost(r.req.EvidenceTokens, reflectTokens)
+	if r.req.Tokens > 0 {
+		tokens = min(tokens, max(r.req.Tokens/evidenceShare, 2))
+	}
 	e := r.newEvidence(tokens / 2)
 	if err := r.firstLook(e); err != nil {
 		return err
@@ -48,7 +52,7 @@ func (r *run) reflect(out *Answer) error {
 	e.left = 0
 	t := toolbox{r: r, e: e}
 	limits := agentloop.Limits{Rounds: atMost(r.req.Rounds, reflectRounds), ContextTokens: max(e.room, 1),
-		BudgetUSD: r.req.BudgetUSD}
+		Tokens: r.req.Tokens, BudgetUSD: r.req.BudgetUSD}
 	got, err := r.a.Loop.Run(r.ctx, agentloop.Task{Step: reflectStep, RunID: r.req.RunID, System: prompt("reflect"),
 		Prompt: r.reflectInput(out, e), Tools: t.tools(), Finish: t.finish(), Limits: limits, Models: r.req.Models,
 		OnRound: r.sawRound, OnCall: r.sawCall})

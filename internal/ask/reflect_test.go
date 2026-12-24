@@ -268,3 +268,39 @@ func TestOptionsRefused(t *testing.T) {
 		t.Errorf("unknown source: %v", err)
 	}
 }
+
+// TestTokenBudget shows a model fewer sources when tokens are short, and leaves the answer to rules when they are out.
+func TestTokenBudget(t *testing.T) {
+	env, a := open(t)
+	ask1 := func(tokens int) (*ask.Answer, *fakeGen) {
+		g := &fakeGen{reply: map[string]any{"answer": "Summit [1].", "enough": true}}
+		a.Gen = g
+		out, err := a.Ask(env.Ctx, ask.Request{Question: planQ, Today: today, Mode: "model",
+			Options: ask.Options{Tokens: tokens}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out, g
+	}
+	size := func(g *fakeGen) int {
+		return agentloop.Tokens(g.seen[0].GetSystem() + g.seen[0].GetMessages()[0].GetContent()[0].GetText())
+	}
+	_, free := ask1(0)
+	_, tight := ask1(1600)
+	if a, b := size(free), size(tight); b >= a || b+int(tight.seen[0].GetMaxTokens()) > 1600 {
+		t.Errorf("read %d without a budget, %d and may write %d with one", a, b, tight.seen[0].GetMaxTokens())
+	}
+	if out, g := ask1(300); out.Writer != "rules" || len(g.seen) > 0 || !strings.Contains(out.WriterNote, "too small") {
+		t.Errorf("too small: %s, %d requests, %q", out.Writer, len(g.seen), out.WriterNote)
+	}
+	out, g := reflectOn(t, env, a, ask.Request{Question: planQ, Options: ask.Options{Tokens: 500}},
+		call("answer", says("stated", 1)))
+	if out.Writer != "rules" || len(g.seen) > 0 || out.WriterNote == "" {
+		t.Errorf("reflect, too small: %s, %d requests, %q", out.Writer, len(g.seen), out.WriterNote)
+	}
+	out, g = reflectOn(t, env, a, ask.Request{Question: planQ, Options: ask.Options{Tokens: 5000}},
+		call("search_facts", map[string]any{"query": "seats"}), call("answer", says("stated", 1)))
+	if out.Writer != "model" || len(g.seen) == 0 {
+		t.Errorf("reflect: %s, %d requests, %q", out.Writer, len(g.seen), out.WriterNote)
+	}
+}

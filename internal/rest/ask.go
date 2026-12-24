@@ -75,7 +75,7 @@ func askRequest(c *call) (ask.Request, error) {
 		return req, err
 	}
 	for name, to := range map[string]*int{"max_facts": &req.MaxFacts, "max_passages": &req.MaxPassages,
-		"evidence_tokens": &req.EvidenceTokens, "rounds": &req.Rounds} {
+		"max_tokens": &req.Tokens, "evidence_tokens": &req.EvidenceTokens, "rounds": &req.Rounds} {
 		if *to, err = c.qint(name, 0); err != nil {
 			return req, err
 		}

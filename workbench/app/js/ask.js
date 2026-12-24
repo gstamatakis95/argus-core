@@ -326,7 +326,7 @@ function Starters({ onAsk, s }) {
 // Nobody has to set any. Only what differs from the standard is sent, and it holds until the page is left.
 const SOURCES = [["facts", "Facts", "What is on record, each with its quotes"], ["passages", "Source passages", "Text that nobody made a fact of"], ["summaries", "Summaries", "What is known about each entity, in sentences"],
   ["inferred", "What follows by logic", "Worked out by the reasoner, no source says it"], ["pending", "Facts held for review", "The agents were not sure of them"]]
-const LIMITS = [["max_facts", "Most facts", 1, 200], ["max_passages", "Most passages", 1, 100], ["evidence_tokens", "Most tokens a model reads", 1, null]]
+const LIMITS = [["max_tokens", "Token budget of the question", 1, null], ["max_facts", "Most facts", 1, 200], ["max_passages", "Most passages", 1, 100], ["evidence_tokens", "Most tokens of sources", 1, null]]
 const REFLECT = [["rounds", "Most rounds of searching", 1, 20], ["budget_usd", "Most dollars", 0, null]]
 const paramsOf = o => {
   const p = {}
@@ -344,7 +344,7 @@ function Options({ o, set, lists }) {
     else delete next[k]
     set(next)
   }
-  const number = ([k, label, min, max]) => html`<label key=${k}><span>${label}</span><input class="field" type="number" name=${k} min=${min} max=${max} step=${k === "budget_usd" ? "0.01" : "1"} placeholder="standard" value=${o[k] || ""} onInput=${e => put(k, e.target.value)}/></label>`
+  const number = ([k, label, min, max]) => html`<label key=${k}><span>${label}</span><input class="field" type="number" name=${k} min=${min} max=${max} step=${k === "budget_usd" ? "0.01" : "1"} placeholder=${k === "max_tokens" || k === "budget_usd" ? "no limit" : "standard"} value=${o[k] || ""} onInput=${e => put(k, e.target.value)}/></label>`
   const pick = (k, label, names) => html`<label><span>${label}</span><select class="field" name=${k} value=${o[k] || ""} onChange=${e => put(k, e.target.value)}><option value="">standard</option>${(names || []).map(n => html`<option value=${n}>${n}</option>`)}</select></label>`
   return html`<div class="ak-opts" id="ask-options">
     <fieldset><legend>The answer may rest on</legend>

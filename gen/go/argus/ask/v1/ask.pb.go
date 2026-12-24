@@ -388,8 +388,10 @@ type Limits struct {
 	EvidenceTokens int32   `protobuf:"varint,3,opt,name=evidence_tokens,json=evidenceTokens,proto3" json:"evidence_tokens,omitempty"` // the most text a model is given as evidence, in tokens (no limit, 24000 with reflect)
 	Rounds         int32   `protobuf:"varint,4,opt,name=rounds,proto3" json:"rounds,omitempty"`                                       // reflect: how often the model may search before it has to answer (6). At most 20
 	BudgetUsd      float64 `protobuf:"fixed64,5,opt,name=budget_usd,json=budgetUsd,proto3" json:"budget_usd,omitempty"`               // reflect: the search ends when the next call could take the question over this sum. The
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// caps of the gateway hold as well
+	Tokens        int32 `protobuf:"varint,6,opt,name=tokens,proto3" json:"tokens,omitempty"` // the most tokens the model that answers may use, read and written together, all its calls
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Limits) Reset() {
@@ -453,6 +455,13 @@ func (x *Limits) GetRounds() int32 {
 func (x *Limits) GetBudgetUsd() float64 {
 	if x != nil {
 		return x.BudgetUsd
+	}
+	return 0
+}
+
+func (x *Limits) GetTokens() int32 {
+	if x != nil {
+		return x.Tokens
 	}
 	return 0
 }
@@ -1372,14 +1381,15 @@ const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"_summariesB\v\n" +
 	"\t_inferredB\n" +
 	"\n" +
-	"\b_pending\"\x9a\x01\n" +
+	"\b_pending\"\xb2\x01\n" +
 	"\x06Limits\x12\x14\n" +
 	"\x05facts\x18\x01 \x01(\x05R\x05facts\x12\x1a\n" +
 	"\bpassages\x18\x02 \x01(\x05R\bpassages\x12'\n" +
 	"\x0fevidence_tokens\x18\x03 \x01(\x05R\x0eevidenceTokens\x12\x16\n" +
 	"\x06rounds\x18\x04 \x01(\x05R\x06rounds\x12\x1d\n" +
 	"\n" +
-	"budget_usd\x18\x05 \x01(\x01R\tbudgetUsd\"=\n" +
+	"budget_usd\x18\x05 \x01(\x01R\tbudgetUsd\x12\x16\n" +
+	"\x06tokens\x18\x06 \x01(\x05R\x06tokens\"=\n" +
 	"\aRanking\x12\x16\n" +
 	"\x06recipe\x18\x01 \x01(\tR\x06recipe\x12\x1a\n" +
 	"\breranker\x18\x02 \x01(\tR\breranker\"n\n" +

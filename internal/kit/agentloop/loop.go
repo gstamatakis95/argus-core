@@ -52,6 +52,7 @@ type session struct {
 	out      *Outcome
 	said     []*gatewayv1.Message
 	read     int
+	off      float64 // how many times more the last request was than it was measured to be
 	closing  int
 	mustEnd  bool
 	finished bool
@@ -126,11 +127,12 @@ func (s *session) offer() ([]Tool, error) {
 	return []Tool{s.t.Finish}, nil
 }
 
-// spent tells whether a limit is reached: the rounds, the text, or a sum that another round like the last and an answer
-// after it could pass.
+// spent tells whether a limit is reached: the rounds, the text, the tokens, or a sum that another round like the
+// last and an answer after it could pass.
 func (s *session) spent() bool {
 	l, n := s.t.Limits, len(s.out.Rounds)
-	if n >= max(l.Rounds, 1) || l.ContextTokens > 0 && s.read >= l.ContextTokens {
+	if n >= max(l.Rounds, 1) || l.ContextTokens > 0 && s.read >= l.ContextTokens ||
+		s.outOfTokens() {
 		return true
 	}
 	return l.BudgetUSD > 0 && n > 0 && s.out.CostUSD()+2*s.out.Rounds[n-1].CostUSD > l.BudgetUSD
@@ -150,9 +152,14 @@ func (s *session) say(m *gatewayv1.Message) {
 func (s *session) ask(ctx context.Context, tools []Tool) (*gatewayv1.GenerateResponse, error) {
 	spec := llmgateway.Resolve(ctx, s.t.Step, s.t.Models)
 	sc, _ := scope.From(ctx)
+	size := s.measure(tools)
+	room, ok := Room(s.t.Limits.Tokens, s.used()+size, spec.GetMaxTokens())
+	if !ok {
+		return nil, ErrBudget
+	}
 	req := &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Step: s.t.Step, RunId: s.t.RunID,
 		Scope: &commonv1.Scope{Tenant: sc.Tenant, Namespace: sc.Namespace}}, Model: spec, System: s.t.System,
-		Messages: s.said, MaxTokens: spec.GetMaxTokens()}
+		Messages: s.said, MaxTokens: room}
 	for _, t := range tools {
 		schema, err := structpb.NewStruct(t.Input)
 		if err != nil {
@@ -169,6 +176,7 @@ func (s *session) ask(ctx context.Context, tools []Tool) (*gatewayv1.GenerateRes
 		return nil, err
 	}
 	s.asked(res, spec.GetModel(), since(start))
+	s.off = max(s.off, 1) * float64(s.out.Rounds[len(s.out.Rounds)-1].InputTokens) / float64(max(size, 1))
 	return res, nil
 }
 

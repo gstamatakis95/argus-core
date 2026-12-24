@@ -28,6 +28,7 @@ type Options struct {
 	MinConfidence  float64 // only facts with at least this confidence
 	MaxFacts       int
 	MaxPassages    int
+	Tokens         int // the most tokens the model may use for the question, read and written
 	EvidenceTokens int // the most text a model is given as evidence
 	Rounds         int // how often a model may search before it has to answer
 	Recipe         string
@@ -44,8 +45,8 @@ func (o Options) check() error {
 			return invalid("the limit of %s goes up to %d", x.name, x.most)
 		}
 	}
-	if o.EvidenceTokens < 0 {
-		return invalid("the limit of evidence cannot be below 0")
+	if o.EvidenceTokens < 0 || o.Tokens < 0 {
+		return invalid("a limit of tokens cannot be below 0")
 	}
 	if !(o.MinConfidence >= 0 && o.MinConfidence <= 1) {
 		return invalid("the lowest confidence is between 0 and 1")

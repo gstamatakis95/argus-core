@@ -99,7 +99,8 @@ func optionsOf(m *askv1.AskRequest) Options {
 	return Options{Reflect: m.GetMode() == askv1.AnswerMode_ANSWER_MODE_REFLECT, Facts: in.Facts, Passages: in.Passages,
 		Summaries: in.Summaries, Inferred: in.Inferred, Pending: in.Pending, ReviewedOnly: in.GetReviewedOnly(),
 		MinConfidence: in.GetMinConfidence(), MaxFacts: int(l.GetFacts()), MaxPassages: int(l.GetPassages()),
-		EvidenceTokens: int(l.GetEvidenceTokens()), Rounds: int(l.GetRounds()), Recipe: k.GetRecipe(),
+		EvidenceTokens: int(l.GetEvidenceTokens()), Tokens: int(l.GetTokens()),
+		Rounds: int(l.GetRounds()), Recipe: k.GetRecipe(),
 		Reranker: k.GetReranker()}
 }
 

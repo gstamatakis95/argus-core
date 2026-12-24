@@ -127,7 +127,7 @@ func checkTalk(t *testing.T, last *gatewayv1.GenerateRequest) {
 // TestLimits takes the tools away when the rounds, the text or the money run out.
 func TestLimits(t *testing.T) {
 	for name, l := range map[string]Limits{"rounds": {Rounds: 2}, "text": {Rounds: 9, ContextTokens: 50},
-		"money": {Rounds: 9, BudgetUSD: 0.035}} {
+		"money": {Rounds: 9, BudgetUSD: 0.035}, "tokens": {Rounds: 9, Tokens: 1830}} {
 		g := &script{replies: []*gatewayv1.GenerateResponse{find, find, answer}}
 		out, err := Loop{Gen: g}.Run(t.Context(), task(l))
 		if err != nil || len(out.Rounds) != 3 {
@@ -184,5 +184,21 @@ func TestGivesUp(t *testing.T) {
 	out, err = Loop{Gen: g}.Run(t.Context(), task(Limits{Rounds: 9}))
 	if err == nil || err.Error() != "the store is down" || len(out.Rounds) != 2 {
 		t.Errorf("the error of a tool is lost: %v", err)
+	}
+}
+
+// TestTokenBudget caps what the model may write, and ends the loop when nothing is left for an answer.
+func TestTokenBudget(t *testing.T) {
+	g := &script{replies: []*gatewayv1.GenerateResponse{answer}}
+	if _, err := (Loop{Gen: g}).Run(t.Context(), task(Limits{Rounds: 3, Tokens: 600})); err != nil {
+		t.Fatal(err)
+	}
+	if n := g.seen[0].GetMaxTokens(); n < LeastAnswer || n >= 600 || names(g.seen[0]) != "answer" {
+		t.Errorf("may write %d tokens with %q", n, names(g.seen[0]))
+	}
+	g = &script{replies: []*gatewayv1.GenerateResponse{answer}}
+	_, err := Loop{Gen: g}.Run(t.Context(), task(Limits{Rounds: 3, Tokens: 100}))
+	if !errors.Is(err, ErrBudget) || len(g.seen) > 0 {
+		t.Errorf("no room: %v after %d requests", err, len(g.seen))
 	}
 }

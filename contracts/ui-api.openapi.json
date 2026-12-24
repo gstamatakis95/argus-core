@@ -1704,7 +1704,7 @@
   },
   "/ask": {
    "get": {
-    "description": "Answer a question from the graph. Every sentence cites the facts it rests on, and every fact its source quotes.\nA time in the question is read on the right axis: \"in March\" is a time in the world, \"what did we believe in March\"\na time of our knowledge. `valid_at` / `tx_at` set the point to read at when the question names none, `world` / `known`\n(a day, an instant or `now`) set it whatever the question says. `entities` / `properties` are the ids the previous\nanswer was about, for a follow-up that names none. `mode=rules` costs nothing. `mode=model` (also\n`claude`) has a model write the answer from the facts and passages found. `mode=reflect` has a model search several\ntimes first, and marks each statement as stated, concluded or missing. Without a model it is one look at every kind of\nsource.\nNo option has to be set. `include` and `exclude` list what the answer may rest on: `facts`, `passages`, `summaries`,\n`inferred`, `pending`. `reviewed_only` and `min_confidence` narrow the facts. `max_facts`, `max_passages`,\n`evidence_tokens`, `rounds` and `budget_usd` are limits, the last two for reflect. `recipe` and `reranker` pick how\nsearches rank. `today` is a fixed day for \"today\".",
+    "description": "Answer a question from the graph. Every sentence cites the facts it rests on, and every fact its source quotes.\nA time in the question is read on the right axis: \"in March\" is a time in the world, \"what did we believe in March\"\na time of our knowledge. `valid_at` / `tx_at` set the point to read at when the question names none, `world` / `known`\n(a day, an instant or `now`) set it whatever the question says. `entities` / `properties` are the ids the previous\nanswer was about, for a follow-up that names none. `mode=rules` costs nothing. `mode=model` (also\n`claude`) has a model write the answer from the facts and passages found. `mode=reflect` has a model search several\ntimes first, and marks each statement as stated, concluded or missing. Without a model it is one look at every kind of\nsource.\nNo option has to be set. `include` and `exclude` list what the answer may rest on: `facts`, `passages`, `summaries`,\n`inferred`, `pending`. `reviewed_only` and `min_confidence` narrow the facts. `max_facts`, `max_passages`,\n`evidence_tokens`, `rounds` and `budget_usd` are limits, the last two for reflect. `max_tokens` is a budget for all\ntokens the model reads and writes for the question, none when it is left out. `recipe` and `reranker` pick how\nsearches rank. `today` is a fixed day for \"today\".",
     "operationId": "ask__ask_get",
     "parameters": [
      {
@@ -1904,6 +1904,22 @@
         }
        ],
        "title": "Max Passages"
+      }
+     },
+     {
+      "in": "query",
+      "name": "max_tokens",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Max Tokens"
       }
      },
      {

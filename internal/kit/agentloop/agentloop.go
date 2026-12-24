@@ -45,6 +45,7 @@ type Task struct {
 type Limits struct {
 	Rounds        int     // how often the model may use tools before it has to finish
 	ContextTokens int     // how much text the tools may add before the model has to finish
+	Tokens        int     // the most tokens of all rounds together, read and written
 	BudgetUSD     float64 // the model has to finish when another round could cost more than is left of this sum
 }
 

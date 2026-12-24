@@ -16,6 +16,7 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/agentloop"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
@@ -101,7 +102,7 @@ func (r *run) write(out *Answer) error {
 		r.cites = &cites{}
 	}
 	ruled := len(r.cites.list)
-	e := r.newEvidence(r.req.EvidenceTokens)
+	e := r.newEvidence(r.writerEvidence())
 	if reads {
 		if err := r.widen(e); err != nil {
 			return err
@@ -122,11 +123,26 @@ func (r *run) write(out *Answer) error {
 	return err
 }
 
+// writerEvidence is how many tokens of sources the model is given, 0 for no limit. A token budget has to hold the
+// prompt and the answer too.
+func (r *run) writerEvidence() int {
+	if r.req.Tokens == 0 {
+		return r.req.EvidenceTokens
+	}
+	left := max(1, r.req.Tokens-agentloop.Tokens(answerSystem+r.q)-agentloop.AnswerRoom)
+	return min(left, atMost(r.req.EvidenceTokens, left))
+}
+
 // rewrite replaces the rules answer with the one a model writes from the numbered sources, and returns the numbers it
 // cites. It returns nil, and leaves the answer, when the model does not keep to them.
 func (a *Asker) rewrite(ctx context.Context, out *Answer, q Request, input string, sources int) map[int]bool {
 	spec := llmgateway.Resolve(ctx, "answer", q.Models)
 	sc, _ := scope.From(ctx)
+	room, ok := agentloop.Room(q.Tokens, agentloop.Tokens(answerSystem+input), longestAnswer)
+	if !ok {
+		out.WriterNote = "The token budget is too small for a model, so this answer was written by rules."
+		return nil
+	}
 	budget := q.BudgetUSD
 	if q.RunID == "" {
 		budget = 0
@@ -136,7 +152,7 @@ func (a *Asker) rewrite(ctx context.Context, out *Answer, q Request, input strin
 		Scope: &commonv1.Scope{Tenant: sc.Tenant, Namespace: sc.Namespace}}, Model: spec, System: answerSystem,
 		Messages: []*gatewayv1.Message{{Role: "user", Content: []*gatewayv1.ContentPart{
 			{Part: &gatewayv1.ContentPart_Text{Text: input}}}}},
-		OutputSchema: answerSchema(), MaxTokens: longestAnswer}
+		OutputSchema: answerSchema(), MaxTokens: room}
 	resp, err := a.Gen.Generate(ctx, req)
 	if err != nil {
 		msg := err.Error()

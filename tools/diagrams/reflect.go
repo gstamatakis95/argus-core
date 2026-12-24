@@ -86,7 +86,7 @@ var askChoices = [][3]string{
 	{"Who answers", "rules, a model, or Reflect", "rules"},
 	{"What it may rest on", "facts, passages, summaries, logic, facts held for review",
 		"facts, passages where they help"},
-	{"How much", "facts, passages, tokens, rounds, dollars", "a few of the best"},
+	{"How much", "facts, passages, rounds, a budget in tokens or dollars", "a few of the best, no budget"},
 	{"How searches rank", "a recipe and a reranker", "the settings"},
 	{"Which time", "a day in the world, a moment of knowledge", "what the question says"},
 }
