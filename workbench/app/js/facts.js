@@ -91,7 +91,7 @@ export function FactBody({ f, properties, quotes = 2, showTriple = true, editing
 
 export async function bulkTag(kind, ids, review) {
   const r = await act(() => api("/review/tags/bulk", { method: "POST", body: { items: ids.map(id => ({ kind, id, review, reviewer: reviewer() })) } }),
-    r => r.failed.length ? `${r.tagged} marked ${STATUS_LABEL[review].toLowerCase()}, ${r.failed.length} could not be changed: ${r.failed[0].error}` : `Marked ${plural(r.tagged, kind)} ${STATUS_LABEL[review].toLowerCase()}`)
+    r => r.failed.length ? `${r.tagged} marked ${STATUS_LABEL[review].toLowerCase()}, ${r.failed.length} could not be changed: ${r.failed[0].error}` : `Marked ${plural(r.tagged, kind, kind === "entity" ? "entities" : null)} ${STATUS_LABEL[review].toLowerCase()}`)
   return r
 }
 
