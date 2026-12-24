@@ -5,7 +5,25 @@ Tell Argus what matters to you: what to look for in your documents, how to name 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/guidance-layers-phone.svg">
 <img src="diagrams/guidance-layers.svg" alt="The standard text, the words for all namespaces, those of your namespace and those of one question go into one call to a model, in this order. Quotes, sources and the form of the answer cannot be changed."></picture>
 
-Open **Guidance** in the workbench, pick a part, write, and save. It counts from the next call on.
+Press **Prompts** on the screen you are on, write, and save. It counts from the next call on.
+
+| On | You can guide |
+| --- | --- |
+| Ask | Answers |
+| Sources, and an open source | Facts and entities |
+| Ontology | The ontology and entities |
+| Facts | Facts and changes |
+| Entities, and the summary of one | Entities and summaries |
+
+**Prompts and guidance**, under Setup, has all of them.
+
+## See the whole prompt
+
+**See the whole prompt** shows exactly what a model is sent for each step: the fixed rules, the standard text, your ontology as it is now, and your words, marked. It follows what you type, so you can look before you save.
+
+![The prompt for reading a text, with the words of a person marked in it](img/workbench/whole-prompt.png)
+
+You can change your own words here. The fixed rules around them are the same for everybody, see [Reading and changing the prompts](llm-gateway.md#reading-and-changing-the-prompts).
 
 ## The parts
 
@@ -23,7 +41,7 @@ Each part except the first has a standard text, so you need to write nothing. Yo
 
 ## For one question
 
-Whoever may ask can say how this one answer should read. The settings of the namespace stay as they are.
+Whoever may ask can say how this one answer should read: on the Ask screen under **Options**, or in the request. The settings of the namespace stay as they are.
 
 ```sh
 curl -G localhost:8080/ask --data-urlencode "q=Which plan is Juniper Retail on?" \
@@ -57,6 +75,8 @@ settings:
 | REST | `GET /ui/guidance` | `PUT /ui/guidance/facts` with `{"text": "...", "replace": false}` |
 | gRPC | `SettingsService.GetGuidance` | `SettingsService.SetGuidance` |
 | Agents, over MCP | `get_guidance` | `set_guidance` |
+
+The whole prompt is `POST /ui/guidance/facts/preview`, `SettingsService.PreviewGuidance` and `preview_guidance`. With a `text` it shows the prompt as if that was saved, and saves nothing.
 
 Reading it needs the right to see the workspace, and changing it the right to manage settings. Every change is a version of the settings, with who made it.
 

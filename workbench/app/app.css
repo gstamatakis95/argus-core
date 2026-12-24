@@ -646,3 +646,8 @@ i.k.said { width: 2px; height: .75rem; background: var(--ink); } i.k.main.dot { 
 .guide-body { padding: .25rem 1.25rem 1.25rem }
 .guide-text p { white-space: pre-line; margin: .125rem 0 0; font-size: .875rem }
 .guide-text.out p { opacity: .5; text-decoration: line-through }
+.guide-prompt { font-family: inherit; margin: .25rem 0 0; padding: .625rem .75rem; max-height: 22rem; overflow: auto; background: var(--sunk); border-radius: var(--r); font-size: var(--t-sm); white-space: pre-wrap; overflow-wrap: anywhere }
+.guide-prompt mark { background: var(--blue-wash); color: inherit; font-weight: 600 }
+.modal:has(.guide-dialog) { width: min(48rem, 94vw); top: 6vh; max-height: 88vh; overflow: auto }
+.guide-dialog { display: grid; gap: .75rem; min-width: 0 }
+.guide-dialog .guide-head, .guide-dialog .guide-body { padding-left: 0; padding-right: 0 }

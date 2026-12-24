@@ -19,7 +19,7 @@ What the data itself looks like, such as one line per fact, is made in the code.
 | [pairs](extraction/pairs.txt), [entities](extraction/entities.txt) | Part: look only at these names |
 | [again](extraction/again.txt) | Reads the same text once more, for what it missed |
 | [verify](extraction/verify.txt), [message](extraction/verify_message.txt), [context](extraction/verify_context.txt) | Checks a fact against the words it came from |
-| [cluster](extraction/cluster.txt) | Groups names of the same thing |
+| [cluster](extraction/cluster.txt), [message](extraction/cluster_message.txt) | Groups names of the same thing |
 
 ## Building the ontology
 

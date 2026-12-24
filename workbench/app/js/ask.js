@@ -4,6 +4,7 @@
 import { html, useState, useEffect, useRef, useCallback, api, useData, useOutside, bus, href, timeView, Status, Conf, Quote, toast } from "./ui.js"
 import { FactHistory } from "./temporal.js"
 import { SaveAsTest } from "./tests.js"
+import { GuideButton } from "./guidance.js"
 
 if (!document.querySelector("link[data-ask]")) {
   // this screen's own stylesheet, so it stays out of app.css
@@ -347,6 +348,7 @@ function Options({ o, set, lists }) {
   const number = ([k, label, min, max]) => html`<label key=${k}><span>${label}</span><input class="field" type="number" name=${k} min=${min} max=${max} step=${k === "budget_usd" ? "0.01" : "1"} placeholder=${k === "max_tokens" || k === "budget_usd" ? "no limit" : "standard"} value=${o[k] || ""} onInput=${e => put(k, e.target.value)}/></label>`
   const pick = (k, label, names) => html`<label><span>${label}</span><select class="field" name=${k} value=${o[k] || ""} onChange=${e => put(k, e.target.value)}><option value="">standard</option>${(names || []).map(n => html`<option value=${n}>${n}</option>`)}</select></label>`
   return html`<div class="ak-opts" id="ask-options">
+    <label class="ak-said" title="Rules word their answers in one way and do not read this"><span>How a model's answers should read</span><textarea class="field" rows="2" name="guidance" maxlength="1000" placeholder="For example: answer in Greek, in one sentence" value=${o.guidance || ""} onInput=${e => put("guidance", e.target.value)}></textarea></label>
     <fieldset><legend>The answer may rest on</legend>
       ${SOURCES.map(([k, label, why]) => html`<label key=${k} title=${why}><span>${label}</span><select class="field" name=${k} value=${o[k] || ""} onChange=${e => put(k, e.target.value)}>
         <option value="">standard</option><option value="include">yes</option><option value="exclude">no</option></select></label>`)}
@@ -437,7 +439,7 @@ export function AskView({ query }) {
   return html`<div class="ask ${turns.length ? "" : "start"}">
     ${turns.length === 0 ? html`<${Welcome}/>` : html`<div class="page-head"><div><h1>Ask</h1>
         <p class="lede">Answers are made only of facts on record. Select a number to see the fact and the words it came from.</p></div>
-      <span class="grow"></span><button class="btn" onClick=${() => {
+      <span class="grow"></span><${GuideButton} parts=${["answers", "about"]}/><button class="btn" onClick=${() => {
         setTurns([])
         input.current.focus()
       }}>New conversation</button></div>`}
@@ -459,6 +461,7 @@ export function AskView({ query }) {
         <button type="button" class="btn sm" aria-expanded=${openOpts} aria-controls="ask-options" onClick=${() => setOpenOpts(!openOpts)}>Options${Object.keys(opts).length ? ` (${Object.keys(opts).length})` : ""}</button>
         <span class="faint small ak-hint">${timeView.active() ? "Following the time bar unless your question names a time. " : ""}Enter to ask, Shift+Enter for a new line</span>
         <span class="grow"></span>
+        ${turns.length === 0 && html`<${GuideButton} parts=${["answers", "about"]}/>`}
         <button class="btn primary" disabled=${!text.trim()}>Ask</button>
       </div>
     </form>

@@ -65,6 +65,9 @@ func Fill(name string, pairs ...string) string {
 	return strings.NewReplacer(in...).Replace(Text(name))
 }
 
+// Form is a prompt with its placeholders as they are, to show people where data goes. It is not for a model.
+func Form(name string) string { return Text(name) }
+
 // UseFolder takes the prompts in a folder instead of the shipped ones of the same name, and returns their names. The
 // folder needs to hold only the prompts that differ. Without a folder the shipped ones are used. A file that is no
 // prompt of Argus, an empty one, and one with other placeholders are errors, since its words would never arrive.

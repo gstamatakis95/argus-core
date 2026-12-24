@@ -1322,6 +1322,12 @@
      "reads": true
     },
     {
+     "name": "preview_guidance",
+     "at": "argus.settings.v1.SettingsService/PreviewGuidance",
+     "does": "What a model is sent for the steps that read one part of the guidance: the whole instructions with what people say in them. With a guide it shows them as if that was saved, and saves nothing.",
+     "reads": true
+    },
+    {
      "name": "set_guidance",
      "at": "argus.settings.v1.SettingsService/SetGuidance",
      "does": "Save what the namespace tells the models about one part. The text adds to the standard one, and with replace it takes its place. Without a guide the namespace says nothing about it. It counts from the next call to a model on, and facts read earlier stay as they are.",
@@ -1645,6 +1651,7 @@
   "POST /entities/merge": "merge_entities",
   "POST /entities/{id}/retype": "retype_entities",
   "POST /runs/{kind}": "run_discovery",
+  "POST /ui/guidance/{part}/preview": "preview_guidance",
   "PUT /ui/guidance/{part}": "set_guidance",
   "PUT /ui/settings": "change_settings",
   "argus.alerts.v1.AlertsService/Count": "list_alerts",
