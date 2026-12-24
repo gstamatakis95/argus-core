@@ -3,6 +3,8 @@
 package factview
 
 import (
+	"strings"
+
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -10,6 +12,16 @@ import (
 
 // maxShown is how many passages a fact carries in a list. The count beside them covers all.
 const maxShown = 4
+
+// Value is the value of a fact as a person reads it: the normalised form, which has one way to write a date or an
+// amount, or the words of the source when normalising only changed their case.
+func Value(d map[string]any) any {
+	norm := loose.String(d["value_norm"])
+	if raw := loose.String(d["value"]); norm == "" || strings.EqualFold(raw, norm) {
+		return d["value"]
+	}
+	return norm
+}
 
 // Entity names an entity and its class.
 type Entity struct {

@@ -3,7 +3,7 @@
 import { useState } from "preact/hooks"
 import { html, months, shown, story, toDay, toNumber } from "./story.js"
 
-const TITLES = ["A change", "A correction"]
+const TITLES = ["A change", "Found out later"]
 const LAST = toNumber(story.today)
 
 const holds = (r, world, known) => r.known <= known && (!r.until || known < r.until) && r.from <= world && (!r.to || world < r.to)
@@ -41,7 +41,7 @@ export function Clocks() {
       </div>
       <div class="words">
         ${slider("world", "True in the world on")}${slider("known", "As we knew it on")}
-        <p class="result" aria-live="polite">${found ? html`${plane.company}, ${plane.label}: <b>${found.value}</b>${found.by && html`<small>Corrected by ${found.by}</small>`}` : html`${plane.company}, ${plane.label}: <b>nothing on record</b>`}</p>
+        <p class="result" aria-live="polite">${found ? html`${plane.subject}, ${plane.label}: <b>${found.value}</b>` : html`${plane.subject}, ${plane.label}: <b>nothing on record</b>`}</p>
       </div>
     </div>
   </section>`

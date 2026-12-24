@@ -1,12 +1,12 @@
-// One customer over a year: what was said on the left, what argus knows from it on the right. The two sides are joined
-// by the marked words. Press a fact to see its sentence, or a sentence to see its facts.
+// One mission over the years: what NASA wrote on the left, what argus knows from it on the right. The two sides are
+// joined by the marked words. Press a fact to see its sentence, or a sentence to see its facts.
 import { useEffect, useMemo, useState } from "preact/hooks"
 import { html, months, shown, story, toDay, toNumber } from "./story.js"
 
-const { company, sources, facts } = story.year
-const FIRST = toNumber(sources[0].date) - 6
+const { subject, sources, facts } = story.years
+const FIRST = toNumber(sources[0].date) - 30
 const LAST = toNumber(story.today)
-const ORDER = ["subscribes to", "seat count", "account manager", "renewal date", "uses"]
+const ORDER = ["launch date", "destination", "commander", "pilot", "mission specialist", "backup crew member", "lander provider", "spacesuit provider", "rocket", "duration"]
 // Where the reader comes in: the day argus read the source that says the most.
 const START = toNumber(facts.find(f => f.source === [...sources].sort((a, b) => b.marks.length - a.marks.length)[0].id).learned)
 const place = day => `${((day - FIRST) / (LAST - FIRST)) * 100}%`
@@ -32,28 +32,13 @@ function Line({ text, start, marks, lit, pick }) {
   return html`${out}${text.slice(at)}`
 }
 
-// A row of a table, marked as a whole.
-function Row({ cells, mark, lit, pick }) {
-  return html`<tr class=${mark ? "mark" : ""} data-lit=${mark && mark.facts.includes(lit)} onClick=${mark && (() => pick(mark.facts[0]))}>${cells.map(c => html`<td>${c}</td>`)}</tr>`
-}
-
 function Source({ source, lit, pick }) {
-  const rows = []
-  const table = []
   let start = 0
-  for (const text of source.body.trimEnd().split("\n")) {
+  return html`<div class="said">${source.body.split("\n").map(text => {
     const here = start
     start += text.length + 1
-    if (text.startsWith("# ")) continue
-    if (text.startsWith("|")) {
-      if (!text.startsWith("| ---")) table.push(html`<${Row} cells=${text.split("|").slice(1, -1).map(c => c.trim())} mark=${source.marks.find(m => m.start === here)} lit=${lit} pick=${pick}/>`)
-      continue
-    }
-    const who = source.call && /^[^:]+(?=: )/.exec(text)
-    const skip = who ? who[0].length + 2 : 0
-    rows.push(html`<p>${who && html`<b>${who[0]}</b>`}<span><${Line} text=${text.slice(skip)} start=${here + skip} marks=${source.marks} lit=${lit} pick=${pick}/></span></p>`)
-  }
-  return html`<div class=${source.call ? "said call" : "said"}>${rows}${table.length > 0 && html`<div class="wide-table"><table>${table}</table></div>`}</div>`
+    return html`<p><span><${Line} text=${text} start=${here} marks=${source.marks} lit=${lit} pick=${pick}/></span></p>`
+  })}</div>`
 }
 
 function Fact({ fact, fresh, lit, pick }) {
@@ -97,10 +82,10 @@ export function Year() {
     }
   }
 
-  return html`<section class="part year" aria-label="A year with one customer">
+  return html`<section class="part year" aria-label="The years of one mission">
     <header>
-      <h3>A year with ${company}</h3>
-      <button type="button" class="small-button" onClick=${play}>${playing ? "Stop" : "Play the year"}</button>
+      <h3>${subject}, as NASA told it</h3>
+      <button type="button" class="small-button" onClick=${play}>${playing ? "Stop" : "Play the years"}</button>
       <div class="ruler">
         ${months(toDay(FIRST), story.today).map(m => html`<span class=${m.third ? "month third" : "month"} style=${{ left: place(m.at) }}>${m.name}</span>`)}
         <div class="line"><i style=${{ width: place(day) }}></i></div>
@@ -110,8 +95,8 @@ export function Year() {
     </header>
     <div class="sides">
       <div class="heard">
-        ${source ? html`<h4>${source.title}</h4><p class="when">${source.call ? "Call" : "Page"}, ${shown(source.date)}</p><${Source} source=${source} lit=${chosen && chosen.id} pick=${setLit}/>`
-          : html`<h4>Nothing yet</h4><p class="when">The first source arrives on ${shown(sources[0].date)}.</p>`}
+        ${source ? html`<h4>${source.title}</h4><p class="when">NASA press release, ${shown(source.date)}</p><${Source} source=${source} lit=${chosen && chosen.id} pick=${setLit}/>`
+          : html`<h4>Nothing yet</h4><p class="when">The first release comes out on ${shown(sources[0].date)}.</p>`}
       </div>
       <div class="kept">
         <h4>What Argus knows</h4><p class="when">on ${shown(today)}</p>
@@ -119,6 +104,6 @@ export function Year() {
           <dd>${record.filter(f => f.property === p).map(f => html`<${Fact} key=${f.id} fact=${f} fresh=${source && f.source === source.id} lit=${chosen && chosen.id} pick=${setLit}/>`)}</dd></div>`)}</dl>`}
       </div>
     </div>
-    <p class="hint">Press a fact to see the sentence it came from.</p>
+    <p class="hint">Real documents, shortened to the paragraphs that say something about ${subject}. Press a fact to see its sentence.</p>
   </section>`
 }

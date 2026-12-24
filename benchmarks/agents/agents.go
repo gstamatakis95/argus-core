@@ -1,4 +1,4 @@
-// Package agents asks whether an agent gets its work done in Argus. It loads the sample of customer calls into core,
+// Package agents asks whether an agent gets its work done in Argus. It loads the sample about the Artemis program into core,
 // connects over MCP as any agent does, and gives out everyday jobs: what is true now, what was true then, who
 // corrected it, what two sources disagree about, what is not on record, and what to do about a gap. Each job is scored
 // on the right answer, on sources that were really read, on the calls it took and on the tokens the agent had to read.
@@ -11,20 +11,23 @@ package agents
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-core/internal/core"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 	"github.com/gstamatakis95/argus-core/server"
 )
@@ -37,14 +40,6 @@ const (
 	namespace = "agent-test"
 	seed      = 11
 )
-
-// today is the day the sample counts from. It is fixed, so that every run reads the same dates.
-var today = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-
-// day writes a day counted from today.
-func day(n int) string {
-	return today.AddDate(0, 0, n).Format(time.DateOnly)
-}
 
 // opened counts the places, so that each has a database of its own.
 var opened atomic.Int64
@@ -76,7 +71,10 @@ func open(ctx context.Context) (*place, error) {
 	p := &place{server: server.Of(d, server.Options{})}
 	sc, err := scope.New("", namespace)
 	if err == nil {
-		err = d.Namespaces.Fill(textutil.WithIDs(ctx, seed), sc, "saas-calls", today, "")
+		err = d.Namespaces.Fill(textutil.WithIDs(ctx, seed), sc, "artemis", "")
+	}
+	if err == nil {
+		err = correct(ctx, d, sc)
 	}
 	if err != nil {
 		p.close()
@@ -95,6 +93,26 @@ func open(ctx context.Context) (*place, error) {
 	}
 	p.close()
 	return nil, err
+}
+
+// correct has a person change a fact, since the sample comes without any decisions.
+func correct(ctx context.Context, d *core.Domains, sc scope.Scope) error {
+	ctx = scope.With(ctx, sc)
+	k, err := d.Knowledge.For(ctx, sc)
+	if err != nil {
+		return err
+	}
+	rows, err := k.Store().Rows(ctx, knowledge.Assertions, store.Query{Where: expr.And(
+		expr.Eq("value", "approximately 10-day"), expr.Eq("status", "committed")), Limit: 1})
+	if err == nil && len(rows) == 0 {
+		err = errors.New("the sample has no duration of Artemis II")
+	}
+	if err != nil {
+		return err
+	}
+	_, err = k.EditFact(ctx, store.Str(rows[0], "id"), knowledge.FactEdit{Value: "10 days", HasValue: true},
+		"Ana Reviewer", "It came back after ten days")
+	return err
 }
 
 // close ends the connection and the server.

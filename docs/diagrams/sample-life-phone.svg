@@ -28,9 +28,9 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="strong" x="24" y="129">A namespace of its own</text>
 <rect class="box agent" x="22" y="141" width="292" height="65" rx="8"/>
 <text class="strong" x="36" y="167">Read, day by day</text>
-<text class="body" x="36" y="189">33 sources, by rules only</text>
+<text class="body" x="36" y="189">28 releases, no model</text>
 <rect class="box store" x="22" y="234" width="292" height="65" rx="8"/>
-<text class="strong" x="36" y="260">A year of facts</text>
+<text class="strong" x="36" y="260">Six years of facts</text>
 <text class="body" x="36" y="282">with history and alerts</text>
 <path class="flow" d="M62 206L62 227"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(62 234) rotate(90)"/>
@@ -38,7 +38,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(52 105) rotate(90)"/>
 <rect class="box people" x="12" y="337" width="312" height="65" rx="8"/>
 <text class="strong" x="26" y="363">The tour</text>
-<text class="body" x="26" y="385">nine stops, from a question to a new call</text>
+<text class="body" x="26" y="385">nine stops, from a question to the alerts</text>
 <path class="flow" d="M52 309L52 330"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(52 337) rotate(90)"/>
 <rect class="box quiet" x="12" y="438" width="312" height="65" rx="8"/>

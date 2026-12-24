@@ -110,7 +110,8 @@ func (s *Service) bind(ctx context.Context, sc *commonv1.Scope) (*bound, error) 
 	return b, nil
 }
 
-// RunParams are the options of one run, on top of the effective settings.
+// RunParams are the options of one run, on top of the effective settings. With Kept nothing is read: the facts are the
+// ones written down before.
 type RunParams struct {
 	Backend       string
 	Readings      int
@@ -119,6 +120,7 @@ type RunParams struct {
 	Models        *commonv1.Models
 	Author        string
 	OnlyNew       bool
+	Kept          *Kept
 }
 
 // paramsOf reads a request's run options.
@@ -139,6 +141,9 @@ func paramsOf(o *extractionv1.RunOptions, a *commonv1.Author) *RunParams {
 func (s *Service) Backend(ctx context.Context, p *RunParams, runID string) (Backend, error) {
 	if p == nil {
 		p = &RunParams{}
+	}
+	if p.Kept != nil {
+		return &keptReader{Heuristic: NewHeuristic(), kept: *p.Kept}, nil
 	}
 	st := kset.Effective(ctx)
 	ex := st.GetExtraction()
