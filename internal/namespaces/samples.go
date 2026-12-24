@@ -1,4 +1,4 @@
-// Samples: a namespace filled with invented content by a job, and removed again with everything in it.
+// Samples: a namespace filled with prepared content by a job, and removed again with everything in it.
 
 package namespaces
 
@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -19,14 +18,13 @@ import (
 // SampleKind is the kind of the jobs that load a sample.
 const SampleKind = "namespace.sample"
 
-// Filler puts a sample into an empty scope. Its days count from today, and by is the person who asked for it.
-type Filler func(ctx context.Context, s scope.Scope, id string, today time.Time, by string) error
+// Filler puts a sample into an empty scope. by is the person who asked for it.
+type Filler func(ctx context.Context, s scope.Scope, id, by string) error
 
 // samplePayload is what a sample job carries. Its scope is the namespace to fill.
 type samplePayload struct {
-	Sample string    `json:"sample"`
-	Today  time.Time `json:"today"`
-	By     string    `json:"by"`
+	Sample string `json:"sample"`
+	By     string `json:"by"`
 }
 
 // LoadSample starts filling a new namespace of the tenant with a sample. A tenant has one namespace per sample: one
@@ -54,8 +52,7 @@ func (s *Service) LoadSample(ctx context.Context, tenant, id, title, by string) 
 		if err != nil {
 			return err
 		}
-		now := time.Now().UTC()
-		raw, err := json.Marshal(samplePayload{Sample: id, Today: now, By: by})
+		raw, err := json.Marshal(samplePayload{Sample: id, By: by})
 		if err != nil {
 			return err
 		}
@@ -83,7 +80,7 @@ func (s *Service) Load(ctx context.Context, j jobs.Job) (json.RawMessage, error)
 		if err := s.erase(ctx, j.Scope); err != nil {
 			return nil, err
 		}
-		return p.Sample, s.Fill(ctx, j.Scope, p.Sample, p.Today, p.By)
+		return p.Sample, s.Fill(ctx, j.Scope, p.Sample, p.By)
 	})
 }
 

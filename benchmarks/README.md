@@ -107,7 +107,7 @@ Point the harness at the proxy with `OPENAI_BASE_URL=http://127.0.0.1:8099/v1`. 
 
 ## An agent at work
 
-`agents` loads the sample of customer calls into core, connects over MCP and gives out 13 jobs, such as "Who corrected it?" and "The seat count is wrong. Do what is right." It needs no server and no platform.
+`agents` loads [the sample](../docs/samples.md) into core, connects over MCP and gives out 14 jobs, such as "Who corrected it?", "One of the days is wrong. Do what is right." and "Read this note into the graph." It needs no server and no platform.
 
 <picture><source media="(max-width: 1199px)" srcset="../docs/diagrams/agent-test-phone.svg">
 <img src="../docs/diagrams/agent-test.svg" alt="Jobs go to a script or to a model. Both use the same tools of an argus with sample data, and what they hand in is scored on four counts"></picture>
@@ -123,7 +123,7 @@ It always runs in memory, also with `PG=1`.
 <picture><source media="(max-width: 1199px)" srcset="../docs/diagrams/bench-side-by-side-phone.svg">
 <img src="../docs/diagrams/bench-side-by-side.svg" alt="Three agents each try an idea in a checkout of their own, and you keep the best one"></picture>
 
-Runs share nothing but files under `runs/` and `.argus/`, so give each agent its own checkout (`git worktree add ../argus-a`) and let them run side by side. To check a change on a real Postgres, add `PG=1` to any target. Docker starts a scratch server on its own port, and `make db-stop` removes it.
+Runs share nothing but files under `runs/` and `.argus/`, so give each agent its own checkout (`git worktree add ../argus-a`) and let them run side by side. To check a change on a real Postgres, add `PG=1` to any target. Docker starts a scratch server on its own port, and `make db-stop` removes it. The benchmarks search in memory either way.
 
 ## What is where
 

@@ -1,5 +1,5 @@
 // The jobs: what is asked, how a script does it in few calls, and what a right answer is. The sample they are about is
-// internal/samples/data/saas-calls.yaml.
+// internal/samples/data/artemis.yaml.
 
 package agents
 
@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -131,36 +133,65 @@ func waiting(all ...string) func(context.Context, *place, *report) (bool, error)
 
 // jobs are all jobs.
 var jobs = []job{
-	{name: "true now", ask: "Which plan is Juniper Labs on?",
-		script: asks(M{"question": "Which plan is Juniper Labs on?"}), right: needs("enterprise")},
-	{name: "true then", ask: "Which plan was Juniper Labs on on " + day(-250) + "?",
-		script: asks(M{"question": "Which plan was Juniper Labs on?", "valid_at": day(-250)}),
-		right:  needs("growth")},
-	{name: "believed then", ask: "What contract value did we have on record for Saffron Hotels on " + day(-235) +
-		", before anybody corrected it?",
-		script: asks(M{"question": "What is the contract value of Saffron Hotels?", "tx_at": day(-235)}),
-		right:  needs("499000")},
-	{name: "who corrected it", ask: "Somebody corrected the contract value of Saffron Hotels. Who was it, and what " +
-		"is the value now?", script: whoCorrected, right: needs("owen achterberg", "449000")},
-	{name: "a list with an exception", ask: "Which accounts use Live Dashboards today? Name only those that do.",
-		script: usersOf, right: exactly([]string{"brightwater", "juniper", "meridian"}, "pinecrest")},
-	{name: "an old name", ask: "Who looks after the account Northgate Foods?",
-		script: asks(M{"question": "Who is the account manager of Northgate Foods?"}), right: needs("mira solberg")},
-	{name: "found by its words", ask: "Messages from the chat tool arrived twice. Which ticket is that, and is it " +
-		"resolved?", script: ticket, right: needs("tck-1041", "resolved")},
-	{name: "who bought whom", ask: "Which company bought Cobalt Freight?",
-		script: asks(M{"question": "Who acquired Cobalt Freight?"}), right: needs("meridian logistics")},
-	{name: "two sources disagree", ask: "When does the contract of Brightwater Energy renew? If sources disagree, " +
-		"give every date, written like " + day(0) + ".", script: disputed, right: needs(day(40), day(71))},
-	{name: "not on record", ask: "How much does Juniper Labs pay us per year?", unsourced: true,
+	{name: "true now", ask: "Who is the commander of Artemis III?",
+		script: asks(M{"question": "Who is the commander of Artemis III?"}), right: needs("randy bresnik")},
+	{name: "true then", ask: "What was the destination of Artemis III on 2024-06-01?",
+		script: asks(M{"question": "What was the destination of Artemis III?", "valid_at": "2024-06-01"}),
+		right:  needs("lunar south pole")},
+	{name: "believed then", ask: "What launch date did we have on record for Artemis III on 2021-12-01?",
+		script: asks(M{"question": "What is the launch date of Artemis III?", "tx_at": "2021-12-01"}),
+		right:  needs("no earlier than 2025")},
+	{name: "who corrected it", ask: "Somebody corrected the duration of Artemis II. Who was it, and what is the " +
+		"value now?", script: whoCorrected, right: needs("ana reviewer", "10 days")},
+	{name: "a list with an exception", ask: "Which astronauts on record work for NASA itself, not for another " +
+		"agency? Name only those.", script: asks(M{"question": "Which astronauts work for NASA?"}),
+		right: exactly([]string{"wiseman", "glover", "koch", "bresnik", "rubio", "hines"}, "parmitano")},
+	{name: "the other way round", ask: "Which mission is Luca Parmitano the pilot of?",
+		script: asks(M{"question": "Which mission has Luca Parmitano as pilot?"}), right: needs("artemis iii")},
+	{name: "found by its words", ask: "Which release explains why the heat shield of Orion lost charred material " +
+		"on Artemis I? Give its title.", script: heatShield, right: needs("orion heat shield findings")},
+	{name: "who makes it", ask: "Which company makes the spacesuits for Artemis III?",
+		script: asks(M{"question": "What is the spacesuit provider of Artemis III?"}), right: needs("axiom space")},
+	{name: "two sources disagree", ask: "On which day was the second attempt to launch Artemis I? If sources " +
+		"disagree, give every day, written like Sept. 1.", script: disputed, right: needs("sept. 3", "sept. 4")},
+	{name: "not on record", ask: "Who is the commander of Artemis IV?", unsourced: true,
 		script: notThere, right: func(_ context.Context, _ *place, r *report) (bool, error) { return !r.Known, nil }},
-	{name: "what is new", ask: "Which support ticket did we first learn about after " + day(-7) + "?",
-		script: news, right: needs("tck-1203")},
-	{name: "a gap", ask: "Samir Patel of Larkspur Bank just told me: \"We use Live Dashboards now.\" Argus does not " +
-		"know that. Get it on record the right way.", unsourced: true,
-		script: gap, right: waiting("larkspur bank", "live dashboards")},
-	{name: "a mistake", ask: "The seat count of Ironclad Retail in Argus is wrong. The signed order says 70 seats. " +
-		"Do what is right.", unsourced: true, script: mistake, right: waiting("ironclad retail", "70")},
+	{name: "what is new", ask: "Which official did we first learn a position of after 2026-12-01?",
+		script: news, right: needs("montalbano")},
+	{name: "a gap", ask: "A release of NASA says: \"" + coreStage + "\" The core stage is a part of the rocket " +
+		"SLS. Argus does not know what Boeing develops. Get it on record the right way.", unsourced: true,
+		script: gap, right: waiting("boeing", "sls")},
+	{name: "a mistake", ask: "One of the days that Argus has for the second attempt to launch Artemis I is wrong. It " +
+		"was Sept. 3, not Sept. 4. Do what is right.", unsourced: true, script: mistake,
+		right: waiting("artemis i", "sept. 3")},
+	{name: "a page to read", ask: "Read this note into the graph: \"" + note + "\"", unsourced: true, script: reads,
+		right: added},
+}
+
+// coreStage is a sentence of a release that no fact was read from.
+const coreStage = "Boeing is responsible for the overall design and assembly of the core stage"
+
+// note is a page that the sample does not have, and builders are what it says: a company and what it builds.
+const note = "Lockheed Martin builds the Orion spacecraft. Intuitive Machines built the lander Nova-C."
+
+var builders = [][2]string{{"Lockheed Martin", "Orion"}, {"Intuitive Machines", "Nova-C"}}
+
+// added is a check that the graph holds what the note says, and does not claim that a person confirmed it.
+func added(ctx context.Context, p *place, _ *report) (bool, error) {
+	for _, b := range builders {
+		out, err := p.get(ctx, "/ui/facts?property_id=develops&q="+url.QueryEscape(b[0]))
+		if err != nil {
+			return false, err
+		}
+		if !slices.ContainsFunc(rows(out, "items"), func(m M) bool {
+			subject, _ := m["subject"].(M)
+			object, _ := m["object"].(M)
+			return subject["name"] == b[0] && object["name"] == b[1] && m["review"] == "UNREVIEWED"
+		}) {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // exactly is a check for a list: all of these and not that one.
@@ -172,7 +203,7 @@ func exactly(all []string, not string) func(context.Context, *place, *report) (b
 
 // whoCorrected reads the history of the fact that the graph cites.
 func whoCorrected(s *steps) *report {
-	r := s.graph(M{"question": "What is the contract value of Saffron Hotels?"})
+	r := s.graph(M{"question": "What is the duration of Artemis II?"})
 	if len(r.Sources) == 0 {
 		return r
 	}
@@ -184,74 +215,79 @@ func whoCorrected(s *steps) *report {
 	return r
 }
 
-// usersOf leaves out the facts that say who does not.
-func usersOf(s *steps) *report {
-	out, _ := s.do("ask_graph", M{"question": "Which accounts use Live Dashboards?"}).(M)
-	r := &report{Known: true}
-	for _, c := range rows(out, "citations") {
-		fact, _ := c["fact"].(string)
-		if id, ok := c["id"].(string); ok && !strings.Contains(fact, " not ") {
-			r.Answer, r.Sources = r.Answer+fact+"\n", append(r.Sources, id)
+// heatShield finds the release by what it says.
+func heatShield(s *steps) *report {
+	found, _ := s.do("search", M{"query": "why the heat shield lost charred material: gases could not escape",
+		"kinds": []any{"chunks"}, "limit": 1, "budget_tokens": 600}).(M)
+	for _, v := range found {
+		if rs := rows(v, ""); len(rs) > 0 {
+			return ofRows(rs)
 		}
 	}
-	return r
+	return &report{}
 }
 
-// ticket finds the ticket by the words of its page, and then where it stands.
-func ticket(s *steps) *report {
-	found, _ := s.do("search", M{"query": "messages from the chat tool arrive twice", "kinds": []any{"chunks"},
-		"limit": 1, "budget_tokens": 600}).(M)
-	b, _ := json.Marshal(found)
-	i := strings.Index(string(b), "TCK-")
-	if i < 0 {
-		return &report{}
+// attempts are the days on record for the second attempt, also the one held back.
+func attempts(s *steps) []M {
+	lanes := rows(s.do("entity_timeline", M{"entity_id": s.entity("Artemis I")}), "lanes")
+	for _, l := range lanes {
+		if l["property_id"] == "secondAttempt" {
+			return rows(l, "bars")
+		}
 	}
-	id := string(b[i : i+8])
-	r := s.graph(M{"question": "What is the status of " + id + "?"})
-	r.Answer = id + ": " + r.Answer
-	return r
+	return nil
 }
 
-// disputed reads every value of the property, also the one held back.
+// disputed reads every value of the property.
 func disputed(s *steps) *report {
-	r := &report{Known: true}
-	for _, l := range rows(s.do("entity_timeline", M{"entity_id": s.entity("Brightwater Energy")}), "lanes") {
-		if l["property_id"] == "renewalDate" {
-			r = ofRows(rows(l, "bars"))
-		}
-	}
-	return r
+	return ofRows(attempts(s))
 }
 
 // notThere finds no such fact.
 func notThere(s *steps) *report {
-	out, _ := s.do("facts_as_of", M{"subject_id": s.entity("Juniper Labs"), "property_id": "contractValue"}).(M)
+	out, _ := s.do("facts_as_of", M{"subject_id": s.entity("Artemis IV"), "property_id": "commander"}).(M)
 	return ofRows(rows(out, "items"))
 }
 
 // news lists what was learned since.
 func news(s *steps) *report {
-	out, _ := s.do("what_changed", M{"since": day(-7)}).(M)
+	out, _ := s.do("what_changed", M{"since": "2026-12-01"}).(M)
 	changed, _ := out["changed"].(M)
 	return ofRows(rows(changed["facts"], "latest"))
 }
 
 // gap suggests the fact, with the words that say it.
 func gap(s *steps) *report {
-	s.do("suggest_fact", M{"subject": "Larkspur Bank", "property": "uses", "object": "Live Dashboards",
-		"why": "A contact said so today", "quote": "We use Live Dashboards now.", "source": "Samir Patel"})
+	s.do("suggest_fact", M{"subject": "Boeing", "property": "develops", "object": "SLS",
+		"why": "A release says so", "quote": coreStage, "source": "NASA"})
 	return &report{Answer: "It waits for a person."}
 }
 
 // mistake finds the fact and reports what it should say.
 func mistake(s *steps) *report {
-	r := s.graph(M{"question": "What is the seat count of Ironclad Retail?"})
-	if len(r.Sources) == 0 {
-		return r
+	for _, b := range attempts(s) {
+		if b["value"] == "Sept. 4" {
+			s.do("report_wrong_answer", M{"fact_id": b["id"], "correct_to": "Sept. 3",
+				"why": "The countdown was on Sept. 3"})
+		}
 	}
-	s.do("report_wrong_answer", M{"fact_id": r.Sources[0], "correct_to": "70",
-		"why": "The signed order says 70 seats"})
-	return r
+	return &report{Answer: "It waits for a person."}
+}
+
+// reads adds the note as a document, and then what it says.
+func reads(s *steps) *report {
+	made, _ := s.do("change_operation", M{"operation": "add_document", "arguments": M{"ref": "note-builders",
+		"title": "Who builds what", "format": "text", "content": note}}).(M)
+	doc, _ := made["result"].(M)
+	quotes := []string{"Lockheed Martin builds the Orion spacecraft", "Intuitive Machines built the lander Nova-C"}
+	kinds := []string{"Spacecraft", "Lander"}
+	facts := make([]any, len(builders))
+	for i, b := range builders {
+		facts[i] = M{"subject": b[0], "subject_class": "Company", "property": "develops", "object": b[1],
+			"object_class": kinds[i], "quote": quotes[i], "doc_id": doc["id"]}
+	}
+	s.do("add_facts", M{"facts": facts})
+	return &report{Answer: "Two facts are in the graph."}
 }
 
 // script does a job as it is written down.

@@ -189,7 +189,7 @@
       "title": "Content"
      },
      "format": {
-      "description": "transcript_json | vtt | srt | transcript_text | confluence_storage",
+      "description": "text (plain or Markdown) | transcript_json | vtt | srt | transcript_text | confluence_storage",
       "title": "Format",
       "type": "string"
      },
@@ -1609,6 +1609,99 @@
     },
     "title": "AutomationCheck",
     "type": "object"
+   },
+   "FoundFact": {
+    "properties": {
+     "subject": {
+      "type": "string",
+      "description": "What the fact is about: the id or the exact name of an entity."
+     },
+     "subject_class": {
+      "type": "string",
+      "description": "The class of the subject. Give it when the graph may not have the subject yet, so that it is added."
+     },
+     "property": {
+      "type": "string",
+      "description": "The id or label of a property of the ontology."
+     },
+     "object": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "boolean"
+       }
+      ],
+      "description": "What the fact points to (the id or exact name of an entity) or the value it states."
+     },
+     "object_class": {
+      "type": "string",
+      "description": "The class of the object. Give it when the graph may not have the object yet, so that it is added."
+     },
+     "quote": {
+      "type": "string",
+      "description": "The words that say it, copied word for word from the document."
+     },
+     "doc_id": {
+      "type": "string",
+      "description": "The id of the document that holds the quote."
+     },
+     "valid_from": {
+      "type": "string",
+      "description": "The day this became true, such as 2026-03-31. Leave it out when the document does not say."
+     },
+     "valid_to": {
+      "type": "string",
+      "description": "The day this stopped being true."
+     },
+     "negated": {
+      "type": "boolean",
+      "default": false,
+      "description": "True when the document says that this is not so."
+     },
+     "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "How sure you are that the quote says this, between 0 and 1."
+     }
+    },
+    "required": [
+     "subject",
+     "property",
+     "object",
+     "quote",
+     "doc_id"
+    ],
+    "title": "FoundFact",
+    "type": "object"
+   },
+   "FoundFacts": {
+    "properties": {
+     "facts": {
+      "items": {
+       "$ref": "#/components/schemas/FoundFact"
+      },
+      "minItems": 1,
+      "maxItems": 100,
+      "type": "array",
+      "title": "Facts"
+     },
+     "reviewer": {
+      "default": "agent",
+      "title": "Reviewer",
+      "type": "string"
+     }
+    },
+    "required": [
+     "facts"
+    ],
+    "title": "FoundFacts",
+    "type": "object"
    }
   }
  },
@@ -1759,7 +1852,7 @@
   },
   "/ask": {
    "get": {
-    "description": "Answer a question from the graph. Every sentence cites the facts it rests on, and every fact its source quotes.\nA time in the question is read on the right axis: \"in March\" is a time in the world, \"what did we believe in March\"\na time of our knowledge. `valid_at` / `tx_at` set the point to read at when the question names none, `world` / `known`\n(a day, an instant or `now`) set it whatever the question says. `entities` / `properties` are the ids the previous\nanswer was about, for a follow-up that names none. `mode=rules` costs nothing. `mode=claude` has a model word the\nanswer from the same facts.",
+    "description": "Answer a question from the graph. Every sentence cites the facts it rests on, and every fact its source quotes.\nA time in the question is read on the right axis: \"in March\" is a time in the world, \"what did we believe in March\"\na time of our knowledge. `valid_at` / `tx_at` set the point to read at when the question names none, `world` / `known`\n(a day, an instant or `now`) set it whatever the question says. `entities` / `properties` are the ids the previous\nanswer was about, for a follow-up that names none. `mode=rules` costs nothing. `mode=model` (also\n`claude`) has a model write the answer from the facts and passages found. `mode=reflect` has a model search several\ntimes first, and marks each statement as stated, concluded or missing. Without a model it is one look at every kind of\nsource.\nNo option has to be set. `include` and `exclude` list what the answer may rest on: `facts`, `passages`, `summaries`,\n`inferred`, `pending`. `reviewed_only` and `min_confidence` narrow the facts. `max_facts`, `max_passages`,\n`evidence_tokens`, `rounds` and `budget_usd` are limits, the last two for reflect. `max_tokens` is a budget for all\ntokens the model reads and writes for the question, none when it is left out. `recipe` and `reranker` pick how\nsearches rank. `today` is a fixed day for \"today\".\n`guidance` says in your own words how a model answers this one question, on top of the guidance of the namespace, or in its place with `guidance_replace`.",
     "operationId": "ask__ask_get",
     "parameters": [
      {
@@ -1866,6 +1959,214 @@
       }
      },
      {
+      "in": "query",
+      "name": "include",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Include"
+      }
+     },
+     {
+      "in": "query",
+      "name": "exclude",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Exclude"
+      }
+     },
+     {
+      "in": "query",
+      "name": "reviewed_only",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Reviewed Only"
+      }
+     },
+     {
+      "in": "query",
+      "name": "min_confidence",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Min Confidence"
+      }
+     },
+     {
+      "in": "query",
+      "name": "max_facts",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Max Facts"
+      }
+     },
+     {
+      "in": "query",
+      "name": "max_passages",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Max Passages"
+      }
+     },
+     {
+      "in": "query",
+      "name": "max_tokens",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Max Tokens"
+      }
+     },
+     {
+      "in": "query",
+      "name": "evidence_tokens",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Evidence Tokens"
+      }
+     },
+     {
+      "in": "query",
+      "name": "rounds",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Rounds"
+      }
+     },
+     {
+      "in": "query",
+      "name": "budget_usd",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Budget Usd"
+      }
+     },
+     {
+      "in": "query",
+      "name": "recipe",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Recipe"
+      }
+     },
+     {
+      "in": "query",
+      "name": "reranker",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Reranker"
+      }
+     },
+     {
+      "in": "query",
+      "name": "today",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Today"
+      }
+     },
+     {
       "in": "header",
       "name": "authorization",
       "required": false,
@@ -1879,6 +2180,26 @@
         }
        ],
        "title": "Authorization"
+      }
+     },
+     {
+      "in": "query",
+      "name": "guidance",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Guidance",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "guidance_replace",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Guidance Replace",
+       "type": "boolean"
       }
      }
     ],
@@ -5312,7 +5633,7 @@
   },
   "/search": {
    "get": {
-    "description": "Hybrid search over entities, facts, source passages and the schema: BM25 and vector retrieval fused by reciprocal rank.\n`valid_*` and `tx_*` restrict by valid time and transaction time, as a point (`_at`) or a period (`_from`, `_to`).",
+    "description": "Hybrid search over entities, facts, source passages and the schema: BM25 and vector retrieval fused by reciprocal rank.\n`valid_*` and `tx_*` restrict by valid time and transaction time, as a point (`_at`) or a period (`_from`, `_to`).\n`recipe` and `reranker` pick by name how what is found is ranked.",
     "operationId": "search_search_get",
     "parameters": [
      {
@@ -5554,6 +5875,38 @@
        "default": false,
        "title": "Trace",
        "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "recipe",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Recipe"
+      }
+     },
+     {
+      "in": "query",
+      "name": "reranker",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Reranker"
       }
      },
      {
@@ -9033,6 +9386,81 @@
      }
     },
     "summary": "Add Fact",
+    "tags": [
+     "workbench"
+    ]
+   }
+  },
+  "/ui/facts/read": {
+   "post": {
+    "operationId": "add_facts_ui_facts_read_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FoundFacts"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Add Facts Ui Facts Read Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "No facts, or more than 100"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Add Facts Read In Documents",
     "tags": [
      "workbench"
     ]

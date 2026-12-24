@@ -12,7 +12,9 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/gstamatakis95/argus-core/internal/algo"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
+	core "github.com/gstamatakis95/argus-core/internal/search/rerank"
 )
 
 // recipe is one way of searching.
@@ -94,4 +96,27 @@ func forCall(ctx context.Context, name string, forAsk bool) (recipe, error) {
 		r.VectorWeight = s.GetVectorWeight()
 	}
 	return r, nil
+}
+
+// Rankings are the names of the recipes and of the rerankers a search can pick from.
+func Rankings() (recipeNames, rerankers []string) {
+	for _, x := range core.Stage.Algorithms() {
+		rerankers = append(rerankers, x.Name)
+	}
+	return slices.Sorted(maps.Keys(recipes)), rerankers
+}
+
+// CheckRanking refuses the name of a recipe or a reranker that does not exist. Empty names are fine.
+func CheckRanking(recipe, reranker string) error {
+	if recipe != "" {
+		if _, err := lookup(recipe); err != nil {
+			return invalid("%s", err.Error())
+		}
+	}
+	if reranker != "" {
+		if _, err := core.Stage.Build(core.Input{}, algo.Spec{Name: reranker}, nil); err != nil {
+			return invalid("%s", err.Error())
+		}
+	}
+	return nil
 }

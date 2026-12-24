@@ -272,6 +272,9 @@ func (r *Review) DecideSuggestion(ctx context.Context, id, action, note, reviewe
 	if action != "accept" && action != "reject" {
 		return "", "", invalid("unknown action %s", action)
 	}
+	if err := onlyPerson(ctx); err != nil {
+		return "", "", err
+	}
 	ctx = r.bound(ctx)
 	s, err := r.undecided(ctx, id, action)
 	if err != nil {

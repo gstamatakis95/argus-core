@@ -25,6 +25,8 @@ import (
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/ask"
+	"github.com/gstamatakis95/argus-core/internal/kit/agentloop"
+	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/search"
 	"github.com/gstamatakis95/argus-core/internal/search/searchtest"
@@ -82,6 +84,45 @@ func TestModelWordingIsKeptWhenItCitesTheGivenFacts(t *testing.T) {
 		!strings.Contains(user, "[1] Juniper Retail | seat count | 96 | held from 8 Feb 2026 until 5 Jun 2026") ||
 		!strings.Contains(user, "today") || !strings.Contains(good.seen[0].GetSystem(), "Use only the numbers given") {
 		t.Errorf("writer input: %s", user)
+	}
+}
+
+// TestGuidanceOfAnswers tells the model what the namespace says about answers, in the place of the standard text.
+func TestGuidanceOfAnswers(t *testing.T) {
+	env, a := open(t)
+	g := &fakeGen{reply: map[string]any{"answer": "**96** [1].", "enough": true}}
+	askModel(t, env, a, g, seatsQ)
+	env.Ctx = guidance.ForAnswer(env.Ctx, &settingsv1.Guide{Text: new("Answer in Greek."), Replace: new(true)})
+	askModel(t, env, a, g, seatsQ)
+	const standard, rule = "Write one to three short sentences", "Every statement carries the number"
+	was, now := g.seen[0].GetSystem(), g.seen[1].GetSystem()
+	if !strings.Contains(was, standard) || strings.Contains(now, standard) || !strings.Contains(now, rule) ||
+		!strings.Contains(now, "Answer in Greek.") {
+		t.Errorf("the prompt became %s", now)
+	}
+}
+
+// forgetful answers without a source number at first, and keeps to the rules once it is reminded.
+type forgetful struct{ fakeGen }
+
+// Generate gives a number only when the request shows the answer that had none.
+func (g *forgetful) Generate(ctx context.Context, req *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+	g.reply = map[string]any{"answer": "It had **96** seats.", "enough": true}
+	if strings.Contains(req.GetMessages()[0].GetContent()[0].GetText(), "It had **96** seats.") {
+		g.reply["answer"] = "It had **96** seats [1]."
+	}
+	return g.fakeGen.Generate(ctx, req)
+}
+
+// TestModelIsRemindedToCite asks once more when an answer names no source, before rules write it.
+func TestModelIsRemindedToCite(t *testing.T) {
+	env, a := open(t)
+	g := &forgetful{}
+	a.Gen = g
+	out, err := a.Ask(env.Ctx, ask.Request{Question: seatsQ, Today: today, Mode: "model"})
+	if err != nil || out.Writer != "model" || !strings.Contains(out.Answer, "[1]") || len(g.seen) != 2 ||
+		out.CostUSD != 0.0008 {
+		t.Errorf("%v %v after %d calls, cost %v: %v", out.Writer, out.Answer, len(g.seen), out.CostUSD, err)
 	}
 }
 
@@ -244,7 +285,8 @@ func TestService(t *testing.T) {
 	env := searchtest.Load(t)
 	svc := search.New(search.Options{Knowledge: env.K, Registry: search.StaticRegistry{S: env.Schema},
 		Docs: env.Library})
-	_, h := (&ask.Handler{S: svc}).Mount()
+	_, h := (&ask.Handler{S: svc, Loop: agentloop.Loop{Gen: &scripted{turns: []turn{
+		call("answer", says("stated", 1))}}}}).Mount()
 	mux := httptest.NewServer(h)
 	defer mux.Close()
 	c := askv1connect.NewAskServiceClient(mux.Client(), mux.URL)
@@ -262,6 +304,7 @@ func TestService(t *testing.T) {
 		t.Fatalf("final: %v %v", final, st.Err())
 	}
 	checkService(t, env, c)
+	checkReflect(t, env, c)
 }
 
 // checkService checks the refusal of an empty question, the starter questions and the tools over Connect.
@@ -287,5 +330,34 @@ func checkService(t *testing.T, env *searchtest.Env, c askv1connect.AskServiceCl
 		ArgumentsJson: `{"query": "juniper"}`}))
 	if err != nil || ct.Msg.GetIsError() || !strings.Contains(ct.Msg.GetResultJson(), "Juniper") {
 		t.Errorf("call tool: %v %v", ct, err)
+	}
+}
+
+// checkReflect asks over the service with options and Reflect, and reads the steps as they come.
+func checkReflect(t *testing.T, env *searchtest.Env, c askv1connect.AskServiceClient) {
+	t.Helper()
+	off := false
+	st, err := c.Ask(env.Ctx, connect.NewRequest(&askv1.AskRequest{Question: planQ, Today: "2026-12-17",
+		Mode: askv1.AnswerMode_ANSWER_MODE_REFLECT, Include: &askv1.Include{Inferred: &off},
+		Limits: &askv1.Limits{Facts: 5, Rounds: 3}, Ranking: &askv1.Ranking{Recipe: "diverse"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var order []string
+	var final *askv1.Final
+	for st.Receive() {
+		order = append(order, fmt.Sprintf("%T", st.Msg().GetE()))
+		final = st.Msg().GetFinal()
+	}
+	if st.Err() != nil || final == nil {
+		t.Fatalf("no answer: %v", st.Err())
+	}
+	if order[0] != "*askv1.AskEvent_Plan" || order[1] != "*askv1.AskEvent_Tool" {
+		t.Errorf("events: %v", order)
+	}
+	if len(final.GetStatements()) != 1 || final.GetRounds() != 1 || final.GetInputTokens() != 100 ||
+		final.GetStatements()[0].GetKind() != askv1.StatementKind_STATEMENT_KIND_STATED ||
+		final.GetStatements()[0].GetCitations()[0] != 1 || final.GetCitations()[0].GetN() != 1 {
+		t.Errorf("final: %v", final)
 	}
 }

@@ -1,11 +1,16 @@
 # Usage
 
-The binary is `argus`. It needs a Postgres database (`ARGUS_DATABASE_URL`) and nothing else. For a quick try, `memory://` in its place keeps everything in the process. Every setting is in [configuration.md](configuration.md). The hosted, multi-tenant service built on this module is [argus-platform](https://github.com/gstamatakis95/argus-platform).
+The binary is `argus`. It needs a Postgres database (`ARGUS_DATABASE_URL`) and OpenSearch, and `docker compose` starts both. For a quick try, `memory://` in place of the database keeps everything in the process, search too.
+
+<picture><source media="(max-width: 1199px)" srcset="diagrams/on-one-machine-phone.svg">
+<img src="diagrams/on-one-machine.svg" alt="Argus writes to Postgres, which keeps everything, and copies what is searched to OpenSearch, which can be built again."></picture>
+
+ Every setting is in [configuration.md](configuration.md). The hosted, multi-tenant service built on this module is [argus-platform](https://github.com/gstamatakis95/argus-platform).
 
 ## Commands
 
 ```bash
-docker compose up -d postgres
+docker compose up -d postgres opensearch
 export ARGUS_DATABASE_URL="postgres://argus:argus@localhost:5432/argus?sslmode=disable"
 
 go build -o argus ./cmd/argus     # or a binary from the releases page
@@ -40,7 +45,7 @@ Sign in as `admin` with the password `admin`, and [change it](people-and-access.
 | Check validity | `GET /validate` |
 | Match the ontology to schema.org and FIBO | `POST /ui/align/refresh`, then review at `#/standards` |
 | Query with SPARQL | `POST /temporal/sparql` with `{"query": "SELECT ..."}` |
-| Load a [sample](samples.md) to look around in | `POST /ui/samples` with `{"id": "saas-calls"}`, then follow `GET /ui/samples` |
+| Load a [sample](samples.md) to look around in | `POST /ui/samples` with `{"id": "artemis"}`, then follow `GET /ui/samples` |
 | Clone the namespace you are in, now or as it was known at earlier moments | `POST /ui/namespaces/clone` with `{"targets": [{"name": "today"}, {"name": "november", "as_of": "2026-11-30T00:00:00Z"}]}`, then follow `GET /ui/namespaces` |
 
 `contracts/ui-api.openapi.json` lists every route. The same address serves each domain over gRPC and Connect JSON (`proto/`).

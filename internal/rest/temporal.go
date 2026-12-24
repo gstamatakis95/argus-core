@@ -20,6 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
@@ -454,6 +455,9 @@ func (g *API) entityValidity(c *call) (any, error) {
 	if e == nil {
 		return nil, status(http.StatusNotFound, "no such entity")
 	}
+	if err := knowledge.Yields(c.ctx, e); err != nil {
+		return nil, err
+	}
 	t, err := c.bodyTimes(basic.Deref(in.ValidFrom), basic.Deref(in.ValidTo))
 	if err != nil {
 		return nil, err
@@ -468,7 +472,7 @@ func (g *API) entityValidity(c *call) (any, error) {
 	ctx := k.Store().Acting(c.ctx, "human", in.Reviewer, why, false)
 	id := store.Str(e, "id")
 	if _, err := k.Store().Update(ctx, knowledge.Entities, expr.Eq("id", id), "", store.Row{
-		"valid_from": loose.OrNil(t[0]), "valid_to": loose.OrNil(t[1]), "locked": true}); err != nil {
+		"valid_from": loose.OrNil(t[0]), "valid_to": loose.OrNil(t[1]), "locked": !access.ByAgent(c.ctx)}); err != nil {
 		return nil, err
 	}
 	if err := k.Review().SetTag(ctx, "entity", id, "REVIEWED", in.Reviewer); err != nil {
@@ -620,7 +624,7 @@ func (l *tlabels) fact(d map[string]any) map[string]any {
 	if loose.Present(d["object_id"]) {
 		value = l.ent(d["object_id"])
 	} else {
-		value = firstOr(loose.OrNil(d["value_norm"]), d["value"])
+		value = factview.Value(d)
 	}
 	f, _ := d["features"].(map[string]any)
 	return map[string]any{"id": d["id"], "subject_id": d["subject_id"], "subject": l.ent(d["subject_id"]),

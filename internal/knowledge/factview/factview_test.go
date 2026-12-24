@@ -77,3 +77,17 @@ func TestAListShowsSomeEvidence(t *testing.T) {
 		t.Errorf("shown %d and %d of %d", len(c.Evidence), len(whole.Evidence), c.EvidenceCount)
 	}
 }
+
+// TestValueKeepsTheWordsOfTheSource shows a value as written when only its case was changed to compare it.
+func TestValueKeepsTheWordsOfTheSource(t *testing.T) {
+	for _, c := range []struct{ value, norm, want any }{
+		{"Sept. 3", "sept. 3", "Sept. 3"},
+		{"3 April 2026", "2026-04-03", "2026-04-03"},
+		{"soon", nil, "soon"},
+		{nil, "310", "310"},
+	} {
+		if got := Value(map[string]any{"value": c.value, "value_norm": c.norm}); got != c.want {
+			t.Errorf("%v and %v read as %v", c.value, c.norm, got)
+		}
+	}
+}

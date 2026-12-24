@@ -20,81 +20,81 @@
    "hard": false,
    "passed": true,
    "threshold": "\u003c= 5",
-   "value": 1.3846
+   "value": 1.4286
   },
   {
    "gate": "tokens read per job",
    "hard": false,
    "passed": true,
    "threshold": "\u003c= 4000",
-   "value": 282.3846
+   "value": 350.2143
   },
   {
    "gate": "tokens to list the tools",
    "hard": false,
    "passed": true,
    "threshold": "\u003c= 8000",
-   "value": 5218
+   "value": 5994
   }
  ],
  "jobs": [
   {
-   "answer": "**Juniper Labs** subscribes to **Enterprise** [1].\nThat holds since 12 Jun 2026.",
+   "answer": "**Artemis III** commander **Randy Bresnik** [1].\nThat holds since 9 Jun 2026.",
    "calls": 1,
    "errors": 0,
    "job": "true now",
    "right": true,
    "sourced": true,
-   "tokens_read": 157
+   "tokens_read": 165
   },
   {
-   "answer": "On 26 Mar 2026, **Juniper Labs** subscribes to **Growth** [1].\nThat held from 16 Dec 2025 until 12 Jun 2026.",
+   "answer": "On 1 Jun 2024, **Artemis III**'s destination was **lunar South Pole** [1].\nThat held from 21 Sep 2020 until 27 Feb 2026.",
    "calls": 1,
    "errors": 0,
    "job": "true then",
    "right": true,
    "sourced": true,
-   "tokens_read": 257
+   "tokens_read": 415
   },
   {
-   "answer": "As known on 10 Apr 2026 00:00 UTC, **Saffron Hotels**'s contract value was **$499,000** [1].\nThat holds since 21 Mar 2026.",
+   "answer": "As known on 1 Dec 2021 00:00 UTC, **Artemis III**'s launch date was **no earlier than 2025** [1].\nThat holds since 9 Nov 2021.",
    "calls": 1,
    "errors": 0,
    "job": "believed then",
    "right": true,
    "sourced": true,
-   "tokens_read": 266
+   "tokens_read": 393
   },
   {
-   "answer": "**Saffron Hotels**'s contract value is **$449,000** [1].\nThat holds since 21 Mar 2026. Corrected by Owen Achterberg.",
+   "answer": "**Artemis II**'s duration is **10 days** [1].\nThat holds since 3 Apr 2023. Corrected by Ana Reviewer.",
    "calls": 2,
    "errors": 0,
    "job": "who corrected it",
    "right": true,
    "sourced": true,
-   "tokens_read": 448
+   "tokens_read": 449
   },
   {
-   "answer": "Brightwater Energy uses Live Dashboards\nJuniper Labs uses Live Dashboards\nMeridian Logistics uses Live Dashboards\n",
+   "answer": "**8** facts on record match:\n- **Christina Hammock Koch** works for **NASA** [1], since 3 Apr 2023.\n- **Reid Wiseman** works for **NASA** [2], since 3 Apr 2023.\n- **Victor Glover** works for **NASA** [3], since 3 Apr 2023.\n- **Christina Koch** works for **NASA** [4], since 3 Jul 2024.\n- **Andre Douglas** works for **NASA** [5], since 3 Jul 2024.\n- **Randy Bresnik** works for **NASA** [6], since 9 Jun 2026.\n- **Frank Rubio** works for **NASA** [7], since 9 Jun 2026.\n- **Bob Hines** works for **NASA** [8], since 9 Jun 2026.",
    "calls": 1,
    "errors": 0,
    "job": "a list with an exception",
    "right": true,
    "sourced": true,
-   "tokens_read": 418
+   "tokens_read": 861
   },
   {
-   "answer": "**Northgate Kitchens** account manager **Mira Solberg** [1].\nThat holds since 16 Dec 2025.",
+   "answer": "**Artemis III** pilot **Luca Parmitano** [1].\nThat holds since 9 Jun 2026.",
    "calls": 1,
    "errors": 0,
-   "job": "an old name",
+   "job": "the other way round",
    "right": true,
    "sourced": true,
-   "tokens_read": 192
+   "tokens_read": 169
   },
   {
-   "answer": "TCK-1041: **TCK-1041**'s status is **resolved** [1].\nThat holds since 7 Feb 2026.",
-   "calls": 2,
+   "answer": "{\"doc_id\":\"doc_24712b11f00cd4e7\",\"end\":4138,\"id\":\"chu_42f0cc98fe621d37\",\"kind\":\"passage\",\"label\":\"NASA Shares Orion Heat Shield Findings, Updates Artemis Moon Missions\",\"source_type\":\"page\",\"start\":0,\"text\":\"# NASA Shares Orion Heat Shield Findings, Updates Artemis Moon Missions\\nNASA Administrator Bill Nelson, left, NASA Deputy Administrator Pam Melroy, NASA Associate Administrator Jim Free, and NASA astronaut and Artemis II commander Reid Wiseman, right, are seen during an update on the agency’s Artemis campaign, Dec. 5, 2024, at the NASA Headquarters Mary W. Jackson Building in Washington.\\nCredit: NASA/Bill Ingalls\\nThrough the Artemis campaign, NASA will land the next American astronauts and first international astronaut on the South Pole region of the Moon. On Thursday, NASA announced the latest updates to its lunar exploration plans.\\nExperts discussed results of NASA’s investigation into its Orion spacecraft heat shield after it experienced an unexpected loss of charred material during …\",\"tx_from\":\"2024-12-06T09:00:00.000000+00:00\",\"valid_from\":\"2024-12-05\"}",
+   "calls": 1,
    "errors": 0,
    "job": "found by its words",
    "right": true,
@@ -102,22 +102,22 @@
    "tokens_read": 302
   },
   {
-   "answer": "**Meridian Logistics** acquired **Cobalt Freight** [1].\nThat holds since 3 Jun 2026.",
+   "answer": "**Artemis III** spacesuit provider **Axiom Space** [1].\nThat holds since 7 Sep 2022.",
    "calls": 1,
    "errors": 0,
-   "job": "who bought whom",
+   "job": "who makes it",
    "right": true,
    "sourced": true,
-   "tokens_read": 151
+   "tokens_read": 224
   },
   {
-   "answer": "{\"assertion_status\":\"asserted\",\"id\":\"ass_f6a00758cb138653\",\"state\":\"committed\",\"tx_from\":\"2026-10-31T09:00:00.000000+00:00\",\"valid_from\":\"2025-12-16\",\"valid_to\":null,\"value\":\"2027-01-10\"}\n{\"assertion_status\":\"asserted\",\"id\":\"ass_fefd0d19e63df8b3\",\"state\":\"pending\",\"tx_from\":\"2026-11-11T09:00:00.000000+00:00\",\"valid_from\":\"2026-11-10\",\"valid_to\":null,\"value\":\"2027-02-10\"}",
+   "answer": "{\"assertion_status\":\"asserted\",\"id\":\"ass_de9ea6ead6ab77a6\",\"state\":\"committed\",\"tx_from\":\"2022-09-01T09:00:00.000000+00:00\",\"valid_from\":\"2022-09-03\",\"valid_to\":null,\"value\":\"Sept. 3\"}\n{\"assertion_status\":\"asserted\",\"id\":\"ass_b81f6b08cca8c1c4\",\"state\":\"pending\",\"tx_from\":\"2022-11-12T09:00:00.000000+00:00\",\"valid_from\":\"2022-09-03\",\"valid_to\":null,\"value\":\"Sept. 4\"}",
    "calls": 2,
    "errors": 0,
    "job": "two sources disagree",
    "right": true,
    "sourced": true,
-   "tokens_read": 930
+   "tokens_read": 606
   },
   {
    "answer": "",
@@ -129,13 +129,13 @@
    "tokens_read": 34
   },
   {
-   "answer": "{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_4d00e0dfde79f613\",\"label\":\"TCK-1203 · status · open\",\"when\":\"2026-11-26T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_28399f1484ed5217\",\"label\":\"TCK-1203 · priority · urgent\",\"when\":\"2026-11-26T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_9be3421b052ac592\",\"label\":\"TCK-1203 · affects · Pagerlink\",\"when\":\"2026-11-26T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_e5f9db579cdca314\",\"label\":\"TCK-1203 · assigned to · Owen Achterberg\",\"when\":\"2026-11-26T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_df5c0d71f32f9e5b\",\"label\":\"TCK-1203 · raised by · Larkspur Bank\",\"when\":\"2026-11-26T09:00:00.000000+00:00\"}",
+   "answer": "{\"by\":\"Ana Reviewer\",\"how\":\"ended\",\"id\":\"ass_a66ad43816a66d06\",\"label\":\"Artemis II · duration · approximately 10-day\",\"when\":\"2026-12-24T18:26:55.103728+00:00\"}\n{\"by\":\"Ana Reviewer\",\"how\":\"new\",\"id\":\"ass_3cf003d0e63aaa44\",\"label\":\"Artemis II · duration · 10 days\",\"when\":\"2026-12-24T18:26:55.103728+00:00\"}\n{\"by\":\"population\",\"how\":\"changed\",\"id\":\"ass_deabd99accec2485\",\"label\":\"Artemis IV · launch date · 2028\",\"when\":\"2026-12-23T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"changed\",\"id\":\"ass_1da0783ff5d62df5\",\"label\":\"Jeremy Parsons · position · Artemis program manager\",\"when\":\"2026-12-23T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"changed\",\"id\":\"ass_e63ed07822886dbe\",\"label\":\"Artemis III · destination · low Earth orbit\",\"when\":\"2026-12-23T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_1ff08bedd28fa7dc\",\"label\":\"Lori Glaze · position · associate administrator\",\"when\":\"2026-12-04T09:00:00.000000+00:00\"}\n{\"by\":\"pipeline\",\"how\":\"ended\",\"id\":\"ass_529c4d968c2bb775\",\"label\":\"Lori Glaze · position · acting associate administrator\",\"when\":\"2026-12-04T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_8b664f0e00ec8f5c\",\"label\":\"Joel Montalbano · position · deputy associate administrator\",\"when\":\"2026-12-04T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_fa805d26393ad42e\",\"label\":\"Joel Montalbano · position · acting associate administrator\",\"when\":\"2026-12-04T09:00:00.000000+00:00\"}",
    "calls": 1,
    "errors": 0,
    "job": "what is new",
    "right": true,
    "sourced": true,
-   "tokens_read": 302
+   "tokens_read": 487
   },
   {
    "answer": "It waits for a person.",
@@ -147,13 +147,22 @@
    "tokens_read": 29
   },
   {
-   "answer": "**Ironclad Retail**'s seat count is **64** [1].\nThat holds since 2 Sep 2026.",
-   "calls": 2,
+   "answer": "It waits for a person.",
+   "calls": 3,
    "errors": 0,
    "job": "a mistake",
    "right": true,
    "sourced": true,
-   "tokens_read": 185
+   "tokens_read": 634
+  },
+  {
+   "answer": "Two facts are in the graph.",
+   "calls": 2,
+   "errors": 0,
+   "job": "a page to read",
+   "right": true,
+   "sourced": true,
+   "tokens_read": 135
   }
  ]
 }

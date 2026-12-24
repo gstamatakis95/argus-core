@@ -51,7 +51,7 @@ var counts = [][2]string{
 // agentTest shows how the agent test works.
 func agentTest() *canvas {
 	c := draw.New(960, 380, "The agent test: the same jobs for a script and for a model")
-	jobs := c.Box(30, 130, 180, 100, draw.People, "13 jobs", "What was true in spring? This is wrong, fix it.")
+	jobs := c.Box(30, 130, 180, 100, draw.People, "14 jobs", "What was true in spring? This is wrong, fix it.")
 	script := c.Box(270, 45, 200, 100, draw.Plain, "A script", "The shortest way that works. Free.")
 	model := c.Box(270, 215, 200, 100, draw.Agent, "A model", "Finds its own way, with the skill and without")
 	core := c.Box(530, 130, 170, 100, draw.Store, "Argus core", "In memory, with sample data")
@@ -68,7 +68,7 @@ func agentTest() *canvas {
 
 // agentTestPhone is agentTest for a phone.
 func agentTestPhone(p *phone) {
-	p.Box(draw.People, "13 jobs", "What was true in spring? This is wrong, fix it.")
+	p.Box(draw.People, "14 jobs", "What was true in spring? This is wrong, fix it.")
 	p.Branch(func() {
 		p.Box(draw.Plain, "A script", "The shortest way that works. Free.")
 		p.Box(draw.Agent, "A model", "Finds its own way, with the skill and without")

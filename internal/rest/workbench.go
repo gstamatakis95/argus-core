@@ -18,6 +18,7 @@ func (g *API) workbenchRoutes() {
 	g.handle("PATCH /ui/entities/{id}", access.ReviewDecide, g.patchEntity)
 	g.handle("GET /ui/facts", access.OntologyRead, g.factsRoute)
 	g.handle("POST /ui/facts", access.SourcesUpload, g.addFact)
+	g.handle("POST /ui/facts/read", access.SourcesUpload, g.addFacts)
 	g.handle("GET /ui/facts/{id}", access.OntologyRead, g.factRoute)
 	g.handle("POST /ui/facts/{id}/edit", access.ReviewDecide, g.editFact)
 	g.handle("GET /ui/queue", access.OntologyRead, g.queueRoute)

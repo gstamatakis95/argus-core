@@ -8,7 +8,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/access/service"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
@@ -193,26 +192,8 @@ func (d *Domains) openNamespaces(context.Context, Options) error {
 		Layers: []namespaces.Layer{documents, knowledge}, Uncloned: []namespaces.Part{rulesPart{d}, limitsPart{d}},
 		Leaving: d.leaving, Left: d.left}
 	d.Namespaces.Fill = (&samples.Loader{Settings: d.Settings, Registry: d.RegStore, Ingest: d.Ingest,
-		Knowledge: d.Knowledge, Review: d.Review, Extraction: d.Extraction, Alerts: d.Alerts,
-		Aligner: d.Aligner, Invent: d.invent}).Load
+		Knowledge: d.Knowledge, Extraction: d.Extraction, Alerts: d.Alerts, Aligner: d.Aligner}).Load
 	return nil
-}
-
-// anybody is the name of somebody who gave none.
-const anybody = "reviewer"
-
-// invent puts the invented team of a sample on its namespace, and whoever runs the program when they load it.
-func (d *Domains) invent(ctx context.Context, s scope.Scope, by string, team []samples.Member) error {
-	if s.Tenant == scope.DefaultTenant && by != anybody {
-		if err := d.Access.Introduce(ctx, by); err != nil {
-			return err
-		}
-	}
-	people := make([]service.Invented, len(team))
-	for i, m := range team {
-		people[i] = service.Invented(m)
-	}
-	return d.Access.Invent(ctx, s.Tenant, s.Namespace, people)
 }
 
 // withoutList leaves the tenant's list of namespaces out of a clone of the default namespace.

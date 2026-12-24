@@ -133,14 +133,14 @@ func (r *run) unanchored(point bool) error {
 	var err error
 	switch {
 	case r.tx == "" && r.vAt == "" && !r.period:
-		pool, err = r.searched(8)
+		pool, err = r.foundFacts(r.q, atMost(r.req.MaxFacts, maxCited), nil, r.when())
 	case point:
 		pool, err = r.rd.facts(r.ctx, r.vAt, r.tx, "live", mostRead, search.FactQuery{})
 	default:
 		pool, err = r.rd.facts(r.ctx, "", r.tx, "all", mostRead, search.FactQuery{})
 	}
 	if err == nil && len(pool) == mostRead {
-		pool, err = r.searched(50)
+		pool, err = r.foundFacts(r.q, 50, nil, r.when())
 	}
 	if err != nil {
 		return err
@@ -154,25 +154,6 @@ func (r *run) unanchored(point bool) error {
 		}
 	}
 	return nil
-}
-
-// searched are the facts that a search finds for the question, at the time it is about.
-func (r *run) searched(limit int) ([]Fact, error) {
-	res, err := r.a.B.Search(r.ctx, search.Request{Q: r.q, Kinds: []string{"facts"}, Mode: "hybrid", Limit: limit,
-		Trace: true, Recipe: r.recipe(), ForAsk: true, Models: r.req.Models, When: r.when(), RunID: r.req.RunID,
-		BudgetUSD: r.req.BudgetUSD})
-	if err != nil {
-		return nil, err
-	}
-	rs, _ := res["results"].([]map[string]any)
-	r.rd.reads = append(r.rd.reads, map[string]any{"step": "hybrid search", "kind": "facts", "found": len(rs),
-		"retrievers": m(res["trace"])["retrievers"]})
-	ids := make([]string, 0, len(rs))
-	for _, x := range rs {
-		ids = append(ids, s(x["id"]))
-	}
-	got, err := r.rd.byIDs(r.ctx, ids, r.tx)
-	return slices.DeleteFunc(got, func(f Fact) bool { return !usable[f.State] }), err
 }
 
 // narrow drops repeats, keeps the facts of the named properties, classes and number filter, and ranks them.
@@ -539,7 +520,11 @@ func (r *run) nothing() (*Answer, error) {
 		r.otherFacts(pivot)
 	default:
 		r.status = statusNone
-		if err := r.passages(); err != nil {
+		why := "No fact on record answers this."
+		if r.scope != "" {
+			why = "No fact on record answers this" + r.scope + "."
+		}
+		if err := r.passages(why); err != nil {
 			return nil, err
 		}
 	}
@@ -592,35 +577,42 @@ func (r *run) otherFacts(pivot time.Time) {
 	}
 }
 
-// passages says no fact answers, and shows the source passages that mention the words of the question.
-func (r *run) passages() error {
-	line := "No fact on record answers this."
-	if r.scope != "" {
-		line = "No fact on record answers this" + r.scope + "."
+// withoutFacts answers from the other sources, when the options leave facts out.
+func (r *run) withoutFacts() (*Answer, error) {
+	r.status, r.shown = statusNone, true
+	r.lines = append(r.lines, "Facts were left out of this answer, as asked.")
+	if yes(r.req.Passages, true) {
+		hits, _, err := r.foundPassages(r.q, atMost(r.req.MaxPassages, fewPassages), r.when())
+		if err != nil {
+			return nil, err
+		}
+		r.fitting(hits)
 	}
-	r.lines = append(r.lines, line)
-	if r.tx != "" {
+	return r.finish()
+}
+
+// passages says why no fact answers, and shows the source passages that mention the words of the question.
+func (r *run) passages(why string) error {
+	r.shown = true
+	r.lines = append(r.lines, why)
+	switch {
+	case !yes(r.req.Passages, true):
+		return nil
+	case r.tx != "" && !r.pastPassages():
 		r.notes = append(r.notes, "Source passages are only searched as they are today, so none are shown for a "+
 			"question about past knowledge.")
 		return nil
 	}
-	res, err := r.a.B.Search(r.ctx, search.Request{Q: r.q, Kinds: []string{"chunks"}, Mode: "hybrid", Limit: 3,
-		Trace: true, Recipe: r.recipe(), ForAsk: true, Models: r.req.Models, When: r.when(), RunID: r.req.RunID,
-		BudgetUSD: r.req.BudgetUSD})
+	rs, err := r.search(search.Request{Q: r.q, Kinds: []string{"chunks"},
+		Limit: atMost(r.req.MaxPassages, fewPassages), When: r.when()}, "passages")
 	if err != nil {
 		return err
 	}
-	rs, _ := res["results"].([]map[string]any)
-	r.rd.reads = append(r.rd.reads, map[string]any{"step": "hybrid search", "kind": "passages", "found": len(rs),
-		"retrievers": m(res["trace"])["retrievers"]})
 	var hits []map[string]any
 	for _, x := range rs {
 		low := strings.ToLower(s(x["text"]))
-		for _, k := range r.u.Keywords {
-			if strings.Contains(low, k) {
-				hits = append(hits, x)
-				break
-			}
+		if slices.ContainsFunc(r.u.Keywords, func(k string) bool { return strings.Contains(low, k) }) {
+			hits = append(hits, x)
 		}
 	}
 	if len(hits) == 0 {
@@ -629,10 +621,7 @@ func (r *run) passages() error {
 	}
 	r.lines = append(r.lines, "These source passages mention the words of the question. They are text nobody has "+
 		"turned into facts, not an answer:")
-	for _, x := range hits {
-		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]", orStr(s(x["label"]), "A source"),
-			r.cites.passage(x, r.u.Keywords)))
-	}
+	r.listPassages(hits)
 	return nil
 }
 
@@ -687,13 +676,14 @@ func (r *run) count() (*Answer, error) {
 		pl, es = "", "es"
 	}
 	r.lines = append(r.lines, fmt.Sprintf("**%d** %s%s match%s%s:", len(order), what, pl, es, r.scope))
-	for _, id := range order[:min(maxCited, len(order))] {
+	most := atMost(r.req.MaxFacts, maxCited)
+	for _, id := range order[:min(most, len(order))] {
 		f := first[id]
 		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, r.past), r.cites.n(f, "answer"),
 			periodTail(f)))
 	}
-	if len(order) > maxCited {
-		r.more = r.moreOf(len(order) - maxCited)
+	if len(order) > most {
+		r.more = r.moreOf(len(order) - most)
 	}
 	return r.finish()
 }
@@ -729,7 +719,8 @@ func (r *run) history() (*Answer, error) {
 		}
 		r.lines = append(r.lines, fmt.Sprintf("%s on record%s%s:", what, forName, scopeWords(v, r.known)))
 	}
-	for _, f := range hist[:min(12, len(hist))] {
+	most := atMost(r.req.MaxFacts, maxHistory)
+	for _, f := range hist[:min(most, len(hist))] {
 		vt := string(f.ValidTo)
 		tail := periodTail(f)
 		if tail == "" {
@@ -738,8 +729,8 @@ func (r *run) history() (*Answer, error) {
 		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, vt != "" && isoDate(vt) <= r.tday),
 			r.cites.n(f, "answer"), tail))
 	}
-	if len(hist) > 12 {
-		r.more = r.moreOf(len(hist) - 12)
+	if len(hist) > most {
+		r.more = r.moreOf(len(hist) - most)
 	}
 	tl, err := r.timelineOf(hist)
 	if err != nil {
@@ -751,7 +742,7 @@ func (r *run) history() (*Answer, error) {
 
 // lookup answers with what holds at the point.
 func (r *run) lookup() (*Answer, error) {
-	shown := r.cand[:min(maxCited, len(r.cand))]
+	shown := r.cand[:min(atMost(r.req.MaxFacts, maxCited), len(r.cand))]
 	switch {
 	case len(r.pids) == 0 && len(r.u.Entities) == 1 && len(r.u.Classes) == 0:
 		r.lines = append(r.lines, fmt.Sprintf("This is what is on record about **%s**%s:", r.subjName(),

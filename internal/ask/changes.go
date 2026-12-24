@@ -17,6 +17,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 	"github.com/gstamatakis95/argus-core/internal/search"
 )
 
@@ -92,11 +93,9 @@ func (f namedFact) String() string {
 
 // fact names the ends, property and value of a version's data.
 func (l *labels) fact(d map[string]any) namedFact {
-	value := d["value"]
+	value := factview.Value(d)
 	if id := s(d["object_id"]); id != "" {
 		value = nullable(l.ent(id))
-	} else if loose.Present(d["value_norm"]) {
-		value = d["value_norm"]
 	}
 	return namedFact{ID: s(d["id"]), Subject: loose.Text(l.ent(s(d["subject_id"]))),
 		Property: l.prop(s(d["property_id"])),
@@ -126,7 +125,7 @@ func (r *run) changes() (*Answer, error) {
 		r.notes = append(r.notes, "More changed in this window than one answer can read, so the oldest changes are "+
 			"left out of it.")
 	}
-	r.rd.reads = append(r.rd.reads, map[string]any{"step": "versions learned", "tx_from": nullable(frm),
+	r.rd.note(Read{"step": "versions learned", "tx_from": nullable(frm),
 		"tx_to": nullable(to), "found": len(vs)})
 	label := known.Label
 	if r.known == nil {

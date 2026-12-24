@@ -130,7 +130,8 @@ func (h *Handler) Search(ctx context.Context, r *connect.Request[searchv1.Search
 		return nil, codeOf(err)
 	}
 	req := Request{Q: m.GetQuery(), Mode: m.GetMode(), Limit: int(m.GetLimit()), When: WhenOf(m.GetAt()),
-		Recipe: m.GetRecipe(), Center: m.GetCenter(), Models: m.GetModels(), Trace: true}
+		Recipe: m.GetRecipe(), Center: m.GetCenter(), Models: m.GetModels(), Trace: true,
+		Reranker: m.GetReranker(), BudgetTokens: int(m.GetBudgetTokens())}
 	if req.Limit <= 0 {
 		req.Limit = int(kset.Effective(ctx).GetSearch().GetLimit())
 	}

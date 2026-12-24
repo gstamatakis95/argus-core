@@ -18,6 +18,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 var explicitEnd = []string{"until", "from_to", "ended"}
@@ -394,6 +395,9 @@ func (k *Knowledge) SetValidity(ctx context.Context, id, validFrom, validTo, rev
 	if a == nil {
 		return nil, notFound(id)
 	}
+	if err := Yields(ctx, a); err != nil {
+		return nil, err
+	}
 	vf, err := bitemporal.NormTime(validFrom)
 	if err != nil {
 		return nil, invalid("%v", err)
@@ -425,7 +429,7 @@ func (k *Knowledge) setValidity(ctx context.Context, a store.Row, vf, vt, review
 	if vt != "" {
 		source = endPerson
 	}
-	vals := store.Row{"valid_from": nullable(vf), "valid_to": nullable(vt), "locked": true,
+	vals := store.Row{"valid_from": nullable(vf), "valid_to": nullable(vt), "locked": !access.ByAgent(ctx),
 		"features": stampEnd(store.Map(a, "features"), source, "")}
 	if st := store.Str(a, "status"); st == "committed" || st == "superseded" {
 		vals["status"] = statusAt(vt)

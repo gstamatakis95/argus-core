@@ -3,7 +3,7 @@
 import Shell from "../components/Shell.astro"
 import live from "../../.argus/live.json"
 ---
-<Shell bare title="Argus live demo" description="The whole of Argus, running in your browser with a year of sample calls. Drop in your own files, they stay on your computer.">
+<Shell bare title="Argus live demo" description="The whole of Argus, running in your browser with real press releases of NASA to look around in. Drop in your own files, they stay on your computer.">
   <p slot="top" class="note">Drop your own files anywhere. Everything stays in this tab, and is gone when you close it.</p>
   <div id="boot" data-bytes={live.bytes}>
     <h1>Starting Argus in your browser</h1>
@@ -57,9 +57,9 @@ import live from "../../.argus/live.json"
 
   // Fills a namespace with the sample and opens the workbench there, on the screen the address asks for.
   async function open() {
-    step.textContent = "Reading 33 calls, tickets and notes"
+    step.textContent = "Reading 28 press releases"
     bar.removeAttribute("value")
-    await json("POST", "/ui/samples", { id: "saas-calls" })
+    await json("POST", "/ui/samples", { id: "artemis" })
     let sample
     do {
       await new Promise(r => setTimeout(r, 250))

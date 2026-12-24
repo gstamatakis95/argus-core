@@ -131,8 +131,9 @@ func WithOverrides(ctx context.Context, raw string) (context.Context, error) {
 // ErrOverride refuses overrides of what only somebody who manages the settings may decide.
 var ErrOverride = errors.New("these settings can be changed for one request only with the right to manage settings")
 
-// mayOverride asks whether the caller may override what o sets. How a search runs is anybody's choice, and so is to do
-// without models. Everything else decides what may leave the namespace, what it costs or what waits for a person.
+// mayOverride asks whether the caller may override what o sets. How a search runs and how an answer reads is anybody's
+// choice, and so is to do without models. Everything else decides what may leave the namespace, what it costs or what
+// waits for a person.
 func mayOverride(ctx context.Context, o *settingsv1.Settings) error {
 	if o == nil || settings.Harmless(o) {
 		return nil

@@ -6,11 +6,12 @@ syntax = "proto3";
 package argus.ask.v1;
 
 import "argus/common/v1/common.proto";
+import "argus/settings/v1/settings.proto";
 
 option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1;askv1";
 
 service AskService {
-  rpc Ask(AskRequest) returns (stream AskEvent);  // streamed: plan, tool calls, answer tokens, citations
+  rpc Ask(AskRequest) returns (stream AskEvent);  // streamed as it happens: the plan, each read, then the answer
   rpc Suggest(SuggestRequest) returns (SuggestResponse);
   rpc ListTools(ListToolsRequest) returns (ListToolsResponse);
   rpc CallTool(CallToolRequest) returns (CallToolResponse);
@@ -28,16 +29,77 @@ message AskRequest {
   repeated string ctx_entities = 9;  // the previous answer's context, for a follow-up
   repeated string ctx_properties = 10;
   string today = 11;  // a fixed day for "today" (tests and replays), default the current day
+  AnswerMode mode = 12;
+  Include include = 13;
+  Limits limits = 14;
+  Ranking ranking = 15;
+  argus.settings.v1.Guide guidance = 16;  // how a model answers this question, on top of the guidance of the namespace
+}
+
+// AnswerMode is how much work goes into an answer.
+enum AnswerMode {
+  ANSWER_MODE_UNSPECIFIED = 0;  // quick
+  ANSWER_MODE_QUICK = 1;    // one pass over the graph. use_model says who words the answer
+  ANSWER_MODE_REFLECT = 2;  // a model searches several times, combines what it found and marks its own conclusions.
+                            // Without a model, one pass that gathers every kind of evidence
+}
+
+// Include says what an answer may rest on. What is not set keeps the standard of the mode.
+message Include {
+  optional bool facts = 1;      // facts stated in a source. Standard: yes
+  optional bool passages = 2;   // passages of the sources. Standard: yes with reflect or when a model words the answer,
+                                // else only when no fact answers
+  optional bool summaries = 3;  // what is known about each entity, in sentences. Standard: with reflect
+  optional bool inferred = 4;   // what follows from the facts and the ontology by logic. Standard: with reflect
+  optional bool pending = 5;    // facts held for review. Standard: yes
+  bool reviewed_only = 6;       // only facts that a person has reviewed or accepted
+  double min_confidence = 7;    // only facts with at least this confidence, 0 to 1
+}
+
+// Limits bound an answer. 0 keeps the standard.
+message Limits {
+  int32 facts = 1;     // the most facts the answer lists (8), a search adds for a model (15), or one search of reflect
+                       // finds (20). At most 200
+  int32 passages = 2;  // the same for passages (3, 10 and 8). At most 100
+  int32 evidence_tokens = 3;  // the most text a model is given as evidence, in tokens (no limit, 24000 with reflect)
+  int32 rounds = 4;    // reflect: how often the model may search before it has to answer (6). At most 20
+  double budget_usd = 5;  // reflect: the search ends when the next call could take the question over this sum. The
+                          // caps of the gateway hold as well
+  int32 tokens = 6;    // the most tokens the model that answers may use, read and written together, all its calls
+                       // counted. No limit when it is not set. When it is too small for an answer, rules write it
+}
+
+// Ranking picks how searches order what they find, by name. Empty keeps the settings of the namespace.
+message Ranking {
+  string recipe = 1;
+  string reranker = 2;
+}
+
+// StatementKind tells what a source says from what was worked out.
+enum StatementKind {
+  STATEMENT_KIND_UNSPECIFIED = 0;
+  STATEMENT_KIND_STATED = 1;     // the cited sources say it
+  STATEMENT_KIND_CONCLUDED = 2;  // it was worked out from the cited sources, none of them says it
+  STATEMENT_KIND_MISSING = 3;    // what the question needs and nothing on record says, so it cites nothing
+}
+
+// Statement is one sentence of a reflected answer.
+message Statement {
+  string text = 1;
+  StatementKind kind = 2;
+  repeated int32 citations = 3;  // the numbers of the citations it rests on, from 1
 }
 
 message Turn { string role = 1; string text = 2; }
 
-message Citation { string kind = 1; string id = 2; string quote = 3; argus.common.v1.Span span = 4; }
+// Citation is one source. Its kind is fact, passage, summary or inferred.
+message Citation { string kind = 1; string id = 2; string quote = 3; argus.common.v1.Span span = 4; int32 n = 5; string text = 6; }
 
+// AskEvent is one step of an answer, sent as it happens.
 message AskEvent {
   oneof e {
     string plan = 1;
-    string tool = 2;
+    string tool = 2;  // one read as JSON. With reflect it has the round, the tool, its arguments and the sources found
     string token = 3;
     Citation citation = 4;
     Final final = 5;
@@ -52,6 +114,12 @@ message Final {
   string status = 5;  // answered, partial, none, ambiguous
   string writer = 6;  // rules or model
   string result_json = 7;  // the whole answer in the JSON shape of the REST API (interpretation, compare, timeline, ...)
+  repeated Statement statements = 8;  // reflect only: the answer, sentence by sentence
+  int32 rounds = 9;  // how often a model was asked
+  string model = 10;  // the model that wrote it, empty for rules
+  string writer_note = 11;  // why rules wrote it although a model was asked for
+  int32 input_tokens = 12;  // what the models read, all calls together
+  int32 output_tokens = 13;  // what the models wrote, all calls together
 }
 message SuggestRequest { argus.common.v1.Scope scope = 1; }
 message SuggestResponse {
