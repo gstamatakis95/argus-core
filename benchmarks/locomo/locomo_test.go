@@ -199,7 +199,7 @@ func TestCause(t *testing.T) {
 		read map[string][]string
 		want string
 	}{{q, cited, read, misread}, {q, answer{}, read, notFound}, {q, answer{}, nil, neverRead},
-		{question{}, cited, read, unknown}} {
+		{question{}, cited, read, unknown}, {q, answer{Status: "ambiguous"}, nil, askedBack}} {
 		if got := l.cause(x.q, x.a, x.read); got != x.want {
 			t.Errorf("%s, not %s", got, x.want)
 		}
@@ -208,16 +208,19 @@ func TestCause(t *testing.T) {
 
 // TestReport checks the numbers, what changed since the last run, and that a missing verdict is an error.
 func TestReport(t *testing.T) {
-	as := []answer{{Kind: "time", Question: "a", Verdict: right}, {Kind: "time", Question: "b", Verdict: wrong},
+	as := []answer{{Kind: "time", Question: "a", Verdict: right}, {Kind: "time", Question: "b", Verdict: wrong, Note: "It was refused."},
 		{Kind: "one_session", Question: "c", Verdict: partly}, {Kind: "one_session", Question: "d", Verdict: right}}
 	r := &report{parts: []*part{{id: "x", answers: as}}}
 	head := r.scores()["headline"].(M)
-	if head["right"] != 0.5 || head["right_time"] != 0.5 {
+	if head["right"] != 0.5 || len(head) != 1 {
 		t.Errorf("headline %v", head)
 	}
 	before := []answer{{Question: "a", Verdict: wrong}, {Question: "b", Verdict: right},
 		{Question: "c", Verdict: wrong}}
 	if text := r.markdown(before); !strings.Contains(text, "No longer right: 1\n\n- b\n\nNow right: 1\n\n- a\n") {
+		t.Error(text)
+	}
+	if text := r.markdown(nil); !strings.Contains(text, "| It was refused. | 1 |") {
 		t.Error(text)
 	}
 	if graded(as) != nil || graded(append(as, answer{Verdict: noGrade})) == nil {

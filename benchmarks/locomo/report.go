@@ -4,6 +4,7 @@
 package locomo
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -105,16 +106,14 @@ func (r *report) scores() M {
 	all, by := counted(r.answers())
 	low, high := margin(all.share(), all.asked)
 	kinds, growth := M{}, M{}
-	head := M{"right": all.share()}
 	for k, t := range by {
-		head["right_"+k] = t.share()
 		kinds[k] = M{"questions": t.asked, "right": t.right, "partly": t.partly}
 	}
 	for _, p := range r.parts {
 		growth[p.id] = p.steps
 	}
 	loading, asking := r.cost()
-	return M{"headline": head, "questions": all.asked, "right": all.right, "partly": all.partly,
+	return M{"headline": M{"right": all.share()}, "questions": all.asked, "right": all.right, "partly": all.partly,
 		"worded_by_model": worded(r.answers()), "kinds": kinds,
 		"margin_95": []float64{metrics.Round(low, 4), metrics.Round(high, 4)}, "after_sessions": r.after,
 		"growth": growth, "cost_usd": M{"loading": metrics.Round(loading, 4), "asking": metrics.Round(asking, 4)}}
@@ -165,7 +164,7 @@ func (r *report) markdown(before []answer) string {
 		fmt.Fprintf(&b, "| %s | %d | %d (%.0f%%) | %d |\n", k, by[k].asked, by[k].right, 100*by[k].share(),
 			by[k].partly)
 	}
-	b.WriteString(causes(as) + changes(before, as))
+	b.WriteString(causes(as) + notes(as) + changes(before, as))
 	for _, p := range r.parts {
 		b.WriteString(p.growth())
 	}
@@ -191,8 +190,29 @@ func causes(as []answer) string {
 	}
 	var b strings.Builder
 	b.WriteString("\n## Why the others are not right\n\n| Reason | Answers |\n| --- | --- |\n")
-	for _, c := range []string{neverRead, notFound, misread, unknown} {
+	for _, c := range []string{askedBack, neverRead, notFound, misread, unknown} {
 		fmt.Fprintf(&b, "| %s | %d |\n", c, n[c])
+	}
+	return b.String()
+}
+
+// notes counts why rules wrote answers that a model was asked for, the most frequent reason first.
+func notes(as []answer) string {
+	n := map[string]int{}
+	for _, a := range as {
+		if a.Note != "" {
+			n[a.Note]++
+		}
+	}
+	if len(n) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n## Why rules wrote an answer and not the model\n\n| Reason | Answers |\n| --- | --- |\n")
+	for _, k := range slices.SortedFunc(maps.Keys(n), func(x, y string) int {
+		return cmp.Or(cmp.Compare(n[y], n[x]), cmp.Compare(x, y))
+	}) {
+		fmt.Fprintf(&b, "| %s | %d |\n", k, n[k])
 	}
 	return b.String()
 }

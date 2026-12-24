@@ -159,6 +159,7 @@ message Answer {
   string writer = 3;  // rules or model
   repeated Citation citations = 4;
   bool erased = 5;  // a source it quoted was deleted, so its words were erased
+  string writer_note = 6;  // why rules wrote it although a model was asked for
 }
 
 message CheckResult {

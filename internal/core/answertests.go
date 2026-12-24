@@ -115,7 +115,8 @@ func (e *invalidQuestion) Unwrap() error { return answertests.ErrInvalid }
 
 // replyOf is the part of an answer a test keeps, with every document its citations rest on.
 func replyOf(a *ask.Answer) *answertests.Reply {
-	r := &answertests.Reply{Answer: &pb.Answer{Text: a.Answer, Status: a.Status, Writer: a.Writer}, SpendUSD: a.CostUSD}
+	r := &answertests.Reply{Answer: &pb.Answer{Text: a.Answer, Status: a.Status, Writer: a.Writer,
+		WriterNote: a.WriterNote}, SpendUSD: a.CostUSD}
 	for _, c := range a.Citations {
 		x := &pb.Citation{Kind: c.Kind, Id: c.ID, Text: c.Text}
 		if f := c.CitedFact; f != nil {

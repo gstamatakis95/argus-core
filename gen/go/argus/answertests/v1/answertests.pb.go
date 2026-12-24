@@ -987,7 +987,8 @@ type Answer struct {
 	Status        string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"` // answered, partial, none, ambiguous
 	Writer        string                 `protobuf:"bytes,3,opt,name=writer,proto3" json:"writer,omitempty"` // rules or model
 	Citations     []*Citation            `protobuf:"bytes,4,rep,name=citations,proto3" json:"citations,omitempty"`
-	Erased        bool                   `protobuf:"varint,5,opt,name=erased,proto3" json:"erased,omitempty"` // a source it quoted was deleted, so its words were erased
+	Erased        bool                   `protobuf:"varint,5,opt,name=erased,proto3" json:"erased,omitempty"`                          // a source it quoted was deleted, so its words were erased
+	WriterNote    string                 `protobuf:"bytes,6,opt,name=writer_note,json=writerNote,proto3" json:"writer_note,omitempty"` // why rules wrote it although a model was asked for
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1055,6 +1056,13 @@ func (x *Answer) GetErased() bool {
 		return x.Erased
 	}
 	return false
+}
+
+func (x *Answer) GetWriterNote() string {
+	if x != nil {
+		return x.WriterNote
+	}
+	return ""
 }
 
 type CheckResult struct {
@@ -2843,13 +2851,15 @@ const file_argus_answertests_v1_answertests_proto_rawDesc = "" +
 	"\x05value\x18\a \x01(\tR\x05value\x12\x1f\n" +
 	"\vproperty_id\x18\b \x01(\tR\n" +
 	"propertyId\x12\x16\n" +
-	"\x06denied\x18\t \x01(\bR\x06denied\"\xa2\x01\n" +
+	"\x06denied\x18\t \x01(\bR\x06denied\"\xc3\x01\n" +
 	"\x06Answer\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12\x16\n" +
 	"\x06writer\x18\x03 \x01(\tR\x06writer\x12<\n" +
 	"\tcitations\x18\x04 \x03(\v2\x1e.argus.answertests.v1.CitationR\tcitations\x12\x16\n" +
-	"\x06erased\x18\x05 \x01(\bR\x06erased\"\xab\x01\n" +
+	"\x06erased\x18\x05 \x01(\bR\x06erased\x12\x1f\n" +
+	"\vwriter_note\x18\x06 \x01(\tR\n" +
+	"writerNote\"\xab\x01\n" +
 	"\vCheckResult\x12\x14\n" +
 	"\x05check\x18\x01 \x01(\tR\x05check\x12\x1a\n" +
 	"\bexpected\x18\x02 \x01(\tR\bexpected\x127\n" +

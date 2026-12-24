@@ -132,6 +132,7 @@ function Answered({ a }) {
   if (!a) return null
   if (a.erased) return html`<p class="small dim">The words of this answer were erased, because a source it quoted was deleted.</p>`
   return html`<div class="ansd"><span class="faint small">argus answered${a.writer === "model" ? ", worded by a model" : ""}</span><div class="pre">${(a.text || "Nothing").replace(/\*\*/g, "")}</div>
+    ${a.writer_note && html`<p class="note small">${a.writer_note}</p>`}
     ${(a.citations || []).length > 0 && html`<details><summary>${plural(a.citations.length, "citation")}</summary><ol>${a.citations.map(c => html`<li>${c.text}${c.quote && html`<div class="quote sg-plain">“${c.quote}”</div>`}</li>`)}</ol></details>`}</div>`
 }
 

@@ -19,6 +19,7 @@ import (
 
 // The reasons why an answer was not right, in the order of the pipeline.
 const (
+	askedBack = "argus asked back which one was meant"
 	neverRead = "no fact was read from the message"
 	notFound  = "a fact was read and not found"
 	misread   = "the message was found, the answer is wrong"
@@ -40,7 +41,9 @@ type answer struct {
 	Question     string  `json:"question"`
 	Expected     string  `json:"expected"`
 	Answer       string  `json:"answer"`
-	Writer       string  `json:"writer"` // model or rules
+	Writer       string  `json:"writer"`                // model or rules
+	Note         string  `json:"writer_note,omitempty"` // why rules wrote it and not the model
+	Status       string  `json:"status"`
 	Verdict      string  `json:"verdict"`
 	Reason       string  `json:"reason"`
 	Cause        string  `json:"cause,omitempty"`
@@ -149,7 +152,8 @@ const (
 func answerOf(name string, q question, r *testsv1.Result) answer {
 	a := answer{Conversation: name, Kind: q.kind, Question: q.text, Expected: q.expected,
 		Answer: r.GetAnswer().GetText(),
-		Writer: r.GetAnswer().GetWriter(), Verdict: noGrade, Reason: r.GetError(), CostUSD: r.GetSpendUsd()}
+		Writer: r.GetAnswer().GetWriter(), Note: r.GetAnswer().GetWriterNote(), Status: r.GetAnswer().GetStatus(),
+		Verdict: noGrade, Reason: r.GetError(), CostUSD: r.GetSpendUsd()}
 	switch r.GetVerdict() {
 	case testsv1.Verdict_VERDICT_RIGHT:
 		a.Verdict = right
@@ -167,8 +171,12 @@ func answerOf(name string, q question, r *testsv1.Result) answer {
 	return a
 }
 
-// cause finds the first step of the pipeline that lost a message with a part of the answer.
+// cause finds the first step of the pipeline that lost a message with a part of the answer, unless argus did not answer
+// and asked which thing of that name was meant.
 func (l *loader) cause(q question, a answer, quotes map[string][]string) string {
+	if a.Status == "ambiguous" {
+		return askedBack
+	}
 	if len(q.evidence) == 0 {
 		return unknown
 	}
