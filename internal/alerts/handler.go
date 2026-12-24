@@ -72,34 +72,22 @@ func within(ctx context.Context, sc *commonv1.Scope) (context.Context, error) {
 	return scope.With(ctx, s), nil
 }
 
-// readerKey marks the context of a caller who may not change the graph.
-type readerKey struct{}
-
-// WithReader returns a context whose caller may read and not change the graph, for a host that knows the roles of its
-// callers and has no Authorizer.
-func WithReader(ctx context.Context) context.Context {
-	return context.WithValue(ctx, readerKey{}, true)
-}
-
-// mayMove refuses a scan from another moment to a caller who may not change the graph: it can raise alerts for
+// MayMove refuses a scan from another moment to a caller who may not change the graph: it can raise alerts for
 // everybody before their day.
-func (a *Alerts) mayMove(ctx context.Context, o ScanOptions) error {
-	if !o.moved() {
-		return nil
-	}
+func (a *Alerts) MayMove(ctx context.Context) error {
 	s := a.st.Scope()
-	ok, why, err := access.May(ctx, access.ReviewDecide, access.Resource{Tenant: s.Tenant, Namespace: s.Namespace})
+	ok, _, err := access.May(ctx, access.ReviewDecide, access.Resource{Tenant: s.Tenant, Namespace: s.Namespace})
 	if err != nil {
 		return connect.NewError(connect.CodeUnavailable, err)
 	}
 	if !ok {
-		return forbidden(why)
-	}
-	if ctx.Value(readerKey{}) != nil {
 		return forbidden(moveNeeds)
 	}
 	return nil
 }
+
+// moveNeeds is the refusal of a scan from another moment.
+const moveNeeds = "Looking for changes as of another moment needs the right to review."
 
 // reply wraps a message, or maps the error.
 func reply[T any](m *T, err error) (*connect.Response[T], error) {
@@ -322,7 +310,10 @@ func (h *Handler) Scan(ctx context.Context, r *connect.Request[alertsv1.ScanRequ
 	}
 	m := r.Msg
 	o := ScanOptions{Today: m.GetToday(), Since: m.GetSince(), Skip: m.GetSkip(), IfChanged: m.GetIfChanged()}
-	if err := a.mayMove(ctx, o); err != nil {
+	if o.moved() {
+		err = a.MayMove(ctx)
+	}
+	if err != nil {
 		return nil, codeOf(err)
 	}
 	got, err := a.Scan(ctx, o)

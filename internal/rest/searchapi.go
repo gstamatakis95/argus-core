@@ -6,15 +6,17 @@ package rest
 import (
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/ports/access"
+
 	"github.com/gstamatakis95/argus-core/internal/search"
 )
 
 // searchRoutes registers the routes.
 func (g *API) searchRoutes() {
-	g.handle("GET /search", g.searchRoute)
-	g.handle("GET /search/status", g.searchStatus)
-	g.handle("POST /search/reindex", g.searchReindex)
-	g.handle("GET /search/similar/{id}", g.searchSimilar)
+	g.handle("GET /search", access.OntologyRead, g.searchRoute)
+	g.handle("GET /search/status", access.OntologyRead, g.searchStatus)
+	g.handle("POST /search/reindex", access.OntologyEdit, g.searchReindex)
+	g.handle("GET /search/similar/{id}", access.OntologyRead, g.searchSimilar)
 }
 
 // kindList reads the comma-separated kinds parameter.

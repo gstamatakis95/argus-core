@@ -25,6 +25,22 @@ import (
 type serveFlags struct {
 	addr   string
 	static string
+	signIn words
+	owners words
+	trust  words
+	public string
+}
+
+// words is a flag that can be given more than once.
+type words []string
+
+// String is what the flag holds.
+func (w *words) String() string { return strings.Join(*w, " ") }
+
+// Set adds a value.
+func (w *words) Set(v string) error {
+	*w = append(*w, v)
+	return nil
 }
 
 // parseServe reads the serve flags.
@@ -34,6 +50,12 @@ func parseServe(name string, args []string, extra func(*flag.FlagSet)) (*serveFl
 	fs.StringVar(&f.addr, "addr", config.Get("ADDR", "127.0.0.1:8080"), "address to listen on (ARGUS_ADDR)")
 	fs.StringVar(&f.static, "static", config.Get("STATIC_DIR", ""),
 		"serve the workbench files from this folder instead of the embedded copy (ARGUS_STATIC_DIR)")
+	fs.Var(&f.signIn, "sign-in", "address of an identity provider that signs people in (can be repeated)")
+	fs.Var(&f.owners, "owner",
+		"who owns the first workspace once they sign in: an e-mail address, @example.org or * (can be repeated)")
+	fs.Var(&f.trust, "trust-email",
+		"name of a provider whose checked addresses say who somebody is that Argus knows already (can be repeated)")
+	fs.StringVar(&f.public, "public-url", "", "where people open Argus, behind a proxy that changes the host")
 	if extra != nil {
 		extra(fs)
 	}
@@ -116,6 +138,10 @@ func runServer(ctx context.Context, d *core.Domains, f *serveFlags) error {
 	if err != nil {
 		return err
 	}
+	if o.Providers, err = server.Plugins(ctx, nil, f.signIn); err != nil {
+		return err
+	}
+	o.Owners, o.TrustEmail, o.PublicURL = f.owners, f.trust, f.public
 	srv := server.Of(d, o)
 	slog.Info("argus serving", "addr", f.addr, "version", version,
 		"ui", "http://"+strings.TrimPrefix(f.addr, "http://"))

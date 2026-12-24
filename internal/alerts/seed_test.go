@@ -67,8 +67,8 @@ func (p fakePipeline) Accept(ctx context.Context, factID, by string) error {
 // TestDemoSeedRaisesOneOfEachKind: the demo seeds six watches and six calls, and George sees every kind.
 func TestDemoSeedRaisesOneOfEachKind(t *testing.T) {
 	w := newWorld(t)
-	w.team = newMemTeam().AddMember("George", "admin").AddMember("Maria Keller", "steward").
-		AddMember("Tomás Ortiz", "curator").AddMember("Priya Nair", "viewer")
+	w.team = newMemTeam().AddMember("George").AddMember("Maria Keller").
+		AddMember("Tomás Ortiz").AddMember("Priya Nair")
 	w.al.team = w.team
 	w.say(dayN(-90), stmt{s: "Acme Corp", p: "subscribesTo", o: "Launch"}, stmt{s: "Acme Corp", p: "seatCount",
 		v: "40"}, stmt{s: "Acme Corp", p: "uses", o: "Audit Log"}, stmt{s: "Acme Corp", p: "uses", o: "Smart Routing"})

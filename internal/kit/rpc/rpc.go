@@ -73,7 +73,7 @@ func newInterceptor(a Authenticator) *Interceptor {
 func (i *Interceptor) admit(ctx context.Context, procedure string, h http.Header) (context.Context, error) {
 	p, err := i.Auth.Authenticate(ctx, h)
 	if err != nil {
-		return ctx, connect.NewError(connect.CodeUnauthenticated, err)
+		return ctx, coded(connect.CodeUnauthenticated, err)
 	}
 	s, err := scopeOf(h, p)
 	if err != nil {
@@ -82,11 +82,19 @@ func (i *Interceptor) admit(ctx context.Context, procedure string, h http.Header
 	if err := i.authorize(ctx, p, procedure, s); err != nil {
 		return ctx, err
 	}
-	ctx = scope.With(access.WithAuthorizer(withPrincipal(ctx, p), i.authorizer(ctx)), s)
+	ctx = scope.With(access.WithAuthorizer(withPrincipal(ctx, p), i.Authz), s)
 	if ctx, err = WithOverrides(ctx, h.Get(SettingsHeader)); err != nil {
 		return ctx, connect.NewError(overrideCode(err), err)
 	}
 	return ctx, nil
+}
+
+// coded gives an error a code, unless it has one.
+func coded(code connect.Code, err error) error {
+	if e := new(connect.Error); errors.As(err, &e) {
+		return e
+	}
+	return connect.NewError(code, err)
 }
 
 // overrideCode is the code of a call whose overrides were refused.
@@ -142,14 +150,10 @@ func mayOverride(ctx context.Context, o *settingsv1.Settings) error {
 
 // authorize asks the Authorizer whether p may call procedure in scope s.
 func (i *Interceptor) authorize(ctx context.Context, p Principal, procedure string, s scope.Scope) error {
-	authz := i.authorizer(ctx)
-	if authz == nil {
-		return nil
-	}
-	ok, reason, err := authz.Check(ctx, p, access.ActionOf(procedure),
+	ok, reason, err := i.Authz.Check(ctx, p, access.ActionOf(procedure),
 		access.Resource{Tenant: s.Tenant, Namespace: s.Namespace})
 	if err != nil {
-		return connect.NewError(connect.CodeUnavailable, err)
+		return coded(connect.CodeUnavailable, err)
 	}
 	if !ok {
 		return connect.NewError(connect.CodePermissionDenied, errors.New(reason))

@@ -5,6 +5,7 @@ package review
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
@@ -13,6 +14,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/knowledge/ontoview"
 	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // regPort is the registry store as the knowledge domain's Registry port.
@@ -139,14 +141,22 @@ func (e *env) world() []string {
 	return ids
 }
 
-// team adds George (admin, first), Maria (steward), Tom (curator) and Lena (viewer).
-func (e *env) team() store.Row {
-	e.t.Helper()
-	first := must(e.r.AddMember(e.ctx, "George", "viewer", "", "George"))
-	for _, m := range [][2]string{{"Maria", "steward"}, {"Tom", "curator"}, {"Lena", "viewer"}} {
-		must(e.r.AddMember(e.ctx, m[0], m[1], "", "George"))
-	}
-	return first
+// roster is a team that stands still.
+type roster []Member
+
+// Members is everybody.
+func (r roster) Members(context.Context, scope.Scope) ([]Member, error) {
+	return slices.Clone(r), nil
+}
+
+// team has George (admin), Maria (who also edits the ontology), Tom (who decides reviews) and Lena (who reads).
+func (e *env) team() {
+	read := []string{access.OntologyRead}
+	decide := append(slices.Clone(read), access.ReviewDecide)
+	edit := append(slices.Clone(decide), access.OntologyEdit)
+	e.r.SetTeam(roster{{Name: "George", Role: "Admin", Actions: append(slices.Clone(edit), access.MembersManage)},
+		{Name: "Maria", Role: "Editor", Actions: edit}, {Name: "Tom", Role: "Reviewer", Actions: decide},
+		{Name: "Lena", Role: "Viewer", Actions: read}})
 }
 
 // failIf stops the test when cond holds.

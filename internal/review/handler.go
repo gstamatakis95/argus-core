@@ -231,53 +231,6 @@ func (h *Handler) Learning(ctx context.Context, req *connect.Request[reviewv1.Le
 		Verdicts: int32(n), Overview: toStruct(ov)}), nil
 }
 
-// ListMembers lists the team.
-func (h *Handler) ListMembers(ctx context.Context, req *connect.Request[reviewv1.ListMembersRequest]) (
-	*connect.Response[reviewv1.ListMembersResponse], error) {
-	r, ctx, err := h.bind(ctx, req.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	rows, err := r.Members(ctx)
-	out := &reviewv1.ListMembersResponse{}
-	for _, m := range rows {
-		out.Members = append(out.Members, memberMsg(m))
-	}
-	return reply(out, err)
-}
-
-// PutMember adds a member (no id) or changes one.
-func (h *Handler) PutMember(ctx context.Context, req *connect.Request[reviewv1.Member]) (
-	*connect.Response[reviewv1.Member], error) {
-	m := req.Msg
-	r, ctx, err := h.bind(ctx, m.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	actor := who(m.GetAuthor())
-	if m.GetId() == "" {
-		row, err := r.AddMember(ctx, m.GetName(), m.GetRole(), m.GetEmail(), actor)
-		if err != nil {
-			return nil, codeOf(err)
-		}
-		return connect.NewResponse(memberMsg(row)), nil
-	}
-	p := MemberPatch{Active: m.Active}
-	if m.GetRole() != "" {
-		role := m.GetRole()
-		p.Role = &role
-	}
-	if m.GetEmail() != "" {
-		email := m.GetEmail()
-		p.Email = &email
-	}
-	if _, err := r.PatchMember(ctx, m.GetId(), p, actor); err != nil {
-		return nil, codeOf(err)
-	}
-	row, err := r.st.Get(ctx, Members, m.GetId())
-	return reply(memberMsg(row), err)
-}
-
 // AddComment adds a comment.
 func (h *Handler) AddComment(ctx context.Context, req *connect.Request[reviewv1.CommentRequest]) (
 	*connect.Response[reviewv1.Comment], error) {

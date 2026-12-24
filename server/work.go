@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/access/follow"
 	"github.com/gstamatakis95/argus-core/internal/core"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -33,6 +34,18 @@ func (s *Server) JobHandlers() map[string]jobs.Handler {
 // when it starts. Work does so itself.
 func (s *Server) ResumeRules(ctx context.Context) error {
 	return s.d.ResumeRules(ctx)
+}
+
+// FollowGrants tells Options.Follower about the changes of grants until ctx ends. More than one process may do so.
+func (s *Server) FollowGrants(ctx context.Context) {
+	if s.o.Follower != nil {
+		s.followed().Run(ctx)
+	}
+}
+
+// followed sends the changes of grants to the host's copy.
+func (s *Server) followed() follow.Relay {
+	return follow.Relay{DB: s.d.Access.DB, To: s.o.Follower}
 }
 
 // DocumentsChanged tells the knowledge layer that a document store other than core's own has news in a scope. Without
@@ -75,6 +88,11 @@ func (s *Server) ReadFile(ctx context.Context, sc search.Scope, f File) (map[str
 // Gauges reports what the knowledge base holds, over every scope, as the argus.kb gauges. A process that serves can
 // hand it to telemetry.AddGaugeSource. One process per database is enough.
 func (s *Server) Gauges(ctx context.Context) error {
+	if s.o.Follower != nil {
+		if err := s.followed().Gauges(ctx); err != nil {
+			return err
+		}
+	}
 	return s.d.Gauges(ctx)
 }
 

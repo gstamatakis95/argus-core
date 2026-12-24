@@ -3,8 +3,10 @@
 package extraction
 
 import (
+	"context"
 	"time"
 
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
@@ -12,14 +14,23 @@ import (
 var factOutcomes = map[string]string{"committed": "committed", "flagged": "flagged", "queued": "queued",
 	"superseded": "superseded", "conflicts": "conflict", "dropped_ungrounded": "dropped"}
 
+// algorithm names the algorithm that a run of a kind uses.
+func algorithm(ctx context.Context, kind string) string {
+	if kind == "population" {
+		return Populations.Known(kset.Algorithm(ctx, Populations.Name()).Name)
+	}
+	return Discoveries.Known(kset.Algorithm(ctx, Discoveries.Name()).Name)
+}
+
 // report sends a run's metrics.
-func report(kind string, start time.Time, stats map[string]any, runErr error) {
+func report(ctx context.Context, kind string, start time.Time, stats map[string]any, runErr error) {
 	outcome := "done"
 	if runErr != nil {
 		outcome = "failed"
 	}
-	telemetry.Timed("argus.run.duration", start, map[string]string{"kind": kind, "outcome": outcome})
-	telemetry.Count("argus.runs", 1, map[string]string{"kind": kind, "outcome": outcome})
+	tags := map[string]string{"kind": kind, "algorithm": algorithm(ctx, kind), "outcome": outcome}
+	telemetry.Timed("argus.run.duration", start, tags)
+	telemetry.Count("argus.runs", 1, tags)
 	if runErr != nil {
 		return
 	}

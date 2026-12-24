@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gstamatakis95/argus-core/internal/access/service"
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -93,97 +94,64 @@ func (l client) reachesOwn(token, entity string) {
 // crew is a graph and a team where Vera watches an entity: the token of each member, the entity and her watch.
 func (l client) crew() (map[string]string, string, string) {
 	l.t.Helper()
-	ctx := context.Background()
-	rv, err := l.d.ReviewIn(ctx)
-	if err != nil {
-		l.t.Fatal(err)
-	}
+	l.team()
 	tokens := map[string]string{}
-	for _, m := range [][2]string{{"Ada", "admin"}, {"Ann", "curator"}, {"Vera", "viewer"}} {
-		row, err := rv.AddMember(ctx, m[0], m[1], "", "")
-		if err != nil {
-			l.t.Fatal(err)
-		}
-		tokens[m[0]] = store.Str(row, "token")
+	for _, m := range staff {
+		tokens[m.Name] = l.token(m.Name)
 	}
 	items := l.obj("GET", "/ui/entities", nil, nil)["items"].([]any)
 	entity := loose.String(items[0].(map[string]any)["id"])
-	w, err := l.d.Alerts.Watch(ctx, "Vera", alerts.WatchIn{Kind: "entity", ID: entity})
+	w, err := l.d.Alerts.Watch(l.t.Context(), "Vera", alerts.WatchIn{Kind: "entity", ID: entity})
 	if err != nil {
 		l.t.Fatal(err)
 	}
 	return tokens, entity, store.Str(w, "id")
 }
 
-// TestAMemberReachesTheirOwnAlerts signs in with personal tokens, and with the API token, which names whom it acts for.
+// TestAMemberReachesTheirOwnAlerts signs in with access tokens, and as whoever runs the program, who names whom they
+// act for.
 func TestAMemberReachesTheirOwnAlerts(t *testing.T) {
-	for _, service := range []string{"", "secret"} {
-		l := loaded(t)
-		tokens, entity, watch := l.crew()
-		t.Setenv("ARGUS_ACCESS", "members")
-		g := New(l.d, Options{})
-		g.Token = service
-		l.srv.Config.Handler = g
-		l.refusesOthers(tokens["Ann"], entity, watch)
-		l.refusesOthers(tokens["Ada"], entity, watch)
-		l.reachesOwn(tokens["Ann"], entity)
-		if service != "" {
-			_, out := l.signed(service, "Vera", "GET", "/ui/team/alerts", "")
-			l.want(out["watches"] == 1.0, "the API token reads for Vera: %v", out)
-		}
-		t.Setenv("ARGUS_ACCESS", "open")
-	}
-}
-
-// host names the caller a token stands for, as a host with its own sign-in does.
-type host struct{}
-
-// Authenticate takes the token for the name of a person, and machine for a service.
-func (host) Authenticate(_ context.Context, h http.Header) (access.Principal, error) {
-	who, _ := strings.CutPrefix(h.Get("Authorization"), "Bearer ")
-	switch who {
-	case "":
-		return access.Principal{}, errNoPerson
-	case "machine":
-		return access.Principal{Subject: who, Kind: access.Service}, nil
-	case "visitor":
-		return access.Principal{Kind: who}, nil
-	}
-	return access.Principal{Subject: who, Kind: "user"}, nil
-}
-
-// TestAHostNamesThePerson asks a workbench whose host signs people in.
-func TestAHostNamesThePerson(t *testing.T) {
 	l := loaded(t)
-	_, entity, watch := l.crew()
-	g := New(l.d, Options{})
-	g.Auth = host{}
-	l.srv.Config.Handler = g
-	l.refusesOthers("Ann", entity, watch)
-	l.reachesOwn("ann", entity)
-	_, out := l.signed("machine", "Vera", "GET", "/ui/team/alerts", "")
-	l.want(out["watches"] == 1.0, "a machine reads for Vera: %v", out)
-	code, out := l.as("Vera", "GET", "/ui/team/alerts", "")
-	l.want(code == http.StatusUnauthorized, "nobody signed in: %d %v", code, out)
+	tokens, entity, watch := l.crew()
+	l.refusesOthers(tokens["Ann"], entity, watch)
+	l.refusesOthers(tokens["Ada"], entity, watch)
+	l.reachesOwn(tokens["Ann"], entity)
+	_, out := l.signed(secret, "Vera", "GET", "/ui/team/alerts", "")
+	l.want(out["watches"] == 1.0, "the API token reads for Vera: %v", out)
 }
 
-// elsewhere is a host whose callers are of another tenant.
-type elsewhere struct{}
-
-// Authenticate names a person of the tenant other.
-func (elsewhere) Authenticate(context.Context, http.Header) (access.Principal, error) {
-	return access.Principal{Subject: "Vera", Kind: "user", Tenant: "other"}, nil
-}
-
-// TestAPersonOfAnotherTenant asks for the alerts of a member who has the same name.
-func TestAPersonOfAnotherTenant(t *testing.T) {
+// TestNobodyGetsInWithoutAToken asks where whoever runs the program has a token, too.
+func TestNobodyGetsInWithoutAToken(t *testing.T) {
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
 	l.team()
-	g := New(d, Options{})
-	g.Auth = elsewhere{}
-	srv.Config.Handler = g
-	code, out := l.as("Vera", "GET", "/ui/team/alerts", "")
+	d.Access.Operator = func(h http.Header) bool { return h.Get("Authorization") == "Bearer "+secret }
+	for pattern, need := range New(d, Options{}).served {
+		method, path, _ := strings.Cut(pattern, " ")
+		at := strings.NewReplacer("{", "", "}", "", "...", "", "$", "").Replace(path)
+		code, out := l.as("Ada", method, at, "")
+		l.want((code == http.StatusUnauthorized) == (need != access.Anyone), "%s: %d %v", pattern, code, out)
+		if need != access.Anyone {
+			code, _ = l.signed("argus_0000_wrong", "", method, at, "")
+			l.want(code == http.StatusUnauthorized, "%s with a wrong token: %d", pattern, code)
+		}
+	}
+	code, _ := l.as("", "GET", "/", "")
+	l.want(code != http.StatusUnauthorized, "the page itself: %d", code)
+}
+
+// TestAPersonOfAnotherWorkspace asks for the alerts of a member who has the same name, with a token of this workspace.
+func TestAPersonOfAnotherWorkspace(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	l.team()
+	req, err := http.NewRequest("GET", srv.URL+"/ui/team/alerts", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+l.token("Vera"))
+	req.Header.Set(service.WebTenantHeader, "other")
+	code, out := l.answer(req)
 	l.want(code == http.StatusForbidden, "%d %v", code, out)
 }
 
@@ -192,22 +160,9 @@ func TestAPersonOfAnotherTenant(t *testing.T) {
 func TestNamesThatDifferByADot(t *testing.T) {
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
-	rv, err := d.ReviewIn(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	tokens := map[string]string{}
-	for _, name := range []string{"Ilker", "\u0130lker"} {
-		row, err := rv.AddMember(context.Background(), name, "curator", "", "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		tokens[name] = store.Str(row, "token")
-	}
-	if _, err := rv.AddMember(context.Background(), " ILKER ", "admin", "", ""); err == nil {
-		t.Error("one name was given twice")
-	}
-	t.Setenv("ARGUS_ACCESS", "members")
+	l.team(service.Invented{Name: "Ilker", Role: "curator"}, service.Invented{Name: "\u0130lker", Role: "curator"},
+		service.Invented{Name: " ILKER ", Role: "admin"})
+	tokens := map[string]string{"Ilker": l.token("Ilker"), "\u0130lker": l.token("\u0130lker")}
 	days := map[string]float64{"Ilker": 11, "\u0130lker": 12}
 	for name, n := range days {
 		code, out := l.signed(tokens[name], name, "PUT", "/ui/team/alerts/prefs", fmt.Sprintf(`{"soon_days": %v}`, n))

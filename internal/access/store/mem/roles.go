@@ -142,9 +142,17 @@ func (t *tx) DeleteGrantsOf(_ context.Context, tenant, kind, subject string) err
 	return nil
 }
 
-// Synced tells whether every grant change of the tenant has been applied.
+// Synced tells whether every grant of the tenant has been followed, and every change of one.
 func (t *tx) Synced(_ context.Context, tenant string) (bool, error) {
-	return !slices.ContainsFunc(t.waits, func(w waiting) bool { return w.Tenant == tenant }), nil
+	if !t.follow || slices.ContainsFunc(t.waits, func(w waiting) bool { return w.Tenant == tenant }) {
+		return false, nil
+	}
+	for k := range t.grants {
+		if _, ok := t.followed[k]; k.tenant == tenant && !ok {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // readInvites returns the invites keep picks, the newest first, as they read now.

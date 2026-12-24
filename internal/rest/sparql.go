@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/gstamatakis95/argus-core/ports/access"
+
 	"github.com/gstamatakis95/argus-core/internal/kit/rdf/sparql"
 )
 
@@ -14,7 +16,7 @@ const routeRows = 1000
 
 // sparqlRoutes registers the routes.
 func (g *API) sparqlRoutes() {
-	g.handle("POST /temporal/sparql", g.sparqlRoute)
+	g.handle("POST /temporal/sparql", access.OntologyRead, g.sparqlRoute)
 }
 
 // sparqlRoute answers POST /temporal/sparql.

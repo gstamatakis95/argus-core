@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"sort"
 
+	"github.com/gstamatakis95/argus-core/ports/access"
+
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
@@ -20,15 +22,15 @@ import (
 
 // serviceRoutes registers the routes.
 func (g *API) serviceRoutes() {
-	g.handle("GET /documents", g.documentRows)
-	g.handle("POST /sources/sync", g.syncSource)
-	g.handle("GET /review/items", g.reviewItems)
-	g.handle("POST /review/calibrate", g.calibrate)
-	g.handle("POST /entities/merge", g.mergeOne)
-	g.handle("POST /entities/{id}/retype", g.retypeEntity)
-	g.handle("POST /rules", g.addRule)
-	g.handle("GET /metrics", g.metricsRoute)
-	g.handle("GET /log", g.logRoute)
+	g.handle("GET /documents", access.OntologyRead, g.documentRows)
+	g.handle("POST /sources/sync", access.SourcesUpload, g.syncSource)
+	g.handle("GET /review/items", access.OntologyRead, g.reviewItems)
+	g.handle("POST /review/calibrate", access.ReviewDecide, g.calibrate)
+	g.handle("POST /entities/merge", access.ReviewDecide, g.mergeOne)
+	g.handle("POST /entities/{id}/retype", access.ReviewDecide, g.retypeEntity)
+	g.handle("POST /rules", access.OntologyEdit, g.addRule)
+	g.handle("GET /metrics", access.OntologyRead, g.metricsRoute)
+	g.handle("GET /log", access.OntologyRead, g.logRoute)
 }
 
 // documentRows answers GET /documents: every revision, newest first.

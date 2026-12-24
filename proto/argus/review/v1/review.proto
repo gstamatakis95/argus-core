@@ -1,4 +1,4 @@
-// Review: people correct after the fact, never before. Review items, tags, the team (members, roles, comments,
+// Review: people correct after the fact, never before. Review items, tags, the work of the team (comments,
 // proposals, votes, assignments) and the review queue that learns from verdicts (active learning, calibration).
 syntax = "proto3";
 
@@ -17,8 +17,6 @@ service ReviewService {
   rpc Calibrate(CalibrateRequest) returns (CalibrateResponse);
   rpc Learning(LearningRequest) returns (LearningResponse);
   // Team
-  rpc ListMembers(ListMembersRequest) returns (ListMembersResponse);
-  rpc PutMember(Member) returns (Member);
   rpc AddComment(CommentRequest) returns (Comment);
   rpc ListComments(ListCommentsRequest) returns (ListCommentsResponse);
   rpc Propose(ProposeRequest) returns (Proposal);
@@ -115,13 +113,6 @@ message LearningResponse {
   google.protobuf.Struct overview = 4;
 }
 
-// A member of the team. token is only set when the member is made (the one time it can be shown).
-message Member {
-  argus.common.v1.Scope scope = 1; string id = 2; string name = 3; string role = 4; repeated string areas = 5;
-  string email = 6; optional bool active = 7; string token = 8; argus.common.v1.Author author = 9;
-}
-message ListMembersRequest { argus.common.v1.Scope scope = 1; }
-message ListMembersResponse { repeated Member members = 1; }
 message Comment {
   string id = 1; string thread_id = 2; Target target = 3; string author_id = 4; string body = 5;
   google.protobuf.Timestamp at = 6; bool resolved = 7; repeated string mentions = 8; string resolved_by = 9;

@@ -64,7 +64,7 @@ func (a *Alerts) lookups(ctx context.Context) (*look, error) {
 	if err != nil {
 		return nil, err
 	}
-	l.members = map[string]bool{}
+	l.members = map[string]bool{nobody: true}
 	for _, m := range ms {
 		l.members[m.Name] = true
 	}

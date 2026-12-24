@@ -8,6 +8,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/gstamatakis95/argus-core/ports/access"
+
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
@@ -18,18 +20,18 @@ import (
 
 // alertRoutes registers the alert routes.
 func (g *API) alertRoutes() {
-	g.handle("POST /ui/team/alerts/scan", g.alertScan)
-	g.handle("POST /ui/team/alerts/read", g.alertRead)
-	g.handle("POST /ui/team/alerts/done", g.alertDone)
-	g.handle("GET /ui/team/alerts/watches", g.myWatches)
-	g.handle("POST /ui/team/alerts/watches", g.watch)
-	g.handle("PATCH /ui/team/alerts/watches/{id}", g.patchWatch)
-	g.handle("DELETE /ui/team/alerts/watches/{id}", g.unwatch)
-	g.handle("GET /ui/team/alerts/prefs", g.getPrefs)
-	g.handle("PUT /ui/team/alerts/prefs", g.setPrefs)
-	g.handle("POST /ui/team/alerts/{id}/state", g.alertState)
-	g.handle("POST /ui/team/alerts/{id}/snooze", g.alertSnooze)
-	g.handle("POST /ui/team/alerts/{id}/extend", g.alertExtend)
+	g.handle("POST /ui/team/alerts/scan", access.OntologyRead, g.alertScan)
+	g.handle("POST /ui/team/alerts/read", access.OntologyRead, g.alertRead)
+	g.handle("POST /ui/team/alerts/done", access.OntologyRead, g.alertDone)
+	g.handle("GET /ui/team/alerts/watches", access.OntologyRead, g.myWatches)
+	g.handle("POST /ui/team/alerts/watches", access.OntologyRead, g.watch)
+	g.handle("PATCH /ui/team/alerts/watches/{id}", access.OntologyRead, g.patchWatch)
+	g.handle("DELETE /ui/team/alerts/watches/{id}", access.OntologyRead, g.unwatch)
+	g.handle("GET /ui/team/alerts/prefs", access.OntologyRead, g.getPrefs)
+	g.handle("PUT /ui/team/alerts/prefs", access.OntologyRead, g.setPrefs)
+	g.handle("POST /ui/team/alerts/{id}/state", access.OntologyRead, g.alertState)
+	g.handle("POST /ui/team/alerts/{id}/snooze", access.OntologyRead, g.alertSnooze)
+	g.handle("POST /ui/team/alerts/{id}/extend", access.ReviewDecide, g.alertExtend)
 }
 
 // alertsOf is the alerts domain of the request's scope.
@@ -60,7 +62,7 @@ func (g *API) alertScan(c *call) (any, error) {
 		return nil, err
 	}
 	if today != "" {
-		if err := a.MayMove(c.ctx, c.actor()); err != nil {
+		if err := a.MayMove(c.ctx); err != nil {
 			return nil, alertErr(err)
 		}
 	}

@@ -3,12 +3,14 @@
 package rest
 
 import (
+	"cmp"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/gstamatakis95/argus-core/internal/core"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // changesPath is where the changes of agents are.
@@ -16,8 +18,8 @@ const changesPath = "/agent-changes"
 
 // agentChangeRoutes registers the routes.
 func (g *API) agentChangeRoutes() {
-	g.handle("GET "+changesPath, g.agentChanges)
-	g.handle("POST "+changesPath+"/{id}/undo", g.undoChange)
+	g.handle("GET "+changesPath, access.OntologyRead, g.agentChanges)
+	g.handle("POST "+changesPath+"/{id}/undo", access.OntologyRead, g.undoChange)
 }
 
 // agentChanges answers GET /agent-changes.
@@ -33,36 +35,26 @@ func (g *API) agentChanges(c *call) (any, error) {
 	return map[string]any{"items": items}, nil
 }
 
-// undoRoles is the least role that may undo a change to a kind of thing. A viewer may undo what a viewer may do, when
-// the change is their own.
-var undoRoles = map[string]string{"class": "steward", "property": "steward", "change_sets": "steward",
-	"team_owners": "steward", "alignments": "steward", "rules": "steward", "team_members": "admin",
-	"team_comments": "viewer", "team_views": "viewer", "team_proposals": "viewer", "watches": "viewer",
-	"fact_suggestions": "curator"}
+// undoRights is the right that undoing a change to a kind of thing needs. Any other kind needs review.decide.
+var undoRights = map[string]string{"class": access.OntologyEdit, "property": access.OntologyEdit,
+	"change_sets": access.OntologyEdit, "team_owners": access.OntologyEdit, "alignments": access.OntologyEdit,
+	"rules": access.OntologyEdit, "team_comments": access.OntologyRead, "team_views": access.OntologyRead,
+	"team_proposals": access.OntologyRead, "watches": access.OntologyRead}
 
-// mayUndo says why the caller may not undo a change, nil when they may. The role is empty when it does not count.
-func mayUndo(ch *core.AgentChange, role, caller string) error {
-	if role == "" {
-		return nil
-	}
-	need := "viewer"
+// undoNeeds is every right that undoing a change takes: those of making it. What whoever may read may change, such as a
+// comment, they may only take back when the change is their own. Anybody else needs review.decide.
+func undoNeeds(ch *core.AgentChange, caller string) []string {
+	var out []string
 	for _, k := range ch.Kinds {
-		r := undoRoles[k]
-		if r == "" {
-			r = "curator"
+		need := cmp.Or(undoRights[k], access.ReviewDecide)
+		if need == access.OntologyRead && ch.By != caller {
+			need = access.ReviewDecide
 		}
-		if review.Rank(r) > review.Rank(need) {
-			need = r
+		if !slices.Contains(out, need) {
+			out = append(out, need)
 		}
 	}
-	if need == "viewer" && ch.By != caller {
-		need = "curator"
-	}
-	if review.Rank(role) >= review.Rank(need) {
-		return nil
-	}
-	return status(http.StatusForbidden, "Undoing this needs the %s role. You are a %s: ask somebody with that role.",
-		need, role)
+	return out
 }
 
 // undoChange answers POST /agent-changes/{id}/undo.
@@ -81,9 +73,10 @@ func (g *API) undoChange(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	role, _ := c.ctx.Value(roleKey{}).(string)
-	if err := mayUndo(ch, role, body.Reviewer); err != nil {
-		return nil, err
+	for _, action := range undoNeeds(ch, body.Reviewer) {
+		if err := c.need(action); err != nil {
+			return nil, err
+		}
 	}
 	if ch.UndoneBy != "" {
 		return nil, status(http.StatusConflict, "%s was undone already, by %s", ch.ID, ch.UndoneBy)

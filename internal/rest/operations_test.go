@@ -38,7 +38,7 @@ func servedByCore(t *testing.T) map[string]bool {
 	}
 	t.Cleanup(d.Close)
 	out := map[string]bool{}
-	for _, p := range New(d, Options{}).served {
+	for p := range New(d, Options{}).served {
 		out[plain(p)] = true
 	}
 	raw, err := os.ReadFile("../../contracts/ui-api.openapi.json")

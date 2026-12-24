@@ -163,11 +163,16 @@ func (t *tx) Grants(ctx context.Context, tenant string) ([]store.Grant, error) {
 		FROM grants WHERE tenant = $1 ORDER BY namespace, subject_kind, subject_id`, tenant)
 }
 
-// Synced tells whether every grant change of the tenant has been applied.
+// Synced tells whether every grant of the tenant has been followed, and every change of one.
 func (t *tx) Synced(ctx context.Context, tenant string) (bool, error) {
-	var n int
-	err := t.tx.QueryRow(ctx, `SELECT count(*) FROM grant_changes WHERE tenant = $1`, tenant).Scan(&n)
-	return n == 0, err
+	if !t.follow {
+		return false, nil
+	}
+	var ok bool
+	err := t.tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM grant_changes WHERE tenant = $1) AND NOT EXISTS (
+		SELECT 1 FROM grants g WHERE g.tenant = $1 AND NOT EXISTS (
+		SELECT 1 FROM followed_grants f WHERE f.tenant = $1 AND f.grant_id = g.id))`, tenant).Scan(&ok)
+	return ok, err
 }
 
 // Audit appends one event.

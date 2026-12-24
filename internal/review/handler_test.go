@@ -48,6 +48,7 @@ func by(name string) *commonv1.Author {
 func TestHandlerServesTheReviewLoop(t *testing.T) {
 	e := newEnv(t)
 	facts := e.world()
+	e.team()
 	c := client(t, e)
 	q := call(t, c.Queue, &reviewv1.QueueRequest{Kind: "fact", Limit: 5})
 	failIf(t, q.GetOrder() != "active" || len(q.GetItems()) != 5 || q.GetTotal() != int32(len(facts)),
@@ -60,14 +61,6 @@ func TestHandlerServesTheReviewLoop(t *testing.T) {
 	l := call(t, c.Learning, &reviewv1.LearningRequest{})
 	failIf(t, l.GetVerdicts() != 1 || l.GetOverview().GetFields()["labels"].GetNumberValue() != 1, "learning %v", l)
 
-	g := call(t, c.PutMember, &reviewv1.Member{Name: "George", Role: "viewer", Author: by("George")})
-	failIf(t, g.GetRole() != "admin" || g.GetToken() == "", "first member %v", g)
-	call(t, c.PutMember, &reviewv1.Member{Name: "Lena", Role: "viewer", Author: by("George")})
-	failIf(t, len(call(t, c.ListMembers, &reviewv1.ListMembersRequest{}).GetMembers()) != 2, "members")
-	_, err := c.PutMember(context.Background(), connect.NewRequest(&reviewv1.Member{Name: "Eve", Role: "boss"}))
-	var ce *connect.Error
-	failIf(t, !errors.As(err, &ce) || ce.Code() != connect.CodeInvalidArgument, "a bad role: %v", err)
-
 	p := call(t, c.Propose, &reviewv1.ProposeRequest{Title: "Clearer plan name",
 		RegistryStatements: []byte(`[{"op":"rename","target":"c_plan","label":"subscription plan"}]`),
 		Author:             by("Lena")})
@@ -76,7 +69,8 @@ func TestHandlerServesTheReviewLoop(t *testing.T) {
 	done := call(t, c.DecideProposal, &reviewv1.DecideProposalRequest{ProposalId: p.GetId(), Action: "apply",
 		Author: by("George")})
 	failIf(t, done.GetState() != "applied" || done.GetVersionAfter() == "", "applied %v", done)
-	_, err = c.DecideProposal(context.Background(), connect.NewRequest(&reviewv1.DecideProposalRequest{
+	var ce *connect.Error
+	_, err := c.DecideProposal(context.Background(), connect.NewRequest(&reviewv1.DecideProposalRequest{
 		ProposalId: "prp_nothing", Action: "apply"}))
 	failIf(t, !errors.As(err, &ce) || ce.Code() != connect.CodeNotFound, "an unknown proposal: %v", err)
 

@@ -37,14 +37,15 @@ func scopesIn(m protoreflect.Message, depth int) []*commonv1.Scope {
 	return out
 }
 
-// settle checks every scope a message names and returns the one the call works in: the message's, else cur. Parts
-// the message leaves empty are cur's.
+// settle checks every scope a message names, puts the caller's name on what they write, and returns the one the call
+// works in: the message's, else cur. Parts the message leaves empty are cur's.
 func (i *Interceptor) settle(ctx context.Context, procedure string, msg any, cur scope.Scope) (scope.Scope, error) {
 	m, ok := msg.(proto.Message)
 	if !ok {
 		return cur, nil
 	}
 	p, _ := PrincipalOf(ctx)
+	signed(p, msg)
 	out := cur
 	for _, s := range scopesIn(m.ProtoReflect(), scopeDepth) {
 		if s.GetTenant() == "" {

@@ -17,6 +17,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
 // reasons are why each person hears about an event, in the order they were first named.
@@ -274,6 +275,7 @@ func (a *Alerts) deliver(ctx context.Context, events []*event, l *look) (map[str
 		}
 		if fresh {
 			made[w.ev.Kind]++
+			telemetry.Count("argus.alerts.raised", 1, map[string]string{"kind": w.ev.Kind})
 		}
 	}
 	return made, nil

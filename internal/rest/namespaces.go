@@ -7,6 +7,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/gstamatakis95/argus-core/ports/access"
+
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/namespaces"
@@ -14,9 +16,9 @@ import (
 
 // namespaceRoutes registers the routes of the namespace list.
 func (g *API) namespaceRoutes() {
-	g.handle("GET /ui/namespaces", g.namespaces)
-	g.handle("POST /ui/namespaces", g.addNamespace)
-	g.handle("POST /ui/namespaces/clone", g.cloneNamespace)
+	g.handle("GET /ui/namespaces", access.WorkspaceRead, g.namespaces)
+	g.handle("POST /ui/namespaces", access.OntologyEdit, g.addNamespace)
+	g.handle("POST /ui/namespaces/clone", access.OntologyEdit, g.cloneNamespace)
 }
 
 // nsAnswer is the picker's answer: the tenant, the current namespace and every namespace.

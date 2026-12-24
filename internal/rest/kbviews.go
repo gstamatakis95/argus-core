@@ -9,16 +9,17 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // kbRoutes registers the side panel routes.
 func (g *API) kbRoutes() {
-	g.handle("GET /ui/team/alerts", g.alertList)
-	g.handle("GET /ui/team/alerts/watching", g.watching)
-	g.handle("GET /resolution/merges", g.merges)
-	g.handle("GET /contradictions", g.contradictions)
-	g.handle("GET /entities/{id}/summary", g.entitySummary)
-	g.handle("GET /temporal/timeline/{id}", g.timelineRoute)
+	g.handle("GET /ui/team/alerts", access.OntologyRead, g.alertList)
+	g.handle("GET /ui/team/alerts/watching", access.OntologyRead, g.watching)
+	g.handle("GET /resolution/merges", access.OntologyRead, g.merges)
+	g.handle("GET /contradictions", access.OntologyRead, g.contradictions)
+	g.handle("GET /entities/{id}/summary", access.OntologyRead, g.entitySummary)
+	g.handle("GET /temporal/timeline/{id}", access.OntologyRead, g.timelineRoute)
 }
 
 // alertList answers GET /ui/team/alerts: the actor's alerts, newest first, with counts per kind. It scans for

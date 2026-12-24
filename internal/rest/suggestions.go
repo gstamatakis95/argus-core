@@ -3,12 +3,15 @@
 
 package rest
 
-import "github.com/gstamatakis95/argus-core/internal/kit/loose"
+import (
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-core/ports/access"
+)
 
 // suggestionRoutes registers the routes.
 func (g *API) suggestionRoutes() {
-	g.handle("GET /review/suggestions", g.suggestions)
-	g.handle("POST /review/suggestions/{id}/decision", g.decideSuggestion)
+	g.handle("GET /review/suggestions", access.OntologyRead, g.suggestions)
+	g.handle("POST /review/suggestions/{id}/decision", access.ReviewDecide, g.decideSuggestion)
 }
 
 // suggestions answers GET /review/suggestions.

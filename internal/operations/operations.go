@@ -34,9 +34,11 @@ import (
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/registry/v1"
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/search/v1"
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-core/internal/access/service"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/tool"
+	"github.com/gstamatakis95/argus-core/ports/access"
 	"github.com/gstamatakis95/argus-core/ports/operations"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
@@ -254,11 +256,16 @@ func Arriving(next http.Handler) http.Handler {
 	})
 }
 
-// Checked keeps the name a request has after the checks. It goes right in front of the tools.
+// Checked keeps who the guard found the caller to be. It goes right in front of the tools. Whoever only says who they
+// are may say so for each operation afresh.
 func Checked(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c := callerOf(r.Context())
-		c.name, _ = url.PathUnescape(r.Header.Get(actorHeader))
+		if p, ok := access.PrincipalOf(r.Context()); ok && !p.Unverified {
+			c.name = p.Subject
+		} else {
+			c.name, _ = url.PathUnescape(r.Header.Get(actorHeader))
+		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, c)))
 	})
 }
@@ -277,12 +284,17 @@ var own = []string{"Accept", "Accept-Encoding", "Connection", "Content-Encoding"
 	"Cookie", "If-Match", "If-Modified-Since", "If-None-Match", "If-Unmodified-Since", "Last-Event-Id", "Range",
 	"Te", "Trailer", "Transfer-Encoding", "Upgrade"}
 
-// sign puts the caller's credentials on a request, the scope it works in and who acts.
+// sign puts the caller's credentials on a request, the scope it works in and who acts. Of the cookies only the session
+// is one of them.
 func (c caller) sign(r *http.Request, s scope.Scope, by string) {
 	for k, v := range c.head {
 		if !slices.Contains(own, k) && !strings.HasPrefix(k, "Mcp-") {
 			r.Header[k] = slices.Clone(v)
 		}
+	}
+	was := http.Request{Header: c.head}
+	if k, err := was.Cookie(service.SessionCookie); err == nil {
+		r.AddCookie(k)
 	}
 	r.Header.Set("X-Argus-Namespace", s.Namespace)
 	r.Header.Set(rpc.NamespaceHeader, s.Namespace)

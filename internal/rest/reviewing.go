@@ -8,6 +8,8 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/ports/access"
+
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -18,22 +20,22 @@ import (
 
 // knowledgeRoutes registers the review routes.
 func (g *API) knowledgeRoutes() {
-	g.handle("POST "+tagsPath, g.tag)
-	g.handle("POST "+tagsPath+"/bulk", g.tagBulk)
-	g.handle("POST /review/items/{id}/decision", g.decideItem)
-	g.handle("GET /rules", g.ruleRows)
-	g.handle("DELETE /rules/{id}", g.deleteRule)
-	g.handle("POST /curator", g.curatorRoute)
-	g.handle("POST /curator/{id}/apply", g.curatorApply)
+	g.handle("POST "+tagsPath, access.ReviewDecide, g.tag)
+	g.handle("POST "+tagsPath+"/bulk", access.ReviewDecide, g.tagBulk)
+	g.handle("POST /review/items/{id}/decision", access.ReviewDecide, g.decideItem)
+	g.handle("GET /rules", access.OntologyRead, g.ruleRows)
+	g.handle("DELETE /rules/{id}", access.OntologyEdit, g.deleteRule)
+	g.handle("POST /curator", access.OntologyEdit, g.curatorRoute)
+	g.handle("POST /curator/{id}/apply", access.OntologyEdit, g.curatorApply)
 }
 
 // sourceRoutes registers the run and document routes.
 func (g *API) sourceRoutes() {
-	g.handle("GET /runs", g.runs)
-	g.handle("GET /runs/{id}", g.run)
-	g.handle("GET /documents/{id}", g.rawDocument)
-	g.handle("DELETE /documents/{id}", g.removeDocument)
-	g.handle("GET /ui/learn", g.learn)
+	g.handle("GET /runs", access.OntologyRead, g.runs)
+	g.handle("GET /runs/{id}", access.OntologyRead, g.run)
+	g.handle("GET /documents/{id}", access.OntologyRead, g.rawDocument)
+	g.handle("DELETE /documents/{id}", access.SourcesDelete, g.removeDocument)
+	g.handle("GET /ui/learn", access.OntologyRead, g.learn)
 }
 
 // removeDocument answers DELETE /documents/{id}: the source goes, and what rested only on it is retracted.
@@ -88,10 +90,23 @@ type tagsIn struct {
 	Items []tagIn `json:"items"`
 }
 
+// mayTag refuses tags on a class or a property to whoever may not edit the ontology: such a tag changes it.
+func (c *call) mayTag(items ...tagIn) error {
+	for _, it := range items {
+		if it.Kind == "class" || it.Kind == "property" {
+			return c.need(access.OntologyEdit)
+		}
+	}
+	return nil
+}
+
 // tag answers POST /review/tags.
 func (g *API) tag(c *call) (any, error) {
 	body := tagIn{Reviewer: "reviewer"}
 	if err := c.decode(&body); err != nil {
+		return nil, err
+	}
+	if err := c.mayTag(body); err != nil {
 		return nil, err
 	}
 	r, err := g.d.ReviewIn(c.ctx)
@@ -105,6 +120,9 @@ func (g *API) tag(c *call) (any, error) {
 func (g *API) tagBulk(c *call) (any, error) {
 	var body tagsIn
 	if err := c.decode(&body); err != nil {
+		return nil, err
+	}
+	if err := c.mayTag(body.Items...); err != nil {
 		return nil, err
 	}
 	r, err := g.d.ReviewIn(c.ctx)
