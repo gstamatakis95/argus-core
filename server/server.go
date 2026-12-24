@@ -18,6 +18,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/gstamatakis95/argus-core/internal/access/guard"
+	"github.com/gstamatakis95/argus-core/internal/access/service"
 	"github.com/gstamatakis95/argus-core/internal/access/signin"
 	"github.com/gstamatakis95/argus-core/internal/core"
 	"github.com/gstamatakis95/argus-core/internal/guides"
@@ -168,6 +169,12 @@ func (s *Server) Close() {
 // they chose. The host puts the routes in Wrap, and the handler finds who asks with access.PrincipalOf.
 func (s *Server) Guard(action string, next http.Handler) http.Handler {
 	return s.who.Wrap(s.api.Guarded(action, next))
+}
+
+// SignedIn tells whether a request carries a sign-in of its own: a session or a bearer token. Whether it is worth
+// anything is found out later. A host asks before it lets a request act for whoever runs the program.
+func SignedIn(h http.Header) bool {
+	return service.HasSession(h) || h.Get("Authorization") != ""
 }
 
 // Handler serves everything.

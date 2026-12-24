@@ -30,6 +30,9 @@ func sessionOf(h http.Header) string {
 	return c.Value
 }
 
+// HasSession tells whether a request carries a session, whatever it is worth.
+func HasSession(h http.Header) bool { return sessionOf(h) != "" }
+
 // OpenSession signs somebody in whom a provider told us about, and returns their session. Those of theirs that have
 // ended are cleared away.
 func (s *Service) OpenSession(ctx context.Context, provider string, l identity.Login, lasts time.Duration) (string,
