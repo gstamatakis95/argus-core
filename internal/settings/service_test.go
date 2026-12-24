@@ -25,7 +25,7 @@ import (
 func newService(t *testing.T) *Service {
 	t.Helper()
 	d := dbtest.Schema(t, Migrations()...)
-	return NewService(&Store{DB: d}, time.Hour)
+	return NewService(&Store{DB: d}, nil, time.Hour)
 }
 
 // put saves settings for a namespace of tenant acme.

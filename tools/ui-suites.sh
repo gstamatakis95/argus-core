@@ -44,16 +44,16 @@ db_url() {
 # One suite against a fresh demo database on its own port. Returns the suite's exit code.
 run_one() {
   local s=$1 port=$2 db="ui_$1_$2_$$" env_extra=() flags=() pid rc plugin=
-  [ "$s" = team ] && env_extra=(ARGUS_DEMO_ALERTS=0)
+  [ "$s" = team ] && flags=(--alerts=false)
   # a rule calls a web hook on this machine, and the key of the web hook is stored
-  [ "$s" = automations ] && env_extra=(ARGUS_RULES_PRIVATE_HOSTS=true "ARGUS_SECRETS_KEY=$(head -c 32 /dev/urandom | base64)")
+  [ "$s" = automations ] && env_extra=("ARGUS_SECRETS_KEY=$(head -c 32 /dev/urandom | base64)") flags=(--set automations.private_hosts=true)
   # people sign in with a provider in another process
   if [ "$s" = signin ]
   then
     node tests/ui/plugins/identity.js $((port + 500)) >"$work/$s.plugin.log" 2>&1 &
     plugin=$!
     sleep 1
-    flags=(--sign-in "http://127.0.0.1:$((port + 500))" --owner ann@example.org)
+    flags=(--set "sign_in.plugins=[http://127.0.0.1:$((port + 500))]" --set 'sign_in.owners=[ann@example.org]')
   fi
   [[ $base == memory:* ]] || psql "$base" -qc "DROP DATABASE IF EXISTS $db" -c "CREATE DATABASE $db" >"$work/$s.db.log" 2>&1 || {
     echo "cannot create database $db:"
@@ -61,9 +61,8 @@ run_one() {
     return 1
   }
   # the suites expect no model: credentials of the environment are not passed to the demo
-  env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL -u ARGUS_ANTHROPIC_API_KEY \
-    -u OPENAI_API_KEY -u ARGUS_OPENAI_API_KEY "${env_extra[@]}" \
-    ARGUS_DATABASE_URL="$(db_url "$db")" "$argus" demo --addr "127.0.0.1:$port" ${ARGS[$s]} "${flags[@]}" >"$work/$s.log" 2>&1 &
+  env -u ANTHROPIC_API_KEY -u OPENAI_API_KEY "${env_extra[@]}" \
+    ARGUS_DATABASE_URL="$(db_url "$db")" "$argus" demo --addr "127.0.0.1:$port" "${flags[@]}" ${ARGS[$s]} >"$work/$s.log" 2>&1 &
   pid=$!
   for _ in $(seq 1 240)
   do

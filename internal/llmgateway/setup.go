@@ -1,12 +1,12 @@
-// Building the domain from settings: which providers are registered, the routes, the hooks and the ledger.
+// Building the domain from its config: which providers are registered, the routes, the hooks and the ledger.
 
 package llmgateway
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -27,8 +27,9 @@ import (
 	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
-// Options are what the domain is built with besides the settings.
+// Options are what the domain is built with.
 type Options struct {
+	Models     config.Models
 	DB         db.DB
 	HTTPClient connect.HTTPClient
 }
@@ -40,12 +41,12 @@ type Domain struct {
 	Handler *Handler
 }
 
-// Build registers the configured providers, the routes of ARGUS_LLM_ROUTES and the hooks (telemetry, retries
-// with backoff, the budget cap of ARGUS_BUDGET_USD), after the settings guard that refuses steps a namespace or
-// request turns off. With a database the ledger is in Postgres, else in memory.
+// Build registers the providers of the config, its routes and the hooks (telemetry, retries with backoff, the budget
+// cap), after the settings guard that refuses steps a namespace or request turns off. With a database the ledger is in
+// Postgres, else in memory.
 func Build(ctx context.Context, o Options) (*Domain, error) {
-	s := port.New(port.RoutesFromEnv())
-	if err := register(ctx, s, o.HTTPClient); err != nil {
+	s := port.New(o.Models.Routes)
+	if err := register(ctx, s, o); err != nil {
 		return nil, err
 	}
 	var ledger Ledger = &memoryLedger{}
@@ -53,53 +54,61 @@ func Build(ctx context.Context, o Options) (*Domain, error) {
 		if err := o.DB.Migrate(ctx, store.Migrations(), Migrations()); err != nil {
 			return nil, err
 		}
-		ledger = dbLedger{DB: o.DB, Lease: max(lease, adapter.Timeout()+lease/3)}
+		ledger = dbLedger{DB: o.DB, Lease: max(lease, adapter.Timeout+lease/3)}
 	}
-	budget := config.Float("BUDGET_USD", 10)
-	s.Use(kset.Guard{}, port.Telemetry{},
-		port.Backoff{Base: config.Duration("LLM_RETRY_BASE", time.Second), Max: config.Int("LLM_RETRIES", 4)},
+	budget := cmp.Or(o.Models.BudgetUSD, defaultCap)
+	s.Use(kset.Guard{}, port.Telemetry{}, port.Backoff{Base: time.Second, Max: 4},
 		port.Budget{Ledger: &softLedger{Ledger: ledger}, DefaultCap: budget})
-	prices := adapter.PricesFromEnv(adapter.ClaudePrices)
+	prices := adapter.ClaudePrices.With(o.Models.Prices)
 	s.PriceWith(func(model string, u *gatewayv1.Usage) {
 		prices.Cost(adapter.ClaudeAliases.Lookup(model), u, false)
 	})
 	return &Domain{Gateway: s, Ledger: ledger, Handler: &Handler{Gateway: s, Ledger: ledger, Cap: budget}}, nil
 }
 
-// register adds every provider the settings configure: hash always, anthropic, openai, bedrock and the generic
-// HTTP provider when their settings are present, and each plug-in of ARGUS_LLM_PLUGINS.
-func register(ctx context.Context, s *port.Gateway, hc connect.HTTPClient) error {
-	s.Register(hash.FromEnv())
-	if c := anthropic.ConfigFromEnv(); c.Configured() {
-		s.Register(anthropic.New(c))
-	}
-	if c := openai.ConfigFromEnv(); c.Configured() {
-		s.Register(openai.New(c))
-	}
-	if c := bedrock.ConfigFromEnv(); c.Configured() {
-		p, err := bedrock.New(ctx, c)
+// defaultCap is what a run may spend in dollars when nothing else is said.
+const defaultCap = 10
+
+// register adds the offline embedder, which is always there, and every provider of the config.
+func register(ctx context.Context, s *port.Gateway, o Options) error {
+	s.Register(hash.New(0))
+	for _, c := range o.Models.Providers {
+		p, err := provider(ctx, c, o)
 		if err != nil {
-			return fmt.Errorf("bedrock: %w", err)
-		}
-		s.Register(p)
-	}
-	if p := httpjson.FromEnv(); p != nil {
-		s.Register(p)
-	}
-	if hc == nil {
-		hc = rpc.HTTPClient()
-	}
-	for u := range strings.SplitSeq(config.Get("LLM_PLUGINS", ""), ",") {
-		if u = strings.TrimSpace(u); u == "" {
-			continue
-		}
-		p, err := port.DialPlugin(ctx, hc, u, rpc.ClientOptions()...)
-		if err != nil {
-			return fmt.Errorf("plug-in %s: %w", u, err)
+			return fmt.Errorf("model provider %s: %w", cmp.Or(c.Name, c.Kind), err)
 		}
 		s.Register(p)
 	}
 	return nil
+}
+
+// provider makes one provider.
+func provider(ctx context.Context, c config.Provider, o Options) (port.Provider, error) {
+	claude := adapter.ClaudePrices.With(o.Models.Prices)
+	switch c.Kind {
+	case config.Anthropic:
+		a := anthropic.Config{BaseURL: c.URL, APIKey: c.Key, Models: c.Models, Prices: claude, Fallbacks: true}
+		if c.Bearer {
+			a.APIKey, a.AuthToken = "", c.Key
+		}
+		return anthropic.New(a), nil
+	case config.OpenAI:
+		return openai.New(openai.Config{Name: c.Name, BaseURL: c.URL, APIKey: c.Key, Models: c.Models,
+			EmbedModel: c.EmbedModel, MaxTokensField: c.MaxTokensField, SendEffort: !c.NoEffort,
+			Prices: adapter.Prices{}.With(o.Models.Prices)}), nil
+	case config.Bedrock:
+		return bedrock.New(ctx, bedrock.Config{Region: c.Region, Endpoint: c.URL, Models: c.Models,
+			ModelPrefix: c.ModelPrefix, EmbedModel: c.EmbedModel, EmbedDim: c.EmbedDim, Prices: claude})
+	case config.HTTP:
+		return httpjson.New(cmp.Or(c.Name, config.HTTP), c.URL, c.Key), nil
+	case config.Plugin:
+		client := o.HTTPClient
+		if client == nil {
+			client = rpc.HTTPClient()
+		}
+		return port.DialPlugin(ctx, client, c.URL, rpc.ClientOptions()...)
+	}
+	return nil, fmt.Errorf("unknown kind %q", c.Kind)
 }
 
 // Mount serves the domain's handler, for rpc.Server.Mount.

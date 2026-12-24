@@ -8,8 +8,6 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
 )
 
 const (
@@ -60,11 +58,6 @@ func New(tenant, namespace string) (Scope, error) {
 func parse(key string) (Scope, error) {
 	t, ns, _ := strings.Cut(key, "/")
 	return New(t, ns)
-}
-
-// FromEnv reads ARGUS_TENANT and ARGUS_NAMESPACE.
-func FromEnv() (Scope, error) {
-	return New(config.Get("TENANT", ""), config.Get("NAMESPACE", ""))
 }
 
 // Key names the scope as tenant/namespace.

@@ -21,6 +21,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1/llmgatewayv1connect"
+	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
@@ -30,7 +31,6 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/anthropic"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/hash"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/httpjson"
-	"github.com/gstamatakis95/argus-core/internal/llmgateway/offline"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/openai"
 	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
@@ -87,7 +87,6 @@ func domain(t *testing.T, s *port.Gateway, ledger Ledger, budget float64) llmgat
 
 // TestStepDefaultsReachTheProvider resolves each step's defaults, a deployment override and the request's spec.
 func TestStepDefaultsReachTheProvider(t *testing.T) {
-	offline.Models(t)
 	up := &upstream{answer: claudeAnswer}
 	s := port.New(nil)
 	s.Register(anthropic.New(anthropic.Config{BaseURL: start(t, up), APIKey: "k", Fallbacks: true}))
@@ -110,7 +109,10 @@ func TestStepDefaultsReachTheProvider(t *testing.T) {
 	if b["model"] != "claude-opus-5-5" || effort(b) != "high" || b["fallbacks"] != "default" {
 		t.Fatalf("canon_types defaults: %v", b)
 	}
-	t.Setenv("ARGUS_MODEL_JUDGE", "claude-opus-5-5")
+	port.SetScopeModels(func(context.Context, scope.Scope, string) *commonv1.ModelSpec {
+		return &commonv1.ModelSpec{Model: "claude-opus-5-5"}
+	})
+	defer port.SetScopeModels(nil)
 	b = call("judge", &commonv1.ModelSpec{MaxTokens: 100, ThinkingBudgetTokens: 50})
 	th := b["thinking"].(map[string]any)
 	if b["model"] != "claude-opus-5-5" || effort(b) != "high" || b["max_tokens"] != 100.0 ||
@@ -122,7 +124,7 @@ func TestStepDefaultsReachTheProvider(t *testing.T) {
 // TestFallbackAfterTransientErrors retries the first provider, then falls back to the second of the route.
 func TestFallbackAfterTransientErrors(t *testing.T) {
 	busy, ok := &upstream{status: 529, answer: `{"type":"error"}`}, &upstream{answer: openaiAnswer}
-	s := port.New(port.ParseRoutes("generate=anthropic,openai"))
+	s := port.New(port.Routes{"generate": {"anthropic", "openai"}})
 	s.Register(anthropic.New(anthropic.Config{BaseURL: start(t, busy), APIKey: "k"}))
 	s.Register(openai.New(openai.Config{BaseURL: start(t, ok), Models: adapter.ModelMap{"*": "m"}}))
 	s.Use(port.Telemetry{}, port.Backoff{Base: time.Millisecond, Max: 2})
@@ -135,7 +137,7 @@ func TestFallbackAfterTransientErrors(t *testing.T) {
 		adapter.Text(resp.Msg.GetContent()) != "from openai" {
 		t.Fatalf("provider %s after %d tries", resp.Msg.GetProvider(), len(busy.bodies))
 	}
-	s2 := port.New(port.ParseRoutes("generate=anthropic"))
+	s2 := port.New(port.Routes{"generate": {"anthropic"}})
 	s2.Register(anthropic.New(anthropic.Config{BaseURL: start(t, busy), APIKey: "k"}))
 	s2.Use(port.Backoff{Base: time.Millisecond, Max: 1})
 	_, err = domain(t, s2, nil, 0).Generate(context.Background(), connect.NewRequest(&gatewayv1.GenerateRequest{}))
@@ -206,7 +208,6 @@ func TestStreamThroughHandler(t *testing.T) {
 // TestBuildOffline registers only the hash embedder when nothing is configured, so core embeds offline, and
 // a generate call has no provider.
 func TestBuildOffline(t *testing.T) {
-	offline.Models(t)
 	d, err := Build(context.Background(), Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -404,12 +405,13 @@ func (x brokenTx) Insert(ctx context.Context, t *db.Table, cols []string, rows [
 	return x.Tx.Insert(ctx, t, cols, rows)
 }
 
+// toEcho sends every call to the provider echo.
+var toEcho = config.Models{Routes: map[string][]string{"generate": {"echo"}}}
+
 // TestAPaidAnswerOutlivesTheLedger returns the answer when its cost cannot be written down.
 func TestAPaidAnswerOutlivesTheLedger(t *testing.T) {
-	offline.Models(t)
-	t.Setenv("ARGUS_LLM_ROUTES", "generate=echo")
 	noSpend := brokenDB{dbtest.Schema(t, store.Migrations(), Migrations()), spend}
-	d, err := Build(context.Background(), Options{DB: noSpend})
+	d, err := Build(context.Background(), Options{DB: noSpend, Models: toEcho})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -493,7 +495,6 @@ func (c cutter) Stream(_ context.Context, _ *gatewayv1.GenerateRequest, emit fun
 // TestABrokenPluginStream breaks off the stream of a plug-in: the client gets the text and an error and no answer, and
 // the ledger has the usage the plug-in reported, else an estimate at the price of the model.
 func TestABrokenPluginStream(t *testing.T) {
-	offline.Models(t)
 	for name, c := range map[string]struct {
 		used *gatewayv1.Usage
 		want Totals
@@ -507,8 +508,7 @@ func TestABrokenPluginStream(t *testing.T) {
 		})
 		hs := httptest.NewServer(srv.Mux)
 		t.Cleanup(hs.Close)
-		t.Setenv("ARGUS_LLM_ROUTES", "generate=echo")
-		d, err := Build(context.Background(), Options{})
+		d, err := Build(context.Background(), Options{Models: toEcho})
 		if err != nil {
 			t.Fatal(err)
 		}

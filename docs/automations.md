@@ -80,7 +80,7 @@ Argus runs a part of the specification itself: `call`, `wait`, `set`, `switch`, 
 | `graph-facts`, `graph-incoming` | Read more from the graph for the next step | yes |
 | Tools of an MCP server | Whatever you connected and ticked | only if you said so |
 
-`ask-model` and `investigate` give back `summary`, `answer` and `unsure`. They need a [model](llm-gateway.md) and cost money, at most `ARGUS_RULES_BUDGET_USD` per run.
+`ask-model` and `investigate` give back `summary`, `answer` and `unsure`. They need a [model](llm-gateway.md) and cost money, at most `automations.budget_usd` per run, half a dollar unless you [change it](configuration.md#the-file).
 
 An administrator connects Slack, web hooks and MCP servers under **Connections**. Keys are stored encrypted with `ARGUS_SECRETS_KEY` and are never shown again. Of a web hook people see the host only, since the rest of the address can be a key. Addresses inside your own network are refused unless `ARGUS_RULES_PRIVATE_HOSTS` allows them.
 
@@ -96,9 +96,9 @@ Every run shows its change, its steps, what was sent and what came back.
 - **Pause** a rule and its runs are held, also those that begin while it is paused. When you publish it again you choose: they go on where the change is still true, or they end.
 - **Two people at once.** When somebody else changed the rule after you opened it, your save is refused and nothing is lost.
 - **History** keeps every version and who published it. You can bring an old one back.
-- A rule that starts more than `ARGUS_RULES_PER_HOUR` times in an hour pauses itself, and its runs are held. So does a rule that no longer fits, for example because a class is gone.
+- A rule that starts more than 500 times in an hour pauses itself, and its runs are held. So does a rule that no longer fits, for example because a class is gone.
 - A step can hand on about 1 MB. An expression that would go through more than it can handle fails the run with that message.
-- Runs are kept for `ARGUS_RULES_KEEP_DAYS` days. Until then they also show what a source said that was deleted since.
+- Runs are kept for 90 days. Until then they also show what a source said that was deleted since.
 
 ## Is anything missed?
 

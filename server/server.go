@@ -47,17 +47,19 @@ type Options struct {
 	DatabaseURL string
 	// Version is reported by /health, /readyz and MCP.
 	Version string
+	// Config is what the operator decided (the standard setup without a model).
+	Config Config
 	// SettingsTTL is how long a namespace's settings are cached (5 seconds).
 	SettingsTTL time.Duration
 	// Index holds the search documents (the memory of the process).
 	Index search.Index
 	// Documents is the store that facts are read from (core's own, where files dropped on the workbench go).
 	Documents documents.Store
-	// Secrets keeps the secrets of the places rules reach (sealed in the database with ARGUS_SECRETS_KEY).
+	// Secrets keeps the secrets of the places rules reach (sealed in the database with Config.SecretsKey).
 	Secrets secrets.Store
-	// Reranker is what the reranker "service" asks to put search results in order (the one at ARGUS_RERANK_URL).
+	// Reranker is what the reranker "service" asks to put search results in order (the one of Config).
 	Reranker rerank.Reranker
-	// Blobs holds dropped files until they are read (ARGUS_BLOB_DIR).
+	// Blobs holds dropped files until they are read (the folder of Config).
 	Blobs blob.Store
 	// Static is the workbench (the copy built into the binary).
 	Static fs.FS
@@ -73,16 +75,6 @@ type Options struct {
 	Operations []*ports.Catalogue
 	// Providers say who makes a request (ports/identity). With one, nobody runs the program just by reaching it.
 	Providers []identity.Provider
-	// Owners own the workspace default once they sign in, while nobody else does: checked e-mail addresses,
-	// "@example.org" for a whole domain, or "*".
-	Owners []string
-	// Creators may make workspaces besides the owners of default, written the same way.
-	Creators []string
-	// TrustEmail names the providers whose checked addresses say who somebody is that Argus knows already.
-	TrustEmail []string
-	// PublicURL is where people open Argus, and where a provider sends them back to (from the request). A host behind
-	// a proxy that changes the name of the host sets it.
-	PublicURL string
 	// Engine decides about rights instead of core's own.
 	Engine access.Engine
 	// Follower keeps a copy of the grants. Every process of a host sets it, and at least one calls FollowGrants.
@@ -104,8 +96,8 @@ type Server struct {
 
 // Open opens every domain, applying pending migrations.
 func Open(ctx context.Context, o Options) (*Server, error) {
-	d, err := core.Open(ctx, core.Options{URL: o.DatabaseURL, SettingsTTL: o.SettingsTTL, Blobs: o.Blobs,
-		Documents: o.Documents, Index: o.Index, Secrets: o.Secrets, Reranker: o.Reranker})
+	d, err := core.Open(ctx, core.Options{URL: o.DatabaseURL, Config: o.Config, SettingsTTL: o.SettingsTTL,
+		Blobs: o.Blobs, Documents: o.Documents, Index: o.Index, Secrets: o.Secrets, Reranker: o.Reranker})
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +105,7 @@ func Open(ctx context.Context, o Options) (*Server, error) {
 }
 
 // Plugins adds the identity providers that other processes serve at some addresses to a host's own, for
-// Options.Providers. Each has to answer now.
+// Options.Providers. Each has to answer now. The operator names them in Config.SignIn.Plugins.
 func Plugins(ctx context.Context, own []identity.Provider, addresses []string) ([]identity.Provider, error) {
 	return signin.Dial(ctx, own, addresses)
 }
@@ -127,17 +119,19 @@ func Of(d *core.Domains, o Options) *Server {
 		o.Static = workbench.App()
 	}
 	d.Access.Operator, d.Access.Providers = operator(o.Token, len(o.Providers) > 0), o.Providers
-	d.Access.Cfg = service.Config{BootstrapOwners: o.Owners, Creators: o.Creators, TrustEmail: o.TrustEmail}
+	who := o.Config.SignIn
+	d.Access.Cfg = service.Config{BootstrapOwners: who.Owners, Creators: who.Creators, TrustEmail: who.TrustEmail}
 	if o.Engine != nil {
 		d.Access.Engine = o.Engine
 	}
 	if o.Follower != nil {
 		d.Access.DB.Follow()
 	}
-	who := &guard.Guard{Access: d.Access}
-	api := rest.New(d, rest.Options{Static: o.Static, Version: o.Version, Guard: who, Guides: guidesOf(o.Guides)})
+	gate := &guard.Guard{Access: d.Access}
+	api := rest.New(d, rest.Options{Static: o.Static, Version: o.Version, Guard: gate, Guides: guidesOf(o.Guides),
+		RUM: o.Config.RUM})
 	d.Views = api.Tools()
-	return &Server{d: d, o: o, api: api, who: who}
+	return &Server{d: d, o: o, api: api, who: gate}
 }
 
 // operator tells which requests come from whoever runs the program: those with their token where one is set, else all
@@ -205,7 +199,7 @@ func (s *Server) routes(ops *operations.Set) http.Handler {
 		guarded.ServeHTTP(w, r)
 	})
 	srv.Mux.HandleFunc("GET /readyz", s.ready)
-	pages := signin.Pages{Access: s.d.Access, Public: s.o.PublicURL, Lasts: sessionFor}
+	pages := signin.Pages{Access: s.d.Access, Public: s.o.Config.SignIn.PublicURL, Lasts: sessionFor}
 	pages.Register(srv.Mux)
 	return signin.Protect(s.who.Wrap(srv.Mux))
 }

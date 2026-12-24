@@ -3,7 +3,7 @@
 //
 // A vocabulary is a flat list of terms (classes and properties) read from a compact gzip JSON file. schema.org
 // and FIBO ship embedded in the binary (data/NOTICE.md gives their sources and licences). Any other vocabulary
-// in the same format can be put in <ARGUS_STATE_DIR>/vocab, so matching needs no network.
+// in the same format can be put in the folder that vocabularies of argus.yaml names, so matching needs no network.
 package align
 
 import (
@@ -17,8 +17,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
-
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
+	"sync/atomic"
 )
 
 //go:embed data/*.json.gz
@@ -295,9 +294,21 @@ func Shipped() ([]*Vocabulary, error) {
 	return shippedVs, errShipped
 }
 
-// userDir is where an operator puts more vocabularies: <ARGUS_STATE_DIR>/vocab.
-func userDir() string {
-	return filepath.Join(config.Get("STATE_DIR", ".argus"), "vocab")
+// folder is where an operator puts more vocabularies, none when empty.
+var folder atomic.Pointer[string]
+
+// UseFolder makes Vocabularies read the ones an operator keeps in a folder too.
+func UseFolder(dir string) { folder.Store(&dir) }
+
+// added lists the files of the operator's vocabularies.
+func added() []string {
+	dir := folder.Load()
+	if dir == nil || *dir == "" {
+		return nil
+	}
+	files, _ := filepath.Glob(filepath.Join(*dir, "*.json.gz"))
+	sort.Strings(files)
+	return files
 }
 
 // Vocabularies returns every vocabulary: the shipped ones and the operator's, reloaded when a file changes.
@@ -306,8 +317,7 @@ func Vocabularies() (*Registry, error) {
 	if err != nil {
 		return nil, err
 	}
-	files, _ := filepath.Glob(filepath.Join(userDir(), "*.json.gz"))
-	sort.Strings(files)
+	files := added()
 	var stamp strings.Builder
 	for _, f := range files {
 		if st, err := os.Stat(f); err == nil {

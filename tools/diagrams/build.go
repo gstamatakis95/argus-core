@@ -55,7 +55,7 @@ var settingRows = []struct{ name, text, effort, budget string }{
 	{"This request", "for one call only", "high", ""},
 	{"Namespace", "saved, with its history", "low", "5"},
 	{"Tenant", "set by the platform", "", "50"},
-	{"Deployment", "ARGUS_ variables", "", ""},
+	{"Deployment", "argus.yaml", "", ""},
 	{"Built in", "sensible defaults", "medium", "10"},
 }
 

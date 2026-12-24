@@ -1,5 +1,5 @@
 // Package settings resolves the settings every feature reads, per namespace, in layers: built-in defaults, the
-// deployment's ARGUS_* settings, the tenant's, the namespace's stored settings and the request's overrides. Each
+// operator's settings (argus.yaml), the tenant's, the namespace's stored settings and the request's overrides. Each
 // set field of a layer overrides the layers below it. Unset fields never do. The request's overrides travel in
 // the context (the RPC interceptor reads them from the Argus-Settings header).
 package settings

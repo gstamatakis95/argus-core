@@ -17,7 +17,6 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/llmgateway/offline"
 	"github.com/gstamatakis95/argus-core/internal/operations"
 	"github.com/gstamatakis95/argus-core/server"
 )
@@ -71,7 +70,6 @@ type undoing struct {
 // newUndoing makes the graph through the operations themselves.
 func newUndoing(t *testing.T) *undoing {
 	t.Helper()
-	offline.Models(t)
 	d, err := core.Open(t.Context(), core.Options{URL: dbtest.Database(t)})
 	if err != nil {
 		t.Fatal(err)

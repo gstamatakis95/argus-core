@@ -41,7 +41,7 @@ func (g *API) index(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write(workbench.Monitored(b, g.Version))
+	_, _ = w.Write(workbench.Monitored(b, g.Version, g.RUM))
 }
 
 // healthPath is the route a load balancer asks. Anybody may.

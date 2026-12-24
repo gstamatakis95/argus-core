@@ -34,7 +34,11 @@ WORKDIR /app
 COPY --from=build /out/argus /usr/local/bin/argus
 COPY --from=build --chown=65532:65532 /out/data /data
 COPY benchmarks/gold benchmarks/gold
-ENV ARGUS_ADDR=:8080 ARGUS_BLOB_DIR=/data/files ARGUS_STATE_DIR=/data
+COPY <<YAML argus.yaml
+addr: ":8080"
+files: /data/files
+vocabularies: /data/vocab
+YAML
 VOLUME /data
 EXPOSE 8080
 USER 65532:65532

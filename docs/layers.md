@@ -12,7 +12,7 @@ The split lets you keep your documents where they already are. The knowledge bas
 <picture><source media="(max-width: 1199px)" srcset="diagrams/new-document-phone.svg">
 <img src="diagrams/new-document.svg" alt="A new document appears in the list of changes, a job reads it and writes facts. When a document is deleted, what was read from it goes too"></picture>
 
-The setting `extraction.read_new` (`ARGUS_READ_NEW`) says which new documents are read without anyone asking:
+The setting `extraction.read_new` says which new documents are read without anyone asking:
 
 | Value | What is read |
 | --- | --- |

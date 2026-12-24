@@ -15,16 +15,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 )
-
-// DemoEnabled tells whether the demo seeds watches and alerts (ARGUS_DEMO_ALERTS, on by default).
-func DemoEnabled() bool {
-	return config.Bool("DEMO_ALERTS", true)
-}
 
 // DemoCall is one call the demo reads: a transcript of one agent turn.
 type DemoCall struct {

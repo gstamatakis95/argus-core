@@ -2,7 +2,7 @@
 // can be swapped for another, or run with other parameters, by name. Each step of the work is a Stage: one Go
 // interface, the input it is built from, and the algorithms that implement it. The domain that owns a step declares
 // its stage and its own algorithms. An experiment adds one with Register and is then picked in the settings, in
-// ARGUS_ALGORITHMS or by a benchmark, with no change to the code that runs the step.
+// argus.yaml or by a benchmark, with no change to the code that runs the step.
 package algo
 
 import (

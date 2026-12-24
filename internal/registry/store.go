@@ -15,7 +15,6 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
@@ -59,11 +58,14 @@ type Store struct {
 	states *stateCache
 }
 
+// keptElements is how many classes and properties a process keeps in memory over all namespaces.
+const keptElements = 100_000
+
 // NewStore wraps a kit store that was opened with the registry's tables. Registries over the same Open share the
 // ontologies they have read.
 func NewStore(st *store.Store) *Store {
 	kept := st.Shared("registry.states", func() any {
-		return newStateCache(config.Int("ONTOLOGY_CACHE_ELEMENTS", 100_000))
+		return newStateCache(keptElements)
 	})
 	return &Store{St: st, states: kept.(*stateCache)}
 }

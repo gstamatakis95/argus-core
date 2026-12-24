@@ -57,7 +57,7 @@ For a guided tour, press **Explore a sample** under the namespace menu. It opens
 
 Then drag your own files onto the window: calls, PDF, Word, slides, Markdown, HTML.
 
-To extract with Claude, set `ARGUS_BACKEND=llm` and `ANTHROPIC_API_KEY`. Amazon Bedrock, any server that speaks the OpenAI API, and your own provider as a plug-in also work. Spend is capped by `ARGUS_BUDGET_USD`. See [the LLM Gateway](docs/llm-gateway.md).
+To extract with Claude, set `ANTHROPIC_API_KEY` and add `--set settings.extraction.backend=model`. Amazon Bedrock, any server that speaks the OpenAI API, and your own provider as a plug-in also work. Spend is capped by `models.budget_usd`. See [the LLM Gateway](docs/llm-gateway.md).
 
 ## How good is it
 

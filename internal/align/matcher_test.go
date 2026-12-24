@@ -235,10 +235,12 @@ func TestVocabulariesAndSearch(t *testing.T) {
 	}
 }
 
-// TestAVocabularyCanBeAdded reads a vocabulary an operator put into the state folder.
+// TestAVocabularyCanBeAdded reads a vocabulary an operator put into their folder.
 func TestAVocabularyCanBeAdded(t *testing.T) {
-	t.Setenv("ARGUS_STATE_DIR", t.TempDir())
-	addVocabulary(t, "crm.json.gz", fileVocab{ID: "crm", Name: "CRM",
+	dir := t.TempDir()
+	UseFolder(dir)
+	defer UseFolder("")
+	addVocabulary(t, dir, "crm.json.gz", fileVocab{ID: "crm", Name: "CRM",
 		Prefixes: map[string]string{"crm": "https://example.org/crm#"},
 		Terms: []fileTerm{
 			{ID: "crm:SupportTicket", IRI: "https://example.org/crm#SupportTicket", K: "c", L: "support ticket",
@@ -264,13 +266,10 @@ func TestAVocabularyCanBeAdded(t *testing.T) {
 	}
 }
 
-// addVocabulary writes a vocabulary into the state folder, in the format of the ones that ship with the program.
-func addVocabulary(t *testing.T, name string, v fileVocab) {
+// addVocabulary writes a vocabulary into a folder, in the format of the ones that ship with the program.
+func addVocabulary(t *testing.T, dir, name string, v fileVocab) {
 	t.Helper()
-	if err := os.MkdirAll(userDir(), 0o750); err != nil {
-		t.Fatal(err)
-	}
-	f, err := os.Create(filepath.Join(userDir(), name))
+	f, err := os.Create(filepath.Join(dir, name))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -42,7 +42,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="small" x="26" y="326">Budget in dollars</text>
 <text class="body" x="146" y="326">50</text>
 <rect class="box plain" x="12" y="355" width="312" height="85" rx="8"/>
-<text class="strong" x="26" y="381">Deployment, ARGUS_ variables</text>
+<text class="strong" x="26" y="381">Deployment, argus.yaml</text>
 <text class="small" x="26" y="403">Effort</text>
 <text class="body" x="146" y="403">not set</text>
 <text class="small" x="26" y="423">Budget in dollars</text>

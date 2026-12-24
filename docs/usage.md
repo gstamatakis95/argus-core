@@ -54,7 +54,7 @@ Review is a set of corrections on live data, not a gate:
 | Tag any fact, entity, class or property | `POST /review/tags`, or `POST /review/tags/bulk` for many |
 | Read only what people have confirmed | `GET /assertions?review=ACCEPTED` |
 
-Facts under the confidence threshold are available and get a review item. Only facts that would break validity are held. To hold everything for review instead, set `ARGUS_REVIEW_MODE=gated`.
+Facts under the confidence threshold are available and get a review item. Only facts that would break validity are held. To hold everything for review instead, set `review.mode` to `gated`.
 
 What a clone holds, and what deleting means for it, is in [Cloning a namespace](cloning.md).
 
@@ -72,6 +72,6 @@ They need Go and nothing else, and call no model unless you ask. [benchmarks/REA
 
 Nothing here is needed to use Argus. [Without a model](without-a-model.md) shows what runs instead.
 
-Set `ARGUS_BACKEND=llm` for the whole process, or `extraction.backend` in a namespace's settings, and give one provider its credentials, for example `ANTHROPIC_API_KEY`. [The LLM Gateway](llm-gateway.md) lists the providers and shows how to pick a model.
+Set `extraction.backend` to `model`, in the settings of a namespace or for the whole process with `--set settings.extraction.backend=model`, and give one provider its credentials, for example `ANTHROPIC_API_KEY`. [The LLM Gateway](llm-gateway.md) lists the providers and shows how to pick a model.
 
-A call is refused once spend has reached `ARGUS_BUDGET_USD`, which is 10 dollars unless you change it.
+A call is refused once spend has reached `models.budget_usd`, which is 10 dollars unless you change it.

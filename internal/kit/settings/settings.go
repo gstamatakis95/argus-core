@@ -15,7 +15,6 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 )
 
@@ -47,62 +46,14 @@ func Defaults() *settingsv1.Settings {
 	}
 }
 
-// str returns a set string setting, or nil.
-func str(name string) *string {
-	if v := config.Get(name, ""); v != "" {
-		return &v
-	}
-	return nil
-}
-
-// flag returns a set boolean setting, or nil.
-func flag(name string) *bool {
-	if config.Get(name, "") == "" {
-		return nil
-	}
-	return proto.Bool(config.Bool(name, false))
-}
-
-// whole returns a set whole-number setting, or nil.
-func whole(name string) *int32 {
-	if config.Get(name, "") == "" {
-		return nil
-	}
-	return proto.Int32(int32(config.Int(name, 0)))
-}
-
-// real returns a set number setting, or nil.
-func real(name string) *float64 {
-	if config.Get(name, "") == "" {
-		return nil
-	}
-	return proto.Float64(config.Float(name, 0))
-}
-
-// Deployment reads the deployment's ARGUS_* settings. Unset variables leave fields unset.
-func Deployment() *settingsv1.Settings {
-	return &settingsv1.Settings{
-		Llm: &settingsv1.LLM{Off: flag("LLM_OFF")},
-		Extraction: &settingsv1.Extraction{Backend: str("BACKEND"), ReadValidTime: flag("EXTRACT_VALID_TIME"),
-			TimeSource: str("TIME_SOURCE"), Gleanings: whole("GLEANINGS"), DiscoveryOnUpload: flag("UPLOAD_DISCOVERY"),
-			ReadNew: str("READ_NEW")},
-		Knowledge: &settingsv1.Knowledge{Resolution: str("RESOLUTION"), Contradiction: str("CONTRADICTION"),
-			Summaries: str("SUMMARIES")},
-		Search: &settingsv1.Search{Recipe: str("SEARCH_RECIPE"), Embedder: str("EMBEDDER"),
-			Reranker: str("RERANKER")},
-		Review:  &settingsv1.Review{Mode: str("REVIEW_MODE"), CommitThreshold: real("COMMIT_THRESHOLD")},
-		Uploads: &settingsv1.Uploads{MaxMb: whole("UPLOAD_MAX_MB")},
-		Align:   &settingsv1.Align{Embedder: str("ALIGN_EMBEDDER")},
-
-		Algorithms: deployed(),
-	}
-}
-
 // Source reads the stored settings of one layer for a scope. It returns nil when there are none.
 type Source func(ctx context.Context, s scope.Scope) (*settingsv1.Settings, error)
 
 // Resolver layers settings for a scope, keeping each scope's stored layers for a short while.
 type Resolver struct {
+	// Deployment is the operator's layer. Unset fields leave the defaults.
+	Deployment *settingsv1.Settings
+
 	Tenant    Source
 	Namespace Source
 	TTL       time.Duration
@@ -209,7 +160,7 @@ func (r *Resolver) Resolve(ctx context.Context, extra *settingsv1.Settings) (*se
 	sources := map[string]string{}
 	out := &settingsv1.Settings{}
 	Merge(out, Defaults(), LayerDefault, sources)
-	Merge(out, Deployment(), LayerDeployment, sources)
+	Merge(out, r.Deployment, LayerDeployment, sources)
 	tenant, namespace, err := r.stored(ctx, scope.Of(ctx))
 	Merge(out, tenant, LayerTenant, sources)
 	Merge(out, namespace, LayerNamespace, sources)

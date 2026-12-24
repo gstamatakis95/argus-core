@@ -43,6 +43,8 @@ type options struct {
 	quick, model, save, all   bool
 	ablations, verbose        bool
 	algos                     []string
+	config                    string
+	set                       []string
 	pace                      replay.Pace
 }
 
@@ -76,6 +78,12 @@ func (o *options) flags(w io.Writer) *flag.FlagSet {
 	fs.BoolVar(&o.quick, "quick", false,
 		"the inner loop: the fast suites, and only the extraction scores of saas and insurance")
 	fs.BoolVar(&o.model, "model", false, "read with the configured model instead of the rules (costs money)")
+	fs.StringVar(&o.config, "config", "", "for --model: read this file instead of argus.yaml")
+	fs.Func("set", "for --model: set one value of the file, such as\n"+
+		"settings.llm.models.steps.extract.model=my-model", func(s string) error {
+		o.set = append(o.set, s)
+		return nil
+	})
 	fs.Float64Var(&o.budget, "budget", 1, "dollars a --model run may spend, answers kept on disk are free")
 	o.pace = replay.Pace{}
 	fs.Func("rpm", "most requests a minute to one model, model=20, for a provider that limits them (repeatable)",

@@ -5,6 +5,7 @@
 package rules
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"net/http"
@@ -13,7 +14,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/flow"
@@ -41,6 +41,12 @@ type Options struct {
 	Actions func(cs action.Connections) action.Source
 	// Secrets keeps the secrets of connections. The vault in the database when nil.
 	Secrets secrets.Store
+	// SecretsKey seals what the vault in the database keeps, 32 bytes in base64.
+	SecretsKey string
+	// PrivateHosts lets connections lead into the private network.
+	PrivateHosts bool
+	// PerHour is how many runs one rule may start within an hour, 500 when zero.
+	PerHour int
 	// Client reaches the servers people connect. One that refuses the private network when nil.
 	Client *http.Client
 	// Now is the clock.
@@ -65,30 +71,25 @@ func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Rules, error
 		return nil, err
 	}
 	if o.Secrets == nil {
-		if o.Secrets, err = NewVault(st, config.Get("SECRETS_KEY", "")); err != nil {
+		if o.Secrets, err = NewVault(st, o.SecretsKey); err != nil {
 			return nil, err
 		}
 	}
 	if o.Client == nil {
-		o.Client = Client()
+		o.Client = Client(o.PrivateHosts)
 	}
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	r := &Rules{st: st, o: o, behind: &sync.Map{}, perHour: config.Int("RULES_PER_HOUR", 500),
-		keep: time.Duration(config.Int("RULES_KEEP_DAYS", 90)) * 24 * time.Hour}
+	r := &Rules{st: st, o: o, behind: &sync.Map{}, perHour: cmp.Or(o.PerHour, 500),
+		keep: 90 * 24 * time.Hour}
 	r.actions = o.Actions(connections{r})
 	return r, nil
 }
 
-// Client is the client for the addresses people connect. ARGUS_RULES_PRIVATE_HOSTS lets it into the private network.
-func Client() *http.Client {
-	return outbound.Client(60*time.Second, private())
-}
-
-// private tells whether connections may lead into the private network.
-func private() bool {
-	return config.Bool("RULES_PRIVATE_HOSTS", false)
+// Client is the client for the addresses people connect. private lets it into the private network.
+func Client(private bool) *http.Client {
+	return outbound.Client(60*time.Second, private)
 }
 
 // For returns the service of another scope.

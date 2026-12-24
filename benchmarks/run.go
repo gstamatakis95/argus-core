@@ -21,6 +21,8 @@ import (
 	"github.com/gstamatakis95/argus-core/benchmarks/replay"
 	_ "github.com/gstamatakis95/argus-core/internal/adapters" // the databases a URL can name
 	"github.com/gstamatakis95/argus-core/internal/extraction"
+	"github.com/gstamatakis95/argus-core/internal/kit/config"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway"
 )
 
@@ -47,12 +49,22 @@ func scratchURL(s string) (string, error) {
 	return u.String(), nil
 }
 
-// openAnswers opens the kept answers over the configured model.
+// openAnswers opens the kept answers over the model that argus.yaml configures, and puts the settings of that file
+// under the whole run.
 func openAnswers(ctx context.Context, o *options) (*replay.Store, error) {
-	d, err := llmgateway.Build(ctx, llmgateway.Options{})
+	c, _, err := config.Load(o.config, o.set)
 	if err != nil {
 		return nil, err
 	}
+	if err := kset.CheckDeployment(c.Settings.Settings); err != nil {
+		return nil, err
+	}
+	d, err := llmgateway.Build(ctx, llmgateway.Options{Models: c.Models})
+	if err != nil {
+		return nil, err
+	}
+	kset.Install(&kset.Resolver{Deployment: c.Settings.Settings})
+	kset.InstallLLM(d.Gateway.Serves)
 	return replay.Open(o.answers, o.pace.Over(d.Gateway), o.budget)
 }
 

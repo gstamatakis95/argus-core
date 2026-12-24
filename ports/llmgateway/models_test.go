@@ -19,10 +19,9 @@ func TestResolveLayers(t *testing.T) {
 	if m := Resolve(context.Background(), "unknown_step", nil); m.GetModel() != fast || m.GetMaxTokens() != 4000 {
 		t.Fatalf("fallback default %v", m)
 	}
-	t.Setenv("ARGUS_EFFORT_EXTRACT", "high")
 	SetScopeModels(func(_ context.Context, s scope.Scope, step string) *commonv1.ModelSpec {
 		if s.Tenant == "acme" && step == "extract" {
-			return &commonv1.ModelSpec{Model: strong}
+			return &commonv1.ModelSpec{Model: strong, Effort: "high"}
 		}
 		return nil
 	})
@@ -30,7 +29,7 @@ func TestResolveLayers(t *testing.T) {
 	ctx := scope.With(context.Background(), scope.Scope{Tenant: "acme", Namespace: "default"})
 	m := Resolve(ctx, "extract", nil)
 	if m.GetModel() != strong || m.GetEffort() != "high" || m.GetMaxTokens() != 16000 {
-		t.Fatalf("env + tenant %v", m)
+		t.Fatalf("deployment + tenant %v", m)
 	}
 	req := &commonv1.Models{All: &commonv1.ModelSpec{Effort: "low"},
 		Steps: map[string]*commonv1.ModelSpec{"extract": {Model: "my-model", Options: map[string]string{"k": "v"}}}}
@@ -46,7 +45,7 @@ func TestResolveLayers(t *testing.T) {
 // TestSpecPicksProviderAndModel checks that a request's spec routes to its provider and reaches it resolved.
 func TestSpecPicksProviderAndModel(t *testing.T) {
 	a, b := &fake{name: "a"}, &fake{name: "b"}
-	s := New(ParseRoutes("generate=a,b"))
+	s := New(Routes{"generate": {"a", "b"}})
 	s.Register(a)
 	s.Register(b)
 	req := &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Step: "answer"},

@@ -3,7 +3,7 @@
 //
 //   node tests/ui/plugins/identity.js 9100 &
 //   ARGUS_DATABASE_URL=memory:// argus demo --addr 127.0.0.1:8766 \
-//     --sign-in http://127.0.0.1:9100 --owner ann@example.org &
+//     --set 'sign_in.plugins=[http://127.0.0.1:9100]' --set 'sign_in.owners=[ann@example.org]' &
 //   node tests/ui/signin.js http://127.0.0.1:8766 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright.

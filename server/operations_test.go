@@ -118,7 +118,6 @@ const (
 // serve runs a server over HTTP.
 func serve(t *testing.T, o server.Options) string {
 	t.Helper()
-	t.Setenv("ARGUS_BLOB_DIR", t.TempDir())
 	ts := httptest.NewServer(open(t, dbtest.Database(t), o).Handler())
 	t.Cleanup(ts.Close)
 	return ts.URL

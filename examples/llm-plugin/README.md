@@ -22,10 +22,10 @@ offering that capability.
 
 ```sh
 go run ./examples/llm-plugin --addr 127.0.0.1:9090
-ARGUS_LLM_PLUGINS=http://127.0.0.1:9090 ARGUS_LLM_ROUTES='generate=echo decide=echo' argus serve
+argus serve --set 'models.providers=[{kind: plugin, url: "http://127.0.0.1:9090"}]' --set 'models.routes={generate: [echo], decide: [echo]}'
 ```
 
-`ARGUS_LLM_PLUGINS` lists plug-in URLs, separated by commas. Argus asks each one what it offers when it
+Each entry of the kind `plugin` under `models.providers` of `argus.yaml` names one plug-in. Argus asks each one what it offers when it
 starts, and registers it under the name it gives. Routes then use that name like any built-in provider, as
 first choice or as a fallback.
 

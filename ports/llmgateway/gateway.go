@@ -26,7 +26,8 @@ const HashProvider = "hash"
 const EmbedStep = "embed"
 
 // ErrNoProvider is returned when no registered provider serves a call.
-var ErrNoProvider = errors.New("llm: no provider serves this call, register one or set ARGUS_LLM_ROUTES")
+var ErrNoProvider = errors.New("llm: no provider serves this call, " +
+	"add one under models.providers or a route under models.routes")
 
 // Gateway holds the providers, the hooks and the routes.
 type Gateway struct {

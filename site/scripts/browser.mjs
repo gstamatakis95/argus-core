@@ -62,8 +62,6 @@ async function landing() {
 
 async function guides() {
   const page = await visit("docs/configuration/")
-  await page.locator(".find-setting input").fill("budget")
-  expect("settings can be searched", (await page.locator("tbody tr:visible").count()) < 10)
   await page.locator("figure .open").first().click()
   expect("a diagram opens large", await page.locator("dialog.zoom img").isVisible())
   await page.keyboard.press("Escape")

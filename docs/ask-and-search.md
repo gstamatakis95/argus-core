@@ -59,7 +59,7 @@ The standard one, `words`, calls no model. It asks how much of the question a re
 
 The test questions use the words of the ontology, which suits a reranker that compares words. Expect less when people word things differently.
 
-Pick another with `ARGUS_RERANKER`, or with `search.reranker` in the settings of a namespace. [Swapping an algorithm](algorithms.md#the-steps-and-their-algorithms) lists all six with their numbers. To plug in your own, write a `rerank.Reranker`, see [Swapping a part](swapping-parts.md).
+Pick another with `search.reranker`, in the settings of a namespace or for the whole service in [argus.yaml](configuration.md#the-file). [Swapping an algorithm](algorithms.md#the-steps-and-their-algorithms) lists all six with their numbers. To plug in your own, write a `rerank.Reranker`, see [Swapping a part](swapping-parts.md).
 
 ## Other ways in
 

@@ -14,10 +14,10 @@ import (
 )
 
 // ErrNoDatabase is returned when an evaluation needs Postgres and no URL was given.
-var ErrNoDatabase = errors.New("this evaluation needs ARGUS_DATABASE_URL")
+var ErrNoDatabase = errors.New("this evaluation needs a database")
 
 // ErrModelOff is returned when a model run was asked for and the settings turn model calls off.
-var ErrModelOff = errors.New("the settings turn model calls for extraction off (ARGUS_LLM_OFF)")
+var ErrModelOff = errors.New("the settings turn model calls for extraction off (llm.off)")
 
 // Rules makes the rules backend.
 func Rules() extraction.Backend { return extraction.NewHeuristic() }

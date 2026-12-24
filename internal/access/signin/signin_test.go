@@ -55,7 +55,7 @@ type visitor struct {
 // visit opens an Argus that Ann owns.
 func visit(t *testing.T) *visitor {
 	s, err := server.Open(t.Context(), server.Options{DatabaseURL: "memory://", Providers: []identity.Provider{inn{}},
-		Owners: []string{"ann@example.org"}})
+		Config: server.Config{SignIn: server.SignIn{Owners: []string{"ann@example.org"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}

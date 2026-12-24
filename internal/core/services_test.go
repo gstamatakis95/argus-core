@@ -5,15 +5,19 @@ package core
 import (
 	"testing"
 
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 )
 
 // TestMaxDocument compares the largest message with a small and a large limit for files.
 func TestMaxDocument(t *testing.T) {
-	for mb, want := range map[string]int{"1": rpc.MaxMessage, "100": 204 << 20} {
-		t.Setenv("ARGUS_UPLOAD_MAX_MB", mb)
+	prev := kset.Current()
+	defer kset.Install(prev)
+	for mb, want := range map[int32]int{1: rpc.MaxMessage, 100: 204 << 20} {
+		kset.Install(&kset.Resolver{Deployment: &settingsv1.Settings{Uploads: &settingsv1.Uploads{MaxMb: &mb}}})
 		if got := maxDocument(); got != want {
-			t.Errorf("a limit of %s MB for files gives %d for a call, want %d", mb, got, want)
+			t.Errorf("a limit of %d MB for files gives %d for a call, want %d", mb, got, want)
 		}
 	}
 }

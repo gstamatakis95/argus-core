@@ -4,12 +4,12 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
@@ -106,15 +106,10 @@ func (g rulesGraph) Incoming(ctx context.Context, entity, property string) ([]an
 	return g.k.Pointing(ctx, entity, property)
 }
 
-// ruleActions are the actions that come with Argus.
-func (d *Domains) ruleActions(cs action.Connections) action.Source {
-	budget, err := strconv.ParseFloat(config.Get("RULES_BUDGET_USD", "0.5"), 64)
-	if err != nil {
-		slog.Warn("ARGUS_RULES_BUDGET_USD is not a number, 0.5 is used", "error", err)
-		budget = 0.5
-	}
-	m := builtin.Models{Gen: d.Gen, Budget: budget}
-	client := rules.Client()
+// ruleActions are the actions that come with Argus, inside the operator's limits.
+func (d *Domains) ruleActions(cs action.Connections, limits config.Automations) action.Source {
+	m := builtin.Models{Gen: d.Gen, Budget: cmp.Or(limits.BudgetUSD, 0.5)}
+	client := rules.Client(limits.PrivateHosts)
 	reads := builtin.Reads(func(ctx context.Context) (action.Graph, error) {
 		k, err := d.KnowledgeIn(ctx)
 		return rulesGraph{k}, err
@@ -130,7 +125,11 @@ func (d *Domains) openRules(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
-	d.Rules, err = rules.Open(ctx, x, scope.Default, rules.Options{Jobs: d.Jobs, Actions: d.ruleActions,
+	d.Rules, err = rules.Open(ctx, x, scope.Default, rules.Options{Jobs: d.Jobs,
+		Actions: func(cs action.Connections) action.Source {
+			return d.ruleActions(cs, o.Config.Automations)
+		},
+		SecretsKey: o.Config.SecretsKey, PrivateHosts: o.Config.Automations.PrivateHosts,
 		Secrets: o.Secrets, Graphs: func(ctx context.Context, s scope.Scope) (rules.Graph, error) {
 			k, err := d.Knowledge.For(ctx, s)
 			return rulesGraph{k}, err
