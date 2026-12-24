@@ -2,7 +2,7 @@
 # Run the workbench browser suites (tests/ui/*.js), each against a fresh `argus demo` (the Go service) on a
 # Postgres database of its own, created for the run and dropped after it.
 #
-#   UI_PG_URL=postgres://argus:argus@localhost:5432/postgres?sslmode=disable tools/ui-suites.sh   # all 18 suites
+#   UI_PG_URL=postgres://argus:argus@localhost:5432/postgres?sslmode=disable tools/ui-suites.sh   # all 20 suites
 #   UI_PG_URL=... tools/ui-suites.sh smoke ask                                                     # some of them
 #   UI_PG_URL=memory:// tools/ui-suites.sh                                                         # no server
 #
@@ -15,10 +15,10 @@ cd "$(dirname "$0")/.."
 declare -A ARGS=(
   [alerts]="--domain temporal" [ask]="--domain temporal --backdate" [graph]="" [knowledge]="--domain knowledge"
   [learning]="--domain insurance_claims" [smoke]="" [standards]="" [team]="" [temporal]="--domain temporal"
-  [timeline]="--domain temporal" [uploads]="" [reasoner]="" [namespaces]="" [suggestions]="" [tests]="" [automations]="" [samples]="" [methods]=""
+  [timeline]="--domain temporal" [uploads]="" [reasoner]="" [namespaces]="" [suggestions]="" [tests]="" [automations]="" [samples]="" [methods]="" [people]="" [signin]=""
 )
 suites=("$@")
-[ ${#suites[@]} -eq 0 ] && suites=(alerts ask automations graph knowledge learning methods namespaces reasoner samples smoke standards suggestions team temporal tests timeline uploads)
+[ ${#suites[@]} -eq 0 ] && suites=(alerts ask automations graph knowledge learning methods namespaces people reasoner samples signin smoke standards suggestions team temporal tests timeline uploads)
 base=${UI_PG_URL:-${ARGUS_TEST_DATABASE_URL:-}}
 if [ -z "$base" ]
 then
@@ -43,10 +43,18 @@ db_url() {
 }
 # One suite against a fresh demo database on its own port. Returns the suite's exit code.
 run_one() {
-  local s=$1 port=$2 db="ui_$1_$2_$$" env_extra=() pid rc
+  local s=$1 port=$2 db="ui_$1_$2_$$" env_extra=() flags=() pid rc plugin=
   [ "$s" = team ] && env_extra=(ARGUS_DEMO_ALERTS=0)
   # a rule calls a web hook on this machine, and the key of the web hook is stored
   [ "$s" = automations ] && env_extra=(ARGUS_RULES_PRIVATE_HOSTS=true "ARGUS_SECRETS_KEY=$(head -c 32 /dev/urandom | base64)")
+  # people sign in with a provider in another process
+  if [ "$s" = signin ]
+  then
+    node tests/ui/plugins/identity.js $((port + 500)) >"$work/$s.plugin.log" 2>&1 &
+    plugin=$!
+    sleep 1
+    flags=(--sign-in "http://127.0.0.1:$((port + 500))" --owner ann@example.org)
+  fi
   [[ $base == memory:* ]] || psql "$base" -qc "DROP DATABASE IF EXISTS $db" -c "CREATE DATABASE $db" >"$work/$s.db.log" 2>&1 || {
     echo "cannot create database $db:"
     cat "$work/$s.db.log"
@@ -55,7 +63,7 @@ run_one() {
   # the suites expect no model: credentials of the environment are not passed to the demo
   env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL -u ARGUS_ANTHROPIC_API_KEY \
     -u OPENAI_API_KEY -u ARGUS_OPENAI_API_KEY "${env_extra[@]}" \
-    ARGUS_DATABASE_URL="$(db_url "$db")" "$argus" demo --addr "127.0.0.1:$port" ${ARGS[$s]} >"$work/$s.log" 2>&1 &
+    ARGUS_DATABASE_URL="$(db_url "$db")" "$argus" demo --addr "127.0.0.1:$port" ${ARGS[$s]} "${flags[@]}" >"$work/$s.log" 2>&1 &
   pid=$!
   for _ in $(seq 1 240)
   do
@@ -66,7 +74,7 @@ run_one() {
   mkdir -p "$shots/$s"
   node "tests/ui/$s.js" "http://127.0.0.1:$port" "$shots/$s" >"$work/$s.out" 2>&1
   rc=$?
-  kill "$pid" 2>/dev/null
+  kill "$pid" $plugin 2>/dev/null
   wait "$pid" 2>/dev/null
   [[ $base == memory:* ]] || psql "$base" -qc "DROP DATABASE IF EXISTS $db" >/dev/null 2>&1
   return $rc

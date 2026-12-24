@@ -47,7 +47,8 @@ func (s *Service) ListRoles(ctx context.Context, req *connect.Request[accessv1.L
 	return connect.NewResponse(out), err
 }
 
-// roleInput checks a custom role's name and actions.
+// roleInput checks a custom role's name and actions. Every role opens the workspace, or its holders could not use the
+// rest of it.
 func roleInput(name string, actions []string) (string, []string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 40 {
@@ -62,7 +63,7 @@ func roleInput(name string, actions []string) (string, []string, error) {
 	if len(actions) == 0 {
 		return "", nil, invalid("a role needs at least one action")
 	}
-	out := slices.Clone(actions)
+	out := append(slices.Clone(actions), access.WorkspaceRead)
 	slices.Sort(out)
 	return name, slices.Compact(out), nil
 }

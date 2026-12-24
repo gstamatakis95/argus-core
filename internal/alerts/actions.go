@@ -1,6 +1,6 @@
-// The access actions of AlertsService: reading and following one's own alerts is workspace.read. Keeping a fact
+// The access actions of AlertsService: reading and following one's own alerts is ontology.read. Keeping a fact
 // that ended changes the knowledge graph, so it is review.decide. So does Scan ask for that right when a call moves its
-// clock or replays the log (mayMove).
+// clock or replays the log (MayMove).
 
 package alerts
 
@@ -11,7 +11,7 @@ import (
 
 // init registers the actions of the service's procedures.
 func init() {
-	r := access.WorkspaceRead
+	r := access.OntologyRead
 	access.Register(map[string]string{
 		alertsv1connect.AlertsServiceWatchProcedure:       r,
 		alertsv1connect.AlertsServiceUnwatchProcedure:     r,

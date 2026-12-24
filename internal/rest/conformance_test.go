@@ -132,9 +132,8 @@ func serve(t *testing.T) (*core.Domains, *httptest.Server) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	api := New(d, Options{})
-	d.Views = api.Tools()
-	srv := httptest.NewServer(api)
+	_, h := guarded(d)
+	srv := httptest.NewServer(h)
 	t.Cleanup(func() {
 		srv.Close()
 		d.Close()

@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/ports/access"
+
 	"github.com/gstamatakis95/argus-core/internal/ask"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -17,8 +19,8 @@ import (
 
 // askRoutes registers /ask and /ask/suggest.
 func (g *API) askRoutes() {
-	g.handle("GET /ask", g.askRoute)
-	g.handle("GET /ask/suggest", g.askSuggest)
+	g.handle("GET /ask", access.AskQuery, g.askRoute)
+	g.handle("GET /ask/suggest", access.AskQuery, g.askSuggest)
 }
 
 // splitIDs reads a comma-separated list.

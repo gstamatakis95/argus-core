@@ -106,13 +106,6 @@ func queueItemMsg(it *QueueItem) *reviewv1.Item {
 		Learn: it.Learn, Detail: toStruct(it.Detail)}
 }
 
-// memberMsg is a member as a message.
-func memberMsg(m store.Row) *reviewv1.Member {
-	active := store.Bool(m, "active")
-	return &reviewv1.Member{Id: store.Str(m, "id"), Name: store.Str(m, "name"), Role: store.Str(m, "role"),
-		Email: store.Str(m, "email"), Active: &active, Token: store.Str(m, "token")}
-}
-
 // commentMsg is a comment as a message.
 func commentMsg(c store.Row) *reviewv1.Comment {
 	return &reviewv1.Comment{Id: store.Str(c, "id"), ThreadId: store.Str(c, "thread_id"),

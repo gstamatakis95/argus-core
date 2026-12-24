@@ -15,8 +15,7 @@ The variables on this page are the layer called deployment. [Settings](architect
 | `ARGUS_TEST_DATABASE_URL` | none | Tests: a Postgres server where each test makes and drops its own schema. Without it the tests run on the in-memory database, and the few that check Postgres itself are skipped. |
 | `ARGUS_ADDR` | `127.0.0.1:8080` | Where `argus serve` listens (gRPC, gRPC-Web, Connect JSON and the health check on one port). |
 | `ARGUS_STATIC_DIR` | empty | `argus serve`: serve the workbench UI from this folder instead of the copy built into the binary (`workbench/app`). |
-| `ARGUS_API_TOKEN` | empty | `argus serve`: an optional bearer token for the REST routes under `/ui`, the calls over the contracts and the agent tools at `/mcp`. The other REST routes, such as `/documents`, do not ask for it. |
-| `ARGUS_ACCESS` | `open` | `open`: people choose who they are. `members`: every request needs a personal access token, `/mcp` included, and people reach only [their own alerts](review.md#alerts). |
+| `ARGUS_API_TOKEN` | empty | `argus serve`: a token for programs you trust with everything. Once it is set, every request needs it or a [personal token](people-and-access.md#tokens). Only the health checks, the pages of the workbench and the API docs stay open. |
 | `ARGUS_BLOB_DIR` | a folder under the temp dir | Where dropped files wait until they are read. |
 | `ARGUS_TENANT` | `default` | The tenant of a single-tenant run. |
 | `ARGUS_NAMESPACE` | `default` | The namespace of a single-tenant run. |

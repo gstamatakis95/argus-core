@@ -1,5 +1,5 @@
 // Shell: navigation, global search, routing, toasts.
-import { html, render, useState, useEffect, useRef, useCallback, api, useData, useRoute, useOutside, bus, href, go, reviewer, setReviewer, setToken, plural, Glyph } from "./ui.js"
+import { html, render, useState, useEffect, useRef, useCallback, api, useData, useRoute, useOutside, bus, href, go, reviewer, setReviewer, plural, Glyph } from "./ui.js"
 import { OverviewView } from "./overview.js"
 import { OntologyView } from "./ontology.js"
 import { EntitiesView, EntityView } from "./entities.js"
@@ -10,6 +10,8 @@ import { ReviewView } from "./review.js"
 import { HistoryView } from "./history.js"
 import { GuidanceView } from "./guidance.js"
 import { InboxView, DiscussionsView, TeamView } from "./work.js"
+import { PeopleView } from "./people.js"
+import { SignIn, Welcome } from "./signin.js"
 import { ProposalsView } from "./proposals.js"
 import { QualityView, GlossaryView } from "./quality.js"
 import { LearningView } from "./learn.js"
@@ -35,7 +37,7 @@ const NAV = [
   ["Schema", [["ontology", "Ontology"], ["glossary", "Glossary"], ["standards", "Standards"], ["reasoner", "Reasoner"]]],
   ["Work", [["inbox", "Inbox"], ["alerts", "Alerts"], ["review", "Review"], ["proposals", "Proposals"], ["discussions", "Discussions"], ["automations", "Automations"]]],
   ["Checks", [["quality", "Quality"], ["tests", "Answer tests"], ["learning", "Learning"], ["time", "Time"], ["history", "History"]]],
-  ["Setup", [["team", "Team"], ["guidance", "Guidance"]]],
+  ["Setup", [["team", "Team"], ["people", "People and access"], ["guidance", "Guidance"]]],
 ]
 const SECTION = { classes: ["Classes", x => href("ontology", x.id)], properties: ["Properties", x => href("ontology", x.id)], entities: ["Entities", x => href("entities", x.id)], documents: ["Sources", null], facts: ["Facts", null] }
 
@@ -178,16 +180,13 @@ function App() {
   const titles = Object.fromEntries(NAV.flatMap(([, links]) => links))
   useEffect(() => { document.title = `${titles[route.view] || "Overview"} · Ontology workbench` }, [route.view])
   let view
-  if (needToken) view = html`<div class="panel empty"><b>This service needs an access token</b>Paste the API token your administrator set for this deployment. It is kept for this browser tab only.
-    <form class="row" style="margin-top:.625rem" onSubmit=${e => {
-      e.preventDefault()
-      setToken(e.target.elements.t.value)
-      setNeedToken(false)
-      graph.reload()
-      summary.reload()
-      bus.emit("changed")
-    }}>
-      <input class="field" name="t" type="password" aria-label="API token"/><button class="btn primary">Use this token</button></form></div>`
+  if (needToken) view = html`<${SignIn} onToken=${() => {
+    setNeedToken(false)
+    graph.reload()
+    summary.reload()
+    bus.emit("changed")
+  }}/>`
+  else if (!g && graph.error && /^you are not in the workspace/i.test(graph.error.message)) view = html`<${Welcome}/>`
   else if (!g) view = graph.error ? html`<div class="panel empty err"><b>Could not reach the service</b>${graph.error.message}</div>` : html`<div class="empty">Loading</div>`
   else if (route.view === "ontology") view = html`<${OntologyView} id=${route.id} query=${route.query} graph=${g}/>`
   else if (route.view === "entities") view = route.id ? html`<${EntityView} id=${route.id} graph=${g} key=${route.id}/>` : html`<${EntitiesView} query=${route.query} graph=${g}/>`
@@ -201,6 +200,7 @@ function App() {
   else if (route.view === "alerts") view = html`<${AlertsView} id=${route.id} query=${route.query}/>`
   else if (route.view === "discussions") view = html`<${DiscussionsView} query=${route.query}/>`
   else if (route.view === "team") view = html`<${TeamView} query=${route.query}/>`
+  else if (route.view === "people") view = html`<${PeopleView}/>`
   else if (route.view === "proposals") view = html`<${ProposalsView} id=${route.id} query=${route.query} graph=${g} key=${route.id === "new" ? "new" : "list"}/>`
   else if (route.view === "quality") view = html`<${QualityView}/>`
   else if (route.view === "tests") view = html`<${TestsView} id=${route.id} query=${route.query}/>`

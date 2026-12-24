@@ -39,12 +39,9 @@ var Rules = &store.Table{Name: "rules", Defaults: store.Row{"active": true}, Col
 var ReviewTags = &store.Table{Name: "review_tags", Key: "target_id", Columns: store.Cols(
 	"target_id", store.Text, "target_kind", store.Text, "tag", store.Text, "by", store.Text, "at", store.Stamp)}
 
-// Members are the people on the team. The token hash and presence are not versioned.
-var Members = &store.Table{Name: "team_members", Defaults: store.Row{"active": true},
-	Dropped: []string{"token_hash", "last_seen", "last_route"},
-	Columns: store.Cols("id", store.Text, "name", store.Text, "email", store.Text, "role", store.Text,
-		"token_hash", store.Text, "active", store.Boolean, "last_seen", store.Stamp, "last_route", store.Text,
-		"created_at", store.Stamp)}
+// presence is when and where each member was last seen. It is of now only, so a clone starts without it.
+var presence = &store.Table{Name: "team_presence", Key: "name", Unversioned: true, Columns: store.Cols(
+	"name", store.Text, "at", store.Stamp, "route", store.Text)}
 
 // Comments are the discussion threads: a thread is its first comment, replies carry its id.
 var Comments = &store.Table{Name: "team_comments", Defaults: store.Row{"resolved": false},
@@ -106,7 +103,7 @@ var AgentChanges = &store.Table{Name: "agent_changes", IDPrefix: "chg", Unversio
 	"undone_by", store.Text, "undone_at", store.Stamp, "created_at", store.Stamp)}
 
 // tables lists every table of the schema.
-var tables = []*store.Table{Items, Rules, ReviewTags, Members, Comments, Assignments, Owners, Notifications,
+var tables = []*store.Table{Items, Rules, ReviewTags, presence, Comments, Assignments, Owners, Notifications,
 	Proposals, Events, learnEvents, learnState, savedViews, Suggestions, AgentChanges}
 
 // CorrectionCost is what each kind of correction costs a reviewer, in the evaluation's weighted edit cost.

@@ -624,25 +624,7 @@
     {
      "name": "list_team_members",
      "at": "GET /ui/team/members",
-     "does": "The people of this namespace with their roles."
-    },
-    {
-     "name": "add_team_member",
-     "at": "POST /ui/team/members",
-     "does": "Add a person. role is viewer, curator, steward or admin.",
-     "undo": "Switch the person off with edit_team_member."
-    },
-    {
-     "name": "edit_team_member",
-     "at": "PATCH /ui/team/members/{mid}",
-     "does": "Change a person's role or address, or switch them off.",
-     "tries": true
-    },
-    {
-     "name": "renew_member_token",
-     "at": "POST /ui/team/members/{mid}/token",
-     "does": "Make a new personal access token for a person. The old one stops working. The answer holds the token, so show it to nobody else.",
-     "undo": "It cannot be undone. Make another token instead."
+     "does": "Who can read this namespace, with their role here, what they look after and what they did lately. list_people lists everybody in the workspace, and grant_role gives somebody a role."
     },
     {
      "name": "get_inbox",
@@ -1679,11 +1661,9 @@
   "argus.review.v1.ReviewService/DecideSuggestion": "decide_suggestion",
   "argus.review.v1.ReviewService/Learning": "get_learning",
   "argus.review.v1.ReviewService/ListComments": "get_comments",
-  "argus.review.v1.ReviewService/ListMembers": "list_team_members",
   "argus.review.v1.ReviewService/ListProposals": "list_proposals",
   "argus.review.v1.ReviewService/ListSuggestions": "list_suggestions",
   "argus.review.v1.ReviewService/Propose": "propose_change",
-  "argus.review.v1.ReviewService/PutMember": "add_team_member",
   "argus.review.v1.ReviewService/Quality": "get_quality",
   "argus.review.v1.ReviewService/Queue": "list_review_work",
   "argus.review.v1.ReviewService/ResolveThread": "resolve_discussion",

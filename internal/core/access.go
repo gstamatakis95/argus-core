@@ -33,6 +33,7 @@ func (d *Domains) openAccess(ctx context.Context, o Options) error {
 	d.accessStore = st
 	d.Access = &service.Service{DB: st, Namespaces: namespaceList{d.Namespaces}, Engine: access.Grants{},
 		Erase: d.eraseLater}
+	d.Review.SetTeam(members{d})
 	return nil
 }
 

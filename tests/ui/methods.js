@@ -42,12 +42,12 @@ async function main() {
   const last = text => page.waitForFunction(t => (document.querySelector('[data-testid="method-last"]') || {}).textContent?.includes(t), text, { timeout: 60000 })
 
   // ---- a curator sees the choice and cannot change it ----
-  await open(named("curator"))
+  await open(named("Curator"))
   await box.getByText("A steward can change this.").waitFor()
   check("a curator cannot change the method", await box.locator('input[value="profile"]').isDisabled())
 
   // ---- a steward picks Profile, and the next run uses it ----
-  await open(named("steward"))
+  await open(named("Steward"))
   check("Standard is picked at the start", await box.locator('input[value="evidence"]').isChecked())
   check("Profile is marked as experimental", /Profile\s*experimental/.test(await box.innerText()), await box.innerText())
   await last("Standard")

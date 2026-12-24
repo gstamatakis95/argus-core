@@ -8,13 +8,13 @@ import (
 	"slices"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/access/service"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/namespaces"
-	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/internal/samples"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 )
@@ -131,6 +131,26 @@ func (p rulesPart) Erase(ctx context.Context, s scope.Scope) error {
 	return r.Erase(ctx)
 }
 
+// accessPart is who has a role on a namespace. A clone gets the roles of today, whatever moment it is a clone of: one
+// of last month must not give back a role that somebody has lost since.
+type accessPart struct{ d *Domains }
+
+// Name names the domain.
+func (p accessPart) Name() string { return "access" }
+
+// First is empty: roles alone do not make a namespace used.
+func (p accessPart) First(context.Context, scope.Scope) (string, error) { return "", nil }
+
+// Clone copies the roles.
+func (p accessPart) Clone(ctx context.Context, from, to scope.Scope, _ string) (int, error) {
+	return p.d.Access.CopyNamespace(ctx, from.Tenant, from.Namespace, to.Namespace)
+}
+
+// Erase takes the roles back.
+func (p accessPart) Erase(ctx context.Context, s scope.Scope) error {
+	return p.d.Access.LeaveNamespace(ctx, s.Tenant, s.Namespace)
+}
+
 // openNamespaces opens the namespaces domain over every other one, as two layers: the documents, and the knowledge read
 // from them. The spend ledger is left out, since a clone spent nothing, and so are the queue and the search documents,
 // which are built from the clone's own rows.
@@ -145,19 +165,37 @@ func (d *Domains) openNamespaces(context.Context, Options) error {
 		storePart{name: "knowledge", st: d.Knowledge.Store()},
 		storePart{name: "extraction", st: d.Extraction.St, after: extraction.CloseClonedRuns,
 			keep: ofKnownDocs(d.knownDocs)},
-		storePart{name: "review", st: d.Review.Store(), after: review.TeamOfToday},
+		storePart{name: "review", st: d.Review.Store()},
 		storePart{name: "alerts", st: d.Alerts.Store(), passive: true},
 		storePart{name: "align", st: d.Aligner.St, passive: true},
 		timedPart{name: "reasoner", first: d.Reasoner.Store.First, clone: d.Reasoner.Store.Clone,
 			erase: d.Reasoner.Store.Erase},
+		accessPart{d},
 	}}
 	d.Namespaces = &namespaces.Service{Home: d.RegStore, Jobs: d.Jobs, Done: d.filled,
 		Layers: []namespaces.Layer{documents, knowledge}, Uncloned: []namespaces.Part{rulesPart{d}},
 		Leaving: d.leaving, Left: d.left}
 	d.Namespaces.Fill = (&samples.Loader{Settings: d.Settings, Registry: d.RegStore, Ingest: d.Ingest,
 		Knowledge: d.Knowledge, Review: d.Review, Extraction: d.Extraction, Alerts: d.Alerts,
-		Aligner: d.Aligner}).Load
+		Aligner: d.Aligner, Invent: d.invent}).Load
 	return nil
+}
+
+// anybody is the name of somebody who gave none.
+const anybody = "reviewer"
+
+// invent puts the invented team of a sample on its namespace, and whoever runs the program when they load it.
+func (d *Domains) invent(ctx context.Context, s scope.Scope, by string, team []samples.Member) error {
+	if s.Tenant == scope.DefaultTenant && by != anybody {
+		if err := d.Access.Introduce(ctx, by); err != nil {
+			return err
+		}
+	}
+	people := make([]service.Invented, len(team))
+	for i, m := range team {
+		people[i] = service.Invented(m)
+	}
+	return d.Access.Invent(ctx, s.Tenant, s.Namespace, people)
 }
 
 // withoutList leaves the tenant's list of namespaces out of a clone of the default namespace.

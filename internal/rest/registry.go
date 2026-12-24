@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"reflect"
 
+	"github.com/gstamatakis95/argus-core/ports/access"
+
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -18,17 +20,17 @@ import (
 
 // registryRoutes registers the ontology and change set routes.
 func (g *API) registryRoutes() {
-	g.handle("GET /ontology", g.getOntology)
-	g.handle("GET /ontology/versions", g.versions)
-	g.handle("GET /ontology/diff", g.diff)
-	g.handle("GET /ontology/export", g.export)
-	g.handle("POST /ontology/ops", g.ops)
-	g.handle("POST /ontology/pin/{target}", g.pin)
-	g.handle("GET /validate", g.validate)
-	g.handle("GET /changesets", g.changesets)
-	g.handle("GET /changesets/{id}", g.changeset)
-	g.handle("POST /changesets/{id}/revert", g.revert)
-	g.handle("POST /changesets/{id}/decisions", g.decide)
+	g.handle("GET /ontology", access.OntologyRead, g.getOntology)
+	g.handle("GET /ontology/versions", access.OntologyRead, g.versions)
+	g.handle("GET /ontology/diff", access.OntologyRead, g.diff)
+	g.handle("GET /ontology/export", access.ExportRun, g.export)
+	g.handle("POST /ontology/ops", access.OntologyEdit, g.ops)
+	g.handle("POST /ontology/pin/{target}", access.OntologyEdit, g.pin)
+	g.handle("GET /validate", access.OntologyRead, g.validate)
+	g.handle("GET /changesets", access.OntologyRead, g.changesets)
+	g.handle("GET /changesets/{id}", access.OntologyRead, g.changeset)
+	g.handle("POST /changesets/{id}/revert", access.OntologyEdit, g.revert)
+	g.handle("POST /changesets/{id}/decisions", access.OntologyEdit, g.decide)
 }
 
 // OntologyView is the ontology with a review tag on every class and property (ontology_view).

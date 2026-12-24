@@ -1,0 +1,74 @@
+// Identity providers in another process. A provider says who somebody is. What they may do is up to Argus.
+syntax = "proto3";
+
+package argus.identity.v1;
+
+option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/identity/v1;identityv1";
+
+// ProviderService is what a plug-in for signing in serves, in any language. A sign-in it refuses is answered with the
+// code unauthenticated, and a request it knows nothing about with not_found. Any other error means that it could not
+// tell.
+service ProviderService {
+  rpc Describe(DescribeRequest) returns (DescribeResponse);
+  // Identify says who makes a request to Argus, from its headers.
+  rpc Identify(IdentifyRequest) returns (IdentifyResponse);
+  // Start sends a person who clicked on "Sign in" on to the provider.
+  rpc Start(StartRequest) returns (StartResponse);
+  // Finish reads what the provider sent them back with.
+  rpc Finish(FinishRequest) returns (FinishResponse);
+}
+
+message DescribeRequest {}
+
+message DescribeResponse {
+  string name = 1;     // in lower case, such as "google", and never changed: logins are kept under it
+  string title = 2;    // what the button to sign in says, such as "Google"
+  bool browser = 3;    // whether people can sign in with Start and Finish
+}
+
+// Values are those of one header or one query parameter.
+message Values {
+  repeated string values = 1;
+}
+
+message IdentifyRequest {
+  map<string, Values> headers = 1;
+}
+
+message IdentifyResponse {
+  Login login = 1;
+}
+
+message StartRequest {
+  string callback = 1;    // the address of Argus the person comes back to
+}
+
+message StartResponse {
+  string redirect = 1;    // the address to send the person to, Argus adds its "state" parameter
+  bytes keep = 2;         // handed to Finish again, by way of a cookie of the person's browser
+}
+
+message FinishRequest {
+  string callback = 1;
+  map<string, Values> answer = 2;    // the query parameters the person came back with
+  bytes keep = 3;
+}
+
+message FinishResponse {
+  Login login = 1;
+}
+
+// Login is a person as the provider knows them.
+message Login {
+  string subject = 1;         // the provider's own id of the person, never given to somebody else
+  string email = 2;
+  bool email_verified = 3;    // whether the provider checked that the address is theirs
+  string name = 4;
+  string picture = 5;
+  Groups groups = 6;          // left out when the provider does not say, which leaves the teams as they are
+}
+
+// Groups are the provider's groups somebody is in. A team can follow one.
+message Groups {
+  repeated string names = 1;
+}

@@ -465,6 +465,13 @@ func outbox(t *testing.T, db store.Store) {
 		return o.Applied(ctx, c, "p1")
 	})
 	In(t, db, b, func(ctx context.Context, tx store.Tx) error {
+		if ok, err := tx.Synced(ctx, "acme"); ok || err != nil {
+			t.Errorf("synced %v with a grant from before, err %v", ok, err)
+		}
+		return tx.DeleteGrantsOf(ctx, "acme", "team", "x")
+	})
+	pass(t, db, 1, func(ctx context.Context, o store.Outbox, c store.Change) error { return o.Applied(ctx, c, "") })
+	In(t, db, b, func(ctx context.Context, tx store.Tx) error {
 		if ok, err := tx.Synced(ctx, "acme"); !ok || err != nil {
 			t.Errorf("synced %v, err %v", ok, err)
 		}

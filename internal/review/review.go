@@ -1,5 +1,5 @@
-// Package review is the review domain: review items, review tags and the rules people teach, the team (members, roles,
-// discussion, assignment, ownership and schema proposals), the work queue ordered by what a person's minute is worth,
+// Package review is the review domain: review items, review tags and the rules people teach, the work of the team
+// (discussion, assignment, ownership and schema proposals), the work queue ordered by what a person's minute is worth,
 // and the learner that re-scores unchecked facts from every verdict.
 //
 // Nothing here is a gate. Agent output is live the moment it lands. A tag or a verdict corrects it afterwards and
@@ -112,6 +112,7 @@ type Review struct {
 	graph   Graph
 	schema  Schema
 	sources Sources
+	team    Team
 	learn   *learners
 }
 

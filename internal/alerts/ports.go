@@ -15,19 +15,8 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
 
-// roles are the team roles, lowest first.
-var roles = []string{"viewer", "curator", "steward", "admin"}
-
-// rank is the place of a role in Roles, -1 when unknown.
-func rank(role string) int {
-	return slices.Index(roles, role)
-}
-
-// Member is one active person on the team.
-type Member struct {
-	Name string
-	Role string
-}
+// Member is somebody on the team.
+type Member struct{ Name string }
 
 // Tag is a review tag with who set it.
 type Tag struct {
@@ -58,7 +47,7 @@ type Team interface {
 	Event(ctx context.Context, kind, actor, text, link, targetID string) error
 }
 
-// memberOf finds an active member by name, case and surrounding space ignored, as team.member does.
+// memberOf finds a member by name, case and surrounding space ignored, as team.member does.
 func memberOf(ctx context.Context, t Team, name string) (*Member, error) {
 	if strings.TrimSpace(name) == "" {
 		return nil, nil
@@ -92,10 +81,10 @@ func newMemTeam() *memTeam {
 }
 
 // AddMember adds a person with a role.
-func (m *memTeam) AddMember(name, role string) *memTeam {
+func (m *memTeam) AddMember(name string) *memTeam {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.members = append(m.members, Member{Name: name, Role: role})
+	m.members = append(m.members, Member{Name: name})
 	slices.SortFunc(m.members, func(a, b Member) int { return strings.Compare(a.Name, b.Name) })
 	return m
 }

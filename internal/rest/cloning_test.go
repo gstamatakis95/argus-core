@@ -12,21 +12,21 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/access/service"
 	"github.com/gstamatakis95/argus-core/internal/core"
 	"github.com/gstamatakis95/argus-core/internal/demo"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/offline"
 	"github.com/gstamatakis95/argus-core/internal/namespaces"
-	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
@@ -51,9 +51,8 @@ func newLab(t *testing.T) *cloneLab {
 		Domain: "saas_support", Alerts: true}); err != nil {
 		t.Fatal(err)
 	}
-	api := New(d, Options{})
-	d.Views = api.Tools()
-	srv := httptest.NewServer(api)
+	_, h := guarded(d)
+	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	return &cloneLab{t: t, d: d, url: srv.URL}
 }
@@ -322,32 +321,30 @@ func (broken) Clone(context.Context, scope.Scope, scope.Scope, string) (int, err
 	return 0, jobs.Fatal(errors.New("disk on fire"))
 }
 
-// cloneLeavesTheStaleBehind clones a moment at which a file was being read and someone still was on the team.
+// cloneLeavesTheStaleBehind clones a moment at which a file was being read. Who has a role on the namespace
+// now has it on the clone, whenever the moment was.
 func cloneLeavesTheStaleBehind(t *testing.T, l *cloneLab) {
 	ctx := context.Background()
-	in, rv := l.d.Ingest.Store(), l.d.Review.Store()
+	in := l.d.Ingest.Store()
 	if _, err := in.Insert(ctx, in.Table("runs"), store.Row{"id": "run_x", "kind": "upload", "status": "running",
 		"started_at": store.Now()}); err != nil {
 		t.Fatal(err)
 	}
-	m, err := l.d.Review.AddMember(ctx, "Robin Leaver", "admin", "", "ana")
-	if err != nil {
-		t.Fatal(err)
-	}
 	at := tick()
-	if _, err := rv.Update(ctx, review.Members, expr.Eq("id", m["id"]), "", store.Row{"active": false}); err != nil {
+	late := []service.Invented{{Name: "Robin Late", Role: "viewer"}}
+	if err := l.d.Access.Invent(ctx, scope.DefaultTenant, scope.DefaultNamespace, late); err != nil {
 		t.Fatal(err)
 	}
 	l.clones(map[string]any{"name": "stale", "as_of": at})
 	l.work()
 	to := scope.Scope{Tenant: scope.DefaultTenant, Namespace: "stale"}
 	din, _ := in.For(ctx, to)
-	drv, _ := rv.For(ctx, to)
 	if r, err := din.Get(ctx, din.Table("runs"), "run_x"); err != nil || store.Str(r, "status") != "failed" {
 		t.Error("an upload goes on for ever in the clone", r, err)
 	}
-	if r, err := drv.Get(ctx, review.Members, store.Str(m, "id")); err != nil || r == nil || store.Bool(r, "active") {
-		t.Error("someone who left the team is back in a clone of the past", r, err)
+	team, err := l.d.Access.Team(ctx, to.Tenant, to.Namespace)
+	if !slices.ContainsFunc(team, func(m service.Teammate) bool { return m.Name == "Robin Late" }) {
+		t.Errorf("the team of the clone is %v, %v", team, err)
 	}
 }
 
