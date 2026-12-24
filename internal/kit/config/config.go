@@ -162,9 +162,17 @@ func Decode(name string, set []string, v any) error {
 	if err := strict(b, v); err != nil {
 		return fmt.Errorf("%s: %w", cmp.Or(name, File), err)
 	}
+	if err := Put(set, v); err != nil {
+		return fmt.Errorf("--set %w", err)
+	}
+	return nil
+}
+
+// Put lays values, each as path=value, over v.
+func Put(set []string, v any) error {
 	for _, s := range set {
 		if err := put(s, v); err != nil {
-			return fmt.Errorf("--set %s: %w", s, err)
+			return fmt.Errorf("%s: %w", s, err)
 		}
 	}
 	return nil

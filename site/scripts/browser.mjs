@@ -71,7 +71,7 @@ async function guides() {
   await page.goto(`${home}docs/time/`)
   const clocks = page.locator(".clocks")
   await clocks.locator("input").last().press("End")
-  expect("the two clocks give the plan as known today", await shows(clocks.locator(".result"), "Artemis III, launch date"))
+  expect("the two clocks give the plan as known today", await shows(clocks.locator(".result"), "low Earth orbit"))
 }
 
 async function phone() {

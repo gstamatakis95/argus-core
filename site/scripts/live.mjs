@@ -88,7 +88,7 @@ async function record() {
   const answers = []
   for (const q of QUESTIONS) answers.push(await answer(get, q))
   const story = { today: new Date().toISOString().slice(0, 10), years: await years(get), answers, dispute: await dispute(get),
-    planes: [await plane(get, MISSION, "launchDate", "launch date"), await plane(get, "Artemis II", "backupCrew", "Canadian backup", "Gibbons")] }
+    planes: [await plane(get, MISSION, "destination", "destination"), await plane(get, "Artemis II", "backupCrew", "Canadian backup", "Gibbons")] }
   write(path.join(MADE, "story.json"), JSON.stringify(story, null, 1))
   console.log(`recorded ${story.years.facts.length} facts and ${answers.length} answers`)
 }

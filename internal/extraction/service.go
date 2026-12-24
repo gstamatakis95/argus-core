@@ -10,6 +10,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -121,6 +122,7 @@ type RunParams struct {
 	Author        string
 	OnlyNew       bool
 	Kept          *Kept
+	NoPasses      bool // leave out the passes over the whole graph, for a caller that runs more and then calls Passes
 }
 
 // paramsOf reads a request's run options.
@@ -185,6 +187,9 @@ func readerName(name string) string {
 	return name
 }
 
+// mostNamed is how many documents the row of a run names. It always says how many there were.
+const mostNamed = 1000
+
 // Run records and runs one discovery or population run and returns its row. A run that fails is recorded as
 // failed with its error, one that was cancelled stays cancelled, and only a store failure is returned as an error.
 func (s *Service) Run(ctx context.Context, sc *commonv1.Scope, kind string, docIDs []string, p *RunParams) (
@@ -204,8 +209,8 @@ func (s *Service) Run(ctx context.Context, sc *commonv1.Scope, kind string, docI
 			return nil, err
 		}
 	}
-	params := map[string]any{"doc_ids": strsAny(docIDs), "backend": p.Backend, "readings": p.Readings,
-		"only_new": p.OnlyNew}
+	params := map[string]any{"doc_ids": strsAny(docIDs[:min(len(docIDs), mostNamed)]), "documents": len(docIDs),
+		"backend": p.Backend, "readings": p.Readings, "only_new": p.OnlyNew}
 	if chosen := kset.Chosen(ctx).String(); chosen != "" {
 		params["algorithms"] = chosen
 	}
@@ -316,10 +321,17 @@ func (s *Service) discover(ctx context.Context, b *bound, be Backend, docIDs []s
 // unmapped replaces what is kept of the documents that were read by what the ontology could not take this time.
 func (b *bound) unmapped(ctx context.Context, docIDs []string, rows []store.Row) error {
 	return b.st.InTx(ctx, func(ctx context.Context) error {
-		if _, err := b.st.Delete(ctx, Unmapped, expr.In("doc_id", docIDs...)); err != nil || len(rows) == 0 {
-			return err
+		for ids := range slices.Chunk(docIDs, mostNamed) {
+			if _, err := b.st.Delete(ctx, Unmapped, expr.In("doc_id", ids...)); err != nil {
+				return err
+			}
 		}
-		return b.st.InsertMany(ctx, Unmapped, rows)
+		for some := range slices.Chunk(rows, mostNamed) {
+			if err := b.st.InsertMany(ctx, Unmapped, some); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
@@ -343,10 +355,35 @@ func (s *Service) populate(ctx context.Context, b *bound, be Backend, docIDs []s
 	if err := b.unmapped(ctx, docIDs, pop.Unmapped()); err != nil {
 		return nil, err
 	}
+	if p.NoPasses {
+		return stats, nil
+	}
 	kn, err := b.k.AfterPopulation(ctx, p.Models)
 	if err != nil {
 		return nil, err
 	}
 	stats["knowledge"] = kn
 	return stats, nil
+}
+
+// Passes runs what a run with NoPasses left out.
+func (s *Service) Passes(ctx context.Context, models *commonv1.Models) (map[string]map[string]int, error) {
+	b, err := s.bind(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	return b.k.AfterPopulation(ctx, models)
+}
+
+// Ready tells whether the context's scope has any class to read facts with.
+func (s *Service) Ready(ctx context.Context) (bool, error) {
+	b, err := s.bind(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	o, err := b.reg.Ontology(ctx, "")
+	if err != nil {
+		return false, err
+	}
+	return len(o.ActiveClasses()) > 0, nil
 }

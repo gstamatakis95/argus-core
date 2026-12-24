@@ -133,6 +133,7 @@ Runs share nothing but files under `runs/` and `.argus/`, so give each agent its
 | `evals/` | The suites on our own gold sets |
 | `agents/` | The jobs for agents, and who does them |
 | `public/` | The public benchmarks |
+| `entries/` | An invented company of any size, to try [loading many entries](../docs/entries.md) |
 | `gold/` | The gold sets: documents with the schema and facts they state |
 | `results/` | Committed results |
 | `replay/` | Model answers kept on disk, and the budget |

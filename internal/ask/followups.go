@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/search"
 )
@@ -307,22 +308,19 @@ func axesOf(ctx context.Context, st *store.Store) (*Axes, error) {
 	if err != nil {
 		return nil, err
 	}
-	vs, err := st.Range(ctx, store.Window{Kind: "assertions", Limit: 200000})
+	facts := expr.Eq("kind", "assertions")
+	valid, err := st.Aggregate(ctx, store.Versions, facts, store.Agg{Fn: "min", Col: "valid_from"},
+		store.Agg{Fn: "max", Col: "valid_to"})
 	if err != nil {
 		return nil, err
 	}
-	vmin, vmax := "", ""
-	for _, v := range vs {
-		if f := store.Str(v, "valid_from"); f != "" && (vmin == "" || f < vmin) {
-			vmin = f
-		}
-		hi := store.Str(v, "valid_to")
-		if hi == "" {
-			hi = store.Str(v, "valid_from")
-		}
-		if hi != "" && hi > vmax {
-			vmax = hi
-		}
+	last, err := st.Aggregate(ctx, store.Versions, expr.And(facts, expr.IsNull("valid_to")),
+		store.Agg{Fn: "max", Col: "valid_from"})
+	if err != nil {
+		return nil, err
 	}
-	return &Axes{Tx: Extent{Min: tx[0], Max: tx[1]}, Valid: Extent{Min: nullable(vmin), Max: nullable(vmax)}}, nil
+	until, _ := valid[1].(string)
+	since, _ := last[0].(string)
+	return &Axes{Tx: Extent{Min: tx[0], Max: tx[1]}, Valid: Extent{Min: valid[0], Max: nullable(max(until, since))}},
+		nil
 }
