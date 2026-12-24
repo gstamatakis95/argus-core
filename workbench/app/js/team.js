@@ -100,7 +100,7 @@ export function Identity() {
       setWho(e.target.value)
       bus.emit("changed")
     }}>
-      ${!me.member && html`<option value="">Choose who you are</option>`}${me.members.map(m => html`<option value=${m.name}>${m.name}</option>`)}</select>
+      ${!me.member && html`<option value="">Who are you?</option>`}${me.members.map(m => html`<option value=${m.name}>${m.name}</option>`)}</select>
       <small>${me.member ? me.role : "Not on the team yet"}</small></div></div>`
 }
 

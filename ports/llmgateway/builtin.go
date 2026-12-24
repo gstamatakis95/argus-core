@@ -8,6 +8,7 @@ import (
 	"errors"
 	"time"
 
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
@@ -31,8 +32,11 @@ func (Telemetry) OnError(ctx context.Context, call *Call) (Decision, time.Durati
 
 // record turns a call into a telemetry record.
 func record(call *Call, outcome string) telemetry.LLMCall {
-	u := call.Usage
-	return telemetry.LLMCall{Step: call.Context.GetStep(), Model: call.Model, Provider: call.Provider,
+	u, op := call.Usage, ""
+	if call.Capability == gatewayv1.Capability_CAPABILITY_EMBED {
+		op = telemetry.Embed
+	}
+	return telemetry.LLMCall{Operation: op, Step: call.Context.GetStep(), Model: call.Model, Provider: call.Provider,
 		LatencyS: time.Since(call.Started).Seconds(), Outcome: outcome, InputTokens: int(u.GetInputTokens()),
 		CacheReadTokens: int(u.GetCacheReadTokens()), CacheWriteTokens: int(u.GetCacheWriteTokens()),
 		OutputTokens: int(u.GetOutputTokens()), CostUSD: u.GetCostUsd(), Tenant: call.Context.GetScope().GetTenant()}

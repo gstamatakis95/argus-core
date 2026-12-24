@@ -42,6 +42,8 @@ var book = draw.Book{
 	"jobs":               {Wide: jobs, Phone: jobsPhone},
 	"embedding":          {Wide: embedding, Phone: embeddingPhone},
 	"llm-gateway":        {Wide: gatewayPath, Phone: gatewayPathPhone},
+	"telemetry":          {Wide: telemetryPath, Phone: telemetryPathPhone},
+	"trace":              {Wide: oneTrace, Phone: oneTracePhone},
 	"swapping":           {Wide: swapping, Phone: swappingPhone},
 	"golden":             {Wide: golden, Phone: goldenPhone},
 	"pull-request":       {Wide: pullRequest, Phone: pullRequestPhone},
