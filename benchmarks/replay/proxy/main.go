@@ -30,6 +30,9 @@ import (
 // tries is how often a request is sent when the provider is busy.
 const tries = 6
 
+// patience is how long one try may take. An answer that hangs at the provider is asked for again.
+const patience = 2 * time.Minute
+
 // longest is how large a request or an answer may be.
 const longest = 32 << 20
 
@@ -210,13 +213,18 @@ func (p *proxy) ask(ctx context.Context, body []byte) (*answer, error) {
 		if !busy || i == tries {
 			return a, err
 		}
+		if err != nil {
+			log.Printf("try %d failed: %v", i, err)
+		} else {
+			log.Printf("try %d refused with status %d", i, a.status)
+		}
 		time.Sleep(cmp.Or(pause, p.wait<<(i-1)))
 	}
 }
 
 // send sends a request once. The pause is how long the provider asks to wait, 0 when it does not say.
 func (p *proxy) send(ctx context.Context, body []byte) (*answer, time.Duration, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, patience)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.upstream+"/chat/completions", bytes.NewReader(body))
 	if err != nil {
