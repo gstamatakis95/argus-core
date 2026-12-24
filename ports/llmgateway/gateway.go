@@ -52,6 +52,13 @@ func (s *Gateway) Register(p Provider) {
 	s.providers[p.Info().GetName()] = p
 }
 
+// Has tells whether a provider is registered under a name.
+func (s *Gateway) Has(name string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.providers[name] != nil
+}
+
 // Use appends hooks to the chain.
 func (s *Gateway) Use(h ...Hook) {
 	s.mu.Lock()
@@ -140,9 +147,9 @@ func (s *Gateway) do(ctx context.Context, c gatewayv1.Capability, m *commonv1.Mo
 		return nil, ErrNoProvider
 	}
 	var last error
-	for _, p := range route {
+	for i, p := range route {
 		call := &Call{Capability: c, Context: cc, Model: model, Provider: p.Info().GetName(), Request: req,
-			price: s.priceOf(p, c)}
+			More: i < len(route)-1, price: s.priceOf(p, c), named: namerOf(p)}
 		resp, decision, err := s.tryProvider(ctx, call, p, fn)
 		if err == nil {
 			return resp, nil
@@ -156,17 +163,23 @@ func (s *Gateway) do(ctx context.Context, c gatewayv1.Capability, m *commonv1.Mo
 }
 
 // tryProvider calls one provider, retrying while the error hooks ask for it. Once it was tried as often as the gateway
-// allows, a call that a hook would try again moves on to the next provider.
+// allows, a call that a hook would try again moves on to the next provider. So does one that found no turn in time.
 func (s *Gateway) tryProvider(ctx context.Context, call *Call, p Provider, fn invoke) (proto.Message, Decision,
 	error) {
 	for call.Attempt = 1; ; call.Attempt++ {
-		if err := s.attempt(ctx, call, p, fn); err != nil {
+		if err := s.attempt(ctx, call, p, fn); errors.Is(err, ErrLimited) {
+			return nil, Fallback, err
+		} else if err != nil {
 			return nil, Fail, err
 		}
 		if call.Err == nil {
 			return call.Response, Fail, nil
 		}
 		d, wait := s.onError(ctx, call)
+		if d == Again {
+			call.Attempt--
+			continue
+		}
 		if d == Retry && call.Attempt >= s.maxTries {
 			d = Fallback
 		}
@@ -233,6 +246,14 @@ func (s *Gateway) priceOf(p Provider, c gatewayv1.Capability) PriceFunc {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.priceFn
+}
+
+// namerOf is how a provider names the models of requests, nil when it sends the names as they are.
+func namerOf(p Provider) func(gatewayv1.Capability, string) string {
+	if n, ok := p.(Namer); ok {
+		return n.ModelID
+	}
+	return nil
 }
 
 // sleep waits, or stops early when the context ends.

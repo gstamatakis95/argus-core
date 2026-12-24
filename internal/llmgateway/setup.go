@@ -5,6 +5,7 @@ package llmgateway
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"fmt"
 	"net/http"
 	"time"
@@ -15,7 +16,9 @@ import (
 	"github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1/llmgatewayv1connect"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
+	"github.com/gstamatakis95/argus-core/internal/kit/db/mem"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/adapter"
@@ -38,32 +41,41 @@ type Options struct {
 type Domain struct {
 	Gateway *port.Gateway
 	Ledger  Ledger
+	Limiter *Limiter
 	Handler *Handler
 }
 
-// Build registers the providers of the config, its routes and the hooks (telemetry, retries with backoff, the budget
-// cap), after the settings guard that refuses steps a namespace or request turns off. With a database the ledger is in
-// Postgres, else in memory.
+// Build registers the providers of the config, its routes and the hooks (telemetry, rate limits, retries with
+// backoff, the budget cap), after the settings guard that refuses steps a namespace or request turns off. With a
+// database the ledger and the limits are in it, else in memory.
 func Build(ctx context.Context, o Options) (*Domain, error) {
 	s := port.New(o.Models.Routes)
 	if err := register(ctx, s, o); err != nil {
 		return nil, err
 	}
+	fixed, err := fixedRules(o.Models.Limits, s.Has)
+	if err != nil {
+		return nil, err
+	}
 	var ledger Ledger = &memoryLedger{}
+	limiter := &Limiter{DB: o.DB, Fixed: fixed}
 	if o.DB != nil {
 		if err := o.DB.Migrate(ctx, store.Migrations(), Migrations()); err != nil {
 			return nil, err
 		}
 		ledger = dbLedger{DB: o.DB, Lease: max(lease, adapter.Timeout+lease/3)}
+	} else {
+		limiter.DB = mem.Open("memory://llm-"+rand.Text(), Schema)
 	}
 	budget := cmp.Or(o.Models.BudgetUSD, defaultCap)
-	s.Use(kset.Guard{}, port.Telemetry{}, port.Backoff{Base: time.Second, Max: 4},
+	s.Use(kset.Guard{}, port.Telemetry{}, port.Limits{Limiter: limiter}, port.Backoff{Base: time.Second, Max: 4},
 		port.Budget{Ledger: &softLedger{Ledger: ledger}, DefaultCap: budget})
 	prices := adapter.ClaudePrices.With(o.Models.Prices)
 	s.PriceWith(func(model string, u *gatewayv1.Usage) {
 		prices.Cost(adapter.ClaudeAliases.Lookup(model), u, false)
 	})
-	return &Domain{Gateway: s, Ledger: ledger, Handler: &Handler{Gateway: s, Ledger: ledger, Cap: budget}}, nil
+	return &Domain{Gateway: s, Ledger: ledger, Limiter: limiter,
+		Handler: &Handler{Gateway: s, Ledger: ledger, Limiter: limiter, Cap: budget}}, nil
 }
 
 // defaultCap is what a run may spend in dollars when nothing else is said.
@@ -114,4 +126,20 @@ func provider(ctx context.Context, c config.Provider, o Options) (port.Provider,
 // Mount serves the domain's handler, for rpc.Server.Mount.
 func (d *Domain) Mount(opts ...connect.HandlerOption) (string, http.Handler) {
 	return llmgatewayv1connect.NewLLMGatewayServiceHandler(d.Handler, opts...)
+}
+
+// Erase deletes the rate limits of a namespace. What was spent stays, since the bill for it does.
+func (d *Domain) Erase(ctx context.Context, s scope.Scope) error {
+	if d.Limiter == nil {
+		return nil
+	}
+	return d.Limiter.Set(ctx, s, gatewayv1.Reach_REACH_NAMESPACE, nil, "")
+}
+
+// EraseTenant deletes the rate limits of a workspace.
+func (d *Domain) EraseTenant(ctx context.Context, tenant string) error {
+	if d.Limiter == nil {
+		return nil
+	}
+	return d.Limiter.Set(ctx, scope.Scope{Tenant: tenant}, gatewayv1.Reach_REACH_WORKSPACE, nil, "")
 }

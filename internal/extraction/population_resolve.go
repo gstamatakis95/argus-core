@@ -7,12 +7,16 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 )
+
+// pronouns are the words a reader may give as a name though they name nobody.
+var pronouns = []string{"we", "us", "our", "i", "my", "they", "them", "their", "it", "its"}
 
 // bareName drops a leading article and a trailing type word of the entity's own class branch: "the Apex plan"
 // and "Nordics territory" name "Apex" and "Nordics".
@@ -28,8 +32,7 @@ func (pp *population) bareName(name, cls string) string {
 		if len(words) <= n {
 			continue
 		}
-		tail, ok := pp.clsIx[textutil.NormLabel(strings.Join(words[len(words)-n:], " "))]
-		if ok && (cls == "" || pp.o.IsA(cls, tail) || pp.o.IsA(tail, cls)) {
+		if pp.typeWord(strings.Join(words[len(words)-n:], " "), cls) {
 			words = words[:len(words)-n]
 			break
 		}
@@ -37,17 +40,56 @@ func (pp *population) bareName(name, cls string) string {
 	if len(words) == 0 {
 		return name
 	}
-	return strings.Join(words, " ")
+	return strings.Join(pp.bareCode(pp.bareRole(words, cls), cls), " ")
+}
+
+// bareRole drops the type words in front of a name: "claims handler Stefan Bianchi" names "Stefan Bianchi".
+func (pp *population) bareRole(words []string, cls string) []string {
+	n := slices.IndexFunc(words, func(w string) bool { return strings.ToLower(w) != w })
+	if n > 0 && pp.typeWord(strings.Join(words[:n], " "), cls) {
+		return words[n:]
+	}
+	return words
+}
+
+// bareCode drops the type words in front of a code: "auto policy AP-6377" names "AP-6377". Words that may belong to
+// the name, as in "Dell server R740", are kept with it.
+func (pp *population) bareCode(words []string, cls string) []string {
+	n := len(words) - 1
+	if n < 1 || !strings.ContainsFunc(words[n], unicode.IsDigit) || !strings.ContainsFunc(words[n], unicode.IsLetter) {
+		return words
+	}
+	named := slices.ContainsFunc(words[:n-1], func(w string) bool { return strings.ToLower(w) != w })
+	if pp.typeWord(strings.Join(words[:n], " "), cls) || !named && pp.typeWord(words[n-1], cls) {
+		return words[n:]
+	}
+	return words
+}
+
+// typeWord tells whether a text is the label or another name of a class on the branch of cls.
+func (pp *population) typeWord(text, cls string) bool {
+	c, ok := pp.clsIx[textutil.NormLabel(text)]
+	return ok && (cls == "" || pp.o.IsA(cls, c) || pp.o.IsA(c, cls))
+}
+
+// nameless tells whether a text a reader gave as a name is none: a pronoun, or the word for the kind of thing itself,
+// such as "Account" for an account.
+func (pp *population) nameless(name, cls string) bool {
+	if rlen(name) > 1 && strings.ToUpper(name) == name {
+		return false
+	}
+	return slices.Contains(pronouns, strings.ToLower(name)) || cls != "" && pp.typeWord(name, cls)
 }
 
 // resolve returns the entity a name of a class refers to and whether it was created. "" when the name names
-// no entity (a forbidden name, or an untyped name nobody knows).
+// no entity (a forbidden name, a pronoun, a type word, or an untyped name nobody knows).
 func (pp *population) resolve(ctx context.Context, name, cls string) (string, bool, error) {
-	name = pp.bareName(name, cls)
-	k := NameKey(name)
-	if pp.noEntity[k] {
+	bare := pp.bareName(name, cls)
+	k := NameKey(bare)
+	if pp.noEntity[k] || pp.nameless(name, cls) {
 		return "", false, nil
 	}
+	name = bare
 	if id, err := pp.forced(ctx, k); id != "" || err != nil {
 		return id, false, err
 	}
@@ -55,10 +97,8 @@ func (pp *population) resolve(ctx context.Context, name, cls string) (string, bo
 	if err != nil {
 		return "", false, err
 	}
+	cands = slices.DeleteFunc(cands, func(e *pent) bool { return pp.cannotLink[pair2(k, e.id)] })
 	for _, e := range cands {
-		if pp.cannotLink[pair2(k, e.id)] {
-			continue
-		}
 		if cls == "" || pp.o.IsA(cls, e.class) || pp.o.IsA(e.class, cls) {
 			pp.join(e, name, k, cls)
 			return e.id, false, nil
@@ -68,7 +108,7 @@ func (pp *population) resolve(ctx context.Context, name, cls string) (string, bo
 		return "", false, nil
 	}
 	for _, e := range cands {
-		if pp.cannotLink[pair2(k, e.id)] || NameKey(e.name) != k || pp.disjoint(cls, e.class) {
+		if NameKey(e.name) != k || pp.disjoint(cls, e.class) {
 			continue
 		}
 		current := e.class

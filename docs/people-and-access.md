@@ -117,3 +117,5 @@ After 20 wrong passwords in a minute a username has to wait for the rest of that
 ## Leaving
 
 A paused workspace keeps everything and lets nobody work in it. A deleted one closes at once, and a background job erases its namespaces, files, people and queued work. What was spent on models stays on the bill. The workspace `default` cannot be deleted.
+
+Whoever may manage a workspace's settings can also say how much it may ask of models in a minute, under Workspaces, Model limits. See [Limits](llm-gateway.md#limits).

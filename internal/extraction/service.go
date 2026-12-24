@@ -215,6 +215,7 @@ func (s *Service) Run(ctx context.Context, sc *commonv1.Scope, kind string, docI
 	}
 	start := time.Now()
 	rctx, end := telemetry.Span(ctx, "argus.run", kind, map[string]string{"kind": kind, "run_id": id})
+	rctx = llmgateway.WithPatience(rctx, llmgateway.LongPatience)
 	stats, runErr := s.execute(withCancel(rctx, stillWanted(b, id)), b, kind, docIDs, id, p)
 	end(runErr)
 	report(ctx, kind, start, stats, runErr)

@@ -34,7 +34,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <rect class="box agent" x="710" y="120" width="220" height="86" rx="8"/>
 <text class="strong" x="724" y="146.5">A step asks a model</text>
 <text class="body" x="724" y="168.5">Argus fills in {question},</text>
-<text class="body" x="724" y="188.5">{facts}</text>
+<text class="body" x="724" y="188.5">{sources}</text>
 <path class="flow" d="M290 83L335 83Q345 83 345 93L345 138Q345 148 355 148L393 148"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(400 148) rotate(0)"/>
 <path class="flow" d="M290 243L335 243Q345 243 345 233L345 188Q345 178 355 178L393 178"/>

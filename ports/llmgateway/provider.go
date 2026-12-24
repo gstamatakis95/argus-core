@@ -48,6 +48,13 @@ type Pricer interface {
 	Price(c gatewayv1.Capability, model string, u *gatewayv1.Usage)
 }
 
+// Namer is a provider that knows some models by other names than requests do. Limits count by the name it gives, so
+// that two names for one model share their limit.
+type Namer interface {
+	// ModelID is the provider's own name for the model a request names.
+	ModelID(c gatewayv1.Capability, model string) string
+}
+
 // Offerer is a provider that says itself which capabilities it serves (plug-ins do).
 type Offerer interface {
 	Offers(c gatewayv1.Capability) bool

@@ -6,7 +6,6 @@ package main
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -28,7 +27,13 @@ import (
 )
 
 // tries is how often a request is sent when the provider is busy.
-const tries = 6
+const tries = 8
+
+// longestWait is the longest pause between two tries. Most providers count requests by the minute.
+const longestWait = time.Minute
+
+// patience is how long one try may take. An answer that hangs at the provider is asked for again.
+const patience = 2 * time.Minute
 
 // longest is how large a request or an answer may be.
 const longest = 32 << 20
@@ -83,7 +88,7 @@ type reply struct {
 
 // main serves until it is stopped.
 func main() {
-	p := &proxy{with: fields{}, wait: 2 * time.Second, key: os.Getenv("OPENROUTER_API_KEY")}
+	p := &proxy{with: fields{}, wait: 5 * time.Second, key: os.Getenv("OPENROUTER_API_KEY")}
 	addr := flag.String("addr", "127.0.0.1:8099", "where to listen")
 	flag.StringVar(&p.upstream, "upstream", "https://openrouter.ai/api/v1", "the API to ask")
 	flag.StringVar(&p.dir, "answers", ".argus/proxy", "folder of the kept answers")
@@ -210,13 +215,18 @@ func (p *proxy) ask(ctx context.Context, body []byte) (*answer, error) {
 		if !busy || i == tries {
 			return a, err
 		}
-		time.Sleep(cmp.Or(pause, p.wait<<(i-1)))
+		if err != nil {
+			log.Printf("try %d failed: %v", i, err)
+		} else {
+			log.Printf("try %d refused with status %d", i, a.status)
+		}
+		time.Sleep(max(pause, min(p.wait<<(i-1), longestWait)))
 	}
 }
 
 // send sends a request once. The pause is how long the provider asks to wait, 0 when it does not say.
 func (p *proxy) send(ctx context.Context, body []byte) (*answer, time.Duration, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, patience)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.upstream+"/chat/completions", bytes.NewReader(body))
 	if err != nil {

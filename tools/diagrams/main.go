@@ -75,6 +75,7 @@ var book = draw.Book{
 	"records":            {Wide: records, Phone: recordsPhone},
 	"budget":             {Wide: budget, Phone: budgetPhone},
 	"prompts":            {Wide: prompts, Phone: promptsPhone},
+	"rate-limits":        {Wide: rateLimits, Phone: rateLimitsPhone},
 	"same-tests":         {Wide: sameTests, Phone: sameTestsPhone},
 	"reranker":           {Wide: reranker, Phone: rerankerPhone},
 	"without-model":      {Wide: withoutModel, Phone: withoutModelPhone},

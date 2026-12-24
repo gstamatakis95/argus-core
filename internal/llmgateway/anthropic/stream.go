@@ -167,7 +167,7 @@ func streamError(kind, msg string) error {
 	err := fmt.Errorf("anthropic: %s: %s", kind, msg)
 	switch kind {
 	case "overloaded_error", "rate_limit_error", "api_error":
-		return &llmgateway.Transient{Err: err}
+		return &llmgateway.Transient{Err: err, Limited: kind == "rate_limit_error"}
 	}
 	return err
 }

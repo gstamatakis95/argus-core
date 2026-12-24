@@ -1,6 +1,5 @@
 Question: {question}
 Scope: {scope}
-Status of retrieval: {status}
 
-Facts:
-{facts}
+Sources:
+{sources}
