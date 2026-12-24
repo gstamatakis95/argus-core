@@ -53,7 +53,7 @@ A run therefore ends a little below its cap: the last call that could have passe
 
 Three things to know:
 
-- **Prices.** The cap can only count what has a price. A model that is neither a Claude model nor in `ARGUS_PRICES` counts for nothing before its call. If its provider reports a cost, that cost counts afterwards, so calls at the same time can then pass the cap.
+- **Prices.** The cap can only count what has a price. A model that is neither a Claude model nor in `ARGUS_PRICES` counts for nothing before its call. If its provider reports a cost, that cost counts afterwards, so calls at the same time can then pass the cap. OpenRouter does report one, so its real charges are what the ledger shows.
 - **Crashes.** What a process had set aside when it died counts for a while longer: 15 minutes, or five minutes more than `ARGUS_LLM_TIMEOUT` if that is longer. Then it is free again. What the provider charged for that call is not known and not counted.
 - **Failed calls.** A call that fails without an answer gives back what was set aside. An answer that was paid and then refused, such as one with a tool use a hook does not allow, is counted.
 
