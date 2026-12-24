@@ -77,6 +77,7 @@ type population struct {
 	ents       map[string]*pent
 	entIx      map[string][]*pent
 	entKeys    []string
+	refIx      map[string][]*pent
 	cannotLink map[[2]string]bool
 	mustLink   map[string]string
 	noEntity   map[string]bool
@@ -391,6 +392,7 @@ func (pp *population) mapDataProp(pred, s, dtype string) (string, string, bool) 
 // loadEntities indexes the active entities by name and alias and reads the human rules.
 func (pp *population) loadEntities(ctx context.Context) error {
 	pp.ents, pp.entIx, pp.entKeys = map[string]*pent{}, map[string][]*pent{}, nil
+	pp.refIx = map[string][]*pent{}
 	rows, err := pp.k.Store().Rows(ctx, knowledge.Entities, store.Query{Where: expr.Eq("status", "active"),
 		Order: []expr.Order{expr.Asc("created_at"), expr.Asc("id")}})
 	if err != nil {
@@ -450,6 +452,9 @@ func (pp *population) indexEntity(e *pent) {
 		}
 		if !containsEnt(pp.entIx[k], e) {
 			pp.entIx[k] = append(pp.entIx[k], e)
+		}
+		if ref := refKey(n); ref != "" && !containsEnt(pp.refIx[ref], e) {
+			pp.refIx[ref] = append(pp.refIx[ref], e)
 		}
 	}
 }

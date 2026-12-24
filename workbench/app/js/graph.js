@@ -10,6 +10,8 @@ const DARK = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", 
 const SHAPES = ["circle", "square", "diamond", "triangle", "square", "diamond", "triangle", "circle"]
 const isDark = () => matchMedia("(prefers-color-scheme: dark)").matches
 const csv = v => (v || "").split(",").filter(Boolean)
+// How the id of a node that stands for many things starts. The id of their class follows.
+const FOLD = "fold:"
 const short = (s, n = 24) => s.length > n ? s.slice(0, n - 1) + "…" : s
 
 function shapePath(c, kind, x, y, r) {
@@ -52,7 +54,7 @@ function engine(canvas, tip, on) {
     const cs = getComputedStyle(canvas), v = n => cs.getPropertyValue(n).trim()
     st = { ink: v("--ink"), ink2: v("--ink-2"), ink3: v("--ink-3"), sheet: v("--sheet"), blue: v("--blue"), amber: v("--amber"), pal: isDark() ? DARK : LIGHT, font: v("--ui") || "sans-serif" }
   }
-  const radius = n => 5 + Math.min(11, 2.2 * Math.sqrt(n.degree))
+  const radius = n => 5 + Math.min(11, 2.2 * Math.sqrt(Math.max(n.degree, n.folded || 0)))
   const rr = n => n.r / Math.max(0.55, Math.min(1, Math.sqrt(view.k)))
   const world = (px, py) => [(px - view.x) / view.k, (py - view.y) / view.k]
 
@@ -96,6 +98,7 @@ function engine(canvas, tip, on) {
       e.off = (e.i - (n - 1) / 2) * 22 * (e.flip ? -1 : 1)
     }
     if (sel && !(sel.type === "node" ? byId.has(sel.id) : edges.some(e => e.id === sel.id))) sel = null
+    if (hover && !(hover.type === "node" ? byId.has(hover.id) : edges.some(e => e.id === hover.id))) hover = null
     const changed = structureKey !== key
     if (changed) {
       key = structureKey
@@ -503,6 +506,34 @@ function NodePanel({ id, node, q, set, pick }) {
   </div>`
 }
 
+// A node that stands for many things of a class, and what they are linked to.
+function GroupPanel({ node, d, q, set, pick, name }) {
+  const groups = new Map()
+  for (const e of d.edges.filter(e => e.source === node.id || e.target === node.id)) {
+    const out = e.source === node.id, k = e.property_id + (out ? ">" : "<")
+    const g = groups.get(k) || groups.set(k, { label: out ? e.label : `${e.label} (incoming)`, items: [] }).get(k)
+    g.items.push({ id: out ? e.target : e.source, n: e.count })
+  }
+  return html`<div class="gpanel">
+    <div class="gp-head"><h2>${node.name}</h2></div>
+    <p class="help" style="margin:.375rem 0 .625rem">${node.folded.toLocaleString()} things that are only told apart by a number or a code, drawn as one.</p>
+    <div class="row" style="gap:.375rem;flex-wrap:wrap;margin:.625rem 0">
+      <button class="btn sm" onClick=${() => set({ unfold: [...csv(q.unfold), node.class_id].join(",") })}>Show them one by one</button>
+      <a class="btn sm quiet" href=${href("entities", null, { class_id: node.class_id })}>Open the list</a>
+      <button class="btn sm quiet" onClick=${() => {
+        pick(null)
+        set({ hide: [...csv(q.hide), node.id].join(",") })
+      }}>Hide</button></div>
+    <h3>Linked to, by number of facts</h3>
+    ${[...groups.values()].map(g => html`<div class="glinks"><span class="help">${g.label}</span>
+      ${g.items.sort((a, b) => b.n - a.n).slice(0, 12).map(o => html`<button class="plain" onClick=${() => pick({ type: "node", id: o.id })} title="Select in the graph">${name(o.id)} (${o.n})</button>`)}
+      ${g.items.length > 12 && html`<span class="help">and ${g.items.length - 12} more</span>`}</div>`)}
+  </div>`
+}
+
+// The facts list behind a link. A node that stands for many has no facts of its own, so the other end is asked for.
+const factsOf = edge => ({ entity_id: [edge.source, edge.target].find(id => !id.startsWith(FOLD)) || "", property_id: edge.property_id })
+
 function EdgePanel({ edge, name, graph, pick }) {
   const state = useData(() => api("/ui/instances/facts", { params: { ids: edge.facts.join(",") } }), [edge.facts.join(",")])
   return html`<div class="gpanel">
@@ -511,14 +542,14 @@ function EdgePanel({ edge, name, graph, pick }) {
       ${edge.stance !== "asserted" && html` <span class="tag ${edge.stance}" style="font-weight:400;vertical-align:middle">${edge.stance}</span>`}</h2></div>
     <p class="help" style="margin:.375rem 0 .625rem">${plural(edge.count, "fact")} behind this link. Each quote opens the source at the words it came from.</p>
     ${!state.data ? html`<div class="help">Loading</div>` : state.data.map(f => html`<div class="gfact" key=${f.id}><${FactBody} f=${f} properties=${graph.properties} quotes=${2} showTriple=${false}/></div>`)}
-    ${edge.count > edge.facts.length && html`<a class="help" href=${href("facts", null, { entity_id: edge.source, property_id: edge.property_id })}>See all ${edge.count} in the facts list</a>`}
+    ${edge.count > edge.facts.length && html`<a class="help" href=${href("facts", null, factsOf(edge))}>See all ${edge.count} in the facts list</a>`}
   </div>`
 }
 
 export function GraphView({ query, graph }) {
-  const q = { focus: "", depth: "1", class_id: "", property_id: "", review: "", conf: "", flagged: "", hide: "", limit: "150", ...query }
+  const q = { focus: "", depth: "1", class_id: "", property_id: "", review: "", conf: "", flagged: "", hide: "", unfold: "", limit: "150", ...query }
   const set = patch => go("graph", null, { ...q, ...patch })
-  const params = { focus: q.focus, depth: q.depth, class_id: q.class_id, property_id: q.property_id, review: q.review, min_conf: q.conf || null, flagged: q.flagged || null, hide: q.hide, limit: q.limit }
+  const params = { focus: q.focus, depth: q.depth, class_id: q.class_id, property_id: q.property_id, review: q.review, min_conf: q.conf || null, flagged: q.flagged || null, hide: q.hide, limit: q.limit, fold: true, unfold: q.unfold }
   const state = useData(() => api("/ui/instances/graph", { params }), [JSON.stringify(params)])
   const [sel, setSel] = useState(null)
   const canvas = useRef(), tip = useRef(), eng = useRef(), latest = useRef({})
@@ -530,7 +561,8 @@ export function GraphView({ query, graph }) {
   useEffect(() => {
     eng.current = engine(canvas.current, tip.current, { select: setSel, expand: id => {
       const { q, set } = latest.current, f = csv(q.focus)
-      if (!f.includes(id)) set({ focus: [...f, id].join(",") })
+      if (id.startsWith(FOLD)) set({ unfold: [...csv(q.unfold), id.slice(FOLD.length)].join(",") })
+      else if (!f.includes(id)) set({ focus: [...f, id].join(",") })
     } })
     return () => eng.current.destroy()
   }, [])
@@ -551,7 +583,7 @@ export function GraphView({ query, graph }) {
     addEventListener("resize", size)
     return () => removeEventListener("resize", size)
   })
-  useEffect(() => { if (d) eng.current.setData(d, slotOf, [q.focus, q.depth, q.class_id, q.property_id, q.review, q.conf, q.flagged, q.limit].join("/")) }, [d])
+  useEffect(() => { if (d) eng.current.setData(d, slotOf, [q.focus, q.depth, q.class_id, q.property_id, q.review, q.conf, q.flagged, q.limit, q.unfold].join("/")) }, [d])
   const pick = s => {
     setSel(s)
     eng.current.select(s)
@@ -582,6 +614,8 @@ export function GraphView({ query, graph }) {
       ${d.focus.map(f => html`<span class="chip">${f.name}<button aria-label="Remove ${f.name} from the focus" onClick=${() => set({ focus: csv(q.focus).filter(x => x !== f.id).join(",") })}>×</button></span>`)}
       <div class="seg" role="group" aria-label="How far to walk"><button aria-pressed=${q.depth !== "2"} onClick=${() => set({ depth: "1" })}>1 step</button><button aria-pressed=${q.depth === "2"} onClick=${() => set({ depth: "2" })}>2 steps</button></div>
       <button class="btn sm quiet" onClick=${() => set({ focus: "", depth: "1", hide: "" })}>Back to the whole graph</button></div>`}
+    ${q.unfold !== "" && html`<div class="toolbar"><span class="help">Shown one by one</span>
+      ${csv(q.unfold).map(id => html`<span class="chip" key=${id}>${(graph.classes.find(c => c.id === id) || { label: id }).label}<button aria-label="Show as one again" onClick=${() => set({ unfold: csv(q.unfold).filter(x => x !== id).join(",") })}>×</button></span>`)}</div>`}
     <div class="legend" role="group" aria-label="Classes. Click one to show only that class.">
       ${facet.map(c => html`<button class="lg" aria-pressed=${classes.includes(c.id)} onClick=${() => toggleClass(c.id)} title=${`${c.n} linked ${c.n === 1 ? "entity" : "entities"}, ${c.shown} drawn`}>
         <${ShapeIcon} slot=${slotOf(c.id)}/>${c.label}<span class="n">${c.n}</span></button>`)}
@@ -599,13 +633,15 @@ export function GraphView({ query, graph }) {
         ${state.error && !d && html`<div class="empty gempty err"><b>Could not load the graph</b>${state.error.message}</div>`}
       </div>
       <aside class="panel gside" aria-label="Details">
-        ${node ? html`<${NodePanel} key=${node.id} id=${node.id} node=${node} q=${q} set=${set} pick=${pick}/>`
+        ${node && node.folded ? html`<${GroupPanel} key=${node.id} node=${node} d=${d} q=${q} set=${set} pick=${pick} name=${name}/>`
+          : node ? html`<${NodePanel} key=${node.id} id=${node.id} node=${node} q=${q} set=${set} pick=${pick}/>`
           : edge ? html`<${EdgePanel} key=${edge.id} edge=${edge} name=${name} graph=${graph} pick=${pick}/>`
           : html`<div class="gpanel"><h3 style="margin-top:0">Most connected</h3>
             ${d ? html`<ol class="gtop">${[...d.nodes].sort((a, b) => b.degree - a.degree).slice(0, 14).map(n => html`<li><button class="plain" onClick=${() => pick({ type: "node", id: n.id })}><${ShapeIcon} slot=${slotOf(n.class_id)} size=${10}/>${n.name}</button><span class="help">${n.degree}</span></li>`)}</ol>` : html`<div class="help">Loading</div>`}
             <h3>Reading the graph</h3>
             <ul class="gkey"><li><b>Size</b> of a node is how many entities it links to.</li><li><b>Thickness</b> of a link is how many facts say it.</li>
               <li><span class="sw amber"></span>A link the agents were unsure about.</li><li><span class="sw dash"></span>Said as a possibility, a request or a denial.</li>
+              <li><b>(340)</b> after a class: that many numbered things drawn as one. Double-click to see them one by one.</li>
               <li><b>+3</b> after a name: three neighbours are not drawn yet.</li><li>Drag to move, scroll to zoom, <kbd>0</kbd> to fit.</li></ul></div>`}
       </aside>
     </div>

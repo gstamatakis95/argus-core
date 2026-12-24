@@ -213,7 +213,7 @@
     {
      "name": "list_entities",
      "at": "GET /ui/entities",
-     "does": "List and filter entities. review is UNREVIEWED, REVIEWED, ACCEPTED or REJECTED."
+     "does": "List and filter entities. review is UNREVIEWED, REVIEWED, ACCEPTED or REJECTED. fold=true leaves out things that are only told apart by a number, such as incident-123, and counts them by class in folded."
     },
     {
      "name": "get_entity_page",
@@ -377,7 +377,7 @@
     {
      "name": "get_entity_graph",
      "at": "GET /ui/instances/graph",
-     "does": "The entities and the facts between them as a graph. focus is an entity id, or several separated by commas."
+     "does": "The entities and the facts between them as a graph. focus is an entity id, or several separated by commas. fold=true draws many numbered things of a class as one node, and unfold names the classes to draw one by one."
     },
     {
      "name": "get_facts_between",
