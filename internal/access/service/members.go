@@ -139,10 +139,17 @@ func members(ctx context.Context, tx store.Tx, tenant, user string) ([]*accessv1
 	if err != nil {
 		return nil, err
 	}
+	passwords, err := tx.Passwords(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]*accessv1.Member, len(ms))
 	for i, m := range ms {
 		out[i] = memberOut(m)
 		out[i].SignsIn = slices.ContainsFunc(logins, func(l store.Login) bool { return l.User == m.User.ID })
+		if j := slices.IndexFunc(passwords, func(p store.Password) bool { return p.User == m.User.ID }); j >= 0 {
+			out[i].Username = passwords[j].Username
+		}
 	}
 	return out, nil
 }

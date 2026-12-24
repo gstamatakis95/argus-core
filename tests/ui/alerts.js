@@ -2,7 +2,7 @@
 // fact, the watch control and its scope, the strip on an entity page, a live alert after a new call, and what
 // another person sees. Drives the real UI and checks every write through the API.
 //
-//   ARGUS_DATABASE_URL=postgres://localhost/alerts argus demo --domain temporal --addr 127.0.0.1:8767 &     (a throwaway database: this test edits it)
+//   ARGUS_DATABASE_URL=postgres://localhost/alerts argus demo --set sign_in.open=true --domain temporal --addr 127.0.0.1:8767 &     (a throwaway database: this test edits it)
 //   node tests/ui/alerts.js http://127.0.0.1:8767 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright. It is not part of the pytest run.

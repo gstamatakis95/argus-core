@@ -1402,7 +1402,7 @@
     {
      "name": "add_person_or_agent",
      "at": "argus.access.v1.AccessService/AddMember",
-     "does": "Add a person or an agent (kind) with a role, teams and roles on namespaces. The answer has their first access token, which is never shown again.",
+     "does": "Add a person or an agent (kind) with a role, teams and roles on namespaces. The answer has their first access token, which is never shown again. A person given a username and password gets no token.",
      "undo": "remove_person takes them out again."
     },
     {
@@ -1434,6 +1434,12 @@
      "at": "argus.access.v1.AccessService/RevokeToken",
      "does": "End an access token at once.",
      "undo": "It cannot be undone. create_access_token makes a new one."
+    },
+    {
+     "name": "set_password",
+     "at": "argus.access.v1.AccessService/SetPassword",
+     "does": "Give a person a username and password to sign in with, or another password. They are signed out where they are signed in. An agent has none, it has an access token.",
+     "undo": "It cannot be undone, because nobody can read the password they had. Set another one."
     },
     {
      "name": "list_sign_ins",

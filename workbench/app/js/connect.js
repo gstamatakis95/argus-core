@@ -114,6 +114,6 @@ export function ConnectView() {
             <div class="row"><button class="btn primary" onClick=${() => copy(lines)}>Copy</button>${agent && !local && html`<span class="help">The token in it is shown this one time. Argus keeps only a hash of it.</span>`}</div>`
           : html`<p class="faint">Your lines appear here once the agent is added.</p>`}<//>
         ${agent && !local && html`<${Step} n="4" title="Is it there?"><${Arrived} tenant=${d.tenant} agent=${agent} key=${agent.id}/><//>`}</div>
-        ${d.me.open && !local && html`<p class="help" style="margin-top:.625rem;max-width:86ch">This Argus asks nobody for a token, and an agent that comes without one may do everything. With its token it keeps to its role. Set an <code>ARGUS_API_TOKEN</code> to let nobody in without one.</p>`}`
+        ${d.me.open && !local && html`<p class="help" style="margin-top:.625rem;max-width:86ch">Nobody signs in to this Argus, and an agent that comes without a token may do everything. With its token it keeps to its role. Take <code>sign_in.open</code> out of <code>argus.yaml</code> to let nobody in without one.</p>`}`
     }}<//></div>`
 }

@@ -1,5 +1,5 @@
 // Sessions of people who sign in with their browser. A session is an access token for everywhere, kept in a cookie that
-// no script can read, and made by a provider and not by a person.
+// no script can read, and made by a provider or with a password.
 
 package service
 
@@ -33,8 +33,7 @@ func sessionOf(h http.Header) string {
 // HasSession tells whether a request carries a session, whatever it is worth.
 func HasSession(h http.Header) bool { return sessionOf(h) != "" }
 
-// OpenSession signs somebody in whom a provider told us about, and returns their session. Those of theirs that have
-// ended are cleared away.
+// OpenSession signs somebody in whom a provider told us about, and returns their session.
 func (s *Service) OpenSession(ctx context.Context, provider string, l identity.Login, lasts time.Duration) (string,
 	error) {
 	if l.Subject == "" {
@@ -47,25 +46,35 @@ func (s *Service) OpenSession(ctx context.Context, provider string, l identity.L
 	if err := s.bootstrap(ctx, c); err != nil {
 		return "", s.internal(err)
 	}
+	raw, err := s.openFor(ctx, c.ID, byProvider+provider, "Signed in with "+provider, lasts)
+	return raw, s.internal(err)
+}
+
+// isSession tells whether a token is a session.
+func isSession(k store.Token) bool {
+	return k.CreatedBy == byPassword || strings.HasPrefix(k.CreatedBy, byProvider)
+}
+
+// openFor makes a session for somebody, and clears away those of theirs that have ended.
+func (s *Service) openFor(ctx context.Context, user, by, name string, lasts time.Duration) (string, error) {
 	var raw string
-	err = s.DB.Tx(ctx, store.Bind{User: c.ID}, func(tx store.Tx) error {
-		ks, err := tx.Tokens(ctx, "", c.ID)
+	err := s.DB.Tx(ctx, store.Bind{User: user}, func(tx store.Tx) error {
+		ks, err := tx.Tokens(ctx, "", user)
 		if err != nil {
 			return err
 		}
 		for _, k := range ks {
-			if strings.HasPrefix(k.CreatedBy, byProvider) && k.ExpiresAt != nil && now().After(*k.ExpiresAt) {
+			if isSession(k) && k.ExpiresAt != nil && now().After(*k.ExpiresAt) {
 				if err := tx.DeleteToken(ctx, k.ID); err != nil {
 					return err
 				}
 			}
 		}
 		until := now().Add(lasts)
-		_, raw, err = newToken(ctx, tx, store.Token{User: c.ID, Name: "Signed in with " + provider,
-			CreatedBy: byProvider + provider, ExpiresAt: &until})
+		_, raw, err = newToken(ctx, tx, store.Token{User: user, Name: name, CreatedBy: by, ExpiresAt: &until})
 		return err
 	})
-	return raw, s.internal(err)
+	return raw, err
 }
 
 // CloseSession ends the session of a request, if it has one.
@@ -75,7 +84,7 @@ func (s *Service) CloseSession(ctx context.Context, h http.Header) error {
 		return nil
 	}
 	k, _, err := s.readToken(ctx, raw)
-	if err != nil || !strings.HasPrefix(k.CreatedBy, byProvider) {
+	if err != nil || !isSession(k) {
 		return nil //nolint:nilerr // a session that does not work has ended already
 	}
 	return s.internal(s.DB.Tx(ctx, store.Bind{Token: k.ID}, func(tx store.Tx) error {
@@ -88,6 +97,9 @@ func (s *Service) bySession(ctx context.Context, raw string) (caller, error) {
 	k, u, err := s.readToken(ctx, raw)
 	if err != nil {
 		return caller{}, err
+	}
+	if k.CreatedBy == byPassword && k.Tenant == "" && s.Passwords {
+		return caller{User: u}, nil
 	}
 	provider, ok := strings.CutPrefix(k.CreatedBy, byProvider)
 	if !ok || k.Tenant != "" {

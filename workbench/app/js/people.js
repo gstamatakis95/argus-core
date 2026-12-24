@@ -2,7 +2,7 @@
 // any of it. Every button here is one call of argus.access.v1.AccessService, which an agent makes the same way.
 import { html, useState, api, act, useData, useRoute, href, go, when, plural, Menu, Modal, Loading, af } from "./ui.js"
 import { useTeam, Avatar } from "./team.js"
-import { enter } from "./signin.js"
+import { enter, askPassword } from "./signin.js"
 import { currentNamespace } from "./namespace.js"
 import { LimitsDialog } from "./limits.js"
 
@@ -16,7 +16,7 @@ export async function load(tenant) {
     ...["ListMembers", "ListTeams", "ListRoles", "ListGrants", "ListNamespaces"].map(n => call(n, { tenant }))])
   const here = (me.workspaces || []).find(w => w.id === tenant) || {}
   const people = (members.members || []).map(m => ({ id: m.user.id, name: m.handle || m.user.name || m.user.email || "Owner", email: m.user.email,
-    agent: m.user.kind === "agent", role: m.role })).sort(byName)
+    agent: m.user.kind === "agent", username: m.username, role: m.role })).sort(byName)
   return { tenant, me, people, here, mine: new Set(here.myActions || []), teams: (teams.teams || []).map(t => ({ ...t, memberIds: t.memberIds || [] })).sort(byName),
     roles: roles.roles || [], actions: roles.actions || [], grants: (grants.grants || []).filter(g => g.namespace), spaces: (spaces.namespaces || []).map(n => n.name) }
 }
@@ -63,15 +63,17 @@ function GiveRole({ d, kind, who, onClose }) {
 function AddPerson({ d, onClose, onToken }) {
   const [name, setName] = useState(""), [email, setEmail] = useState(""), [role, setRole] = useState("member"), [here, setHere] = useState("viewer")
   const [space, setSpace] = useState(d.spaces.includes(currentNamespace()) ? currentNamespace() : d.spaces[0]), [days, setDays] = useState("0")
+  const [username, setUsername] = useState(null), [password, setPassword] = useState("")
+  const short = username === null ? name.trim().split(/\s+/)[0].normalize("NFD").toLowerCase().replace(/[^a-z0-9._-]/g, "") : username   // the first name, until somebody types another
   const save = async e => {
     e.preventDefault()
-    const body = { tenant: d.tenant, name: name.trim(), role, tokenExpiresInDays: Number(days) }
+    const body = { tenant: d.tenant, name: name.trim(), role, ...(d.me.passwords ? { username: short, password } : { tokenExpiresInDays: Number(days) }) }
     if (email.trim()) body.email = email.trim()
     if (role === "member" && here) body.grants = [{ namespace: space, role: here }]
     const r = await act(() => call("AddMember", body), `Added ${name.trim()}`)
     if (r) {
       onClose()
-      onToken({ name: name.trim(), secret: r.token })
+      if (r.token) onToken({ name: name.trim(), secret: r.token })
     }
   }
   return html`<${Modal} title="Add a person" onClose=${onClose}><form onSubmit=${save}>
@@ -81,7 +83,10 @@ function AddPerson({ d, onClose, onToken }) {
       <p class="help">${(d.roles.find(r => r.id === role) || {}).description}.</p>
       ${role === "member" && html`<div class="cols"><label>Role on one namespace<${RoleSelect} d=${d} value=${here} onChange=${setHere} label="Role on one namespace" none="None yet"/></label>
         <label>Namespace<${SpaceSelect} d=${d} value=${space} onChange=${setSpace}/></label></div>`}
-      <label>Their access token works<${Days} value=${days} onChange=${setDays}/></label></div>
+      ${d.me.passwords ? html`<div class="cols"><label>Username<input class="field" required autocomplete="off" autocapitalize="none" spellcheck=${false} value=${short} onInput=${e => setUsername(e.target.value)}/></label>
+          <label>First password<input class="field" type="password" required maxlength="200" autocomplete="new-password" value=${password} onInput=${e => setPassword(e.target.value)}/></label></div>
+          <p class="help">They sign in with these. Tell them yourself, Argus sends nothing. They can change the password.</p>`
+        : html`<label>Their access token works<${Days} value=${days} onChange=${setDays}/></label>`}</div>
     <div class="row" style="margin-top:.75rem"><button class="btn primary" disabled=${!name.trim()}>Add person</button><button type="button" class="btn quiet" onClick=${onClose}>Cancel</button></div></form><//>`
 }
 
@@ -92,7 +97,7 @@ export const Days = ({ value, onChange }) => html`<select class="field" value=${
 function Secret({ token, onClose }) {
   return html`<${Modal} title=${`Access token for ${token.name}`} onClose=${onClose}>
     <p>Copy it now. It is shown this one time, and Argus keeps only a hash of it.</p><p><code class="token">${token.secret}</code></p>
-    <p class="help">Paste it where the workbench asks for a token, or send it as <code>Authorization: Bearer</code> with every call and to <code>/mcp</code>.</p>
+    <p class="help">Send it as <code>Authorization: Bearer</code> with every call and to <code>/mcp</code>.</p>
     <div class="row"><button class="btn primary" onClick=${() => {
       navigator.clipboard && navigator.clipboard.writeText(token.secret).catch(() => {})
       onClose()
@@ -141,7 +146,7 @@ function People({ d, open }) {
     act(() => call("RemoveMember", { tenant: d.tenant, userId: m.id }), `${m.name} is out`)
   return html`<div class="panel"><table class="list" data-testid="people"><thead><tr><th>Name</th><th>Role in the workspace</th><th>On single namespaces</th><th>Teams</th><th></th></tr></thead><tbody>
     ${d.people.map(m => html`<tr key=${m.id}><td><span class="person"><${Avatar} name=${m.name} size=${24}/><b>${m.name}</b>${m.agent && html`<span class="tag">agent</span>`}</span>
-        ${m.email && html`<div class="faint small" style="margin-left:1.875rem">${m.email}</div>`}</td>
+        ${(m.username || m.email) && html`<div class="faint small" style="margin-left:1.875rem">${[m.username, m.email].filter(Boolean).join(", ")}</div>`}</td>
       <td>${edit && (m.role !== "owner" || d.here.myRole === "owner") ? html`<${RoleSelect} key=${m.role + refused} d=${d} value=${m.role} label=${`Role of ${m.name}`} agent=${m.agent} onChange=${role =>
           act(() => call("SetMemberRole", { tenant: d.tenant, userId: m.id, role }), `${m.name} is now ${roleOf(d, role)}`).then(r => r || setRefused(refused + 1))}/>` : roleOf(d, m.role)}</td>
       <td><${Grants} d=${d} kind="user" id=${m.id} name=${m.name} edit=${edit}/></td>
@@ -149,6 +154,7 @@ function People({ d, open }) {
       <td class="r"><${Menu} button=${(on, toggle) => html`<button class="btn sm quiet" aria-haspopup="menu" aria-expanded=${on} aria-label=${`More about ${m.name}`} onClick=${toggle}>More</button>`}>
         <button class="plain" role="menuitem" onClick=${() => open("rights", m)}>What they may do</button>
         ${edit && html`<button class="plain" role="menuitem" onClick=${() => open("give", m)}>Give a role on a namespace</button>
+          ${d.me.passwords && !m.agent && html`<button class="plain" role="menuitem" onClick=${() => askPassword(m.id === d.me.user.id ? null : m)}>Set a password</button>`}
           <button class="plain" role="menuitem" onClick=${() => open("tokens", m)}>Access tokens</button>
           <button class="plain" role="menuitem" onClick=${() => remove(m)}>Remove</button>`}<//></td></tr>`)}</tbody></table></div>`
 }
@@ -246,7 +252,7 @@ function Invites({ d }) {
     ${list.length ? html`<div class="panel"><table class="list" data-testid="invites"><thead><tr><th>E-mail</th><th>Gives</th><th>State</th><th>Sent</th><th></th></tr></thead><tbody>
       ${list.map(i => html`<tr key=${i.id}><td><b>${i.email}</b></td><td>${gives(i, d)}</td><td>${STATE[i.state] || ""}</td><td class="dim small">${when(i.createdAt)}</td>
         <td class="r">${i.state === "INVITE_STATE_PENDING" && html`<button class="btn sm quiet" onClick=${() => answer(i, "RevokeInvite", "Withdrawn")}>Withdraw</button>`}</td></tr>`)}</tbody></table></div>`
-      : !waiting.length && html`<div class="panel empty"><b>No invites</b>${d.me.invites ? "Invite somebody by the e-mail they sign in with." : "Invites are for people who sign in with a provider, and none is set up here. Add people under People instead: they get an access token."}</div>`}</div>`
+      : !waiting.length && html`<div class="panel empty"><b>No invites</b>${d.me.invites ? "Invite somebody by the e-mail they sign in with." : "Invites are for people who sign in with a provider, and none is set up here. Add people under People instead."}</div>`}</div>`
 }
 
 function Log({ d }) {

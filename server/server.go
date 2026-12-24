@@ -67,8 +67,12 @@ type Options struct {
 	// first is core's own, docs.Files.
 	Guides []Guides
 	// Token, when set, is the bearer token of whoever runs the program. Its holder may do everything, and everybody
-	// else needs a token of their own. Without it, whoever reaches the program runs it, unless there are Providers.
+	// else needs a token of their own. Without it, whoever reaches the program runs it, unless there are Providers or
+	// Passwords.
 	Token string
+	// Passwords lets people sign in with a username and password. Whoever sets it calls FirstAdmin before Serve, or
+	// nobody has one. With it, nobody runs the program just by reaching it.
+	Passwords bool
 	// Wrap goes around every route, inside the request log and metrics (nothing).
 	Wrap func(http.Handler) http.Handler
 	// Operations are what agents can do over MCP with the host's own routes and services, besides core's own.
@@ -118,7 +122,9 @@ func Of(d *core.Domains, o Options) *Server {
 	if o.Static == nil {
 		o.Static = workbench.App()
 	}
-	d.Access.Operator, d.Access.Providers = operator(o.Token, len(o.Providers) > 0), o.Providers
+	d.Access.Operator, d.Access.Providers = operator(o.Token, o.Passwords || len(o.Providers) > 0),
+		o.Providers
+	d.Access.Passwords = o.Passwords
 	who := o.Config.SignIn
 	d.Access.Cfg = service.Config{BootstrapOwners: who.Owners, Creators: who.Creators, TrustEmail: who.TrustEmail}
 	if o.Engine != nil {
@@ -143,6 +149,12 @@ func operator(token string, signin bool) func(http.Header) bool {
 		}
 	}
 	return func(http.Header) bool { return !signin }
+}
+
+// FirstAdmin makes the first account, admin, when there is none. Its password is Options.Token, or admin without one.
+// It tells whether admin still opens it.
+func (s *Server) FirstAdmin(ctx context.Context) (bool, error) {
+	return s.d.Access.FirstAdmin(ctx, s.o.Token)
 }
 
 // guidesOf serves the guides. A folder with a broken menu is no reason not to start.

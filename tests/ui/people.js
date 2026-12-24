@@ -1,7 +1,7 @@
 // Browser test for People and access: people and agents with their tokens, a role on one namespace, teams, roles of
 // one's own, the access log and a second workspace. Drives the real UI and checks every write through the API.
 //
-//   ARGUS_DATABASE_URL=memory:// argus demo --addr 127.0.0.1:8766 &     (a throwaway database: this test edits it)
+//   ARGUS_DATABASE_URL=memory:// argus demo --set sign_in.open=true --addr 127.0.0.1:8766 &     (a throwaway database: this test edits it)
 //   node tests/ui/people.js http://127.0.0.1:8766 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright.
@@ -127,7 +127,7 @@ async function main() {
 
   // ---- invites, the log, workspaces ----
   await open("people/invites")
-  check("without a sign-in provider the invites say what to do", (await page.textContent(".panel.empty")).includes("access token"))
+  check("without a sign-in provider the invites say what to do", (await page.textContent(".panel.empty")).includes("Add people under People"))
   await open("people/log")
   const log = await page.textContent("[data-testid=log]")
   check("the log names who did what", ["George", "Sam Okafor", "Support", "Librarian"].every(w => log.includes(w)), log.slice(0, 400))

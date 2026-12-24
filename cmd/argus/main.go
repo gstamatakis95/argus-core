@@ -32,7 +32,8 @@ commands:
   serve     run every domain, the REST gateway and the workbench on one address
   demo      fill a fresh database with the sample corpus, then serve it
   mcp       serve the agent tools over MCP on standard input and output
-  access    make an access token for the owner: argus access init [name]
+  access    set a password, by default that of admin to admin: argus access password [username password]
+            or make an access token for the owner: argus access init [name]
   migrate   apply every pending Postgres migration and exit
   reap      return expired job leases, end stale uploads and drop old finished jobs
   version   print the version
@@ -67,7 +68,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	case "mcp":
 		return stdio(ctx, args[1:])
 	case "access":
-		return accessInit(ctx, args[1:], out)
+		return accessFor(ctx, args[1:], out)
 	case "migrate":
 		return migrate(ctx, args[1:])
 	case "reap":

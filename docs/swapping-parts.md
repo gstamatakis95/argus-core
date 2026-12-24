@@ -14,7 +14,7 @@ The middle column is also what the tests use. They need no server, and nothing h
 ## Run without a database
 
 ```bash
-ARGUS_DATABASE_URL=memory:// go run ./cmd/argus demo     # http://127.0.0.1:8080
+ARGUS_DATABASE_URL=memory:// go run ./cmd/argus demo     # http://127.0.0.1:8080, admin and admin
 go test ./...                                            # in memory too, unless ARGUS_TEST_DATABASE_URL is set
 ```
 

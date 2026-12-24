@@ -1,6 +1,6 @@
 # The workbench
 
-The workbench is the web UI. Everything on it is live data, and every fix goes through the same rules as the API. `argus demo` starts it with sample data on http://localhost:8080.
+The workbench is the web UI. Everything on it is live data, and every fix goes through the same rules as the API. `argus demo` starts it with sample data on http://localhost:8080. Sign in as `admin` with the password `admin`.
 
 ![The ontology map with a class selected](img/workbench/ontology-map.png)
 

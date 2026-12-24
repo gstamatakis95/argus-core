@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
-# Argus core for one machine: the argus binary with the workbench built in, no auth. It needs a Postgres database
-# (docker-compose.yml starts one).
+# Argus core for one machine: the argus binary with the workbench built in. It needs a Postgres database
+# (docker-compose.yml starts one). Sign in as admin with the password admin.
 #
 #   docker build -t argus-core .
 # Behind a TLS-intercepting proxy, pass its CA as a build secret, no layer keeps it:
