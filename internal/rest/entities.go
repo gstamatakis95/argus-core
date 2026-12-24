@@ -129,11 +129,6 @@ func (w *wb) entities(q entityQuery) (*entityListPage, error) {
 	if err != nil {
 		return nil, err
 	}
-	folded, left := map[string]string{}, map[string]int{}
-	if q.fold {
-		folded = w.folds(nil)
-	}
-	leaveOut := q.q == "" && q.classID == ""
 	tags, classes, text := search.TagSet(q.review), w.c.Schema.Family(q.classID), foldQuery(q.q)
 	found, byReview, byClass := []listedEntity{}, &counter{}, &counter{}
 	for _, e := range w.ents {
@@ -148,11 +143,8 @@ func (w *wb) entities(q entityQuery) (*entityListPage, error) {
 		if inReview {
 			byClass.add(cid)
 		}
-		if id := store.Str(e, "id"); inClass && inReview {
-			if leaveOut && folded[id] != "" {
-				left[folded[id]]++
-				continue
-			}
+		if inClass && inReview {
+			id := store.Str(e, "id")
 			found = append(found, listedEntity{Entity: *w.c.Entity(e), Aliases: aliases(e),
 				Status: store.Str(e, "status"), Review: tag, Locked: store.Bool(e, "locked"),
 				Origin: loose.Text(store.Str(e, "origin")), Facts: nfacts[id], Documents: len(ndocs[id]),
@@ -160,14 +152,12 @@ func (w *wb) entities(q entityQuery) (*entityListPage, error) {
 		}
 	}
 	sortEntities(found, q.sort)
-	out := &entityListPage{Total: len(found), Items: page(found, q.offset, q.limit), Folded: w.foldedClasses(left),
+	out := &entityListPage{Items: found,
 		Facets: entityFacets{Review: byReview.dict(), Class: byClass.facets(w.label)}}
 	if q.fold {
-		w.tellAbout(out.Items, facts)
+		w.foldList(out, facts, q.q == "" && q.classID == "")
 	}
-	if !leaveOut {
-		out.Common = w.common(facts, found, folded)
-	}
+	out.Total, out.Items = len(out.Items), page(out.Items, q.offset, q.limit)
 	return out, nil
 }
 

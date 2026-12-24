@@ -93,8 +93,9 @@ func newRefChat(n int, seed uint64) *refChat {
 		pod := c.thing("pod", fmt.Sprintf("%s-%s-%s", strings.ToLower(service.names[0]), c.podHash(), "x"+c.podTail()))
 		c.threads = append(c.threads, strings.Join([]string{c.line(incident, "affects", service),
 			c.line(incident, "was handled by", team), c.line(incident, "has the trace", c.code("trace id", 32)),
-			c.line(ticket, "reports", incident)}, "\n"), strings.Join([]string{c.line(order, "was delayed by", incident),
-			c.line(pod, "runs", service), c.line(incident, "was fixed by", c.code("commit hash", 40)),
+			c.line(ticket, "reports", incident)}, "\n"), strings.Join([]string{
+			c.line(order, "was delayed by", incident), c.line(pod, "runs", service),
+			c.line(incident, "was fixed by", c.code("commit hash", 40)),
 			c.line(device, "sent", ticket)}, "\n"), strings.Join([]string{c.line(device, "placed", order),
 			c.line(incident, "restarted", pod)}, "\n"))
 	}

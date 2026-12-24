@@ -1,0 +1,77 @@
+{
+ "gates": [
+  {
+   "gate": "Classes that are an id",
+   "hard": true,
+   "key": "id_classes",
+   "passed": true,
+   "threshold": "\u003c= 0",
+   "value": 0
+  },
+  {
+   "gate": "Kinds of things found",
+   "hard": true,
+   "key": "kinds_found",
+   "passed": true,
+   "threshold": "\u003e= 1.0",
+   "value": 1
+  },
+  {
+   "gate": "Entities that stand for one thing only",
+   "hard": true,
+   "key": "not_mixed",
+   "passed": true,
+   "threshold": "\u003e= 1.0",
+   "value": 1
+  },
+  {
+   "gate": "Things that are one entity",
+   "hard": false,
+   "key": "not_split",
+   "passed": true,
+   "threshold": "\u003e= 0.95",
+   "value": 1
+  },
+  {
+   "gate": "Entities of the right class",
+   "hard": false,
+   "key": "typed_right",
+   "passed": true,
+   "threshold": "\u003e= 0.95",
+   "value": 1
+  },
+  {
+   "gate": "Entities that are a code nobody talks about",
+   "hard": false,
+   "key": "idle_entities",
+   "passed": true,
+   "threshold": "\u003c= 0",
+   "value": 0
+  },
+  {
+   "gate": "Questions whether two numbered things are the same",
+   "hard": false,
+   "key": "needless_questions",
+   "passed": true,
+   "threshold": "\u003c= 0",
+   "value": 0
+  }
+ ],
+ "metrics": {
+  "classes": 7,
+  "entities": 310,
+  "id_classes": 0,
+  "idle_entities": 0,
+  "kinds_found": 1,
+  "needless_questions": 0,
+  "not_mixed": 1,
+  "not_split": 1,
+  "things": 310,
+  "typed_right": 1
+ },
+ "summary": {
+  "hard_gates_passed": true,
+  "passed": 7,
+  "total": 7
+ }
+}

@@ -67,6 +67,25 @@ func (w *wb) folds(open map[string]bool) map[string]string {
 	return out
 }
 
+// foldList tells what the numbered things of a list are about and what they share, or leaves out those of a class that
+// has many and counts them.
+func (w *wb) foldList(out *entityListPage, facts []store.Row, leaveOut bool) {
+	folded, left := w.folds(nil), map[string]int{}
+	if leaveOut {
+		out.Items = slices.DeleteFunc(out.Items, func(e listedEntity) bool {
+			cid := folded[e.ID]
+			if cid != "" {
+				left[cid]++
+			}
+			return cid != ""
+		})
+		out.Folded = w.foldedClasses(left)
+	} else {
+		out.Common = w.common(facts, out.Items, folded)
+	}
+	w.tellAbout(out.Items, facts)
+}
+
 // foldedClasses counts the folded entities by class, most first.
 func (w *wb) foldedClasses(count map[string]int) []foldedClass {
 	out := []foldedClass{}

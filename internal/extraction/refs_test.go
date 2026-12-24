@@ -54,7 +54,8 @@ func TestIdleCodesAreValues(t *testing.T) {
 	const trace, device = "4bf92f3577b34da6a3ce929d0e0e4736", "550e8400-e29b-41d4-a716-446655440000"
 	dx := dxOf("d", RawFact{Subject: "#incident-1", SubjectType: "incident", Predicate: "has trace", Object: trace,
 		ObjectType: "trace id"}, RawFact{Subject: device, SubjectType: "device", Predicate: "runs", Object: "Edge"},
-		RawFact{Subject: "#incident-1", SubjectType: "incident", Predicate: "hit", Object: device, ObjectType: "device"})
+		RawFact{Subject: "#incident-1", SubjectType: "incident", Predicate: "hit", Object: device,
+			ObjectType: "device"})
 	tidyRefs([]*DocExtraction{dx}, func(string) bool { return false })
 	if f := dx.Facts[0]; f.HasObject || f.Value != trace {
 		t.Errorf("the trace is still a thing: %+v", f)

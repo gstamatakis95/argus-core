@@ -172,18 +172,7 @@ func (b *graphBuild) add(a store.Row) {
 	if sid, oid = b.home(sid), b.home(oid); sid == oid || b.q.hidden[sid] || b.q.hidden[oid] {
 		return
 	}
-	k := sid + "|" + pid + "|" + oid
-	e := b.edges[k]
-	if e == nil {
-		label := pid
-		if p, ok := b.w.o.Properties[pid]; ok {
-			label = p.Label
-		}
-		e = &graphEdge{m: map[string]any{"id": k, "source": sid, "target": oid, "property_id": pid, "label": label,
-			"confidence": 0.0, "review": "ACCEPTED", "flagged": false, "stance": a["assertion_status"]}}
-		b.edges[k] = e
-		b.order = append(b.order, k)
-	}
+	e := b.edge(sid, pid, oid, a["assertion_status"])
 	e.facts = append(e.facts, store.Str(a, "id"))
 	e.m["confidence"] = max(e.m["confidence"].(float64), round2(conf))
 	e.m["flagged"] = e.m["flagged"].(bool) || flagged
@@ -193,6 +182,23 @@ func (b *graphBuild) add(a store.Row) {
 	if store.Str(a, "assertion_status") == "asserted" {
 		e.m["stance"] = "asserted"
 	}
+}
+
+// edge is the edge between two nodes under a property, made when it is the first fact of its kind.
+func (b *graphBuild) edge(sid, pid, oid string, stance any) *graphEdge {
+	k := sid + "|" + pid + "|" + oid
+	e := b.edges[k]
+	if e == nil {
+		label := pid
+		if p, ok := b.w.o.Properties[pid]; ok {
+			label = p.Label
+		}
+		e = &graphEdge{m: map[string]any{"id": k, "source": sid, "target": oid, "property_id": pid, "label": label,
+			"confidence": 0.0, "review": "ACCEPTED", "flagged": false, "stance": stance}}
+		b.edges[k] = e
+		b.order = append(b.order, k)
+	}
+	return e
 }
 
 // link records the adjacency of every edge, nodes in the order they first appear.

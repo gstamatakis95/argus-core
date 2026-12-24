@@ -19,7 +19,7 @@ type Ref struct {
 	Codes []string
 	// Random is set when a code was made by a machine and does not count up, as the end of checkout-7f9c4-x2k.
 	Random bool
-	// Capitals is set when Word is written in capitals, as in PAY-12. It is a short name more often than a kind of thing.
+	// Capitals is set when Word is written in capitals, as in PAY-12. It is more often a short name than a kind.
 	Capitals bool
 }
 
