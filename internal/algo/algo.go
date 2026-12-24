@@ -159,6 +159,20 @@ func (s *Stage[D, A]) Build(d D, spec Spec, under map[string]any) (A, error) {
 	return e.build(d, under, spec.Params)
 }
 
+// Known is the registered name behind a choice: the standard one for an empty name, and "unknown" for a name that
+// nobody registered. So what it returns is one of a few words, fit for a metric.
+func (s *Stage[D, A]) Known(name string) string {
+	if name == "" {
+		name = s.standard
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if _, ok := s.by[name]; !ok {
+		return "unknown"
+	}
+	return name
+}
+
 // find looks an algorithm up, the standard one for an empty name.
 func (s *Stage[D, A]) find(name string) (entry[D, A], error) {
 	if name == "" {

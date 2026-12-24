@@ -119,13 +119,16 @@ func methodName(method string) string {
 	return "other"
 }
 
+// probes are the routes that machines ask every few seconds. In the log only one that failed is news.
+var probes = map[string]bool{"/healthz": true, "/readyz": true, "/health": true}
+
 // finish reports one answered request.
 func finish(method, route, id string, code int, start time.Time, accessLog bool) {
 	method = methodName(method)
 	tags := map[string]string{"route": route, "method": method, "status_class": strconv.Itoa(code/100) + "xx"}
 	telemetry.Count("argus.http.requests", 1, tags)
 	telemetry.Timed("argus.http.latency", start, tags)
-	if accessLog {
+	if accessLog && (!probes[route] || code >= http.StatusBadRequest) {
 		slog.Info("request", "request_id", id, "method", method, "route", route, "status", code,
 			"duration_ms", float64(time.Since(start).Microseconds())/1000)
 	}

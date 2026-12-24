@@ -123,7 +123,7 @@ Core alone: off unless `ARGUS_TELEMETRY` names a sink. In argus-platform every i
 | `ARGUS_DD_LOGS` | `1` | JSON logs on stdout with trace ids, agentless also posts them to the logs intake. |
 | `ARGUS_DD_PROFILING` | `1` | The continuous profiler (agent mode only). |
 | `ARGUS_DD_GAUGE_INTERVAL_S` | `60` | How often the knowledge base gauges (`argus.kb.*`) are sampled. |
-| `ARGUS_RUM_APPLICATION_ID` | none | With `ARGUS_RUM_CLIENT_TOKEN`: Real User Monitoring and Session Replay in the workbench (typed input masked). Both are public by design, the datadog Terraform stack outputs them. |
+| `ARGUS_RUM_APPLICATION_ID` | none | With `ARGUS_RUM_CLIENT_TOKEN`: Real User Monitoring and Session Replay in the workbench (typed input masked). Both are public by design, the datadog Terraform stack outputs them. The sessions belong to the service `argus-web`. |
 | `ARGUS_RUM_CLIENT_TOKEN` | none | See above. |
 | `ARGUS_RUM_SITE` | `datadoghq.eu` | Datadog site of the browser SDK. |
 | `ARGUS_RUM_REPLAY_RATE` | `100` | Percent of RUM sessions with Session Replay. |

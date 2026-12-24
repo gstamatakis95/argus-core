@@ -26,6 +26,7 @@ import (
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
 // fakes answer, query and grade from what a test sets.
@@ -330,6 +331,9 @@ func TestTarget(t *testing.T) {
 
 // TestBudget covers a run that stops spending: the free checks go on and the rest is not graded.
 func TestBudget(t *testing.T) {
+	mem := &telemetry.Memory{}
+	telemetry.Use(mem)
+	defer telemetry.Use(telemetry.Null{})
 	l := newLab(t)
 	both := func() *pb.Question {
 		return &pb.Question{Text: "q", Checks: &pb.Checks{Answer: "Summit", Facts: []*pb.Fact{{Value: "Summit"}}}}
@@ -338,6 +342,11 @@ func TestBudget(t *testing.T) {
 	run, rs := l.run(&pb.StartRunRequest{DatasetId: id, Grade: true, BudgetUsd: 0.15})
 	if l.f.graded != 2 || run.Totals.Right != 2 || run.Totals.NotGraded != 1 || run.Totals.ByModel != 2 {
 		t.Fatalf("graded %d, %v", l.f.graded, run)
+	}
+	for verdict, want := range map[string]float64{"right": 2, "not_graded": 1} {
+		if n := mem.Total("argus.answertests.questions", map[string]string{"verdict": verdict}); n != want {
+			t.Errorf("counted %v questions %s, want %v", n, verdict, want)
+		}
 	}
 	last := rs[slices.IndexFunc(rs, func(r *pb.Result) bool { return r.Verdict == pb.Verdict_VERDICT_NOT_GRADED })]
 	if last.Checks[0].Verdict != pb.Verdict_VERDICT_RIGHT || !strings.Contains(last.Checks[1].Reason, "budget") {

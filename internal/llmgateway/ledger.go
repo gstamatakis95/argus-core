@@ -381,6 +381,7 @@ func (l *softLedger) Add(ctx context.Context, call *port.Call) error {
 	write, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
 	defer cancel()
 	if err := l.Ledger.Add(write, call); err != nil {
+		telemetry.Count("argus.llm.ledger_errors", 1, map[string]string{"op": "add"})
 		slog.ErrorContext(ctx, "the cost of a model call is missing from the spend ledger", "error", err,
 			"failures", l.failed.Add(1), "step", call.Context.GetStep(), "run", call.Context.GetRunId(),
 			"model", call.Model, "cost_usd", call.Usage.GetCostUsd())
@@ -394,6 +395,7 @@ func (l *softLedger) Release(ctx context.Context, call *port.Call) error {
 	write, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
 	defer cancel()
 	if err := l.Ledger.Release(write, call); err != nil {
+		telemetry.Count("argus.llm.ledger_errors", 1, map[string]string{"op": "release"})
 		slog.WarnContext(ctx, "a failed model call still counts toward the budget for a while", "error", err,
 			"step", call.Context.GetStep(), "run", call.Context.GetRunId())
 	}

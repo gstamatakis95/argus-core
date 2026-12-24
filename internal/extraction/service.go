@@ -217,7 +217,7 @@ func (s *Service) Run(ctx context.Context, sc *commonv1.Scope, kind string, docI
 	rctx, end := telemetry.Span(ctx, "argus.run", kind, map[string]string{"kind": kind, "run_id": id})
 	stats, runErr := s.execute(withCancel(rctx, stillWanted(b, id)), b, kind, docIDs, id, p)
 	end(runErr)
-	report(kind, start, stats, runErr)
+	report(ctx, kind, start, stats, runErr)
 	vals := store.Row{"status": "done", "stats": stats, "finished_at": store.NowOf(ctx)}
 	if runErr != nil {
 		vals = store.Row{"status": "failed", "error": runErr.Error(), "finished_at": store.NowOf(ctx)}

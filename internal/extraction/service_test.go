@@ -48,7 +48,8 @@ func hasOntology(t *testing.T, s *Service) bool {
 // checkRunMetrics expects one discovery that worked and the facts of a population among what was sent.
 func checkRunMetrics(t *testing.T, mem *telemetry.Memory) {
 	t.Helper()
-	if n := mem.Total("argus.runs", map[string]string{"kind": "discovery", "outcome": "done"}); n != 1 {
+	if n := mem.Total("argus.runs", map[string]string{"kind": "discovery", "algorithm": "evidence",
+		"outcome": "done"}); n != 1 {
 		t.Errorf("%v discovery runs were counted, want 1", n)
 	}
 	for _, m := range []string{"argus.run.documents", "argus.run.duration", "argus.discovery.ops"} {

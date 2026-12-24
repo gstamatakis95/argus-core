@@ -276,6 +276,7 @@ func (r *Rules) insertRun(ctx context.Context, id, state string, m Match) error 
 	}
 	_, err := r.st.Insert(ctx, runsTable, row)
 	if err == nil {
+		came(state, 1)
 		return nil
 	}
 	if there, again := r.st.Get(ctx, runsTable, id); again == nil && there != nil {
@@ -354,6 +355,9 @@ func (r *Rules) moved(ctx context.Context, run Run, vals store.Row) (bool, error
 	vals["updated_at"] = store.Now()
 	n, err := r.st.Update(ctx, runsTable, expr.And(expr.Eq("id", run.ID), expr.Eq("turn", run.turn),
 		expr.Eq("state", run.State)), "", vals)
+	if err == nil {
+		came(store.Str(vals, "state"), n)
+	}
 	return n > 0, err
 }
 
@@ -365,7 +369,10 @@ const released = 2
 func (r *Rules) release(ctx context.Context, rule string, drop bool) error {
 	where := expr.And(expr.Eq("rule_id", rule), expr.Eq("state", RunHeld))
 	if drop {
-		_, err := r.st.Update(ctx, runsTable, where, "", store.Row{"state": RunStopped, "updated_at": store.Now()})
+		n, err := r.st.Update(ctx, runsTable, where, "", store.Row{"state": RunStopped, "updated_at": store.Now()})
+		if err == nil {
+			came(RunStopped, n)
+		}
 		return err
 	}
 	rows, err := r.st.Rows(ctx, runsTable, store.Query{Where: where, Order: []expr.Order{expr.Asc("created_at")}})
