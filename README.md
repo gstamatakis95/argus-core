@@ -14,7 +14,7 @@ Agents read your sources, work out the ontology (the kinds of things, their prop
 - **A workbench for people.** Browse, search, edit, merge and review. The review queue learns from every verdict.
 - **Answers in plain words.** The Ask screen answers questions using only facts on record, and quotes the source sentence for each one.
 - **Standards and exports.** Align the ontology to schema.org and FIBO, then export OWL, SHACL, LinkML, JSON Schema or JSON-LD.
-- **Open to your agents.** Whatever a person can do, an agent can do over MCP, [as far as its role allows](docs/agents.md). In Claude Code one line connects it: `/plugin install argus --marketplace gstamatakis95/argus-core`.
+- **Open to your agents.** Whatever a person can do, an agent can do over MCP, [as far as its role allows](docs/agents.md). The screen **Connect an agent** gives you the one thing to paste into Claude Code, Cursor or Codex.
 
 <table>
 <tr>
@@ -61,10 +61,10 @@ To extract with Claude, set `ARGUS_BACKEND=llm` and `ANTHROPIC_API_KEY`. Amazon 
 
 ## How good is it
 
-On our own test sets every hard quality gate passes. On public benchmarks Argus is ahead of the best comparable published result on three of six comparisons and behind on three. No real customer data has been measured yet. See [quality](docs/quality.md).
+On our own test sets every hard quality gate passes. On public benchmarks Argus is ahead of the best comparable published result on two of six comparisons and behind on four. No real customer data has been measured yet. See [quality](docs/quality.md).
 
 <picture><source media="(max-width: 1199px)" srcset="docs/diagrams/published-phone.svg">
-<img src="docs/diagrams/published.svg" alt="Argus is ahead on three of six comparisons and behind on three."></picture>
+<img src="docs/diagrams/published.svg" alt="Argus is ahead on two of six comparisons and behind on four."></picture>
 
 ## Use it as a library
 

@@ -1,0 +1,110 @@
+{
+ "backend": "heuristic-v1",
+ "benchmark": "locomo",
+ "code": "3592addab52b",
+ "failures": [],
+ "headline": {
+  "first_10": {
+   "all_found": 0.8652,
+   "tokens": 7954,
+   "turns_found": 0.9171
+  },
+  "first_20": {
+   "all_found": 0.9421,
+   "tokens": 15461,
+   "turns_found": 0.974
+  },
+  "first_5": {
+   "all_found": 0.7858,
+   "tokens": 4027,
+   "turns_found": 0.8438
+  },
+  "questions": 1536
+ },
+ "license": "CC BY-NC 4.0: research use only",
+ "scores": {
+  "one_session": {
+   "first_10": {
+    "all_found": 0.9786,
+    "tokens": 7961,
+    "turns_found": 0.9792
+   },
+   "first_20": {
+    "all_found": 0.9964,
+    "tokens": 15461,
+    "turns_found": 0.9964
+   },
+   "first_5": {
+    "all_found": 0.9572,
+    "tokens": 4027,
+    "turns_found": 0.9578
+   },
+   "questions": 841
+  },
+  "outside_knowledge": {
+   "first_10": {
+    "all_found": 0.6304,
+    "tokens": 7918,
+    "turns_found": 0.7452
+   },
+   "first_20": {
+    "all_found": 0.8152,
+    "tokens": 15595,
+    "turns_found": 0.8967
+   },
+   "first_5": {
+    "all_found": 0.4891,
+    "tokens": 3988,
+    "turns_found": 0.593
+   },
+   "questions": 92
+  },
+  "several_sessions": {
+   "first_10": {
+    "all_found": 0.5284,
+    "tokens": 8077,
+    "turns_found": 0.7548
+   },
+   "first_20": {
+    "all_found": 0.7695,
+    "tokens": 15648,
+    "turns_found": 0.9125
+   },
+   "first_5": {
+    "all_found": 0.3085,
+    "tokens": 4079,
+    "turns_found": 0.5659
+   },
+   "questions": 282
+  },
+  "time": {
+   "first_10": {
+    "all_found": 0.9315,
+    "tokens": 7839,
+    "turns_found": 0.9463
+   },
+   "first_20": {
+    "all_found": 0.9875,
+    "tokens": 15257,
+    "turns_found": 0.9914
+   },
+   "first_5": {
+    "all_found": 0.8411,
+    "tokens": 3989,
+    "turns_found": 0.8614
+   },
+   "questions": 321
+  }
+ },
+ "seconds": 7.1,
+ "seed": 13,
+ "setting": "passages",
+ "split": "test",
+ "usage": {
+  "cache_hits": 0,
+  "calls": 0,
+  "cost_usd": 0,
+  "input_tokens": 0,
+  "output_tokens": 0
+ }
+}

@@ -13,6 +13,8 @@ import (
 	"runtime/debug"
 	"strings"
 	"syscall"
+
+	"github.com/gstamatakis95/argus-core/benchmarks/replay"
 )
 
 // usage is printed for -h and for a command line that makes no sense.
@@ -41,6 +43,7 @@ type options struct {
 	quick, model, save, all   bool
 	ablations, verbose        bool
 	algos                     []string
+	pace                      replay.Pace
 }
 
 // rulesReader is how the committed files name the reader that asks no model.
@@ -74,6 +77,9 @@ func (o *options) flags(w io.Writer) *flag.FlagSet {
 		"the inner loop: the fast suites, and only the extraction scores of saas and insurance")
 	fs.BoolVar(&o.model, "model", false, "read with the configured model instead of the rules (costs money)")
 	fs.Float64Var(&o.budget, "budget", 1, "dollars a --model run may spend, answers kept on disk are free")
+	o.pace = replay.Pace{}
+	fs.Func("rpm", "most requests a minute to one model, model=20, for a provider that limits them (repeatable)",
+		o.pace.Set)
 	fs.Func("algo", "score other algorithms or parameters, such as resolution=weighted:merge_name=0.95.\n"+
 		"Once compares with the standard ones. Several times compares with the first, and \"standard\" names\n"+
 		"the standard ones", func(s string) error {

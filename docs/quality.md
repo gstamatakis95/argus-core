@@ -40,7 +40,7 @@ A **hard** gate must hold in every run. The others are floors and goals. The num
 ## On public benchmarks
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/published-phone.svg">
-<img src="diagrams/published.svg" alt="Argus is ahead on three of six comparisons and behind on three."></picture>
+<img src="diagrams/published.svg" alt="Argus is ahead on two of six comparisons and behind on four."></picture>
 
 - **Few mistakes, some gaps.** Argus writes down only what it can quote, so it is right more often than it is complete.
 - **Best on conversations**, which is what it was made for.
@@ -53,12 +53,12 @@ A **hard** gate must hold in every run. The others are floors and goals. The num
 | DialogRE | The same with nothing given | 0.53 | none found |
 | Re-DocRED | Links across a document, entities given | 0.27 | 0.19 |
 | Re-DocRED | The same with nothing given | 0.22 | none found |
-| Text2KGBench | Facts for a given ontology | 0.42 | 0.30 |
+| Text2KGBench | Facts for a given ontology | 0.42 | 0.63 |
 | MatOnto (LLMs4OL 2025) | A hierarchy of materials science terms | 0.59 | 0.66 |
 | Schema-Guided Dialogue | Which fields a service needs | 0.68 | 0.85 |
 | Schema-Guided Dialogue | The values of those fields | 0.81 | 0.49 |
 
-"Best comparable" is the best published system that, like Argus, was not trained on that benchmark.
+"Best comparable" is the best published system that, like Argus, was not trained on that benchmark. On Text2KGBench that is [NEF](https://arxiv.org/abs/2612.04731) with GPT-4o. It puts six solved examples from the benchmark's training part in every prompt, and Argus was given none.
 
 Read them with care. Each ran once, on 16 December 2026, some on a fixed random sample of the test set. The settings were tuned on separate data and frozen first. The models may have seen public data in their training. A test can also be too strict: of 20 Re-DocRED facts that counted as wrong, 19 are in the text and were only missing from the benchmark's own answers.
 

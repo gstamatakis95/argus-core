@@ -400,6 +400,7 @@
   },
   "runs": {
    "discovery": {
+    "algorithm": "evidence",
     "applied": 38,
     "backend": "heuristic-v1",
     "changeset_id": "cha_a27c930a4f92b8ac",
@@ -697,7 +698,7 @@
     "hallucination_split": {},
     "n_cited_spans": 229,
     "n_facts": 222,
-    "note": "exact on synthetic gold (span entailment is known) for facts whose property aligns to gold; facts of unaligned properties are counted in T1 and T2 precision, not here, production uses an NLI or LLM judge",
+    "note": "exact on synthetic gold (span entailment is known) for facts whose property aligns to gold, facts of unaligned properties are counted in T1 and T2 precision, not here, production uses an NLI or LLM judge",
     "provenance_precision": 1,
     "unjudged_facts_unaligned_property": 0
    },
@@ -1716,7 +1717,7 @@
     "hallucination_split": {},
     "n_cited_spans": 228,
     "n_facts": 221,
-    "note": "exact on synthetic gold (span entailment is known) for facts whose property aligns to gold; facts of unaligned properties are counted in T1 and T2 precision, not here, production uses an NLI or LLM judge",
+    "note": "exact on synthetic gold (span entailment is known) for facts whose property aligns to gold, facts of unaligned properties are counted in T1 and T2 precision, not here, production uses an NLI or LLM judge",
     "provenance_precision": 1,
     "unjudged_facts_unaligned_property": 0
    },
@@ -3035,7 +3036,7 @@
   "gates_passed": 21,
   "gates_total": 21,
   "hard_gates_passed": true,
-  "seconds": 25.1,
+  "seconds": 7.5,
   "usage": {
    "cache_hits": 0,
    "calls": 253,

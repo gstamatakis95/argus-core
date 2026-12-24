@@ -304,3 +304,36 @@ func TestJudgeEntailment(t *testing.T) {
 		t.Errorf("no answer: %v %q %v", ok, why, err)
 	}
 }
+
+// wordyGen cuts off every answer that may have fewer tokens than it needs.
+type wordyGen struct {
+	fakeGen
+	needs int32
+}
+
+// Generate answers as fakeGen does, cut off when there is too little room.
+func (g *wordyGen) Generate(ctx context.Context, req *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+	out, err := g.fakeGen.Generate(ctx, req)
+	if req.GetMaxTokens() < g.needs {
+		out.StopReason = "max_tokens"
+	}
+	return out, err
+}
+
+// TestCutOffAnswerGetsMoreRoom asks once more with four times the room, and gives up when that is not enough.
+func TestCutOffAnswerGetsMoreRoom(t *testing.T) {
+	for needs, failures := range map[int32]int{20000: 0, 100000: 1} {
+		g := &wordyGen{fakeGen: fakeGen{answers: modelAnswers()}, needs: needs}
+		b := newModel(g, defaultModelConfig())
+		ex, err := b.Extract(context.Background(), modelChunk(modelText), &SchemaView{}, map[string]any{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(g.calls) < 2 || g.calls[1].GetMaxTokens() != 64000 || len(b.Failures()) != failures {
+			t.Errorf("needs %d: %d calls, failures %v", needs, len(g.calls), b.Failures())
+		}
+		if failures == 0 && len(ex.Facts) != 1 {
+			t.Errorf("facts %+v", ex.Facts)
+		}
+	}
+}

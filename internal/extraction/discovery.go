@@ -24,6 +24,7 @@ type Params struct {
 	MinInstances    int     `json:"min_instances"`
 	MinDocs         int     `json:"min_docs"`
 	MinPairs        int     `json:"min_pairs"`
+	LinkPairs       int     `json:"link_pairs"`
 	SynContainment  float64 `json:"syn_containment"`
 	CoverShare      float64 `json:"cover_share"`
 	PairOverlap     float64 `json:"pair_overlap"`
@@ -36,7 +37,8 @@ type Params struct {
 
 // DefaultParams are discovery's defaults.
 func DefaultParams() Params {
-	return Params{MinInstances: 2, MinDocs: 2, MinPairs: 3, SynContainment: 0.8, CoverShare: 0.8, PairOverlap: 0.5,
+	return Params{MinInstances: 2, MinDocs: 2, MinPairs: 3, LinkPairs: 2, SynContainment: 0.8,
+		CoverShare: 0.8, PairOverlap: 0.5,
 		FunctionalShare: 0.95, MaxPasses: 3, EmbedNeighbours: 0.7, AutoApply: true}
 }
 
