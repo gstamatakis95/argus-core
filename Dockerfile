@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
-# Argus core for one machine: the argus binary with the workbench built in. It needs a Postgres database
-# (docker-compose.yml starts one). Sign in as admin with the password admin.
+# Argus core for one machine: the argus binary with the workbench built in. It needs Postgres and OpenSearch
+# (docker-compose.yml starts both). Sign in as admin with the password admin.
 #
 #   docker build -t argus-core .
 # Behind a TLS-intercepting proxy, pass its CA as a build secret, no layer keeps it:
@@ -19,6 +19,7 @@ RUN --mount=type=secret,id=ca,required=false --mount=type=cache,target=/go/pkg/m
     if [ -s /run/secrets/ca ]; then export SSL_CERT_FILE=/run/secrets/ca GIT_SSL_CAINFO=/run/secrets/ca; fi; \
     go mod download
 COPY cmd cmd
+COPY contracts contracts
 COPY docs docs
 COPY gen gen
 COPY internal internal
