@@ -7,7 +7,7 @@ Argus reaches everything outside itself through an interface. You can change the
 
 This page is about the parts around Argus. For the steps that find and maintain facts, see [swapping an algorithm](algorithms.md).
 
-Core itself comes with Postgres, OpenSearch, the models and the whole middle column. S3, the access service and Datadog are adapters in argus-platform.
+Core itself comes with Postgres, OpenSearch, the models and the whole middle column. S3, the access service and everything about Datadog are adapters in argus-platform.
 
 The middle column is also what the tests use. They need no server, and nothing has to be mocked by hand.
 
@@ -35,7 +35,8 @@ Everything is gone when the process ends.
 | Who somebody is | `identity.Provider`, or a [plug-in in any language](identity-providers.md) | `ports/identity/identitytest` | `server.Options.Providers`, `sign_in.plugins` |
 | Who decides about [rights](people-and-access.md) | `access.Engine` in `ports/access` | `ports/access/accesstest` | `server.Options.Engine` |
 | A copy of the rights somewhere else, such as a policy service | `access.Follower` in `ports/access` | | `server.Options.Follower` |
-| Telemetry | `telemetry.Sink` | | `telemetry` |
+| [Telemetry](telemetry.md) | `telemetry.Sink` | | `telemetry.Register`, then `telemetry` |
+| The head of the workbench page, for a script of your own | HTML | | `server.Options.Head` |
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/same-tests-phone.svg">
 <img src="diagrams/same-tests.svg" alt="The version in memory, the one on a server and yours all have to pass the same tests"></picture>

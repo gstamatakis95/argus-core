@@ -63,6 +63,9 @@ type Options struct {
 	Blobs blob.Store
 	// Static is the workbench (the copy built into the binary).
 	Static fs.FS
+	// Head is HTML that the host adds to the head of the workbench page, such as the script of its own monitoring. It
+	// goes in as it is (nothing).
+	Head string
 	// Guides are the docs folders shown at /docs, each with its menu in site.json (none: /docs leads to GitHub). The
 	// first is core's own, docs.Files.
 	Guides []Guides
@@ -135,7 +138,7 @@ func Of(d *core.Domains, o Options) *Server {
 	}
 	gate := &guard.Guard{Access: d.Access}
 	api := rest.New(d, rest.Options{Static: o.Static, Version: o.Version, Guard: gate, Guides: guidesOf(o.Guides),
-		RUM: o.Config.RUM})
+		Head: o.Head})
 	d.Views = api.Tools()
 	return &Server{d: d, o: o, api: api, who: gate}
 }
@@ -194,6 +197,7 @@ func (s *Server) Handler() http.Handler {
 	if s.o.Wrap != nil {
 		h = s.o.Wrap(h)
 	}
+	h = traced(h)
 	ops.Serve = h
 	return observe(operations.Arriving(h), s.o.AccessLog)
 }

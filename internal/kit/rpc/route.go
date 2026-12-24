@@ -7,8 +7,11 @@ import "context"
 // routeKey is the context key of the route slot.
 type routeKey struct{}
 
-// WithRoute returns a context with a slot for the matched route, and the slot.
+// WithRoute returns a context with a slot for the matched route, and the slot. A context that has one keeps it.
 func WithRoute(ctx context.Context) (context.Context, *string) {
+	if slot, ok := ctx.Value(routeKey{}).(*string); ok {
+		return ctx, slot
+	}
 	slot := new(string)
 	return context.WithValue(ctx, routeKey{}, slot), slot
 }

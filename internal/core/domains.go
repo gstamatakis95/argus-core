@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
@@ -49,6 +50,7 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/rerank"
 	"github.com/gstamatakis95/argus-core/ports/search/opensearch"
 	"github.com/gstamatakis95/argus-core/ports/secrets"
+	"github.com/gstamatakis95/argus-core/prompts"
 )
 
 // Options are the choices of one process.
@@ -187,8 +189,16 @@ func (d *Domains) openSettings(ctx context.Context, o Options) error {
 	return nil
 }
 
-// openLLM builds the LLM Gateway over its ledger and lets the settings ask it whether a model is set up.
+// openLLM builds the LLM Gateway over its ledger, takes the operator's prompts, and lets the settings ask whether a
+// model is set up.
 func (d *Domains) openLLM(ctx context.Context, o Options) error {
+	own, err := prompts.UseFolder(o.Config.Prompts)
+	if err != nil {
+		return err
+	}
+	if len(own) > 0 {
+		slog.Info("prompts of your own are used", "folder", o.Config.Prompts, "prompts", own)
+	}
 	d.LLM = o.LLM
 	if d.LLM == nil {
 		x, err := d.open(ctx, o.URL, llmgateway.Schema)

@@ -16,6 +16,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/core"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
 	"github.com/gstamatakis95/argus-core/server"
 )
 
@@ -77,6 +78,7 @@ func runServer(ctx context.Context, d *core.Domains, s *setup) error {
 	if err := welcome(ctx, srv, o, s.Addr); err != nil {
 		return err
 	}
+	telemetry.AddGaugeSource(func() { count(ctx, srv) })
 	return beside(ctx, drain, func(ctx context.Context) error {
 		if err := srv.Serve(ctx, s.Addr); !errors.Is(err, http.ErrServerClosed) {
 			return err
@@ -88,6 +90,16 @@ func runServer(ctx context.Context, d *core.Domains, s *setup) error {
 		}
 		return nil
 	})
+}
+
+// count reports what the knowledge base holds while the program runs.
+func count(ctx context.Context, srv *server.Server) {
+	if ctx.Err() != nil {
+		return
+	}
+	if err := srv.Gauges(ctx); err != nil && ctx.Err() == nil {
+		slog.Error("could not count the knowledge base", "err", err)
+	}
 }
 
 // welcome says in the log where Argus is and how to get in, and warns when that is too easy for an address that other

@@ -84,7 +84,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <rect class="box store" x="180" y="604" width="236" height="54" rx="8"/>
 <text class="strong" x="194" y="636">Datadog</text>
 <rect class="box agent" x="430" y="604" width="236" height="54" rx="8"/>
-<text class="strong" x="444" y="636">none</text>
+<text class="strong" x="444" y="636">none, or OpenTelemetry</text>
 <rect class="box quiet" x="680" y="604" width="250" height="54" rx="8"/>
 <text class="strong" x="694" y="636">telemetry.Sink</text>
 <text class="body" x="30" y="702">Argus never knows which one it got. The database and the queue are chosen by one address:</text>

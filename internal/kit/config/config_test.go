@@ -34,8 +34,10 @@ func TestLoad(t *testing.T) {
 	clear(t)
 	t.Setenv(databaseURL, "memory://")
 	t.Setenv("ROUTER_KEY", " secret ")
+	t.Setenv("OTLP_KEY", "sent along")
 	name := write(t, `
 telemetry: log
+otlp: {headers_env: {x-key: OTLP_KEY}}
 settings:
   search: {reranker: none, limit: 5}
   algorithms:
@@ -63,6 +65,9 @@ models:
 		st.GetLlm().GetModels().GetSteps()["extract"].GetModel() != "small" {
 		t.Errorf("read %v", st)
 	}
+	if c.OTLP.Headers["x-key"] != "sent along" {
+		t.Errorf("read the headers %v", c.OTLP.Headers)
+	}
 	m := c.Models
 	if m.BudgetUSD != 3 || m.Prices["some.model-1.5"] != [2]float64{1, 2} || len(m.Providers) != 1 ||
 		m.Providers[0].Key != "secret" || len(m.Limits) != 1 || m.Limits[0].RequestsPerMinute != 20 {
@@ -82,6 +87,7 @@ func TestRefused(t *testing.T) {
 		"models: {providers: [{kind: anthropic, name: x}]}":             "name of its own",
 		"models: {providers: [{kind: openai}, {kind: openai}]}":         "two are called",
 		"models: {providers: [{kind: openai, key_env: ARGUS_NOT_SET}]}": "ARGUS_NOT_SET",
+		"otlp: {headers_env: {x-key: ARGUS_NOT_SET}}":                   "ARGUS_NOT_SET",
 	} {
 		if _, _, err := Load(write(t, text), nil); err == nil || !strings.Contains(err.Error(), says) {
 			t.Errorf("%s: %v, want %q", text, err, says)

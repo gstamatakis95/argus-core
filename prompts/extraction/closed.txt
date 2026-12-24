@@ -1,0 +1,2 @@
+- Schema mode: CLOSED. Use only the classes and properties below, with their exact labels. A statement that fits
+  none of them is left out.

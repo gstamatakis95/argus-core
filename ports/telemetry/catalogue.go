@@ -1,5 +1,5 @@
-// The closed catalogue of metrics. A new metric needs an entry here, then a widget or a monitor in argus-platform's
-// Datadog Terraform that reads it. Tags are a closed, low-cardinality set: no query text, title, user, e-mail or
+// The closed catalogue of metrics. A new metric needs an entry here, and a host that keeps dashboards
+// adds it to one. Tags are a closed, low-cardinality set: no query text, title, user, e-mail or
 // address ever becomes a tag.
 
 package telemetry

@@ -116,7 +116,7 @@ var seams = [][4]string{
 	{"Files", "S3", "a folder", "blob.Store"},
 	{"LLM Gateway", "Claude, Bedrock, OpenAI", "rules, no model", "llmgateway.Provider"},
 	{"Who may call", "the access service", "everyone", "access.Authorizer"},
-	{"Telemetry", "Datadog", "none", "telemetry.Sink"},
+	{"Telemetry", "Datadog", "none, or OpenTelemetry", "telemetry.Sink"},
 }
 
 // swapping lists what sits behind an interface and what can be plugged into it.
@@ -200,7 +200,7 @@ var adapters = [][2]string{
 	{"Search", "memory, or OpenSearch"},
 	{"Files", "a folder, or S3"},
 	{"Models", "rules, or any provider"},
-	{"Telemetry", "none, or Datadog"},
+	{"Telemetry", "none, or OpenTelemetry"},
 }
 
 // embedding shows core as a library inside a service.

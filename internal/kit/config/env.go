@@ -70,6 +70,12 @@ func (c *Config) Complete() (Secrets, error) {
 	if c.Rerank.Key, err = credential(c.Rerank.KeyEnv, "rerank"); err != nil {
 		return Secrets{}, err
 	}
+	c.OTLP.Headers = map[string]string{}
+	for name, variable := range c.OTLP.HeadersEnv {
+		if c.OTLP.Headers[name], err = credential(variable, "otlp: "+name); err != nil {
+			return Secrets{}, err
+		}
+	}
 	c.SecretsKey = env(secretsKey)
 	return Secrets{DatabaseURL: env(databaseURL), APIToken: env(apiToken)}, nil
 }
