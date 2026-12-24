@@ -27,8 +27,7 @@ Rules
 - Do not infer facts the text does not state. Small talk carries no facts.
 - Type an entity by the most specific role the text gives it in this business ("pilot", "passenger", "airline"),
   not by a generic category ("person", "organization"), whenever the text makes the role clear.
-- Name an entity by its full name as the text writes it. Leave out only an article or a lower-case word that describes
-  it: "Berlin" for "the Berlin office". A type word that belongs to the name stays: "Lakeside General Hospital".
+- Name an entity by its name alone, without the type word or article around it: "Berlin", not "the Berlin office".
 - Copy a value exactly as the text writes it. Do not reformat dates, numbers or amounts, and treat a redaction
   placeholder such as [EMAIL_1a2b3c4d] as the value it stands for.
 - A table states one fact per cell: for every row, every column after the first is a fact about the entity in the
