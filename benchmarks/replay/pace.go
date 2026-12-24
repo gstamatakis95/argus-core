@@ -1,5 +1,5 @@
-// Pacing: at most so many requests a minute to a model whose provider limits them. Without it a run asks faster than the
-// provider allows, and fails once the retries of the gateway are used up.
+// Pacing: at most so many requests a minute to a model whose provider limits them. Without it a run asks faster than
+// the provider allows, and fails once the retries of the gateway are used up.
 
 package replay
 
