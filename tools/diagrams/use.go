@@ -170,7 +170,7 @@ func standardsPhone(p *phone) {
 // doors are the ways into Argus: who comes, through what, and what for.
 var doors = [][3]string{
 	{"A person", "The workbench", "look, ask, correct"},
-	{"Your agent", "MCP", "ask, and suggest facts"},
+	{"Your agent", "MCP", "ask, suggest, change what its role allows"},
 	{"Your program", "REST and gRPC", "add files, read facts, follow changes"},
 	{"An exact question", "SPARQL", "at any day, now or in the past"},
 	{"Another system", "Exports", "OWL, SHACL, JSON Schema, LinkML"},

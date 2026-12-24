@@ -64,4 +64,4 @@ Pick another with `ARGUS_RERANKER`, or with `search.reranker` in the settings of
 ## Other ways in
 
 - **SPARQL** for exact questions over the graph, at any day.
-- **MCP** so that your own agents can ask. They can also [suggest a fact or report a wrong answer](review.md#facts-your-agents-suggest). See [usage](usage.md).
+- **MCP** so that your own agents can ask. They can also [suggest a fact or report a wrong answer](review.md#facts-your-agents-suggest), and do [everything else a person can](agents.md).
