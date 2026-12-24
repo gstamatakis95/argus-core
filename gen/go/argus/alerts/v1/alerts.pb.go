@@ -33,7 +33,7 @@ type WatchDef struct {
 	MemberId   string                 `protobuf:"bytes,2,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
 	TargetKind string                 `protobuf:"bytes,3,opt,name=target_kind,json=targetKind,proto3" json:"target_kind,omitempty"` // entity, class, property, fact
 	TargetId   string                 `protobuf:"bytes,4,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
-	Kinds      []string               `protobuf:"bytes,5,rep,name=kinds,proto3" json:"kinds,omitempty"`           // contradiction, expiry, change; empty is every kind
+	Kinds      []string               `protobuf:"bytes,5,rep,name=kinds,proto3" json:"kinds,omitempty"`           // contradiction, expiry, change, empty is every kind
 	Scope      string                 `protobuf:"bytes,6,opt,name=scope,proto3" json:"scope,omitempty"`           // all, key, custom
 	Properties []string               `protobuf:"bytes,7,rep,name=properties,proto3" json:"properties,omitempty"` // custom scope: property ids
 	CreatedAt  *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`

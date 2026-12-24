@@ -398,7 +398,7 @@ func (h *Harness) Stability(g *Gold, cfg Config) (M, error) {
 	}
 	if k > 1 && len(readings) == k*len(same) && len(same) > 1 {
 		out["resampled"] = ResampleStability(readings, k, cfg.StabilityResamples, cfg.Seed)
-		method += fmt.Sprintf("; resampled: mean over pairs of disjoint %d-subsets of the %d readings (the gate value)",
+		method += fmt.Sprintf(", resampled: mean over pairs of disjoint %d-subsets of the %d readings (the gate value)",
 			k, len(readings))
 	}
 	out["method"] = method

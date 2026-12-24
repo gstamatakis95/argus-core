@@ -226,7 +226,7 @@ func (a *Aligner) decideTerm(ctx context.Context, dc *decideCtx, reg *Registry) 
 		return nil, &ValueError{Msg: loose.Quote(d.Term) + " is not a term of " + d.Vocab}
 	}
 	if t.Kind != dc.kind {
-		return nil, &ValueError{Msg: t.ID + " is a " + t.Kind + "; " + dc.label + " is a " + dc.kind}
+		return nil, &ValueError{Msg: t.ID + " is a " + t.Kind + ", " + dc.label + " is a " + dc.kind}
 	}
 	row, ok := dc.rows[d.Term]
 	switch d.Action {

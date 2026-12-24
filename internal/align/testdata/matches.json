@@ -944,7 +944,7 @@
 },
 "why": [
 "same name",
-"its domain fits the match of contact; its range fits a string value"
+"its domain fits the match of contact, its range fits a string value"
 ],
 "raw": 0.554
 }
@@ -968,7 +968,7 @@
 },
 "why": [
 "same name as the alias “work for”",
-"its domain fits the match of contact; its range fits the match of account"
+"its domain fits the match of contact, its range fits the match of account"
 ],
 "raw": 0.51928
 },
@@ -1247,7 +1247,7 @@
 },
 "why": [
 "same name",
-"its domain fits the match of contact; its range fits a enum value"
+"its domain fits the match of contact, its range fits a enum value"
 ],
 "raw": 0.554
 },
@@ -1448,7 +1448,7 @@
 },
 "why": [
 "same name",
-"its domain fits the match of ticket; its range fits the match of support agent"
+"its domain fits the match of ticket, its range fits the match of support agent"
 ],
 "raw": 0.554
 }

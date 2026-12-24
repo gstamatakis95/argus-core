@@ -10,8 +10,8 @@ option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1;
 // Scope is the tenant and namespace every row, version and message carries. Servers take it from the
 // authenticated caller when one is present and refuse a request whose scope differs from it.
 message Scope {
-  string tenant = 1;     // 1-63 of a-z 0-9 _ - ; "default" on a laptop
-  string namespace = 2;  // one knowledge graph of the tenant; "default" unless more are made
+  string tenant = 1;     // 1-63 of a-z 0-9 _ and -, "default" on a laptop
+  string namespace = 2;  // one knowledge graph of the tenant, "default" unless more are made
 }
 
 // TimePoint picks a point on both time axes. Unset fields mean "now".
@@ -61,7 +61,7 @@ message Span {
 message Provenance {
   Author author = 1;
   repeated Span evidence = 2;
-  double confidence = 3;  // calibrated probability in [0, 1]; 0 means not given
+  double confidence = 3;  // calibrated probability in [0, 1], 0 means not given
   string run_id = 4;
 }
 

@@ -74,7 +74,7 @@ func (l client) line(id string) string {
 		out = append(out, fmt.Sprintf("%v [%s,%s) %s", r["value"], store.Str(r, "valid_from"), store.Str(r, "valid_to"),
 			store.Str(r, "status")))
 	}
-	return strings.Join(out, "; ")
+	return strings.Join(out, "\n")
 }
 
 // TestFactsTakeTheirPlace adds values of a one-valued property before, after and at the start of others.
@@ -83,12 +83,12 @@ func TestFactsTakeTheirPlace(t *testing.T) {
 	l.state(201, id, "10", "2024-01-01", "")
 	l.state(201, id, "30", "2026-01-01", "")
 	l.state(201, id, "20", "2025-01-01", "")
-	want := "10 [2024-01-01,2025-01-01) superseded; 20 [2025-01-01,2026-01-01) superseded; 30 [2026-01-01,) committed"
+	want := "10 [2024-01-01,2025-01-01) superseded\n20 [2025-01-01,2026-01-01) superseded\n30 [2026-01-01,) committed"
 	l.want(l.line(id) == want, "got  %s\nwant %s", l.line(id), want)
 	other := l.entity("Borealis Ltd")
 	l.state(201, other, "10", "2026-01-01", "")
 	l.state(201, other, "20", "2026-01-01T00:00:00Z", "")
-	want = "10 [2026-01-01,2026-01-01) superseded; 20 [2026-01-01,) committed"
+	want = "10 [2026-01-01,2026-01-01) superseded\n20 [2026-01-01,) committed"
 	l.want(l.line(other) == want, "got  %s\nwant %s", l.line(other), want)
 	l.state(400, other, "9", "2024-03-01", "2024-03-01T00:00:00+00:00")
 	l.state(400, other, "9", "2024-03-02", "2024-03-01")
@@ -107,7 +107,7 @@ func TestFactsAddedAtOnce(t *testing.T) {
 	}
 	all.Wait()
 	line := l.line(id)
-	l.want(strings.Count(line, "committed") == 1 && strings.Count(line, ";") == 5, "timeline %s", line)
+	l.want(strings.Count(line, "committed") == 1 && strings.Count(line, "\n") == 5, "timeline %s", line)
 }
 
 // TestRenameChecksItsDayFirst renames with a day that is none, and one to come. Nothing may be left behind.
