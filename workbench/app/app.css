@@ -314,7 +314,11 @@ table.list td.r, table.list th.r { text-align: right; }
 /* ---- before somebody is in: signing in, choosing a workspace ---- */
 .gate { min-height: 100vh; padding: max(2rem, 14vh) 1.25rem 2rem; display: grid; align-content: start; justify-content: center; grid-template-columns: minmax(0, 34rem); gap: 1.5rem; }
 .gate .brand { justify-content: center; color: var(--ink); height: auto; }
-.gate .panel.empty { padding: 2rem 1.5rem; } .gate .panel.empty .row { justify-content: center; }
+.door { width: min(100%, 24rem); margin: 0 auto; padding: 1.75rem 1.75rem 1.5rem; }
+.door h1 { margin: 0 0 1.25rem; }
+.enter { display: grid; gap: .875rem; } .enter label { display: grid; gap: .25rem; color: var(--ink-2); font-size: var(--t-md); }
+.enter .field { width: 100%; } .enter .btn { justify-content: center; } .enter p { margin: 0; }
+.door summary { cursor: pointer; color: var(--ink-2); font-size: var(--t-md); } .door details .enter { margin-top: .75rem; }
 .gate .editor { margin-top: 1rem; }
 
 /* ---- history ---- */
@@ -381,6 +385,7 @@ table.list td.decide { white-space: nowrap; }
 .ident select { width: 100%; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); color: #fff; border-radius: var(--r); padding: .25rem .375rem; font-weight: 600; }
 .ident select option { color: #13262c; }
 .ident b { color: #fff; display: block; } .ident small { display: block; color: var(--rail-dim); }
+.ident .ways { grid-column: 1 / -1; display: flex; gap: .875rem; }
 .linkish { grid-column: 1 / -1; background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; text-align: left; padding: 0; }
 .presence { display: inline-flex; } .presence a { margin-left: -.375rem; border-radius: 50%; box-shadow: 0 0 0 2px var(--paper); }
 .bell { position: relative; display: inline-flex; color: var(--ink-2); padding: .25rem; border-radius: var(--r); }

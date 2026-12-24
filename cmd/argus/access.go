@@ -1,5 +1,5 @@
-// The access subcommand: the first access token of an installation where people sign in, and a way back in for an owner
-// who lost theirs.
+// The access subcommand: a way back in for whoever can open the database. It sets a password that was lost, or makes an
+// access token for the owner of an installation where people sign in with a provider.
 
 package main
 
@@ -9,27 +9,58 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/access/service"
+	"github.com/gstamatakis95/argus-core/internal/core"
 )
 
-// accessInit prints a new access token for the owner of the default workspace, who gets a name the first time.
-func accessInit(ctx context.Context, args []string, out io.Writer) error {
+// errAccess is how the subcommand is used.
+var errAccess = errors.New("usage: argus access [flags] password [username password] | init [name]")
+
+// accessFor runs the verb of the subcommand.
+func accessFor(ctx context.Context, args []string, out io.Writer) error {
 	s, err := parse("access", args, nil)
 	if err != nil {
 		return err
 	}
-	verb, name, _ := strings.Cut(strings.Join(s.words, " "), " ")
-	if verb != "init" {
-		return errors.New("usage: argus access [flags] init [name]")
+	if len(s.words) == 0 {
+		return errAccess
+	}
+	verb, rest := s.words[0], s.words[1:]
+	do := map[string]func(context.Context, *core.Domains, []string, io.Writer) error{
+		"init": accessInit, "password": accessPassword}[verb]
+	if do == nil {
+		return errAccess
 	}
 	d, err := s.open(ctx)
 	if err != nil {
 		return err
 	}
 	defer d.Close()
-	token, err := d.Access.FirstOwner(ctx, name)
+	return do(ctx, d, rest, out)
+}
+
+// accessInit prints a new access token for the owner of the default workspace, who gets a name the first time.
+func accessInit(ctx context.Context, d *core.Domains, words []string, out io.Writer) error {
+	token, err := d.Access.FirstOwner(ctx, strings.Join(words, " "))
 	if err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(out, "%s\n\nThis is shown once. Send it as \"Authorization: Bearer <token>\".\n", token)
+	return err
+}
+
+// accessPassword sets the password of a username, and signs them out everywhere.
+func accessPassword(ctx context.Context, d *core.Domains, words []string, out io.Writer) error {
+	if len(words) == 0 {
+		words = []string{service.StandardName, service.StandardPassword}
+	}
+	if len(words) != 2 {
+		return errAccess
+	}
+	if err := d.Access.ResetPassword(ctx, words[0], words[1]); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintf(out, "%s signs in with the new password from now on.\n", words[0])
 	return err
 }

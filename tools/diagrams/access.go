@@ -1,4 +1,5 @@
-// The drawings of docs/people-and-access.md: what a workspace holds, how a right is decided, and how a token is made.
+// The drawings of docs/people-and-access.md: who comes in how, what a workspace
+// holds and how a right is decided.
 
 package main
 
@@ -68,6 +69,45 @@ func accessLadderPhone(p *phone) {
 			p.Down("")
 		}
 		p.Box(draw.People, r[0], r[1])
+	}
+}
+
+// comers are the ones who come in, with what each shows and what Argus takes them for.
+var comers = []struct {
+	style           draw.Tone
+	who, shows, why string
+	is, may         string
+}{
+	{draw.People, "You", "Username and password", "admin and admin at first", "The owner", "May do everything"},
+	{draw.Agent, "An agent", "A token of its own", "from Connect an agent", "Itself", "What its role allows"},
+	{draw.Plain, "A script of yours", "Your username and password", "curl -u admin:admin", "You", "What you may do"},
+}
+
+// gettingIn shows how people, agents and scripts say who they are.
+func gettingIn() *canvas {
+	c := draw.New(960, 310, "How people, agents and scripts sign in to Argus")
+	for i, x := range comers {
+		y := 30 + float64(i)*89
+		who := c.Box(30, y, 230, 72, x.style, x.who)
+		shows := c.Box(340, y, 270, 72, draw.Plain, x.shows, x.why)
+		is := c.Box(690, y, 240, 72, draw.Store, x.is, x.may)
+		c.Across("", who.Right(0), shows.X)
+		c.Across("", shows.Right(0), is.X)
+	}
+	return c
+}
+
+// gettingInPhone is gettingIn for a phone.
+func gettingInPhone(p *phone) {
+	for i, x := range comers {
+		if i > 0 {
+			p.Skip()
+		}
+		p.Box(x.style, x.who)
+		p.Down("")
+		p.Box(draw.Plain, x.shows, x.why)
+		p.Down("")
+		p.Box(draw.Store, x.is, x.may)
 	}
 }
 

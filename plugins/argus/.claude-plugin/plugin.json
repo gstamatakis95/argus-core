@@ -23,7 +23,7 @@
     "token": {
       "type": "string",
       "title": "Token",
-      "description": "Leave it empty for an Argus on your own machine that asks for none",
+      "description": "The agent's own, from Connect an agent in the workbench. Empty only when your Argus lets everybody in",
       "sensitive": true,
       "default": ""
     }

@@ -38,7 +38,30 @@ func newcomer(m *accessv1.AddMemberRequest) (store.User, error) {
 	return u, err
 }
 
-// AddMember adds somebody with a role, teams and namespace roles, and returns their first access token.
+// account is the username and password somebody is added with, without a username when they get a token.
+func (s *Service) account(c caller, m *accessv1.AddMemberRequest, u store.User) (store.Password, error) {
+	p := store.Password{User: u.ID, Username: usernameOf(m.GetUsername()),
+		Standard: m.GetPassword() == StandardPassword}
+	switch {
+	case p.Username == "" && m.GetPassword() == "":
+		return p, nil
+	case !s.Passwords:
+		return p, errNoPasswords
+	case u.Kind == store.Agent:
+		return p, invalid("an agent gets an access token and no password")
+	case c.Expires != nil:
+		return p, denied("an access token that ends cannot give somebody a password, which does not")
+	}
+	if err := checkNew(p.Username, m.GetPassword()); err != nil {
+		return p, err
+	}
+	var err error
+	p.Hash, err = hashPassword(m.GetPassword())
+	return p, err
+}
+
+// AddMember adds somebody with a role, teams and namespace roles, and with a password or else a first access token,
+// which it returns.
 func (s *Service) AddMember(ctx context.Context, req *connect.Request[accessv1.AddMemberRequest]) (
 	*connect.Response[accessv1.AddMemberResponse], error) {
 	c, err := s.authenticate(ctx, req.Header())
@@ -51,6 +74,10 @@ func (s *Service) AddMember(ctx context.Context, req *connect.Request[accessv1.A
 		return nil, err
 	}
 	until, err := expiry(c, m.GetTokenExpiresInDays())
+	if err != nil {
+		return nil, err
+	}
+	p, err := s.account(c, m, u)
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +96,7 @@ func (s *Service) AddMember(ctx context.Context, req *connect.Request[accessv1.A
 		if err := errors.Join(tx.UpsertUser(ctx, u), s.enroll(ctx, tx, in, u)); err != nil {
 			return err
 		}
-		_, out.Token, err = newToken(ctx, tx, store.Token{Tenant: in.Tenant, User: u.ID, Name: "First token",
+		out.Token, err = letIn(ctx, tx, p, store.Token{Tenant: in.Tenant, User: u.ID, Name: "First token",
 			CreatedBy: c.ID, ExpiresAt: until})
 		if err != nil {
 			return err
@@ -87,6 +114,15 @@ func (s *Service) AddMember(ctx context.Context, req *connect.Request[accessv1.A
 		return nil, err
 	}
 	return connect.NewResponse(out), nil
+}
+
+// letIn gives somebody new their password, or else a token, which it returns.
+func letIn(ctx context.Context, tx store.Tx, p store.Password, k store.Token) (string, error) {
+	if p.Username != "" {
+		return "", putNew(ctx, tx, p)
+	}
+	_, raw, err := newToken(ctx, tx, k)
+	return raw, err
 }
 
 // nameIsFree refuses a name that somebody here has or had, since what they did is recorded under it.
