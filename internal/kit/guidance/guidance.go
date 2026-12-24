@@ -1,7 +1,7 @@
 // Package guidance puts what people tell the models, in their own words, into the prompts. The words are settings
 // (argus.settings.v1.Guidance), so they come from the deployment, the tenant, the namespace or one request. Each part
-// of the work has a standard text, a file in prompts/guidance, that people add to or replace. The rules that keep answers
-// true and readable for the code are not part of it and always hold.
+// of the work has a standard text, a file in prompts/guidance, that people add to or replace. The rules that keep
+// answers true and readable for the code are not part of it and always hold.
 package guidance
 
 import (
