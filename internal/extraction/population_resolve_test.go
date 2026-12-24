@@ -1,0 +1,42 @@
+// Names that are none, and type words around a name.
+
+package extraction
+
+import (
+	"testing"
+
+	"github.com/gstamatakis95/argus-core/internal/registry"
+)
+
+// TestNamesAndTypeWords keeps names, drops type words around them, and knows a word that names nothing.
+func TestNamesAndTypeWords(t *testing.T) {
+	policy := "policy"
+	o := &registry.Ontology{Classes: map[string]*registry.ClassDef{
+		"policy": {ID: "policy", Label: "policy", Status: "active"},
+		"auto":   {ID: "auto", Label: "auto policy", Parent: &policy, Status: "active"},
+		"org":    {ID: "org", Label: "organization", Status: "active"}}}
+	pp := &population{o: o, clsIx: map[string]string{"policy": "policy", "auto policy": "auto", "organization": "org"}}
+	for _, c := range []struct {
+		name, cls, bare string
+		nameless        bool
+	}{
+		{"auto policy AP-6377", "auto", "AP-6377", false},
+		{"motor policy AP-1001", "auto", "AP-1001", false},
+		{"Dell policy AP-1001", "auto", "Dell policy AP-1001", false},
+		{"policy HP-3422", "org", "policy HP-3422", false},
+		{"policy Winter Cover", "auto", "Winter Cover", false},
+		{"AP-450", "auto", "AP-450", false},
+		{"policy", "auto", "policy", true},
+		{"Organizations", "org", "Organizations", true},
+		{"They", "org", "They", true},
+		{"IT", "org", "IT", false},
+		{"Policy", "org", "Policy", false},
+	} {
+		if got := pp.bareName(c.name, c.cls); got != c.bare {
+			t.Errorf("%s: %q, want %q", c.name, got, c.bare)
+		}
+		if got := pp.nameless(c.name, c.cls); got != c.nameless {
+			t.Errorf("%s names nothing: %v", c.name, got)
+		}
+	}
+}
