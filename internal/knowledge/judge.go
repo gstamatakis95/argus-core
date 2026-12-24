@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 
 	"google.golang.org/protobuf/types/known/structpb"
@@ -56,7 +57,9 @@ func (j llmJudge) Contradicts(ctx context.Context, models *commonv1.Models, newF
 	schema := objSchema(map[string]any{"verdict": map[string]any{"type": "string",
 		"enum": []any{"contradicts", "compatible"}}, "confidence": map[string]any{"type": "number"}},
 		"verdict", "confidence")
-	out, err := j.call(ctx, models, "contradict", prompts.Text("knowledge/contradict"),
+	system := guidance.Add(ctx, prompts.Fill("knowledge/contradict", "changes",
+		guidance.Standard(ctx, guidance.Changes)), guidance.Changes)
+	out, err := j.call(ctx, models, "contradict", system,
 		prompts.Fill("knowledge/contradict_message", "newer", show(newF), "older", show(oldF)), schema)
 	if err != nil || out == nil {
 		return "compatible", 0, err
@@ -80,7 +83,9 @@ func (j llmJudge) Summarize(ctx context.Context, models *commonv1.Models, entity
 	schema := objSchema(map[string]any{"sentences": map[string]any{"type": "array", "items": sentence}}, "sentences")
 	user := prompts.Fill("knowledge/summarize_message", "name", loose.Show(entity["name"]), "class",
 		loose.Show(entity["class"]), "facts", strings.Join(lines, "\n"))
-	out, err := j.call(ctx, models, "summarize", prompts.Text("knowledge/summarize"), user, schema)
+	system := guidance.Add(ctx, prompts.Fill("knowledge/summarize", "summaries",
+		guidance.Standard(ctx, guidance.Summaries)), guidance.Summaries)
+	out, err := j.call(ctx, models, "summarize", system, user, schema)
 	if err != nil || out == nil {
 		return nil, err
 	}

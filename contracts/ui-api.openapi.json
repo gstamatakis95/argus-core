@@ -1852,7 +1852,7 @@
   },
   "/ask": {
    "get": {
-    "description": "Answer a question from the graph. Every sentence cites the facts it rests on, and every fact its source quotes.\nA time in the question is read on the right axis: \"in March\" is a time in the world, \"what did we believe in March\"\na time of our knowledge. `valid_at` / `tx_at` set the point to read at when the question names none, `world` / `known`\n(a day, an instant or `now`) set it whatever the question says. `entities` / `properties` are the ids the previous\nanswer was about, for a follow-up that names none. `mode=rules` costs nothing. `mode=claude` has a model word the\nanswer from the same facts.",
+    "description": "Answer a question from the graph. Every sentence cites the facts it rests on, and every fact its source quotes.\nA time in the question is read on the right axis: \"in March\" is a time in the world, \"what did we believe in March\"\na time of our knowledge. `valid_at` / `tx_at` set the point to read at when the question names none, `world` / `known`\n(a day, an instant or `now`) set it whatever the question says. `entities` / `properties` are the ids the previous\nanswer was about, for a follow-up that names none. `mode=rules` costs nothing. `mode=claude` has a model word the\nanswer from the same facts. `guidance` says in your own words\nhow a model answers this one question, on top of the guidance of the namespace, or in its place with\n`guidance_replace`.",
     "operationId": "ask__ask_get",
     "parameters": [
      {
@@ -1956,6 +1956,26 @@
        "default": "rules",
        "title": "Mode",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "guidance",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Guidance",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "guidance_replace",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Guidance Replace",
+       "type": "boolean"
       }
      },
      {
