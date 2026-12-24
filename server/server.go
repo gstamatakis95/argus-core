@@ -51,7 +51,7 @@ type Options struct {
 	Config Config
 	// SettingsTTL is how long a namespace's settings are cached (5 seconds).
 	SettingsTTL time.Duration
-	// Index holds the search documents (the memory of the process).
+	// Index holds the search documents (the engine Config.SearchURL names, or the memory of the process).
 	Index search.Index
 	// Documents is the store that facts are read from (core's own, where files dropped on the workbench go).
 	Documents documents.Store
