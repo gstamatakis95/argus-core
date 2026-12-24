@@ -16,10 +16,11 @@ argus load entries.jsonl          # many dated entries at once, see entries.md
 argus mcp                         # the agent tools over MCP on standard input and output (also served at /mcp)
 argus migrate                     # apply pending migrations and exit (serve does it too)
 argus reap                        # put back jobs whose worker died, end stale uploads, drop old finished jobs
+argus access password             # a lost password: admin signs in with admin again
 argus version                     # print the version
 ```
 
-The workbench has no sign-in on one machine: people choose who they are. Set `ARGUS_API_TOKEN`, and everybody needs that token or a personal one. An agent sends it as `Authorization: Bearer` to `/mcp`. It can do [whatever a person can](agents.md), as far as its role allows, and that guide has the lines to paste into Claude, Cursor and Codex. A role holds in the whole workspace or in [one namespace](people-and-access.md), and a call works in the namespace of its `Argus-Namespace` header. When `argus serve` is told to stop, it lets open requests and then running jobs finish, for up to [23 seconds together](configuration.md#stopping). Every row carries a tenant and a namespace, and the workbench switches namespaces from its header.
+Sign in as `admin` with the password `admin`, and [change it](people-and-access.md#sign-in) before others can reach your Argus. A script sends the same with `curl -u admin:admin`. An agent gets a token of its own and sends it as `Authorization: Bearer` to `/mcp`. It can do [whatever a person can](agents.md), as far as its role allows, and that guide has the lines to paste into Claude, Cursor and Codex. A role holds in the whole workspace or in [one namespace](people-and-access.md), and a call works in the namespace of its `Argus-Namespace` header. When `argus serve` is told to stop, it lets open requests and then running jobs finish, for up to [23 seconds together](configuration.md#stopping). Every row carries a tenant and a namespace, and the workbench switches namespaces from its header.
 
 ## Ways in
 
@@ -30,7 +31,7 @@ The workbench has no sign-in on one machine: people choose who they are. Set `AR
 
 | You want to | Call |
 | --- | --- |
-| Add a file (PDF, Word, slides, Markdown, HTML, calls) | `curl --data-binary @call.txt "$ARGUS/ui/uploads?name=call.txt"`: it is read and extracted in the background |
+| Add a file (PDF, Word, slides, Markdown, HTML, calls) | `curl -u admin:admin --data-binary @call.txt "$ARGUS/ui/uploads?name=call.txt"`: it is read and extracted in the background |
 | Find schema changes, then extract facts, over every document | `POST /runs/discovery`, then `POST /runs/population` |
 | Ask a question | `GET /ask?q=Which plan is Acme on?` |
 | Search | `GET /search?q=acme renewal` |

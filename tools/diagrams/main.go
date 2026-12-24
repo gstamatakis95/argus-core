@@ -68,6 +68,7 @@ var book = draw.Book{
 	"rules-file":         {Wide: rulesFile, Phone: rulesFilePhone},
 	"rules-safe":         {Wide: rulesSafe, Phone: rulesSafePhone},
 	"rules-borders":      {Wide: rulesBorders, Phone: rulesBordersPhone},
+	"getting-in":         {Wide: gettingIn, Phone: gettingInPhone},
 	"agent-connects":     {Wide: agentConnects, Phone: agentConnectsPhone},
 	"agent-undo":         {Wide: agentUndo, Phone: agentUndoPhone},
 	"agent-test":         {Wide: agentTest, Phone: agentTestPhone},

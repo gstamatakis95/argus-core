@@ -43,6 +43,8 @@ git clone https://github.com/gstamatakis95/argus-core && cd argus-core
 docker compose up -d            # Postgres, then the sample data: http://localhost:8080 after half a minute
 ```
 
+Sign in as `admin` with the password `admin`. It is fine while only your machine can reach Argus. [Change it](docs/people-and-access.md#sign-in) before anybody else can.
+
 With Go 1.26.12 or newer you need nothing else. This keeps everything in memory, until you stop it:
 
 ```bash

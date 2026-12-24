@@ -2,7 +2,7 @@
 // would make it so, what rules it out, a question about an entity, taking a statement back, the SHACL check, an OWL
 // import, and the past being read-only.
 //
-//   argus demo --addr 127.0.0.1:8768 &
+//   argus demo --set sign_in.open=true --addr 127.0.0.1:8768 &
 //   node tests/ui/reasoner.js http://127.0.0.1:8768 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright, and a fresh demo database (the test adds statements).

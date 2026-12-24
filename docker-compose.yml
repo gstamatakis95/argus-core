@@ -1,4 +1,5 @@
-# Argus core on one machine: Postgres, and the workbench with its API on http://localhost:8080 (no auth).
+# Argus core on one machine: Postgres, and the workbench with its API on http://localhost:8080. Sign in as
+# admin with the password admin, and change it before you publish the port to others.
 #
 #   docker compose up -d               # with the sample calls and pages loaded, the first time
 #   docker compose run --service-ports argus serve    # empty
