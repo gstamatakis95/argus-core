@@ -22,7 +22,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 </style>
 <rect class="sheet" width="960" height="752" rx="16"/>
 <text class="heading" x="196" y="54">On argus-platform</text>
-<text class="heading" x="446" y="54">On your laptop</text>
+<text class="heading" x="446" y="54">Without a server</text>
 <text class="heading" x="696" y="54">Your own</text>
 <text class="strong" x="30" y="109">Database</text>
 <rect class="box store" x="180" y="76" width="236" height="54" rx="8"/>

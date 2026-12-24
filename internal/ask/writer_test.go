@@ -25,6 +25,7 @@ import (
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/ask"
+	"github.com/gstamatakis95/argus-core/internal/kit/agentloop"
 	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/search"
@@ -284,7 +285,8 @@ func TestService(t *testing.T) {
 	env := searchtest.Load(t)
 	svc := search.New(search.Options{Knowledge: env.K, Registry: search.StaticRegistry{S: env.Schema},
 		Docs: env.Library})
-	_, h := (&ask.Handler{S: svc}).Mount()
+	_, h := (&ask.Handler{S: svc, Loop: agentloop.Loop{Gen: &scripted{turns: []turn{
+		call("answer", says("stated", 1))}}}}).Mount()
 	mux := httptest.NewServer(h)
 	defer mux.Close()
 	c := askv1connect.NewAskServiceClient(mux.Client(), mux.URL)
@@ -302,6 +304,7 @@ func TestService(t *testing.T) {
 		t.Fatalf("final: %v %v", final, st.Err())
 	}
 	checkService(t, env, c)
+	checkReflect(t, env, c)
 }
 
 // checkService checks the refusal of an empty question, the starter questions and the tools over Connect.
@@ -327,5 +330,34 @@ func checkService(t *testing.T, env *searchtest.Env, c askv1connect.AskServiceCl
 		ArgumentsJson: `{"query": "juniper"}`}))
 	if err != nil || ct.Msg.GetIsError() || !strings.Contains(ct.Msg.GetResultJson(), "Juniper") {
 		t.Errorf("call tool: %v %v", ct, err)
+	}
+}
+
+// checkReflect asks over the service with options and Reflect, and reads the steps as they come.
+func checkReflect(t *testing.T, env *searchtest.Env, c askv1connect.AskServiceClient) {
+	t.Helper()
+	off := false
+	st, err := c.Ask(env.Ctx, connect.NewRequest(&askv1.AskRequest{Question: planQ, Today: "2026-12-17",
+		Mode: askv1.AnswerMode_ANSWER_MODE_REFLECT, Include: &askv1.Include{Inferred: &off},
+		Limits: &askv1.Limits{Facts: 5, Rounds: 3}, Ranking: &askv1.Ranking{Recipe: "diverse"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var order []string
+	var final *askv1.Final
+	for st.Receive() {
+		order = append(order, fmt.Sprintf("%T", st.Msg().GetE()))
+		final = st.Msg().GetFinal()
+	}
+	if st.Err() != nil || final == nil {
+		t.Fatalf("no answer: %v", st.Err())
+	}
+	if order[0] != "*askv1.AskEvent_Plan" || order[1] != "*askv1.AskEvent_Tool" {
+		t.Errorf("events: %v", order)
+	}
+	if len(final.GetStatements()) != 1 || final.GetRounds() != 1 || final.GetInputTokens() != 100 ||
+		final.GetStatements()[0].GetKind() != askv1.StatementKind_STATEMENT_KIND_STATED ||
+		final.GetStatements()[0].GetCitations()[0] != 1 || final.GetCitations()[0].GetN() != 1 {
+		t.Errorf("final: %v", final)
 	}
 }

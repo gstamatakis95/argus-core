@@ -112,6 +112,18 @@ func (l client) findsAndAnswers() {
 	a := l.obj("GET", "/ask", map[string]string{"q": "Which plan does Acme Corp subscribe to?", "mode": "claude"}, nil)
 	l.want(a["status"] == "answered" && a["writer"] == "rules" && len(a["citations"].([]any)) > 0 &&
 		strings.Contains(a["answer"].(string), "Summit"), "answer %v", a)
+	a = l.obj("GET", "/ask", map[string]string{"q": "Which plan does Acme Corp subscribe to?", "mode": "reflect",
+		"max_facts": "1", "exclude": "passages", "min_confidence": "0.1", "reranker": "none"}, nil)
+	kinds := map[any]int{}
+	for _, c := range a["citations"].([]any) {
+		kinds[c.(map[string]any)["kind"]]++
+	}
+	l.want(a["writer"] == "rules" && kinds["fact"] == 1 && kinds["summary"] == 1 && kinds["passage"] == 0,
+		"reflect without a model %v", a)
+	for _, bad := range []string{"mode=x", "include=x", "recipe=x", "rounds=99", "today=x"} {
+		code, _ := l.as("", "GET", "/ask?q=who&"+bad, "")
+		l.want(code == 400, "%s: %d", bad, code)
+	}
 	w := l.obj("GET", "/ask/suggest", nil, nil)["writer"].(map[string]any)
 	l.want(w["available"] == false && w["why"] != "", "writer %v", w)
 	rs := l.tested(&pb.Question{Text: "Which plan does Acme Corp subscribe to?", Checks: &pb.Checks{

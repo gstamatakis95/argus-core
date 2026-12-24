@@ -17,7 +17,7 @@ Open **Guidance** in the workbench, pick a part, write, and save. It counts from
 | Ontology (`ontology`) | How fine classes and properties are, and how they are named | "Keep it small. Use the words of our price list." |
 | Changes (`changes`) | When a newer fact ends an older one | "An offer never ends the price in a contract." |
 | Summaries (`summaries`) | How the summary of an entity reads | "Start with the contract and its end date." |
-| Answers (`answers`) | How a question is answered | "Always name the customer's plan." |
+| Answers (`answers`) | How a question is answered, with Reflect too | "Always name the customer's plan." |
 
 Each part except the first has a standard text, so you need to write nothing. You see it next to your own. Your text **adds to** it, or takes its place when you choose **Use only mine**. The standard texts are files in [prompts/guidance](../prompts/README.md#guidance).
 
