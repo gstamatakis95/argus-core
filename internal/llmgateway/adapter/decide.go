@@ -13,11 +13,8 @@ import (
 
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
+	"github.com/gstamatakis95/argus-core/prompts"
 )
-
-// decideSystem is the system prompt of a decision.
-const decideSystem = "You make one decision. Read the question and the input, then choose exactly one of the " +
-	"options, written exactly as given, and say briefly why. Answer as JSON."
 
 // DecideVia answers a decision with one structured generate call of gen.
 func DecideVia(ctx context.Context, gen llmgateway.Generator, req *gatewayv1.DecideRequest) (
@@ -29,7 +26,8 @@ func DecideVia(ctx context.Context, gen llmgateway.Generator, req *gatewayv1.Dec
 	if err != nil {
 		return nil, err
 	}
-	g := &gatewayv1.GenerateRequest{Context: req.GetContext(), Model: req.GetModel(), System: decideSystem,
+	g := &gatewayv1.GenerateRequest{Context: req.GetContext(), Model: req.GetModel(),
+		System: prompts.Text("llmgateway/decide"),
 		Messages: []*gatewayv1.Message{{Role: "user", Content: []*gatewayv1.ContentPart{TextPart(decidePrompt(
 			req))}}},
 		OutputSchema: schema, MaxTokens: req.GetModel().GetMaxTokens()}
@@ -66,19 +64,20 @@ func decideSchema(options []string) (*structpb.Struct, error) {
 
 // decidePrompt writes the question, the options with their meaning and the input.
 func decidePrompt(req *gatewayv1.DecideRequest) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "Question: %s\n\nOptions:\n", req.GetQuestion())
+	var options strings.Builder
 	for _, o := range req.GetOptions() {
 		if help := req.GetOptionsHelp()[o]; help != "" {
-			fmt.Fprintf(&b, "- %s: %s\n", o, help)
+			fmt.Fprintf(&options, "- %s: %s\n", o, help)
 		} else {
-			fmt.Fprintf(&b, "- %s\n", o)
+			fmt.Fprintf(&options, "- %s\n", o)
 		}
 	}
+	input := ""
 	if req.GetInput() != "" {
-		fmt.Fprintf(&b, "\nInput:\n%s\n", req.GetInput())
+		input = "\nInput:\n" + req.GetInput() + "\n"
 	}
-	return b.String()
+	return prompts.Fill("llmgateway/decide_message", "question", req.GetQuestion(), "options", options.String(),
+		"input", input)
 }
 
 // SortedKeys lists a map's keys in order.

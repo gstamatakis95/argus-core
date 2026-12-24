@@ -75,6 +75,7 @@ func through(g *Guard, token string, fn func(ctx context.Context)) {
 func TestEnter(t *testing.T) {
 	storetest.Each(t, func(t *testing.T, db store.Store) {
 		g, e, token, _ := lab(t, db)
+		g.Again = time.Hour
 		through(g, token, func(ctx context.Context) {
 			in, who, err := g.Enter(ctx, "lab", access.OntologyRead)
 			p, _ := access.PrincipalOf(in)

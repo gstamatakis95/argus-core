@@ -33,6 +33,15 @@ linters:
               desc: only the Postgres adapters use the driver, everything else uses internal/kit/db
             - pkg: github.com/pressly/goose
               desc: only the Postgres adapters run migrations, everything else calls db.DB.Migrate
+        no-vendor-telemetry:
+          list-mode: lax
+          files:
+            - "!**/ports/telemetry/otlp/*.go"
+          deny:
+            - pkg: go.opentelemetry.io
+              desc: core reports to ports/telemetry, only its OTLP adapter knows OpenTelemetry
+            - pkg: github.com/DataDog
+              desc: features of one vendor belong in the host, such as argus-platform
         document-layer:
           list-mode: lax
           files:

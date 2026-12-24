@@ -36,9 +36,10 @@ Amazon Bedrock takes its credentials from the AWS default chain, such as an IAM 
 ```yaml
 addr: 127.0.0.1:8080        # where serve and demo listen, --addr wins
 files: /var/lib/argus/files # where dropped files wait until they are read (a folder under the temp dir)
+prompts: /etc/argus/prompts # a folder with your own version of any prompt, see llm-gateway.md (none)
 vocabularies: /etc/argus/vocab # a folder with more standard vocabularies, in the format of the shipped ones (none)
 read_memory_mb: 3000        # about how much memory reading one file may take, 64 to 3000
-telemetry: none             # none, log, or a sink of the host such as datadog
+telemetry: none             # none, log, otlp (OpenTelemetry), or a sink of the host, see telemetry.md
 
 # What every namespace starts with. A tenant, a namespace and a request can override each value.
 settings:
@@ -123,11 +124,10 @@ automations:
   budget_usd: 0.5           # the most the model calls of one run may cost
   private_hosts: false      # true lets web hooks and MCP servers be on a private network
 
-rum:                        # Datadog's browser monitoring. Both ids are public by design
-  application_id: ""
-  client_token: ""
-  site: datadoghq.eu
-  env: dev
+otlp:                       # where telemetry goes when it is otlp
+  url: http://localhost:4318 # OTLP over HTTP, such as a Collector or your monitoring service
+  headers_env:              # headers to send along, each with the variable that holds its value
+    authorization: OTLP_AUTHORIZATION
 ```
 
 Every setting of a namespace can stand under `settings`, with the names of [proto/argus/settings/v1](../proto/argus/settings/v1).
