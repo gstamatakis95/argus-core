@@ -131,6 +131,23 @@ func (p rulesPart) Erase(ctx context.Context, s scope.Scope) error {
 	return r.Erase(ctx)
 }
 
+// limitsPart erases the rate limits of a namespace. A clone starts without them, so there is nothing to clone.
+type limitsPart struct{ d *Domains }
+
+// Name names the domain.
+func (p limitsPart) Name() string { return "llm" }
+
+// First is empty: limits alone do not make a namespace used.
+func (p limitsPart) First(context.Context, scope.Scope) (string, error) { return "", nil }
+
+// Clone copies nothing.
+func (p limitsPart) Clone(context.Context, scope.Scope, scope.Scope, string) (int, error) {
+	return 0, nil
+}
+
+// Erase deletes the limits.
+func (p limitsPart) Erase(ctx context.Context, s scope.Scope) error { return p.d.LLM.Erase(ctx, s) }
+
 // accessPart is who has a role on a namespace. A clone gets the roles of today, whatever moment it is a clone of: one
 // of last month must not give back a role that somebody has lost since.
 type accessPart struct{ d *Domains }
@@ -173,7 +190,7 @@ func (d *Domains) openNamespaces(context.Context, Options) error {
 		accessPart{d},
 	}}
 	d.Namespaces = &namespaces.Service{Home: d.RegStore, Jobs: d.Jobs, Done: d.filled,
-		Layers: []namespaces.Layer{documents, knowledge}, Uncloned: []namespaces.Part{rulesPart{d}},
+		Layers: []namespaces.Layer{documents, knowledge}, Uncloned: []namespaces.Part{rulesPart{d}, limitsPart{d}},
 		Leaving: d.leaving, Left: d.left}
 	d.Namespaces.Fill = (&samples.Loader{Settings: d.Settings, Registry: d.RegStore, Ingest: d.Ingest,
 		Knowledge: d.Knowledge, Review: d.Review, Extraction: d.Extraction, Alerts: d.Alerts,

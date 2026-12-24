@@ -131,7 +131,9 @@ func (p *Plugin) Decide(ctx context.Context, req *gatewayv1.DecideRequest) (*gat
 // transientIf marks unavailable and rate-limited plug-in errors as transient.
 func transientIf(err error) error {
 	switch connect.CodeOf(err) {
-	case connect.CodeUnavailable, connect.CodeResourceExhausted, connect.CodeDeadlineExceeded:
+	case connect.CodeResourceExhausted:
+		return &Transient{Err: err, Limited: true}
+	case connect.CodeUnavailable, connect.CodeDeadlineExceeded:
 		return &Transient{Err: err}
 	}
 	return err

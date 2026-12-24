@@ -23,6 +23,10 @@ service LLMGatewayService {
   rpc Decide(DecideRequest) returns (DecideResponse);
   rpc Providers(ProvidersRequest) returns (ProvidersResponse);
   rpc Spend(SpendRequest) returns (SpendResponse);
+  // Limits lists the rate limits that hold for the caller's namespace, and the models that pause.
+  rpc Limits(LimitsRequest) returns (LimitsResponse);
+  // SetLimits replaces the limits of a workspace, or those of a namespace.
+  rpc SetLimits(SetLimitsRequest) returns (LimitsResponse);
 }
 
 // ProviderService is what an out-of-process provider plug-in serves. The same messages, minus routing.
@@ -177,4 +181,48 @@ message SpendResponse {
   map<string, double> by_step = 2;
   map<string, double> by_model = 3;
   double cap_usd = 4;
+}
+
+// Limit is how much may be asked of models in a minute. Without a provider it counts the calls to all of them together,
+// and without a model those to all models of the provider. A number that is 0 or left out is no limit.
+message Limit {
+  string provider = 1;
+  string model = 2;  // as the request or the provider names it
+  int32 requests_per_minute = 3;
+  int32 tokens_per_minute = 4;  // of prompts and answers
+}
+
+// Reach is whose calls a limit counts together.
+enum Reach {
+  REACH_UNSPECIFIED = 0;
+  REACH_EVERYBODY = 1;  // all workspaces, set by the operator in argus.yaml
+  REACH_WORKSPACE = 2;
+  REACH_NAMESPACE = 3;
+}
+
+// LimitState is a limit and how busy it is.
+message LimitState {
+  Limit limit = 1;
+  Reach reach = 2;
+  bool fixed = 3;           // set by the operator, so SetLimits cannot change it
+  double wait_seconds = 4;  // how long a call that starts now would wait for this limit
+}
+
+// Pause is a model that gets no calls for now, because its provider refused some.
+message Pause {
+  string provider = 1;
+  string model = 2;
+  double seconds = 3;  // until it goes on
+}
+
+message LimitsRequest { argus.common.v1.Scope scope = 1; }
+message LimitsResponse {
+  repeated LimitState limits = 1;
+  repeated Pause pauses = 2;
+}
+
+message SetLimitsRequest {
+  argus.common.v1.Scope scope = 1;
+  Reach reach = 2;  // the workspace when left out, or the namespace
+  repeated Limit limits = 3;
 }

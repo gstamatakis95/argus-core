@@ -94,6 +94,9 @@ func (d *Domains) eraseTenant(ctx context.Context, j jobs.Job) (json.RawMessage,
 	if err := d.eraseFiles(ctx, tenant); err != nil {
 		return nil, err
 	}
+	if err := d.LLM.EraseTenant(ctx, tenant); err != nil {
+		return nil, err
+	}
 	return nil, d.Access.Forget(ctx, tenant)
 }
 

@@ -87,6 +87,10 @@ models:
     embed: [local]
   prices:                   # dollars per million tokens, input and output, over the list prices of Claude
     my-model: [0.5, 1.5]
+  limits:                   # how much may be asked in a minute, by all processes on one database together
+    - {provider: openrouter, model: openai/gpt-6-luna, requests_per_minute: 20}
+    - {provider: anthropic, tokens_per_minute: 400000} # all its models together
+    - {requests_per_minute: 100, each_workspace: true} # each workspace for itself, over all models
   providers:                # a key in the environment adds its provider without an entry here
     - kind: anthropic
       url: https://gateway.example # instead of the official address
