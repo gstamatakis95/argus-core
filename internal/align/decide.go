@@ -1,4 +1,4 @@
-// People's decisions on slots (accept, reject, no_match, reset), the bulk accept of strong suggestions, and the
+// People's decisions on slots (accept, reject, no_match, reset, note), the bulk accept of strong suggestions, and the
 // lookup of one standard term.
 
 package align
@@ -116,7 +116,8 @@ func elementStatus(el registry.Element) string {
 
 // Decide applies a decision: accept and reject name a term, no_match is about the slot, reset takes back the
 // decision on the slot, or on one term when a term is given. Accepting a term returns any other accepted term
-// of the slot to the matcher, or drops it when a person had picked it by hand, so a slot holds at most one.
+// of the slot to the matcher, or drops it when a person had picked it by hand, so a slot holds at most one. note
+// rewrites the note of a decision and leaves the decision as it is.
 func (a *Aligner) Decide(ctx context.Context, d Decision) (*Decided, error) {
 	return a.decideWhen(ctx, d, nil)
 }
@@ -140,6 +141,8 @@ func (a *Aligner) decideWhen(ctx context.Context, d Decision, check func(*decide
 			out, err = a.reset(ctx, dc)
 		case "no_match":
 			out, err = a.noMatch(ctx, dc)
+		case "note":
+			out, err = a.annotate(ctx, dc)
 		default:
 			out, err = a.decideTerm(ctx, dc, reg)
 		}
@@ -210,6 +213,26 @@ func (a *Aligner) noMatch(ctx context.Context, dc *decideCtx) (*Decided, error) 
 	return &Decided{State: "no_match"}, nil
 }
 
+// annotate writes the note of the decision on a term, or on the slot when no term is given. An empty note takes it away.
+func (a *Aligner) annotate(ctx context.Context, dc *decideCtx) (*Decided, error) {
+	for term, row := range dc.rows {
+		st := store.Str(row, "status")
+		if dc.d.Term != "" && term != dc.d.Term || dc.d.Term == "" && st == "rejected" || st == "suggested" {
+			continue
+		}
+		var note any
+		if dc.d.Note != "" {
+			note = dc.d.Note
+		}
+		out := &Decided{State: st, Relation: store.Str(row, "relation")}
+		if term != noTerm {
+			out.Term = term
+		}
+		return out, a.update(ctx, expr.Eq("id", store.Str(row, "id")), store.Row{"note": note})
+	}
+	return nil, &ValueError{Msg: "nobody has decided this yet, and a note belongs to a decision"}
+}
+
 // orStr is a text, or another when it is empty.
 func orStr(a, b string) string {
 	if a != "" {
@@ -234,7 +257,7 @@ func (a *Aligner) decideTerm(ctx context.Context, dc *decideCtx, reg *Registry) 
 		return &Decided{State: "rejected", Term: d.Term}, a.reject(ctx, dc, row, ok)
 	case "accept":
 	default:
-		return nil, &ValueError{Msg: "action must be accept, reject, no_match or reset"}
+		return nil, &ValueError{Msg: "action must be accept, reject, no_match, reset or note"}
 	}
 	if _, err := a.St.Delete(ctx, alignments, expr.And(dc.slot, expr.Eq("status", "no_match"))); err != nil {
 		return nil, err
