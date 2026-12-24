@@ -109,8 +109,8 @@ func (r *run) rewrite(out *Answer) {
 	}
 }
 
-// keepToSources returns the wording of a draft with the sources it cites. A model whose draft names none, or some it was
-// not given, is asked once more.
+// keepToSources returns the wording of a draft with the sources it cites. A model whose draft names none, or some it
+// was not given, is asked once more.
 func (r *run) keepToSources(out *Answer, src *sources, d draft) (draft, string, []Citation, bool) {
 	text, used, ok := src.cited(d.text)
 	if ok || d.text == "" {
