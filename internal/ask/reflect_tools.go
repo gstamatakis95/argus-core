@@ -49,6 +49,9 @@ type toolbox struct {
 	r    *run
 	e    *evidence
 	said verdict
+
+	searched bool
+	thorough bool // send an answer back once that says something is missing before anything was searched for
 }
 
 // asked are the arguments of all tools.
@@ -96,7 +99,7 @@ func (t *toolbox) reading(name string, find func(asked) ([]int, error)) agentloo
 			return agentloop.Result{Text: "The arguments do not fit: " + err.Error(), Failed: true}, nil
 		}
 		before := len(t.r.cites.list)
-		t.e.left = 0
+		t.e.left, t.searched = 0, true
 		ns, err := find(in)
 		var no sorry
 		if errors.As(err, &no) || errors.Is(err, ErrInvalid) || errors.Is(err, search.ErrInvalid) {
@@ -252,6 +255,9 @@ func (t *toolbox) readEntity(in asked) ([]int, error) {
 	t.e.left += max(0, len(fs)-most)
 	fs = fs[:min(most, len(fs))]
 	sortFacts(fs, func(a, b Fact) bool { return a.ValidFrom < b.ValidFrom })
+	if fs, err = t.r.quotedThen(fs); err != nil {
+		return nil, err
+	}
 	return append(out, t.e.facts(fs, "found")...), nil
 }
 

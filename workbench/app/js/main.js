@@ -28,6 +28,7 @@ import { StandardsView } from "./align.js"
 import { ReasonerView } from "./reasoner.js"
 import { TimelineView } from "./timeline.js"
 import { TestsView } from "./tests.js"
+import { LiveDocsView } from "./livedocs.js"
 import { AutomationsView } from "./automations.js"
 import { NamespacePicker } from "./namespace.js"
 import { Tour, SamplesDialog } from "./samples.js"
@@ -35,7 +36,7 @@ import { Tour, SamplesDialog } from "./samples.js"
 // The sidebar: groups with a name, in the order of the work. The first group needs none.
 const NAV = [
   ["", [["overview", "Overview"], ["ask", "Ask"]]],
-  ["Knowledge", [["entities", "Entities"], ["facts", "Facts"], ["graph", "Graph"], ["timeline", "Timeline"], ["sources", "Sources"]]],
+  ["Knowledge", [["entities", "Entities"], ["facts", "Facts"], ["graph", "Graph"], ["timeline", "Timeline"], ["live", "Live documents"], ["sources", "Sources"]]],
   ["Schema", [["ontology", "Ontology"], ["merge", "Merge"], ["glossary", "Glossary"], ["standards", "Standards"], ["reasoner", "Reasoner"]]],
   ["Work", [["inbox", "Inbox"], ["alerts", "Alerts"], ["review", "Review"], ["proposals", "Proposals"], ["discussions", "Discussions"], ["automations", "Automations"]]],
   ["Checks", [["quality", "Quality"], ["tests", "Answer tests"], ["learning", "Learning"], ["time", "Time"], ["history", "History"]]],
@@ -198,6 +199,7 @@ function App() {
   else if (route.view === "entities") view = route.id ? html`<${EntityView} id=${route.id} graph=${g} key=${route.id}/>` : html`<${EntitiesView} query=${route.query} graph=${g}/>`
   else if (route.view === "graph") view = html`<${GraphView} query=${route.query} graph=${g}/>`
   else if (route.view === "facts") view = html`<${FactsView} query=${route.query} graph=${g}/>`
+  else if (route.view === "live") view = html`<${LiveDocsView} id=${route.id} query=${route.query}/>`
   else if (route.view === "sources") view = route.id ? html`<${DocumentView} id=${route.id} query=${route.query} graph=${g} key=${route.id}/>` : html`<${SourcesView} query=${route.query}/>`
   else if (route.view === "review") view = html`<${ReviewView} id=${route.id} query=${route.query} graph=${g}/>`
   else if (route.view === "history") view = html`<${HistoryView} id=${route.id} query=${route.query} graph=${g}/>`

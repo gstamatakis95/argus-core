@@ -12,7 +12,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 | `ports/search/opensearch/` | The search index in OpenSearch, where `argus serve` searches. In memory (`internal/kit/index`) it is for `memory://`, the tests and the benchmarks |
 | `prompts/` | Every text that a model is sent, one file each, and what reads them ([prompts/README.md](prompts/README.md)) |
 | `proto/`, `gen/` | One protobuf package per domain, `argus.<domain>.v1`, and the code generated from it (`buf generate`) |
-| `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, llmgateway, settings, namespaces, answertests, rules |
+| `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, llmgateway, settings, namespaces, answertests, rules, livedocs |
 | `internal/access/` | People, agents, teams, roles, tokens and tenants, and the one check of what somebody may do ([docs/people-and-access.md](docs/people-and-access.md)) |
 | `internal/core/` | Every domain in one process: opens them over one database, wires their ports, and holds what needs several of them (jobs, agent tools, the graph as RDF, clones) |
 | `internal/rest/` | The REST routes the workbench uses, over `internal/core` |
@@ -23,7 +23,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 | `internal/algo/` | The registry of swappable algorithms and their parameters |
 | `internal/kit/` | What every domain builds on: the database and queue interfaces with their Postgres and in-memory adapters, the bitemporal store, scope, migrations, settings, RPC, the job queue |
 | `workbench/app/` | The workbench UI: plain ES modules, Preact with htm, vendored, no build step, built into the binary |
-| `tests/ui/` | The 23 browser suites (`tools/ui-suites.sh`) |
+| `tests/ui/` | The 24 browser suites (`tools/ui-suites.sh`) |
 | `contracts/` | The UI's OpenAPI, the agent tools, the source event schema, and `conformance/`, golden HTTP cases |
 | `benchmarks/` | Everything that scores Argus: `evals/` (the gold-set, knowledge, temporal, review-order and alignment suites), `agents/` (an agent doing everyday jobs over MCP), `public/` (public benchmarks), `replay/` (kept model answers), `gold/` (gold sets), `results/` (committed results) |
 | `plugins/`, `.claude-plugin/` | The plugin for Claude Code with the skill that teaches an agent to use Argus, and the list it is installed from |

@@ -172,18 +172,28 @@ func (k *Knowledge) published(ctx context.Context) (numbered, error) {
 	return have, nil
 }
 
-// watcher matches what a transaction changed, and calls matched once a match is saved.
-func (k *Knowledge) watcher(matched func(ctx context.Context, s scope.Scope)) store.Watcher {
+// watcher matches what a transaction changed. Once it is saved, it calls matched when there was a match, and saved
+// always. Either may be nil, and without matched nothing is matched.
+func (k *Knowledge) watcher(matched, saved func(ctx context.Context, s scope.Scope)) store.Watcher {
 	return func(ctx context.Context, st *store.Store, changed []store.Changed) (func(context.Context), error) {
-		b, err := k.For(ctx, st.Scope())
-		if err != nil {
-			return nil, err
+		n := 0
+		if matched != nil {
+			b, err := k.For(ctx, st.Scope())
+			if err != nil {
+				return nil, err
+			}
+			if n, err = b.match(ctx, changed); err != nil {
+				return nil, err
+			}
 		}
-		n, err := b.match(ctx, changed)
-		if err != nil || n == 0 {
-			return nil, err
-		}
-		return func(ctx context.Context) { matched(ctx, st.Scope()) }, nil
+		return func(ctx context.Context) {
+			if n > 0 {
+				matched(ctx, st.Scope())
+			}
+			if saved != nil {
+				saved(ctx, st.Scope())
+			}
+		}, nil
 	}
 }
 

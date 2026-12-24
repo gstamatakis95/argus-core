@@ -241,7 +241,13 @@ func TestOthersHearOfDeletedAndReturnedDocuments(t *testing.T) {
 				return nil
 			}
 		}
-		l.s.Gone, l.s.Returned = hear("gone"), hear("returned")
+		l.s.Returned = hear("returned")
+		l.s.Gone = func(ctx context.Context, ids []string, purged bool) error {
+			if purged {
+				t.Error("nothing was purged")
+			}
+			return hear("gone")(ctx, ids)
+		}
 		first := l.fx.Train[0]
 		l.put(first)
 		l.follow()

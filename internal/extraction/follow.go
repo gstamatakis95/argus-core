@@ -342,7 +342,7 @@ func (f *follower) gone(ctx context.Context, changes []documents.Change) error {
 		return err
 	}
 	if f.s.Gone != nil {
-		if err := f.s.Gone(ctx, ids); err != nil {
+		if err := f.s.Gone(ctx, ids, c.Purged); err != nil {
 			return err
 		}
 	}

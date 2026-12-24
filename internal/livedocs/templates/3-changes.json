@@ -1,0 +1,7 @@
+{
+  "about": "What is different from before, with dates.",
+  "definition": {
+    "name": "What has changed",
+    "prompt": "What began, ended or was replaced, with the day it happened and what it was before."
+  }
+}

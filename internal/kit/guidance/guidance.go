@@ -70,7 +70,8 @@ var (
 		in:       func(g *settingsv1.Guidance) **settingsv1.Guide { return &g.Answers }}
 	Documents = &Part{Name: "documents", Title: "Live Documents",
 		Does:     "How documents that argus writes and keeps current should read.",
-		Example:  "Write for the sales team. One page at most, with a table of open points.",
+		Example:  "Write for the sales team. Open points come first.",
+		Steps:    []string{"document"},
 		standard: func() string { return prompts.Text("guidance/documents") },
 		in:       func(g *settingsv1.Guidance) **settingsv1.Guide { return &g.Documents }}
 )

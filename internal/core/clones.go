@@ -13,6 +13,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/livedocs"
 	"github.com/gstamatakis95/argus-core/internal/namespaces"
 	"github.com/gstamatakis95/argus-core/internal/samples"
 	"github.com/gstamatakis95/argus-core/ports/documents"
@@ -183,6 +184,7 @@ func (d *Domains) openNamespaces(context.Context, Options) error {
 			keep: ofKnownDocs(d.knownDocs)},
 		storePart{name: "review", st: d.Review.Store()},
 		storePart{name: "alerts", st: d.Alerts.Store(), passive: true},
+		storePart{name: "livedocs", st: d.LiveDocs.Home, passive: true, after: livedocs.CloseCloned},
 		storePart{name: "align", st: d.Aligner.St, passive: true},
 		timedPart{name: "reasoner", first: d.Reasoner.Store.First, clone: d.Reasoner.Store.Clone,
 			erase: d.Reasoner.Store.Erase},

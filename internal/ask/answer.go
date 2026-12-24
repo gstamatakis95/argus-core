@@ -48,6 +48,7 @@ type Asker struct {
 	Gen   llmgateway.Generator
 	Loop  agentloop.Runner // runs Reflect, nil when no model can be asked
 	Infer Inferrer         // nil when nothing is worked out by logic
+	Docs  Documents        // the live documents, nil when there are none
 }
 
 // Request is one question and the point it is asked at.
@@ -143,6 +144,18 @@ const maxQuestion = 2000
 
 // ask is Ask without the telemetry.
 func (a *Asker) ask(ctx context.Context, req Request) (*Answer, error) {
+	r, err := a.start(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	if req.Watch.Plan != nil {
+		req.Watch.Plan(r.interp)
+	}
+	return r.answer()
+}
+
+// start checks a question and reads what it is about and at which time.
+func (a *Asker) start(ctx context.Context, req Request) (*run, error) {
 	r := &run{a: a, ctx: ctx, req: req, t0: time.Now(), rd: &reader{x: a.B.Explorer(), keeps: req.keeps,
 		watch: req.Watch.Read}, cites: &cites{},
 		status: statusAnswered}
@@ -156,23 +169,13 @@ func (a *Asker) ask(ctx context.Context, req Request) (*Answer, error) {
 	if err := req.check(); err != nil {
 		return nil, err
 	}
-	r.today = req.Today
-	if r.today.IsZero() {
-		r.today = time.Now().UTC()
-	}
-	r.today = date(r.today.Year(), int(r.today.Month()), r.today.Day())
+	r.today = startOf(req.Today)
 	r.tday = isoDay(r.today)
 	tm := ReadTime(r.q, r.today)
 	if err := r.scopeOf(tm); err != nil {
 		return nil, err
 	}
-	if err := r.understand(tm); err != nil {
-		return nil, err
-	}
-	if req.Watch.Plan != nil {
-		req.Watch.Plan(r.interp)
-	}
-	return r.answer()
+	return r, r.understand(tm)
 }
 
 // scopeOf settles the point to read from the person's choice, the question and the time bar, strongest first.
