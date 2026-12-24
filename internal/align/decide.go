@@ -213,7 +213,7 @@ func (a *Aligner) noMatch(ctx context.Context, dc *decideCtx) (*Decided, error) 
 	return &Decided{State: "no_match"}, nil
 }
 
-// annotate writes the note of the decision on a term, or on the slot when no term is given. An empty note takes it away.
+// annotate writes the note of the decision on a term, or on the slot when no term is given. An empty one takes it away.
 func (a *Aligner) annotate(ctx context.Context, dc *decideCtx) (*Decided, error) {
 	for term, row := range dc.rows {
 		st := store.Str(row, "status")

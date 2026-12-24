@@ -23,86 +23,106 @@ func TestStandardNamesAreSpoken(t *testing.T) {
 	}
 }
 
-// offer finds an offer by its term.
-func offer(t *testing.T, xs []Offer, term string) Offer {
-	t.Helper()
-	i := slices.IndexFunc(xs, func(x Offer) bool { return x.ID == term })
-	if i < 0 {
-		t.Fatalf("%s is not offered", term)
+// offers reads what schema.org has for a class.
+func (f *fixture) offers(id string) *Offers {
+	f.t.Helper()
+	x, err := f.al.Offers(f.ctx, id, "schema")
+	if err != nil {
+		f.t.Fatal(err)
 	}
-	return xs[i]
+	return x
+}
+
+// offer writes an offer in one line: its name, what it holds, where it is inherited from, and ours that it meets.
+func (f *fixture) offer(id, term string) string {
+	f.t.Helper()
+	x := f.offers(id)
+	for _, o := range append(x.Properties, x.Kinds...) {
+		if o.ID != term {
+			continue
+		}
+		out := o.Name + ", " + o.RangeLabel
+		if o.From != nil {
+			out += ", from " + o.From.Label
+		}
+		if o.Have != nil {
+			out += ", have " + o.Have.Label
+		}
+		if o.Like != nil {
+			out += ", like " + o.Like.Label
+		}
+		return out
+	}
+	f.t.Fatalf("%s is not offered", term)
+	return ""
+}
+
+// matched is a fixture whose contact and account are matched to schema.org.
+func matched(t *testing.T) (f *fixture, contact, account string) {
+	t.Helper()
+	f = newFixture(t)
+	contact, account = f.o.FindClass("contact").ID, f.o.FindClass("account").ID
+	f.decide(&alignv1.DecideRequest{Id: contact, Vocab: "schema", Action: "accept", Term: "schema:Person"})
+	f.decide(&alignv1.DecideRequest{Id: account, Vocab: "schema", Action: "accept", Term: "schema:Organization"})
+	return f, contact, account
+}
+
+// TestNothingIsOfferedWithoutAMatch asks before anything is accepted.
+func TestNothingIsOfferedWithoutAMatch(t *testing.T) {
+	f := newFixture(t)
+	id := f.o.FindClass("contact").ID
+	if x := f.offers(id); x.Term != "" || len(x.Properties) > 0 {
+		t.Errorf("offers: %v", x)
+	}
+	if _, err := f.al.Taking(f.ctx, id, "schema", "dana", []Take{{Term: "schema:email"}}); err == nil {
+		t.Error("something was taken over")
+	}
 }
 
 // TestOffersKnowWhatIsThere looks at what schema.org has for a person, before and after a property is matched.
 func TestOffersKnowWhatIsThere(t *testing.T) {
-	f := newFixture(t)
-	person, account := f.o.FindClass("contact"), f.o.FindClass("account")
-	if x, err := f.al.Offers(f.ctx, person.ID, "schema"); err != nil || x.Term != "" || len(x.Properties) > 0 {
-		t.Fatalf("offers without a match: %v %v", x, err)
+	f, contact, account := matched(t)
+	for term, want := range map[string]string{"schema:worksFor": "works for, account, like from",
+		"schema:birthDate": "birth date, date", "schema:url": "url, string, from Thing",
+		"schema:Patient": "patient, ", "schema:email": "email, string, like email"} {
+		if got := f.offer(contact, term); got != want {
+			t.Errorf("%s: %q, not %q", term, got, want)
+		}
 	}
-	if _, err := f.al.Taking(f.ctx, person.ID, "schema", "dana", []Take{{Term: "schema:email"}}); err == nil {
-		t.Error("something was taken over without a match")
+	email := f.o.FindProperty("email", "data").ID
+	f.decide(&alignv1.DecideRequest{Id: email, Vocab: "schema", Action: "accept", Term: "schema:email"})
+	if got := f.offer(contact, "schema:email"); got != "email, string, have email" {
+		t.Errorf("after matching: %q", got)
 	}
-	f.decide(&alignv1.DecideRequest{Id: person.ID, Vocab: "schema", Action: "accept", Term: "schema:Person"})
-	f.decide(&alignv1.DecideRequest{Id: account.ID, Vocab: "schema", Action: "accept", Term: "schema:Organization"})
-	x, err := f.al.Offers(f.ctx, person.ID, "schema")
-	if err != nil {
-		t.Fatal(err)
+	if got := f.offer(account, "schema:email"); got != "email, string" {
+		t.Errorf("the email of a contact is not one of an account: %q", got)
 	}
-	if o := offer(t, x.Properties, "schema:worksFor"); o.Range != account.ID || o.RangeLabel != "account" || o.From != nil {
-		t.Errorf("worksFor: %+v", o)
-	}
-	if o := offer(t, x.Properties, "schema:birthDate"); o.Range != "date" || o.Name != "birth date" {
-		t.Errorf("birthDate: %+v", o)
-	}
-	if o := offer(t, x.Properties, "schema:url"); o.Range != "string" || o.From == nil || o.From.ID != "schema:Thing" {
-		t.Errorf("url: %+v", o)
-	}
-	if o := offer(t, x.Kinds, "schema:Patient"); o.Name != "patient" || o.Have != nil {
-		t.Errorf("Patient: %+v", o)
-	}
-	f.likes(person.ID, x)
 }
 
-// likes checks that a property of the same name is matched instead of added, and then counts as there.
-func (f *fixture) likes(person string, x *Offers) {
-	t := f.t
-	mail := offer(t, x.Properties, "schema:email")
-	if mail.Like == nil || mail.Have != nil {
-		t.Fatalf("email: %+v", mail)
-	}
-	plan, err := f.al.Taking(f.ctx, person, "schema", "dana", []Take{{Term: "schema:email"}, {Term: "schema:birthDate",
-		Label: "born on", Range: "string"}, {Term: "schema:Patient"}})
+// TestTakingPlansOpsAndMatches takes over a property we have, a new one under another name, and a kind.
+func TestTakingPlansOpsAndMatches(t *testing.T) {
+	f, contact, _ := matched(t)
+	plan, err := f.al.Taking(f.ctx, contact, "schema", "dana", []Take{{Term: "schema:email"},
+		{Term: "schema:birthDate", Label: "born on", Range: "string"}, {Term: "schema:Patient"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(plan.Ops) != 2 || len(plan.Matches) != 3 || plan.Matches[0].ElementID != *mail.Like.ID {
+	if len(plan.Ops) != 2 || len(plan.Matches) != 3 {
 		t.Fatalf("plan: %+v", plan)
 	}
-	if op := plan.Ops[0]; op["label"] != "born on" || op["range"] != "string" || op["domain"] != person {
-		t.Errorf("birth date op: %v", op)
+	if m := plan.Matches[0]; m.ElementID != f.o.FindProperty("email", "data").ID || m.Relation != "closeMatch" {
+		t.Errorf("the email we have: %+v", m)
 	}
-	if op := plan.Ops[1]; op["op"] != "add_class" || op["parent"] != person || plan.Matches[2].Relation != "exactMatch" {
-		t.Errorf("patient op: %v", op)
+	if op := plan.Ops[0]; op["label"] != "born on" || op["range"] != "string" || op["domain"] != contact {
+		t.Errorf("birth date: %v", op)
 	}
-	if _, err := f.al.Decide(f.ctx, plan.Matches[0]); err != nil {
-		t.Fatal(err)
+	if op := plan.Ops[1]; op["op"] != "add_class" || op["parent"] != contact {
+		t.Errorf("patient: %v", op)
 	}
-	x, err = f.al.Offers(f.ctx, person, "schema")
-	if err != nil {
-		t.Fatal(err)
+	if plan.Matches[2].Relation != "exactMatch" {
+		t.Errorf("patient: %+v", plan.Matches[2])
 	}
-	if o := offer(t, x.Properties, "schema:email"); o.Have == nil || o.Like != nil {
-		t.Errorf("email after matching: %+v", o)
-	}
-	x, err = f.al.Offers(f.ctx, f.o.FindClass("account").ID, "schema")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if o := offer(t, x.Properties, "schema:email"); o.Have != nil {
-		t.Errorf("the email of a person is not one of an account: %+v", o)
-	}
-	if _, err := f.al.Taking(f.ctx, person, "schema", "dana", []Take{{Term: "schema:Ticket"}}); err == nil {
+	if _, err := f.al.Taking(f.ctx, contact, "schema", "dana", []Take{{Term: "schema:Ticket"}}); err == nil {
 		t.Error("a term that is not offered was taken")
 	}
 }
@@ -119,7 +139,8 @@ func TestNotesAndHistory(t *testing.T) {
 	if say("note", "", "", "too early", "dana") != connect.CodeInvalidArgument {
 		t.Error("a note without a decision")
 	}
-	for _, x := range [][5]string{{"accept", "schema:Person", "closeMatch", "", "dana"}, {"note", "", "", "agreed", "lee"},
+	for _, x := range [][5]string{{"accept", "schema:Person", "closeMatch", "", "dana"},
+		{"note", "", "", "agreed", "lee"},
 		{"accept", "schema:Person", "exactMatch", "", "dana"}, {"note", "schema:Person", "", "", "lee"},
 		{"reject", "schema:Patient", "", "", "dana"}, {"reset", "", "", "", "dana"},
 		{"no_match", "", "", "", "lee"}, {"note", "", "", "ours alone", "lee"}} {
