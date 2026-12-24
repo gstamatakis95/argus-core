@@ -28,6 +28,8 @@ import (
 const (
 	clearShare = 0.6
 	coverShare = 0.7
+	// rivalShare is the part of what was observed that other kinds may have before one kind no longer speaks for all.
+	rivalShare = 0.2
 	noiseShare = 0.1
 )
 
@@ -209,7 +211,7 @@ func mergeViews(views []*Discovery, need int) merged {
 	m.ownAliases()
 	m.parents()
 	m.foldGeneric()
-	props := m.absorb(m.properties())
+	props := m.link(m.absorb(m.properties()))
 	surface := map[string]*counter[string]{}
 	for _, d := range views {
 		for e, c := range d.surface {
@@ -659,7 +661,8 @@ func (m *merger) related(a, b string) bool {
 	return a != "" && b != "" && (slices.Contains(m.chain(b), a) || slices.Contains(m.chain(a), b))
 }
 
-// lca is the class that covers the types observed on one side of a property (types under a tenth are noise).
+// lca is the class that covers the types observed on one side of a property (types under a tenth are noise). A class
+// with a clear share stands for all, unless other kinds have a fair part: a vaguer word for the same class is no rival.
 func (m *merger) lca(counts *counter[string]) string {
 	total := counts.total()
 	if total == 0 {
@@ -677,23 +680,33 @@ func (m *merger) lca(counts *counter[string]) string {
 	sort.Slice(keep, func(i, j int) bool {
 		return cmp.Or(cmp.Compare(counts.get(keep[j]), counts.get(keep[i])), cmp.Compare(keep[i], keep[j])) < 0
 	})
-	if counts.get(keep[0])/total >= clearShare {
+	rivals := total
+	for _, c := range m.chain(keep[0]) {
+		rivals -= counts.get(c)
+	}
+	if counts.get(keep[0])/total >= clearShare && rivals/total <= rivalShare {
 		return keep[0]
 	}
-	chains := make([][]string, len(keep))
-	for i, c := range keep {
-		chains[i] = m.chain(c)
-	}
-	for _, c := range chains[0] {
-		all := true
-		for _, ch := range chains[1:] {
-			all = all && slices.Contains(ch, c)
+	return covering(keep, counts, m.chain)
+}
+
+// covering is the class that covers the most of what was observed, the closest one when several cover as much. Often
+// that is a common parent of all. When a stray observation has none in common with the rest, it is outvoted.
+func covering(seen []string, counts *counter[string], chain func(string) []string) string {
+	sums := newCounter[string]()
+	for _, c := range seen {
+		for _, a := range chain(c) {
+			sums.add(a, counts.get(c))
 		}
-		if all {
-			return c
+	}
+	best := ""
+	for _, c := range sums.keys {
+		closer := sums.get(c) == sums.get(best) && slices.Contains(chain(c), best)
+		if best == "" || sums.get(c) > sums.get(best) || closer {
+			best = c
 		}
 	}
-	return keep[0]
+	return best
 }
 
 // wording is, among the wordings used at least half as often as the most used one, the shortest.

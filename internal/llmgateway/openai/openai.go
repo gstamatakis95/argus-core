@@ -72,11 +72,15 @@ func (p *Provider) Info() *gatewayv1.ProviderInfo {
 
 // Price fills in the cost of a usage at the price of the model a request names.
 func (p *Provider) Price(c gatewayv1.Capability, model string, u *gatewayv1.Usage) {
-	id := p.cfg.Models.Lookup(model)
+	p.cfg.Prices.Cost(p.ModelID(c, model), u, false)
+}
+
+// ModelID is the id the server knows the model of a request by.
+func (p *Provider) ModelID(c gatewayv1.Capability, model string) string {
 	if c == gatewayv1.Capability_CAPABILITY_EMBED {
-		id = adapter.EmbedModel(model, p.cfg.EmbedModel, p.cfg.Models)
+		return adapter.EmbedModel(model, p.cfg.EmbedModel, p.cfg.Models)
 	}
-	p.cfg.Prices.Cost(id, u, false)
+	return p.cfg.Models.Lookup(model)
 }
 
 // headers carry the key.
@@ -92,6 +96,9 @@ func (p *Provider) Generate(ctx context.Context, req *gatewayv1.GenerateRequest)
 	var out completion
 	if err := p.http.PostJSON(ctx, "/chat/completions", p.request(req, false), &out); err != nil {
 		return nil, err
+	}
+	if out.Error != nil {
+		return nil, bodyError(out.Error)
 	}
 	if len(out.Choices) == 0 {
 		return nil, &llmgateway.Transient{Err: errNoChoice}
@@ -218,6 +225,7 @@ type completion struct {
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
 	Usage *wireUsage `json:"usage"`
+	Error any        `json:"error"`
 }
 
 // wireCall is a tool call as the API sends it.

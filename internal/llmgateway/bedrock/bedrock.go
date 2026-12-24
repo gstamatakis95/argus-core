@@ -95,11 +95,15 @@ func (p *Provider) Info() *gatewayv1.ProviderInfo {
 
 // Price fills in the cost of a usage at the price of the model a request names.
 func (p *Provider) Price(c gatewayv1.Capability, model string, u *gatewayv1.Usage) {
-	id := p.modelID(model)
+	p.cfg.Prices.Cost(p.ModelID(c, model), u, false)
+}
+
+// ModelID is the id Bedrock knows the model of a request by.
+func (p *Provider) ModelID(c gatewayv1.Capability, model string) string {
 	if c == gatewayv1.Capability_CAPABILITY_EMBED {
-		id = adapter.EmbedModel(model, p.cfg.EmbedModel, p.cfg.Models)
+		return adapter.EmbedModel(model, p.cfg.EmbedModel, p.cfg.Models)
 	}
-	p.cfg.Prices.Cost(id, u, false)
+	return p.modelID(model)
 }
 
 // modelID maps a model to its Bedrock id: the model map first, else a bare Claude id gets the inference profile
@@ -200,7 +204,10 @@ func classify(err error) error {
 		internal *types.InternalServerException
 		timeout  *types.ModelTimeoutException
 	)
-	if errors.As(err, &throttle) || errors.As(err, &busy) || errors.As(err, &notReady) ||
+	if errors.As(err, &throttle) {
+		return &llmgateway.Transient{Err: err, Limited: true}
+	}
+	if errors.As(err, &busy) || errors.As(err, &notReady) ||
 		errors.As(err, &internal) || errors.As(err, &timeout) {
 		return &llmgateway.Transient{Err: err}
 	}

@@ -71,7 +71,8 @@ func (h HTTP) post(ctx context.Context, path string, in any) (io.ReadCloser, err
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
 		return nil, &Transient{Err: fmt.Errorf("upstream answered %d: %.300s", resp.StatusCode, data),
-			RetryAfter: retryAfter(resp.Header.Get("Retry-After"))}
+			RetryAfter: retryAfter(resp.Header, time.Now()),
+			Limited:    resp.StatusCode == http.StatusTooManyRequests}
 	}
 	return nil, fmt.Errorf("upstream answered %d: %.300s", resp.StatusCode, data)
 }
@@ -91,11 +92,21 @@ func (h HTTP) setHeaders(ctx context.Context, req *http.Request) error {
 	return nil
 }
 
-// retryAfter reads a Retry-After header given in seconds.
-func retryAfter(v string) time.Duration {
-	n, err := strconv.Atoi(v)
-	if err != nil || n < 0 {
-		return 0
+// retryAfter is how long an upstream asks to wait: its Retry-After header, in seconds or as a date, else the
+// X-RateLimit-Reset header as milliseconds since 1970, as OpenRouter sends it. It is 0 when neither can be read.
+func retryAfter(h http.Header, now time.Time) time.Duration {
+	v := h.Get("Retry-After")
+	if n, err := strconv.ParseFloat(v, 64); err == nil && n >= 0 && n < maxWait.Seconds() {
+		return time.Duration(n * float64(time.Second))
 	}
-	return time.Duration(n) * time.Second
+	if at, err := http.ParseTime(v); err == nil {
+		return min(max(0, at.Sub(now)), maxWait)
+	}
+	if ms, err := strconv.ParseInt(h.Get("X-RateLimit-Reset"), 10, 64); err == nil && ms > 1e12 {
+		return min(max(0, time.UnixMilli(ms).Sub(now)), maxWait)
+	}
+	return 0
 }
+
+// maxWait is the longest wait that is read from an upstream.
+const maxWait = 24 * time.Hour

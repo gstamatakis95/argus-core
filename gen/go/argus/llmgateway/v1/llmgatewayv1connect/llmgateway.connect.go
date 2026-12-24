@@ -60,6 +60,12 @@ const (
 	LLMGatewayServiceProvidersProcedure = "/argus.llmgateway.v1.LLMGatewayService/Providers"
 	// LLMGatewayServiceSpendProcedure is the fully-qualified name of the LLMGatewayService's Spend RPC.
 	LLMGatewayServiceSpendProcedure = "/argus.llmgateway.v1.LLMGatewayService/Spend"
+	// LLMGatewayServiceLimitsProcedure is the fully-qualified name of the LLMGatewayService's Limits
+	// RPC.
+	LLMGatewayServiceLimitsProcedure = "/argus.llmgateway.v1.LLMGatewayService/Limits"
+	// LLMGatewayServiceSetLimitsProcedure is the fully-qualified name of the LLMGatewayService's
+	// SetLimits RPC.
+	LLMGatewayServiceSetLimitsProcedure = "/argus.llmgateway.v1.LLMGatewayService/SetLimits"
 	// ProviderServiceDescribeProcedure is the fully-qualified name of the ProviderService's Describe
 	// RPC.
 	ProviderServiceDescribeProcedure = "/argus.llmgateway.v1.ProviderService/Describe"
@@ -82,6 +88,10 @@ type LLMGatewayServiceClient interface {
 	Decide(context.Context, *connect.Request[v1.DecideRequest]) (*connect.Response[v1.DecideResponse], error)
 	Providers(context.Context, *connect.Request[v1.ProvidersRequest]) (*connect.Response[v1.ProvidersResponse], error)
 	Spend(context.Context, *connect.Request[v1.SpendRequest]) (*connect.Response[v1.SpendResponse], error)
+	// Limits lists the rate limits that hold for the caller's namespace, and the models that pause.
+	Limits(context.Context, *connect.Request[v1.LimitsRequest]) (*connect.Response[v1.LimitsResponse], error)
+	// SetLimits replaces the limits of a workspace, or those of a namespace.
+	SetLimits(context.Context, *connect.Request[v1.SetLimitsRequest]) (*connect.Response[v1.LimitsResponse], error)
 }
 
 // NewLLMGatewayServiceClient constructs a client for the argus.llmgateway.v1.LLMGatewayService
@@ -131,6 +141,18 @@ func NewLLMGatewayServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(lLMGatewayServiceMethods.ByName("Spend")),
 			connect.WithClientOptions(opts...),
 		),
+		limits: connect.NewClient[v1.LimitsRequest, v1.LimitsResponse](
+			httpClient,
+			baseURL+LLMGatewayServiceLimitsProcedure,
+			connect.WithSchema(lLMGatewayServiceMethods.ByName("Limits")),
+			connect.WithClientOptions(opts...),
+		),
+		setLimits: connect.NewClient[v1.SetLimitsRequest, v1.LimitsResponse](
+			httpClient,
+			baseURL+LLMGatewayServiceSetLimitsProcedure,
+			connect.WithSchema(lLMGatewayServiceMethods.ByName("SetLimits")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -142,6 +164,8 @@ type lLMGatewayServiceClient struct {
 	decide    *connect.Client[v1.DecideRequest, v1.DecideResponse]
 	providers *connect.Client[v1.ProvidersRequest, v1.ProvidersResponse]
 	spend     *connect.Client[v1.SpendRequest, v1.SpendResponse]
+	limits    *connect.Client[v1.LimitsRequest, v1.LimitsResponse]
+	setLimits *connect.Client[v1.SetLimitsRequest, v1.LimitsResponse]
 }
 
 // Generate calls argus.llmgateway.v1.LLMGatewayService.Generate.
@@ -174,6 +198,16 @@ func (c *lLMGatewayServiceClient) Spend(ctx context.Context, req *connect.Reques
 	return c.spend.CallUnary(ctx, req)
 }
 
+// Limits calls argus.llmgateway.v1.LLMGatewayService.Limits.
+func (c *lLMGatewayServiceClient) Limits(ctx context.Context, req *connect.Request[v1.LimitsRequest]) (*connect.Response[v1.LimitsResponse], error) {
+	return c.limits.CallUnary(ctx, req)
+}
+
+// SetLimits calls argus.llmgateway.v1.LLMGatewayService.SetLimits.
+func (c *lLMGatewayServiceClient) SetLimits(ctx context.Context, req *connect.Request[v1.SetLimitsRequest]) (*connect.Response[v1.LimitsResponse], error) {
+	return c.setLimits.CallUnary(ctx, req)
+}
+
 // LLMGatewayServiceHandler is an implementation of the argus.llmgateway.v1.LLMGatewayService
 // service.
 type LLMGatewayServiceHandler interface {
@@ -183,6 +217,10 @@ type LLMGatewayServiceHandler interface {
 	Decide(context.Context, *connect.Request[v1.DecideRequest]) (*connect.Response[v1.DecideResponse], error)
 	Providers(context.Context, *connect.Request[v1.ProvidersRequest]) (*connect.Response[v1.ProvidersResponse], error)
 	Spend(context.Context, *connect.Request[v1.SpendRequest]) (*connect.Response[v1.SpendResponse], error)
+	// Limits lists the rate limits that hold for the caller's namespace, and the models that pause.
+	Limits(context.Context, *connect.Request[v1.LimitsRequest]) (*connect.Response[v1.LimitsResponse], error)
+	// SetLimits replaces the limits of a workspace, or those of a namespace.
+	SetLimits(context.Context, *connect.Request[v1.SetLimitsRequest]) (*connect.Response[v1.LimitsResponse], error)
 }
 
 // NewLLMGatewayServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -228,6 +266,18 @@ func NewLLMGatewayServiceHandler(svc LLMGatewayServiceHandler, opts ...connect.H
 		connect.WithSchema(lLMGatewayServiceMethods.ByName("Spend")),
 		connect.WithHandlerOptions(opts...),
 	)
+	lLMGatewayServiceLimitsHandler := connect.NewUnaryHandler(
+		LLMGatewayServiceLimitsProcedure,
+		svc.Limits,
+		connect.WithSchema(lLMGatewayServiceMethods.ByName("Limits")),
+		connect.WithHandlerOptions(opts...),
+	)
+	lLMGatewayServiceSetLimitsHandler := connect.NewUnaryHandler(
+		LLMGatewayServiceSetLimitsProcedure,
+		svc.SetLimits,
+		connect.WithSchema(lLMGatewayServiceMethods.ByName("SetLimits")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/argus.llmgateway.v1.LLMGatewayService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case LLMGatewayServiceGenerateProcedure:
@@ -242,6 +292,10 @@ func NewLLMGatewayServiceHandler(svc LLMGatewayServiceHandler, opts ...connect.H
 			lLMGatewayServiceProvidersHandler.ServeHTTP(w, r)
 		case LLMGatewayServiceSpendProcedure:
 			lLMGatewayServiceSpendHandler.ServeHTTP(w, r)
+		case LLMGatewayServiceLimitsProcedure:
+			lLMGatewayServiceLimitsHandler.ServeHTTP(w, r)
+		case LLMGatewayServiceSetLimitsProcedure:
+			lLMGatewayServiceSetLimitsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -273,6 +327,14 @@ func (UnimplementedLLMGatewayServiceHandler) Providers(context.Context, *connect
 
 func (UnimplementedLLMGatewayServiceHandler) Spend(context.Context, *connect.Request[v1.SpendRequest]) (*connect.Response[v1.SpendResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.llmgateway.v1.LLMGatewayService.Spend is not implemented"))
+}
+
+func (UnimplementedLLMGatewayServiceHandler) Limits(context.Context, *connect.Request[v1.LimitsRequest]) (*connect.Response[v1.LimitsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.llmgateway.v1.LLMGatewayService.Limits is not implemented"))
+}
+
+func (UnimplementedLLMGatewayServiceHandler) SetLimits(context.Context, *connect.Request[v1.SetLimitsRequest]) (*connect.Response[v1.LimitsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.llmgateway.v1.LLMGatewayService.SetLimits is not implemented"))
 }
 
 // ProviderServiceClient is a client for the argus.llmgateway.v1.ProviderService service.
