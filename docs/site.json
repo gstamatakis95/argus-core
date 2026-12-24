@@ -14,6 +14,7 @@
       "pages": [
         {"file": "ask-and-search.md", "live": "ask"},
         {"file": "time.md", "label": "Look back in time", "live": "timeline"},
+        {"file": "entries.md", "label": "Load many entries"},
         {"file": "agents.md", "live": "ask"},
         {"file": "review.md", "label": "Review and correct", "live": "review"},
         {"file": "workbench.md", "live": "overview"},

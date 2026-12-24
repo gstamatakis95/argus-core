@@ -3,22 +3,25 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"iter"
+	"maps"
 	"os"
+	"slices"
+	"time"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/entries/world"
-	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	_ "github.com/gstamatakis95/argus-core/internal/adapters" // the databases a URL can name
+	"github.com/gstamatakis95/argus-core/internal/ask"
 	"github.com/gstamatakis95/argus-core/internal/core"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway"
 	"github.com/gstamatakis95/argus-core/internal/load"
-	"github.com/gstamatakis95/argus-core/internal/quiz"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/ports/entries"
 )
@@ -64,39 +67,60 @@ func fill(ctx context.Context, d *core.Domains, w world.World, log func(string, 
 }
 
 // asked picks questions at even distances.
-func asked(qs []quiz.Question, n int) []quiz.Question {
+func asked(qs []world.Question, n int) []world.Question {
 	if n <= 0 || n >= len(qs) {
 		return qs
 	}
-	out := make([]quiz.Question, n)
+	out := make([]world.Question, n)
 	for i := range out {
 		out[i] = qs[i*len(qs)/n]
 	}
 	return out
 }
 
-// rerankers are the ways of ordering that are compared.
-func rerankers() []quiz.Variant {
-	var out []quiz.Variant
-	for _, name := range []string{"words", "none"} {
-		out = append(out, quiz.Variant{Name: name, Settings: &settingsv1.Settings{
-			Search: &settingsv1.Search{Reranker: &name}}})
-	}
-	return out
+// tally counts the answers to one kind of question.
+type tally struct {
+	Asked, Right int
+	Seconds      []float64
 }
 
-// score loads a world, asks its questions and writes the report.
-func score(ctx context.Context, f flags, w world.World, out io.Writer) error {
-	var before *quiz.Report
-	if f.against != "" {
-		b, err := os.ReadFile(f.against)
-		if err != nil {
-			return err
-		}
-		if err := json.Unmarshal(b, &before); err != nil {
-			return err
-		}
+// quiz asks the questions of a world one after the other, without a model, and counts by kind. Answers that are not
+// right go to the log.
+func quiz(ctx context.Context, d *core.Domains, qs []world.Question, log func(string, ...any)) (map[string]*tally,
+	error) {
+	b, err := d.Search.For(ctx)
+	if err != nil {
+		return nil, err
 	}
+	a, out := &ask.Asker{B: b}, map[string]*tally{}
+	for _, q := range qs {
+		today, err := time.Parse(time.DateOnly, q.Today)
+		if err != nil {
+			return nil, err
+		}
+		start := time.Now()
+		got, err := a.Ask(ctx, ask.Request{Question: q.Question, Mode: "rules", Today: today})
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", q.Question, err)
+		}
+		t := out[q.Kind]
+		if t == nil {
+			t = &tally{}
+			out[q.Kind] = t
+		}
+		t.Asked++
+		t.Seconds = append(t.Seconds, time.Since(start).Seconds())
+		if q.Right(got.Answer, got.Status == "answered") {
+			t.Right++
+			continue
+		}
+		log("%s\n  want %s\n  got  %s", q.Question, cmp.Or(q.Expected, "that this is not on record"), got.Answer)
+	}
+	return out, nil
+}
+
+// score loads a world, asks its questions and prints how many answers were right.
+func score(ctx context.Context, f flags, w world.World, out io.Writer) error {
 	d, err := open(ctx, f.db)
 	if err != nil {
 		return err
@@ -110,9 +134,15 @@ func score(ctx context.Context, f flags, w world.World, out io.Writer) error {
 	}
 	b, _ := json.MarshalIndent(loaded, "", "  ")
 	log("%s", b)
-	r, err := quiz.Run(ctx, d, asked(w.Questions, f.ask), quiz.Options{Variants: rerankers(), Log: log})
+	kinds, err := quiz(ctx, d, asked(w.Questions, f.ask), log)
 	if err != nil {
 		return err
 	}
-	return r.Write(before, f.out, out)
+	_, _ = fmt.Fprintf(out, "%-12s %6s %6s %12s\n", "kind", "asked", "right", "median secs")
+	for _, kind := range slices.Sorted(maps.Keys(kinds)) {
+		t := kinds[kind]
+		slices.Sort(t.Seconds)
+		_, _ = fmt.Fprintf(out, "%-12s %6d %6d %12.3f\n", kind, t.Asked, t.Right, t.Seconds[len(t.Seconds)/2])
+	}
+	return nil
 }

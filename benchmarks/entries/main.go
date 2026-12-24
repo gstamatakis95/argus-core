@@ -1,7 +1,7 @@
 // Command entries is the benchmark of a large body of dated entries that end and take back each other. It invents a
-// world (package world), loads it the way argus load does, asks its questions the way argus quiz does, and writes the
-// same report. A stand-in reads the texts, so it costs nothing at any size. With -write it only writes the files, which
-// argus load and argus quiz then run with real models.
+// world (package world), loads it the way argus load does, asks its questions without a model, and counts the right
+// answers. A stand-in reads the texts, so it costs nothing at any size. With -write it only writes the files: argus load
+// takes entries.jsonl, and the benchmark harness asks questions.jsonl, with real models.
 //
 //	go run ./benchmarks/entries                       a small world in memory
 //	go run ./benchmarks/entries -n 100000 -db postgres://...
@@ -25,10 +25,9 @@ import (
 
 // flags are the choices of a run.
 type flags struct {
-	n, ask         int
-	seed           uint64
-	db, out, write string
-	against        string
+	n, ask    int
+	seed      uint64
+	db, write string
 }
 
 // writeLines writes one JSON value a line.
@@ -68,8 +67,6 @@ func main() {
 	flag.IntVar(&f.ask, "ask", 400, "questions to ask, spread over all")
 	flag.Uint64Var(&f.seed, "seed", 7, "another seed is another world")
 	flag.StringVar(&f.db, "db", "memory://entries", "database, a postgres:// URL for a large world")
-	flag.StringVar(&f.out, "out", "runs/entries", "folder for the report")
-	flag.StringVar(&f.against, "against", "", "a report.json to compare with")
 	flag.StringVar(&f.write, "write", "", "only write entries.jsonl and questions.jsonl to this folder")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)

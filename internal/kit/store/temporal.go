@@ -40,9 +40,15 @@ func (s *Store) versions(ctx context.Context, where expr.Expr, order []expr.Orde
 
 // Snapshot returns the versions of a kind believed at txAt and, when validFilter and validAt are set, true then.
 func (s *Store) Snapshot(ctx context.Context, kind, validAt, txAt string, validFilter bool) ([]Row, error) {
-	w := expr.And(expr.Eq("kind", kind), txClause(txAt))
-	if validAt != "" && validFilter {
-		w = expr.And(w, validClause(validAt))
+	return s.snapshotOf(ctx, kind, bitemporal.Point{ValidAt: validAt, TxAt: txAt}, validFilter, nil)
+}
+
+// snapshotOf is Snapshot for the versions that a filter selects, nil for all.
+func (s *Store) snapshotOf(ctx context.Context, kind string, p bitemporal.Point, validFilter bool,
+	only expr.Expr) ([]Row, error) {
+	w := expr.And(expr.Eq("kind", kind), txClause(p.TxAt), only)
+	if p.ValidAt != "" && validFilter {
+		w = expr.And(w, validClause(p.ValidAt))
 	}
 	return s.versions(ctx, w, []expr.Order{expr.Asc("id"), expr.Asc("tx_from"), expr.Asc("valid_from"),
 		expr.Asc("vid")}, 0)
@@ -94,13 +100,14 @@ func (s *Store) History(ctx context.Context, kind, id string) ([]Row, error) {
 	return out, nil
 }
 
-// Window bounds a range scan, empty bounds do not restrict.
+// Window bounds a range scan, empty bounds do not restrict. Where is a further filter on the versions.
 type Window struct {
 	Kind      string
 	ValidFrom string
 	ValidTo   string
 	TxFrom    string
 	TxTo      string
+	Where     expr.Expr
 	After     Mark
 	Limit     int
 }
@@ -131,7 +138,7 @@ func (m Mark) clause() expr.Expr {
 // [TxFrom, TxTo), in the order of their Mark. A caller that wants more than Limit asks again with After set to the
 // mark of the last row.
 func (s *Store) Range(ctx context.Context, w Window) ([]Row, error) {
-	parts := []expr.Expr{w.After.clause()}
+	parts := []expr.Expr{w.After.clause(), w.Where}
 	if w.Kind != "" {
 		parts = append(parts, expr.Eq("kind", w.Kind))
 	}

@@ -32,15 +32,15 @@ func where(e expr.Expr, args *[]any) string {
 	panic(fmt.Sprintf("pg: no SQL for filter %T", e))
 }
 
-// oneOf renders a membership test as = ANY of an array parameter. A field of a JSON column compares as text.
+// oneOf renders a membership test as = ANY of an array parameter. A field of a JSON column compares as text, with its name
+// written out, so that an index on it is used.
 func oneOf(x expr.OneOf, args *[]any) string {
 	if len(x.Vals) == 0 {
 		return "FALSE"
 	}
 	col := quote(x.Col)
 	if x.Field != "" {
-		*args = append(*args, x.Field)
-		col = fmt.Sprintf("%s->>$%d::text", col, len(*args))
+		col = fmt.Sprintf("(%s->>'%s')", col, strings.ReplaceAll(x.Field, "'", "''"))
 	}
 	*args = append(*args, x.Vals)
 	return fmt.Sprintf("%s = ANY($%d)", col, len(*args))

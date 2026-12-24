@@ -64,7 +64,7 @@ type Report struct {
 type Reading struct {
 	Read     int     `json:"read"`
 	Left     int     `json:"left"` // entries that are still unread
-	Facts    int     `json:"facts"`
+	Facts    int     `json:"facts_holding_now"`
 	Calls    int     `json:"model_calls"`
 	Input    int     `json:"input_tokens"`
 	Output   int     `json:"output_tokens"`

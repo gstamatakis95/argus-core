@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/quiz"
 	"github.com/gstamatakis95/argus-core/ports/entries"
 )
 
@@ -49,7 +48,7 @@ var (
 // World is what was invented.
 type World struct {
 	Entries   []entries.Entry
-	Questions []quiz.Question
+	Questions []Question
 }
 
 // maker invents.
@@ -153,7 +152,7 @@ func (m *maker) add(e entries.Entry, said string) string {
 
 // ask adds a question.
 func (m *maker) ask(kind, text, expected string, items, wrong []string, from ...string) {
-	q := quiz.Question{ID: fmt.Sprintf("%s-%d", kind, len(m.out.Questions)+1), Kind: kind, Question: text,
+	q := Question{ID: fmt.Sprintf("%s-%d", kind, len(m.out.Questions)+1), Kind: kind, Question: text,
 		Expected: expected, Items: items, Wrong: wrong, Today: iso(Today)}
 	for _, id := range from {
 		q.Sources = append(q.Sources, entries.Ref(Source, id))

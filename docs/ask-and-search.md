@@ -37,7 +37,7 @@ A month without a year is the most recent one. The answer says which day it used
 
 ## When there is no answer
 
-If nothing on record answers the question, Argus says so. If a name could mean two things, it asks which one. No model is needed for any of this. A model can word the answer, and its text is thrown away if it cites something it was not given.
+If nothing on record answers the question, Argus says so. If a name could mean two things, it asks which one. No model is needed for any of this. A model can word the answer. It reads the facts and the best passages that hold on the day in question, and its text is thrown away if it cites something it was not given.
 
 ## Changing how results are ranked
 

@@ -239,6 +239,10 @@ func (f *follower) next(ctx context.Context, key string) (bool, error) {
 
 // apply applies changes in order. The revisions of one deleted source are settled together.
 func (f *follower) apply(ctx context.Context, changes []documents.Change) error {
+	changes, err := f.fresh(ctx, changes)
+	if err != nil {
+		return err
+	}
 	for i := 0; i < len(changes); {
 		c := changes[i]
 		n := 1
@@ -261,6 +265,65 @@ func (f *follower) apply(ctx context.Context, changes []documents.Change) error 
 		i += n
 	}
 	return nil
+}
+
+// fresh takes notice, all at once, of the documents of a batch that nothing here knows of yet and that nothing else in
+// the batch is about, which is every document while many are loaded. It returns the other changes.
+func (f *follower) fresh(ctx context.Context, changes []documents.Change) ([]documents.Change, error) {
+	about := map[string]int{}
+	for _, c := range changes {
+		about[c.DocID]++
+		about[c.Previous]++
+	}
+	var ids []string
+	for _, c := range changes {
+		if c.Kind == documents.Put && c.Previous == "" && about[c.DocID] == 1 {
+			ids = append(ids, c.DocID)
+		}
+	}
+	if len(ids) < 2 {
+		return changes, nil
+	}
+	known, err := f.b.st.Rows(ctx, docReads, store.Query{Where: expr.In("id", ids...), Cols: []string{"id"}})
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, r := range known {
+		out[store.Str(r, "id")] = true
+	}
+	told, err := f.b.k.Told(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	docs, err := f.s.Read.List(ctx, documents.Query{IDs: ids})
+	if err != nil {
+		return nil, err
+	}
+	var rows []store.Row
+	done := map[string]bool{}
+	for _, d := range docs {
+		if out[d.ID] || told[d.ID] {
+			continue
+		}
+		vals := f.first(ctx, &d)
+		vals["id"], vals["updated_at"] = d.ID, store.Now()
+		rows, done[d.ID] = append(rows, vals), true
+	}
+	if err := f.b.st.InsertMany(ctx, docReads, rows); err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(changes), func(c documents.Change) bool { return done[c.DocID] }), nil
+}
+
+// first is the row of a text that nobody read, which waits when facts are to be read from it.
+func (f *follower) first(ctx context.Context, d *documents.Document) store.Row {
+	vals := store.Row{"source_ref": d.SourceRef, "stamp": d.Stamp, "extracted": nil, "state": stateSeen, "stage": nil,
+		"note": nil, "error": nil, "stats": map[string]any{}}
+	if wants(ctx, *d) && !d.Superseded && !d.Period.Void {
+		vals["state"] = stateWaiting
+	}
+	return vals
 }
 
 // gone settles what was derived from the deleted revisions of a source.
@@ -295,8 +358,7 @@ func (f *follower) gone(ctx context.Context, changes []documents.Change) error {
 // remember starts the row of a new text, and has the document wait when facts are to be read from it. A
 // document that is news here, though facts were read from it before, counts as read.
 func (f *follower) remember(ctx context.Context, d *documents.Document, news bool) error {
-	vals := store.Row{"source_ref": d.SourceRef, "stamp": d.Stamp, "extracted": nil, "state": stateSeen, "stage": nil,
-		"note": nil, "error": nil, "stats": map[string]any{}}
+	vals := f.first(ctx, d)
 	if news {
 		facts, entities, err := f.b.k.Yield(ctx, d.ID)
 		if err != nil {
@@ -307,9 +369,6 @@ func (f *follower) remember(ctx context.Context, d *documents.Document, news boo
 			vals["stats"] = map[string]any{"facts": facts, "entities": entities}
 			return f.m.put(ctx, d.ID, vals)
 		}
-	}
-	if wants(ctx, *d) && !d.Superseded && !d.Period.Void {
-		vals["state"] = stateWaiting
 	}
 	return f.m.put(ctx, d.ID, vals)
 }

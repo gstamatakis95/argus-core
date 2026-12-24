@@ -392,7 +392,8 @@ type could struct {
 	fuzzy bool
 }
 
-// coulds are the free words that may be part of a name.
+// coulds are the free words that may be part of a name. A word with a digit is never a typo: INC-12197 is another
+// incident than INC-12987.
 func (lx *lexicon) coulds(free []*word) []could {
 	var cs []could
 	for _, w := range free {
@@ -400,7 +401,7 @@ func (lx *lexicon) coulds(free []*word) []could {
 			continue
 		}
 		ids, fuzzy := maps.Clone(lx.byToken[w.n]), false
-		if len(ids) == 0 && (w.cap || utf8.RuneCountInString(w.n) > 5) {
+		if len(ids) == 0 && (w.cap || utf8.RuneCountInString(w.n) > 5) && !strings.ContainsFunc(w.n, unicode.IsDigit) {
 			if c, ok := textutil.Closest(w.n, lx.tokens, 0.82); ok {
 				ids, fuzzy = maps.Clone(lx.byToken[c]), true
 			}
