@@ -372,6 +372,7 @@ type NoMatch struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	By            *string                `protobuf:"bytes,1,opt,name=by,proto3,oneof" json:"by,omitempty"`
 	At            *string                `protobuf:"bytes,2,opt,name=at,proto3,oneof" json:"at,omitempty"`
+	Note          *string                `protobuf:"bytes,3,opt,name=note,proto3,oneof" json:"note,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -416,6 +417,13 @@ func (x *NoMatch) GetBy() string {
 func (x *NoMatch) GetAt() string {
 	if x != nil && x.At != nil {
 		return *x.At
+	}
+	return ""
+}
+
+func (x *NoMatch) GetNote() string {
+	if x != nil && x.Note != nil {
+		return *x.Note
 	}
 	return ""
 }
@@ -1122,7 +1130,7 @@ type DecideRequest struct {
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"` // the class or property
 	Vocab         string                 `protobuf:"bytes,3,opt,name=vocab,proto3" json:"vocab,omitempty"`
-	Action        string                 `protobuf:"bytes,4,opt,name=action,proto3" json:"action,omitempty"` // accept | reject | no_match | reset
+	Action        string                 `protobuf:"bytes,4,opt,name=action,proto3" json:"action,omitempty"` // accept | reject | no_match | reset | note
 	Term          string                 `protobuf:"bytes,5,opt,name=term,proto3" json:"term,omitempty"`
 	Relation      string                 `protobuf:"bytes,6,opt,name=relation,proto3" json:"relation,omitempty"`
 	Note          string                 `protobuf:"bytes,7,opt,name=note,proto3" json:"note,omitempty"`
@@ -2075,12 +2083,14 @@ const file_argus_align_v1_align_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\x01R\x05value:\x028\x01B\r\n" +
 	"\v_decided_byB\r\n" +
 	"\v_decided_atB\a\n" +
-	"\x05_note\"A\n" +
+	"\x05_note\"c\n" +
 	"\aNoMatch\x12\x13\n" +
 	"\x02by\x18\x01 \x01(\tH\x00R\x02by\x88\x01\x01\x12\x13\n" +
-	"\x02at\x18\x02 \x01(\tH\x01R\x02at\x88\x01\x01B\x05\n" +
+	"\x02at\x18\x02 \x01(\tH\x01R\x02at\x88\x01\x01\x12\x17\n" +
+	"\x04note\x18\x03 \x01(\tH\x02R\x04note\x88\x01\x01B\x05\n" +
 	"\x03_byB\x05\n" +
-	"\x03_at\"\xb4\x02\n" +
+	"\x03_atB\a\n" +
+	"\x05_note\"\xb4\x02\n" +
 	"\x04Slot\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x124\n" +
 	"\baccepted\x18\x02 \x01(\v2\x18.argus.align.v1.SlotTermR\baccepted\x122\n" +
