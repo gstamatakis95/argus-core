@@ -30,7 +30,7 @@ func (f *Finder) Search(ctx context.Context, s documents.Scope, q documents.Sear
 	if err != nil {
 		return nil, err
 	}
-	ix, err := f.indexFor(ctx, s, emb, q.At)
+	ix, err := f.indexFor(ctx, s, emb, q.At, q.Since != "")
 	if err != nil {
 		return nil, err
 	}
@@ -47,9 +47,12 @@ func (f *Finder) Search(ctx context.Context, s documents.Scope, q documents.Sear
 
 // indexFor is the index for the time asked about, up to date. The index of now also answers for a valid time, since its
 // rows say when they hold.
-func (f *Finder) indexFor(ctx context.Context, s scope.Scope, emb index.Embedder, at documents.At) (search.Index,
-	error) {
+func (f *Finder) indexFor(ctx context.Context, s scope.Scope, emb index.Embedder, at documents.At,
+	since bool) (search.Index, error) {
 	if at.Recorded != "" {
+		if since {
+			at.Valid = ""
+		}
 		return f.pastOf(ctx, s, emb, at)
 	}
 	_, err := f.refresh(ctx, s, emb)
@@ -60,11 +63,9 @@ func (f *Finder) indexFor(ctx context.Context, s scope.Scope, emb index.Embedder
 func request(ctx context.Context, emb index.Embedder, text string, q documents.SearchQuery) (search.Query, error) {
 	iq := search.Query{Kind: "chunks", Text: text, Size: cmp.Or(q.Pool, 50), Filters: map[string]any{},
 		Vectors: q.Vectors}
-	if q.At.Valid != "" && q.At.Recorded == "" {
-		var err error
-		if iq.When, err = (search.When{ValidAt: q.At.Valid}).Norm(); err != nil {
-			return iq, err
-		}
+	var err error
+	if iq.When, err = holding(q); err != nil {
+		return iq, err
 	}
 	idField := "doc_id"
 	if q.Whole {
@@ -88,6 +89,18 @@ func request(ctx context.Context, emb index.Embedder, text string, q documents.S
 	}
 	iq.Vec = vs[0]
 	return iq, nil
+}
+
+// holding is when what is found must hold: at a moment, or at some time in a period. The index of a past moment was made
+// for the valid time asked about, unless that is a period.
+func holding(q documents.SearchQuery) (search.When, error) {
+	switch {
+	case q.Since != "":
+		return search.When{ValidFrom: q.Since, ValidTo: q.At.Valid}.Norm()
+	case q.At.Recorded == "":
+		return search.When{ValidAt: q.At.Valid}.Norm()
+	}
+	return search.When{}, nil
 }
 
 // hits joins the lists of an index by reciprocal rank, ties by id.

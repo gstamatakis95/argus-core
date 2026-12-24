@@ -2,8 +2,9 @@
 // quotes. The steps are rules: understand the question (the entities, properties and classes it names, which anchor the
 // read in Postgres, and the time it is about on each axis), read the facts at that point through the search domain's
 // read models, select and rank them, number them as citations, and write sentences that each carry a citation number.
-// When nothing anchors, the facts come from hybrid search with the ask recipe. A model may rewrite the sentences only,
-// and an answer that cites a number it was not given is thrown away in favour of the rules answer.
+// When nothing anchors, the facts come from hybrid search with the ask recipe. A model may write the sentences
+// from the same facts and from the passages that fit the question best (sources.go), and an answer that cites a number it
+// was not given is thrown away in favour of the rules answer.
 package ask
 
 import (
@@ -121,6 +122,9 @@ func (a *Asker) Ask(ctx context.Context, req Request) (*Answer, error) {
 	return out, err
 }
 
+// maxQuestion is the longest question in characters.
+const maxQuestion = 2000
+
 // ask is Ask without the telemetry.
 func (a *Asker) ask(ctx context.Context, req Request) (*Answer, error) {
 	r := &run{a: a, ctx: ctx, req: req, t0: time.Now(), rd: &reader{x: a.B.Explorer()}, cites: &cites{},
@@ -129,8 +133,8 @@ func (a *Asker) ask(ctx context.Context, req Request) (*Answer, error) {
 	if r.q == "" {
 		return nil, invalid("ask a question")
 	}
-	if utf8.RuneCountInString(r.q) > 600 {
-		return nil, invalid("the question is too long (600 characters at most)")
+	if utf8.RuneCountInString(r.q) > maxQuestion {
+		return nil, invalid("the question is too long (%d characters at most)", maxQuestion)
 	}
 	r.today = req.Today
 	if r.today.IsZero() {
@@ -421,10 +425,11 @@ func (r *run) finish() (*Answer, error) {
 	out := &Answer{Question: r.q, Answer: strings.TrimSpace(strings.Join(r.lines, "\n")), Writer: writerRules,
 		Status: r.status, Interpretation: r.interp, Citations: list(r.cites.list), Compare: r.compare,
 		Timeline: r.timeline, Ambiguous: list(r.u.Ambiguous), Notes: list(r.notes), More: r.more,
-		Followups: list(followups(r.u, r.interp, r.status, r.first, r.tday, r.lead)), Context: next, Stats: stats}
-	if r.wantsModel() && len(r.cites.list) > 0 && (r.status == statusAnswered || r.status == statusPartial) {
-		r.a.rewrite(r.ctx, out, r.req)
-		out.Stats.TookMS = r.took()
+		Followups: list(followups(r.u, r.interp, r.status, r.first, r.tday, r.lead)), Context: next, Stats: stats,
+		today: r.tday}
+	if r.wantsModel() {
+		r.rewrite(out)
+		out.Stats.TookMS, out.Stats.Reads = r.took(), list(r.rd.reads)
 	}
 	return out, nil
 }

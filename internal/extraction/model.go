@@ -76,10 +76,12 @@ func defaultModelConfig() modelConfig {
 	return modelConfig{Gleanings: 1, Views: 3, Workers: 8, ValidTime: true}
 }
 
-// answerCache holds one answer per distinct prompt and the requests in flight.
+// answerCache holds one answer per distinct prompt and the requests in flight. older are the answers from before the
+// last call of forget.
 type answerCache struct {
 	mu       sync.Mutex
 	done     map[string]map[string]any
+	older    map[string]map[string]any
 	inflight map[string]*flight
 }
 
@@ -122,6 +124,13 @@ func (b *Model) Again(salt string) Backend {
 	c.st = &modelState{timeStats: map[string]int{}}
 	c.cfg.CacheSalt = b.cfg.CacheSalt + salt
 	return &c
+}
+
+// forget lets go of the answers that were there at the last call, and keeps the newer ones until the next.
+func (b *Model) forget() {
+	b.ans.mu.Lock()
+	defer b.ans.mu.Unlock()
+	b.ans.older, b.ans.done = b.ans.done, map[string]map[string]any{}
 }
 
 // Name names the backend by its extraction and judgement models.
@@ -251,6 +260,9 @@ func (b *Model) await(ctx context.Context, k, step string) (map[string]any, *fli
 	for {
 		b.ans.mu.Lock()
 		v, ok := b.ans.done[k]
+		if !ok {
+			v, ok = b.ans.older[k]
+		}
 		f := b.ans.inflight[k]
 		if !ok && f == nil {
 			f = &flight{done: make(chan struct{})}

@@ -16,12 +16,15 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	askv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1/askv1connect"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/ask"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/search"
 	"github.com/gstamatakis95/argus-core/internal/search/searchtest"
 )
@@ -87,22 +90,13 @@ func TestModelWordingIsThrownAwayOtherwise(t *testing.T) {
 	env, a := open(t)
 	askWith := func(g *fakeGen, q string) *ask.Answer { return askModel(t, env, a, g, q) }
 	q := seatsQ
-	for _, bad := range []*fakeGen{{reply: map[string]any{"answer": "It had 96 seats [7].", "enough": true}},
+	for _, bad := range []*fakeGen{{reply: map[string]any{"answer": "It had 96 seats [99].", "enough": true}},
 		{reply: map[string]any{"answer": "It had 96 seats.", "enough": true}}, {reply: map[string]any{}},
 		{err: errors.New("budget $1.00 reached")}} {
 		b := askWith(bad, q)
 		if b.Writer != "rules" || !strings.Contains(b.Answer, "**96**") || b.WriterNote == "" {
 			t.Errorf("bad wording kept: %v %v", b.Answer, b.WriterNote)
 		}
-	}
-	none := askWith(&fakeGen{reply: map[string]any{"answer": "x [1]", "enough": true}}, "who is the ceo of acme")
-	if none.Writer != "rules" {
-		t.Error("nothing retrieved, yet the model wrote")
-	}
-	part := &fakeGen{reply: map[string]any{"answer": "x [1]", "enough": true}}
-	p := askWith(part, "What did we believe on 1 April 2026 about what Juniper Retail uses?")
-	if p.Status != "partial" || p.Writer != "rules" || len(part.seen) > 0 {
-		t.Errorf("nothing fits, yet the model was asked: %v %v %d", p.Status, p.Writer, len(part.seen))
 	}
 	a.Gen = nil
 	n, err := a.Ask(env.Ctx, ask.Request{Question: "Which plan is Juniper Retail on?", Today: today, Mode: "model"})
@@ -111,11 +105,37 @@ func TestModelWordingIsThrownAwayOtherwise(t *testing.T) {
 	}
 }
 
+// TestModelAnswersFromPassages has no fact to go by: the model gets passages, may ask for more once, and the answer keeps
+// the ones it cites, numbered from 1.
+func TestModelAnswersFromPassages(t *testing.T) {
+	env, a := open(t)
+	g := &fakeGen{reply: map[string]any{"answer": "They asked for it [2, 3].", "enough": false,
+		"look_for": []any{"seats", " "}}}
+	out := askModel(t, env, a, g, "who is the ceo of acme")
+	if out.Writer != "model" || out.Status != "partial" || out.Answer != "They asked for it [1][2]." {
+		t.Fatalf("%s %s %q (%s)", out.Writer, out.Status, out.Answer, out.WriterNote)
+	}
+	if len(out.Citations) != 2 || out.Citations[1].Kind != "passage" || out.Citations[1].N != 2 {
+		t.Errorf("citations %+v", out.Citations)
+	}
+	user := g.seen[0].GetMessages()[0].GetContent()[0].GetText()
+	if len(g.seen) > 2 || !strings.Contains(user, "[1] passage | ") || !strings.Contains(user, "Today: ") {
+		t.Errorf("%d calls, input: %s", len(g.seen), user)
+	}
+	ctx := kset.WithOverrides(env.Ctx, &settingsv1.Settings{Ask: &settingsv1.Ask{Passages: proto.Int32(0)}})
+	alone := &fakeGen{reply: g.reply}
+	a.Gen = alone
+	none, err := a.Ask(ctx, ask.Request{Question: "who is the ceo of acme", Today: today, Mode: "model"})
+	if err != nil || none.Writer != "rules" || len(alone.seen) > 0 {
+		t.Errorf("nothing to go by, yet the model was asked: %v %v", none, err)
+	}
+}
+
 // TestRefusals mirrors the validation of the ask route.
 func TestRefusals(t *testing.T) {
 	env, a := open(t)
 	for q, want := range map[string]string{"  ": "ask a question",
-		strings.Repeat("x", 601): "the question is too long (600 characters at most)"} {
+		strings.Repeat("x", 2001): "the question is too long (2000 characters at most)"} {
 		_, err := a.Ask(env.Ctx, ask.Request{Question: q})
 		if !errors.Is(err, ask.ErrInvalid) || ask.Message(err) != want {
 			t.Errorf("%.10q: %v", q, err)

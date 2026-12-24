@@ -135,21 +135,13 @@ func (pp *population) Run(ctx context.Context, docIDs []string, runID string) (m
 	if err != nil {
 		return nil, err
 	}
-	prefetch(ctx, pp.docs, pp.be, docIDs, view, true)
 	reason := "population"
 	if runID != "" {
 		reason = "run " + runID
 	}
 	ctx = pp.k.Store().Acting(ctx, "agent", "population", reason, false)
-	for _, id := range docIDs {
-		dx, err := ExtractDocument(ctx, pp.docs, pp.be, id, view)
-		if err != nil {
-			return nil, err
-		}
-		pp.inc("dropped_ungrounded", dx.Dropped)
-		if err := pp.settle(ctx, dx); err != nil {
-			return nil, err
-		}
+	if err := pp.read(ctx, docIDs, view); err != nil {
+		return nil, err
 	}
 	n, _, err := pp.k.MergeDuplicates(ctx, nil, "near-duplicate facts")
 	if err != nil {
@@ -165,6 +157,48 @@ func (pp *population) Run(ctx context.Context, docIDs []string, runID string) (m
 		out["failed_documents"] = strsAny(pp.failed)
 	}
 	return out, nil
+}
+
+// together is how many documents a backend that asks a model reads at once. While the facts of one batch are written,
+// the next one is being read, and the answers of a batch are let go once it is written, so a run may be of any length and
+// one that is cut short loses at most two batches of answers.
+const together = 256
+
+// read reads the documents batch by batch and writes what they say, in the order given.
+func (pp *population) read(ctx context.Context, docIDs []string, view *SchemaView) error {
+	batches := slices.Collect(slices.Chunk(docIDs, together))
+	fetch := func(i int) chan struct{} {
+		done := make(chan struct{})
+		if i >= len(batches) {
+			close(done)
+			return done
+		}
+		go func() {
+			defer close(done)
+			prefetch(ctx, pp.docs, pp.be, batches[i], view, true)
+		}()
+		return done
+	}
+	ready := fetch(0)
+	for i, batch := range batches {
+		<-ready
+		if f, ok := pp.be.(interface{ forget() }); ok && i > 0 {
+			f.forget()
+		}
+		ready = fetch(i + 1)
+		for _, id := range batch {
+			dx, err := ExtractDocument(ctx, pp.docs, pp.be, id, view)
+			if err == nil {
+				pp.inc("dropped_ungrounded", dx.Dropped)
+				err = pp.settle(ctx, dx)
+			}
+			if err != nil {
+				<-ready
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // settle writes what was read from one document and marks it as read, unless it was deleted or changed since. One with
