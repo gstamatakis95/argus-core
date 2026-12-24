@@ -208,7 +208,8 @@ func TestCause(t *testing.T) {
 
 // TestReport checks the numbers, what changed since the last run, and that a missing verdict is an error.
 func TestReport(t *testing.T) {
-	as := []answer{{Kind: "time", Question: "a", Verdict: right}, {Kind: "time", Question: "b", Verdict: wrong, Note: "It was refused."},
+	as := []answer{{Kind: "time", Question: "a", Verdict: right},
+		{Kind: "time", Question: "b", Verdict: wrong, Note: "It was refused."},
 		{Kind: "one_session", Question: "c", Verdict: partly}, {Kind: "one_session", Question: "d", Verdict: right}}
 	r := &report{parts: []*part{{id: "x", answers: as}}}
 	head := r.scores()["headline"].(M)

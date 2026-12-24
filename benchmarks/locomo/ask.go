@@ -152,7 +152,8 @@ const (
 func answerOf(name string, q question, r *testsv1.Result) answer {
 	a := answer{Conversation: name, Kind: q.kind, Question: q.text, Expected: q.expected,
 		Answer: r.GetAnswer().GetText(),
-		Writer: r.GetAnswer().GetWriter(), Note: r.GetAnswer().GetWriterNote(), Status: r.GetAnswer().GetStatus(),
+		Writer: r.GetAnswer().GetWriter(), Note: r.GetAnswer().GetWriterNote(),
+		Status:  r.GetAnswer().GetStatus(),
 		Verdict: noGrade, Reason: r.GetError(), CostUSD: r.GetSpendUsd()}
 	switch r.GetVerdict() {
 	case testsv1.Verdict_VERDICT_RIGHT:
