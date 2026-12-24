@@ -23,6 +23,7 @@ type Options struct {
 	Passages       *bool   // passages of the sources
 	Summaries      *bool   // what is known about each entity, in sentences
 	Inferred       *bool   // what follows from the facts by logic
+	Documents      *bool   // sections of live documents
 	Pending        *bool   // facts held for review
 	ReviewedOnly   bool    // only facts a person stands behind
 	MinConfidence  float64 // only facts with at least this confidence
@@ -51,8 +52,9 @@ func (o Options) check() error {
 	if !(o.MinConfidence >= 0 && o.MinConfidence <= 1) {
 		return invalid("the lowest confidence is between 0 and 1")
 	}
-	if !yes(o.Facts, true) && !yes(o.Passages, true) && !yes(o.Summaries, o.Reflect) && !yes(o.Inferred, o.Reflect) {
-		return invalid("an answer needs something to rest on: facts, passages, summaries or inferred facts")
+	if !yes(o.Facts, true) && !yes(o.Passages, true) && !yes(o.Summaries, o.Reflect) && !yes(o.Inferred, o.Reflect) &&
+		!yes(o.Documents, o.Reflect) {
+		return invalid("an answer needs something to rest on: facts, passages, summaries, inferred facts or documents")
 	}
 	return search.CheckRanking(o.Recipe, o.Reranker)
 }
@@ -104,10 +106,12 @@ func (o *Options) Choose(kinds []string, on bool) error {
 			o.Summaries = &on
 		case "inferred":
 			o.Inferred = &on
+		case "documents":
+			o.Documents = &on
 		case "pending":
 			o.Pending = &on
 		default:
-			return invalid("unknown source '%s' (facts, passages, summaries, inferred, pending)", k)
+			return invalid("unknown source '%s' (facts, passages, summaries, inferred, documents, pending)", k)
 		}
 	}
 	return nil

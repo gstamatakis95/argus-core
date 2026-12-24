@@ -16,8 +16,10 @@ import (
 )
 
 // DocumentsChanged follows the document store after it changed, and queues the documents that facts are read from
-// without being asked. A failure is logged: the next change, or the next dropped file, catches up.
+// without being asked. Live documents are checked too, since they rest on passages as well. A failure is logged: the
+// next change, or the next dropped file, catches up.
 func (d *Domains) DocumentsChanged(ctx context.Context, s scope.Scope) {
+	d.checkers.follow(s)
 	if d.Extraction == nil || ctx.Value(followLater{}) != nil {
 		return
 	}

@@ -66,6 +66,8 @@ type Options struct {
 	// Matched is called after a save that started rules, with the matches ready to be taken. Without it no save is
 	// matched against rules.
 	Matched func(ctx context.Context, s scope.Scope)
+	// Changed is called after every save that changed something.
+	Changed func(ctx context.Context, s scope.Scope)
 }
 
 // Knowledge is the knowledge domain bound to one scope.
@@ -101,8 +103,8 @@ func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Knowledge, e
 	if o.Modes != nil {
 		k.SetModes(*o.Modes)
 	}
-	if o.Matched != nil {
-		st.Watch(k.watcher(o.Matched))
+	if o.Matched != nil || o.Changed != nil {
+		st.Watch(k.watcher(o.Matched, o.Changed))
 	}
 	return k, nil
 }

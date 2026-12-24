@@ -126,7 +126,7 @@ func (a *Asker) askGraph(ctx context.Context, in args, models *commonv1.Models) 
 		for _, q := range c.Evidence {
 			x.Quotes = append(x.Quotes, toolQuote{Quote: q.Quote, Source: string(q.DocTitle)})
 		}
-		if c.Kind == kindSummary || c.Kind == kindInferred {
+		if c.Kind == kindSummary || c.Kind == kindInferred || c.Kind == kindDocument {
 			x.Kind = c.Kind
 		}
 		if f := c.CitedFact; f != nil {

@@ -41,8 +41,8 @@ type Service struct {
 	Gen  llmgateway.Generator
 	Docs Docs // in place of Read, for tests
 	// Gone, when set, is told of deleted documents after what was derived from them is settled, so that others who
-	// keep their words can let go of them. It may be told twice.
-	Gone func(ctx context.Context, docIDs []string) error
+	// keep their words can let go of them. purged says that their history goes too. It may be told twice.
+	Gone func(ctx context.Context, docIDs []string, purged bool) error
 	// Returned, when set, is told of documents that are there again after Gone was told of them.
 	Returned func(ctx context.Context, docIDs []string) error
 

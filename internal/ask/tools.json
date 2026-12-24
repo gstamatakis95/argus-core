@@ -1,6 +1,6 @@
 [
  {
-  "description": "Answer a question from the graph with numbered citations: each cited fact comes with its valid interval, review\nstatus and source quotes. Times in the question are understood (\"in March\", \"what did we believe on 1 June\").\nvalid_at / tx_at set the point when the question names none. No model is called.\ninclude and exclude name sources: facts, passages, summaries, inferred, pending. For several searches and\nconclusions run the operation ask_question with mode reflect.",
+  "description": "Answer a question from the graph with numbered citations: each cited fact comes with its valid interval, review\nstatus and source quotes. Times in the question are understood (\"in March\", \"what did we believe on 1 June\").\nvalid_at / tx_at set the point when the question names none. No model is called.\ninclude and exclude name sources: facts, passages, summaries, inferred, documents, pending. For several searches and\nconclusions run the operation ask_question with mode reflect.",
   "input_schema": {
    "properties": {
     "exclude": {
