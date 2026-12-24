@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -87,17 +88,13 @@ func TestModelWordingIsThrownAwayOtherwise(t *testing.T) {
 	env, a := open(t)
 	askWith := func(g *fakeGen, q string) *ask.Answer { return askModel(t, env, a, g, q) }
 	q := seatsQ
-	for _, bad := range []*fakeGen{{reply: map[string]any{"answer": "It had 96 seats [7].", "enough": true}},
+	for _, bad := range []*fakeGen{{reply: map[string]any{"answer": "It had 96 seats [99].", "enough": true}},
 		{reply: map[string]any{"answer": "It had 96 seats.", "enough": true}}, {reply: map[string]any{}},
 		{err: errors.New("budget $1.00 reached")}} {
 		b := askWith(bad, q)
 		if b.Writer != "rules" || !strings.Contains(b.Answer, "**96**") || b.WriterNote == "" {
 			t.Errorf("bad wording kept: %v %v", b.Answer, b.WriterNote)
 		}
-	}
-	none := askWith(&fakeGen{reply: map[string]any{"answer": "x [1]", "enough": true}}, "who is the ceo of acme")
-	if none.Writer != "rules" {
-		t.Error("nothing retrieved, yet the model wrote")
 	}
 	part := &fakeGen{reply: map[string]any{"answer": "x [1]", "enough": true}}
 	p := askWith(part, "What did we believe on 1 April 2026 about what Juniper Retail uses?")
@@ -109,6 +106,34 @@ func TestModelWordingIsThrownAwayOtherwise(t *testing.T) {
 	if err != nil || n.Writer != "rules" || !strings.Contains(n.WriterNote, "No model is configured") {
 		t.Errorf("no model: %v %v", n.Writer, n.WriterNote)
 	}
+}
+
+// TestModelReadsPassages gives the model the passages found for a question no fact answers, and keeps those it cites.
+func TestModelReadsPassages(t *testing.T) {
+	env, a := open(t)
+	q := "Why is Juniper Retail unhappy with the onboarding?"
+	g := &fakeGen{reply: map[string]any{"answer": "x", "enough": true}}
+	rules := askModel(t, env, a, g, q)
+	input := g.seen[0].GetMessages()[0].GetContent()[0].GetText()
+	n := strings.Count(input, "] passage from ")
+	if n == 0 || !strings.Contains(input, "(dated ") {
+		t.Fatalf("no dated passages: %s", input)
+	}
+	if rules.Writer != "rules" || len(rules.Citations) >= strings.Count(input, "\n[") {
+		t.Errorf("what the model read is cited though its answer was not kept: %d", len(rules.Citations))
+	}
+	last := citeOf(input)
+	got := askModel(t, env, a, &fakeGen{reply: map[string]any{"answer": "It is slow " + last + ".", "enough": true}}, q)
+	c := got.Citations[len(got.Citations)-1]
+	if got.Writer != "model" || got.Status != "answered" || c.Kind != "passage" || last != fmt.Sprintf("[%d]", c.N) {
+		t.Errorf("answer %q (%s), last citation %d %s", got.Answer, got.Status, c.N, c.Kind)
+	}
+}
+
+// citeOf is the number of the last passage of a writer's input, in brackets.
+func citeOf(input string) string {
+	head, _, _ := strings.Cut(input[strings.LastIndex(input, "\n[")+1:], " ")
+	return head
 }
 
 // TestRefusals mirrors the validation of the ask route.

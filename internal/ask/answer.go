@@ -2,8 +2,9 @@
 // quotes. The steps are rules: understand the question (the entities, properties and classes it names, which anchor the
 // read in Postgres, and the time it is about on each axis), read the facts at that point through the search domain's
 // read models, select and rank them, number them as citations, and write sentences that each carry a citation number.
-// When nothing anchors, the facts come from hybrid search with the ask recipe. A model may rewrite the sentences only,
-// and an answer that cites a number it was not given is thrown away in favour of the rules answer.
+// When nothing anchors, the facts come from hybrid search with the ask recipe. A model, when one is asked for, writes
+// the answer from these facts and from the facts and passages a search finds for the whole question. When it cites a
+// number it was not given, its answer is thrown away in favour of the rules answer.
 package ask
 
 import (
@@ -422,9 +423,8 @@ func (r *run) finish() (*Answer, error) {
 		Status: r.status, Interpretation: r.interp, Citations: list(r.cites.list), Compare: r.compare,
 		Timeline: r.timeline, Ambiguous: list(r.u.Ambiguous), Notes: list(r.notes), More: r.more,
 		Followups: list(followups(r.u, r.interp, r.status, r.first, r.tday, r.lead)), Context: next, Stats: stats}
-	if r.wantsModel() && len(r.cites.list) > 0 && (r.status == statusAnswered || r.status == statusPartial) {
-		r.a.rewrite(r.ctx, out, r.req)
-		out.Stats.TookMS = r.took()
+	if r.wantsModel() {
+		return out, r.write(out)
 	}
 	return out, nil
 }
