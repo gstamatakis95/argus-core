@@ -121,6 +121,9 @@ func (pp *population) assert(ctx context.Context, dx *DocExtraction, pl planned,
 		f = relearned(f, learned)
 		pp.inc("status_rule_applied", 1)
 	}
+	if p.Kind == "data" && p.Range == "date" {
+		pl.literal = knowledge.DateValue(pl.literal, dx.Date)
+	}
 	norm, violations, narrowed := pp.validate(pl, p, sid, oid)
 	typeInferred = typeInferred || narrowed
 	okey := oid

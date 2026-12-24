@@ -117,6 +117,9 @@ func (r *run) rewrite(out *Answer) {
 	d, text, used, ok := r.keepToSources(out, e, d, ruled)
 	if !ok {
 		out.WriterNote, r.cites = note, before
+		if d.model != "" && !d.enough && len(r.u.Properties) == 0 {
+			r.unanswered(out, d.model)
+		}
 		return
 	}
 	out.Answer, out.Citations, out.Writer, out.Model = text, used, writerModel, d.model
@@ -124,6 +127,16 @@ func (r *run) rewrite(out *Answer) {
 	if !d.enough {
 		out.Status = statusPartial
 	}
+}
+
+// unanswered says that no source answers the question. A model read them all and found none that does, and the rules did
+// not understand what was asked, so the facts they listed are only about the same thing.
+func (r *run) unanswered(out *Answer, model string) {
+	out.Answer, out.Status, out.Writer, out.Model = "Nothing on record answers this question.", statusNone,
+		writerModel, model
+	out.WriterNote, out.Citations, out.Notes = "", []Citation{}, []string{}
+	out.Compare, out.More = nil, nil
+	r.cites.list = nil
 }
 
 // drafts asks the model for an answer, and again when it asked for more, more was found, and the token budget allows
@@ -140,6 +153,9 @@ func (r *run) drafts(out *Answer, e *evidence) (draft, string) {
 		case err != nil:
 			return d, fmt.Sprintf("The model could not be used (%s), so this answer was written by rules.",
 				clip(err.Error(), 140))
+		}
+		if d.text == "" && last.text != "" {
+			return last, unfit
 		}
 		if d.enough || i == rounds || !r.reads() || !r.searchMore(e, d.lookFor) {
 			return d, unfit

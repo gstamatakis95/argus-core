@@ -133,6 +133,49 @@ func TestModelIsRemindedToCite(t *testing.T) {
 	}
 }
 
+// givesUp asks for more with its first answer and says nothing in the second.
+type givesUp struct {
+	fakeGen
+	first map[string]any
+}
+
+// Generate answers the first request with what is given, and the rest with nothing.
+func (g *givesUp) Generate(ctx context.Context, req *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+	g.reply = map[string]any{"enough": false, "statements": []any{}}
+	if len(g.seen) == 0 {
+		g.reply = g.first
+	}
+	return g.fakeGen.Generate(ctx, req)
+}
+
+// TestAnEmptySecondDraft keeps the first draft when the second is empty, and says that nothing is on record when no
+// draft answers a question that the rules did not understand either.
+func TestAnEmptySecondDraft(t *testing.T) {
+	env, a := open(t)
+	const q = "Why is Juniper Retail unhappy with the onboarding?"
+	some := wrote("It is slow.", 1)
+	some["enough"], some["look_for"] = false, []any{"onboarding call", "complaint", "delay"}
+	none := map[string]any{"enough": false, "statements": []any{}, "look_for": some["look_for"]}
+	for _, c := range []struct {
+		first        map[string]any
+		text, status string
+		cited        int
+	}{{some, "It is slow [", "partial", 1}, {none, "Nothing on record answers this question.", "none", 0}} {
+		a.Gen = &givesUp{first: c.first}
+		out, err := a.Ask(env.Ctx, ask.Request{Question: q, Today: today, Mode: "model"})
+		if err != nil || out.Writer != "model" || !strings.HasPrefix(out.Answer, c.text) || out.Status != c.status ||
+			len(out.Citations) < c.cited || c.cited == 0 && len(out.Citations) > 0 {
+			t.Errorf("%s %s %q, %d citations (%s): %v", out.Writer, out.Status, out.Answer, len(out.Citations),
+				out.WriterNote, err)
+		}
+	}
+	a.Gen = &givesUp{first: none}
+	if out, err := a.Ask(env.Ctx, ask.Request{Question: seatsQ, Today: today, Mode: "model"}); err != nil ||
+		out.Writer != "rules" || !strings.Contains(out.Answer, "**96**") {
+		t.Errorf("what the rules understood is gone: %v %v", out, err)
+	}
+}
+
 // TestModelWordingIsThrownAwayOtherwise mirrors the second half of
 // test_model_wording_is_kept_only_when_it_cites_the_given_facts.
 func TestModelWordingIsThrownAwayOtherwise(t *testing.T) {
