@@ -43,6 +43,8 @@ If nothing on record answers the question, Argus says so. If a name could mean t
 
 Many questions are open ("why did she move?") and are answered by a sentence that nobody made a fact of. With the model writer on, the five steps run as before. Then a search over the whole question adds up to 15 more facts and 10 passages (`ask.passages`) that hold on the day in question. Each passage comes with its date, so that "yesterday" becomes a day. When something is missing the model may search once more in its own words. It answers from these numbered sources and nothing else. Its text is thrown away if it cites something it was not given, and the answer written by rules is shown.
 
+How the answer reads, such as its length or language, is up to you: for the namespace or [for one question](guidance.md#for-one-question).
+
 ## Changing how results are ranked
 
 A **recipe** says how to search: which methods (words, meaning, distance in the graph), what to search, how to combine the lists, and how far to follow links. Recipes are plain Go values with a name. A namespace picks one in its settings, and a request can pick another. Each result says why it ranked where it did.

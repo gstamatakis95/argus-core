@@ -44,6 +44,20 @@ What the data itself looks like, such as one line per fact, is made in the code.
 | [answer](ask/answer.txt), [message](ask/answer_message.txt) | Words the answer to a question |
 | [grade](answertests/grade.txt) | Grades an answer in an answer test |
 
+## Guidance
+
+Each part of the work has a standard text that people add to or replace, for a namespace or one question ([Guidance](../docs/guidance.md)). It stands in the prompt that is named here.
+
+| File | What it says, and where |
+| --- | --- |
+| [facts](guidance/facts.txt), [entities](guidance/entities.txt) | What to look for and how to name it, in [extract](extraction/extract.txt) |
+| [ontology](guidance/ontology.txt) | How fine the classes are, in [canon_types](extraction/canon_types.txt) |
+| [changes](guidance/changes.txt) | When a newer fact ends nothing, in [contradict](knowledge/contradict.txt) |
+| [summaries](guidance/summaries.txt) | How long a summary is, in [summarize](knowledge/summarize.txt) |
+| [answers](guidance/answers.txt) | How an answer reads, in [answer](ask/answer.txt) |
+| [documents](guidance/documents.txt) | How a live document reads |
+| [own](guidance/own.txt) | Puts what people wrote after a prompt, and says what it may not change |
+
 ## Agents and automations
 
 | File | What the model does |

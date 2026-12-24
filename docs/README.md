@@ -15,6 +15,7 @@ Short guides to how Argus works. Read them in order, or open the one you need. A
 | [Usage](usage.md) | Commands, the API by task, running with a model |
 | [Loading many entries](entries.md) | A hundred thousand dated entries, when each one holds, and what cancels what |
 | [Without a model](without-a-model.md) | Everything from a file to an answer with no LLM, and what you give up |
+| [Guidance](guidance.md) | Tell the models in your own words what to look for, how to name it and how to answer |
 | [Automations](automations.md) | Rules that send a message, ask a model or start an agent when the graph changes |
 | [Working with your agents](agents.md) | Connect Claude, Cursor or Codex, what they can do, how a role decides, and how it is tested |
 | [Answer tests](answer-tests.md) | Your own questions with expected answers, and what a change made worse |

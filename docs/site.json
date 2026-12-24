@@ -17,6 +17,7 @@
         {"file": "entries.md", "label": "Load many entries"},
         {"file": "agents.md", "live": "ask"},
         {"file": "review.md", "label": "Review and correct", "live": "review"},
+        {"file": "guidance.md", "label": "Guidance in your words"},
         {"file": "workbench.md", "live": "overview"},
         {"file": "automations.md", "live": "automations"},
         {"file": "answer-tests.md", "live": "tests"},

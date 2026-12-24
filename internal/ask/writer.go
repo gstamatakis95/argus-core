@@ -15,6 +15,7 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
@@ -115,7 +116,8 @@ func (a *Asker) draft(ctx context.Context, out *Answer, q Request, from []Citati
 	req := &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Step: "answer",
 		RunId: q.RunID, BudgetUsd: q.BudgetUSD,
 		Scope: &commonv1.Scope{Tenant: sc.Tenant, Namespace: sc.Namespace}}, Model: spec,
-		System: prompts.Text("ask/answer"),
+		System: guidance.Add(ctx, prompts.Fill("ask/answer", "answers", guidance.Standard(ctx, guidance.Answers)),
+			guidance.Answers),
 		Messages: []*gatewayv1.Message{{Role: "user", Content: []*gatewayv1.ContentPart{
 			{Part: &gatewayv1.ContentPart_Text{Text: writerInput(out, from)}}}}},
 		OutputSchema: answerSchema(), MaxTokens: longestAnswer}

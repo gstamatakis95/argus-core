@@ -1,0 +1,4 @@
+Keep a genuinely narrower kind (a subclass with its own instances, such
+  as a kind of vehicle or a kind of document) as its own canonical word; do not fold subclasses into their parent,
+  and do not fold a parent word into one of its kinds: when the list has a broad word and narrower kinds of it
+  ("vehicle" beside "truck" and "van"), each keeps its own canonical word.

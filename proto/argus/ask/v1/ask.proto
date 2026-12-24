@@ -6,6 +6,7 @@ syntax = "proto3";
 package argus.ask.v1;
 
 import "argus/common/v1/common.proto";
+import "argus/settings/v1/settings.proto";
 
 option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1;askv1";
 
@@ -28,6 +29,7 @@ message AskRequest {
   repeated string ctx_entities = 9;  // the previous answer's context, for a follow-up
   repeated string ctx_properties = 10;
   string today = 11;  // a fixed day for "today" (tests and replays), default the current day
+  argus.settings.v1.Guide guidance = 16;  // how a model answers this question, on top of the guidance of the namespace
 }
 
 message Turn { string role = 1; string text = 2; }

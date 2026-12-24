@@ -1,6 +1,7 @@
 // The namespace's settings over REST: GET and PUT /ui/settings (the stored record), GET /ui/settings/effective
 // (every layer resolved, with the request's overrides on top and the layer each field came from) and
-// GET /ui/settings/history. Bodies are the protojson of argus.settings.v1.
+// GET /ui/settings/history. GET /ui/guidance and PUT /ui/guidance/{part} are the part of them that people write in
+// their own words. Bodies are the protojson of argus.settings.v1.
 
 package rest
 
@@ -24,6 +25,8 @@ func (g *API) settingsRoutes() {
 	g.handle("GET /ui/settings", access.WorkspaceRead, g.getSettings)
 	g.handle("PUT /ui/settings", access.SettingsManage, g.putSettings)
 	g.handle("GET /ui/settings/effective", access.WorkspaceRead, g.effectiveSettings)
+	g.handle("GET /ui/guidance", access.WorkspaceRead, g.getGuidance)
+	g.handle("PUT /ui/guidance/{part}", access.SettingsManage, g.setGuidance)
 	g.handle("GET /ui/settings/history", access.WorkspaceRead, g.settingsHistory)
 }
 
@@ -85,6 +88,35 @@ func (g *API) settingsHistory(c *call) (any, error) {
 		return nil, err
 	}
 	r, err := g.d.Settings.History(c.ctx, connect.NewRequest(&settingsv1.HistoryRequest{Limit: int32(n)}))
+	if err != nil {
+		return nil, err
+	}
+	return protoAnswer(r.Msg)
+}
+
+// getGuidance answers GET /ui/guidance: every part of the work that people can guide, with its standard text and what
+// each layer says.
+func (g *API) getGuidance(c *call) (any, error) {
+	r, err := g.d.Settings.GetGuidance(c.ctx, connect.NewRequest(&settingsv1.GetGuidanceRequest{}))
+	if err != nil {
+		return nil, err
+	}
+	return protoAnswer(r.Msg)
+}
+
+// setGuidance answers PUT /ui/guidance/{part}: {"text": "...", "replace": false} saves what the namespace says about
+// the part, and an empty text takes it back.
+func (g *API) setGuidance(c *call) (any, error) {
+	var in struct {
+		Text    string `json:"text"`
+		Replace bool   `json:"replace"`
+	}
+	if err := c.decode(&in); err != nil {
+		return nil, err
+	}
+	r, err := g.d.Settings.SetGuidance(c.ctx, connect.NewRequest(&settingsv1.SetGuidanceRequest{Part: c.path("part"),
+		Guide:  &settingsv1.Guide{Text: &in.Text, Replace: &in.Replace},
+		Author: &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_HUMAN, Id: c.actor()}}))
 	if err != nil {
 		return nil, err
 	}

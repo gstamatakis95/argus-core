@@ -25,6 +25,7 @@ import (
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/ask"
+	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/search"
 	"github.com/gstamatakis95/argus-core/internal/search/searchtest"
@@ -82,6 +83,21 @@ func TestModelWordingIsKeptWhenItCitesTheGivenFacts(t *testing.T) {
 		!strings.Contains(user, "[1] Juniper Retail | seat count | 96 | held from 8 Feb 2026 until 5 Jun 2026") ||
 		!strings.Contains(user, "today") || !strings.Contains(good.seen[0].GetSystem(), "Use only the numbers given") {
 		t.Errorf("writer input: %s", user)
+	}
+}
+
+// TestGuidanceOfAnswers tells the model what the namespace says about answers, in the place of the standard text.
+func TestGuidanceOfAnswers(t *testing.T) {
+	env, a := open(t)
+	g := &fakeGen{reply: map[string]any{"answer": "**96** [1].", "enough": true}}
+	askModel(t, env, a, g, seatsQ)
+	env.Ctx = guidance.ForAnswer(env.Ctx, &settingsv1.Guide{Text: new("Answer in Greek."), Replace: new(true)})
+	askModel(t, env, a, g, seatsQ)
+	const standard, rule = "Write one to three short sentences", "Every statement carries the number"
+	was, now := g.seen[0].GetSystem(), g.seen[1].GetSystem()
+	if !strings.Contains(was, standard) || strings.Contains(now, standard) || !strings.Contains(now, rule) ||
+		!strings.Contains(now, "Answer in Greek.") {
+		t.Errorf("the prompt became %s", now)
 	}
 }
 

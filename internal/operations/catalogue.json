@@ -1294,6 +1294,18 @@
      "undo": "Set the earlier values again. Read them before you change them."
     },
     {
+     "name": "get_guidance",
+     "at": "argus.settings.v1.SettingsService/GetGuidance",
+     "does": "What people tell the models in their own words, for each part of the work: the namespace itself, facts, entities, the ontology, changes, summaries and answers. With the standard text of each.",
+     "reads": true
+    },
+    {
+     "name": "set_guidance",
+     "at": "argus.settings.v1.SettingsService/SetGuidance",
+     "does": "Save what the namespace tells the models about one part. The text adds to the standard one, and with replace it takes its place. Without a guide the namespace says nothing about it. It counts from the next call to a model on, and facts read earlier stay as they are.",
+     "undo": "Set the earlier text again. get_guidance shows it as own."
+    },
+    {
      "name": "list_model_providers",
      "at": "argus.llmgateway.v1.LLMGatewayService/Providers",
      "does": "The model providers, and which one each step uses.",
@@ -1603,6 +1615,7 @@
   "GET /ui/align/export": "export_ontology",
   "GET /ui/queue": "list_review_work",
   "GET /ui/search": "search_all",
+  "GET /ui/guidance": "get_guidance",
   "GET /ui/settings": "get_settings",
   "GET /ui/settings/effective": "get_effective_settings",
   "GET /ui/settings/history": "list_settings_versions",
@@ -1610,6 +1623,7 @@
   "POST /entities/merge": "merge_entities",
   "POST /entities/{id}/retype": "retype_entities",
   "POST /runs/{kind}": "run_discovery",
+  "PUT /ui/guidance/{part}": "set_guidance",
   "PUT /ui/settings": "change_settings",
   "argus.alerts.v1.AlertsService/Count": "list_alerts",
   "argus.alerts.v1.AlertsService/DoneAll": "close_alerts",
