@@ -122,6 +122,9 @@ func elementKind(el registry.Element) string {
 
 // keepApart answers POST /ui/ontology/keep-apart: two elements are different, and nobody is asked about them again.
 func (g *API) keepApart(c *call) (any, error) {
+	if access.ByAgent(c.ctx) {
+		return nil, status(http.StatusForbidden, "%s", access.OnlyPerson)
+	}
 	var body struct {
 		A        string `json:"a"`
 		B        string `json:"b"`

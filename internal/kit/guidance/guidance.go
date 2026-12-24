@@ -28,7 +28,7 @@ type Part struct {
 // The parts.
 var (
 	About = &Part{Name: "about", Title: "What this is about",
-		Does:    "What the namespace is for, who you are, and words that only you use. Every step below is told.",
+		Does:    "What the namespace is for, who you are, and words that only you use. Every step is told.",
 		Example: "We sell booking software to hotels. A “property” is always a hotel, never a feature.",
 		in:      func(g *settingsv1.Guidance) **settingsv1.Guide { return &g.About }}
 	Facts = &Part{Name: "facts", Title: "Facts",
@@ -125,9 +125,14 @@ func Standard(ctx context.Context, p *Part) string {
 	return p.standard()
 }
 
-// Add puts what people say about the parts after a system prompt, with what they say about the namespace first. The
-// prompt stays as it is when they say nothing.
-func Add(ctx context.Context, system string, parts ...*Part) string {
+// Prompt is what a model is sent for one step.
+type Prompt struct {
+	System  string // the instructions with what people say, exactly as they are sent
+	Message string // the prompt of the message, with its placeholders. A step fills in the data
+}
+
+// Said lists what people say about the namespace and then about the parts, without those they say nothing about.
+func Said(ctx context.Context, parts ...*Part) []string {
 	g := kset.Effective(ctx).GetGuidance()
 	var own []string
 	for _, p := range append([]*Part{About}, parts...) {
@@ -135,6 +140,18 @@ func Add(ctx context.Context, system string, parts ...*Part) string {
 			own = append(own, t)
 		}
 	}
+	return own
+}
+
+// Reading lists the parts that a step reads, without About, which every step reads.
+func Reading(step string) []*Part {
+	return slices.DeleteFunc(slices.Clone(all[1:]), func(p *Part) bool { return !slices.Contains(p.Steps, step) })
+}
+
+// Add puts what people say about the parts after a system prompt, with what they say about the namespace first. The
+// prompt stays as it is when they say nothing.
+func Add(ctx context.Context, system string, parts ...*Part) string {
+	own := Said(ctx, parts...)
 	if len(own) == 0 {
 		return system
 	}

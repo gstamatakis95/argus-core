@@ -11,7 +11,7 @@ export const mergeLink = (source, target) => href("merge", null, { source, targe
 
 // Says that two classes or properties are different, so that nobody is asked about them again.
 export const keepApart = (a, b) => act(() => api("/ui/ontology/keep-apart", { method: "POST", body: { a: a.id, b: b.id, reviewer: reviewer() } }),
-  `Noted. “${a.label}” and “${b.label}” stay apart. Guidance has the rule if you change your mind.`)
+  `Noted. “${a.label}” and “${b.label}” stay apart. Prompts and guidance has the rule if you change your mind.`)
 
 const undo = (m, force) => act(async () => {
   const r = await api(`/changesets/${m.changeset_id}/revert`, { method: "POST", params: { reviewer: reviewer(), force: force || null } })

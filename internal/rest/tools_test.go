@@ -18,7 +18,7 @@ func TestEveryToolNeedsARight(t *testing.T) {
 			t.Errorf("%s needs %q, which is no right", x.Name, x.Action)
 		}
 	}
-	if len(all) != 28 {
+	if len(all) != 29 {
 		t.Errorf("%d tools were looked at", len(all))
 	}
 }

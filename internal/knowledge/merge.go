@@ -15,6 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // ErrInvalid is returned for a request that cannot be carried out as asked.
@@ -180,6 +181,9 @@ func (k *Knowledge) MergeByPerson(ctx context.Context, survivor string, merged [
 		if _, _, err := k.mergeable(ctx, m, store.Str(dst, "id")); err != nil {
 			return nil, err
 		}
+		if err := k.mayMerge(ctx, srcs[i], dst); err != nil {
+			return nil, err
+		}
 	}
 	for _, src := range srcs {
 		n, err := k.mergeOne(ctx, src, store.Str(dst, "id"), reviewer, out)
@@ -194,7 +198,7 @@ func (k *Knowledge) MergeByPerson(ctx context.Context, survivor string, merged [
 
 // mergeOne merges one entity on a person's word and returns how many facts moved.
 func (k *Knowledge) mergeOne(ctx context.Context, src store.Row, dst, reviewer string, out *MergeResult) (int, error) {
-	id, err := k.merge(ctx, store.Str(src, "id"), dst, "human", reviewer, nil)
+	id, err := k.merge(ctx, store.Str(src, "id"), dst, access.Hand(ctx), reviewer, nil)
 	if err != nil || id == "" {
 		return 0, err
 	}

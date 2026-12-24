@@ -199,7 +199,7 @@ func groupKey(r store.Row) string {
 	switch {
 	case k != "":
 	case store.Str(r, "author_kind") != "human":
-		k = "agents|" + string(page([]rune(store.Str(r, "created_at")), 0, 16))
+		k = "agents|" + store.Str(r, "author") + "|" + string(page([]rune(store.Str(r, "created_at")), 0, 16))
 	default:
 		k = "seq" + loose.Show(r["seq"])
 	}

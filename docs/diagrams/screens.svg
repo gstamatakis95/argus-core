@@ -64,8 +64,8 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="strong" x="510" y="185.5">Proposals</text>
 <text class="body" x="510" y="207.5">changes to talk over</text>
 <rect class="box people" x="496" y="238" width="196" height="76" rx="8"/>
-<text class="strong" x="510" y="269.5">Guidance</text>
-<text class="body" x="510" y="291.5">what was learned</text>
+<text class="strong" x="510" y="269.5">Prompts</text>
+<text class="body" x="510" y="291.5">what models are told</text>
 <rect class="box people" x="496" y="322" width="196" height="76" rx="8"/>
 <text class="strong" x="510" y="353.5">Merge, Standards</text>
 <text class="body" x="510" y="375.5">same thing, other words</text>

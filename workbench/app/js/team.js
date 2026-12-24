@@ -1,6 +1,6 @@
 // Working as a team: who you are, who else is here, talk, assignment, ownership, saved views, exports.
 // Everything in this file is shared by the screens. The screens themselves are in their own files.
-import { isSample, named, setSamples, html, useState, useEffect, useRef, useCallback, api, act, bus, reviewer, setReviewer, learnIdentity, useOutside, Menu, Modal, download, href, when, plural, toast, af } from "./ui.js"
+import { isSample, named, setSamples, setAgents, html, useState, useEffect, useRef, useCallback, api, act, bus, reviewer, setReviewer, learnIdentity, useOutside, Menu, Modal, download, href, when, plural, toast, af } from "./ui.js"
 import { signOut, askPassword } from "./signin.js"
 
 // ---- one small store: me, and the marks (talk, assignee, owner) on every item ----------------------
@@ -11,6 +11,7 @@ export function loadTeam() {
   loading = Promise.all([api("/ui/team/me"), api("/ui/team/marks")]).then(([me, marks]) => {
     store.me = me
     setSamples(me.samples)
+    setAgents(me.agents)
     store.marks = marks
     if (!store.account) loadAccount()
     bus.emit("team")

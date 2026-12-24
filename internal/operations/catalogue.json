@@ -28,7 +28,7 @@
     {
      "name": "add_document",
      "at": "POST /documents",
-     "does": "Add a document whose text you have, such as a transcript or a page. Facts are read from it with run_population. ref is your own stable id of the source, and the same ref again is a new revision.",
+     "does": "Add a document whose text you have, such as a note, a page or a transcript. Read it back with get_document and add its facts with add_facts, or have argus read them with run_population. ref is your own stable id of the source, and the same ref again is a new revision.",
      "undo": "Undo it with delete_document."
     },
     {
@@ -325,13 +325,19 @@
     {
      "name": "add_fact",
      "at": "POST /ui/facts",
-     "does": "Add a fact. Give object_id for a relation between entities, or value for an attribute.",
+     "does": "Add one fact that no document says. Give object_id for a relation between entities, or value for an attribute. For what a document says use add_facts, which keeps the quote.",
+     "tries": true
+    },
+    {
+     "name": "add_facts",
+     "at": "POST /ui/facts/read",
+     "does": "Add up to 100 facts you read in documents, each with its quote. They count at once, unreviewed, and new entities are added with them. Each fact is added, already_known, waiting or refused, with the reason.",
      "tries": true
     },
     {
      "name": "edit_fact",
      "at": "POST /ui/facts/{fid}/edit",
-     "does": "Correct a fact. It is locked against extraction from then on.",
+     "does": "Correct a fact. When a person does it, it is locked against extraction from then on. When you do it, it counts at once and stays unreviewed.",
      "tries": true
     },
     {
@@ -557,7 +563,7 @@
     {
      "name": "keep_ontology_elements_apart",
      "at": "POST /ui/ontology/keep-apart",
-     "does": "Say that two classes or properties are different, so that nobody is asked to merge them again. This saves a rule.",
+     "does": "Say that two classes or properties are different, so that nobody is asked to merge them again. This saves a rule. Only a person can, an agent is refused.",
      "tries": true
     },
     {
@@ -1332,6 +1338,12 @@
      "reads": true
     },
     {
+     "name": "preview_guidance",
+     "at": "argus.settings.v1.SettingsService/PreviewGuidance",
+     "does": "What a model is sent for the steps that read one part of the guidance: the whole instructions with what people say in them. With a guide it shows them as if that was saved, and saves nothing.",
+     "reads": true
+    },
+    {
      "name": "set_guidance",
      "at": "argus.settings.v1.SettingsService/SetGuidance",
      "does": "Save what the namespace tells the models about one part. The text adds to the standard one, and with replace it takes its place. Without a guide the namespace says nothing about it. It counts from the next call to a model on, and facts read earlier stay as they are.",
@@ -1655,6 +1667,7 @@
   "POST /entities/merge": "merge_entities",
   "POST /entities/{id}/retype": "retype_entities",
   "POST /runs/{kind}": "run_discovery",
+  "POST /ui/guidance/{part}/preview": "preview_guidance",
   "PUT /ui/guidance/{part}": "set_guidance",
   "PUT /ui/settings": "change_settings",
   "argus.alerts.v1.AlertsService/Count": "list_alerts",

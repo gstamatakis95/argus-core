@@ -14,6 +14,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // kindSuperseder is the optional part of the review port that supersedes only the open items of one kind.
@@ -30,6 +31,9 @@ func (k *Knowledge) AcceptFact(ctx context.Context, id, reviewer, reason string)
 	if a == nil {
 		return notFound(id)
 	}
+	if err := onlyPerson(ctx); err != nil {
+		return err
+	}
 	if store.Str(a, "status") == "merged" {
 		return invalid("this fact was merged into %s", store.Str(a, "merged_into"))
 	}
@@ -45,6 +49,9 @@ func (k *Knowledge) RejectFact(ctx context.Context, id, reviewer, why, reason st
 	}
 	if a == nil {
 		return notFound(id)
+	}
+	if err := Yields(ctx, a); err != nil {
+		return err
 	}
 	if why == "" {
 		why = "other"
@@ -63,6 +70,14 @@ func (k *Knowledge) ReviewEntity(ctx context.Context, id, tag, reviewer, reason 
 	if e == nil {
 		return notFound(id)
 	}
+	if err := Yields(ctx, e); err != nil {
+		return err
+	}
+	if tag != "REJECTED" {
+		if err := onlyPerson(ctx); err != nil {
+			return err
+		}
+	}
 	eid := store.Str(e, "id")
 	ctx = k.acting(ctx, "human", reviewer, reason, false)
 	if err := k.review.SetTag(ctx, "entity", eid, tag, reviewer); err != nil {
@@ -74,7 +89,7 @@ func (k *Knowledge) ReviewEntity(ctx context.Context, id, tag, reviewer, reason 
 		return err
 	case "REJECTED":
 		if _, err := k.update(ctx, Entities, expr.Eq("id", eid), store.Row{"status": "rejected",
-			"locked": true}); err != nil {
+			"locked": !access.ByAgent(ctx)}); err != nil {
 			return err
 		}
 		for _, n := range namesOf(e) {
@@ -95,6 +110,9 @@ func (k *Knowledge) DecideDuplicate(ctx context.Context, it Item, accept bool, r
 	pair := store.Strings(it.Payload, "pair")
 	if len(pair) != 2 {
 		return nil, invalid("not a duplicate item")
+	}
+	if err := onlyPerson(ctx); err != nil {
+		return nil, err
 	}
 	a, err := k.Entity(ctx, pair[0])
 	if err != nil {
@@ -130,7 +148,7 @@ func (k *Knowledge) mergePair(ctx context.Context, a, b store.Row, reviewer stri
 		return nil, err
 	}
 	sid, did := store.Str(src, "id"), store.Str(dst, "id")
-	mid, err := k.merge(ctx, sid, did, "human", reviewer, nil)
+	mid, err := k.merge(ctx, sid, did, access.Hand(ctx), reviewer, nil)
 	if err != nil {
 		return nil, err
 	}

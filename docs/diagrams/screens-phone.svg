@@ -55,8 +55,8 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="body" x="156" y="453">what to check next</text>
 <text class="strong" x="36" y="473">Proposals</text>
 <text class="body" x="156" y="473">changes to talk over</text>
-<text class="strong" x="36" y="493">Guidance</text>
-<text class="body" x="156" y="493">what was learned</text>
+<text class="strong" x="36" y="493">Prompts</text>
+<text class="body" x="156" y="493">what models are told</text>
 <text class="strong" x="36" y="513">Merge,</text>
 <text class="strong" x="36" y="533">Standards</text>
 <text class="body" x="156" y="513">same thing, other</text>

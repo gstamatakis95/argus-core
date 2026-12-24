@@ -77,12 +77,62 @@
      "type": "boolean",
      "description": "Only show what it would change. Nothing is changed. Do this first when a change is large or you are not sure."
     },
+    "decided_by_person": {
+     "type": "boolean",
+     "description": "True only when the person whose sign-in you use just told you to make this very change or decision. It is then recorded as theirs, and locked. Never set it for a judgement of your own."
+    },
     "agent": {
      "type": "string",
      "description": "Your name, which the change is recorded under. A name you signed in with counts instead."
     }
    },
    "required": ["operation"]
+  },
+  "edits": true
+ },
+ {
+  "name": "add_facts",
+  "action": "workspace.read",
+  "description": "Add facts you read in documents of the knowledge base, up to 100 at once, each with the quote that says it. They count at once and are marked as not reviewed, so that people can correct them later. Every quote is looked up in its document. Name things as the graph does (search_entities), and give a class for what may be new. get_ontology lists the classes and properties. Add a source that is not there yet with the operation add_document. Each fact comes back as added, already_known, waiting (it is at odds with what a person confirmed) or refused, with what to change. The answer says how to undo it all.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "facts": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 100,
+     "items": {
+      "type": "object",
+      "properties": {
+       "subject": {"type": "string", "description": "What the fact is about: the id or the exact name of an entity."},
+       "subject_class": {"type": "string", "description": "The class of the subject, when the graph may not have it yet."},
+       "property": {"type": "string", "description": "The id or label of a property of the ontology."},
+       "object": {"type": ["string", "number", "boolean"], "description": "What the fact points to (the id or exact name of an entity) or the value it states."},
+       "object_class": {"type": "string", "description": "The class of the object, when the graph may not have it yet."},
+       "quote": {"type": "string", "description": "The words that say it, copied word for word from the document."},
+       "doc_id": {"type": "string", "description": "The id of the document that holds the quote."},
+       "valid_from": {"type": "string", "description": "The day this became true, such as 2026-03-31. Leave it out when the document does not say."},
+       "valid_to": {"type": "string", "description": "The day this stopped being true."},
+       "negated": {"type": "boolean", "default": false, "description": "True when the document says that this is not so."},
+       "confidence": {"type": "number", "description": "How sure you are that the quote says this, between 0 and 1."}
+      },
+      "required": ["subject", "property", "object", "quote", "doc_id"]
+     }
+    },
+    "namespace": {
+     "type": "string",
+     "description": "The namespace to work in. The one you are connected to when left out."
+    },
+    "preview": {
+     "type": "boolean",
+     "description": "Only show what it would change. Nothing is changed."
+    },
+    "agent": {
+     "type": "string",
+     "description": "Your name, which the facts are recorded under. A name you signed in with counts instead."
+    }
+   },
+   "required": ["facts"]
   },
   "edits": true
  }

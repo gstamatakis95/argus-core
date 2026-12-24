@@ -301,6 +301,11 @@ func (r *Review) DecideProposal(ctx context.Context, pid, action, note, actor st
 	if actor, err = r.teamName(ctx, actor); err != nil {
 		return nil, err
 	}
+	if action != "withdraw" {
+		if err := onlyPerson(ctx); err != nil {
+			return nil, err
+		}
+	}
 	ctx = r.acting(ctx, actor, "decide proposal")
 	switch action {
 	case "withdraw", "decline":

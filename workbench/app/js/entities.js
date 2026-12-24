@@ -1,11 +1,12 @@
 // Entities: the list with filters and bulk fixes, and the page for one entity.
-import { named, html, useState, useEffect, api, act, reviewer, useData, Loading, Pager, StatusFilter, StatusPicker, Lock, Quote, EntityPicker, ClassSelect, Modal,
+import { named, doer, html, useState, useEffect, api, act, reviewer, useData, Loading, Pager, StatusFilter, StatusPicker, Lock, Quote, EntityPicker, ClassSelect, Modal,
   Editable, Aliases, href, go, plural, when, toast, af } from "./ui.js"
 import { FactBody, BulkBar, AddFact } from "./facts.js"
 import { EntityTimeline } from "./temporal.js"
 import { Marks, SavedViews, ExportMenu, Discussion, AssignControl, useTeam } from "./team.js"
 import { SummaryPanel, AgentActions } from "./knowledge.js"
 import { WatchButton, EntityAlerts } from "./alerts.js"
+import { GuideButton } from "./guidance.js"
 
 function MergeDialog({ rows, onClose, onDone }) {
   const [keep, setKeep] = useState(rows.slice().sort((a, b) => b.facts - a.facts)[0].id)
@@ -69,7 +70,7 @@ export function EntitiesView({ query, graph }) {
   const th = (key, label, cls = "") => html`<th class=${cls}><button aria-sort=${q.sort === key ? "ascending" : null} onClick=${() => set({ sort: key })}>${label}</button></th>`
   return html`<div>
     <div class="page-head"><div><h1>Entities</h1><p class="lede">The people, accounts, products and other things the agents found. Merge duplicates, fix a class or a name, and mark what you have checked.</p></div>
-      <span class="grow"></span><${SavedViews} view="entities" query=${q}/><${ExportMenu} what="entities" params=${{ ...q, offset: null }}/><button class="btn" onClick=${() => setDialog("add")}>Add entity</button></div>
+      <span class="grow"></span><${GuideButton} parts=${["entities", "summaries"]}/><${SavedViews} view="entities" query=${q}/><${ExportMenu} what="entities" params=${{ ...q, offset: null }}/><button class="btn" onClick=${() => setDialog("add")}>Add entity</button></div>
     <div class="toolbar">
       <form onSubmit=${e => {
         e.preventDefault()
@@ -195,7 +196,7 @@ export function EntityView({ id, graph }) {
           <section><h3>Automations</h3><a class="link" href=${href("automations", null, { tab: "why", entity: e.id })}>Which rules started for this, and why not the others</a></section>
           <${AgentActions} entityId=${e.id}/>
           ${e.merged_from.length > 0 && html`<section><h3>Merged in</h3><p class="dim">${e.merged_from.map(m => m.name).join(", ")}</p></section>`}
-          <section><h3>History</h3><div class="feed">${e.history.slice(0, 12).map(h => html`<div><time>${when(h.at)}</time><span><span class=${h.author_kind === "human" ? "human-dot" : "agent-dot"}></span>${h.text} <span class="faint">by ${named(h.author)}</span></span></div>`)}</div></section>
+          <section><h3>History</h3><div class="feed">${e.history.slice(0, 12).map(h => html`<div><time>${when(h.at)}</time><span><span class=${h.author_kind === "human" ? "human-dot" : "agent-dot"}></span>${h.text} <span class="faint">by ${doer(h.author, h.author_kind)}</span></span></div>`)}</div></section>
         </div>
       </div>
       ${dialog === "fact" && html`<${AddFact} subject=${e} properties=${props} onClose=${() => setDialog(null)}/>`}

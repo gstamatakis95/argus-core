@@ -11,7 +11,9 @@ The same four statuses apply to facts, entities and the ontology itself. Each co
 - two entities you keep apart are not joined again
 - a wording you corrected is read the new way next time. What you teach about "works for" does not touch "doesn't work for" or "no longer works for"
 
-You can see what was learned under **Guidance**, and take it back. There you can also say things [in your own words](guidance.md) before anything goes wrong.
+You can see what was learned under **Prompts and guidance**, and take it back. There you can also say things [in your own words](guidance.md) before anything goes wrong.
+
+Only people confirm and teach. A change that [an agent](agents.md#whose-work-it-is) makes is live as well, but it stays unreviewed, locks nothing and teaches nothing.
 
 <!-- site:dispute -->
 
@@ -84,10 +86,10 @@ The screen lists the pairs that are likely the same, with the reason. No model i
 - Pick which one stays, and take the name and the wording from either.
 - The old name still finds it, in search and when agents read.
 - **Undo** brings the class or property back with its entities and facts. Those you moved elsewhere since stay where you put them. Undoing the change under **History** does the same.
-- **They are different** saves a rule, and nobody is asked about the two again. You find it under **Guidance**.
+- **They are different** saves a rule, and nobody is asked about the two again. You find it under **Prompts and guidance**.
 - **Propose** sends the merge to the others first.
 
-Agents do the same with `list_ontology_duplicates`, `preview_ontology_merge`, `edit_ontology` and `revert_change_set`, see [For agents](agents.md).
+Agents do the same with `list_ontology_duplicates`, `preview_ontology_merge`, `edit_ontology` and `revert_change_set`, see [For agents](agents.md). Saying that two are different, and undoing what a person did, is left to people.
 
 One namespace has one ontology. The ontologies of two namespaces cannot be merged into one.
 

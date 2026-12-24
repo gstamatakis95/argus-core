@@ -9,6 +9,7 @@
 package agents
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -236,7 +237,8 @@ func score(ctx context.Context, p *place, j *job, do worker) (result, error) {
 	return r, err
 }
 
-// team does every job with one worker, in an argus of its own.
+// team does every job with one worker, in an argus of its own. The last job adds to the graph that the others
+// ask, so it waits for them.
 func team(ctx context.Context, do worker, log func(string)) ([]result, int, error) {
 	p, err := open(ctx)
 	if err != nil {
@@ -251,7 +253,8 @@ func team(ctx context.Context, do worker, log func(string)) ([]result, int, erro
 			return err
 		}
 	}
-	if err := pipeline.Parallel(runs...); err != nil {
+	last := len(runs) - 1
+	if err := cmp.Or(pipeline.Parallel(runs[:last]...), runs[last]()); err != nil {
 		return nil, 0, err
 	}
 	for _, r := range out {

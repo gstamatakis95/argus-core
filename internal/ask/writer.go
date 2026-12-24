@@ -140,7 +140,7 @@ func (r *run) writerEvidence() int {
 	if r.req.Tokens == 0 {
 		return r.req.EvidenceTokens
 	}
-	left := max(1, r.req.Tokens-agentloop.Tokens(answerSystem(r.ctx)+r.q)-agentloop.AnswerRoom)
+	left := max(1, r.req.Tokens-agentloop.Tokens(StepPrompt(r.ctx, "answer").System+r.q)-agentloop.AnswerRoom)
 	return min(left, atMost(r.req.EvidenceTokens, left))
 }
 
@@ -160,17 +160,24 @@ func (r *run) keepToSources(out *Answer, e *evidence, d draft, ruled int) (draft
 	return again, text, used, ok
 }
 
-// answerSystem is what the model that writes an answer is told, with the guidance for answers.
-func answerSystem(ctx context.Context) string {
-	return guidance.Add(ctx, prompts.Fill("ask/answer", "answers", guidance.Standard(ctx, guidance.Answers)),
-		guidance.Answers)
+// StepPrompt is the prompt of a model step of this package, with what people say about it.
+func StepPrompt(ctx context.Context, step string) guidance.Prompt {
+	switch step {
+	case "answer":
+		return guidance.Prompt{System: guidance.Add(ctx, prompts.Fill("ask/answer", "answers",
+			guidance.Standard(ctx, guidance.Answers)), guidance.Answers), Message: prompts.Form("ask/answer_message")}
+	case reflectStep:
+		return guidance.Prompt{System: reflectSystem(ctx, guidance.Answers),
+			Message: prompts.Form("ask/reflect_message")}
+	}
+	return guidance.Prompt{}
 }
 
 // draft asks the model for an answer once, with what writerInput wrote.
 func (a *Asker) draft(ctx context.Context, out *Answer, q Request, input string) (draft, error) {
 	spec := llmgateway.Resolve(ctx, "answer", q.Models)
 	sc, _ := scope.From(ctx)
-	system, budget := answerSystem(ctx), q.BudgetUSD
+	system, budget := StepPrompt(ctx, "answer").System, q.BudgetUSD
 	if q.RunID == "" {
 		budget = 0
 	}

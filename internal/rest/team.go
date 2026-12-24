@@ -76,7 +76,8 @@ func (g *API) meOf(c *call, r *review.Review) (*whoami, error) {
 		}
 	}
 	out.Setup = len(out.Members) == 0
-	return out, nil
+	out.Agents, err = r.Agents(c.ctx)
+	return out, err
 }
 
 // whoami is the caller as the team sees them. Mode is members when they proved who they are, and open when they only
@@ -93,6 +94,8 @@ type whoami struct {
 	Rights  []string     `json:"rights"`
 	Members []memberName `json:"members"`
 	Samples []string     `json:"samples"`
+	// Agents says how to call the agents that did something here, by the name their work is under.
+	Agents map[string]string `json:"agents"`
 }
 
 // rights sums up what somebody may do, for the screens.

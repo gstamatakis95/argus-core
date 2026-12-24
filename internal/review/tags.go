@@ -29,10 +29,16 @@ func elementOf(o *registry.Ontology, id string) (string, string, bool) {
 }
 
 // Tag sets a review tag by hand. On a fact, ACCEPTED commits and REJECTED rejects it. On an entity ACCEPTED locks
-// it and REJECTED sets it aside. On a class or property ACCEPTED locks it and REJECTED deprecates it.
+// it and REJECTED sets it aside. On a class or property ACCEPTED locks it and REJECTED deprecates it. An agent can only
+// reject what no person confirmed, and that leaves no tag.
 func (r *Review) Tag(ctx context.Context, kind, id, tag, reviewer string) (map[string]any, error) {
 	telemetry.Count("argus.review.decisions", 1, map[string]string{"kind": kind,
 		"action": "tag:" + strings.ToLower(tag)})
+	if tag != "REJECTED" {
+		if err := onlyPerson(ctx); err != nil {
+			return nil, err
+		}
+	}
 	ctx = r.acting(ctx, reviewer, "tag")
 	var err error
 	switch kind {
@@ -158,7 +164,8 @@ func (r *Review) TagMany(ctx context.Context, targets []TagTarget, tag, reviewer
 }
 
 // HumanOps applies a person's schema edits at once as an accepted change set. What they touch is locked, and
-// structure edits also steer later discovery runs (force_parent, forbid_type and forbid_property rules).
+// structure edits also steer later discovery runs (force_parent, forbid_type and forbid_property rules). An agent's
+// edits do neither, and an agent cannot lock.
 func (r *Review) HumanOps(ctx context.Context, ops []registry.Op, reviewer, rationale string) (map[string]any,
 	error) {
 	if err := r.needSchema(); err != nil {

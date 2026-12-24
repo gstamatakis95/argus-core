@@ -1,11 +1,12 @@
 // The ontology: an outline of the class hierarchy, a map of classes and the relations between them,
 // and an inspector where a class or property is read and edited in place.
-import { named, html, useState, useEffect, useRef, useMemo, api, act, reviewer, useData, Loading, StatusPicker, Status, Glyph, Lock, Conf, Quote, Menu,
+import { doer, named, html, useState, useEffect, useRef, useMemo, api, act, reviewer, useData, Loading, StatusPicker, Status, Glyph, Lock, Conf, Quote, Menu,
   ClassSelect, Modal, Editable, Aliases, href, go, plural, when, toast, af, download } from "./ui.js"
 import { Marks, OwnerControl, Discussion } from "./team.js"
 import { mergeLink } from "./merge.js"
 import { WatchButton } from "./alerts.js"
 import { Triple } from "./facts.js"
+import { GuideButton } from "./guidance.js"
 
 export const DATATYPES = ["string", "number", "integer", "date", "money", "enum", "boolean"]
 export const ops = (list, done, rationale = "") => act(() => api("/ontology/ops", { method: "POST", body: { ops: list, reviewer: reviewer(), rationale } })
@@ -301,7 +302,7 @@ function Inspector({ g, id, readonly }) {
         <a class="btn sm" href=${href("proposals", "new", { target: id })}>Propose a change</a>
         <button class="btn sm danger" onClick=${() => confirm(`Retire “${el.label}”? It stays in the history and the agents will not propose it again.`) && ops([{ op: "deprecate", target: id }], `Retired “${el.label}”`)}>Retire</button></section>`}
       <section><h3>Discussion</h3><${Discussion} kind=${kind} id=${id} key=${id}/></section>
-      <section><h3>History</h3><div class="feed">${d.history.map(h => html`<div><time>${when(h.at)}</time><span><span class=${h.author_kind === "human" ? "human-dot" : "agent-dot"}></span>${h.text} <span class="faint">by ${named(h.author)}, v${h.version}</span></span></div>`)}</div></section>
+      <section><h3>History</h3><div class="feed">${d.history.map(h => html`<div><time>${when(h.at)}</time><span><span class=${h.author_kind === "human" ? "human-dot" : "agent-dot"}></span>${h.text} <span class="faint">by ${doer(h.author, h.author_kind)}, v${h.version}</span></span></div>`)}</div></section>
       ${dialog === "prop" && html`<${AddProperty} g=${g} domain=${id} onClose=${() => setDialog(null)}/>`}
       ${dialog === "sub" && html`<${AddClass} g=${g} parent=${id} onClose=${() => setDialog(null)}/>`}
     </div>`
@@ -328,6 +329,7 @@ export function OntologyView({ id, query, graph }) {
         <option value="">${graph.version} (latest)</option>${(versions.data || []).filter(v => v.version !== graph.version).map(v => html`<option value=${v.version}>${v.version}</option>`)}</select></label>
       <${Menu} button=${(o, t) => html`<button class="btn" aria-expanded=${o} onClick=${t}>Export</button>`}>
         ${[["owl", "OWL (Turtle)"], ["shacl", "SHACL shapes"], ["linkml", "LinkML"], ["jsonschema", "JSON Schema"], ["json", "JSON"]].map(([f, l]) => html`<button class="plain" onClick=${() => download("/ontology/export", { format: f, version })}>${l}</button>`)}<//>
+      <${GuideButton} parts=${["ontology", "entities"]}/>
       ${!version && html`<button class="btn primary" onClick=${() => setAdding(true)}>Add class</button>`}
     </div>
     ${version && html`<p class="panel" style="padding:.5rem .75rem;margin-bottom:.625rem">You are looking at version ${version}. Editing is off here. <a class="link" href=${href("ontology", id)}>Go to the latest version</a></p>`}

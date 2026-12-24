@@ -16,6 +16,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // Decision is one person's decision on a slot.
@@ -125,6 +126,9 @@ func (a *Aligner) Decide(ctx context.Context, d Decision) (*Decided, error) {
 // decideWhen is Decide for a slot that still is as the caller saw it. It decides nothing and returns nil when the
 // check says no.
 func (a *Aligner) decideWhen(ctx context.Context, d Decision, check func(*decideCtx) bool) (*Decided, error) {
+	if access.ByAgent(ctx) {
+		return nil, &ValueError{Msg: access.OnlyPerson}
+	}
 	dc, reg, err := a.checkDecision(ctx, d)
 	if err != nil {
 		return nil, err

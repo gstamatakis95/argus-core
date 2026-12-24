@@ -36,7 +36,7 @@ The workbench is the web UI. Everything on it is live data, and every fix goes t
 | People and access | People, agents and teams, [what each may do](people-and-access.md), and who changed that |
 | Standards | Links to schema.org and FIBO, exports |
 | History | Every version, who changed what, undo |
-| Guidance | What you [tell the models in your own words](guidance.md), rules learned from corrections, and changes asked for in plain words |
+| Prompts and guidance | What you [tell the models in your own words](guidance.md), the whole prompt a model gets, rules learned from corrections, and changes asked for in plain words |
 
 The menu on the left puts these screens under Knowledge, Schema, Work, Checks and Setup. Press a heading to fold its group. On a phone the button at the top left opens the menu.
 

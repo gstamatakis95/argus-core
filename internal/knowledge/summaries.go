@@ -22,6 +22,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 const (
@@ -722,6 +723,9 @@ func (s *Summaries) Write(ctx context.Context, eid, text, reviewer string) (stor
 	if err != nil {
 		return nil, err
 	}
+	if err := Yields(ctx, rows...); err != nil {
+		return nil, err
+	}
 	version := int64(1)
 	if len(rows) > 0 {
 		version = store.Int(rows[0], "version") + 1
@@ -733,7 +737,7 @@ func (s *Summaries) Write(ctx context.Context, eid, text, reviewer string) (stor
 	if _, err := s.k.insert(ctx, EntitySummaries, store.Row{"entity_id": id, "version": version, "current": true,
 		"text": strings.TrimSpace(text), "sentences": []any{}, "proof_count": proofOf(facts),
 		"fact_count": len(facts), "source_hash": sourceHash(facts, store.Str(e, "name")), "stale": false,
-		"locked": true, "origin": "human", "author": reviewer, "dropped": 0}); err != nil {
+		"locked": !access.ByAgent(ctx), "origin": access.Hand(ctx), "author": reviewer, "dropped": 0}); err != nil {
 		return nil, err
 	}
 	if err := s.k.logABox(ctx, map[string]any{"op": "write_summary", "entity": id}, "human", reviewer); err != nil {
@@ -750,6 +754,9 @@ func (s *Summaries) Release(ctx context.Context, eid, reviewer string) (store.Ro
 	}
 	if e == nil {
 		return nil, notFound(eid)
+	}
+	if err := onlyPerson(ctx); err != nil {
+		return nil, err
 	}
 	id := store.Str(e, "id")
 	if _, err := s.k.update(ctx, EntitySummaries, expr.And(expr.Eq("entity_id", id), expr.Eq("current", true)),
