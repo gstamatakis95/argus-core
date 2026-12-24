@@ -98,7 +98,7 @@ func UseFolder(dir string) ([]string, error) {
 func fits(name, text string) error {
 	was, ok := shipped()[name]
 	if !ok {
-		return errors.New("Argus has no prompt of this name")
+		return errors.New("no prompt has this name")
 	}
 	if strings.TrimSpace(text) == "" {
 		return errors.New("the file is empty")

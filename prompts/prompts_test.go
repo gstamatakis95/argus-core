@@ -51,7 +51,7 @@ func TestFolder(t *testing.T) {
 // TestRefused names what is wrong with a folder.
 func TestRefused(t *testing.T) {
 	for _, c := range [][3]string{
-		{"ask/anser.txt", "x", "no prompt of this name"},
+		{"ask/anser.txt", "x", "no prompt has this name"},
 		{"ask/answer.txt", " \n", "is empty"},
 		{"ask/answer_message.txt", "{question}", "needs the placeholders"},
 		{"ask/answer.txt", "Say {this}", "needs the placeholders"},
@@ -65,7 +65,7 @@ func TestRefused(t *testing.T) {
 	}
 }
 
-// uses lists the prompts that the code asks for, with the placeholders it fills. A name must stand there as a text.
+// uses lists the prompts that the code asks for, with the placeholders it fills.
 func uses(t *testing.T) map[string][]string {
 	t.Helper()
 	out := map[string][]string{}
@@ -85,14 +85,8 @@ func uses(t *testing.T) map[string][]string {
 			return err
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
-			c, ok := n.(*ast.CallExpr)
-			if !ok {
-				return true
-			}
-			if s, ok := c.Fun.(*ast.SelectorExpr); ok && (s.Sel.Name == "Text" || s.Sel.Name == "Fill") {
-				if x, ok := s.X.(*ast.Ident); ok && x.Name == "prompts" {
-					out[literal(t, p, c.Args[0])] = filled(t, p, c.Args[1:])
-				}
+			if c, ok := n.(*ast.CallExpr); ok && reads(c) {
+				out[literal(t, p, c.Args[0])] = filled(t, p, c.Args[1:])
 			}
 			return true
 		})
@@ -102,6 +96,16 @@ func uses(t *testing.T) map[string][]string {
 		t.Fatal(err)
 	}
 	return out
+}
+
+// reads tells whether a call asks for a prompt.
+func reads(c *ast.CallExpr) bool {
+	s, ok := c.Fun.(*ast.SelectorExpr)
+	if !ok || s.Sel.Name != "Text" && s.Sel.Name != "Fill" {
+		return false
+	}
+	x, ok := s.X.(*ast.Ident)
+	return ok && x.Name == "prompts"
 }
 
 // filled lists the placeholders that a call fills.
