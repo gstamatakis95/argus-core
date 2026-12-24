@@ -23,6 +23,7 @@ import (
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
@@ -311,4 +312,34 @@ func TestADocumentWaitsForReadableSettings(t *testing.T) {
 	if p := l.progress(id); p.State != stateDone {
 		t.Errorf("the next try: %+v", p)
 	}
+}
+
+// TestFilesDroppedOneByOneAreCompared learns from documents one at a time, then from three at once, and reads how many
+// discovery looked at each time.
+func TestFilesDroppedOneByOneAreCompared(t *testing.T) {
+	onStores(t, func(l *layers) {
+		if _, err := l.s.Reg.Change(l.ctx, []registry.Op{{"op": "add_class", "id": "c1", "label": "customer"}},
+			"human", "t", ""); err != nil {
+			t.Fatal(err)
+		}
+		var seen []int
+		for i := 0; i < 14; i++ {
+			names := l.fx.Train[i : i+1]
+			if i == 11 {
+				names = l.fx.Train[i:14]
+				i = 14
+			}
+			l.put(names...)
+			l.follow()
+			l.learn(l.ids[names[0]])
+			r, err := l.s.LastRun(l.ctx, "discovery")
+			if err != nil {
+				t.Fatal(err)
+			}
+			seen = append(seen, len(store.Strings(store.Map(r, "params"), "doc_ids")))
+		}
+		if want := []int{1, 1, 1, 1, 5, 1, 1, 1, 1, 10, 1, 3}; !slices.Equal(seen, want) {
+			t.Errorf("discovery looked at %v documents, want %v", seen, want)
+		}
+	})
 }
