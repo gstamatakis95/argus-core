@@ -10,7 +10,7 @@ argus-ask:empty, argus-clocks:empty { min-height: 26rem; }
 .part h3 { font-size: 1.3rem; font-weight: 600; letter-spacing: -.01em; line-height: 1.2; }
 .part h4 { font-size: 1.08rem; font-weight: 600; line-height: 1.3; }
 .part small { font-size: .88rem; color: var(--ink-2); }
-.part q { font-family: var(--read); font-size: 1.16rem; line-height: 1.4; }
+.part q { font-family: var(--ui); font-size: 1.16rem; line-height: 1.4; }
 .part button.small-button { font-weight: 600; padding: .4rem .85rem; color: var(--blue); border: 1.5px solid currentColor; border-radius: 6px; }
 .part button.small-button:hover { color: var(--on-blue); background: var(--blue-fill); border-color: var(--blue-fill); }
 .part button.plain-button { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; }
@@ -31,7 +31,7 @@ argus-ask:empty, argus-clocks:empty { min-height: 26rem; }
 .year .sides > * { padding: 1.3rem 1.5rem; }
 .year .kept { border-inline-start: 1px solid var(--line); }
 .year .when { color: var(--ink-2); font-size: .94rem; }
-.year .said { margin-top: 1rem; display: grid; gap: .65rem; font: 1.13rem/1.45 var(--read); }
+.year .said { margin-top: 1rem; display: grid; gap: .65rem; font: 1.13rem/1.45 var(--ui); }
 .year .said p { display: grid; gap: 0; }
 .year .said b { font: 600 .88rem var(--ui); color: var(--ink-2); }
 .year .said button.mark { display: inline; padding: 0 .12em; margin: 0 -.12em; background: var(--mark); border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
@@ -57,7 +57,7 @@ argus-ask:empty, argus-clocks:empty { min-height: 26rem; }
 /* Questions */
 .ask { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
 .ask .questions { display: grid; align-content: start; padding: .7rem; border-inline-end: 1px solid var(--line); }
-.ask .questions button { padding: .75rem .9rem; border-radius: 6px; font-family: var(--read); font-size: 1.13rem; line-height: 1.3; }
+.ask .questions button { padding: .75rem .9rem; border-radius: 6px; font-family: var(--ui); font-size: 1.13rem; line-height: 1.3; }
 .ask .questions small { display: block; font-family: var(--ui); margin-bottom: .15rem; }
 .ask .questions button:hover { background: var(--sunk); }
 .ask .questions button[aria-pressed="true"] { background: var(--blue-wash); }
