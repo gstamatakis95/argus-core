@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/access/service"
+	accessstore "github.com/gstamatakis95/argus-core/internal/access/store"
 	_ "github.com/gstamatakis95/argus-core/internal/adapters" // the databases a URL can name
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/align"
@@ -76,10 +78,14 @@ type Domains struct {
 	Aligner    *align.Aligner
 	Tests      *answertests.Service
 	Rules      *rules.Rules
+	Access     *service.Service
 	followers  *followers // take what a save started
 	LLM        *llmgateway.Domain
 	Gen        port.Generator
 	Views      tool.Set // the agent tools that answer with what the workbench shows, none when nil
+
+	accessStore accessstore.Store
+	blobs       blob.Store
 }
 
 // Close closes every database pool.
@@ -87,6 +93,9 @@ func (d *Domains) Close() {
 	d.followers.stop()
 	if d.Jobs != nil {
 		d.Jobs.Close()
+	}
+	if d.accessStore != nil {
+		d.accessStore.Close()
 	}
 	for _, x := range d.dbs {
 		x.Close()
@@ -121,7 +130,7 @@ func Open(ctx context.Context, o Options) (*Domains, error) {
 func (d *Domains) openAll(ctx context.Context, o Options) error {
 	steps := []func(context.Context, Options) error{d.openJobs, d.openSettings, d.openLLM, d.openRegistry,
 		d.openExtraction, d.openSearch, d.openAlerts, d.openReasoner,
-		d.openNamespaces, d.openAnswerTests, d.openRules}
+		d.openNamespaces, d.openAccess, d.openAnswerTests, d.openRules}
 	for _, step := range steps {
 		if err := step(ctx, o); err != nil {
 			return err
@@ -216,6 +225,7 @@ func (d *Domains) openIngest(ctx context.Context, o Options) error {
 			return err
 		}
 	}
+	d.blobs = bs
 	own := o.Index
 	if o.Documents != nil {
 		own = nil

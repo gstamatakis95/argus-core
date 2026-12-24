@@ -350,3 +350,57 @@ func TestCallsAreBounded(t *testing.T) {
 		}
 	}
 }
+
+// TestPeopleOverTheAPI: whoever runs the program manages people with a call, and an agent it made does what its role
+// allows with the same calls. A set API token is asked for, and in members mode nobody else is let in.
+func TestPeopleOverTheAPI(t *testing.T) {
+	for _, c := range []struct {
+		name, mode, token string
+		nobody            int
+	}{{"open", "open", "", http.StatusOK}, {"token", "open", "tok", http.StatusUnauthorized},
+		{"members", "members", "", http.StatusUnauthorized}} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("ARGUS_ACCESS", c.mode)
+			ts := httptest.NewServer(open(t, dbtest.Database(t), server.Options{Token: c.token}).Handler())
+			defer ts.Close()
+			ask := func(method, token, body string) (int, map[string]any) {
+				req, err := http.NewRequest(http.MethodPost, ts.URL+"/argus.access.v1.AccessService/"+method,
+					strings.NewReader(body))
+				if err != nil {
+					t.Fatal(err)
+				}
+				req.Header.Set("Content-Type", "application/json")
+				if token != "" {
+					req.Header.Set("Authorization", "Bearer "+token)
+				}
+				res, err := http.DefaultClient.Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = res.Body.Close() }()
+				out := map[string]any{}
+				_ = json.NewDecoder(res.Body).Decode(&out)
+				return res.StatusCode, out
+			}
+			if code, out := ask("Me", "", "{}"); code != c.nobody {
+				t.Fatalf("a call without a token gets %d %v", code, out)
+			}
+			if c.mode == "members" {
+				return
+			}
+			code, out := ask("AddMember", c.token,
+				`{"tenant":"default","name":"Reader","kind":"agent","role":"viewer"}`)
+			agent, _ := out["token"].(string)
+			if code != http.StatusOK || agent == "" {
+				t.Fatalf("adding an agent gets %d %v", code, out)
+			}
+			if code, out = ask("ListMembers", agent, `{"tenant":"default"}`); code != http.StatusOK {
+				t.Errorf("the agent reads people: %d %v", code, out)
+			}
+			if code, out = ask("CreateTeam", agent,
+				`{"tenant":"default","name":"Mine"}`); code != http.StatusForbidden {
+				t.Errorf("a reading agent makes a team: %d %v", code, out)
+			}
+		})
+	}
+}

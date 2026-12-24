@@ -6,11 +6,12 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 
 | Path | What it holds |
 | --- | --- |
-| `cmd/argus/` | The binary: `serve`, `demo`, `mcp`, `migrate`, `reap` and `version` |
+| `cmd/argus/` | The binary: `serve`, `demo`, `mcp`, `access`, `migrate`, `reap` and `version` |
 | `server/` | Core as a library: every domain behind one `http.Handler`. argus-platform builds its binary from it |
-| `ports/` | The public seams a host plugs into: access, blob, documents, jobs, llmgateway, operations, rerank, scope, search, secrets, telemetry |
+| `ports/` | The public seams a host plugs into: access, blob, documents, identity, jobs, llmgateway, operations, rerank, scope, search, secrets, telemetry |
 | `proto/`, `gen/` | One protobuf package per domain, `argus.<domain>.v1`, and the code generated from it (`buf generate`) |
 | `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, llmgateway, settings, namespaces, answertests, rules |
+| `internal/access/` | People, agents, teams, roles, tokens and tenants, and the one check of what somebody may do ([docs/people-and-access.md](docs/people-and-access.md)) |
 | `internal/core/` | Every domain in one process: opens them over one database, wires their ports, and holds what needs several of them (jobs, agent tools, the graph as RDF, clones) |
 | `internal/rest/` | The REST routes the workbench uses, over `internal/core` |
 | `internal/operations/` | What agents can do over MCP besides the agent tools: `catalogue.json` names every route and call |
@@ -36,7 +37,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 - **Algorithms are chosen by name.** Each step that finds or maintains facts is a stage in `internal/algo` with one interface. Code that runs a step builds it from its stage, never from a constructor, and a new algorithm or parameter gets its row in [docs/algorithms.md](docs/algorithms.md).
 - **Rules stand apart.** `internal/rules` keeps and runs the rules on graph changes. It reaches the graph only through `rules.Graph` and the world only through `action.Action`, and the linter refuses any other domain there. `internal/kit/flow` reads, checks and runs the files and knows no database and no network. A new action is one Go value in `internal/rules/builtin`, see [docs/automations.md](docs/automations.md#add-an-action).
 - **Core never imports the platform**, and the platform imports only `server`, `ports/*` and `workbench`.
-- **Every table carries `tenant` and `namespace`**, part of every primary key and unique constraint, with row-level security. Tables change only through a new goose migration in the domain's `migrations/`.
+- **Every table carries `tenant` and `namespace`**, part of every primary key and unique constraint, with row-level security. The one exception is `internal/access`, whose rows belong to people and tenants: they carry the tenant, with row-level security too. Tables change only through a new goose migration in the domain's `migrations/`.
 - **No LISTEN/NOTIFY and no Postgres triggers**, ever (`tools/gostyle` refuses both). Code that must react to a write is called by the code that writes. Another process finds the work with a cheap indexed read, as `jobs.Store.Due` does.
 - **Go style** (`tools/gostyle` and golangci-lint check it): cyclomatic complexity of 15 at most, a comment at the top of every file and on every function, no comments inside function bodies, lines of 120 characters at most.
 - **Every setting is documented.** A new `ARGUS_*` variable goes in [docs/configuration.md](docs/configuration.md) in the same change, or a test in `internal/kit/config` fails.

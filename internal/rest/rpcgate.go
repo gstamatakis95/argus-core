@@ -27,12 +27,16 @@ const rpcPrefix = "/argus."
 // errNoPerson is refuse401 for a call over a contract.
 var errNoPerson = errors.New("a personal access token is required, ask an admin of this workbench for one")
 
+// accessPrefix starts the path of the calls about people and rights. That domain finds out itself who calls, and may
+// be asked what somebody can do before they can do anything.
+const accessPrefix = rpcPrefix + "access."
+
 // GuardRPC checks calls over the domains' contracts before next serves them, and tells the handlers when the caller may
 // only read, which member signed in and in which scope that was checked. Any other request passes.
 func (g *API) GuardRPC(next http.Handler) http.Handler {
 	refuse := connect.NewErrorWriter()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, rpcPrefix) {
+		if strings.HasPrefix(r.URL.Path, rpcPrefix) && !strings.HasPrefix(r.URL.Path, accessPrefix) {
 			s, err := rpc.HeaderScope(r.Header)
 			if err != nil {
 				_ = refuse.Write(w, r, err)

@@ -21,11 +21,12 @@ import (
 )
 
 // JobHandlers are the handlers of core's own jobs by kind: reading a dropped file into the document store, learning
-// from a document, copying a namespace, loading a sample, asking a question of an answer test, and running a rule.
+// from a document, copying a namespace, loading a sample, asking a question of an answer test, running a rule, and
+// erasing a tenant.
 func (d *Domains) JobHandlers() map[string]jobs.Handler {
 	return map[string]jobs.Handler{ingest.JobKind: d.ReadUpload, extraction.JobKind: d.learn,
 		namespaces.JobKind: d.Namespaces.Copy, namespaces.SampleKind: d.Namespaces.Load,
-		answertests.JobKind: d.testQuestion, rules.JobKind: d.Rules.Handle}
+		answertests.JobKind: d.testQuestion, rules.JobKind: d.Rules.Handle, EraseKind: d.eraseTenant}
 }
 
 // Worker runs core's own jobs until ctx ends, and follows the document store when it is not core's own.
