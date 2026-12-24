@@ -103,21 +103,22 @@ This costs money. The run refuses calls that would pass `BUDGET`, which is 1 dol
 <img src="../docs/diagrams/bench-locomo.svg" alt="Chats go in one by one in the order of their dates, argus builds its ontology and facts, answers every question once, a model judges, and a report is written"></picture>
 
 ```bash
-make bench-model S=locomo-answers BUDGET=5              # the first conversation, 19 chats and 152 questions
-make bench-model S=locomo-answers BUDGET=5 ARGS="--n 3" # three conversations
+make bench-model S=locomo-answers BUDGET=5 ARGS="--config benchmarks/locomo/argus.yaml"
 ```
 
-- **Argus does the work.** It proposes the classes, reads the facts and writes the answers, with the settings of your `argus.yaml`. Set `extraction.backend: model` there, or the rules read and find next to nothing in small talk.
+That is the first conversation, 19 chats and 152 questions. `--n 3` takes three. Loading takes an hour or two, because the chats go in one after the other.
+
+- **Argus does the work.** It proposes the classes, reads the facts and writes the answers, with the settings that anybody gets.
 - **Asking and judging are [answer tests](../docs/answer-tests.md)**, the same ones that users of argus have. The model of the step `grade` judges.
-- **Keep the models the same from run to run**, so that a score that moved was moved by argus.
+- **[`locomo/argus.yaml`](locomo/argus.yaml) fixes the models**, cheap ones, so that a score that moved was moved by argus. It needs an [OpenRouter](../docs/llm-gateway.md#openrouter) key.
 - **The report** is `runs/bench/locomo-answers/report.md`: the share of right answers with its margin, why the others are not right, what changed since the last run, and how the ontology grew with each chat. `answers.json` beside it has every answer with what it cites. Both quote the data, so they are never committed.
 
 Nothing else is needed. When you want to try something, each of these changes one run:
 
-| To | Add |
+| To | Add to `ARGS` |
 | --- | --- |
-| Ask as argus knew it after 10 chats, only what was said by then | `ARGS="--setting after_10"` |
-| Change any setting of argus | `ARGS="--set settings.ask.recipe=ask"` |
+| Ask as argus knew it after 10 chats, only what was said by then | `--setting after_10` |
+| Change any setting of argus | `--set settings.ask.recipe=ask` |
 
 ## Long conversations next to other memory systems
 

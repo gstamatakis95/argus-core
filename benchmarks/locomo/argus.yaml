@@ -1,0 +1,18 @@
+# The settings of the suite locomo-answers: argus as anybody gets it, with a fixed set of cheap models. Keep the models
+# as they are, so that a score that moves was moved by argus.
+settings:
+  extraction: {backend: model}
+  llm:
+    models:
+      all: {model: anthropic/claude-haiku-5.5}
+      steps:
+        # This model thinks at length before it answers. With less room it is cut off, and asked and paid twice.
+        extract: {model: mistralai/mistral-5-flash, max_tokens: 64000}
+        answer: {model: openai/gpt-oss-120b}
+        grade: {model: google/gemini-2.5-flash-lite}
+models:
+  providers:
+    - {name: openrouter, kind: openai, url: https://openrouter.ai/api/v1, key_env: OPENROUTER_API_KEY}
+  routes:
+    generate: [openrouter]
+    decide: [openrouter]

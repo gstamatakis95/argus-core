@@ -18,6 +18,7 @@ import (
 	"github.com/gstamatakis95/argus-core/benchmarks/replay"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	_ "github.com/gstamatakis95/argus-core/internal/adapters" // the databases a URL can name
+	"github.com/gstamatakis95/argus-core/internal/kit/config"
 )
 
 // script judges an answer as right when it has the expected words, and says nothing of use otherwise.
@@ -212,6 +213,20 @@ func TestReport(t *testing.T) {
 	}
 	if low, high := margin(0.9, 100); math.Abs(low-0.8256) > 0.001 || math.Abs(high-0.9448) > 0.001 {
 		t.Errorf("margin %.4f to %.4f", low, high)
+	}
+}
+
+// TestSettings checks that the file with the models of the suite can be read.
+func TestSettings(t *testing.T) {
+	t.Setenv("OPENROUTER_API_KEY", "none")
+	c, _, err := config.Load("argus.yaml", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps := c.Settings.GetLlm().GetModels().GetSteps()
+	if c.Settings.GetExtraction().GetBackend() != "model" || steps["extract"].GetMaxTokens() != 64000 ||
+		steps["grade"].GetModel() == "" {
+		t.Errorf("settings %v", c.Settings)
 	}
 }
 
