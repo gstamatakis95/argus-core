@@ -1,0 +1,19 @@
+[{"sample_id": "made-up-1",
+  "conversation": {
+    "speaker_a": "Ines", "speaker_b": "Tom",
+    "session_1_date_time": "1:56 pm on 8 May, 2023",
+    "session_1": [
+      {"speaker": "Ines", "dia_id": "D1:1", "text": "Hi Tom! I adopted a grey kitten called Biscuit yesterday."},
+      {"speaker": "Tom", "dia_id": "D1:2", "text": "Lovely!  I am still busy with my pottery class.",
+       "blip_caption": "a photo of a blue bowl"}],
+    "session_2_date_time": "9:05 am on 21 June, 2023",
+    "session_2": [
+      {"speaker": "Tom", "dia_id": "D2:1", "text": "The pottery class is over, I start rowing on Monday."},
+      {"speaker": "Ines", "dia_id": "D2:2", "text": "Biscuit now sleeps on my piano."}],
+    "session_3_date_time": "9:05 am on 1 July, 2023"},
+  "qa": [
+    {"question": "What did Ines adopt?", "answer": "a kitten", "evidence": ["D1:1"], "category": 4},
+    {"question": "Which hobbies does Tom have?", "answer": "pottery, rowing", "evidence": ["D1:2; D:2:1"], "category": 1},
+    {"question": "What is in Tom's picture?", "answer": "a bowl", "evidence": ["D1:02"], "category": 4},
+    {"question": "Where does the dog sleep?", "adversarial_answer": "piano", "evidence": ["D2:2"], "category": 5},
+    {"question": "Who is asked about a turn that is missing?", "answer": "nobody", "evidence": ["D9:9", "D"], "category": 3}]}]

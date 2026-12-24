@@ -23,6 +23,7 @@ type ProfileParams struct {
 	MinInstances    int     `json:"min_instances"`
 	MinDocs         int     `json:"min_docs"`
 	MinPairs        int     `json:"min_pairs"`
+	LinkPairs       int     `json:"link_pairs"`
 	SynContainment  float64 `json:"syn_containment"`
 	CoverShare      float64 `json:"cover_share"`
 	PairOverlap     float64 `json:"pair_overlap"`
@@ -42,7 +43,7 @@ type ProfileParams struct {
 func DefaultProfileParams() ProfileParams {
 	d := DefaultParams()
 	return ProfileParams{MinInstances: d.MinInstances, MinDocs: d.MinDocs, MinPairs: d.MinPairs,
-		SynContainment: d.SynContainment, CoverShare: d.CoverShare, PairOverlap: d.PairOverlap,
+		LinkPairs: d.LinkPairs, SynContainment: d.SynContainment, CoverShare: d.CoverShare, PairOverlap: d.PairOverlap,
 		FunctionalShare: d.FunctionalShare, MaxPasses: d.MaxPasses, EmbedNeighbours: d.EmbedNeighbours,
 		SameProfile: 0.7, AskProfile: 0.4, SharedInstances: 0.2, MinRelations: 2, MinUses: 3, SplitSides: true,
 		SecondReading: true}
@@ -74,8 +75,9 @@ type profiler struct {
 // newProfiler prepares a profile discovery.
 func newProfiler(in DiscoveryInput, pp ProfileParams) *profiler {
 	return &profiler{pp: pp, Discovery: newDiscovery(in.Docs, in.Registry, in.Review, in.Reader, Params{
-		MinInstances: pp.MinInstances, MinDocs: pp.MinDocs, MinPairs: pp.MinPairs, SynContainment: pp.SynContainment,
-		CoverShare: pp.CoverShare, PairOverlap: pp.PairOverlap, FunctionalShare: pp.FunctionalShare,
+		MinInstances: pp.MinInstances, MinDocs: pp.MinDocs, MinPairs: pp.MinPairs, LinkPairs: pp.LinkPairs,
+		SynContainment: pp.SynContainment, CoverShare: pp.CoverShare,
+		PairOverlap: pp.PairOverlap, FunctionalShare: pp.FunctionalShare,
 		MaxPasses: pp.MaxPasses, EmbedNeighbours: pp.EmbedNeighbours, AutoApply: in.AutoApply, Views: 1})}
 }
 

@@ -5,7 +5,10 @@
 package extraction
 
 import (
+	"cmp"
 	"context"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -383,6 +386,7 @@ func (d *Discovery) properties(ctx context.Context, o *registry.Ontology) {
 		}
 	}
 	strong = d.mergeSame(ctx, strong)
+	strong, weak = d.newLinks(ctx, strong, weak)
 	d.fallback(strong, weak)
 	d.props = nil
 	for _, c := range strong {
@@ -411,6 +415,61 @@ func (d *Discovery) supported(c *prop) bool {
 		}
 	}
 	return ok
+}
+
+// newLinks takes in relations that were stated rarely when they are the only link between two kinds of things. Without
+// them no question about that link can be asked, while a rare wording for a link that is there says little new. Rare
+// wordings of one link count together, and the one stated most often gives the name.
+func (d *Discovery) newLinks(ctx context.Context, strong, weak []*prop) ([]*prop, []*prop) {
+	left := slices.Clone(weak)
+	slices.SortStableFunc(left, func(a, b *prop) int { return cmp.Compare(len(b.pairs), len(a.pairs)) })
+	var rest []*prop
+	for len(left) > 0 {
+		w := left[0]
+		left = left[1:]
+		if w.kind != "object" || w.domain == "" || w.rng == "" || d.linked(w, strong) {
+			rest = append(rest, w)
+			continue
+		}
+		var others []*prop
+		pairs := maps.Clone(w.pairs)
+		for _, o := range left {
+			if d.alignable(w, o) && !d.different(ctx, w, o) {
+				others = append(others, o)
+				maps.Copy(pairs, o.pairs)
+			}
+		}
+		if len(pairs) < d.p.LinkPairs {
+			rest = append(rest, w)
+			continue
+		}
+		for _, o := range others {
+			absorb(w, o)
+		}
+		left = slices.DeleteFunc(left, func(o *prop) bool { return slices.Contains(others, o) })
+		strong = append(strong, w)
+	}
+	return strong, rest
+}
+
+// different tells whether the backend is sure that two relations are not the same.
+func (d *Discovery) different(ctx context.Context, a, b *prop) bool {
+	v, conf := d.same(ctx, d.propCard(a), d.propCard(b))
+	return v == "different" && conf >= 0.8
+}
+
+// linked tells whether a relation already connects the two classes of a candidate, either way round.
+func (d *Discovery) linked(w *prop, strong []*prop) bool {
+	for _, s := range strong {
+		if s.kind != "object" {
+			continue
+		}
+		if d.under(w.domain, s.domain) && d.under(w.rng, s.rng) ||
+			d.under(w.domain, s.rng) && d.under(w.rng, s.domain) {
+			return true
+		}
+	}
+	return false
 }
 
 // mergeSame merges candidates with the same signature that the backend (or their pairs) say are the same.
