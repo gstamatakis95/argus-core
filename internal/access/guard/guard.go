@@ -1,6 +1,6 @@
 // Package guard asks the access domain about every request, whichever way it comes in: over a contract, over REST or
-// from an agent that runs a tool. A request is asked about once per right, in the scope it really works in, and one that
-// stays open is asked about again while it runs.
+// from an agent that runs a tool. A request is asked about once per right, in the scope it really works in, and one
+// that stays open is asked about again while it runs.
 package guard
 
 import (
@@ -119,8 +119,8 @@ func (g *Guard) May(ctx context.Context, action string, s scope.Scope) (bool, st
 	return a.ok, a.why, err
 }
 
-// Enter lets the request of a context into a namespace of its workspace, when it may take an action there. What is asked
-// further on goes to the guard too, about the same caller.
+// Enter lets the request of a context into a namespace of its workspace, when it may take an action there. What is
+// asked further on goes to the guard too, about the same caller.
 func (g *Guard) Enter(ctx context.Context, namespace, action string) (context.Context, service.Found, error) {
 	f, err := g.Who(ctx)
 	if err != nil {
@@ -141,8 +141,8 @@ func (g *Guard) Enter(ctx context.Context, namespace, action string) (context.Co
 }
 
 // Authenticate names the caller to the rest of the program. Somebody who proved who they are is a person, or an agent
-// for whom the same holds: what belongs to one of them is out of reach for the others. Whoever runs the program says whom
-// they act for.
+// for whom the same holds: what belongs to one of them is out of reach for the others. Whoever runs the program says
+// whom they act for.
 func (g *Guard) Authenticate(ctx context.Context, _ http.Header) (access.Principal, error) {
 	f, err := g.Who(ctx)
 	if err != nil {
@@ -166,8 +166,8 @@ func (g *Guard) Check(ctx context.Context, _ access.Principal, action string, r 
 	return g.May(ctx, action, scope.Scope{Tenant: r.Tenant, Namespace: r.Namespace})
 }
 
-// watch is a context that ends once a request has lost a right it was let in with. An access domain that does not answer
-// ends nothing. The caller stops the asking when the request is over.
+// watch is a context that ends once a request has lost a right it was let in with. An access domain that does not
+// answer ends nothing. The caller stops the asking when the request is over.
 func (g *Guard) watch(ctx context.Context, req *request) (context.Context, func()) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	every := g.Again

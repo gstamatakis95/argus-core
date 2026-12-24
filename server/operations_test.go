@@ -318,7 +318,8 @@ func host(next http.Handler) http.Handler {
 }
 
 // TestAgentGoesThroughTheHost checks that an operation passes everything the host puts in front of core, that the
-// workspace stays the caller's, that the agent tools need their own rights, and that a host's operation gets its headers.
+// workspace stays the caller's, that the agent tools need their own rights, and that a host's operation gets its
+// headers.
 func TestAgentGoesThroughTheHost(t *testing.T) {
 	c := operations.MustLoad([]byte(`{"areas":[{"name":"host","about":"The host.","operations":[
 		{"name":"greet_user","at":"GET /hello","does":"Say hello.","input":{"type":"object"}}]}]}`), nil).

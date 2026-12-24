@@ -28,8 +28,6 @@ export function useTeam() {
   return store
 }
 export const can = what => !store.me || store.me.can[what]
-const ROLE = { viewer: "Viewer", curator: "Curator", steward: "Steward", admin: "Admin" }
-export const roleName = r => ROLE[r] || r
 
 // ---- heartbeat: presence, unread count, and reloading when someone else changed something -------------
 export function usePulse(route) {
@@ -79,7 +77,7 @@ export function Identity() {
   const [who, setWho] = useState(reviewer())
   const me = t.me
   if (!me) return null
-  if (me.mode === "members") return html`<div class="ident"><${Avatar} name=${me.name} size=${26}/><div><b>${me.name}</b><small>${roleName(me.role)}</small></div>
+  if (me.mode === "members") return html`<div class="ident"><${Avatar} name=${me.name} size=${26}/><div><b>${me.name}</b><small>${me.role}</small></div>
     <button class="linkish" onClick=${() => {
       setToken("")
       location.reload()
@@ -88,7 +86,7 @@ export function Identity() {
     setWho(e.target.value)
     setReviewer(e.target.value)
   }}/>
-    <a href=${href("team")} style="text-decoration:underline">Set up your team</a></label>`
+    <a href=${href("people")} style="text-decoration:underline">Add your colleagues</a></label>`
   return html`<div class="ident"><${Avatar} name=${me.member ? me.name : "?"} size=${26}/>
     <div style="min-width:0"><select aria-label="Who you are" value=${me.member ? me.name : ""} onChange=${e => {
       setReviewer(e.target.value)
@@ -96,7 +94,7 @@ export function Identity() {
       bus.emit("changed")
     }}>
       ${!me.member && html`<option value="">Choose who you are</option>`}${me.members.map(m => html`<option value=${m.name}>${m.name}</option>`)}</select>
-      <small>${me.member ? roleName(me.role) : "Not on the team yet"}</small></div></div>`
+      <small>${me.member ? me.role : "Not on the team yet"}</small></div></div>`
 }
 
 export function Presence() {
@@ -167,7 +165,7 @@ function Compose({ onSend, placeholder, small }) {
     ${names.length > 0 && html`<div class="results" style="position:static;margin-top:2px">${names.map(m => html`<a href="#" onClick=${e => {
       e.preventDefault()
       insert(m.name)
-    }}><${Avatar} name=${m.name} size=${18}/><b>${m.name}</b><span class="hint">${roleName(m.role)}</span></a>`)}</div>`}
+    }}><${Avatar} name=${m.name} size=${18}/><b>${m.name}</b><span class="hint">${m.role}</span></a>`)}</div>`}
     <div class="row"><button class="btn sm primary" disabled=${!v.trim()} onClick=${send}>${small ? "Reply" : "Comment"}</button><span class="help">Type @ to mention someone. They get a notification.</span></div></div>`
 }
 

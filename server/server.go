@@ -1,7 +1,8 @@
 // Package server is Argus core as a library: it opens every domain over one Postgres database and serves them as one
 // HTTP handler (gRPC, gRPC-Web, Connect JSON, the REST API, the workbench and MCP), with the work that goes on
 // beside it. cmd/argus is this package with core's defaults. A platform embeds it and plugs in where search
-// documents and files live (ports/search, ports/blob) and what it sends to its telemetry (ports/telemetry). Everything else is core's.
+// documents and files live (ports/search, ports/blob) and what it sends to its telemetry (ports/telemetry).
+// Everything else is core's.
 package server
 
 import (
@@ -62,13 +63,16 @@ type Options struct {
 	// Guides are the docs folders shown at /docs, each with its menu in site.json (none: /docs leads to GitHub). The
 	// first is core's own, docs.Files.
 	Guides []Guides
-	// Token, when set, is the bearer token of whoever runs the program. Its holder may do everything, and everybody else
-	// needs a token of their own. Without it, whoever reaches the program runs it, unless ARGUS_ACCESS says members.
+	// Token, when set, is the bearer token of whoever runs the program. Its holder may do everything, and everybody
+	// else needs a token of their own. Without it, whoever reaches the program runs it, unless ARGUS_ACCESS says
+	// members.
 	Token string
 	// Wrap goes around every route, inside the request log and metrics (nothing).
 	Wrap func(http.Handler) http.Handler
 	// Operations are what agents can do over MCP with the host's own routes and services, besides core's own.
 	Operations []*ports.Catalogue
+	// Engine decides about rights instead of core's own.
+	Engine access.Engine
 	// AccessLog writes one log line per request (off).
 	AccessLog bool
 }
@@ -103,14 +107,17 @@ func Of(d *core.Domains, o Options) *Server {
 		o.Static = workbench.App()
 	}
 	d.Access.Operator = operator(o.Token)
+	if o.Engine != nil {
+		d.Access.Engine = o.Engine
+	}
 	who := &guard.Guard{Access: d.Access}
 	api := rest.New(d, rest.Options{Static: o.Static, Version: o.Version, Guard: who, Guides: guidesOf(o.Guides)})
 	d.Views = api.Tools()
 	return &Server{d: d, o: o, api: api, who: who}
 }
 
-// operator tells which requests come from whoever runs the program: those with their token where one is set, else all of
-// them, as on a laptop where nobody signs in, unless everybody needs a token of their own.
+// operator tells which requests come from whoever runs the program: those with their token where one is set, else all
+// of them, as on a laptop where nobody signs in, unless everybody needs a token of their own.
 func operator(token string) func(http.Header) bool {
 	if token != "" {
 		return func(h http.Header) bool {

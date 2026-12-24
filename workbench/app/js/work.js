@@ -1,7 +1,7 @@
 // Inbox (what is waiting for me), Discussions (what the team is talking about) and Team (who does what).
-import { html, useState, api, act, bus, useData, Loading, Status, Modal, href, go, plural, when, af, setReviewer } from "./ui.js"
+import { html, useState, api, act, bus, useData, Loading, Status, href, go, plural, when } from "./ui.js"
 const plain = s => s.replace(/@\[([^\]]+)\]/g, "@$1")
-import { useTeam, Avatar, Person, MemberSelect, roleName, loadTeam } from "./team.js"
+import { useTeam, Avatar, Person, MemberSelect } from "./team.js"
 
 const NOTE = { mention: "mentioned you", assign: "assigned", reply: "reply", comment: "comment", proposal: "proposal", vote: "vote", owner: "owner", change: "change", resolve: "resolved", role: "role" }
 
@@ -11,7 +11,7 @@ export function InboxView() {
   const read = ids => act(() => api("/ui/team/notifications/read", { method: "POST", body: { ids } }))
   return html`<div>
     <div class="page-head"><div><h1>Inbox</h1><p class="lede">What is waiting for you: things handed to you, the classes you look after, and conversations you are part of. Nothing here holds anything back. The data is live whether or not you get to it today.</p></div></div>
-    ${t.me && !t.me.member && html`<p class="panel" style="padding:10px 14px;margin-bottom:14px">${t.me.setup ? html`There is no team yet. <a class="link" href=${href("team")}>Add the people who curate this ontology</a> to assign work, mention each other and get notifications.`
+    ${t.me && !t.me.member && html`<p class="panel" style="padding:10px 14px;margin-bottom:14px">${t.me.setup ? html`There is no team yet. <a class="link" href=${href("people")}>Add the people who curate this ontology</a> to assign work, mention each other and get notifications.`
       : "Choose who you are at the bottom left to see your own inbox."}</p>`}
     <${Loading} state=${state}>${d => html`<div class="ov">
       <div>
@@ -62,27 +62,6 @@ export function DiscussionsView({ query }) {
   </div>`
 }
 
-function AddMember({ first, onClose, onToken }) {
-  const t = useTeam()
-  const [name, setName] = useState(""), [role, setRole] = useState(first ? "admin" : "curator"), [email, setEmail] = useState("")
-  const save = async () => {
-    const r = await act(() => api("/ui/team/members", { method: "POST", body: { name, role, email } }), `Added ${name}`)
-    if (r) {
-      if (first) setReviewer(r.name)
-      loadTeam()
-      onClose()
-      onToken(r)
-    }
-  }
-  return html`<${Modal} title=${first ? "Add yourself first" : "Add a person"} onClose=${onClose}>
-    ${first && html`<p>The first person on the team administers it. Add yourself, then the others.</p>`}
-    <div class="editor" style="margin:0"><label>Name<input class="field" ref=${af} value=${name} onInput=${e => setName(e.target.value)}/></label>
-      <label>Email (optional)<input class="field" value=${email} onInput=${e => setEmail(e.target.value)}/></label>
-      ${!first && html`<label>Role<select class="field" value=${role} onChange=${e => setRole(e.target.value)}>${(t.me ? t.me.roles : []).map(r => html`<option value=${r.id}>${roleName(r.id)}</option>`)}</select></label>
-        <p class="help">${((t.me ? t.me.roles : []).find(r => r.id === role) || {}).help}</p>`}</div>
-    <div class="row"><button class="btn primary" disabled=${!name.trim()} onClick=${save}>Add ${first ? "me" : "person"}</button><button class="btn quiet" onClick=${onClose}>Cancel</button></div><//>`
-}
-
 const EVENT = { edit: "Corrections", comment: "Comments", assign: "Assignments", proposal: "Proposals", vote: "Votes", owner: "Ownership", resolve: "Resolved", member: "Team" }
 
 function Activity({ query }) {
@@ -100,45 +79,19 @@ function Activity({ query }) {
 }
 
 export function TeamView({ query }) {
-  const t = useTeam()
   const tab = query.tab || "people"
   const state = useData(() => api("/ui/team/members"), [])
-  const [dialog, setDialog] = useState(false), [token, setToken_] = useState(null)
-  const admin = t.me && (t.me.can.admin || t.me.setup)
-  const patch = (m, body, done) => act(() => api(`/ui/team/members/${m.id}`, { method: "PATCH", body }), done).then(loadTeam)
   return html`<div>
-    <div class="page-head"><div><h1>Team</h1><p class="lede">Who curates this ontology, what each person may do, what they look after, and what they have been doing.</p></div>
-      <span class="grow"></span>${admin && tab === "people" && html`<button class="btn" onClick=${() => setDialog(true)}>Add person</button>`}</div>
-    <div class="toolbar"><div class="seg"><button aria-pressed=${tab === "people"} onClick=${() => go("team")}>People and roles</button>
+    <div class="page-head"><div><h1>Team</h1><p class="lede">Who works on this namespace, what they look after, and what they have been doing.</p></div>
+      <span class="grow"></span><a class="btn" href=${href("people")}>People and access</a></div>
+    <div class="toolbar"><div class="seg"><button aria-pressed=${tab === "people"} onClick=${() => go("team")}>Team</button>
       <button aria-pressed=${tab === "activity"} onClick=${() => go("team", null, { tab: "activity" })}>Activity</button></div></div>
-    ${tab === "activity" ? html`<${Activity} query=${query}/>` : html`<${Loading} state=${state}>${list => html`<div>
-      ${!list.length && html`<div class="panel empty" style="margin-bottom:14px"><b>No team yet</b>Until you add people, anyone who can reach this workbench can change anything, under whatever name they type. Add yourself to start.</div>`}
-      ${list.length > 0 && html`<div class="panel"><table class="list"><thead><tr><th>Person</th><th>Role</th><th>Owns</th><th class="r">Assigned</th><th class="r">Changes, 7 days</th><th class="r">Comments, 7 days</th><th>Last here</th>${admin && html`<th></th>`}</tr></thead><tbody>
-        ${list.map(m => html`<tr class=${m.active ? "" : "gone"}><td><span class="person"><${Avatar} name=${m.name} size=${24}/><b>${m.name}</b>${m.online && html`<i class="online" title="Here now"></i>`}</span>${m.email && html`<div class="faint small" style="margin-left:30px">${m.email}</div>`}</td>
-          <td>${admin ? html`<select class="field" style="padding:2px 22px 2px 7px" value=${m.role} aria-label="Role of ${m.name}" onChange=${e => patch(m, { role: e.target.value }, `${m.name} is now a ${e.target.value}`)}>
-              ${t.me.roles.map(r => html`<option value=${r.id}>${roleName(r.id)}</option>`)}</select>` : roleName(m.role)}</td>
+    ${tab === "activity" ? html`<${Activity} query=${query}/>` : html`<${Loading} state=${state}>${list => list.length ? html`<div class="panel"><table class="list"><thead><tr><th>Name</th><th>Role here</th><th>Owns</th><th class="r">Assigned</th><th class="r">Changes, 7 days</th><th class="r">Comments, 7 days</th><th>Last here</th></tr></thead><tbody>
+        ${list.map(m => html`<tr key=${m.id}><td><span class="person"><${Avatar} name=${m.name} size=${24}/><b>${m.name}</b>${m.kind === "agent" && html`<span class="tag">agent</span>`}${m.online && html`<i class="online" title="Here now"></i>`}</span></td>
+          <td>${m.role}</td>
           <td><span class="row" style="gap:4px">${m.owns.map(c => html`<a class="tag class" href=${href("ontology", c.id)}>${c.label}</a>`)}${!m.owns.length && html`<span class="faint">nothing</span>`}</span></td>
           <td class="r num">${m.assigned}</td><td class="r num"><a href=${href("team", null, { tab: "activity", member: m.name })}>${m.changes_7d}</a></td><td class="r num">${m.comments_7d}</td>
-          <td class="dim small">${m.online ? "now" : m.last_seen ? when(m.last_seen) : "never"}</td>
-          ${admin && html`<td style="white-space:nowrap"><button class="btn sm quiet" onClick=${() => act(() => api(`/ui/team/members/${m.id}/token`, { method: "POST" })).then(r => r && setToken_(r))}>New token</button>
-            <button class="btn sm quiet" onClick=${() => patch(m, { active: !m.active }, m.active ? `${m.name} can no longer sign in` : `${m.name} is back on the team`)}>${m.active ? "Deactivate" : "Reactivate"}</button></td>`}</tr>`)}</tbody></table></div>`}
-      <h2 style="margin:26px 0 8px">What each role may do</h2>
-      <div class="panel" style="max-width:860px"><table class="list"><thead><tr><th>You can</th>${["Viewer", "Curator", "Steward", "Admin"].map(r => html`<th style="text-align:center">${r}</th>`)}</tr></thead><tbody>
-        ${[["Browse, search, export, read sources", 0], ["Comment, mention people, save views", 0], ["Propose a schema change and vote on proposals", 0], ["Review, correct, add and merge entities and facts", 1], ["Assign work to people", 1],
-           ["Edit classes and properties directly", 2], ["Apply or decline proposals, confirm agent schema changes", 2], ["Undo an ontology version, run the agents, prune learned rules", 2], ["Set who owns a class", 2], ["Add people, change roles, issue access tokens", 3]]
-          .map(([what, min]) => html`<tr><td>${what}</td>${[0, 1, 2, 3].map(i => html`<td style="text-align:center">${i >= min ? html`<span class="yes" aria-label="yes">●</span>` : html`<span class="faint" aria-label="no">–</span>`}</td>`)}</tr>`)}</tbody></table></div>
-      <p class="help" style="margin-top:10px;max-width:86ch">${t.me && t.me.mode === "members" ? "This deployment requires a personal access token for every request. Roles are enforced by the service, and every change is recorded under the name the token belongs to."
-        : "This deployment is in open mode: people choose who they are, and roles stop honest mistakes rather than a determined colleague. Set ARGUS_ACCESS=members to require a personal access token for every request."}</p></div>`}<//>`}
-    ${dialog && html`<${AddMember} first=${!(state.data || []).length} onClose=${() => {
-      setDialog(false)
-      state.reload()
-    }} onToken=${setToken_}/>`}
-    ${token && html`<${Modal} title=${`Access token for ${token.name}`} onClose=${() => setToken_(null)}>
-      <p>Give this to ${token.name}. It is shown once and replaces any earlier token.</p><p><code class="token">${token.token}</code></p>
-      <p class="help">It is only needed when this deployment runs with ARGUS_ACCESS=members, and for scripts that should act under this person's name (send it as a Bearer token).</p>
-      <div class="row"><button class="btn primary" onClick=${() => {
-        navigator.clipboard && navigator.clipboard.writeText(token.token).catch(() => {})
-        setToken_(null)
-      }}>Copy and close</button></div><//>`}
+          <td class="dim small">${m.online ? "now" : m.last_seen ? when(m.last_seen) : "never"}</td></tr>`)}</tbody></table></div>`
+      : html`<div class="panel empty"><b>No team yet</b>Until you add people, anyone who can reach this workbench can change anything, under whatever name they type. Add them under <a class="link" href=${href("people")}>People and access</a>.</div>`}<//>`}
   </div>`
 }

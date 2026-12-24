@@ -10,6 +10,7 @@ import { ReviewView } from "./review.js"
 import { HistoryView } from "./history.js"
 import { GuidanceView } from "./guidance.js"
 import { InboxView, DiscussionsView, TeamView } from "./work.js"
+import { PeopleView } from "./people.js"
 import { ProposalsView } from "./proposals.js"
 import { QualityView, GlossaryView } from "./quality.js"
 import { LearningView } from "./learn.js"
@@ -29,7 +30,7 @@ import { NamespacePicker } from "./namespace.js"
 import { Tour, SamplesDialog } from "./samples.js"
 
 const NAV = [["overview", "Overview"], ["ask", "Ask"], ["ontology", "Ontology"], ["standards", "Standards"], ["reasoner", "Reasoner"], ["glossary", "Glossary"], ["entities", "Entities"], ["graph", "Graph"], ["timeline", "Timeline"], ["facts", "Facts"], ["sources", "Sources"], null,
-  ["inbox", "Inbox"], ["review", "Review"], ["proposals", "Proposals"], ["discussions", "Discussions"], ["automations", "Automations"], null, ["quality", "Quality"], ["tests", "Answer tests"], ["learning", "Learning"], ["time", "Time"], ["history", "History"], ["team", "Team"], ["guidance", "Guidance"]]
+  ["inbox", "Inbox"], ["review", "Review"], ["proposals", "Proposals"], ["discussions", "Discussions"], ["automations", "Automations"], null, ["quality", "Quality"], ["tests", "Answer tests"], ["learning", "Learning"], ["time", "Time"], ["history", "History"], ["team", "Team"], ["people", "People and access"], ["guidance", "Guidance"]]
 const SECTION = { classes: ["Classes", x => href("ontology", x.id)], properties: ["Properties", x => href("ontology", x.id)], entities: ["Entities", x => href("entities", x.id)], documents: ["Sources", null], facts: ["Facts", null] }
 NAV.splice(NAV.findIndex(n => n && n[0] === "inbox") + 1, 0, ["alerts", "Alerts"])   // change alerts sit next to the inbox
 
@@ -138,7 +139,7 @@ function App() {
   const titles = Object.fromEntries(NAV.filter(Boolean))
   useEffect(() => { document.title = `${titles[route.view] || "Overview"} · Ontology workbench` }, [route.view])
   let view
-  if (needToken) view = html`<div class="panel empty"><b>This service needs an access token</b>Paste the API token your administrator set for this deployment. It is kept for this browser tab only.
+  if (needToken) view = html`<div class="panel empty"><b>This service needs an access token</b>Paste the one you were given, or the API token of this deployment. It is kept for this browser tab only.
     <form class="row" style="margin-top:10px" onSubmit=${e => {
       e.preventDefault()
       setToken(e.target.elements.t.value)
@@ -161,6 +162,7 @@ function App() {
   else if (route.view === "alerts") view = html`<${AlertsView} id=${route.id} query=${route.query}/>`
   else if (route.view === "discussions") view = html`<${DiscussionsView} query=${route.query}/>`
   else if (route.view === "team") view = html`<${TeamView} query=${route.query}/>`
+  else if (route.view === "people") view = html`<${PeopleView}/>`
   else if (route.view === "proposals") view = html`<${ProposalsView} id=${route.id} query=${route.query} graph=${g} key=${route.id === "new" ? "new" : "list"}/>`
   else if (route.view === "quality") view = html`<${QualityView}/>`
   else if (route.view === "tests") view = html`<${TestsView} id=${route.id} query=${route.query}/>`

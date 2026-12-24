@@ -55,7 +55,8 @@ func (g *API) meOf(c *call, r *review.Review) (*whoami, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &whoami{Name: c.actor(), Mode: "open", Setup: len(team) == 0, Members: []memberName{}, Rights: list(may),
+	out := &whoami{Name: c.actor(), Mode: "open", Tenant: c.who.Tenant,
+		Space: scope.Of(c.ctx).Namespace, Setup: len(team) == 0, Members: []memberName{}, Rights: list(may),
 		Can: rights{Curate: slices.Contains(may, access.ReviewDecide),
 			Steward: slices.Contains(may, access.OntologyEdit), Admin: slices.Contains(may, access.MembersManage)}}
 	if c.who.Signed {
@@ -80,6 +81,8 @@ type whoami struct {
 	Member  bool         `json:"member"`
 	Role    string       `json:"role"`
 	Mode    string       `json:"mode"`
+	Tenant  string       `json:"tenant"`
+	Space   string       `json:"namespace"`
 	Setup   bool         `json:"setup"`
 	Can     rights       `json:"can"`
 	Rights  []string     `json:"rights"`

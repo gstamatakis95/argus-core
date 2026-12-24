@@ -59,7 +59,7 @@ async function main() {
 
   const before = await get("/ui/summary")
   const people = await get("/ui/team/members")
-  const me = (people.find(m => m.role === "steward") || people[0] || {}).name
+  const me = (people.find(m => m.role === "Steward") || people[0] || {}).name
   if (me) await page.addInitScript(n => localStorage.setItem("argus.reviewer", n), me)
   await page.goto(`${base}/#/sources`)
   await page.waitForSelector("table.list tbody tr")

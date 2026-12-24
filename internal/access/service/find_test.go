@@ -57,7 +57,8 @@ func TestFindTheOperator(t *testing.T) {
 			all, member bool
 		}{"": {"", true, false}, "Somebody%20New": {"Somebody New", true, false}, "ann": {"Ann", false, true}} {
 			f := must(h.svc.Find(ctx, http.Header{ActorHeader: {actor}}))
-			if f.Name != want.name || f.All != want.all || f.Member != want.member || f.Signed || f.Tenant != "default" {
+			if f.Name != want.name || f.All != want.all || f.Member != want.member || f.Signed ||
+				f.Tenant != "default" {
 				t.Errorf("%q is found as %+v", actor, f)
 			}
 		}

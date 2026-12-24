@@ -32,8 +32,8 @@ const operatorName = "Owner"
 const freshFor = time.Minute
 
 // caller is who makes a call. Tenant is the one workspace their token opens, empty for all of theirs. Login is how they
-// signed in, if they did with an identity provider. An operator can act for the person whose name is in acts, and declared
-// marks a member whom an operator acts for.
+// signed in, if they did with an identity provider. An operator can act for the person whose name is in acts, and
+// declared marks a member whom an operator acts for.
 type caller struct {
 	store.User
 	Tenant   string

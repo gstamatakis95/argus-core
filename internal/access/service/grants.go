@@ -84,14 +84,25 @@ func (s *Service) grant(ctx context.Context, tx store.Tx, c caller, tenant, kind
 		return g, err
 	}
 	_, rn, _ := roleActions(ctx, tx, tenant, role)
-	who := subject
-	if kind == access.SubjectUser {
-		who = nameOf(ctx, tx, subject)
-	}
 	err = tx.Audit(ctx, tenant, store.AuditEvent{ActorID: c.ID, Action: "grant.created",
-		TargetKind: kind, TargetID: subject, Summary: "gave " + who + " " + rn + " on " + ns,
+		TargetKind: kind, TargetID: subject,
+		Summary: "gave " + subjectName(ctx, tx, tenant, kind, subject) + " " + rn + " on " + ns,
 		Details: details(map[string]any{"namespace": ns, "role": role, "grant": g.ID})})
 	return g, err
+}
+
+// subjectName is how the audit log calls the person, the agent or the team of a grant.
+func subjectName(ctx context.Context, tx store.Tx, tenant, kind, subject string) string {
+	if kind == access.SubjectUser {
+		return nameOf(ctx, tx, subject)
+	}
+	ts, _ := tx.Teams(ctx, tenant)
+	for _, t := range ts {
+		if t.ID == subject {
+			return "the team " + t.Name
+		}
+	}
+	return subject
 }
 
 // subjectExists checks that a grant's user is a member or its team exists, and that the namespace exists.
@@ -124,11 +135,18 @@ func (s *Service) Revoke(ctx context.Context, req *connect.Request[accessv1.Revo
 	}
 	tenant, id := req.Msg.GetTenant(), req.Msg.GetId()
 	err = s.inTenant(ctx, c, tenant, access.MembersManage, func(tx store.Tx) error {
+		gs, err := tx.Grants(ctx, tenant)
+		if err != nil {
+			return err
+		}
 		if err := tx.DeleteNamespaceGrant(ctx, tenant, id); err != nil {
 			return err
 		}
-		return tx.Audit(ctx, tenant, store.AuditEvent{ActorID: c.ID, Action: "grant.revoked",
-			TargetKind: "grant", TargetID: id, Summary: "revoked a namespace grant"})
+		g := gs[slices.IndexFunc(gs, func(g store.Grant) bool { return g.ID == id })]
+		_, role, _ := roleActions(ctx, tx, tenant, g.Role)
+		return tx.Audit(ctx, tenant, store.AuditEvent{ActorID: c.ID, Action: "grant.revoked", TargetKind: "grant",
+			TargetID: id, Summary: "took " + role + " on " + g.Namespace + " from " +
+				subjectName(ctx, tx, tenant, g.SubjectKind, g.SubjectID)})
 	})
 	return connect.NewResponse(&accessv1.RevokeResponse{}), err
 }

@@ -235,7 +235,8 @@ func send(t *testing.T, url, body string, headers map[string]string) (int, strin
 func TestACallStaysWhereItsCallerWasChecked(t *testing.T) {
 	ts := httptest.NewServer(open(t, dbtest.Database(t), server.Options{Token: "secret"}).Handler())
 	defer ts.Close()
-	tokens := crew(t, ts.URL, "secret", "default", newcomer{"Ada", "member", "admin"}, newcomer{"Vic", "member", "editor"})
+	tokens := crew(t, ts.URL, "secret", "default", newcomer{"Ada", "member", "admin"},
+		newcomer{"Vic", "member", "editor"})
 	const prefs, sets = "/argus.alerts.v1.AlertsService/PutPrefs", "/argus.registry.v1.RegistryService/ListChangeSets"
 	const run = "/argus.answertests.v1.AnswerTestsService/StartRun"
 	ada, here := `"memberId": "Ada", "soonDays": 30`, `"scope": {"tenant": "default", "namespace": "default"}`
@@ -269,7 +270,8 @@ func TestACallStaysWhereItsCallerWasChecked(t *testing.T) {
 		t.Errorf("Ada's preferences were changed: %s", b)
 	}
 	for path, body := range map[string]string{sets: `{"scope": {"namespace": "other"}}`,
-		"/argus.namespaces.v1.NamespacesService/Clone": `{"scope": {"namespace": "other"}, "targets": [{"name": "copy"}]}`,
+		"/argus.namespaces.v1.NamespacesService/Clone": `{"scope": {"namespace": "other"},
+			"targets": [{"name": "copy"}]}`,
 	} {
 		code, b := post(t, ts.URL+path, "secret", "", body)
 		if code != 200 && !strings.Contains(b, "other has nothing in it to clone") {

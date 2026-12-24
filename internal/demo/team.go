@@ -19,7 +19,8 @@ import (
 )
 
 // members are the demo team.
-var members = []service.Invented{{Name: "George", Role: "admin"}, {Name: "Maria Keller", Role: "steward"}, {Name: "Tomás Ortiz", Role: "curator"},
+var members = []service.Invented{{Name: "George", Role: "admin"},
+	{Name: "Maria Keller", Role: "steward"}, {Name: "Tomás Ortiz", Role: "curator"},
 	{Name: "Priya Nair", Role: "curator"}, {Name: "Lena Fischer", Role: "viewer"}}
 
 // team adds the demo team with owners, assignments and discussions (team.seed_demo).

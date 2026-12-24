@@ -15,10 +15,14 @@ A workspace is one organization's part of Argus. It has people, agents, teams an
 
 On a laptop you need none of this. Whoever runs `argus serve` owns the workspace `default`, and nobody signs in.
 
+You manage all of it in the workbench under **People and access**, or with [calls](#everything-is-a-call). There you add people and agents, put them in teams, give them roles and read who changed what.
+
 ## Roles
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/access-roles-phone.svg">
-<img src="diagrams/access-roles.svg" alt="Viewer, reviewer, editor, admin and owner. Each can do what the one before can, and more"></picture>
+<img src="diagrams/access-roles.svg" alt="Member, viewer, reviewer, editor, admin and owner. Each can do what the one before can, and more"></picture>
+
+A member can open the workspace and nothing in it. Pick it for somebody who should see one namespace only, and give them a role there.
 
 Make your own role when none of these fits. It is a list of rights, such as `review.decide` or `sources.upload`. `ListRoles` names them all.
 
@@ -28,6 +32,10 @@ You can only give away rights that you have yourself. A workspace always keeps a
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/access-check-phone.svg">
 <img src="diagrams/access-check.svg" alt="A call says who it is from. Their roles and those of their teams decide. No role with the right means that the call is refused"></picture>
+
+Every way in asks the same question: the workbench, REST, the contracts and the agent tools at `/mcp`. A request that stays open is asked about again every 30 seconds, so somebody who loses a right is out within that time.
+
+A request works in the workspace of its token. It may name one in the `Argus-Tenant` header, and a token for another workspace is refused.
 
 Roles add up. Nothing takes a right away again, so somebody who may read everywhere and edit in one namespace does exactly that. `Effective` lists what somebody may do and which role gives it to them.
 
@@ -62,6 +70,16 @@ api WhoAmI '{"tenant": "default"}' -H 'Authorization: Bearer argus_...'
 | Manage workspaces | `CreateWorkspace`, `RenameWorkspace`, `PauseWorkspace`, `ResumeWorkspace`, `DeleteWorkspace` |
 
 The full contract is [access.proto](../proto/argus/access/v1/access.proto).
+
+## Who has to say who they are
+
+| How Argus runs | Without a token | With a personal token | With the `ARGUS_API_TOKEN` |
+| --- | --- | --- | --- |
+| As it comes | You own everything. Choose a name, and you act with the rights of that person | You are its owner | |
+| `ARGUS_API_TOKEN` is set | Refused | You are its owner | You own everything, or act for the member you name |
+| `ARGUS_ACCESS=members` | Refused | You are its owner | The same, when it is set |
+
+A program names the member it acts for in the `X-Argus-Actor` header.
 
 ## Tokens
 

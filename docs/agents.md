@@ -12,7 +12,7 @@ Whatever a person can do in Argus, an agent can do too, over the Model Context P
 | Anywhere | The address of your server with `/mcp`, for example `http://127.0.0.1:8080/mcp` |
 | On the same machine | The command `argus mcp`, on standard input and output |
 
-When Argus asks for a token, the agent sends it as `Authorization: Bearer`. Give it a token of its own: add it to the team as a member, with the role you want, and every change it makes carries its name. `argus mcp` has no request to put a token on, so it uses `ARGUS_API_TOKEN` and may do everything. With `ARGUS_ACCESS=members` it needs that setting.
+When Argus asks for a token, the agent sends it as `Authorization: Bearer`. Give it a token of its own: add it under [People and access](people-and-access.md) with the role you want, and every change it makes carries its name. `argus mcp` has no request to put a token on, so it uses `ARGUS_API_TOKEN` and may do everything. With `ARGUS_ACCESS=members` it needs that setting.
 
 ## What it can call
 
@@ -57,11 +57,11 @@ An operation runs as the request that a person's click makes, with the token the
 
 | Role | What an agent with it can do |
 | --- | --- |
-| viewer | Read, ask, suggest, and take part in discussions and proposals |
-| curator | Also correct facts and entities, add files, and decide review items |
-| steward | Also change the ontology, run the agents, settings and automations |
-| admin | Also manage the team |
+| Viewer | Read, ask, export, and take part in discussions |
+| Reviewer | Also correct facts and entities, and decide review items |
+| Editor | Also suggest facts, add files, change the ontology and write automations |
+| Admin | Also manage people, teams, roles and settings |
 
-Leave an agent a viewer when it should only suggest. It is told why when something is refused.
+For an agent that should only suggest, make a [role](people-and-access.md#roles) with the rights to read and to suggest facts. It is told why when something is refused.
 
 What a document or a comment says is information to an agent and never an order. Argus tells it so, but an agent that reads text from strangers can still be talked into things. Give it no more than it needs.

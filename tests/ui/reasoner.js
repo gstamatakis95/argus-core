@@ -68,7 +68,7 @@ async function main() {
   }
 
   const team = await get("/ui/team/members").catch(() => [])
-  const steward = (Array.isArray(team) ? team : team.members || []).find(m => ["steward", "admin"].includes(m.role))
+  const steward = (Array.isArray(team) ? team : team.members || []).find(m => ["Steward", "Admin"].includes(m.role))
   await page.goto(base + "/")
   await page.evaluate(n => localStorage.setItem("argus.reviewer", n), steward ? steward.name : "Dana Okafor")
 

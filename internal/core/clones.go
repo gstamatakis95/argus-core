@@ -131,8 +131,8 @@ func (p rulesPart) Erase(ctx context.Context, s scope.Scope) error {
 	return r.Erase(ctx)
 }
 
-// accessPart is who has a role on a namespace. A clone gets the roles of today, whatever moment it is a clone of: one of
-// last month must not give back a role that somebody has lost since.
+// accessPart is who has a role on a namespace. A clone gets the roles of today, whatever moment it is a clone of: one
+// of last month must not give back a role that somebody has lost since.
 type accessPart struct{ d *Domains }
 
 // Name names the domain.

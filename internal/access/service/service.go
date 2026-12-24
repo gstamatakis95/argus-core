@@ -129,10 +129,10 @@ func (s *Service) decide(ctx context.Context, r rights, ns, action string) (acce
 	}
 	q := r.question
 	q.Namespace, q.Action = ns, action
-	d, err := s.Engine.Decide(ctx, q)
+	d, err := s.ask(ctx, q)
 	if err == nil && !d.Allowed && action == access.FactsSuggest {
 		q.Action = access.OntologyEdit
-		return s.Engine.Decide(ctx, q)
+		return s.ask(ctx, q)
 	}
 	return d, err
 }

@@ -66,8 +66,8 @@ func All(own []Tool, sets []Set) []Tool {
 	return sorted(out)
 }
 
-// Allow asks whether the caller of ctx may run one of some tools. A tool that names no right is refused to everybody, and
-// one that does not exist is left to whoever runs it.
+// Allow asks whether the caller of ctx may run one of some tools. A tool that names no right is refused to everybody,
+// and one that does not exist is left to whoever runs it.
 func Allow(ctx context.Context, tools []Tool, name string) error {
 	i := slices.IndexFunc(tools, func(t Tool) bool { return t.Name == name })
 	if i < 0 {

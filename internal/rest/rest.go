@@ -42,8 +42,8 @@ type API struct {
 	Options
 	d   *core.Domains
 	mux *http.ServeMux
-	// served are the patterns of the routes, each with the right it needs. Tests check that agents reach all of them, and
-	// that nobody does without the right.
+	// served are the patterns of the routes, each with the right it needs. Tests check that agents reach all of them,
+	// and that nobody does without the right.
 	served map[string]string
 }
 

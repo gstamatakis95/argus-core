@@ -101,8 +101,8 @@ select.field { padding-right: 24px; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .stack { display: grid; gap: 10px; }
 .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
-.seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: var(--sheet); }
-.seg button { border: 0; background: none; padding: 5px 10px; cursor: pointer; border-left: 1px solid var(--line); display: inline-flex; gap: 6px; align-items: center; }
+.seg { display: inline-flex; max-width: 100%; border: 1px solid var(--line); border-radius: var(--r); overflow: auto hidden; scrollbar-width: none; background: var(--sheet); }
+.seg button { white-space: nowrap; border: 0; background: none; padding: 5px 10px; cursor: pointer; border-left: 1px solid var(--line); display: inline-flex; gap: 6px; align-items: center; }
 .seg button:first-child { border-left: 0; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .seg button .n { font-variant-numeric: tabular-nums; opacity: .75; font-size: 12.5px; }

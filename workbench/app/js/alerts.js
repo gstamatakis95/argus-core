@@ -339,7 +339,7 @@ export function AlertsView({ id, query }) {
       ${c && c.unread > 0 && html`<button class="btn" onClick=${() => act(() => api(`${BASE}/read`, { method: "POST", body: {} }))}>Mark all read</button>`}
       ${c && c.open.all > 0 && stateQ === "open" && html`<button class="btn" onClick=${() => confirm(`Mark ${plural(items.length, "alert")} as done?`) && act(() => api(`${BASE}/done`, { method: "POST", body: { ids: items.map(a => a.id) } }), "All done")}>Mark these done</button>`}
       <button class="btn" disabled=${busy} onClick=${check}>${busy ? "Checking" : "Check now"}</button></div>
-    ${d && !d.member && html`<p class="panel" style="padding:10px 14px;margin-bottom:14px">${t.me && t.me.setup ? html`Alerts are sent to people on the team. <a class="link" href=${href("team")}>Add the people who curate this ontology</a> first.`
+    ${d && !d.member && html`<p class="panel" style="padding:10px 14px;margin-bottom:14px">${t.me && t.me.setup ? html`Alerts are sent to people on the team. <a class="link" href=${href("people")}>Add the people who curate this ontology</a> first.`
       : "Choose who you are at the bottom left. Alerts are sent to a person on the team."}</p>`}
     <div class="ov alerts-grid">
       <div>

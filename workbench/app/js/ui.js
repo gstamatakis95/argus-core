@@ -13,6 +13,7 @@ const token = () => sessionStorage.getItem("argus.token") || ""
 export const setToken = v => {
   sessionStorage.removeItem("argus.identity")
   sessionStorage.setItem("argus.token", v)
+  localStorage.removeItem("argus.tenant")
 }
 // Who the service takes this tab for: "token" when the token says who signed in, "name" when the reader says it.
 // Until the service has told, a tab with a token sends no name, so it never sends the one of who sat here before.
@@ -28,9 +29,12 @@ export const learnIdentity = me => {
 // What the server clock said when this tab last loaded data. Sent with every write so the service can refuse
 // to save over something another person changed in the meantime.
 let seenAt = ""
+// The workspace this browser chose under People and access, empty for the one the service takes by itself.
+export const setTenant = v => localStorage.setItem("argus.tenant", v)
 export const baseHeaders = () => {
   const h = identity() === "name" ? { "x-argus-actor": encodeURIComponent(reviewer()) } : {}
   if (token()) h.authorization = "Bearer " + token()
+  if (localStorage.getItem("argus.tenant")) h["x-argus-tenant"] = localStorage.getItem("argus.tenant")
   return h
 }
 
@@ -50,7 +54,7 @@ export const timeView = {
     bus.emit("changed")
   },
 }
-const PRESENT_ONLY = /^\/(ui\/team|ui\/uploads|ui\/namespaces|ui\/automations|temporal\/(diff|axes|check|history|plane|film)|app\/)/
+const PRESENT_ONLY = /^\/(argus\.access[^/]*|ui\/team|ui\/uploads|ui\/namespaces|ui\/automations|temporal\/(diff|axes|check|history|plane|film)|app\/)/
 
 export async function api(path, { method = "GET", body, params, force } = {}) {
   let url = path
@@ -87,7 +91,7 @@ export async function api(path, { method = "GET", body, params, force } = {}) {
           bus.emit("changed")
           reject(new Error(""))
         } }))
-    const d = data && data.detail
+    const d = data && (data.detail || data.message)
     throw new Error(typeof d === "string" ? d : Array.isArray(d) ? d.map(x => x.msg).join(", ") : `Request failed (${res.status})`)
   }
   return data

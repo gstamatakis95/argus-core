@@ -204,8 +204,8 @@ func Arriving(next http.Handler) http.Handler {
 	})
 }
 
-// Checked keeps who the guard found the caller to be. It goes right in front of the tools. Whoever only says who they are
-// may say so for each operation afresh.
+// Checked keeps who the guard found the caller to be. It goes right in front of the tools. Whoever only says who they
+// are may say so for each operation afresh.
 func Checked(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c := callerOf(r.Context())

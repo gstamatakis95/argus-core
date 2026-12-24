@@ -35,7 +35,7 @@ async function main() {
   const ready = n => page.waitForFunction(k => document.querySelectorAll('[data-testid="clone-status"][data-state="ready"]').length === k, n, { timeout: 90000 })
 
   const people = await get("/ui/team/members")
-  const me = (people.find(m => m.role === "steward") || people[0] || {}).name
+  const me = (people.find(m => m.role === "Steward") || people[0] || {}).name
   if (me) await page.addInitScript(n => localStorage.setItem("argus.reviewer", n), me)
   const before = await get("/ui/summary")
   await page.goto(`${base}/#/overview`)

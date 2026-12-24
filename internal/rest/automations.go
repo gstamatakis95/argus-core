@@ -22,7 +22,9 @@ func (g *API) automationRoutes() {
 		all, err := r.List(c.ctx)
 		return map[string]any{"items": all}, err
 	}))
-	g.handle("GET "+at+"/catalog", access.OntologyRead, g.withRules(func(c *call, r *rules.Rules) (any, error) { return r.Catalog(c.ctx) }))
+	g.handle("GET "+at+"/catalog", access.OntologyRead, g.withRules(func(c *call, r *rules.Rules) (any, error) {
+		return r.Catalog(c.ctx)
+	}))
 	g.handle("GET "+at+"/why", access.OntologyRead, g.withRules(func(c *call, r *rules.Rules) (any, error) {
 		out, err := r.Why(c.ctx, c.q("entity", ""))
 		return map[string]any{"items": out}, err
@@ -37,7 +39,8 @@ func (g *API) automationRoutes() {
 	g.handle("DELETE "+at+"/rules/{id}", access.RulesManage, g.withRules(func(c *call, r *rules.Rules) (any, error) {
 		return map[string]any{"removed": c.path("id")}, r.Delete(c.ctx, c.actor(), c.path("id"))
 	}))
-	g.handle("GET "+at+"/rules/{id}/history", access.OntologyRead, g.withRules(func(c *call, r *rules.Rules) (any, error) {
+	g.handle("GET "+at+"/rules/{id}/history", access.OntologyRead, g.withRules(func(c *call, r *rules.Rules) (any,
+		error) {
 		vs, es, err := r.History(c.ctx, c.path("id"))
 		return map[string]any{"versions": vs, "entries": es}, err
 	}))
@@ -56,7 +59,8 @@ func (g *API) automationRoutes() {
 	}))
 	g.handle("POST "+at+"/connections/tools", access.SettingsManage, g.withRules(offerTools))
 	g.handle("PUT "+at+"/connections/{name}", access.SettingsManage, g.withRules(putConnection))
-	g.handle("DELETE "+at+"/connections/{name}", access.SettingsManage, g.withRules(func(c *call, r *rules.Rules) (any, error) {
+	g.handle("DELETE "+at+"/connections/{name}", access.SettingsManage, g.withRules(func(c *call, r *rules.Rules) (any,
+		error) {
 		return map[string]any{"removed": c.path("name")}, r.Disconnect(c.ctx, c.actor(), c.path("name"))
 	}))
 }
