@@ -21,11 +21,14 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/index"
+	domain "github.com/gstamatakis95/argus-core/internal/search"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 	"github.com/gstamatakis95/argus-core/ports/scope"
 	"github.com/gstamatakis95/argus-core/ports/search"
+	"github.com/gstamatakis95/argus-core/ports/search/opensearch"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 	"github.com/gstamatakis95/argus-core/server"
 )
@@ -165,7 +168,7 @@ func TestDatabasesShareOneOpenSearch(t *testing.T) {
 		t.Skip("ARGUS_TEST_OS_URL is not set")
 	}
 	o := server.Options{Config: server.Config{SearchURL: engine}}
-	first := dbtest.Database(t)
+	first, second := dbtest.Database(t), dbtest.Database(t)
 	finds := func(url string) int {
 		t.Helper()
 		ts := httptest.NewServer(open(t, url, o).Handler())
@@ -184,8 +187,31 @@ func TestDatabasesShareOneOpenSearch(t *testing.T) {
 	if finds(first) == 0 {
 		t.Error("a second process on the database finds nothing")
 	}
-	if n := finds(dbtest.Database(t)); n != 0 {
+	if n := finds(second); n != 0 {
 		t.Errorf("another database finds %d documents that are not its own", n)
+	}
+	dropIndexes(t, engine, first)
+	dropIndexes(t, engine, second)
+}
+
+// dropIndexes deletes the indexes of a database.
+func dropIndexes(t *testing.T, engine, url string) {
+	t.Helper()
+	d, err := db.Open(t.Context(), url, domain.DBSchema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	name, err := domain.NameOf(t.Context(), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, err := opensearch.Open(engine, opensearch.Options{Prefix: name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := x.Drop(t.Context()); err != nil {
+		t.Error(err)
 	}
 }
 
