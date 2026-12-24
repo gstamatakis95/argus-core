@@ -56,6 +56,7 @@ var book = draw.Book{
 	"layers":             {Wide: layers, Phone: layersPhone},
 	"new-document":       {Wide: newDocument, Phone: newDocumentPhone},
 	"bench-loop":         {Wide: benchLoop, Phone: benchLoopPhone},
+	"bench-locomo":       {Wide: benchLoCoMo, Phone: benchLoCoMoPhone},
 	"bench-side-by-side": {Wide: benchSideBySide, Phone: benchSideBySidePhone},
 	"clone-moments":      {Wide: cloneMoments, Phone: cloneMomentsPhone},
 	"clone-steps":        {Wide: cloneSteps, Phone: cloneStepsPhone},

@@ -1,0 +1,117 @@
+// Package locomo asks how well argus answers questions about long conversations when it does all the work itself. The
+// chats of LoCoMo go in one by one in the order of their dates, argus builds its ontology and facts from them, and then
+// it is asked every question once, with the settings that anybody gets. The next door suite "locomo" of the package
+// public only searches.
+package locomo
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
+	"github.com/gstamatakis95/argus-core/benchmarks/public"
+	"github.com/gstamatakis95/argus-core/internal/kit/config"
+	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
+)
+
+// M is a JSON object.
+type M = map[string]any
+
+// Options are the choices of one run.
+type Options struct {
+	Config config.Config  // the settings that argus runs with
+	Model  port.Generator // every model call goes through it
+	N      int            // how many conversations, all when negative
+	After  int            // ask as argus knew it after so many sessions, 0 for all it knows
+	Dir    string         // where the report goes, which quotes the data and so is never committed
+	Log    func(string)
+}
+
+// After reads the setting of a run: nothing, or after_N to ask as argus knew it after N sessions.
+func After(setting string) (int, error) {
+	if setting == "" {
+		return 0, nil
+	}
+	s, ok := strings.CutPrefix(setting, "after_")
+	n, err := strconv.Atoi(s)
+	if !ok || err != nil || n < 1 {
+		return 0, fmt.Errorf("the setting %q is not after_N, such as after_10 for what argus knew then",
+			setting)
+	}
+	return n, nil
+}
+
+// Run loads conversations, asks their questions and writes the report. What it returns holds numbers only.
+func Run(ctx context.Context, o Options) (M, error) {
+	if o.Model == nil {
+		return nil, errors.New("this suite needs a model: make bench-model S=locomo-answers")
+	}
+	talks, err := public.LoadLoCoMo(ctx, o.N)
+	if err != nil {
+		return nil, err
+	}
+	cs := make([]*conversation, len(talks))
+	for i, t := range talks {
+		if cs[i], err = conversationOf(t); err != nil {
+			return nil, err
+		}
+	}
+	return score(ctx, o, cs)
+}
+
+// score runs conversations at the same time, each in an argus of its own, and writes the report.
+func score(ctx context.Context, o Options, cs []*conversation) (M, error) {
+	parts, runs := make([]*part, len(cs)), make([]func() error, len(cs))
+	for i, c := range cs {
+		runs[i] = func() (err error) {
+			if parts[i], err = o.one(ctx, c); err != nil {
+				return fmt.Errorf("%s: %w", c.id, err)
+			}
+			return nil
+		}
+	}
+	if err := pipeline.Parallel(runs...); err != nil {
+		return nil, err
+	}
+	r := &report{after: o.After, parts: parts}
+	if err := r.write(o.Dir); err != nil {
+		return nil, err
+	}
+	o.Log("the report is in " + o.Dir)
+	return r.scores(), nil
+}
+
+// one loads a conversation and asks its questions.
+func (o Options) one(ctx context.Context, c *conversation) (*part, error) {
+	p, err := open(ctx, o)
+	if err != nil {
+		return nil, err
+	}
+	defer p.close()
+	l := &loader{p: p}
+	for i, s := range c.sessions {
+		if err := l.load(ctx, s); err != nil {
+			return nil, err
+		}
+		st := l.steps[i]
+		o.Log(fmt.Sprintf("%s: %d of %d sessions, %d classes, %d properties, %d entities, %d facts", c.id, i+1,
+			len(c.sessions), st.Classes, st.Properties, st.Entities, st.Facts))
+	}
+	qs, at := c.answerable(len(c.sessions)), time.Time{}
+	if o.After > 0 && o.After < len(c.sessions) {
+		qs, at = c.answerable(o.After), l.steps[o.After-1].knownAt
+	}
+	if len(qs) == 0 {
+		return nil, fmt.Errorf("no question can be answered after %d sessions", o.After)
+	}
+	o.Log(fmt.Sprintf("%s: asking %d questions", c.id, len(qs)))
+	as, err := l.ask(ctx, c.id, qs, at)
+	if err != nil {
+		return nil, err
+	}
+	return &part{id: c.id, steps: l.steps, answers: as}, graded(as)
+}

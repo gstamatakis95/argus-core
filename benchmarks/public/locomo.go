@@ -40,39 +40,41 @@ var locomoKinds = map[int]string{1: "several_sessions", 2: "time", 3: "outside_k
 // locomoTurnRE finds the turns that the evidence of a question names, also where the data is untidy, such as "D:11:26".
 var locomoTurnRE = regexp.MustCompile(`D:?(\d+):(\d+)`)
 
-// locomoTurn is one message of a session.
-type locomoTurn struct {
+// LoCoMoTurn is one message of a session.
+type LoCoMoTurn struct {
 	Speaker string `json:"speaker"`
 	ID      string `json:"dia_id"`
 	Text    string `json:"text"`
 	Caption string `json:"blip_caption"`
+	Query   string `json:"query"` // the words that the picture was found with
 }
 
-// locomoSession is a dated chat.
-type locomoSession struct {
-	n     int
-	at    time.Time
-	turns []locomoTurn
+// LoCoMoSession is a dated chat.
+type LoCoMoSession struct {
+	N     int
+	At    time.Time
+	Turns []LoCoMoTurn
 }
 
-// locomoQuestion is a question and the turns that hold its answer.
-type locomoQuestion struct {
+// LoCoMoQuestion is a question and the turns that hold its answer.
+type LoCoMoQuestion struct {
 	Question string   `json:"question"`
 	Evidence []string `json:"evidence"`
 	Category int      `json:"category"`
+	Answer   any      `json:"answer"` // text or a number, nothing in category 5
 }
 
-// locomoTalk is everything two people said, and what is asked about it.
-type locomoTalk struct {
+// LoCoMoTalk is everything two people said, and what is asked about it.
+type LoCoMoTalk struct {
 	ID       string                     `json:"sample_id"`
 	Raw      map[string]json.RawMessage `json:"conversation"`
-	QA       []locomoQuestion           `json:"qa"`
-	sessions []locomoSession
+	QA       []LoCoMoQuestion           `json:"qa"`
+	Sessions []LoCoMoSession            `json:"-"`
 }
 
 // LoadLoCoMo reads the first n conversations, all of them when n is negative.
-func LoadLoCoMo(ctx context.Context, n int) ([]*locomoTalk, error) {
-	var all []*locomoTalk
+func LoadLoCoMo(ctx context.Context, n int) ([]*LoCoMoTalk, error) {
+	var all []*LoCoMoTalk
 	if err := fetchJSON(ctx, "locomo/locomo10.json", locomoURL, &all); err != nil {
 		return nil, err
 	}
@@ -88,33 +90,33 @@ func LoadLoCoMo(ctx context.Context, n int) ([]*locomoTalk, error) {
 }
 
 // open reads the sessions, which the file keeps under numbered names.
-func (t *locomoTalk) open() error {
+func (t *LoCoMoTalk) open() error {
 	for n := 1; ; n++ {
 		key := "session_" + strconv.Itoa(n)
 		if t.Raw[key+"_date_time"] == nil {
 			return nil
 		}
-		s := locomoSession{n: n}
+		s := LoCoMoSession{N: n}
 		var at string
 		if err := json.Unmarshal(t.Raw[key+"_date_time"], &at); err != nil {
 			return err
 		}
 		var err error
-		if s.at, err = time.Parse("3:04 pm on 2 January, 2006", at); err != nil {
+		if s.At, err = time.Parse("3:04 pm on 2 January, 2006", at); err != nil {
 			return err
 		}
 		if t.Raw[key] == nil {
 			continue
 		}
-		if err := json.Unmarshal(t.Raw[key], &s.turns); err != nil {
+		if err := json.Unmarshal(t.Raw[key], &s.Turns); err != nil {
 			return err
 		}
-		t.sessions = append(t.sessions, s)
+		t.Sessions = append(t.Sessions, s)
 	}
 }
 
 // words is what a message says, with a description of the picture sent along.
-func (t locomoTurn) words() string {
+func (t LoCoMoTurn) words() string {
 	text := strings.Join(strings.Fields(t.Text), " ")
 	if t.Caption != "" {
 		text += " [shares a picture: " + strings.Join(strings.Fields(t.Caption), " ") + "]"
@@ -123,12 +125,12 @@ func (t locomoTurn) words() string {
 }
 
 // document is a session as a transcript that says when it took place.
-func (t *locomoTalk) document(s locomoSession) (string, error) {
-	turns := make([]M, len(s.turns))
-	for i, x := range s.turns {
+func (t *LoCoMoTalk) document(s LoCoMoSession) (string, error) {
+	turns := make([]M, len(s.Turns))
+	for i, x := range s.Turns {
 		turns[i] = M{"speaker": x.Speaker, "text": x.words()}
 	}
-	return jsonText(M{"title": "Chat of " + s.at.Format("2 January 2006"), "date": s.at.Format(time.DateOnly),
+	return jsonText(M{"title": "Chat of " + s.At.Format("2 January 2006"), "date": s.At.Format(time.DateOnly),
 		"turns": turns})
 }
 
@@ -140,22 +142,22 @@ type locomoIndex struct {
 }
 
 // index reads the sessions of a conversation into a namespace of their own.
-func (t *locomoTalk) index(ctx context.Context, env *pipeline.Env) (*locomoIndex, error) {
+func (t *LoCoMoTalk) index(ctx context.Context, env *pipeline.Env) (*locomoIndex, error) {
 	w, err := env.NewWorld(ctx)
 	if err != nil {
 		return nil, err
 	}
 	x := &locomoIndex{ctx: w.Ctx, turns: map[string][2]string{}}
-	for _, s := range t.sessions {
+	for _, s := range t.Sessions {
 		text, err := t.document(s)
 		if err != nil {
 			return nil, err
 		}
-		id, err := w.Ing.Content(w.Ctx, text, "transcript_json", fmt.Sprintf("%s-%d", t.ID, s.n), "", nil)
+		id, err := w.Ing.Content(w.Ctx, text, "transcript_json", fmt.Sprintf("%s-%d", t.ID, s.N), "", nil)
 		if err != nil {
 			return nil, err
 		}
-		for _, u := range s.turns {
+		for _, u := range s.Turns {
 			x.turns[u.ID] = [2]string{id, u.Speaker + ": " + u.words()}
 		}
 	}
@@ -165,13 +167,25 @@ func (t *locomoTalk) index(ctx context.Context, env *pipeline.Env) (*locomoIndex
 	return x, err
 }
 
-// evidence are the turns a question needs, as documents and lines. Turns that the conversation does not have, which
-// the data names a few times, are left out.
-func (x *locomoIndex) evidence(q locomoQuestion) map[[2]string]bool {
-	out := map[[2]string]bool{}
+// Kind is the name of the question's category.
+func (q LoCoMoQuestion) Kind() string { return locomoKinds[q.Category] }
+
+// Turns are the ids of the turns that hold the answer, written one way however the data writes them.
+func (q LoCoMoQuestion) Turns() []string {
+	var out []string
 	for _, m := range locomoTurnRE.FindAllStringSubmatch(strings.Join(q.Evidence, " "), -1) {
 		n, _ := strconv.Atoi(m[2])
-		if at, ok := x.turns["D"+m[1]+":"+strconv.Itoa(n)]; ok {
+		out = append(out, "D"+m[1]+":"+strconv.Itoa(n))
+	}
+	return out
+}
+
+// evidence are the turns a question needs, as documents and lines. Turns that the conversation does not have, which
+// the data names a few times, are left out.
+func (x *locomoIndex) evidence(q LoCoMoQuestion) map[[2]string]bool {
+	out := map[[2]string]bool{}
+	for _, id := range q.Turns() {
+		if at, ok := x.turns[id]; ok {
 			out[at] = true
 		}
 	}
@@ -241,7 +255,7 @@ func runLoCoMo(ctx context.Context, env *pipeline.Env, _ pipeline.BackendFactory
 }
 
 // ask puts the questions of one conversation to the search.
-func (t *locomoTalk) ask(ctx context.Context, env *pipeline.Env, total *locomoScore, per map[int]*locomoScore) error {
+func (t *LoCoMoTalk) ask(ctx context.Context, env *pipeline.Env, total *locomoScore, per map[int]*locomoScore) error {
 	x, err := t.index(ctx, env)
 	if err != nil {
 		return err

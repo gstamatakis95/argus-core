@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"path/filepath"
@@ -10,9 +11,11 @@ import (
 	"github.com/gstamatakis95/argus-core/benchmarks/agents"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
+	"github.com/gstamatakis95/argus-core/benchmarks/locomo"
 	"github.com/gstamatakis95/argus-core/benchmarks/public"
 	"github.com/gstamatakis95/argus-core/benchmarks/retrieval"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
+	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
@@ -73,6 +76,9 @@ var suites = append([]*suite{
 		baseline: func(o *options) string { return "agents-" + o.reader() + ".json" }},
 	{name: "review", about: "how fast the review queue finds wrong facts", run: runReview,
 		baseline: fixed("active-test.json")},
+	{name: "locomo-answers", about: "questions about long conversations, which argus reads in and answers itself " +
+		"(licence: " + public.LoCoMoLicense + ", --model only)", model: true, only: true, public: true,
+		run: runLoCoMoAnswers, baseline: locomoFile},
 }, publicSuites()...)
 
 // fixed is a baseline that does not depend on the options.
@@ -160,6 +166,29 @@ func runReview(ctx context.Context, j *job) (M, error) {
 		res["split"] = "test"
 	}
 	return res, err
+}
+
+// locomoTalks is how many conversations a run reads: what the flags say, else one, since each costs money.
+func locomoTalks(o *options) int { return cmp.Or(o.n, 1) }
+
+// locomoFile names the committed result for a number of conversations and a moment.
+func locomoFile(o *options) string {
+	return filepath.Join("bench", fmt.Sprintf("locomo-answers-%s-%d-%s.json", cmp.Or(o.setting, "all"), locomoTalks(o),
+		o.reader()))
+}
+
+// runLoCoMoAnswers has argus read conversations and answer the questions about them, with the settings of argus.yaml.
+func runLoCoMoAnswers(ctx context.Context, j *job) (M, error) {
+	after, err := locomo.After(j.opt.setting)
+	if err != nil {
+		return nil, err
+	}
+	c, _, err := config.Load(j.opt.config, j.opt.set)
+	if err != nil {
+		return nil, err
+	}
+	return locomo.Run(ctx, locomo.Options{Config: c, Model: j.gen, N: locomoTalks(j.opt), After: after,
+		Dir: filepath.Join(j.opt.out, "locomo-answers"), Log: j.log})
 }
 
 // publicSuites are the public benchmarks, one suite each.

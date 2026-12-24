@@ -1,0 +1,228 @@
+// Tests of the whole way, from loading to the report, with a script in place of the model. Nothing is downloaded: the
+// sessions are calls of the invented company of the gold set.
+
+package locomo
+
+import (
+	"context"
+	"encoding/json"
+	"math"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/gstamatakis95/argus-core/benchmarks/public"
+	"github.com/gstamatakis95/argus-core/benchmarks/replay"
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	_ "github.com/gstamatakis95/argus-core/internal/adapters" // the databases a URL can name
+)
+
+// script judges an answer as right when it has the expected words, and says nothing of use otherwise.
+type script struct{ calls atomic.Int64 }
+
+// Generate answers one request.
+func (s *script) Generate(_ context.Context, r *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+	s.calls.Add(1)
+	text := "nothing"
+	if r.GetContext().GetStep() == "grade" {
+		var sheet struct{ Answer, Expected string }
+		if err := json.Unmarshal([]byte(r.GetMessages()[0].GetContent()[0].GetText()), &sheet); err != nil {
+			return nil, err
+		}
+		verdict := wrong
+		if strings.Contains(sheet.Answer, sheet.Expected) {
+			verdict = right
+		}
+		text = `{"expected": {"verdict": "` + verdict + `", "reason": "as the script says"}, "statements": []}`
+	}
+	return &gatewayv1.GenerateResponse{StopReason: "end_turn", Usage: &gatewayv1.Usage{CostUsd: 0.01},
+		Content: []*gatewayv1.ContentPart{{Part: &gatewayv1.ContentPart_Text{Text: text}}}}, nil
+}
+
+// calls makes a conversation of the first six calls of the gold set, one a day, with a question about each customer.
+func calls(t *testing.T) *conversation {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "gold", "saas_support.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var set struct {
+		Documents []struct {
+			Type string `json:"source_type"`
+			Date string `json:"date"`
+			Raw  json.RawMessage
+		} `json:"documents"`
+	}
+	if err := json.Unmarshal(b, &set); err != nil {
+		t.Fatal(err)
+	}
+	out, days := &conversation{id: "calls"}, map[string]bool{}
+	for _, d := range set.Documents {
+		if d.Type == "transcript" && !days[d.Date] && len(out.sessions) < 6 {
+			days[d.Date] = true
+			out.sessions = append(out.sessions, session{ref: "calls-" + d.Date, title: "Call of " + d.Date, day: d.Date,
+				body: string(d.Raw)})
+		}
+	}
+	slices.SortFunc(out.sessions, func(a, b session) int { return strings.Compare(a.day, b.day) })
+	for i, s := range out.sessions {
+		var d struct{ Title string }
+		if err := json.Unmarshal([]byte(s.body), &d); err != nil {
+			t.Fatal(err)
+		}
+		name := strings.TrimPrefix(d.Title, "Call with ")
+		out.questions = append(out.questions, question{kind: "one_session", text: "What does " + name + " use?",
+			expected: name, last: i, evidence: []quote{{session: i, text: "words that nobody said"}}})
+	}
+	return out
+}
+
+// TestWholeWay loads calls, asks about them and reads the report. A second run finds every answer kept.
+func TestWholeWay(t *testing.T) {
+	live, answers, dir := &script{}, t.TempDir(), t.TempDir()
+	var first M
+	for i := range 2 {
+		st, err := replay.Open(answers, live, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := live.calls.Load()
+		got, err := score(t.Context(), Options{Model: st.Session(), Dir: dir, Log: func(string) {}},
+			[]*conversation{calls(t)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			first = got
+			continue
+		}
+		if n := live.calls.Load() - before; n > 0 || got["right"] != first["right"] {
+			t.Errorf("the second run asked the model %d times and scored %v after %v", n, got["right"], first["right"])
+		}
+	}
+	steps := first["growth"].(M)["calls"].([]step)
+	last := steps[len(steps)-1]
+	if len(steps) != 6 || last.Classes == 0 || last.Facts <= steps[0].Facts || first["right"].(int) == 0 {
+		t.Errorf("%d right, growth %+v", first["right"], steps)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, reportFile))
+	if err != nil || !strings.Contains(string(b), last.Session) || strings.Contains(string(b), "Since the last run") {
+		t.Errorf("%s (%v)", b, err)
+	}
+}
+
+// TestPast asks as of an earlier session about something that only the last one says, and about something it knew.
+func TestPast(t *testing.T) {
+	p, err := open(t.Context(), Options{Model: &script{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.close()
+	l, c := &loader{p: p}, calls(t)
+	for _, s := range c.sessions {
+		if err := l.load(t.Context(), s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	qs := []question{c.questions[0], c.questions[5]}
+	then, err := l.ask(t.Context(), "then", qs, l.steps[4].knownAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now, err := l.ask(t.Context(), "now", qs, l.steps[5].knownAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{right, wrong} {
+		if then[i].Verdict != want || now[i].Verdict != right {
+			t.Errorf("%s: then %s (%s), now %s (%s)", qs[i].text, then[i].Verdict, then[i].Answer, now[i].Verdict,
+				now[i].Answer)
+		}
+	}
+}
+
+// TestConversation checks what of the data goes into argus, in which order, and when a question can be answered.
+func TestConversation(t *testing.T) {
+	raw := `{"sample_id": "conv-1", "qa": [
+		{"question": "When did Ann adopt a dog?", "answer": 2022, "evidence": ["D1:1"], "category": 2},
+		{"question": "What pets does Ann have?", "answer": "a dog, a cat", "evidence": ["D1:1; D:2:1"], "category": 1},
+		{"question": "What did Bob name the cat?", "evidence": ["D2:1"], "category": 5}]}`
+	var x public.LoCoMoTalk
+	if err := json.Unmarshal([]byte(raw), &x); err != nil {
+		t.Fatal(err)
+	}
+	x.Sessions = []public.LoCoMoSession{{N: 1, Turns: []public.LoCoMoTurn{{Speaker: "Ann", ID: "D1:1",
+		Text: "I adopted a dog last year.", Caption: "a brown dog", Query: "dog"}}},
+		{N: 2, Turns: []public.LoCoMoTurn{{Speaker: "Ann", ID: "D2:1", Text: "Our new cat is called Tom."}}}}
+	x.Sessions[0].At = x.Sessions[1].At.AddDate(0, 0, 1)
+	c, err := conversationOf(&x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "I adopted a dog last year. [shares a picture: a brown dog] [picture found with: dog]"
+	if len(c.sessions) != 2 || c.sessions[0].ref != "conv-1-2" || !strings.Contains(c.sessions[1].body, want) {
+		t.Errorf("sessions %+v", c.sessions)
+	}
+	if len(c.questions) != 2 || c.questions[0].expected != "2022" || len(c.questions[1].evidence) != 2 {
+		t.Errorf("questions %+v", c.questions)
+	}
+	if len(c.answerable(1)) != 0 || len(c.answerable(2)) != 2 {
+		t.Error("the questions need the later session")
+	}
+}
+
+// TestCause checks at which step of the pipeline an answer is said to have failed.
+func TestCause(t *testing.T) {
+	l := &loader{steps: []step{{document: "doc"}}}
+	q := question{evidence: []quote{{text: "Our new cat is called Tom."}}}
+	read := map[string][]string{"doc": {"new cat is called Tom"}}
+	cited := answer{Cites: []cite{{Quote: "new cat is called Tom"}}}
+	for _, x := range []struct {
+		q    question
+		a    answer
+		read map[string][]string
+		want string
+	}{{q, cited, read, misread}, {q, answer{}, read, notFound}, {q, answer{}, nil, neverRead},
+		{question{}, cited, read, unknown}} {
+		if got := l.cause(x.q, x.a, x.read); got != x.want {
+			t.Errorf("%s, not %s", got, x.want)
+		}
+	}
+}
+
+// TestReport checks the numbers, what changed since the last run, and that a missing verdict is an error.
+func TestReport(t *testing.T) {
+	as := []answer{{Kind: "time", Question: "a", Verdict: right}, {Kind: "time", Question: "b", Verdict: wrong},
+		{Kind: "one_session", Question: "c", Verdict: partly}, {Kind: "one_session", Question: "d", Verdict: right}}
+	r := &report{parts: []*part{{id: "x", answers: as}}}
+	head := r.scores()["headline"].(M)
+	if head["right"] != 0.5 || head["right_time"] != 0.5 {
+		t.Errorf("headline %v", head)
+	}
+	before := []answer{{Question: "a", Verdict: wrong}, {Question: "b", Verdict: right},
+		{Question: "c", Verdict: wrong}}
+	if text := r.markdown(before); !strings.Contains(text, "No longer right: 1\n\n- b\n\nNow right: 1\n\n- a\n") {
+		t.Error(text)
+	}
+	if graded(as) != nil || graded(append(as, answer{Verdict: noGrade})) == nil {
+		t.Error("only a missing verdict is an error")
+	}
+	if low, high := margin(0.9, 100); math.Abs(low-0.8256) > 0.001 || math.Abs(high-0.9448) > 0.001 {
+		t.Errorf("margin %.4f to %.4f", low, high)
+	}
+}
+
+// TestAfter reads the setting.
+func TestAfter(t *testing.T) {
+	if n, err := After("after_10"); n != 10 || err != nil {
+		t.Errorf("%d (%v)", n, err)
+	}
+	for _, s := range []string{"10", "after_0", "after_x"} {
+		if _, err := After(s); err == nil {
+			t.Errorf("%q was taken", s)
+		}
+	}
+}
