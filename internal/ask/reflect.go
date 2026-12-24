@@ -57,7 +57,7 @@ func (r *run) reflect(out *Answer) error {
 	limits := agentloop.Limits{Rounds: atMost(r.req.Rounds, reflectRounds), ContextTokens: max(e.room, 1),
 		Tokens: r.req.Tokens, BudgetUSD: r.req.BudgetUSD}
 	got, err := r.a.Loop.Run(r.ctx, agentloop.Task{Step: reflectStep, RunID: r.req.RunID,
-		System: guidance.Add(r.ctx, prompts.Text("ask/reflect"), cmp.Or(r.req.Guide, guidance.Answers)),
+		System: reflectSystem(r.ctx, cmp.Or(r.req.Guide, guidance.Answers)),
 		Prompt: r.reflectInput(out, e), Tools: t.tools(), Finish: t.finish(), Limits: limits, Models: r.req.Models,
 		OnRound: r.sawRound, OnCall: r.sawCall})
 	if got != nil {
@@ -75,6 +75,11 @@ func (r *run) reflect(out *Answer) error {
 	}
 	out.Model = got.Model()
 	return r.settle(out, t.said)
+}
+
+// reflectSystem is what the model that reflects is told, with what people say about the text it writes.
+func reflectSystem(ctx context.Context, about *guidance.Part) string {
+	return guidance.Add(ctx, prompts.Text("ask/reflect"), about)
 }
 
 // firstLook gathers one round of every kind of source the options allow, each up to its limit: summaries and logic for

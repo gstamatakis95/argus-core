@@ -1,5 +1,6 @@
 // Browser test for the graph view: the whole graph, selecting a node and a link, reading the source behind a
-// link, walking a neighbourhood, filters, hiding, saved views, a narrow screen, and a 600-node stress run.
+// link, walking a neighbourhood, filters, hiding, saved views, a narrow screen, many
+// numbered things shown as one, and a 600-node stress run.
 //
 //   ARGUS_DATABASE_URL=postgres://localhost/graph argus demo --team --set sign_in.open=true --addr 127.0.0.1:8766 &
 //   node tests/ui/graph.js http://127.0.0.1:8766 [screenshot-dir]
@@ -51,8 +52,8 @@ async function main() {
     }
   }
 
-  const all = await get("/ui/instances/graph?limit=150")
-  const hub = all.nodes[0]
+  const all = await get("/ui/instances/graph?fold=true&limit=150")
+  const drawn = all.nodes.filter(n => !n.folded), hub = drawn[0]
 
   // ---- the whole graph ----
   await page.goto(base + "/")
@@ -63,7 +64,7 @@ async function main() {
   check("graph draws every linked entity", (await ids()).length === all.nodes.length, `${(await ids()).length} vs ${all.nodes.length}`)
   check("count line says what is drawn", (await page.textContent(".gcount")).includes(`${all.edges.length} links`))
   check("legend lists the classes", (await page.locator(".legend .lg").count()) === all.facets.class.length)
-  check("most connected are listed beside the canvas", (await page.textContent(".gtop li:first-child")).includes(hub.name))
+  check("most connected are listed beside the canvas", (await page.textContent(".gtop")).includes(hub.name))
   await park()
   await snap("graph-whole")
 
@@ -77,7 +78,7 @@ async function main() {
   await snap("graph-node")
 
   // ---- a link, and the source behind it ----
-  const star = await get(`/ui/instances/graph?focus=${hub.id}`)
+  const star = await get(`/ui/instances/graph?fold=true&focus=${hub.id}`)
   const edge = star.edges.find(e => e.source === hub.id) || star.edges[0]
   await page.mouse.dblclick(...(await at(hub.id)))
   await page.waitForFunction(() => location.hash.includes("focus="))
@@ -100,14 +101,14 @@ async function main() {
   if (await page.locator(".drawer").isVisible().catch(() => false)) await page.locator(".drawer button").first().click()
 
   // ---- growing the neighbourhood ----
-  const more = star.nodes.filter(n => n.more > 0 && n.id !== hub.id).sort((a, b) => b.more - a.more)[0]
+  const more = star.nodes.filter(n => n.more > 0 && !n.folded && n.id !== hub.id).sort((a, b) => b.more - a.more)[0]
   if (more) {
     await page.mouse.click(...(await at(more.id)))
     await page.waitForSelector(".gpanel h2")
     await page.click('.gpanel button:has-text("more neighbour")')
     await page.waitForFunction(n => document.querySelector(".gstage canvas").__graph.ids().length > n, star.nodes.length)
     await still()
-    const both = await get(`/ui/instances/graph?focus=${hub.id},${more.id}`)
+    const both = await get(`/ui/instances/graph?fold=true&focus=${hub.id},${more.id}`)
     check("a neighbour's own neighbours can be brought in", (await ids()).length === both.nodes.length && (await page.locator(".toolbar .chip").count()) === 2)
     await park()
     await snap("graph-expanded")
@@ -115,7 +116,7 @@ async function main() {
   await page.click('.seg button:has-text("2 steps")')
   await page.waitForFunction(() => location.hash.includes("depth=2"))
   await still()
-  const two = await get(`/ui/instances/graph?focus=${hub.id}${more ? "," + more.id : ""}&depth=2`)
+  const two = await get(`/ui/instances/graph?fold=true&focus=${hub.id}${more ? "," + more.id : ""}&depth=2`)
   check("two steps reaches further", (await ids()).length === two.nodes.length && two.nodes.length > star.nodes.length)
   await page.click('button:has-text("Back to the whole graph")')
   await still()
@@ -125,7 +126,7 @@ async function main() {
   const prop = all.facets.property[0]
   await page.selectOption('select[aria-label="Relation"]', prop.id)
   await still()
-  const byProp = await get(`/ui/instances/graph?property_id=${prop.id}`)
+  const byProp = await get(`/ui/instances/graph?fold=true&property_id=${prop.id}`)
   check("filter by relation", (await ids()).length === byProp.nodes.length && byProp.nodes.length < all.nodes.length)
   await park()
   await snap("graph-relation")
@@ -134,22 +135,22 @@ async function main() {
   const cls = all.facets.class[0]
   await page.click(`.legend .lg:has-text("${cls.label}")`)
   await still()
-  const byClass = await get(`/ui/instances/graph?class_id=${cls.id}`)
+  const byClass = await get(`/ui/instances/graph?fold=true&class_id=${cls.id}`)
   check("filter by class from the legend", (await ids()).length === byClass.nodes.length && byClass.nodes.every(n => n.class_id === cls.id))
   await page.click('button:has-text("Clear filters")')
   await still()
   await page.check('.toolbar input[type="checkbox"]')
   await still().catch(() => {})
-  const flagged = await get("/ui/instances/graph?flagged=true")
+  const flagged = await get("/ui/instances/graph?fold=true&flagged=true")
   check("only links that need a look", flagged.nodes.length ? (await ids()).length === flagged.nodes.length : await page.locator(".gempty").isVisible())
   await page.uncheck('.toolbar input[type="checkbox"]')
   await still()
 
   // ---- hide, save, reopen ----
-  await page.mouse.click(...(await at(all.nodes[1].id)))
+  await page.mouse.click(...(await at(drawn[1].id)))
   await page.click('.gpanel button:has-text("Hide")')
   await page.waitForFunction(n => document.querySelector(".gstage canvas").__graph.ids().length < n, all.nodes.length)
-  check("hide a node", !(await ids()).includes(all.nodes[1].id))
+  check("hide a node", !(await ids()).includes(drawn[1].id))
   await page.click('button:has-text("Save view")')
   await page.fill(".modal input.field", "Graph without one hub")
   await page.click('.modal button:has-text("Save view")')
@@ -160,7 +161,7 @@ async function main() {
   await page.click('button:has-text("Views")')
   await page.click('.viewrow button:has-text("Graph without one hub")')
   await still()
-  check("a saved view opens the same graph", !(await ids()).includes(all.nodes[1].id))
+  check("a saved view opens the same graph", !(await ids()).includes(drawn[1].id))
 
   // ---- from an entity page ----
   await page.goto(`${base}/#/entities/${hub.id}`)
@@ -186,6 +187,59 @@ async function main() {
   await page.setViewportSize({ width: 420, height: 860 })
   await open()
   check("narrow graph does not scroll sideways", await G(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  // ---- many numbered things: one node and one row until somebody opens them ----
+  const post = async (path, body) => (await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json()
+  await post("/ontology/ops", { ops: [{ op: "add_class", id: "cls_incident", label: "Incident" }, { op: "add_class", id: "cls_service", label: "Service" },
+    { op: "add_class", id: "cls_crew", label: "Crew" },
+    { op: "add_property", id: "prp_affects", label: "affects", domain: "cls_incident", range: "cls_service", kind: "object", cardinality: "many" },
+    { op: "add_property", id: "prp_handled", label: "handled by", domain: "cls_incident", range: "cls_crew", kind: "object", cardinality: "many" }] })
+  const add = async (name, class_id) => (await post("/ui/entities", { name, class_id })).id
+  const say = (subject_id, property_id, object_id) => post("/ui/facts", { subject_id, property_id, object_id })
+  const services = [], crews = []
+  for (const n of ["Checkout", "Search", "Billing portal"]) services.push(await add(n, "cls_service"))
+  for (const n of ["Payments crew", "Platform crew"]) crews.push(await add(n, "cls_crew"))
+  for (let i = 0; i < 40; i++) {
+    const id = await add(`#incident-${120 + i}`, "cls_incident")
+    await say(id, "prp_affects", services[i % 7 ? i % 2 : 2])
+    await say(id, "prp_handled", crews[i % 3 ? 0 : 1])
+  }
+  const hash = () => new URLSearchParams(page.url().split("?")[1])
+  await open("?class_id=cls_incident,cls_service,cls_crew")
+  check("numbered things are one node", (await ids()).length === 6 && (await ids()).includes("fold:cls_incident"), (await ids()).join(" "))
+  await park()
+  await snap("graph-folded")
+  await page.mouse.click(...(await at("fold:cls_incident")))
+  await page.waitForSelector(".gpanel .glinks")
+  const panel = await page.textContent(".gpanel")
+  check("the node says how many it stands for and what they link to", panel.includes("Incident (40)") && panel.includes("Payments crew (26)"), panel)
+  await snap("graph-folded-panel")
+  await page.click('.gpanel button:has-text("Show them one by one")')
+  await page.waitForFunction(() => document.querySelector(".gstage canvas").__graph.ids().length === 45)
+  check("they can be shown one by one", hash().get("unfold") === "cls_incident")
+  await still()
+  await park()
+  await snap("graph-unfolded")
+  await page.click('button[aria-label="Show as one again"]')
+  await page.waitForFunction(() => document.querySelector(".gstage canvas").__graph.ids().length === 6)
+  await still()
+  await page.mouse.dblclick(...(await at("fold:cls_incident")))
+  await page.waitForFunction(() => document.querySelector(".gstage canvas").__graph.ids().length === 45)
+  check("double-click opens the node too", true)
+  await page.goto(`${base}/#/entities`)
+  await page.waitForSelector(".folded button")
+  check("the list has one row for them", (await page.textContent(".folded")).includes("Incident") && !(await page.textContent("table.list")).includes("#incident-"))
+  await snap("entities-folded")
+  await page.click(".folded button")
+  await page.waitForSelector(".common .chip")
+  const row = await page.textContent("table.list tbody tr:first-child")
+  check("the opened class says what each one is about and what they share", row.includes("affects") && (await page.textContent(".common")).includes("Payments crew"), row)
+  await snap("entities-opened")
+  await page.setViewportSize({ width: 420, height: 860 })
+  await page.goto(`${base}/#/entities`)
+  await page.waitForSelector(".folded button")
+  check("the folded row fits a phone", await G(() => document.querySelector(".folded").getBoundingClientRect().right <= window.innerWidth))
   await page.setViewportSize({ width: 1440, height: 900 })
 
   // ---- many nodes: a made-up answer of 600 entities, to see that drawing and layout keep up ----

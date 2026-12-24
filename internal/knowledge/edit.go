@@ -6,11 +6,12 @@ package knowledge
 import (
 	"cmp"
 	"context"
-	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // FactEdit is what a person changes in a fact. Empty fields keep the fact's own.
@@ -23,7 +24,8 @@ type FactEdit struct {
 }
 
 // EditFact corrects a fact: the old one is rejected (with a block_fact rule and an example), and a committed,
-// locked fact by the person takes its place with the same evidence. It returns the new fact's id.
+// locked fact by the person takes its place with the same evidence. An agent's correction is neither locked nor a rule.
+// It returns the new fact's id.
 func (k *Knowledge) EditFact(ctx context.Context, id string, e FactEdit, reviewer, reason string) (string, error) {
 	a, err := k.get(ctx, Assertions, id)
 	if err != nil {
@@ -31,6 +33,9 @@ func (k *Knowledge) EditFact(ctx context.Context, id string, e FactEdit, reviewe
 	}
 	if a == nil {
 		return "", notFound(id)
+	}
+	if err := Yields(ctx, a); err != nil {
+		return "", err
 	}
 	switch store.Str(a, "status") {
 	case "rejected", "retracted", "superseded", "merged":
@@ -72,6 +77,9 @@ func (k *Knowledge) EditFact(ctx context.Context, id string, e FactEdit, reviewe
 func (k *Knowledge) edit(ctx context.Context, a store.Row, p Property, e FactEdit, reviewer, reason string) (string,
 	error) {
 	if e.PropertyID == "" && e.ObjectID == "" && !e.HasValue && e.AssertionStatus == "" {
+		if err := onlyPerson(ctx); err != nil {
+			return "", err
+		}
 		return store.Str(a, "id"), k.commit(ctx, a, reviewer)
 	}
 	value := a["value"]
@@ -97,7 +105,7 @@ func (k *Knowledge) edit(ctx context.Context, a store.Row, p Property, e FactEdi
 	if err != nil {
 		return "", err
 	}
-	if err := k.copyEvidence(ctx, a, nf, p.ID, cmp.Or(e.ObjectID, fmt.Sprint(vnorm)), reviewer); err != nil {
+	if err := k.copyEvidence(ctx, a, nf, reviewer); err != nil {
 		return "", err
 	}
 	if err := k.review.SetTag(ctx, "fact", nf, "REVIEWED", reviewer); err != nil {
@@ -131,8 +139,9 @@ func (k *Knowledge) insertCorrection(ctx context.Context, a store.Row, p Propert
 	}
 	r := store.Row{"subject_id": a["subject_id"], "property_id": p.ID, "object_id": nil, "value": nil,
 		"value_norm": vnorm, "assertion_status": cmp.Or(e.AssertionStatus, store.Str(a, "assertion_status")),
-		"confidence": 1.0, "speaker": a["speaker"], "valid_from": a["valid_from"],
-		"valid_to": nil, "ontology_version": o.Version(), "origin": "human", "locked": true,
+		"confidence": SureOf(ctx), "speaker": a["speaker"], "valid_from": a["valid_from"],
+		"valid_to": nil, "ontology_version": o.Version(), "origin": access.Hand(ctx),
+		"locked":   !access.ByAgent(ctx),
 		"features": map[string]any{}, "run_id": nil}
 	if p.Kind == "object" {
 		r["object_id"] = cmp.Or(e.ObjectID, store.Str(a, "object_id"))
@@ -155,7 +164,16 @@ func (k *Knowledge) insertCorrection(ctx context.Context, a store.Row, p Propert
 }
 
 // copyEvidence gives the corrected fact the evidence of the wrong one, each quote kept as a corrected example.
-func (k *Knowledge) copyEvidence(ctx context.Context, a store.Row, nf, pid, object, reviewer string) error {
+func (k *Knowledge) copyEvidence(ctx context.Context, a store.Row, nf, reviewer string) error {
+	right, err := k.get(ctx, Assertions, nf)
+	if err != nil {
+		return err
+	}
+	said, err := k.exampleOf(ctx, right)
+	if err != nil {
+		return err
+	}
+	said["verdict"] = "corrected"
 	evs, err := k.EvidenceFor(ctx, store.Str(a, "id"))
 	if err != nil {
 		return err
@@ -164,12 +182,31 @@ func (k *Knowledge) copyEvidence(ctx context.Context, a store.Row, nf, pid, obje
 		if _, err := k.AddEvidence(ctx, "assertion", nf, spanOf(ev)); err != nil {
 			return err
 		}
-		if _, err := k.review.AddRule(ctx, "fact_example", map[string]any{"quote": ev["quote"],
-			"verdict": "corrected", "property": pid, "object": object}, reviewer, "review"); err != nil {
+		example := maps.Clone(said)
+		example["quote"] = ev["quote"]
+		if _, err := k.review.AddRule(ctx, "fact_example", example, reviewer, "review"); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// exampleOf is what a fact says, as an example for later extractions: the entities by name, a value as it was read, and
+// the property by its id, whose label may still change.
+func (k *Knowledge) exampleOf(ctx context.Context, a store.Row) (map[string]any, error) {
+	out := map[string]any{"property": a["property_id"], "status": a["assertion_status"], "object": a["value"]}
+	for field, col := range map[string]string{"subject": "subject_id", "object": "object_id"} {
+		id := store.Str(a, col)
+		if id == "" {
+			continue
+		}
+		e, err := k.Entity(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		out[field] = e["name"]
+	}
+	return out, nil
 }
 
 // spanOf reads an evidence row back as a span.
@@ -184,7 +221,7 @@ func spanOf(ev store.Row) Span {
 func (k *Knowledge) reject(ctx context.Context, a store.Row, reviewer, reason string) error {
 	id := store.Str(a, "id")
 	if _, err := k.update(ctx, Assertions, expr.Eq("id", id), store.Row{"status": "rejected",
-		"locked": true}); err != nil {
+		"locked": !access.ByAgent(ctx)}); err != nil {
 		return err
 	}
 	if err := k.review.SetTag(ctx, "fact", id, "REJECTED", reviewer); err != nil {
@@ -206,8 +243,12 @@ func (k *Knowledge) reject(ctx context.Context, a store.Row, reviewer, reason st
 	if err != nil || len(evs) == 0 {
 		return err
 	}
-	_, err = k.review.AddRule(ctx, "fact_example", map[string]any{"quote": evs[0]["quote"], "verdict": "reject",
-		"reason": reason, "property": a["property_id"]}, reviewer, "review")
+	example, err := k.exampleOf(ctx, a)
+	if err != nil {
+		return err
+	}
+	example["quote"], example["verdict"], example["reason"] = evs[0]["quote"], "reject", reason
+	_, err = k.review.AddRule(ctx, "fact_example", example, reviewer, "review")
 	return err
 }
 
@@ -254,8 +295,11 @@ func (k *Knowledge) Retype(ctx context.Context, id, classID, reviewer string) (s
 	if _, ok := o.Class(classID); !ok {
 		return nil, notFound(classID)
 	}
+	if err := Yields(ctx, e); err != nil {
+		return nil, err
+	}
 	eid := store.Str(e, "id")
-	vals := store.Row{"class_id": classID, "locked": true}
+	vals := store.Row{"class_id": classID, "locked": !access.ByAgent(ctx)}
 	if store.Str(e, "status") == "untyped" {
 		vals["status"] = "active"
 	}

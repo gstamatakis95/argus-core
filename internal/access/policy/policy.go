@@ -51,7 +51,7 @@ var builtins = []Role{
 	{ID: RoleReviewer, Name: "Reviewer", Builtin: true, Rank: 3, Actions: reviewer,
 		Description: "Review the agents' output and read everything"},
 	{ID: RoleContributor, Name: "Contributor", Builtin: true, Rank: 2, Actions: contributor,
-		Description: "Read, ask, and suggest facts that wait for a person. Made for agents"},
+		Description: "Read, ask, and suggest facts that wait for a person"},
 	{ID: RoleViewer, Name: "Viewer", Builtin: true, Rank: 1, Actions: viewer,
 		Description: "Read, ask and export"},
 	{ID: RoleMember, Name: "Member", Builtin: true, Rank: 0, Actions: []string{access.WorkspaceRead},

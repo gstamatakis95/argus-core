@@ -151,6 +151,11 @@ select.field { padding-right: 1.5rem; }
 .chip { display: inline-flex; align-items: center; gap: .25rem; padding: 1px .25rem 1px .625rem; border-radius: 99px; background: var(--sunk); font-size: var(--t-sm); }
 .chip button { border: 0; background: none; cursor: pointer; color: var(--ink-3); padding: 0 .375rem; border-radius: 99px; }
 .chip button:hover { color: var(--rose); }
+.common .chip { padding-right: .625rem; color: var(--ink); text-decoration: none; }
+.folded { display: grid; gap: .375rem; margin-bottom: 1rem; }
+.folded button { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: baseline; text-align: left; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet); color: var(--ink); padding: .625rem .875rem; font: inherit; cursor: pointer; }
+.folded button:hover { border-color: var(--ink-3); }
+.folded .link { margin-left: auto; }
 .conf { display: inline-flex; align-items: center; gap: .5rem; font-size: var(--t-sm); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .conf i { display: block; width: 2.25rem; height: .3125rem; border-radius: 3px; background: var(--line-2); overflow: hidden; }
 .conf i b { display: block; height: 100%; background: var(--ink-3); }
@@ -646,3 +651,8 @@ i.k.said { width: 2px; height: .75rem; background: var(--ink); } i.k.main.dot { 
 .guide-body { padding: .25rem 1.25rem 1.25rem }
 .guide-text p { white-space: pre-line; margin: .125rem 0 0; font-size: .875rem }
 .guide-text.out p { opacity: .5; text-decoration: line-through }
+.guide-prompt { font-family: inherit; margin: .25rem 0 0; padding: .625rem .75rem; max-height: 22rem; overflow: auto; background: var(--sunk); border-radius: var(--r); font-size: var(--t-sm); white-space: pre-wrap; overflow-wrap: anywhere }
+.guide-prompt mark { background: var(--blue-wash); color: inherit; font-weight: 600 }
+.modal:has(.guide-dialog) { width: min(48rem, 94vw); top: 6vh; max-height: 88vh; overflow: auto }
+.guide-dialog { display: grid; gap: .75rem; min-width: 0 }
+.guide-dialog .guide-head, .guide-dialog .guide-body { padding-left: 0; padding-right: 0 }

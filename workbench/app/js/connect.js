@@ -37,11 +37,11 @@ ${token && `Authorization: Bearer ${token}
     lines: (token, space) => `claude mcp add argus -e ARGUS_DATABASE_URL="$ARGUS_DATABASE_URL" -- argus mcp --namespace ${space}` },
 }
 
-// What an agent may do, the safe choice second and chosen.
+// What an agent may do, by the job it has.
 const MAY = [
-  ["viewer", "Read and ask", "It answers questions and changes nothing."],
-  ["contributor", "Read, ask and suggest", "It also suggests facts and reports mistakes. Nothing changes until a person accepts."],
-  ["editor", "Change things", "It adds files, corrects facts and edits the ontology at once. You can undo almost all of it."],
+  ["editor", "Build the graph", "It reads documents, adds facts with quotes and shapes the ontology. Its work counts at once, and what a person confirmed stays."],
+  ["contributor", "Answer and suggest", "It answers questions, suggests facts and reports mistakes. Nothing changes until a person accepts."],
+  ["viewer", "Only answer", "It answers questions and changes nothing."],
   ["", "Another role", "One of your own, or one that manages more."],
 ]
 
@@ -54,7 +54,7 @@ function Step({ n, title, children }) {
 // Asks for a name, a role and a place, and makes the agent.
 function Make({ d, onMade }) {
   const spaces = d.spaces.length ? d.spaces : [currentNamespace()], can = id => !id || givable(d, true).some(r => r.id === id)
-  const [name, setName] = useState(""), [may, setMay] = useState(can("contributor") ? "contributor" : "viewer"), [other, setOther] = useState("reviewer")
+  const [name, setName] = useState(""), [may, setMay] = useState(["editor", "contributor"].find(can) || "viewer"), [other, setOther] = useState("reviewer")
   const [space, setSpace] = useState(spaces.includes(currentNamespace()) ? currentNamespace() : spaces[0]), [days, setDays] = useState("0")
   const save = async e => {
     e.preventDefault()
@@ -70,7 +70,7 @@ function Make({ d, onMade }) {
       <label>Its name<input class="field" required maxlength="80" placeholder="Support bot" value=${name} onInput=${e => setName(e.target.value)}/></label>
       <label>Where<select class="field" value=${space} onChange=${e => setSpace(e.target.value)}>${spaces.map(n => html`<option value=${n}>Only in ${n}</option>`)}<option value="">In every namespace</option></select></label>
       <label>Its token works<${Days} value=${days} onChange=${setDays}/></label></div>
-      <p class="help">What it does is recorded under its name.</p></div>
+      <p class="help">What it does is recorded under its name, with yours as whom it works for.</p></div>
     <div class="row" style="margin-top:.75rem"><button class="btn primary" disabled=${!name.trim()}>Add the agent</button></div></form>`
 }
 

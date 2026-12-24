@@ -23,6 +23,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // TagNames are the review tags, in order.
@@ -73,6 +74,7 @@ type Graph interface {
 	SetCalibrator(ctx context.Context, weights []any) error
 	AddSuggested(ctx context.Context, s knowledge.Suggested, in knowledge.SuggestedFact, reviewer string) (
 		string, error)
+	AddFound(ctx context.Context, in knowledge.SuggestedFact, author string) (knowledge.Found, error)
 	CorrectSuggested(ctx context.Context, s knowledge.Suggested, id string, e knowledge.FactEdit,
 		evidence []knowledge.Span, reviewer string) (string, error)
 	EndSuggested(ctx context.Context, s knowledge.Suggested, id, endedOn, reviewer string) error
@@ -197,9 +199,17 @@ func (r *Review) update(ctx context.Context, t *store.Table, where expr.Expr, va
 	return r.st.Update(ctx, t, where, "", vals)
 }
 
+// onlyPerson refuses a decision by an agent.
+func onlyPerson(ctx context.Context) error {
+	if access.ByAgent(ctx) {
+		return invalid("%s", access.OnlyPerson)
+	}
+	return nil
+}
+
 // acting stamps the writes of a person's action: an mcp: caller is an agent, anyone else a person.
 func (r *Review) acting(ctx context.Context, who, reason string) context.Context {
-	kind := "human"
+	kind := access.Hand(ctx)
 	if len(who) >= 4 && who[:4] == "mcp:" {
 		kind = "agent"
 	}

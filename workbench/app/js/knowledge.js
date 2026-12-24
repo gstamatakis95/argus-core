@@ -1,6 +1,7 @@
 // Entity summaries with their proof, and the two review items that come from the knowledge passes:
 // possible duplicate entities and facts that a newer fact may have ended.
 import { html, useState, api, act, reviewer, useData, Quote, href, plural, when } from "./ui.js"
+import { GuideButton } from "./guidance.js"
 
 const who = () => ({ reviewer: reviewer() })
 
@@ -16,6 +17,7 @@ export function SummaryPanel({ entityId }) {
       ${s.locked && html`<span class="tag">Written by ${s.author}</span>`}
       ${s.stale && html`<span class="tag flag" title="The facts changed after this summary was written">Out of date</span>`}
       <span class="grow"></span>
+      ${edit === null && html`<${GuideButton} parts=${["summaries"]} small/>`}
       ${edit === null && html`<button class="btn sm quiet" onClick=${() => setEdit(s.text)}>Edit</button>`}
       ${edit === null && !s.locked && s.stale && html`<button class="btn sm quiet" onClick=${() => act(() => api(`/entities/${entityId}/summary/refresh`, { method: "POST" }), "Summary brought up to date")}>Refresh</button>`}
       ${edit === null && s.locked && html`<button class="btn sm quiet" title="Go back to a summary generated from the facts" onClick=${() => act(() => api(`/entities/${entityId}/summary/release`, { method: "POST", body: who() }), "Summary is generated from the facts again")}>Use generated</button>`}</div>

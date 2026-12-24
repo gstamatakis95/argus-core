@@ -14,7 +14,7 @@ The workbench is the web UI. Everything on it is live data, and every fix goes t
 | Overview | Counts, what needs a look, running the agents, [how they find the ontology](algorithms.md#two-ways-to-find-the-ontology) |
 | Ontology | The map of kinds and links: rename, move, merge, lock, add |
 | Glossary | Every kind and link with its meaning in plain words |
-| Entities and Facts | Browse, filter, correct, accept or reject, one by one or in bulk |
+| Entities and Facts | Browse, filter, correct, accept or reject, one by one or in bulk. Things with a number for a name are [one row per class](references.md) |
 | Graph | The facts as a picture you can expand |
 | Sources | Read a call or a file with its facts marked in the text |
 | Review | What to check next, and why. What [agents suggest](review.md#facts-your-agents-suggest) |
@@ -35,7 +35,7 @@ The workbench is the web UI. Everything on it is live data, and every fix goes t
 | People and access | People, agents and teams, [what each may do](people-and-access.md), and who changed that |
 | Standards | Links to schema.org and FIBO, exports |
 | History | Every version, who changed what, undo |
-| Guidance | What you [tell the models in your own words](guidance.md), rules learned from corrections, and changes asked for in plain words |
+| Prompts and guidance | What you [tell the models in your own words](guidance.md), the whole prompt a model gets, rules learned from corrections, and changes asked for in plain words |
 
 The menu on the left puts these screens under Knowledge, Schema, Work, Checks and Setup. Press a heading to fold its group. On a phone the button at the top left opens the menu.
 

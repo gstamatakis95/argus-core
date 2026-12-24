@@ -31,7 +31,7 @@ func TestCommandLine(t *testing.T) {
 		return strings.Join(out, " ")
 	}
 	for got, want := range map[string]string{
-		names(&options{quick: true}):           "saas insurance knowledge search alignment agents",
+		names(&options{quick: true}):           "saas insurance knowledge references search alignment agents",
 		names(&options{model: true}):           "saas insurance temporal dates agents",
 		names(&options{}, "public"):            "dialogre redocred text2kg sgd llms4ol scope locomo",
 		names(&options{quick: true}, "review"): "review",

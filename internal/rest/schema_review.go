@@ -6,6 +6,7 @@ package rest
 
 import (
 	"maps"
+	"net/http"
 	"reflect"
 	"slices"
 	"sort"
@@ -16,6 +17,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // decision is one decision on an op.
@@ -58,6 +60,9 @@ func (g *API) decide(c *call) (any, error) {
 	body := decisionsIn{Reviewer: "reviewer"}
 	if err := c.decode(&body); err != nil {
 		return nil, err
+	}
+	if access.ByAgent(c.ctx) {
+		return nil, status(http.StatusForbidden, "%s", access.OnlyPerson)
 	}
 	w, err := g.load(c.ctx)
 	if err != nil {

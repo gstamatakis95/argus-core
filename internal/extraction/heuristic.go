@@ -43,11 +43,14 @@ between during`)
 	hypPhrases = []string{"thinking about", "considering", "planning to", "looking to", "interested in"}
 	mayVerb    = `(?<!\d )(?<!\bin )(?<!\bof )(?<!\bsince )(?<!\buntil )(?<!\bfrom )(?<!\bto )` +
 		`(?<!\bearly )(?<!\blate )may(?! \d)`
-	hypRx    = compile(`\b(might|`+mayVerb+`|if|thinking about|considering|would|planning to)\b`, regexp2.IgnoreCase)
-	hedgeRx  = compile(hedgePat, regexp2.IgnoreCase)
-	reqRx    = compile(`^(?:[\w ]+, |[A-Za-z]+ ){0,2}(could you|can you|please|would you)\b`, regexp2.IgnoreCase)
-	namePat  = `\b[A-Z][A-Za-z0-9]*(?:-\d+)?(?: (?:of |& )?[A-Z][A-Za-z0-9]*(?:-\d+)?)*`
-	nameRx   = compile(namePat, regexp2.None)
+	hypRx   = compile(`\b(might|`+mayVerb+`|if|thinking about|considering|would|planning to)\b`, regexp2.IgnoreCase)
+	hedgeRx = compile(hedgePat, regexp2.IgnoreCase)
+	reqRx   = compile(`^(?:[\w ]+, |[A-Za-z]+ ){0,2}(could you|can you|please|would you)\b`, regexp2.IgnoreCase)
+	namePat = `\b[A-Z][A-Za-z0-9]*(?:-\d+)?(?: (?:of |& )?[A-Z][A-Za-z0-9]*(?:-\d+)?)*`
+	nameRx  = compile(namePat, regexp2.None)
+	refRx   = compile(`(?<![\w/.#-])(?:#\p{L}[\w-]*\d[\w-]*|[a-z]{2,}(?:-[a-z]+)*-\d[\w-]*|`+
+		`([a-z]+) #?\d{2,}(?![\w.,%]*\d))`,
+		regexp2.None)
 	pronRx   = compile(`\b([Ww]e|[Oo]ur|I|[Mm]y|[Tt]hey|[Tt]heir|[Ii]t|[Ii]ts)\b`, regexp2.None)
 	sentRx   = compile(`(?<=[.?!])\s+(?=[A-Z\["'])`, regexp2.None)
 	prefixRx = compile(`(?:^|\s)(the|our|a|an|this|that|their|your)\s+((?:[a-z]+\s){1,3})$`, regexp2.IgnoreCase)
@@ -226,7 +229,7 @@ func (h *Heuristic) Extract(_ context.Context, ch Chunk, schema *SchemaView, doc
 		case ch.SourceType == "page" && seg.Kind == "section":
 			pos := a
 			for line := range strings.SplitSeq(sl(ch.Text, a, b), "\n") {
-				if strings.TrimSpace(line) != "" && !strings.HasPrefix(line, "#") && !strings.HasPrefix(line, "|") {
+				if strings.TrimSpace(line) != "" && !isHeading(line) && !strings.HasPrefix(line, "|") {
 					r.line(line, pos, "", "")
 				}
 				pos += rlen(line) + 1
@@ -236,6 +239,12 @@ func (h *Heuristic) Extract(_ context.Context, ch Chunk, schema *SchemaView, doc
 		}
 	}
 	return r.out, nil
+}
+
+// isHeading tells whether a line is a Markdown heading. "#incident-123 is over" is none.
+func isHeading(line string) bool {
+	text := strings.TrimLeft(line, "#")
+	return text != line && (text == "" || text[0] == ' ')
 }
 
 // line reads one line: a glossary entry, else its sentences.

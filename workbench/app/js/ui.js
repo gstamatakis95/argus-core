@@ -119,6 +119,10 @@ export const setSamples = names => { samples = new Set(names || []) }
 export const isSample = name => samples.has(name)
 // A name in a sentence, marked when a sample made it up.
 export const named = name => name && isSample(name) ? `${name} (sample)` : name
+// Who did something: a person by name, an agent by name with whom it works for, and argus's own steps as the agents.
+let agents = {}
+export const setAgents = byName => { agents = byName || {} }
+export const doer = (name, kind) => kind === "human" ? named(name) : agents[name] || (kind === "agent" ? "the agents" : named(name))
 
 // Run a write, say what happened, and tell every open view to reload.
 export async function act(fn, done) {

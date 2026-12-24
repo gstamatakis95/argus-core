@@ -48,41 +48,98 @@ func (s *Service) guidance(ctx context.Context) (*connect.Response[settingsv1.Ge
 	return connect.NewResponse(out), nil
 }
 
-// SetGuidance saves what the namespace says about one part, and answers with all of them. A guide with no text that
-// replaces nothing is none.
+// partCalled finds a part by its name.
+func partCalled(name string) (guidance.Part, error) {
+	parts := guidance.Parts()
+	names := make([]string, len(parts))
+	for i, p := range parts {
+		if p.Name == name {
+			return p, nil
+		}
+		names[i] = p.Name
+	}
+	return guidance.Part{}, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("part must be one of %v", names))
+}
+
+// guideFor checks a guide for a part and returns it the way it is saved. One with no text that replaces nothing is
+// none.
+func guideFor(part guidance.Part, g *settingsv1.Guide) (*settingsv1.Guide, error) {
+	text := strings.TrimSpace(g.GetText())
+	if text == "" && !g.GetReplace() {
+		return nil, nil
+	}
+	guide, said := &settingsv1.Guide{Text: &text, Replace: new(g.GetReplace())}, &settingsv1.Guidance{}
+	part.Put(said, guide)
+	if err := kset.Validate(&settingsv1.Settings{Guidance: said}); err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	return guide, nil
+}
+
+// putting is the change to a namespace's settings that saves a guide for a part.
+func putting(part guidance.Part, guide *settingsv1.Guide) func(*settingsv1.Settings) {
+	return func(body *settingsv1.Settings) {
+		if body.Guidance == nil {
+			body.Guidance = &settingsv1.Guidance{}
+		}
+		part.Put(body.Guidance, guide)
+	}
+}
+
+// SetGuidance saves what the namespace says about one part, and answers with all of them.
 func (s *Service) SetGuidance(ctx context.Context, req *connect.Request[settingsv1.SetGuidanceRequest]) (
 	*connect.Response[settingsv1.GetGuidanceResponse], error) {
 	sc, err := scopeFor(ctx, req.Msg.GetScope())
 	if err != nil {
 		return nil, err
 	}
-	parts := guidance.Parts()
-	i := slices.IndexFunc(parts, func(p guidance.Part) bool { return p.Name == req.Msg.GetPart() })
-	if i < 0 {
-		names := make([]string, len(parts))
-		for j, p := range parts {
-			names[j] = p.Name
-		}
-		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("part must be one of %v", names))
-	}
-	var guide *settingsv1.Guide
-	if text := strings.TrimSpace(req.Msg.GetGuide().GetText()); text != "" || req.Msg.GetGuide().GetReplace() {
-		guide = &settingsv1.Guide{Text: &text, Replace: new(req.Msg.GetGuide().GetReplace())}
-	}
-	said := &settingsv1.Guidance{}
-	parts[i].Put(said, guide)
-	if err := kset.Validate(&settingsv1.Settings{Guidance: said}); err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
-	}
-	_, err = s.Store.Change(ctx, sc, authorOf(ctx, req.Msg.GetAuthor()), func(body *settingsv1.Settings) {
-		if body.Guidance == nil {
-			body.Guidance = &settingsv1.Guidance{}
-		}
-		parts[i].Put(body.Guidance, guide)
-	})
+	part, err := partCalled(req.Msg.GetPart())
 	if err != nil {
+		return nil, err
+	}
+	guide, err := guideFor(part, req.Msg.GetGuide())
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.Store.Change(ctx, sc, authorOf(ctx, req.Msg.GetAuthor()), putting(part, guide)); err != nil {
 		return nil, err
 	}
 	s.Resolver.Forget(sc)
 	return s.guidance(scope.With(ctx, sc))
+}
+
+// PreviewGuidance shows what a model is sent for the steps that read a part, with a guide that is not saved if the
+// request holds one.
+func (s *Service) PreviewGuidance(ctx context.Context, req *connect.Request[settingsv1.PreviewGuidanceRequest]) (
+	*connect.Response[settingsv1.PreviewGuidanceResponse], error) {
+	sc, err := scopeFor(ctx, req.Msg.GetScope())
+	if err != nil {
+		return nil, err
+	}
+	part, err := partCalled(req.Msg.GetPart())
+	if err != nil {
+		return nil, err
+	}
+	ctx = scope.With(ctx, sc)
+	if req.Msg.GetGuide() != nil {
+		guide, err := guideFor(part, req.Msg.GetGuide())
+		if err != nil {
+			return nil, err
+		}
+		ctx = kset.WithDraft(ctx, putting(part, guide))
+	}
+	st, _, err := s.Resolver.Resolve(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	off, out := kset.StepsOff(ctx, st, part.Steps), &settingsv1.PreviewGuidanceResponse{}
+	for _, step := range part.Steps {
+		p, err := s.Prompt(ctx, step)
+		if err != nil {
+			return nil, err
+		}
+		out.Prompts = append(out.Prompts, &settingsv1.GuidedPrompt{Step: step, System: p.System, Message: p.Message,
+			Said: guidance.Said(ctx, guidance.Reading(step)...), Off: slices.Contains(off, step)})
+	}
+	return connect.NewResponse(out), nil
 }

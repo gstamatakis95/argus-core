@@ -21,12 +21,16 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/internal/search"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // entityQuery filters the entity list.
 type entityQuery struct {
 	q, classID, review, sort string
 	offset, limit            int
+	// fold leaves out the numbered things of a class that has many, unless a name or a class is asked for. Then it says
+	// what they are about.
+	fold bool
 }
 
 // entitiesRoute answers GET /ui/entities.
@@ -44,14 +48,15 @@ func (g *API) entitiesRoute(c *call) (any, error) {
 		return nil, err
 	}
 	return w.entities(entityQuery{q: c.q("q", ""), classID: c.q("class_id", ""), review: c.q("review", ""),
-		sort: c.q("sort", "name"), offset: offset, limit: min(limit, 500)})
+		sort: c.q("sort", "name"), offset: offset, limit: min(limit, 500), fold: c.qbool("fold", false)})
 }
 
-// entityCounts are the live facts and the documents of every entity.
-func (w *wb) entityCounts() (map[string]int, map[string]map[string]bool, error) {
-	facts, err := w.rows(knowledge.Assertions, expr.In("status", "committed", "pending"))
+// entityCounts are the live facts, and how many of them and which documents name every entity.
+func (w *wb) entityCounts() ([]store.Row, map[string]int, map[string]map[string]bool, error) {
+	facts, err := w.rows(knowledge.Assertions, expr.In("status", "committed", "pending"), expr.Asc("created_at"),
+		expr.Asc("id"))
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	nfacts := map[string]int{}
 	for _, a := range facts {
@@ -62,7 +67,7 @@ func (w *wb) entityCounts() (map[string]int, map[string]map[string]bool, error) 
 	}
 	ms, err := w.rows(knowledge.Mentions, nil)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	ndocs := map[string]map[string]bool{}
 	for _, m := range ms {
@@ -72,7 +77,7 @@ func (w *wb) entityCounts() (map[string]int, map[string]map[string]bool, error) 
 		}
 		ndocs[e][store.Str(m, "doc_id")] = true
 	}
-	return nfacts, ndocs, nil
+	return facts, nfacts, ndocs, nil
 }
 
 // nameMatches says whether a folded query is in an entity's name or aliases.
@@ -88,11 +93,14 @@ func nameMatches(e store.Row, ql string) bool {
 	return false
 }
 
-// entityListPage is one page of the entity list with the facets of the whole list.
+// entityListPage is one page of the entity list with the facets of the whole list. Folded are the classes whose
+// numbered things were left out, and Common is what the things of such a class share.
 type entityListPage struct {
 	Total  int            `json:"total"`
 	Items  []listedEntity `json:"items"`
 	Facets entityFacets   `json:"facets"`
+	Folded []foldedClass  `json:"folded,omitempty"`
+	Common []link         `json:"common,omitempty"`
 }
 
 // entityFacets counts the entities of a list by review tag and by class.
@@ -101,7 +109,8 @@ type entityFacets struct {
 	Class  []facet        `json:"class"`
 }
 
-// listedEntity is an entity in a list, with how many live facts and documents name it.
+// listedEntity is an entity in a list, with how many live facts and documents name it. About says what one with a
+// number for a name is about.
 type listedEntity struct {
 	factview.Entity
 	Aliases   []string   `json:"aliases"`
@@ -112,11 +121,12 @@ type listedEntity struct {
 	Facts     int        `json:"facts"`
 	Documents int        `json:"documents"`
 	CreatedAt loose.Text `json:"created_at"`
+	About     string     `json:"about,omitempty"`
 }
 
 // entities is the entity list with its review and class facets.
 func (w *wb) entities(q entityQuery) (*entityListPage, error) {
-	nfacts, ndocs, err := w.entityCounts()
+	facts, nfacts, ndocs, err := w.entityCounts()
 	if err != nil {
 		return nil, err
 	}
@@ -143,8 +153,13 @@ func (w *wb) entities(q entityQuery) (*entityListPage, error) {
 		}
 	}
 	sortEntities(found, q.sort)
-	return &entityListPage{Total: len(found), Items: page(found, q.offset, q.limit),
-		Facets: entityFacets{Review: byReview.dict(), Class: byClass.facets(w.label)}}, nil
+	out := &entityListPage{Items: found,
+		Facets: entityFacets{Review: byReview.dict(), Class: byClass.facets(w.label)}}
+	if q.fold {
+		w.foldList(out, facts, q.q == "" && q.classID == "")
+	}
+	out.Total, out.Items = len(out.Items), page(out.Items, q.offset, q.limit)
+	return out, nil
 }
 
 // aliases are the other names of an entity, never nil.
@@ -409,7 +424,10 @@ func (g *API) patchEntity(c *call) (any, error) {
 	if _, ok := vals["name"]; ok {
 		why = "rename entity"
 	}
-	vals["locked"] = true
+	if err := knowledge.Yields(c.ctx, e); err != nil {
+		return nil, err
+	}
+	vals["locked"] = !access.ByAgent(c.ctx)
 	actx := w.k.Store().Acting(c.ctx, "human", body.Reviewer, why, false)
 	err = w.k.Store().InTx(actx, func(ctx context.Context) error {
 		if _, err := w.k.Store().Update(ctx, knowledge.Entities, expr.Eq("id", e["id"]), effective, vals); err != nil {
@@ -505,8 +523,8 @@ func equalStrings(a, b []string) bool {
 
 // logABox appends a person's op to the ABox log.
 func (w *wb) logABox(ctx context.Context, op map[string]any, author string) error {
-	_, err := w.k.Store().Insert(ctx, knowledge.Oplog, store.Row{"layer": "abox", "op": op, "author_kind": "human",
-		"author": author, "version": "", "created_at": store.NowOf(ctx)})
+	_, err := w.k.Store().Insert(ctx, knowledge.Oplog, store.Row{"layer": "abox", "op": op,
+		"author_kind": access.Hand(ctx), "author": author, "version": "", "created_at": store.NowOf(ctx)})
 	return err
 }
 
@@ -551,7 +569,7 @@ func (g *API) addEntity(c *call) (any, error) {
 	if err := checkSpan(vf, vt); err != nil {
 		return nil, err
 	}
-	id, err := w.k.AddEntity(c.ctx, knowledge.NewEntity{ClassID: body.ClassID, Name: name, Origin: "human",
+	id, err := w.k.AddEntity(c.ctx, knowledge.NewEntity{ClassID: body.ClassID, Name: name, Origin: access.Hand(c.ctx),
 		Aliases: body.Aliases, Author: body.Reviewer, ValidFrom: vf, ValidTo: vt})
 	if err != nil {
 		return nil, err

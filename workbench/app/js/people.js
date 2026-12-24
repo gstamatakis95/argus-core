@@ -16,7 +16,7 @@ export async function load(tenant) {
     ...["ListMembers", "ListTeams", "ListRoles", "ListGrants", "ListNamespaces"].map(n => call(n, { tenant }))])
   const here = (me.workspaces || []).find(w => w.id === tenant) || {}
   const people = (members.members || []).map(m => ({ id: m.user.id, name: m.handle || m.user.name || m.user.email || "Owner", email: m.user.email,
-    agent: m.user.kind === "agent", username: m.username, role: m.role })).sort(byName)
+    agent: m.user.kind === "agent", username: m.username, role: m.role, by: m.invitedBy })).sort(byName)
   return { tenant, me, people, here, mine: new Set(here.myActions || []), teams: (teams.teams || []).map(t => ({ ...t, memberIds: t.memberIds || [] })).sort(byName),
     roles: roles.roles || [], actions: roles.actions || [], grants: (grants.grants || []).filter(g => g.namespace), spaces: (spaces.namespaces || []).map(n => n.name) }
 }
@@ -141,11 +141,13 @@ function Rights({ d, who, onClose }) {
 function People({ d, open }) {
   const [refused, setRefused] = useState(0)   // counts refusals, so that a select goes back to the role somebody has
   const edit = d.mine.has("members.manage")
+  const worksFor = m => (d.people.find(p => p.id === m.by) || {}).name
   const teamsOf = m => d.teams.filter(t => t.memberIds.includes(m.id))
   const remove = m => confirm(`Take ${m.name} out of ${d.here.name || d.tenant}? Their roles and tokens end now. What they did keeps their name.`) &&
     act(() => call("RemoveMember", { tenant: d.tenant, userId: m.id }), `${m.name} is out`)
   return html`<div class="panel"><table class="list" data-testid="people"><thead><tr><th>Name</th><th>Role in the workspace</th><th>On single namespaces</th><th>Teams</th><th></th></tr></thead><tbody>
     ${d.people.map(m => html`<tr key=${m.id}><td><span class="person"><${Avatar} name=${m.name} size=${24}/><b>${m.name}</b>${m.agent && html`<span class="tag">agent</span>`}</span>
+        ${m.agent && worksFor(m) && html`<div class="faint small" style="margin-left:1.875rem">for ${worksFor(m)}</div>`}
         ${(m.username || m.email) && html`<div class="faint small" style="margin-left:1.875rem">${[m.username, m.email].filter(Boolean).join(", ")}</div>`}</td>
       <td>${edit && (m.role !== "owner" || d.here.myRole === "owner") ? html`<${RoleSelect} key=${m.role + refused} d=${d} value=${m.role} label=${`Role of ${m.name}`} agent=${m.agent} onChange=${role =>
           act(() => call("SetMemberRole", { tenant: d.tenant, userId: m.id, role }), `${m.name} is now ${roleOf(d, role)}`).then(r => r || setRefused(refused + 1))}/>` : roleOf(d, m.role)}</td>
