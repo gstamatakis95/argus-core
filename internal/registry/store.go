@@ -20,6 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // Schema is the registry's Postgres schema.
@@ -293,6 +294,10 @@ func (r *applyRun) apply(op Op, kind string) (Op, error) {
 // normalised), the refused ones and the new version. Nothing is written when no op applies.
 func (s *Store) ApplyOps(ctx context.Context, ops []Op, authorKind, author, changesetID string) (
 	applied []Op, failed []Failed, version string, err error) {
+	authorKind = handOf(ctx, authorKind)
+	if err := noLocks(ctx, ops); err != nil {
+		return nil, nil, "", err
+	}
 	err = s.exclusive(ctx, func(ctx context.Context) error {
 		applied, failed, version, err = s.applyOps(ctx, ops, authorKind, author, changesetID)
 		return err
@@ -456,9 +461,35 @@ func fillIDs(ctx context.Context, ops []Op) {
 	}
 }
 
+// noLocks refuses locking and unlocking by an agent.
+func noLocks(ctx context.Context, ops []Op) error {
+	if !access.ByAgent(ctx) {
+		return nil
+	}
+	for _, op := range ops {
+		if k := Kind(op); k == "lock" || k == "unlock" {
+			return opErr("locked", "%s", access.OnlyPerson)
+		}
+	}
+	return nil
+}
+
+// handOf is the kind of author of a change that says it is of a kind. A person's edit is an agent's when an agent makes
+// the call: it locks nothing and is refused where a person locked something.
+func handOf(ctx context.Context, kind string) string {
+	if kind == "human" {
+		return access.Hand(ctx)
+	}
+	return kind
+}
+
 // Change applies ops at once as one change set, the same way for a person, an agent or a seed. The change set is
 // accepted when any op applied, rejected otherwise. Each op is recorded with its status.
 func (s *Store) Change(ctx context.Context, ops []Op, authorKind, author, rationale string) (res *Result, err error) {
+	authorKind = handOf(ctx, authorKind)
+	if err := noLocks(ctx, ops); err != nil {
+		return nil, err
+	}
 	err = s.exclusive(ctx, func(ctx context.Context) error {
 		res, err = s.change(ctx, ops, authorKind, author, rationale)
 		return err
@@ -526,6 +557,7 @@ func (s *Store) DryRun(ctx context.Context, ops []Op, authorKind string) (*Resul
 		return nil, nil, err
 	}
 	fillIDs(ctx, ops)
+	authorKind = handOf(ctx, authorKind)
 	plan, err := s.agenda(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -552,10 +584,10 @@ func (s *Store) DryRun(ctx context.Context, ops []Op, authorKind string) (*Resul
 	return res, run.o, nil
 }
 
-// Revert undoes a change set by applying the inverses of its ops, newest first, as a new change set. Without
+// RevertBy undoes a change set by applying the inverses of its ops, newest first, as a new change set. Without
 // force it refuses when a later op touched the same elements, and returns those ops as conflicts. A change set that is
 // already reverted is refused even with force, because undoing it again would only undo what came after.
-func (s *Store) Revert(ctx context.Context, csID, reviewer string, force bool) (res *Result, err error) {
+func (s *Store) RevertBy(ctx context.Context, csID, reviewer string, force bool) (res *Result, err error) {
 	err = s.exclusive(ctx, func(ctx context.Context) error {
 		res, err = s.revert(ctx, csID, reviewer, force)
 		return err
@@ -563,7 +595,21 @@ func (s *Store) Revert(ctx context.Context, csID, reviewer string, force bool) (
 	return res, err
 }
 
-// revert is Revert for the one writer of the scope.
+// Revert is RevertBy for a caller of its own accord. An agent does not take back what a person changed.
+func (s *Store) Revert(ctx context.Context, csID, reviewer string, force bool) (*Result, error) {
+	if access.ByAgent(ctx) {
+		cs, err := s.St.Get(ctx, ChangeSets, csID)
+		if err != nil {
+			return nil, err
+		}
+		if k := store.Str(cs, "kind"); force || k == "human" || k == "correction" || k == "curator" {
+			return nil, opErr("locked", "%s", access.Yields)
+		}
+	}
+	return s.RevertBy(ctx, csID, reviewer, force)
+}
+
+// revert is RevertBy for the one writer of the scope.
 func (s *Store) revert(ctx context.Context, csID, reviewer string, force bool) (*Result, error) {
 	log, err := s.tboxLog(ctx, expr.Eq("changeset_id", csID))
 	if err != nil {

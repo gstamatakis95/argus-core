@@ -1,6 +1,6 @@
 // Both time axes in the workbench: the time bar that moves every screen to a point in time, an entity's
 // timeline, the valid-by-known chart of one property, the history of one fact, and the compare screen.
-import { named, html, useState, useEffect, useRef, useCallback, useMemo, api, useData, useOutside, bus, href, timeView, Modal, Loading, toast, act, reviewer, plural } from "./ui.js"
+import { named, doer, html, useState, useEffect, useRef, useCallback, useMemo, api, useData, useOutside, bus, href, timeView, Modal, Loading, toast, act, reviewer, plural } from "./ui.js"
 
 const DAY = 86400000
 const ms = v => (v ? new Date(v.length === 10 ? v + "T00:00:00Z" : v).getTime() : null)
@@ -167,7 +167,7 @@ export function FactHistory({ id, onClose }) {
       return html`<p class="dim" style="margin:2px 0 .75rem">${last.label}</p>
       <ol>${d.versions.map((v, i) => html`<li class=${v.tx_to ? "" : "cur"}>
         <div class="row"><b>${i === 0 ? "First recorded" : v.tx_to ? "Changed" : "Current belief"}</b><span class="faint small">${moment(v.tx_from)}${v.tx_to ? " until " + moment(v.tx_to) : ""}</span>
-          <span class="grow"></span><span class="tag">${WHO[v.author_kind] || v.author_kind}${v.author && v.author_kind === "human" ? ": " + v.author : ""}</span></div>
+          <span class="grow"></span><span class="tag">${v.author_kind === "agent" ? doer(v.author, v.author_kind) : `${WHO[v.author_kind] || v.author_kind}${v.author && v.author_kind === "human" ? ": " + v.author : ""}`}</span></div>
         <div class="small">True ${span(v.valid_from, v.valid_to)}. ${STATE[v.fact.state] ? "State: " + STATE[v.fact.state] + "." : ""}</div>
         ${i > 0 && html`<ul class="small">${Object.entries(v.changed).filter(([k]) => FIELD[k]).map(([k, c]) => html`<li>${FIELD[k]}: ${k === "valid" ? html`${span(...c.from)} <i>became</i> ${span(...c.to)}`
           : k === "status" ? html`${STATE[c.from] || c.from} <i>became</i> ${STATE[c.to] || c.to}` : html`${String(c.from)} <i>became</i> ${String(c.to)}`}</li>`)}</ul>`}

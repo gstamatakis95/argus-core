@@ -6,6 +6,7 @@ package core
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -47,6 +48,7 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/documents"
 	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
 	"github.com/gstamatakis95/argus-core/ports/rerank"
+	"github.com/gstamatakis95/argus-core/ports/search/opensearch"
 	"github.com/gstamatakis95/argus-core/ports/secrets"
 	"github.com/gstamatakis95/argus-core/prompts"
 )
@@ -60,7 +62,7 @@ type Options struct {
 	LLM         *llmgateway.Domain // the LLM Gateway, built from Config when nil
 	Documents   documents.Store    // the documents facts are read from, core's own when nil
 	Secrets     secrets.Store      // where the secrets of connections are, sealed in the database when nil
-	Index       search.Index       // where search documents live, the process's memory when nil
+	Index       search.Index       // where search documents live, what Config says when nil
 	Reranker    rerank.Reranker    // what the reranker "service" asks, the one of Config when nil
 }
 
@@ -90,6 +92,7 @@ type Domains struct {
 	Views      tool.Set // the agent tools that answer with what the workbench shows, none when nil
 
 	accessStore accessstore.Store
+	searchDB    db.DB
 	blobs       blob.Store
 }
 
@@ -133,7 +136,8 @@ func Open(ctx context.Context, o Options) (*Domains, error) {
 
 // openAll opens the domains in dependency order.
 func (d *Domains) openAll(ctx context.Context, o Options) error {
-	steps := []func(context.Context, Options) error{d.openJobs, d.openSettings, d.openLLM, d.openRegistry,
+	steps := []func(context.Context, Options) error{d.openJobs, d.openSettings, d.openLLM, d.openIndexOf(&o),
+		d.openRegistry,
 		d.openExtraction, d.openSearch, d.openAlerts, d.openReasoner,
 		d.openNamespaces, d.openAccess, d.openAnswerTests, d.openRules}
 	for _, step := range steps {
@@ -209,6 +213,34 @@ func (d *Domains) openLLM(ctx context.Context, o Options) error {
 	d.Gen = d.LLM.Gateway
 	kset.InstallLLM(d.LLM.Gateway.Serves)
 	return nil
+}
+
+// openIndexOf opens the search schema and, when the operator named a search engine and the host brings no index of its
+// own, the index there. It sets the index for the steps after it.
+func (d *Domains) openIndexOf(all *Options) func(context.Context, Options) error {
+	return func(ctx context.Context, o Options) error {
+		var err error
+		if d.searchDB, err = d.migrated(ctx, o.URL, search.DBSchema, search.Migrations()); err != nil {
+			return err
+		}
+		if o.Index != nil || !o.Config.SearchOutside() {
+			return nil
+		}
+		name, err := search.NameOf(ctx, d.searchDB)
+		if err != nil {
+			return err
+		}
+		ix, err := opensearch.Open(o.Config.SearchURL, opensearch.Options{Prefix: name})
+		if err != nil {
+			return err
+		}
+		if err := ix.Ready(ctx); err != nil {
+			return fmt.Errorf("OpenSearch does not answer. Start it with docker compose up -d opensearch, or set "+
+				"search_url to where it is, or to memory:// to search in this process: %w", err)
+		}
+		all.Index = ix
+		return nil
+	}
 }
 
 // openRegistry opens the registry, ingest, knowledge and review domains and wires them to each other.
@@ -303,16 +335,12 @@ func (d *Domains) openExtraction(ctx context.Context, o Options) error {
 
 // openSearch opens the search domain and its follower over the knowledge graph.
 func (d *Domains) openSearch(ctx context.Context, o Options) error {
-	sdb, err := d.migrated(ctx, o.URL, search.DBSchema, search.Migrations())
-	if err != nil {
-		return err
-	}
 	order := o.Reranker
 	if r := o.Config.Rerank; order == nil && r.URL != "" {
 		order = core.NewHTTP(r.URL, r.Model, r.Key)
 	}
 	d.Search = search.New(search.Options{Knowledge: d.Knowledge, Registry: searchRegistry{St: d.RegStore},
-		Docs: d.Docs, DB: sdb, Embed: d.LLM.Gateway, Gen: d.Gen, Reranker: order,
+		Docs: d.Docs, DB: d.searchDB, Embed: d.LLM.Gateway, Gen: d.Gen, Reranker: order,
 		Index: o.Index, Graph: graphpg.New})
 	return nil
 }

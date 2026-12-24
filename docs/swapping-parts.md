@@ -3,11 +3,11 @@
 Argus reaches everything outside itself through an interface. You can change the database, the file store or the model without touching the code that finds facts.
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/swapping-phone.svg">
-<img src="diagrams/swapping.svg" alt="Eight parts, each with the version argus-platform uses, one for your laptop, and a place for your own"></picture>
+<img src="diagrams/swapping.svg" alt="Eight parts, each with the version argus-platform uses, one that needs no server, and a place for your own"></picture>
 
 This page is about the parts around Argus. For the steps that find and maintain facts, see [swapping an algorithm](algorithms.md).
 
-Core itself comes with Postgres, the models and the whole middle column. OpenSearch, S3, the access service and everything about Datadog are adapters in argus-platform.
+Core itself comes with Postgres, OpenSearch, the models and the whole middle column. S3, the access service and everything about Datadog are adapters in argus-platform.
 
 The middle column is also what the tests use. They need no server, and nothing has to be mocked by hand.
 

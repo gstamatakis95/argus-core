@@ -1,9 +1,11 @@
-# Argus core on one machine: Postgres, and the workbench with its API on http://localhost:8080. Sign in as
+# Argus core on one machine: Postgres, OpenSearch, and the workbench with its API on http://localhost:8080. Sign in as
 # admin with the password admin, and change it before you publish the port to others.
 #
 #   docker compose up -d               # with the sample calls and pages loaded, the first time
 #   docker compose run --service-ports argus serve    # empty
-#   docker compose up -d postgres      # the database alone, for `go run ./cmd/argus demo` and the tests
+#   docker compose up -d postgres opensearch   # what `go run ./cmd/argus serve` needs
+#
+# OpenSearch holds a copy of what is searched. Argus builds it from Postgres, again whenever it is gone.
 #
 # The production stack (Postgres, OpenSearch, S3, the platform app, the edge Worker) runs on local Kubernetes: `make up`
 # in argus-platform.
@@ -18,6 +20,24 @@ services:
       interval: 2s
       timeout: 5s
       retries: 30
+
+  # One node for this machine only: no passwords, and no refusing to write because the disk is nearly full.
+  opensearch:
+    image: &opensearch mirror.gcr.io/opensearchproject/opensearch:3.10.1
+    environment: &one-node
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      DISABLE_PERFORMANCE_ANALYZER_AGENT_CLI: "true"
+      cluster.routing.allocation.disk.threshold_enabled: "false"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    ports: ["127.0.0.1:9200:9200"]
+    volumes: [searchdata:/usr/share/opensearch/data]
+    healthcheck: &answers
+      test: [CMD-SHELL, "curl -fs 'http://127.0.0.1:9200/_cluster/health?local=true'"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
 
   # Scratch database for the benchmarks and tests (`make db` starts it, or `make bench PG=1`). In memory and with no write to disk, so it
   # is fast and forgets everything when it stops.
@@ -35,13 +55,22 @@ services:
       timeout: 5s
       retries: 60
 
+  # Scratch OpenSearch for the same runs (`make search`).
+  bench-search:
+    image: *opensearch
+    profiles: [bench]
+    environment: *one-node
+    ports: ["127.0.0.1:59201:9200"]
+    healthcheck: *answers
+
   argus:
     build: .
-    # To read with Claude: command: [demo, --set, settings.extraction.backend=model], and ANTHROPIC_API_KEY set.
+    # To read with Claude add: --set, settings.extraction.backend=model, and set ANTHROPIC_API_KEY.
     # docs/configuration.md has every setting and the other providers.
-    command: [demo]
+    command: [demo, --set, "search_url=opensearch+http://opensearch:9200"]
     depends_on:
       postgres: {condition: service_healthy}
+      opensearch: {condition: service_healthy}
     ports: ["127.0.0.1:8080:8080"]
     volumes: [files:/data]
     environment:
@@ -50,4 +79,5 @@ services:
 
 volumes:
   pgdata:
+  searchdata:
   files:
