@@ -24,3 +24,13 @@ func TestDateValue(t *testing.T) {
 		t.Errorf("without a day to count from: %q", got)
 	}
 }
+
+// TestTextValue turns only a time that is counted from the day of the source into a date.
+func TestTextValue(t *testing.T) {
+	for in, want := range map[string]string{"yesterday": "2023-05-07", "last year": "2022", "Friday": "Friday",
+		"June 2023": "June 2023", "two days ago": "2023-05-06", "last chance": "last chance", "": ""} {
+		if got := TextValue(in, "2023-05-08"); got != want {
+			t.Errorf("%q is %q, not %q", in, got, want)
+		}
+	}
+}

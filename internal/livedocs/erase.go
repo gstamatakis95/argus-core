@@ -1,0 +1,152 @@
+// What happens to the words of documents when a source is deleted. What rested only on it leaves the current text at
+// once. When the source is purged, the sections that quoted it lose their words in every version too.
+
+package livedocs
+
+import (
+	"context"
+	"slices"
+
+	"google.golang.org/protobuf/proto"
+
+	askv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1"
+	pb "github.com/gstamatakis95/argus-core/gen/go/argus/livedocs/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+)
+
+// docsOf are the documents that a section quotes.
+func docsOf(x *pb.Section) []any {
+	out := []any{}
+	for _, s := range x.Sources {
+		for _, q := range s.Quotes {
+			if !slices.Contains(out, any(q.DocId)) {
+				out = append(out, q.DocId)
+			}
+		}
+	}
+	return out
+}
+
+// strip takes the deleted sources out of a section, with the statements that rest on them, and tells whether there
+// were any. Sources that other documents carry too only lose the quote.
+func strip(x *pb.Section, gone map[string]bool) bool {
+	without := map[int32]bool{}
+	found := false
+	x.Sources = slices.DeleteFunc(x.Sources, func(s *pb.Source) bool {
+		had := len(s.Quotes)
+		s.Quotes = slices.DeleteFunc(s.Quotes, func(q *pb.Quote) bool { return gone[q.DocId] })
+		found = found || len(s.Quotes) < had
+		if had > 0 && len(s.Quotes) == 0 {
+			without[s.N] = true
+		}
+		return without[s.N]
+	})
+	x.Statements = slices.DeleteFunc(x.Statements, func(s *askv1.Statement) bool {
+		return slices.ContainsFunc(s.Citations, func(n int32) bool { return without[n] })
+	})
+	if len(without) > 0 {
+		x.Note = "A part of this section left with a source that was deleted."
+	}
+	return found
+}
+
+// Gone settles the deletion of sources in a scope, and remembers them for the sections that are being written.
+func (s *Service) Gone(ctx context.Context, sc scope.Scope, docs []string, purged bool) error {
+	ctx, st, err := s.in(ctx, sc)
+	if err != nil || len(docs) == 0 {
+		return err
+	}
+	gone := map[string]bool{}
+	for _, d := range docs {
+		gone[d] = true
+	}
+	if err := st.Exclusive(acting(ctx, st, argus, "a source was deleted"), lock, func(ctx context.Context) error {
+		if _, err := st.Delete(ctx, removed, expr.In("id", docs...)); err != nil {
+			return err
+		}
+		rows := make([]store.Row, 0, len(gone))
+		for d := range gone {
+			rows = append(rows, store.Row{"id": d})
+		}
+		if err := st.InsertMany(ctx, removed, rows); err != nil {
+			return err
+		}
+		return stripAll(ctx, st, gone)
+	}); err != nil || !purged {
+		return err
+	}
+	return erasePast(ctx, st, gone)
+}
+
+// stripAll takes deleted sources out of every current text.
+func stripAll(ctx context.Context, st *store.Store, gone map[string]bool) error {
+	rows, err := st.Rows(ctx, texts, store.Query{})
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		t, err := textOf(r)
+		if err != nil {
+			return err
+		}
+		found := false
+		for _, x := range t.Sections {
+			found = strip(x, gone) || found
+		}
+		if !found {
+			continue
+		}
+		t.RefreshId = ""
+		if err := keepText(ctx, st, store.Str(r, "id"), t); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// erasePast takes the words out of the sections of earlier versions that quote purged sources.
+func erasePast(ctx context.Context, st *store.Store, gone map[string]bool) error {
+	var broken error
+	_, err := st.Redact(ctx, expr.Eq("kind", texts.Name), func(_ string, data map[string]any) (map[string]any,
+		[]string) {
+		t := &pb.Text{}
+		if err := fromJSON(data["body"], t); err != nil {
+			broken = err
+			return data, nil
+		}
+		found := false
+		for i, x := range t.Sections {
+			if !strip(proto.CloneOf(x), gone) {
+				continue
+			}
+			found = true
+			t.Sections[i] = &pb.Section{Id: x.Id, Title: x.Title, Writer: x.Writer, Model: x.Model,
+				WrittenAt: x.WrittenAt, Erased: true, OwnWords: x.OwnWords, By: x.By}
+		}
+		if found {
+			body, err := toJSON(t)
+			if err != nil {
+				broken = err
+				return data, nil
+			}
+			data["body"] = body
+		}
+		return data, nil
+	})
+	if err == nil {
+		err = broken
+	}
+	return err
+}
+
+// Returned forgets that sources were deleted, because they are there again.
+func (s *Service) Returned(ctx context.Context, sc scope.Scope, docs []string) error {
+	ctx, st, err := s.in(ctx, sc)
+	if err != nil || len(docs) == 0 {
+		return err
+	}
+	_, err = st.Delete(ctx, removed, expr.In("id", docs...))
+	return err
+}

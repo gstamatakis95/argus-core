@@ -157,7 +157,7 @@ func nothingLeft(t *testing.T, l *cloneLab, sc scope.Scope) {
 	t.Helper()
 	ctx := context.Background()
 	for _, st := range []*store.Store{l.d.Ingest.Store(), l.d.RegStore, l.d.Knowledge.Store(), l.d.Extraction.St,
-		l.d.Review.Store(), l.d.Alerts.Store(), l.d.Aligner.St} {
+		l.d.Review.Store(), l.d.Alerts.Store(), l.d.Aligner.St, l.d.LiveDocs.Home} {
 		here, err := st.For(ctx, sc)
 		if err != nil {
 			t.Fatal(err)

@@ -1,0 +1,14 @@
+Document: {document}
+What it is about: {about}
+
+The section to write: {title}
+What belongs in it: {section}
+Other sections: {others}
+
+Today is {today}. The section is about {day}, from what was known {known}.
+
+The text of the last time:
+{before}
+
+Sources so far:
+{sources}

@@ -12,9 +12,10 @@ Argus holds facts that were read from calls, tickets and documents. Each fact ha
 1. **Start with `ask_graph`.** Give it the question in plain words. It answers with numbered facts, their ids and quotes, and most questions end here.
 2. **If the answer is broad or not what was asked, narrow it.** `search_entities` finds the id of a thing by a part of its name. `facts_as_of` with that `subject_id` lists what is known about it. `get_ontology` lists the kinds and properties, so you know what can be asked.
 3. **If it takes several searches or a conclusion, ask with Reflect.** Run `read_operation` with the operation `ask_question` and `mode` as `reflect`. It is slower and may cost money, so use it when the plain answer falls short. Statements marked `concluded` were worked out by a model, so say that.
-4. **For words in a source, use `search`** with `kinds: ["chunks"]` and a small `limit`. `detail: "full"` adds scores and ids, which you rarely need.
-5. **Say where it comes from.** Quote the source and name its title. Never add what the facts do not say.
-6. **Say so when it is not on record.** An empty answer is an answer. Do not fill the gap from memory.
+4. **If somebody asks for a brief or an overview, look for a live document first.** `read_operation` with `list_live_documents`, then `get_live_document`. If its state says stale, say that it is out of date. When people will need the same page again, offer to describe one with `save_live_document`.
+5. **For words in a source, use `search`** with `kinds: ["chunks"]` and a small `limit`. `detail: "full"` adds scores and ids, which you rarely need.
+6. **Say where it comes from.** Quote the source and name its title. Never add what the facts do not say.
+7. **Say so when it is not on record.** An empty answer is an answer. Do not fill the gap from memory.
 
 Look at the review status before you rely on a fact. `ACCEPTED` and `REVIEWED` were seen by a person. `UNREVIEWED` was not, so say that when much depends on it. A fact can also be a denial, such as "does not use".
 

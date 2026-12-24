@@ -15,7 +15,18 @@ var (
 		`(monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend)$`)
 	// leadRe are the words before a time that do not move it.
 	leadRe = regexp.MustCompile(`^(?:(?:on|in|during|over|at) )?(?:the )?`)
+	// movesRe is a word that gives a time another meaning on every day it is read.
+	movesRe = regexp.MustCompile(`(?i)\b(?:last|next|this|past|ago|yesterday|today|tonight|tomorrow)\b`)
 )
+
+// TextValue is DateValue for an attribute that holds any text: only a time counted from the day of the source is turned
+// into a date, so "Friday" as the day of a weekly meeting stays.
+func TextValue(value, refDate string) string {
+	if !movesRe.MatchString(value) {
+		return value
+	}
+	return DateValue(value, refDate)
+}
 
 // DateValue is the date that a value says in words, relative to the day of its source (YYYY-MM-DD). A day becomes a
 // date, a month 2023-05, a year 2022, and any other stretch the days it begins and ends. A value that is no time, or

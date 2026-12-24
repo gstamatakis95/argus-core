@@ -88,6 +88,8 @@ var Metrics = map[string]Metric{
 		Description: "How long the calls of automations took"},
 	"argus.answertests.questions": {Kind: "count", Unit: "question", Tags: []string{"verdict"},
 		Description: "Answer test questions done, by verdict"},
+	"argus.livedocs.sections": {Kind: "count", Unit: "section", Tags: []string{"writer", "outcome"},
+		Description: "Sections of live documents written, or kept because the model gave no new text"},
 	"argus.alerts.raised": {Kind: "count", Unit: "alert", Tags: []string{"kind"},
 		Description: "Change alerts raised for people"},
 	"argus.relay.batches": {Kind: "count", Unit: "batch", Tags: []string{},

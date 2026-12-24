@@ -60,6 +60,8 @@ var suites = append([]*suite{
 		run: goldSuite("insurance_claims"), baseline: goldFile("insurance_claims")},
 	{name: "knowledge", about: "merging duplicates, retiring contradicted facts, summaries", quick: true,
 		run: runKnowledge, baseline: fixed("knowledge-scenario.json")},
+	{name: "references", about: "ids and codes in a chat: kinds as classes, one entity for each thing, no clutter",
+		quick: true, run: runReferences, baseline: fixed("references.json")},
 	{name: "search", about: "what answers a question is at the top, with and without a reranker", quick: true,
 		run: runSearch, baseline: fixed("search.json")},
 	{name: "alignment", about: "matching the ontology to schema.org and FIBO", quick: true, run: runAlignment,
@@ -100,6 +102,11 @@ func goldSuite(domain string) func(context.Context, *job) (M, error) {
 // runKnowledge runs the planted scenario.
 func runKnowledge(ctx context.Context, j *job) (M, error) {
 	return evals.RunKnowledge(ctx, j.env)
+}
+
+// runReferences loads the invented chat.
+func runReferences(ctx context.Context, j *job) (M, error) {
+	return evals.RunReferences(ctx, j.env)
 }
 
 // runSearch asks the questions of both gold sets.

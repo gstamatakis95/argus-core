@@ -92,10 +92,10 @@ function WholePrompt({ part, text, replace }) {
 function PartEditor({ p, id, onSaved }) {
   const own = p.own || {}
   const [text, setText] = useState(own.text || ""), [only, setOnly] = useState(!!own.replace), [busy, setBusy] = useState(false), [whole, setWhole] = useState(false)
-  const saved = useRef(own)
+  const shown = useRef(own)   // only a text that was saved since replaces what is in the box, not the first one
   useEffect(() => {
-    if (saved.current.text === own.text && saved.current.replace === own.replace) return
-    saved.current = own
+    if (shown.current.text === own.text && shown.current.replace === own.replace) return
+    shown.current = own
     setText(own.text || "")
     setOnly(!!own.replace)
   }, [own.text, own.replace])

@@ -14,7 +14,8 @@ var domainRows = []struct {
 	{"Look after it", draw.People, [][2]string{
 		{"registry", "the ontology"}, {"review", "verdicts and teams"}, {"answertests", "right answers"}}},
 	{"React to it", draw.People, [][2]string{
-		{"alerts", "who should know"}, {"rules", "what should happen next"}}},
+		{"alerts", "who should know"}, {"rules", "what should happen next"},
+		{"livedocs", "texts that stay current"}}},
 	{"Use it", draw.Plain, [][2]string{
 		{"search", "words and vectors"}, {"ask", "cited answers"}, {"reasoner", "what follows"},
 		{"align", "standards"}}},

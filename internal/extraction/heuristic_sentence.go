@@ -104,9 +104,31 @@ func (r *reader) hint(s string, off int) bool {
 	return false
 }
 
+// references finds the names that start with a small letter and hold a number, such as #incident-123, and those made of
+// a known type word and a number, such as "order 1002". Their digits are no values.
+func (st *sent) references() {
+	for _, m := range refRx.finditer(st.s) {
+		if m.has(1) && m.group(1) != "" && !st.r.lex[textutil.NormLabel(m.group(1))] {
+			continue
+		}
+		x := &ent{text: m.text(), start: m.start(), end: m.end(), bs: m.start(), ae: m.end()}
+		st.values = slices.DeleteFunc(st.values, func(v knowledge.Literal) bool {
+			return x.start < v.End && v.Start < x.end
+		})
+		st.typeOf(x)
+		st.ents = append(st.ents, x)
+	}
+}
+
+// overlapsName tells whether a span overlaps a name found before.
+func (st *sent) overlapsName(a, e int) bool {
+	return slices.ContainsFunc(st.ents, func(x *ent) bool { return a < x.end && x.start < e })
+}
+
 // names finds the capitalised names that are not literals, with the type words around them.
 func (st *sent) names() {
 	s := st.s
+	st.references()
 	for _, m := range nameRx.finditer(s) {
 		words, a := strings.Split(m.text(), " "), m.start()
 		for len(words) > 0 && (common[words[0]] || (a == 0 && st.r.low[strings.ToLower(words[0])] && len(words) == 1)) {
@@ -121,7 +143,7 @@ func (st *sent) names() {
 		}
 		text := strings.Join(words, " ")
 		e := a + rlen(text)
-		if st.overlapsValue(a, e) {
+		if st.overlapsValue(a, e) || st.overlapsName(a, e) {
 			continue
 		}
 		x := &ent{text: text, start: a, end: e, bs: a, ae: e}

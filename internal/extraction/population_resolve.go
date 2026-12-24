@@ -103,7 +103,7 @@ func (pp *population) resolve(ctx context.Context, name, cls string) (string, bo
 	if id, err := pp.forced(ctx, k); id != "" || err != nil {
 		return id, false, err
 	}
-	cands, err := pp.candidates(ctx, name, k)
+	cands, err := pp.candidates(ctx, name, k, cls)
 	if err != nil {
 		return "", false, err
 	}
@@ -150,30 +150,31 @@ func (pp *population) add(ctx context.Context, name, cls string) string {
 	return id
 }
 
-// candidates are the active entities with the name. A long name nobody has gets the near misses the backend
-// clusters with it.
-func (pp *population) candidates(ctx context.Context, name, k string) ([]*pent, error) {
+// candidates are the active entities with the name. A reference nobody has gets the thing of its class with the same
+// number, and another long name the near misses the backend clusters with it.
+func (pp *population) candidates(ctx context.Context, name, k, cls string) ([]*pent, error) {
 	var cands []*pent
 	for _, e := range pp.entIx[k] {
 		if e.status == "active" {
 			cands = append(cands, e)
 		}
 	}
-	if len(cands) > 0 || !pp.p.FuzzyNames || rlen(k) < 8 {
+	if len(cands) > 0 || !pp.p.FuzzyNames {
 		return cands, nil
+	}
+	if e := pp.sameRef(name, cls); e != nil {
+		return []*pent{e}, nil
+	}
+	if rlen(k) < 8 {
+		return nil, nil
 	}
 	return pp.nearMisses(ctx, name, k)
 }
 
 // nearMisses are the entities one edit away from a name that the backend clusters with it.
 func (pp *population) nearMisses(ctx context.Context, name, k string) ([]*pent, error) {
-	n := rlen(k)
-	var cands, near []*pent
-	for _, kk := range pp.entKeys {
-		if d := rlen(kk) - n; d >= -1 && d <= 1 && edit1(kk, k) {
-			near = append(near, pp.entIx[kk]...)
-		}
-	}
+	var cands []*pent
+	near := pp.nearKeys(name, k)
 	if len(near) == 0 {
 		return nil, nil
 	}

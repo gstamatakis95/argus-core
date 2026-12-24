@@ -189,11 +189,12 @@ function Evidence({ c, turn, hot, setHot }) {
   if (c.kind === "passage") return html`<li class="ev passage ${hot === c.n ? "hot" : ""}" id=${`ev-${turn}-${c.n}`} onMouseEnter=${() => setHot(c.n)} onMouseLeave=${() => setHot(null)}>
     <span class="ak-n">${c.n}</span><div><div class="head"><b>${c.text}</b><span class="role">source text, not a fact</span></div>
       ${c.evidence.map(e => html`<${Quote} ev=${e}/>`)}</div></li>`
-  if (c.kind === "summary" || c.kind === "inferred") return html`<li class="ev ${c.kind} ${hot === c.n ? "hot" : ""}" id=${`ev-${turn}-${c.n}`} onMouseEnter=${() => setHot(c.n)} onMouseLeave=${() => setHot(null)}>
-    <span class="ak-n">${c.n}</span><div><div class="head"><span>${c.text}</span><span class="role">${c.kind === "summary" ? "summary of facts" : "follows by logic, not said"}</span></div>
+  if (c.kind === "summary" || c.kind === "inferred" || c.kind === "document") return html`<li class="ev ${c.kind} ${hot === c.n ? "hot" : ""}" id=${`ev-${turn}-${c.n}`} onMouseEnter=${() => setHot(c.n)} onMouseLeave=${() => setHot(null)}>
+    <span class="ak-n">${c.n}</span><div><div class="head"><span>${c.text}</span><span class="role">${{ summary: "summary of facts", document: "from a live document" }[c.kind] || "follows by logic, not said"}</span></div>
       ${c.reason && html`<p class="faint small">${c.reason}</p>`}
       ${c.evidence.map(e => html`<${Quote} ev=${{ ...e, context: null }}/>`)}
-      ${c.kind === "summary" && html`<div class="acts small"><a class="link" href=${href("entities", c.id)}>Open the entity</a></div>`}</div></li>`
+      ${c.kind === "summary" && html`<div class="acts small"><a class="link" href=${href("entities", c.id)}>Open the entity</a></div>`}
+      ${c.kind === "document" && html`<div class="acts small"><a class="link" href=${href("live", c.id.split("/")[0])}>Open the document</a></div>`}</div></li>`
   return html`<li class="ev ${c.role} ${hot === c.n ? "hot" : ""}" id=${`ev-${turn}-${c.n}`} onMouseEnter=${() => setHot(c.n)} onMouseLeave=${() => setHot(null)}>
     <span class="ak-n">${c.n}</span>
     <div>
@@ -228,7 +229,7 @@ function Step({ r }) {
     const args = r.tool === "answer" ? "" : Object.values(r.args || {}).join(", ")
     return html`<li><b>${r.round ? `Round ${r.round}: ` : ""}${TOOL[r.tool] || r.tool}</b> ${args}${r.failed ? html` <span class="faint">sent back: ${r.failed}</span>` : r.found != null ? `: ${r.found} found` : ""}${took}</li>`
   }
-  const name = { facts: "Read facts", "hybrid search": "Hybrid search", summaries: "Read summaries", logic: "Worked out by logic" }[r.step] || "Read versions"
+  const name = { facts: "Read facts", "hybrid search": "Hybrid search", summaries: "Read summaries", logic: "Worked out by logic", documents: "Read live documents" }[r.step] || "Read versions"
   return html`<li><b>${name}</b>
     ${r.step === "facts" ? ` ${r.entity_id ? "of one entity" : r.property_id ? "of one property" : r.class_id ? "of one class" : "of the whole graph"}, world ${r.valid_at ? day(r.valid_at) : "any day"}, known ${r.tx_at ? day(r.tx_at) : "now"}` : ""}
     ${r.retrievers ? " " + r.retrievers.map(x => `${x.retriever} ${x.hits}`).join(", ") + ", fused by rank" : ""}: ${r.found} found${took}</li>`
@@ -326,7 +327,7 @@ function Starters({ onAsk, s }) {
 // ---- the options of a question ---------------------------------------------------------------------------------------
 // Nobody has to set any. Only what differs from the standard is sent, and it holds until the page is left.
 const SOURCES = [["facts", "Facts", "What is on record, each with its quotes"], ["passages", "Source passages", "Text that nobody made a fact of"], ["summaries", "Summaries", "What is known about each entity, in sentences"],
-  ["inferred", "What follows by logic", "Worked out by the reasoner, no source says it"], ["pending", "Facts held for review", "The agents were not sure of them"]]
+  ["inferred", "What follows by logic", "Worked out by the reasoner, no source says it"], ["documents", "Live documents", "Sections that are up to date"], ["pending", "Facts held for review", "The agents were not sure of them"]]
 const LIMITS = [["max_tokens", "Token budget of the question", 1, null], ["max_facts", "Most facts", 1, 200], ["max_passages", "Most passages", 1, 100], ["evidence_tokens", "Most tokens of sources", 1, null]]
 const REFLECT = [["rounds", "Most rounds of searching", 1, 20], ["budget_usd", "Most dollars", 0, null]]
 const paramsOf = o => {

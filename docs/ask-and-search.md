@@ -79,7 +79,7 @@ Every option is optional. A question without any is answered as described above.
 | --- | --- | --- | --- |
 | Who answers | `mode`: `rules`, `model`, `reflect` | `use_model`, or `mode` for Reflect | `rules` |
 | [How the answer reads](guidance.md#for-one-question) | `guidance`, `guidance_replace` | `guidance` | the namespace's guidance |
-| Sources to add or leave out | `include`, `exclude`: lists of `facts`, `passages`, `summaries`, `inferred`, `pending` | `include` | facts, held ones too. Passages when a model answers or no fact does. Reflect uses all |
+| Sources to add or leave out | `include`, `exclude`: lists of `facts`, `passages`, `summaries`, `inferred`, `pending`, `documents` | `include` | facts, held ones too. Passages when a model answers or no fact does. Reflect uses all, [live documents](live-documents.md) too |
 | Only facts a person reviewed | `reviewed_only` | `include.reviewed_only` | all |
 | Lowest confidence | `min_confidence` | `include.min_confidence` | 0 |
 | Most facts | `max_facts`, up to 200 | `limits.facts` | 8 listed, 15 more for a model, 20 a search in Reflect |

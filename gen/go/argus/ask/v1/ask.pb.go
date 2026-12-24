@@ -305,6 +305,7 @@ type Include struct {
 	Pending       *bool   `protobuf:"varint,5,opt,name=pending,proto3,oneof" json:"pending,omitempty"`                             // facts held for review. Standard: yes
 	ReviewedOnly  bool    `protobuf:"varint,6,opt,name=reviewed_only,json=reviewedOnly,proto3" json:"reviewed_only,omitempty"`     // only facts that a person has reviewed or accepted
 	MinConfidence float64 `protobuf:"fixed64,7,opt,name=min_confidence,json=minConfidence,proto3" json:"min_confidence,omitempty"` // only facts with at least this confidence, 0 to 1
+	Documents     *bool   `protobuf:"varint,8,opt,name=documents,proto3,oneof" json:"documents,omitempty"`                         // sections of live documents that are up to date. Standard: with reflect
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -386,6 +387,13 @@ func (x *Include) GetMinConfidence() float64 {
 		return x.MinConfidence
 	}
 	return 0
+}
+
+func (x *Include) GetDocuments() bool {
+	if x != nil && x.Documents != nil {
+		return *x.Documents
+	}
+	return false
 }
 
 // Limits bound an answer. 0 keeps the standard.
@@ -641,7 +649,7 @@ func (x *Turn) GetText() string {
 	return ""
 }
 
-// Citation is one source. Its kind is fact, passage, summary or inferred.
+// Citation is one source. Its kind is fact, passage, summary, inferred or document.
 type Citation struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
@@ -1376,7 +1384,7 @@ const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"\ainclude\x18\r \x01(\v2\x15.argus.ask.v1.IncludeR\ainclude\x12,\n" +
 	"\x06limits\x18\x0e \x01(\v2\x14.argus.ask.v1.LimitsR\x06limits\x12/\n" +
 	"\aranking\x18\x0f \x01(\v2\x15.argus.ask.v1.RankingR\aranking\x124\n" +
-	"\bguidance\x18\x10 \x01(\v2\x18.argus.settings.v1.GuideR\bguidance\"\xb2\x02\n" +
+	"\bguidance\x18\x10 \x01(\v2\x18.argus.settings.v1.GuideR\bguidance\"\xe3\x02\n" +
 	"\aInclude\x12\x19\n" +
 	"\x05facts\x18\x01 \x01(\bH\x00R\x05facts\x88\x01\x01\x12\x1f\n" +
 	"\bpassages\x18\x02 \x01(\bH\x01R\bpassages\x88\x01\x01\x12!\n" +
@@ -1384,14 +1392,17 @@ const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"\binferred\x18\x04 \x01(\bH\x03R\binferred\x88\x01\x01\x12\x1d\n" +
 	"\apending\x18\x05 \x01(\bH\x04R\apending\x88\x01\x01\x12#\n" +
 	"\rreviewed_only\x18\x06 \x01(\bR\freviewedOnly\x12%\n" +
-	"\x0emin_confidence\x18\a \x01(\x01R\rminConfidenceB\b\n" +
+	"\x0emin_confidence\x18\a \x01(\x01R\rminConfidence\x12!\n" +
+	"\tdocuments\x18\b \x01(\bH\x05R\tdocuments\x88\x01\x01B\b\n" +
 	"\x06_factsB\v\n" +
 	"\t_passagesB\f\n" +
 	"\n" +
 	"_summariesB\v\n" +
 	"\t_inferredB\n" +
 	"\n" +
-	"\b_pending\"\xb2\x01\n" +
+	"\b_pendingB\f\n" +
+	"\n" +
+	"_documents\"\xb2\x01\n" +
 	"\x06Limits\x12\x14\n" +
 	"\x05facts\x18\x01 \x01(\x05R\x05facts\x12\x1a\n" +
 	"\bpassages\x18\x02 \x01(\x05R\bpassages\x12'\n" +
