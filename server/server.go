@@ -7,6 +7,7 @@ package server
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"io/fs"
 	"log/slog"
@@ -106,7 +107,22 @@ func Of(d *core.Domains, o Options) *Server {
 	api := rest.New(d, rest.Options{Static: o.Static, Version: o.Version, Token: o.Token, Scope: o.Scope,
 		Auth: o.Authenticator, Authz: o.Authorizer, Guides: guidesOf(o.Guides)})
 	d.Views = api.Tools()
+	d.Access.Operator = operator(o)
 	return &Server{d: d, o: o, api: api}
+}
+
+// operator tells which calls come from whoever runs the program: all of them on a laptop where nobody signs in, and
+// those with the API token where one is set. A host that says who calls has no operator.
+func operator(o Options) func(http.Header) bool {
+	switch {
+	case o.Authenticator != nil:
+		return nil
+	case o.Token != "":
+		return func(h http.Header) bool {
+			return subtle.ConstantTimeCompare([]byte(h.Get("Authorization")), []byte("Bearer "+o.Token)) == 1
+		}
+	}
+	return func(http.Header) bool { return rest.OpenMode() }
 }
 
 // guidesOf serves the guides. A folder with a broken menu is no reason not to start.

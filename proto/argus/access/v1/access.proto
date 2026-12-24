@@ -1,0 +1,565 @@
+// Access: workspaces, the people and agents in them, teams, roles, grants on namespaces, invites, access tokens and the
+// audit log, and the one question everything else asks: may this caller do this here? Who somebody is comes from an
+// access token or from an identity provider (ports/identity). Everything below, a person can do on the screens and an
+// agent over this service, with the same rules (docs/people-and-access.md).
+syntax = "proto3";
+
+package argus.access.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/access/v1;accessv1";
+
+// AccessService is served over Connect, so the browser calls it with JSON and services call it with gRPC.
+// Every call but Check needs a caller somebody can name: a person, or an agent with a token. Nobody can give away a right
+// they do not have themselves.
+service AccessService {
+  // Me is the signed-in person, their workspaces and how many invites wait for them.
+  rpc Me(MeRequest) returns (MeResponse);
+  // WhoAmI is the name everything the signed-in person does is recorded under. The app asks with the person's token.
+  rpc WhoAmI(WhoAmIRequest) returns (WhoAmIResponse);
+  // CreateWorkspace makes a workspace with the caller as its owner and a "default" namespace.
+  rpc CreateWorkspace(CreateWorkspaceRequest) returns (Workspace);
+  // RenameWorkspace changes a workspace's display name.
+  rpc RenameWorkspace(RenameWorkspaceRequest) returns (Workspace);
+  // PauseWorkspace stops all work in a workspace. Its owner can still open, resume or delete it.
+  rpc PauseWorkspace(PauseWorkspaceRequest) returns (Workspace);
+  // ResumeWorkspace ends a pause.
+  rpc ResumeWorkspace(ResumeWorkspaceRequest) returns (Workspace);
+  // DeleteWorkspace erases a workspace with all its namespaces and everything in them, in the background.
+  rpc DeleteWorkspace(DeleteWorkspaceRequest) returns (DeleteWorkspaceResponse);
+
+  // ListMembers lists the people of a workspace with their workspace role and teams.
+  rpc ListMembers(ListMembersRequest) returns (ListMembersResponse);
+  // AddMember puts a new person or an agent in a workspace and returns their first access token, this one time. Somebody
+  // who signs in with an identity provider is invited with CreateInvite.
+  rpc AddMember(AddMemberRequest) returns (AddMemberResponse);
+  // SetMemberRole changes a member's workspace role.
+  rpc SetMemberRole(SetMemberRoleRequest) returns (Member);
+  // RemoveMember takes a person out of a workspace with every grant and team membership they had in it.
+  rpc RemoveMember(RemoveMemberRequest) returns (RemoveMemberResponse);
+
+  // ListTokens lists the access tokens of a member, never the tokens themselves.
+  rpc ListTokens(ListTokensRequest) returns (ListTokensResponse);
+  // CreateToken makes an access token for the caller, for an agent, or for a person who has no other way to sign in.
+  rpc CreateToken(CreateTokenRequest) returns (CreateTokenResponse);
+  // RevokeToken ends an access token at once.
+  rpc RevokeToken(RevokeTokenRequest) returns (RevokeTokenResponse);
+  // ListLogins lists the ways a member signs in with an identity provider.
+  rpc ListLogins(ListLoginsRequest) returns (ListLoginsResponse);
+  // LinkLogin joins the caller's sign-in to the person whose access token it is given.
+  rpc LinkLogin(LinkLoginRequest) returns (LinkLoginResponse);
+
+  // ListTeams lists the teams of a workspace with their members and grants.
+  rpc ListTeams(ListTeamsRequest) returns (ListTeamsResponse);
+  // CreateTeam makes a team.
+  rpc CreateTeam(CreateTeamRequest) returns (Team);
+  // UpdateTeam renames a team or changes its description.
+  rpc UpdateTeam(UpdateTeamRequest) returns (Team);
+  // DeleteTeam deletes a team and its grants.
+  rpc DeleteTeam(DeleteTeamRequest) returns (DeleteTeamResponse);
+  // SetTeamMembers adds and removes members of a team.
+  rpc SetTeamMembers(SetTeamMembersRequest) returns (Team);
+
+  // ListNamespaces lists the namespaces of a workspace that grants can name.
+  rpc ListNamespaces(ListNamespacesRequest) returns (ListNamespacesResponse);
+  // CreateNamespace registers a namespace.
+  rpc CreateNamespace(CreateNamespaceRequest) returns (Namespace);
+
+  // ListRoles lists the built-in and custom roles of a workspace and the catalogue of actions.
+  rpc ListRoles(ListRolesRequest) returns (ListRolesResponse);
+  // CreateRole makes a custom role from actions of the catalogue.
+  rpc CreateRole(CreateRoleRequest) returns (Role);
+  // UpdateRole changes a custom role.
+  rpc UpdateRole(UpdateRoleRequest) returns (Role);
+  // DeleteRole deletes a custom role that no grant or invite uses.
+  rpc DeleteRole(DeleteRoleRequest) returns (DeleteRoleResponse);
+
+  // ListGrants lists who holds which role on which namespace (workspace roles are grants on the workspace).
+  rpc ListGrants(ListGrantsRequest) returns (ListGrantsResponse);
+  // Grant gives a member or team a role on a namespace.
+  rpc Grant(GrantRequest) returns (GrantRecord);
+  // Revoke removes a namespace grant.
+  rpc Revoke(RevokeRequest) returns (RevokeResponse);
+  // Effective answers every action on every namespace for one member, with the grants behind each yes.
+  rpc Effective(EffectiveRequest) returns (EffectiveResponse);
+
+  // CreateInvite invites an address with a role, teams and namespace grants. Nothing is sent: the
+  // invitee sees it under Invites after signing in.
+  rpc CreateInvite(CreateInviteRequest) returns (Invite);
+  // ListSentInvites lists a workspace's invites, newest first.
+  rpc ListSentInvites(ListSentInvitesRequest) returns (ListInvitesResponse);
+  // RevokeInvite withdraws a pending invite.
+  rpc RevokeInvite(InviteRef) returns (Invite);
+  // ListMyInvites lists the invites addressed to the signed-in person's verified address.
+  rpc ListMyInvites(ListMyInvitesRequest) returns (ListInvitesResponse);
+  // AcceptInvite joins the workspace on the invite's terms.
+  rpc AcceptInvite(InviteRef) returns (Invite);
+  // RejectInvite declines an invite.
+  rpc RejectInvite(InviteRef) returns (Invite);
+
+  // ListAudit pages through a workspace's audit log, newest first.
+  rpc ListAudit(ListAuditRequest) returns (ListAuditResponse);
+
+  // Check decides one request. Services call it with their own credentials on behalf of a person.
+  rpc Check(CheckRequest) returns (CheckResponse);
+}
+
+// User is a person, or an agent account.
+message User {
+  string id = 1;
+  string email = 2;
+  string name = 3;
+  string picture = 4;
+  string kind = 5;  // "person" or "agent"
+}
+
+// Workspace is a tenant.
+message Workspace {
+  string id = 1;  // the tenant key every row of the workspace carries
+  string name = 2;
+  string my_role = 3;
+  int32 member_count = 4;
+  google.protobuf.Timestamp created_at = 5;
+  repeated string my_actions = 6;  // what the caller may do on the whole workspace
+  string state = 7;  // "active", "paused" or "deleting"
+}
+
+message MeRequest {}
+
+message MeResponse {
+  User user = 1;
+  repeated Workspace workspaces = 2;
+  int32 pending_invites = 3;
+  bool can_create_workspace = 4;
+  bool invites = 5;  // an identity provider is set up, so people can be invited by address
+  bool open = 6;  // nobody signs in here, everybody is the operator of this computer
+}
+
+message WhoAmIRequest {
+  string tenant = 1;  // optional
+}
+
+message WhoAmIResponse {
+  // The caller's handle in the workspace. Without one, the address their identity provider verified, in lower case.
+  string name = 1;
+}
+
+message CreateWorkspaceRequest {
+  string id = 1;  // optional; derived from the name when empty
+  string name = 2;
+}
+
+message RenameWorkspaceRequest {
+  string tenant = 1;
+  string name = 2;
+}
+
+message PauseWorkspaceRequest {
+  string tenant = 1;
+}
+
+message ResumeWorkspaceRequest {
+  string tenant = 1;
+}
+
+message DeleteWorkspaceRequest {
+  string tenant = 1;
+  string confirm = 2;  // the tenant again, so that nobody deletes one by mistake
+}
+
+message DeleteWorkspaceResponse {}
+
+// Member is a person or an agent in a workspace.
+message Member {
+  User user = 1;
+  string role = 2;
+  repeated string team_ids = 3;
+  google.protobuf.Timestamp joined_at = 4;
+  string invited_by = 5;
+  google.protobuf.Timestamp last_seen_at = 6;
+  string handle = 7;  // the name everything they do here is recorded under, never given to anybody else
+  bool signs_in = 8;  // they have signed in with an identity provider
+}
+
+message ListMembersRequest {
+  string tenant = 1;
+}
+
+message ListMembersResponse {
+  repeated Member members = 1;
+}
+
+message AddMemberRequest {
+  string tenant = 1;
+  string kind = 2;  // "person" (default) or "agent"
+  string name = 3;
+  string email = 4;  // optional, people only
+  string role = 5;
+  repeated string team_ids = 6;
+  repeated NamespaceGrant grants = 7;
+  int32 token_expires_in_days = 8;  // 0: the token does not expire
+}
+
+message AddMemberResponse {
+  Member member = 1;
+  string token = 2;  // shown once
+}
+
+// Token is what is known of an access token.
+message Token {
+  string id = 1;
+  string tenant = 2;  // the one workspace it works in, empty for all of its person's
+  string user_id = 3;
+  string name = 4;
+  string created_by = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp expires_at = 7;
+  google.protobuf.Timestamp last_used_at = 8;
+}
+
+message ListTokensRequest {
+  string tenant = 1;
+  string user_id = 2;  // empty: the caller's own
+}
+
+message ListTokensResponse {
+  repeated Token tokens = 1;
+}
+
+message CreateTokenRequest {
+  string tenant = 1;
+  string user_id = 2;  // empty: the caller
+  string name = 3;
+  int32 expires_in_days = 4;  // 0: it does not expire
+  bool everywhere = 5;  // it works in every workspace of the caller, only for oneself
+}
+
+message CreateTokenResponse {
+  Token token = 1;
+  string secret = 2;  // shown once
+}
+
+message RevokeTokenRequest {
+  string tenant = 1;
+  string id = 2;
+}
+
+message RevokeTokenResponse {}
+
+// Login is one way a person signs in.
+message Login {
+  string provider = 1;
+  string email = 2;
+  google.protobuf.Timestamp last_seen_at = 3;
+}
+
+message ListLoginsRequest {
+  string tenant = 1;
+  string user_id = 2;  // empty: the caller
+}
+
+message ListLoginsResponse {
+  repeated Login logins = 1;
+}
+
+message LinkLoginRequest {
+  string token = 1;
+}
+
+message LinkLoginResponse {
+  User user = 1;
+}
+
+message SetMemberRoleRequest {
+  string tenant = 1;
+  string user_id = 2;
+  string role = 3;
+}
+
+message RemoveMemberRequest {
+  string tenant = 1;
+  string user_id = 2;
+}
+
+message RemoveMemberResponse {}
+
+// Team is a named group of members of one workspace.
+message Team {
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  repeated string member_ids = 4;
+  google.protobuf.Timestamp created_at = 5;
+  string group = 6;  // "<provider>:<group>" when an identity provider says who is in the team, else empty
+}
+
+message ListTeamsRequest {
+  string tenant = 1;
+}
+
+message ListTeamsResponse {
+  repeated Team teams = 1;
+}
+
+message CreateTeamRequest {
+  string tenant = 1;
+  string name = 2;
+  string description = 3;
+  repeated string member_ids = 4;
+  string group = 5;
+}
+
+message UpdateTeamRequest {
+  string tenant = 1;
+  string id = 2;
+  string name = 3;
+  string description = 4;
+  string group = 5;  // members who are in this group of the identity provider are in the team
+}
+
+message DeleteTeamRequest {
+  string tenant = 1;
+  string id = 2;
+}
+
+message DeleteTeamResponse {}
+
+message SetTeamMembersRequest {
+  string tenant = 1;
+  string id = 2;
+  repeated string add = 3;
+  repeated string remove = 4;
+}
+
+// Namespace is one knowledge graph of a workspace, the unit of a grant.
+message Namespace {
+  string name = 1;
+  string description = 2;
+  google.protobuf.Timestamp created_at = 3;
+}
+
+message ListNamespacesRequest {
+  string tenant = 1;
+}
+
+message ListNamespacesResponse {
+  repeated Namespace namespaces = 1;
+}
+
+message CreateNamespaceRequest {
+  string tenant = 1;
+  string name = 2;
+  string description = 3;
+}
+
+// Action is one thing a person can do. A role is a set of them.
+message Action {
+  string id = 1;  // e.g. "ontology.edit"
+  string label = 2;
+  string description = 3;
+  string group = 4;
+  bool workspace_only = 5;  // only meaningful on the whole workspace (members, roles, audit)
+}
+
+// Role is a named set of actions. Built-in roles cannot be changed.
+message Role {
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  repeated string actions = 4;
+  bool builtin = 5;
+  int32 rank = 6;  // built-in order, owner highest
+  int32 usage = 7;  // grants and pending invites that use it
+}
+
+message ListRolesRequest {
+  string tenant = 1;
+}
+
+message ListRolesResponse {
+  repeated Role roles = 1;
+  repeated Action actions = 2;
+}
+
+message CreateRoleRequest {
+  string tenant = 1;
+  string name = 2;
+  string description = 3;
+  repeated string actions = 4;
+}
+
+message UpdateRoleRequest {
+  string tenant = 1;
+  string id = 2;
+  string name = 3;
+  string description = 4;
+  repeated string actions = 5;
+}
+
+message DeleteRoleRequest {
+  string tenant = 1;
+  string id = 2;
+}
+
+message DeleteRoleResponse {}
+
+// Subject is who a grant is for.
+message Subject {
+  string kind = 1;  // "user" or "team"
+  string id = 2;
+}
+
+// GrantRecord is one role held by a subject on a namespace, or on the whole workspace when namespace is empty.
+message GrantRecord {
+  string id = 1;
+  Subject subject = 2;
+  string role = 3;
+  string namespace = 4;
+  google.protobuf.Timestamp created_at = 5;
+  string created_by = 6;
+  repeated string actions = 7;  // what the role allows on that scope
+}
+
+message ListGrantsRequest {
+  string tenant = 1;
+  string namespace = 2;  // optional filter
+  Subject subject = 3;  // optional filter
+}
+
+message ListGrantsResponse {
+  repeated GrantRecord grants = 1;
+}
+
+message GrantRequest {
+  string tenant = 1;
+  Subject subject = 2;
+  string role = 3;
+  string namespace = 4;
+}
+
+message RevokeRequest {
+  string tenant = 1;
+  string id = 2;
+}
+
+message RevokeResponse {}
+
+message EffectiveRequest {
+  string tenant = 1;
+  string user_id = 2;
+}
+
+// EffectiveCell is one action on one namespace.
+message EffectiveCell {
+  string namespace = 1;
+  string action = 2;
+  bool allowed = 3;
+  repeated string grant_ids = 4;
+}
+
+message EffectiveResponse {
+  repeated EffectiveCell cells = 1;
+}
+
+// InviteState is where an invite is in its life.
+enum InviteState {
+  INVITE_STATE_UNSPECIFIED = 0;
+  INVITE_STATE_PENDING = 1;
+  INVITE_STATE_ACCEPTED = 2;
+  INVITE_STATE_REJECTED = 3;
+  INVITE_STATE_REVOKED = 4;
+  INVITE_STATE_EXPIRED = 5;
+}
+
+// NamespaceGrant is a role on one namespace that an invite gives.
+message NamespaceGrant {
+  string namespace = 1;
+  string role = 2;
+}
+
+// Invite asks an address to join a workspace.
+message Invite {
+  string id = 1;
+  string tenant = 2;
+  string workspace_name = 3;
+  string email = 4;
+  string role = 5;
+  repeated string team_ids = 6;
+  repeated NamespaceGrant grants = 7;
+  string message = 8;
+  InviteState state = 9;
+  User invited_by = 10;
+  google.protobuf.Timestamp created_at = 11;
+  google.protobuf.Timestamp expires_at = 12;
+  google.protobuf.Timestamp decided_at = 13;
+  string decided_by = 14;
+  repeated string team_names = 15;
+  string role_name = 16;
+}
+
+message CreateInviteRequest {
+  string tenant = 1;
+  string email = 2;
+  string role = 3;
+  repeated string team_ids = 4;
+  repeated NamespaceGrant grants = 5;
+  string message = 6;
+  int32 expires_in_days = 7;  // 1-30, default 14
+}
+
+message ListSentInvitesRequest {
+  string tenant = 1;
+  InviteState state = 2;  // unset: all
+}
+
+message ListMyInvitesRequest {
+  bool include_decided = 1;
+}
+
+message ListInvitesResponse {
+  repeated Invite invites = 1;
+}
+
+message InviteRef {
+  string tenant = 1;
+  string id = 2;
+}
+
+// AuditEvent is one change to a workspace's people, teams, roles, grants or invites.
+message AuditEvent {
+  int64 id = 1;
+  google.protobuf.Timestamp at = 2;
+  User actor = 3;
+  string action = 4;  // e.g. "invite.created"
+  string target_kind = 5;
+  string target_id = 6;
+  string summary = 7;
+  string details_json = 8;
+}
+
+message ListAuditRequest {
+  string tenant = 1;
+  int64 before_id = 2;  // page: events older than this id
+  int32 limit = 3;  // default 50, at most 200
+  string action_prefix = 4;  // e.g. "invite."
+  string actor_id = 5;
+}
+
+message ListAuditResponse {
+  repeated AuditEvent events = 1;
+  int64 next_before_id = 2;  // 0 when there are no more
+}
+
+message CheckRequest {
+  string user_id = 1;
+  string tenant = 2;
+  string namespace = 3;  // empty: the workspace itself
+  string action = 4;
+}
+
+message CheckResponse {
+  bool allowed = 1;
+  repeated string grant_ids = 2;  // the grants that permit it
+  string engine = 3;  // what decided: "core", or the name of the one a host plugged in
+}

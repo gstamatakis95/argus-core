@@ -325,3 +325,33 @@ func TestClaimOfNothing(t *testing.T) {
 		}
 	}
 }
+
+// TestDrop: the jobs of a tenant go, but for one and those that run, and other tenants keep theirs.
+func TestDrop(t *testing.T) {
+	ctx, q := context.Background(), jobstest.Store(t)
+	acme, other := scope.Scope{Tenant: "acme", Namespace: "a"}, scope.Scope{Tenant: "other", Namespace: "a"}
+	add := func(s scope.Scope, kind string) int64 {
+		id, err := q.Enqueue(ctx, s, jobs.Job{Kind: kind})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	runs := add(acme, "runs")
+	if got, err := q.Claim(ctx, jobs.Claim{Worker: "w", Kinds: []string{"runs"}, N: 1, Cap: 1,
+		Lease: time.Minute}); err != nil || len(got) != 1 {
+		t.Fatalf("claimed %v, %v", got, err)
+	}
+	gone, kept, theirs := add(acme, "waits"), add(acme, "erase"), add(other, "waits")
+	if n, err := q.Drop(ctx, "acme", kept); err != nil || n != 1 {
+		t.Fatalf("%d run, %v", n, err)
+	}
+	for id, there := range map[int64]bool{runs: true, gone: false, kept: true} {
+		if _, err := q.Get(ctx, "acme", id); (err == nil) != there {
+			t.Errorf("job %d: %v", id, err)
+		}
+	}
+	if _, err := q.Get(ctx, "other", theirs); err != nil {
+		t.Error(err)
+	}
+}
