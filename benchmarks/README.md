@@ -112,6 +112,8 @@ That is the first conversation, 19 chats and 152 questions. `--n 3` takes three.
 - **Argus does the work.** It learns from each chat as it does from a file that you drop on the workbench, and writes the answers, with the settings that anybody gets.
 - **Asking and judging are [answer tests](../docs/answer-tests.md)**, the same ones that users of argus have. The model of the step `grade` judges.
 - **[`locomo/argus.yaml`](locomo/argus.yaml) fixes the models**, cheap ones, so that a score that moved was moved by argus. It needs an [OpenRouter](../docs/llm-gateway.md#openrouter) key.
+- **Questions are asked on the day of the last chat**, so "how long ago" counts from there.
+- **A few points are noise.** The report says how many answers changed sides since the last run, and whether that is more than chance.
 - **OpenRouter picks a host for each call**, so a fresh run can move the score a little. Kept answers give the same score again. To pin the host, temperature and seed, put `go run ./benchmarks/replay/proxy` in between and set its address as the `url` of the provider.
 - **The report** is `runs/bench/locomo-answers/report.md`: the share of right answers with its margin, why the others are not right, how often a model could not word the answer and why, what changed since the last run, and how the ontology grew with each chat. `answers.json` beside it has every answer with what it cites. Both quote the data, so they are never committed.
 

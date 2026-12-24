@@ -811,6 +811,7 @@ type AskOptions struct {
 	Include       *v11.Include           `protobuf:"bytes,2,opt,name=include,proto3" json:"include,omitempty"`
 	Limits        *v11.Limits            `protobuf:"bytes,3,opt,name=limits,proto3" json:"limits,omitempty"` // without a budget_usd, which the run has
 	Ranking       *v11.Ranking           `protobuf:"bytes,4,opt,name=ranking,proto3" json:"ranking,omitempty"`
+	Today         string                 `protobuf:"bytes,5,opt,name=today,proto3" json:"today,omitempty"` // the day (YYYY-MM-DD) that counts as today, for old documents. Empty is the day of the run
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -871,6 +872,13 @@ func (x *AskOptions) GetRanking() *v11.Ranking {
 		return x.Ranking
 	}
 	return nil
+}
+
+func (x *AskOptions) GetToday() string {
+	if x != nil {
+		return x.Today
+	}
+	return ""
 }
 
 type Citation struct {
@@ -2834,13 +2842,14 @@ const file_argus_answertests_v1_answertests_proto_rawDesc = "" +
 	"started_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x12;\n" +
 	"\vfinished_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"finishedAt\x122\n" +
-	"\x03ask\x18\x12 \x01(\v2 .argus.answertests.v1.AskOptionsR\x03ask\"\xca\x01\n" +
+	"\x03ask\x18\x12 \x01(\v2 .argus.answertests.v1.AskOptionsR\x03ask\"\xe0\x01\n" +
 	"\n" +
 	"AskOptions\x12,\n" +
 	"\x04mode\x18\x01 \x01(\x0e2\x18.argus.ask.v1.AnswerModeR\x04mode\x12/\n" +
 	"\ainclude\x18\x02 \x01(\v2\x15.argus.ask.v1.IncludeR\ainclude\x12,\n" +
 	"\x06limits\x18\x03 \x01(\v2\x14.argus.ask.v1.LimitsR\x06limits\x12/\n" +
-	"\aranking\x18\x04 \x01(\v2\x15.argus.ask.v1.RankingR\aranking\"\xdd\x01\n" +
+	"\aranking\x18\x04 \x01(\v2\x15.argus.ask.v1.RankingR\aranking\x12\x14\n" +
+	"\x05today\x18\x05 \x01(\tR\x05today\"\xdd\x01\n" +
 	"\bCitation\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +

@@ -139,6 +139,7 @@ message AskOptions {
   argus.ask.v1.Include include = 2;
   argus.ask.v1.Limits limits = 3;  // without a budget_usd, which the run has
   argus.ask.v1.Ranking ranking = 4;
+  string today = 5;  // the day (YYYY-MM-DD) that counts as today, for old documents. Empty is the day of the run
 }
 
 message Citation {

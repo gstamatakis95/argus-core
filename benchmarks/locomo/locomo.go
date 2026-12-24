@@ -5,12 +5,15 @@
 package locomo
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
+
+	"google.golang.org/protobuf/proto"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-core/benchmarks/public"
@@ -90,10 +93,11 @@ func score(ctx context.Context, o Options, cs []*conversation) (M, error) {
 		return nil, err
 	}
 	r := &report{after: o.Way.After, parts: parts}
-	if err := r.write(o.Dir); err != nil {
+	news, err := r.write(o.Dir)
+	if err != nil {
 		return nil, err
 	}
-	o.Log("the report is in " + o.Dir)
+	o.Log("the report is in " + o.Dir + ". " + news)
 	return r.scores(), nil
 }
 
@@ -115,17 +119,28 @@ func (o Options) one(ctx context.Context, c *conversation) (*part, error) {
 	if err := load(ctx, c.sessions); err != nil {
 		return nil, err
 	}
-	qs, at := c.answerable(len(c.sessions)), time.Time{}
+	qs, at, last := c.answerable(len(c.sessions)), time.Time{}, len(c.sessions)
 	if n := o.Way.After; n > 0 && n < len(c.sessions) {
-		qs, at = c.answerable(n), l.steps[n-1].knownAt
+		qs, at, last = c.answerable(n), l.steps[n-1].knownAt, n
 	}
 	if len(qs) == 0 {
 		return nil, fmt.Errorf("no question can be answered after %d sessions", o.Way.After)
 	}
 	o.Log(fmt.Sprintf("%s: asking %d questions", c.id, len(qs)))
-	as, err := l.ask(ctx, c.id, qs, at, o.Ask)
+	as, err := l.ask(ctx, c.id, qs, at, askedOn(o.Ask, c.sessions[last-1].day))
 	if err != nil {
 		return nil, err
 	}
 	return &part{id: c.id, steps: l.steps, answers: as}, graded(as)
+}
+
+// askedOn has questions asked on the day of the last chat, unless the options name another, since "how long ago" would
+// otherwise be counted from the day of the run.
+func askedOn(how *testsv1.AskOptions, day string) *testsv1.AskOptions {
+	out := &testsv1.AskOptions{}
+	if how != nil {
+		out = proto.CloneOf(how)
+	}
+	out.Today = cmp.Or(out.Today, day)
+	return out
 }

@@ -66,7 +66,11 @@ func (t testAnswerer) Answer(ctx context.Context, q answertests.Asked) (*answert
 	if err != nil {
 		return nil, err
 	}
-	req := ask.Request{Options: optionsOf(q.Options),
+	today, err := ask.DayOf(q.Options.GetToday())
+	if err != nil {
+		return nil, unaskable(ask.Message(err))
+	}
+	req := ask.Request{Options: optionsOf(q.Options), Today: today,
 		Question: q.Text, World: q.AsOf, KnownAt: q.KnownAt, Mode: "rules", Models: q.Models,
 		RunID: q.Run, BudgetUSD: q.Budget}
 	if q.UseModel {
@@ -87,7 +91,8 @@ func (testAnswerer) Check(o *pb.AskOptions) error {
 	if o.GetLimits().GetBudgetUsd() != 0 {
 		return unaskable("a run has one budget for all its questions, budget_usd beside the options")
 	}
-	if err := optionsOf(o).Check(); err != nil {
+	_, err := ask.DayOf(o.GetToday())
+	if err := errors.Join(err, optionsOf(o).Check()); err != nil {
 		return unaskable(ask.Message(err))
 	}
 	return nil

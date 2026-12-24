@@ -86,8 +86,15 @@ func TestAnswerTestsAskOptions(t *testing.T) {
 	for _, c := range rs[0].Answer.GetCitations() {
 		l.want(c.Kind == "passage", "a citation that is no passage %v", c)
 	}
+	said := map[string]bool{}
+	for _, day := range []string{"2026-07-20", "2020-07-20"} {
+		rs = l.tested(&pb.AskOptions{Today: day}, &pb.Question{Text: "What did Acme Corp subscribe to 2 months ago?",
+			Checks: &pb.Checks{Unknown: true}})
+		said[rs[0].Answer.Text] = true
+	}
+	l.want(len(said) == 2, "the day does not matter: %v", said)
 	for _, o := range []*pb.AskOptions{{Include: &askv1.Include{Facts: no, Passages: no}},
-		{Limits: &askv1.Limits{BudgetUsd: 1}}} {
+		{Limits: &askv1.Limits{BudgetUsd: 1}}, {Today: "yesterday"}} {
 		_, err := l.d.Tests.StartRun(t.Context(), scope.Default, &pb.StartRunRequest{DatasetId: "any", Ask: o})
 		l.want(errors.Is(err, answertests.ErrInvalid), "refused %v: %v", o, err)
 	}

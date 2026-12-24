@@ -119,27 +119,28 @@ func (r *report) scores() M {
 		"growth": growth, "cost_usd": M{"loading": metrics.Round(loading, 4), "asking": metrics.Round(asking, 4)}}
 }
 
-// write puts the report and every answer in a folder, and compares with the answers that are there.
-func (r *report) write(dir string) error {
+// write puts the report and every answer in a folder, and compares with the answers that are there. It returns what
+// changed in a line.
+func (r *report) write(dir string) (string, error) {
 	file := filepath.Join(filepath.Clean(dir), answersFile)
 	was, err := os.ReadFile(file)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+		return "", err
 	}
 	var before []answer
 	if err == nil {
 		if err := json.Unmarshal(was, &before); err != nil {
-			return err
+			return "", err
 		}
 	}
 	b, err := json.MarshalIndent(r.answers(), "", " ")
 	if err != nil {
-		return err
+		return "", err
 	}
 	if err := os.MkdirAll(dir, 0o750); err != nil {
-		return err
+		return "", err
 	}
-	return errors.Join(os.WriteFile(file, b, 0o600),
+	return movedSince(before, r.answers()).news(), errors.Join(os.WriteFile(file, b, 0o600),
 		os.WriteFile(filepath.Join(filepath.Clean(dir), reportFile), []byte(r.markdown(before)), 0o600))
 }
 
@@ -152,6 +153,10 @@ func (r *report) markdown(before []answer) string {
 	fmt.Fprintf(&b, "# LoCoMo, answered by argus\n\n%d of %d answers are right, %.1f%% (between %.1f%% and %.1f%% "+
 		"with 95%% confidence). %d more are partly right.\n", all.right, all.asked, 100*all.share(), 100*low, 100*high,
 		all.partly)
+	since := movedSince(before, as)
+	if n := since.news(); n != "" {
+		b.WriteString("\n" + n + "\n")
+	}
 	if r.after > 0 {
 		fmt.Fprintf(&b, "\nAsked as argus knew it after %d sessions, and only what was said by then.\n", r.after)
 	}
@@ -164,7 +169,7 @@ func (r *report) markdown(before []answer) string {
 		fmt.Fprintf(&b, "| %s | %d | %d (%.0f%%) | %d |\n", k, by[k].asked, by[k].right, 100*by[k].share(),
 			by[k].partly)
 	}
-	b.WriteString(causes(as) + notes(as) + changes(before, as))
+	b.WriteString(causes(as) + notes(as) + since.list())
 	for _, p := range r.parts {
 		b.WriteString(p.growth())
 	}
@@ -217,24 +222,55 @@ func notes(as []answer) string {
 	return b.String()
 }
 
-// changes lists the questions of the last run that got another verdict.
-func changes(before, now []answer) string {
-	was := map[[2]string]string{}
+// moved are the questions of the last run that got another verdict.
+type moved struct {
+	asked         int // how many were asked in both runs
+	better, worse []string
+}
+
+// movedSince compares the answers with those of the last run.
+func movedSince(before, now []answer) moved {
+	was, out := map[[2]string]string{}, moved{}
 	for _, a := range before {
 		was[[2]string{a.Conversation, a.Question}] = a.Verdict
 	}
-	var better, worse []string
 	for _, a := range now {
 		old, ok := was[[2]string{a.Conversation, a.Question}]
+		if ok {
+			out.asked++
+		}
 		switch {
 		case !ok || (old == right) == (a.Verdict == right):
 		case a.Verdict == right:
-			better = append(better, a.Question)
+			out.better = append(out.better, a.Question)
 		default:
-			worse = append(worse, a.Question)
+			out.worse = append(out.worse, a.Question)
 		}
 	}
-	if len(better)+len(worse) == 0 {
+	return out
+}
+
+// news says in a line how many answers changed sides, and whether that is more than chance. When both runs are equally
+// good, an answer that changes goes either way. This is McNemar's test at 95%, corrected for small counts.
+func (m moved) news() string {
+	up, down := len(m.better), len(m.worse)
+	if m.asked == 0 {
+		return ""
+	}
+	if up+down == 0 {
+		return "No answer changed sides since the last run."
+	}
+	word := "That can be chance"
+	if diff := math.Abs(float64(up-down)) - 1; up != down && diff*diff > z95*z95*float64(up+down) {
+		word = "That is more than chance"
+	}
+	return fmt.Sprintf("Since the last run %d of %d answers changed sides: %d are now right, %d no longer. %s.",
+		up+down, m.asked, up, down, word)
+}
+
+// list names the questions that changed sides.
+func (m moved) list() string {
+	if len(m.better)+len(m.worse) == 0 {
 		return ""
 	}
 	var b strings.Builder
@@ -242,7 +278,7 @@ func changes(before, now []answer) string {
 	for _, x := range []struct {
 		title string
 		qs    []string
-	}{{"No longer right", worse}, {"Now right", better}} {
+	}{{"No longer right", m.worse}, {"Now right", m.better}} {
 		fmt.Fprintf(&b, "\n%s: %d\n\n", x.title, len(x.qs))
 		for _, q := range x.qs {
 			fmt.Fprintf(&b, "- %s\n", q)

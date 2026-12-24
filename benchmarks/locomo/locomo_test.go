@@ -16,6 +16,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/benchmarks/public"
 	"github.com/gstamatakis95/argus-core/benchmarks/replay"
+	testsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	_ "github.com/gstamatakis95/argus-core/internal/adapters" // the databases a URL can name
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
@@ -218,6 +219,14 @@ func TestReport(t *testing.T) {
 	}
 	before := []answer{{Question: "a", Verdict: wrong}, {Question: "b", Verdict: right},
 		{Question: "c", Verdict: wrong}}
+	if text := r.markdown(before); !strings.Contains(text,
+		"2 of 3 answers changed sides: 1 are now right, 1 no longer. That can be") {
+		t.Error(text)
+	}
+	if text := (moved{asked: 9, better: []string{"a", "b", "c", "d", "e", "f"}}).news(); !strings.Contains(text,
+		"more than chance") {
+		t.Error(text)
+	}
 	if text := r.markdown(before); !strings.Contains(text, "No longer right: 1\n\n- b\n\nNow right: 1\n\n- a\n") {
 		t.Error(text)
 	}
@@ -229,6 +238,14 @@ func TestReport(t *testing.T) {
 	}
 	if low, high := margin(0.9, 100); math.Abs(low-0.8256) > 0.001 || math.Abs(high-0.9448) > 0.001 {
 		t.Errorf("margin %.4f to %.4f", low, high)
+	}
+}
+
+// TestAskedOn asks on the day of the last chat, unless the options name a day.
+func TestAskedOn(t *testing.T) {
+	how := &testsv1.AskOptions{Today: "2024-01-01"}
+	if a, b := askedOn(nil, "2023-10-22"), askedOn(how, "2023-10-22"); a.Today != "2023-10-22" || b.Today != how.Today {
+		t.Errorf("asked on %s and %s", a.Today, b.Today)
 	}
 }
 
