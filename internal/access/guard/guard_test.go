@@ -70,14 +70,11 @@ func through(g *Guard, token string, fn func(ctx context.Context)) {
 		ServeHTTP(httptest.NewRecorder(), r)
 }
 
-// TestEnter lets a caller into the namespace they have a role on, and tells the rest of the program who and where.
+// TestEnter lets a caller into the namespace they have a role on, tells the rest of the program who and where, and asks
+// about a right once.
 func TestEnter(t *testing.T) {
 	storetest.Each(t, func(t *testing.T, db store.Store) {
 		g, e, token, _ := lab(t, db)
-		if _, _, err := g.Enter(t.Context(), "lab", access.OntologyRead); connect.CodeOf(err) !=
-			connect.CodeUnauthenticated {
-			t.Errorf("without the guard: %v", err)
-		}
 		through(g, token, func(ctx context.Context) {
 			in, who, err := g.Enter(ctx, "lab", access.OntologyRead)
 			p, _ := access.PrincipalOf(in)
@@ -86,14 +83,9 @@ func TestEnter(t *testing.T) {
 				t.Fatalf("%+v %+v %v %v", who, p, scope.Of(in), err)
 			}
 			n := e.n
-			lab := access.Resource{Tenant: "default", Namespace: "lab"}
-			for range 3 {
-				if ok, _, err := access.May(in, access.OntologyRead, lab); err != nil || !ok {
-					t.Fatal(ok, err)
-				}
-			}
-			if e.n != n {
-				t.Errorf("one right was asked about %d more times", e.n-n)
+			ok, _, err := access.May(in, access.OntologyRead, access.Resource{Tenant: "default", Namespace: "lab"})
+			if err != nil || !ok || e.n != n {
+				t.Errorf("one right was asked about %d more times: %v %v", e.n-n, ok, err)
 			}
 			for _, r := range []access.Resource{{Tenant: "default", Namespace: "other"}, {Tenant: "acme",
 				Namespace: "lab"}} {
@@ -101,24 +93,39 @@ func TestEnter(t *testing.T) {
 					t.Errorf("%v: %v %q %v", r, ok, why, err)
 				}
 			}
-			_, _, err = g.Enter(ctx, "No Name", access.OntologyRead)
-			if connect.CodeOf(err) != connect.CodeInvalidArgument {
-				t.Errorf("a bad name: %v", err)
-			}
-			_, _, err = g.Enter(ctx, "lab", access.ReviewDecide)
-			if connect.CodeOf(err) != connect.CodePermissionDenied {
-				t.Errorf("a right they have not got: %v", err)
-			}
 		})
-		through(g, "argus_0_0", func(ctx context.Context) {
-			if _, _, err := g.Enter(ctx, "lab", access.Anyone); connect.CodeOf(err) != connect.CodeUnauthenticated {
-				t.Errorf("a wrong token: %v", err)
-			}
-		})
+	})
+}
+
+// TestWhoeverRunsIt names somebody who did not say who they are.
+func TestWhoeverRunsIt(t *testing.T) {
+	storetest.Each(t, func(t *testing.T, db store.Store) {
+		g, _, _, _ := lab(t, db)
 		through(g, "", func(ctx context.Context) {
 			if p, err := g.Authenticate(ctx, nil); err != nil || p.Subject != "local" || !p.Unverified {
 				t.Errorf("whoever runs the program is %+v, %v", p, err)
 			}
+		})
+	})
+}
+
+// TestRefused gives each reason to keep somebody out its own code.
+func TestRefused(t *testing.T) {
+	storetest.Each(t, func(t *testing.T, db store.Store) {
+		g, _, token, _ := lab(t, db)
+		refused := func(ctx context.Context, namespace, action string, want connect.Code) {
+			t.Helper()
+			if _, _, err := g.Enter(ctx, namespace, action); connect.CodeOf(err) != want {
+				t.Errorf("%s on %q: %v, not %v", action, namespace, err, want)
+			}
+		}
+		refused(t.Context(), "lab", access.OntologyRead, connect.CodeUnauthenticated)
+		through(g, "argus_0_0", func(ctx context.Context) {
+			refused(ctx, "lab", access.Anyone, connect.CodeUnauthenticated)
+		})
+		through(g, token, func(ctx context.Context) {
+			refused(ctx, "No Name", access.OntologyRead, connect.CodeInvalidArgument)
+			refused(ctx, "lab", access.ReviewDecide, connect.CodePermissionDenied)
 		})
 	})
 }

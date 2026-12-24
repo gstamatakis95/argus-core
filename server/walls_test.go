@@ -96,11 +96,9 @@ func TestNobodyLeavesTheirWorkspace(t *testing.T) {
 		}
 	}
 	token := "Bearer " + crew(t, ts.URL, "root", "acme", newcomer{"Ada", "owner", ""})["Ada"]
-	try := func(method, path, body string, head map[string]string) (int, string) {
-		r, err := http.NewRequest(method, ts.URL+path, strings.NewReader(body))
-		if err != nil {
-			t.Fatal(err)
-		}
+	refused := func(method, path, body string, head map[string]string) {
+		t.Helper()
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Authorization", token)
 		for k, v := range head {
@@ -108,37 +106,28 @@ func TestNobodyLeavesTheirWorkspace(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		ts.Config.Handler.ServeHTTP(w, r)
-		return w.Code, w.Body.String()
+		if w.Code != http.StatusForbidden {
+			t.Errorf("%s %s %s with %v: %d %.200s", method, path, body, head, w.Code, w.Body)
+		}
 	}
 	over := map[string]string{"Argus-Tenant": "umbrella"}
 	for _, r := range contract(t) {
 		if r[1] == "/health" || r[1] == "/" {
 			continue
 		}
-		for _, head := range []map[string]string{over, {"X-Argus-Tenant": "umbrella"}} {
-			if code, b := try(r[0], r[1], "{}", head); code != http.StatusForbidden {
-				t.Errorf("%s %s: %d %.200s", r[0], r[1], code, b)
-			}
-		}
+		refused(r[0], r[1], "{}", over)
+		refused(r[0], r[1], "{}", map[string]string{"X-Argus-Tenant": "umbrella"})
 	}
 	for at, streams := range calls() {
 		if streams || strings.HasPrefix(at, "/argus.access.v1.") {
 			continue
 		}
-		if code, b := try("POST", at, "{}", over); code != http.StatusForbidden {
-			t.Errorf("%s with a header: %d %.200s", at, code, b)
-		}
-		if !scoped(at) {
-			continue
-		}
-		if code, b := try("POST", at, `{"scope": {"tenant": "umbrella"}}`, nil); code != http.StatusForbidden {
-			t.Errorf("%s with a message: %d %.200s", at, code, b)
+		refused("POST", at, "{}", over)
+		if scoped(at) {
+			refused("POST", at, `{"scope": {"tenant": "umbrella"}}`, nil)
 		}
 	}
-	if code, b := try("POST", "/mcp", `{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}`, over); code !=
-		http.StatusForbidden {
-		t.Errorf("the agent tools: %d %.200s", code, b)
-	}
+	refused("POST", "/mcp", `{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}`, over)
 }
 
 // scoped tells whether the message of a call names a scope of its own.
