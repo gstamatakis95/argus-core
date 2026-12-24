@@ -7,14 +7,14 @@ Every fact in Argus has two dates: when it was **true in the world**, and when *
 
 Both questions are useful. The first tells you what to do now. The second explains why someone did what they did at the time.
 
+<!-- site:clocks -->
+
 In the API these are `valid_at` (the world) and `tx_at` (our knowledge). Every read takes both, and leaving one out means now. In the workbench, the clock in the top bar moves every screen to another day.
 
 ## A change or a correction
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/change-correction-phone.svg">
 <img src="diagrams/change-correction.svg" alt="A change in the world keeps both facts, each in its own time. A correction replaces a wrong one."></picture>
-
-<!-- site:clocks -->
 
 Nothing is ever overwritten. An update closes the old version and adds a new one, so you can always go back.
 

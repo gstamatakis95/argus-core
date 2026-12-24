@@ -4,7 +4,7 @@ const { title, live } = Astro.locals.starlightRoute.entry.data
 const base = import.meta.env.BASE_URL
 ---
 <h1 id="_top">{title}</h1>
-{live && <p class="live"><a href={`${base}live/?open=${live}`}>Try this in the live demo</a> It runs in your browser, with a year of sample calls.</p>}
+{live && <p class="live"><a href={`${base}live/?open=${live}`}>Try this in the live demo</a> It runs in your browser, with real press releases of NASA.</p>}
 <style>
   h1 { margin-top: .6rem; font-size: var(--sl-text-h1); line-height: 1.1; font-weight: 600; letter-spacing: -.025em; color: var(--ink); }
   .live { margin-top: .9rem; color: var(--ink-2); }

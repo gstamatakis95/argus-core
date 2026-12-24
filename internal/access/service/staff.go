@@ -1,4 +1,4 @@
-// What the program does by itself with people and rights: the invented team of the demo and of the samples, and what
+// What the program does by itself with people and rights: the invented team of the demo, and what
 // happens to the roles on a namespace when it is cloned or erased.
 
 package service

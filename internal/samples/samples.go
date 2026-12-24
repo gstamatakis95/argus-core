@@ -1,6 +1,6 @@
 // Package samples holds the sample datasets a person can load to look around, and loads them. A sample is a file with
-// an ontology, sources spread over a year, what people decided about them and a tour. Loading reads the sources in the
-// order of their days, through the same steps as any other source, with rules only and never a model.
+// an ontology, a list of published documents with the facts written down for each, and a tour. Loading takes the
+// documents in the order of their days, through the same steps as any other source and never with a model.
 package samples
 
 import (
@@ -8,16 +8,13 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
-	"regexp"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"go.yaml.in/yaml/v3"
 )
 
-//go:embed data/*.yaml
+//go:embed data
 var files embed.FS
 
 // Class is one class of a sample's ontology.
@@ -39,7 +36,6 @@ type Property struct {
 	Cardinality string   `yaml:"cardinality"`
 	Definition  string   `yaml:"definition"`
 	Aliases     []string `yaml:"aliases"`
-	Values      []string `yaml:"values"`
 }
 
 // Ontology is what a sample's facts are read against. Parents come before their children.
@@ -50,31 +46,38 @@ type Ontology struct {
 	Disjoint   [][2]string `yaml:"disjoint"`
 }
 
-// Member is one of the invented team.
-type Member struct {
-	Name string `yaml:"name"`
-	Role string `yaml:"role"`
+// Fact is one thing that a document says. Says is the id of a property, What the thing or value it leads to, and Quote
+// the words that say it. From and To are for a fact whose days the text gives. Any other holds from the day of the
+// document.
+type Fact struct {
+	About string `yaml:"about"`
+	Says  string `yaml:"says"`
+	What  string `yaml:"what"`
+	Quote string `yaml:"quote"`
+	From  string `yaml:"from"`
+	To    string `yaml:"to"`
 }
 
-// Source is one call or page. Day counts from the day of loading.
+// Source is one published document. Its id starts with the day it came out, and names the file its text is in. Seen is
+// the day its text became what it is here, for one that the publisher changed later.
 type Source struct {
 	ID    string `yaml:"id"`
-	Day   int    `yaml:"day"`
+	Seen  string `yaml:"seen"`
 	Title string `yaml:"title"`
-	Text  string `yaml:"text"`
+	URL   string `yaml:"url"`
+	Facts []Fact `yaml:"facts"`
+
+	Text  string    `yaml:"-"`
+	Day   time.Time `yaml:"-"`
+	Known time.Time `yaml:"-"`
 }
 
-// Decision is what a person did about what was read: correct, accept, merge or comment.
-type Decision struct {
-	Day      int    `yaml:"day"`
-	By       string `yaml:"by"`
-	Do       string `yaml:"do"`
-	About    string `yaml:"about"`
-	Property string `yaml:"property"`
-	Value    string `yaml:"value"`
-	Other    string `yaml:"other"`
-	Why      string `yaml:"why"`
-	Text     string `yaml:"text"`
+// Watches are the things that whoever loads the sample watches, and since when.
+type Watches struct {
+	Since string   `yaml:"since"`
+	Names []string `yaml:"names"`
+
+	Day time.Time `yaml:"-"`
 }
 
 // Target is a screen that a step opens, with what follows it in the address.
@@ -83,33 +86,25 @@ type Target struct {
 	Query map[string]string `yaml:"query" json:"query,omitempty"`
 }
 
-// File is a file that a step adds as a source.
-type File struct {
-	Name string `yaml:"name" json:"name"`
-	Text string `yaml:"text" json:"text"`
-}
-
-// Step is one stop of the tour: a question to ask, a place to open or a file to add.
+// Step is one stop of the tour: a question to ask or a place to open.
 type Step struct {
 	Title string  `yaml:"title" json:"title"`
 	Text  string  `yaml:"text" json:"text"`
 	Ask   string  `yaml:"ask" json:"ask,omitempty"`
 	Open  *Target `yaml:"open" json:"open,omitempty"`
-	File  *File   `yaml:"file" json:"file,omitempty"`
 }
 
-// Sample is one dataset.
+// Sample is one dataset. Things are the names its documents use, by the class each is of.
 type Sample struct {
-	ID        string     `yaml:"id"`
-	Title     string     `yaml:"title"`
-	Summary   string     `yaml:"summary"`
-	About     string     `yaml:"about"`
-	Ontology  Ontology   `yaml:"ontology"`
-	Team      []Member   `yaml:"team"`
-	Sources   []Source   `yaml:"sources"`
-	Decisions []Decision `yaml:"decisions"`
-	Watches   []string   `yaml:"watches"`
-	Tour      []Step     `yaml:"tour"`
+	ID       string              `yaml:"id"`
+	Title    string              `yaml:"title"`
+	Summary  string              `yaml:"summary"`
+	About    string              `yaml:"about"`
+	Ontology Ontology            `yaml:"ontology"`
+	Things   map[string][]string `yaml:"things"`
+	Sources  []Source            `yaml:"sources"`
+	Watches  Watches             `yaml:"watches"`
+	Tour     []Step              `yaml:"tour"`
 }
 
 // catalogue is every sample by id, read once when the process starts.
@@ -132,7 +127,7 @@ func readAll() []*Sample {
 	return out
 }
 
-// read reads one file.
+// read reads one file and the texts of its sources, which are in the folder of the sample's id.
 func read(name string) (*Sample, error) {
 	b, err := files.ReadFile(name)
 	if err != nil {
@@ -141,7 +136,33 @@ func read(name string) (*Sample, error) {
 	s := &Sample{}
 	d := yaml.NewDecoder(bytes.NewReader(b))
 	d.KnownFields(true)
-	return s, d.Decode(s)
+	if err := d.Decode(s); err != nil {
+		return nil, err
+	}
+	for i := range s.Sources {
+		if err := s.Sources[i].open(s.ID); err != nil {
+			return nil, err
+		}
+	}
+	s.Watches.Day, err = time.Parse(time.DateOnly, s.Watches.Since)
+	return s, err
+}
+
+// open reads the text of a source and its days.
+func (x *Source) open(folder string) error {
+	b, err := files.ReadFile("data/" + folder + "/" + x.ID + ".txt")
+	if err != nil {
+		return err
+	}
+	x.Text = string(b)
+	if x.Day, err = time.Parse(time.DateOnly, x.ID[:min(len(x.ID), len(time.DateOnly))]); err != nil {
+		return err
+	}
+	x.Known = x.Day
+	if x.Seen != "" {
+		x.Known, err = time.Parse(time.DateOnly, x.Seen)
+	}
+	return err
 }
 
 // All lists the samples.
@@ -156,48 +177,4 @@ func Find(id string) *Sample {
 		return nil
 	}
 	return catalogue[i]
-}
-
-// dayRe finds the days in a text: {-120} is a day and {month-120} the month it is in.
-var dayRe = regexp.MustCompile(`\{(month)?(-?\d+)\}`)
-
-// written writes the days of a text as a call would, counted from today.
-func written(text string, today time.Time) string {
-	return dayRe.ReplaceAllStringFunc(text, func(m string) string {
-		g := dayRe.FindStringSubmatch(m)
-		n, _ := strconv.Atoi(g[2])
-		layout := "2 January 2006"
-		if g[1] != "" {
-			layout = "January 2006"
-		}
-		return today.AddDate(0, 0, n).Format(layout)
-	})
-}
-
-// TourOn is the tour with its days counted from the day the sample was loaded.
-func (s *Sample) TourOn(today time.Time) []Step {
-	out := slices.Clone(s.Tour)
-	for i, st := range out {
-		out[i].Text, out[i].Ask = written(st.Text, today), written(st.Ask, today)
-		if st.File != nil {
-			out[i].File = &File{Name: st.File.Name, Text: written(st.File.Text, today)}
-		}
-	}
-	return out
-}
-
-// spokenRe is one turn of a call, "Name (role): words".
-var spokenRe = regexp.MustCompile(`^(\pL[^(:]*) \((internal|customer)\): (.+)$`)
-
-// turns reads the turns of a call, none when the text is a page.
-func turns(text string) []any {
-	var out []any
-	for line := range strings.Lines(text) {
-		g := spokenRe.FindStringSubmatch(strings.TrimSpace(line))
-		if g == nil {
-			return nil
-		}
-		out = append(out, map[string]any{"speaker": g[1], "role": g[2], "text": g[3]})
-	}
-	return out
 }

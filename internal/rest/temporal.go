@@ -20,6 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
@@ -620,7 +621,7 @@ func (l *tlabels) fact(d map[string]any) map[string]any {
 	if loose.Present(d["object_id"]) {
 		value = l.ent(d["object_id"])
 	} else {
-		value = firstOr(loose.OrNil(d["value_norm"]), d["value"])
+		value = factview.Value(d)
 	}
 	f, _ := d["features"].(map[string]any)
 	return map[string]any{"id": d["id"], "subject_id": d["subject_id"], "subject": l.ent(d["subject_id"]),
