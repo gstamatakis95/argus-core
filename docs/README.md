@@ -33,6 +33,7 @@ Short guides to how Argus works. Read them in order, or open the one you need. A
 | [Swapping a part](swapping-parts.md) | Another database, file store or model, and running with no server at all |
 | [Swapping an algorithm](algorithms.md) | Another way to read, merge or check, or other numbers for the one there is |
 | [The LLM Gateway](llm-gateway.md) | How models are called, chosen and paid for |
+| [Telemetry](telemetry.md) | Traces, metrics and model calls in the monitoring you already have |
 | [Benchmarks](../benchmarks/README.md) | Score a change in seconds with `make bench` |
 | [Quality](quality.md) | How good the results are and how that is measured |
 | [Datadog on pull requests](datadog-on-pull-requests.md) | Optional review comments, test results and coverage |

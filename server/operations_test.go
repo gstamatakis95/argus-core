@@ -8,11 +8,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -406,5 +408,44 @@ func TestAgentOnTheSameMachine(t *testing.T) {
 	_ = a.s.Close()
 	if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
 		t.Logf("the session ended with %v", err)
+	}
+}
+
+// requests is a sink that writes down which requests it traces.
+type requests struct {
+	*telemetry.Memory
+	mu   sync.Mutex
+	seen []string
+}
+
+// Request opens a span and writes down how it ends.
+func (s *requests) Request(r *http.Request) (context.Context, func(string, string, int)) {
+	return r.Context(), func(method, route string, code int) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.seen = append(s.seen, fmt.Sprint(method, " ", route, " ", code))
+	}
+}
+
+// TestRequestsAreTraced checks that a sink sees requests by their route, the one behind an operation of an agent too,
+// and no probe.
+func TestRequestsAreTraced(t *testing.T) {
+	sink := &requests{Memory: &telemetry.Memory{}}
+	telemetry.Use(sink)
+	defer telemetry.Use(telemetry.Null{})
+	url := serve(t, server.Options{})
+	a := connect(t, url, nil)
+	sink.mu.Lock()
+	sink.seen = nil
+	sink.mu.Unlock()
+	a.does(reads, "get_ontology_document", "", nil)
+	get(t, url, "/health", "")
+	sink.mu.Lock()
+	defer sink.mu.Unlock()
+	if !slices.Contains(sink.seen, "GET /ontology 200") || !slices.Contains(sink.seen, "POST /mcp 200") {
+		t.Errorf("the traces are %v", sink.seen)
+	}
+	if slices.ContainsFunc(sink.seen, func(s string) bool { return strings.Contains(s, "health") }) {
+		t.Errorf("a probe was traced: %v", sink.seen)
 	}
 }
