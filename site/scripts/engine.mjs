@@ -33,9 +33,9 @@ export async function start() {
   })
 }
 
-// Loads the sample of customer calls and returns the namespace it is in.
+// Loads the sample and returns the namespace it is in.
 export async function sample(request) {
-  await request("POST", "/ui/samples", { body: { id: "saas-calls" } })
+  await request("POST", "/ui/samples", { body: { id: "artemis" } })
   for (let i = 0; i < 600; i++) {
     const s = (await request("GET", "/ui/samples")).samples[0]
     if (s.state === "ready") return s.namespace

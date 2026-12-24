@@ -19,7 +19,7 @@ Short guides to how Argus works. Read them in order, or open the one you need. A
 | [Working with your agents](agents.md) | Connect Claude, Cursor or Codex, what they can do, how a role decides, and how it is tested |
 | [Answer tests](answer-tests.md) | Your own questions with expected answers, and what a change made worse |
 | [The workbench](workbench.md) | Every screen, adding files, standards and exports |
-| [Exploring a sample](samples.md) | A year of invented customer calls to look around in, with a tour |
+| [Exploring a sample](samples.md) | Real press releases of NASA to look around in, with a tour |
 | [People and access](people-and-access.md) | People, agents, teams and roles, and what each may do |
 | [Cloning a namespace](cloning.md) | Copy everything under a new name, as it is now or as it was |
 | [Configuration](configuration.md) | Every setting, in one file |

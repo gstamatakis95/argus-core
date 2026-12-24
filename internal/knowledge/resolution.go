@@ -26,7 +26,15 @@ var suffixes = map[string]bool{"inc": true, "incorporated": true, "corp": true, 
 	"company": true, "ltd": true, "limited": true, "llc": true, "plc": true, "gmbh": true, "ag": true, "sa": true,
 	"bv": true, "group": true, "holdings": true, "the": true}
 
-var digitRe = regexp.MustCompile(`\d+`)
+// numberRe finds the numbers in a name: digits anywhere, and Roman numerals at its end, as in Artemis II. The numerals
+// go up to 39, since a single C, D, L or M is an initial more often than a number.
+var numberRe = regexp.MustCompile(`\d+|\s(?:X{1,3}(?:IX|IV|V?I{0,3})|IX|IV|VI{0,3}|I{1,3})$`)
+
+// SameNumbers tells whether two names have the same numbers in them. Artemis II and Artemis III are alike and are still
+// two missions.
+func SameNumbers(a, b string) bool {
+	return slices.Equal(numberRe.FindAllString(a, -1), numberRe.FindAllString(b, -1))
+}
 
 // ResParams tune the resolver.
 type ResParams struct {
@@ -66,7 +74,8 @@ func core(name string) []string {
 	return out
 }
 
-// nameEvidence says how strongly two names point at one thing, and why. It is symmetric.
+// nameEvidence says how strongly two names point at one thing, and why. It is symmetric. A close spelling says nothing
+// when it is the numbers that differ.
 func nameEvidence(a, b string) (float64, string) {
 	ta, tb := core(a), core(b)
 	if len(ta) == 0 || len(tb) == 0 {
@@ -82,7 +91,7 @@ func nameEvidence(a, b string) (float64, string) {
 	if s, why := shapeEvidence(short, long); why != "" {
 		return s, why
 	}
-	if r := textutil.Similarity(strings.Join(ta, " "), strings.Join(tb, " ")); r >= 0.8 {
+	if r := textutil.Similarity(strings.Join(ta, " "), strings.Join(tb, " ")); r >= 0.8 && SameNumbers(a, b) {
 		return basic.Round(r, 2), "close spelling"
 	}
 	return 0, ""
@@ -413,9 +422,7 @@ func (r *Resolver) vetoes(a, b store.Row, ka, kb map[string]bool, keyEqual bool)
 		sort.Strings(clash)
 		vetoes = append(vetoes, "different values of "+strings.Join(clash[:min(3, len(clash))], ", "))
 	}
-	da, db := digitRe.FindAllString(store.Str(a, "name"), -1), digitRe.FindAllString(store.Str(b, "name"), -1)
-	if !slices.Equal(da, db) &&
-		!keyEqual {
+	if !keyEqual && !SameNumbers(store.Str(a, "name"), store.Str(b, "name")) {
 		vetoes = append(vetoes, "different numbers in the names")
 	}
 	linked := false

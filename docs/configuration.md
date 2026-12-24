@@ -55,7 +55,7 @@ settings:
     time_source: backend    # who is believed about that: backend or rules
     gleanings: 1            # extra passes over the same text
     read_new: uploads       # new documents that are read without being asked: uploads, all or none
-    discovery_on_upload: true # look for new classes in a dropped file first
+    discovery_on_upload: true # look for new classes in dropped files first, every fifth time in the last ten
   knowledge:
     resolution: auto        # auto merges strong pairs and suggests the rest, suggest, or off
     contradiction: rules    # rules, model or off

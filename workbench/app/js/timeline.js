@@ -657,11 +657,13 @@ function Transport({ playing, onPlay, onPrev, onNext, what }) {
 }
 function monthTicks(lo, hi, max) {
   const out = [], d = new Date(lo)
+  let year = 0   // the year is written where it changes
   d.setUTCDate(1)
   d.setUTCHours(0, 0, 0, 0)
   const months = Math.max(1, Math.round((hi - lo) / DAY / 30)), step = Math.max(1, Math.ceil(months / max))
   for (let i = 0; i < 600 && d.getTime() <= hi; i++) {
-    if (d.getTime() >= lo) out.push({ v: d.getTime(), label: d.toLocaleDateString([], { month: "short", year: d.getUTCMonth() === 0 || !out.length ? "numeric" : undefined, timeZone: "UTC" }), anchor: !out.length && d.getTime() - lo < (hi - lo) * 0.04 ? "start" : "middle" })
+    if (d.getTime() >= lo) out.push({ v: d.getTime(), label: d.toLocaleDateString([], { month: "short", year: d.getUTCFullYear() !== year ? "numeric" : undefined, timeZone: "UTC" }), anchor: !out.length && d.getTime() - lo < (hi - lo) * 0.04 ? "start" : "middle" })
+    if (out.length) year = d.getUTCFullYear()
     d.setUTCMonth(d.getUTCMonth() + step)
   }
   return out

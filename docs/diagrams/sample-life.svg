@@ -28,16 +28,15 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <rect class="area" x="220" y="30" width="440" height="176" rx="14"/>
 <text class="strong" x="236" y="55">A namespace of its own</text>
 <rect class="box agent" x="240" y="80" width="180" height="96" rx="8"/>
-<text class="strong" x="254" y="111.5">Read, day by day</text>
-<text class="body" x="254" y="133.5">33 sources, by rules</text>
-<text class="body" x="254" y="153.5">only</text>
+<text class="strong" x="254" y="121.5">Read, day by day</text>
+<text class="body" x="254" y="143.5">28 releases, no model</text>
 <rect class="box store" x="460" y="80" width="180" height="96" rx="8"/>
-<text class="strong" x="474" y="121.5">A year of facts</text>
+<text class="strong" x="474" y="121.5">Six years of facts</text>
 <text class="body" x="474" y="143.5">with history and alerts</text>
 <rect class="box people" x="720" y="80" width="210" height="96" rx="8"/>
 <text class="strong" x="734" y="111.5">The tour</text>
 <text class="body" x="734" y="133.5">nine stops, from a question</text>
-<text class="body" x="734" y="153.5">to a new call</text>
+<text class="body" x="734" y="153.5">to the alerts</text>
 <path class="flow" d="M180 128L233 128"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(240 128) rotate(0)"/>
 <path class="flow" d="M420 128L453 128"/>

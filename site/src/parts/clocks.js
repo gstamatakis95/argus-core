@@ -3,7 +3,7 @@
 import { useState } from "preact/hooks"
 import { html, months, shown, story, toDay, toNumber } from "./story.js"
 
-const TITLES = ["A change", "A correction"]
+const TITLES = ["A change", "Found out later"]
 const LAST = toNumber(story.today)
 
 const holds = (r, world, known) => r.known <= known && (!r.until || known < r.until) && r.from <= world && (!r.to || world < r.to)
@@ -32,7 +32,7 @@ export function Clocks() {
     <div class="map-and-words">
       <div class="map">
         <div class="field" onPointerDown=${drag} onPointerMove=${drag}>
-          ${plane.rects.map(r => html`<div class="region" data-tone=${values.indexOf(r.value)} style=${{ left: `${pct(toNumber(r.from))}%`, right: `${100 - pct(r.to ? toNumber(r.to) : LAST)}%`, bottom: `${pct(toNumber(r.known))}%`, top: `${100 - pct(r.until ? toNumber(r.until) : LAST)}%` }}>${r.value}</div>`)}
+          ${plane.rects.map(r => html`<div class="region" title=${r.value} data-tone=${values.indexOf(r.value)} style=${{ left: `${pct(toNumber(r.from))}%`, right: `${100 - pct(r.to ? toNumber(r.to) : LAST)}%`, bottom: `${pct(toNumber(r.known))}%`, top: `${100 - pct(r.until ? toNumber(r.until) : LAST)}%` }}>${pct(r.to ? toNumber(r.to) : LAST) - pct(toNumber(r.from)) > 20 && r.value}</div>`)}
           <i class="across" style=${{ bottom: `${pct(known)}%` }}></i><i class="up" style=${{ left: `${pct(world)}%` }}></i>
           <i class="point" style=${{ left: `${pct(world)}%`, bottom: `${pct(known)}%` }}></i>
         </div>
@@ -41,7 +41,7 @@ export function Clocks() {
       </div>
       <div class="words">
         ${slider("world", "True in the world on")}${slider("known", "As we knew it on")}
-        <p class="result" aria-live="polite">${found ? html`${plane.company}, ${plane.label}: <b>${found.value}</b>${found.by && html`<small>Corrected by ${found.by}</small>`}` : html`${plane.company}, ${plane.label}: <b>nothing on record</b>`}</p>
+        <p class="result" aria-live="polite">${found ? html`${plane.subject}, ${plane.label}: <b>${found.value}</b>` : html`${plane.subject}, ${plane.label}: <b>nothing on record</b>`}</p>
       </div>
     </div>
   </section>`

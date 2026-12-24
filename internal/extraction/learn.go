@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
@@ -31,6 +32,13 @@ const discoveryNote = "The ontology could not be updated from this file. Facts w
 // unreadNote is the error on a document with a part that gave no usable answer.
 const unreadNote = "The model gave no usable answer for a part of this file. What it did answer is stored, and the " +
 	"file is read again with the next one."
+
+// Every compareEvery-th document is compared with the ones read before it, compareWith in all, when discovery looks for
+// new classes. So a document is read for this about three times.
+const (
+	compareEvery = 5
+	compareWith  = 10
+)
 
 // lesson is what the job carries.
 type lesson struct {
@@ -132,7 +140,7 @@ func (l *learner) run(ctx context.Context) error {
 	}
 	note := ""
 	if kset.Effective(ctx).GetExtraction().GetDiscoveryOnUpload() {
-		if note, err = l.discover(ctx, todo, !has); err != nil {
+		if note, err = l.discover(ctx, todo); err != nil {
 			return err
 		}
 		if has, err = l.hasOntology(ctx); err != nil {
@@ -195,16 +203,38 @@ func (l *learner) finish(ctx context.Context, read []string, run store.Row, note
 	return nil
 }
 
-// discover looks for classes and properties: in every unread document when there is no ontology yet (one file rarely
-// repeats itself enough to propose one), else in the new one. It returns the note to keep when it failed.
-func (l *learner) discover(ctx context.Context, todo []string, cold bool) (string, error) {
+// compared adds to the documents to read, each time their number passes a multiple of compareEvery, the last ones that
+// were read before, up to compareWith in all. A class needs two documents that speak of it, so files that arrive one by
+// one would otherwise add none.
+func (l *learner) compared(ctx context.Context, todo []string) ([]string, error) {
+	where := expr.And(expr.NotNull("extracted"), expr.Ne("state", stateGone), expr.Not(expr.In("id", todo...)))
+	n, err := l.b.st.Count(ctx, docReads, where)
+	if err != nil || len(todo) >= compareWith || (n+len(todo))/compareEvery == n/compareEvery {
+		return todo, err
+	}
+	rows, err := l.b.st.Rows(ctx, docReads, store.Query{Where: where,
+		Order: []expr.Order{expr.Desc("updated_at"), expr.Desc("id")}, Limit: compareWith - len(todo)})
+	if err != nil {
+		return nil, err
+	}
+	out := slices.Clone(todo)
+	for _, r := range rows {
+		out = append(out, store.Str(r, "id"))
+	}
+	return out, nil
+}
+
+// discover looks for classes and properties in every unread document, and now and then in the last ones that were read
+// as well. It returns the note to keep when it failed.
+func (l *learner) discover(ctx context.Context, todo []string) (string, error) {
 	if err := l.stage(ctx, "schema"); err != nil {
 		return "", err
 	}
-	if !cold {
-		todo = []string{l.id}
+	seen, err := l.compared(ctx, todo)
+	if err != nil {
+		return "", err
 	}
-	r, err := l.s.Run(ctx, nil, "discovery", todo, &RunParams{})
+	r, err := l.s.Run(ctx, nil, "discovery", seen, &RunParams{})
 	if err != nil {
 		return "", err
 	}
