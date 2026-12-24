@@ -23,6 +23,7 @@ COPY docs docs
 COPY gen gen
 COPY internal internal
 COPY ports ports
+COPY prompts prompts
 COPY benchmarks benchmarks
 COPY server server
 COPY workbench workbench

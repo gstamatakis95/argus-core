@@ -1,0 +1,1 @@
+Two candidate ontology elements were found in business documents. Decide how A relates to B: same (one concept, two wordings; for properties, the same relation, or its inverse with the arguments swapped), narrower (every A is a B), broader (every B is an A), or different. Opposites (includes vs excludes) are different. Give your confidence from 0 to 1.

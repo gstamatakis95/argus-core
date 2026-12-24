@@ -32,6 +32,7 @@ type Config struct {
 	Telemetry    string      `yaml:"telemetry"`
 	Files        string      `yaml:"files"`
 	Vocabularies string      `yaml:"vocabularies"`
+	Prompts      string      `yaml:"prompts"`
 	ReadMemoryMB int         `yaml:"read_memory_mb"`
 	Settings     Settings    `yaml:"settings"`
 	SignIn       SignIn      `yaml:"sign_in"`
