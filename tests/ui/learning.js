@@ -1,7 +1,7 @@
 // Browser test for active learning: the review queue that re-scores itself from verdicts, and the Learning screen.
 // Drives the real UI and checks every claim on screen against the API.
 //
-//   ARGUS_DATABASE_URL=postgres://localhost/learn argus demo --set sign_in.open=true --domain insurance_claims --addr 127.0.0.1:8767 &     (a throwaway database: this test edits it)
+//   ARGUS_DATABASE_URL=postgres://localhost/learn argus demo --team --set sign_in.open=true --domain insurance_claims --addr 127.0.0.1:8767 &     (a throwaway database: this test edits it)
 //   node tests/ui/learning.js http://127.0.0.1:8767 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright. It is not part of the pytest run.

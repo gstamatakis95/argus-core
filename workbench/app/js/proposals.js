@@ -1,6 +1,6 @@
 // Proposals: a schema change put up for discussion before anyone applies it. Direct edits stay possible for
 // stewards. A proposal is for the change that deserves a second opinion, and for people who may not edit.
-import { html, useState, useEffect, api, act, useData, Loading, ClassSelect, href, go, plural, when, toast } from "./ui.js"
+import { named, html, useState, useEffect, api, act, useData, Loading, ClassSelect, href, go, plural, when, toast } from "./ui.js"
 import { useTeam, Avatar, Person, Discussion } from "./team.js"
 
 const STATUS = { open: "Open", applied: "Applied", declined: "Declined", withdrawn: "Withdrawn" }
@@ -132,7 +132,7 @@ function Detail({ id }) {
       <div class="row" style="align-items:flex-start;margin-bottom:.625rem"><div class="grow"><h2 style="font-size:var(--t-xl)">${p.title}</h2>
         <div class="row dim small" style="margin-top:.25rem"><span class="tag ${p.status}">${STATUS[p.status]}</span><${Person} name=${p.author}/><span>proposed ${when(p.created_at)} against version ${p.base_version}</span></div></div></div>
       ${p.rationale && html`<p class="read" style="margin-bottom:.875rem;font-size:var(--t-lg)">${p.rationale}</p>`}
-      ${!open && html`<p class="panel" style="padding:.5rem .75rem;margin-bottom:.875rem">${STATUS[p.status]} by ${p.decided_by} ${when(p.decided_at)}${p.version_after ? html`. It made <a class="link" href=${href("history", p.version_after)}>version ${p.version_after}</a>` : ""}${p.decision_note ? `. “${p.decision_note}”` : "."}</p>`}
+      ${!open && html`<p class="panel" style="padding:.5rem .75rem;margin-bottom:.875rem">${STATUS[p.status]} by ${named(p.decided_by)} ${when(p.decided_at)}${p.version_after ? html`. It made <a class="link" href=${href("history", p.version_after)}>version ${p.version_after}</a>` : ""}${p.decision_note ? `. “${p.decision_note}”` : "."}</p>`}
       <h3 style="margin-bottom:.375rem">${plural(p.preview.lines.length, "change")}</h3>
       ${p.preview.lines.map(l => html`<div class="row" style="padding:.25rem 0;border-bottom:1px solid var(--line-2)"><span class="grow">${l.text}</span>${!l.applies && html`<span class="tag flag">no longer applies</span>`}</div>`)}
       ${open && html`<div style="margin-top:.875rem"><h3 style="margin-bottom:.375rem">What it would do now</h3><${DiffLines} d=${p.preview.diff} names=${p.preview.names}/>

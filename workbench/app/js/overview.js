@@ -1,7 +1,7 @@
 // Overview: what exists, how much of it a person has looked at, and what to do next.
 import { SampleCard } from "./samples.js"
 import { can, useTeam } from "./team.js"
-import { html, useState, api, act, useData, Loading, Status, Glyph, STATUSES, STATUS_LABEL, href, plural, when, toast, bus } from "./ui.js"
+import { named, html, useState, api, act, useData, Loading, Status, Glyph, STATUSES, STATUS_LABEL, href, plural, when, toast, bus } from "./ui.js"
 
 function Progress({ label, counts, to }) {
   const total = STATUSES.reduce((a, s) => a + (counts[s] || 0), 0) || 1
@@ -91,7 +91,7 @@ export function OverviewView() {
             ${!open && !s.changesets_to_review.length && !(r.entities.UNREVIEWED) && html`<p class="help" style="padding:.625rem 0">Nothing is waiting. New sources will add to this list.</p>`}
           </div>
           <h2 style="margin:1.875rem 0 .25rem">Recent changes by people</h2>
-          ${s.recent.length ? html`<div class="feed">${s.recent.map(g => html`<div><time>${when(g.at)}</time><span><b>${g.author}</b> ${g.entries[0].text.charAt(0).toLowerCase() + g.entries[0].text.slice(1)}${g.count > 1 ? ` and ${g.count - 1} more` : ""}</span></div>`)}</div>
+          ${s.recent.length ? html`<div class="feed">${s.recent.map(g => html`<div><time>${when(g.at)}</time><span><b>${named(g.author)}</b> ${g.entries[0].text.charAt(0).toLowerCase() + g.entries[0].text.slice(1)}${g.count > 1 ? ` and ${g.count - 1} more` : ""}</span></div>`)}</div>
             <p style="margin-top:.5rem"><a class="link small" href=${href("history", null, { tab: "log", people: "1" })}>See the full log</a></p>`
             : html`<p class="help" style="padding:.625rem 0">No one has corrected anything yet. Accepts, edits, merges and rejects show up here.</p>`}
         </div>

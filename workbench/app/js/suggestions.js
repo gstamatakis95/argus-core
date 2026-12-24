@@ -1,6 +1,6 @@
 // Suggested by agents: the facts agents ask for and the wrong answers they report, over MCP or the Ask API. Nothing here
 // is in the graph. A person's Accept puts it there, and Reject keeps it out for good unless a person changes their mind.
-import { html, useState, af, api, act, reviewer, useData, Loading, Pager, Quote, href, go, plural, when } from "./ui.js"
+import { named, html, useState, af, api, act, reviewer, useData, Loading, Pager, Quote, href, go, plural, when } from "./ui.js"
 import { Triple } from "./facts.js"
 import { SaveAsTest } from "./tests.js"
 
@@ -68,7 +68,7 @@ function Suggestion({ s }) {
     <${Statement} s=${s}/>
     <${Line} label="Why">${s.why}<//>
     <${Proof} s=${s}/>
-    ${!open && html`<p class="small dim sg-decided">${STATE[s.status]} by ${s.decided_by} ${when(s.decided_at)}${s.note ? html`: “${s.note}”` : ""}</p>`}
+    ${!open && html`<p class="small dim sg-decided">${STATE[s.status]} by ${named(s.decided_by)} ${when(s.decided_at)}${s.note ? html`: “${s.note}”` : ""}</p>`}
     ${s.status !== "accepted" && html`<div class="row sg-decide">
       <button class="btn sm ${open ? "primary" : ""}" title=${`Accepting ${ACCEPT_HELP[s.kind]}`} onClick=${() => decide("accept", DONE[s.kind])}>${report ? "Handled" : open ? "Accept" : "Accept after all"}</button>
       ${open && html`<button class="btn sm danger" onClick=${() => decide("reject", report ? "Report dismissed" : "Rejected. No fact was changed.")}>${report ? "Dismiss" : "Reject"}</button>`}

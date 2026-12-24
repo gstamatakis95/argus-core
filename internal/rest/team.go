@@ -45,7 +45,7 @@ func (g *API) me(c *call) (any, error) {
 	return g.meOf(c, r)
 }
 
-// meOf is who the caller is, their role and what it allows, and the team.
+// meOf is who the caller is, their role and what it allows, the team, and the names of those a sample made up.
 func (g *API) meOf(c *call, r *review.Review) (*whoami, error) {
 	team, err := r.Members(c.ctx)
 	if err != nil {
@@ -56,7 +56,7 @@ func (g *API) meOf(c *call, r *review.Review) (*whoami, error) {
 		return nil, err
 	}
 	out := &whoami{Name: c.actor(), Mode: "open", Tenant: c.who.Tenant,
-		Space: scope.Of(c.ctx).Namespace, Setup: len(team) == 0, Members: []memberName{}, Rights: list(may),
+		Space: scope.Of(c.ctx).Namespace, Members: []memberName{}, Samples: []string{}, Rights: list(may),
 		Can: rights{Curate: slices.Contains(may, access.ReviewDecide),
 			Steward: slices.Contains(may, access.OntologyEdit), Admin: slices.Contains(may, access.MembersManage)}}
 	if c.who.Signed {
@@ -66,11 +66,16 @@ func (g *API) meOf(c *call, r *review.Review) (*whoami, error) {
 		out.Role = "Owner"
 	}
 	for _, m := range team {
-		out.Members = append(out.Members, memberName{Name: m.Name, Role: m.Role, Kind: m.Kind})
+		if m.Sample {
+			out.Samples = append(out.Samples, m.Name)
+		} else {
+			out.Members = append(out.Members, memberName{Name: m.Name, Role: m.Role, Kind: m.Kind})
+		}
 		if textutil.SameName(m.Name, out.Name) {
 			out.Name, out.Member, out.Role = m.Name, true, m.Role
 		}
 	}
+	out.Setup = len(out.Members) == 0
 	return out, nil
 }
 
@@ -87,6 +92,7 @@ type whoami struct {
 	Can     rights       `json:"can"`
 	Rights  []string     `json:"rights"`
 	Members []memberName `json:"members"`
+	Samples []string     `json:"samples"`
 }
 
 // rights sums up what somebody may do, for the screens.
@@ -234,6 +240,9 @@ func (g *API) members(c *call) (any, error) {
 	fresh := ago(90 * time.Second)
 	out := []teammate{}
 	for _, m := range all {
+		if m.Sample {
+			continue
+		}
 		at := seen[m.Name].At
 		out = append(out, teammate{ID: m.ID, Name: m.Name, Kind: m.Kind, Role: m.Role, LastSeen: at,
 			Online: at > fresh, Changes: done[m.Name], Comments: said[m.Name], Assigned: assigned[m.Name],

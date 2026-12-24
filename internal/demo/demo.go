@@ -18,6 +18,7 @@ type Options struct {
 	Domain   string // saas_support, insurance_claims, knowledge or temporal
 	Alerts   bool   // also seed the alerts demo
 	Backdate bool   // temporal only: learn each call the day after it took place
+	Team     bool   // make the demo team members like any other, and not only names on what they did
 	Log      func(format string, args ...any)
 }
 

@@ -1,5 +1,5 @@
 // Guidance: what the service has learned from people, and plain-language edits.
-import { html, useState, api, act, reviewer, useData, Loading, when, plural, href, toast } from "./ui.js"
+import { named, html, useState, api, act, reviewer, useData, Loading, when, plural, href, toast } from "./ui.js"
 
 const GROUP = { forbid_type: "Schema", forbid_property: "Schema", force_parent: "Schema", rejected_op: "Schema", must_link: "Names", cannot_link: "Names", type_example: "Names", forbid_entity: "Names",
   block_fact: "Facts", predicate_status: "Facts", fact_example: "Facts" }
@@ -45,7 +45,7 @@ function Rules() {
       return html`<div class="body stack">${Object.entries(groups).map(([g, list]) => html`<div><div class="row"><h3 class="grow">${g}: ${plural(list.length, "rule")}</h3>
           ${list.length > 6 && html`<button class="link small" onClick=${() => setOpen(open === g ? "" : g)}>${open === g ? "Show fewer" : "Show all"}</button>`}</div>
         ${(open === g ? list : list.slice(0, 6)).map(r => html`<div class="row" style="padding:.375rem 0;border-bottom:1px solid var(--line-2);flex-wrap:nowrap;align-items:flex-start">
-          <span class="grow">${r.text}<span class="faint small"> from ${r.by}, ${when(r.at)}</span></span>
+          <span class="grow">${r.text}<span class="faint small"> from ${named(r.by)}, ${when(r.at)}</span></span>
           <button class="btn sm quiet" onClick=${() => confirm("Forget this rule? The agents may repeat the mistake it prevents.") && act(() => api(`/rules/${r.id}`, { method: "DELETE" }), "Forgot the rule")}>Forget</button></div>`)}</div>`)}</div>`
     }}<//></section>`
 }

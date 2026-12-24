@@ -15,8 +15,12 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
-// inventedID starts the ids of people the program made up. Nobody can sign in as one.
+// inventedID starts the ids of people the program made up. Nobody can sign in as one, and no list of people has them:
+// they are only names on what the sample data says they did.
 const inventedID = "x"
+
+// isInvented tells whether an id is that of somebody the program made up.
+func isInvented(id string) bool { return strings.HasPrefix(id, inventedID) }
 
 // Invented is somebody the program makes up. Role is a built-in role, or curator or steward.
 type Invented struct{ Name, Role string }
@@ -35,6 +39,16 @@ var staffRoles = map[string]store.Role{
 // Invent adds made-up people with a role on one namespace, or on the whole workspace when ns is empty. A name that
 // somebody has is left out.
 func (s *Service) Invent(ctx context.Context, tenant, ns string, people []Invented) error {
+	return s.fill(ctx, tenant, ns, inventedID, people)
+}
+
+// Enlist adds made-up people as members like any other, for a demo of how several people work together.
+func (s *Service) Enlist(ctx context.Context, tenant string, people []Invented) error {
+	return s.fill(ctx, tenant, "", store.Person[:1], people)
+}
+
+// fill adds made-up people whose ids start with kind.
+func (s *Service) fill(ctx context.Context, tenant, ns, kind string, people []Invented) error {
 	if tenant == scope.DefaultTenant {
 		if _, err := s.theOperator(ctx); err != nil {
 			return err
@@ -45,7 +59,7 @@ func (s *Service) Invent(ctx context.Context, tenant, ns string, people []Invent
 			return err
 		}
 		for _, p := range people {
-			id, err := invent(ctx, tx, tenant, p.Name)
+			id, err := invent(ctx, tx, tenant, kind, p.Name)
 			if err != nil {
 				return err
 			}
@@ -81,15 +95,15 @@ func (s *Service) Introduce(ctx context.Context, name string) error {
 }
 
 // invent finds or makes somebody of a name who is made up, and returns "" when the name is that of a real person.
-func invent(ctx context.Context, tx store.Tx, tenant, name string) (string, error) {
+func invent(ctx context.Context, tx store.Tx, tenant, kind, name string) (string, error) {
 	id, err := tx.HandleOwner(ctx, tenant, name)
 	switch {
 	case err != nil:
 		return "", err
-	case id != "" && !strings.HasPrefix(id, inventedID):
+	case id != "" && !isInvented(id):
 		return "", nil
 	case id == "":
-		id = inventedID + store.NewID()
+		id = kind + store.NewID()
 	}
 	_, _, err = tx.MembershipOf(ctx, tenant, id)
 	if err == nil || !errors.Is(err, store.ErrNotFound) {
@@ -182,7 +196,7 @@ func (s *Service) LeaveNamespace(ctx context.Context, tenant, ns string) error {
 			}
 		}
 		for id := range gone {
-			if !strings.HasPrefix(id, inventedID) || busy[id] {
+			if !isInvented(id) || busy[id] {
 				continue
 			}
 			if err := errors.Join(tx.DeleteGrantsOf(ctx, tenant, access.SubjectUser, id),
