@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/docs"
 	"github.com/gstamatakis95/argus-core/internal/core"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -68,7 +69,8 @@ func options(staticDir string) (server.Options, error) {
 	if err != nil {
 		return server.Options{}, err
 	}
-	o := server.Options{DatabaseURL: u, Version: version, Token: config.Get("API_TOKEN", "")}
+	o := server.Options{DatabaseURL: u, Version: version, Token: config.Get("API_TOKEN", ""),
+		Guides: []server.Guides{{Repository: "argus-core", Files: docs.Files}}}
 	if staticDir != "" {
 		o.Static = os.DirFS(staticDir)
 	}

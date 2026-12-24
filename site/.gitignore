@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.astro/
+# Made by scripts/sync.mjs, live.mjs and record.mjs
+.argus/
+public/guides/
+public/live/

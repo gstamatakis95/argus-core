@@ -11,6 +11,8 @@ Three ideas hold everywhere:
 - **Nothing waits for a person.** Results are live as soon as they exist. People correct them when they have time.
 - **A person's word is final.** Agents never overwrite a correction, and they learn from it.
 
+<!-- site:year -->
+
 ## Two things are built
 
 The **ontology** says which kinds of things exist and how they connect. The **facts** are the actual things. Agents work out both from the text. You can also start from an ontology of your own.

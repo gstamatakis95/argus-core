@@ -126,7 +126,7 @@ function App() {
       <${NamespacePicker}/>
       <nav aria-label="Sections">${NAV.map(n => n ? html`<a href=${href(n[0])} aria-current=${route.view === n[0] ? "page" : null}>${n[1]}${n[0] === "review" && open > 0 ? html`<span class="count">${open}</span>` : n[0] === "inbox" && team.unread > 0 ? html`<span class="count pill">${team.unread}</span>` : n[0] === "alerts" ? html`<${AlertCount}/>` : null}</a>` : html`<hr/>`)}</nav>
       <div class="foot"><${Identity}/>
-        <span>${team.me && team.me.member ? "Every change you make is recorded under your name." : "Your name is recorded with every change you make."}</span><a href="/docs" target="_blank" rel="noopener" style="text-decoration:underline">API reference</a></div>
+        <span>${team.me && team.me.member ? "Every change you make is recorded under your name." : "Your name is recorded with every change you make."}</span><a href="/docs/" target="_blank" rel="noopener" style="text-decoration:underline">Guides</a></div>
     </aside>
     <div class="main">
       <div class="topbar"><${Search}/><span class="grow"></span><${TimeBar}/><${Presence}/><${Bell}/>${g && html`<a class="version" href=${href("history")} title="Ontology version">version ${g.version}</a>`}</div>

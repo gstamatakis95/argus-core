@@ -23,6 +23,8 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 | `benchmarks/` | Everything that scores Argus: `evals/` (the gold-set, knowledge, temporal, review-order and alignment suites), `public/` (public benchmarks), `replay/` (kept model answers), `gold/` (gold sets), `results/` (committed results) |
 | `data/samples/` | Sample files for the upload screens |
 | `docs/` | Short guides with their diagrams. `docs/archive/` holds the old design notes, which are not kept up to date |
+| `internal/guides` | Shows the guides of `docs/` at `/docs` of the running program, offline |
+| `site/` | The public site: the guides as pages, a landing page, and core in the browser as a live demo ([site/README.md](site/README.md)) |
 | `tools/` | The checks (`gostyle`, `prose`) and the diagrams (`diagrams`, drawn with `draw`) |
 
 ## Rules
@@ -40,7 +42,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 - **Contracts change on purpose.** Tests in `internal/rest` hold the service to `contracts/`. `ARGUS_UPDATE_CONTRACTS=1 go test ./internal/rest -run TestConformance` records the golden cases again, and the diff is the review.
 - **Tests never call a model.** Every request that uses one takes a model and its parameters, and a namespace with models off must keep working.
 - **Diagrams are Go functions** in `tools/diagrams`. Each is drawn twice, wide and for a phone, and a page shows both with a `<picture>`. `make diagrams` draws them, and refuses overlapping or overflowing text and a phone version that says less. Colour has a meaning, see [docs/README.md](docs/README.md#how-to-read-the-diagrams).
-- **Docs are short and plain.** Say what a thing does for the reader first. When behaviour changes, change its guide in the same pull request.
+- **Docs are short and plain.** Say what a thing does for the reader first. When behaviour changes, change its guide in the same pull request. A new guide gets a line in `docs/site.json`, the menu of the [site](site/README.md).
 - **No em dashes and no semicolons** in Markdown, comments and text on screen. `go run ./tools/prose .` finds them.
 - **No secrets, account ids or personal e-mail addresses in the repository.** Credentials come from the environment.
 - **Releases are tags.** `vX.Y.Z` builds the binaries into a GitHub release (`.github/workflows/release.yml`). argus-platform pins a commit or a tag in its own change.
@@ -53,7 +55,7 @@ GitHub Actions is for one short check per pull request. Everything heavy runs on
 | --- | --- | --- | --- |
 | `make bench` | while you work | the quick benchmarks, in seconds ([benchmarks/README.md](benchmarks/README.md)) | Go |
 | `make check` | before every push | generated code, lint, docs, the tests in memory, the quick benchmarks | Go |
-| `make full` | once, on the latest `main`, before you merge | `make check`, then every test on Postgres with the race detector, every benchmark, the browser suites | also Docker, psql, Node, Playwright (`NODE_PATH`), bash 4 or later |
+| `make full` | once, on the latest `main`, before you merge | `make check`, then every test on Postgres with the race detector, every benchmark, the browser suites, the site | also Docker, psql, Node, pnpm, Playwright (`NODE_PATH`), bash 4 or later |
 
 - **Push once, when `make check` passes.** Every push to a pull request starts a run on GitHub, so collect your changes first. Do not use a push to find out whether something works.
 - **Say in the pull request which command passed**, and on which commit of `main`.

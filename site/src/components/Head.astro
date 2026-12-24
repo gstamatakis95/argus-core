@@ -1,0 +1,11 @@
+---
+// What Starlight puts in the head, the picture for link previews, and the script of the interactive parts.
+import Default from "@astrojs/starlight/components/Head.astro"
+import "../styles/parts.css"
+const picture = new URL(`${import.meta.env.BASE_URL}preview.png`, Astro.site)
+---
+<Default><slot /></Default>
+<meta property="og:image" content={picture} />
+<script>
+  import "../parts/guides.js"
+</script>

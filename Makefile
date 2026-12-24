@@ -25,7 +25,10 @@ ARGS ?=
 # Algorithms to compare, separated by spaces: make bench ALGO="resolution=:merge_name=0.8 resolution=:merge_name=0.9"
 ALGO ?=
 BUDGET ?= 1
-PROSE = .
+# Every file git knows, so that build output is not read.
+PROSE = $(shell git ls-files -co --exclude-standard | grep -vE '(^|/)(gen|vendor|testdata)/')
+# A checkout of argus-platform, to put its guides on the site too: make site PLATFORM=../argus-platform
+PLATFORM ?=
 BENCH = go run ./benchmarks --db "$(DB)" --note "$(NOTE)" $(addprefix --algo ,$(ALGO))
 
 # The checking tools, at the versions every machine uses. They go to .argus/bin, again whenever this file changes.
@@ -41,7 +44,7 @@ TOOL_MODULES := github.com/bufbuild/buf/cmd/buf@v1.76.0 \
 REPORT ?=
 UNIT = $(if $(REPORT),gotestsum --junitfile junit.xml -- -coverprofile=cover.out,go test)
 
-.PHONY: help bench bench-full bench-model bench-public bench-save bench-list bench-history db db-stop demo test race lint generated docs check full ui diagrams
+.PHONY: help bench bench-full bench-model bench-public bench-save bench-list bench-history db db-stop demo test race lint generated docs check full ui diagrams site site-serve site-test
 
 help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z][a-z-]*:.*## / {printf "  \033[1m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -101,11 +104,11 @@ generated: $(TOOLS) ## The code made from proto/ and go.mod are current
 
 docs: ## The diagrams are current and the writing is plain
 	go run ./tools/diagrams -check
-	go run ./tools/prose $(PROSE)
+	@go run ./tools/prose $(PROSE)
 
 diagrams: ## Draw the pictures of the docs again and check the writing
 	go run ./tools/diagrams
-	go run ./tools/prose $(PROSE)
+	@go run ./tools/prose $(PROSE)
 
 check: generated lint docs ## The short check, a few minutes with nothing but Go: what GitHub runs on a pull request
 	$(UNIT) -short ./...
@@ -115,6 +118,17 @@ full: check ## Everything, before a merge: check, then Postgres, every benchmark
 	$(MAKE) race PG=1
 	$(MAKE) bench-full PG=1
 	$(MAKE) ui PG=1
+	$(MAKE) site site-test
 
 ui: $(NEEDS) ## The browser suites (S="smoke graph" for some, needs Node and Playwright)
 	UI_PG_URL="$(DB)" tools/ui-suites.sh $(S)
+
+site: ## The public site in site/dist: the guides, the landing page, the live demo (needs Node 22 and pnpm)
+	cd site && pnpm install --frozen-lockfile
+	cd site && ARGUS_PLATFORM="$(if $(PLATFORM),$(abspath $(PLATFORM)))" pnpm run build
+
+site-serve: ## Show the built site on http://localhost:4321
+	cd site && pnpm run preview
+
+site-test: ## Use the built site in a browser: the guides, a phone, the live demo with a file (needs Playwright)
+	cd site && pnpm run test

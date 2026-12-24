@@ -31,6 +31,7 @@ import (
 // browser chose, and the roles of the team as the only rule on who may do what.
 type Options struct {
 	Static  fs.FS                                      // the UI files (index.html, js/, ...), none when nil
+	Guides  http.Handler                               // the guides at /docs, a link to GitHub when nil
 	Version string                                     // the version the UI reports
 	Token   string                                     // the bearer token the routes under /ui need, none when empty
 	Scope   func(r *http.Request) (scope.Scope, error) // the scope of a request, LabScope when nil

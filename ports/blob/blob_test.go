@@ -1,4 +1,4 @@
-// Tests of the local blob store and of scoped keys.
+// Tests of the blob stores that need no server and of scoped keys.
 
 package blob
 
@@ -12,10 +12,18 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 )
 
-// TestFileStore writes, reads, lists and deletes blobs, and refuses keys that escape the root.
-func TestFileStore(t *testing.T) {
+// TestStores runs the same checks on the file store and on the one in memory.
+func TestStores(t *testing.T) {
+	for name, url := range map[string]string{"file": "file://" + t.TempDir(), "memory": "memory://"} {
+		t.Run(name, func(t *testing.T) { checkStore(t, url) })
+	}
+}
+
+// checkStore writes, reads, lists and deletes blobs, and tries a key that escapes the root.
+func checkStore(t *testing.T, url string) {
+	t.Helper()
 	ctx := context.Background()
-	st, err := Open(ctx, "file://"+t.TempDir())
+	st, err := Open(ctx, url)
 	if err != nil {
 		t.Fatal(err)
 	}

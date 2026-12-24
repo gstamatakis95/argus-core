@@ -13,6 +13,8 @@ The same four statuses apply to facts, entities and the ontology itself. Each co
 
 You can see what was learned under **Guidance**, and take it back.
 
+<!-- site:dispute -->
+
 ## What to look at next
 
 A team has minutes, and agents write thousands of facts. The queue puts the facts first where a verdict helps most.

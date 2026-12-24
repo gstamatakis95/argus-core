@@ -14,6 +14,8 @@ In the API these are `valid_at` (the world) and `tx_at` (our knowledge). Every r
 <picture><source media="(max-width: 1199px)" srcset="diagrams/change-correction-phone.svg">
 <img src="diagrams/change-correction.svg" alt="A change in the world keeps both facts, each in its own time. A correction replaces a wrong one."></picture>
 
+<!-- site:clocks -->
+
 Nothing is ever overwritten. An update closes the old version and adds a new one, so you can always go back.
 
 ## Where dates come from
