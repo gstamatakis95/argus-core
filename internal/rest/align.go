@@ -172,6 +172,6 @@ func (g *API) alignExport(c *call) (any, error) {
 	if c.qbool("preview", false) {
 		return &Raw{Media: "text/plain", Body: out.Body}, nil
 	}
-	c.w.Header().Set("content-disposition", `attachment; filename="`+f.Filename+`"`)
+	attach(c, f.Filename, "")
 	return out, nil
 }

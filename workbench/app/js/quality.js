@@ -1,7 +1,7 @@
 // Quality: how much has been checked, how right the agents turn out to be when someone does check, where the
 // gaps are, and who is doing the work. And the glossary: every term with its meaning, editable in place.
 import { html, useState, api, act, reviewer, useData, Loading, Status, Lock, Editable, Aliases, STATUSES, STATUS_LABEL, href, go, plural } from "./ui.js"
-import { useTeam, Avatar, Marks, ExportMenu } from "./team.js"
+import { useTeam, Avatar, Person, Marks, ExportMenu } from "./team.js"
 
 const pct = (a, b) => b ? Math.round(100 * a / b) : 0
 
@@ -23,7 +23,7 @@ function Coverage({ classes }) {
   return html`<section class="panel"><header><h2 class="grow">Review coverage by class</h2><div class="legend" style="margin:0">${STATUSES.map(s => html`<${Status} status=${s}/>`)}</div></header>
     <table class="list cov"><thead><tr><th>Class</th><th>Owner</th><th style="width:27%">Entities</th><th class="r">Checked</th><th style="width:27%">Facts about them</th><th class="r">Checked</th></tr></thead><tbody>
       ${rows.map(c => html`<tr><td><a class="name" href=${href("ontology", c.id)}>${c.label}</a></td>
-        <td>${c.owner ? html`<span class="person"><${Avatar} name=${c.owner} size=${18}/>${c.owner}</span>` : html`<span class="faint">nobody</span>`}</td>
+        <td>${c.owner ? html`<${Person} name=${c.owner}/>` : html`<span class="faint">nobody</span>`}</td>
         <td><${StatusBar} counts=${c.entities} to=${s => href("entities", null, { class_id: c.id, review: s })}/></td><td class="r num">${looked(c.entities)} of ${sum(c.entities)}</td>
         <td><${StatusBar} counts=${c.facts} to=${s => href("facts", null, { class_id: c.id, review: s })}/></td><td class="r num">${looked(c.facts)} of ${sum(c.facts)}</td></tr>`)}</tbody></table>
     ${classes.length > 10 && html`<div class="body"><button class="link small" onClick=${() => setAll(!all)}>${all ? "Show the ten largest" : `Show all ${classes.length} classes`}</button></div>`}</section>`
@@ -54,7 +54,7 @@ function Throughput({ t }) {
   return html`<section class="panel"><header><h2 class="grow">Corrections by people, last 14 days</h2><span class="dim num">${sum.toLocaleString()} in total</span></header><div class="body">
     <div class="cols14" role="img" aria-label="Corrections per day: ${t.days.map((d, i) => `${day(d)} ${totals[i]}`).join(", ")}">${t.days.map((d, i) => html`<div title="${day(d)}: ${totals[i]} ${totals[i] === 1 ? "change" : "changes"}${Object.entries(t.counts[d] || {}).map(([p, n]) => `\n${p}: ${n}`).join("")}">
       <span class="num">${totals[i] || ""}</span><i style="height:${totals[i] ? Math.max(3, 96 * totals[i] / max) : 0}px"></i><small>${i % 2 === 1 || i === 13 ? day(d) : ""}</small></div>`)}</div>
-    ${per.length ? html`<div class="row" style="margin-top:.75rem;gap:.875rem">${per.map(([p, n]) => html`<a class="person" href=${href("team", null, { tab: "activity", member: p })}><${Avatar} name=${p} size=${18}/>${p} <b class="num">${n}</b></a>`)}</div>`
+    ${per.length ? html`<div class="row" style="margin-top:.75rem;gap:.875rem">${per.map(([p, n]) => html`<a class="person" href=${href("team", null, { tab: "activity", member: p })}><${Person} name=${p}/> <b class="num">${n}</b></a>`)}</div>`
       : html`<p class="help">No one has corrected anything in the last two weeks.</p>`}
   </div></section>`
 }

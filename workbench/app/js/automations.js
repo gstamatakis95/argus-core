@@ -1,7 +1,7 @@
 // Automations: rules that react to changes of the graph. The list with what needs a person, one rule as a form or as its
 // file, the trial on changes that happened, runs with their steps, and the apps that rules may reach. The file is what
 // is kept (an Open Workflow file). The form writes it, and shows it as long as it says nothing a form cannot show.
-import { html, useState, useEffect, useRef, api, act, useData, af, bus, Loading, Modal, EntityPicker, href, go, plural, when } from "./ui.js"
+import { named, html, useState, useEffect, useRef, api, act, useData, af, bus, Loading, Modal, EntityPicker, href, go, plural, when } from "./ui.js"
 import { KINDS, STATES, RUNS, allOf, startsWhen, changeText, words, toText, toValue, conditionOf, writeCondition, OPERATORS, waitText, valuesFor, plainly, upper } from "./automation-words.js"
 
 if (!document.querySelector("link[data-automations]")) {
@@ -377,7 +377,7 @@ function History({ rule }) {
   return html`<${Loading} state=${state}>${d => html`<div class="au-hist"><section><h2>Versions</h2>${d.versions.length ? html`<ul class="panel au-runs">${d.versions.map(v => html`<li><div class="au-run"><b>Version ${v.version}</b>${v.version === rule.version && html`<span class="tag">the published one</span>`}<span class="grow small dim">${when(v.at)}, ${v.by}</span>
         <button class="btn sm quiet" aria-expanded=${open === v.version} onClick=${() => setOpen(open === v.version ? null : v.version)}>${open === v.version ? "Hide" : "Show"}</button>${(v.version !== rule.version || rule.changed) && html`<button class="btn sm" onClick=${() => restore(v.version)}>Bring back</button>`}</div>
         ${open === v.version && html`<pre class="au-src">${v.source}</pre>`}</li>`)}</ul>` : html`<p class="dim">It was never published.</p>`}</section>
-    <section><h2>What happened</h2><div class="feed">${d.entries.map(e => html`<div><time>${when(e.at)}</time><span>${e.by} ${DID[e.kind] || e.kind}${e.detail ? html`<span class="dim">: ${e.detail}</span>` : ""}</span></div>`)}</div></section></div>`}<//>`
+    <section><h2>What happened</h2><div class="feed">${d.entries.map(e => html`<div><time>${when(e.at)}</time><span>${named(e.by)} ${DID[e.kind] || e.kind}${e.detail ? html`<span class="dim">: ${e.detail}</span>` : ""}</span></div>`)}</div></section></div>`}<//>`
 }
 
 // ---- why a rule did or did not start --------------------------------------------------------------------------------
@@ -398,7 +398,7 @@ function Connections() {
   const remove = c => confirm(`Disconnect ${c.name}?`) && act(() => api(`${AT}/connections/${c.name}`, { method: "DELETE" }), `Disconnected ${c.name}`)
   return html`<${Loading} state=${state}>${d => html`<div class="stack"><p class="dim">What rules may reach outside argus. Keys are stored encrypted, and nobody can read them back.</p>
       ${d.items.length > 0 && html`<ul class="panel au-list">${d.items.map(c => html`<li data-name=${c.name}><div class="row"><b>${c.name}</b><span class="tag">${(SORT[c.kind] || [c.kind])[0]}</span><span class="small dim grow">${c.url}</span><button class="btn sm" onClick=${() => setEdit(c)}>Change</button><button class="btn sm quiet" onClick=${() => remove(c)}>Disconnect</button></div>
-        <p class="small dim">${c.kind === "mcp" ? `${plural(c.tools.length, "tool")}: ${c.tools.map(t => t.name).join(", ")}. ` : ""}${c.used_by.length ? `Used by ${c.used_by.join(", ")}.` : "No live rule uses it."} Connected ${when(c.at)} by ${c.by}.</p></li>`)}</ul>`}
+        <p class="small dim">${c.kind === "mcp" ? `${plural(c.tools.length, "tool")}: ${c.tools.map(t => t.name).join(", ")}. ` : ""}${c.used_by.length ? `Used by ${c.used_by.join(", ")}.` : "No live rule uses it."} Connected ${when(c.at)} by ${named(c.by)}.</p></li>`)}</ul>`}
       <div class="au-examples">${Object.entries(SORT).filter(([k]) => k !== "slack" || !d.items.some(c => c.kind === "slack")).map(([k, [name, about]]) => html`<button class="panel" onClick=${() => setEdit({ kind: k, isNew: true })}><b>Connect ${k === "slack" ? "Slack" : k === "mcp" ? "an MCP server" : "a web hook"}</b><span class="dim">${about}</span></button>`)}</div>
       ${edit && html`<${ConnectionDialog} c=${edit} onClose=${() => setEdit(null)}/>`}</div>`}<//>`
 }

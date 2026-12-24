@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
+	"strings"
 
 	"github.com/gstamatakis95/argus-core/ports/access"
 
@@ -113,7 +114,20 @@ func (g *API) diff(c *call) (any, error) {
 
 // export answers GET /ontology/export.
 func (g *API) export(c *call) (any, error) {
-	return g.exported(c, c.q("format", "owl"), c.q("version", ""))
+	format, version := c.q("format", "owl"), c.q("version", "")
+	out, err := g.exported(c, format, version)
+	if err == nil {
+		attach(c, registry.Formats[format].Filename, version)
+	}
+	return out, err
+}
+
+// attach makes the answer a file to download. One of an older version has the version in its name.
+func attach(c *call, name, version string) {
+	if base, rest, ok := strings.Cut(name, "."); ok && version != "" {
+		name = base + "-" + version + "." + rest
+	}
+	c.w.Header().Set("content-disposition", `attachment; filename="`+name+`"`)
 }
 
 // exported writes an ontology version (the latest when empty) in a format.

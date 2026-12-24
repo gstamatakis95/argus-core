@@ -113,6 +113,13 @@ export async function download(path, params) {
   } catch (e) { toast(e.message, true) }
 }
 
+// The names that a sample made up, which /ui/team/me tells. They are on what the sample says they did and in no list.
+let samples = new Set()
+export const setSamples = names => { samples = new Set(names || []) }
+export const isSample = name => samples.has(name)
+// A name in a sentence, marked when a sample made it up.
+export const named = name => name && isSample(name) ? `${name} (sample)` : name
+
 // Run a write, say what happened, and tell every open view to reload.
 export async function act(fn, done) {
   try {
