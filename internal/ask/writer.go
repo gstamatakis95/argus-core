@@ -74,11 +74,19 @@ type draft struct {
 // rounds is how often the model may write an answer: a second time when it asked for more and more was found.
 const rounds = 2
 
+// whyRules says why no model writes: none is set up, or the settings turn it off.
+func (r *run) whyRules() string {
+	if why := kset.WhyOff(r.ctx, "answer"); why != "" && r.a.Gen != nil {
+		return why
+	}
+	return "No model is configured."
+}
+
 // rewrite replaces the rules answer with one that a model wrote from the same facts and from what a search
 // finds for the whole question, if it keeps to them. Passages can also answer what no fact does.
 func (r *run) rewrite(out *Answer) {
 	if !r.writes() {
-		out.WriterNote = "No model is configured, so this answer was written by rules."
+		out.WriterNote = r.whyRules() + " This answer was written by rules."
 		return
 	}
 	before, reads := r.cites, r.reads()

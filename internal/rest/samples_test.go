@@ -60,6 +60,10 @@ func TestASampleIsLoadedAndDeleted(t *testing.T) {
 	}
 	t.Run("the tour", func(t *testing.T) { sampleTour(t, l, ns) })
 	t.Run("the news", func(t *testing.T) { sampleNews(t, l, ns) })
+	_, w := l.call("GET", "/ask/suggest", ns, nil)
+	if why := fmt.Sprint(w.(map[string]any)["writer"]); !strings.Contains(why, "Models are turned off") {
+		t.Error("the sample says about its models:", why)
+	}
 	if n := model.calls.Load(); n != 0 {
 		t.Errorf("a model was called %d times", n)
 	}
