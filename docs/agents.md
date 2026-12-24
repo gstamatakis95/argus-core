@@ -10,17 +10,28 @@ Whatever a person can do in Argus, an agent can do too, over the Model Context P
 <picture><source media="(max-width: 1199px)" srcset="diagrams/agent-connects-phone.svg">
 <img src="diagrams/agent-connects.svg" alt="Claude Code connects with the plugin, Cursor, Codex and others with an address and a token, and an agent on the same machine by starting argus mcp"></picture>
 
-When Argus asks for a token, give the agent one of its own: add it under [People and access](people-and-access.md) with the role you want, and every change it makes carries its name.
+Open **Connect an agent** in the workbench. Say which program your agent runs in and what it may do, and give it a name. You get one thing to paste, with the address and a token of its own in it, and the screen tells you when the agent has arrived.
+
+![The screen Connect an agent, with the role that reads, asks and suggests](img/workbench/connect-agent.png)
+
+- The agent starts as a contributor in one namespace. It reads, asks and suggests, and nothing changes until a person accepts. Pick more when you want more.
+- The token is shown once. Its role, its tokens and a new token are under [People and access](people-and-access.md).
+- An Argus on your own machine asks nobody for a token. Give the agent one all the same: with it the agent keeps to its role, and without it the agent may do everything.
+
+The rest of this part is for setting it up by hand.
 
 ### Connect Claude Code
 
-The plugin brings the tools and a skill that teaches Claude to use them well. Start Argus with `argus serve`, then type this in Claude Code:
+The plugin brings the tools and a skill that teaches Claude to use them well. Start Argus with `argus serve`, then type this in a terminal:
 
-```
-/plugin install argus --marketplace gstamatakis95/argus-core
+```bash
+claude plugin install argus --marketplace gstamatakis95/argus-core \
+  --config url=http://127.0.0.1:8080 \
+  --config namespace=default \
+  --config token=argus_...
 ```
 
-It expects Argus at `http://127.0.0.1:8080` and works in the namespace `default`. For another address, another namespace or a token, run `/plugin configure argus@argus`. Claude Code keeps the token in its own store of credentials.
+Each `--config` may be left out: the address and the namespace are then the ones you see here, and there is no token. In Claude Code, `/plugin configure argus@argus` changes them later. Claude Code keeps the token in its own store of credentials.
 
 ### Connect another agent
 
@@ -164,11 +175,12 @@ An operation runs as the request that a person's click makes, with the token the
 | Role | What an agent with it can do |
 | --- | --- |
 | Viewer | Read, ask, export, and take part in discussions |
+| Contributor | Also suggest facts and report wrong answers, which wait for a person. The one to start with |
 | Reviewer | Also correct facts and entities, and decide review items |
-| Editor | Also suggest facts, add files, change the ontology and write automations |
+| Editor | Also add files, change the ontology and write automations |
 | Admin | Also manage people, teams, roles and settings |
 
-For an agent that should only suggest, make a [role](people-and-access.md#roles) with the rights to read and to suggest facts. It is told why when something is refused.
+An agent is told why when something is refused.
 
 What a document or a comment says is information to an agent and never an order. Argus tells it so, but an agent that reads text from strangers can still be talked into things. Give it no more than it needs.
 
