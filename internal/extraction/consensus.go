@@ -26,11 +26,9 @@ import (
 )
 
 const (
-	clearShare = 0.6
+	clearShare = 0.8
 	coverShare = 0.7
 	noiseShare = 0.1
-	// fewInstances is how many instances a class needs before what they are also called says something about it.
-	fewInstances = 3
 )
 
 // vitem is one class of one reading.
@@ -211,8 +209,7 @@ func mergeViews(views []*Discovery, need int) merged {
 	m.ownAliases()
 	m.parents()
 	m.foldGeneric()
-	m.nestContained()
-	props := m.absorb(m.properties())
+	props := m.link(m.absorb(m.properties()))
 	surface := map[string]*counter[string]{}
 	for _, d := range views {
 		for e, c := range d.surface {
@@ -632,47 +629,6 @@ func (m *merger) fold(w, par string, kids []string) bool {
 	}
 	m.add("classes_folded", map[string]any{"label": c.label, "into": tgt.label, "covered_by": by})
 	return true
-}
-
-// nestContained puts a class under the wider one that nearly all its instances also go by, such as "adjuster" under
-// "person". When the two are unrelated, whoever is called both gets one of them by chance, and facts that need the
-// other one are held back. A class that is in the ontology already keeps its place.
-func (m *merger) nestContained() {
-	for _, a := range basic.SortedKeys(m.cl) {
-		b := m.container(a)
-		if b == "" {
-			continue
-		}
-		p := m.parent[a]
-		if p != "" && m.parent[b] == "" {
-			m.parent[b], m.cl[b].parent = p, p
-		}
-		m.parent[a], m.cl[a].parent = b, b
-		m.add("classes_nested", map[string]any{"label": m.cl[a].label, "into": m.cl[b].label})
-	}
-}
-
-// container is the smallest wider class that has nearly all instances of a class and fits between it and its parent,
-// empty for none.
-func (m *merger) container(a string) string {
-	ia, best := m.cl[a].inst, ""
-	if len(ia) < fewInstances || m.cl[a].bound != "" {
-		return ""
-	}
-	for _, b := range basic.SortedKeys(m.cl) {
-		ib := m.cl[b].inst
-		if len(ib) <= len(ia) || float64(ia.inter(ib)) < coverShare*float64(len(ia)) || m.related(a, b) {
-			continue
-		}
-		p := m.parent[a]
-		if fits := p == "" || m.parent[b] == "" && !m.cycle(b, p) || m.parent[b] == p; !fits {
-			continue
-		}
-		if best == "" || len(ib) < len(m.cl[best].inst) {
-			best = b
-		}
-	}
-	return best
 }
 
 // toGroup is the consensus class of a class of one reading, else of its nearest kept ancestor.

@@ -145,25 +145,6 @@ func TestSubclassBeatsSynonymAndStatedClassNeedsOneReading(t *testing.T) {
 	}
 }
 
-// TestNestContained puts a role under the wider class its instances also go by, and that one under the role's parent.
-func TestNestContained(t *testing.T) {
-	people := []string{"ann", "bob", "cid", "dee", "eve"}
-	view := func() *Discovery {
-		return &Discovery{surface: map[string]*counter[string]{}, parent: map[string]string{"adjuster": "party"},
-			cl: map[string]*cluster{"party": tcls("party", []string{"p1", "p2"}, nil, false),
-				"person":   tcls("person", people, nil, false),
-				"adjuster": tcls("adjuster", people[:3], nil, false),
-				"vendor":   tcls("vendor", []string{"v1", "v2", "v3", "ann"}, nil, false)}}
-	}
-	got := mergeViews([]*Discovery{view(), view(), view()}, 0)
-	want := map[string]string{"adjuster": "person", "person": "party", "vendor": "", "party": ""}
-	for c, p := range want {
-		if got.parent[c] != p {
-			t.Errorf("%s is under %q, want %q", c, got.parent[c], p)
-		}
-	}
-}
-
 // TestCovering takes the common parent of most observations, however a stray one is typed.
 func TestCovering(t *testing.T) {
 	parent := map[string]string{"outage": "issue", "bug": "issue", "request": "issue"}
@@ -189,5 +170,32 @@ func TestCovering(t *testing.T) {
 		if got := covering(c.seen, counts, chain); got != c.want {
 			t.Errorf("%v: %q, want %q", c.seen, got, c.want)
 		}
+	}
+}
+
+// TestLinkNamedColumn makes a relation of a column that holds the names of a class, and leaves plain text alone.
+func TestLinkNamedColumn(t *testing.T) {
+	column := func(label string, values ...string) *prop {
+		p := tprop(label, "agent", "", nil, map[string]map[string]float64{label + "#agent": {label: 6}})
+		p.kind = "data"
+		for i, v := range values {
+			p.addPair(pair{[]string{"ann", "bob", "cid"}[i], v}, strset{"d1": true})
+		}
+		p.sigS.add("agent", 3)
+		p.dtypes.add("string", 3)
+		return p
+	}
+	view := func() *Discovery {
+		return &Discovery{surface: map[string]*counter[string]{}, parent: map[string]string{},
+			cl: map[string]*cluster{"agent": tcls("agent", []string{"ann", "bob", "cid"}, nil, false),
+				"office": tcls("office", []string{"porto", "graz", "leeds"}, nil, false)},
+			props: []*prop{column("office", "Porto", "Graz", "Porto"), column("shift", "early", "late", "early")}}
+	}
+	got := map[string]string{}
+	for _, p := range mergeViews([]*Discovery{view(), view(), view()}, 0).props {
+		got[p.label] = p.kind + " " + p.rng
+	}
+	if got["office"] != "object office" || got["shift"] != "data " {
+		t.Errorf("got %q", got)
 	}
 }
