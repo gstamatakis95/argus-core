@@ -42,6 +42,9 @@ func accessMode() string {
 	return "open"
 }
 
+// OpenMode tells whether people say who they are and nobody signs in.
+func OpenMode() bool { return accessMode() == "open" }
+
 // me answers GET /ui/team/me.
 func (g *API) me(c *call) (any, error) {
 	r, err := g.d.ReviewIn(c.ctx)

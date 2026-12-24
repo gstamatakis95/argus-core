@@ -114,6 +114,33 @@ func (s *Service) RemoveSample(ctx context.Context, sc scope.Scope, by string) e
 	case n.State == Loading:
 		return refuse(ErrTaken, "%s is still being loaded", sc.Namespace)
 	}
+	if err := s.wipe(ctx, sc); err != nil {
+		return err
+	}
+	return s.change(ctx, sc.Tenant, by, func(_ context.Context, all map[string]Namespace) error {
+		delete(all, sc.Namespace)
+		return nil
+	})
+}
+
+// EraseAll erases every namespace of a tenant that is leaving, the default one last, since it holds the list. It can be
+// asked for again when it fails half way.
+func (s *Service) EraseAll(ctx context.Context, tenant string) error {
+	ctx = store.Live(ctx)
+	list, err := s.List(ctx, tenant)
+	if err != nil {
+		return err
+	}
+	for i := len(list) - 1; i >= 0; i-- {
+		if err := s.wipe(ctx, scope.Scope{Tenant: tenant, Namespace: list[i].Name}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// wipe erases a namespace and tells the others before and after.
+func (s *Service) wipe(ctx context.Context, sc scope.Scope) error {
 	for _, step := range []func(context.Context, scope.Scope) error{s.Leaving, s.erase, s.Left} {
 		if step == nil {
 			continue
@@ -122,10 +149,7 @@ func (s *Service) RemoveSample(ctx context.Context, sc scope.Scope, by string) e
 			return err
 		}
 	}
-	return s.change(ctx, sc.Tenant, by, func(_ context.Context, all map[string]Namespace) error {
-		delete(all, sc.Namespace)
-		return nil
-	})
+	return nil
 }
 
 // erase deletes what every domain holds in a scope.

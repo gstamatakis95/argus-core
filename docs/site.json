@@ -20,6 +20,7 @@
         {"file": "agents.md", "live": "team"},
         {"file": "answer-tests.md", "live": "tests"},
         {"file": "reasoner.md", "live": "reasoner"},
+        {"file": "people-and-access.md", "label": "People and access"},
         {"file": "cloning.md", "live": "overview"},
         {"file": "without-a-model.md"}
       ]
