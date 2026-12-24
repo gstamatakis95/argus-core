@@ -54,6 +54,8 @@ var Benchmarks = []*Benchmark{
 	{Name: "scope", Task: "ontology from texts with typed relations",
 		Settings: []string{"facts_given", "facts_mixed", "patterns"},
 		DefaultN: map[string]int{"dev": 400, "test": 400}, License: SCOPELicense, run: runSCOPE},
+	{Name: "locomo", Task: "finding what was said in long conversations", Settings: []string{"passages"},
+		DefaultN: map[string]int{"dev": 2, "test": -1}, License: LoCoMoLicense, run: runLoCoMo},
 }
 
 // Find is a benchmark by name.

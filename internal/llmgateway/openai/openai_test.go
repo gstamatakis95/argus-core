@@ -128,6 +128,32 @@ func TestStructuredOutput(t *testing.T) {
 	}
 }
 
+// TestReportedCost takes the cost a server reports before the one from the price table, whole and streamed.
+func TestReportedCost(t *testing.T) {
+	const usage = `"usage":{"prompt_tokens":100,"completion_tokens":20,"cost":0.0123}`
+	const whole = `{"model":"local-model","choices":[{"message":{"content":"Hi"},"finish_reason":"stop"}],` +
+		usage + `}`
+	const streamed = `data: {"model":"local-model","choices":[{"delta":{"content":"Hi"},"finish_reason":"stop"}],` +
+		usage + "}\n\ndata: [DONE]\n\n"
+	req := &gatewayv1.GenerateRequest{Model: &commonv1.ModelSpec{Model: "x"}}
+	resp, err := serve(t, &fakeServer{answers: map[string]string{"/v1/chat/completions": whole}}).
+		Generate(context.Background(), req)
+	if err != nil || resp.GetUsage().GetCostUsd() != 0.0123 {
+		t.Fatalf("whole: %v, %v", resp.GetUsage(), err)
+	}
+	var done *gatewayv1.GenerateResponse
+	err = serve(t, &fakeServer{answers: map[string]string{"/v1/chat/completions": streamed}}).
+		Stream(context.Background(), req, func(ev *gatewayv1.StreamEvent) error {
+			if d := ev.GetDone(); d != nil {
+				done = d
+			}
+			return nil
+		})
+	if err != nil || done.GetUsage().GetCostUsd() != 0.0123 {
+		t.Fatalf("streamed: %v, %v", done.GetUsage(), err)
+	}
+}
+
 // streamBody is a recorded-shape chat completions stream: text, a tool call in fragments, then usage.
 var streamBody = chunks(
 	`{"model":"local-model","choices":[{"index":0,"delta":{"role":"assistant","content":"Hel"}}`+

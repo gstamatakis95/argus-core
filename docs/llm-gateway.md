@@ -17,6 +17,8 @@ Each step has a sensible default. By default Haiku extracts and verifies, Opus d
 
 The narrowest one wins, field by field. A request that sets only the effort keeps the model.
 
+Models differ in how long they think. When extraction or discovery gets an answer that was cut off, it asks once more with four times the room.
+
 ## Choosing a provider
 
 | Provider | What it needs |
@@ -27,6 +29,30 @@ The narrowest one wins, field by field. A request that sets only the effort keep
 | Your own | About 100 lines of Go, or a [plug-in in any language](../examples/llm-plugin/README.md) |
 
 `models.routes` lists them in order of preference. If the first fails, the next one is tried.
+
+### OpenRouter
+
+[OpenRouter](https://openrouter.ai) serves the models of many companies with one key. It speaks the same API as OpenAI, so it is a provider of that kind in [`argus.yaml`](configuration.md#the-file):
+
+```yaml
+settings:
+  extraction: {backend: model}
+  llm:
+    models:
+      all: {model: anthropic/claude-haiku-5.5}
+      steps:
+        curate: {model: anthropic/claude-opus-5.6} # another model for one step
+models:
+  providers:
+    - {name: openrouter, kind: openai, url: https://openrouter.ai/api/v1, key_env: OPENROUTER_API_KEY}
+  routes:
+    generate: [openrouter]
+    decide: [openrouter]
+```
+
+The key itself stays in the environment, in the variable that `key_env` names. Models have the names of OpenRouter's [list](https://openrouter.ai/models). It has a name of its own, so OpenAI can be used next to it.
+
+OpenRouter reports what each call cost, and that is what Argus records. New accounts may ask some models only 20 times a minute. A refused call is tried again after a pause.
 
 ## Keeping the cost down
 
@@ -53,7 +79,7 @@ A run therefore ends a little below its cap: the last call that could have passe
 
 Three things to know:
 
-- **Prices.** The cap can only count what has a price. A model that is neither a Claude model nor in `models.prices` counts for nothing before its call. If its provider reports a cost, that cost counts afterwards, so calls at the same time can then pass the cap.
+- **Prices.** The cap can only count what has a price. A model that is neither a Claude model nor in `models.prices` counts for nothing before its call. If its provider reports a cost, that cost counts afterwards, so calls at the same time can then pass the cap. OpenRouter does report one, so its real charges are what the ledger shows.
 - **Crashes.** What a process had set aside when it died counts for a while longer: 15 minutes. Then it is free again. What the provider charged for that call is not known and not counted.
 - **Failed calls.** A call that fails without an answer gives back what was set aside. An answer that was paid and then refused, such as one with a tool use a hook does not allow, is counted.
 

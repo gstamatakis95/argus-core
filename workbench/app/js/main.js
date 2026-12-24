@@ -11,6 +11,7 @@ import { HistoryView } from "./history.js"
 import { GuidanceView } from "./guidance.js"
 import { InboxView, DiscussionsView, TeamView } from "./work.js"
 import { PeopleView } from "./people.js"
+import { ConnectView } from "./connect.js"
 import { SignIn, Welcome } from "./signin.js"
 import { ProposalsView } from "./proposals.js"
 import { QualityView, GlossaryView } from "./quality.js"
@@ -37,7 +38,7 @@ const NAV = [
   ["Schema", [["ontology", "Ontology"], ["glossary", "Glossary"], ["standards", "Standards"], ["reasoner", "Reasoner"]]],
   ["Work", [["inbox", "Inbox"], ["alerts", "Alerts"], ["review", "Review"], ["proposals", "Proposals"], ["discussions", "Discussions"], ["automations", "Automations"]]],
   ["Checks", [["quality", "Quality"], ["tests", "Answer tests"], ["learning", "Learning"], ["time", "Time"], ["history", "History"]]],
-  ["Setup", [["team", "Team"], ["people", "People and access"], ["guidance", "Guidance"]]],
+  ["Setup", [["team", "Team"], ["people", "People and access"], ["connect", "Connect an agent"], ["guidance", "Guidance"]]],
 ]
 const SECTION = { classes: ["Classes", x => href("ontology", x.id)], properties: ["Properties", x => href("ontology", x.id)], entities: ["Entities", x => href("entities", x.id)], documents: ["Sources", null], facts: ["Facts", null] }
 
@@ -201,6 +202,7 @@ function App() {
   else if (route.view === "discussions") view = html`<${DiscussionsView} query=${route.query}/>`
   else if (route.view === "team") view = html`<${TeamView} query=${route.query}/>`
   else if (route.view === "people") view = html`<${PeopleView}/>`
+  else if (route.view === "connect") view = html`<${ConnectView}/>`
   else if (route.view === "proposals") view = html`<${ProposalsView} id=${route.id} query=${route.query} graph=${g} key=${route.id === "new" ? "new" : "list"}/>`
   else if (route.view === "quality") view = html`<${QualityView}/>`
   else if (route.view === "tests") view = html`<${TestsView} id=${route.id} query=${route.query}/>`

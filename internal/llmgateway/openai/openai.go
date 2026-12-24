@@ -230,10 +230,12 @@ type wireCall struct {
 	} `json:"function"`
 }
 
-// wireUsage is the API's token counts, cached prompt tokens are part of the prompt tokens.
+// wireUsage is the API's token counts, cached prompt tokens are part of the prompt tokens. Cost is what the call was
+// charged in dollars, which some servers (OpenRouter) add.
 type wireUsage struct {
-	PromptTokens        int32 `json:"prompt_tokens"`
-	CompletionTokens    int32 `json:"completion_tokens"`
+	Cost                float64 `json:"cost"`
+	PromptTokens        int32   `json:"prompt_tokens"`
+	CompletionTokens    int32   `json:"completion_tokens"`
 	PromptTokensDetails struct {
 		CachedTokens int32 `json:"cached_tokens"`
 	} `json:"prompt_tokens_details"`
@@ -260,6 +262,9 @@ func (p *Provider) response(req *gatewayv1.GenerateRequest, model, text string, 
 			OutputTokens: u.CompletionTokens}
 	}
 	p.cfg.Prices.Cost(model, out.Usage, false)
+	if u != nil && u.Cost > 0 {
+		out.Usage.CostUsd = u.Cost
+	}
 	if text != "" {
 		out.Content = append(out.Content, adapter.TextPart(text))
 	}

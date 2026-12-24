@@ -60,7 +60,7 @@ You find them under **Review**, **Suggested by agents**. Each one says who sugge
 
 - The same suggestion is kept once, however often it is sent.
 - A rejected one stays rejected. The agent reads your note, and you can still accept it later.
-- An agent can have the right to suggest (`facts.suggest`) without the right to edit. Make a [role](people-and-access.md#roles) for it.
+- An agent can have the right to suggest (`facts.suggest`) without the right to edit. The [role](people-and-access.md#roles) for that is contributor.
 - An accepted fact is locked like any other you confirmed, and shows which agent suggested it.
 
 ## Alerts

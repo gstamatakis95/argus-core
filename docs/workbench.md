@@ -31,6 +31,7 @@ The workbench is the web UI. Everything on it is live data, and every fix goes t
 | Quality | How far the review has got, and how far to trust the rest |
 | Learning | Whether reviewing helps |
 | Team | Who works on this graph, what they look after and what they did |
+| Connect an agent | A name, a role and a token for [your agent](agents.md#connect-an-agent), and the lines to paste into Claude, Cursor or Codex |
 | People and access | People, agents and teams, [what each may do](people-and-access.md), and who changed that |
 | Standards | Links to schema.org and FIBO, exports |
 | History | Every version, who changed what, undo |
