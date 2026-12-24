@@ -111,8 +111,7 @@ func (a *Asker) tools() map[string]toolFn {
 // askGraph answers a question with numbered citations.
 func (a *Asker) askGraph(ctx context.Context, in args, models *commonv1.Models) (any, error) {
 	q := Request{Question: in.str("question"), ValidAt: in.str("valid_at"), TxAt: in.str("tx_at"), Mode: "rules",
-		Models: models, Options: Options{ReviewedOnly: in.flag("reviewed_only"), MaxFacts: in.num("max_facts", 0),
-			MaxPassages: in.num("max_passages", 0)}}
+		Models: models, Options: Options{ReviewedOnly: in.flag("reviewed_only")}}
 	if err := cmp.Or(q.Choose(in.strs("include"), true), q.Choose(in.strs("exclude"), false)); err != nil {
 		return nil, err
 	}

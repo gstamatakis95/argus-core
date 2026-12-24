@@ -34,7 +34,7 @@
    "hard": false,
    "passed": true,
    "threshold": "\u003c= 8000",
-   "value": 5218
+   "value": 5306
   }
  ],
  "jobs": [
@@ -111,7 +111,7 @@
    "tokens_read": 151
   },
   {
-   "answer": "{\"assertion_status\":\"asserted\",\"id\":\"ass_f6a00758cb138653\",\"state\":\"committed\",\"tx_from\":\"2026-10-31T09:00:00.000000+00:00\",\"valid_from\":\"2025-12-16\",\"valid_to\":null,\"value\":\"2027-01-10\"}\n{\"assertion_status\":\"asserted\",\"id\":\"ass_fefd0d19e63df8b3\",\"state\":\"pending\",\"tx_from\":\"2026-11-11T09:00:00.000000+00:00\",\"valid_from\":\"2026-11-10\",\"valid_to\":null,\"value\":\"2027-02-10\"}",
+   "answer": "{\"assertion_status\":\"asserted\",\"id\":\"ass_1138a4e47b73ccf8\",\"state\":\"committed\",\"tx_from\":\"2026-10-31T09:00:00.000000+00:00\",\"valid_from\":\"2025-12-16\",\"valid_to\":null,\"value\":\"2027-01-10\"}\n{\"assertion_status\":\"asserted\",\"id\":\"ass_fc6e204b37eee159\",\"state\":\"pending\",\"tx_from\":\"2026-11-11T09:00:00.000000+00:00\",\"valid_from\":\"2026-11-10\",\"valid_to\":null,\"value\":\"2027-02-10\"}",
    "calls": 2,
    "errors": 0,
    "job": "two sources disagree",
@@ -129,7 +129,7 @@
    "tokens_read": 34
   },
   {
-   "answer": "{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_4d00e0dfde79f613\",\"label\":\"TCK-1203 · status · open\",\"when\":\"2026-11-26T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_28399f1484ed5217\",\"label\":\"TCK-1203 · priority · urgent\",\"when\":\"2026-11-26T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_9be3421b052ac592\",\"label\":\"TCK-1203 · affects · Pagerlink\",\"when\":\"2026-11-26T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_e5f9db579cdca314\",\"label\":\"TCK-1203 · assigned to · Owen Achterberg\",\"when\":\"2026-11-26T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_df5c0d71f32f9e5b\",\"label\":\"TCK-1203 · raised by · Larkspur Bank\",\"when\":\"2026-11-26T09:00:00.000000+00:00\"}",
+   "answer": "{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_cba2c3e27d5c57bd\",\"label\":\"TCK-1203 · assigned to · Owen Achterberg\",\"when\":\"2026-11-26T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_279c854eece311d2\",\"label\":\"TCK-1203 · affects · Pagerlink\",\"when\":\"2026-11-26T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_4c444f511c9ad163\",\"label\":\"TCK-1203 · status · open\",\"when\":\"2026-11-26T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_418d4c1e4cdaf48d\",\"label\":\"TCK-1203 · raised by · Larkspur Bank\",\"when\":\"2026-11-26T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_c4ecdf62161e4bcf\",\"label\":\"TCK-1203 · priority · urgent\",\"when\":\"2026-11-26T09:00:00.000000+00:00\"}",
    "calls": 1,
    "errors": 0,
    "job": "what is new",

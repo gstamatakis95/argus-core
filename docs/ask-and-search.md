@@ -98,7 +98,7 @@ curl -G localhost:8080/ask --data-urlencode "q=What do we know about Globex?" \
   -d mode=reflect -d exclude=pending -d known=2026-04-01
 ```
 
-Over gRPC, `argus.ask.v1.AskService/Ask` streams each step while it runs. The last message has the answer, its statements, the model, the tokens and the cost. Agents get the same over MCP: `ask_graph` takes the common options, and the operation `ask_question` takes all of them.
+Over gRPC, `argus.ask.v1.AskService/Ask` streams each step while it runs. The last message has the answer, its statements, the model, the tokens and the cost. Agents get the same over MCP: `ask_graph` takes the choice of sources, and the operation `ask_question` takes all of them.
 
 ## Changing how results are ranked
 
