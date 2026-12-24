@@ -17,9 +17,9 @@ var (
 	leadRe = regexp.MustCompile(`^(?:(?:on|in|during|over|at) )?(?:the )?`)
 )
 
-// DateValue is the date that a value says in words, relative to the day of its source (YYYY-MM-DD). A day becomes a date,
-// a month 2023-05, a year 2022, and any other stretch the days it begins and ends. A value that is no time, or says more
-// than a time, stays as it is.
+// DateValue is the date that a value says in words, relative to the day of its source (YYYY-MM-DD). A day becomes a
+// date, a month 2023-05, a year 2022, and any other stretch the days it begins and ends. A value that is no time, or
+// says more than a time, stays as it is.
 func DateValue(value, refDate string) string {
 	ref, err := time.Parse("2006-01-02", refDate[:min(10, len(refDate))])
 	text := strings.ToLower(strings.Join(strings.Fields(strings.Trim(value, " .,!?")), " "))
@@ -43,8 +43,8 @@ func DateValue(value, refDate string) string {
 	return value
 }
 
-// weekdayOf is the day, or the two days of a weekend, that a word such as "last" picks. Without a word it is the one that
-// just was, as in a story told afterwards.
+// weekdayOf is the day, or the two days of a weekend, that a word such as "last" picks. Without a word it is the one
+// that just was, as in a story told afterwards.
 func weekdayOf(which, name string, ref day) (day, day) {
 	days := 1
 	at := map[string]int{"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5,

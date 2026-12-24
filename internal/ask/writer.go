@@ -129,8 +129,8 @@ func (r *run) rewrite(out *Answer) {
 	}
 }
 
-// unanswered says that no source answers the question. A model read them all and found none that does, and the rules did
-// not understand what was asked, so the facts they listed are only about the same thing.
+// unanswered says that no source answers the question. A model read them all and found none that does, and the rules
+// did not understand what was asked, so the facts they listed are only about the same thing.
 func (r *run) unanswered(out *Answer, model string) {
 	out.Answer, out.Status, out.Writer, out.Model = "Nothing on record answers this question.", statusNone,
 		writerModel, model
