@@ -181,7 +181,7 @@ func locomoFile(o *options) string {
 
 // runLoCoMoAnswers has argus read conversations and answer the questions about them, with the settings of argus.yaml.
 func runLoCoMoAnswers(ctx context.Context, j *job) (M, error) {
-	after, err := locomo.After(j.opt.setting)
+	way, err := locomo.ReadWay(j.opt.setting)
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +189,7 @@ func runLoCoMoAnswers(ctx context.Context, j *job) (M, error) {
 	if err != nil {
 		return nil, err
 	}
-	return locomo.Run(ctx, locomo.Options{Config: c, Model: j.view, N: locomoTalks(j.opt), After: after,
+	return locomo.Run(ctx, locomo.Options{Config: c, Model: j.view, N: locomoTalks(j.opt), Way: way,
 		Dir: filepath.Join(j.opt.out, "locomo-answers"), Log: j.log})
 }
 

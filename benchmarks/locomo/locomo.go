@@ -27,24 +27,32 @@ type Options struct {
 	// Model gives a new view of the kept answers. In one view a request that comes again wants another answer, and in a
 	// new one it gets the first again.
 	Model func() port.Generator
-	N     int    // how many conversations, all when negative
-	After int    // ask as argus knew it after so many sessions, 0 for all it knows
+	N     int // how many conversations, all when negative
+	Way   Way
 	Dir   string // where the report goes, which quotes the data and so is never committed
 	Log   func(string)
 }
 
-// After reads the setting of a run: nothing, or after_N to ask as argus knew it after N sessions.
-func After(setting string) (int, error) {
-	if setting == "" {
-		return 0, nil
+// Way is how a run loads and asks. The zero value loads session by session and asks for all that argus knows.
+type Way struct {
+	AtOnce bool // load all sessions, then learn from them together, which costs less and shows no growth
+	After  int  // ask as argus knew it after so many sessions, 0 for all it knows
+}
+
+// ReadWay reads the setting of a run: nothing, at_once, or after_N.
+func ReadWay(setting string) (Way, error) {
+	switch setting {
+	case "":
+		return Way{}, nil
+	case "at_once":
+		return Way{AtOnce: true}, nil
 	}
 	s, ok := strings.CutPrefix(setting, "after_")
 	n, err := strconv.Atoi(s)
 	if !ok || err != nil || n < 1 {
-		return 0, fmt.Errorf("the setting %q is not after_N, such as after_10 for what argus knew then",
-			setting)
+		return Way{}, fmt.Errorf("the setting %q is neither at_once nor after_N, such as after_10", setting)
 	}
-	return n, nil
+	return Way{After: n}, nil
 }
 
 // Run loads conversations, asks their questions and writes the report. What it returns holds numbers only.
@@ -79,7 +87,7 @@ func score(ctx context.Context, o Options, cs []*conversation) (M, error) {
 	if err := pipeline.Parallel(runs...); err != nil {
 		return nil, err
 	}
-	r := &report{after: o.After, parts: parts}
+	r := &report{after: o.Way.After, parts: parts}
 	if err := r.write(o.Dir); err != nil {
 		return nil, err
 	}
@@ -94,33 +102,28 @@ func (o Options) one(ctx context.Context, c *conversation) (*part, error) {
 		return nil, err
 	}
 	defer p.close()
-	l := &loader{p: p}
-	for i, s := range c.sessions {
-		if err := l.load(ctx, s); err != nil {
-			return nil, err
-		}
-		st := l.steps[i]
-		o.Log(fmt.Sprintf("%s: %d of %d sessions, %d classes, %d properties, %d entities, %d facts", c.id, i+1,
+	l := &loader{p: p, log: func(st step) {
+		o.Log(fmt.Sprintf("%s: %s of %d sessions, %d classes, %d properties, %d entities, %d facts", c.id, st.Session,
 			len(c.sessions), st.Classes, st.Properties, st.Entities, st.Facts))
+	}}
+	load := l.inTurn
+	if o.Way.AtOnce {
+		load = l.atOnce
 	}
-	if err := l.again(ctx); err != nil {
+	if err := load(ctx, c.sessions); err != nil {
 		return nil, err
 	}
 	qs, at := c.answerable(len(c.sessions)), time.Time{}
-	if o.After > 0 && o.After < len(c.sessions) {
-		qs, at = c.answerable(o.After), l.steps[o.After-1].knownAt
+	if n := o.Way.After; n > 0 && n < len(c.sessions) {
+		qs, at = c.answerable(n), l.steps[n-1].knownAt
 	}
 	if len(qs) == 0 {
-		return nil, fmt.Errorf("no question can be answered after %d sessions", o.After)
+		return nil, fmt.Errorf("no question can be answered after %d sessions", o.Way.After)
 	}
 	o.Log(fmt.Sprintf("%s: asking %d questions", c.id, len(qs)))
 	as, err := l.ask(ctx, c.id, qs, at)
 	if err != nil {
 		return nil, err
 	}
-	steps := l.steps
-	if l.last.Session != "" {
-		steps = append(steps, l.last)
-	}
-	return &part{id: c.id, steps: steps, answers: as}, graded(as)
+	return &part{id: c.id, steps: l.steps, answers: as}, graded(as)
 }

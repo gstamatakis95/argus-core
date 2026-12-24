@@ -26,61 +26,59 @@ type step struct {
 	CostUSD    float64   `json:"cost_usd"`
 	added      []string  // the classes and properties that are new
 	gone       []string  // and those that are no more
-	document   string    // where the session is stored
 	knownAt    time.Time // asking as of this moment sees this session and none after it
 }
 
 // loader fills one argus.
 type loader struct {
 	p        *place
+	log      func(step)
+	docs     []string // where each session is stored
 	steps    []step
 	waiting  []string          // stored while there was no ontology to read them with
 	elements map[string]string // the classes and properties, id to label
-	last     step              // what argus knew after the second reading
 }
 
-// load stores a session, learns from it and writes down what is known then.
-func (l *loader) load(ctx context.Context, s session) error {
+// store stores a session.
+func (l *loader) store(ctx context.Context, s session) error {
 	id, err := l.p.put(ctx, s)
-	if err != nil {
-		return err
-	}
-	st := step{Session: s.ref, Day: s.day, document: id}
-	if err := l.learn(ctx, &st); err != nil {
-		return err
-	}
-	if err := l.count(ctx, &st); err != nil {
-		return err
-	}
-	l.steps = append(l.steps, st)
-	return nil
+	l.docs, l.waiting = append(l.docs, id), append(l.waiting, id)
+	return err
 }
 
-// again reads facts from every session with the ontology as it is at the end.
-func (l *loader) again(ctx context.Context) error {
+// inTurn loads the sessions one after the other and learns from each before the next.
+func (l *loader) inTurn(ctx context.Context, all []session) error {
+	for _, s := range all {
+		if err := l.store(ctx, s); err != nil {
+			return err
+		}
+		if err := l.learn(ctx, step{Session: s.ref, Day: s.day}); err != nil {
+			return err
+		}
+	}
 	if len(l.elements) == 0 {
 		return nil
 	}
-	r, err := l.p.populate(ctx, l.documents())
-	if err != nil {
+	l.waiting = l.docs
+	st := step{Session: "all, read again", Day: all[len(all)-1].day}
+	if err := l.read(ctx, &st); err != nil {
 		return err
 	}
-	l.last = step{Session: "all, read again", Day: l.steps[len(l.steps)-1].Day}
-	l.last.ran(r)
-	return l.count(ctx, &l.last)
+	return l.keep(ctx, st)
 }
 
-// documents are the sessions loaded so far.
-func (l *loader) documents() []string {
-	out := make([]string, len(l.steps))
-	for i, s := range l.steps {
-		out[i] = s.document
+// atOnce stores all sessions and then learns from all of them together.
+func (l *loader) atOnce(ctx context.Context, all []session) error {
+	for _, s := range all {
+		if err := l.store(ctx, s); err != nil {
+			return err
+		}
 	}
-	return out
+	return l.learn(ctx, step{Session: "all", Day: all[len(all)-1].day})
 }
 
-// count writes down what is known now.
-func (l *loader) count(ctx context.Context, st *step) error {
+// keep writes down what is known now.
+func (l *loader) keep(ctx context.Context, st step) error {
 	o, err := l.p.ontology(ctx)
 	if err != nil {
 		return err
@@ -91,23 +89,35 @@ func (l *loader) count(ctx context.Context, st *step) error {
 	st.Classes, st.Properties = len(o.GetClasses()), len(o.GetProperties())
 	is := elements(o)
 	st.added, st.gone = missing(is, l.elements), missing(l.elements, is)
-	l.elements = is
+	l.elements, l.steps = is, append(l.steps, st)
+	l.log(st)
 	return nil
 }
 
-// learn proposes classes and reads facts. While there is no class to read with, sessions wait for the first.
-func (l *loader) learn(ctx context.Context, st *step) error {
-	l.waiting = append(l.waiting, st.document)
-	r, err := l.p.discover(ctx, append(l.documents(), st.document))
+// learn proposes classes from every session so far and reads facts from the ones that wait. While there is no class to
+// read with, sessions wait for the first.
+func (l *loader) learn(ctx context.Context, st step) error {
+	r, err := l.p.discover(ctx, l.docs)
 	if err != nil {
 		return err
 	}
 	st.ran(r)
 	o, err := l.p.ontology(ctx)
-	if err != nil || len(o.GetClasses()) == 0 {
+	if err != nil {
 		return err
 	}
-	if r, err = l.p.populate(ctx, l.waiting); err != nil {
+	if len(o.GetClasses()) > 0 {
+		if err := l.read(ctx, &st); err != nil {
+			return err
+		}
+	}
+	return l.keep(ctx, st)
+}
+
+// read reads facts from the sessions that wait.
+func (l *loader) read(ctx context.Context, st *step) error {
+	r, err := l.p.populate(ctx, l.waiting)
+	if err != nil {
 		return err
 	}
 	st.ran(r)

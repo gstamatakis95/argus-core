@@ -6,8 +6,10 @@ settings:
     models:
       all: {model: anthropic/claude-haiku-5.5}
       steps:
-        # This model thinks at length before it answers. With less room it is cut off, and asked and paid twice.
+        # With less room these answers are cut off, and asked and paid twice.
         extract: {model: mistralai/mistral-5-flash, max_tokens: 64000}
+        canon_types: {model: anthropic/claude-haiku-5.5, max_tokens: 64000}
+        canon_preds: {model: anthropic/claude-haiku-5.5, max_tokens: 64000}
         answer: {model: openai/gpt-oss-120b}
         grade: {model: google/gemini-2.5-flash-lite}
 models:

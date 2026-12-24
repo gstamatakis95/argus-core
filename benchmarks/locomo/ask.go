@@ -177,7 +177,7 @@ func (l *loader) cause(q question, a answer, quotes map[string][]string) string 
 		}) {
 			continue
 		}
-		read := quotes[l.steps[e.session].document]
+		read := quotes[l.docs[e.session]]
 		if !slices.ContainsFunc(read, func(s string) bool { return overlap(s, e.text) }) {
 			return neverRead
 		}

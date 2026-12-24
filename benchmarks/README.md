@@ -103,10 +103,10 @@ This costs money. The run refuses calls that would pass `BUDGET`, which is 1 dol
 <img src="../docs/diagrams/bench-locomo.svg" alt="Chats go in one by one in the order of their dates, argus builds its ontology and facts, answers every question once, a model judges, and a report is written"></picture>
 
 ```bash
-make bench-model S=locomo-answers BUDGET=5 ARGS="--config benchmarks/locomo/argus.yaml"
+make bench-model S=locomo-answers BUDGET=7 ARGS="--config benchmarks/locomo/argus.yaml"
 ```
 
-That is the first conversation, 19 chats and 152 questions. `--n 3` takes three. Loading takes an hour or two, because the chats go in one after the other. For each new one argus looks for classes in all chats so far, and at the end it reads the facts of all of them once more.
+That is the first conversation, 19 chats and 152 questions. `--n 3` takes three. The chats go in one after the other, which takes hours and costs about 5 dollars. For each new one argus looks for classes in all chats so far, and at the end it reads the facts of all of them once more.
 
 - **Argus does the work.** It proposes the classes, reads the facts and writes the answers, with the settings that anybody gets.
 - **Asking and judging are [answer tests](../docs/answer-tests.md)**, the same ones that users of argus have. The model of the step `grade` judges.
@@ -118,6 +118,7 @@ Nothing else is needed. When you want to try something, each of these changes on
 
 | To | Add to `ARGS` |
 | --- | --- |
+| Load all chats first and learn from them together, for a fifth of the cost and without the growth | `--setting at_once` |
 | Ask as argus knew it after 10 chats, only what was said by then | `--setting after_10` |
 | Change any setting of argus | `--set settings.ask.recipe=ask` |
 

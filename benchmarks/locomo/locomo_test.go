@@ -116,6 +116,19 @@ func TestWholeWay(t *testing.T) {
 	}
 }
 
+// TestAtOnce loads all calls together.
+func TestAtOnce(t *testing.T) {
+	o := Options{Model: func() port.Generator { return &script{} }, Way: Way{AtOnce: true}, Dir: t.TempDir(),
+		Log: func(string) {}}
+	got, err := score(t.Context(), o, []*conversation{calls(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if steps := got["growth"].(M)["calls"].([]step); len(steps) != 1 || steps[0].Facts == 0 || got["right"].(int) == 0 {
+		t.Errorf("%d right, growth %+v", got["right"], steps)
+	}
+}
+
 // TestPast asks as of an earlier session about something that only the last one says, and about something it knew.
 func TestPast(t *testing.T) {
 	p, err := open(t.Context(), Options{Model: func() port.Generator { return &script{} }})
@@ -123,11 +136,9 @@ func TestPast(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer p.close()
-	l, c := &loader{p: p}, calls(t)
-	for _, s := range c.sessions {
-		if err := l.load(t.Context(), s); err != nil {
-			t.Fatal(err)
-		}
+	l, c := &loader{p: p, log: func(step) {}}, calls(t)
+	if err := l.inTurn(t.Context(), c.sessions); err != nil {
+		t.Fatal(err)
 	}
 	qs := []question{c.questions[0], c.questions[5]}
 	then, err := l.ask(t.Context(), "then", qs, l.steps[4].knownAt)
@@ -178,7 +189,7 @@ func TestConversation(t *testing.T) {
 
 // TestCause checks at which step of the pipeline an answer is said to have failed.
 func TestCause(t *testing.T) {
-	l := &loader{steps: []step{{document: "doc"}}}
+	l := &loader{docs: []string{"doc"}}
 	q := question{evidence: []quote{{text: "Our new cat is called Tom."}}}
 	read := map[string][]string{"doc": {"new cat is called Tom"}}
 	cited := answer{Cites: []cite{{Quote: "new cat is called Tom"}}}
@@ -231,13 +242,16 @@ func TestSettings(t *testing.T) {
 	}
 }
 
-// TestAfter reads the setting.
-func TestAfter(t *testing.T) {
-	if n, err := After("after_10"); n != 10 || err != nil {
-		t.Errorf("%d (%v)", n, err)
+// TestWay reads the setting.
+func TestWay(t *testing.T) {
+	if w, err := ReadWay("after_10"); w != (Way{After: 10}) || err != nil {
+		t.Errorf("%+v (%v)", w, err)
+	}
+	if w, err := ReadWay("at_once"); w != (Way{AtOnce: true}) || err != nil {
+		t.Errorf("%+v (%v)", w, err)
 	}
 	for _, s := range []string{"10", "after_0", "after_x"} {
-		if _, err := After(s); err == nil {
+		if _, err := ReadWay(s); err == nil {
 			t.Errorf("%q was taken", s)
 		}
 	}
