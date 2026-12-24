@@ -68,8 +68,8 @@ func newWorld(t *testing.T) *world {
 	if w.al, err = Open(w.ctx, ad, scope.Default, Options{Knowledge: k, Team: w.team}); err != nil {
 		t.Fatal(err)
 	}
-	w.team.AddMember("George", "admin").AddMember("Maria", "steward").AddMember("Tom", "curator").
-		AddMember("Lena", "viewer")
+	w.team.AddMember("George").AddMember("Maria").AddMember("Tom").
+		AddMember("Lena")
 	return w
 }
 

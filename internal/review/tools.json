@@ -1,6 +1,7 @@
 [
   {
     "name": "suggest_fact",
+    "action": "facts.suggest",
     "writes": true,
     "description": "Suggest a fact the graph does not have. It waits, apart from the facts, until a person accepts or rejects it, so nothing\nchanges now. Look the subject up first (search_entities, get_entity) and use its id when several things share a name.\nget_ontology lists the properties. Returns status waiting, already_known (with the fact's id) or rejected.",
     "input_schema": {
@@ -75,6 +76,7 @@
   },
   {
     "name": "report_wrong_answer",
+    "action": "facts.suggest",
     "writes": true,
     "description": "Report a fact or an answer that is wrong. A person accepts or rejects the report, so nothing changes now. Every citation\nof ask_graph has the id of its fact: pass it as fact_id. Add correct_to when you know what the fact should say, or\nended_on when it was true and stopped being true. Without either the report asks to remove the fact. When no single\nfact is wrong, give the question and the answer instead.",
     "input_schema": {
@@ -133,6 +135,7 @@
   },
   {
     "name": "suggestion_status",
+    "action": "ontology.read",
     "description": "What became of the suggestions and reports agents made: waiting, accepted or rejected, with the note of the person who\ndecided and the id of the fact that came of it.",
     "input_schema": {
       "type": "object",

@@ -25,17 +25,23 @@ import (
 // operatorID is the person who stands for whoever runs the program.
 const operatorID = "operator"
 
+// operatorName is what they are called until they choose a name.
+const operatorName = "Owner"
+
 // freshFor is how long a sign-in or the use of a token is not written down again.
 const freshFor = time.Minute
 
 // caller is who makes a call. Tenant is the one workspace their token opens, empty for all of theirs. Login is how they
-// signed in, if they did with an identity provider.
+// signed in, if they did with an identity provider. An operator can act for the person whose name is in acts, and declared
+// marks a member whom an operator acts for.
 type caller struct {
 	store.User
 	Tenant   string
 	Login    *store.Login
 	Expires  *time.Time
 	operator bool
+	declared bool
+	acts     string
 }
 
 // kind is whether the caller is a person or an agent.
@@ -67,7 +73,7 @@ func (s *Service) authenticate(ctx context.Context, h http.Header) (caller, erro
 		return c, s.internal(err)
 	}
 	if s.Operator != nil && s.Operator(h) {
-		return s.theOperator(ctx)
+		return s.operatorFor(ctx, h)
 	}
 	for _, p := range s.Providers {
 		l, err := p.Identify(ctx, h)
@@ -90,7 +96,7 @@ func (s *Service) authenticate(ctx context.Context, h http.Header) (caller, erro
 
 // theOperator is whoever runs the program. The first call of theirs makes the default workspace, which they own.
 func (s *Service) theOperator(ctx context.Context) (caller, error) {
-	c := caller{User: store.User{ID: operatorID, Name: "Owner"}, operator: true}
+	c := caller{User: store.User{ID: operatorID, Name: operatorName}, operator: true}
 	err := s.DB.Tx(ctx, store.Bind{Tenant: scope.DefaultTenant, User: operatorID}, func(tx store.Tx) error {
 		users, err := tx.Users(ctx, []string{operatorID})
 		if u, ok := users[operatorID]; ok {

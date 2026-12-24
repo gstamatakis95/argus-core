@@ -169,10 +169,16 @@ func (a *Alerts) watchOn(ctx context.Context, member, kind, tid string, l *look)
 
 // Watch makes or replaces the caller's watch on a target and returns it with its label.
 func (a *Alerts) Watch(ctx context.Context, actor string, in WatchIn) (store.Row, error) {
-	actor, err := a.requireMember(ctx, actor)
+	name, err := a.requireMember(ctx, actor)
 	if err != nil {
 		return nil, err
 	}
+	return a.WatchFor(ctx, name, in)
+}
+
+// WatchFor is Watch for somebody who need not be on the team: whoever loads a sample may not have said yet who they
+// are.
+func (a *Alerts) WatchFor(ctx context.Context, actor string, in WatchIn) (store.Row, error) {
 	if in.Scope == "" {
 		in.Scope = "all"
 	}

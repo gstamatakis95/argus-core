@@ -9,16 +9,23 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // Tool is one agent tool as agents see it.
 type Tool struct {
 	Name        string         `json:"name"`
 	Description string         `json:"description"`
+	Action      string         `json:"action"` // the right it needs (ports/access)
 	InputSchema map[string]any `json:"input_schema"`
 	Writes      bool           `json:"writes,omitempty"` // it leaves something for a person to decide
 	Edits       bool           `json:"edits,omitempty"`  // it changes things at once, and may delete some
 }
+
+// ErrRefused marks a call to a tool that the caller has no right to.
+var ErrRefused = errors.New("not allowed")
 
 // ErrNoTool marks a call to a tool that does not exist.
 var ErrNoTool = errors.New("no such tool")
@@ -57,6 +64,27 @@ func All(own []Tool, sets []Set) []Tool {
 		out = append(out, s.Tools()...)
 	}
 	return sorted(out)
+}
+
+// Allow asks whether the caller of ctx may run one of some tools. A tool that names no right is refused to everybody, and
+// one that does not exist is left to whoever runs it.
+func Allow(ctx context.Context, tools []Tool, name string) error {
+	i := slices.IndexFunc(tools, func(t Tool) bool { return t.Name == name })
+	if i < 0 {
+		return nil
+	}
+	if tools[i].Action == "" {
+		return fmt.Errorf("%w: nobody said which right %s needs", ErrRefused, name)
+	}
+	s := scope.Of(ctx)
+	ok, why, err := access.May(ctx, tools[i].Action, access.Resource{Tenant: s.Tenant, Namespace: s.Namespace})
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("%w: %s", ErrRefused, why)
+	}
+	return nil
 }
 
 // CallIn runs a tool of the first set that has it.

@@ -37,6 +37,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/tool"
+	"github.com/gstamatakis95/argus-core/ports/access"
 	"github.com/gstamatakis95/argus-core/ports/operations"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
@@ -203,11 +204,16 @@ func Arriving(next http.Handler) http.Handler {
 	})
 }
 
-// Checked keeps the name a request has after the checks. It goes right in front of the tools.
+// Checked keeps who the guard found the caller to be. It goes right in front of the tools. Whoever only says who they are
+// may say so for each operation afresh.
 func Checked(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c := callerOf(r.Context())
-		c.name, _ = url.PathUnescape(r.Header.Get(actorHeader))
+		if p, ok := access.PrincipalOf(r.Context()); ok && !p.Unverified {
+			c.name = p.Subject
+		} else {
+			c.name, _ = url.PathUnescape(r.Header.Get(actorHeader))
+		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, c)))
 	})
 }

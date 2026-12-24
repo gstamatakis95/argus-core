@@ -16,6 +16,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // itoa formats a whole number.
@@ -173,13 +174,13 @@ func (r *Review) tellProposal(ctx context.Context, o *registry.Ontology, ops []r
 			}
 		}
 	}
-	ms, err := r.rows(ctx, Members, expr.Eq("active", true))
+	ms, err := r.Members(ctx)
 	if err != nil {
 		return err
 	}
 	for _, m := range ms {
-		if Rank(store.Str(m, "role")) >= 2 {
-			add(store.Str(m, "name"))
+		if m.Can(access.OntologyEdit) {
+			add(m.Name)
 		}
 	}
 	for _, m := range tell {

@@ -16,30 +16,26 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
-// TestTheTeamKeepsAnAdminAndNamesAreUnique ports the team parts of
-// test_roles_are_enforced_and_names_cannot_be_borrowed.
-func TestTheTeamKeepsAnAdminAndNamesAreUnique(t *testing.T) {
+// TestTheTeamAsItWritesItself finds members whatever the case of their name, and notes where they were last seen.
+func TestTheTeamAsItWritesItself(t *testing.T) {
 	e := newEnv(t)
-	first := e.team()
-	failIf(t, store.Str(first, "role") != "admin" || !strings.HasPrefix(store.Str(first, "token"), "ont_"),
-		"whoever sets the team up administers it: %v", first)
-	ms := must(e.r.Members(e.ctx))
-	failIf(t, len(ms) != 4, "members %v", ms)
-	_, err := e.r.AddMember(e.ctx, "george", "viewer", "", "George")
-	failIf(t, !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "is already on the team"), "%v", err)
-	_, err = e.r.AddMember(e.ctx, "Eve", "boss", "", "George")
-	failIf(t, !strings.HasSuffix(err.Error(), "a name and one of these roles are required: viewer, curator, steward, "+
-		"admin"), "%v", err)
-	viewer := "viewer"
-	_, err = e.r.PatchMember(e.ctx, store.Str(first, "id"), MemberPatch{Role: &viewer}, "George")
-	failIf(t, err == nil || !strings.HasSuffix(err.Error(), "the team needs at least one admin"), "%v", err)
-	byToken := must(e.r.MemberByToken(e.ctx, store.Str(first, "token")))
-	failIf(t, store.Str(byToken, "name") != "George", "token lookup: %v", byToken)
-	lena := must(e.r.Member(e.ctx, "Lena"))
-	tok := must(e.r.RotateToken(e.ctx, store.Str(lena, "id")))
-	failIf(t, store.Str(must(e.r.MemberByToken(e.ctx, tok)), "name") != "Lena", "a rotated token works")
+	failIf(t, len(must(e.r.Members(e.ctx))) != 0 || must(e.r.Member(e.ctx, "George")) != nil, "no team yet")
+	e.team()
+	failIf(t, len(must(e.r.Members(e.ctx))) != 4, "members %v", must(e.r.Members(e.ctx)))
+	m := must(e.r.Member(e.ctx, " george "))
+	failIf(t, m == nil || m.Name != "George" || !m.Can(access.MembersManage), "member %v", m)
+	failIf(t, must(e.r.Member(e.ctx, "Lena")).Can(access.ReviewDecide), "a viewer decides nothing")
+	_, err := e.r.onTeam(e.ctx, "Eve")
+	failIf(t, !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "is not on the team"), "%v", err)
+	for _, route := range []string{"graph", strings.Repeat("é", 300)} {
+		e.ok(e.r.Seen(e.ctx, "Lena", route))
+	}
+	seen := must(e.r.Sightings(e.ctx))
+	failIf(t, len(seen) != 1 || seen["Lena"].At == "" || seen["Lena"].Route != strings.Repeat("é", 200), "seen %v",
+		seen)
 }
 
 // TestDiscussionAssignmentAndOwnership ports test_discussion_assignment_ownership_and_the_inbox without the inbox.

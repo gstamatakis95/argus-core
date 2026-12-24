@@ -12,8 +12,11 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/review"
 )
 
-// Tool runs one agent tool in the context's scope. No model is called.
+// Tool runs one agent tool in the context's scope, when the caller has the right it needs. No model is called.
 func (d *Domains) Tool(ctx context.Context, name string, args []byte) (any, error) {
+	if err := tool.Allow(ctx, d.Tools(), name); err != nil {
+		return nil, err
+	}
 	b, err := d.Search.For(ctx)
 	if err != nil {
 		return nil, err

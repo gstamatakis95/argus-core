@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/ports/access"
+
 	"github.com/gstamatakis95/argus-core/internal/kit/flow"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/rules"
@@ -16,45 +18,45 @@ import (
 // automationRoutes registers the routes.
 func (g *API) automationRoutes() {
 	const at = "/ui/automations"
-	g.handle("GET "+at, g.withRules(func(c *call, r *rules.Rules) (any, error) {
+	g.handle("GET "+at, access.OntologyRead, g.withRules(func(c *call, r *rules.Rules) (any, error) {
 		all, err := r.List(c.ctx)
 		return map[string]any{"items": all}, err
 	}))
-	g.handle("GET "+at+"/catalog", g.withRules(func(c *call, r *rules.Rules) (any, error) { return r.Catalog(c.ctx) }))
-	g.handle("GET "+at+"/why", g.withRules(func(c *call, r *rules.Rules) (any, error) {
+	g.handle("GET "+at+"/catalog", access.OntologyRead, g.withRules(func(c *call, r *rules.Rules) (any, error) { return r.Catalog(c.ctx) }))
+	g.handle("GET "+at+"/why", access.OntologyRead, g.withRules(func(c *call, r *rules.Rules) (any, error) {
 		out, err := r.Why(c.ctx, c.q("entity", ""))
 		return map[string]any{"items": out}, err
 	}))
-	g.handle("POST "+at+"/check", g.withRules(checkRule))
-	g.handle("POST "+at+"/try", g.withRules(tryRule))
-	g.handle("POST "+at+"/rules", g.withRules(saveRule))
-	g.handle("GET "+at+"/rules/{id}", g.withRules(func(c *call, r *rules.Rules) (any, error) {
+	g.handle("POST "+at+"/check", access.RulesManage, g.withRules(checkRule))
+	g.handle("POST "+at+"/try", access.RulesManage, g.withRules(tryRule))
+	g.handle("POST "+at+"/rules", access.RulesManage, g.withRules(saveRule))
+	g.handle("GET "+at+"/rules/{id}", access.OntologyRead, g.withRules(func(c *call, r *rules.Rules) (any, error) {
 		return r.Get(c.ctx, c.path("id"))
 	}))
-	g.handle("PUT "+at+"/rules/{id}", g.withRules(saveRule))
-	g.handle("DELETE "+at+"/rules/{id}", g.withRules(func(c *call, r *rules.Rules) (any, error) {
+	g.handle("PUT "+at+"/rules/{id}", access.RulesManage, g.withRules(saveRule))
+	g.handle("DELETE "+at+"/rules/{id}", access.RulesManage, g.withRules(func(c *call, r *rules.Rules) (any, error) {
 		return map[string]any{"removed": c.path("id")}, r.Delete(c.ctx, c.actor(), c.path("id"))
 	}))
-	g.handle("GET "+at+"/rules/{id}/history", g.withRules(func(c *call, r *rules.Rules) (any, error) {
+	g.handle("GET "+at+"/rules/{id}/history", access.OntologyRead, g.withRules(func(c *call, r *rules.Rules) (any, error) {
 		vs, es, err := r.History(c.ctx, c.path("id"))
 		return map[string]any{"versions": vs, "entries": es}, err
 	}))
-	g.handle("POST "+at+"/rules/{id}/publish", g.withRules(publishRule))
-	g.handle("POST "+at+"/rules/{id}/pause", g.withRules(pauseRule))
-	g.handle("POST "+at+"/rules/{id}/restore", g.withRules(restoreRule))
-	g.handle("GET "+at+"/runs", g.withRules(listRuns))
-	g.handle("GET "+at+"/runs/{id}", g.withRules(func(c *call, r *rules.Rules) (any, error) {
+	g.handle("POST "+at+"/rules/{id}/publish", access.RulesManage, g.withRules(publishRule))
+	g.handle("POST "+at+"/rules/{id}/pause", access.RulesManage, g.withRules(pauseRule))
+	g.handle("POST "+at+"/rules/{id}/restore", access.RulesManage, g.withRules(restoreRule))
+	g.handle("GET "+at+"/runs", access.OntologyRead, g.withRules(listRuns))
+	g.handle("GET "+at+"/runs/{id}", access.OntologyRead, g.withRules(func(c *call, r *rules.Rules) (any, error) {
 		run, steps, err := r.Run(c.ctx, c.path("id"))
 		return map[string]any{"run": run, "steps": steps}, err
 	}))
-	g.handle("POST "+at+"/runs/{id}/answer", g.withRules(answerRun))
-	g.handle("GET "+at+"/connections", g.withRules(func(c *call, r *rules.Rules) (any, error) {
+	g.handle("POST "+at+"/runs/{id}/answer", access.RulesManage, g.withRules(answerRun))
+	g.handle("GET "+at+"/connections", access.OntologyRead, g.withRules(func(c *call, r *rules.Rules) (any, error) {
 		all, err := r.Connections(c.ctx)
 		return map[string]any{"items": all}, err
 	}))
-	g.handle("POST "+at+"/connections/tools", g.withRules(offerTools))
-	g.handle("PUT "+at+"/connections/{name}", g.withRules(putConnection))
-	g.handle("DELETE "+at+"/connections/{name}", g.withRules(func(c *call, r *rules.Rules) (any, error) {
+	g.handle("POST "+at+"/connections/tools", access.SettingsManage, g.withRules(offerTools))
+	g.handle("PUT "+at+"/connections/{name}", access.SettingsManage, g.withRules(putConnection))
+	g.handle("DELETE "+at+"/connections/{name}", access.SettingsManage, g.withRules(func(c *call, r *rules.Rules) (any, error) {
 		return map[string]any{"removed": c.path("name")}, r.Disconnect(c.ctx, c.actor(), c.path("name"))
 	}))
 }

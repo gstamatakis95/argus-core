@@ -1,4 +1,4 @@
-// The access actions of AnswerTestsService. Whoever reads the workspace reads the tests, and changing or running them
+// The access actions of AnswerTestsService. Whoever reads the graph reads the tests, and changing or running them
 // is a reviewer's work. Which namespaces a caller may test and see results of is asked in the service (sight).
 
 package answertests
@@ -10,7 +10,7 @@ import (
 
 // init registers the actions of the service's procedures.
 func init() {
-	r, w := access.WorkspaceRead, access.ReviewDecide
+	r, w := access.OntologyRead, access.ReviewDecide
 	access.Register(map[string]string{
 		answertestsv1connect.AnswerTestsServiceListDatasetsProcedure:    r,
 		answertestsv1connect.AnswerTestsServiceListQuestionsProcedure:   r,

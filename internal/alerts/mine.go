@@ -260,31 +260,12 @@ func (a *Alerts) Snooze(ctx context.Context, actor, aid string, days int) (strin
 	return "", nil
 }
 
-// moveNeeds is the refusal of a scan from another moment.
-const moveNeeds = "Looking for changes as of another moment needs the curator role."
-
-// MayMove refuses a scan from another moment to a member of the team below curator.
-func (a *Alerts) MayMove(ctx context.Context, actor string) error {
-	m, err := memberOf(ctx, a.team, actor)
-	if err == nil && m != nil && rank(m.Role) < rank("curator") {
-		err = forbidden(moveNeeds)
-	}
-	return err
-}
-
-// extendable returns the fact of an alert the caller may keep: their own expiry alert, as a curator, about a fact
-// still on record as it was.
+// extendable returns the fact of an alert the caller may keep: their own expiry alert, about a fact still on
+// record as it was.
 func (a *Alerts) extendable(ctx context.Context, actor, aid string) (store.Row, error) {
 	al, err := a.one(ctx, actor, aid)
 	if err != nil {
 		return nil, err
-	}
-	m, err := memberOf(ctx, a.team, actor)
-	if err != nil {
-		return nil, err
-	}
-	if m == nil || rank(m.Role) < rank("curator") {
-		return nil, forbidden("Changing when a fact holds needs the curator role.")
 	}
 	ev, fid := store.Str(al, "event"), store.Str(al, "fact_id")
 	if (ev != "expired" && ev != "expiring" && ev != "ended") || fid == "" {
@@ -301,7 +282,7 @@ func (a *Alerts) extendable(ctx context.Context, actor, aid string) (store.Row, 
 }
 
 // Extend answers an expiry alert when the fact still holds: its end moves to a later day (validTo), or goes. It
-// needs the curator role, and closes the alert.
+// closes the alert.
 func (a *Alerts) Extend(ctx context.Context, actor, aid, validTo string) (string, string, error) {
 	f, err := a.extendable(ctx, actor, aid)
 	if err != nil {

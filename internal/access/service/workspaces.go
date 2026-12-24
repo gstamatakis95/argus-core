@@ -160,7 +160,7 @@ func (s *Service) Me(ctx context.Context, req *connect.Request[accessv1.MeReques
 		return nil, s.internal(err)
 	}
 	out := &accessv1.MeResponse{User: &accessv1.User{Id: c.ID, Email: c.Email, Name: c.Name, Picture: c.Picture,
-		Kind: c.kind()}, Invites: len(s.Providers) > 0, Open: c.operator}
+		Kind: c.kind()}, Invites: len(s.Providers) > 0, Open: c.operator || c.declared}
 	err = s.tx(ctx, c, "", func(tx store.Tx) error {
 		ws, err := tx.MyWorkspaces(ctx, c.ID)
 		if err != nil {

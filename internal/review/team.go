@@ -1,4 +1,4 @@
-// The team (team.py): people and roles, discussion threads with mentions, notifications, ownership and
+// The work of the team: discussion threads with mentions, notifications, ownership and
 // assignment. None of it is a gate. Every correction still goes through tags and decisions, so locks, rules and
 // the audit log behave as they do for any other caller.
 
@@ -6,10 +6,6 @@ package review
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
 	"regexp"
 	"slices"
 	"sort"
@@ -22,21 +18,6 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
-// Roles are the team roles, least first.
-var Roles = []string{"viewer", "curator", "steward", "admin"}
-
-// RoleHelp says what each role may do.
-var RoleHelp = map[string]string{
-	"viewer":  "Reads everything, comments, proposes schema changes, saves views",
-	"curator": "Also reviews and corrects entities and facts, merges duplicates, takes and hands out work",
-	"steward": "Also edits the ontology directly, decides proposals and agent schema changes, undoes versions, " +
-		"runs the agents",
-	"admin": "Also manages people, roles and access tokens",
-}
-
-// membersLock names the lock that changes to the team take turns under, so that names stay unique and an admin is left.
-const membersLock = "members"
-
 // Kinds are the kinds of target a comment or assignment may be about.
 var Kinds = []string{"fact", "entity", "class", "property", "proposal", "document"}
 
@@ -45,222 +26,6 @@ var mention = regexp.MustCompile(`@\[([^\]]+)\]|@([\p{L}\p{N}_][\p{L}\p{N}_.\-]*
 
 // shortMention turns @[Full Name] into @Full Name.
 var shortMention = regexp.MustCompile(`@\[([^\]]+)\]`)
-
-// Rank is the rank of a role, -1 when it is not one.
-func Rank(role string) int {
-	return slices.Index(Roles, role)
-}
-
-// hashToken is the stored form of an access token.
-func hashToken(token string) string {
-	s := sha256.Sum256([]byte(token))
-	return hex.EncodeToString(s[:])
-}
-
-// newToken makes a personal access token (as secrets.token_urlsafe(24)).
-func newToken() string {
-	b := make([]byte, 24)
-	_, _ = rand.Read(b)
-	return "ont_" + base64.RawURLEncoding.EncodeToString(b)
-}
-
-// Member finds an active member by name, case aside, nil when there is none.
-func (r *Review) Member(ctx context.Context, name string) (store.Row, error) {
-	if strings.TrimSpace(name) == "" {
-		return nil, nil
-	}
-	rows, err := r.rows(ctx, Members, expr.Eq("active", true))
-	if err != nil {
-		return nil, err
-	}
-	for _, m := range rows {
-		if textutil.SameName(store.Str(m, "name"), name) {
-			return m, nil
-		}
-	}
-	return nil, nil
-}
-
-// teamName is a member's name as the team writes it. The name of someone who is not on the team stays as it is given.
-func (r *Review) teamName(ctx context.Context, name string) (string, error) {
-	m, err := r.Member(ctx, name)
-	if err != nil || m == nil {
-		return name, err
-	}
-	return store.Str(m, "name"), nil
-}
-
-// onTeam is a member's name as the team writes it, and an error for someone who is not on the team.
-func (r *Review) onTeam(ctx context.Context, name string) (string, error) {
-	m, err := r.Member(ctx, name)
-	if err != nil || m == nil {
-		return "", firstErr(err, invalid("“%s” is not on the team", name))
-	}
-	return store.Str(m, "name"), nil
-}
-
-// MemberByToken finds the active member a token belongs to, nil when there is none.
-func (r *Review) MemberByToken(ctx context.Context, token string) (store.Row, error) {
-	if token == "" {
-		return nil, nil
-	}
-	rows, err := r.rows(ctx, Members, expr.And(expr.Eq("token_hash", hashToken(token)), expr.Eq("active", true)))
-	if err != nil || len(rows) == 0 {
-		return nil, err
-	}
-	return rows[0], nil
-}
-
-// Members lists every member by name.
-func (r *Review) Members(ctx context.Context) ([]store.Row, error) {
-	rows, err := r.rows(ctx, Members, nil)
-	if err != nil {
-		return nil, err
-	}
-	sort.SliceStable(rows, func(i, j int) bool { return store.Str(rows[i], "name") < store.Str(rows[j], "name") })
-	return rows, nil
-}
-
-// names lists the active members' names, sorted.
-func (r *Review) names(ctx context.Context) ([]string, error) {
-	rows, err := r.Members(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, m := range rows {
-		if store.Bool(m, "active") {
-			out = append(out, store.Str(m, "name"))
-		}
-	}
-	return out, nil
-}
-
-// AddMember adds a person to the team and returns the row with the token, the one time it is shown. Whoever
-// sets the team up administers it.
-func (r *Review) AddMember(ctx context.Context, name, role, email, actor string) (store.Row, error) {
-	name = strings.TrimSpace(name)
-	if role == "" {
-		role = "curator"
-	}
-	if name == "" || Rank(role) < 0 {
-		return nil, invalid("a name and one of these roles are required: %s", strings.Join(Roles, ", "))
-	}
-	token := newToken()
-	ctx = r.acting(ctx, actor, "add member")
-	var id string
-	err := r.st.Exclusive(ctx, membersLock, func(ctx context.Context) error {
-		all, err := r.rows(ctx, Members, nil)
-		if err != nil {
-			return err
-		}
-		for _, m := range all {
-			if textutil.SameName(store.Str(m, "name"), name) {
-				return invalid("“%s” is already on the team", name)
-			}
-		}
-		if len(all) == 0 {
-			role = "admin"
-		}
-		id, err = r.st.Insert(ctx, Members, store.Row{"name": name, "email": strings.TrimSpace(email), "role": role,
-			"token_hash": hashToken(token), "active": true})
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	if err := r.event(ctx, "member", actor, "added "+name+" to the team as "+role, "#/team", id); err != nil {
-		return nil, err
-	}
-	return store.Row{"id": id, "name": name, "role": role, "token": token, "email": strings.TrimSpace(email),
-		"active": true}, nil
-}
-
-// MemberPatch is what a change to a member sets, nil fields stay.
-type MemberPatch struct {
-	Role   *string
-	Active *bool
-	Email  *string
-}
-
-// PatchMember changes a member's role, activity or e-mail. The team keeps at least one admin.
-func (r *Review) PatchMember(ctx context.Context, id string, p MemberPatch, actor string) (store.Row, error) {
-	ctx = r.acting(ctx, actor, "patch member")
-	var m, vals store.Row
-	err := r.st.Exclusive(ctx, membersLock, func(ctx context.Context) error {
-		var err error
-		if m, err = r.st.Get(ctx, Members, id); err != nil {
-			return err
-		}
-		if m == nil {
-			return notFound(id)
-		}
-		if vals, err = r.memberVals(ctx, m, p); err != nil {
-			return err
-		}
-		_, err = r.update(ctx, Members, expr.Eq("id", id), vals)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	if p.Role != nil && *p.Role != store.Str(m, "role") {
-		if err := r.event(ctx, "member", actor, "made "+store.Str(m, "name")+" a "+*p.Role, "#/team", id); err != nil {
-			return nil, err
-		}
-		if err := r.notify(ctx, store.Str(m, "name"), "role", actor+" changed your role to "+*p.Role, "#/team",
-			actor); err != nil {
-			return nil, err
-		}
-	}
-	vals["id"] = id
-	return vals, nil
-}
-
-// memberVals are the columns a patch changes, it refuses an unknown role and the loss of the last admin.
-func (r *Review) memberVals(ctx context.Context, m store.Row, p MemberPatch) (store.Row, error) {
-	vals := store.Row{}
-	role := store.Str(m, "role")
-	if p.Role != nil {
-		if Rank(*p.Role) < 0 {
-			return nil, invalid("unknown role '%s'", *p.Role)
-		}
-		vals["role"], role = *p.Role, *p.Role
-	}
-	if p.Active != nil {
-		vals["active"] = *p.Active
-	}
-	if p.Email != nil {
-		vals["email"] = *p.Email
-	}
-	losing := (role != "admin" || (p.Active != nil && !*p.Active)) && store.Str(m, "role") == "admin" &&
-		store.Bool(m, "active")
-	if !losing {
-		return vals, nil
-	}
-	n, err := r.st.Count(ctx, Members, expr.And(expr.Eq("role", "admin"), expr.Eq("active", true)))
-	if err != nil {
-		return nil, err
-	}
-	if n <= 1 {
-		return nil, invalid("the team needs at least one admin")
-	}
-	return vals, nil
-}
-
-// RotateToken gives a member a new access token and returns it.
-func (r *Review) RotateToken(ctx context.Context, id string) (string, error) {
-	m, err := r.st.Get(ctx, Members, id)
-	if err != nil {
-		return "", err
-	}
-	if m == nil {
-		return "", notFound(id)
-	}
-	token := newToken()
-	_, err = r.update(ctx, Members, expr.Eq("id", id), store.Row{"token_hash": hashToken(token)})
-	return token, err
-}
 
 // event appends to the activity feed.
 func (r *Review) event(ctx context.Context, kind, actor, text, link, target string) error {
@@ -278,7 +43,7 @@ func (r *Review) notify(ctx context.Context, member, kind, text, link, actor str
 	if err != nil || m == nil {
 		return err
 	}
-	_, err = r.st.Insert(ctx, Notifications, store.Row{"member": store.Str(m, "name"), "kind": kind, "text": text,
+	_, err = r.st.Insert(ctx, Notifications, store.Row{"member": m.Name, "kind": kind, "text": text,
 		"link": link, "actor": actor, "read": false})
 	return err
 }
@@ -603,13 +368,13 @@ func (r *Review) rootOf(ctx context.Context, thread, target string) (store.Row, 
 
 // mentions are the team members a text mentions, in the order first mentioned.
 func (r *Review) mentions(ctx context.Context, text string) ([]string, error) {
-	names, err := r.names(ctx)
+	team, err := r.Members(ctx)
 	if err != nil {
 		return nil, err
 	}
 	known := map[string]string{}
-	for _, n := range names {
-		known[textutil.NameKey(n)] = n
+	for _, m := range team {
+		known[textutil.NameKey(m.Name)] = m.Name
 	}
 	var out []string
 	for _, m := range mention.FindAllStringSubmatch(text, -1) {

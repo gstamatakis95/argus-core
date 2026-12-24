@@ -25,6 +25,7 @@ const (
 	RoleEditor   = "editor"
 	RoleReviewer = "reviewer"
 	RoleViewer   = "viewer"
+	RoleMember   = "member"
 )
 
 // viewer, reviewer, editor and admin each add to the role below.
@@ -49,6 +50,8 @@ var builtins = []Role{
 		Description: "Review the agents' output and read everything"},
 	{ID: RoleViewer, Name: "Viewer", Builtin: true, Rank: 1, Actions: viewer,
 		Description: "Read, ask and export"},
+	{ID: RoleMember, Name: "Member", Builtin: true, Rank: 0, Actions: []string{access.WorkspaceRead},
+		Description: "Only what a role on a namespace or a team gives"},
 }
 
 // Builtins are the roles every workspace has, highest first. An owner has every action there is.

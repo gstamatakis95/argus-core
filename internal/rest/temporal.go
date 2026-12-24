@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"sort"
 
+	"github.com/gstamatakis95/argus-core/ports/access"
+
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -23,20 +25,20 @@ import (
 
 // temporalRoutes registers /temporal/* (the timeline is in timeline.go).
 func (g *API) temporalRoutes() {
-	g.handle("GET /temporal/axes", g.axes)
-	g.handle("GET /temporal/snapshot/{kind}", g.snapshotRoute)
-	g.handle("GET /temporal/history/{kind}/{id}", g.historyOf)
-	g.handle("GET /temporal/range", g.rangeRoute)
-	g.handle("GET /temporal/learned", g.learnedRoute)
-	g.handle("GET /temporal/diff", g.diffRoute)
-	g.handle("GET /temporal/plane/{eid}/{pid}", g.planeRoute)
-	g.handle("GET /temporal/check", g.checkRoute)
-	g.handle("POST /temporal/facts/{id}/validity", g.factValidity)
-	g.handle("POST /temporal/entities/{id}/validity", g.entityValidity)
-	g.handle("GET /temporal/duplicates", g.duplicatesRoute)
-	g.handle("POST /temporal/duplicates/merge", g.mergeDuplicatesRoute)
-	g.handle("GET /temporal/query", g.snapshotQuery)
-	g.handle("GET /temporal/export", g.exportHistory)
+	g.handle("GET /temporal/axes", access.OntologyRead, g.axes)
+	g.handle("GET /temporal/snapshot/{kind}", access.OntologyRead, g.snapshotRoute)
+	g.handle("GET /temporal/history/{kind}/{id}", access.OntologyRead, g.historyOf)
+	g.handle("GET /temporal/range", access.OntologyRead, g.rangeRoute)
+	g.handle("GET /temporal/learned", access.OntologyRead, g.learnedRoute)
+	g.handle("GET /temporal/diff", access.OntologyRead, g.diffRoute)
+	g.handle("GET /temporal/plane/{eid}/{pid}", access.OntologyRead, g.planeRoute)
+	g.handle("GET /temporal/check", access.OntologyRead, g.checkRoute)
+	g.handle("POST /temporal/facts/{id}/validity", access.ReviewDecide, g.factValidity)
+	g.handle("POST /temporal/entities/{id}/validity", access.ReviewDecide, g.entityValidity)
+	g.handle("GET /temporal/duplicates", access.OntologyRead, g.duplicatesRoute)
+	g.handle("POST /temporal/duplicates/merge", access.ReviewDecide, g.mergeDuplicatesRoute)
+	g.handle("GET /temporal/query", access.OntologyRead, g.snapshotQuery)
+	g.handle("GET /temporal/export", access.ExportRun, g.exportHistory)
 }
 
 // vlog is the version logs of the domains, knowledge first.

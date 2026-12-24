@@ -1,4 +1,4 @@
-// The access actions of SearchService: searching and reading the index are workspace.read. A rebuild of the index
+// The access actions of SearchService: searching and reading the index are ontology.read. A rebuild of the index
 // changes nothing anyone can see but costs a scan, so it asks for ontology.edit.
 
 package search
@@ -10,7 +10,7 @@ import (
 
 // init registers the actions of the service's procedures.
 func init() {
-	r := access.WorkspaceRead
+	r := access.OntologyRead
 	access.Register(map[string]string{
 		searchv1connect.SearchServiceSearchProcedure:  r,
 		searchv1connect.SearchServiceSimilarProcedure: r,

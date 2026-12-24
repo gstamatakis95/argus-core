@@ -1,5 +1,5 @@
 // The rest of the team routes (team.py): the work queue, the conflicts screen, quality, saved views, the
-// glossary, discussions in one place, the full inbox and managing people.
+// glossary, discussions in one place, and the full inbox.
 
 package rest
 
@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/ports/access"
+
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
@@ -23,26 +25,23 @@ import (
 
 // teamWorkRoutes registers the team routes beyond the basics.
 func (g *API) teamWorkRoutes() {
-	g.handle("POST /ui/team/members", g.addMember)
-	g.handle("PATCH /ui/team/members/{id}", g.patchMember)
-	g.handle("POST /ui/team/members/{id}/token", g.rotateToken)
-	g.handle("GET /ui/team/discussions", g.discussionsRoute)
-	g.handle("GET /ui/team/activity", g.activity)
-	g.handle("GET /ui/team/queue", g.teamQueue)
-	g.handle("GET /ui/team/conflicts", g.conflicts)
-	g.handle("GET /ui/team/compare", g.compare)
-	g.handle("GET /ui/team/quality", g.quality)
-	g.handle("GET /ui/team/views", g.views)
-	g.handle("POST /ui/team/views", g.saveView)
-	g.handle("DELETE /ui/team/views/{id}", g.deleteView)
-	g.handle("GET /ui/team/proposals", g.proposals)
-	g.handle("POST /ui/team/proposals/draft", g.draft)
-	g.handle("POST /ui/team/proposals", g.propose)
-	g.handle("GET /ui/team/proposals/{id}", g.proposal)
-	g.handle("POST /ui/team/proposals/{id}/vote", g.vote)
-	g.handle("POST /ui/team/proposals/{id}/{action}", g.decideProposal)
-	g.handle("GET /ui/team/glossary", g.glossary)
-	g.handle("GET /ui/team/export/{what}", g.exportList)
+	g.handle("GET /ui/team/discussions", access.OntologyRead, g.discussionsRoute)
+	g.handle("GET /ui/team/activity", access.OntologyRead, g.activity)
+	g.handle("GET /ui/team/queue", access.OntologyRead, g.teamQueue)
+	g.handle("GET /ui/team/conflicts", access.OntologyRead, g.conflicts)
+	g.handle("GET /ui/team/compare", access.OntologyRead, g.compare)
+	g.handle("GET /ui/team/quality", access.OntologyRead, g.quality)
+	g.handle("GET /ui/team/views", access.OntologyRead, g.views)
+	g.handle("POST /ui/team/views", access.OntologyRead, g.saveView)
+	g.handle("DELETE /ui/team/views/{id}", access.OntologyRead, g.deleteView)
+	g.handle("GET /ui/team/proposals", access.OntologyRead, g.proposals)
+	g.handle("POST /ui/team/proposals/draft", access.OntologyRead, g.draft)
+	g.handle("POST /ui/team/proposals", access.OntologyRead, g.propose)
+	g.handle("GET /ui/team/proposals/{id}", access.OntologyRead, g.proposal)
+	g.handle("POST /ui/team/proposals/{id}/vote", access.OntologyRead, g.vote)
+	g.handle("POST /ui/team/proposals/{id}/{action}", access.OntologyEdit, g.decideProposal)
+	g.handle("GET /ui/team/glossary", access.OntologyRead, g.glossary)
+	g.handle("GET /ui/team/export/{what}", access.ExportRun, g.exportList)
 }
 
 // describer names targets for one request, documents included.
@@ -71,74 +70,6 @@ func (d *describer) of(kind, id string) (string, string, error) {
 		return doc.Name(), "#/sources/" + id, err
 	}
 	return id, "#/sources/" + id, err
-}
-
-// addMember answers POST /ui/team/members.
-func (g *API) addMember(c *call) (any, error) {
-	body := struct {
-		Name  string `json:"name"`
-		Role  string `json:"role"`
-		Email string `json:"email"`
-	}{Role: "curator"}
-	if err := c.decode(&body); err != nil {
-		return nil, err
-	}
-	r, err := g.d.ReviewIn(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	m, err := r.AddMember(c.ctx, body.Name, body.Role, body.Email, c.actor())
-	if err != nil {
-		return nil, err
-	}
-	return &Raw{Status: http.StatusCreated, JSON: map[string]any{"id": m["id"], "name": m["name"], "role": m["role"],
-		"token": m["token"]}}, nil
-}
-
-// patchMember answers PATCH /ui/team/members/{id}.
-func (g *API) patchMember(c *call) (any, error) {
-	var body review.MemberPatch
-	if err := c.decode(&body); err != nil {
-		return nil, err
-	}
-	r, err := g.d.ReviewIn(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := r.PatchMember(c.ctx, c.path("id"), body, c.actor()); err != nil {
-		return nil, err
-	}
-	out := map[string]any{"id": c.path("id")}
-	if body.Role != nil {
-		out["role"] = *body.Role
-	}
-	if body.Active != nil {
-		out["active"] = *body.Active
-	}
-	if body.Email != nil {
-		out["email"] = *body.Email
-	}
-	return out, nil
-}
-
-// rotateToken answers POST /ui/team/members/{id}/token.
-func (g *API) rotateToken(c *call) (any, error) {
-	r, err := g.d.ReviewIn(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	m, err := r.Store().Get(c.ctx, review.Members, c.path("id"))
-	if err != nil {
-		return nil, err
-	}
-	if m == nil {
-		return nil, status(http.StatusNotFound, "not found: '%s'", c.path("id"))
-	}
-	tok, err := r.RotateToken(c.ctx, c.path("id"))
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"id": c.path("id"), "name": m["name"], "token": tok}, nil
 }
 
 // discussion is one thread as the discussions screen lists it.
@@ -369,7 +300,7 @@ func (w *wb) elementReview(id, origin string) string {
 
 // inboxProposals are the open proposals a steward may decide, or the actor wrote.
 func (g *API) inboxProposals(c *call, r *review.Review, actor string) ([]map[string]any, error) {
-	me, err := meOf(c, r, actor)
+	me, err := g.meOf(c, r)
 	if err != nil {
 		return nil, err
 	}
@@ -505,7 +436,7 @@ func (g *API) deleteView(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	me, err := meOf(c, r, c.actor())
+	me, err := g.meOf(c, r)
 	if err != nil {
 		return nil, err
 	}

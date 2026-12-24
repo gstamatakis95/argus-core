@@ -3,10 +3,11 @@
 package rest
 
 import (
-	"cmp"
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/gstamatakis95/argus-core/ports/access"
 
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
@@ -16,10 +17,10 @@ import (
 
 // uploadRoutes registers the upload and alert badge routes.
 func (g *API) uploadRoutes() {
-	g.handle("POST "+uploadsPath, g.upload)
-	g.handle("GET "+uploadsPath, g.uploads)
-	g.handle("GET /ui/uploads/{id}", g.oneUpload)
-	g.handle("GET /ui/team/alerts/count", g.alertCount)
+	g.handle("POST "+uploadsPath, access.SourcesUpload, g.upload)
+	g.handle("GET "+uploadsPath, access.OntologyRead, g.uploads)
+	g.handle("GET /ui/uploads/{id}", access.OntologyRead, g.oneUpload)
+	g.handle("GET /ui/team/alerts/count", access.OntologyRead, g.alertCount)
 }
 
 // upload answers POST /ui/uploads: the body is the file. Reading goes on in the background.
@@ -33,7 +34,7 @@ func (g *API) upload(c *call) (any, error) {
 		return nil, status(400, "modified must be a day of the calendar, written as YYYY-MM-DD")
 	}
 	v, err := in.Accept(c.ctx, ingest.Drop{Name: c.q("name", ""), Data: c.body,
-		By: cmp.Or(c.member(), actorOf(c.r)), Modified: mod})
+		By: c.named(), Modified: mod})
 	switch {
 	case errors.Is(err, ingest.ErrTooLarge):
 		return nil, status(413, "%s", err.Error())

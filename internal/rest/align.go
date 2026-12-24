@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/ports/access"
+
 	"github.com/gstamatakis95/argus-core/internal/align"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -14,14 +16,14 @@ import (
 
 // alignRoutes registers /ui/align*.
 func (g *API) alignRoutes() {
-	g.handle("GET /ui/align", g.alignView)
-	g.handle("POST /ui/align/refresh", g.alignRefresh)
-	g.handle("POST /ui/align/decide", g.alignDecide)
-	g.handle("POST /ui/align/bulk", g.alignBulk)
-	g.handle("GET /ui/align/terms", g.alignTerms)
-	g.handle("GET /ui/align/term", g.alignTerm)
-	g.handle("GET /ui/align/vocabularies", g.alignVocabularies)
-	g.handle("GET /ui/align/export", g.alignExport)
+	g.handle("GET /ui/align", access.OntologyRead, g.alignView)
+	g.handle("POST /ui/align/refresh", access.OntologyEdit, g.alignRefresh)
+	g.handle("POST /ui/align/decide", access.OntologyEdit, g.alignDecide)
+	g.handle("POST /ui/align/bulk", access.OntologyEdit, g.alignBulk)
+	g.handle("GET /ui/align/terms", access.OntologyRead, g.alignTerms)
+	g.handle("GET /ui/align/term", access.OntologyRead, g.alignTerm)
+	g.handle("GET /ui/align/vocabularies", access.OntologyRead, g.alignVocabularies)
+	g.handle("GET /ui/align/export", access.ExportRun, g.alignExport)
 }
 
 // aligner is the aligner of the request's scope.

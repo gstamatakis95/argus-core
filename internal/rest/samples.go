@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/ports/access"
+
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/namespaces"
 	"github.com/gstamatakis95/argus-core/internal/samples"
@@ -14,9 +16,9 @@ import (
 
 // sampleRoutes registers the routes of the samples.
 func (g *API) sampleRoutes() {
-	g.handle("GET /ui/samples", g.samples)
-	g.handle("POST /ui/samples", g.loadSample)
-	g.handle("DELETE /ui/samples", g.removeSample)
+	g.handle("GET /ui/samples", access.WorkspaceRead, g.samples)
+	g.handle("POST /ui/samples", access.OntologyEdit, g.loadSample)
+	g.handle("DELETE /ui/samples", access.OntologyEdit, g.removeSample)
 }
 
 // sampleOut is one sample a person can load, with the namespace it is in once it was.

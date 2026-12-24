@@ -1,7 +1,7 @@
-// The team gate in front of every route (team.TeamGate): it works out who is acting, refuses a write the person's
-// role does not allow, refuses a write over something another person changed since the caller last loaded it
-// (unless forced), and afterwards tells the owner and the assignee of what changed. The body is only looked at, in the
-// types the routes read it into, and never rewritten. call.decode puts the member's name on the write.
+// What happens around every route: who asks and whether they may (internal/access/guard), a refusal of a write over
+// something another person changed since the caller last loaded it (unless forced), and afterwards a word to the owner
+// and the assignee of what changed. The body is only looked at, in the types the routes read it into, and never
+// rewritten. call.decode puts the member's name on the write.
 
 package rest
 
@@ -11,72 +11,130 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
-
-// gateOpen are the paths the gate lets through untouched.
-var gateOpen = []string{"/app/", "/docs", "/openapi.json", "/redoc", "/health", "/classic"}
 
 // idSeg matches a path segment that is an id.
 var idSeg = regexp.MustCompile(`^[a-z]{3}_[0-9a-f]{16}$`)
 
-// decideRe matches the proposal decisions only a steward may take.
-var decideRe = regexp.MustCompile(`^proposals/.+/(apply|decline)$`)
+// ownPaths start the paths of what belongs to one person: their alerts, watches and preferences, and the bell with the
+// notifications that alerts send. Whoever signed in reaches their own and nobody else's. The contract's calls have the
+// same rule (internal/alerts/caller.go).
+var ownPaths = []string{"/ui/team/alerts", "/ui/team/inbox", "/ui/team/notifications", "/ui/team/pulse"}
 
-// tagsRole is the least role that may set the tags of a body: a tag on a class or a property changes the ontology.
-func tagsRole(path string, raw []byte) string {
-	items := make([]tagIn, 1)
-	if path == tagsPath {
-		_ = json.Unmarshal(raw, &items[0])
-	} else {
-		var in tagsIn
-		_ = json.Unmarshal(raw, &in)
-		items = in.Items
+// enter lets a request in: who makes it, whether they have the right the route names in the namespace they chose, the
+// point in time and the settings it names. The namespace is noted as served once somebody was let into it.
+func (g *API) enter(w http.ResponseWriter, r *http.Request, action string) (*call, error) {
+	ctx, who, err := g.Guard.Enter(r.Context(), namespaceOf(r), action)
+	if err != nil {
+		return nil, err
 	}
-	for _, it := range items {
-		if it.Kind == "class" || it.Kind == "property" {
-			return "steward"
+	if err := g.d.Search.Touch(ctx, scope.Of(ctx)); err != nil {
+		return nil, err
+	}
+	limitBody(ctx, w, r)
+	c := &call{who: who, w: w}
+	if who.Signed && hasAnyPrefix(r.URL.Path, ownPaths) {
+		if err := alerts.OwnOnly(who.Name, actorOf(r)); err != nil {
+			return nil, alertErr(err)
 		}
 	}
-	return "curator"
+	if ctx, err = viewOf(ctx, r); err != nil {
+		return nil, asked(err)
+	}
+	if ctx, err = overridesOf(ctx, r); err != nil {
+		return nil, asked(err)
+	}
+	c.r = r.WithContext(ctx)
+	c.ctx = ctx
+	c.body, err = bodyOf(c.r)
+	return c, err
 }
 
-// requiredRole is the least role that may make a write.
-func requiredRole(path string, raw []byte) string {
-	if rest, ok := strings.CutPrefix(path, "/ui/team/"); ok {
-		switch {
-		case strings.HasPrefix(rest, "members"):
-			return "admin"
-		case strings.HasPrefix(rest, "owners") || decideRe.MatchString(rest):
-			return "steward"
-		case strings.HasPrefix(rest, "assign"):
-			return "curator"
+// Guarded lets a request through to a handler that is no route of this API, once whoever makes it has the right in the
+// namespace they chose. The handler finds both in the context.
+func (g *API) Guarded(action string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, _, err := g.Guard.Enter(r.Context(), namespaceOf(r), action)
+		if err != nil {
+			writeError(w, r, err)
+			return
 		}
-		return "viewer"
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// asked gives an error in what a request asks for the status 400, unless it has one of its own.
+func asked(err error) error {
+	if _, ok := errors.AsType[*httpError](err); ok {
+		return err
 	}
-	if strings.HasPrefix(path, tagsPath) {
-		return tagsRole(path, raw)
+	return status(http.StatusBadRequest, "%s", err.Error())
+}
+
+// need refuses a request that turns out to need another right than its route names.
+func (c *call) need(action string) error {
+	s := scope.Of(c.ctx)
+	ok, why, err := access.May(c.ctx, action, access.Resource{Tenant: s.Tenant, Namespace: s.Namespace})
+	if err != nil {
+		return err
 	}
-	if strings.HasPrefix(path, "/ui/automations/connections") {
-		return "admin"
+	if !ok {
+		return status(http.StatusForbidden, "%s", why)
 	}
-	for _, p := range []string{"/ui/entities", "/ui/facts", "/review/items", "/review/suggestions", "/entities",
-		"/ui/uploads"} {
-		if strings.HasPrefix(path, p) {
-			return "curator"
-		}
+	return nil
+}
+
+// write is a change somebody makes: who, and the ids of the existing things it is about.
+type write struct {
+	actor   string
+	targets map[string]bool
+}
+
+// writeOf reads what a request changes, nil when it changes nothing that somebody looks after.
+func writeOf(c *call) *write {
+	path := c.r.URL.Path
+	if readOnly(c.r) || path == uploadsPath || hasAnyPrefix(path, []string{"/ui/team/", "/runs"}) {
+		return nil
 	}
-	return "steward"
+	return &write{actor: c.named(), targets: writeTargets(path, c.body)}
+}
+
+// readOnly tells whether a request changes nothing by its method.
+func readOnly(r *http.Request) bool {
+	return r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions
+}
+
+// refuseStale refuses a write over something that another person changed since the caller last loaded it, unless the
+// caller insists. It tells whether it did.
+func (g *API) refuseStale(c *call, wr *write) (bool, error) {
+	seen := c.r.Header.Get("x-argus-seen")
+	if seen == "" || wr == nil || len(wr.targets) == 0 || wr.actor == "" || c.r.Header.Get("x-argus-force") == "1" {
+		return false, nil
+	}
+	rv, err := g.d.ReviewIn(c.ctx)
+	if err != nil {
+		return false, err
+	}
+	clash, err := g.stale(c.ctx, rv, wr.targets, seen, wr.actor)
+	if err != nil || clash == nil {
+		return false, err
+	}
+	writeJSON(c.w, http.StatusConflict, map[string]any{"detail": loose.String(clash["by"]) +
+		" changed this while you had it open.", "conflict": clash})
+	return true, nil
 }
 
 // writeIn is what the body of any write may name, under the keys the routes read.
@@ -135,70 +193,6 @@ func opTargets(ops []registry.Op, out map[string]bool) {
 	}
 }
 
-// gated is what the gate settled about a request. The member is empty for a caller who is not on the team, and
-// the role for one whose role does not count.
-type gated struct {
-	r       *http.Request
-	actor   string
-	member  string
-	role    string
-	targets map[string]bool
-}
-
-// refuse401 is the refusal without a personal token.
-const refuse401 = "A personal access token is required. Ask an admin of this workbench for one."
-
-// unchecked refuses a request because the store failed while the gate looked at it. The cause goes to the log.
-func unchecked(w http.ResponseWriter, err error) *gated {
-	slog.Error("gateway: the caller could not be checked", "err", err)
-	writeJSON(w, http.StatusInternalServerError, detail("the caller could not be checked"))
-	return nil
-}
-
-// gate runs the team gate. It writes the refusal and returns nil when the request may not go on.
-func (g *API) gate(w http.ResponseWriter, r *http.Request) *gated {
-	path := r.URL.Path
-	if path == "/" || hasAnyPrefix(path, gateOpen) {
-		return &gated{r: r}
-	}
-	rv, err := g.d.ReviewIn(r.Context())
-	if err != nil {
-		return unchecked(w, err)
-	}
-	member, enforce, err := g.whoIs(r, rv)
-	if errors.Is(err, errNoPerson) {
-		writeJSON(w, http.StatusUnauthorized, detail(refuse401))
-		return nil
-	}
-	if err == nil && hasAnyPrefix(path, ownPaths) {
-		member, err = g.ownCaller(r, rv, member)
-	}
-	if he := new(httpError); errors.As(err, &he) {
-		refuse(w, err)
-		return nil
-	}
-	if err != nil {
-		return unchecked(w, err)
-	}
-	actor := actorOf(r)
-	if member != nil {
-		actor = store.Str(member, "name")
-	}
-	r.Header.Set(actorHeader, url.PathEscape(actor))
-	role := ""
-	if enforce {
-		role = store.Str(member, "role")
-	}
-	if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
-		return &gated{r: r, member: store.Str(member, "name"), role: role}
-	}
-	gt := g.gateWrite(w, r, rv, member, enforce, actor)
-	if gt != nil {
-		gt.role = role
-	}
-	return gt
-}
-
 // hasAnyPrefix tells whether s starts with one of the prefixes.
 func hasAnyPrefix(s string, prefixes []string) bool {
 	for _, p := range prefixes {
@@ -207,101 +201,6 @@ func hasAnyPrefix(s string, prefixes []string) bool {
 		}
 	}
 	return false
-}
-
-// whoIs finds the member acting, by personal token in members mode and by declared name otherwise, and tells whether
-// the role counts. For a person the host signed in it does not: the host says what they may do, and somebody could give
-// its owner a lesser role. A machine and a visitor only declare a name, and for them it counts. It returns errNoPerson
-// when members mode needs a token the request lacks.
-func (g *API) whoIs(r *http.Request, rv *review.Review) (store.Row, bool, error) {
-	ctx := r.Context()
-	if accessMode() != "members" {
-		m, err := rv.Member(ctx, actorOf(r))
-		if err != nil || m == nil || g.Auth == nil {
-			return m, m != nil, err
-		}
-		p, err := g.principal(r)
-		return m, !p.IsPerson() || p.Subject == "", err
-	}
-	bearer, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	m, err := rv.MemberByToken(ctx, bearer)
-	if err != nil {
-		return nil, false, err
-	}
-	service := g.Token != "" && bearer == g.Token
-	if m == nil && !service {
-		ms, err := rv.Members(ctx)
-		if err != nil {
-			return nil, false, err
-		}
-		if len(ms) > 0 || g.Token != "" {
-			return nil, false, errNoPerson
-		}
-	}
-	if m != nil && g.Token != "" {
-		r.Header.Set("Authorization", "Bearer "+g.Token)
-	}
-	return m, m != nil, nil
-}
-
-// gateWrite checks the role and the stale edits of a write. The body of an upload is a file, so it is not looked at.
-func (g *API) gateWrite(w http.ResponseWriter, r *http.Request, rv *review.Review, member store.Row,
-	enforce bool, actor string) *gated {
-	path := r.URL.Path
-	var raw []byte
-	if path != uploadsPath {
-		var err error
-		if raw, err = bodyOf(r); err != nil {
-			refuse(w, err)
-			return nil
-		}
-	}
-	if enforce {
-		missing, err := lacks(r.Context(), rv, path, raw, store.Str(member, "role"))
-		if err != nil {
-			return unchecked(w, err)
-		}
-		if missing != "" {
-			writeJSON(w, http.StatusForbidden, detail(missing))
-			return nil
-		}
-	}
-	targets := map[string]bool{}
-	if !strings.HasPrefix(path, "/ui/team/") && !strings.HasPrefix(path, "/runs") {
-		targets = writeTargets(path, raw)
-	}
-	if seen := r.Header.Get("x-argus-seen"); seen != "" && len(targets) > 0 && actor != "" &&
-		r.Header.Get("x-argus-force") != "1" {
-		clash, err := g.stale(r.Context(), rv, targets, seen, actor)
-		if err != nil {
-			return unchecked(w, err)
-		}
-		if clash != nil {
-			writeJSON(w, http.StatusConflict, map[string]any{"detail": loose.String(clash["by"]) +
-				" changed this while you had it open.", "conflict": clash})
-			return nil
-		}
-	}
-	return &gated{r: r, actor: actor, member: store.Str(member, "name"), targets: targets}
-}
-
-// lacks says why a role does not allow a write, empty when it does. The first member of a team needs no role.
-func lacks(ctx context.Context, rv *review.Review, path string, raw []byte, role string) (string, error) {
-	need := requiredRole(path, raw)
-	if review.Rank(role) >= review.Rank(need) {
-		return "", nil
-	}
-	if path == "/ui/team/members" {
-		if ms, err := rv.Members(ctx); err != nil || len(ms) == 0 {
-			return "", err
-		}
-	}
-	hint := ""
-	if need == "steward" {
-		hint = "propose the change instead, or "
-	}
-	return "This needs the " + need + " role. You are a " + role + ": " + hint +
-		"ask an admin to change your role.", nil
 }
 
 // statusWriter remembers the status of the answer.
@@ -314,6 +213,11 @@ type statusWriter struct {
 func (s *statusWriter) WriteHeader(code int) {
 	s.code = code
 	s.ResponseWriter.WriteHeader(code)
+}
+
+// Unwrap lets a route that streams its answer flush it.
+func (s *statusWriter) Unwrap() http.ResponseWriter {
+	return s.ResponseWriter
 }
 
 // afterWrite tells the owner and the assignee when someone else changes what they look after.

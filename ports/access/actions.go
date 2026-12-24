@@ -2,6 +2,9 @@
 
 package access
 
+// Anyone is the action of a call that decides by itself who may do what, or that tells nobody anything of a workspace.
+const Anyone = "anyone"
+
 // Actions a call can take.
 const (
 	WorkspaceRead   = "workspace.read"

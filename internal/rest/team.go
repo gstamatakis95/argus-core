@@ -6,13 +6,15 @@ package rest
 import (
 	"cmp"
 	"slices"
-	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
+	"github.com/gstamatakis95/argus-core/ports/access"
+
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
@@ -20,30 +22,19 @@ import (
 
 // teamRoutes registers the team routes.
 func (g *API) teamRoutes() {
-	g.handle("GET /ui/team/me", g.me)
-	g.handle("POST /ui/team/pulse", g.pulse)
-	g.handle("GET /ui/team/members", g.members)
-	g.handle("GET /ui/team/marks", g.marks)
-	g.handle("GET /ui/team/comments", g.threads)
-	g.handle("POST /ui/team/comments", g.comment)
-	g.handle("POST /ui/team/comments/{id}/resolve", g.resolve)
-	g.handle("POST /ui/team/assign", g.assign)
-	g.handle("POST /ui/team/assign/{id}/done", g.finish)
-	g.handle("POST /ui/team/owners", g.owner)
-	g.handle("GET /ui/team/inbox", g.inbox)
-	g.handle("POST /ui/team/notifications/read", g.read)
+	g.handle("GET /ui/team/me", access.WorkspaceRead, g.me)
+	g.handle("POST /ui/team/pulse", access.OntologyRead, g.pulse)
+	g.handle("GET /ui/team/members", access.OntologyRead, g.members)
+	g.handle("GET /ui/team/marks", access.OntologyRead, g.marks)
+	g.handle("GET /ui/team/comments", access.OntologyRead, g.threads)
+	g.handle("POST /ui/team/comments", access.OntologyRead, g.comment)
+	g.handle("POST /ui/team/comments/{id}/resolve", access.OntologyRead, g.resolve)
+	g.handle("POST /ui/team/assign", access.ReviewDecide, g.assign)
+	g.handle("POST /ui/team/assign/{id}/done", access.ReviewDecide, g.finish)
+	g.handle("POST /ui/team/owners", access.OntologyEdit, g.owner)
+	g.handle("GET /ui/team/inbox", access.OntologyRead, g.inbox)
+	g.handle("POST /ui/team/notifications/read", access.OntologyRead, g.read)
 }
-
-// accessMode is open (people say who they are) or members (a personal token is required).
-func accessMode() string {
-	if strings.ToLower(config.Get("ACCESS", "open")) == "members" {
-		return "members"
-	}
-	return "open"
-}
-
-// OpenMode tells whether people say who they are and nobody signs in.
-func OpenMode() bool { return accessMode() == "open" }
 
 // me answers GET /ui/team/me.
 func (g *API) me(c *call) (any, error) {
@@ -51,62 +42,51 @@ func (g *API) me(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return meOf(c, r, c.actor())
+	return g.meOf(c, r)
 }
 
-// meOf is who the actor is, their role and what it allows, and the active members.
-func meOf(c *call, r *review.Review, actor string) (*whoami, error) {
-	m, err := r.Member(c.ctx, actor)
+// meOf is who the caller is, their role and what it allows, and the team.
+func (g *API) meOf(c *call, r *review.Review) (*whoami, error) {
+	team, err := r.Members(c.ctx)
 	if err != nil {
 		return nil, err
 	}
-	all, err := r.Members(c.ctx)
+	may, err := g.Guard.Access.Rights(c.ctx, c.who, scope.Of(c.ctx).Namespace)
 	if err != nil {
 		return nil, err
 	}
-	mode := accessMode()
-	role, name := "steward", actor
-	switch {
-	case m != nil:
-		role, name = store.Str(m, "role"), store.Str(m, "name")
-	case len(all) == 0:
-		role = "admin"
-	case mode == "members":
-		role = "viewer"
+	out := &whoami{Name: c.actor(), Mode: "open", Setup: len(team) == 0, Members: []memberName{}, Rights: list(may),
+		Can: rights{Curate: slices.Contains(may, access.ReviewDecide),
+			Steward: slices.Contains(may, access.OntologyEdit), Admin: slices.Contains(may, access.MembersManage)}}
+	if c.who.Signed {
+		out.Mode = "members"
 	}
-	rank := review.Rank(role)
-	out := &whoami{Name: name, Member: m != nil, Role: role, Mode: mode, Setup: len(all) == 0, Members: []memberName{},
-		Can: rights{Curate: rank >= 1, Steward: rank >= 2, Admin: rank >= 3}}
-	for _, x := range review.Roles {
-		out.Roles = append(out.Roles, roleHelp{ID: x, Help: review.RoleHelp[x]})
+	if c.who.All {
+		out.Role = "Owner"
 	}
-	for _, x := range all {
-		if store.Bool(x, "active") {
-			out.Members = append(out.Members, memberName{Name: store.Str(x, "name"), Role: store.Str(x, "role")})
+	for _, m := range team {
+		out.Members = append(out.Members, memberName{Name: m.Name, Role: m.Role, Kind: m.Kind})
+		if textutil.SameName(m.Name, out.Name) {
+			out.Name, out.Member, out.Role = m.Name, true, m.Role
 		}
 	}
 	return out, nil
 }
 
-// whoami is the caller as the team sees them.
+// whoami is the caller as the team sees them. Mode is members when they proved who they are, and open when they only
+// say so.
 type whoami struct {
 	Name    string       `json:"name"`
 	Member  bool         `json:"member"`
 	Role    string       `json:"role"`
 	Mode    string       `json:"mode"`
 	Setup   bool         `json:"setup"`
-	Roles   []roleHelp   `json:"roles"`
 	Can     rights       `json:"can"`
+	Rights  []string     `json:"rights"`
 	Members []memberName `json:"members"`
 }
 
-// roleHelp is a role and what it may do.
-type roleHelp struct {
-	ID   string `json:"id"`
-	Help string `json:"help"`
-}
-
-// rights is what a role allows.
+// rights sums up what somebody may do, for the screens.
 type rights struct {
 	Curate  bool `json:"curate"`
 	Steward bool `json:"steward"`
@@ -117,6 +97,7 @@ type rights struct {
 type memberName struct {
 	Name string `json:"name"`
 	Role string `json:"role"`
+	Kind string `json:"kind"`
 }
 
 // pulse answers POST /ui/team/pulse: the actor is here, who else is, and how much is unread.
@@ -137,9 +118,7 @@ func (g *API) pulse(c *call) (any, error) {
 		return nil, err
 	}
 	if m != nil && store.ViewOf(c.ctx) == nil {
-		route := []rune(body.Route)
-		if _, err := r.Store().Update(c.ctx, review.Members, expr.Eq("id", m["id"]), "", store.Row{
-			"last_seen": store.Now(), "last_route": string(route[:min(len(route), 200)])}); err != nil {
+		if err := r.Seen(c.ctx, m.Name, body.Route); err != nil {
 			return nil, err
 		}
 	}
@@ -161,18 +140,27 @@ func (g *API) pulse(c *call) (any, error) {
 
 // here lists the other members seen in the last forty seconds.
 func (g *API) here(c *call, r *review.Review, actor string) ([]map[string]any, error) {
-	recent := time.Now().UTC().Add(-40*time.Second).Format("2006-01-02T15:04:05.000") + "+00:00"
-	all, err := r.Members(c.ctx)
+	recent := ago(40 * time.Second)
+	team, err := r.Members(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	seen, err := r.Sightings(c.ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := []map[string]any{}
-	for _, x := range all {
-		if store.Str(x, "last_seen") > recent && store.Str(x, "name") != actor {
-			out = append(out, map[string]any{"name": x["name"], "route": store.Str(x, "last_route")})
+	for _, m := range team {
+		if at := seen[m.Name]; at.At > recent && m.Name != actor {
+			out = append(out, map[string]any{"name": m.Name, "route": at.Route})
 		}
 	}
 	return out, nil
+}
+
+// ago is an instant some time back, as the stores write instants.
+func ago(d time.Duration) string {
+	return time.Now().UTC().Add(-d).Format("2006-01-02T15:04:05.000") + "+00:00"
 }
 
 // stamp changes whenever the log, the feed, the discussions or the tags change.
@@ -236,16 +224,33 @@ func (g *API) members(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	fresh := time.Now().UTC().Add(-90*time.Second).Format("2006-01-02T15:04:05.000") + "+00:00"
-	out := []map[string]any{}
+	seen, err := r.Sightings(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	fresh := ago(90 * time.Second)
+	out := []teammate{}
 	for _, m := range all {
-		n := store.Str(m, "name")
-		out = append(out, map[string]any{"id": m["id"], "name": n, "email": m["email"], "role": m["role"],
-			"active": store.Bool(m, "active"), "last_seen": m["last_seen"],
-			"online": store.Str(m, "last_seen") > fresh, "changes_7d": done[n], "comments_7d": said[n],
-			"assigned": assigned[n], "owns": list(owned[n])})
+		at := seen[m.Name].At
+		out = append(out, teammate{ID: m.ID, Name: m.Name, Kind: m.Kind, Role: m.Role, LastSeen: at,
+			Online: at > fresh, Changes: done[m.Name], Comments: said[m.Name], Assigned: assigned[m.Name],
+			Owns: list(owned[m.Name])})
 	}
 	return out, nil
+}
+
+// teammate is a member in the list of the team, with what they look after and have been doing.
+type teammate struct {
+	ID       string     `json:"id"`
+	Name     string     `json:"name"`
+	Kind     string     `json:"kind"`
+	Role     string     `json:"role"`
+	LastSeen string     `json:"last_seen"`
+	Online   bool       `json:"online"`
+	Changes  int        `json:"changes_7d"`
+	Comments int        `json:"comments_7d"`
+	Assigned int        `json:"assigned"`
+	Owns     []labelled `json:"owns"`
 }
 
 // ownedBy lists the accepted classes and properties each member owns directly, by label.

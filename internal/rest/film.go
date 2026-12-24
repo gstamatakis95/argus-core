@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/ports/access"
+
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/docs"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
@@ -31,7 +33,7 @@ const (
 
 // filmRoutes registers GET /temporal/film.
 func (g *API) filmRoutes() {
-	g.handle("GET /temporal/film", g.filmRoute)
+	g.handle("GET /temporal/film", access.OntologyRead, g.filmRoute)
 }
 
 // filmRoute answers GET /temporal/film, always over the whole record whatever point the caller looks at.

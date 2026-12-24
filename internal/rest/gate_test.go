@@ -13,10 +13,16 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
+	"slices"
 	"strings"
 	"testing"
 
+	"connectrpc.com/connect"
+
+	accessv1 "github.com/gstamatakis95/argus-core/gen/go/argus/access/v1"
+	"github.com/gstamatakis95/argus-core/internal/access/guard"
+	"github.com/gstamatakis95/argus-core/internal/access/service"
+	"github.com/gstamatakis95/argus-core/internal/core"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -24,20 +30,51 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
-// team puts an admin, a steward, a curator and a viewer on the team.
-func (l client) team() {
+// secret is the token of whoever runs the program in these tests. Without any token they are taken for the same.
+const secret = "secret"
+
+// guarded serves an API as a server does, with a guard over its access domain.
+func guarded(d *core.Domains) (*API, http.Handler) {
+	d.Access.Operator = func(h http.Header) bool {
+		t := h.Get("Authorization")
+		return t == "" || t == "Bearer "+secret
+	}
+	who := &guard.Guard{Access: d.Access}
+	g := New(d, Options{Guard: who})
+	d.Views = g.Tools()
+	return g, who.Wrap(g)
+}
+
+// staff are the people of the tests, with the roles the demo has.
+var staff = []service.Invented{{Name: "Ada", Role: "admin"}, {Name: "Stu", Role: "steward"},
+	{Name: "Ann", Role: "curator"}, {Name: "Vera", Role: "viewer"}}
+
+// team puts an admin, a steward, a curator and a viewer on the team, besides anybody else.
+func (l client) team(more ...service.Invented) {
 	l.t.Helper()
-	rv, err := l.d.ReviewIn(context.Background())
+	err := l.d.Access.Invent(l.t.Context(), scope.DefaultTenant, scope.DefaultNamespace, append(more, staff...))
 	if err != nil {
 		l.t.Fatal(err)
 	}
-	for _, m := range [][2]string{{"Ada", "admin"}, {"Stu", "steward"}, {"Ann", "curator"}, {"Vera", "viewer"}} {
-		if _, err := rv.AddMember(context.Background(), m[0], m[1], "", ""); err != nil {
-			l.t.Fatal(err)
-		}
+}
+
+// token makes an access token of a member.
+func (l client) token(name string) string {
+	l.t.Helper()
+	team, err := l.d.Access.Team(l.t.Context(), scope.DefaultTenant, scope.DefaultNamespace)
+	i := slices.IndexFunc(team, func(m service.Teammate) bool { return m.Name == name })
+	if err != nil || i < 0 {
+		l.t.Fatalf("%s is not on the team: %v", name, err)
 	}
+	out, err := l.d.Access.CreateToken(l.t.Context(), connect.NewRequest(&accessv1.CreateTokenRequest{
+		Tenant: scope.DefaultTenant, UserId: team[i].ID, Name: "test"}))
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	return out.Msg.GetSecret()
 }
 
 // as sends a body as it is, in the name of a person, and returns the status and the decoded answer.
@@ -116,51 +153,59 @@ func TestTagRoleHoldsHoweverTheBodyIsSpelled(t *testing.T) {
 	l.want(code == 200, "a steward gets %d", code)
 }
 
-// refusesTricks checks that no body gets somebody without the role past the gate.
+// refusesTricks checks that no body gets somebody without the right past the gate.
 func (l client) refusesTricks(who, method, path string) {
 	l.t.Helper()
 	for _, body := range append([]string{"", "[]", "{"}, tricks...) {
-		code, out := l.as(who, strings.ToUpper(method), path, body)
+		code, out := l.as(who, method, path, body)
 		l.want(code == http.StatusForbidden, "%s, %s %s %s: %d %v", who, method, path, body, code, out)
 	}
 }
 
-// TestEveryWriteNeedsItsRole sends the tricks to every write route of the contract, as a viewer, and as a curator
-// where a curator may not write.
-func TestEveryWriteNeedsItsRole(t *testing.T) {
+// openWrites are the routes that change something, or could, and that whoever may read may call: they are about the
+// caller, a word to the others, or a question with a body.
+var openWrites = []string{"POST /ask", "POST /sparql", "POST /temporal/sparql", "POST /ui/ask", "/ui/team/"}
+
+// TestEveryRouteNeedsItsRight asks every route as each member. Whoever has not got the right it names is refused,
+// whatever the body says, and whoever has it is not.
+func TestEveryRouteNeedsItsRight(t *testing.T) {
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
 	l.team()
-	raw, err := os.ReadFile("../../contracts/ui-api.openapi.json")
+	team, err := d.Access.Team(t.Context(), scope.DefaultTenant, scope.DefaultNamespace)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var doc struct {
-		Paths map[string]map[string]json.RawMessage `json:"paths"`
-	}
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		t.Fatal(err)
-	}
-	n := 0
-	for path, methods := range doc.Paths {
-		open := strings.HasPrefix(path, "/ui/team/") && !strings.HasPrefix(path, "/ui/team/members") &&
-			!strings.HasPrefix(path, "/ui/team/owners") && !strings.HasPrefix(path, "/ui/team/assign")
-		at := strings.NewReplacer("{action}", "apply", "{", "", "}", "").Replace(path)
-		if open && at != "/ui/team/proposals/pid/apply" {
+	refused := 0
+	for pattern, need := range New(d, Options{}).served {
+		if need == access.Anyone {
 			continue
 		}
-		for method := range methods {
-			if method == "get" {
-				continue
-			}
-			n++
-			l.refusesTricks("Vera", method, at)
-			if code, _ := l.as("Ann", strings.ToUpper(method), at, ""); code == http.StatusForbidden {
-				l.refusesTricks("Ann", method, at)
+		_, known := access.ActionByID(need)
+		l.want(known, "%s needs %q, which is no right", pattern, need)
+		method, path, _ := strings.Cut(pattern, " ")
+		at := strings.NewReplacer("{", "", "}", "", "...", "", "$", "").Replace(path)
+		for _, m := range team {
+			if !slices.Contains(m.Actions, need) {
+				refused++
+				l.refusesTricks(m.Name, method, at)
 			}
 		}
 	}
-	l.want(n > 50, "only %d routes", n)
+	l.want(refused > 90, "only %d refusals", refused)
+}
+
+// TestAReaderChangesNothing looks for routes that change something and need no more than the right to read.
+func TestAReaderChangesNothing(t *testing.T) {
+	reads := []string{access.WorkspaceRead, access.OntologyRead, access.AskQuery, access.ExportRun}
+	for pattern, need := range New(&core.Domains{}, Options{}).served {
+		if strings.HasPrefix(pattern, "GET ") || !slices.Contains(reads, need) {
+			continue
+		}
+		if !slices.ContainsFunc(openWrites, func(at string) bool { return strings.Contains(pattern, at) }) {
+			t.Errorf("%s needs only %s", pattern, need)
+		}
+	}
 }
 
 // TestWritesAreTheMembersOwn makes writes that name somebody else, and looks for that name in every record.
@@ -227,30 +272,21 @@ func TestGateRefusesWhenTheStoreFails(t *testing.T) {
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
 	l.team()
-	g := New(d, Options{})
+	token := l.token("Ada")
+	_, h := guarded(d)
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
-	for _, access := range []string{"open", "members"} {
-		t.Setenv("ARGUS_ACCESS", access)
-		for _, method := range []string{"GET", "POST"} {
-			r := httptest.NewRequest(method, "/ontology/ops", strings.NewReader("{}")).WithContext(ctx)
-			r.Header.Set("x-argus-actor", "Vera")
-			r.Header.Set("Authorization", "Bearer x")
+	for _, sent := range []string{"", token} {
+		for method, path := range map[string]string{"GET": "/ontology", "POST": "/ontology/ops"} {
+			r := httptest.NewRequest(method, path, strings.NewReader("{}")).WithContext(ctx)
+			r.Header.Set("x-argus-actor", "Ada")
+			if sent != "" {
+				r.Header.Set("Authorization", "Bearer "+sent)
+			}
 			w := httptest.NewRecorder()
-			if gt := g.gate(w, r); gt != nil || w.Code != http.StatusInternalServerError {
-				t.Errorf("%s %s: let through %v, status %d", access, method, gt != nil, w.Code)
-			}
-			if _, err := g.mayCall(r, scope.Of(ctx), "ontology.write"); err == nil {
-				t.Errorf("%s %s: a call was let through", access, method)
-			}
+			h.ServeHTTP(w, r)
+			l.want(w.Code >= http.StatusInternalServerError, "%s with %q: %d", method, sent, w.Code)
 		}
-	}
-	rv, err := d.ReviewIn(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if says, err := lacks(ctx, rv, "/ui/team/members", nil, "viewer"); err == nil {
-		t.Errorf("a viewer may add members: %q", says)
 	}
 }
 
@@ -354,26 +390,12 @@ func TestARequestDoesNotRaiseTheLimit(t *testing.T) {
 func TestANameWithAPlus(t *testing.T) {
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
-	l.team()
-	rv, err := d.ReviewIn(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, m := range [][2]string{{"A+B 100%", "viewer"}, {"C+D", "curator"}} {
-		if _, err := rv.AddMember(context.Background(), m[0], m[1], "", ""); err != nil {
-			t.Fatal(err)
-		}
-	}
+	l.team(service.Invented{Name: "A+B 100%", Role: "viewer"}, service.Invented{Name: "C+D", Role: "curator"})
 	code, out := l.as("A+B 100%", "POST", "/ui/team/alerts/scan?today=2099-01-01", "")
 	l.want(code == 403, "a viewer moved the clock: %d %v", code, out)
 	for i, who := range []string{"C+D", "E+F %2B"} {
-		g := New(d, Options{})
-		r := httptest.NewRequest("GET", "/ui/overview", nil)
-		r.Header.Set(actorHeader, url.PathEscape(who))
-		gt := g.gate(httptest.NewRecorder(), r)
-		c := &call{ctx: context.WithValue(r.Context(), memberKey{}, gt.member), r: gt.r}
-		l.want(c.actor() == who && (gt.member == who) == (i == 0), "%s acts as %q, member %q", who, c.actor(),
-			gt.member)
+		_, me := l.as(who, "GET", "/ui/team/me", "")
+		l.want(me["name"] == who && me["member"] == (i == 0), "%s is taken for %v", who, me)
 	}
 	code, out = l.upload("C%2BD", "name=a.txt", "text/plain", strings.NewReader("some words"))
 	l.want(code == 202 && out["by"] == "C+D", "%d %v", code, out)

@@ -1,4 +1,4 @@
-// The access actions of ExtractionService: reading runs and previews is workspace.read, discovery changes the
+// The access actions of ExtractionService: reading runs and previews is ontology.read, discovery changes the
 // ontology (ontology.edit) and population reads the uploaded sources into facts (sources.upload).
 
 package extraction
@@ -10,7 +10,7 @@ import (
 
 // init registers the actions of the service's procedures.
 func init() {
-	r := access.WorkspaceRead
+	r := access.OntologyRead
 	access.Register(map[string]string{
 		extractionv1connect.ExtractionServiceGetRunProcedure:          r,
 		extractionv1connect.ExtractionServiceListRunsProcedure:        r,

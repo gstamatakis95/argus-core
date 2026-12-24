@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/gstamatakis95/argus-core/ports/access"
+
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -19,10 +21,10 @@ import (
 
 // settingsRoutes registers the settings routes.
 func (g *API) settingsRoutes() {
-	g.handle("GET /ui/settings", g.getSettings)
-	g.handle("PUT /ui/settings", g.putSettings)
-	g.handle("GET /ui/settings/effective", g.effectiveSettings)
-	g.handle("GET /ui/settings/history", g.settingsHistory)
+	g.handle("GET /ui/settings", access.WorkspaceRead, g.getSettings)
+	g.handle("PUT /ui/settings", access.SettingsManage, g.putSettings)
+	g.handle("GET /ui/settings/effective", access.WorkspaceRead, g.effectiveSettings)
+	g.handle("GET /ui/settings/history", access.WorkspaceRead, g.settingsHistory)
 }
 
 // protoAnswer writes a message as protojson.

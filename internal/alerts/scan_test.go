@@ -346,17 +346,11 @@ func TestWhoMayScanFromAnotherMoment(t *testing.T) {
 		"a reader ahead":  {reads, &alertsv1.ScanRequest{Today: "2099-01-01"}, false},
 		"a reader back":   {reads, &alertsv1.ScanRequest{Since: "2000-01-01"}, false},
 		"an editor ahead": {edits, &alertsv1.ScanRequest{Today: dayN(1)}, true},
-		"a viewer ahead":  {WithReader(w.ctx), &alertsv1.ScanRequest{Today: "2099-01-01"}, false},
 		"nobody named":    {w.ctx, &alertsv1.ScanRequest{Since: "2000-01-01"}, true},
 	} {
 		_, err := h.Scan(c.ctx, connect.NewRequest(c.req))
 		if (err == nil) != c.ok || (err != nil && connect.CodeOf(err) != connect.CodePermissionDenied) {
 			t.Errorf("%s: %v", name, err)
-		}
-	}
-	for who, ok := range map[string]bool{"Lena": false, "Tom": true, "": true} {
-		if err := w.al.MayMove(w.ctx, who); (err == nil) != ok {
-			t.Errorf("%q: %v", who, err)
 		}
 	}
 }

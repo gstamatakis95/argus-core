@@ -1,6 +1,7 @@
 [
  {
   "name": "find_operations",
+  "action": "workspace.read",
   "description": "Look up what else can be done in argus, beyond the other tools: everything a person can do in the workbench, such as adding documents, editing facts and the ontology, deciding reviews, automations, alerts, settings and namespaces. Without arguments it lists every area with its operations. With a query or an area it lists the operations that fit, and with names it says what each of them takes.",
   "input_schema": {
    "type": "object",
@@ -23,6 +24,7 @@
  },
  {
   "name": "read_operation",
+  "action": "workspace.read",
   "description": "Run an operation that only reads. Look up its name and arguments with find_operations first. An answer that is too long comes in parts.",
   "input_schema": {
    "type": "object",
@@ -49,6 +51,7 @@
  },
  {
   "name": "change_operation",
+  "action": "workspace.read",
   "description": "Run an operation that changes something, at once and under your name. It needs the same right a person needs for it. Some cannot be undone, and their description says so. Look up the name and arguments with find_operations first. When you only think that a fact is wrong or missing, use suggest_fact or report_wrong_answer instead, so that a person decides.",
   "input_schema": {
    "type": "object",
