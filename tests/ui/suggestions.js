@@ -1,7 +1,7 @@
 // Browser test for what agents suggest: an agent calls the tools over MCP, nothing changes in the graph, and a person
 // accepts, rejects, or changes their mind on the Review screen.
 //
-//   argus demo --addr 127.0.0.1:8769 &
+//   argus demo --set sign_in.open=true --addr 127.0.0.1:8769 &
 //   node tests/ui/suggestions.js http://127.0.0.1:8769 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright, and a fresh demo database (the test changes facts).

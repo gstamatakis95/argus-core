@@ -1,5 +1,6 @@
-// Package signin takes people through signing in with their browser: to the provider, back again, and into a session.
-// The provider says who they are (ports/identity.Browser), and the access domain keeps the session.
+// Package signin takes people through signing in with their browser: with a username and password, or to a provider and
+// back again, and into a session. The access domain knows the passwords and keeps the session, and a provider says who
+// somebody is (ports/identity.Browser).
 package signin
 
 import (
@@ -15,6 +16,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"connectrpc.com/connect"
 
 	"github.com/gstamatakis95/argus-core/internal/access/service"
 	"github.com/gstamatakis95/argus-core/ports/identity"
@@ -54,7 +57,8 @@ type underway struct {
 
 // Register adds the routes to a mux.
 func (p *Pages) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET "+Path, p.providers)
+	mux.HandleFunc("GET "+Path, p.ways)
+	mux.HandleFunc("POST "+Path, p.enter)
 	mux.HandleFunc("GET "+Path+"/{provider}", p.start)
 	mux.HandleFunc("GET "+Path+"/{provider}/callback", p.finish)
 	mux.HandleFunc("POST "+OutPath, p.out)
@@ -66,11 +70,19 @@ type offer struct {
 	Title string `json:"title"`
 }
 
-// providers lists the ways to sign in, for the page that asks.
-func (p *Pages) providers(w http.ResponseWriter, _ *http.Request) {
+// ways lists the ways to sign in, for the page that asks. While admin has the password every installation starts with,
+// it says so, because whoever set the program up has to find it, and nobody else has to look for it either way.
+func (p *Pages) ways(w http.ResponseWriter, r *http.Request) {
+	standard, err := p.Access.StandardOpen(r.Context())
+	if err != nil {
+		http.Error(w, "signing in does not work right now", http.StatusBadGateway)
+		return
+	}
 	out := struct {
+		Passwords bool    `json:"passwords"`
+		Standard  bool    `json:"standard"`
 		Providers []offer `json:"providers"`
-	}{Providers: []offer{}}
+	}{Passwords: p.Access.Passwords, Standard: standard, Providers: []offer{}}
 	for _, i := range p.Access.Providers {
 		if b, ok := i.(identity.Browser); ok {
 			out.Providers = append(out.Providers, offer{b.Name(), b.Title()})
@@ -78,6 +90,41 @@ func (p *Pages) providers(w http.ResponseWriter, _ *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
+}
+
+// maxForm is the most a username and password may take.
+const maxForm = 4 << 10
+
+// enter signs somebody in with the username and password in the body, as JSON.
+func (p *Pages) enter(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	var in struct{ Username, Password string }
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxForm)).Decode(&in); err != nil {
+		refuse(w, http.StatusBadRequest, "send a username and a password")
+		return
+	}
+	session, err := p.Access.PasswordSession(r.Context(), in.Username, in.Password, p.Lasts)
+	var ce *connect.Error
+	switch {
+	case err == nil:
+		p.cookie(w, r, service.SessionCookie, session, "/", p.Lasts)
+		w.WriteHeader(http.StatusNoContent)
+	case errors.As(err, &ce) && ce.Code() != connect.CodeInternal:
+		refuse(w, codes[ce.Code()], ce.Message())
+	default:
+		refuse(w, http.StatusBadGateway, "signing in does not work right now")
+	}
+}
+
+// codes are the statuses of the ways a password can be refused.
+var codes = map[connect.Code]int{connect.CodeUnauthenticated: http.StatusUnauthorized,
+	connect.CodeResourceExhausted: http.StatusTooManyRequests, connect.CodeFailedPrecondition: http.StatusNotFound}
+
+// refuse says why somebody was not signed in, as JSON.
+func refuse(w http.ResponseWriter, code int, why string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(map[string]string{"message": why})
 }
 
 // named finds the provider a path names.
@@ -232,12 +279,15 @@ func (p *Pages) fail(w http.ResponseWriter, code int, why string) {
 	_ = page.Execute(w, why)
 }
 
-// Protect refuses a change that another site makes a browser send. Only a session needs that, because a browser sends
-// its cookie by itself, and never a token.
+// Protect refuses a change that another site makes a browser send. Only what a browser sends by itself needs that: a
+// session, and a username and password it was given in an address. So does signing in, or another site could sign
+// somebody in as another person.
 func Protect(next http.Handler) http.Handler {
 	var own http.CrossOriginProtection
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := r.Cookie(service.SessionCookie); err == nil && own.Check(r) != nil {
+		_, err := r.Cookie(service.SessionCookie)
+		_, _, basic := r.BasicAuth()
+		if (err == nil || basic || r.URL.Path == Path) && own.Check(r) != nil {
 			http.Error(w, "this request came from another site", http.StatusForbidden)
 			return
 		}

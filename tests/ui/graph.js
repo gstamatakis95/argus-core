@@ -1,7 +1,7 @@
 // Browser test for the graph view: the whole graph, selecting a node and a link, reading the source behind a
 // link, walking a neighbourhood, filters, hiding, saved views, a narrow screen, and a 600-node stress run.
 //
-//   ARGUS_DATABASE_URL=postgres://localhost/graph argus demo --addr 127.0.0.1:8766 &
+//   ARGUS_DATABASE_URL=postgres://localhost/graph argus demo --set sign_in.open=true --addr 127.0.0.1:8766 &
 //   node tests/ui/graph.js http://127.0.0.1:8766 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright. It is not part of the pytest run.

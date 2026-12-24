@@ -1,7 +1,7 @@
 // Browser smoke test for the workbench. Drives the real UI against a running service and checks the
 // result of every write through the API.
 //
-//   ARGUS_DATABASE_URL=postgres://localhost/smoke argus demo --addr 127.0.0.1:8765 &      (use a throwaway database: this test edits it)
+//   ARGUS_DATABASE_URL=postgres://localhost/smoke argus demo --set sign_in.open=true --addr 127.0.0.1:8765 &      (use a throwaway database: this test edits it)
 //   node tests/ui/smoke.js http://127.0.0.1:8765 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright (npm i playwright). It is not part of the pytest run.

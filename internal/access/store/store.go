@@ -56,6 +56,7 @@ type Store interface {
 type Tx interface {
 	people
 	logins
+	passwords
 	tokens
 	workspaces
 	teams
@@ -81,6 +82,17 @@ type logins interface {
 	PutLogin(ctx context.Context, l Login) error
 	// Logins are those of some people, by provider.
 	Logins(ctx context.Context, users []string) ([]Login, error)
+}
+
+// passwords are the usernames and passwords of people who sign in without an identity provider.
+type passwords interface {
+	// PasswordOf finds a password by its username, given in lower case.
+	PasswordOf(ctx context.Context, username string) (Password, error)
+	// Passwords are those of some people, by username.
+	Passwords(ctx context.Context, users []string) ([]Password, error)
+	// PutPassword stores the username and password of a person, in place of those they had. The username is in lower
+	// case, and nobody else has it.
+	PutPassword(ctx context.Context, p Password) error
 }
 
 // tokens are access tokens. A transaction reads those of the bound tenant, of the bound person and the bound one.
@@ -226,6 +238,14 @@ type Login struct {
 	Provider, Subject, User, Email string
 	Groups                         []string
 	LastSeen                       time.Time
+}
+
+// Password is how a person signs in without a provider. Hash is all that is kept of the password itself. Standard says
+// that it is still the one every new installation starts with.
+type Password struct {
+	User, Username, Hash string
+	Standard             bool
+	ChangedAt            time.Time
 }
 
 // Token is an access token. Hash is all that is kept of its secret. It works in one tenant, or in all of the person's

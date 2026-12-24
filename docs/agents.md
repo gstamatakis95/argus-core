@@ -1,6 +1,6 @@
 # Working with your agents
 
-Whatever a person can do in Argus, an agent can do too, over the Model Context Protocol (MCP). What it may do depends on the role you give it, by the same rules as for a person.
+Whatever a person can do in Argus, an agent can do too, over the Model Context Protocol (MCP). What it may do depends on the role you give it, by the same rules as for a person. You sign in with a username and password. An agent has a token of its own instead, so it never needs your password, and you can take the token away without changing anything else.
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/agent-ways-phone.svg">
 <img src="diagrams/agent-ways.svg" alt="An agent asks, suggests or changes. Asking reads the graph. A suggestion waits for you. A change is live at once and you can undo it."></picture>
@@ -16,7 +16,10 @@ Open **Connect an agent** in the workbench. Say which program your agent runs in
 
 - The agent starts as a contributor in one namespace. It reads, asks and suggests, and nothing changes until a person accepts. Pick more when you want more.
 - The token is shown once. Its role, its tokens and a new token are under [People and access](people-and-access.md).
-- An Argus on your own machine asks nobody for a token. Give the agent one all the same: with it the agent keeps to its role, and without it the agent may do everything.
+- The agent sends its token with every call. Nothing opens in a browser and nobody has to sign in for it.
+- To stop an agent, revoke its token or remove it. The next call is refused.
+
+In a hurry? A program that can send a username and password may use yours: `Authorization: Basic YWRtaW46YWRtaW4=` is `admin:admin`. It is then you, may do all you may, and its work is recorded under your name.
 
 The rest of this part is for setting it up by hand.
 
@@ -31,11 +34,11 @@ claude plugin install argus --marketplace gstamatakis95/argus-core \
   --config token=argus_...
 ```
 
-Each `--config` may be left out: the address and the namespace are then the ones you see here, and there is no token. In Claude Code, `/plugin configure argus@argus` changes them later. Claude Code keeps the token in its own store of credentials.
+The address and the namespace may be left out, and are then the ones you see here. In Claude Code, `/plugin configure argus@argus` changes them later. Claude Code keeps the token in its own store of credentials.
 
 ### Connect another agent
 
-Any program that speaks MCP can connect to `/mcp`. Leave the token out when your Argus asks for none, and the namespace when you use `default`.
+Any program that speaks MCP can connect to `/mcp`. Leave the namespace out when you use `default`, and the token only when your Argus lets everybody in (`sign_in.open`).
 
 **Cursor**, in `.cursor/mcp.json`:
 

@@ -49,9 +49,9 @@ You can hide the bar, and it remembers where you were.
 ## Over the API
 
 ```bash
-curl localhost:8080/ui/samples                       # what there is, and where each one is loaded
-curl -X POST localhost:8080/ui/samples -H 'content-type: application/json' -d '{"id": "saas-calls"}'
-curl -X DELETE localhost:8080/ui/samples -H 'x-argus-namespace: saas-calls-1a2b3c'
+curl -u admin:admin localhost:8080/ui/samples                       # what there is, and where each one is loaded
+curl -u admin:admin -X POST localhost:8080/ui/samples -H 'content-type: application/json' -d '{"id": "saas-calls"}'
+curl -u admin:admin -X DELETE localhost:8080/ui/samples -H 'x-argus-namespace: saas-calls-1a2b3c'
 ```
 
 Loading and deleting need the same right as making a namespace.

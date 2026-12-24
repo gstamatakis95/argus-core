@@ -161,6 +161,13 @@ func (s *Service) Me(ctx context.Context, req *connect.Request[accessv1.MeReques
 	}
 	out := &accessv1.MeResponse{User: &accessv1.User{Id: c.ID, Email: c.Email, Name: c.Name, Picture: c.Picture,
 		Kind: c.kind()}, Invites: len(s.Providers) > 0, Open: c.operator || c.declared}
+	if out.Passwords = s.Passwords; s.Passwords {
+		p, err := s.passwordOf(ctx, c.ID)
+		if err != nil {
+			return nil, s.internal(err)
+		}
+		out.Username, out.StandardPassword = p.Username, p.Standard
+	}
 	err = s.tx(ctx, c, "", func(tx store.Tx) error {
 		ws, err := tx.MyWorkspaces(ctx, c.ID)
 		if err != nil {
