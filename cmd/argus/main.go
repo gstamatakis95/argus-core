@@ -60,7 +60,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		_, _ = fmt.Fprint(out, usage)
 		return errors.New("no command")
 	}
-	defer telemetry.Current().Close()
+	defer func() { telemetry.Current().Close() }()
 	switch args[0] {
 	case "serve":
 		return serve(ctx, args[1:])

@@ -1,0 +1,3 @@
+Entity: {name} (a {class})
+Facts:
+{facts}

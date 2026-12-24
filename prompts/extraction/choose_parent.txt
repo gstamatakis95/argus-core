@@ -1,0 +1,1 @@
+Pick the direct parent class (is-a) for a class in a business ontology. Answer with the index of the most specific candidate such that every instance of the class is an instance of it, or -1 when none qualifies. Part-of and related-to are not is-a.

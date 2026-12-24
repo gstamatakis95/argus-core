@@ -1,8 +1,8 @@
 // Package telemetry is the telemetry port: metrics, spans and model call records, sent nowhere unless a sink is
 // switched on. Core reports what it does here and never imports a vendor library. The sink is chosen by
-// telemetry of argus.yaml and is off by default: none (every call is a no-op), log (one JSON line per metric), memory
-// (tests) or any sink a binary registers, such as the platform's Datadog sink. A sink that panics is replaced by
-// none: telemetry never fails a request.
+// telemetry of argus.yaml and is off by default: none (every call is a no-op), log (one JSON line per metric), otlp
+// (OpenTelemetry, in the package of that name) or any sink a binary registers, such as one for the monitoring service
+// of a host. A sink that panics fails no metric and no model call.
 package telemetry
 
 import (
@@ -27,6 +27,7 @@ type Sink interface {
 // LLMCall is one model call, for metrics and LLM observability.
 type LLMCall struct {
 	Step             string  `json:"step"`
+	Operation        string  `json:"operation,omitempty"`
 	Model            string  `json:"model"`
 	Provider         string  `json:"provider"`
 	LatencyS         float64 `json:"latency_s"`
@@ -38,6 +39,9 @@ type LLMCall struct {
 	CostUSD          float64 `json:"cost_usd"`
 	Tenant           string  `json:"tenant,omitempty"`
 }
+
+// Embed is the Operation of a call that turns texts into vectors.
+const Embed = "embed"
 
 var (
 	mu      sync.RWMutex
@@ -162,6 +166,21 @@ func Inject(ctx context.Context, h http.Header) {
 		defer func() { _ = recover() }()
 		t.Inject(ctx, h)
 	}
+}
+
+// Requests is a sink that traces the requests core serves. Without it a host can do so in server.Options.Wrap.
+type Requests interface {
+	// Request opens the span of a request, which goes on with the caller's trace. The function it returns ends the span
+	// with the method, the route that answered and the status.
+	Request(r *http.Request) (context.Context, func(method, route string, code int))
+}
+
+// Request starts the trace of a request, when the sink traces requests.
+func Request(r *http.Request) (context.Context, func(method, route string, code int)) {
+	if t, ok := Current().(Requests); ok {
+		return t.Request(r)
+	}
+	return r.Context(), func(string, string, int) {}
 }
 
 // Call records one model call that just ended: the metrics and, for sinks that keep them, the call record. The

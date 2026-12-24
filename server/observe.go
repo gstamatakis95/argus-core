@@ -76,6 +76,21 @@ func observe(next http.Handler, accessLog bool) http.Handler {
 	})
 }
 
+// traced hands every request but the probes to a sink that traces requests. An operation of an agent is a request too.
+func traced(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if probes[r.URL.Path] {
+			next.ServeHTTP(w, r)
+			return
+		}
+		ctx, end := telemetry.Request(r)
+		ctx, route := rpc.WithRoute(ctx)
+		rec := &recorder{ResponseWriter: w, code: http.StatusOK}
+		defer func() { end(methodName(r.Method), routeName(*route), outcome(r.Context(), rec.code)) }()
+		next.ServeHTTP(rec, r.WithContext(ctx))
+	})
+}
+
 // routeName is the pattern without its method, or unmatched.
 func routeName(pattern string) string {
 	if _, path, ok := strings.Cut(pattern, " "); ok {

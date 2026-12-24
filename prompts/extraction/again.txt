@@ -1,0 +1,3 @@
+A first pass over this text already reported these facts:
+{found}
+Read the text again and report only what is missing from that list: facts and relations the text states or makes plain that are not in it. Do not repeat or reword a fact from the list. Return empty lists when nothing is missing.
