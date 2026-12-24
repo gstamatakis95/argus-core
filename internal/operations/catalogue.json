@@ -28,7 +28,7 @@
     {
      "name": "add_document",
      "at": "POST /documents",
-     "does": "Add a document whose text you have, such as a transcript or a page. Facts are read from it with run_population. ref is your own stable id of the source, and the same ref again is a new revision.",
+     "does": "Add a document whose text you have, such as a note, a page or a transcript. Read it back with get_document and add its facts with add_facts, or have argus read them with run_population. ref is your own stable id of the source, and the same ref again is a new revision.",
      "undo": "Undo it with delete_document."
     },
     {
@@ -325,13 +325,19 @@
     {
      "name": "add_fact",
      "at": "POST /ui/facts",
-     "does": "Add a fact. Give object_id for a relation between entities, or value for an attribute.",
+     "does": "Add one fact that no document says. Give object_id for a relation between entities, or value for an attribute. For what a document says use add_facts, which keeps the quote.",
+     "tries": true
+    },
+    {
+     "name": "add_facts",
+     "at": "POST /ui/facts/read",
+     "does": "Add up to 100 facts you read in documents, each with its quote. They count at once, unreviewed, and new entities are added with them. Each fact is added, already_known, waiting or refused, with the reason.",
      "tries": true
     },
     {
      "name": "edit_fact",
      "at": "POST /ui/facts/{fid}/edit",
-     "does": "Correct a fact. It is locked against extraction from then on.",
+     "does": "Correct a fact. When a person does it, it is locked against extraction from then on. When you do it, it counts at once and stays unreviewed.",
      "tries": true
     },
     {
@@ -397,7 +403,7 @@
     {
      "name": "ask_question",
      "at": "GET /ask",
-     "does": "Ask a question in plain words and get an answer whose sentences cite their facts. mode is rules (no model) or claude (a model words it, which costs)."
+     "does": "Ask a question in plain words and get an answer whose sentences cite their facts. mode is rules (no model), model (a model writes it, which costs) or reflect (a model searches several times first, which costs more). Everything else is optional."
     },
     {
      "name": "suggest_questions",

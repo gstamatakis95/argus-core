@@ -43,7 +43,8 @@ func (d *Domains) Mounts() []rpc.Mount {
 		d.Extraction.Mount(),
 		(&review.Handler{R: d.Review}).Mount(),
 		(&search.Handler{S: d.Search}).Mount,
-		(&ask.Handler{S: d.Search, Gen: d.Gen, Extra: d.toolsets()}).Mount,
+		(&ask.Handler{S: d.Search, Gen: d.Gen, Loop: d.loop(), Infer: logic{d: d},
+			Extra: d.toolsets()}).Mount,
 		func(opts ...connect.HandlerOption) (string, http.Handler) {
 			return alertsv1connect.NewAlertsServiceHandler(&alerts.Handler{A: d.Alerts}, opts...)
 		},

@@ -12,6 +12,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/access/service"
 	"github.com/gstamatakis95/argus-core/internal/core"
+	"github.com/gstamatakis95/argus-core/internal/kit/config"
 )
 
 // errAccess is how the subcommand is used.
@@ -32,6 +33,7 @@ func accessFor(ctx context.Context, args []string, out io.Writer) error {
 	if do == nil {
 		return errAccess
 	}
+	s.SearchURL = config.MemorySearch
 	d, err := s.open(ctx)
 	if err != nil {
 		return err

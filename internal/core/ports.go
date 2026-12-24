@@ -11,10 +11,13 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/ask"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
+	"github.com/gstamatakis95/argus-core/internal/kit/agentloop"
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/knowledge/ontoview"
+	"github.com/gstamatakis95/argus-core/internal/reasoner"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/internal/search"
@@ -51,7 +54,41 @@ func (d *Domains) Asker(ctx context.Context) (*ask.Asker, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &ask.Asker{B: b, Gen: d.Gen}, nil
+	return &ask.Asker{B: b, Gen: d.Gen, Loop: d.loop(), Infer: logic{d: d}}, nil
+}
+
+// loop runs models that work with tools, nil when there is no gateway to ask.
+func (d *Domains) loop() agentloop.Runner {
+	if d.Gen == nil {
+		return nil
+	}
+	return agentloop.Loop{Gen: d.Gen}
+}
+
+// logic is Ask's port to what follows by logic, over the reasoner.
+type logic struct {
+	d *Domains
+}
+
+// Inferred lists what follows about an entity at a point.
+func (l logic) Inferred(ctx context.Context, entityID string, at bitemporal.Point, limit int) ([]ask.Inference, error) {
+	p, err := reasoner.PointOf(at.ValidAt, at.TxAt)
+	if err != nil {
+		return nil, err
+	}
+	got, err := l.d.Reasoner.Derived(ctx, scope.Of(ctx), entityID, p, limit)
+	if errors.Is(err, reasoner.ErrTooMuch) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ask.Inference, len(got))
+	for i, x := range got {
+		out[i] = ask.Inference{ID: x.Subject + " " + x.Relation + " " + x.Object, Text: x.Text, Reason: x.Reason,
+			FactIDs: x.FactIDs}
+	}
+	return out, nil
 }
 
 // sourceText is review's Sources port over the document store.

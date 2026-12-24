@@ -43,6 +43,9 @@ What the data itself looks like, such as one line per fact, is made in the code.
 | [rerank](search/rerank.txt), [message](search/rerank_message.txt) | Orders search results |
 | [answer](ask/answer.txt), [message](ask/answer_message.txt) | Words the answer to a question |
 | [cite_again](ask/cite_again.txt) | Asks once more when that answer does not name its sources |
+| [reflect](ask/reflect.txt), [message](ask/reflect_message.txt) | Searches several times, then answers a question with Reflect |
+| [reflect_day](ask/reflect_day.txt), [reflect_known](ask/reflect_known.txt), [reflect_draft](ask/reflect_draft.txt) | Part: the times that Reflect keeps to, and the answer by rules when it starts from one |
+| [finish_now](agentloop/finish_now.txt), [use_finish](agentloop/use_finish.txt), [cut_off](agentloop/cut_off.txt) | What Reflect is told when it has to answer, did not use the tool for it, or was cut off |
 | [grade](answertests/grade.txt) | Grades an answer in an answer test |
 
 ## Guidance
@@ -69,7 +72,7 @@ Each part of the work has a standard text that people add to or replace, for a n
 | [report_tool](automations/report_tool.txt), [report_now](automations/report_now.txt) | How that agent hands in its report, and the reminder to do so |
 | [decide](llmgateway/decide.txt), [message](llmgateway/decide_message.txt) | Chooses one of several options, for a call to `Decide` |
 
-The agent tools have their descriptions in files too, next to the code that answers them: [ask](../internal/ask/tools.json), [review](../internal/review/tools.json), [reasoner](../internal/reasoner/tools.json), [the rest](../internal/rest/agenttools.json) and [operations](../internal/operations/tools.json). The skill for Claude Code is in [plugins/argus](../plugins/argus).
+The agent tools have their descriptions in files too, next to the code that answers them: [ask](../internal/ask/tools.json), [Reflect](../internal/ask/reflect_tools.json), [review](../internal/review/tools.json), [reasoner](../internal/reasoner/tools.json), [the rest](../internal/rest/agenttools.json) and [operations](../internal/operations/tools.json). The skill for Claude Code is in [plugins/argus](../plugins/argus).
 
 ## Benchmarks
 

@@ -1,9 +1,21 @@
 # Working with your agents
 
-Whatever a person can do in Argus, an agent can do too, over the Model Context Protocol (MCP). What it may do depends on the role you give it, by the same rules as for a person. You sign in with a username and password. An agent has a token of its own instead, so it never needs your password, and you can take the token away without changing anything else.
+Whatever a person can do in Argus, an agent can do too, over the Model Context Protocol (MCP). What it may do depends on the role you give it, by the same rules as for a person. An agent works on its own and nobody has to stand beside it. What it writes counts at once, and what a person confirmed it leaves alone.
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/agent-ways-phone.svg">
 <img src="diagrams/agent-ways.svg" alt="An agent asks, suggests or changes. Asking reads the graph. A suggestion waits for you. A change is live at once and you can undo it."></picture>
+
+## Whose work it is
+
+<picture><source media="(max-width: 1199px)" srcset="diagrams/agent-builds-phone.svg">
+<img src="diagrams/agent-builds.svg" alt="An agent reads a page and adds facts with their quotes. Argus looks up each quote. The facts are live, not reviewed yet, and recorded as the agent's, for you. When you have time you accept, correct or leave them. What you decided is locked, and agents work around it."></picture>
+
+- **What an agent writes counts at once.** It is marked as not reviewed, like what Argus reads itself, so everybody can see that no person has looked at it yet.
+- **Only a person confirms.** An agent cannot accept a fact, decide on a suggestion or lock anything. Its own work never turns into something that was reviewed.
+- **A person's word stays.** An agent that wants to change what you accepted, corrected or edited is refused. It is told so, and can suggest the change to you instead.
+- **The history says for whom.** An agent works for whoever added it, so you read "Hermes, for Dana".
+
+Sometimes you tell your agent what to decide, such as "yes, accept that one". An agent that uses your own sign-in can pass that on with `decided_by_person`, and the decision is then recorded as yours. Argus has to believe the agent here. An agent with a token of its own cannot do this at all.
 
 ## Connect an agent
 
@@ -12,14 +24,22 @@ Whatever a person can do in Argus, an agent can do too, over the Model Context P
 
 Open **Connect an agent** in the workbench. Say which program your agent runs in and what it may do, and give it a name. You get one thing to paste, with the address and a token of its own in it, and the screen tells you when the agent has arrived.
 
-![The screen Connect an agent, with the role that reads, asks and suggests](img/workbench/connect-agent.png)
+![The screen Connect an agent, with the role that builds the graph](img/workbench/connect-agent.png)
 
-- The agent starts as a contributor in one namespace. It reads, asks and suggests, and nothing changes until a person accepts. Pick more when you want more.
+- The agent works in one namespace. Choose what it is for:
+
+| It should | Its role | What comes of it |
+| --- | --- | --- |
+| Build the graph | Editor | It adds documents, facts and classes. They count at once, and you correct them when you have time |
+| Answer and suggest | Contributor | It answers from the graph. What it suggests waits until you accept |
+| Only answer | Viewer | It changes nothing |
+
+- You sign in with a username and password. An agent has a token instead, so it never needs your password, and you can take the token away without changing anything else.
 - The token is shown once. Its role, its tokens and a new token are under [People and access](people-and-access.md).
 - The agent sends its token with every call. Nothing opens in a browser and nobody has to sign in for it.
 - To stop an agent, revoke its token or remove it. The next call is refused.
 
-In a hurry? A program that can send a username and password may use yours: `Authorization: Basic YWRtaW46YWRtaW4=` is `admin:admin`. It is then you, may do all you may, and its work is recorded under your name.
+In a hurry? A program that can send a username and password may use yours: `Authorization: Basic YWRtaW46YWRtaW4=` is `admin:admin`. It then may do all you may, except to confirm things unless you told it to. The history shows its work as "An agent, for" you. A token of its own is better, because you can take it away and give it less.
 
 The rest of this part is for setting it up by hand.
 
@@ -75,7 +95,7 @@ An agent on the same machine can start Argus itself and talk to it over standard
 claude mcp add argus -e ARGUS_DATABASE_URL="$ARGUS_DATABASE_URL" -- argus mcp --namespace default
 ```
 
-`argus mcp` has no request to put a token on. Whoever can start it with that address can read the whole database anyway, so it may do everything.
+`argus mcp` has no request to put a token on. Whoever can start it with that address can read the whole database anyway, so no role holds it back. Its work is an agent's all the same.
 
 ## What it can call
 
@@ -88,6 +108,7 @@ There are 25 tools for the common questions and for [suggestions](review.md#fact
 | Go back in time | `facts_as_of`, `fact_history`, `what_changed`, `diff_points` |
 | Know what can be asked | `get_ontology`, `describe_term` |
 | Check a conclusion | `is_a`, `is_part_of`, `why`, `why_not`, `check_data` |
+| Add what it read, with the quotes | `add_facts` |
 | Fill a gap or report a mistake | `suggest_fact`, `report_wrong_answer`, `suggestion_status` |
 
 Three more open everything else:
@@ -101,6 +122,33 @@ Three more open everything else:
 An operation is something the workbench or the API can do. There are more than 200, in these areas: documents, extraction, ontology, entities, facts, search, time, review, team, alerts, automations, reasoner, standards, answer tests, namespaces and settings. They are not a tool each, because so many would crowd out what the agent is working on.
 
 Reading and changing are apart so that your client can let the agent read freely and ask you before each change.
+
+### Adding facts
+
+An agent that reads documents hands in what it found, up to 100 facts in one call:
+
+```json
+{"name": "add_facts", "arguments": {
+  "facts": [{
+    "subject": "Globex", "subject_class": "Account", "property": "uses", "object": "Teams", "object_class": "Tool",
+    "quote": "We moved everybody to Teams in March.", "doc_id": "doc_41", "valid_from": "2026-03-01"}],
+  "agent": "Hermes"}}
+```
+
+What you wrote under [Guidance](guidance.md) holds for your agents too: `get_guidance` tells them what to look for and what to leave out.
+
+Argus looks up every quote in its document, and each fact comes back with what became of it:
+
+| Status | What it means |
+| --- | --- |
+| `added` | It is in the graph and counts. The answer names entities that a new one may be the same as |
+| `already_known` | The graph has it. The quote is added as another source |
+| `waiting` | It is at odds with what a person confirmed, so a person decides |
+| `refused` | The quote is not in the document, or the class, the property or the value does not fit. The answer says what to change |
+
+A page that is not there yet goes in first, with the operation `add_document` and `"format": "text"`. Or leave the reading to Argus: `run_population` reads the documents with the model you set up.
+
+### Everything else
 
 An agent that adds a class makes two calls:
 
@@ -118,6 +166,7 @@ An agent that adds a class makes two calls:
 
 - `namespace` is where to work. Without it, it is the one the agent connected to.
 - `agent` is the name the change goes under when the agent did not sign in as a member.
+- `decided_by_person` says that you just told the agent to do this. See [whose work it is](#whose-work-it-is).
 - `preview` tries the change and takes it back at once. See [below](#try-a-change-and-undo-it).
 - A long answer comes in parts. `next_from` in the answer is the `from` of the next call.
 - A file goes in as `content`, or as `content_base64` when it is not text. A request to `/mcp` may hold 4 MB, so send larger files to [`/ui/uploads`](usage.md#the-api-by-task).
@@ -142,7 +191,7 @@ Without it the change is made, and its answer holds the call that undoes it:
 ```
 
 - `list_agent_changes` lists what agents changed, when and under which name. You can undo any of them, not only the last.
-- If somebody changed the same thing since, undoing stops and names it. `force` goes over the later change.
+- If somebody changed the same thing since, undoing stops and names it. `force` goes over the later change, and only a person may use it.
 - A few operations cannot be taken back this way, such as removing a document or starting an extraction. `find_operations` says for each one how to undo it, and `preview` says that it cannot be tried.
 - Undoing needs the same rights as the change did.
 
@@ -178,9 +227,9 @@ An operation runs as the request that a person's click makes, with the token the
 | Role | What an agent with it can do |
 | --- | --- |
 | Viewer | Read, ask, export, and take part in discussions |
-| Contributor | Also suggest facts and report wrong answers, which wait for a person. The one to start with |
-| Reviewer | Also correct facts and entities, and decide review items |
-| Editor | Also add files, change the ontology and write automations |
+| Contributor | Also suggest facts and report wrong answers, which wait for a person |
+| Reviewer | Also correct facts and entities that no person confirmed. Deciding review items stays with people |
+| Editor | Also add files and facts, change the ontology and write automations. The one for building the graph |
 | Admin | Also manage people, teams, roles and settings |
 
 An agent is told why when something is refused.
@@ -199,4 +248,4 @@ They come from the running program, so they fit its version and need no network.
 
 ## Does it work?
 
-`make bench S=agents` gives 13 everyday jobs to an agent, on sample data and in under a second. It checks that each answer is right and rests on facts that were really read, and counts the calls and the tokens. [The benchmarks](../benchmarks/README.md#an-agent-at-work) explain how, and how to run it with a real model.
+`make bench S=agents` gives 14 everyday jobs to an agent, on sample data and in under a second. It checks that each answer is right and rests on facts that were really read, and counts the calls and the tokens. [The benchmarks](../benchmarks/README.md#an-agent-at-work) explain how, and how to run it with a real model.

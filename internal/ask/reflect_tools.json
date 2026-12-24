@@ -1,0 +1,72 @@
+{
+  "search_facts": {
+    "description": "Find facts by meaning and by words. Each comes with the time it held and its quotes. Name an entity to search only facts about it.",
+    "input_schema": {
+      "type": "object",
+      "required": ["query"],
+      "properties": {
+        "query": {"type": "string", "description": "What to look for, in the words a fact would use"},
+        "entity": {"type": "string", "description": "The name of a person or thing that the facts must be about"},
+        "from": {"type": "string", "description": "Only facts that held on or after this day, such as 2026-03-01"},
+        "to": {"type": "string", "description": "Only facts that held before this day"}
+      }
+    }
+  },
+  "search_passages": {
+    "description": "Find passages of the documents by meaning and by words, each with the date of its document.",
+    "input_schema": {
+      "type": "object",
+      "required": ["query"],
+      "properties": {
+        "query": {"type": "string", "description": "What to look for, in the words a document would use"},
+        "from": {"type": "string", "description": "Only documents dated on or after this day, such as 2026-03-01"},
+        "to": {"type": "string", "description": "Only documents dated before this day"}
+      }
+    }
+  },
+  "read_entity": {
+    "description": "Read what is known about one person or thing over time.",
+    "input_schema": {
+      "type": "object",
+      "required": ["entity"],
+      "properties": {
+        "entity": {"type": "string", "description": "Its name"}
+      }
+    }
+  },
+  "read_around": {
+    "description": "Read the text just before and after a source you were given, in the same document.",
+    "input_schema": {
+      "type": "object",
+      "required": ["source"],
+      "properties": {
+        "source": {"type": "integer", "description": "The number of the fact or passage"}
+      }
+    }
+  },
+  "answer": {
+    "description": "Give the answer. This ends your work.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["statements", "enough"],
+      "properties": {
+        "statements": {
+          "type": "array",
+          "description": "The answer, statement by statement, the direct answer first",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["text", "kind", "sources"],
+            "properties": {
+              "text": {"type": "string", "description": "One sentence, or one line of a list"},
+              "kind": {"type": "string", "enum": ["stated", "concluded", "missing"]},
+              "sources": {"type": "array", "items": {"type": "integer"}, "description": "The numbers it rests on, empty only for missing"}
+            }
+          }
+        },
+        "enough": {"type": "boolean", "description": "Whether the question is answered in full"}
+      }
+    }
+  }
+}

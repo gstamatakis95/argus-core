@@ -22,7 +22,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 </style>
 <rect class="sheet" width="960" height="380" rx="16"/>
 <rect class="box people" x="30" y="130" width="180" height="100" rx="8"/>
-<text class="strong" x="44" y="153.5">13 jobs</text>
+<text class="strong" x="44" y="153.5">14 jobs</text>
 <text class="body" x="44" y="175.5">What was true in</text>
 <text class="body" x="44" y="195.5">spring? This is wrong,</text>
 <text class="body" x="44" y="215.5">fix it.</text>

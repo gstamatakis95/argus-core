@@ -120,6 +120,23 @@ func TestKeys(t *testing.T) {
 	}
 }
 
+// TestSearch checks where search is when the file does not say, and that the file wins.
+func TestSearch(t *testing.T) {
+	clear(t)
+	for _, c := range []struct{ db, set, want string }{
+		{"postgres://localhost/argus", "", LocalSearch},
+		{"postgres://localhost/argus", MemorySearch, MemorySearch},
+		{"memory://", "", ""},
+		{"memory://", LocalSearch, LocalSearch},
+	} {
+		t.Setenv(databaseURL, c.db)
+		got, _, err := Load("", []string{"search_url=" + c.set})
+		if err != nil || got.SearchURL != c.want {
+			t.Errorf("%s with %q: %q %v, want %q", c.db, c.set, got.SearchURL, err, c.want)
+		}
+	}
+}
+
 // guide reads docs/configuration.md.
 func guide(t *testing.T) string {
 	t.Helper()

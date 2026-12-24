@@ -54,6 +54,9 @@ type csReview struct {
 // and left alone otherwise.
 func (r *Review) DecideChangeset(ctx context.Context, reg *registry.Store, csID string, decisions []OpDecision,
 	reviewer string, acceptRest bool) (map[string]any, error) {
+	if err := onlyPerson(ctx); err != nil {
+		return nil, err
+	}
 	cs, err := reg.St.Get(ctx, registry.ChangeSets, csID)
 	if err != nil {
 		return nil, err

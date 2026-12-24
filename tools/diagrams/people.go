@@ -137,6 +137,52 @@ func alertsPhone(p *phone) {
 	})
 }
 
+// builds are the steps of an agent that builds the graph, up to what a person sees.
+var builds = [][2]string{
+	{"Reads a page", "one that is there, or one it adds"},
+	{"Hands in facts", "each with the words that say it"},
+}
+
+// kept is what a person can do with a fact of an agent, and what follows.
+var kept = [][2]string{
+	{"You accept or correct it", "Yours and locked. Agents work around it."},
+	{"You have no time", "It goes on counting, marked as not reviewed."},
+}
+
+// agentBuilds shows an agent that adds facts on its own, and what a person's word does to them.
+func agentBuilds() *canvas {
+	c := draw.New(960, 330, "An agent builds the graph on its own, and a person's word stays")
+	agent := c.Area(30, 40, 230, 250, "Your agent")
+	for i, b := range builds {
+		c.Box(46, 84+float64(i)*98, 198, 82, draw.Agent, b[0], b[1])
+	}
+	c.Down("", pt{X: 145, Y: 166}, 182)
+	live := c.Box(400, 109, 220, 112, draw.Store, "Live at once", "not reviewed yet, recorded as “Hermes, for Dana”")
+	c.Across("quotes checked", agent.Right(0), live.X)
+	for i, k := range kept {
+		y := 40 + float64(i)*134
+		tone := []draw.Tone{draw.People, draw.Plain}[i]
+		box := c.Box(690, y, 240, 116, tone, k[0], k[1])
+		c.Arrow("", live.Right(0), pt{X: 655, Y: 165}, pt{X: 655, Y: y + 58}, box.Left(0))
+	}
+	return c
+}
+
+// agentBuildsPhone is agentBuilds for a phone.
+func agentBuildsPhone(p *phone) {
+	p.Area("Your agent", func() {
+		for _, b := range builds {
+			p.Box(draw.Agent, b[0], b[1])
+		}
+	})
+	p.Down("quotes checked")
+	p.Box(draw.Store, "Live at once", "not reviewed yet, recorded as “Hermes, for Dana”")
+	p.Branch(func() {
+		p.Box(draw.People, kept[0][0], kept[0][1])
+		p.Box(draw.Plain, kept[1][0], kept[1][1])
+	})
+}
+
 // agentWays are what an agent does, what comes of it, and what is left for a person.
 var agentWays = [][3]string{
 	{"Asks", "It reads the graph and gets the sources with each answer.", "Nothing to do."},

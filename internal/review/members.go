@@ -11,14 +11,17 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // Member is somebody on the team. Role is the name of the role that lets them do most here, and Actions is all they may
-// do. Sample says that they are made up with the sample data: a name on what it says they did, and in no list.
+// do. Sample says that they are made up with the sample data: a name on what it says they did, and in no list. For is
+// the name of whom an agent works for, empty when nobody with a name added it.
 type Member struct {
 	ID, Name, Kind, Role string
 	Actions              []string
 	Sample               bool
+	For                  string
 }
 
 // Can tells whether a member may take an action.
@@ -57,6 +60,37 @@ func (r *Review) Member(ctx context.Context, name string) (*Member, error) {
 		return nil, err
 	}
 	return &ms[i], nil
+}
+
+// Agents are the agents that did something here or may, by the name their work is under, each with how to call it: who
+// it works for is part of that. One that used the sign-in of a person has the name of that person.
+func (r *Review) Agents(ctx context.Context) (map[string]string, error) {
+	ms, err := r.Members(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.st.Rows(ctx, AgentChanges, store.Query{Cols: []string{"actor"}})
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, x := range rows {
+		n := store.Str(x, "actor")
+		out[n] = n
+	}
+	delete(out, "agent")
+	for _, m := range ms {
+		_, did := out[m.Name]
+		switch {
+		case m.Kind == access.Agent && m.For != "":
+			out[m.Name] = m.Name + ", for " + m.For
+		case m.Kind == access.Agent:
+			out[m.Name] = m.Name
+		case did:
+			out[m.Name] = "An agent, for " + m.Name
+		}
+	}
+	return out, nil
 }
 
 // teamName is a member's name as the team writes it. The name of someone who is not on the team stays as it is given.

@@ -12,6 +12,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // originSuggested is the origin of a fact that an agent suggested and a person accepted.
@@ -50,19 +51,8 @@ func (k *Knowledge) AddSuggested(ctx context.Context, s Suggested, in SuggestedF
 	var id string
 	err := k.st.InTx(ctx, func(ctx context.Context) error {
 		f := in.Fact
-		for _, e := range []struct {
-			entity *NewEntity
-			id     *string
-		}{{in.Subject, &f.SubjectID}, {in.Object, &f.ObjectID}} {
-			if e.entity == nil {
-				continue
-			}
-			n := *e.entity
-			n.Origin, n.Author = "human", reviewer
-			var err error
-			if *e.id, _, err = k.ResolveEntity(ctx, n); err != nil {
-				return err
-			}
+		if err := k.needed(ctx, in, "human", reviewer, &f.SubjectID, &f.ObjectID); err != nil {
+			return err
 		}
 		f.Origin, f.Locked, f.Confidence, f.Features = originSuggested, true, 1, s.mark(f.Features)
 		var err error
@@ -72,6 +62,52 @@ func (k *Knowledge) AddSuggested(ctx context.Context, s Suggested, in SuggestedF
 		return k.settle(ctx, id, f, reviewer)
 	})
 	return id, err
+}
+
+// Found is a fact that was written, with the entities it is about and what writing it did.
+type Found struct {
+	FactID, SubjectID, ObjectID string
+	Stats                       WriteStats
+}
+
+// AddFound writes a fact that an agent read in a document, with the entities it needs, as the agent's own work: it
+// counts at once, nobody has reviewed it, and it does not go against a locked fact.
+func (k *Knowledge) AddFound(ctx context.Context, in SuggestedFact, author string) (Found, error) {
+	ctx = k.acting(ctx, access.Agent, author, "add facts", true)
+	var out Found
+	err := k.st.InTx(ctx, func(ctx context.Context) error {
+		f := in.Fact
+		out = Found{SubjectID: f.SubjectID, ObjectID: f.ObjectID, Stats: WriteStats{}}
+		if err := k.needed(ctx, in, access.Agent, author, &out.SubjectID, &out.ObjectID); err != nil {
+			return err
+		}
+		f.SubjectID, f.ObjectID = out.SubjectID, out.ObjectID
+		f.Origin, f.Author = access.Agent, author
+		var err error
+		out.FactID, err = k.WriteFact(ctx, f, out.Stats)
+		return err
+	})
+	return out, err
+}
+
+// needed finds or adds the entities a fact describes and puts their ids where the fact names them.
+func (k *Knowledge) needed(ctx context.Context, in SuggestedFact, origin, author string, subject,
+	object *string) error {
+	for _, e := range []struct {
+		entity *NewEntity
+		id     *string
+	}{{in.Subject, subject}, {in.Object, object}} {
+		if e.entity == nil {
+			continue
+		}
+		n := *e.entity
+		n.Origin, n.Author = origin, author
+		var err error
+		if *e.id, _, err = k.ResolveEntity(ctx, n); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // settle makes the fact a suggestion was written to live on the reviewer's word. The fact may be an older one that
