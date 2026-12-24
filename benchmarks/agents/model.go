@@ -74,7 +74,8 @@ func model(gen llmgateway.Generator, budget float64, skill bool) worker {
 			help += "\n\n" + strings.TrimSpace(body)
 		}
 		req := &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Step: step, BudgetUsd: budget},
-			Model: llmgateway.Resolve(ctx, step, nil), System: fmt.Sprintf(brief, time.Now().Format(time.DateOnly), help), Tools: tools,
+			Model: llmgateway.Resolve(ctx, step, nil), Tools: tools,
+			System:   fmt.Sprintf(brief, time.Now().Format(time.DateOnly), help),
 			Messages: []*gatewayv1.Message{textOf("user", j.ask)}, MaxTokens: 4000}
 		cost := 0.0
 		for range turns {

@@ -1,5 +1,5 @@
-// Package agents asks whether an agent gets its work done in Argus. It loads the sample about the Artemis program into core,
-// connects over MCP as any agent does, and gives out everyday jobs: what is true now, what was true then, who
+// Package agents asks whether an agent gets its work done in Argus. It loads the sample about the Artemis program into
+// core, connects over MCP as any agent does, and gives out everyday jobs: what is true now, what was true then, who
 // corrected it, what two sources disagree about, what is not on record, and what to do about a gap. Each job is scored
 // on the right answer, on sources that were really read, on the calls it took and on the tokens the agent had to read.
 //

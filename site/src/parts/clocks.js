@@ -32,7 +32,7 @@ export function Clocks() {
     <div class="map-and-words">
       <div class="map">
         <div class="field" onPointerDown=${drag} onPointerMove=${drag}>
-          ${plane.rects.map(r => html`<div class="region" data-tone=${values.indexOf(r.value)} style=${{ left: `${pct(toNumber(r.from))}%`, right: `${100 - pct(r.to ? toNumber(r.to) : LAST)}%`, bottom: `${pct(toNumber(r.known))}%`, top: `${100 - pct(r.until ? toNumber(r.until) : LAST)}%` }}>${r.value}</div>`)}
+          ${plane.rects.map(r => html`<div class="region" title=${r.value} data-tone=${values.indexOf(r.value)} style=${{ left: `${pct(toNumber(r.from))}%`, right: `${100 - pct(r.to ? toNumber(r.to) : LAST)}%`, bottom: `${pct(toNumber(r.known))}%`, top: `${100 - pct(r.until ? toNumber(r.until) : LAST)}%` }}>${pct(r.to ? toNumber(r.to) : LAST) - pct(toNumber(r.from)) > 20 && r.value}</div>`)}
           <i class="across" style=${{ bottom: `${pct(known)}%` }}></i><i class="up" style=${{ left: `${pct(world)}%` }}></i>
           <i class="point" style=${{ left: `${pct(world)}%`, bottom: `${pct(known)}%` }}></i>
         </div>

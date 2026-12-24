@@ -70,7 +70,7 @@ async function guides() {
   expect("the search finds a guide", await shows(page.locator("dialog"), "Ask and search"))
   await page.goto(`${home}docs/time/`)
   const clocks = page.locator(".clocks")
-  await clocks.locator("input").last().press("End")
+  for (const slider of await clocks.locator("input").all()) await slider.press("End")
   expect("the two clocks give the plan as known today", await shows(clocks.locator(".result"), "low Earth orbit"))
 }
 

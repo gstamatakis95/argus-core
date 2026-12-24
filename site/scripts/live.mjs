@@ -77,8 +77,14 @@ async function plane(get, subject, property, label, only = "") {
   const id = citations.map(c => c.subject).find(s => s.name === subject).id
   const { rects } = await get(`/temporal/plane/${id}/${property}`)
   const day = t => t && t.slice(0, 10)
-  return { subject, label, rects: rects.filter(r => r.state !== "rejected" && r.value.includes(only)).map(r => ({ value: r.value,
-    from: r.valid_from, to: r.valid_to, known: day(r.tx_from), until: day(r.tx_to) })) }
+  const out = []
+  for (const r of rects.filter(r => r.state !== "rejected" && r.value.includes(only)).sort((a, b) => a.tx_from.localeCompare(b.tx_from))) {
+    // a source that only says it again adds nothing to the map
+    const before = out.find(o => o.value === r.value && o.from === r.valid_from && o.to === r.valid_to && o.until === day(r.tx_from))
+    if (before) before.until = day(r.tx_to)
+    else out.push({ value: r.value, from: r.valid_from, to: r.valid_to, known: day(r.tx_from), until: day(r.tx_to) })
+  }
+  return { subject, label, rects: out }
 }
 
 async function record() {
