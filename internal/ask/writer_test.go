@@ -52,6 +52,11 @@ func (g *fakeGen) Generate(_ context.Context, req *gatewayv1.GenerateRequest) (*
 	return &gatewayv1.GenerateResponse{Structured: st, Model: "fake", Usage: &gatewayv1.Usage{CostUsd: 0.0004}}, nil
 }
 
+// wrote is a model's answer with one statement and the numbers of its sources.
+func wrote(text string, sources ...any) map[string]any {
+	return map[string]any{"enough": true, "statements": []any{map[string]any{"text": text, "sources": sources}}}
+}
+
 // seatsQ is the question the writer tests ask.
 const seatsQ = "How many seats did Juniper Retail have on 1 March 2026?"
 
@@ -72,10 +77,12 @@ func TestModelWordingIsKeptWhenItCitesTheGivenFacts(t *testing.T) {
 	env, a := open(t)
 	askWith := func(g *fakeGen, q string) *ask.Answer { return askModel(t, env, a, g, q) }
 	q := seatsQ
-	good := &fakeGen{reply: map[string]any{"answer": "On 1 March 2026 Juniper Retail had **96** seats [1]. " +
-		"Today it has 112 [2].", "enough": true}}
+	good := &fakeGen{reply: map[string]any{"enough": true, "statements": []any{
+		map[string]any{"text": "On 1 March 2026 Juniper Retail had **96** seats.", "sources": []any{1}},
+		map[string]any{"text": "Today it has 112 【2†L1-L3】.", "sources": []any{}}}}}
 	got := askWith(good, q)
-	if got.Writer != "model" || !strings.HasPrefix(got.Answer, "On 1 March 2026") ||
+	want := "On 1 March 2026 Juniper Retail had **96** seats [1]. Today it has 112 [2]."
+	if got.Writer != "model" || got.Answer != want ||
 		got.CostUSD != 0.0004 {
 		t.Errorf("good wording: %v %q %v", got.Writer, got.Answer, got.CostUSD)
 	}
@@ -90,11 +97,11 @@ func TestModelWordingIsKeptWhenItCitesTheGivenFacts(t *testing.T) {
 // TestGuidanceOfAnswers tells the model what the namespace says about answers, in the place of the standard text.
 func TestGuidanceOfAnswers(t *testing.T) {
 	env, a := open(t)
-	g := &fakeGen{reply: map[string]any{"answer": "**96** [1].", "enough": true}}
+	g := &fakeGen{reply: wrote("**96**.", 1)}
 	askModel(t, env, a, g, seatsQ)
 	env.Ctx = guidance.ForAnswer(env.Ctx, &settingsv1.Guide{Text: new("Answer in Greek."), Replace: new(true)})
 	askModel(t, env, a, g, seatsQ)
-	const standard, rule = "Write one to three short sentences", "Every statement carries the number"
+	const standard, rule = "Write one to three short sentences", "Use only the numbers given"
 	was, now := g.seen[0].GetSystem(), g.seen[1].GetSystem()
 	if !strings.Contains(was, standard) || strings.Contains(now, standard) || !strings.Contains(now, rule) ||
 		!strings.Contains(now, "Answer in Greek.") {
@@ -107,9 +114,9 @@ type forgetful struct{ fakeGen }
 
 // Generate gives a number only when the request shows the answer that had none.
 func (g *forgetful) Generate(ctx context.Context, req *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
-	g.reply = map[string]any{"answer": "It had **96** seats.", "enough": true}
+	g.reply = wrote("It had **96** seats.")
 	if strings.Contains(req.GetMessages()[0].GetContent()[0].GetText(), "It had **96** seats.") {
-		g.reply["answer"] = "It had **96** seats [1]."
+		g.reply = wrote("It had **96** seats.", 1)
 	}
 	return g.fakeGen.Generate(ctx, req)
 }
@@ -126,14 +133,57 @@ func TestModelIsRemindedToCite(t *testing.T) {
 	}
 }
 
+// givesUp asks for more with its first answer and says nothing in the second.
+type givesUp struct {
+	fakeGen
+	first map[string]any
+}
+
+// Generate answers the first request with what is given, and the rest with nothing.
+func (g *givesUp) Generate(ctx context.Context, req *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+	g.reply = map[string]any{"enough": false, "statements": []any{}}
+	if len(g.seen) == 0 {
+		g.reply = g.first
+	}
+	return g.fakeGen.Generate(ctx, req)
+}
+
+// TestAnEmptySecondDraft keeps the first draft when the second is empty, and says that nothing is on record when no
+// draft answers a question that the rules did not understand either.
+func TestAnEmptySecondDraft(t *testing.T) {
+	env, a := open(t)
+	const q = "Why is Juniper Retail unhappy with the onboarding?"
+	some := wrote("It is slow.", 1)
+	some["enough"], some["look_for"] = false, []any{"onboarding call", "complaint", "delay"}
+	none := map[string]any{"enough": false, "statements": []any{}, "look_for": some["look_for"]}
+	for _, c := range []struct {
+		first        map[string]any
+		text, status string
+		cited        int
+	}{{some, "It is slow [", "partial", 1}, {none, "Nothing on record answers this question.", "none", 0}} {
+		a.Gen = &givesUp{first: c.first}
+		out, err := a.Ask(env.Ctx, ask.Request{Question: q, Today: today, Mode: "model"})
+		if err != nil || out.Writer != "model" || !strings.HasPrefix(out.Answer, c.text) || out.Status != c.status ||
+			len(out.Citations) < c.cited || c.cited == 0 && len(out.Citations) > 0 {
+			t.Errorf("%s %s %q, %d citations (%s): %v", out.Writer, out.Status, out.Answer, len(out.Citations),
+				out.WriterNote, err)
+		}
+	}
+	a.Gen = &givesUp{first: none}
+	if out, err := a.Ask(env.Ctx, ask.Request{Question: seatsQ, Today: today, Mode: "model"}); err != nil ||
+		out.Writer != "rules" || !strings.Contains(out.Answer, "**96**") {
+		t.Errorf("what the rules understood is gone: %v %v", out, err)
+	}
+}
+
 // TestModelWordingIsThrownAwayOtherwise mirrors the second half of
 // test_model_wording_is_kept_only_when_it_cites_the_given_facts.
 func TestModelWordingIsThrownAwayOtherwise(t *testing.T) {
 	env, a := open(t)
 	askWith := func(g *fakeGen, q string) *ask.Answer { return askModel(t, env, a, g, q) }
 	q := seatsQ
-	for _, bad := range []*fakeGen{{reply: map[string]any{"answer": "It had 96 seats [99].", "enough": true}},
-		{reply: map[string]any{"answer": "It had 96 seats.", "enough": true}}, {reply: map[string]any{}},
+	for _, bad := range []*fakeGen{{reply: wrote("It had 96 seats.", 99)},
+		{reply: wrote("It had 96 seats.")}, {reply: map[string]any{}},
 		{err: errors.New("budget $1.00 reached")}} {
 		b := askWith(bad, q)
 		if b.Writer != "rules" || !strings.Contains(b.Answer, "**96**") || b.WriterNote == "" {
@@ -151,10 +201,10 @@ func TestModelWordingIsThrownAwayOtherwise(t *testing.T) {
 // keeps the ones it cites, numbered from 1.
 func TestModelAnswersFromPassages(t *testing.T) {
 	env, a := open(t)
-	g := &fakeGen{reply: map[string]any{"answer": "They asked for it [20, 25].", "enough": false,
-		"look_for": []any{"seats", " "}}}
+	g := &fakeGen{reply: wrote("They asked for it.", 20, 25)}
+	g.reply["enough"], g.reply["look_for"] = false, []any{"seats", " "}
 	out := askModel(t, env, a, g, "who is the ceo of acme")
-	if out.Writer != "model" || out.Status != "partial" || out.Answer != "They asked for it [1][2]." {
+	if out.Writer != "model" || out.Status != "partial" || out.Answer != "They asked for it [1] [2]." {
 		t.Fatalf("%s %s %q (%s)", out.Writer, out.Status, out.Answer, out.WriterNote)
 	}
 	if len(out.Citations) != 2 || out.Citations[1].Kind != "passage" || out.Citations[1].N != 2 {
@@ -177,7 +227,7 @@ func TestModelAnswersFromPassages(t *testing.T) {
 func TestModelReadsPassages(t *testing.T) {
 	env, a := open(t)
 	q := "Why is Juniper Retail unhappy with the onboarding?"
-	g := &fakeGen{reply: map[string]any{"answer": "x", "enough": true}}
+	g := &fakeGen{reply: wrote("x")}
 	rules := askModel(t, env, a, g, q)
 	input := g.seen[0].GetMessages()[0].GetContent()[0].GetText()
 	n := strings.Count(input, "] passage | ")
@@ -188,7 +238,7 @@ func TestModelReadsPassages(t *testing.T) {
 		t.Errorf("what the model read is cited though its answer was not kept: %d", len(rules.Citations))
 	}
 	last := citeOf(input)
-	g = &fakeGen{reply: map[string]any{"answer": "It is slow " + last + ".", "enough": true}}
+	g = &fakeGen{reply: wrote("It is slow " + last + ".")}
 	got := askModel(t, env, a, g, q)
 	c := got.Citations[len(got.Citations)-1]
 	if got.Writer != "model" || got.Status != "answered" || c.Kind != "passage" ||

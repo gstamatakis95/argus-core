@@ -271,9 +271,7 @@ func (d *Discovery) canonPreds(ctx context.Context, cons Consolidator, dxs []*Do
 	pco := map[[2]string]*[2]int{}
 	single := map[string]*[2]int{}
 	for _, res := range samplesOf(idx, func(i int) map[string]PredCanon {
-		r, err := cons.CanonPredicates(ctx, plist, i)
-		d.fail(err)
-		return r
+		return d.canonLong(ctx, cons, plist, i)
 	}) {
 		countPredReading(res, pco, single)
 	}

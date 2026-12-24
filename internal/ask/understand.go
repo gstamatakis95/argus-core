@@ -262,6 +262,7 @@ func (lx *lexicon) names1(words []*word, u *understood) {
 			if len(ids) == 0 {
 				continue
 			}
+			ids = lx.called(ids, strings.Join(ks, " "))
 			if n == 1 && (stopWords[ks[0]] || utf8.RuneCountInString(ks[0]) < 3 ||
 				(lx.vocab[win[0].s] && !isUpper(win[0].raw))) {
 				continue
@@ -281,6 +282,21 @@ func (lx *lexicon) names1(words []*word, u *understood) {
 			u.Ambiguous = append(u.Ambiguous, Choice{Text: strings.Join(raws, " "), Options: opts})
 		}
 	}
+}
+
+// called picks, of several entities that a name may mean, the ones with exactly this name when there are any: "Ann" is
+// the person called so, not "Ann's" or somebody with that alias.
+func (lx *lexicon) called(ids []string, name string) []string {
+	var exact []string
+	for _, id := range ids {
+		if strings.Join(strings.Fields(textutil.Fold(lx.ents[id].Name)), " ") == name {
+			exact = append(exact, id)
+		}
+	}
+	if len(exact) == 0 {
+		return ids
+	}
+	return exact
 }
 
 // anyUsed tells whether any word of a window is already read.
