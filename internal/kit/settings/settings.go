@@ -265,6 +265,18 @@ func LLMOn(ctx context.Context, step string) bool {
 	return llmOn(Effective(ctx).GetLlm(), step) && served(ctx, step)
 }
 
+// WhyOff says in a sentence why no model may take a step: none is set up, or the settings say no. It is empty when one
+// may.
+func WhyOff(ctx context.Context, step string) string {
+	switch {
+	case !served(ctx, step):
+		return "No model is configured."
+	case !llmOn(Effective(ctx).GetLlm(), step):
+		return "Models are turned off in the settings of this namespace."
+	}
+	return ""
+}
+
 // llmOn applies the LLM settings to one step.
 func llmOn(l *settingsv1.LLM, step string) bool {
 	if l.GetOff() {
