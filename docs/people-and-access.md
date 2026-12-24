@@ -20,7 +20,9 @@ You manage all of it in the workbench under **People and access**, or with [call
 ## Roles
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/access-roles-phone.svg">
-<img src="diagrams/access-roles.svg" alt="Member, viewer, reviewer, editor, admin and owner. Each can do what the one before can, and more"></picture>
+<img src="diagrams/access-roles.svg" alt="Member, viewer, contributor, reviewer, editor, admin and owner. Each can do what the one before can, and more"></picture>
+
+A contributor reads, asks and suggests facts, and a person decides on each. It is the role to start an agent with, and [Connect an agent](agents.md#connect-an-agent) gives it one.
 
 A member can open the workspace and nothing in it. Pick it for somebody who should see one namespace only, and give them a role there.
 
@@ -47,7 +49,7 @@ Each thing you can do for people and rights is a call of `argus.access.v1.Access
 api() { curl -s localhost:8080/argus.access.v1.AccessService/$1 -H 'content-type: application/json' "${@:3}" -d "$2"; }
 
 api CreateTeam '{"tenant": "default", "name": "Claims"}'
-api AddMember '{"tenant": "default", "name": "Support bot", "kind": "agent", "role": "viewer"}'
+api AddMember '{"tenant": "default", "name": "Support bot", "kind": "agent", "role": "contributor"}'
 ```
 
 The second one answers with a token, once. The agent sends it with every call:

@@ -90,15 +90,11 @@ async function main() {
   check("a revoked token no longer works", (await fetch(base + "/ui/team/me", { headers: { authorization: `Bearer ${secret}` } })).status === 401)
   await page.keyboard.press("Escape")
 
-  // ---- an agent ----
+  // ---- an agent, whose own screen has a test in connect.js ----
+  const reader = await call("AddMember", { tenant: "default", kind: "agent", name: "Nightly reader", role: "viewer" })
+  check("an agent is a member with a token", reader.body.member.user.kind === "agent" && !!reader.body.token)
+  await page.reload()
   await open("people")
-  await page.click("text=Add agent")
-  await page.fill(".modal input.field", "Nightly reader")
-  await page.click(".modal .btn.primary")
-  await page.waitForSelector("code.token")
-  check("an agent is a member with a token", (await member("Nightly reader")).user.kind === "agent")
-  await page.click("text=Copy and close")
-  await settle()
   await snap("04-people")
 
   // ---- teams ----

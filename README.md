@@ -14,7 +14,7 @@ Agents read your sources, work out the ontology (the kinds of things, their prop
 - **A workbench for people.** Browse, search, edit, merge and review. The review queue learns from every verdict.
 - **Answers in plain words.** The Ask screen answers questions using only facts on record, and quotes the source sentence for each one.
 - **Standards and exports.** Align the ontology to schema.org and FIBO, then export OWL, SHACL, LinkML, JSON Schema or JSON-LD.
-- **Open to your agents.** Whatever a person can do, an agent can do over MCP, [as far as its role allows](docs/agents.md). In Claude Code one line connects it: `/plugin install argus --marketplace gstamatakis95/argus-core`.
+- **Open to your agents.** Whatever a person can do, an agent can do over MCP, [as far as its role allows](docs/agents.md). The screen **Connect an agent** gives you the one thing to paste into Claude Code, Cursor or Codex.
 
 <table>
 <tr>
