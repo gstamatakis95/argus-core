@@ -1,0 +1,6 @@
+Question: {question}
+Today is {today}.
+The question was read as being about this day in the world: {valid}, and this moment of knowledge: {known}.{more}
+
+Sources so far:
+{sources}

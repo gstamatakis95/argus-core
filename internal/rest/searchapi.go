@@ -76,9 +76,10 @@ func (g *API) searchRoute(c *call) (any, error) {
 	}
 	return b.Search(c.ctx, search.Request{Q: c.q("q", ""), Kinds: c.kindList(), Mode: c.q("mode", "hybrid"),
 		Limit: max(1, min(limit, 200)), Filters: searchFilters(c), BudgetTokens: tokens,
-		Trace: c.qbool("trace", false), Recipe: c.q("recipe", ""), Center: c.q("center", ""),
-		When: search.When{ValidAt: c.q("valid_at", ""), TxAt: c.q("tx_at", ""), ValidFrom: c.q("valid_from", ""),
-			ValidTo: c.q("valid_to", ""), TxFrom: c.q("tx_from", ""), TxTo: c.q("tx_to", "")}})
+		Trace: c.qbool("trace", false), Recipe: c.q("recipe", ""), Reranker: c.q("reranker", ""),
+		Center: c.q("center", ""), When: search.When{ValidAt: c.q("valid_at", ""), TxAt: c.q("tx_at", ""),
+			ValidFrom: c.q("valid_from", ""),
+			ValidTo:   c.q("valid_to", ""), TxFrom: c.q("tx_from", ""), TxTo: c.q("tx_to", "")}})
 }
 
 // searchStatus answers GET /search/status.

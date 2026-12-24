@@ -28,6 +28,8 @@ message SearchRequest {
   string recipe = 8;  // a registered recipe name, default from settings (search.recipe)
   string center = 9;  // an entity id: results near it rank higher
   string mode = 10;  // hybrid (default), lexical or vector
+  string reranker = 11;  // puts what was found in order, default from settings (search.reranker)
+  int32 budget_tokens = 12;  // results are cut when their text would pass this many tokens, 0 for no limit
 }
 
 message Hit {

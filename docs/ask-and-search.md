@@ -45,6 +45,72 @@ Many questions are open ("why did she move?") and are answered by a sentence tha
 
 How the answer reads, such as its length or language, is up to you: for the namespace or [for one question](guidance.md#for-one-question).
 
+## Reflect
+
+Some questions need more than one search: "how many cities did she visit?", "what may have led to the churn?". With **Reflect**, a model searches several times before it answers. It runs only when you ask for it, on the Ask screen or in a request. A plain question never starts it.
+
+<picture><source media="(max-width: 1199px)" srcset="diagrams/reflect-phone.svg">
+<img src="diagrams/reflect.svg" alt="Argus first looks at every kind of source. A model then searches in rounds with the tools of Argus. It ends with statements that are marked as stated, concluded or missing."></picture>
+
+1. **First look.** Before the model is asked, Argus gathers summaries, what follows by logic, passages and facts for the question.
+2. **Rounds.** The model searches facts or passages, reads all about one entity, or reads the text around a source. It gets up to 6 rounds and 24,000 tokens of sources. Then it has to answer.
+3. **Answer.** It gives short statements, each with the numbers of its sources. An answer that names a source it was not given is sent back.
+
+| A statement is | When |
+| --- | --- |
+| stated | a source says it |
+| concluded | the model worked it out from the sources it names |
+| missing | the question needs it and nothing that was found says it |
+
+The two dates hold for every search. When you ask what was known on 1 April, nothing learned later is found, whatever the model looks for. The same goes for a day you set yourself.
+
+If the model fails, the answer written by rules is shown. Without a model, Reflect is one look at every kind of source. **How this was found** lists every step, with its tokens and cost.
+
+Reflect asks a model several times, so it takes longer and costs more than a plain answer. The model reads its instructions from [reflect.txt](../prompts/ask/reflect.txt).
+
+## Options of a question
+
+Every option is optional. A question without any is answered as described above.
+
+<picture><source media="(max-width: 1199px)" srcset="diagrams/ask-options-phone.svg">
+<img src="diagrams/ask-options.svg" alt="A question alone is enough. Five groups of options can be added: who answers, what the answer may rest on, how much, how searches rank, and which time."></picture>
+
+| Option | `GET /ask` | gRPC `AskRequest` | Without it |
+| --- | --- | --- | --- |
+| Who answers | `mode`: `rules`, `model`, `reflect` | `use_model`, or `mode` for Reflect | `rules` |
+| Sources to add or leave out | `include`, `exclude`: lists of `facts`, `passages`, `summaries`, `inferred`, `pending` | `include` | facts, held ones too. Passages when a model answers or no fact does. Reflect uses all |
+| Only facts a person reviewed | `reviewed_only` | `include.reviewed_only` | all |
+| Lowest confidence | `min_confidence` | `include.min_confidence` | 0 |
+| Most facts | `max_facts`, up to 200 | `limits.facts` | 8 listed, 15 more for a model, 20 a search in Reflect |
+| Most passages | `max_passages`, up to 100 | `limits.passages` | 3 listed, `ask.passages` for a model (10), 8 a search in Reflect |
+| Token budget of the question | `max_tokens` | `limits.tokens` | no limit |
+| Most tokens of sources | `evidence_tokens` | `limits.evidence_tokens` | 24,000 in Reflect |
+| Most rounds of Reflect | `rounds`, up to 20 | `limits.rounds` | 6 |
+| Most dollars for Reflect | `budget_usd` | `limits.budget_usd` | the limits of the [LLM Gateway](llm-gateway.md) |
+| Ranking | `recipe`, `reranker` | `ranking` | the settings |
+| Day in the world | `world` | `world` | read from the question |
+| Moment of knowledge | `known` | `known_at` | read from the question |
+| What counts as today | `today` | `today` | today |
+
+### A token budget
+
+`max_tokens` limits what the model that answers may use for one question: all it reads and writes, in every round. It works for a model and for Reflect. Rules use no tokens.
+
+- Fewer sources are shown to the model and it searches less, so that the prompt and the answer fit too. In Reflect a third of the budget goes to sources, because each round reads them again.
+- Reflect stops searching while there is still room for an answer.
+- When the budget is too small for any answer, the one written by rules is shown, with a note.
+
+Tokens are estimated before each call, so the total can end up a little over. The answer says how many were used. A model that ranks search results, or turns the question into a vector, is not counted.
+
+A budget in dollars can be passed by a little too: the cost of a round is known only after it. Argus stops when another round like the last one would go over.
+
+```bash
+curl -G localhost:8080/ask --data-urlencode "q=What do we know about Globex?" \
+  -d mode=reflect -d exclude=pending -d known=2026-04-01
+```
+
+Over gRPC, `argus.ask.v1.AskService/Ask` streams each step while it runs. The last message has the answer, its statements, the model, the tokens and the cost. Agents get the same over MCP: `ask_graph` takes the choice of sources, and the operation `ask_question` takes all of them.
+
 ## Changing how results are ranked
 
 A **recipe** says how to search: which methods (words, meaning, distance in the graph), what to search, how to combine the lists, and how far to follow links. Recipes are plain Go values with a name. A namespace picks one in its settings, and a request can pick another. Each result says why it ranked where it did.
