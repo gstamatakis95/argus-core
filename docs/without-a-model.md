@@ -27,6 +27,7 @@ If the settings ask for a model and none is set up, nothing fails. The rules run
 - **Meaning.** Search still forgives typos, endings and accents. It does not know that "invoice" and "bill" are the same, unless the ontology lists them as synonyms.
 - **Order.** The [reranker](ask-and-search.md#the-reranker) that runs without a model only compares words. `search.reranker` as `none` turns it off as well.
 - **Style.** Answers and summaries use fixed sentences. Their facts and quotes are the same.
+- **[Live documents](live-documents.md).** Sections are lists of facts instead of prose. They stay current all the same.
 - **[Reflect](ask-and-search.md#reflect).** It looks once at every kind of source. It does not search again and draws no conclusions.
 - **Two actions of [automations](automations.md).** `ask-model` and `investigate` need a model. Without one they stop with "No model is switched on here".
 - **Free text in [answer tests](answer-tests.md).** An expected answer in your own words needs a model to compare it. Without one it is marked as not graded. Facts, gaps and queries are checked without one.

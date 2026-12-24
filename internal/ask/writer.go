@@ -177,6 +177,8 @@ func StepPrompt(ctx context.Context, step string) guidance.Prompt {
 	case reflectStep:
 		return guidance.Prompt{System: reflectSystem(ctx, guidance.Answers),
 			Message: prompts.Form("ask/reflect_message")}
+	case documentStep:
+		return guidance.Prompt{System: documentSystem(ctx), Message: prompts.Form("ask/document_message")}
 	}
 	return guidance.Prompt{}
 }
@@ -252,6 +254,13 @@ func factRow(c Citation) string {
 		orStr(strings.Join(quotes, " / "), "none"))
 }
 
+// stanceTags tell a model that a source does not state the fact.
+var stanceTags = map[string]string{
+	"negated":      "denied, the source says that this is not so",
+	"hypothetical": "only considered or possible, no source says that it is so",
+	"requested":    "asked for, no source says that it was done",
+}
+
 // factTags says what the writer must know about a fact beyond its words.
 func factTags(c Citation) []string {
 	var tags []string
@@ -261,8 +270,8 @@ func factTags(c Citation) []string {
 	if c.Role == "context" {
 		tags = append(tags, "nearest on record, outside the scope asked")
 	}
-	if c.Stance == "negated" {
-		tags = append(tags, "denied")
+	if t := stanceTags[c.Stance]; t != "" {
+		tags = append(tags, t)
 	}
 	if c.State == "pending" {
 		tags = append(tags, "held for review")

@@ -1,0 +1,14 @@
+{
+  "about": "Everything about one customer, product or person. Put the name in the two places that say [name].",
+  "definition": {
+    "name": "About [name]",
+    "prompt": "What somebody needs to know about [name] before they talk to them.",
+    "sections": [
+      {"title": "In short", "prompt": "Who or what this is and how things stand today, in three sentences."},
+      {"title": "What they have", "prompt": "What they use, own or subscribe to today, with numbers and prices."},
+      {"title": "People", "prompt": "The people involved and the role of each."},
+      {"title": "Open points", "prompt": "Problems, requests, promises and plans that are not settled."},
+      {"title": "How it got here", "prompt": "The changes that matter, the latest first, each with its date."}
+    ]
+  }
+}

@@ -13,6 +13,7 @@
       "label": "What you can do",
       "pages": [
         {"file": "ask-and-search.md", "live": "ask"},
+        {"file": "live-documents.md", "live": "live"},
         {"file": "time.md", "label": "Look back in time", "live": "timeline"},
         {"file": "entries.md", "label": "Load many entries"},
         {"file": "agents.md", "live": "ask"},

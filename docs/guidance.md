@@ -36,6 +36,7 @@ You can change your own words here. The fixed rules around them are the same for
 | Changes (`changes`) | When a newer fact ends an older one | "An offer never ends the price in a contract." |
 | Summaries (`summaries`) | How the summary of an entity reads | "Start with the contract and its end date." |
 | Answers (`answers`) | How a question is answered, with Reflect too | "Always name the customer's plan." |
+| Live Documents (`documents`) | How [live documents](live-documents.md) read | "Write for the sales team. Open points come first." |
 
 Each part except the first has a standard text, so you need to write nothing. You see it next to your own. Your text **adds to** it, or takes its place when you choose **Use only mine**. The standard texts are files in [prompts/guidance](../prompts/README.md#guidance).
 

@@ -14,6 +14,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 	"github.com/gstamatakis95/argus-core/internal/search"
 )
 
@@ -30,6 +31,7 @@ const (
 	kindPassage  = "passage"
 	kindSummary  = "summary"
 	kindInferred = "inferred"
+	kindDocument = "document"
 )
 
 // evidence hands out sources to a model: each gets a number once, and only while there is room for its text.
@@ -116,11 +118,18 @@ func (e *evidence) others(cs []Citation) []int {
 func (e *evidence) row(c Citation) string {
 	switch c.Kind {
 	case kindFact:
+		if w := e.r.wall(); w != "" && isoDate(string(c.ValidTo)) > w {
+			held := *c.CitedFact
+			held.ValidTo, c.CitedFact = "", &held
+		}
 		return factRow(c)
 	case kindSummary:
 		return fmt.Sprintf("[%d] summary of what is on record: %s", c.N, c.Text)
 	case kindInferred:
 		return fmt.Sprintf("[%d] follows by logic from the facts, no source says it: %s", c.N, c.Text)
+	case kindDocument:
+		return fmt.Sprintf("[%d] from the document %q, which was written from facts and passages: %s", c.N, c.Reason,
+			c.Text)
 	}
 	return passageRow(c)
 }
@@ -224,7 +233,35 @@ func (r *run) foundFacts(q string, limit int, filters map[string]any, at search.
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(got, func(f Fact) bool { return !usable[f.State] }), nil
+	return r.quotedThen(slices.DeleteFunc(got, func(f Fact) bool { return !usable[f.State] }))
+}
+
+// quotedThen leaves out the quotes of documents from after the day that was set, as long as an earlier one is left.
+func (r *run) quotedThen(fs []Fact) ([]Fact, error) {
+	w := r.wall()
+	if w == "" {
+		return fs, nil
+	}
+	var ids []string
+	for _, f := range fs {
+		for _, q := range f.Evidence {
+			ids = append(ids, q.DocID)
+		}
+	}
+	dates, err := r.rd.x.Dates(store.WithView(r.ctx, bitemporal.Point{TxAt: r.tx}), ids)
+	if err != nil {
+		return nil, err
+	}
+	out := slices.Clone(fs)
+	for i, f := range out {
+		then := slices.DeleteFunc(slices.Clone(f.Evidence), func(q factview.Evidence) bool {
+			return isoDate(dates[q.DocID]) > w
+		})
+		if n := len(f.Evidence) - len(then); n > 0 && len(then) > 0 {
+			out[i].Evidence, out[i].EvidenceCount = then, f.EvidenceCount-n
+		}
+	}
+	return out, nil
 }
 
 // foundPassages searches passages at a time, and reads the dates of their documents.
@@ -380,7 +417,10 @@ func (r *run) extras() error {
 	if r.status == statusAmbiguous || r.tooEarly() {
 		return nil
 	}
-	more := false
+	more, err := r.fromDocuments()
+	if err != nil {
+		return err
+	}
 	if yes(r.req.Summaries, r.req.Reflect) {
 		cs, err := r.summaries(r.about())
 		if err != nil {
@@ -390,7 +430,7 @@ func (r *run) extras() error {
 			r.lines = append(r.lines, fmt.Sprintf("In short: %s [%d].", strings.TrimSuffix(c.Text, "."),
 				r.cites.other(c)))
 		}
-		more = len(cs) > 0
+		more = more || len(cs) > 0
 	}
 	if yes(r.req.Inferred, r.req.Reflect) {
 		cs, err := r.inferred(r.about())
@@ -409,6 +449,20 @@ func (r *run) extras() error {
 		r.status = statusPartial
 	}
 	return r.extraPassages()
+}
+
+// fromDocuments adds the section of a live document that fits best, and tells whether there is one.
+func (r *run) fromDocuments() (bool, error) {
+	if !yes(r.req.Documents, r.req.Reflect) {
+		return false, nil
+	}
+	cs, err := r.written()
+	if err != nil || len(cs) == 0 {
+		return false, err
+	}
+	r.lines = append(r.lines, fmt.Sprintf("The document “%s” says: %s [%d].", cs[0].Reason,
+		strings.TrimSuffix(cs[0].Text, "."), r.cites.other(cs[0])))
+	return true, nil
 }
 
 // extraPassages lists passages next to an answer from facts, when the options ask for them and no model is about to

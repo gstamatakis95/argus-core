@@ -1,0 +1,11 @@
+{
+  "about": "Answers to the questions people ask most. Write each question as the title of a section.",
+  "definition": {
+    "name": "Questions and answers",
+    "prompt": "Short, exact answers for colleagues.",
+    "sections": [
+      {"title": "Which plans are there, and who is on which?", "prompt": "Every plan with the customers that are on it today."},
+      {"title": "Who do I talk to?", "prompt": "The people of each customer and their role."}
+    ]
+  }
+}

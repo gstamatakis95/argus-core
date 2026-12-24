@@ -1,0 +1,12 @@
+{
+  "about": "Problems and requests that nobody has settled yet.",
+  "definition": {
+    "name": "Open problems",
+    "prompt": "Problems, complaints and requests that are not settled yet, and who they come from.",
+    "sections": [
+      {"title": "Most pressing", "prompt": "The problems that could make somebody leave or that block their work."},
+      {"title": "Asked for", "prompt": "Features and changes that people asked for, and who asked."},
+      {"title": "Seen more than once", "prompt": "Problems that several customers or people report."}
+    ]
+  }
+}

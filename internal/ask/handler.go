@@ -27,13 +27,14 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
-// Handler serves AskService over the search domain. Gen, when set, is the model writer, Loop runs Reflect and Infer
-// adds what follows by logic.
+// Handler serves AskService over the search domain. Gen, when set, is the model writer, Loop runs Reflect, Infer
+// adds what follows by logic and Docs are the live documents.
 type Handler struct {
 	S     *search.Service
 	Gen   llmgateway.Generator
 	Loop  agentloop.Runner
 	Infer Inferrer
+	Docs  Documents
 	Extra []tool.Set
 }
 
@@ -70,7 +71,7 @@ func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (context.Context
 	if err != nil {
 		return ctx, nil, err
 	}
-	return ctx, &Asker{B: b, Gen: h.Gen, Loop: h.Loop, Infer: h.Infer}, nil
+	return ctx, &Asker{B: b, Gen: h.Gen, Loop: h.Loop, Infer: h.Infer, Docs: h.Docs}, nil
 }
 
 // requestOf reads an AskRequest.
@@ -94,16 +95,22 @@ func requestOf(m *askv1.AskRequest) (Request, error) {
 
 // optionsOf reads the options of a request.
 func optionsOf(m *askv1.AskRequest) Options {
-	in, l, k := m.GetInclude(), m.GetLimits(), m.GetRanking()
+	l, k := m.GetLimits(), m.GetRanking()
+	o := Included(m.GetInclude())
+	o.Reflect = m.GetMode() == askv1.AnswerMode_ANSWER_MODE_REFLECT
+	o.MaxFacts, o.MaxPassages, o.Rounds = int(l.GetFacts()), int(l.GetPassages()), int(l.GetRounds())
+	o.EvidenceTokens, o.Tokens = int(l.GetEvidenceTokens()), int(l.GetTokens())
+	o.Recipe, o.Reranker = k.GetRecipe(), k.GetReranker()
+	return o
+}
+
+// Included are the options that say what an answer may rest on.
+func Included(in *askv1.Include) Options {
 	if in == nil {
-		in = &askv1.Include{}
+		return Options{}
 	}
-	return Options{Reflect: m.GetMode() == askv1.AnswerMode_ANSWER_MODE_REFLECT, Facts: in.Facts, Passages: in.Passages,
-		Summaries: in.Summaries, Inferred: in.Inferred, Pending: in.Pending, ReviewedOnly: in.GetReviewedOnly(),
-		MinConfidence: in.GetMinConfidence(), MaxFacts: int(l.GetFacts()), MaxPassages: int(l.GetPassages()),
-		EvidenceTokens: int(l.GetEvidenceTokens()), Tokens: int(l.GetTokens()),
-		Rounds: int(l.GetRounds()), Recipe: k.GetRecipe(),
-		Reranker: k.GetReranker()}
+	return Options{Facts: in.Facts, Passages: in.Passages, Summaries: in.Summaries, Inferred: in.Inferred,
+		Documents: in.Documents, Pending: in.Pending, ReviewedOnly: in.ReviewedOnly, MinConfidence: in.MinConfidence}
 }
 
 // Ask answers a question and streams how, each step as soon as it is done.
@@ -159,17 +166,17 @@ func conclude(st *connect.ServerStream[askv1.AskEvent], out *Answer) error {
 	}
 	return st.Send(&askv1.AskEvent{E: &askv1.AskEvent_Final{Final: &askv1.Final{Answer: out.Answer, Citations: cs,
 		TimeReading: planOf(out.Interpretation), SpendUsd: out.CostUSD, Status: out.Status, Writer: out.Writer,
-		ResultJson: string(b), Statements: statementsOf(out), Rounds: int32(out.Rounds), Model: out.Model,
+		ResultJson: string(b), Statements: StatementsOf(out.Statements), Rounds: int32(out.Rounds), Model: out.Model,
 		WriterNote: out.WriterNote, InputTokens: int32(out.InputTokens), OutputTokens: int32(out.OutputTokens)}}})
 }
 
-// statementsOf are the statements of a reflected answer.
-func statementsOf(out *Answer) []*askv1.Statement {
+// StatementsOf are statements as messages carry them.
+func StatementsOf(in []Statement) []*askv1.Statement {
 	kinds := map[string]askv1.StatementKind{kindStated: askv1.StatementKind_STATEMENT_KIND_STATED,
 		kindConcluded: askv1.StatementKind_STATEMENT_KIND_CONCLUDED,
 		kindMissing:   askv1.StatementKind_STATEMENT_KIND_MISSING}
 	var list []*askv1.Statement
-	for _, x := range out.Statements {
+	for _, x := range in {
 		p := &askv1.Statement{Text: x.Text, Kind: kinds[x.Kind]}
 		for _, n := range x.Sources {
 			p.Citations = append(p.Citations, int32(n))

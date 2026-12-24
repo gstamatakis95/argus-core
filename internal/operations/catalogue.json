@@ -1104,6 +1104,66 @@
    ]
   },
   {
+   "name": "live_documents",
+   "about": "Documents that people describe in plain words. argus writes them from facts and passages, with sources, and keeps them current.",
+   "operations": [
+    {
+     "name": "list_live_documents",
+     "at": "argus.livedocs.v1.LiveDocsService/ListDocuments",
+     "does": "The live documents, each with what it is about, whether it is up to date and what changed since it was written.",
+     "reads": true
+    },
+    {
+     "name": "get_live_document",
+     "at": "argus.livedocs.v1.LiveDocsService/GetDocument",
+     "does": "One live document with its text, each statement with its sources. knownAt reads it as it was on a day.",
+     "reads": true
+    },
+    {
+     "name": "save_live_document",
+     "at": "argus.livedocs.v1.LiveDocsService/PutDocument",
+     "does": "Describe a document in plain words (definition: name, prompt, sections with title and prompt). argus writes it in the background and again when its sources change. An id changes a saved one, and only the sections that ask for something else are written again.",
+     "undo": "Undo it with delete_live_document, or save the definition from before."
+    },
+    {
+     "name": "delete_live_document",
+     "at": "argus.livedocs.v1.LiveDocsService/DeleteDocument",
+     "does": "Delete a live document. Its earlier versions can still be read with knownAt.",
+     "undo": "Undo it with save_live_document and the same definition. It is written anew."
+    },
+    {
+     "name": "refresh_live_document",
+     "at": "argus.livedocs.v1.LiveDocsService/RefreshDocument",
+     "does": "Have a live document, or one section with sectionId, written again now, in the background. It may ask a model, up to the budget of the document.",
+     "undo": "The text from before can be read with knownAt, see list_live_document_versions."
+    },
+    {
+     "name": "edit_live_document_section",
+     "at": "argus.livedocs.v1.LiveDocsService/EditSection",
+     "does": "Put your own words (ownWords) in the place of a section. argus never overwrites them, it marks the section when its sources change. Empty words give the section back.",
+     "undo": "Undo it with empty ownWords, and argus writes the section again."
+    },
+    {
+     "name": "list_live_document_versions",
+     "at": "argus.livedocs.v1.LiveDocsService/ListVersions",
+     "does": "Every text a live document had, when, why and which sections differ. Read one with get_live_document and knownAt.",
+     "reads": true
+    },
+    {
+     "name": "preview_live_document",
+     "at": "argus.livedocs.v1.LiveDocsService/PreviewDocument",
+     "does": "Write a document without keeping it: to try a definition, or to read a saved one as of another day (asOf) or from what was known then (knownAt). It may ask a model, up to the budget.",
+     "reads": true
+    },
+    {
+     "name": "list_live_document_templates",
+     "at": "argus.livedocs.v1.LiveDocsService/ListTemplates",
+     "does": "Definitions to start a live document from.",
+     "reads": true
+    }
+   ]
+  },
+  {
    "name": "answer_tests",
    "about": "Questions with expected answers, to see whether argus still answers them well.",
    "operations": [
@@ -1318,7 +1378,7 @@
     {
      "name": "get_guidance",
      "at": "argus.settings.v1.SettingsService/GetGuidance",
-     "does": "What people tell the models in their own words, for each part of the work: the namespace itself, facts, entities, the ontology, changes, summaries and answers. With the standard text of each.",
+     "does": "What people tell the models in their own words, for each part of the work: the namespace itself, facts, entities, the ontology, changes, summaries, answers and live documents. With the standard text of each.",
      "reads": true
     },
     {

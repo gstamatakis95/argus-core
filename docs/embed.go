@@ -11,5 +11,6 @@ import "embed"
 //go:embed img/drop/02-progress.png img/timeline/timeline-world.png img/workbench/discovery-method.png
 //go:embed img/workbench/connect-agent.png img/workbench/whole-prompt.png
 //go:embed img/workbench/sign-in.png img/workbench/take-over.png
+//go:embed img/livedocs/01-a-document.png img/livedocs/02-out-of-date.png
 //go:embed img/workbench/ontology-map.png img/workbench/sample-tour.png img/workbench/source-drawer.png
 var Files embed.FS

@@ -1,0 +1,205 @@
+// Live Documents: a person or an agent describes a document in plain words, argus writes it from the facts and passages
+// of a namespace with its sources, and writes it again when what it rests on changes. A document has sections. Only the
+// sections that a change touches are written again, the others stay word for word. A section that a person worded is
+// never overwritten, it is marked as out of date instead. Every version is kept, so a document can be read as it was
+// known on any day.
+//
+// The service needs no model. Without one, rules list what is on record, with the same sources.
+syntax = "proto3";
+
+package argus.livedocs.v1;
+
+import "argus/ask/v1/ask.proto";
+import "argus/common/v1/common.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/livedocs/v1;livedocsv1";
+
+service LiveDocsService {
+  // PutDocument makes a document, or changes the one with the id. Sections whose description changed are written soon.
+  rpc PutDocument(PutDocumentRequest) returns (Document);
+  // GetDocument reads a document with its text, as it was known at a moment when one is given.
+  rpc GetDocument(GetDocumentRequest) returns (Document);
+  // ListDocuments lists the documents without their text.
+  rpc ListDocuments(ListDocumentsRequest) returns (ListDocumentsResponse);
+  // DeleteDocument deletes a document. Its versions stay readable for a moment before the deletion.
+  rpc DeleteDocument(DeleteDocumentRequest) returns (DeleteDocumentResponse);
+  // RefreshDocument has a document written again now, whether or not something changed, and returns at once.
+  rpc RefreshDocument(RefreshDocumentRequest) returns (Document);
+  // EditSection puts a person's words in the place of a section's, or gives the section back to argus.
+  rpc EditSection(EditSectionRequest) returns (Document);
+  // ListVersions lists every text a document had, newest first. A refresh is one version, however many sections it wrote.
+  rpc ListVersions(ListVersionsRequest) returns (ListVersionsResponse);
+  // PreviewDocument writes a document without keeping it: to try a description out, or to read a document as it would
+  // be about another day. It costs as much as a refresh.
+  rpc PreviewDocument(PreviewDocumentRequest) returns (Text);
+  // ListTemplates lists descriptions to start from.
+  rpc ListTemplates(ListTemplatesRequest) returns (ListTemplatesResponse);
+}
+
+// RefreshMode says what happens when something that a document rests on changes.
+enum RefreshMode {
+  REFRESH_MODE_UNSPECIFIED = 0;  // on change
+  REFRESH_MODE_ON_CHANGE = 1;    // the sections it touches are written again
+  REFRESH_MODE_MANUAL = 2;       // the document is marked as out of date, and somebody refreshes it
+}
+
+// Status is what is being done with a document.
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_READY = 1;    // nothing
+  STATUS_WAITING = 2;  // it is queued to be written
+  STATUS_WRITING = 3;
+  STATUS_FAILED = 4;   // the last writing failed. The text from before stands
+}
+
+// Definition is what a person says about a document.
+message Definition {
+  string name = 1;
+  string prompt = 2;  // what the document is about, in plain words. At most 900 characters
+  repeated SectionDefinition sections = 3;  // none for a document of one part. At most 12
+  RefreshMode refresh = 4;
+  int32 min_minutes = 5;  // how long to wait at least between two refreshes that a change starts
+  double budget_usd = 6;  // the most one refresh may spend on models. 0 for the standard of 0.25
+  string as_of = 7;       // the day in the world it is about, empty for today
+  argus.ask.v1.Include include = 8;  // what it may rest on, everything when not set
+  argus.common.v1.Models models = 9;
+  bool rules_only = 10;  // never ask a model for this document
+}
+
+message SectionDefinition {
+  string id = 1;      // given by argus. Keep it when you change a section, so that the others stay as they are
+  string title = 2;
+  string prompt = 3;  // what belongs in this section. At most 900 characters
+}
+
+message Document {
+  string id = 1;
+  Definition definition = 2;
+  State state = 3;
+  Text text = 4;  // not set in lists, and before it was first written
+  google.protobuf.Timestamp created_at = 5;
+  argus.common.v1.Author by = 6;
+  string known_at = 7;  // the moment it is shown as of, empty for now
+}
+
+message State {
+  Status status = 1;
+  bool stale = 2;  // something it rests on changed since it was written
+  repeated Reason reasons = 3;
+  google.protobuf.Timestamp checked_at = 4;
+  google.protobuf.Timestamp written_at = 5;
+  string note = 6;  // why the last writing failed or a model was not used
+  string writer = 7;  // rules, model or person, mixed when the sections differ
+  double spend_usd = 8;  // what the last refresh spent on models, also when it left the text as it was
+}
+
+// Reason is one thing that changed since a section was written.
+message Reason {
+  string section_id = 1;
+  string change = 2;  // new, changed or gone
+  string kind = 3;    // fact, passage, summary or inferred
+  string id = 4;
+  string text = 5;
+}
+
+message Text {
+  repeated Section sections = 1;
+  google.protobuf.Timestamp written_at = 2;
+  double spend_usd = 3;
+  string refresh_id = 4;  // the refresh that wrote it, empty after a change by a person
+}
+
+message Section {
+  string id = 1;
+  string title = 2;
+  repeated argus.ask.v1.Statement statements = 3;
+  repeated Source sources = 4;
+  string own_words = 5;  // a person's text, in the place of the statements
+  argus.common.v1.Author by = 6;  // who wrote own_words
+  string writer = 7;  // rules, model or person
+  string model = 8;
+  string note = 9;    // what a reader should know, such as a name that could mean several things
+  google.protobuf.Timestamp written_at = 10;
+  bool erased = 11;   // its words were erased with a source
+}
+
+// Source is one numbered source of a section.
+message Source {
+  int32 n = 1;
+  string kind = 2;  // fact, passage, summary or inferred
+  string id = 3;
+  string text = 4;
+  string valid_from = 5;
+  string valid_to = 6;
+  string review = 7;
+  repeated Quote quotes = 8;
+}
+
+message Quote {
+  string quote = 1;
+  string doc_id = 2;
+  string doc_title = 3;
+  int32 start = 4;
+  int32 end = 5;
+}
+
+message Version {
+  google.protobuf.Timestamp at = 1;  // read it with GetDocument at this moment
+  string reason = 2;
+  argus.common.v1.Author by = 3;
+  repeated string changed = 4;  // the titles of the sections that differ from the version before
+}
+
+message Template {
+  string id = 1;
+  string about = 2;
+  Definition definition = 3;
+}
+
+message PutDocumentRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;  // empty for a new one
+  Definition definition = 3;
+  argus.common.v1.Author author = 4;
+}
+message GetDocumentRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  string known_at = 3;  // an instant, or a day for its end
+}
+message ListDocumentsRequest { argus.common.v1.Scope scope = 1; }
+message ListDocumentsResponse { repeated Document documents = 1; }
+message DeleteDocumentRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  argus.common.v1.Author author = 3;
+}
+message DeleteDocumentResponse {}
+message RefreshDocumentRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  string section_id = 3;  // only this section, all that no person worded when empty
+  argus.common.v1.Author author = 4;
+}
+message EditSectionRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  string section_id = 3;
+  string own_words = 4;  // empty gives the section back to argus
+  argus.common.v1.Author author = 5;
+}
+message ListVersionsRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+}
+message ListVersionsResponse { repeated Version versions = 1; }
+message PreviewDocumentRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;  // a document to write as it is described, or empty with a definition
+  Definition definition = 3;
+  string as_of = 4;     // a day in the world, in the place of the definition's
+  string known_at = 5;  // write only from what was known at this instant or day
+}
+message ListTemplatesRequest {}
+message ListTemplatesResponse { repeated Template templates = 1; }

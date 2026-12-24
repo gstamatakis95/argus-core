@@ -107,6 +107,7 @@ There are 25 tools for the common questions and for [suggestions](review.md#fact
 | Know everything about one thing | `search_entities`, `get_entity`, `entity_timeline`, `neighbours` |
 | Go back in time | `facts_as_of`, `fact_history`, `what_changed`, `diff_points` |
 | Know what can be asked | `get_ontology`, `describe_term` |
+| Read or keep a page about something | the operations of the area `live_documents`, see [Live documents](live-documents.md) |
 | Check a conclusion | `is_a`, `is_part_of`, `why`, `why_not`, `check_data` |
 | Add what it read, with the quotes | `add_facts` |
 | Fill a gap or report a mistake | `suggest_fact`, `report_wrong_answer`, `suggestion_status` |

@@ -29,6 +29,7 @@ import (
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/extraction/v1"
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1"
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/knowledge/v1"
+	_ "github.com/gstamatakis95/argus-core/gen/go/argus/livedocs/v1"
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/registry/v1"

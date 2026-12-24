@@ -17,7 +17,7 @@ func TestFollowersTryAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var at []time.Duration
 		begin := time.Now()
-		f := newFollowers(func(context.Context, scope.Scope) error {
+		f := newFollowers("a test", func(context.Context, scope.Scope) error {
 			if at = append(at, time.Since(begin)); len(at) < 3 {
 				return errors.New("the queue is away")
 			}
@@ -42,7 +42,7 @@ func TestFollowersTryAgain(t *testing.T) {
 func TestFollowersOneAtATime(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		n, busy := 0, false
-		f := newFollowers(func(context.Context, scope.Scope) error {
+		f := newFollowers("a test", func(context.Context, scope.Scope) error {
 			if busy {
 				t.Error("two at a time")
 			}

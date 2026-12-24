@@ -21,6 +21,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/livedocs"
 	"github.com/gstamatakis95/argus-core/internal/namespaces"
 	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/internal/rules"
@@ -43,7 +44,7 @@ func (d *Domains) Mounts() []rpc.Mount {
 		d.Extraction.Mount(),
 		(&review.Handler{R: d.Review}).Mount(),
 		(&search.Handler{S: d.Search}).Mount,
-		(&ask.Handler{S: d.Search, Gen: d.Gen, Loop: d.loop(), Infer: logic{d: d},
+		(&ask.Handler{S: d.Search, Gen: d.Gen, Loop: d.loop(), Infer: logic{d: d}, Docs: writings{d},
 			Extra: d.toolsets()}).Mount,
 		func(opts ...connect.HandlerOption) (string, http.Handler) {
 			return alertsv1connect.NewAlertsServiceHandler(&alerts.Handler{A: d.Alerts}, opts...)
@@ -56,6 +57,7 @@ func (d *Domains) Mounts() []rpc.Mount {
 			return accessv1connect.NewAccessServiceHandler(d.Access, opts...)
 		},
 		(&answertests.Handler{S: d.Tests}).Mount,
+		(&livedocs.Handler{S: d.LiveDocs}).Mount,
 		func(opts ...connect.HandlerOption) (string, http.Handler) {
 			return rulesv1connect.NewRulesServiceHandler(&rules.Handler{R: d.Rules}, opts...)
 		},
