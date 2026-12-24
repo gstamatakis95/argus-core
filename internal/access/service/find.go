@@ -121,7 +121,12 @@ func (s *Service) May(ctx context.Context, f Found, ns, action string) (bool, st
 	if !ok {
 		return false, "nobody said which right this needs", nil
 	}
-	return false, "You need the right “" + a.Label + "” here. Ask an admin of the workspace for a role that has it.", nil
+	return false, lacks(a), nil
+}
+
+// lacks says that a right is missing, and how to get it.
+func lacks(a access.Action) string {
+	return "You need the right “" + a.Label + "” here. Ask an admin of the workspace for a role that has it."
 }
 
 // Rights lists what they may do on a namespace.

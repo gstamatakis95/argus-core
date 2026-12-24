@@ -34,6 +34,9 @@ func OwnOnly(own, named string) error {
 	return nil
 }
 
+// nobody is the name of whoever did not say who they are.
+const nobody = "reviewer"
+
 // who is the person a call is for when nobody signed in: the one it names, else the caller, else "reviewer".
 func who(ctx context.Context, named string) string {
 	if named != "" {
@@ -42,7 +45,7 @@ func who(ctx context.Context, named string) string {
 	if p, ok := access.PrincipalOf(ctx); ok && p.Subject != "" {
 		return p.Subject
 	}
-	return "reviewer"
+	return nobody
 }
 
 // caller returns the domain for a call, and the name of the person it is for as the team has it.

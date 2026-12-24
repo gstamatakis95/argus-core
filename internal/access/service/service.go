@@ -171,7 +171,7 @@ func (s *Service) require(ctx context.Context, tx store.Tx, c caller, tenant, ns
 	if w, err := tx.WorkspaceByID(ctx, tenant); err == nil && w.State != store.Active {
 		return denied("this workspace is %s", w.State)
 	}
-	return denied("you need the permission %q here", a.Label)
+	return denied("%s", lacks(a))
 }
 
 // inTenant runs fn bound to tenant after checking the caller may do action on the whole workspace.

@@ -19,7 +19,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
-	"github.com/gstamatakis95/argus-core/ports/access"
 	"github.com/gstamatakis95/argus-core/ports/operations"
 	"github.com/gstamatakis95/argus-core/ports/scope"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
@@ -158,7 +157,7 @@ func TestAgentChangesThings(t *testing.T) {
 	if s := text(a.does(reads, "list_change_sets", "", nil)); !strings.Contains(s, "Hermes") {
 		t.Errorf("the change is not under the agent's name: %s", s)
 	}
-	a.does(changes, "add_team_member", "", map[string]any{"name": "Ada", "role": "admin"})
+	a.does(changes, "add_person_or_agent", "", map[string]any{"tenant": "default", "name": "Ada", "role": "admin"})
 	if s := text(a.does(reads, "list_team_members", "", nil)); !strings.Contains(s, "Ada") {
 		t.Errorf("the team is %s", s)
 	}
@@ -269,14 +268,14 @@ func TestLongAnswersComeInParts(t *testing.T) {
 	}
 }
 
-// TestAgentHasTheRightsOfItsToken lets members sign in with their own tokens. An agent does what the member may, under
-// the member's name, and the API token that core puts in the place of a member's never counts for it.
+// TestAgentHasTheRightsOfItsToken has members come with their own tokens. An agent does what the member may, under the
+// member's name.
 func TestAgentHasTheRightsOfItsToken(t *testing.T) {
-	t.Setenv("ARGUS_ACCESS", "members")
 	url := serve(t, server.Options{Token: "root"})
 	root := connect(t, url, headers{"Authorization": "Bearer root"})
 	token := func(name, role string) headers {
-		m := root.does(changes, "add_team_member", "", map[string]any{"name": name, "role": role})
+		m := root.does(changes, "add_person_or_agent", "", map[string]any{"tenant": "default", "name": name,
+			"role": role, "kind": "agent"})
 		return headers{"Authorization": "Bearer " + field(m, "token"), "x-argus-actor": "Somebody"}
 	}
 	ada, vera := connect(t, url, token("Ada", "admin")), connect(t, url, token("Vera", "viewer"))
@@ -287,13 +286,13 @@ func TestAgentHasTheRightsOfItsToken(t *testing.T) {
 	}
 	vera.does(reads, "get_ontology_document", "", nil)
 	for op, args := range map[string]map[string]any{
-		"edit_ontology":   addClass("Rocket"),
-		"add_team_member": {"name": "Eve", "role": "admin"},
-		"write_facts":     {},
-		"change_settings": llmOff,
+		"edit_ontology":       addClass("Rocket"),
+		"add_person_or_agent": {"tenant": "default", "name": "Eve", "role": "admin"},
+		"write_facts":         {},
+		"change_settings":     llmOff,
 	} {
 		code, why := vera.refused(changes, op, args)
-		if code != http.StatusForbidden || !strings.Contains(why, "role") {
+		if code != http.StatusForbidden || !strings.Contains(why, "right") {
 			t.Errorf("%s for a viewer: %v %s", op, code, why)
 		}
 	}
@@ -307,74 +306,61 @@ func TestAgentHasTheRightsOfItsToken(t *testing.T) {
 	}
 }
 
-// host is what a platform puts around core: it knows people by a header, and each may take some actions.
-type host map[string]string
-
-// wrap refuses a write under /ui to whoever may not edit.
-func (h host) wrap(next http.Handler) http.Handler {
+// host is what a platform puts around core: rules of its own, before core's.
+func host(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		who := r.Header.Get("x-user")
-		if strings.HasPrefix(r.URL.Path, "/ontology/") && r.Method != http.MethodGet && h[who] != "edit" {
+		if strings.HasPrefix(r.URL.Path, "/ontology/") && r.Method != http.MethodGet && r.Header.Get("x-late") != "" {
 			http.Error(w, `{"detail":"the host says no"}`, http.StatusForbidden)
 			return
 		}
-		r.Header.Set("x-argus-actor", who)
 		next.ServeHTTP(w, r)
 	})
 }
 
-// Authenticate reads the header.
-func (h host) Authenticate(_ context.Context, r http.Header) (access.Principal, error) {
-	who := r.Get("x-user")
-	if h[who] == "" {
-		return access.Principal{}, errors.New("who are you")
-	}
-	return access.Principal{Subject: who, Kind: "user", Tenant: "acme"}, nil
-}
-
-// Check lets everybody read, and those who edit do the rest.
-func (h host) Check(_ context.Context, p access.Principal, action string, r access.Resource) (bool, string, error) {
-	return r.Tenant == "acme" && (h[p.Subject] == "edit" || action == access.OntologyRead ||
-		action == access.WorkspaceRead), "not for you", nil
-}
-
 // TestAgentGoesThroughTheHost checks that an operation passes everything the host puts in front of core, that the
-// tenant stays the caller's, that the agent tools need their own rights, and that a host's operation gets its headers.
+// workspace stays the caller's, that the agent tools need their own rights, and that a host's operation gets its headers.
 func TestAgentGoesThroughTheHost(t *testing.T) {
-	h := host{"Ada": "edit", "Vera": "read"}
 	c := operations.MustLoad([]byte(`{"areas":[{"name":"host","about":"The host.","operations":[
 		{"name":"greet_user","at":"GET /hello","does":"Say hello.","input":{"type":"object"}}]}]}`), nil).
 		HandledBy(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, _ = w.Write([]byte(`{"hello":"` + r.Header.Get("x-user") + `"}`))
+			_, _ = w.Write([]byte(`{"hello":"` + r.Header.Get("x-late") + `"}`))
 		}))
-	acme := func(r *http.Request) (scope.Scope, error) {
-		lab, err := server.LabScope(r)
-		return scope.Scope{Tenant: "acme", Namespace: lab.Namespace}, err
+	url := serve(t, server.Options{Token: "root", Wrap: host, Operations: []*operations.Catalogue{c}})
+	if code, b := post(t, url+"/argus.access.v1.AccessService/CreateWorkspace", "root", "",
+		`{"tenant": "acme", "name": "Acme"}`); code != http.StatusOK {
+		t.Fatalf("%d %s", code, b)
 	}
-	url := serve(t, server.Options{Wrap: h.wrap, Scope: acme, Authenticator: h, Authorizer: h,
-		Operations: []*operations.Catalogue{c}})
-	ada, vera := connect(t, url, headers{"x-user": "Ada"}), connect(t, url, headers{"x-user": "Vera"})
+	tokens := crew(t, url, "root", "acme", newcomer{"Ada", "editor", ""}, newcomer{"Vera", "member", ""})
+	ada := connect(t, url, headers{"Authorization": "Bearer " + tokens["Ada"]})
+	late := connect(t, url, headers{"Authorization": "Bearer " + tokens["Ada"], "x-late": "yes"})
+	vera := connect(t, url, headers{"Authorization": "Bearer " + tokens["Vera"]})
 	ada.does(changes, "edit_ontology", "", addClass("Spaceship"))
 	ada.does(reads, "check_consistency", "", nil)
-	if s := text(vera.does(reads, "list_change_sets", "", nil)); !strings.Contains(s, "Ada") {
+	if s := text(ada.does(reads, "list_change_sets", "", nil)); !strings.Contains(s, "Ada") {
 		t.Errorf("the change is recorded as %s", s)
 	}
-	if code, why := vera.refused(changes, "edit_ontology", addClass("Rocket")); code != http.StatusForbidden ||
+	if s := text(connect(t, url, headers{"Authorization": "Bearer root"}).does(reads, "get_ontology_document", "",
+		nil)); strings.Contains(s, "Spaceship") {
+		t.Errorf("the change left the workspace: %s", s)
+	}
+	if code, why := late.refused(changes, "edit_ontology", addClass("Rocket")); code != http.StatusForbidden ||
 		why != "the host says no" {
 		t.Errorf("a route: %v %s", code, why)
 	}
-	if code, why := vera.refused(changes, "import_owl", nil); code != http.StatusForbidden || why != "not for you" {
+	if code, why := vera.refused(changes, "import_owl", nil); code != http.StatusForbidden ||
+		!strings.Contains(why, "Edit the ontology") {
 		t.Errorf("a call: %v %s", code, why)
 	}
 	for _, tool := range []string{"suggest_fact", "ask_graph"} {
-		if out, bad := vera.call(tool, map[string]any{}); !bad || out["error"] != "not for you" {
+		if out, bad := vera.call(tool, map[string]any{}); !bad || !strings.Contains(field(out, "error"), "right") {
 			t.Errorf("%s without the right: %v", tool, out)
 		}
 	}
-	if out, _ := ada.call("ask_graph", map[string]any{"question": "Who?"}); out["error"] == "not for you" {
+	if out, _ := ada.call("ask_graph", map[string]any{"question": "Who?"}); strings.Contains(field(out, "error"),
+		"right") {
 		t.Error("whoever may ask is refused")
 	}
-	if got := vera.does(reads, "greet_user", "", nil); field(got, "hello") != "Vera" {
+	if got := late.does(reads, "greet_user", "", nil); field(got, "hello") != "yes" {
 		t.Errorf("the host's operation answers %v", got)
 	}
 }
