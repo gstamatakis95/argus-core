@@ -1,6 +1,6 @@
 // Prompts and guidance: what people tell the models in their own words, with the whole prompt it goes into, what the
 // service has learned from people, and plain-language edits. GuideButton opens the prompts on any other screen.
-import { named, html, useState, useEffect, api, act, reviewer, useData, Loading, Modal, bus, when, plural, href, toast } from "./ui.js"
+import { named, html, useState, useEffect, useRef, api, act, reviewer, useData, Loading, Modal, bus, when, plural, href, toast } from "./ui.js"
 import { can, useTeam } from "./team.js"
 
 const GROUP = { forbid_type: "Schema", forbid_property: "Schema", force_parent: "Schema", rejected_op: "Schema", must_link: "Names", cannot_link: "Names", type_example: "Names", forbid_entity: "Names",
@@ -92,7 +92,10 @@ function WholePrompt({ part, text, replace }) {
 function PartEditor({ p, id, onSaved }) {
   const own = p.own || {}
   const [text, setText] = useState(own.text || ""), [only, setOnly] = useState(!!own.replace), [busy, setBusy] = useState(false), [whole, setWhole] = useState(false)
+  const saved = useRef(own)
   useEffect(() => {
+    if (saved.current.text === own.text && saved.current.replace === own.replace) return
+    saved.current = own
     setText(own.text || "")
     setOnly(!!own.replace)
   }, [own.text, own.replace])
