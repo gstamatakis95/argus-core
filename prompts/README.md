@@ -42,10 +42,25 @@ What the data itself looks like, such as one line per fact, is made in the code.
 | [summarize](knowledge/summarize.txt), [message](knowledge/summarize_message.txt) | Writes the summary of an entity |
 | [rerank](search/rerank.txt), [message](search/rerank_message.txt) | Orders search results |
 | [answer](ask/answer.txt), [message](ask/answer_message.txt) | Words the answer to a question |
+| [cite_again](ask/cite_again.txt) | Asks once more when that answer does not name its sources |
 | [reflect](ask/reflect.txt), [message](ask/reflect_message.txt) | Searches several times, then answers a question with Reflect |
 | [reflect_day](ask/reflect_day.txt), [reflect_known](ask/reflect_known.txt), [reflect_draft](ask/reflect_draft.txt) | Part: the times that Reflect keeps to, and the answer by rules when it starts from one |
 | [finish_now](agentloop/finish_now.txt), [use_finish](agentloop/use_finish.txt), [cut_off](agentloop/cut_off.txt) | What Reflect is told when it has to answer, did not use the tool for it, or was cut off |
 | [grade](answertests/grade.txt) | Grades an answer in an answer test |
+
+## Guidance
+
+Each part of the work has a standard text that people add to or replace, for a namespace or one question ([Guidance](../docs/guidance.md)). It stands in the prompt that is named here.
+
+| File | What it says, and where |
+| --- | --- |
+| [facts](guidance/facts.txt), [entities](guidance/entities.txt) | What to look for and how to name it, in [extract](extraction/extract.txt) |
+| [ontology](guidance/ontology.txt) | How fine the classes are, in [canon_types](extraction/canon_types.txt) |
+| [changes](guidance/changes.txt) | When a newer fact ends nothing, in [contradict](knowledge/contradict.txt) |
+| [summaries](guidance/summaries.txt) | How long a summary is, in [summarize](knowledge/summarize.txt) |
+| [answers](guidance/answers.txt) | How an answer reads, in [answer](ask/answer.txt) |
+| [documents](guidance/documents.txt) | How a live document reads |
+| [own](guidance/own.txt) | Puts what people wrote after a prompt, and says what it may not change |
 
 ## Agents and automations
 

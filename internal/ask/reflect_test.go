@@ -13,9 +13,12 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/ask"
 	"github.com/gstamatakis95/argus-core/internal/kit/agentloop"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/search/searchtest"
 )
 
@@ -126,6 +129,19 @@ func TestReflect(t *testing.T) {
 	if out.Status != "partial" || len(out.Citations) != 2 || out.Citations[1].N != 2 || len(out.Statements) != 3 ||
 		out.Statements[1].Kind != "concluded" || !slices.Equal(out.Statements[1].Sources, []int{2, 1}) {
 		t.Errorf("status %s, statements %+v, %d citations", out.Status, out.Statements, len(out.Citations))
+	}
+}
+
+// TestReflectFollowsGuidance tells the model what people say about answers, or about another text when one is named.
+func TestReflectFollowsGuidance(t *testing.T) {
+	env, a := open(t)
+	env.Ctx = kset.WithOverrides(env.Ctx, &settingsv1.Settings{Guidance: &settingsv1.Guidance{
+		Answers: &settingsv1.Guide{Text: new("Answer in Greek.")}, Documents: &settingsv1.Guide{Text: new("One page.")}}})
+	for want, part := range map[string]*guidance.Part{"Answer in Greek.": nil, "One page.": guidance.Documents} {
+		_, g := reflectOn(t, env, a, ask.Request{Question: planQ, Guide: part}, call("answer", says("stated", 1)))
+		if got := g.seen[0].GetSystem(); !strings.Contains(got, want) || !strings.Contains(got, "`concluded`") {
+			t.Errorf("without %q the model is told %s", want, got)
+		}
 	}
 }
 

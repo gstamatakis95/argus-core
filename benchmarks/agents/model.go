@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -70,8 +71,9 @@ func model(gen llmgateway.Generator, budget float64, skill bool) worker {
 			help += "\n\n" + strings.TrimSpace(body)
 		}
 		req := &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Step: step, BudgetUsd: budget},
-			Model:  llmgateway.Resolve(ctx, step, nil),
-			System: prompts.Fill("benchmarks/agent", "today", day(0), "help", help), Tools: tools,
+			Model:    llmgateway.Resolve(ctx, step, nil),
+			System:   prompts.Fill("benchmarks/agent", "today", time.Now().Format(time.DateOnly), "help", help),
+			Tools:    tools,
 			Messages: []*gatewayv1.Message{textOf("user", j.ask)}, MaxTokens: 4000}
 		cost := 0.0
 		for range turns {

@@ -12,6 +12,7 @@ package askv1
 
 import (
 	v1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	v11 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -146,6 +147,7 @@ type AskRequest struct {
 	Include       *Include               `protobuf:"bytes,13,opt,name=include,proto3" json:"include,omitempty"`
 	Limits        *Limits                `protobuf:"bytes,14,opt,name=limits,proto3" json:"limits,omitempty"`
 	Ranking       *Ranking               `protobuf:"bytes,15,opt,name=ranking,proto3" json:"ranking,omitempty"`
+	Guidance      *v11.Guide             `protobuf:"bytes,16,opt,name=guidance,proto3" json:"guidance,omitempty"` // how a model answers this question, on top of the guidance of the namespace
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -281,6 +283,13 @@ func (x *AskRequest) GetLimits() *Limits {
 func (x *AskRequest) GetRanking() *Ranking {
 	if x != nil {
 		return x.Ranking
+	}
+	return nil
+}
+
+func (x *AskRequest) GetGuidance() *v11.Guide {
+	if x != nil {
+		return x.Guidance
 	}
 	return nil
 }
@@ -1348,7 +1357,7 @@ var File_argus_ask_v1_ask_proto protoreflect.FileDescriptor
 
 const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"\n" +
-	"\x16argus/ask/v1/ask.proto\x12\fargus.ask.v1\x1a\x1cargus/common/v1/common.proto\"\xcd\x04\n" +
+	"\x16argus/ask/v1/ask.proto\x12\fargus.ask.v1\x1a\x1cargus/common/v1/common.proto\x1a argus/settings/v1/settings.proto\"\x83\x05\n" +
 	"\n" +
 	"AskRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1a\n" +
@@ -1366,7 +1375,8 @@ const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"\x04mode\x18\f \x01(\x0e2\x18.argus.ask.v1.AnswerModeR\x04mode\x12/\n" +
 	"\ainclude\x18\r \x01(\v2\x15.argus.ask.v1.IncludeR\ainclude\x12,\n" +
 	"\x06limits\x18\x0e \x01(\v2\x14.argus.ask.v1.LimitsR\x06limits\x12/\n" +
-	"\aranking\x18\x0f \x01(\v2\x15.argus.ask.v1.RankingR\aranking\"\xb2\x02\n" +
+	"\aranking\x18\x0f \x01(\v2\x15.argus.ask.v1.RankingR\aranking\x124\n" +
+	"\bguidance\x18\x10 \x01(\v2\x18.argus.settings.v1.GuideR\bguidance\"\xb2\x02\n" +
 	"\aInclude\x12\x19\n" +
 	"\x05facts\x18\x01 \x01(\bH\x00R\x05facts\x88\x01\x01\x12\x1f\n" +
 	"\bpassages\x18\x02 \x01(\bH\x01R\bpassages\x88\x01\x01\x12!\n" +
@@ -1508,7 +1518,8 @@ var file_argus_ask_v1_ask_proto_goTypes = []any{
 	(*v1.Scope)(nil),          // 18: argus.common.v1.Scope
 	(*v1.TimePoint)(nil),      // 19: argus.common.v1.TimePoint
 	(*v1.Models)(nil),         // 20: argus.common.v1.Models
-	(*v1.Span)(nil),           // 21: argus.common.v1.Span
+	(*v11.Guide)(nil),         // 21: argus.settings.v1.Guide
+	(*v1.Span)(nil),           // 22: argus.common.v1.Span
 }
 var file_argus_ask_v1_ask_proto_depIdxs = []int32{
 	18, // 0: argus.ask.v1.AskRequest.scope:type_name -> argus.common.v1.Scope
@@ -1519,29 +1530,30 @@ var file_argus_ask_v1_ask_proto_depIdxs = []int32{
 	3,  // 5: argus.ask.v1.AskRequest.include:type_name -> argus.ask.v1.Include
 	4,  // 6: argus.ask.v1.AskRequest.limits:type_name -> argus.ask.v1.Limits
 	5,  // 7: argus.ask.v1.AskRequest.ranking:type_name -> argus.ask.v1.Ranking
-	1,  // 8: argus.ask.v1.Statement.kind:type_name -> argus.ask.v1.StatementKind
-	21, // 9: argus.ask.v1.Citation.span:type_name -> argus.common.v1.Span
-	8,  // 10: argus.ask.v1.AskEvent.citation:type_name -> argus.ask.v1.Citation
-	10, // 11: argus.ask.v1.AskEvent.final:type_name -> argus.ask.v1.Final
-	8,  // 12: argus.ask.v1.Final.citations:type_name -> argus.ask.v1.Citation
-	6,  // 13: argus.ask.v1.Final.statements:type_name -> argus.ask.v1.Statement
-	18, // 14: argus.ask.v1.SuggestRequest.scope:type_name -> argus.common.v1.Scope
-	13, // 15: argus.ask.v1.ListToolsResponse.tools:type_name -> argus.ask.v1.Tool
-	18, // 16: argus.ask.v1.CallToolRequest.scope:type_name -> argus.common.v1.Scope
-	20, // 17: argus.ask.v1.CallToolRequest.models:type_name -> argus.common.v1.Models
-	2,  // 18: argus.ask.v1.AskService.Ask:input_type -> argus.ask.v1.AskRequest
-	11, // 19: argus.ask.v1.AskService.Suggest:input_type -> argus.ask.v1.SuggestRequest
-	14, // 20: argus.ask.v1.AskService.ListTools:input_type -> argus.ask.v1.ListToolsRequest
-	16, // 21: argus.ask.v1.AskService.CallTool:input_type -> argus.ask.v1.CallToolRequest
-	9,  // 22: argus.ask.v1.AskService.Ask:output_type -> argus.ask.v1.AskEvent
-	12, // 23: argus.ask.v1.AskService.Suggest:output_type -> argus.ask.v1.SuggestResponse
-	15, // 24: argus.ask.v1.AskService.ListTools:output_type -> argus.ask.v1.ListToolsResponse
-	17, // 25: argus.ask.v1.AskService.CallTool:output_type -> argus.ask.v1.CallToolResponse
-	22, // [22:26] is the sub-list for method output_type
-	18, // [18:22] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	21, // 8: argus.ask.v1.AskRequest.guidance:type_name -> argus.settings.v1.Guide
+	1,  // 9: argus.ask.v1.Statement.kind:type_name -> argus.ask.v1.StatementKind
+	22, // 10: argus.ask.v1.Citation.span:type_name -> argus.common.v1.Span
+	8,  // 11: argus.ask.v1.AskEvent.citation:type_name -> argus.ask.v1.Citation
+	10, // 12: argus.ask.v1.AskEvent.final:type_name -> argus.ask.v1.Final
+	8,  // 13: argus.ask.v1.Final.citations:type_name -> argus.ask.v1.Citation
+	6,  // 14: argus.ask.v1.Final.statements:type_name -> argus.ask.v1.Statement
+	18, // 15: argus.ask.v1.SuggestRequest.scope:type_name -> argus.common.v1.Scope
+	13, // 16: argus.ask.v1.ListToolsResponse.tools:type_name -> argus.ask.v1.Tool
+	18, // 17: argus.ask.v1.CallToolRequest.scope:type_name -> argus.common.v1.Scope
+	20, // 18: argus.ask.v1.CallToolRequest.models:type_name -> argus.common.v1.Models
+	2,  // 19: argus.ask.v1.AskService.Ask:input_type -> argus.ask.v1.AskRequest
+	11, // 20: argus.ask.v1.AskService.Suggest:input_type -> argus.ask.v1.SuggestRequest
+	14, // 21: argus.ask.v1.AskService.ListTools:input_type -> argus.ask.v1.ListToolsRequest
+	16, // 22: argus.ask.v1.AskService.CallTool:input_type -> argus.ask.v1.CallToolRequest
+	9,  // 23: argus.ask.v1.AskService.Ask:output_type -> argus.ask.v1.AskEvent
+	12, // 24: argus.ask.v1.AskService.Suggest:output_type -> argus.ask.v1.SuggestResponse
+	15, // 25: argus.ask.v1.AskService.ListTools:output_type -> argus.ask.v1.ListToolsResponse
+	17, // 26: argus.ask.v1.AskService.CallTool:output_type -> argus.ask.v1.CallToolResponse
+	23, // [23:27] is the sub-list for method output_type
+	19, // [19:23] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_argus_ask_v1_ask_proto_init() }

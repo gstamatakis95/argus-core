@@ -14,6 +14,8 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 )
 
 // fakeGen answers by the first key found in the system prompt.
@@ -95,6 +97,36 @@ func TestModelExtractKeepsOnlyVerbatimQuotes(t *testing.T) {
 	}
 	if len(g.calls) != 2 || b.Usage().CacheHits != 2 {
 		t.Fatalf("the same prompts were asked again: %d calls, %d hits", len(g.calls), b.Usage().CacheHits)
+	}
+}
+
+// TestGuidanceReachesItsSteps tells the steps that read documents and build the ontology what people say, and nothing
+// of it to the check of a fact.
+func TestGuidanceReachesItsSteps(t *testing.T) {
+	g := &fakeGen{answers: modelAnswers()}
+	b := newModel(g, defaultModelConfig())
+	ctx := kset.WithOverrides(context.Background(), &settingsv1.Settings{Guidance: &settingsv1.Guidance{
+		Facts:    &settingsv1.Guide{Text: new("Note prices."), Replace: new(true)},
+		Ontology: &settingsv1.Guide{Text: new("Keep it small.")}}})
+	if _, err := b.Extract(ctx, modelChunk(modelText), &SchemaView{}, map[string]any{}); err != nil {
+		t.Fatal(err)
+	}
+	if s := g.calls[0].GetSystem(); !strings.Contains(s, "Note prices.") || strings.Contains(s, "Keep it small.") ||
+		strings.Contains(s, "unnamed case of the business") || !strings.Contains(s, "- Name an entity by its name") {
+		t.Errorf("reading was told %s", s)
+	}
+	n := len(g.calls)
+	if _, _, err := b.SameConcept(ctx, ConceptCard{Label: "a"}, ConceptCard{Label: "b"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := b.Verify(ctx, &RawFact{Subject: "a"}, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if s := g.calls[n].GetSystem(); !strings.Contains(s, "Keep it small.") {
+		t.Errorf("comparing was told %s", s)
+	}
+	if s := g.calls[n+1].GetSystem(); strings.Contains(s, "Note prices.") || strings.Contains(s, "Keep it small.") {
+		t.Errorf("checking was told %s", s)
 	}
 }
 

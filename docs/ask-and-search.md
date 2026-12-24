@@ -41,7 +41,9 @@ If nothing on record answers the question, Argus says so. If a name could mean t
 
 ## When a model writes the answer
 
-Many questions are open ("why did she move?") and are answered by a sentence that nobody made a fact of. With the model writer on, the five steps run as before. Then a search over the whole question adds up to 15 more facts and 10 passages (`ask.passages`) that hold on the day in question. Each passage comes with its date, so that "yesterday" becomes a day. When something is missing the model may search once more in its own words. It answers from these numbered sources and nothing else. Its text is thrown away if it cites something it was not given, and the answer written by rules is shown.
+Many questions are open ("why did she move?") and are answered by a sentence that nobody made a fact of. With the model writer on, the five steps run as before. Then a search over the whole question adds up to 15 more facts and 10 passages (`ask.passages`) that hold on the day in question. Each passage comes with its date, so that "yesterday" becomes a day. When something is missing the model may search once more in its own words. It answers from these numbered sources and nothing else. If its text has no source numbers, or some it was not given, the model is asked once more. If that does not help, its text is thrown away and the answer written by rules is shown.
+
+How the answer reads, such as its length or language, is up to you: for the namespace or [for one question](guidance.md#for-one-question).
 
 ## Reflect
 

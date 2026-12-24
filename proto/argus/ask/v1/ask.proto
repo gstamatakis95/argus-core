@@ -6,6 +6,7 @@ syntax = "proto3";
 package argus.ask.v1;
 
 import "argus/common/v1/common.proto";
+import "argus/settings/v1/settings.proto";
 
 option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1;askv1";
 
@@ -32,6 +33,7 @@ message AskRequest {
   Include include = 13;
   Limits limits = 14;
   Ranking ranking = 15;
+  argus.settings.v1.Guide guidance = 16;  // how a model answers this question, on top of the guidance of the namespace
 }
 
 // AnswerMode is how much work goes into an answer.

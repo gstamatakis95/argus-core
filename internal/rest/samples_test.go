@@ -8,18 +8,16 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/namespaces"
-	"github.com/gstamatakis95/argus-core/internal/samples"
 )
 
 // sampleLab is an empty workspace whose settings ask for a model at every step, with a model that counts its calls.
@@ -33,7 +31,7 @@ func sampleLab(t *testing.T) (*cloneLab, *forbidden) {
 // load asks for the sample from the default namespace and returns the namespace it goes to.
 func (l *cloneLab) load() string {
 	l.t.Helper()
-	code, v := l.call("POST", "/ui/samples", "default", map[string]any{"id": "saas-calls"})
+	code, v := l.call("POST", "/ui/samples", "default", map[string]any{"id": "artemis"})
 	if code != http.StatusAccepted {
 		l.t.Fatal(code, v)
 	}
@@ -44,7 +42,7 @@ func (l *cloneLab) load() string {
 func TestASampleIsLoadedAndDeleted(t *testing.T) {
 	l, model := sampleLab(t)
 	ns := l.load()
-	if e := l.entry(ns); e.State != namespaces.Loading || e.Sample != "saas-calls" {
+	if e := l.entry(ns); e.State != namespaces.Loading || e.Sample != "artemis" {
 		t.Fatalf("it starts as %+v", e)
 	}
 	if code, _ := l.call("DELETE", "/ui/samples", ns, nil); code != http.StatusConflict {
@@ -57,7 +55,7 @@ func TestASampleIsLoadedAndDeleted(t *testing.T) {
 	if e := l.entry(ns); e.State != namespaces.Ready {
 		t.Fatalf("%+v", e)
 	}
-	if l.facts(ns) < 100 || l.facts("default") != 0 {
+	if l.facts(ns) < 60 || l.facts("default") != 0 {
 		t.Errorf("%v facts in the sample, %v beside it", l.facts(ns), l.facts("default"))
 	}
 	t.Run("the tour", func(t *testing.T) { sampleTour(t, l, ns) })
@@ -75,7 +73,8 @@ func sampleTour(t *testing.T, l *cloneLab, ns string) {
 	if cur == nil {
 		t.Fatal("no tour in", v)
 	}
-	want := []string{"**Enterprise**", "**Growth**", "**$499,000**", "**310**", "**Meridian Logistics** uses"}
+	want := []string{"**Randy Bresnik**", "**lunar South Pole**", "**no earlier than 2025**", "**April 1, 2026**",
+		"**Bob Hines** works for"}
 	for _, x := range cur["tour"].([]any) {
 		st := x.(map[string]any)
 		if q, ok := st["ask"].(string); ok {
@@ -95,7 +94,7 @@ func sampleTour(t *testing.T, l *cloneLab, ns string) {
 	}
 }
 
-// sampleNews checks that whoever loaded the sample finds alerts of several kinds and one disagreement to settle.
+// sampleNews checks that whoever loaded the sample finds alerts and one disagreement to settle.
 func sampleNews(t *testing.T, l *cloneLab, ns string) {
 	ctx, sc := context.Background(), scope.Scope{Tenant: scope.DefaultTenant, Namespace: ns}
 	a, err := l.d.Alerts.For(ctx, sc)
@@ -106,12 +105,10 @@ func sampleNews(t *testing.T, l *cloneLab, ns string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kinds := map[string]bool{}
-	for _, x := range got.Items {
-		kinds[store.Str(x, "kind")] = true
-	}
-	if !kinds["expiry"] || !kinds["change"] || !kinds["contradiction"] {
-		t.Errorf("alerts of %v", kinds)
+	if !slices.ContainsFunc(got.Items, func(x store.Row) bool {
+		return strings.Contains(store.Str(x, "title"), "destination low Earth orbit (was lunar South Pole)")
+	}) {
+		t.Errorf("no alert about the new destination in %d", len(got.Items))
 	}
 	rv, err := l.d.Review.For(ctx, sc)
 	if err != nil {
@@ -142,8 +139,8 @@ func sampleGone(t *testing.T, l *cloneLab, ns string) {
 	now := kset.Current()
 	kset.Install(&kset.Resolver{Deployment: wantModels(true), Namespace: now.Namespace, TTL: now.TTL})
 	defer kset.Install(now)
-	if code, v := l.call("GET", "/search?q=Juniper", ns, nil); code != http.StatusOK ||
-		strings.Contains(fmt.Sprint(v), "Juniper Labs") {
+	if code, v := l.call("GET", "/search?q=Bresnik", ns, nil); code != http.StatusOK ||
+		strings.Contains(fmt.Sprint(v), "Randy Bresnik") {
 		t.Errorf("the search still finds it: %d %v", code, v)
 	}
 	if next := l.load(); next == ns {
@@ -183,8 +180,8 @@ func nothingLeft(t *testing.T, l *cloneLab, sc scope.Scope) {
 func TestASampleThatFailsIsLoadedAgain(t *testing.T) {
 	l, _ := sampleLab(t)
 	fill := l.d.Namespaces.Fill
-	l.d.Namespaces.Fill = func(ctx context.Context, s scope.Scope, id string, today time.Time, by string) error {
-		if err := fill(ctx, s, id, today, by); err != nil {
+	l.d.Namespaces.Fill = func(ctx context.Context, s scope.Scope, id, by string) error {
+		if err := fill(ctx, s, id, by); err != nil {
 			return err
 		}
 		return jobs.Fatal(errors.New("disk on fire"))
@@ -212,31 +209,5 @@ func TestASampleThatFailsIsLoadedAgain(t *testing.T) {
 	}
 	if code, _ := l.call("POST", "/ui/samples", "default", map[string]any{"id": "no"}); code != http.StatusNotFound {
 		t.Error("a sample that does not exist is loaded:", code)
-	}
-}
-
-// TestSamplesLoadOnAnyDay loads every sample as if it were another day of the year, since the days of its story move
-// with the day of loading.
-func TestSamplesLoadOnAnyDay(t *testing.T) {
-	l, _ := sampleLab(t)
-	ctx := context.Background()
-	for _, s := range samples.All() {
-		for i, day := range []string{"2024-02-29", "2025-03-31", "2025-12-31", "2026-01-01"} {
-			today, err := time.Parse(time.DateOnly, day)
-			if err != nil {
-				t.Fatal(err)
-			}
-			sc := scope.Scope{Tenant: scope.DefaultTenant, Namespace: fmt.Sprintf("day-%d", i)}
-			if err := l.d.Namespaces.Fill(ctx, sc, s.ID, today, "Ana"); err != nil {
-				t.Errorf("%s on %s: %v", s.ID, day, err)
-			}
-			k, err := l.d.Knowledge.For(ctx, sc)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if n, err := k.Store().Count(ctx, knowledge.Assertions, nil); err != nil || n < 100 {
-				t.Errorf("%s on %s has %d facts, %v", s.ID, day, n, err)
-			}
-		}
 	}
 }

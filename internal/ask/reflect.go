@@ -7,6 +7,7 @@
 package ask
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/agentloop"
+	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/prompts"
 )
@@ -55,7 +57,7 @@ func (r *run) reflect(out *Answer) error {
 	limits := agentloop.Limits{Rounds: atMost(r.req.Rounds, reflectRounds), ContextTokens: max(e.room, 1),
 		Tokens: r.req.Tokens, BudgetUSD: r.req.BudgetUSD}
 	got, err := r.a.Loop.Run(r.ctx, agentloop.Task{Step: reflectStep, RunID: r.req.RunID,
-		System: prompts.Text("ask/reflect"),
+		System: guidance.Add(r.ctx, prompts.Text("ask/reflect"), cmp.Or(r.req.Guide, guidance.Answers)),
 		Prompt: r.reflectInput(out, e), Tools: t.tools(), Finish: t.finish(), Limits: limits, Models: r.req.Models,
 		OnRound: r.sawRound, OnCall: r.sawCall})
 	if got != nil {

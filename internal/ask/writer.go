@@ -16,6 +16,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/agentloop"
+	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
@@ -93,7 +94,7 @@ func (r *run) rewrite(out *Answer) {
 	if out.Status == statusAnswered || len(r.cites.list) > ruled {
 		d, note = r.drafts(out, e)
 	}
-	text, used, ok := e.cited(d.text, ruled)
+	d, text, used, ok := r.keepToSources(out, e, d, ruled)
 	if !ok {
 		out.WriterNote, r.cites = note, before
 		return
@@ -110,7 +111,7 @@ func (r *run) rewrite(out *Answer) {
 func (r *run) drafts(out *Answer, e *evidence) (draft, string) {
 	var last draft
 	for i := 1; ; i++ {
-		d, err := r.a.draft(r.ctx, out, r.req, e.rows())
+		d, err := r.a.draft(r.ctx, out, r.req, writerInput(out, e.rows()))
 		switch {
 		case errors.Is(err, errSmallBudget) && i > 1:
 			return last, unfit
@@ -139,15 +140,37 @@ func (r *run) writerEvidence() int {
 	if r.req.Tokens == 0 {
 		return r.req.EvidenceTokens
 	}
-	left := max(1, r.req.Tokens-agentloop.Tokens(prompts.Text("ask/answer")+r.q)-agentloop.AnswerRoom)
+	left := max(1, r.req.Tokens-agentloop.Tokens(answerSystem(r.ctx)+r.q)-agentloop.AnswerRoom)
 	return min(left, atMost(r.req.EvidenceTokens, left))
 }
 
-// draft asks the model for an answer once.
-func (a *Asker) draft(ctx context.Context, out *Answer, q Request, rows string) (draft, error) {
+// keepToSources returns the wording of a draft with the sources it cites. A model whose draft names none, or some it
+// was not given, is asked once more.
+func (r *run) keepToSources(out *Answer, e *evidence, d draft, ruled int) (draft, string, []Citation, bool) {
+	text, used, ok := e.cited(d.text, ruled)
+	if ok || d.text == "" {
+		return d, text, used, ok
+	}
+	again, err := r.a.draft(r.ctx, out, r.req, writerInput(out, e.rows())+"\n\n"+prompts.Fill("ask/cite_again",
+		"answer", d.text))
+	if err != nil {
+		return d, "", nil, false
+	}
+	text, used, ok = e.cited(again.text, ruled)
+	return again, text, used, ok
+}
+
+// answerSystem is what the model that writes an answer is told, with the guidance for answers.
+func answerSystem(ctx context.Context) string {
+	return guidance.Add(ctx, prompts.Fill("ask/answer", "answers", guidance.Standard(ctx, guidance.Answers)),
+		guidance.Answers)
+}
+
+// draft asks the model for an answer once, with what writerInput wrote.
+func (a *Asker) draft(ctx context.Context, out *Answer, q Request, input string) (draft, error) {
 	spec := llmgateway.Resolve(ctx, "answer", q.Models)
 	sc, _ := scope.From(ctx)
-	system, input, budget := prompts.Text("ask/answer"), writerInput(out, rows), q.BudgetUSD
+	system, budget := answerSystem(ctx), q.BudgetUSD
 	if q.RunID == "" {
 		budget = 0
 	}

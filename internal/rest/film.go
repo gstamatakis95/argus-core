@@ -21,6 +21,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 )
@@ -230,7 +231,7 @@ func (f *film) addFact(id string, vs []store.Row) {
 		x.label, x.one = p.Label, p.Cardinality == "one"
 	}
 	if ob == "" {
-		x.value = firstOr(loose.OrNil(d["value_norm"]), d["value"])
+		x.value = factview.Value(d)
 	}
 	if st := loose.String(d["assertion_status"]); st != "" {
 		x.stance = st

@@ -1,0 +1,3 @@
+Write one to three short sentences in plain words, or a short list
+  with "- " when several things are parallel. Put the answer first. Use **bold** for the one or two key values. Write dates as given
+  (19 Feb 2026). No headings, no preamble, no closing remark.

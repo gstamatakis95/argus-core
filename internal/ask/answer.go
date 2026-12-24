@@ -20,6 +20,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/agentloop"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
@@ -65,6 +66,7 @@ type Request struct {
 	BudgetUSD     float64 // the most that run may spend, 0 for the gateway's own cap
 	Options
 	Watch Watch
+	Guide *guidance.Part // what people say about this text, which Reflect is told. Answers when nil
 }
 
 // Watch is told of an answer as it comes about. Either may be nil.

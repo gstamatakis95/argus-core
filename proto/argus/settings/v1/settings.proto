@@ -18,6 +18,8 @@ service SettingsService {
   rpc Put(PutRequest) returns (GetResponse);
   rpc Effective(EffectiveRequest) returns (EffectiveResponse);
   rpc History(HistoryRequest) returns (HistoryResponse);
+  rpc GetGuidance(GetGuidanceRequest) returns (GetGuidanceResponse);
+  rpc SetGuidance(SetGuidanceRequest) returns (GetGuidanceResponse);
 }
 
 // LLM: off turns every model step off (text, vector and graph search and the rule-based passes remain),
@@ -92,6 +94,26 @@ message Algorithm {
   google.protobuf.Struct params = 2;
 }
 
+// Guide is what people tell the models about one part of the work, in their own words. The text is added to the texts of
+// the layers below and to the standard one. With replace it takes their place, and an empty text then leaves none.
+message Guide {
+  optional string text = 1;
+  optional bool replace = 2;
+}
+
+// Guidance steers the steps that a model does. It has no effect on a step that works by rules, and none on the rules
+// about sources, quotes and the form of an answer.
+message Guidance {
+  Guide about = 1;      // what this namespace is for and about whom. Every step is told
+  Guide facts = 2;      // what to look for in documents, and what to leave out
+  Guide entities = 3;   // what counts as an entity, how to name and type it, which names are the same
+  Guide ontology = 4;   // how fine the classes and properties are and how they are named
+  Guide changes = 5;    // when a newer fact ends an older one
+  Guide summaries = 6;  // how the summary of an entity reads
+  Guide answers = 7;    // how a question is answered. Whoever may ask can also set it for one question
+  Guide documents = 8;  // how live documents are written
+}
+
 message Settings {
   LLM llm = 1;
   Extraction extraction = 2;
@@ -104,6 +126,7 @@ message Settings {
   // Stage (reader, discovery, population, resolution, contradiction, dedupe, summaries, review_order, reranker) to
   // algorithm.
   map<string, Algorithm> algorithms = 9;
+  Guidance guidance = 10;
 }
 
 message GetRequest { argus.common.v1.Scope scope = 1; }
@@ -135,3 +158,30 @@ message EffectiveResponse {
 
 message HistoryRequest { argus.common.v1.Scope scope = 1; int32 limit = 2; }
 message HistoryResponse { repeated GetResponse versions = 1; }
+
+// GuidancePart is one part of the work that people can guide.
+message GuidancePart {
+  string part = 1;      // about, facts, entities, ontology, changes, summaries, answers or documents
+  string title = 2;
+  string does = 3;      // what it is for, in a sentence
+  string example = 4;
+  string standard = 5;  // the standard text, empty when there is none
+  bool standard_used = 6;  // false when a layer replaced it
+  Guide own = 7;        // what the namespace says, unset when it says nothing
+  string above = 8;     // what the deployment and the tenant say
+  string text = 9;      // what the models are told on top of the standard text, all layers together
+  repeated string steps = 10;      // the steps that read it, by the names of the model steps
+  repeated string steps_off = 11;  // those of them that no model does now, so that it has no effect there
+}
+
+message GetGuidanceRequest { argus.common.v1.Scope scope = 1; }
+message GetGuidanceResponse { repeated GuidancePart parts = 1; }
+
+// SetGuidance saves what the namespace says about one part. Without a guide the namespace says nothing about it any
+// more, and what stands above it counts again.
+message SetGuidanceRequest {
+  argus.common.v1.Scope scope = 1;
+  string part = 2;
+  Guide guide = 3;
+  argus.common.v1.Author author = 4;
+}
