@@ -123,7 +123,8 @@ func (from *sources) find(text string) error {
 	}
 	slices.SortStableFunc(rs, func(a, b map[string]any) int {
 		x, y := s(a["doc_id"]), s(b["doc_id"])
-		return cmp.Or(cmp.Compare(dates[x], dates[y]), cmp.Compare(x, y), cmp.Compare(intOf(a["start"]), intOf(b["start"])))
+		return cmp.Or(cmp.Compare(dates[x], dates[y]), cmp.Compare(x, y),
+			cmp.Compare(intOf(a["start"]), intOf(b["start"])))
 	})
 	for _, x := range rs {
 		c := passageOf(x)

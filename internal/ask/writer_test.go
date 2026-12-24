@@ -150,7 +150,8 @@ func TestModelReadsPassages(t *testing.T) {
 	g = &fakeGen{reply: map[string]any{"answer": "It is slow " + last + ".", "enough": true}}
 	got := askModel(t, env, a, g, q)
 	c := got.Citations[len(got.Citations)-1]
-	if got.Writer != "model" || got.Status != "answered" || c.Kind != "passage" || !strings.Contains(got.Answer, fmt.Sprintf("[%d]", c.N)) {
+	if got.Writer != "model" || got.Status != "answered" || c.Kind != "passage" ||
+		!strings.Contains(got.Answer, fmt.Sprintf("[%d]", c.N)) {
 		t.Errorf("answer %q (%s), last citation %d %s", got.Answer, got.Status, c.N, c.Kind)
 	}
 }
