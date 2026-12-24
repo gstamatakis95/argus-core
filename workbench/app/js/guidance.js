@@ -25,11 +25,11 @@ function Curator() {
     <div class="row"><button class="btn primary" disabled=${!msg.trim() || busy} onClick=${ask}>Draft the change</button><span class="help">You see the exact edits before anything is applied.</span></div>
     ${draft && html`<div class="editor" style="margin:0">
       ${draft.problems && draft.problems.length > 0 && html`<p class="err">${draft.problems.join(", ")}</p>`}
-      ${draft.ops.length > 0 ? html`<div><p style="margin-bottom:6px"><b>This would make ${plural(draft.ops.length, "change")}:</b></p>
+      ${draft.ops.length > 0 ? html`<div><p style="margin-bottom:.375rem"><b>This would make ${plural(draft.ops.length, "change")}:</b></p>
         <div class="diff">${d.added.map(x => html`<div class="add"><b>+</b><span>${x.label}</span></div>`)}
           ${d.changed.map(x => html`<div class="chg"><b>~</b><span>${x.label}: ${Object.keys(x.fields).filter(f => f !== "locked").join(", ")} changed</span></div>`)}
           ${d.removed.map(x => html`<div class="del"><b>−</b><span>${x.label}</span></div>`)}</div>
-        <div class="row" style="margin-top:10px"><button class="btn primary" onClick=${apply}>Apply ${plural(draft.ops.length, "change")}</button><button class="btn quiet" onClick=${() => setDraft(null)}>Discard</button></div></div>`
+        <div class="row" style="margin-top:.625rem"><button class="btn primary" onClick=${apply}>Apply ${plural(draft.ops.length, "change")}</button><button class="btn quiet" onClick=${() => setDraft(null)}>Discard</button></div></div>`
         : html`<p>No edit was recognised in that request. Name the classes or properties as they appear in the ontology.</p>`}</div>`}
   </div></section>`
 }
@@ -44,7 +44,7 @@ function Rules() {
       rules.forEach(r => (groups[GROUP[r.kind] || "Other"] ||= []).push(r))
       return html`<div class="body stack">${Object.entries(groups).map(([g, list]) => html`<div><div class="row"><h3 class="grow">${g}: ${plural(list.length, "rule")}</h3>
           ${list.length > 6 && html`<button class="link small" onClick=${() => setOpen(open === g ? "" : g)}>${open === g ? "Show fewer" : "Show all"}</button>`}</div>
-        ${(open === g ? list : list.slice(0, 6)).map(r => html`<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line-2);flex-wrap:nowrap;align-items:flex-start">
+        ${(open === g ? list : list.slice(0, 6)).map(r => html`<div class="row" style="padding:.375rem 0;border-bottom:1px solid var(--line-2);flex-wrap:nowrap;align-items:flex-start">
           <span class="grow">${r.text}<span class="faint small"> from ${r.by}, ${when(r.at)}</span></span>
           <button class="btn sm quiet" onClick=${() => confirm("Forget this rule? The agents may repeat the mistake it prevents.") && act(() => api(`/rules/${r.id}`, { method: "DELETE" }), "Forgot the rule")}>Forget</button></div>`)}</div>`)}</div>`
     }}<//></section>`
@@ -53,5 +53,5 @@ function Rules() {
 export function GuidanceView() {
   return html`<div>
     <div class="page-head"><div><h1>Guidance</h1><p class="lede">How you steer the agents beyond fixing single items: ask for edits in plain words, and see and prune what they learned from your corrections.</p></div></div>
-    <div class="stack" style="max-width:900px;gap:18px"><${Curator}/><${Rules}/></div></div>`
+    <div class="stack" style="gap:1.125rem"><${Curator}/><${Rules}/></div></div>`
 }

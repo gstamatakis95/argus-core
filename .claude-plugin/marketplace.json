@@ -1,0 +1,12 @@
+{
+  "name": "argus",
+  "description": "Lets Claude work with your own Argus",
+  "owner": { "name": "Argus" },
+  "plugins": [
+    {
+      "name": "argus",
+      "source": "./plugins/argus",
+      "description": "Ask your Argus knowledge graph, with sources and dates, and suggest corrections"
+    }
+  ]
+}

@@ -63,6 +63,7 @@ The first column is what the others are compared with, and only scores that diff
 | `knowledge` | Are duplicates merged, contradicted facts retired, summaries correct? | Yes |
 | `search` | Is what answers a question at the top, and does the reranker help? The questions use the words of the ontology, so people who word things differently will see lower scores | Yes |
 | `alignment` | Is the ontology matched to the right schema.org and FIBO terms? | Yes |
+| `agents` | Does an agent get everyday jobs done over MCP, with sources, in few calls and tokens? | Yes, with a script in place of a model |
 | `temporal` | Does the graph answer what was true when, and what was believed when? | No |
 | `review` | How fast does the review queue find the wrong facts? | No |
 | `dates` | Does a model read from talk when a fact held? | Only with a model |
@@ -91,6 +92,19 @@ This costs money. The run refuses calls that would pass `BUDGET`, which is 1 dol
 - **Samples keep their answers.** Runs that ask one prompt several times, to see how much answers differ, name each sample. Two runs over the same kept answers give the same scores.
 - **`dates` has a coverage score** next to its accuracy, the share of statements for which a fact was read at all. Reading few statements well does not pass.
 
+## An agent at work
+
+`agents` loads the sample of customer calls into core, connects over MCP and gives out 13 jobs, such as "Who corrected it?" and "The seat count is wrong. Do what is right." It needs no server and no platform.
+
+<picture><source media="(max-width: 1199px)" srcset="../docs/diagrams/agent-test-phone.svg">
+<img src="../docs/diagrams/agent-test.svg" alt="Jobs go to a script or to a model. Both use the same tools of an argus with sample data, and what they hand in is scored on four counts"></picture>
+
+- **Without a model** a script does each job in the fewest calls that work. It says nothing about how clever an agent is. It fails when a tool can no longer do its job, and it shows when answers grow, because an agent pays for every token it reads.
+- **With a model** (`make bench-model S=agents`) the model gets the tools and finds its own way, once with the skill of the [plugin](../plugins/argus/skills/argus/SKILL.md) and once without. The difference is what the skill is worth.
+- **A source counts only when it was read.** An id that no tool gave the agent is made up, and the answer scores as unsourced.
+
+It always runs in memory, also with `PG=1`.
+
 ## Running several loops at once
 
 <picture><source media="(max-width: 1199px)" srcset="../docs/diagrams/bench-side-by-side-phone.svg">
@@ -104,6 +118,7 @@ Runs share nothing but files under `runs/` and `.argus/`, so give each agent its
 | --- | --- |
 | `main.go`, `run.go`, `suites.go`, `report.go`, `contest.go` | The program: flags, running suites side by side, the list of suites, the comparison, algorithms against each other |
 | `evals/` | The suites on our own gold sets |
+| `agents/` | The jobs for agents, and who does them |
 | `public/` | The public benchmarks |
 | `gold/` | The gold sets: documents with the schema and facts they state |
 | `results/` | Committed results |

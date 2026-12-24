@@ -164,7 +164,7 @@ export function FactHistory({ id, onClose }) {
   return html`<${Modal} title="History of this fact" onClose=${onClose}><div class="fhist">
     <${Loading} state=${state}>${d => {
       const last = d.versions[d.versions.length - 1]
-      return html`<p class="dim" style="margin:2px 0 12px">${last.label}</p>
+      return html`<p class="dim" style="margin:2px 0 .75rem">${last.label}</p>
       <ol>${d.versions.map((v, i) => html`<li class=${v.tx_to ? "" : "cur"}>
         <div class="row"><b>${i === 0 ? "First recorded" : v.tx_to ? "Changed" : "Current belief"}</b><span class="faint small">${moment(v.tx_from)}${v.tx_to ? " until " + moment(v.tx_to) : ""}</span>
           <span class="grow"></span><span class="tag">${WHO[v.author_kind] || v.author_kind}${v.author && v.author_kind === "human" ? ": " + v.author : ""}</span></div>
@@ -172,14 +172,14 @@ export function FactHistory({ id, onClose }) {
         ${i > 0 && html`<ul class="small">${Object.entries(v.changed).filter(([k]) => FIELD[k]).map(([k, c]) => html`<li>${FIELD[k]}: ${k === "valid" ? html`${span(...c.from)} <i>became</i> ${span(...c.to)}`
           : k === "status" ? html`${STATE[c.from] || c.from} <i>became</i> ${STATE[c.to] || c.to}` : html`${String(c.from)} <i>became</i> ${String(c.to)}`}</li>`)}</ul>`}
         ${v.reason && html`<div class="faint small">Why: ${v.reason}</div>`}</li>`)}</ol>
-      ${edit ? html`<form class="row" style="margin-top:12px;flex-wrap:wrap" onSubmit=${e => {
+      ${edit ? html`<form class="row" style="margin-top:.75rem;flex-wrap:wrap" onSubmit=${e => {
         e.preventDefault()
         act(() => api(`/temporal/facts/${id}/validity`, { method: "POST", body: { valid_from: edit.f || null, valid_to: edit.t || null, reviewer: reviewer(), reason: "set in the workbench" } }), "Saved when this fact was true. It is locked now.").then(r => r && (setEdit(null), state.reload()))
       }}>
           <label class="small">True from <input class="field" type="date" value=${edit.f} onInput=${e => setEdit({ ...edit, f: e.target.value })}/></label>
           <label class="small">until <input class="field" type="date" value=${edit.t} onInput=${e => setEdit({ ...edit, t: e.target.value })}/></label>
           <button class="btn primary">Save</button><button type="button" class="btn quiet" onClick=${() => setEdit(null)}>Cancel</button></form>`
-        : html`<div class="row" style="margin-top:14px"><button class="btn" disabled=${off} title=${off ? "Go back to now to edit" : ""} onClick=${() => setEdit({ f: (last.valid_from || "").slice(0, 10), t: (last.valid_to || "").slice(0, 10) })}>Set when it was true</button>
+        : html`<div class="row" style="margin-top:.875rem"><button class="btn" disabled=${off} title=${off ? "Go back to now to edit" : ""} onClick=${() => setEdit({ f: (last.valid_from || "").slice(0, 10), t: (last.valid_to || "").slice(0, 10) })}>Set when it was true</button>
           <a class="btn quiet" href=${href("item", "fact/" + id)} onClick=${onClose}>Open the fact</a><span class="grow"></span><button class="btn quiet" onClick=${onClose}>Close</button></div>`}`
     }}<//>
   </div><//>`
@@ -216,7 +216,7 @@ function PlaneDialog({ entityId, lane, onClose }) {
         <text x="12" y=${H / 2} class="axis" text-anchor="middle" transform=${`rotate(-90 12 ${H / 2})`}>what we knew, later upward →</text>
       </svg>
       <div class="legend small">${values.map((v, i) => html`<span class="k" style=${`background:${COLORS[i % 8]}`}></span>${v}`)}</div>
-      <p class="small dim" style="margin-top:8px;min-height:2.9em">${hover ? html`<b>${hover.value}</b>: true ${span(hover.valid_from, hover.valid_to)}. We believed this from ${moment(hover.tx_from)}${hover.tx_to ? " until " + moment(hover.tx_to) : " and still do"}${hover.reason ? ` (${hover.reason})` : ""}.`
+      <p class="small dim" style="margin-top:.5rem;min-height:2.9em">${hover ? html`<b>${hover.value}</b>: true ${span(hover.valid_from, hover.valid_to)}. We believed this from ${moment(hover.tx_from)}${hover.tx_to ? " until " + moment(hover.tx_to) : " and still do"}${hover.reason ? ` (${hover.reason})` : ""}.`
         : "Read a row across to see the timeline as we understood it at that moment. Read a column upward to see how our belief about one day changed. The top row is what we believe now."}</p></div>`
     }}<//>
     <div class="row"><span class="grow"></span><button class="btn quiet" onClick=${onClose}>Close</button></div></div><//>`
@@ -246,19 +246,19 @@ export function TimeView({ query }) {
     ${v.kind === "assertions" && html`<a class="link small" href=${href("entities", v.fact.subject_id)}>open</a>`}</li>`
   const axis = a.tx !== b.tx && a.valid === b.valid ? "Only our knowledge differs between the two points, so this is what we learned or corrected."
     : a.tx === b.tx && a.valid !== b.valid ? "Only the day differs, so this is how the world changed between the two days, as far as we know." : "Both the day and our knowledge differ."
-  return html`<div style="max-width:980px">
+  return html`<div>
     <div class="page-head"><div><h1>Time</h1><p class="lede">Everything here has two dates: when it was true in the world, and when we found out. Pick two points to see what differs between them. Use the clock in the top bar to move every other screen to a point in time.</p></div></div>
     <div class="row points"><${PointInput} label="From" value=${a} onChange=${setA}/><span class="arrow" aria-hidden="true">→</span><${PointInput} label="To" value=${b} onChange=${setB}/>
       <div class="seg" role="group" aria-label="What to compare">${KINDS.map(([k, l]) => html`<button aria-pressed=${kind === k} onClick=${() => setKind(k)}>${l}</button>`)}</div></div>
     ${same ? html`<div class="empty"><b>The two points are the same</b>Change a date on either side.</div>` : html`<${Loading} state=${state}>${d => d && html`<div>
-      <p class="dim" style="margin:14px 0 10px">${axis} ${plural(d.added.length, "thing")} appeared, ${d.removed.length} went away, ${d.changed.length} changed.</p>
+      <p class="dim" style="margin:.875rem 0 .625rem">${axis} ${plural(d.added.length, "thing")} appeared, ${d.removed.length} went away, ${d.changed.length} changed.</p>
       <div class="diff3">
         <section class="panel"><header><h2>Appeared</h2><span class="count">${d.added.length}</span></header><ul>${d.added.slice(0, 200).map(line)}${!d.added.length && html`<li class="faint">Nothing</li>`}</ul></section>
         <section class="panel"><header><h2>Went away</h2><span class="count">${d.removed.length}</span></header><ul>${d.removed.slice(0, 200).map(line)}${!d.removed.length && html`<li class="faint">Nothing</li>`}</ul></section>
         <section class="panel"><header><h2>Changed</h2><span class="count">${d.changed.length}</span></header><ul>${d.changed.slice(0, 200).map(c => html`<li><span>${c.label}</span>
           <span class="faint small">${Object.entries(c.fields).filter(([k]) => FIELD[k] !== null && k !== "created_at").slice(0, 4).map(([k, f]) => k === "valid" ? `true ${span(...f.from)} became ${span(...f.to)}` : `${FIELD[k] || k}: ${JSON.stringify(f.from)} became ${JSON.stringify(f.to)}`).join(", ")}${c.author ? ` (by ${c.author})` : ""}</span></li>`)}${!d.changed.length && html`<li class="faint">Nothing</li>`}</ul></section>
       </div></div>`}<//>`}
-    <p class="small faint" style="margin-top:18px">${axes ? `${axes.versions.toLocaleString()} versions on record. Nothing is ever overwritten: a change closes the old version and adds a new one.` : ""}
+    <p class="small faint" style="margin-top:1.125rem">${axes ? `${axes.versions.toLocaleString()} versions on record. Nothing is ever overwritten: a change closes the old version and adds a new one.` : ""}
       ${check.data ? (check.data.ok ? " The record is consistent: no moment has two answers." : " Warning: the consistency check found problems. See /temporal/check.") : ""}</p>
   </div>`
 }

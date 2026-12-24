@@ -84,7 +84,7 @@ function Composer({ graph, query }) {
   }
   const needsTarget = !["add_class", "add_property"].includes(action)
   const only = action === "set_parent" ? "class" : null
-  return html`<div class="stack" style="max-width:820px;gap:16px">
+  return html`<div class="stack" style="gap:1rem">
     <section class="panel"><header><h2>What should change</h2></header><div class="body stack">
       <div class="editor" style="margin:0"><div class="cols">
         <label>Change<select class="field" value=${action} onChange=${e => {
@@ -106,10 +106,10 @@ function Composer({ graph, query }) {
       <div class="row"><button class="btn" onClick=${add}>Add this change</button></div></div>
       <div class="row" style="flex-wrap:nowrap"><input class="field grow" placeholder="Or say it in plain words: merge client into account, then rename region to territory" value=${words} onInput=${e => setWords(e.target.value)} onKeyDown=${e => e.key === "Enter" && words.trim() && fromWords()}/>
         <button class="btn" disabled=${!words.trim() || busy} onClick=${fromWords}>Draft</button></div>
-      ${ops.length > 0 && preview && html`<div><h3 style="margin-bottom:6px">${plural(ops.length, "change")} in this proposal</h3>
-        ${preview.lines.map((l, i) => html`<div class="row" style="padding:4px 0;border-bottom:1px solid var(--line-2)"><span class="grow">${l.text}</span><button class="btn sm quiet" onClick=${() => drop(i)}>Remove</button></div>`)}
-        <h3 style="margin:14px 0 6px">What it would do to the ontology</h3><${DiffLines} d=${preview.diff} names=${preview.names}/>
-        <p class="help" style="margin-top:8px">${preview.impact.entities || preview.impact.facts ? `Touches classes and properties used by ${plural(preview.impact.entities, "entity", "entities")} and ${plural(preview.impact.facts, "fact")}. Their data is migrated, not lost.` : "No existing entity or fact is affected."}
+      ${ops.length > 0 && preview && html`<div><h3 style="margin-bottom:.375rem">${plural(ops.length, "change")} in this proposal</h3>
+        ${preview.lines.map((l, i) => html`<div class="row" style="padding:.25rem 0;border-bottom:1px solid var(--line-2)"><span class="grow">${l.text}</span><button class="btn sm quiet" onClick=${() => drop(i)}>Remove</button></div>`)}
+        <h3 style="margin:.875rem 0 .375rem">What it would do to the ontology</h3><${DiffLines} d=${preview.diff} names=${preview.names}/>
+        <p class="help" style="margin-top:.5rem">${preview.impact.entities || preview.impact.facts ? `Touches classes and properties used by ${plural(preview.impact.entities, "entity", "entities")} and ${plural(preview.impact.facts, "fact")}. Their data is migrated, not lost.` : "No existing entity or fact is affected."}
           ${preview.locked.length ? ` ${preview.locked.join(", ")} ${preview.locked.length === 1 ? "is" : "are"} locked by a person, and applying this changes ${preview.locked.length === 1 ? "it" : "them"} anyway.` : ""}</p></div>`}
     </div></section>
     <section class="panel"><header><h2>Why</h2></header><div class="body editor" style="margin:0;background:none">
@@ -128,28 +128,28 @@ function Detail({ id }) {
   return html`<${Loading} state=${state}>${p => {
     const open = p.status === "open", me = t.me ? t.me.name : "", mine = (p.votes.find(v => v.member === me) || {}).vote
     const broken = open && p.preview.lines.filter(l => !l.applies).length
-    return html`<div style="max-width:860px">
-      <div class="row" style="align-items:flex-start;margin-bottom:10px"><div class="grow"><h2 style="font-size:21px">${p.title}</h2>
-        <div class="row dim small" style="margin-top:4px"><span class="tag ${p.status}">${STATUS[p.status]}</span><${Person} name=${p.author}/><span>proposed ${when(p.created_at)} against version ${p.base_version}</span></div></div></div>
-      ${p.rationale && html`<p class="read" style="margin-bottom:14px;font-size:16.5px">${p.rationale}</p>`}
-      ${!open && html`<p class="panel" style="padding:8px 12px;margin-bottom:14px">${STATUS[p.status]} by ${p.decided_by} ${when(p.decided_at)}${p.version_after ? html`. It made <a class="link" href=${href("history", p.version_after)}>version ${p.version_after}</a>` : ""}${p.decision_note ? `. “${p.decision_note}”` : "."}</p>`}
-      <h3 style="margin-bottom:6px">${plural(p.preview.lines.length, "change")}</h3>
-      ${p.preview.lines.map(l => html`<div class="row" style="padding:4px 0;border-bottom:1px solid var(--line-2)"><span class="grow">${l.text}</span>${!l.applies && html`<span class="tag flag">no longer applies</span>`}</div>`)}
-      ${open && html`<div style="margin-top:14px"><h3 style="margin-bottom:6px">What it would do now</h3><${DiffLines} d=${p.preview.diff} names=${p.preview.names}/>
-        <p class="help" style="margin-top:8px">${p.preview.impact.entities || p.preview.impact.facts ? `Touches what ${plural(p.preview.impact.entities, "entity", "entities")} and ${plural(p.preview.impact.facts, "fact")} use. ` : "No existing entity or fact is affected. "}
+    return html`<div>
+      <div class="row" style="align-items:flex-start;margin-bottom:.625rem"><div class="grow"><h2 style="font-size:var(--t-xl)">${p.title}</h2>
+        <div class="row dim small" style="margin-top:.25rem"><span class="tag ${p.status}">${STATUS[p.status]}</span><${Person} name=${p.author}/><span>proposed ${when(p.created_at)} against version ${p.base_version}</span></div></div></div>
+      ${p.rationale && html`<p class="read" style="margin-bottom:.875rem;font-size:var(--t-lg)">${p.rationale}</p>`}
+      ${!open && html`<p class="panel" style="padding:.5rem .75rem;margin-bottom:.875rem">${STATUS[p.status]} by ${p.decided_by} ${when(p.decided_at)}${p.version_after ? html`. It made <a class="link" href=${href("history", p.version_after)}>version ${p.version_after}</a>` : ""}${p.decision_note ? `. “${p.decision_note}”` : "."}</p>`}
+      <h3 style="margin-bottom:.375rem">${plural(p.preview.lines.length, "change")}</h3>
+      ${p.preview.lines.map(l => html`<div class="row" style="padding:.25rem 0;border-bottom:1px solid var(--line-2)"><span class="grow">${l.text}</span>${!l.applies && html`<span class="tag flag">no longer applies</span>`}</div>`)}
+      ${open && html`<div style="margin-top:.875rem"><h3 style="margin-bottom:.375rem">What it would do now</h3><${DiffLines} d=${p.preview.diff} names=${p.preview.names}/>
+        <p class="help" style="margin-top:.5rem">${p.preview.impact.entities || p.preview.impact.facts ? `Touches what ${plural(p.preview.impact.entities, "entity", "entities")} and ${plural(p.preview.impact.facts, "fact")} use. ` : "No existing entity or fact is affected. "}
           ${p.moved_on ? "The ontology has changed since this was written. The preview is against the current version. " : ""}${broken ? `${plural(broken, "change")} can no longer be applied and would be skipped. ` : ""}
           ${p.preview.locked.length ? `Locked by a person: ${p.preview.locked.join(", ")}.` : ""}</p></div>`}
-      <div class="row" style="margin:16px 0 6px"><h3 class="grow">Where people stand</h3></div>
+      <div class="row" style="margin:1rem 0 .375rem"><h3 class="grow">Where people stand</h3></div>
       <div class="row">${p.votes.map(v => html`<span class="vote ${v.vote}"><${Avatar} name=${v.member} size=${20}/>${v.member} ${v.vote === "approve" ? "is in favour" : "asks for changes"}</span>`)}
         ${!p.votes.length && html`<span class="help">Nobody has weighed in yet.</span>`}</div>
-      ${open && html`<div class="row" style="margin-top:10px"><div class="seg"><button aria-pressed=${mine === "approve"} onClick=${() => post("vote", { vote: mine === "approve" ? "none" : "approve" }, "Noted")}>In favour</button>
+      ${open && html`<div class="row" style="margin-top:.625rem"><div class="seg"><button aria-pressed=${mine === "approve"} onClick=${() => post("vote", { vote: mine === "approve" ? "none" : "approve" }, "Noted")}>In favour</button>
           <button aria-pressed=${mine === "changes"} onClick=${() => post("vote", { vote: mine === "changes" ? "none" : "changes" }, "Noted. Say what should change in the discussion.")}>Needs changes</button></div>
         <span class="grow"></span>
         ${p.author === me && html`<button class="btn" onClick=${() => confirm("Withdraw this proposal?") && post("withdraw", {}, "Withdrawn")}>Withdraw</button>`}</div>
-        ${t.me && t.me.can.steward && html`<div class="editor" style="margin-top:14px"><label>Decision note (optional)<input class="field" value=${note} onInput=${e => setNote(e.target.value)}/></label>
+        ${t.me && t.me.can.steward && html`<div class="editor" style="margin-top:.875rem"><label>Decision note (optional)<input class="field" value=${note} onInput=${e => setNote(e.target.value)}/></label>
           <div class="row"><button class="btn primary" onClick=${() => post("apply", { note }, r => `Applied. The ontology is now version ${r.version}.`)}>Apply to the ontology</button>
             <button class="btn danger" onClick=${() => post("decline", { note }, "Declined")}>Decline</button><span class="help">Applying makes a new version that can be undone from History.</span></div></div>`}`}
-      <h3 style="margin:22px 0 8px">Discussion</h3><${Discussion} kind="proposal" id=${id} key=${id}/>
+      <h3 style="margin:1.375rem 0 .5rem">Discussion</h3><${Discussion} kind="proposal" id=${id} key=${id}/>
     </div>`
   }}<//>`
 }

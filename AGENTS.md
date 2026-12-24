@@ -22,12 +22,13 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 | `workbench/app/` | The workbench UI: plain ES modules, Preact with htm, vendored, no build step, built into the binary |
 | `tests/ui/` | The 18 browser suites (`tools/ui-suites.sh`) |
 | `contracts/` | The UI's OpenAPI, the agent tools, the source event schema, and `conformance/`, golden HTTP cases |
-| `benchmarks/` | Everything that scores Argus: `evals/` (the gold-set, knowledge, temporal, review-order and alignment suites), `public/` (public benchmarks), `replay/` (kept model answers), `gold/` (gold sets), `results/` (committed results) |
+| `benchmarks/` | Everything that scores Argus: `evals/` (the gold-set, knowledge, temporal, review-order and alignment suites), `agents/` (an agent doing everyday jobs over MCP), `public/` (public benchmarks), `replay/` (kept model answers), `gold/` (gold sets), `results/` (committed results) |
+| `plugins/`, `.claude-plugin/` | The plugin for Claude Code with the skill that teaches an agent to use Argus, and the list it is installed from |
 | `data/samples/` | Sample files for the upload screens |
 | `docs/` | Short guides with their diagrams. `docs/site.json` is their menu |
 | `internal/guides` | Shows the guides of `docs/` at `/docs` of the running program, offline |
 | `site/` | The public site: the guides as pages, a landing page, and core in the browser as a live demo ([site/README.md](site/README.md)) |
-| `tools/` | The checks (`gostyle`, `prose`) and the diagrams (`diagrams`, drawn with `draw`) |
+| `tools/` | The checks (`gostyle`, `prose`), the guides for agents on the public site (`llmstxt`) and the diagrams (`diagrams`, drawn with `draw`) |
 
 ## Rules
 
@@ -48,6 +49,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 - **Docs are short and plain.** Say what a thing does for the reader first. When behaviour changes, change its guide in the same pull request. A new guide gets a line in `docs/site.json`, the menu of the [site](site/README.md).
 - **No em dashes and no semicolons** in Markdown, comments and text on screen, and none in JavaScript, TypeScript or shell scripts, where a new line does the same. Go, SQL, CSS and Protocol Buffers keep the ones their grammar needs. `go run ./tools/prose .` finds the rest.
 - **No secrets, account ids or personal e-mail addresses in the repository.** Credentials come from the environment.
+- **Agents are users.** A new or renamed agent tool goes into the skill in `plugins/argus` when agents should reach for it, and `make bench S=agents` shows whether they still get their work done, and at how many tokens.
 - **Releases are tags.** `vX.Y.Z` builds the binaries into a GitHub release (`.github/workflows/release.yml`). argus-platform pins a commit or a tag in its own change.
 
 ## Checks

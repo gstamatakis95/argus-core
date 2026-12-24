@@ -88,7 +88,7 @@ export function Suggestions({ query }) {
   return html`<${Loading} state=${page}>${d => html`<div>
     <div class="toolbar"><div class="seg">${Object.entries(STATE).map(([k, l]) => html`<button aria-pressed=${state === k} onClick=${() => show({ state: k })}>${l}<span class="n">${d.counts[k] || 0}</span></button>`)}</div>
       <span class="help">${state === "open" && d.total ? `${plural(d.total, "suggestion")} not in the graph yet. You decide.` : ""}</span></div>
-    ${d.items.length ? html`<div class="stack" style="max-width:860px">${d.items.map(s => html`<${Suggestion} key=${s.id} s=${s}/>`)}</div>`
+    ${d.items.length ? html`<div class="stack">${d.items.map(s => html`<${Suggestion} key=${s.id} s=${s}/>`)}</div>`
       : html`<div class="panel empty"><b>${EMPTY[state][0]}</b>${EMPTY[state][1]}</div>`}
     <${Pager} total=${d.total} offset=${offset} limit=${limit} noun="suggestion" onChange=${o => show({ offset: o })}/></div>`}<//>`
 }

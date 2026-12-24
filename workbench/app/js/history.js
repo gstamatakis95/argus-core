@@ -45,7 +45,7 @@ function Versions({ id, graph }) {
     return html`<div class="hist"><div class="versions">${list.map(v => html`<button aria-pressed=${v.version === cur.version} onClick=${() => go("history", v.version)}>
         <b>${v.version}</b><small>${v.kind === "discovery" ? `Agents: discovery${v.method ? `, ${v.method}` : ""}` : v.kind === "revert" ? `Undo by ${v.author}` : v.kind === "curator" ? `${v.author}, by request` : v.author || "edit"}</small>
         <small>${plural(v.ops, "change")}, ${when(v.created_at)}</small></button>`)}</div>
-      <div><div class="row" style="margin-bottom:12px"><div class="grow"><h2>Version ${cur.version}</h2><span class="dim small">${(cur.rationale || "").replace(/ ?\bcha_\w+/, "")}${cur.method ? ` with ${cur.method}` : ""}${cur.rationale ? ". " : ""}Compared with ${cur.previous}.</span></div>
+      <div><div class="row" style="margin-bottom:.75rem"><div class="grow"><h2>Version ${cur.version}</h2><span class="dim small">${(cur.rationale || "").replace(/ ?\bcha_\w+/, "")}${cur.method ? ` with ${cur.method}` : ""}${cur.rationale ? ". " : ""}Compared with ${cur.previous}.</span></div>
           <a class="btn sm" href=${href("ontology", null, cur.version === graph.version ? null : { version: cur.version })}>Open this version</a>
           ${cur.changeset_id && cur.status !== "reverted" && cur.kind !== "revert" && html`<button class="btn sm danger" onClick=${() => confirm(`Undo everything version ${cur.version} changed? This adds a new version and erases nothing.`) && revert(cur)}>Undo this version</button>`}
           ${cur.status === "reverted" && html`<span class="tag">undone later</span>`}</div>
@@ -67,15 +67,15 @@ function Log({ query }) {
   const set = patch => go("history", null, { tab: "log", layer, people: people ? "1" : "", ...patch })
   return html`<div>
     <div class="toolbar"><div class="seg">${[["", "Everything"], ["tbox", "Ontology"], ["abox", "Entities and facts"]].map(([k, l]) => html`<button aria-pressed=${layer === k} onClick=${() => set({ layer: k })}>${l}</button>`)}</div>
-      <label class="row" style="gap:5px"><input type="checkbox" checked=${people} onChange=${e => set({ people: e.target.checked ? "1" : "" })}/>Only changes made by people</label></div>
+      <label class="row" style="gap:.375rem"><input type="checkbox" checked=${people} onChange=${e => set({ people: e.target.checked ? "1" : "" })}/>Only changes made by people</label></div>
     <${Loading} state=${state}>${first => {
       const all = [first, ...pages], items = all.flatMap(p => p.items), next = all[all.length - 1].next_before
       if (!items.length) return html`<div class="panel empty"><b>${people ? "No one has changed anything yet" : "Nothing has happened yet"}</b>${people ? "Edits, merges, accepts and rejects made by people will be listed here." : "Ingest sources and run the agents to get started."}</div>`
-      return html`<div class="log" style="max-width:900px">${items.map(g => html`<div class="g" key=${g.seq}><div><div class="who"><span class=${g.author_kind === "human" ? "human-dot" : "agent-dot"}></span>${g.author_kind === "human" ? g.author : "Agents"}</div>
+      return html`<div class="log">${items.map(g => html`<div class="g" key=${g.seq}><div><div class="who"><span class=${g.author_kind === "human" ? "human-dot" : "agent-dot"}></span>${g.author_kind === "human" ? g.author : "Agents"}</div>
           <div class="when">${when(g.at)}${g.version ? `, v${g.version}` : ""}</div></div>
         <div>${g.count > 4 ? html`<details><summary>${summary(g)}</summary><ul>${g.entries.map(e => html`<li>${e.text}</li>`)}${g.count > g.entries.length && html`<li>and ${g.count - g.entries.length} more</li>`}</ul></details>`
           : html`<ul style="margin:0;color:var(--ink)">${g.entries.map(e => html`<li>${e.entity ? html`<a href=${href("entities", e.entity)}>${e.text}</a>` : e.text}</li>`)}</ul>`}</div></div>`)}
-        ${next && html`<p style="padding:12px 0"><button class="btn" onClick=${() => more(next)}>Show earlier changes</button></p>`}</div>`
+        ${next && html`<p style="padding:.75rem 0"><button class="btn" onClick=${() => more(next)}>Show earlier changes</button></p>`}</div>`
     }}<//>
   </div>`
 }
@@ -89,7 +89,7 @@ function Compare({ query, graph }) {
     if (!list.length) return html`<div class="panel empty"><b>Nothing to compare yet</b>There is only the empty starting point.</div>`
     const all = [...list.map(v => v.version), "0.0.0"], to = query.to || all[0], from = query.from || all[Math.min(all.length - 1, 1)]
     const set = patch => go("history", null, { tab: "compare", from, to, ...patch })
-    return html`<div style="max-width:900px"><div class="toolbar"><span class="dim">From</span><select class="field" value=${from} onChange=${e => set({ from: e.target.value })} aria-label="From version">${all.map(v => html`<option value=${v}>${v === "0.0.0" ? "the start (empty)" : "version " + v}</option>`)}</select>
+    return html`<div><div class="toolbar"><span class="dim">From</span><select class="field" value=${from} onChange=${e => set({ from: e.target.value })} aria-label="From version">${all.map(v => html`<option value=${v}>${v === "0.0.0" ? "the start (empty)" : "version " + v}</option>`)}</select>
         <span class="dim">to</span><select class="field" value=${to} onChange=${e => set({ to: e.target.value })} aria-label="To version">${all.filter(v => v !== "0.0.0").map(v => html`<option value=${v}>version ${v}${v === all[0] ? " (latest)" : ""}</option>`)}</select>
         <button class="btn sm quiet" onClick=${() => set({ from: to, to: from === "0.0.0" ? to : from })}>Swap</button></div>
       <${CompareBody} from=${from} to=${to} key=${from + to}/></div>`
@@ -100,13 +100,13 @@ function CompareBody({ from, to }) {
   const state = useData(() => api("/ui/team/compare", { params: { frm: from, to } }), [from, to])
   return html`<${Loading} state=${state}>${d => {
     const s = d.summary
-    return html`<div><div class="tiles" style="margin-bottom:14px">
+    return html`<div><div class="tiles" style="margin-bottom:.875rem">
         <div class="tile"><b class="num">${s.added}</b><span>added</span></div><div class="tile"><b class="num">${s.changed}</b><span>changed</span></div><div class="tile"><b class="num">${s.removed}</b><span>retired</span></div>
         <div class="tile"><b class="num">${s.classes[0]} → ${s.classes[1]}</b><span>classes</span></div><div class="tile"><b class="num">${s.properties[0]} → ${s.properties[1]}</b><span>properties</span></div>
         <div class="tile"><b class="num">${s.entities_touched}</b><span>entities under changed classes</span><small>${plural(s.facts_touched, "fact")} under changed properties</small></div></div>
-      ${Object.keys(d.people).length > 0 && html`<p class="row dim" style="margin-bottom:12px">Changed by ${Object.entries(d.people).map(([p, n]) => html`<span class="row" style="gap:4px">${p === "Agents" ? html`<span><span class="agent-dot"></span>Agents</span>` : html`<${Person} name=${p}/>`}<span class="num faint">${n}</span></span>`)}</p>`}
+      ${Object.keys(d.people).length > 0 && html`<p class="row dim" style="margin-bottom:.75rem">Changed by ${Object.entries(d.people).map(([p, n]) => html`<span class="row" style="gap:.25rem">${p === "Agents" ? html`<span><span class="agent-dot"></span>Agents</span>` : html`<${Person} name=${p}/>`}<span class="num faint">${n}</span></span>`)}</p>`}
       <${DiffLines} d=${d} names=${d.names}/>
-      <p class="help" style="margin-top:10px">Counts next to a line are the entities and facts that use that class or property today.</p></div>`
+      <p class="help" style="margin-top:.625rem">Counts next to a line are the entities and facts that use that class or property today.</p></div>`
   }}<//>`
 }
 

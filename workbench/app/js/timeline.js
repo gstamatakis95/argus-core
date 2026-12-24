@@ -684,7 +684,7 @@ function ChangeItem({ c, tx, onPick, onDay }) {
     <span class="tl-badge ${c.kind}" aria-hidden="true">${KIND[c.kind][0]}</span>
     <div><button class="plain" onClick=${() => onPick(c.f)} title="Show its story">${c.text}</button>
       <div class="small dim">${detail}${by && c.kind !== "elsewhere" ? html` · by ${by}` : ""}${v && v.who === "human" && tx && v.why && v.why.length > 8 ? html` · “${v.why}”` : ""}</div>
-      ${c.kind === "elsewhere" && isFinite(v.a) && html`<button class="btn sm quiet" style="margin:2px 0 0 -7px" onClick=${() => onDay(v.a)}>Go to ${fmtDay(v.a)}</button>`}</div></li>`
+      ${c.kind === "elsewhere" && isFinite(v.a) && html`<button class="btn sm quiet" style="margin:2px 0 0 -.5rem" onClick=${() => onDay(v.a)}>Go to ${fmtDay(v.a)}</button>`}</div></li>`
 }
 function Changes({ m, list, bad, cmp, k, v, onPick, onDay }) {
   const tx = cmp.axis !== "valid", step = cmp.axis === "tx" && k > 0 ? m.steps[k - 1] : null
@@ -803,7 +803,7 @@ export function TimelineView({ id, query, graph }) {
     <div class="page-head"><div><h1>Timeline</h1><p class="lede">Every fact has two dates: when it was true in the world, and when we found out. Move either one and watch the graph change. Corrections, denials and contradictions are marked as they happen.</p></div>
       <span class="grow"></span>
       ${m && m.film.focus ? html`<span class="chip">${m.film.focus.name}<button aria-label="Back to the whole graph" title="Back to the whole graph" onClick=${() => go("timeline")}>×</button></span>` : null}
-      <span style="width:230px"><${EntityPicker} value=${null} placeholder="Follow one entity" onPick=${e => e && go("timeline", e.id)}/></span></div>
+      <span style="width:14.375rem"><${EntityPicker} value=${null} placeholder="Follow one entity" onPick=${e => e && go("timeline", e.id)}/></span></div>
     ${state.error && !m ? html`<div class="panel empty err"><b>Could not load the timeline</b>${state.error.message}</div>` : !m ? html`<div class="empty">Loading every version of the facts in view</div>`
       : !m.facts.length ? html`<div class="panel empty"><b>Nothing to play back yet</b>No fact has been extracted${m.film.focus ? " about this entity" : ""}. Add a source on the Sources page, or run the agents from the overview.</div>`
       : html`<${Player} m=${m} query=${query} graph=${graph} key=${(m.film.focus ? m.film.focus.id : "all") + m.film.now}/>`}
@@ -1040,7 +1040,7 @@ function Player({ m, query, graph }) {
       setPlaying(null)
       moveV(x)
     }} onFocus=${fid => go("timeline", fid)} focused=${false} key=${sel}/>`}
-    ${m.film.log_cut && html`<p class="small faint" style="margin-top:10px">The record is larger than one timeline can hold, so the oldest versions are left out here.</p>`}
+    ${m.film.log_cut && html`<p class="small faint" style="margin-top:.625rem">The record is larger than one timeline can hold, so the oldest versions are left out here.</p>`}
   </div>`
 }
 

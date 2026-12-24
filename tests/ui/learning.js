@@ -54,6 +54,7 @@ async function main() {
   check("learning beats the untrained confidence on the reviewed facts", d0.skill.all.brier < d0.skill.all.brier_box, JSON.stringify(d0.skill.all))
   check("the trend chart has both lines, labelled at their ends", await page.locator(".chart path.main").count() === 1 && await page.locator(".chart path.ref").count() === 1 &&
     (await page.locator(".chart svg").textContent()).includes("after learning") && (await page.locator(".chart svg").textContent()).includes("out of the box"))
+  await page.locator(".chart svg").scrollIntoViewIfNeeded()
   const box = await page.locator(".chart svg").boundingBox()
   await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.5)
   await settle(200)

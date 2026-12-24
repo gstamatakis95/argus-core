@@ -3,9 +3,12 @@
 import Default from "@astrojs/starlight/components/Head.astro"
 import "../styles/parts.css"
 const picture = new URL(`${import.meta.env.BASE_URL}preview.png`, Astro.site)
+const { id } = Astro.locals.starlightRoute
+const markdown = /^docs\/(?!platform\/overview$)./.test(id) && `${import.meta.env.BASE_URL}${id}.md`
 ---
 <Default><slot /></Default>
 <meta property="og:image" content={picture} />
+{markdown && <link rel="alternate" type="text/markdown" href={markdown} />}
 <script>
   import "../parts/guides.js"
 </script>
