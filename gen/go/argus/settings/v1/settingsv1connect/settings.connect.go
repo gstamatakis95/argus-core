@@ -52,6 +52,9 @@ const (
 	// SettingsServiceGetGuidanceProcedure is the fully-qualified name of the SettingsService's
 	// GetGuidance RPC.
 	SettingsServiceGetGuidanceProcedure = "/argus.settings.v1.SettingsService/GetGuidance"
+	// SettingsServicePreviewGuidanceProcedure is the fully-qualified name of the SettingsService's
+	// PreviewGuidance RPC.
+	SettingsServicePreviewGuidanceProcedure = "/argus.settings.v1.SettingsService/PreviewGuidance"
 	// SettingsServiceSetGuidanceProcedure is the fully-qualified name of the SettingsService's
 	// SetGuidance RPC.
 	SettingsServiceSetGuidanceProcedure = "/argus.settings.v1.SettingsService/SetGuidance"
@@ -64,6 +67,7 @@ type SettingsServiceClient interface {
 	Effective(context.Context, *connect.Request[v1.EffectiveRequest]) (*connect.Response[v1.EffectiveResponse], error)
 	History(context.Context, *connect.Request[v1.HistoryRequest]) (*connect.Response[v1.HistoryResponse], error)
 	GetGuidance(context.Context, *connect.Request[v1.GetGuidanceRequest]) (*connect.Response[v1.GetGuidanceResponse], error)
+	PreviewGuidance(context.Context, *connect.Request[v1.PreviewGuidanceRequest]) (*connect.Response[v1.PreviewGuidanceResponse], error)
 	SetGuidance(context.Context, *connect.Request[v1.SetGuidanceRequest]) (*connect.Response[v1.GetGuidanceResponse], error)
 }
 
@@ -108,6 +112,12 @@ func NewSettingsServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(settingsServiceMethods.ByName("GetGuidance")),
 			connect.WithClientOptions(opts...),
 		),
+		previewGuidance: connect.NewClient[v1.PreviewGuidanceRequest, v1.PreviewGuidanceResponse](
+			httpClient,
+			baseURL+SettingsServicePreviewGuidanceProcedure,
+			connect.WithSchema(settingsServiceMethods.ByName("PreviewGuidance")),
+			connect.WithClientOptions(opts...),
+		),
 		setGuidance: connect.NewClient[v1.SetGuidanceRequest, v1.GetGuidanceResponse](
 			httpClient,
 			baseURL+SettingsServiceSetGuidanceProcedure,
@@ -119,12 +129,13 @@ func NewSettingsServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 
 // settingsServiceClient implements SettingsServiceClient.
 type settingsServiceClient struct {
-	get         *connect.Client[v1.GetRequest, v1.GetResponse]
-	put         *connect.Client[v1.PutRequest, v1.GetResponse]
-	effective   *connect.Client[v1.EffectiveRequest, v1.EffectiveResponse]
-	history     *connect.Client[v1.HistoryRequest, v1.HistoryResponse]
-	getGuidance *connect.Client[v1.GetGuidanceRequest, v1.GetGuidanceResponse]
-	setGuidance *connect.Client[v1.SetGuidanceRequest, v1.GetGuidanceResponse]
+	get             *connect.Client[v1.GetRequest, v1.GetResponse]
+	put             *connect.Client[v1.PutRequest, v1.GetResponse]
+	effective       *connect.Client[v1.EffectiveRequest, v1.EffectiveResponse]
+	history         *connect.Client[v1.HistoryRequest, v1.HistoryResponse]
+	getGuidance     *connect.Client[v1.GetGuidanceRequest, v1.GetGuidanceResponse]
+	previewGuidance *connect.Client[v1.PreviewGuidanceRequest, v1.PreviewGuidanceResponse]
+	setGuidance     *connect.Client[v1.SetGuidanceRequest, v1.GetGuidanceResponse]
 }
 
 // Get calls argus.settings.v1.SettingsService.Get.
@@ -152,6 +163,11 @@ func (c *settingsServiceClient) GetGuidance(ctx context.Context, req *connect.Re
 	return c.getGuidance.CallUnary(ctx, req)
 }
 
+// PreviewGuidance calls argus.settings.v1.SettingsService.PreviewGuidance.
+func (c *settingsServiceClient) PreviewGuidance(ctx context.Context, req *connect.Request[v1.PreviewGuidanceRequest]) (*connect.Response[v1.PreviewGuidanceResponse], error) {
+	return c.previewGuidance.CallUnary(ctx, req)
+}
+
 // SetGuidance calls argus.settings.v1.SettingsService.SetGuidance.
 func (c *settingsServiceClient) SetGuidance(ctx context.Context, req *connect.Request[v1.SetGuidanceRequest]) (*connect.Response[v1.GetGuidanceResponse], error) {
 	return c.setGuidance.CallUnary(ctx, req)
@@ -164,6 +180,7 @@ type SettingsServiceHandler interface {
 	Effective(context.Context, *connect.Request[v1.EffectiveRequest]) (*connect.Response[v1.EffectiveResponse], error)
 	History(context.Context, *connect.Request[v1.HistoryRequest]) (*connect.Response[v1.HistoryResponse], error)
 	GetGuidance(context.Context, *connect.Request[v1.GetGuidanceRequest]) (*connect.Response[v1.GetGuidanceResponse], error)
+	PreviewGuidance(context.Context, *connect.Request[v1.PreviewGuidanceRequest]) (*connect.Response[v1.PreviewGuidanceResponse], error)
 	SetGuidance(context.Context, *connect.Request[v1.SetGuidanceRequest]) (*connect.Response[v1.GetGuidanceResponse], error)
 }
 
@@ -204,6 +221,12 @@ func NewSettingsServiceHandler(svc SettingsServiceHandler, opts ...connect.Handl
 		connect.WithSchema(settingsServiceMethods.ByName("GetGuidance")),
 		connect.WithHandlerOptions(opts...),
 	)
+	settingsServicePreviewGuidanceHandler := connect.NewUnaryHandler(
+		SettingsServicePreviewGuidanceProcedure,
+		svc.PreviewGuidance,
+		connect.WithSchema(settingsServiceMethods.ByName("PreviewGuidance")),
+		connect.WithHandlerOptions(opts...),
+	)
 	settingsServiceSetGuidanceHandler := connect.NewUnaryHandler(
 		SettingsServiceSetGuidanceProcedure,
 		svc.SetGuidance,
@@ -222,6 +245,8 @@ func NewSettingsServiceHandler(svc SettingsServiceHandler, opts ...connect.Handl
 			settingsServiceHistoryHandler.ServeHTTP(w, r)
 		case SettingsServiceGetGuidanceProcedure:
 			settingsServiceGetGuidanceHandler.ServeHTTP(w, r)
+		case SettingsServicePreviewGuidanceProcedure:
+			settingsServicePreviewGuidanceHandler.ServeHTTP(w, r)
 		case SettingsServiceSetGuidanceProcedure:
 			settingsServiceSetGuidanceHandler.ServeHTTP(w, r)
 		default:
@@ -251,6 +276,10 @@ func (UnimplementedSettingsServiceHandler) History(context.Context, *connect.Req
 
 func (UnimplementedSettingsServiceHandler) GetGuidance(context.Context, *connect.Request[v1.GetGuidanceRequest]) (*connect.Response[v1.GetGuidanceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.settings.v1.SettingsService.GetGuidance is not implemented"))
+}
+
+func (UnimplementedSettingsServiceHandler) PreviewGuidance(context.Context, *connect.Request[v1.PreviewGuidanceRequest]) (*connect.Response[v1.PreviewGuidanceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.settings.v1.SettingsService.PreviewGuidance is not implemented"))
 }
 
 func (UnimplementedSettingsServiceHandler) SetGuidance(context.Context, *connect.Request[v1.SetGuidanceRequest]) (*connect.Response[v1.GetGuidanceResponse], error) {

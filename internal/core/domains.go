@@ -185,6 +185,7 @@ func (d *Domains) openSettings(ctx context.Context, o Options) error {
 		ttl = 5 * time.Second
 	}
 	d.Settings = settings.NewService(&settings.Store{DB: sd}, o.Config.Settings.Settings, ttl)
+	d.Settings.Prompt = d.promptOf
 	kset.Install(d.Settings.Resolver)
 	return nil
 }

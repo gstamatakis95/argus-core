@@ -3,6 +3,7 @@ import { html, useState, useEffect, useRef, api, act, reviewer, useData, Loading
   EntityPicker, ClassSelect, Modal, href, go, plural, toast, factValue, STATUS_LABEL, af, openSource } from "./ui.js"
 
 import { Marks, AssignMenu, SavedViews, ExportMenu } from "./team.js"
+import { GuideButton } from "./guidance.js"
 
 const STANCE = { asserted: "Stated as true", negated: "Stated as not true", hypothetical: "Being considered", requested: "Asked for" }
 const REASONS = { wrong_value: "The value is wrong", wrong_entity: "It is about a different thing", not_stated: "The source does not say this", outdated: "No longer true", other: "Another reason" }
@@ -200,7 +201,7 @@ export function FactsView({ query, graph }) {
   const props = graph.properties
   return html`<div>
     <div class="page-head"><div><h1>Facts</h1><p class="lede">Every statement the agents extracted, with the words it came from. All of it is usable now. Correct what is wrong when you see it.</p></div>
-      <span class="grow"></span><${SavedViews} view="facts" query=${q}/><${ExportMenu} what="facts" params=${{ ...q, conf: null, offset: null, min_conf: lo, max_conf: hi }}/></div>
+      <span class="grow"></span><${GuideButton} parts=${["facts", "changes"]}/><${SavedViews} view="facts" query=${q}/><${ExportMenu} what="facts" params=${{ ...q, conf: null, offset: null, min_conf: lo, max_conf: hi }}/></div>
     <div class="toolbar">
       <form onSubmit=${e => {
         e.preventDefault()

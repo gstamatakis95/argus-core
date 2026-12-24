@@ -1,7 +1,8 @@
 // The namespace's settings over REST: GET and PUT /ui/settings (the stored record), GET /ui/settings/effective
 // (every layer resolved, with the request's overrides on top and the layer each field came from) and
 // GET /ui/settings/history. GET /ui/guidance and PUT /ui/guidance/{part} are the part of them that people write in
-// their own words. Bodies are the protojson of argus.settings.v1.
+// their own words, and POST /ui/guidance/{part}/preview shows the prompts that they go into. Bodies
+// are the protojson of argus.settings.v1.
 
 package rest
 
@@ -26,6 +27,7 @@ func (g *API) settingsRoutes() {
 	g.handle("PUT /ui/settings", access.SettingsManage, g.putSettings)
 	g.handle("GET /ui/settings/effective", access.WorkspaceRead, g.effectiveSettings)
 	g.handle("GET /ui/guidance", access.WorkspaceRead, g.getGuidance)
+	g.handle("POST /ui/guidance/{part}/preview", access.WorkspaceRead, g.previewGuidance)
 	g.handle("PUT /ui/guidance/{part}", access.SettingsManage, g.setGuidance)
 	g.handle("GET /ui/settings/history", access.WorkspaceRead, g.settingsHistory)
 }
@@ -98,6 +100,27 @@ func (g *API) settingsHistory(c *call) (any, error) {
 // each layer says.
 func (g *API) getGuidance(c *call) (any, error) {
 	r, err := g.d.Settings.GetGuidance(c.ctx, connect.NewRequest(&settingsv1.GetGuidanceRequest{}))
+	if err != nil {
+		return nil, err
+	}
+	return protoAnswer(r.Msg)
+}
+
+// previewGuidance answers POST /ui/guidance/{part}/preview: what a model is sent for the steps that read the part. With
+// {"text": "...", "replace": false} it is as if that text was saved, and nothing is.
+func (g *API) previewGuidance(c *call) (any, error) {
+	var in struct {
+		Text    *string `json:"text"`
+		Replace bool    `json:"replace"`
+	}
+	if err := c.decode(&in); err != nil {
+		return nil, err
+	}
+	req := &settingsv1.PreviewGuidanceRequest{Part: c.path("part")}
+	if in.Text != nil || in.Replace {
+		req.Guide = &settingsv1.Guide{Text: in.Text, Replace: &in.Replace}
+	}
+	r, err := g.d.Settings.PreviewGuidance(c.ctx, connect.NewRequest(req))
 	if err != nil {
 		return nil, err
 	}

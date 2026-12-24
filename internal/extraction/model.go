@@ -24,7 +24,6 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
-	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
@@ -399,11 +398,6 @@ func glist(m map[string]any, k string) []map[string]any {
 	return out
 }
 
-// guided adds what people say about the ontology to the prompt of a step that builds it.
-func guided(ctx context.Context, system string) string {
-	return guidance.Add(ctx, system, guidance.Ontology)
-}
-
 // Define writes a one-sentence glossary definition.
 func (b *Model) Define(ctx context.Context, card ConceptCard, usages []string) (string, error) {
 	if card.Definition != "" {
@@ -418,7 +412,7 @@ func (b *Model) Define(ctx context.Context, card ConceptCard, usages []string) (
 	}
 	user := prompts.Fill("extraction/define_message", "kind", card.kind(), "label", card.Label,
 		"examples", loose.QuoteList(card.Examples[:min(5, len(card.Examples))]), "usages", strings.Join(us, "\n"))
-	data, err := b.call(ctx, "define", guided(ctx, prompts.Text("extraction/define")), user, 0,
+	data, err := b.call(ctx, "define", stepPrompt(ctx, "define").System, user, 0,
 		objSchema(map[string]any{"definition": tString}))
 	if err != nil {
 		return "", err
@@ -447,7 +441,7 @@ func (b *Model) SameConcept(ctx context.Context, a, c ConceptCard) (string, floa
 	if !on(ctx, "same_concept") {
 		return b.h.SameConcept(ctx, a, c)
 	}
-	data, err := b.call(ctx, "same_concept", guided(ctx, prompts.Text("extraction/same_concept")),
+	data, err := b.call(ctx, "same_concept", stepPrompt(ctx, "same_concept").System,
 		prompts.Fill("extraction/same_concept_message", "kind", a.kind(), "a", cardText(a), "b", cardText(c)),
 		0, objSchema(map[string]any{
 			"verdict": tEnum("same", "narrower", "broader", "different"), "confidence": tNumber}))
@@ -473,7 +467,7 @@ func (b *Model) ChooseParent(ctx context.Context, child ConceptCard, cands []Con
 		}
 		opts[i] = fmt.Sprintf("%d. %s: %s", i, c.Label, def)
 	}
-	data, err := b.call(ctx, "choose_parent", guided(ctx, prompts.Text("extraction/choose_parent")),
+	data, err := b.call(ctx, "choose_parent", stepPrompt(ctx, "choose_parent").System,
 		prompts.Fill("extraction/choose_parent_message", "class", cardText(child), "candidates",
 			strings.Join(opts, "\n")), 0,
 		objSchema(map[string]any{"index": tInteger, "confidence": tNumber}))
@@ -549,8 +543,8 @@ func (b *Model) ClusterEntities(ctx context.Context, names []string) ([][]int, e
 	for i, n := range names {
 		lines[i] = fmt.Sprintf("%d. %s", i, promptJSON(map[string]any{"name": n}))
 	}
-	data, err := b.call(ctx, "cluster", guidance.Add(ctx,
-		prompts.Text("extraction/cluster"), guidance.Entities), strings.Join(lines, "\n"), 0,
+	data, err := b.call(ctx, "cluster", stepPrompt(ctx, "cluster").System,
+		prompts.Fill("extraction/cluster_message", "names", strings.Join(lines, "\n")), 0,
 		objSchema(map[string]any{
 			"groups": tArray(tArray(tInteger))}))
 	if err != nil {

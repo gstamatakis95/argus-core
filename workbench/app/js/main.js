@@ -8,7 +8,7 @@ import { Loading } from "./ui.js"
 import { SourcesView, DocumentView, SourceDrawer } from "./sources.js"
 import { ReviewView } from "./review.js"
 import { HistoryView } from "./history.js"
-import { GuidanceView } from "./guidance.js"
+import { GuidanceView, GuideDialog } from "./guidance.js"
 import { InboxView, DiscussionsView, TeamView } from "./work.js"
 import { PeopleView } from "./people.js"
 import { ConnectView } from "./connect.js"
@@ -38,7 +38,7 @@ const NAV = [
   ["Schema", [["ontology", "Ontology"], ["glossary", "Glossary"], ["standards", "Standards"], ["reasoner", "Reasoner"]]],
   ["Work", [["inbox", "Inbox"], ["alerts", "Alerts"], ["review", "Review"], ["proposals", "Proposals"], ["discussions", "Discussions"], ["automations", "Automations"]]],
   ["Checks", [["quality", "Quality"], ["tests", "Answer tests"], ["learning", "Learning"], ["time", "Time"], ["history", "History"]]],
-  ["Setup", [["team", "Team"], ["people", "People and access"], ["connect", "Connect an agent"], ["guidance", "Guidance"]]],
+  ["Setup", [["team", "Team"], ["people", "People and access"], ["connect", "Connect an agent"], ["guidance", "Prompts and guidance"]]],
 ]
 const SECTION = { classes: ["Classes", x => href("ontology", x.id)], properties: ["Properties", x => href("ontology", x.id)], entities: ["Entities", x => href("entities", x.id)], documents: ["Sources", null], facts: ["Facts", null] }
 
@@ -235,7 +235,7 @@ function App() {
       <main class="page">${view}</main>
     </div>
     ${g && html`<${SourceDrawer} graph=${g}/>`}
-    <${TalkDrawer}/><${ConflictDialog}/><${SamplesDialog}/><${PasswordDialog} tenant=${team.me && team.me.tenant} account=${team.account}/>
+    <${TalkDrawer}/><${ConflictDialog}/><${SamplesDialog}/><${GuideDialog}/><${PasswordDialog} tenant=${team.me && team.me.tenant} account=${team.account}/>
     <${UploadTray}/><${DropLayer}/>
     <${Toasts}/>
   </div>`
