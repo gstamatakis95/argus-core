@@ -22,7 +22,7 @@ Argus reads all of it once, when it starts. A name that does not exist stops the
 | Variable | What it holds |
 | --- | --- |
 | `ARGUS_DATABASE_URL` | Postgres, for example `postgres://user@host:5432/argus`. Each domain works in its own schema, and `argus migrate` applies every pending migration. `memory://` runs without a server and forgets everything when the process ends. |
-| `ARGUS_API_TOKEN` | A bearer token for the REST routes under `/ui`, the calls over the contracts and the agent tools at `/mcp`. Without it nobody is asked for one. The other REST routes, such as `/documents`, do not ask for it. |
+| `ARGUS_API_TOKEN` | A token for programs you trust with everything. Once it is set, every request needs it or a [personal token](people-and-access.md#tokens). Only the health checks, the pages of the workbench and the API docs stay open. |
 | `ARGUS_SECRETS_KEY` | 32 bytes in base64 (`openssl rand -base64 32`). The secrets of connected apps, such as a Slack token, are encrypted with it before they are stored. Without it a connection that needs a secret is refused. |
 | `ANTHROPIC_API_KEY` | Turns on the provider `anthropic`. |
 | `OPENAI_API_KEY` | Turns on the provider `openai`. |
@@ -71,6 +71,13 @@ settings:
     embedder: none
   algorithms:               # see algorithms.md
     resolution: {name: weighted, params: {merge_name: 0.85}}
+
+sign_in:                    # how people come in, see identity-providers.md
+  plugins: [http://127.0.0.1:9100] # providers in other processes. With one, everybody has to sign in (none)
+  owners: [ann@example.org] # who owns the first workspace once they sign in, "@example.org" or "*" for more people
+  creators: ["@example.org"] # who else may make workspaces
+  trust_email: [company]    # providers whose checked addresses say who somebody is that Argus knows already
+  public_url: https://argus.example.org # where people open Argus, behind a proxy that changes the host
 
 models:
   budget_usd: 10            # the most one run may spend

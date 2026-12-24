@@ -38,7 +38,8 @@
    "title": "get_entity_args",
    "type": "object"
   },
-  "name": "get_entity"
+  "name": "get_entity",
+  "action": "ontology.read"
  },
  {
   "description": "The accepted ontology: classes with parents and definitions, relations and attributes with domain and range.\nvalid_at / tx_at: the ontology as it applied on a day in the world, as we had it at an instant.",
@@ -84,7 +85,8 @@
    "title": "get_ontology_args",
    "type": "object"
   },
-  "name": "get_ontology"
+  "name": "get_ontology",
+  "action": "ontology.read"
  },
  {
   "description": "Facts waiting for human review, most useful first.",
@@ -99,7 +101,8 @@
    "title": "review_queue_args",
    "type": "object"
   },
-  "name": "review_queue"
+  "name": "review_queue",
+  "action": "ontology.read"
  },
  {
   "description": "Counts and review-effort numbers.",
@@ -108,7 +111,8 @@
    "title": "service_metrics_args",
    "type": "object"
   },
-  "name": "service_metrics"
+  "name": "service_metrics",
+  "action": "ontology.read"
  },
  {
   "description": "Run a read-only SPARQL SELECT over the committed knowledge base: the facts that hold at valid_at as\nbelieved at tx_at (default: now). With history=true every version of every fact is also loaded as an\nrdf:Statement with bt:validFrom, bt:validTo, bt:txFrom, bt:txTo (prefix bt: <https://argus.example/bitemporal#>),\nso a query can range over both time axes.",
@@ -154,6 +158,7 @@
    "title": "sparql_args",
    "type": "object"
   },
-  "name": "sparql"
+  "name": "sparql",
+  "action": "ask.query"
  }
 ]

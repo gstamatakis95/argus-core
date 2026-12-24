@@ -67,7 +67,11 @@ func beside(ctx context.Context, wait time.Duration, serve, work func(ctx contex
 
 // runServer serves the domains and runs their worker beside them. It returns when both have stopped.
 func runServer(ctx context.Context, d *core.Domains, s *setup) error {
-	srv := server.Of(d, s.options())
+	o, err := s.options(), error(nil)
+	if o.Providers, err = server.Plugins(ctx, nil, s.SignIn.Plugins); err != nil {
+		return err
+	}
+	srv := server.Of(d, o)
 	slog.Info("argus serving", "addr", s.Addr, "version", version,
 		"ui", "http://"+strings.TrimPrefix(s.Addr, "http://"))
 	return beside(ctx, drain, func(ctx context.Context) error {

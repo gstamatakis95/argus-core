@@ -91,7 +91,7 @@ async function main() {
   await page.click("h1")
   const then = await get(`/temporal/snapshot/assertions?valid_at=2026-04-15&limit=1`), now = await get(`/temporal/snapshot/assertions?limit=1`)
   check("snapshot on an earlier day differs from today", then.total !== now.total, `${then.total} vs ${now.total}`)
-  const w = await fetch(`${base}/entities?valid_at=2026-04-15`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })
+  const w = await fetch(`${base}/ui/entities?valid_at=2026-04-15`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })
   check("writes are refused at another time", w.status === 409, String(w.status))
   await page.goto(`${base}/#/graph?focus=${best.id}`)
   await page.waitForTimeout(1800)

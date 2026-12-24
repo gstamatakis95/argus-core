@@ -6,6 +6,7 @@ import "github.com/gstamatakis95/argus-core/tools/draw"
 
 // accessRoles are the built-in roles, lowest first, with what each adds to the one before.
 var accessRoles = [][2]string{
+	{"Member", "is in, and sees who else is"},
 	{"Viewer", "reads, asks, exports"},
 	{"Reviewer", "accepts and rejects facts"},
 	{"Editor", "sources, ontology, automations"},
@@ -52,8 +53,8 @@ func accessModelPhone(p *phone) {
 func accessLadder() *canvas {
 	c := draw.New(960, 380, "Each built-in role can do what the one before can, and more")
 	for i, r := range accessRoles {
-		h := 84 + float64(i)*56
-		c.Box(20+float64(i)*186, 360-h, 176, h, draw.People, r[0], r[1])
+		h := 84 + float64(i)*45
+		c.Box(16+float64(i)*156, 360-h, 148, h, draw.People, r[0], r[1])
 	}
 	return c
 }
@@ -95,5 +96,38 @@ func accessCheckPhone(p *phone) {
 	p.Branch(func() {
 		p.Box(draw.Store, "Allowed", "one role has the right")
 		p.Box(draw.Quiet, "Refused", "not a member, or no role has it", "and the answer names the right")
+	})
+}
+
+// signIn follows a request with a provider of one's own.
+func signIn() *canvas {
+	c := draw.New(960, 330, "Your provider says who somebody is, and Argus does everything else")
+	req := c.Box(20, 80, 180, 96, draw.Plain, "A request", "with whatever your sign-in gives people")
+	c.Area(250, 20, 210, 290, "Yours")
+	who := c.Box(270, 80, 170, 96, draw.Agent, "Provider", "who is this?")
+	c.Area(490, 20, 450, 290, "Argus")
+	person := c.Box(510, 80, 190, 96, draw.People, "The person", "made at their first sign-in")
+	roles := c.Box(740, 80, 180, 96, draw.Store, "Their roles", "what they may do")
+	teams := c.Box(510, 220, 190, 76, draw.People, "Teams", "those that follow a group")
+	c.Across("", req.Right(0), who.X)
+	c.Across("", who.Right(0), person.X)
+	c.Across("", person.Right(0), roles.X)
+	c.Down("groups", person.Bottom(0), teams.Y)
+	c.Arrow("", teams.Right(0), pt{X: 830, Y: 258}, roles.Bottom(0))
+	return c
+}
+
+// signInPhone is signIn for a phone.
+func signInPhone(p *phone) {
+	p.Box(draw.Plain, "A request", "with whatever your sign-in gives people")
+	p.Down("")
+	p.Area("Yours", func() { p.Box(draw.Agent, "Provider", "who is this?") })
+	p.Down("")
+	p.Area("Argus", func() {
+		p.Box(draw.People, "The person", "made at their first sign-in")
+		p.Down("groups")
+		p.Box(draw.People, "Teams", "those that follow a group")
+		p.Down("")
+		p.Box(draw.Store, "Their roles", "what they may do")
 	})
 }

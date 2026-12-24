@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/ports/access"
+
 	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
@@ -28,9 +30,9 @@ var reviewOrder = map[string]int{"REJECTED": 0, "UNREVIEWED": 1, "REVIEWED": 2, 
 
 // graphRoutes registers the routes of the graph view.
 func (g *API) graphRoutes() {
-	g.handle("GET /ui/instances/graph", g.instanceGraph)
-	g.handle("GET /ui/instances/facts", g.instanceFacts)
-	g.handle("GET /ui/instances/paths", g.instancePaths)
+	g.handle("GET /ui/instances/graph", access.OntologyRead, g.instanceGraph)
+	g.handle("GET /ui/instances/facts", access.OntologyRead, g.instanceFacts)
+	g.handle("GET /ui/instances/paths", access.OntologyRead, g.instancePaths)
 }
 
 // csvList splits a comma-separated parameter, dropping empty parts.

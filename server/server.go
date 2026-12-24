@@ -1,23 +1,24 @@
 // Package server is Argus core as a library: it opens every domain over one Postgres database and serves them as one
 // HTTP handler (gRPC, gRPC-Web, Connect JSON, the REST API, the workbench and MCP), with the work that goes on
 // beside it. cmd/argus is this package with core's defaults. A platform embeds it and plugs in where search
-// documents and files live (ports/search, ports/blob), who may call (ports/access) and what it sends to its
-// telemetry (ports/telemetry). Everything else is core's.
+// documents and files live (ports/search, ports/blob) and what it sends to its telemetry (ports/telemetry).
+// Everything else is core's.
 package server
 
 import (
-	"cmp"
 	"context"
 	"crypto/subtle"
 	"errors"
 	"io/fs"
 	"log/slog"
 	"net/http"
-	"slices"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/gstamatakis95/argus-core/internal/access/guard"
+	"github.com/gstamatakis95/argus-core/internal/access/service"
+	"github.com/gstamatakis95/argus-core/internal/access/signin"
 	"github.com/gstamatakis95/argus-core/internal/core"
 	"github.com/gstamatakis95/argus-core/internal/guides"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
@@ -31,6 +32,7 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/access"
 	"github.com/gstamatakis95/argus-core/ports/blob"
 	"github.com/gstamatakis95/argus-core/ports/documents"
+	"github.com/gstamatakis95/argus-core/ports/identity"
 	"github.com/gstamatakis95/argus-core/ports/jobs"
 	ports "github.com/gstamatakis95/argus-core/ports/operations"
 	"github.com/gstamatakis95/argus-core/ports/rerank"
@@ -64,20 +66,19 @@ type Options struct {
 	// Guides are the docs folders shown at /docs, each with its menu in site.json (none: /docs leads to GitHub). The
 	// first is core's own, docs.Files.
 	Guides []Guides
-	// Token, when set, is the bearer token the routes under /ui need, and the RPCs and /mcp too when Authenticator is
-	// nil. A host with an Authenticator checks /mcp itself, in Wrap.
+	// Token, when set, is the bearer token of whoever runs the program. Its holder may do everything, and everybody
+	// else needs a token of their own. Without it, whoever reaches the program runs it, unless there are Providers.
 	Token string
-	// Scope names the tenant and namespace of a REST or MCP request (LabScope).
-	Scope func(r *http.Request) (search.Scope, error)
-	// Authenticator says who makes an RPC, or a REST request for alerts, watches or notifications (the local user). A
-	// person reaches only those of the member whose name is their Subject.
-	Authenticator access.Authenticator
-	// Authorizer says whether an RPC is allowed (always).
-	Authorizer access.Authorizer
 	// Wrap goes around every route, inside the request log and metrics (nothing).
 	Wrap func(http.Handler) http.Handler
 	// Operations are what agents can do over MCP with the host's own routes and services, besides core's own.
 	Operations []*ports.Catalogue
+	// Providers say who makes a request (ports/identity). With one, nobody runs the program just by reaching it.
+	Providers []identity.Provider
+	// Engine decides about rights instead of core's own.
+	Engine access.Engine
+	// Follower keeps a copy of the grants. Every process of a host sets it, and at least one calls FollowGrants.
+	Follower access.Follower
 	// AccessLog writes one log line per request (off).
 	AccessLog bool
 }
@@ -90,6 +91,7 @@ type Server struct {
 	d   *core.Domains
 	o   Options
 	api *rest.API
+	who *guard.Guard
 }
 
 // Open opens every domain, applying pending migrations.
@@ -102,41 +104,45 @@ func Open(ctx context.Context, o Options) (*Server, error) {
 	return Of(d, o), nil
 }
 
+// Plugins adds the identity providers that other processes serve at some addresses to a host's own, for
+// Options.Providers. Each has to answer now. The operator names them in Config.SignIn.Plugins.
+func Plugins(ctx context.Context, own []identity.Provider, addresses []string) ([]identity.Provider, error) {
+	return signin.Dial(ctx, own, addresses)
+}
+
 // Of serves domains that are open already.
 func Of(d *core.Domains, o Options) *Server {
 	if o.Version == "" {
 		o.Version = "dev"
 	}
-	if o.Scope == nil {
-		o.Scope = LabScope
-	}
 	if o.Static == nil {
 		o.Static = workbench.App()
 	}
-	api := apiOf(d, o)
+	d.Access.Operator, d.Access.Providers = operator(o.Token, len(o.Providers) > 0), o.Providers
+	who := o.Config.SignIn
+	d.Access.Cfg = service.Config{BootstrapOwners: who.Owners, Creators: who.Creators, TrustEmail: who.TrustEmail}
+	if o.Engine != nil {
+		d.Access.Engine = o.Engine
+	}
+	if o.Follower != nil {
+		d.Access.DB.Follow()
+	}
+	gate := &guard.Guard{Access: d.Access}
+	api := rest.New(d, rest.Options{Static: o.Static, Version: o.Version, Guard: gate, Guides: guidesOf(o.Guides),
+		RUM: o.Config.RUM})
 	d.Views = api.Tools()
-	d.Access.Operator = operator(o)
-	return &Server{d: d, o: o, api: api}
+	return &Server{d: d, o: o, api: api, who: gate}
 }
 
-// operator tells which calls come from whoever runs the program: all of them on a laptop where nobody signs in, and
-// those with the API token where one is set. A host that says who calls has no operator.
-func operator(o Options) func(http.Header) bool {
-	switch {
-	case o.Authenticator != nil:
-		return nil
-	case o.Token != "":
+// operator tells which requests come from whoever runs the program: those with their token where one is set, else all
+// of them, as on a laptop where nobody signs in, unless people can sign in.
+func operator(token string, signin bool) func(http.Header) bool {
+	if token != "" {
 		return func(h http.Header) bool {
-			return subtle.ConstantTimeCompare([]byte(h.Get("Authorization")), []byte("Bearer "+o.Token)) == 1
+			return subtle.ConstantTimeCompare([]byte(h.Get("Authorization")), []byte("Bearer "+token)) == 1
 		}
 	}
-	return func(http.Header) bool { return rest.OpenMode() }
-}
-
-// apiOf makes the REST API of some options.
-func apiOf(d *core.Domains, o Options) *rest.API {
-	return rest.New(d, rest.Options{Static: o.Static, Version: o.Version, Token: o.Token, Scope: o.Scope,
-		RUM: o.Config.RUM, Auth: o.Authenticator, Authz: o.Authorizer, Guides: guidesOf(o.Guides)})
+	return func(http.Header) bool { return !signin }
 }
 
 // guidesOf serves the guides. A folder with a broken menu is no reason not to start.
@@ -157,16 +163,22 @@ func (s *Server) Close() {
 	s.d.Close()
 }
 
-// LabScope is core's rule for a request's scope: the default tenant and the namespace the browser chose (the
-// x-argus-namespace header, the argus_ns cookie or ?ns=).
-func LabScope(r *http.Request) (search.Scope, error) {
-	return rest.LabScope(r)
+// Guard lets a request through to a route of the host once whoever makes it has a right (ports/access) in the namespace
+// they chose. The host puts the routes in Wrap, and the handler finds who asks with access.PrincipalOf.
+func (s *Server) Guard(action string, next http.Handler) http.Handler {
+	return s.who.Wrap(s.api.Guarded(action, next))
+}
+
+// SignedIn tells whether a request carries a sign-in of its own: a session or a bearer token. Whether it is worth
+// anything is found out later. A host asks before it lets a request act for whoever runs the program.
+func SignedIn(h http.Header) bool {
+	return service.HasSession(h) || h.Get("Authorization") != ""
 }
 
 // Handler serves everything.
 func (s *Server) Handler() http.Handler {
 	ops := s.operations()
-	h := s.routes(s.api, ops)
+	h := s.routes(ops)
 	if s.o.Wrap != nil {
 		h = s.o.Wrap(h)
 	}
@@ -174,43 +186,29 @@ func (s *Server) Handler() http.Handler {
 	return observe(operations.Arriving(h), s.o.AccessLog)
 }
 
-// routes serves everything without what a host puts around it.
-func (s *Server) routes(api *rest.API, ops *operations.Set) http.Handler {
-	srv := rpc.NewServer(s.o.Authenticator)
-	if s.o.Authorizer != nil {
-		srv.Authorize(s.o.Authorizer)
-	}
+// routes serves everything without what a host puts around it. One guard answers for all of it.
+func (s *Server) routes(ops *operations.Set) http.Handler {
+	srv := rpc.NewServer(s.who)
+	srv.Authorize(s.who)
 	srv.Mount(s.d.Mounts()...)
-	srv.Mux.Handle("/", api)
-	tools := operations.Checked(argusmcp.Handler(s.mcp(ops)))
-	if s.o.Authenticator == nil {
-		tools = api.GuardTools(tools)
-	} else {
-		tools = s.authenticated(tools)
-	}
-	srv.Mux.Handle("/mcp", s.scoped("/mcp", http.MaxBytesHandler(tools, maxTool)))
+	srv.Mux.Handle("/", s.api)
+	tools := http.MaxBytesHandler(operations.Checked(argusmcp.Handler(s.mcp(ops))), maxTool)
+	guarded := s.api.Guarded(access.WorkspaceRead, tools)
+	srv.Mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
+		rpc.SetRoute(r.Context(), "/mcp")
+		guarded.ServeHTTP(w, r)
+	})
 	srv.Mux.HandleFunc("GET /readyz", s.ready)
-	if s.o.Authenticator == nil {
-		return api.GuardRPC(srv.Mux)
-	}
-	return srv.Mux
+	pages := signin.Pages{Access: s.d.Access, Public: s.o.Config.SignIn.PublicURL, Lasts: sessionFor}
+	pages.Register(srv.Mux)
+	return signin.Protect(s.who.Wrap(srv.Mux))
 }
+
+// sessionFor is how long somebody who signed in with a browser stays so.
+const sessionFor = 12 * time.Hour
 
 // maxTool is the most a request to the agent tools may send, 4 MB.
 const maxTool = 4 << 20
-
-// scoped binds a request's scope to its context for a handler outside the REST API.
-func (s *Server) scoped(route string, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		rpc.SetRoute(r.Context(), route)
-		sc, err := s.o.Scope(r)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		next.ServeHTTP(w, r.WithContext(scope.With(r.Context(), sc)))
-	})
-}
 
 // operations are core's operations and the host's.
 func (s *Server) operations() *operations.Set {
@@ -227,57 +225,19 @@ func (s *Server) mcp(ops *operations.Set) *mcp.Server {
 			if !errors.Is(err, tool.ErrNoTool) {
 				return out, err
 			}
-			if why, err := s.refused(ctx, name); why != "" || err != nil {
-				return map[string]any{"error": why, "status": http.StatusForbidden}, err
+			out, err = s.d.Tool(core.WithAgent(ctx, operations.CallerName(ctx)), name, args)
+			if errors.Is(err, tool.ErrRefused) {
+				return map[string]any{"error": err.Error(), "status": http.StatusForbidden}, nil
 			}
-			return s.d.Tool(core.WithAgent(ctx, operations.CallerName(ctx)), name, args)
+			return out, err
 		}, ops.Operation)
-}
-
-// authenticated tells the agent tools who calls, by the host's Authenticator.
-func (s *Server) authenticated(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		p, err := s.o.Authenticator.Authenticate(r.Context(), r.Header)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusUnauthorized)
-			return
-		}
-		next.ServeHTTP(w, r.WithContext(access.WithPrincipal(r.Context(), p)))
-	})
-}
-
-// refused says why the caller may not run an agent tool, empty when they may. The host is asked what it is asked for
-// the same tools over AskService. An operation is checked as the request it becomes.
-func (s *Server) refused(ctx context.Context, name string) (string, error) {
-	p, known := access.PrincipalOf(ctx)
-	if !known || s.o.Authorizer == nil {
-		return "", nil
-	}
-	need := access.AskQuery
-	if slices.ContainsFunc(s.d.Tools(), func(t tool.Tool) bool { return t.Name == name && t.Writes }) {
-		need = access.FactsSuggest
-	}
-	sc := scope.Of(ctx)
-	ok, why, err := s.o.Authorizer.Check(ctx, p, need, access.Resource{Tenant: sc.Tenant, Namespace: sc.Namespace})
-	if err != nil || ok {
-		return "", err
-	}
-	return cmp.Or(why, "you need "+need+" here"), nil
 }
 
 // Stdio serves MCP on standard input and output, in one scope, for an agent on the same machine. Its operations go
 // around what a host puts in front of requests from the network, and carry the API token when there is one.
 func (s *Server) Stdio(ctx context.Context, sc search.Scope) error {
-	o := s.o
-	o.Scope = func(r *http.Request) (search.Scope, error) {
-		named, err := rest.LabScope(r)
-		if err != nil {
-			return named, err
-		}
-		return scope.New(sc.Tenant, named.Namespace)
-	}
 	ops := s.operations()
-	ops.Serve = s.routes(apiOf(s.d, o), ops)
+	ops.Serve = s.routes(ops)
 	return argusmcp.Stdio(operations.WithToken(scope.With(ctx, sc), s.o.Token), s.mcp(ops))
 }
 

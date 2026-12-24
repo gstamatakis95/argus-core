@@ -7,7 +7,6 @@ package review
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -291,7 +290,7 @@ func TestTwoProcessesRecordAVerdictOnce(t *testing.T) {
 	failIf(t, len(e.r.active().labels) != 1, "both processes know the verdict")
 }
 
-// TestFirstWritesAtOnce has many callers make the first tag of a target, the first member and the same claim at once.
+// TestFirstWritesAtOnce has many callers make the first tag of a target, the first sighting and the same claim at once.
 func TestFirstWritesAtOnce(t *testing.T) {
 	e := suggestEnv(t)
 	var wg sync.WaitGroup
@@ -300,10 +299,7 @@ func TestFirstWritesAtOnce(t *testing.T) {
 			if err := e.r.SetTag(e.ctx, "class", "c_acc", "ACCEPTED", n); err != nil {
 				t.Error(err)
 			}
-			if _, err := e.r.AddMember(e.ctx, n, "viewer", "", n); err != nil {
-				t.Error(err)
-			}
-			if _, err := e.r.AddMember(e.ctx, "Same", "viewer", "", n); err != nil && !errors.Is(err, ErrInvalid) {
+			if err := e.r.Seen(e.ctx, "Lena", n); err != nil {
 				t.Error(err)
 			}
 			_, err := e.r.keep(e.ctx, suggestAdd, Claim{Agent: "Scout", Quote: "q"}, "", map[string]any{})
@@ -313,33 +309,10 @@ func TestFirstWritesAtOnce(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	ms := must(e.r.Members(e.ctx))
-	admins := slices.DeleteFunc(slices.Clone(ms), func(m store.Row) bool { return store.Str(m, "role") != "admin" })
-	failIf(t, len(ms) != 9 || len(admins) != 1, "%d members, %d admins", len(ms), len(admins))
+	seen := must(e.r.Store().Count(e.ctx, presence, nil))
+	failIf(t, seen != 1, "%d sightings of one member", seen)
 	tags := must(e.r.Store().Count(e.ctx, ReviewTags, expr.Eq("target_id", "c_acc")))
 	failIf(t, tags != 1, "%d tags", tags)
 	ss := must(e.r.Store().Rows(e.ctx, Suggestions, store.Query{}))
 	failIf(t, len(ss) != 1 || store.Int(ss[0], "times") != 8, "suggestions %v", ss)
-}
-
-// TestTheLastAdminsCannotBothLeave demotes the only two admins at once.
-func TestTheLastAdminsCannotBothLeave(t *testing.T) {
-	e := newEnv(t)
-	viewer := "viewer"
-	for range 10 {
-		var ids []string
-		for _, m := range must(e.r.Members(e.ctx)) {
-			must(e.r.Store().Delete(e.ctx, Members, expr.Eq("id", store.Str(m, "id"))))
-		}
-		for _, n := range []string{"George", "Maria"} {
-			ids = append(ids, store.Str(must(e.r.AddMember(e.ctx, n, "admin", "", n)), "id"))
-		}
-		var wg sync.WaitGroup
-		for _, id := range ids {
-			wg.Go(func() { _, _ = e.r.PatchMember(e.ctx, id, MemberPatch{Role: &viewer}, "George") })
-		}
-		wg.Wait()
-		n := must(e.r.Store().Count(e.ctx, Members, expr.Eq("role", "admin")))
-		failIf(t, n != 1, "%d admins left", n)
-	}
 }

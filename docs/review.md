@@ -60,7 +60,7 @@ You find them under **Review**, **Suggested by agents**. Each one says who sugge
 
 - The same suggestion is kept once, however often it is sent.
 - A rejected one stays rejected. The agent reads your note, and you can still accept it later.
-- A host can give an agent the right to suggest (`facts.suggest`) without the right to edit.
+- An agent can have the right to suggest (`facts.suggest`) without the right to edit. Make a [role](people-and-access.md#roles) for it.
 - An accepted fact is locked like any other you confirmed, and shows which agent suggested it.
 
 ## Alerts
@@ -84,12 +84,11 @@ Alerts are personal. Someone who signed in reads and changes only their own aler
 
 | How Argus runs | Whose alerts a caller reaches |
 | --- | --- |
-| On one machine, `ARGUS_ACCESS=open` | Whoever the request names. Nobody signs in, so people choose who they are |
-| `ARGUS_ACCESS=members`, with a personal token | Their own |
+| On one machine, without tokens | Whoever the request names. Nobody signs in, so people choose who they are |
+| With a personal token | Their own |
 | With the `ARGUS_API_TOKEN` | Whoever the request names. The token is for programs you trust to act for the team |
-| Inside a host with an `access.Authenticator` | A person: the member whose name is their `Subject`. A caller of the kind `access.Service`: whoever the request names |
 
-The panel of a watched item still shows who else watches it. An agent reaches alerts by the same rules, as a [member of the team](agents.md).
+The panel of a watched item still shows who else watches it. An agent reaches alerts by the same rules, as a [member of the workspace](agents.md).
 
 ## Working as a team
 
@@ -97,5 +96,5 @@ The workbench has roles, a shared queue and discussions. Every kind, link, entit
 
 - **Hand over.** Assign an item to someone, and it closes by itself when it is reviewed. An owner looks after a whole kind.
 - **Two people at once.** If someone else changed the same item after you opened it, your edit is stopped with who, when and what. You can take theirs or save yours on top. Both stay in the history.
-- **Proposals.** A change to the ontology can be proposed first. The page shows what it would do and how many facts it touches. Votes are advice, and a steward decides.
+- **Proposals.** A change to the ontology can be proposed first. The page shows what it would do and how many facts it touches. Votes are advice, and somebody who may edit the ontology decides.
 - **Conflicts.** Values that cannot all be true, a statement that is both made and denied, and entities or kinds that look like the same thing are listed in one place, each with the ways to settle it.

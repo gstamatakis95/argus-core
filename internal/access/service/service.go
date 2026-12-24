@@ -129,10 +129,10 @@ func (s *Service) decide(ctx context.Context, r rights, ns, action string) (acce
 	}
 	q := r.question
 	q.Namespace, q.Action = ns, action
-	d, err := s.Engine.Decide(ctx, q)
+	d, err := s.ask(ctx, q)
 	if err == nil && !d.Allowed && action == access.FactsSuggest {
 		q.Action = access.OntologyEdit
-		return s.Engine.Decide(ctx, q)
+		return s.ask(ctx, q)
 	}
 	return d, err
 }
@@ -171,7 +171,7 @@ func (s *Service) require(ctx context.Context, tx store.Tx, c caller, tenant, ns
 	if w, err := tx.WorkspaceByID(ctx, tenant); err == nil && w.State != store.Active {
 		return denied("this workspace is %s", w.State)
 	}
-	return denied("you need the permission %q here", a.Label)
+	return denied("%s", lacks(a))
 }
 
 // inTenant runs fn bound to tenant after checking the caller may do action on the whole workspace.

@@ -7,7 +7,9 @@ import (
 	"io/fs"
 	"net/http"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
+	"github.com/gstamatakis95/argus-core/ports/access"
 	"github.com/gstamatakis95/argus-core/workbench"
 )
 
@@ -27,7 +29,8 @@ func (g *API) staticRoutes() {
 	} else {
 		g.mux.Handle("GET /docs/", http.RedirectHandler(guidesOnline, http.StatusFound))
 	}
-	g.handle("GET /health", g.health)
+	g.served[healthPath] = access.Anyone
+	g.mux.HandleFunc(healthPath, g.health)
 }
 
 // index serves the workbench page.
@@ -41,18 +44,24 @@ func (g *API) index(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(workbench.Monitored(b, g.Version, g.RUM))
 }
 
-// health answers GET /health.
-func (g *API) health(c *call) (any, error) {
-	reg, err := g.d.RegistryIn(c.ctx)
+// healthPath is the route a load balancer asks. Anybody may.
+const healthPath = "GET /health"
+
+// health answers GET /health about the default namespace of the default workspace.
+func (g *API) health(w http.ResponseWriter, r *http.Request) {
+	ctx := scope.With(r.Context(), scope.Default)
+	reg, err := g.d.RegistryIn(ctx)
 	if err != nil {
-		return nil, err
+		writeError(w, r, err)
+		return
 	}
-	o, err := reg.Ontology(c.ctx, "")
+	o, err := reg.Ontology(ctx, "")
 	if err != nil {
-		return nil, err
+		writeError(w, r, err)
+		return
 	}
-	return map[string]any{"status": "ok", "version": g.Version, "backend": backendName(c.ctx),
-		"ontology_version": o.VersionString()}, nil
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "version": g.Version, "backend": backendName(ctx),
+		"ontology_version": o.VersionString()})
 }
 
 // backendName is the extraction backend the request's settings choose.

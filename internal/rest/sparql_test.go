@@ -129,6 +129,7 @@ func TestToolsKeepTheContract(t *testing.T) {
 	}
 	served := map[string]string{}
 	for _, s := range tool.All(ask.Tools(), []tool.Set{graphTools{}}) {
+		s.Action = ""
 		x, _ := json.Marshal(s)
 		served[s.Name] = string(x)
 	}

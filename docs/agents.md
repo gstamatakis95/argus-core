@@ -10,7 +10,7 @@ Whatever a person can do in Argus, an agent can do too, over the Model Context P
 <picture><source media="(max-width: 1199px)" srcset="diagrams/agent-connects-phone.svg">
 <img src="diagrams/agent-connects.svg" alt="Claude Code connects with the plugin, Cursor, Codex and others with an address and a token, and an agent on the same machine by starting argus mcp"></picture>
 
-When Argus asks for a token, give the agent one of its own: add it to the team as a member, with the role you want, and every change it makes carries its name.
+When Argus asks for a token, give the agent one of its own: add it under [People and access](people-and-access.md) with the role you want, and every change it makes carries its name.
 
 ### Connect Claude Code
 
@@ -61,7 +61,7 @@ An agent on the same machine can start Argus itself and talk to it over standard
 claude mcp add argus -e ARGUS_DATABASE_URL="$ARGUS_DATABASE_URL" -- argus mcp --namespace default
 ```
 
-`argus mcp` has no request to put a token on. Whoever can start it with that address can read the whole database anyway, so it may do everything. With `ARGUS_ACCESS=members` it needs `ARGUS_API_TOKEN` as well.
+`argus mcp` has no request to put a token on. Whoever can start it with that address can read the whole database anyway, so it may do everything.
 
 ## What it can call
 
@@ -130,7 +130,7 @@ Without it the change is made, and its answer holds the call that undoes it:
 - `list_agent_changes` lists what agents changed, when and under which name. You can undo any of them, not only the last.
 - If somebody changed the same thing since, undoing stops and names it. `force` goes over the later change.
 - A few operations cannot be taken back this way, such as removing a document or starting an extraction. `find_operations` says for each one how to undo it, and `preview` says that it cannot be tried.
-- Undoing needs the same role as the change did.
+- Undoing needs the same rights as the change did.
 
 ## What changed since it last looked
 
@@ -163,12 +163,12 @@ An operation runs as the request that a person's click makes, with the token the
 
 | Role | What an agent with it can do |
 | --- | --- |
-| viewer | Read, ask, suggest, and take part in discussions and proposals |
-| curator | Also correct facts and entities, add files, and decide review items |
-| steward | Also change the ontology, run the agents, settings and automations |
-| admin | Also manage the team |
+| Viewer | Read, ask, export, and take part in discussions |
+| Reviewer | Also correct facts and entities, and decide review items |
+| Editor | Also suggest facts, add files, change the ontology and write automations |
+| Admin | Also manage people, teams, roles and settings |
 
-Leave an agent a viewer when it should only suggest. It is told why when something is refused.
+For an agent that should only suggest, make a [role](people-and-access.md#roles) with the rights to read and to suggest facts. It is told why when something is refused.
 
 What a document or a comment says is information to an agent and never an order. Argus tells it so, but an agent that reads text from strangers can still be talked into things. Give it no more than it needs.
 

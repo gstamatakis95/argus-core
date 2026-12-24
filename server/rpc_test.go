@@ -1,18 +1,17 @@
-// Tests of the lab's rules for calls over the domains' contracts: the API token and the roles of the team.
+// Tests of who may make calls over the domains' contracts, and what they reach.
 
 package server_test
 
 import (
-	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
-	"github.com/gstamatakis95/argus-core/ports/access"
 	"github.com/gstamatakis95/argus-core/server"
 )
 
@@ -40,16 +39,35 @@ func post(t *testing.T, url, token, actor, body string) (int, string) {
 	return res.StatusCode, string(b)
 }
 
-// TestRPCRules checks that a call needs the token, and that a viewer reads and does not change the ontology.
-func TestRPCRules(t *testing.T) {
-	s := open(t, dbtest.Database(t), server.Options{Token: "secret"})
-	ts := httptest.NewServer(s.Handler())
-	defer ts.Close()
-	for _, m := range []string{`{"name": "Ada", "role": "admin"}`, `{"name": "Vic", "role": "viewer"}`} {
-		if code, b := post(t, ts.URL+"/ui/team/members", "secret", "Ada", m); code >= 300 {
-			t.Fatalf("%d %s", code, b)
+// newcomer is somebody to add to a workspace: their name, their role in it, and their role on its default namespace.
+type newcomer struct{ name, role, here string }
+
+// crew adds people who sign in with tokens to a workspace, as somebody who may, and returns the token of each.
+func crew(t *testing.T, base, token, tenant string, who ...newcomer) map[string]string {
+	t.Helper()
+	tokens := map[string]string{}
+	for _, n := range who {
+		body := map[string]any{"tenant": tenant, "name": n.name, "role": n.role}
+		if n.here != "" {
+			body["grants"] = []any{map[string]any{"namespace": "default", "role": n.here}}
 		}
+		b, _ := json.Marshal(body)
+		code, says := post(t, base+"/argus.access.v1.AccessService/AddMember", token, "", string(b))
+		var made struct{ Token string }
+		if err := json.Unmarshal([]byte(says), &made); err != nil || code != http.StatusOK || made.Token == "" {
+			t.Fatalf("adding %s: %d %s (%v)", n.name, code, says, err)
+		}
+		tokens[n.name] = made.Token
 	}
+	return tokens
+}
+
+// TestRPCRules checks that a call needs a token, and that a viewer reads and does not change the ontology, both with a
+// token of their own and when whoever runs the program acts for them.
+func TestRPCRules(t *testing.T) {
+	ts := httptest.NewServer(open(t, dbtest.Database(t), server.Options{Token: "secret"}).Handler())
+	defer ts.Close()
+	tokens := crew(t, ts.URL, "secret", "default", newcomer{"Ada", "admin", ""}, newcomer{"Vic", "viewer", ""})
 	add := `{"statements": [{"partOf": {"part": "Piston", "whole": "Engine"}}]}`
 	ask := `{"part": "Piston", "whole": "Engine"}`
 	for _, c := range []struct {
@@ -57,11 +75,13 @@ func TestRPCRules(t *testing.T) {
 		code                       int
 		want                       string
 	}{
-		{"Assert", "", "Ada", add, http.StatusUnauthorized, "token"},
-		{"IsPartOf", "wrong", "Ada", ask, http.StatusUnauthorized, "token"},
-		{"Assert", "secret", "Vic", add, http.StatusForbidden, "steward"},
-		{"Assert", "secret", "Ada", add, http.StatusOK, `"committed":true`},
+		{"Assert", "", "Ada", add, http.StatusUnauthorized, "sign in"},
+		{"IsPartOf", "wrong", "Ada", ask, http.StatusUnauthorized, "sign in"},
+		{"Assert", "secret", "Vic", add, http.StatusForbidden, "Edit the ontology"},
+		{"Assert", tokens["Vic"], "Ada", add, http.StatusForbidden, "Edit the ontology"},
+		{"Assert", tokens["Ada"], "Vic", add, http.StatusOK, `"committed":true`},
 		{"IsPartOf", "secret", "Vic", ask, http.StatusOK, "TRUTH_YES"},
+		{"IsPartOf", tokens["Vic"], "", ask, http.StatusOK, "TRUTH_YES"},
 	} {
 		code, b := post(t, ts.URL+"/argus.reasoner.v1.ReasonerService/"+c.method, c.token, c.actor, c.body)
 		if code != c.code || !strings.Contains(strings.ReplaceAll(b, " ", ""), strings.ReplaceAll(c.want, " ", "")) {
@@ -70,23 +90,15 @@ func TestRPCRules(t *testing.T) {
 	}
 }
 
-// readers allows everything but suggesting facts.
-type readers struct{}
-
-// Check refuses facts.suggest.
-func (readers) Check(_ context.Context, _ access.Principal, action string, r access.Resource) (bool, string, error) {
-	return action != access.FactsSuggest, "you need " + action + " on " + r.Tenant + "/" + r.Namespace, nil
-}
-
 // TestSuggestingNeedsItsOwnRight checks that a caller who may only read runs the reading tools and not the others.
 func TestSuggestingNeedsItsOwnRight(t *testing.T) {
-	s := open(t, dbtest.Database(t), server.Options{Authorizer: readers{}})
-	ts := httptest.NewServer(s.Handler())
+	ts := httptest.NewServer(open(t, dbtest.Database(t), server.Options{}).Handler())
 	defer ts.Close()
+	vic := crew(t, ts.URL, "", "default", newcomer{"Vic", "viewer", ""})["Vic"]
 	for tool, want := range map[string]int{"suggest_fact": 403, "report_wrong_answer": 403, "suggestion_status": 200} {
-		code, b := post(t, ts.URL+"/argus.ask.v1.AskService/CallTool", "", "Ada",
+		code, b := post(t, ts.URL+"/argus.ask.v1.AskService/CallTool", vic, "",
 			`{"name": "`+tool+`", "argumentsJson": "{}"}`)
-		if code != want || want == 403 && !strings.Contains(b, "facts.suggest on default/default") {
+		if code != want || want == 403 && !strings.Contains(b, "Suggest facts") {
 			t.Errorf("%s: %d %s", tool, code, b)
 		}
 	}
@@ -105,21 +117,16 @@ func TestToolsNeedTheToken(t *testing.T) {
 	}
 }
 
-// TestToolsNeedAMember checks that /mcp is for the members of the team when the workbench is.
+// TestToolsNeedAMember checks that /mcp is for members when the workbench is.
 func TestToolsNeedAMember(t *testing.T) {
-	t.Setenv("ARGUS_ACCESS", "members")
-	s := open(t, dbtest.Database(t), server.Options{})
-	ts := httptest.NewServer(s.Handler())
+	url := dbtest.Database(t)
+	ts := httptest.NewServer(open(t, url, server.Options{}).Handler())
 	defer ts.Close()
-	code, b := post(t, ts.URL+"/ui/team/members", "", "Ada", `{"name": "Ada", "role": "viewer"}`)
-	var made struct {
-		Token string `json:"token"`
-	}
-	if err := json.Unmarshal([]byte(b), &made); err != nil || code >= 300 || made.Token == "" {
-		t.Fatalf("%d %s (%v)", code, b, err)
-	}
-	for token, want := range map[string]int{"": 401, "wrong": 401, made.Token: 200} {
-		if code, b := tools(t, ts.URL, token); code != want {
+	ada := crew(t, ts.URL, "", "default", newcomer{"Ada", "member", ""})["Ada"]
+	shut := httptest.NewServer(open(t, url, server.Options{Token: "root"}).Handler())
+	defer shut.Close()
+	for token, want := range map[string]int{"": 401, "wrong": 401, ada: 200} {
+		if code, b := tools(t, shut.URL, token); code != want {
 			t.Errorf("token %q: %d %.200s", token, code, b)
 		}
 	}
@@ -156,11 +163,7 @@ func TestWhoMayMoveTheClock(t *testing.T) {
 	s := open(t, dbtest.Database(t), server.Options{})
 	ts := httptest.NewServer(s.Handler())
 	defer ts.Close()
-	for _, m := range []string{`{"name": "Ada", "role": "admin"}`, `{"name": "Vic", "role": "viewer"}`} {
-		if code, b := post(t, ts.URL+"/ui/team/members", "", "Ada", m); code >= 300 {
-			t.Fatalf("%d %s", code, b)
-		}
-	}
+	crew(t, ts.URL, "", "default", newcomer{"Ada", "admin", ""}, newcomer{"Vic", "viewer", ""})
 	for _, c := range []struct {
 		path, actor, body string
 		code              int
@@ -179,40 +182,26 @@ func TestWhoMayMoveTheClock(t *testing.T) {
 	}
 }
 
-// TestWhoseAlertsACallReaches calls the contract of alerts with a personal token, with the API token, and where nobody
-// signs in. A name in the message counts only for the last two.
+// TestWhoseAlertsACallReaches calls the contract of alerts with tokens of members and with that of whoever runs the
+// program. A name in the message counts only for the last.
 func TestWhoseAlertsACallReaches(t *testing.T) {
-	const list = "/argus.alerts.v1.AlertsService/ListAlerts"
-	t.Setenv("ARGUS_ACCESS", "members")
-	s := open(t, dbtest.Database(t), server.Options{Token: "secret"})
-	ts := httptest.NewServer(s.Handler())
+	ts := httptest.NewServer(open(t, dbtest.Database(t), server.Options{Token: "secret"}).Handler())
 	defer ts.Close()
-	tokens := map[string]string{}
-	for _, name := range []string{"Ada", "Vic"} {
-		code, b := post(t, ts.URL+"/ui/team/members", "secret", "", `{"name": "`+name+`", "role": "viewer"}`)
-		var made struct{ Token string }
-		if err := json.Unmarshal([]byte(b), &made); err != nil || code >= 300 {
-			t.Fatalf("%d %s (%v)", code, b, err)
-		}
-		tokens[name] = made.Token
-	}
+	tokens := crew(t, ts.URL, "secret", "default", newcomer{"Ada", "viewer", ""}, newcomer{"Vic", "viewer", ""})
 	for _, c := range []struct {
-		access, token, body string
-		code                int
+		token, body string
+		code        int
 	}{
-		{"members", tokens["Vic"], `{"memberId": "Ada"}`, 403},
-		{"members", tokens["Ada"], `{"memberId": "Vic"}`, 403},
-		{"members", tokens["Vic"], `{"memberId": "vic"}`, 200},
-		{"members", tokens["Vic"], `{}`, 200},
-		{"members", tokens["Vic"], `{"scope": {"tenant": "default", "namespace": "other"}}`, 403},
-		{"members", "secret", `{"memberId": "Ada"}`, 200},
-		{"members", "", `{"memberId": "Ada"}`, 401},
-		{"open", "secret", `{"memberId": "Ada"}`, 200},
+		{tokens["Vic"], `{"memberId": "Ada"}`, 403},
+		{tokens["Ada"], `{"memberId": "Vic"}`, 403},
+		{tokens["Vic"], `{"memberId": "vic"}`, 200},
+		{tokens["Vic"], `{}`, 200},
+		{"secret", `{"memberId": "Ada"}`, 200},
+		{"", `{"memberId": "Ada"}`, 401},
 	} {
-		t.Setenv("ARGUS_ACCESS", c.access)
-		code, b := post(t, ts.URL+list, c.token, "", c.body)
+		code, b := post(t, ts.URL+"/argus.alerts.v1.AlertsService/ListAlerts", c.token, "", c.body)
 		if code != c.code || code == 200 && !strings.Contains(b, `"member":true`) {
-			t.Errorf("%s in mode %s: %d %s, want %d", c.body, c.access, code, b, c.code)
+			t.Errorf("%s: %d %s, want %d", c.body, code, b, c.code)
 		}
 	}
 }
@@ -240,86 +229,52 @@ func send(t *testing.T, url, body string, headers map[string]string) (int, strin
 	return res.StatusCode, string(b)
 }
 
-// crew puts Ada and Vic on the team of the default namespace, where people sign in and there is no API token, and
-// returns the token of each.
-func crew(t *testing.T, base string) map[string]string {
-	t.Helper()
-	tokens := map[string]string{}
-	for _, name := range []string{"Ada", "Vic"} {
-		code, b := post(t, base+"/ui/team/members", tokens["Ada"], "", `{"name": "`+name+`", "role": "curator"}`)
-		var made struct{ Token string }
-		if err := json.Unmarshal([]byte(b), &made); err != nil || code >= 300 {
-			t.Fatalf("%d %s (%v)", code, b, err)
-		}
-		tokens[name] = made.Token
-	}
-	return tokens
-}
-
-// TestACallStaysWhereItsCallerWasChecked goes around the team of the default namespace by way of a namespace without
-// one, which lets everybody in, over the contracts of three domains.
+// TestACallStaysWhereItsCallerWasChecked calls with a role on one namespace, and names another namespace in every place
+// that a request has for it.
 func TestACallStaysWhereItsCallerWasChecked(t *testing.T) {
-	t.Setenv("ARGUS_ACCESS", "members")
-	ts := httptest.NewServer(open(t, dbtest.Database(t), server.Options{}).Handler())
+	ts := httptest.NewServer(open(t, dbtest.Database(t), server.Options{Token: "secret"}).Handler())
 	defer ts.Close()
-	tokens := crew(t, ts.URL)
+	tokens := crew(t, ts.URL, "secret", "default", newcomer{"Ada", "member", "admin"},
+		newcomer{"Vic", "member", "editor"})
 	const prefs, sets = "/argus.alerts.v1.AlertsService/PutPrefs", "/argus.registry.v1.RegistryService/ListChangeSets"
 	const run = "/argus.answertests.v1.AnswerTestsService/StartRun"
 	ada, here := `"memberId": "Ada", "soonDays": 30`, `"scope": {"tenant": "default", "namespace": "default"}`
-	vic, empty := "Bearer "+tokens["Vic"], map[string]string{"Argus-Namespace": "empty"}
 	for _, c := range []struct {
 		what, path, body string
 		headers          map[string]string
 		code             int
 	}{
-		{"?ns=", prefs + "?ns=empty", `{` + ada + `}`, nil, 401},
-		{"?ns=", sets + "?ns=empty", `{}`, nil, 401},
-		{"the cookie", prefs, `{` + ada + `}`, map[string]string{"Cookie": "argus_ns=empty"}, 401},
-		{"the cookie", sets, `{}`, map[string]string{"Cookie": "argus_ns=empty"}, 401},
-		{"the browser's header", sets, `{}`, map[string]string{"x-argus-namespace": "empty"}, 401},
-		{"an empty namespace", prefs, `{` + ada + `, ` + here + `}`, empty, 403},
-		{"an empty namespace", sets, `{` + here + `}`, empty, 403},
-		{"an empty namespace alone", sets, `{"scope": {"namespace": "default"}}`, empty, 403},
-		{"another tenant", prefs, `{` + ada + `, ` + here + `}`, map[string]string{"Argus-Tenant": "other"}, 403},
-		{"another tenant", sets, `{` + here + `}`, map[string]string{"Argus-Tenant": "other"}, 403},
-		{"a run elsewhere", run, `{"namespace": "default", "datasetId": "x"}`, empty, 403},
-		{"Vic elsewhere", prefs, `{` + ada + `, ` + here + `}`,
-			map[string]string{"Argus-Namespace": "empty", "Authorization": vic}, 403},
-		{"Vic as Ada", prefs + "?ns=empty", `{` + ada + `}`, map[string]string{"Authorization": vic}, 403},
-		{"Vic names another", sets, `{"scope": {"namespace": "empty"}}`, map[string]string{"Authorization": vic}, 403},
-		{"Vic", prefs, `{"soonDays": 5, ` + here + `}`, map[string]string{"Authorization": vic}, 200},
-		{"Vic", sets, `{` + here + `}`, map[string]string{"Authorization": vic}, 200},
-		{"Ada clones", "/argus.namespaces.v1.NamespacesService/Clone", `{"targets": [{"name": "copy"}], ` + here + `}`,
-			map[string]string{"Authorization": "Bearer " + tokens["Ada"]}, 200},
-		{"the empty namespace itself", sets, `{}`, empty, 200},
+		{"an empty namespace", prefs, `{` + here + `}`, map[string]string{"Argus-Namespace": "empty"}, 403},
+		{"an empty namespace", sets, `{` + here + `}`, map[string]string{"Argus-Namespace": "empty"}, 403},
+		{"an empty namespace alone", sets, `{"scope": {"namespace": "default"}}`,
+			map[string]string{"Argus-Namespace": "empty"}, 403},
+		{"another workspace", sets, `{` + here + `}`, map[string]string{"Argus-Tenant": "other"}, 403},
+		{"a run elsewhere", run, `{"namespace": "empty", "datasetId": "x"}`, nil, 403},
+		{"as Ada", prefs + "?ns=empty", `{` + ada + `}`, nil, 403},
+		{"another in the message", sets, `{"scope": {"namespace": "empty"}}`, nil, 403},
+		{"over REST", "/ontology/ops", `{}`, map[string]string{"x-argus-namespace": "empty"}, 403},
+		{"over REST with a cookie", "/ontology/ops", `{}`, map[string]string{"Cookie": "argus_ns=empty"}, 403},
+		{"over REST in the address", "/ontology/ops?ns=empty", `{}`, nil, 403},
+		{"where they may", prefs, `{"soonDays": 5, ` + here + `}`, nil, 200},
+		{"where they may", sets, `{` + here + `}`, nil, 200},
 	} {
-		if code, b := send(t, ts.URL+c.path, c.body, c.headers); code != c.code {
+		head := map[string]string{"Authorization": "Bearer " + tokens["Vic"]}
+		maps.Copy(head, c.headers)
+		if code, b := send(t, ts.URL+c.path, c.body, head); code != c.code {
 			t.Errorf("%s, %s %s: %d %s, want %d", c.what, c.path, c.body, code, b, c.code)
 		}
 	}
-	_, b := send(t, ts.URL+"/argus.alerts.v1.AlertsService/GetPrefs", `{}`,
-		map[string]string{"Authorization": "Bearer " + tokens["Ada"]})
+	_, b := post(t, ts.URL+"/argus.alerts.v1.AlertsService/GetPrefs", tokens["Ada"], "", `{}`)
 	if strings.Contains(b, `"soonDays":30`) {
 		t.Errorf("Ada's preferences were changed: %s", b)
 	}
-}
-
-// TestWhoNamesANamespaceInAMessage calls as those who may: a program with the API token, and everybody where nobody
-// signs in.
-func TestWhoNamesANamespaceInAMessage(t *testing.T) {
-	ts := httptest.NewServer(open(t, dbtest.Database(t), server.Options{Token: "secret"}).Handler())
-	defer ts.Close()
-	for _, access := range []string{"members", "open"} {
-		t.Setenv("ARGUS_ACCESS", access)
-		for path, body := range map[string]string{
-			"/argus.registry.v1.RegistryService/ListChangeSets": `{"scope": {"namespace": "other"}}`,
-			"/argus.namespaces.v1.NamespacesService/Clone": `{"scope": {"namespace": "other"},
-				"targets": [{"name": "copy-` + access + `"}]}`,
-		} {
-			code, b := post(t, ts.URL+path, "secret", "", body)
-			if code != 200 && !strings.Contains(b, "other has nothing in it to clone") {
-				t.Errorf("%s in mode %s: %d %s", path, access, code, b)
-			}
+	for path, body := range map[string]string{sets: `{"scope": {"namespace": "other"}}`,
+		"/argus.namespaces.v1.NamespacesService/Clone": `{"scope": {"namespace": "other"},
+			"targets": [{"name": "copy"}]}`,
+	} {
+		code, b := post(t, ts.URL+path, "secret", "", body)
+		if code != 200 && !strings.Contains(b, "other has nothing in it to clone") {
+			t.Errorf("whoever runs the program calls %s: %d %s", path, code, b)
 		}
 	}
 }
@@ -352,15 +307,13 @@ func TestCallsAreBounded(t *testing.T) {
 }
 
 // TestPeopleOverTheAPI: whoever runs the program manages people with a call, and an agent it made does what its role
-// allows with the same calls. A set API token is asked for, and in members mode nobody else is let in.
+// allows with the same calls. A set API token is asked for.
 func TestPeopleOverTheAPI(t *testing.T) {
 	for _, c := range []struct {
-		name, mode, token string
-		nobody            int
-	}{{"open", "open", "", http.StatusOK}, {"token", "open", "tok", http.StatusUnauthorized},
-		{"members", "members", "", http.StatusUnauthorized}} {
+		name, token string
+		nobody      int
+	}{{"open", "", http.StatusOK}, {"token", "tok", http.StatusUnauthorized}} {
 		t.Run(c.name, func(t *testing.T) {
-			t.Setenv("ARGUS_ACCESS", c.mode)
 			ts := httptest.NewServer(open(t, dbtest.Database(t), server.Options{Token: c.token}).Handler())
 			defer ts.Close()
 			ask := func(method, token, body string) (int, map[string]any) {
@@ -384,9 +337,6 @@ func TestPeopleOverTheAPI(t *testing.T) {
 			}
 			if code, out := ask("Me", "", "{}"); code != c.nobody {
 				t.Fatalf("a call without a token gets %d %v", code, out)
-			}
-			if c.mode == "members" {
-				return
 			}
 			code, out := ask("AddMember", c.token,
 				`{"tenant":"default","name":"Reader","kind":"agent","role":"viewer"}`)

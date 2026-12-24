@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/ports/access"
+
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -18,19 +20,19 @@ import (
 
 // knowledgeAPIRoutes registers the routes.
 func (g *API) knowledgeAPIRoutes() {
-	g.handle("GET /entities", g.entityRows)
-	g.handle("GET /entities/{id}", g.entityView)
-	g.handle("GET /assertions", g.assertionRows)
-	g.handle("POST /knowledge/run", g.knowledgeRun)
-	g.handle("GET /entities/{id}/summary/history", g.summaryHistory)
-	g.handle("POST /entities/{id}/summary/refresh", g.summaryRefresh)
-	g.handle("PUT /entities/{id}/summary", g.summaryWrite)
-	g.handle("POST /entities/{id}/summary/release", g.summaryRelease)
-	g.handle("GET /resolution/candidates", g.candidates)
-	g.handle("POST /resolution/merges/{id}/undo", g.mergeUndo)
-	g.handle("POST /contradictions/{id}/undo", g.contradictionUndo)
-	g.handle("POST /documents", g.addDocument)
-	g.handle("POST /runs/{kind}", g.startRun)
+	g.handle("GET /entities", access.OntologyRead, g.entityRows)
+	g.handle("GET /entities/{id}", access.OntologyRead, g.entityView)
+	g.handle("GET /assertions", access.OntologyRead, g.assertionRows)
+	g.handle("POST /knowledge/run", access.OntologyEdit, g.knowledgeRun)
+	g.handle("GET /entities/{id}/summary/history", access.OntologyRead, g.summaryHistory)
+	g.handle("POST /entities/{id}/summary/refresh", access.ReviewDecide, g.summaryRefresh)
+	g.handle("PUT /entities/{id}/summary", access.ReviewDecide, g.summaryWrite)
+	g.handle("POST /entities/{id}/summary/release", access.ReviewDecide, g.summaryRelease)
+	g.handle("GET /resolution/candidates", access.OntologyRead, g.candidates)
+	g.handle("POST /resolution/merges/{id}/undo", access.ReviewDecide, g.mergeUndo)
+	g.handle("POST /contradictions/{id}/undo", access.ReviewDecide, g.contradictionUndo)
+	g.handle("POST /documents", access.SourcesUpload, g.addDocument)
+	g.handle("POST /runs/{kind}", access.OntologyEdit, g.startRun)
 }
 
 // entityRows answers GET /entities: active entities by name, with their review tags.

@@ -48,7 +48,7 @@ type Summary struct {
 var shownKinds = map[string]string{"assertions": "fact", "entities": "entity", "class": "class",
 	"property": "property", "review_tags": "review status", "review_items": "review item", "rules": "guidance",
 	"fact_suggestions": "suggestion", "team_comments": "comment", "team_assignments": "assignment",
-	"team_owners": "owner", "team_proposals": "proposal", "team_members": "member", "team_views": "view",
+	"team_owners": "owner", "team_proposals": "proposal", "team_views": "view",
 	"alignments": "match", "entity_summaries": "summary"}
 
 // passing are the kinds that tell people what happened. They stay when a change is undone.

@@ -73,11 +73,6 @@ func (s *shared) Keep(_ context.Context, sc search.Scope, layer string, st searc
 	return nil
 }
 
-// tenantOf reads the scope from the headers a platform's edge would set.
-func tenantOf(r *http.Request) (search.Scope, error) {
-	return scope.New(r.Header.Get("x-tenant"), r.Header.Get("x-ns"))
-}
-
 // open opens a server on a database.
 func open(t *testing.T, url string, o server.Options) *server.Server {
 	t.Helper()
@@ -94,7 +89,9 @@ func open(t *testing.T, url string, o server.Options) *server.Server {
 func get(t *testing.T, base, path, tenant string) (int, map[string]any, http.Header) {
 	t.Helper()
 	req, _ := http.NewRequest(http.MethodGet, base+path, nil)
-	req.Header.Set("x-tenant", tenant)
+	if tenant != "" {
+		req.Header.Set("Argus-Tenant", tenant)
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -117,7 +114,7 @@ func results(m map[string]any) int {
 func twoProcesses(t *testing.T) (*server.Server, string, *shared) {
 	t.Helper()
 	ctx, url, ix := context.Background(), dbtest.Database(t), newShared()
-	worker, api := open(t, url, server.Options{Index: ix}), open(t, url, server.Options{Index: ix, Scope: tenantOf})
+	worker, api := open(t, url, server.Options{Index: ix}), open(t, url, server.Options{Index: ix})
 	ts := httptest.NewServer(api.Handler())
 	t.Cleanup(ts.Close)
 	acme, _ := scope.New("acme", "")
@@ -191,7 +188,7 @@ func TestProbesWrapAndMCP(t *testing.T) {
 	ctx := context.Background()
 	var wrapped int
 	var route string
-	s := open(t, dbtest.Database(t), server.Options{Version: "1.2.3", AccessLog: true, Scope: tenantOf,
+	s := open(t, dbtest.Database(t), server.Options{Version: "1.2.3", AccessLog: true,
 		Wrap: func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				wrapped++

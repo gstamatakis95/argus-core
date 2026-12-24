@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/ports/access"
 )
@@ -16,30 +15,9 @@ import (
 // ownOnly is the refusal of somebody else's alerts.
 const ownOnly = "You can read and change only your own alerts, watches and preferences."
 
-// memberKey is the context key of the member of the team who signed in.
-type memberKey struct{}
-
-// signedMember is a member who signed in to the team of a scope.
-type signedMember struct {
-	name string
-	in   scope.Scope
-}
-
-// WithMember returns a context whose caller signed in as a member of the team of a scope, for a host that knows its
-// callers and has no Authenticator.
-func WithMember(ctx context.Context, name string, in scope.Scope) context.Context {
-	return context.WithValue(ctx, memberKey{}, signedMember{name, in})
-}
-
 // signedIn is the person who signed in as the team has them, and false when the caller is a machine or nobody was
-// checked. A member of one namespace's team is nobody in another's, where the same name may be somebody else.
+// checked.
 func (a *Alerts) signedIn(ctx context.Context) (string, bool, error) {
-	if m, ok := ctx.Value(memberKey{}).(signedMember); ok {
-		if m.in != a.st.Scope() {
-			return "", true, forbidden("You signed in to the team of another namespace.")
-		}
-		return m.name, true, nil
-	}
 	if p, ok := access.PrincipalOf(ctx); ok && p.IsPerson() {
 		me, err := a.Person(ctx, strings.TrimSpace(p.Subject))
 		return me, true, err
@@ -56,6 +34,9 @@ func OwnOnly(own, named string) error {
 	return nil
 }
 
+// nobody is the name of whoever did not say who they are.
+const nobody = "reviewer"
+
 // who is the person a call is for when nobody signed in: the one it names, else the caller, else "reviewer".
 func who(ctx context.Context, named string) string {
 	if named != "" {
@@ -64,7 +45,7 @@ func who(ctx context.Context, named string) string {
 	if p, ok := access.PrincipalOf(ctx); ok && p.Subject != "" {
 		return p.Subject
 	}
-	return "reviewer"
+	return nobody
 }
 
 // caller returns the domain for a call, and the name of the person it is for as the team has it.

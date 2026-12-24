@@ -30,7 +30,8 @@ The workbench is the web UI. Everything on it is live data, and every fix goes t
 | Answer tests | [Your own questions](answer-tests.md) with what is right, run after every change |
 | Quality | How far the review has got, and how far to trust the rest |
 | Learning | Whether reviewing helps |
-| Team | Who works on this graph and what each person may do |
+| Team | Who works on this graph, what they look after and what they did |
+| People and access | People, agents and teams, [what each may do](people-and-access.md), and who changed that |
 | Standards | Links to schema.org and FIBO, exports |
 | History | Every version, who changed what, undo |
 | Guidance | Rules learned from corrections, and changes asked for in plain words |

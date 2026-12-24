@@ -72,9 +72,8 @@ func askForModels(t *testing.T, only *forbidden, off bool) client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	api := New(d, Options{})
-	d.Views = api.Tools()
-	srv := httptest.NewServer(api)
+	_, h := guarded(d)
+	srv := httptest.NewServer(h)
 	t.Cleanup(func() {
 		srv.Close()
 		d.Close()

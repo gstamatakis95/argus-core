@@ -1,7 +1,8 @@
-// Package rest serves the workbench over HTTP: one handler for every REST path, a middleware that binds each request to
-// its scope (the lab's rule: default tenant, namespace from the argus_ns cookie, the x-argus-namespace header or ?ns=),
-// its point in time (valid_at, tx_at) and its settings overrides (the Argus-Settings header or a `settings` field in
-// the JSON body), and the shape of an error ({"detail": ...}). What the routes answer with comes from internal/core.
+// Package rest serves the workbench over HTTP: one handler for every REST path. Each names the right it needs, and is
+// reached with the request's scope (the workspace of the caller, and the namespace from the argus_ns cookie, the
+// x-argus-namespace header or ?ns=), its point in time (valid_at, tx_at) and its settings overrides (the Argus-Settings
+// header or a `settings` field in the JSON body). An error is {"detail": ...}. What the routes answer with comes from
+// internal/core.
 package rest
 
 import (
@@ -19,26 +20,23 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/access/guard"
+	"github.com/gstamatakis95/argus-core/internal/access/service"
 	"github.com/gstamatakis95/argus-core/internal/core"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/ports/access"
 	"github.com/gstamatakis95/argus-core/workbench"
 )
 
-// Options are the choices of a host. The zero value of each is the lab's: no UI files, no token, the namespace the
-// browser chose, and the roles of the team as the only rule on who may do what.
+// Options are the choices of a host. Only Guard is needed.
 type Options struct {
-	Static  fs.FS                                      // the UI files (index.html, js/, ...), none when nil
-	Guides  http.Handler                               // the guides at /docs, a link to GitHub when nil
-	Version string                                     // the version the UI reports
-	RUM     workbench.RUM                              // the browser monitoring of the workbench, none when empty
-	Token   string                                     // the bearer token the routes under /ui need, none when empty
-	Scope   func(r *http.Request) (scope.Scope, error) // the scope of a request, LabScope when nil
-	Auth    access.Authenticator                       // who asks. With one, the roles of the team do not count
-	Authz   access.Authorizer                          // what they may do besides the route, everything when nil
+	Guard   *guard.Guard  // who asks, and what they may do
+	Static  fs.FS         // the UI files (index.html, js/, ...), none when nil
+	Guides  http.Handler  // the guides at /docs, a link to GitHub when nil
+	Version string        // the version the UI reports
+	RUM     workbench.RUM // the browser monitoring of the workbench, none when empty
 }
 
 // API serves the REST paths of the workbench over the domains.
@@ -46,16 +44,14 @@ type API struct {
 	Options
 	d   *core.Domains
 	mux *http.ServeMux
-	// served are the patterns of the routes. Agents reach each of them, which a test checks.
-	served []string
+	// served are the patterns of the routes, each with the right it needs. Tests check that agents reach all of them,
+	// and that nobody does without the right.
+	served map[string]string
 }
 
 // New builds the REST API.
 func New(d *core.Domains, o Options) *API {
-	if o.Scope == nil {
-		o.Scope = LabScope
-	}
-	g := &API{Options: o, d: d, mux: http.NewServeMux()}
+	g := &API{Options: o, d: d, mux: http.NewServeMux(), served: map[string]string{}}
 	g.routes()
 	return g
 }
@@ -93,82 +89,22 @@ func (g *API) routes() {
 var noView = []string{"/ui/team/pulse", "/ui/team/me", "/ui/team/notifications", "/temporal/diff", "/app/",
 	"/health", "/ui/namespaces", "/ui/samples"}
 
-// ServeHTTP binds the request's scope, point in time and settings, then routes it.
+// ServeHTTP routes a request. What is around a route is in handle.
 func (g *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	ctx, err := g.bind(r)
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, detail(err.Error()))
-		return
-	}
-	limitBody(ctx, w, r)
-	gt := g.gate(w, r.WithContext(ctx))
-	if gt == nil {
-		return
-	}
-	r = gt.r
-	if gt.member != "" {
-		ctx = context.WithValue(ctx, memberKey{}, gt.member)
-	}
-	if gt.role != "" {
-		ctx = context.WithValue(ctx, roleKey{}, gt.role)
-	}
-	if g.Token != "" && r.Header.Get("Authorization") != "Bearer "+g.Token && strings.HasPrefix(r.URL.Path, "/ui") {
-		writeJSON(w, http.StatusUnauthorized, detail("missing or wrong bearer token"))
-		return
-	}
-	if ctx, err = viewOf(ctx, r); err == nil {
-		ctx, err = g.overridesOf(ctx, r, gt)
-	}
-	if err != nil {
-		refuse(w, err)
-		return
-	}
 	w.Header().Set("x-argus-now", store.Now())
-	sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
-	r = r.WithContext(ctx)
-	g.mux.ServeHTTP(sw, r)
-	rpc.SetRoute(ctx, r.Pattern)
-	if sw.code < 300 && len(gt.targets) > 0 {
-		g.afterWrite(ctx, gt.actor, gt.targets)
-	}
+	g.mux.ServeHTTP(w, r)
+	rpc.SetRoute(r.Context(), r.Pattern)
 }
 
-// refuse answers a request that cannot be served as asked: with the error's own status, else 400.
-func refuse(w http.ResponseWriter, err error) {
-	code := http.StatusBadRequest
-	if he, ok := errors.AsType[*httpError](err); ok {
-		code = he.status
-	}
-	writeJSON(w, code, detail(err.Error()))
-}
-
-// bind returns the request's context with its scope, which is recorded as served.
-func (g *API) bind(r *http.Request) (context.Context, error) {
-	s, err := g.Scope(r)
-	if err != nil {
-		return nil, err
-	}
-	if err := g.d.Search.Touch(r.Context(), s); err != nil {
-		return nil, err
-	}
-	return scope.With(r.Context(), s), nil
-}
-
-// LabScope is the lab's rule: the default tenant and the namespace the browser chose.
-func LabScope(r *http.Request) (scope.Scope, error) {
+// namespaceOf is the namespace a request names: the x-argus-namespace header, the argus_ns cookie or ?ns=.
+func namespaceOf(r *http.Request) string {
 	ns := r.Header.Get("x-argus-namespace")
 	if ns == "" {
 		if c, err := r.Cookie("argus_ns"); err == nil {
 			ns, _ = url.QueryUnescape(c.Value)
 		}
 	}
-	if ns == "" {
-		ns = r.URL.Query().Get("ns")
-	}
-	if ns == "" {
-		ns = scope.DefaultNamespace
-	}
-	return scope.New(scope.DefaultTenant, ns)
+	return cmp.Or(ns, r.URL.Query().Get("ns"), scope.DefaultNamespace)
 }
 
 // viewOf binds the point in time a request names. The past is read-only.
@@ -212,7 +148,7 @@ func knownPoint(validAt, txAt string) (bitemporal.Point, error) {
 
 // overridesOf binds the request's settings overrides: the Argus-Settings header, else the body's settings field. The
 // body of an upload is a file, whatever is in it.
-func (g *API) overridesOf(ctx context.Context, r *http.Request, gt *gated) (context.Context, error) {
+func overridesOf(ctx context.Context, r *http.Request) (context.Context, error) {
 	raw := r.Header.Get(rpc.SettingsHeader)
 	if raw == "" && r.URL.Path != uploadsPath && strings.Contains(r.Header.Get("Content-Type"), "json") {
 		body, err := bodyOf(r)
@@ -229,32 +165,11 @@ func (g *API) overridesOf(ctx context.Context, r *http.Request, gt *gated) (cont
 	if raw == "" {
 		return ctx, nil
 	}
-	asked, err := g.asking(ctx, r, gt)
-	if err != nil {
-		return ctx, err
-	}
-	out, err := rpc.WithOverrides(asked, raw)
+	out, err := rpc.WithOverrides(ctx, raw)
 	if errors.Is(err, rpc.ErrOverride) {
 		return ctx, status(http.StatusForbidden, "%s", err.Error())
 	}
 	return out, err
-}
-
-// asking binds who decides what the caller may do, besides the route itself: the caller's role on the team when it
-// counts, and the host.
-func (g *API) asking(ctx context.Context, r *http.Request, gt *gated) (context.Context, error) {
-	if g.Auth == nil || g.Authz == nil {
-		if gt.role != "" {
-			ctx = access.WithAuthorizer(ctx, byRole(gt.role))
-		}
-		return ctx, nil
-	}
-	p, err := g.principal(r)
-	ctx = access.WithPrincipal(ctx, p)
-	if gt.role != "" {
-		return access.WithAuthorizer(ctx, rpc.Both(byRole(gt.role), g.Authz)), err
-	}
-	return access.WithAuthorizer(ctx, g.Authz), err
 }
 
 // httpError is an error with its HTTP status.
@@ -309,6 +224,7 @@ type Raw struct {
 // call is one request as a route sees it.
 type call struct {
 	ctx  context.Context
+	who  service.Found
 	r    *http.Request
 	w    http.ResponseWriter
 	body []byte
@@ -363,21 +279,25 @@ func actorOf(r *http.Request) string {
 	return name
 }
 
-// actor is the person the request acts for: the team member the gate found, else the one it names, else reviewer.
+// actor is the person the request acts for: whoever was found, else the one it names, else reviewer.
 func (c *call) actor() string {
-	return cmp.Or(c.member(), cmp.Or(actorOf(c.r), "reviewer"))
+	return cmp.Or(c.named(), "reviewer")
 }
 
-// memberKey is the context key of the name of the team member who acts.
-type memberKey struct{}
+// named is actor, empty when nobody was named.
+func (c *call) named() string {
+	if c.who.Signed || c.who.Member {
+		return c.who.Name
+	}
+	return cmp.Or(c.who.Name, actorOf(c.r))
+}
 
-// roleKey is the context key of the role of the caller, which is there when it counts.
-type roleKey struct{}
-
-// member is the name of the team member who acts, empty when the caller is not on the team.
+// member is the name of the member who acts, empty when whoever runs the program does.
 func (c *call) member() string {
-	name, _ := c.ctx.Value(memberKey{}).(string)
-	return name
+	if c.who.Member {
+		return c.who.Name
+	}
+	return ""
 }
 
 // reviewer is who a write is recorded under when its route takes a reviewer parameter: the team member who acts, else
@@ -410,21 +330,32 @@ func (c *call) decode(v any) error {
 // route is a route's function.
 type route func(c *call) (any, error)
 
-// handle registers a route.
-func (g *API) handle(pattern string, fn route) {
-	g.served = append(g.served, pattern)
+// handle registers a route and the right it needs. Whoever has not got it does not reach the route.
+func (g *API) handle(pattern, action string, fn route) {
+	g.served[pattern] = action
 	g.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-		body, err := bodyOf(r)
+		sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
+		c, err := g.enter(sw, r, action)
 		if err != nil {
-			writeError(w, r, err)
+			writeError(sw, r, err)
 			return
 		}
-		v, err := fn(&call{ctx: r.Context(), r: r, w: w, body: body})
-		if err != nil {
-			writeError(w, r, err)
+		wr := writeOf(c)
+		if stale, err := g.refuseStale(c, wr); stale || err != nil {
+			if err != nil {
+				writeError(sw, r, err)
+			}
 			return
 		}
-		writeAnswer(w, v)
+		v, err := fn(c)
+		if err != nil {
+			writeError(sw, r, err)
+			return
+		}
+		writeAnswer(sw, v)
+		if wr != nil && sw.code < http.StatusMultipleChoices {
+			g.afterWrite(c.ctx, wr.actor, wr.targets)
+		}
 	})
 }
 

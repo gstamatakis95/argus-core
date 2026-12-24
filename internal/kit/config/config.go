@@ -34,6 +34,7 @@ type Config struct {
 	Vocabularies string      `yaml:"vocabularies"`
 	ReadMemoryMB int         `yaml:"read_memory_mb"`
 	Settings     Settings    `yaml:"settings"`
+	SignIn       SignIn      `yaml:"sign_in"`
 	Models       Models      `yaml:"models"`
 	Rerank       Rerank      `yaml:"rerank"`
 	Automations  Automations `yaml:"automations"`
@@ -45,6 +46,16 @@ type Config struct {
 
 // Settings are the defaults of every namespace. A tenant, a namespace and a request can override them.
 type Settings struct{ *settingsv1.Settings }
+
+// SignIn says how people come in. Owners own the workspace default once they sign in, while nobody else does, and
+// Creators may make workspaces besides them: checked e-mail addresses, "@example.org" for a whole domain, or "*".
+type SignIn struct {
+	Plugins    []string `yaml:"plugins"` // addresses of identity providers in other processes
+	Owners     []string `yaml:"owners"`
+	Creators   []string `yaml:"creators"`
+	TrustEmail []string `yaml:"trust_email"` // providers whose checked addresses say who a known person is
+	PublicURL  string   `yaml:"public_url"`  // where people open Argus and a provider sends them back to
+}
 
 // Models says which providers serve model calls and what they may cost.
 type Models struct {

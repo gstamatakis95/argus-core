@@ -1,4 +1,5 @@
-// The team of the alerts domain, over the team tables of the review domain.
+// Who is on the team of a namespace, as the access domain knows it, and the team of the alerts domain, over the review
+// domain.
 
 package core
 
@@ -12,6 +13,19 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/review"
 )
 
+// members is the review domain's Team port over the access domain.
+type members struct{ d *Domains }
+
+// Members lists who can read a namespace.
+func (m members) Members(ctx context.Context, s scope.Scope) ([]review.Member, error) {
+	team, err := m.d.Access.Team(ctx, s.Tenant, s.Namespace)
+	out := make([]review.Member, len(team))
+	for i, t := range team {
+		out[i] = review.Member(t)
+	}
+	return out, err
+}
+
 // reviewTeam is the alerts domain's Team port over the review domain's team tables.
 type reviewTeam struct {
 	R *review.Review
@@ -24,7 +38,7 @@ func (t reviewTeam) bind(ctx context.Context) (*review.Review, error) {
 	return t.R.For(ctx, scope.Of(ctx))
 }
 
-// Members lists the active members by name.
+// Members lists the team by name.
 func (t reviewTeam) Members(ctx context.Context) ([]alerts.Member, error) {
 	r, err := t.bind(ctx)
 	if err != nil {
@@ -36,9 +50,7 @@ func (t reviewTeam) Members(ctx context.Context) ([]alerts.Member, error) {
 	}
 	var out []alerts.Member
 	for _, m := range rows {
-		if store.Bool(m, "active") {
-			out = append(out, alerts.Member{Name: store.Str(m, "name"), Role: store.Str(m, "role")})
-		}
+		out = append(out, alerts.Member{Name: m.Name})
 	}
 	return out, nil
 }

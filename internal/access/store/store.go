@@ -159,7 +159,8 @@ type roles interface {
 	DeleteNamespaceGrant(ctx context.Context, tenant, id string) error
 	// DeleteGrantsOf deletes every grant of a person or a team.
 	DeleteGrantsOf(ctx context.Context, tenant, kind, subject string) error
-	// Synced tells whether every grant change of the tenant has been applied.
+	// Synced tells whether every grant of the tenant has been followed, and every change of one. A grant from before
+	// anybody followed them is not, until it changes.
 	Synced(ctx context.Context, tenant string) (bool, error)
 }
 

@@ -1,0 +1,265 @@
+// Package signin takes people through signing in with their browser: to the provider, back again, and into a session.
+// The provider says who they are (ports/identity.Browser), and the access domain keeps the session.
+package signin
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"html/template"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/gstamatakis95/argus-core/internal/access/service"
+	"github.com/gstamatakis95/argus-core/ports/identity"
+)
+
+// Path is where people sign in. OutPath ends their session.
+const (
+	Path    = "/sign-in"
+	OutPath = "/sign-out"
+)
+
+const (
+	underwayCookie = "argus_sign_in"
+	// underwayFor is how long somebody may take at the provider.
+	underwayFor = 10 * time.Minute
+	// maxKeep is the most a provider may keep in the browser, since a cookie holds 4 KB with everything in it.
+	maxKeep = 2 << 10
+)
+
+// Pages serves everything under Path and OutPath.
+type Pages struct {
+	Access *service.Service
+	// Public is the address people open Argus at. Empty takes it from their request.
+	Public string
+	// Lasts is how long a session does.
+	Lasts time.Duration
+	Log   *slog.Logger
+}
+
+// underway is a sign-in between Start and Finish, kept in a cookie of the person's browser.
+type underway struct {
+	Provider string `json:"p"`
+	State    string `json:"s"`
+	Keep     []byte `json:"k,omitempty"`
+	Back     string `json:"b"`
+}
+
+// Register adds the routes to a mux.
+func (p *Pages) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET "+Path, p.providers)
+	mux.HandleFunc("GET "+Path+"/{provider}", p.start)
+	mux.HandleFunc("GET "+Path+"/{provider}/callback", p.finish)
+	mux.HandleFunc("POST "+OutPath, p.out)
+}
+
+// offer is one way to sign in.
+type offer struct {
+	Name  string `json:"name"`
+	Title string `json:"title"`
+}
+
+// providers lists the ways to sign in, for the page that asks.
+func (p *Pages) providers(w http.ResponseWriter, _ *http.Request) {
+	out := struct {
+		Providers []offer `json:"providers"`
+	}{Providers: []offer{}}
+	for _, i := range p.Access.Providers {
+		if b, ok := i.(identity.Browser); ok {
+			out.Providers = append(out.Providers, offer{b.Name(), b.Title()})
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(out)
+}
+
+// named finds the provider a path names.
+func (p *Pages) named(r *http.Request) (identity.Browser, bool) {
+	for _, i := range p.Access.Providers {
+		if b, ok := i.(identity.Browser); ok && b.Name() == r.PathValue("provider") {
+			return b, true
+		}
+	}
+	return nil, false
+}
+
+// secure tells whether the browser of a request talks to Argus over HTTPS.
+func (p *Pages) secure(r *http.Request) bool {
+	return r.TLS != nil || strings.HasPrefix(p.Public, "https://") ||
+		strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
+// callback is the address a provider sends people back to.
+func (p *Pages) callback(r *http.Request, provider string) string {
+	base := strings.TrimRight(p.Public, "/")
+	if base == "" {
+		base = "http://" + r.Host
+		if p.secure(r) {
+			base = "https://" + r.Host
+		}
+	}
+	return base + Path + "/" + provider + "/callback"
+}
+
+// cookie sets a cookie that no script reads and no other site sends along with a change. A negative age removes it.
+func (p *Pages) cookie(w http.ResponseWriter, r *http.Request, name, value, path string, lasts time.Duration) {
+	//nolint:gosec // on http://localhost a cookie that is Secure would be lost
+	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: path, HttpOnly: true, Secure: p.secure(r),
+		SameSite: http.SameSiteLaxMode, MaxAge: int(lasts.Seconds())})
+}
+
+// local is where in Argus somebody goes on after signing in, the start page for anything that is not a path in Argus.
+func local(to string) string {
+	u, err := url.Parse(to)
+	if err != nil || u.IsAbs() || u.Host != "" || !strings.HasPrefix(to, "/") || strings.HasPrefix(to, "//") ||
+		strings.ContainsAny(to, "\\\r\n\t") {
+		return "/"
+	}
+	return to
+}
+
+// start sends somebody to a provider.
+func (p *Pages) start(w http.ResponseWriter, r *http.Request) {
+	b, ok := p.named(r)
+	if !ok {
+		p.fail(w, http.StatusNotFound, "There is no such way to sign in.")
+		return
+	}
+	to, keep, err := b.Start(r.Context(), p.callback(r, b.Name()))
+	u, bad := url.Parse(to)
+	if err != nil || bad != nil || u.Host == "" || len(keep) > maxKeep {
+		p.broken(w, b.Name(), errors.Join(err, bad, tooMuch(keep)))
+		return
+	}
+	at := underway{Provider: b.Name(), State: rand.Text(), Keep: keep, Back: local(r.URL.Query().Get("to"))}
+	raw, _ := json.Marshal(at)
+	p.cookie(w, r, underwayCookie, base64.RawURLEncoding.EncodeToString(raw), Path, underwayFor)
+	q := u.Query()
+	q.Set("state", at.State)
+	u.RawQuery = q.Encode()
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, u.String(), http.StatusFound)
+}
+
+// tooMuch is the error of a provider that keeps more than a cookie holds.
+func tooMuch(keep []byte) error {
+	if len(keep) > maxKeep {
+		return errors.New("the provider keeps more than fits in a cookie")
+	}
+	return nil
+}
+
+// begun reads the sign-in a browser is in the middle of.
+func begun(r *http.Request) (underway, bool) {
+	var at underway
+	c, err := r.Cookie(underwayCookie)
+	if err != nil {
+		return at, false
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(c.Value)
+	return at, err == nil && json.Unmarshal(raw, &at) == nil && at.State != ""
+}
+
+// finish takes somebody back from a provider and signs them in.
+func (p *Pages) finish(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	b, ok := p.named(r)
+	at, mine := begun(r)
+	answer := r.URL.Query()
+	if !ok || !mine || at.Provider != b.Name() ||
+		subtle.ConstantTimeCompare([]byte(at.State), []byte(answer.Get("state"))) != 1 {
+		p.fail(w, http.StatusBadRequest, "This sign-in took too long, or was started in another browser.")
+		return
+	}
+	p.cookie(w, r, underwayCookie, "", Path, -time.Second)
+	l, err := b.Finish(r.Context(), p.callback(r, b.Name()), answer, at.Keep)
+	if errors.Is(err, identity.ErrRefused) {
+		p.fail(w, http.StatusForbidden, b.Title()+" did not let you in.")
+		return
+	}
+	if err != nil {
+		p.broken(w, b.Name(), err)
+		return
+	}
+	session, err := p.Access.OpenSession(r.Context(), b.Name(), l, p.Lasts)
+	if err != nil {
+		p.broken(w, b.Name(), err)
+		return
+	}
+	p.cookie(w, r, service.SessionCookie, session, "/", p.Lasts)
+	http.Redirect(w, r, local(at.Back), http.StatusSeeOther)
+}
+
+// out ends a session.
+func (p *Pages) out(w http.ResponseWriter, r *http.Request) {
+	if err := p.Access.CloseSession(r.Context(), r.Header); err != nil {
+		p.broken(w, "", err)
+		return
+	}
+	p.cookie(w, r, service.SessionCookie, "", "/", -time.Second)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// broken is the answer when signing in does not work, with the reason in the log.
+func (p *Pages) broken(w http.ResponseWriter, provider string, err error) {
+	log := p.Log
+	if log == nil {
+		log = slog.Default()
+	}
+	log.Error("signing in does not work", "provider", provider, "err", err)
+	p.fail(w, http.StatusBadGateway, "Signing in does not work right now.")
+}
+
+// page is what somebody sees who was not signed in.
+var page = template.Must(template.New("").Parse(`<!DOCTYPE html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width"><title>Not signed in</title>
+<body style="font:1rem/1.5 system-ui;margin:15vh auto;max-width:32rem;padding:0 1.5rem">
+<h1 style="font-size:1.5rem">You are not signed in</h1><p>{{.}}</p><p><a href="/">Try again</a></p></body></html>`))
+
+// fail tells a person why they were not signed in.
+func (p *Pages) fail(w http.ResponseWriter, code int, why string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+	w.WriteHeader(code)
+	_ = page.Execute(w, why)
+}
+
+// Protect refuses a change that another site makes a browser send. Only a session needs that, because a browser sends
+// its cookie by itself, and never a token.
+func Protect(next http.Handler) http.Handler {
+	var own http.CrossOriginProtection
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := r.Cookie(service.SessionCookie); err == nil && own.Check(r) != nil {
+			http.Error(w, "this request came from another site", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// Dial connects to the plug-ins at some addresses, and fails when two providers have one name.
+func Dial(ctx context.Context, providers []identity.Provider, addresses []string) ([]identity.Provider, error) {
+	for _, at := range addresses {
+		p, err := identity.Dial(ctx, nil, at)
+		if err != nil {
+			return nil, err
+		}
+		providers = append(providers, p)
+	}
+	seen := map[string]bool{}
+	for _, p := range providers {
+		if name := p.Name(); !identity.NamePattern.MatchString(name) || seen[name] {
+			return nil, errors.New("an identity provider needs a name of its own in lower case: " + name)
+		}
+		seen[p.Name()] = true
+	}
+	return providers, nil
+}

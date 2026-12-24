@@ -46,10 +46,15 @@ type Loader struct {
 	Extraction *extraction.Service
 	Alerts     *alerts.Alerts
 	Aligner    *align.Aligner
+	Invent     Inventor
 }
+
+// Inventor puts an invented team on a namespace, each with their role there, beside whoever loads the sample.
+type Inventor func(ctx context.Context, s scope.Scope, by string, team []Member) error
 
 // replay is one loading: the domains bound to the namespace, the day it counts from and who asked.
 type replay struct {
+	*Loader
 	s     *Sample
 	today time.Time
 	by    string
@@ -63,7 +68,7 @@ type replay struct {
 }
 
 // Load fills an empty scope with a sample whose days count from today. Models stay off in the namespace until a person
-// turns them on in its settings. by is put on the team, and gets the sample's alerts.
+// turns them on in its settings. by gets the sample's alerts.
 func (l *Loader) Load(ctx context.Context, sc scope.Scope, id string, today time.Time, by string) error {
 	s := Find(id)
 	if s == nil {
@@ -95,7 +100,7 @@ func (l *Loader) Load(ctx context.Context, sc scope.Scope, id string, today time
 
 // bind binds the domains to a scope.
 func (l *Loader) bind(ctx context.Context, sc scope.Scope) (*replay, error) {
-	r := &replay{ex: l.Extraction}
+	r := &replay{Loader: l, ex: l.Extraction}
 	st, err := l.Registry.For(ctx, sc)
 	if err != nil {
 		return nil, err
@@ -208,21 +213,12 @@ func list(xs []string) []any {
 	return out
 }
 
-// team adds the invented team, and the person who loads the sample as its admin.
+// team adds the invented team.
 func (r *replay) team(ctx context.Context) error {
-	members := r.s.Team
-	if r.by != "" {
-		members = append([]Member{{Name: r.by, Role: "admin"}}, members...)
+	if r.Invent == nil {
+		return nil
 	}
-	for i, m := range members {
-		if i > 0 && m.Name == r.by {
-			continue
-		}
-		if _, err := r.rv.AddMember(ctx, m.Name, m.Role, "", Author); err != nil {
-			return err
-		}
-	}
-	return nil
+	return r.Invent(ctx, scope.Of(ctx), r.by, r.s.Team)
 }
 
 // document parses a source: a call when every line is somebody speaking, else a page.
@@ -330,7 +326,7 @@ func (r *replay) watch(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if _, err := r.al.Watch(ctx, r.by, alerts.WatchIn{Kind: "entity", ID: id, Scope: "all"}); err != nil {
+		if _, err := r.al.WatchFor(ctx, r.by, alerts.WatchIn{Kind: "entity", ID: id, Scope: "all"}); err != nil {
 			return err
 		}
 	}

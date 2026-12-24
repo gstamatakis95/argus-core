@@ -8,6 +8,9 @@ import "github.com/gstamatakis95/argus-core/internal/kit/config"
 // field of its own file, read that with ReadFile and then call Complete.
 type Config = config.Config
 
+// SignIn says how people come in, for a host that decides it in code.
+type SignIn = config.SignIn
+
 // Secrets are what the environment holds besides the keys of model providers.
 type Secrets = config.Secrets
 

@@ -38,7 +38,8 @@
    "title": "ask_graph_args",
    "type": "object"
   },
-  "name": "ask_graph"
+  "name": "ask_graph",
+  "action": "ask.query"
  },
  {
   "description": "What differs between two points in time. Vary valid time to see how the world changed. Vary tx time to see\nwhat we learned or corrected. kind: assertions, entities, class, property, evidence, review_tags.",
@@ -101,7 +102,8 @@
    "title": "diff_points_args",
    "type": "object"
   },
-  "name": "diff_points"
+  "name": "diff_points",
+  "action": "ask.query"
  },
  {
   "description": "One entity along valid time: for each property, the values it had and from when to when, as believed at tx_at.",
@@ -130,7 +132,8 @@
    "title": "entity_timeline_args",
    "type": "object"
   },
-  "name": "entity_timeline"
+  "name": "entity_timeline",
+  "action": "ask.query"
  },
  {
   "description": "Every version of one fact, oldest belief first: its valid interval, when we believed it (tx_from, tx_to),\nwho changed it, why, and which fields changed.",
@@ -147,7 +150,8 @@
    "title": "fact_history_args",
    "type": "object"
   },
-  "name": "fact_history"
+  "name": "fact_history",
+  "action": "ask.query"
  },
  {
   "description": "Time travel: the facts as the system believed them at tx_at (transaction time) that held in the world at valid_at (valid time).\nLeave tx_at out for the current belief. `query` narrows to facts whose wording matches.",
@@ -215,7 +219,8 @@
    "title": "facts_as_of_args",
    "type": "object"
   },
-  "name": "facts_as_of"
+  "name": "facts_as_of",
+  "action": "ask.query"
  },
  {
   "description": "Fact versions whose valid interval overlaps [valid_from, valid_to) and whose belief interval overlaps [tx_from, tx_to).",
@@ -278,7 +283,8 @@
    "title": "facts_in_range_args",
    "type": "object"
   },
-  "name": "facts_in_range"
+  "name": "facts_in_range",
+  "action": "ask.query"
  },
  {
   "description": "The entities linked to this one and the facts that link them, up to two steps away.",
@@ -305,7 +311,8 @@
    "title": "neighbours_args",
    "type": "object"
   },
-  "name": "neighbours"
+  "name": "neighbours",
+  "action": "ask.query"
  },
  {
   "description": "Hybrid search (keywords and meaning, fused by reciprocal rank) over entities, facts, source passages and the schema.\nkinds: any of entities, facts, chunks, schema, documents. budget_tokens caps the size of the answer.\nvalid_at: only what held in the world at that time. tx_at: what the system believed at that time. trace: show which retriever found what.",
@@ -388,7 +395,8 @@
    "title": "search_args",
    "type": "object"
   },
-  "name": "search"
+  "name": "search",
+  "action": "ask.query"
  },
  {
   "description": "Find entities by name. Returns id, name, class and aliases.",
@@ -434,7 +442,8 @@
    "title": "search_entities_args",
    "type": "object"
   },
-  "name": "search_entities"
+  "name": "search_entities",
+  "action": "ask.query"
  },
  {
   "description": "Find facts by meaning or wording, each with confidence, review status, both time axes and up to three source quotes.\nNarrow by entity, property, class or review status (comma-separated: ACCEPTED, REVIEWED, UNREVIEWED).",
@@ -533,7 +542,8 @@
    "title": "search_facts_args",
    "type": "object"
   },
-  "name": "search_facts"
+  "name": "search_facts",
+  "action": "ask.query"
  },
  {
   "description": "What changed since you last looked: new, changed and ended facts, entities, classes and properties, what became of your suggestions, and what waits for a person. Give your name as agent, the same one each time. With tx_from it lists the single versions that began in that window of transaction time instead.",
@@ -594,6 +604,7 @@
    "title": "what_changed_args",
    "type": "object"
   },
-  "name": "what_changed"
+  "name": "what_changed",
+  "action": "ask.query"
  }
 ]

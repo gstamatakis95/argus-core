@@ -9,7 +9,9 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/access/service"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -17,8 +19,9 @@ import (
 )
 
 // members are the demo team.
-var members = [][2]string{{"George", "admin"}, {"Maria Keller", "steward"}, {"Tomás Ortiz", "curator"},
-	{"Priya Nair", "curator"}, {"Lena Fischer", "viewer"}}
+var members = []service.Invented{{Name: "George", Role: "admin"},
+	{Name: "Maria Keller", Role: "steward"}, {Name: "Tomás Ortiz", Role: "curator"},
+	{Name: "Priya Nair", Role: "curator"}, {Name: "Lena Fischer", Role: "viewer"}}
 
 // team adds the demo team with owners, assignments and discussions (team.seed_demo).
 func (d seeder) team(ctx context.Context) error {
@@ -29,10 +32,8 @@ func (d seeder) team(ctx context.Context) error {
 	if ms, err := r.Members(ctx); err != nil || len(ms) > 0 {
 		return err
 	}
-	for _, m := range members {
-		if _, err := r.AddMember(ctx, m[0], m[1], "", "George"); err != nil {
-			return err
-		}
+	if err := d.Access.Invent(ctx, scope.DefaultTenant, "", members); err != nil {
+		return err
 	}
 	busy, err := d.busyClasses(ctx)
 	if err != nil {

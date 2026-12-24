@@ -131,26 +131,10 @@ func TestWhoSaysWhomTheyActFor(t *testing.T) {
 	eq(t, "no name at all", codeOfCall(c.ListAlerts, &alertsv1.ListAlertsRequest{}), connect.CodePermissionDenied)
 }
 
-// TestAMemberOfAnotherNamespace names a namespace whose team the caller did not sign in to.
-func TestAMemberOfAnotherNamespace(t *testing.T) {
-	w, _ := watched(t)
-	h := &Handler{A: w.al}
-	ctx := WithMember(w.ctx, "George", scope.Default)
-	list := func(ns string) error {
-		_, err := h.ListAlerts(ctx, connect.NewRequest(&alertsv1.ListAlertsRequest{
-			Scope: &commonv1.Scope{Tenant: scope.Default.Tenant, Namespace: ns}}))
-		return err
-	}
-	if err := list(scope.Default.Namespace); err != nil {
-		t.Fatal(err)
-	}
-	eq(t, "another namespace", connect.CodeOf(list("other")), connect.CodePermissionDenied)
-}
-
 // TestWhoIsWhoWithoutASpaceOrADot tells people apart whose names differ by a dot, and refuses a name of spaces.
 func TestWhoIsWhoWithoutASpaceOrADot(t *testing.T) {
 	w, _ := watched(t)
-	w.team.AddMember("\u0130lker", "viewer").AddMember("Ilker", "viewer")
+	w.team.AddMember("\u0130lker").AddMember("Ilker")
 	eq(t, "one name", must(w.al.Person(w.ctx, "ILKER")), "Ilker")
 	eq(t, "the other", must(w.al.Person(w.ctx, " \u0130LKER")), "\u0130lker")
 	c := clientOf(t, w, always{Subject: "ilker", Kind: "user"})
