@@ -33,9 +33,9 @@ type SearchRequest struct {
 	Kinds         []string               `protobuf:"bytes,3,rep,name=kinds,proto3" json:"kinds,omitempty"` // entity, fact, term, document
 	At            *v1.TimePoint          `protobuf:"bytes,4,opt,name=at,proto3" json:"at,omitempty"`
 	Limit         int32                  `protobuf:"varint,5,opt,name=limit,proto3" json:"limit,omitempty"`
-	VectorWeight  float64                `protobuf:"fixed64,6,opt,name=vector_weight,json=vectorWeight,proto3" json:"vector_weight,omitempty"` // 0 lexical only, 1 vector only; default from config
+	VectorWeight  float64                `protobuf:"fixed64,6,opt,name=vector_weight,json=vectorWeight,proto3" json:"vector_weight,omitempty"` // 0 lexical only, 1 vector only, default from config
 	Models        *v1.Models             `protobuf:"bytes,7,opt,name=models,proto3" json:"models,omitempty"`                                   // embed and rerank
-	Recipe        string                 `protobuf:"bytes,8,opt,name=recipe,proto3" json:"recipe,omitempty"`                                   // a registered recipe name; default from settings (search.recipe)
+	Recipe        string                 `protobuf:"bytes,8,opt,name=recipe,proto3" json:"recipe,omitempty"`                                   // a registered recipe name, default from settings (search.recipe)
 	Center        string                 `protobuf:"bytes,9,opt,name=center,proto3" json:"center,omitempty"`                                   // an entity id: results near it rank higher
 	Mode          string                 `protobuf:"bytes,10,opt,name=mode,proto3" json:"mode,omitempty"`                                      // hybrid (default), lexical or vector
 	unknownFields protoimpl.UnknownFields

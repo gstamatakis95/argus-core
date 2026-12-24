@@ -1,6 +1,6 @@
 /* Standards: how the learned ontology lines up with standard vocabularies. Loaded by js/align.js.
    One idea carries the screen: ours on the left, theirs on the right, and the relation between them drawn as a
-   bridge. Ink-solid means a person decided it; a dashed outline means the matcher only proposes it. */
+   bridge. Ink-solid means a person decided it. A dashed outline means the matcher only proposes it. */
 .al-head { display: flex; align-items: flex-end; gap: 1rem .5rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
 .al-head > div:first-child { flex: 1 1 22rem; max-width: 46rem; }
 .al-head .lede { color: var(--ink-2); margin-top: .5rem; font-size: var(--t-md); }

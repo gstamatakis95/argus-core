@@ -9,7 +9,7 @@ import (
 
 // TestModelMap reads the setting form and looks up ids, aliases and the catch-all.
 func TestModelMap(t *testing.T) {
-	m := ClaudeAliases.With(ParseModelMap(" fast = small ; *=big;bad"))
+	m := ClaudeAliases.With(ParseModelMap(" fast=small  *=big bad"))
 	if m.Lookup("fast") != "small" || m.Lookup("strong") != "claude-opus-5-5" || m.Lookup("other") != "big" {
 		t.Fatalf("%v", m)
 	}
@@ -18,7 +18,7 @@ func TestModelMap(t *testing.T) {
 // TestEmbedModel never picks a chat model: neither the one asked for, nor the one the map or its catch-all names for
 // it.
 func TestEmbedModel(t *testing.T) {
-	m := ParseModelMap("claude-haiku-5-5=chat;*=chat;y=mapped")
+	m := ParseModelMap("claude-haiku-5-5=chat *=chat y=mapped")
 	for asked, want := range map[string]string{"": "e", "claude-haiku-5-5": "e", "fast": "e", "x": "x", "y": "mapped"} {
 		if got := EmbedModel(asked, "e", m); got != want {
 			t.Errorf("%q embeds with %q, want %q", asked, got, want)

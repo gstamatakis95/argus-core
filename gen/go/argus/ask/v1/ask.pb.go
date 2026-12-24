@@ -38,7 +38,7 @@ type AskRequest struct {
 	KnownAt       string                 `protobuf:"bytes,8,opt,name=known_at,json=knownAt,proto3" json:"known_at,omitempty"`             // an instant or "now", set by hand
 	CtxEntities   []string               `protobuf:"bytes,9,rep,name=ctx_entities,json=ctxEntities,proto3" json:"ctx_entities,omitempty"` // the previous answer's context, for a follow-up
 	CtxProperties []string               `protobuf:"bytes,10,rep,name=ctx_properties,json=ctxProperties,proto3" json:"ctx_properties,omitempty"`
-	Today         string                 `protobuf:"bytes,11,opt,name=today,proto3" json:"today,omitempty"` // a fixed day for "today" (tests and replays); default the current day
+	Today         string                 `protobuf:"bytes,11,opt,name=today,proto3" json:"today,omitempty"` // a fixed day for "today" (tests and replays), default the current day
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
