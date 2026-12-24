@@ -134,12 +134,14 @@ func microsOf(ts string) int64 {
 }
 
 // group is what the writes of one database transaction share: whether it holds the write lock, the times of each atomic
-// action that wrote in it, the current one last, and whether it changed the past, which makes kept snapshots wrong.
+// action that wrote in it, the current one last, whether it changed the past, which makes kept snapshots wrong, and
+// what it changed, when somebody keeps a record.
 type group struct {
 	mu    sync.Mutex
 	held  bool
 	past  bool
 	times map[*action][]string
+	kept  []*Kept
 }
 
 // holds tells whether the group has the write lock.
@@ -179,6 +181,9 @@ func (s *Store) begin(ctx context.Context, fn func(ctx context.Context, tx db.Tx
 	err := s.db.InTx(ctx, s.scope, func(ctx context.Context, tx db.Tx) error {
 		return fn(context.WithValue(ctx, place{s.db, s.scope}, g), tx)
 	})
+	if err == nil {
+		g.keepAll(ctx)
+	}
 	if g.holds() {
 		s.clock().writes.Add(1)
 	}

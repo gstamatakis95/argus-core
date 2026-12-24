@@ -233,7 +233,7 @@ func TestAgentIsToldWhatIsWrong(t *testing.T) {
 		args            map[string]any
 		says            string
 	}{
-		{reads, "fly_to_the_moon", nil, "there is no operation"},
+		{reads, "fly_to_the_moon", nil, "There is no operation"},
 		{reads, "edit_ontology", nil, changes},
 		{changes, "list_facts", nil, reads},
 		{changes, "delete_document", nil, "id"},
@@ -296,6 +296,10 @@ func TestAgentHasTheRightsOfItsToken(t *testing.T) {
 		if code != http.StatusForbidden || !strings.Contains(why, "role") {
 			t.Errorf("%s for a viewer: %v %s", op, code, why)
 		}
+	}
+	if out, _ := vera.call(changes, map[string]any{"operation": "write_facts"}); !strings.Contains(text(out["instead"]),
+		"suggest_fact") {
+		t.Errorf("a refused agent is not told what it can do instead: %v", out)
 	}
 	res, err := http.Post(url+"/mcp", "application/json", strings.NewReader(`{}`))
 	if err != nil {

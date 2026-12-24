@@ -41,6 +41,11 @@ type Operation struct {
 	Reads bool `json:"reads"`
 	// File marks a route whose body is a file.
 	File bool `json:"file"`
+	// Tries marks an operation that changes nothing but versioned rows of core's own domains. It can be tried first and
+	// taken back, and undone later. A host's operation is one only when a route of core does all of its work.
+	Tries bool `json:"tries"`
+	// Undo says how to undo an operation that Tries does not mark, or that nothing can.
+	Undo string `json:"undo"`
 	// Input is the schema of the arguments. A catalogue gives it where the contract does not say what the body holds.
 	Input map[string]any `json:"input"`
 	// Handler answers the operation. Without one the server that offers it does.

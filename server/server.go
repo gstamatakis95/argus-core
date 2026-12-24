@@ -212,7 +212,9 @@ func (s *Server) scoped(route string, next http.Handler) http.Handler {
 
 // operations are core's operations and the host's.
 func (s *Server) operations() *operations.Set {
-	return operations.New(append([]*ports.Catalogue{operations.Core()}, s.o.Operations...)...)
+	out := operations.New(append([]*ports.Catalogue{operations.Core()}, s.o.Operations...)...)
+	out.Changes, out.Names = agentChanges{s.d}, unnamed(s.d)
+	return out
 }
 
 // mcp makes the MCP server of the agent tools and the operations.
@@ -226,7 +228,7 @@ func (s *Server) mcp(ops *operations.Set) *mcp.Server {
 			if why, err := s.refused(ctx, name); why != "" || err != nil {
 				return map[string]any{"error": why, "status": http.StatusForbidden}, err
 			}
-			return s.d.Tool(ctx, name, args)
+			return s.d.Tool(core.WithAgent(ctx, operations.CallerName(ctx)), name, args)
 		}, ops.Operation)
 }
 
