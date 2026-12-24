@@ -546,9 +546,14 @@
   "action": "ask.query"
  },
  {
-  "description": "Versions that began in a window of transaction time: what was discovered, corrected or retired then.",
+  "description": "What changed since you last looked: new, changed and ended facts, entities, classes and properties, what became of your suggestions, and what waits for a person. Give your name as agent, the same one each time. With tx_from it lists the single versions that began in that window of transaction time instead.",
   "input_schema": {
    "properties": {
+    "agent": {
+     "description": "Your name. argus keeps when you last looked under it.",
+     "title": "Agent",
+     "type": "string"
+    },
     "kind": {
      "anyOf": [
       {
@@ -566,9 +571,22 @@
      "title": "Limit",
      "type": "integer"
     },
-    "tx_from": {
-     "title": "Tx From",
+    "since": {
+     "description": "Start here instead of at your last look, which then stays as it is.",
+     "title": "Since",
      "type": "string"
+    },
+    "tx_from": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tx From"
     },
     "tx_to": {
      "anyOf": [
@@ -583,9 +601,6 @@
      "title": "Tx To"
     }
    },
-   "required": [
-    "tx_from"
-   ],
    "title": "what_changed_args",
    "type": "object"
   },

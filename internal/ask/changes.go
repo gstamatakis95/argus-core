@@ -39,6 +39,25 @@ func newLabels(ctx context.Context, st *store.Store, o *search.Schema) (*labels,
 	return l, nil
 }
 
+// Labeller makes a function that names a thing of a kind by its state, on one line. extra are entities that are on
+// record nowhere, such as those of a change that was only tried.
+func (a *Asker) Labeller(ctx context.Context, extra []store.Row) (func(kind string, data map[string]any) string,
+	error) {
+	_, lab, err := a.labelsNow(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range extra {
+		lab.ents[store.Str(e, "id")] = e
+	}
+	return func(kind string, data map[string]any) string {
+		if kind == "assertions" {
+			return lab.fact(data).String()
+		}
+		return describe(data)
+	}, nil
+}
+
 // ent is the name of an entity, following merges, empty when there is none.
 func (l *labels) ent(id string) string {
 	return store.Str(knowledge.Survivor(l.ents, id), "name")

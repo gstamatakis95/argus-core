@@ -97,9 +97,14 @@ var Suggestions = &store.Table{Name: "fact_suggestions", IDPrefix: "sug", Index:
 		"times", store.Integer, "decided_by", store.Text, "note", store.Text, "created_at", store.Stamp,
 		"decided_at", store.Stamp)}
 
+// AgentChanges are the changes agents made over MCP, each with what is needed to take it back.
+var AgentChanges = &store.Table{Name: "agent_changes", IDPrefix: "chg", Unversioned: true, Columns: store.Cols(
+	"id", store.Text, "operation", store.Text, "actor", store.Text, "things", store.JSON, "summary", store.JSON,
+	"undone_by", store.Text, "undone_at", store.Stamp, "created_at", store.Stamp)}
+
 // tables lists every table of the schema.
 var tables = []*store.Table{Items, Rules, ReviewTags, presence, Comments, Assignments, Owners, Notifications,
-	Proposals, Events, learnEvents, learnState, savedViews, Suggestions}
+	Proposals, Events, learnEvents, learnState, savedViews, Suggestions, AgentChanges}
 
 // CorrectionCost is what each kind of correction costs a reviewer, in the evaluation's weighted edit cost.
 var CorrectionCost = map[string]int{"accept": 0, "rename": 1, "edit_definition": 1, "retype": 2, "redomain": 2,

@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
@@ -80,14 +79,8 @@ func (r *Review) onTeam(ctx context.Context, name string) (string, error) {
 // Seen notes that a member is here now, looking at a screen.
 func (r *Review) Seen(ctx context.Context, name, route string) error {
 	cut := []rune(route)
-	vals := store.Row{"at": store.Now(), "route": string(cut[:min(len(cut), 200)])}
-	n, err := r.st.Update(ctx, presence, expr.Eq("name", name), "", vals)
-	if err != nil || n > 0 {
-		return err
-	}
-	vals["name"] = name
-	_, err = r.st.Insert(ctx, presence, vals)
-	return err
+	return r.upsert(ctx, presence, name,
+		store.Row{"at": store.Now(), "route": string(cut[:min(len(cut), 200)])})
 }
 
 // Sighting is when and where a member was last seen.

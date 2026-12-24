@@ -203,7 +203,9 @@ const maxTool = 4 << 20
 
 // operations are core's operations and the host's.
 func (s *Server) operations() *operations.Set {
-	return operations.New(append([]*ports.Catalogue{operations.Core()}, s.o.Operations...)...)
+	out := operations.New(append([]*ports.Catalogue{operations.Core()}, s.o.Operations...)...)
+	out.Changes, out.Names = agentChanges{s.d}, unnamed(s.d)
+	return out
 }
 
 // mcp makes the MCP server of the agent tools and the operations.
@@ -214,7 +216,7 @@ func (s *Server) mcp(ops *operations.Set) *mcp.Server {
 			if !errors.Is(err, tool.ErrNoTool) {
 				return out, err
 			}
-			out, err = s.d.Tool(ctx, name, args)
+			out, err = s.d.Tool(core.WithAgent(ctx, operations.CallerName(ctx)), name, args)
 			if errors.Is(err, tool.ErrRefused) {
 				return map[string]any{"error": err.Error(), "status": http.StatusForbidden}, nil
 			}

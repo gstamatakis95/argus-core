@@ -231,7 +231,9 @@ func notThere(s *steps) *report {
 
 // news lists what was learned since.
 func news(s *steps) *report {
-	return ofRows(rows(s.do("what_changed", M{"tx_from": day(-7)}), "items"))
+	out, _ := s.do("what_changed", M{"since": day(-7)}).(M)
+	changed, _ := out["changed"].(M)
+	return ofRows(rows(changed["facts"], "latest"))
 }
 
 // gap suggests the fact, with the words that say it.

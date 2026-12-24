@@ -104,9 +104,55 @@ An agent that adds a class makes two calls:
 
 - `namespace` is where to work. Without it, it is the one the agent connected to.
 - `agent` is the name the change goes under when the agent did not sign in as a member.
+- `preview` tries the change and takes it back at once. See [below](#try-a-change-and-undo-it).
 - A long answer comes in parts. `next_from` in the answer is the `from` of the next call.
 - A file goes in as `content`, or as `content_base64` when it is not text. A request to `/mcp` may hold 4 MB, so send larger files to [`/ui/uploads`](usage.md#the-api-by-task).
 - What stays open, such as the stream of alerts, is not there. The agent asks again instead.
+
+## Try a change and undo it
+
+<picture><source media="(max-width: 1199px)" srcset="diagrams/agent-undo-phone.svg">
+<img src="diagrams/agent-undo.svg" alt="An agent tries a change, which shows what would change. It makes the change, and the answer holds the call that undoes it. It undoes the change, and everything is as it was before."></picture>
+
+With `preview` an operation runs, shows what it would touch, and is taken back before anybody sees it:
+
+```json
+{"name": "change_operation", "arguments": {
+  "operation": "merge_entities", "arguments": {"sources": ["ent_1"], "target": "ent_2"}, "preview": true}}
+```
+
+Without it the change is made, and its answer holds the call that undoes it:
+
+```json
+{"undo": {"operation": "undo_change", "arguments": {"change_id": "chg_7f3a"}}}
+```
+
+- `list_agent_changes` lists what agents changed, when and under which name. You can undo any of them, not only the last.
+- If somebody changed the same thing since, undoing stops and names it. `force` goes over the later change.
+- A few operations cannot be taken back this way, such as removing a document or starting an extraction. `find_operations` says for each one how to undo it, and `preview` says that it cannot be tried.
+- Undoing needs the same rights as the change did.
+
+## What changed since it last looked
+
+`what_changed` with the agent's name answers in one call: new, changed and ended facts, entities, classes and properties, what you decided about its suggestions, and what still waits for you. Argus keeps when each agent last looked, so an agent that starts afresh every morning still knows where it left off.
+
+```json
+{"name": "what_changed", "arguments": {"agent": "Hermes"}}
+```
+
+`since` starts at another day and leaves the last look as it is. `tx_from` and `tx_to` list the single versions of a window instead.
+
+## Short answers and clear errors
+
+Answers hold what an agent needs. Scores, empty fields and internal ids are left out, and a long list is cut after 25 entries and says so. `"detail": "full"` shows everything.
+
+An agent may use a name where an id is expected, as long as only one thing has it. When a call does not fit, the answer says how to put it right:
+
+| What went wrong | What the agent reads |
+| --- | --- |
+| A class that is not there | Unknown class "Cliant". Did you mean Client (cls_client)? |
+| An argument that is not there | entity_timeline has no argument "entity". Did you mean entity_id? |
+| A role that is too low | Leave it to a person: suggest_fact or report_wrong_answer for a fact |
 
 ## The same checks as for a person
 

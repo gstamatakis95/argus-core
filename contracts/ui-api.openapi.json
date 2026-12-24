@@ -76,6 +76,22 @@
     "title": "Bulk",
     "type": "object"
    },
+   "ChangeUndo": {
+    "properties": {
+     "force": {
+      "default": false,
+      "title": "Force",
+      "type": "boolean"
+     },
+     "reviewer": {
+      "default": "reviewer",
+      "title": "Reviewer",
+      "type": "string"
+     }
+    },
+    "title": "ChangeUndo",
+    "type": "object"
+   },
    "CommentIn": {
     "properties": {
      "body": {
@@ -1547,6 +1563,145 @@
  },
  "openapi": "3.1.0",
  "paths": {
+  "/agent-changes": {
+   "get": {
+    "operationId": "agent_changes_agent_changes_get",
+    "parameters": [
+     {
+      "description": "The name of one agent, empty for every agent.",
+      "in": "query",
+      "name": "by",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "By",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 20,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Agent Changes Agent Changes Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Agent Changes"
+   }
+  },
+  "/agent-changes/{change_id}/undo": {
+   "post": {
+    "operationId": "undo_change_agent_changes__change_id__undo_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "change_id",
+      "required": true,
+      "schema": {
+       "title": "Change Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeUndo"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Undo Change Agent Changes  Change Id  Undo Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Undo Change"
+   }
+  },
   "/ask": {
    "get": {
     "description": "Answer a question from the graph. Every sentence cites the facts it rests on, and every fact its source quotes.\nA time in the question is read on the right axis: \"in March\" is a time in the world, \"what did we believe in March\"\na time of our knowledge. `valid_at` / `tx_at` set the point to read at when the question names none, `world` / `known`\n(a day, an instant or `now`) set it whatever the question says. `entities` / `properties` are the ids the previous\nanswer was about, for a follow-up that names none. `mode=rules` costs nothing. `mode=claude` has a model word the\nanswer from the same facts.",
