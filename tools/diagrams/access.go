@@ -8,6 +8,7 @@ import "github.com/gstamatakis95/argus-core/tools/draw"
 var accessRoles = [][2]string{
 	{"Member", "is in, and sees who else is"},
 	{"Viewer", "reads, asks, exports"},
+	{"Contributor", "suggests facts"},
 	{"Reviewer", "accepts and rejects facts"},
 	{"Editor", "sources, ontology, automations"},
 	{"Admin", "people, roles, settings, audit log"},
@@ -53,8 +54,8 @@ func accessModelPhone(p *phone) {
 func accessLadder() *canvas {
 	c := draw.New(960, 380, "Each built-in role can do what the one before can, and more")
 	for i, r := range accessRoles {
-		h := 84 + float64(i)*45
-		c.Box(16+float64(i)*156, 360-h, 148, h, draw.People, r[0], r[1])
+		h := 84 + float64(i)*42
+		c.Box(16+float64(i)*134, 360-h, 126, h, draw.People, r[0], r[1])
 	}
 	return c
 }

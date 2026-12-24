@@ -5,12 +5,12 @@ import { useTeam, Avatar } from "./team.js"
 import { enter } from "./signin.js"
 import { currentNamespace } from "./namespace.js"
 
-const call = (name, body = {}) => api(`/argus.access.v1.AccessService/${name}`, { method: "POST", body })
+export const call = (name, body = {}) => api(`/argus.access.v1.AccessService/${name}`, { method: "POST", body })
 const TABS = [["people", "People"], ["teams", "Teams"], ["roles", "Roles"], ["invites", "Invites"], ["log", "Access log"], ["workspaces", "Workspaces"]]
 const byName = (a, b) => a.name.localeCompare(b.name)
 
 // Everything the tabs show about one workspace, with the rights of whoever looks.
-async function load(tenant) {
+export async function load(tenant) {
   const [me, members, teams, roles, grants, spaces] = await Promise.all([call("Me"),
     ...["ListMembers", "ListTeams", "ListRoles", "ListGrants", "ListNamespaces"].map(n => call(n, { tenant }))])
   const here = (me.workspaces || []).find(w => w.id === tenant) || {}
@@ -20,11 +20,11 @@ async function load(tenant) {
     roles: roles.roles || [], actions: roles.actions || [], grants: (grants.grants || []).filter(g => g.namespace), spaces: (spaces.namespaces || []).map(n => n.name) }
 }
 
-const roleOf = (d, id) => (d.roles.find(r => r.id === id) || {}).name || id
+export const roleOf = (d, id) => (d.roles.find(r => r.id === id) || {}).name || id
 // The roles somebody may give away: those with no right that they lack themselves.
-const givable = (d, agent) => d.roles.filter(r => (r.actions || []).every(a => d.mine.has(a)) && !(agent && r.id === "owner"))
+export const givable = (d, agent) => d.roles.filter(r => (r.actions || []).every(a => d.mine.has(a)) && !(agent && r.id === "owner"))
 
-function RoleSelect({ d, value, onChange, label, agent, none }) {
+export function RoleSelect({ d, value, onChange, label, agent, none }) {
   const list = givable(d, agent)
   return html`<select class="field" value=${value} aria-label=${label} onChange=${e => onChange(e.target.value)}>
     ${none && html`<option value="">${none}</option>`}
@@ -59,12 +59,12 @@ function GiveRole({ d, kind, who, onClose }) {
     <div class="row" style="margin-top:.75rem"><button class="btn primary">Give the role</button><button type="button" class="btn quiet" onClick=${onClose}>Cancel</button></div></form><//>`
 }
 
-function AddPerson({ d, agent, onClose, onToken }) {
+function AddPerson({ d, onClose, onToken }) {
   const [name, setName] = useState(""), [email, setEmail] = useState(""), [role, setRole] = useState("member"), [here, setHere] = useState("viewer")
   const [space, setSpace] = useState(d.spaces.includes(currentNamespace()) ? currentNamespace() : d.spaces[0]), [days, setDays] = useState("0")
   const save = async e => {
     e.preventDefault()
-    const body = { tenant: d.tenant, kind: agent ? "agent" : "person", name: name.trim(), role, tokenExpiresInDays: Number(days) }
+    const body = { tenant: d.tenant, name: name.trim(), role, tokenExpiresInDays: Number(days) }
     if (email.trim()) body.email = email.trim()
     if (role === "member" && here) body.grants = [{ namespace: space, role: here }]
     const r = await act(() => call("AddMember", body), `Added ${name.trim()}`)
@@ -73,18 +73,18 @@ function AddPerson({ d, agent, onClose, onToken }) {
       onToken({ name: name.trim(), secret: r.token })
     }
   }
-  return html`<${Modal} title=${agent ? "Add an agent" : "Add a person"} onClose=${onClose}><form onSubmit=${save}>
+  return html`<${Modal} title="Add a person" onClose=${onClose}><form onSubmit=${save}>
     <div class="editor" style="margin:0"><label>Name<input class="field" ref=${af} required value=${name} onInput=${e => setName(e.target.value)}/></label>
-      ${!agent && html`<label>E-mail (optional)<input class="field" type="email" value=${email} onInput=${e => setEmail(e.target.value)}/></label>`}
-      <label>Role in the whole workspace<${RoleSelect} d=${d} value=${role} onChange=${setRole} label="Role in the whole workspace" agent=${agent}/></label>
+      <label>E-mail (optional)<input class="field" type="email" value=${email} onInput=${e => setEmail(e.target.value)}/></label>
+      <label>Role in the whole workspace<${RoleSelect} d=${d} value=${role} onChange=${setRole} label="Role in the whole workspace"/></label>
       <p class="help">${(d.roles.find(r => r.id === role) || {}).description}.</p>
-      ${role === "member" && html`<div class="cols"><label>Role on one namespace<${RoleSelect} d=${d} value=${here} onChange=${setHere} label="Role on one namespace" agent=${agent} none="None yet"/></label>
+      ${role === "member" && html`<div class="cols"><label>Role on one namespace<${RoleSelect} d=${d} value=${here} onChange=${setHere} label="Role on one namespace" none="None yet"/></label>
         <label>Namespace<${SpaceSelect} d=${d} value=${space} onChange=${setSpace}/></label></div>`}
       <label>Their access token works<${Days} value=${days} onChange=${setDays}/></label></div>
-    <div class="row" style="margin-top:.75rem"><button class="btn primary" disabled=${!name.trim()}>Add ${agent ? "agent" : "person"}</button><button type="button" class="btn quiet" onClick=${onClose}>Cancel</button></div></form><//>`
+    <div class="row" style="margin-top:.75rem"><button class="btn primary" disabled=${!name.trim()}>Add person</button><button type="button" class="btn quiet" onClick=${onClose}>Cancel</button></div></form><//>`
 }
 
-const Days = ({ value, onChange }) => html`<select class="field" value=${value} onChange=${e => onChange(e.target.value)}>
+export const Days = ({ value, onChange }) => html`<select class="field" value=${value} onChange=${e => onChange(e.target.value)}>
   <option value="0">until it is revoked</option><option value="7">for a week</option><option value="30">for 30 days</option><option value="365">for a year</option></select>`
 
 // A new token, the one time it can be read.
@@ -305,7 +305,7 @@ export function PeopleView() {
   const open = (kind, x) => setDialog({ kind, x }), close = () => setDialog(null)
   const d = state.data, x = dialog && dialog.x
   const manage = d && d.mine.has("members.manage")
-  const button = !d ? null : tab === "people" && manage ? html`<button class="btn" onClick=${() => open("agent")}>Add agent</button> <button class="btn primary" onClick=${() => open("person")}>Add person</button>`
+  const button = !d ? null : tab === "people" && manage ? html`<a class="btn" href=${href("connect")}>Connect an agent</a> <button class="btn primary" onClick=${() => open("person")}>Add person</button>`
     : tab === "teams" && manage ? html`<button class="btn primary" onClick=${() => open("team", {})}>New team</button>`
     : tab === "roles" && d.mine.has("roles.manage") ? html`<button class="btn primary" onClick=${() => open("role", {})}>New role</button>`
     : tab === "invites" && manage && d.me.invites ? html`<button class="btn primary" onClick=${() => open("invite")}>Invite</button>`
@@ -318,7 +318,7 @@ export function PeopleView() {
     <${Loading} state=${state}>${() => html`<div>${tab === "teams" ? html`<${Teams} d=${d} open=${open}/>` : tab === "roles" ? html`<${Roles} d=${d} open=${open}/>` : tab === "invites" ? html`<${Invites} d=${d}/>`
       : tab === "log" ? html`<${Log} d=${d}/>` : tab === "workspaces" ? html`<${Workspaces} d=${d}/>` : html`<${People} d=${d} open=${open}/>`}
       ${tab === "people" && d.me.open && html`<p class="help" style="margin-top:.625rem;max-width:86ch">Nobody signs in here: people choose who they are at the bottom left, and whoever has chosen nobody may do everything. Start Argus with an <code>ARGUS_API_TOKEN</code>, and each needs the token they were given.</p>`}</div>`}<//>
-    ${dialog && d && (dialog.kind === "person" || dialog.kind === "agent" ? html`<${AddPerson} d=${d} agent=${dialog.kind === "agent"} onClose=${close} onToken=${setToken}/>`
+    ${dialog && d && (dialog.kind === "person" ? html`<${AddPerson} d=${d} onClose=${close} onToken=${setToken}/>`
       : dialog.kind === "give" ? html`<${GiveRole} d=${d} kind="user" who=${x} onClose=${close}/>` : dialog.kind === "giveTeam" ? html`<${GiveRole} d=${d} kind="team" who=${x} onClose=${close}/>`
       : dialog.kind === "tokens" ? html`<${Tokens} d=${d} who=${x} onClose=${close} onToken=${setToken}/>` : dialog.kind === "rights" ? html`<${Rights} d=${d} who=${x} onClose=${close}/>`
       : dialog.kind === "team" ? html`<${TeamDialog} d=${d} team=${x} onClose=${close}/>` : dialog.kind === "role" ? html`<${RoleDialog} d=${d} role=${x} onClose=${close}/>`
