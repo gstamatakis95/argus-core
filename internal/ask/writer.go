@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"google.golang.org/protobuf/types/known/structpb"
@@ -58,8 +59,9 @@ func answerSchema() *structpb.Struct {
 	st, _ := structpb.NewStruct(map[string]any{"type": "object", "additionalProperties": false,
 		"required": []any{"statements", "enough", "look_for"},
 		"properties": map[string]any{"statements": map[string]any{"type": "array", "items": map[string]any{
-			"type": "object", "additionalProperties": false, "required": []any{"text", "sources"},
+			"type": "object", "additionalProperties": false, "required": []any{"text", "sources", "absent"},
 			"properties": map[string]any{"text": map[string]any{"type": "string"},
+				"absent":  map[string]any{"type": "boolean"},
 				"sources": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}}}}},
 			"enough":   map[string]any{"type": "boolean"},
 			"look_for": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}}})
@@ -83,10 +85,20 @@ func joined(statements []*structpb.Value) string {
 	return out.String()
 }
 
+// saysAbsent tells whether one of the statements says that nothing in the sources speaks for something. No source can
+// be named for that.
+func saysAbsent(statements []*structpb.Value) bool {
+	return slices.ContainsFunc(statements, func(v *structpb.Value) bool {
+		f := v.GetStructValue().GetFields()
+		return f["absent"].GetBoolValue() && strings.TrimSpace(f["text"].GetStringValue()) != ""
+	})
+}
+
 // draft is what the model wrote.
 type draft struct {
 	text    string
 	enough  bool
+	absent  bool
 	lookFor []string
 	model   string
 }
@@ -132,7 +144,7 @@ func (r *run) rewrite(out *Answer) {
 	}
 	out.Answer, out.Citations, out.Writer, out.Model = text, used, writerModel, d.model
 	r.cites.list, out.Status, out.Notes = used, statusAnswered, []string{}
-	if !d.enough {
+	if !d.enough || len(used) == 0 {
 		out.Status = statusPartial
 	}
 }
@@ -191,7 +203,7 @@ func (r *run) writerEvidence() int {
 // keepToSources returns the wording of a draft with the sources it cites. A model whose draft names none, or some it
 // was not given, is asked once more.
 func (r *run) keepToSources(out *Answer, e *evidence, d draft, ruled int) (draft, string, []Citation, bool) {
-	text, used, ok := e.cited(d.text, ruled)
+	text, used, ok := e.cited(d.text, ruled, d.absent)
 	if ok || d.text == "" {
 		return d, text, used, ok
 	}
@@ -200,7 +212,7 @@ func (r *run) keepToSources(out *Answer, e *evidence, d draft, ruled int) (draft
 	if err != nil {
 		return d, "", nil, false
 	}
-	text, used, ok = e.cited(again.text, ruled)
+	text, used, ok = e.cited(again.text, ruled, again.absent)
 	return again, text, used, ok
 }
 
@@ -248,7 +260,8 @@ func (a *Asker) draft(ctx context.Context, out *Answer, q Request, input string)
 	out.InputTokens += int(u.GetInputTokens() + u.GetCacheReadTokens() + u.GetCacheWriteTokens())
 	out.OutputTokens += int(u.GetOutputTokens())
 	fields := resp.GetStructured().GetFields()
-	d := draft{text: joined(fields["statements"].GetListValue().GetValues()), enough: true,
+	statements := fields["statements"].GetListValue().GetValues()
+	d := draft{text: joined(statements), enough: true, absent: saysAbsent(statements),
 		model: orStr(resp.GetModel(), spec.GetModel())}
 	if e, set := fields["enough"]; set {
 		d.enough = e.GetBoolValue()
