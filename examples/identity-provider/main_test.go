@@ -35,9 +35,8 @@ func TestProxy(t *testing.T) {
 // TestPeopleGetIn runs Argus behind the proxy. The first owner invites somebody, whose group puts them in a team that
 // may review one namespace.
 func TestPeopleGetIn(t *testing.T) {
-	t.Setenv("ARGUS_ACCESS_OWNERS", "ann@example.org")
 	s, err := server.Open(t.Context(), server.Options{DatabaseURL: "memory://",
-		Providers: []identity.Provider{proxy{secret: "s3"}}})
+		Providers: []identity.Provider{proxy{secret: "s3"}}, Owners: []string{"ann@example.org"}})
 	if err != nil {
 		t.Fatal(err)
 	}

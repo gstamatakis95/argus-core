@@ -58,11 +58,12 @@ func groups(h http.Header) []string {
 // main runs what the flags ask for until it is told to stop.
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8080", "address to serve on")
-	plugin := flag.Bool("plugin", false, "serve only the provider, for ARGUS_IDENTITY_PLUGINS of another Argus")
+	plugin := flag.Bool("plugin", false, "serve only the provider, for another argus serve --sign-in")
+	owner := flag.String("owner", "", "e-mail address of the first owner")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, *addr, *plugin); err != nil {
+	if err := run(ctx, *addr, *owner, *plugin); err != nil {
 		slog.Error("stopped", "err", err)
 		stop()
 		os.Exit(1)
@@ -70,7 +71,7 @@ func main() {
 }
 
 // run serves Argus with the provider, or only the provider.
-func run(ctx context.Context, addr string, plugin bool) error {
+func run(ctx context.Context, addr, owner string, plugin bool) error {
 	p := proxy{secret: os.Getenv("PROXY_SECRET")}
 	if p.secret == "" {
 		return errors.New("set PROXY_SECRET to what the proxy sends as X-Proxy-Secret")
@@ -79,7 +80,7 @@ func run(ctx context.Context, addr string, plugin bool) error {
 		return servePlugin(ctx, addr, p)
 	}
 	s, err := server.Open(ctx, server.Options{DatabaseURL: cmp.Or(os.Getenv("ARGUS_DATABASE_URL"), "memory://"),
-		Providers: []identity.Provider{p}})
+		Providers: []identity.Provider{p}, Owners: []string{owner}})
 	if err != nil {
 		return err
 	}

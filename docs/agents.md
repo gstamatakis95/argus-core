@@ -61,7 +61,7 @@ An agent on the same machine can start Argus itself and talk to it over standard
 claude mcp add argus -e ARGUS_DATABASE_URL="$ARGUS_DATABASE_URL" -e ARGUS_NAMESPACE=default -- argus mcp
 ```
 
-`argus mcp` has no request to put a token on. Whoever can start it with that address can read the whole database anyway, so it may do everything. With `ARGUS_ACCESS=members` it needs `ARGUS_API_TOKEN` as well.
+`argus mcp` has no request to put a token on. Whoever can start it with that address can read the whole database anyway, so it may do everything.
 
 ## What it can call
 

@@ -1,5 +1,5 @@
 // An identity provider in another language than Go: it serves argus.identity.v1.ProviderService as JSON over HTTP, and a
-// sign-in page that asks for a name and believes it. The suite signin runs Argus with it as ARGUS_IDENTITY_PLUGINS.
+// sign-in page that asks for a name and believes it. The suite signin runs Argus with it as --sign-in.
 //
 //   node tests/ui/plugins/identity.js 9100
 const http = require("http")

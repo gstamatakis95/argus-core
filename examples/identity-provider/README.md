@@ -17,7 +17,7 @@ The proxy has to remove these headers from what people send, and set them itself
 Built into Argus:
 
 ```sh
-PROXY_SECRET=s3 ARGUS_ACCESS_OWNERS=ann@example.org go run ./examples/identity-provider
+PROXY_SECRET=s3 go run ./examples/identity-provider -owner ann@example.org
 ```
 
 Be the proxy, and see that Ann owns the workspace:
@@ -31,7 +31,7 @@ Or as a plug-in, next to an Argus that you do not build yourself:
 
 ```sh
 PROXY_SECRET=s3 go run ./examples/identity-provider -plugin -addr 127.0.0.1:9100
-ARGUS_IDENTITY_PLUGINS=http://127.0.0.1:9100 ARGUS_ACCESS_OWNERS=ann@example.org argus serve
+argus serve --sign-in http://127.0.0.1:9100 --owner ann@example.org
 ```
 
 [The guide](../../docs/identity-providers.md) has the rest: a button to sign in, the test suite, invites and teams that follow a group.

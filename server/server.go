@@ -12,7 +12,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -24,7 +23,6 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/guides"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/tool"
@@ -67,8 +65,7 @@ type Options struct {
 	// first is core's own, docs.Files.
 	Guides []Guides
 	// Token, when set, is the bearer token of whoever runs the program. Its holder may do everything, and everybody
-	// else needs a token of their own. Without it, whoever reaches the program runs it, unless ARGUS_ACCESS says
-	// members.
+	// else needs a token of their own. Without it, whoever reaches the program runs it, unless there are Providers.
 	Token string
 	// Wrap goes around every route, inside the request log and metrics (nothing).
 	Wrap func(http.Handler) http.Handler
@@ -76,6 +73,16 @@ type Options struct {
 	Operations []*ports.Catalogue
 	// Providers say who makes a request (ports/identity). With one, nobody runs the program just by reaching it.
 	Providers []identity.Provider
+	// Owners own the workspace default once they sign in, while nobody else does: checked e-mail addresses,
+	// "@example.org" for a whole domain, or "*".
+	Owners []string
+	// Creators may make workspaces besides the owners of default, written the same way.
+	Creators []string
+	// TrustEmail names the providers whose checked addresses say who somebody is that Argus knows already.
+	TrustEmail []string
+	// PublicURL is where people open Argus, and where a provider sends them back to (from the request). A host behind
+	// a proxy that changes the name of the host sets it.
+	PublicURL string
 	// Engine decides about rights instead of core's own.
 	Engine access.Engine
 	// Follower keeps a copy of the grants. Every process of a host sets it, and at least one calls FollowGrants.
@@ -97,10 +104,6 @@ type Server struct {
 
 // Open opens every domain, applying pending migrations.
 func Open(ctx context.Context, o Options) (*Server, error) {
-	var err error
-	if o.Providers, err = Plugins(ctx, o.Providers); err != nil {
-		return nil, err
-	}
 	d, err := core.Open(ctx, core.Options{URL: o.DatabaseURL, SettingsTTL: o.SettingsTTL, Blobs: o.Blobs,
 		Documents: o.Documents, Index: o.Index, Secrets: o.Secrets, Reranker: o.Reranker})
 	if err != nil {
@@ -109,9 +112,10 @@ func Open(ctx context.Context, o Options) (*Server, error) {
 	return Of(d, o), nil
 }
 
-// Plugins adds the identity providers at ARGUS_IDENTITY_PLUGINS to some. Each has to answer now.
-func Plugins(ctx context.Context, own []identity.Provider) ([]identity.Provider, error) {
-	return signin.Dial(ctx, own, config.Words("IDENTITY_PLUGINS"))
+// Plugins adds the identity providers that other processes serve at some addresses to a host's own, for
+// Options.Providers. Each has to answer now.
+func Plugins(ctx context.Context, own []identity.Provider, addresses []string) ([]identity.Provider, error) {
+	return signin.Dial(ctx, own, addresses)
 }
 
 // Of serves domains that are open already.
@@ -123,6 +127,7 @@ func Of(d *core.Domains, o Options) *Server {
 		o.Static = workbench.App()
 	}
 	d.Access.Operator, d.Access.Providers = operator(o.Token, len(o.Providers) > 0), o.Providers
+	d.Access.Cfg = service.Config{BootstrapOwners: o.Owners, Creators: o.Creators, TrustEmail: o.TrustEmail}
 	if o.Engine != nil {
 		d.Access.Engine = o.Engine
 	}
@@ -136,15 +141,14 @@ func Of(d *core.Domains, o Options) *Server {
 }
 
 // operator tells which requests come from whoever runs the program: those with their token where one is set, else all
-// of them, as on a laptop where nobody signs in, unless people can sign in or everybody needs a token of their own.
+// of them, as on a laptop where nobody signs in, unless people can sign in.
 func operator(token string, signin bool) func(http.Header) bool {
 	if token != "" {
 		return func(h http.Header) bool {
 			return subtle.ConstantTimeCompare([]byte(h.Get("Authorization")), []byte("Bearer "+token)) == 1
 		}
 	}
-	open := !signin && !strings.EqualFold(config.Get("ACCESS", "open"), "members")
-	return func(http.Header) bool { return open }
+	return func(http.Header) bool { return !signin }
 }
 
 // guidesOf serves the guides. A folder with a broken menu is no reason not to start.
@@ -201,13 +205,12 @@ func (s *Server) routes(ops *operations.Set) http.Handler {
 		guarded.ServeHTTP(w, r)
 	})
 	srv.Mux.HandleFunc("GET /readyz", s.ready)
-	pages := signin.Pages{Access: s.d.Access, Public: config.Get("PUBLIC_URL", ""),
-		Lasts: config.Duration("SESSION_FOR", sessionFor)}
+	pages := signin.Pages{Access: s.d.Access, Public: s.o.PublicURL, Lasts: sessionFor}
 	pages.Register(srv.Mux)
 	return signin.Protect(s.who.Wrap(srv.Mux))
 }
 
-// sessionFor is how long somebody who signed in with a browser stays so, unless ARGUS_SESSION_FOR says otherwise.
+// sessionFor is how long somebody who signed in with a browser stays so.
 const sessionFor = 12 * time.Hour
 
 // maxTool is the most a request to the agent tools may send, 4 MB.

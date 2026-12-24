@@ -11,7 +11,6 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/access/service"
 	"github.com/gstamatakis95/argus-core/internal/access/store"
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/namespaces"
@@ -33,8 +32,7 @@ func (d *Domains) openAccess(ctx context.Context, o Options) error {
 	}
 	d.accessStore = st
 	d.Access = &service.Service{DB: st, Namespaces: namespaceList{d.Namespaces}, Engine: access.Grants{},
-		Erase: d.eraseLater, Cfg: service.Config{BootstrapOwners: config.Words("ACCESS_OWNERS"),
-			Creators: config.Words("ACCESS_CREATORS"), TrustEmail: config.Words("IDENTITY_TRUST_EMAIL")}}
+		Erase: d.eraseLater}
 	d.Review.SetTeam(members{d})
 	return nil
 }

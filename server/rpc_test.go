@@ -123,8 +123,7 @@ func TestToolsNeedAMember(t *testing.T) {
 	ts := httptest.NewServer(open(t, url, server.Options{}).Handler())
 	defer ts.Close()
 	ada := crew(t, ts.URL, "", "default", newcomer{"Ada", "member", ""})["Ada"]
-	t.Setenv("ARGUS_ACCESS", "members")
-	shut := httptest.NewServer(open(t, url, server.Options{}).Handler())
+	shut := httptest.NewServer(open(t, url, server.Options{Token: "root"}).Handler())
 	defer shut.Close()
 	for token, want := range map[string]int{"": 401, "wrong": 401, ada: 200} {
 		if code, b := tools(t, shut.URL, token); code != want {
@@ -308,15 +307,13 @@ func TestCallsAreBounded(t *testing.T) {
 }
 
 // TestPeopleOverTheAPI: whoever runs the program manages people with a call, and an agent it made does what its role
-// allows with the same calls. A set API token is asked for, and in members mode nobody else is let in.
+// allows with the same calls. A set API token is asked for.
 func TestPeopleOverTheAPI(t *testing.T) {
 	for _, c := range []struct {
-		name, mode, token string
-		nobody            int
-	}{{"open", "open", "", http.StatusOK}, {"token", "open", "tok", http.StatusUnauthorized},
-		{"members", "members", "", http.StatusUnauthorized}} {
+		name, token string
+		nobody      int
+	}{{"open", "", http.StatusOK}, {"token", "tok", http.StatusUnauthorized}} {
 		t.Run(c.name, func(t *testing.T) {
-			t.Setenv("ARGUS_ACCESS", c.mode)
 			ts := httptest.NewServer(open(t, dbtest.Database(t), server.Options{Token: c.token}).Handler())
 			defer ts.Close()
 			ask := func(method, token, body string) (int, map[string]any) {
@@ -340,9 +337,6 @@ func TestPeopleOverTheAPI(t *testing.T) {
 			}
 			if code, out := ask("Me", "", "{}"); code != c.nobody {
 				t.Fatalf("a call without a token gets %d %v", code, out)
-			}
-			if c.mode == "members" {
-				return
 			}
 			code, out := ask("AddMember", c.token,
 				`{"tenant":"default","name":"Reader","kind":"agent","role":"viewer"}`)

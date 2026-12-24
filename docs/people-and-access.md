@@ -77,7 +77,6 @@ The full contract is [access.proto](../proto/argus/access/v1/access.proto).
 | --- | --- | --- | --- |
 | As it comes | You own everything. Choose a name, and you act with the rights of that person | You are its owner | |
 | `ARGUS_API_TOKEN` is set | Refused | You are its owner | You own everything, or act for the member you name |
-| `ARGUS_ACCESS=members` | Refused | You are its owner | The same, when it is set |
 
 A program names the member it acts for in the `X-Argus-Actor` header.
 

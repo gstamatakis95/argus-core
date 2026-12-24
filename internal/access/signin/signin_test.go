@@ -4,6 +4,7 @@ package signin_test
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -53,8 +54,8 @@ type visitor struct {
 
 // visit opens an Argus that Ann owns.
 func visit(t *testing.T) *visitor {
-	t.Setenv("ARGUS_ACCESS_OWNERS", "ann@example.org")
-	s, err := server.Open(t.Context(), server.Options{DatabaseURL: "memory://", Providers: []identity.Provider{inn{}}})
+	s, err := server.Open(t.Context(), server.Options{DatabaseURL: "memory://", Providers: []identity.Provider{inn{}},
+		Owners: []string{"ann@example.org"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,6 +131,27 @@ func TestSignIn(t *testing.T) {
 	v.web.Jar.SetCookies(u, had)
 	if code, _ := v.open(http.MethodPost, me, "{}"); code != http.StatusUnauthorized {
 		t.Errorf("a session that has ended: %d", code)
+	}
+}
+
+// TestToolsInASession changes something with the agent tools in the session of a browser. The operation the tools carry
+// out acts for whoever signed in.
+func TestToolsInASession(t *testing.T) {
+	v := visit(t)
+	_, _ = v.signIn("ann", "/")
+	r, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, v.base+"/mcp", strings.NewReader(
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_operation",
+		"arguments":{"operation":"who_am_i"}}}`))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Accept", "application/json, text/event-stream")
+	res, err := v.web.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	b, _ := io.ReadAll(res.Body)
+	if !strings.Contains(string(b), "ann@example.org") {
+		t.Errorf("%d %s", res.StatusCode, b)
 	}
 }
 

@@ -34,6 +34,7 @@ import (
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/registry/v1"
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/search/v1"
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-core/internal/access/service"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/tool"
@@ -283,12 +284,17 @@ var own = []string{"Accept", "Accept-Encoding", "Connection", "Content-Encoding"
 	"Cookie", "If-Match", "If-Modified-Since", "If-None-Match", "If-Unmodified-Since", "Last-Event-Id", "Range",
 	"Te", "Trailer", "Transfer-Encoding", "Upgrade"}
 
-// sign puts the caller's credentials on a request, the scope it works in and who acts.
+// sign puts the caller's credentials on a request, the scope it works in and who acts. Of the cookies only the session
+// is one of them.
 func (c caller) sign(r *http.Request, s scope.Scope, by string) {
 	for k, v := range c.head {
 		if !slices.Contains(own, k) && !strings.HasPrefix(k, "Mcp-") {
 			r.Header[k] = slices.Clone(v)
 		}
+	}
+	was := http.Request{Header: c.head}
+	if k, err := was.Cookie(service.SessionCookie); err == nil {
+		r.AddCookie(k)
 	}
 	r.Header.Set("X-Argus-Namespace", s.Namespace)
 	r.Header.Set(rpc.NamespaceHeader, s.Namespace)

@@ -2,8 +2,8 @@
 // follows a group of the provider, and signing out. tools/ui-suites.sh starts the plug-in (tests/ui/plugins/identity.js).
 //
 //   node tests/ui/plugins/identity.js 9100 &
-//   ARGUS_IDENTITY_PLUGINS=http://127.0.0.1:9100 ARGUS_ACCESS_OWNERS=ann@example.org \
-//     ARGUS_DATABASE_URL=memory:// argus demo --addr 127.0.0.1:8766 &
+//   ARGUS_DATABASE_URL=memory:// argus demo --addr 127.0.0.1:8766 \
+//     --sign-in http://127.0.0.1:9100 --owner ann@example.org &
 //   node tests/ui/signin.js http://127.0.0.1:8766 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright.

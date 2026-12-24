@@ -41,7 +41,7 @@ Argus sends the person there, checks that the same browser comes back, and keeps
 | How | When |
 | --- | --- |
 | `server.Options{Providers: ...}` | You build your own binary with Argus as a library |
-| `ARGUS_IDENTITY_PLUGINS=http://127.0.0.1:9100` | Argus stays as it is, and your provider runs next to it, in any language |
+| `argus serve --sign-in http://127.0.0.1:9100` | Argus stays as it is, and your provider runs next to it, in any language |
 
 A plug-in serves `argus.identity.v1.ProviderService` ([contract](../proto/argus/identity/v1/identity.proto)). It is JSON over HTTP, so [60 lines of JavaScript](../tests/ui/plugins/identity.js) do it. Argus asks it about every request, so keep it close, and let nobody else reach it. Argus does not start while a plug-in does not answer.
 
@@ -62,8 +62,8 @@ func TestMine(t *testing.T) {
 
 ## Who gets in
 
-1. Name the first owner in `ARGUS_ACCESS_OWNERS`. They own the workspace `default` once they sign in.
+1. Name the first owner with `--owner ann@example.org`, or in `server.Options.Owners`. They own the workspace `default` once they sign in.
 2. They invite others by e-mail address under [People and access](people-and-access.md). Argus sends no mail. The invite waits until the person signs in with that address, and your provider has to say that it checked it.
 3. A team can follow a group of your provider, written as `mine:support`. Whoever is in the group and in the workspace is in the team, as of their next sign-in.
 
-Somebody who had an access token before can give it once after signing in, and stays the same person. If you trust a provider with addresses, list it in `ARGUS_IDENTITY_TRUST_EMAIL`. Then a checked address is enough. Leave out any provider where people can pick an address that is not theirs.
+Somebody who had an access token before can give it once after signing in, and stays the same person. If you trust a provider with addresses, name it with `--trust-email`. Then a checked address is enough. Leave out any provider where people can pick an address that is not theirs.
