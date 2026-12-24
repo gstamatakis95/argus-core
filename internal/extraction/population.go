@@ -263,13 +263,8 @@ func (pp *population) later(write func(ctx context.Context) error) {
 // index builds the label indexes of the ontology's active classes and properties.
 func (pp *population) index(o *registry.Ontology) {
 	pp.o = o
-	pp.clsIx, pp.objIx, pp.dataIx, pp.clsVec = map[string]string{}, map[string][]propRef{}, map[string][]string{}, nil
+	pp.clsIx, pp.objIx, pp.dataIx, pp.clsVec = classNames(o), map[string][]propRef{}, map[string][]string{}, nil
 	for _, c := range o.ActiveClasses() {
-		for _, lab := range append([]string{c.Label}, c.Aliases...) {
-			if _, ok := pp.clsIx[textutil.NormLabel(lab)]; !ok {
-				pp.clsIx[textutil.NormLabel(lab)] = c.ID
-			}
-		}
 		pp.clsVec = append(pp.clsVec, classVec{id: c.ID, v: pp.emb.Embed(c.Label)})
 	}
 	for _, p := range o.ActiveProperties("") {
