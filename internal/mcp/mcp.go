@@ -59,8 +59,8 @@ func annotations(t tool.Tool) *mcp.ToolAnnotations {
 	return &mcp.ToolAnnotations{DestructiveHint: &no, IdempotentHint: true, OpenWorldHint: &no}
 }
 
-// handler answers one tool: its result as structured content and as JSON text. Telemetry gets how the call went and how
-// long it took, and never the arguments, the answer or who the agent works for.
+// handler answers one tool: its result as structured content and as JSON text. Telemetry gets how the call went and
+// how long it took, and never the arguments, the answer or who the agent works for.
 func handler(name string, call Caller, operation Naming) mcp.ToolHandler {
 	return func(ctx context.Context, r *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		start, op := time.Now(), operation(name, r.Params.Arguments)
@@ -119,8 +119,8 @@ func known(client string) string {
 	return "other"
 }
 
-// client is the program an agent runs in: the name it gave, or the first word of its User-Agent. Over HTTP every request
-// stands alone, and an older client gives its name only when it connects.
+// client is the program an agent runs in: the name it gave, or the first word of its User-Agent. Over HTTP every
+// request stands alone, and an older client gives its name only when it connects.
 func client(r *mcp.CallToolRequest) string {
 	if r.Session != nil {
 		if p := r.Session.InitializeParams(); p != nil && p.ClientInfo != nil && p.ClientInfo.Name != "" {
