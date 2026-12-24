@@ -36,6 +36,7 @@ Amazon Bedrock takes its credentials from the AWS default chain, such as an IAM 
 ```yaml
 addr: 127.0.0.1:8080        # where serve and demo listen, --addr wins
 files: /var/lib/argus/files # where dropped files wait until they are read (a folder under the temp dir)
+prompts: /etc/argus/prompts # a folder with your own version of any prompt, see llm-gateway.md (none)
 vocabularies: /etc/argus/vocab # a folder with more standard vocabularies, in the format of the shipped ones (none)
 read_memory_mb: 3000        # about how much memory reading one file may take, 64 to 3000
 telemetry: none             # none, log, otlp (OpenTelemetry), or a sink of the host, see telemetry.md
