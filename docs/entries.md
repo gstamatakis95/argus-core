@@ -117,3 +117,5 @@ An invented company, with owners that change, freezes that end and handovers tha
 go run ./benchmarks/entries                    # 2,000 entries in memory, and how many answers were right
 go run ./benchmarks/entries -write runs/world  # entries.jsonl for argus load, and questions.jsonl
 ```
+
+To ask your own questions again after every change, and have a model grade the answers, use [answer tests](answer-tests.md).

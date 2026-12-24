@@ -1,7 +1,7 @@
 // Command entries is the benchmark of a large body of dated entries that end and take back each other. It invents a
 // world (package world), loads it the way argus load does, asks its questions without a model, and counts the right
-// answers. A stand-in reads the texts, so it costs nothing at any size. With -write it only writes the files: argus
-// load takes entries.jsonl, and the benchmark harness asks questions.jsonl, with real models.
+// answers. A stand-in reads the texts, so it costs nothing at any size. With -write it only writes the
+// files: entries.jsonl, which argus load reads with real models too, and questions.jsonl with the right answers.
 //
 //	go run ./benchmarks/entries                       a small world in memory
 //	go run ./benchmarks/entries -n 100000 -db postgres://...
