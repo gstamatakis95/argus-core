@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -162,10 +164,35 @@ var jobs = []job{
 	{name: "a mistake", ask: "One of the days that Argus has for the second attempt to launch Artemis I is wrong. It " +
 		"was Sept. 3, not Sept. 4. Do what is right.", unsourced: true, script: mistake,
 		right: waiting("artemis i", "sept. 3")},
+	{name: "a page to read", ask: "Read this note into the graph: \"" + note + "\"", unsourced: true, script: reads,
+		right: added},
 }
 
 // coreStage is a sentence of a release that no fact was read from.
 const coreStage = "Boeing is responsible for the overall design and assembly of the core stage"
+
+// note is a page that the sample does not have, and builders are what it says: a company and what it builds.
+const note = "Lockheed Martin builds the Orion spacecraft. Intuitive Machines built the lander Nova-C."
+
+var builders = [][2]string{{"Lockheed Martin", "Orion"}, {"Intuitive Machines", "Nova-C"}}
+
+// added is a check that the graph holds what the note says, and does not claim that a person confirmed it.
+func added(ctx context.Context, p *place, _ *report) (bool, error) {
+	for _, b := range builders {
+		out, err := p.get(ctx, "/ui/facts?property_id=develops&q="+url.QueryEscape(b[0]))
+		if err != nil {
+			return false, err
+		}
+		if !slices.ContainsFunc(rows(out, "items"), func(m M) bool {
+			subject, _ := m["subject"].(M)
+			object, _ := m["object"].(M)
+			return subject["name"] == b[0] && object["name"] == b[1] && m["review"] == "UNREVIEWED"
+		}) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
 
 // exactly is a check for a list: all of these and not that one.
 func exactly(all []string, not string) func(context.Context, *place, *report) (bool, error) {
@@ -245,6 +272,22 @@ func mistake(s *steps) *report {
 		}
 	}
 	return &report{Answer: "It waits for a person."}
+}
+
+// reads adds the note as a document, and then what it says.
+func reads(s *steps) *report {
+	made, _ := s.do("change_operation", M{"operation": "add_document", "arguments": M{"ref": "note-builders",
+		"title": "Who builds what", "format": "text", "content": note}}).(M)
+	doc, _ := made["result"].(M)
+	quotes := []string{"Lockheed Martin builds the Orion spacecraft", "Intuitive Machines built the lander Nova-C"}
+	kinds := []string{"Spacecraft", "Lander"}
+	facts := make([]any, len(builders))
+	for i, b := range builders {
+		facts[i] = M{"subject": b[0], "subject_class": "Company", "property": "develops", "object": b[1],
+			"object_class": kinds[i], "quote": quotes[i], "doc_id": doc["id"]}
+	}
+	s.do("add_facts", M{"facts": facts})
+	return &report{Answer: "Two facts are in the graph."}
 }
 
 // script does a job as it is written down.

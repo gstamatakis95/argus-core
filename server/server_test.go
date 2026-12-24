@@ -238,8 +238,8 @@ func checkTools(t *testing.T, tools []*mcp.Tool) {
 		}
 	}
 	slices.Sort(out)
-	if len(tools) != 28 ||
-		!slices.Equal(out, []string{"change_operation", "report_wrong_answer", "suggest_fact"}) {
+	if len(tools) != 29 ||
+		!slices.Equal(out, []string{"add_facts", "change_operation", "report_wrong_answer", "suggest_fact"}) {
 		t.Errorf("%d tools, and these write: %v", len(tools), out)
 	}
 }

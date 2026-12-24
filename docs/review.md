@@ -13,6 +13,8 @@ The same four statuses apply to facts, entities and the ontology itself. Each co
 
 You can see what was learned under **Guidance**, and take it back.
 
+Only people confirm and teach. A change that [an agent](agents.md#whose-work-it-is) makes is live as well, but it stays unreviewed, locks nothing and teaches nothing.
+
 <!-- site:dispute -->
 
 ## What to look at next

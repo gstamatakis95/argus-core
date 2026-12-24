@@ -62,6 +62,11 @@ func (r *Review) DecideItem(ctx context.Context, id, action, reviewer, reason st
 	if action == "edit" && refusedKind(store.Str(it, "kind")) {
 		return "", nil, invalid("this change can only be accepted or rejected")
 	}
+	if action != "defer" {
+		if err := onlyPerson(ctx); err != nil {
+			return "", nil, err
+		}
+	}
 	ctx = r.acting(ctx, reviewer, "decide item")
 	vals := store.Row{"status": status, "decided_by": reviewer, "decided_at": store.NowOf(ctx)}
 	if action != "defer" {

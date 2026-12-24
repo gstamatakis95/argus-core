@@ -170,6 +170,7 @@ func TestSegmentsAndChunksKeepOffsetsAfterRedaction(t *testing.T) {
 func TestContentFormats(t *testing.T) {
 	e := open(t)
 	cases := []struct{ format, content string }{
+		{"text", "# Plans\n\nThe Summit plan costs $900."},
 		{"transcript_json", `{"id": "call-9", "title": "Call nine", "turns": [{"speaker": "A", "text": "Hi."}]}`},
 		{"vtt", "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n<v Dana>We renew in March.\n"},
 		{"srt", "1\n00:00:01,000 --> 00:00:03,000\nDana: We renew in March.\n"},
@@ -183,12 +184,12 @@ func TestContentFormats(t *testing.T) {
 		}
 	}
 	_, err := e.g.Content(e.ctx, "x", "docx", "r", "", nil)
-	want := "unknown format 'docx' (transcript_json, vtt, srt, transcript_text, confluence_storage)"
+	want := "unknown format 'docx' (text, transcript_json, vtt, srt, transcript_text, confluence_storage)"
 	if !errors.Is(err, ErrInvalid) || err.Error() != want {
 		t.Fatalf("unknown format: %v", err)
 	}
 	docs := must(e.g.Library().List(e.ctx, scope.Default, documents.Query{Current: true}))
-	if len(docs) != 5 || docs[0].SourceRef == "" {
+	if len(docs) != 6 || docs[0].SourceRef == "" {
 		t.Fatalf("documents %v", docs)
 	}
 }

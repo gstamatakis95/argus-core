@@ -35,6 +35,7 @@ type FactIn struct {
 	Status          string
 	Speaker         string
 	Origin          string
+	Author          string // who wrote it, for the log
 	Locked          bool
 	Features        map[string]any
 	RunID           string
@@ -677,7 +678,7 @@ func (w *writer) store(ctx context.Context, status, vt string) (string, error) {
 	}
 	op := map[string]any{"op": "assert", "id": id, "s": w.f.SubjectID, "p": w.p.ID, "o": nullable(w.okey),
 		"status": status}
-	return id, w.k.logABox(ctx, op, w.f.Origin, "population")
+	return id, w.k.logABox(ctx, op, w.f.Origin, cmp.Or(w.f.Author, "population"))
 }
 
 // queue opens a review item for a fact that waits.

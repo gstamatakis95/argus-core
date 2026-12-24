@@ -1,5 +1,5 @@
 // History: every version of the ontology with what changed, and the running log of who did what.
-import { named, html, useState, api, act, reviewer, useData, Loading, href, go, plural, when } from "./ui.js"
+import { doer, html, useState, api, act, reviewer, useData, Loading, href, go, plural, when } from "./ui.js"
 import { DiffLines } from "./proposals.js"
 import { Person } from "./team.js"
 
@@ -71,7 +71,7 @@ function Log({ query }) {
     <${Loading} state=${state}>${first => {
       const all = [first, ...pages], items = all.flatMap(p => p.items), next = all[all.length - 1].next_before
       if (!items.length) return html`<div class="panel empty"><b>${people ? "No one has changed anything yet" : "Nothing has happened yet"}</b>${people ? "Edits, merges, accepts and rejects made by people will be listed here." : "Ingest sources and run the agents to get started."}</div>`
-      return html`<div class="log">${items.map(g => html`<div class="g" key=${g.seq}><div><div class="who"><span class=${g.author_kind === "human" ? "human-dot" : "agent-dot"}></span>${g.author_kind === "human" ? named(g.author) : "Agents"}</div>
+      return html`<div class="log">${items.map(g => html`<div class="g" key=${g.seq}><div><div class="who"><span class=${g.author_kind === "human" ? "human-dot" : "agent-dot"}></span>${capital(doer(g.author, g.author_kind))}</div>
           <div class="when">${when(g.at)}${g.version ? `, v${g.version}` : ""}</div></div>
         <div>${g.count > 4 ? html`<details><summary>${summary(g)}</summary><ul>${g.entries.map(e => html`<li>${e.text}</li>`)}${g.count > g.entries.length && html`<li>and ${g.count - g.entries.length} more</li>`}</ul></details>`
           : html`<ul style="margin:0;color:var(--ink)">${g.entries.map(e => html`<li>${e.entity ? html`<a href=${href("entities", e.entity)}>${e.text}</a>` : e.text}</li>`)}</ul>`}</div></div>`)}
@@ -79,6 +79,7 @@ function Log({ query }) {
     }}<//>
   </div>`
 }
+const capital = s => s && s[0].toUpperCase() + s.slice(1)
 const NOUN = { assert: ["fact recorded", "facts recorded"], add_entity: ["entity added", "entities added"], add_class: ["class added", "classes added"], add_property: ["property added", "properties added"],
   supersede: ["value replaced", "values replaced"], approve: ["fact accepted", "facts accepted"], retract: ["fact rejected", "facts rejected"], merge_entities: ["entity merged", "entities merged"] }
 const summary = g => Object.entries(g.kinds).map(([k, n]) => NOUN[k] ? `${n} ${NOUN[k][n === 1 ? 0 : 1]}` : `${n} × ${k.replace(/_/g, " ")}`).join(", ")

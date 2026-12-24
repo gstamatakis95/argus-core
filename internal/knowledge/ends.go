@@ -84,6 +84,16 @@ func statusAt(validTo string) string {
 	return "committed"
 }
 
+// endAt ends a value on the day the next one starts, unless a person confirmed it and an agent is at work.
+func (k *Knowledge) endAt(ctx context.Context, o store.Row, end string) error {
+	if err := Yields(ctx, o); err != nil {
+		return err
+	}
+	_, err := k.update(ctx, Assertions, expr.Eq("id", o["id"]), store.Row{"status": statusAt(end),
+		"valid_to": end, "features": stampEnd(store.Map(o, "features"), endNext, keptEnd(o))})
+	return err
+}
+
 // place finds where an asserted value of a single-valued property that a person decided on fits: it ends the values
 // that held when it starts and returns the fact's own end, at the start of the next value, with its features. A value
 // that starts later is left alone. An undated fact holds from today, as far as the others are concerned, and one that
@@ -108,8 +118,7 @@ func (k *Knowledge) place(ctx context.Context, a store.Row) (string, map[string]
 				vt = of
 			}
 		case ot == "" || (from != "" && ot > end && !store.Bool(o, "locked")):
-			if _, err := k.update(ctx, Assertions, expr.Eq("id", o["id"]), store.Row{"status": statusAt(end),
-				"valid_to": end, "features": stampEnd(store.Map(o, "features"), endNext, keptEnd(o))}); err != nil {
+			if err := k.endAt(ctx, o, end); err != nil {
 				return "", nil, err
 			}
 		}

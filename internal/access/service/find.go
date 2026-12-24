@@ -145,11 +145,12 @@ func (s *Service) Rights(ctx context.Context, f Found, ns string) ([]string, err
 }
 
 // Teammate is somebody who can open a namespace. Role is the name of the role that lets them do most there. Sample says
-// that they are made up, and only a name on sample data.
+// that they are made up, and only a name on sample data. For is the name of whoever added an agent, whom it works for.
 type Teammate struct {
 	ID, Name, Kind, Role string
 	Actions              []string
 	Sample               bool
+	For                  string
 }
 
 // Team lists the members of a workspace who can read a namespace, by name.
@@ -168,8 +169,17 @@ func (s *Service) Team(ctx context.Context, tenant, ns string) ([]Teammate, erro
 		if err != nil {
 			return err
 		}
+		called := map[string]string{}
+		for _, m := range members {
+			if !unnamed(m) {
+				called[m.User.ID] = m.Handle
+			}
+		}
 		for _, m := range members {
 			t := teammate(m, grants, ns)
+			if m.User.Kind == store.Agent {
+				t.For = called[m.InvitedBy]
+			}
 			if t.Role = names[t.Role]; slices.Contains(t.Actions, access.OntologyRead) && !unnamed(m) {
 				out = append(out, t)
 			}

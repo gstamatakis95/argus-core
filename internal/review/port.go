@@ -13,6 +13,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 var _ knowledge.Review = (*Review)(nil)
@@ -124,10 +125,14 @@ func (r *Review) tagRows(ctx context.Context, kind string) (map[string]store.Row
 }
 
 // SetTag tags a target. UNREVIEWED: nobody looked. ACCEPTED: a person confirmed it unchanged. REVIEWED: a person
-// changed or made it. REJECTED: a person rejected it (kept for audit, out of the live view).
+// changed or made it. REJECTED: a person rejected it (kept for audit, out of the live view). Work by an agent gets no
+// tag, so that it stays unreviewed.
 func (r *Review) SetTag(ctx context.Context, kind, targetID, tag, by string) error {
 	if !slices.Contains(TagNames, tag) {
 		return invalid("unknown review tag '%s'", tag)
+	}
+	if tag != "UNREVIEWED" && access.ByAgent(ctx) {
+		return nil
 	}
 	r, err := r.bind(ctx)
 	if err != nil {
@@ -158,9 +163,17 @@ func (r *Review) upsert(ctx context.Context, t *store.Table, key string, vals st
 	})
 }
 
-// AddRule adds an active rule unless the same one is active already, and returns its id.
+// teaching are the rules that a correction leaves behind for extraction. Only a person's correction does.
+var teaching = []string{"block_fact", "fact_example", "type_example", "predicate_status", "force_parent",
+	"forbid_type", "forbid_property", "forbid_entity", "rejected_op", "cannot_merge"}
+
+// AddRule adds an active rule unless the same one is active already, and returns its id. What an agent corrects teaches
+// nothing: the id is empty then, unless the agent asked for the rule itself (source api).
 func (r *Review) AddRule(ctx context.Context, kind string, payload map[string]any, by, source string) (string,
 	error) {
+	if source != "api" && slices.Contains(teaching, kind) && access.ByAgent(ctx) {
+		return "", nil
+	}
 	r, err := r.bind(ctx)
 	if err != nil {
 		return "", err
