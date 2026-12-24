@@ -28,13 +28,15 @@
     {
      "name": "add_document",
      "at": "POST /documents",
-     "does": "Add a document whose text you have, such as a transcript or a page. Facts are read from it with run_population. ref is your own stable id of the source, and the same ref again is a new revision."
+     "does": "Add a document whose text you have, such as a transcript or a page. Facts are read from it with run_population. ref is your own stable id of the source, and the same ref again is a new revision.",
+     "undo": "Undo it with delete_document."
     },
     {
      "name": "upload_file",
      "at": "POST /ui/uploads",
      "does": "Add a file (PDF, Word, slides, Markdown, text, HTML, calls). It is read, and facts are taken from it, in the background. Follow it with get_upload.",
-     "file": true
+     "file": true,
+     "undo": "Undo it with delete_document, once get_upload names the document."
     },
     {
      "name": "list_uploads",
@@ -55,12 +57,14 @@
     {
      "name": "delete_document",
      "at": "DELETE /documents/{doc_id}",
-     "does": "Delete a document. Facts that no other document supports are withdrawn. History stays, unless purge erases the stored text, which cannot be undone."
+     "does": "Delete a document. Facts that no other document supports are withdrawn. History stays, unless purge erases the stored text, which cannot be undone.",
+     "undo": "It cannot be undone. Add the document again instead."
     },
     {
      "name": "sync_source",
      "at": "POST /sources/sync",
-     "does": "Read every document of a source. kind directory needs path, a folder on the server. kind confluence needs base_url, email, api_token and space_id."
+     "does": "Read every document of a source. kind directory needs path, a folder on the server. kind confluence needs base_url, email, api_token and space_id.",
+     "undo": "Undo it with delete_document for each document it added."
     }
    ]
   },
@@ -71,12 +75,14 @@
     {
      "name": "run_discovery",
      "at": "POST /runs/discovery",
-     "does": "Read documents and add the classes and properties found in them to the ontology, for people to correct. It goes on in the background, see get_extraction_run."
+     "does": "Read documents and add the classes and properties found in them to the ontology, for people to correct. It goes on in the background, see get_extraction_run.",
+     "undo": "Undo it with revert_change_set, for each change set of the run."
     },
     {
      "name": "run_population",
      "at": "POST /runs/population",
-     "does": "Read facts from documents with the ontology as it is. It goes on in the background, see get_extraction_run."
+     "does": "Read facts from documents with the ontology as it is. It goes on in the background, see get_extraction_run.",
+     "undo": "It cannot be undone. Reject or edit the facts it adds instead."
     },
     {
      "name": "preview_extraction",
@@ -99,12 +105,14 @@
     {
      "name": "cancel_extraction_run",
      "at": "argus.extraction.v1.ExtractionService/CancelRun",
-     "does": "Stop a run. What it wrote already stays."
+     "does": "Stop a run. What it wrote already stays.",
+     "undo": "Start the run again."
     },
     {
      "name": "run_knowledge_passes",
      "at": "POST /knowledge/run",
-     "does": "Look for duplicates and contradictions and refresh the summaries now. only names some of them, separated by commas: resolution, contradiction, summaries."
+     "does": "Look for duplicates and contradictions and refresh the summaries now. only names some of them, separated by commas: resolution, contradiction, summaries.",
+     "undo": "Undo what it joined or ended with undo_merge and undo_contradiction."
     }
    ]
   },
@@ -149,17 +157,20 @@
     {
      "name": "edit_ontology",
      "at": "POST /ontology/ops",
-     "does": "Change the ontology at once. What it touches is locked against extraction. An op is an object with \"op\" and its fields, and elements are named by id. add_class {id, label, parent, definition, aliases}. add_property {id, kind: object or data, label, domain, range, cardinality: one or many, definition, enum_values, unit}. rename {target, label}. set_definition {target, definition}. add_alias and remove_alias {target, alias}. set_parent {target, parent}. merge {source, target}. split {source, into: [{id, label}], keep_source}. deprecate {target}. set_validity {target, valid_from, valid_to}. set_domain_range {target, domain, range, enum_values}. set_cardinality {target, cardinality}. set_disjoint {a, b, value}. set_key {target, property}. lock and unlock {target}. Any op may have \"effective\", the day the change happens in the world."
+     "does": "Change the ontology at once. What it touches is locked against extraction. An op is an object with \"op\" and its fields, and elements are named by id. add_class {id, label, parent, definition, aliases}. add_property {id, kind: object or data, label, domain, range, cardinality: one or many, definition, enum_values, unit}. rename {target, label}. set_definition {target, definition}. add_alias and remove_alias {target, alias}. set_parent {target, parent}. merge {source, target}. split {source, into: [{id, label}], keep_source}. deprecate {target}. set_validity {target, valid_from, valid_to}. set_domain_range {target, domain, range, enum_values}. set_cardinality {target, cardinality}. set_disjoint {a, b, value}. set_key {target, property}. lock and unlock {target}. Any op may have \"effective\", the day the change happens in the world.",
+     "tries": true
     },
     {
      "name": "draft_ontology_edit",
      "at": "POST /curator",
-     "does": "Turn a request in plain words, such as: merge client into account, into a change set with a preview. Nothing changes until apply_ontology_draft."
+     "does": "Turn a request in plain words, such as: merge client into account, into a change set with a preview. Nothing changes until apply_ontology_draft.",
+     "undo": "It changes nothing until apply_ontology_draft."
     },
     {
      "name": "apply_ontology_draft",
      "at": "POST /curator/{cs_id}/apply",
-     "does": "Apply a change set of draft_ontology_edit."
+     "does": "Apply a change set of draft_ontology_edit.",
+     "tries": true
     },
     {
      "name": "list_ontology_versions",
@@ -172,9 +183,10 @@
      "does": "What differs between two versions, and how many entities and facts that touches. frm and to are version numbers, and to is the latest when left out."
     },
     {
-     "name": "restore_ontology_version",
+     "name": "lock_ontology_element",
      "at": "POST /ontology/pin/{target}",
-     "does": "Go back to an earlier version of the ontology. It is a new version, so it can be undone the same way."
+     "does": "Lock a class or property, so that extraction leaves it as it is. target is its id.",
+     "tries": true
     },
     {
      "name": "validate_ontology",
@@ -211,27 +223,32 @@
     {
      "name": "add_entity",
      "at": "POST /ui/entities",
-     "does": "Add an entity."
+     "does": "Add an entity.",
+     "tries": true
     },
     {
      "name": "edit_entity",
      "at": "PATCH /ui/entities/{eid}",
-     "does": "Rename an entity or replace its aliases."
+     "does": "Rename an entity or replace its aliases.",
+     "tries": true
     },
     {
      "name": "retype_entities",
      "at": "POST /ui/entities/retype",
-     "does": "Move entities to another class."
+     "does": "Move entities to another class.",
+     "tries": true
     },
     {
      "name": "merge_entities",
      "at": "POST /ui/entities/merge",
-     "does": "Join entities that are one thing. The target stays. undo_merge takes it back."
+     "does": "Join entities that are one thing. The target stays. undo_merge takes it back.",
+     "tries": true
     },
     {
      "name": "keep_entities_apart",
      "at": "POST /ui/entities/not-duplicate",
-     "does": "Record that two entities are different things, so that they are never joined."
+     "does": "Record that two entities are different things, so that they are never joined.",
+     "tries": true
     },
     {
      "name": "list_duplicate_candidates",
@@ -251,12 +268,14 @@
     {
      "name": "undo_merge",
      "at": "POST /resolution/merges/{merge_id}/undo",
-     "does": "Take a merge back."
+     "does": "Take a merge back.",
+     "tries": true
     },
     {
      "name": "set_entity_validity",
      "at": "POST /temporal/entities/{eid}/validity",
-     "does": "Say from when to when an entity existed in the world."
+     "does": "Say from when to when an entity existed in the world.",
+     "tries": true
     },
     {
      "name": "get_entity_summary",
@@ -271,17 +290,20 @@
     {
      "name": "write_entity_summary",
      "at": "PUT /entities/{eid}/summary",
-     "does": "Write the summary of an entity yourself. It is not refreshed any more until release_entity_summary."
+     "does": "Write the summary of an entity yourself. It is not refreshed any more until release_entity_summary.",
+     "tries": true
     },
     {
      "name": "refresh_entity_summary",
      "at": "POST /entities/{eid}/summary/refresh",
-     "does": "Write the summary again from the facts of now."
+     "does": "Write the summary again from the facts of now.",
+     "undo": "Write the earlier summary back with write_entity_summary. list_summary_versions holds it."
     },
     {
      "name": "release_entity_summary",
      "at": "POST /entities/{eid}/summary/release",
-     "does": "Let the summary be kept up to date again after somebody wrote it by hand."
+     "does": "Let the summary be kept up to date again after somebody wrote it by hand.",
+     "tries": true
     }
    ]
   },
@@ -303,22 +325,26 @@
     {
      "name": "add_fact",
      "at": "POST /ui/facts",
-     "does": "Add a fact. Give object_id for a relation between entities, or value for an attribute."
+     "does": "Add a fact. Give object_id for a relation between entities, or value for an attribute.",
+     "tries": true
     },
     {
      "name": "edit_fact",
      "at": "POST /ui/facts/{fid}/edit",
-     "does": "Correct a fact. It is locked against extraction from then on."
+     "does": "Correct a fact. It is locked against extraction from then on.",
+     "tries": true
     },
     {
      "name": "set_fact_validity",
      "at": "POST /temporal/facts/{fid}/validity",
-     "does": "Say from when to when a fact holds in the world, for example to end it."
+     "does": "Say from when to when a fact holds in the world, for example to end it.",
+     "tries": true
     },
     {
      "name": "write_facts",
      "at": "argus.knowledge.v1.KnowledgeService/WriteFacts",
-     "does": "Write many entities and facts at once, as an importer does. Duplicates and contradictions are looked for."
+     "does": "Write many entities and facts at once, as an importer does. Duplicates and contradictions are looked for.",
+     "tries": true
     },
     {
      "name": "list_contradictions",
@@ -328,7 +354,8 @@
     {
      "name": "undo_contradiction",
      "at": "POST /contradictions/{link_id}/undo",
-     "does": "Bring back a fact that a newer one ended."
+     "does": "Bring back a fact that a newer one ended.",
+     "tries": true
     },
     {
      "name": "list_duplicate_facts",
@@ -338,7 +365,8 @@
     {
      "name": "merge_duplicate_facts",
      "at": "POST /temporal/duplicates/merge",
-     "does": "Join every group of list_duplicate_facts into one fact each."
+     "does": "Join every group of list_duplicate_facts into one fact each.",
+     "tries": true
     },
     {
      "name": "get_entity_graph",
@@ -390,7 +418,8 @@
     {
      "name": "rebuild_search",
      "at": "POST /search/reindex",
-     "does": "Build the search documents again from the rows."
+     "does": "Build the search documents again from the rows.",
+     "undo": "There is nothing to undo."
     },
     {
      "name": "embed_texts",
@@ -484,17 +513,20 @@
     {
      "name": "decide_review_item",
      "at": "POST /review/items/{item_id}/decision",
-     "does": "Decide a review item. action is accept, reject, edit (with edit) or defer. edit may hold property_id, object_id, value, assertion_status, subject_class, class_id and valid_to."
+     "does": "Decide a review item. action is accept, reject, edit (with edit) or defer. edit may hold property_id, object_id, value, assertion_status, subject_class, class_id and valid_to.",
+     "tries": true
     },
     {
      "name": "set_review_status",
      "at": "POST /review/tags",
-     "does": "Mark one thing as UNREVIEWED, REVIEWED, ACCEPTED or REJECTED. kind is fact, entity, class or property. A rejected fact is taken out and not added again."
+     "does": "Mark one thing as UNREVIEWED, REVIEWED, ACCEPTED or REJECTED. kind is fact, entity, class or property. A rejected fact is taken out and not added again.",
+     "tries": true
     },
     {
      "name": "set_review_statuses",
      "at": "POST /review/tags/bulk",
-     "does": "Mark many things in one call. Each succeeds or fails on its own."
+     "does": "Mark many things in one call. Each succeeds or fails on its own.",
+     "tries": true
     },
     {
      "name": "list_change_sets",
@@ -509,12 +541,25 @@
     {
      "name": "decide_change_set",
      "at": "POST /changesets/{cs_id}/decisions",
-     "does": "Decide the ops of a change set that is live. The action of each is accept, reject (with reason) or edit (with op). accept_rest accepts what is not named."
+     "does": "Decide the ops of a change set that is live. The action of each is accept, reject (with reason) or edit (with op). accept_rest accepts what is not named.",
+     "tries": true
     },
     {
      "name": "revert_change_set",
      "at": "POST /changesets/{cs_id}/revert",
-     "does": "Take a whole change set back. force does it even when later changes touched the same things."
+     "does": "Take a whole change set back. force does it even when later changes touched the same things.",
+     "tries": true
+    },
+    {
+     "name": "list_agent_changes",
+     "at": "GET /agent-changes",
+     "does": "What agents changed here, newest first, with what each change touched. by names one agent."
+    },
+    {
+     "name": "undo_change",
+     "at": "POST /agent-changes/{change_id}/undo",
+     "does": "Take back a change an agent made, all of it. It is refused when somebody changed the same things since, unless force is set.",
+     "tries": true
     },
     {
      "name": "list_suggestions",
@@ -524,7 +569,8 @@
     {
      "name": "decide_suggestion",
      "at": "POST /review/suggestions/{suggestion_id}/decision",
-     "does": "Accept or reject what an agent suggested. An accepted one changes the graph. This is meant to be a person's decision, so do not decide your own."
+     "does": "Accept or reject what an agent suggested. An accepted one changes the graph. This is meant to be a person's decision, so do not decide your own.",
+     "tries": true
     },
     {
      "name": "list_guidance",
@@ -534,12 +580,14 @@
     {
      "name": "add_guidance",
      "at": "POST /rules",
-     "does": "Teach extraction something. kind is one of block_fact, cannot_link, cannot_merge, forbid_entity, forbid_property, forbid_type, force_parent, must_link, not_contradiction and predicate_status. Look at list_guidance for what a payload holds."
+     "does": "Teach extraction something. kind is one of block_fact, cannot_link, cannot_merge, forbid_entity, forbid_property, forbid_type, force_parent, must_link, not_contradiction and predicate_status. Look at list_guidance for what a payload holds.",
+     "tries": true
     },
     {
      "name": "remove_guidance",
      "at": "DELETE /rules/{rule_id}",
-     "does": "Take back something extraction learned."
+     "does": "Take back something extraction learned.",
+     "tries": true
     },
     {
      "name": "get_learning",
@@ -549,7 +597,8 @@
     {
      "name": "calibrate_confidence",
      "at": "POST /review/calibrate",
-     "does": "Fit the confidence of facts to the verdicts given so far."
+     "does": "Fit the confidence of facts to the verdicts given so far.",
+     "undo": "Run it again after other verdicts."
     },
     {
      "name": "list_history",
@@ -580,17 +629,20 @@
     {
      "name": "add_team_member",
      "at": "POST /ui/team/members",
-     "does": "Add a person. role is viewer, curator, steward or admin."
+     "does": "Add a person. role is viewer, curator, steward or admin.",
+     "undo": "Switch the person off with edit_team_member."
     },
     {
      "name": "edit_team_member",
      "at": "PATCH /ui/team/members/{mid}",
-     "does": "Change a person's role or address, or switch them off."
+     "does": "Change a person's role or address, or switch them off.",
+     "tries": true
     },
     {
      "name": "renew_member_token",
      "at": "POST /ui/team/members/{mid}/token",
-     "does": "Make a new personal access token for a person. The old one stops working. The answer holds the token, so show it to nobody else."
+     "does": "Make a new personal access token for a person. The old one stops working. The answer holds the token, so show it to nobody else.",
+     "undo": "It cannot be undone. Make another token instead."
     },
     {
      "name": "get_inbox",
@@ -600,7 +652,8 @@
     {
      "name": "mark_notifications_read",
      "at": "POST /ui/team/notifications/read",
-     "does": "Mark notifications as read, all of them without ids."
+     "does": "Mark notifications as read, all of them without ids.",
+     "undo": "It cannot be undone."
     },
     {
      "name": "list_discussions",
@@ -615,12 +668,14 @@
     {
      "name": "add_comment",
      "at": "POST /ui/team/comments",
-     "does": "Comment on a thing, or answer in a thread. target_kind is fact, entity, class, property, proposal or document. @name tells that person."
+     "does": "Comment on a thing, or answer in a thread. target_kind is fact, entity, class, property, proposal or document. @name tells that person.",
+     "tries": true
     },
     {
      "name": "resolve_discussion",
      "at": "POST /ui/team/comments/{thread_id}/resolve",
-     "does": "Close a discussion, or open it again with resolved false."
+     "does": "Close a discussion, or open it again with resolved false.",
+     "tries": true
     },
     {
      "name": "list_marks",
@@ -630,17 +685,20 @@
     {
      "name": "assign_items",
      "at": "POST /ui/team/assign",
-     "does": "Give things to a person to look at. Each item has kind and id. Without an assignee they are taken back."
+     "does": "Give things to a person to look at. Each item has kind and id. Without an assignee they are taken back.",
+     "tries": true
     },
     {
      "name": "finish_assignment",
      "at": "POST /ui/team/assign/{target_id}/done",
-     "does": "Say that an assignment is done."
+     "does": "Say that an assignment is done.",
+     "tries": true
     },
     {
      "name": "set_owner",
      "at": "POST /ui/team/owners",
-     "does": "Say who looks after a class or property. Without an owner nobody does."
+     "does": "Say who looks after a class or property. Without an owner nobody does.",
+     "tries": true
     },
     {
      "name": "list_proposals",
@@ -661,17 +719,20 @@
     {
      "name": "propose_change",
      "at": "POST /ui/team/proposals",
-     "does": "Propose a change to the ontology for the team to vote on. The ops are those of edit_ontology."
+     "does": "Propose a change to the ontology for the team to vote on. The ops are those of edit_ontology.",
+     "tries": true
     },
     {
      "name": "vote_on_proposal",
      "at": "POST /ui/team/proposals/{pid}/vote",
-     "does": "Vote on a proposal. vote is approve, changes or none, which takes a vote back."
+     "does": "Vote on a proposal. vote is approve, changes or none, which takes a vote back.",
+     "tries": true
     },
     {
      "name": "decide_proposal",
      "at": "POST /ui/team/proposals/{pid}/{action}",
-     "does": "Close a proposal. action is apply, decline or withdraw."
+     "does": "Close a proposal. action is apply, decline or withdraw.",
+     "tries": true
     },
     {
      "name": "list_conflicts",
@@ -696,12 +757,14 @@
     {
      "name": "save_view",
      "at": "POST /ui/team/views",
-     "does": "Save a filter under a name. view is the screen, and query its filters."
+     "does": "Save a filter under a name. view is the screen, and query its filters.",
+     "tries": true
     },
     {
      "name": "delete_view",
      "at": "DELETE /ui/team/views/{vid}",
-     "does": "Delete a saved filter."
+     "does": "Delete a saved filter.",
+     "tries": true
     },
     {
      "name": "export_list",
@@ -722,32 +785,38 @@
     {
      "name": "scan_for_alerts",
      "at": "POST /ui/team/alerts/scan",
-     "does": "Look for changes now. today moves the clock for end dates."
+     "does": "Look for changes now. today moves the clock for end dates.",
+     "undo": "Close the alerts it finds with close_alerts."
     },
     {
      "name": "mark_alerts_read",
      "at": "POST /ui/team/alerts/read",
-     "does": "Mark alerts as read, all of them without ids."
+     "does": "Mark alerts as read, all of them without ids.",
+     "undo": "It cannot be undone."
     },
     {
      "name": "close_alerts",
      "at": "POST /ui/team/alerts/done",
-     "does": "Close alerts, all of them without ids."
+     "does": "Close alerts, all of them without ids.",
+     "undo": "Open an alert again with set_alert_state."
     },
     {
      "name": "set_alert_state",
      "at": "POST /ui/team/alerts/{aid}/state",
-     "does": "Close one alert or open it again. state is done or open."
+     "does": "Close one alert or open it again. state is done or open.",
+     "undo": "Set the other state."
     },
     {
      "name": "snooze_alert",
      "at": "POST /ui/team/alerts/{aid}/snooze",
-     "does": "Hide an alert for some days, at most 90. 0 wakes it up."
+     "does": "Hide an alert for some days, at most 90. 0 wakes it up.",
+     "undo": "Wake it up with 0 days."
     },
     {
      "name": "extend_fact_of_alert",
      "at": "POST /ui/team/alerts/{aid}/extend",
-     "does": "Say that a fact which ended, or is about to, still holds. valid_to is its new end, none when left out."
+     "does": "Say that a fact which ended, or is about to, still holds. valid_to is its new end, none when left out.",
+     "undo": "Set the earlier end again with set_fact_validity."
     },
     {
      "name": "list_watches",
@@ -762,17 +831,20 @@
     {
      "name": "add_watch",
      "at": "POST /ui/team/alerts/watches",
-     "does": "Watch a thing. scope is all, key or custom (with properties). kinds are contradiction, expiry and change."
+     "does": "Watch a thing. scope is all, key or custom (with properties). kinds are contradiction, expiry and change.",
+     "undo": "Undo it with remove_watch."
     },
     {
      "name": "edit_watch",
      "at": "PATCH /ui/team/alerts/watches/{wid}",
-     "does": "Change what a watch covers."
+     "does": "Change what a watch covers.",
+     "undo": "Set the earlier values again."
     },
     {
      "name": "remove_watch",
      "at": "DELETE /ui/team/alerts/watches/{wid}",
-     "does": "Stop watching."
+     "does": "Stop watching.",
+     "undo": "Add it again with add_watch."
     },
     {
      "name": "get_alert_preferences",
@@ -782,7 +854,8 @@
     {
      "name": "set_alert_preferences",
      "at": "PUT /ui/team/alerts/prefs",
-     "does": "Change what you hear about without watching it. soon_days is how many days before the end of a fact."
+     "does": "Change what you hear about without watching it. soon_days is how many days before the end of a fact.",
+     "undo": "Set the earlier values again."
     }
    ]
   },
@@ -825,32 +898,38 @@
     {
      "name": "create_automation",
      "at": "POST /ui/automations/rules",
-     "does": "Save a new rule as a draft. It does nothing until publish_automation."
+     "does": "Save a new rule as a draft. It does nothing until publish_automation.",
+     "undo": "Undo it with delete_automation."
     },
     {
      "name": "save_automation",
      "at": "PUT /ui/automations/rules/{rule_id}",
-     "does": "Save a new draft of a rule. The live one goes on until you publish."
+     "does": "Save a new draft of a rule. The live one goes on until you publish.",
+     "undo": "Undo it with restore_automation."
     },
     {
      "name": "publish_automation",
      "at": "POST /ui/automations/rules/{rule_id}/publish",
-     "does": "Make the draft of a rule live. From then on it acts by itself, and may send messages to the outside."
+     "does": "Make the draft of a rule live. From then on it acts by itself, and may send messages to the outside.",
+     "undo": "Stop it with pause_automation. What the rule did by then stays."
     },
     {
      "name": "pause_automation",
      "at": "POST /ui/automations/rules/{rule_id}/pause",
-     "does": "Pause a rule."
+     "does": "Pause a rule.",
+     "undo": "Undo it with publish_automation."
     },
     {
      "name": "restore_automation",
      "at": "POST /ui/automations/rules/{rule_id}/restore",
-     "does": "Bring back an earlier version of a rule as its draft."
+     "does": "Bring back an earlier version of a rule as its draft.",
+     "undo": "Restore the version from before."
     },
     {
      "name": "delete_automation",
      "at": "DELETE /ui/automations/rules/{rule_id}",
-     "does": "Delete a rule."
+     "does": "Delete a rule.",
+     "undo": "It cannot be undone."
     },
     {
      "name": "explain_automations",
@@ -870,7 +949,8 @@
     {
      "name": "answer_automation_run",
      "at": "POST /ui/automations/runs/{run_id}/answer",
-     "does": "Go on with a run that asks. sent means that the call was carried out, again repeats it, and stop ends the run."
+     "does": "Go on with a run that asks. sent means that the call was carried out, again repeats it, and stop ends the run.",
+     "undo": "It cannot be undone."
     },
     {
      "name": "list_connections",
@@ -880,17 +960,20 @@
     {
      "name": "list_connection_tools",
      "at": "POST /ui/automations/connections/tools",
-     "does": "Ask an MCP server which tools it has, before you connect it. This calls the server."
+     "does": "Ask an MCP server which tools it has, before you connect it. This calls the server.",
+     "undo": "There is nothing to undo."
     },
     {
      "name": "save_connection",
      "at": "PUT /ui/automations/connections/{name}",
-     "does": "Connect Slack, a web hook or an MCP server, or change the connection."
+     "does": "Connect Slack, a web hook or an MCP server, or change the connection.",
+     "undo": "Save the earlier values again, or delete_connection."
     },
     {
      "name": "delete_connection",
      "at": "DELETE /ui/automations/connections/{name}",
-     "does": "Remove a connection. Rules that use it fail from then on."
+     "does": "Remove a connection. Rules that use it fail from then on.",
+     "undo": "It cannot be undone. Save the connection again with its secret instead."
     }
    ]
   },
@@ -907,12 +990,14 @@
     {
      "name": "add_statements",
      "at": "argus.reasoner.v1.ReasonerService/Assert",
-     "does": "Add statements, all or none, and see what follows from them. With dryRun nothing is written."
+     "does": "Add statements, all or none, and see what follows from them. With dryRun nothing is written.",
+     "undo": "Undo it with retract_statements."
     },
     {
      "name": "retract_statements",
      "at": "argus.reasoner.v1.ReasonerService/Retract",
-     "does": "Take statements back by id. With dryRun nothing is written."
+     "does": "Take statements back by id. With dryRun nothing is written.",
+     "undo": "Add them again with add_statements."
     },
     {
      "name": "check_statement",
@@ -965,7 +1050,8 @@
     {
      "name": "import_owl",
      "at": "argus.reasoner.v1.ReasonerService/Import",
-     "does": "Add an OWL ontology. All of it is written or none."
+     "does": "Add an OWL ontology. All of it is written or none.",
+     "undo": "Undo it with retract_statements."
     }
    ]
   },
@@ -981,17 +1067,20 @@
     {
      "name": "refresh_alignment",
      "at": "POST /ui/align/refresh",
-     "does": "Look for matches again. What people decided stays."
+     "does": "Look for matches again. What people decided stays.",
+     "undo": "There is nothing to undo."
     },
     {
      "name": "decide_alignment",
      "at": "POST /ui/align/decide",
-     "does": "Decide a match. action is accept, reject, no_match or reset. relation is exactMatch, closeMatch, broadMatch, narrowMatch or relatedMatch."
+     "does": "Decide a match. action is accept, reject, no_match or reset. relation is exactMatch, closeMatch, broadMatch, narrowMatch or relatedMatch.",
+     "tries": true
     },
     {
      "name": "accept_alignments",
      "at": "POST /ui/align/bulk",
-     "does": "Accept every candidate above a confidence."
+     "does": "Accept every candidate above a confidence.",
+     "tries": true
     },
     {
      "name": "search_standard_terms",
@@ -1023,12 +1112,14 @@
     {
      "name": "save_test_dataset",
      "at": "argus.answertests.v1.AnswerTestsService/PutDataset",
-     "does": "Make a dataset, or rename the one with the id."
+     "does": "Make a dataset, or rename the one with the id.",
+     "undo": "Undo it with delete_test_dataset."
     },
     {
      "name": "delete_test_dataset",
      "at": "argus.answertests.v1.AnswerTestsService/DeleteDataset",
-     "does": "Delete a dataset with its questions, runs and results. This cannot be undone."
+     "does": "Delete a dataset with its questions, runs and results. This cannot be undone.",
+     "undo": "It cannot be undone."
     },
     {
      "name": "list_test_questions",
@@ -1039,22 +1130,26 @@
     {
      "name": "save_test_questions",
      "at": "argus.answertests.v1.AnswerTestsService/PutQuestions",
-     "does": "Add questions, and replace those that carry an id."
+     "does": "Add questions, and replace those that carry an id.",
+     "undo": "Undo it with delete_test_questions."
     },
     {
      "name": "delete_test_questions",
      "at": "argus.answertests.v1.AnswerTestsService/DeleteQuestions",
-     "does": "Delete questions of a dataset."
+     "does": "Delete questions of a dataset.",
+     "undo": "It cannot be undone."
     },
     {
      "name": "import_test_questions",
      "at": "argus.answertests.v1.AnswerTestsService/Import",
-     "does": "Add the questions of a CSV or JSON file. data is the file in base64."
+     "does": "Add the questions of a CSV or JSON file. data is the file in base64.",
+     "undo": "Undo it with delete_test_questions."
     },
     {
      "name": "start_test_run",
      "at": "argus.answertests.v1.AnswerTestsService/StartRun",
-     "does": "Ask every question of a dataset in the background. useModel and grade call a model, up to budgetUsd."
+     "does": "Ask every question of a dataset in the background. useModel and grade call a model, up to budgetUsd.",
+     "undo": "Stop it with cancel_test_run."
     },
     {
      "name": "get_test_run",
@@ -1077,7 +1172,8 @@
     {
      "name": "cancel_test_run",
      "at": "argus.answertests.v1.AnswerTestsService/CancelRun",
-     "does": "Stop a run."
+     "does": "Stop a run.",
+     "undo": "Start a new run."
     },
     {
      "name": "compare_test_runs",
@@ -1088,7 +1184,8 @@
     {
      "name": "correct_test_verdict",
      "at": "argus.answertests.v1.AnswerTestsService/CorrectVerdict",
-     "does": "Put your verdict in place of the graded one."
+     "does": "Put your verdict in place of the graded one.",
+     "undo": "Give the earlier verdict again."
     }
    ]
   },
@@ -1119,7 +1216,8 @@
       "required": [
        "name"
       ]
-     }
+     },
+     "undo": "It cannot be undone. The namespace stays empty."
     },
     {
      "name": "clone_namespace",
@@ -1152,7 +1250,8 @@
       "required": [
        "targets"
       ]
-     }
+     },
+     "undo": "It cannot be undone. The source is not touched."
     },
     {
      "name": "list_samples",
@@ -1173,12 +1272,14 @@
       "required": [
        "id"
       ]
-     }
+     },
+     "undo": "Undo it with delete_sample_namespace."
     },
     {
      "name": "delete_sample_namespace",
      "at": "DELETE /ui/samples",
-     "does": "Delete the namespace you work in, with its history. Only one that was made from a sample can be deleted. This cannot be undone."
+     "does": "Delete the namespace you work in, with its history. Only one that was made from a sample can be deleted. This cannot be undone.",
+     "undo": "It cannot be undone."
     }
    ]
   },
@@ -1207,7 +1308,8 @@
     {
      "name": "change_settings",
      "at": "argus.settings.v1.SettingsService/Put",
-     "does": "Change the settings. With merge only the given fields change. Without it these replace all of them."
+     "does": "Change the settings. With merge only the given fields change. Without it these replace all of them.",
+     "undo": "Set the earlier values again. Read them before you change them."
     },
     {
      "name": "list_model_providers",
@@ -1224,17 +1326,20 @@
     {
      "name": "call_model",
      "at": "argus.llmgateway.v1.LLMGatewayService/Generate",
-     "does": "Send messages to a model through the gateway of argus. This costs."
+     "does": "Send messages to a model through the gateway of argus. This costs.",
+     "undo": "It cannot be undone. The call is paid for."
     },
     {
      "name": "embed_with_model",
      "at": "argus.llmgateway.v1.LLMGatewayService/Embed",
-     "does": "Turn texts into vectors with a model of the gateway. This may cost."
+     "does": "Turn texts into vectors with a model of the gateway. This may cost.",
+     "undo": "It cannot be undone. The call is paid for."
     },
     {
      "name": "decide_with_model",
      "at": "argus.llmgateway.v1.LLMGatewayService/Decide",
-     "does": "Let a model pick one of several options. This costs."
+     "does": "Let a model pick one of several options. This costs.",
+     "undo": "It cannot be undone. The call is paid for."
     },
     {
      "name": "get_service_metrics",
@@ -1267,27 +1372,32 @@
     {
      "name": "create_workspace",
      "at": "argus.access.v1.AccessService/CreateWorkspace",
-     "does": "Make a workspace, which you own."
+     "does": "Make a workspace, which you own.",
+     "undo": "delete_workspace removes it."
     },
     {
      "name": "rename_workspace",
      "at": "argus.access.v1.AccessService/RenameWorkspace",
-     "does": "Change the name of a workspace."
+     "does": "Change the name of a workspace.",
+     "undo": "Rename it back. who_am_i shows the name, so look first."
     },
     {
      "name": "pause_workspace",
      "at": "argus.access.v1.AccessService/PauseWorkspace",
-     "does": "Stop all work in a workspace. Its owner can still open, resume or delete it."
+     "does": "Stop all work in a workspace. Its owner can still open, resume or delete it.",
+     "undo": "resume_workspace ends the pause."
     },
     {
      "name": "resume_workspace",
      "at": "argus.access.v1.AccessService/ResumeWorkspace",
-     "does": "End the pause of a workspace."
+     "does": "End the pause of a workspace.",
+     "undo": "pause_workspace pauses it again."
     },
     {
      "name": "delete_workspace",
      "at": "argus.access.v1.AccessService/DeleteWorkspace",
-     "does": "Erase a workspace with all its namespaces and everything in them. This cannot be undone."
+     "does": "Erase a workspace with all its namespaces and everything in them. This cannot be undone.",
+     "undo": "It cannot be undone."
     },
     {
      "name": "list_people",
@@ -1298,17 +1408,20 @@
     {
      "name": "add_person_or_agent",
      "at": "argus.access.v1.AccessService/AddMember",
-     "does": "Add a person or an agent (kind) with a role, teams and roles on namespaces. The answer has their first access token, which is never shown again."
+     "does": "Add a person or an agent (kind) with a role, teams and roles on namespaces. The answer has their first access token, which is never shown again.",
+     "undo": "remove_person takes them out again."
     },
     {
      "name": "set_person_role",
      "at": "argus.access.v1.AccessService/SetMemberRole",
-     "does": "Give somebody another role in the whole workspace. Role ids are in list_roles."
+     "does": "Give somebody another role in the whole workspace. Role ids are in list_roles.",
+     "undo": "Give them the role they had. list_people shows it, so look first."
     },
     {
      "name": "remove_person",
      "at": "argus.access.v1.AccessService/RemoveMember",
-     "does": "Take somebody out of a workspace with all their rights, teams and tokens."
+     "does": "Take somebody out of a workspace with all their rights, teams and tokens.",
+     "undo": "Add them again. Their rights, teams and tokens have to be given anew, so look at effective_rights first."
     },
     {
      "name": "list_access_tokens",
@@ -1319,12 +1432,14 @@
     {
      "name": "create_access_token",
      "at": "argus.access.v1.AccessService/CreateToken",
-     "does": "Make an access token for an agent, or for a person who does not sign in. It is shown this one time. An agent cannot make one for itself."
+     "does": "Make an access token for an agent, or for a person who does not sign in. It is shown this one time. An agent cannot make one for itself.",
+     "undo": "revoke_access_token ends it."
     },
     {
      "name": "revoke_access_token",
      "at": "argus.access.v1.AccessService/RevokeToken",
-     "does": "End an access token at once."
+     "does": "End an access token at once.",
+     "undo": "It cannot be undone. create_access_token makes a new one."
     },
     {
      "name": "list_sign_ins",
@@ -1341,22 +1456,26 @@
     {
      "name": "create_team",
      "at": "argus.access.v1.AccessService/CreateTeam",
-     "does": "Make a team. group lets it follow a group of a sign-in provider."
+     "does": "Make a team. group lets it follow a group of a sign-in provider.",
+     "undo": "delete_team removes it."
     },
     {
      "name": "update_team",
      "at": "argus.access.v1.AccessService/UpdateTeam",
-     "does": "Rename a team, or change its description or group."
+     "does": "Rename a team, or change its description or group.",
+     "undo": "Change it back. list_teams shows how it is, so look first."
     },
     {
      "name": "delete_team",
      "at": "argus.access.v1.AccessService/DeleteTeam",
-     "does": "Delete a team with the rights it gives."
+     "does": "Delete a team with the rights it gives.",
+     "undo": "It cannot be undone. Make the team again from what list_teams showed."
     },
     {
      "name": "set_team_members",
      "at": "argus.access.v1.AccessService/SetTeamMembers",
-     "does": "Add people to a team and take people out of it."
+     "does": "Add people to a team and take people out of it.",
+     "undo": "Call it again the other way round."
     },
     {
      "name": "list_workspace_namespaces",
@@ -1367,7 +1486,8 @@
     {
      "name": "register_namespace",
      "at": "argus.access.v1.AccessService/CreateNamespace",
-     "does": "Add an empty namespace to a workspace."
+     "does": "Add an empty namespace to a workspace.",
+     "undo": "A namespace cannot be taken out of a workspace again."
     },
     {
      "name": "list_roles",
@@ -1378,17 +1498,20 @@
     {
      "name": "create_role",
      "at": "argus.access.v1.AccessService/CreateRole",
-     "does": "Make a role of your own from the rights in list_roles. You can put in only rights that you have."
+     "does": "Make a role of your own from the rights in list_roles. You can put in only rights that you have.",
+     "undo": "delete_role removes it."
     },
     {
      "name": "update_role",
      "at": "argus.access.v1.AccessService/UpdateRole",
-     "does": "Change a role you made, and with it what everybody who has it may do."
+     "does": "Change a role you made, and with it what everybody who has it may do.",
+     "undo": "Change it back. list_roles shows how it is, so look first."
     },
     {
      "name": "delete_role",
      "at": "argus.access.v1.AccessService/DeleteRole",
-     "does": "Delete a role that nobody has."
+     "does": "Delete a role that nobody has.",
+     "undo": "It cannot be undone. Make the role again from what list_roles showed."
     },
     {
      "name": "list_grants",
@@ -1399,12 +1522,14 @@
     {
      "name": "grant_role",
      "at": "argus.access.v1.AccessService/Grant",
-     "does": "Give a person, an agent or a team a role on one namespace. subject.kind is user or team."
+     "does": "Give a person, an agent or a team a role on one namespace. subject.kind is user or team.",
+     "undo": "revoke_role takes it back."
     },
     {
      "name": "revoke_role",
      "at": "argus.access.v1.AccessService/Revoke",
-     "does": "Take back a role on a namespace, by the id of its grant."
+     "does": "Take back a role on a namespace, by the id of its grant.",
+     "undo": "grant_role gives it again."
     },
     {
      "name": "effective_rights",
@@ -1415,7 +1540,8 @@
     {
      "name": "invite_person",
      "at": "argus.access.v1.AccessService/CreateInvite",
-     "does": "Invite an address with a role, teams and roles on namespaces. No mail is sent: they see it once they sign in."
+     "does": "Invite an address with a role, teams and roles on namespaces. No mail is sent: they see it once they sign in.",
+     "undo": "withdraw_invite takes it back until it is answered."
     },
     {
      "name": "list_sent_invites",
@@ -1426,7 +1552,8 @@
     {
      "name": "withdraw_invite",
      "at": "argus.access.v1.AccessService/RevokeInvite",
-     "does": "Take back an invite that nobody has answered."
+     "does": "Take back an invite that nobody has answered.",
+     "undo": "Invite them again."
     },
     {
      "name": "list_my_invites",
@@ -1437,12 +1564,14 @@
     {
      "name": "accept_invite",
      "at": "argus.access.v1.AccessService/AcceptInvite",
-     "does": "Accept an invite to you."
+     "does": "Accept an invite to you.",
+     "undo": "remove_person takes you out again."
     },
     {
      "name": "reject_invite",
      "at": "argus.access.v1.AccessService/RejectInvite",
-     "does": "Decline an invite to you."
+     "does": "Decline an invite to you.",
+     "undo": "They can invite you again."
     },
     {
      "name": "read_access_log",

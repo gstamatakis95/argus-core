@@ -27,14 +27,14 @@
    "hard": false,
    "passed": true,
    "threshold": "\u003c= 4000",
-   "value": 324.6923
+   "value": 282.3846
   },
   {
    "gate": "tokens to list the tools",
    "hard": false,
    "passed": true,
    "threshold": "\u003c= 8000",
-   "value": 5731
+   "value": 5218
   }
  ],
  "jobs": [
@@ -99,7 +99,7 @@
    "job": "found by its words",
    "right": true,
    "sourced": true,
-   "tokens_read": 571
+   "tokens_read": 302
   },
   {
    "answer": "**Meridian Logistics** acquired **Cobalt Freight** [1].\nThat holds since 3 Jun 2026.",
@@ -129,13 +129,13 @@
    "tokens_read": 34
   },
   {
-   "answer": "{\"author\":\"population\",\"author_kind\":\"agent\",\"fact\":{\"assertion_status\":\"asserted\",\"id\":\"ass_df5c0d71f32f9e5b\",\"property\":\"raised by\",\"state\":\"committed\",\"subject\":\"TCK-1203\",\"value\":\"Larkspur Bank\"},\"id\":\"ass_df5c0d71f32f9e5b\",\"kind\":\"assertions\",\"label\":\"TCK-1203 · raised by · Larkspur Bank\",\"prev_vid\":null,\"reason\":\"run run_adf0955e86e957ba\",\"tx_from\":\"2026-11-26T09:00:00.000000+00:00\",\"tx_to\":null,\"valid_from\":\"2026-11-25\",\"valid_to\":null,\"vid\":\"v_279c854eece311d2\"}\n{\"author\":\"population\",\"author_kind\":\"agent\",\"fact\":{\"assertion_status\":\"asserted\",\"id\":\"ass_e5f9db579cdca314\",\"property\":\"assigned to\",\"state\":\"committed\",\"subject\":\"TCK-1203\",\"value\":\"Owen Achterberg\"},\"id\":\"ass_e5f9db579cdca314\",\"kind\":\"assertions\",\"label\":\"TCK-1203 · assigned to · Owen Achterberg\",\"prev_vid\":null,\"reason\":\"run run_adf0955e86e957ba\",\"tx_from\":\"2026-11-26T09:00:00.000000+00:00\",\"tx_to\":null,\"valid_from\":\"2026-11-25\",\"valid_to\":null,\"vid\":\"v_50f3ed7e9cf6c6b4\"}\n{\"author\":\"population\",\"author_kind\":\"agent\",\"fact\":{\"assertion_status\":\"asserted\",\"id\":\"ass_9be3421b052ac592\",\"property\":\"affects\",\"state\":\"committed\",\"subject\":\"TCK-1203\",\"value\":\"Pagerlink\"},\"id\":\"ass_9be3421b052ac592\",\"kind\":\"assertions\",\"label\":\"TCK-1203 · affects · Pagerlink\",\"prev_vid\":null,\"reason\":\"run run_adf0955e86e957ba\",\"tx_from\":\"2026-11-26T09:00:00.000000+00:00\",\"tx_to\":null,\"valid_from\":\"2026-11-25\",\"valid_to\":null,\"vid\":\"v_cba2c3e27d5c57bd\"}\n{\"author\":\"population\",\"author_kind\":\"agent\",\"fact\":{\"assertion_status\":\"asserted\",\"id\":\"ass_28399f1484ed5217\",\"property\":\"priority\",\"state\":\"committed\",\"subject\":\"TCK-1203\",\"value\":\"urgent\"},\"id\":\"ass_28399f1484ed5217\",\"kind\":\"assertions\",\"label\":\"TCK-1203 · priority · urgent\",\"prev_vid\":null,\"reason\":\"run run_adf0955e86e957ba\",\"tx_from\":\"2026-11-26T09:00:00.000000+00:00\",\"tx_to\":null,\"valid_from\":\"2026-11-25\",\"valid_to\":null,\"vid\":\"v_e9bf22aaf5a0220f\"}\n{\"author\":\"population\",\"author_kind\":\"agent\",\"fact\":{\"assertion_status\":\"asserted\",\"id\":\"ass_4d00e0dfde79f613\",\"property\":\"status\",\"state\":\"committed\",\"subject\":\"TCK-1203\",\"value\":\"open\"},\"id\":\"ass_4d00e0dfde79f613\",\"kind\":\"assertions\",\"label\":\"TCK-1203 · status · open\",\"prev_vid\":null,\"reason\":\"run run_adf0955e86e957ba\",\"tx_from\":\"2026-11-26T09:00:00.000000+00:00\",\"tx_to\":null,\"valid_from\":\"2026-11-25\",\"valid_to\":null,\"vid\":\"v_fcc0f204f50893e7\"}",
+   "answer": "{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_4d00e0dfde79f613\",\"label\":\"TCK-1203 · status · open\",\"when\":\"2026-11-26T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_28399f1484ed5217\",\"label\":\"TCK-1203 · priority · urgent\",\"when\":\"2026-11-26T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_9be3421b052ac592\",\"label\":\"TCK-1203 · affects · Pagerlink\",\"when\":\"2026-11-26T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_e5f9db579cdca314\",\"label\":\"TCK-1203 · assigned to · Owen Achterberg\",\"when\":\"2026-11-26T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_df5c0d71f32f9e5b\",\"label\":\"TCK-1203 · raised by · Larkspur Bank\",\"when\":\"2026-11-26T09:00:00.000000+00:00\"}",
    "calls": 1,
    "errors": 0,
    "job": "what is new",
    "right": true,
    "sourced": true,
-   "tokens_read": 583
+   "tokens_read": 302
   },
   {
    "answer": "It waits for a person.",

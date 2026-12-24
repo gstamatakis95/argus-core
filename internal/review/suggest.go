@@ -15,6 +15,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
@@ -257,7 +258,7 @@ func (v *view) entityFor(role, name, class string, fits func(class string) bool)
 	var cls *registry.ClassDef
 	if class != "" {
 		if cls = v.classFor(class); cls == nil {
-			return nil, invalid("the ontology has no class %q", class)
+			return nil, invalid("the ontology has no class %q. %s", class, v.classesLike(class))
 		}
 	}
 	found := v.namesakes(name, func(c string) bool {
@@ -306,7 +307,21 @@ func (v *view) namesakes(name string, fits func(class string) bool) []store.Row 
 	})
 }
 
-// near are active entities whose name holds the words an agent used, or is held by them.
+// classesLike offers active classes to an agent that named one that is not there.
+func (v *view) classesLike(name string) string {
+	var out []textutil.Option
+	for _, id := range basic.SortedKeys(v.o.Classes) {
+		if c := v.o.Classes[id]; c.Status == "accepted" {
+			out = append(out, textutil.Option{Name: c.Label, ID: id, Aliases: c.Aliases})
+		}
+	}
+	return cmp.Or(textutil.Offer(name, out), "get_ontology lists the classes.")
+}
+
+// misspelt is how alike two names are spelled when one is probably the other with a mistake in it.
+const misspelt = 0.8
+
+// near are active entities whose name holds the words an agent used, is held by them, or is spelled almost like them.
 func (v *view) near(name string) []store.Row {
 	n := textutil.NormName(name)
 	if n == "" {
@@ -314,7 +329,7 @@ func (v *view) near(name string) []store.Row {
 	}
 	return v.active(func(e store.Row) bool {
 		x := textutil.NormName(store.Str(e, "name"))
-		return x != "" && (strings.Contains(x, n) || strings.Contains(n, x))
+		return x != "" && (strings.Contains(x, n) || strings.Contains(n, x) || textutil.Similarity(x, n) >= misspelt)
 	})
 }
 

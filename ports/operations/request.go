@@ -10,10 +10,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
 
 // ErrArguments marks arguments that do not fit an operation.
@@ -88,7 +91,7 @@ func (o *Operation) fits(in map[string]any) error {
 	props, _ := o.Input["properties"].(map[string]any)
 	for name := range in {
 		if _, ok := props[name]; !ok {
-			return unfit("%s has no argument %q", o.Name, name)
+			return unfit("%s has no argument %q%s", o.Name, name, meant(name, named(props)))
 		}
 	}
 	for _, name := range o.Required() {
@@ -97,6 +100,19 @@ func (o *Operation) fits(in map[string]any) error {
 		}
 	}
 	return nil
+}
+
+// meant asks for the name that was probably meant, empty when none is alike.
+func meant(name string, names []string) string {
+	if s := textutil.Meant(name, textutil.Names(names)); s != "" {
+		return ". " + s
+	}
+	return ""
+}
+
+// named are the names in a schema's properties, sorted.
+func named(props map[string]any) []string {
+	return slices.Sorted(maps.Keys(props))
 }
 
 // Required are the names of the arguments that must be there.

@@ -179,7 +179,7 @@ func TestAgentToolsAnswer(t *testing.T) {
 		}
 	}
 	nf, _ := a.Call(env.Ctx, "fact_history", []byte(`{"fact_id": "nope"}`), nil)
-	if nf.(map[string]any)["error"] != "no such fact" {
+	if why, _ := nf.(map[string]any)["error"].(string); !strings.Contains(why, `No fact has the id "nope"`) {
 		t.Errorf("fact_history of nothing: %v", nf)
 	}
 	if _, err := a.Call(env.Ctx, "sparql", nil, nil); !errors.Is(err, ask.ErrNoTool) {

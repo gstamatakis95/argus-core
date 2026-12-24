@@ -29,6 +29,11 @@ func TestTheSkillNamesRealTools(t *testing.T) {
 			known[p] = true
 		}
 	}
+	for _, a := range operations.Core().Areas {
+		for _, o := range a.Operations {
+			known[o.Name] = true
+		}
+	}
 	for _, m := range regexp.MustCompile("`([a-z]+_[a-z_]+)`").FindAllStringSubmatch(Skill, -1) {
 		tools++
 		if !known[m[1]] {

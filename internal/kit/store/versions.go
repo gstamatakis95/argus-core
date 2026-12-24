@@ -171,11 +171,20 @@ func (s *Store) emit(ctx context.Context, tx db.Tx, kind string, items []Item, o
 		e.at = bitemporal.Today()
 	}
 	for _, it := range items {
+		added, closed := len(e.add), len(e.close)
 		if err := e.item(ctx, tx, it, opens[it.ID]); err != nil {
 			return err
 		}
+		if len(e.add) > added || len(e.close) > closed || same(opens[it.ID], e.tx) {
+			e.keep(ctx, it, opens[it.ID], e.add[added:])
+		}
 	}
 	return e.flush(ctx, tx)
+}
+
+// same tells whether a version of a thing began at a time, so that a write at that time changes it in place.
+func same(mine []Row, tx string) bool {
+	return slices.ContainsFunc(mine, func(o Row) bool { return Str(o, "tx_from") == tx })
 }
 
 // openVersions returns the open versions of the things being changed.
