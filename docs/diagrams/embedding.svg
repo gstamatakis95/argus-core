@@ -47,7 +47,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(589 250) rotate(90)"/>
 <rect class="box plain" x="704" y="250" width="206" height="60" rx="8"/>
 <text class="strong" x="718" y="273.5">Telemetry</text>
-<text class="body" x="718" y="295.5">none, or Datadog</text>
+<text class="body" x="718" y="295.5">none, or OpenTelemetry</text>
 <path class="flow" d="M807 218L807 243"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(807 250) rotate(90)"/>
 </svg>
