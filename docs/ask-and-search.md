@@ -41,9 +41,7 @@ If nothing on record answers the question, Argus says so. If a name could mean t
 
 ## When a model writes the answer
 
-Many questions are open ("why did she move?") and are answered by a sentence that nobody made a fact of. With the model writer on, the five steps run as before. Then a search over the whole question adds up to 15 more facts and 10 passages, each passage with its date, so that "yesterday" becomes a day. The model answers from these numbered sources and nothing else. Its text is thrown away if it cites something it was not given, and the answer written by rules is shown.
-
-Passages are searched as they are today. A question about what was believed in the past is answered from facts alone.
+Many questions are open ("why did she move?") and are answered by a sentence that nobody made a fact of. With the model writer on, the five steps run as before. Then a search over the whole question adds up to 15 more facts and 10 passages (`ask.passages`) that hold on the day in question. Each passage comes with its date, so that "yesterday" becomes a day. When something is missing the model may search once more in its own words. It answers from these numbered sources and nothing else. Its text is thrown away if it cites something it was not given, and the answer written by rules is shown.
 
 ## Changing how results are ranked
 

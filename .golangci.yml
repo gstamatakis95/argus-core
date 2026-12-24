@@ -168,7 +168,7 @@ linters:
     rules:
       - path: _test\.go
         linters: [gosec]
-      - path: (ports/blob/file\.go|internal/kit/config/config\.go|tools/|benchmarks/[a-z]+\.go)
+      - path: (ports/blob/file\.go|internal/kit/config/config\.go|tools/|benchmarks/[a-z]+\.go|benchmarks/entries/main\.go|cmd/argus/load\.go)
         text: "G304|G703"
         linters: [gosec]
       # the names of variables, not what they hold

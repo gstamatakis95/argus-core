@@ -41,6 +41,8 @@ type Answer struct {
 	Context        AnswerContext  `json:"context"`
 	Stats          Stats          `json:"stats"`
 	CostUSD        float64        `json:"cost_usd"`
+
+	today string // the day the question was asked on, for the model that writes
 }
 
 // Interpretation is how a question was read.
@@ -93,6 +95,8 @@ type Citation struct {
 	*CitedFact
 	Evidence      []Quote `json:"evidence"`
 	EvidenceCount int     `json:"evidence_count"`
+
+	from, to, dated string // when a passage held and was written, for the model that writes
 }
 
 // CitedFact is what a citation says about its fact.

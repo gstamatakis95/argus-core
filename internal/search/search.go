@@ -225,6 +225,8 @@ type Request struct {
 	Center       string
 	Models       *commonv1.Models
 	ForAsk       bool
+	RunID        string  // what the spend of a reranker is booked on
+	BudgetUSD    float64 // the most that run may spend, 0 for the gateway's own cap
 	VectorWeight *float64
 }
 

@@ -1,5 +1,5 @@
 // Inbox (what is waiting for me), Discussions (what the team is talking about) and Team (who does what).
-import { html, useState, api, act, bus, useData, Loading, Status, href, go, plural, when } from "./ui.js"
+import { named, html, useState, api, act, bus, useData, Loading, Status, href, go, plural, when } from "./ui.js"
 const plain = s => s.replace(/@\[([^\]]+)\]/g, "@$1")
 import { useTeam, Avatar, Person, MemberSelect } from "./team.js"
 
@@ -17,7 +17,7 @@ export function InboxView() {
       <div>
         <div class="row" style="margin-bottom:.375rem"><h2 class="grow">Assigned to you <span class="dim num">${d.assigned.length}</span></h2></div>
         ${d.assigned.length ? html`<div class="todo">${d.assigned.map(a => html`<a href=${a.link}><span class="tag class">${a.target_kind}</span><span class="grow"><b style="font-size:var(--t-base);font-weight:600">${a.label}</b>
-            <span class="dim small" style="display:block">from ${a.by}, ${when(a.at)}${a.note ? `: ${a.note}` : ""}</span></span></a>`)}</div>`
+            <span class="dim small" style="display:block">from ${named(a.by)}, ${when(a.at)}${a.note ? `: ${a.note}` : ""}</span></span></a>`)}</div>`
           : html`<p class="help" style="padding:.5rem 0 0">Nothing is assigned to you. Pick something from the <a class="link" href=${href("review")}>review queue</a>.</p>`}
         <h2 style="margin:1.75rem 0 .375rem">Classes you own</h2>
         ${d.owned.length ? html`<div class="panel"><table class="list"><thead><tr><th>Class</th><th class="r">Entities to review</th><th class="r">Facts to review</th><th></th></tr></thead><tbody>
@@ -28,7 +28,7 @@ export function InboxView() {
           : html`<p class="help" style="padding:.5rem 0 0">You do not own a class. A steward can make you the owner of one from the ontology or the team screen.</p>`}
         ${d.proposals.length > 0 && html`<h2 style="margin:1.75rem 0 .375rem">Proposals waiting for a decision</h2>
           <div class="todo">${d.proposals.map(p => html`<a href=${href("proposals", p.id)}><span class="grow"><b style="font-size:var(--t-base);font-weight:600">${p.title}</b>
-            <span class="dim small" style="display:block">by ${p.author}, ${plural(p.changes, "change")}, ${p.approvals} in favour${p.objections ? `, ${p.objections} asking for changes` : ""}</span></span></a>`)}</div>`}
+            <span class="dim small" style="display:block">by ${named(p.author)}, ${plural(p.changes, "change")}, ${p.approvals} in favour${p.objections ? `, ${p.objections} asking for changes` : ""}</span></span></a>`)}</div>`}
         <h2 style="margin:1.75rem 0 .375rem">Open discussions you are in</h2>
         ${d.discussions.length ? html`<div class="todo">${d.discussions.map(x => html`<a href=${x.link} onClick=${() => setTimeout(() => bus.emit("talk", { kind: x.target_kind, id: x.target_id, label: x.label }), 60)}>
             <${Avatar} name=${x.last_by} size=${22}/><span class="grow"><b style="font-size:var(--t-base);font-weight:600">${x.label}</b>
@@ -55,7 +55,7 @@ export function DiscussionsView({ query }) {
         <label class="row" style="gap:.375rem"><input type="checkbox" checked=${who === "me"} onChange=${e => set({ who: e.target.checked ? "me" : "" })}/>Only ones I am in</label></div>
       ${d.items.length ? html`<div class="panel"><table class="list"><thead><tr><th>About</th><th style="width:52%">Started with</th><th>People</th><th>Last word</th></tr></thead><tbody>
         ${d.items.map(x => html`<tr class=${x.resolved ? "gone" : ""}><td><span class="tag class">${x.target_kind}</span> <a class="name" href=${x.link} onClick=${() => setTimeout(() => bus.emit("talk", { kind: x.target_kind, id: x.target_id, label: x.label }), 60)}>${x.label}</a></td>
-          <td><span class="read">${plain(x.body).length > 200 ? plain(x.body).slice(0, 198) + "…" : plain(x.body)}</span><div class="faint small">${x.author}${x.replies ? `, ${plural(x.replies, "reply", "replies")}` : ", no reply yet"}</div></td>
+          <td><span class="read">${plain(x.body).length > 200 ? plain(x.body).slice(0, 198) + "…" : plain(x.body)}</span><div class="faint small">${named(x.author)}${x.replies ? `, ${plural(x.replies, "reply", "replies")}` : ", no reply yet"}</div></td>
           <td><span class="row" style="gap:2px;flex-wrap:nowrap">${x.people.slice(0, 4).map(p => html`<${Avatar} name=${p} size=${20}/>`)}</span></td>
           <td class="dim small" style="white-space:nowrap">${x.last_by}<br/>${when(x.last_at)}</td></tr>`)}</tbody></table></div>`
         : html`<div class="panel empty"><b>${stateQ === "open" ? "No open discussions" : "Nothing here"}</b>Start one from any class, entity or fact with the speech-bubble mark next to it.</div>`}</div>`}<//>

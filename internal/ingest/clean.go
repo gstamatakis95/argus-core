@@ -60,6 +60,7 @@ func cleaned(raw parse.RawDoc) parse.RawDoc {
 	raw.SourceType = cleanText(raw.SourceType)
 	raw.Meta = cleanMeta(raw.Meta)
 	cleanDate(raw.Meta)
+	cleanPeriod(raw.SourceRef, raw.Meta)
 	segs := make([]parse.Segment, len(raw.Segments))
 	for i, s := range raw.Segments {
 		s.Start, s.End = s.Start-countBefore(gone, s.Start), s.End-countBefore(gone, s.End)

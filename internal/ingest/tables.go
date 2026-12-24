@@ -1,10 +1,11 @@
 // The tables of the ingest schema, as the store reads, versions and snapshots them. A document is valid from the day
-// its source was said or written. What is cut from it (segments, chunks, the PII map) from the same day, an upload for
-// as long as it ran.
+// its source was said or written, or for the period the source states. What is cut from it (segments, chunks, the PII
+// map) from the same day, an upload for as long as it ran.
 
 package ingest
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"io/fs"
@@ -30,7 +31,7 @@ var docTable = &store.Table{Name: "documents", Hashed: []string{"body"}, ValidOf
 	Unique:   [][]string{{"source_ref", "revision"}}, Columns: store.Cols(
 		"id", store.Text, "source_type", store.Text, "source_ref", store.Text, "title", store.Text,
 		"revision", store.Integer, "body", store.Text, "meta", store.JSON, "status", store.Text, "created_at",
-		store.Stamp)}
+		store.Stamp, "ended_at", store.Moment, "voided", store.Boolean)}
 
 // segmentTable are the speaker turns, page sections and tables of a document, as offsets into its body.
 var segmentTable = &store.Table{Name: "segments", ValidOf: docValid, Index: []string{"doc_id"}, Columns: store.Cols(
@@ -59,21 +60,29 @@ var eventTable = &store.Table{Name: "doc_events", Key: "seq", Serial: true, Unve
 	"seq", store.Integer, "kind", store.Text, "doc_id", store.Text, "created_at", store.Stamp, "source_ref", store.Text,
 	"previous", store.Text, "purged", store.Boolean, "author", store.Text, "author_kind", store.Text)}
 
-// tables lists every table of the schema.
-var tables = []*store.Table{docTable, segmentTable, chunkTable, piiTable, runTable, eventTable}
+// cancelTable says which source cancels which other source: from when, and whether the other one never held. Its rows
+// belong to the newest revision of the cancelling source and go with it.
+var cancelTable = &store.Table{Name: "doc_cancels", IDPrefix: "can", Unversioned: true,
+	Index: []string{"doc_id", "target_ref"}, Columns: store.Cols(
+		"id", store.Text, "doc_id", store.Text, "source_ref", store.Text, "target_ref", store.Text, "at", store.Text,
+		"void", store.Boolean)}
 
-// docOwnValid dates a document by its meta date, else when it was stored.
+// tables lists every table of the schema.
+var tables = []*store.Table{docTable, segmentTable, chunkTable, piiTable, runTable, eventTable, cancelTable}
+
+// docOwnValid is when a document holds: from the start of its period, else the day it is about, else when it was
+// stored, until its period ends. One that was cancelled before it began keeps its start and has no end, because an
+// interval cannot be empty, and its row says that it never held.
 func docOwnValid(_ context.Context, _ *store.Store, r store.Row, tx string) (string, string) {
-	if d := store.Str(store.Map(r, "meta"), "date"); d != "" {
-		return d, ""
+	d := documentOf(r)
+	from := cmp.Or(d.Start(), d.CreatedAt, tx)
+	if to := d.Period.Until(); to > from {
+		return from, to
 	}
-	if c := store.Str(r, "created_at"); c != "" {
-		return c, ""
-	}
-	return tx, ""
+	return from, ""
 }
 
-// docValid dates a row cut from a document by that document's date.
+// docValid dates a row cut from a document by the start of that document.
 func docValid(ctx context.Context, s *store.Store, r store.Row, tx string) (string, string) {
 	did := store.Str(r, "doc_id")
 	if did == "" {
@@ -83,13 +92,8 @@ func docValid(ctx context.Context, s *store.Store, r store.Row, tx string) (stri
 	if err != nil || d == nil {
 		return tx, ""
 	}
-	if v := store.Str(store.Map(d, "meta"), "date"); v != "" {
-		return v, ""
-	}
-	if c := store.Str(d, "created_at"); c != "" {
-		return c, ""
-	}
-	return tx, ""
+	from, _ := docOwnValid(ctx, s, d, tx)
+	return from, ""
 }
 
 // runValid makes an upload valid for as long as it ran.
