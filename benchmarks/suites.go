@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"github.com/gstamatakis95/argus-core/benchmarks/agents"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-core/benchmarks/public"
 	"github.com/gstamatakis95/argus-core/benchmarks/retrieval"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // M is a JSON object.
@@ -22,7 +24,9 @@ type job struct {
 	opt     *options
 	env     *pipeline.Env
 	backend pipeline.BackendFactory
-	log     func(string)
+	// gen is the model of a --model run, nil without one.
+	gen llmgateway.Generator
+	log func(string)
 }
 
 // harness is the evaluation harness of a job.
@@ -64,6 +68,9 @@ var suites = append([]*suite{
 		run: runTemporal, baseline: func(o *options) string { return "temporal-" + o.reader() + ".json" }},
 	{name: "dates", about: "when a fact held, as the model reads it from talk (--model only)", quick: true, model: true,
 		only: true, run: runDates, baseline: func(o *options) string { return "valid-time-" + o.reader() + ".json" }},
+	{name: "agents", about: "an agent does everyday jobs over MCP: right, with sources, in few calls and tokens",
+		quick: true, model: true, run: runAgents,
+		baseline: func(o *options) string { return "agents-" + o.reader() + ".json" }},
 	{name: "review", about: "how fast the review queue finds wrong facts", run: runReview,
 		baseline: fixed("active-test.json")},
 }, publicSuites()...)
@@ -135,6 +142,15 @@ func runDates(ctx context.Context, j *job) (M, error) {
 	res := M{"backend": be.Name(), "results": results}
 	unusable.Into(res)
 	return res, nil
+}
+
+// runAgents gives the jobs to the script, or to the model of a --model run.
+func runAgents(ctx context.Context, j *job) (M, error) {
+	res, err := agents.Run(ctx, j.gen, j.opt.budget, j.log)
+	if err != nil {
+		return nil, err
+	}
+	return evals.Plain(res)
 }
 
 // runReview runs the review-order experiment.

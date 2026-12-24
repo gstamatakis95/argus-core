@@ -14,10 +14,10 @@
       "pages": [
         {"file": "ask-and-search.md", "live": "ask"},
         {"file": "time.md", "label": "Look back in time", "live": "timeline"},
+        {"file": "agents.md", "live": "ask"},
         {"file": "review.md", "label": "Review and correct", "live": "review"},
         {"file": "workbench.md", "live": "overview"},
         {"file": "automations.md", "live": "automations"},
-        {"file": "agents.md", "live": "team"},
         {"file": "answer-tests.md", "live": "tests"},
         {"file": "reasoner.md", "live": "reasoner"},
         {"file": "people-and-access.md", "label": "People and access"},

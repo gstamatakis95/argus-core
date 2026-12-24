@@ -5,3 +5,6 @@ dist/
 .argus/
 public/guides/
 public/live/
+public/docs/
+public/llms.txt
+public/llms-full.txt
