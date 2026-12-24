@@ -74,6 +74,9 @@ var book = draw.Book{
 	"reranker":           {Wide: reranker, Phone: rerankerPhone},
 	"without-model":      {Wide: withoutModel, Phone: withoutModelPhone},
 	"packages":           {Wide: packageLayers, Phone: packageLayersPhone},
+	"access-model":       {Wide: accessModel, Phone: accessModelPhone},
+	"access-roles":       {Wide: accessLadder, Phone: accessLadderPhone},
+	"access-check":       {Wide: accessCheck, Phone: accessCheckPhone},
 	"rules-states":       {Wide: rulesStates, Phone: rulesStatesPhone},
 }
 

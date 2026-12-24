@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/gstamatakis95/argus-core/gen/go/argus/access/v1/accessv1connect"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/alerts/v1/alertsv1connect"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1/ingestv1connect"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/knowledge/v1/knowledgev1connect"
@@ -48,6 +49,9 @@ func (d *Domains) Mounts() []rpc.Mount {
 		align.NewService(d.Aligner).Mount(),
 		d.Reasoner.Mount(),
 		(&namespaces.Handler{S: d.Namespaces}).Mount,
+		func(opts ...connect.HandlerOption) (string, http.Handler) {
+			return accessv1connect.NewAccessServiceHandler(d.Access, opts...)
+		},
 		(&answertests.Handler{S: d.Tests}).Mount,
 		func(opts ...connect.HandlerOption) (string, http.Handler) {
 			return rulesv1connect.NewRulesServiceHandler(&rules.Handler{R: d.Rules}, opts...)

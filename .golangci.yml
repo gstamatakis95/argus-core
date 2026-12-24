@@ -26,6 +26,8 @@ linters:
             - "!**/internal/kit/jobs/pg/*.go"
             - "!**/internal/search/graphpg/*.go"
             - "!**/internal/kit/store/rls_test.go"
+            - "!**/internal/access/store/pg/*.go"
+            - "!**/internal/access/store/storetest/*.go"
           deny:
             - pkg: github.com/jackc/pgx
               desc: only the Postgres adapters use the driver, everything else uses internal/kit/db

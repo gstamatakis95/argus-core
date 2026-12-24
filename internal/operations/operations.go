@@ -24,7 +24,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-core/contracts"
-	_ "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1" // the calls the catalogue names
+	_ "github.com/gstamatakis95/argus-core/gen/go/argus/access/v1" // the calls the catalogue names
+	_ "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/extraction/v1"
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1"
 	_ "github.com/gstamatakis95/argus-core/gen/go/argus/knowledge/v1"
