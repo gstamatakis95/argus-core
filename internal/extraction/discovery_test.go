@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -91,5 +92,44 @@ func TestAnEditThatClashesWithAPlanGoesToReview(t *testing.T) {
 	items, err := rv.Items(ctx, "planned_conflict")
 	if err != nil || len(items) != 1 {
 		t.Fatalf("items %v: %v", items, err)
+	}
+}
+
+// TestAnAliasNeverNamesAnotherClass binds a cluster to a class while one of its words is the label of another.
+func TestAnAliasNeverNamesAnotherClass(t *testing.T) {
+	reg, ctx := openRegistry(t), context.Background()
+	if _, err := reg.Change(ctx, []registry.Op{{"op": "add_class", "id": "c1", "label": "person"},
+		{"op": "add_class", "id": "c2", "label": "topic"}}, "human", "t", ""); err != nil {
+		t.Fatal(err)
+	}
+	o, err := reg.Ontology(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &Discovery{cl: map[string]*cluster{
+		"a": {label: "person", aliases: []string{"Topics", "friend", "hobby"}, bound: "c1"},
+		"b": {label: "hobby", aliases: []string{"topic", "pastime"}}}}
+	if got := d.freeAliases(o, "a"); !slices.Equal(got, []string{"person", "friend"}) {
+		t.Errorf("person may also be called %v", got)
+	}
+	if got := d.freeAliases(o, "b"); !slices.Equal(got, []string{"pastime"}) {
+		t.Errorf("hobby may also be called %v", got)
+	}
+}
+
+// TestALabelWinsOverAnAlias looks a word up that is an alias of the first class and the label of the second.
+func TestALabelWinsOverAnAlias(t *testing.T) {
+	reg, ctx := openRegistry(t), context.Background()
+	if _, err := reg.Change(ctx, []registry.Op{{"op": "add_class", "id": "c1", "label": "person",
+		"aliases": []any{"topic", "friend"}}, {"op": "add_class", "id": "c2", "label": "topic"}},
+		"human", "t", ""); err != nil {
+		t.Fatal(err)
+	}
+	o, err := reg.Ontology(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names := classNames(o); names["topic"] != "c2" || names["friend"] != "c1" {
+		t.Errorf("names %v", names)
 	}
 }

@@ -70,15 +70,31 @@ func (d *Discovery) classes(ctx context.Context, o *registry.Ontology) {
 	d.groupWords(ctx, o).finish(ctx)
 }
 
+// classNames maps every label and alias of the active classes to the id of its class. The label of a class wins over
+// the same word as an alias of another, whatever their order.
+func classNames(o *registry.Ontology) map[string]string {
+	names := map[string]string{}
+	add := func(word, id string) {
+		if k := textutil.NormLabel(word); names[k] == "" {
+			names[k] = id
+		}
+	}
+	active := o.ActiveClasses()
+	for _, c := range active {
+		add(c.Label, c.ID)
+	}
+	for _, c := range active {
+		for _, a := range c.Aliases {
+			add(a, c.ID)
+		}
+	}
+	return names
+}
+
 // groupWords groups the candidate type words by what the sources state, the instances they share, their wording and the
 // backend's consolidation.
 func (d *Discovery) groupWords(ctx context.Context, o *registry.Ontology) *wordGroups {
-	existing := map[string]string{}
-	for _, c := range o.ActiveClasses() {
-		for _, lab := range append([]string{c.Label}, c.Aliases...) {
-			existing[textutil.NormLabel(lab)] = c.ID
-		}
-	}
+	existing := classNames(o)
 	cand := d.candidates(existing)
 	g := newGroups[string]()
 	for _, k := range cand.sorted() {

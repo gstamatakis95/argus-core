@@ -81,10 +81,40 @@ func (d *Discovery) Ops(ctx context.Context, o *registry.Ontology) []proposed {
 	return b.ops
 }
 
+// freeAliases lists the words of a cluster that may become aliases: all but those that name another class, in the
+// ontology or in this proposal. With such an alias a word would mean two classes, and facts would land on the wrong
+// one. The label of a cluster that is bound to a class counts as one of its words.
+func (d *Discovery) freeAliases(o *registry.Ontology, k string) []string {
+	c := d.cl[k]
+	taken := strset{}
+	for word, id := range classNames(o) {
+		if id != c.bound {
+			taken[word] = true
+		}
+	}
+	for other, x := range d.cl {
+		if other != k && x.bound == "" {
+			taken[textutil.NormLabel(x.label)] = true
+		}
+	}
+	words := c.aliases
+	if c.bound != "" {
+		words = append([]string{c.label}, c.aliases...)
+	}
+	var out []string
+	for _, w := range words {
+		if !taken[textutil.NormLabel(w)] {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
 // classOps proposes one class, or aliases and a parent for the class it is bound to.
 func (d *Discovery) classOps(b *opsBuilder, o *registry.Ontology, k string, ids map[string]string) {
 	c, par := d.cl[k], d.parent[k]
 	n := len(c.inst)
+	names := d.freeAliases(o, k)
 	if c.bound == "" {
 		var parent any
 		if par != "" {
@@ -92,7 +122,7 @@ func (d *Discovery) classOps(b *opsBuilder, o *registry.Ontology, k string, ids 
 		}
 		defined := c.definition != "" && !strings.Contains(c.definition, "mentioned in the sources")
 		b.emit(registry.Op{"op": "add_class", "id": ids[k], "label": c.label, "definition": c.definition,
-			"aliases": strsAny(c.aliases), "parent": parent, "examples": strsAny(d.examplesOf(c.inst))},
+			"aliases": strsAny(names), "parent": parent, "examples": strsAny(d.examplesOf(c.inst))},
 			opConf(n, defined, 0.45), n, c.ev)
 		return
 	}
@@ -101,7 +131,7 @@ func (d *Discovery) classOps(b *opsBuilder, o *registry.Ontology, k string, ids 
 	for _, x := range append([]string{cur.Label}, cur.Aliases...) {
 		known[textutil.NormLabel(x)] = true
 	}
-	for _, al := range append([]string{c.label}, c.aliases...) {
+	for _, al := range names {
 		if !known[textutil.NormLabel(al)] {
 			b.emit(registry.Op{"op": "add_alias", "target": cur.ID, "alias": al}, opConf(n, false, 0.4), n, c.ev)
 		}
