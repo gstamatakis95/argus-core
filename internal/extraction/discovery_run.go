@@ -136,6 +136,8 @@ func (d *Discovery) Gather(ctx context.Context, be Backend, docIDs []string, o *
 		}
 		lexicon = next
 	}
+	names := classNames(o)
+	tidyRefs(dxs, func(word string) bool { return names[textutil.NormLabel(word)] != "" })
 	return dxs, nil
 }
 

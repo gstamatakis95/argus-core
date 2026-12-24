@@ -63,6 +63,9 @@ type graphQuery struct {
 	flagged bool
 	hidden  map[string]bool
 	limit   int
+	// fold draws the numbered things of a class that has many as one node, but for the classes in unfold.
+	fold   bool
+	unfold map[string]bool
 }
 
 // graphQueryOf reads the graph parameters.
@@ -75,7 +78,8 @@ func (w *wb) graphQueryOf(c *call) (*graphQuery, error) {
 	if err != nil {
 		return nil, err
 	}
-	q := &graphQuery{depth: 1, limit: max(2, min(maxGraphNodes, limit)),
+	q := &graphQuery{fold: c.qbool("fold", false), unfold: basic.SetOf(csvList(c.q("unfold", ""))),
+		depth: 1, limit: max(2, min(maxGraphNodes, limit)),
 		props: basic.SetOf(csvList(c.q("property_id", ""))),
 		want:  map[string]bool{}, hidden: basic.SetOf(csvList(c.q("hide", ""))), flagged: c.qbool("flagged", false)}
 	if depth >= 2 {
@@ -120,6 +124,11 @@ type graphBuild struct {
 	byProp counter
 	adj    map[string]map[string]bool
 	nodes  []string
+	// folded maps the entities that are drawn as one to their class, groups are the nodes that stand for them, and
+	// members the entities behind each.
+	folded  map[string]string
+	groups  map[string]store.Row
+	members map[string]map[string]bool
 }
 
 // okNode tells whether an entity passes the node filters.
@@ -158,6 +167,9 @@ func (b *graphBuild) add(a store.Row) {
 	}
 	b.byProp.add(pid)
 	if len(b.q.props) > 0 && !b.q.props[pid] {
+		return
+	}
+	if sid, oid = b.home(sid), b.home(oid); sid == oid || b.q.hidden[sid] || b.q.hidden[oid] {
 		return
 	}
 	k := sid + "|" + pid + "|" + oid
@@ -208,7 +220,7 @@ func (b *graphBuild) rank(ids []string) []string {
 		if di != dj {
 			return di > dj
 		}
-		a, b := store.Str(b.w.c.Entities[out[i]], "name"), store.Str(b.w.c.Entities[out[j]], "name")
+		a, b := store.Str(b.entity(out[i]), "name"), store.Str(b.entity(out[j]), "name")
 		return strings.ToLower(a) < strings.ToLower(b)
 	})
 	return out
@@ -266,10 +278,12 @@ func (g *API) instanceGraph(c *call) (any, error) {
 		return nil, err
 	}
 	b := &graphBuild{w: w, q: q, keep: basic.SetOf(q.focus), edges: map[string]*graphEdge{}}
+	rows = linkedFacts(rows)
+	if q.fold {
+		b.fold(rows)
+	}
 	for _, a := range rows {
-		if store.Str(a, "object_id") != "" {
-			b.add(a)
-		}
+		b.add(a)
 	}
 	b.link()
 	return b.answer(), nil
@@ -308,7 +322,7 @@ func (b *graphBuild) nodeViews(chosen []string, shown map[string]bool) ([]map[st
 	byClass := map[string]int{}
 	nodes := []map[string]any{}
 	for _, n := range chosen {
-		e := b.w.c.Entities[n]
+		e := b.entity(n)
 		cid := store.Str(e, "class_id")
 		byClass[cid]++
 		more := 0
@@ -319,7 +333,7 @@ func (b *graphBuild) nodeViews(chosen []string, shown map[string]bool) ([]map[st
 		}
 		nodes = append(nodes, map[string]any{"id": n, "name": e["name"], "class_id": e["class_id"],
 			"class": b.w.className(cid), "review": b.w.tagOf(e), "degree": len(b.adj[n]), "more": more,
-			"focus": focus[n]})
+			"focus": focus[n], "folded": len(b.members[n])})
 	}
 	return nodes, byClass
 }
@@ -328,7 +342,9 @@ func (b *graphBuild) nodeViews(chosen []string, shown map[string]bool) ([]map[st
 func (b *graphBuild) classFacet(shown map[string]int) []map[string]any {
 	var all counter
 	for _, n := range b.nodes {
-		all.add(store.Str(b.w.c.Entities[n], "class_id"))
+		for range max(1, len(b.members[n])) {
+			all.add(store.Str(b.entity(n), "class_id"))
+		}
 	}
 	out := []map[string]any{}
 	for _, k := range all.common() {

@@ -27,6 +27,9 @@ import (
 type entityQuery struct {
 	q, classID, review, sort string
 	offset, limit            int
+	// fold leaves out the numbered things of a class that has many, unless a name or a class is asked for. Then it says
+	// what they are about.
+	fold bool
 }
 
 // entitiesRoute answers GET /ui/entities.
@@ -44,14 +47,15 @@ func (g *API) entitiesRoute(c *call) (any, error) {
 		return nil, err
 	}
 	return w.entities(entityQuery{q: c.q("q", ""), classID: c.q("class_id", ""), review: c.q("review", ""),
-		sort: c.q("sort", "name"), offset: offset, limit: min(limit, 500)})
+		sort: c.q("sort", "name"), offset: offset, limit: min(limit, 500), fold: c.qbool("fold", false)})
 }
 
-// entityCounts are the live facts and the documents of every entity.
-func (w *wb) entityCounts() (map[string]int, map[string]map[string]bool, error) {
-	facts, err := w.rows(knowledge.Assertions, expr.In("status", "committed", "pending"))
+// entityCounts are the live facts, and how many of them and which documents name every entity.
+func (w *wb) entityCounts() ([]store.Row, map[string]int, map[string]map[string]bool, error) {
+	facts, err := w.rows(knowledge.Assertions, expr.In("status", "committed", "pending"), expr.Asc("created_at"),
+		expr.Asc("id"))
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	nfacts := map[string]int{}
 	for _, a := range facts {
@@ -62,7 +66,7 @@ func (w *wb) entityCounts() (map[string]int, map[string]map[string]bool, error) 
 	}
 	ms, err := w.rows(knowledge.Mentions, nil)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	ndocs := map[string]map[string]bool{}
 	for _, m := range ms {
@@ -72,7 +76,7 @@ func (w *wb) entityCounts() (map[string]int, map[string]map[string]bool, error) 
 		}
 		ndocs[e][store.Str(m, "doc_id")] = true
 	}
-	return nfacts, ndocs, nil
+	return facts, nfacts, ndocs, nil
 }
 
 // nameMatches says whether a folded query is in an entity's name or aliases.
@@ -88,11 +92,14 @@ func nameMatches(e store.Row, ql string) bool {
 	return false
 }
 
-// entityListPage is one page of the entity list with the facets of the whole list.
+// entityListPage is one page of the entity list with the facets of the whole list. Folded are the classes whose
+// numbered things were left out, and Common is what the things of such a class share.
 type entityListPage struct {
 	Total  int            `json:"total"`
 	Items  []listedEntity `json:"items"`
 	Facets entityFacets   `json:"facets"`
+	Folded []foldedClass  `json:"folded,omitempty"`
+	Common []link         `json:"common,omitempty"`
 }
 
 // entityFacets counts the entities of a list by review tag and by class.
@@ -101,7 +108,8 @@ type entityFacets struct {
 	Class  []facet        `json:"class"`
 }
 
-// listedEntity is an entity in a list, with how many live facts and documents name it.
+// listedEntity is an entity in a list, with how many live facts and documents name it. About says what one with a
+// number for a name is about.
 type listedEntity struct {
 	factview.Entity
 	Aliases   []string   `json:"aliases"`
@@ -112,14 +120,20 @@ type listedEntity struct {
 	Facts     int        `json:"facts"`
 	Documents int        `json:"documents"`
 	CreatedAt loose.Text `json:"created_at"`
+	About     string     `json:"about,omitempty"`
 }
 
 // entities is the entity list with its review and class facets.
 func (w *wb) entities(q entityQuery) (*entityListPage, error) {
-	nfacts, ndocs, err := w.entityCounts()
+	facts, nfacts, ndocs, err := w.entityCounts()
 	if err != nil {
 		return nil, err
 	}
+	folded, left := map[string]string{}, map[string]int{}
+	if q.fold {
+		folded = w.folds(nil)
+	}
+	leaveOut := q.q == "" && q.classID == ""
 	tags, classes, text := search.TagSet(q.review), w.c.Schema.Family(q.classID), foldQuery(q.q)
 	found, byReview, byClass := []listedEntity{}, &counter{}, &counter{}
 	for _, e := range w.ents {
@@ -134,8 +148,11 @@ func (w *wb) entities(q entityQuery) (*entityListPage, error) {
 		if inReview {
 			byClass.add(cid)
 		}
-		if inClass && inReview {
-			id := store.Str(e, "id")
+		if id := store.Str(e, "id"); inClass && inReview {
+			if leaveOut && folded[id] != "" {
+				left[folded[id]]++
+				continue
+			}
 			found = append(found, listedEntity{Entity: *w.c.Entity(e), Aliases: aliases(e),
 				Status: store.Str(e, "status"), Review: tag, Locked: store.Bool(e, "locked"),
 				Origin: loose.Text(store.Str(e, "origin")), Facts: nfacts[id], Documents: len(ndocs[id]),
@@ -143,8 +160,15 @@ func (w *wb) entities(q entityQuery) (*entityListPage, error) {
 		}
 	}
 	sortEntities(found, q.sort)
-	return &entityListPage{Total: len(found), Items: page(found, q.offset, q.limit),
-		Facets: entityFacets{Review: byReview.dict(), Class: byClass.facets(w.label)}}, nil
+	out := &entityListPage{Total: len(found), Items: page(found, q.offset, q.limit), Folded: w.foldedClasses(left),
+		Facets: entityFacets{Review: byReview.dict(), Class: byClass.facets(w.label)}}
+	if q.fold {
+		w.tellAbout(out.Items, facts)
+	}
+	if !leaveOut {
+		out.Common = w.common(facts, found, folded)
+	}
+	return out, nil
 }
 
 // aliases are the other names of an entity, never nil.
@@ -316,7 +340,8 @@ func (w *wb) duplicates(e store.Row) ([]map[string]any, error) {
 	out := []map[string]any{}
 	for _, other := range w.ents {
 		oid, ocid := store.Str(other, "id"), store.Str(other, "class_id")
-		if oid == id || store.Str(other, "status") != "active" {
+		if oid == id || store.Str(other, "status") != "active" ||
+			!knowledge.SameNumbers(store.Str(e, "name"), store.Str(other, "name")) {
 			continue
 		}
 		if apart[[2]string{extraction.NameKey(store.Str(e, "name")), oid}] ||

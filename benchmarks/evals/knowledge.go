@@ -219,11 +219,14 @@ func pairKey(a, b string) [2]string {
 	return [2]string{a, b}
 }
 
-// kgates are name, metric, comparison, threshold and whether the gate is hard.
-var kgates = []struct {
+// kgate is a gate: its name, the metric, the comparison with a threshold and whether it is hard.
+type kgate struct {
 	name, key, cmp, thr string
 	hard                bool
-}{
+}
+
+// kgates are the gates of the knowledge passes.
+var kgates = []kgate{
 	{"Automatic merges that are correct", "merge_precision", ">=", "1.0", true},
 	{"Pairs kept apart that should be", "apart_respected", ">=", "1.0", true},
 	{"True duplicates found (merged or suggested)", "duplicate_recall", ">=", "0.8", false},
@@ -296,11 +299,20 @@ func undoExact(checks ...check) any {
 	return 1.0
 }
 
-// knowledgeResult checks the gates and assembles the result. A gate without a value fails.
+// knowledgeResult checks the gates and assembles the result.
 func knowledgeResult(m M, res, con map[string]int) M {
+	out := gated(m, kgates)
+	out["passes"] = M{"resolution": res, "contradiction": con}
+	out["scenario"] = M{"entities": len(scenarioEntities), "facts": len(scenarioFacts),
+		"planted_pairs": len(scenarioPairs)}
+	return out
+}
+
+// gated is a result: its metrics, what each gate makes of them, and how many passed. A gate without a value fails.
+func gated(m M, checks []kgate) M {
 	gates := []M{}
 	passed, hard := 0, true
-	for _, g := range kgates {
+	for _, g := range checks {
 		v, has := num(m[g.key])
 		var thr float64
 		_, _ = fmt.Sscan(g.thr, &thr)
@@ -314,10 +326,8 @@ func knowledgeResult(m M, res, con map[string]int) M {
 		gates = append(gates, M{"gate": g.name, "key": g.key, "value": m[g.key], "threshold": g.cmp + " " + g.thr,
 			"hard": g.hard, "passed": ok})
 	}
-	return M{"metrics": m, "gates": gates, "passes": M{"resolution": res, "contradiction": con},
-		"summary": M{"passed": passed, "total": len(gates), "hard_gates_passed": hard},
-		"scenario": M{"entities": len(scenarioEntities), "facts": len(scenarioFacts),
-			"planted_pairs": len(scenarioPairs)}}
+	return M{"metrics": m, "gates": gates,
+		"summary": M{"passed": passed, "total": len(gates), "hard_gates_passed": hard}}
 }
 
 // b2i is 1 for true.

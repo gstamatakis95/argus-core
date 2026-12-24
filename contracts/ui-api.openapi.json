@@ -8313,6 +8313,16 @@
       }
      },
      {
+      "in": "query",
+      "name": "fold",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Fold",
+       "type": "boolean"
+      }
+     },
+     {
       "in": "header",
       "name": "authorization",
       "required": false,
@@ -9492,6 +9502,26 @@
        "default": 150,
        "title": "Limit",
        "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "fold",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Fold",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "unfold",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Unfold",
+       "type": "string"
       }
      },
      {
