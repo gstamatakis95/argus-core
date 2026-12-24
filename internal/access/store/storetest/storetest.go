@@ -122,7 +122,7 @@ func run(t *testing.T, open func(t *testing.T) store.Store) {
 	for name, fn := range map[string]func(*testing.T, store.Store){"undo": undo, "rules": rules, "teams": teams,
 		"wall": wall, "grants": grants, "invites": invites, "audit": audit, "outbox": outbox, "logins": logins,
 		"passwords": passwords,
-		"tokens": tokens, "handles": handles, "end": end} {
+		"tokens":    tokens, "handles": handles, "end": end} {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
 }

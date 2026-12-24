@@ -124,7 +124,7 @@ func TestAdminOpensANewInstallation(t *testing.T) {
 	other.want(401, accessCalls+"Me", "{}")
 }
 
-// TestAPasswordGoesWithACall checks agents and scripts can send the username and password themselves, for the tools too.
+// TestAPasswordGoesWithACall checks agents and scripts can send the username and password, also to the tools.
 func TestAPasswordGoesWithACall(t *testing.T) {
 	b := house(t, server.Options{})
 	list := `{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}`
