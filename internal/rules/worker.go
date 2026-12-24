@@ -86,7 +86,8 @@ func (h *host) Call(ctx context.Context, q flow.Request) (any, error) {
 }
 
 // Handle is the handler of the jobs of runs. While the settings of the scope cannot be read a run does not go on, since
-// its steps would do without the models the namespace wants. The job is tried again.
+// its steps would do without the models the namespace wants. The job is tried again. So is a job that release queued
+// when it comes before release moved the held run. Dropped, it could not be made again, since its key is used.
 func (r *Rules) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
 	var t ticket
 	if err := json.Unmarshal(j.Payload, &t); err != nil {
@@ -105,7 +106,9 @@ func (r *Rules) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, error)
 		return nil, err
 	}
 	switch {
-	case t.Turn < run.turn || slices.Contains([]string{RunHeld, RunStopped, RunFinished, RunStale}, run.State):
+	case t.Turn < run.turn || slices.Contains([]string{RunStopped, RunFinished, RunStale}, run.State):
+		return nil, nil
+	case run.State == RunHeld && t.Turn < run.turn+released:
 		return nil, nil
 	case t.Turn > run.turn:
 		return nil, errors.New("the run has not come to this turn yet")

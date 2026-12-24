@@ -357,6 +357,9 @@ func (r *Rules) moved(ctx context.Context, run Run, vals store.Row) (bool, error
 	return n > 0, err
 }
 
+// released is how many turns release moves a run on.
+const released = 2
+
 // release lets the held runs of a rule go on, or ends them. It skips a turn, since the job of the next one may be made
 // already when the rule was paused in the middle of a turn.
 func (r *Rules) release(ctx context.Context, rule string, drop bool) error {
@@ -378,7 +381,7 @@ func (r *Rules) release(ctx context.Context, rule string, drop bool) error {
 		if run.Due.After(at) {
 			at = run.Due
 		}
-		if _, err := r.to(ctx, run, run.turn+2, at, store.Row{"tries": 0}); err != nil {
+		if _, err := r.to(ctx, run, run.turn+released, at, store.Row{"tries": 0}); err != nil {
 			return err
 		}
 	}

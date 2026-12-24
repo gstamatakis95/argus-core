@@ -53,6 +53,8 @@ type bench struct {
 	calls int
 	// during is called while a call is on its way, once.
 	during func()
+	// queued is called right after a job was queued, once.
+	queued func()
 }
 
 // tell is an action that must not be carried out twice.
@@ -83,13 +85,20 @@ func (b *bench) tell() action.Source {
 type queue struct {
 	jobs.Store
 	at *[]time.Time
+	// queued is called right after a job was queued, once.
+	queued *func()
 }
 
 // Enqueue notes the time and makes the job due.
 func (q queue) Enqueue(ctx context.Context, s scope.Scope, j jobs.Job) (int64, error) {
 	*q.at = append(*q.at, j.RunAfter)
 	j.RunAfter = time.Time{}
-	return q.Store.Enqueue(ctx, s, j)
+	id, err := q.Store.Enqueue(ctx, s, j)
+	if f := *q.queued; f != nil && err == nil {
+		*q.queued = nil
+		f()
+	}
+	return id, err
 }
 
 // newBench opens the service.
@@ -99,7 +108,7 @@ func newBench(t *testing.T) (*bench, *[]time.Time) {
 	b := &bench{t: t, ctx: context.Background(), g: rulestest.New(), q: jobstest.Store(t), now: time.Now().UTC()}
 	r, err := rules.Open(b.ctx, dbtest.Schema(t, store.Migrations(), rules.Migrations()), scope.Default, rules.Options{
 		Graphs:  func(context.Context, scope.Scope) (rules.Graph, error) { return b.g, nil },
-		Jobs:    queue{Store: b.q, at: at},
+		Jobs:    queue{Store: b.q, at: at, queued: &b.queued},
 		Actions: func(action.Connections) action.Source { return b.tell() }, Secrets: &secrets.Memory{},
 		Now: func() time.Time { return b.now }})
 	if err != nil {
@@ -148,7 +157,8 @@ func (b *bench) publish(src string) rules.Rule {
 // work runs the jobs that are there.
 func (b *bench) work() {
 	b.t.Helper()
-	w := &jobs.Worker{Store: b.q, Kinds: []string{rules.JobKind}, Concurrency: 1, Handler: b.r.Handle}
+	w := &jobs.Worker{Store: b.q, Kinds: []string{rules.JobKind}, Concurrency: 1, Handler: b.r.Handle,
+		Backoff: func(int) time.Duration { return 0 }}
 	if _, err := w.RunOnce(b.ctx); err != nil {
 		b.t.Fatal(err)
 	}
@@ -485,6 +495,27 @@ func TestPauseDuringTurn(t *testing.T) {
 	b.work()
 	if b.run(rules.RunFinished); b.calls != 2 {
 		t.Errorf("%d calls after the wait", b.calls)
+	}
+}
+
+// TestFastWorker publishes a paused rule again while a worker takes each job the moment it is queued, before the run
+// has moved to the turn of that job. The run still goes on.
+func TestFastWorker(t *testing.T) {
+	b, _ := newBench(t)
+	b.publish(quick)
+	b.own("Bob")
+	if _, err := b.r.Pause(b.ctx, "Mia", "owner", ""); err != nil {
+		t.Fatal(err)
+	}
+	b.work()
+	b.run(rules.RunHeld)
+	b.queued = b.work
+	if _, _, err := b.r.Publish(b.ctx, "Mia", "owner", rules.Publishing{}); err != nil {
+		t.Fatal(err)
+	}
+	b.work()
+	if b.run(rules.RunFinished); b.calls != 1 {
+		t.Errorf("%d calls", b.calls)
 	}
 }
 
