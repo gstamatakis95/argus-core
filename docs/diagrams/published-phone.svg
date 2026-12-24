@@ -36,8 +36,8 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="small" x="14" y="226">facts from sentences</text>
 <rect class="bar agent" x="14" y="236" width="111.8" height="18" rx="3"/>
 <text class="small" x="131.8" y="250">0.42</text>
-<rect class="bar plain" x="14" y="258" width="80.4" height="18" rx="3"/>
-<text class="small" x="100.4" y="272">0.30</text>
+<rect class="bar plain" x="14" y="258" width="168.3" height="18" rx="3"/>
+<text class="small" x="188.3" y="272">0.63</text>
 <text class="strong" x="14" y="310">Re-DocRED</text>
 <text class="small" x="14" y="330">links in documents</text>
 <rect class="bar agent" x="14" y="340" width="71.6" height="18" rx="3"/>
