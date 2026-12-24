@@ -1,5 +1,5 @@
 /* Ask the graph. Loaded by js/ask.js. The question is set in the reading face (a person's words), the answer in
-   the interface face (the system's words); a citation number is the same small square in the sentence and on
+   the interface face (the system's words). A citation number is the same small square in the sentence and on
    the fact beside it, so the eye can follow it across. */
 .ask { max-width: 1240px; display: flex; flex-direction: column; min-height: calc(100vh - 150px); }
 .ask .ak-thread { display: grid; gap: 30px; flex: 1; align-content: start; }

@@ -36,7 +36,7 @@ message WatchDef {
   string member_id = 2;
   string target_kind = 3;  // entity, class, property, fact
   string target_id = 4;
-  repeated string kinds = 5;  // contradiction, expiry, change; empty is every kind
+  repeated string kinds = 5;  // contradiction, expiry, change, empty is every kind
   string scope = 6;  // all, key, custom
   repeated string properties = 7;  // custom scope: property ids
   google.protobuf.Timestamp created_at = 8;

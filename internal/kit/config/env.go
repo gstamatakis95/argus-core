@@ -17,6 +17,15 @@ func Get(name, def string) string {
 	return def
 }
 
+// Entries splits a setting that holds several key=value entries. Spaces separate them, or semicolons where the value
+// has any, as earlier versions wrote it.
+func Entries(s string) []string {
+	if strings.Contains(s, ";") {
+		return strings.Split(s, ";")
+	}
+	return strings.Fields(s)
+}
+
 // Int returns a whole-number setting, def when unset or unreadable.
 func Int(name string, def int) int {
 	n, err := strconv.Atoi(Get(name, ""))

@@ -46,8 +46,8 @@ message CallContext {
   argus.common.v1.Scope scope = 1;
   string step = 2;         // extract, verify, cluster, merge, hierarchy, curate, judge, ask, summarise, ...
   string run_id = 3;
-  double budget_usd = 4;   // hard cap for this call's run; 0 means the configured default
-  string provider = 5;     // force a provider by name; empty means route
+  double budget_usd = 4;   // hard cap for this call's run, 0 means the configured default
+  string provider = 5;     // force a provider by name, empty means route
   string payer = 6;        // byok or platform (set by the platform)
 }
 

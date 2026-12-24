@@ -41,8 +41,11 @@ import live from "../../.argus/live.json"
   let last = 0
 
   // What the workbench calls instead of the network.
-  const request = (r: { method: string; url: string; headers: string[][]; body: ArrayBuffer }) =>
-    new Promise<any>(done => { waiting.set(++last, done); worker.postMessage({ id: last, ...r }) })
+  const request = (r: { method: string, url: string, headers: string[][], body: ArrayBuffer }) =>
+    new Promise<any>(done => {
+      waiting.set(++last, done)
+      worker.postMessage({ id: last, ...r })
+    })
   Object.assign(window, { argusRequest: request })
 
   const json = async (method: string, url: string, body?: unknown) => {
@@ -79,8 +82,10 @@ import live from "../../.argus/live.json"
   }
 
   worker.onmessage = ({ data }) => {
-    if (data.id) { waiting.get(data.id)!(data); waiting.delete(data.id) }
-    else if (data.got) bar.value = data.got / Number(boot.dataset.bytes) * 100
+    if (data.id) {
+      waiting.get(data.id)!(data)
+      waiting.delete(data.id)
+    } else if (data.got) bar.value = data.got / Number(boot.dataset.bytes) * 100
     else if (data.ready) open().catch(e => failed(e.message))
     else if (data.failed) failed(data.failed)
   }

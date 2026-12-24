@@ -307,7 +307,7 @@ type ImportOutcome int32
 const (
 	ImportOutcome_IMPORT_OUTCOME_UNSPECIFIED ImportOutcome = 0
 	ImportOutcome_IMPORT_OUTCOME_ADDED       ImportOutcome = 1 // new in the registry
-	ImportOutcome_IMPORT_OUTCOME_MATCHED     ImportOutcome = 2 // the registry already has it; it is not changed
+	ImportOutcome_IMPORT_OUTCOME_MATCHED     ImportOutcome = 2 // the registry already has it, it is not changed
 	ImportOutcome_IMPORT_OUTCOME_TERM_ONLY   ImportOutcome = 3 // known to the reasoner only: an individual, or a relation without domain or range
 )
 
@@ -1343,7 +1343,7 @@ func (x *PartOf) GetRelation() string {
 
 type SubPropertyOf struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Chain         []string               `protobuf:"bytes,1,rep,name=chain,proto3" json:"chain,omitempty"` // one property: a kind of sup; more: following them in order gives sup
+	Chain         []string               `protobuf:"bytes,1,rep,name=chain,proto3" json:"chain,omitempty"` // one property: a kind of sup, more: following them in order gives sup
 	Sup           string                 `protobuf:"bytes,2,opt,name=sup,proto3" json:"sup,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3397,7 +3397,7 @@ type ValidationResult struct {
 	Focus          string                 `protobuf:"bytes,1,opt,name=focus,proto3" json:"focus,omitempty"` // the entity at fault
 	FocusLabel     string                 `protobuf:"bytes,2,opt,name=focus_label,json=focusLabel,proto3" json:"focus_label,omitempty"`
 	Path           string                 `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`                                            // the property or path, in ids
-	Value          string                 `protobuf:"bytes,4,opt,name=value,proto3" json:"value,omitempty"`                                          // the value at fault; empty when the fault is a count
+	Value          string                 `protobuf:"bytes,4,opt,name=value,proto3" json:"value,omitempty"`                                          // the value at fault, empty when the fault is a count
 	Component      string                 `protobuf:"bytes,5,opt,name=component,proto3" json:"component,omitempty"`                                  // the SHACL constraint: MinCount, Class, Datatype ...
 	Severity       string                 `protobuf:"bytes,6,opt,name=severity,proto3" json:"severity,omitempty"`                                    // violation, warning, info, or an IRI of the shape's own
 	Shape          string                 `protobuf:"bytes,7,opt,name=shape,proto3" json:"shape,omitempty"`                                          // empty when the shape has no name
@@ -3819,7 +3819,7 @@ type ImportResponse struct {
 	Statements     []*Statement           `protobuf:"bytes,3,rep,name=statements,proto3" json:"statements,omitempty"` // new ones only
 	Skipped        []*SkippedAxiom        `protobuf:"bytes,4,rep,name=skipped,proto3" json:"skipped,omitempty"`
 	Contradictions []*Contradiction       `protobuf:"bytes,5,rep,name=contradictions,proto3" json:"contradictions,omitempty"`         // the ones the document brings in
-	TermCount      int32                  `protobuf:"varint,6,opt,name=term_count,json=termCount,proto3" json:"term_count,omitempty"` // the lists are cut at 500; these are the full counts
+	TermCount      int32                  `protobuf:"varint,6,opt,name=term_count,json=termCount,proto3" json:"term_count,omitempty"` // the lists are cut at 500, these are the full counts
 	StatementCount int32                  `protobuf:"varint,7,opt,name=statement_count,json=statementCount,proto3" json:"statement_count,omitempty"`
 	SkippedCount   int32                  `protobuf:"varint,8,opt,name=skipped_count,json=skippedCount,proto3" json:"skipped_count,omitempty"`
 	AddedCount     int32                  `protobuf:"varint,9,opt,name=added_count,json=addedCount,proto3" json:"added_count,omitempty"`      // new classes and relations of the registry
