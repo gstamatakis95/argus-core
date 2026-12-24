@@ -17,6 +17,7 @@
         {"file": "review.md", "label": "Review and correct", "live": "review"},
         {"file": "workbench.md", "live": "overview"},
         {"file": "automations.md", "live": "automations"},
+        {"file": "agents.md", "live": "team"},
         {"file": "answer-tests.md", "live": "tests"},
         {"file": "reasoner.md", "live": "reasoner"},
         {"file": "cloning.md", "live": "overview"},

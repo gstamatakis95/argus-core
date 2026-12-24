@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -147,6 +148,20 @@ func Span(ctx context.Context, name, resource string, tags map[string]string) (c
 		cut[k] = v[:min(200, len(v))]
 	}
 	return Current().Span(ctx, name, resource, cut)
+}
+
+// Tracer is a sink that can hand a trace on to another request.
+type Tracer interface {
+	// Inject writes the span of a context into the headers of a request, which goes on with its trace.
+	Inject(ctx context.Context, h http.Header)
+}
+
+// Inject makes a request part of the trace of a context, when the sink traces.
+func Inject(ctx context.Context, h http.Header) {
+	if t, ok := Current().(Tracer); ok {
+		defer func() { _ = recover() }()
+		t.Inject(ctx, h)
+	}
 }
 
 // Call records one model call that just ended: the metrics and, for sinks that keep them, the call record. The

@@ -1,0 +1,325 @@
+// Package operations opens everything argus can do to agents. The tools made for agents (tools.json of the domains)
+// answer the common questions. For all the rest there are three: find_operations looks an operation up,
+// read_operation runs one that only reads, and change_operation one that changes something. A few hundred tools would
+// fill an agent's context, and a client can let the agent read freely while it asks a person about each change.
+//
+// An operation runs as the request a person's click makes, sent to the same handler with the credentials the agent
+// came with. So every right, role and limit holds as it does there, and there is no second set of rules to keep.
+//
+// catalogue.json names the operations. A test in internal/rest fails when a route or a call is in it nowhere.
+package operations
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/gstamatakis95/argus-core/contracts"
+	_ "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1" // the calls the catalogue names
+	_ "github.com/gstamatakis95/argus-core/gen/go/argus/extraction/v1"
+	_ "github.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1"
+	_ "github.com/gstamatakis95/argus-core/gen/go/argus/knowledge/v1"
+	_ "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	_ "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
+	_ "github.com/gstamatakis95/argus-core/gen/go/argus/registry/v1"
+	_ "github.com/gstamatakis95/argus-core/gen/go/argus/search/v1"
+	_ "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/internal/kit/tool"
+	"github.com/gstamatakis95/argus-core/ports/operations"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
+)
+
+//go:embed catalogue.json
+var catalogueJSON []byte
+
+//go:embed tools.json
+var toolsJSON []byte
+
+// The tools.
+const (
+	findTool   = "find_operations"
+	readTool   = "read_operation"
+	changeTool = "change_operation"
+)
+
+const (
+	// maxAnswer is the most bytes of an answer an agent gets at once.
+	maxAnswer = 100_000
+	// maxFound is the most operations a search lists.
+	maxFound = 25
+	// nobody is who acts when the agent gives no name.
+	nobody = "agent"
+)
+
+// Core is the catalogue of core's own operations. It is read when a server starts.
+func Core() *operations.Catalogue {
+	return operations.MustLoad(catalogueJSON, contracts.UI)
+}
+
+// Set offers operations as tools.
+type Set struct {
+	areas []*operations.Area
+	by    map[string]*operations.Operation
+	// Serve answers the operations that have no handler of their own.
+	Serve http.Handler
+}
+
+var _ tool.Set = &Set{}
+
+// New makes the tools of some catalogues. Of two operations with one name the later catalogue's counts.
+func New(cs ...*operations.Catalogue) *Set {
+	s := &Set{by: map[string]*operations.Operation{}}
+	for _, c := range cs {
+		s.areas = append(s.areas, c.Areas...)
+		for _, a := range c.Areas {
+			for _, o := range a.Operations {
+				s.by[o.Name] = o
+			}
+		}
+	}
+	return s
+}
+
+// Tools lists the three tools.
+func (*Set) Tools() []tool.Tool {
+	return tool.Parse(toolsJSON)
+}
+
+// in are the arguments of the three tools. Each reads its own.
+type in struct {
+	Query     string          `json:"query"`
+	Area      string          `json:"area"`
+	Names     []string        `json:"names"`
+	Operation string          `json:"operation"`
+	Arguments json.RawMessage `json:"arguments"`
+	Namespace string          `json:"namespace"`
+	Agent     string          `json:"agent"`
+	From      int             `json:"from"`
+}
+
+// Call runs one of the three tools.
+func (s *Set) Call(ctx context.Context, name string, raw []byte) (any, error) {
+	if name != findTool && name != readTool && name != changeTool {
+		return nil, tool.Unknown(name)
+	}
+	var a in
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &a); err != nil {
+			return failed("the arguments do not fit the tool: " + err.Error()), nil
+		}
+	}
+	if name == findTool {
+		return s.find(a), nil
+	}
+	o := s.by[a.Operation]
+	switch {
+	case o == nil:
+		return failed("there is no operation " + a.Operation + ", look it up with " + findTool), nil
+	case o.Reads && name == changeTool:
+		return failed(o.Name + " only reads, run it with " + readTool), nil
+	case !o.Reads && name == readTool:
+		return failed(o.Name + " changes something, run it with " + changeTool), nil
+	}
+	return s.run(ctx, o, a)
+}
+
+// Operation is the operation that a call of one of the tools names, empty when there is none of that name.
+func (s *Set) Operation(tool string, raw []byte) string {
+	var a in
+	if tool == findTool || json.Unmarshal(raw, &a) != nil || s.by[a.Operation] == nil {
+		return ""
+	}
+	return a.Operation
+}
+
+// failed is the answer of a tool that could not do as asked.
+func failed(why string) map[string]any {
+	return map[string]any{"error": why}
+}
+
+// run carries an operation out.
+func (s *Set) run(ctx context.Context, o *operations.Operation, a in) (any, error) {
+	c := callerOf(ctx)
+	by := cmp.Or(c.name, strings.TrimSpace(a.Agent), nobody)
+	sc, err := scope.New(scope.Of(ctx).Tenant, cmp.Or(a.Namespace, scope.Of(ctx).Namespace))
+	if err != nil {
+		return failed(err.Error()), nil
+	}
+	r, err := o.Request(bare{ctx}, a.Arguments, by)
+	if errors.Is(err, operations.ErrArguments) {
+		return failed(err.Error() + ". " + findTool + ` with names ["` + o.Name + `"] says what it takes`), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	c.sign(r, sc, by)
+	telemetry.Inject(ctx, r.Header)
+	h := o.Handler
+	if h == nil {
+		h = s.Serve
+	}
+	w := &answer{head: http.Header{}, code: http.StatusOK}
+	h.ServeHTTP(w, r)
+	return w.shown(max(a.From, 0)), ctx.Err()
+}
+
+// Caller is who sent a request to the tools: the headers it came with, before anything looked at them, and the name
+// the checks in front of the tools gave them.
+type caller struct {
+	head http.Header
+	name string
+}
+
+// callerKey is the context key of the caller.
+type callerKey struct{}
+
+// callerOf is the caller of a context.
+func callerOf(ctx context.Context) caller {
+	c, _ := ctx.Value(callerKey{}).(caller)
+	return c
+}
+
+// actorHeader names who a request acts for.
+const actorHeader = "X-Argus-Actor"
+
+// Arriving keeps the headers of a request as they came in. It must go around everything that checks a request: such a
+// check may put stronger credentials in the place of the caller's.
+func Arriving(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c := caller{head: r.Header.Clone()}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, c)))
+	})
+}
+
+// Checked keeps the name a request has after the checks. It goes right in front of the tools.
+func Checked(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c := callerOf(r.Context())
+		c.name, _ = url.PathUnescape(r.Header.Get(actorHeader))
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, c)))
+	})
+}
+
+// WithToken is a context whose operations are asked for with an API token, for an agent that sends no headers.
+func WithToken(ctx context.Context, token string) context.Context {
+	c := caller{head: http.Header{}}
+	if token != "" {
+		c.head.Set("Authorization", "Bearer "+token)
+	}
+	return context.WithValue(ctx, callerKey{}, c)
+}
+
+// own are the headers that belong to the agent's request and not to what it asks for.
+var own = []string{"Accept", "Accept-Encoding", "Connection", "Content-Encoding", "Content-Length", "Content-Type",
+	"Cookie", "If-Match", "If-Modified-Since", "If-None-Match", "If-Unmodified-Since", "Last-Event-Id", "Range",
+	"Te", "Trailer", "Transfer-Encoding", "Upgrade"}
+
+// sign puts the caller's credentials on a request, the scope it works in and who acts.
+func (c caller) sign(r *http.Request, s scope.Scope, by string) {
+	for k, v := range c.head {
+		if !slices.Contains(own, k) && !strings.HasPrefix(k, "Mcp-") {
+			r.Header[k] = slices.Clone(v)
+		}
+	}
+	r.Header.Set("X-Argus-Namespace", s.Namespace)
+	r.Header.Set(rpc.NamespaceHeader, s.Namespace)
+	r.Header.Set(rpc.TenantHeader, s.Tenant)
+	r.Header.Set(actorHeader, url.PathEscape(by))
+}
+
+// bare is a context that ends with another one and carries nothing of it. What was found out about the request to the
+// tools must not count for the one they make.
+type bare struct{ of context.Context }
+
+// Deadline is that of the other.
+func (b bare) Deadline() (time.Time, bool) { return b.of.Deadline() }
+
+// Done is that of the other.
+func (b bare) Done() <-chan struct{} { return b.of.Done() }
+
+// Err is that of the other.
+func (b bare) Err() error { return b.of.Err() }
+
+// Value is nothing.
+func (bare) Value(any) any { return nil }
+
+// answer takes down what a handler answers.
+type answer struct {
+	head http.Header
+	code int
+	sent bool
+	body bytes.Buffer
+}
+
+// Header is the header of the answer.
+func (w *answer) Header() http.Header { return w.head }
+
+// WriteHeader notes the first status.
+func (w *answer) WriteHeader(code int) {
+	if !w.sent {
+		w.code, w.sent = code, true
+	}
+}
+
+// Write adds to the body.
+func (w *answer) Write(b []byte) (int, error) {
+	w.WriteHeader(http.StatusOK)
+	return w.body.Write(b)
+}
+
+// shown is the answer as an agent gets it: the JSON, or the text of a file. One that is too long comes in parts.
+func (w *answer) shown(from int) map[string]any {
+	b := w.body.Bytes()
+	if w.code >= http.StatusMultipleChoices {
+		return map[string]any{"error": reason(w.code, b), "status": w.code}
+	}
+	out := map[string]any{"status": w.code}
+	if from == 0 && len(b) <= maxAnswer {
+		if json.Valid(b) {
+			out["result"] = json.RawMessage(b)
+		} else {
+			out["text"] = string(b)
+		}
+		return out
+	}
+	start := edge(b, min(from, len(b)))
+	end := edge(b, min(start+maxAnswer, len(b)))
+	out["text"], out["bytes"] = string(b[start:end]), len(b)
+	if end < len(b) {
+		out["next_from"] = end
+		out["note"] = "This is a part of the answer. Ask for less, or read on with from."
+	}
+	return out
+}
+
+// edge moves a place in a text back to where a character starts.
+func edge(b []byte, i int) int {
+	for i > 0 && i < len(b) && !utf8.RuneStart(b[i]) {
+		i--
+	}
+	return i
+}
+
+// reason is why a request was refused, in the words of the route or the call.
+func reason(code int, b []byte) string {
+	var said struct {
+		Detail  any    `json:"detail"`
+		Message string `json:"message"`
+	}
+	_ = json.Unmarshal(b, &said)
+	if s, ok := said.Detail.(string); ok {
+		return s
+	}
+	return cmp.Or(said.Message, http.StatusText(code))
+}
