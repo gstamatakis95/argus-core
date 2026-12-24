@@ -1,7 +1,8 @@
 // Loading: the sessions of a conversation go in one after the other, in the order in which they took place. Each is
-// stored, then classes and properties are proposed, then facts are read, as when a person drops a file on the
-// workbench. After each the size of the ontology is written down with the moment argus had reached, so that questions
-// can be asked as of that session.
+// stored, then classes and properties are proposed from all sessions so far, since a class needs more than one that
+// speaks of it, then facts are read from the new one. After each the size of the ontology is written down with the
+// moment argus had reached, so that questions can be asked as of that session. At the end facts are read from every
+// session once more, for the classes that were not known yet when it came in.
 
 package locomo
 
@@ -35,6 +36,7 @@ type loader struct {
 	steps    []step
 	waiting  []string          // stored while there was no ontology to read them with
 	elements map[string]string // the classes and properties, id to label
+	last     step              // what argus knew after the second reading
 }
 
 // load stores a session, learns from it and writes down what is known then.
@@ -47,6 +49,38 @@ func (l *loader) load(ctx context.Context, s session) error {
 	if err := l.learn(ctx, &st); err != nil {
 		return err
 	}
+	if err := l.count(ctx, &st); err != nil {
+		return err
+	}
+	l.steps = append(l.steps, st)
+	return nil
+}
+
+// again reads facts from every session with the ontology as it is at the end.
+func (l *loader) again(ctx context.Context) error {
+	if len(l.elements) == 0 {
+		return nil
+	}
+	r, err := l.p.populate(ctx, l.documents())
+	if err != nil {
+		return err
+	}
+	l.last = step{Session: "all, read again", Day: l.steps[len(l.steps)-1].Day}
+	l.last.ran(r)
+	return l.count(ctx, &l.last)
+}
+
+// documents are the sessions loaded so far.
+func (l *loader) documents() []string {
+	out := make([]string, len(l.steps))
+	for i, s := range l.steps {
+		out[i] = s.document
+	}
+	return out
+}
+
+// count writes down what is known now.
+func (l *loader) count(ctx context.Context, st *step) error {
 	o, err := l.p.ontology(ctx)
 	if err != nil {
 		return err
@@ -57,14 +91,14 @@ func (l *loader) load(ctx context.Context, s session) error {
 	st.Classes, st.Properties = len(o.GetClasses()), len(o.GetProperties())
 	is := elements(o)
 	st.added, st.gone = missing(is, l.elements), missing(l.elements, is)
-	l.elements, l.steps = is, append(l.steps, st)
+	l.elements = is
 	return nil
 }
 
 // learn proposes classes and reads facts. While there is no class to read with, sessions wait for the first.
 func (l *loader) learn(ctx context.Context, st *step) error {
 	l.waiting = append(l.waiting, st.document)
-	r, err := l.p.discover(ctx, l.waiting)
+	r, err := l.p.discover(ctx, append(l.documents(), st.document))
 	if err != nil {
 		return err
 	}

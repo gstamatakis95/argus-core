@@ -87,7 +87,7 @@ func margin(p float64, n int) (low, high float64) {
 	return max(0, mid-off), min(1, mid+off)
 }
 
-// cost is what loading and asking cost, answers from disk included at their price.
+// cost is what the answers of the models are worth, the kept ones at their price.
 func (r *report) cost() (loading, asking float64) {
 	for _, p := range r.parts {
 		for _, s := range p.steps {
@@ -158,7 +158,8 @@ func (r *report) markdown(before []answer) string {
 	}
 	fmt.Fprintf(&b, "\nA model worded %d of the answers, and rules the others.\n", worded(as))
 	loading, asking := r.cost()
-	fmt.Fprintf(&b, "\nWithout kept answers, loading costs $%.2f and asking and judging $%.2f.\n\n"+
+	fmt.Fprintf(&b, "\nThe answers of the models are worth $%.2f for loading, which reads every chat again for each "+
+		"new one, and $%.2f for asking and judging. What was paid is less, since kept answers are free.\n\n"+
 		"| Kind | Questions | Right | Partly |\n| --- | --- | --- | --- |\n", loading, asking)
 	for _, k := range slices.Sorted(maps.Keys(by)) {
 		fmt.Fprintf(&b, "| %s | %d | %d (%.0f%%) | %d |\n", k, by[k].asked, by[k].right, 100*by[k].share(),

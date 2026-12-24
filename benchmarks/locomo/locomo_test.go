@@ -19,6 +19,7 @@ import (
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	_ "github.com/gstamatakis95/argus-core/internal/adapters" // the databases a URL can name
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
+	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // script judges an answer as right when it has the expected words, and says nothing of use otherwise.
@@ -91,8 +92,8 @@ func TestWholeWay(t *testing.T) {
 			t.Fatal(err)
 		}
 		before := live.calls.Load()
-		got, err := score(t.Context(), Options{Model: st.Session(), Dir: dir, Log: func(string) {}},
-			[]*conversation{calls(t)})
+		o := Options{Model: func() port.Generator { return st.Session() }, Dir: dir, Log: func(string) {}}
+		got, err := score(t.Context(), o, []*conversation{calls(t)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -106,7 +107,7 @@ func TestWholeWay(t *testing.T) {
 	}
 	steps := first["growth"].(M)["calls"].([]step)
 	last := steps[len(steps)-1]
-	if len(steps) != 6 || last.Classes == 0 || last.Facts <= steps[0].Facts || first["right"].(int) == 0 {
+	if len(steps) != 7 || last.Classes == 0 || last.Facts <= steps[0].Facts || first["right"].(int) == 0 {
 		t.Errorf("%d right, growth %+v", first["right"], steps)
 	}
 	b, err := os.ReadFile(filepath.Join(dir, reportFile))
@@ -117,7 +118,7 @@ func TestWholeWay(t *testing.T) {
 
 // TestPast asks as of an earlier session about something that only the last one says, and about something it knew.
 func TestPast(t *testing.T) {
-	p, err := open(t.Context(), Options{Model: &script{}})
+	p, err := open(t.Context(), Options{Model: func() port.Generator { return &script{} }})
 	if err != nil {
 		t.Fatal(err)
 	}

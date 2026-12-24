@@ -106,7 +106,7 @@ This costs money. The run refuses calls that would pass `BUDGET`, which is 1 dol
 make bench-model S=locomo-answers BUDGET=5 ARGS="--config benchmarks/locomo/argus.yaml"
 ```
 
-That is the first conversation, 19 chats and 152 questions. `--n 3` takes three. Loading takes an hour or two, because the chats go in one after the other.
+That is the first conversation, 19 chats and 152 questions. `--n 3` takes three. Loading takes an hour or two, because the chats go in one after the other. For each new one argus looks for classes in all chats so far, and at the end it reads the facts of all of them once more.
 
 - **Argus does the work.** It proposes the classes, reads the facts and writes the answers, with the settings that anybody gets.
 - **Asking and judging are [answer tests](../docs/answer-tests.md)**, the same ones that users of argus have. The model of the step `grade` judges.

@@ -24,6 +24,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway"
+	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // errWorse is a run in which a gate newly fails, a score got worse or a suite broke. The report says which.
@@ -166,6 +167,7 @@ func runOne(ctx context.Context, o *options, s *suite, env *pipeline.Env, st *re
 		j := &job{opt: o, env: env, backend: be, log: log}
 		if st != nil {
 			j.gen = st.Session()
+			j.view = func() port.Generator { return st.Session() }
 		}
 		if res, err = s.run(ctx, j); err == nil {
 			x.raw, err = evals.Plain(res)

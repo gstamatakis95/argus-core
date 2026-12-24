@@ -89,6 +89,7 @@ func (l *loader) ask(ctx context.Context, name string, qs []question, at time.Ti
 	if !at.IsZero() {
 		req.KnownAt = timestamppb.New(at)
 	}
+	l.p.model.renew()
 	run, err := l.p.tests.StartRun(ctx, connect.NewRequest(req))
 	if err != nil {
 		return nil, err

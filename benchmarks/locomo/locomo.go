@@ -23,12 +23,14 @@ type M = map[string]any
 
 // Options are the choices of one run.
 type Options struct {
-	Config config.Config  // the settings that argus runs with
-	Model  port.Generator // every model call goes through it
-	N      int            // how many conversations, all when negative
-	After  int            // ask as argus knew it after so many sessions, 0 for all it knows
-	Dir    string         // where the report goes, which quotes the data and so is never committed
-	Log    func(string)
+	Config config.Config // the settings that argus runs with
+	// Model gives a new view of the kept answers. In one view a request that comes again wants another answer, and in a
+	// new one it gets the first again.
+	Model func() port.Generator
+	N     int    // how many conversations, all when negative
+	After int    // ask as argus knew it after so many sessions, 0 for all it knows
+	Dir   string // where the report goes, which quotes the data and so is never committed
+	Log   func(string)
 }
 
 // After reads the setting of a run: nothing, or after_N to ask as argus knew it after N sessions.
@@ -101,6 +103,9 @@ func (o Options) one(ctx context.Context, c *conversation) (*part, error) {
 		o.Log(fmt.Sprintf("%s: %d of %d sessions, %d classes, %d properties, %d entities, %d facts", c.id, i+1,
 			len(c.sessions), st.Classes, st.Properties, st.Entities, st.Facts))
 	}
+	if err := l.again(ctx); err != nil {
+		return nil, err
+	}
 	qs, at := c.answerable(len(c.sessions)), time.Time{}
 	if o.After > 0 && o.After < len(c.sessions) {
 		qs, at = c.answerable(o.After), l.steps[o.After-1].knownAt
@@ -113,5 +118,9 @@ func (o Options) one(ctx context.Context, c *conversation) (*part, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &part{id: c.id, steps: l.steps, answers: as}, graded(as)
+	steps := l.steps
+	if l.last.Session != "" {
+		steps = append(steps, l.last)
+	}
+	return &part{id: c.id, steps: steps, answers: as}, graded(as)
 }

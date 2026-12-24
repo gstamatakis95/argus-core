@@ -29,7 +29,9 @@ type job struct {
 	backend pipeline.BackendFactory
 	// gen is the model of a --model run, nil without one.
 	gen llmgateway.Generator
-	log func(string)
+	// view opens the kept answers from the start again, nil without a model.
+	view func() llmgateway.Generator
+	log  func(string)
 }
 
 // harness is the evaluation harness of a job.
@@ -187,7 +189,7 @@ func runLoCoMoAnswers(ctx context.Context, j *job) (M, error) {
 	if err != nil {
 		return nil, err
 	}
-	return locomo.Run(ctx, locomo.Options{Config: c, Model: j.gen, N: locomoTalks(j.opt), After: after,
+	return locomo.Run(ctx, locomo.Options{Config: c, Model: j.view, N: locomoTalks(j.opt), After: after,
 		Dir: filepath.Join(j.opt.out, "locomo-answers"), Log: j.log})
 }
 

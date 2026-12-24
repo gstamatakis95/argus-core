@@ -40,6 +40,7 @@ var opened atomic.Int64
 
 // place is a running argus and the clients of its services.
 type place struct {
+	model      *model
 	server     *server.Server
 	web        *httptest.Server
 	stop       context.CancelFunc
@@ -51,11 +52,25 @@ type place struct {
 	tests      answertestsv1connect.AnswerTestsServiceClient
 }
 
-// model serves a generator as the only provider of a gateway.
-type model struct{ port.Generator }
+// model serves the kept answers as the only provider of a gateway.
+type model struct {
+	open func() port.Generator
+	view atomic.Pointer[port.Generator]
+}
+
+// renew starts a new view, so that what an earlier step asked is answered from disk.
+func (m *model) renew() {
+	v := m.open()
+	m.view.Store(&v)
+}
+
+// Generate asks the view of the step under way.
+func (m *model) Generate(ctx context.Context, r *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+	return (*m.view.Load()).Generate(ctx, r)
+}
 
 // Info names the provider.
-func (model) Info() *gatewayv1.ProviderInfo {
+func (*model) Info() *gatewayv1.ProviderInfo {
 	return &gatewayv1.ProviderInfo{Name: "kept",
 		Capabilities: []gatewayv1.Capability{gatewayv1.Capability_CAPABILITY_GENERATE}}
 }
@@ -65,14 +80,16 @@ func (model) Info() *gatewayv1.ProviderInfo {
 func open(ctx context.Context, o Options) (*place, error) {
 	gw := port.New(nil)
 	gw.Register(hash.New(0))
-	gw.Register(model{o.Model})
+	m := &model{open: o.Model}
+	m.renew()
+	gw.Register(m)
 	d, err := core.Open(ctx, core.Options{URL: fmt.Sprintf("memory://locomo%d", opened.Add(1)), Config: o.Config,
 		LLM: &llmgateway.Domain{Gateway: gw, Handler: &llmgateway.Handler{Gateway: gw}}})
 	if err != nil {
 		return nil, err
 	}
 	ctx, stop := context.WithCancel(textutil.WithIDs(ctx, seed))
-	p := &place{server: server.Of(d, server.Options{}), stop: stop, worked: make(chan error, 1)}
+	p := &place{model: m, server: server.Of(d, server.Options{}), stop: stop, worked: make(chan error, 1)}
 	p.web = httptest.NewUnstartedServer(p.server.Handler())
 	p.web.Config.BaseContext = func(net.Listener) context.Context { return ctx }
 	p.web.Start()
@@ -108,6 +125,7 @@ func (p *place) put(ctx context.Context, s session) (string, error) {
 
 // discover has classes and properties proposed from documents.
 func (p *place) discover(ctx context.Context, ids []string) (*extractionv1.Run, error) {
+	p.model.renew()
 	r, err := p.extraction.StartDiscovery(ctx, connect.NewRequest(&extractionv1.StartDiscoveryRequest{
 		DocumentIds: ids}))
 	return done(r, err)
@@ -115,6 +133,7 @@ func (p *place) discover(ctx context.Context, ids []string) (*extractionv1.Run, 
 
 // populate has facts read from documents.
 func (p *place) populate(ctx context.Context, ids []string) (*extractionv1.Run, error) {
+	p.model.renew()
 	r, err := p.extraction.StartPopulation(ctx, connect.NewRequest(&extractionv1.StartPopulationRequest{
 		DocumentIds: ids}))
 	return done(r, err)
