@@ -178,7 +178,7 @@ sources:
     url: https://www.nasa.gov/news-release/nasa-announces-its-artemis-ii-backup-crew-member-for-moon-mission/
     facts:
       - {about: Artemis II, says: backupCrew, what: Andre Douglas, quote: "NASA has selected astronaut Andre Douglas as its backup crew member for the agency’s Artemis II test flight"}
-      - {about: Artemis II, says: backupCrew, what: Jenni Gibbons, from: 2023-11, quote: "The CSA announced Jenni Gibbons as its backup crew member in November 2023."}
+      - {about: Artemis II, says: backupCrew, what: Jenni Gibbons, from: 2023-11-01, quote: "The CSA announced Jenni Gibbons as its backup crew member in November 2023."}
       - {about: Andre Douglas, says: worksFor, what: NASA, quote: "NASA has selected astronaut Andre Douglas as its backup crew member for the agency’s Artemis II test flight"}
       - {about: Jenni Gibbons, says: worksFor, what: CSA, quote: "The CSA announced Jenni Gibbons as its backup crew member in November 2023."}
       - {about: Christina Koch, says: worksFor, what: NASA, quote: "Douglas will train alongside NASA astronauts Reid Wiseman, Victor Glover, and Christina Koch"}

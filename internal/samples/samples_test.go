@@ -20,6 +20,11 @@ func TestFactsAreInTheirDocuments(t *testing.T) {
 				if !strings.Contains(f.Quote, f.What) {
 					t.Errorf("%s: %q is not in %q", x.ID, f.What, f.Quote)
 				}
+				for _, day := range []string{f.From, f.To} {
+					if _, err := time.Parse(time.DateOnly, day); day != "" && err != nil {
+						t.Errorf("%s: %q is not a day", x.ID, day)
+					}
+				}
 			}
 		}
 	}
