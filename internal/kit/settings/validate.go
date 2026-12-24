@@ -41,6 +41,7 @@ func Validate(st *settingsv1.Settings) error {
 	errs = append(errs, validateSearch(st.GetSearch())...)
 	errs = append(errs, validateRest(st)...)
 	errs = append(errs, validateKnowledge(st.GetKnowledge())...)
+	errs = append(errs, validateGuidance(st.GetGuidance())...)
 	if err := choicesOf(st.GetAlgorithms()).Check(); err != nil {
 		errs = append(errs, fmt.Errorf("algorithms: %w", err))
 	}
@@ -117,6 +118,9 @@ func validateRest(st *settingsv1.Settings) []error {
 	}
 	if ex.Backend != nil && !slices.Contains(Backends, ex.GetBackend()) {
 		errs = append(errs, fmt.Errorf("extraction.backend must be one of %v", Backends))
+	}
+	if ask := st.GetAsk(); ask != nil {
+		errs = append(errs, inRange("ask.passages", ask.Passages, 0, 100)...)
 	}
 	errs = append(errs, oneOf("extraction.read_new", ex.ReadNew, ReadNew)...)
 	errs = append(errs, inRange("extraction.readings", ex.Readings, 1, 9)...)

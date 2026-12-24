@@ -1,7 +1,7 @@
 // Browser test for the samples: the offer on an empty Overview, loading one into a namespace of its own, every stop of
 // the guided tour, the offer under the namespace picker, and deleting the sample again.
 //
-//   ARGUS_DATABASE_URL=postgres://localhost/samples argus demo --set sign_in.open=true --addr 127.0.0.1:8767 &
+//   ARGUS_DATABASE_URL=postgres://localhost/samples argus demo --team --set sign_in.open=true --addr 127.0.0.1:8767 &
 //   node tests/ui/samples.js http://127.0.0.1:8767 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright. The test changes data: run it against a fresh demo database.
@@ -40,7 +40,7 @@ async function main() {
   const before = await get("/ui/summary")
   await page.goto(`${base}/#/overview`)
   await id("sample-card").waitFor()
-  check("an empty workspace offers a sample", /SaaS customer calls/.test(await text("sample-card")))
+  check("an empty workspace offers a sample", /Artemis program/.test(await text("sample-card")))
   check("a workspace that is no sample has no tour", await id("tour").count() === 0)
   await snap("01-offer")
   await id("sample-load").click()
@@ -48,13 +48,13 @@ async function main() {
   await snap("02-loading")
   await id("tour").waitFor({ timeout: 60000 })
   const ns = await here()
-  check("it opens by itself, in a namespace of its own", /^saas-calls-/.test(ns), ns)
+  check("it opens by itself, in a namespace of its own", /^artemis-/.test(ns), ns)
   await page.locator(".statement a").first().waitFor()
-  check("it is full of facts", /\d{3} facts? about/.test(await page.locator(".statement").innerText()))
+  check("it is full of facts", /\d{2} facts? about/.test(await page.locator(".statement").innerText()))
   await snap("03-overview")
 
   // ---- the tour ----
-  const said = [/Enterprise/, /Growth/, /499,000/, /310/, /Meridian Logistics/]
+  const said = [/Randy Bresnik/, /lunar South Pole/, /no earlier than 2025/, /April 1, 2026/, /Bob Hines/]
   for (let i = 0; i < said.length; i++) {
     await id("tour-do").click()
     await page.waitForFunction(re => new RegExp(re).test(document.querySelector("main.page").innerText), said[i].source, { timeout: 15000 }).catch(() => {})
@@ -66,25 +66,24 @@ async function main() {
     await id("tour-next").click()
   }
   await id("tour-do").click()
-  await page.waitForFunction(() => /Brightwater Energy/.test(document.querySelector("main.page").innerText), null, { timeout: 15000 })
+  await page.waitForFunction(() => /second launch attempt/.test(document.querySelector("main.page").innerText), null, { timeout: 15000 })
   await snap("05-disagreement")
   const both = await page.locator("main.page").innerText()
-  check("the disagreement shows both dates", new Set(both.match(/20\d\d-\d\d-\d\d|\d+ \w+ 20\d\d/g)).size > 1, both.slice(0, 600))
+  check("the disagreement shows both days", /sept\. 3/i.test(both) && /sept\. 4/i.test(both), both.slice(0, 600))
+  await id("tour-next").click()
+  await id("tour-do").click()
+  await page.waitForFunction(() => /Christina Koch/.test(document.querySelector("main.page").innerText), null, { timeout: 15000 })
+  check("both names of one person are listed", /Christina Hammock Koch/.test(await page.locator("main.page").innerText()))
+  await snap("06-two-names")
   await id("tour-next").click()
   await id("tour-do").click()
   await page.waitForURL(/#\/timeline/)
   await page.waitForTimeout(800)
-  await snap("06-timeline")
+  await snap("07-timeline")
   await id("tour-next").click()
   await id("tour-do").click()
-  await page.waitForFunction(() => /Saffron Hotels/.test(document.querySelector("main.page").innerText), null, { timeout: 15000 })
-  await snap("07-alerts")
-  await id("tour-next").click()
-  const facts = (await get("/ui/summary", ns)).counts.assertions.committed
-  await id("tour-do").click()
-  for (let i = 0; i < 40 && (await get("/ui/summary", ns)).counts.assertions.committed <= facts; i++) await page.waitForTimeout(500)
-  check("the added call is read", (await get("/ui/summary", ns)).counts.assertions.committed > facts)
-  await snap("08-new-call")
+  await page.waitForFunction(() => /low Earth orbit/.test(document.querySelector("main.page").innerText), null, { timeout: 15000 })
+  await snap("08-alerts")
   check("every stop is marked as done", await page.locator(".tour-stops button.done").count() === 9)
   await page.reload()
   await id("tour").waitFor()

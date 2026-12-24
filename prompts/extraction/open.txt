@@ -1,0 +1,2 @@
+- Schema mode: OPEN. Use the classes and properties below when they fit. When nothing fits, name a new type or
+  predicate in the words of the text (short, lower case, singular types, verb-phrase predicates).

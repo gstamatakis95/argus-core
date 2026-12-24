@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	pb "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
+	askv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1"
 	"github.com/gstamatakis95/argus-core/internal/answertests"
 	"github.com/gstamatakis95/argus-core/internal/ask"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
@@ -65,7 +66,8 @@ func (t testAnswerer) Answer(ctx context.Context, q answertests.Asked) (*answert
 	if err != nil {
 		return nil, err
 	}
-	req := ask.Request{Question: q.Text, World: q.AsOf, KnownAt: q.KnownAt, Mode: "rules", Models: q.Models,
+	req := ask.Request{Options: optionsOf(q.Options),
+		Question: q.Text, World: q.AsOf, KnownAt: q.KnownAt, Mode: "rules", Models: q.Models,
 		RunID: q.Run, BudgetUSD: q.Budget}
 	if q.UseModel {
 		req.Mode = "model"
@@ -78,6 +80,23 @@ func (t testAnswerer) Answer(ctx context.Context, q answertests.Asked) (*answert
 		return nil, err
 	}
 	return replyOf(out), nil
+}
+
+// Check refuses options that no question can be asked with.
+func (testAnswerer) Check(o *pb.AskOptions) error {
+	if o.GetLimits().GetBudgetUsd() != 0 {
+		return unaskable("a run has one budget for all its questions, budget_usd beside the options")
+	}
+	if err := optionsOf(o).Check(); err != nil {
+		return unaskable(ask.Message(err))
+	}
+	return nil
+}
+
+// optionsOf reads the options of a run as Ask reads those of a question.
+func optionsOf(o *pb.AskOptions) ask.Options {
+	return ask.OptionsOf(&askv1.AskRequest{Mode: o.GetMode(), Include: o.GetInclude(), Limits: o.GetLimits(),
+		Ranking: o.GetRanking()})
 }
 
 // unaskable is a refusal of the answer tests.

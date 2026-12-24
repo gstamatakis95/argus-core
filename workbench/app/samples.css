@@ -14,7 +14,7 @@
 .tour-stops button[aria-current] { background: var(--blue); color: var(--on-blue); font-weight: 600; }
 .tour-stop { display: flex; align-items: center; gap: 1.5rem; }
 .tour-stop .grow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px .75rem; }
-.tour-title { font-size: var(--t-md); } .tour-ask { color: var(--ink); font: var(--t-md)/1.4 var(--read); }
+.tour-title { font-size: var(--t-md); } .tour-ask { color: var(--ink); font: var(--t-md)/1.4 var(--ui); }
 .tour-ask::before { content: "“"; } .tour-ask::after { content: "”"; }
 .tour-go { flex: none; flex-wrap: nowrap; }
 @media (max-width: 760px) {

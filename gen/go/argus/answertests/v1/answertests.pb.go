@@ -15,6 +15,7 @@
 package answertestsv1
 
 import (
+	v11 "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1"
 	v1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -641,6 +642,7 @@ type Run struct {
 	By            *v1.Author             `protobuf:"bytes,15,opt,name=by,proto3" json:"by,omitempty"`
 	StartedAt     *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
 	FinishedAt    *timestamppb.Timestamp `protobuf:"bytes,17,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	Ask           *AskOptions            `protobuf:"bytes,18,opt,name=ask,proto3" json:"ask,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -794,6 +796,83 @@ func (x *Run) GetFinishedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *Run) GetAsk() *AskOptions {
+	if x != nil {
+		return x.Ask
+	}
+	return nil
+}
+
+// AskOptions are the choices that Ask offers for a question, here for every question of a run. What is not set keeps
+// the standard of Ask.
+type AskOptions struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Mode          v11.AnswerMode         `protobuf:"varint,1,opt,name=mode,proto3,enum=argus.ask.v1.AnswerMode" json:"mode,omitempty"`
+	Include       *v11.Include           `protobuf:"bytes,2,opt,name=include,proto3" json:"include,omitempty"`
+	Limits        *v11.Limits            `protobuf:"bytes,3,opt,name=limits,proto3" json:"limits,omitempty"` // without a budget_usd, which the run has
+	Ranking       *v11.Ranking           `protobuf:"bytes,4,opt,name=ranking,proto3" json:"ranking,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AskOptions) Reset() {
+	*x = AskOptions{}
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AskOptions) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AskOptions) ProtoMessage() {}
+
+func (x *AskOptions) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AskOptions.ProtoReflect.Descriptor instead.
+func (*AskOptions) Descriptor() ([]byte, []int) {
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *AskOptions) GetMode() v11.AnswerMode {
+	if x != nil {
+		return x.Mode
+	}
+	return v11.AnswerMode(0)
+}
+
+func (x *AskOptions) GetInclude() *v11.Include {
+	if x != nil {
+		return x.Include
+	}
+	return nil
+}
+
+func (x *AskOptions) GetLimits() *v11.Limits {
+	if x != nil {
+		return x.Limits
+	}
+	return nil
+}
+
+func (x *AskOptions) GetRanking() *v11.Ranking {
+	if x != nil {
+		return x.Ranking
+	}
+	return nil
+}
+
 type Citation struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"` // fact or passage
@@ -811,7 +890,7 @@ type Citation struct {
 
 func (x *Citation) Reset() {
 	*x = Citation{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[7]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -823,7 +902,7 @@ func (x *Citation) String() string {
 func (*Citation) ProtoMessage() {}
 
 func (x *Citation) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[7]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -836,7 +915,7 @@ func (x *Citation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Citation.ProtoReflect.Descriptor instead.
 func (*Citation) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{7}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Citation) GetKind() string {
@@ -915,7 +994,7 @@ type Answer struct {
 
 func (x *Answer) Reset() {
 	*x = Answer{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[8]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -927,7 +1006,7 @@ func (x *Answer) String() string {
 func (*Answer) ProtoMessage() {}
 
 func (x *Answer) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[8]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -940,7 +1019,7 @@ func (x *Answer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Answer.ProtoReflect.Descriptor instead.
 func (*Answer) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{8}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Answer) GetText() string {
@@ -991,7 +1070,7 @@ type CheckResult struct {
 
 func (x *CheckResult) Reset() {
 	*x = CheckResult{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[9]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1003,7 +1082,7 @@ func (x *CheckResult) String() string {
 func (*CheckResult) ProtoMessage() {}
 
 func (x *CheckResult) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[9]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1016,7 +1095,7 @@ func (x *CheckResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckResult.ProtoReflect.Descriptor instead.
 func (*CheckResult) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{9}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *CheckResult) GetCheck() string {
@@ -1066,7 +1145,7 @@ type Correction struct {
 
 func (x *Correction) Reset() {
 	*x = Correction{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[10]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1078,7 +1157,7 @@ func (x *Correction) String() string {
 func (*Correction) ProtoMessage() {}
 
 func (x *Correction) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[10]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1091,7 +1170,7 @@ func (x *Correction) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Correction.ProtoReflect.Descriptor instead.
 func (*Correction) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{10}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Correction) GetVerdict() Verdict {
@@ -1143,7 +1222,7 @@ type Result struct {
 
 func (x *Result) Reset() {
 	*x = Result{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[11]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1155,7 +1234,7 @@ func (x *Result) String() string {
 func (*Result) ProtoMessage() {}
 
 func (x *Result) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[11]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1168,7 +1247,7 @@ func (x *Result) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Result.ProtoReflect.Descriptor instead.
 func (*Result) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{11}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Result) GetId() string {
@@ -1275,7 +1354,7 @@ type PutDatasetRequest struct {
 
 func (x *PutDatasetRequest) Reset() {
 	*x = PutDatasetRequest{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[12]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1287,7 +1366,7 @@ func (x *PutDatasetRequest) String() string {
 func (*PutDatasetRequest) ProtoMessage() {}
 
 func (x *PutDatasetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[12]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1300,7 +1379,7 @@ func (x *PutDatasetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutDatasetRequest.ProtoReflect.Descriptor instead.
 func (*PutDatasetRequest) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{12}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *PutDatasetRequest) GetScope() *v1.Scope {
@@ -1347,7 +1426,7 @@ type ListDatasetsRequest struct {
 
 func (x *ListDatasetsRequest) Reset() {
 	*x = ListDatasetsRequest{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[13]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1359,7 +1438,7 @@ func (x *ListDatasetsRequest) String() string {
 func (*ListDatasetsRequest) ProtoMessage() {}
 
 func (x *ListDatasetsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[13]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1372,7 +1451,7 @@ func (x *ListDatasetsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDatasetsRequest.ProtoReflect.Descriptor instead.
 func (*ListDatasetsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{13}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ListDatasetsRequest) GetScope() *v1.Scope {
@@ -1391,7 +1470,7 @@ type ListDatasetsResponse struct {
 
 func (x *ListDatasetsResponse) Reset() {
 	*x = ListDatasetsResponse{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[14]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1403,7 +1482,7 @@ func (x *ListDatasetsResponse) String() string {
 func (*ListDatasetsResponse) ProtoMessage() {}
 
 func (x *ListDatasetsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[14]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1416,7 +1495,7 @@ func (x *ListDatasetsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDatasetsResponse.ProtoReflect.Descriptor instead.
 func (*ListDatasetsResponse) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{14}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListDatasetsResponse) GetDatasets() []*Dataset {
@@ -1437,7 +1516,7 @@ type DeleteDatasetRequest struct {
 
 func (x *DeleteDatasetRequest) Reset() {
 	*x = DeleteDatasetRequest{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[15]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1449,7 +1528,7 @@ func (x *DeleteDatasetRequest) String() string {
 func (*DeleteDatasetRequest) ProtoMessage() {}
 
 func (x *DeleteDatasetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[15]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1462,7 +1541,7 @@ func (x *DeleteDatasetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteDatasetRequest.ProtoReflect.Descriptor instead.
 func (*DeleteDatasetRequest) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{15}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *DeleteDatasetRequest) GetScope() *v1.Scope {
@@ -1496,7 +1575,7 @@ type DeleteDatasetResponse struct {
 
 func (x *DeleteDatasetResponse) Reset() {
 	*x = DeleteDatasetResponse{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[16]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1508,7 +1587,7 @@ func (x *DeleteDatasetResponse) String() string {
 func (*DeleteDatasetResponse) ProtoMessage() {}
 
 func (x *DeleteDatasetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[16]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1521,7 +1600,7 @@ func (x *DeleteDatasetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteDatasetResponse.ProtoReflect.Descriptor instead.
 func (*DeleteDatasetResponse) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{16}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *DeleteDatasetResponse) GetQuestions() int32 {
@@ -1550,7 +1629,7 @@ type PutQuestionsRequest struct {
 
 func (x *PutQuestionsRequest) Reset() {
 	*x = PutQuestionsRequest{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[17]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1562,7 +1641,7 @@ func (x *PutQuestionsRequest) String() string {
 func (*PutQuestionsRequest) ProtoMessage() {}
 
 func (x *PutQuestionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[17]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1575,7 +1654,7 @@ func (x *PutQuestionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutQuestionsRequest.ProtoReflect.Descriptor instead.
 func (*PutQuestionsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{17}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *PutQuestionsRequest) GetScope() *v1.Scope {
@@ -1615,7 +1694,7 @@ type PutQuestionsResponse struct {
 
 func (x *PutQuestionsResponse) Reset() {
 	*x = PutQuestionsResponse{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[18]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1627,7 +1706,7 @@ func (x *PutQuestionsResponse) String() string {
 func (*PutQuestionsResponse) ProtoMessage() {}
 
 func (x *PutQuestionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[18]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1640,7 +1719,7 @@ func (x *PutQuestionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutQuestionsResponse.ProtoReflect.Descriptor instead.
 func (*PutQuestionsResponse) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{18}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *PutQuestionsResponse) GetQuestions() []*Question {
@@ -1660,7 +1739,7 @@ type ListQuestionsRequest struct {
 
 func (x *ListQuestionsRequest) Reset() {
 	*x = ListQuestionsRequest{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[19]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1672,7 +1751,7 @@ func (x *ListQuestionsRequest) String() string {
 func (*ListQuestionsRequest) ProtoMessage() {}
 
 func (x *ListQuestionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[19]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1685,7 +1764,7 @@ func (x *ListQuestionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListQuestionsRequest.ProtoReflect.Descriptor instead.
 func (*ListQuestionsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{19}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ListQuestionsRequest) GetScope() *v1.Scope {
@@ -1712,7 +1791,7 @@ type ListQuestionsResponse struct {
 
 func (x *ListQuestionsResponse) Reset() {
 	*x = ListQuestionsResponse{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[20]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1724,7 +1803,7 @@ func (x *ListQuestionsResponse) String() string {
 func (*ListQuestionsResponse) ProtoMessage() {}
 
 func (x *ListQuestionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[20]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1737,7 +1816,7 @@ func (x *ListQuestionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListQuestionsResponse.ProtoReflect.Descriptor instead.
 func (*ListQuestionsResponse) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{20}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ListQuestionsResponse) GetQuestions() []*Question {
@@ -1766,7 +1845,7 @@ type DeleteQuestionsRequest struct {
 
 func (x *DeleteQuestionsRequest) Reset() {
 	*x = DeleteQuestionsRequest{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[21]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1778,7 +1857,7 @@ func (x *DeleteQuestionsRequest) String() string {
 func (*DeleteQuestionsRequest) ProtoMessage() {}
 
 func (x *DeleteQuestionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[21]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1791,7 +1870,7 @@ func (x *DeleteQuestionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteQuestionsRequest.ProtoReflect.Descriptor instead.
 func (*DeleteQuestionsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{21}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *DeleteQuestionsRequest) GetScope() *v1.Scope {
@@ -1831,7 +1910,7 @@ type DeleteQuestionsResponse struct {
 
 func (x *DeleteQuestionsResponse) Reset() {
 	*x = DeleteQuestionsResponse{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[22]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1843,7 +1922,7 @@ func (x *DeleteQuestionsResponse) String() string {
 func (*DeleteQuestionsResponse) ProtoMessage() {}
 
 func (x *DeleteQuestionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[22]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1856,7 +1935,7 @@ func (x *DeleteQuestionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteQuestionsResponse.ProtoReflect.Descriptor instead.
 func (*DeleteQuestionsResponse) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{22}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *DeleteQuestionsResponse) GetDeleted() int32 {
@@ -1879,7 +1958,7 @@ type ImportRequest struct {
 
 func (x *ImportRequest) Reset() {
 	*x = ImportRequest{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[23]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1891,7 +1970,7 @@ func (x *ImportRequest) String() string {
 func (*ImportRequest) ProtoMessage() {}
 
 func (x *ImportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[23]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1904,7 +1983,7 @@ func (x *ImportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportRequest.ProtoReflect.Descriptor instead.
 func (*ImportRequest) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{23}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ImportRequest) GetScope() *v1.Scope {
@@ -1954,13 +2033,14 @@ type StartRunRequest struct {
 	BudgetUsd     float64                `protobuf:"fixed64,8,opt,name=budget_usd,json=budgetUsd,proto3" json:"budget_usd,omitempty"`             // 0 means 1 dollar
 	BaselineRunId string                 `protobuf:"bytes,9,opt,name=baseline_run_id,json=baselineRunId,proto3" json:"baseline_run_id,omitempty"` // an earlier run of the dataset. An answer that differs is asked again
 	Author        *v1.Author             `protobuf:"bytes,10,opt,name=author,proto3" json:"author,omitempty"`
+	Ask           *AskOptions            `protobuf:"bytes,11,opt,name=ask,proto3" json:"ask,omitempty"` // how every question is asked
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StartRunRequest) Reset() {
 	*x = StartRunRequest{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[24]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1972,7 +2052,7 @@ func (x *StartRunRequest) String() string {
 func (*StartRunRequest) ProtoMessage() {}
 
 func (x *StartRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[24]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1985,7 +2065,7 @@ func (x *StartRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartRunRequest.ProtoReflect.Descriptor instead.
 func (*StartRunRequest) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{24}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *StartRunRequest) GetScope() *v1.Scope {
@@ -2058,6 +2138,13 @@ func (x *StartRunRequest) GetAuthor() *v1.Author {
 	return nil
 }
 
+func (x *StartRunRequest) GetAsk() *AskOptions {
+	if x != nil {
+		return x.Ask
+	}
+	return nil
+}
+
 type GetRunRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
@@ -2068,7 +2155,7 @@ type GetRunRequest struct {
 
 func (x *GetRunRequest) Reset() {
 	*x = GetRunRequest{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[25]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2080,7 +2167,7 @@ func (x *GetRunRequest) String() string {
 func (*GetRunRequest) ProtoMessage() {}
 
 func (x *GetRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[25]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2093,7 +2180,7 @@ func (x *GetRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRunRequest.ProtoReflect.Descriptor instead.
 func (*GetRunRequest) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{25}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *GetRunRequest) GetScope() *v1.Scope {
@@ -2121,7 +2208,7 @@ type ListRunsRequest struct {
 
 func (x *ListRunsRequest) Reset() {
 	*x = ListRunsRequest{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[26]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2133,7 +2220,7 @@ func (x *ListRunsRequest) String() string {
 func (*ListRunsRequest) ProtoMessage() {}
 
 func (x *ListRunsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[26]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2146,7 +2233,7 @@ func (x *ListRunsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRunsRequest.ProtoReflect.Descriptor instead.
 func (*ListRunsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{26}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ListRunsRequest) GetScope() *v1.Scope {
@@ -2179,7 +2266,7 @@ type ListRunsResponse struct {
 
 func (x *ListRunsResponse) Reset() {
 	*x = ListRunsResponse{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[27]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2191,7 +2278,7 @@ func (x *ListRunsResponse) String() string {
 func (*ListRunsResponse) ProtoMessage() {}
 
 func (x *ListRunsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[27]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2204,7 +2291,7 @@ func (x *ListRunsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRunsResponse.ProtoReflect.Descriptor instead.
 func (*ListRunsResponse) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{27}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ListRunsResponse) GetRuns() []*Run {
@@ -2224,7 +2311,7 @@ type ListResultsRequest struct {
 
 func (x *ListResultsRequest) Reset() {
 	*x = ListResultsRequest{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[28]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2236,7 +2323,7 @@ func (x *ListResultsRequest) String() string {
 func (*ListResultsRequest) ProtoMessage() {}
 
 func (x *ListResultsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[28]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2249,7 +2336,7 @@ func (x *ListResultsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListResultsRequest.ProtoReflect.Descriptor instead.
 func (*ListResultsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{28}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ListResultsRequest) GetScope() *v1.Scope {
@@ -2276,7 +2363,7 @@ type ListResultsResponse struct {
 
 func (x *ListResultsResponse) Reset() {
 	*x = ListResultsResponse{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[29]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2288,7 +2375,7 @@ func (x *ListResultsResponse) String() string {
 func (*ListResultsResponse) ProtoMessage() {}
 
 func (x *ListResultsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[29]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2301,7 +2388,7 @@ func (x *ListResultsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListResultsResponse.ProtoReflect.Descriptor instead.
 func (*ListResultsResponse) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{29}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ListResultsResponse) GetResults() []*Result {
@@ -2328,7 +2415,7 @@ type CancelRunRequest struct {
 
 func (x *CancelRunRequest) Reset() {
 	*x = CancelRunRequest{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[30]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2340,7 +2427,7 @@ func (x *CancelRunRequest) String() string {
 func (*CancelRunRequest) ProtoMessage() {}
 
 func (x *CancelRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[30]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2353,7 +2440,7 @@ func (x *CancelRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelRunRequest.ProtoReflect.Descriptor instead.
 func (*CancelRunRequest) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{30}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *CancelRunRequest) GetScope() *v1.Scope {
@@ -2381,7 +2468,7 @@ type CompareRunsRequest struct {
 
 func (x *CompareRunsRequest) Reset() {
 	*x = CompareRunsRequest{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[31]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2393,7 +2480,7 @@ func (x *CompareRunsRequest) String() string {
 func (*CompareRunsRequest) ProtoMessage() {}
 
 func (x *CompareRunsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[31]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2406,7 +2493,7 @@ func (x *CompareRunsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompareRunsRequest.ProtoReflect.Descriptor instead.
 func (*CompareRunsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{31}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *CompareRunsRequest) GetScope() *v1.Scope {
@@ -2440,7 +2527,7 @@ type Pair struct {
 
 func (x *Pair) Reset() {
 	*x = Pair{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[32]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2452,7 +2539,7 @@ func (x *Pair) String() string {
 func (*Pair) ProtoMessage() {}
 
 func (x *Pair) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[32]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2465,7 +2552,7 @@ func (x *Pair) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Pair.ProtoReflect.Descriptor instead.
 func (*Pair) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{32}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *Pair) GetBefore() *Result {
@@ -2499,7 +2586,7 @@ type CompareRunsResponse struct {
 
 func (x *CompareRunsResponse) Reset() {
 	*x = CompareRunsResponse{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[33]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2511,7 +2598,7 @@ func (x *CompareRunsResponse) String() string {
 func (*CompareRunsResponse) ProtoMessage() {}
 
 func (x *CompareRunsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[33]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2524,7 +2611,7 @@ func (x *CompareRunsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompareRunsResponse.ProtoReflect.Descriptor instead.
 func (*CompareRunsResponse) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{33}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *CompareRunsResponse) GetBefore() *Run {
@@ -2603,7 +2690,7 @@ type CorrectVerdictRequest struct {
 
 func (x *CorrectVerdictRequest) Reset() {
 	*x = CorrectVerdictRequest{}
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[34]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2615,7 +2702,7 @@ func (x *CorrectVerdictRequest) String() string {
 func (*CorrectVerdictRequest) ProtoMessage() {}
 
 func (x *CorrectVerdictRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[34]
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2628,7 +2715,7 @@ func (x *CorrectVerdictRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CorrectVerdictRequest.ProtoReflect.Descriptor instead.
 func (*CorrectVerdictRequest) Descriptor() ([]byte, []int) {
-	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{34}
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *CorrectVerdictRequest) GetScope() *v1.Scope {
@@ -2670,7 +2757,7 @@ var File_argus_answertests_v1_answertests_proto protoreflect.FileDescriptor
 
 const file_argus_answertests_v1_answertests_proto_rawDesc = "" +
 	"\n" +
-	"&argus/answertests/v1/answertests.proto\x12\x14argus.answertests.v1\x1a\x1cargus/common/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x87\x02\n" +
+	"&argus/answertests/v1/answertests.proto\x12\x14argus.answertests.v1\x1a\x16argus/ask/v1/ask.proto\x1a\x1cargus/common/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x87\x02\n" +
 	"\aDataset\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
@@ -2715,7 +2802,7 @@ const file_argus_answertests_v1_answertests_proto_rawDesc = "" +
 	"\n" +
 	"not_graded\x18\x06 \x01(\x05R\tnotGraded\x12\x19\n" +
 	"\bby_model\x18\a \x01(\x05R\abyModel\x12\x1c\n" +
-	"\tcorrected\x18\b \x01(\x05R\tcorrected\"\xa4\x05\n" +
+	"\tcorrected\x18\b \x01(\x05R\tcorrected\"\xd8\x05\n" +
 	"\x03Run\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -2738,7 +2825,14 @@ const file_argus_answertests_v1_answertests_proto_rawDesc = "" +
 	"\n" +
 	"started_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x12;\n" +
 	"\vfinished_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"finishedAt\"\xdd\x01\n" +
+	"finishedAt\x122\n" +
+	"\x03ask\x18\x12 \x01(\v2 .argus.answertests.v1.AskOptionsR\x03ask\"\xca\x01\n" +
+	"\n" +
+	"AskOptions\x12,\n" +
+	"\x04mode\x18\x01 \x01(\x0e2\x18.argus.ask.v1.AnswerModeR\x04mode\x12/\n" +
+	"\ainclude\x18\x02 \x01(\v2\x15.argus.ask.v1.IncludeR\ainclude\x12,\n" +
+	"\x06limits\x18\x03 \x01(\v2\x14.argus.ask.v1.LimitsR\x06limits\x12/\n" +
+	"\aranking\x18\x04 \x01(\v2\x15.argus.ask.v1.RankingR\aranking\"\xdd\x01\n" +
 	"\bCitation\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
@@ -2832,7 +2926,7 @@ const file_argus_answertests_v1_answertests_proto_rawDesc = "" +
 	"dataset_id\x18\x02 \x01(\tR\tdatasetId\x12\x1a\n" +
 	"\bfilename\x18\x03 \x01(\tR\bfilename\x12\x12\n" +
 	"\x04data\x18\x04 \x01(\fR\x04data\x12/\n" +
-	"\x06author\x18\x05 \x01(\v2\x17.argus.common.v1.AuthorR\x06author\"\x8f\x03\n" +
+	"\x06author\x18\x05 \x01(\v2\x17.argus.common.v1.AuthorR\x06author\"\xc3\x03\n" +
 	"\x0fStartRunRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1d\n" +
 	"\n" +
@@ -2846,7 +2940,8 @@ const file_argus_answertests_v1_answertests_proto_rawDesc = "" +
 	"budget_usd\x18\b \x01(\x01R\tbudgetUsd\x12&\n" +
 	"\x0fbaseline_run_id\x18\t \x01(\tR\rbaselineRunId\x12/\n" +
 	"\x06author\x18\n" +
-	" \x01(\v2\x17.argus.common.v1.AuthorR\x06author\"M\n" +
+	" \x01(\v2\x17.argus.common.v1.AuthorR\x06author\x122\n" +
+	"\x03ask\x18\v \x01(\v2 .argus.answertests.v1.AskOptionsR\x03ask\"M\n" +
 	"\rGetRunRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\"t\n" +
@@ -2933,7 +3028,7 @@ func file_argus_answertests_v1_answertests_proto_rawDescGZIP() []byte {
 }
 
 var file_argus_answertests_v1_answertests_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_argus_answertests_v1_answertests_proto_msgTypes = make([]protoimpl.MessageInfo, 35)
+var file_argus_answertests_v1_answertests_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
 var file_argus_answertests_v1_answertests_proto_goTypes = []any{
 	(Verdict)(0),                    // 0: argus.answertests.v1.Verdict
 	(RunState)(0),                   // 1: argus.answertests.v1.RunState
@@ -2944,137 +3039,148 @@ var file_argus_answertests_v1_answertests_proto_goTypes = []any{
 	(*Question)(nil),                // 6: argus.answertests.v1.Question
 	(*Totals)(nil),                  // 7: argus.answertests.v1.Totals
 	(*Run)(nil),                     // 8: argus.answertests.v1.Run
-	(*Citation)(nil),                // 9: argus.answertests.v1.Citation
-	(*Answer)(nil),                  // 10: argus.answertests.v1.Answer
-	(*CheckResult)(nil),             // 11: argus.answertests.v1.CheckResult
-	(*Correction)(nil),              // 12: argus.answertests.v1.Correction
-	(*Result)(nil),                  // 13: argus.answertests.v1.Result
-	(*PutDatasetRequest)(nil),       // 14: argus.answertests.v1.PutDatasetRequest
-	(*ListDatasetsRequest)(nil),     // 15: argus.answertests.v1.ListDatasetsRequest
-	(*ListDatasetsResponse)(nil),    // 16: argus.answertests.v1.ListDatasetsResponse
-	(*DeleteDatasetRequest)(nil),    // 17: argus.answertests.v1.DeleteDatasetRequest
-	(*DeleteDatasetResponse)(nil),   // 18: argus.answertests.v1.DeleteDatasetResponse
-	(*PutQuestionsRequest)(nil),     // 19: argus.answertests.v1.PutQuestionsRequest
-	(*PutQuestionsResponse)(nil),    // 20: argus.answertests.v1.PutQuestionsResponse
-	(*ListQuestionsRequest)(nil),    // 21: argus.answertests.v1.ListQuestionsRequest
-	(*ListQuestionsResponse)(nil),   // 22: argus.answertests.v1.ListQuestionsResponse
-	(*DeleteQuestionsRequest)(nil),  // 23: argus.answertests.v1.DeleteQuestionsRequest
-	(*DeleteQuestionsResponse)(nil), // 24: argus.answertests.v1.DeleteQuestionsResponse
-	(*ImportRequest)(nil),           // 25: argus.answertests.v1.ImportRequest
-	(*StartRunRequest)(nil),         // 26: argus.answertests.v1.StartRunRequest
-	(*GetRunRequest)(nil),           // 27: argus.answertests.v1.GetRunRequest
-	(*ListRunsRequest)(nil),         // 28: argus.answertests.v1.ListRunsRequest
-	(*ListRunsResponse)(nil),        // 29: argus.answertests.v1.ListRunsResponse
-	(*ListResultsRequest)(nil),      // 30: argus.answertests.v1.ListResultsRequest
-	(*ListResultsResponse)(nil),     // 31: argus.answertests.v1.ListResultsResponse
-	(*CancelRunRequest)(nil),        // 32: argus.answertests.v1.CancelRunRequest
-	(*CompareRunsRequest)(nil),      // 33: argus.answertests.v1.CompareRunsRequest
-	(*Pair)(nil),                    // 34: argus.answertests.v1.Pair
-	(*CompareRunsResponse)(nil),     // 35: argus.answertests.v1.CompareRunsResponse
-	(*CorrectVerdictRequest)(nil),   // 36: argus.answertests.v1.CorrectVerdictRequest
-	(*timestamppb.Timestamp)(nil),   // 37: google.protobuf.Timestamp
-	(*v1.Author)(nil),               // 38: argus.common.v1.Author
-	(*v1.Models)(nil),               // 39: argus.common.v1.Models
-	(*v1.Scope)(nil),                // 40: argus.common.v1.Scope
+	(*AskOptions)(nil),              // 9: argus.answertests.v1.AskOptions
+	(*Citation)(nil),                // 10: argus.answertests.v1.Citation
+	(*Answer)(nil),                  // 11: argus.answertests.v1.Answer
+	(*CheckResult)(nil),             // 12: argus.answertests.v1.CheckResult
+	(*Correction)(nil),              // 13: argus.answertests.v1.Correction
+	(*Result)(nil),                  // 14: argus.answertests.v1.Result
+	(*PutDatasetRequest)(nil),       // 15: argus.answertests.v1.PutDatasetRequest
+	(*ListDatasetsRequest)(nil),     // 16: argus.answertests.v1.ListDatasetsRequest
+	(*ListDatasetsResponse)(nil),    // 17: argus.answertests.v1.ListDatasetsResponse
+	(*DeleteDatasetRequest)(nil),    // 18: argus.answertests.v1.DeleteDatasetRequest
+	(*DeleteDatasetResponse)(nil),   // 19: argus.answertests.v1.DeleteDatasetResponse
+	(*PutQuestionsRequest)(nil),     // 20: argus.answertests.v1.PutQuestionsRequest
+	(*PutQuestionsResponse)(nil),    // 21: argus.answertests.v1.PutQuestionsResponse
+	(*ListQuestionsRequest)(nil),    // 22: argus.answertests.v1.ListQuestionsRequest
+	(*ListQuestionsResponse)(nil),   // 23: argus.answertests.v1.ListQuestionsResponse
+	(*DeleteQuestionsRequest)(nil),  // 24: argus.answertests.v1.DeleteQuestionsRequest
+	(*DeleteQuestionsResponse)(nil), // 25: argus.answertests.v1.DeleteQuestionsResponse
+	(*ImportRequest)(nil),           // 26: argus.answertests.v1.ImportRequest
+	(*StartRunRequest)(nil),         // 27: argus.answertests.v1.StartRunRequest
+	(*GetRunRequest)(nil),           // 28: argus.answertests.v1.GetRunRequest
+	(*ListRunsRequest)(nil),         // 29: argus.answertests.v1.ListRunsRequest
+	(*ListRunsResponse)(nil),        // 30: argus.answertests.v1.ListRunsResponse
+	(*ListResultsRequest)(nil),      // 31: argus.answertests.v1.ListResultsRequest
+	(*ListResultsResponse)(nil),     // 32: argus.answertests.v1.ListResultsResponse
+	(*CancelRunRequest)(nil),        // 33: argus.answertests.v1.CancelRunRequest
+	(*CompareRunsRequest)(nil),      // 34: argus.answertests.v1.CompareRunsRequest
+	(*Pair)(nil),                    // 35: argus.answertests.v1.Pair
+	(*CompareRunsResponse)(nil),     // 36: argus.answertests.v1.CompareRunsResponse
+	(*CorrectVerdictRequest)(nil),   // 37: argus.answertests.v1.CorrectVerdictRequest
+	(*timestamppb.Timestamp)(nil),   // 38: google.protobuf.Timestamp
+	(*v1.Author)(nil),               // 39: argus.common.v1.Author
+	(*v1.Models)(nil),               // 40: argus.common.v1.Models
+	(v11.AnswerMode)(0),             // 41: argus.ask.v1.AnswerMode
+	(*v11.Include)(nil),             // 42: argus.ask.v1.Include
+	(*v11.Limits)(nil),              // 43: argus.ask.v1.Limits
+	(*v11.Ranking)(nil),             // 44: argus.ask.v1.Ranking
+	(*v1.Scope)(nil),                // 45: argus.common.v1.Scope
 }
 var file_argus_answertests_v1_answertests_proto_depIdxs = []int32{
-	37, // 0: argus.answertests.v1.Dataset.created_at:type_name -> google.protobuf.Timestamp
-	38, // 1: argus.answertests.v1.Dataset.by:type_name -> argus.common.v1.Author
+	38, // 0: argus.answertests.v1.Dataset.created_at:type_name -> google.protobuf.Timestamp
+	39, // 1: argus.answertests.v1.Dataset.by:type_name -> argus.common.v1.Author
 	8,  // 2: argus.answertests.v1.Dataset.last_run:type_name -> argus.answertests.v1.Run
 	3,  // 3: argus.answertests.v1.Checks.facts:type_name -> argus.answertests.v1.Fact
 	4,  // 4: argus.answertests.v1.Checks.sparql:type_name -> argus.answertests.v1.Sparql
 	5,  // 5: argus.answertests.v1.Question.checks:type_name -> argus.answertests.v1.Checks
-	37, // 6: argus.answertests.v1.Question.created_at:type_name -> google.protobuf.Timestamp
-	37, // 7: argus.answertests.v1.Run.known_at:type_name -> google.protobuf.Timestamp
-	39, // 8: argus.answertests.v1.Run.models:type_name -> argus.common.v1.Models
+	38, // 6: argus.answertests.v1.Question.created_at:type_name -> google.protobuf.Timestamp
+	38, // 7: argus.answertests.v1.Run.known_at:type_name -> google.protobuf.Timestamp
+	40, // 8: argus.answertests.v1.Run.models:type_name -> argus.common.v1.Models
 	1,  // 9: argus.answertests.v1.Run.state:type_name -> argus.answertests.v1.RunState
 	7,  // 10: argus.answertests.v1.Run.totals:type_name -> argus.answertests.v1.Totals
-	38, // 11: argus.answertests.v1.Run.by:type_name -> argus.common.v1.Author
-	37, // 12: argus.answertests.v1.Run.started_at:type_name -> google.protobuf.Timestamp
-	37, // 13: argus.answertests.v1.Run.finished_at:type_name -> google.protobuf.Timestamp
-	9,  // 14: argus.answertests.v1.Answer.citations:type_name -> argus.answertests.v1.Citation
-	0,  // 15: argus.answertests.v1.CheckResult.verdict:type_name -> argus.answertests.v1.Verdict
-	0,  // 16: argus.answertests.v1.Correction.verdict:type_name -> argus.answertests.v1.Verdict
-	38, // 17: argus.answertests.v1.Correction.by:type_name -> argus.common.v1.Author
-	37, // 18: argus.answertests.v1.Correction.at:type_name -> google.protobuf.Timestamp
-	6,  // 19: argus.answertests.v1.Result.question:type_name -> argus.answertests.v1.Question
-	10, // 20: argus.answertests.v1.Result.answer:type_name -> argus.answertests.v1.Answer
-	0,  // 21: argus.answertests.v1.Result.verdict:type_name -> argus.answertests.v1.Verdict
-	0,  // 22: argus.answertests.v1.Result.graded:type_name -> argus.answertests.v1.Verdict
-	11, // 23: argus.answertests.v1.Result.checks:type_name -> argus.answertests.v1.CheckResult
-	12, // 24: argus.answertests.v1.Result.correction:type_name -> argus.answertests.v1.Correction
-	37, // 25: argus.answertests.v1.Result.finished_at:type_name -> google.protobuf.Timestamp
-	40, // 26: argus.answertests.v1.PutDatasetRequest.scope:type_name -> argus.common.v1.Scope
-	38, // 27: argus.answertests.v1.PutDatasetRequest.author:type_name -> argus.common.v1.Author
-	40, // 28: argus.answertests.v1.ListDatasetsRequest.scope:type_name -> argus.common.v1.Scope
-	2,  // 29: argus.answertests.v1.ListDatasetsResponse.datasets:type_name -> argus.answertests.v1.Dataset
-	40, // 30: argus.answertests.v1.DeleteDatasetRequest.scope:type_name -> argus.common.v1.Scope
-	38, // 31: argus.answertests.v1.DeleteDatasetRequest.author:type_name -> argus.common.v1.Author
-	40, // 32: argus.answertests.v1.PutQuestionsRequest.scope:type_name -> argus.common.v1.Scope
-	6,  // 33: argus.answertests.v1.PutQuestionsRequest.questions:type_name -> argus.answertests.v1.Question
-	38, // 34: argus.answertests.v1.PutQuestionsRequest.author:type_name -> argus.common.v1.Author
-	6,  // 35: argus.answertests.v1.PutQuestionsResponse.questions:type_name -> argus.answertests.v1.Question
-	40, // 36: argus.answertests.v1.ListQuestionsRequest.scope:type_name -> argus.common.v1.Scope
-	6,  // 37: argus.answertests.v1.ListQuestionsResponse.questions:type_name -> argus.answertests.v1.Question
-	40, // 38: argus.answertests.v1.DeleteQuestionsRequest.scope:type_name -> argus.common.v1.Scope
-	38, // 39: argus.answertests.v1.DeleteQuestionsRequest.author:type_name -> argus.common.v1.Author
-	40, // 40: argus.answertests.v1.ImportRequest.scope:type_name -> argus.common.v1.Scope
-	38, // 41: argus.answertests.v1.ImportRequest.author:type_name -> argus.common.v1.Author
-	40, // 42: argus.answertests.v1.StartRunRequest.scope:type_name -> argus.common.v1.Scope
-	37, // 43: argus.answertests.v1.StartRunRequest.known_at:type_name -> google.protobuf.Timestamp
-	39, // 44: argus.answertests.v1.StartRunRequest.models:type_name -> argus.common.v1.Models
-	38, // 45: argus.answertests.v1.StartRunRequest.author:type_name -> argus.common.v1.Author
-	40, // 46: argus.answertests.v1.GetRunRequest.scope:type_name -> argus.common.v1.Scope
-	40, // 47: argus.answertests.v1.ListRunsRequest.scope:type_name -> argus.common.v1.Scope
-	8,  // 48: argus.answertests.v1.ListRunsResponse.runs:type_name -> argus.answertests.v1.Run
-	40, // 49: argus.answertests.v1.ListResultsRequest.scope:type_name -> argus.common.v1.Scope
-	13, // 50: argus.answertests.v1.ListResultsResponse.results:type_name -> argus.answertests.v1.Result
-	40, // 51: argus.answertests.v1.CancelRunRequest.scope:type_name -> argus.common.v1.Scope
-	40, // 52: argus.answertests.v1.CompareRunsRequest.scope:type_name -> argus.common.v1.Scope
-	13, // 53: argus.answertests.v1.Pair.before:type_name -> argus.answertests.v1.Result
-	13, // 54: argus.answertests.v1.Pair.after:type_name -> argus.answertests.v1.Result
-	8,  // 55: argus.answertests.v1.CompareRunsResponse.before:type_name -> argus.answertests.v1.Run
-	8,  // 56: argus.answertests.v1.CompareRunsResponse.after:type_name -> argus.answertests.v1.Run
-	34, // 57: argus.answertests.v1.CompareRunsResponse.worse:type_name -> argus.answertests.v1.Pair
-	34, // 58: argus.answertests.v1.CompareRunsResponse.better:type_name -> argus.answertests.v1.Pair
-	34, // 59: argus.answertests.v1.CompareRunsResponse.same:type_name -> argus.answertests.v1.Pair
-	34, // 60: argus.answertests.v1.CompareRunsResponse.unclear:type_name -> argus.answertests.v1.Pair
-	40, // 61: argus.answertests.v1.CorrectVerdictRequest.scope:type_name -> argus.common.v1.Scope
-	0,  // 62: argus.answertests.v1.CorrectVerdictRequest.verdict:type_name -> argus.answertests.v1.Verdict
-	38, // 63: argus.answertests.v1.CorrectVerdictRequest.author:type_name -> argus.common.v1.Author
-	14, // 64: argus.answertests.v1.AnswerTestsService.PutDataset:input_type -> argus.answertests.v1.PutDatasetRequest
-	15, // 65: argus.answertests.v1.AnswerTestsService.ListDatasets:input_type -> argus.answertests.v1.ListDatasetsRequest
-	17, // 66: argus.answertests.v1.AnswerTestsService.DeleteDataset:input_type -> argus.answertests.v1.DeleteDatasetRequest
-	19, // 67: argus.answertests.v1.AnswerTestsService.PutQuestions:input_type -> argus.answertests.v1.PutQuestionsRequest
-	21, // 68: argus.answertests.v1.AnswerTestsService.ListQuestions:input_type -> argus.answertests.v1.ListQuestionsRequest
-	23, // 69: argus.answertests.v1.AnswerTestsService.DeleteQuestions:input_type -> argus.answertests.v1.DeleteQuestionsRequest
-	25, // 70: argus.answertests.v1.AnswerTestsService.Import:input_type -> argus.answertests.v1.ImportRequest
-	26, // 71: argus.answertests.v1.AnswerTestsService.StartRun:input_type -> argus.answertests.v1.StartRunRequest
-	27, // 72: argus.answertests.v1.AnswerTestsService.GetRun:input_type -> argus.answertests.v1.GetRunRequest
-	28, // 73: argus.answertests.v1.AnswerTestsService.ListRuns:input_type -> argus.answertests.v1.ListRunsRequest
-	30, // 74: argus.answertests.v1.AnswerTestsService.ListResults:input_type -> argus.answertests.v1.ListResultsRequest
-	32, // 75: argus.answertests.v1.AnswerTestsService.CancelRun:input_type -> argus.answertests.v1.CancelRunRequest
-	33, // 76: argus.answertests.v1.AnswerTestsService.CompareRuns:input_type -> argus.answertests.v1.CompareRunsRequest
-	36, // 77: argus.answertests.v1.AnswerTestsService.CorrectVerdict:input_type -> argus.answertests.v1.CorrectVerdictRequest
-	2,  // 78: argus.answertests.v1.AnswerTestsService.PutDataset:output_type -> argus.answertests.v1.Dataset
-	16, // 79: argus.answertests.v1.AnswerTestsService.ListDatasets:output_type -> argus.answertests.v1.ListDatasetsResponse
-	18, // 80: argus.answertests.v1.AnswerTestsService.DeleteDataset:output_type -> argus.answertests.v1.DeleteDatasetResponse
-	20, // 81: argus.answertests.v1.AnswerTestsService.PutQuestions:output_type -> argus.answertests.v1.PutQuestionsResponse
-	22, // 82: argus.answertests.v1.AnswerTestsService.ListQuestions:output_type -> argus.answertests.v1.ListQuestionsResponse
-	24, // 83: argus.answertests.v1.AnswerTestsService.DeleteQuestions:output_type -> argus.answertests.v1.DeleteQuestionsResponse
-	20, // 84: argus.answertests.v1.AnswerTestsService.Import:output_type -> argus.answertests.v1.PutQuestionsResponse
-	8,  // 85: argus.answertests.v1.AnswerTestsService.StartRun:output_type -> argus.answertests.v1.Run
-	8,  // 86: argus.answertests.v1.AnswerTestsService.GetRun:output_type -> argus.answertests.v1.Run
-	29, // 87: argus.answertests.v1.AnswerTestsService.ListRuns:output_type -> argus.answertests.v1.ListRunsResponse
-	31, // 88: argus.answertests.v1.AnswerTestsService.ListResults:output_type -> argus.answertests.v1.ListResultsResponse
-	8,  // 89: argus.answertests.v1.AnswerTestsService.CancelRun:output_type -> argus.answertests.v1.Run
-	35, // 90: argus.answertests.v1.AnswerTestsService.CompareRuns:output_type -> argus.answertests.v1.CompareRunsResponse
-	13, // 91: argus.answertests.v1.AnswerTestsService.CorrectVerdict:output_type -> argus.answertests.v1.Result
-	78, // [78:92] is the sub-list for method output_type
-	64, // [64:78] is the sub-list for method input_type
-	64, // [64:64] is the sub-list for extension type_name
-	64, // [64:64] is the sub-list for extension extendee
-	0,  // [0:64] is the sub-list for field type_name
+	39, // 11: argus.answertests.v1.Run.by:type_name -> argus.common.v1.Author
+	38, // 12: argus.answertests.v1.Run.started_at:type_name -> google.protobuf.Timestamp
+	38, // 13: argus.answertests.v1.Run.finished_at:type_name -> google.protobuf.Timestamp
+	9,  // 14: argus.answertests.v1.Run.ask:type_name -> argus.answertests.v1.AskOptions
+	41, // 15: argus.answertests.v1.AskOptions.mode:type_name -> argus.ask.v1.AnswerMode
+	42, // 16: argus.answertests.v1.AskOptions.include:type_name -> argus.ask.v1.Include
+	43, // 17: argus.answertests.v1.AskOptions.limits:type_name -> argus.ask.v1.Limits
+	44, // 18: argus.answertests.v1.AskOptions.ranking:type_name -> argus.ask.v1.Ranking
+	10, // 19: argus.answertests.v1.Answer.citations:type_name -> argus.answertests.v1.Citation
+	0,  // 20: argus.answertests.v1.CheckResult.verdict:type_name -> argus.answertests.v1.Verdict
+	0,  // 21: argus.answertests.v1.Correction.verdict:type_name -> argus.answertests.v1.Verdict
+	39, // 22: argus.answertests.v1.Correction.by:type_name -> argus.common.v1.Author
+	38, // 23: argus.answertests.v1.Correction.at:type_name -> google.protobuf.Timestamp
+	6,  // 24: argus.answertests.v1.Result.question:type_name -> argus.answertests.v1.Question
+	11, // 25: argus.answertests.v1.Result.answer:type_name -> argus.answertests.v1.Answer
+	0,  // 26: argus.answertests.v1.Result.verdict:type_name -> argus.answertests.v1.Verdict
+	0,  // 27: argus.answertests.v1.Result.graded:type_name -> argus.answertests.v1.Verdict
+	12, // 28: argus.answertests.v1.Result.checks:type_name -> argus.answertests.v1.CheckResult
+	13, // 29: argus.answertests.v1.Result.correction:type_name -> argus.answertests.v1.Correction
+	38, // 30: argus.answertests.v1.Result.finished_at:type_name -> google.protobuf.Timestamp
+	45, // 31: argus.answertests.v1.PutDatasetRequest.scope:type_name -> argus.common.v1.Scope
+	39, // 32: argus.answertests.v1.PutDatasetRequest.author:type_name -> argus.common.v1.Author
+	45, // 33: argus.answertests.v1.ListDatasetsRequest.scope:type_name -> argus.common.v1.Scope
+	2,  // 34: argus.answertests.v1.ListDatasetsResponse.datasets:type_name -> argus.answertests.v1.Dataset
+	45, // 35: argus.answertests.v1.DeleteDatasetRequest.scope:type_name -> argus.common.v1.Scope
+	39, // 36: argus.answertests.v1.DeleteDatasetRequest.author:type_name -> argus.common.v1.Author
+	45, // 37: argus.answertests.v1.PutQuestionsRequest.scope:type_name -> argus.common.v1.Scope
+	6,  // 38: argus.answertests.v1.PutQuestionsRequest.questions:type_name -> argus.answertests.v1.Question
+	39, // 39: argus.answertests.v1.PutQuestionsRequest.author:type_name -> argus.common.v1.Author
+	6,  // 40: argus.answertests.v1.PutQuestionsResponse.questions:type_name -> argus.answertests.v1.Question
+	45, // 41: argus.answertests.v1.ListQuestionsRequest.scope:type_name -> argus.common.v1.Scope
+	6,  // 42: argus.answertests.v1.ListQuestionsResponse.questions:type_name -> argus.answertests.v1.Question
+	45, // 43: argus.answertests.v1.DeleteQuestionsRequest.scope:type_name -> argus.common.v1.Scope
+	39, // 44: argus.answertests.v1.DeleteQuestionsRequest.author:type_name -> argus.common.v1.Author
+	45, // 45: argus.answertests.v1.ImportRequest.scope:type_name -> argus.common.v1.Scope
+	39, // 46: argus.answertests.v1.ImportRequest.author:type_name -> argus.common.v1.Author
+	45, // 47: argus.answertests.v1.StartRunRequest.scope:type_name -> argus.common.v1.Scope
+	38, // 48: argus.answertests.v1.StartRunRequest.known_at:type_name -> google.protobuf.Timestamp
+	40, // 49: argus.answertests.v1.StartRunRequest.models:type_name -> argus.common.v1.Models
+	39, // 50: argus.answertests.v1.StartRunRequest.author:type_name -> argus.common.v1.Author
+	9,  // 51: argus.answertests.v1.StartRunRequest.ask:type_name -> argus.answertests.v1.AskOptions
+	45, // 52: argus.answertests.v1.GetRunRequest.scope:type_name -> argus.common.v1.Scope
+	45, // 53: argus.answertests.v1.ListRunsRequest.scope:type_name -> argus.common.v1.Scope
+	8,  // 54: argus.answertests.v1.ListRunsResponse.runs:type_name -> argus.answertests.v1.Run
+	45, // 55: argus.answertests.v1.ListResultsRequest.scope:type_name -> argus.common.v1.Scope
+	14, // 56: argus.answertests.v1.ListResultsResponse.results:type_name -> argus.answertests.v1.Result
+	45, // 57: argus.answertests.v1.CancelRunRequest.scope:type_name -> argus.common.v1.Scope
+	45, // 58: argus.answertests.v1.CompareRunsRequest.scope:type_name -> argus.common.v1.Scope
+	14, // 59: argus.answertests.v1.Pair.before:type_name -> argus.answertests.v1.Result
+	14, // 60: argus.answertests.v1.Pair.after:type_name -> argus.answertests.v1.Result
+	8,  // 61: argus.answertests.v1.CompareRunsResponse.before:type_name -> argus.answertests.v1.Run
+	8,  // 62: argus.answertests.v1.CompareRunsResponse.after:type_name -> argus.answertests.v1.Run
+	35, // 63: argus.answertests.v1.CompareRunsResponse.worse:type_name -> argus.answertests.v1.Pair
+	35, // 64: argus.answertests.v1.CompareRunsResponse.better:type_name -> argus.answertests.v1.Pair
+	35, // 65: argus.answertests.v1.CompareRunsResponse.same:type_name -> argus.answertests.v1.Pair
+	35, // 66: argus.answertests.v1.CompareRunsResponse.unclear:type_name -> argus.answertests.v1.Pair
+	45, // 67: argus.answertests.v1.CorrectVerdictRequest.scope:type_name -> argus.common.v1.Scope
+	0,  // 68: argus.answertests.v1.CorrectVerdictRequest.verdict:type_name -> argus.answertests.v1.Verdict
+	39, // 69: argus.answertests.v1.CorrectVerdictRequest.author:type_name -> argus.common.v1.Author
+	15, // 70: argus.answertests.v1.AnswerTestsService.PutDataset:input_type -> argus.answertests.v1.PutDatasetRequest
+	16, // 71: argus.answertests.v1.AnswerTestsService.ListDatasets:input_type -> argus.answertests.v1.ListDatasetsRequest
+	18, // 72: argus.answertests.v1.AnswerTestsService.DeleteDataset:input_type -> argus.answertests.v1.DeleteDatasetRequest
+	20, // 73: argus.answertests.v1.AnswerTestsService.PutQuestions:input_type -> argus.answertests.v1.PutQuestionsRequest
+	22, // 74: argus.answertests.v1.AnswerTestsService.ListQuestions:input_type -> argus.answertests.v1.ListQuestionsRequest
+	24, // 75: argus.answertests.v1.AnswerTestsService.DeleteQuestions:input_type -> argus.answertests.v1.DeleteQuestionsRequest
+	26, // 76: argus.answertests.v1.AnswerTestsService.Import:input_type -> argus.answertests.v1.ImportRequest
+	27, // 77: argus.answertests.v1.AnswerTestsService.StartRun:input_type -> argus.answertests.v1.StartRunRequest
+	28, // 78: argus.answertests.v1.AnswerTestsService.GetRun:input_type -> argus.answertests.v1.GetRunRequest
+	29, // 79: argus.answertests.v1.AnswerTestsService.ListRuns:input_type -> argus.answertests.v1.ListRunsRequest
+	31, // 80: argus.answertests.v1.AnswerTestsService.ListResults:input_type -> argus.answertests.v1.ListResultsRequest
+	33, // 81: argus.answertests.v1.AnswerTestsService.CancelRun:input_type -> argus.answertests.v1.CancelRunRequest
+	34, // 82: argus.answertests.v1.AnswerTestsService.CompareRuns:input_type -> argus.answertests.v1.CompareRunsRequest
+	37, // 83: argus.answertests.v1.AnswerTestsService.CorrectVerdict:input_type -> argus.answertests.v1.CorrectVerdictRequest
+	2,  // 84: argus.answertests.v1.AnswerTestsService.PutDataset:output_type -> argus.answertests.v1.Dataset
+	17, // 85: argus.answertests.v1.AnswerTestsService.ListDatasets:output_type -> argus.answertests.v1.ListDatasetsResponse
+	19, // 86: argus.answertests.v1.AnswerTestsService.DeleteDataset:output_type -> argus.answertests.v1.DeleteDatasetResponse
+	21, // 87: argus.answertests.v1.AnswerTestsService.PutQuestions:output_type -> argus.answertests.v1.PutQuestionsResponse
+	23, // 88: argus.answertests.v1.AnswerTestsService.ListQuestions:output_type -> argus.answertests.v1.ListQuestionsResponse
+	25, // 89: argus.answertests.v1.AnswerTestsService.DeleteQuestions:output_type -> argus.answertests.v1.DeleteQuestionsResponse
+	21, // 90: argus.answertests.v1.AnswerTestsService.Import:output_type -> argus.answertests.v1.PutQuestionsResponse
+	8,  // 91: argus.answertests.v1.AnswerTestsService.StartRun:output_type -> argus.answertests.v1.Run
+	8,  // 92: argus.answertests.v1.AnswerTestsService.GetRun:output_type -> argus.answertests.v1.Run
+	30, // 93: argus.answertests.v1.AnswerTestsService.ListRuns:output_type -> argus.answertests.v1.ListRunsResponse
+	32, // 94: argus.answertests.v1.AnswerTestsService.ListResults:output_type -> argus.answertests.v1.ListResultsResponse
+	8,  // 95: argus.answertests.v1.AnswerTestsService.CancelRun:output_type -> argus.answertests.v1.Run
+	36, // 96: argus.answertests.v1.AnswerTestsService.CompareRuns:output_type -> argus.answertests.v1.CompareRunsResponse
+	14, // 97: argus.answertests.v1.AnswerTestsService.CorrectVerdict:output_type -> argus.answertests.v1.Result
+	84, // [84:98] is the sub-list for method output_type
+	70, // [70:84] is the sub-list for method input_type
+	70, // [70:70] is the sub-list for extension type_name
+	70, // [70:70] is the sub-list for extension extendee
+	0,  // [0:70] is the sub-list for field type_name
 }
 
 func init() { file_argus_answertests_v1_answertests_proto_init() }
@@ -3088,7 +3194,7 @@ func file_argus_answertests_v1_answertests_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_answertests_v1_answertests_proto_rawDesc), len(file_argus_answertests_v1_answertests_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   35,
+			NumMessages:   36,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -40,7 +40,7 @@ var Mentions = &store.Table{Name: "mentions", IDPrefix: "men", ValidOf: docValid
 // Assertions are the facts: a subject, a property and an object entity or a value, on both time axes.
 var Assertions = &store.Table{Name: "assertions", World: true, IDPrefix: "ass", SnapshotFix: liveAtTheTime,
 	Defaults: store.Row{"assertion_status": "asserted", "locked": false},
-	Index:    []string{"subject_id", "object_id"},
+	Index:    []string{"subject_id", "object_id"}, Past: []string{"subject_id", "object_id"},
 	Columns: store.Cols(
 		"id", store.Text, "subject_id", store.Text, "property_id", store.Text, "object_id", store.Text,
 		"value", store.JSON, "value_norm", store.Text, "assertion_status", store.Text, "confidence", store.Real,
@@ -50,10 +50,11 @@ var Assertions = &store.Table{Name: "assertions", World: true, IDPrefix: "ass", 
 
 // Evidence is the exact text a fact or entity was read from.
 var Evidence = &store.Table{Name: "evidence", IDPrefix: "evi", ValidOf: docValid,
-	Index: []string{"target_id", "doc_id"}, Columns: store.Cols(
+	Index: []string{"target_id", "doc_id"}, Past: []string{"target_id"}, Columns: store.Cols(
 		"id", store.Text, "target_kind", store.Text, "target_id", store.Text, "doc_id", store.Text,
 		"revision", store.Integer, "start", store.Integer, "end", store.Integer, "quote", store.Text,
-		"speaker", store.Text, "context", store.Text)}
+		"speaker", store.Text, "context", store.Text, "says_from", store.Text, "says_to", store.Text,
+		"dated", store.Boolean)}
 
 // EntityMerges records every merge and exactly which rows it re-pointed, so it can be undone.
 var EntityMerges = &store.Table{Name: "entity_merges", IDPrefix: "ent", Columns: store.Cols(
@@ -117,8 +118,8 @@ func docValid(ctx context.Context, _ *store.Store, r store.Row, tx string) (stri
 		return tx, ""
 	}
 	if doc, ok := docs[did]; ok {
-		if doc.Date != "" {
-			return doc.Date, ""
+		if start := doc.Start(); start != "" {
+			return start, ""
 		}
 		if doc.CreatedAt != "" {
 			return doc.CreatedAt, ""

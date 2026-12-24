@@ -51,7 +51,7 @@ func (d StoredDocs) Document(ctx context.Context, id string) (*Document, error) 
 		return nil, notRead(id, err)
 	}
 	return &Document{ID: id, Title: r.Title, SourceType: r.SourceType, Body: r.Body, Date: r.Date,
-		Revision: r.Revision, Stamp: r.Stamp}, nil
+		Period: r.Period, Revision: r.Revision, Stamp: r.Stamp}, nil
 }
 
 // Chunks reads a document's passages with their segments. For a store that does not say where a passage lies, it is
@@ -125,7 +125,8 @@ func (d StoredDocs) MarkExtracted(ctx context.Context, id, stamp string) error {
 	return d.Marks.Mark(ctx, doc)
 }
 
-// LatestDocs lists the newest revision of every source. With onlyNew, those whose text was not read yet.
+// LatestDocs lists the newest revision of every source. With onlyNew, those whose text was not read yet. A
+// document that was taken back is left out.
 func (d StoredDocs) LatestDocs(ctx context.Context, onlyNew bool) ([]string, error) {
 	all, err := d.R.List(ctx, documents.Query{Current: true})
 	if err != nil {
@@ -139,7 +140,7 @@ func (d StoredDocs) LatestDocs(ctx context.Context, onlyNew bool) ([]string, err
 	}
 	var out []string
 	for _, doc := range all {
-		if stamp, ok := marked[doc.ID]; !ok || stamp != doc.Stamp {
+		if stamp, ok := marked[doc.ID]; !doc.Period.Void && (!ok || stamp != doc.Stamp) {
 			out = append(out, doc.ID)
 		}
 	}

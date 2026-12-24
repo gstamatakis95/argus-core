@@ -107,7 +107,7 @@ func TestWholeWay(t *testing.T) {
 	}
 	steps := first["growth"].(M)["calls"].([]step)
 	last := steps[len(steps)-1]
-	if len(steps) != 7 || last.Classes == 0 || last.Facts <= steps[0].Facts || first["right"].(int) == 0 {
+	if len(steps) != 6 || last.Classes == 0 || last.Facts <= steps[0].Facts || first["right"].(int) == 0 {
 		t.Errorf("%d right, growth %+v", first["right"], steps)
 	}
 	b, err := os.ReadFile(filepath.Join(dir, reportFile))
@@ -141,11 +141,11 @@ func TestPast(t *testing.T) {
 		t.Fatal(err)
 	}
 	qs := []question{c.questions[0], c.questions[5]}
-	then, err := l.ask(t.Context(), "then", qs, l.steps[4].knownAt)
+	then, err := l.ask(t.Context(), "then", qs, l.steps[4].knownAt, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	now, err := l.ask(t.Context(), "now", qs, l.steps[5].knownAt)
+	now, err := l.ask(t.Context(), "now", qs, l.steps[5].knownAt, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

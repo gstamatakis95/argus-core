@@ -17,7 +17,7 @@
 .rs-answer.is-unknown { border: 1px dashed var(--ink-3); }
 .rs-verdict { display: flex; align-items: baseline; gap: .75rem; flex-wrap: wrap; }
 .rs-verdict > b { font-size: var(--t-2xl); letter-spacing: -0.015em; }
-.rs-verdict > p { font: var(--t-lg)/1.4 var(--read); flex: 1 1 16.25rem; max-width: 70ch; }
+.rs-verdict > p { font: var(--t-lg)/1.4 var(--ui); flex: 1 1 16.25rem; max-width: 70ch; }
 .rs-answer.is-yes .rs-verdict > b, .rs-verdict.is-yes > b { color: var(--green); }
 .rs-answer.is-no .rs-verdict > b, .rs-verdict.is-no > b { color: var(--rose); }
 .rs-verdict.small { margin: .25rem 0 .75rem; } .rs-verdict.small > b { font-size: var(--t-lg); } .rs-verdict.small > p { font: inherit; color: var(--ink-2); }
@@ -47,7 +47,7 @@
 .rs-about li button:hover { color: var(--blue); }
 
 .rs-preview { max-height: 60vh; overflow: auto; }
-.rs-said { font: var(--t-lg)/1.4 var(--read); }
+.rs-said { font: var(--t-lg)/1.4 var(--ui); }
 .rs-preview .help { margin-top: .375rem; }
 .rs-gained li { padding: 2px 0 2px 1rem; position: relative; }
 .rs-gained li::before { content: "+"; position: absolute; left: 0; color: var(--green); font-weight: 700; }

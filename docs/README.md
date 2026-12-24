@@ -13,12 +13,14 @@ Short guides to how Argus works. Read them in order, or open the one you need. A
 | Use it | |
 | --- | --- |
 | [Usage](usage.md) | Commands, the API by task, running with a model |
+| [Loading many entries](entries.md) | A hundred thousand dated entries, when each one holds, and what cancels what |
 | [Without a model](without-a-model.md) | Everything from a file to an answer with no LLM, and what you give up |
+| [Guidance](guidance.md) | Tell the models in your own words what to look for, how to name it and how to answer |
 | [Automations](automations.md) | Rules that send a message, ask a model or start an agent when the graph changes |
 | [Working with your agents](agents.md) | Connect Claude, Cursor or Codex, what they can do, how a role decides, and how it is tested |
 | [Answer tests](answer-tests.md) | Your own questions with expected answers, and what a change made worse |
 | [The workbench](workbench.md) | Every screen, adding files, standards and exports |
-| [Exploring a sample](samples.md) | A year of invented customer calls to look around in, with a tour |
+| [Exploring a sample](samples.md) | Real press releases of NASA to look around in, with a tour |
 | [People and access](people-and-access.md) | People, agents, teams and roles, and what each may do |
 | [Cloning a namespace](cloning.md) | Copy everything under a new name, as it is now or as it was |
 | [Configuration](configuration.md) | Every setting, in one file |
@@ -32,6 +34,7 @@ Short guides to how Argus works. Read them in order, or open the one you need. A
 | [Swapping a part](swapping-parts.md) | Another database, file store or model, and running with no server at all |
 | [Swapping an algorithm](algorithms.md) | Another way to read, merge or check, or other numbers for the one there is |
 | [The LLM Gateway](llm-gateway.md) | How models are called, chosen and paid for |
+| [Telemetry](telemetry.md) | Traces, metrics and model calls in the monitoring you already have |
 | [Benchmarks](../benchmarks/README.md) | Score a change in seconds with `make bench` |
 | [Quality](quality.md) | How good the results are and how that is measured |
 | [Datadog on pull requests](datadog-on-pull-requests.md) | Optional review comments, test results and coverage |

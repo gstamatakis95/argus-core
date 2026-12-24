@@ -40,6 +40,14 @@ type fakes struct {
 	graded int
 }
 
+// Check refuses rounds below zero.
+func (f *fakes) Check(o *pb.AskOptions) error {
+	if o.GetLimits().GetRounds() < 0 {
+		return ErrInvalid
+	}
+	return nil
+}
+
 // Answer records the question and the namespace it came in.
 func (f *fakes) Answer(ctx context.Context, q Asked) (*Reply, error) {
 	sc, _ := scope.From(ctx)

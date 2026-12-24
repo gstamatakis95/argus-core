@@ -80,12 +80,14 @@ func (p *place) dataset(ctx context.Context, name string, qs []question) (string
 }
 
 // ask asks every question once, as of a moment or now when it is zero, and returns the judged answers.
-func (l *loader) ask(ctx context.Context, name string, qs []question, at time.Time) ([]answer, error) {
+func (l *loader) ask(ctx context.Context, name string, qs []question, at time.Time,
+	how *testsv1.AskOptions) ([]answer, error) {
 	id, by, err := l.p.dataset(ctx, name, qs)
 	if err != nil {
 		return nil, err
 	}
-	req := &testsv1.StartRunRequest{DatasetId: id, UseModel: true, Grade: true, BudgetUsd: unlimited}
+	req := &testsv1.StartRunRequest{DatasetId: id, UseModel: true, Grade: true, BudgetUsd: unlimited,
+		Ask: how}
 	if !at.IsZero() {
 		req.KnownAt = timestamppb.New(at)
 	}

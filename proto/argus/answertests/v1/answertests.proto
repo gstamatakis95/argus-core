@@ -9,6 +9,7 @@ syntax = "proto3";
 
 package argus.answertests.v1;
 
+import "argus/ask/v1/ask.proto";
 import "argus/common/v1/common.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -128,6 +129,16 @@ message Run {
   argus.common.v1.Author by = 15;
   google.protobuf.Timestamp started_at = 16;
   google.protobuf.Timestamp finished_at = 17;
+  AskOptions ask = 18;
+}
+
+// AskOptions are the choices that Ask offers for a question, here for every question of a run. What is not set keeps
+// the standard of Ask.
+message AskOptions {
+  argus.ask.v1.AnswerMode mode = 1;
+  argus.ask.v1.Include include = 2;
+  argus.ask.v1.Limits limits = 3;  // without a budget_usd, which the run has
+  argus.ask.v1.Ranking ranking = 4;
 }
 
 message Citation {
@@ -241,6 +252,7 @@ message StartRunRequest {
   double budget_usd = 8;              // 0 means 1 dollar
   string baseline_run_id = 9;         // an earlier run of the dataset. An answer that differs is asked again
   argus.common.v1.Author author = 10;
+  AskOptions ask = 11;  // how every question is asked
 }
 message GetRunRequest {
   argus.common.v1.Scope scope = 1;

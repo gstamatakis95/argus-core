@@ -46,7 +46,8 @@ func runOf(r store.Row) *extractionv1.Run {
 	out := &extractionv1.Run{Id: store.Str(r, "id"), Kind: store.Str(r, "kind"), State: stateOf(store.Str(r, "status")),
 		StartedAt: tsOf(store.Str(r, "started_at")), FinishedAt: tsOf(store.Str(r, "finished_at")),
 		Error: store.Str(r, "error"), RegistryChangesetId: gstr(stats, "changeset_id")}
-	out.Documents = int32(fnum(stats, "documents", float64(len(store.List(params, "doc_ids")))))
+	out.Documents = int32(fnum(stats, "documents", fnum(params, "documents",
+		float64(len(store.List(params, "doc_ids"))))))
 	out.StatementsProposed = int32(fnum(stats, "ops", 0))
 	out.FactsWritten = int32(fnum(stats, "committed", 0))
 	if u, ok := stats["usage"].(map[string]any); ok {

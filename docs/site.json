@@ -14,8 +14,10 @@
       "pages": [
         {"file": "ask-and-search.md", "live": "ask"},
         {"file": "time.md", "label": "Look back in time", "live": "timeline"},
+        {"file": "entries.md", "label": "Load many entries"},
         {"file": "agents.md", "live": "ask"},
         {"file": "review.md", "label": "Review and correct", "live": "review"},
+        {"file": "guidance.md", "label": "Guidance in your words"},
         {"file": "workbench.md", "live": "overview"},
         {"file": "automations.md", "live": "automations"},
         {"file": "answer-tests.md", "live": "tests"},
@@ -32,6 +34,7 @@
         {"file": "configuration.md"},
         {"file": "identity-providers.md", "label": "Your own sign-in"},
         {"file": "llm-gateway.md"},
+        {"file": "telemetry.md"},
         {"file": "swapping-parts.md"},
         {"file": "algorithms.md"},
         {"file": "layers.md"},

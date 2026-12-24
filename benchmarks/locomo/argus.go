@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1/answertestsv1connect"
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
@@ -24,7 +25,11 @@ import (
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	registryv1 "github.com/gstamatakis95/argus-core/gen/go/argus/registry/v1"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/registry/v1/registryv1connect"
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/core"
+	"github.com/gstamatakis95/argus-core/internal/extraction"
+	"github.com/gstamatakis95/argus-core/internal/kit/config"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/hash"
@@ -41,6 +46,8 @@ var opened atomic.Int64
 // place is a running argus and the clients of its services.
 type place struct {
 	model      *model
+	domains    *core.Domains
+	runs       int // the runs of argus that were seen
 	server     *server.Server
 	web        *httptest.Server
 	stop       context.CancelFunc
@@ -75,21 +82,36 @@ func (*model) Info() *gatewayv1.ProviderInfo {
 		Capabilities: []gatewayv1.Capability{gatewayv1.Capability_CAPABILITY_GENERATE}}
 }
 
+// readingAll are the settings of the run with every new document read, not only dropped files.
+func readingAll(c config.Config) config.Config {
+	s := &settingsv1.Settings{}
+	if c.Settings.Settings != nil {
+		s = proto.CloneOf(c.Settings.Settings)
+	}
+	if s.Extraction == nil {
+		s.Extraction = &settingsv1.Extraction{}
+	}
+	s.Extraction.ReadNew = proto.String("all")
+	c.Settings = config.Settings{Settings: s}
+	return c
+}
+
 // open starts argus with the settings of the run. Its calls to a model go to the generator, which counts the money and
-// tries again when a provider refuses.
+// tries again when a provider refuses. New documents are not queued for reading, since the loader reads each itself.
 func open(ctx context.Context, o Options) (*place, error) {
 	gw := port.New(nil)
 	gw.Register(hash.New(0))
 	m := &model{open: o.Model}
 	m.renew()
 	gw.Register(m)
-	d, err := core.Open(ctx, core.Options{URL: fmt.Sprintf("memory://locomo%d", opened.Add(1)), Config: o.Config,
-		LLM: &llmgateway.Domain{Gateway: gw, Handler: &llmgateway.Handler{Gateway: gw}}})
+	d, err := core.Open(ctx, core.Options{URL: fmt.Sprintf("memory://locomo%d", opened.Add(1)),
+		Config: readingAll(o.Config),
+		LLM:    &llmgateway.Domain{Gateway: gw, Handler: &llmgateway.Handler{Gateway: gw}}})
 	if err != nil {
 		return nil, err
 	}
-	ctx, stop := context.WithCancel(textutil.WithIDs(ctx, seed))
-	p := &place{model: m, server: server.Of(d, server.Options{}), stop: stop, worked: make(chan error, 1)}
+	ctx, stop := context.WithCancel(core.LearnHere(textutil.WithIDs(ctx, seed)))
+	p := &place{model: m, domains: d, server: server.Of(d, server.Options{}), stop: stop, worked: make(chan error, 1)}
 	p.web = httptest.NewUnstartedServer(p.server.Handler())
 	p.web.Config.BaseContext = func(net.Listener) context.Context { return ctx }
 	p.web.Start()
@@ -121,6 +143,28 @@ func (p *place) put(ctx context.Context, s session) (string, error) {
 		return "", err
 	}
 	return r.Msg.GetId(), nil
+}
+
+// learn has argus learn from a document, as it does from a dropped file, and returns the runs that this took.
+func (p *place) learn(ctx context.Context, id string) ([]*extractionv1.Run, error) {
+	p.model.renew()
+	ctx = scope.With(textutil.WithIDs(ctx, seed+1+uint64(p.runs)), scope.Default)
+	if _, err := p.domains.Extraction.Handle(ctx, extraction.LearnJob(id, "bench")); err != nil {
+		return nil, err
+	}
+	r, err := p.extraction.ListRuns(ctx, connect.NewRequest(&extractionv1.ListRunsRequest{
+		Page: &commonv1.PageRequest{Size: 200}}))
+	if err != nil {
+		return nil, err
+	}
+	fresh := r.Msg.GetRuns()[:len(r.Msg.GetRuns())-p.runs]
+	p.runs += len(fresh)
+	for _, x := range fresh {
+		if _, err := done(connect.NewResponse(x), nil); err != nil {
+			return nil, err
+		}
+	}
+	return fresh, nil
 }
 
 // discover has classes and properties proposed from documents.

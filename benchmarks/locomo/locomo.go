@@ -14,6 +14,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-core/benchmarks/public"
+	testsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
@@ -29,7 +30,8 @@ type Options struct {
 	Model func() port.Generator
 	N     int // how many conversations, all when negative
 	Way   Way
-	Dir   string // where the report goes, which quotes the data and so is never committed
+	Ask   *testsv1.AskOptions // how every question is asked, as the Ask screen does when nil
+	Dir   string              // where the report goes, which quotes the data and so is never committed
 	Log   func(string)
 }
 
@@ -121,7 +123,7 @@ func (o Options) one(ctx context.Context, c *conversation) (*part, error) {
 		return nil, fmt.Errorf("no question can be answered after %d sessions", o.Way.After)
 	}
 	o.Log(fmt.Sprintf("%s: asking %d questions", c.id, len(qs)))
-	as, err := l.ask(ctx, c.id, qs, at)
+	as, err := l.ask(ctx, c.id, qs, at, o.Ask)
 	if err != nil {
 		return nil, err
 	}

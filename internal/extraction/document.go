@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
 // Document is what extraction needs of a stored document.
@@ -17,6 +18,7 @@ type Document struct {
 	SourceType string
 	Body       string
 	Date       string
+	Period     documents.Period // when it holds, as far as that is known
 	Revision   int
 	Status     string
 	Stamp      string // of the text in Body, empty when the store gives none
@@ -40,6 +42,7 @@ type DocExtraction struct {
 	DocID      string
 	SourceType string
 	Date       string
+	Period     documents.Period
 	Revision   int
 	Mentions   []Mention
 	Facts      []*RawFact
@@ -71,8 +74,8 @@ func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, s
 		return nil, err
 	}
 	dc := be.Prepare(ctx, chunks)
-	out := &DocExtraction{DocID: docID, SourceType: doc.SourceType, Date: doc.Date, Revision: doc.Revision,
-		Stamp: doc.Stamp}
+	out := &DocExtraction{DocID: docID, SourceType: doc.SourceType, Date: doc.Date, Period: doc.Period,
+		Revision: doc.Revision, Stamp: doc.Stamp}
 	seenF := map[factKey]bool{}
 	seenM := map[[2]int]bool{}
 	transcript := doc.SourceType == "transcript"
@@ -118,10 +121,26 @@ func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, s
 	return out, nil
 }
 
+// about is the document as far as the time of its facts depends on it.
+func (dx *DocExtraction) about() documents.Document {
+	return documents.Document{ID: dx.DocID, Date: dx.Date, Period: dx.Period}
+}
+
 // evidenceOf is the evidence span of a fact read from a document.
 func evidenceOf(dx *DocExtraction, f *RawFact) knowledge.Span {
 	return knowledge.Span{DocID: dx.DocID, Revision: dx.Revision, Start: f.Start, End: f.End, Quote: f.Quote,
 		Speaker: f.Speaker, Context: f.CitedContext}
+}
+
+// datedEvidence is the evidence span of a fact that holds from vf to vt. A start that is the document's own is not one
+// that the quote states.
+func datedEvidence(dx *DocExtraction, f *RawFact, vf, vt string) knowledge.Span {
+	sp := evidenceOf(dx, f)
+	if vf == dx.about().Start() {
+		vf = ""
+	}
+	sp.Dated, sp.From, sp.To = true, vf, vt
+	return sp
 }
 
 // prefetch warms a caching backend in parallel: every chunk's extraction and, optionally, every grounded fact's

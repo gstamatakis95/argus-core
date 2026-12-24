@@ -5,8 +5,12 @@ package main
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"path/filepath"
+
+	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/agents"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals"
@@ -14,6 +18,8 @@ import (
 	"github.com/gstamatakis95/argus-core/benchmarks/locomo"
 	"github.com/gstamatakis95/argus-core/benchmarks/public"
 	"github.com/gstamatakis95/argus-core/benchmarks/retrieval"
+	testsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
+	askv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
@@ -173,10 +179,29 @@ func runReview(ctx context.Context, j *job) (M, error) {
 // locomoTalks is how many conversations a run reads: what the flags say, else one, since each costs money.
 func locomoTalks(o *options) int { return cmp.Or(o.n, 1) }
 
-// locomoFile names the committed result for a number of conversations and a moment.
+// locomoFile names the committed result for a number of conversations and a way to load and ask.
 func locomoFile(o *options) string {
-	return filepath.Join("bench", fmt.Sprintf("locomo-answers-%s-%d-%s.json", cmp.Or(o.setting, "all"), locomoTalks(o),
-		o.reader()))
+	name := cmp.Or(o.setting, "in_turn")
+	if o.ask != "" {
+		sum := sha256.Sum256([]byte(o.ask))
+		name += "-" + hex.EncodeToString(sum[:4])
+	}
+	return filepath.Join("bench", fmt.Sprintf("locomo-answers-%s-%d-%s.json", name, locomoTalks(o), o.reader()))
+}
+
+// askOptions reads how questions are asked: nothing, reflect, or any options as JSON.
+func askOptions(s string) (*testsv1.AskOptions, error) {
+	switch s {
+	case "":
+		return nil, nil
+	case "reflect":
+		return &testsv1.AskOptions{Mode: askv1.AnswerMode_ANSWER_MODE_REFLECT}, nil
+	}
+	o := &testsv1.AskOptions{}
+	if err := protojson.Unmarshal([]byte(s), o); err != nil {
+		return nil, fmt.Errorf("--ask is reflect or the options of a question as JSON: %w", err)
+	}
+	return o, nil
 }
 
 // runLoCoMoAnswers has argus read conversations and answer the questions about them, with the settings of argus.yaml.
@@ -185,11 +210,15 @@ func runLoCoMoAnswers(ctx context.Context, j *job) (M, error) {
 	if err != nil {
 		return nil, err
 	}
+	how, err := askOptions(j.opt.ask)
+	if err != nil {
+		return nil, err
+	}
 	c, _, err := config.Load(j.opt.config, j.opt.set)
 	if err != nil {
 		return nil, err
 	}
-	return locomo.Run(ctx, locomo.Options{Config: c, Model: j.view, N: locomoTalks(j.opt), Way: way,
+	return locomo.Run(ctx, locomo.Options{Config: c, Model: j.view, N: locomoTalks(j.opt), Way: way, Ask: how,
 		Dir: filepath.Join(j.opt.out, "locomo-answers"), Log: j.log})
 }
 

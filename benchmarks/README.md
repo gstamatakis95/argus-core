@@ -103,12 +103,12 @@ This costs money. The run refuses calls that would pass `BUDGET`, which is 1 dol
 <img src="../docs/diagrams/bench-locomo.svg" alt="Chats go in one by one in the order of their dates, argus builds its ontology and facts, answers every question once, a model judges, and a report is written"></picture>
 
 ```bash
-make bench-model S=locomo-answers BUDGET=7 ARGS="--config benchmarks/locomo/argus.yaml"
+make bench-model S=locomo-answers BUDGET=3 ARGS="--config benchmarks/locomo/argus.yaml"
 ```
 
-That is the first conversation, 19 chats and 152 questions. `--n 3` takes three. The chats go in one after the other, which takes hours and costs about 5 dollars. For each new one argus looks for classes in all chats so far, and at the end it reads the facts of all of them once more.
+That is the first conversation, 19 chats and 152 questions. `--n 3` takes three. The chats go in one after the other, which takes a few hours.
 
-- **Argus does the work.** It proposes the classes, reads the facts and writes the answers, with the settings that anybody gets.
+- **Argus does the work.** It learns from each chat as it does from a file that you drop on the workbench, and writes the answers, with the settings that anybody gets.
 - **Asking and judging are [answer tests](../docs/answer-tests.md)**, the same ones that users of argus have. The model of the step `grade` judges.
 - **[`locomo/argus.yaml`](locomo/argus.yaml) fixes the models**, cheap ones, so that a score that moved was moved by argus. It needs an [OpenRouter](../docs/llm-gateway.md#openrouter) key.
 - **OpenRouter picks a host for each call**, so a fresh run can move the score a little. Kept answers give the same score again. To pin the host, temperature and seed, put `go run ./benchmarks/replay/proxy` in between and set its address as the `url` of the provider.
@@ -118,8 +118,10 @@ Nothing else is needed. When you want to try something, each of these changes on
 
 | To | Add to `ARGS` |
 | --- | --- |
-| Load all chats first and learn from them together, for a fifth of the cost and without the growth | `--setting at_once` |
+| Load all chats first and learn from them together, which is faster and shows no growth | `--setting at_once` |
 | Ask as argus knew it after 10 chats, only what was said by then | `--setting after_10` |
+| Ask with [Reflect](../docs/ask-and-search.md#reflect) | `--ask reflect` |
+| Ask with any other options of a question | `--ask` and the `AskOptions` of the [contract](../proto/argus/answertests/v1/answertests.proto) as JSON |
 | Change any setting of argus | `--set settings.ask.recipe=ask` |
 
 ## Long conversations next to other memory systems
@@ -135,7 +137,7 @@ Point the harness at the proxy with `OPENAI_BASE_URL=http://127.0.0.1:8099/v1`. 
 
 ## An agent at work
 
-`agents` loads the sample of customer calls into core, connects over MCP and gives out 13 jobs, such as "Who corrected it?" and "The seat count is wrong. Do what is right." It needs no server and no platform.
+`agents` loads [the sample](../docs/samples.md) into core, connects over MCP and gives out 13 jobs, such as "Who corrected it?" and "One of the days is wrong. Do what is right." It needs no server and no platform.
 
 <picture><source media="(max-width: 1199px)" srcset="../docs/diagrams/agent-test-phone.svg">
 <img src="../docs/diagrams/agent-test.svg" alt="Jobs go to a script or to a model. Both use the same tools of an argus with sample data, and what they hand in is scored on four counts"></picture>
@@ -162,6 +164,7 @@ Runs share nothing but files under `runs/` and `.argus/`, so give each agent its
 | `agents/` | The jobs for agents, and who does them |
 | `public/` | The public benchmarks |
 | `locomo/` | Questions about long conversations, answered by argus, and the piece that connects argus to another harness |
+| `entries/` | An invented company of any size, to try [loading many entries](../docs/entries.md) |
 | `gold/` | The gold sets: documents with the schema and facts they state |
 | `results/` | Committed results |
 | `replay/` | Model answers kept on disk, and the budget |

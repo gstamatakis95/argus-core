@@ -11,7 +11,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -25,33 +24,13 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
-)
-
-//go:embed prompts/*.txt
-var promptFiles embed.FS
-
-// prompt reads one of the system prompts.
-func prompt(name string) string {
-	b, err := promptFiles.ReadFile("prompts/" + name + ".txt")
-	if err != nil {
-		panic(err)
-	}
-	return string(b)
-}
-
-var (
-	extractSystem    = prompt("extract")
-	timeRule         = prompt("time")
-	openMode         = prompt("open")
-	closedMode       = prompt("closed")
-	canonTypesSystem = prompt("canon_types")
-	canonPredsSystem = prompt("canon_preds")
-	taxonomySystem   = prompt("taxonomy")
+	"github.com/gstamatakis95/argus-core/prompts"
 )
 
 // promptVersion is part of every cache key.
@@ -76,10 +55,12 @@ func defaultModelConfig() modelConfig {
 	return modelConfig{Gleanings: 1, Views: 3, Workers: 8, ValidTime: true}
 }
 
-// answerCache holds one answer per distinct prompt and the requests in flight.
+// answerCache holds one answer per distinct prompt and the requests in flight. older are the answers from before the
+// last call of forget.
 type answerCache struct {
 	mu       sync.Mutex
 	done     map[string]map[string]any
+	older    map[string]map[string]any
 	inflight map[string]*flight
 }
 
@@ -122,6 +103,13 @@ func (b *Model) Again(salt string) Backend {
 	c.st = &modelState{timeStats: map[string]int{}}
 	c.cfg.CacheSalt = b.cfg.CacheSalt + salt
 	return &c
+}
+
+// forget lets go of the answers that were there at the last call, and keeps the newer ones until the next.
+func (b *Model) forget() {
+	b.ans.mu.Lock()
+	defer b.ans.mu.Unlock()
+	b.ans.older, b.ans.done = b.ans.done, map[string]map[string]any{}
 }
 
 // Name names the backend by its extraction and judgement models.
@@ -251,6 +239,9 @@ func (b *Model) await(ctx context.Context, k, step string) (map[string]any, *fli
 	for {
 		b.ans.mu.Lock()
 		v, ok := b.ans.done[k]
+		if !ok {
+			v, ok = b.ans.older[k]
+		}
 		f := b.ans.inflight[k]
 		if !ok && f == nil {
 			f = &flight{done: make(chan struct{})}
@@ -408,6 +399,11 @@ func glist(m map[string]any, k string) []map[string]any {
 	return out
 }
 
+// guided adds what people say about the ontology to the prompt of a step that builds it.
+func guided(ctx context.Context, system string) string {
+	return guidance.Add(ctx, system, guidance.Ontology)
+}
+
 // Define writes a one-sentence glossary definition.
 func (b *Model) Define(ctx context.Context, card ConceptCard, usages []string) (string, error) {
 	if card.Definition != "" {
@@ -420,10 +416,9 @@ func (b *Model) Define(ctx context.Context, card ConceptCard, usages []string) (
 	for _, u := range usages[:min(5, len(usages))] {
 		us = append(us, "- "+u)
 	}
-	user := fmt.Sprintf("Term (%s): %s\nExamples: %s\nUsages:\n", card.kind(), card.Label,
-		loose.QuoteList(card.Examples[:min(5, len(card.Examples))])) + strings.Join(us, "\n")
-	data, err := b.call(ctx, "define", "Write a one-sentence glossary definition for a term in a business ontology. "+
-		"Say what it is, not how often it appears. No examples, no hedging.", user, 0,
+	user := prompts.Fill("extraction/define_message", "kind", card.kind(), "label", card.Label,
+		"examples", loose.QuoteList(card.Examples[:min(5, len(card.Examples))]), "usages", strings.Join(us, "\n"))
+	data, err := b.call(ctx, "define", guided(ctx, prompts.Text("extraction/define")), user, 0,
 		objSchema(map[string]any{"definition": tString}))
 	if err != nil {
 		return "", err
@@ -444,7 +439,7 @@ func cardText(c ConceptCard) string {
 	if ex == "" {
 		ex = "n/a"
 	}
-	return "label: " + c.Label + "\ndefinition: " + def + "\nexamples: " + ex
+	return prompts.Fill("extraction/concept", "label", c.Label, "definition", def, "examples", ex)
 }
 
 // SameConcept decides how A relates to B: same, narrower, broader or different.
@@ -452,11 +447,9 @@ func (b *Model) SameConcept(ctx context.Context, a, c ConceptCard) (string, floa
 	if !on(ctx, "same_concept") {
 		return b.h.SameConcept(ctx, a, c)
 	}
-	data, err := b.call(ctx, "same_concept", "Two candidate ontology elements were found in business documents. "+
-		"Decide how A relates to B: same (one concept, two wordings; for properties, the same relation, or its "+
-		"inverse with the arguments swapped), narrower (every A is a B), broader (every B is an A), or different. "+
-		"Opposites (includes vs excludes) are different. Give your confidence from 0 to 1.",
-		"Kind: "+a.kind()+"\nA\n"+cardText(a)+"\n\nB\n"+cardText(c), 0, objSchema(map[string]any{
+	data, err := b.call(ctx, "same_concept", guided(ctx, prompts.Text("extraction/same_concept")),
+		prompts.Fill("extraction/same_concept_message", "kind", a.kind(), "a", cardText(a), "b", cardText(c)),
+		0, objSchema(map[string]any{
 			"verdict": tEnum("same", "narrower", "broader", "different"), "confidence": tNumber}))
 	if err != nil || data == nil {
 		return "different", 0, err
@@ -480,10 +473,9 @@ func (b *Model) ChooseParent(ctx context.Context, child ConceptCard, cands []Con
 		}
 		opts[i] = fmt.Sprintf("%d. %s: %s", i, c.Label, def)
 	}
-	data, err := b.call(ctx, "choose_parent", "Pick the direct parent class (is-a) for a class in a business "+
-		"ontology. Answer with the index of the most specific candidate such that every instance of the class is "+
-		"an instance of it, or -1 when none qualifies. Part-of and related-to are not is-a.",
-		"Class\n"+cardText(child)+"\n\nCandidates\n"+strings.Join(opts, "\n"), 0,
+	data, err := b.call(ctx, "choose_parent", guided(ctx, prompts.Text("extraction/choose_parent")),
+		prompts.Fill("extraction/choose_parent_message", "class", cardText(child), "candidates",
+			strings.Join(opts, "\n")), 0,
 		objSchema(map[string]any{"index": tInteger, "confidence": tNumber}))
 	if err != nil {
 		return -1, 0, err
@@ -513,13 +505,11 @@ func (b *Model) Verify(ctx context.Context, f *RawFact, span string) (bool, floa
 	}
 	c := ""
 	if f.Context != "" {
-		c = "Text before the span (use it only to resolve pronouns, speakers and table column headers):\n" +
-			f.Context + "\n\n"
+		c = prompts.Fill("extraction/verify_context", "text", f.Context) + "\n\n"
 	}
-	data, err := b.call(ctx, "verify", "Check one extracted fact against its source span. supported is true only "+
-		"when the span states the fact with that status, once pronouns and column headers are resolved from the "+
-		"text before it. The fact's predicate may be a paraphrase of the span's wording.",
-		c+"Span: "+span+"\nFact: "+factText(f), 0, objSchema(map[string]any{"supported": tBool,
+	data, err := b.call(ctx, "verify", prompts.Text("extraction/verify"),
+		prompts.Fill("extraction/verify_message", "context", c, "span", span, "fact", factText(f)), 0,
+		objSchema(map[string]any{"supported": tBool,
 			"confidence": tNumber}))
 	if err != nil || data == nil {
 		return false, 0, err
@@ -536,12 +526,9 @@ func (b *Model) JudgeModel() string {
 // JudgeEntailment asks a stronger model than the extractor whether cited evidence entails a fact, and why. The
 // evaluations use it on samples.
 func (b *Model) JudgeEntailment(ctx context.Context, f *RawFact, evidence string) (bool, string, error) {
-	data, err := b.call(ctx, "judge", "You are grading a knowledge extraction system. Decide whether the cited "+
-		"evidence entails the fact, including its status (asserted, negated, hypothetical, requested). The evidence "+
-		"is a quote and, when the system cited them, verbatim source lines that go with it (the header of the quote's "+
-		"table, the speaker of the turn, an earlier sentence that names who a pronoun refers to). Be strict: world "+
-		"knowledge does not count, only what the evidence says.",
-		"Evidence:\n"+evidence+"\nFact: "+factText(f), 0, objSchema(map[string]any{"entailed": tBool,
+	data, err := b.call(ctx, "judge", prompts.Text("extraction/judge"),
+		prompts.Fill("extraction/judge_message", "evidence", evidence, "fact", factText(f)), 0,
+		objSchema(map[string]any{"entailed": tBool,
 			"reason": tString}))
 	if err != nil {
 		return false, "", err
@@ -562,10 +549,10 @@ func (b *Model) ClusterEntities(ctx context.Context, names []string) ([][]int, e
 	for i, n := range names {
 		lines[i] = fmt.Sprintf("%d. %s", i, promptJSON(map[string]any{"name": n}))
 	}
-	data, err := b.call(ctx, "cluster", "Group records that refer to the same real-world entity (spelling and "+
-		"transcription variants of one name). Different people or companies with similar names stay apart. "+
-		"Every index appears in exactly one group.", strings.Join(lines, "\n"), 0, objSchema(map[string]any{
-		"groups": tArray(tArray(tInteger))}))
+	data, err := b.call(ctx, "cluster", guidance.Add(ctx,
+		prompts.Text("extraction/cluster"), guidance.Entities), strings.Join(lines, "\n"), 0,
+		objSchema(map[string]any{
+			"groups": tArray(tArray(tInteger))}))
 	if err != nil {
 		return nil, err
 	}

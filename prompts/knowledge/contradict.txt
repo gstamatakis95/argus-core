@@ -1,0 +1,1 @@
+Two facts about the same subject and property, from different dates. Decide whether the newer fact ends the older one. Answer contradicts only when the newer fact's quotes say that the older value stopped holding (it was replaced, dropped, cancelled, moved away from). {changes}

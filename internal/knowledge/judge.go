@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 
 	"google.golang.org/protobuf/types/known/structpb"
@@ -19,6 +20,7 @@ import (
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
+	"github.com/gstamatakis95/argus-core/prompts"
 )
 
 // Judge is a backend for the model steps.
@@ -40,17 +42,6 @@ type llmJudge struct {
 	Gen llmgateway.Generator
 }
 
-const contradictSystem = "Two facts about the same subject and property, from different dates. Decide whether " +
-	"the newer fact ends the older one. Answer contradicts only when the newer fact's quotes say that the " +
-	"older value stopped holding (it was replaced, dropped, cancelled, moved away from). If both can hold " +
-	"at once, or the quotes do not say, answer compatible."
-
-const summarizeSystem = "Write a short summary of one entity from the facts listed, for a reader who does not " +
-	"know it. At most eight plain sentences. Every sentence restates one or more of the facts and lists " +
-	"their ids in fact_ids. Say nothing that is not in the facts. A fact with ended true no longer " +
-	"holds: put it in the past tense with its dates. Keep denied, requested and hypothetical facts " +
-	"marked as such. Lead with what holds now."
-
 // Name names the backend in summaries it wrote.
 func (j llmJudge) Name() string {
 	return "llm"
@@ -66,8 +57,10 @@ func (j llmJudge) Contradicts(ctx context.Context, models *commonv1.Models, newF
 	schema := objSchema(map[string]any{"verdict": map[string]any{"type": "string",
 		"enum": []any{"contradicts", "compatible"}}, "confidence": map[string]any{"type": "number"}},
 		"verdict", "confidence")
-	out, err := j.call(ctx, models, "contradict", contradictSystem,
-		"Newer fact: "+show(newF)+"\nOlder fact: "+show(oldF), schema)
+	system := guidance.Add(ctx, prompts.Fill("knowledge/contradict", "changes",
+		guidance.Standard(ctx, guidance.Changes)), guidance.Changes)
+	out, err := j.call(ctx, models, "contradict", system,
+		prompts.Fill("knowledge/contradict_message", "newer", show(newF), "older", show(oldF)), schema)
 	if err != nil || out == nil {
 		return "compatible", 0, err
 	}
@@ -88,9 +81,11 @@ func (j llmJudge) Summarize(ctx context.Context, models *commonv1.Models, entity
 	sentence := objSchema(map[string]any{"text": map[string]any{"type": "string"},
 		"fact_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}}, "text", "fact_ids")
 	schema := objSchema(map[string]any{"sentences": map[string]any{"type": "array", "items": sentence}}, "sentences")
-	user := "Entity: " + loose.Show(entity["name"]) + " (a " + loose.Show(entity["class"]) + ")\nFacts:\n" +
-		strings.Join(lines, "\n")
-	out, err := j.call(ctx, models, "summarize", summarizeSystem, user, schema)
+	user := prompts.Fill("knowledge/summarize_message", "name", loose.Show(entity["name"]), "class",
+		loose.Show(entity["class"]), "facts", strings.Join(lines, "\n"))
+	system := guidance.Add(ctx, prompts.Fill("knowledge/summarize", "summaries",
+		guidance.Standard(ctx, guidance.Summaries)), guidance.Summaries)
+	out, err := j.call(ctx, models, "summarize", system, user, schema)
 	if err != nil || out == nil {
 		return nil, err
 	}

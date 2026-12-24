@@ -1,0 +1,5 @@
+Document: {title} ({source}, dated {date})
+Text:
+<<<
+{text}
+>>>{focus}

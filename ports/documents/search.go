@@ -22,6 +22,9 @@ type SearchQuery struct {
 	Limit      int      // 0 for every candidate
 	Vectors    bool     // fill Hit.Vector where the store has one
 	At         At
+	// Since makes it a question about a period: found is what held at some time from Since up to At.Valid, and not
+	// only what holds at At.Valid. A store that does not know when documents end may pass over it.
+	Since string
 }
 
 // Placed is where one method put a hit: its score, and its rank from 1.

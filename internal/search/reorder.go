@@ -26,15 +26,18 @@ type candidate struct {
 	doc  Doc
 }
 
-// reranker builds the reranker of a search: the one the algorithm settings name, else search.reranker, else the
-// recipe's. Parameters set without a name go to whichever runs, as far as it knows them. Without a model for the step,
-// the one that asks a model gives way to the standard one.
-func (s *Service) reranker(ctx context.Context, r recipe) (rerank.Reranker, error) {
+// reranker builds the reranker of a search: the one the call asks for, else the one the algorithm settings name, else
+// search.reranker, else the recipe's. Parameters set without a name go to whichever runs, as far as it knows
+// them. Without a model for the step, the one that asks a model gives way to the standard one.
+func (s *Service) reranker(ctx context.Context, r recipe, asked string) (rerank.Reranker, error) {
 	in := core.Input{Service: s.o.Reranker}
 	if s.o.Gen != nil && kset.LLMOn(ctx, core.Step) {
 		in.Gen = s.o.Gen
 	}
 	spec := kset.Algorithm(ctx, core.Stage.Name())
+	if asked != "" && asked != spec.Name {
+		spec = algo.Spec{Name: asked}
+	}
 	if spec.Name == "" {
 		return core.Stage.Build(in, algo.Spec{Name: r.Reranker}, spec.Params)
 	}
@@ -59,7 +62,8 @@ func reorder(ctx context.Context, p *plan, in []candidate) ([]candidate, string)
 			Score: c.Score, Hops: hops, Vector: c.doc.Vector()}
 	}
 	start := time.Now()
-	scores, err := p.order.Rerank(ctx, rerank.Request{Query: p.req.Q, Candidates: cs, Models: p.req.Models})
+	scores, err := p.order.Rerank(ctx, rerank.Request{Query: p.req.Q, Candidates: cs, Models: p.req.Models,
+		RunID: p.req.RunID, BudgetUSD: p.req.BudgetUSD})
 	reranked(name, start, err)
 	if err != nil {
 		slog.WarnContext(ctx, "the reranker failed, the search keeps its order", "reranker", name, "error", err)

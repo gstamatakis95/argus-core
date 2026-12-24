@@ -88,11 +88,16 @@ func (t Toolset) run(ctx context.Context, in toolArgs,
 
 // at is the point in time a call asks about, nil for now.
 func (in toolArgs) at() (*commonv1.TimePoint, error) {
-	valid, err := timeOf(in.ValidAt)
+	return PointOf(in.ValidAt, in.TxAt)
+}
+
+// PointOf reads a point in time from its two days or instants, nil when both are empty, which is now.
+func PointOf(validAt, txAt string) (*commonv1.TimePoint, error) {
+	valid, err := timeOf(validAt)
 	if err != nil {
 		return nil, err
 	}
-	known, err := timeOf(in.TxAt)
+	known, err := timeOf(txAt)
 	if err != nil || valid == nil && known == nil {
 		return nil, err
 	}

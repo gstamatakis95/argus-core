@@ -87,12 +87,14 @@ func (g *graph) Anchor(ctx context.Context, text string, limit int) ([]search.An
 	return g.trigram(ctx, textutil.Fold(strings.TrimSpace(text)), limit)
 }
 
-// hasTrgm tells, once, whether pg_trgm's similarity() can be called.
+// hasTrgm tells, once, whether pg_trgm's similarity() can be called. It looks the function up, since calling one that
+// is not there would be an error in the log of the database and in the trace.
 func (g *graph) hasTrgm(ctx context.Context) bool {
 	g.once.Do(func() {
-		var x float64
-		err := g.db.Pool.QueryRow(ctx, "SELECT similarity('a', 'a')").Scan(&x)
-		g.trgm = err == nil
+		err := g.db.Pool.QueryRow(ctx, "SELECT to_regprocedure('similarity(text,text)') IS NOT NULL").Scan(&g.trgm)
+		if err != nil {
+			g.trgm = false
+		}
 	})
 	return g.trgm
 }

@@ -90,7 +90,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="small" x="26" y="996">On the platform</text>
 <text class="body" x="146" y="996">Datadog</text>
 <text class="small" x="26" y="1016">On your laptop</text>
-<text class="body" x="146" y="1016">none</text>
+<text class="body" x="146" y="1016">none, or OpenTelemetry</text>
 <text class="small" x="26" y="1036">Your own</text>
 <text class="body" x="146" y="1036">telemetry.Sink</text>
 <text class="body" x="14" y="1079">Argus never knows which one it got. The</text>

@@ -11,7 +11,9 @@ export ARGUS_DATABASE_URL="postgres://argus:argus@localhost:5432/argus?sslmode=d
 go build -o argus ./cmd/argus     # or a binary from the releases page
 argus serve                       # every domain, the API and the workbench on http://127.0.0.1:8080
 argus demo                        # the same, with sample data loaded into a fresh database first
+argus demo --team                 # its five invented people become members, to try working as several
 argus demo --domain temporal --backdate   # calls that change over time, for the Ask and Timeline screens
+argus load entries.jsonl          # many dated entries at once, see entries.md
 argus mcp                         # the agent tools over MCP on standard input and output (also served at /mcp)
 argus migrate                     # apply pending migrations and exit (serve does it too)
 argus reap                        # put back jobs whose worker died, end stale uploads, drop old finished jobs
@@ -38,7 +40,7 @@ Sign in as `admin` with the password `admin`, and [change it](people-and-access.
 | Check validity | `GET /validate` |
 | Match the ontology to schema.org and FIBO | `POST /ui/align/refresh`, then review at `#/standards` |
 | Query with SPARQL | `POST /temporal/sparql` with `{"query": "SELECT ..."}` |
-| Load a [sample](samples.md) to look around in | `POST /ui/samples` with `{"id": "saas-calls"}`, then follow `GET /ui/samples` |
+| Load a [sample](samples.md) to look around in | `POST /ui/samples` with `{"id": "artemis"}`, then follow `GET /ui/samples` |
 | Clone the namespace you are in, now or as it was known at earlier moments | `POST /ui/namespaces/clone` with `{"targets": [{"name": "today"}, {"name": "november", "as_of": "2026-11-30T00:00:00Z"}]}`, then follow `GET /ui/namespaces` |
 
 `contracts/ui-api.openapi.json` lists every route. The same address serves each domain over gRPC and Connect JSON (`proto/`).

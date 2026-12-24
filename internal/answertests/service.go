@@ -34,6 +34,7 @@ type Asked struct {
 	Models   *commonv1.Models
 	Run      string  // the run whose budget pays for a model
 	Budget   float64 // in dollars
+	Options  *pb.AskOptions
 }
 
 // Reply is an answer, the documents it quotes and what it cost.
@@ -46,6 +47,8 @@ type Reply struct {
 // Answerer answers questions the way a user of the namespace gets them answered.
 type Answerer interface {
 	Answer(ctx context.Context, q Asked) (*Reply, error)
+	// Check refuses options that no question can be asked with. The error is ErrInvalid.
+	Check(o *pb.AskOptions) error
 }
 
 // Querier runs a SPARQL query over the graph of the context's scope and returns its rows as text, sorted. A query that

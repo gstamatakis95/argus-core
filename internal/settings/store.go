@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
@@ -129,22 +130,31 @@ func (s *Store) Save(ctx context.Context, sc scope.Scope, st *settingsv1.Setting
 	if st == nil {
 		return nil, errors.New("settings are required")
 	}
+	return s.Change(ctx, sc, by, func(body *settingsv1.Settings) {
+		if !merge {
+			proto.Reset(body)
+		}
+		kset.Merge(body, st, "", nil)
+	})
+}
+
+// Change appends a version that edit makes from the current one, which is empty when nothing was ever saved.
+func (s *Store) Change(ctx context.Context, sc scope.Scope, by *commonv1.Author,
+	edit func(body *settingsv1.Settings)) (*Version, error) {
 	body := &settingsv1.Settings{}
 	var out *Version
 	err := s.DB.InTx(ctx, sc, func(ctx context.Context, tx db.Tx) error {
 		if err := alone(ctx, tx, sc); err != nil {
 			return err
 		}
-		if merge {
-			cur, err := s.Latest(ctx, sc)
-			if err != nil {
-				return err
-			}
-			if cur != nil {
-				kset.Merge(body, cur.Settings, "", nil)
-			}
+		cur, err := s.Latest(ctx, sc)
+		if err != nil {
+			return err
 		}
-		kset.Merge(body, st, "", nil)
+		if cur != nil {
+			kset.Merge(body, cur.Settings, "", nil)
+		}
+		edit(body)
 		raw, err := protojson.Marshal(body)
 		if err != nil {
 			return err

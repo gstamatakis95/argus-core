@@ -19,6 +19,23 @@ The narrowest one wins, field by field. A request that sets only the effort keep
 
 Models differ in how long they think. When extraction or discovery gets an answer that was cut off, it asks once more with four times the room.
 
+## Reading and changing the prompts
+
+Every text that Argus sends to a model is a file in [prompts/](../prompts/README.md). Nothing of it is hidden in the code, only your data is filled in.
+
+<picture><source media="(max-width: 1199px)" srcset="diagrams/prompts-phone.svg">
+<img src="diagrams/prompts.svg" alt="The prompts are built into Argus. When it starts, the files in your folder take the place of those with the same name. A step then fills in the data and asks a model."></picture>
+
+To tell the models something about your own work, you need none of this: write it as [guidance](guidance.md). To change a prompt itself without building Argus again:
+
+1. Copy its file into a folder of your own, under the same name, such as `my-prompts/ask/answer.txt`.
+2. Edit the copy. Keep the placeholders, such as `{question}`. Argus puts your data there.
+3. Name the folder in [argus.yaml](configuration.md#the-file) with `prompts: my-prompts`, and start Argus again.
+
+The log lists the prompts it took from you. A name that Argus does not know, an empty file or a missing placeholder stops the start and says which file it is.
+
+The answer of a step has a fixed form, which the code reads. A prompt can change how well a model answers, but not which fields it answers with. `make bench-model` shows whether a change helped, see [Benchmarks](../benchmarks/README.md).
+
 ## Choosing a provider
 
 | Provider | What it needs |

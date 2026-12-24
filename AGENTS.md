@@ -6,15 +6,17 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 
 | Path | What it holds |
 | --- | --- |
-| `cmd/argus/` | The binary: `serve`, `demo`, `mcp`, `access`, `migrate`, `reap` and `version` |
+| `cmd/argus/` | The binary: `serve`, `demo`, `load`, `mcp`, `access`, `migrate`, `reap` and `version` |
 | `server/` | Core as a library: every domain behind one `http.Handler`. argus-platform builds its binary from it |
-| `ports/` | The public seams a host plugs into: access, blob, documents, identity, jobs, llmgateway, operations, rerank, scope, search, secrets, telemetry |
+| `ports/` | The public seams a host plugs into: access, blob, documents, entries, identity, jobs, llmgateway, operations, rerank, scope, search, secrets, telemetry |
+| `prompts/` | Every text that a model is sent, one file each, and what reads them ([prompts/README.md](prompts/README.md)) |
 | `proto/`, `gen/` | One protobuf package per domain, `argus.<domain>.v1`, and the code generated from it (`buf generate`) |
 | `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, llmgateway, settings, namespaces, answertests, rules |
 | `internal/access/` | People, agents, teams, roles, tokens and tenants, and the one check of what somebody may do ([docs/people-and-access.md](docs/people-and-access.md)) |
 | `internal/core/` | Every domain in one process: opens them over one database, wires their ports, and holds what needs several of them (jobs, agent tools, the graph as RDF, clones) |
 | `internal/rest/` | The REST routes the workbench uses, over `internal/core` |
 | `internal/operations/` | What agents can do over MCP besides the agent tools: `catalogue.json` names every route and call |
+| `internal/load/` | `argus load`: brings a large body of dated entries (`ports/entries`) in, and can go on where it stopped |
 | `internal/samples/` | The samples a person can load in the workbench, one file each, and what loads them |
 | `internal/demo/` | The sample data of `argus demo` |
 | `internal/algo/` | The registry of swappable algorithms and their parameters |
@@ -34,10 +36,12 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 
 - **Domains talk through their services.** A domain reads another's data only through that domain's service, never its tables.
 - **Two layers.** `internal/ingest` stores documents, their text and passages and searches them (`internal/kit/docsearch`), and knows nothing of facts or models. Everything above reads documents through `ports/documents` only, so another document store can take its place. The linter refuses imports across the line in either direction.
-- **Imports go down.** `cmd` and `server` use `rest`, `demo` and `core`. Those use the domains, the domains use `algo` and `kit`, and those use only each other and `ports`. A domain never imports `core` or `rest`, and only `internal/demo` reads the data of `benchmarks/`. The linter checks it.
+- **Imports go down.** `cmd` and `server` use `rest`, `demo` and `core`. Those use the domains, the domains use `algo` and `kit`, and those use only each other and `ports`. Any of them may use `prompts`, which uses nothing. A domain never imports `core` or `rest`, and only `internal/demo` reads the data of `benchmarks/`. The linter checks it.
+- **Prompts are files.** Every text for a model is a file in `prompts/`, never a string in the code: `prompts.Text("ask/answer")` reads one, `prompts.Fill` puts values in its `{placeholders}`. Descriptions of agent tools are in the JSON file of their domain. A new prompt gets its line in [prompts/README.md](prompts/README.md). Tests there compare the code, the files and that list, and `tools/gostyle` looks for prompts in Go. Kept model answers are found by their prompt, so a changed word asks the model again.
 - **Algorithms are chosen by name.** Each step that finds or maintains facts is a stage in `internal/algo` with one interface. Code that runs a step builds it from its stage, never from a constructor, and a new algorithm or parameter gets its row in [docs/algorithms.md](docs/algorithms.md).
 - **Rules stand apart.** `internal/rules` keeps and runs the rules on graph changes. It reaches the graph only through `rules.Graph` and the world only through `action.Action`, and the linter refuses any other domain there. `internal/kit/flow` reads, checks and runs the files and knows no database and no network. A new action is one Go value in `internal/rules/builtin`, see [docs/automations.md](docs/automations.md#add-an-action).
 - **Core never imports the platform**, and the platform imports only `server`, `ports/*` and `workbench`.
+- **No vendor in core.** What belongs to one company's service, such as Datadog, lives in argus-platform and reaches core through a port. Core reports to `ports/telemetry`, and only `ports/telemetry/otlp` knows OpenTelemetry. A host adds a script of its own to the workbench page with `server.Options.Head`. The linter refuses the rest.
 - **Every table carries `tenant` and `namespace`**, part of every primary key and unique constraint, with row-level security. The one exception is `internal/access`, whose rows belong to people and tenants: they carry the tenant, with row-level security too. Tables change only through a new goose migration in the domain's `migrations/`.
 - **No LISTEN/NOTIFY and no Postgres triggers**, ever (`tools/gostyle` refuses both). Code that must react to a write is called by the code that writes. Another process finds the work with a cheap indexed read, as `jobs.Store.Due` does.
 - **Go style** (`tools/gostyle` and golangci-lint check it): cyclomatic complexity of 15 at most, a comment at the top of every file and on every function, no comments inside function bodies, lines of 120 characters at most.

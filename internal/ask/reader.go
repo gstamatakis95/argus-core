@@ -6,6 +6,7 @@ package ask
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,13 +21,35 @@ import (
 // usable are the fact states an answer may use.
 var usable = map[string]bool{"committed": true, "superseded": true, "pending": true}
 
-// maxCited is the most facts listed in one answer.
-const maxCited = 8
+// maxCited, maxHistory and fewPassages are how many facts and passages an answer lists when its limits are not set.
+const (
+	maxCited    = 8
+	maxHistory  = 12
+	fewPassages = 3
+)
 
 // reader reads fact views at a point and records each read.
 type reader struct {
 	x     *search.Explorer
+	keeps func(Fact) bool // nil keeps every fact
+	watch func(Read)
 	reads []Read
+}
+
+// note records a step of retrieval and tells who watches.
+func (r *reader) note(rd Read) {
+	r.reads = append(r.reads, rd)
+	if r.watch != nil {
+		r.watch(rd)
+	}
+}
+
+// kept leaves out the facts that the options rule out.
+func (r *reader) kept(fs []Fact) []Fact {
+	if r.keeps == nil {
+		return fs
+	}
+	return slices.DeleteFunc(fs, func(f Fact) bool { return !r.keeps(f) })
 }
 
 // facts reads the fact views of a query at (validAt, txAt) in a state (live, all or one status).
@@ -49,24 +72,14 @@ func (r *reader) facts(ctx context.Context, validAt, txAt, state string, limit i
 	if q.ClassID != "" {
 		rd["class_id"] = q.ClassID
 	}
-	r.reads = append(r.reads, rd)
-	return items, nil
+	r.note(rd)
+	return r.kept(items), nil
 }
 
-// byIDs reads fact views by id as believed at txAt, leaving out those that do not exist.
+// byIDs reads fact views by id as believed at txAt, leaving out those that do not exist or are ruled out.
 func (r *reader) byIDs(ctx context.Context, ids []string, txAt string) ([]Fact, error) {
-	ctx = store.WithView(ctx, bitemporal.Point{TxAt: txAt})
-	var out []Fact
-	for _, id := range ids {
-		f, err := r.x.Fact(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		if f != nil {
-			out = append(out, *f)
-		}
-	}
-	return out, nil
+	got, err := r.x.FactsNamed(store.WithView(ctx, bitemporal.Point{TxAt: txAt}), ids)
+	return r.kept(got), err
 }
 
 // nullable is nil for an empty string.
@@ -196,4 +209,23 @@ func intOf(v any) int {
 		return int(x)
 	}
 	return 0
+}
+
+// withoutPassages is a copy without the passages the rules show, numbered anew. A model looks for passages again and
+// gets them in full.
+func (c *cites) withoutPassages() *cites {
+	out := &cites{byID: map[string]int{}}
+	for _, x := range c.list {
+		if x.Kind == kindPassage {
+			continue
+		}
+		x.N = len(out.list) + 1
+		id := x.ID
+		if x.Kind != kindFact {
+			id = x.key()
+		}
+		out.byID[id] = x.N
+		out.list = append(out.list, x)
+	}
+	return out
 }

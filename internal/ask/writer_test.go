@@ -17,12 +17,17 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	askv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1/askv1connect"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/ask"
+	"github.com/gstamatakis95/argus-core/internal/kit/agentloop"
+	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/search"
 	"github.com/gstamatakis95/argus-core/internal/search/searchtest"
 )
@@ -82,6 +87,45 @@ func TestModelWordingIsKeptWhenItCitesTheGivenFacts(t *testing.T) {
 	}
 }
 
+// TestGuidanceOfAnswers tells the model what the namespace says about answers, in the place of the standard text.
+func TestGuidanceOfAnswers(t *testing.T) {
+	env, a := open(t)
+	g := &fakeGen{reply: map[string]any{"answer": "**96** [1].", "enough": true}}
+	askModel(t, env, a, g, seatsQ)
+	env.Ctx = guidance.ForAnswer(env.Ctx, &settingsv1.Guide{Text: new("Answer in Greek."), Replace: new(true)})
+	askModel(t, env, a, g, seatsQ)
+	const standard, rule = "Write one to three short sentences", "Every statement carries the number"
+	was, now := g.seen[0].GetSystem(), g.seen[1].GetSystem()
+	if !strings.Contains(was, standard) || strings.Contains(now, standard) || !strings.Contains(now, rule) ||
+		!strings.Contains(now, "Answer in Greek.") {
+		t.Errorf("the prompt became %s", now)
+	}
+}
+
+// forgetful answers without a source number at first, and keeps to the rules once it is reminded.
+type forgetful struct{ fakeGen }
+
+// Generate gives a number only when the request shows the answer that had none.
+func (g *forgetful) Generate(ctx context.Context, req *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+	g.reply = map[string]any{"answer": "It had **96** seats.", "enough": true}
+	if strings.Contains(req.GetMessages()[0].GetContent()[0].GetText(), "It had **96** seats.") {
+		g.reply["answer"] = "It had **96** seats [1]."
+	}
+	return g.fakeGen.Generate(ctx, req)
+}
+
+// TestModelIsRemindedToCite asks once more when an answer names no source, before rules write it.
+func TestModelIsRemindedToCite(t *testing.T) {
+	env, a := open(t)
+	g := &forgetful{}
+	a.Gen = g
+	out, err := a.Ask(env.Ctx, ask.Request{Question: seatsQ, Today: today, Mode: "model"})
+	if err != nil || out.Writer != "model" || !strings.Contains(out.Answer, "[1]") || len(g.seen) != 2 ||
+		out.CostUSD != 0.0008 {
+		t.Errorf("%v %v after %d calls, cost %v: %v", out.Writer, out.Answer, len(g.seen), out.CostUSD, err)
+	}
+}
+
 // TestModelWordingIsThrownAwayOtherwise mirrors the second half of
 // test_model_wording_is_kept_only_when_it_cites_the_given_facts.
 func TestModelWordingIsThrownAwayOtherwise(t *testing.T) {
@@ -96,15 +140,36 @@ func TestModelWordingIsThrownAwayOtherwise(t *testing.T) {
 			t.Errorf("bad wording kept: %v %v", b.Answer, b.WriterNote)
 		}
 	}
-	part := &fakeGen{reply: map[string]any{"answer": "x [1]", "enough": true}}
-	p := askWith(part, "What did we believe on 1 April 2026 about what Juniper Retail uses?")
-	if p.Status != "partial" || p.Writer != "rules" || len(part.seen) > 0 {
-		t.Errorf("nothing fits, yet the model was asked: %v %v %d", p.Status, p.Writer, len(part.seen))
-	}
 	a.Gen = nil
 	n, err := a.Ask(env.Ctx, ask.Request{Question: "Which plan is Juniper Retail on?", Today: today, Mode: "model"})
 	if err != nil || n.Writer != "rules" || !strings.Contains(n.WriterNote, "No model is configured") {
 		t.Errorf("no model: %v %v", n.Writer, n.WriterNote)
+	}
+}
+
+// TestModelAnswersFromPassages has no fact to go by: the model gets passages, may ask for more once, and the answer
+// keeps the ones it cites, numbered from 1.
+func TestModelAnswersFromPassages(t *testing.T) {
+	env, a := open(t)
+	g := &fakeGen{reply: map[string]any{"answer": "They asked for it [20, 25].", "enough": false,
+		"look_for": []any{"seats", " "}}}
+	out := askModel(t, env, a, g, "who is the ceo of acme")
+	if out.Writer != "model" || out.Status != "partial" || out.Answer != "They asked for it [1][2]." {
+		t.Fatalf("%s %s %q (%s)", out.Writer, out.Status, out.Answer, out.WriterNote)
+	}
+	if len(out.Citations) != 2 || out.Citations[1].Kind != "passage" || out.Citations[1].N != 2 {
+		t.Errorf("citations %+v", out.Citations)
+	}
+	user := g.seen[0].GetMessages()[0].GetContent()[0].GetText()
+	if len(g.seen) > 2 || !strings.Contains(user, "] passage | ") || !strings.Contains(user, "Today: ") {
+		t.Errorf("%d calls, input: %s", len(g.seen), user)
+	}
+	ctx := kset.WithOverrides(env.Ctx, &settingsv1.Settings{Ask: &settingsv1.Ask{Passages: proto.Int32(0)}})
+	alone := &fakeGen{reply: g.reply}
+	a.Gen = alone
+	none, err := a.Ask(ctx, ask.Request{Question: "who is the ceo of acme", Today: today, Mode: "model"})
+	if err != nil || strings.Contains(alone.seen[0].String(), "] passage | ") {
+		t.Errorf("passages are off, yet the model got some: %v %v", none, err)
 	}
 }
 
@@ -115,7 +180,7 @@ func TestModelReadsPassages(t *testing.T) {
 	g := &fakeGen{reply: map[string]any{"answer": "x", "enough": true}}
 	rules := askModel(t, env, a, g, q)
 	input := g.seen[0].GetMessages()[0].GetContent()[0].GetText()
-	n := strings.Count(input, "] passage from ")
+	n := strings.Count(input, "] passage | ")
 	if n == 0 || !strings.Contains(input, "(dated ") {
 		t.Fatalf("no dated passages: %s", input)
 	}
@@ -123,9 +188,11 @@ func TestModelReadsPassages(t *testing.T) {
 		t.Errorf("what the model read is cited though its answer was not kept: %d", len(rules.Citations))
 	}
 	last := citeOf(input)
-	got := askModel(t, env, a, &fakeGen{reply: map[string]any{"answer": "It is slow " + last + ".", "enough": true}}, q)
+	g = &fakeGen{reply: map[string]any{"answer": "It is slow " + last + ".", "enough": true}}
+	got := askModel(t, env, a, g, q)
 	c := got.Citations[len(got.Citations)-1]
-	if got.Writer != "model" || got.Status != "answered" || c.Kind != "passage" || last != fmt.Sprintf("[%d]", c.N) {
+	if got.Writer != "model" || got.Status != "answered" || c.Kind != "passage" ||
+		!strings.Contains(got.Answer, fmt.Sprintf("[%d]", c.N)) {
 		t.Errorf("answer %q (%s), last citation %d %s", got.Answer, got.Status, c.N, c.Kind)
 	}
 }
@@ -140,7 +207,7 @@ func citeOf(input string) string {
 func TestRefusals(t *testing.T) {
 	env, a := open(t)
 	for q, want := range map[string]string{"  ": "ask a question",
-		strings.Repeat("x", 601): "the question is too long (600 characters at most)"} {
+		strings.Repeat("x", 2001): "the question is too long (2000 characters at most)"} {
 		_, err := a.Ask(env.Ctx, ask.Request{Question: q})
 		if !errors.Is(err, ask.ErrInvalid) || ask.Message(err) != want {
 			t.Errorf("%.10q: %v", q, err)
@@ -218,7 +285,8 @@ func TestService(t *testing.T) {
 	env := searchtest.Load(t)
 	svc := search.New(search.Options{Knowledge: env.K, Registry: search.StaticRegistry{S: env.Schema},
 		Docs: env.Library})
-	_, h := (&ask.Handler{S: svc}).Mount()
+	_, h := (&ask.Handler{S: svc, Loop: agentloop.Loop{Gen: &scripted{turns: []turn{
+		call("answer", says("stated", 1))}}}}).Mount()
 	mux := httptest.NewServer(h)
 	defer mux.Close()
 	c := askv1connect.NewAskServiceClient(mux.Client(), mux.URL)
@@ -236,6 +304,7 @@ func TestService(t *testing.T) {
 		t.Fatalf("final: %v %v", final, st.Err())
 	}
 	checkService(t, env, c)
+	checkReflect(t, env, c)
 }
 
 // checkService checks the refusal of an empty question, the starter questions and the tools over Connect.
@@ -261,5 +330,34 @@ func checkService(t *testing.T, env *searchtest.Env, c askv1connect.AskServiceCl
 		ArgumentsJson: `{"query": "juniper"}`}))
 	if err != nil || ct.Msg.GetIsError() || !strings.Contains(ct.Msg.GetResultJson(), "Juniper") {
 		t.Errorf("call tool: %v %v", ct, err)
+	}
+}
+
+// checkReflect asks over the service with options and Reflect, and reads the steps as they come.
+func checkReflect(t *testing.T, env *searchtest.Env, c askv1connect.AskServiceClient) {
+	t.Helper()
+	off := false
+	st, err := c.Ask(env.Ctx, connect.NewRequest(&askv1.AskRequest{Question: planQ, Today: "2026-12-17",
+		Mode: askv1.AnswerMode_ANSWER_MODE_REFLECT, Include: &askv1.Include{Inferred: &off},
+		Limits: &askv1.Limits{Facts: 5, Rounds: 3}, Ranking: &askv1.Ranking{Recipe: "diverse"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var order []string
+	var final *askv1.Final
+	for st.Receive() {
+		order = append(order, fmt.Sprintf("%T", st.Msg().GetE()))
+		final = st.Msg().GetFinal()
+	}
+	if st.Err() != nil || final == nil {
+		t.Fatalf("no answer: %v", st.Err())
+	}
+	if order[0] != "*askv1.AskEvent_Plan" || order[1] != "*askv1.AskEvent_Tool" {
+		t.Errorf("events: %v", order)
+	}
+	if len(final.GetStatements()) != 1 || final.GetRounds() != 1 || final.GetInputTokens() != 100 ||
+		final.GetStatements()[0].GetKind() != askv1.StatementKind_STATEMENT_KIND_STATED ||
+		final.GetStatements()[0].GetCitations()[0] != 1 || final.GetCitations()[0].GetN() != 1 {
+		t.Errorf("final: %v", final)
 	}
 }

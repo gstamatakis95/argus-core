@@ -135,21 +135,13 @@ func (pp *population) Run(ctx context.Context, docIDs []string, runID string) (m
 	if err != nil {
 		return nil, err
 	}
-	prefetch(ctx, pp.docs, pp.be, docIDs, view, true)
 	reason := "population"
 	if runID != "" {
 		reason = "run " + runID
 	}
 	ctx = pp.k.Store().Acting(ctx, "agent", "population", reason, false)
-	for _, id := range docIDs {
-		dx, err := ExtractDocument(ctx, pp.docs, pp.be, id, view)
-		if err != nil {
-			return nil, err
-		}
-		pp.inc("dropped_ungrounded", dx.Dropped)
-		if err := pp.settle(ctx, dx); err != nil {
-			return nil, err
-		}
+	if err := pp.read(ctx, docIDs, view); err != nil {
+		return nil, err
 	}
 	n, _, err := pp.k.MergeDuplicates(ctx, nil, "near-duplicate facts")
 	if err != nil {
@@ -167,6 +159,48 @@ func (pp *population) Run(ctx context.Context, docIDs []string, runID string) (m
 	return out, nil
 }
 
+// together is how many documents a backend that asks a model reads at once, more when it asks many times at once. While
+// the facts of one batch are written, the next one is being read, and the answers of a batch are let go once it is
+// written, so a run may be of any length and one that is cut short loses at most two batches of answers.
+const together = 256
+
+// read reads the documents batch by batch and writes what they say, in the order given.
+func (pp *population) read(ctx context.Context, docIDs []string, view *SchemaView) error {
+	batches := slices.Collect(slices.Chunk(docIDs, max(together, 8*workers(pp.be))))
+	fetch := func(i int) chan struct{} {
+		done := make(chan struct{})
+		if i >= len(batches) {
+			close(done)
+			return done
+		}
+		go func() {
+			defer close(done)
+			prefetch(ctx, pp.docs, pp.be, batches[i], view, true)
+		}()
+		return done
+	}
+	ready := fetch(0)
+	for i, batch := range batches {
+		<-ready
+		if f, ok := pp.be.(interface{ forget() }); ok && i > 0 {
+			f.forget()
+		}
+		ready = fetch(i + 1)
+		for _, id := range batch {
+			dx, err := ExtractDocument(ctx, pp.docs, pp.be, id, view)
+			if err == nil {
+				pp.inc("dropped_ungrounded", dx.Dropped)
+				err = pp.settle(ctx, dx)
+			}
+			if err != nil {
+				<-ready
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // settle writes what was read from one document and marks it as read, unless it was deleted or changed since. One with
 // a chunk that could not be read is not marked, so that a later run reads it again. Everything that may ask a model is
 // done before the document is held, because a deletion and every other writer wait while it is.
@@ -180,6 +214,9 @@ func (pp *population) settle(ctx context.Context, dx *DocExtraction) error {
 		return err
 	}
 	there, err := pp.docs.Hold(ctx, dx.DocID, dx.Stamp, func(ctx context.Context) error {
+		if err := pp.retimed(ctx, dx); err != nil {
+			return err
+		}
 		for _, write := range pp.writes {
 			if err := write(ctx); err != nil {
 				return err
@@ -204,6 +241,20 @@ func (pp *population) settle(ctx context.Context, dx *DocExtraction) error {
 	return nil
 }
 
+// retimed takes over the period that the document has now that it is held, which may be another one than when it was
+// read. A change that comes later finds the facts written.
+func (pp *population) retimed(ctx context.Context, dx *DocExtraction) error {
+	d, ok := pp.docs.(StoredDocs)
+	if !ok {
+		return nil
+	}
+	about, err := d.R.Documents(ctx, []string{dx.DocID})
+	if err == nil {
+		dx.Period = about[dx.DocID].Period
+	}
+	return err
+}
+
 // later keeps a write for when the document is held. What was planned is known to the run at once.
 func (pp *population) later(write func(ctx context.Context) error) {
 	pp.writes = append(pp.writes, write)
@@ -212,13 +263,8 @@ func (pp *population) later(write func(ctx context.Context) error) {
 // index builds the label indexes of the ontology's active classes and properties.
 func (pp *population) index(o *registry.Ontology) {
 	pp.o = o
-	pp.clsIx, pp.objIx, pp.dataIx, pp.clsVec = map[string]string{}, map[string][]propRef{}, map[string][]string{}, nil
+	pp.clsIx, pp.objIx, pp.dataIx, pp.clsVec = classNames(o), map[string][]propRef{}, map[string][]string{}, nil
 	for _, c := range o.ActiveClasses() {
-		for _, lab := range append([]string{c.Label}, c.Aliases...) {
-			if _, ok := pp.clsIx[textutil.NormLabel(lab)]; !ok {
-				pp.clsIx[textutil.NormLabel(lab)] = c.ID
-			}
-		}
 		pp.clsVec = append(pp.clsVec, classVec{id: c.ID, v: pp.emb.Embed(c.Label)})
 	}
 	for _, p := range o.ActiveProperties("") {

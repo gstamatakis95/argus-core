@@ -1,5 +1,5 @@
-// The closed catalogue of metrics. A new metric needs an entry here, then a widget or a monitor in argus-platform's
-// Datadog Terraform that reads it. Tags are a closed, low-cardinality set: no query text, title, user, e-mail or
+// The closed catalogue of metrics. A new metric needs an entry here, and a host that keeps dashboards
+// adds it to one. Tags are a closed, low-cardinality set: no query text, title, user, e-mail or
 // address ever becomes a tag.
 
 package telemetry
@@ -74,6 +74,10 @@ var Metrics = map[string]Metric{
 		Description: "Questions answered by Ask"},
 	"argus.ask.latency": {Kind: "histogram", Unit: "second", Tags: []string{"outcome"},
 		Description: "Ask latency"},
+	"argus.agent.rounds": {Kind: "histogram", Unit: "request", Tags: []string{"step", "outcome"},
+		Description: "How often a model that works with tools was asked before it finished"},
+	"argus.agent.calls": {Kind: "count", Unit: "call", Tags: []string{"step", "tool", "outcome"},
+		Description: "Calls of tools by a model that works with them"},
 	"argus.review.decisions": {Kind: "count", Unit: "decision", Tags: []string{"kind", "action"},
 		Description: "Review decisions"},
 	"argus.rules.runs": {Kind: "count", Unit: "run", Tags: []string{"outcome"},

@@ -89,10 +89,30 @@
 
 .al-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; }
 .al-two h3 { margin-bottom: .25rem; display: flex; gap: .375rem; align-items: baseline; }
-.al-two .def { font: var(--t-md)/1.45 var(--read); }
+.al-two .def { font: var(--t-md)/1.45 var(--ui); }
 .al-two .def.none { font: var(--t-sm) var(--ui); color: var(--ink-3); }
 .al-meta { display: flex; gap: .25rem .375rem; flex-wrap: wrap; margin-top: .5rem; font-size: var(--t-sm); color: var(--ink-2); align-items: center; }
 .al-meta .tag { font-size: var(--t-xs); }
+.al-ours h3 .editable, .al-ours .def .editable { overflow-wrap: anywhere; }
+.al-form { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .375rem .625rem; align-items: center; margin: .75rem 0 0; font-size: var(--t-sm); }
+.al-form dt { color: var(--ink-2); }
+.al-form dd { margin: 0; min-width: 0; }
+.al-form select.field { width: 100%; padding: 2px .375rem; }
+.al-borrow { display: flex; flex-wrap: wrap; gap: .375rem; margin-top: .75rem; }
+.al-borrow .btn { white-space: normal; text-align: left; }
+.al-note { display: flex; gap: .5rem; align-items: flex-start; margin: 0 0 .75rem; color: var(--ink-2); font-size: var(--t-sm); }
+.al-note > .stack { flex: 1; }
+.al-offer-tools { display: flex; gap: .5rem; align-items: center; margin-bottom: .375rem; }
+.al-offer-tools input { flex: 1; min-width: 5rem; }
+.al-offer { border-bottom: 1px solid var(--line-2); padding: .5rem 0; }
+.al-offer > label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .625rem; align-items: start; cursor: pointer; }
+.al-offer > label input { margin-top: .25rem; }
+.al-offer small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink-2); font-size: var(--t-sm); }
+.al-offer.on small { -webkit-line-clamp: 6; }
+.al-like { color: var(--green); }
+.al-offer-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem; margin: .5rem 0 .25rem 1.5rem; }
+.al-offer-form label { display: grid; gap: 2px; font-size: var(--t-sm); color: var(--ink-2); }
+.al-said { display: block; color: var(--ink-2); font-size: var(--t-sm); }
 .al-actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin: 1rem 0 .25rem; }
 .al-actions kbd { margin-left: .375rem; opacity: .8; }
 .btn.primary kbd { background: transparent; color: inherit; border-color: color-mix(in srgb, var(--on-blue) 45%, transparent); }

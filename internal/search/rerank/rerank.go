@@ -30,7 +30,7 @@ func init() {
 		Diverse{Lambda: 0.7}, func(_ Input, p Diverse) (port.Reranker, error) { return p, nil })
 	algo.Register(Stage, "near", "Puts first what is few links away from what the question names. Calls no model.",
 		struct{}{}, func(Input, struct{}) (port.Reranker, error) { return Near{}, nil })
-	algo.Register(Stage, "model", "Has a language model order the best results.", Model{Top: 20},
+	algo.Register(Stage, "model", "Has a language model order the best results.", Model{Top: 20, Chars: 600},
 		func(in Input, p Model) (port.Reranker, error) {
 			if in.Gen == nil {
 				return defaultWords(), nil

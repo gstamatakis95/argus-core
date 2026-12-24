@@ -201,20 +201,42 @@ func (x *Explorer) Cite(ctx context.Context, facts []factview.Fact) ([]factview.
 
 // Fact reads one fact with all its evidence, nil when there is no such fact.
 func (x *Explorer) Fact(ctx context.Context, id string) (*factview.Cited, error) {
-	a, err := x.K.Get(ctx, knowledge.Assertions, id)
-	if err != nil || a == nil {
+	got, err := x.FactsNamed(ctx, []string{id})
+	if err != nil || len(got) == 0 {
+		return nil, err
+	}
+	return &got[0], nil
+}
+
+// FactsNamed reads the facts with the given ids, in that order and with all their evidence, without those that do not
+// exist.
+func (x *Explorer) FactsNamed(ctx context.Context, ids []string) ([]factview.Cited, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := x.K.Rows(ctx, knowledge.Assertions, store.Query{Where: expr.In("id", ids...)})
+	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
 	g, err := x.Load(ctx)
 	if err != nil {
 		return nil, err
 	}
-	evidence, err := x.Evidence(ctx, []string{id})
+	evidence, err := x.Evidence(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	f := g.Fact(a).CiteAll(evidence[id])
-	return &f, nil
+	at := map[string]store.Row{}
+	for _, a := range rows {
+		at[store.Str(a, "id")] = a
+	}
+	out := make([]factview.Cited, 0, len(rows))
+	for _, id := range ids {
+		if a := at[id]; a != nil {
+			out = append(out, g.Fact(a).CiteAll(evidence[id]))
+		}
+	}
+	return out, nil
 }
 
 // Entities lists the entities of a class and its subclasses (every class when empty), by name. The total counts

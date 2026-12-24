@@ -1,0 +1,360 @@
+# The sample "NASA's Artemis program": 28 press releases and articles of NASA about its flights to the Moon, 2020 to
+# 2026. The texts are in the folder artemis, one file each, as NASA published them.
+#
+# The facts of each text were written down once by Claude Opus 5.6, each with the sentence that says it. A test holds
+# every quote to its text.
+id: artemis
+title: NASA's Artemis program
+summary: 28 NASA press releases from 2020 to 2026 about flying people to the Moon again.
+about: >-
+  Real documents. Launch dates slip, a landing moves to another mission, crews are named and offices change hands. NASA
+  has no part in Argus and does not endorse it.
+
+ontology:
+  classes:
+    - {id: Mission, label: mission, definition: A flight of the Artemis program., aliases: [flight]}
+    - {id: Organization, label: organization, definition: A company or a public body.}
+    - {id: Agency, label: space agency, parent: Organization, definition: A public body that runs a space program., aliases: [agency]}
+    - {id: Company, label: company, parent: Organization, definition: A business that builds or operates something for a mission., aliases: [provider, contractor]}
+    - {id: Person, label: person, definition: A human being.}
+    - {id: Astronaut, label: astronaut, parent: Person, definition: A person trained to fly on a mission., aliases: [crew member]}
+    - {id: Official, label: official, parent: Person, definition: A person who leads a part of a space agency., aliases: [manager]}
+    - {id: Vehicle, label: space vehicle, definition: Something built to carry people or cargo in space.}
+    - {id: Rocket, label: rocket, parent: Vehicle, definition: A vehicle that leaves the ground.}
+    - {id: Spacecraft, label: spacecraft, parent: Vehicle, definition: A vehicle that carries a crew through space.}
+    - {id: Lander, label: lander, parent: Vehicle, definition: A vehicle that takes people down to the Moon and up again., aliases: [human landing system]}
+    - {id: LaunchPad, label: launch site, definition: The place a rocket starts from.}
+  relations:
+    - {id: commander, label: commander, domain: Mission, range: Astronaut, cardinality: one, definition: The astronaut in command of a mission., aliases: [is commanded by, commands]}
+    - {id: pilot, label: pilot, domain: Mission, range: Astronaut, cardinality: one, definition: The astronaut who flies the spacecraft of a mission., aliases: [is flown by]}
+    - {id: missionSpecialist, label: mission specialist, domain: Mission, range: Astronaut, cardinality: many, definition: An astronaut with other work on a mission.}
+    - {id: backupCrew, label: backup crew member, domain: Mission, range: Astronaut, cardinality: many, definition: An astronaut who steps in when one of the crew cannot fly., aliases: [backup]}
+    - {id: landerProvider, label: lander provider, domain: Mission, range: Company, cardinality: many, definition: A company whose lander takes part in a mission., aliases: [provides the lander for]}
+    - {id: suitProvider, label: spacesuit provider, domain: Mission, range: Company, cardinality: one, definition: The company that makes the spacesuits for a mission.}
+    - {id: rocket, label: rocket, domain: Mission, range: Rocket, cardinality: one, definition: The vehicle that takes a mission off the ground., aliases: [flies on]}
+    - {id: launchedFrom, label: launched from, domain: Mission, range: LaunchPad, cardinality: one, definition: The pad a mission started from.}
+    - {id: develops, label: develops, domain: Company, range: Vehicle, cardinality: many, definition: A vehicle that a company designs and builds., aliases: [builds, is developing]}
+    - {id: administrator, label: administrator, domain: Agency, range: Official, cardinality: one, definition: The person at the head of a space agency., aliases: [is led by, head]}
+    - {id: worksFor, label: works for, domain: Person, range: Agency, cardinality: one, definition: The agency a person belongs to., aliases: [flies for]}
+  attributes:
+    - {id: launchDate, label: launch date, domain: Mission, datatype: string, definition: "When a mission starts, as NASA planned it at the time.", aliases: [planned launch, target date]}
+    - {id: secondAttempt, label: second launch attempt, domain: Mission, datatype: string, definition: The day of the second try to launch a mission.}
+    - {id: destination, label: destination, domain: Mission, datatype: string, definition: Where a mission takes its crew., aliases: [goes to]}
+    - {id: duration, label: duration, domain: Mission, datatype: string, definition: How long a mission is in space., aliases: [length]}
+    - {id: distance, label: distance flown, domain: Mission, datatype: string, definition: How far a mission flew in total.}
+    - {id: award, label: contract award, domain: Company, datatype: string, definition: What NASA pays a company under a contract., aliases: [contract value]}
+    - {id: position, label: position, domain: Person, datatype: string, definition: The office a person holds., aliases: [job title, role]}
+  disjoint:
+    - [Organization, Person]
+    - [Agency, Company]
+
+# The things the texts are about, by class, written as the texts write them.
+things:
+  Mission: [Artemis I, Artemis II, Artemis III, Artemis IV, Artemis V]
+  Agency: [NASA, CSA, ESA]
+  Company: [SpaceX, Blue Origin, Axiom Space, Dynetics, Boeing, L3Harris Technologies]
+  Rocket: [SLS]
+  Spacecraft: [Orion]
+  Lander: [Starship, Blue Moon, Integrated Lander Vehicle, Dynetics Human Landing System]
+  LaunchPad: [Launch Pad 39B]
+  Astronaut:
+    [Reid Wiseman, Victor Glover, Christina Koch, Christina Hammock Koch, Jeremy Hansen, Andre Douglas, Jenni Gibbons,
+     Randy Bresnik, Luca Parmitano, Frank Rubio, Bob Hines]
+  Official:
+    [Jim Bridenstine, Bill Nelson, Jared Isaacman, Kathy Lueders, Lisa Watson-Morgan, Jim Free, Catherine Koerner,
+     Amit Kshatriya, Lori Glaze, Jeremy Parsons, Joel Montalbano]
+
+sources:
+  - id: 2020-04-30-three-landers
+    title: NASA Names Companies to Develop Human Landers for Artemis Moon Missions
+    url: https://www.nasa.gov/news-release/nasa-names-companies-to-develop-human-landers-for-artemis-moon-missions/
+    facts:
+      - {about: Blue Origin, says: develops, what: Integrated Lander Vehicle, quote: "Blue Origin of Kent, Washington, is developing the Integrated Lander Vehicle (ILV)"}
+      - {about: Dynetics, says: develops, what: Dynetics Human Landing System, quote: "Dynetics (a Leidos company) of Huntsville, Alabama, is developing the Dynetics Human Landing System (DHLS)"}
+      - {about: SpaceX, says: develops, what: Starship, quote: "SpaceX of Hawthorne, California, is developing the Starship"}
+      - {about: NASA, says: administrator, what: Jim Bridenstine, quote: "said NASA Administrator Jim Bridenstine"}
+      - {about: Lisa Watson-Morgan, says: position, what: HLS program manager, quote: "said Lisa Watson-Morgan, HLS program manager at NASA’s Marshall Space Flight Center"}
+
+  - id: 2020-09-21-artemis-plan
+    title: NASA Publishes Artemis Plan to Land First Woman, Next Man on Moon in 2024
+    url: https://www.nasa.gov/news-release/nasa-publishes-artemis-plan-to-land-first-woman-next-man-on-moon-in-2024/
+    facts:
+      - {about: Artemis I, says: launchDate, what: "2021", quote: "The first mission – known as Artemis I – is on track for 2021 without astronauts, and Artemis II will fly with crew in 2023."}
+      - {about: Artemis II, says: launchDate, what: "2023", quote: "The first mission – known as Artemis I – is on track for 2021 without astronauts, and Artemis II will fly with crew in 2023."}
+      - {about: Artemis III, says: launchDate, what: "2024", quote: "In 2024, Artemis III will be humanity’s return to the surface of the Moon – landing the first astronauts on the lunar South Pole."}
+      - {about: Artemis III, says: destination, what: lunar South Pole, quote: "In 2024, Artemis III will be humanity’s return to the surface of the Moon – landing the first astronauts on the lunar South Pole."}
+      - {about: NASA, says: administrator, what: Jim Bridenstine, quote: "said NASA Administrator Jim Bridenstine"}
+
+  - id: 2021-04-16-spacex-lander
+    title: As Artemis Moves Forward, NASA Picks SpaceX to Land Next Americans on Moon
+    url: https://www.nasa.gov/news-release/as-artemis-moves-forward-nasa-picks-spacex-to-land-next-americans-on-moon/
+    facts:
+      - {about: SpaceX, says: award, what: $2.89 billion, quote: "The firm-fixed price, milestone-based contract total award value is $2.89 billion."}
+      - {about: SpaceX, says: develops, what: Starship, quote: "SpaceX’s HLS Starship, designed to land on the Moon, leans on the company’s tested Raptor engines"}
+      - {about: Kathy Lueders, says: position, what: associate administrator, quote: "said Kathy Lueders, NASA’s associate administrator for Human Explorations and Operations Mission Directorate"}
+      - {about: Lisa Watson-Morgan, says: position, what: program manager for HLS, quote: "said Lisa Watson-Morgan, program manager for HLS at NASA’s Marshall Space Flight Center"}
+
+  - id: 2021-11-09-landing-delayed
+    title: NASA Outlines Challenges, Progress for Artemis Moon Missions
+    url: https://www.nasa.gov/news-release/nasa-outlines-challenges-progress-for-artemis-moon-missions/
+    facts:
+      - {about: NASA, says: administrator, what: Bill Nelson, quote: "NASA Administrator Bill Nelson spearheaded the conversation"}
+      - {about: Artemis III, says: launchDate, what: no earlier than 2025, quote: "the first human landing under Artemis is likely no earlier than 2025"}
+      - {about: Artemis II, says: launchDate, what: no later than May 2024, quote: "through the first crewed flight test no later than May 2024"}
+      - {about: Artemis III, says: landerProvider, what: SpaceX, quote: "a future uncrewed lander demonstration mission with SpaceX, will precede the Artemis III crewed lunar landing mission"}
+
+  - id: 2022-08-31-second-attempt
+    title: NASA Sets Coverage for Artemis I Moon Mission Next Launch Attempt
+    url: https://www.nasa.gov/news-release/nasa-sets-coverage-for-artemis-i-moon-mission-next-launch-attempt/
+    facts:
+      - {about: Artemis I, says: launchDate, what: Sept. 3, quote: "NASA is targeting 2:17 p.m. EDT on Saturday, Sept. 3, for the launch of Artemis I"}
+      - {about: Artemis I, says: secondAttempt, what: Sept. 3, from: 2022-09-03, quote: "The launch countdown will resume Saturday, Sept. 3"}
+
+  - id: 2022-09-07-axiom-suits
+    title: NASA Taps Axiom Space for First Artemis Moonwalking Spacesuits
+    url: https://www.nasa.gov/news-release/nasa-taps-axiom-space-for-first-artemis-moonwalking-spacesuits/
+    facts:
+      - {about: Artemis III, says: suitProvider, what: Axiom Space, quote: "NASA has selected Axiom Space to deliver a moonwalking system for the Artemis III mission"}
+      - {about: Axiom Space, says: award, what: $228.5 million, quote: "NASA selected Axiom Space for the task order, which has a base value of $228.5 million"}
+
+  - id: 2022-11-04-third-attempt
+    seen: 2022-11-11
+    title: NASA Sets Coverage for Artemis I Moon Mission Launch
+    url: https://www.nasa.gov/news-release/nasa-sets-coverage-for-artemis-i-moon-mission-launch/
+    facts:
+      - {about: Artemis I, says: launchDate, what: Nov. 14, quote: "NASA is targeting Monday, Nov. 14, for the launch of the Artemis I Moon mission"}
+      - {about: Artemis I, says: secondAttempt, what: Sept. 4, from: 2022-09-03, quote: "after waving off two previous launch attempts Aug. 29 due to a faulty temperature sensor, and Sept. 4 due to a liquid hydrogen leak"}
+
+  - id: 2022-11-16-artemis-1-launch
+    title: Liftoff! NASA’s Artemis I Mega Rocket Launches Orion to Moon
+    url: https://www.nasa.gov/news-release/liftoff-nasas-artemis-i-mega-rocket-launches-orion-to-moon/
+    facts:
+      - {about: Artemis I, says: rocket, what: SLS, quote: "SLS lifted off for its flight test debut"}
+      - {about: Artemis I, says: launchDate, what: "Nov. 16, 2022", quote: "launches on the Artemis I flight test, Wednesday, Nov. 16, 2022, from Launch Complex 39B"}
+      - {about: Artemis I, says: launchedFrom, what: Launch Pad 39B, quote: "SLS lifted off for its flight test debut at 1:47 a.m. EST Wednesday from Launch Pad 39B"}
+      - {about: Artemis I, says: duration, what: 25.5 days, quote: "return to Earth over the course of 25.5 days"}
+      - {about: NASA, says: administrator, what: Bill Nelson, quote: "said NASA Administrator Bill Nelson"}
+      - {about: Jim Free, says: position, what: deputy associate administrator, quote: "said Jim Free, NASA deputy associate administrator for the Exploration Systems Development Mission Directorate"}
+
+  - id: 2023-04-03-artemis-2-crew
+    title: NASA Names Astronauts to Next Moon Mission, First Crew Under Artemis
+    url: https://www.nasa.gov/news-release/nasa-names-astronauts-to-next-moon-mission-first-crew-under-artemis/
+    facts:
+      - {about: Artemis II, says: commander, what: Reid Wiseman, quote: "The crew assignments are as follows: Commander Reid Wiseman, Pilot Victor Glover, Mission Specialist 1 Christina Hammock Koch, and Mission Specialist 2 Jeremy Hansen."}
+      - {about: Artemis II, says: pilot, what: Victor Glover, quote: "The crew assignments are as follows: Commander Reid Wiseman, Pilot Victor Glover, Mission Specialist 1 Christina Hammock Koch, and Mission Specialist 2 Jeremy Hansen."}
+      - {about: Artemis II, says: missionSpecialist, what: Christina Hammock Koch, quote: "The crew assignments are as follows: Commander Reid Wiseman, Pilot Victor Glover, Mission Specialist 1 Christina Hammock Koch, and Mission Specialist 2 Jeremy Hansen."}
+      - {about: Artemis II, says: missionSpecialist, what: Jeremy Hansen, quote: "The crew assignments are as follows: Commander Reid Wiseman, Pilot Victor Glover, Mission Specialist 1 Christina Hammock Koch, and Mission Specialist 2 Jeremy Hansen."}
+      - {about: Artemis II, says: duration, what: approximately 10-day, quote: "The approximately 10-day Artemis II flight test will launch on the agency’s powerful Space Launch System rocket"}
+      - {about: Jeremy Hansen, says: worksFor, what: CSA, quote: "CSA astronaut Jeremy Hansen"}
+      - {about: Reid Wiseman, says: worksFor, what: NASA, quote: "“NASA astronauts Reid Wiseman, Victor Glover, and Christina Hammock Koch"}
+      - {about: Victor Glover, says: worksFor, what: NASA, quote: "“NASA astronauts Reid Wiseman, Victor Glover, and Christina Hammock Koch"}
+      - {about: Christina Hammock Koch, says: worksFor, what: NASA, quote: "“NASA astronauts Reid Wiseman, Victor Glover, and Christina Hammock Koch"}
+
+  - id: 2023-05-19-blue-origin-lander
+    title: NASA Selects Blue Origin as Second Artemis Lunar Lander Provider
+    url: https://www.nasa.gov/news-release/nasa-selects-blue-origin-as-second-artemis-lunar-lander-provider/
+    facts:
+      - {about: Artemis V, says: landerProvider, what: Blue Origin, quote: "To develop a human landing system for the agency’s Artemis V mission to the Moon, NASA has selected Blue Origin of Kent, Washington."}
+      - {about: Blue Origin, says: develops, what: Blue Moon, quote: "Blue Origin will design, develop, test, and verify its Blue Moon lander"}
+      - {about: Artemis V, says: launchDate, what: "2029", quote: "before a crewed demo on the Artemis V mission in 2029"}
+      - {about: Blue Origin, says: award, what: $3.4 billion, quote: "The total award value of the firm-fixed price contract is $3.4 billion."}
+      - {about: Artemis IV, says: landerProvider, what: SpaceX, quote: "the agency also directed SpaceX to evolve its design to meet the agency’s requirements for sustainable exploration and to demonstrate the lander on Artemis IV"}
+      - {about: Artemis V, says: destination, what: Moon’s South Pole region, quote: "for about a weeklong trip to the Moon’s South Pole region"}
+
+  - id: 2024-01-09-new-dates
+    title: NASA Shares Progress Toward Early Artemis Moon Missions with Crew
+    url: https://www.nasa.gov/news-release/nasa-shares-progress-toward-early-artemis-moon-missions-with-crew/
+    facts:
+      - {about: Artemis II, says: launchDate, what: September 2025, quote: "NASA will now target September 2025 for Artemis II, the first crewed Artemis mission around the Moon, and September 2026 for Artemis III"}
+      - {about: Artemis III, says: launchDate, what: September 2026, quote: "NASA will now target September 2025 for Artemis II, the first crewed Artemis mission around the Moon, and September 2026 for Artemis III"}
+      - {about: Artemis IV, says: launchDate, what: "2028", quote: "Artemis IV, the first mission to the Gateway lunar space station, remains on track for 2028."}
+      - {about: Artemis IV, says: destination, what: Gateway lunar space station, quote: "Artemis IV, the first mission to the Gateway lunar space station, remains on track for 2028."}
+      - {about: Artemis III, says: suitProvider, what: Axiom Space, quote: "SpaceX for the human landing system and Axiom Space for the next-generation spacesuits"}
+      - {about: Catherine Koerner, says: position, what: associate administrator, quote: "said Catherine Koerner, associate administrator, Exploration Systems Development Mission Directorate"}
+      - {about: Amit Kshatriya, says: position, what: deputy associate administrator, quote: "said Amit Kshatriya, deputy associate administrator of Exploration Systems Development"}
+
+  - id: 2024-07-03-backup-crew
+    title: NASA Announces its Artemis II Backup Crew Member for Moon Mission
+    url: https://www.nasa.gov/news-release/nasa-announces-its-artemis-ii-backup-crew-member-for-moon-mission/
+    facts:
+      - {about: Artemis II, says: backupCrew, what: Andre Douglas, quote: "NASA has selected astronaut Andre Douglas as its backup crew member for the agency’s Artemis II test flight"}
+      - {about: Artemis II, says: backupCrew, what: Jenni Gibbons, from: 2023-11-01, quote: "The CSA announced Jenni Gibbons as its backup crew member in November 2023."}
+      - {about: Andre Douglas, says: worksFor, what: NASA, quote: "NASA has selected astronaut Andre Douglas as its backup crew member for the agency’s Artemis II test flight"}
+      - {about: Jenni Gibbons, says: worksFor, what: CSA, quote: "The CSA announced Jenni Gibbons as its backup crew member in November 2023."}
+      - {about: Christina Koch, says: worksFor, what: NASA, quote: "Douglas will train alongside NASA astronauts Reid Wiseman, Victor Glover, and Christina Koch"}
+
+  - id: 2024-12-05-heat-shield
+    title: NASA Shares Orion Heat Shield Findings, Updates Artemis Moon Missions
+    url: https://www.nasa.gov/news-release/nasa-shares-orion-heat-shield-findings-updates-artemis-moon-missions/
+    facts:
+      - {about: Artemis II, says: launchDate, what: April 2026, quote: "it is now targeting April 2026 for Artemis II and mid-2027 for Artemis III"}
+      - {about: Artemis III, says: launchDate, what: mid-2027, quote: "it is now targeting April 2026 for Artemis II and mid-2027 for Artemis III"}
+      - {about: Artemis II, says: commander, what: Reid Wiseman, quote: "said Reid Wiseman, NASA astronaut and Artemis II commander"}
+      - {about: NASA, says: administrator, what: Bill Nelson, quote: "said NASA Administrator Bill Nelson"}
+      - {about: Catherine Koerner, says: position, what: associate administrator, quote: "said Catherine Koerner, associate administrator, Exploration Systems Development Mission Directorate"}
+
+  - id: 2025-09-09-names-on-board
+    title: Launch Your Name Around Moon in 2026 on NASA’s Artemis II Mission
+    url: https://www.nasa.gov/news-release/launch-your-name-around-moon-in-2026-on-nasas-artemis-ii-mission/
+    facts:
+      - {about: Artemis II, says: launchDate, what: April 2026, quote: "the approximately 10-day Artemis II test flight, launching no later than April 2026"}
+      - {about: Lori Glaze, says: position, what: acting associate administrator, quote: "said Lori Glaze, acting associate administrator, Exploration Systems Development Mission Directorate"}
+
+  - id: 2025-11-17-media-invited
+    title: NASA Invites Media to Attend Crewed Artemis II Moon Mission Launch
+    url: https://www.nasa.gov/news-release/nasa-invites-media-to-attend-crewed-artemis-ii-moon-mission-launch/
+    facts:
+      - {about: Artemis II, says: launchDate, what: early 2026, quote: "Targeted to launch in early 2026, the Artemis II test flight will send NASA astronauts Reid Wiseman, Victor Glover, Christina Koch"}
+
+  - id: 2026-01-16-what-to-know
+    title: What You Need to Know About NASA’s Artemis II Moon Mission
+    url: https://www.nasa.gov/news-release/what-you-need-to-know-about-nasas-artemis-ii-moon-mission/
+    facts:
+      - {about: NASA, says: administrator, what: Jared Isaacman, quote: "said NASA Administrator Jared Isaacman"}
+
+  - id: 2026-02-27-mission-added
+    title: NASA Adds Mission to Artemis Lunar Program, Updates Architecture
+    url: https://www.nasa.gov/news-release/nasa-adds-mission-to-artemis-lunar-program-updates-architecture/
+    facts:
+      - {about: Artemis III, says: launchDate, what: "2027", quote: "the Artemis III mission, now in 2027, will be designed to test out systems and operational capabilities in low Earth orbit to prepare for an Artemis IV landing in 2028"}
+      - {about: Artemis III, says: destination, what: low Earth orbit, quote: "the Artemis III mission, now in 2027, will be designed to test out systems and operational capabilities in low Earth orbit to prepare for an Artemis IV landing in 2028"}
+      - {about: Artemis IV, says: launchDate, what: "2028", quote: "to prepare for an Artemis IV landing in 2028"}
+      - {about: Artemis III, says: landerProvider, what: SpaceX, quote: "This new mission will endeavor to include a rendezvous and docking with one or both commercial landers from SpaceX and Blue Origin"}
+      - {about: Artemis III, says: landerProvider, what: Blue Origin, quote: "This new mission will endeavor to include a rendezvous and docking with one or both commercial landers from SpaceX and Blue Origin"}
+      - {about: Artemis II, says: launchDate, what: April, quote: "ahead of the next launch opportunities for the test flight in April"}
+      - {about: Amit Kshatriya, says: position, what: NASA Associate Administrator, quote: "said NASA Associate Administrator Amit Kshatriya"}
+      - {about: NASA, says: administrator, what: Jared Isaacman, quote: "said NASA Administrator Jared Isaacman"}
+      - {about: Lori Glaze, says: position, what: acting associate administrator, quote: "said Lori Glaze, acting associate administrator for Exploration Systems Development Mission Directorate"}
+
+  - id: 2026-03-25-launch-coverage
+    title: NASA Sets Coverage for First Artemis Crewed Mission Around Moon
+    url: https://www.nasa.gov/news-release/nasa-sets-coverage-for-first-artemis-crewed-mission-around-moon/
+    facts:
+      - {about: Artemis II, says: launchDate, what: "no earlier than Wednesday, April 1", quote: "The agency is targeting no earlier than Wednesday, April 1, for the test flight"}
+
+  - id: 2026-04-01-artemis-2-launch
+    title: Liftoff! NASA Launches Astronauts on Historic Artemis Moon Mission
+    url: https://www.nasa.gov/news-release/liftoff-nasa-launches-astronauts-on-historic-artemis-moon-mission/
+    facts:
+      - {about: Artemis II, says: rocket, what: SLS, quote: "NASA’s SLS (Space Launch System) rocket lifted off from Launch Pad 39B"}
+      - {about: Artemis II, says: launchDate, what: "April 1, 2026", quote: "launches with the Artemis II crew aboard the Orion spacecraft on April 1, 2026"}
+      - {about: Artemis II, says: launchedFrom, what: Launch Pad 39B, quote: "NASA’s SLS (Space Launch System) rocket lifted off from Launch Pad 39B"}
+      - {about: Amit Kshatriya, says: position, what: NASA Associate Administrator, quote: "said NASA Associate Administrator Amit Kshatriya"}
+
+  - id: 2026-04-10-artemis-2-return
+    seen: 2026-05-07
+    title: NASA Welcomes Record-Setting Artemis II Moonfarers Back to Earth
+    url: https://www.nasa.gov/news-release/nasa-welcomes-record-setting-artemis-ii-moonfarers-back-to-earth/
+    facts:
+      - {about: Artemis II, says: distance, what: "695,081 miles", quote: "Wiseman, Glover, Koch, and Hansen flew 695,081 miles in total"}
+      - {about: Artemis II, says: missionSpecialist, what: Christina Koch, quote: "Christina Koch, mission specialist"}
+      - {about: Artemis II, says: missionSpecialist, what: Jeremy Hansen, quote: "CSA (Canadian Space Agency) astronaut Jeremy Hansen, mission specialist"}
+      - {about: Artemis II, says: commander, what: Reid Wiseman, quote: "Reid Wiseman, commander"}
+      - {about: Artemis II, says: pilot, what: Victor Glover, quote: "Victor Glover, pilot"}
+
+  - id: 2026-04-20-core-stage
+    title: NASA Rolls Out Artemis III Moon Rocket Core Stage
+    url: https://www.nasa.gov/news-release/nasa-rolls-out-artemis-iii-moon-rocket-core-stage/
+    facts:
+      - {about: Artemis III, says: rocket, what: SLS, quote: "the agency’s SLS (Space Launch System) rocket that will launch the crewed Artemis III mission in 2027"}
+      - {about: Artemis III, says: launchDate, what: "2027", quote: "rocket that will launch the crewed Artemis III mission in 2027. The stage departed"}
+      - {about: Artemis IV, says: launchDate, what: "2028", quote: "needed to land Artemis IV astronauts on the Moon in 2028"}
+
+  - id: 2026-05-13-artemis-3-plans
+    seen: 2026-05-15
+    title: NASA Outlines Preliminary Artemis III Mission Plans
+    url: https://www.nasa.gov/missions/artemis/artemis-3/nasa-outlines-preliminary-artemis-iii-mission-plans/
+    facts:
+      - {about: Artemis III, says: landerProvider, what: Blue Origin, quote: "commercial landers from Blue Origin and SpaceX"}
+      - {about: Artemis III, says: landerProvider, what: SpaceX, quote: "commercial landers from Blue Origin and SpaceX"}
+      - {about: Artemis III, says: destination, what: low Earth orbit, quote: "to circularize Orion’s orbit around the planet in low Earth orbit"}
+      - {about: Jeremy Parsons, says: position, what: Moon to Mars acting assistant deputy administrator, quote: "said Jeremy Parsons, Moon to Mars acting assistant deputy administrator"}
+
+  - id: 2026-06-09-artemis-3-crew
+    title: NASA Marches Toward Artemis III Mission in 2027, Names Crew Members
+    url: https://www.nasa.gov/news-release/nasa-marches-toward-artemis-iii-mission-in-2027-names-crew-members/
+    facts:
+      - {about: Artemis III, says: commander, what: Randy Bresnik, quote: "NASA astronaut Randy Bresnik, commander"}
+      - {about: Artemis III, says: pilot, what: Luca Parmitano, quote: "ESA (European Space Agency) astronaut Luca Parmitano, pilot"}
+      - {about: Artemis III, says: missionSpecialist, what: Andre Douglas, quote: "NASA astronaut Andre Douglas, mission specialist"}
+      - {about: Artemis III, says: missionSpecialist, what: Frank Rubio, quote: "NASA astronaut Frank Rubio, mission specialist"}
+      - {about: Artemis III, says: backupCrew, what: Bob Hines, quote: "NASA astronaut Bob Hines was named as a backup crew member"}
+      - {about: Randy Bresnik, says: worksFor, what: NASA, quote: "NASA astronaut Randy Bresnik, commander"}
+      - {about: Luca Parmitano, says: worksFor, what: ESA, quote: "ESA (European Space Agency) astronaut Luca Parmitano, pilot"}
+      - {about: Frank Rubio, says: worksFor, what: NASA, quote: "NASA astronaut Frank Rubio, mission specialist"}
+      - {about: Bob Hines, says: worksFor, what: NASA, quote: "NASA astronaut Bob Hines was named as a backup crew member"}
+      - {about: Artemis III, says: duration, what: about two weeks, quote: "the crew is expected to remain in space for about two weeks"}
+      - {about: Artemis IV, says: destination, what: lunar South Pole, quote: "Artemis IV, the first planned crewed mission to the lunar South Pole in 2028"}
+      - {about: Blue Origin, says: develops, what: Blue Moon, quote: "Blue Origin is developing a crewed lunar version of the company’s Blue Moon lander"}
+
+  - id: 2026-09-09-emeritus
+    title: NASA Names Two Artemis II Astronauts to Emeritus Program
+    url: https://www.nasa.gov/news-release/nasa-names-two-artemis-ii-astronauts-to-emeritus-program/
+    facts:
+      - {about: Victor Glover, says: position, what: emeritus, quote: "NASA astronauts Victor Glover and Reid Wiseman are transitioning in September to emeritus status"}
+      - {about: Reid Wiseman, says: position, what: emeritus, quote: "NASA astronauts Victor Glover and Reid Wiseman are transitioning in September to emeritus status"}
+      - {about: Artemis III, says: launchDate, what: "2027", quote: "as we prepare for Artemis III in 2027"}
+
+  - id: 2026-10-23-landers-for-2028
+    title: NASA, Partners Accelerate Lander Development for 2028 Moon Missions
+    url: https://www.nasa.gov/missions/artemis/nasa-partners-accelerate-lander-development-for-2028-moon-missions/
+    facts:
+      - {about: Artemis IV, says: landerProvider, what: SpaceX, to: 2026-10-23, quote: "Under the original HLS contracts, SpaceX’s Starship human landing system was assigned to the Artemis III and IV missions, while Blue Origin would use its Blue Moon Mark 2 human landing system for Artemis V."}
+      - {about: Artemis V, says: landerProvider, what: Blue Origin, to: 2026-10-23, quote: "Under the original HLS contracts, SpaceX’s Starship human landing system was assigned to the Artemis III and IV missions, while Blue Origin would use its Blue Moon Mark 2 human landing system for Artemis V."}
+      - {about: Artemis III, says: landerProvider, what: Blue Origin, quote: "Since NASA established initial contracts with Blue Origin and SpaceX for crewed missions to the Moon, the agency has redefined Artemis III to demonstrate rendezvous and docking capabilities between test versions of landers from each provider"}
+      - {about: Jeremy Parsons, says: position, what: Artemis program manager, quote: "said Jeremy Parsons, NASA’s Artemis program manager"}
+
+  - id: 2026-11-04-faster-return
+    title: NASA Shares Plans to Accelerate Artemis, Return to Moon
+    url: https://www.nasa.gov/missions/artemis/nasa-shares-plans-to-accelerate-artemis-return-to-moon/
+    facts:
+      - {about: Artemis III, says: duration, what: 14-day, quote: "for a planned 14-day mission in Earth orbit"}
+      - {about: Artemis IV, says: launchDate, what: "2028", quote: "For the agency’s Artemis IV mission in 2028, astronauts will launch aboard Orion"}
+
+  - id: 2026-12-03-glaze-retires
+    title: NASA Head of Human Spaceflight Lori Glaze to Retire After 19 Years
+    url: https://www.nasa.gov/news-release/nasa-head-of-human-spaceflight-lori-glaze-to-retire-after-19-years/
+    facts:
+      - {about: Lori Glaze, says: position, what: associate administrator, from: 2026-12-03, to: 2026-12-31, quote: "Dr. Lori Glaze, associate administrator for the Human Spaceflight Mission Directorate (HSMD) at NASA Headquarters in Washington, will retire, effective Thursday, Dec. 31."}
+      - {about: Joel Montalbano, says: position, what: deputy associate administrator, from: 2026-12-03, to: 2027-01-01, quote: "Currently, Montalbano serves as the deputy associate administrator for the mission directorate."}
+      - {about: Joel Montalbano, says: position, what: acting associate administrator, from: 2027-01-01, quote: "NASA has named Joel Montalbano as acting associate administrator for HSMD, effective Friday, Jan. 1, 2027."}
+
+  - id: 2026-12-22-tanking-test
+    title: NASA Sets Artemis III Short Stack Rollout, Tanking Test Coverage
+    url: https://www.nasa.gov/news-release/nasa-sets-artemis-iii-short-stack-rollout-tanking-test-coverage/
+    facts:
+      - {about: Jeremy Parsons, says: position, what: Artemis program manager, quote: "Jeremy Parsons, Artemis program manager"}
+      - {about: Artemis IV, says: launchDate, what: "2028", quote: "beginning with Artemis IV in 2028"}
+      - {about: Artemis III, says: destination, what: low Earth orbit, quote: "The mission will demonstrate rendezvous and docking capabilities in low Earth orbit"}
+
+# Who the person who loads the sample watches, and since when, so that the Alerts screen has something to say.
+watches: {since: 2026-02-01, names: [Artemis II, Artemis III, Lori Glaze]}
+
+tour:
+  - title: Ask what is true now
+    text: The answer names the commander and links to the sentence it was read from.
+    ask: Who is the commander of Artemis III?
+  - title: Ask about an earlier day
+    text: The flight that lands people on the Moon was once Artemis III. Every fact knows from when until when it holds.
+    ask: What was the destination of Artemis III in 2024?
+  - title: Ask what was known back then
+    text: The same question as somebody in 2021 would have heard it answered, before the dates slipped.
+    ask: What did we believe the launch date of Artemis III was in 2021?
+  - title: Follow a change over time
+    text: The launch of Artemis II moved again and again. Each date has its source.
+    ask: How did the launch date of Artemis II change over time?
+  - title: Find everything of a kind
+    text: One question over all documents, answered from several of them together.
+    ask: Which astronauts work for NASA?
+  - title: Settle a disagreement
+    text: Two releases by NASA name two days for the second try to launch Artemis I. Read both quotes and keep the right one.
+    open: {view: review, query: {tab: conflicts}}
+  - title: Join two names of one person
+    text: The releases write Christina Koch and Christina Hammock Koch. Select both and press Merge.
+    open: {view: entities, query: {q: Koch}}
+  - title: Go back in time
+    text: Play the years on the Timeline, or move the clock in the top bar and every screen follows.
+    open: {view: timeline}
+  - title: See what changed
+    text: You watch Artemis III in this sample. The alerts say what NASA changed since February 2026.
+    open: {view: alerts}

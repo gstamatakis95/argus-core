@@ -2,9 +2,10 @@
 // quotes. The steps are rules: understand the question (the entities, properties and classes it names, which anchor the
 // read in Postgres, and the time it is about on each axis), read the facts at that point through the search domain's
 // read models, select and rank them, number them as citations, and write sentences that each carry a citation number.
-// When nothing anchors, the facts come from hybrid search with the ask recipe. A model, when one is asked for, writes
-// the answer from these facts and from the facts and passages a search finds for the whole question. When it cites a
-// number it was not given, its answer is thrown away in favour of the rules answer.
+// When nothing anchors, the facts come from hybrid search with the ask recipe. A model may write the sentences from the
+// same facts and from the passages that fit the question best (writer.go), and an answer that cites a number it was
+// not given is thrown away in favour of the rules answer. Options say what an answer may rest on (options.go), and with
+// Reflect a model searches several times before it answers (reflect.go).
 package ask
 
 import (
@@ -17,7 +18,9 @@ import (
 	"unicode/utf8"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/agentloop"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
@@ -41,8 +44,10 @@ func Message(err error) string {
 
 // Asker answers questions over the scope of a bound search domain.
 type Asker struct {
-	B   *search.Bound
-	Gen llmgateway.Generator
+	B     *search.Bound
+	Gen   llmgateway.Generator
+	Loop  agentloop.Runner // runs Reflect, nil when no model can be asked
+	Infer Inferrer         // nil when nothing is worked out by logic
 }
 
 // Request is one question and the point it is asked at.
@@ -59,6 +64,15 @@ type Request struct {
 	Models        *commonv1.Models
 	RunID         string  // what the spend of a model is booked on, empty for a single question
 	BudgetUSD     float64 // the most that run may spend, 0 for the gateway's own cap
+	Options
+	Watch Watch
+	Guide *guidance.Part // what people say about this text, which Reflect is told. Answers when nil
+}
+
+// Watch is told of an answer as it comes about. Either may be nil.
+type Watch struct {
+	Plan func(Interpretation) // how the question was read
+	Read func(Read)           // one step of retrieval, as soon as it is done
 }
 
 // run is the state of one answer as it is written.
@@ -98,6 +112,8 @@ type run struct {
 	cand     []Fact
 	pids     map[string]bool
 	relaxed  bool
+	shown    bool // passages are listed already
+	lx       *lexicon
 }
 
 // Ask answers one question, with its outcome and latency reported to telemetry.
@@ -122,16 +138,23 @@ func (a *Asker) Ask(ctx context.Context, req Request) (*Answer, error) {
 	return out, err
 }
 
+// maxQuestion is the longest question in characters.
+const maxQuestion = 2000
+
 // ask is Ask without the telemetry.
 func (a *Asker) ask(ctx context.Context, req Request) (*Answer, error) {
-	r := &run{a: a, ctx: ctx, req: req, t0: time.Now(), rd: &reader{x: a.B.Explorer()}, cites: &cites{},
+	r := &run{a: a, ctx: ctx, req: req, t0: time.Now(), rd: &reader{x: a.B.Explorer(), keeps: req.keeps,
+		watch: req.Watch.Read}, cites: &cites{},
 		status: statusAnswered}
 	r.q = strings.TrimSpace(req.Question)
 	if r.q == "" {
 		return nil, invalid("ask a question")
 	}
-	if utf8.RuneCountInString(r.q) > 600 {
-		return nil, invalid("the question is too long (600 characters at most)")
+	if utf8.RuneCountInString(r.q) > maxQuestion {
+		return nil, invalid("the question is too long (%d characters at most)", maxQuestion)
+	}
+	if err := req.Check(); err != nil {
+		return nil, err
 	}
 	r.today = req.Today
 	if r.today.IsZero() {
@@ -145,6 +168,9 @@ func (a *Asker) ask(ctx context.Context, req Request) (*Answer, error) {
 	}
 	if err := r.understand(tm); err != nil {
 		return nil, err
+	}
+	if req.Watch.Plan != nil {
+		req.Watch.Plan(r.interp)
 	}
 	return r.answer()
 }
@@ -251,7 +277,7 @@ func (r *run) understand(tm QuestionTime) error {
 	if err != nil {
 		return err
 	}
-	r.u = lx.understand(r.q, tm.Spans, r.req.CtxEntities, r.req.CtxProperties)
+	r.lx, r.u = lx, lx.understand(r.q, tm.Spans, r.req.CtxEntities, r.req.CtxProperties)
 	if r.first, err = firstTx(ctx, r.a.B.K.Store()); err != nil {
 		return err
 	}
@@ -320,6 +346,9 @@ func (r *run) answer() (*Answer, error) {
 	if out, done, err := r.special(); done {
 		return out, err
 	}
+	if !yes(r.req.Facts, true) {
+		return r.withoutFacts()
+	}
 	if err := r.candidates(); err != nil {
 		return nil, err
 	}
@@ -343,7 +372,7 @@ func (r *run) answer() (*Answer, error) {
 func (r *run) special() (*Answer, bool, error) {
 	u := r.u
 	switch {
-	case r.tx != "" && r.first != "" && r.tx < r.first:
+	case r.tooEarly():
 		r.status = statusNone
 		r.lines = append(r.lines, fmt.Sprintf("Nothing was on record yet on %s. The first thing this knowledge base "+
 			"learned dates from **%s**.", moment(r.tx), moment(r.first)))
@@ -352,6 +381,8 @@ func (r *run) special() (*Answer, bool, error) {
 		a := u.Ambiguous[0]
 		r.lines = append(r.lines, fmt.Sprintf("“%s” could be %d things on record. Which one do you mean?", a.Text,
 			len(a.Options)))
+	case !yes(r.req.Facts, true):
+		return nil, false, nil
 	case r.intent == "changes":
 		out, err := r.changes()
 		return out, true, err
@@ -364,6 +395,11 @@ func (r *run) special() (*Answer, bool, error) {
 	}
 	out, err := r.finish()
 	return out, true, err
+}
+
+// tooEarly tells whether the question is about knowledge from before anything was known.
+func (r *run) tooEarly() bool {
+	return r.tx != "" && r.first != "" && r.tx < r.first
 }
 
 // maxListed is the most entities an answer lists.
@@ -405,6 +441,12 @@ func (r *run) entityList() (*Answer, error) {
 
 // finish dates each cited fact from its first version and lays out the result.
 func (r *run) finish() (*Answer, error) {
+	reflects := r.reflects()
+	if !reflects {
+		if err := r.extras(); err != nil {
+			return nil, err
+		}
+	}
 	stats, err := r.stats()
 	if err != nil {
 		return nil, err
@@ -422,11 +464,18 @@ func (r *run) finish() (*Answer, error) {
 	out := &Answer{Question: r.q, Answer: strings.TrimSpace(strings.Join(r.lines, "\n")), Writer: writerRules,
 		Status: r.status, Interpretation: r.interp, Citations: list(r.cites.list), Compare: r.compare,
 		Timeline: r.timeline, Ambiguous: list(r.u.Ambiguous), Notes: list(r.notes), More: r.more,
-		Followups: list(followups(r.u, r.interp, r.status, r.first, r.tday, r.lead)), Context: next, Stats: stats}
-	if r.wantsModel() {
-		return out, r.write(out)
+		Followups: list(followups(r.u, r.interp, r.status, r.first, r.tday, r.lead)), Context: next, Stats: stats,
+		today: r.tday}
+	switch {
+	case reflects:
+		return out, r.reflect(out)
+	case r.req.Reflect:
+		out.WriterNote = "No model is configured, so this is what one look at every kind of source gives."
+	case r.wantsModel():
+		r.rewrite(out)
+		out.Stats, err = r.stats()
 	}
-	return out, nil
+	return out, err
 }
 
 // took is how long the answer has taken so far, in milliseconds.

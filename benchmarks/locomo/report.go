@@ -158,8 +158,8 @@ func (r *report) markdown(before []answer) string {
 	}
 	fmt.Fprintf(&b, "\nA model worded %d of the answers, and rules the others.\n", worded(as))
 	loading, asking := r.cost()
-	fmt.Fprintf(&b, "\nThe answers of the models are worth $%.2f for loading, which reads every chat again for each "+
-		"new one, and $%.2f for asking and judging. What was paid is less, since kept answers are free.\n\n"+
+	fmt.Fprintf(&b, "\nThe answers of the models are worth $%.2f for loading and $%.2f for asking and "+
+		"judging. What was paid is less when some of them were kept.\n\n"+
 		"| Kind | Questions | Right | Partly |\n| --- | --- | --- | --- |\n", loading, asking)
 	for _, k := range slices.Sorted(maps.Keys(by)) {
 		fmt.Fprintf(&b, "| %s | %d | %d (%.0f%%) | %d |\n", k, by[k].asked, by[k].right, 100*by[k].share(),

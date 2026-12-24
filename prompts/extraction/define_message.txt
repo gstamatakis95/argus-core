@@ -1,0 +1,4 @@
+Term ({kind}): {label}
+Examples: {examples}
+Usages:
+{usages}

@@ -397,7 +397,7 @@
     {
      "name": "ask_question",
      "at": "GET /ask",
-     "does": "Ask a question in plain words and get an answer whose sentences cite their facts. mode is rules (no model) or claude (a model words it, which costs)."
+     "does": "Ask a question in plain words and get an answer whose sentences cite their facts. mode is rules (no model), model (a model writes it, which costs) or reflect (a model searches several times first, which costs more). Everything else is optional."
     },
     {
      "name": "suggest_questions",
@@ -1055,13 +1055,29 @@
     {
      "name": "decide_alignment",
      "at": "POST /ui/align/decide",
-     "does": "Decide a match. action is accept, reject, no_match or reset. relation is exactMatch, closeMatch, broadMatch, narrowMatch or relatedMatch.",
+     "does": "Decide a match. action is accept, reject, no_match, reset or note, which rewrites the note of a decision. relation is exactMatch, closeMatch, broadMatch, narrowMatch or relatedMatch.",
      "tries": true
     },
     {
      "name": "accept_alignments",
      "at": "POST /ui/align/bulk",
      "does": "Accept every candidate above a confidence.",
+     "tries": true
+    },
+    {
+     "name": "get_alignment_history",
+     "at": "GET /ui/align/history",
+     "does": "What people decided about the match of a class or property over time, newest first."
+    },
+    {
+     "name": "list_standard_offers",
+     "at": "GET /ui/align/offers",
+     "does": "The properties and kinds that the matched standard class has, and which of them the ontology has already."
+    },
+    {
+     "name": "take_from_standard",
+     "at": "POST /ui/align/take",
+     "does": "Add properties and kinds of the matched standard class to a class, each with its match. Terms come from list_standard_offers.",
      "tries": true
     },
     {
@@ -1292,6 +1308,18 @@
      "at": "argus.settings.v1.SettingsService/Put",
      "does": "Change the settings. With merge only the given fields change. Without it these replace all of them.",
      "undo": "Set the earlier values again. Read them before you change them."
+    },
+    {
+     "name": "get_guidance",
+     "at": "argus.settings.v1.SettingsService/GetGuidance",
+     "does": "What people tell the models in their own words, for each part of the work: the namespace itself, facts, entities, the ontology, changes, summaries and answers. With the standard text of each.",
+     "reads": true
+    },
+    {
+     "name": "set_guidance",
+     "at": "argus.settings.v1.SettingsService/SetGuidance",
+     "does": "Save what the namespace tells the models about one part. The text adds to the standard one, and with replace it takes its place. Without a guide the namespace says nothing about it. It counts from the next call to a model on, and facts read earlier stay as they are.",
+     "undo": "Set the earlier text again. get_guidance shows it as own."
     },
     {
      "name": "list_model_providers",
@@ -1603,6 +1631,7 @@
   "GET /ui/align/export": "export_ontology",
   "GET /ui/queue": "list_review_work",
   "GET /ui/search": "search_all",
+  "GET /ui/guidance": "get_guidance",
   "GET /ui/settings": "get_settings",
   "GET /ui/settings/effective": "get_effective_settings",
   "GET /ui/settings/history": "list_settings_versions",
@@ -1610,6 +1639,7 @@
   "POST /entities/merge": "merge_entities",
   "POST /entities/{id}/retype": "retype_entities",
   "POST /runs/{kind}": "run_discovery",
+  "PUT /ui/guidance/{part}": "set_guidance",
   "PUT /ui/settings": "change_settings",
   "argus.alerts.v1.AlertsService/Count": "list_alerts",
   "argus.alerts.v1.AlertsService/DoneAll": "close_alerts",

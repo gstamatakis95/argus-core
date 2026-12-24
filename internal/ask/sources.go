@@ -1,102 +1,99 @@
-// What a model reads besides the facts the rules picked: the facts and passages a search finds for the whole question.
-// The rules answer what the graph states about the things a question names. An open question ("why did she move?") is
-// often answered by a sentence nobody made a fact of, so the model gets the sentences too, and cites them.
+// How a passage is cited in full, and how the numbers of a model's text are checked and put in order. Each passage says
+// when it held, so that one that ended or was cancelled is not taken for the present.
 
 package ask
 
 import (
-	"cmp"
 	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/search"
 )
 
-const (
-	moreFacts    = 15
-	morePassages = 10
-)
+// numbersRe finds the source numbers of a text, also several in one pair of brackets.
+var numbersRe = regexp.MustCompile(`\[\d+(?:\s*,\s*\d+)*\]`)
 
-// source is a passage in full, as the model reads it.
-type source struct {
-	title, date, text string
+// when is the time the question is about, on both axes. Without one, passages of any time are looked at.
+func (r *run) when() search.When {
+	return search.When{ValidAt: r.vAt, ValidFrom: r.vFrom, ValidTo: r.vTo, TxAt: r.tx}
 }
 
-// reads tells whether a model may read further than the rules did. A name that could mean several things is asked back,
-// changes and lists are complete as they are, and passages are only known as they are today.
-func (r *run) reads() bool {
-	return r.status != statusAmbiguous && r.intent != "changes" && len(r.interp.EntityList) == 0 && r.tx == ""
-}
-
-// widen adds the facts and passages found for the whole question to the citations, and returns the passages in full by
-// their number.
-func (r *run) widen() (map[int]source, error) {
-	facts, err := r.found("facts", moreFacts)
-	if err != nil {
-		return nil, err
-	}
-	ids := make([]string, 0, len(facts))
-	for _, x := range facts {
-		ids = append(ids, s(x["id"]))
-	}
-	got, err := r.rd.byIDs(r.ctx, ids, "")
-	if err != nil {
-		return nil, err
-	}
-	for _, f := range got {
-		if usable[f.State] {
-			r.cites.n(f, "found")
-		}
-	}
-	return r.widenPassages()
-}
-
-// widenPassages adds the passages, in the order of their dates.
-func (r *run) widenPassages() (map[int]source, error) {
-	hits, err := r.found("chunks", morePassages)
-	if err != nil {
-		return nil, err
-	}
-	var ids []string
-	for _, x := range hits {
-		ids = append(ids, s(x["doc_id"]))
-	}
-	dates, err := r.a.B.Explorer().Dates(r.ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	slices.SortStableFunc(hits, func(a, b map[string]any) int {
-		x, y := s(a["doc_id"]), s(b["doc_id"])
-		return cmp.Or(cmp.Compare(dates[x], dates[y]), cmp.Compare(x, y),
-			cmp.Compare(intOf(a["start"]), intOf(b["start"])))
-	})
-	out := map[int]source{}
-	for _, x := range hits {
-		n := r.cites.passage(x, r.u.Keywords)
-		out[n] = source{title: s(x["label"]), date: dates[s(x["doc_id"])], text: s(x["text"])}
-	}
-	return out, nil
-}
-
-// found searches one kind for the whole question.
-func (r *run) found(kind string, limit int) ([]map[string]any, error) {
-	res, err := r.a.B.Search(r.ctx, search.Request{Q: r.q, Kinds: []string{kind}, Mode: "hybrid", Limit: limit,
-		Trace: true, Recipe: r.recipe(), ForAsk: true, Models: r.req.Models})
-	if err != nil {
-		return nil, err
-	}
-	rs, _ := res["results"].([]map[string]any)
-	r.rd.reads = append(r.rd.reads, map[string]any{"step": "hybrid search", "kind": kind, "found": len(rs),
-		"retrievers": m(res["trace"])["retrievers"]})
-	return rs, nil
+// passageOf cites a whole passage.
+func passageOf(x map[string]any) Citation {
+	title, text := s(x["label"]), s(x["text"])
+	c := Citation{Kind: kindPassage, Role: "source", ID: s(x["id"]), Text: orStr(title, "source"), EvidenceCount: 1,
+		Evidence: []Quote{{Quote: strings.TrimSpace(text), DocID: s(x["doc_id"]), DocTitle: loose.Text(title),
+			Start: intOf(x["start"]), End: intOf(x["end"])}}}
+	c.from, c.to = s(x["valid_from"]), s(x["valid_to"])
+	return c
 }
 
 // passageRow is one numbered passage for the model writer.
-func passageRow(n int, p source) string {
-	head := p.title
-	if p.date != "" {
-		head = strings.TrimSpace(fmt.Sprintf("%s (dated %s)", head, dayOf(p.date).Format("Monday 2 January 2006")))
+func passageRow(c Citation) string {
+	held := "no date"
+	if c.from != "" {
+		held = "from " + nice(c.from) + " on"
 	}
-	return fmt.Sprintf("[%d] passage from %s:\n%s", n, orStr(head, "a source"), p.text)
+	if c.to != "" {
+		held = fmt.Sprintf("held from %s until %s, not after", orStr(nice(c.from), "an unknown start"), nice(c.to))
+	}
+	name := c.Text
+	if c.dated != "" {
+		name += " (dated " + dayOf(c.dated).Format("Monday 2 January 2006") + ")"
+	}
+	return fmt.Sprintf("[%d] passage | %s | %s\n<<<\n%s\n>>>", c.N, name, held, c.Evidence[0].Quote)
+}
+
+// quoted is the most characters of a passage that an answer shows as its quote.
+const quoted = 600
+
+// cited checks that a text cites sources and only ones that are there. It returns the text and the sources that go
+// with it, numbered from 1 without a gap: those that the text cites, and every fact the rules answered from, which are
+// the first ruled ones.
+func (e *evidence) cited(text string, ruled int) (string, []Citation, bool) {
+	from := e.r.cites.list
+	used, ok := map[int]bool{}, true
+	each := func(change func(n int) int) string {
+		return numbersRe.ReplaceAllStringFunc(text, func(m string) string {
+			var out strings.Builder
+			for x := range strings.SplitSeq(m[1:len(m)-1], ",") {
+				n, _ := strconv.Atoi(strings.TrimSpace(x))
+				fmt.Fprintf(&out, "[%d]", change(n))
+			}
+			return out.String()
+		})
+	}
+	each(func(n int) int {
+		used[n], ok = true, ok && n > 0 && n <= len(from)
+		return n
+	})
+	if !ok || len(used) == 0 || text == "" {
+		return "", nil, false
+	}
+	var kept []Citation
+	now := map[int]int{}
+	for _, c := range from {
+		if !used[c.N] && (c.N > ruled || e.r.status == statusNone) {
+			continue
+		}
+		now[c.N] = len(kept) + 1
+		c.N, c.Evidence = now[c.N], slices.Clone(c.Evidence)
+		if c.Kind == kindPassage {
+			c.Evidence[0] = shorter(c.Evidence[0])
+		}
+		kept = append(kept, c)
+	}
+	return each(func(n int) int { return now[n] }), kept, true
+}
+
+// shorter cuts a quote to what an answer shows of it.
+func shorter(q Quote) Quote {
+	if rs := []rune(q.Quote); len(rs) > quoted {
+		q.Quote, q.End = string(rs[:quoted])+"…", q.Start+quoted
+	}
+	return q
 }

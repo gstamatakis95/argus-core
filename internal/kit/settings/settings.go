@@ -39,7 +39,8 @@ func Defaults() *settingsv1.Settings {
 		Search: &settingsv1.Search{Recipe: proto.String("default"), Embedder: proto.String("hash"),
 			VectorWeight: proto.Float64(0.5), Reranker: proto.String("words"), MaxHops: proto.Int32(2),
 			FanOut: proto.Int32(50), Limit: proto.Int32(20), OpensearchFallback: proto.Bool(true)},
-		Ask:     &settingsv1.Ask{Writer: proto.String("rules"), Recipe: proto.String("ask")},
+		Ask: &settingsv1.Ask{Writer: proto.String("rules"), Recipe: proto.String("ask"),
+			Passages: proto.Int32(10)},
 		Review:  &settingsv1.Review{Mode: proto.String("incremental"), CommitThreshold: proto.Float64(0.75)},
 		Uploads: &settingsv1.Uploads{MaxMb: proto.Int32(50)},
 		Align:   &settingsv1.Align{Embedder: proto.String("none")},
@@ -101,12 +102,18 @@ func WithOverrides(ctx context.Context, o *settingsv1.Settings) context.Context 
 	return context.WithValue(ctx, overridesKey{}, merged)
 }
 
-// Harmless tells whether a request's overrides only choose how a search runs, how large a file may be, or to do without
-// models. Whoever may make the request may choose these. A field added to the settings is not harmless until it is
-// listed here.
+// Harmless tells whether a request's overrides only choose how a search runs, how an answer reads, how large a file
+// may be, or to do without models. Whoever may make the request may choose these. A field added to the settings is not
+// harmless until it is listed here.
 func Harmless(o *settingsv1.Settings) bool {
 	rest := proto.Clone(o).(*settingsv1.Settings)
 	rest.Search, rest.Uploads = nil, nil
+	if g := rest.GetGuidance(); g != nil {
+		g.Answers = nil
+		if proto.Size(g) == 0 {
+			rest.Guidance = nil
+		}
+	}
 	if rest.GetAsk() != nil {
 		rest.Ask.Recipe = nil
 	}

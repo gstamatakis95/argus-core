@@ -27,16 +27,15 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/workbench"
 )
 
 // Options are the choices of a host. Only Guard is needed.
 type Options struct {
-	Guard   *guard.Guard  // who asks, and what they may do
-	Static  fs.FS         // the UI files (index.html, js/, ...), none when nil
-	Guides  http.Handler  // the guides at /docs, a link to GitHub when nil
-	Version string        // the version the UI reports
-	RUM     workbench.RUM // the browser monitoring of the workbench, none when empty
+	Guard   *guard.Guard // who asks, and what they may do
+	Static  fs.FS        // the UI files (index.html, js/, ...), none when nil
+	Guides  http.Handler // the guides at /docs, a link to GitHub when nil
+	Version string       // the version the UI reports
+	Head    string       // HTML of the host at the end of the head of the workbench page
 }
 
 // API serves the REST paths of the workbench over the domains.
@@ -257,6 +256,19 @@ func (c *call) qint(name string, def int) (int, error) {
 		return 0, status(http.StatusUnprocessableEntity, "%s must not be negative", name)
 	}
 	return n, nil
+}
+
+// qnum reads a number from the query, 0 when it is absent. It is never negative.
+func (c *call) qnum(name string) (float64, error) {
+	v := c.q(name, "")
+	if v == "" {
+		return 0, nil
+	}
+	x, err := strconv.ParseFloat(v, 64)
+	if err != nil || !(x >= 0) {
+		return 0, status(http.StatusUnprocessableEntity, "%s must be a number that is not negative", name)
+	}
+	return x, nil
 }
 
 // qbool reads a boolean query parameter, written in any of the usual ways.

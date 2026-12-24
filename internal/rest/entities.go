@@ -316,7 +316,8 @@ func (w *wb) duplicates(e store.Row) ([]map[string]any, error) {
 	out := []map[string]any{}
 	for _, other := range w.ents {
 		oid, ocid := store.Str(other, "id"), store.Str(other, "class_id")
-		if oid == id || store.Str(other, "status") != "active" {
+		if oid == id || store.Str(other, "status") != "active" ||
+			!knowledge.SameNumbers(store.Str(e, "name"), store.Str(other, "name")) {
 			continue
 		}
 		if apart[[2]string{extraction.NameKey(store.Str(e, "name")), oid}] ||

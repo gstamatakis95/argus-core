@@ -1,7 +1,8 @@
 // Browser test for the Standards screen: coverage, the list, the comparison, accept / reject / no equivalent / undo,
+// editing our side in place, notes, taking over from the standard, the history of a match,
 // picking a term by hand, the keyboard pass, bulk accept, matching again, and the export drawer.
 //
-//   ARGUS_DATABASE_URL=postgres://localhost/standards argus demo --set sign_in.open=true --addr 127.0.0.1:8767 &
+//   ARGUS_DATABASE_URL=postgres://localhost/standards argus demo --team --set sign_in.open=true --addr 127.0.0.1:8767 &
 //   node tests/ui/standards.js http://127.0.0.1:8767 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright, and a fresh demo database (the test decides mappings). Not part of the pytest run.
@@ -185,6 +186,69 @@ async function main() {
   await page.keyboard.press("Escape")
   await settle(300)
   check("escape closes the drawer", await page.locator(".al-export").count() === 0)
+
+  // ---- edit our side in place ----
+  const element = async label => (await view()).elements.find(e => e.label === label)
+  const open = async label => {
+    await row(label).locator(".cell").first().click()
+    await page.waitForSelector(".al-ours")
+    await settle(500)
+  }
+  await open("account")
+  await page.locator(".al-ours .def .editable").click()
+  await page.locator(".al-ours .def textarea").fill("A company that pays us.")
+  await page.locator(".al-ours .def .btn.primary").click()
+  await settle(700)
+  check("the definition is edited in place", (await element("account")).definition === "A company that pays us.")
+  await page.locator(".al-form input").fill("payer")
+  await page.keyboard.press("Enter")
+  await settle(700)
+  check("another name is added in place", (await element("account")).aliases.includes("payer"))
+  await page.getByRole("button", { name: "Use this definition" }).click()
+  await settle(700)
+  check("the standard's definition is taken over", (await element("account")).definition.startsWith("An organization such as"))
+  await open("plan")
+  await page.locator(".al-form select").first().selectOption({ label: "feature" })
+  await settle(700)
+  check("the parent is changed in place", ((await element("plan")).parent || {}).label === "feature")
+  await page.locator(".al-form select").first().selectOption("")
+  await settle(700)
+  await page.locator(".al-ours h3 .editable").click()
+  await page.locator(".al-ours h3 input").fill("price plan")
+  await page.keyboard.press("Enter")
+  await settle(700)
+  check("a rename keeps the match", ((await element("price plan")) || { slots: { schema: {} } }).slots.schema.state === "accepted")
+
+  // ---- a note, and taking over what the standard has ----
+  await open("account")
+  await page.locator(".al-note .editable").click()
+  await page.locator(".al-note textarea").fill("Agreed with finance")
+  await page.locator(".al-note .btn.primary").click()
+  await settle(700)
+  check("a note stays with the decision", (await slot("account", "schema")).accepted.note === "Agreed with finance")
+  await page.locator(".al-offer-tools input").fill("legal name")
+  await settle(250)
+  await page.locator(".al-offer > label input").first().check()
+  await page.locator(".al-offer-form input").fill("registered name")
+  await page.locator(".al-offer-tools").getByRole("button", { name: /^Kinds/ }).click()
+  await page.locator(".al-offer-tools input").fill("NGO")
+  await settle(250)
+  await page.locator(".al-offer > label input").first().check()
+  await page.locator(".al-offers").scrollIntoViewIfNeeded()
+  await snap("10-take-over")
+  await page.getByRole("button", { name: "Take over 2" }).click()
+  await settle(1200)
+  const legal = await element("registered name"), ngo = await element("NGO")
+  check("a property and a kind are taken over, matched", legal && legal.domain.label === "account" && legal.slots.schema.accepted.term === "schema:legalName"
+    && ngo && ngo.parent.label === "account" && ngo.slots.schema.accepted.term === "schema:NGO")
+  await page.getByRole("button", { name: "Undo the additions" }).click()
+  await settle(1000)
+  check("one click takes them out again", !(await element("registered name")) && !(await element("NGO")))
+  const past = await page.locator(".al-sec", { hasText: "History of this match" }).innerText()
+  check("the history has the decision and the note", past.includes("Accepted “Organization”") && past.includes("Agreed with finance"))
+  await page.getByRole("button", { name: "Remove the note" }).click()
+  await settle(700)
+  check("the note can be removed", !(await slot("account", "schema")).accepted.note)
 
   // ---- narrow screen and dark mode ----
   await page.setViewportSize({ width: 820, height: 900 })

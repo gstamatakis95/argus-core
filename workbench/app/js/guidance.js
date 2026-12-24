@@ -1,5 +1,5 @@
 // Guidance: what the service has learned from people, and plain-language edits.
-import { html, useState, api, act, reviewer, useData, Loading, when, plural, href, toast } from "./ui.js"
+import { named, html, useState, useEffect, api, act, reviewer, useData, Loading, when, plural, href, toast } from "./ui.js"
 
 const GROUP = { forbid_type: "Schema", forbid_property: "Schema", force_parent: "Schema", rejected_op: "Schema", must_link: "Names", cannot_link: "Names", type_example: "Names", forbid_entity: "Names",
   block_fact: "Facts", predicate_status: "Facts", fact_example: "Facts" }
@@ -45,13 +45,54 @@ function Rules() {
       return html`<div class="body stack">${Object.entries(groups).map(([g, list]) => html`<div><div class="row"><h3 class="grow">${g}: ${plural(list.length, "rule")}</h3>
           ${list.length > 6 && html`<button class="link small" onClick=${() => setOpen(open === g ? "" : g)}>${open === g ? "Show fewer" : "Show all"}</button>`}</div>
         ${(open === g ? list : list.slice(0, 6)).map(r => html`<div class="row" style="padding:.375rem 0;border-bottom:1px solid var(--line-2);flex-wrap:nowrap;align-items:flex-start">
-          <span class="grow">${r.text}<span class="faint small"> from ${r.by}, ${when(r.at)}</span></span>
+          <span class="grow">${r.text}<span class="faint small"> from ${named(r.by)}, ${when(r.at)}</span></span>
           <button class="btn sm quiet" onClick=${() => confirm("Forget this rule? The agents may repeat the mistake it prevents.") && act(() => api(`/rules/${r.id}`, { method: "DELETE" }), "Forgot the rule")}>Forget</button></div>`)}</div>`)}</div>`
     }}<//></section>`
 }
 
+// One part of the work: what people say about it, and the standard text it adds to or replaces.
+function Part({ p, open, onOpen, onSaved }) {
+  const own = p.own || {}
+  const [text, setText] = useState(own.text || ""), [only, setOnly] = useState(!!own.replace), [busy, setBusy] = useState(false)
+  useEffect(() => {
+    setText(own.text || "")
+    setOnly(!!own.replace)
+  }, [own.text, own.replace, open])
+  const said = !!(own.text || own.replace), off = (p.steps_off || []).length === (p.steps || []).length
+  const save = async (text, replace, done) => {
+    setBusy(true)
+    const r = await act(() => api(`/ui/guidance/${p.part}`, { method: "PUT", body: { text, replace } }), done)
+    setBusy(false)
+    if (r) onSaved(r)
+  }
+  const id = "guide-" + p.part
+  return html`<div class="guide">
+    <button class="guide-head" aria-expanded=${open} aria-controls=${id} onClick=${onOpen}>
+      <span class="grow"><b>${p.title}</b><span class="dim small">${p.does}</span></span>
+      ${said ? html`<span class="tag flag">${own.replace ? "yours only" : "yours added"}</span>` : p.above ? html`<span class="tag">set for all</span>` : html`<span class="faint small">${p.standard ? "standard" : "nothing yet"}</span>`}
+    </button>
+    ${open && html`<div class="guide-body stack" id=${id}>
+      <textarea class="field" aria-label=${p.title} maxlength="4000" placeholder=${"For example: " + p.example} value=${text} onInput=${e => setText(e.target.value)}></textarea>
+      ${(p.standard || p.above) && html`<div class="seg" role="group" aria-label="How your text is used"><button aria-pressed=${!only} onClick=${() => setOnly(false)}>Add to the text below</button>
+        <button aria-pressed=${only} onClick=${() => setOnly(true)}>Use only mine</button></div>`}
+      ${p.above && html`<div class=${only ? "guide-text out" : "guide-text"}><span class="faint small">Set for all namespaces</span><p>${p.above}</p></div>`}
+      ${p.standard && html`<div class=${only || (!p.standard_used && !own.replace) ? "guide-text out" : "guide-text"}><span class="faint small">Standard text</span><p>${p.standard}</p></div>`}
+      ${off && html`<p class="help">No model does this step here now, so your text is kept and has no effect yet.</p>`}
+      <div class="row"><button class="btn primary" disabled=${busy || (text.trim() === (own.text || "") && only === !!own.replace)} onClick=${() => save(text, only, "Saved. It counts from the next call to a model on.")}>Save</button>
+        ${said && html`<button class="btn quiet" disabled=${busy} onClick=${() => save("", false, "Back to the text without yours")}>Remove mine</button>`}</div>
+    </div>`}</div>`
+}
+
+function InYourWords() {
+  const state = useData(() => api("/ui/guidance"), [])
+  const [open, setOpen] = useState(""), [saved, setSaved] = useState(null)
+  return html`<section class="panel"><header><h2>Tell the agents in your own words</h2></header>
+    <p class="help guide-lede">Your text goes into every call to a model for that part, in this namespace only. The rules about sources and quotes always hold. Facts that were read before stay as they are until a document is read again.</p>
+    <${Loading} state=${state}>${d => html`<div>${(saved || d).parts.map(p => html`<${Part} key=${p.part} p=${p} open=${open === p.part} onOpen=${() => setOpen(open === p.part ? "" : p.part)} onSaved=${setSaved}/>`)}</div>`}<//></section>`
+}
+
 export function GuidanceView() {
   return html`<div>
-    <div class="page-head"><div><h1>Guidance</h1><p class="lede">How you steer the agents beyond fixing single items: ask for edits in plain words, and see and prune what they learned from your corrections.</p></div></div>
-    <div class="stack" style="gap:1.125rem"><${Curator}/><${Rules}/></div></div>`
+    <div class="page-head"><div><h1>Guidance</h1><p class="lede">How you steer the agents beyond fixing single items: say what matters to you, ask for edits in plain words, and see and prune what they learned from your corrections.</p></div></div>
+    <div class="stack" style="gap:1.125rem"><${InYourWords}/><${Rules}/><${Curator}/></div></div>`
 }

@@ -405,6 +405,36 @@ func TestANameWithAPlus(t *testing.T) {
 	l.want(code == 202 && out["by"] == "C+D", "%d %v", code, out)
 }
 
+// TestInventedPeopleAreOnlyNames asks who is on the team when everybody on it came with sample data.
+func TestInventedPeopleAreOnlyNames(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	l.team()
+	_, me := l.as("", "GET", "/ui/team/me", "")
+	l.want(len(me["members"].([]any)) == 0 && me["setup"] == true && len(me["samples"].([]any)) == len(staff), "%v", me)
+	_, _ = l.as("Ann", "POST", "/ui/team/here", "{}")
+	list := string(l.do(200, "GET", "/ui/team/members", nil, nil))
+	l.want(!strings.Contains(list, "Ann"), "%s", list)
+}
+
+// TestOntologyExportsAreFiles asks for the file name of every ontology export, for the latest and for one version.
+func TestOntologyExportsAreFiles(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	v := l.obj("GET", "/ontology", nil, nil)["version"].(string)
+	for query, want := range map[string]string{"": "ontology.ttl", "format=shacl": "shapes.ttl",
+		"format=linkml": "ontology.linkml.yaml", "format=json&version=" + v: "ontology-" + v + ".json"} {
+		res, err := http.Get(srv.URL + "/ontology/export?" + query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if got := res.Header.Get("Content-Disposition"); got != `attachment; filename="`+want+`"` {
+			t.Errorf("%q is saved as %q, %d", query, got, res.StatusCode)
+		}
+	}
+}
+
 // TestNegativeCountsAreRefused asks every list for a page before its first.
 func TestNegativeCountsAreRefused(t *testing.T) {
 	d, srv := serve(t)

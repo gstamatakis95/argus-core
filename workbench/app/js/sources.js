@@ -1,6 +1,6 @@
 // Sources: the documents the agents read. Evidence is highlighted in place, so a fact can always be
 // checked against the words around it.
-import { html, useState, useEffect, useRef, useMemo, useCallback, api, act, useData, Loading, Pager, Modal, bus, href, go, plural, reviewer, StatusPicker } from "./ui.js"
+import { named, html, useState, useEffect, useRef, useMemo, useCallback, api, act, useData, Loading, Pager, Modal, bus, href, go, plural, reviewer, StatusPicker } from "./ui.js"
 import { AddFiles, RecentUploads, fileKind } from "./uploads.js"
 import { Triple, FactBody } from "./facts.js"
 
@@ -34,7 +34,7 @@ export function SourcesView({ query }) {
     <div class="panel"><${Loading} state=${state}>${d => d.items.length ? html`<table class="list">
       <thead><tr><th>Title</th><th>Type</th><th>Date</th><th class="r">Facts</th><th class="r">Entities</th></tr></thead>
       <tbody>${d.items.map(x => html`<tr key=${x.id}><td><a class="name" href=${href("sources", x.id, q.q ? { find: q.q } : null)}>${x.title}</a>
-          ${x.snippet && html`<div class="dim" style="font:var(--t-md)/1.4 var(--read)">…${x.snippet}…</div>`}</td>
+          ${x.snippet && html`<div class="dim" style="font:var(--t-md)/1.4 var(--ui)">…${x.snippet}…</div>`}</td>
         <td class="dim">${typeOf(x)}</td><td class="dim num">${x.date || ""}</td><td class="r num">${x.facts}</td><td class="r num">${x.entities}</td></tr>`)}</tbody></table>`
       : html`<div class="empty"><b>${q.q ? `No source contains “${q.q}”` : "No sources yet"}</b>${q.q ? "Try a shorter phrase." : "Drop files on this window, or choose them with Add files. They are read and extracted right away."}</div>`}<//></div>
     ${state.data && html`<${Pager} total=${state.data.total} offset=${+q.offset} limit=${limit} noun="source" onChange=${o => go("sources", null, { ...q, offset: o })}/>`}
@@ -161,7 +161,7 @@ export function DocumentView({ id, query, graph }) {
       <div class="crumbs" style="margin-bottom:.375rem"><a href=${href("sources")}>Sources</a><i>›</i><span>${typeOf(doc)}</span></div>
       <div class="page-head"><div class="grow"><h1>${doc.title}</h1>
         <p class="lede">${doc.meta.date || ""}${doc.meta.participants ? " with " + doc.meta.participants.map(p => p.name).join(" and ") : ""}. ${plural(order.length, "fact")} and ${plural(new Set(doc.mentions.map(m => m.entity_id)).size, "entity", "entities")} came from this source.</p>
-        ${doc.meta.upload && html`<p class="small dim" style="margin-top:.25rem">Added by ${doc.meta.upload.by} as ${doc.meta.upload.name}${doc.meta.pages ? `, ${plural(doc.meta.pages, "page")}` : ""}${doc.revision > 1 ? `, revision ${doc.revision}` : ""}.${" "}${doc.meta.date_source === "document" ? "Dated by the file itself." : doc.meta.date_source === "file" ? "Dated by when the file was last changed." : "Dated by the day it was added."}</p>`}</div>
+        ${doc.meta.upload && html`<p class="small dim" style="margin-top:.25rem">Added by ${named(doc.meta.upload.by)} as ${doc.meta.upload.name}${doc.meta.pages ? `, ${plural(doc.meta.pages, "page")}` : ""}${doc.revision > 1 ? `, revision ${doc.revision}` : ""}.${" "}${doc.meta.date_source === "document" ? "Dated by the file itself." : doc.meta.date_source === "file" ? "Dated by when the file was last changed." : "Dated by the day it was added."}</p>`}</div>
         <button class="btn danger" onClick=${() => setRemoving(true)}>Remove this source</button></div>
       ${removing && html`<${Modal} title="Remove this source?" onClose=${() => setRemoving(false)}>
         <p>“${doc.title}” leaves the knowledge base. Facts that rest only on it are retracted, and facts that other sources also support stay. The history keeps what was known before, so earlier points in time still read the same.</p>

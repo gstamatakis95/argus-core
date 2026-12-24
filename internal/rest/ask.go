@@ -4,13 +4,18 @@
 package rest
 
 import (
+	"cmp"
+	"context"
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gstamatakis95/argus-core/ports/access"
 
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/ask"
+	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/search"
@@ -40,25 +45,72 @@ func (g *API) askRoute(c *call) (any, error) {
 	if !ok {
 		return nil, status(http.StatusUnprocessableEntity, "q is required")
 	}
-	mode := c.q("mode", "rules")
-	if mode != "rules" && mode != "claude" {
-		return nil, status(http.StatusBadRequest, "mode is rules or claude")
+	req, err := askRequest(c)
+	if err != nil {
+		return nil, askError(err)
 	}
+	req.Question = q[0]
 	a, err := g.d.Asker(c.ctx)
 	if err != nil {
 		return nil, err
 	}
-	req := ask.Request{Question: q[0], ValidAt: c.q("valid_at", ""), TxAt: c.q("tx_at", ""), World: c.q("world", ""),
-		KnownAt: c.q("known", ""), CtxEntities: splitIDs(c.q("entities", "")),
-		CtxProperties: splitIDs(c.q("properties", "")), Mode: "rules"}
-	if mode == "claude" {
-		req.Mode = "model"
+	ctx, err := guideOf(c)
+	if err != nil {
+		return nil, err
 	}
-	out, err := a.Ask(store.Live(c.ctx), req)
+	out, err := a.Ask(store.Live(ctx), req)
+	return out, askError(err)
+}
+
+// askError answers a question that cannot be asked as given with 400.
+func askError(err error) error {
 	if errors.Is(err, ask.ErrInvalid) || errors.Is(err, search.ErrInvalid) {
-		return nil, status(http.StatusBadRequest, "%s", ask.Message(err))
+		return status(http.StatusBadRequest, "%s", strings.TrimPrefix(ask.Message(err), search.ErrInvalid.Error()+": "))
 	}
-	return out, err
+	return err
+}
+
+// askRequest reads the point and the options of a question from the query.
+func askRequest(c *call) (ask.Request, error) {
+	req := ask.Request{ValidAt: c.q("valid_at", ""), TxAt: c.q("tx_at", ""), World: c.q("world", ""),
+		KnownAt: c.q("known", ""), CtxEntities: splitIDs(c.q("entities", "")),
+		CtxProperties: splitIDs(c.q("properties", "")), Options: ask.Options{
+			ReviewedOnly: c.qbool("reviewed_only", false), Recipe: c.q("recipe", ""), Reranker: c.q("reranker", "")}}
+	err := cmp.Or(req.ReadMode(c.q("mode", "rules")), req.Choose(splitIDs(c.q("include", "")), true),
+		req.Choose(splitIDs(c.q("exclude", "")), false))
+	if err != nil {
+		return req, err
+	}
+	for name, to := range map[string]*int{"max_facts": &req.MaxFacts, "max_passages": &req.MaxPassages,
+		"max_tokens": &req.Tokens, "evidence_tokens": &req.EvidenceTokens, "rounds": &req.Rounds} {
+		if *to, err = c.qint(name, 0); err != nil {
+			return req, err
+		}
+	}
+	for name, to := range map[string]*float64{"min_confidence": &req.MinConfidence, "budget_usd": &req.BudgetUSD} {
+		if *to, err = c.qnum(name); err != nil {
+			return req, err
+		}
+	}
+	if v := c.q("today", ""); v != "" {
+		if req.Today, err = time.Parse(time.DateOnly, v); err != nil {
+			return req, status(http.StatusBadRequest, "today is not a day: '%s'", v)
+		}
+	}
+	return req, nil
+}
+
+// guideOf returns the context of a question with the guidance it brings, in guidance and guidance_replace.
+func guideOf(c *call) (context.Context, error) {
+	text, replace := c.q("guidance", ""), c.q("guidance_replace", "") == "true"
+	if text == "" && !replace {
+		return c.ctx, nil
+	}
+	g := &settingsv1.Guide{Text: &text, Replace: &replace}
+	if err := kset.Validate(guidance.OfAnswer(g)); err != nil {
+		return nil, status(http.StatusBadRequest, "%v", err)
+	}
+	return guidance.ForAnswer(c.ctx, g), nil
 }
 
 // askSuggest answers GET /ask/suggest: starter questions and the writer's status.
@@ -73,16 +125,19 @@ func (g *API) askSuggest(c *call) (any, error) {
 	}
 	out := starters{Suggestions: found, Writer: writerState{
 		Why: "No model is configured. Answers are written by rules from the facts, at no cost."}}
+	out.Recipes, out.Rerankers = search.Rankings()
 	if kset.LLMOn(c.ctx, "answer") {
 		out.Writer = writerState{Available: true, Model: port.Resolve(c.ctx, "answer", nil).GetModel()}
 	}
 	return out, nil
 }
 
-// starters are the starter questions and who would write their answers.
+// starters are the starter questions, who would write their answers, and the rankings a question can pick by name.
 type starters struct {
 	*ask.Suggestions
-	Writer writerState `json:"writer"`
+	Writer    writerState `json:"writer"`
+	Recipes   []string    `json:"recipes"`
+	Rerankers []string    `json:"rerankers"`
 }
 
 // writerState tells whether a model can write answers, which one, and why not.

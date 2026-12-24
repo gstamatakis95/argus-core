@@ -144,7 +144,8 @@ func (g *Ingest) latest(ctx context.Context, ref string) (store.Row, error) {
 }
 
 // Ingest stores a document revision and returns its id. It is idempotent on identical content. A changed body
-// makes revision n+1 and supersedes the previous one. What no store can hold is taken out first (clean.go).
+// makes revision n+1 and supersedes the previous one. What no store can hold is taken out first (clean.go). The same
+// body with another period, or that cancels something else, stays the same revision (period.go).
 func (g *Ingest) Ingest(ctx context.Context, raw parse.RawDoc) (string, error) {
 	raw = cleaned(raw)
 	body, edits, mapping := g.o.Redactor.Redact(raw.Body)
@@ -155,7 +156,7 @@ func (g *Ingest) Ingest(ctx context.Context, raw parse.RawDoc) (string, error) {
 	}
 	raw.Body, raw.Segments = body, segs
 	var id string
-	err := g.st.Exclusive(ctx, sourceLock(raw.SourceRef), func(ctx context.Context) error {
+	err := g.alone(ctx, raw.SourceRef, len(cancelsOf(raw.SourceRef, raw.Meta)) > 0, func(ctx context.Context) error {
 		var err error
 		id, err = g.store(ctx, raw, mapping)
 		return err
@@ -178,7 +179,7 @@ func (g *Ingest) store(ctx context.Context, raw parse.RawDoc, mapping []PII) (st
 		return "", err
 	}
 	if prev != nil && store.Str(prev, "body") == raw.Body {
-		return store.Str(prev, "id"), nil
+		return store.Str(prev, "id"), g.restate(ctx, prev, raw.Meta)
 	}
 	revision := int64(1)
 	if prev != nil {
@@ -188,8 +189,12 @@ func (g *Ingest) store(ctx context.Context, raw parse.RawDoc, mapping []PII) (st
 	if meta == nil {
 		meta = map[string]any{}
 	}
-	id, err := g.st.Insert(ctx, docTable, store.Row{"source_type": raw.SourceType, "source_ref": raw.SourceRef,
-		"title": raw.Title, "revision": revision, "body": raw.Body, "meta": meta, "status": "chunked"})
+	row := store.Row{"source_type": raw.SourceType, "source_ref": raw.SourceRef, "title": raw.Title,
+		"revision": revision, "body": raw.Body, "meta": meta, "status": "chunked"}
+	if err := g.standing(ctx, row); err != nil {
+		return "", err
+	}
+	id, err := g.st.Insert(ctx, docTable, row)
 	if err != nil {
 		return "", err
 	}
@@ -200,11 +205,14 @@ func (g *Ingest) store(ctx context.Context, raw parse.RawDoc, mapping []PII) (st
 		store.Str(prev, "id"), false)); err != nil {
 		return "", err
 	}
-	if prev == nil {
-		return id, nil
+	if prev != nil {
+		if _, err := g.st.Update(ctx, docTable, expr.Eq("id", store.Str(prev, "id")), "",
+			store.Row{"status": superseded}); err != nil {
+			return "", err
+		}
 	}
-	_, err = g.st.Update(ctx, docTable, expr.Eq("id", store.Str(prev, "id")), "", store.Row{"status": superseded})
-	return id, err
+	row["id"] = id
+	return id, g.cancel(ctx, row, prev)
 }
 
 // event is a row of the change feed, written by whoever the context says.

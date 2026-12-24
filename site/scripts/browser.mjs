@@ -50,12 +50,12 @@ async function landing() {
   await page.locator("argus-year[data-ready]").waitFor()
   const year = page.locator(".year")
   await year.locator(".stop").first().click()
-  expect("the year starts with the plan of January", await shows(year.locator(".kept"), "Growth"))
+  expect("the years start with the first plan", await shows(year.locator(".kept"), "2024"))
   await year.locator(".stop").last().click()
-  await year.locator(".fact", { hasText: "Enterprise" }).click()
-  expect("a fact opens the sentence it came from", await shows(year.locator(".heard .mark[aria-pressed=true]"), "is on Enterprise since"))
+  await year.locator(".fact", { hasText: "Randy Bresnik" }).click()
+  expect("a fact opens the sentence it came from", await shows(year.locator(".heard .mark[aria-pressed=true]"), "Randy Bresnik, commander"))
   await page.locator(".ask .questions button").nth(2).click()
-  expect("an answer about an earlier belief also says what is true today", await shows(page.locator(".ask .compare"), "$449,000"))
+  expect("an answer about an earlier belief also says what is true today", await shows(page.locator(".ask .compare"), "2027"))
   await page.locator(".dispute .small-button").first().click()
   expect("a decision is kept", await shows(page.locator(".dispute .verdict"), "no agent can change it"))
 }
@@ -70,8 +70,8 @@ async function guides() {
   expect("the search finds a guide", await shows(page.locator("dialog"), "Ask and search"))
   await page.goto(`${home}docs/time/`)
   const clocks = page.locator(".clocks")
-  await clocks.locator("input").last().press("End")
-  expect("the two clocks give the plan as known today", await shows(clocks.locator(".result"), "Enterprise"))
+  for (const slider of await clocks.locator("input").all()) await slider.press("End")
+  expect("the two clocks give the plan as known today", await shows(clocks.locator(".result"), "low Earth orbit"))
 }
 
 async function phone() {

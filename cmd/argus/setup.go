@@ -13,6 +13,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
+	"github.com/gstamatakis95/argus-core/ports/telemetry/otlp"
 	"github.com/gstamatakis95/argus-core/server"
 )
 
@@ -49,6 +50,7 @@ func parse(name string, args []string, extra func(*flag.FlagSet, *setup)) (*setu
 		return nil, db.ErrNoURL
 	}
 	s.Addr = cmp.Or(addr, s.Addr, "127.0.0.1:8080")
+	otlp.Register(otlp.Options{Version: version, URL: s.OTLP.URL, Headers: s.OTLP.Headers})
 	telemetry.Configure(s.Telemetry)
 	return s, nil
 }

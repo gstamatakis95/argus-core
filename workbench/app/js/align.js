@@ -1,7 +1,9 @@
 // Standards: line the learned ontology up with standard vocabularies (schema.org, FIBO, any other that was added).
-// The matcher proposes, a person decides, and the export drawer shows exactly what leaves the building.
+// The matcher proposes, a person decides, edits our side in place and takes over what the standard has and we lack.
+// The export drawer shows exactly what leaves the building.
 // Keyboard: J/K walk the list, left/right switch vocabulary, A accept, X reject, N no equivalent, U undo.
-import { html, useState, useEffect, useRef, useMemo, api, act, reviewer, useData, Loading, Menu, download, toast, href, go, plural, when, timeView } from "./ui.js"
+import { named, html, useState, useEffect, useRef, useMemo, api, act, reviewer, useData, Loading, Menu, download, toast, href, go, plural, when, timeView, Editable, Aliases, ClassSelect, StatusPicker, Lock } from "./ui.js"
+import { ops, DATATYPES } from "./ontology.js"
 
 if (!document.querySelector("link[data-align]")) {
   document.head.appendChild(Object.assign(document.createElement("link"), { rel: "stylesheet", href: "/app/align.css" })).dataset.align = "1"
@@ -92,7 +94,7 @@ function Bridge({ el, term, info, decided, byId }) {
 
 function Why({ term }) {
   const s = term.signals || {}
-  if (term.origin === "human") return html`<p class="help">Chosen by hand${term.decided_by ? ` by ${term.decided_by}` : ""}, the matcher did not propose it.</p>`
+  if (term.origin === "human") return html`<p class="help">Chosen by hand${term.decided_by ? ` by ${named(term.decided_by)}` : ""}, the matcher did not propose it.</p>`
   if (s.inherited) return html`<div><p class="help">Nothing in this vocabulary matches the element itself. The proposal comes from its parent class, so it is offered as “a kind of”.</p>
     <ul class="al-reasons">${(term.why || []).map(w => html`<li>${w}</li>`)}</ul></div>`
   const rows = [["Name", Math.max(s.name || 0, 0.8 * (s.head || 0)), "How well the names agree, counting aliases", false],
@@ -103,7 +105,17 @@ function Why({ term }) {
     ${(term.why || []).length ? html`<ul class="al-reasons">${term.why.map(w => html`<li>${w[0].toUpperCase() + w.slice(1)}</li>`)}</ul>` : null}</div>`
 }
 
-function TermSide({ info, term }) {
+// The definition and the name of the standard, each one click away from being ours.
+function Borrow({ el, info }) {
+  const known = [el.label, ...el.aliases].some(a => a.toLowerCase() === info.label.toLowerCase())
+  if (timeView.active() || (known && (!info.comment || info.comment === el.definition))) return null
+  return html`<div class="al-borrow">
+    ${info.comment && info.comment !== el.definition && html`<button class="btn sm" onClick=${() => ops([{ op: "set_definition", target: el.id, definition: info.comment }], "Took the definition over", `definition of ${info.id}`)}>Use this definition</button>`}
+    ${!known && html`<button class="btn sm" onClick=${() => ops([{ op: "add_alias", target: el.id, alias: info.label }], `“${info.label}” is another name now`, `name of ${info.id}`)}>Add “${info.label}” as another name</button>
+      <button class="btn sm" onClick=${() => ops([{ op: "rename", target: el.id, label: info.label }], `Renamed to “${info.label}”. The old name still works as an alias.`, `name of ${info.id}`)}>Rename ours to “${info.label}”</button>`}</div>`
+}
+
+function TermSide({ info, term, el }) {
   if (!info) return html`<div><h3>${term.label}</h3><p class="def none">Loading the definition</p></div>`
   return html`<div><h3><a class="link" href=${info.iri} target="_blank" rel="noopener" title="Open the definition at ${info.vocab_name}">${term.term} ↗</a></h3>
     <p class="def ${info.comment ? "" : "none"}">${info.comment || "The vocabulary gives no definition."}</p>
@@ -112,15 +124,108 @@ function TermSide({ info, term }) {
           ${info.properties.length ? html`<span>${info.more_properties + Math.max(0, info.properties.length - 6) + info.inherited_properties > 0 ? `and ${(info.more_properties + Math.max(0, info.properties.length - 6) + info.inherited_properties).toLocaleString()} more properties` : ""}</span>`
             : html`<span>${info.inherited_properties ? `${info.inherited_properties.toLocaleString()} inherited properties` : "No properties declared"}</span>`}`
       : html`<span>on</span>${info.domains.length ? info.domains.slice(0, 4).map(d => html`<span class="tag class">${d.label}</span>`) : html`<span class="faint">anything</span>`}
-          <span>→</span>${info.ranges.length ? info.ranges.slice(0, 4).map(d => html`<span class="tag class">${d.label}</span>`) : html`<span class="faint">any value</span>`}`}</div></div>`
+          <span>→</span>${info.ranges.length ? info.ranges.slice(0, 4).map(d => html`<span class="tag class">${d.label}</span>`) : html`<span class="faint">any value</span>`}`}</div>
+    <${Borrow} el=${el} info=${info}/></div>`
 }
 
-function OurSide({ el, count }) {
+// Our side, edited in place. Every edit is a version of the ontology, which History can undo.
+function OurSide({ el, count, graph }) {
+  const facts = count != null && html`<span class="num">${plural(count, el.kind === "class" ? "entity" : "fact", el.kind === "class" ? "entities" : "facts")}</span>`
+  if (timeView.active()) return html`<${OurSideThen} el=${el} facts=${facts}/>`
+  const edit = (op, done) => ops([{ target: el.id, ...op }], done), prop = graph.properties.find(p => p.id === el.id)
+  return html`<div class="al-ours"><h3><${Editable} value=${el.label} onSave=${v => edit({ op: "rename", label: v }, `Renamed to “${v}”. The old name still works as an alias.`)}/><${Lock} on=${el.locked}/></h3>
+    <div class="def ${el.definition ? "" : "none"}"><${Editable} value=${el.definition} multiline placeholder="Say what this means in one sentence. It sharpens the matching." onSave=${v => edit({ op: "set_definition", definition: v }, "Saved the definition")}/></div>
+    <dl class="al-form">
+      <dt>Also called</dt><dd><${Aliases} list=${el.aliases} onAdd=${a => edit({ op: "add_alias", alias: a }, `Added “${a}”`)} onRemove=${a => edit({ op: "remove_alias", alias: a }, `Removed “${a}”`)}/></dd>
+      ${el.kind === "class" ? html`<dt>Kind of</dt><dd><${ClassSelect} classes=${graph.classes.filter(c => c.id !== el.id)} value=${el.parent ? el.parent.id : ""} any="Nothing (top level)" onChange=${v => edit({ op: "set_parent", parent: v || null }, "Moved")}/></dd>`
+        : html`<dt>Belongs to</dt><dd><${ClassSelect} classes=${graph.classes} value=${el.domain && el.domain.id} any=${null} onChange=${v => edit({ op: "set_domain_range", domain: v }, "Changed what it belongs to")}/></dd>
+          <dt>${el.pkind === "object" ? "Points to" : "Holds"}</dt><dd>${el.pkind === "object" ? html`<${ClassSelect} classes=${graph.classes} value=${el.range.id} any=${null} onChange=${v => edit({ op: "set_domain_range", range: v }, "Changed what it points to")}/>`
+            : html`<select class="field" aria-label="Type of value" value=${el.range.label} onChange=${e => edit({ op: "set_domain_range", range: e.target.value }, "Changed the type of value")}>${DATATYPES.map(t => html`<option>${t}</option>`)}</select>`}</dd>
+          ${prop && html`<dt>How many</dt><dd><select class="field" aria-label="How many" value=${prop.cardinality} onChange=${e => edit({ op: "set_cardinality", cardinality: e.target.value }, e.target.value === "one" ? "Now holds one value at a time" : "Now holds many values")}><option value="one">One at a time</option><option value="many">Many</option></select></dd>`}`}
+      <dt>Review</dt><dd><${StatusPicker} kind=${el.kind} id=${el.id} status=${el.review}/></dd></dl>
+    <div class="al-meta">${facts}<a class="link" href=${href("ontology", el.id)}>Open in the ontology</a></div></div>`
+}
+
+// Our side at another point in time, which nobody can edit.
+function OurSideThen({ el, facts }) {
   return html`<div><h3><a class="link" href=${href("ontology", el.id)} title="Open in the ontology">${el.label}</a></h3>
     <p class="def ${el.definition ? "" : "none"}">${el.definition || "No definition yet. Writing one sharpens the matching."}</p>
     <div class="al-meta">${el.aliases.slice(0, 5).map(a => html`<span class="tag">${a}</span>`)}
       ${el.kind === "property" && html`<span>on</span><span class="tag class">${el.domain ? el.domain.label : "?"}</span><span>→</span><span class="tag class">${el.range.label}</span>`}
-      ${count != null && html`<span class="num">${plural(count, el.kind === "class" ? "entity" : "fact", el.kind === "class" ? "entities" : "facts")}</span>`}</div></div>`
+      ${facts}</div></div>`
+}
+
+// Why somebody decided as they did. The mapping table of the export carries it.
+function Note({ value, onSave }) {
+  if (timeView.active()) return value ? html`<p class="al-note">${value}</p>` : null
+  return html`<div class="al-note"><${Editable} value=${value || ""} multiline placeholder="Add a note on this decision" onSave=${onSave}/>
+    ${value && html`<button class="btn sm quiet" onClick=${() => onSave("")}>Remove the note</button>`}</div>`
+}
+
+// The properties and kinds that the matched standard class has, to tick and take over.
+function Offers({ el, vocab, vocName, graph }) {
+  const state = useData(() => api("/ui/align/offers", { params: { id: el.id, vocab } }), [])
+  const [tab, setTab] = useState("properties"), [q, setQ] = useState(""), [all, setAll] = useState(false), [picked, setPicked] = useState({}), [done, setDone] = useState(null), [busy, setBusy] = useState(false)
+  if (!state.data || !state.data.term) return null
+  const lists = state.data, t = q.trim().toLowerCase(), names = Object.keys(picked)
+  const fresh = lists[tab].filter(o => !o.have), open = [...fresh.filter(o => o.like), ...fresh.filter(o => !o.like)], have = lists[tab].length - open.length
+  const found = open.filter(o => !t || `${o.name} ${o.label} ${o.comment}`.toLowerCase().includes(t))
+  const rows = all || t ? found : found.filter((o, i) => i < 8 || picked[o.id])
+  const toggle = o => setPicked(({ [o.id]: was, ...rest }) => was ? rest : { ...rest, [o.id]: { label: o.name, range: o.range || "" } })
+  const change = (o, v) => setPicked(p => ({ ...p, [o.id]: { ...p[o.id], ...v } }))
+  const take = () => {
+    setBusy(true)
+    return act(() => api("/ui/align/take", { method: "POST", body: { id: el.id, vocab, reviewer: reviewer(), terms: names.map(term => ({ term, ...picked[term] })) } }), r => {
+      const said = [r.added.length && `Added ${r.added.length}`, r.matched.length && `matched ${r.matched.length} you had`].filter(Boolean).join(", ")
+      return said ? said[0].toUpperCase() + said.slice(1) : "Nothing was added"
+    }).then(r => {
+      setBusy(false)
+      if (!r) return
+      setPicked({})
+      setDone(r)
+    })
+  }
+  const undo = () => act(() => api(`/changesets/${done.changeset_id}/revert`, { method: "POST", params: { reviewer: reviewer() } }).then(r => {
+    if (!r.reverted) throw new Error("Something changed since then. Undo it from History, which shows what.")
+    setDone(null)
+  }), "Taken out again")
+  return html`<section class="al-sec al-offers"><h3>Take over from ${vocName}</h3>
+    <div class="al-offer-tools"><div class="seg" role="group" aria-label="What to take over">${[["properties", "Properties"], ["kinds", "Kinds"]].map(([k, l]) => html`<button aria-pressed=${tab === k} onClick=${() => {
+      setTab(k)
+      setAll(false)
+    }}>${l}<span class="n">${lists[k].filter(o => !o.have).length}</span></button>`)}</div>
+      <input class="field" value=${q} placeholder="Filter" aria-label="Filter what ${vocName} has" onInput=${e => setQ(e.target.value)}/></div>
+    ${done && html`<div class="al-banner"><span class="grow">${done.added.length ? `${plural(done.added.length, "addition")} to “${el.label}”, each matched to its term.` : "Matched to what you had."}${done.failed.length ? ` ${done.failed.map(f => `“${f.op.label}” was refused: ${f.error.replace(/^\w+: /, "")}`).join(". ")}` : ""}</span>
+      ${done.added.length > 0 && html`<button class="btn sm" onClick=${undo}>Undo the additions</button>`}</div>`}
+    <div class="al-offer-list">${rows.map(o => html`<div class="al-offer ${picked[o.id] ? "on" : ""}" key=${o.id}>
+      <label><input type="checkbox" checked=${!!picked[o.id]} onChange=${() => toggle(o)}/><span><b>${o.name}</b>${o.range && !o.like && html` <span class="tag">${o.range_label}</span>`}${o.from && html` <span class="faint small">from ${o.from.label}</span>`}
+        ${o.like && html` <span class="small al-like">matches your “${o.like.label}”, adds nothing</span>`}<small>${o.comment}</small></span></label>
+      ${picked[o.id] && !o.like && html`<div class="al-offer-form"><label>Name<input class="field" value=${picked[o.id].label} onInput=${e => change(o, { label: e.target.value })}/></label>
+        ${tab === "properties" && html`<label>Holds<select class="field" value=${picked[o.id].range} onChange=${e => change(o, { range: e.target.value })}>
+          <optgroup label="A plain value">${DATATYPES.map(d => html`<option value=${d}>${d}</option>`)}</optgroup>
+          <optgroup label="A link to">${graph.classes.filter(c => c.status === "accepted").map(c => html`<option value=${c.id}>${c.label}</option>`)}</optgroup></select></label>`}</div>`}</div>`)}
+      ${!rows.length && html`<p class="help">${t ? `Nothing here matches “${q}”.` : have ? "You have all of them." : `${vocName} has none.`}</p>`}</div>
+    <div class="al-actions">${names.length > 0 && html`<button class="btn primary" disabled=${busy} onClick=${take}>Take over ${names.length}</button><button class="btn quiet" onClick=${() => setPicked({})}>Clear</button>`}
+      ${found.length > rows.length && html`<button class="btn quiet" onClick=${() => setAll(true)}>Show all ${found.length}</button>`}
+      ${have > 0 && html`<span class="help">${have} more ${have === 1 ? "is" : "are"} matched already</span>`}</div></section>`
+}
+
+const SAID = {
+  accepted: e => html`Accepted “${e.label}”, ${REL[e.relation].short.toLowerCase()}`,
+  relation: e => html`Changed “${e.label}” to: ${REL[e.relation].short.toLowerCase()}`,
+  note: e => e.note ? "Wrote a note" : "Removed the note",
+  rejected: e => html`Rejected “${e.label}”`,
+  no_match: () => "Said that there is no equivalent",
+  taken_back: e => e.term ? html`Took “${e.label}” back` : "Took “no equivalent” back",
+}
+
+// Every decision on this match, each earlier term one click away.
+function Past({ el, vocab, now, decide }) {
+  const state = useData(() => api("/ui/align/history", { params: { id: el.id, vocab } }), [])
+  if (!state.data || !state.data.length) return null
+  return html`<section class="al-sec"><h3>History of this match</h3><div class="feed">${state.data.slice(0, 20).map(e => html`<div><time>${when(e.at)}</time><span>${SAID[e.action](e)}${e.by && html` <span class="faint">by ${named(e.by)}</span>`}
+    ${e.note && e.action !== "taken_back" && html`<small class="al-said">${e.note}</small>`}
+    ${e.action === "accepted" && e.term !== now && !timeView.active() && html` <button class="btn sm quiet" onClick=${() => decide(el, vocab, "accept", e.term, e.relation, e.note)}>Use it again</button>`}</span></div>`)}</div></section>`
 }
 
 function Finder({ el, vocab, vocabName, onPick }) {
@@ -145,7 +250,7 @@ function Finder({ el, vocab, vocabName, onPick }) {
       <b>${t.label}</b><span class="al-pct">${t.id.split(":")[0]}</span><small>${t.comment}</small></button>`) : html`<p class="help">No ${el.kind} of ${vocabName} matches “${q}”.</p>`}</div>`}</div>`
 }
 
-function Detail({ data, el, vocab, setVocab, count, byId, decide, pick, setPick, rel, setRel }) {
+function Detail({ data, graph, el, vocab, setVocab, count, byId, decide, pick, setPick, rel, setRel }) {
   const slot = el.slots[vocab], voc = data.vocabularies.find(v => v.id === vocab)
   const shown = pick || slot.accepted || slot.suggestion || slot.alternatives[0] || null
   const info = useTerm(shown && shown.term)
@@ -154,6 +259,7 @@ function Detail({ data, el, vocab, setVocab, count, byId, decide, pick, setPick,
   const isRejected = shown && slot.rejected.some(r => r.term === shown.term)
   const others = [...(slot.accepted && (!shown || shown.term !== slot.accepted.term) ? [slot.accepted] : []), ...(slot.suggestion ? [slot.suggestion] : []), ...slot.alternatives]
     .filter(c => !shown || c.term !== shown.term)
+  const note = (term, text) => act(() => api("/ui/align/decide", { method: "POST", body: { id: el.id, vocab, action: "note", term, note: text, reviewer: reviewer() } }), text ? "Saved the note" : "Removed the note")
   const stateOfShown = isAccepted ? "accepted" : isRejected ? "rejected" : pick ? "picked" : slot.state
   return html`<aside class="al-detail" aria-label="Mapping of ${el.label}">
     <div class="al-tabs" role="tablist">${data.vocabularies.map(v => html`<button role="tab" aria-selected=${v.id === vocab} onClick=${() => setVocab(v.id)}>
@@ -165,15 +271,16 @@ function Detail({ data, el, vocab, setVocab, count, byId, decide, pick, setPick,
             <b>${REL[r.id].sym}  ${REL[r.id].verb}${r.id === relation ? " (now)" : ""}</b><small>${REL[r.id].help}</small></button>`)}<//>
         <a class="theirs" href=${shown.iri} target="_blank" rel="noopener">${shown.label}</a></div>
       <div class="al-state">
-        ${stateOfShown === "accepted" && html`<span class="al-chip accepted"><${Check}/><span>Accepted${shown.decided_by ? ` by ${shown.decided_by}` : ""}</span></span>${shown.decided_at && html`<span>${when(shown.decided_at)}</span>`}`}
-        ${stateOfShown === "rejected" && html`<span class="al-chip weak"><${Cross}/><span>Rejected${shown.decided_by ? ` by ${shown.decided_by}` : ""}</span></span>`}
+        ${stateOfShown === "accepted" && html`<span class="al-chip accepted"><${Check}/><span>Accepted${shown.decided_by ? ` by ${named(shown.decided_by)}` : ""}</span></span>${shown.decided_at && html`<span>${when(shown.decided_at)}</span>`}`}
+        ${stateOfShown === "rejected" && html`<span class="al-chip weak"><${Cross}/><span>Rejected${shown.decided_by ? ` by ${named(shown.decided_by)}` : ""}</span></span>`}
         ${stateOfShown === "picked" && html`<span class="al-chip weak"><span>${pick.status ? "Another candidate" : "Your pick"}, not saved yet</span></span>${pick.confidence != null && html`<span><b class="num" style="color:var(--ink)">${pct(pick.confidence)}</b> confidence</span>`}`}
         ${(stateOfShown === "suggested" || stateOfShown === "weak") && html`<span class="al-chip ${stateOfShown}"><span>${STATE[stateOfShown][0]} by the matcher</span></span>`}
         ${!isAccepted && shown.confidence != null && shown.origin !== "human" && !pick && html`<span title="The estimated chance that a reviewer accepts this, fitted on a labelled set"><b class="num" style="color:var(--ink)">${pct(shown.confidence)}</b> confidence</span>`}
         ${slot.state === "no_match" && html`<span>Marked as having no equivalent${slot.no_match.by ? ` by ${slot.no_match.by}` : ""}.</span>`}
       </div>
+      ${(isAccepted || isRejected) && html`<${Note} key=${`${el.id} ${shown.term}`} value=${shown.note} onSave=${v => note(shown.term, v)}/>`}
       <${Bridge} el=${el} term=${{ ...shown, relation }} info=${info} decided=${isAccepted} byId=${byId}/>
-      <div class="al-two"><${OurSide} el=${el} count=${count}/><${TermSide} info=${info} term=${shown}/></div>
+      <div class="al-two"><${OurSide} key=${el.id} el=${el} count=${count} graph=${graph}/><${TermSide} info=${info} term=${shown} el=${el}/></div>
       <div class="al-actions">
         ${isAccepted ? html`<button class="btn" onClick=${() => decide(el, vocab, "reset")}>Undo<kbd>U</kbd></button>`
           : html`<button class="btn primary" onClick=${() => decide(el, vocab, "accept", shown.term, relation)}>Accept<kbd>A</kbd></button>`}
@@ -189,12 +296,16 @@ function Detail({ data, el, vocab, setVocab, count, byId, decide, pick, setPick,
         ${slot.state === "no_match" ? `${slot.no_match.by || "Someone"} said this vocabulary has nothing for “${el.label}”. It will not be suggested again.` : `Not every concept has a standard counterpart: “${el.label}” may simply be yours. Search below if you know of a term, or say there is none.`}
         <div class="al-actions">${slot.state === "no_match" ? html`<button class="btn" onClick=${() => decide(el, vocab, "reset")}>Undo<kbd>U</kbd></button>`
           : html`<button class="btn" onClick=${() => decide(el, vocab, "no_match")}>No equivalent in ${voc.name}<kbd>N</kbd></button>`}</div></div>
-      <${OurSide} el=${el} count=${count}/>`}
+      ${slot.state === "no_match" && html`<${Note} key=${el.id} value=${slot.no_match.note} onSave=${v => note("", v)}/>`}
+      <${OurSide} key=${el.id} el=${el} count=${count} graph=${graph}/>`}
+    ${el.kind === "class" && isAccepted && !timeView.active() && html`<${Offers} key=${`${el.id} ${vocab} ${shown.term}`} el=${el} vocab=${vocab} vocName=${voc.name} graph=${graph}/>`}
+    ${el.kind === "class" && shown && !slot.accepted && slot.state !== "no_match" && html`<p class="help">Accept a match to take properties and kinds over from ${voc.name}.</p>`}
     ${others.length > 0 && html`<section class="al-sec"><h3>Other candidates</h3><div class="al-cands">${others.map(c => html`<button class="al-cand" key=${c.term} onClick=${() => setPick(c.term === (slot.accepted || slot.suggestion || {}).term ? null : c)}>
       <b><span style="font-weight:400;color:var(--ink-3)">${REL[c.relation].sym} </span>${c.label}${c.status === "accepted" ? " (accepted)" : ""}</b><span class="al-pct">${c.origin === "human" ? "by hand" : pct(c.confidence)}</span><small>${c.comment}</small></button>`)}</div></section>`}
     ${slot.rejected.length > 0 && html`<section class="al-sec"><h3>Rejected</h3><div class="al-cands">${slot.rejected.map(c => html`<button class="al-cand gone" key=${c.term} title="Look at it again" onClick=${() => setPick(c)}>
       <b>${c.label}</b><span class="al-pct">${c.decided_by || ""}</span></button>`)}</div></section>`}
     <section class="al-sec"><h3>Pick a term yourself</h3><${Finder} el=${el} vocab=${vocab} vocabName=${voc.name} onPick=${t => setPick({ ...t, term: t.id, relation: "closeMatch", confidence: null, origin: "human", signals: {}, why: [] })}/></section>
+    <${Past} key=${`${el.id} ${vocab}`} el=${el} vocab=${vocab} now=${slot.accepted && slot.accepted.term} decide=${decide}/>
   </aside>`
 }
 
@@ -310,11 +421,11 @@ export function StandardsView({ id, query, graph }) {
     }
     return null
   }
-  const decide = (e, v, action, term = "", relation = "") => {
+  const decide = (e, v, action, term = "", relation = "", note = "") => {
     const said = { accept: `Mapped ${e.label}`, reject: "Rejected. The next candidate moves up", no_match: `${e.label} has no equivalent there`, reset: term ? "Put back among the candidates" : "Undone" }[action]
     const had = e.slots[v].accepted
     const advance = (action === "accept" && !(had && had.term === term)) || action === "no_match" ? nextOpen(e.id, v) : null
-    return act(() => api("/ui/align/decide", { method: "POST", body: { id: e.id, vocab: v, action, term, relation, reviewer: reviewer() } }), said)
+    return act(() => api("/ui/align/decide", { method: "POST", body: { id: e.id, vocab: v, action, term, relation, note, reviewer: reviewer() } }), said)
       .then(r => {
         if (r) {
           setPick(null)
@@ -420,7 +531,7 @@ export function StandardsView({ id, query, graph }) {
           <div class="al-foot"><span><kbd>J</kbd> <kbd>K</kbd> move</span><span><kbd>←</kbd> <kbd>→</kbd> vocabulary</span><span><kbd>A</kbd> accept</span><span><kbd>X</kbd> reject</span><span><kbd>N</kbd> no equivalent</span><span><kbd>U</kbd> undo</span>
             <span class="grow"></span><span title="Embedding model: ${d.state.embedder === "none" ? "none, names, definitions and structure only" : d.state.embedder}">Matched ${when(d.state.at)} on version ${d.state.ontology_version}</span></div>
         </div>
-        ${el ? html`<${Detail} data=${d} el=${el} vocab=${vocab} setVocab=${v => nav(el.id, { vocab: v })} count=${counts[el.id]} byId=${byId} decide=${decide} pick=${pick} setPick=${setPick} rel=${rel} setRel=${setRel}/>` : html`<div class="empty">Pick a class or property.</div>`}
+        ${el ? html`<${Detail} data=${d} graph=${graph} el=${el} vocab=${vocab} setVocab=${v => nav(el.id, { vocab: v })} count=${counts[el.id]} byId=${byId} decide=${decide} pick=${pick} setPick=${setPick} rel=${rel} setRel=${setRel}/>` : html`<div class="empty">Pick a class or property.</div>`}
       </div>`}
     ${exporting && html`<${ExportDrawer} onClose=${() => setExporting(false)} accepted=${accepted}/>`}
   </div>`}<//>`

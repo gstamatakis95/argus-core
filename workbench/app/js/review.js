@@ -1,6 +1,6 @@
 // Review: the short list of things the agents themselves were unsure about, and the schema changes
 // they made. Nothing here blocks anything. It is a to-do list, not a gate.
-import { html, useState, api, act, reviewer, useData, Loading, Pager, Status, Conf, Quote, ClassSelect, href, go, plural, when, STATUS_LABEL } from "./ui.js"
+import { named, html, useState, api, act, reviewer, useData, Loading, Pager, Status, Conf, Quote, ClassSelect, href, go, plural, when, STATUS_LABEL } from "./ui.js"
 import { FactBody, Triple } from "./facts.js"
 import { DuplicateItem, ContradictionItem } from "./knowledge.js"
 import { useTeam, Avatar, Marks } from "./team.js"
@@ -78,7 +78,7 @@ function ChangeSet({ id, graph }) {
     const todo = cs.ops.filter(o => o.status === "applied" || o.status === "proposed")
     return html`<div>
       <div class="row" style="margin-bottom:.625rem"><div class="grow"><h2>${cs.rationale || cs.kind}${cs.method ? ` with ${cs.method}` : ""}</h2>
-        <span class="dim small">${SET_STATUS[cs.status] || cs.status}, by ${cs.author} ${when(cs.created_at)}${cs.version_after ? `, made version ${cs.version_after}` : ""}</span></div>
+        <span class="dim small">${SET_STATUS[cs.status] || cs.status}, by ${named(cs.author)} ${when(cs.created_at)}${cs.version_after ? `, made version ${cs.version_after}` : ""}</span></div>
         ${open && todo.length > 0 && html`<button class="btn primary" onClick=${() => post({ accept_rest: true }, `Accepted the remaining ${plural(todo.length, "change")}`)}>Accept the remaining ${todo.length}</button>`}</div>
       <div class="panel"><table class="list"><thead><tr><th>Change</th><th style="width:38%">Seen in</th><th>Confidence</th><th>Decision</th></tr></thead><tbody>
         ${cs.ops.map(o => {
@@ -133,7 +133,7 @@ function NextItem({ it, graph, me }) {
   return html`<div class="panel next">${it.learn ? html`<${ActiveScore} it=${it}/>` : html`<${Score} it=${it}/>`}
     <div style="min-width:0">
       <div class="row" style="gap:.375rem;margin-bottom:.375rem"><span class="tag class">${it.kind}</span><${LearnChip} it=${it}/>${it.spot && html`<span class="tag spot" title="Drawn at random. Spot checks tell the service how right the facts it does not suspect are.">spot check</span>`}${it.reasons.map(r => html`<span class="tag why">${r}</span>`)}<span class="grow"></span>
-        ${it.owner && html`<span class="faint small">owner ${it.owner}</span>`}${!it.fact && html`<${Marks} kind=${it.kind} id=${it.id} label=${label}/>`}
+        ${it.owner && html`<span class="faint small">owner ${named(it.owner)}</span>`}${!it.fact && html`<${Marks} kind=${it.kind} id=${it.id} label=${label}/>`}
         ${me && it.assignee !== me && html`<button class="btn sm quiet" onClick=${take}>Take it</button>`}</div>
       ${it.fact && html`<${FactBody} f=${it.fact} properties=${graph.properties}/>
         <div class="row" style="margin-top:.625rem"><button class="btn primary sm" onClick=${() => tagIt("fact", it.id, "ACCEPTED", "Accepted")}>Accept</button>

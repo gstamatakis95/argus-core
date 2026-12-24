@@ -1,0 +1,5 @@
+Class
+{class}
+
+Candidates
+{candidates}

@@ -1,57 +1,36 @@
-// Optional: a model writes the answer from numbered sources only. It is used when the settings (ask.writer = model)
-// or the request (mode model) ask for it and the answer step may call a model. An answer that cites a number it was
-// not given is thrown away and the rules answer stands.
+// Optional: a model writes the sentences of an answer from the numbered facts only. It is used when the settings
+// (ask.writer = model) or the request (mode model) ask for it and the answer step may call a model. An answer
+// that cites a number it was not given is thrown away and the rules answer stands.
 
 package ask
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"regexp"
-	"slices"
-	"strconv"
+	"log/slog"
 	"strings"
 
 	"google.golang.org/protobuf/types/known/structpb"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/agentloop"
+	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
+	"github.com/gstamatakis95/argus-core/prompts"
 )
-
-// answerSystem is the system prompt of the model writer.
-const answerSystem = `You answer a question from numbered sources and nothing else. A source is a fact from a ` +
-	`knowledge graph, with the time it held and the quotes behind it, or a passage of a document, with its date.
-
-Rules:
-- Every statement carries the number of the source it comes from in square brackets, like [2]. Use only the ` +
-	`numbers given.
-- Read all sources before you answer. The answer may have to be put together from several of them, and sources that ` +
-	`do not help are to be ignored.
-- You may conclude what the sources clearly imply. Do not add outside knowledge that changes the answer, and do not ` +
-	`guess. If the sources do not answer the question, say what is missing and set "enough" to false.
-- A passage speaks from its own date. Work out words such as "yesterday", "last week" or "next month" from that ` +
-	`date, and give the resulting day, month or year.
-- When sources disagree, the later one counts, unless the question is about an earlier time.
-- The scope line says which day in the world and which moment of knowledge the facts were read at. Answer for ` +
-	`that scope, and say it when it is not the present. Facts marked "today" describe the present, for comparison.
-- A fact marked "denied" says the statement does not hold. A fact marked "held for review" is uncertain: say so.
-- Put the answer first, as specific as the sources allow: names, numbers, dates, and every item when a list is ` +
-	`asked for. Then stop. One to three short sentences in plain words, or a short list with "- ". Use **bold** for ` +
-	`the one or two key values. No headings, no preamble, no closing remark.
-- Write for a reader who sees only your answer. Do not talk about sources, facts, passages, the scope or this ` +
-	`prompt: say what is the case, and let the bracketed number be the only reference.`
 
 // longestAnswer is the most tokens the model may use, its thinking included.
 const longestAnswer = 6000
 
-// citeRe finds the citation numbers of a text.
-var citeRe = regexp.MustCompile(`\[(\d+)\]`)
-
 // recipe is the search recipe ask retrieves with.
 func (r *run) recipe() string {
+	if r.req.Recipe != "" {
+		return r.req.Recipe
+	}
 	if v := kset.Effective(r.ctx).GetAsk().GetRecipe(); v != "" {
 		return v
 	}
@@ -69,113 +48,170 @@ func (r *run) wantsModel() bool {
 	return kset.Effective(r.ctx).GetAsk().GetWriter() == "model"
 }
 
+// writes tells whether a model words this answer in one go: it is asked for, and there is one.
+func (r *run) writes() bool {
+	return !r.req.Reflect && r.wantsModel() && r.a.Gen != nil && kset.LLMOn(r.ctx, "answer")
+}
+
 // answerSchema is the structured output of the model writer.
 func answerSchema() *structpb.Struct {
 	st, _ := structpb.NewStruct(map[string]any{"type": "object", "additionalProperties": false,
-		"required": []any{"answer", "enough"},
+		"required": []any{"answer", "enough", "look_for"},
 		"properties": map[string]any{"answer": map[string]any{"type": "string"},
-			"enough": map[string]any{"type": "boolean"}}})
+			"enough":   map[string]any{"type": "boolean"},
+			"look_for": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}}})
 	return st
 }
 
-// write has a model answer from the facts the rules picked and from what a search finds for the whole question. The
-// rules answer stands when the model has nothing to go by, fails, or cites what it was not given.
-func (r *run) write(out *Answer) error {
-	reads := r.reads()
-	if !reads && len(r.cites.list) == 0 {
-		return nil
-	}
-	if r.a.Gen == nil || !kset.LLMOn(r.ctx, "answer") {
-		out.WriterNote = "No model is configured, so this answer was written by rules."
-		return nil
-	}
-	var passages map[int]source
-	if r.status == statusNone {
-		r.cites = &cites{}
-	}
-	ruled := len(r.cites.list)
-	if reads {
-		var err error
-		if passages, err = r.widen(); err != nil {
-			return err
-		}
-	}
-	if len(r.cites.list) == 0 || !reads && out.Status != statusAnswered {
-		out.WriterNote = "Nothing on record fits the question as asked, so this answer was written by rules."
-		return nil
-	}
-	used := r.a.rewrite(r.ctx, out, r.req, writerInput(out, r.cites.list, passages), len(r.cites.list))
-	if used == nil {
-		out.Stats.TookMS = r.took()
-		return nil
-	}
-	r.cites.list = slices.DeleteFunc(r.cites.list, func(c Citation) bool { return c.N > ruled && !used[c.N] })
-	stats, err := r.stats()
-	out.Citations, out.Stats = r.cites.list, stats
-	return err
+// draft is what the model wrote.
+type draft struct {
+	text    string
+	enough  bool
+	lookFor []string
+	model   string
 }
 
-// rewrite replaces the rules answer with the one a model writes from the numbered sources, and returns the numbers it
-// cites. It returns nil, and leaves the answer, when the model does not keep to them.
-func (a *Asker) rewrite(ctx context.Context, out *Answer, q Request, input string, sources int) map[int]bool {
-	spec := llmgateway.Resolve(ctx, "answer", q.Models)
-	sc, _ := scope.From(ctx)
-	req := &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Step: "answer",
-		RunId: q.RunID, BudgetUsd: q.BudgetUSD,
-		Scope: &commonv1.Scope{Tenant: sc.Tenant, Namespace: sc.Namespace}}, Model: spec, System: answerSystem,
-		Messages: []*gatewayv1.Message{{Role: "user", Content: []*gatewayv1.ContentPart{
-			{Part: &gatewayv1.ContentPart_Text{Text: input}}}}},
-		OutputSchema: answerSchema(), MaxTokens: longestAnswer}
-	resp, err := a.Gen.Generate(ctx, req)
-	if err != nil {
-		msg := err.Error()
-		if r := []rune(msg); len(r) > 140 {
-			msg = string(r[:140])
-		}
-		out.WriterNote = fmt.Sprintf("The model could not be used (%s), so this answer was written by rules.", msg)
-		return nil
+// rounds is how often the model may write an answer: a second time when it asked for more and more was found.
+const rounds = 2
+
+// rewrite replaces the rules answer with one that a model wrote from the same facts and from what a search
+// finds for the whole question, if it keeps to them. Passages can also answer what no fact does.
+func (r *run) rewrite(out *Answer) {
+	if !r.writes() {
+		out.WriterNote = "No model is configured, so this answer was written by rules."
+		return
 	}
-	out.CostUSD = resp.GetUsage().GetCostUsd()
-	fields := resp.GetStructured().GetFields()
-	text := strings.TrimSpace(fields["answer"].GetStringValue())
-	used := map[int]bool{}
-	for _, u := range citeRe.FindAllStringSubmatch(text, -1) {
-		n, _ := strconv.Atoi(u[1])
-		used[n] = true
-		if n < 1 || n > sources {
-			text = ""
-			break
+	before, reads := r.cites, r.reads()
+	r.cites = before.withoutPassages()
+	ruled := len(r.cites.list)
+	e := r.newEvidence(r.writerEvidence())
+	if reads {
+		if err := r.widen(e); err != nil {
+			slog.WarnContext(r.ctx, "the search for an answer failed, it is written from what there is", "error", err)
 		}
 	}
-	if text == "" || len(used) == 0 {
-		out.WriterNote = "The model's answer did not keep to the numbered sources, so the rules answer is shown " +
-			"instead."
-		return nil
+	d, note := draft{}, "Nothing on record fits the question as asked, so this answer was written by rules."
+	if out.Status == statusAnswered || len(r.cites.list) > ruled {
+		d, note = r.drafts(out, e)
 	}
-	out.Answer, out.Writer, out.Model = text, writerModel, orStr(resp.GetModel(), spec.GetModel())
-	if e, set := fields["enough"]; !set || e.GetBoolValue() {
-		out.Status = statusAnswered
-	} else if out.Status == statusAnswered {
+	d, text, used, ok := r.keepToSources(out, e, d, ruled)
+	if !ok {
+		out.WriterNote, r.cites = note, before
+		return
+	}
+	out.Answer, out.Citations, out.Writer, out.Model = text, used, writerModel, d.model
+	r.cites.list, out.Status, out.Notes = used, statusAnswered, []string{}
+	if !d.enough {
 		out.Status = statusPartial
 	}
-	return used
 }
 
-// writerInput is the question, its scope and the numbered sources: facts with their quotes, and passages.
-func writerInput(out *Answer, sources []Citation, passages map[int]source) string {
-	var rows []string
-	for _, c := range sources {
-		switch p, ok := passages[c.N]; {
-		case ok:
-			rows = append(rows, passageRow(c.N, p))
-		case c.CitedFact == nil:
-			rows = append(rows, fmt.Sprintf("[%d] source passage, not a fact: “%s”", c.N, c.Evidence[0].Quote))
-		default:
-			rows = append(rows, factRow(c))
+// drafts asks the model for an answer, and again when it asked for more, more was found, and the token budget allows
+// it. The note says why there is no answer, should the draft not do.
+func (r *run) drafts(out *Answer, e *evidence) (draft, string) {
+	var last draft
+	for i := 1; ; i++ {
+		d, err := r.a.draft(r.ctx, out, r.req, writerInput(out, e.rows()))
+		switch {
+		case errors.Is(err, errSmallBudget) && i > 1:
+			return last, unfit
+		case errors.Is(err, errSmallBudget):
+			return d, "The token budget is too small for a model, so this answer was written by rules."
+		case err != nil:
+			return d, fmt.Sprintf("The model could not be used (%s), so this answer was written by rules.",
+				clip(err.Error(), 140))
 		}
+		if d.enough || i == rounds || !r.reads() || !r.searchMore(e, d.lookFor) {
+			return d, unfit
+		}
+		last = d
 	}
-	scopeLine := fmt.Sprintf("world: %s; knowledge: %s", out.Interpretation.Valid.Label, out.Interpretation.Known.Label)
-	return fmt.Sprintf("Question: %s\nScope: %s\n\nSources:\n%s", out.Question, scopeLine, strings.Join(rows, "\n"))
+}
+
+// unfit says why the text of a model is not shown.
+const unfit = "The model's answer did not keep to the numbered facts, so the rules answer is shown instead."
+
+// errSmallBudget is returned when too few tokens are left for an answer.
+var errSmallBudget = errors.New("the token budget is used up")
+
+// writerEvidence is how many tokens of sources the model is given, 0 for no limit. A token budget has to hold the
+// prompt and the answer too.
+func (r *run) writerEvidence() int {
+	if r.req.Tokens == 0 {
+		return r.req.EvidenceTokens
+	}
+	left := max(1, r.req.Tokens-agentloop.Tokens(answerSystem(r.ctx)+r.q)-agentloop.AnswerRoom)
+	return min(left, atMost(r.req.EvidenceTokens, left))
+}
+
+// keepToSources returns the wording of a draft with the sources it cites. A model whose draft names none, or some it
+// was not given, is asked once more.
+func (r *run) keepToSources(out *Answer, e *evidence, d draft, ruled int) (draft, string, []Citation, bool) {
+	text, used, ok := e.cited(d.text, ruled)
+	if ok || d.text == "" {
+		return d, text, used, ok
+	}
+	again, err := r.a.draft(r.ctx, out, r.req, writerInput(out, e.rows())+"\n\n"+prompts.Fill("ask/cite_again",
+		"answer", d.text))
+	if err != nil {
+		return d, "", nil, false
+	}
+	text, used, ok = e.cited(again.text, ruled)
+	return again, text, used, ok
+}
+
+// answerSystem is what the model that writes an answer is told, with the guidance for answers.
+func answerSystem(ctx context.Context) string {
+	return guidance.Add(ctx, prompts.Fill("ask/answer", "answers", guidance.Standard(ctx, guidance.Answers)),
+		guidance.Answers)
+}
+
+// draft asks the model for an answer once, with what writerInput wrote.
+func (a *Asker) draft(ctx context.Context, out *Answer, q Request, input string) (draft, error) {
+	spec := llmgateway.Resolve(ctx, "answer", q.Models)
+	sc, _ := scope.From(ctx)
+	system, budget := answerSystem(ctx), q.BudgetUSD
+	if q.RunID == "" {
+		budget = 0
+	}
+	room, ok := agentloop.Room(q.Tokens, out.InputTokens+out.OutputTokens+agentloop.Tokens(system+input),
+		longestAnswer)
+	if !ok {
+		return draft{}, errSmallBudget
+	}
+	req := &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Step: "answer",
+		RunId: q.RunID, BudgetUsd: budget,
+		Scope: &commonv1.Scope{Tenant: sc.Tenant, Namespace: sc.Namespace}}, Model: spec, System: system,
+		Messages: []*gatewayv1.Message{{Role: "user", Content: []*gatewayv1.ContentPart{
+			{Part: &gatewayv1.ContentPart_Text{Text: input}}}}},
+		OutputSchema: answerSchema(), MaxTokens: room}
+	resp, err := a.Gen.Generate(ctx, req)
+	if err != nil {
+		return draft{}, err
+	}
+	u := resp.GetUsage()
+	out.CostUSD += u.GetCostUsd()
+	out.Rounds++
+	out.InputTokens += int(u.GetInputTokens() + u.GetCacheReadTokens() + u.GetCacheWriteTokens())
+	out.OutputTokens += int(u.GetOutputTokens())
+	fields := resp.GetStructured().GetFields()
+	d := draft{text: strings.TrimSpace(fields["answer"].GetStringValue()), enough: true,
+		model: orStr(resp.GetModel(), spec.GetModel())}
+	if e, set := fields["enough"]; set {
+		d.enough = e.GetBoolValue()
+	}
+	for _, x := range fields["look_for"].GetListValue().GetValues() {
+		d.lookFor = append(d.lookFor, x.GetStringValue())
+	}
+	return d, nil
+}
+
+// writerInput is the question, its scope and the numbered sources.
+func writerInput(out *Answer, rows string) string {
+	it := out.Interpretation
+	scopeLine := fmt.Sprintf("world: %s; knowledge: %s", it.Valid.Label, it.Known.Label)
+	return prompts.Fill("ask/answer_message", "question", out.Question, "today", nice(out.today), "scope", scopeLine,
+		"status", out.Status, "sources", rows)
 }
 
 // factRow is one numbered fact for the model writer.

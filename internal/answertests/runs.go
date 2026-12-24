@@ -58,7 +58,8 @@ func (s *Service) StartRun(ctx context.Context, sc scope.Scope, m *pb.StartRunRe
 		return nil, refuse(ErrInvalid, "the dataset has no questions yet")
 	}
 	run := &pb.Run{DatasetId: m.DatasetId, Namespace: target.Namespace, KnownAt: m.KnownAt, UseModel: m.UseModel,
-		Grade: m.Grade, Models: m.Models, BudgetUsd: m.BudgetUsd, BaselineRunId: m.BaselineRunId, By: m.Author}
+		Grade: m.Grade, Models: m.Models, BudgetUsd: m.BudgetUsd, BaselineRunId: m.BaselineRunId, By: m.Author,
+		Ask: m.Ask}
 	if run.BudgetUsd == 0 {
 		run.BudgetUsd = defaultBudget
 	}
@@ -121,7 +122,7 @@ func (s *Service) target(ctx context.Context, sc scope.Scope, m *pb.StartRunRequ
 	case m.KnownAt != nil && (!m.KnownAt.IsValid() || m.KnownAt.AsTime().After(time.Now())):
 		return target, refuse(ErrInvalid, "known_at must be in the past")
 	}
-	return target, nil
+	return target, s.Answerer.Check(m.Ask)
 }
 
 // checkBaseline makes sure that a run can be compared with its baseline.

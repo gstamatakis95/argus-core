@@ -1,5 +1,5 @@
 // Ask the graph, end to end in a browser. Start the dated demo first:
-//   ARGUS_DATABASE_URL=postgres://localhost/ask argus demo --set sign_in.open=true --domain temporal --backdate --addr 127.0.0.1:8765
+//   ARGUS_DATABASE_URL=postgres://localhost/ask argus demo --team --set sign_in.open=true --domain temporal --backdate --addr 127.0.0.1:8765
 //   node tests/ui/ask.js [base url] [directory for screenshots]
 const { chromium } = require("playwright")
 
@@ -84,6 +84,25 @@ async function main() {
   await page.waitForFunction(k => document.querySelectorAll(".ak-turn .ans:not(.loading)").length >= k, turns)
   t = page.locator(".ak-turn").nth(turns - 1)
   ok(/96/.test(await t.locator(".prose").innerText()) && /112/.test(await t.locator(".ak-today").innerText()), "asked again for 1 March 2026: 96 seats then, 112 today")
+
+  // the options: nothing is set at first, and Reflect without a model is one look at every kind of source
+  const button = name => page.locator(".composer .ak-bar button", { hasText: name })
+  await button("Options").click()
+  ok(await page.locator(".ak-opts select").evaluateAll(xs => xs.length === 7 && xs.every(x => x.value === "")), "every option starts at its standard")
+  await page.fill(".ak-opts input[name=max_facts]", "2")
+  t = await ask("What do we know about Juniper Retail?")
+  ok(await t.locator(".evs .ev").count() === 2, "two facts at most, as asked")
+  await button("Reflect").click()
+  t = await ask("What do we know about Juniper Retail?")
+  ok(await t.locator(".evs .ev.summary").count() === 1 && await t.locator(".evs .ev.passage").count() > 0, "Reflect shows a summary and passages beside the facts")
+  ok(/No model is configured/.test(await t.locator(".ans").innerText()), "and says that no model searched")
+  await t.locator("footer button", { hasText: "How this was found" }).click()
+  await shot("06-reflect")
+  await button("Options (1)").click()
+  await shot("06-options")
+  await page.locator(".ak-opts button").click()
+  await button("Options").click()
+  await button("Rules").click()
 
   // history, with the timeline
   t = await ask("What is the history of what Juniper Retail subscribes to?")

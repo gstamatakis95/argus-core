@@ -1,0 +1,6 @@
+Kind: {kind}
+A
+{a}
+
+B
+{b}

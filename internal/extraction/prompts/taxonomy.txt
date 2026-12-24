@@ -1,8 +1,0 @@
-You are arranging the classes of an ontology into its is-a hierarchy. You get every class name
-of one ontology (id is the number after T). For each class give "parents": the ids of its direct parent classes
-among the listed ones, such that every instance of the class is an instance of the parent.
-- Direct means the most specific listed class that fits: when A is a B and B is a C, the parent of A is B, not C.
-- Most classes have exactly one parent. Give two only when the class plainly belongs under two unrelated branches.
-- Give an empty list when no listed class is a parent (a top-level class, or its parent is not in the list).
-- Part-of, made-of, used-for and related-to are not is-a.
-Answer for every id.

@@ -32,13 +32,14 @@ type Config struct {
 	Telemetry    string      `yaml:"telemetry"`
 	Files        string      `yaml:"files"`
 	Vocabularies string      `yaml:"vocabularies"`
+	Prompts      string      `yaml:"prompts"`
 	ReadMemoryMB int         `yaml:"read_memory_mb"`
 	Settings     Settings    `yaml:"settings"`
 	SignIn       SignIn      `yaml:"sign_in"`
 	Models       Models      `yaml:"models"`
 	Rerank       Rerank      `yaml:"rerank"`
 	Automations  Automations `yaml:"automations"`
-	RUM          RUM         `yaml:"rum"`
+	OTLP         OTLP        `yaml:"otlp"`
 
 	// SecretsKey seals the secrets of connections. It comes from the environment.
 	SecretsKey string `yaml:"-"`
@@ -113,12 +114,13 @@ type Automations struct {
 	PrivateHosts bool    `yaml:"private_hosts"`
 }
 
-// RUM is Datadog's browser monitoring in the workbench. The id and the token are public by design.
-type RUM struct {
-	ApplicationID string `yaml:"application_id"`
-	ClientToken   string `yaml:"client_token"`
-	Site          string `yaml:"site"`
-	Env           string `yaml:"env"`
+// OTLP says where telemetry goes when it is "otlp".
+type OTLP struct {
+	URL        string            `yaml:"url"`
+	HeadersEnv map[string]string `yaml:"headers_env"`
+
+	// Headers are the values in the variables that HeadersEnv names.
+	Headers map[string]string `yaml:"-"`
 }
 
 // The kinds of providers.
@@ -162,9 +164,17 @@ func Decode(name string, set []string, v any) error {
 	if err := strict(b, v); err != nil {
 		return fmt.Errorf("%s: %w", cmp.Or(name, File), err)
 	}
+	if err := Put(set, v); err != nil {
+		return fmt.Errorf("--set %w", err)
+	}
+	return nil
+}
+
+// Put lays values, each as path=value, over v.
+func Put(set []string, v any) error {
 	for _, s := range set {
 		if err := put(s, v); err != nil {
-			return fmt.Errorf("--set %s: %w", s, err)
+			return fmt.Errorf("%s: %w", s, err)
 		}
 	}
 	return nil
