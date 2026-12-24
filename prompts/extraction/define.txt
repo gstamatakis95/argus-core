@@ -1,0 +1,1 @@
+Write a one-sentence glossary definition for a term in a business ontology. Say what it is, not how often it appears. No examples, no hedging.

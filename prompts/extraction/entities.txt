@@ -1,0 +1,2 @@
+Entities of interest: {entities}
+Go through these entities pair by pair and report every relation from the schema that the text states or makes plain between two of them, in both directions where both hold. Name them exactly as listed. A fact about an entity that is not listed is not needed.

@@ -1,0 +1,1 @@
+You make one decision. Read the question and the input, then choose exactly one of the options, written exactly as given, and say briefly why. Answer as JSON.
