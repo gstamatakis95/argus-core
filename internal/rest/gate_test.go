@@ -126,7 +126,7 @@ func (l client) refusesTricks(who, method, path string) {
 }
 
 // TestEveryWriteNeedsItsRole sends the tricks to every write route of the contract, as a viewer, and as a curator
-// where a curator may not write.
+// where a curator may not write. Undoing asks for the role of the change, see TestUndoNeedsTheRoleOfTheChange.
 func TestEveryWriteNeedsItsRole(t *testing.T) {
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
@@ -146,7 +146,7 @@ func TestEveryWriteNeedsItsRole(t *testing.T) {
 		open := strings.HasPrefix(path, "/ui/team/") && !strings.HasPrefix(path, "/ui/team/members") &&
 			!strings.HasPrefix(path, "/ui/team/owners") && !strings.HasPrefix(path, "/ui/team/assign")
 		at := strings.NewReplacer("{action}", "apply", "{", "", "}", "").Replace(path)
-		if open && at != "/ui/team/proposals/pid/apply" {
+		if open && at != "/ui/team/proposals/pid/apply" || strings.HasPrefix(at, changesPath) {
 			continue
 		}
 		for method := range methods {

@@ -102,7 +102,7 @@ func TestGraphTools(t *testing.T) {
 	f := facts[0].(map[string]any)
 	l.want(f["subject"] == "Acme Corp" && f["object"] != nil && len(f["evidence"].([]any)) > 0, "fact %v", f)
 	none := l.tool("get_entity", `{"entity_id": "ent_nope"}`)["out"].(map[string]any)
-	l.want(none["error"] == "no such entity", "none %v", none)
+	l.want(strings.HasPrefix(none["error"].(string), `Unknown entity "ent_nope"`), "none %v", none)
 	l.want(len(l.tool("review_queue", `{"limit": 2}`)["out"].([]any)) <= 2, "queue")
 	m := l.tool("service_metrics", ``)["out"].(map[string]any)
 	l.want(m["counts"].(map[string]any)["entities"].(float64) >= 8, "metrics %v", m)

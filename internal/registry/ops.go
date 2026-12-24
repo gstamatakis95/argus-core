@@ -44,7 +44,7 @@ func opErr(code, format string, args ...any) error {
 	return &OpError{Code: code, Msg: fmt.Sprintf(format, args...)}
 }
 
-// KeyError is a missing required field or an unknown version.
+// KeyError is an unknown element or version.
 type KeyError struct{ Key string }
 
 // Error is the key in quotes.
@@ -65,11 +65,11 @@ func str(op Op, k string) string {
 	return s
 }
 
-// need reads a required field, a KeyError when missing.
+// need reads a required field and says which one is missing.
 func need(op Op, k string) (any, error) {
 	v, ok := op[k]
 	if !ok {
-		return nil, &KeyError{Key: k}
+		return nil, opErr("incomplete", "%s needs %q", Kind(op), k)
 	}
 	return v, nil
 }
@@ -198,6 +198,39 @@ func bump(v [3]int, level string) [3]int {
 	return [3]int{v[0], v[1], v[2] + 1}
 }
 
+// offered are the accepted elements of a kind, to choose from.
+func (o *Ontology) offered(kind string) []textutil.Option {
+	var out []textutil.Option
+	if kind != "property" {
+		for _, id := range basic.SortedKeys(o.Classes) {
+			if c := o.Classes[id]; c.Status == "accepted" {
+				out = append(out, textutil.Option{Name: c.Label, ID: id, Aliases: c.Aliases})
+			}
+		}
+	}
+	if kind != "class" {
+		for _, id := range basic.SortedKeys(o.Properties) {
+			if p := o.Properties[id]; p.Status == "accepted" {
+				out = append(out, textutil.Option{Name: p.Label, ID: id, Aliases: p.Aliases})
+			}
+		}
+	}
+	return out
+}
+
+// unknown says that there is no element of a kind with an id, and which one was probably meant.
+func (o *Ontology) unknown(kind string, id any) error {
+	s, _ := id.(string)
+	hint := textutil.Meant(s, o.offered(kind))
+	if hint != "" {
+		hint = ". " + hint
+	}
+	if kind == "any" {
+		kind = "class or property"
+	}
+	return opErr("missing", "unknown %s %s%s", kind, literal(id), hint)
+}
+
 // needEl finds an element of a kind (class, property or any) and, when active, refuses one not accepted.
 func (o *Ontology) needEl(id any, kind string, active bool) (Element, error) {
 	s, _ := id.(string)
@@ -213,7 +246,7 @@ func (o *Ontology) needEl(id any, kind string, active bool) (Element, error) {
 		}
 	}
 	if el == nil {
-		return nil, opErr("missing", "unknown %s %s", kind, literal(id))
+		return nil, o.unknown(kind, id)
 	}
 	if st := *el.common().Status; active && st != "accepted" {
 		return nil, opErr("inactive", "%s is %s", s, st)

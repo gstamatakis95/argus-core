@@ -4,9 +4,12 @@ package operations
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/ports/operations"
 )
 
@@ -16,6 +19,7 @@ type found struct {
 	Area      string         `json:"area"`
 	Does      string         `json:"does"`
 	Run       string         `json:"run_with"`
+	Undo      string         `json:"undo,omitempty"`
 	Arguments map[string]any `json:"arguments,omitempty"`
 }
 
@@ -50,7 +54,7 @@ func (s *Set) find(a in) map[string]any {
 		}
 	}
 	if !known {
-		return failed("there is no area " + a.Area + ", " + findTool + " without arguments lists them")
+		return failed(s.unknownArea(a.Area))
 	}
 	slices.SortStableFunc(hits, func(x, y hit) int { return cmp.Compare(y.score, x.score) })
 	out, limit := []found{}, len(hits)
@@ -92,13 +96,31 @@ func (s *Set) named(names []string) map[string]any {
 		}
 	}
 	if len(out) == 0 {
-		return failed("there is no operation " + strings.Join(missing, ", "))
+		return failed(s.unknown(missing[0]))
 	}
 	res := map[string]any{"operations": out}
 	if len(missing) > 0 {
 		res["unknown"] = missing
 	}
 	return res
+}
+
+// unknown says that there is no operation of a name, and which ones are like it.
+func (s *Set) unknown(name string) string {
+	hint := textutil.Offer(name, textutil.Names(basic.SortedKeys(s.by)))
+	if hint == "" {
+		hint = findTool + " finds operations by what they do."
+	}
+	return fmt.Sprintf("There is no operation %q. %s", name, hint)
+}
+
+// unknownArea says that there is no area of a name, and which there are.
+func (s *Set) unknownArea(name string) string {
+	names := make([]string, len(s.areas))
+	for i, a := range s.areas {
+		names[i] = a.Name
+	}
+	return fmt.Sprintf("There is no area %q. The areas are %s.", name, strings.Join(names, ", "))
 }
 
 // shown is one operation, with its arguments when asked.
@@ -108,7 +130,7 @@ func shown(o *operations.Operation, area string, arguments bool) found {
 		f.Run = readTool
 	}
 	if arguments {
-		f.Arguments = o.Input
+		f.Arguments, f.Undo = o.Input, undoing(o)
 	}
 	return f
 }

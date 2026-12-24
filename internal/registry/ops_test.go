@@ -87,7 +87,7 @@ func TestOpsMatchTheRecordedTrace(t *testing.T) {
 		inv, err := o.Apply(cloneOp(s.Op), s.Author)
 		if s.Error != "" {
 			var oe *OpError
-			if err == nil || err.Error() != s.Error || !errors.As(err, &oe) || oe.Code != s.Code {
+			if err == nil || !strings.HasPrefix(err.Error(), s.Error) || !errors.As(err, &oe) || oe.Code != s.Code {
 				t.Fatalf("step %d %v: err %v, want %s", i, s.Op, err, s.Error)
 			}
 		} else {

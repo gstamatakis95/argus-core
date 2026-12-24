@@ -9,6 +9,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
 
@@ -336,7 +337,8 @@ func (a *Asker) factHistory(ctx context.Context, in args, _ *commonv1.Models) (a
 		return nil, err
 	}
 	if len(vs) == 0 {
-		return map[string]any{"error": "no such fact"}, nil
+		return map[string]any{"error": fmt.Sprintf("No fact has the id %q. ask_graph, search_facts and facts_as_of "+
+			"give the ids of facts.", in.str("fact_id"))}, nil
 	}
 	return map[string]any{"id": in.str("fact_id"), "versions": lab.versions(vs, len(vs))}, nil
 }

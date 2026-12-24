@@ -1230,7 +1230,7 @@
         "target": "cls_nope",
         "label": "nope"
        },
-       "error": "missing: unknown any 'cls_nope'"
+       "error": "missing: unknown class or property 'cls_nope'"
       }
      ],
      "migration": {

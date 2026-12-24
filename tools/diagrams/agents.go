@@ -1,4 +1,5 @@
-// The diagrams about agents that work with Argus: connecting one, and how its work is tested.
+// The diagrams about agents that work with Argus: connecting one, trying and undoing its changes, and how its
+// work is tested.
 package main
 
 import "github.com/gstamatakis95/argus-core/tools/draw"
@@ -76,4 +77,38 @@ func agentTestPhone(p *phone) {
 	p.Box(draw.Store, "Argus core", "In memory, with sample data")
 	p.Down("")
 	p.Card(draw.Plain, "", counts...)
+}
+
+// changing are the steps of a change that an agent tries first.
+var changing = [][2]string{
+	{"Try it", "preview shows what would change, and nothing does"},
+	{"Make it", "The answer holds the call that undoes it"},
+	{"Undo it", "Everything is as it was before"},
+}
+
+// agentUndo shows a change that is tried, made and undone.
+func agentUndo() *canvas {
+	c := draw.New(960, 250, "Try a change, make it, undo it")
+	var last draw.Rect
+	for i, x := range changing {
+		b := c.Box(30+float64(i)*320, 30, 260, 90, draw.Agent, x[0], x[1])
+		if i > 0 {
+			c.Across("", last.Right(0), b.X)
+		}
+		last = b
+	}
+	c.Box(350, 160, 260, 70, draw.Store, "Argus keeps", "What was before")
+	return c
+}
+
+// agentUndoPhone is agentUndo for a phone.
+func agentUndoPhone(p *phone) {
+	for i, x := range changing {
+		if i > 0 {
+			p.Down("")
+		}
+		p.Box(draw.Agent, x[0], x[1])
+	}
+	p.Skip()
+	p.Box(draw.Store, "Argus keeps", "What was before")
 }
