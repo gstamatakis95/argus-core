@@ -35,6 +35,7 @@ func TestLoad(t *testing.T) {
 	t.Setenv(databaseURL, "memory://")
 	t.Setenv("ROUTER_KEY", " secret ")
 	name := write(t, `
+telemetry: log
 settings:
   search: {reranker: none, limit: 5}
   algorithms:
@@ -45,12 +46,15 @@ models:
   providers:
     - {name: router, kind: openai, url: "https://router.example/v1", key_env: ROUTER_KEY}
 `)
-	c, s, err := Load(name, []string{"settings.search.reranker=words", "models.budget_usd=3",
+	c, s, err := Load(name, []string{"settings.search.reranker=words", "models.budget_usd=3", "telemetry=",
 		"settings.llm.models.steps.extract={model: small, effort: low}"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	st := c.Settings
+	if c.Telemetry != "" {
+		t.Errorf("nothing after the = left %q", c.Telemetry)
+	}
 	if s.DatabaseURL != "memory://" || st.GetSearch().GetReranker() != "words" || st.GetSearch().GetLimit() != 5 {
 		t.Errorf("read %v %v", s, st)
 	}

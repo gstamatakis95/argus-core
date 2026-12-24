@@ -167,7 +167,8 @@ func strict(b []byte, v any) error {
 	return nil
 }
 
-// put decodes path=value into v. The value is YAML, so it can be a list or a map too.
+// put decodes path=value into v. The value is YAML, so it can be a list or a map too. Nothing after the = empties a
+// text.
 func put(s string, v any) error {
 	path, text, ok := strings.Cut(s, "=")
 	if !ok || path == "" {
@@ -176,6 +177,9 @@ func put(s string, v any) error {
 	var value any
 	if err := yaml.Unmarshal([]byte(text), &value); err != nil {
 		return err
+	}
+	if value == nil {
+		value = ""
 	}
 	for _, name := range slices.Backward(strings.Split(path, ".")) {
 		value = map[string]any{name: value}
