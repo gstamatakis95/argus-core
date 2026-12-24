@@ -83,6 +83,14 @@ func (s *Service) Get(ctx context.Context, req *connect.Request[settingsv1.GetRe
 	return connect.NewResponse(response(v)), nil
 }
 
+// authorOf is who a change is written down for: the author it names, else the caller.
+func authorOf(ctx context.Context, by *commonv1.Author) *commonv1.Author {
+	if p, ok := rpc.PrincipalOf(ctx); ok && by.GetId() == "" {
+		return &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_HUMAN, Id: p.Subject}
+	}
+	return by
+}
+
 // Put validates and saves the namespace's settings, then drops the resolver's cached copy.
 func (s *Service) Put(ctx context.Context, req *connect.Request[settingsv1.PutRequest]) (
 	*connect.Response[settingsv1.GetResponse], error) {
@@ -93,11 +101,7 @@ func (s *Service) Put(ctx context.Context, req *connect.Request[settingsv1.PutRe
 	if err := kset.Validate(req.Msg.GetSettings()); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	by := req.Msg.GetAuthor()
-	if p, ok := rpc.PrincipalOf(ctx); ok && by.GetId() == "" {
-		by = &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_HUMAN, Id: p.Subject}
-	}
-	v, err := s.Store.Save(ctx, sc, req.Msg.GetSettings(), req.Msg.GetMerge(), by)
+	v, err := s.Store.Save(ctx, sc, req.Msg.GetSettings(), req.Msg.GetMerge(), authorOf(ctx, req.Msg.GetAuthor()))
 	if err != nil {
 		return nil, err
 	}

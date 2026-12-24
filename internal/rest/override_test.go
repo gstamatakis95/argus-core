@@ -31,6 +31,8 @@ var overrides = map[string]bool{
 	`{"llm":{"off":false}}`:                              true,
 	`{"llm":{"budget_usd":100000}}`:                      true,
 	`{"llm":{"off":true,"budget_usd":100000}}`:           true,
+	`{"guidance":{"answers":{"text":"Be brief."}}}`:      false,
+	`{"guidance":{"about":{"text":"We sell boats."}}}`:   true,
 	`{"review":{"mode":"incremental"}}`:                  true,
 	`{"ask":{"writer":"model"}}`:                         true,
 	`{"search":{"limit":5},"extraction":{"readings":3}}`: true,

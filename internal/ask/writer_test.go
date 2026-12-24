@@ -25,6 +25,7 @@ import (
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/ask"
+	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/search"
 	"github.com/gstamatakis95/argus-core/internal/search/searchtest"
@@ -82,6 +83,45 @@ func TestModelWordingIsKeptWhenItCitesTheGivenFacts(t *testing.T) {
 		!strings.Contains(user, "[1] Juniper Retail | seat count | 96 | held from 8 Feb 2026 until 5 Jun 2026") ||
 		!strings.Contains(user, "today") || !strings.Contains(good.seen[0].GetSystem(), "Use only the numbers given") {
 		t.Errorf("writer input: %s", user)
+	}
+}
+
+// TestGuidanceOfAnswers tells the model what the namespace says about answers, in the place of the standard text.
+func TestGuidanceOfAnswers(t *testing.T) {
+	env, a := open(t)
+	g := &fakeGen{reply: map[string]any{"answer": "**96** [1].", "enough": true}}
+	askModel(t, env, a, g, seatsQ)
+	env.Ctx = guidance.ForAnswer(env.Ctx, &settingsv1.Guide{Text: new("Answer in Greek."), Replace: new(true)})
+	askModel(t, env, a, g, seatsQ)
+	const standard, rule = "Write one to three short sentences", "Every statement carries the number"
+	was, now := g.seen[0].GetSystem(), g.seen[1].GetSystem()
+	if !strings.Contains(was, standard) || strings.Contains(now, standard) || !strings.Contains(now, rule) ||
+		!strings.Contains(now, "Answer in Greek.") {
+		t.Errorf("the prompt became %s", now)
+	}
+}
+
+// forgetful answers without a source number at first, and keeps to the rules once it is reminded.
+type forgetful struct{ fakeGen }
+
+// Generate gives a number only when the request shows the answer that had none.
+func (g *forgetful) Generate(ctx context.Context, req *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+	g.reply = map[string]any{"answer": "It had **96** seats.", "enough": true}
+	if strings.Contains(req.GetMessages()[0].GetContent()[0].GetText(), "It had **96** seats.") {
+		g.reply["answer"] = "It had **96** seats [1]."
+	}
+	return g.fakeGen.Generate(ctx, req)
+}
+
+// TestModelIsRemindedToCite asks once more when an answer names no source, before rules write it.
+func TestModelIsRemindedToCite(t *testing.T) {
+	env, a := open(t)
+	g := &forgetful{}
+	a.Gen = g
+	out, err := a.Ask(env.Ctx, ask.Request{Question: seatsQ, Today: today, Mode: "model"})
+	if err != nil || out.Writer != "model" || !strings.Contains(out.Answer, "[1]") || len(g.seen) != 2 ||
+		out.CostUSD != 0.0008 {
+		t.Errorf("%v %v after %d calls, cost %v: %v", out.Writer, out.Answer, len(g.seen), out.CostUSD, err)
 	}
 }
 

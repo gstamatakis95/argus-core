@@ -17,7 +17,9 @@ import (
 	askv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1/askv1connect"
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/tool"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/search"
@@ -97,7 +99,10 @@ func (h *Handler) Ask(ctx context.Context, r *connect.Request[askv1.AskRequest],
 	if err != nil {
 		return codeOf(err)
 	}
-	out, err := a.Ask(ctx, req)
+	if err := kset.Validate(guidance.OfAnswer(r.Msg.GetGuidance())); err != nil {
+		return connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	out, err := a.Ask(guidance.ForAnswer(ctx, r.Msg.GetGuidance()), req)
 	if err != nil {
 		return codeOf(err)
 	}

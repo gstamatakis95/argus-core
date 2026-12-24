@@ -7,7 +7,6 @@ package review
 import (
 	"context"
 	"encoding/json"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -16,15 +15,13 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
-
-// digitsRe finds the numbers in a name.
-var digitsRe = regexp.MustCompile(`[0-9]+`)
 
 // valueKey is what a fact says: its object, else its normalised value, else its raw value as JSON.
 func valueKey(a store.Row) string {
@@ -55,19 +52,23 @@ func (g *groups) add(k string, a store.Row) {
 	g.by[k] = append(g.by[k], a)
 }
 
-// differing are the groups whose rows differ in what key says of them.
+// differing are the groups in which two rows differ in what key says of them and hold at the same time.
 func (g *groups) differing(key func(store.Row) string) [][]store.Row {
 	var out [][]store.Row
 	for _, k := range g.order {
-		seen := map[string]bool{}
-		for _, a := range g.by[k] {
-			seen[key(a)] = true
-		}
-		if len(seen) > 1 {
-			out = append(out, g.by[k])
+		if rows := g.by[k]; slices.ContainsFunc(rows, func(a store.Row) bool {
+			return slices.ContainsFunc(rows, func(b store.Row) bool { return key(a) != key(b) && together(a, b) })
+		}) {
+			out = append(out, rows)
 		}
 	}
 	return out
+}
+
+// together tells whether two rows hold at the same time for a while.
+func together(a, b store.Row) bool {
+	return bitemporal.Overlaps(store.Str(a, "valid_from"), store.Str(a, "valid_to"), store.Str(b, "valid_from"),
+		store.Str(b, "valid_to"))
 }
 
 // valueConflicts groups the live facts that cannot all be true: several current values of a property that takes
@@ -193,7 +194,7 @@ func (p *pairer) pair(a, b string) (DupPair, bool) {
 	if p.noDup[[2]string{nameKey(store.Str(ea, "name")), b}] || p.noDup[[2]string{nameKey(store.Str(eb, "name")), a}] {
 		return DupPair{}, false
 	}
-	if !slices.Equal(digitsRe.FindAllString(p.names[a][0], -1), digitsRe.FindAllString(p.names[b][0], -1)) {
+	if !knowledge.SameNumbers(store.Str(ea, "name"), store.Str(eb, "name")) {
 		return DupPair{}, false
 	}
 	ca, cb := store.Str(ea, "class_id"), store.Str(eb, "class_id")

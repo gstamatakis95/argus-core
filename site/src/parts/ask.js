@@ -8,7 +8,7 @@ function Lanes({ lanes }) {
   const from = Math.min(...bars.map(b => toNumber(b.valid_from)))
   const span = toNumber(story.today) - from
   const width = b => ((b.valid_to ? toNumber(b.valid_to) : from + span) - toNumber(b.valid_from)) / span * 100
-  return html`<div class="lanes">${lanes.map(l => html`<div class="lane">${l.bars.map(b => html`<span data-cited=${b.cited} style=${{ left: `${(toNumber(b.valid_from) - from) / span * 100}%`, width: `calc(${width(b)}% - 3px)` }}>${b.value}</span>`)}</div>`)}
+  return html`<div class="lanes">${lanes.map(l => html`<div class="lane">${l.bars.map(b => html`<span data-cited=${b.cited} title=${b.value} style=${{ left: `${(toNumber(b.valid_from) - from) / span * 100}%`, width: `calc(${width(b)}% - 3px)` }}>${width(b) > 12 && b.value}</span>`)}</div>`)}
     <div class="ends"><span>${shown(bars[0].valid_from)}</span><span>today</span></div></div>`
 }
 

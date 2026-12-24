@@ -26,7 +26,7 @@ Every text that Argus sends to a model is a file in [prompts/](../prompts/README
 <picture><source media="(max-width: 1199px)" srcset="diagrams/prompts-phone.svg">
 <img src="diagrams/prompts.svg" alt="The prompts are built into Argus. When it starts, the files in your folder take the place of those with the same name. A step then fills in the data and asks a model."></picture>
 
-To change one without building Argus again:
+To tell the models something about your own work, you need none of this: write it as [guidance](guidance.md). To change a prompt itself without building Argus again:
 
 1. Copy its file into a folder of your own, under the same name, such as `my-prompts/ask/answer.txt`.
 2. Edit the copy. Keep the placeholders, such as `{question}`. Argus puts your data there.

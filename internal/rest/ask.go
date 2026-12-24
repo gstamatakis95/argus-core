@@ -4,13 +4,16 @@
 package rest
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/ports/access"
 
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/ask"
+	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/search"
@@ -54,11 +57,28 @@ func (g *API) askRoute(c *call) (any, error) {
 	if mode == "claude" {
 		req.Mode = "model"
 	}
-	out, err := a.Ask(store.Live(c.ctx), req)
+	ctx, err := guideOf(c)
+	if err != nil {
+		return nil, err
+	}
+	out, err := a.Ask(store.Live(ctx), req)
 	if errors.Is(err, ask.ErrInvalid) || errors.Is(err, search.ErrInvalid) {
 		return nil, status(http.StatusBadRequest, "%s", ask.Message(err))
 	}
 	return out, err
+}
+
+// guideOf returns the context of a question with the guidance it brings, in guidance and guidance_replace.
+func guideOf(c *call) (context.Context, error) {
+	text, replace := c.q("guidance", ""), c.q("guidance_replace", "") == "true"
+	if text == "" && !replace {
+		return c.ctx, nil
+	}
+	g := &settingsv1.Guide{Text: &text, Replace: &replace}
+	if err := kset.Validate(guidance.OfAnswer(g)); err != nil {
+		return nil, status(http.StatusBadRequest, "%v", err)
+	}
+	return guidance.ForAnswer(c.ctx, g), nil
 }
 
 // askSuggest answers GET /ask/suggest: starter questions and the writer's status.
