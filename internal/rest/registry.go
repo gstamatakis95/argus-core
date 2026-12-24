@@ -287,9 +287,13 @@ func (g *API) changeset(c *call) (any, error) {
 	return cs, nil
 }
 
-// revert answers POST /changesets/{id}/revert.
+// revert answers POST /changesets/{id}/revert. What a merge had moved goes back with it.
 func (g *API) revert(c *call) (any, error) {
 	reg, err := g.d.RegistryIn(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	was, err := reg.Ontology(c.ctx, "")
 	if err != nil {
 		return nil, err
 	}
@@ -304,6 +308,10 @@ func (g *API) revert(c *call) (any, error) {
 		}
 		return map[string]any{"reverted": false, "conflicts": conflicts}, nil
 	}
+	back, err := g.putBack(c, was, c.reviewer())
+	if err != nil {
+		return nil, err
+	}
 	return map[string]any{"reverted": true, "changeset_id": res.ChangesetID, "version": res.Version,
-		"failed": len(res.Failed)}, nil
+		"failed": len(res.Failed), "migration": back}, nil
 }

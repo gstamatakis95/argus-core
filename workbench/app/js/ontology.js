@@ -3,6 +3,7 @@
 import { doer, named, html, useState, useEffect, useRef, useMemo, api, act, reviewer, useData, Loading, StatusPicker, Status, Glyph, Lock, Conf, Quote, Menu,
   ClassSelect, Modal, Editable, Aliases, href, go, plural, when, toast, af, download } from "./ui.js"
 import { Marks, OwnerControl, Discussion } from "./team.js"
+import { mergeLink } from "./merge.js"
 import { WatchButton } from "./alerts.js"
 import { Triple } from "./facts.js"
 import { GuideButton } from "./guidance.js"
@@ -251,24 +252,6 @@ function AddProperty({ g, domain, onClose }) {
     <div class="row"><button class="btn primary" onClick=${save}>Add property</button><button class="btn quiet" onClick=${onClose}>Cancel</button></div><//>`
 }
 
-function MergeInto({ g, el, isClass, onClose }) {
-  const pool = (isClass ? g.classes : g.properties.filter(p => p.kind === el.kind)).filter(x => x.status === "accepted" && x.id !== el.id)
-  const [target, setTarget] = useState("")
-  const t = pool.find(x => x.id === target)
-  const save = async () => {
-    const r = await ops([{ op: "merge", source: el.id, target }], `Merged “${el.label}” into “${t.label}”`)
-    if (r) {
-      onClose()
-      go("ontology", target)
-    }
-  }
-  return html`<${Modal} title=${`Merge “${el.label}” into another ${isClass ? "class" : "property"}`} onClose=${onClose}>
-    <p>Everything filed under “${el.label}” moves to the one you choose, and “${el.label}” stays on as another name for it.</p>
-    ${isClass ? html`<${ClassSelect} classes=${pool} value=${target} onChange=${setTarget} any="Choose the class to keep"/>`
-      : html`<select class="field" value=${target} onChange=${e => setTarget(e.target.value)}><option value="">Choose the property to keep</option>${pool.map(p => html`<option value=${p.id}>${p.label} (${p.domain_label})</option>`)}</select>`}
-    <div class="row"><button class="btn primary" disabled=${!target} onClick=${save}>Merge</button><button class="btn quiet" onClick=${onClose}>Cancel</button></div><//>`
-}
-
 function Inspector({ g, id, readonly }) {
   const state = useData(() => api(`/ui/elements/${id}`), [id])
   const [dialog, setDialog] = useState(null)
@@ -313,7 +296,7 @@ function Inspector({ g, id, readonly }) {
       ${!retired && html`<section class="row">
         <${WatchButton} kind=${kind} id=${id} label=${isClass ? `every ${el.label}` : el.label} sm=${true}/>
         ${isClass && html`<button class="btn sm" onClick=${() => setDialog("sub")}>Add a kind of ${el.label}</button>`}
-        <button class="btn sm" onClick=${() => setDialog("merge")}>Merge into another</button>
+        <a class="btn sm" href=${mergeLink(id)}>Merge into another</a>
         ${el.locked ? html`<button class="btn sm" onClick=${() => ops([{ op: "unlock", target: id }], "Unlocked. Agents may change it again.")}>Unlock</button>`
           : html`<button class="btn sm" onClick=${() => ops([{ op: "lock", target: id }], "Locked against agent changes")}>Lock</button>`}
         <a class="btn sm" href=${href("proposals", "new", { target: id })}>Propose a change</a>
@@ -322,7 +305,6 @@ function Inspector({ g, id, readonly }) {
       <section><h3>History</h3><div class="feed">${d.history.map(h => html`<div><time>${when(h.at)}</time><span><span class=${h.author_kind === "human" ? "human-dot" : "agent-dot"}></span>${h.text} <span class="faint">by ${doer(h.author, h.author_kind)}, v${h.version}</span></span></div>`)}</div></section>
       ${dialog === "prop" && html`<${AddProperty} g=${g} domain=${id} onClose=${() => setDialog(null)}/>`}
       ${dialog === "sub" && html`<${AddClass} g=${g} parent=${id} onClose=${() => setDialog(null)}/>`}
-      ${dialog === "merge" && html`<${MergeInto} g=${g} el=${el} isClass=${isClass} onClose=${() => setDialog(null)}/>`}
     </div>`
   }}<//>`
 }

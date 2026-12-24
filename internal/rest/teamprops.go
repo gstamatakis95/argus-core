@@ -13,7 +13,6 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
@@ -438,22 +437,21 @@ func (g *API) conflicts(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	schema := w.nearNames()
 	n := conflictCounts{Values: len(values), Contradictions: len(contradictions), Duplicates: len(cg.Duplicates),
-		Schema: len(schema), Locks: len(locks)}
-	return conflictPage{Values: values, Contradictions: contradictions, Duplicates: cg.Duplicates, Schema: schema,
+		Schema: len(cg.Schema), Locks: len(locks)}
+	return conflictPage{Values: values, Contradictions: contradictions, Duplicates: cg.Duplicates, Schema: cg.Schema,
 		Locks: locks, Counts: n, Total: n.Values + n.Contradictions + n.Duplicates + n.Schema + n.Locks}, nil
 }
 
 // conflictPage is everything in the graph that disagrees with something else.
 type conflictPage struct {
-	Values         []conflictGroup  `json:"values"`
-	Contradictions []conflictGroup  `json:"contradictions"`
-	Duplicates     []review.DupPair `json:"duplicates"`
-	Schema         []any            `json:"schema"`
-	Locks          []any            `json:"locks"`
-	Counts         conflictCounts   `json:"counts"`
-	Total          int              `json:"total"`
+	Values         []conflictGroup     `json:"values"`
+	Contradictions []conflictGroup     `json:"contradictions"`
+	Duplicates     []review.DupPair    `json:"duplicates"`
+	Schema         []review.SchemaPair `json:"schema"`
+	Locks          []any               `json:"locks"`
+	Counts         conflictCounts      `json:"counts"`
+	Total          int                 `json:"total"`
 }
 
 // conflictCounts is how many conflicts there are of each kind.
@@ -485,64 +483,6 @@ func (w *wb) conflictGroups(groups [][]store.Row, why string) ([]conflictGroup, 
 		out = append(out, conflictGroup{Why: why, Subject: facts[0].Subject, Property: facts[0].Property, Facts: facts})
 	}
 	return out, nil
-}
-
-// nearEl is a class or property as the near-name check reads it.
-type nearEl struct {
-	kind, id, label, def, domain string
-	names                        map[string]bool
-}
-
-// nearNames lists pairs of classes, or of properties of one domain, that share or nearly share a name.
-func (w *wb) nearNames() []any {
-	var els []nearEl
-	for _, c := range w.o.ActiveClasses() {
-		els = append(els, nearEl{"class", c.ID, c.Label, c.Definition, "", lowerNames(c.Label, c.Aliases)})
-	}
-	for _, p := range w.o.ActiveProperties("") {
-		els = append(els, nearEl{"property", p.ID, p.Label, p.Definition, p.Domain, lowerNames(p.Label, p.Aliases)})
-	}
-	var out []map[string]any
-	for i, a := range els {
-		for _, b := range els[i+1:] {
-			if a.kind != b.kind || (a.kind == "property" && a.domain != b.domain) {
-				continue
-			}
-			share := false
-			for k := range a.names {
-				share = share || b.names[k]
-			}
-			score := 1.0
-			if !share {
-				score = knowledge.SeqRatio(strings.ToLower(a.label), strings.ToLower(b.label))
-			}
-			if score < 0.84 {
-				continue
-			}
-			why := "have nearly the same name"
-			if share {
-				why = "share a name"
-			}
-			out = append(out, map[string]any{"kind": a.kind, "score": round2(score),
-				"a": map[string]any{"id": a.id, "label": a.label, "definition": a.def},
-				"b": map[string]any{"id": b.id, "label": b.label, "definition": b.def}, "why": why})
-		}
-	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i]["score"].(float64) > out[j]["score"].(float64) })
-	res := []any{}
-	for _, x := range page(out, 0, 30) {
-		res = append(res, x)
-	}
-	return res
-}
-
-// lowerNames is the lower-cased label and aliases of an element.
-func lowerNames(label string, aliases []string) map[string]bool {
-	out := map[string]bool{strings.ToLower(label): true}
-	for _, a := range aliases {
-		out[strings.ToLower(a)] = true
-	}
-	return out
 }
 
 // lockConflicts are the open review items of agent ops refused on locked elements.

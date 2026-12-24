@@ -128,6 +128,19 @@ func TestProfileFollowsCannotMerge(t *testing.T) {
 	}
 }
 
+// TestProfileIgnoresPropertiesKeptApart joins two classes although two properties of the same names are kept apart.
+func TestProfileIgnoresPropertiesKeptApart(t *testing.T) {
+	rv := knowledge.NewMemReview()
+	if _, err := rv.AddRule(context.Background(), "cannot_merge", map[string]any{"kind": "property", "a": "client",
+		"b": "customer"}, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	o, _ := profiled(t, openRegistry(t), rv, sales())
+	if a, b := classOf(o, "client"), classOf(o, "customer"); a == "" || a != b {
+		t.Fatalf("client is %q and customer %q", a, b)
+	}
+}
+
 // places are buildings and firms that are both located in a city.
 func places() []string {
 	var out []string
