@@ -77,6 +77,9 @@ const (
 	// AccessServiceRevokeTokenProcedure is the fully-qualified name of the AccessService's RevokeToken
 	// RPC.
 	AccessServiceRevokeTokenProcedure = "/argus.access.v1.AccessService/RevokeToken"
+	// AccessServiceSetPasswordProcedure is the fully-qualified name of the AccessService's SetPassword
+	// RPC.
+	AccessServiceSetPasswordProcedure = "/argus.access.v1.AccessService/SetPassword"
 	// AccessServiceListLoginsProcedure is the fully-qualified name of the AccessService's ListLogins
 	// RPC.
 	AccessServiceListLoginsProcedure = "/argus.access.v1.AccessService/ListLogins"
@@ -177,6 +180,9 @@ type AccessServiceClient interface {
 	CreateToken(context.Context, *connect.Request[v1.CreateTokenRequest]) (*connect.Response[v1.CreateTokenResponse], error)
 	// RevokeToken ends an access token at once.
 	RevokeToken(context.Context, *connect.Request[v1.RevokeTokenRequest]) (*connect.Response[v1.RevokeTokenResponse], error)
+	// SetPassword gives the caller, or a person they manage, a username and password to sign in with. Whoever changes their
+	// own says the one they have. Every other browser they are signed in with is signed out.
+	SetPassword(context.Context, *connect.Request[v1.SetPasswordRequest]) (*connect.Response[v1.SetPasswordResponse], error)
 	// ListLogins lists the ways a member signs in with an identity provider.
 	ListLogins(context.Context, *connect.Request[v1.ListLoginsRequest]) (*connect.Response[v1.ListLoginsResponse], error)
 	// LinkLogin joins the caller's sign-in to the person whose access token it is given.
@@ -323,6 +329,12 @@ func NewAccessServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+AccessServiceRevokeTokenProcedure,
 			connect.WithSchema(accessServiceMethods.ByName("RevokeToken")),
+			connect.WithClientOptions(opts...),
+		),
+		setPassword: connect.NewClient[v1.SetPasswordRequest, v1.SetPasswordResponse](
+			httpClient,
+			baseURL+AccessServiceSetPasswordProcedure,
+			connect.WithSchema(accessServiceMethods.ByName("SetPassword")),
 			connect.WithClientOptions(opts...),
 		),
 		listLogins: connect.NewClient[v1.ListLoginsRequest, v1.ListLoginsResponse](
@@ -494,6 +506,7 @@ type accessServiceClient struct {
 	listTokens      *connect.Client[v1.ListTokensRequest, v1.ListTokensResponse]
 	createToken     *connect.Client[v1.CreateTokenRequest, v1.CreateTokenResponse]
 	revokeToken     *connect.Client[v1.RevokeTokenRequest, v1.RevokeTokenResponse]
+	setPassword     *connect.Client[v1.SetPasswordRequest, v1.SetPasswordResponse]
 	listLogins      *connect.Client[v1.ListLoginsRequest, v1.ListLoginsResponse]
 	linkLogin       *connect.Client[v1.LinkLoginRequest, v1.LinkLoginResponse]
 	listTeams       *connect.Client[v1.ListTeamsRequest, v1.ListTeamsResponse]
@@ -589,6 +602,11 @@ func (c *accessServiceClient) CreateToken(ctx context.Context, req *connect.Requ
 // RevokeToken calls argus.access.v1.AccessService.RevokeToken.
 func (c *accessServiceClient) RevokeToken(ctx context.Context, req *connect.Request[v1.RevokeTokenRequest]) (*connect.Response[v1.RevokeTokenResponse], error) {
 	return c.revokeToken.CallUnary(ctx, req)
+}
+
+// SetPassword calls argus.access.v1.AccessService.SetPassword.
+func (c *accessServiceClient) SetPassword(ctx context.Context, req *connect.Request[v1.SetPasswordRequest]) (*connect.Response[v1.SetPasswordResponse], error) {
+	return c.setPassword.CallUnary(ctx, req)
 }
 
 // ListLogins calls argus.access.v1.AccessService.ListLogins.
@@ -747,6 +765,9 @@ type AccessServiceHandler interface {
 	CreateToken(context.Context, *connect.Request[v1.CreateTokenRequest]) (*connect.Response[v1.CreateTokenResponse], error)
 	// RevokeToken ends an access token at once.
 	RevokeToken(context.Context, *connect.Request[v1.RevokeTokenRequest]) (*connect.Response[v1.RevokeTokenResponse], error)
+	// SetPassword gives the caller, or a person they manage, a username and password to sign in with. Whoever changes their
+	// own says the one they have. Every other browser they are signed in with is signed out.
+	SetPassword(context.Context, *connect.Request[v1.SetPasswordRequest]) (*connect.Response[v1.SetPasswordResponse], error)
 	// ListLogins lists the ways a member signs in with an identity provider.
 	ListLogins(context.Context, *connect.Request[v1.ListLoginsRequest]) (*connect.Response[v1.ListLoginsResponse], error)
 	// LinkLogin joins the caller's sign-in to the person whose access token it is given.
@@ -889,6 +910,12 @@ func NewAccessServiceHandler(svc AccessServiceHandler, opts ...connect.HandlerOp
 		AccessServiceRevokeTokenProcedure,
 		svc.RevokeToken,
 		connect.WithSchema(accessServiceMethods.ByName("RevokeToken")),
+		connect.WithHandlerOptions(opts...),
+	)
+	accessServiceSetPasswordHandler := connect.NewUnaryHandler(
+		AccessServiceSetPasswordProcedure,
+		svc.SetPassword,
+		connect.WithSchema(accessServiceMethods.ByName("SetPassword")),
 		connect.WithHandlerOptions(opts...),
 	)
 	accessServiceListLoginsHandler := connect.NewUnaryHandler(
@@ -1071,6 +1098,8 @@ func NewAccessServiceHandler(svc AccessServiceHandler, opts ...connect.HandlerOp
 			accessServiceCreateTokenHandler.ServeHTTP(w, r)
 		case AccessServiceRevokeTokenProcedure:
 			accessServiceRevokeTokenHandler.ServeHTTP(w, r)
+		case AccessServiceSetPasswordProcedure:
+			accessServiceSetPasswordHandler.ServeHTTP(w, r)
 		case AccessServiceListLoginsProcedure:
 			accessServiceListLoginsHandler.ServeHTTP(w, r)
 		case AccessServiceLinkLoginProcedure:
@@ -1184,6 +1213,10 @@ func (UnimplementedAccessServiceHandler) CreateToken(context.Context, *connect.R
 
 func (UnimplementedAccessServiceHandler) RevokeToken(context.Context, *connect.Request[v1.RevokeTokenRequest]) (*connect.Response[v1.RevokeTokenResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.access.v1.AccessService.RevokeToken is not implemented"))
+}
+
+func (UnimplementedAccessServiceHandler) SetPassword(context.Context, *connect.Request[v1.SetPasswordRequest]) (*connect.Response[v1.SetPasswordResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.access.v1.AccessService.SetPassword is not implemented"))
 }
 
 func (UnimplementedAccessServiceHandler) ListLogins(context.Context, *connect.Request[v1.ListLoginsRequest]) (*connect.Response[v1.ListLoginsResponse], error) {

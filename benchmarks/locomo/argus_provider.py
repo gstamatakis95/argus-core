@@ -4,9 +4,11 @@ It talks to a running `argus serve` over REST and needs only the standard librar
 of its own, each session becomes a transcript with its date, and a question gets the passages the search finds, in the
 order of time. No model is asked anything here.
 
-ARGUS_URL is where argus listens, ARGUS_PASSAGES how many passages a question gets (20).
+ARGUS_URL is where argus listens, with who signs in there (http://admin:admin@127.0.0.1:8080), and ARGUS_PASSAGES how
+many passages a question gets (20).
 """
 
+import base64
 import json
 import os
 import re
@@ -18,7 +20,9 @@ from datetime import datetime
 from memory_bench.memory.base import MemoryProvider
 from memory_bench.models import Document
 
-URL = os.environ.get("ARGUS_URL", "http://127.0.0.1:8080")
+AT = urllib.parse.urlsplit(os.environ.get("ARGUS_URL", "http://admin:admin@127.0.0.1:8080"))
+URL = f"{AT.scheme}://{AT.netloc.rpartition('@')[2]}{AT.path}"
+LOGIN = base64.b64encode(urllib.parse.unquote(AT.netloc.rpartition("@")[0]).encode()).decode()
 PASSAGES = int(os.environ.get("ARGUS_PASSAGES", "20"))
 
 
@@ -26,6 +30,8 @@ def call(method, path, namespace, body=None):
     """Sends one request to argus and returns its answer."""
     data = None if body is None else json.dumps(body).encode()
     headers = {"Content-Type": "application/json", "X-Argus-Namespace": namespace}
+    if LOGIN:
+        headers["Authorization"] = "Basic " + LOGIN
     req = urllib.request.Request(URL + path, data=data, method=method, headers=headers)
     with urllib.request.urlopen(req, timeout=120) as resp:
         return json.load(resp)

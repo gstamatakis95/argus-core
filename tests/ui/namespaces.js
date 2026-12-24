@@ -1,7 +1,7 @@
 // Browser test for cloning a namespace: the dialog under the namespace picker, one clone per moment, names that are
 // suggested and names that are refused, progress, opening a clone, and that a clone and its source change apart.
 //
-//   ARGUS_DATABASE_URL=postgres://localhost/spaces argus demo --addr 127.0.0.1:8767 &
+//   ARGUS_DATABASE_URL=postgres://localhost/spaces argus demo --set sign_in.open=true --addr 127.0.0.1:8767 &
 //   node tests/ui/namespaces.js http://127.0.0.1:8767 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright. The test changes data: run it against a fresh demo database.

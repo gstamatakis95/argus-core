@@ -121,6 +121,7 @@ func Workspace(t *testing.T, db store.Store, tenant string) {
 func run(t *testing.T, open func(t *testing.T) store.Store) {
 	for name, fn := range map[string]func(*testing.T, store.Store){"undo": undo, "rules": rules, "teams": teams,
 		"wall": wall, "grants": grants, "invites": invites, "audit": audit, "outbox": outbox, "logins": logins,
+		"passwords": passwords,
 		"tokens": tokens, "handles": handles, "end": end} {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
@@ -518,6 +519,36 @@ func logins(t *testing.T, db store.Store) {
 	})
 	fails(t, db, store.Bind{}, store.ErrNotAllowed, func(ctx context.Context, tx store.Tx) error {
 		return tx.PutLogin(ctx, store.Login{Provider: "corp", Subject: "8", User: "nobody"})
+	})
+}
+
+// passwords checks that a person has one username, and that nobody else can take it.
+func passwords(t *testing.T, db store.Store) {
+	Workspace(t, db, "acme")
+	In(t, db, store.Bind{}, func(ctx context.Context, tx store.Tx) error {
+		err := errors.Join(tx.UpsertUser(ctx, store.User{ID: "bob"}),
+			tx.PutPassword(ctx, store.Password{User: "ann", Username: "ann", Hash: "h1", Standard: true}),
+			tx.PutPassword(ctx, store.Password{User: "bob", Username: "bob", Hash: "h2"}),
+			tx.PutPassword(ctx, store.Password{User: "ann", Username: "anna", Hash: "h3"}))
+		if _, err := tx.PasswordOf(ctx, "ann"); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("the username she had: %v", err)
+		}
+		p, err2 := tx.PasswordOf(ctx, "anna")
+		if p.User != "ann" || p.Hash != "h3" || p.Standard || p.ChangedAt.IsZero() {
+			t.Errorf("password %v", p)
+		}
+		ps, err3 := tx.Passwords(ctx, []string{"bob", "ann", "nobody"})
+		if len(ps) != 2 || ps[0].Username != "anna" || ps[1].Username != "bob" {
+			t.Errorf("passwords %v", ps)
+		}
+		return errors.Join(err, err2, err3)
+	})
+	for want, p := range map[error]store.Password{store.ErrExists: {User: "bob", Username: "anna"},
+		store.ErrNotAllowed: {User: "nobody", Username: "carl"}} {
+		fails(t, db, store.Bind{}, want, func(ctx context.Context, tx store.Tx) error { return tx.PutPassword(ctx, p) })
+	}
+	fails(t, db, store.Bind{}, store.ErrNotAllowed, func(ctx context.Context, tx store.Tx) error {
+		return tx.PutPassword(ctx, store.Password{User: "ann", Username: "Ann"})
 	})
 }
 

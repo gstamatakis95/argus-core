@@ -1,7 +1,7 @@
 // Working as a team: who you are, who else is here, talk, assignment, ownership, saved views, exports.
 // Everything in this file is shared by the screens. The screens themselves are in their own files.
 import { html, useState, useEffect, useRef, useCallback, api, act, bus, reviewer, setReviewer, learnIdentity, useOutside, Menu, Modal, download, href, when, plural, toast, af } from "./ui.js"
-import { signOut } from "./signin.js"
+import { signOut, askPassword } from "./signin.js"
 
 // ---- one small store: me, and the marks (talk, assignee, owner) on every item ----------------------
 const store = { me: null, marks: {}, here: [], unread: 0 }
@@ -11,6 +11,7 @@ export function loadTeam() {
   loading = Promise.all([api("/ui/team/me"), api("/ui/team/marks")]).then(([me, marks]) => {
     store.me = me
     store.marks = marks
+    if (!store.account) loadAccount()
     bus.emit("team")
     if (learnIdentity(me)) bus.emit("changed")
   }, () => {})
@@ -23,6 +24,12 @@ bus.on("changed", () => {
   timer = setTimeout(loadTeam, 150)
 })
 bus.on("identity", loadTeam)
+// How the person signs in, asked once and again when they changed it.
+const loadAccount = () => api("/argus.access.v1.AccessService/Me", { method: "POST", body: {} }).then(me => {
+  store.account = me
+  bus.emit("team")
+}, () => {})
+bus.on("account", loadAccount)
 export function useTeam() {
   const [, tick] = useState(0)
   useEffect(() => bus.on("team", () => tick(n => n + 1)), [])
@@ -79,7 +86,8 @@ export function Identity() {
   const me = t.me
   if (!me) return null
   if (me.mode === "members") return html`<div class="ident"><${Avatar} name=${me.name} size=${26}/><div><b>${me.name}</b><small>${me.role}</small></div>
-    <button class="linkish" onClick=${signOut}>Sign out</button></div>`
+    <span class="ways">${t.account && t.account.username && html`<button class="linkish" onClick=${() => askPassword()}>Password</button>`}
+      <button class="linkish" onClick=${signOut}>Sign out</button></span></div>`
   if (!me.members.length) return html`<label>Reviewing as<input value=${who} aria-label="Your name, recorded with every change" onInput=${e => {
     setWho(e.target.value)
     setReviewer(e.target.value)

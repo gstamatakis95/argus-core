@@ -1,7 +1,7 @@
 // Browser test for Connect an agent: the choices, the lines to paste for each program, that an agent with such a line
 // gets in with the role it was given and no more, and that the screen sees it arrive.
 //
-//   ARGUS_DATABASE_URL=memory:// argus demo --addr 127.0.0.1:8766 &     (a throwaway database: this test edits it)
+//   ARGUS_DATABASE_URL=memory:// argus demo --set sign_in.open=true --addr 127.0.0.1:8766 &     (a throwaway database: this test edits it)
 //   node tests/ui/connect.js http://127.0.0.1:8766 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright.

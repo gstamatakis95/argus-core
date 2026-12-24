@@ -1,6 +1,6 @@
-// Who calls: the holder of an access token, somebody an identity provider knows, or whoever runs the program. A sign-in
-// is a login of a person. The first one makes the person, unless they are here already, and the provider's groups put
-// them in the teams that follow those.
+// Who calls: the holder of an access token, somebody with a password, somebody an identity provider knows, or whoever
+// runs the program. A sign-in with a provider is a login of a person. The first one makes the person, unless they are
+// here already, and the provider's groups put them in the teams that follow those.
 
 package service
 
@@ -71,6 +71,9 @@ func (s *Service) authenticate(ctx context.Context, h http.Header) (caller, erro
 	if tok := bearer(h); strings.HasPrefix(tok, tokenPrefix) {
 		c, err := s.byToken(ctx, tok)
 		return c, s.internal(err)
+	}
+	if name, password, ok := basic(h); ok && s.Passwords {
+		return s.byBasic(ctx, name, password)
 	}
 	if s.Operator != nil && s.Operator(h) {
 		return s.operatorFor(ctx, h)

@@ -84,8 +84,8 @@ Alerts are personal. Someone who signed in reads and changes only their own aler
 
 | How Argus runs | Whose alerts a caller reaches |
 | --- | --- |
-| On one machine, without tokens | Whoever the request names. Nobody signs in, so people choose who they are |
-| With a personal token | Their own |
+| As it comes, with a password or a personal token | Their own |
+| With `sign_in.open` | Whoever the request names. Nobody signs in, so people choose who they are |
 | With the `ARGUS_API_TOKEN` | Whoever the request names. The token is for programs you trust to act for the team |
 
 The panel of a watched item still shows who else watches it. An agent reaches alerts by the same rules, as a [member of the workspace](agents.md).

@@ -1,7 +1,7 @@
 // Browser test for the samples: the offer on an empty Overview, loading one into a namespace of its own, every stop of
 // the guided tour, the offer under the namespace picker, and deleting the sample again.
 //
-//   ARGUS_DATABASE_URL=postgres://localhost/samples argus demo --addr 127.0.0.1:8767 &
+//   ARGUS_DATABASE_URL=postgres://localhost/samples argus demo --set sign_in.open=true --addr 127.0.0.1:8767 &
 //   node tests/ui/samples.js http://127.0.0.1:8767 [screenshot-dir]
 //
 // Needs Node 18+ and Playwright. The test changes data: run it against a fresh demo database.
