@@ -6,6 +6,7 @@ package extraction
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -50,18 +51,56 @@ func SchemaViewOf(ctx context.Context, o *registry.Ontology, review knowledge.Re
 	if err != nil {
 		return nil, err
 	}
+	taughtBy(v, o, rs)
+	return v, nil
+}
+
+// taughtBy adds what reviewers taught to the view, in the words of the ontology. A correction about a class or property
+// that is gone teaches nothing any more, and a label that was rejected and is in use again is not forbidden.
+func taughtBy(v *SchemaView, o *registry.Ontology, rs []knowledge.Rule) {
 	var examples []map[string]any
 	for _, r := range rs {
+		label, _ := r.Payload["label"].(string)
 		switch r.Kind {
 		case "fact_example", "type_example":
-			examples = append(examples, r.Payload)
+			if e := inWords(o, r.Payload); e != nil {
+				examples = append(examples, e)
+			}
 		case "forbid_type", "forbid_term":
-			s, _ := r.Payload["label"].(string)
-			v.Forbidden = append(v.Forbidden, s)
+			if o.FindClass(label) == nil {
+				v.Forbidden = append(v.Forbidden, label)
+			}
+		case "forbid_property":
+			if o.FindProperty(label, "") == nil {
+				v.ForbiddenProperties = append(v.ForbiddenProperties, label)
+			}
 		}
 	}
 	v.Examples = pickExamples(examples, 12)
-	return v, nil
+}
+
+// inWords is a correction with labels in the place of ids, nil when its class or property is not in use. Corrections
+// kept before the entity was named hold its id as the object, which is left out.
+func inWords(o *registry.Ontology, payload map[string]any) map[string]any {
+	out := maps.Clone(payload)
+	for _, field := range []string{"property", "class"} {
+		id, ok := payload[field].(string)
+		if !ok {
+			continue
+		}
+		id = o.Resolve(id)
+		if p, ok := o.Properties[id]; ok && p.Status == "accepted" {
+			out[field] = p.Label
+		} else if c, ok := o.Classes[id]; ok && c.Status == "accepted" {
+			out[field] = c.Label
+		} else {
+			return nil
+		}
+	}
+	if s, ok := out["object"].(string); ok && (strings.HasPrefix(s, "ent_") || s == "<nil>") {
+		delete(out, "object")
+	}
+	return out
 }
 
 // pickExamples chooses which corrections go into the extraction prompt: round-robin over properties, the most

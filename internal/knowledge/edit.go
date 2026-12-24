@@ -6,7 +6,7 @@ package knowledge
 import (
 	"cmp"
 	"context"
-	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -105,7 +105,7 @@ func (k *Knowledge) edit(ctx context.Context, a store.Row, p Property, e FactEdi
 	if err != nil {
 		return "", err
 	}
-	if err := k.copyEvidence(ctx, a, nf, p.ID, cmp.Or(e.ObjectID, fmt.Sprint(vnorm)), reviewer); err != nil {
+	if err := k.copyEvidence(ctx, a, nf, reviewer); err != nil {
 		return "", err
 	}
 	if err := k.review.SetTag(ctx, "fact", nf, "REVIEWED", reviewer); err != nil {
@@ -164,7 +164,16 @@ func (k *Knowledge) insertCorrection(ctx context.Context, a store.Row, p Propert
 }
 
 // copyEvidence gives the corrected fact the evidence of the wrong one, each quote kept as a corrected example.
-func (k *Knowledge) copyEvidence(ctx context.Context, a store.Row, nf, pid, object, reviewer string) error {
+func (k *Knowledge) copyEvidence(ctx context.Context, a store.Row, nf, reviewer string) error {
+	right, err := k.get(ctx, Assertions, nf)
+	if err != nil {
+		return err
+	}
+	said, err := k.exampleOf(ctx, right)
+	if err != nil {
+		return err
+	}
+	said["verdict"] = "corrected"
 	evs, err := k.EvidenceFor(ctx, store.Str(a, "id"))
 	if err != nil {
 		return err
@@ -173,12 +182,31 @@ func (k *Knowledge) copyEvidence(ctx context.Context, a store.Row, nf, pid, obje
 		if _, err := k.AddEvidence(ctx, "assertion", nf, spanOf(ev)); err != nil {
 			return err
 		}
-		if _, err := k.review.AddRule(ctx, "fact_example", map[string]any{"quote": ev["quote"],
-			"verdict": "corrected", "property": pid, "object": object}, reviewer, "review"); err != nil {
+		example := maps.Clone(said)
+		example["quote"] = ev["quote"]
+		if _, err := k.review.AddRule(ctx, "fact_example", example, reviewer, "review"); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// exampleOf is what a fact says, as an example for later extractions: the entities by name, a value as it was read, and
+// the property by its id, whose label may still change.
+func (k *Knowledge) exampleOf(ctx context.Context, a store.Row) (map[string]any, error) {
+	out := map[string]any{"property": a["property_id"], "status": a["assertion_status"], "object": a["value"]}
+	for field, col := range map[string]string{"subject": "subject_id", "object": "object_id"} {
+		id := store.Str(a, col)
+		if id == "" {
+			continue
+		}
+		e, err := k.Entity(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		out[field] = e["name"]
+	}
+	return out, nil
 }
 
 // spanOf reads an evidence row back as a span.
@@ -215,8 +243,12 @@ func (k *Knowledge) reject(ctx context.Context, a store.Row, reviewer, reason st
 	if err != nil || len(evs) == 0 {
 		return err
 	}
-	_, err = k.review.AddRule(ctx, "fact_example", map[string]any{"quote": evs[0]["quote"], "verdict": "reject",
-		"reason": reason, "property": a["property_id"]}, reviewer, "review")
+	example, err := k.exampleOf(ctx, a)
+	if err != nil {
+		return err
+	}
+	example["quote"], example["verdict"], example["reason"] = evs[0]["quote"], "reject", reason
+	_, err = k.review.AddRule(ctx, "fact_example", example, reviewer, "review")
 	return err
 }
 

@@ -95,12 +95,13 @@ type SchemaProperty struct {
 
 // SchemaView is the slice of the ontology shown to the extractor.
 type SchemaView struct {
-	Classes     []SchemaClass
-	Properties  []SchemaProperty
-	Examples    []map[string]any
-	Forbidden   []string
-	Closed      bool
-	TypeLexicon []string
+	Classes             []SchemaClass
+	Properties          []SchemaProperty
+	Examples            []map[string]any
+	Forbidden           []string // classes that people rejected
+	ForbiddenProperties []string
+	Closed              bool
+	TypeLexicon         []string
 }
 
 // ConceptCard describes a candidate class or property to a judgement step.

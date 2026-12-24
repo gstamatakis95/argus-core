@@ -15,7 +15,7 @@ What the data itself looks like, such as one line per fact, is made in the code.
 | [extract](extraction/extract.txt), [message](extraction/extract_message.txt) | Reads a part of a document and lists its facts. The parts below go into it |
 | [time](extraction/time.txt) | Part: read when a fact was true. Only with `read_valid_time` |
 | [open](extraction/open.txt), [closed](extraction/closed.txt) | Part: may it name new classes, or only use those there are |
-| [rejected](extraction/rejected.txt), [corrections](extraction/corrections.txt) | Part: what people rejected and corrected before |
+| [rejected_types](extraction/rejected_types.txt), [rejected_predicates](extraction/rejected_predicates.txt), [corrections](extraction/corrections.txt) | Part: what people rejected and corrected before |
 | [pairs](extraction/pairs.txt), [entities](extraction/entities.txt) | Part: look only at these names |
 | [again](extraction/again.txt) | Reads the same text once more, for what it missed |
 | [verify](extraction/verify.txt), [message](extraction/verify_message.txt), [context](extraction/verify_context.txt) | Checks a fact against the words it came from |
