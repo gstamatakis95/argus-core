@@ -24,7 +24,6 @@ The variables on this page are the layer called deployment. [Settings](architect
 | `ARGUS_LLM_ROUTES` | empty | Which providers serve each capability or step, first choice first: `generate=anthropic,bedrock embed=bedrock judge=anthropic`, with a space between entries. A step overrides its capability. |
 | `ARGUS_MODEL_<STEP>` | per step ([choosing a model](llm-gateway.md#choosing-a-model)) | The default model for one step (extract, verify, judge, answer, rerank ...), over the built-in default. A request's own model overrides it. |
 | `ARGUS_EFFORT_<STEP>` | per step | The default effort for one step: `low`, `medium`, `high` or `max`. |
-| `ARGUS_MAX_TOKENS_<STEP>` | per step | The longest answer of one step in tokens, thinking included. Raise it when a model's answers are cut off. |
 | `ARGUS_PROVIDER_<STEP>` | empty | Pin one step to a provider. |
 | `ARGUS_LLM_PLUGINS` | empty | Out-of-process providers: plug-in URLs separated by commas. Each serves `argus.llmgateway.v1.ProviderService` and is registered under the name it gives ([example](../examples/llm-plugin/README.md)). |
 | `ARGUS_LLM_RETRIES` | `4` | Tries per provider for a transient error (429, 5xx, overload) before the route falls back to its next provider. At most 4. |

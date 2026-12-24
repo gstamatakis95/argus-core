@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
@@ -281,7 +282,11 @@ func (b *Model) hit(step string) {
 	telemetry.Count("argus.llm.cache_hits", 1, map[string]string{"step": step})
 }
 
-// request sends one structured request to the LLM port.
+// mostTokens is the longest answer asked for after a shorter one was cut off.
+const mostTokens = 64000
+
+// request sends one structured request to the LLM port. An answer that was cut off is asked for once more with four
+// times the room: how much a model thinks before it answers differs widely between models.
 func (b *Model) request(ctx context.Context, step string, spec *commonv1.ModelSpec, system, user string,
 	schema map[string]any) (map[string]any, error) {
 	st, err := structpb.NewStruct(schema)
@@ -292,9 +297,26 @@ func (b *Model) request(ctx context.Context, step string, spec *commonv1.ModelSp
 	if s, ok := scope.From(ctx); ok {
 		cc.Scope = &commonv1.Scope{Tenant: s.Tenant, Namespace: s.Namespace}
 	}
-	resp, err := b.gen.Generate(ctx, &gatewayv1.GenerateRequest{Context: cc, Model: spec, System: system,
-		MaxTokens: spec.GetMaxTokens(), OutputSchema: st, Messages: []*gatewayv1.Message{{Role: "user",
-			Content: []*gatewayv1.ContentPart{{Part: &gatewayv1.ContentPart_Text{Text: user}}}}}})
+	req := &gatewayv1.GenerateRequest{Context: cc, Model: spec, System: system, MaxTokens: spec.GetMaxTokens(),
+		OutputSchema: st, Messages: []*gatewayv1.Message{{Role: "user",
+			Content: []*gatewayv1.ContentPart{{Part: &gatewayv1.ContentPart_Text{Text: user}}}}}}
+	resp, err := b.send(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	if n := req.GetMaxTokens(); resp.GetStopReason() == "max_tokens" && n > 0 && n < mostTokens {
+		more := proto.CloneOf(req)
+		more.MaxTokens = min(4*n, mostTokens)
+		if resp, err = b.send(ctx, more); err != nil {
+			return nil, err
+		}
+	}
+	return b.structured(step, resp), nil
+}
+
+// send asks the model once and counts what it used.
+func (b *Model) send(ctx context.Context, req *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+	resp, err := b.gen.Generate(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -305,25 +327,32 @@ func (b *Model) request(ctx context.Context, step string, spec *commonv1.ModelSp
 	b.st.usage.InputTokens += int(u.GetInputTokens() + u.GetCacheReadTokens() + u.GetCacheWriteTokens())
 	b.st.usage.OutputTokens += int(u.GetOutputTokens())
 	b.st.usage.CostUSD = basic.Round(b.st.usage.CostUSD+u.GetCostUsd(), 6)
+	return resp, nil
+}
+
+// structured is the JSON of an answer, nil when it cannot be used, which is noted.
+func (b *Model) structured(step string, resp *gatewayv1.GenerateResponse) map[string]any {
+	b.st.mu.Lock()
+	defer b.st.mu.Unlock()
 	if r := resp.GetStopReason(); r == "refusal" || r == "max_tokens" {
 		b.st.failures = append(b.st.failures, map[string]any{"step": step, "stop_reason": r})
-		return nil, nil
+		return nil
 	}
 	if resp.GetStructured() != nil {
-		return resp.GetStructured().AsMap(), nil
+		return resp.GetStructured().AsMap()
 	}
 	for _, p := range resp.GetContent() {
 		if t := p.GetText(); t != "" {
 			var out map[string]any
 			if json.Unmarshal([]byte(t), &out) != nil {
 				b.st.failures = append(b.st.failures, map[string]any{"step": step, "stop_reason": "invalid_json"})
-				return nil, nil
+				return nil
 			}
-			return out, nil
+			return out
 		}
 	}
 	b.st.failures = append(b.st.failures, map[string]any{"step": step, "stop_reason": "no_text"})
-	return nil, nil
+	return nil
 }
 
 // promptJSON writes a value as JSON for a prompt, with a space after each colon and comma. Kept answers of a model are

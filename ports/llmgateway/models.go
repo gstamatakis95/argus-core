@@ -7,7 +7,6 @@ package llmgateway
 import (
 	"context"
 	"maps"
-	"math"
 	"strings"
 	"sync"
 
@@ -66,10 +65,9 @@ func SetScopeModels(fn ScopeModels) {
 	scopeFn = fn
 }
 
-// Resolve gives the settings for one step: built-in defaults, then ARGUS_MODEL_<STEP>, ARGUS_EFFORT_<STEP>,
-// ARGUS_PROVIDER_<STEP> and ARGUS_MAX_TOKENS_<STEP>, then the scope's settings (tenant, namespace, request
-// overrides), then the request's settings for every step, then the request's settings for this step. Later layers win
-// field by field.
+// Resolve gives the settings for one step: built-in defaults, then ARGUS_MODEL_<STEP>, ARGUS_EFFORT_<STEP> and
+// ARGUS_PROVIDER_<STEP>, then the scope's settings (tenant, namespace, request overrides), then the request's
+// settings for every step, then the request's settings for this step. Later layers win field by field.
 func Resolve(ctx context.Context, step string, req *commonv1.Models) *commonv1.ModelSpec {
 	out := &commonv1.ModelSpec{}
 	merge(out, Defaults["default"])
@@ -99,10 +97,9 @@ func ResolveSpec(ctx context.Context, step string, req *commonv1.ModelSpec) *com
 func fromEnv(step string) *commonv1.ModelSpec {
 	name := strings.ToUpper(step)
 	return &commonv1.ModelSpec{
-		Model:     config.Get("MODEL_"+name, ""),
-		Effort:    config.Get("EFFORT_"+name, ""),
-		Provider:  config.Get("PROVIDER_"+name, ""),
-		MaxTokens: int32(min(max(config.Int("MAX_TOKENS_"+name, 0), 0), math.MaxInt32)),
+		Model:    config.Get("MODEL_"+name, ""),
+		Effort:   config.Get("EFFORT_"+name, ""),
+		Provider: config.Get("PROVIDER_"+name, ""),
 	}
 }
 
