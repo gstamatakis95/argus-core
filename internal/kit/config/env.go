@@ -28,13 +28,17 @@ type Secrets struct {
 	APIToken    string
 }
 
-// Load reads the file and the environment. Without a name it reads File when there is one.
+// Load reads the file and the environment. Without a name it reads File when there is one. Search is in OpenSearch on
+// this machine unless the file says otherwise, or the database is in memory and search with it.
 func Load(name string, set []string) (Config, Secrets, error) {
 	var c Config
 	if err := Decode(name, set, &c); err != nil {
 		return c, Secrets{}, err
 	}
 	s, err := c.Complete()
+	if c.SearchURL == "" && s.DatabaseURL != "" && !strings.HasPrefix(s.DatabaseURL, "memory:") {
+		c.SearchURL = LocalSearch
+	}
 	return c, s, err
 }
 

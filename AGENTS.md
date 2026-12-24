@@ -9,6 +9,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 | `cmd/argus/` | The binary: `serve`, `demo`, `load`, `mcp`, `access`, `migrate`, `reap` and `version` |
 | `server/` | Core as a library: every domain behind one `http.Handler`. argus-platform builds its binary from it |
 | `ports/` | The public seams a host plugs into: access, blob, documents, entries, identity, jobs, llmgateway, operations, rerank, scope, search, secrets, telemetry |
+| `ports/search/opensearch/` | The search index in OpenSearch, where `argus serve` searches. In memory (`internal/kit/index`) it is for `memory://`, the tests and the benchmarks |
 | `proto/`, `gen/` | One protobuf package per domain, `argus.<domain>.v1`, and the code generated from it (`buf generate`) |
 | `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, llmgateway, settings, namespaces, answertests, rules |
 | `internal/access/` | People, agents, teams, roles, tokens and tenants, and the one check of what somebody may do ([docs/people-and-access.md](docs/people-and-access.md)) |
@@ -67,4 +68,4 @@ GitHub Actions is for one short check per pull request. Everything heavy runs on
 - **Say in the pull request which command passed**, and on which commit of `main`.
 - **Nothing runs after a merge.** If `main` moved in a way that touches your change, merge it into your branch and run `make full` again.
 - **No new workflow, trigger or job that starts by itself.** Add the check to `make check` when it takes seconds, else to `make full`.
-- A person can start `full.yml` on GitHub (`gh workflow run full.yml --ref <branch>`) when no machine is at hand. `make db-stop` removes the scratch Postgres.
+- A person can start `full.yml` on GitHub (`gh workflow run full.yml --ref <branch>`) when no machine is at hand. `make db-stop` removes the scratch Postgres and OpenSearch.

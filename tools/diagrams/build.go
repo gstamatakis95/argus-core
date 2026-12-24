@@ -106,7 +106,7 @@ func jobs() *canvas {
 	return c
 }
 
-// seams lists the parts behind an interface: on the platform, on a laptop, and the interface.
+// seams lists the parts behind an interface: on the platform, without a server, and the interface.
 var seams = [][4]string{
 	{"Database", "Postgres", "in memory", "db.DB"},
 	{"Work queue", "Postgres", "in memory", "jobs.Store"},
@@ -123,7 +123,7 @@ var seams = [][4]string{
 func swapping() *canvas {
 	c := draw.New(960, 752, "Every part that touches the outside is behind an interface")
 	c.Text(196, 54, draw.Heading, "On argus-platform")
-	c.Text(446, 54, draw.Heading, "On your laptop")
+	c.Text(446, 54, draw.Heading, "Without a server")
 	c.Text(696, 54, draw.Heading, "Your own")
 	for i, r := range seams {
 		y := 76 + float64(i)*66
@@ -218,6 +218,32 @@ func embedding() *canvas {
 	return c
 }
 
+// oneMachine shows what docker compose starts, and what each part keeps.
+func oneMachine() *canvas {
+	c := draw.New(960, 330, "Argus on one machine")
+	you := c.Box(30, 134, 180, 76, draw.People, "You", "a browser, or an agent")
+	c.Area(270, 30, 660, 270, "Docker on your machine")
+	argus := c.Box(294, 134, 200, 76, draw.Agent, "Argus", "one program, port 8080")
+	pg := c.Box(630, 76, 276, 86, draw.Store, "Postgres", "keeps everything, and every earlier version of it")
+	ix := c.Box(630, 190, 276, 86, draw.Store, "OpenSearch", "a copy of what is searched, built again when it is gone")
+	c.Across("", you.Right(0), argus.X)
+	c.Arrow("", argus.Right(-15), pt{X: 562, Y: 157}, pt{X: 562, Y: 119}, pt{X: pg.X, Y: 119})
+	c.Arrow("", argus.Right(15), pt{X: 562, Y: 187}, pt{X: 562, Y: 233}, pt{X: ix.X, Y: 233})
+	return c
+}
+
+// oneMachinePhone is oneMachine for a phone.
+func oneMachinePhone(p *phone) {
+	p.Box(draw.People, "You", "a browser, or an agent")
+	p.Down("")
+	p.Area("Docker on your machine", func() {
+		p.Box(draw.Agent, "Argus", "one program, port 8080")
+		p.Down("")
+		p.Box(draw.Store, "Postgres", "keeps everything, and every earlier version of it")
+		p.Box(draw.Store, "OpenSearch", "a copy of what is searched, built again when it is gone")
+	})
+}
+
 // domainsPhone is domains for a phone.
 func domainsPhone(p *phone) {
 	p.Card(draw.Plain, "", [2]string{"Workbench", "the web UI"}, [2]string{"REST and gRPC", "for programs"},
@@ -281,7 +307,7 @@ func jobsPhone(p *phone) {
 // swappingPhone is swapping for a phone.
 func swappingPhone(p *phone) {
 	for _, r := range seams {
-		p.Card(draw.Plain, r[0], [2]string{"On the platform", r[1]}, [2]string{"On your laptop", r[2]},
+		p.Card(draw.Plain, r[0], [2]string{"On argus-platform", r[1]}, [2]string{"Without a server", r[2]},
 			[2]string{"Your own", r[3]})
 	}
 	p.Say(draw.Body, "Argus never knows which one it got. The database and the queue are chosen by one address:")

@@ -40,7 +40,7 @@ You need Docker. No API key is required: the demo reads its sample calls and pag
 
 ```bash
 git clone https://github.com/gstamatakis95/argus-core && cd argus-core
-docker compose up -d            # Postgres, then the sample data: http://localhost:8080 after half a minute
+docker compose up -d            # Postgres, OpenSearch, then the sample data: http://localhost:8080 after a minute
 ```
 
 Sign in as `admin` with the password `admin`. It is fine while only your machine can reach Argus. [Change it](docs/people-and-access.md#sign-in) before anybody else can.
@@ -51,7 +51,7 @@ With Go 1.26.12 or newer you need nothing else. This keeps everything in memory,
 ARGUS_DATABASE_URL=memory:// go run ./cmd/argus demo     # http://localhost:8080
 ```
 
-To keep what you do, use a Postgres address instead, as in [usage](docs/usage.md).
+To keep what you do, use Postgres and OpenSearch instead, as in [usage](docs/usage.md).
 
 The guides are in the program as well: open [http://localhost:8080/docs/](http://localhost:8080/docs/), or "Guides" in the menu of the workbench. It works offline. `make site site-serve` builds the public site, with a demo that runs in your browser.
 
@@ -77,7 +77,7 @@ srv, err := server.Open(ctx, server.Options{DatabaseURL: url})
 err = srv.Serve(ctx, ":8080")
 ```
 
-See [architecture](docs/architecture.md). The hosted service for many teams, with OpenSearch, Google sign-in, Cloudflare and AWS, is [argus-platform](https://github.com/gstamatakis95/argus-platform). It is built from this module.
+See [architecture](docs/architecture.md). The hosted service for many teams, with Google sign-in, Cloudflare and AWS, is [argus-platform](https://github.com/gstamatakis95/argus-platform). It is built from this module.
 
 ## Learn more
 

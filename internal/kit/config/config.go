@@ -30,6 +30,7 @@ const File = "argus.yaml"
 type Config struct {
 	Addr         string      `yaml:"addr"`
 	Telemetry    string      `yaml:"telemetry"`
+	SearchURL    string      `yaml:"search_url"`
 	Files        string      `yaml:"files"`
 	Vocabularies string      `yaml:"vocabularies"`
 	ReadMemoryMB int         `yaml:"read_memory_mb"`
@@ -42,6 +43,17 @@ type Config struct {
 
 	// SecretsKey seals the secrets of connections. It comes from the environment.
 	SecretsKey string `yaml:"-"`
+}
+
+// The search URLs that need no operator: OpenSearch as docker-compose.yml starts it, and the memory of the process.
+const (
+	LocalSearch  = "opensearch+http://localhost:9200"
+	MemorySearch = "memory://"
+)
+
+// SearchOutside tells whether search documents live outside of the process.
+func (c Config) SearchOutside() bool {
+	return c.SearchURL != "" && c.SearchURL != MemorySearch
 }
 
 // Settings are the defaults of every namespace. A tenant, a namespace and a request can override them.

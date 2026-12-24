@@ -1,6 +1,6 @@
 # Configuration
 
-Argus runs with one setting: the address of its database. Everything else has a default.
+Argus runs with one setting: the address of its database. Everything else has a default. It searches in OpenSearch on the same machine unless `search_url` says otherwise.
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/settings-phone.svg">
 <img src="diagrams/settings.svg" alt="Request, namespace, tenant, deployment, built in. The highest layer that sets a value wins."></picture>
@@ -38,6 +38,7 @@ addr: 127.0.0.1:8080        # where serve and demo listen, --addr wins
 files: /var/lib/argus/files # where dropped files wait until they are read (a folder under the temp dir)
 vocabularies: /etc/argus/vocab # a folder with more standard vocabularies, in the format of the shipped ones (none)
 read_memory_mb: 3000        # about how much memory reading one file may take, 64 to 3000
+search_url: opensearch+http://localhost:9200 # OpenSearch, or memory:// to search inside the process
 telemetry: none             # none, log, or a sink of the host such as datadog
 
 # What every namespace starts with. A tenant, a namespace and a request can override each value.
@@ -134,6 +135,14 @@ Every setting of a namespace can stand under `settings`, with the names of [prot
 
 A provider with a `url` gets the key that `key_env` names and no other. So the key of your Anthropic or OpenAI account never goes to another server by accident.
 
+### Where search lives
+
+`search_url` is `opensearch+http://host:9200` or `opensearch+https://user:password@host`. Without it Argus looks for OpenSearch on this machine, where `docker compose up -d opensearch` starts it. With `ARGUS_DATABASE_URL=memory://` search is in memory too.
+
+OpenSearch holds copies only. Postgres keeps everything, and Argus builds the copies again when they are gone. Each database has indexes of its own, so several can use one OpenSearch. `?prefix=` at the end of the address names them by hand. Do that when you copy a database and use both.
+
+`memory://` needs no OpenSearch, also beside Postgres. Then every start builds the search index again, and all of it has to fit in memory.
+
 ### One value for one run
 
 `--set path=value` puts one value on top of the file. The value can be a list or a map too:
@@ -161,4 +170,5 @@ When `argus serve` is told to stop, it takes no new requests and gives open ones
 | Variable | What it does |
 | --- | --- |
 | `ARGUS_TEST_DATABASE_URL` | A Postgres server where each test makes and drops its own schema. Without it the tests run in memory, and the few that check Postgres itself are skipped. |
+| `ARGUS_TEST_OS_URL` | An OpenSearch for the tests of search, such as `opensearch+http://localhost:59201` (`make search`). Without it they are skipped. |
 | `ARGUS_UPDATE_CONTRACTS` | `1` records the golden HTTP cases of `contracts/conformance` again after an intended change. |

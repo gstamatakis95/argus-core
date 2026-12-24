@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -153,6 +154,47 @@ func TestTenantsStayApart(t *testing.T) {
 	}
 	if code, _, _ := get(t, url, "/search?q=x", "Not A Tenant"); code != http.StatusBadRequest {
 		t.Errorf("a bad tenant name gave %d", code)
+	}
+}
+
+// TestDatabasesShareOneOpenSearch opens two databases on one OpenSearch. Each finds what it holds and nothing of the
+// other, and a new process on the same database goes on with the same documents.
+func TestDatabasesShareOneOpenSearch(t *testing.T) {
+	engine := os.Getenv("ARGUS_TEST_OS_URL")
+	if engine == "" {
+		t.Skip("ARGUS_TEST_OS_URL is not set")
+	}
+	o := server.Options{Config: server.Config{SearchURL: engine}}
+	first := dbtest.Database(t)
+	finds := func(url string) int {
+		t.Helper()
+		ts := httptest.NewServer(open(t, url, o).Handler())
+		defer ts.Close()
+		_, ready, _ := get(t, ts.URL, "/readyz", "")
+		code, found, _ := get(t, ts.URL, "/search?q=globex", "")
+		if code != http.StatusOK || ready["search"] != "opensearch" {
+			t.Fatalf("search gave %d %v, ready %v", code, found, ready)
+		}
+		return results(found)
+	}
+	v, err := open(t, first, o).ReadFile(t.Context(), scope.Default, server.File{Name: "plans.md", Data: []byte(page)})
+	if err != nil || v["status"] != "done" {
+		t.Fatalf("upload %v %v", v, err)
+	}
+	if finds(first) == 0 {
+		t.Error("a second process on the database finds nothing")
+	}
+	if n := finds(dbtest.Database(t)); n != 0 {
+		t.Errorf("another database finds %d documents that are not its own", n)
+	}
+}
+
+// TestSearchThatDoesNotAnswer names what is missing at the start.
+func TestSearchThatDoesNotAnswer(t *testing.T) {
+	_, err := server.Open(t.Context(), server.Options{DatabaseURL: dbtest.Database(t),
+		Config: server.Config{SearchURL: "opensearch+http://127.0.0.1:1"}})
+	if err == nil || !strings.Contains(err.Error(), "search_url") {
+		t.Fatalf("got %v", err)
 	}
 }
 
