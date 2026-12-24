@@ -40,7 +40,7 @@ The **Learning** screen shows how often the service saw a verdict coming, and ho
 
 ## Facts your agents suggest
 
-An agent that uses Argus over MCP or the API can find a gap or a mistake. It can say so, but it cannot change the graph. You choose whether to accept it.
+An agent that uses Argus over MCP or the API can find a gap or a mistake. It can say so without changing the graph, and you choose whether to accept it. An agent whose role lets it edit can also [make the change itself](agents.md).
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/suggestions-phone.svg">
 <img src="diagrams/suggestions.svg" alt="An agent suggests a fact. It waits apart from the graph. You accept it and it goes in, or reject it and nothing changes."></picture>
@@ -89,7 +89,7 @@ Alerts are personal. Someone who signed in reads and changes only their own aler
 | With the `ARGUS_API_TOKEN` | Whoever the request names. The token is for programs you trust to act for the team |
 | Inside a host with an `access.Authenticator` | A person: the member whose name is their `Subject`. A caller of the kind `access.Service`: whoever the request names |
 
-The panel of a watched item still shows who else watches it. The agent tools do not reach alerts.
+The panel of a watched item still shows who else watches it. An agent reaches alerts by the same rules, as a [member of the team](agents.md).
 
 ## Working as a team
 

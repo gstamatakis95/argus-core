@@ -25,6 +25,8 @@ var book = draw.Book{
 	"change-correction":  {Wide: changeOrCorrection, Phone: changeOrCorrectionPhone},
 	"review":             {Wide: review, Phone: reviewPhone},
 	"learning":           {Wide: learning, Phone: learningPhone},
+	"agent-checks":       {Wide: agentChecks, Phone: agentChecksPhone},
+	"agent-ways":         {Wide: agentWaysWide, Phone: agentWaysPhone},
 	"suggestions":        {Wide: suggestions, Phone: suggestionsPhone},
 	"alerts":             {Wide: alerts, Phone: alertsPhone},
 	"ask":                {Wide: ask, Phone: askPhone},

@@ -34,7 +34,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="strong" x="334" y="128">MCP</text>
 <path class="flow" d="M250 123L313 123"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(320 123) rotate(0)"/>
-<text class="body" x="566" y="128">ask, and suggest facts</text>
+<text class="body" x="566" y="128">ask, suggest, change what its role allows</text>
 <rect class="box plain" x="30" y="162" width="220" height="54" rx="8"/>
 <text class="strong" x="44" y="194">Your program</text>
 <rect class="box plain" x="320" y="162" width="220" height="54" rx="8"/>

@@ -8,11 +8,12 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 | --- | --- |
 | `cmd/argus/` | The binary: `serve`, `demo`, `mcp`, `migrate`, `reap` and `version` |
 | `server/` | Core as a library: every domain behind one `http.Handler`. argus-platform builds its binary from it |
-| `ports/` | The public seams a host plugs into: access, blob, documents, jobs, llmgateway, rerank, scope, search, secrets, telemetry |
+| `ports/` | The public seams a host plugs into: access, blob, documents, jobs, llmgateway, operations, rerank, scope, search, secrets, telemetry |
 | `proto/`, `gen/` | One protobuf package per domain, `argus.<domain>.v1`, and the code generated from it (`buf generate`) |
 | `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, llmgateway, settings, namespaces, answertests, rules |
 | `internal/core/` | Every domain in one process: opens them over one database, wires their ports, and holds what needs several of them (jobs, agent tools, the graph as RDF, clones) |
 | `internal/rest/` | The REST routes the workbench uses, over `internal/core` |
+| `internal/operations/` | What agents can do over MCP besides the agent tools: `catalogue.json` names every route and call |
 | `internal/samples/` | The samples a person can load in the workbench, one file each, and what loads them |
 | `internal/demo/` | The sample data of `argus demo` |
 | `internal/algo/` | The registry of swappable algorithms and their parameters |
@@ -39,6 +40,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 - **No LISTEN/NOTIFY and no Postgres triggers**, ever (`tools/gostyle` refuses both). Code that must react to a write is called by the code that writes. Another process finds the work with a cheap indexed read, as `jobs.Store.Due` does.
 - **Go style** (`tools/gostyle` and golangci-lint check it): cyclomatic complexity of 15 at most, a comment at the top of every file and on every function, no comments inside function bodies, lines of 120 characters at most.
 - **Every setting is documented.** A new `ARGUS_*` variable goes in [docs/configuration.md](docs/configuration.md) in the same change, or a test in `internal/kit/config` fails.
+- **Agents reach everything.** A new route or call gets its entry in `internal/operations/catalogue.json`, else a test in `internal/rest` fails. The entry is an operation with a name and a sentence, the operation that does the `same`, or the reason why it is `left_out`. An operation runs as a normal request with the caller's own credentials, so it needs no check of its own. A host adds its own with `server.Options.Operations`.
 - **Contracts change on purpose.** Tests in `internal/rest` hold the service to `contracts/`. `ARGUS_UPDATE_CONTRACTS=1 go test ./internal/rest -run TestConformance` records the golden cases again, and the diff is the review.
 - **Tests never call a model.** Every request that uses one takes a model and its parameters, and a namespace with models off must keep working.
 - **Diagrams are Go functions** in `tools/diagrams`. Each is drawn twice, wide and for a phone, and a page shows both with a `<picture>`. `make diagrams` draws them, and refuses overlapping or overflowing text and a phone version that says less. Colour has a meaning, see [docs/README.md](docs/README.md#how-to-read-the-diagrams).
