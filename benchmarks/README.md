@@ -123,7 +123,7 @@ It always runs in memory, also with `PG=1`.
 <picture><source media="(max-width: 1199px)" srcset="../docs/diagrams/bench-side-by-side-phone.svg">
 <img src="../docs/diagrams/bench-side-by-side.svg" alt="Three agents each try an idea in a checkout of their own, and you keep the best one"></picture>
 
-Runs share nothing but files under `runs/` and `.argus/`, so give each agent its own checkout (`git worktree add ../argus-a`) and let them run side by side. To check a change on a real Postgres, add `PG=1` to any target. Docker starts a scratch server on its own port, and `make db-stop` removes it.
+Runs share nothing but files under `runs/` and `.argus/`, so give each agent its own checkout (`git worktree add ../argus-a`) and let them run side by side. To check a change on a real Postgres, add `PG=1` to any target. Docker starts a scratch server on its own port, and `make db-stop` removes it. The benchmarks search in memory either way.
 
 ## What is where
 

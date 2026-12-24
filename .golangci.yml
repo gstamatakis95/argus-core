@@ -171,6 +171,10 @@ linters:
       - path: (ports/blob/file\.go|internal/kit/config/config\.go|tools/|benchmarks/[a-z]+\.go|benchmarks/entries/main\.go|cmd/argus/load\.go)
         text: "G304|G703"
         linters: [gosec]
+      # the operator names the address of the search engine
+      - path: ports/search/opensearch/client\.go
+        text: "G704"
+        linters: [gosec]
       # the names of variables, not what they hold
       - path: internal/kit/config/env\.go
         text: "G101"

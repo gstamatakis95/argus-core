@@ -43,7 +43,7 @@ srv, err := server.Open(ctx, server.Options{
 err = srv.Serve(ctx, ":8000")
 ```
 
-Leave an option out and core uses its own default, which needs nothing but a database. [Swapping a part](swapping-parts.md) lists what can be replaced and how to test a replacement. The hosted service, [argus-platform](https://github.com/gstamatakis95/argus-platform), is built this way.
+Leave an option out and core uses its own default, which needs nothing but a database. To search in OpenSearch without an adapter of your own, set `Config.SearchURL`. [Swapping a part](swapping-parts.md) lists what can be replaced and how to test a replacement. The hosted service, [argus-platform](https://github.com/gstamatakis95/argus-platform), is built this way.
 
 ## Settings
 
