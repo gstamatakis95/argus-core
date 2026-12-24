@@ -24,6 +24,7 @@ import (
 type Handler struct {
 	Gateway *port.Gateway
 	Ledger  Ledger
+	Limiter *Limiter
 	Cap     float64
 }
 
@@ -108,8 +109,8 @@ func withScope(ctx context.Context, cc *gatewayv1.CallContext) (context.Context,
 	return scope.With(ctx, s), cc
 }
 
-// codeOf gives an error its Connect code: no provider is unavailable, a budget cap is resource exhausted and a
-// transient upstream error is unavailable.
+// codeOf gives an error its Connect code: no provider is unavailable, a budget cap and a rate limit are
+// resource exhausted, and a transient upstream error is unavailable.
 func codeOf(err error) error {
 	var ce *connect.Error
 	var tr *port.Transient
@@ -120,7 +121,7 @@ func codeOf(err error) error {
 		return err
 	case errors.Is(err, port.ErrNoProvider):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
-	case errors.Is(err, port.ErrBudget):
+	case errors.Is(err, port.ErrBudget), errors.Is(err, port.ErrLimited):
 		return connect.NewError(connect.CodeResourceExhausted, err)
 	case errors.As(err, &tr):
 		return connect.NewError(connect.CodeUnavailable, err)

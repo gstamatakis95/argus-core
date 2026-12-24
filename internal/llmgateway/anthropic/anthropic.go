@@ -76,8 +76,13 @@ func (p *Provider) Info() *gatewayv1.ProviderInfo {
 }
 
 // Price fills in the cost of a usage at the price of the model a request names.
-func (p *Provider) Price(_ gatewayv1.Capability, model string, u *gatewayv1.Usage) {
-	p.cfg.Prices.Cost(p.cfg.Models.Lookup(model), u, true)
+func (p *Provider) Price(c gatewayv1.Capability, model string, u *gatewayv1.Usage) {
+	p.cfg.Prices.Cost(p.ModelID(c, model), u, true)
+}
+
+// ModelID is the id the API knows the model of a request by.
+func (p *Provider) ModelID(_ gatewayv1.Capability, model string) string {
+	return p.cfg.Models.Lookup(model)
 }
 
 // headers are the auth and version headers of every request, betas travel in the request context.

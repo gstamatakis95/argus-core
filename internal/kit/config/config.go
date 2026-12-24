@@ -63,6 +63,17 @@ type Models struct {
 	Routes    map[string][]string   `yaml:"routes"`
 	Prices    map[string][2]float64 `yaml:"prices"`
 	Providers []Provider            `yaml:"providers"`
+	Limits    []Limit               `yaml:"limits"`
+}
+
+// Limit is how much may be asked of models in a minute, by everybody together or, with EachWorkspace, by each workspace
+// for itself. Without a provider or a model it counts the calls to all of them.
+type Limit struct {
+	Provider          string `yaml:"provider"`
+	Model             string `yaml:"model"`
+	RequestsPerMinute int32  `yaml:"requests_per_minute"`
+	TokensPerMinute   int32  `yaml:"tokens_per_minute"`
+	EachWorkspace     bool   `yaml:"each_workspace"`
 }
 
 // Provider is one place that serves model calls.
