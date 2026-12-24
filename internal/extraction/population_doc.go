@@ -84,6 +84,7 @@ func (pp *population) unmap(docID, kind, label, context string) {
 // document plans what one document's extraction adds to the knowledge base: it asks the backend what it has to and
 // lines up the writes, and writes nothing itself.
 func (pp *population) document(ctx context.Context, dx *DocExtraction) error {
+	tidyRefs([]*DocExtraction{dx}, func(word string) bool { return pp.mapClass(word) != "" })
 	s := &docState{pp: pp, types: map[string]map[string]int{}, surface: map[string]string{}}
 	pp.typesOf(dx, s)
 	plans, inferred := pp.plan(dx, s)
