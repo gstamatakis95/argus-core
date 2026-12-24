@@ -1,0 +1,3 @@
+- Type an entity by the most specific role the text gives it in this business ("pilot", "passenger", "airline"),
+  not by a generic category ("person", "organization"), whenever the text makes the role clear.
+- Name an entity by its name alone, without the type word or article around it: "Berlin", not "the Berlin office".

@@ -635,3 +635,14 @@ i.k.said { width: 2px; height: .75rem; background: var(--ink); } i.k.main.dot { 
 .methods label { display: grid; grid-template-columns: auto 1fr; gap: .625rem; align-items: start; cursor: pointer; }
 .methods input { margin: .25rem 0 0; accent-color: var(--blue); } .methods label .help { display: block; }
 .methods:disabled label { cursor: default; }
+
+/* Guidance: the parts of the work that people guide in their own words. */
+.guide { border-top: 1px solid var(--line-2) }
+.guide-lede { padding: .75rem 1.25rem }
+.guide .seg { justify-self: start; align-self: start }
+.guide-head { display: flex; gap: .75rem; align-items: center; width: 100%; padding: .625rem 1.25rem; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer }
+.guide-head:hover { background: var(--line-2) }
+.guide-head .dim { display: block }
+.guide-body { padding: .25rem 1.25rem 1.25rem }
+.guide-text p { white-space: pre-line; margin: .125rem 0 0; font-size: .875rem }
+.guide-text.out p { opacity: .5; text-decoration: line-through }

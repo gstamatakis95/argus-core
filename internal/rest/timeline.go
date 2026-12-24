@@ -10,6 +10,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 )
 
 // timelineRoute answers GET /temporal/timeline/{id}.
@@ -118,7 +119,7 @@ func (w *wb) lane(pid string, inverse bool) map[string]any {
 
 // bar is one fact version on a lane.
 func (w *wb) bar(v store.Row, d map[string]any, inverse bool) map[string]any {
-	value := firstOr(loose.OrNil(loose.String(d["value_norm"])), d["value"])
+	value := factview.Value(d)
 	if o := loose.String(d["object_id"]); o != "" {
 		value = w.label(o)
 	}

@@ -3,7 +3,6 @@
 // deleting it. Loading runs in the background on the service, so this only waits for it and opens the result.
 import { html, useState, useEffect, useRef, api, bus, go, plural, when, Modal } from "./ui.js"
 import { choose, currentNamespace } from "./namespace.js"
-import { addFiles } from "./uploads.js"
 
 if (!document.querySelector("link[data-samples]")) {
   // this feature's own stylesheet, so it stays out of app.css
@@ -111,10 +110,6 @@ function stored() {
 // What the button of a stop does, and what it says.
 function action(step) {
   if (step.ask) return ["Ask it", () => go("ask", null, { q: step.ask })]
-  if (step.file) return ["Add the call", () => {
-    go("sources")
-    addFiles([new File([step.file.text], step.file.name, { type: "text/plain" })])
-  }]
   if (step.open) return [`Open ${step.open.view.charAt(0).toUpperCase()}${step.open.view.slice(1)}`, () => go(step.open.view, null, step.open.query)]
   return null
 }
@@ -158,7 +153,7 @@ export function Tour() {
   const at = Math.min(p.at, cur.tour.length - 1)
   return html`<section class="tour" ref=${bar} data-testid="tour" aria-label="Sample and guided tour">
     <div class="tour-head">
-      <span class="tour-name">Sample</span><b>${cur.title}</b><span class="dim small tour-when">Invented data, loaded ${when(cur.loaded_at)}</span>
+      <span class="tour-name">Sample</span><b>${cur.title}</b><span class="dim small tour-when">Real documents, loaded ${when(cur.loaded_at)}</span>
       ${!p.hidden && html`<ol class="tour-stops" aria-label="Stops of the tour">${cur.tour.map((s, i) => html`<li key=${i}><button aria-label=${`Stop ${i + 1}: ${s.title}`} title=${s.title}
         aria-current=${i === at ? "step" : null} class=${p.done.includes(i) ? "done" : ""} onClick=${() => save({ at: i })}>${i + 1}</button></li>`)}</ol>`}
       <span class="grow"></span>

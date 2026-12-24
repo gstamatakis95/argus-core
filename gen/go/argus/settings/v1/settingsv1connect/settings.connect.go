@@ -49,6 +49,12 @@ const (
 	SettingsServiceEffectiveProcedure = "/argus.settings.v1.SettingsService/Effective"
 	// SettingsServiceHistoryProcedure is the fully-qualified name of the SettingsService's History RPC.
 	SettingsServiceHistoryProcedure = "/argus.settings.v1.SettingsService/History"
+	// SettingsServiceGetGuidanceProcedure is the fully-qualified name of the SettingsService's
+	// GetGuidance RPC.
+	SettingsServiceGetGuidanceProcedure = "/argus.settings.v1.SettingsService/GetGuidance"
+	// SettingsServiceSetGuidanceProcedure is the fully-qualified name of the SettingsService's
+	// SetGuidance RPC.
+	SettingsServiceSetGuidanceProcedure = "/argus.settings.v1.SettingsService/SetGuidance"
 )
 
 // SettingsServiceClient is a client for the argus.settings.v1.SettingsService service.
@@ -57,6 +63,8 @@ type SettingsServiceClient interface {
 	Put(context.Context, *connect.Request[v1.PutRequest]) (*connect.Response[v1.GetResponse], error)
 	Effective(context.Context, *connect.Request[v1.EffectiveRequest]) (*connect.Response[v1.EffectiveResponse], error)
 	History(context.Context, *connect.Request[v1.HistoryRequest]) (*connect.Response[v1.HistoryResponse], error)
+	GetGuidance(context.Context, *connect.Request[v1.GetGuidanceRequest]) (*connect.Response[v1.GetGuidanceResponse], error)
+	SetGuidance(context.Context, *connect.Request[v1.SetGuidanceRequest]) (*connect.Response[v1.GetGuidanceResponse], error)
 }
 
 // NewSettingsServiceClient constructs a client for the argus.settings.v1.SettingsService service.
@@ -94,15 +102,29 @@ func NewSettingsServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(settingsServiceMethods.ByName("History")),
 			connect.WithClientOptions(opts...),
 		),
+		getGuidance: connect.NewClient[v1.GetGuidanceRequest, v1.GetGuidanceResponse](
+			httpClient,
+			baseURL+SettingsServiceGetGuidanceProcedure,
+			connect.WithSchema(settingsServiceMethods.ByName("GetGuidance")),
+			connect.WithClientOptions(opts...),
+		),
+		setGuidance: connect.NewClient[v1.SetGuidanceRequest, v1.GetGuidanceResponse](
+			httpClient,
+			baseURL+SettingsServiceSetGuidanceProcedure,
+			connect.WithSchema(settingsServiceMethods.ByName("SetGuidance")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // settingsServiceClient implements SettingsServiceClient.
 type settingsServiceClient struct {
-	get       *connect.Client[v1.GetRequest, v1.GetResponse]
-	put       *connect.Client[v1.PutRequest, v1.GetResponse]
-	effective *connect.Client[v1.EffectiveRequest, v1.EffectiveResponse]
-	history   *connect.Client[v1.HistoryRequest, v1.HistoryResponse]
+	get         *connect.Client[v1.GetRequest, v1.GetResponse]
+	put         *connect.Client[v1.PutRequest, v1.GetResponse]
+	effective   *connect.Client[v1.EffectiveRequest, v1.EffectiveResponse]
+	history     *connect.Client[v1.HistoryRequest, v1.HistoryResponse]
+	getGuidance *connect.Client[v1.GetGuidanceRequest, v1.GetGuidanceResponse]
+	setGuidance *connect.Client[v1.SetGuidanceRequest, v1.GetGuidanceResponse]
 }
 
 // Get calls argus.settings.v1.SettingsService.Get.
@@ -125,12 +147,24 @@ func (c *settingsServiceClient) History(ctx context.Context, req *connect.Reques
 	return c.history.CallUnary(ctx, req)
 }
 
+// GetGuidance calls argus.settings.v1.SettingsService.GetGuidance.
+func (c *settingsServiceClient) GetGuidance(ctx context.Context, req *connect.Request[v1.GetGuidanceRequest]) (*connect.Response[v1.GetGuidanceResponse], error) {
+	return c.getGuidance.CallUnary(ctx, req)
+}
+
+// SetGuidance calls argus.settings.v1.SettingsService.SetGuidance.
+func (c *settingsServiceClient) SetGuidance(ctx context.Context, req *connect.Request[v1.SetGuidanceRequest]) (*connect.Response[v1.GetGuidanceResponse], error) {
+	return c.setGuidance.CallUnary(ctx, req)
+}
+
 // SettingsServiceHandler is an implementation of the argus.settings.v1.SettingsService service.
 type SettingsServiceHandler interface {
 	Get(context.Context, *connect.Request[v1.GetRequest]) (*connect.Response[v1.GetResponse], error)
 	Put(context.Context, *connect.Request[v1.PutRequest]) (*connect.Response[v1.GetResponse], error)
 	Effective(context.Context, *connect.Request[v1.EffectiveRequest]) (*connect.Response[v1.EffectiveResponse], error)
 	History(context.Context, *connect.Request[v1.HistoryRequest]) (*connect.Response[v1.HistoryResponse], error)
+	GetGuidance(context.Context, *connect.Request[v1.GetGuidanceRequest]) (*connect.Response[v1.GetGuidanceResponse], error)
+	SetGuidance(context.Context, *connect.Request[v1.SetGuidanceRequest]) (*connect.Response[v1.GetGuidanceResponse], error)
 }
 
 // NewSettingsServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -164,6 +198,18 @@ func NewSettingsServiceHandler(svc SettingsServiceHandler, opts ...connect.Handl
 		connect.WithSchema(settingsServiceMethods.ByName("History")),
 		connect.WithHandlerOptions(opts...),
 	)
+	settingsServiceGetGuidanceHandler := connect.NewUnaryHandler(
+		SettingsServiceGetGuidanceProcedure,
+		svc.GetGuidance,
+		connect.WithSchema(settingsServiceMethods.ByName("GetGuidance")),
+		connect.WithHandlerOptions(opts...),
+	)
+	settingsServiceSetGuidanceHandler := connect.NewUnaryHandler(
+		SettingsServiceSetGuidanceProcedure,
+		svc.SetGuidance,
+		connect.WithSchema(settingsServiceMethods.ByName("SetGuidance")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/argus.settings.v1.SettingsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SettingsServiceGetProcedure:
@@ -174,6 +220,10 @@ func NewSettingsServiceHandler(svc SettingsServiceHandler, opts ...connect.Handl
 			settingsServiceEffectiveHandler.ServeHTTP(w, r)
 		case SettingsServiceHistoryProcedure:
 			settingsServiceHistoryHandler.ServeHTTP(w, r)
+		case SettingsServiceGetGuidanceProcedure:
+			settingsServiceGetGuidanceHandler.ServeHTTP(w, r)
+		case SettingsServiceSetGuidanceProcedure:
+			settingsServiceSetGuidanceHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -197,4 +247,12 @@ func (UnimplementedSettingsServiceHandler) Effective(context.Context, *connect.R
 
 func (UnimplementedSettingsServiceHandler) History(context.Context, *connect.Request[v1.HistoryRequest]) (*connect.Response[v1.HistoryResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.settings.v1.SettingsService.History is not implemented"))
+}
+
+func (UnimplementedSettingsServiceHandler) GetGuidance(context.Context, *connect.Request[v1.GetGuidanceRequest]) (*connect.Response[v1.GetGuidanceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.settings.v1.SettingsService.GetGuidance is not implemented"))
+}
+
+func (UnimplementedSettingsServiceHandler) SetGuidance(context.Context, *connect.Request[v1.SetGuidanceRequest]) (*connect.Response[v1.GetGuidanceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.settings.v1.SettingsService.SetGuidance is not implemented"))
 }
