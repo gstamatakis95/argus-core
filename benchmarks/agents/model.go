@@ -15,6 +15,7 @@ import (
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/plugins"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
+	"github.com/gstamatakis95/argus-core/prompts"
 )
 
 const (
@@ -25,10 +26,6 @@ const (
 	// step names the calls to the LLM Gateway.
 	step = "agent_test"
 )
-
-// brief is what every model is told.
-const brief = "You work for a company that keeps its knowledge in Argus. Do the job you are given with the tools. " +
-	"Today is %s. Nobody can answer questions, so decide yourself. When you are done, call hand_in once.\n\n%s"
 
 // reportSchema is the input of hand_in.
 var reportSchema = M{"type": "object", "required": []any{"answer", "known", "sources"}, "properties": M{
@@ -50,8 +47,8 @@ func structOf(v any) (*structpb.Struct, error) {
 // offered are the tools of the place and hand_in.
 func offered(ts []*mcp.Tool) ([]*gatewayv1.Tool, error) {
 	var out []*gatewayv1.Tool
-	for _, t := range append(ts[:len(ts):len(ts)], &mcp.Tool{Name: handIn, Description: "Hand in the result.",
-		InputSchema: reportSchema}) {
+	for _, t := range append(ts[:len(ts):len(ts)], &mcp.Tool{Name: handIn,
+		Description: prompts.Text("benchmarks/hand_in_tool"), InputSchema: reportSchema}) {
 		s, err := structOf(t.InputSchema)
 		if err != nil {
 			return nil, fmt.Errorf("the schema of %s: %w", t.Name, err)
@@ -74,8 +71,9 @@ func model(gen llmgateway.Generator, budget float64, skill bool) worker {
 			help += "\n\n" + strings.TrimSpace(body)
 		}
 		req := &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Step: step, BudgetUsd: budget},
-			Model: llmgateway.Resolve(ctx, step, nil), Tools: tools,
-			System:   fmt.Sprintf(brief, time.Now().Format(time.DateOnly), help),
+			Model:    llmgateway.Resolve(ctx, step, nil),
+			System:   prompts.Fill("benchmarks/agent", "today", time.Now().Format(time.DateOnly), "help", help),
+			Tools:    tools,
 			Messages: []*gatewayv1.Message{textOf("user", j.ask)}, MaxTokens: 4000}
 		cost := 0.0
 		for range turns {
@@ -125,7 +123,7 @@ func (v *visit) answer(ctx context.Context, said []*gatewayv1.ContentPart) (*gat
 			ToolResult: &gatewayv1.ToolResult{ToolUseId: use.GetId(), Content: text, IsError: bad}}})
 	}
 	if len(next.Content) == 0 {
-		return textOf("user", "Call hand_in with the result."), nil
+		return textOf("user", prompts.Text("benchmarks/hand_in_now")), nil
 	}
 	return next, nil
 }

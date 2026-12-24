@@ -1,0 +1,2 @@
+Text before the span (use it only to resolve pronouns, speakers and table column headers):
+{text}

@@ -33,3 +33,24 @@ func TestCheck(t *testing.T) {
 		t.Errorf("clean file flagged: %v", p)
 	}
 }
+
+// TestPrompts finds a prompt in a package that calls models, and leaves other long texts and other packages alone.
+func TestPrompts(t *testing.T) {
+	ask := "\"You answer one question about a graph. \" +\n\t" +
+		"\"Use only the data that you are given, and say so when it is not enough.\""
+	note := "\"The model gave no usable answer for a part of this file. What it did answer is stored, for later.\""
+	gateway := "import _ \"github.com/gstamatakis95/argus-core/ports/llmgateway\"\n\n"
+	for _, c := range []struct {
+		imports, text string
+		found         bool
+	}{{gateway, ask, true}, {gateway, note, false}, {"", ask, false}} {
+		file := filepath.Join(t.TempDir(), "x.go")
+		src := "// Package x is fine.\npackage x\n\n" + c.imports + "const s = " + c.text + "\n"
+		if err := os.WriteFile(file, []byte(src), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(Check(file), "\n"); strings.Contains(got, "a prompt belongs") != c.found {
+			t.Errorf("found %q in\n%s", got, src)
+		}
+	}
+}
