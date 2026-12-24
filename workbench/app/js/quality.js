@@ -32,7 +32,7 @@ function Coverage({ classes }) {
 function Bands({ bands, headline }) {
   const max = Math.max(1, ...bands.map(b => b.total))
   return html`<section class="panel"><header><h2>How right the agents are, by how sure they were</h2></header><div class="body">
-    <p class="help" style="margin-bottom:10px">Each row is a band of agent confidence. The bar shows how many facts fall in it. The last column is what people found when they checked: the share they confirmed rather than rejected or corrected.
+    <p class="help" style="margin-bottom:.625rem">Each row is a band of agent confidence. The bar shows how many facts fall in it. The last column is what people found when they checked: the share they confirmed rather than rejected or corrected.
       A well-calibrated system keeps about 90% of what it scored 0.9.</p>
     <div class="bands">${bands.filter(b => b.total).map(b => {
       const checked = b.kept + b.wrong
@@ -43,7 +43,7 @@ function Bands({ bands, headline }) {
         <span class="num">${b.total}</span><span class="num ${checked ? "" : "faint"}">${checked ? `${pct(b.kept, checked)}% of ${checked} kept` : "none checked"}</span>`
     })}</div>
     <div class="legend"><span class="st ACCEPTED"><i class="sw ACCEPTED"></i>Confirmed by a person</span><span class="st REJECTED"><i class="sw REJECTED"></i>Rejected or corrected</span><span class="st UNREVIEWED"><i class="sw UNREVIEWED"></i>Not checked yet</span></div>
-    ${!headline.checked && html`<p class="help" style="margin-top:8px">Nobody has checked a fact yet, so there is no measured precision. Accept or reject a few dozen from the review queue and this fills in.</p>`}
+    ${!headline.checked && html`<p class="help" style="margin-top:.5rem">Nobody has checked a fact yet, so there is no measured precision. Accept or reject a few dozen from the review queue and this fills in.</p>`}
   </div></section>`
 }
 
@@ -54,7 +54,7 @@ function Throughput({ t }) {
   return html`<section class="panel"><header><h2 class="grow">Corrections by people, last 14 days</h2><span class="dim num">${sum.toLocaleString()} in total</span></header><div class="body">
     <div class="cols14" role="img" aria-label="Corrections per day: ${t.days.map((d, i) => `${day(d)} ${totals[i]}`).join(", ")}">${t.days.map((d, i) => html`<div title="${day(d)}: ${totals[i]} ${totals[i] === 1 ? "change" : "changes"}${Object.entries(t.counts[d] || {}).map(([p, n]) => `\n${p}: ${n}`).join("")}">
       <span class="num">${totals[i] || ""}</span><i style="height:${totals[i] ? Math.max(3, 96 * totals[i] / max) : 0}px"></i><small>${i % 2 === 1 || i === 13 ? day(d) : ""}</small></div>`)}</div>
-    ${per.length ? html`<div class="row" style="margin-top:12px;gap:14px">${per.map(([p, n]) => html`<a class="person" href=${href("team", null, { tab: "activity", member: p })}><${Avatar} name=${p} size=${18}/>${p} <b class="num">${n}</b></a>`)}</div>`
+    ${per.length ? html`<div class="row" style="margin-top:.75rem;gap:.875rem">${per.map(([p, n]) => html`<a class="person" href=${href("team", null, { tab: "activity", member: p })}><${Avatar} name=${p} size=${18}/>${p} <b class="num">${n}</b></a>`)}</div>`
       : html`<p class="help">No one has corrected anything in the last two weeks.</p>`}
   </div></section>`
 }
@@ -62,11 +62,11 @@ function Throughput({ t }) {
 function Gaps({ gaps }) {
   const [open, setOpen] = useState("")
   const link = (g, x) => g.key.startsWith("entity") ? href("entities", x.id) : g.key.startsWith("source") ? href("sources", x.id) : href("ontology", x.id)
-  return html`<section class="panel"><header><h2>Gaps worth closing</h2></header><div class="body" style="padding-top:4px">
+  return html`<section class="panel"><header><h2>Gaps worth closing</h2></header><div class="body" style="padding-top:.25rem">
     ${gaps.map(g => html`<div class="gap"><button onClick=${() => setOpen(open === g.key ? "" : g.key)} aria-expanded=${open === g.key} disabled=${!g.items.length}><b class="num ${g.n ? "" : "faint"}">${g.n}</b><span class="grow">${g.label}</span>
         ${g.n === 0 ? html`<span class="st ACCEPTED small">none</span>` : g.items.length ? html`<span class="faint small">${open === g.key ? "hide" : "show"}</span>` : null}</button>
       ${g.n > 0 && !g.items.length && html`<a class="link small" href=${g.to}>See them</a>`}
-      ${open === g.key && html`<div class="row" style="gap:5px;padding:0 0 10px 52px">${g.items.map(x => html`<a class="tag class" href=${link(g, x)}>${x.label}</a>`)}${g.n > g.items.length && html`<a class="link small" href=${g.to}>and ${g.n - g.items.length} more</a>`}</div>`}</div>`)}
+      ${open === g.key && html`<div class="row" style="gap:.375rem;padding:0 0 .625rem 3.25rem">${g.items.map(x => html`<a class="tag class" href=${link(g, x)}>${x.label}</a>`)}${g.n > g.items.length && html`<a class="link small" href=${g.to}>and ${g.n - g.items.length} more</a>`}</div>`}</div>`)}
   </div></section>`
 }
 
@@ -76,7 +76,7 @@ export function QualityView() {
     <div class="page-head"><div><h1>Quality</h1><p class="lede">How far the team has got and how much to trust what has not been checked yet. Every number links to the rows behind it.</p></div></div>
     <${Loading} state=${state}>${q => {
       const h = q.headline
-      return html`<div class="stack" style="gap:18px">
+      return html`<div class="stack" style="gap:1.125rem">
         <div class="tiles">
           <${Tile} value=${pct(h.facts_looked_at, h.facts) + "%"} label="of facts checked by a person" sub=${`${h.facts_looked_at.toLocaleString()} of ${h.facts.toLocaleString()}`} to=${href("facts", null, { review: "UNREVIEWED", sort: "confidence" })}/>
           <${Tile} value=${h.precision == null ? "n/a" : Math.round(h.precision * 100) + "%"} label="of checked agent facts were right" sub=${h.checked ? `measured on ${plural(h.checked, "checked fact")}` : "nothing checked yet"} to=${href("facts", null, { review: "REJECTED" })}/>
@@ -118,12 +118,12 @@ export function GlossaryView({ query }) {
       const rows = all.filter(x => (!kind || x.kind === kind) && (!missing || !x.definition) && (!q || x.label.toLowerCase().includes(q) || x.definition.toLowerCase().includes(q) || x.aliases.some(a => a.toLowerCase().includes(q))))
       const letters = [...new Set(rows.map(x => x.label[0].toUpperCase()))]
       return html`<div>
-        <div class="toolbar"><input class="field" style="width:240px" placeholder="Find a term or a word in a definition" value=${text} onInput=${e => {
+        <div class="toolbar"><input class="field" style="width:15rem" placeholder="Find a term or a word in a definition" value=${text} onInput=${e => {
           setText(e.target.value)
           set({ q: e.target.value })
         }}/>
           <div class="seg">${[["", "All"], ["class", "Classes"], ["property", "Properties"]].map(([k, l]) => html`<button aria-pressed=${kind === k} onClick=${() => set({ kind: k })}>${l}<span class="n">${all.filter(x => !k || x.kind === k).length}</span></button>`)}</div>
-          <label class="row" style="gap:5px"><input type="checkbox" checked=${missing} onChange=${e => set({ missing: e.target.checked ? "1" : "" })}/>Without a definition <span class="dim num">${all.filter(x => !x.definition).length}</span></label>
+          <label class="row" style="gap:.375rem"><input type="checkbox" checked=${missing} onChange=${e => set({ missing: e.target.checked ? "1" : "" })}/>Without a definition <span class="dim num">${all.filter(x => !x.definition).length}</span></label>
           <span class="grow"></span><span class="letters">${letters.map(l => html`<a href="#" onClick=${e => {
             e.preventDefault()
             const el = document.getElementById("gl-" + l)
@@ -135,13 +135,13 @@ export function GlossaryView({ query }) {
             return html`${first && html`<h2 id=${"gl-" + x.label[0].toUpperCase()}>${x.label[0].toUpperCase()}</h2>`}<article key=${x.id}>
               <div><a class="name term" href=${href("ontology", x.id)}>${x.label}</a> <${Lock} on=${x.locked}/>
                 <div class="dim small">${x.kind}, ${x.context}</div>
-                <div class="row" style="gap:6px;margin-top:6px"><${Status} status=${x.review} label=${false}/>${x.owner && html`<${Avatar} name=${x.owner} size=${18} title="Owned by ${x.owner}"/>`}
+                <div class="row" style="gap:.375rem;margin-top:.375rem"><${Status} status=${x.review} label=${false}/>${x.owner && html`<${Avatar} name=${x.owner} size=${18} title="Owned by ${x.owner}"/>`}
                   <${Marks} kind=${x.kind} id=${x.id} label=${x.label}/><span class="faint small">${x.uses} ${x.kind === "class" ? (x.uses === 1 ? "entity" : "entities") : (x.uses === 1 ? "fact" : "facts")}</span></div></div>
               <div><div class="def">${steward ? html`<${Editable} value=${x.definition} multiline placeholder="No definition yet. Click to write one sentence saying what this means." onSave=${v => ops([{ op: "set_definition", target: x.id, definition: v }], `Saved the definition of “${x.label}”`)}/>`
                   : x.definition || html`<span class="faint">No definition yet.</span>`}</div>
-                ${steward ? html`<div style="margin-top:6px"><${Aliases} list=${x.aliases} onAdd=${a => ops([{ op: "add_alias", target: x.id, alias: a }], `Added “${a}”`)} onRemove=${a => ops([{ op: "remove_alias", target: x.id, alias: a }], `Removed “${a}”`)}/></div>`
-                  : x.aliases.length > 0 && html`<div class="dim small" style="margin-top:4px">Also called ${x.aliases.join(", ")}</div>`}
-                ${x.examples.length > 0 && html`<div class="faint small" style="margin-top:5px">For example ${x.examples.slice(0, 4).join(", ")}</div>`}
+                ${steward ? html`<div style="margin-top:.375rem"><${Aliases} list=${x.aliases} onAdd=${a => ops([{ op: "add_alias", target: x.id, alias: a }], `Added “${a}”`)} onRemove=${a => ops([{ op: "remove_alias", target: x.id, alias: a }], `Removed “${a}”`)}/></div>`
+                  : x.aliases.length > 0 && html`<div class="dim small" style="margin-top:.25rem">Also called ${x.aliases.join(", ")}</div>`}
+                ${x.examples.length > 0 && html`<div class="faint small" style="margin-top:.375rem">For example ${x.examples.slice(0, 4).join(", ")}</div>`}
                 ${!steward && html`<a class="link small" href=${href("proposals", "new", { target: x.id, action: "set_definition" })}>Propose a better definition</a>`}</div></article>`
           })}</div>`}
       </div>`

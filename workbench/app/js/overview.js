@@ -67,11 +67,11 @@ export function OverviewView() {
       <div class="ov">
         <div>
           ${empty ? html`<p class="statement">Nothing has been read yet. Drop files on this window to begin.</p>
-            <p class="lede dim" style="margin-top:12px;max-width:60ch">PDF, Word, slides, Markdown, text, web pages and call transcripts are read and extracted as soon as they land. Scripts can send them to <code>POST /ui/uploads</code>.</p>
+            <p class="lede dim" style="margin-top:.75rem;max-width:60ch">PDF, Word, slides, Markdown, text, web pages and call transcripts are read and extracted as soon as they land. Scripts can send them to <code>POST /ui/uploads</code>.</p>
             <${SampleCard}/>`
           : html`<p class="statement"><a href=${href("facts")}>${plural(facts, "fact")}</a> about <a href=${href("entities")}>${plural(c.entities, "entity", "entities")}</a>, read from <a href=${href("sources")}>${plural(c.documents, "source")}</a>.</p>
-            <p class="lede dim" style="margin-top:12px;max-width:62ch">All of it is available now, in the API and the exports. Ontology version ${s.ontology_version}. ${unrev ? `${plural(unrev, "fact")} ${unrev === 1 ? "has" : "have"} not been looked at by a person yet.` : "A person has looked at every fact."}</p>`}
-          <h2 style="margin:30px 0 12px">How much has been reviewed</h2>
+            <p class="lede dim" style="margin-top:.75rem;max-width:62ch">All of it is available now, in the API and the exports. Ontology version ${s.ontology_version}. ${unrev ? `${plural(unrev, "fact")} ${unrev === 1 ? "has" : "have"} not been looked at by a person yet.` : "A person has looked at every fact."}</p>`}
+          <h2 style="margin:1.875rem 0 .75rem">How much has been reviewed</h2>
           <div class="progress">
             <${Progress} label="Facts" counts=${r.facts} to=${s => href("facts", null, s ? { review: s } : null)}/>
             <${Progress} label="Entities" counts=${r.entities} to=${s => href("entities", null, s ? { review: s } : null)}/>
@@ -79,21 +79,21 @@ export function OverviewView() {
             <${Progress} label="Properties" counts=${r.properties} to=${() => href("ontology")}/>
           </div>
           <div class="legend">${STATUSES.map(st => html`<${Status} status=${st}/>`)}</div>
-          <h2 style="margin:32px 0 10px">Run the agents</h2>
+          <h2 style="margin:2rem 0 .625rem">Run the agents</h2>
           <${Runs} summary=${s}/>
         </div>
         <div>
-          <h2 style="margin-bottom:4px">Worth a look</h2>
+          <h2 style="margin-bottom:.25rem">Worth a look</h2>
           <div class="todo">
             ${open > 0 && html`<a href=${href("review")}><b>${open}</b><span>items the agents were unsure about<span class="dim small" style="display:block">${Object.entries(s.open_items).map(([k, n]) => `${n} ${({ assertion: "low confidence", audit: "spot checks", conflict: "conflicts", retype: "class in doubt", violation: "rule breaks", lock_conflict: "clashes with your edits" })[k] || k}`).join(", ")}</span></span></a>`}
             ${s.changesets_to_review.map(cs => html`<a href=${href("review", cs.id, { tab: "schema" })}><b>v${cs.version_after || "?"}</b><span>schema changes that nobody has confirmed<span class="dim small" style="display:block">${cs.rationale}${cs.method ? ` with ${cs.method}` : ""}, ${when(cs.created_at)}</span></span></a>`)}
             ${(r.entities.UNREVIEWED || 0) > 0 && html`<a href=${href("entities", null, { review: "UNREVIEWED", sort: "facts" })}><b>${r.entities.UNREVIEWED}</b><span>entities not yet reviewed<span class="dim small" style="display:block">start with the ones that carry the most facts</span></span></a>`}
-            ${!open && !s.changesets_to_review.length && !(r.entities.UNREVIEWED) && html`<p class="help" style="padding:10px 0">Nothing is waiting. New sources will add to this list.</p>`}
+            ${!open && !s.changesets_to_review.length && !(r.entities.UNREVIEWED) && html`<p class="help" style="padding:.625rem 0">Nothing is waiting. New sources will add to this list.</p>`}
           </div>
-          <h2 style="margin:30px 0 4px">Recent changes by people</h2>
+          <h2 style="margin:1.875rem 0 .25rem">Recent changes by people</h2>
           ${s.recent.length ? html`<div class="feed">${s.recent.map(g => html`<div><time>${when(g.at)}</time><span><b>${g.author}</b> ${g.entries[0].text.charAt(0).toLowerCase() + g.entries[0].text.slice(1)}${g.count > 1 ? ` and ${g.count - 1} more` : ""}</span></div>`)}</div>
-            <p style="margin-top:8px"><a class="link small" href=${href("history", null, { tab: "log", people: "1" })}>See the full log</a></p>`
-            : html`<p class="help" style="padding:10px 0">No one has corrected anything yet. Accepts, edits, merges and rejects show up here.</p>`}
+            <p style="margin-top:.5rem"><a class="link small" href=${href("history", null, { tab: "log", people: "1" })}>See the full log</a></p>`
+            : html`<p class="help" style="padding:.625rem 0">No one has corrected anything yet. Accepts, edits, merges and rejects show up here.</p>`}
         </div>
       </div></div>`
   }}<//>`

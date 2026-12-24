@@ -159,8 +159,8 @@ export function NamespacePicker() {
           ${shown.map(n => html`<option value=${n.name} disabled=${!!FILLING[n.state]}>${n.title}${FILLING[n.state] ? ` (${FILLING[n.state]})` : ""}</option>`)}
           <option value="+">New namespace…</option>
         </select>
-        <button class="plain ns-clone" type="button" data-testid="namespace-clone" onClick=${() => setCloning(true)}>Clone this namespace</button>
-        <button class="plain ns-clone" type="button" data-testid="samples-open" onClick=${() => bus.emit("samples")}>Explore a sample</button>`}
+        <button class="plain ns-clone" type="button" data-testid="namespace-clone" onClick=${() => setCloning(true)} title="Copy this namespace, as it is now or as it was">Clone</button>
+        <button class="plain ns-clone" type="button" data-testid="samples-open" onClick=${() => bus.emit("samples")} title="A ready made namespace to look around in">Explore a sample</button>`}
     ${here?.cloned_from && html`<span class="ns-origin" data-testid="namespace-origin">Cloned from ${here.cloned_from} as known ${moment(here.as_of)}</span>`}
   </div>
   ${cloning && html`<${CloneDialog} data=${data} setData=${setData} onClose=${() => setCloning(false)}/>`}`

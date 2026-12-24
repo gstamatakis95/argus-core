@@ -91,7 +91,7 @@ export function FactBody({ f, properties, quotes = 2, showTriple = true, editing
 
 export async function bulkTag(kind, ids, review) {
   const r = await act(() => api("/review/tags/bulk", { method: "POST", body: { items: ids.map(id => ({ kind, id, review, reviewer: reviewer() })) } }),
-    r => r.failed.length ? `${r.tagged} marked ${STATUS_LABEL[review].toLowerCase()}, ${r.failed.length} could not be changed: ${r.failed[0].error}` : `Marked ${plural(r.tagged, kind)} ${STATUS_LABEL[review].toLowerCase()}`)
+    r => r.failed.length ? `${r.tagged} marked ${STATUS_LABEL[review].toLowerCase()}, ${r.failed.length} could not be changed: ${r.failed[0].error}` : `Marked ${plural(r.tagged, kind, kind === "entity" ? "entities" : null)} ${STATUS_LABEL[review].toLowerCase()}`)
   return r
 }
 
@@ -205,13 +205,13 @@ export function FactsView({ query, graph }) {
       <form onSubmit=${e => {
         e.preventDefault()
         set({ q: text })
-      }}><input class="field" style="width:230px" placeholder="Filter by name or value" value=${text} onInput=${e => setText(e.target.value)} onBlur=${() => text !== q.q && set({ q: text })}/></form>
+      }}><input class="field" style="width:14.375rem" placeholder="Filter by name or value" value=${text} onInput=${e => setText(e.target.value)} onBlur=${() => text !== q.q && set({ q: text })}/></form>
       <select class="field" value=${q.property_id} onChange=${e => set({ property_id: e.target.value })} aria-label="Property"><option value="">Any property</option>
         ${props.filter(p => p.status === "accepted").map(p => html`<option value=${p.id}>${p.label} (${p.facts})</option>`)}</select>
       <${ClassSelect} classes=${graph.classes} value=${q.class_id} onChange=${v => set({ class_id: v })}/>
       <select class="field" value=${q.conf} onChange=${e => set({ conf: e.target.value })} aria-label="Confidence">${Object.entries(CONF).map(([k, v]) => html`<option value=${k}>${v}</option>`)}</select>
       <select class="field" value=${q.state} onChange=${e => set({ state: e.target.value })} aria-label="Which facts"><option value="live">Current facts</option><option value="all">Include replaced and rejected</option><option value="superseded">Replaced only</option></select>
-      <label class="row" style="gap:5px"><input type="checkbox" checked=${q.flagged === "true"} onChange=${e => set({ flagged: e.target.checked ? "true" : "" })}/>Needs a look</label>
+      <label class="row" style="gap:.375rem"><input type="checkbox" checked=${q.flagged === "true"} onChange=${e => set({ flagged: e.target.checked ? "true" : "" })}/>Needs a look</label>
     </div>
     <div class="toolbar">
       <${StatusFilter} value=${q.review} counts=${state.data ? state.data.facets.review : {}} onChange=${v => set({ review: v })}/>

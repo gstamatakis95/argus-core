@@ -62,7 +62,7 @@ function Coverage({ data, onFilter }) {
       <header><b>${v.name}</b><span class="dim small num">${(v.classes + v.properties).toLocaleString()} terms · ${v.license}</span><a href=${v.homepage} target="_blank" rel="noopener">${v.homepage.replace(/^https?:\/\//, "").replace(/\/$/, "")} ↗</a></header>
       <div class="al-bar" role="img" aria-label=${ORDER.map(s => `${c[s] || 0} ${STATE[s][0].toLowerCase()}`).join(", ")}>
         ${ORDER.map(s => c[s] ? html`<button class=${s} style="flex:${c[s]}" title="${c[s]} ${STATE[s][0].toLowerCase()}: show them" onClick=${() => onFilter(s, v.id)}></button>` : null)}</div>
-      <div class="al-key">${ORDER.filter(s => c[s]).map(s => html`<span><i class="al-bar ${s}" style="display:inline-block"><i class=${s} style="display:block;width:10px;height:10px"></i></i><b>${c[s]}</b>${STATE[s][0].toLowerCase()}</span>`)}
+      <div class="al-key">${ORDER.filter(s => c[s]).map(s => html`<span><i class="al-bar ${s}" style="display:inline-block"><i class=${s} style="display:block;width:.625rem;height:.625rem"></i></i><b>${c[s]}</b>${STATE[s][0].toLowerCase()}</span>`)}
         <span class="grow"></span><span><b>${pct((c.accepted || 0) / Math.max(1, total))}</b>mapped</span></div>
     </section>`
   })}</div>`
@@ -137,7 +137,7 @@ function Finder({ el, vocab, vocabName, onPick }) {
     timer.current = setTimeout(() => api("/ui/align/terms", { params: { q: v, kind: el.kind, vocab } }).then(setRows, () => {}), 160)
   }
   return html`<div class="al-find"><input class="field" value=${q} placeholder="Search ${vocabName} for another ${el.kind}" aria-label="Search ${vocabName}" onInput=${e => type(e.target.value)}/>
-    ${rows && html`<div class="al-cands" style="margin-top:6px">${rows.length ? rows.map(t => html`<button class="al-cand" key=${t.id} onClick=${() => {
+    ${rows && html`<div class="al-cands" style="margin-top:.375rem">${rows.length ? rows.map(t => html`<button class="al-cand" key=${t.id} onClick=${() => {
       onPick(t)
       setQ("")
       setRows(null)
@@ -185,7 +185,7 @@ function Detail({ data, el, vocab, setVocab, count, byId, decide, pick, setPick,
           : html`<button class="btn quiet" onClick=${() => decide(el, vocab, "reset")}>Undo “no equivalent”<kbd>U</kbd></button>`}
       </div>
       ${(!pick || pick.status) && html`<section class="al-sec"><h3>${shown.origin === "human" ? "Where this comes from" : "Why the matcher proposed this"}</h3><${Why} term=${shown}/></section>`}`
-    : html`<div class="empty" style="padding:8px 0 4px"><b>${slot.state === "no_match" ? `No equivalent in ${voc.name}` : `The matcher found nothing in ${voc.name}`}</b>
+    : html`<div class="empty" style="padding:.5rem 0 .25rem"><b>${slot.state === "no_match" ? `No equivalent in ${voc.name}` : `The matcher found nothing in ${voc.name}`}</b>
         ${slot.state === "no_match" ? `${slot.no_match.by || "Someone"} said this vocabulary has nothing for “${el.label}”. It will not be suggested again.` : `Not every concept has a standard counterpart: “${el.label}” may simply be yours. Search below if you know of a term, or say there is none.`}
         <div class="al-actions">${slot.state === "no_match" ? html`<button class="btn" onClick=${() => decide(el, vocab, "reset")}>Undo<kbd>U</kbd></button>`
           : html`<button class="btn" onClick=${() => decide(el, vocab, "no_match")}>No equivalent in ${voc.name}<kbd>N</kbd></button>`}</div></div>
@@ -244,13 +244,13 @@ function ExportDrawer({ onClose, accepted }) {
         <button class="btn quiet" onClick=${onClose} aria-label="Close">Close</button></header>
       <div class="body"><div class="cols">
         <div><div class="fmts" role="tablist" aria-label="Format">${FORMATS.map(([id, name, sub]) => html`<button role="tab" aria-selected=${id === fmt} onClick=${() => setFmt(id)}><b>${name}</b><small>${sub}</small></button>`)}</div>
-          ${usesMappings && html`<label class="row small" style="margin:14px 9px 0;align-items:flex-start;flex-wrap:nowrap"><input type="checkbox" checked=${all} onChange=${e => setAll(e.target.checked)} style="margin-top:3px"/>
+          ${usesMappings && html`<label class="row small" style="margin:.875rem .625rem 0;align-items:flex-start;flex-wrap:nowrap"><input type="checkbox" checked=${all} onChange=${e => setAll(e.target.checked)} style="margin-top:3px"/>
             <span>Include suggestions nobody decided yet<br/><span class="dim">Written as annotated axioms with their confidence, never as plain statements.</span></span></label>`}
-          <p class="help" style="margin:14px 9px 0">${accepted ? `${plural(accepted, "accepted mapping")} ${accepted === 1 ? "is" : "are"} in this export.` : "No mapping is accepted yet, so the export has none. Accept a few first."}</p>
-          ${(fmt === "owl" || fmt === "instances") && html`<div class="al-key" style="margin:12px 9px 0"><span><i style="background:var(--green-wash)"></i>mapping</span><span><i style="background:var(--blue-wash)"></i>review status</span></div>`}
+          <p class="help" style="margin:.875rem .625rem 0">${accepted ? `${plural(accepted, "accepted mapping")} ${accepted === 1 ? "is" : "are"} in this export.` : "No mapping is accepted yet, so the export has none. Accept a few first."}</p>
+          ${(fmt === "owl" || fmt === "instances") && html`<div class="al-key" style="margin:.75rem .625rem 0"><span><i style="background:var(--green-wash)"></i>mapping</span><span><i style="background:var(--blue-wash)"></i>review status</span></div>`}
         </div>
         <div style="min-width:0">${err ? html`<div class="empty err"><b>Could not build this export</b>${err}</div>` : text == null ? html`<div class="empty">Building the export</div>`
-          : html`<pre tabindex="0" aria-label="Preview">${body}</pre><p class="help" style="margin-top:6px">${lines.toLocaleString()} lines${big ? ". The preview shows the beginning. The download has all of it." : ""}</p>`}</div>
+          : html`<pre tabindex="0" aria-label="Preview">${body}</pre><p class="help" style="margin-top:.375rem">${lines.toLocaleString()} lines${big ? ". The preview shows the beginning. The download has all of it." : ""}</p>`}</div>
       </div></div>
     </aside></div>`
 }
@@ -383,7 +383,7 @@ export function StandardsView({ id, query, graph }) {
       <button class="btn" disabled=${busy} onClick=${refresh} title="Run the matcher again on the current ontology. Decisions stay.">${busy ? "Matching" : "Match again"}</button>
       <button class="btn primary" onClick=${() => setExporting(true)}>Export</button></div>
     ${!d.state ? html`<div class="panel empty"><b>Nothing has been matched yet</b>Matching compares every class and property with ${d.vocabularies.map(v => `${(v.classes + v.properties).toLocaleString()} terms of ${v.name}`).join(" and ")}. It runs on this machine and takes a second or two.
-        <div style="margin-top:10px"><button class="btn primary" disabled=${busy} onClick=${refresh}>${busy ? "Matching" : "Find matches"}</button></div></div>`
+        <div style="margin-top:.625rem"><button class="btn primary" disabled=${busy} onClick=${refresh}>${busy ? "Matching" : "Find matches"}</button></div></div>`
     : html`
       ${d.stale > 0 && html`<div class="al-banner"><span class="grow">${plural(d.stale, "class or property", "classes or properties")} appeared since the last match and ${d.stale === 1 ? "has" : "have"} no suggestions yet.</span><button class="btn sm" disabled=${busy} onClick=${refresh}>Match now</button></div>`}
       <${Coverage} data=${d} onFilter=${(s, v) => nav(null, { show: s, only: v, vocab: v })}/>
