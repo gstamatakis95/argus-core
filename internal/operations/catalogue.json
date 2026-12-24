@@ -403,7 +403,7 @@
     {
      "name": "ask_question",
      "at": "GET /ask",
-     "does": "Ask a question in plain words and get an answer whose sentences cite their facts. mode is rules (no model) or claude (a model words it, which costs)."
+     "does": "Ask a question in plain words and get an answer whose sentences cite their facts. mode is rules (no model), model (a model writes it, which costs) or reflect (a model searches several times first, which costs more). Everything else is optional."
     },
     {
      "name": "suggest_questions",

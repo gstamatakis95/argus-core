@@ -11,9 +11,10 @@ Argus holds facts that were read from calls, tickets and documents. Each fact ha
 
 1. **Start with `ask_graph`.** Give it the question in plain words. It answers with numbered facts, their ids and quotes, and most questions end here.
 2. **If the answer is broad or not what was asked, narrow it.** `search_entities` finds the id of a thing by a part of its name. `facts_as_of` with that `subject_id` lists what is known about it. `get_ontology` lists the kinds and properties, so you know what can be asked.
-3. **For words in a source, use `search`** with `kinds: ["chunks"]` and a small `limit`. `detail: "full"` adds scores and ids, which you rarely need.
-4. **Say where it comes from.** Quote the source and name its title. Never add what the facts do not say.
-5. **Say so when it is not on record.** An empty answer is an answer. Do not fill the gap from memory.
+3. **If it takes several searches or a conclusion, ask with Reflect.** Run `read_operation` with the operation `ask_question` and `mode` as `reflect`. It is slower and may cost money, so use it when the plain answer falls short. Statements marked `concluded` were worked out by a model, so say that.
+4. **For words in a source, use `search`** with `kinds: ["chunks"]` and a small `limit`. `detail: "full"` adds scores and ids, which you rarely need.
+5. **Say where it comes from.** Quote the source and name its title. Never add what the facts do not say.
+6. **Say so when it is not on record.** An empty answer is an answer. Do not fill the gap from memory.
 
 Look at the review status before you rely on a fact. `ACCEPTED` and `REVIEWED` were seen by a person. `UNREVIEWED` was not, so say that when much depends on it. A fact can also be a denial, such as "does not use".
 
