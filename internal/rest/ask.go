@@ -71,9 +71,10 @@ func (g *API) askSuggest(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := starters{Suggestions: found, Writer: writerState{
-		Why: "No model is configured. Answers are written by rules from the facts, at no cost."}}
-	if kset.LLMOn(c.ctx, "answer") {
+	out := starters{Suggestions: found}
+	if why := kset.WhyOff(c.ctx, "answer"); why != "" {
+		out.Writer.Why = why + " Answers are written by rules from the facts, at no cost."
+	} else {
 		out.Writer = writerState{Available: true, Model: port.Resolve(c.ctx, "answer", nil).GetModel()}
 	}
 	return out, nil

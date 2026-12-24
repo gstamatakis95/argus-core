@@ -68,8 +68,12 @@ const rounds = 2
 // finds for the whole question, if it keeps to them. Passages can also answer what no fact does.
 func (r *run) rewrite(out *Answer) {
 	ctx, q := r.ctx, r.req
-	if r.a.Gen == nil || !kset.LLMOn(ctx, "answer") {
-		out.WriterNote = "No model is configured, so this answer was written by rules."
+	why := kset.WhyOff(ctx, "answer")
+	if r.a.Gen == nil {
+		why = "No model is configured."
+	}
+	if why != "" {
+		out.WriterNote = why + " This answer was written by rules."
 		return
 	}
 	src, reads := r.newSources(out.Citations), r.reads()
