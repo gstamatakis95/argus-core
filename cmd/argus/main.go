@@ -1,5 +1,5 @@
 // Command argus runs Argus core: every domain in one process by default, or one domain per process when deployed
-// apart. Subcommands: serve, demo, mcp, migrate, reap, and version. Settings come from ARGUS_*
+// apart. Subcommands: serve, demo, mcp, access, migrate, reap, and version. Settings come from ARGUS_*
 // environment variables, listed in docs/configuration.md, with flags for the few that change per run.
 package main
 
@@ -31,6 +31,7 @@ commands:
   serve     run every domain, the REST gateway and the workbench on one address
   demo      fill a fresh database with the sample corpus, then serve it
   mcp       serve the agent tools over MCP on standard input and output
+  access    make an access token for the owner: argus access init [name]
   migrate   apply every pending Postgres migration and exit
   reap      return expired job leases, end stale uploads and drop old finished jobs
   version   print the version
@@ -65,6 +66,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return demo(ctx, args[1:], out)
 	case "mcp":
 		return stdio(ctx)
+	case "access":
+		return accessInit(ctx, args[1:], out)
 	case "migrate":
 		return migrate(ctx)
 	case "reap":

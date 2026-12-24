@@ -4,6 +4,7 @@
 //
 // docs/site.json of each repository says which guides there are and in what order. A guide that is not in it, or an
 // entry without a file, stops the build.
+import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
 import sharp from "sharp"
@@ -137,6 +138,10 @@ fs.rmSync(path.join(MADE, "pages"), { recursive: true, force: true })
 fs.rmSync(PICTURES, { recursive: true, force: true })
 repos.forEach(plan)
 for (const repo of repos) for (const g of repo.groups) for (const p of g.pages) jobs.push(page(repo, p))
+// The same guides for agents: llms.txt, llms-full.txt and each guide as Markdown.
+const origin = new URL(BASE, process.env.SITE_URL || "http://localhost:4321").href
+fs.rmSync(path.join(SITE, "public/docs"), { recursive: true, force: true })
+execFileSync("go", ["run", "./tools/llmstxt", "-out", path.join(SITE, "public"), "-origin", origin, ...(PLATFORM ? ["-platform", PLATFORM] : [])], { cwd: CORE, stdio: "inherit" })
 await Promise.all(jobs)
 await index()
 const sidebar = repos.flatMap(r => r.groups.map(g => ({ label: g.label, items: g.pages.map(p => ({ label: p.label || p.title, slug: p.slug })) })))

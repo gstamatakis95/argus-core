@@ -48,10 +48,36 @@ One request can be judged at up to 20 such times. Statements that hold together 
 - **Check data against rules.** `Validate` takes SHACL shapes, such as "every customer uses at least one tool", and lists the entities that break them. When a class and a relation share a label, `sh:class` means the class and `sh:path` the relation. Where both could be meant, use the id.
 - **Import an ontology.** `Import` reads OWL in Turtle or RDF/XML. It reports what it added, and what it had to skip and why.
 
-## What it does not do
+## What the rules cover
 
-It never says yes without a proof, but it can miss a yes. In a comparison with the HermiT reasoner it missed about 1 in 100, all in statements that mix "only" or "at most" with existence. Values are compared by what they mean, so `1` and `01` are the same whole number. Counting rules such as "at least two" are not supported.
+Kinds follow the OWL 2 EL rules, single things the OWL 2 RL rules. A statement that the rules cannot use is refused with the reason, never ignored.
 
-## Read more
+| Supported | Not supported |
+| --- | --- |
+| kind of, the same as and never both, "and", "some", "has value" | "or" on the right-hand side of a statement |
+| "or" on the left-hand side. "only", "not" and "at most 0 or 1" on the right | "at least 2", "at most 2" and above, "exactly" |
+| kinds, chains and opposites of relations, transitive, symmetric, asymmetric, irreflexive, functional, domains, ranges, keys | arithmetic on values, rules written in SPARQL |
 
-In the archive: [supported OWL and SHACL, limits, and how it was checked](archive/24-reasoner.md)
+- **It never says yes without a proof, but it can miss a yes.** What it misses mixes "only" or "at most" with existence.
+- **"One plan per account" in the ontology is checked, not reasoned with.** As a rule it would turn two plans into one plan wherever a source named a second one. `Validate` reports it instead.
+- **Values are compared by what they mean**, so `1` and `01` are the same whole number.
+- **One model holds up to 2,000,000 derived facts.** A larger ontology is refused with that reason.
+
+## How it is checked
+
+| Checked against | Result |
+| --- | --- |
+| 1,500 small random worlds where the truth is known, in every test run | Nothing false was ever concluded, and every proof stands on its own |
+| The [HermiT](http://www.hermit-reasoner.com/) reasoner, 960 random worlds | All 815 conclusions confirmed. HermiT found 8 more |
+| The [ELK](https://github.com/liveontologies/elk-reasoner) reasoner on the Gene Ontology, 38,101 terms | The same 356,956 conclusions |
+| The W3C test suites for SHACL Core, Turtle and RDF/XML, in every test run | All 98, 291 and 166 pass |
+
+The W3C cases for OWL 2 cover far more than these rules are made for. A case the rules cannot handle is refused, which is not the same as a wrong answer.
+
+| W3C cases for OWL 2 | Right | Missed | Refused | Wrong |
+| --- | --- | --- | --- | --- |
+| In the EL profile | 87 | 0 | 23 | 0 |
+| In the RL profile | 98 | 0 | 17 | 0 |
+| All of OWL 2 DL | 171 | 3 | 211 | 0 |
+
+A case can be in both profiles, and both are part of the last row.

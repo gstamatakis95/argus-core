@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "argus": {
+      "type": "http",
+      "url": "${user_config.url}/mcp",
+      "headers": {
+        "Authorization": "Bearer ${user_config.token}",
+        "X-Argus-Namespace": "${user_config.namespace}"
+      }
+    }
+  }
+}

@@ -16,7 +16,8 @@ jobs:
       - name: Binaries
         run: |
           mkdir dist
-          for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+          for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
+          do
             name="argus_${GITHUB_REF_NAME#v}_${t%/*}_${t#*/}"
             GOOS=${t%/*} GOARCH=${t#*/} go build -trimpath -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" -o "build/$name/argus" ./cmd/argus
             cp LICENSE "build/$name/"

@@ -697,7 +697,7 @@ func (m *matcher) classStructure(p *profile, t *Term) (float64, string) {
 		if hits > 0 {
 			score = math.Max(score, map[bool]float64{true: 0.75, false: 1.0}[hits == 1])
 			if note != "" {
-				note += "; "
+				note += ", "
 			}
 			note += fmt.Sprintf("%d of its properties exist on this term", hits)
 		}
@@ -767,13 +767,13 @@ func (m *matcher) propertyStructure(p *profile, t *Term) (float64, string) {
 		}
 	}
 	if len(scores) == 0 {
-		return 0.5, strings.Join(notes, "; ")
+		return 0.5, strings.Join(notes, ", ")
 	}
 	sum := 0.0
 	for _, s := range scores {
 		sum += s
 	}
-	return sum / float64(len(scores)), strings.Join(notes, "; ")
+	return sum / float64(len(scores)), strings.Join(notes, ", ")
 }
 
 // structure scores the neighbourhood of a term against the element's.

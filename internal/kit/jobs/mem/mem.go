@@ -176,6 +176,23 @@ func (q *Store) ParkUnhandled(_ context.Context, handled []string) (int64, error
 	return int64(len(got)), nil
 }
 
+// Drop deletes the jobs of a tenant and counts those that run.
+func (q *Store) Drop(_ context.Context, tenant string, except int64) (int, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	running := 0
+	for id, e := range q.jobs {
+		switch {
+		case e.Scope.Tenant != tenant || id == except:
+		case e.State == jobs.Running:
+			running++
+		default:
+			delete(q.jobs, id)
+		}
+	}
+	return running, nil
+}
+
 // Requeue gives dead jobs fresh attempts.
 func (q *Store) Requeue(_ context.Context, ids []int64, kind string) (int64, error) {
 	got := q.change(func(e *entry) bool {

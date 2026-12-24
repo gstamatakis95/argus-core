@@ -6,13 +6,15 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 
 | Path | What it holds |
 | --- | --- |
-| `cmd/argus/` | The binary: `serve`, `demo`, `mcp`, `migrate`, `reap` and `version` |
+| `cmd/argus/` | The binary: `serve`, `demo`, `mcp`, `access`, `migrate`, `reap` and `version` |
 | `server/` | Core as a library: every domain behind one `http.Handler`. argus-platform builds its binary from it |
-| `ports/` | The public seams a host plugs into: access, blob, documents, jobs, llmgateway, rerank, scope, search, secrets, telemetry |
+| `ports/` | The public seams a host plugs into: access, blob, documents, identity, jobs, llmgateway, operations, rerank, scope, search, secrets, telemetry |
 | `proto/`, `gen/` | One protobuf package per domain, `argus.<domain>.v1`, and the code generated from it (`buf generate`) |
 | `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, llmgateway, settings, namespaces, answertests, rules |
+| `internal/access/` | People, agents, teams, roles, tokens and tenants, and the one check of what somebody may do ([docs/people-and-access.md](docs/people-and-access.md)) |
 | `internal/core/` | Every domain in one process: opens them over one database, wires their ports, and holds what needs several of them (jobs, agent tools, the graph as RDF, clones) |
 | `internal/rest/` | The REST routes the workbench uses, over `internal/core` |
+| `internal/operations/` | What agents can do over MCP besides the agent tools: `catalogue.json` names every route and call |
 | `internal/samples/` | The samples a person can load in the workbench, one file each, and what loads them |
 | `internal/demo/` | The sample data of `argus demo` |
 | `internal/algo/` | The registry of swappable algorithms and their parameters |
@@ -20,12 +22,13 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 | `workbench/app/` | The workbench UI: plain ES modules, Preact with htm, vendored, no build step, built into the binary |
 | `tests/ui/` | The 18 browser suites (`tools/ui-suites.sh`) |
 | `contracts/` | The UI's OpenAPI, the agent tools, the source event schema, and `conformance/`, golden HTTP cases |
-| `benchmarks/` | Everything that scores Argus: `evals/` (the gold-set, knowledge, temporal, review-order and alignment suites), `public/` (public benchmarks), `replay/` (kept model answers), `gold/` (gold sets), `results/` (committed results) |
+| `benchmarks/` | Everything that scores Argus: `evals/` (the gold-set, knowledge, temporal, review-order and alignment suites), `agents/` (an agent doing everyday jobs over MCP), `public/` (public benchmarks), `replay/` (kept model answers), `gold/` (gold sets), `results/` (committed results) |
+| `plugins/`, `.claude-plugin/` | The plugin for Claude Code with the skill that teaches an agent to use Argus, and the list it is installed from |
 | `data/samples/` | Sample files for the upload screens |
-| `docs/` | Short guides with their diagrams. `docs/archive/` holds the old design notes, which are not kept up to date |
+| `docs/` | Short guides with their diagrams. `docs/site.json` is their menu |
 | `internal/guides` | Shows the guides of `docs/` at `/docs` of the running program, offline |
 | `site/` | The public site: the guides as pages, a landing page, and core in the browser as a live demo ([site/README.md](site/README.md)) |
-| `tools/` | The checks (`gostyle`, `prose`) and the diagrams (`diagrams`, drawn with `draw`) |
+| `tools/` | The checks (`gostyle`, `prose`), the guides for agents on the public site (`llmstxt`) and the diagrams (`diagrams`, drawn with `draw`) |
 
 ## Rules
 
@@ -35,16 +38,18 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 - **Algorithms are chosen by name.** Each step that finds or maintains facts is a stage in `internal/algo` with one interface. Code that runs a step builds it from its stage, never from a constructor, and a new algorithm or parameter gets its row in [docs/algorithms.md](docs/algorithms.md).
 - **Rules stand apart.** `internal/rules` keeps and runs the rules on graph changes. It reaches the graph only through `rules.Graph` and the world only through `action.Action`, and the linter refuses any other domain there. `internal/kit/flow` reads, checks and runs the files and knows no database and no network. A new action is one Go value in `internal/rules/builtin`, see [docs/automations.md](docs/automations.md#add-an-action).
 - **Core never imports the platform**, and the platform imports only `server`, `ports/*` and `workbench`.
-- **Every table carries `tenant` and `namespace`**, part of every primary key and unique constraint, with row-level security. Tables change only through a new goose migration in the domain's `migrations/`.
+- **Every table carries `tenant` and `namespace`**, part of every primary key and unique constraint, with row-level security. The one exception is `internal/access`, whose rows belong to people and tenants: they carry the tenant, with row-level security too. Tables change only through a new goose migration in the domain's `migrations/`.
 - **No LISTEN/NOTIFY and no Postgres triggers**, ever (`tools/gostyle` refuses both). Code that must react to a write is called by the code that writes. Another process finds the work with a cheap indexed read, as `jobs.Store.Due` does.
 - **Go style** (`tools/gostyle` and golangci-lint check it): cyclomatic complexity of 15 at most, a comment at the top of every file and on every function, no comments inside function bodies, lines of 120 characters at most.
 - **Every setting is documented.** A new `ARGUS_*` variable goes in [docs/configuration.md](docs/configuration.md) in the same change, or a test in `internal/kit/config` fails.
+- **Agents reach everything.** A new route or call gets its entry in `internal/operations/catalogue.json`, else a test in `internal/rest` fails. The entry is an operation with a name and a sentence, the operation that does the `same`, or the reason why it is `left_out`. An operation runs as a normal request with the caller's own credentials, so it needs no check of its own. A host adds its own with `server.Options.Operations`.
 - **Contracts change on purpose.** Tests in `internal/rest` hold the service to `contracts/`. `ARGUS_UPDATE_CONTRACTS=1 go test ./internal/rest -run TestConformance` records the golden cases again, and the diff is the review.
 - **Tests never call a model.** Every request that uses one takes a model and its parameters, and a namespace with models off must keep working.
 - **Diagrams are Go functions** in `tools/diagrams`. Each is drawn twice, wide and for a phone, and a page shows both with a `<picture>`. `make diagrams` draws them, and refuses overlapping or overflowing text and a phone version that says less. Colour has a meaning, see [docs/README.md](docs/README.md#how-to-read-the-diagrams).
 - **Docs are short and plain.** Say what a thing does for the reader first. When behaviour changes, change its guide in the same pull request. A new guide gets a line in `docs/site.json`, the menu of the [site](site/README.md).
-- **No em dashes and no semicolons** in Markdown, comments and text on screen. `go run ./tools/prose .` finds them.
+- **No em dashes and no semicolons** in Markdown, comments and text on screen, and none in JavaScript, TypeScript or shell scripts, where a new line does the same. Go, SQL, CSS and Protocol Buffers keep the ones their grammar needs. `go run ./tools/prose .` finds the rest.
 - **No secrets, account ids or personal e-mail addresses in the repository.** Credentials come from the environment.
+- **Agents are users.** A new or renamed agent tool goes into the skill in `plugins/argus` when agents should reach for it, and `make bench S=agents` shows whether they still get their work done, and at how many tokens.
 - **Releases are tags.** `vX.Y.Z` builds the binaries into a GitHub release (`.github/workflows/release.yml`). argus-platform pins a commit or a tag in its own change.
 
 ## Checks

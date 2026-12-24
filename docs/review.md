@@ -26,11 +26,21 @@ Reject three facts with the same wording and the others with that wording move t
 
 ![The review queue. It says why it shows each fact.](img/active/03-queue.png)
 
+What puts a fact near the front:
+
+| Part | Weight | What it asks |
+| --- | --- | --- |
+| Fix | 70% | How likely is the fact wrong, and how much hangs on it? |
+| Learn | 20% | How much would one verdict tell about the facts that are still open? |
+| Known trouble | 10% | Is there a conflict, a broken rule, or only one source? |
+
+The first page is picked so that it does not ask the same thing fifteen times. You can change the weights, see [Swapping an algorithm](algorithms.md).
+
 The **Learning** screen shows how often the service saw a verdict coming, and how many wrong facts it thinks are left.
 
 ## Facts your agents suggest
 
-An agent that uses Argus over MCP or the API can find a gap or a mistake. It can say so, but it cannot change the graph. You choose whether to accept it.
+An agent that uses Argus over MCP or the API can find a gap or a mistake. It can say so without changing the graph, and you choose whether to accept it. An agent whose role lets it edit can also [make the change itself](agents.md).
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/suggestions-phone.svg">
 <img src="diagrams/suggestions.svg" alt="An agent suggests a fact. It waits apart from the graph. You accept it and it goes in, or reject it and nothing changes."></picture>
@@ -60,6 +70,14 @@ Watch an entity, a class or a property, and Argus tells you when it changes.
 <picture><source media="(max-width: 1199px)" srcset="diagrams/alerts-phone.svg">
 <img src="diagrams/alerts.svg" alt="A change is sorted by kind, then sent to those who watch, confirmed or own it."></picture>
 
+| Kind | You hear that |
+| --- | --- |
+| Contradiction | A newer source denies or replaces a fact, or two sources disagree and a person has to choose |
+| Ending | A fact ends soon, 14 days ahead unless you set another notice, or it has just ended |
+| Change | A value changed, a fact was added, withdrawn, corrected or brought back, or the entity was renamed, moved to another kind or merged |
+
+You get an alert about what you watch. You also hear when a fact ends or is contradicted that you confirmed, that is assigned to you, or whose kind you own. Each of these three can be switched off. A watch on a kind covers everything of that kind. If a fact that ended still holds, say so on the alert, and the agents leave it alone from then on.
+
 Each alert shows the old and the new value, the quote behind it, and why you got it. From there you can decide a contradiction, keep a fact that was about to end, or snooze. A watch follows its entity when that is merged into another. Merging entities is no change to the facts that name them.
 
 Alerts are personal. Someone who signed in reads and changes only their own alerts, watches, preferences and notifications. Naming another member is refused (403, or permission denied over RPC), in whatever case the name is written.
@@ -71,12 +89,13 @@ Alerts are personal. Someone who signed in reads and changes only their own aler
 | With the `ARGUS_API_TOKEN` | Whoever the request names. The token is for programs you trust to act for the team |
 | Inside a host with an `access.Authenticator` | A person: the member whose name is their `Subject`. A caller of the kind `access.Service`: whoever the request names |
 
-The panel of a watched item still shows who else watches it. The agent tools do not reach alerts.
+The panel of a watched item still shows who else watches it. An agent reaches alerts by the same rules, as a [member of the team](agents.md).
 
 ## Working as a team
 
-The workbench has roles, a shared queue, discussions, assignment, and proposals for changes to the ontology. If two people edit the same thing, the second is told before anything is lost.
+The workbench has roles, a shared queue and discussions. Every kind, link, entity and fact can be talked about, and `@` brings in a colleague.
 
-## Read more
-
-In the archive: [team features](archive/08-team-curation.md), [how the queue learns](archive/21-active-learning.md), [alerts](archive/17-change-alerts.md)
+- **Hand over.** Assign an item to someone, and it closes by itself when it is reviewed. An owner looks after a whole kind.
+- **Two people at once.** If someone else changed the same item after you opened it, your edit is stopped with who, when and what. You can take theirs or save yours on top. Both stay in the history.
+- **Proposals.** A change to the ontology can be proposed first. The page shows what it would do and how many facts it touches. Votes are advice, and a steward decides.
+- **Conflicts.** Values that cannot all be true, a statement that is both made and denied, and entities or kinds that look like the same thing are listed in one place, each with the ways to settle it.

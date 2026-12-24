@@ -25,7 +25,7 @@ import (
 )
 
 // gateOpen are the paths the gate lets through untouched.
-var gateOpen = []string{"/app/", "/docs", "/openapi.json", "/redoc", "/health", "/classic"}
+var gateOpen = []string{"/app/", "/docs", "/llms.txt", "/openapi.json", "/redoc", "/health", "/classic"}
 
 // idSeg matches a path segment that is an id.
 var idSeg = regexp.MustCompile(`^[a-z]{3}_[0-9a-f]{16}$`)

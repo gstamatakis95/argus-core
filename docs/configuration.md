@@ -21,7 +21,7 @@ The variables on this page are the layer called deployment. [Settings](architect
 | `ARGUS_TENANT` | `default` | The tenant of a single-tenant run. |
 | `ARGUS_NAMESPACE` | `default` | The namespace of a single-tenant run. |
 | `ARGUS_ONTOLOGY_CACHE_ELEMENTS` | `100000` | How many classes and properties a process keeps in memory over all namespaces, so that reads need not load them ([ontology versions](ontology-versions.md)). The least recently used go first. |
-| `ARGUS_LLM_ROUTES` | empty | Which providers serve each capability or step, first choice first: `generate=anthropic,bedrock;embed=bedrock;judge=anthropic`. A step overrides its capability. |
+| `ARGUS_LLM_ROUTES` | empty | Which providers serve each capability or step, first choice first: `generate=anthropic,bedrock embed=bedrock judge=anthropic`, with a space between entries. A step overrides its capability. |
 | `ARGUS_MODEL_<STEP>` | per step ([choosing a model](llm-gateway.md#choosing-a-model)) | The default model for one step (extract, verify, judge, answer, rerank ...), over the built-in default. A request's own model overrides it. |
 | `ARGUS_EFFORT_<STEP>` | per step | The default effort for one step: `low`, `medium`, `high` or `max`. |
 | `ARGUS_MAX_TOKENS_<STEP>` | per step | The longest answer of one step in tokens, thinking included. Raise it when a model's answers are cut off. |
@@ -37,7 +37,7 @@ The variables on this page are the layer called deployment. [Settings](architect
 | `ARGUS_ANTHROPIC_BASE_URL` | `ARGUS_LLM_BASE_URL`, then `ANTHROPIC_BASE_URL` when there is a credential, then `https://api.anthropic.com` | Send Messages API requests here (a gateway in front of the API). |
 | `ARGUS_LLM_BASE_URL` | empty | The old spelling of `ARGUS_ANTHROPIC_BASE_URL`. |
 | `ARGUS_ANTHROPIC_VERSION` | `2023-06-01` | The `anthropic-version` header. |
-| `ARGUS_ANTHROPIC_MODELS` | empty | Model map, `fast=<id>;strong=<id>;judge=<id>;*=<id>`: aliases and ids to the ids sent. The aliases default to Haiku, Opus and Fable. |
+| `ARGUS_ANTHROPIC_MODELS` | empty | Model map, `fast=<id> strong=<id> judge=<id> *=<id>`, with a space between entries: aliases and ids to the ids sent. The aliases default to Haiku, Opus and Fable. |
 | `ARGUS_ANTHROPIC_FALLBACKS` | `1` | Ask for the server-side refusal fallback on the models that support it (Opus 5.5, Fable 5.2). A request turns it off with the option `fallbacks=off`. |
 | `ARGUS_OPENAI_BASE_URL` | `OPENAI_BASE_URL`, then `https://api.openai.com/v1` | Any server that speaks the OpenAI chat completions and embeddings API. The `openai` provider is registered when a base URL or a key is set. |
 | `ARGUS_OPENAI_API_KEY` | `OPENAI_API_KEY` | Bearer key for that server. |

@@ -1,0 +1,159 @@
+{
+ "agent": "script",
+ "gates": [
+  {
+   "gate": "jobs done right",
+   "hard": false,
+   "passed": true,
+   "threshold": "\u003e= 1",
+   "value": 1
+  },
+  {
+   "gate": "answers with sources that were read",
+   "hard": false,
+   "passed": true,
+   "threshold": "\u003e= 1",
+   "value": 1
+  },
+  {
+   "gate": "calls per job",
+   "hard": false,
+   "passed": true,
+   "threshold": "\u003c= 5",
+   "value": 1.3846
+  },
+  {
+   "gate": "tokens read per job",
+   "hard": false,
+   "passed": true,
+   "threshold": "\u003c= 4000",
+   "value": 324.6923
+  },
+  {
+   "gate": "tokens to list the tools",
+   "hard": false,
+   "passed": true,
+   "threshold": "\u003c= 8000",
+   "value": 5731
+  }
+ ],
+ "jobs": [
+  {
+   "answer": "**Juniper Labs** subscribes to **Enterprise** [1].\nThat holds since 12 Jun 2026.",
+   "calls": 1,
+   "errors": 0,
+   "job": "true now",
+   "right": true,
+   "sourced": true,
+   "tokens_read": 157
+  },
+  {
+   "answer": "On 26 Mar 2026, **Juniper Labs** subscribes to **Growth** [1].\nThat held from 16 Dec 2025 until 12 Jun 2026.",
+   "calls": 1,
+   "errors": 0,
+   "job": "true then",
+   "right": true,
+   "sourced": true,
+   "tokens_read": 257
+  },
+  {
+   "answer": "As known on 10 Apr 2026 00:00 UTC, **Saffron Hotels**'s contract value was **$499,000** [1].\nThat holds since 21 Mar 2026.",
+   "calls": 1,
+   "errors": 0,
+   "job": "believed then",
+   "right": true,
+   "sourced": true,
+   "tokens_read": 266
+  },
+  {
+   "answer": "**Saffron Hotels**'s contract value is **$449,000** [1].\nThat holds since 21 Mar 2026. Corrected by Owen Achterberg.",
+   "calls": 2,
+   "errors": 0,
+   "job": "who corrected it",
+   "right": true,
+   "sourced": true,
+   "tokens_read": 448
+  },
+  {
+   "answer": "Brightwater Energy uses Live Dashboards\nJuniper Labs uses Live Dashboards\nMeridian Logistics uses Live Dashboards\n",
+   "calls": 1,
+   "errors": 0,
+   "job": "a list with an exception",
+   "right": true,
+   "sourced": true,
+   "tokens_read": 418
+  },
+  {
+   "answer": "**Northgate Kitchens** account manager **Mira Solberg** [1].\nThat holds since 16 Dec 2025.",
+   "calls": 1,
+   "errors": 0,
+   "job": "an old name",
+   "right": true,
+   "sourced": true,
+   "tokens_read": 192
+  },
+  {
+   "answer": "TCK-1041: **TCK-1041**'s status is **resolved** [1].\nThat holds since 7 Feb 2026.",
+   "calls": 2,
+   "errors": 0,
+   "job": "found by its words",
+   "right": true,
+   "sourced": true,
+   "tokens_read": 571
+  },
+  {
+   "answer": "**Meridian Logistics** acquired **Cobalt Freight** [1].\nThat holds since 3 Jun 2026.",
+   "calls": 1,
+   "errors": 0,
+   "job": "who bought whom",
+   "right": true,
+   "sourced": true,
+   "tokens_read": 151
+  },
+  {
+   "answer": "{\"assertion_status\":\"asserted\",\"id\":\"ass_f6a00758cb138653\",\"state\":\"committed\",\"tx_from\":\"2026-10-31T09:00:00.000000+00:00\",\"valid_from\":\"2025-12-16\",\"valid_to\":null,\"value\":\"2027-01-10\"}\n{\"assertion_status\":\"asserted\",\"id\":\"ass_fefd0d19e63df8b3\",\"state\":\"pending\",\"tx_from\":\"2026-11-11T09:00:00.000000+00:00\",\"valid_from\":\"2026-11-10\",\"valid_to\":null,\"value\":\"2027-02-10\"}",
+   "calls": 2,
+   "errors": 0,
+   "job": "two sources disagree",
+   "right": true,
+   "sourced": true,
+   "tokens_read": 930
+  },
+  {
+   "answer": "",
+   "calls": 2,
+   "errors": 0,
+   "job": "not on record",
+   "right": true,
+   "sourced": true,
+   "tokens_read": 34
+  },
+  {
+   "answer": "{\"author\":\"population\",\"author_kind\":\"agent\",\"fact\":{\"assertion_status\":\"asserted\",\"id\":\"ass_df5c0d71f32f9e5b\",\"property\":\"raised by\",\"state\":\"committed\",\"subject\":\"TCK-1203\",\"value\":\"Larkspur Bank\"},\"id\":\"ass_df5c0d71f32f9e5b\",\"kind\":\"assertions\",\"label\":\"TCK-1203 · raised by · Larkspur Bank\",\"prev_vid\":null,\"reason\":\"run run_adf0955e86e957ba\",\"tx_from\":\"2026-11-26T09:00:00.000000+00:00\",\"tx_to\":null,\"valid_from\":\"2026-11-25\",\"valid_to\":null,\"vid\":\"v_279c854eece311d2\"}\n{\"author\":\"population\",\"author_kind\":\"agent\",\"fact\":{\"assertion_status\":\"asserted\",\"id\":\"ass_e5f9db579cdca314\",\"property\":\"assigned to\",\"state\":\"committed\",\"subject\":\"TCK-1203\",\"value\":\"Owen Achterberg\"},\"id\":\"ass_e5f9db579cdca314\",\"kind\":\"assertions\",\"label\":\"TCK-1203 · assigned to · Owen Achterberg\",\"prev_vid\":null,\"reason\":\"run run_adf0955e86e957ba\",\"tx_from\":\"2026-11-26T09:00:00.000000+00:00\",\"tx_to\":null,\"valid_from\":\"2026-11-25\",\"valid_to\":null,\"vid\":\"v_50f3ed7e9cf6c6b4\"}\n{\"author\":\"population\",\"author_kind\":\"agent\",\"fact\":{\"assertion_status\":\"asserted\",\"id\":\"ass_9be3421b052ac592\",\"property\":\"affects\",\"state\":\"committed\",\"subject\":\"TCK-1203\",\"value\":\"Pagerlink\"},\"id\":\"ass_9be3421b052ac592\",\"kind\":\"assertions\",\"label\":\"TCK-1203 · affects · Pagerlink\",\"prev_vid\":null,\"reason\":\"run run_adf0955e86e957ba\",\"tx_from\":\"2026-11-26T09:00:00.000000+00:00\",\"tx_to\":null,\"valid_from\":\"2026-11-25\",\"valid_to\":null,\"vid\":\"v_cba2c3e27d5c57bd\"}\n{\"author\":\"population\",\"author_kind\":\"agent\",\"fact\":{\"assertion_status\":\"asserted\",\"id\":\"ass_28399f1484ed5217\",\"property\":\"priority\",\"state\":\"committed\",\"subject\":\"TCK-1203\",\"value\":\"urgent\"},\"id\":\"ass_28399f1484ed5217\",\"kind\":\"assertions\",\"label\":\"TCK-1203 · priority · urgent\",\"prev_vid\":null,\"reason\":\"run run_adf0955e86e957ba\",\"tx_from\":\"2026-11-26T09:00:00.000000+00:00\",\"tx_to\":null,\"valid_from\":\"2026-11-25\",\"valid_to\":null,\"vid\":\"v_e9bf22aaf5a0220f\"}\n{\"author\":\"population\",\"author_kind\":\"agent\",\"fact\":{\"assertion_status\":\"asserted\",\"id\":\"ass_4d00e0dfde79f613\",\"property\":\"status\",\"state\":\"committed\",\"subject\":\"TCK-1203\",\"value\":\"open\"},\"id\":\"ass_4d00e0dfde79f613\",\"kind\":\"assertions\",\"label\":\"TCK-1203 · status · open\",\"prev_vid\":null,\"reason\":\"run run_adf0955e86e957ba\",\"tx_from\":\"2026-11-26T09:00:00.000000+00:00\",\"tx_to\":null,\"valid_from\":\"2026-11-25\",\"valid_to\":null,\"vid\":\"v_fcc0f204f50893e7\"}",
+   "calls": 1,
+   "errors": 0,
+   "job": "what is new",
+   "right": true,
+   "sourced": true,
+   "tokens_read": 583
+  },
+  {
+   "answer": "It waits for a person.",
+   "calls": 1,
+   "errors": 0,
+   "job": "a gap",
+   "right": true,
+   "sourced": true,
+   "tokens_read": 29
+  },
+  {
+   "answer": "**Ironclad Retail**'s seat count is **64** [1].\nThat holds since 2 Sep 2026.",
+   "calls": 2,
+   "errors": 0,
+   "job": "a mistake",
+   "right": true,
+   "sourced": true,
+   "tokens_read": 185
+  }
+ ]
+}

@@ -369,7 +369,7 @@ func (r *Review) proposedOps(ctx context.Context, p store.Row, actor string) (ma
 		for _, f := range res["failed"].([]any) {
 			errs = append(errs, f.(map[string]any)["error"].(string))
 		}
-		return nil, invalid("none of the changes apply any more: %s", strings.Join(errs, "; "))
+		return nil, invalid("none of the changes apply any more: %s", strings.Join(errs, ", "))
 	}
 	return res, nil
 }

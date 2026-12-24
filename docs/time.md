@@ -22,6 +22,19 @@ Nothing is ever overwritten. An update closes the old version and adds a new one
 
 The text, when it says so. "On Scale since March", "until the end of Q2" and "three weeks ago" are read relative to the date of the call. If the text says nothing, the date of the source counts.
 
+| In a call on 10 June 2026 | Read as |
+| --- | --- |
+| "on Scale since March" | from 1 March 2026 |
+| "until the end of Q2" | up to and including 30 June |
+| "three weeks ago they moved to Scale" | from 20 May |
+| "from 1 May to 30 June" | 30 June itself is not included. With "through 30 June" it is |
+| "for the last two months" | from 10 April |
+| "no longer" without a date | ends on the day of the call |
+
+A date only counts when a word such as "since" ties it to the fact. A date that is the fact itself, such as a renewal date, never says when the fact holds.
+
+A model can also find a time in another sentence, or in the answer of the other speaker. It has to quote the words that give the time. When those words are not in the text, its date is thrown away and the rules read the sentence.
+
 A source without a date, or with one that is not on the calendar, gets the date of its file, or else the day it was added.
 
 For something that has one value at a time, such as a plan, a new value ends the old one on the day the new one starts. The order in which files arrive does not matter. An end that a source states, that a denial gives or that a person sets stays where it is when a neighbouring value moves. Accepting an older value puts it before the current one and does not end it.
@@ -35,4 +48,4 @@ Deleting a document also withdraws the facts that have no other source. A look a
 ## Read more
 
 - The **Timeline** screen plays the graph on both axes: [the workbench](workbench.md)
-- In the archive: [the full design and its checks](archive/13-bitemporal.md), [dates read by a model](archive/15-valid-time-from-claude.md), [the timeline](archive/20-timeline.md)
+- [Ask and search](ask-and-search.md#which-day-is-meant): which day a question means

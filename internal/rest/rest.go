@@ -44,6 +44,8 @@ type API struct {
 	Options
 	d   *core.Domains
 	mux *http.ServeMux
+	// served are the patterns of the routes. Agents reach each of them, which a test checks.
+	served []string
 }
 
 // New builds the REST API.
@@ -401,6 +403,7 @@ type route func(c *call) (any, error)
 
 // handle registers a route.
 func (g *API) handle(pattern string, fn route) {
+	g.served = append(g.served, pattern)
 	g.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		body, err := bodyOf(r)
 		if err != nil {

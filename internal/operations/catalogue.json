@@ -1,0 +1,1598 @@
+{
+ "areas": [
+  {
+   "name": "documents",
+   "about": "The sources: calls, pages and files that facts are read from.",
+   "operations": [
+    {
+     "name": "list_documents",
+     "at": "GET /ui/documents",
+     "does": "List the documents, with how many facts and entities came from each. source_type is transcript or page."
+    },
+    {
+     "name": "get_document",
+     "at": "GET /ui/documents/{doc_id}",
+     "does": "One document with its text and the facts and mentions read from it."
+    },
+    {
+     "name": "read_document_text",
+     "at": "GET /documents/{doc_id}",
+     "does": "One document in segments, as extraction reads it."
+    },
+    {
+     "name": "search_documents",
+     "at": "argus.ingest.v1.IngestService/Search",
+     "does": "Search the text of the documents, by passage or as whole documents. No model is used.",
+     "reads": true
+    },
+    {
+     "name": "add_document",
+     "at": "POST /documents",
+     "does": "Add a document whose text you have, such as a transcript or a page. Facts are read from it with run_population. ref is your own stable id of the source, and the same ref again is a new revision."
+    },
+    {
+     "name": "upload_file",
+     "at": "POST /ui/uploads",
+     "does": "Add a file (PDF, Word, slides, Markdown, text, HTML, calls). It is read, and facts are taken from it, in the background. Follow it with get_upload.",
+     "file": true
+    },
+    {
+     "name": "list_uploads",
+     "at": "GET /ui/uploads",
+     "does": "The latest uploads with their state, which kinds of file are taken, and the largest size. ids are separated by commas."
+    },
+    {
+     "name": "get_upload",
+     "at": "GET /ui/uploads/{upload_id}",
+     "does": "How far one upload is, and what came out of it."
+    },
+    {
+     "name": "parse_file",
+     "at": "argus.ingest.v1.IngestService/Parse",
+     "does": "Show how a file would be read, and write nothing.",
+     "reads": true
+    },
+    {
+     "name": "delete_document",
+     "at": "DELETE /documents/{doc_id}",
+     "does": "Delete a document. Facts that no other document supports are withdrawn. History stays, unless purge erases the stored text, which cannot be undone."
+    },
+    {
+     "name": "sync_source",
+     "at": "POST /sources/sync",
+     "does": "Read every document of a source. kind directory needs path, a folder on the server. kind confluence needs base_url, email, api_token and space_id."
+    }
+   ]
+  },
+  {
+   "name": "extraction",
+   "about": "Reading documents: finding the ontology in them, and then the facts.",
+   "operations": [
+    {
+     "name": "run_discovery",
+     "at": "POST /runs/discovery",
+     "does": "Read documents and add the classes and properties found in them to the ontology, for people to correct. It goes on in the background, see get_extraction_run."
+    },
+    {
+     "name": "run_population",
+     "at": "POST /runs/population",
+     "does": "Read facts from documents with the ontology as it is. It goes on in the background, see get_extraction_run."
+    },
+    {
+     "name": "preview_extraction",
+     "at": "argus.extraction.v1.ExtractionService/Preview",
+     "does": "Show what would be read from one document or text, and write nothing. It may use a model.",
+     "reads": true
+    },
+    {
+     "name": "list_extraction_runs",
+     "at": "argus.extraction.v1.ExtractionService/ListRuns",
+     "does": "The runs of discovery and population, newest first.",
+     "reads": true
+    },
+    {
+     "name": "get_extraction_run",
+     "at": "argus.extraction.v1.ExtractionService/GetRun",
+     "does": "How far one run is, and what it did.",
+     "reads": true
+    },
+    {
+     "name": "cancel_extraction_run",
+     "at": "argus.extraction.v1.ExtractionService/CancelRun",
+     "does": "Stop a run. What it wrote already stays."
+    },
+    {
+     "name": "run_knowledge_passes",
+     "at": "POST /knowledge/run",
+     "does": "Look for duplicates and contradictions and refresh the summaries now. only names some of them, separated by commas: resolution, contradiction, summaries."
+    }
+   ]
+  },
+  {
+   "name": "ontology",
+   "about": "The kinds of things, their properties and how they relate.",
+   "past": true,
+   "operations": [
+    {
+     "name": "get_ontology_document",
+     "at": "GET /ontology",
+     "does": "The whole ontology, everything that was withdrawn included. The get_ontology tool is shorter."
+    },
+    {
+     "name": "get_ontology_graph",
+     "at": "GET /ui/graph",
+     "does": "The ontology as nodes and edges, with how much each is used."
+    },
+    {
+     "name": "get_ontology_element",
+     "at": "GET /ui/elements/{eid}",
+     "does": "One class or property, with its use, history, owner and examples."
+    },
+    {
+     "name": "find_ontology_element",
+     "at": "argus.registry.v1.RegistryService/FindElement",
+     "does": "Find a class or property by its label or an alias.",
+     "reads": true
+    },
+    {
+     "name": "get_class_hierarchy",
+     "at": "argus.registry.v1.RegistryService/Hierarchy",
+     "does": "The classes above and below one class.",
+     "reads": true
+    },
+    {
+     "name": "check_ancestor",
+     "at": "argus.registry.v1.RegistryService/IsA",
+     "does": "Whether a class is below another in the hierarchy as it is written, or which class several have in common. The is_a tool also follows definitions.",
+     "reads": true
+    },
+    {
+     "name": "edit_ontology",
+     "at": "POST /ontology/ops",
+     "does": "Change the ontology at once. What it touches is locked against extraction. An op is an object with \"op\" and its fields, and elements are named by id. add_class {id, label, parent, definition, aliases}. add_property {id, kind: object or data, label, domain, range, cardinality: one or many, definition, enum_values, unit}. rename {target, label}. set_definition {target, definition}. add_alias and remove_alias {target, alias}. set_parent {target, parent}. merge {source, target}. split {source, into: [{id, label}], keep_source}. deprecate {target}. set_validity {target, valid_from, valid_to}. set_domain_range {target, domain, range, enum_values}. set_cardinality {target, cardinality}. set_disjoint {a, b, value}. set_key {target, property}. lock and unlock {target}. Any op may have \"effective\", the day the change happens in the world."
+    },
+    {
+     "name": "draft_ontology_edit",
+     "at": "POST /curator",
+     "does": "Turn a request in plain words, such as: merge client into account, into a change set with a preview. Nothing changes until apply_ontology_draft."
+    },
+    {
+     "name": "apply_ontology_draft",
+     "at": "POST /curator/{cs_id}/apply",
+     "does": "Apply a change set of draft_ontology_edit."
+    },
+    {
+     "name": "list_ontology_versions",
+     "at": "GET /ui/versions",
+     "does": "Every version of the ontology, with who made it and why."
+    },
+    {
+     "name": "compare_ontology_versions",
+     "at": "GET /ui/team/compare",
+     "does": "What differs between two versions, and how many entities and facts that touches. frm and to are version numbers, and to is the latest when left out."
+    },
+    {
+     "name": "restore_ontology_version",
+     "at": "POST /ontology/pin/{target}",
+     "does": "Go back to an earlier version of the ontology. It is a new version, so it can be undone the same way."
+    },
+    {
+     "name": "validate_ontology",
+     "at": "GET /validate",
+     "does": "Check the ontology and the facts against their rules. shacl also checks the SHACL shapes."
+    },
+    {
+     "name": "export_ontology",
+     "at": "GET /ontology/export",
+     "does": "The ontology or the instances as a file. format is owl, shacl, linkml, jsonschema, json, sssom, jsonld-context, instances or instances-jsonld."
+    },
+    {
+     "name": "get_glossary",
+     "at": "GET /ui/team/glossary",
+     "does": "Every term with its definition, aliases, examples and owner."
+    }
+   ]
+  },
+  {
+   "name": "entities",
+   "about": "The things in the graph.",
+   "past": true,
+   "operations": [
+    {
+     "name": "list_entities",
+     "at": "GET /ui/entities",
+     "does": "List and filter entities. review is UNREVIEWED, REVIEWED, ACCEPTED or REJECTED."
+    },
+    {
+     "name": "get_entity_page",
+     "at": "GET /ui/entities/{eid}",
+     "does": "All about one entity: facts in both directions, sources, history and possible duplicates."
+    },
+    {
+     "name": "add_entity",
+     "at": "POST /ui/entities",
+     "does": "Add an entity."
+    },
+    {
+     "name": "edit_entity",
+     "at": "PATCH /ui/entities/{eid}",
+     "does": "Rename an entity or replace its aliases."
+    },
+    {
+     "name": "retype_entities",
+     "at": "POST /ui/entities/retype",
+     "does": "Move entities to another class."
+    },
+    {
+     "name": "merge_entities",
+     "at": "POST /ui/entities/merge",
+     "does": "Join entities that are one thing. The target stays. undo_merge takes it back."
+    },
+    {
+     "name": "keep_entities_apart",
+     "at": "POST /ui/entities/not-duplicate",
+     "does": "Record that two entities are different things, so that they are never joined."
+    },
+    {
+     "name": "list_duplicate_candidates",
+     "at": "GET /resolution/candidates",
+     "does": "Pairs of entities that may be one thing, with the evidence for each."
+    },
+    {
+     "name": "find_similar_entities",
+     "at": "GET /search/similar/{entity_id}",
+     "does": "Entities that may be the same thing as one entity."
+    },
+    {
+     "name": "list_merges",
+     "at": "GET /resolution/merges",
+     "does": "The merges that were made, with who or what made them."
+    },
+    {
+     "name": "undo_merge",
+     "at": "POST /resolution/merges/{merge_id}/undo",
+     "does": "Take a merge back."
+    },
+    {
+     "name": "set_entity_validity",
+     "at": "POST /temporal/entities/{eid}/validity",
+     "does": "Say from when to when an entity existed in the world."
+    },
+    {
+     "name": "get_entity_summary",
+     "at": "GET /entities/{eid}/summary",
+     "does": "The summary of an entity, with the quotes behind each sentence."
+    },
+    {
+     "name": "list_summary_versions",
+     "at": "GET /entities/{eid}/summary/history",
+     "does": "Every version of the summary of an entity."
+    },
+    {
+     "name": "write_entity_summary",
+     "at": "PUT /entities/{eid}/summary",
+     "does": "Write the summary of an entity yourself. It is not refreshed any more until release_entity_summary."
+    },
+    {
+     "name": "refresh_entity_summary",
+     "at": "POST /entities/{eid}/summary/refresh",
+     "does": "Write the summary again from the facts of now."
+    },
+    {
+     "name": "release_entity_summary",
+     "at": "POST /entities/{eid}/summary/release",
+     "does": "Let the summary be kept up to date again after somebody wrote it by hand."
+    }
+   ]
+  },
+  {
+   "name": "facts",
+   "about": "What is known about the things.",
+   "past": true,
+   "operations": [
+    {
+     "name": "list_facts",
+     "at": "GET /ui/facts",
+     "does": "List and filter facts by words, property, class, entity, document, confidence and review status."
+    },
+    {
+     "name": "get_fact",
+     "at": "GET /ui/facts/{fid}",
+     "does": "One fact with its evidence, history and what it contradicts."
+    },
+    {
+     "name": "add_fact",
+     "at": "POST /ui/facts",
+     "does": "Add a fact. Give object_id for a relation between entities, or value for an attribute."
+    },
+    {
+     "name": "edit_fact",
+     "at": "POST /ui/facts/{fid}/edit",
+     "does": "Correct a fact. It is locked against extraction from then on."
+    },
+    {
+     "name": "set_fact_validity",
+     "at": "POST /temporal/facts/{fid}/validity",
+     "does": "Say from when to when a fact holds in the world, for example to end it."
+    },
+    {
+     "name": "write_facts",
+     "at": "argus.knowledge.v1.KnowledgeService/WriteFacts",
+     "does": "Write many entities and facts at once, as an importer does. Duplicates and contradictions are looked for."
+    },
+    {
+     "name": "list_contradictions",
+     "at": "GET /contradictions",
+     "does": "Facts that ended because a newer one replaced them, with both and the words that decided."
+    },
+    {
+     "name": "undo_contradiction",
+     "at": "POST /contradictions/{link_id}/undo",
+     "does": "Bring back a fact that a newer one ended."
+    },
+    {
+     "name": "list_duplicate_facts",
+     "at": "GET /temporal/duplicates",
+     "does": "Groups of facts that say the same."
+    },
+    {
+     "name": "merge_duplicate_facts",
+     "at": "POST /temporal/duplicates/merge",
+     "does": "Join every group of list_duplicate_facts into one fact each."
+    },
+    {
+     "name": "get_entity_graph",
+     "at": "GET /ui/instances/graph",
+     "does": "The entities and the facts between them as a graph. focus is an entity id, or several separated by commas."
+    },
+    {
+     "name": "get_facts_between",
+     "at": "GET /ui/instances/facts",
+     "does": "The facts between some entities. ids are separated by commas."
+    },
+    {
+     "name": "find_paths",
+     "at": "GET /ui/instances/paths",
+     "does": "How two entities are connected: the shortest chains of facts between them."
+    }
+   ]
+  },
+  {
+   "name": "search",
+   "about": "Finding and asking.",
+   "operations": [
+    {
+     "name": "search_all",
+     "at": "GET /search",
+     "does": "Search entities, facts, passages and the ontology by words and meaning. kinds are separated by commas: entity, fact, chunk, schema. budget_tokens cuts the results to a size."
+    },
+    {
+     "name": "ask_question",
+     "at": "GET /ask",
+     "does": "Ask a question in plain words and get an answer whose sentences cite their facts. mode is rules (no model) or claude (a model words it, which costs)."
+    },
+    {
+     "name": "suggest_questions",
+     "at": "GET /ask/suggest",
+     "does": "Questions that the graph can answer."
+    },
+    {
+     "name": "run_sparql",
+     "at": "POST /temporal/sparql",
+     "does": "Run a read-only SPARQL query. The sparql tool does the same and also takes a point in time.",
+     "reads": true
+    },
+    {
+     "name": "get_search_status",
+     "at": "GET /search/status",
+     "does": "Which search engine answers, and how far it is behind."
+    },
+    {
+     "name": "rebuild_search",
+     "at": "POST /search/reindex",
+     "does": "Build the search documents again from the rows."
+    },
+    {
+     "name": "embed_texts",
+     "at": "argus.search.v1.SearchService/Embed",
+     "does": "The vectors that search compares texts with.",
+     "reads": true
+    }
+   ]
+  },
+  {
+   "name": "time",
+   "about": "How the world and the knowledge of it changed.",
+   "past": true,
+   "operations": [
+    {
+     "name": "get_time_range",
+     "at": "GET /temporal/axes",
+     "does": "From when to when there is something, on both time axes, and when knowledge changed."
+    },
+    {
+     "name": "get_snapshot",
+     "at": "GET /temporal/snapshot/{kind}",
+     "does": "Everything of one kind as it was at a point in time. kind is fact, entity, classes or properties."
+    },
+    {
+     "name": "compare_points_in_time",
+     "at": "GET /temporal/diff",
+     "does": "What differs between two points in time."
+    },
+    {
+     "name": "get_history",
+     "at": "GET /temporal/history/{kind}/{id_}",
+     "does": "Every version of one thing, with who changed it. kind is fact, entity, classes or properties."
+    },
+    {
+     "name": "list_versions_in_range",
+     "at": "GET /temporal/range",
+     "does": "The versions that held in a period, on either time axis."
+    },
+    {
+     "name": "list_learned",
+     "at": "GET /temporal/learned",
+     "does": "What was found, corrected or withdrawn in a period."
+    },
+    {
+     "name": "get_property_history",
+     "at": "GET /temporal/plane/{entity_id}/{property_id}",
+     "does": "The values of one property of one entity on both time axes."
+    },
+    {
+     "name": "get_timeline",
+     "at": "GET /temporal/timeline/{entity_id}",
+     "does": "One entity along time: for each property, which value held when."
+    },
+    {
+     "name": "get_graph_film",
+     "at": "GET /temporal/film",
+     "does": "Every version of every fact in a part of the graph, to play its history. focus is an entity id."
+    },
+    {
+     "name": "explain_snapshot",
+     "at": "GET /temporal/query",
+     "does": "The SQL a snapshot is asked with."
+    },
+    {
+     "name": "check_history",
+     "at": "GET /temporal/check",
+     "does": "Check that the version log is in order. Empty lists mean that it is."
+    },
+    {
+     "name": "export_history",
+     "at": "GET /temporal/export",
+     "does": "The whole graph with its history as RDF."
+    }
+   ]
+  },
+  {
+   "name": "review",
+   "about": "Deciding what the agents wrote.",
+   "operations": [
+    {
+     "name": "list_review_work",
+     "at": "GET /ui/team/queue",
+     "does": "What to look at next, the most useful first, with the reason. scope is all, mine or unassigned."
+    },
+    {
+     "name": "list_review_items",
+     "at": "GET /review/items",
+     "does": "The review items by status and kind, also the ones decided already."
+    },
+    {
+     "name": "decide_review_item",
+     "at": "POST /review/items/{item_id}/decision",
+     "does": "Decide a review item. action is accept, reject, edit (with edit) or defer. edit may hold property_id, object_id, value, assertion_status, subject_class, class_id and valid_to."
+    },
+    {
+     "name": "set_review_status",
+     "at": "POST /review/tags",
+     "does": "Mark one thing as UNREVIEWED, REVIEWED, ACCEPTED or REJECTED. kind is fact, entity, class or property. A rejected fact is taken out and not added again."
+    },
+    {
+     "name": "set_review_statuses",
+     "at": "POST /review/tags/bulk",
+     "does": "Mark many things in one call. Each succeeds or fails on its own."
+    },
+    {
+     "name": "list_change_sets",
+     "at": "GET /ui/changesets",
+     "does": "The changes that agents and people made to the ontology, as sets."
+    },
+    {
+     "name": "get_change_set",
+     "at": "GET /ui/changesets/{cs_id}",
+     "does": "One change set with its ops, evidence and effect."
+    },
+    {
+     "name": "decide_change_set",
+     "at": "POST /changesets/{cs_id}/decisions",
+     "does": "Decide the ops of a change set that is live. The action of each is accept, reject (with reason) or edit (with op). accept_rest accepts what is not named."
+    },
+    {
+     "name": "revert_change_set",
+     "at": "POST /changesets/{cs_id}/revert",
+     "does": "Take a whole change set back. force does it even when later changes touched the same things."
+    },
+    {
+     "name": "list_suggestions",
+     "at": "GET /review/suggestions",
+     "does": "The facts and reports that agents suggested. state is open, accepted or rejected, or empty for all."
+    },
+    {
+     "name": "decide_suggestion",
+     "at": "POST /review/suggestions/{suggestion_id}/decision",
+     "does": "Accept or reject what an agent suggested. An accepted one changes the graph. This is meant to be a person's decision, so do not decide your own."
+    },
+    {
+     "name": "list_guidance",
+     "at": "GET /ui/rules",
+     "does": "What extraction learned from corrections, in plain words."
+    },
+    {
+     "name": "add_guidance",
+     "at": "POST /rules",
+     "does": "Teach extraction something. kind is one of block_fact, cannot_link, cannot_merge, forbid_entity, forbid_property, forbid_type, force_parent, must_link, not_contradiction and predicate_status. Look at list_guidance for what a payload holds."
+    },
+    {
+     "name": "remove_guidance",
+     "at": "DELETE /rules/{rule_id}",
+     "does": "Take back something extraction learned."
+    },
+    {
+     "name": "get_learning",
+     "at": "GET /ui/learn",
+     "does": "How well the review order foresees verdicts, and how many wrong facts it thinks are left."
+    },
+    {
+     "name": "calibrate_confidence",
+     "at": "POST /review/calibrate",
+     "does": "Fit the confidence of facts to the verdicts given so far."
+    },
+    {
+     "name": "list_history",
+     "at": "GET /ui/history",
+     "does": "Who changed what, newest first. layer is tbox (the ontology) or abox (the facts). before is next_before of the page before."
+    },
+    {
+     "name": "read_operation_log",
+     "at": "GET /log",
+     "does": "The log of every change in order, for a program that follows it. after is the last seq you have."
+    }
+   ]
+  },
+  {
+   "name": "team",
+   "about": "Working together in a namespace: discussions, proposals, owners and assignments.",
+   "operations": [
+    {
+     "name": "get_me",
+     "at": "GET /ui/team/me",
+     "does": "Who you are here, your role and what it allows."
+    },
+    {
+     "name": "list_team_members",
+     "at": "GET /ui/team/members",
+     "does": "The people of this namespace with their roles."
+    },
+    {
+     "name": "add_team_member",
+     "at": "POST /ui/team/members",
+     "does": "Add a person. role is viewer, curator, steward or admin."
+    },
+    {
+     "name": "edit_team_member",
+     "at": "PATCH /ui/team/members/{mid}",
+     "does": "Change a person's role or address, or switch them off."
+    },
+    {
+     "name": "renew_member_token",
+     "at": "POST /ui/team/members/{mid}/token",
+     "does": "Make a new personal access token for a person. The old one stops working. The answer holds the token, so show it to nobody else."
+    },
+    {
+     "name": "get_inbox",
+     "at": "GET /ui/team/inbox",
+     "does": "Your notifications, assignments, discussions and proposals."
+    },
+    {
+     "name": "mark_notifications_read",
+     "at": "POST /ui/team/notifications/read",
+     "does": "Mark notifications as read, all of them without ids."
+    },
+    {
+     "name": "list_discussions",
+     "at": "GET /ui/team/discussions",
+     "does": "The discussions. state is open, resolved or all."
+    },
+    {
+     "name": "get_comments",
+     "at": "GET /ui/team/comments",
+     "does": "The discussions about one thing."
+    },
+    {
+     "name": "add_comment",
+     "at": "POST /ui/team/comments",
+     "does": "Comment on a thing, or answer in a thread. target_kind is fact, entity, class, property, proposal or document. @name tells that person."
+    },
+    {
+     "name": "resolve_discussion",
+     "at": "POST /ui/team/comments/{thread_id}/resolve",
+     "does": "Close a discussion, or open it again with resolved false."
+    },
+    {
+     "name": "list_marks",
+     "at": "GET /ui/team/marks",
+     "does": "Which things have an owner, an assignee or an open discussion."
+    },
+    {
+     "name": "assign_items",
+     "at": "POST /ui/team/assign",
+     "does": "Give things to a person to look at. Each item has kind and id. Without an assignee they are taken back."
+    },
+    {
+     "name": "finish_assignment",
+     "at": "POST /ui/team/assign/{target_id}/done",
+     "does": "Say that an assignment is done."
+    },
+    {
+     "name": "set_owner",
+     "at": "POST /ui/team/owners",
+     "does": "Say who looks after a class or property. Without an owner nobody does."
+    },
+    {
+     "name": "list_proposals",
+     "at": "GET /ui/team/proposals",
+     "does": "The proposed changes to the ontology."
+    },
+    {
+     "name": "get_proposal",
+     "at": "GET /ui/team/proposals/{pid}",
+     "does": "One proposal with its preview, votes and discussion."
+    },
+    {
+     "name": "draft_proposal",
+     "at": "POST /ui/team/proposals/draft",
+     "does": "Turn plain words or ops into ops with a preview, and keep nothing.",
+     "reads": true
+    },
+    {
+     "name": "propose_change",
+     "at": "POST /ui/team/proposals",
+     "does": "Propose a change to the ontology for the team to vote on. The ops are those of edit_ontology."
+    },
+    {
+     "name": "vote_on_proposal",
+     "at": "POST /ui/team/proposals/{pid}/vote",
+     "does": "Vote on a proposal. vote is approve, changes or none, which takes a vote back."
+    },
+    {
+     "name": "decide_proposal",
+     "at": "POST /ui/team/proposals/{pid}/{action}",
+     "does": "Close a proposal. action is apply, decline or withdraw."
+    },
+    {
+     "name": "list_conflicts",
+     "at": "GET /ui/team/conflicts",
+     "does": "Things that people or sources disagree on."
+    },
+    {
+     "name": "list_activity",
+     "at": "GET /ui/team/activity",
+     "does": "What happened lately, by person and kind."
+    },
+    {
+     "name": "get_quality",
+     "at": "GET /ui/team/quality",
+     "does": "How good the graph is: coverage, review and trouble by class."
+    },
+    {
+     "name": "list_saved_views",
+     "at": "GET /ui/team/views",
+     "does": "The saved filters."
+    },
+    {
+     "name": "save_view",
+     "at": "POST /ui/team/views",
+     "does": "Save a filter under a name. view is the screen, and query its filters."
+    },
+    {
+     "name": "delete_view",
+     "at": "DELETE /ui/team/views/{vid}",
+     "does": "Delete a saved filter."
+    },
+    {
+     "name": "export_list",
+     "at": "GET /ui/team/export/{what}",
+     "does": "The glossary, entities or facts as a file. what is glossary, entities or facts. format is csv, jsonl, or md for the glossary."
+    }
+   ]
+  },
+  {
+   "name": "alerts",
+   "about": "Hearing about changes. Alerts are your own.",
+   "operations": [
+    {
+     "name": "list_alerts",
+     "at": "GET /ui/team/alerts",
+     "does": "Your alerts, newest first. kind is contradiction, expiry or change. state is open, snoozed, done or all."
+    },
+    {
+     "name": "scan_for_alerts",
+     "at": "POST /ui/team/alerts/scan",
+     "does": "Look for changes now. today moves the clock for end dates."
+    },
+    {
+     "name": "mark_alerts_read",
+     "at": "POST /ui/team/alerts/read",
+     "does": "Mark alerts as read, all of them without ids."
+    },
+    {
+     "name": "close_alerts",
+     "at": "POST /ui/team/alerts/done",
+     "does": "Close alerts, all of them without ids."
+    },
+    {
+     "name": "set_alert_state",
+     "at": "POST /ui/team/alerts/{aid}/state",
+     "does": "Close one alert or open it again. state is done or open."
+    },
+    {
+     "name": "snooze_alert",
+     "at": "POST /ui/team/alerts/{aid}/snooze",
+     "does": "Hide an alert for some days, at most 90. 0 wakes it up."
+    },
+    {
+     "name": "extend_fact_of_alert",
+     "at": "POST /ui/team/alerts/{aid}/extend",
+     "does": "Say that a fact which ended, or is about to, still holds. valid_to is its new end, none when left out."
+    },
+    {
+     "name": "list_watches",
+     "at": "GET /ui/team/alerts/watches",
+     "does": "What you watch."
+    },
+    {
+     "name": "list_watchers",
+     "at": "GET /ui/team/alerts/watching",
+     "does": "Who watches a thing."
+    },
+    {
+     "name": "add_watch",
+     "at": "POST /ui/team/alerts/watches",
+     "does": "Watch a thing. scope is all, key or custom (with properties). kinds are contradiction, expiry and change."
+    },
+    {
+     "name": "edit_watch",
+     "at": "PATCH /ui/team/alerts/watches/{wid}",
+     "does": "Change what a watch covers."
+    },
+    {
+     "name": "remove_watch",
+     "at": "DELETE /ui/team/alerts/watches/{wid}",
+     "does": "Stop watching."
+    },
+    {
+     "name": "get_alert_preferences",
+     "at": "GET /ui/team/alerts/prefs",
+     "does": "What you hear about without watching it."
+    },
+    {
+     "name": "set_alert_preferences",
+     "at": "PUT /ui/team/alerts/prefs",
+     "does": "Change what you hear about without watching it. soon_days is how many days before the end of a fact."
+    }
+   ]
+  },
+  {
+   "name": "automations",
+   "about": "Rules that act when the graph changes.",
+   "operations": [
+    {
+     "name": "list_automations",
+     "at": "GET /ui/automations",
+     "does": "The rules with their state and what waits for a person."
+    },
+    {
+     "name": "get_automation_catalog",
+     "at": "GET /ui/automations/catalog",
+     "does": "What a rule can react to and do, with examples. Read it before you write a rule."
+    },
+    {
+     "name": "get_automation",
+     "at": "GET /ui/automations/rules/{rule_id}",
+     "does": "One rule with its text."
+    },
+    {
+     "name": "get_automation_history",
+     "at": "GET /ui/automations/rules/{rule_id}/history",
+     "does": "Every version of a rule."
+    },
+    {
+     "name": "check_automation",
+     "at": "POST /ui/automations/check",
+     "does": "Check the text of a rule, or turn a form into one.",
+     "reads": true
+    },
+    {
+     "name": "try_automation",
+     "at": "POST /ui/automations/try",
+     "does": "Play a rule on the last changes, and send nothing.",
+     "reads": true
+    },
+    {
+     "name": "create_automation",
+     "at": "POST /ui/automations/rules",
+     "does": "Save a new rule as a draft. It does nothing until publish_automation."
+    },
+    {
+     "name": "save_automation",
+     "at": "PUT /ui/automations/rules/{rule_id}",
+     "does": "Save a new draft of a rule. The live one goes on until you publish."
+    },
+    {
+     "name": "publish_automation",
+     "at": "POST /ui/automations/rules/{rule_id}/publish",
+     "does": "Make the draft of a rule live. From then on it acts by itself, and may send messages to the outside."
+    },
+    {
+     "name": "pause_automation",
+     "at": "POST /ui/automations/rules/{rule_id}/pause",
+     "does": "Pause a rule."
+    },
+    {
+     "name": "restore_automation",
+     "at": "POST /ui/automations/rules/{rule_id}/restore",
+     "does": "Bring back an earlier version of a rule as its draft."
+    },
+    {
+     "name": "delete_automation",
+     "at": "DELETE /ui/automations/rules/{rule_id}",
+     "does": "Delete a rule."
+    },
+    {
+     "name": "explain_automations",
+     "at": "GET /ui/automations/why",
+     "does": "Which rules the last changes of an entity started, and why the others did not start."
+    },
+    {
+     "name": "list_automation_runs",
+     "at": "GET /ui/automations/runs",
+     "does": "What the rules did."
+    },
+    {
+     "name": "get_automation_run",
+     "at": "GET /ui/automations/runs/{run_id}",
+     "does": "One run, step by step."
+    },
+    {
+     "name": "answer_automation_run",
+     "at": "POST /ui/automations/runs/{run_id}/answer",
+     "does": "Go on with a run that asks. sent means that the call was carried out, again repeats it, and stop ends the run."
+    },
+    {
+     "name": "list_connections",
+     "at": "GET /ui/automations/connections",
+     "does": "The places rules may reach. Their secrets are never shown."
+    },
+    {
+     "name": "list_connection_tools",
+     "at": "POST /ui/automations/connections/tools",
+     "does": "Ask an MCP server which tools it has, before you connect it. This calls the server."
+    },
+    {
+     "name": "save_connection",
+     "at": "PUT /ui/automations/connections/{name}",
+     "does": "Connect Slack, a web hook or an MCP server, or change the connection."
+    },
+    {
+     "name": "delete_connection",
+     "at": "DELETE /ui/automations/connections/{name}",
+     "does": "Remove a connection. Rules that use it fail from then on."
+    }
+   ]
+  },
+  {
+   "name": "reasoner",
+   "about": "Statements beyond the ontology, and what follows from them. The is_a, is_part_of, why, why_not, describe_term and check_data tools answer the common questions.",
+   "operations": [
+    {
+     "name": "list_statements",
+     "at": "argus.reasoner.v1.ReasonerService/ListStatements",
+     "does": "The statements, and with includeOntology also those the ontology makes.",
+     "reads": true
+    },
+    {
+     "name": "add_statements",
+     "at": "argus.reasoner.v1.ReasonerService/Assert",
+     "does": "Add statements, all or none, and see what follows from them. With dryRun nothing is written."
+    },
+    {
+     "name": "retract_statements",
+     "at": "argus.reasoner.v1.ReasonerService/Retract",
+     "does": "Take statements back by id. With dryRun nothing is written."
+    },
+    {
+     "name": "check_statement",
+     "at": "argus.reasoner.v1.ReasonerService/Ask",
+     "does": "Whether a statement of any form follows.",
+     "reads": true
+    },
+    {
+     "name": "check_kind",
+     "at": "argus.reasoner.v1.ReasonerService/IsA",
+     "does": "Whether one class or individual is of a class, with the proof.",
+     "reads": true
+    },
+    {
+     "name": "check_part",
+     "at": "argus.reasoner.v1.ReasonerService/IsPartOf",
+     "does": "Whether one thing is part of another, with the proof.",
+     "reads": true
+    },
+    {
+     "name": "explain_statement",
+     "at": "argus.reasoner.v1.ReasonerService/Explain",
+     "does": "The smallest sets of statements that a conclusion follows from.",
+     "reads": true
+    },
+    {
+     "name": "explain_missing_statement",
+     "at": "argus.reasoner.v1.ReasonerService/WhyNot",
+     "does": "What would have to be stated for a statement to follow.",
+     "reads": true
+    },
+    {
+     "name": "describe_name",
+     "at": "argus.reasoner.v1.ReasonerService/Describe",
+     "does": "The kinds, wholes and parts of a name.",
+     "reads": true
+    },
+    {
+     "name": "check_consistency",
+     "at": "argus.reasoner.v1.ReasonerService/Consistency",
+     "does": "Contradictions, and classes that can have no instance.",
+     "reads": true
+    },
+    {
+     "name": "validate_shapes",
+     "at": "argus.reasoner.v1.ReasonerService/Validate",
+     "does": "Check the facts, with what follows from them, against SHACL shapes. You can bring your own.",
+     "reads": true
+    },
+    {
+     "name": "import_owl",
+     "at": "argus.reasoner.v1.ReasonerService/Import",
+     "does": "Add an OWL ontology. All of it is written or none."
+    }
+   ]
+  },
+  {
+   "name": "standards",
+   "about": "Matching the ontology to schema.org and FIBO.",
+   "operations": [
+    {
+     "name": "get_alignment",
+     "at": "GET /ui/align",
+     "does": "Every class and property with its match, or the best candidates."
+    },
+    {
+     "name": "refresh_alignment",
+     "at": "POST /ui/align/refresh",
+     "does": "Look for matches again. What people decided stays."
+    },
+    {
+     "name": "decide_alignment",
+     "at": "POST /ui/align/decide",
+     "does": "Decide a match. action is accept, reject, no_match or reset. relation is exactMatch, closeMatch, broadMatch, narrowMatch or relatedMatch."
+    },
+    {
+     "name": "accept_alignments",
+     "at": "POST /ui/align/bulk",
+     "does": "Accept every candidate above a confidence."
+    },
+    {
+     "name": "search_standard_terms",
+     "at": "GET /ui/align/terms",
+     "does": "Find a term of a standard by name or definition."
+    },
+    {
+     "name": "get_standard_term",
+     "at": "GET /ui/align/term",
+     "does": "One term of a standard."
+    },
+    {
+     "name": "list_standards",
+     "at": "GET /ui/align/vocabularies",
+     "does": "The standards that can be matched."
+    }
+   ]
+  },
+  {
+   "name": "answer_tests",
+   "about": "Questions with expected answers, to see whether argus still answers them well.",
+   "operations": [
+    {
+     "name": "list_test_datasets",
+     "at": "argus.answertests.v1.AnswerTestsService/ListDatasets",
+     "does": "The datasets.",
+     "reads": true
+    },
+    {
+     "name": "save_test_dataset",
+     "at": "argus.answertests.v1.AnswerTestsService/PutDataset",
+     "does": "Make a dataset, or rename the one with the id."
+    },
+    {
+     "name": "delete_test_dataset",
+     "at": "argus.answertests.v1.AnswerTestsService/DeleteDataset",
+     "does": "Delete a dataset with its questions, runs and results. This cannot be undone."
+    },
+    {
+     "name": "list_test_questions",
+     "at": "argus.answertests.v1.AnswerTestsService/ListQuestions",
+     "does": "The questions of a dataset.",
+     "reads": true
+    },
+    {
+     "name": "save_test_questions",
+     "at": "argus.answertests.v1.AnswerTestsService/PutQuestions",
+     "does": "Add questions, and replace those that carry an id."
+    },
+    {
+     "name": "delete_test_questions",
+     "at": "argus.answertests.v1.AnswerTestsService/DeleteQuestions",
+     "does": "Delete questions of a dataset."
+    },
+    {
+     "name": "import_test_questions",
+     "at": "argus.answertests.v1.AnswerTestsService/Import",
+     "does": "Add the questions of a CSV or JSON file. data is the file in base64."
+    },
+    {
+     "name": "start_test_run",
+     "at": "argus.answertests.v1.AnswerTestsService/StartRun",
+     "does": "Ask every question of a dataset in the background. useModel and grade call a model, up to budgetUsd."
+    },
+    {
+     "name": "get_test_run",
+     "at": "argus.answertests.v1.AnswerTestsService/GetRun",
+     "does": "How far a run is, and its score.",
+     "reads": true
+    },
+    {
+     "name": "list_test_runs",
+     "at": "argus.answertests.v1.AnswerTestsService/ListRuns",
+     "does": "The runs, newest first.",
+     "reads": true
+    },
+    {
+     "name": "list_test_results",
+     "at": "argus.answertests.v1.AnswerTestsService/ListResults",
+     "does": "Each answer of a run with its verdict.",
+     "reads": true
+    },
+    {
+     "name": "cancel_test_run",
+     "at": "argus.answertests.v1.AnswerTestsService/CancelRun",
+     "does": "Stop a run."
+    },
+    {
+     "name": "compare_test_runs",
+     "at": "argus.answertests.v1.AnswerTestsService/CompareRuns",
+     "does": "Which answers got better or worse between two runs.",
+     "reads": true
+    },
+    {
+     "name": "correct_test_verdict",
+     "at": "argus.answertests.v1.AnswerTestsService/CorrectVerdict",
+     "does": "Put your verdict in place of the graded one."
+    }
+   ]
+  },
+  {
+   "name": "namespaces",
+   "about": "Separate knowledge graphs. Every tool takes the namespace to work in.",
+   "operations": [
+    {
+     "name": "list_namespaces",
+     "at": "GET /ui/namespaces",
+     "does": "The namespaces with their state."
+    },
+    {
+     "name": "create_namespace",
+     "at": "POST /ui/namespaces",
+     "does": "Make an empty namespace.",
+     "input": {
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Its name in addresses: a to z, 0 to 9, _ and -."
+       },
+       "title": {
+        "type": "string",
+        "description": "The name people see."
+       }
+      },
+      "required": [
+       "name"
+      ]
+     }
+    },
+    {
+     "name": "clone_namespace",
+     "at": "POST /ui/namespaces/clone",
+     "does": "Copy the namespace you work in, now or as it was known at an earlier moment. The copying goes on in the background, see list_namespaces.",
+     "input": {
+      "properties": {
+       "targets": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "title": {
+           "type": "string"
+          },
+          "as_of": {
+           "type": "string",
+           "description": "Copy what was known at this moment, now when left out."
+          }
+         },
+         "required": [
+          "name"
+         ]
+        }
+       }
+      },
+      "required": [
+       "targets"
+      ]
+     }
+    },
+    {
+     "name": "list_samples",
+     "at": "GET /ui/samples",
+     "does": "The sample datasets."
+    },
+    {
+     "name": "load_sample",
+     "at": "POST /ui/samples",
+     "does": "Load a sample into a namespace of its own, in the background.",
+     "input": {
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "The id of the sample, from list_samples."
+       }
+      },
+      "required": [
+       "id"
+      ]
+     }
+    },
+    {
+     "name": "delete_sample_namespace",
+     "at": "DELETE /ui/samples",
+     "does": "Delete the namespace you work in, with its history. Only one that was made from a sample can be deleted. This cannot be undone."
+    }
+   ]
+  },
+  {
+   "name": "settings",
+   "about": "How a namespace works, models and what they cost.",
+   "operations": [
+    {
+     "name": "get_settings",
+     "at": "argus.settings.v1.SettingsService/Get",
+     "does": "The settings of the namespace, without the defaults.",
+     "reads": true
+    },
+    {
+     "name": "get_effective_settings",
+     "at": "argus.settings.v1.SettingsService/Effective",
+     "does": "The settings that count, with where each comes from.",
+     "reads": true
+    },
+    {
+     "name": "list_settings_versions",
+     "at": "argus.settings.v1.SettingsService/History",
+     "does": "Every version of the settings, with who changed them.",
+     "reads": true
+    },
+    {
+     "name": "change_settings",
+     "at": "argus.settings.v1.SettingsService/Put",
+     "does": "Change the settings. With merge only the given fields change. Without it these replace all of them."
+    },
+    {
+     "name": "list_model_providers",
+     "at": "argus.llmgateway.v1.LLMGatewayService/Providers",
+     "does": "The model providers, and which one each step uses.",
+     "reads": true
+    },
+    {
+     "name": "get_model_spend",
+     "at": "argus.llmgateway.v1.LLMGatewayService/Spend",
+     "does": "What models cost, by step and model, and the cap.",
+     "reads": true
+    },
+    {
+     "name": "call_model",
+     "at": "argus.llmgateway.v1.LLMGatewayService/Generate",
+     "does": "Send messages to a model through the gateway of argus. This costs."
+    },
+    {
+     "name": "embed_with_model",
+     "at": "argus.llmgateway.v1.LLMGatewayService/Embed",
+     "does": "Turn texts into vectors with a model of the gateway. This may cost."
+    },
+    {
+     "name": "decide_with_model",
+     "at": "argus.llmgateway.v1.LLMGatewayService/Decide",
+     "does": "Let a model pick one of several options. This costs."
+    },
+    {
+     "name": "get_service_metrics",
+     "at": "GET /metrics",
+     "does": "Counts, review states and what review and models took."
+    },
+    {
+     "name": "get_overview",
+     "at": "GET /ui/summary",
+     "does": "The numbers of the Overview screen, and what needs a look."
+    }
+   ]
+  },
+  {
+   "name": "people",
+   "about": "Workspaces, people, agents, teams, roles and invites: who may do what.",
+   "operations": [
+    {
+     "name": "who_am_i",
+     "at": "argus.access.v1.AccessService/Me",
+     "does": "Who you are, the workspaces you are in, what you may do in each, and how many invites wait for you.",
+     "reads": true
+    },
+    {
+     "name": "my_recorded_name",
+     "at": "argus.access.v1.AccessService/WhoAmI",
+     "does": "The name that everything you do in a workspace is recorded under.",
+     "reads": true
+    },
+    {
+     "name": "create_workspace",
+     "at": "argus.access.v1.AccessService/CreateWorkspace",
+     "does": "Make a workspace, which you own."
+    },
+    {
+     "name": "rename_workspace",
+     "at": "argus.access.v1.AccessService/RenameWorkspace",
+     "does": "Change the name of a workspace."
+    },
+    {
+     "name": "pause_workspace",
+     "at": "argus.access.v1.AccessService/PauseWorkspace",
+     "does": "Stop all work in a workspace. Its owner can still open, resume or delete it."
+    },
+    {
+     "name": "resume_workspace",
+     "at": "argus.access.v1.AccessService/ResumeWorkspace",
+     "does": "End the pause of a workspace."
+    },
+    {
+     "name": "delete_workspace",
+     "at": "argus.access.v1.AccessService/DeleteWorkspace",
+     "does": "Erase a workspace with all its namespaces and everything in them. This cannot be undone."
+    },
+    {
+     "name": "list_people",
+     "at": "argus.access.v1.AccessService/ListMembers",
+     "does": "The people and agents of a workspace with their role and teams. tenant is the workspace's id, from who_am_i. ",
+     "reads": true
+    },
+    {
+     "name": "add_person_or_agent",
+     "at": "argus.access.v1.AccessService/AddMember",
+     "does": "Add a person or an agent (kind) with a role, teams and roles on namespaces. The answer has their first access token, which is never shown again."
+    },
+    {
+     "name": "set_person_role",
+     "at": "argus.access.v1.AccessService/SetMemberRole",
+     "does": "Give somebody another role in the whole workspace. Role ids are in list_roles."
+    },
+    {
+     "name": "remove_person",
+     "at": "argus.access.v1.AccessService/RemoveMember",
+     "does": "Take somebody out of a workspace with all their rights, teams and tokens."
+    },
+    {
+     "name": "list_access_tokens",
+     "at": "argus.access.v1.AccessService/ListTokens",
+     "does": "The access tokens somebody has, without the tokens themselves.",
+     "reads": true
+    },
+    {
+     "name": "create_access_token",
+     "at": "argus.access.v1.AccessService/CreateToken",
+     "does": "Make an access token for an agent, or for a person who does not sign in. It is shown this one time. An agent cannot make one for itself."
+    },
+    {
+     "name": "revoke_access_token",
+     "at": "argus.access.v1.AccessService/RevokeToken",
+     "does": "End an access token at once."
+    },
+    {
+     "name": "list_sign_ins",
+     "at": "argus.access.v1.AccessService/ListLogins",
+     "does": "How somebody signs in.",
+     "reads": true
+    },
+    {
+     "name": "list_teams",
+     "at": "argus.access.v1.AccessService/ListTeams",
+     "does": "The teams of a workspace with their members and rights.",
+     "reads": true
+    },
+    {
+     "name": "create_team",
+     "at": "argus.access.v1.AccessService/CreateTeam",
+     "does": "Make a team. group lets it follow a group of a sign-in provider."
+    },
+    {
+     "name": "update_team",
+     "at": "argus.access.v1.AccessService/UpdateTeam",
+     "does": "Rename a team, or change its description or group."
+    },
+    {
+     "name": "delete_team",
+     "at": "argus.access.v1.AccessService/DeleteTeam",
+     "does": "Delete a team with the rights it gives."
+    },
+    {
+     "name": "set_team_members",
+     "at": "argus.access.v1.AccessService/SetTeamMembers",
+     "does": "Add people to a team and take people out of it."
+    },
+    {
+     "name": "list_workspace_namespaces",
+     "at": "argus.access.v1.AccessService/ListNamespaces",
+     "does": "The namespaces of a workspace that a role can be given on.",
+     "reads": true
+    },
+    {
+     "name": "register_namespace",
+     "at": "argus.access.v1.AccessService/CreateNamespace",
+     "does": "Add an empty namespace to a workspace."
+    },
+    {
+     "name": "list_roles",
+     "at": "argus.access.v1.AccessService/ListRoles",
+     "does": "The roles of a workspace, and every right a role can hold.",
+     "reads": true
+    },
+    {
+     "name": "create_role",
+     "at": "argus.access.v1.AccessService/CreateRole",
+     "does": "Make a role of your own from the rights in list_roles. You can put in only rights that you have."
+    },
+    {
+     "name": "update_role",
+     "at": "argus.access.v1.AccessService/UpdateRole",
+     "does": "Change a role you made, and with it what everybody who has it may do."
+    },
+    {
+     "name": "delete_role",
+     "at": "argus.access.v1.AccessService/DeleteRole",
+     "does": "Delete a role that nobody has."
+    },
+    {
+     "name": "list_grants",
+     "at": "argus.access.v1.AccessService/ListGrants",
+     "does": "Who has which role on which namespace.",
+     "reads": true
+    },
+    {
+     "name": "grant_role",
+     "at": "argus.access.v1.AccessService/Grant",
+     "does": "Give a person, an agent or a team a role on one namespace. subject.kind is user or team."
+    },
+    {
+     "name": "revoke_role",
+     "at": "argus.access.v1.AccessService/Revoke",
+     "does": "Take back a role on a namespace, by the id of its grant."
+    },
+    {
+     "name": "effective_rights",
+     "at": "argus.access.v1.AccessService/Effective",
+     "does": "Everything somebody may do in the workspace and on each namespace, with the grants that give it.",
+     "reads": true
+    },
+    {
+     "name": "invite_person",
+     "at": "argus.access.v1.AccessService/CreateInvite",
+     "does": "Invite an address with a role, teams and roles on namespaces. No mail is sent: they see it once they sign in."
+    },
+    {
+     "name": "list_sent_invites",
+     "at": "argus.access.v1.AccessService/ListSentInvites",
+     "does": "The invites of a workspace.",
+     "reads": true
+    },
+    {
+     "name": "withdraw_invite",
+     "at": "argus.access.v1.AccessService/RevokeInvite",
+     "does": "Take back an invite that nobody has answered."
+    },
+    {
+     "name": "list_my_invites",
+     "at": "argus.access.v1.AccessService/ListMyInvites",
+     "does": "The invites to you.",
+     "reads": true
+    },
+    {
+     "name": "accept_invite",
+     "at": "argus.access.v1.AccessService/AcceptInvite",
+     "does": "Accept an invite to you."
+    },
+    {
+     "name": "reject_invite",
+     "at": "argus.access.v1.AccessService/RejectInvite",
+     "does": "Decline an invite to you."
+    },
+    {
+     "name": "read_access_log",
+     "at": "argus.access.v1.AccessService/ListAudit",
+     "does": "Who changed people, roles, rights and invites, the newest first.",
+     "reads": true
+    },
+    {
+     "name": "check_right",
+     "at": "argus.access.v1.AccessService/Check",
+     "does": "Whether you may do one thing (action) in a workspace or on a namespace.",
+     "reads": true
+    }
+   ]
+  }
+ ],
+ "same": {
+  "GET /assertions": "list_facts",
+  "GET /changesets": "list_change_sets",
+  "GET /changesets/{id}": "get_change_set",
+  "GET /documents": "list_documents",
+  "GET /entities": "list_entities",
+  "GET /entities/{id}": "get_entity",
+  "GET /ontology/diff": "compare_ontology_versions",
+  "GET /ontology/versions": "list_ontology_versions",
+  "GET /rules": "list_guidance",
+  "GET /runs": "list_uploads",
+  "GET /runs/{id}": "get_upload",
+  "GET /ui/align/export": "export_ontology",
+  "GET /ui/queue": "list_review_work",
+  "GET /ui/search": "search_all",
+  "GET /ui/settings": "get_settings",
+  "GET /ui/settings/effective": "get_effective_settings",
+  "GET /ui/settings/history": "list_settings_versions",
+  "GET /ui/team/alerts/count": "list_alerts",
+  "POST /entities/merge": "merge_entities",
+  "POST /entities/{id}/retype": "retype_entities",
+  "POST /runs/{kind}": "run_discovery",
+  "PUT /ui/settings": "change_settings",
+  "argus.alerts.v1.AlertsService/Count": "list_alerts",
+  "argus.alerts.v1.AlertsService/DoneAll": "close_alerts",
+  "argus.alerts.v1.AlertsService/Extend": "extend_fact_of_alert",
+  "argus.alerts.v1.AlertsService/GetPrefs": "get_alert_preferences",
+  "argus.alerts.v1.AlertsService/ListAlerts": "list_alerts",
+  "argus.alerts.v1.AlertsService/ListWatches": "list_watches",
+  "argus.alerts.v1.AlertsService/MarkRead": "mark_alerts_read",
+  "argus.alerts.v1.AlertsService/PutPrefs": "set_alert_preferences",
+  "argus.alerts.v1.AlertsService/Scan": "scan_for_alerts",
+  "argus.alerts.v1.AlertsService/SetState": "set_alert_state",
+  "argus.alerts.v1.AlertsService/Unwatch": "remove_watch",
+  "argus.alerts.v1.AlertsService/Watch": "add_watch",
+  "argus.alerts.v1.AlertsService/Watching": "list_watchers",
+  "argus.align.v1.AlignService/BulkAccept": "accept_alignments",
+  "argus.align.v1.AlignService/Decide": "decide_alignment",
+  "argus.align.v1.AlignService/GetTerm": "get_standard_term",
+  "argus.align.v1.AlignService/ListVocabularies": "list_standards",
+  "argus.align.v1.AlignService/Mappings": "get_alignment",
+  "argus.align.v1.AlignService/Refresh": "refresh_alignment",
+  "argus.align.v1.AlignService/SearchTerms": "search_standard_terms",
+  "argus.align.v1.AlignService/View": "get_alignment",
+  "argus.ask.v1.AskService/Ask": "ask_question",
+  "argus.ask.v1.AskService/Suggest": "suggest_questions",
+  "argus.extraction.v1.ExtractionService/StartDiscovery": "run_discovery",
+  "argus.extraction.v1.ExtractionService/StartPopulation": "run_population",
+  "argus.ingest.v1.IngestService/DeleteDocument": "delete_document",
+  "argus.ingest.v1.IngestService/GetDocument": "get_document",
+  "argus.ingest.v1.IngestService/ListDocuments": "list_documents",
+  "argus.ingest.v1.IngestService/ListUploads": "list_uploads",
+  "argus.ingest.v1.IngestService/PutDocument": "add_document",
+  "argus.ingest.v1.IngestService/Upload": "upload_file",
+  "argus.knowledge.v1.KnowledgeService/Contradictions": "list_contradictions",
+  "argus.knowledge.v1.KnowledgeService/Diff": "compare_points_in_time",
+  "argus.knowledge.v1.KnowledgeService/Duplicates": "list_duplicate_facts",
+  "argus.knowledge.v1.KnowledgeService/EditFact": "edit_fact",
+  "argus.knowledge.v1.KnowledgeService/FactHistory": "get_history",
+  "argus.knowledge.v1.KnowledgeService/GetEntity": "get_entity_page",
+  "argus.knowledge.v1.KnowledgeService/ListEntities": "list_entities",
+  "argus.knowledge.v1.KnowledgeService/ListFacts": "list_facts",
+  "argus.knowledge.v1.KnowledgeService/Merge": "merge_entities",
+  "argus.knowledge.v1.KnowledgeService/MergeCandidates": "list_duplicate_candidates",
+  "argus.knowledge.v1.KnowledgeService/Neighbours": "get_entity_graph",
+  "argus.knowledge.v1.KnowledgeService/Paths": "find_paths",
+  "argus.knowledge.v1.KnowledgeService/Retype": "retype_entities",
+  "argus.knowledge.v1.KnowledgeService/SetValidity": "set_fact_validity",
+  "argus.knowledge.v1.KnowledgeService/Snapshot": "get_snapshot",
+  "argus.knowledge.v1.KnowledgeService/Summary": "get_entity_summary",
+  "argus.knowledge.v1.KnowledgeService/Timeline": "get_timeline",
+  "argus.knowledge.v1.KnowledgeService/UndoMerge": "undo_merge",
+  "argus.namespaces.v1.NamespacesService/Clone": "clone_namespace",
+  "argus.namespaces.v1.NamespacesService/Create": "create_namespace",
+  "argus.namespaces.v1.NamespacesService/List": "list_namespaces",
+  "argus.registry.v1.RegistryService/Apply": "edit_ontology",
+  "argus.registry.v1.RegistryService/Diff": "compare_ontology_versions",
+  "argus.registry.v1.RegistryService/Export": "export_ontology",
+  "argus.registry.v1.RegistryService/GetElement": "get_ontology_element",
+  "argus.registry.v1.RegistryService/GetOntology": "get_ontology_document",
+  "argus.registry.v1.RegistryService/ListChangeSets": "list_change_sets",
+  "argus.registry.v1.RegistryService/Undo": "revert_change_set",
+  "argus.registry.v1.RegistryService/Validate": "validate_ontology",
+  "argus.review.v1.ReviewService/AddComment": "add_comment",
+  "argus.review.v1.ReviewService/Assign": "assign_items",
+  "argus.review.v1.ReviewService/Calibrate": "calibrate_confidence",
+  "argus.review.v1.ReviewService/Decide": "decide_review_item",
+  "argus.review.v1.ReviewService/DecideProposal": "decide_proposal",
+  "argus.review.v1.ReviewService/DecideSuggestion": "decide_suggestion",
+  "argus.review.v1.ReviewService/Learning": "get_learning",
+  "argus.review.v1.ReviewService/ListComments": "get_comments",
+  "argus.review.v1.ReviewService/ListMembers": "list_team_members",
+  "argus.review.v1.ReviewService/ListProposals": "list_proposals",
+  "argus.review.v1.ReviewService/ListSuggestions": "list_suggestions",
+  "argus.review.v1.ReviewService/Propose": "propose_change",
+  "argus.review.v1.ReviewService/PutMember": "add_team_member",
+  "argus.review.v1.ReviewService/Quality": "get_quality",
+  "argus.review.v1.ReviewService/Queue": "list_review_work",
+  "argus.review.v1.ReviewService/ResolveThread": "resolve_discussion",
+  "argus.review.v1.ReviewService/Tag": "set_review_status",
+  "argus.review.v1.ReviewService/Vote": "vote_on_proposal",
+  "argus.rules.v1.RulesService/AnswerRun": "answer_automation_run",
+  "argus.rules.v1.RulesService/DeleteConnection": "delete_connection",
+  "argus.rules.v1.RulesService/DeleteRule": "delete_automation",
+  "argus.rules.v1.RulesService/GetCatalog": "get_automation_catalog",
+  "argus.rules.v1.RulesService/GetHistory": "get_automation_history",
+  "argus.rules.v1.RulesService/GetRule": "get_automation",
+  "argus.rules.v1.RulesService/GetRun": "get_automation_run",
+  "argus.rules.v1.RulesService/ListConnections": "list_connections",
+  "argus.rules.v1.RulesService/ListRules": "list_automations",
+  "argus.rules.v1.RulesService/ListRuns": "list_automation_runs",
+  "argus.rules.v1.RulesService/OfferTools": "list_connection_tools",
+  "argus.rules.v1.RulesService/PauseRule": "pause_automation",
+  "argus.rules.v1.RulesService/PublishRule": "publish_automation",
+  "argus.rules.v1.RulesService/PutConnection": "save_connection",
+  "argus.rules.v1.RulesService/RestoreRule": "restore_automation",
+  "argus.rules.v1.RulesService/SaveRule": "save_automation",
+  "argus.rules.v1.RulesService/TryRule": "try_automation",
+  "argus.rules.v1.RulesService/Why": "explain_automations",
+  "argus.search.v1.SearchService/Reindex": "rebuild_search",
+  "argus.search.v1.SearchService/Search": "search_all",
+  "argus.search.v1.SearchService/Similar": "find_similar_entities",
+  "argus.search.v1.SearchService/Status": "get_search_status"
+ },
+ "left_out": {
+  "GET /health": "It tells a load balancer that the process runs.",
+  "POST /ui/team/pulse": "The workbench says every few seconds which screen a person looks at.",
+  "argus.access.v1.AccessService/LinkLogin": "It joins a person's own sign-in to their token, which only they can do.",
+  "argus.alerts.v1.AlertsService/Stream": "It stays open. Ask list_alerts again instead.",
+  "argus.ask.v1.AskService/CallTool": "It runs an agent tool, which MCP does.",
+  "argus.ask.v1.AskService/ListTools": "It lists the agent tools, which MCP does.",
+  "argus.extraction.v1.ExtractionService/WatchRun": "It stays open. Ask get_extraction_run again instead.",
+  "argus.ingest.v1.IngestService/Watch": "It stays open. Ask read_operation_log again instead.",
+  "argus.knowledge.v1.KnowledgeService/Watch": "It stays open. Ask read_operation_log again instead.",
+  "argus.llmgateway.v1.LLMGatewayService/Stream": "It is call_model, sent word by word."
+ }
+}

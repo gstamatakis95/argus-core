@@ -74,7 +74,7 @@ func TestMoreRetriesThanAreMadeStillFallBack(t *testing.T) {
 // TestRoutingFallbackBudget checks a route with a failing first provider, the budget and the tool hook.
 func TestRoutingFallbackBudget(t *testing.T) {
 	a, b := &fake{name: "a", fails: 10}, &fake{name: "b", cost: 0.6}
-	s := New(ParseRoutes("generate=a,b; decide=decider"))
+	s := New(ParseRoutes("generate=a,b decide=decider"))
 	s.Register(a)
 	s.Register(b)
 	s.Register(decider{choice: "yes"})
@@ -85,7 +85,7 @@ func TestRoutingFallbackBudget(t *testing.T) {
 	req := &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{RunId: "r1", Step: "extract"}}
 	got, err := s.Generate(ctx, req)
 	if err != nil || got.GetProvider() != "b" || a.calls != 2 || len(tools.names) != 1 {
-		t.Fatalf("got %v err %v; a called %d times", got, err, a.calls)
+		t.Fatalf("got %v err %v, a called %d times", got, err, a.calls)
 	}
 	if _, err := s.Generate(ctx, req); err != nil {
 		t.Fatal(err)

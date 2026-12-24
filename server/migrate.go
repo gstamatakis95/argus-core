@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 
+	access "github.com/gstamatakis95/argus-core/internal/access/store"
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/align"
 	"github.com/gstamatakis95/argus-core/internal/answertests"
@@ -32,7 +33,8 @@ type schema struct {
 	fs   []fs.FS
 }
 
-// schemas lists every schema. A domain's own migrations come after the store's base.
+// schemas lists every schema but that of the access domain, whose store migrates itself. A domain's own migrations come
+// after the store's base.
 func schemas() []schema {
 	base := store.Migrations()
 	return []schema{
@@ -56,11 +58,11 @@ func schemas() []schema {
 // Schemas names every Postgres schema core works in, for whoever grants a role its rights.
 func Schemas() []string {
 	all := schemas()
-	out := make([]string, len(all))
+	out := make([]string, len(all), len(all)+1)
 	for i, s := range all {
 		out[i] = s.name
 	}
-	return out
+	return append(out, access.Schema)
 }
 
 // Migrate applies every pending migration.
@@ -73,6 +75,11 @@ func Migrate(ctx context.Context, url string) error {
 			return fmt.Errorf("migrate %s: %w", s.name, err)
 		}
 	}
+	st, err := access.Open(ctx, url)
+	if err != nil {
+		return fmt.Errorf("migrate %s: %w", access.Schema, err)
+	}
+	st.Close()
 	return nil
 }
 

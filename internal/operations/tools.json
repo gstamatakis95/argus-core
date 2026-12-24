@@ -1,0 +1,77 @@
+[
+ {
+  "name": "find_operations",
+  "description": "Look up what else can be done in argus, beyond the other tools: everything a person can do in the workbench, such as adding documents, editing facts and the ontology, deciding reviews, automations, alerts, settings and namespaces. Without arguments it lists every area with its operations. With a query or an area it lists the operations that fit, and with names it says what each of them takes.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "query": {
+     "type": "string",
+     "description": "Words for what you want to do, such as: merge entities."
+    },
+    "area": {
+     "type": "string",
+     "description": "Only the operations of this area."
+    },
+    "names": {
+     "type": "array",
+     "items": {"type": "string"},
+     "description": "Say what these operations do and which arguments they take."
+    }
+   }
+  }
+ },
+ {
+  "name": "read_operation",
+  "description": "Run an operation that only reads. Look up its name and arguments with find_operations first. An answer that is too long comes in parts.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "operation": {
+     "type": "string",
+     "description": "The name of the operation."
+    },
+    "arguments": {
+     "type": "object",
+     "description": "Its arguments, as find_operations describes them."
+    },
+    "namespace": {
+     "type": "string",
+     "description": "The namespace to work in. The one you are connected to when left out."
+    },
+    "from": {
+     "type": "integer",
+     "description": "Read on from here: next_from of the part before."
+    }
+   },
+   "required": ["operation"]
+  }
+ },
+ {
+  "name": "change_operation",
+  "description": "Run an operation that changes something, at once and under your name. It needs the same right a person needs for it. Some cannot be undone, and their description says so. Look up the name and arguments with find_operations first. When you only think that a fact is wrong or missing, use suggest_fact or report_wrong_answer instead, so that a person decides.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "operation": {
+     "type": "string",
+     "description": "The name of the operation."
+    },
+    "arguments": {
+     "type": "object",
+     "description": "Its arguments, as find_operations describes them."
+    },
+    "namespace": {
+     "type": "string",
+     "description": "The namespace to work in. The one you are connected to when left out."
+    },
+    "agent": {
+     "type": "string",
+     "description": "Your name, which the change is recorded under. A name you signed in with counts instead."
+    }
+   },
+   "required": ["operation"]
+  },
+  "edits": true
+ }
+]

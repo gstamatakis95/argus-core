@@ -139,8 +139,8 @@ func (ReviewStatus) EnumDescriptor() ([]byte, []int) {
 // authenticated caller when one is present and refuse a request whose scope differs from it.
 type Scope struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Tenant        string                 `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`       // 1-63 of a-z 0-9 _ - ; "default" on a laptop
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"` // one knowledge graph of the tenant; "default" unless more are made
+	Tenant        string                 `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`       // 1-63 of a-z 0-9 _ and -, "default" on a laptop
+	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"` // one knowledge graph of the tenant, "default" unless more are made
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -423,7 +423,7 @@ type Provenance struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Author        *Author                `protobuf:"bytes,1,opt,name=author,proto3" json:"author,omitempty"`
 	Evidence      []*Span                `protobuf:"bytes,2,rep,name=evidence,proto3" json:"evidence,omitempty"`
-	Confidence    float64                `protobuf:"fixed64,3,opt,name=confidence,proto3" json:"confidence,omitempty"` // calibrated probability in [0, 1]; 0 means not given
+	Confidence    float64                `protobuf:"fixed64,3,opt,name=confidence,proto3" json:"confidence,omitempty"` // calibrated probability in [0, 1], 0 means not given
 	RunId         string                 `protobuf:"bytes,4,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

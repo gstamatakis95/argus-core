@@ -22,6 +22,7 @@ func (g *API) staticRoutes() {
 	}
 	if g.Guides != nil {
 		g.mux.Handle("GET /docs/", g.Guides)
+		g.mux.Handle("GET /llms.txt", http.RedirectHandler("/docs/llms.txt", http.StatusFound))
 	} else {
 		g.mux.Handle("GET /docs/", http.RedirectHandler(guidesOnline, http.StatusFound))
 	}

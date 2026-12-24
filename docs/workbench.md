@@ -35,13 +35,15 @@ The workbench is the web UI. Everything on it is live data, and every fix goes t
 | History | Every version, who changed what, undo |
 | Guidance | Rules learned from corrections, and changes asked for in plain words |
 
+The menu on the left puts these screens under Knowledge, Schema, Work, Checks and Setup. Press a heading to fold its group. On a phone the button at the top left opens the menu.
+
 Quotes are always set in a serif face, so you can tell a person's words from the system's. Click a quote to open the source at that sentence.
 
 ![A quote opened in its source](img/workbench/source-drawer.png)
 
 ## Namespaces
 
-The menu at the top left says which namespace you are in and switches to another. Each one is a graph of its own, with its own documents, facts and settings. **Clone this namespace** makes a copy to try things in, as it is now or as it was on an earlier day. See [Cloning a namespace](cloning.md). **Explore a sample** opens one that is filled already, see [Exploring a sample](samples.md).
+The menu at the top left says which namespace you are in and switches to another. Each one is a graph of its own, with its own documents, facts and settings. **Clone** makes a copy to try things in, as it is now or as it was on an earlier day. See [Cloning a namespace](cloning.md). **Explore a sample** opens one that is filled already, see [Exploring a sample](samples.md).
 
 ## Adding files
 
@@ -50,7 +52,17 @@ Drag files or folders onto any screen.
 <picture><source media="(max-width: 1199px)" srcset="diagrams/files-phone.svg">
 <img src="diagrams/files.svg" alt="Drop, store, read, learn, extract. A file can be refused with a reason or recognised as a duplicate."></picture>
 
-A tray shows how far each file is, and keeps going if you leave the page. PDFs keep their headings and tables. There is no OCR, so a scan without text is refused.
+A tray shows how far each file is, and keeps going if you leave the page.
+
+| File | What is kept |
+| --- | --- |
+| PDF | Headings, paragraphs and tables. There is no OCR, so a scan without text is refused, and so is a file with a password |
+| Word (`.docx`) | Headings, lists and tables. Save an old `.doc` as `.docx` or PDF first |
+| PowerPoint (`.pptx`) | One section per slide, with its tables. Speaker notes and pictures are not read |
+| Markdown, text, web pages | Headings, paragraphs, lists and tables. Menus and scripts of a web page are left out |
+| Call transcripts (`.vtt`, `.srt`, `.json`, or `Name: words` in a text file) | Who said what, and when |
+
+Only the text is kept, not the original file. The same file twice is recognised and read once. A changed file with the same name becomes a new revision of the source. Spreadsheets, email files, pictures and sound are not read.
 
 ![Three files being read](img/drop/02-progress.png)
 
@@ -61,6 +73,10 @@ Customers say "account", other systems say `Organization`. The Standards screen 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/standards-phone.svg">
 <img src="diagrams/standards.svg" alt="The learned word Account matches Organization, and not FIBO's Account, which means something else."></picture>
 
+You say how close the match is, and the OWL export carries it. "The same thing" becomes an equivalence and "a narrower kind of it" a subclass. Anything weaker is only noted, so no other tool takes it for a fact. Matches that nobody has decided are marked as suggestions.
+
+On a small test set of our own (59 kinds and links, labelled by us) the right term comes first in 80% of the cases, and 86% of the suggestions are right. The shown confidence is only a rough guide, which is why a person decides.
+
 The ontology exports as OWL, SHACL, LinkML, JSON Schema, SSSOM and JSON-LD, with the review status of each part.
 
 ## The timeline
@@ -68,7 +84,3 @@ The ontology exports as OWL, SHACL, LinkML, JSON Schema, SSSOM and JSON-LD, with
 Two sliders, one for the world and one for our knowledge. Move either and the graph follows. See [Time](time.md).
 
 ![The timeline of the graph](img/timeline/timeline-world.png)
-
-## Read more
-
-In the archive: [every screen](archive/06-workbench.md), [files](archive/18-dropping-files.md), [standards](archive/19-standards-alignment.md), [the timeline](archive/20-timeline.md)

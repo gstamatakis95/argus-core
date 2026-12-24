@@ -25,11 +25,15 @@ Vectors of two models cannot be compared, so the index of a scope is built again
 
 | The question says | Argus reads |
 | --- | --- |
-| "in March" | the world in March, with what we know today |
-| "what did we believe in March" | our knowledge in March |
+| "in March", "last March" | the world in March, with what we know today |
+| "on 1 March 2026", "yesterday", "two weeks ago" | that day |
+| "before June 2026", "at the end of Q2" | 31 May 2026, 30 June 2026 |
 | "since May", "over time" | every value in that period |
+| "what did we believe on 1 April" | our knowledge at the end of 1 April, about that day |
+| "in April, what did we believe the plan was in February" | February, as we knew it at the end of April |
+| "what did we learn since June" | what was added or corrected in that time |
 
-The answer says which day it used. One click changes it.
+A month without a year is the most recent one. The answer says which day it used, and one click changes it. A day you set on the answer counts first, then the words of the question, then the clock in the top bar.
 
 ## When there is no answer
 
@@ -60,8 +64,4 @@ Pick another with `ARGUS_RERANKER`, or with `search.reranker` in the settings of
 ## Other ways in
 
 - **SPARQL** for exact questions over the graph, at any day.
-- **MCP** so that your own agents can ask. They can also [suggest a fact or report a wrong answer](review.md#facts-your-agents-suggest). See [usage](usage.md).
-
-## Read more
-
-In the archive: [how questions are understood](archive/16-ask-the-graph.md), [retrieval and recipes](archive/23-go-port.md#retrieval-for-ask-and-search)
+- **MCP** so that your own agents can ask. They can also [suggest a fact or report a wrong answer](review.md#facts-your-agents-suggest), and do [everything else a person can](agents.md).

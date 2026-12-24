@@ -1,53 +1,57 @@
 // Answer tests: datasets of questions with what a right answer looks like. Run one against a namespace, see which
 // answers are right, and compare two runs before and after a change. Datasets belong to the workspace, not to one
 // namespace.
-import { html, useState, useEffect, api, act, reviewer, useData, af, Loading, Modal, toast, href, go, plural, when } from "./ui.js";
-import { currentNamespace } from "./namespace.js";
-import { service } from "./service.js";
+import { html, useState, useEffect, api, act, reviewer, useData, af, Loading, Modal, toast, href, go, plural, when } from "./ui.js"
+import { currentNamespace } from "./namespace.js"
+import { service } from "./service.js"
 
 if (!document.querySelector("link[data-tests]")) {
-  document.head.appendChild(Object.assign(document.createElement("link"), { rel: "stylesheet", href: "/app/tests.css" })).dataset.tests = "1";
+  document.head.appendChild(Object.assign(document.createElement("link"), { rel: "stylesheet", href: "/app/tests.css" })).dataset.tests = "1"
 }
 
-const call = service("argus.answertests.v1.AnswerTestsService");
-const author = () => ({ kind: "AUTHOR_KIND_HUMAN", id: reviewer() });
-const VERDICT = { VERDICT_RIGHT: ["right", "Right"], VERDICT_PARTLY: ["partly", "Partly right"], VERDICT_WRONG: ["wrong", "Wrong"], VERDICT_NOT_GRADED: ["open", "Not graded"] };
-const COUNTS = [["VERDICT_RIGHT", "right"], ["VERDICT_PARTLY", "partly"], ["VERDICT_WRONG", "wrong"], ["VERDICT_NOT_GRADED", "notGraded"]];
-const CHECK = { answer: "Expected answer", statement: "Must hold", fact: "Must cite", unknown: "Should not know", sparql: "Rows of the query" };
-const lines = v => v.split("\n").map(x => x.trim()).filter(Boolean);
-const money = v => `$${(v || 0).toFixed(v && v < 0.01 ? 4 : 2)}`;
-const running = r => r && r.state === "RUN_STATE_RUNNING";
+const call = service("argus.answertests.v1.AnswerTestsService")
+const author = () => ({ kind: "AUTHOR_KIND_HUMAN", id: reviewer() })
+const VERDICT = { VERDICT_RIGHT: ["right", "Right"], VERDICT_PARTLY: ["partly", "Partly right"], VERDICT_WRONG: ["wrong", "Wrong"], VERDICT_NOT_GRADED: ["open", "Not graded"] }
+const COUNTS = [["VERDICT_RIGHT", "right"], ["VERDICT_PARTLY", "partly"], ["VERDICT_WRONG", "wrong"], ["VERDICT_NOT_GRADED", "notGraded"]]
+const CHECK = { answer: "Expected answer", statement: "Must hold", fact: "Must cite", unknown: "Should not know", sparql: "Rows of the query" }
+const lines = v => v.split("\n").map(x => x.trim()).filter(Boolean)
+const money = v => `$${(v || 0).toFixed(v && v < 0.01 ? 4 : 2)}`
+const running = r => r && r.state === "RUN_STATE_RUNNING"
 
-const Verdict = ({ v }) => html`<span class="vd ${(VERDICT[v] || VERDICT.VERDICT_NOT_GRADED)[0]}">${(VERDICT[v] || VERDICT.VERDICT_NOT_GRADED)[1]}</span>`;
+const Verdict = ({ v }) => html`<span class="vd ${(VERDICT[v] || VERDICT.VERDICT_NOT_GRADED)[0]}">${(VERDICT[v] || VERDICT.VERDICT_NOT_GRADED)[1]}</span>`
 
 // How a run went, as one bar with its numbers in words beside it.
 function Score({ run }) {
-  const t = run.totals || {}, all = t.questions || 1;
-  const parts = COUNTS.filter(([, k]) => t[k]);
+  const t = run.totals || {}, all = t.questions || 1
+  const parts = COUNTS.filter(([, k]) => t[k])
   return html`<div class="tally"><div class="tally-bar" aria-hidden="true">${parts.map(([v, k]) => html`<i class=${VERDICT[v][0]} style=${`width:${100 * t[k] / all}%`}></i>`)}</div>
-    <span class="small">${parts.length ? parts.map(([v, k]) => `${t[k]} ${VERDICT[v][1].toLowerCase()}`).join(", ") : "No answers yet"}${running(run) ? `, ${all - (t.done || 0)} to go` : ""}</span></div>`;
+    <span class="small">${parts.length ? parts.map(([v, k]) => `${t[k]} ${VERDICT[v][1].toLowerCase()}`).join(", ") : "No answers yet"}${running(run) ? `, ${all - (t.done || 0)} to go` : ""}</span></div>`
 }
 
 // ---- writing a question ---------------------------------------------------------------------------------------------
-const BLANK = { text: "", answer: "", statements: "", facts: "", unknown: false, query: "", rows: "", asOf: "", tags: "", about: "" };
-const factLine = f => [f.subject, f.property, f.value].map(x => x || "").join(" | ");
+const BLANK = { text: "", answer: "", statements: "", facts: "", unknown: false, query: "", rows: "", asOf: "", tags: "", about: "" }
+const factLine = f => [f.subject, f.property, f.value].map(x => x || "").join(" | ")
 
 function toForm(q) {
-  const c = q.checks || {};
+  const c = q.checks || {}
   return { ...BLANK, id: q.id, text: q.text, answer: c.answer || "", statements: (c.statements || []).join("\n"), facts: (c.facts || []).map(factLine).join("\n"), unknown: !!c.unknown,
-    query: c.sparql?.query || "", rows: (c.sparql?.rows || []).join("\n"), asOf: q.asOf || "", tags: (q.tags || []).join(", "), about: q.about || "" };
+    query: c.sparql?.query || "", rows: (c.sparql?.rows || []).join("\n"), asOf: q.asOf || "", tags: (q.tags || []).join(", "), about: q.about || "" }
 }
 
 function fromForm(f) {
-  const facts = lines(f.facts).map(l => { const p = l.split("|"); if (p.length !== 3) throw new Error(`Write a fact as subject | property | value, not “${l}”`); return { subject: p[0].trim(), property: p[1].trim(), value: p[2].trim() }; });
+  const facts = lines(f.facts).map(l => {
+    const p = l.split("|")
+    if (p.length !== 3) throw new Error(`Write a fact as subject | property | value, not “${l}”`)
+    return { subject: p[0].trim(), property: p[1].trim(), value: p[2].trim() }
+  })
   return { id: f.id, text: f.text, asOf: f.asOf, about: f.about, tags: f.tags.split(",").map(x => x.trim()).filter(Boolean),
     checks: { answer: f.unknown ? "" : f.answer, statements: f.unknown ? [] : lines(f.statements), facts: f.unknown ? [] : facts, unknown: f.unknown,
-      ...(f.query.trim() ? { sparql: { query: f.query, rows: lines(f.rows) } } : {}) } };
+      ...(f.query.trim() ? { sparql: { query: f.query, rows: lines(f.rows) } } : {}) } }
 }
 
 function QuestionFields({ f, set, here }) {
-  const on = k => e => set({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
-  const space = f.about || here;
+  const on = k => e => set({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value })
+  const space = f.about || here
   return html`<label>Question<input class="field" name="text" ref=${af} maxlength="600" required value=${f.text} placeholder="Which plan is Acme Corp on?" onInput=${on("text")}/></label>
     <label class="tick"><input type="checkbox" name="unknown" checked=${f.unknown} onChange=${on("unknown")}/> argus should say that it does not know</label>
     ${!f.unknown && html`<label>Expected answer, in your own words<textarea class="field" name="answer" rows="2" value=${f.answer} placeholder="Acme Corp is on the Summit plan." onInput=${on("answer")}></textarea><span class="help">A model reads the answer and says if it means the same.</span></label>
@@ -58,46 +62,56 @@ function QuestionFields({ f, set, here }) {
       ${f.query.trim() && html`<label>Rows it must give, one per line, values joined by |<textarea class="field mono" name="rows" rows="2" value=${f.rows} onInput=${on("rows")}></textarea></label>`}
       <div class="cols"><label>Ask as of this day<input class="field" type="date" name="asOf" value=${f.asOf} onInput=${on("asOf")}/></label>
         <label>Tags, with commas<input class="field" name="tags" value=${f.tags} onInput=${on("tags")}/></label></div></div></details>
-    <label class="tick"><input type="checkbox" name="about" checked=${!!f.about} onChange=${e => set({ ...f, about: e.target.checked ? here : "" })}/> Show it only to people who may ask in ${space}</label>`;
+    <label class="tick"><input type="checkbox" name="about" checked=${!!f.about} onChange=${e => set({ ...f, about: e.target.checked ? here : "" })}/> Show it only to people who may ask in ${space}</label>`
 }
 
 function QuestionDialog({ dataset, q, onClose }) {
-  const [f, set] = useState(q ? toForm(q) : BLANK);
-  const save = async e => { e.preventDefault();
-    if (await act(async () => call("PutQuestions", { datasetId: dataset.id, questions: [fromForm(f)], author: author() }), "Question saved")) onClose(); };
+  const [f, set] = useState(q ? toForm(q) : BLANK)
+  const save = async e => {
+    e.preventDefault()
+    if (await act(async () => call("PutQuestions", { datasetId: dataset.id, questions: [fromForm(f)], author: author() }), "Question saved")) onClose()
+  }
   return html`<${Modal} title=${q ? "Change question" : "Add a question"} onClose=${onClose}><form class="editor tform" onSubmit=${save}>
     <${QuestionFields} f=${f} set=${set} here=${currentNamespace()}/>
-    <div class="row"><span class="grow"></span><button type="button" class="btn" onClick=${onClose}>Cancel</button><button class="btn primary">Save question</button></div></form><//>`;
+    <div class="row"><span class="grow"></span><button type="button" class="btn" onClick=${onClose}>Cancel</button><button class="btn primary">Save question</button></div></form><//>`
 }
 
 // Keep a question from another screen as a test. `right` says that its answer was good, so it is what to expect.
 export function SaveAsTest({ question, answer = "", facts = [], unknown, right, asOf = "", onClose }) {
-  const here = currentNamespace(), sets = useData(() => call("ListDatasets"), []);
-  const [f, set] = useState({ ...BLANK, text: question, answer: right && !unknown ? answer.replace(/\*\*|\s*\[\d+\]/g, "") : "", facts: right ? facts.map(factLine).join("\n") : "", unknown: !!unknown, asOf, about: here });
-  const [to, setTo] = useState(null), [name, setName] = useState("");
-  const list = sets.data?.datasets || [], target = to ?? list[0]?.id ?? "";
-  const save = async e => { e.preventDefault();
+  const here = currentNamespace(), sets = useData(() => call("ListDatasets"), [])
+  const [f, set] = useState({ ...BLANK, text: question, answer: right && !unknown ? answer.replace(/\*\*|\s*\[\d+\]/g, "") : "", facts: right ? facts.map(factLine).join("\n") : "", unknown: !!unknown, asOf, about: here })
+  const [to, setTo] = useState(null), [name, setName] = useState("")
+  const list = sets.data?.datasets || [], target = to ?? list[0]?.id ?? ""
+  const save = async e => {
+    e.preventDefault()
     const done = await act(async () => {
-      const q = fromForm(f), id = target || (await call("PutDataset", { name: name || "My questions", author: author() })).id;
-      await call("PutQuestions", { datasetId: id, questions: [q], author: author() }); return id;
-    }, "Saved as a test. Run it on the Answer tests screen.");
-    if (done) onClose(); };
+      const q = fromForm(f), id = target || (await call("PutDataset", { name: name || "My questions", author: author() })).id
+      await call("PutQuestions", { datasetId: id, questions: [q], author: author() })
+      return id
+    }, "Saved as a test. Run it on the Answer tests screen.")
+    if (done) onClose()
+  }
   return html`<${Modal} title="Save as test" onClose=${onClose}><form class="editor tform" onSubmit=${save}>
     ${!right && answer && html`<p class="small dim">argus answered: “${answer}”. Write what it should have said.</p>`}
     <div class="cols"><label>Dataset<select class="field" name="dataset" value=${target} onChange=${e => setTo(e.target.value)}>${list.map(d => html`<option value=${d.id}>${d.name}</option>`)}<option value="">A new one</option></select></label>
       ${!target && html`<label>Its name<input class="field" name="name" value=${name} placeholder="My questions" onInput=${e => setName(e.target.value)}/></label>`}</div>
     <${QuestionFields} f=${f} set=${set} here=${here}/>
-    <div class="row"><span class="grow"></span><button type="button" class="btn" onClick=${onClose}>Cancel</button><button class="btn primary" disabled=${!sets.data}>Save as test</button></div></form><//>`;
+    <div class="row"><span class="grow"></span><button type="button" class="btn" onClick=${onClose}>Cancel</button><button class="btn primary" disabled=${!sets.data}>Save as test</button></div></form><//>`
 }
 
 // ---- starting a run -------------------------------------------------------------------------------------------------
 function RunDialog({ dataset, runs, onClose }) {
-  const spaces = useData(() => api("/ui/namespaces"), []), ask = useData(() => api("/ask/suggest"), []);
-  const model = ask.data?.writer?.available, past = runs.filter(r => r.state === "RUN_STATE_DONE");
-  const [f, set] = useState({ namespace: currentNamespace(), useModel: false, grade: true, budget: "1", baseline: past[0]?.id || "" });
-  const start = async e => { e.preventDefault();
-    const r = await act(() => call("StartRun", { datasetId: dataset.id, namespace: f.namespace, useModel: !!model && f.useModel, grade: !!model && f.grade, budgetUsd: +f.budget || 0, baselineRunId: f.baseline, author: author() }));
-    if (r) { onClose(); go("tests", dataset.id, { run: r.id }); } };
+  const spaces = useData(() => api("/ui/namespaces"), []), ask = useData(() => api("/ask/suggest"), [])
+  const model = ask.data?.writer?.available, past = runs.filter(r => r.state === "RUN_STATE_DONE")
+  const [f, set] = useState({ namespace: currentNamespace(), useModel: false, grade: true, budget: "1", baseline: past[0]?.id || "" })
+  const start = async e => {
+    e.preventDefault()
+    const r = await act(() => call("StartRun", { datasetId: dataset.id, namespace: f.namespace, useModel: !!model && f.useModel, grade: !!model && f.grade, budgetUsd: +f.budget || 0, baselineRunId: f.baseline, author: author() }))
+    if (r) {
+      onClose()
+      go("tests", dataset.id, { run: r.id })
+    }
+  }
   return html`<${Modal} title=${`Run ${dataset.name}`} onClose=${onClose}><form class="editor tform" onSubmit=${start}>
     <label>Namespace to test<select class="field" name="namespace" value=${f.namespace} onChange=${e => set({ ...f, namespace: e.target.value })}>${(spaces.data?.namespaces || [{ name: f.namespace }]).filter(n => !n.state || n.state === "ready").map(n => html`<option value=${n.name}>${n.title || n.name}</option>`)}</select></label>
     <label>Compare with<select class="field" name="baseline" value=${f.baseline} onChange=${e => set({ ...f, baseline: e.target.value })}><option value="">No earlier run</option>${past.map(r => html`<option value=${r.id}>${r.namespace}, ${when(r.startedAt)}</option>`)}</select></label>
@@ -105,51 +119,58 @@ function RunDialog({ dataset, runs, onClose }) {
       <label class="tick"><input type="checkbox" name="useModel" checked=${f.useModel} onChange=${e => set({ ...f, useModel: e.target.checked })}/> Let a model word the answers of argus</label>
       <label>Spend at most, in dollars<input class="field" type="number" name="budget" min="0.01" step="0.01" value=${f.budget} onInput=${e => set({ ...f, budget: e.target.value })}/></label>`
       : html`<p class="small dim">No model is set up, so this run is free. Expected facts, queries and “should not know” are checked. Expected answers stay not graded.</p>`}
-    <div class="row"><span class="grow"></span><button type="button" class="btn" onClick=${onClose}>Cancel</button><button class="btn primary" disabled=${ask.loading && !ask.data}>Start the run</button></div></form><//>`;
+    <div class="row"><span class="grow"></span><button type="button" class="btn" onClick=${onClose}>Cancel</button><button class="btn primary" disabled=${ask.loading && !ask.data}>Start the run</button></div></form><//>`
 }
 
 // ---- one result -----------------------------------------------------------------------------------------------------
 function Checks({ r }) {
   return html`<ul class="checks">${(r.checks || []).map(c => html`<li><${Verdict} v=${c.verdict}/><div><span class="faint small">${CHECK[c.check] || c.check}${c.byModel ? ", graded by a model" : ""}</span>
-    <div class="pre">${c.expected}</div>${c.reason && html`<div class="small dim">${c.reason[0].toUpperCase() + c.reason.slice(1)}</div>`}</div></li>`)}</ul>`;
+    <div class="pre">${c.expected}</div>${c.reason && html`<div class="small dim">${c.reason[0].toUpperCase() + c.reason.slice(1)}</div>`}</div></li>`)}</ul>`
 }
 
 function Answered({ a }) {
-  if (!a) return null;
-  if (a.erased) return html`<p class="small dim">The words of this answer were erased, because a source it quoted was deleted.</p>`;
+  if (!a) return null
+  if (a.erased) return html`<p class="small dim">The words of this answer were erased, because a source it quoted was deleted.</p>`
   return html`<div class="ansd"><span class="faint small">argus answered${a.writer === "model" ? ", worded by a model" : ""}</span><div class="pre">${(a.text || "Nothing").replace(/\*\*/g, "")}</div>
-    ${(a.citations || []).length > 0 && html`<details><summary>${plural(a.citations.length, "citation")}</summary><ol>${a.citations.map(c => html`<li>${c.text}${c.quote && html`<div class="quote sg-plain">“${c.quote}”</div>`}</li>`)}</ol></details>`}</div>`;
+    ${(a.citations || []).length > 0 && html`<details><summary>${plural(a.citations.length, "citation")}</summary><ol>${a.citations.map(c => html`<li>${c.text}${c.quote && html`<div class="quote sg-plain">“${c.quote}”</div>`}</li>`)}</ol></details>`}</div>`
 }
 
 function Correct({ r }) {
-  const [note, setNote] = useState("");
-  const put = (verdict, done) => act(() => call("CorrectVerdict", { resultId: r.id, verdict, note, author: author() }), done);
+  const [note, setNote] = useState("")
+  const put = (verdict, done) => act(() => call("CorrectVerdict", { resultId: r.id, verdict, note, author: author() }), done)
   if (r.correction) return html`<div class="row small dim"><span>${r.correction.by?.id || "Someone"} said ${VERDICT[r.correction.verdict][1].toLowerCase()} ${when(r.correction.at)}${r.correction.note ? `: “${r.correction.note}”` : ""}. It was graded ${VERDICT[r.graded][1].toLowerCase()}.</span>
-    <button class="btn sm" onClick=${() => put("VERDICT_UNSPECIFIED", "The graded verdict counts again")}>Take back</button></div>`;
+    <button class="btn sm" onClick=${() => put("VERDICT_UNSPECIFIED", "The graded verdict counts again")}>Take back</button></div>`
   return html`<div class="row"><span class="small dim">Not what you think?</span>${COUNTS.slice(0, 3).filter(([v]) => v !== r.graded).map(([v]) => html`<button class="btn sm" onClick=${() => put(v, "Your verdict counts now")}>It is ${VERDICT[v][1].toLowerCase()}</button>`)}
-    <input class="field grow" value=${note} placeholder="Why, if you like" aria-label="Why" onInput=${e => setNote(e.target.value)}/></div>`;
+    <input class="field grow" value=${note} placeholder="Why, if you like" aria-label="Why" onInput=${e => setNote(e.target.value)}/></div>`
 }
 
 function Row({ r, before }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false)
   return html`<li class="res" data-id=${r.question.id}><button class="res-head" aria-expanded=${open} onClick=${() => setOpen(!open)}>
       ${before && html`<${Verdict} v=${before.verdict}/><span class="arrow" aria-label="then">→</span>`}${r.done ? html`<${Verdict} v=${r.verdict}/>` : html`<span class="vd wait">Waiting</span>`}
       <span class="grow">${r.question.text}</span>${r.correction && html`<span class="tag">corrected</span>`}${r.tries > 1 && html`<span class="tag why">asked ${r.tries} times</span>`}</button>
     ${open && html`<div class="res-body">${r.error && html`<p class="err">${r.error}</p>`}<${Checks} r=${r}/>
       ${before ? html`<div class="pair"><div><h4>Before</h4><${Answered} a=${before.answer}/></div><div><h4>After</h4><${Answered} a=${r.answer}/></div></div>` : html`<${Answered} a=${r.answer}/>`}
-      ${r.done && html`<${Correct} r=${r}/>`}</div>`}</li>`;
+      ${r.done && html`<${Correct} r=${r}/>`}</div>`}</li>`
 }
 
-const Hidden = ({ n }) => n ? html`<p class="small dim">${plural(n, "question")} not shown: ${n === 1 ? "it is" : "they are"} about a namespace you may not ask in.</p>` : null;
+const Hidden = ({ n }) => n ? html`<p class="small dim">${plural(n, "question")} not shown: ${n === 1 ? "it is" : "they are"} about a namespace you may not ask in.</p>` : null
 
 // ---- one run --------------------------------------------------------------------------------------------------------
 function RunView({ dataset, runs, id, only }) {
-  const state = useData(async () => { const [run, res] = await Promise.all([call("GetRun", { id }), call("ListResults", { runId: id })]); return { run, ...res }; }, [id]);
-  const live = running(state.data?.run);
-  useEffect(() => { if (!live || state.loading) return; const t = setTimeout(state.reload, 1500); return () => clearTimeout(t); }, [live, state.loading]);
-  const cancel = () => act(() => call("CancelRun", { id }), "Stopped. The questions already asked keep their results.");
+  const state = useData(async () => {
+    const [run, res] = await Promise.all([call("GetRun", { id }), call("ListResults", { runId: id })])
+    return { run, ...res }
+  }, [id])
+  const live = running(state.data?.run)
+  useEffect(() => {
+    if (!live || state.loading) return
+    const t = setTimeout(state.reload, 1500)
+    return () => clearTimeout(t)
+  }, [live, state.loading])
+  const cancel = () => act(() => call("CancelRun", { id }), "Stopped. The questions already asked keep their results.")
   return html`<${Loading} state=${state}>${({ run, results = [], hidden }) => {
-    const t = run.totals || {}, shown = results.filter(r => !only || (r.done && r.verdict === only)), others = runs.filter(r => r.id !== id && !running(r));
+    const t = run.totals || {}, shown = results.filter(r => !only || (r.done && r.verdict === only)), others = runs.filter(r => r.id !== id && !running(r))
     return html`<div class="stack"><a class="link small" href=${href("tests", dataset.id, { tab: "runs" })}>All runs of ${dataset.name}</a>
       <section class="panel"><div class="body stack"><div class="row"><h2 class="grow">Run on ${run.namespace}</h2>
           ${live ? html`<button class="btn" onClick=${cancel}>Stop</button>` : others.length > 0 && html`<select class="field" aria-label="Compare with" value="" onChange=${e => go("tests", dataset.id, { before: e.target.value, after: id })}><option value="">Compare with</option>${others.map(r => html`<option value=${r.id}>${r.namespace}, ${when(r.startedAt)}</option>`)}</select>`}</div>
@@ -159,15 +180,16 @@ function RunView({ dataset, runs, id, only }) {
       <div class="toolbar"><div class="seg" role="group" aria-label="Which results"><button aria-pressed=${!only} onClick=${() => go("tests", dataset.id, { run: id })}>All<span class="n">${results.length}</span></button>
         ${COUNTS.map(([v]) => html`<button aria-pressed=${only === v} onClick=${() => go("tests", dataset.id, { run: id, only: v })}>${VERDICT[v][1]}<span class="n">${results.filter(r => r.done && r.verdict === v).length}</span></button>`)}</div></div>
       ${shown.length ? html`<ul class="panel results-list">${shown.map(r => html`<${Row} key=${r.id} r=${r}/>`)}</ul>` : html`<div class="panel empty"><b>None here</b>No question of this run has this verdict.</div>`}
-      <${Hidden} n=${hidden}/></div>`; }}<//>`;
+      <${Hidden} n=${hidden}/></div>` }}<//>`
 }
 
 // ---- two runs -------------------------------------------------------------------------------------------------------
-const GROUPS = [["worse", "Got worse", true], ["better", "Got better", true], ["unclear", "Cannot be compared", false], ["same", "Stayed the same", false]];
+const GROUPS = [["worse", "Got worse", true], ["better", "Got better", true], ["unclear", "Cannot be compared", false], ["same", "Stayed the same", false]]
 
 function CompareView({ dataset, before, after }) {
-  const state = useData(() => call("CompareRuns", { beforeId: before, afterId: after }), [before, after]);
-  return html`<${Loading} state=${state}>${c => { const gone = c.onlyBefore || 0, added = c.onlyAfter || 0;
+  const state = useData(() => call("CompareRuns", { beforeId: before, afterId: after }), [before, after])
+  return html`<${Loading} state=${state}>${c => {
+    const gone = c.onlyBefore || 0, added = c.onlyAfter || 0
     return html`<div class="stack"><a class="link small" href=${href("tests", dataset.id, { tab: "runs" })}>All runs of ${dataset.name}</a>
       <section class="panel"><div class="body stack"><h2>${(c.worse || []).length ? `${plural(c.worse.length, "answer")} got worse` : "No answer got worse"}</h2>
         <div class="pair">${[["Before", c.before], ["After", c.after]].map(([l, r]) => html`<div><h4>${l}: <a class="link" href=${href("tests", dataset.id, { run: r.id })}>${r.namespace}, ${when(r.startedAt)}</a></h4><${Score} run=${r}/></div>`)}</div>
@@ -175,21 +197,26 @@ function CompareView({ dataset, before, after }) {
       ${GROUPS.filter(([k]) => (c[k] || []).length).map(([k, label, open]) => html`<details class="grp" open=${open} data-group=${k}><summary><b>${label}</b> <span class="dim">${c[k].length}</span></summary>
         <ul class="panel results-list">${c[k].map(p => html`<${Row} key=${p.after.id} r=${p.after} before=${p.before}/>`)}</ul></details>`)}
       ${gone + added > 0 && html`<p class="small dim">${[gone && `${plural(gone, "question")} only in the first run`, added && `${plural(added, "question")} only in the second`].filter(Boolean).join(", ")}.</p>`}
-      <${Hidden} n=${c.hidden}/></div>`; }}<//>`;
+      <${Hidden} n=${c.hidden}/></div>`
+  }}<//>`
 }
 
 // ---- one dataset ----------------------------------------------------------------------------------------------------
 function expectation(q) {
-  const c = q.checks || {}, more = (c.facts || []).length + (c.statements || []).length;
-  if (c.unknown) return "argus should not know";
-  return c.answer || (more ? [...(c.facts || []).map(factLine), ...(c.statements || [])].join(", ") : `${plural((c.sparql?.rows || []).length, "row")} of a query`);
+  const c = q.checks || {}, more = (c.facts || []).length + (c.statements || []).length
+  if (c.unknown) return "argus should not know"
+  return c.answer || (more ? [...(c.facts || []).map(factLine), ...(c.statements || [])].join(", ") : `${plural((c.sparql?.rows || []).length, "row")} of a query`)
 }
 
 function Importer({ dataset, onClose }) {
-  const [file, setFile] = useState(null);
-  const send = async e => { e.preventDefault();
-    const bytes = new Uint8Array(await file.arrayBuffer()); let bin = ""; for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
-    if (await act(() => call("Import", { datasetId: dataset.id, filename: file.name, data: btoa(bin), author: author() }), r => `Added ${plural((r.questions || []).length, "question")}`)) onClose(); };
+  const [file, setFile] = useState(null)
+  const send = async e => {
+    e.preventDefault()
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    let bin = ""
+    for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768))
+    if (await act(() => call("Import", { datasetId: dataset.id, filename: file.name, data: btoa(bin), author: author() }), r => `Added ${plural((r.questions || []).length, "question")}`)) onClose()
+  }
   return html`<${Modal} title="Import questions" onClose=${onClose}><form class="editor tform" onSubmit=${send}>
     <p class="small">A CSV file whose first row names the columns. Only <b>question</b> is needed, plus one thing to check: <b>answer</b>, <b>facts</b>, <b>statements</b> or <b>unknown</b>. You can also use <b>as_of</b>, <b>tags</b> and <b>about</b>. A JSON file is a list of questions.</p>
     <pre class="sample">question,answer,facts,unknown
@@ -197,56 +224,71 @@ Which plan is Acme Corp on?,Summit,Acme Corp | subscribes to | Summit,
 Who founded Acme Corp?,,,yes</pre>
     <input type="file" accept=".csv,.json" aria-label="File" onChange=${e => setFile(e.target.files[0])}/>
     <p class="help">If one row is wrong, nothing is added and you are told which row it is.</p>
-    <div class="row"><span class="grow"></span><button type="button" class="btn" onClick=${onClose}>Cancel</button><button class="btn primary" disabled=${!file}>Import</button></div></form><//>`;
+    <div class="row"><span class="grow"></span><button type="button" class="btn" onClick=${onClose}>Cancel</button><button class="btn primary" disabled=${!file}>Import</button></div></form><//>`
 }
 
 function Questions({ dataset, data, onEdit, onImport }) {
-  const { questions = [], hidden } = data;
-  const drop = q => confirm(`Delete “${q.text}”? Earlier runs keep their results.`) && act(() => call("DeleteQuestions", { datasetId: dataset.id, ids: [q.id], author: author() }), "Question deleted");
+  const { questions = [], hidden } = data
+  const drop = q => confirm(`Delete “${q.text}”? Earlier runs keep their results.`) && act(() => call("DeleteQuestions", { datasetId: dataset.id, ids: [q.id], author: author() }), "Question deleted")
   if (!questions.length && !hidden) return html`<div class="panel empty"><b>No questions yet</b>Write one, import a file, or choose “Save as test” under an answer on the Ask screen.
-    <div class="row" style="margin-top:10px"><button class="btn primary" onClick=${() => onEdit(null)}>Add a question</button><button class="btn" onClick=${onImport}>Import a file</button></div></div>`;
+    <div class="row" style="margin-top:.625rem"><button class="btn primary" onClick=${() => onEdit(null)}>Add a question</button><button class="btn" onClick=${onImport}>Import a file</button></div></div>`
   return html`<div><div class="panel tscroll"><table class="list"><thead><tr><th>Question</th><th>What is right</th><th></th></tr></thead><tbody>${questions.map(q => html`<tr data-id=${q.id}>
       <td>${q.text}<div class="row small">${q.about && html`<span class="tag" title="Only people who may ask there see it">only ${q.about}</span>`}${q.asOf && html`<span class="tag">as of ${q.asOf}</span>`}${(q.tags || []).map(t => html`<span class="tag why">${t}</span>`)}</div></td>
       <td class="dim">${expectation(q)}</td><td class="decide r"><button class="btn sm" onClick=${() => onEdit(q)}>Change</button> <button class="btn sm quiet" onClick=${() => drop(q)}>Delete</button></td></tr>`)}</tbody></table></div>
-    <${Hidden} n=${hidden}/></div>`;
+    <${Hidden} n=${hidden}/></div>`
 }
 
 const RunList = ({ dataset, runs }) => runs.length ? html`<div class="panel tscroll"><table class="list"><thead><tr><th>Namespace</th><th>When</th><th>Result</th><th class="r">Cost</th></tr></thead><tbody>${runs.map(r => html`<tr>
     <td><a class="link" href=${href("tests", dataset.id, { run: r.id })}>${r.namespace}</a></td><td>${when(r.startedAt)}${r.by?.id ? ` by ${r.by.id}` : ""}</td><td><${Score} run=${r}/></td><td class="r num">${money(r.spendUsd)}</td></tr>`)}</tbody></table></div>`
-  : html`<div class="panel empty"><b>Not run yet</b>A run asks every question and says which answers are right. Runs on namespaces you may not ask in are not listed.</div>`;
+  : html`<div class="panel empty"><b>Not run yet</b>A run asks every question and says which answers are right. Runs on namespaces you may not ask in are not listed.</div>`
 
 function DatasetView({ id, query }) {
-  const state = useData(async () => { const [sets, qs, rs] = await Promise.all([call("ListDatasets"), call("ListQuestions", { datasetId: id }), call("ListRuns", { datasetId: id })]);
-    return { dataset: sets.datasets.find(d => d.id === id), qs, runs: rs.runs || [] }; }, [id]);
-  const [dialog, setDialog] = useState(null), close = () => setDialog(null);
+  const state = useData(async () => {
+    const [sets, qs, rs] = await Promise.all([call("ListDatasets"), call("ListQuestions", { datasetId: id }), call("ListRuns", { datasetId: id })])
+    return { dataset: sets.datasets.find(d => d.id === id), qs, runs: rs.runs || [] }
+  }, [id])
+  const [dialog, setDialog] = useState(null), close = () => setDialog(null)
   return html`<${Loading} state=${state}>${({ dataset, qs, runs }) => {
-    const rename = async () => { const name = prompt("Name of the dataset", dataset.name); if (name) act(() => call("PutDataset", { id, name, description: dataset.description || "" }), "Renamed"); };
-    const drop = async () => { if (!confirm(`Delete ${dataset.name} with ${plural(dataset.questions || 0, "question")} and ${plural(runs.length, "run")}?`)) return;
-      try { await call("DeleteDataset", { id, author: author() }); toast("Dataset deleted"); go("tests"); } catch (e) { toast(e.message, true); } };
-    const tab = query.tab === "runs" ? "runs" : "questions";
+    const rename = async () => {
+      const name = prompt("Name of the dataset", dataset.name)
+      if (name) act(() => call("PutDataset", { id, name, description: dataset.description || "" }), "Renamed")
+    }
+    const drop = async () => {
+      if (!confirm(`Delete ${dataset.name} with ${plural(dataset.questions || 0, "question")} and ${plural(runs.length, "run")}?`)) return
+      try {
+        await call("DeleteDataset", { id, author: author() })
+        toast("Dataset deleted")
+        go("tests")
+      } catch (e) { toast(e.message, true) }
+    }
+    const tab = query.tab === "runs" ? "runs" : "questions"
     const inner = query.run ? html`<${RunView} dataset=${dataset} runs=${runs} id=${query.run} only=${query.only} key=${query.run}/>`
       : query.before ? html`<${CompareView} dataset=${dataset} before=${query.before} after=${query.after}/>`
       : html`<div class="toolbar"><div class="seg"><button aria-pressed=${tab === "questions"} onClick=${() => go("tests", id)}>Questions<span class="n">${(qs.questions || []).length}</span></button>
             <button aria-pressed=${tab === "runs"} onClick=${() => go("tests", id, { tab: "runs" })}>Runs<span class="n">${runs.length}</span></button></div><span class="grow"></span>
           ${tab === "questions" && html`<button class="btn" onClick=${() => setDialog({ edit: null })}>Add question</button><button class="btn" onClick=${() => setDialog("import")}>Import</button>`}</div>
-        ${tab === "runs" ? html`<${RunList} dataset=${dataset} runs=${runs}/>` : html`<${Questions} dataset=${dataset} data=${qs} onEdit=${q => setDialog({ edit: q })} onImport=${() => setDialog("import")}/>`}`;
+        ${tab === "runs" ? html`<${RunList} dataset=${dataset} runs=${runs}/>` : html`<${Questions} dataset=${dataset} data=${qs} onEdit=${q => setDialog({ edit: q })} onImport=${() => setDialog("import")}/>`}`
     return html`<div class="tests"><div class="page-head"><div><div class="crumbs"><a href=${href("tests")}>Answer tests</a><i>›</i></div><h1>${dataset.name}</h1></div><span class="grow"></span>
         <button class="btn quiet" onClick=${rename}>Rename</button><button class="btn quiet" onClick=${drop}>Delete</button>
         <button class="btn primary" disabled=${!(qs.questions || []).length} onClick=${() => setDialog("run")}>Run</button></div>${inner}
       ${dialog === "run" ? html`<${RunDialog} dataset=${dataset} runs=${runs} onClose=${close}/>` : dialog === "import" ? html`<${Importer} dataset=${dataset} onClose=${close}/>`
-        : dialog && html`<${QuestionDialog} dataset=${dataset} q=${dialog.edit} onClose=${close}/>`}</div>`; }}<//>`;
+        : dialog && html`<${QuestionDialog} dataset=${dataset} q=${dialog.edit} onClose=${close}/>`}</div>` }}<//>`
 }
 
 // ---- all datasets ---------------------------------------------------------------------------------------------------
 function Datasets() {
-  const state = useData(() => call("ListDatasets"), []), [name, setName] = useState("");
-  const add = async e => { e.preventDefault(); const d = await act(() => call("PutDataset", { name, author: author() })); if (d) go("tests", d.id); };
+  const state = useData(() => call("ListDatasets"), []), [name, setName] = useState("")
+  const add = async e => {
+    e.preventDefault()
+    const d = await act(() => call("PutDataset", { name, author: author() }))
+    if (d) go("tests", d.id)
+  }
   return html`<div class="tests"><div class="page-head"><div><h1>Answer tests</h1><p class="lede">Write down questions with what a right answer looks like. Run them after a change, such as a new ontology or a different model, and see which answers got worse. A dataset belongs to the whole workspace, so you can run it against every namespace.</p></div></div>
     <form class="toolbar" onSubmit=${add}><input class="field" name="new" value=${name} placeholder="Name of a new dataset" aria-label="Name of a new dataset" onInput=${e => setName(e.target.value)}/><button class="btn primary" disabled=${!name.trim()}>Add dataset</button></form>
     <${Loading} state=${state}>${({ datasets = [] }) => datasets.length ? html`<div class="panel tscroll"><table class="list"><thead><tr><th>Dataset</th><th class="r">Questions</th><th>Last run</th></tr></thead><tbody>${datasets.map(d => html`<tr data-id=${d.id}>
         <td><a class="link" href=${href("tests", d.id)}><b>${d.name}</b></a></td><td class="r num">${d.questions || 0}</td>
         <td>${d.lastRun ? html`<a href=${href("tests", d.id, { run: d.lastRun.id })}><${Score} run=${d.lastRun}/><span class="faint small">on ${d.lastRun.namespace}, ${when(d.lastRun.startedAt)}</span></a>` : html`<span class="faint">Not run yet</span>`}</td></tr>`)}</tbody></table></div>`
-      : html`<div class="panel empty"><b>No datasets yet</b>Name one above, then add questions by hand, from a file, or from an answer on the Ask screen.</div>`}<//></div>`;
+      : html`<div class="panel empty"><b>No datasets yet</b>Name one above, then add questions by hand, from a file, or from an answer on the Ask screen.</div>`}<//></div>`
 }
 
-export const TestsView = ({ id, query }) => id ? html`<${DatasetView} id=${id} query=${query} key=${id}/>` : html`<${Datasets}/>`;
+export const TestsView = ({ id, query }) => id ? html`<${DatasetView} id=${id} query=${query} key=${id}/>` : html`<${Datasets}/>`

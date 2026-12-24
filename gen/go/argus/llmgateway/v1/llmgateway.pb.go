@@ -90,8 +90,8 @@ type CallContext struct {
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	Step          string                 `protobuf:"bytes,2,opt,name=step,proto3" json:"step,omitempty"` // extract, verify, cluster, merge, hierarchy, curate, judge, ask, summarise, ...
 	RunId         string                 `protobuf:"bytes,3,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
-	BudgetUsd     float64                `protobuf:"fixed64,4,opt,name=budget_usd,json=budgetUsd,proto3" json:"budget_usd,omitempty"` // hard cap for this call's run; 0 means the configured default
-	Provider      string                 `protobuf:"bytes,5,opt,name=provider,proto3" json:"provider,omitempty"`                      // force a provider by name; empty means route
+	BudgetUsd     float64                `protobuf:"fixed64,4,opt,name=budget_usd,json=budgetUsd,proto3" json:"budget_usd,omitempty"` // hard cap for this call's run, 0 means the configured default
+	Provider      string                 `protobuf:"bytes,5,opt,name=provider,proto3" json:"provider,omitempty"`                      // force a provider by name, empty means route
 	Payer         string                 `protobuf:"bytes,6,opt,name=payer,proto3" json:"payer,omitempty"`                            // byok or platform (set by the platform)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

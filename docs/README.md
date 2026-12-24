@@ -15,6 +15,7 @@ Short guides to how Argus works. Read them in order, or open the one you need. A
 | [Usage](usage.md) | Commands, the API by task, running with a model |
 | [Without a model](without-a-model.md) | Everything from a file to an answer with no LLM, and what you give up |
 | [Automations](automations.md) | Rules that send a message, ask a model or start an agent when the graph changes |
+| [Working with your agents](agents.md) | Connect Claude, Cursor or Codex, what they can do, how a role decides, and how it is tested |
 | [Answer tests](answer-tests.md) | Your own questions with expected answers, and what a change made worse |
 | [The workbench](workbench.md) | Every screen, adding files, standards and exports |
 | [Exploring a sample](samples.md) | A year of invented customer calls to look around in, with a tour |
@@ -32,7 +33,6 @@ Short guides to how Argus works. Read them in order, or open the one you need. A
 | [Benchmarks](../benchmarks/README.md) | Score a change in seconds with `make bench` |
 | [Quality](quality.md) | How good the results are and how that is measured |
 | [Datadog on pull requests](datadog-on-pull-requests.md) | Optional review comments, test results and coverage |
-| [Archive](archive/README.md) | The long design notes behind all of this, with every measurement |
 
 The hosted service has its own docs in [argus-platform](https://github.com/gstamatakis95/argus-platform/blob/main/docs/README.md).
 

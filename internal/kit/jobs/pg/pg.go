@@ -146,6 +146,18 @@ func (q *Store) ParkUnhandled(ctx context.Context, handled []string) (int64, err
 		append([]string{}, handled...))
 }
 
+// Drop deletes the jobs of a tenant and counts those that run.
+func (q *Store) Drop(ctx context.Context, tenant string, except int64) (int, error) {
+	_, err := q.exec(ctx, `DELETE FROM jobs WHERE tenant = $1 AND id <> $2 AND state <> 'running'`, tenant, except)
+	if err != nil {
+		return 0, err
+	}
+	var running int
+	err = q.db.Pool.QueryRow(ctx, `SELECT count(*) FROM jobs WHERE tenant = $1 AND id <> $2 AND state = 'running'`,
+		tenant, except).Scan(&running)
+	return running, err
+}
+
 // Requeue gives dead jobs fresh attempts.
 func (q *Store) Requeue(ctx context.Context, ids []int64, kind string) (int64, error) {
 	defer q.Ring()

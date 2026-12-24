@@ -71,4 +71,3 @@ A worker holds a job for a limited time and renews its claim while it works. If 
 
 - [Swapping a part](swapping-parts.md): another database, file store or model
 - [The LLM Gateway](llm-gateway.md): how models are called
-- In the archive: [contracts, code rules and the move to Go](archive/23-go-port.md)

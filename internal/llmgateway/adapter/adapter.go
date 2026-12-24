@@ -24,10 +24,10 @@ type ModelMap map[string]string
 // ClaudeAliases are the step aliases as Claude model ids: the models of the built-in defaults.
 var ClaudeAliases = ModelMap{"fast": "claude-haiku-5-5", "strong": "claude-opus-5-5", "judge": "claude-fable-5-2"}
 
-// ParseModelMap reads a map in its setting form, `fast=a;strong=b;*=c`.
+// ParseModelMap reads a map in its setting form, `fast=a strong=b *=c`.
 func ParseModelMap(s string) ModelMap {
 	out := ModelMap{}
-	for entry := range strings.SplitSeq(s, ";") {
+	for _, entry := range config.Entries(s) {
 		k, v, ok := strings.Cut(strings.TrimSpace(entry), "=")
 		if ok && strings.TrimSpace(k) != "" && strings.TrimSpace(v) != "" {
 			out[strings.TrimSpace(k)] = strings.TrimSpace(v)

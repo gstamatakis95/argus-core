@@ -151,7 +151,11 @@ func runOne(ctx context.Context, o *options, s *suite, env *pipeline.Env, st *re
 	be, err := backendOf(ctx, o, env, st)
 	if err == nil {
 		var res M
-		if res, err = s.run(ctx, &job{opt: o, env: env, backend: be, log: log}); err == nil {
+		j := &job{opt: o, env: env, backend: be, log: log}
+		if st != nil {
+			j.gen = st.Session()
+		}
+		if res, err = s.run(ctx, j); err == nil {
 			x.raw, err = evals.Plain(res)
 		}
 	}
