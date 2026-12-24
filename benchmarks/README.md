@@ -114,7 +114,7 @@ That is the first conversation, 19 chats and 152 questions. `--n 3` takes three.
 - **[`locomo/argus.yaml`](locomo/argus.yaml) fixes the models**, cheap ones, so that a score that moved was moved by argus. It needs an [OpenRouter](../docs/llm-gateway.md#openrouter) key.
 - **Questions are asked on the day of the last chat**, so "how long ago" counts from there.
 - **A few points are noise.** The report says how many answers changed sides since the last run, and whether that is more than chance.
-- **OpenRouter picks a host for each call**, so a fresh run can move the score a little. Kept answers give the same score again. To pin the host, temperature and seed, put `go run ./benchmarks/replay/proxy` in between and set its address as the `url` of the provider.
+- **OpenRouter picks a host for each call**, so a fresh run can move the score a little. Kept answers give the same score again. To pin the host, temperature and seed, put `go run ./benchmarks/replay/proxy` in between and set its address as the `url` of the provider. With `--times`, start it with `-vary`, or it gives the same answer each time.
 - **The report** is `runs/bench/locomo-answers/report.md`: the share of right answers with its margin, why the others are not right, how often a model could not word the answer and why, what changed since the last run, and how the ontology grew with each chat. `answers.json` beside it has every answer with what it cites. Both quote the data, so they are never committed.
 
 Nothing else is needed. When you want to try something, each of these changes one run:
@@ -125,6 +125,7 @@ Nothing else is needed. When you want to try something, each of these changes on
 | Ask as argus knew it after 10 chats, only what was said by then | `--setting after_10` |
 | Ask with [Reflect](../docs/ask-and-search.md#reflect) | `--ask reflect` |
 | Ask with any other options of a question | `--ask` and the `AskOptions` of the [contract](../proto/argus/answertests/v1/answertests.proto) as JSON |
+| Ask every question three times, and see the mean and the spread | `--times 3` |
 | Change any setting of argus | `--set settings.ask.recipe=ask` |
 
 ## Long conversations next to other memory systems

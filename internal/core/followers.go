@@ -1,6 +1,7 @@
-// Following in the background. A save that started rules only says so, and does not wait until the runs are made. There
-// is one follower per scope at a time. When it fails, for example because the queue does not answer, it tries again
-// later. The matches are saved, so nothing gets lost, and nothing runs while nothing happens.
+// Following in the background. A save that started rules or that live documents may rest on only says so, and does not
+// wait until the runs are made or the check is filed. There is one follower per scope at a time. When it fails, for
+// example because the queue does not answer, it tries again later. The matches are saved, so nothing gets lost, and
+// nothing runs while nothing happens.
 
 package core
 
@@ -29,6 +30,7 @@ type follower struct {
 
 // followers holds the scopes where something is to be done.
 type followers struct {
+	what   string // for the log
 	do     func(ctx context.Context, s scope.Scope) error
 	ctx    context.Context //nolint:containedctx // it ends the work of every scope at once
 	cancel context.CancelFunc
@@ -37,9 +39,9 @@ type followers struct {
 	done   sync.WaitGroup
 }
 
-// newFollowers makes followers that do something for a scope.
-func newFollowers(do func(ctx context.Context, s scope.Scope) error) *followers {
-	f := &followers{do: do, of: map[scope.Scope]*follower{}}
+// newFollowers makes followers that do something for a scope. what names it in the log.
+func newFollowers(what string, do func(ctx context.Context, s scope.Scope) error) *followers {
+	f := &followers{what: what, do: do, of: map[scope.Scope]*follower{}}
 	f.ctx, f.cancel = context.WithCancel(context.Background())
 	return f
 }
@@ -79,7 +81,7 @@ func (f *followers) work(s scope.Scope, x *follower) {
 		case err == nil || f.ctx.Err() != nil:
 			delete(f.of, s)
 		default:
-			slog.Warn("starting rules, trying again later", "tenant", s.Tenant, "namespace", s.Namespace, "in", x.wait,
+			slog.Warn(f.what+", trying again later", "tenant", s.Tenant, "namespace", s.Namespace, "in", x.wait,
 				"error", err)
 			x.busy = false
 			x.timer = time.AfterFunc(x.wait, func() { f.follow(s) })

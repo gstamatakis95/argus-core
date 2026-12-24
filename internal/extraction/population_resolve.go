@@ -32,7 +32,7 @@ func (pp *population) bareName(name, cls string) string {
 		if len(words) <= n {
 			continue
 		}
-		if pp.typeWord(strings.Join(words[len(words)-n:], " "), cls) {
+		if pp.typeWord(strings.Join(words[len(words)-n:], " "), cls) && !possessive(words[len(words)-n-1]) {
 			words = words[:len(words)-n]
 			break
 		}
@@ -41,6 +41,16 @@ func (pp *population) bareName(name, cls string) string {
 		return name
 	}
 	return strings.Join(pp.bareCode(pp.bareRole(words, cls), cls), " ")
+}
+
+// possessive tells whether a word only says whose something is. "Ann's family" is not called "Ann's".
+func possessive(word string) bool {
+	for _, end := range []string{"'s", "’s", "s'", "s’"} {
+		if strings.HasSuffix(word, end) {
+			return true
+		}
+	}
+	return false
 }
 
 // bareRole drops the type words in front of a name: "claims handler Stefan Bianchi" names "Stefan Bianchi".

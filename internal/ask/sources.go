@@ -17,6 +17,22 @@ import (
 // numbersRe finds the source numbers of a text, also several in one pair of brackets.
 var numbersRe = regexp.MustCompile(`\[\d+(?:\s*,\s*\d+)*\]`)
 
+// markRe finds the ways models write a source into a text, though it has a field of its own: [2], [2, 5], 【2】 and
+// 【2†L1-L3】.
+var markRe = regexp.MustCompile(`\s*(?:\[(\d+(?:\s*,\s*\d+)*)\]|【(\d+)[^】]*】)`)
+
+// takeMarks takes the numbers of sources out of a text.
+func takeMarks(text string) (string, []int) {
+	var nums []int
+	for _, m := range markRe.FindAllStringSubmatch(text, -1) {
+		for x := range strings.SplitSeq(m[1]+m[2], ",") {
+			n, _ := strconv.Atoi(strings.TrimSpace(x))
+			nums = append(nums, n)
+		}
+	}
+	return strings.TrimSpace(markRe.ReplaceAllString(text, "")), nums
+}
+
 // when is the time the question is about, on both axes. Without one, passages of any time are looked at.
 func (r *run) when() search.When {
 	return search.When{ValidAt: r.vAt, ValidFrom: r.vFrom, ValidTo: r.vTo, TxAt: r.tx}

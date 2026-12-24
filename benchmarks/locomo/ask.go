@@ -49,6 +49,7 @@ type answer struct {
 	Cause        string  `json:"cause,omitempty"`
 	Cites        []cite  `json:"cites"`
 	CostUSD      float64 `json:"cost_usd"`
+	Again        int     `json:"again,omitempty"` // 0 the first time, 1 when it was asked again, and so on
 }
 
 // cite is what an answer rests on.
@@ -82,7 +83,8 @@ func (p *place) dataset(ctx context.Context, name string, qs []question) (string
 	return d.Msg.GetId(), by, nil
 }
 
-// ask asks every question once, as of a moment or now when it is zero, and returns the judged answers.
+// ask asks every question once, as of a moment or now when it is zero, and returns the judged answers. Asked again in
+// the same view of the kept answers, the model answers anew.
 func (l *loader) ask(ctx context.Context, name string, qs []question, at time.Time,
 	how *testsv1.AskOptions) ([]answer, error) {
 	id, by, err := l.p.dataset(ctx, name, qs)
@@ -94,7 +96,6 @@ func (l *loader) ask(ctx context.Context, name string, qs []question, at time.Ti
 	if !at.IsZero() {
 		req.KnownAt = timestamppb.New(at)
 	}
-	l.p.model.renew()
 	run, err := l.p.tests.StartRun(ctx, connect.NewRequest(req))
 	if err != nil {
 		return nil, err

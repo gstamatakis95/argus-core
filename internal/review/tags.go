@@ -171,6 +171,26 @@ func (r *Review) HumanOps(ctx context.Context, ops []registry.Op, reviewer, rati
 	if err := r.needSchema(); err != nil {
 		return nil, err
 	}
+	res, err := r.humanOps(ctx, ops, reviewer, rationale)
+	if err != nil {
+		return nil, err
+	}
+	return editResult(res), nil
+}
+
+// editResult is what an edit answers.
+func editResult(res *registry.Result) map[string]any {
+	failed := []any{}
+	for _, f := range res.Failed {
+		failed = append(failed, map[string]any{"op": f.Op, "error": f.Err})
+	}
+	return map[string]any{"changeset_id": res.ChangesetID, "applied": len(res.Applied), "version": res.Version,
+		"failed": failed, "migration": map[string]any{}}
+}
+
+// humanOps applies direct edits, tags what they touched and records the rules they teach.
+func (r *Review) humanOps(ctx context.Context, ops []registry.Op, reviewer, rationale string) (*registry.Result,
+	error) {
 	ctx = r.acting(ctx, reviewer, "human ops")
 	res, err := r.schema.Change(ctx, ops, "human", reviewer, rationale)
 	if err != nil {
@@ -181,12 +201,7 @@ func (r *Review) HumanOps(ctx context.Context, ops []registry.Op, reviewer, rati
 			return nil, err
 		}
 	}
-	failed := []any{}
-	for _, f := range res.Failed {
-		failed = append(failed, map[string]any{"op": f.Op, "error": f.Err})
-	}
-	return map[string]any{"changeset_id": res.ChangesetID, "applied": len(res.Applied), "version": res.Version,
-		"failed": failed, "migration": map[string]any{}}, nil
+	return res, nil
 }
 
 // afterHumanOp tags what one applied edit touched and records the rule it teaches.

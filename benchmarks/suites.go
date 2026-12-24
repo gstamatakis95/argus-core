@@ -226,7 +226,8 @@ func runLoCoMoAnswers(ctx context.Context, j *job) (M, error) {
 		return nil, err
 	}
 	return locomo.Run(ctx, locomo.Options{Config: c, Model: j.view, N: locomoTalks(j.opt), Way: way, Ask: how,
-		Dir: filepath.Join(j.opt.out, "locomo-answers"), Log: j.log})
+		Again: max(0, j.opt.times-1),
+		Dir:   filepath.Join(j.opt.out, "locomo-answers"), Log: j.log})
 }
 
 // publicSuites are the public benchmarks, one suite each.

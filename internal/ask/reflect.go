@@ -82,9 +82,16 @@ func reflectSystem(ctx context.Context, about *guidance.Part) string {
 	return guidance.Add(ctx, prompts.Text("ask/reflect"), about)
 }
 
-// firstLook gathers one round of every kind of source the options allow, each up to its limit: summaries and logic for
-// the entities the question names, then facts and passages for the whole question.
+// firstLook gathers one round of every kind of source the options allow, each up to its limit: live documents that
+// fit, summaries and logic for the entities the question names, then facts and passages for the whole question.
 func (r *run) firstLook(e *evidence) error {
+	if yes(r.req.Documents, true) {
+		cs, err := r.written()
+		if err != nil {
+			return err
+		}
+		e.others(cs)
+	}
 	if yes(r.req.Summaries, true) {
 		cs, err := r.summaries(r.about())
 		if err != nil {
@@ -198,12 +205,26 @@ func (t *toolbox) finish() agentloop.Tool {
 		if err == nil {
 			err = v.check(len(t.r.cites.list))
 		}
+		if err == nil {
+			err = t.unsearched(v)
+		}
 		if err != nil {
 			return agentloop.Result{Text: err.Error(), Failed: true}, nil
 		}
 		t.said = v
 		return agentloop.Result{Text: "Thank you."}, nil
 	})
+}
+
+// unsearched refuses, once, to call something missing that nobody searched for.
+func (t *toolbox) unsearched(v verdict) error {
+	if !t.thorough || t.searched || !slices.ContainsFunc(v.Statements, func(s Statement) bool {
+		return s.Kind == kindMissing
+	}) {
+		return nil
+	}
+	t.thorough = false
+	return errors.New(prompts.Text("ask/document_missing"))
 }
 
 // check tidies an answer and says what is wrong with it. known is how many sources there are.

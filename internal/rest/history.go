@@ -287,6 +287,7 @@ var ruleTexts = map[string]string{
 	"forbid_property":  "Never propose a property called “{label}”",
 	"forbid_entity":    "Do not create an entity called “{name}”",
 	"force_parent":     "“{child}” is always a kind of “{parent}”",
+	"cannot_merge":     "“{a}” and “{b}” are two different things in the ontology",
 	"must_link":        "The name “{name}” always means “{@entity_id}”",
 	"cannot_link":      "“{a}” is never the same thing as “{@b}”",
 	"block_fact":       "Do not record again: {@subject}, {@property}, {@object}",

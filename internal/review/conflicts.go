@@ -1,6 +1,6 @@
 // Trouble in the data (team.conflicts, team._dup_pairs, team._value_conflicts and active.clashing): several current
-// values where a property takes one, a statement both asserted and denied, entities that look like one, schema
-// elements with nearly the same name and agent ops refused on locked elements.
+// values where a property takes one, a statement both asserted and denied, entities that look like one and
+// agent ops refused on locked elements.
 
 package review
 
@@ -233,8 +233,8 @@ func (r *Review) liveFacts(ctx context.Context) ([]store.Row, []store.Row, error
 	return all, out, nil
 }
 
-// Conflicts counts what the conflicts screen lists: values, contradictions, duplicates, schema near-names and
-// lock conflicts.
+// Conflicts counts what the conflicts screen lists: values, contradictions, duplicates, the classes and properties
+// that may be one, and lock conflicts.
 func (r *Review) Conflicts(ctx context.Context) (map[string]int, error) {
 	v, err := r.look(ctx)
 	if err != nil {
@@ -249,57 +249,19 @@ func (r *Review) Conflicts(ctx context.Context) (map[string]int, error) {
 	if err != nil {
 		return nil, err
 	}
+	near, err := r.schemaPairs(ctx, v, liveRows)
+	if err != nil {
+		return nil, err
+	}
 	locks, err := r.st.Count(ctx, Items, expr.And(InState(StateOpen),
 		expr.Eq("kind", "lock_conflict")))
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]int{"values": len(many), "contradictions": len(both), "duplicates": len(dups),
-		"schema": min(30, schemaNearNames(v.o)), "locks": locks}
+		"schema": len(near), "locks": locks}
 	out["total"] = out["values"] + out["contradictions"] + out["duplicates"] + out["schema"] + out["locks"]
 	return out, nil
-}
-
-// schemaNearNames counts the pairs of classes, or of properties of one domain, that share or nearly share a name.
-func schemaNearNames(o *registry.Ontology) int {
-	type el struct {
-		kind, label, domain string
-		names               map[string]bool
-	}
-	var els []el
-	for _, c := range o.ActiveClasses() {
-		els = append(els, el{"class", c.Label, "", lowerSet(c.Label, c.Aliases)})
-	}
-	for _, p := range o.ActiveProperties("") {
-		els = append(els, el{"property", p.Label, p.Domain, lowerSet(p.Label, p.Aliases)})
-	}
-	n := 0
-	for i, a := range els {
-		for _, b := range els[i+1:] {
-			if a.kind != b.kind || (a.kind == "property" && a.domain != b.domain) {
-				continue
-			}
-			score := knowledge.SeqRatio(strings.ToLower(a.label), strings.ToLower(b.label))
-			for k := range a.names {
-				if b.names[k] {
-					score = 1
-				}
-			}
-			if score >= 0.84 {
-				n++
-			}
-		}
-	}
-	return n
-}
-
-// lowerSet is the lower-cased label and aliases of an element.
-func lowerSet(label string, aliases []string) map[string]bool {
-	out := map[string]bool{strings.ToLower(label): true}
-	for _, a := range aliases {
-		out[strings.ToLower(a)] = true
-	}
-	return out
 }
 
 // Clashing are the ids of the live facts that cannot all be true: two values for a property that takes one, or

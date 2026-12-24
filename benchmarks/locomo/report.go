@@ -29,9 +29,9 @@ const z95 = 1.959964
 
 // part is one conversation done.
 type part struct {
-	id      string
-	steps   []step
-	answers []answer
+	id     string
+	steps  []step
+	rounds [][]answer // the answers of each time that the questions were asked
 }
 
 // report is a run over some conversations.
@@ -40,13 +40,63 @@ type report struct {
 	parts []*part
 }
 
-// answers are the answers of all conversations.
-func (r *report) answers() []answer {
+// round are the answers of all conversations when the questions were asked for the n-th time, from 0.
+func (r *report) round(n int) []answer {
 	var out []answer
 	for _, p := range r.parts {
-		out = append(out, p.answers...)
+		out = append(out, p.rounds[n]...)
 	}
 	return out
+}
+
+// answers are those of the first time, which the tables are about.
+func (r *report) answers() []answer { return r.round(0) }
+
+// rounds is how often the questions were asked.
+func (r *report) rounds() int {
+	if len(r.parts) == 0 {
+		return 0
+	}
+	return len(r.parts[0].rounds)
+}
+
+// spread is how the score moves when nothing but chance changes.
+type spread struct {
+	right    []int   // the right answers of each time
+	mean     float64 // the mean share of right answers
+	unsteady int     // the questions that were right at times and not at others
+}
+
+// spread compares the times that the questions were asked.
+func (r *report) spread() spread {
+	out, n, sum := spread{}, map[[2]string]int{}, 0
+	for i := range r.rounds() {
+		all, _ := counted(r.round(i))
+		out.right, sum = append(out.right, all.right), sum+all.right
+		for _, a := range r.round(i) {
+			if a.Verdict == right {
+				n[[2]string{a.Conversation, a.Question}]++
+			}
+		}
+	}
+	for _, k := range n {
+		if k < r.rounds() {
+			out.unsteady++
+		}
+	}
+	out.mean = metrics.Round(metrics.Div(float64(sum), float64(r.rounds()*len(r.answers()))), 4)
+	return out
+}
+
+// text says it in a paragraph, or nothing when the questions were asked once.
+func (s spread) text() string {
+	if len(s.right) < 2 {
+		return ""
+	}
+	return fmt.Sprintf("\nAsked %d times, %s were right. That is %.1f%% on average, from %d to %d. "+
+		"%d questions were not right every time but at least once. The tables are about the first time.\n", len(s.right),
+		strings.Trim(strings.ReplaceAll(fmt.Sprint(s.right), " ", ", "), "[]"), 100*s.mean, slices.Min(s.right),
+		slices.Max(s.right), s.unsteady)
 }
 
 // tally counts answers.
@@ -94,8 +144,10 @@ func (r *report) cost() (loading, asking float64) {
 		for _, s := range p.steps {
 			loading += s.CostUSD
 		}
-		for _, a := range p.answers {
-			asking += a.CostUSD
+		for _, as := range p.rounds {
+			for _, a := range as {
+				asking += a.CostUSD
+			}
 		}
 	}
 	return loading, asking
@@ -113,7 +165,9 @@ func (r *report) scores() M {
 		growth[p.id] = p.steps
 	}
 	loading, asking := r.cost()
-	return M{"headline": M{"right": all.share()}, "questions": all.asked, "right": all.right, "partly": all.partly,
+	s := r.spread()
+	return M{"headline": M{"right": s.mean}, "right_each_time": s.right, "unsteady": s.unsteady,
+		"questions": all.asked, "right": all.right, "partly": all.partly,
 		"worded_by_model": worded(r.answers()), "kinds": kinds,
 		"margin_95": []float64{metrics.Round(low, 4), metrics.Round(high, 4)}, "after_sessions": r.after,
 		"growth": growth, "cost_usd": M{"loading": metrics.Round(loading, 4), "asking": metrics.Round(asking, 4)}}
@@ -133,7 +187,11 @@ func (r *report) write(dir string) (string, error) {
 			return "", err
 		}
 	}
-	b, err := json.MarshalIndent(r.answers(), "", " ")
+	var every []answer
+	for i := range r.rounds() {
+		every = append(every, r.round(i)...)
+	}
+	b, err := json.MarshalIndent(every, "", " ")
 	if err != nil {
 		return "", err
 	}
@@ -153,6 +211,7 @@ func (r *report) markdown(before []answer) string {
 	fmt.Fprintf(&b, "# LoCoMo, answered by argus\n\n%d of %d answers are right, %.1f%% (between %.1f%% and %.1f%% "+
 		"with 95%% confidence). %d more are partly right.\n", all.right, all.asked, 100*all.share(), 100*low, 100*high,
 		all.partly)
+	b.WriteString(r.spread().text())
 	since := movedSince(before, as)
 	if n := since.news(); n != "" {
 		b.WriteString("\n" + n + "\n")
@@ -228,11 +287,13 @@ type moved struct {
 	better, worse []string
 }
 
-// movedSince compares the answers with those of the last run.
+// movedSince compares the answers with those of the last run, each the first time it was asked.
 func movedSince(before, now []answer) moved {
 	was, out := map[[2]string]string{}, moved{}
 	for _, a := range before {
-		was[[2]string{a.Conversation, a.Question}] = a.Verdict
+		if a.Again == 0 {
+			was[[2]string{a.Conversation, a.Question}] = a.Verdict
+		}
 	}
 	for _, a := range now {
 		old, ok := was[[2]string{a.Conversation, a.Question}]

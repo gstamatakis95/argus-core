@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -75,5 +76,29 @@ func TestProxy(t *testing.T) {
 	}
 	if code, _ := post(t, srv.URL, `{"model":"m","stream":true}`); code != http.StatusBadRequest {
 		t.Errorf("status %d for a stream", code)
+	}
+}
+
+// TestVary asks the same three times: each time with another seed, and in a second run each answer is a kept one.
+func TestVary(t *testing.T) {
+	var seeds []any
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		req := map[string]any{}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		seeds = append(seeds, req["seed"])
+		_, _ = w.Write([]byte(`{"choices":[{"finish_reason":"stop"}]}`))
+	}))
+	defer up.Close()
+	dir := t.TempDir()
+	for range 2 {
+		srv := httptest.NewServer(&proxy{upstream: up.URL, dir: dir, seed: 7, budget: 1, vary: true,
+			came: map[string]int{}})
+		for range 3 {
+			post(t, srv.URL, `{"model":"m"}`)
+		}
+		srv.Close()
+	}
+	if !slices.Equal(seeds, []any{7.0, 8.0, 9.0}) {
+		t.Errorf("seeds %v", seeds)
 	}
 }

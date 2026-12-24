@@ -56,12 +56,15 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="strong" x="706.7" y="315.5">answertests</text>
 <text class="body" x="706.7" y="337.5">right answers</text>
 <text class="strong" x="30" y="406">React to it</text>
-<rect class="box people" x="190" y="368" width="363" height="64" rx="8"/>
+<rect class="box people" x="190" y="368" width="237.3" height="64" rx="8"/>
 <text class="strong" x="204" y="393.5">alerts</text>
 <text class="body" x="204" y="415.5">who should know</text>
-<rect class="box people" x="567" y="368" width="363" height="64" rx="8"/>
-<text class="strong" x="581" y="393.5">rules</text>
-<text class="body" x="581" y="415.5">what should happen next</text>
+<rect class="box people" x="441.3" y="368" width="237.3" height="64" rx="8"/>
+<text class="strong" x="455.3" y="393.5">rules</text>
+<text class="body" x="455.3" y="415.5">what should happen next</text>
+<rect class="box people" x="692.7" y="368" width="237.3" height="64" rx="8"/>
+<text class="strong" x="706.7" y="393.5">livedocs</text>
+<text class="body" x="706.7" y="415.5">texts that stay current</text>
 <text class="strong" x="30" y="484">Use it</text>
 <rect class="box plain" x="190" y="446" width="174.5" height="64" rx="8"/>
 <text class="strong" x="204" y="471.5">search</text>

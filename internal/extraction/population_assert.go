@@ -121,6 +121,9 @@ func (pp *population) assert(ctx context.Context, dx *DocExtraction, pl planned,
 		f = relearned(f, learned)
 		pp.inc("status_rule_applied", 1)
 	}
+	if p.Kind == "data" {
+		pl.literal = datedValue(p.Range, pl.literal, dx.Date)
+	}
 	norm, violations, narrowed := pp.validate(pl, p, sid, oid)
 	typeInferred = typeInferred || narrowed
 	okey := oid
@@ -409,4 +412,15 @@ func (pp *population) backendTime(f *RawFact, from string) (string, string, map[
 		vf = from
 	}
 	return vf, f.ValidTo, info
+}
+
+// datedValue is the value of an attribute with a time said in words, such as "last Friday", as the date it was.
+func datedValue(kind, value, date string) string {
+	switch kind {
+	case "date":
+		return knowledge.DateValue(value, date)
+	case "", "string":
+		return knowledge.TextValue(value, date)
+	}
+	return value
 }

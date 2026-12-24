@@ -5,7 +5,6 @@ package core
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -15,7 +14,6 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/answertests"
 	"github.com/gstamatakis95/argus-core/internal/ask"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
-	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/rdf/sparql"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
@@ -37,24 +35,18 @@ func (d *Domains) openAnswerTests(ctx context.Context, o Options) error {
 		Grader: answertests.ModelGrader{Gen: d.Gen, Ready: func(ctx context.Context) bool {
 			return kset.LLMOn(ctx, answertests.Step)
 		}}}
-	d.Extraction.Gone = here(d.Tests.Erase)
-	d.Extraction.Returned = here(d.Tests.Returned)
+	d.Extraction.Gone, d.Extraction.Returned = d.sourcesGone, d.sourcesReturned
 	return nil
 }
 
-// here calls something with the scope of the context, or with the default one.
-func here(do func(context.Context, scope.Scope, []string) error) func(context.Context, []string) error {
-	return func(ctx context.Context, ids []string) error {
-		return do(ctx, scope.Of(ctx), ids)
-	}
+// sourcesGone has the answers of tests and the live documents let go of the words of deleted sources.
+func (d *Domains) sourcesGone(ctx context.Context, ids []string, purged bool) error {
+	return errors.Join(d.Tests.Erase(ctx, scope.Of(ctx), ids), d.LiveDocs.Gone(ctx, scope.Of(ctx), ids, purged))
 }
 
-// testQuestion is the handler of answertests.question jobs.
-func (d *Domains) testQuestion(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
-	if err := d.Search.Touch(ctx, j.Scope); err != nil {
-		return nil, err
-	}
-	return d.Tests.Handle(ctx, j)
+// sourcesReturned tells them that deleted sources are there again.
+func (d *Domains) sourcesReturned(ctx context.Context, ids []string) error {
+	return errors.Join(d.Tests.Returned(ctx, scope.Of(ctx), ids), d.LiveDocs.Returned(ctx, scope.Of(ctx), ids))
 }
 
 // testAnswerer asks through the domain of the Ask screen.

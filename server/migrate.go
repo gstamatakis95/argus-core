@@ -18,6 +18,7 @@ import (
 	jobspg "github.com/gstamatakis95/argus-core/internal/kit/jobs/pg"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/livedocs"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway"
 	"github.com/gstamatakis95/argus-core/internal/reasoner"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -52,6 +53,7 @@ func schemas() []schema {
 		{reasoner.Schema, []fs.FS{base, reasoner.Migrations()}},
 		{rules.Schema, []fs.FS{base, rules.Migrations()}},
 		{answertests.Schema, []fs.FS{base, answertests.Migrations()}},
+		{livedocs.Schema, []fs.FS{base, livedocs.Migrations()}},
 	}
 }
 

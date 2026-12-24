@@ -342,9 +342,9 @@ func (r *Review) applyProposal(ctx context.Context, p store.Row, note, actor str
 	if err != nil {
 		return nil, r.release(ctx, Proposals, p, claimed, err)
 	}
-	version, _ := res["version"].(string)
+	version := res.Version
 	if err := r.finish(ctx, Proposals, p, claimed, store.Row{"status": "applied",
-		"changeset_id": res["changeset_id"], "version_after": version}); err != nil {
+		"changeset_id": res.ChangesetID, "version_after": version}); err != nil {
 		return nil, err
 	}
 	if err := r.event(ctx, "proposal", actor, "applied “"+title+"” as version "+version, link, pid); err != nil {
@@ -357,27 +357,32 @@ func (r *Review) applyProposal(ctx context.Context, p store.Row, note, actor str
 	return r.st.Get(ctx, Proposals, pid)
 }
 
-// proposedOps carries out the ops of a proposal and returns what they did. It fails when none applies.
-func (r *Review) proposedOps(ctx context.Context, p store.Row, actor string) (map[string]any, error) {
+// proposedOps carries out the ops of a proposal, moves the entities and facts they concern, and returns what they
+// did. It fails when none applies.
+func (r *Review) proposedOps(ctx context.Context, p store.Row, actor string) (*registry.Result, error) {
+	if err := r.needSchema(); err != nil {
+		return nil, err
+	}
 	var ops []registry.Op
 	for _, op := range store.List(p, "ops") {
 		if m, ok := op.(map[string]any); ok {
 			ops = append(ops, m)
 		}
 	}
-	res, err := r.HumanOps(ctx, deepCopy(ops), actor, "Proposal “"+store.Str(p, "title")+"” by "+
+	res, err := r.humanOps(ctx, deepCopy(ops), actor, "Proposal “"+store.Str(p, "title")+"” by "+
 		store.Str(p, "author"))
 	if err != nil {
 		return nil, err
 	}
-	if res["applied"] == 0 {
+	if len(res.Applied) == 0 {
 		var errs []string
-		for _, f := range res["failed"].([]any) {
-			errs = append(errs, f.(map[string]any)["error"].(string))
+		for _, f := range res.Failed {
+			errs = append(errs, f.Err)
 		}
 		return nil, invalid("none of the changes apply any more: %s", strings.Join(errs, ", "))
 	}
-	return res, nil
+	_, err = r.migrate(r.acting(ctx, actor, "schema migration"), res.Applied)
+	return res, err
 }
 
 // closeProposal withdraws or declines a proposal.

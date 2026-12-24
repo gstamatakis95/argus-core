@@ -31,6 +31,7 @@ type Options struct {
 	// Model gives a new view of the kept answers. In one view a request that comes again wants another answer, and in a
 	// new one it gets the first again.
 	Model func() port.Generator
+	Again int // how many more times every question is asked, to see how much of a score is chance
 	N     int // how many conversations, all when negative
 	Way   Way
 	Ask   *testsv1.AskOptions // how every question is asked, as the Ask screen does when nil
@@ -127,11 +128,22 @@ func (o Options) one(ctx context.Context, c *conversation) (*part, error) {
 		return nil, fmt.Errorf("no question can be answered after %d sessions", o.Way.After)
 	}
 	o.Log(fmt.Sprintf("%s: asking %d questions", c.id, len(qs)))
-	as, err := l.ask(ctx, c.id, qs, at, askedOn(o.Ask, c.sessions[last-1].day))
-	if err != nil {
-		return nil, err
+	p.model.renew()
+	out, how := &part{id: c.id, steps: l.steps}, askedOn(o.Ask, c.sessions[last-1].day)
+	for i := range 1 + o.Again {
+		as, err := l.ask(ctx, fmt.Sprintf("%s round %d", c.id, i+1), qs, at, how)
+		if err != nil {
+			return nil, err
+		}
+		for k := range as {
+			as[k].Conversation, as[k].Again = c.id, i
+		}
+		out.rounds = append(out.rounds, as)
+		if err := graded(as); err != nil {
+			return nil, err
+		}
 	}
-	return &part{id: c.id, steps: l.steps, answers: as}, graded(as)
+	return out, nil
 }
 
 // askedOn has questions asked on the day of the last chat, unless the options name another, since "how long ago" would

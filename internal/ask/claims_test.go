@@ -1,0 +1,45 @@
+// Tests of what a model is told about facts that no source states, or that another source denies.
+
+package ask
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+)
+
+// said is a cited fact about what Globex uses.
+func said(n int, value, stance, until string) Citation {
+	f := &CitedFact{Subject: &EntityName{ID: "e1", Name: "Globex"}, Value: value, Stance: stance}
+	f.Property.ID, f.Property.Label, f.ValidTo = "p1", "relies on", loose.Text(until)
+	return Citation{N: n, Kind: kindFact, CitedFact: f}
+}
+
+// TestPairs names two sources that contradict each other today, and one that says that what was considered happened.
+func TestPairs(t *testing.T) {
+	r := &run{tday: isoDay(time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)), cites: &cites{list: []Citation{
+		said(1, "Slack", "asserted", ""), said(2, "Slack", "negated", ""),
+		said(3, "Teams", "asserted", "2026-06-01"), said(4, "Teams", "negated", ""),
+		said(5, "Jira", "hypothetical", ""), said(6, "Jira", "negated", ""),
+		said(7, "Zoom", "requested", ""), said(8, "Zoom", "asserted", "")}}}
+	got := r.pairs()
+	if strings.Count(got, "\n") != 2 || !strings.Contains(got, "[1] and [2] contradict") ||
+		!strings.Contains(got, "[7] speaks of a possibility or a wish. According to [8]") {
+		t.Errorf("%q", got)
+	}
+}
+
+// TestWhatNoSourceStates marks denials, possibilities and wishes, so that they are not told as facts.
+func TestWhatNoSourceStates(t *testing.T) {
+	for stance, want := range map[string]string{"negated": "| denied", "hypothetical": "| only considered",
+		"requested": "| asked for"} {
+		if got := factRow(said(1, "Slack", stance, "")); !strings.Contains(got, want) {
+			t.Errorf("%s: %q", stance, got)
+		}
+	}
+	if got := factRow(said(1, "Slack", "asserted", "")); strings.Count(got, "|") != 3 {
+		t.Errorf("a plain fact has a mark: %q", got)
+	}
+}

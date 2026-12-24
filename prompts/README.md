@@ -43,6 +43,8 @@ What the data itself looks like, such as one line per fact, is made in the code.
 | [rerank](search/rerank.txt), [message](search/rerank_message.txt) | Orders search results |
 | [answer](ask/answer.txt), [message](ask/answer_message.txt) | Words the answer to a question |
 | [cite_again](ask/cite_again.txt) | Asks once more when that answer does not name its sources |
+| [document](ask/document.txt), [message](ask/document_message.txt) | Writes a section of a [live document](../docs/live-documents.md) |
+| [document_dispute](ask/document_dispute.txt), [document_happened](ask/document_happened.txt), [document_missing](ask/document_missing.txt) | What the writer of a section is told about two sources that contradict each other or of which one settles the other, and when it calls something missing without a search |
 | [reflect](ask/reflect.txt), [message](ask/reflect_message.txt) | Searches several times, then answers a question with Reflect |
 | [reflect_day](ask/reflect_day.txt), [reflect_known](ask/reflect_known.txt), [reflect_draft](ask/reflect_draft.txt) | Part: the times that Reflect keeps to, and the answer by rules when it starts from one |
 | [finish_now](agentloop/finish_now.txt), [use_finish](agentloop/use_finish.txt), [cut_off](agentloop/cut_off.txt) | What Reflect is told when it has to answer, did not use the tool for it, or was cut off |
@@ -59,7 +61,7 @@ Each part of the work has a standard text that people add to or replace, for a n
 | [changes](guidance/changes.txt) | When a newer fact ends nothing, in [contradict](knowledge/contradict.txt) |
 | [summaries](guidance/summaries.txt) | How long a summary is, in [summarize](knowledge/summarize.txt) |
 | [answers](guidance/answers.txt) | How an answer reads, in [answer](ask/answer.txt) |
-| [documents](guidance/documents.txt) | How a live document reads |
+| [documents](guidance/documents.txt) | How a live document reads, in [document](ask/document.txt) |
 | [own](guidance/own.txt) | Puts what people wrote after a prompt, and says what it may not change |
 
 ## Agents and automations

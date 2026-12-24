@@ -24,13 +24,14 @@ import (
 )
 
 // script judges an answer as right when it has the expected words, and says nothing of use otherwise.
-type script struct{ calls atomic.Int64 }
+type script struct{ calls, grades atomic.Int64 }
 
 // Generate answers one request.
 func (s *script) Generate(_ context.Context, r *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
 	s.calls.Add(1)
 	text := "nothing"
 	if r.GetContext().GetStep() == "grade" {
+		s.grades.Add(1)
 		var sheet struct{ Answer, Expected string }
 		if err := json.Unmarshal([]byte(r.GetMessages()[0].GetContent()[0].GetText()), &sheet); err != nil {
 			return nil, err
@@ -93,7 +94,7 @@ func TestWholeWay(t *testing.T) {
 			t.Fatal(err)
 		}
 		before := live.calls.Load()
-		o := Options{Model: func() port.Generator { return st.Session() }, Dir: dir, Log: func(string) {}}
+		o := Options{Model: func() port.Generator { return st.Session() }, Again: 1, Dir: dir, Log: func(string) {}}
 		got, err := score(t.Context(), o, []*conversation{calls(t)})
 		if err != nil {
 			t.Fatal(err)
@@ -108,6 +109,9 @@ func TestWholeWay(t *testing.T) {
 	}
 	steps := first["growth"].(M)["calls"].([]step)
 	last := steps[len(steps)-1]
+	if n := first["right_each_time"].([]int); len(n) != 2 || live.grades.Load() != 12 {
+		t.Errorf("asked %d times and judged %d answers", len(n), live.grades.Load())
+	}
 	if len(steps) != 6 || last.Classes == 0 || last.Facts <= steps[0].Facts || first["right"].(int) == 0 {
 		t.Errorf("%d right, growth %+v", first["right"], steps)
 	}
@@ -212,7 +216,7 @@ func TestReport(t *testing.T) {
 	as := []answer{{Kind: "time", Question: "a", Verdict: right},
 		{Kind: "time", Question: "b", Verdict: wrong, Note: "It was refused."},
 		{Kind: "one_session", Question: "c", Verdict: partly}, {Kind: "one_session", Question: "d", Verdict: right}}
-	r := &report{parts: []*part{{id: "x", answers: as}}}
+	r := &report{parts: []*part{{id: "x", rounds: [][]answer{as}}}}
 	head := r.scores()["headline"].(M)
 	if head["right"] != 0.5 || len(head) != 1 {
 		t.Errorf("headline %v", head)
@@ -238,6 +242,20 @@ func TestReport(t *testing.T) {
 	}
 	if low, high := margin(0.9, 100); math.Abs(low-0.8256) > 0.001 || math.Abs(high-0.9448) > 0.001 {
 		t.Errorf("margin %.4f to %.4f", low, high)
+	}
+}
+
+// TestSpread asks twice: the headline is the mean, and one question was right only once.
+func TestSpread(t *testing.T) {
+	one := []answer{{Question: "a", Verdict: right}, {Question: "b", Verdict: right}}
+	two := []answer{{Question: "a", Verdict: right, Again: 1}, {Question: "b", Verdict: wrong, Again: 1}}
+	r := &report{parts: []*part{{id: "x", rounds: [][]answer{one, two}}}}
+	if s := r.spread(); s.mean != 0.75 || s.unsteady != 1 || !slices.Equal(s.right, []int{2, 1}) {
+		t.Errorf("%+v", s)
+	}
+	if text := r.markdown(append(one, two...)); !strings.Contains(text, "75.0% on average, from 1 to 2") ||
+		!strings.Contains(text, "No answer changed sides") {
+		t.Error(text)
 	}
 }
 

@@ -16,18 +16,22 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/internal/livedocs"
 	"github.com/gstamatakis95/argus-core/internal/namespaces"
 	"github.com/gstamatakis95/argus-core/internal/rules"
 	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // JobHandlers are the handlers of core's own jobs by kind: reading a dropped file into the document store, learning
-// from a document, copying a namespace, loading a sample, asking a question of an answer test, running a rule, and
-// erasing a tenant. Their model calls wait longer for a turn than those of a person.
+// from a document, copying a namespace, loading a sample, asking a question of an answer test, running a rule,
+// checking and writing live documents, and erasing a tenant. Their model calls wait longer for a
+// turn than those of a person.
 func (d *Domains) JobHandlers() map[string]jobs.Handler {
-	out := map[string]jobs.Handler{ingest.JobKind: d.ReadUpload, extraction.JobKind: d.learn,
+	out := map[string]jobs.Handler{ingest.JobKind: d.ReadUpload,
+		extraction.JobKind: d.onFreshSearch(d.Extraction.Handle),
 		namespaces.JobKind: d.Namespaces.Copy, namespaces.SampleKind: d.Namespaces.Load,
-		answertests.JobKind: d.testQuestion, rules.JobKind: d.Rules.Handle, EraseKind: d.eraseTenant}
+		answertests.JobKind: d.onFreshSearch(d.Tests.Handle), rules.JobKind: d.Rules.Handle, EraseKind: d.eraseTenant,
+		livedocs.CheckKind: d.onFreshSearch(d.LiveDocs.Check), livedocs.WriteKind: d.onFreshSearch(d.LiveDocs.Handle)}
 	for kind, h := range out {
 		out[kind] = func(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
 			return h(port.WithPatience(ctx, port.LongPatience), j)
@@ -55,14 +59,6 @@ func (d *Domains) Run(ctx context.Context, j jobs.Job) (json.RawMessage, error) 
 		return nil, jobs.Fatal(fmt.Errorf("no handler for jobs of kind %s", j.Kind))
 	}
 	return h(ctx, j)
-}
-
-// learn is the handler of extraction.learn jobs.
-func (d *Domains) learn(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
-	if err := d.Search.Touch(ctx, j.Scope); err != nil {
-		return nil, err
-	}
-	return d.Extraction.Handle(ctx, j)
 }
 
 // ReadUpload is the handler of ingest.parse jobs. A file whose text is known but was never read is tried again.

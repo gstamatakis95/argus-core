@@ -54,7 +54,7 @@ func (d *Domains) Asker(ctx context.Context) (*ask.Asker, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &ask.Asker{B: b, Gen: d.Gen, Loop: d.loop(), Infer: logic{d: d}}, nil
+	return &ask.Asker{B: b, Gen: d.Gen, Loop: d.loop(), Infer: logic{d: d}, Docs: writings{d}}, nil
 }
 
 // loop runs models that work with tools, nil when there is no gateway to ask.

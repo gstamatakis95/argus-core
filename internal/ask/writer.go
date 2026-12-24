@@ -56,11 +56,31 @@ func (r *run) writes() bool {
 // answerSchema is the structured output of the model writer.
 func answerSchema() *structpb.Struct {
 	st, _ := structpb.NewStruct(map[string]any{"type": "object", "additionalProperties": false,
-		"required": []any{"answer", "enough", "look_for"},
-		"properties": map[string]any{"answer": map[string]any{"type": "string"},
+		"required": []any{"statements", "enough", "look_for"},
+		"properties": map[string]any{"statements": map[string]any{"type": "array", "items": map[string]any{
+			"type": "object", "additionalProperties": false, "required": []any{"text", "sources"},
+			"properties": map[string]any{"text": map[string]any{"type": "string"},
+				"sources": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}}}}},
 			"enough":   map[string]any{"type": "boolean"},
 			"look_for": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}}})
 	return st
+}
+
+// joined is the text of the statements a model gave, each with the numbers of its sources behind it.
+func joined(statements []*structpb.Value) string {
+	var out strings.Builder
+	for _, v := range statements {
+		f := v.GetStructValue().GetFields()
+		text, nums := takeMarks(f["text"].GetStringValue())
+		if text == "" {
+			continue
+		}
+		for _, n := range f["sources"].GetListValue().GetValues() {
+			nums = append(nums, int(n.GetNumberValue()))
+		}
+		out.WriteString(Statement{Text: text, Sources: unique(nums)}.inText(out.Len() > 0))
+	}
+	return out.String()
 }
 
 // draft is what the model wrote.
@@ -105,6 +125,9 @@ func (r *run) rewrite(out *Answer) {
 	d, text, used, ok := r.keepToSources(out, e, d, ruled)
 	if !ok {
 		out.WriterNote, r.cites = note, before
+		if d.model != "" && !d.enough && len(r.u.Properties) == 0 {
+			r.unanswered(out, d.model)
+		}
 		return
 	}
 	out.Answer, out.Citations, out.Writer, out.Model = text, used, writerModel, d.model
@@ -112,6 +135,16 @@ func (r *run) rewrite(out *Answer) {
 	if !d.enough {
 		out.Status = statusPartial
 	}
+}
+
+// unanswered says that no source answers the question. A model read them all and found none that does, and the rules
+// did not understand what was asked, so the facts they listed are only about the same thing.
+func (r *run) unanswered(out *Answer, model string) {
+	out.Answer, out.Status, out.Writer, out.Model = "Nothing on record answers this question.", statusNone,
+		writerModel, model
+	out.WriterNote, out.Citations, out.Notes = "", []Citation{}, []string{}
+	out.Compare, out.More = nil, nil
+	r.cites.list = nil
 }
 
 // drafts asks the model for an answer, and again when it asked for more, more was found, and the token budget allows
@@ -128,6 +161,9 @@ func (r *run) drafts(out *Answer, e *evidence) (draft, string) {
 		case err != nil:
 			return d, fmt.Sprintf("The model could not be used (%s), so this answer was written by rules.",
 				clip(err.Error(), 140))
+		}
+		if d.text == "" && last.text != "" {
+			return last, unfit
 		}
 		if d.enough || i == rounds || !r.reads() || !r.searchMore(e, d.lookFor) {
 			return d, unfit
@@ -177,6 +213,8 @@ func StepPrompt(ctx context.Context, step string) guidance.Prompt {
 	case reflectStep:
 		return guidance.Prompt{System: reflectSystem(ctx, guidance.Answers),
 			Message: prompts.Form("ask/reflect_message")}
+	case documentStep:
+		return guidance.Prompt{System: documentSystem(ctx), Message: prompts.Form("ask/document_message")}
 	}
 	return guidance.Prompt{}
 }
@@ -210,7 +248,7 @@ func (a *Asker) draft(ctx context.Context, out *Answer, q Request, input string)
 	out.InputTokens += int(u.GetInputTokens() + u.GetCacheReadTokens() + u.GetCacheWriteTokens())
 	out.OutputTokens += int(u.GetOutputTokens())
 	fields := resp.GetStructured().GetFields()
-	d := draft{text: strings.TrimSpace(fields["answer"].GetStringValue()), enough: true,
+	d := draft{text: joined(fields["statements"].GetListValue().GetValues()), enough: true,
 		model: orStr(resp.GetModel(), spec.GetModel())}
 	if e, set := fields["enough"]; set {
 		d.enough = e.GetBoolValue()
@@ -252,6 +290,13 @@ func factRow(c Citation) string {
 		orStr(strings.Join(quotes, " / "), "none"))
 }
 
+// stanceTags tell a model that a source does not state the fact.
+var stanceTags = map[string]string{
+	"negated":      "denied, the source says that this is not so",
+	"hypothetical": "only considered or possible, no source says that it is so",
+	"requested":    "asked for, no source says that it was done",
+}
+
 // factTags says what the writer must know about a fact beyond its words.
 func factTags(c Citation) []string {
 	var tags []string
@@ -261,8 +306,8 @@ func factTags(c Citation) []string {
 	if c.Role == "context" {
 		tags = append(tags, "nearest on record, outside the scope asked")
 	}
-	if c.Stance == "negated" {
-		tags = append(tags, "denied")
+	if t := stanceTags[c.Stance]; t != "" {
+		tags = append(tags, t)
 	}
 	if c.State == "pending" {
 		tags = append(tags, "held for review")
