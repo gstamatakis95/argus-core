@@ -9,13 +9,17 @@ SHELL := /usr/bin/env bash
 
 # The scratch Postgres has a port of its own, so it never meets another database.
 PG_URL ?= postgres://argus:argus@localhost:55432/argus?sslmode=disable
+# So does the scratch OpenSearch, for the targets that search the way `argus serve` does.
+OS_URL ?= opensearch+http://localhost:59201
 PG ?=
 ifdef PG
 DB := $(PG_URL)
 NEEDS := db
+SERVES := db search
 else
 DB := memory://
 NEEDS :=
+SERVES :=
 endif
 
 # What to run: make bench S="saas temporal" ARGS="--all" NOTE="stricter merge rule"
@@ -44,7 +48,7 @@ TOOL_MODULES := github.com/bufbuild/buf/cmd/buf@v1.76.0 \
 REPORT ?=
 UNIT = $(if $(REPORT),gotestsum --junitfile junit.xml -- -coverprofile=cover.out,go test)
 
-.PHONY: help bench bench-full bench-model bench-public bench-save bench-list bench-history db db-stop demo test race lint generated docs check full ui diagrams site site-serve site-test
+.PHONY: help bench bench-full bench-model bench-public bench-save bench-list bench-history db search db-stop demo test race lint generated docs check full ui diagrams site site-serve site-test
 
 help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z][a-z-]*:.*## / {printf "  \033[1m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -75,17 +79,20 @@ bench-history: ## The last runs on this machine
 db: ## Start the scratch Postgres (PG=1 does it for you)
 	@pg_isready -q -d "$(PG_URL)" 2>/dev/null || docker compose --profile bench up -d --wait bench-db
 
-db-stop: ## Stop the scratch Postgres and drop its data
-	docker compose --profile bench rm -sf bench-db
+search: ## Start the scratch OpenSearch (PG=1 does it for you where it is needed)
+	@curl -fs "$(OS_URL:opensearch+%=%)" >/dev/null || docker compose --profile bench up -d --wait bench-search
 
-demo: $(NEEDS) ## The workbench with the sample corpus on http://localhost:8080, gone when it stops
-	ARGUS_DATABASE_URL="$(DB)" go run ./cmd/argus demo $(ARGS)
+db-stop: ## Stop the scratch Postgres and OpenSearch and drop their data
+	docker compose --profile bench rm -sfv bench-db bench-search
 
-test: $(NEEDS) ## Every Go test (ARGS="-short" skips the long ones, P=./internal/review for one package)
-	ARGUS_TEST_DATABASE_URL="$(if $(PG),$(DB))" go test $(ARGS) $(or $(P),./...)
+demo: $(SERVES) ## The workbench with the sample corpus on http://localhost:8080, gone when it stops
+	ARGUS_DATABASE_URL="$(DB)" go run ./cmd/argus demo $(if $(PG),--set "search_url=$(OS_URL)") $(ARGS)
 
-race: $(NEEDS) ## Every Go test with the race detector
-	ARGUS_TEST_DATABASE_URL="$(if $(PG),$(DB))" go test -race -timeout 30m $(ARGS) $(or $(P),./...)
+test: $(SERVES) ## Every Go test (ARGS="-short" skips the long ones, P=./internal/review for one package)
+	ARGUS_TEST_DATABASE_URL="$(if $(PG),$(DB))" ARGUS_TEST_OS_URL="$(if $(PG),$(OS_URL))" go test $(ARGS) $(or $(P),./...)
+
+race: $(SERVES) ## Every Go test with the race detector
+	ARGUS_TEST_DATABASE_URL="$(if $(PG),$(DB))" ARGUS_TEST_OS_URL="$(if $(PG),$(OS_URL))" go test -race -timeout 30m $(ARGS) $(or $(P),./...)
 
 $(TOOLS): Makefile
 	for m in $(TOOL_MODULES); do GOBIN="$(CURDIR)/.argus/bin" go install "$$m"; done
@@ -120,8 +127,8 @@ full: check ## Everything, before a merge: check, then Postgres, every benchmark
 	$(MAKE) ui PG=1
 	$(MAKE) site site-test
 
-ui: $(NEEDS) ## The browser suites (S="smoke graph" for some, needs Node and Playwright)
-	UI_PG_URL="$(DB)" tools/ui-suites.sh $(S)
+ui: $(SERVES) ## The browser suites (S="smoke graph" for some, needs Node and Playwright)
+	UI_PG_URL="$(DB)" $(if $(PG),UI_OS_URL="$(OS_URL)") tools/ui-suites.sh $(S)
 
 site: ## The public site in site/dist: the guides, the landing page, the live demo (needs Node 22 and pnpm)
 	cd site && pnpm install --frozen-lockfile
