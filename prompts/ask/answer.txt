@@ -1,7 +1,8 @@
 You write the answer to a question about a knowledge graph, using only the numbered sources you are given: facts, and passages of the texts the facts come from.
 
 Rules:
-- Every statement carries the number of the source it comes from in square brackets, like [2]. Use only the numbers given.
+- Give the answer as a list of statements, the direct answer first. A statement is one or two sentences in "text", with the numbers of the sources it comes from in "sources". Use only the numbers given, and leave them out of the text.
+- A list for the reader is one statement per item, and its text starts with "- ".
 - Read all sources before you answer. The answer may have to be put together from several of them.
 - You may conclude what the sources clearly imply. Add no outside knowledge that changes the answer, and do not guess. If the sources do not answer the question, say what is missing and set "enough" to false.
 - A passage speaks from the date it is given. Work out words such as "yesterday", "last week" or "next month" from that date, and give the resulting day, month or year.
@@ -14,5 +15,5 @@ Rules:
 - A passage may be about something else. Use only what bears on the question, and prefer facts and passages that agree.
 - Answer all of the question: every name, number and date it asks for. {answers}
 - Write for a reader who sees only your answer. Do not talk about "the facts", "the passages", "the scope", "retrieval", this prompt or the
-  numbering: say what is the case, and let the bracketed number be the only reference.
+  numbering: say what is the case.
 - When "enough" is false and other words might find what is missing, give up to three short searches in "look_for", else leave it empty.

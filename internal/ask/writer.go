@@ -56,11 +56,31 @@ func (r *run) writes() bool {
 // answerSchema is the structured output of the model writer.
 func answerSchema() *structpb.Struct {
 	st, _ := structpb.NewStruct(map[string]any{"type": "object", "additionalProperties": false,
-		"required": []any{"answer", "enough", "look_for"},
-		"properties": map[string]any{"answer": map[string]any{"type": "string"},
+		"required": []any{"statements", "enough", "look_for"},
+		"properties": map[string]any{"statements": map[string]any{"type": "array", "items": map[string]any{
+			"type": "object", "additionalProperties": false, "required": []any{"text", "sources"},
+			"properties": map[string]any{"text": map[string]any{"type": "string"},
+				"sources": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}}}}},
 			"enough":   map[string]any{"type": "boolean"},
 			"look_for": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}}})
 	return st
+}
+
+// joined is the text of the statements a model gave, each with the numbers of its sources behind it.
+func joined(statements []*structpb.Value) string {
+	var out strings.Builder
+	for _, v := range statements {
+		f := v.GetStructValue().GetFields()
+		text, nums := takeMarks(f["text"].GetStringValue())
+		if text == "" {
+			continue
+		}
+		for _, n := range f["sources"].GetListValue().GetValues() {
+			nums = append(nums, int(n.GetNumberValue()))
+		}
+		out.WriteString(Statement{Text: text, Sources: unique(nums)}.inText(out.Len() > 0))
+	}
+	return out.String()
 }
 
 // draft is what the model wrote.
@@ -195,7 +215,7 @@ func (a *Asker) draft(ctx context.Context, out *Answer, q Request, input string)
 	out.InputTokens += int(u.GetInputTokens() + u.GetCacheReadTokens() + u.GetCacheWriteTokens())
 	out.OutputTokens += int(u.GetOutputTokens())
 	fields := resp.GetStructured().GetFields()
-	d := draft{text: strings.TrimSpace(fields["answer"].GetStringValue()), enough: true,
+	d := draft{text: joined(fields["statements"].GetListValue().GetValues()), enough: true,
 		model: orStr(resp.GetModel(), spec.GetModel())}
 	if e, set := fields["enough"]; set {
 		d.enough = e.GetBoolValue()
