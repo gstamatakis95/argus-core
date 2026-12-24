@@ -38,8 +38,6 @@ Without a model, the rules of Argus find little in such texts, because they need
 
 Texts by NASA are generally not under copyright in the United States. What stands is word for word as published. Press contacts, links, pictures and the captions of pictures by companies were left out. Each document keeps the address it was published at. NASA has no part in Argus and does not endorse it.
 
-Dana Whitlock, Owen Achterberg and Mira Solberg, who review things in it, are invented too. Their names carry the mark **sample**, and they are on no list of people: they cannot sign in, and you cannot assign anything to them.
-
 ## The tour
 
 The bar at the top has nine stops. The first five ask a question, and the others open the right screen.

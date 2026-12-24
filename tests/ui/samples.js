@@ -53,20 +53,6 @@ async function main() {
   check("it is full of facts", /\d{2} facts? about/.test(await page.locator(".statement").innerText()))
   await snap("03-overview")
 
-  // ---- the invented people of the sample are names on what they did, and on no list ----
-  const me = await get("/ui/team/me", ns)
-  check("the sample's people are known as invented", me.samples.includes("Dana Whitlock"), JSON.stringify(me.samples))
-  check("nobody invented can be picked", !me.members.some(m => me.samples.includes(m.name)))
-  await page.goto(`${base}/#/people`)
-  await page.locator("main.page table.list").first().waitFor()
-  check("they are not listed under People", !/Dana Whitlock/.test(await page.locator("main.page").innerText()))
-  await page.goto(`${base}/#/history`)
-  await page.getByText("Activity log", { exact: true }).click()
-  await page.locator("main.page .log .who").first().waitFor()
-  check("what they did is marked as sample", /Dana Whitlock \(sample\)|Owen Achterberg \(sample\)|Mira Solberg \(sample\)/.test(await page.locator("main.page").innerText()), (await page.locator("main.page").innerText()).slice(0, 500))
-  await snap("03-history")
-  await page.goto(`${base}/#/overview`)
-
   // ---- the tour ----
   const said = [/Randy Bresnik/, /lunar South Pole/, /no earlier than 2025/, /April 1, 2026/, /Bob Hines/]
   for (let i = 0; i < said.length; i++) {
