@@ -217,7 +217,7 @@ func follows(b *engine.Base, sts []*reasonerv1.Statement) bool {
 const disputed = "WebOnt-Ontology-003"
 
 // results are how many tests of each set and kind end right, missed and refused. A change that moves a number has to
-// change it here, and in docs/archive/24-reasoner.md.
+// change it here, and in docs/reasoner.md.
 var results = map[string][3]int{
 	"DL ConsistencyTest":            {108, 0, 91},
 	"DL InconsistencyTest":          {18, 1, 70},

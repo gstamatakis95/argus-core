@@ -24,13 +24,13 @@ type M = map[string]any
 // PipelineVersion is the pinned version of the pipeline under evaluation.
 const PipelineVersion = "ccl-0.1.0"
 
-// releaseGate is one release gate of docs/archive/02-evaluation-criteria.md.
+// releaseGate is one release gate. docs/quality.md lists them in plain words.
 type releaseGate struct {
 	Name, Tier, Kind, Key, Op string
 	Threshold                 any
 }
 
-// releaseGates are the release gates. Thresholds are that document's starting guesses.
+// releaseGates are the release gates. The thresholds are first guesses, set before the results were known.
 var releaseGates = []releaseGate{
 	{"T3 violations, end-to-end", "T3", "hard", "violations_e2e", "<=", 0},
 	{"T3 violations, gold-schema", "T3", "hard", "violations_gold_schema", "<=", 0},

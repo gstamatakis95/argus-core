@@ -1,6 +1,6 @@
 // Package searchtest loads the dated world (80 calls, each learned the day after it took place) into a fresh knowledge
 // schema, rows and version log alike, so the search and ask tests run on exactly the data the answers in
-// testdata/expected.json were computed from. Both files are described in docs/archive/23.
+// testdata/expected.json were computed from.
 package searchtest
 
 import (

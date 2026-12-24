@@ -1,5 +1,5 @@
 // Package search is hybrid search over the knowledge graph and its sources (the port of Python's search). Retrieval
-// runs in the order docs/archive/23-go-port.md sets: anchor in Postgres (ids, names, aliases, trigrams), fall back to
+// runs in this order: anchor in Postgres (ids, names, aliases, trigrams), fall back to
 // the index for anchors only when nothing anchors, expand in Postgres with a bitemporal recursive CTE at the
 // question's point, rank inside the expanded subgraph (BM25, vectors and graph distance, fused by reciprocal
 // rank), put what was found in order with a reranker (ports/rerank), and hydrate from the store. Core keeps the index

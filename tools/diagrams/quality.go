@@ -104,3 +104,53 @@ func publishedPhone(p *phone) {
 	}
 	p.Say(draw.Small, "F1 score, where 1.00 is perfect. Test methods differ, so read these as rough sizes.")
 }
+
+// agreements is how much two runs of discovery agree on the links between kinds, by the number of readings per run
+// (benchmarks/results/stability).
+var agreements = []struct {
+	name          string
+	saas, insurer float64
+}{
+	{"1 reading", 0.75, 0.65}, {"2 readings", 0.86, 0.84}, {"3 readings", 0.93, 0.87}, {"4 readings", 0.93, 0.89},
+}
+
+const agreementsNote = "Agreement of two runs over the same calls, where 1.00 is the same links every time. " +
+	"Argus takes 3."
+
+// readingsAgree shows why discovery reads three times.
+func readingsAgree() *canvas {
+	c := draw.New(960, 340, "How much two runs agree, by the number of readings")
+	c.Bar(230, 34, 14, 14, draw.Agent)
+	c.Text(252, 46, draw.Body, "software vendor")
+	c.Bar(400, 34, 14, 14, draw.Plain)
+	c.Text(422, 46, draw.Body, "insurer")
+	for i, r := range agreements {
+		y := 78 + float64(i)*58
+		c.Text(30, y+25, draw.Strong, r.name)
+		for j, v := range []float64{r.saas, r.insurer} {
+			c.Bar(230, y+float64(j)*22, v*620, 18, barTone(j))
+			c.Text(238+v*620, y+14+float64(j)*22, draw.Small, fmt.Sprintf("%.2f", v))
+		}
+	}
+	c.Text(230, 326, draw.Small, agreementsNote)
+	return c
+}
+
+// readingsAgreePhone is readingsAgree for a phone.
+func readingsAgreePhone(p *phone) {
+	r := p.Reserve(28)
+	p.Bar(r.X+2, r.Y+2, 14, 14, draw.Agent)
+	p.Text(r.X+24, r.Y+14, draw.Body, "software vendor")
+	p.Bar(r.X+162, r.Y+2, 14, 14, draw.Plain)
+	p.Text(r.X+184, r.Y+14, draw.Body, "insurer")
+	for _, b := range agreements {
+		r := p.Reserve(76)
+		p.Text(r.X+2, r.Y+16, draw.Strong, b.name)
+		for j, v := range []float64{b.saas, b.insurer} {
+			y := r.Y + 26 + float64(j)*22
+			p.Bar(r.X+2, y, v*(r.W-44), 18, barTone(j))
+			p.Text(r.X+8+v*(r.W-44), y+14, draw.Small, fmt.Sprintf("%.2f", v))
+		}
+	}
+	p.Say(draw.Small, agreementsNote)
+}

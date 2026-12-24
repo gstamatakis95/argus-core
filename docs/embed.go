@@ -1,5 +1,5 @@
 // Package docs embeds the guides of this folder with their pictures, so that a running argus shows them at /docs
-// without a network. The archive is left out.
+// without a network.
 package docs
 
 import "embed"
