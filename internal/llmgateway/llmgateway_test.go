@@ -418,9 +418,15 @@ func TestAPaidAnswerOutlivesTheLedger(t *testing.T) {
 	if err != nil || out.GetProvider() != "echo" {
 		t.Fatalf("the paid answer is lost: %v %v", out, err)
 	}
+	mem := &telemetry.Memory{}
+	telemetry.Use(mem)
+	defer telemetry.Use(telemetry.Null{})
 	l := &softLedger{Ledger: dbLedger{DB: brokenDB{dbtest.Schema(t, store.Migrations(), Migrations()), spend}}}
 	if err := l.Add(context.Background(), &port.Call{}); err != nil || l.failed.Load() != 1 {
 		t.Fatalf("%v, %d failures counted", err, l.failed.Load())
+	}
+	if n := mem.Total("argus.llm.ledger_errors", map[string]string{"op": "add"}); n != 1 {
+		t.Errorf("reported %v failures, want 1", n)
 	}
 }
 

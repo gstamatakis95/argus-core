@@ -9,12 +9,14 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/algo"
 	"github.com/gstamatakis95/argus-core/internal/kit/index"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	core "github.com/gstamatakis95/argus-core/internal/search/rerank"
 	"github.com/gstamatakis95/argus-core/ports/rerank"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
 // candidate is something the methods found, with its projected document.
@@ -56,7 +58,9 @@ func reorder(ctx context.Context, p *plan, in []candidate) ([]candidate, string)
 		cs[i] = rerank.Candidate{ID: c.kind + ":" + c.ID, Kind: c.kind, Title: index.Head(c.doc), Text: textOf(c.doc),
 			Score: c.Score, Hops: hops, Vector: c.doc.Vector()}
 	}
+	start := time.Now()
 	scores, err := p.order.Rerank(ctx, rerank.Request{Query: p.req.Q, Candidates: cs, Models: p.req.Models})
+	reranked(name, start, err)
 	if err != nil {
 		slog.WarnContext(ctx, "the reranker failed, the search keeps its order", "reranker", name, "error", err)
 		scores, name = nil, core.None{}.Info().Name
@@ -75,6 +79,19 @@ func reorder(ctx context.Context, p *plan, in []candidate) ([]candidate, string)
 		}
 	}
 	return out, name
+}
+
+// reranked reports what a reranker did. The one that keeps the order does nothing worth a number.
+func reranked(name string, start time.Time, err error) {
+	if name == (core.None{}).Info().Name {
+		return
+	}
+	tags := map[string]string{"reranker": name, "outcome": "ok"}
+	if err != nil {
+		tags["outcome"] = "failed"
+	}
+	telemetry.Count("argus.search.reranks", 1, tags)
+	telemetry.Timed("argus.search.rerank.latency", start, tags)
 }
 
 // textOf is what a document says, under whichever name its kind keeps it.

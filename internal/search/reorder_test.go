@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/gstamatakis95/argus-core/ports/rerank"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
 // backwards is a reranker that turns the order around, or fails.
@@ -37,6 +38,9 @@ func threeKinds() []candidate {
 // TestReorder checks that the reranker orders the candidates of all kinds as one list, that the scores stay those of
 // the fusion and fall, and that a reranker that fails leaves the order of the fusion.
 func TestReorder(t *testing.T) {
+	mem := &telemetry.Memory{}
+	telemetry.Use(mem)
+	defer telemetry.Use(telemetry.Null{})
 	for _, c := range []struct {
 		name  string
 		order rerank.Reranker
@@ -57,6 +61,12 @@ func TestReorder(t *testing.T) {
 		}
 		if by != c.by || !slices.Equal(kinds, c.want) || !slices.Equal(scores, []float64{0.9, 0.5, 0.2}) {
 			t.Errorf("%s: %v %v by %s", c.name, kinds, scores, by)
+		}
+	}
+	for _, outcome := range []string{"ok", "failed"} {
+		tags := map[string]string{"reranker": "backwards", "outcome": outcome}
+		if n := mem.Total("argus.search.reranks", tags); n != 1 {
+			t.Errorf("counted %v rerankers %s, want 1", n, outcome)
 		}
 	}
 }

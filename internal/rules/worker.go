@@ -82,7 +82,13 @@ func (h *host) Call(ctx context.Context, q flow.Request) (any, error) {
 	if h.dry && !a.Reads {
 		return flow.Sample(a.Output(nil)), nil
 	}
-	return a.Do(ctx, q)
+	if h.dry {
+		return a.Do(ctx, q)
+	}
+	start := time.Now()
+	out, err := a.Do(ctx, q)
+	acted(q.Tool, start, err)
+	return out, err
 }
 
 // Handle is the handler of the jobs of runs. While the settings of the scope cannot be read a run does not go on, since

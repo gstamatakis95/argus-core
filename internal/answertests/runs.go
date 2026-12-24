@@ -24,6 +24,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
 const (
@@ -579,7 +580,8 @@ func closeResult(ctx context.Context, st *store.Store, run *pb.Run, res *pb.Resu
 	for _, c := range got.checks {
 		byModel = byModel || c.ByModel
 	}
-	return st.Exclusive(ctx, "sources "+run.Namespace, func(ctx context.Context) error {
+	closed := false
+	err := st.Exclusive(ctx, "sources "+run.Namespace, func(ctx context.Context) error {
 		late, err := deleted(ctx, st, run, got.docs)
 		if err != nil {
 			return err
@@ -602,8 +604,18 @@ func closeResult(ctx context.Context, st *store.Store, run *pb.Run, res *pb.Resu
 		for i, d := range got.docs {
 			rows[i] = store.Row{"result_id": res.Id, "run_id": res.RunId, "target": run.Namespace, "doc_id": d}
 		}
+		closed = true
 		return st.InsertMany(ctx, quotes, rows)
 	})
+	if err == nil && closed {
+		telemetry.Count("argus.answertests.questions", 1, map[string]string{"verdict": verdictWord(got.verdict)})
+	}
+	return err
+}
+
+// verdictWord is a verdict in small letters, such as not_graded.
+func verdictWord(v pb.Verdict) string {
+	return strings.ToLower(strings.TrimPrefix(v.String(), "VERDICT_"))
 }
 
 // deleted says whether one of the sources of an answer is deleted. The question may have been asked before that, and a
