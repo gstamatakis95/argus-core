@@ -122,7 +122,7 @@ func (d *Discovery) clusterPreds(ctx context.Context, obs map[string]*predObs, i
 		la, _, _ := obs[s.a].labels.top()
 		lb, _, _ := obs[s.b].labels.top()
 		if v, c := d.same(ctx, ConceptCard{Label: la, Kind: "property"},
-			ConceptCard{Label: lb, Kind: "property"}); d.apart(v, c) {
+			ConceptCard{Label: lb, Kind: "property"}); v == "different" && c >= 0.8 {
 			continue
 		}
 		g.union(s.a, s.b, s.flip)
@@ -387,7 +387,7 @@ func (d *Discovery) properties(ctx context.Context, o *registry.Ontology) {
 	}
 	strong = d.mergeSame(ctx, strong)
 	strong, weak = d.newLinks(ctx, strong, weak)
-	d.fallback(ctx, strong, weak)
+	d.fallback(strong, weak)
 	d.props = nil
 	for _, c := range strong {
 		d.finish(ctx, c)
@@ -419,7 +419,7 @@ func (d *Discovery) supported(c *prop) bool {
 
 // newLinks takes in relations that were stated rarely when they are the only link between two kinds of things. Without
 // them no question about that link can be asked, while a rare wording for a link that is there says little new. Rare
-// relations of one link count together, the one stated most often gives the name, and those that mean the same join it.
+// wordings of one link count together, and the one stated most often gives the name.
 func (d *Discovery) newLinks(ctx context.Context, strong, weak []*prop) ([]*prop, []*prop) {
 	left := slices.Clone(weak)
 	slices.SortStableFunc(left, func(a, b *prop) int { return cmp.Compare(len(b.pairs), len(a.pairs)) })
@@ -434,12 +434,9 @@ func (d *Discovery) newLinks(ctx context.Context, strong, weak []*prop) ([]*prop
 		var others []*prop
 		pairs := maps.Clone(w.pairs)
 		for _, o := range left {
-			if !d.alignable(w, o) {
-				continue
-			}
-			maps.Copy(pairs, o.pairs)
-			if d.wordingOf(ctx, o, w) {
+			if d.alignable(w, o) && !d.different(ctx, w, o) {
 				others = append(others, o)
+				maps.Copy(pairs, o.pairs)
 			}
 		}
 		if len(pairs) < d.p.LinkPairs {
@@ -455,19 +452,10 @@ func (d *Discovery) newLinks(ctx context.Context, strong, weak []*prop) ([]*prop
 	return strong, rest
 }
 
-// apart tells whether an answer of the backend keeps two wordings apart. A model that says different means it, however
-// low the confidence it gives. Rules only compare the words, so they have to be sure.
-func (d *Discovery) apart(verdict string, conf float64) bool {
-	return verdict == "different" && (d.sigKeys || conf >= 0.8)
-}
-
-// wordingOf tells whether a rare relation or attribute is another wording of one that is kept, or a special case of it.
-func (d *Discovery) wordingOf(ctx context.Context, rare, kept *prop) bool {
-	v, conf := d.same(ctx, d.propCard(rare), d.propCard(kept))
-	if d.sigKeys {
-		return (v == "same" || v == "narrower") && conf >= 0.8
-	}
-	return !d.apart(v, conf)
+// different tells whether the backend is sure that two relations are not the same.
+func (d *Discovery) different(ctx context.Context, a, b *prop) bool {
+	v, conf := d.same(ctx, d.propCard(a), d.propCard(b))
+	return v == "different" && conf >= 0.8
 }
 
 // linked tells whether a relation already connects the two classes of a candidate, either way round.
@@ -519,7 +507,7 @@ func (d *Discovery) alignable(a, b *prop) bool {
 // sameProp asks the backend whether two candidates are one property, falling back to their pairs.
 func (d *Discovery) sameProp(ctx context.Context, a, b *prop) bool {
 	v, conf := d.same(ctx, d.propCard(a), d.propCard(b))
-	if d.apart(v, conf) {
+	if v == "different" && conf >= 0.8 {
 		return false
 	}
 	nested := d.sigKeys && (v == "narrower" || v == "broader") && conf >= 0.8
@@ -594,9 +582,8 @@ type fallbackHit struct {
 	inv bool
 }
 
-// fallback: a rare predicate between the same types joins the only strong match as an alias, unless a model says that
-// it means something else.
-func (d *Discovery) fallback(ctx context.Context, strong, weak []*prop) {
+// fallback: a rare predicate between the same types joins the only strong match as an alias.
+func (d *Discovery) fallback(strong, weak []*prop) {
 	for _, w := range weak {
 		ds, _, ok := w.sigS.top()
 		if !ok {
@@ -608,7 +595,7 @@ func (d *Discovery) fallback(ctx context.Context, strong, weak []*prop) {
 		} else {
 			hits = d.dataHits(w, ds, strong)
 		}
-		if len(hits) == 1 && d.wordingOf(ctx, w, hits[0].s) {
+		if len(hits) == 1 {
 			for _, m := range w.members {
 				pre := ""
 				if hits[0].inv != w.flip[m] {
