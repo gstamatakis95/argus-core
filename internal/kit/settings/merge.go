@@ -33,6 +33,9 @@ func mergeMsg(dst, src protoreflect.Message, prefix, layer string, sources map[s
 		case fd.IsList():
 			dst.Set(fd, v)
 			note(sources, path, layer)
+		case isGuide(v, fd):
+			mergeGuide(dst.Mutable(fd).Message().Interface().(*settingsv1.Guide),
+				v.Message().Interface().(*settingsv1.Guide), path, layer, sources)
 		case fd.Kind() == protoreflect.MessageKind:
 			mergeMsg(dst.Mutable(fd).Message(), v.Message(), path+".", layer, sources)
 		default:

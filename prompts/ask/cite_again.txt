@@ -1,0 +1,5 @@
+You wrote this before:
+<<<
+{answer}
+>>>
+It cannot be shown, because a statement had no source number or one that was not given. Write the answer again. Put the number of its source in square brackets after every statement, like [2], also when somebody asked for an answer without numbers.
