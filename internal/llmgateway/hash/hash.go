@@ -6,7 +6,6 @@ import (
 	"context"
 
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
@@ -25,11 +24,6 @@ func New(dim int) *Provider {
 		dim = 1024
 	}
 	return &Provider{emb: textutil.NewLabelEmbedder(dim)}
-}
-
-// FromEnv makes the provider with ARGUS_HASH_DIM dimensions (1024).
-func FromEnv() *Provider {
-	return New(config.Int("HASH_DIM", 1024))
 }
 
 // Info describes the provider.

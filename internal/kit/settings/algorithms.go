@@ -1,5 +1,5 @@
 // The algorithms of the settings: which one each stage of the work runs in a namespace or for a request, and how the
-// layers combine. ARGUS_ALGORITHMS is the deployment's layer, in the text form of the registry (internal/algo).
+// layers combine.
 
 package settings
 
@@ -13,7 +13,6 @@ import (
 
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/algo"
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
 )
 
 // Algorithm is the algorithm the effective settings choose for a stage. It is empty when they choose none.
@@ -42,36 +41,23 @@ func Chosen(ctx context.Context) algo.Choices {
 	return choicesOf(Effective(ctx).GetAlgorithms())
 }
 
-// CheckDeployment reports what is wrong with ARGUS_ALGORITHMS, so that a typo stops the start and not the first run.
-// Parameters without a name must fit the algorithm that ARGUS_BACKEND, ARGUS_CONTRADICTION, ARGUS_SUMMARIES or
-// ARGUS_RERANKER picks, or else the standard one.
-func CheckDeployment() error {
-	c, err := algo.Parse(config.Get("ALGORITHMS", ""))
-	if err == nil {
-		reader := config.Get("BACKEND", "")
-		if reader == "llm" || reader == "claude" {
-			reader = "model"
-		}
-		err = c.CheckAlone(map[string]string{"reader": reader, "contradiction": config.Get("CONTRADICTION", ""),
-			"summaries": config.Get("SUMMARIES", ""), "reranker": config.Get("RERANKER", "")})
+// CheckDeployment reports what is wrong with the operator's settings, so that a typo stops the start and not the first
+// run. Parameters without a name must fit the algorithm that the other settings pick, or else the standard one.
+func CheckDeployment(st *settingsv1.Settings) error {
+	if err := Validate(st); err != nil {
+		return err
 	}
+	reader := st.GetExtraction().GetBackend()
+	if reader == "llm" || reader == "claude" {
+		reader = "model"
+	}
+	err := choicesOf(st.GetAlgorithms()).CheckAlone(map[string]string{"reader": reader,
+		"contradiction": st.GetKnowledge().GetContradiction(), "summaries": st.GetKnowledge().GetSummaries(),
+		"reranker": st.GetSearch().GetReranker()})
 	if err != nil {
-		return fmt.Errorf("ARGUS_ALGORITHMS: %w", err)
+		return fmt.Errorf("algorithms: %w", err)
 	}
 	return nil
-}
-
-// deployed reads ARGUS_ALGORITHMS. Text that does not parse sets nothing, CheckDeployment has refused it before.
-func deployed() map[string]*settingsv1.Algorithm {
-	c, err := algo.Parse(config.Get("ALGORITHMS", ""))
-	if err != nil {
-		return nil
-	}
-	m, err := messagesOf(c)
-	if err != nil {
-		return nil
-	}
-	return m
 }
 
 // specOf turns a stored choice into the registry's form.

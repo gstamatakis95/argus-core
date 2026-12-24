@@ -159,8 +159,12 @@ linters:
     rules:
       - path: _test\.go
         linters: [gosec]
-      - path: (ports/blob/file\.go|tools/|benchmarks/[a-z]+\.go)
+      - path: (ports/blob/file\.go|internal/kit/config/config\.go|tools/|benchmarks/[a-z]+\.go)
         text: "G304|G703"
+        linters: [gosec]
+      # the names of variables, not what they hold
+      - path: internal/kit/config/env\.go
+        text: "G101"
         linters: [gosec]
 formatters:
   enable:

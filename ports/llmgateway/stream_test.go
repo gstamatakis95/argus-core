@@ -102,7 +102,7 @@ func TestABrokenStreamIsRecorded(t *testing.T) {
 		"nothing came": {&speaker{lost: true}, 9, errLost, -1, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s, ledger, good := New(ParseRoutes("generate=p")), &books{}, &answers{}
+			s, ledger, good := New(Routes{"generate": {"p"}}), &books{}, &answers{}
 			s.PriceWith(func(model string, u *gatewayv1.Usage) {
 				if model == "m" {
 					u.CostUsd = float64(u.GetInputTokens()+u.GetOutputTokens()) / 100

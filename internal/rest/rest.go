@@ -25,6 +25,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-core/workbench"
 )
 
 // Options are the choices of a host. The zero value of each is the lab's: no UI files, no token, the namespace the
@@ -33,6 +34,7 @@ type Options struct {
 	Static  fs.FS                                      // the UI files (index.html, js/, ...), none when nil
 	Guides  http.Handler                               // the guides at /docs, a link to GitHub when nil
 	Version string                                     // the version the UI reports
+	RUM     workbench.RUM                              // the browser monitoring of the workbench, none when empty
 	Token   string                                     // the bearer token the routes under /ui need, none when empty
 	Scope   func(r *http.Request) (scope.Scope, error) // the scope of a request, LabScope when nil
 	Auth    access.Authenticator                       // who asks. With one, the roles of the team do not count

@@ -59,11 +59,10 @@ func ticketServer(t *testing.T, made *[]string) *httptest.Server {
 // connected opens the service with the actions that need connections.
 func connected(t *testing.T) (*bench, *rules.Rules) {
 	t.Helper()
-	t.Setenv("ARGUS_RULES_PRIVATE_HOSTS", "true")
-	t.Setenv("ARGUS_SECRETS_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
 	b := &bench{t: t, ctx: context.Background(), g: rulestest.New(), q: jobstest.Store(t)}
 	r, err := rules.Open(b.ctx, dbtest.Schema(t, store.Migrations(), rules.Migrations()), scope.Default, rules.Options{
 		Graphs: func(context.Context, scope.Scope) (rules.Graph, error) { return b.g, nil }, Jobs: b.q,
+		PrivateHosts: true, SecretsKey: base64.StdEncoding.EncodeToString(make([]byte, 32)),
 		Actions: func(cs action.Connections) action.Source {
 			c := outbound.Client(5e9, true)
 			return action.Join(builtin.MCP(cs, c), builtin.Webhook(cs, c), builtin.Slack(cs, c, "http://127.0.0.1:1"))

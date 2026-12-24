@@ -58,7 +58,7 @@ The [skill](../plugins/argus/skills/argus/SKILL.md) is plain Markdown. Give it t
 An agent on the same machine can start Argus itself and talk to it over standard input and output. `ARGUS_DATABASE_URL` names the database that your `argus serve` uses, so both see the same facts.
 
 ```bash
-claude mcp add argus -e ARGUS_DATABASE_URL="$ARGUS_DATABASE_URL" -e ARGUS_NAMESPACE=default -- argus mcp
+claude mcp add argus -e ARGUS_DATABASE_URL="$ARGUS_DATABASE_URL" -- argus mcp --namespace default
 ```
 
 `argus mcp` has no request to put a token on. Whoever can start it with that address can read the whole database anyway, so it may do everything. With `ARGUS_ACCESS=members` it needs `ARGUS_API_TOKEN` as well.

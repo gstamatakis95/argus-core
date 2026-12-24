@@ -22,16 +22,16 @@ import (
 // M is a JSON object.
 type M = map[string]any
 
-// CacheDir is where downloaded benchmark files are kept: $ARGUS_BENCH_CACHE, or ~/.cache/argus-bench.
-func CacheDir() string {
-	if d := os.Getenv("ARGUS_BENCH_CACHE"); d != "" {
-		return d
-	}
-	home, err := os.UserHomeDir()
+// CacheDir is where downloaded benchmark files are kept.
+var CacheDir = cacheDir()
+
+// cacheDir is argus-bench in the user's cache folder.
+func cacheDir() string {
+	dir, err := os.UserCacheDir()
 	if err != nil {
-		return filepath.Join(os.TempDir(), "argus-bench")
+		dir = os.TempDir()
 	}
-	return filepath.Join(home, ".cache", "argus-bench")
+	return filepath.Join(dir, "argus-bench")
 }
 
 // Download fetches a URL. A variable so that nothing in the tests can reach the network.
@@ -56,7 +56,7 @@ var Download = func(ctx context.Context, url string) ([]byte, error) {
 
 // Fetch reads one benchmark file from the cache, downloading it there once.
 func Fetch(ctx context.Context, name, url string, gunzip bool) ([]byte, error) {
-	path := filepath.Join(CacheDir(), filepath.FromSlash(name))
+	path := filepath.Join(CacheDir, filepath.FromSlash(name))
 	if b, err := os.ReadFile(filepath.Clean(path)); err == nil {
 		return b, nil
 	}

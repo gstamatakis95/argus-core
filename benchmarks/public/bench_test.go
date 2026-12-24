@@ -22,7 +22,7 @@ var expected M
 
 // TestMain points the cache at the fixtures and forbids downloads.
 func TestMain(m *testing.M) {
-	_ = os.Setenv("ARGUS_BENCH_CACHE", "testdata/cache")
+	CacheDir = "testdata/cache"
 	Download = func(_ context.Context, url string) ([]byte, error) {
 		return nil, errors.New("no network in tests: " + url)
 	}

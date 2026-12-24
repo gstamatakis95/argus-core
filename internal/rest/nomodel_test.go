@@ -10,12 +10,15 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+
 	pb "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/core"
+	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway"
-	"github.com/gstamatakis95/argus-core/internal/llmgateway/offline"
 )
 
 // forbidden is a model nobody may call. It counts who does.
@@ -42,19 +45,22 @@ func (f *forbidden) Embed(context.Context, *gatewayv1.EmbedRequest) (*gatewayv1.
 	return &gatewayv1.EmbedResponse{}, nil
 }
 
+// wantModels are settings that name a model wherever they can, with every model step off or not.
+func wantModels(off bool) *settingsv1.Settings {
+	llm, model := proto.String("llm"), proto.String("model")
+	return &settingsv1.Settings{Llm: &settingsv1.LLM{Off: &off}, Extraction: &settingsv1.Extraction{Backend: llm},
+		Knowledge: &settingsv1.Knowledge{Contradiction: model, Summaries: model},
+		Search:    &settingsv1.Search{Embedder: llm, Reranker: model}, Align: &settingsv1.Align{Embedder: llm}}
+}
+
 // askForModels makes every setting that can name a model do so, and returns an API with the
 // given provider, nil for none.
-func askForModels(t *testing.T, only *forbidden) client {
+func askForModels(t *testing.T, only *forbidden, off bool) client {
 	t.Helper()
-	offline.Models(t)
-	for k, v := range map[string]string{"BACKEND": "llm", "CONTRADICTION": "model", "SUMMARIES": "model",
-		"EMBEDDER": "llm", "ALIGN_EMBEDDER": "llm", "RERANKER": "model"} {
-		t.Setenv("ARGUS_"+k, v)
-	}
 	ctx := context.Background()
-	o := core.Options{URL: dbtest.Database(t)}
+	o := core.Options{URL: dbtest.Database(t), Config: config.Config{
+		Settings: config.Settings{Settings: wantModels(off)}}}
 	if only != nil {
-		t.Setenv("ARGUS_LLM_OFF", "1")
 		dom, err := llmgateway.Build(ctx, llmgateway.Options{})
 		if err != nil {
 			t.Fatal(err)
@@ -80,7 +86,7 @@ func askForModels(t *testing.T, only *forbidden) client {
 func TestEverythingWorksWithoutAModel(t *testing.T) {
 	for name, only := range map[string]*forbidden{"none is set up": nil, "models are off": {}} {
 		t.Run(name, func(t *testing.T) {
-			l := askForModels(t, only)
+			l := askForModels(t, only, only != nil)
 			l.read()
 			l.want(l.obj("GET", "/health", nil, nil)["backend"] == "heuristic", "the rules do not read")
 			l.findsAndAnswers()

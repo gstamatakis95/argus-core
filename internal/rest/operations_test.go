@@ -15,7 +15,6 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/core"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
-	"github.com/gstamatakis95/argus-core/internal/llmgateway/offline"
 	"github.com/gstamatakis95/argus-core/internal/operations"
 	ports "github.com/gstamatakis95/argus-core/ports/operations"
 )
@@ -31,7 +30,6 @@ func plain(at string) string {
 // servedByCore lists every route of the API and of the contract, and every call of the mounted services.
 func servedByCore(t *testing.T) map[string]bool {
 	t.Helper()
-	offline.Models(t)
 	d, err := core.Open(t.Context(), core.Options{URL: dbtest.Database(t)})
 	if err != nil {
 		t.Fatal(err)

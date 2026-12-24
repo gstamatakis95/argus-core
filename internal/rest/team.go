@@ -5,11 +5,11 @@ package rest
 
 import (
 	"cmp"
+	"os"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -36,7 +36,7 @@ func (g *API) teamRoutes() {
 
 // accessMode is open (people say who they are) or members (a personal token is required).
 func accessMode() string {
-	if strings.ToLower(config.Get("ACCESS", "open")) == "members" {
+	if strings.ToLower(os.Getenv("ARGUS_ACCESS")) == "members" {
 		return "members"
 	}
 	return "open"

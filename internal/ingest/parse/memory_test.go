@@ -15,7 +15,8 @@ func TestASmallBudgetRefusesSooner(t *testing.T) {
 	if _, err := Bytes(context.Background(), "a.html", page, ""); err != nil {
 		t.Fatalf("with the full budget: %v", err)
 	}
-	t.Setenv("ARGUS_READ_MEMORY_MB", "64")
+	Allow(64)
+	defer Allow(0)
 	if _, err := Bytes(context.Background(), "a.html", page, ""); err == nil || err.Error() != tooParts {
 		t.Fatalf("with 64 MB: %v, want %q", err, tooParts)
 	}

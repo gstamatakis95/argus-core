@@ -64,8 +64,8 @@ func choose(t *testing.T, name string, params map[string]any) *settingsv1.Settin
 
 // TestAlgorithmLayers checks how the layers combine and that each value names its layer.
 func TestAlgorithmLayers(t *testing.T) {
-	t.Setenv("ARGUS_ALGORITHMS", "test_stage=one:a=1,b=1")
-	r := &Resolver{Tenant: fixed(choose(t, "", map[string]any{"b": 2}))}
+	r := &Resolver{Deployment: choose(t, "one", map[string]any{"a": 1, "b": 1}),
+		Tenant: fixed(choose(t, "", map[string]any{"b": 2}))}
 	st, src, err := r.Resolve(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +89,7 @@ func TestAlgorithmLayers(t *testing.T) {
 	}
 }
 
-// TestAlgorithmsRefused checks that a typo is refused in stored settings and in the deployment's variable.
+// TestAlgorithmsRefused checks that a typo is refused in stored settings and in the deployment's file.
 func TestAlgorithmsRefused(t *testing.T) {
 	for _, st := range []*settingsv1.Settings{choose(t, "three", nil), choose(t, "bare", map[string]any{"a": 1}),
 		choose(t, "", map[string]any{"c": 1}), {Algorithms: map[string]*settingsv1.Algorithm{"nope": {}}}} {
@@ -100,15 +100,18 @@ func TestAlgorithmsRefused(t *testing.T) {
 	if err := Validate(choose(t, "", map[string]any{"a": 1})); err != nil {
 		t.Error(err)
 	}
-	if err := CheckDeployment(); err != nil {
+	if err := CheckDeployment(nil); err != nil {
 		t.Error(err)
 	}
-	t.Setenv("ARGUS_ALGORITHMS", "test_stage=three")
-	if CheckDeployment() == nil {
+	if CheckDeployment(choose(t, "three", nil)) == nil {
 		t.Error("the deployment's typo was accepted")
 	}
-	t.Setenv("ARGUS_ALGORITHMS", "test_reader=:depth=2")
-	if CheckDeployment() == nil {
+	depth, err := structpb.NewStruct(map[string]any{"depth": 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if CheckDeployment(&settingsv1.Settings{Algorithms: map[string]*settingsv1.Algorithm{
+		"test_reader": {Params: depth}}}) == nil {
 		t.Error("parameters that the standard algorithm does not have were accepted")
 	}
 }

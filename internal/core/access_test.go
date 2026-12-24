@@ -15,7 +15,6 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/llmgateway/offline"
 	"github.com/gstamatakis95/argus-core/ports/blob"
 )
 
@@ -75,7 +74,6 @@ func stillThere(ctx context.Context, t *testing.T, d *Domains, files blob.Store,
 
 // TestADeletedWorkspaceIsErased deletes one of two workspaces that hold the same.
 func TestADeletedWorkspaceIsErased(t *testing.T) {
-	offline.Models(t)
 	ctx, files := context.Background(), blob.NewMemory()
 	d, err := Open(ctx, Options{URL: dbtest.Database(t), Blobs: files})
 	if err != nil {

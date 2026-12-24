@@ -1,131 +1,149 @@
 # Configuration
 
-Every setting is an environment variable, `ARGUS_<NAME>`. A test in `internal/kit/config` fails when the code reads one that is not listed here. The platform's own settings are listed in [argus-platform](https://github.com/gstamatakis95/argus-platform/blob/main/docs/configuration.md). Nothing here holds a secret in the repository: credentials come from the environment. The `ONTOSVC_*` spelling of the Python version is no longer read.
+Argus runs with one setting: the address of its database. Everything else has a default.
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/settings-phone.svg">
 <img src="diagrams/settings.svg" alt="Request, namespace, tenant, deployment, built in. The highest layer that sets a value wins."></picture>
 
-The variables on this page are the layer called deployment. [Settings](architecture.md#settings) explains the others.
+This page is about the layer called deployment. [Settings](architecture.md#settings) explains the others. The platform's own settings are in [argus-platform](https://github.com/gstamatakis95/argus-platform/blob/main/docs/configuration.md).
 
-## Core
+## Where a value goes
 
-| Variable | Default | What it does |
-| --- | --- | --- |
-| `ARGUS_DATABASE_URL` | none | Postgres, for example `postgres://user@host:5432/argus`. Each domain works in its own schema, the job queue in `argus_ops`. `argus migrate` applies every pending migration. `memory://` runs without a server and keeps everything in the process, for trying Argus out and for fast local loops. It is gone when the process ends. |
-| `ARGUS_TEST_DATABASE_URL` | none | Tests: a Postgres server where each test makes and drops its own schema. Without it the tests run on the in-memory database, and the few that check Postgres itself are skipped. |
-| `ARGUS_ADDR` | `127.0.0.1:8080` | Where `argus serve` listens (gRPC, gRPC-Web, Connect JSON and the health check on one port). |
-| `ARGUS_STATIC_DIR` | empty | `argus serve`: serve the workbench UI from this folder instead of the copy built into the binary (`workbench/app`). |
-| `ARGUS_API_TOKEN` | empty | `argus serve`: an optional bearer token for the REST routes under `/ui`, the calls over the contracts and the agent tools at `/mcp`. The other REST routes, such as `/documents`, do not ask for it. |
-| `ARGUS_ACCESS` | `open` | `open`: people choose who they are. `members`: every request needs a personal access token, `/mcp` included, and people reach only [their own alerts](review.md#alerts). |
-| `ARGUS_BLOB_DIR` | a folder under the temp dir | Where dropped files wait until they are read. |
-| `ARGUS_TENANT` | `default` | The tenant of a single-tenant run. |
-| `ARGUS_NAMESPACE` | `default` | The namespace of a single-tenant run. |
-| `ARGUS_ONTOLOGY_CACHE_ELEMENTS` | `100000` | How many classes and properties a process keeps in memory over all namespaces, so that reads need not load them ([ontology versions](ontology-versions.md)). The least recently used go first. |
-| `ARGUS_LLM_ROUTES` | empty | Which providers serve each capability or step, first choice first: `generate=anthropic,bedrock embed=bedrock judge=anthropic`, with a space between entries. A step overrides its capability. |
-| `ARGUS_MODEL_<STEP>` | per step ([choosing a model](llm-gateway.md#choosing-a-model)) | The default model for one step (extract, verify, judge, answer, rerank ...), over the built-in default. A request's own model overrides it. |
-| `ARGUS_EFFORT_<STEP>` | per step | The default effort for one step: `low`, `medium`, `high` or `max`. |
-| `ARGUS_PROVIDER_<STEP>` | empty | Pin one step to a provider. |
-| `ARGUS_LLM_PLUGINS` | empty | Out-of-process providers: plug-in URLs separated by commas. Each serves `argus.llmgateway.v1.ProviderService` and is registered under the name it gives ([example](../examples/llm-plugin/README.md)). |
-| `ARGUS_LLM_RETRIES` | `4` | Tries per provider for a transient error (429, 5xx, overload) before the route falls back to its next provider. At most 4. |
-| `ARGUS_LLM_RETRY_BASE` | `1s` | First wait between retries. It doubles each time, unless the upstream sends Retry-After. |
-| `ARGUS_LLM_TIMEOUT` | `10m` | Longest a single model request may take, streams included. |
-| `ARGUS_BUDGET_USD` | `10` | Spend cap per run. The calls of a scope that name no run share one cap of their own: only calls without a run id count toward it, what runs spend does not, and it starts again each calendar month (UTC). The spend report of a scope still adds up every call. A call's own `budget_usd` overrides the cap. A call that could pass the cap is not made, see [the gateway guide](llm-gateway.md#how-the-cap-holds). Spend is kept in the `llm` schema when there is a database, else in memory. |
-| `ARGUS_PRICES` | built in | JSON `{"model": [input, output]}` in USD per million tokens, over the built-in Claude list prices. A key matches any model id that contains it. Unknown Claude ids on `anthropic` cost the most expensive price. Unknown ids elsewhere cost nothing, so the budget cannot hold them back. |
-| `ARGUS_ANTHROPIC_API_KEY` | `ANTHROPIC_API_KEY` | Key for the Anthropic Messages API. The `anthropic` provider is registered when a key, a token or a base URL is set. |
-| `ARGUS_ANTHROPIC_AUTH_TOKEN` | `ANTHROPIC_AUTH_TOKEN` | Bearer token, used when no key is set. |
-| `ARGUS_ANTHROPIC_BASE_URL` | `ARGUS_LLM_BASE_URL`, then `ANTHROPIC_BASE_URL` when there is a credential, then `https://api.anthropic.com` | Send Messages API requests here (a gateway in front of the API). |
-| `ARGUS_LLM_BASE_URL` | empty | The old spelling of `ARGUS_ANTHROPIC_BASE_URL`. |
-| `ARGUS_ANTHROPIC_VERSION` | `2023-06-01` | The `anthropic-version` header. |
-| `ARGUS_ANTHROPIC_MODELS` | empty | Model map, `fast=<id> strong=<id> judge=<id> *=<id>`, with a space between entries: aliases and ids to the ids sent. The aliases default to Haiku, Opus and Fable. |
-| `ARGUS_ANTHROPIC_FALLBACKS` | `1` | Ask for the server-side refusal fallback on the models that support it (Opus 5.5, Fable 5.2). A request turns it off with the option `fallbacks=off`. |
-| `ARGUS_OPENAI_BASE_URL` | `OPENAI_BASE_URL`, then `https://api.openai.com/v1` | Any server that speaks the OpenAI chat completions and embeddings API. The `openai` provider is registered when a base URL or a key is set. |
-| `ARGUS_OPENAI_API_KEY` | `OPENAI_API_KEY` | Bearer key for that server. |
-| `ARGUS_OPENAI_MODELS` | empty | Model map as for Anthropic, `*=<id>` sends every chat call to one model. |
-| `ARGUS_OPENAI_EMBED_MODEL` | `text-embedding-3-small` | Embedding model, used when the request names no embedding model. |
-| `ARGUS_OPENAI_MAX_TOKENS_FIELD` | `max_tokens` | The field the output cap is sent in (`max_completion_tokens` for servers that want it). |
-| `ARGUS_OPENAI_SEND_EFFORT` | `1` | Send the spec's effort as `reasoning_effort`, `0` for servers that reject it. |
-| `ARGUS_BEDROCK_REGION` | empty (`ARGUS_LLM_REGION` when `ARGUS_LLM_PROVIDER=bedrock`) | Region for Amazon Bedrock. The `bedrock` provider is registered when it is set. Credentials come from the AWS default chain (an IAM role). |
-| `ARGUS_LLM_PROVIDER` | empty | `bedrock` makes `ARGUS_LLM_REGION` the Bedrock region. |
-| `ARGUS_LLM_REGION` | empty | Region for Bedrock, with `ARGUS_LLM_PROVIDER=bedrock`. |
-| `ARGUS_BEDROCK_ENDPOINT` | empty | Bedrock runtime endpoint override (a VPC endpoint). |
-| `ARGUS_BEDROCK_MODELS` | empty | Model map as for Anthropic, to Bedrock model or inference profile ids. |
-| `ARGUS_BEDROCK_MODEL_PREFIX` | `global.anthropic.` | Put before a bare Claude id that the model map does not name. |
-| `ARGUS_BEDROCK_EMBED_MODEL` | `amazon.titan-embed-text-v2:0` | Embedding model: Titan Text Embeddings v2 or a `cohere.embed-*` model. |
-| `ARGUS_BEDROCK_EMBED_DIM` | `1024` | Titan v2 vector size (256, 512 or 1024). |
-| `ARGUS_HASH_DIM` | `1024` | Size of the offline hashing embedder, provider `hash`, which is always registered. |
-| `ARGUS_HTTP_LLM_URL` | empty | Base URL of a provider that speaks the generic JSON API of `internal/llmgateway/httpjson` (`/chat`, `/embed`, `/decide`). |
-| `ARGUS_HTTP_LLM_NAME` | `http` | Its provider name in routes. |
-| `ARGUS_HTTP_LLM_TOKEN` | empty | Its bearer token. |
-| `ARGUS_JOBS_WAITING_TTL` | `1h` | `argus reap`: a job still waiting for its upload after this long goes to `dead`. |
-| `ARGUS_JOBS_KEEP_DONE_DAYS` | `7` | `argus reap`: finished jobs older than this are deleted. |
-| `ARGUS_SETTINGS_TTL` | `5s` | How long a process keeps a namespace's stored settings before reading them again. A Put on the same process is seen at once. If they cannot be read, the last ones read stay in use, and a namespace whose settings were never read gets no model calls. Its searches fail and its reading, rule and answer test jobs are tried again until the settings can be read. |
-| `ARGUS_SECRETS_KEY` | empty | 32 bytes in base64 (`openssl rand -base64 32`). The secrets of connected apps, such as a Slack token, are encrypted with it before they are stored. Without it a connection that needs a secret is refused. |
-| `ARGUS_RULES_PER_HOUR` | `500` | [Automations](automations.md): how many runs one rule may start within an hour. A rule that starts more is paused. |
-| `ARGUS_RULES_KEEP_DAYS` | `90` | How long finished runs of a rule are kept. |
-| `ARGUS_RULES_BUDGET_USD` | `0.5` | The most that the model calls of one run may cost. |
-| `ARGUS_RULES_PRIVATE_HOSTS` | `false` | `true` lets web hooks and MCP servers be on a private network. Without it an address inside is refused, so that nobody can reach internal services through a rule. |
-| `ARGUS_DEMO_ALERTS` | `true` | The alerts demo seed (`alerts.SeedDemo`): seed watches and a few calls that raise alerts. `false` leaves them out. |
-| `ARGUS_STATE_DIR` | `.argus` | Local state. More standard vocabularies for alignment are read from its `vocab` folder (gzip JSON, the format of the shipped ones). |
-| `ARGUS_BENCH_CACHE` | `~/.cache/argus-bench` | Where public benchmark data is downloaded. |
-| `ARGUS_UPDATE_CONTRACTS` | empty | Tests: `1` records the golden HTTP cases of `contracts/conformance` again after an intended change. |
+| What | Where |
+| --- | --- |
+| Secrets, and the address of the database | the environment |
+| Everything else | an optional file, `argus.yaml` |
+| What changes from run to run, such as `--addr` | a flag, see `argus <command> -h` |
 
-### Stopping
+Argus reads all of it once, when it starts. A name that does not exist stops the start, so a typo cannot go unnoticed.
+
+## The environment
+
+| Variable | What it holds |
+| --- | --- |
+| `ARGUS_DATABASE_URL` | Postgres, for example `postgres://user@host:5432/argus`. Each domain works in its own schema, and `argus migrate` applies every pending migration. `memory://` runs without a server and forgets everything when the process ends. |
+| `ARGUS_API_TOKEN` | A bearer token for the REST routes under `/ui`, the calls over the contracts and the agent tools at `/mcp`. Without it nobody is asked for one. The other REST routes, such as `/documents`, do not ask for it. |
+| `ARGUS_SECRETS_KEY` | 32 bytes in base64 (`openssl rand -base64 32`). The secrets of connected apps, such as a Slack token, are encrypted with it before they are stored. Without it a connection that needs a secret is refused. |
+| `ANTHROPIC_API_KEY` | Turns on the provider `anthropic`. |
+| `OPENAI_API_KEY` | Turns on the provider `openai`. |
+
+Amazon Bedrock takes its credentials from the AWS default chain, such as an IAM role. Any other key has the name you give it in the file, with `key_env`.
+
+## The file
+
+`argus.yaml` is read from the folder that Argus starts in. `--config <file>` names another one. This is all of it, so copy only the lines you want to change:
+
+```yaml
+addr: 127.0.0.1:8080        # where serve and demo listen, --addr wins
+files: /var/lib/argus/files # where dropped files wait until they are read (a folder under the temp dir)
+vocabularies: /etc/argus/vocab # a folder with more standard vocabularies, in the format of the shipped ones (none)
+read_memory_mb: 3000        # about how much memory reading one file may take, 64 to 3000
+telemetry: none             # none, log, or a sink of the host such as datadog
+
+# What every namespace starts with. A tenant, a namespace and a request can override each value.
+settings:
+  llm:
+    off: false              # true: no step ever asks a model
+    models:                 # one model for all steps, or one for a single step
+      steps:
+        extract: {model: claude-haiku-5-5, effort: medium}
+  extraction:
+    backend: heuristic      # heuristic (rules) or model
+    read_valid_time: true   # read from the text when a fact was true
+    time_source: backend    # who is believed about that: backend or rules
+    gleanings: 1            # extra passes over the same text
+    read_new: uploads       # new documents that are read without being asked: uploads, all or none
+    discovery_on_upload: true # look for new classes in a dropped file first
+  knowledge:
+    resolution: auto        # auto merges strong pairs and suggests the rest, suggest, or off
+    contradiction: rules    # rules, model or off
+    summaries: template     # template, model or off
+  search:
+    recipe: default
+    embedder: hash          # hash needs no model
+    reranker: words         # words, none, diverse, near, model or service
+  review:
+    mode: incremental       # incremental (nothing waits for a person) or gated
+    commit_threshold: 0.75  # from here on a change is applied without a flag
+  uploads:
+    max_mb: 50              # the largest file
+  align:
+    embedder: none
+  algorithms:               # see algorithms.md
+    resolution: {name: weighted, params: {merge_name: 0.85}}
+
+models:
+  budget_usd: 10            # the most one run may spend
+  routes:                   # who serves a capability or a step, first choice first
+    generate: [anthropic, local]
+    embed: [local]
+  prices:                   # dollars per million tokens, input and output, over the list prices of Claude
+    my-model: [0.5, 1.5]
+  providers:                # a key in the environment adds its provider without an entry here
+    - kind: anthropic
+      url: https://gateway.example # instead of the official address
+      key_env: GATEWAY_TOKEN       # the variable with the key, needed when url is set
+      bearer: true                 # send the key as a bearer token
+    - kind: openai                 # any server that speaks the OpenAI API
+      name: local                  # openai and http can have a name of their own, and be there more than once
+      url: http://localhost:8000/v1
+      models: {fast: my-model, "*": my-model} # what to send instead, "*" is any other model
+      embed_model: my-embedder
+      max_tokens_field: max_tokens
+      no_effort: true              # for servers that refuse reasoning_effort
+    - kind: bedrock
+      region: eu-central-1
+      model_prefix: global.anthropic.
+      embed_model: amazon.titan-embed-text-v2:0
+      embed_dim: 1024
+    - kind: plugin                 # examples/llm-plugin
+      url: http://127.0.0.1:9090
+
+rerank:                     # what the reranker service asks. /rerank is added, in the format of Cohere and vLLM
+  url: http://localhost:8001
+  model: my-reranker
+  key_env: RERANK_TOKEN
+
+automations:
+  budget_usd: 0.5           # the most the model calls of one run may cost
+  private_hosts: false      # true lets web hooks and MCP servers be on a private network
+
+rum:                        # Datadog's browser monitoring. Both ids are public by design
+  application_id: ""
+  client_token: ""
+  site: datadoghq.eu
+  env: dev
+```
+
+Every setting of a namespace can stand under `settings`, with the names of [proto/argus/settings/v1](../proto/argus/settings/v1).
+
+A provider with a `url` gets the key that `key_env` names and no other. So the key of your Anthropic or OpenAI account never goes to another server by accident.
+
+### One value for one run
+
+`--set path=value` puts one value on top of the file. The value can be a list or a map too:
+
+```bash
+argus demo --set settings.extraction.backend=model --set models.budget_usd=2
+argus serve --set 'models.routes={generate: [anthropic, bedrock]}'
+```
+
+## Stopping
 
 When `argus serve` is told to stop, it takes no new requests and gives open ones up to 8 seconds to end. Then it gives running jobs up to 15 seconds. A job that is still running is tried again later. Together that is at most 23 seconds, which fits the 30 seconds that Kubernetes waits by default (`terminationGracePeriodSeconds`).
 
-### Size of a request
+## Size of a request
 
 | Request | Largest body |
 | --- | --- |
 | A file for `/ui/uploads` | `uploads.max_mb` of the namespace |
 | `POST /documents` | 4 MB and twice `uploads.max_mb` |
 | Any other REST route, `/mcp` | 4 MB |
-| A call over a contract | 32 MB a message. For `IngestService` it is 4 MB and twice `ARGUS_UPLOAD_MAX_MB` when that is more. Larger files go through `Upload`, in chunks. |
+| A call over a contract | 32 MB a message. For `IngestService` it is 4 MB and twice `uploads.max_mb` of the file when that is more. Larger files go through `Upload`, in chunks. |
 
-### Namespace settings: the deployment layer
+## For tests
 
-These set the deployment layer of the per-namespace settings ([settings](architecture.md#settings)). A tenant's or namespace's stored settings override them, and a request's `Argus-Settings` header overrides those where the caller [may](architecture.md#settings). Unset means the built-in default.
-
-| Variable | Default | What it does |
-| --- | --- | --- |
-| `ARGUS_LLM_OFF` | `false` | `true` turns every model step off: text, vector and graph search and the rule-based passes still run. |
-| `ARGUS_BACKEND` | `heuristic` | Extraction backend: `heuristic` (rules, no model call) or `llm` (the configured models, `model` and `claude` mean the same). |
-| `ARGUS_ALGORITHMS` | empty | Which algorithm each step runs and its parameters, for example `resolution=weighted:merge_name=0.9,suggest=0.5`. A name or parameter that does not exist stops the start. See [algorithms](algorithms.md). |
-| `ARGUS_EXTRACT_VALID_TIME` | `true` | Read valid time from the text during extraction. |
-| `ARGUS_TIME_SOURCE` | `backend` | Who is believed on valid time: the backend or the date rules. |
-| `ARGUS_GLEANINGS` | `1` | Extra extraction passes over the same text. |
-| `ARGUS_READ_NEW` | `uploads` | Which new documents facts are read from without being asked: `uploads` (files people drop), `all` or `none`. |
-| `ARGUS_UPLOAD_DISCOVERY` | `true` | Look for new classes and properties in a dropped file before extracting from it. |
-| `ARGUS_RESOLUTION` | `auto` | Entity resolution after population: `auto` (merge strong pairs, suggest the rest), `suggest` (only suggest) or `off`. |
-| `ARGUS_CONTRADICTION` | `rules` | Contradiction handling: `rules` (wording rules only), `model` (also ask the model about pairs whose wording signals a change, step `contradict`) or `off`. |
-| `ARGUS_SUMMARIES` | `template` | Entity summaries: `template`, `model` (written by the model, step `summarize`, uncited sentences are dropped) or `off`. |
-| `ARGUS_SEARCH_RECIPE` | `default` | The search recipe a namespace uses unless a request names another. |
-| `ARGUS_RERANKER` | `words` | What orders the results of a search: `words`, `none`, `diverse`, `near`, `model` or `service`. See [algorithms](algorithms.md). |
-| `ARGUS_RERANK_URL` | empty | The address of the rerank service that `service` asks. `/rerank` is added to it, and the call has the format of Cohere, which vLLM answers too. |
-| `ARGUS_RERANK_MODEL` | empty | The model the rerank service should use. |
-| `ARGUS_RERANK_TOKEN` | empty | The bearer token of the rerank service. |
-| `ARGUS_EMBEDDER` | `hash` | The embedder for vector search (`hash` needs no model). |
-| `ARGUS_REVIEW_MODE` | `incremental` | `incremental` (nothing waits for a person) or `gated`. |
-| `ARGUS_COMMIT_THRESHOLD` | `0.75` | Confidence at or above which an agent's change is applied without a flag. |
-| `ARGUS_UPLOAD_MAX_MB` | `50` | The largest file the workbench accepts. A stored setting can raise it for a namespace. The `Argus-Settings` header of a request can only lower it. |
-| `ARGUS_READ_MEMORY_MB` | `3000` | About how much memory reading one file may take, from 64 to 3000. A file that would take more is refused with a reason. The default reads a web page of 40 MB with one long table. Set about half of the memory of a process that has less than 6 GB. Of the files that take much memory a process reads one at a time. Not a namespace setting. |
-| `ARGUS_ALIGN_EMBEDDER` | `none` | Embedder for standards alignment. `none` keeps it lexical (`auto` falls back to it, the Go build has no sentence embedder, so `m2v:` and `st:` models are refused). |
-
-## Telemetry (opt-in)
-
-Core alone: off unless `ARGUS_TELEMETRY` names a sink. In argus-platform every integration is on by default. `ARGUS_TELEMETRY=none` turns it off. How it works: [observability](https://github.com/gstamatakis95/argus-platform/blob/main/docs/observability.md).
-
-| Variable | Default | What it does |
-| --- | --- | --- |
-| `ARGUS_TELEMETRY` | `none` for core alone, `datadog` in argus-platform | The sink of core's telemetry port (`none` opts out anywhere): `none` (also `off`), `log` (JSON lines in the log), `memory` (tests), `datadog` (argus-platform only). A sink that cannot start leaves telemetry off with one warning. |
-| `ARGUS_DD_MODE` | `auto` | `agent` (an Agent at `DD_AGENT_HOST` or `DD_TRACE_AGENT_URL`: APM, profiler, DogStatsD), `agentless` (straight to the Datadog API with `DD_API_KEY`: metrics, logs, LLM Observability, no APM traces), `auto` (agentless when there is a key and no Agent address). |
-| `ARGUS_DD_LLMOBS` | `1` | LLM Observability (ml app `DD_LLMOBS_ML_APP`, default `argus`). |
-| `ARGUS_DD_LOGS` | `1` | JSON logs on stdout with trace ids, agentless also posts them to the logs intake. |
-| `ARGUS_DD_PROFILING` | `1` | The continuous profiler (agent mode only). |
-| `ARGUS_DD_GAUGE_INTERVAL_S` | `60` | How often the knowledge base gauges (`argus.kb.*`) are sampled. |
-| `ARGUS_RUM_APPLICATION_ID` | none | With `ARGUS_RUM_CLIENT_TOKEN`: Real User Monitoring and Session Replay in the workbench (typed input masked). Both are public by design, the datadog Terraform stack outputs them. The sessions belong to the service `argus-web`. |
-| `ARGUS_RUM_CLIENT_TOKEN` | none | See above. |
-| `ARGUS_RUM_SITE` | `datadoghq.eu` | Datadog site of the browser SDK. |
-| `ARGUS_RUM_REPLAY_RATE` | `100` | Percent of RUM sessions with Session Replay. |
-
-Datadog's own variables are read by its libraries and the Agent, in argus-platform: `DD_API_KEY` (agentless only, from Secrets Manager or 1Password, never committed), `DD_SITE` (default `datadoghq.eu`), `DD_ENV` (default `ARGUS_ENV`), `DD_SERVICE` (default `argus-api`), `DD_VERSION`, `DD_AGENT_HOST`, `DD_DOGSTATSD_PORT`, `DD_TRACE_ENABLED`, `DD_LLMOBS_ML_APP`.
+| Variable | What it does |
+| --- | --- |
+| `ARGUS_TEST_DATABASE_URL` | A Postgres server where each test makes and drops its own schema. Without it the tests run in memory, and the few that check Postgres itself are skipped. |
+| `ARGUS_UPDATE_CONTRACTS` | `1` records the golden HTTP cases of `contracts/conformance` again after an intended change. |

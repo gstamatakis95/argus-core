@@ -1,6 +1,6 @@
 // Command argus runs Argus core: every domain in one process by default, or one domain per process when deployed
-// apart. Subcommands: serve, demo, mcp, access, migrate, reap, and version. Settings come from ARGUS_*
-// environment variables, listed in docs/configuration.md, with flags for the few that change per run.
+// apart. Subcommands: serve, demo, mcp, access, migrate, reap, and version. Settings come from
+// argus.yaml and secrets from the environment, see docs/configuration.md, with flags for the few that change per run.
 package main
 
 import (
@@ -14,8 +14,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
-	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 	"github.com/gstamatakis95/argus-core/server"
@@ -26,6 +24,9 @@ var version = "dev"
 
 // usage is printed for -h and unknown subcommands.
 const usage = `usage: argus <command> [flags]
+
+settings: --config <file> reads another file than argus.yaml, --set path=value sets one value, for example
+  --set settings.extraction.backend=model. Both go after the command and work with every command but version.
 
 commands:
   serve     run every domain, the REST gateway and the workbench on one address
@@ -57,7 +58,6 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		_, _ = fmt.Fprint(out, usage)
 		return errors.New("no command")
 	}
-	telemetry.Configure(config.Get("TELEMETRY", "none"))
 	defer telemetry.Current().Close()
 	switch args[0] {
 	case "serve":
@@ -65,13 +65,13 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	case "demo":
 		return demo(ctx, args[1:], out)
 	case "mcp":
-		return stdio(ctx)
+		return stdio(ctx, args[1:])
 	case "access":
 		return accessInit(ctx, args[1:], out)
 	case "migrate":
-		return migrate(ctx)
+		return migrate(ctx, args[1:])
 	case "reap":
-		return reap(ctx)
+		return reap(ctx, args[1:])
 	case "version":
 		_, err := fmt.Fprintln(out, version)
 		return err
@@ -83,42 +83,37 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	return fmt.Errorf("unknown command %q", args[0])
 }
 
-// databaseURL returns ARGUS_DATABASE_URL or ErrNoURL.
-func databaseURL() (string, error) {
-	u := config.Get("DATABASE_URL", "")
-	if u == "" {
-		return "", db.ErrNoURL
-	}
-	return u, nil
-}
-
 // migrate applies the queue's migrations and every domain's, each in its own schema.
-func migrate(ctx context.Context) error {
-	u, err := databaseURL()
+func migrate(ctx context.Context, args []string) error {
+	s, err := parse("migrate", args, nil)
 	if err != nil {
 		return err
 	}
-	if err := server.Migrate(ctx, u); err != nil {
+	if err := server.Migrate(ctx, s.DatabaseURL); err != nil {
 		return err
 	}
 	slog.Info("migrations applied", "schemas", server.Schemas())
 	return nil
 }
 
+// How long the queue keeps what is over: an upload that never came, and a finished job.
+const (
+	keepWaiting = time.Hour
+	keepDone    = 7 * 24 * time.Hour
+)
+
 // reap runs one pass of the job reaper.
-func reap(ctx context.Context) error {
-	u, err := databaseURL()
+func reap(ctx context.Context, args []string) error {
+	s, err := parse("reap", args, nil)
 	if err != nil {
 		return err
 	}
-	q, err := jobs.Open(ctx, u)
+	q, err := jobs.Open(ctx, s.DatabaseURL)
 	if err != nil {
 		return err
 	}
 	defer q.Close()
-	ttl := config.Duration("JOBS_WAITING_TTL", time.Hour)
-	keep := time.Duration(config.Int("JOBS_KEEP_DONE_DAYS", 7)) * 24 * time.Hour
-	n, err := q.Reap(ctx, ttl, keep)
+	n, err := q.Reap(ctx, keepWaiting, keepDone)
 	if err == nil {
 		slog.Info("reaped jobs", "touched", n)
 	}

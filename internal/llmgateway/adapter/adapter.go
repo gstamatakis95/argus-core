@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -15,7 +14,6 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
 )
 
 // ModelMap maps model ids or aliases (fast, strong, judge) to the ids a provider knows, "*" maps any other model.
@@ -23,18 +21,6 @@ type ModelMap map[string]string
 
 // ClaudeAliases are the step aliases as Claude model ids: the models of the built-in defaults.
 var ClaudeAliases = ModelMap{"fast": "claude-haiku-5-5", "strong": "claude-opus-5-5", "judge": "claude-fable-5-2"}
-
-// ParseModelMap reads a map in its setting form, `fast=a strong=b *=c`.
-func ParseModelMap(s string) ModelMap {
-	out := ModelMap{}
-	for _, entry := range config.Entries(s) {
-		k, v, ok := strings.Cut(strings.TrimSpace(entry), "=")
-		if ok && strings.TrimSpace(k) != "" && strings.TrimSpace(v) != "" {
-			out[strings.TrimSpace(k)] = strings.TrimSpace(v)
-		}
-	}
-	return out
-}
 
 // With returns a copy of the map with over's entries on top.
 func (m ModelMap) With(over ModelMap) ModelMap {
@@ -159,17 +145,10 @@ func ToolUsePart(id, name string, input *structpb.Struct) *gatewayv1.ContentPart
 		Input: input}}}
 }
 
-// Secret reads a credential: ARGUS_<name>, else the provider's own variable.
-func Secret(name, fallback string) string {
-	return config.Get(name, os.Getenv(fallback))
-}
+// Timeout is how long one request to a provider may take, stream included.
+const Timeout = 10 * time.Minute
 
-// HTTPClient is the client adapters call upstreams with. ARGUS_LLM_TIMEOUT bounds one request, stream included.
+// HTTPClient is the client adapters call upstreams with.
 func HTTPClient() *http.Client {
-	return &http.Client{Timeout: Timeout()}
-}
-
-// Timeout is how long one request to a provider may take, from ARGUS_LLM_TIMEOUT.
-func Timeout() time.Duration {
-	return config.Duration("LLM_TIMEOUT", 10*time.Minute)
+	return &http.Client{Timeout: Timeout}
 }

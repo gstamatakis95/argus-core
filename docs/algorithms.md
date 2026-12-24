@@ -9,7 +9,7 @@ Argus finds and maintains the graph in eight steps, and a ninth, the `reranker`,
 
 ```bash
 # Merge entities only when their names are nearly the same
-ARGUS_ALGORITHMS="resolution=weighted:merge_name=0.95" go run ./cmd/argus demo
+go run ./cmd/argus demo --set 'settings.algorithms.resolution={name: weighted, params: {merge_name: 0.95}}'
 
 # Two steps at once. Leave the name out to change the standard algorithm.
 make bench ALGO="discovery=:min_docs=3,min_pairs=4,dedupe=:typos=false"
@@ -19,7 +19,7 @@ make bench ALGO="discovery=:min_docs=3,min_pairs=4,dedupe=:typos=false"
 
 A name or a parameter that does not exist is refused at the start, with the list of those that do. So is a parameter set twice, and a value the algorithm cannot work with. In `review_order`, `learn_scale` must be above 0, `impact_floor` between 0 and 1, and the others at least 0.
 
-Parameters without a name in `ARGUS_ALGORITHMS` must fit the algorithm that runs when no name is given: the standard one, or the one `ARGUS_BACKEND`, `ARGUS_CONTRADICTION` or `ARGUS_SUMMARIES` picks. So write `reader=model:readings=3`, not `reader=:readings=3`, unless `ARGUS_BACKEND` is `model`.
+Parameters without a name must fit the algorithm that runs when no name is given: the standard one, or the one `extraction.backend`, `knowledge.contradiction` or `knowledge.summaries` picks. So write `reader=model:readings=3`, not `reader=:readings=3`, unless the backend is `model`.
 
 Put text in double quotes when it holds a comma, a colon or an equals sign, or when it would read as a number, `true` or `false`: `word="a,b"`.
 
@@ -29,7 +29,7 @@ You can also choose per namespace, or for one request, in the [settings](configu
 {"algorithms": {"resolution": {"name": "weighted", "params": {"merge_name": 0.95}}}}
 ```
 
-The usual order holds: a request wins over the namespace, the namespace over the tenant, the tenant over `ARGUS_ALGORITHMS`. Parameters combine one by one. A layer that names an algorithm starts again from that algorithm's defaults. A run keeps a note of the algorithms it was told to use.
+The usual order holds: a request wins over the namespace, the namespace over the tenant, the tenant over `settings.algorithms` of [argus.yaml](configuration.md#the-file). Parameters combine one by one. A layer that names an algorithm starts again from that algorithm's defaults. A run keeps a note of the algorithms it was told to use.
 
 ## The steps and their algorithms
 
@@ -54,9 +54,9 @@ The first algorithm of each step is the standard one.
 | `reranker` | `diverse` | Puts results that say something new before repeats. Calls no model. | `lambda=0.7` |
 | `reranker` | `near` | Puts first what is few links away from what the question names. Calls no model. | |
 | `reranker` | `model` | Has a language model score the first results. Without a model, `words` runs. | `top=20` |
-| `reranker` | `service` | Asks a rerank service: the one at `ARGUS_RERANK_URL`, or the one the host plugs in. Without one, `words` runs. | `top=50` |
+| `reranker` | `service` | Asks a rerank service: the one at `rerank.url`, or the one the host plugs in. Without one, `words` runs. | `top=50` |
 
-The older settings still work. `ARGUS_BACKEND`, `ARGUS_CONTRADICTION` and `ARGUS_SUMMARIES` pick an algorithm when `algorithms` names none, and `ARGUS_RESOLUTION=suggest` or `off` holds whichever algorithm runs. With models off, or with none set up, the `model` algorithms give way to the standard ones. `ARGUS_RERANKER` and the setting `search.reranker` pick the reranker in the same way.
+The older settings still work. `extraction.backend`, `knowledge.contradiction` and `knowledge.summaries` pick an algorithm when `algorithms` names none, and `knowledge.resolution` as `suggest` or `off` holds whichever algorithm runs. With models off, or with none set up, the `model` algorithms give way to the standard ones. The setting `search.reranker` picks the reranker in the same way.
 
 ## Two ways to find the ontology
 
@@ -69,7 +69,7 @@ Pick one for a namespace on the Overview, under **Run the agents**. It takes the
 To pick it for a whole deployment:
 
 ```bash
-ARGUS_ALGORITHMS="discovery=profile" go run ./cmd/argus demo
+go run ./cmd/argus demo --set settings.algorithms.discovery.name=profile
 ```
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/profile-phone.svg">

@@ -1,7 +1,7 @@
 // What reading one file may cost. A small file can describe an enormous one, so every reader spends from a budget:
 // time, text produced and things made. A reader that runs out stops at once with a reason for the person who dropped
 // the file. The budgets are far above what real files need, and a process with little memory sets smaller ones
-// (ARGUS_READ_MEMORY_MB). Of the files that take much memory a process reads one at a time.
+// (read_memory_mb). Of the files that take much memory a process reads one at a time.
 
 package parse
 
@@ -9,15 +9,14 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync/atomic"
 	"time"
-
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
 )
 
 const (
 	// maxTime is the longest one file may take to read.
 	maxTime = 2 * time.Minute
-	// fullMemory is the ARGUS_READ_MEMORY_MB that maxText and maxParts are made for, about the most one file takes.
+	// fullMemory is the budget in MB that maxText and maxParts are made for, about the most one file takes.
 	fullMemory = 3000
 	// heavyShare is the part of a budget after which a file counts as one that takes much memory.
 	heavyShare = 20
@@ -61,9 +60,25 @@ type limits struct {
 // heavy is the turn of the one file with much in it that the process reads.
 var heavy = make(chan struct{}, 1)
 
+// allowed is the memory in MB that reading one file may take. Zero is the full budget.
+var allowed atomic.Int64
+
+// Allow sets about how much memory in MB the process may take to read one file, from 64 to 3000, which is also what
+// zero stands for.
+func Allow(mb int) { allowed.Store(int64(mb)) }
+
+// memory is the budget in MB that holds.
+func memory() int {
+	mb := int(allowed.Load())
+	if mb == 0 {
+		return fullMemory
+	}
+	return min(max(mb, 64), fullMemory)
+}
+
 // newLimits makes the budgets of one file, smaller than the full ones when the process has less memory for it.
 func newLimits(ctx context.Context) *limits {
-	mb := min(max(config.Int("READ_MEMORY_MB", fullMemory), 64), fullMemory)
+	mb := memory()
 	return &limits{ctx: ctx, maxText: maxText / fullMemory * mb, maxParts: maxParts / fullMemory * mb}
 }
 

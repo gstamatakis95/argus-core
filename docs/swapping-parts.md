@@ -27,13 +27,13 @@ Everything is gone when the process ends.
 | Database | `db.DB` and `db.Tx`, about ten operations on rows | `internal/kit/db/dbtest` | Register its address scheme, as `internal/kit/db/pg` does |
 | Work queue | `jobs.Store` | `internal/kit/jobs/jobstest` | Register its address scheme, as `internal/kit/jobs/pg` does |
 | Search index | `search.Index` | `ports/search/searchtest` | `server.Options.Index` |
-| Reranker | `rerank.Reranker` in `ports/rerank` | `ports/rerank/reranktest` | `server.Options.Reranker`, with `ARGUS_RERANKER=service` |
+| Reranker | `rerank.Reranker` in `ports/rerank` | `ports/rerank/reranktest` | `server.Options.Reranker`, with `search.reranker` as `service` |
 | Document store | `documents.Store` in `ports/documents` | `ports/documents/documentstest` | `server.Options.Documents` |
 | Guides at `/docs` | a folder with Markdown and a `site.json` menu | it logs what is wrong and leaves the guides out | `server.Options.Guides` |
 | Files | `blob.Store` | the tests in `ports/blob` show what to expect | `server.Options.Blobs` |
-| Model provider | `llmgateway.Provider`, or a [plug-in in any language](../examples/llm-plugin/README.md) | | `ARGUS_LLM_ROUTES` ([the LLM Gateway](llm-gateway.md)) |
+| Model provider | `llmgateway.Provider`, or a [plug-in in any language](../examples/llm-plugin/README.md) | | `models.routes` ([the LLM Gateway](llm-gateway.md)) |
 | Who may call | `access.Authenticator` and `access.Authorizer`. The `Subject` of a person is their name on the team, which decides [whose alerts](review.md#alerts) they reach | | `server.Options` |
-| Telemetry | `telemetry.Sink` | | `ARGUS_TELEMETRY` |
+| Telemetry | `telemetry.Sink` | | `telemetry` |
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/same-tests-phone.svg">
 <img src="diagrams/same-tests.svg" alt="The version in memory, the one on a server and yours all have to pass the same tests"></picture>

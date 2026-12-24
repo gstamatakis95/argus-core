@@ -45,17 +45,19 @@ type Options struct {
 	DatabaseURL string
 	// Version is reported by /health, /readyz and MCP.
 	Version string
+	// Config is what the operator decided (the standard setup without a model).
+	Config Config
 	// SettingsTTL is how long a namespace's settings are cached (5 seconds).
 	SettingsTTL time.Duration
 	// Index holds the search documents (the memory of the process).
 	Index search.Index
 	// Documents is the store that facts are read from (core's own, where files dropped on the workbench go).
 	Documents documents.Store
-	// Secrets keeps the secrets of the places rules reach (sealed in the database with ARGUS_SECRETS_KEY).
+	// Secrets keeps the secrets of the places rules reach (sealed in the database with Config.SecretsKey).
 	Secrets secrets.Store
-	// Reranker is what the reranker "service" asks to put search results in order (the one at ARGUS_RERANK_URL).
+	// Reranker is what the reranker "service" asks to put search results in order (the one of Config).
 	Reranker rerank.Reranker
-	// Blobs holds dropped files until they are read (ARGUS_BLOB_DIR).
+	// Blobs holds dropped files until they are read (the folder of Config).
 	Blobs blob.Store
 	// Static is the workbench (the copy built into the binary).
 	Static fs.FS
@@ -92,8 +94,8 @@ type Server struct {
 
 // Open opens every domain, applying pending migrations.
 func Open(ctx context.Context, o Options) (*Server, error) {
-	d, err := core.Open(ctx, core.Options{URL: o.DatabaseURL, SettingsTTL: o.SettingsTTL, Blobs: o.Blobs,
-		Documents: o.Documents, Index: o.Index, Secrets: o.Secrets, Reranker: o.Reranker})
+	d, err := core.Open(ctx, core.Options{URL: o.DatabaseURL, Config: o.Config, SettingsTTL: o.SettingsTTL,
+		Blobs: o.Blobs, Documents: o.Documents, Index: o.Index, Secrets: o.Secrets, Reranker: o.Reranker})
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +136,7 @@ func operator(o Options) func(http.Header) bool {
 // apiOf makes the REST API of some options.
 func apiOf(d *core.Domains, o Options) *rest.API {
 	return rest.New(d, rest.Options{Static: o.Static, Version: o.Version, Token: o.Token, Scope: o.Scope,
-		Auth: o.Authenticator, Authz: o.Authorizer, Guides: guidesOf(o.Guides)})
+		RUM: o.Config.RUM, Auth: o.Authenticator, Authz: o.Authorizer, Guides: guidesOf(o.Guides)})
 }
 
 // guidesOf serves the guides. A folder with a broken menu is no reason not to start.

@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/adapter"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
@@ -29,16 +28,6 @@ func New(name, baseURL, token string) *Provider {
 			return map[string]string{"Authorization": "Bearer " + token}, nil
 		}}
 	return &Provider{name: name, http: h}
-}
-
-// FromEnv makes the provider from ARGUS_HTTP_LLM_URL, ARGUS_HTTP_LLM_TOKEN and ARGUS_HTTP_LLM_NAME, nil when no URL
-// is set.
-func FromEnv() *Provider {
-	u := config.Get("HTTP_LLM_URL", "")
-	if u == "" {
-		return nil
-	}
-	return New(config.Get("HTTP_LLM_NAME", "http"), u, config.Get("HTTP_LLM_TOKEN", ""))
 }
 
 // Info describes the provider.

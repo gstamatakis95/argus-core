@@ -14,7 +14,6 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/adapter"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
@@ -33,27 +32,6 @@ type Config struct {
 	SendEffort     bool
 	Prices         adapter.Prices
 	Client         *http.Client
-}
-
-// ConfigFromEnv reads ARGUS_OPENAI_BASE_URL (else OPENAI_BASE_URL), ARGUS_OPENAI_API_KEY (else OPENAI_API_KEY),
-// ARGUS_OPENAI_MODELS, ARGUS_OPENAI_EMBED_MODEL, ARGUS_OPENAI_MAX_TOKENS_FIELD, ARGUS_OPENAI_SEND_EFFORT and
-// ARGUS_PRICES.
-func ConfigFromEnv() Config {
-	return Config{
-		Name:           Name,
-		BaseURL:        adapter.Secret("OPENAI_BASE_URL", "OPENAI_BASE_URL"),
-		APIKey:         adapter.Secret("OPENAI_API_KEY", "OPENAI_API_KEY"),
-		Models:         adapter.ParseModelMap(config.Get("OPENAI_MODELS", "")),
-		EmbedModel:     config.Get("OPENAI_EMBED_MODEL", "text-embedding-3-small"),
-		MaxTokensField: config.Get("OPENAI_MAX_TOKENS_FIELD", "max_tokens"),
-		SendEffort:     config.Bool("OPENAI_SEND_EFFORT", true),
-		Prices:         adapter.PricesFromEnv(nil),
-	}
-}
-
-// Configured tells whether the settings name a server or a key.
-func (c Config) Configured() bool {
-	return c.BaseURL != "" || c.APIKey != ""
 }
 
 // Provider calls an OpenAI-compatible server.

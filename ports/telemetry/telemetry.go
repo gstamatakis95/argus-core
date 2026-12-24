@@ -1,6 +1,6 @@
 // Package telemetry is the telemetry port: metrics, spans and model call records, sent nowhere unless a sink is
 // switched on. Core reports what it does here and never imports a vendor library. The sink is chosen by
-// ARGUS_TELEMETRY and is off by default: none (every call is a no-op), log (one JSON line per metric), memory
+// telemetry of argus.yaml and is off by default: none (every call is a no-op), log (one JSON line per metric), memory
 // (tests) or any sink a binary registers, such as the platform's Datadog sink. A sink that panics is replaced by
 // none: telemetry never fails a request.
 package telemetry

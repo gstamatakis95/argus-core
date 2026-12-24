@@ -17,6 +17,10 @@ import (
 	"strings"
 	"testing"
 
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
+
+	"google.golang.org/protobuf/proto"
+
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -337,8 +341,7 @@ func TestBodiesAreBounded(t *testing.T) {
 
 // TestARequestDoesNotRaiseTheLimit sends more than the stored settings take, with settings of its own that would.
 func TestARequestDoesNotRaiseTheLimit(t *testing.T) {
-	t.Setenv("ARGUS_UPLOAD_MAX_MB", "1")
-	d, srv := serve(t)
+	d, srv := serve(t, &settingsv1.Settings{Uploads: &settingsv1.Uploads{MaxMb: proto.Int32(1)}})
 	l := client{t: t, d: d, srv: srv}
 	for path, n := range map[string]int{"/ui/uploads?name=a.txt": megabyte + 1,
 		"/documents": smallBody + 2*megabyte + 1} {

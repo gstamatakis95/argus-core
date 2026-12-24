@@ -285,7 +285,7 @@ func (r *Rules) insertRun(ctx context.Context, id, state string, m Match) error 
 	return err
 }
 
-// calm tells whether a rule may start another run. One that starts more than ARGUS_RULES_PER_HOUR in an hour is
+// calm tells whether a rule may start another run. One that starts more than Options.PerHour in an hour is
 // paused, since something is wrong with it, or with what is being loaded. What held already when a person published the
 // rule does not count, and publishing it again starts a new count.
 func (r *Rules) calm(ctx context.Context, rule Rule, m Match) (bool, error) {

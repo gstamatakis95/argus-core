@@ -4,6 +4,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"io/fs"
 	"os"
@@ -18,6 +19,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/answertests"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
+	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/docs"
@@ -50,13 +52,14 @@ import (
 // Options are the choices of one process.
 type Options struct {
 	URL         string             // the Postgres URL every schema lives in
+	Config      config.Config      // what the operator decided, the standard setup without a model when zero
 	SettingsTTL time.Duration      // how long a namespace's settings are cached
-	Blobs       blob.Store         // where dropped files wait, a folder under the temp dir when nil
-	LLM         *llmgateway.Domain // the LLM Gateway, built from the environment when nil
+	Blobs       blob.Store         // where dropped files wait, the folder of Config or one under the temp dir when nil
+	LLM         *llmgateway.Domain // the LLM Gateway, built from Config when nil
 	Documents   documents.Store    // the documents facts are read from, core's own when nil
 	Secrets     secrets.Store      // where the secrets of connections are, sealed in the database when nil
 	Index       search.Index       // where search documents live, the process's memory when nil
-	Reranker    rerank.Reranker    // what the reranker "service" asks, the one at ARGUS_RERANK_URL when nil
+	Reranker    rerank.Reranker    // what the reranker "service" asks, the one of Config when nil
 }
 
 // Domains is every domain of one process, bound to the default scope, each binds to a call's scope itself.
@@ -163,7 +166,7 @@ func (d *Domains) openJobs(ctx context.Context, o Options) error {
 
 // openSettings opens the settings domain and installs its resolver.
 func (d *Domains) openSettings(ctx context.Context, o Options) error {
-	if err := kset.CheckDeployment(); err != nil {
+	if err := kset.CheckDeployment(o.Config.Settings.Settings); err != nil {
 		return err
 	}
 	sd, err := settings.Open(ctx, o.URL)
@@ -175,7 +178,7 @@ func (d *Domains) openSettings(ctx context.Context, o Options) error {
 	if ttl <= 0 {
 		ttl = 5 * time.Second
 	}
-	d.Settings = settings.NewService(&settings.Store{DB: sd}, ttl)
+	d.Settings = settings.NewService(&settings.Store{DB: sd}, o.Config.Settings.Settings, ttl)
 	kset.Install(d.Settings.Resolver)
 	return nil
 }
@@ -188,7 +191,7 @@ func (d *Domains) openLLM(ctx context.Context, o Options) error {
 		if err != nil {
 			return err
 		}
-		if d.LLM, err = llmgateway.Build(ctx, llmgateway.Options{DB: x}); err != nil {
+		if d.LLM, err = llmgateway.Build(ctx, llmgateway.Options{DB: x, Models: o.Config.Models}); err != nil {
 			return err
 		}
 	}
@@ -219,9 +222,10 @@ func (d *Domains) openIngest(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
+	parse.Allow(o.Config.ReadMemoryMB)
 	bs := o.Blobs
 	if bs == nil {
-		if bs, err = blob.NewFile(blobDir()); err != nil {
+		if bs, err = blob.NewFile(cmp.Or(o.Config.Files, filepath.Join(os.TempDir(), "argus-blobs"))); err != nil {
 			return err
 		}
 	}
@@ -293,8 +297,8 @@ func (d *Domains) openSearch(ctx context.Context, o Options) error {
 		return err
 	}
 	order := o.Reranker
-	if order == nil {
-		order = core.FromEnv()
+	if r := o.Config.Rerank; order == nil && r.URL != "" {
+		order = core.NewHTTP(r.URL, r.Model, r.Key)
 	}
 	d.Search = search.New(search.Options{Knowledge: d.Knowledge, Registry: searchRegistry{St: d.RegStore},
 		Docs: d.Docs, DB: sdb, Embed: d.LLM.Gateway, Gen: d.Gen, Reranker: order,
@@ -320,6 +324,7 @@ func (d *Domains) openAlerts(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
+	align.UseFolder(o.Config.Vocabularies)
 	tags := review.RegistryExtras{Review: d.Review}
 	d.Aligner = &align.Aligner{St: lst, Onto: align.RegistryOntologies{St: d.RegStore}, Tags: tags}
 	extras := review.RegistryExtras{Review: d.Review, Extras: &align.Extras{Al: d.Aligner,
@@ -337,9 +342,4 @@ func (d *Domains) openReasoner(ctx context.Context, o Options) error {
 	d.Reasoner = &reasoner.Service{Store: &reasoner.Store{DB: x}, Registry: d.Registry,
 		Knowledge: &knowledge.Handler{K: d.Knowledge}}
 	return nil
-}
-
-// blobDir is where dropped files wait: ARGUS_BLOB_DIR, else a folder under the temp dir.
-func blobDir() string {
-	return config.Get("BLOB_DIR", filepath.Join(os.TempDir(), "argus-blobs"))
 }

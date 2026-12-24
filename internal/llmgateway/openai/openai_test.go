@@ -211,10 +211,10 @@ func TestRateLimited(t *testing.T) {
 
 // TestEmbedIgnoresChatEntries embeds with the embedding model when the map sends chat calls to another one.
 func TestEmbedIgnoresChatEntries(t *testing.T) {
-	for _, models := range []string{"claude-haiku-5-5=gpt-4o-mini", "*=gpt-4o-mini"} {
+	for _, models := range []adapter.ModelMap{{"claude-haiku-5-5": "gpt-4o-mini"}, {"*": "gpt-4o-mini"}} {
 		f := &fakeServer{answers: map[string]string{"/v1/embeddings": `{"data":[{"index":0,"embedding":[1]}]}`}}
 		p := serve(t, f)
-		p.cfg.Models, p.cfg.EmbedModel = adapter.ParseModelMap(models), "embedder"
+		p.cfg.Models, p.cfg.EmbedModel = models, "embedder"
 		_, err := p.Embed(context.Background(), &gatewayv1.EmbedRequest{Texts: []string{"a"},
 			Model: &commonv1.ModelSpec{Model: "claude-haiku-5-5"}})
 		if err != nil || f.bodies[0]["model"] != "embedder" {

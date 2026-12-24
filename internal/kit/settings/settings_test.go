@@ -46,9 +46,9 @@ func TestMergeRecordsPaths(t *testing.T) {
 
 // TestLayersOverrideInOrder checks default < deployment < tenant < namespace < request.
 func TestLayersOverrideInOrder(t *testing.T) {
-	t.Setenv("ARGUS_SEARCH_RECIPE", "deploy")
 	r := &Resolver{
-		Tenant: fixed(&settingsv1.Settings{Search: &settingsv1.Search{Limit: proto.Int32(7)}}),
+		Deployment: &settingsv1.Settings{Search: &settingsv1.Search{Recipe: proto.String("deploy")}},
+		Tenant:     fixed(&settingsv1.Settings{Search: &settingsv1.Search{Limit: proto.Int32(7)}}),
 		Namespace: fixed(&settingsv1.Settings{Search: &settingsv1.Search{Limit: proto.Int32(9),
 			MaxHops: proto.Int32(1)}}),
 	}

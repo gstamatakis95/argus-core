@@ -1,0 +1,200 @@
+// Package config is what an operator decides about a process, in one typed value that is read once, at the start. Most
+// of it comes from an optional file, argus.yaml, and everything in it has a default. Secrets and the address of the
+// database come from the environment (env.go). Nothing else in Argus reads either: the value is handed down.
+// docs/configuration.md shows the whole file, which a test checks.
+package config
+
+import (
+	"bytes"
+	"cmp"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"slices"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
+)
+
+// File is where the settings are when nobody names another file. It need not exist.
+const File = "argus.yaml"
+
+// Config is everything an operator can decide. The zero value is the standard setup without any model.
+type Config struct {
+	Addr         string      `yaml:"addr"`
+	Telemetry    string      `yaml:"telemetry"`
+	Files        string      `yaml:"files"`
+	Vocabularies string      `yaml:"vocabularies"`
+	ReadMemoryMB int         `yaml:"read_memory_mb"`
+	Settings     Settings    `yaml:"settings"`
+	Models       Models      `yaml:"models"`
+	Rerank       Rerank      `yaml:"rerank"`
+	Automations  Automations `yaml:"automations"`
+	RUM          RUM         `yaml:"rum"`
+
+	// SecretsKey seals the secrets of connections. It comes from the environment.
+	SecretsKey string `yaml:"-"`
+}
+
+// Settings are the defaults of every namespace. A tenant, a namespace and a request can override them.
+type Settings struct{ *settingsv1.Settings }
+
+// Models says which providers serve model calls and what they may cost.
+type Models struct {
+	BudgetUSD float64               `yaml:"budget_usd"`
+	Routes    map[string][]string   `yaml:"routes"`
+	Prices    map[string][2]float64 `yaml:"prices"`
+	Providers []Provider            `yaml:"providers"`
+}
+
+// Provider is one place that serves model calls.
+type Provider struct {
+	Name           string            `yaml:"name"`
+	Kind           string            `yaml:"kind"`
+	URL            string            `yaml:"url"`
+	KeyEnv         string            `yaml:"key_env"`
+	Bearer         bool              `yaml:"bearer"`
+	Region         string            `yaml:"region"`
+	Models         map[string]string `yaml:"models"`
+	EmbedModel     string            `yaml:"embed_model"`
+	EmbedDim       int               `yaml:"embed_dim"`
+	ModelPrefix    string            `yaml:"model_prefix"`
+	MaxTokensField string            `yaml:"max_tokens_field"`
+	NoEffort       bool              `yaml:"no_effort"`
+
+	// Key is the credential in the variable that KeyEnv names.
+	Key string `yaml:"-"`
+}
+
+// Rerank is the service that the reranker "service" asks.
+type Rerank struct {
+	URL    string `yaml:"url"`
+	Model  string `yaml:"model"`
+	KeyEnv string `yaml:"key_env"`
+
+	// Key is the credential in the variable that KeyEnv names.
+	Key string `yaml:"-"`
+}
+
+// Automations holds the limits of the rules on graph changes.
+type Automations struct {
+	BudgetUSD    float64 `yaml:"budget_usd"`
+	PrivateHosts bool    `yaml:"private_hosts"`
+}
+
+// RUM is Datadog's browser monitoring in the workbench. The id and the token are public by design.
+type RUM struct {
+	ApplicationID string `yaml:"application_id"`
+	ClientToken   string `yaml:"client_token"`
+	Site          string `yaml:"site"`
+	Env           string `yaml:"env"`
+}
+
+// The kinds of providers.
+const (
+	Anthropic = "anthropic"
+	OpenAI    = "openai"
+	Bedrock   = "bedrock"
+	HTTP      = "http"
+	Plugin    = "plugin"
+)
+
+// UnmarshalYAML reads the settings under the names that the API uses for them, on top of what is there.
+func (s *Settings) UnmarshalYAML(n *yaml.Node) error {
+	var v map[string]any
+	if err := n.Decode(&v); err != nil {
+		return err
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	read := &settingsv1.Settings{}
+	if err := protojson.Unmarshal(b, read); err != nil {
+		return fmt.Errorf("line %d: settings: %w", n.Line, err)
+	}
+	if s.Settings == nil {
+		s.Settings = &settingsv1.Settings{}
+	}
+	proto.Merge(s.Settings, read)
+	return nil
+}
+
+// Decode reads a YAML file into v and puts single values on top, each as path=value, such as
+// settings.search.reranker=none. A name that v does not have is an error. Without a file name File is read, which may
+// be missing.
+func Decode(name string, set []string, v any) error {
+	b, err := os.ReadFile(cmp.Or(name, File))
+	if err != nil && (name != "" || !errors.Is(err, fs.ErrNotExist)) {
+		return err
+	}
+	if err := strict(b, v); err != nil {
+		return fmt.Errorf("%s: %w", cmp.Or(name, File), err)
+	}
+	for _, s := range set {
+		if err := put(s, v); err != nil {
+			return fmt.Errorf("--set %s: %w", s, err)
+		}
+	}
+	return nil
+}
+
+// strict decodes YAML and refuses names that v does not have.
+func strict(b []byte, v any) error {
+	d := yaml.NewDecoder(bytes.NewReader(b))
+	d.KnownFields(true)
+	if err := d.Decode(v); err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	return nil
+}
+
+// put decodes path=value into v. The value is YAML, so it can be a list or a map too.
+func put(s string, v any) error {
+	path, text, ok := strings.Cut(s, "=")
+	if !ok || path == "" {
+		return errors.New("write it as path=value")
+	}
+	var value any
+	if err := yaml.Unmarshal([]byte(text), &value); err != nil {
+		return err
+	}
+	for _, name := range slices.Backward(strings.Split(path, ".")) {
+		value = map[string]any{name: value}
+	}
+	b, err := yaml.Marshal(value)
+	if err != nil {
+		return err
+	}
+	return strict(b, v)
+}
+
+// check fills in what may be left out and refuses what cannot work.
+func (c *Config) check() error {
+	seen := map[string]bool{}
+	for i := range c.Models.Providers {
+		p := &c.Models.Providers[i]
+		p.Name = cmp.Or(p.Name, p.Kind)
+		switch {
+		case !slices.Contains([]string{Anthropic, OpenAI, Bedrock, HTTP, Plugin}, p.Kind):
+			return fmt.Errorf("models.providers: %q is no kind: use anthropic, openai, bedrock, http or plugin", p.Kind)
+		case p.Name != p.Kind && p.Kind != OpenAI && p.Kind != HTTP:
+			return fmt.Errorf("models.providers: %s cannot have a name of its own", p.Kind)
+		case seen[p.Name] && p.Kind != Plugin:
+			return fmt.Errorf("models.providers: two are called %q, give one another name", p.Name)
+		case p.Kind == Bedrock && p.Region == "":
+			return fmt.Errorf("models.providers: %s needs a region", p.Name)
+		case (p.Kind == HTTP || p.Kind == Plugin) && p.URL == "":
+			return fmt.Errorf("models.providers: %s needs a url", p.Name)
+		}
+		seen[p.Name] = true
+	}
+	return nil
+}
