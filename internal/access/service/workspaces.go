@@ -240,11 +240,11 @@ func (s *Service) workspaceOut(ctx context.Context, tx store.Tx, c caller, w sto
 	if err := tx.Enter(ctx, w.Tenant); err != nil {
 		return nil, err
 	}
-	var err error
-	w.Members, err = tx.CountMembers(ctx, w.Tenant, "")
+	members, err := tx.Members(ctx, w.Tenant)
 	if err != nil {
 		return nil, err
 	}
+	members = slices.DeleteFunc(members, func(m store.Member) bool { return isInvented(m.User.ID) })
 	all := access.Catalogue()
 	ids := make([]string, len(all))
 	for i, a := range all {
@@ -255,7 +255,7 @@ func (s *Service) workspaceOut(ctx context.Context, tx store.Tx, c caller, w sto
 		return nil, err
 	}
 	pw := &accessv1.Workspace{Id: w.Tenant, Name: w.Name, MyRole: w.MyRole, State: w.State,
-		MemberCount: int32(w.Members),
+		MemberCount: int32(len(members)),
 		CreatedAt:   timestamppb.New(w.CreatedAt)}
 	for _, id := range ids {
 		if have[id] {

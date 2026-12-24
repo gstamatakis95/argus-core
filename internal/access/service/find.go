@@ -144,10 +144,12 @@ func (s *Service) Rights(ctx context.Context, f Found, ns string) ([]string, err
 	return out, nil
 }
 
-// Teammate is somebody who can open a namespace. Role is the name of the role that lets them do most there.
+// Teammate is somebody who can open a namespace. Role is the name of the role that lets them do most there. Sample says
+// that they are made up, and only a name on sample data.
 type Teammate struct {
 	ID, Name, Kind, Role string
 	Actions              []string
+	Sample               bool
 }
 
 // Team lists the members of a workspace who can read a namespace, by name.
@@ -185,7 +187,7 @@ func unnamed(m store.Member) bool {
 
 // teammate is a member with what they may do on a namespace, and the id of the role that lets them do most.
 func teammate(m store.Member, grants []store.Grant, ns string) Teammate {
-	t := Teammate{ID: m.User.ID, Name: m.Handle, Kind: cmp.Or(m.User.Kind, store.Person)}
+	t := Teammate{ID: m.User.ID, Name: m.Handle, Kind: cmp.Or(m.User.Kind, store.Person), Sample: isInvented(m.User.ID)}
 	most := -1
 	for _, g := range grants {
 		mine := g.SubjectKind == access.SubjectUser && g.SubjectID == m.User.ID ||

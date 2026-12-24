@@ -1,6 +1,6 @@
 // Sources: the documents the agents read. Evidence is highlighted in place, so a fact can always be
 // checked against the words around it.
-import { html, useState, useEffect, useRef, useMemo, useCallback, api, act, useData, Loading, Pager, Modal, bus, href, go, plural, reviewer, StatusPicker } from "./ui.js"
+import { named, html, useState, useEffect, useRef, useMemo, useCallback, api, act, useData, Loading, Pager, Modal, bus, href, go, plural, reviewer, StatusPicker } from "./ui.js"
 import { AddFiles, RecentUploads, fileKind } from "./uploads.js"
 import { Triple, FactBody } from "./facts.js"
 
@@ -161,7 +161,7 @@ export function DocumentView({ id, query, graph }) {
       <div class="crumbs" style="margin-bottom:.375rem"><a href=${href("sources")}>Sources</a><i>›</i><span>${typeOf(doc)}</span></div>
       <div class="page-head"><div class="grow"><h1>${doc.title}</h1>
         <p class="lede">${doc.meta.date || ""}${doc.meta.participants ? " with " + doc.meta.participants.map(p => p.name).join(" and ") : ""}. ${plural(order.length, "fact")} and ${plural(new Set(doc.mentions.map(m => m.entity_id)).size, "entity", "entities")} came from this source.</p>
-        ${doc.meta.upload && html`<p class="small dim" style="margin-top:.25rem">Added by ${doc.meta.upload.by} as ${doc.meta.upload.name}${doc.meta.pages ? `, ${plural(doc.meta.pages, "page")}` : ""}${doc.revision > 1 ? `, revision ${doc.revision}` : ""}.${" "}${doc.meta.date_source === "document" ? "Dated by the file itself." : doc.meta.date_source === "file" ? "Dated by when the file was last changed." : "Dated by the day it was added."}</p>`}</div>
+        ${doc.meta.upload && html`<p class="small dim" style="margin-top:.25rem">Added by ${named(doc.meta.upload.by)} as ${doc.meta.upload.name}${doc.meta.pages ? `, ${plural(doc.meta.pages, "page")}` : ""}${doc.revision > 1 ? `, revision ${doc.revision}` : ""}.${" "}${doc.meta.date_source === "document" ? "Dated by the file itself." : doc.meta.date_source === "file" ? "Dated by when the file was last changed." : "Dated by the day it was added."}</p>`}</div>
         <button class="btn danger" onClick=${() => setRemoving(true)}>Remove this source</button></div>
       ${removing && html`<${Modal} title="Remove this source?" onClose=${() => setRemoving(false)}>
         <p>“${doc.title}” leaves the knowledge base. Facts that rest only on it are retracted, and facts that other sources also support stay. The history keeps what was known before, so earlier points in time still read the same.</p>
