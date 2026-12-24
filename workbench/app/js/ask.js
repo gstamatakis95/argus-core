@@ -162,7 +162,7 @@ function Turn({ t, onAsk, last }) {
     a.citations.map(c => `[${c.n}] ${c.text}${c.kind === "fact" ? ` (${span(c)})` : ""}\n` + c.evidence.map(e => `    “${e.quote}” (${e.doc_title})`).join("\n")).join("\n");
     navigator.clipboard.writeText(text).then(() => toast("Answer and sources copied"), () => toast("Could not copy", true)); };
   return html`<article class="ak-turn" ref=${ref}>
-    <h2 class="q"><span class="ak-who" aria-hidden="true">Q</span>${t.q}</h2>
+    <h2 class="q">${t.q}</h2>
     ${t.error && html`<div class="panel empty err"><b>That did not work</b>${t.error}</div>`}
     ${!a && !t.error && html`<div class="panel ans loading" aria-busy="true"><div class="sk w60"></div><div class="sk w90"></div><div class="sk w40"></div><span class="faint small">Reading the graph</span></div>`}
     ${a && html`<div class="ak-cols ${a.citations.length ? "" : "solo"}">
@@ -206,17 +206,23 @@ function Turn({ t, onAsk, last }) {
 }
 
 // ---- the screen ----------------------------------------------------------------------------------------------------
-function Welcome({ onAsk, s }) {
+function Welcome() {
   return html`<div class="welcome">
     <h1>Ask the graph</h1>
     <p class="lede">Ask in your own words. The answer is made only of facts on record, each with the sentence it came from, and it can look back: at a day in the world, or at what we believed on a day.</p>
+  </div>`;
+}
+
+// Below the box: questions this graph can answer, and how an answer is made.
+function Starters({ onAsk, s }) {
+  return html`<div>
+    ${s.data && s.data.questions.length > 0 && html`<section class="starters"><h2>Questions this graph can answer</h2>${s.data.questions.map(x => html`<button onClick=${() => onAsk(x.q)}><span class="txt">${x.q}</span><span class="grp">${x.group}</span></button>`)}</section>`}
+    ${s.data && !s.data.questions.length && html`<div class="panel empty" style="margin-top:1.5rem"><b>The graph is empty</b>Load sources first, then questions about them can be answered here.</div>`}
     <ol class="how" aria-label="How an answer is made">
       <li><b>Reads the question</b><span>Finds the entities and properties you name, and the time you mean on each axis.</span></li>
       <li><b>Reads the graph at that point</b><span>The same facts every screen shows, as they held then and as we knew them then.</span></li>
       <li><b>Cites every statement</b><span>Each sentence carries the number of a fact. Each fact shows its source quotes.</span></li>
     </ol>
-    ${s.data && s.data.questions.length > 0 && html`<div class="starters">${s.data.questions.map(x => html`<button onClick=${() => onAsk(x.q)}><span class="grp">${x.group}</span><span class="txt">${x.q}</span></button>`)}</div>`}
-    ${s.data && !s.data.questions.length && html`<div class="panel empty"><b>The graph is empty</b>Load sources first, then questions about them can be answered here.</div>`}
   </div>`;
 }
 
@@ -261,8 +267,8 @@ export function AskView({ query }) {
   const pickWriter = w => { if (w === "claude" && noModel) return toast(llm.why, true); writerPref.set(w); setPicked(w); };
   const grow = el => { if (el) { el.style.height = "auto"; el.style.height = Math.min(160, el.scrollHeight) + "px"; } };
   useEffect(() => grow(input.current), [text]);
-  return html`<div class="ask">
-    ${turns.length === 0 ? html`<${Welcome} onAsk=${ask} s=${info}/>` : html`<div class="page-head"><div><h1>Ask</h1>
+  return html`<div class="ask ${turns.length ? "" : "start"}">
+    ${turns.length === 0 ? html`<${Welcome}/>` : html`<div class="page-head"><div><h1>Ask</h1>
         <p class="lede">Answers are made only of facts on record. Select a number to see the fact and the words it came from.</p></div>
       <span class="grow"></span><button class="btn" onClick=${() => { setTurns([]); input.current.focus(); }}>New conversation</button></div>`}
     <div class="ak-thread">${turns.map((t, k) => html`<${Turn} t=${t} key=${t.id} onAsk=${ask} last=${k === turns.length - 1}/>`)}</div>
@@ -279,5 +285,6 @@ export function AskView({ query }) {
         <button class="btn primary" disabled=${!text.trim()}>Ask</button>
       </div>
     </form>
+    ${turns.length === 0 && html`<${Starters} onAsk=${ask} s=${info}/>`}
   </div>`;
 }

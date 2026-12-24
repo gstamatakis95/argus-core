@@ -28,10 +28,16 @@ import { AutomationsView } from "./automations.js";
 import { NamespacePicker } from "./namespace.js";
 import { Tour, SamplesDialog } from "./samples.js";
 
-const NAV = [["overview", "Overview"], ["ask", "Ask"], ["ontology", "Ontology"], ["standards", "Standards"], ["reasoner", "Reasoner"], ["glossary", "Glossary"], ["entities", "Entities"], ["graph", "Graph"], ["timeline", "Timeline"], ["facts", "Facts"], ["sources", "Sources"], null,
-  ["inbox", "Inbox"], ["review", "Review"], ["proposals", "Proposals"], ["discussions", "Discussions"], ["automations", "Automations"], null, ["quality", "Quality"], ["tests", "Answer tests"], ["learning", "Learning"], ["time", "Time"], ["history", "History"], ["team", "Team"], ["guidance", "Guidance"]];
+// The sidebar: groups with a name, in the order of the work. The first group needs none.
+const NAV = [
+  ["", [["overview", "Overview"], ["ask", "Ask"]]],
+  ["Knowledge", [["entities", "Entities"], ["facts", "Facts"], ["graph", "Graph"], ["timeline", "Timeline"], ["sources", "Sources"]]],
+  ["Schema", [["ontology", "Ontology"], ["glossary", "Glossary"], ["standards", "Standards"], ["reasoner", "Reasoner"]]],
+  ["Work", [["inbox", "Inbox"], ["alerts", "Alerts"], ["review", "Review"], ["proposals", "Proposals"], ["discussions", "Discussions"], ["automations", "Automations"]]],
+  ["Checks", [["quality", "Quality"], ["tests", "Answer tests"], ["learning", "Learning"], ["time", "Time"], ["history", "History"]]],
+  ["Setup", [["team", "Team"], ["guidance", "Guidance"]]],
+];
 const SECTION = { classes: ["Classes", x => href("ontology", x.id)], properties: ["Properties", x => href("ontology", x.id)], entities: ["Entities", x => href("entities", x.id)], documents: ["Sources", null], facts: ["Facts", null] };
-NAV.splice(NAV.findIndex(n => n && n[0] === "inbox") + 1, 0, ["alerts", "Alerts"]);   // change alerts sit next to the inbox
 
 function Search() {
   const [q, setQ] = useState(""), [res, setRes] = useState(null), [cur, setCur] = useState(0);
@@ -76,6 +82,27 @@ function ItemView({ id, graph }) {
     <h3 style="margin:18px 0 8px">Discussion</h3><${Discussion} kind="fact" id=${id} key=${id}/></div>`}<//>`;
 }
 
+const FOLDED = "argus.nav.folded";
+const folded = () => { try { return JSON.parse(localStorage.getItem(FOLDED) || "[]"); } catch { return []; } };
+
+// The links of the sidebar. A group folds away under its name, and stays so on this computer. The screen that is
+// open keeps its link in view even when its group is folded.
+function Sections({ view, open, unread }) {
+  const [shut, setShut] = useState(folded);
+  const fold = name => {
+    const next = shut.includes(name) ? shut.filter(n => n !== name) : [...shut, name];
+    localStorage.setItem(FOLDED, JSON.stringify(next));
+    setShut(next);
+  };
+  const count = id => id === "review" && open > 0 ? html`<span class="count">${open}</span>`
+    : id === "inbox" && unread > 0 ? html`<span class="count pill">${unread}</span>`
+      : id === "alerts" ? html`<${AlertCount}/>` : null;
+  return html`<nav aria-label="Sections">${NAV.map(([name, links]) => html`
+    ${name && html`<button type="button" aria-expanded=${!shut.includes(name)} onClick=${() => fold(name)}>${name}
+      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>`}
+    ${links.filter(([id]) => id === view || !shut.includes(name)).map(([id, label]) => html`<a href=${href(id)} aria-current=${id === view ? "page" : null}>${label}${count(id)}</a>`)}`)}</nav>`;
+}
+
 function App() {
   const route = useRoute();
   const team = useTeam();
@@ -86,9 +113,12 @@ function App() {
     const [needToken, setNeedToken] = useState(false);
   useEffect(() => bus.on("auth", () => setNeedToken(true)), []);
   useEffect(() => { window.scrollTo(0, 0); }, [route.view, route.id]);
+  const [menu, setMenu] = useState(false);   // the sidebar on a phone
+  useEffect(() => setMenu(false), [route.view, route.id]);
+  useEffect(() => { const k = e => e.key === "Escape" && setMenu(false); document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, []);
   const g = graph.data, s = summary.data;
   const open = s ? Object.values(s.open_items).reduce((a, b) => a + b, 0) + s.changesets_to_review.length + (s.suggestions || 0) : 0;
-  const titles = Object.fromEntries(NAV.filter(Boolean));
+  const titles = Object.fromEntries(NAV.flatMap(([, links]) => links));
   useEffect(() => { document.title = `${titles[route.view] || "Overview"} · Ontology workbench`; }, [route.view]);
   let view;
   if (needToken) view = html`<div class="panel empty"><b>This service needs an access token</b>Paste the API token your administrator set for this deployment. It is kept for this browser tab only.
@@ -120,16 +150,17 @@ function App() {
   else if (route.view === "glossary") view = html`<${GlossaryView} query=${route.query}/>`;
   else if (route.view === "item" && route.id) view = html`<${ItemView} id=${location.hash.split("/")[3].split("?")[0]} graph=${g}/>`;
   else view = html`<${OverviewView}/>`;
-  return html`<div class="shell">
+  return html`<div class="shell ${menu ? "nav-open" : ""}">
     <aside class="rail">
       <a class="brand" href="#/overview"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="#fff" stroke-width="2"/><path d="M10 2a8 8 0 0 1 0 16z" fill="#fff"/></svg><span>Ontology workbench</span></a>
       <${NamespacePicker}/>
-      <nav aria-label="Sections">${NAV.map(n => n ? html`<a href=${href(n[0])} aria-current=${route.view === n[0] ? "page" : null}>${n[1]}${n[0] === "review" && open > 0 ? html`<span class="count">${open}</span>` : n[0] === "inbox" && team.unread > 0 ? html`<span class="count pill">${team.unread}</span>` : n[0] === "alerts" ? html`<${AlertCount}/>` : null}</a>` : html`<hr/>`)}</nav>
-      <div class="foot"><${Identity}/>
-        <span>${team.me && team.me.member ? "Every change you make is recorded under your name." : "Your name is recorded with every change you make."}</span><a href="/docs/" target="_blank" rel="noopener" style="text-decoration:underline">Guides</a></div>
+      <${Sections} view=${route.view} open=${open} unread=${team.unread}/>
+      <div class="foot" title="Your name goes on record with every change you make"><${Identity}/>
+        <a href="/docs/" target="_blank" rel="noopener">Guides</a></div>
     </aside>
+    ${menu && html`<button class="nav-back" aria-label="Close the menu" onClick=${() => setMenu(false)}></button>`}
     <div class="main">
-      <div class="topbar"><${Search}/><span class="grow"></span><${TimeBar}/><${Presence}/><${Bell}/>${g && html`<a class="version" href=${href("history")} title="Ontology version">version ${g.version}</a>`}</div>
+      <div class="topbar"><button class="btn nav-toggle" aria-label="Menu" aria-expanded=${menu} onClick=${() => setMenu(true)}><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.6"/></svg></button><${Search}/><span class="grow"></span><${TimeBar}/><${Presence}/><${Bell}/>${g && html`<a class="version" href=${href("history")} title="Ontology version">version ${g.version}</a>`}</div>
       <div class="bars"><${TimeBanner}/><${Tour}/></div>
       <main class="page">${view}</main>
     </div>
