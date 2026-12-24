@@ -7,6 +7,7 @@ package ask
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -123,44 +124,29 @@ func superset(a, b map[string]bool) bool {
 	return true
 }
 
+// mostRead is how many facts are looked through for words when nothing is named. Beyond it the search picks them.
+const mostRead = 1500
+
 // unanchored reads facts when nothing the graph knows is named: hybrid search now, or every fact at the point.
 func (r *run) unanchored(point bool) error {
 	var pool []Fact
+	var err error
 	switch {
 	case r.tx == "" && r.vAt == "" && !r.period:
-		res, err := r.a.B.Search(r.ctx, search.Request{Q: r.q, Kinds: []string{"facts"}, Mode: "hybrid", Limit: 8,
-			Trace: true, Recipe: r.recipe(), ForAsk: true, Models: r.req.Models})
-		if err != nil {
-			return err
-		}
-		rs, _ := res["results"].([]map[string]any)
-		r.rd.reads = append(r.rd.reads, map[string]any{"step": "hybrid search", "kind": "facts", "found": len(rs),
-			"retrievers": m(res["trace"])["retrievers"]})
-		ids := make([]string, 0, len(rs))
-		for _, x := range rs {
-			ids = append(ids, s(x["id"]))
-		}
-		got, err := r.rd.byIDs(r.ctx, ids, "")
-		if err != nil {
-			return err
-		}
-		for _, f := range got {
-			if usable[f.State] {
-				pool = append(pool, f)
-			}
-		}
+		pool, err = r.searched(8)
 	case point:
-		got, err := r.rd.facts(r.ctx, r.vAt, r.tx, "live", 1500, search.FactQuery{})
-		if err != nil {
-			return err
-		}
-		pool = got
+		pool, err = r.rd.facts(r.ctx, r.vAt, r.tx, "live", mostRead, search.FactQuery{})
 	default:
-		got, err := r.rd.facts(r.ctx, "", r.tx, "all", 1500, search.FactQuery{})
-		if err != nil {
-			return err
-		}
-		pool = r.inScope(got)
+		pool, err = r.rd.facts(r.ctx, "", r.tx, "all", mostRead, search.FactQuery{})
+	}
+	if err == nil && len(pool) == mostRead {
+		pool, err = r.searched(50)
+	}
+	if err != nil {
+		return err
+	}
+	if r.period || (!point && r.tx != "") {
+		pool = r.inScope(pool)
 	}
 	for _, f := range pool {
 		if overlaps(r.kw, factWords(f)) {
@@ -168,6 +154,25 @@ func (r *run) unanchored(point bool) error {
 		}
 	}
 	return nil
+}
+
+// searched are the facts that a search finds for the question, at the time it is about.
+func (r *run) searched(limit int) ([]Fact, error) {
+	res, err := r.a.B.Search(r.ctx, search.Request{Q: r.q, Kinds: []string{"facts"}, Mode: "hybrid", Limit: limit,
+		Trace: true, Recipe: r.recipe(), ForAsk: true, Models: r.req.Models, When: r.when(), RunID: r.req.RunID,
+		BudgetUSD: r.req.BudgetUSD})
+	if err != nil {
+		return nil, err
+	}
+	rs, _ := res["results"].([]map[string]any)
+	r.rd.reads = append(r.rd.reads, map[string]any{"step": "hybrid search", "kind": "facts", "found": len(rs),
+		"retrievers": m(res["trace"])["retrievers"]})
+	ids := make([]string, 0, len(rs))
+	for _, x := range rs {
+		ids = append(ids, s(x["id"]))
+	}
+	got, err := r.rd.byIDs(r.ctx, ids, r.tx)
+	return slices.DeleteFunc(got, func(f Fact) bool { return !usable[f.State] }), err
 }
 
 // narrow drops repeats, keeps the facts of the named properties, classes and number filter, and ranks them.
@@ -600,7 +605,8 @@ func (r *run) passages() error {
 		return nil
 	}
 	res, err := r.a.B.Search(r.ctx, search.Request{Q: r.q, Kinds: []string{"chunks"}, Mode: "hybrid", Limit: 3,
-		Trace: true, Recipe: r.recipe(), ForAsk: true, Models: r.req.Models})
+		Trace: true, Recipe: r.recipe(), ForAsk: true, Models: r.req.Models, When: r.when(), RunID: r.req.RunID,
+		BudgetUSD: r.req.BudgetUSD})
 	if err != nil {
 		return err
 	}

@@ -59,7 +59,8 @@ func reorder(ctx context.Context, p *plan, in []candidate) ([]candidate, string)
 			Score: c.Score, Hops: hops, Vector: c.doc.Vector()}
 	}
 	start := time.Now()
-	scores, err := p.order.Rerank(ctx, rerank.Request{Query: p.req.Q, Candidates: cs, Models: p.req.Models})
+	scores, err := p.order.Rerank(ctx, rerank.Request{Query: p.req.Q, Candidates: cs, Models: p.req.Models,
+		RunID: p.req.RunID, BudgetUSD: p.req.BudgetUSD})
 	reranked(name, start, err)
 	if err != nil {
 		slog.WarnContext(ctx, "the reranker failed, the search keeps its order", "reranker", name, "error", err)

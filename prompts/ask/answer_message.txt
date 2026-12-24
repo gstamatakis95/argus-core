@@ -1,5 +1,7 @@
 Question: {question}
+Today: {today}
 Scope: {scope}
+Status of the facts: {status}
 
 Sources:
 {sources}

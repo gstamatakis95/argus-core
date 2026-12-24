@@ -18,7 +18,7 @@ import (
 // DocumentsChanged follows the document store after it changed, and queues the documents that facts are read from
 // without being asked. A failure is logged: the next change, or the next dropped file, catches up.
 func (d *Domains) DocumentsChanged(ctx context.Context, s scope.Scope) {
-	if d.Extraction == nil {
+	if d.Extraction == nil || ctx.Value(followLater{}) != nil {
 		return
 	}
 	ctx = scope.With(ctx, s)
@@ -32,6 +32,15 @@ func (d *Domains) DocumentsChanged(ctx context.Context, s scope.Scope) {
 	if err != nil {
 		slog.Warn("following the document store", "scope", s.Key(), "error", err)
 	}
+}
+
+// followLater marks a context whose caller follows the document store itself.
+type followLater struct{}
+
+// FollowLater returns a context in which nobody is told of new documents, because the caller stores many of them and
+// follows them once at the end.
+func FollowLater(ctx context.Context) context.Context {
+	return context.WithValue(ctx, followLater{}, true)
 }
 
 // learnHere marks a context whose caller reads the facts itself.

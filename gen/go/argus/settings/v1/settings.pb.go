@@ -364,11 +364,13 @@ func (x *Search) GetOpensearchFallback() bool {
 	return false
 }
 
-// Ask: writer is rules (cited facts, no model) or model.
+// Ask: writer is rules (cited facts, no model) or model. passages is how many passages of the sources a model that
+// writes is given beside the facts, best first, 0 for the facts alone.
 type Ask struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Writer        *string                `protobuf:"bytes,1,opt,name=writer,proto3,oneof" json:"writer,omitempty"`
 	Recipe        *string                `protobuf:"bytes,2,opt,name=recipe,proto3,oneof" json:"recipe,omitempty"`
+	Passages      *int32                 `protobuf:"varint,3,opt,name=passages,proto3,oneof" json:"passages,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -415,6 +417,13 @@ func (x *Ask) GetRecipe() string {
 		return *x.Recipe
 	}
 	return ""
+}
+
+func (x *Ask) GetPassages() int32 {
+	if x != nil && x.Passages != nil {
+		return *x.Passages
+	}
+	return 0
 }
 
 // Review: mode is incremental (agents' output applies at once) or gated.
@@ -1166,12 +1175,14 @@ const file_argus_settings_v1_settings_proto_rawDesc = "" +
 	"\n" +
 	"\b_fan_outB\b\n" +
 	"\x06_limitB\x16\n" +
-	"\x14_opensearch_fallback\"U\n" +
+	"\x14_opensearch_fallback\"\x83\x01\n" +
 	"\x03Ask\x12\x1b\n" +
 	"\x06writer\x18\x01 \x01(\tH\x00R\x06writer\x88\x01\x01\x12\x1b\n" +
-	"\x06recipe\x18\x02 \x01(\tH\x01R\x06recipe\x88\x01\x01B\t\n" +
+	"\x06recipe\x18\x02 \x01(\tH\x01R\x06recipe\x88\x01\x01\x12\x1f\n" +
+	"\bpassages\x18\x03 \x01(\x05H\x02R\bpassages\x88\x01\x01B\t\n" +
 	"\a_writerB\t\n" +
-	"\a_recipe\"o\n" +
+	"\a_recipeB\v\n" +
+	"\t_passages\"o\n" +
 	"\x06Review\x12\x17\n" +
 	"\x04mode\x18\x01 \x01(\tH\x00R\x04mode\x88\x01\x01\x12.\n" +
 	"\x10commit_threshold\x18\x02 \x01(\x01H\x01R\x0fcommitThreshold\x88\x01\x01B\a\n" +

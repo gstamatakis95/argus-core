@@ -56,17 +56,7 @@ func (r *reader) facts(ctx context.Context, validAt, txAt, state string, limit i
 // byIDs reads fact views by id as believed at txAt, leaving out those that do not exist.
 func (r *reader) byIDs(ctx context.Context, ids []string, txAt string) ([]Fact, error) {
 	ctx = store.WithView(ctx, bitemporal.Point{TxAt: txAt})
-	var out []Fact
-	for _, id := range ids {
-		f, err := r.x.Fact(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		if f != nil {
-			out = append(out, *f)
-		}
-	}
-	return out, nil
+	return r.x.FactsNamed(ctx, ids)
 }
 
 // nullable is nil for an empty string.

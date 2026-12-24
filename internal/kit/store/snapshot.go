@@ -155,7 +155,7 @@ func (c *snapCache) put(e *snapEntry, table string, rows []Row) {
 // log each time, since nothing of what it sees there is certain to stay.
 func (s *Store) snapshot(ctx context.Context, p bitemporal.Point, t *Table) ([]Row, error) {
 	if g := s.group(ctx); g != nil && g.holds() {
-		return s.loadSnapshot(ctx, p, t)
+		return s.loadSnapshot(ctx, p, t, nil)
 	}
 	state, err := s.logOf(ctx, !LongAgo(p.TxAt))
 	if err != nil {
@@ -166,7 +166,7 @@ func (s *Store) snapshot(ctx context.Context, p bitemporal.Point, t *Table) ([]R
 	if rows, ok := s.shared.snaps.get(e, t.Name); ok {
 		return rows, nil
 	}
-	rows, err := s.loadSnapshot(ctx, p, t)
+	rows, err := s.loadSnapshot(ctx, p, t, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -174,10 +174,10 @@ func (s *Store) snapshot(ctx context.Context, p bitemporal.Point, t *Table) ([]R
 	return rows, nil
 }
 
-// loadSnapshot rebuilds a table at a point from the version log.
-func (s *Store) loadSnapshot(ctx context.Context, p bitemporal.Point, t *Table) ([]Row, error) {
+// loadSnapshot rebuilds a table at a point from the version log, or the part of it that a filter on versions selects.
+func (s *Store) loadSnapshot(ctx context.Context, p bitemporal.Point, t *Table, only expr.Expr) ([]Row, error) {
 	world := t.World && p.ValidAt != ""
-	vs, err := s.Snapshot(ctx, t.Name, p.ValidAt, p.TxAt, world)
+	vs, err := s.snapshotOf(ctx, t.Name, p, world, only)
 	if err != nil {
 		return nil, err
 	}

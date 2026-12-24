@@ -21,17 +21,20 @@ import (
 // Step is the step of the LLM Gateway that settings and requests choose a model for.
 const Step = "rerank"
 
-// mostShown is how many characters of a text the model is shown.
-const mostShown = 600
-
 // Model has a language model order the first Top candidates.
 type Model struct {
-	Top int `json:"top"`
-	gen llmgateway.Generator
+	Top   int `json:"top"`
+	Chars int `json:"chars"` // how much of each candidate the model is shown
+	gen   llmgateway.Generator
 }
 
-// Check refuses a list too short to order or too long to show.
-func (m Model) Check() error { return topRange(m.Top) }
+// Check refuses a list too short to order or too long to show, and texts too short to judge or too long to pay for.
+func (m Model) Check() error {
+	if m.Chars < 100 || m.Chars > 8000 {
+		return errors.New("chars must be between 100 and 8000")
+	}
+	return topRange(m.Top)
+}
 
 // topRange reports a number of candidates that cannot be asked about.
 func topRange(n int) error {
@@ -53,9 +56,9 @@ func (m Model) Rerank(ctx context.Context, r port.Request) ([]port.Score, error)
 	list := make([]string, len(cs))
 	for i, c := range cs {
 		text := []rune(strings.Join(strings.Fields(c.Title+": "+c.Text), " "))
-		list[i] = fmt.Sprintf("[%d] %s", i+1, string(text[:min(mostShown, len(text))]))
+		list[i] = fmt.Sprintf("[%d] %s", i+1, string(text[:min(m.Chars, len(text))]))
 	}
-	order, err := m.ask(ctx, r.Models, prompts.Fill("search/rerank_message", "question", r.Query, "results",
+	order, err := m.ask(ctx, r, prompts.Fill("search/rerank_message", "question", r.Query, "results",
 		strings.Join(list, "\n")))
 	if err != nil {
 		return nil, err
@@ -74,18 +77,18 @@ func (m Model) Rerank(ctx context.Context, r port.Request) ([]port.Score, error)
 }
 
 // ask returns the numbers the model gives.
-func (m Model) ask(ctx context.Context, models *commonv1.Models, text string) ([]*structpb.Value, error) {
+func (m Model) ask(ctx context.Context, r port.Request, text string) ([]*structpb.Value, error) {
 	schema, err := structpb.NewStruct(map[string]any{"type": "object", "additionalProperties": false,
 		"required": []any{"order"}, "properties": map[string]any{"order": map[string]any{"type": "array",
 			"items": map[string]any{"type": "integer"}}}})
 	if err != nil {
 		return nil, err
 	}
-	call := &gatewayv1.CallContext{Step: Step}
+	call := &gatewayv1.CallContext{Step: Step, RunId: r.RunID, BudgetUsd: r.BudgetUSD}
 	if s, ok := scope.From(ctx); ok {
 		call.Scope = &commonv1.Scope{Tenant: s.Tenant, Namespace: s.Namespace}
 	}
-	spec := llmgateway.Resolve(ctx, Step, models)
+	spec := llmgateway.Resolve(ctx, Step, r.Models)
 	resp, err := m.gen.Generate(ctx, &gatewayv1.GenerateRequest{Context: call, Model: spec,
 		System: prompts.Text("search/rerank"), MaxTokens: spec.GetMaxTokens(), OutputSchema: schema,
 		Messages: []*gatewayv1.Message{{Role: "user",

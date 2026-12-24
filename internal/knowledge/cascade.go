@@ -162,8 +162,8 @@ func (k *Knowledge) removeSources(ctx context.Context, docIDs []string, sourceRe
 	if out.Mentions, err = k.st.Delete(k.ctx(ctx), Mentions, expr.In("doc_id", docIDs...)); err != nil {
 		return err
 	}
-	c := &cascade{k: k, o: o, sourceRef: sourceRef, kind: kind, author: author, out: out, ents: ents,
-		timelines: map[[2]string]map[string]bool{}, dates: map[string]string{}}
+	c := newCascade(k, o, sourceRef, kind, author, out)
+	c.ents = ents
 	for _, aid := range sortedStrings(targets) {
 		if err := c.fact(ctx, aid); err != nil {
 			return err
@@ -172,10 +172,12 @@ func (k *Knowledge) removeSources(ctx context.Context, docIDs []string, sourceRe
 	return c.finish(ctx)
 }
 
+// cascade settles the facts of sources that went or no longer hold.
 type cascade struct {
 	k         *Knowledge
 	o         Ontology
 	sourceRef string
+	why       string
 	kind      string
 	author    string
 	out       *Removal
@@ -183,6 +185,12 @@ type cascade struct {
 	timelines map[[2]string]map[string]bool
 	dates     map[string]string
 	removed   []string
+}
+
+// newCascade starts one for a source, on behalf of whoever changed it.
+func newCascade(k *Knowledge, o Ontology, sourceRef, kind, author string, out *Removal) *cascade {
+	return &cascade{k: k, o: o, sourceRef: sourceRef, why: "source deleted", kind: kind, author: author, out: out,
+		ents: map[string]bool{}, timelines: map[[2]string]map[string]bool{}, dates: map[string]string{}}
 }
 
 // functional tells whether a fact is an asserted value of a single-valued property.
@@ -220,15 +228,23 @@ func (c *cascade) fact(ctx context.Context, aid string) error {
 	}
 	switch {
 	case len(left) > 0:
-		return c.keep(ctx, a, left)
+		if err := c.keep(ctx, a, left); err != nil || !follows(a) {
+			return err
+		}
+		return c.refit(ctx, aid)
 	case store.Bool(a, "locked") || store.Str(a, "origin") == "human":
-		c.out.FactsFlagged++
-		_, err := c.k.review.AddItem(ctx, Item{Kind: "orphaned", TargetID: aid, Status: "open",
-			Confidence: store.Float(a, "confidence"), Priority: 0.9, Payload: map[string]any{
-				"note": "the only source of this fact was deleted", "source_ref": c.sourceRef}})
-		return err
+		return c.flag(ctx, aid, a, "the only source of this fact was deleted")
 	}
 	return c.retract(ctx, a)
+}
+
+// flag asks a person about a fact that a person stands behind and that has no source left.
+func (c *cascade) flag(ctx context.Context, id string, a store.Row, note string) error {
+	c.out.FactsFlagged++
+	_, err := c.k.review.AddItem(ctx, Item{Kind: "orphaned", TargetID: id, Status: "open",
+		Confidence: store.Float(a, "confidence"), Priority: 0.9, Payload: map[string]any{"note": note,
+			"source_ref": c.sourceRef}})
+	return err
 }
 
 // keep lowers a fact's support and, when its start was the day of the deleted source, moves it to the earliest
@@ -290,13 +306,13 @@ func (c *cascade) retract(ctx context.Context, a store.Row) error {
 	if err := c.k.review.SupersedeOpen(ctx, aid); err != nil {
 		return err
 	}
-	op := map[string]any{"op": "retract", "id": aid, "reason": "source deleted", "source_ref": c.sourceRef}
+	op := map[string]any{"op": "retract", "id": aid, "reason": c.why, "source_ref": c.sourceRef}
 	if err := c.k.logABox(ctx, op, c.kind, c.author); err != nil {
 		return err
 	}
 	c.removed = append(c.removed, aid)
 	c.moved(a)
-	return nil
+	return c.k.undeny(ctx, a)
 }
 
 // finish rejoins timelines, reopens what a removed fact had closed and sets orphaned entities aside.

@@ -34,7 +34,8 @@ type Query = db.Query
 // ValidFunc derives the valid interval of a row that does not state one.
 type ValidFunc func(ctx context.Context, s *Store, r Row, tx string) (from, to string)
 
-// Table describes one table of a domain.
+// Table describes one table of a domain. Past names the text columns that the version log has an index on, so that a
+// read of the past by one of them needs no whole snapshot.
 type Table struct {
 	Name        string
 	Columns     []Column
@@ -50,6 +51,7 @@ type Table struct {
 	Defaults    Row
 	Index       []string
 	Unique      [][]string
+	Past        []string
 }
 
 // Spec describes the table to a database adapter.

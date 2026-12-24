@@ -53,7 +53,7 @@ The first algorithm of each step is the standard one.
 | `reranker` | `none` | Keeps the order of the search. | |
 | `reranker` | `diverse` | Puts results that say something new before repeats. Calls no model. | `lambda=0.7` |
 | `reranker` | `near` | Puts first what is few links away from what the question names. Calls no model. | |
-| `reranker` | `model` | Has a language model score the first results. Without a model, `words` runs. | `top=20` |
+| `reranker` | `model` | Has a language model score the first results. Without a model, `words` runs. `chars` is how much of each it reads. | `top=20` `chars=600` |
 | `reranker` | `service` | Asks a rerank service: the one at `rerank.url`, or the one the host plugs in. Without one, `words` runs. | `top=50` |
 
 The older settings still work. `extraction.backend`, `knowledge.contradiction` and `knowledge.summaries` pick an algorithm when `algorithms` names none, and `knowledge.resolution` as `suggest` or `off` holds whichever algorithm runs. With models off, or with none set up, the `model` algorithms give way to the standard ones. The setting `search.reranker` picks the reranker in the same way.

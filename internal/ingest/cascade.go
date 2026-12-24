@@ -41,7 +41,7 @@ func (g *Ingest) DeleteDocument(ctx context.Context, docID, author, kind string,
 	ref := store.Str(doc, "source_ref")
 	out := &Deletion{SourceRef: ref}
 	actx := g.Acting(ctx, kind, author, "source "+ref+" deleted", true)
-	err = g.st.Exclusive(actx, sourceLock(ref), func(ctx context.Context) error {
+	err = g.alone(actx, ref, false, func(ctx context.Context) error {
 		return g.deleteSource(ctx, docID, out, purge)
 	})
 	if err != nil {
@@ -66,7 +66,10 @@ func (g *Ingest) deleteSource(ctx context.Context, docID string, out *Deletion, 
 	for i, d := range docs {
 		out.Documents[i] = store.Str(d, "id")
 	}
-	if err := g.remove(ctx, out, purge); err != nil || !purge {
+	if err := g.remove(ctx, out, purge); err != nil {
+		return err
+	}
+	if err := g.uncancel(ctx, out.SourceRef); err != nil || !purge {
 		return err
 	}
 	n, err := g.PurgeText(ctx, out.Documents)
@@ -119,7 +122,7 @@ func purgeOne(kind string, data map[string]any) (map[string]any, []string) {
 		}
 	}
 	if kind == "documents" {
-		red["meta"] = map[string]any{"date": store.Map(data, "meta")["date"]}
+		red["meta"] = keptMeta(store.Map(data, "meta"))
 	}
 	return red, shas
 }

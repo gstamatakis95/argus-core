@@ -25,7 +25,8 @@ func PassageRow(d documents.Document, p documents.Passage) search.Doc {
 	return out
 }
 
-// about is what both rows say of a document.
+// about is what both rows say of a document. One that was cancelled before it began is found no more than an older
+// revision is.
 func about(d documents.Document) search.Doc {
 	status := "current"
 	if d.Superseded {
@@ -37,6 +38,10 @@ func about(d documents.Document) search.Doc {
 	if len(d.Readers) > 0 {
 		out["readers"] = d.Readers
 	}
-	maps.Copy(out, index.Times(search.Doc{"created_at": d.CreatedAt}))
+	from, to := d.Start(), d.Period.Until()
+	if d.Never() {
+		out["status"], to = "superseded", from
+	}
+	maps.Copy(out, index.Times(search.Doc{"created_at": d.CreatedAt, "valid_from": from, "valid_to": to}))
 	return out
 }

@@ -32,7 +32,13 @@ func (d seeder) team(ctx context.Context) error {
 	if ms, err := r.Members(ctx); err != nil || len(ms) > 0 {
 		return err
 	}
-	if err := d.Access.Invent(ctx, scope.DefaultTenant, "", members); err != nil {
+	add := d.Access.Enlist
+	if !d.o.Team {
+		add = func(ctx context.Context, tenant string, people []service.Invented) error {
+			return d.Access.Invent(ctx, tenant, "", people)
+		}
+	}
+	if err := add(ctx, scope.DefaultTenant, members); err != nil {
 		return err
 	}
 	busy, err := d.busyClasses(ctx)

@@ -1,7 +1,7 @@
 // Adding sources by hand: drop files anywhere on the window (or choose them), watch them being read.
 // Nothing here waits for a person: a file is sent, read and extracted in the background, and what comes out
 // is live as soon as it exists. The tray only reports what stage each file is at.
-import { html, useState, useEffect, useRef, api, bus, href, plural, toast, timeView, baseHeaders, when } from "./ui.js"
+import { named, html, useState, useEffect, useRef, api, bus, href, plural, toast, timeView, baseHeaders, when } from "./ui.js"
 
 const FALLBACK = ["pdf", "docx", "pptx", "md", "markdown", "txt", "text", "html", "htm", "xhtml", "vtt", "srt", "json"]
 const KIND = { pdf: "PDF", docx: "Word", pptx: "Slides", md: "Markdown", markdown: "Markdown", txt: "Text", text: "Text", html: "Web page", htm: "Web page", xhtml: "Web page", vtt: "Subtitles", srt: "Subtitles", json: "JSON" }
@@ -343,6 +343,6 @@ export function RecentUploads() {
       return html`<tr key=${u.id}><td style="width:1%"><span class="tag">${fileKind(u.name)}</span></td>
         <td>${u.doc_id && u.status === "done" ? html`<a class="name" href=${href("sources", u.doc_id)}>${u.title || u.name}</a>` : html`<span class="name">${u.name}</span>`}
           ${u.title && u.title !== u.name && html`<span class="dim small" style="margin-left:.5rem">${u.name}</span>`}</td>
-        <td class="upstate ${tone}">${line(it)}</td><td class="dim small" style="white-space:nowrap">${u.by}, ${when(u.at)}</td></tr>`
+        <td class="upstate ${tone}">${line(it)}</td><td class="dim small" style="white-space:nowrap">${named(u.by)}, ${when(u.at)}</td></tr>`
     })}</tbody></table></div>`
 }

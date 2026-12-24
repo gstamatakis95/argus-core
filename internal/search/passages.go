@@ -44,6 +44,9 @@ func (b *Bound) rankDocuments(ctx context.Context, p *plan, q query) (ranked, er
 	if id, ok := q.Filters["doc_id"].(string); ok {
 		dq.DocIDs = []string{id}
 	}
+	if w := p.req.When; w.ValidAt == "" {
+		dq.Since = w.ValidFrom
+	}
 	got, err := searchAt(ctx, r, dq, documentsAt(p.req.When))
 	if err != nil {
 		return out, err
@@ -57,8 +60,8 @@ func (b *Bound) rankDocuments(ctx context.Context, p *plan, q query) (ranked, er
 	return out, nil
 }
 
-// documentsAt is the point at which documents are looked at. A document is valid from its date on and has no end, so
-// it belongs to a period when it is dated before the period ends. The start of a period leaves none out.
+// documentsAt is the point at which documents are looked at. For a period it is the last moment of it, and the start of
+// the period goes with the query, so that what ended within the period is found too.
 func documentsAt(w When) bitemporal.Point {
 	at := bitemporal.Point{ValidAt: w.ValidAt, TxAt: w.TxAt}
 	if last := justBefore(w.ValidTo); last != "" && (at.ValidAt == "" || last < at.ValidAt) {

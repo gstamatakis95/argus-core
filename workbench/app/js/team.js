@@ -1,6 +1,6 @@
 // Working as a team: who you are, who else is here, talk, assignment, ownership, saved views, exports.
 // Everything in this file is shared by the screens. The screens themselves are in their own files.
-import { html, useState, useEffect, useRef, useCallback, api, act, bus, reviewer, setReviewer, learnIdentity, useOutside, Menu, Modal, download, href, when, plural, toast, af } from "./ui.js"
+import { isSample, named, setSamples, html, useState, useEffect, useRef, useCallback, api, act, bus, reviewer, setReviewer, learnIdentity, useOutside, Menu, Modal, download, href, when, plural, toast, af } from "./ui.js"
 import { signOut, askPassword } from "./signin.js"
 
 // ---- one small store: me, and the marks (talk, assignee, owner) on every item ----------------------
@@ -10,6 +10,7 @@ export function loadTeam() {
   if (loading) return loading
   loading = Promise.all([api("/ui/team/me"), api("/ui/team/marks")]).then(([me, marks]) => {
     store.me = me
+    setSamples(me.samples)
     store.marks = marks
     if (!store.account) loadAccount()
     bus.emit("team")
@@ -70,7 +71,7 @@ export function Avatar({ name, size = 20, title }) {
   const parts = name.trim().split(/\s+/), ini = (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase()
   return html`<span class="avatar" title=${title || name} style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.44)}px;background:var(--c${hue(name)})">${ini}</span>`
 }
-export const Person = ({ name }) => name ? html`<span class="person"><${Avatar} name=${name} size=${18}/>${name}</span>` : null
+export const Person = ({ name }) => name ? html`<span class="person"><${Avatar} name=${name} size=${18}/>${name}${isSample(name) && html`<span class="tag" title="Invented, comes with the sample data">sample</span>`}</span>` : null
 
 export function MemberSelect({ value, onChange, none = "Nobody", cls = "field" }) {
   const t = useTeam()
@@ -190,7 +191,7 @@ export function Discussion({ kind, id }) {
     ${!threads.length && html`<p class="help" style="margin-bottom:.5rem">No one has said anything about this yet. Ask a question, or say why it looks wrong.</p>`}
     ${[...open, ...(showDone ? done : [])].map(t => html`<div class="thread ${t.resolved ? "done" : ""}" key=${t.id}>
       ${t.comments.map(c => html`<div class="say"><${Avatar} name=${c.author} size=${22}/><div><b>${c.author}</b> <time>${when(c.created_at)}</time><p>${body(c.body)}</p></div></div>`)}
-      <div class="row" style="margin-left:1.875rem">${t.resolved ? html`<span class="faint small">Resolved by ${t.resolved_by}</span><button class="btn sm quiet" onClick=${() => act(() => api(`/ui/team/comments/${t.id}/resolve`, { method: "POST", body: { resolved: false } }), "Reopened")}>Reopen</button>`
+      <div class="row" style="margin-left:1.875rem">${t.resolved ? html`<span class="faint small">Resolved by ${named(t.resolved_by)}</span><button class="btn sm quiet" onClick=${() => act(() => api(`/ui/team/comments/${t.id}/resolve`, { method: "POST", body: { resolved: false } }), "Reopened")}>Reopen</button>`
         : html`<button class="btn sm quiet" onClick=${() => setReplyTo(replyTo === t.id ? null : t.id)}>Reply</button>
           <button class="btn sm quiet" onClick=${() => act(() => api(`/ui/team/comments/${t.id}/resolve`, { method: "POST", body: { resolved: true } }), "Resolved")}>Resolve</button>`}</div>
       ${replyTo === t.id && html`<div style="margin:.375rem 0 0 1.875rem"><${Compose} small placeholder="Reply" onSend=${async v => {
