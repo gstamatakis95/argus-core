@@ -657,9 +657,10 @@ func (x *ParseResponse) GetWarnings() []string {
 	return nil
 }
 
-// With document.metadata["format"] set to transcript_json, vtt, srt, transcript_text or confluence_storage, the body
-// is parsed in that format (title and the other metadata are kept). Without it the body and blocks are stored as
-// given. Either way PII is redacted, and the same text under the same source_ref is the same document.
+// With document.metadata["format"] set to text (plain or Markdown), transcript_json, vtt, srt, transcript_text
+// or confluence_storage, the body is parsed in that format (title and the other metadata are kept). Without it the body
+// and blocks are stored as given. Either way PII is redacted, and the same text under the same source_ref is the same
+// document.
 type PutDocumentRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`

@@ -41,7 +41,7 @@ You manage all of it in the workbench under **People and access**, or with [call
 <picture><source media="(max-width: 1199px)" srcset="diagrams/access-roles-phone.svg">
 <img src="diagrams/access-roles.svg" alt="Member, viewer, contributor, reviewer, editor, admin and owner. Each can do what the one before can, and more"></picture>
 
-A contributor reads, asks and suggests facts, and a person decides on each. It is the role to start an agent with, and [Connect an agent](agents.md#connect-an-agent) gives it one.
+An agent that builds the graph is an editor, and one that answers and suggests is a contributor. [Connect an agent](agents.md#connect-an-agent) asks what it is for. Whatever its role, an agent does not confirm anything and does not override [what a person confirmed](agents.md#whose-work-it-is). It works for whoever added it, and the list of people and the history say so.
 
 A member can open the workspace and nothing in it. Pick it for somebody who should see one namespace only, and give them a role there.
 

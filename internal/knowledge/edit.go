@@ -11,6 +11,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // FactEdit is what a person changes in a fact. Empty fields keep the fact's own.
@@ -23,7 +24,8 @@ type FactEdit struct {
 }
 
 // EditFact corrects a fact: the old one is rejected (with a block_fact rule and an example), and a committed,
-// locked fact by the person takes its place with the same evidence. It returns the new fact's id.
+// locked fact by the person takes its place with the same evidence. An agent's correction is neither locked nor a rule.
+// It returns the new fact's id.
 func (k *Knowledge) EditFact(ctx context.Context, id string, e FactEdit, reviewer, reason string) (string, error) {
 	a, err := k.get(ctx, Assertions, id)
 	if err != nil {
@@ -31,6 +33,9 @@ func (k *Knowledge) EditFact(ctx context.Context, id string, e FactEdit, reviewe
 	}
 	if a == nil {
 		return "", notFound(id)
+	}
+	if err := Yields(ctx, a); err != nil {
+		return "", err
 	}
 	switch store.Str(a, "status") {
 	case "rejected", "retracted", "superseded", "merged":
@@ -72,6 +77,9 @@ func (k *Knowledge) EditFact(ctx context.Context, id string, e FactEdit, reviewe
 func (k *Knowledge) edit(ctx context.Context, a store.Row, p Property, e FactEdit, reviewer, reason string) (string,
 	error) {
 	if e.PropertyID == "" && e.ObjectID == "" && !e.HasValue && e.AssertionStatus == "" {
+		if err := onlyPerson(ctx); err != nil {
+			return "", err
+		}
 		return store.Str(a, "id"), k.commit(ctx, a, reviewer)
 	}
 	value := a["value"]
@@ -131,8 +139,9 @@ func (k *Knowledge) insertCorrection(ctx context.Context, a store.Row, p Propert
 	}
 	r := store.Row{"subject_id": a["subject_id"], "property_id": p.ID, "object_id": nil, "value": nil,
 		"value_norm": vnorm, "assertion_status": cmp.Or(e.AssertionStatus, store.Str(a, "assertion_status")),
-		"confidence": 1.0, "speaker": a["speaker"], "valid_from": a["valid_from"],
-		"valid_to": nil, "ontology_version": o.Version(), "origin": "human", "locked": true,
+		"confidence": SureOf(ctx), "speaker": a["speaker"], "valid_from": a["valid_from"],
+		"valid_to": nil, "ontology_version": o.Version(), "origin": access.Hand(ctx),
+		"locked":   !access.ByAgent(ctx),
 		"features": map[string]any{}, "run_id": nil}
 	if p.Kind == "object" {
 		r["object_id"] = cmp.Or(e.ObjectID, store.Str(a, "object_id"))
@@ -184,7 +193,7 @@ func spanOf(ev store.Row) Span {
 func (k *Knowledge) reject(ctx context.Context, a store.Row, reviewer, reason string) error {
 	id := store.Str(a, "id")
 	if _, err := k.update(ctx, Assertions, expr.Eq("id", id), store.Row{"status": "rejected",
-		"locked": true}); err != nil {
+		"locked": !access.ByAgent(ctx)}); err != nil {
 		return err
 	}
 	if err := k.review.SetTag(ctx, "fact", id, "REJECTED", reviewer); err != nil {
@@ -254,8 +263,11 @@ func (k *Knowledge) Retype(ctx context.Context, id, classID, reviewer string) (s
 	if _, ok := o.Class(classID); !ok {
 		return nil, notFound(classID)
 	}
+	if err := Yields(ctx, e); err != nil {
+		return nil, err
+	}
 	eid := store.Str(e, "id")
-	vals := store.Row{"class_id": classID, "locked": true}
+	vals := store.Row{"class_id": classID, "locked": !access.ByAgent(ctx)}
 	if store.Str(e, "status") == "untyped" {
 		vals["status"] = "active"
 	}

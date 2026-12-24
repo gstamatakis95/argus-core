@@ -1,6 +1,6 @@
 // The ontology: an outline of the class hierarchy, a map of classes and the relations between them,
 // and an inspector where a class or property is read and edited in place.
-import { named, html, useState, useEffect, useRef, useMemo, api, act, reviewer, useData, Loading, StatusPicker, Status, Glyph, Lock, Conf, Quote, Menu,
+import { doer, named, html, useState, useEffect, useRef, useMemo, api, act, reviewer, useData, Loading, StatusPicker, Status, Glyph, Lock, Conf, Quote, Menu,
   ClassSelect, Modal, Editable, Aliases, href, go, plural, when, toast, af, download } from "./ui.js"
 import { Marks, OwnerControl, Discussion } from "./team.js"
 import { WatchButton } from "./alerts.js"
@@ -318,7 +318,7 @@ function Inspector({ g, id, readonly }) {
         <a class="btn sm" href=${href("proposals", "new", { target: id })}>Propose a change</a>
         <button class="btn sm danger" onClick=${() => confirm(`Retire “${el.label}”? It stays in the history and the agents will not propose it again.`) && ops([{ op: "deprecate", target: id }], `Retired “${el.label}”`)}>Retire</button></section>`}
       <section><h3>Discussion</h3><${Discussion} kind=${kind} id=${id} key=${id}/></section>
-      <section><h3>History</h3><div class="feed">${d.history.map(h => html`<div><time>${when(h.at)}</time><span><span class=${h.author_kind === "human" ? "human-dot" : "agent-dot"}></span>${h.text} <span class="faint">by ${named(h.author)}, v${h.version}</span></span></div>`)}</div></section>
+      <section><h3>History</h3><div class="feed">${d.history.map(h => html`<div><time>${when(h.at)}</time><span><span class=${h.author_kind === "human" ? "human-dot" : "agent-dot"}></span>${h.text} <span class="faint">by ${doer(h.author, h.author_kind)}, v${h.version}</span></span></div>`)}</div></section>
       ${dialog === "prop" && html`<${AddProperty} g=${g} domain=${id} onClose=${() => setDialog(null)}/>`}
       ${dialog === "sub" && html`<${AddClass} g=${g} parent=${id} onClose=${() => setDialog(null)}/>`}
       ${dialog === "merge" && html`<${MergeInto} g=${g} el=${el} isClass=${isClass} onClose=${() => setDialog(null)}/>`}

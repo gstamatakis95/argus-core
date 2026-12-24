@@ -21,6 +21,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // Row is one row: column name to value.
@@ -114,8 +115,11 @@ type view struct {
 // database transaction gets one transaction time, so no point of the transaction axis shows a half-done operation. The
 // time is taken at the first write, not here. An atomic action that writes in several transactions gets a time in each,
 // since one time shared by them would let versions appear behind a reader that has seen the first, so group the writes
-// of an atomic action with InTx.
+// of an atomic action with InTx. What says it is a person's is written down as an agent's when an agent makes the call.
 func (s *Store) Acting(ctx context.Context, kind, author, reason string, atomic bool) context.Context {
+	if kind == "human" {
+		kind = access.Hand(ctx)
+	}
 	a := Actor{Kind: kind, Author: author, Reason: reason}
 	if cur := actorOf(ctx); cur != nil {
 		if a.Reason == "" {

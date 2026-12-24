@@ -46,7 +46,7 @@ func undoing(o *operations.Operation) string {
 }
 
 // instead is what an agent without the right to change something can do.
-const instead = "You may not do this under your role. Leave it to a person: suggest_fact or report_wrong_answer " +
+const instead = "This is not yours to do. Leave it to a person: suggest_fact or report_wrong_answer " +
 	"for a fact, propose_change for the ontology. Or ask for a role that may."
 
 // change runs or previews an operation, and says what to do instead when it is refused for the caller's role.

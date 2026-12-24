@@ -16,6 +16,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 const (
@@ -37,11 +38,13 @@ type Touched struct {
 	Fields map[string]any `json:"fields,omitempty"`
 }
 
-// Summary is what a change touches: the things people know, one by one, and how many there are of each kind.
+// Summary is what a change touches: the things people know, one by one, and how many there are of each kind. DecidedBy
+// is the person who told the agent to make it, when one did.
 type Summary struct {
-	Counts map[string]int `json:"counts"`
-	Things []Touched      `json:"things"`
-	More   int            `json:"more,omitempty"`
+	Counts    map[string]int `json:"counts"`
+	Things    []Touched      `json:"things"`
+	More      int            `json:"more,omitempty"`
+	DecidedBy string         `json:"decided_by,omitempty"`
 }
 
 // shownKinds are the kinds of thing a summary lists, under the names people know them by. The rest are bookkeeping.
@@ -116,6 +119,9 @@ func (d *Domains) KeepChange(ctx context.Context, sc scope.Scope, operation, act
 	if err != nil {
 		return "", err
 	}
+	if access.Decided(ctx) {
+		sum.DecidedBy = actor
+	}
 	r, err := d.ReviewIn(ctx)
 	if err != nil {
 		return "", err
@@ -175,6 +181,7 @@ type AgentChange struct {
 	ID        string   `json:"id"`
 	Operation string   `json:"operation"`
 	By        string   `json:"by"`
+	Who       string   `json:"who,omitempty"`
 	At        string   `json:"at"`
 	UndoneBy  string   `json:"undone_by,omitempty"`
 	UndoneAt  string   `json:"undone_at,omitempty"`
@@ -223,9 +230,14 @@ func (d *Domains) AgentChanges(ctx context.Context, by string, limit int) ([]*Ag
 	if err != nil {
 		return nil, err
 	}
+	agents, err := r.Agents(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]*AgentChange, len(rows))
 	for i, row := range rows {
 		out[i] = changeOf(row)
+		out[i].Who = cmp.Or(agents[out[i].By], "an agent")
 	}
 	return out, nil
 }
@@ -309,7 +321,7 @@ func (d *Domains) logUndo(ctx context.Context, id, by string) error {
 		return err
 	}
 	_, err = k.Store().Insert(ctx, knowledge.Oplog, store.Row{"layer": "abox", "op": map[string]any{"op": "undo_change",
-		"change": id}, "author_kind": "human", "author": by, "version": "", "created_at": store.NowOf(ctx)})
+		"change": id}, "author_kind": access.Hand(ctx), "author": by, "version": "", "created_at": store.NowOf(ctx)})
 	return err
 }
 
@@ -336,7 +348,7 @@ func (d *Domains) undoOntology(ctx context.Context, c *AgentChange, by string, f
 		if len(ops) == 0 {
 			continue
 		}
-		res, err := reg.Revert(ctx, k.ID, by, force)
+		res, err := reg.RevertBy(ctx, k.ID, by, force)
 		if _, none := errors.AsType[*registry.KeyError](err); none {
 			continue
 		}

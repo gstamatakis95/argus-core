@@ -51,6 +51,7 @@ var toolsJSON []byte
 
 // The tools.
 const (
+	factsTool  = "add_facts"
 	findTool   = "find_operations"
 	readTool   = "read_operation"
 	changeTool = "change_operation"
@@ -98,12 +99,12 @@ func New(cs ...*operations.Catalogue) *Set {
 	return s
 }
 
-// Tools lists the three tools.
+// Tools lists the tools.
 func (*Set) Tools() []tool.Tool {
 	return tool.Parse(toolsJSON)
 }
 
-// in are the arguments of the three tools. Each reads its own.
+// in are the arguments of the tools. Each reads its own.
 type in struct {
 	Query     string          `json:"query"`
 	Area      string          `json:"area"`
@@ -115,11 +116,13 @@ type in struct {
 	From      int             `json:"from"`
 	Preview   bool            `json:"preview"`
 	Detail    string          `json:"detail"`
+	Decided   bool            `json:"decided_by_person"`
+	Facts     json.RawMessage `json:"facts"`
 }
 
-// Call runs one of the three tools.
+// Call runs one of the tools.
 func (s *Set) Call(ctx context.Context, name string, raw []byte) (any, error) {
-	if name != findTool && name != readTool && name != changeTool {
+	if !slices.Contains([]string{findTool, readTool, changeTool, factsTool}, name) {
 		return nil, tool.Unknown(name)
 	}
 	for _, t := range s.Tools() {
@@ -135,8 +138,12 @@ func (s *Set) Call(ctx context.Context, name string, raw []byte) (any, error) {
 			return failed("the arguments do not fit the tool: " + err.Error()), nil
 		}
 	}
-	if name == findTool {
+	switch name {
+	case findTool:
 		return s.find(a), nil
+	case factsTool:
+		a.Operation, a.Decided = factsTool, false
+		a.Arguments = slices.Concat([]byte(`{"facts":`), a.Facts, []byte("}"))
 	}
 	o := s.by[a.Operation]
 	switch {
@@ -153,6 +160,9 @@ func (s *Set) Call(ctx context.Context, name string, raw []byte) (any, error) {
 // Operation is the operation that a call of one of the tools names, empty when there is none of that name.
 func (s *Set) Operation(tool string, raw []byte) string {
 	var a in
+	if tool == factsTool {
+		return factsTool
+	}
 	if tool == findTool || json.Unmarshal(raw, &a) != nil || s.by[a.Operation] == nil {
 		return ""
 	}
@@ -167,6 +177,10 @@ func failed(why string) map[string]any {
 // run carries an operation out.
 func (s *Set) run(ctx context.Context, o *operations.Operation, a in) (any, error) {
 	c := callerOf(ctx)
+	if a.Decided && c.agent {
+		return failed("decided_by_person is for an agent that uses the sign-in of a person. You are a member of your " +
+			"own, so what you do is yours. Leave a decision to a person"), nil
+	}
 	by := cmp.Or(c.name, strings.TrimSpace(a.Agent), nobody)
 	sc, err := scope.New(scope.Of(ctx).Tenant, cmp.Or(a.Namespace, scope.Of(ctx).Namespace))
 	if err != nil {
@@ -191,6 +205,7 @@ func (s *Set) run(ctx context.Context, o *operations.Operation, a in) (any, erro
 	}
 	w := &answer{head: http.Header{}, code: http.StatusOK}
 	do := func(ctx context.Context) { h.ServeHTTP(w, r.WithContext(ctx)) }
+	through := access.Through(r.Context(), a.Decided)
 	if o.Reads {
 		do(r.Context())
 		if a.From == 0 && a.Detail != tool.Full {
@@ -202,7 +217,7 @@ func (s *Set) run(ctx context.Context, o *operations.Operation, a in) (any, erro
 		s.hint(ctx, sc, a.Arguments, out)
 		return out, ctx.Err()
 	}
-	out, err := s.change(r.Context(), change{o: o, scope: sc, by: by, preview: a.Preview, do: do, w: w})
+	out, err := s.change(through, change{o: o, scope: sc, by: by, preview: a.Preview, do: do, w: w})
 	s.hint(ctx, sc, a.Arguments, out)
 	return out, errors.Join(err, ctx.Err())
 }
@@ -224,10 +239,11 @@ func (s *Set) hint(ctx context.Context, sc scope.Scope, args []byte, out map[str
 }
 
 // Caller is who sent a request to the tools: the headers it came with, before anything looked at them, and the name
-// the checks in front of the tools gave them.
+// the checks in front of the tools gave them. agent tells that it is a member that is an agent.
 type caller struct {
-	head http.Header
-	name string
+	head  http.Header
+	name  string
+	agent bool
 }
 
 // callerKey is the context key of the caller.
@@ -262,7 +278,7 @@ func Checked(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c := callerOf(r.Context())
 		if p, ok := access.PrincipalOf(r.Context()); ok && !p.Unverified {
-			c.name = p.Subject
+			c.name, c.agent = p.Subject, p.Kind == access.Agent
 		} else {
 			c.name, _ = url.PathUnescape(r.Header.Get(actorHeader))
 		}

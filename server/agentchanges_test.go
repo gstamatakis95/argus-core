@@ -65,6 +65,7 @@ type undoing struct {
 	d    *core.Domains
 	ids  map[string]string
 	seen map[string]bool
+	told bool // a person told the agent what to do
 }
 
 // newUndoing makes the graph through the operations themselves.
@@ -110,7 +111,8 @@ func (u *undoing) roundTrip(operation string, args map[string]any) {
 	u.t.Helper()
 	u.seen[operation] = true
 	before := graphState(u.t, u.d)
-	in := map[string]any{"operation": operation, "arguments": args, "agent": "Hermes", "preview": true}
+	in := map[string]any{"operation": operation, "arguments": args, "agent": "Hermes", "preview": true,
+		"decided_by_person": u.told}
 	tried, bad := u.call(changes, in)
 	if bad {
 		u.t.Errorf("trying %s: %v", operation, tried)
@@ -164,7 +166,9 @@ func TestEveryChangeCanBeUndone(t *testing.T) {
 	u.roundTrip("edit_ontology", addClass("Renewal"))
 	u.roundTrip("edit_ontology", op(map[string]any{"op": "merge", "source": "cls_company", "target": "cls_client"}))
 	u.roundTrip("edit_ontology", op(map[string]any{"op": "deprecate", "target": "prp_seats"}))
+	u.told = true
 	u.roundTrip("lock_ontology_element", map[string]any{"target": "cls_client"})
+	u.told = false
 	u.roundTrip("add_entity", map[string]any{"name": "Umbrella", "class_id": "cls_company"})
 	u.roundTrip("edit_entity", map[string]any{"eid": acme, "name": "Acme Corp"})
 	u.roundTrip("retype_entities", map[string]any{"ids": []any{acme, twin}, "class_id": "cls_client"})
@@ -176,11 +180,13 @@ func TestEveryChangeCanBeUndone(t *testing.T) {
 	u.roundTrip("add_fact", map[string]any{"subject_id": globex, "property_id": "prp_seats", "value": 5})
 	u.roundTrip("edit_fact", map[string]any{"fid": seats, "edit": map[string]any{"value": 12}})
 	u.roundTrip("set_fact_validity", map[string]any{"fid": seats, "valid_from": "2024-01-01", "valid_to": "2025-01-01"})
+	u.told = true
 	u.roundTrip("set_review_status", map[string]any{"kind": "fact", "id": seats, "review": "ACCEPTED"})
 	u.roundTrip("set_review_status", map[string]any{"kind": "fact", "id": seats, "review": "REJECTED"})
 	u.roundTrip("set_review_statuses", map[string]any{"items": []any{
 		map[string]any{"kind": "fact", "id": seats, "review": "REVIEWED"},
 		map[string]any{"kind": "entity", "id": acme, "review": "ACCEPTED"}}})
+	u.told = false
 	u.roundTrip("add_guidance", map[string]any{"kind": "forbid_entity", "payload": map[string]any{"name": "Nobody"}})
 	u.roundTrip("add_comment", map[string]any{"target_kind": "entity", "target_id": acme, "body": "Is this right?"})
 	u.roundTrip("undo_change", map[string]any{"change_id": u.lastChange()})

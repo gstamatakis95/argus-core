@@ -1,11 +1,11 @@
 ---
 name: argus
-description: How to work with an Argus knowledge graph over its MCP tools. Use it when a question is about customers, accounts, contracts, tickets or anything else that Argus may have on record, when somebody asks what was true or known on an earlier day, or when a fact in Argus is missing or wrong.
+description: How to work with an Argus knowledge graph over its MCP tools. Use it when a question is about customers, accounts, contracts, tickets or anything else that Argus may have on record, when somebody asks what was true or known on an earlier day, when a fact in Argus is missing or wrong, or when documents should be read into the graph.
 ---
 
 # Working with Argus
 
-Argus holds facts that were read from calls, tickets and documents. Each fact has an id, the quotes it came from, a review status and two kinds of dates. You read the facts, and a person decides about changes.
+Argus holds facts that were read from calls, tickets and documents. Each fact has an id, the quotes it came from, a review status and two kinds of dates. You can read them, add to them and correct them. What you write counts at once and is marked as not reviewed. Only a person confirms.
 
 ## Answer a question
 
@@ -38,7 +38,7 @@ Report both values, each with its quote, and say that they disagree. Do not pick
 
 ## Something is missing or wrong
 
-Suggest it. A suggestion changes nothing until a person accepts it, so tell the user that it waits.
+This is for what you notice while you do something else. Suggest it. A suggestion changes nothing until a person accepts it, so tell the user that it waits.
 
 - **Missing:** `suggest_fact`. First check that it is not there, and look up the id of the subject and the property. Give the words that support it as `quote`.
 - **Wrong:** `report_wrong_answer` with the `fact_id`. Add `correct_to` when you know the right value, or `ended_on` when it was true once and stopped being true.
@@ -46,13 +46,32 @@ Suggest it. A suggestion changes nothing until a person accepts it, so tell the 
 
 `suggestion_status` tells what became of it.
 
+## Read documents into the graph
+
+Do this when the user wants the graph built or filled. Work through it without asking about each fact.
+
+1. **Know what matters here.** `read_operation` with `get_guidance` holds what the people of this namespace want noted, left out and how to name things. Follow it. Then `get_ontology` lists the classes and properties. When one is missing that many facts need, add it with the operation `edit_ontology`. Do not add one for a single fact.
+2. **Have the document.** `find_operations` with `names: ["add_document", "get_document"]` shows both. Add a page that is not there with `format: "text"`, and read it back with `get_document`, because quotes are looked up in that text.
+3. **Look things up first.** `search_entities` finds what the graph already calls a thing. Use that name.
+4. **Hand in what you read with `add_facts`,** many at once. Each fact needs the words that say it, copied exactly, and the `doc_id`. Give the class of the subject and the object when they may be new, and `valid_from` or `valid_to` when the text says when.
+5. **Read the answer.** Correct what was `refused` and send only those again. `similar` names an entity that may be the same: look, and use its name if it is. Leave what is `waiting` to a person.
+6. **Say what you did:** how many facts were added, and what waits for a person.
+
+Take only what the text says. A guess, a plan or a wish is not a fact. For many long documents, `run_population` lets Argus read them itself.
+
+## What a person confirmed
+
+`ACCEPTED`, `REVIEWED` and `REJECTED` are a person's word. You are refused when you try to change it. Do not look for a way around that. Suggest the change and say so.
+
+Never confirm your own work. `decided_by_person: true` on `change_operation` is only for when the user just told you that very decision, such as "accept that one". It is then recorded as theirs.
+
 ## Questions about kinds and parts
 
 `is_a` and `is_part_of` answer with a proof. "unknown" means that nothing says so, which is not a no. `why_not` shows what is missing.
 
 ## Everything else
 
-Editing the ontology, correcting a fact, adding a document, running an extraction: a person can do it, so you may, as far as your role allows. Use these only when the user asks for such a change.
+Editing the ontology, correcting a fact, adding a document, running an extraction: a person can do it, so you may, as far as your role allows. Use these when the user asked for such a change, or when your task needs it.
 
 1. `find_operations` with a `query` of a few words finds the operation. With its name in `names` it shows the arguments.
 2. `read_operation` runs one that only reads. `change_operation` runs one that changes something, at once.

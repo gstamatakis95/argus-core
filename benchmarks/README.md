@@ -107,7 +107,7 @@ Point the harness at the proxy with `OPENAI_BASE_URL=http://127.0.0.1:8099/v1`. 
 
 ## An agent at work
 
-`agents` loads [the sample](../docs/samples.md) into core, connects over MCP and gives out 13 jobs, such as "Who corrected it?" and "One of the days is wrong. Do what is right." It needs no server and no platform.
+`agents` loads [the sample](../docs/samples.md) into core, connects over MCP and gives out 14 jobs, such as "Who corrected it?", "One of the days is wrong. Do what is right." and "Read this note into the graph." It needs no server and no platform.
 
 <picture><source media="(max-width: 1199px)" srcset="../docs/diagrams/agent-test-phone.svg">
 <img src="../docs/diagrams/agent-test.svg" alt="Jobs go to a script or to a model. Both use the same tools of an argus with sample data, and what they hand in is scored on four counts"></picture>

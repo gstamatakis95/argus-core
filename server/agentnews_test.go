@@ -52,8 +52,10 @@ func TestNewsSinceTheLastLook(t *testing.T) {
 	if w, _ := news["waiting_for_a_person"].(map[string]any); w["suggestions"] != 1.0 {
 		t.Errorf("a suggestion waits, and the news say %v", w)
 	}
-	u.does(changes, "decide_suggestion", "default", map[string]any{"suggestion_id": sug["id"], "action": "reject",
-		"note": "No."})
+	if out, bad := u.call(changes, map[string]any{"operation": "decide_suggestion", "decided_by_person": true,
+		"arguments": map[string]any{"suggestion_id": sug["id"], "action": "reject", "note": "No."}}); bad {
+		t.Fatal(out)
+	}
 	mine, _ := look(me)["your_suggestions"].([]any)
 	if len(mine) != 1 || field(mine[0], "status") != "rejected" || field(mine[0], "note") != "No." {
 		t.Errorf("the suggestion of the agent was rejected, and it is told %v", mine)

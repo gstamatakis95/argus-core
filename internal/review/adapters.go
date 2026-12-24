@@ -240,6 +240,16 @@ func (g KnowledgeGraph) AddSuggested(ctx context.Context, s knowledge.Suggested,
 	return k.AddSuggested(ctx, s, in, reviewer)
 }
 
+// AddFound adds a fact an agent read in a document.
+func (g KnowledgeGraph) AddFound(ctx context.Context, in knowledge.SuggestedFact, author string) (knowledge.Found,
+	error) {
+	k, err := g.k(ctx)
+	if err != nil {
+		return knowledge.Found{}, err
+	}
+	return k.AddFound(ctx, in, author)
+}
+
 // CorrectSuggested replaces a fact by a suggested correction.
 func (g KnowledgeGraph) CorrectSuggested(ctx context.Context, s knowledge.Suggested, id string, e knowledge.FactEdit,
 	evidence []knowledge.Span, reviewer string) (string, error) {
